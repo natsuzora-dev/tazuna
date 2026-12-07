@@ -160,6 +160,16 @@ inductive Reads : State v → Bind → List (Nat × Line) → Prop
     Multi (LineW v b' r.state.now) es (window more) → Reads r.state b' (afterWindow more) →
     Reads s b ((n, l) :: more)
 
+/-- As `Reads`, up to the last line: an in line whose step faults by `f`. -/
+inductive FaultReads (f : Fault) : State v → Bind → List (Nat × Line) → Prop
+  | last {s : State v} {b : Bind} {n : Nat} {l : Line} :
+    stepIn v s b n l = .error (.fault n f) → FaultReads f s b [(n, l)]
+  | cons {s : State v} {b b' : Bind} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Result v}
+    {es : List (Expect v)} :
+    stepIn v s b n l = .ok (r, es) → Grows b (es.flatMap (Expect.keys v r.state.now)) b' →
+    Multi (LineW v b' r.state.now) es (window more) → FaultReads f r.state b' (afterWindow more) →
+    FaultReads f s b ((n, l) :: more)
+
 def Line.inNames : Line → List Name
   | .request _ _ _ c i => (c.strs ++ i.strs).map .id
   | .answer _ to (.ok w) | .answer _ to (.error w) => .wire to :: w.strs.map .id

@@ -72,7 +72,8 @@ inductive Tazuna.SearchKind : Type
   | unreached
   /-- A run from the initial state on valid inputs whose steps before the last take place (none faults or is refused),
   and whose last step faults by a fault the target covers: prove's target is broken in a state a run reaches. Its
-  trace is written, and verify replays it to that fault at its last line. -/
+  trace is written: read with the names its lines show, each line before the last takes place, and the last faults by
+  that fault. -/
   | violated
   /-- No run of at most the scope's steps within the bounds, on valid inputs, whose steps before the last take place
   (none faults or is refused), faults by a fault the target covers at its last step. Not "proved": a longer run or
@@ -93,7 +94,8 @@ inductive Tazuna.ExploreKind : Type
   | unreached
   /-- A run from the initial state on the scope's inputs whose steps before the last take place (none faults or is
   refused) and whose last step faults by a fault the target covers, or, for a response, a run whose clock lines pass
-  no waiting timer and whose steps violate it: its trace is written, and verify replays it, to that fault at its last line for a fault. -/
+  no waiting timer and whose steps violate it: its trace is written, and for a fault, read with the names its lines
+  show, each line before the last takes place and the last faults by that fault. -/
   | violated
   /-- No run explore covered breaks the target: as `unreached`, of the runs whose steps before the last take
   place, and for a response of those whose clock lines pass no waiting timer. Not "proved": other inputs or a

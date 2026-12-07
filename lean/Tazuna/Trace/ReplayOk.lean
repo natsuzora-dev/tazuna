@@ -1279,6 +1279,54 @@ theorem reads_origin {b : Bind} {lines : List (Nat × Line)} (h : Reads v (State
   | nil => exact .nil _ _
   | cons hs hg hm hr => exact .cons (stepIn_init hs) hg hm hr
 
+theorem Begun.finish_outcome (s0 s1 : State v) (b : Begun v) : (b.finish s0).outcome = (b.finish s1).outcome := by
+  cases b with
+  | done => rfl
+  | cascade a =>
+    simp only [Begun.finish_cascade, finish]
+    cases a >>= settle v.cascadeNat with
+    | error => rfl
+    | ok a => simp only [ended]; split <;> rfl
+
+theorem step_init_clock_outcome {t : Int} {k : Option (TimerRef v)} (hc : clockRefusal (State.init v) t = none) :
+    (step v { State.init v with now := t } (.clock t k)).outcome = (step v (State.init v) (.clock t k)).outcome := by
+  have hc' : clockRefusal ({ State.init v with now := t } : State v) t = none := by simp [clockRefusal, timely_init]
+  have hb : begin ({ State.init v with now := t } : State v) (.clock t k) = begin (State.init v) (.clock t k) := by
+    simp only [begin, hc, hc']
+  simp only [step, hb]
+  exact Begun.finish_outcome _ _ _
+
+theorem stepIn_init_fault {b : Bind} {n : Nat} {l : Line} {f : Fault}
+    (h : stepIn v (State.init v) b n l = .error (.fault n f)) :
+    stepIn v { State.init v with now := l.time } b n l = .error (.fault n f) := by
+  by_cases h0 : l.time = 0
+  · rw [h0, init_now_zero]; exact h
+  cases l
+  case clock t k =>
+    have hr : ∀ s : State v, readIn v s b (.clock t k) = readIn v (State.init v) b (.clock t k) := fun s => by
+      cases k <;> rfl
+    simp only [stepIn, Line.time, hr] at h ⊢
+    split at h
+    · cases h
+    · cases h
+    · rename_i x a hx
+      obtain ⟨k', rfl⟩ := readIn_clock hx
+      have hc : clockRefusal (State.init v) t = none := by
+        cases hc : clockRefusal (State.init v) t with
+        | none => rfl
+        | some w => simp [step, begin, hc] at h
+      rw [step_init_clock_outcome hc]
+      split <;> rename_i ho <;> simp only [ho] at h <;> first | exact h | cases h
+  all_goals
+    simp only [Line.time] at h0
+    simp [stepIn, readIn, State.init, h0, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+
+theorem faultReads_origin {f : Fault} {b : Bind} {lines : List (Nat × Line)}
+    (h : FaultReads v f (State.init v) b lines) : FaultReads v f { State.init v with now := origin lines } b lines := by
+  cases h with
+  | last hs => exact .last (stepIn_init_fault hs)
+  | cons hs hg hm hr => exact .cons (stepIn_init hs) hg hm hr
+
 end Origin
 
 section Run
@@ -1364,6 +1412,72 @@ theorem run_reads (chk : Ir.Checked P v) (ho : Ordered v) :
     rw [hwin]
     exact Multi.imp_mem (fun e he l _ h => lineW_of_treeW (β := default) hgrow.one
       (fun k hk => hgrow.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hoc x0 a0 e (hes0 ▸ he)) h)
+      (Multi.of_forall2 (hlw default))
+
+theorem run_faults (chk : Ir.Checked P v) (ho : Ordered v) {f : Fault} (x : Input v) :
+    (xs : List (Input v)) → (w : Run v) → (s : State v) → (seen : List IdV) → (hsim : Sim P w s seen) →
+    knownRun seen w.state (xs ++ [x]) = true → (h : TakenRun w.state xs) →
+    (hf : (step v (runOf chk w hsim.inv xs h).state x).outcome = .halted (.fault f)) →
+    ∃ L, (runOf chk w hsim.inv xs h).lines = w.lines ++ L ∧
+      (∀ l ∈ (L ++ [((runOf chk w hsim.inv xs h).inLine chk (runOf_inv chk w hsim.inv xs h) x
+        (by rw [hf]; nofun)).line]).head?, l.isIn = true) ∧
+      ∀ m, FaultReads v f s w.names (numberFrom m (L ++ [((runOf chk w hsim.inv xs h).inLine chk
+        (runOf_inv chk w hsim.inv xs h) x (by rw [hf]; nofun)).line]))
+  | [], w, s, seen, hsim, hkn, _, hf => by
+    obtain ⟨hknown, -⟩ := known_of (xs := []) hkn
+    have hk : ∀ a b, IdV.fresh a b ∈ x.ids → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids := fun a b hi =>
+      hsim.seen a b (by simpa [IdV.Known] using hknown _ hi)
+    have hf' : (step v w.state x).outcome = .halted (.fault f) := hf
+    have hm : (step v w.state x).outcome ≠ .halted (.refused .unmatched) := by rw [hf']; nofun
+    show ∃ L, w.lines = w.lines ++ L ∧ (∀ l ∈ (L ++ [(w.inLine chk hsim.inv x hm).line]).head?, l.isIn = true) ∧
+      ∀ m, FaultReads v f s w.names (numberFrom m (L ++ [(w.inLine chk hsim.inv x hm).line]))
+    generalize hil : w.inLine chk hsim.inv x hm = i
+    obtain ⟨inLine, ns, req, answerTo⟩ := i
+    obtain ⟨x', -, hin, hread, hsame, -, -⟩ := inLine_reads chk hsim.good hsim.same hsim.inv hsim.pend x hk hm hil
+    have hrs := (step_same ho hsim.same hsame).2.1
+    rw [hf'] at hrs
+    have hx' : (step v s x').outcome = .halted (.fault f) := by
+      revert hrs
+      rcases (step v s x').outcome with _ | (_ | _ | _ | _ | _) <;>
+        simp [Outcome.Renaming, Halt.Renaming, eq_comm]
+    refine ⟨[], by simp, by simp [hin], fun m => .last ?_⟩
+    unfold stepIn
+    rw [hread]
+    simp only [hx']
+  | x0 :: xs, w, s, seen, hsim, hkn, ⟨hnf, hrest⟩, hf => by
+    rw [List.cons_append] at hkn
+    obtain ⟨hknown, hkn'⟩ := known_of hkn
+    obtain ⟨inLine, outs, r', es, hl, hin, hout, hstep, hgrow, hlw, hstate, hsim'⟩ :=
+      input_reads chk ho hsim x0 hnf hknown rfl
+    obtain ⟨L, hL, hhead, hreads⟩ :=
+      run_faults chk ho x xs _ r'.state _ hsim' (hstate ▸ hkn') (hstate ▸ hrest) hf
+    let ll := (Run.inLine chk (runOf chk (w.input chk hsim.inv x0 hnf) (step_inv chk.sites chk.reach w.state hsim.inv x0)
+      xs hrest) (runOf_inv chk _ _ xs hrest) x fun h => nomatch hf.symm.trans h).line
+    refine ⟨inLine :: outs ++ L, ?_, by simp [hin], fun m => ?_⟩
+    · show (runOf chk (w.input chk hsim.inv x0 hnf) _ xs _).lines = _
+      rw [hL, hl]
+      simp
+    show FaultReads v f s w.names (numberFrom m (inLine :: outs ++ L ++ [ll]))
+    have e : numberFrom m (inLine :: outs ++ L ++ [ll]) =
+        (m + 2, inLine) :: (numberFrom (m + 1) outs ++ numberFrom (m + 1 + outs.length) (L ++ [ll])) := by
+      rw [List.append_assoc, List.cons_append, ← numberFrom_append]
+      simp [numberFrom, List.zipIdx_cons]
+    rw [e]
+    have hr : ∀ p ∈ (numberFrom (m + 1 + outs.length) (L ++ [ll])).head?, p.2.isIn = true := fun p hp => by
+      rcases hLl : L ++ [ll] with _ | ⟨l, L'⟩
+      · simp at hLl
+      · rw [hLl] at hp hhead
+        simp [numberFrom, List.zipIdx_cons] at hp
+        subst hp
+        exact hhead l rfl
+    obtain ⟨hwin, haft⟩ := window_of hout hr (m + 1)
+    obtain ⟨x1, a1, hr1, hes1⟩ := stepIn_ok v (hstep 0)
+    have hoc := (inv_out chk hsim.vinv x1).2
+    rw [← hr1] at hoc
+    refine .cons (hstep (m + 2)) hgrow ?_ (by rw [haft]; exact hreads _)
+    rw [hwin]
+    exact Multi.imp_mem (fun e he l _ h => lineW_of_treeW (β := default) hgrow.one
+      (fun k hk => hgrow.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hoc x1 a1 e (hes1 ▸ he)) h)
       (Multi.of_forall2 (hlw default))
 
 theorem init_same (hc : v.records.comparable = true) : StateSame (State.init v) (State.init v) := by

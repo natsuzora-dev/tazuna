@@ -368,11 +368,9 @@ end
 section
 variable (v : ServiceV) (g : FaultTarget) {P : List AnySite} (chk : Ir.Checked P v)
 
-/-- The tries the replay of a fault trace explore wrote may make to bind its names. The trace is the engine's own, so
-running out is a tazuna bug, reported as the trace not replaying (`Internal.engine`), never as a verdict; the model's
-`tries` bounds only `verify`, which reads another program's traces. -/
-def selfReplayTries : Nat := 100000
-
+/-- The run on `xs` as a trace, where its last step faults by a fault the target covers. Like `foundTrace`, it rests
+on a theorem (`break_trace`), not on replaying the trace: the run that writes the trace binds its names to the ids,
+which a replay would have to search for. -/
 def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
   match xs.getLast? with
   | none => .error "is empty"
@@ -381,23 +379,17 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
       let w := runOf chk { state := State.init v } init_inv xs.dropLast hnf
       match ho : (step v w.state x).outcome with
       | .halted (.fault f) =>
-        if g.covers f then
-          let lines := w.lines ++ [(w.inLine chk (runOf_inv chk _ _ _ hnf) x (by rw [ho]; nofun)).line]
-          let tr : TraceFile := ⟨v.name, lines⟩
-          match replayAt v selfReplayTries tr.numbered with
-          | .fault n f' =>
-            if n == lines.length + 1 && g.covers f' then .ok (tr, f)
-            else .error s!"replays to a fault at line {n}, not to the target's at its last"
-          | _ => .error "does not replay to its fault"
-        else .error s!"faults by {(Halt.fault f).summary}, which the target does not name"
+        if !g.covers f then .error s!"faults by {(Halt.fault f).summary}, which the target does not name"
+        else if !knownRun [] (State.init v) xs then .error "carries an id no earlier out line showed"
+        else .ok (⟨v.name, w.lines ++ [(w.inLine chk (runOf_inv chk _ _ _ hnf) x (by rw [ho]; nofun)).line]⟩, f)
       | _ => .error "does not fault at its last step"
     else .error "does not take a step before its last"
 
-theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
+theorem break_trace (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile} {f : Fault}
     (h : breakTrace v g chk xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun (State.init v) ys ∧
       (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) ∧ g.covers f = true ∧
-      ∃ f', replayAt v selfReplayTries tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by
+      FaultReads v f { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold breakTrace at h
   split at h
   · cases h
@@ -409,20 +401,28 @@ theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
     split at h
     · rename_i f0 ho
       split at h
-      · rename_i hcov
-        split at h
-        · rename_i n f' hr
-          split at h
-          · rename_i hok
-            cases h
-            simp only [Bool.and_eq_true, beq_iff_eq] at hok
-            rw [runOf_state] at ho
-            simp only [List.dropLast_concat] at hnf ho
-            exact ⟨ys, x, rfl, hnf, ho, hcov, f', by rw [hr, hok.1], hok.2⟩
-          · cases h
-        all_goals cases h
       · cases h
-    all_goals cases h
+      split at h
+      · cases h
+      rename_i hcov hkn
+      simp only [Bool.not_eq_true', Bool.not_eq_false] at hcov hkn
+      cases h
+      have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
+        ⟨⟨Bind.ok_empty, .nil, .nil, rfl⟩, init_same chk.recordsComparable, init_inv, by simp [State.init], nofun, init_inv⟩
+      have hnf' : TakenRun (State.init v) ys := by simpa only [List.dropLast_concat] using hnf
+      have ho' : (step v (runOf chk { state := State.init v } hsim.inv ys hnf').state x).outcome =
+          .halted (.fault f) := by
+        simp only [List.dropLast_concat] at ho
+        exact ho
+      obtain ⟨L, hL, -, hreads⟩ :=
+        run_faults chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ x ys _ _ [] hsim hkn hnf' ho'
+      refine ⟨ys, x, rfl, hnf', by rw [runOf_state] at ho'; exact ho', hcov, ?_⟩
+      simp only [List.nil_append] at hL
+      simp only [List.dropLast_concat]
+      have := hreads 0
+      rw [← hL] at this
+      exact faultReads_origin this
+    · cases h
   · cases h
 
 end
