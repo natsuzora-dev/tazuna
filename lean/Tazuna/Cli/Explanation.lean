@@ -1,3 +1,4 @@
+import Tazuna.Cli.Guide
 import Tazuna.Cli.Schema
 import Tazuna.Semantics.Rules
 
@@ -30,10 +31,10 @@ def Backing.names : Backing → List Name
   | .ofVerdict byVerdict => Verdict.all.flatMap fun v => Cli.Target.Tag.all.flatMap fun t =>
     ((byVerdict t v).map (·.names)).toList.flatten
 
-/-- A kind's meaning, what backs its lines, and the fields they carry. Only `Target.final`'s backing is per verdict, so
+/-- A kind's contract, what backs its lines, and the fields they carry. Only `Target.final`'s backing is per verdict, so
 every other kind's explanation is an `Explanation Basis`. -/
 structure Explanation (β : Type) where
-  means : String
+  contract : String
   backedBy : β
   slots : List Slot
 
@@ -67,7 +68,7 @@ def UsageKind.explanation : UsageKind → Explanation Basis
   | .arguments => ⟨docOf% UsageKind.arguments, .notAVerdict, [req .message]⟩
   | .system => ⟨docOf% UsageKind.system, .notAVerdict, [req .message]⟩
 
-def Restricted.means : Restricted → String
+def Restricted.contract : Restricted → String
   | .unreadSyntax => docOf% Restricted.unreadSyntax
   | .float => docOf% Restricted.float
   | .highCodePoint => docOf% Restricted.highCodePoint
@@ -96,7 +97,7 @@ def Restricted.means : Restricted → String
   | .annotationNeeded => docOf% Restricted.annotationNeeded
   | .rootSpec => docOf% Restricted.rootSpec
 
-def Ir.Illegal.means : Ir.Illegal → String
+def Ir.Illegal.contract : Ir.Illegal → String
   | .wireName => docOf% Ir.Illegal.wireName
   | .owner => docOf% Ir.Illegal.owner
   | .unknownSource => docOf% Ir.Illegal.unknownSource
@@ -122,12 +123,12 @@ def Ir.Illegal.means : Ir.Illegal → String
   | .model => docOf% Ir.Illegal.model
 
 def FaultKind.explanation (k : FaultKind) : Explanation Basis :=
-  let means := match k with
+  let contract := match k with
     | .invariant => docOf% Ir.Fault.invariant
     | .ensures => docOf% Ir.Fault.ensures
     | .cascadeLimit => docOf% Ir.Fault.cascadeLimit
     | .invalidEffect => docOf% Ir.Fault.invalidEffect
-  ⟨means, .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every rule the step broke" [],
+  ⟨contract, .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every rule the step broke" [],
     [opt .service "from test", opt .scenario "from test", opt .scenarioStep "from test", opt .trace "from verify",
       opt .line "from verify"] ++ faultSlots k⟩
 
@@ -265,11 +266,11 @@ def ownExplanation : Kind → Explanation Backing
   | usage k => k.explanation.lift
   | buildFailed => ⟨docOf% Kind.buildFailed,
     .definitional "Gleam's compiler, which tazuna trusts with Gleam's rules, exited with an error", []⟩
-  | restricted k => ⟨k.means,
+  | restricted k => ⟨k.contract,
     .definitional (if k.byEngine then "elaboration refuses the program where it gives the spec no meaning"
       else "the launcher reads the Gleam source against its table of what the spec subset leaves out"),
     [if k.byEngine then opt .file "where the IR names the module's file" else req .file] ++ position ++ [req .message]⟩
-  | illegal k => ⟨k.means, if k = .wireType then .theorems [`Tazuna.Ir.wireTys_wire]
+  | illegal k => ⟨k.contract, if k = .wireType then .theorems [`Tazuna.Ir.wireTys_wire]
     else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning",
     if k = .minimum then [req .where, req .number, req .value, req .least] else [req .message]⟩
   | checkPassed => ⟨docOf% Kind.checkPassed, .theorems [`Tazuna.Ir.wireTys_wire], [req .service]⟩
@@ -297,7 +298,7 @@ def ownExplanation : Kind → Explanation Backing
   | explore k => k.explanation.lift
   | undecided k => k.explanation.lift
   | explainKind => ⟨docOf% Kind.explainKind, .notAVerdict,
-    [req .explained, req .means, req .exit, req .basis, req .fields]⟩
+    [req .explained, req .means, req .next, req .contract, req .exit, req .basis, req .fields]⟩
   | engineVersion => ⟨docOf% Kind.engineVersion, .notAVerdict, [req .version]⟩
   | budgetWithin => ⟨docOf% Kind.budgetWithin, .definitional "the line compares the run's measure with the model's budget",
     [req .model, req .measure, req .spent, req .budget]⟩
@@ -398,7 +399,8 @@ def explainFields (k : Kind) : List (LineField × Json) :=
             let tags := (backed.filter (·.2 == b)).flatMap fun (t, _) => (targetArmsOf t).map (·.1)
             LineField.object ((.verdict, Json.str v.kind.name) ::
               (.targetTags, Json.arr (tags.map Json.str).toArray) :: basisFields b))).toArray)]
-  [(.explained, Json.str k.name), (.means, Json.str e.means), (.exit, Json.num k.exit.code.toNat),
+  [(.explained, Json.str k.name), (.means, Json.str k.guide.means), (.next, Json.str k.guide.next),
+    (.contract, Json.str e.contract), (.exit, Json.num k.exit.code.toNat),
     (.basis, LineField.object basis), (.fields, slotsJson e.slots)]
 
 end Kind

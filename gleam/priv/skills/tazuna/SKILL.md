@@ -37,7 +37,7 @@ Run the next command only when the one before it exits 0 or 2.
 
 1. `gleam run -m tazuna -- check <root>` after every edit.
 2. `gleam run -m tazuna -- test <root>` after a scenario or a step it runs changes.
-   A new scenario has no snapshot, so it prints `Test.changed`. Run `test --update` to write the snapshot, and read the snapshot before you keep it.
+   A new scenario has no snapshot, so it prints `Test.changed`.
 3. `gleam run -m tazuna -- prove <root>` once `test` passes.
 4. `gleam run -m tazuna -- explore <root> <traces-dir>` when `prove` leaves a target open, and to write test inputs for an implementation.
 5. `gleam run -m tazuna -- search <root> <traces-dir>` when `explore` leaves a target open.
@@ -49,23 +49,96 @@ Run the next command only when the one before it exits 0 or 2.
 
 ## Act on each line
 
-For a line whose kind you do not know, run `gleam run -m tazuna -- explain <kind>` with its `kind`.
-It prints what the line means, its exit code, its fields and the theorems behind it.
-Then act by its group:
+A line's `kind` says what happened, and the table below says what to do next.
+`gleam run -m tazuna -- explain <kind>` prints the same `next`, with a short `means`, the full `contract`, the exit code, the fields and the theorems behind the line.
 
-- `Restricted.*`: the spec uses Gleam that tazuna does not read. Rewrite it in the form the message names.
-- `Illegal.*`: the spec or the model breaks a structure rule. Fix what the message names.
-- `Fault.*`: a step of a scenario or a trace faults. Decide whether the behavior or the rule is wrong, and fix that one.
-- `Test.badStep`: a scenario step cannot run. Fix the scenario as the `cause` says.
-- `Test.changed`: the trace differs from the snapshot. Read every changed line. Run `test --update` only when each change is intended.
-- `Prove.violated`, `Explore.violated`, `Search.violated`: a run from the initial state breaks the target. `explore` and `search` write that run under `<traces-dir>/<service>/violated/`. Add it as a scenario, then fix the behavior.
-- `Prove.unproved`: a step breaks the target from a state that holds every invariant, and the state may be one no run reaches. Decide which, as [A counterexample is a decision about the spec](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md#a-counterexample-is-a-decision-about-the-spec) says, then run `explore` to look for the run.
-- `Prove.withinBounds` and the other lines that exit 0: done. Their `scope` says which bounds the verdict speaks of.
-- `Explore.inconclusive`: judges nothing. Its `coverage` lists `uncoveredTimes`, or the initial state is past the written bounds, and the target's verdict is what another stage says of it.
-- `Undecided.*`: no verdict. Report its reason. Change the spec only where the spec is wrong, never only to make a line decided.
-- `Verify.differs`, `Trace.invalid`: the implementation's trace differs from the spec. Decide which side is wrong, and fix that one.
-- `Budget.over`, `Run.unfinished`: the run spent more than the model allows, or ran out of time. Narrow the scope or raise the limit, and say which in your reply.
-- `Internal.*`: a bug in tazuna. Report it with the spec that reached it.
+<!-- gen-dsl: next per kind -->
+| Kind | Next |
+| --- | --- |
+| `Internal.invalidIr`, `Internal.convert`, `Internal.engine` | Report a bug in tazuna with the spec that shows it. |
+| `Usage.arguments` | Fix the command line as `message` says. |
+| `Usage.system` | Fix what `message` names, such as a missing directory or a failed download, and run the command again. |
+| `Build.failed` | Fix the errors Gleam printed, then run `check` again. |
+| `Restricted.unreadSyntax` | Write that code another way, as older Gleam writes it. |
+| `Restricted.float` | Count in Int, such as cents or milliseconds. |
+| `Restricted.highCodePoint` | Keep the literal's code points at or below U+2FFFF. |
+| `Restricted.bitArray` | Hold the data as an Int, a String or a custom type. |
+| `Restricted.panic` | Name the failure as a rejection of the command. |
+| `Restricted.todo` | Finish the function. |
+| `Restricted.echo` | Remove the `echo`. |
+| `Restricted.letAssert` | Match the value with `case`, and name the failure as a rejection. |
+| `Restricted.assert` | State the property as an invariant or an `ensures` rule. |
+| `Restricted.listSpread` | Write the list as a literal. |
+| `Restricted.listPattern` | Read the list as a bag, `bag.from_list(items)`, with the functions of `tazuna/bag`. |
+| `Restricted.stringPrefixPattern` | Compare whole strings with `==`, or keep the parts in fields of their own. |
+| `Restricted.external` | Write the function's body in Gleam in `src/`. |
+| `Restricted.foreignFunction` | Use `tazuna/bag`, `tazuna/table`, `tazuna/string`, `tazuna/date`, `tazuna/duration` or `tazuna/instant`, or write the function in `src/`. |
+| `Restricted.foreignType` | Define the type in `src/`. |
+| `Restricted.recursion` | Compute over a bag or a table with the functions of `tazuna/bag` and `tazuna/table`, such as `bag.sum`, instead. |
+| `Restricted.recursiveType` | Keep the nested values in a table keyed by an id. |
+| `Restricted.incomparable` | Compare data instead, such as an id the value carries. |
+| `Restricted.keptCapture` | Do what the message says, such as define the function at the top level and call it by name. |
+| `Restricted.structureValue` | Give the built-in a type that holds only data, with no structure value in it. |
+| `Restricted.shadowedImport` | Rename the local value, or drop the unqualified import. |
+| `Restricted.mixedReference` | Refer to the value or type one way in the module. |
+| `Restricted.multiVariantUpdate` | Build the variant with its constructor. |
+| `Restricted.variantField` | Match the variant with `case`, then read the field. |
+| `Restricted.constructorValue` | Write the constructor applied to every argument. |
+| `Restricted.annotationNeeded` | Annotate the parameter, return type or constant the message names. |
+| `Restricted.rootSpec` | Define `pub fn spec() -> tazuna.Spec` in the root module. |
+| `Illegal.wireName` | Rename one of the two things the message names. |
+| `Illegal.owner` | Declare the handle once, on the service or external that owns it. |
+| `Illegal.unknownSource` | Fix the source's name or event type, or list the source where its events come from. |
+| `Illegal.bounds` | Fix the bound the message names: one `bound` per collection, read as `fn(r) { r.field }`. |
+| `Illegal.wireType` | Carry data on the wire instead, such as an id. |
+| `Illegal.stateType` | Keep only data in the state, such as an id. |
+| `Illegal.minimum` | Set the number at `where` to `least` or more. |
+| `Illegal.scenario` | Fix the scenario the message names. |
+| `Illegal.rejection` | Name the reasons in a custom type, or write Never for a command that never rejects. |
+| `Illegal.machineKey` | Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of these. |
+| `Illegal.unknownHandle` | Declare the request on the external, or fix its name or types. |
+| `Illegal.handleName`, `Illegal.computedRuleName`, `Illegal.outsideIdName` | Write the name as a string literal. |
+| `Illegal.tableKey` | Key the table by plain values, such as an id or a tuple of them. |
+| `Illegal.response` | Rename one of the two responses. |
+| `Illegal.ruleName` | Rename one of the two rules the message names. |
+| `Illegal.tagLabel` | Rename the field labelled `tag`. |
+| `Illegal.caseName` | Rename one of the two names so they differ by more than case. |
+| `Illegal.callers` | List in `outside` the callers that may run the command or query. |
+| `Illegal.initialInstances` | Make the initial records give the machine no key; an instance starts when an event is applied. |
+| `Illegal.freshName` | Write each name as a literal once, in a function the other places call. |
+| `Illegal.model` | Fix the model as the message says: one scope per service, and each input kind, leaf type and budget listed once. |
+| `Check.passed` | Run `test` once the spec has scenarios. |
+| `Fault.invariant` | Decide whether the step's behavior or the invariant is wrong, and fix that one. Never weaken the invariant only to silence the line. |
+| `Fault.ensures` | Decide whether the step's behavior or the rule is wrong, and fix that one. Never weaken the rule only to silence the line. |
+| `Fault.cascadeLimit` | Stop the effects that keep starting each other, or raise `cascade` if the chain is meant to be that long. |
+| `Fault.invalidEffect` | Decide whether the step's behavior or the receiver's rule is wrong, and fix that one. Never weaken the receiver's rule only to silence the line. |
+| `Test.passed`, `Verify.passed`, `Prove.proved`, `Prove.notViolated`, `Explain.kind`, `Engine.version`, `Budget.within` | Nothing. |
+| `Test.changed` | Compare `expected` with `actual`. Run `test --update` only when every change is intended; else fix the spec. |
+| `Test.written` | Read the snapshot, and keep it only if it shows what you meant. |
+| `Test.badStep` | Fix step `scenarioStep` of the scenario as `cause` says. |
+| `Verify.differs` | Decide whether the implementation or the spec is wrong, and fix that one. |
+| `Trace.invalid` | Fix the recorder that wrote the trace so it writes what the trace format says. |
+| `Prove.withinBounds` | Nothing, if the bounds in `scope` are large enough for the service; else raise them. |
+| `Prove.violated` | Decide whether the initial records or the invariant is wrong, and fix that one. |
+| `Prove.unproved` | If a run reaches `state`, fix the behavior; if none does, state why as another invariant. Run `explore` to look for the run. |
+| `Prove.unreachable` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
+| `Prove.unreachableWithinBounds` | Nothing, if the branch is meant never to run; else fix the behavior, or raise a bound `scope` names. |
+| `Search.reached`, `Explore.reached`, `Explore.pairReached` | Nothing; `trace` is a test input for an implementation. |
+| `Search.unreached` | Nothing, if no run is meant to show the target; else fix the behavior, or raise `steps` or the bounds. |
+| `Search.violated`, `Explore.violated` | Add the run in `trace` as a scenario, then decide whether the behavior or the target is wrong and fix that one. |
+| `Search.unsettled` | Decide the target's `Prove.unproved` line, or raise `steps` or the bounds. |
+| `Explore.unreached` | Nothing, if no run is meant to show the target; else fix the behavior, or give explore the `values` or `depth` that reach it. |
+| `Explore.notViolated` | Nothing; for runs explore did not cover, decide the target's `Prove.unproved` line or run `search`. |
+| `Explore.pairUnreached` | Nothing, if the pair cannot happen; else give explore the `values` that reach it. |
+| `Explore.inconclusive` | Act on the target's `Target.final` line, which another stage's verdict gives. |
+| `Explore.covered` | Give the input fields `untried` lists values in the scope's `values`, so explore tries them. |
+| `Undecided.unknown` | Narrow the scope or raise `resource_limit`. Change the spec only where it is wrong, never only to decide the line. |
+| `Undecided.unencodable` | Report `gap` as a limit of tazuna. Change the spec only where it is wrong, never only to decide the line. |
+| `Undecided.tryLimit` | Raise `tries` in the model's budgets, or record a shorter trace. |
+| `Budget.over` | Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you chose. |
+| `Run.unfinished` | Raise `--timeout`, or narrow the run with `--only` or a smaller scope; `targets` lists what is left. |
+| `Target.final` | Act on the verdict as `explain` says for its kind. |
+<!-- gen-dsl: end -->
 
 ## Read what a verdict assumes
 

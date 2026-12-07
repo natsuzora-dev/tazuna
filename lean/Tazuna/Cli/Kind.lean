@@ -153,7 +153,7 @@ inductive Tazuna.InternalKind : Type
   /-- The engine reached a state its proofs or its run-time checks rule out: the solver printed no answer (it crashed
   or ran out of memory), or the engine has a bug. The launcher prints it too, where the engine stopped with no line,
   in the middle of a line or with an exit code outside 0–5 (it crashed or was killed), and where the launcher crashed
-  while fetching or running it. The message says which; report a bug with the spec that shows it. -/
+  while fetching or running it. The message says which. -/
   | engine
 deriving DecidableEq
 
@@ -173,16 +173,16 @@ inductive Tazuna.Kind : Type
   | internal (k : Tazuna.InternalKind)
   | usage (k : Tazuna.UsageKind)
   /-- `gleam build` rejected the spec's package, which the launcher builds before it reads the spec: Gleam's errors are
-  on standard error, as Gleam prints them, and tazuna judged nothing. The spec must change. -/
+  on standard error, as Gleam prints them, and tazuna judged nothing. -/
   | buildFailed
   /-- Gleam outside the spec subset, which the launcher reports before Lean sees the spec, or elaboration where meaning
-  decides it: the spec must change. -/
+  decides it. -/
   | restricted (k : Tazuna.Restricted)
-  /-- The spec's structure breaks a rule: the spec must change. -/
+  /-- The spec's structure breaks a rule. -/
   | illegal (k : Tazuna.Ir.Illegal)
   /-- The spec breaks no structure rule; `check` prints one line per service. -/
   | checkPassed
-  /-- A scenario or a trace made the spec fault: the spec must change. -/
+  /-- A scenario or a trace made the spec fault. -/
   | fault (k : Tazuna.FaultKind)
   | test (k : Tazuna.TestKind)
   /-- Every window of the trace equals the spec's out lines. -/
@@ -206,8 +206,7 @@ inductive Tazuna.Kind : Type
   the engine and the Z3 build, never on the machine, the schedule or the cache. A run prints one Budget line per budget it
   measures, before its `Target.final` lines, and none when it is left unfinished. -/
   | budgetWithin
-  /-- A measure of the run is over the model's budget for it, so the run fails: change the spec or the model so the
-  run spends less, or raise the budget. -/
+  /-- A measure of the run is over the model's budget for it, so the run fails. -/
   | budgetOver
   /-- The run's `--timeout` passed, or a solver ran past the wall-clock safety net of ten minutes per question, before
   every target was done: the lines before this one are the ones a run without either prints for the finished targets.

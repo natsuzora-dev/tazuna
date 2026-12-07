@@ -238,15 +238,25 @@ def lineRow (l : Trace.Line) : String :=
     s!"| {", ".intercalate tags} | {", ".intercalate keys} |\n"
   | _ => ""
 
-def tracesDoc (doc : String) : String :=
-  let start := "<!-- gen-dsl: line kinds -->\n"
+/-- The doc with `body` between the marker `<!-- gen-dsl: <marker> -->` and the next `<!-- gen-dsl: end -->`. -/
+def between (marker body doc : String) : String :=
+  let start := s!"<!-- gen-dsl: {marker} -->\n"
   let stop := "<!-- gen-dsl: end -->\n"
   match doc.splitOn start with
   | [before, rest] => match rest.splitOn stop with
-    | [_, after] =>
-      before ++ start ++ "| Kind | Other keys |\n| --- | --- |\n" ++ String.join (lineSamples.map lineRow) ++ stop ++ after
+    | [_, after] => before ++ start ++ body ++ stop ++ after
     | _ => doc
   | _ => doc
+
+def tracesDoc : String → String :=
+  between "line kinds" ("| Kind | Other keys |\n| --- | --- |\n" ++ String.join (lineSamples.map lineRow))
+
+/-- One row per `next`, listing the kinds that share it in `Kind.all`'s order. -/
+def skillDoc : String → String :=
+  let nexts := (Tazuna.Kind.all.map (·.guide.next)).eraseDups
+  between "next per kind" ("| Kind | Next |\n| --- | --- |\n" ++ String.join (nexts.map fun n =>
+    let kinds := (Tazuna.Kind.all.filter (·.guide.next == n)).map (s!"`{·.name}`")
+    s!"| {", ".intercalate kinds} | {n} |\n"))
 
 def main (args : List String) : IO UInt32 := do
   let parsed : Option (Bool × String) := match args with
@@ -257,6 +267,7 @@ def main (args : List String) : IO UInt32 := do
     | do IO.eprintln "usage: gen-dsl [--write] <repository root>"; return 3
   let texts ← libraryModules.mapM fun (_, path) => IO.FS.readFile (root ++ "/gleam/src/" ++ path)
   let traces := root ++ "/docs/traces.md"
+  let skill := root ++ "/gleam/priv/skills/tazuna/SKILL.md"
   let fields ← match launcherFields with
     | .ok fs => pure fs
     | .error m => do IO.eprintln m; return 1
@@ -268,7 +279,7 @@ def main (args : List String) : IO UInt32 := do
       (root ++ "/gleam/src/tazuna/internal/kind.gleam", kindModule),
       (root ++ "/gleam/src/tazuna/internal/field.gleam", fieldModule fields),
       (root ++ "/gleam/src/tazuna/internal/protocol.gleam", protocolModule),
-      (traces, tracesDoc (← IO.FS.readFile traces))]
+      (traces, tracesDoc (← IO.FS.readFile traces)), (skill, skillDoc (← IO.FS.readFile skill))]
   let read (p : String) : IO String := do if ← System.FilePath.pathExists p then IO.FS.readFile p else pure ""
   let stale ← files.filterM fun (path, text) => do pure ((← read path) != text)
   if stale.isEmpty then return 0

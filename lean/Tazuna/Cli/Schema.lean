@@ -400,7 +400,9 @@ def LineField.spec : LineField → FieldSpec
   | .actual => ⟨"the trace lines, as text, the run or the trace has there: for test, the run's line, none where the run has no line there", .list .str⟩
   | .gap => ⟨"what the encoding is not exact for: a construct of the spec it has no terms for, or a solver model Lean cannot read or replay", .str⟩
   | .explained => ⟨"the kind explained", .enum kindNames⟩
-  | .means => ⟨"what a line of the kind means", .str⟩
+  | .means => ⟨"what a line of the kind says happened, in a sentence or two", .str⟩
+  | .next => ⟨"what to do on a line of the kind", .str⟩
+  | .contract => ⟨"exactly what a line of the kind claims", .str⟩
   | .exit => ⟨"the exit code a line of the kind gives; a command exits with its worst line's", .int⟩
   | .basis => ⟨"what backs a line of the kind, as tag and fields: theorems (backedBy), definitional (a Lean definition computes what it says, reason says which, and backedBy, where present, the theorems it rests on besides), notAVerdict (it judges nothing), or ofVerdict (byVerdict: one of the others per verdict and kind of target the line can carry)", basisShape⟩
   | .byVerdict => ⟨"per verdict the line can carry and the kinds of target that carry it, what backs a line with it, as basis gives it", .list (.union (Basis.Tag.all.map fun t => (t.name, req .verdict :: req .targetTags :: t.slots)))⟩

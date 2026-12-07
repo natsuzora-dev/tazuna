@@ -19,7 +19,7 @@ tazuna writes test inputs that aim at every kind of output the spec can give, an
 | `explore` | runs that break what `prove` left open, by a breadth-first search, and test inputs for an implementation |
 | `search` | the same for what `explore` left open, by the solver's search over runs up to a length |
 | `verify` | whether an implementation's log matches the spec |
-| `explain` | what one kind of output line means, its exit code and the theorems behind it |
+| `explain` | what one kind of output line means, what to do next, its exit code and the theorems behind it |
 
 Each command prints JSON lines, one finding per line, and exits with the code of its worst line.
 [Guarantees](docs/guarantees.md) states what a line claims and what it rests on.
