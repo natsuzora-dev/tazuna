@@ -1,5 +1,5 @@
 name = "tazuna"
-defaultTargets = ["Tazuna", "tazuna-engine", "gen-dsl", "kinds", "smt-check"]
+defaultTargets = ["Tazuna", "tazuna-engine", "gen-dsl", "kinds", "smt-check", "gleam-meaning"]
 
 [leanOptions]
 autoImplicit = false
@@ -20,6 +20,10 @@ root = "GenDsl"
 [[lean_exe]]
 name = "kinds"
 root = "Kinds"
+
+[[lean_exe]]
+name = "gleam-meaning"
+root = "GleamMeaning"
 
 [[lean_lib]]
 name = "SmtCheckParts"
