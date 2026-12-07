@@ -1,6 +1,7 @@
 import Tazuna.Ir.Elab
 import Tazuna.Ir.Content
 import Tazuna.Ir.Infer
+import Tazuna.Ir.Aliases
 
 namespace Tazuna.Ir.Load
 
@@ -53,7 +54,7 @@ def refsList : List Surface.Expr → List Ref
   | e :: es => refs e ++ refsList es
 def refsArgs : List Surface.Arg → List Ref
   | [] => []
-  | .value _ _ v :: as => refs v ++ refsArgs as
+  | .value _ v :: as => refs v ++ refsArgs as
   | .shorthand .. :: as => refsArgs as
 def refsStmts : List Surface.Stmt → List Ref
   | [] => []
@@ -278,7 +279,7 @@ def inferGlobals (fileOf : String → Option String) (T : List TypeDecl) (ordere
 /-- The program the IR holds, its declarations by name: Gleam gives top-level declarations no order, so nothing the
 engine prints or asks depends on the order the source writes them in. -/
 def read (j : Trace.Wire) : Except LoadError Surface.Program :=
-  match Surface.readProgram (builtinAliases.map (·.1)) j with
+  match Surface.readProgram j >>= Surface.Program.expand (builtinAliases.map (·.1)) with
   | .ok p => pure { p with
       types := p.types.mergeSort (·.name ≤ ·.name), aliases := p.aliases.mergeSort (·.name ≤ ·.name),
       functions := p.functions.mergeSort (·.name ≤ ·.name), constants := p.constants.mergeSort (·.name ≤ ·.name) }

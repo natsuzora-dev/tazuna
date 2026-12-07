@@ -1,6 +1,11 @@
 import Tazuna.Linter
 import Tazuna.Wire
 
+/-! The program the IR holds, as the converter writes it, with its printer (`Program.toWire`) and reader
+(`readProgram`). The reader returns only a program whose printed value is the one it read, so reading is the inverse
+of printing (`Tazuna.Ir.Surface.readProgram_toWire`, `readProgram_unique`). Types stay as written: aliases are
+expanded after reading. -/
+
 namespace Tazuna.Ir.Surface
 
 structure At where
@@ -30,10 +35,22 @@ inductive PatNode where
   | ctor (type variant : String) (args : List PatArg) (spread : Bool)
   | as (pattern : Pat) (name : String)
 inductive PatArg where
-  | mk (pos : At) (label : Option String) (pattern : Option Pat)
+  | pattern (label : Option String) (pattern : Pat)
+  /-- `label:`, which binds the field to a variable of the label's name. -/
+  | shorthand (pos : At) (label : String)
 end
 
 instance : Inhabited Pat := ⟨.mk ⟨0, 0⟩ (.discard "_")⟩
+
+def Pat.pos : Pat → At | .mk a _ => a
+
+def PatArg.pos : PatArg → At
+  | .pattern _ p => p.pos
+  | .shorthand pos _ => pos
+
+def PatArg.label : PatArg → Option String
+  | .pattern l _ => l
+  | .shorthand _ l => some l
 
 mutual
 inductive Expr where
@@ -58,7 +75,7 @@ inductive Node where
   | bin (op : String) (left right : Expr)
   | un (op : String) (arg : Expr)
 inductive Arg where
-  | value (pos : At) (label : Option String) (value : Expr)
+  | value (label : Option String) (value : Expr)
   | shorthand (pos : At) (label : String)
 inductive Param where
   | mk (name : String) (annotation : Option SurfaceTy)
@@ -73,6 +90,10 @@ end
 instance : Inhabited Expr := ⟨.mk ⟨0, 0⟩ (.int "0")⟩
 
 def Expr.pos : Expr → At | .mk a _ => a
+
+def Arg.pos : Arg → At
+  | .value _ v => v.pos
+  | .shorthand pos _ => pos
 
 structure TypeDef where
   name : String
@@ -107,9 +128,158 @@ structure Program where
   functions : List FunDef
   constants : List ConstDef
 
-abbrev ReadM := ReaderT (List AliasDef) (ExceptT String (StateM (Option At)))
+def irVersion : Nat := 3
 
 open Trace (Wire)
+
+/-! ## Printing
+
+Each object lists its keys in ascending order, so the value is canonical (`toWire_canonical`). -/
+
+/-- The entry for a key the converter writes only when it has a value. -/
+def optKv {α} (k : String) (f : α → Wire) : Option α → List (String × Wire)
+  | some a => [(k, f a)]
+  | none => []
+
+def At.toWire (a : At) : Wire := .arr [.num a.line, .num a.col]
+
+mutual
+def SurfaceTy.toWire : SurfaceTy → Wire
+  | .con n args => .obj [("args", .arr (SurfaceTy.toWires args)), ("con", .str n)]
+  | .fn ps r => .obj [("fn", .arr (SurfaceTy.toWires ps)), ("ret", r.toWire)]
+  | .tuple ts => .obj [("tuple", .arr (SurfaceTy.toWires ts))]
+  | .var n => .obj [("var", .str n)]
+  | .hole h => .obj [("hole", .str h)]
+def SurfaceTy.toWires : List SurfaceTy → List Wire
+  | [] => []
+  | t :: ts => t.toWire :: SurfaceTy.toWires ts
+end
+
+def SurfaceTy.optKv (k : String) : Option SurfaceTy → List (String × Wire)
+  | some t => [(k, t.toWire)]
+  | none => []
+
+mutual
+def Pat.toWire : Pat → Wire
+  | .mk pos node => match node with
+    | .discard n => .obj [("at", pos.toWire), ("name", .str n), ("p", .str "discard")]
+    | .var n => .obj [("at", pos.toWire), ("name", .str n), ("p", .str "var")]
+    | .int t => .obj [("at", pos.toWire), ("p", .str "int"), ("text", .str t)]
+    | .str t => .obj [("at", pos.toWire), ("p", .str "str"), ("text", .str t)]
+    | .tuple items => .obj [("at", pos.toWire), ("items", .arr (Pat.toWires items)), ("p", .str "tuple")]
+    | .ctor type variant args spread =>
+      .obj [("args", .arr (PatArg.toWires args)), ("at", pos.toWire), ("p", .str "ctor"), ("spread", .bool spread),
+        ("type", .str type), ("variant", .str variant)]
+    | .as p n => .obj [("at", pos.toWire), ("name", .str n), ("p", .str "as"), ("pattern", p.toWire)]
+def Pat.toWires : List Pat → List Wire
+  | [] => []
+  | p :: ps => p.toWire :: Pat.toWires ps
+def PatArg.toWires : List PatArg → List Wire
+  | [] => []
+  | .pattern l p :: as => .obj (optKv "label" .str l ++ [("pattern", p.toWire)]) :: PatArg.toWires as
+  | .shorthand pos l :: as => .obj [("at", pos.toWire), ("label", .str l)] :: PatArg.toWires as
+end
+
+def usePatToWire : Pat × Option SurfaceTy → Wire
+  | (p, ann) => .obj (SurfaceTy.optKv "annotation" ann ++ [("pattern", p.toWire)])
+
+def altToWire (ps : List Pat) : Wire := .arr (Pat.toWires ps)
+
+mutual
+def Expr.toWire : Expr → Wire
+  | .mk pos node => match node with
+    | .int t => .obj [("at", pos.toWire), ("op", .str "int"), ("text", .str t)]
+    | .str t => .obj [("at", pos.toWire), ("op", .str "str"), ("text", .str t)]
+    | .var n => .obj [("at", pos.toWire), ("name", .str n), ("op", .str "var")]
+    | .ref n => .obj [("at", pos.toWire), ("name", .str n), ("op", .str "ref")]
+    | .ctor type variant args => .obj [("args", .arr (Arg.toWires args)), ("at", pos.toWire), ("op", .str "ctor"),
+        ("type", .str type), ("variant", .str variant)]
+    | .field r l => .obj [("at", pos.toWire), ("label", .str l), ("op", .str "field"), ("record", r.toWire)]
+    | .index t k => .obj [("at", pos.toWire), ("index", .num k), ("op", .str "index"), ("tuple", t.toWire)]
+    | .update type variant r fs => .obj [("at", pos.toWire), ("fields", .arr (Arg.toWires fs)),
+        ("op", .str "update"), ("record", r.toWire), ("type", .str type), ("variant", .str variant)]
+    | .call f args => .obj [("args", .arr (Arg.toWires args)), ("at", pos.toWire), ("fn", f.toWire),
+        ("op", .str "call")]
+    | .capture l f before after => .obj ([("after", .arr (Arg.toWires after)), ("at", pos.toWire),
+        ("before", .arr (Arg.toWires before)), ("fn", f.toWire)] ++ optKv "label" .str l ++ [("op", .str "capture")])
+    | .pipe l r => .obj [("at", pos.toWire), ("left", l.toWire), ("op", .str "pipe"), ("right", r.toWire)]
+    | .lam ps ret body => .obj ([("at", pos.toWire), ("body", body.toWire), ("op", .str "lam"),
+        ("params", .arr (Param.toWires ps))] ++ SurfaceTy.optKv "return_annotation" ret)
+    | .block stmts => .obj [("at", pos.toWire), ("op", .str "block"), ("stmts", .arr (Stmt.toWires stmts))]
+    | .case ss cs => .obj [("at", pos.toWire), ("clauses", .arr (Clause.toWires cs)), ("op", .str "case"),
+        ("subjects", .arr (Expr.toWires ss))]
+    | .list items => .obj [("at", pos.toWire), ("items", .arr (Expr.toWires items)), ("op", .str "list")]
+    | .tuple items => .obj [("at", pos.toWire), ("items", .arr (Expr.toWires items)), ("op", .str "tuple")]
+    | .bin op l r => .obj [("at", pos.toWire), ("left", l.toWire), ("op", .str "bin"), ("operator", .str op),
+        ("right", r.toWire)]
+    | .un op a => .obj [("arg", a.toWire), ("at", pos.toWire), ("op", .str "un"), ("operator", .str op)]
+def Expr.toWires : List Expr → List Wire
+  | [] => []
+  | e :: es => e.toWire :: Expr.toWires es
+def Arg.toWires : List Arg → List Wire
+  | [] => []
+  | .value l v :: as => .obj (optKv "label" .str l ++ [("value", v.toWire)]) :: Arg.toWires as
+  | .shorthand pos l :: as => .obj [("at", pos.toWire), ("label", .str l)] :: Arg.toWires as
+def Param.toWires : List Param → List Wire
+  | [] => []
+  | .mk n ann :: ps => .obj (SurfaceTy.optKv "annotation" ann ++ [("name", .str n)]) :: Param.toWires ps
+def Stmt.toWires : List Stmt → List Wire
+  | [] => []
+  | .let_ pos p ann v :: ss => .obj (SurfaceTy.optKv "annotation" ann ++ [("at", pos.toWire),
+      ("pattern", p.toWire), ("stmt", .str "let"), ("value", v.toWire)]) :: Stmt.toWires ss
+  | .use pos ps c :: ss => .obj [("at", pos.toWire), ("call", c.toWire),
+      ("patterns", .arr (ps.map usePatToWire)), ("stmt", .str "use")] :: Stmt.toWires ss
+  | .expr v :: ss => .obj [("stmt", .str "expr"), ("value", v.toWire)] :: Stmt.toWires ss
+def Clause.toWires : List Clause → List Wire
+  | [] => []
+  | .mk alts g b :: cs => .obj ([("alternatives", .arr (alts.map altToWire)),
+      ("body", b.toWire)] ++ (match g with | some g => [("guard", g.toWire)] | none => [])) :: Clause.toWires cs
+end
+
+def fieldToWire : Option String × SurfaceTy → Wire
+  | (l, ty) => .obj (optKv "label" .str l ++ [("ty", ty.toWire)])
+
+def variantToWire : String × List (Option String × SurfaceTy) → Wire
+  | (n, fs) => .obj [("fields", .arr (fs.map fieldToWire)), ("name", .str n)]
+
+def TypeDef.toWire (t : TypeDef) : Wire :=
+  .obj [("at", t.pos.toWire), ("name", .str t.name), ("params", .arr (t.params.map .str)),
+    ("variants", .arr (t.variants.map variantToWire))]
+
+def AliasDef.toWire (a : AliasDef) : Wire :=
+  .obj [("at", a.pos.toWire), ("name", .str a.name), ("params", .arr (a.params.map .str)), ("ty", a.ty.toWire)]
+
+def funParamToWire : Option String × String × SurfaceTy → Wire
+  | (l, n, ty) => .obj (optKv "label" .str l ++ [("name", .str n), ("ty", ty.toWire)])
+
+def FunDef.toWire (f : FunDef) : Wire :=
+  .obj [("at", f.pos.toWire), ("body", f.body.toWire), ("name", .str f.name),
+    ("params", .arr (f.params.map funParamToWire)), ("ret", f.ret.toWire)]
+
+def ConstDef.toWire (c : ConstDef) : Wire :=
+  .obj (SurfaceTy.optKv "annotation" c.annotation ++ [("at", c.pos.toWire), ("name", .str c.name),
+    ("value", c.value.toWire)])
+
+def sourceToWire : String × String → Wire
+  | (m, path) => .obj [("module", .str m), ("path", .str path)]
+
+def Program.toWire (p : Program) : Wire :=
+  .obj [("aliases", .arr (p.aliases.map AliasDef.toWire)), ("constants", .arr (p.constants.map ConstDef.toWire)),
+    ("functions", .arr (p.functions.map FunDef.toWire)), ("root", .str p.root),
+    ("sources", .arr (p.sources.map sourceToWire)),
+    ("tazuna_ir", .num irVersion), ("types", .arr (p.types.map TypeDef.toWire))]
+
+/-! ## Reading -/
+
+/-- A reading error and the position of the innermost node it happened in, if it has one. -/
+abbrev ReadM := Except (Option At × String)
+
+def fail {α} (message : String) : ReadM α := .error (none, message)
+
+/-- Gives an error from inside a node without a position of its own the node's position. -/
+def withPos {α} (pos : At) : ReadM α → ReadM α
+  | .error (none, m) => .error (some pos, m)
+  | r => r
 
 def field? : Wire → String → Option Wire
   | .obj kvs, k => kvs.lookup k
@@ -133,9 +303,7 @@ theorem sizeOf_field {j : Wire} {k : String} {v : Wire} (h : field? j k = some v
 /-- A value inside `j`, so reading it recurses on less than `j`. -/
 abbrev Below (j : Wire) := { v : Wire // sizeOf v < sizeOf j }
 
-def Wire.text (j : Wire) : String := j.print
-
-def missing (j : Wire) (k : String) {α : Type} : ReadM α := throw s!"missing \"{k}\" in {(Wire.text j).take 120}"
+def missing (j : Wire) (k : String) {α : Type} : ReadM α := fail s!"missing \"{k}\" in {j.print.take 120}"
 
 def get (j : Wire) (k : String) : ReadM (Below j) :=
   match h : field? j k with
@@ -148,7 +316,7 @@ def Below.get {j : Wire} (c : Below j) (k : String) : ReadM (Below j) := do
 
 def opt (j : Wire) (k : String) : Option (Below j) :=
   match h : field? j k with
-  | none | some .null => none
+  | none => none
   | some v => some ⟨v, sizeOf_field h⟩
 
 def Below.opt {j : Wire} (c : Below j) (k : String) : Option (Below j) :=
@@ -156,8 +324,8 @@ def Below.opt {j : Wire} (c : Below j) (k : String) : Option (Below j) :=
 
 def items {j : Wire} (c : Below j) : Option (List (Below j)) :=
   match c with
-  | ⟨.arr ws, h⟩ => some (ws.attach.map fun ⟨w, hw⟩ => ⟨w, Nat.lt_trans (by
-      have := List.sizeOf_lt_of_mem hw; simp; omega) h⟩)
+  | ⟨.arr ws, h⟩ => some (ws.attach.map fun w => ⟨w.1, Nat.lt_trans (by
+      have := List.sizeOf_lt_of_mem w.2; simp; omega) h⟩)
   | _ => none
 
 def getStr? : Wire → Except String String
@@ -169,212 +337,157 @@ def getNat? : Wire → Except String Nat
   | _ => .error "Natural number expected"
 
 def str (j : Wire) (k : String) : ReadM String := do
-  match getStr? (← get j k).1 with | .ok s => pure s | .error e => throw s!"\"{k}\": {e}"
+  match getStr? (← get j k).1 with | .ok s => pure s | .error e => fail s!"\"{k}\": {e}"
 
 def optStr (j : Wire) (k : String) : ReadM (Option String) :=
   match opt j k with
   | none => pure none
-  | some v => match getStr? v.1 with | .ok s => pure (some s) | .error e => throw s!"\"{k}\": {e}"
+  | some v => match getStr? v.1 with | .ok s => pure (some s) | .error e => fail s!"\"{k}\": {e}"
 
 def nat (j : Wire) (k : String) : ReadM Nat := do
-  match getNat? (← get j k).1 with | .ok n => pure n | .error e => throw s!"\"{k}\": {e}"
+  match getNat? (← get j k).1 with | .ok n => pure n | .error e => fail s!"\"{k}\": {e}"
 
 def Below.arr {j : Wire} (c : Below j) (k : String) : ReadM (List (Below j)) := do
-  match items (← c.get k) with | some a => pure a | none => throw s!"\"{k}\": array expected"
+  match items (← c.get k) with | some a => pure a | none => fail s!"\"{k}\": array expected"
 
 def arr (j : Wire) (k : String) : ReadM (List (Below j)) := do
-  match items (← get j k) with | some a => pure a | none => throw s!"\"{k}\": array expected"
+  match items (← get j k) with | some a => pure a | none => fail s!"\"{k}\": array expected"
+
+def strItem (what : String) (w : Wire) : ReadM String :=
+  match getStr? w with
+  | .ok s => pure s
+  | .error _ => fail s!"{what} must be a string"
+
+def strs (j : Wire) (k : String) (what : String) : ReadM (List String) := do
+  (← arr j k).mapM fun s => strItem what s.1
 
 def readAt (j : Wire) : ReadM At := do
   match (← arr j "at").map (·.1) with
   | [l, c] => match getNat? l, getNat? c with
-    | .ok l, .ok c => let a := ⟨l, c⟩; set (some a); pure a
-    | _, _ => throw "\"at\" must be [line, column]"
-  | _ => throw "\"at\" must be [line, column]"
-
-def readTyAsWritten (j : Wire) : ReadM SurfaceTy := do
-  if let some n := opt j "con" then
-    let .ok n := getStr? n.1 | throw "\"con\" must be a string"
-    return .con n (← (← arr j "args").attach.mapM fun ⟨a, _⟩ => readTyAsWritten a.1)
-  if let some ps := opt j "fn" then
-    let some ps := items ps | throw "\"fn\" must be an array"
-    return .fn (← ps.attach.mapM fun ⟨p, _⟩ => readTyAsWritten p.1) (← readTyAsWritten (← get j "ret").1)
-  if let some ts := opt j "tuple" then
-    let some ts := items ts | throw "\"tuple\" must be an array"
-    return .tuple (← ts.attach.mapM fun ⟨t, _⟩ => readTyAsWritten t.1)
-  if let some n := opt j "var" then
-    let .ok n := getStr? n.1 | throw "\"var\" must be a string"
-    return .var n
-  if let some n := opt j "hole" then
-    let .ok n := getStr? n.1 | throw "\"hole\" must be a string"
-    return .hole n
-  throw s!"not a type: {(Wire.text j).take 120}"
-termination_by sizeOf j
-decreasing_by all_goals exact Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _
-
--- A type variable the substitution does not bind stays itself.
-set_option linter.tazuna.silentDefault false in
-def substVars (by_ : List (String × SurfaceTy)) : SurfaceTy → SurfaceTy
-  | .var n => (by_.lookup n).getD (.var n)
-  | .con n args => .con n (args.attach.map fun ⟨a, _⟩ => substVars by_ a)
-  | .fn ps r => .fn (ps.attach.map fun ⟨p, _⟩ => substVars by_ p) (substVars by_ r)
-  | .tuple ts => .tuple (ts.attach.map fun ⟨t, _⟩ => substVars by_ t)
-  | .hole h => .hole h
-
-/-- The aliases no name in `visiting` names: expanding one adds its name, so the count bounds the expansions. -/
-def unvisited (aliases : List AliasDef) (visiting : List String) : Nat :=
-  (aliases.filter fun a => !visiting.contains a.name).length
-
-theorem unvisited_lt {aliases : List AliasDef} {visiting : List String} {a : AliasDef} (ha : a ∈ aliases)
-    (hv : visiting.contains a.name = false) : unvisited aliases (a.name :: visiting) < unvisited aliases visiting := by
-  unfold unvisited
-  apply List.length_filter_lt_length_filter_of_le
-  · intro x _ hx; simp only [List.contains_cons, Bool.not_or, Bool.and_eq_true] at hx ⊢; exact hx.2
-  · exact ⟨a, ha, by simpa using hv, by simp⟩
-where
-  List.length_filter_lt_length_filter_of_le {α : Type} {l : List α} {p q : α → Bool}
-      (hle : ∀ x ∈ l, q x = true → p x = true) (hex : ∃ x ∈ l, p x = true ∧ q x = false) :
-      (l.filter q).length < (l.filter p).length := by
-    induction l with
-    | nil => obtain ⟨x, hx, -⟩ := hex; simp at hx
-    | cons y l ih =>
-      have hle' : ∀ x ∈ l, q x = true → p x = true := fun x hx => hle x (List.mem_cons_of_mem _ hx)
-      have hmono : (l.filter q).length ≤ (l.filter p).length := by
-        clear ih hex hle; induction l with
-        | nil => simp
-        | cons z l ih' =>
-          have := hle' z (by simp)
-          simp only [List.filter_cons]
-          by_cases hz : q z = true
-          · simp [hz, this]; exact ih' fun x hx => hle' x (List.mem_cons_of_mem _ hx)
-          · simp only [hz, Bool.false_eq_true, ↓reduceIte]; split
-            · simp; have := ih' fun x hx => hle' x (List.mem_cons_of_mem _ hx); omega
-            · exact ih' fun x hx => hle' x (List.mem_cons_of_mem _ hx)
-      obtain ⟨x, hx, hpx, hqx⟩ := hex
-      simp only [List.filter_cons]
-      rcases List.mem_cons.1 hx with rfl | hx
-      · simp [hpx, hqx]; omega
-      · have := ih hle' ⟨x, hx, hpx, hqx⟩
-        by_cases hy : q y = true
-        · simp [hy, hle y (by simp) hy]; omega
-        · simp only [hy, Bool.false_eq_true, ↓reduceIte]; split <;> simp <;> omega
-
-def expandAliases (aliases : List AliasDef) (visiting : List String) : SurfaceTy → Except String SurfaceTy
-  | .con n args => do
-    let args ← args.attach.mapM fun ⟨a, _⟩ => expandAliases aliases visiting a
-    match h : aliases.find? (·.name == n) with
-    | none => pure (.con n args)
-    | some a =>
-      if hv : visiting.contains n then throw s!"type alias {n} refers to itself"
-      else do
-        unless a.params.length == args.length do
-          throw s!"type alias {n} takes {a.params.length} arguments, given {args.length}"
-        have : unvisited aliases (n :: visiting) < unvisited aliases visiting := by
-          have ha := List.mem_of_find?_eq_some h
-          have hn : a.name = n := by simpa using List.find?_some h
-          subst hn; exact unvisited_lt ha (by simpa using hv)
-        expandAliases aliases (n :: visiting) (substVars (a.params.zip args) a.ty)
-  | .fn ps r => do
-    let ps ← ps.attach.mapM fun ⟨p, _⟩ => expandAliases aliases visiting p
-    return .fn ps (← expandAliases aliases visiting r)
-  | .tuple ts => return .tuple (← ts.attach.mapM fun ⟨t, _⟩ => expandAliases aliases visiting t)
-  | t => pure t
-termination_by t => (unvisited aliases visiting, sizeOf t)
-decreasing_by
-  all_goals first
-    | (apply Prod.Lex.left; assumption)
-    | (apply Prod.Lex.right; simp_all; first | omega | (have := List.sizeOf_lt_of_mem ‹_›; omega))
+    | .ok l, .ok c => pure ⟨l, c⟩
+    | _, _ => fail "\"at\" must be [line, column]"
+  | _ => fail "\"at\" must be [line, column]"
 
 def readTy (j : Wire) : ReadM SurfaceTy := do
-  match expandAliases (← read) [] (← readTyAsWritten j) with
-  | .ok t => pure t
-  | .error e => throw e
+  if let some n := opt j "con" then
+    let .ok n := getStr? n.1 | fail "\"con\" must be a string"
+    return .con n (← (← arr j "args").mapM fun a => readTy a.1)
+  if let some ps := opt j "fn" then
+    let some ps := items ps | fail "\"fn\" must be an array"
+    return .fn (← ps.mapM fun p => readTy p.1) (← readTy (← get j "ret").1)
+  if let some ts := opt j "tuple" then
+    let some ts := items ts | fail "\"tuple\" must be an array"
+    return .tuple (← ts.mapM fun t => readTy t.1)
+  if let some n := opt j "var" then
+    let .ok n := getStr? n.1 | fail "\"var\" must be a string"
+    return .var n
+  if let some n := opt j "hole" then
+    let .ok n := getStr? n.1 | fail "\"hole\" must be a string"
+    return .hole n
+  fail s!"not a type: {j.print.take 120}"
+termination_by sizeOf j
+decreasing_by all_goals exact Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _
 
 def optTy (j : Wire) (k : String) : ReadM (Option SurfaceTy) :=
   match opt j k with | none => pure none | some t => some <$> readTy t.1
 
+mutual
 def readPat (j : Wire) : ReadM Pat := do
   let pos ← readAt j
-  let node ← match ← str j "p" with
-    | "discard" => pure (.discard (← str j "name"))
-    | "var" => pure (.var (← str j "name"))
-    | "int" => pure (.int (← str j "text"))
-    | "str" => pure (.str (← str j "text"))
-    | "tuple" => pure (.tuple (← (← arr j "items").attach.mapM fun ⟨p, _⟩ => readPat p.1))
-    | "ctor" =>
-      let args ← (← arr j "args").attach.mapM fun ⟨a, _⟩ => do
-        let label ← optStr a.1 "label"
-        match a.opt "pattern" with
-        | some p => let p ← readPat p.1; pure (PatArg.mk (match p with | .mk pos _ => pos) label (some p))
-        | none => pure (PatArg.mk (← readAt a.1) label none)
-      let spread ← match opt j "spread" with
-        | none => pure false
-        | some b => match b.1 with | .bool b => pure b | _ => throw "\"spread\" must be a boolean"
-      pure (.ctor (← str j "type") (← str j "variant") args spread)
-    | "as" => pure (.as (← readPat (← get j "pattern").1) (← str j "name"))
-    | p => throw s!"unknown pattern \"{p}\""
-  return .mk pos node
-termination_by sizeOf j
-decreasing_by all_goals exact Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _
+  withPos pos do
+    let node ← match ← str j "p" with
+      | "discard" => pure (.discard (← str j "name"))
+      | "var" => pure (.var (← str j "name"))
+      | "int" => pure (.int (← str j "text"))
+      | "str" => pure (.str (← str j "text"))
+      | "tuple" => pure (.tuple (← (← arr j "items").mapM fun p => readPat p.1))
+      | "ctor" =>
+        let args ← (← arr j "args").mapM fun a => readPatArg a.1
+        let spread ← match (← get j "spread").1 with
+          | .bool b => pure b
+          | _ => fail "\"spread\" must be a boolean"
+        pure (.ctor (← str j "type") (← str j "variant") args spread)
+      | "as" => pure (.as (← readPat (← get j "pattern").1) (← str j "name"))
+      | p => fail s!"unknown pattern \"{p}\""
+    return .mk pos node
+termination_by (sizeOf j, 0)
+decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
+
+def readPatArg (j : Wire) : ReadM PatArg := do
+  match opt j "pattern" with
+  | some p => pure (.pattern (← optStr j "label") (← readPat p.1))
+  | none => pure (.shorthand (← readAt j) (← str j "label"))
+termination_by (sizeOf j, 1)
+decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
+end
+
+def readParam (j : Wire) : ReadM Param := do
+  return .mk (← str j "name") (← optTy j "annotation")
+
+def readUsePat (j : Wire) : ReadM (Pat × Option SurfaceTy) := do
+  return (← readPat (← get j "pattern").1, ← optTy j "annotation")
+
+def readAlternative : Wire → ReadM (List Pat)
+  | .arr ps => ps.mapM readPat
+  | _ => fail "an alternative must be an array of patterns"
 
 mutual
 def readArg (j : Wire) : ReadM Arg := do
   match opt j "value" with
-  | some v => let v ← readExpr v.1; pure (.value v.pos (← optStr j "label") v)
+  | some v => pure (.value (← optStr j "label") (← readExpr v.1))
   | none => pure (.shorthand (← readAt j) (← str j "label"))
 termination_by (sizeOf j, 1)
 decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
 
 def readStmt (j : Wire) : ReadM Stmt := do
   match ← str j "stmt" with
-  | "let" => pure (.let_ (← readAt j) (← readPat (← get j "pattern").1) (← optTy j "annotation")
+  | "let" =>
+    let pos ← readAt j
+    withPos pos do pure (.let_ pos (← readPat (← get j "pattern").1) (← optTy j "annotation")
       (← readExpr (← get j "value").1))
   | "use" =>
-    let pats ← (← arr j "patterns").mapM fun p => do
-      return (← readPat (← p.get "pattern").1, ← optTy p.1 "annotation")
-    pure (.use (← readAt j) pats (← readExpr (← get j "call").1))
+    let pos ← readAt j
+    withPos pos do pure (.use pos (← (← arr j "patterns").mapM fun p => readUsePat p.1) (← readExpr (← get j "call").1))
   | "expr" => pure (.expr (← readExpr (← get j "value").1))
-  | s => throw s!"unknown statement \"{s}\""
+  | s => fail s!"unknown statement \"{s}\""
+termination_by (sizeOf j, 1)
+decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
+
+def readClause (j : Wire) : ReadM Clause := do
+  let alts ← (← arr j "alternatives").mapM fun a => readAlternative a.1
+  let guard ← match opt j "guard" with | none => pure none | some g => some <$> readExpr g.1
+  return .mk alts guard (← readExpr (← get j "body").1)
 termination_by (sizeOf j, 1)
 decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
 
 def readExpr (j : Wire) : ReadM Expr := do
   let pos ← readAt j
-  let node ← match ← str j "op" with
-    | "int" => pure (.int (← str j "text"))
-    | "str" => pure (.str (← str j "text"))
-    | "var" => pure (.var (← str j "name"))
-    | "ref" => pure (.ref (← str j "name"))
-    | "ctor" => pure (.ctor (← str j "type") (← str j "variant")
-        (← (← arr j "args").attach.mapM fun ⟨a, _⟩ => readArg a.1))
-    | "field" => pure (.field (← readExpr (← get j "record").1) (← str j "label"))
-    | "index" => pure (.index (← readExpr (← get j "tuple").1) (← nat j "index"))
-    | "update" => pure (.update (← str j "type") (← str j "variant") (← readExpr (← get j "record").1)
-        (← (← arr j "fields").attach.mapM fun ⟨a, _⟩ => readArg a.1))
-    | "call" => pure (.call (← readExpr (← get j "fn").1) (← (← arr j "args").attach.mapM fun ⟨a, _⟩ => readArg a.1))
-    | "capture" => pure (.capture (← optStr j "label") (← readExpr (← get j "fn").1)
-        (← (← arr j "before").attach.mapM fun ⟨a, _⟩ => readArg a.1)
-        (← (← arr j "after").attach.mapM fun ⟨a, _⟩ => readArg a.1))
-    | "pipe" => pure (.pipe (← readExpr (← get j "left").1) (← readExpr (← get j "right").1))
-    | "lam" =>
-      let ps ← (← arr j "params").mapM fun p => do
-        return Param.mk (← str p.1 "name") (← optTy p.1 "annotation")
-      pure (.lam ps (← optTy j "return_annotation") (← readExpr (← get j "body").1))
-    | "block" => pure (.block (← (← arr j "stmts").attach.mapM fun ⟨s, _⟩ => readStmt s.1))
-    | "case" =>
-      let clauses ← (← arr j "clauses").attach.mapM fun ⟨c, _⟩ => do
-        let alts ← (← c.arr "alternatives").mapM fun a => do
-          let some ps := items a | throw "an alternative must be an array of patterns"
-          ps.mapM fun p => readPat p.1
-        let guard ← match c.opt "guard" with | none => pure none | some g => some <$> readExpr g.1
-        return Clause.mk alts guard (← readExpr (← c.get "body").1)
-      pure (.case (← (← arr j "subjects").attach.mapM fun ⟨e, _⟩ => readExpr e.1) clauses)
-    | "list" => pure (.list (← (← arr j "items").attach.mapM fun ⟨e, _⟩ => readExpr e.1))
-    | "tuple" => pure (.tuple (← (← arr j "items").attach.mapM fun ⟨e, _⟩ => readExpr e.1))
-    | "bin" => pure (.bin (← str j "operator") (← readExpr (← get j "left").1) (← readExpr (← get j "right").1))
-    | "un" => pure (.un (← str j "operator") (← readExpr (← get j "arg").1))
-    | op => throw s!"unknown expression \"{op}\""
-  return .mk pos node
+  withPos pos do
+    let node ← match ← str j "op" with
+      | "int" => pure (.int (← str j "text"))
+      | "str" => pure (.str (← str j "text"))
+      | "var" => pure (.var (← str j "name"))
+      | "ref" => pure (.ref (← str j "name"))
+      | "ctor" => pure (.ctor (← str j "type") (← str j "variant") (← (← arr j "args").mapM fun a => readArg a.1))
+      | "field" => pure (.field (← readExpr (← get j "record").1) (← str j "label"))
+      | "index" => pure (.index (← readExpr (← get j "tuple").1) (← nat j "index"))
+      | "update" => pure (.update (← str j "type") (← str j "variant") (← readExpr (← get j "record").1)
+          (← (← arr j "fields").mapM fun a => readArg a.1))
+      | "call" => pure (.call (← readExpr (← get j "fn").1) (← (← arr j "args").mapM fun a => readArg a.1))
+      | "capture" => pure (.capture (← optStr j "label") (← readExpr (← get j "fn").1)
+          (← (← arr j "before").mapM fun a => readArg a.1) (← (← arr j "after").mapM fun a => readArg a.1))
+      | "pipe" => pure (.pipe (← readExpr (← get j "left").1) (← readExpr (← get j "right").1))
+      | "lam" => pure (.lam (← (← arr j "params").mapM fun p => readParam p.1) (← optTy j "return_annotation")
+          (← readExpr (← get j "body").1))
+      | "block" => pure (.block (← (← arr j "stmts").mapM fun s => readStmt s.1))
+      | "case" => pure (.case (← (← arr j "subjects").mapM fun e => readExpr e.1)
+          (← (← arr j "clauses").mapM fun c => readClause c.1))
+      | "list" => pure (.list (← (← arr j "items").mapM fun e => readExpr e.1))
+      | "tuple" => pure (.tuple (← (← arr j "items").mapM fun e => readExpr e.1))
+      | "bin" => pure (.bin (← str j "operator") (← readExpr (← get j "left").1) (← readExpr (← get j "right").1))
+      | "un" => pure (.un (← str j "operator") (← readExpr (← get j "arg").1))
+      | op => fail s!"unknown expression \"{op}\""
+    return .mk pos node
 termination_by (sizeOf j, 0)
 decreasing_by all_goals exact Prod.Lex.left _ _ (Subtype.property (p := fun v : Wire => sizeOf v < sizeOf j) _)
 end
@@ -384,52 +497,68 @@ structure ReadError where
   pos : Option At
   message : String
 
-def inGlobal {α} (aliases : List AliasDef) (name : String) (r : ReadM α) : ExceptT ReadError Id α :=
-  match ((r.run aliases).run.run none) with
-  | (.ok a, _) => pure a
-  | (.error e, pos) => throw ⟨some name, pos, e⟩
+def inGlobal {α} (name : String) (r : ReadM α) : Except ReadError α :=
+  r.mapError fun (pos, e) => ⟨some name, pos, e⟩
 
-def topLevel {α} (r : ReadM α) : ExceptT ReadError Id α :=
-  match ((r.run []).run.run none) with
-  | (.ok a, _) => pure a
-  | (.error e, pos) => throw ⟨none, pos, e⟩
+def topLevel {α} (r : ReadM α) : Except ReadError α :=
+  r.mapError fun (pos, e) => ⟨none, pos, e⟩
 
-def irVersion : Nat := 3
+def readSource (j : Wire) : ReadM (String × String) := do
+  return (← str j "module", ← str j "path")
 
-def readProgram (owned : List AliasDef) (j : Wire) : Except ReadError Program := do
+def readField (j : Wire) : ReadM (Option String × SurfaceTy) := do
+  return (← optStr j "label", ← readTy (← get j "ty").1)
+
+def readVariant (j : Wire) : ReadM (String × List (Option String × SurfaceTy)) := do
+  return (← str j "name", ← (← arr j "fields").mapM fun f => readField f.1)
+
+def readFunParam (j : Wire) : ReadM (Option String × String × SurfaceTy) := do
+  return (← optStr j "label", ← str j "name", ← readTy (← get j "ty").1)
+
+/-- A global as the IR declares it, the error naming it once its name is read. -/
+def readGlobal {α} (j : Wire) (body : String → At → ReadM α) : Except ReadError α := do
+  let name ← topLevel (str j "name")
+  inGlobal name do
+    let pos ← readAt j
+    withPos pos (body name pos)
+
+def readAlias (j : Wire) : Except ReadError AliasDef :=
+  readGlobal j fun name pos => do
+    return { name, params := ← strs j "params" "a type parameter", ty := ← readTy (← get j "ty").1, pos }
+
+def readTypeDef (j : Wire) : Except ReadError TypeDef :=
+  readGlobal j fun name pos => do
+    return { name, params := ← strs j "params" "a type parameter",
+             variants := ← (← arr j "variants").mapM fun v => readVariant v.1, pos }
+
+def readFunDef (j : Wire) : Except ReadError FunDef :=
+  readGlobal j fun name pos => do
+    return { name, params := ← (← arr j "params").mapM fun p => readFunParam p.1, ret := ← readTy (← get j "ret").1,
+             body := ← readExpr (← get j "body").1, pos }
+
+def readConstDef (j : Wire) : Except ReadError ConstDef :=
+  readGlobal j fun name pos => do
+    return { name, annotation := ← optTy j "annotation", value := ← readExpr (← get j "value").1, pos }
+
+/-- The program `j` holds, read without checking that `j` holds nothing else. -/
+def parse (j : Wire) : Except ReadError Program := do
   let version ← topLevel (nat j "tazuna_ir")
   unless version == irVersion do
     throw ⟨none, none, s!"IR version {version}; this engine reads version {irVersion}"⟩
-  let root ← topLevel (str j "root")
-  let sources ← topLevel do (← arr j "sources").mapM fun s => do return (← str s.1 "module", ← str s.1 "path")
-  let aliases ← (← topLevel (arr j "aliases")).mapM fun ⟨a, _⟩ => do
-    let name ← topLevel (str a "name")
-    inGlobal [] name do
-      let params ← (← arr a "params").mapM fun p => match getStr? p.1 with
-        | .ok s => pure s | .error _ => throw "a type parameter must be a string"
-      return { name, params, ty := ← readTyAsWritten (← get a "ty").1, pos := ← readAt a : AliasDef }
-  let visible := owned ++ aliases
-  let types ← (← topLevel (arr j "types")).mapM fun ⟨t, _⟩ => do
-    let name ← topLevel (str t "name")
-    inGlobal visible name do
-      let variants ← (← arr t "variants").mapM fun v => do
-        return (← str v.1 "name", ← (← v.arr "fields").mapM fun f => do
-          return (← optStr f.1 "label", ← readTy (← f.get "ty").1))
-      let params ← (← arr t "params").mapM fun p => match getStr? p.1 with
-        | .ok s => pure s | .error _ => throw "a type parameter must be a string"
-      return { name, params, variants, pos := ← readAt t : TypeDef }
-  let functions ← (← topLevel (arr j "functions")).mapM fun ⟨f, _⟩ => do
-    let name ← topLevel (str f "name")
-    inGlobal visible name do
-      let pos ← readAt f
-      let params ← (← arr f "params").mapM fun p => do
-        return (← optStr p.1 "label", ← str p.1 "name", ← readTy (← p.get "ty").1)
-      return { name, params, ret := ← readTy (← get f "ret").1, body := ← readExpr (← get f "body").1, pos : FunDef }
-  let constants ← (← topLevel (arr j "constants")).mapM fun ⟨c, _⟩ => do
-    let name ← topLevel (str c "name")
-    inGlobal visible name do
-      let pos ← readAt c
-      return { name, annotation := ← optTy c "annotation", value := ← readExpr (← get c "value").1, pos : ConstDef }
-  return { root, sources, types, aliases, functions, constants }
+  return {
+    root := ← topLevel (str j "root")
+    sources := ← topLevel do (← arr j "sources").mapM fun s => readSource s.1
+    aliases := ← (← topLevel (arr j "aliases")).mapM fun a => readAlias a.1
+    types := ← (← topLevel (arr j "types")).mapM fun t => readTypeDef t.1
+    functions := ← (← topLevel (arr j "functions")).mapM fun f => readFunDef f.1
+    constants := ← (← topLevel (arr j "constants")).mapM fun c => readConstDef c.1 }
+
+/-- The program `j` holds, when `j` is exactly that program's printed value: a key the printer does not write, such
+as an unknown one or a `null` for an absent value, is an error. -/
+def readProgram (j : Wire) : Except ReadError Program := do
+  let p ← parse j
+  unless p.toWire = j do
+    throw ⟨none, none, "the IR holds a key or value its printer does not write, such as an unknown key or a null"⟩
+  return p
 
 end Tazuna.Ir.Surface

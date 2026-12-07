@@ -158,8 +158,7 @@ def inferPat (cx : Cx) (t : ITy) : Surface.Pat → M (Typed.Pat × Scope)
     | .ctor type variant args spread => do
       let (ct, fields, _) ← variantType cx pos type variant
       unifyAt pos ct t
-      let placed := args.attach.map fun x => match x.1 with
-        | .mk p l _ => ({ pos := p, label := l, value := x } : Placed _)
+      let placed := args.attach.map fun x => ({ pos := x.1.pos, label := x.1.label, value := x } : Placed _)
       let slots ← liftE (Elab.place pos s!"pattern {variant}" (fields.map (·.1)) [] placed [] spread)
       let (qs, bs) ← inferFields cx pos args (slots.zip fields)
       pure (.mk pos (.ctor type variant qs), bs)
@@ -181,12 +180,10 @@ def inferFields (cx : Cx) (pos : At) (args : List Surface.PatArg) :
   | [] => pure ([], [])
   | (slot, (_, ft)) :: rest => do
     let (q, bs) ← match slot with
-      | some ⟨.mk _ _ (some p), hp⟩ =>
+      | some ⟨.pattern _ p, hp⟩ =>
         have := List.sizeOf_lt_of_mem hp
         inferPat cx ft p
-      | some ⟨.mk p l none, _⟩ => match l with
-        | some l => pure (.mk p (.var l), [(l, ft)])
-        | none => pure (.mk p .discard, [])
+      | some ⟨.shorthand p l, _⟩ => pure (.mk p (.var l), [(l, ft)])
       | none => pure (.mk pos .discard, [])
     let (qs, bs') ← inferFields cx pos args rest
     pure (q :: qs, bs ++ bs')
@@ -231,14 +228,14 @@ inductive Callee where
 def argSlots (parent : Parent) (args : List Surface.Arg) (h : sizeOf args < sizeOf parent) :
     List (Placed (Slot parent)) :=
   args.attach.map fun ⟨a, ha⟩ => match a with
-    | .value pos label v => { pos, label, value := .written v (by
+    | .value label v => { pos := v.pos, label, value := .written v (by
         have := List.sizeOf_lt_of_mem ha; simp at this; omega) }
     | .shorthand pos label => { pos, label := some label, value := .shorthand pos label }
 
 /-- Where a capture's hole sits: after the last argument before it. -/
 def holePos (pos : At) (before : List Surface.Arg) : At :=
   match before.getLast? with
-  | some (.value ⟨l, c⟩ ..) | some (.shorthand ⟨l, c⟩ _) => ⟨l, c + 1⟩
+  | some a => ⟨a.pos.line, a.pos.col + 1⟩
   | none => pos
 
 mutual
@@ -519,7 +516,7 @@ def inferUpdate (cx : Cx) (sc : Scope) (pos : At) (variant : String) (fieldTys :
   | [] => pure []
   | a :: as => do
     let (l, x) ← match a with
-      | .value _ (some l) v => do
+      | .value (some l) v => do
         let some (_, want) := fieldTys.find? (·.1 == some l) | fail pos s!"{variant} has no field labelled {l}"
         let (x, t) ← inferExpr cx sc (some want) v
         unifyAt v.pos want t
@@ -528,7 +525,7 @@ def inferUpdate (cx : Cx) (sc : Scope) (pos : At) (variant : String) (fieldTys :
         let some (_, want) := fieldTys.find? (·.1 == some l) | fail pos s!"{variant} has no field labelled {l}"
         unifyAt p want (← lookupScope sc p l)
         pure (l, .mk p (.var l))
-      | .value p none _ => fail p "a record update field needs a label"
+      | .value none v => fail v.pos "a record update field needs a label"
     return (l, x) :: (← inferUpdate cx sc pos variant fieldTys as)
 termination_by as => (sizeOf as, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
