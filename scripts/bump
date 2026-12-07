@@ -1,8 +1,8 @@
 #!/bin/sh
 # Moves the package to another version: gleam.toml, every copy the hook compares with it (the engine's, the empty pin's,
-# the Engine.version golden, the IR fixtures' stamp, the links to the tag), and a changelog entry for it. The hook then
-# proves no copy was missed. A version in prose is left to the writer, since only they know whether the sentence speaks
-# of the release or of history; scripts/check-doc-names names each one the bump leaves stale.
+# the Engine.version golden, the IR fixtures' stamp and the line that names it, the links to the tag), and a changelog
+# entry for it. The hook then proves no copy was missed. A version in prose is left to the writer, since only they know
+# whether the sentence speaks of the release or of history; scripts/check-doc-names names each stale one.
 # Usage: scripts/bump <version>
 set -eu
 cd "$(dirname "$0")/.."
@@ -19,6 +19,7 @@ in_place test/e2e/Engine.version/stdout -e "s/\"version\":\"$o\"/\"version\":\"$
 for f in $(git ls-files 'test/e2e/Internal.invalidIr/*.json'); do
   in_place "$f" -e "s/\"tazuna\": *\"$o\"/\"tazuna\": \"$new\"/"
 done
+in_place test/e2e/Internal.invalidIr/stdout -e "s/this engine is tazuna $o's/this engine is tazuna $new's/"
 for f in $(git ls-files '*.md' ':!gleam/CHANGELOG.md'); do
   in_place "$f" -e "s|/v$o/|/v$new/|g"
 done
