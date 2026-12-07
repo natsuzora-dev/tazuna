@@ -947,9 +947,9 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       match lineOf c.spec rm unproved ar kindLine sc.scope sc.widened sc.firing r with
       | .ok (some (kind, fields)) =>
         match kind.line fields with
-        | .ok text =>
-          unless printed.contains text do
-            printed := printed.insert text
+        | .ok line =>
+          unless printed.contains line.1.print do
+            printed := printed.insert line.1.print
             printLine kind fields
         | .error _ => printLine kind fields
       | .ok none => pure ()

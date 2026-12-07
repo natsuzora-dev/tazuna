@@ -326,24 +326,6 @@ theorem Line.ofWire_unique {w : Wire} {l : Line} (hc : w.Canonical) (h : Line.of
     rw [e1] at e2; cases e2; exact hm'
   | _ => simp [Line.ofWire] at h
 
-open Lean (Json JsonNumber)
-
-mutual
-def Wire.toJson : Wire → Json
-  | .null => .null
-  | .bool b => .bool b
-  | .num n => .num (JsonNumber.fromInt n)
-  | .str s => .str s
-  | .arr ws => .arr (Wire.toJsons ws).toArray
-  | .obj kvs => Json.mkObj (Wire.toJsonKvs kvs)
-def Wire.toJsons : List Wire → List Json
-  | [] => []
-  | w :: ws => w.toJson :: Wire.toJsons ws
-def Wire.toJsonKvs : List (String × Wire) → List (String × Json)
-  | [] => []
-  | (k, w) :: kvs => (k, w.toJson) :: Wire.toJsonKvs kvs
-end
-
 -- Lean's printer orders an object's keys, so the
 -- payload's keys are in that order here.
 #guard

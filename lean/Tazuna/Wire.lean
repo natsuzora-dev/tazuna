@@ -1,3 +1,4 @@
+import Lean.Data.Json.Basic
 import Tazuna.Linter
 
 /-! The JSON value tazuna reads and writes (IR files, trace lines), its text printer and its reader. Both are total
@@ -180,6 +181,47 @@ end
 
 /-- The value's text without spaces, keys in ascending order: what Lean's `Json.compress` prints. -/
 def Wire.print (w : Wire) : String := String.ofList w.chars
+
+section
+open Lean (Json)
+
+mutual
+/-- The value of a JSON value Lean builds, keys sorted, so `Wire.print` writes it and its text reads back as it
+(`Wire.ofJson_canonical`). A number with a fraction or an exponent, which the wire has no value for, and an object
+that names a key twice are refused. -/
+def Wire.ofJson : Json → Except String Wire
+  | .null => .ok .null
+  | .bool b => .ok (.bool b)
+  | .num n => if n.exponent = 0 then .ok (.num n.mantissa) else .error s!"{n} is no integer"
+  | .str s => .ok (.str s)
+  | .arr ⟨js⟩ => (Wire.ofJsons js).map .arr
+  | .obj ⟨⟨t⟩⟩ => do
+    let kvs ← Wire.ofJsonImpl t
+    if (kvs.map Prod.fst).Nodup then .ok (.obj (sortKeys kvs)) else .error "an object names a key twice"
+def Wire.ofJsons : List Json → Except String (List Wire)
+  | [] => .ok []
+  | j :: js => do pure ((← Wire.ofJson j) :: (← Wire.ofJsons js))
+def Wire.ofJsonImpl : Std.DTreeMap.Internal.Impl String (fun _ => Json) → Except String (List (String × Wire))
+  | .leaf => .ok []
+  | .inner _ k v l r => do pure ((← Wire.ofJsonImpl l) ++ (k, ← Wire.ofJson v) :: (← Wire.ofJsonImpl r))
+end
+
+mutual
+def Wire.toJson : Wire → Json
+  | .null => .null
+  | .bool b => .bool b
+  | .num n => .num (Lean.JsonNumber.fromInt n)
+  | .str s => .str s
+  | .arr ws => .arr (Wire.toJsons ws).toArray
+  | .obj kvs => Json.mkObj (Wire.toJsonKvs kvs)
+def Wire.toJsons : List Wire → List Json
+  | [] => []
+  | w :: ws => w.toJson :: Wire.toJsons ws
+def Wire.toJsonKvs : List (String × Wire) → List (String × Json)
+  | [] => []
+  | (k, w) :: kvs => (k, w.toJson) :: Wire.toJsonKvs kvs
+end
+end
 
 /-! ## Reading -/
 

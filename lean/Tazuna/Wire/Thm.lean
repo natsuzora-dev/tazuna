@@ -416,6 +416,76 @@ theorem costKvs_le (kvs : List (String × Wire)) (hc : Wire.CanonicalKvs kvs) :
       omega
 end
 
+section
+open Lean (Json)
+
+mutual
+theorem Wire.ofJson_canonical : (j : Json) → {w : Wire} → Wire.ofJson j = .ok w → w.Canonical
+  | .null, _, h | .bool _, _, h | .str _, _, h => by simp [Wire.ofJson] at h; subst h; trivial
+  | .num n, _, h => by
+    simp only [Wire.ofJson] at h; split at h <;> cases h; trivial
+  | .arr ⟨js⟩, w, h => by
+    simp only [Wire.ofJson] at h
+    cases e : Wire.ofJsons js with
+    | error => rw [e] at h; cases h
+    | ok ws =>
+      rw [e] at h; cases h
+      exact (canonicalAll_iff ws).2 (Wire.ofJsons_canonical js e)
+  | .obj ⟨⟨t⟩⟩, w, h => by
+    simp only [Wire.ofJson, bind, Except.bind] at h
+    cases e : Wire.ofJsonImpl t with
+    | error => rw [e] at h; cases h
+    | ok kvs =>
+      rw [e] at h; simp only at h
+      split at h
+      · rename_i hn
+        cases h
+        refine ⟨sortKeys_ascend hn, (canonicalKvs_iff _).2 fun kv hkv => ?_⟩
+        exact Wire.ofJsonImpl_canonical t e kv ((List.mergeSort_perm _ _).mem_iff.1 hkv)
+      · cases h
+theorem Wire.ofJsons_canonical : (js : List Json) → {ws : List Wire} → Wire.ofJsons js = .ok ws → ∀ w ∈ ws, w.Canonical
+  | [], _, h => by simp [Wire.ofJsons] at h; subst h; simp
+  | j :: js, _, h => by
+    simp only [Wire.ofJsons, bind, Except.bind, pure, Except.pure] at h
+    cases e : Wire.ofJson j with
+    | error => rw [e] at h; cases h
+    | ok w =>
+      rw [e] at h; simp only at h
+      cases e' : Wire.ofJsons js with
+      | error => rw [e'] at h; cases h
+      | ok ws =>
+        rw [e'] at h; cases h
+        intro x hx
+        rcases List.mem_cons.1 hx with rfl | hx
+        · exact Wire.ofJson_canonical j e
+        · exact Wire.ofJsons_canonical js e' x hx
+theorem Wire.ofJsonImpl_canonical : (t : Std.DTreeMap.Internal.Impl String (fun _ => Json)) →
+    {kvs : List (String × Wire)} → Wire.ofJsonImpl t = .ok kvs → ∀ kv ∈ kvs, kv.2.Canonical
+  | .leaf, _, h => by simp [Wire.ofJsonImpl] at h; subst h; simp
+  | .inner _ k v l r, _, h => by
+    simp only [Wire.ofJsonImpl, bind, Except.bind, pure, Except.pure] at h
+    cases el : Wire.ofJsonImpl l with
+    | error => rw [el] at h; cases h
+    | ok ls =>
+      rw [el] at h; simp only at h
+      cases ev : Wire.ofJson v with
+      | error => rw [ev] at h; cases h
+      | ok w =>
+        rw [ev] at h; simp only at h
+        cases er : Wire.ofJsonImpl r with
+        | error => rw [er] at h; cases h
+        | ok rs =>
+          rw [er] at h; cases h
+          intro kv hkv
+          rcases List.mem_append.1 hkv with hkv | hkv
+          · exact Wire.ofJsonImpl_canonical l el kv hkv
+          · rcases List.mem_cons.1 hkv with rfl | hkv
+            · exact Wire.ofJson_canonical v ev
+            · exact Wire.ofJsonImpl_canonical r er kv hkv
+end
+
+end
+
 /-- Reading a canonical value's printed text gives the value back. -/
 theorem Wire.parse_print (w : Wire) (hc : w.Canonical) : Wire.parse w.print = .ok w := by
   have hv := value_chars w (2 * w.chars.length + 2) (by have := cost_le w hc; omega) hc [] stop_nil
