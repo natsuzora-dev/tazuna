@@ -5,7 +5,8 @@
 # does, pinned by the same scripts/engine-pin into a copy of the Gleam package: the launcher's code is the released one,
 # only the URL differs. With no Lean, lake or z3 on PATH and no locale set, proving a spec must print the e2e case's
 # lines, byte for byte, a rule name with a character past ASCII included. A release whose engine is not the pinned one
-# is refused and nothing is cached; with the release gone, the cache is enough. On Windows the user cache is
+# is refused and nothing is cached; with the release gone, the cache is enough, and a cached engine changed after the
+# fetch is refused. On Windows the user cache is
 # LOCALAPPDATA, and erl runs from its own directory, since a copy of erl.exe elsewhere finds no runtime.
 # Usage: test/fetch/check <engine>
 set -eu
@@ -107,3 +108,10 @@ expect "a first run"
 rm -r "$work/release"
 prove "$work/user"
 expect "a run with the release gone"
+printf x >>"$work/user/$cached/tazuna-engine$exe"
+prove "$work/user"
+if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message":".*this package pins; delete it, .*"}$' "$work/out"; then
+  echo "fetch: a cached engine changed after the fetch was not refused:"
+  cat "$work/out" "$work/err"
+  exit 1
+fi

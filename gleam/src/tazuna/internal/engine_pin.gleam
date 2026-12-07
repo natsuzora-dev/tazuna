@@ -9,8 +9,10 @@ pub const version = "0.7.0"
 pub const release =
   "https://github.com/natsuzora-dev/tazuna/releases/download/v0.7.0"
 
+/// `sha256` is the gzipped file's, checked when it is fetched;
+/// `executable_sha256` is the unzipped executable's, checked on every run.
 pub type Asset {
-  Asset(name: String, sha256: String)
+  Asset(name: String, sha256: String, executable_sha256: String)
 }
 
 /// A platform is named `<os>-<arch>` as Node names it, such as `darwin-arm64`.

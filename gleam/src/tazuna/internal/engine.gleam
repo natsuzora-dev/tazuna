@@ -74,9 +74,36 @@ fn cache_root(os: Os) -> Result(String, Nil) {
   }
 }
 
+/// The executable at `dir/name`, fetched first if the cache does not hold
+/// it. Every run checks it against the pin, so a cached file that changed
+/// after the fetch is refused, not run.
 fn install(dir: String, name: String, asset: Asset) -> Result(String, String) {
   let path = dir <> "/" <> name
-  use <- bool.guard(simplifile.is_file(path) == Ok(True), Ok(path))
+  use _ <- result.try(case simplifile.is_file(path) {
+    Ok(True) -> Ok(Nil)
+    _ -> fetch_asset(dir, path, asset)
+  })
+  use bits <- result.try(
+    result.map_error(simplifile.read_bits(path), fn(e) {
+      "could not read " <> path <> ": " <> simplifile.describe_error(e)
+    }),
+  )
+  let sha = sha256_hex(bits)
+  use <- bool.guard(
+    sha != asset.executable_sha256,
+    Error(
+      path
+      <> " has SHA-256 "
+      <> sha
+      <> ", not the "
+      <> asset.executable_sha256
+      <> " this package pins; delete it, and the next run fetches it again",
+    ),
+  )
+  Ok(path)
+}
+
+fn fetch_asset(dir: String, path: String, asset: Asset) -> Result(Nil, String) {
   let url = engine_pin.release <> "/" <> asset.name
   io.println_error("tazuna: fetching " <> url)
   use gz <- result.try(
@@ -106,7 +133,7 @@ fn write_executable_atomically(
   dir: String,
   path: String,
   bits: BitArray,
-) -> Result(String, String) {
+) -> Result(Nil, String) {
   let part = path <> ".part" <> string.inspect(pid())
   {
     use _ <- result.try(simplifile.create_directory_all(dir))
@@ -114,7 +141,6 @@ fn write_executable_atomically(
     use _ <- result.try(simplifile.set_permissions_octal(part, 0o755))
     simplifile.rename(part, path)
   }
-  |> result.map(fn(_) { path })
   |> result.map_error(fn(e) {
     "could not write " <> path <> ": " <> simplifile.describe_error(e)
   })

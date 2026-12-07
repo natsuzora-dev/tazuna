@@ -12,7 +12,7 @@ gleam add tazuna
 gleam run -m tazuna -- check my_spec
 ```
 
-On its first run, the launcher fetches the engine and z3 for your platform from the GitHub release of this package's version, and checks each file against the SHA-256 the package pins.
+On its first run, the launcher fetches the engine and z3 for your platform from the GitHub release of this package's version, and on every run checks each file against the SHA-256 the package pins.
 
 The documentation lives in the repository:
 
