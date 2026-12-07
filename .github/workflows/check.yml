@@ -130,7 +130,7 @@ jobs:
       matrix:
         include:
           - end: floor
-            otp: "26"
+            otp: "28"
             gleam: ""
           - end: newest
             otp: "29"

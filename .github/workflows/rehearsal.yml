@@ -36,10 +36,14 @@ jobs:
           ref: v${{ inputs.version }}
           path: tag
       - id: floor
-        run: echo "gleam=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' tag/gleam/gleam.toml)" >>"$GITHUB_OUTPUT"
+        run: |
+          echo "gleam=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' tag/gleam/gleam.toml)" >>"$GITHUB_OUTPUT"
+          otp=$(sed -n 's/.*Erlang\/OTP \([0-9]*\) or later.*/\1/p' tag/README.md)
+          [ -n "$otp" ] || { echo "tag/README.md states no Erlang/OTP floor"; exit 1; }
+          echo "otp=$otp" >>"$GITHUB_OUTPUT"
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
-          otp-version: "26"
+          otp-version: ${{ steps.floor.outputs.otp }}
           gleam-version: ${{ steps.floor.outputs.gleam }}
       - name: Nothing of the toolchain is on PATH
         run: |
