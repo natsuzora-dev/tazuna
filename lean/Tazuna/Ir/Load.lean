@@ -260,19 +260,24 @@ def inferGlobals (fileOf : String → Option String) (T : List TypeDecl) (ordere
     | .fn params ret _ => some (g.name, fnSig params ret)
     | .const .. => none
   let fail (g : Written) (f : Failure) : LoadError := ⟨fileOf g.name, f.pos, s!"{g.name}: {f.message}", f.cause⟩
-  let (_, globals, errors) := ordered.foldl (init := (fnSigs, ([] : List Global), ([] : List LoadError)))
-    fun (sigs, globals, errors) g => match g.source with
+  -- A constant that failed has no type, so a global naming it is not inferred: its failure would follow from that one.
+  let (_, globals, errors, _) := ordered.foldl
+    (init := (fnSigs, ([] : List Global), ([] : List LoadError), ([] : List String)))
+    fun (sigs, globals, errors, untyped) g =>
+      if g.refs.any (untyped.contains ·.1) then (sigs, globals, errors, g.name :: untyped) else
+      match g.source with
       | .fn params ret body =>
         let sig := fnSig params ret
         match Infer.function { T, sigs, rigid := sig.tvars } (params.map (·.2)) ret body with
-        | .ok b => (sigs, globals ++ [{ name := g.name, pos := g.pos, sig, body := .fn params ret b }], errors)
-        | .error f => (sigs, globals, errors ++ [fail g f])
+        | .ok b => (sigs, globals ++ [{ name := g.name, pos := g.pos, sig, body := .fn params ret b }], errors, untyped)
+        | .error f => (sigs, globals, errors ++ [fail g f], untyped)
       | .const annotation value =>
-        match Infer.constant { T, sigs, rigid := [] } annotation value with
+        match Infer.constant { T, sigs, rigid := [] } g.pos annotation value with
         | .ok (v, ty) =>
           let sig : Sig := { tvars := [], labels := none, ty }
-          ((g.name, sig) :: sigs, globals ++ [{ name := g.name, pos := g.pos, sig, body := .const ty v }], errors)
-        | .error f => (sigs, globals, errors ++ [fail g f])
+          ((g.name, sig) :: sigs, globals ++ [{ name := g.name, pos := g.pos, sig, body := .const ty v }], errors,
+            untyped)
+        | .error f => (sigs, globals, errors ++ [fail g f], g.name :: untyped)
   unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
   return globals.mergeSort (·.name ≤ ·.name)
 

@@ -10,9 +10,7 @@ import tazuna/internal/launch
 import tazuna/internal/names
 import tazuna/internal/spec_source.{Source}
 
-fn convert_text(
-  text: String,
-) -> Result(ir.Program(ir.Ty), List(spec_source.Finding)) {
+fn convert_text(text: String) -> Result(ir.Program, List(spec_source.Finding)) {
   convert.convert(reading([Source("m", "src/m.gleam", text)]), "m")
 }
 
@@ -126,10 +124,6 @@ fn example(k: Restricted) -> #(String, Int) {
       "pub type S {\n  A(n: Int)\n  B(n: Int)\n}\n\npub fn f(s: S) -> S {\n  case s {\n    A(..) as a -> A(..a, n: 1)\n    _ -> s\n  }\n}",
       8,
     )
-    kind.VariantField -> #(
-      "pub type S {\n  A(n: Int, m: Int)\n  B(n: Int)\n}\n\npub fn f(s: S) -> Int {\n  case s {\n    A(..) as a -> a.m\n    _ -> 0\n  }\n}",
-      8,
-    )
     kind.ConstructorValue -> #(
       "pub type P {\n  P(a: Int, b: Int)\n}\n\npub fn f() -> P {\n  1 |> P(2)\n}",
       6,
@@ -158,31 +152,11 @@ pub fn each_restricted_kind_is_found_where_it_is_written_test() {
   })
 }
 
-pub fn a_place_the_converter_cannot_type_is_a_converter_bug_test() {
-  let text = "pub fn f() -> Int {\n  1 + \"one\"\n}"
-  let assert Error([f]) = convert_text(text)
-  assert kind.name(f.kind) == "Internal.convert"
-  assert f.at == Some(ir.At(2, 7))
-}
-
 pub fn a_constant_whose_written_type_has_a_type_variable_needs_its_type_test() {
   let text = "pub const empty: List(a) = []"
   let assert Error([f]) = convert_text(text)
   assert kind.name(f.kind) == "Restricted.annotationNeeded"
   assert f.at == Some(ir.At(1, 1))
-}
-
-pub fn a_constant_whose_value_leaves_its_type_open_needs_its_type_test() {
-  let text = "pub const empty = []"
-  let assert Error([f]) = convert_text(text)
-  assert kind.name(f.kind) == "Restricted.annotationNeeded"
-  assert f.at == Some(ir.At(1, 1))
-}
-
-pub fn constants_whose_values_stay_open_end_the_rounds_test() {
-  let text = "pub const a = []\n\npub const b = []"
-  let assert Error([f]) = convert_text(text)
-  assert kind.name(f.kind) == "Restricted.annotationNeeded"
 }
 
 pub fn findings_print_in_source_order_test() {

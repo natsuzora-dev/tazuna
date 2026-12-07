@@ -154,14 +154,14 @@ pub fn finding(
   Finding(kind.Restricted(k), m.path, Some(at(m, span)), message)
 }
 
-/// `gleam build` accepted the spec before the converter read it, so a place
-/// the converter's typing rejects is a converter bug.
+/// `gleam build` accepted the spec before the converter read it, so a name the
+/// converter cannot resolve is a converter bug.
 pub fn disagrees(m: ModuleInfo, span: g.Span) -> Finding {
   Finding(
     kind.Internal(kind.Convert),
     m.path,
     Some(at(m, span)),
-    "the converter's typing rejects what gleam build accepted",
+    "the converter cannot resolve a name gleam build accepted",
   )
 }
 

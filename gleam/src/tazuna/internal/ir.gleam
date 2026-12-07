@@ -1,6 +1,5 @@
 //// The IR the converter hands to Lean: Gleam's syntax with names resolved and
-//// the types the source writes, and no type the converter inferred: Lean
-//// infers those itself. `to_json` writes the shape
+//// the types the source writes. Lean infers every other type. `to_json` writes the shape
 //// lean/Tazuna/Ir/Surface.lean reads.
 
 import gleam/list
@@ -28,34 +27,34 @@ pub type Annotation {
   AHole(text: String)
 }
 
-pub type Expr(t) {
-  Expr(at: At, ty: t, node: Node(t))
+pub type Expr {
+  Expr(at: At, node: Node)
 }
 
-pub type Node(t) {
+pub type Node {
   IntLit(text: String)
   StrLit(text: String)
   Local(name: String)
-  Ref(name: Global, targs: List(#(String, t)))
-  Ctor(type_: Global, variant: String, args: List(Arg(t)))
-  Field(record: Expr(t), label: String)
-  Index(tuple: Expr(t), index: Int)
-  Update(type_: Global, variant: String, record: Expr(t), fields: List(Arg(t)))
-  Call(function: Expr(t), args: List(Arg(t)))
+  Ref(name: Global)
+  Ctor(type_: Global, variant: String, args: List(Arg))
+  Field(record: Expr, label: String)
+  Index(tuple: Expr, index: Int)
+  Update(type_: Global, variant: String, record: Expr, fields: List(Arg))
+  Call(function: Expr, args: List(Arg))
   Capture(
     label: Option(String),
-    function: Expr(t),
-    before: List(Arg(t)),
-    after: List(Arg(t)),
+    function: Expr,
+    before: List(Arg),
+    after: List(Arg),
   )
-  Pipe(left: Expr(t), right: Expr(t))
-  Lam(params: List(Param(t)), ret: Option(Annotation), body: Expr(t))
-  Block(stmts: List(Stmt(t)))
-  Case(subjects: List(Expr(t)), clauses: List(Clause(t)))
-  ListOf(items: List(Expr(t)))
-  TupleOf(items: List(Expr(t)))
-  Bin(operator: BinOp, left: Expr(t), right: Expr(t))
-  Un(operator: UnOp, arg: Expr(t))
+  Pipe(left: Expr, right: Expr)
+  Lam(params: List(Param), ret: Option(Annotation), body: Expr)
+  Block(stmts: List(Stmt))
+  Case(subjects: List(Expr), clauses: List(Clause))
+  ListOf(items: List(Expr))
+  TupleOf(items: List(Expr))
+  Bin(operator: BinOp, left: Expr, right: Expr)
+  Un(operator: UnOp, arg: Expr)
 }
 
 pub type BinOp {
@@ -106,221 +105,84 @@ pub fn un_symbol(op: UnOp) -> String {
   }
 }
 
-pub type Arg(t) {
-  Positional(value: Expr(t))
-  Labelled(label: String, value: Expr(t))
+pub type Arg {
+  Positional(value: Expr)
+  Labelled(label: String, value: Expr)
   Shorthand(at: At, label: String)
 }
 
-pub type Param(t) {
-  Param(name: String, ty: t, annotation: Option(Annotation))
+pub type Param {
+  Param(name: String, annotation: Option(Annotation))
 }
 
-pub type Stmt(t) {
-  Let(at: At, pattern: Pat(t), annotation: Option(Annotation), value: Expr(t))
-  Use(at: At, patterns: List(#(Pat(t), Option(Annotation))), call: Expr(t))
-  Do(value: Expr(t))
+pub type Stmt {
+  Let(at: At, pattern: Pat, annotation: Option(Annotation), value: Expr)
+  Use(at: At, patterns: List(#(Pat, Option(Annotation))), call: Expr)
+  Do(value: Expr)
 }
 
-pub type Clause(t) {
-  Clause(
-    alternatives: List(List(Pat(t))),
-    guard: Option(Expr(t)),
-    body: Expr(t),
-  )
+pub type Clause {
+  Clause(alternatives: List(List(Pat)), guard: Option(Expr), body: Expr)
 }
 
-pub type Pat(t) {
-  Pat(at: At, ty: t, node: PatNode(t))
+pub type Pat {
+  Pat(at: At, node: PatNode)
 }
 
-pub type PatNode(t) {
+pub type PatNode {
   PDiscard(name: String)
   PVar(name: String)
   PInt(text: String)
   PStr(text: String)
-  PTuple(items: List(Pat(t)))
-  PCtor(type_: Global, variant: String, args: List(PatArg(t)), spread: Bool)
-  PAs(pattern: Pat(t), name: String)
+  PTuple(items: List(Pat))
+  PCtor(type_: Global, variant: String, args: List(PatArg), spread: Bool)
+  PAs(pattern: Pat, name: String)
 }
 
-pub type PatArg(t) {
-  PPositional(pattern: Pat(t))
-  PLabelled(label: String, pattern: Pat(t))
+pub type PatArg {
+  PPositional(pattern: Pat)
+  PLabelled(label: String, pattern: Pat)
   PShorthand(at: At, label: String)
 }
 
-pub type TypeDef(t) {
-  TypeDef(
-    name: Global,
-    params: List(String),
-    variants: List(Variant(t)),
-    at: At,
-  )
+pub type TypeDef {
+  TypeDef(name: Global, params: List(String), variants: List(Variant), at: At)
 }
 
-pub type Variant(t) {
-  Variant(name: String, fields: List(#(Option(String), t)))
+pub type Variant {
+  Variant(name: String, fields: List(#(Option(String), Ty)))
 }
 
-pub type Alias(t) {
-  Alias(name: Global, params: List(String), ty: t, at: At)
+pub type Alias {
+  Alias(name: Global, params: List(String), ty: Ty, at: At)
 }
 
-pub type Function(t) {
-  Function(
-    name: Global,
-    params: List(FnParam(t)),
-    ret: t,
-    body: Expr(t),
-    at: At,
-  )
+pub type Function {
+  Function(name: Global, params: List(FnParam), ret: Ty, body: Expr, at: At)
 }
 
-pub type FnParam(t) {
-  FnParam(label: Option(String), name: String, ty: t)
+pub type FnParam {
+  FnParam(label: Option(String), name: String, ty: Ty)
 }
 
-pub type Constant(t) {
-  Constant(name: Global, annotation: Option(t), value: Expr(t), at: At)
+pub type Constant {
+  Constant(name: Global, annotation: Option(Ty), value: Expr, at: At)
 }
 
-pub type Program(t) {
+pub type Program {
   Program(
     root: Global,
     sources: List(#(String, String)),
-    types: List(TypeDef(t)),
-    aliases: List(Alias(t)),
-    functions: List(Function(t)),
-    constants: List(Constant(t)),
+    types: List(TypeDef),
+    aliases: List(Alias),
+    functions: List(Function),
+    constants: List(Constant),
   )
-}
-
-pub fn map_types(p: Program(a), f: fn(a) -> b) -> Program(b) {
-  Program(
-    root: p.root,
-    sources: p.sources,
-    types: list.map(p.types, fn(t) {
-      TypeDef(
-        t.name,
-        t.params,
-        list.map(t.variants, fn(v) {
-          Variant(v.name, list.map(v.fields, fn(x) { #(x.0, f(x.1)) }))
-        }),
-        t.at,
-      )
-    }),
-    aliases: list.map(p.aliases, fn(a) {
-      Alias(a.name, a.params, f(a.ty), a.at)
-    }),
-    functions: list.map(p.functions, fn(x) {
-      Function(
-        x.name,
-        list.map(x.params, fn(q) { FnParam(q.label, q.name, f(q.ty)) }),
-        f(x.ret),
-        map_expr(x.body, f),
-        x.at,
-      )
-    }),
-    constants: list.map(p.constants, fn(c) {
-      Constant(c.name, option.map(c.annotation, f), map_expr(c.value, f), c.at)
-    }),
-  )
-}
-
-fn map_expr(e: Expr(a), f: fn(a) -> b) -> Expr(b) {
-  let sub = map_expr(_, f)
-  let args = fn(xs) { list.map(xs, map_arg(_, f)) }
-  let node = case e.node {
-    IntLit(text) -> IntLit(text)
-    StrLit(text) -> StrLit(text)
-    Local(name) -> Local(name)
-    Ref(name, targs) -> Ref(name, list.map(targs, fn(t) { #(t.0, f(t.1)) }))
-    Ctor(type_, variant, xs) -> Ctor(type_, variant, args(xs))
-    Field(record, l) -> Field(sub(record), l)
-    Index(tuple, k) -> Index(sub(tuple), k)
-    Update(type_, variant, record, xs) ->
-      Update(type_, variant, sub(record), args(xs))
-    Call(g, xs) -> Call(sub(g), args(xs))
-    Capture(label, g, before, after) ->
-      Capture(label, sub(g), args(before), args(after))
-    Pipe(l, r) -> Pipe(sub(l), sub(r))
-    Lam(params, ret, body) ->
-      Lam(
-        list.map(params, fn(q) { Param(q.name, f(q.ty), q.annotation) }),
-        ret,
-        sub(body),
-      )
-    Block(stmts) -> Block(list.map(stmts, map_stmt(_, f)))
-    Case(subjects, clauses) ->
-      Case(
-        list.map(subjects, sub),
-        list.map(clauses, fn(c) {
-          Clause(
-            list.map(c.alternatives, list.map(_, map_pat(_, f))),
-            option.map(c.guard, sub),
-            sub(c.body),
-          )
-        }),
-      )
-    ListOf(items) -> ListOf(list.map(items, sub))
-    TupleOf(items) -> TupleOf(list.map(items, sub))
-    Bin(op, l, r) -> Bin(op, sub(l), sub(r))
-    Un(op, x) -> Un(op, sub(x))
-  }
-  Expr(e.at, f(e.ty), node)
-}
-
-fn map_arg(a: Arg(a), f: fn(a) -> b) -> Arg(b) {
-  case a {
-    Positional(v) -> Positional(map_expr(v, f))
-    Labelled(l, v) -> Labelled(l, map_expr(v, f))
-    Shorthand(at, l) -> Shorthand(at, l)
-  }
-}
-
-fn map_stmt(s: Stmt(a), f: fn(a) -> b) -> Stmt(b) {
-  case s {
-    Let(at, p, ann, v) -> Let(at, map_pat(p, f), ann, map_expr(v, f))
-    Use(at, ps, call) ->
-      Use(
-        at,
-        list.map(ps, fn(p) { #(map_pat(p.0, f), p.1) }),
-        map_expr(call, f),
-      )
-    Do(v) -> Do(map_expr(v, f))
-  }
-}
-
-fn map_pat(p: Pat(a), f: fn(a) -> b) -> Pat(b) {
-  let sub = map_pat(_, f)
-  let node = case p.node {
-    PDiscard(n) -> PDiscard(n)
-    PVar(n) -> PVar(n)
-    PInt(text) -> PInt(text)
-    PStr(text) -> PStr(text)
-    PTuple(items) -> PTuple(list.map(items, sub))
-    PCtor(type_, variant, args, spread) ->
-      PCtor(
-        type_,
-        variant,
-        list.map(args, fn(a) {
-          case a {
-            PPositional(q) -> PPositional(sub(q))
-            PLabelled(l, q) -> PLabelled(l, sub(q))
-            PShorthand(at, l) -> PShorthand(at, l)
-          }
-        }),
-        spread,
-      )
-    PAs(q, n) -> PAs(sub(q), n)
-  }
-  Pat(p.at, f(p.ty), node)
 }
 
 /// Each reference to a function or constant in `e`, with its place, in the
 /// order it is written.
-pub fn references(e: Expr(t)) -> List(#(Global, At)) {
+pub fn references(e: Expr) -> List(#(Global, At)) {
   let subs = list.flat_map(_, references)
   let args = list.flat_map(_, fn(a) {
     case a {
@@ -330,7 +192,7 @@ pub fn references(e: Expr(t)) -> List(#(Global, At)) {
   })
   case e.node {
     IntLit(_) | StrLit(_) | Local(_) -> []
-    Ref(name, _) -> [#(name, e.at)]
+    Ref(name) -> [#(name, e.at)]
     Ctor(_, _, xs) -> args(xs)
     Field(x, _) | Index(x, _) | Un(_, x) | Lam(_, _, x) -> references(x)
     Update(_, _, record, xs) -> list.append(references(record), args(xs))
@@ -358,7 +220,7 @@ pub fn references(e: Expr(t)) -> List(#(Global, At)) {
   }
 }
 
-pub fn to_json(p: Program(Ty)) -> Json {
+pub fn to_json(p: Program) -> Json {
   Object([
     #("tazuna_ir", json.Int(protocol.ir_version)),
     #("root", name_json(p.root)),
@@ -514,7 +376,7 @@ fn optional(
   }
 }
 
-fn expr_json(e: Expr(Ty)) -> Json {
+fn expr_json(e: Expr) -> Json {
   let sub = expr_json
   let subs = fn(xs) { Array(list.map(xs, sub)) }
   let args = fn(xs) { Array(list.map(xs, arg_json)) }
@@ -522,7 +384,7 @@ fn expr_json(e: Expr(Ty)) -> Json {
     IntLit(text) -> [#("op", Str("int")), #("text", Str(text))]
     StrLit(text) -> [#("op", Str("str")), #("text", Str(text))]
     Local(name) -> [#("op", Str("var")), #("name", Str(name))]
-    Ref(name, _) -> [#("op", Str("ref")), #("name", name_json(name))]
+    Ref(name) -> [#("op", Str("ref")), #("name", name_json(name))]
     Ctor(type_, variant, xs) -> [
       #("op", Str("ctor")),
       #("type", name_json(type_)),
@@ -615,7 +477,7 @@ fn expr_json(e: Expr(Ty)) -> Json {
   Object([#("at", at_json(e.at)), ..fields])
 }
 
-fn arg_json(a: Arg(Ty)) -> Json {
+fn arg_json(a: Arg) -> Json {
   case a {
     Positional(v) -> Object([#("value", expr_json(v))])
     Labelled(l, v) -> Object([#("label", Str(l)), #("value", expr_json(v))])
@@ -623,7 +485,7 @@ fn arg_json(a: Arg(Ty)) -> Json {
   }
 }
 
-fn stmt_json(s: Stmt(Ty)) -> Json {
+fn stmt_json(s: Stmt) -> Json {
   case s {
     Let(at, p, ann, v) ->
       Object([
@@ -654,7 +516,7 @@ fn stmt_json(s: Stmt(Ty)) -> Json {
   }
 }
 
-fn pat_json(p: Pat(Ty)) -> Json {
+fn pat_json(p: Pat) -> Json {
   let sub = pat_json
   let fields = case p.node {
     PDiscard(n) -> [#("p", Str("discard")), #("name", Str(n))]

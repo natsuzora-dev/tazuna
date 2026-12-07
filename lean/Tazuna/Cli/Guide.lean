@@ -51,7 +51,7 @@ def Restricted.guide : Restricted → Guide
     "Match the variant with `case`, then read the field."⟩
   | .constructorValue => ⟨"A constructor is called through a pipe or `use`, or used as a function value.",
     "Write the constructor applied to every argument."⟩
-  | .annotationNeeded => ⟨"The converter cannot infer a type alone.",
+  | .annotationNeeded => ⟨"A type the spec must write is missing, or a constant's value leaves its type open.",
     "Annotate the parameter, return type or constant the message names."⟩
   | .rootSpec => ⟨"The root module defines no `spec() -> tazuna.Spec`.",
     "Define `pub fn spec() -> tazuna.Spec` in the root module."⟩

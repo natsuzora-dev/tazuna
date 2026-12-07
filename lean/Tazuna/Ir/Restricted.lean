@@ -63,9 +63,9 @@ inductive Tazuna.Restricted : Type
   | variantField
   /-- A constructor called through a pipe or `use`, or used as a function value. -/
   | constructorValue
-  /-- A type the converter cannot infer alone: every parameter and the return type of a module function carry their
-  annotation, as do a constant whose value leaves its type open, such as `[]`, and a value whose field is read before
-  anything fixes its type. A constant's type, written or not, has no type variable. -/
+  /-- A type the spec must write: every parameter and the return type of a module function carry their annotation, as
+  does a constant whose value leaves its type open, such as `[]`. A constant's type, written or not, has no type
+  variable. -/
   | annotationNeeded
   /-- The root module defines no `spec() -> tazuna.Spec`, or defines `spec` with another type. -/
   | rootSpec
@@ -75,10 +75,26 @@ namespace Tazuna.Restricted
 
 enum_table Restricted
 
-def byEngine : Restricted → Bool
-  | highCodePoint | incomparable | keptCapture | structureValue | functionChoice => true
+/-- Who reports a kind: the launcher, from the Gleam source and its declarations; the engine, which infers the types
+the source does not write; or both, each where its own reading shows the case. -/
+inductive Reporter where
+  | launcher
+  | engine
+  | both
+
+def reporter : Restricted → Reporter
+  | highCodePoint | incomparable | keptCapture | structureValue | functionChoice | variantField => .engine
+  | annotationNeeded => .both
   | unreadSyntax | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
   | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType | shadowedImport
-  | mixedReference | multiVariantUpdate | variantField | constructorValue | annotationNeeded | rootSpec => false
+  | mixedReference | multiVariantUpdate | constructorValue | rootSpec => .launcher
+
+def byEngine (k : Restricted) : Bool := match k.reporter with
+  | .launcher => false
+  | .engine | .both => true
+
+def byLauncher (k : Restricted) : Bool := match k.reporter with
+  | .engine => false
+  | .launcher | .both => true
 
 end Tazuna.Restricted

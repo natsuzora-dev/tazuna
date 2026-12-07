@@ -13,10 +13,10 @@ import tazuna/internal/names.{type Global, type Imports}
 pub fn round_trip(
   imports: Imports,
   source: g.Module,
-  types: List(ir.TypeDef(Ty)),
-  aliases: List(ir.Alias(Ty)),
-  constants: List(ir.Constant(Ty)),
-  functions: List(ir.Function(Ty)),
+  types: List(ir.TypeDef),
+  aliases: List(ir.Alias),
+  constants: List(ir.Constant),
+  functions: List(ir.Function),
 ) -> Result(Nil, String) {
   let text = module(imports, types, aliases, constants, functions)
   use printed <- result.try(
@@ -105,10 +105,10 @@ fn without_spans(s: String) -> String {
 
 fn module(
   imports: Imports,
-  types: List(ir.TypeDef(Ty)),
-  aliases: List(ir.Alias(Ty)),
-  constants: List(ir.Constant(Ty)),
-  functions: List(ir.Function(Ty)),
+  types: List(ir.TypeDef),
+  aliases: List(ir.Alias),
+  constants: List(ir.Constant),
+  functions: List(ir.Function),
 ) -> String {
   let p = Printer(imports)
   list.flatten([
@@ -175,7 +175,7 @@ fn applied(head: String, args: List(String)) -> String {
   }
 }
 
-fn type_def(p: Printer, t: ir.TypeDef(Ty)) -> String {
+fn type_def(p: Printer, t: ir.TypeDef) -> String {
   "type "
   <> applied(names.bare(t.name), t.params)
   <> " {\n"
@@ -222,18 +222,18 @@ fn annotation(p: Printer, a: Annotation) -> String {
   }
 }
 
-fn body(p: Printer, e: Expr(Ty)) -> String {
+fn body(p: Printer, e: Expr) -> String {
   case e.node {
     ir.Block(stmts) -> block(p, stmts)
     _ -> "{\n" <> expr(p, e) <> "\n}"
   }
 }
 
-fn block(p: Printer, stmts: List(Stmt(Ty))) -> String {
+fn block(p: Printer, stmts: List(Stmt)) -> String {
   "{\n" <> string.join(list.map(stmts, stmt(p, _)), "\n") <> "\n}"
 }
 
-fn stmt(p: Printer, s: Stmt(Ty)) -> String {
+fn stmt(p: Printer, s: Stmt) -> String {
   case s {
     ir.Let(_, pat, ann, v) ->
       "let " <> pattern(p, pat) <> annotated(p, ann) <> " = " <> expr(p, v)
@@ -253,12 +253,12 @@ fn annotated(p: Printer, ann: Option(Annotation)) -> String {
   }
 }
 
-fn expr(p: Printer, e: Expr(Ty)) -> String {
+fn expr(p: Printer, e: Expr) -> String {
   let sub = expr(p, _)
   case e.node {
     ir.IntLit(text) | ir.StrLit(text) -> text
     ir.Local(n) -> n
-    ir.Ref(n, _) -> value(p, n)
+    ir.Ref(n) -> value(p, n)
     ir.Ctor(t, v, args) ->
       applied(value(p, names.constructor(t, v)), list.map(args, arg(p, _)))
     ir.Field(r, l) -> sub(r) <> "." <> l
@@ -331,7 +331,7 @@ fn expr(p: Printer, e: Expr(Ty)) -> String {
   }
 }
 
-fn arg(p: Printer, a: Arg(Ty)) -> String {
+fn arg(p: Printer, a: Arg) -> String {
   case a {
     ir.Positional(v) -> expr(p, v)
     ir.Labelled(l, v) -> l <> ": " <> expr(p, v)
@@ -339,7 +339,7 @@ fn arg(p: Printer, a: Arg(Ty)) -> String {
   }
 }
 
-fn pattern(p: Printer, pat: Pat(Ty)) -> String {
+fn pattern(p: Printer, pat: Pat) -> String {
   case pat.node {
     ir.PDiscard(n) | ir.PVar(n) -> n
     ir.PInt(text) | ir.PStr(text) -> text
@@ -357,7 +357,7 @@ fn pattern(p: Printer, pat: Pat(Ty)) -> String {
   }
 }
 
-fn pattern_arg(p: Printer, a: PatArg(Ty)) -> String {
+fn pattern_arg(p: Printer, a: PatArg) -> String {
   case a {
     ir.PPositional(q) -> pattern(p, q)
     ir.PLabelled(l, q) -> l <> ": " <> pattern(p, q)

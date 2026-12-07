@@ -3,7 +3,7 @@ import Tazuna.Ir.Typed
 import Tazuna.Ir.Unify
 
 /-! Type inference for the converter's IR: Gleam's Hindley-Milner rules, in the order Gleam applies them, so that Lean
-infers every type the converter infers and the IR needs to carry none. Each node is inferred once, left to right,
+infers every type the source does not write, and the converter infers none. Each node is inferred once, left to right,
 binding inference variables as it goes:
 
 - A call's arguments are checked against their parameters in three passes: the plain ones, then lambdas, whose
@@ -30,6 +30,8 @@ abbrev M := StateT St (Except Failure)
 def St.empty : St := ⟨0, Subst.empty⟩
 
 def fail {α} (pos : At) (msg : String) : M α := throw ⟨some pos, msg, .converterBug⟩
+
+def refuse {α} (k : Restricted) (pos : At) (msg : String) : M α := throw ⟨some pos, msg, .restricted k⟩
 
 def liftE {α} (e : E α) : M α := match e with
   | .ok a => pure a
@@ -262,7 +264,11 @@ def inferExpr (cx : Cx) (sc : Scope) (hint : Option ITy) : Surface.Expr → M (T
       let .app (.con n) targs ← prune rt | fail pos s!"field {label} of {← shown rt}"
       let some i := Elab.typeIndex cx.T n | fail pos s!"field {label} of {n}"
       let d ← liftE (Elab.declAt cx.T i)
-      let some (_, ft) := d.accessor label | fail pos s!"{d.name} has no field labelled {label} shared by every variant"
+      let some (_, ft) := d.accessor label
+        | if d.variants.any (·.fields.any (·.label == some label)) then
+            refuse .variantField pos s!"{label} is not a field every variant of {d.name} has at the same place; \
+              match the variant with case"
+          else fail pos s!"{d.name} has no field labelled {label}"
       return (.mk pos (.field rx label), ← ofTy cx.T targs ft)
     | .index tuple k => do
       let (tx, tt) ← inferExpr cx sc none tuple
@@ -586,14 +592,15 @@ def function (cx : Cx) (params : List (String × SurfaceTy)) (ret : SurfaceTy) (
   (run.run' St.empty)
 
 /-- A constant's value, checked against its annotation, or typed by it when the constant has none: then its type must
-leave nothing open. -/
-def constant (cx : Cx) (annotation : Option SurfaceTy) (value : Surface.Expr) : E (Typed.Expr SurfaceTy × SurfaceTy) :=
+leave nothing open, as a constant's type has no type variable. -/
+def constant (cx : Cx) (pos : At) (annotation : Option SurfaceTy) (value : Surface.Expr) :
+    E (Typed.Expr SurfaceTy × SurfaceTy) :=
   let run : M (Typed.Expr SurfaceTy × SurfaceTy) := do
     let want ← annotation.mapM (ofSurface fun v => pure (rigid v))
     let (x, t) ← inferExpr cx [] want value
     if let some w := want then unifyAt value.pos w t
     let t ← prune t
-    unless (ITy.metas t).isEmpty do fail value.pos s!"the constant's type {← shown t} leaves a type open"
+    unless (ITy.metas t).isEmpty do refuse .annotationNeeded pos "annotate the constant's type: its value leaves it open"
     return (← settle x, settled t)
   (run.run' St.empty)
 

@@ -267,9 +267,12 @@ def ownExplanation : Kind → Explanation Backing
   | buildFailed => ⟨docOf% Kind.buildFailed,
     .definitional "Gleam's compiler, which tazuna trusts with Gleam's rules, exited with an error", []⟩
   | restricted k => ⟨k.contract,
-    .definitional (if k.byEngine then "elaboration refuses the program where it gives the spec no meaning, and check \
-      refuses a model where an encoding prove or search builds has no terms (`Tazuna.Smt.encodes_of_gaps`)"
-      else "the launcher reads the Gleam source against its table of what the spec subset leaves out"),
+    let launcher := "the launcher reads the Gleam source against its table of what the spec subset leaves out"
+    .definitional (match k.reporter with
+      | .engine => "elaboration refuses the program where it gives the spec no meaning, and check refuses a model \
+          where an encoding prove or search builds has no terms (`Tazuna.Smt.encodes_of_gaps`)"
+      | .launcher => launcher
+      | .both => launcher ++ ", and inference refuses what needs a type the source leaves open"),
     [if k.byEngine then opt .file "where the IR names the module's file" else req .file] ++ position ++ [req .message]⟩
   | illegal k => ⟨k.contract, if k = .wireType then .theorems [`Tazuna.Ir.wireTys_wire]
     else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning",

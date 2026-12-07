@@ -144,7 +144,7 @@ def embedded (modules : List (DslModule × String)) (texts : List String) : Stri
   "/// The functions of the modules that are built-ins; a spec calls no other.\n" ++
   "pub const builtins = [\n" ++ String.join (Prim.all.map fun p => s!"  {Tazuna.Ir.Literal.printStr p.global},\n") ++ "]\n"
 
-def converterRestricted : List Restricted := Restricted.all.filter (!·.byEngine)
+def converterRestricted : List Restricted := Restricted.all.filter (·.byLauncher)
 
 def launcherGroups : List (String × List Tazuna.Kind) :=
   [("Internal", InternalKind.all.map .internal), ("Usage", UsageKind.all.map .usage), ("Build", [.buildFailed]),

@@ -47,7 +47,6 @@ pub type Restricted {
   ShadowedImport
   MixedReference
   MultiVariantUpdate
-  VariantField
   ConstructorValue
   AnnotationNeeded
   RootSpec
@@ -74,7 +73,6 @@ pub const restricted = [
   ShadowedImport,
   MixedReference,
   MultiVariantUpdate,
-  VariantField,
   ConstructorValue,
   AnnotationNeeded,
   RootSpec,
@@ -108,7 +106,6 @@ pub fn name(kind: Kind) -> String {
     Restricted(ShadowedImport) -> "Restricted.shadowedImport"
     Restricted(MixedReference) -> "Restricted.mixedReference"
     Restricted(MultiVariantUpdate) -> "Restricted.multiVariantUpdate"
-    Restricted(VariantField) -> "Restricted.variantField"
     Restricted(ConstructorValue) -> "Restricted.constructorValue"
     Restricted(AnnotationNeeded) -> "Restricted.annotationNeeded"
     Restricted(RootSpec) -> "Restricted.rootSpec"
@@ -156,7 +153,6 @@ fn outcome(kind: Kind) -> #(Int, Int) {
     Restricted(ShadowedImport) -> #(2, 1)
     Restricted(MixedReference) -> #(2, 1)
     Restricted(MultiVariantUpdate) -> #(2, 1)
-    Restricted(VariantField) -> #(2, 1)
     Restricted(ConstructorValue) -> #(2, 1)
     Restricted(AnnotationNeeded) -> #(2, 1)
     Restricted(RootSpec) -> #(2, 1)

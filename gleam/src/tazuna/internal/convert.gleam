@@ -11,21 +11,21 @@ import tazuna/internal/json
 import tazuna/internal/kind.{
   External, Recursion, RecursiveType, RootSpec, ShadowedImport,
 }
+import tazuna/internal/lower
 import tazuna/internal/names.{type Imports, InModule}
 import tazuna/internal/print
 import tazuna/internal/spec_source.{
   type Finding, type ModuleInfo, type Source, Finding, bail, finding,
 }
-import tazuna/internal/typing
 
-pub fn ir_text(p: ir.Program(ir.Ty)) -> String {
+pub fn ir_text(p: ir.Program) -> String {
   json.canonical(ir.to_json(p))
 }
 
 pub fn convert(
   read: fn(String) -> Result(Source, Nil),
   root_module: String,
-) -> Result(ir.Program(ir.Ty), List(Finding)) {
+) -> Result(ir.Program, List(Finding)) {
   program(read, root_module)
   |> result.map_error(list.sort(_, by_place))
 }
@@ -33,7 +33,7 @@ pub fn convert(
 fn program(
   read: fn(String) -> Result(Source, Nil),
   root_module: String,
-) -> Result(ir.Program(ir.Ty), List(Finding)) {
+) -> Result(ir.Program, List(Finding)) {
   use mods <- result.try(
     spec_source.spec_modules(read, root_module) |> result.map_error(list.wrap),
   )
@@ -41,9 +41,9 @@ fn program(
     spec_source.dsl_modules() |> result.map_error(list.wrap),
   )
   use <- bail(list.flat_map(mods, module_findings))
-  use declared <- result.try(typing.declare(dsls, mods))
+  use declared <- result.try(lower.declare(dsls, mods))
   use <- bail(first_type_cycle(declared, mods))
-  use program <- result.try(typing.program(
+  use program <- result.try(lower.program(
     declared,
     InModule(root_module, "spec"),
   ))
@@ -54,8 +54,8 @@ fn program(
 }
 
 fn root_findings(
-  p: ir.Program(ir.Ty),
-  declared: typing.Declarations,
+  p: ir.Program,
+  declared: lower.Declarations,
   root_module: String,
 ) -> List(Finding) {
   let path = list.key_find(p.sources, root_module) |> result.unwrap(root_module)
@@ -69,7 +69,7 @@ fn root_findings(
       ),
     ]
     Ok(f) ->
-      case f.params, typing.unalias(declared, f.ret) {
+      case f.params, lower.unalias(declared, f.ret) {
         [], ir.Con(InModule("tazuna", "Spec"), []) -> []
         _, _ -> [
           Finding(
@@ -94,7 +94,7 @@ fn by_place(a: Finding, b: Finding) -> order.Order {
   }
 }
 
-fn round_trip(p: ir.Program(ir.Ty), m: ModuleInfo) -> Result(Finding, Nil) {
+fn round_trip(p: ir.Program, m: ModuleInfo) -> Result(Finding, Nil) {
   case round_trip_module(p, m.name, m.imports, m.ast) {
     Ok(Nil) -> Error(Nil)
     Error(message) ->
@@ -103,7 +103,7 @@ fn round_trip(p: ir.Program(ir.Ty), m: ModuleInfo) -> Result(Finding, Nil) {
 }
 
 pub fn round_trip_module(
-  p: ir.Program(ir.Ty),
+  p: ir.Program,
   name: String,
   imports: Imports,
   ast: g.Module,
@@ -170,7 +170,7 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
   list.append(externals, shadowed)
 }
 
-fn first_reference_cycle(p: ir.Program(t)) -> List(Finding) {
+fn first_reference_cycle(p: ir.Program) -> List(Finding) {
   let definitions =
     list.flat_map(p.sources, fn(source) {
       let #(module, file) = source
@@ -215,10 +215,10 @@ fn first_reference_cycle(p: ir.Program(t)) -> List(Finding) {
 }
 
 fn first_type_cycle(
-  declared: typing.Declarations,
+  declared: lower.Declarations,
   mods: List(ModuleInfo),
 ) -> List(Finding) {
-  let graph = typing.type_graph(declared)
+  let graph = lower.type_graph(declared)
   let declarations =
     list.flat_map(mods, fn(m) {
       list.map(list.reverse(m.ast.custom_types), fn(d) {
