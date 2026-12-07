@@ -5,7 +5,7 @@
 # as test/bench/check-budgets fails. With --against, it also fails unless the answers are byte for byte those kept in
 # <answers directory>, as another platform's run kept them: a line depends on no platform.
 # Usage: test/bench/search-answers <spec directory, e.g. shop> <engine> <out directory> [--against <answers directory>]
-# Needs the launcher built (gleam build) and z3 on PATH.
+# Needs the launcher built (gleam build) and z3 beside the engine (scripts/z3).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)

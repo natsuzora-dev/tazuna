@@ -40,20 +40,14 @@ def Solver.drain (s : Solver) : IO Unit := do
 
 def overranMessage : String := "a solver question ran past the ten-minute safety net"
 
-/-- The path is made absolute once, so the file `Solver.digest` reads is the one every process starts: on Windows,
-starting a bare name searches the engine's directory and the current directory before PATH. -/
+/-- z3 runs from beside the engine, where the launcher puts the build it fetched, and from nowhere else, so no PATH
+decides which z3 answers and no message names a directory of the machine. The path is made absolute once, so the file
+`Solver.digest` reads is the one every process starts. -/
 def Solver.find (tally : IO.Ref Tally) : IO Solver := do
-  let file := if System.Platform.isWindows then "z3.exe" else "z3"
-  let beside := (← IO.appDir) / file
-  let found ← if ← beside.pathExists then pure beside else onPath file
-  Solver.new (← IO.FS.realPath found).toString tally
-where
-  onPath (file : String) : IO System.FilePath := do
-    let some dirs ← IO.getEnv "PATH" | throw (.userError s!"{file} is not beside the engine and PATH is not set")
-    for d in dirs.splitOn System.SearchPath.separator.toString do
-      let candidate := System.FilePath.mk d / file
-      if ← candidate.pathExists then return candidate
-    throw (.userError s!"{file} is not beside the engine or on PATH")
+  let beside := (← IO.appDir) / (if System.Platform.isWindows then "z3.exe" else "z3")
+  unless ← beside.pathExists do
+    throw (.userError s!"there is no z3 beside the engine: put the official Z3 {z3Version} build there")
+  Solver.new (← IO.FS.realPath beside).toString tally
 
 /-- z3 prints a value with `let` aliases, which values in SMT-LIB's model syntax do not have, beyond depth 5 and for a
 part of size 10 or more that occurs twice; both limits are raised so every value prints as a term. -/
@@ -103,8 +97,8 @@ def Solver.digest (s : Solver) : IO String := do
   let out ← IO.Process.output { cmd := s.path, args := #["-version"] }
   let printed := out.stdout.trimAscii.toString
   unless (printed.splitOn " ")[2]? == some z3Version do
-    throw (.userError s!"{s.path} prints \"{printed}\", but tazuna runs Z3 {z3Version}: put the official Z3 \
-      {z3Version} build beside the engine or first on PATH")
+    throw (.userError s!"the z3 beside the engine prints \"{printed}\", but tazuna runs Z3 {z3Version}: put the \
+      official Z3 {z3Version} build there")
   return Sha256.hex (frame [binary, printed]).toUTF8
 
 -- A model values every variable; one the answer does not name is outside its script (`Answer.parse` fails an answer

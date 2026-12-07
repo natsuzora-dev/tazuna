@@ -17,6 +17,7 @@ if [ -n "$unlinted" ]; then
 fi
 scripts/layers
 (cd lean && lake build --wfail && lake exe gen-dsl ..)
+scripts/z3
 scripts/check-release
 
 gleam_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)

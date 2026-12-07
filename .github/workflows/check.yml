@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/lake-cache
-      - run: (cd lean && lake build tazuna-engine) && (cd gleam && gleam build)
+      - run: (cd lean && lake build tazuna-engine) && scripts/z3 && (cd gleam && gleam build)
       - name: Run the README's getting started in a new project and compare the lines it quotes
         env:
           TAZUNA_ENGINE: ${{ github.workspace }}/lean/.lake/build/bin/tazuna-engine
@@ -161,7 +161,7 @@ jobs:
       - name: Every dependency at the newest version gleam.toml accepts
         if: matrix.end == 'newest'
         run: cd gleam && gleam update
-      - run: (cd lean && lake build tazuna-engine kinds) && (cd gleam && gleam build && gleam test)
+      - run: (cd lean && lake build tazuna-engine kinds) && scripts/z3 && (cd gleam && gleam build && gleam test)
       - run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine"
       - run: test/e2e/check "$PWD/lean/.lake/build/bin/kinds" "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
 
@@ -196,7 +196,7 @@ jobs:
       - id: setup
         uses: ./.github/actions/setup
       - uses: ./.github/actions/lake-cache
-      - run: (cd lean && lake build tazuna-engine kinds) && (cd gleam && gleam build)
+      - run: (cd lean && lake build tazuna-engine kinds) && scripts/z3 && (cd gleam && gleam build)
       - name: The engine and z3 run on the floor the README states
         run: scripts/check-floor "${{ steps.setup.outputs.floor }}" "lean/.lake/build/bin/tazuna-engine$EXE" "$(command -v z3)"
       - name: The notices cover every library the engine links
@@ -241,5 +241,5 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
-      - run: (cd lean && lake build tazuna-engine) && (cd gleam && gleam build)
+      - run: (cd lean && lake build tazuna-engine) && scripts/z3 && (cd gleam && gleam build)
       - run: test/bench/performance-budget shop 4

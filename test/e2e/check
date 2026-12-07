@@ -8,9 +8,8 @@
 # beside written/ and a symlink written/outside to it, and the run must leave it as it was: tazuna replaces what is in
 # written/ and never follows a link out of it. A behaviour no spec can reach (a converter or launcher bug) has IR files
 # instead of src/, ir.json among them, and each line of args runs the engine directly in the case's directory, naming
-# its IR with --ir. A case with bin/ runs with it first on PATH, as a fake of a program the engine starts, such as z3,
-# and its lines name the fake without the directory, which differs on each machine; not on Windows, which runs no shell
-# script as a program.
+# its IR with --ir. A case with bin/ runs a copy of the engine in a directory that holds bin/'s files, as fakes of the
+# programs the engine runs from beside it, such as z3; not on Windows, which runs no shell script as a program.
 # Each test/trace-format/<n> is a case too: traces in format n, frozen once a release holds them, which the engine must
 # verify while it reads format n.
 # The kinds executable checks the goldens themselves: every line names a kind with only the fields explain names, each
@@ -24,9 +23,9 @@ kinds_exe=$1
 engine=$2
 dev=$3
 # What a run prints on standard error, such as gleam build's lines, is kept in the case's stderr, shown on a failure.
-launch() { (cd "$work/$name" && PATH="${bin:+$bin:}$PATH" TAZUNA_ENGINE="$engine" erl -noshell \
+launch() { (cd "$work/$name" && TAZUNA_ENGINE="$case_engine" erl -noshell \
   -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' -extra "$@" </dev/null 2>>stderr); }
-direct() { (cd "$case" && "$engine" "$@"); }
+direct() { (cd "$case" && "$case_engine" "$@"); }
 # Runs each line of the case's args with the runner $1 and compares the lines and the last exit code with the case's.
 run_case() {
   runner=$1
@@ -37,10 +36,6 @@ run_case() {
     set -- $run
     set +f
     lines=$("$runner" "$@") || code=$?
-    if [ -n "$bin" ]; then
-      lines=$(printf '%s\n' "$lines" |
-        awk -v p="$bin/" '{ while (i = index($0, p)) $0 = substr($0, 1, i - 1) substr($0, i + length(p)); print }')
-    fi
     out=${out:+$out
 }$lines
   done <"$case/args"
@@ -62,10 +57,12 @@ for dir in */ ../trace-format/*/; do
     status=1
     continue
   fi
-  bin=
+  case_engine=$engine
   if [ -d "$case/bin" ]; then
     case $(uname -s) in MINGW* | MSYS*) continue ;; esac
-    bin=$(cd "$case/bin" && pwd -P)
+    mkdir "$work/$name.engine"
+    cp "$engine" "$case"/bin/* "$work/$name.engine/"
+    case_engine=$work/$name.engine/$(basename "$engine")
   fi
   if [ -f "$case/ir.json" ]; then
     run_case direct

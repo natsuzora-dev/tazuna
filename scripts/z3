@@ -1,0 +1,14 @@
+#!/bin/sh
+# The engine runs only the z3 beside it, where the launcher puts the one it fetches. This puts the z3 on PATH beside
+# the engine lake builds: a link, or on Windows, whose native programs follow no shell link, a copy.
+# Usage: scripts/z3, after lake build.
+set -eu
+cd "$(dirname "$0")/.."
+z3=$(command -v z3) || { echo "scripts/z3: there is no z3 on PATH"; exit 1; }
+case $(uname -s) in
+  MINGW* | MSYS*)
+    [ -f "$z3" ] || z3=$z3.exe
+    cp -f "$z3" lean/.lake/build/bin/z3.exe
+    ;;
+  *) ln -sf "$z3" lean/.lake/build/bin/z3 ;;
+esac

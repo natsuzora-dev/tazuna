@@ -1,1 +1,1 @@
-{"kind":"Usage.system","message":"z3 prints \"Z3 version 4.8.17 - 64 bit\", but tazuna runs Z3 5.4.1: put the official Z3 5.4.1 build beside the engine or first on PATH"}
+{"kind":"Usage.system","message":"the z3 beside the engine prints \"Z3 version 4.8.17 - 64 bit\", but tazuna runs Z3 5.4.1: put the official Z3 5.4.1 build there"}
