@@ -19,7 +19,7 @@ import tazuna/internal/spec_source.{
 import tazuna/internal/typing
 
 pub fn ir_text(p: ir.Program(ir.Ty)) -> String {
-  json.encode(ir.to_json(p))
+  json.canonical(ir.to_json(p))
 }
 
 pub fn convert(

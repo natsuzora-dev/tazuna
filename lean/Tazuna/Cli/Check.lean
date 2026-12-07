@@ -1,5 +1,6 @@
 import Tazuna.Cli.Explanation
 import Tazuna.Ir.Load
+import Tazuna.Ir.SurfaceThm
 import Tazuna.Semantics.Checked
 import Tazuna.Semantics.Equivariance
 import Tazuna.Semantics.BehaviorTarget
@@ -50,20 +51,45 @@ def invalidIr (e : Ir.Elab.LoadError) : CliM Unit :=
       e.pos.toList.flatMap (fun p => [(.line, Json.num p.line), (.col, Json.num p.col)]) ++
       [(.message, Json.str e.message)])
 
-/-- The IR at `path` as JSON, when it reads and its root module is `root`; otherwise none, and the line is printed.
-It is read as a trace line is (`Trace.Wire.parse`): an object that names a key twice, which Lean's own parser reads as
-its last value, and a number with a fraction or an exponent are refused, as the converter writes neither. -/
+/-- The byte offset of the first difference between two texts. -/
+def firstDifference (a b : String) : Nat :=
+  ((a.toUTF8.toList.zip b.toUTF8.toList).takeWhile fun (x, y) => x == y).length
+
+/-- The IR text as JSON, when it reads, its root module is `root`, and it is the text Lean's printer writes for the
+value it holds (`irWire_print`). It is read as a trace line is (`Trace.Wire.parse`): an object that names a key twice,
+which Lean's own parser reads as its last value, and a number with a fraction or an exponent are refused. The converter
+writes only Lean's printed text, so another text, such as one with a space, another key order or another escape, is
+a converter bug. -/
+def irWire (root text : String) : Except Ir.Elab.LoadError Trace.Wire :=
+  match Trace.Wire.parse text with
+  | .ok w => match Ir.Surface.field? w "root" with
+    | some (.str r) =>
+      if r != root ++ ".spec" then
+        .error ⟨none, none, s!"the IR's root is {r}, but the launcher was asked for {root}", .converterBug⟩
+      else if w.print = text then .ok w
+      else .error ⟨none, none,
+        s!"offset {firstDifference text w.print}: the IR text is not the text Lean prints for its value", .converterBug⟩
+    | some _ => .error ⟨none, none, "no root: String expected", .converterBug⟩
+    | none => .error ⟨none, none, "no root: property not found: root", .converterBug⟩
+  | .error e => .error ⟨none, none, s!"not JSON: {e}", .converterBug⟩
+
+theorem irWire_print {root text : String} {w : Trace.Wire} (h : irWire root text = .ok w) : w.print = text := by
+  unfold irWire at h
+  split at h <;> try cases h
+  split at h <;> try cases h
+  split at h <;> try cases h
+  split at h <;> cases h
+  assumption
+
+/-- A program the engine reads from an IR text is the one whose printed text that text is: the converter's writer and
+Lean's printer wrote the same bytes. -/
+theorem irWire_readProgram {root text : String} {w : Trace.Wire} {p : Ir.Surface.Program}
+    (h : irWire root text = .ok w) (hp : Ir.Surface.readProgram w = .ok p) : p.toWire.print = text :=
+  Ir.Surface.toWire_of_readProgram hp ▸ irWire_print h
+
+/-- The IR at `path` as JSON, when `irWire` accepts it; otherwise none, and the line is printed. -/
 def readIr (root path : String) : CliM (Option Trace.Wire) := do
-  let text ← IO.FS.readFile path
-  let result : Except Ir.Elab.LoadError Trace.Wire := match Trace.Wire.parse text with
-    | .ok w => match Ir.Surface.field? w "root" with
-      | some (.str r) =>
-        if r == root ++ ".spec" then .ok w
-        else .error ⟨none, none, s!"the IR's root is {r}, but the launcher was asked for {root}", .converterBug⟩
-      | some _ => .error ⟨none, none, "no root: String expected", .converterBug⟩
-      | none => .error ⟨none, none, "no root: property not found: root", .converterBug⟩
-    | .error e => .error ⟨none, none, s!"not JSON: {e}", .converterBug⟩
-  match result with
+  match irWire root (← IO.FS.readFile path) with
   | .ok j => return some j
   | .error e =>
     invalidIr e

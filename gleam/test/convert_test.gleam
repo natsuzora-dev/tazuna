@@ -66,7 +66,7 @@ pub fn ir_json_escapes_control_characters_test() {
   let assert Ok(program) = convert.convert(reading(corpus()), "corpus/main")
   let text = convert.ir_text(program)
   assert !string.contains(text, "\t")
-  assert string.contains(text, "tab\\traw")
+  assert string.contains(text, "tab\\u0009raw")
 }
 
 fn example(k: Restricted) -> #(String, Int) {

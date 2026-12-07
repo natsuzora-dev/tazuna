@@ -135,7 +135,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.Ty.deq_bag_perm, ``Tazuna.Ir.Literal.parseStr_printStr,
     ``Tazuna.Trace.TraceFile.read_wires, ``Tazuna.Trace.Line.parse_print, ``Tazuna.Trace.Line.ofWire_unique,
     ``Tazuna.Trace.dec_parse_print_enc,
-    ``Tazuna.Ir.Surface.readProgram_print, ``Tazuna.Ir.Surface.readProgram_unique,
+    ``Tazuna.Ir.Surface.readProgram_print, ``Tazuna.Ir.Surface.readProgram_unique, ``Tazuna.Cli.irWire_readProgram,
     ``Tazuna.Trace.replayAt_iff,
     ``Tazuna.Ir.Load.loadModel_spec,
     ``Tazuna.Ir.step_settled,
