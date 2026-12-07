@@ -10,7 +10,7 @@ A user adds a task and completes it, and an hour after a task is added, if it is
 ## Before you start
 
 You need Gleam, Erlang/OTP, and Node.
-To use an engine you built from this repository, set `TAZUNA_ENGINE` to its path, such as `lean/.lake/build/bin/tazuna-engine`, and put z3 on `PATH`.
+To use an engine you built from this repository, set `TAZUNA_ENGINE` to its path, such as `lean/.lake/build/bin/tazuna-engine`, and put z3 beside that engine, as `scripts/z3` does.
 
 Run every command below from `spec/`.
 
