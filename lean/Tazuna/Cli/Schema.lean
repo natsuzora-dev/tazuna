@@ -96,7 +96,6 @@ ctor_tags Trace.LineError
 ctor_tags Trace.Unread
 ctor_tags Trace.BadStep
 ctor_tags Smt.Unknown
-ctor_tags Smt.RunStop.Cause
 ctor_tags Explore.Stopped
 ctor_tags Ir.TimeUse
 ctor_tags Ir.FaultTarget
@@ -180,7 +179,7 @@ def traceInvalidTags : List String :=
 
 def causeTags : List String :=
   (unacceptedTags ++ notEnabledTags ++ differsTags ++ badStepTags ++ traceInvalidTags ++
-    Smt.Unknown.Tag.all.map (·.name) ++ Smt.RunStop.Cause.Tag.all.map (·.name)).eraseDups
+    Smt.Unknown.Tag.all.map (·.name)).eraseDups
 
 def ExploreKind.scoped : List ExploreKind := [.covered, .unreached, .notViolated, .pairUnreached, .inconclusive]
 
@@ -423,7 +422,6 @@ def LineField.spec : LineField → FieldSpec
   | .budget => ⟨"the budget: the most the model allows", .int⟩
   | .states => ⟨"for explore, the states first reached at each depth, from depth 0", .list .int⟩
   | .transitions => ⟨"for explore, the steps it ran and checked, a step counting once per order of its cascade it ran", .int⟩
-  | .targets => ⟨"the targets the run left unfinished", .list (.obj [req .service, req .target, req .only])⟩
   | .verdict => ⟨"the kind of the target's verdict, as the lines of the last stage that took it give it: for prove, the kind every input kind's lines come to (violated, unproved, an undecided kind, within the bounds, proved; unreachable for a behavior target), else the stage's one line's; Explore.inconclusive, which judges nothing, where no stage judged the target", .enum verdictNames⟩
 
 namespace Shape

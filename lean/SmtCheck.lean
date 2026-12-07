@@ -589,7 +589,7 @@ def versionCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
     return false
 
 def check (z3 : String) : IO Bool := do
-  let solver ← Solver.new z3 (← RunStop.new none) (← IO.mkRef {})
+  let solver ← Solver.new z3 (← IO.mkRef {})
   let _ ← solver.digest
   let mut ok := ← versionCheck solver
   for c in checks do

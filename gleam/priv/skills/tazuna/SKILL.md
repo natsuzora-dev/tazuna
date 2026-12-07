@@ -137,7 +137,6 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Undecided.unreadModel` | Report `gap` as a limit of tazuna. Change the spec only where it is wrong, never only to decide the line. |
 | `Undecided.tryLimit` | Raise `tries` in the model's budgets, or record a shorter trace. |
 | `Budget.over` | Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you chose. |
-| `Run.unfinished` | Raise `--timeout`, or narrow the run with `--only` or a smaller scope; `targets` lists what is left. |
 | `Target.final` | Act on the verdict as `explain` says for its kind. |
 <!-- gen-dsl: end -->
 

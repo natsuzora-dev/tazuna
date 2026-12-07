@@ -36,7 +36,7 @@ Before 1.0, a minor version may break the DSL.
 
 #### Output
 
-- Every command prints JSON lines, one finding per line, each with a `kind`, and exits with the code of its worst line: 0 ok, 1 violation, 2 undecided, 3 usage, 4 internal, 5 unfinished.
+- Every command prints JSON lines, one finding per line, each with a `kind`, and exits with the code of its worst line: 0 ok, 1 violation, 2 undecided, 3 usage, 4 internal.
 - `explain <kind>` prints what a kind of line means in a sentence or two (`means`), what to do next on one (`next`), exactly what it claims (`contract`), its exit code, each field a line of it can carry with its shape and when it is present, and in `basis` what backs it: under `backedBy`, the Lean theorems it rests on.
 - A verdict kind names its stage and what it found, such as `Prove.proved`, `Prove.withinBounds`, `Explore.violated`, `Search.unreached` and `Undecided.unknown`. Each command ends with one `Target.final` line per target a stage judged.
 - A line whose verdict rests on the model names it and prints the scope as written: `bounds` with its `atMost` and `except`, and for `explore` also `itemsAtMost`.

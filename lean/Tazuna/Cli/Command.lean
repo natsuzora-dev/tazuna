@@ -8,9 +8,9 @@ def rootCommands : List String := ["check", "test", "verify", "prove", "explore"
 
 def usage : String :=
   "usage: check <root> | test <root> [--update] | verify <root> <traces-dir> [--model <name>] | " ++
-    "prove <root> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
-    "explore <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
-    "search <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
+    "prove <root> [--model <name>] [--only <prefix>] [--jobs <n>] | " ++
+    "explore <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] | " ++
+    "search <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] | " ++
     "explain [<kind>]"
 
 end Tazuna.Cli

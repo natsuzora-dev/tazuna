@@ -137,10 +137,6 @@ inductive Item (α : Type) where
   /-- `--only` left out the question about `target` at input kind `index`. -/
   | skipped (service : String) (index : Nat) (target : Target)
 
-def Item.service {α : Type} : Item α → String
-  | .ready r => r.service
-  | .skipped s _ _ | .ask s _ _ => s
-
 @[reducible] def Target.Objects : Target → Type
   | .response _ => Nat
   | .commute .. => List (Ir.OwnKey × Ir.OwnKey)
@@ -710,7 +706,6 @@ def restsOf (fields : List (LineField × Json)) : List (LineField × Json) :=
   fields.filter fun (f, _) => f == .scope || f == .assumes
 
 structure StageOut where
-  unfinished : List (String × Target)
   /-- Each target's verdict, with what the line that gave it rests on (`restsOf`). -/
   verdicts : List (String × Target × Verdict × List (LineField × Json))
 
@@ -721,8 +716,6 @@ structure Proven where
   /-- What each line prove printed rests on (`restsOf`), by its kind, under the target it is about or, for an
   undecided line, each target whose verdict it gave. -/
   rests : List (String × Target × Kind × List (LineField × Json))
-  cut : List String
-  unfinished : List (String × Target)
   inputs : List String
   cache : System.FilePath
 
@@ -795,18 +788,10 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         let (j, r) ← Job.of do pure (o.read (← solver.ask cache (directKey inputs o.name) o.script))
         questions := questions.push j
         placed := placed.push (.ask s g (o.name, r))
-  runAll solver opts.jobs questions
-  let stopped? ← solver.stopped
-  let mut cut : List String := []
-  for p in placed do
-    if let .ask s _ (_, r) := p then
-      if (← r.get).isNone && stopped? && !cut.contains s then cut := cut ++ [s]
-  for (s, _, r) in deads do
-    if (← r.get).isNone && stopped? && !cut.contains s then cut := cut ++ [s]
+  unless ← runAll solver opts.jobs questions do return none
   let mut reports : List Report := []
   let mut answered : Std.HashMap (List String) Report := {}
   for p in placed do
-    if cut.contains p.service then continue
     match p with
     | .ready r => reports := reports ++ [r]
     | .skipped .. => pure ()
@@ -820,7 +805,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
   -- Whether each dead target's questions were all unsat.
   let mut deadOf : List (String × BehaviorTarget × Bool) := []
   for (s, g, r) in deads do
-    if cut.contains s then continue
     match ← r.get with
     | some (.ok d) => deadOf := deadOf ++ [(s, g, d)]
     | some (.error m) => return ← stop m
@@ -838,7 +822,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
   let mut judged : List (String × Answered × List Assumed × List (LineField × Json) × List Proved) := []
   for ⟨sv, sc⟩ in scopes do
     let s := sv.v.name
-    if cut.contains s then continue
     let sa := sc.asked
     let ar : Answered :=
       ⟨sv, sa, ans, fun g => (deadOf.find? fun (s', g', _) => s' == s && g' == g).any (·.2.2)⟩
@@ -971,11 +954,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       | some v => ⟨⟨.behavior g, objects⟩, some v⟩
       | none => p
     | p => p)
-  let unfinished := scopes.flatMap fun ⟨sv, sc⟩ =>
-    if cut.contains sv.v.name then
-      ((sc.targets.map (·.target)).filter fun t => (match t with | .pair .. => false | _ => true) &&
-        opts.keeps sv.v.name t none).map (sv.v.name, ·)
-    else []
-  return some { services, undecided, rests := rests.toList, cut, unfinished, inputs, cache }
+  return some { services, undecided, rests := rests.toList, inputs, cache }
 
 end Tazuna.Cli

@@ -170,7 +170,7 @@ namespace Kind
 def guide : Kind → Guide
   | internal .invalidIr => ⟨"The engine could not load the IR the converter wrote, though the spec breaks no rule: a converter bug.", reportBug⟩
   | internal .convert => ⟨"The converter could not read a module that `gleam build` accepted: a converter bug.", reportBug⟩
-  | internal .engine => ⟨"The engine or the launcher crashed, or reached a state it rules out, as `message` says.", reportBug⟩
+  | internal .engine => ⟨"The engine or the launcher crashed, a solver question ran past ten minutes, or the engine reached a state it rules out, as `message` says.", reportBug⟩
   | usage .arguments => ⟨"The command line does not read as a command, or leaves the command nothing to judge.",
     "Fix the command line as `message` says."⟩
   | usage .system => ⟨"The system refused a file, a program or a download the command needs.",
@@ -197,8 +197,6 @@ def guide : Kind → Guide
   | budgetWithin => ⟨"A measure of the run is within the model's budget for it.", "Nothing."⟩
   | budgetOver => ⟨"A measure of the run is over the model's budget for it, so the run fails.",
     "Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you chose."⟩
-  | runUnfinished => ⟨"The run's `--timeout` or a solver's ten-minute limit passed before every target was done.",
-    "Raise `--timeout`, or narrow the run with `--only` or a smaller scope; `targets` lists what is left."⟩
   | targetFinal => ⟨"A target's verdict as the run leaves it, the kind in `verdict`.",
     "Act on the verdict as `explain` says for its kind."⟩
 where

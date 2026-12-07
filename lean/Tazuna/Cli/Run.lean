@@ -166,7 +166,6 @@ structure Options where
   only : Option String := none
   jobs : Nat := 4
   cache : System.FilePath := "prove-cache"
-  timeout : Option Nat := none
 
 -- An IR path without a directory part is in the working directory.
 set_option linter.tazuna.silentDefault false in
@@ -178,7 +177,6 @@ where
     | "--model" :: m :: rest => go { o with model := some m } rest
     | "--only" :: p :: rest => go { o with only := some p } rest
     | "--jobs" :: n :: rest => n.toNat?.bind fun j => if j = 0 then none else go { o with jobs := j } rest
-    | "--timeout" :: n :: rest => n.toNat?.bind fun t => go { o with timeout := some t } rest
     | _ => none
 
 structure RunModel where
@@ -206,26 +204,30 @@ def Job.of {α : Type} (f : IO α) : IO (Job × IO.Ref (Option α)) := do
   let r ← IO.mkRef none
   pure ((0, fun _ => do r.set (some (← f))), r)
 
-def runAll (solver : Solver) (jobs : Nat) (xs : Array Job) : IO Unit := do
+/-- Runs the jobs on `jobs` workers. False where a question ran past the solver's safety net: then every job stopped,
+and the internal line that says so is printed. -/
+def runAll (solver : Solver) (jobs : Nat) (xs : Array Job) : CliM Bool := do
   let next ← IO.mkRef 0
   let worker : IO Unit := do
     repeat
-      if ← solver.stopped then break
+      if ← solver.overran.get then break
       let i ← next.modifyGet fun i => (i, i + 1)
       if h : i < xs.size then
         try xs[i].2 xs[i].1
-        catch e => if ← solver.stopped then break else throw e
+        catch e => if ← solver.overran.get then break else throw e
       else break
   let tasks ← (List.range (max jobs 1)).mapM fun _ => IO.asTask worker (prio := .dedicated)
-  while !(← tasks.allM fun t => IO.hasFinished t) && !(← solver.stopped) do
+  while !(← tasks.allM fun t => IO.hasFinished t) && !(← solver.overran.get) do
     IO.sleep 20
-  if ← solver.stopped then
+  if ← solver.overran.get then
     solver.drain
-    return
+    internal overranMessage
+    return false
   for t in tasks do
     match ← IO.wait t with
     | .ok () => pure ()
     | .error e => throw e
+  return true
 
 def waitAll {α : Type} (ts : List (Task (Except IO.Error α))) : IO (List α) := do
   let rs ← ts.mapM fun t => (IO.wait t : IO _)

@@ -48,9 +48,7 @@ def printLine (kind : Kind) (fields : List (LineField × Json)) : CliM Unit := d
   IO.println line.1.print
   (← read).modify (·.max kind.exit)
 
-/-- Runs a command and ends the process with the code of its worst line. The one way the engine exits: it ends the
-process at once rather than returning from `main`, as a run its deadline or the solver's safety net cut off can leave a
-pure explore search that cannot be stopped, a job waiting on it, or the deadline's timer still running. -/
+/-- Runs a command and ends the process with the code of its worst line: the one way the engine exits. -/
 def CliM.exit (c : CliM Unit) : IO Unit := do
   let worst ← IO.mkRef Exit.ok
   try c.run worst

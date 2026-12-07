@@ -20,7 +20,6 @@ This page does not repeat it.
 | 2 | undecided: a line is not settled and none is a violation. |
 | 3 | usage: the command did not run as asked, or it had nothing to judge. The spec is not judged. |
 | 4 | internal: tazuna has a bug. A spec that reaches it has found one: report it. |
-| 5 | unfinished: the run stopped before it judged every target. Its last line, `Run.unfinished`, says why and lists the targets it left. A violation printed before it still stands. Codes 3 and 4 outrank it. |
 
 ## Three stages answer one question per target
 
@@ -83,14 +82,12 @@ So with the Z3 version the release pins, a run over a budget fails the same way 
 ## Lines do not depend on the schedule
 
 What a line of `prove`, `explore` or `search` says depends on the spec, the model, `--only`, the engine and the Z3 version.
-It does not depend on `--jobs`, on the machine's speed, on the cache, or on `--timeout`.
+It does not depend on `--jobs`, on the machine's speed, or on the cache.
 A line about a service depends on that service, the externals it calls and its scope in the model, not on the spec's other services.
 It names a declared type without its module, adding `~` and a short digest of the type's content only where another type of the service has the same name, so moving a type to another module changes no line.
 
-`--timeout <seconds>` bounds the run's wall clock and never changes a question.
-When it passes, the run prints the lines of every finished target as a run without the flag prints them, and one `Run.unfinished` line for the rest.
-Which targets finish in time depends on the machine. What a printed line says does not.
-A solver still running after ten minutes on one question stops the run the same way, with or without the flag, so no run hangs.
+No flag bounds a run's wall clock, since which targets finish in time would depend on the machine.
+A solver still running after ten minutes on one question ends the run in an `Internal.engine` line, so no run hangs and no verdict rests on wall time.
 
 ## What each stage adds
 

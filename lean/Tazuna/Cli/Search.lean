@@ -297,19 +297,13 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       searches := searches.push j
       let file := traceFile v.name (.fault g)
       jobs := jobs.push ⟨sv, v.name, .fault g, file, scope, v.timerAssumptions, r⟩
-  runAll solver (opts.jobs * cubeChunk) (builds ++ searches)
-  let cut ← solver.stopped
-  let mut unfinished : Array (String × Target) := #[]
+  unless ← runAll solver (opts.jobs * cubeChunk) (builds ++ searches) do return none
   let mut verdicts : Array (String × Target × Verdict × List (LineField × Json)) := #[]
   for ⟨_, job⟩ in jobs do
     let common := (.service, Json.str job.service) :: targetFields c.spec job.service job.target
     let written : LineField × Json := (.trace, Json.str (linePath (System.FilePath.mk dir / job.file)))
     let res ← match ← job.result.get with
-      | none =>
-        if cut then
-          unfinished := unfinished.push (job.service, job.target)
-          continue
-        return ← stop s!"service {job.service}, {job.target.key}: its search never ran"
+      | none => return ← stop s!"service {job.service}, {job.target.key}: its search never ran"
       | some (.error m) => return ← stop m
       | some (.ok res) => pure res
     let (verdict, fields) : Verdict × List (LineField × Json) := match res with
@@ -330,6 +324,6 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
     | _ => unwriteTrace dir job.file
     verdicts := verdicts.push (job.service, job.target, verdict, restsOf fields)
     printLine verdict.kind fields
-  return some ⟨unfinished.toList, verdicts.toList⟩
+  return some ⟨verdicts.toList⟩
 
 end Tazuna.Cli

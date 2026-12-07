@@ -5,17 +5,6 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
-/-- Prints the run's `Run.unfinished` line where its deadline or the solver's safety net left targets, with which of
-the two stopped it. -/
-def finish (spec : SpecV) (runStop : RunStop) (unfinished : List (String × Target)) : CliM Unit := do
-  unless unfinished.isEmpty do
-    match ← runStop.stoppedBy with
-    | some cause =>
-      printLine .runUnfinished [(.cause, Json.str cause.name),
-        (.targets, Json.arr (unfinished.eraseDups.map fun (s, t) =>
-          LineField.object ((.service, Json.str s) :: targetFields spec s t)).toArray)]
-    | none => internal "the run left targets unfinished, but nothing stopped it"
-
 /-- The line a target's `Target.final` repeats, of the later stages' lines on it and prove's verdict: the last line
 that judges the target, else prove's, else the last line. -/
 def finalKind {α : Type} (verdict : α → Verdict) (later : List α) (proved : Option α) : Option α :=
@@ -41,11 +30,10 @@ theorem finalKind_inconclusive {α : Type} {verdict : α → Verdict} {later : L
   simp [finalKind, this]
 
 def printFinals (spec : SpecV) (opts : Options) (p : Proven)
-    (later : List (String × Target × Verdict × List (LineField × Json))) (unfinished : List (String × Target)) :
-    CliM Unit := do
+    (later : List (String × Target × Verdict × List (LineField × Json))) : CliM Unit := do
   for (s, proveds) in p.services do
     for pr in proveds do
-      if !opts.keeps s pr.target none || unfinished.contains (s, pr.target) then continue
+      if !opts.keeps s pr.target none then continue
       let mine := (later.filter fun (s', t, _) => s' == s && t == pr.target).map (·.2.2)
       let proved := pr.verdict.map fun v => (v.verdict, (p.rests.find? fun (s', t, k, _) =>
         s' == s && t == pr.target && k.name == v.verdict.kind.name).toList.flatMap (·.2.2.2))
@@ -54,8 +42,7 @@ def printFinals (spec : SpecV) (opts : Options) (p : Proven)
           [(.verdict, Json.str k.kind.name)] ++ rests)
 
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
-    (undecided : Nat) (unfinished : List (String × Target)) : CliM Unit := do
-  unless unfinished.isEmpty do return
+    (undecided : Nat) : CliM Unit := do
   let t ← tally.get
   for measure in Measure.all do
     let some b := m.budgets.find? (·.measure == measure) | continue
@@ -73,20 +60,16 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
         (.budget, Lean.toJson b.atMost)]
 
 def startRun (root path : String) (opts : Options) : CliM (Option Run) := do
-  let start ← IO.monoMsNow
-  let runStop ← RunStop.new (opts.timeout.map (start + 1000 * ·))
   let tally ← IO.mkRef ({} : Tally)
   let some ir ← readIr root path | return none
   let some (cm, name) ← loadModel root ir opts.model | return none
-  let solver ← Solver.find runStop tally
+  let solver ← Solver.find tally
   return some { cm, name, ir, opts, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
 
 def endRun (r : Run) (p : Proven) (spent : Option ExploreSpent) (later : List StageOut) : CliM Unit := do
-  let unfinished := p.unfinished ++ later.flatMap (·.unfinished)
   let undecided := p.undecided + (later.flatMap (·.verdicts)).countP fun (_, _, k, _) => k matches .undecided _
-  printBudgets r.name r.cm.model r.solver.tally spent undecided unfinished
-  printFinals r.cm.checked.spec r.opts p (later.flatMap (·.verdicts)) unfinished
-  finish r.cm.checked.spec r.solver.stop unfinished
+  printBudgets r.name r.cm.model r.solver.tally spent undecided
+  printFinals r.cm.checked.spec r.opts p (later.flatMap (·.verdicts))
 
 def prove (root path : String) (opts : Options) : CliM Unit := do
   let some r ← startRun root path opts | return

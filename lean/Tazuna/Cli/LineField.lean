@@ -19,7 +19,7 @@ inductive LineField where
   | state | input | after | outcome | fault | out | breaks | differs | firstEffect | secondEffect | firstThenSecond
   | secondThenFirst | events | queued | trigger | steps | expected | actual | gap
   | explained | means | next | contract | exit | basis | byVerdict | targetTags | backedBy | reason | fields | version
-  | «where» | number | value | least | measure | spent | budget | states | transitions | targets | verdict
+  | «where» | number | value | least | measure | spent | budget | states | transitions | verdict
 deriving DecidableEq
 
 enum_list LineField

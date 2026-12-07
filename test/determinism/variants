@@ -31,5 +31,4 @@ capped-reordered determinism/edits/src capped capped-reordered
 capped-moved determinism/edits/src capped moved
 renamed determinism/shadow/src renamed
 swapped-rules determinism/order/src swapped-rules
-slow determinism/edits/src slow
 joined determinism/edits/src joined

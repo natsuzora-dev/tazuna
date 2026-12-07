@@ -150,8 +150,8 @@ inductive Tazuna.InternalKind : Type
   /-- The converter could not make sense of a module that `gleam build` accepted: a converter bug. -/
   | convert
   /-- The engine reached a state its proofs or its run-time checks rule out: the solver printed no answer (it crashed
-  or ran out of memory), or the engine has a bug. The launcher prints it too, where the engine stopped with no line,
-  in the middle of a line or with an exit code outside 0–5 (it crashed or was killed), and where the launcher crashed
+  or ran out of memory) or ran past the safety net of ten minutes per question, or the engine has a bug. The launcher
+  prints it too, where the engine stopped with no line, in the middle of a line or with an exit code outside 0–4 (it crashed or was killed), and where the launcher crashed
   while fetching or running it. The message says which. -/
   | engine
 deriving DecidableEq
@@ -203,22 +203,17 @@ inductive Tazuna.Kind : Type
   | engineVersion
   /-- A measure of the run is within the model's budget for it. A measure depends on the spec, the model, `--only`,
   the engine and the Z3 version, never on the machine, the schedule or the cache. A run prints one Budget line per budget it
-  measures, before its `Target.final` lines, and none when it is left unfinished. -/
+  measures, before its `Target.final` lines. -/
   | budgetWithin
   /-- A measure of the run is over the model's budget for it, so the run fails. -/
   | budgetOver
-  /-- The run's `--timeout` passed, or a solver ran past the wall-clock safety net of ten minutes per question, before
-  every target was done: the lines before this one are the ones a run without either prints for the finished targets.
-  Which targets finish depends on the machine; what a printed line says does not. -/
-  | runUnfinished
   /-- A target's verdict as the run leaves it. A command ends with one such line per target a stage it ran judged or
-  explore took, after every other line, and none for a target `--only` kept only some lines of or the run left
-  unfinished. It repeats the verdict of the last stage that judged the target: for a target a fault breaks, `prove`'s
-  is the one every input kind's lines and the initial state's come to together; for a response, the one every input
-  kind's two questions about it and every input kind's encoding come to together; for a commute target, the one every
-  commute place's lines and every input kind's encoding come to together, with none from `prove` where another commute
-  target's line has a counterexample, as the theorem behind it rests on every place; any other is its stage's line's
-  kind. It carries the `scope` and `assumes` of a line of that stage with that kind, where the line has them, so the
+  explore took, after every other line, and none for a target `--only` kept only some lines of. It repeats the verdict
+  of the last stage that judged the target: for a target a fault breaks, `prove`'s is the one every input kind's lines
+  and the initial state's come to together; for a response, the one every input kind's two questions about it and
+  every input kind's encoding come to together; for a commute target, the one every commute place's lines and every
+  input kind's encoding come to together, with none from `prove` where another commute target's line has a
+  counterexample, as the theorem behind it rests on every place; any other is its stage's line's kind. It carries the `scope` and `assumes` of a line of that stage with that kind, where the line has them, so the
   line says what the verdict rests on. -/
   | targetFinal
 
@@ -229,7 +224,7 @@ enum_table InternalKind
 enum_table UsageKind
 
 inductive Exit : Type
-  | ok | undecided | violation | unfinished | usage | internal
+  | ok | undecided | violation | usage | internal
 
 def Exit.code : Exit → UInt32
   | .ok => 0
@@ -237,16 +232,14 @@ def Exit.code : Exit → UInt32
   | .undecided => 2
   | .usage => 3
   | .internal => 4
-  | .unfinished => 5
 
 /-- How bad an exit is: a run exits with the worst of its lines' exits. -/
 def Exit.rank : Exit → Nat
   | .ok => 0
   | .undecided => 1
   | .violation => 2
-  | .unfinished => 3
-  | .usage => 4
-  | .internal => 5
+  | .usage => 3
+  | .internal => 4
 
 def Exit.max (a b : Exit) : Exit := if a.rank < b.rank then b else a
 
@@ -352,13 +345,12 @@ def name : Kind → String
   | engineVersion => "Engine.version"
   | budgetWithin => "Budget.within"
   | budgetOver => "Budget.over"
-  | runUnfinished => "Run.unfinished"
   | targetFinal => "Target.final"
 
 def all : List Kind :=
   InternalKind.all.map internal ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ FaultKind.all.map fault ++ TestKind.all.map test ++
     [verifyPassed, verifyDiffers, traceInvalid] ++ ProveKind.all.map prove ++
-    SearchKind.all.map search ++ ExploreKind.all.map explore ++ UndecidedKind.all.map undecided ++ [explainKind, engineVersion, budgetWithin, budgetOver, runUnfinished, targetFinal]
+    SearchKind.all.map search ++ ExploreKind.all.map explore ++ UndecidedKind.all.map undecided ++ [explainKind, engineVersion, budgetWithin, budgetOver, targetFinal]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with
@@ -382,7 +374,7 @@ def e2e : Kind → Bool
   | undecided .unreadModel => false
   | internal .invalidIr | usage _ | buildFailed | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
   | search _ | explore _ | undecided .unknown | undecided .tryLimit
-  | explainKind | engineVersion | budgetWithin | budgetOver | runUnfinished | targetFinal => true
+  | explainKind | engineVersion | budgetWithin | budgetOver | targetFinal => true
 
 def exit : Kind → Exit
   | internal _ => .internal
@@ -403,7 +395,6 @@ def exit : Kind → Exit
   | undecided _ => .undecided
   | budgetWithin => .ok
   | budgetOver => .violation
-  | runUnfinished => .unfinished
   | targetFinal => .ok
 
 end Kind

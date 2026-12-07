@@ -310,8 +310,6 @@ def ownExplanation : Kind → Explanation Backing
     [req .model, req .measure, req .spent, req .budget]⟩
   | budgetOver => ⟨docOf% Kind.budgetOver, .definitional "the line compares the run's measure with the model's budget",
     [req .model, req .measure, req .spent, req .budget]⟩
-  | runUnfinished => ⟨docOf% Kind.runUnfinished, .notAVerdict,
-    [narrowed .cause (Smt.RunStop.Cause.Tag.all.map (·.name)), req .targets]⟩
   | targetFinal => ⟨docOf% Kind.targetFinal, .ofVerdict Verdict.finalBasis,
       [req .service, req .target, req .only, req .verdict,
         opt .scope "where a line of the stage that gave the verdict, with its kind, carries one",

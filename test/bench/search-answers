@@ -1,9 +1,9 @@
 #!/bin/sh
 # Runs search on a bench spec as a user runs it and keeps its answers in <out directory>: stdout in search.jsonl, the
 # exit code in exit, and the written traces in traces/. After the answers are kept, the script fails (exit 1) when
-# search exits 3, 4 or 5 (it did not run as asked, hit an engine bug, or stopped unfinished), so a run that judged
-# nothing cannot pass, and as test/bench/check-budgets fails. With --against, it also fails unless the answers are byte
-# for byte those kept in <answers directory>, as another platform's run kept them: a line depends on no platform.
+# search exits 3 or 4 (it did not run as asked, or hit an engine bug), so a run that judged nothing cannot pass, and
+# as test/bench/check-budgets fails. With --against, it also fails unless the answers are byte for byte those kept in
+# <answers directory>, as another platform's run kept them: a line depends on no platform.
 # Usage: test/bench/search-answers <spec directory, e.g. shop> <engine> <out directory> [--against <answers directory>]
 # Needs the launcher built (gleam build) and z3 on PATH.
 set -eu
@@ -27,7 +27,7 @@ code=0
 mkdir -p "$out"
 echo "$code" >"$out/exit"
 cp -R "$work/search.jsonl" "$work/traces" "$out/"
-case $code in 3 | 4 | 5)
+case $code in 3 | 4)
   cat "$work/search.jsonl"
   echo "search-answers: search exited $code"
   exit 1

@@ -6,38 +6,6 @@ import Std.Sync.Semaphore
 
 namespace Tazuna.Smt
 
-inductive RunStop.Cause where
-  | timeout
-  | safetyNet
-
-def RunStop.Cause.name : RunStop.Cause → String
-  | timeout => "timeout"
-  | safetyNet => "safetyNet"
-
-/-- What stops a run: `cause` holds the first reason, and the deadline's timer writes `.timeout` there when it
-passes. -/
-structure RunStop where
-  timer : Option (Task (Except IO.Error Unit))
-  cause : IO.Ref (Option RunStop.Cause)
-
-def RunStop.halt (s : RunStop) (c : RunStop.Cause) : IO Unit := s.cause.modify (·.or (some c))
-
-def RunStop.new (deadline : Option Nat) : IO RunStop := do
-  let cause ← IO.mkRef none
-  let timer ← deadline.mapM fun d => IO.asTask (prio := .dedicated) do
-    IO.sleep (d - (← IO.monoMsNow)).toUInt32
-    cause.modify (·.or (some .timeout))
-  return { timer, cause }
-
-def RunStop.deadlinePassed (s : RunStop) : IO Bool := do
-  match s.timer with
-  | some t => IO.hasFinished t
-  | none => return false
-
-def RunStop.stoppedBy (s : RunStop) : IO (Option RunStop.Cause) := s.cause.get
-
-def RunStop.stopped (s : RunStop) : IO Bool := return (← s.stoppedBy).isSome
-
 structure Tally where
   scripts : Nat := 0
   bytes : Nat := 0
@@ -52,16 +20,17 @@ structure Solver where
   /-- z3's random seeds, fixed so the same script gets the same answer, model included, on every run (Boogie sets
   the same two options). -/
   seed : Nat := 0
+  /-- A safety net against a solver that hangs: a question running longer is killed, and the run ends in an internal
+  line, since wall time depends on the machine and no line may. -/
   timeoutMs : Nat := 600000
   gate : Option Std.Semaphore := none
-  stop : RunStop
+  /-- Set once a question ran past `timeoutMs`: every running question is then killed, and no other starts. -/
+  overran : IO.Ref Bool
   running : IO.Ref Nat
   tally : IO.Ref Tally
 
-def Solver.new (path : String) (stop : RunStop) (tally : IO.Ref Tally) : IO Solver :=
-  return { path, stop, tally, running := ← IO.mkRef 0 }
-
-def Solver.stopped (s : Solver) : IO Bool := s.stop.stopped
+def Solver.new (path : String) (tally : IO.Ref Tally) : IO Solver :=
+  return { path, tally, overran := ← IO.mkRef false, running := ← IO.mkRef 0 }
 
 def Solver.count (s : Solver) (t : Tally) : IO Unit := s.tally.modify (·.add t)
 
@@ -69,15 +38,15 @@ def Solver.drain (s : Solver) : IO Unit := do
   while (← s.running.get) > 0 do
     IO.sleep 5
 
-def cutOff : IO.Error := .userError "the run's --timeout passed, or a solver ran past the wall-clock safety net"
+def overranMessage : String := "a solver question ran past the ten-minute safety net"
 
 /-- The path is made absolute once, so the file `Solver.digest` reads is the one every process starts: on Windows,
 starting a bare name searches the engine's directory and the current directory before PATH. -/
-def Solver.find (stop : RunStop) (tally : IO.Ref Tally) : IO Solver := do
+def Solver.find (tally : IO.Ref Tally) : IO Solver := do
   let file := if System.Platform.isWindows then "z3.exe" else "z3"
   let beside := (← IO.appDir) / file
   let found ← if ← beside.pathExists then pure beside else onPath file
-  Solver.new (← IO.FS.realPath found).toString stop tally
+  Solver.new (← IO.FS.realPath found).toString tally
 where
   onPath (file : String) : IO System.FilePath := do
     let some dirs ← IO.getEnv "PATH" | throw (.userError s!"{file} is not beside the engine and PATH is not set")
@@ -107,18 +76,18 @@ where
   runProcess (path : System.FilePath) : IO (Except Answer String) := do
     s.running.modify (· + 1)
     try
-      if ← s.stopped then throw cutOff
+      if ← s.overran.get then throw (.userError overranMessage)
       let child ← IO.Process.spawn
         { cmd := s.path, args := #["-smt2", path.toString], stdin := .null, stdout := .piped, stderr := .null }
       let out ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
       let deadline := (← IO.monoMsNow) + s.timeoutMs
-      while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.stopped) do
+      while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.overran.get) do
         IO.sleep 5
       if !(← IO.hasFinished out) then
-        unless ← s.stop.stopped do s.stop.halt .safetyNet
+        s.overran.set true
         child.kill
         let _ ← child.wait
-        throw cutOff
+        throw (.userError overranMessage)
       let _ ← child.wait
       match out.get with
       | .ok text => return .ok text

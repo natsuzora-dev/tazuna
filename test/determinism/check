@@ -1,6 +1,6 @@
 #!/bin/sh
 # A line of prove, explore or search depends on the spec, the model, --only, the engine and the Z3 version, and on nothing
-# else (docs/guarantees.md): not on --jobs, a loaded machine, the cache, --timeout, how the spec is written or split
+# else (docs/guarantees.md): not on --jobs, a loaded machine, the cache, how the spec is written or split
 # into modules, or how search splits its cubes. Each section below runs a pair of runs that must agree. The variants
 # are built from the table in variants, each a base directory with checked-in patches applied.
 # Usage: test/determinism/check <engine> <the Gleam package's build/dev directory>
@@ -79,13 +79,12 @@ nonzero() {
       fail "$run printed no Budget.within line with a non-zero $measure"
   done
 }
-# subset <a> <b> <what>: every line of a, but Run.unfinished, is a line of b, and a printed one.
+# subset <a> <b> <what>: every line of a is a line of b, and a printed one.
 subset() {
-  grep -v '"kind":"Run.unfinished"' "$work/$1/out.jsonl" >"$work/$1/kept" || true
-  [ -s "$work/$1/kept" ] || fail "$3 printed no line"
+  [ -s "$work/$1/out.jsonl" ] || fail "$3 printed no line"
   while IFS= read -r line; do
     grep -qxF "$line" "$work/$2/out.jsonl" || { printf '%s\n' "$line"; fail "$3 printed a line the full run lacks"; }
-  done <"$work/$1/kept"
+  done <"$work/$1/out.jsonl"
 }
 
 # --jobs: one solver and four print the same, through prove's counterexamples, search's runs, search's split cubes
@@ -129,17 +128,6 @@ subset gonly reached-one "search --only"
 for f in "$work/gonly/written"/*/*; do
   cmp -s "$f" "$work/reached-one/written/${f#"$work/gonly/written/"}" || fail "search --only wrote $f unlike the full run"
 done
-
-# --timeout: a run cut off prints only lines the full run prints, and Run.unfinished. slow's prove answers from the
-# full run's cache at once, and its explore takes several times the limit, so the deadline falls inside explore.
-run slow-full slow explore m written
-mkdir "$work/slow-cut"
-cp -R "$work/slow-full/gleam.toml" "$work/slow-full/manifest.toml" "$work/slow-full/src" "$work/slow-full/build" \
-  "$work/slow-cut/"
-rerun slow-cut explore m written --timeout 3
-[ "$(cat "$work/slow-cut/exit")" = 5 ] || fail "explore --timeout 3 on slow did not stop unfinished (exit $(cat "$work/slow-cut/exit"))"
-grep -q '"kind":"Prove\.' "$work/slow-cut/out.jsonl" || fail "explore --timeout 3 on slow printed no prove line"
-subset slow-cut slow-full "explore --timeout"
 
 # An edit that changes no meaning changes no output, each from an empty cache: a comment, blank lines and an import
 # added, the declarations in reverse order and locals, labels, type variables and a helper renamed (edited), lists

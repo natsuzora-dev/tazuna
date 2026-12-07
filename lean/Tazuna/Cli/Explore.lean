@@ -335,22 +335,13 @@ def TargetLine.row {β α : Type} {build : β → Except String α} {U : Prop} (
 def foundRun {α : Type} (pre : String) (r : Except String α) : Except String α :=
   r.mapError (s!"{pre}the run explore found {·}")
 
-inductive BfsEnd (v : ServiceV) where
-  | found (e : BfsRun v)
-  | deadline
-
 def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM (Option Explored) := do
   let { cm, name, opts, .. } := r
-  let runStop := r.solver.stop
   let c := cm.checked
-  let mut unfinished : Array (String × Target) := #[]
   let mut left : Array (String × Target) := #[]
   let mut verdicts : Array (String × Target × Verdict × List (LineField × Json)) := #[]
   let mut states := 0
   let mut transitions := 0
-  for (s, t) in (cm.services.filter (p.cut.contains ·.v.name)).flatMap fun sv =>
-      (inputPairs sv.v).map fun (a, b) => (sv.v.name, Target.pair a b) do
-    if opts.keeps s t none then unfinished := unfinished.push (s, t)
   for sv in cm.services do
     let v := sv.v
     let some (_, proveds) := p.services.find? (·.1 == v.name) | continue
@@ -362,30 +353,14 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
     let sc := cm.scope v sv.mem
     let tries : Tries :=
       { scope := sc, named := c.program.defs.namedIds, spans := c.program.defs.spans, limits := kindLimits v }
-    let cutOff := unfinished ++ (taken.map (v.name, ·.target)).toArray
-    if ← runStop.deadlinePassed then
-      unfinished := cutOff
-      continue
     let placesOf (pr : Proved) : List (Ir.OwnKey × Ir.OwnKey) :=
       let ⟨⟨t, objects⟩, _⟩ := pr
       match t, objects with
       | .commute .., ps => ps
       | _, _ => []
     let checks := taken.flatMap placesOf
-    -- A thunk, so the search runs in the task: `IO.asTask (pure (bfs ..))` evaluated the search before the task
-    -- started, and the deadline's timer then never won.
-    let task := Task.spawn (prio := .dedicated) fun _ =>
-      (⟨sv.L.written, tries, sc.exploreDepthNat, sc.exploreStatesNat, checks, _, rfl,
-        by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2⟩ : BfsRun v)
-    let ended : BfsEnd v ← match runStop.timer with
-      | none => pure (.found (← IO.wait task))
-      | some timer =>
-        IO.ofExcept (← IO.waitAny [task.map (.ok ∘ BfsEnd.found), timer.map (·.map fun _ => BfsEnd.deadline)])
-    let e ← match ended with
-      | .found e => pure e
-      | .deadline =>
-        unfinished := cutOff
-        continue
+    let e : BfsRun v := ⟨sv.L.written, tries, sc.exploreDepthNat, sc.exploreStatesNat, checks, _, rfl,
+      by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2⟩
     let found := e.found
     let faultTargets := proveds.filterMap fun pr => match pr.target with
       | .fault g => some g
@@ -468,6 +443,6 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       verdicts := verdicts.push (v.name, t, .explore kind, restsOf fields)
       printLine (.explore kind.1) (common t ++ fields)
   let spent : ExploreSpent := ⟨states, transitions⟩
-  return some { left := left.toList, out := ⟨unfinished.toList, verdicts.toList⟩, spent }
+  return some { left := left.toList, out := ⟨verdicts.toList⟩, spent }
 
 end Tazuna.Cli

@@ -106,7 +106,7 @@ Whatever answers a trigger must change what `deadline` reads, so an event that `
 `spec()` holds only what the spec means.
 A model function beside it, such as `pub fn model() -> tazuna.Model`, holds the scope that `prove`, `explore` and `search` check it in, and the most a run may spend.
 A root module may define any number of models, as a TLA+ spec has many `.cfg` files and an Alloy module many `run` commands, and `--model <name>` picks one.
-No other flag changes the scope. `--only` leaves questions out, and `--timeout` only stops the run.
+No other flag changes the scope. `--only` leaves questions out.
 
 A model never repeats what the spec says.
 `explore` takes the values on both sides of each limit a rule writes, such as 10 and 11 for `quantity <= 10`, from the rule itself, so changing the limit changes what it tries with no second copy to forget.
