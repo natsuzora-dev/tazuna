@@ -276,10 +276,10 @@ def ownExplanation : Kind → Explanation Backing
   | fault k => k.explanation.lift
   | test k => k.explanation.lift
   | verifyPassed => ⟨docOf% Kind.verifyPassed, .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff],
-    [req .trace]⟩
+    [req .trace, req .assumes]⟩
   | verifyDiffers => ⟨docOf% Kind.verifyDiffers, .theorems [`Tazuna.Trace.replayAt_iff],
     [req .trace, req .line, narrowed .cause differsTags, onTag .expected [.cause] [windowTag],
-      onTag .actual [.cause] [windowTag], onTag .rules [.cause] [Ir.NotEnabled.Tag.answerBreaks.name]]⟩
+      onTag .actual [.cause] [windowTag], onTag .rules [.cause] [Ir.NotEnabled.Tag.answerBreaks.name], req .assumes]⟩
   | traceInvalid => ⟨docOf% Kind.traceInvalid, .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff],
     let lineKey := ([.missingKey, .keyType, .unknownTag, .extraKey] : List Trace.LineError.Tag).map (·.name)
     [req .trace, req .line, narrowed .cause traceInvalidTags,

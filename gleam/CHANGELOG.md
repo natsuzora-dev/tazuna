@@ -41,7 +41,7 @@ Before 1.0, a minor version may break the DSL.
 - A verdict kind names its stage and what it found, such as `Prove.proved`, `Prove.withinBounds`, `Explore.violated`, `Search.unreached` and `Undecided.unknown`. Each command ends with one `Target.final` line per target a stage judged.
 - A line whose verdict rests on the model names it and prints the scope as written: `bounds` with its `atMost` and `except`, and for `explore` also `itemsAtMost`.
 - Each line that names a target prints `only`, the `--only` prefix that keeps it.
-- Each entry of `assumes` is an object with its `tag`, the fields it is about, and `checkedBy`: `verify` or `semantics`.
+- Each entry of `assumes` is an object with its `tag`, the fields it is about, and `checkedBy`: `verify`, `semantics`, or `recorder` for the recorder duties a `Verify.passed` or `Verify.differs` line rests on.
 
 ### Known limits
 

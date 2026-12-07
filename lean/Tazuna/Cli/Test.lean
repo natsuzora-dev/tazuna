@@ -158,13 +158,13 @@ def verify (root dir path : String) (model? : Option String) : CliM Unit := do
       printLine .traceInvalid ([at_, (.line, Json.num n)] ++ e.fields)
     | .ok ⟨v, lines⟩ =>
       match replayAt v tries.atMost.toNat lines with
-      | .passed => printLine .verifyPassed [at_]
+      | .passed => printLine .verifyPassed [at_, assumesField verifyAssumes]
       | .differs n expected actual =>
         let texts (ws : List Wire) := Json.arr (ws.map (Json.str ·.print)).toArray
         printLine .verifyDiffers [at_, (.line, Json.num n), (.cause, Json.str windowTag), (.expected, texts expected),
-          (.actual, texts actual)]
+          (.actual, texts actual), assumesField verifyAssumes]
       | .refused n w =>
-        printLine .verifyDiffers ([at_, (.line, Json.num n)] ++ w.fields)
+        printLine .verifyDiffers ([at_, (.line, Json.num n)] ++ w.fields ++ [assumesField verifyAssumes])
       | .invalid n w =>
         printLine .traceInvalid ([at_, (.line, Json.num n)] ++ w.fields)
       | .fault n f =>

@@ -269,7 +269,8 @@ def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
   | .timerLate => [(Cli.Assumed.Tag.timerLate.name, [req .machine, req .lateBy, req .checkedBy])]
   | .timerUnbounded => [(Cli.Assumed.Tag.timerUnbounded.name, [req .machine, req .checkedBy])]
   | .invariantTaken => [(Cli.Assumed.Tag.invariantTaken.name,
-    [opt .machine "for an invariant of a machine's instances", req .rule, req .checkedBy])])
+    [opt .machine "for an invariant of a machine's instances", req .rule, req .checkedBy])]
+  | t@.inputsOneAtATime | t@.timeOnClockLines | t@.stateDurable => [(t.name, [req .checkedBy])])
 
 def effectShape : Shape := .obj [opt .command "for an own command", opt .query "for an own query",
   opt .request "for a request to an external", req .input]
@@ -350,7 +351,7 @@ def LineField.spec : LineField → FieldSpec
   | .handle => ⟨"the name the step or line gives the handle", .str⟩
   | .count => ⟨"how many pending requests an answer step matches", .int⟩
   | .ms => ⟨"the time a wait step waits, in milliseconds", .int⟩
-  | .assumes => ⟨"what the verdict assumes, each with checkedBy, who checks that it holds: verify (verify replaying the implementation's traces) or semantics (the spec's own semantics, judged on tazuna's other lines). Tags: idsShownBeforeUse (ids the service made are used only after an out line showed them; outside ids are unrestricted), stepsTaken (no step of the run faults or is refused), stepsBeforeLastTaken (no step before the last faults or is refused), timerLate (machine fires each timer at most lateBy milliseconds after its deadline), timerUnbounded (machine fires each timer at or after its deadline, however late) and invariantTaken (an invariant, rule, of the service or of machine, taken as holding before the step, which the run did not prove). Sorted in that order, then by machine and rule", .list assumedShape⟩
+  | .assumes => ⟨"what the verdict assumes, each with checkedBy, who checks that it holds: verify (verify replaying the implementation's traces), semantics (the spec's own semantics, judged on tazuna's other lines) or recorder (nothing tazuna runs: the recorder keeps it by how it records). Tags: idsShownBeforeUse (ids the service made are used only after an out line showed them; outside ids are unrestricted), stepsTaken (no step of the run faults or is refused), stepsBeforeLastTaken (no step before the last faults or is refused), timerLate (machine fires each timer at most lateBy milliseconds after its deadline), timerUnbounded (machine fires each timer at or after its deadline, however late), invariantTaken (an invariant, rule, of the service or of machine, taken as holding before the step, which the run did not prove), inputsOneAtATime (the implementation finishes an input before the trace's next in line), timeOnClockLines (time moves and timers fire only on clock lines, one timer per clock line) and stateDurable (the service keeps its state for the whole run, with no restart). Sorted in that order, then by machine and rule", .list assumedShape⟩
   | .checkedBy => ⟨"who checks that an assumption holds", .enum Cli.CheckedBy.ctorNames⟩
   | .lateBy => ⟨"the most milliseconds a machine fires a timer after its deadline", .int⟩
   | .widened => ⟨"a commute line's own kinds that stand for any handle or site of their type, none where both are exact", .list ownShape⟩

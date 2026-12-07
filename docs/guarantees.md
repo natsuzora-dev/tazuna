@@ -151,6 +151,9 @@ The entries are sorted, so a line depends on no order the run took.
 | `stepsBeforeLastTaken` | | `semantics` | No step before the last faults or is refused, for the same reason. |
 | `timerLate` | `machine`, `lateBy` | `verify` | The machine fires each timer at most `lateBy` milliseconds after its deadline. A line that judges steps or runs prints one entry per machine with timers, because the verdict holds only for an implementation that keeps the bound. `verify` reports a clock line past it. |
 | `timerUnbounded` | `machine` | `verify` | The machine fires each timer at or after its deadline, however late. `verify` reports a clock line that names a timer not yet due. |
+| `inputsOneAtATime` | | `recorder` | The implementation finishes an input before the trace's next `in` line. No trace can show it ([What a recorder must keep](traces.md#what-a-recorder-must-keep)). |
+| `timeOnClockLines` | | `recorder` | Time moves and timers fire only on clock lines, one timer per clock line. |
+| `stateDurable` | | `recorder` | The service keeps its state for the whole run, with no restart. |
 | `invariantTaken` | `rule`, and `machine` for a machine's | `semantics` | An invariant the line took as holding before the step, which the run did not prove. It is a target, judged on its own line. |
 
 ## Trusted base

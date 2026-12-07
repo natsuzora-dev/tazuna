@@ -91,7 +91,7 @@ A trace's times carry only their differences.
 
 ## What a recorder must keep
 
-The spec's model of a run asks three things of the implementation that no output line states:
+The spec's model of a run asks three things of the implementation, which no trace can show. Every `Verify.passed` and `Verify.differs` line lists them in its `assumes` as `inputsOneAtATime`, `timeOnClockLines` and `stateDurable`, with `checkedBy` `recorder`:
 
 - The implementation finishes an input before the next `in` line, so all of an input's `out` lines come before it. A recorder that takes inputs concurrently lets one input at a time into each service.
 - Time moves and timers fire only on clock lines. A clock line fires at most one timer, so timers due at one instant fire on separate clock lines.

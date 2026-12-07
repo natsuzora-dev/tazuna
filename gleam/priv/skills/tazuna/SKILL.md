@@ -74,6 +74,7 @@ Each entry has a `tag` and a `checkedBy`:
 
 - `verify`: the verdict holds for an implementation only where `verify` passes on its traces. So run `verify` on the inputs `explore` wrote.
 - `semantics`: tazuna's own semantics discharges it, and another line judges it.
+- `recorder`: nothing checks it. A `verify` verdict holds only if the recorder that wrote the trace keeps it.
 
 [The assumptions a line prints](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md#the-assumptions-a-line-prints) lists every tag.
 
