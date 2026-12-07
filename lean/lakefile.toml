@@ -13,6 +13,11 @@ globs = ["Tazuna.+"]
 name = "tazuna-engine"
 root = "Main"
 
+# The executable's root as a library module too, so Tazuna.Axioms can import it and check what the engine links.
+[[lean_lib]]
+name = "Engine"
+roots = ["Main"]
+
 [[lean_exe]]
 name = "gen-dsl"
 root = "GenDsl"
