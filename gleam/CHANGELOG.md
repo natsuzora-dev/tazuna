@@ -9,7 +9,7 @@ Before 1.0, a minor version may break the DSL.
 
 - tazuna is rebuilt on Gleam, Lean 4 and Z3. A spec is a Gleam project that depends on the Hex package `tazuna`, and `gleam run -m tazuna -- <command> <module>` runs a command on it.
 - Lean alone defines what a spec means. The converter turns the spec into an IR, and the engine, written and proved in Lean, loads it and asks Z3.
-- On its first run, the launcher fetches the engine and z3 for your platform from the GitHub release of its version, and on every run refuses an engine or z3 whose SHA-256 differs from the one the package pins. `TAZUNA_ENGINE` runs another build of the engine instead, which must print the package's version.
+- On its first run, the launcher fetches the engine and z3 for your platform from the GitHub release of its version, and on every run refuses an engine or z3 whose SHA-256 differs from the one the package pins. `TAZUNA_ENGINE` runs another build of the engine instead, which must print the package's version. The engine runs only the Z3 version it was built for.
 - Every release covers Linux and macOS on x64 and arm64 and Windows on x64, and is published only once each platform's own engine and z3 gave every e2e golden and the shop bench's search byte for byte with Linux x64's.
 
 ### Removed

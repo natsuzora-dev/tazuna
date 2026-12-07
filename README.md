@@ -173,6 +173,15 @@ It does not check that what one service publishes matches what another service e
 
 ## Versions
 
-Before 1.0, a minor version may break the DSL.
+The package version covers everything you write against or read from tazuna: the DSL, the commands and flags, the kinds of output line and their fields, the exit codes and the `--only` keys.
+Before 1.0, a minor version may break any of them, and a patch version breaks none.
+The launcher, the engine and the IR between them are one release: the launcher runs only an engine that prints its version, and the engine reads only an IR its launcher stamped with that version.
+The engine runs only the Z3 version it was built for, and refuses another z3 with a `Usage.system` line.
+
+A trace has its own format number, the `trace` key of its header, because recorders and committed traces outlive a release.
+The number moves only when a trace in the format would read differently, so every trace an earlier release with the same number wrote or verified still verifies.
+A trace whose header names another number gets `Trace.invalid` with cause `otherFormat`.
+
+The answer cache has no version: each answer is keyed by the engine, the Z3 build and the question, so another release's answers are never found.
 0.7.0 rebuilds tazuna on Gleam and Lean.
 The last TypeScript release is 0.6.1, at the tag `v0.6.1`.
