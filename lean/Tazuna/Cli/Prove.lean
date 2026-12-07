@@ -712,7 +712,8 @@ structure Proven where
   services : List (String × List Proved)
   /-- The `Undecided` lines prove printed, one per question it left undecided. -/
   undecided : Nat
-  /-- What each line prove printed about a target rests on (`restsOf`), by its kind. -/
+  /-- What each line prove printed rests on (`restsOf`), by its kind, under the target it is about or, for an
+  undecided line, each target whose verdict it gave. -/
   rests : List (String × Target × Kind × List (LineField × Json))
   cut : List String
   unfinished : List (String × Target)
@@ -840,9 +841,13 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let undecidedOf (r : Report) : Option UndecidedVerdict := match r with
       | .kind _ _ _ _ (.undecided k _) | .commute _ _ _ _ _ (.undecided k _) => some k
       | _ => none
-    -- The first undecided kind among the target's questions and the kinds' bound questions.
-    let firstUndecided (about : Report → Bool) : Option UndecidedVerdict := rs.findSome? fun r =>
-      if about r || r matches .kind _ _ _ .bounds _ then undecidedOf r else none
+    -- The reports a target's undecided verdict may come from: its own; for a commute target, every commute place's.
+    let about (t : Target) (r : Report) : Bool :=
+      if t matches .commute .. then r matches .commute .. else r.target? == some t
+    -- The report an undecided verdict on `t` comes from, by its place in `rs`, with its kind: the first undecided one
+    -- among `t`'s questions and the kinds' bound questions. That report's line gives `Target.final` its rests.
+    let source (t : Target) : Option (Nat × UndecidedVerdict) := rs.zipIdx.findSome? fun (r, i) =>
+      if about t r || r matches .kind _ _ _ .bounds _ then (undecidedOf r).map (i, ·) else none
     let verdict : (t : Target) → Option (ProveVerdict t) := fun t =>
       if rs.any (fun | .initial _ rule (some _) => t == .fault (.invariant none rule) | _ => false) then
         match t with
@@ -857,7 +862,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
           | .withinBounds => some (.withinBounds rfl ar fun t => ⟨hinit, _, _, sa.read t, h⟩)
           | .unproved => some (.unproved rfl)
           | .skipped => none
-          | .undecided => (firstUndecided (·.target? == some (.fault g))).map (.undecided rfl)
+          | .undecided => (source (.fault g)).map (.undecided rfl ·.2)
         | .response n =>
           match hf : sa.resps.attach.find? (·.1.resp.name == n) with
           | none => none
@@ -871,7 +876,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
               ⟨hinit, rk.resp, rk.mem, hn, _, _, _, sa.read t, RespKinds.read t hrk, h⟩)
             | .unproved => some (.unproved rfl)
             | .skipped => none
-            | .undecided => (firstUndecided (·.target? == some (.response n))).map (.undecided rfl)
+            | .undecided => (source (.response n)).map (.undecided rfl ·.2)
         | .commute a b =>
           let mine := (sa.pairs.filter fun pa => pa.first == a && pa.second == b).map (·.status ans)
           let ps := sa.pairs.map fun pa => ((pa.k1, pa.k2), pa.status ans)
@@ -879,7 +884,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
           else match h : commuteVerdict mine (ps.map (·.2)) ((sa.statuses ans).map (·.2)) with
             | .withinBounds => some (.withinBounds rfl ar fun t => ⟨hinit, mine, ps, _, sa.pairsRead t, sa.read t, h⟩)
             | .unproved => some (.unproved rfl)
-            | .undecided => (firstUndecided (· matches .commute ..)).map (.undecided rfl)
+            | .undecided => (source (.commute a b)).map (.undecided rfl ·.2)
             | .skipped | .othersUnproved => none
         | .behavior _ | .pair .. => none
       else none
@@ -907,15 +912,19 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     -- Two commute places whose kinds print the same names are one target's, and their counterexamples can read alike:
     -- a line already printed says nothing new.
     let mut printed : Std.HashSet String := {}
-    for r in rs do
+    for (r, i) in rs.zipIdx do
       match lineOf c.spec rm unproved ar kindLine sc.scope sc.widened sc.firing r with
       | .ok (some (kind, fields)) =>
         match kind.line fields with
         | .ok line =>
+          -- An undecided line gives its rests to the targets whose verdict it gave; any other, to its own target.
+          let gives := if kind matches .undecided _ then
+              (sc.targets.map (·.target)).filter fun t => (source t).map (·.1) == some i
+            else r.target?.toList
+          rests := rests ++ gives.toArray.map (s, ·, kind, restsOf fields)
           unless printed.contains line.1.print do
             printed := printed.insert line.1.print
             if kind matches .undecided _ then undecided := undecided + 1
-            if let some t := r.target? then rests := rests.push (s, t, kind, restsOf fields)
             printLine kind fields
         | .error _ => printLine kind fields
       | .ok none => pure ()
