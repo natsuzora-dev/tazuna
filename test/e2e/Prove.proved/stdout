@@ -27,6 +27,16 @@
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":5,"machine":"runner","tag":"timerLate"}],"kind":"Prove.proved","only":"jobs/violated/machine runner invariant a+due+job+waits+at+most+15+ms/clock firing runner","service":"jobs","step":{"machine":"runner","tag":"clock"},"target":{"machine":"runner","rule":"a due job waits at most 15 ms","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":5,"machine":"runner","tag":"timerLate"}],"kind":"Prove.proved","only":"jobs/violated/effect run accepted/clock firing runner","service":"jobs","step":{"machine":"runner","tag":"clock"},"target":{"request":"run","tag":"effect"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":5,"machine":"runner","tag":"timerLate"}],"kind":"Prove.proved","only":"jobs/violated/cascade bound/clock firing runner","service":"jobs","step":{"machine":"runner","tag":"clock"},"target":{"tag":"cascade"}}
+{"kind":"Prove.notUnreachable","only":"calendar/check accepted","service":"calendar","target":{"command":"check","tag":"accepted"}}
+{"kind":"Prove.notUnreachable","only":"calendar/event Added","service":"calendar","target":{"tag":"event","variant":"Added"}}
+{"kind":"Prove.notUnreachable","only":"counter/add accepted","service":"counter","target":{"command":"add","tag":"accepted"}}
+{"kind":"Prove.notUnreachable","only":"counter/add invalid positive","service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"}}
+{"kind":"Prove.notUnreachable","only":"counter/event Added","service":"counter","target":{"tag":"event","variant":"Added"}}
+{"kind":"Prove.notUnreachable","only":"jobs/queue accepted","service":"jobs","target":{"command":"queue","tag":"accepted"}}
+{"kind":"Prove.notUnreachable","only":"jobs/event Queued","service":"jobs","target":{"tag":"event","variant":"Queued"}}
+{"kind":"Prove.notUnreachable","only":"jobs/event Ran","service":"jobs","target":{"tag":"event","variant":"Ran"}}
+{"kind":"Target.final","only":"calendar/check accepted","service":"calendar","target":{"command":"check","tag":"accepted"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"calendar/event Added","service":"calendar","target":{"tag":"event","variant":"Added"},"verdict":"Prove.notUnreachable"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"calendar/violated/ensures check 1970-01-01+is+a+Thursday","service":"calendar","target":{"command":"check","rule":"1970-01-01 is a Thursday","tag":"ensures"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"calendar/violated/ensures check the+day+before+is+1969-12-31%2C+a+Wednesday","service":"calendar","target":{"command":"check","rule":"the day before is 1969-12-31, a Wednesday","tag":"ensures"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"calendar/violated/ensures check day+-719468+is+0000-03-01","service":"calendar","target":{"command":"check","rule":"day -719468 is 0000-03-01","tag":"ensures"},"verdict":"Prove.proved"}
@@ -37,10 +47,16 @@
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"calendar/violated/ensures check 2024-03-31+minus+a+month+clamped+is+2024-02-29","service":"calendar","target":{"command":"check","rule":"2024-03-31 minus a month clamped is 2024-02-29","tag":"ensures"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"calendar/violated/ensures check a+week+later+is+the+same+weekday","service":"calendar","target":{"command":"check","rule":"a week later is the same weekday","tag":"ensures"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"calendar/violated/cascade bound","service":"calendar","target":{"tag":"cascade"},"verdict":"Prove.proved"}
+{"kind":"Target.final","only":"counter/add accepted","service":"counter","target":{"command":"add","tag":"accepted"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"counter/add invalid positive","service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"counter/event Added","service":"counter","target":{"tag":"event","variant":"Added"},"verdict":"Prove.notUnreachable"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/invariant not+negative","service":"counter","target":{"rule":"not negative","tag":"invariant"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/ensures add grows+%E2%89%A5+1","service":"counter","target":{"command":"add","rule":"grows ≥ 1","tag":"ensures"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/cascade bound","service":"counter","target":{"tag":"cascade"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/response an+add+shows+its+own+amount","service":"counter","target":{"response":"an add shows its own amount","tag":"response","within":0},"verdict":"Prove.proved"}
+{"kind":"Target.final","only":"jobs/queue accepted","service":"jobs","target":{"command":"queue","tag":"accepted"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"jobs/event Queued","service":"jobs","target":{"tag":"event","variant":"Queued"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"jobs/event Ran","service":"jobs","target":{"tag":"event","variant":"Ran"},"verdict":"Prove.notUnreachable"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":5,"machine":"runner","tag":"timerLate"}],"kind":"Target.final","only":"jobs/violated/machine runner invariant a+due+job+waits+at+most+15+ms","service":"jobs","target":{"machine":"runner","rule":"a due job waits at most 15 ms","tag":"invariant"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":5,"machine":"runner","tag":"timerLate"}],"kind":"Target.final","only":"jobs/violated/cascade bound","service":"jobs","target":{"tag":"cascade"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":5,"machine":"runner","tag":"timerLate"}],"kind":"Target.final","only":"jobs/violated/effect run accepted","service":"jobs","target":{"request":"run","tag":"effect"},"verdict":"Prove.proved"}
@@ -49,6 +65,10 @@
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"pairs/violated/cascade bound/command drop","service":"pairs","step":{"name":"drop","tag":"command"},"target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"pairs/violated/invariant never+two+small/clock","service":"pairs","step":{"tag":"clock"},"target":{"rule":"never two small","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"pairs/violated/cascade bound/clock","service":"pairs","step":{"tag":"clock"},"target":{"tag":"cascade"}}
+{"kind":"Prove.notUnreachable","only":"pairs/drop accepted","service":"pairs","target":{"command":"drop","tag":"accepted"}}
+{"kind":"Prove.notUnreachable","only":"pairs/event Dropped","service":"pairs","target":{"tag":"event","variant":"Dropped"}}
+{"kind":"Target.final","only":"pairs/drop accepted","service":"pairs","target":{"command":"drop","tag":"accepted"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"pairs/event Dropped","service":"pairs","target":{"tag":"event","variant":"Dropped"},"verdict":"Prove.notUnreachable"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"pairs/violated/invariant never+two+small","service":"pairs","target":{"rule":"never two small","tag":"invariant"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"pairs/violated/cascade bound","service":"pairs","target":{"tag":"cascade"},"verdict":"Prove.proved"}
 {"kind":"Prove.notViolated","only":"seen/violated/invariant never+three/initial","service":"seen","target":{"rule":"never three","tag":"invariant"}}
@@ -56,5 +76,9 @@
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"seen/violated/cascade bound/command drop","service":"seen","step":{"name":"drop","tag":"command"},"target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"seen/violated/invariant never+three/clock","service":"seen","step":{"tag":"clock"},"target":{"rule":"never three","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"seen/violated/cascade bound/clock","service":"seen","step":{"tag":"clock"},"target":{"tag":"cascade"}}
+{"kind":"Prove.notUnreachable","only":"seen/drop accepted","service":"seen","target":{"command":"drop","tag":"accepted"}}
+{"kind":"Prove.notUnreachable","only":"seen/event Dropped","service":"seen","target":{"tag":"event","variant":"Dropped"}}
+{"kind":"Target.final","only":"seen/drop accepted","service":"seen","target":{"command":"drop","tag":"accepted"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"seen/event Dropped","service":"seen","target":{"tag":"event","variant":"Dropped"},"verdict":"Prove.notUnreachable"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"seen/violated/invariant never+three","service":"seen","target":{"rule":"never three","tag":"invariant"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"seen/violated/cascade bound","service":"seen","target":{"tag":"cascade"},"verdict":"Prove.proved"}

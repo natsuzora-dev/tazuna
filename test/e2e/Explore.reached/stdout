@@ -1,3 +1,7 @@
+{"kind":"Prove.notUnreachable","only":"counter/schedule accepted","service":"counter","target":{"command":"schedule","tag":"accepted"}}
+{"kind":"Prove.notUnreachable","only":"counter/schedule rejected NotAdmin","service":"counter","target":{"command":"schedule","tag":"rejected","variant":"NotAdmin"}}
+{"kind":"Prove.notUnreachable","only":"counter/schedule rejected Late","service":"counter","target":{"command":"schedule","tag":"rejected","variant":"Late"}}
+{"kind":"Prove.notUnreachable","only":"counter/schedule invalid after+the+epoch","service":"counter","target":{"request":"schedule","rule":"after the epoch","tag":"invalid"}}
 {"coverage":{"depth":3,"stopped":"exploreDepth","uncoveredTimes":["keptTimes"],"untried":[],"values":[{"inputFields":[{"boundaries":[0,1],"field":["input"],"modelValues":[1],"type":"Int"}],"inputKind":{"name":"add","tag":"command"},"outsideIds":0},{"inputFields":[{"boundaries":[],"field":["input","day"],"modelValues":[2],"type":"Date"}],"inputKind":{"name":"schedule","tag":"command"},"outsideIds":1}]},"kind":"Explore.covered","scope":{"bounds":{"atMost":1,"except":[]},"exploreDepth":3,"exploreStates":100,"itemsAtMost":1,"model":"model","waits":[5]},"service":"counter","states":[1,2,37,21],"transitions":2452}
 {"kind":"Explore.reached","only":"counter/schedule accepted","service":"counter","steps":1,"target":{"command":"schedule","tag":"accepted"},"trace":"written/counter/schedule accepted.jsonl"}
 {"kind":"Explore.reached","only":"counter/schedule rejected NotAdmin","service":"counter","steps":1,"target":{"command":"schedule","tag":"rejected","variant":"NotAdmin"},"trace":"written/counter/schedule rejected NotAdmin.jsonl"}
@@ -6,4 +10,4 @@
 {"kind":"Target.final","only":"counter/schedule accepted","service":"counter","target":{"command":"schedule","tag":"accepted"},"verdict":"Explore.reached"}
 {"kind":"Target.final","only":"counter/schedule rejected NotAdmin","service":"counter","target":{"command":"schedule","tag":"rejected","variant":"NotAdmin"},"verdict":"Explore.reached"}
 {"kind":"Target.final","only":"counter/schedule rejected Late","service":"counter","target":{"command":"schedule","tag":"rejected","variant":"Late"},"verdict":"Explore.reached"}
-{"kind":"Target.final","only":"counter/schedule invalid after+the+epoch","scope":{"bounds":{"atMost":1,"except":[]},"exploreDepth":3,"exploreStates":100,"itemsAtMost":1,"model":"model","waits":[5]},"service":"counter","target":{"request":"schedule","rule":"after the epoch","tag":"invalid"},"verdict":"Explore.inconclusive"}
+{"kind":"Target.final","only":"counter/schedule invalid after+the+epoch","service":"counter","target":{"request":"schedule","rule":"after the epoch","tag":"invalid"},"verdict":"Prove.notUnreachable"}

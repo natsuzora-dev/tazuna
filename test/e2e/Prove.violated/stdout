@@ -2,6 +2,12 @@
 {"kind":"Prove.unasked","only":"counter/violated/ensures add grows","rules":[{"rule":"under 50"}],"service":"counter","target":{"command":"add","rule":"grows","tag":"ensures"}}
 {"kind":"Prove.unasked","only":"counter/violated/cascade bound","rules":[{"rule":"under 50"}],"service":"counter","target":{"tag":"cascade"}}
 {"kind":"Prove.unasked","only":"counter/violated/response a+big+add+is+followed+by+a+one","rules":[{"rule":"under 50"}],"service":"counter","target":{"response":"a big add is followed by a one","tag":"response","within":5}}
+{"kind":"Prove.notUnreachable","only":"counter/add accepted","service":"counter","target":{"command":"add","tag":"accepted"}}
+{"kind":"Prove.notUnreachable","only":"counter/add invalid positive","service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"}}
+{"kind":"Prove.notUnreachable","only":"counter/event Added","service":"counter","target":{"tag":"event","variant":"Added"}}
+{"kind":"Target.final","only":"counter/add accepted","service":"counter","target":{"command":"add","tag":"accepted"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"counter/add invalid positive","service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"counter/event Added","service":"counter","target":{"tag":"event","variant":"Added"},"verdict":"Prove.notUnreachable"}
 {"kind":"Target.final","only":"counter/violated/invariant under+50","service":"counter","target":{"rule":"under 50","tag":"invariant"},"verdict":"Prove.violated"}
 {"kind":"Target.final","only":"counter/violated/ensures add grows","service":"counter","target":{"command":"add","rule":"grows","tag":"ensures"},"verdict":"Prove.unasked"}
 {"kind":"Target.final","only":"counter/violated/cascade bound","service":"counter","target":{"tag":"cascade"},"verdict":"Prove.unasked"}

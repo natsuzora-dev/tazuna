@@ -128,6 +128,8 @@ def ProveKind.guide : ProveKind → Guide
     "Nothing, if the branch is meant never to run; else fix the behavior that should show it."⟩
   | .unreachableWithinBounds => ⟨"No run within the written bounds that faults nowhere shows the behavior target's out line.",
     "Nothing, if the branch is meant never to run; else fix the behavior, or raise a bound `scope` names."⟩
+  | .notUnreachable => ⟨"prove did not show that no run shows the behavior target's out line.",
+    "Nothing; run `explore` to look for a run that shows it."⟩
 
 def addScenario : String :=
   "Add the run in `trace` as a scenario, then decide whether the behavior or the target is wrong and fix that one."

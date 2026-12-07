@@ -4,8 +4,14 @@
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/cascade bound/command add","service":"counter","step":{"name":"add","tag":"command"},"target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/invariant not+negative/clock","service":"counter","step":{"tag":"clock"},"target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/cascade bound/clock","service":"counter","step":{"tag":"clock"},"target":{"tag":"cascade"}}
+{"kind":"Prove.notUnreachable","only":"counter/add accepted","service":"counter","target":{"command":"add","tag":"accepted"}}
+{"kind":"Prove.notUnreachable","only":"counter/add invalid positive","service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"}}
+{"kind":"Prove.notUnreachable","only":"counter/event Added","service":"counter","target":{"tag":"event","variant":"Added"}}
 {"budget":1,"kind":"Budget.over","measure":"questions","model":"model","spent":8}
 {"budget":0,"kind":"Budget.within","measure":"undecided","model":"model","spent":0}
+{"kind":"Target.final","only":"counter/add accepted","service":"counter","target":{"command":"add","tag":"accepted"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"counter/add invalid positive","service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"counter/event Added","service":"counter","target":{"tag":"event","variant":"Added"},"verdict":"Prove.notUnreachable"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/invariant not+negative","service":"counter","target":{"rule":"not negative","tag":"invariant"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/ensures add grows","service":"counter","target":{"command":"add","rule":"grows","tag":"ensures"},"verdict":"Prove.proved"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/cascade bound","service":"counter","target":{"tag":"cascade"},"verdict":"Prove.proved"}

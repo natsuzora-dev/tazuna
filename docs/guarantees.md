@@ -41,7 +41,7 @@ So `explore` prints what `prove` prints and then its own lines, and `search` pri
 
 - settled: its lines end it. The target reads proved, the initial state breaks it, or no step shows a behavior target at any depth.
 - past the bounds: it holds, or no step shows it, only within the bounds.
-- open: a line has a counterexample or no answer, or `prove` asks nothing about it because the initial state breaks another invariant.
+- open: a line has a counterexample or no answer, or `prove` asks nothing about it because the initial state breaks another invariant. An open behavior target reads `Prove.notUnreachable`.
 
 The target's kind and that state decide which stage ends it:
 
@@ -54,7 +54,7 @@ The target's kind and that state decide which stage ends it:
 
 Each command ends with one `Target.final` line per target a stage judged, with the target's verdict and the `scope` and `assumes` of the line that gave it, as `explain Target.final` says.
 An earlier stage's line stays as what that stage showed, and the exit code reads every line.
-So an open target keeps exit 2 through the `prove` line that left it open, `Prove.unproved`, `Prove.unasked` or an `Undecided` line, unless a run breaks it.
+So an open target, other than a behavior target, keeps exit 2 through the `prove` line that left it open, `Prove.unproved`, `Prove.unasked` or an `Undecided` line, unless a run breaks it.
 
 ## Verdicts are scoped to the model
 

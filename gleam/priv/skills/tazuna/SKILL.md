@@ -124,6 +124,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Prove.unasked` | Fix the initial state's `Prove.violated` line first; then prove asks about the target. |
 | `Prove.unreachable` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
 | `Prove.unreachableWithinBounds` | Nothing, if the branch is meant never to run; else fix the behavior, or raise a bound `scope` names. |
+| `Prove.notUnreachable` | Nothing; run `explore` to look for a run that shows it. |
 | `Search.reached`, `Explore.reached`, `Explore.pairReached` | Nothing; `trace` is a test input for an implementation. |
 | `Search.unreached` | Nothing, if no run is meant to show the target; else fix the behavior, or raise `steps` or the bounds. |
 | `Search.violated`, `Explore.violated` | Add the run in `trace` as a scenario, then decide whether the behavior or the target is wrong and fix that one. |

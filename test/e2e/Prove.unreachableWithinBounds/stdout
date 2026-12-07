@@ -1,5 +1,9 @@
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","only":"tags/violated/cascade bound/command tag","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"tags","step":{"name":"tag","tag":"command"},"target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","only":"tags/violated/cascade bound/clock","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"tags","step":{"tag":"clock"},"target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"semantics","tag":"stepsTaken"}],"kind":"Prove.unreachableWithinBounds","only":"tags/event Crowded","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"tags","target":{"tag":"event","variant":"Crowded"}}
+{"kind":"Prove.notUnreachable","only":"tags/tag accepted","service":"tags","target":{"command":"tag","tag":"accepted"}}
+{"kind":"Prove.notUnreachable","only":"tags/event Tagged","service":"tags","target":{"tag":"event","variant":"Tagged"}}
+{"kind":"Target.final","only":"tags/tag accepted","service":"tags","target":{"command":"tag","tag":"accepted"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"tags/event Tagged","service":"tags","target":{"tag":"event","variant":"Tagged"},"verdict":"Prove.notUnreachable"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"semantics","tag":"stepsTaken"}],"kind":"Target.final","only":"tags/event Crowded","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"tags","target":{"tag":"event","variant":"Crowded"},"verdict":"Prove.unreachableWithinBounds"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"tags/violated/cascade bound","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"tags","target":{"tag":"cascade"},"verdict":"Prove.withinBounds"}

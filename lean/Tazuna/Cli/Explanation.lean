@@ -166,6 +166,9 @@ def ProveKind.explanation : ProveKind → Explanation Basis
     [req .service, req .target, req .only, req .assumes]⟩
   | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, .theorems [`Tazuna.Cli.Answered.dead_within],
     [req .service, req .target, req .only, req .assumes, req .scope]⟩
+  | .notUnreachable => ⟨docOf% ProveKind.notUnreachable, .definitional
+    "Lean reads the solver's answers to the target's questions and the bound questions; the line claims no proof" [],
+    [req .service, req .target, req .only]⟩
 where
   initEvaluated : Basis := .definitional
     "Lean evaluates the service's invariants at its initial state (`Step.invariants`), where every run starts" []

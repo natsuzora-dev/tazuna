@@ -536,6 +536,8 @@ inductive ProveVerdict (t : Target) where
   | unreachable (h : (t matches .behavior _) = true) (r : Answered) (backed : r.Trusted → r.ShowsDead t)
   | unreachableWithinBounds (h : (t matches .behavior _) = true) (r : Answered)
     (backed : r.Trusted → r.ShowsDeadWithin t)
+  /-- prove did not show the behavior target `t` unreachable. -/
+  | notUnreachable (h : (t matches .behavior _) = true)
 
 def ProveVerdict.verdict {t : Target} : ProveVerdict t → Verdict
   | .proved .. => .prove ⟨.proved, by decide⟩
@@ -546,6 +548,7 @@ def ProveVerdict.verdict {t : Target} : ProveVerdict t → Verdict
   | .undecided _ k => .undecided k
   | .unreachable .. => .prove ⟨.unreachable, by decide⟩
   | .unreachableWithinBounds .. => .prove ⟨.unreachableWithinBounds, by decide⟩
+  | .notUnreachable _ => .prove ⟨.notUnreachable, by decide⟩
 
 /-- The stage that judges the target after prove. A target prove judges by input kinds' lines goes on only with a
 verdict that leaves it open (`Target.route_open`), so a later stage's line never stands where prove printed none. -/
@@ -822,8 +825,12 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     | ⟨⟨.behavior g, objects⟩, _⟩ =>
       match dead.findSome? fun (s', ⟨g', v⟩) => if s' == s then if h : g' = g then some (h ▸ v) else none else none with
       | some v => ⟨⟨.behavior g, objects⟩, some v⟩
-      | none => p
+      | none => ⟨⟨.behavior g, objects⟩, some (.notUnreachable rfl)⟩
     | p => p)
+  for (s, proveds) in services do
+    for p in proveds do
+      if p.verdict matches some (.notUnreachable _) && opts.keeps s p.target none then
+        printLine (.prove .notUnreachable) ((.service, Json.str s) :: targetFields c.spec s p.target)
   return some { services, undecided, rests := rests.toList, inputs, cache }
 
 end Tazuna.Cli

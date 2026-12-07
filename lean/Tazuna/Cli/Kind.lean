@@ -56,12 +56,16 @@ inductive Tazuna.ProveKind : Type
   /-- No step from a state of the right shape whose invariants hold, of any input kind, shows the class of out line
   the behavior target aims at unless it faults, no step of any kind goes past the bounds the model's scope gives: no run on valid inputs within the written bounds that faults nowhere ever shows it, at
   any depth. A fact
-  about the spec, not a violation: a defensive branch may be meant never to run. A target only a query's answer shows
-  gets no line, nor does a target whose question has a model, which may be a state no run reaches. -/
+  about the spec, not a violation: a defensive branch may be meant never to run. -/
   | unreachable
   /-- As `unreachable`, but only within the bounds: a step can go past them, and the line names the written bounds. No run on valid inputs that faults nowhere shows the class while its
   steps' evaluation stays within them; a run past them may, so raising a bound the line names can make the target reachable. -/
   | unreachableWithinBounds
+  /-- prove did not show the behavior target unreachable: a step's question about it has a model, which may start
+  from a state no run reaches, or no answer; a bound question has no answer; only a query's answer shows the target,
+  which prove asks nothing about; or the initial state breaks an invariant, so prove asked nothing. Not "reachable":
+  explore and then search look for a run that shows it. -/
+  | notUnreachable
 deriving DecidableEq
 
 inductive Tazuna.SearchKind : Type
@@ -115,8 +119,8 @@ inductive Tazuna.ExploreKind : Type
   /-- explore found no run that reaches or breaks the target, but judges nothing of it: the service computes with times
   in ways its tries are not shown to cover (the coverage's `uncoveredTimes`), or an input field takes no value or no
   outside id explore tries (the coverage's `untried`), so a run it never tried may reach or break it. The target's
-  verdict is what another stage says of it: search's line where it goes on there, else prove's; only a target no stage
-  judged, such as a pair of input kinds, ends with this kind. -/
+  verdict is what another stage says of it: search's line where it goes on there, else prove's; only a pair of input kinds,
+  which no other stage judges, ends with this kind. -/
   | inconclusive
   /-- What explore covered of the service. Every other line explore prints for the service rests on this coverage. -/
   | covered
@@ -376,7 +380,8 @@ def exit : Kind → Exit
   | test .passed | test .written => .ok
   | test .changed | test .badStep => .violation
   | checkPassed | verifyPassed | explainKind | engineVersion => .ok
-  | prove .proved | prove .withinBounds | prove .notViolated | prove .unreachable | prove .unreachableWithinBounds => .ok
+  | prove .proved | prove .withinBounds | prove .notViolated | prove .unreachable | prove .unreachableWithinBounds
+  | prove .notUnreachable => .ok
   | prove .violated => .violation
   | prove .unproved | prove .unasked => .undecided
   | search .reached | search .unreached | search .notViolated => .ok
