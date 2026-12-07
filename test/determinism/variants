@@ -4,8 +4,8 @@
 budgeted-unproved e2e/Prove.unproved/src budgeted-unproved
 budgeted-reached e2e/Search.reached/src budgeted-reached
 budgeted-batched e2e/Search.reached/src budgeted-reached batched
-budgeted-unsettled e2e/Search.unsettled/src budgeted-unsettled
-default-limit e2e/Search.unsettled/src default-limit
+budgeted-notViolated e2e/Search.notViolated/src budgeted-notViolated
+default-limit e2e/Search.notViolated/src default-limit
 edited determinism/edits/src edited
 listed determinism/edits/src listed
 typed determinism/edits/src typed

@@ -126,7 +126,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Search.reached`, `Explore.reached`, `Explore.pairReached` | Nothing; `trace` is a test input for an implementation. |
 | `Search.unreached` | Nothing, if no run is meant to show the target; else fix the behavior, or raise `steps` or the bounds. |
 | `Search.violated`, `Explore.violated` | Add the run in `trace` as a scenario, then decide whether the behavior or the target is wrong and fix that one. |
-| `Search.unsettled` | Decide the target's `Prove.unproved` line, or raise `steps` or the bounds. |
+| `Search.notViolated` | Nothing; for longer runs or larger bounds, decide the target's `Prove.unproved` line or raise `steps` or the bounds. |
 | `Explore.unreached` | Nothing, if no run is meant to show the target; else fix the behavior, or give explore the `values` or `depth` that reach it. |
 | `Explore.notViolated` | Nothing; for runs explore did not cover, decide the target's `Prove.unproved` line or run `search`. |
 | `Explore.pairUnreached` | Nothing, if the pair cannot happen; else give explore the `values` that reach it. |

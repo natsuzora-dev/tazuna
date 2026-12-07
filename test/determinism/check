@@ -88,7 +88,7 @@ subset() {
 }
 
 # --jobs: one solver and four print the same, through prove's counterexamples, search's runs, search's split cubes
-# (Search.unsettled's low resource limit leaves cubes open, so they split), and a run found in a batch of several cubes
+# (Search.notViolated's low resource limit leaves cubes open, so they split), and a run found in a batch of several cubes
 # (batched: two commands hit alike, so both cubes of a depth's last step are asked together, and the questions count
 # waits for both). A question past the solver's resource limit is undecided the same way on a loaded machine:
 # Undecided.unknown, proved while the --jobs 4 run loads the machine, prints the e2e case's lines.
@@ -101,14 +101,14 @@ cmp -s "$work/loaded/out.jsonl" "$tests/e2e/Undecided.unknown/stdout" ||
   { diff "$tests/e2e/Undecided.unknown/stdout" "$work/loaded/out.jsonl" || true; fail "a question past the resource limit printed other lines on a loaded machine"; }
 same one four "--jobs"
 nonzero one questions scriptBytes largestScriptBytes
-for v in reached unsettled batched; do
+for v in reached notViolated batched; do
   run "$v-one" "budgeted-$v" search m written --jobs 1
   run "$v-four" "budgeted-$v" search m written --jobs 4
   same "$v-one" "$v-four" "--jobs"
   nonzero "$v-one" questions scriptBytes largestScriptBytes
 done
 nonzero reached-one states transitions
-grep -q '"kind":"Search.unsettled"' "$work/unsettled-one/out.jsonl" || fail "budgeted-unsettled printed no Search.unsettled line"
+grep -q '"kind":"Search.notViolated"' "$work/notViolated-one/out.jsonl" || fail "budgeted-notViolated printed no Search.notViolated line"
 # A written trace is one verify passes.
 (cd "$work/reached-one" && launch verify m written/counter >verify.jsonl) ||
   { cat "$work/reached-one/verify.jsonl"; fail "verify did not pass the traces search wrote"; }
@@ -231,12 +231,12 @@ run flat e2e/Search.violated/src search m written
 run split e2e/Search.violated/src search layout/root written
 same flat split "splitting the spec into modules"
 
-# How search splits its cubes reaches no line: Search.unsettled at its low resource limit, where cubes split, and at
+# How search splits its cubes reaches no line: Search.notViolated at its low resource limit, where cubes split, and at
 # the default one, where none does, print the same but their questions count, which the split raises, and write the
 # same.
-run low e2e/Search.unsettled/src search m written
+run low e2e/Search.notViolated/src search m written
 run high default-limit search m written
 questions() { sed -n 's/.*"kind":"Budget.within","measure":"questions","model":"model","spent":\([0-9]*\)}$/\1/p' "$work/$1/out.jsonl"; }
-[ "$(questions low)" -gt "$(questions high)" ] || fail "Search.unsettled's low resource limit no longer splits a cube"
+[ "$(questions low)" -gt "$(questions high)" ] || fail "Search.notViolated's low resource limit no longer splits a cube"
 for v in low high; do grep -v '"measure":"questions"' "$work/$v/out.jsonl" >"$work/$v/rest"; mv "$work/$v/rest" "$work/$v/out.jsonl"; done
 same low high "the resource limit that splits cubes"

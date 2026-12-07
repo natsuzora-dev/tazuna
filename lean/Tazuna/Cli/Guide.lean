@@ -135,8 +135,8 @@ def SearchKind.guide : SearchKind → Guide
   | .unreached => ⟨"No run of at most the scope's steps within the bounds shows the target.",
     "Nothing, if no run is meant to show the target; else fix the behavior, or raise `steps` or the bounds."⟩
   | .violated => ⟨"A run from the initial state breaks the target, and search wrote it to `trace`.", addScenario⟩
-  | .unsettled => ⟨"No stage settled the target: prove left it open, and no run explore or search covered breaks it.",
-    "Decide the target's `Prove.unproved` line, or raise `steps` or the bounds."⟩
+  | .notViolated => ⟨"No run of at most the scope's steps within the bounds breaks the target.",
+    "Nothing; for longer runs or larger bounds, decide the target's `Prove.unproved` line or raise `steps` or the bounds."⟩
 
 def ExploreKind.guide : ExploreKind → Guide
   | .reached => ⟨"explore found a run that shows the target, and wrote it to `trace`.", "Nothing; `trace` is a test input for an implementation."⟩

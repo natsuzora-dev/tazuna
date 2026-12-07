@@ -172,7 +172,7 @@ def ExploreKind.scoped : List ExploreKind := [.covered, .unreached, .notViolated
 def exploreScoped : List Kind := ExploreKind.scoped.map .explore
 
 def boundsScoped : List Kind :=
-  [.prove .withinBounds, .prove .unreachableWithinBounds, .search .unreached, .search .unsettled] ++ exploreScoped
+  [.prove .withinBounds, .prove .unreachableWithinBounds, .search .unreached, .search .notViolated] ++ exploreScoped
 
 def faultSlots : FaultKind → List Slot
   | .invariant => [req .rules]
@@ -255,7 +255,7 @@ def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
   | t@.inputsOneAtATime | t@.timeOnClockLines | t@.stateDurable => [(t.name, [req .checkedBy])])
 
 def scopeShape : Shape := .obj [req .model, onKinds .bounds boundsScoped,
-  onKinds .stepsAtMost [.search .unreached, .search .unsettled], onKinds .resourceLimit [.undecided .unknown],
+  onKinds .stepsAtMost [.search .unreached, .search .notViolated], onKinds .resourceLimit [.undecided .unknown],
   onKinds .tries [.undecided .tryLimit],
   onKinds .exploreDepth exploreScoped, onKinds .exploreStates exploreScoped, onKinds .itemsAtMost exploreScoped,
   onKinds .waits exploreScoped]

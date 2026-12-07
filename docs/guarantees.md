@@ -119,7 +119,7 @@ The search stops at `depth` inputs or `states` states, as the scope's `explore` 
 That is the transition-pair criterion of model-based testing (Chow's switch cover, 1978).
 
 `search` unrolls runs one input longer each time, up to `steps` inputs as the scope's `search` sets it, and splits each length into cubes by the input kinds of the last steps.
-A `Search.unreached` or `Search.unsettled` line does not rest on how the search picks and splits its cubes.
+A `Search.unreached` or `Search.notViolated` line does not rest on how the search picks and splits its cubes.
 The search writes a certificate of its cubes, and a small checker in Lean accepts the line only where the cubes cover the length.
 That each cube's unsat answer answers that cube's question rests on the code that hands each answer to its question, which the trusted base lists.
 

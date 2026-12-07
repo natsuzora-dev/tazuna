@@ -68,7 +68,7 @@ and search's unreached. -/
 def deadAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofRuns.map .run ++ firing
 
 /-- The assumptions a line about runs that fault at their last step prints and its theorem takes: search's
-unsettled. -/
+notViolated. -/
 def breakAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofBreaks.map .run ++ firing
 
 theorem lineAssumes_shown {v : ServiceV} {firing : List Assumed} {unproved : List Target} {g : Target}

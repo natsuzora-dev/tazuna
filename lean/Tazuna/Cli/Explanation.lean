@@ -179,7 +179,7 @@ def SearchKind.explanation : SearchKind → Explanation Basis
     [req .service, req .target, req .only, req .scope, req .assumes]⟩
   | .violated => ⟨docOf% SearchKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .only, req .trace, req .steps, req .outcome]⟩
-  | .unsettled => ⟨docOf% SearchKind.unsettled, .theorems [`Tazuna.Cli.NoModel.break_sound],
+  | .notViolated => ⟨docOf% SearchKind.notViolated, .theorems [`Tazuna.Cli.NoModel.break_sound],
     [req .service, req .target, req .only, req .scope, req .assumes]⟩
 
 def ExploreKind.explanation : ExploreKind → Explanation Basis

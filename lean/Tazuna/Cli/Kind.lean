@@ -69,11 +69,11 @@ inductive Tazuna.SearchKind : Type
   and whose last step faults by a fault the target covers: prove's target is broken in a state a run reaches. Its
   trace is written, and verify replays it to that fault at its last line. -/
   | violated
-  /-- prove left the target open (a step breaks it from a state whose invariants hold, or a question has no answer),
-  explore broke it in no run it covered, and no run of at most the scope's steps within the bounds, on valid inputs,
-  whose steps before the last take place, faults by it at its last step. Not settled: a longer run or larger bounds
-  may break the target, or no run may. -/
-  | unsettled
+  /-- No run of at most the scope's steps within the bounds, on valid inputs, whose steps before the last take place
+  (none faults or is refused), faults by a fault the target covers at its last step. Not "proved": a longer run or
+  larger bounds may break the target. search asks only where prove left the target open, and that `Prove.unproved`
+  line keeps the command undecided. -/
+  | notViolated
 deriving DecidableEq
 
 inductive Tazuna.ExploreKind : Type
@@ -372,9 +372,8 @@ def exit : Kind → Exit
   | prove .proved | prove .withinBounds | prove .notViolated | prove .unreachable | prove .unreachableWithinBounds => .ok
   | prove .violated => .violation
   | prove .unproved => .undecided
-  | search .reached | search .unreached => .ok
+  | search .reached | search .unreached | search .notViolated => .ok
   | search .violated => .violation
-  | search .unsettled => .undecided
   | explore .reached | explore .unreached | explore .notViolated | explore .pairReached | explore .pairUnreached
   | explore .inconclusive | explore .covered => .ok
   | explore .violated => .violation

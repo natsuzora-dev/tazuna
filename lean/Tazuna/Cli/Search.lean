@@ -312,7 +312,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
         [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson nm.certs.length)]), assumesField (deadAssumes job.firing)])
       | .brk _ _ _ _ (.found d b) => (.search .violated, common ++ [written, (.steps, Lean.toJson d),
         (.outcome, (Halt.fault b.out.2).json)])
-      | .brk _ _ _ _ (.noModel nm) => (.search .unsettled, common ++
+      | .brk _ _ _ _ (.noModel nm) => (.search .notViolated, common ++
         [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson nm.certs.length)]), assumesField (breakAssumes job.firing)])
       | .reach _ _ (.undecided kind fields) | .brk _ _ _ _ (.undecided kind fields) =>
         let question : SearchQuestion := if res matches .reach .. then .reach else .«break»
