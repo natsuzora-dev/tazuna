@@ -932,9 +932,18 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
           | none => none
         | _ => none
       else none
+    -- Two commute places whose kinds print the same names are one target's, and their counterexamples can read alike:
+    -- a line already printed says nothing new.
+    let mut printed : Std.HashSet String := {}
     for r in rs do
       match lineOf c.spec rm unproved ar kindLine sc.scope sc.widened sc.firing r with
-      | .ok (some (kind, fields)) => printLine kind fields
+      | .ok (some (kind, fields)) =>
+        match kind.line fields with
+        | .ok text =>
+          unless printed.contains text do
+            printed := printed.insert text
+            printLine kind fields
+        | .error _ => printLine kind fields
       | .ok none => pure ()
       | .error m => return ← stop m
     for p in proveds do
