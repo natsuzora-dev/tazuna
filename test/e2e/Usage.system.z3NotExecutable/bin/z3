@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "Z3 version 5.4.1 - 64 bit"

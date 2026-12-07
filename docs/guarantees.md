@@ -87,7 +87,7 @@ A line about a service depends on that service, the externals it calls and its s
 It names a declared type without its module, adding `~` and a short digest of the type's content only where another type of the service has the same name, so moving a type to another module changes no line.
 
 No flag bounds a run's wall clock, since which targets finish in time would depend on the machine.
-A solver still running after ten minutes on one question ends the run in an `Internal.engine` line, so no run hangs and no verdict rests on wall time.
+A solver still running after ten minutes on one question ends the run in an `Internal.engine` line, and a z3 that has not printed its version by then ends it in a `Usage.system` line, so no run hangs and no verdict rests on wall time.
 
 ## What each stage adds
 

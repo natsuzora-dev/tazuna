@@ -8,7 +8,7 @@
 # beside written/ and a symlink written/outside to it, and the run must leave it as it was: tazuna replaces what is in
 # written/ and never follows a link out of it. A behaviour no spec can reach (a converter or launcher bug) has IR files
 # instead of src/, ir.json among them, and each line of args runs the engine directly in the case's directory, naming
-# its IR with --ir. A case with bin/ runs a copy of the engine in a directory that holds bin/'s files, as fakes of the
+# its IR with --ir. A case with bin/ runs a copy of the engine in a directory that holds what bin/ holds, as fakes of the
 # programs the engine runs from beside it, such as z3; not on Windows, which runs no shell script as a program.
 # Each test/trace-format/<n> is a case too: traces in format n, frozen once a release holds them, which the engine must
 # verify while it reads format n.
@@ -61,7 +61,8 @@ for dir in */ ../trace-format/*/; do
   if [ -d "$case/bin" ]; then
     case $(uname -s) in MINGW* | MSYS*) continue ;; esac
     mkdir "$work/$name.engine"
-    cp "$engine" "$case"/bin/* "$work/$name.engine/"
+    cp "$engine" "$work/$name.engine/"
+    cp -R "$case/bin/." "$work/$name.engine/"
     case_engine=$work/$name.engine/$(basename "$engine")
   fi
   if [ -f "$case/ir.json" ]; then

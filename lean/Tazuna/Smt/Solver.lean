@@ -49,6 +49,20 @@ def Solver.find (tally : IO.Ref Tally) : IO Solver := do
     throw (.userError s!"there is no z3 beside the engine: put the official Z3 {z3Version} build there")
   Solver.new (← IO.FS.realPath beside).toString tally
 
+/-- Runs z3 with `args` under the safety net: none where it ran past `timeoutMs`, or another question did, and was
+killed; else its exit code and what it printed. -/
+def Solver.runNetted (s : Solver) (args : Array String) : IO (Option (UInt32 × Except IO.Error String)) := do
+  let child ← IO.Process.spawn { cmd := s.path, args, stdin := .null, stdout := .piped, stderr := .null }
+  let out ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
+  let deadline := (← IO.monoMsNow) + s.timeoutMs
+  while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.overran.get) do
+    IO.sleep 5
+  if !(← IO.hasFinished out) then
+    child.kill
+    let _ ← child.wait
+    return none
+  return some (← child.wait, out.get)
+
 /-- z3 prints a value with `let` aliases, which values in SMT-LIB's model syntax do not have, beyond depth 5 and for a
 part of size 10 or more that occurs twice; both limits are raised so every value prints as a term. -/
 def Solver.header (s : Solver) : List String :=
@@ -71,35 +85,34 @@ where
     s.running.modify (· + 1)
     try
       if ← s.overran.get then throw (.userError overranMessage)
-      let child ← IO.Process.spawn
-        { cmd := s.path, args := #["-smt2", path.toString], stdin := .null, stdout := .piped, stderr := .null }
-      let out ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
-      let deadline := (← IO.monoMsNow) + s.timeoutMs
-      while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.overran.get) do
-        IO.sleep 5
-      if !(← IO.hasFinished out) then
+      match ← s.runNetted #["-smt2", path.toString] with
+      | none =>
         s.overran.set true
-        child.kill
-        let _ ← child.wait
         throw (.userError overranMessage)
-      let _ ← child.wait
-      match out.get with
-      | .ok text => return .ok text
-      | .error e => return .error (.failed s!"the solver's output did not read: {e}")
+      | some (_, .ok text) => return .ok text
+      | some (_, .error e) => return .error (.failed s!"the solver's output did not read: {e}")
     finally
       s.running.modify (· - 1)
 
 /-- Which z3 build answers, for the cache directory that keeps its answers apart from every other build's: the
 SHA-256 of its executable and of the version it prints, which also tells apart builds that load their solver from a
-shared library. A z3 of another version than `z3Version` is refused, since the answers are promised for that one. -/
+shared library. A z3 of another version than `z3Version` is refused, since the answers are promised for that one, and
+so is one that does not run or prints nothing by the safety net: the engine sent it nothing to hang on, so the z3 is
+what to replace. No message names the z3's path, which is the machine's. -/
 def Solver.digest (s : Solver) : IO String := do
-  let binary := Sha256.hex (← IO.FS.readBinFile s.path)
-  let out ← IO.Process.output { cmd := s.path, args := #["-version"] }
-  let printed := out.stdout.trimAscii.toString
+  let unrunnable : IO.Error := .userError s!"the z3 beside the engine is not a program the engine can run: put the \
+    official Z3 {z3Version} build there as an executable file"
+  let binary ← try IO.FS.readBinFile s.path catch _ => throw unrunnable
+  let out ← try s.runNetted #["-version"] catch _ => throw unrunnable
+  let printed ← match out with
+    | some (0, .ok text) => pure text.trimAscii.toString
+    | some _ => throw unrunnable
+    | none => throw (.userError s!"the z3 beside the engine printed no version within the ten-minute safety net: put \
+      the official Z3 {z3Version} build there")
   unless (printed.splitOn " ")[2]? == some z3Version do
     throw (.userError s!"the z3 beside the engine prints \"{printed}\", but tazuna runs Z3 {z3Version}: put the \
       official Z3 {z3Version} build there")
-  return Sha256.hex (frame [binary, printed]).toUTF8
+  return Sha256.hex (frame [Sha256.hex binary, printed]).toUTF8
 
 -- A model values every variable; one the answer does not name is outside its script (`Answer.parse` fails an answer
 -- that leaves out one the script asks for), so any value models it.

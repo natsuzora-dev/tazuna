@@ -588,10 +588,23 @@ def versionCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
     IO.println s!"smt-check: another z3 version was refused without naming {z3Version}: {e}"
     return false
 
+/-- A z3 that hangs when asked its version ends the run at the safety net, as a hung question does; the net is
+shortened here, since a test cannot wait ten minutes. -/
+def hangCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
+  let path := dir / "z3"
+  Smt.writeWhole path "#!/bin/sh\nexec sleep 600\n"
+  IO.setAccessRights path { user := { read := true, write := true, execution := true } }
+  match ← ({ solver with path := path.toString, timeoutMs := 200 } : Solver).digest.toBaseIO with
+  | .ok _ => IO.println "smt-check: a z3 that hangs on -version was accepted"; return false
+  | .error e =>
+    if (toString e).contains "safety net" then return true
+    IO.println s!"smt-check: a z3 that hangs on -version was refused without naming the safety net: {e}"
+    return false
+
 def check (z3 : String) : IO Bool := do
   let solver ← Solver.new z3 (← IO.mkRef {})
   let _ ← solver.digest
-  let mut ok := ← versionCheck solver
+  let mut ok := (← versionCheck solver) && (← hangCheck solver)
   for c in checks do
     unless ← c solver do ok := false
   let some reshared ← reshareCheck 40 | IO.Process.exit 1
