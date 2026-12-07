@@ -377,7 +377,8 @@ theorem mem_all (k : Kind) : k ∈ all := by
 def e2e : Kind → Bool
   | restricted k => k.byEngine
   | internal .convert | internal .engine => false
-  -- A solver model Lean rejects: no spec of the suite gets one, as the encoding is exact where it has terms.
+  -- A solver model Lean rejects: a replay fails only where the encoding is not exact, and a spec forces a surrogate
+  -- only through machine-key order (a key strictly between U+D7FF and U+E000), on which the solver gives up.
   | undecided .unreadModel => false
   | internal .invalidIr | usage _ | buildFailed | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
   | search _ | explore _ | undecided .unknown | undecided .tryLimit

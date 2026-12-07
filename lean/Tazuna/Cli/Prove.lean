@@ -183,6 +183,12 @@ def reportOf (report : LineAnswer → Report) (sat : List (Nat × Val) → Excep
   | .solverUnknown cause => .ok (report (.undecided ⟨.unknown, by decide⟩ [(.cause, Json.str cause.name)]))
   | .failed out => .error (solverFailed out)
 
+-- No e2e case gets a model Lean cannot read (`Kind.e2e`); smt-check's surrogate check gets one from z3, and this is
+-- the line answer prove makes of it.
+#guard match reportOf (.kind "s" 0 (.command "c") .bounds) (fun _ => .ok .unsat) .satNoLeanValue with
+  | .ok (.kind _ _ _ _ (.undecided ⟨.unreadModel, _⟩ [(.gap, g)])) => g == Json.str s!"a solver model {noLeanValue}"
+  | _ => false
+
 def stepFields (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) :
     Show (List (LineField × Json)) := do
   let r := step v s x
