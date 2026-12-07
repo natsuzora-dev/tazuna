@@ -37,6 +37,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
+    tries: 100_000,
     // Each budget was fixed before its first measurement from the reference wall
     // times in ../wall-times.
     budgets: [

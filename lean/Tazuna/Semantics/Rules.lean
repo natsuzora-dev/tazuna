@@ -27,7 +27,7 @@ inductive Illegal where
   every value of it can be written down, as a wire value can. -/
   | stateType
   /-- A number the spec or a model writes is below its least value: the service's `cascade`, a machine's
-  `late_by_at_most` and a response's `within` below 0; in a model, the `resource_limit` below 1 and a budget below 0, and in a scope
+  `late_by_at_most` and a response's `within` below 0; in a model, the `resource_limit` and `tries` below 1 and a budget below 0, and in a scope
   `bounds`' `at_most`, a `bound`'s `at_most` and explore's `depth` and `items_at_most` below 0, `steps`, explore's `states`, each
   of its `waits` and a value set's `outside_ids` below 1. A bound of no slots or a deadline before its trigger means nothing, and a search of
   no depth, a cap of no state, a wait of no time or a limit of no work would read as a verdict. -/
@@ -778,7 +778,8 @@ def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
 def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name
 
 def ModelV.leasts (m : ModelV) : List Least :=
-  ⟨"", "resource_limit", m.resourceLimit, .one⟩ :: m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, .zero⟩) ++
+  ⟨"", "resource_limit", m.resourceLimit, .one⟩ :: ⟨"", "tries", m.tries, .one⟩ ::
+    m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, .zero⟩) ++
     m.scopes.flatMap fun sc =>
     let bound (name : String) (value : Int) : Least := ⟨s!"{sc.service}, bounds", name, value, .zero⟩
     [bound "at_most" sc.atMost] ++

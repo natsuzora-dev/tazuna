@@ -144,9 +144,6 @@ def verify (root dir path : String) (model? : Option String) : CliM Unit := do
   let some ir ← readIr root path | return
   let some (cm, name) ← loadModel root ir model? | return
   let c := cm.checked
-  let some tries := cm.model.budgets.find? (·.measure == .tries) |
-    printLine (.usage .arguments) [(.message, Json.str s!"model {name}() sets no tries budget, which verify needs: \
-      add tazuna.tries(at_most: <n>) to its budgets")]
   let files := (← System.FilePath.walkDir dir).toList.filter (·.extension == some "jsonl") |>.mergeSort
     fun a b => linePath a ≤ linePath b
   if files.isEmpty then
@@ -159,7 +156,7 @@ def verify (root dir path : String) (model? : Option String) : CliM Unit := do
     | .error (n, e) =>
       printLine .traceInvalid ([at_, (.line, Json.num n)] ++ e.fields)
     | .ok ⟨v, lines⟩ =>
-      match replayAt v tries.atMost.toNat lines with
+      match replayAt v cm.model.tries.toNat lines with
       | .passed => printLine .verifyPassed [at_, assumesField verifyAssumes]
       | .differs n expected actual =>
         let texts (ws : List Wire) := Json.arr (ws.map (Json.str ·.print)).toArray
@@ -173,6 +170,6 @@ def verify (root dir path : String) (model? : Option String) : CliM Unit := do
         printLine (.fault f.kind) ([at_, (.line, Json.num n)] ++ f.fields)
       | .tryLimit n =>
         printLine (.undecided .tryLimit) [at_, (.line, Json.num n),
-          (.scope, LineField.object [(.model, Json.str name), (.tries, Json.num tries.atMost)])]
+          (.scope, LineField.object [(.model, Json.str name), (.tries, Json.num cm.model.tries)])]
 
 end Tazuna.Cli

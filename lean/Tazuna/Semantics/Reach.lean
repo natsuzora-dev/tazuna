@@ -406,7 +406,7 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     rintro ⟨atMost, except, ⟨⟩⟩ ⟨-, hc, -⟩
     exact hc
   case model =>
-    rintro ⟨resourceLimit, budgets, scopes, ⟨⟩⟩ ⟨-, -, hc, -⟩
+    rintro ⟨resourceLimit, tries, budgets, scopes, ⟨⟩⟩ ⟨-, -, -, hc, -⟩
     exact hc
   case rule =>
     rintro ⟨name, holds, ⟨⟩⟩ ⟨-, hh, -⟩

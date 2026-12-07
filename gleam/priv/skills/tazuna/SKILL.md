@@ -134,7 +134,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Explore.covered` | Give the input fields `untried` lists values in the scope's `values`, so explore tries them. |
 | `Undecided.unknown` | Narrow the scope or raise `resource_limit`. Change the spec only where it is wrong, never only to decide the line. |
 | `Undecided.unreadModel` | Report `gap` as a limit of tazuna. Change the spec only where it is wrong, never only to decide the line. |
-| `Undecided.tryLimit` | Raise `tries` in the model's budgets, or record a shorter trace. |
+| `Undecided.tryLimit` | Raise the model's `tries`, or record a shorter trace. |
 | `Budget.over` | Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you chose. |
 | `Target.final` | Act on the verdict as `explain` says for its kind. |
 <!-- gen-dsl: end -->

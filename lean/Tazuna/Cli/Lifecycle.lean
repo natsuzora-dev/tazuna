@@ -53,7 +53,6 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
       | .states => explored.map (·.states)
       | .transitions => explored.map (·.transitions)
       | .undecided => some undecided
-      | .tries => none
     let some v := spent | continue
     printLine (if (v : Int) ≤ b.atMost then .budgetWithin else .budgetOver)
       [(.model, Json.str name), (.measure, Json.str measure.name), (.spent, Lean.toJson v),

@@ -159,8 +159,8 @@ def UndecidedKind.guide : UndecidedKind → Guide
     "Narrow the scope or raise `resource_limit`. Change the spec only where it is wrong, never only to decide the line."⟩
   | .unreadModel => ⟨"Lean rejects the solver's model, as `gap` says, so the question has no verdict.",
     "Report `gap` as a limit of tazuna. Change the spec only where it is wrong, never only to decide the line."⟩
-  | .tryLimit => ⟨"verify used up the model's `tries` budget before it bound the trace's names to the spec's ids.",
-    "Raise `tries` in the model's budgets, or record a shorter trace."⟩
+  | .tryLimit => ⟨"verify used up the model's `tries` before it bound the trace's names to the spec's ids.",
+    "Raise the model's `tries`, or record a shorter trace."⟩
 
 namespace Kind
 

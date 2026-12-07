@@ -255,7 +255,7 @@ def origin : List (Nat × Line) → Int
   | (_, l) :: _ => l.time
   | [] => 0
 
-/-- The trace's verdict, with at most `tries` tries to bind its names (the model's `tries` budget). -/
+/-- The trace's verdict, with at most `tries` tries to bind its names (the model's `tries`). -/
 def replayAt (tries : Nat) (lines : List (Nat × Line)) : Verdict :=
   (readFrom v tries { State.init v with now := origin lines } {} lines).1
 

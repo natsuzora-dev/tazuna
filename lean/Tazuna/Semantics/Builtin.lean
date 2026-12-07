@@ -271,7 +271,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     .own (.query q.1.name ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
   | .subscribe, args, _ => fun (name, wrap, ()) =>
     { name, event := (Ty.param 1).inst args, wrap }
-  | .model, _, _ => fun (resourceLimit, budgets, scopes, ()) => { scopes, resourceLimit, budgets }
+  | .model, _, _ => fun (resourceLimit, tries, budgets, scopes, ()) => { scopes, resourceLimit, tries, budgets }
   | .scope, args, _ => fun (v, b, ex, steps, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
     let b : Int × List (BoundV ((Ty.param 0).inst args)) := b
@@ -301,7 +301,6 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .budgetStates, _, _ => fun (n, ()) => ⟨.states, n⟩
   | .budgetTransitions, _, _ => fun (n, ()) => ⟨.transitions, n⟩
   | .budgetUndecided, _, _ => fun (n, ()) => ⟨.undecided, n⟩
-  | .budgetTries, _, _ => fun (n, ()) => ⟨.tries, n⟩
   | .bound, _, _ => fun (of, atMost, ()) => { of, atMost }
   | .tableField, args, _ => fun (field, ()) => .table ((Ty.param 1).inst args) ((Ty.param 2).inst args) field
   | .bagField, args, _ => fun (field, ()) => .bag ((Ty.param 1).inst args) field

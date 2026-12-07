@@ -80,10 +80,14 @@ fn scope(slots: Int) -> tazuna.Scope {
 
 /// Two slots: no step within them breaks the invariant.
 pub fn two() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [scope(2)])
+  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
+    scope(2),
+  ])
 }
 
 /// Three slots and the same resource limit: a step from two tasks breaks it.
 pub fn three() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [scope(3)])
+  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
+    scope(3),
+  ])
 }

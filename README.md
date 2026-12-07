@@ -64,7 +64,7 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
+  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
     tazuna.scope(
       service: counter(),
       bounds: tazuna.bounds(at_most: 1, except: []),
@@ -125,7 +125,7 @@ fn add() -> tazuna.Command(
 ```
 
 `spec()` says what the service means: its records, the event `Added` that changes them, the command `add` that a `User` sends, and the invariant `the count is never negative`.
-`model()` says how far `prove`, `explore` and `search` look.
+`model()` says how far `prove`, `explore`, `search` and `verify` look.
 
 Check the structure of the spec:
 

@@ -29,7 +29,7 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 1, budgets: [], scopes: [
+  tazuna.model(resource_limit: 1, tries: 100_000, budgets: [], scopes: [
     tazuna.scope(
       service: cubes(),
       bounds: tazuna.bounds(at_most: 1, except: []),

@@ -442,7 +442,7 @@ def SpecV.canon (s : SpecV) : SpecV where
     exact perm_flatMap _ fun x _ => ((List.mergeSort_perm _ _).map _).symm
 
 inductive Measure where
-  | questions | scriptBytes | largestScriptBytes | states | transitions | undecided | tries
+  | questions | scriptBytes | largestScriptBytes | states | transitions | undecided
 deriving DecidableEq
 
 enum_table Measure
@@ -454,7 +454,6 @@ def Measure.dslName : Measure → String
   | .states => "states"
   | .transitions => "transitions"
   | .undecided => "undecided"
-  | .tries => "tries"
 
 structure BudgetV where
   measure : Measure
@@ -463,6 +462,7 @@ structure BudgetV where
 structure ModelV where
   scopes : List ScopeV
   resourceLimit : Int
+  tries : Int
   budgets : List BudgetV
 
 def ScopeV.boundsFor (sc : ScopeV) (v : ServiceV) : List (BoundV v.records) :=

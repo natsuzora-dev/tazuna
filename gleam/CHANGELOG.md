@@ -27,11 +27,11 @@ Before 1.0, a minor version may break the DSL.
 #### DSL
 
 - `tazuna.spec`, `service`, `command`, `query`, `machine`, `reaction`, `external`, `source` and `response` define a spec. Invariants and a command's or query's `accepts` and a command's `ensures` are lists of `tazuna.rule(name, holds)`, so each rule's name is a value the spec builds; an external query's `ensures` is one function of the input and the answer. A command's or query's `callers` is `outside(first, others)`, `own()` or `outside_and_own(first, others)`, so none can be written with no caller. A machine's `effect` and a reaction's `react` return a list of effects, and its timers fire with `late_by_at_most(bound:)` or `no_bound()`.
-- `tazuna.model(resource_limit:, budgets:, scopes:)` holds the scope `prove`, `explore` and `search` check in, apart from the spec. `resource_limit` is Z3's deterministic resource limit per question.
+- `tazuna.model(resource_limit:, tries:, budgets:, scopes:)` holds the scope `prove`, `explore` and `search` check in, apart from the spec. `resource_limit` is Z3's deterministic resource limit per question, and `tries` is the most tries `verify` makes on one trace to bind its names to the spec's ids. Running out of either gives an `Undecided` line, never a failed budget.
 - `tazuna.scope(service:, bounds:, explore:, search:)` groups each setting under the stage it serves. `tazuna.bounds(at_most:, except:)` bounds every bag, list and table, each machine's instances and the pending requests at `at_most` items in what `prove` and `search` consider, and `explore` keeps no state past them. Each `tazuna.bound(of:, at_most:)` in `except` gives one collection its own bound, named by `table_field`, `bag_field`, `list_field` or `machine_instances`.
 - `tazuna.explore(depth:, states:, items_at_most:, waits:, values:)` says what `explore` covers. `items_at_most` is the most items of a list, bag or table in an input it tries. `tazuna.values(of:, try:)` gives an input kind's fields values to try, by `command_input`, `query_input`, `source_input`, `external_command_input` or `external_query_input`, with `ints`, `strings`, `dates` and `outside_ids`. `explore` adds the values on both sides of each literal the spec compares a field with.
 - `tazuna.search(steps:)` says how many inputs the longest run `search` unrolls holds.
-- Budgets `questions`, `script_bytes`, `largest_script_bytes`, `states`, `transitions` and `undecided` fail a run that spends more, and `tries` bounds the tries `verify` makes on one trace to bind its names, which `verify` needs. They count no wall time, so a run over a budget fails the same way on every machine.
+- Budgets `questions`, `script_bytes`, `largest_script_bytes`, `states`, `transitions` and `undecided` fail a run that spends more. They count no wall time, so a run over a budget fails the same way on every machine.
 - `tazuna/table` follows the names of `gleam/dict`: `delete`, `map_values`, and `get`, which returns a `Result`. `tazuna/bag`, `tazuna/date`, `tazuna/duration`, `tazuna/instant`, `tazuna/string` and the library `tazuna/calendar` hold the other values a spec computes with.
 
 #### Output
@@ -49,7 +49,6 @@ Before 1.0, a minor version may break the DSL.
 - Each service is checked alone. A subscribed event may hold any value of its source's type, and no line checks what one service publishes against what another expects.
 - `explore` covers the times one step can tell apart. A service that keeps an instant from one step to a later one lists it under the `coverage`'s `uncoveredTimes`, and `explore` then prints `Explore.inconclusive` where it finds no run.
 - `explore` reads a field's boundaries only from a comparison of the field with a literal. List other values in `tazuna.values`.
-- `verify` makes at most 100,000 tries to bind a trace's names to the spec's ids, and no model sets the number.
 - The full list, with what is planned for each, is in the Limits section of `docs/guarantees.md`.
 
 [0.7.0]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.7.0

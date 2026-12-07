@@ -32,6 +32,7 @@ pub fn model() -> tazuna.Model {
   // makes, and prints the same lines otherwise.
   tazuna.model(
     resource_limit: 12_000,
+    tries: 100_000,
     budgets: [tazuna.questions(at_most: 100)],
     scopes: [
       tazuna.scope(

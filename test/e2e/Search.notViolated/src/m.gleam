@@ -23,6 +23,7 @@ pub fn model() -> tazuna.Model {
   // and compares the two.
   tazuna.model(
     resource_limit: 1700,
+    tries: 100_000,
     budgets: [tazuna.questions(at_most: 100)],
     scopes: [
       tazuna.scope(

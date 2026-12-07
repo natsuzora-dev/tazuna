@@ -459,9 +459,10 @@ pub fn subscribe(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it gets `Undecided.unknown`. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds measures of what a run spends, each at most once: prove, explore and search print one Budget line for each measure they take (`questions`, `script_bytes`, `largest_script_bytes` and `undecided`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. An empty list sets none. `verify` reads a model too, for its `tries` budget alone.
+/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it gets `Undecided.unknown`. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds measures of what a run spends, each at most once: prove, explore and search print one Budget line for each measure they take (`questions`, `script_bytes`, `largest_script_bytes` and `undecided`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. An empty list sets none. `tries` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Undecided.tryLimit`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.
 pub fn model(
   resource_limit _resource_limit: Int,
+  tries _tries: Int,
   budgets _budgets: List(Budget),
   scopes _scopes: List(Scope),
 ) -> Model {
@@ -590,11 +591,6 @@ pub fn transitions(at_most _at_most: Int) -> Budget {
 
 /// A budget: at most this many Undecided lines in the run.
 pub fn undecided(at_most _at_most: Int) -> Budget {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// A budget: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it. A trace it cannot read within them gets `Undecided.tryLimit`. verify needs it, as its search for a binding has no other bound.
-pub fn tries(at_most _at_most: Int) -> Budget {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -1338,7 +1334,6 @@ pub const builtins = [
   "tazuna.states",
   "tazuna.transitions",
   "tazuna.undecided",
-  "tazuna.tries",
   "tazuna.bound",
   "tazuna.table_field",
   "tazuna.bag_field",
