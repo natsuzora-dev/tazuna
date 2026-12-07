@@ -3,6 +3,9 @@ set -eu
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.elan/bin:$PATH"
 
+# A tag can be moved to other code after review; a commit cannot. The release runs these actions with write access.
+unpinned=$(grep -rn 'uses: [^.]' .github | grep -v -E '@[0-9a-f]{40}( |$)' || true)
+[ -z "$unpinned" ] || { echo "Pin each action by its commit, not a tag: $unpinned"; exit 1; }
 # Every Gleam source the repository holds is formatted: specs are what users copy. Tracked files only, since a spec
 # directory's build/ holds its dependencies' sources.
 gleam format --check $(git ls-files '*.gleam')

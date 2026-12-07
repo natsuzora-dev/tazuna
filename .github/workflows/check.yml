@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/lake-cache
       - run: scripts/check
@@ -24,11 +24,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/lake-cache
       - run: (cd lean && lake build tazuna-engine) && (cd gleam && gleam build)
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "26"
           cache: npm
@@ -141,7 +141,7 @@ jobs:
     steps:
       # The goldens are compared byte for byte, so the checkout must not convert line ends to CRLF.
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/lake-cache
       - run: (cd lean && lake build tazuna-engine kinds) && (cd gleam && gleam build)
@@ -158,7 +158,7 @@ jobs:
         run: test/e2e/check "$PWD/lean/.lake/build/bin/kinds$EXE" "$ENGINE" "$PWD/gleam/build/dev"
       - name: The shop bench's search within its budgets
         run: test/bench/search-answers shop "$ENGINE" "$RUNNER_TEMP/answers"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: answers-${{ matrix.platform }}
           path: ${{ runner.temp }}/answers/
@@ -168,8 +168,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: ${{ runner.temp }}/answers
       - name: Every platform's shop bench search, byte for byte with linux-x64
@@ -183,7 +183,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       - run: (cd lean && lake build tazuna-engine) && (cd gleam && gleam build)
       - run: test/bench/performance-budget shop 4
