@@ -398,10 +398,10 @@ def LineField.spec : LineField → FieldSpec
   | .events => ⟨"the events an order applied", .list .wire⟩
   | .queued => ⟨"the own effects an order left waiting", .list effectShape⟩
   | .trigger => ⟨"for a response, the waiting trigger whose deadline the step lets go, moves later or passes", .wire⟩
-  | .steps => ⟨"the number of inputs of the run: the run found, or, on search's Undecided lines, the runs the search could not decide (the solver gave up on, a run of which the encoding has no terms for, or a solver model of which Lean did not read or replay)", .int⟩
+  | .steps => ⟨"the number of inputs of the run: the run found, or, on search's Undecided lines, the runs the search could not decide (the solver gave up on, or a solver model of which Lean did not read or replay)", .int⟩
   | .expected => ⟨"the trace lines, as text, the snapshot or the spec has there: for test, the snapshot's line, none where the snapshot has no line there or there is no snapshot", .list .str⟩
   | .actual => ⟨"the trace lines, as text, the run or the trace has there: for test, the run's line, none where the run has no line there", .list .str⟩
-  | .gap => ⟨"what the encoding is not exact for: a construct of the spec it has no terms for, or a solver model Lean cannot read or replay", .str⟩
+  | .gap => ⟨"why Lean did not take a solver model: Lean cannot read the model, or its evaluation rejects the state and input or the run the model decodes to", .str⟩
   | .explained => ⟨"the kind explained", .enum kindNames⟩
   | .means => ⟨"what a line of the kind says happened, in a sentence or two", .str⟩
   | .next => ⟨"what to do on a line of the kind", .str⟩
