@@ -3,7 +3,7 @@
 Lean definitions in `lean/Tazuna` give a spec its meaning, and Lean theorems prove what each command's output says about that meaning.
 This page is that contract: what a run's lines claim together, what they assume, what you trust, and what 0.7.0 does not check.
 A verdict judges the service's own steps exactly and takes what comes from outside the service as any value of its type, as [Concepts](concepts.md) explains. What else it rests on, it prints in `assumes`.
-The build fails when a theorem a kind names is missing, when a proof uses `sorry`, when a declaration of tazuna rests on an axiom beyond Lean's standard three, or when the engine links one that is `unsafe`, `implemented_by`, `extern`, opaque (a `partial def`) or an initializer.
+The build fails when a theorem a kind names is missing, when a proof uses `sorry`, when the kernel, run again on every declaration of tazuna, rejects one or finds one resting on an axiom beyond Lean's standard three, or when the engine links one that is `unsafe`, `implemented_by`, `extern`, opaque (a `partial def`) or an initializer.
 
 What one kind of line claims is in `explain <kind>`: its `contract`, its exit code, and in `basis` what backs it: under `backedBy`, the theorems it rests on, and for `Target.final`, under `byVerdict`, those of each verdict it can carry, per kind of target (`targetTags`).
 This page does not repeat it.

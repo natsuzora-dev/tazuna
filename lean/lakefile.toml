@@ -1,5 +1,5 @@
 name = "tazuna"
-defaultTargets = ["Tazuna", "tazuna-engine", "gen-dsl", "kinds", "smt-check", "gleam-meaning"]
+defaultTargets = ["Tazuna", "Trust", "tazuna-engine", "gen-dsl", "kinds", "smt-check", "gleam-meaning"]
 
 [leanOptions]
 autoImplicit = false
@@ -13,10 +13,16 @@ globs = ["Tazuna.+"]
 name = "tazuna-engine"
 root = "Main"
 
-# The executable's root as a library module too, so Tazuna.Axioms can import it and check what the engine links.
+# Each executable's root as a library module too, since Lake resolves imports only from libraries: Tazuna.Axioms
+# imports Main and Trust/<root>.lean each other root, to check its trusted base.
 [[lean_lib]]
-name = "Engine"
-roots = ["Main"]
+name = "Roots"
+roots = ["Main", "GenDsl", "Kinds", "GleamMeaning", "SmtCheck"]
+
+# One module per developer tool's root, since two roots each declare main and so no module imports both.
+[[lean_lib]]
+name = "Trust"
+globs = ["Trust.+"]
 
 [[lean_exe]]
 name = "gen-dsl"

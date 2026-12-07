@@ -15,6 +15,10 @@ if [ -n "$unlinted" ]; then
   echo "These Lean modules import no tazuna module, so the linters skip them. Import Tazuna.Linter: $unlinted"
   exit 1
 fi
+unchecked=$(cd lean && for root in $(sed -n 's/^root = "\(.*\)"$/\1/p' lakefile.toml); do
+  [ "$root" = Main ] || grep -qx "import $root" "Trust/$root.lean" 2>/dev/null || echo "$root"
+done)
+[ -z "$unchecked" ] || { echo "No module checks the trusted base of these roots. Add Trust/<root>.lean: $unchecked"; exit 1; }
 scripts/layers
 (cd lean && lake build --wfail && lake exe gen-dsl ..)
 scripts/z3

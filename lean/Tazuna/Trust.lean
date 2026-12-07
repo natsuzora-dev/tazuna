@@ -1,13 +1,15 @@
 import Lean.Elab.Command
 import Lean.Util.CollectAxioms
+import Lean.Replay
 import Lean.Compiler.ImplementedByAttr
 import Lean.Compiler.ExternAttr
 import Lean.Compiler.InitAttr
 import Tazuna.Linter
 
 /-! The trusted base is Lean's kernel, compiler and library (the modules `Init`, `Std` and `Lean`), and nothing this
-package declares adds to it, whatever its name or namespace, private ones included. `Tazuna.Axioms` runs these
-checks. -/
+package declares adds to it, whatever its name or namespace, private ones included. A module that imports an
+executable's root runs these checks on it: `Tazuna.Axioms` for the engine, and `Trust/<root>.lean` for each developer
+tool. -/
 
 namespace Tazuna.Trust
 
@@ -30,12 +32,30 @@ end Tazuna.Trust
 
 open Lean Elab Command Tazuna.Trust
 
-/-- No declaration of a module of this package rests on an axiom beyond Lean's standard three. -/
-elab "#check_tazuna_axioms" : command => do
+/-- The kernel accepts every declaration of a module of this package, but those under the prefixes after `except`,
+which `Tazuna.Axioms` checks, and none rests on an axiom beyond Lean's standard three. Elaboration adds a declaration
+without the kernel under `debug.skipKernelTC`, or through `addDeclWithoutChecking` in a metaprogram, and the axioms
+read off such a declaration mean nothing; so this sends each one to the kernel again, onto the modules the checked ones
+import, as `leanchecker` does. -/
+syntax "#check_tazuna_axioms" (" except" ident+)? : command
+
+elab_rules : command
+  | `(#check_tazuna_axioms $[except $done*]?) => do
   let env ← getEnv
+  let done : Array Name := match done with
+    | some d => d.map TSyntax.getId
+    | none => #[]
+  let skipped (m : Name) := m.getRoot ∈ [`Init, `Std, `Lean] || done.any (·.isPrefixOf m)
+  let mut decls : Std.HashMap Name ConstantInfo := {}
+  for (n, ci) in env.constants.map₁.toList do
+    let some m := (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?) | continue
+    unless skipped m do decls := decls.insert n ci
+  if decls.isEmpty then throwError "no module this one imports declares anything to check"
+  let base ← importModules (env.header.moduleNames.filter skipped |>.map ({ module := · })) {}
+  try discard <| base.toKernelEnv.replay decls
+  catch e => throwError "the kernel rejects a declaration it did not check during elaboration: {e.toMessageData}"
   let allowed := [``propext, ``Classical.choice, ``Quot.sound]
-  for (n, _) in env.constants.toList do
-    if toolchain env n then continue
+  for (n, _) in decls do
     for a in ← liftCoreM (collectAxioms n) do
       unless allowed.contains a do throwError "{n} depends on the axiom {a}"
 
