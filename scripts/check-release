@@ -2,7 +2,7 @@
 # Compares the tree with the release tags, the record of what shipped, so one version never names two trees and a
 # change that breaks users never ships under a number that promises otherwise. Each surface is committed text: the DSL
 # modules, test/surface (every line kind as explain prints it, and the usage line), the trace table of docs/traces.md,
-# and the frozen traces of test/trace-format. A surface the tag does not hold puts no constraint.
+# and the frozen cases of test/trace-format. A surface the tag does not hold puts no constraint.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -35,8 +35,10 @@ set -- $(parts "${tag#v}") $(parts "$version")
 if [ "$1" = 0 ]; then level=minor; else level=major; fi
 if [ "$1" = 0 ] && [ "$3" = 0 ]; then raised=$([ "$4" -gt "$2" ] && echo y || echo n); else
   raised=$([ "$3" -gt "$1" ] && echo y || echo n); fi
-if [ "$raised" = n ] && changed $(git ls-files gleam/src/tazuna.gleam 'gleam/src/tazuna/*.gleam' | grep -v /internal/) \
-  test/surface/lines.jsonl test/surface/usage.txt; then
+# The DSL is the set of its modules as well as their text, so a module added or deleted since the tag counts.
+if [ "$raised" = n ] && { { git cat-file -e "$tag:gleam/src/tazuna.gleam" 2>/dev/null &&
+  ! git diff --quiet "$tag" -- gleam/src/tazuna.gleam 'gleam/src/tazuna/*.gleam' ':!gleam/src/tazuna/internal/'; } ||
+  changed test/surface/lines.jsonl test/surface/usage.txt; }; then
   fail "the DSL, a line kind or the usage line changed since $tag, so $version must be a new $level version."
 fi
 
@@ -47,6 +49,7 @@ if [ "$format" = "$tag_format" ]; then
   # Only the table is the format; the prose around it may change.
   table() { sed -n '/^<!-- gen-dsl: line kinds -->$/,/^<!-- gen-dsl: end -->$/p'; }
   [ "$(git show "$tag:docs/traces.md" | table)" = "$(table <docs/traces.md)" ] &&
-    ! changed $(git ls-tree -r --name-only "$tag" test/trace-format | grep /traces/ || true) ||
-    fail "the trace table or a frozen trace changed since $tag, so formatVersion must be more than $format."
+    { ! git cat-file -e "$tag:test/trace-format/$format" 2>/dev/null ||
+      git diff --quiet "$tag" -- "test/trace-format/$format"; } ||
+    fail "the trace table or test/trace-format/$format changed since $tag, so formatVersion must be more than $format."
 fi
