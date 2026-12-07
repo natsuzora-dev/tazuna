@@ -48,6 +48,11 @@ inductive Tazuna.ProveKind : Type
   not a violation: no run may reach the state. For a target a fault breaks (an invariant, an `ensures` rule, an own
   effect's acceptance, the cascade bound), explore and then search look for a run that does. -/
   | unproved
+  /-- prove asked no step question about the target, an invariant the initial state keeps or a fault or response
+  target: the initial state breaks another invariant, whose `Prove.violated` line `rules` names, and a step line speaks
+  of runs only from an initial state that keeps every invariant. explore and then search still look for a run that
+  breaks the target. -/
+  | unasked
   /-- No step from a state of the right shape whose invariants hold, of any input kind, shows the class of out line
   the behavior target aims at unless it faults, no step of any kind goes past the bounds the model's scope gives: no run on valid inputs within the written bounds that faults nowhere ever shows it, at
   any depth. A fact
@@ -71,8 +76,8 @@ inductive Tazuna.SearchKind : Type
   | violated
   /-- No run of at most the scope's steps within the bounds, on valid inputs, whose steps before the last take place
   (none faults or is refused), faults by a fault the target covers at its last step. Not "proved": a longer run or
-  larger bounds may break the target. search asks only where prove left the target open, and that `Prove.unproved`
-  line keeps the command undecided. -/
+  larger bounds may break the target. search asks only where prove left the target open, and the prove line that left
+  it open (`Prove.unproved`, `Prove.unasked` or an `Undecided` line) keeps the command undecided. -/
   | notViolated
 deriving DecidableEq
 
@@ -371,7 +376,7 @@ def exit : Kind → Exit
   | checkPassed | verifyPassed | explainKind | engineVersion => .ok
   | prove .proved | prove .withinBounds | prove .notViolated | prove .unreachable | prove .unreachableWithinBounds => .ok
   | prove .violated => .violation
-  | prove .unproved => .undecided
+  | prove .unproved | prove .unasked => .undecided
   | search .reached | search .unreached | search .notViolated => .ok
   | search .violated => .violation
   | explore .reached | explore .unreached | explore .notViolated | explore .pairReached | explore .pairUnreached

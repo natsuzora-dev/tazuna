@@ -386,7 +386,7 @@ def LineField.spec : LineField → FieldSpec
   | .budget => ⟨"the budget: the most the model allows", .int⟩
   | .states => ⟨"for explore, the states first reached at each depth, from depth 0", .list .int⟩
   | .transitions => ⟨"for explore, the steps it ran and checked, a step counting once per order of its cascade it ran", .int⟩
-  | .verdict => ⟨"the kind of the target's verdict, as the lines of the last stage that took it give it: for prove, the kind every input kind's lines come to (violated, unproved, an undecided kind, within the bounds, proved; unreachable for a behavior target), else the stage's one line's; Explore.inconclusive, which judges nothing, where no stage judged the target", .enum verdictNames⟩
+  | .verdict => ⟨"the kind of the target's verdict, as the lines of the last stage that took it give it: for prove, the kind every input kind's lines come to (violated, unproved, an undecided kind, unasked, within the bounds, proved; unreachable for a behavior target), else the stage's one line's; Explore.inconclusive, which judges nothing, where no stage judged the target", .enum verdictNames⟩
 
 namespace Shape
 

@@ -530,6 +530,8 @@ inductive ProveVerdict (t : Target) where
   | withinBounds (h : t.stepped = true) (r : Answered) (backed : r.Trusted → r.ProvesWithin t)
   | violated (h : (t matches .fault _) = true)
   | unproved (h : t.stepped = true)
+  /-- The initial state breaks another invariant, so prove asked no step question about `t`. -/
+  | unasked (h : t.stepped = true)
   | undecided (h : t.stepped = true) (k : UndecidedVerdict)
   | unreachable (h : (t matches .behavior _) = true) (r : Answered) (backed : r.Trusted → r.ShowsDead t)
   | unreachableWithinBounds (h : (t matches .behavior _) = true) (r : Answered)
@@ -540,15 +542,29 @@ def ProveVerdict.verdict {t : Target} : ProveVerdict t → Verdict
   | .withinBounds .. => .prove ⟨.withinBounds, by decide⟩
   | .violated _ => .prove ⟨.violated, by decide⟩
   | .unproved _ => .prove ⟨.unproved, by decide⟩
+  | .unasked _ => .prove ⟨.unasked, by decide⟩
   | .undecided _ k => .undecided k
   | .unreachable .. => .prove ⟨.unreachable, by decide⟩
   | .unreachableWithinBounds .. => .prove ⟨.unreachableWithinBounds, by decide⟩
 
+/-- The stage that judges the target after prove. A target prove judges by input kinds' lines goes on only with a
+verdict that leaves it open (`Target.route_open`), so a later stage's line never stands where prove printed none. -/
 def Target.route : (t : Target) → Option (ProveVerdict t) → Route
   | _, some (.proved ..) | _, some (.violated _) | _, some (.unreachable ..) => .prove
   | .fault _, some (.withinBounds ..) | .behavior _, some (.unreachableWithinBounds ..) => .explore
-  | .fault _, _ | .behavior _, _ => .search
-  | .response _, _ | .pair .., _ => .explore
+  | .fault _, some _ | .behavior _, _ => .search
+  | .response _, some _ | .pair .., _ => .explore
+  | .fault _, none | .response _, none => .prove
+
+/-- Whether prove's verdict leaves the target open: within the bounds, whose later lines speak within them too, or a
+kind that keeps the command undecided. -/
+def ProveVerdict.open {t : Target} (v : ProveVerdict t) : Bool :=
+  v matches .withinBounds .. || v.verdict.kind.exit matches .undecided
+
+theorem Target.route_open {t : Target} {v : Option (ProveVerdict t)} (hs : t.stepped = true) (h : t.route v ≠ .prove) :
+    ∃ p, v = some p ∧ p.open = true := by
+  cases t <;> simp [Target.stepped] at hs <;> rcases v with _ | p <;> simp [Target.route] at h ⊢ <;>
+    cases p <;> simp_all [ProveVerdict.open, ProveVerdict.verdict, Verdict.kind, Kind.exit]
 
 structure Proved extends Aimed where
   verdict : Option (ProveVerdict target)
@@ -725,7 +741,9 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
             | .skipped => none
             | .undecided => (source (.response n)).map (.undecided rfl ·.2)
         | .behavior _ | .pair .. => none
-      else none
+      else match t with
+        | .fault _ | .response _ => some (.unasked rfl)
+        | .behavior _ | .pair .. => none
     let proveds := sc.targets.map fun a =>
       ({ toAimed := a, verdict := verdict a.target } : Proved)
     let unproved := (proveds.filter fun p => match p.verdict with
@@ -759,6 +777,22 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         printLine kind fields
       | .ok none => pure ()
       | .error m => return ← stop m
+    let broken := Step.broken (rulesAt sv.v.invariants (Step.State.init sv.v).records)
+    for p in proveds do
+      if p.verdict matches some (.unasked _) && opts.keeps s p.target none then
+        let fields := (.service, Json.str s) :: targetFields c.spec s p.target ++ [(.rules, rulesJson broken)]
+        rests := rests.push (s, p.target, .prove .unasked, restsOf fields)
+        printLine (.prove .unasked) fields
+    -- A target a later stage judges carries a prove line that leaves it open (`Target.route_open`), which the exit
+    -- code then reads: the line of its verdict's kind.
+    for p in proveds do
+      if p.target.stepped && opts.keeps s p.target none then
+        match p.verdict with
+        | none => return ← stop s!"service {s}, {p.target.key}: prove kept the target and gave it no verdict"
+        | some v =>
+          if p.target.route p.verdict != .prove && !(v matches .withinBounds ..) &&
+              !rests.any (fun (s', t, k, _) => s' == s && t == p.target && k.name == v.verdict.kind.name) then
+            return ← stop s!"service {s}, {p.target.key}: prove sends the target on with no {v.verdict.kind.name} line"
     judged := judged ++ [(s, ar, sc.firing, sc.scope, proveds)]
   -- Each dead behavior target's verdict, where its dead questions were all unsat and no bound question is open.
   let mut dead : List (String × (g : BehaviorTarget) × ProveVerdict (.behavior g)) := []

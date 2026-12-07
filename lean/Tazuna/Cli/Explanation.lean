@@ -161,6 +161,7 @@ def ProveKind.explanation : ProveKind → Explanation Basis
         ([.outcome, .fault], [FaultKind.invariant.name])], none⟩, onTag .outcome target stepped, onTag .out target stepped,
       opt .trigger "for a response, unless the only part the step breaks is opensLate",
       onTag .breaks target [Cli.Target.Tag.response.name], req .assumes]⟩
+  | .unasked => ⟨docOf% ProveKind.unasked, initEvaluated, [req .service, req .target, req .only, req .rules]⟩
   | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Cli.Answered.dead_sound],
     [req .service, req .target, req .only, req .assumes]⟩
   | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, .theorems [`Tazuna.Cli.Answered.dead_within],
@@ -179,7 +180,7 @@ def SearchKind.explanation : SearchKind → Explanation Basis
     [req .service, req .target, req .only, req .scope, req .assumes]⟩
   | .violated => ⟨docOf% SearchKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .only, req .trace, req .steps, req .outcome]⟩
-  | .notViolated => ⟨docOf% SearchKind.notViolated, .theorems [`Tazuna.Cli.NoModel.break_sound],
+  | .notViolated => ⟨docOf% SearchKind.notViolated, .theorems [`Tazuna.Cli.NoModel.break_sound, `Tazuna.Cli.Target.route_open],
     [req .service, req .target, req .only, req .scope, req .assumes]⟩
 
 def ExploreKind.explanation : ExploreKind → Explanation Basis
@@ -193,7 +194,7 @@ def ExploreKind.explanation : ExploreKind → Explanation Basis
       onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
     .theorems [`Tazuna.Cli.BfsRun.notBroken_sound, `Tazuna.Cli.BfsRun.respNotViolated_sound,
-      `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover],
+      `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover, `Tazuna.Cli.Target.route_open],
     [req .service, req .target, req .only, req .scope, req .coverage, req .assumes]⟩
   | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Cli.pair_trace, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .only, req .trace, req .steps]⟩

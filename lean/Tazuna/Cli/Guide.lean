@@ -122,6 +122,8 @@ def ProveKind.guide : ProveKind → Guide
   | .notViolated => ⟨"The initial state keeps the target, an invariant.", "Nothing."⟩
   | .unproved => ⟨"A step breaks the target from `state`, which holds every invariant, but a run may never reach it.",
     "If a run reaches `state`, fix the behavior; if none does, state why as another invariant. Run `explore` to look for the run."⟩
+  | .unasked => ⟨"prove asked nothing about the target, since the initial state breaks an invariant `rules` names.",
+    "Fix the initial state's `Prove.violated` line first; then prove asks about the target."⟩
   | .unreachable => ⟨"No run that faults nowhere shows the behavior target's out line.",
     "Nothing, if the branch is meant never to run; else fix the behavior that should show it."⟩
   | .unreachableWithinBounds => ⟨"No run within the written bounds that faults nowhere shows the behavior target's out line.",
@@ -136,7 +138,7 @@ def SearchKind.guide : SearchKind → Guide
     "Nothing, if no run is meant to show the target; else fix the behavior, or raise `steps` or the bounds."⟩
   | .violated => ⟨"A run from the initial state breaks the target, and search wrote it to `trace`.", addScenario⟩
   | .notViolated => ⟨"No run of at most the scope's steps within the bounds breaks the target.",
-    "Nothing; for longer runs or larger bounds, decide the target's `Prove.unproved` line or raise `steps` or the bounds."⟩
+    "Nothing; for longer runs or larger bounds, decide the prove line that left the target open or raise `steps` or the bounds."⟩
 
 def ExploreKind.guide : ExploreKind → Guide
   | .reached => ⟨"explore found a run that shows the target, and wrote it to `trace`.", "Nothing; `trace` is a test input for an implementation."⟩
@@ -144,7 +146,7 @@ def ExploreKind.guide : ExploreKind → Guide
     "Nothing, if no run is meant to show the target; else fix the behavior, or give explore the `values` or `depth` that reach it."⟩
   | .violated => ⟨"A run from the initial state breaks the target, and explore wrote it to `trace`.", addScenario⟩
   | .notViolated => ⟨"No run explore covered breaks the target.",
-    "Nothing; for runs explore did not cover, decide the target's `Prove.unproved` line or run `search`."⟩
+    "Nothing; for runs explore did not cover, decide the prove line that left the target open or run `search`."⟩
   | .pairReached => ⟨"explore wrote a run whose last two steps take the pair's two input kinds, to `trace`.",
     "Nothing; `trace` is a test input for an implementation."⟩
   | .pairUnreached => ⟨"No run explore covered takes the pair's first input kind and right after it the second.",
