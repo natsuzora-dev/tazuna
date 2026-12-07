@@ -19,7 +19,7 @@ libs=$("$prefix/bin/leanc" --print-ldflags | tr ' ' '\n' | sed -n 's/^-l//p')
 [ -n "$libs" ] || { echo "notices: leanc names no library the engine links" >&2; exit 1; }
 for lib in $libs; do
   case $lib in
-    leancpp | Init | Std | Lean | leanrt | Lake | LeanExport) ;; # Lean
+    leancpp | Init | Std | Lean | leanrt | leanmanifest | Lake | LeanExport) ;; # Lean
     c++ | c++abi | unwind) ;;                                     # LLVM, in Lean's LICENSES
     gmp | uv | ssl | crypto) ;;
     # The operating system's own, which the engine loads from the system and does not ship.
