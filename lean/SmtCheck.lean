@@ -576,9 +576,22 @@ def checks : List (Solver → IO Bool) :=
   [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck,
    fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck]
 
+/-- The answers are promised for one Z3 release, so a z3 that prints another version is never run. -/
+def versionCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
+  let path := dir / "z3"
+  Smt.writeWhole path "#!/bin/sh\necho 'Z3 version 0.0.1 - 64 bit'\n"
+  IO.setAccessRights path { user := { read := true, write := true, execution := true } }
+  match ← ({ solver with path := path.toString } : Solver).digest.toBaseIO with
+  | .ok _ => IO.println "smt-check: a z3 that prints version 0.0.1 was accepted"; return false
+  | .error e =>
+    if (toString e).contains s!"tazuna runs Z3 {z3Version}" then return true
+    IO.println s!"smt-check: another z3 version was refused without naming {z3Version}: {e}"
+    return false
+
 def check (z3 : String) : IO Bool := do
   let solver ← Solver.new z3 (← RunStop.new none) (← IO.mkRef {})
-  let mut ok := true
+  let _ ← solver.digest
+  let mut ok := ← versionCheck solver
   for c in checks do
     unless ← c solver do ok := false
   let some reshared ← reshareCheck 40 | IO.Process.exit 1

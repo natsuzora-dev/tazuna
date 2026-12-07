@@ -5,8 +5,6 @@ inputs:
     description: darwin-arm64, darwin-x64, linux-x64, linux-arm64 or win32-x64.
     required: true
 outputs:
-  z3-version:
-    value: ${{ steps.install.outputs.z3-version }}
   z3-home:
     description: The unzipped z3 build, holding bin/ and LICENSE.txt.
     value: ${{ steps.install.outputs.z3-home }}
@@ -22,7 +20,9 @@ runs:
         PLATFORM: ${{ inputs.platform }}
       run: |
         elan_version=4.2.4
-        z3_version=5.4.1
+        # The engine refuses a z3 of another version, so the version is the engine's own.
+        z3_version=$(sed -n 's/^def Tazuna.z3Version : String := "\(.*\)"$/\1/p' lean/Tazuna/Version.lean)
+        [ -n "$z3_version" ] || { echo "toolchain: lean/Tazuna/Version.lean names no z3Version"; exit 1; }
         exe=
         case "$PLATFORM" in
           darwin-arm64)
@@ -62,6 +62,5 @@ runs:
           *) floor= ;;
         esac
         home=$(cd z3/* && pwd)
-        "$home/bin/z3$exe" --version | grep -qF "$z3_version"
         if [ -n "$exe" ]; then cygpath -w "$HOME/.elan/bin"; cygpath -w "$home/bin"; else echo "$HOME/.elan/bin"; echo "$home/bin"; fi >>"$GITHUB_PATH"
-        { echo "z3-version=$z3_version"; echo "z3-home=$home"; echo "floor=$floor"; }>>"$GITHUB_OUTPUT"
+        { echo "z3-home=$home"; echo "floor=$floor"; }>>"$GITHUB_OUTPUT"

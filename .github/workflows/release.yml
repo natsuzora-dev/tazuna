@@ -55,8 +55,6 @@ jobs:
             runner: windows-2025
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
-    outputs:
-      z3-version: ${{ steps.toolchain.outputs.z3-version }}
     defaults:
       run:
         shell: bash
@@ -83,14 +81,12 @@ jobs:
       - name: The notices cover every library the engine links
         run: scripts/notices >out/THIRD-PARTY-NOTICES.txt
       - name: Run both without the toolchain
-        env:
-          Z3_VERSION: ${{ steps.toolchain.outputs.z3-version }}
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
           if [ -n "$EXE" ]; then path=/c/Windows/System32; else path=/usr/bin:/bin; fi
           line=$(env PATH="$path" "out/tazuna-engine$EXE")
           [ "$line" = "{\"kind\":\"Engine.version\",\"version\":\"$version\"}" ] || { echo "the engine printed $line"; exit 1; }
-          env PATH="$path" "out/z3$EXE" --version | grep -F "$Z3_VERSION"
+          env PATH="$path" "out/z3$EXE" --version
       # test/fetch/check runs the launcher, so every platform's fetch path runs once before the owner publishes.
       - id: gleam
         run: echo "version=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)" >>"$GITHUB_OUTPUT"

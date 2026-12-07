@@ -1,6 +1,7 @@
 import Tazuna.Smt.Sent
 import Tazuna.Smt.Confirm
 import Tazuna.Sha256
+import Tazuna.Version
 import Std.Sync.Semaphore
 
 namespace Tazuna.Smt
@@ -127,11 +128,15 @@ where
 
 /-- Which z3 build answers, for the cache directory that keeps its answers apart from every other build's: the
 SHA-256 of its executable and of the version it prints, which also tells apart builds that load their solver from a
-shared library. -/
+shared library. A z3 of another version than `z3Version` is refused, since the answers are promised for that one. -/
 def Solver.digest (s : Solver) : IO String := do
   let binary := Sha256.hex (← IO.FS.readBinFile s.path)
   let out ← IO.Process.output { cmd := s.path, args := #["-version"] }
-  return Sha256.hex (frame [binary, out.stdout.trimAscii.toString]).toUTF8
+  let printed := out.stdout.trimAscii.toString
+  unless (printed.splitOn " ")[2]? == some z3Version do
+    throw (.userError s!"{s.path} prints \"{printed}\", but tazuna runs Z3 {z3Version}: put the official Z3 \
+      {z3Version} build beside the engine or first on PATH")
+  return Sha256.hex (frame [binary, printed]).toUTF8
 
 -- A model values every variable; one the answer does not name is outside its script (`Answer.parse` fails an answer
 -- that leaves out one the script asks for), so any value models it.
