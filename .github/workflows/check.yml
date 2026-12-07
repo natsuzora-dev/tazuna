@@ -20,21 +20,6 @@ jobs:
       - run: scripts/check
       - run: scripts/check-ci
 
-  linux-answers:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      - uses: ./.github/actions/lake-cache
-      - run: (cd lean && lake build tazuna-engine) && (cd gleam && gleam build)
-      - name: The shop bench's search within its budgets
-        run: test/bench/search-answers shop "$PWD/lean/.lake/build/bin/tazuna-engine" "$RUNNER_TEMP/answers"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-answers
-          path: ${{ runner.temp }}/answers/
-
   samples:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -129,12 +114,30 @@ jobs:
           broken last-units 'inputs/inventory/pairs/command restock+product then event orders.order OrderPlaced.jsonl' 1
           ../../../scripts/check-quotes ../README.md "$RUNNER_TEMP"/shop/*.jsonl
 
-  windows:
-    runs-on: windows-2025
+  # Each platform a release ships gives its own answers on every push, as the release checks them: every e2e golden,
+  # the launcher's fetch, and the shop bench's search, which must match linux-x64's byte for byte.
+  platforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-24.04
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+          - platform: darwin-arm64
+            runner: macos-15
+          - platform: darwin-x64
+            runner: macos-15-intel
+          - platform: win32-x64
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
       run:
         shell: bash
+    env:
+      EXE: ${{ startsWith(matrix.platform, 'win32') && '.exe' || '' }}
     steps:
       # The goldens are compared byte for byte, so the checkout must not convert line ends to CRLF.
       - run: git config --global core.autocrlf false
@@ -142,21 +145,26 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/lake-cache
       - run: (cd lean && lake build tazuna-engine kinds) && (cd gleam && gleam build)
-      - name: The launcher fetches the engine on Windows
-        run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine.exe"
+      - run: |
+          engine="$PWD/lean/.lake/build/bin/tazuna-engine$EXE"
+          if [ -n "$EXE" ]; then engine=$(cygpath -m "$engine"); fi
+          echo "ENGINE=$engine" >>"$GITHUB_ENV"
+      # check runs these two on linux-x64.
+      - name: The launcher fetches the engine
+        if: matrix.platform != 'linux-x64'
+        run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine$EXE"
       - name: Every e2e answer, byte for byte
-        run: |
-          test/e2e/check "$PWD/lean/.lake/build/bin/kinds.exe" "$(cygpath -m "$PWD/lean/.lake/build/bin/tazuna-engine.exe")" \
-            "$PWD/gleam/build/dev"
+        if: matrix.platform != 'linux-x64'
+        run: test/e2e/check "$PWD/lean/.lake/build/bin/kinds$EXE" "$ENGINE" "$PWD/gleam/build/dev"
       - name: The shop bench's search within its budgets
-        run: test/bench/search-answers shop "$(cygpath -m "$PWD/lean/.lake/build/bin/tazuna-engine.exe")" "$RUNNER_TEMP/answers"
+        run: test/bench/search-answers shop "$ENGINE" "$RUNNER_TEMP/answers"
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-answers
+          name: answers-${{ matrix.platform }}
           path: ${{ runner.temp }}/answers/
 
   same-answers:
-    needs: [linux-answers, windows]
+    needs: platforms
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -164,8 +172,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: ${{ runner.temp }}/answers
-      - name: The shop bench's search on Windows, byte for byte with Linux
-        run: test/bench/same-answers "$RUNNER_TEMP/answers/linux-answers" "$RUNNER_TEMP/answers/windows-answers"
+      - name: Every platform's shop bench search, byte for byte with linux-x64
+        run: |
+          for p in linux-arm64 darwin-arm64 darwin-x64 win32-x64; do
+            test/bench/same-answers "$RUNNER_TEMP/answers/answers-linux-x64" "$RUNNER_TEMP/answers/answers-$p"
+          done
 
   bench:
     if: github.event_name == 'schedule'

@@ -3,9 +3,9 @@ name: release
 # The owner pushes the tag v<version> of a commit whose gleam/gleam.toml has that version. This workflow builds the
 # engine for each platform, takes the official z3 build of the pinned version, and drafts the GitHub release with both
 # gzipped, the third-party notices, and the engine_pin.gleam that pins them. A platform is in the draft only if its own
-# answers passed on it: the shop bench's search byte for byte with Linux's, and on darwin-arm64 and win32-x64 every e2e
-# golden too. It never moves a tag, never publishes the draft and never publishes to Hex: the owner commits
-# engine_pin.gleam, publishes the draft, then runs gleam publish.
+# answers passed on it: every e2e golden, and the shop bench's search byte for byte with Linux's. It never moves a tag,
+# never publishes the draft and never publishes to Hex: the owner commits engine_pin.gleam, publishes the draft, then
+# runs gleam publish.
 
 on:
   push:
@@ -103,7 +103,7 @@ jobs:
   linux-answers:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -119,6 +119,10 @@ jobs:
           gzip -dc dist/z3-linux-x64.gz >engine/z3
           chmod +x engine/tazuna-engine engine/z3
           test/bench/search-answers shop "$PWD/engine/tazuna-engine" "$RUNNER_TEMP/linux-answers"
+      - name: Every e2e answer with the release's engine and z3
+        run: |
+          (cd lean && lake build kinds)
+          test/e2e/check "$PWD/lean/.lake/build/bin/kinds" "$PWD/engine/tazuna-engine" "$PWD/gleam/build/dev"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-answers
@@ -137,16 +141,12 @@ jobs:
         include:
           - platform: darwin-arm64
             runner: macos-15
-            e2e: true
           - platform: darwin-x64
             runner: macos-15-intel
-            e2e: false
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
-            e2e: false
           - platform: win32-x64
             runner: windows-2025
-            e2e: true
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -174,7 +174,6 @@ jobs:
           if [ -n "$EXE" ]; then engine=$(cygpath -m "$engine"); fi
           echo "ENGINE=$engine" >>"$GITHUB_ENV"
       - name: Every e2e answer with the release's engine and z3
-        if: matrix.e2e
         run: |
           (cd lean && lake build kinds)
           test/e2e/check "$PWD/lean/.lake/build/bin/kinds$EXE" "$ENGINE" "$PWD/gleam/build/dev"
