@@ -54,7 +54,7 @@ The target's kind and that state decide which stage ends it:
 | a commute target | | `explore` | `explore` |
 | a pair of input kinds | | | `explore` |
 
-Each command ends with one `Target.final` line per target a stage judged, with the target's verdict, as `explain Target.final` says.
+Each command ends with one `Target.final` line per target a stage judged, with the target's verdict and the `scope` and `assumes` of the line that gave it, as `explain Target.final` says.
 An earlier stage's line stays as what that stage showed, and the exit code reads every line.
 So a target whose step line reads `Prove.unproved` keeps exit 2 unless a run breaks it.
 

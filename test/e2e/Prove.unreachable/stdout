@@ -7,7 +7,7 @@
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/cascade bound/clock","service":"counter","step":{"tag":"clock"},"target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"semantics","tag":"stepsTaken"}],"kind":"Prove.unreachable","only":"counter/check rejected Negative","service":"counter","target":{"command":"check","tag":"rejected","variant":"Negative"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"semantics","tag":"stepsTaken"}],"kind":"Prove.unreachable","only":"counter/event Reset","service":"counter","target":{"tag":"event","variant":"Reset"}}
-{"kind":"Target.final","only":"counter/check rejected Negative","service":"counter","target":{"command":"check","tag":"rejected","variant":"Negative"},"verdict":"Prove.unreachable"}
-{"kind":"Target.final","only":"counter/event Reset","service":"counter","target":{"tag":"event","variant":"Reset"},"verdict":"Prove.unreachable"}
-{"kind":"Target.final","only":"counter/violated/invariant not+negative","service":"counter","target":{"rule":"not negative","tag":"invariant"},"verdict":"Prove.proved"}
-{"kind":"Target.final","only":"counter/violated/cascade bound","service":"counter","target":{"tag":"cascade"},"verdict":"Prove.proved"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"semantics","tag":"stepsTaken"}],"kind":"Target.final","only":"counter/check rejected Negative","service":"counter","target":{"command":"check","tag":"rejected","variant":"Negative"},"verdict":"Prove.unreachable"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"semantics","tag":"stepsTaken"}],"kind":"Target.final","only":"counter/event Reset","service":"counter","target":{"tag":"event","variant":"Reset"},"verdict":"Prove.unreachable"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/invariant not+negative","service":"counter","target":{"rule":"not negative","tag":"invariant"},"verdict":"Prove.proved"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/cascade bound","service":"counter","target":{"tag":"cascade"},"verdict":"Prove.proved"}

@@ -300,7 +300,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
   runAll solver (opts.jobs * cubeChunk) (builds ++ searches)
   let cut ← solver.stopped
   let mut unfinished : Array (String × Target) := #[]
-  let mut verdicts : Array (String × Target × Verdict) := #[]
+  let mut verdicts : Array (String × Target × Verdict × List (LineField × Json)) := #[]
   for ⟨_, job⟩ in jobs do
     let common := (.service, Json.str job.service) :: targetFields c.spec job.service job.target
     let written : LineField × Json := (.trace, Json.str (linePath (System.FilePath.mk dir / job.file)))
@@ -312,33 +312,24 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
         return ← stop s!"service {job.service}, {job.target.key}: its search never ran"
       | some (.error m) => return ← stop m
       | some (.ok res) => pure res
+    let (verdict, fields) : Verdict × List (LineField × Json) := match res with
+      | .reach _ _ (.found d _) => (.search .reached, common ++ [written, (.steps, Lean.toJson d)])
+      | .reach _ _ (.noModel nm) => (.search .unreached, common ++
+        [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson nm.certs.length)]), assumesField (deadAssumes job.firing)])
+      | .brk _ _ _ _ (.found d b) => (.search .violated, common ++ [written, (.steps, Lean.toJson d),
+        (.outcome, (Halt.fault b.out.2).json)])
+      | .brk _ _ _ _ (.noModel nm) => (.search .unsettled, common ++
+        [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson nm.certs.length)]), assumesField (breakAssumes job.firing)])
+      | .reach _ _ (.undecided kind fields) | .brk _ _ _ _ (.undecided kind fields) =>
+        let question : SearchQuestion := if res matches .reach .. then .reach else .«break»
+        (.undecided kind, rm.undecided (.undecided kind.1) (common ++ [(.stage, Json.str Stage.search.ctorName),
+          (.question, Json.str question.ctorName)] ++ fields))
     match res with
-    | .reach _ _ (.found d b) =>
-      writeTrace dir job.file b.out
-      verdicts := verdicts.push (job.service, job.target, .search .reached)
-      printLine (.search .reached) (common ++ [written, (.steps, Lean.toJson d)])
-    | .reach _ _ (.noModel nm) =>
-      unwriteTrace dir job.file
-      verdicts := verdicts.push (job.service, job.target, .search .unreached)
-      printLine (.search .unreached) (common ++ [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson nm.certs.length)]),
-        assumesField (deadAssumes job.firing)])
-    | .brk _ _ _ _ (.found d b) =>
-      let (tr, f) := b.out
-      writeTrace dir job.file tr
-      verdicts := verdicts.push (job.service, job.target, .search .violated)
-      printLine (.search .violated) (common ++ [written, (.steps, Lean.toJson d),
-        (.outcome, (Halt.fault f).json)])
-    | .brk _ _ _ _ (.noModel nm) =>
-      unwriteTrace dir job.file
-      verdicts := verdicts.push (job.service, job.target, .search .unsettled)
-      printLine (.search .unsettled) (common ++ [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson nm.certs.length)]),
-        assumesField (breakAssumes job.firing)])
-    | .reach _ _ (.undecided kind fields) | .brk _ _ _ _ (.undecided kind fields) =>
-      unwriteTrace dir job.file
-      verdicts := verdicts.push (job.service, job.target, .undecided kind)
-      let question : SearchQuestion := if res matches .reach .. then .reach else .«break»
-      printLine (.undecided kind.1) (rm.undecided (.undecided kind.1) (common ++ [(.stage, Json.str Stage.search.ctorName),
-        (.question, Json.str question.ctorName)] ++ fields))
+    | .reach _ _ (.found _ b) => writeTrace dir job.file b.out
+    | .brk _ _ _ _ (.found _ b) => writeTrace dir job.file b.out.1
+    | _ => unwriteTrace dir job.file
+    verdicts := verdicts.push (job.service, job.target, verdict, restsOf fields)
+    printLine verdict.kind fields
   return some ⟨unfinished.toList, verdicts.toList⟩
 
 end Tazuna.Cli

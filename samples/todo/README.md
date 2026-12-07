@@ -49,10 +49,10 @@ The response therefore promises 61 minutes, not an hour.
 To see why, set `within` to `time_to_remind()` and let `deadline` return `Some(at)`.
 The two clock lines then read `Prove.unproved`, since a clock line may move time past the hour while the reminder still waits.
 
-The run ends with one `Target.final` line per target. A response's target carries the time it was checked against, `within`, in milliseconds:
+The run ends with one `Target.final` line per target, with the `scope` and `assumes` its verdict rests on. A response's target carries the time it was checked against, `within`, in milliseconds:
 
 ```json
-{"kind":"Target.final","only":"todo/violated/response an+added+task+is+reminded+or+done+in+time","service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response","within":3660000},"verdict":"Prove.withinBounds"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":60000,"machine":"reminder","tag":"timerLate"}],"kind":"Target.final","only":"todo/violated/response an+added+task+is+reminded+or+done+in+time","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":["tasks"]}]},"model":"model"},"service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response","within":3660000},"verdict":"Prove.withinBounds"}
 ```
 
 ## Test the scenario

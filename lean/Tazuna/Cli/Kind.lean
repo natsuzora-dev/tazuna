@@ -218,7 +218,8 @@ inductive Tazuna.Kind : Type
   kind's two questions about it and every input kind's encoding come to together; for a commute target, the one every
   commute place's lines and every input kind's encoding come to together, with none from `prove` where another commute
   target's line has a counterexample, as the theorem behind it rests on every place; any other is its stage's line's
-  kind. -/
+  kind. It carries the `scope` and `assumes` of a line of that stage with that kind, where the line has them, so the
+  line says what the verdict rests on. -/
   | targetFinal
 
 namespace Tazuna

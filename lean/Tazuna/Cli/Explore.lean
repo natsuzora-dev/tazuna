@@ -345,7 +345,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
   let c := cm.checked
   let mut unfinished : Array (String × Target) := #[]
   let mut left : Array (String × Target) := #[]
-  let mut verdicts : Array (String × Target × Verdict) := #[]
+  let mut verdicts : Array (String × Target × Verdict × List (LineField × Json)) := #[]
   let mut states := 0
   let mut transitions := 0
   for (s, t) in (cm.services.filter (p.cut.contains ·.v.name)).flatMap fun sv =>
@@ -465,7 +465,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       | none =>
         if searches && pr.target.route pr.verdict == .search then left := left.push (v.name, t)
         else unwriteTrace dir file
-      verdicts := verdicts.push (v.name, t, .explore kind)
+      verdicts := verdicts.push (v.name, t, .explore kind, restsOf fields)
       printLine (.explore kind.1) (common t ++ fields)
   let spent : ExploreSpent := ⟨states, transitions⟩
   return some { left := left.toList, out := ⟨unfinished.toList, verdicts.toList⟩, spent }

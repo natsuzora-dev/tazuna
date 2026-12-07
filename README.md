@@ -150,10 +150,10 @@ Then it checks that each kind of step, a run of `add` and a clock line, keeps th
 The run ends with one `Target.final` line per target, here the invariant and the cascade bound:
 
 ```json
-{"kind":"Target.final","only":"counter/violated/invariant the+count+is+never+negative","service":"counter","target":{"rule":"the count is never negative","tag":"invariant"},"verdict":"Prove.proved"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/invariant the+count+is+never+negative","service":"counter","target":{"rule":"the count is never negative","tag":"invariant"},"verdict":"Prove.proved"}
 ```
 
-`Prove.proved` says that no run of the counter breaks the invariant.
+`Prove.proved` says that no run of the counter breaks the invariant, on the assumption its `assumes` lists: ids the service makes are used only after a line has shown them.
 <!-- /get-started -->
 
 ## Learn tazuna

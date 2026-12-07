@@ -698,14 +698,22 @@ structure Run where
 
 def Run.rm (r : Run) : RunModel := ⟨r.name, r.cm.model⟩
 
+/-- The fields of a target's line that say what its verdict rests on: the scope and the assumptions. `Target.final`
+repeats them from the line whose verdict it repeats. -/
+def restsOf (fields : List (LineField × Json)) : List (LineField × Json) :=
+  fields.filter fun (f, _) => f == .scope || f == .assumes
+
 structure StageOut where
   unfinished : List (String × Target)
-  verdicts : List (String × Target × Verdict)
+  /-- Each target's verdict, with what the line that gave it rests on (`restsOf`). -/
+  verdicts : List (String × Target × Verdict × List (LineField × Json))
 
 structure Proven where
   services : List (String × List Proved)
   /-- The `Undecided` lines prove printed, one per question it left undecided. -/
   undecided : Nat
+  /-- What each line prove printed about a target rests on (`restsOf`), by its kind. -/
+  rests : List (String × Target × Kind × List (LineField × Json))
   cut : List String
   unfinished : List (String × Target)
   inputs : List String
@@ -819,6 +827,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     return ← stop s!"service {s}, {at_}: a step left the bounds of a layout with no collection"
   let ans (n : List String) : Option Status := (answered[n]?).bind Report.status?
   let mut undecided := 0
+  let mut rests : Array (String × Target × Kind × List (LineField × Json)) := #[]
   let mut judged : List (String × Answered × List Assumed × List (LineField × Json) × List Proved) := []
   for ⟨sv, sc⟩ in scopes do
     let s := sv.v.name
@@ -906,13 +915,16 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
           unless printed.contains line.1.print do
             printed := printed.insert line.1.print
             if kind matches .undecided _ then undecided := undecided + 1
+            if let some t := r.target? then rests := rests.push (s, t, kind, restsOf fields)
             printLine kind fields
         | .error _ => printLine kind fields
       | .ok none => pure ()
       | .error m => return ← stop m
     for p in proveds do
       if p.target matches .commute .. && p.verdict matches some (.withinBounds ..) then
-        printLine (.prove .withinBounds) (commuteLine c.spec rm s p.target sc.scope sc.widened)
+        let fields := commuteLine c.spec rm s p.target sc.scope sc.widened
+        rests := rests.push (s, p.target, .prove .withinBounds, restsOf fields)
+        printLine (.prove .withinBounds) fields
     judged := judged ++ [(s, ar, sc.firing, sc.scope, proveds)]
   -- Each dead behavior target's verdict, where its dead questions were all unsat and no bound question is open.
   let mut dead : List (String × (g : BehaviorTarget) × ProveVerdict (.behavior g)) := []
@@ -929,10 +941,12 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       let fields := (.service, Json.str s) :: targetFields c.spec s (.behavior sh.target) ++ [
         assumesField (deadAssumes firing)]
       if hb : ar.asked.boundsUnsat ar.ans = true ∧ ar.fits = true then
+        rests := rests.push (s, .behavior sh.target, .prove .unreachable, restsOf fields)
         printLine (.prove .unreachable) fields
         dead := dead ++ [(s, ⟨sh.target, .unreachable rfl ar fun t =>
           ⟨hinit, sh.byQuery, hb.2, sh.showsLine (t.2.2.2 sh hsh) hd.1 (ar.asked.boundLines t hb.1 False)⟩⟩)]
       else
+        rests := rests.push (s, .behavior sh.target, .prove .unreachableWithinBounds, restsOf (fields ++ [rm.field scope]))
         printLine (.prove .unreachableWithinBounds) (fields ++ [rm.field scope])
         dead := dead ++ [(s, ⟨sh.target, .unreachableWithinBounds rfl ar fun t =>
           ⟨hinit, sh.byQuery, fun _ hF => sh.showsLine (t.2.2.2 sh hsh) hd.1 (sh.boundFits hF)⟩⟩)]
@@ -947,6 +961,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       ((sc.targets.map (·.target)).filter fun t => (match t with | .pair .. => false | _ => true) &&
         opts.keeps sv.v.name t none).map (sv.v.name, ·)
     else []
-  return some { services, undecided, cut, unfinished, inputs, cache }
+  return some { services, undecided, rests := rests.toList, cut, unfinished, inputs, cache }
 
 end Tazuna.Cli

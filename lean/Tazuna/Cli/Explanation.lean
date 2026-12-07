@@ -313,7 +313,9 @@ def ownExplanation : Kind → Explanation Backing
   | runUnfinished => ⟨docOf% Kind.runUnfinished, .notAVerdict,
     [narrowed .cause (Smt.RunStop.Cause.Tag.all.map (·.name)), req .targets]⟩
   | targetFinal => ⟨docOf% Kind.targetFinal, .ofVerdict Verdict.finalBasis,
-      [req .service, req .target, req .only, req .verdict]⟩
+      [req .service, req .target, req .only, req .verdict,
+        opt .scope "where a line of the stage that gave the verdict, with its kind, carries one",
+        opt .assumes "where a line of the stage that gave the verdict, with its kind, carries them"]⟩
 
 def explanation (k : Kind) : Explanation Backing :=
   let e := k.ownExplanation
@@ -336,13 +338,19 @@ def bare : List String := all.filterMap fun k =>
       (byVerdict t v).any (backsNothing · v.kind.exit)
   if bare then some k.name else none
 
-/-- What is wrong with `j` as a line: its kind's fields, their shapes and their presence. -/
+/-- What is wrong with `j` as a line: its kind's fields, their shapes and their presence. A `Target.final` line's
+fields are present as on a line of its verdict's kind, whose `scope` and `assumes` it repeats. -/
 def validate (j : Json) : List String :=
   match j.getObjValAs? String "kind" with
   | .error _ => ["no kind"]
   | .ok name => match all.find? (·.name == name) with
     | none => [s!"no kind is named {name}"]
-    | some k => checkSlots k "" ["kind"] k.explanation.slots j
+    | some k =>
+      let verdict := (j.getObjValAs? String LineField.verdict.toKey).toOption.bind fun v => all.find? (·.name == v)
+      let presence := match k, verdict with
+        | .targetFinal, some v => v
+        | _, _ => k
+      checkSlots presence "" ["kind"] k.explanation.slots j
 
 def _root_.Tazuna.Presence.json : Presence → Json
   | .always => Json.str "always"
