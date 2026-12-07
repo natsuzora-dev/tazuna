@@ -96,7 +96,7 @@ jobs:
         run: echo "version=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)" >>"$GITHUB_OUTPUT"
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
-          otp-version: "28"
+          otp-version: "29"
           gleam-version: ${{ steps.gleam.outputs.version }}
       - name: The launcher fetches this engine
         run: (cd gleam && gleam build) && test/fetch/check "$PWD/out/tazuna-engine$EXE"

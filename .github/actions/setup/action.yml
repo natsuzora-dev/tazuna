@@ -1,5 +1,12 @@
 name: setup
 description: Gleam, elan and z3 on PATH for a job, on any platform a release builds, that builds and runs tazuna.
+inputs:
+  otp-version:
+    description: The Erlang/OTP release, by default the newest; the floor the README states is tested apart.
+    default: "29"
+  gleam-version:
+    description: The Gleam release, by default the floor gleam/gleam.toml requires.
+    default: ""
 outputs:
   floor:
     description: The toolchain's floor, the oldest system z3's build runs on.
@@ -15,8 +22,8 @@ runs:
         echo "version=$version" >>"$GITHUB_OUTPUT"
     - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
       with:
-        otp-version: "28"
-        gleam-version: ${{ steps.gleam.outputs.version }}
+        otp-version: ${{ inputs.otp-version }}
+        gleam-version: ${{ inputs.gleam-version || steps.gleam.outputs.version }}
     - id: toolchain
       uses: ./.github/actions/toolchain
       with:

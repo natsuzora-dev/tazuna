@@ -26,7 +26,7 @@ Each command prints JSON lines, one finding per line, and exits with the code of
 
 ## Install
 
-You need Gleam 1.19.2 or later and Erlang/OTP.
+You need Gleam 1.19.2 or later and Erlang/OTP 26 or later.
 A spec is a Gleam project that depends on tazuna:
 
 ```sh
