@@ -1,7 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -23,8 +23,15 @@
-   // and compares the two.
+@@ -24,7 +24,14 @@
    tazuna.model(
      resource_limit: 1700,
      tries: 100_000,

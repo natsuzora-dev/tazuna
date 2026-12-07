@@ -20,7 +20,8 @@ fail() {
   exit 1
 }
 
-# The variants, each in $work/variants/<name>/src.
+# The variants, each in $work/variants/<name>/src. git apply, not patch: macOS's patch and GNU patch disagree on a
+# hunk whose leading and trailing context differ in length, so a patch could apply on a laptop and fail in CI.
 used=$work/used
 : >"$used"
 while read -r name base patches; do
@@ -29,9 +30,8 @@ while read -r name base patches; do
   cp -R "$tests/$base" "$work/variants/$name/src"
   for p in $patches; do
     echo "$p" >>"$used"
-    patch -s -F0 -o "$work/variants/$name/src/m.gleam.new" "$work/variants/$name/src/m.gleam" "$here/patches/$p.patch" ||
+    (cd "$work/variants/$name/src" && git apply -p0 "$here/patches/$p.patch") ||
       fail "patches/$p.patch does not apply exactly to variant $name"
-    mv "$work/variants/$name/src/m.gleam.new" "$work/variants/$name/src/m.gleam"
   done
 done <"$here/variants"
 for p in "$here"/patches/*.patch; do
