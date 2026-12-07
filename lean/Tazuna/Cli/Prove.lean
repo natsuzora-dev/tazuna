@@ -200,6 +200,19 @@ def stepFields (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x 
   pure ([(.state, st.toJson), (.input, inp.toJson)] ++ aft ++ [
     (.outcome, r.outcome.json), (.out, Json.arr (outs.map (·.toWire.toJson)).toArray)])
 
+/-- Why Lean's evaluation rejects a counterexample a solver model gives to a fault target's question: its state breaks
+an invariant, or its step does not end in a fault the target names. -/
+def ctiRejected (g : FaultTarget) (s : State v) (x : Input v) : Option String :=
+  if !(Step.invariants s).isEmpty then some "has a state whose invariants do not hold"
+  else match (step v s x).outcome with
+    | .halted (.fault f) =>
+      if g.covers f then none else some s!"steps to {(Halt.fault f).summary}, which the target does not name"
+    | o => some s!"steps to {o.summary}, not to a fault"
+
+/-- A line for a solver model that Lean's evaluation rejects: it answers nothing, as a sat answer is not trusted. -/
+def rejectedModel (why : String) : LineAnswer :=
+  .undecided ⟨.unencodable, by decide⟩ [(.gap, Json.str s!"a solver model {why}")]
+
 def answerReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (k : Nat) (here : InputStep) (q : Question L v (shapes v) senv.nT) : Smt.Answer → Except String Report :=
   let name := here.text
@@ -210,7 +223,9 @@ def answerReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shap
       let fields : List (LineField × Json) := (stepFields c v chk s (decode_inv chk.reach hS) x).run' {}
       match q.target with
       | none => .ok (.model [])
-      | some _ => .ok (.model fields)
+      | some g => match ctiRejected v g s x with
+        | some why => .ok (rejectedModel why)
+        | none => .ok (.model fields)
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {name} does not decode"
 
@@ -233,8 +248,7 @@ def respReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes
         pure (fields, (.trigger, trw.toJson))
       let (fields, trigger) : List (LineField × Json) × (LineField × Json) := shown.run' {}
       match resp.breaks s x tr with
-      -- Unreachable while the solver answers as SMT-LIB says (`resp_cti`).
-      | [] => .error s!"a model of {name} breaks no part of the response"
+      | [] => .ok (rejectedModel "breaks no part of the response")
       | bs =>
         .ok (.model (fields ++ (if bs.any (·.waiting) then [trigger] else []) ++
           [(.breaks, Json.arr (bs.map (Json.str ·.tag.name)).toArray)]))
@@ -293,6 +307,7 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (place : Nat) (a b :
         decodeOwn L c.P v k2 (M.vars (commuteVar v + 1)) with
     | some s, some e1, some e2 =>
       let a0 : Acc v := { state := s }
+      if !(commuteOrders a0 e1 e2).violated then .ok (rejectedModel "has two orders that end alike") else
       let differs := commuteDiff v a0 e1 e2
       let shown : List (LineField × Json) := (do
         let st ← stateWire s
