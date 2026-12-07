@@ -136,8 +136,11 @@ end Term
 def Script.lits (s : Script) : List String :=
   ((s.asserts.foldl (fun st (t : Term .bool) => t.litsInto st) ({}, {})).2.toArray.qsort (· < ·)).toList
 
+/-- Whether the script reads a string: a literal, a variable, or a datatype a variable's sort reaches. A datatype
+nothing reaches, such as the type of an unused local, leaves the script as it is. -/
 def Script.hasStrings (s : Script) (lits : List String) : Bool :=
-  !lits.isEmpty || s.vars.contains .str || s.datatypes.any (·.ctors.any (·.contains .str))
+  !lits.isEmpty || s.vars.contains .str ||
+    (DatatypeNames.of s.datatypes s.vars).back.toList.any fun g => (s.datatypes[g]?).any (·.ctors.any (·.contains .str))
 
 def litVar (lits : List String) (base : Nat) (x : String) : Option Nat := (lits.idxOf? x).map (base + ·)
 
