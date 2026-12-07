@@ -98,11 +98,10 @@ def testScenario (c : CheckedRoot) (v : ServiceV) (hv : v ∈ c.checked.spec.ser
     printLine (.test .badStep) (at_ ++ [(.scenarioStep, Json.num k)] ++ w.fields)
   | .ok tr =>
     let lines := tr.wires.map Wire.print
-    let dir : System.FilePath := "snapshots" / v.name
-    let path := dir / (sc.name ++ ".jsonl")
+    let snapshot : Dir.Place := { target := .snapshots, names := [v.name, sc.name ++ ".jsonl"] }
+    let path := snapshot.path
     if update then
-      IO.FS.createDirAll dir
-      Smt.writeWhole path (String.intercalate "\n" lines ++ "\n")
+      snapshot.write (String.intercalate "\n" lines ++ "\n")
       printLine (.test .written) (at_ ++ [(.snapshot, Json.str (linePath path))])
       return
     let texts (l : Option String) : Json := Json.arr (l.toList.map Json.str).toArray

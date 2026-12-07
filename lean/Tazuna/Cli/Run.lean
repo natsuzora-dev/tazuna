@@ -150,15 +150,12 @@ structure Options where
   model : Option String := none
   only : Option String := none
   jobs : Nat := 4
-  cache : System.FilePath := "prove-cache"
 
--- An IR path without a directory part is in the working directory.
-set_option linter.tazuna.silentDefault false in
 def optionsOf : List String → Option (Options × String) :=
   go {}
 where
   go (o : Options) : List String → Option (Options × String)
-    | ["--ir", path] => some ({ o with cache := (System.FilePath.mk path).parent.getD "." / "prove-cache" }, path)
+    | ["--ir", path] => some (o, path)
     | "--model" :: m :: rest => go { o with model := some m } rest
     | "--only" :: p :: rest => go { o with only := some p } rest
     | "--jobs" :: n :: rest => n.toNat?.bind fun j => if j = 0 then none else go { o with jobs := j } rest
@@ -222,7 +219,7 @@ def withPermit {α : Type} (pool : Std.Semaphore) (f : IO α) : IO α := do
   IO.wait (← pool.acquire).result!
   try f finally pool.release
 
-def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) :
+def allUnsat (solver : Solver) (cache : Dir.Place) (inputs : List String) :
     List (List String × Thunk (Option TypedScript)) → IO (Except String Bool)
   | [] => pure (.ok true)
   | (name, q) :: rest => do

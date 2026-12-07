@@ -214,34 +214,11 @@ structure Explored where
   out : StageOut
   spent : ExploreSpent
 
-def writeTrace (dir file : String) (tr : TraceFile) : IO Unit := do
-  let path := System.FilePath.mk dir / file
-  if let some d := path.parent then IO.FS.createDirAll d
-  Smt.writeWhole path (String.join (tr.wires.map (·.print ++ "\n")))
+def writeTrace (dir file : String) (tr : TraceFile) : IO Unit :=
+  (Dir.Target.testInputs dir |>.at file).write (String.join (tr.wires.map (·.print ++ "\n")))
 
-def unwriteTrace (dir file : String) : IO Unit := do
-  let path := System.FilePath.mk dir / file
-  if ← path.pathExists then IO.FS.removeFile path
-
-/-- Removes the `.jsonl` files under `dir` and the directories that leaves empty. A symlink is an entry of its own and
-never followed, as `rm -r` does, so no file outside `dir` is touched. -/
-def clearTraces (dir : String) : IO Unit := do
-  let root := System.FilePath.mk dir
-  unless ← root.isDir do return
-  let mut todo := [root]
-  -- Each directory comes before the one it was found in, so emptying in this order reaches children first.
-  let mut found : List System.FilePath := []
-  repeat
-    match todo with
-    | [] => break
-    | d :: rest =>
-      todo := rest
-      found := d :: found
-      for e in ← d.readDir do
-        if (← e.path.symlinkMetadata).type == .dir then todo := e.path :: todo
-        else if e.path.extension == some "jsonl" then IO.FS.removeFile e.path
-  for d in found do
-    if d != root && (← d.readDir).isEmpty then IO.FS.removeDir d
+def unwriteTrace (dir file : String) : IO Unit :=
+  (Dir.Target.testInputs dir |>.at file).remove
 
 def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
   unwriteTrace dir (traceFile service t)

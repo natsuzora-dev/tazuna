@@ -77,14 +77,14 @@ def prove (root : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
 def explore (root dir : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let some r ← startRun root opts c | return
   let some p ← proveStage r true | return
-  if opts.only.isNone then clearTraces dir
+  if opts.only.isNone then ({ target := .testInputs dir } : Dir.Place).clear
   let some e ← exploreStage r dir p false | return
   endRun r p (some e.spent) [e.out]
 
 def search (root dir : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let some r ← startRun root opts c | return
   let some p ← proveStage r true | return
-  if opts.only.isNone then clearTraces dir
+  if opts.only.isNone then ({ target := .testInputs dir } : Dir.Place).clear
   let some e ← exploreStage r dir p true | return
   let some s ← searchStage r dir p e | return
   endRun r p (some e.spent) [e.out, s]

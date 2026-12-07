@@ -2,6 +2,7 @@ import Tazuna.Smt.Sent
 import Tazuna.Smt.Confirm
 import Tazuna.Sha256
 import Tazuna.Version
+import Tazuna.Dir
 import Std.Sync.Semaphore
 
 namespace Tazuna.Smt
@@ -70,12 +71,10 @@ def Solver.header (s : Solver) : List String :=
     s!"(set-option :sat.random_seed {s.seed})", "(set-option :pp.max_depth 4294967295)",
     "(set-option :pp.min_alias_size 4294967295)"]
 
-/-- z3 reads a file about twice as fast as the same text on stdin with `-in`, so the text goes to a temporary file. -/
+/-- z3 reads a file about twice as fast as the same text on stdin with `-in`, so the text goes to a file of its own in
+`build/tazuna/scripts`, a write target, deleted once z3 answers. -/
 def Solver.runText (s : Solver) (text : String) : IO (Except Answer String) :=
-  IO.FS.withTempFile fun h path => do
-    h.putStr text
-    h.flush
-    runFile path
+  (Dir.Target.build.at "tazuna/scripts").scratch ".smt2" text runFile
 where
   runFile (path : System.FilePath) : IO (Except Answer String) := do
     let some gate := s.gate | runProcess path
@@ -121,31 +120,16 @@ def modelOf (vs : List (Nat × Val)) : Model :=
   { vars := fun n => (vs.lookup n).getD default, divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0 }
 
--- The one in-place write, to a part file no other writer names.
-set_option linter.tazuna.wholeWrite false in
-def writeWhole (file : System.FilePath) (text : String) : IO Unit := do
-  let pid ← IO.Process.getPID
-  for k in List.range 1024 do
-    let part : System.FilePath := s!"{file}.{pid}-{k}.part"
-    let claimed ← try IO.FS.withFile part .writeNew (·.putStr text); pure true
-      catch | .alreadyExists .. => pure false | e => throw e
-    if claimed then
-      IO.FS.rename part file
-      return
-  throw (.userError s!"no free part file name beside {file}")
-
-def Solver.runKeyed (s : Solver) (dir : System.FilePath) (q : Keyed) : IO Answer := do
+def Solver.runKeyed (s : Solver) (dir : Dir.Place) (q : Keyed) : IO Answer := do
   s.count ⟨1, q.utf8Bytes, q.utf8Bytes⟩
   let answerFile := dir / (q.key ++ ".answer")
-  if ← answerFile.pathExists then
-    return (Answer.parse (← IO.FS.readFile answerFile) q.shows).named q.names.back
+  if ← answerFile.path.pathExists then
+    return (Answer.parse (← IO.FS.readFile answerFile.path) q.shows).named q.names.back
   match ← s.runText (q.text ()) with
   | .error a => return a
   | .ok out =>
     let a := (Answer.parse out q.shows).named q.names.back
-    if a.cacheable then
-      IO.FS.createDirAll dir
-      writeWhole answerFile out
+    if a.cacheable then answerFile.write out
     return a
 
 /-- Over-approximate, confirm: asks the abstract variant `abs` of the exact script whose datatypes and variables are
@@ -155,7 +139,7 @@ the answer, with the keyed script that gave it, whose kept answer it is. Where n
 has no verdict, it decides nothing (none), and the exact script is the caller's to ask. Output that does not read, the
 variant's or a confirmation's, is the answer, so a crash never decides which script answers. Every script asked is
 cached by its own text. -/
-def Solver.overApprox (s : Solver) (dir : System.FilePath) (dts : List Datatype) (vars : List SmtSort)
+def Solver.overApprox (s : Solver) (dir : Dir.Place) (dts : List Datatype) (vars : List SmtSort)
     (lits : List String) (abs : Keyed) (fixed : List (Term .bool) → Keyed) : IO (Option (Answer × Keyed)) := do
   match ← s.runKeyed dir abs with
   | .unsat => return some (.unsat, abs)
@@ -170,25 +154,25 @@ def Solver.overApprox (s : Solver) (dir : System.FilePath) (dts : List Datatype)
     return none
   | .satNoLeanValue | .solverUnknown _ => return none
 
-def Solver.askExact (s : Solver) (dir : System.FilePath) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askExact (s : Solver) (dir : Dir.Place) (p : SentPrefix) (goals : List (Term .bool)) :
     IO (Answer × Keyed) := do
   let q := p.exactAsk goals
   return (← s.runKeyed dir q, q)
 
 /-- Asks the prefix `p`'s script with `goals` added as `Solver.askPrefixed` does, except that where its abstract
 variant decides nothing it leaves the exact script unasked (none): a cube that can still split is cheaper split. -/
-def Solver.askOrSplit (s : Solver) (dir : System.FilePath) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askOrSplit (s : Solver) (dir : Dir.Place) (p : SentPrefix) (goals : List (Term .bool)) :
     IO (Option (Answer × Keyed)) := do
   let some (a, k) := p.absAsk goals | some <$> s.askExact dir p goals
   let q := p.exact.get
   s.overApprox dir q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
 
-def Solver.askPrefixed (s : Solver) (dir : System.FilePath) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askPrefixed (s : Solver) (dir : Dir.Place) (p : SentPrefix) (goals : List (Term .bool)) :
     IO (Answer × Keyed) := do
   if let some r ← s.askOrSplit dir p goals then return r
   s.askExact dir p goals
 
-def Solver.runCached (s : Solver) (dir : System.FilePath) (script : Script) : IO (Answer × Keyed) := do
+def Solver.runCached (s : Solver) (dir : Dir.Place) (script : Script) : IO (Answer × Keyed) := do
   let e := script.shared
   s.askPrefixed dir (({ e with asserts := [] } : Script).sentPrefix s.header e.lits) e.asserts
 
@@ -207,16 +191,16 @@ def entryOf (text : String) : Option (String × Array Nat × List Nat × Tally) 
     | _ => none
   | _ => none
 
-def Solver.cached (dir : System.FilePath) (direct : String) : IO (Option (Answer × Tally)) := do
-  let entry := dir / "direct" / direct
+def Solver.cached (dir : Dir.Place) (direct : String) : IO (Option (Answer × Tally)) := do
+  let entry := (dir / "direct" / direct).path
   if ← entry.pathExists then
     let some (key, back, shows, t) := entryOf (← IO.FS.readFile entry) | return none
-    let answerFile := dir / (key ++ ".answer")
+    let answerFile := (dir / (key ++ ".answer")).path
     if ← answerFile.pathExists then
       return some ((Answer.parse (← IO.FS.readFile answerFile) shows).named back, t)
   return none
 
-def Solver.ask (s : Solver) (dir : System.FilePath) (direct : String) (script : Script) : IO Answer := do
+def Solver.ask (s : Solver) (dir : Dir.Place) (direct : String) (script : Script) : IO Answer := do
   if let some (a, t) ← Solver.cached dir direct then
     s.count t
     return a
@@ -225,9 +209,7 @@ def Solver.ask (s : Solver) (dir : System.FilePath) (direct : String) (script : 
   let (a, q) ← { s with tally := mine }.runCached dir script
   let t ← mine.get
   s.count t
-  if a.cacheable then
-    IO.FS.createDirAll (dir / "direct")
-    writeWhole entry (entryText q t)
+  if a.cacheable then entry.write (entryText q t)
   return a
 
 structure Obligation (α : Type) where

@@ -1,3 +1,4 @@
+import gleam/bit_array
 import gleam/int
 import gleam/io
 import gleam/list
@@ -6,6 +7,7 @@ import gleam/result
 import gleam/string
 import simplifile
 import tazuna/internal/convert
+import tazuna/internal/dir
 import tazuna/internal/engine
 import tazuna/internal/field
 import tazuna/internal/json
@@ -69,14 +71,18 @@ fn convert_and_run(args: List(String), root: String) -> Int {
       kind.exit_code(list.map(findings, fn(f) { f.kind }))
     }
     Ok(Ok(text)) -> {
-      let ir = "build/tazuna/" <> root <> ".ir.json"
-      case write(ir, text) {
-        Ok(Nil) -> run_engine(list.append(args, ["--ir", ir]))
-        Error(e) ->
-          fail(
-            kind.Usage(kind.System),
-            "could not write " <> ir <> ": " <> simplifile.describe_error(e),
-          )
+      let names = ["tazuna", ..string.split(root <> ".ir.json", "/")]
+      case
+        dir.write(
+          dir.Build,
+          names,
+          bit_array.from_string(text),
+          executable: False,
+        )
+      {
+        Ok(Nil) ->
+          run_engine(list.append(args, ["--ir", dir.path(dir.Build, names)]))
+        Error(message) -> fail(kind.Usage(kind.System), message)
       }
     }
   }
@@ -87,15 +93,6 @@ fn source(module: String) -> Result(Source, Nil) {
   simplifile.read(path)
   |> result.map(Source(module, path, _))
   |> result.replace_error(Nil)
-}
-
-fn write(path: String, text: String) -> Result(Nil, simplifile.FileError) {
-  let parts = string.split(path, "/")
-  let dir = list.take(parts, list.length(parts) - 1) |> string.join("/")
-  case simplifile.create_directory_all(dir) {
-    Ok(Nil) -> simplifile.write(path, text)
-    Error(e) -> Error(e)
-  }
 }
 
 fn run_engine(args: List(String)) -> Int {

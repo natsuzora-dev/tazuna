@@ -5,6 +5,7 @@ import gleam/list
 import gleam/result
 import gleam/string
 import simplifile
+import tazuna/internal/dir
 import tazuna/internal/engine_pin.{type Asset}
 
 /// The platform the launcher runs on: its name, as the release's assets
@@ -88,13 +89,18 @@ fn fetch(platform: Platform) -> Result(String, String) {
         "there is no user cache directory to keep the engine in (HOME, or LOCALAPPDATA on Windows, is not set)",
       )
     Ok(pin), Ok(root) -> {
-      let dir = root <> "/tazuna/" <> engine_pin.version <> "/" <> platform.name
+      let place = ["tazuna", engine_pin.version, platform.name]
       let exe = case platform.os {
         Windows -> ".exe"
         Darwin | Xdg -> ""
       }
-      use _ <- result.try(install(dir, "z3" <> exe, pin.z3))
-      install(dir, "tazuna-engine" <> exe, pin.engine)
+      let cache = dir.UserCache(root)
+      use _ <- result.try(install(
+        cache,
+        list.append(place, ["z3" <> exe]),
+        pin.z3,
+      ))
+      install(cache, list.append(place, ["tazuna-engine" <> exe]), pin.engine)
     }
   }
 }
@@ -112,11 +118,15 @@ fn cache_root(os: Os) -> Result(String, Nil) {
 /// The executable at `dir/name`, fetched first if the cache does not hold
 /// it. Every run checks it against the pin, so a cached file that changed
 /// after the fetch is refused, not run.
-fn install(dir: String, name: String, asset: Asset) -> Result(String, String) {
-  let path = dir <> "/" <> name
+fn install(
+  cache: dir.Target,
+  names: List(String),
+  asset: Asset,
+) -> Result(String, String) {
+  let path = dir.path(cache, names)
   use _ <- result.try(case simplifile.is_file(path) {
     Ok(True) -> Ok(Nil)
-    _ -> fetch_asset(dir, path, asset)
+    _ -> fetch_asset(cache, names, asset)
   })
   use bits <- result.try(
     result.map_error(simplifile.read_bits(path), fn(e) {
@@ -138,7 +148,11 @@ fn install(dir: String, name: String, asset: Asset) -> Result(String, String) {
   Ok(path)
 }
 
-fn fetch_asset(dir: String, path: String, asset: Asset) -> Result(Nil, String) {
+fn fetch_asset(
+  cache: dir.Target,
+  names: List(String),
+  asset: Asset,
+) -> Result(Nil, String) {
   let url = engine_pin.release <> "/" <> asset.name
   io.println_error("tazuna: fetching " <> url)
   use gz <- result.try(
@@ -161,24 +175,7 @@ fn fetch_asset(dir: String, path: String, asset: Asset) -> Result(Nil, String) {
   use bits <- result.try(
     result.map_error(gunzip(gz), fn(e) { url <> " does not unzip: " <> e }),
   )
-  write_executable_atomically(dir, path, bits)
-}
-
-fn write_executable_atomically(
-  dir: String,
-  path: String,
-  bits: BitArray,
-) -> Result(Nil, String) {
-  let part = path <> ".part" <> string.inspect(pid())
-  {
-    use _ <- result.try(simplifile.create_directory_all(dir))
-    use _ <- result.try(simplifile.write_bits(part, bits))
-    use _ <- result.try(simplifile.set_permissions_octal(part, 0o755))
-    simplifile.rename(part, path)
-  }
-  |> result.map_error(fn(e) {
-    "could not write " <> path <> ": " <> simplifile.describe_error(e)
-  })
+  dir.write(cache, names, bits, executable: True)
 }
 
 @external(erlang, "tazuna_launch_ffi", "getenv")
@@ -198,6 +195,3 @@ fn sha256_hex(bits: BitArray) -> String
 
 @external(erlang, "tazuna_launch_ffi", "gunzip")
 fn gunzip(bits: BitArray) -> Result(BitArray, String)
-
-@external(erlang, "tazuna_launch_ffi", "pid")
-fn pid() -> Int

@@ -253,6 +253,8 @@ def linesSurface : Except String String :=
     | .ok l => pure (l.1.print ++ "\n")
     | .error m => throw s!"explain {k.name}: {m}"
 
+-- gen-dsl is a developer tool, no part of the engine: it rewrites the repository's generated files.
+set_option linter.tazuna.oneWriter false in
 def main (args : List String) : IO UInt32 := do
   let parsed : Option (Bool × String) := match args with
     | ["--write", root] => some (true, root)
@@ -283,7 +285,7 @@ def main (args : List String) : IO UInt32 := do
   let stale ← files.filterM fun (path, text) => do pure ((← read path) != text)
   if stale.isEmpty then return 0
   if write then
-    for (path, text) in stale do Smt.writeWhole path text
+    for (path, text) in stale do IO.FS.writeFile path text
     return 0
   IO.eprintln s!"{", ".intercalate (stale.map (·.1))} differ from Lean's table. Run `lake exe gen-dsl --write ..` in lean/."
   return 1

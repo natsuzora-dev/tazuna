@@ -150,6 +150,17 @@ The entries are sorted, so a line depends on no order the run took.
 | `stateDurable` | | `recorder` | The service keeps its state for the whole run, with no restart. |
 | `invariantTaken` | `rule`, and `machine` for a machine's | `semantics` | An invariant the line took as holding before the step, which the run did not prove. It is a target, judged on its own line. |
 
+## tazuna writes only its write targets
+
+tazuna creates, overwrites and deletes files only under these directories:
+
+- The test input directory that `explore` and `search` name, where they write traces and, run without `--only`, first delete the `.jsonl` files.
+- `snapshots/` in the Gleam project, which `test --update` writes.
+- `build/tazuna/` in the Gleam project, where the launcher writes the IR and the engine keeps the answer cache in `prove-cache` and each script it sends z3 in `scripts`, deleted once z3 answers.
+- `tazuna/<version>/<platform>/` in the user cache directory, where the launcher keeps the engine and z3 it fetched.
+
+Below a directory's root, tazuna follows no symbolic link: a run that would create, overwrite or delete a file through one stops with a `Usage.system` line.
+
 ## Trusted base
 
 You trust these programs and documents.
@@ -164,10 +175,11 @@ Everything between them is proved or checked.
 - The script printer, which writes a question as SMT-LIB text: its declarations, the numbers it gives datatypes in order of first use, the sorts of its `define-fun` lines, and the names it reads back from an answer. The theorems speak of the script as a Lean value and prove the text of its terms. `smt-check` tests the printer by having Z3 read every kind of script.
 - Z3, for an unsat answer to the script it read. A sat answer is not trusted, because Lean decodes the solver's model and recomputes the counterexample or replays the run. The answer cache keys each answer by the SHA-256 of its script and of the Z3 build, so a cached answer is trusted the same way.
 - The five official Z3 builds of the version the release pins, one per platform, giving the same answer to the same script. Each push samples this: every e2e golden runs on all five platforms, and the shop bench's search must match linux-x64's byte for byte.
-- The answer cache directory, `prove-cache` beside the IR. The engine reads an answer file there as Z3's answer to the script its name keys, and checks nothing else of it, so you trust that only the engine writes there.
+- The answer cache directory, `build/tazuna/prove-cache` in the Gleam project. The engine reads an answer file there as Z3's answer to the script its name keys, and checks nothing else of it, so you trust that only the engine writes there.
 - The engine's determinism. `prove` first looks an answer up by a key of the engine, the IR's printed text, the model and the question, without building the script, so it trusts the engine to build the same script from the same program. No two programs print the same text (`readProgram_print_inj`).
 - SMT-LIB. Lean states the standard's meaning of each term, and you trust that Z3 implements it. Division by 0, a declared function, and a selector applied to another constructor are free in a model, as the standard leaves them. Strings hold code points up to U+2FFFF, the standard's string domain, and a spec's strings hold no other.
 - SHA-256, which the engine computes itself.
+- That nothing puts a symbolic link below a write target's root while a run writes there: tazuna checks each name of a path and then writes, in two steps.
 - The release. On every run, the launcher refuses an engine or z3 whose SHA-256 differs from the one the package pins, so you trust the release workflow that built and pinned them. You also trust that nothing changes the two files in the user cache directory between the launcher's check and the run. With `TAZUNA_ENGINE` set, you trust that engine instead, which the launcher runs only if it prints the package's version, and the z3 beside it, the only one the engine runs, and only if it prints the Z3 version the engine was built for.
 
 ## Limits

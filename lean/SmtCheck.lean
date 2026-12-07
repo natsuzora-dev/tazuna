@@ -3,6 +3,17 @@ import SmtCheck.Sizes
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
+-- smt-check is a developer tool, no part of the engine: its fake solvers and answer caches live in temporary directories.
+set_option linter.tazuna.oneWriter false
+
+/-- Runs `f` in a fresh temporary directory as the working directory, so `Dir.Target.build` lies inside it. -/
+def inTempDir {α : Type} (f : System.FilePath → IO α) : IO α := IO.FS.withTempDir fun dir => do
+  let cwd ← IO.currentDir
+  IO.Process.setCurrentDir dir
+  try f dir finally IO.Process.setCurrentDir cwd
+
+def build : Dir.Place := { target := .build }
+
 def Tazuna.Smt.Solver.run (s : Solver) (script : Script) : IO Answer := do
   let p := script.written s.header
   match ← s.runText p.parts.text with
@@ -415,13 +426,13 @@ def layoutCheck (solver : Solver) : IO Bool := do
   | a => IO.println s!"smt-check: layout: {repr a}, want sat"; ok := false
   return ok
 
-def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
+def unknownCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
   let x : Term .int := .var 0
   let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
   let k := hard.keyed { solver with resourceLimit := ⟨1, by decide⟩ }.header
-  match ← { solver with resourceLimit := ⟨1, by decide⟩ }.runKeyed dir k with
+  match ← { solver with resourceLimit := ⟨1, by decide⟩ }.runKeyed build k with
   | .solverUnknown .resourceLimit =>
-    unless ← (dir / (k.key ++ ".answer")).pathExists do
+    unless ← (build / (k.key ++ ".answer")).path.pathExists do
       IO.println "smt-check: unknown: the answer was not kept"; return false
   | a => IO.println s!"smt-check: unknown: {repr a}, want unknown"; return false
   match Answer.parse "Segmentation fault\n" [] with
@@ -442,19 +453,19 @@ def surrogateCheck (solver : Solver) : IO Bool := do
 /-- A stand-in solver at `dir / name` that prints `reply` for a script holding `not` and a sat model otherwise. -/
 def fakeSolver (solver : Solver) (dir : System.FilePath) (name reply : String) : IO Solver := do
   let path := dir / name
-  Smt.writeWhole path s!"#!/bin/sh\nif grep -q 'not' \"$2\"; then printf '{reply}'; \
+  IO.FS.writeFile path s!"#!/bin/sh\nif grep -q 'not' \"$2\"; then printf '{reply}'; \
     else printf 'sat\\n(:reason-unknown \"\")\\n((v0 true))\\n'; fi\n"
   IO.setAccessRights path { user := { read := true, write := true, execution := true } }
   return { solver with path := path.toString }
 
-def failClosedCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
+def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   let header := solver.header
   let abs := ({ vars := [.bool], asserts := [.var 0], shows := [0] } : Script).keyed header
   let conf := ({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : Script).keyed header
   let mut ok := true
   let crashed ← fakeSolver solver dir "crashed" "Segmentation fault\\n"
   let asked (s : Solver) (abs : Keyed) (cache : String) : IO (Option (Answer × Keyed)) :=
-    s.overApprox (dir / cache) [] [.bool] [] abs (fun _ => conf)
+    s.overApprox (build / cache) [] [.bool] [] abs (fun _ => conf)
   match ← asked crashed conf "variant" with
   | some (.failed _, _) => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed variant let the exact script answer"; ok := false
@@ -462,15 +473,15 @@ def failClosedCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => 
   | some (.failed _, _) => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed confirmation let the exact script answer"; ok := false
   let memout ← fakeSolver solver dir "memout" "unknown\\n(:reason-unknown \"memout\")\\n"
-  match ← memout.runKeyed (dir / "memout-cache") conf with
+  match ← memout.runKeyed (build / "memout-cache") conf with
   | .solverUnknown .other =>
-    if ← (dir / "memout-cache" / (conf.key ++ ".answer")).pathExists then
+    if ← (build / "memout-cache" / (conf.key ++ ".answer")).path.pathExists then
       IO.println "smt-check: fail closed: an unknown for memout was kept"; ok := false
   | a => IO.println s!"smt-check: fail closed: memout read as {repr a}"; ok := false
   return ok
 
-def directCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun tmp => do
-  let dir := tmp / "cache"
+def directCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
+  let dir := build / "cache"
   let sat : Script := { vars := [.bool], asserts := [.var 0], shows := [0] }
   let unsat : Script := { vars := [.bool], asserts := [.var 0, .not (.var 0)] }
   let inputs (engine ir : String) : List String := [engine, "z3 version"] ++ solver.header ++ [ir]
@@ -572,7 +583,7 @@ def checks : List (Solver → IO Bool) :=
 /-- The answers are promised for one Z3 release, so a z3 that prints another version is never run. -/
 def versionCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
   let path := dir / "z3"
-  Smt.writeWhole path "#!/bin/sh\necho 'Z3 version 0.0.1 - 64 bit'\n"
+  IO.FS.writeFile path "#!/bin/sh\necho 'Z3 version 0.0.1 - 64 bit'\n"
   IO.setAccessRights path { user := { read := true, write := true, execution := true } }
   match ← ({ solver with path := path.toString } : Solver).digest.toBaseIO with
   | .ok _ => IO.println "smt-check: a z3 that prints version 0.0.1 was accepted"; return false
@@ -585,7 +596,7 @@ def versionCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
 shortened here, since a test cannot wait ten minutes. -/
 def hangCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
   let path := dir / "z3"
-  Smt.writeWhole path "#!/bin/sh\nexec sleep 600\n"
+  IO.FS.writeFile path "#!/bin/sh\nexec sleep 600\n"
   IO.setAccessRights path { user := { read := true, write := true, execution := true } }
   match ← ({ solver with path := path.toString, timeoutMs := 200 } : Solver).digest.toBaseIO with
   | .ok _ => IO.println "smt-check: a z3 that hangs on -version was accepted"; return false
@@ -607,5 +618,5 @@ def main (args : List String) : IO UInt32 := do
   match args with
   | ["--sizes"] => sizes none
   | ["--sizes", budget] => sizes (some budget)
-  | [z3] => return if ← check z3 then 0 else 1
+  | [z3] => inTempDir fun _ => return if ← check z3 then 0 else 1
   | _ => IO.eprintln "usage: smt-check <z3 executable> | smt-check --sizes [budget file]"; return 3
