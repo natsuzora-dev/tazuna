@@ -116,14 +116,6 @@ theorem irWire_readProgram {root text : String} {w : Trace.Wire} {p : Ir.Surface
     (h : irWire root text = .ok w) (hp : Ir.Surface.readProgram w = .ok p) : p.toWire.print = text :=
   Ir.Surface.toWire_of_readProgram hp ▸ irWire_print h
 
-/-- The IR at `path` as JSON, when `irWire` accepts it; otherwise none, and the line is printed. -/
-def readIr (root path : String) : CliM (Option Trace.Wire) := do
-  match irWire root (← IO.FS.readFile path) with
-  | .ok j => return some j
-  | .error e =>
-    invalidIr e
-    return none
-
 theorem reach_canon {P : List Ir.AnySite} {s : Ir.SpecV}
     (h : ∀ v ∈ s.services, v.Reach P) : ∀ v ∈ s.canon.services, v.Reach P := by
   intro v hv
@@ -141,59 +133,5 @@ theorem self_canon {s : Ir.SpecV} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : 
   exact ⟨h.initial, h.apply, fun x hx => h.subscriptions x (Ir.mem_byNameThen.1 hx), fun x hx => h.commands x (Ir.ServiceOf.mem_commands_canon.1 hx),
     fun x hx => h.queries x (Ir.ServiceOf.mem_queries_canon.1 hx), fun m hm => h.machines m hm,
     fun x hx => h.reactions x hx, fun x hx => h.responses x (Ir.mem_byName.1 hx), h.invariants⟩
-
-def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
-    (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
-    (hself : ∀ R, ∀ v ∈ s.services, v.Self R) :
-    CliM (Option { c : Ir.CheckedSpec // c.spec = s ∧ modelFindings = [] }) := do
-  let context := model.elim "" (s!"model {·}(): ")
-  let report (findings : List Ir.Finding) : CliM Unit :=
-    for f in findings do
-      let fields := match f with
-        | .rule _ message _ => [(.message, Json.str (context ++ message))]
-        | .minimum r =>
-          let place := match model, r.place with
-            | none, at_ => at_
-            | some n, "" => s!"model {n}()"
-            | some n, at_ => s!"model {n}(): {at_}"
-          [(.where, Json.str place), (.number, Json.str r.name), (.value, Json.num r.value),
-            (.least, Json.num r.least)]
-      printLine (.illegal f.kind) fields
-  if hP : Ir.SitesUnique p.defs.sites then
-    let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
-      (p.defs.outsideNameRules ++ p.defs.freshNameRules)
-    match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
-        hm : modelFindings with
-    | [], [], [] =>
-      if htys : s.services.all (·.loadedTys) = true then
-        if hw : s.services.all (·.wireOk) = true then
-          return some ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h,
-            Ir.handles_ok h, hself⟩, rfl, hm⟩
-        else
-          internal "loading gave a wire type a type variable, a variant without a key per field, or no canonical order"
-          return none
-      else
-        internal "loading gave a state, event, caller or pending entry type a type variable"
-        return none
-    | findings, names, models =>
-      report (findings ++ names ++ models)
-      return none
-  else
-    internal "loading named two kept functions by one site"
-    return none
-
-def loadSpecOf (j : Trace.Wire) : CliM (Option Ir.CheckedSpec) := do
-  match Ir.Load.load j with
-  | .error es =>
-    es.forM invalidIr
-    return none
-  | .ok p =>
-    have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
-    return (← checkedOf p (p.eval ()).canon [] none (reach_canon hreach)
-      (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)).map (·.1)
-
-def loadSpec (root path : String) : CliM (Option Ir.CheckedSpec) := do
-  let some j ← readIr root path | return none
-  loadSpecOf j
 
 end Tazuna.Cli

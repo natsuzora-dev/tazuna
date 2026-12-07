@@ -6,14 +6,14 @@ import Tazuna.Version
 open Tazuna.Cli in
 def commandOf : List String → Option (CliM Unit)
   | [] => some (printLine .engineVersion [(.version, Lean.Json.str Tazuna.version)])
-  | ["check", root, "--ir", path] => some (check root path)
-  | ["test", root, "--ir", path] => some (test root path false)
-  | ["test", root, "--update", "--ir", path] => some (test root path true)
-  | ["verify", root, dir, "--ir", path] => some (verify root dir path none)
-  | ["verify", root, dir, "--model", m, "--ir", path] => some (verify root dir path (some m))
-  | "prove" :: root :: rest => (optionsOf rest).map fun (opts, path) => prove root path opts
-  | "explore" :: root :: dir :: rest => (optionsOf rest).map fun (opts, path) => explore root dir path opts
-  | "search" :: root :: dir :: rest => (optionsOf rest).map fun (opts, path) => search root dir path opts
+  | ["check", root, "--ir", path] => some (CheckedRoot.run root path check)
+  | ["test", root, "--ir", path] => some (CheckedRoot.run root path (test root false))
+  | ["test", root, "--update", "--ir", path] => some (CheckedRoot.run root path (test root true))
+  | ["verify", root, dir, "--ir", path] => some (CheckedRoot.run root path (verify root dir none))
+  | ["verify", root, dir, "--model", m, "--ir", path] => some (CheckedRoot.run root path (verify root dir (some m)))
+  | "prove" :: root :: rest => (optionsOf rest).map fun (opts, path) => CheckedRoot.run root path (prove root opts)
+  | "explore" :: root :: dir :: rest => (optionsOf rest).map fun (opts, path) => CheckedRoot.run root path (explore root dir opts)
+  | "search" :: root :: dir :: rest => (optionsOf rest).map fun (opts, path) => CheckedRoot.run root path (search root dir opts)
   | ["explain"] => some (explain none)
   | ["explain", kind] => some (explain (some kind))
   | _ => none

@@ -81,7 +81,66 @@ theorem gapsAt_nil (c : CheckedSpec) (bounds : ∀ v ∈ c.spec.services, Bounds
   have := List.all_eq_true.1 h ⟨v, hv⟩ (List.mem_attach _ _)
   simpa using this
 
+/-- The IR at `path` as JSON, when `irWire` accepts it; otherwise none, and the line is printed. -/
+private def readIr (root path : String) : CliM (Option Trace.Wire) := do
+  match irWire root (← IO.FS.readFile path) with
+  | .ok j => return some j
+  | .error e =>
+    invalidIr e
+    return none
+
+private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
+    (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
+    (hself : ∀ R, ∀ v ∈ s.services, v.Self R) :
+    CliM (Option { c : Ir.CheckedSpec // c.spec = s ∧ modelFindings = [] }) := do
+  let context := model.elim "" (s!"model {·}(): ")
+  let report (findings : List Ir.Finding) : CliM Unit :=
+    for f in findings do
+      let fields := match f with
+        | .rule _ message _ => [(.message, Json.str (context ++ message))]
+        | .minimum r =>
+          let place := match model, r.place with
+            | none, at_ => at_
+            | some n, "" => s!"model {n}()"
+            | some n, at_ => s!"model {n}(): {at_}"
+          [(.where, Json.str place), (.number, Json.str r.name), (.value, Json.num r.value),
+            (.least, Json.num r.least)]
+      printLine (.illegal f.kind) fields
+  if hP : Ir.SitesUnique p.defs.sites then
+    let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
+      (p.defs.outsideNameRules ++ p.defs.freshNameRules)
+    match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
+        hm : modelFindings with
+    | [], [], [] =>
+      if htys : s.services.all (·.loadedTys) = true then
+        if hw : s.services.all (·.wireOk) = true then
+          return some ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h,
+            Ir.handles_ok h, hself⟩, rfl, hm⟩
+        else
+          internal "loading gave a wire type a type variable, a variant without a key per field, or no canonical order"
+          return none
+      else
+        internal "loading gave a state, event, caller or pending entry type a type variable"
+        return none
+    | findings, names, models =>
+      report (findings ++ names ++ models)
+      return none
+  else
+    internal "loading named two kept functions by one site"
+    return none
+
+private def loadSpecOf (j : Trace.Wire) : CliM (Option Ir.CheckedSpec) := do
+  match Ir.Load.load j with
+  | .error es =>
+    es.forM invalidIr
+    return none
+  | .ok p =>
+    have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
+    return (← checkedOf p (p.eval ()).canon [] none (reach_canon hreach)
+      (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)).map (·.1)
+
 structure CheckedModel where
+  private mk ::
   checked : Ir.CheckedSpec
   model : Ir.ModelV
   scope : ∀ v ∈ checked.spec.services, Ir.ScopeV
@@ -104,7 +163,7 @@ def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked)
   cm.checked.spec.services.attach.map fun ⟨v, hv⟩ =>
     ⟨v, hv, cm.bounds v hv, senvAt cm.checked hv (cm.bounds v hv), cm.encodes v hv, cm.inits v hv⟩
 
-def loadNamedModel (j : Trace.Wire) (name : String) : CliM (Option CheckedModel) := do
+private def loadNamedModel (j : Trace.Wire) (name : String) : CliM (Option CheckedModel) := do
   match Ir.Load.loadModel j name with
   | .error es =>
     es.forM invalidIr
@@ -135,35 +194,45 @@ def loadNamedModel (j : Trace.Wire) (name : String) : CliM (Option CheckedModel)
         printLine k [(.message, Json.str message)]
       return none
 
-def loadModel (root : String) (j : Trace.Wire) (name? : Option String) : CliM (Option (CheckedModel × String)) := do
-  let some _ ← loadSpecOf j | return none
-  let models ← match Ir.Load.models j with
+/-- A spec check passed: the IR it read, the spec, and each model function of the root module by name, every one
+with each encoding prove and search build. Only check builds one, and every subcommand runs on one (`CheckedRoot.run`). -/
+structure CheckedRoot where
+  private mk ::
+  ir : Trace.Wire
+  checked : Ir.CheckedSpec
+  models : List (String × CheckedModel)
+
+/-- check: the spec at `path` and every model of the root module, or none after the lines that refuse them. -/
+private def CheckedRoot.load (root path : String) : CliM (Option CheckedRoot) := do
+  let some j ← readIr root path | return none
+  let some c ← loadSpecOf j | return none
+  let names ← match Ir.Load.models j with
     | .ok ms => pure ms
     | .error e =>
       invalidIr e
       return none
+  let models ← names.filterMapM fun name => return (← loadNamedModel j name).map (name, ·)
+  if models.length = names.length then return some ⟨j, c, models⟩ else return none
+
+/-- Runs a subcommand on the spec at `path` once check passes it: the one way a subcommand gets a spec. -/
+def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) : CliM Unit := do
+  let some c ← load root path | return
+  command c
+
+/-- The model a judging subcommand runs, named by `--model` or the root module's only one. -/
+def CheckedRoot.model (c : CheckedRoot) (root : String) (name? : Option String) : CliM (Option (CheckedModel × String)) := do
   let usage (message : String) : CliM (Option (CheckedModel × String)) := do
     printLine (.usage .arguments) [(.message, Json.str message)]
     return none
-  let name ← match name?, models with
-    | some n, _ =>
-      if models.contains n then pure n
-      else return ← usage s!"{root} defines no model function {n}() -> tazuna.Model; its models: {", ".intercalate models}"
-    | none, [n] => pure n
-    | none, [] => return ← usage s!"{root} defines no model: prove, explore and search need a function <name>() -> tazuna.Model"
-    | none, ms => return ← usage s!"{root} defines the models {", ".intercalate ms}: name one with --model <name>"
-  return (← loadNamedModel j name).map (·, name)
+  match name?, c.models with
+  | some n, ms => match ms.lookup n with
+    | some cm => return some (cm, n)
+    | none => usage s!"{root} defines no model function {n}() -> tazuna.Model; its models: {", ".intercalate (ms.map (·.1))}"
+  | none, [(n, cm)] => return some (cm, n)
+  | none, [] => usage s!"{root} defines no model: prove, explore and search need a function <name>() -> tazuna.Model"
+  | none, ms => usage s!"{root} defines the models {", ".intercalate (ms.map (·.1))}: name one with --model <name>"
 
-def check (root path : String) : CliM Unit := do
-  let some j ← readIr root path | return
-  if let some c ← loadSpecOf j then
-    let models ← match Ir.Load.models j with
-      | .ok ms => pure ms
-      | .error e => return ← invalidIr e
-    let mut ok := true
-    for name in models do
-      if (← loadNamedModel j name).isNone then ok := false
-    if ok then
-      c.spec.services.forM fun v => printLine .checkPassed [(.service, Json.str v.name)]
+def check (c : CheckedRoot) : CliM Unit :=
+  c.checked.spec.services.forM fun v => printLine .checkPassed [(.service, Json.str v.name)]
 
 end Tazuna.Cli

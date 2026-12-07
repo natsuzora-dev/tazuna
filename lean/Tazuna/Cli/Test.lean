@@ -117,8 +117,8 @@ def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services
       printLine (.test .changed) (at_ ++ [(.snapshot, Json.str (linePath path)), (.line, Json.num ((i + 1 : Nat) : Int)),
         (.expected, texts expected[i]?), (.actual, texts lines[i]?)])
 
-def test (root path : String) (update : Bool) : CliM Unit := do
-  let some c ← loadSpec root path | return
+def test (root : String) (update : Bool) (checked : CheckedRoot) : CliM Unit := do
+  let c := checked.checked
   if c.spec.services.all (·.scenarios.isEmpty) then
     return ← printLine (.usage .arguments)
       [(.message, Json.str s!"{root} lists no scenario, so test has nothing to compare")]
@@ -140,9 +140,8 @@ def readTrace (spec : SpecV) (text : String) : Except (Nat × TraceFileError) ((
     | .error e => throw (k, .notJson e)
   pure ⟨v, lines⟩
 
-def verify (root dir path : String) (model? : Option String) : CliM Unit := do
-  let some ir ← readIr root path | return
-  let some (cm, name) ← loadModel root ir model? | return
+def verify (root dir : String) (model? : Option String) (checked : CheckedRoot) : CliM Unit := do
+  let some (cm, name) ← checked.model root model? | return
   let c := cm.checked
   let files := (← System.FilePath.walkDir dir).toList.filter (·.extension == some "jsonl") |>.mergeSort
     fun a b => linePath a ≤ linePath b

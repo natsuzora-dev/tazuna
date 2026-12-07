@@ -58,32 +58,31 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
       [(.model, Json.str name), (.measure, Json.str measure.name), (.spent, Lean.toJson v),
         (.budget, Lean.toJson b.atMost)]
 
-def startRun (root path : String) (opts : Options) : CliM (Option Run) := do
+def startRun (root : String) (opts : Options) (c : CheckedRoot) : CliM (Option Run) := do
   let tally ← IO.mkRef ({} : Tally)
-  let some ir ← readIr root path | return none
-  let some (cm, name) ← loadModel root ir opts.model | return none
+  let some (cm, name) ← c.model root opts.model | return none
   let solver ← Solver.find tally
-  return some { cm, name, ir, opts, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
+  return some { cm, name, ir := c.ir, opts, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
 
 def endRun (r : Run) (p : Proven) (spent : Option ExploreSpent) (later : List StageOut) : CliM Unit := do
   let undecided := p.undecided + (later.flatMap (·.verdicts)).countP fun (_, _, k, _) => k matches .undecided _
   printBudgets r.name r.cm.model r.solver.tally spent undecided
   printFinals r.cm.checked.spec r.opts p (later.flatMap (·.verdicts))
 
-def prove (root path : String) (opts : Options) : CliM Unit := do
-  let some r ← startRun root path opts | return
+def prove (root : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
+  let some r ← startRun root opts c | return
   let some p ← proveStage r false | return
   endRun r p none []
 
-def explore (root dir path : String) (opts : Options) : CliM Unit := do
-  let some r ← startRun root path opts | return
+def explore (root dir : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
+  let some r ← startRun root opts c | return
   let some p ← proveStage r true | return
   if opts.only.isNone then clearTraces dir
   let some e ← exploreStage r dir p false | return
   endRun r p (some e.spent) [e.out]
 
-def search (root dir path : String) (opts : Options) : CliM Unit := do
-  let some r ← startRun root path opts | return
+def search (root dir : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
+  let some r ← startRun root opts c | return
   let some p ← proveStage r true | return
   if opts.only.isNone then clearTraces dir
   let some e ← exploreStage r dir p true | return
