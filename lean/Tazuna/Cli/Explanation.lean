@@ -151,10 +151,11 @@ where
   named : List String := [Trace.BadStep.Tag.unlisted.name, Trace.BadStep.Tag.otherType.name]
 
 def ProveKind.explanation : ProveKind → Explanation Basis
-  | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.line_proved, `Tazuna.Smt.resp_line_proved],
+  | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Cli.Answered.faultLine_proved, `Tazuna.Cli.Answered.respLine_proved],
     [req .service, req .target, req .only, stepSlot, req .assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
-    .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.resp_line_within, `Tazuna.Smt.commuteVerdict_within],
+    .theorems [`Tazuna.Cli.Answered.faultLine_within, `Tazuna.Cli.Answered.respLine_within,
+      `Tazuna.Cli.Answered.within_commute],
     [req .service, req .target, req .only, stepSlot, req .assumes, req .scope, widenedSlot]⟩
   | .violated => ⟨docOf% ProveKind.violated, initEvaluated,
     [req .service, req .target, req .only, req .state, req .rules]⟩
@@ -169,9 +170,9 @@ def ProveKind.explanation : ProveKind → Explanation Basis
       onTag .firstThenSecond target commute, onTag .secondThenFirst target commute,
       opt .trigger "for a response, unless the only part the step breaks is opensLate",
       onTag .breaks target [Cli.Target.Tag.response.name], onTag .differs target commute, req .assumes, widenedSlot]⟩
-  | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Smt.unshown_sound],
+  | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Cli.Answered.dead_sound],
     [req .service, req .target, req .only, req .assumes]⟩
-  | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, .theorems [`Tazuna.Smt.unshown_within],
+  | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, .theorems [`Tazuna.Cli.Answered.dead_within],
     [req .service, req .target, req .only, req .assumes, req .scope]⟩
 where
   initEvaluated : Basis := .definitional
@@ -236,12 +237,12 @@ the theorem that does so for that kind of target stands for the line; none where
 def Verdict.finalBasis (t : Cli.Target.Tag) (v : Verdict) : Option Basis :=
   let prove (n : Name) : Option Basis := some (.theorems [n, `Tazuna.Cli.finalKind_inconclusive])
   match v, t, v.lineBasis with
-  | .prove ⟨.proved, _⟩, .fault, _ => prove `Tazuna.Smt.faultVerdict_proved
-  | .prove ⟨.proved, _⟩, .response, _ => prove `Tazuna.Smt.responseVerdict_proved
+  | .prove ⟨.proved, _⟩, .fault, _ => prove `Tazuna.Cli.Answered.proves_fault
+  | .prove ⟨.proved, _⟩, .response, _ => prove `Tazuna.Cli.Answered.proves_response
   | .prove ⟨.proved, _⟩, _, _ => none
-  | .prove ⟨.withinBounds, _⟩, .fault, _ => prove `Tazuna.Smt.faultVerdict_within
-  | .prove ⟨.withinBounds, _⟩, .response, _ => prove `Tazuna.Smt.responseVerdict_within
-  | .prove ⟨.withinBounds, _⟩, .commute, _ => prove `Tazuna.Smt.commuteVerdict_within
+  | .prove ⟨.withinBounds, _⟩, .fault, _ => prove `Tazuna.Cli.Answered.within_fault
+  | .prove ⟨.withinBounds, _⟩, .response, _ => prove `Tazuna.Cli.Answered.within_response
+  | .prove ⟨.withinBounds, _⟩, .commute, _ => prove `Tazuna.Cli.Answered.within_commute
   | .prove ⟨.withinBounds, _⟩, _, _ => none
   | .prove _, _, .theorems ns => some (.theorems (ns ++ [`Tazuna.Cli.finalKind_inconclusive]))
   | _, _, .theorems ns => some (.theorems (ns ++ [`Tazuna.Cli.finalKind_isSome]))

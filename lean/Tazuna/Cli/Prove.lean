@@ -12,6 +12,7 @@ import Tazuna.Ir.Content
 import Tazuna.Smt.CommuteVerdict
 import Tazuna.Smt.ResponseVerdict
 import Tazuna.Semantics.FaultCover
+import Tazuna.Cli.ProveRead
 
 namespace Tazuna.Cli
 
@@ -144,10 +145,6 @@ def Item.service {α : Type} : Item α → String
   | .ready r => r.service
   | .skipped s _ _ | .ask s _ _ => s
 
-structure ShowsItem where
-  target : BehaviorTarget
-  asks : List (String × Thunk (Option TypedScript))
-
 @[reducible] def Target.Objects : Target → Type
   | .response _ => Nat
   | .commute .. => List (Ir.OwnKey × Ir.OwnKey)
@@ -157,20 +154,15 @@ structure Aimed where
   target : Target
   objects : target.Objects
 
-structure ServiceItems where
+structure ServiceItems (c : CheckedSpec) (sv : CheckedService c) where
   targets : List Aimed
   items : List (Item (Obligation (Except String Report)))
-  shows : List ShowsItem
   scope : List (LineField × Json)
   bare : Bool
-  kinds : Nat
-  gapKinds : List Nat
-  fits : Bool
   initHolds : Bool
   widened : List (Target × List OwnName)
-  /-- Each commute target with its places, each by its number and what it asks. -/
-  places : List (Target × List (Nat × CommuteAsk))
   firing : List Assumed
+  asked : ServiceAsked sv
 
 section
 variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
@@ -318,121 +310,173 @@ def gapItems (L : Layout) (report : LineAnswer → Report) (r : Unencodable) :
     Except String (List (Item (Obligation (Except String Report)))) :=
   (gapLine c.T L r).map fun gap => [.ready (report (.undecided ⟨.unencodable, by decide⟩ [gap]))]
 
-def serviceItems (sv : CheckedService c) (only : Target → Option String → Bool) : Except String ServiceItems := do
+theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ l} → β) (g : β → α)
+    (h : ∀ i x, g (f i x) = x.1) : (l.attach.mapIdx f).map g = l := by
+  apply List.ext_getElem (by simp)
+  intro i h1 h2
+  simp [List.getElem_mapIdx, h]
+
+/-- Each input kind's step and fault questions, in the kinds' order. -/
+def kindsOf (sv : CheckedService c) (only : Target → Option String → Bool) : List (KindAsked sv) :=
+  (proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)).attach.mapIdx fun k ⟨inp, hinp⟩ =>
+    let step := inp.step (answerStep (shapes sv.v)) sv.source
+    { inp, mem := hinp, index := k, step, place := inp.place (answerStep (shapes sv.v)) sv.source,
+      keeps := fun t => only t (some step.text),
+      ask := Sound.got (stepAsk sv.L c.P sv.v sv.senv sv.coded inp)
+        (stepAsk_ofService sv.mem sv.senv inp (proveInputs_sub hinp)),
+      qs := Sound.got (questions sv.L c.P sv.v sv.senv sv.coded inp)
+        (questions_ofService sv.mem sv.senv inp (proveInputs_sub hinp)) }
+
+theorem kindsOf_inputs (sv : CheckedService c) (only : Target → Option String → Bool) :
+    (kindsOf c sv only).map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v) :=
+  map_mapIdx_attach _ _ _ fun _ _ => rfl
+
+/-- Each response's questions at each input kind whose step encodes. -/
+def respsOf (sv : CheckedService c) (kas : List (KindAsked sv))
+    (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) : List (RespKinds sv) :=
+  sv.v.responses.attach.zipIdx.map fun (⟨resp, hr⟩, j) =>
+    { resp, mem := hr, index := j,
+      asks := kas.map fun ka =>
+        { inp := ka.inp, step := ka.step, place := ka.place, keeps := ka.keeps (.response resp.name),
+          qs := match ka.ask with
+            | .error _ => none
+            | .ok ⟨a, ha⟩ => some ((Sound.got (respQuestions sv.L sv.senv resp ka.inp a)
+                (respQuestions_ofService c sv.mem hr sv.senv ka.inp a)).map fun ⟨p, hp⟩ => ⟨p, a, ha, hp⟩) },
+      inputs := by rw [List.map_map]; exact hk }
+
+/-- Each commute place's questions, ordered by the two own kinds' names. -/
+def pairsOf (sv : CheckedService c) (only : Target → Option String → Bool) : List (PairAsked sv) :=
+  let owns := sv.L.ownsOf sv.v.event
+  let nameOf (k : Fin owns.length) : OwnName := ownName owns owns[k]
+  let pairText (ks : Fin owns.length × Fin owns.length) : String := ownPairKey (nameOf ks.1) (nameOf ks.2)
+  ((sv.L.commutePlaces sv.v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b))).zipIdx.map
+    fun (ks, place) =>
+      { k1 := ks.1, k2 := ks.2, place, first := nameOf ks.1, second := nameOf ks.2,
+        ask := sv.L.commuteAsk c.P sv.v sv.senv ks.1 ks.2, asks := rfl,
+        keeps := only (.commute (nameOf ks.1) (nameOf ks.2)) none,
+        qs := Sound.got (commuteQuestions sv.L c.P sv.v sv.senv sv.coded ks.1 ks.2)
+          (commuteQuestions_ofService sv.mem sv.senv ks.1 ks.2) }
+
+theorem mem_zipIdx_of_mem {α : Type} {l : List α} {x : α} (hx : x ∈ l) : ∃ i, (x, i) ∈ l.zipIdx := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hx
+  exact ⟨i, List.mem_iff_getElem.2 ⟨i, by simpa using hi, by simp⟩⟩
+
+theorem pairsOf_places (sv : CheckedService c) (only : Target → Option String → Bool) :
+    ∀ p ∈ sv.L.commutePlaces sv.v.event, ∃ pa ∈ pairsOf c sv only, (pa.k1, pa.k2) = p := by
+  intro p hp
+  unfold pairsOf
+  obtain ⟨i, hi⟩ := mem_zipIdx_of_mem (List.mem_mergeSort.2 hp)
+  exact ⟨_, List.mem_map_of_mem hi, rfl⟩
+
+abbrev StepAsked (sv : CheckedService c) : Type :=
+  (inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) × String × {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a}
+
+/-- Every kind's step ask, where every kind's step encodes. -/
+def asksAll {sv : CheckedService c} : (kas : List (KindAsked sv)) →
+    Option {xs : List (StepAsked c sv) // xs.map (·.1) = kas.map (·.inp)}
+  | [] => some ⟨[], rfl⟩
+  | ka :: rest => match ka.ask, asksAll rest with
+    | .ok a, some ⟨xs, h⟩ => some ⟨⟨ka.inp, ka.place, a⟩ :: xs, by simp [h]⟩
+    | _, _ => none
+
+/-- Each behavior target's dead questions, none where some kind's step does not encode. -/
+def showsOf (sv : CheckedService c) (only : Target → Option String → Bool) (behaviors : List BehaviorTarget)
+    (kas : List (KindAsked sv))
+    (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) : List (ShowsAsked sv) :=
+  match asksAll c kas with
+  | none => []
+  | some ⟨xs, h⟩ => behaviors.filterMap fun g =>
+    if hq : g.byQuery sv.v = false then if only (.behavior g) none then some ⟨g, hq, xs, h.trans hk⟩ else none
+    else none
+
+def serviceItems (sv : CheckedService c) (only : Target → Option String → Bool) : Except String (ServiceItems c sv) := do
   let v := sv.v
   let L := sv.L
-  let senv := sv.senv
-  let b := stateWidth v
-  let mut items : List (Item (Obligation (Except String Report))) := []
-  let mut named : List FaultTarget := []
-  let mut gapKinds : List Nat := []
   let rules := ruleNamesOf v
-  let an := answerStep (shapes v)
   let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets v rules)
-  let goals := behaviors.filter fun g => !g.byQuery v && only (.behavior g) none
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
-  let mut shows : List (BehaviorTarget × List (String × Thunk (Option TypedScript))) := goals.map (·, [])
-  -- A dead question rests on every input kind's step, so one kind without a step asks none.
-  let mut everyStep := initHolds
-  for (⟨inp, hinp⟩, k) in (proveInputs v (shapes v) senv.nT b).attach.zipIdx do
-    let step := inp.step an sv.source
-    let asked := Sound.get (stepAsk L c.P v senv sv.coded inp) (stepAsk_ofService sv.mem senv inp
-    (proveInputs_sub hinp))
-    match asked with
-    | .ok ⟨a, _⟩ =>
-      shows := shows.map fun (g, qs) => (g, qs ++ [(inp.place an sv.source, Thunk.mk fun _ => showsAsk L g c.P inp a)])
-    | .error _ => everyStep := false
-    if let .ok ⟨a, _⟩ := asked then
-      for ⟨resp, hr⟩ in v.responses.attach do
-        let g := Target.response resp.name
-        if only g (some step.text) then
-          match Sound.get (respQuestions L senv resp inp a) (respQuestions_ofService c sv.mem hr senv inp a) with
-          | .ok ⟨(bq, tq), _⟩ =>
-            items := items ++ [.ask v.name (some g) ⟨["bound", v.name, g.key, inp.place an sv.source], bq.script,
-                boundReport (.kind v.name k step (.responseBounds resp.name))⟩,
-              .ask v.name (some g) ⟨["response", v.name, g.key, inp.place an sv.source], tq.script,
-                respReport c v (c.checked v sv.mem) L senv sv.callerData resp k step inp⟩]
-          | .error r => items := items ++ (← gapItems c L (.kind v.name k step (.response resp.name)) r)
+  let kinds := kindsOf c sv only
+  let resps := respsOf c sv kinds (kindsOf_inputs c sv only)
+  let pairs := pairsOf c sv only
+  let mut items : List (Item (Obligation (Except String Report))) := []
+  for ka in kinds do
+    let k := ka.index
+    let step := ka.step
+    if ka.ask matches .ok _ then
+      for rk in resps do
+        let g := Target.response rk.resp.name
+        let some ra := rk.asks[k]? | throw s!"service {v.name}: response {rk.resp.name} has no questions at input kind {k}"
+        if ra.keeps then
+          match ra.qs with
+          | some (.ok ⟨(bq, tq), _⟩) =>
+            items := items ++ [.ask v.name (some g) ⟨ra.name "bound", bq.script,
+                boundReport (.kind v.name k step (.responseBounds rk.resp.name))⟩,
+              .ask v.name (some g) ⟨ra.name "response", tq.script,
+                respReport c v (c.checked v sv.mem) L sv.senv sv.callerData rk.resp k step ra.inp⟩]
+          | some (.error r) => items := items ++ (← gapItems c L (.kind v.name k step (.response rk.resp.name)) r)
+          | none => pure ()
         else items := items ++ [.skipped v.name k g]
-    match Sound.get (questions L c.P v senv sv.coded inp) (questions_ofService sv.mem senv inp (proveInputs_sub hinp)) with
-    | .error r =>
-      gapKinds := gapKinds ++ [k]
-      items := items ++ (← gapItems c L (.kind v.name k step .bounds) r)
-    | .ok ⟨(gs, qs), _⟩ =>
-      for g in gs do
-        unless named.contains g do named := named ++ [g]
+    match ka.qs with
+    | .error r => items := items ++ (← gapItems c L (.kind v.name k step .bounds) r)
+    | .ok ⟨(_, qs), _⟩ =>
       let kept := qs.filter fun q => match q.target with
-        | some g => only (.fault g) (some step.text)
+        | some g => ka.keeps (.fault g)
         | none => true
       items := items ++ kept.map (fun q =>
           if q.goalFalse then .ready (.kind v.name k step (.ofTarget q.target) .unsat)
-          else .ask v.name (q.target.map .fault) ⟨match q.target with
-            | some g => ["target", v.name, (Target.fault g).key, inp.place an sv.source]
-            | none => ["bound", v.name, "", inp.place an sv.source], q.script,
-            answerReport c v (c.checked v sv.mem) L senv sv.callerData k step q⟩) ++
+          else .ask v.name (q.target.map .fault) ⟨ka.name q.target, q.script,
+            answerReport c v (c.checked v sv.mem) L sv.senv sv.callerData k step q⟩) ++
         (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some (.fault g)).map
           (.skipped v.name k)
+  let named : List FaultTarget := kinds.foldl (fun acc ka => match ka.qs with
+    | .ok ⟨(gs, _), _⟩ => gs.foldl (fun acc g => if acc.contains g then acc else acc ++ [g]) acc
+    | .error _ => acc) []
   let owns := L.ownsOf v.event
   let exact := Layout.exactOwns v
-  let nameOf (k : Fin owns.length) : OwnName := ownName owns owns[k]
-  let pairText (ks : Fin owns.length × Fin owns.length) : String := ownPairKey (nameOf ks.1) (nameOf ks.2)
-  let sorted := ((L.commutePlaces v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b))).zipIdx
   -- Places whose two kinds have the same names are one target's: a line can tell them apart by nothing it prints.
-  let groups : List (OwnName × OwnName × List ((OwnPlace L v.event × OwnPlace L v.event) × Nat)) :=
-    (sorted.map fun ((k1, k2), _) => (nameOf k1, nameOf k2)).eraseDups.map fun (a, b) =>
-      (a, b, sorted.filter fun ((k1, k2), _) => nameOf k1 == a && nameOf k2 == b)
+  let groups : List (OwnName × OwnName × List (PairAsked sv)) :=
+    (pairs.map fun pa => (pa.first, pa.second)).eraseDups.map fun (a, b) =>
+      (a, b, pairs.filter fun pa => pa.first == a && pa.second == b)
   let mut commutes : List Aimed := []
   let mut widenedAt : List (Target × List OwnName) := []
-  let mut places : List (Target × List (Nat × CommuteAsk)) := []
   for (a, b, ps) in groups do
     let g := Target.commute a b
-    let widened := (ps.flatMap fun ((k1, k2), _) => [k1, k2].filterMap fun k =>
-      if exact.any (· == owns[k]) then none else some (nameOf k)).eraseDups
+    let widened := (ps.flatMap fun pa => [(pa.k1, pa.first), (pa.k2, pa.second)].filterMap fun (k, n) =>
+      if exact.any (· == owns[k]) then none else some n).eraseDups
     unless widened.isEmpty do widenedAt := widenedAt ++ [(g, widened)]
-    commutes := commutes ++ [⟨g, ps.map fun ((k1, k2), _) => (owns[k1], owns[k2])⟩]
-    let mut asks : List (Nat × CommuteAsk) := []
-    for ((k1, k2), place) in ps do
-      let ask := L.commuteAsk c.P v senv k1 k2
-      asks := asks ++ [(place, ask)]
-      let report := Report.commute v.name place a b
-      unless only g none do continue
-      if ask = .none then
+    commutes := commutes ++ [⟨g, ps.map fun pa => (owns[pa.k1], owns[pa.k2])⟩]
+    for pa in ps do
+      let report := Report.commute v.name pa.place a b
+      unless pa.keeps do continue
+      if pa.ask = .none then
         items := items ++ [.ready (report .target .unsat)]
         continue
-      let name (word : String) : List String := [word, v.name, g.key, s!"own {k1} {k2}"]
-      match (Sound.get (commuteQuestions L c.P v senv sv.coded k1 k2) (commuteQuestions_ofService sv.mem senv k1 k2)).map
-          (·.1) with
+      match pa.qs with
       | .error r => items := items ++ (← gapItems c L (report .target) r)
-      | .ok (bq, tq) =>
-        items := items ++ [.ask v.name (some g) ⟨name "bound", bq.script, boundReport (report .bounds)⟩,
-          if ask = .bound then .ready (report .target .unsat)
-          else .ask v.name (some g) ⟨name "target", tq.script, commuteReport c v L k1 k2 place a b⟩]
-    places := places ++ [(g, asks)]
+      | .ok ⟨(bq, tq), _⟩ =>
+        items := items ++ [.ask v.name (some g) ⟨pa.name "bound", bq.script, boundReport (report .bounds)⟩,
+          if pa.ask = .bound then .ready (report .target .unsat)
+          else .ask v.name (some g) ⟨pa.name "target", tq.script, commuteReport c v L pa.k1 pa.k2 pa.place a b⟩]
   let declared := faultTargetsOf v
   let faults := declared ++ named.filter (!declared.contains ·)
   let targets : List Aimed := behaviors.map (⟨.behavior ·, ()⟩) ++ faults.map (⟨.fault ·, ()⟩) ++
     v.responses.zipIdx.map (fun (r, j) => ⟨.response r.name, j⟩) ++ commutes ++
     (inputPairs v).map fun (a, b) => ⟨.pair a b, ()⟩
   let init := (initReports v (targets.map (·.target))).filter fun r => r.target?.all (only · (some "initial"))
-  let fits := inputsFit L v && initFits L v
-  let dead : List ShowsItem := if everyStep then shows.map fun (g, asks) => { target := g, asks } else []
   return {
     targets
     items := init.map .ready ++ if initHolds then items else []
-    shows := dead
     scope := writtenFields sv.b
     bare := L.types.all fun (t, _) => match t with
       | .table .. | .bag _ | .list _ => false
       | _ => true
-    kinds := (proveInputs (L := L) v (shapes v) senv.nT b).length
-    gapKinds
-    fits
     initHolds
     widened := widenedAt
-    places
-    firing := v.timerAssumptions }
+    firing := v.timerAssumptions
+    asked :=
+      { kinds, inputs := kindsOf_inputs c sv only, resps, pairs, places := pairsOf_places c sv only,
+        shows := if initHolds then showsOf c sv only behaviors kinds (kindsOf_inputs c sv only) else [] } }
 end
-
 
 def widenedField (widened : List (Target × List OwnName)) : Target → List (LineField × Json)
   | g@(.commute ..) => [(.widened, Json.arr (((widened.find? (·.1 == g)).toList.flatMap (·.2)).map (·.json)).toArray)]
@@ -444,41 +488,172 @@ def commuteLine (spec : SpecV) (m : RunModel) (s : String) (g : Target) (whole :
   (.service, Json.str s) :: targetFields spec s g ++ [assumesField (Step.Assumption.ofSteps.map .run)] ++
     widenedField widened g ++ [m.field whole]
 
-def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : Nat → Option (List (LineField × Json)))
-    (whole : List (LineField × Json))
-    (respLeft : String → Bool) (widened : List (Target × List OwnName)) (firing : List Assumed) (r : Report) :
-    Option (Kind × List (LineField × Json)) :=
-  let head (g : Target) := (.service, Json.str r.service) :: aimed g
-  match r with
-  | .initial _ rule none => some (.prove .notViolated, head (.fault (.invariant none rule)))
-  | .initial _ rule (some fields) => some (.prove .violated, head (.fault (.invariant none rule)) ++ fields)
+/-- The facts the theorem of an input kind's line on a target rests on: `line_proved` or `resp_line_proved` for a
+proved line, `line_within` or `resp_line_within` for one within the bounds. -/
+def Answered.LineBacked (r : Answered) (inp : SymInput r.sv.L r.sv.v (shapes r.sv.v) r.sv.senv.nT) :
+    KindQuestion → ProveKind → Prop
+  | .fault g, .proved => r.InitHolds ∧ initFits r.sv.L r.sv.v = true ∧ inputsFit r.sv.L r.sv.v = true ∧
+    (∀ i ∈ r.Kinds, BoundLine r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded False i) ∧
+    FaultLine r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded g False inp
+  | .fault g, .withinBounds => r.InitHolds ∧ ∀ F, F → FaultLine r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded g F inp
+  | .response n, .proved => r.InitHolds ∧ initFits r.sv.L r.sv.v = true ∧ inputsFit r.sv.L r.sv.v = true ∧
+    (∀ i ∈ r.Kinds, BoundLine r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded False i) ∧ inp ∈ r.Kinds ∧
+    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ RespLine r.sv.L r.c.P r.sv.senv r.sv.coded resp inp ∧
+      RespBoundUnsat r.sv.L r.c.P r.sv.senv r.sv.coded resp inp
+  | .response n, .withinBounds => r.InitHolds ∧ inp ∈ r.Kinds ∧
+    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ RespLine r.sv.L r.c.P r.sv.senv r.sv.coded resp inp
+  | _, _ => False
+
+section
+variable {r : Answered} {inp : SymInput r.sv.L r.sv.v (shapes r.sv.v) r.sv.senv.nT}
+
+theorem Answered.faultLine_proved {g : FaultTarget} (h : r.LineBacked inp (.fault g) .proved) (f : Fault)
+    (hf : g.covers f = true) (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is)
+    (hib : ∀ y ∈ is, r.sv.L.written.input y = true) :
+    Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1 ∧
+      ∀ x, r.sv.L.written.input x = true →
+        Covered r.sv.L r.c.P r.sv.v r.sv.senv inp ((run r.sv.v (Step.State.init r.sv.v) is).1.front x) x →
+        (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
+  let ⟨hinit, h0, hin, hb, hq⟩ := h
+  line_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv g f hf hinit h0 hin hb inp hq is
+    hvalid hib
+
+theorem Answered.faultLine_within {g : FaultTarget} (h : r.LineBacked inp (.fault g) .withinBounds) (f : Fault)
+    (hf : g.covers f = true) (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is)
+    (hsb : r.sv.L.written.state (run r.sv.v (Step.State.init r.sv.v) is).1 = true) (x : Input r.sv.v)
+    (hxb : r.sv.L.written.input x = true)
+    (hfit : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
+    (hcov : Covered r.sv.L r.c.P r.sv.v r.sv.senv inp ((run r.sv.v (Step.State.init r.sv.v) is).1.front x) x) :
+    (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
+  let ⟨hinit, hl⟩ := h
+  line_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv g f hf hinit is hvalid hsb x hxb
+    inp (hl _ hfit) hcov
+
+theorem Answered.respLine_proved {n : String} (h : r.LineBacked inp (.response n) .proved) :
+    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ is, Step.ValidRun (Step.State.init r.sv.v) is →
+      (∀ y ∈ is, r.sv.L.written.input y = true) →
+      Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1 ∧
+        ∀ x, r.sv.L.written.input x = true → inp.OfKind ((run r.sv.v (Step.State.init r.sv.v) is).1.front x) x →
+          resp.Keeps (instFitsAt r.sv.L.count r.sv.v.machines)
+            (fun tr => (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_data tr)).isSome)
+            (run r.sv.v (Step.State.init r.sv.v) is).1 x :=
+  let ⟨hinit, h0, hin, hb, hm, resp, hr, hn, hq, hrb⟩ := h
+  ⟨resp, hr, hn, fun is hvalid hib =>
+    resp_line_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hinit h0 hin hb inp hm hq
+      hrb is hvalid hib⟩
+
+theorem Answered.respLine_within {n : String} (h : r.LineBacked inp (.response n) .withinBounds) :
+    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ (is : List (Input r.sv.v)), Step.ValidRun (Step.State.init r.sv.v) is →
+      ∀ x, inp.OfKind ((run r.sv.v (Step.State.init r.sv.v) is).1.front x) x →
+      Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1 → r.sv.L.written.input x = true →
+      ((inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome ∨
+        step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x =
+          ⟨(run r.sv.v (Step.State.init r.sv.v) is).1, .halted (.refused .unmatched), [], []⟩) →
+      (StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨
+        BoundLine r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded False inp) →
+      ((∀ tr, (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_data tr)).isSome →
+        RespFits r.sv.L resp (run r.sv.v (Step.State.init r.sv.v) is).1 x tr) ∨
+        RespBoundUnsat r.sv.L r.c.P r.sv.senv r.sv.coded resp inp) →
+      resp.Keeps (instFitsAt r.sv.L.count r.sv.v.machines)
+        (fun tr => (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_data tr)).isSome)
+        (run r.sv.v (Step.State.init r.sv.v) is).1 x :=
+  let ⟨hinit, hm, resp, hr, hn, hq⟩ := h
+  ⟨resp, hr, hn, fun is hvalid x hk hW hxb hx hfit hrf =>
+    resp_line_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hinit is hvalid x inp hm hq
+      hk hW hxb hx hfit hrf⟩
+
+end
+
+/-- An input kind's line on a fault or response target, with the facts its theorem rests on. -/
+structure KindLine (r : Answered) (q : KindQuestion) where
+  inp : SymInput r.sv.L r.sv.v (shapes r.sv.v) r.sv.senv.nT
+  step : InputStep
+  kind : ProveKind
+  backed : r.Trusted → r.LineBacked inp q kind
+
+/-- The kind's line on the fault target, where each of its questions about the target is unsat: proved where every
+kind's step stays within the bounds and the initial state is within them, else within the bounds. -/
+def faultLine (r : Answered) (hi : r.InitHolds) {ka : KindAsked r.sv} (hka : ka ∈ r.asked.kinds) (g : FaultTarget) :
+    Option (KindLine r (.fault g)) :=
+  if hg : ka.targetUnsat r.ans g then
+    if hb : r.asked.boundsUnsat r.ans = true ∧ r.fits = true then
+      some ⟨ka.inp, ka.step, .proved, fun t =>
+        have hf : initFits r.sv.L r.sv.v = true ∧ inputsFit r.sv.L r.sv.v = true := by
+          have := hb.2; simp only [Answered.fits, Bool.and_eq_true] at this; exact ⟨this.2, this.1⟩
+        ⟨hi, hf.1, hf.2, r.asked.boundLines t hb.1 False,
+          KindAsked.faultLine (t.1 ka hka) hg fun _ _ _ => r.asked.boundLines t hb.1 False ka.inp
+            (r.asked.inputs ▸ List.mem_map_of_mem (f := (·.inp)) hka)⟩⟩
+    else some ⟨ka.inp, ka.step, .withinBounds, fun t =>
+      ⟨hi, fun _ hF => KindAsked.faultLine (t.1 ka hka) hg fun _ _ hq => KindAsked.boundFits hq hF⟩⟩
+  else none
+
+/-- Whether some kind's step, tracking the response's waiting trigger, may go past the bounds, or a question about
+the response has no answer. -/
+def RespKinds.left {c : CheckedSpec} {sv : CheckedService c} (ans : List String → Option Status) (rk : RespKinds sv) :
+    Bool :=
+  rk.asks.any fun ra => let st := ra.status ans; st.bound == .sat || st.bound == .undecided || st.target == .undecided
+
+/-- The kind's line on the response, where its target question is unsat: proved where every kind's step stays within
+the bounds, the initial state is within them and so does this kind's step tracking the trigger, else within them. -/
+def respLine (r : Answered) (hi : r.InitHolds) {rk : RespKinds r.sv} (hrk : rk ∈ r.asked.resps)
+    {ra : RespAsked rk.resp} (hra : ra ∈ rk.asks) : Option (KindLine r (.response rk.resp.name)) :=
+  have hm : ra.inp ∈ r.Kinds := by
+    rw [Answered.Kinds, ← rk.inputs]; exact List.mem_map_of_mem (f := (·.inp)) hra
+  if ht : (ra.status r.ans).target = .unsat then
+    if hb : r.asked.boundsUnsat r.ans = true ∧ r.fits = true ∧ rk.left r.ans = false ∧
+        (ra.status r.ans).bound = .unsat then
+      some ⟨ra.inp, ra.step, .proved, fun t =>
+        have hf : initFits r.sv.L r.sv.v = true ∧ inputsFit r.sv.L r.sv.v = true := by
+          have := hb.2.1; simp only [Answered.fits, Bool.and_eq_true] at this; exact ⟨this.2, this.1⟩
+        have hr := RespAsked.reads (t.2.1 rk hrk ra hra)
+        ⟨hi, hf.1, hf.2, r.asked.boundLines t hb.1 False, hm, rk.resp, rk.mem, rfl, hr.1 ht, hr.2 hb.2.2.2⟩⟩
+    else some ⟨ra.inp, ra.step, .withinBounds, fun t =>
+      ⟨hi, hm, rk.resp, rk.mem, rfl, (RespAsked.reads (t.2.1 rk hrk ra hra)).1 ht⟩⟩
+  else none
+
+def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (r : Answered)
+    (kindLine : Nat → (q : KindQuestion) → Option (KindLine r q)) (whole : List (LineField × Json))
+    (widened : List (Target × List OwnName)) (firing : List Assumed) (rep : Report) :
+    Except String (Option (Kind × List (LineField × Json))) :=
+  let head (g : Target) (step : Option String) := (.service, Json.str rep.service) :: aimed g step
+  match rep with
+  | .initial _ rule none => .ok (some (.prove .notViolated, head (.fault (.invariant none rule)) rep.stepText?))
+  | .initial _ rule (some fields) =>
+    .ok (some (.prove .violated, head (.fault (.invariant none rule)) rep.stepText? ++ fields))
   | .kind _ k step q answer =>
-    let stepped (g : Target) := head g ++ [(.step, step.json), assumes g]
+    let stepped (g : Target) (step : InputStep) := head g (some step.text) ++ [(.step, step.json), assumes g]
     match q, answer with
-    | _, .undecided kind fields => some (undecided kind q.line q.target? ((.step, step.json) :: fields))
-    | .bounds, _ | .responseBounds _, _ => none
-    | .fault g, .unsat => some (bounded (past k) (stepped (.fault g)))
-    | .response n, .unsat => some (bounded (if respLeft n then some whole else past k) (stepped (.response n)))
-    | .fault g, .model fields => some (.prove .unproved, stepped (.fault g) ++ fields)
-    | .response n, .model fields => some (.prove .unproved, stepped (.response n) ++ fields)
+    | _, .undecided kind fields => .ok (some (undecided kind q.line q.target? ((.step, step.json) :: fields)))
+    | .bounds, _ | .responseBounds _, _ => .ok none
+    | .fault g, .unsat => backed k (.fault g) (Target.fault g) stepped
+    | .response n, .unsat => backed k (.response n) (Target.response n) stepped
+    | .fault g, .model fields => .ok (some (.prove .unproved, stepped (.fault g) step ++ fields))
+    | .response n, .model fields => .ok (some (.prove .unproved, stepped (.response n) step ++ fields))
   | .commute _ _ a b q answer =>
     let g := Target.commute a b
     match q, answer with
-    | _, .undecided kind fields => some (undecided kind q.line (some g) fields)
+    | _, .undecided kind fields => .ok (some (undecided kind q.line (some g) fields))
     -- A place's unsat target question proves nothing alone: `commuteVerdict_within` rests on every place, so the
     -- target's one line comes from `commuteLine`.
-    | .bounds, _ | .target, .unsat => none
-    | .target, .model fields => some (.prove .unproved, head g ++ fields ++ [assumes g] ++ widenedField widened g)
+    | .bounds, _ | .target, .unsat => .ok none
+    | .target, .model fields =>
+      .ok (some (.prove .unproved, head g none ++ fields ++ [assumes g] ++ widenedField widened g))
 where
-  aimed (g : Target) : List (LineField × Json) :=
-    [targetField spec r.service g, (.only, Json.str (lineKey r.service g r.stepText?))]
-  bounded : Option (List (LineField × Json)) → List (LineField × Json) → Kind × List (LineField × Json)
-    | none, fields => (.prove .proved, fields)
-    | some bs, fields => (.prove .withinBounds, fields ++ [m.field bs])
+  aimed (g : Target) (step : Option String) : List (LineField × Json) :=
+    [targetField spec rep.service g, (.only, Json.str (lineKey rep.service g step))]
+  backed (k : Nat) (q : KindQuestion) (g : Target) (stepped : Target → InputStep → List (LineField × Json)) :
+      Except String (Option (Kind × List (LineField × Json))) :=
+    match kindLine k q with
+    | some l => match l.kind with
+      | .proved => .ok (some (.prove .proved, stepped g l.step))
+      | .withinBounds => .ok (some (.prove .withinBounds, stepped g l.step ++ [m.field whole]))
+      | _ => .error s!"service {rep.service}, {g.key}: an input kind's line is neither proved nor within the bounds"
+    | none => .error s!"service {rep.service}, {g.key}: an unsat answer at input kind {k} reads as no line"
   undecided (k : UndecidedVerdict) (q : LineQuestion) (g? : Option Target) (fields : List (LineField × Json)) :
       Kind × List (LineField × Json) :=
-    (.undecided k.1, m.undecided (.undecided k.1) ([(.service, Json.str r.service), (.stage, Json.str Stage.prove.ctorName),
-      (.question, Json.str q.ctorName)] ++ g?.toList.flatMap aimed ++ fields ++ g?.toList.flatMap (widenedField widened)))
+    (.undecided k.1, m.undecided (.undecided k.1) ([(.service, Json.str rep.service),
+      (.stage, Json.str Stage.prove.ctorName), (.question, Json.str q.ctorName)] ++
+      g?.toList.flatMap (aimed · rep.stepText?) ++ fields ++ g?.toList.flatMap (widenedField widened)))
   assumes (g : Target) : LineField × Json :=
     assumesField <| match g with
       | .commute .. => Step.Assumption.ofSteps.map .run
@@ -516,28 +691,30 @@ private def sampleTarget : Target.Tag → Target
     (Tazuna.Verdict.finalBasis t (.prove ⟨.withinBounds, by decide⟩)).isSome == (sampleTarget t).stepped
 end
 
-/-- prove's verdict on the target `t`: each kind says which targets it can be of. -/
+/-- prove's verdict on the target `t`: each kind says which targets it can be of, and a verdict a theorem gives
+carries what prove read and the facts that theorem rests on, given that the answers it read are Z3's. -/
 inductive ProveVerdict (t : Target) where
-  | proved (h : t.settles = true)
-  | withinBounds (h : t.stepped = true)
+  | proved (h : t.settles = true) (r : Answered) (backed : r.Trusted → r.Proves t)
+  | withinBounds (h : t.stepped = true) (r : Answered) (backed : r.Trusted → r.ProvesWithin t)
   | violated (h : (t matches .fault _) = true)
   | unproved (h : t.stepped = true)
   | undecided (h : t.stepped = true) (k : UndecidedVerdict)
-  | unreachable (h : (t matches .behavior _) = true)
-  | unreachableWithinBounds (h : (t matches .behavior _) = true)
+  | unreachable (h : (t matches .behavior _) = true) (r : Answered) (backed : r.Trusted → r.ShowsDead t)
+  | unreachableWithinBounds (h : (t matches .behavior _) = true) (r : Answered)
+    (backed : r.Trusted → r.ShowsDeadWithin t)
 
 def ProveVerdict.verdict {t : Target} : ProveVerdict t → Verdict
-  | .proved _ => .prove ⟨.proved, by decide⟩
-  | .withinBounds _ => .prove ⟨.withinBounds, by decide⟩
+  | .proved .. => .prove ⟨.proved, by decide⟩
+  | .withinBounds .. => .prove ⟨.withinBounds, by decide⟩
   | .violated _ => .prove ⟨.violated, by decide⟩
   | .unproved _ => .prove ⟨.unproved, by decide⟩
   | .undecided _ k => .undecided k
-  | .unreachable _ => .prove ⟨.unreachable, by decide⟩
-  | .unreachableWithinBounds _ => .prove ⟨.unreachableWithinBounds, by decide⟩
+  | .unreachable .. => .prove ⟨.unreachable, by decide⟩
+  | .unreachableWithinBounds .. => .prove ⟨.unreachableWithinBounds, by decide⟩
 
 def Target.route : (t : Target) → Option (ProveVerdict t) → Route
-  | _, some (.proved _) | _, some (.violated _) | _, some (.unreachable _) => .prove
-  | .fault _, some (.withinBounds _) | .behavior _, some (.unreachableWithinBounds _) => .explore
+  | _, some (.proved ..) | _, some (.violated _) | _, some (.unreachable ..) => .prove
+  | .fault _, some (.withinBounds ..) | .behavior _, some (.unreachableWithinBounds ..) => .explore
   | .fault _, _ | .behavior _, _ => .search
   | .response _, _ | .commute .., _ | .pair .., _ => .explore
 
@@ -563,16 +740,20 @@ structure Proven where
   inputs : List String
   cache : System.FilePath
 
+def Report.status? : Report → Option Status
+  | .kind _ _ _ _ a | .commute _ _ _ _ _ a => some a.status
+  | .initial .. => none
+
 def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
   let { cm, opts, solver, .. } := r
   let c := cm.checked
   let rm := r.rm
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let z3 ← IO.asTask (prio := .dedicated) solver.digest
-  let mut scopes : List (String × ServiceItems) := []
+  let mut scopes : List ((sv : CheckedService c) × ServiceItems c sv) := []
   for sv in cm.services do
     match serviceItems c sv (opts.keeps sv.v.name) with
-    | .ok r => scopes := scopes ++ [(sv.v.name, r)]
+    | .ok r => scopes := scopes ++ [⟨sv, r⟩]
     | .error m => return ← stop m
   if let some kept := opts.only then
     let asks : Item (Obligation (Except String Report)) → Bool
@@ -582,10 +763,11 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let judged (s : String) (t : Target) : Bool := match t with
       | .pair .. => explores && opts.keeps s t none
       | _ => opts.keeps s t none
-    unless scopes.any fun (s, sc) => !sc.shows.isEmpty || sc.items.any asks || sc.targets.any (judged s ·.target) do
-      let names := scopes.flatMap fun (s, sc) =>
+    unless scopes.any fun ⟨sv, sc⟩ => !sc.asked.shows.isEmpty || sc.items.any asks ||
+        sc.targets.any (judged sv.v.name ·.target) do
+      let names := scopes.flatMap fun ⟨sv, sc⟩ =>
         ((sc.targets.map (·.target)).filter fun t => match t with | .pair .. => false | _ => true).map fun t =>
-          lineKey s t none
+          lineKey sv.v.name t none
       let such := match names with
         | n :: _ => s!", such as {n}"
         | [] => ""
@@ -596,20 +778,21 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
   let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex c.program.canonical.toUTF8]
   let mut names : Std.HashSet (List String) := {}
   let mut questions : Array Job := #[]
-  let mut placed : Array (Item (IO.Ref (Option (Except String Report)))) := #[]
+  let mut placed : Array (Item (List String × IO.Ref (Option (Except String Report)))) := #[]
   let mut deads : Array (String × BehaviorTarget × IO.Ref (Option (Except String Bool))) := #[]
-  for (s, sc) in scopes do
-    for it in sc.shows do
+  for ⟨sv, sc⟩ in scopes do
+    let s := sv.v.name
+    for sh in sc.asked.shows do
       let mut asks := []
-      for (step, q) in it.asks do
-        let name := ["shows", s, (Target.behavior it.target).key, step]
+      for ⟨inp, step, a⟩ in sh.asks do
+        let name := ["shows", s, (Target.behavior sh.target).key, step]
         if names.contains name then return ← stop s!"two questions are named {name}"
         names := names.insert name
-        asks := asks ++ [(name, q)]
+        asks := asks ++ [(name, Thunk.mk fun _ => showsAsk sv.L sh.target c.P inp a.1)]
       let (j, r) ← Job.of (allUnsat solver cache inputs asks)
       questions := questions.push j
-      deads := deads.push (s, it.target, r)
-  for (_, sc) in scopes do
+      deads := deads.push (s, sh.target, r)
+  for ⟨_, sc⟩ in scopes do
     for it in sc.items do
       match it with
       | .ready r => placed := placed.push (.ready r)
@@ -619,160 +802,164 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         names := names.insert o.name
         let (j, r) ← Job.of do pure (o.read (← solver.ask cache (directKey inputs o.name) o.script))
         questions := questions.push j
-        placed := placed.push (.ask s g r)
+        placed := placed.push (.ask s g (o.name, r))
   runAll solver opts.jobs questions
   let stopped? ← solver.stopped
   let mut cut : List String := []
   for p in placed do
-    if let .ask s _ r := p then
+    if let .ask s _ (_, r) := p then
       if (← r.get).isNone && stopped? && !cut.contains s then cut := cut ++ [s]
   for (s, _, r) in deads do
     if (← r.get).isNone && stopped? && !cut.contains s then cut := cut ++ [s]
   let mut reports : List Report := []
-  let mut skipped : List (String × Nat × Target) := []
+  let mut answered : Std.HashMap (List String) Report := {}
   for p in placed do
     if cut.contains p.service then continue
     match p with
     | .ready r => reports := reports ++ [r]
-    | .skipped s k g => skipped := skipped ++ [(s, k, g)]
-    | .ask _ _ r =>
+    | .skipped .. => pure ()
+    | .ask _ _ (n, r) =>
       match ← r.get with
-      | some (.ok r) => reports := reports ++ [r]
+      | some (.ok r) =>
+        reports := reports ++ [r]
+        answered := answered.insert n r
       | some (.error m) => return ← stop m
       | none => return ← stop "a question's job never ran"
+  -- Whether each dead target's questions were all unsat.
+  let mut deadOf : List (String × BehaviorTarget × Bool) := []
+  for (s, g, r) in deads do
+    if cut.contains s then continue
+    match ← r.get with
+    | some (.ok d) => deadOf := deadOf ++ [(s, g, d)]
+    | some (.error m) => return ← stop m
+    | none => return ← stop "a question's job never ran"
   if let some (s, at_) := reports.findSome? (fun r => match r with
       | .kind s _ step .bounds (.model _) | .kind s _ step (.responseBounds _) (.model _) =>
-        if (scopes.find? (·.1 == s)).any (·.2.bare) then some (s, step.text) else none
+        if (scopes.find? (·.1.v.name == s)).any (·.2.bare) then some (s, step.text) else none
       | .commute s _ a b .bounds (.model _) =>
-        if (scopes.find? (·.1 == s)).any (·.2.bare) then some (s, (Target.commute a b).key) else none
+        if (scopes.find? (·.1.v.name == s)).any (·.2.bare) then some (s, (Target.commute a b).key) else none
       | _ => none) then
     return ← stop s!"service {s}, {at_}: a step left the bounds of a layout with no collection"
-  let mut judged : List (String × ServiceItems × List Proved × (Bool → Option (List (LineField × Json))) × Bool) := []
-  for (s, sc) in scopes do
+  let ans (n : List String) : Option Status := (answered[n]?).bind Report.status?
+  let mut judged : List (String × Answered × List Assumed × List (LineField × Json) × List Proved) := []
+  for ⟨sv, sc⟩ in scopes do
+    let s := sv.v.name
     if cut.contains s then continue
+    let sa := sc.asked
+    let ar : Answered :=
+      ⟨sv, sa, ans, fun g => (deadOf.find? fun (s', g', _) => s' == s && g' == g).any (·.2.2)⟩
     let rs := reports.filter (·.service == s)
-    let skips := (skipped.filter (·.1 == s)).map (·.2)
-    let left (at? : Nat → Bool) : Bool := rs.any fun
-      | .kind _ k _ .bounds (.model _) | .kind _ k _ .bounds (.undecided ..) => at? k
-      | _ => false
-    let reach (here : Bool) : Option (List (LineField × Json)) := runScope (here || left fun _ => true) sc.fits sc.scope
-    let past (k : Nat) : Option (List (LineField × Json)) := reach (left (· == k))
-    -- What the input kind `k`'s questions came to.
-    let atKind (k : Nat) : List (KindQuestion × Status) := rs.filterMap fun
-      | .kind _ k' _ q a => if k' == k then some (q, a.status) else none
-      | _ => none
-    let kindStatus (k : Nat) : Option KindStatus :=
-      if sc.gapKinds.contains k then none
-      else
-        let bound := match (atKind k).lookup .bounds with
-          | some st => st
-          | none => .skipped
-        let about := (atKind k).filterMap (fun (q, st) => match q with
-            | .fault g => some (g, st)
-            | _ => none) ++
-          skips.filterMap fun (k', t) => match t with
-            | .fault g => if k' == k then some (g, .skipped) else none
-            | _ => none
-        some { bound, about }
-    let statuses := (List.range sc.kinds).map kindStatus
-    let boundOpen := rs.any fun
-      | .kind _ _ _ .bounds (.undecided ..) => true
-      | _ => false
+    let ks := (sa.statuses ans).map (·.2)
     let undecidedOf (r : Report) : Option UndecidedVerdict := match r with
       | .kind _ _ _ _ (.undecided k _) | .commute _ _ _ _ _ (.undecided k _) => some k
       | _ => none
     -- The first undecided kind among the target's questions and the kinds' bound questions.
     let firstUndecided (about : Report → Bool) : Option UndecidedVerdict := rs.findSome? fun r =>
       if about r || r matches .kind _ _ _ .bounds _ then undecidedOf r else none
-    let respLeft (n : String) : Bool := rs.any fun
-      | .kind _ _ _ (.responseBounds n') (.model _) => n' == n
-      | r => r.target? == some (.response n) && (undecidedOf r).isSome
-    let respStatus (n : String) (k : Nat) : RespStatus :=
-      let mine := (atKind k).filter fun (q, _) => q.target? == some (.response n)
-      let undecided := mine.any (·.2 == .undecided)
-      let statusOf (q : KindQuestion) : Status := match mine.lookup q with
-        | some st => st
-        | none => if undecided then .undecided else .skipped
-      if sc.gapKinds.contains k then ⟨.undecided, .undecided⟩
-      else if skips.any fun (k', t) => t == .response n && k' == k then ⟨.skipped, .skipped⟩
-      else ⟨statusOf (.responseBounds n), statusOf (.response n)⟩
-    let pairStatus (place : Nat) (ask : CommuteAsk) : PairStatus :=
-      let statusOf (q : CommuteQuestion) : Status := match rs.findSome? fun
-          | .commute _ p _ _ q' a => if p == place && q' == q then some a.status else none
-          | _ => none with
-        | some st => st
-        | none => .skipped
-      if ask = .none then .unasked else .asked (statusOf .bounds) (statusOf .target)
-    let pairs := sc.places.map fun (t, ps) => (t, ps.map fun (p, ask) => pairStatus p ask)
-    let commutes := pairs.map fun (t, mine) => (t, commuteVerdict mine (pairs.flatMap (·.2)) statuses)
-    let verdict : (t : Target) → Option (ProveVerdict t)
-      | .fault g =>
-        if rs.any (fun | .initial _ rule (some _) => g == .invariant none rule | _ => false) then some (.violated rfl)
-        else if !sc.initHolds then none
-        else match faultVerdict g sc.fits statuses with
-          | .proved => some (.proved rfl)
-          | .withinBounds => some (.withinBounds rfl)
+    let verdict : (t : Target) → Option (ProveVerdict t) := fun t =>
+      if rs.any (fun | .initial _ rule (some _) => t == .fault (.invariant none rule) | _ => false) then
+        match t with
+        | .fault _ => some (.violated rfl)
+        | _ => none
+      else if hi : (Step.invariants (Step.State.init sv.v)).isEmpty then
+        have hinit : ar.InitHolds := List.isEmpty_iff.1 hi
+        match t with
+        | .fault g =>
+          match h : faultVerdict g ar.fits ((sa.statuses ans).map (·.2)) with
+          | .proved => some (.proved rfl ar fun t => ⟨hinit, _, sa.read t, h⟩)
+          | .withinBounds => some (.withinBounds rfl ar fun t => ⟨hinit, _, _, sa.read t, h⟩)
           | .unproved => some (.unproved rfl)
           | .skipped => none
           | .undecided => (firstUndecided (·.target? == some (.fault g))).map (.undecided rfl)
-      | .response n =>
-        if !sc.initHolds then none
-        else match responseVerdict ((List.range sc.kinds).map (respStatus n)) sc.fits statuses with
-          | .proved => some (.proved rfl)
-          | .withinBounds => some (.withinBounds rfl)
-          | .unproved => some (.unproved rfl)
-          | .skipped => none
-          | .undecided => (firstUndecided (·.target? == some (.response n))).map (.undecided rfl)
-      | .commute a b =>
-        if !sc.initHolds then none
-        else (commutes.lookup (.commute a b)).bind fun
-          | .withinBounds => some (.withinBounds rfl)
-          | .unproved => some (.unproved rfl)
-          | .undecided => (firstUndecided (· matches .commute ..)).map (.undecided rfl)
-          | .skipped | .othersUnproved => none
-      | .behavior _ | .pair .. => none
+        | .response n =>
+          match hf : sa.resps.attach.find? (·.1.resp.name == n) with
+          | none => none
+          | some ⟨rk, hrk⟩ =>
+            have hn : rk.resp.name = n := by simpa using List.find?_some hf
+            let rsl := rk.asks.map fun ra => (ra.inp, ra.status ans)
+            match h : responseVerdict (rsl.map (·.2)) ar.fits ((sa.statuses ans).map (·.2)) with
+            | .proved => some (.proved rfl ar fun t =>
+              ⟨hinit, rk.resp, rk.mem, hn, _, _, sa.read t, RespKinds.read t hrk, h⟩)
+            | .withinBounds => some (.withinBounds rfl ar fun t =>
+              ⟨hinit, rk.resp, rk.mem, hn, _, _, _, sa.read t, RespKinds.read t hrk, h⟩)
+            | .unproved => some (.unproved rfl)
+            | .skipped => none
+            | .undecided => (firstUndecided (·.target? == some (.response n))).map (.undecided rfl)
+        | .commute a b =>
+          let mine := (sa.pairs.filter fun pa => pa.first == a && pa.second == b).map (·.status ans)
+          let ps := sa.pairs.map fun pa => ((pa.k1, pa.k2), pa.status ans)
+          if mine.isEmpty then none
+          else match h : commuteVerdict mine (ps.map (·.2)) ((sa.statuses ans).map (·.2)) with
+            | .withinBounds => some (.withinBounds rfl ar fun t => ⟨hinit, mine, ps, _, sa.pairsRead t, sa.read t, h⟩)
+            | .unproved => some (.unproved rfl)
+            | .undecided => (firstUndecided (· matches .commute ..)).map (.undecided rfl)
+            | .skipped | .othersUnproved => none
+        | .behavior _ | .pair .. => none
+      else none
     let proveds := sc.targets.map fun a =>
       ({ toAimed := a, verdict := verdict a.target } : Proved)
     let unproved := (proveds.filter fun p => match p.verdict with
-      | some (.proved _) | some (.withinBounds _) => false
+      | some (.proved ..) | some (.withinBounds ..) => false
       | _ => true).map (·.target)
+    let kindLine (k : Nat) : (q : KindQuestion) → Option (KindLine ar q) := fun q =>
+      if hi : (Step.invariants (Step.State.init sv.v)).isEmpty then
+        have hinit : ar.InitHolds := List.isEmpty_iff.1 hi
+        match q with
+        | .fault g => match sa.kinds.attach[k]? with
+          | some ⟨_, hka⟩ => faultLine ar hinit hka g
+          | none => none
+        | .response n => match hf : sa.resps.attach.find? (·.1.resp.name == n) with
+          | some ⟨rk, hrk⟩ =>
+            have hn : rk.resp.name = n := by simpa using List.find?_some hf
+            match rk.asks.attach[k]? with
+            | some ⟨_, hra⟩ => hn ▸ respLine ar hinit hrk hra
+            | none => none
+          | none => none
+        | _ => none
+      else none
     for r in rs do
-      if let some (kind, fields) := lineOf c.spec rm unproved past sc.scope respLeft sc.widened sc.firing r then
-        printLine kind fields
+      match lineOf c.spec rm unproved ar kindLine sc.scope sc.widened sc.firing r with
+      | .ok (some (kind, fields)) => printLine kind fields
+      | .ok none => pure ()
+      | .error m => return ← stop m
     for p in proveds do
-      if p.target matches .commute .. && p.verdict matches some (.withinBounds _) then
+      if p.target matches .commute .. && p.verdict matches some (.withinBounds ..) then
         printLine (.prove .withinBounds) (commuteLine c.spec rm s p.target sc.scope sc.widened)
-    judged := judged ++ [(s, sc, proveds, reach, boundOpen)]
-  -- Each dead behavior target, and whether only within the bounds.
-  let mut dead : List (String × BehaviorTarget × Bool) := []
-  for (s, g, r) in deads do
-    if cut.contains s then continue
-    let isDead ← match ← r.get with
-      | some (.ok d) => pure d
-      | some (.error m) => return ← stop m
-      | none => return ← stop "a question's job never ran"
-    let some (_, sc, _, reach, boundOpen) := judged.find? (·.1 == s)
+    judged := judged ++ [(s, ar, sc.firing, sc.scope, proveds)]
+  -- Each dead behavior target's verdict, where its dead questions were all unsat and no bound question is open.
+  let mut dead : List (String × (g : BehaviorTarget) × ProveVerdict (.behavior g)) := []
+  for (s, g, _) in deadOf do
+    let some (_, ar, firing, scope, _) := judged.find? (·.1 == s)
       | return ← stop s!"service {s} has dead questions and no scope"
-    if isDead && !boundOpen then
-      let fields := (.service, Json.str s) :: targetFields c.spec s (.behavior g) ++ [
-        assumesField (Step.Assumption.ofRuns.map .run ++ sc.firing)]
-      match reach false with
-      | none =>
+    let some ⟨sh, hsh⟩ := ar.asked.shows.attach.find? (·.1.target == g)
+      | return ← stop s!"service {s}: dead questions of {(Target.behavior g).key} that it never asked"
+    let boundOpen := ar.asked.kinds.any fun ka => (ka.kindStatus ar.ans).any (·.bound == .undecided)
+    if hd : ar.dead sh.target = true ∧ boundOpen = false then
+      let some ⟨_, hinit⟩ := (if hi : (Step.invariants (Step.State.init ar.sv.v)).isEmpty then
+          some ⟨(), List.isEmpty_iff.1 hi⟩ else none : Option {_u : Unit // ar.InitHolds})
+        | return ← stop s!"service {s} asked dead questions from an initial state that breaks an invariant"
+      let fields := (.service, Json.str s) :: targetFields c.spec s (.behavior sh.target) ++ [
+        assumesField (Step.Assumption.ofRuns.map .run ++ firing)]
+      if hb : ar.asked.boundsUnsat ar.ans = true ∧ ar.fits = true then
+        have hf : initFits ar.sv.L ar.sv.v = true ∧ inputsFit ar.sv.L ar.sv.v = true := by
+          have := hb.2; simp only [Answered.fits, Bool.and_eq_true] at this; exact ⟨this.2, this.1⟩
         printLine (.prove .unreachable) fields
-        dead := dead ++ [(s, g, false)]
-      | some bs =>
-        printLine (.prove .unreachableWithinBounds) (fields ++ [rm.field bs])
-        dead := dead ++ [(s, g, true)]
-  let services := judged.map fun (s, _, proveds, _, _) => (s, proveds.map fun p => match p with
-    | ⟨⟨.behavior g, objects⟩, _⟩ => match dead.find? fun (s', g', _) => s' == s && g' == g with
-      | some (_, _, within) =>
-        ⟨⟨.behavior g, objects⟩, some (if within then .unreachableWithinBounds rfl else .unreachable rfl)⟩
+        dead := dead ++ [(s, ⟨sh.target, .unreachable rfl ar fun t =>
+          ⟨hinit, sh.byQuery, hf.1, hf.2, sh.showsLine (t.2.2.2 sh hsh) hd.1 (ar.asked.boundLines t hb.1 False)⟩⟩)]
+      else
+        printLine (.prove .unreachableWithinBounds) (fields ++ [rm.field scope])
+        dead := dead ++ [(s, ⟨sh.target, .unreachableWithinBounds rfl ar fun t =>
+          ⟨hinit, sh.byQuery, fun _ hF => sh.showsLine (t.2.2.2 sh hsh) hd.1 (sh.boundFits hF)⟩⟩)]
+  let services := judged.map fun (s, _, _, _, proveds) => (s, proveds.map fun p => match p with
+    | ⟨⟨.behavior g, objects⟩, _⟩ =>
+      match dead.findSome? fun (s', ⟨g', v⟩) => if s' == s then if h : g' = g then some (h ▸ v) else none else none with
+      | some v => ⟨⟨.behavior g, objects⟩, some v⟩
       | none => p
     | p => p)
-  let unfinished := scopes.flatMap fun (s, sc) =>
-    if cut.contains s then
+  let unfinished := scopes.flatMap fun ⟨sv, sc⟩ =>
+    if cut.contains sv.v.name then
       ((sc.targets.map (·.target)).filter fun t => (match t with | .pair .. => false | _ => true) &&
-        opts.keeps s t none).map (s, ·)
+        opts.keeps sv.v.name t none).map (sv.v.name, ·)
     else []
   return some { services, cut, unfinished, inputs, cache }
 
