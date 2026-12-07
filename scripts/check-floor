@@ -1,0 +1,23 @@
+#!/bin/sh
+# Fails unless each executable runs on the floor, the oldest system the README states for its platform: "glibc <v>"
+# is the newest glibc symbol version it links, "macOS <v>" the oldest macOS its load commands accept. An empty floor
+# is Windows, for which the README states none.
+# Usage: scripts/check-floor <floor> <executable>...
+set -eu
+floor=$1
+shift
+[ $# -gt 0 ] || { echo "check-floor: no executable to check"; exit 1; }
+[ -n "$floor" ] || exit 0
+grep -qF "($floor or later)" "$(dirname "$0")/../README.md" ||{ echo "check-floor: README.md does not state ($floor or later)"; exit 1; }
+want=${floor#* }
+for f in "$@"; do
+  case $floor in
+    glibc\ *) need=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sed 's/^GLIBC_//' | sort -u -V | tail -n 1) ;;
+    macOS\ *) need=$(otool -l "$f" | awk '/LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX/ { on = 1 } on && $1 ~ /^(minos|version)$/ { print $2; exit }') ;;
+    *) echo "check-floor: no way to read the floor $floor"; exit 1 ;;
+  esac
+  [ -n "$need" ] || { echo "check-floor: $f states no ${floor% *} version it needs"; exit 1; }
+  echo "$f needs ${floor% *} $need"
+  [ "$(printf '%s\n%s\n' "$need" "$want" | sort -V | tail -n 1)" = "$want" ] ||
+    { echo "check-floor: $f needs ${floor% *} $need, newer than the floor $want"; exit 1; }
+done

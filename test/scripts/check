@@ -1,7 +1,8 @@
 #!/bin/sh
 # A guard script that passes on empty input would pass a run that checked nothing. Each guard, fed an empty input,
 # must fail: test/bench/check-budgets on a run that printed no line, scripts/check-quotes on a doc that quotes no line
-# and on outputs that hold none of its quotes, and scripts/check-doc-names on an engine that prints nothing.
+# and on outputs that hold none of its quotes, scripts/check-doc-names on an engine that prints nothing, and
+# scripts/check-floor on no executable or one that states no floor.
 # Usage: test/scripts/check
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -25,4 +26,6 @@ fails "check-budgets on a run with no line" "$repo/test/bench/check-budgets" "$r
 fails "check-quotes on a doc that quotes nothing" "$repo/scripts/check-quotes" "$work/empty" "$work/empty"
 fails "check-quotes on outputs with no line" "$repo/scripts/check-quotes" "$work/quoting.md" "$work/empty"
 fails "check-doc-names on an engine that prints nothing" "$repo/scripts/check-doc-names" "$work/silent"
+fails "check-floor with no executable" "$repo/scripts/check-floor" "glibc 2.39"
+fails "check-floor on an executable that states no floor" "$repo/scripts/check-floor" "glibc 2.39" "$work/empty"
 exit $status

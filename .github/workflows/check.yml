@@ -1,7 +1,10 @@
 name: check
 
+# A tag runs these jobs inside the release workflow, which builds only once they pass on the tagged commit.
 on:
   push:
+    branches: ["**"]
+  workflow_call:
   pull_request:
   schedule:
     - cron: "17 3 * * *"
@@ -142,9 +145,14 @@ jobs:
       # The goldens are compared byte for byte, so the checkout must not convert line ends to CRLF.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
       - uses: ./.github/actions/lake-cache
       - run: (cd lean && lake build tazuna-engine kinds) && (cd gleam && gleam build)
+      - name: The engine and z3 run on the floor the README states
+        run: scripts/check-floor "${{ steps.setup.outputs.floor }}" "lean/.lake/build/bin/tazuna-engine$EXE" "$(command -v z3)"
+      - name: The notices cover every library the engine links
+        run: scripts/notices >/dev/null
       - run: |
           engine="$PWD/lean/.lake/build/bin/tazuna-engine$EXE"
           if [ -n "$EXE" ]; then engine=$(cygpath -m "$engine"); fi

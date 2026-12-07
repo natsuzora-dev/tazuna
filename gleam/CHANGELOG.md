@@ -10,7 +10,7 @@ Before 1.0, a minor version may break the DSL.
 - tazuna is rebuilt on Gleam, Lean 4 and Z3. A spec is a Gleam project that depends on the Hex package `tazuna`, and `gleam run -m tazuna -- <command> <module>` runs a command on it.
 - Lean alone defines what a spec means. The converter turns the spec into an IR, and the engine, written and proved in Lean, loads it and asks Z3.
 - On its first run, the launcher fetches the engine and z3 for your platform from the GitHub release of its version, and on every run refuses an engine or z3 whose SHA-256 differs from the one the package pins. `TAZUNA_ENGINE` runs another build of the engine instead, which must print the package's version.
-- A release ships a platform only if that platform's own answers passed: the shop bench's search byte for byte with Linux's, and on macOS arm64 and Windows every e2e golden.
+- Every release covers Linux and macOS on x64 and arm64 and Windows on x64, and is published only once each platform's own engine and z3 gave every e2e golden and the shop bench's search byte for byte with Linux x64's.
 
 ### Removed
 
@@ -41,7 +41,7 @@ Before 1.0, a minor version may break the DSL.
 - A verdict kind names its stage and what it found, such as `Prove.proved`, `Prove.withinBounds`, `Explore.violated`, `Search.unreached` and `Undecided.unknown`. Each command ends with one `Target.final` line per target a stage judged.
 - A line whose verdict rests on the model names it and prints the scope as written: `bounds` with its `atMost` and `except`, and for `explore` also `itemsAtMost`.
 - Each line that names a target prints `only`, the `--only` prefix that keeps it.
-- Each entry of `assumes` is an object with its `tag`, the fields it is about, and `checkedBy`: `verify`, `semantics`, or `recorder` for the recorder duties a `Verify.passed` or `Verify.differs` line rests on.
+- Each entry of `assumes` is an object with its `tag`, the fields it is about, and `checkedBy`: `verify` or `semantics`.
 
 ### Known limits
 

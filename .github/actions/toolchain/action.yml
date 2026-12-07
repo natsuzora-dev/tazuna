@@ -10,6 +10,9 @@ outputs:
   z3-home:
     description: The unzipped z3 build, holding bin/ and LICENSE.txt.
     value: ${{ steps.install.outputs.z3-home }}
+  floor:
+    description: The oldest system z3's build runs on, "glibc <version>" or "macOS <version>"; empty on Windows.
+    value: ${{ steps.install.outputs.floor }}
 runs:
   using: composite
   steps:
@@ -51,7 +54,14 @@ runs:
         curl -sSfL -o z3.zip "https://github.com/Z3Prover/z3/releases/download/z3-$z3_version/z3-$z3_version-$z3.zip"
         pinned "$z3_sha256" z3.zip
         if [ -n "$exe" ]; then 7z x -oz3 z3.zip >/dev/null; else unzip -q z3.zip -d z3; fi
+        # z3's build names the oldest system it runs on, and the engine is built for the same one, so each platform has
+        # one floor.
+        case $z3 in
+          *-glibc-*) floor="glibc ${z3##*-}" ;;
+          *-osx-*) floor="macOS ${z3##*-}" && echo "MACOSX_DEPLOYMENT_TARGET=${z3##*-}" >>"$GITHUB_ENV" ;;
+          *) floor= ;;
+        esac
         home=$(cd z3/* && pwd)
         "$home/bin/z3$exe" --version | grep -qF "$z3_version"
         if [ -n "$exe" ]; then cygpath -w "$HOME/.elan/bin"; cygpath -w "$home/bin"; else echo "$HOME/.elan/bin"; echo "$home/bin"; fi >>"$GITHUB_PATH"
-        { echo "z3-version=$z3_version"; echo "z3-home=$home"; } >>"$GITHUB_OUTPUT"
+        { echo "z3-version=$z3_version"; echo "z3-home=$home"; echo "floor=$floor"; }>>"$GITHUB_OUTPUT"

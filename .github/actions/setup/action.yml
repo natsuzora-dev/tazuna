@@ -1,5 +1,9 @@
 name: setup
 description: Gleam, elan and z3 on PATH for a job, on any platform a release builds, that builds and runs tazuna.
+outputs:
+  floor:
+    description: The toolchain's floor, the oldest system z3's build runs on.
+    value: ${{ steps.toolchain.outputs.floor }}
 runs:
   using: composite
   steps:
@@ -13,7 +17,8 @@ runs:
       with:
         otp-version: "28"
         gleam-version: ${{ steps.gleam.outputs.version }}
-    - uses: ./.github/actions/toolchain
+    - id: toolchain
+      uses: ./.github/actions/toolchain
       with:
         platform: >-
           ${{ format('{0}-{1}', runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux',

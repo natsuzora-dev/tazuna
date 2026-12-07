@@ -1,0 +1,42 @@
+#!/bin/sh
+# The owner's last step of a release, after committing the draft's engine_pin.gleam on top of the tag and publishing
+# the draft: runs gleam publish only if the package is the tagged tree plus the release's pin. It fails unless the
+# working tree is clean, HEAD differs from the tag v<version> in the pin alone, scripts/check-pin passes, and the
+# tarball gleam would upload holds files git tracks at HEAD, byte for byte, and among them every source file.
+# Usage: scripts/publish
+set -eu
+cd "$(dirname "$0")/.."
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
+tag=v$version
+pin=gleam/src/tazuna/internal/engine_pin.gleam
+[ -z "$(git status --porcelain)" ] || { echo "publish: the working tree has changes; commit or remove them"; exit 1; }
+changed=$(git diff --name-only "$tag" HEAD)
+[ "$changed" = "$pin" ] || { echo "publish: HEAD must differ from $tag in $pin alone, but differs in: ${changed:-nothing}"; exit 1; }
+scripts/check-pin
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+(cd gleam && gleam export hex-tarball >/dev/null)
+tar -xf "gleam/build/tazuna-$version.tar" -C "$work"
+mkdir "$work/contents"
+tar -xzf "$work/contents.tar.gz" -C "$work/contents"
+(cd "$work/contents" && find . -type f | sed 's|^\./||' | LC_ALL=C sort) >"$work/packed"
+git ls-files gleam/src gleam/priv | sed 's|^gleam/||' | LC_ALL=C sort >"$work/sources"
+missing=$(LC_ALL=C comm -13 "$work/packed" "$work/sources")
+[ -z "$missing" ] || { echo "publish: the tarball leaves out these sources: $missing"; exit 1; }
+tracked=0
+while read -r f; do
+  if git cat-file -e "HEAD:gleam/$f" 2>/dev/null; then
+    git show "HEAD:gleam/$f" | cmp -s - "$work/contents/$f" || { echo "publish: the tarball's $f differs from HEAD's"; exit 1; }
+    tracked=$((tracked + 1))
+  else
+    # What gleam compiles the sources to, so that Erlang and Elixir projects can use the package.
+    case $f in
+      src/tazuna.erl | src/tazuna@*.erl | src/tazuna.app.src | include/tazuna*.hrl) ;;
+      *) echo "publish: the tarball holds $f, which is neither tracked by git nor compiled from the sources"; exit 1 ;;
+    esac
+  fi
+done <"$work/packed"
+echo "publish: the tarball holds $tracked of HEAD's files under gleam/, and what gleam compiles from them"
+cd gleam
+exec gleam publish

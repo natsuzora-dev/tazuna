@@ -1,0 +1,52 @@
+#!/bin/sh
+# Prints the release's THIRD-PARTY-NOTICES.txt: what tazuna-engine-* and z3-* hold, and each part's license, from the
+# Lean toolchain of lean/lean-toolchain, the z3 on PATH and notices/. Fails when the engine's link line names a library
+# that has no part below, so a Lean upgrade that links something new cannot ship without its notice. The link line
+# differs per platform, so every platform runs it.
+# Usage: scripts/notices
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+unix() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else echo "$1"; fi; }
+prefix=$(unix "$(cd "$root/lean" && lean --print-prefix)")
+z3=$(unix "$(command -v z3)")
+z3_home=$(dirname "$(dirname "$z3")")
+lean_version=$(sed 's/.*://' "$root/lean/lean-toolchain")
+z3_version=$(z3 --version | sed -n 's/^Z3 version \([^ ]*\).*/\1/p')
+user=$(sed -n 's/^repository = .*user = "\([^"]*\)".*/\1/p' "$root/gleam/gleam.toml")
+repo=$(sed -n 's/^repository = .*repo = "\([^"]*\)".*/\1/p' "$root/gleam/gleam.toml")
+
+libs=$("$prefix/bin/leanc" --print-ldflags | tr ' ' '\n' | sed -n 's/^-l//p')
+[ -n "$libs" ] || { echo "notices: leanc names no library the engine links" >&2; exit 1; }
+for lib in $libs; do
+  case $lib in
+    leancpp | Init | Std | Lean | leanrt | Lake | LeanExport) ;; # Lean
+    c++ | c++abi | unwind) ;;                                     # LLVM, in Lean's LICENSES
+    gmp | uv | ssl | crypto) ;;
+    # The operating system's own, which the engine loads from the system and does not ship.
+    c | m | dl | pthread | rt | kernel32 | user32 | advapi32 | shell32 | ole32 | ws2_32 | bcrypt | iphlpapi | \
+      userenv | psapi | dbghelp | ntdll | crypt32 | secur32 | ucrt | msvcrt | icu | version | shlwapi | mswsock) ;;
+    *) echo "notices: the engine links -l$lib, which no part of THIRD-PARTY-NOTICES covers. Add it to $0." >&2; exit 1 ;;
+  esac
+done
+
+cat <<EOF
+tazuna-engine-* is tazuna (MIT, LICENSE below) compiled by Lean $lean_version, which links into it statically:
+- Lean's runtime and libraries (Apache 2.0, lean-LICENSE), which include mimalloc (MIT, mimalloc-LICENSE);
+- the parts of LLVM's libc++ and of the GNU C Library that Lean's binary release bundles (lean-LICENSES);
+- GMP (LGPL 3.0, gmp-COPYING.LESSERv3 with gmp-COPYINGv3). The engine's source is the tagged commit of
+  github.com/$user/$repo, from which Lean $lean_version builds the engine again with another GMP;
+- libuv (MIT, libuv-LICENSE and libuv-LICENSE-extra);
+- OpenSSL (Apache 2.0, openssl-LICENSE.txt), as much of it as the linker keeps.
+z3-* is the official Z3 $z3_version build from github.com/Z3Prover/z3, unchanged (MIT, z3-LICENSE.txt).
+EOF
+section() {
+  printf '\n==============================================================================\n%s\n\n' "$1"
+  cat "$2"
+}
+section LICENSE "$root/LICENSE"
+section lean-LICENSE "$prefix/LICENSE"
+section lean-LICENSES "$prefix/LICENSES"
+for f in mimalloc-LICENSE gmp-COPYING.LESSERv3 gmp-COPYINGv3 libuv-LICENSE libuv-LICENSE-extra openssl-LICENSE.txt; do
+  section "$f" "$root/notices/$f"
+done
+section z3-LICENSE.txt "$z3_home/LICENSE.txt"
