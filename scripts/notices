@@ -24,7 +24,8 @@ for lib in $libs; do
     gmp | uv | ssl | crypto) ;;
     # The operating system's own, which the engine loads from the system and does not ship.
     c | m | dl | pthread | rt | kernel32 | user32 | advapi32 | shell32 | ole32 | ws2_32 | bcrypt | iphlpapi | \
-      userenv | psapi | dbghelp | ntdll | crypt32 | secur32 | ucrt | msvcrt | icu | version | shlwapi | mswsock) ;;
+      userenv | psapi | dbghelp | ntdll | crypt32 | secur32 | ucrt | ucrtbase | msvcrt | icu | version | shlwapi | \
+      mswsock | gdi32) ;;
     *) echo "notices: the engine links -l$lib, which no part of THIRD-PARTY-NOTICES covers. Add it to $0." >&2; exit 1 ;;
   esac
 done
