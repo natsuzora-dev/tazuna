@@ -10,14 +10,13 @@ fields share a key, and `LineField.spec` gives each one meaning and one shape. -
 inductive LineField where
   | message | file | line | col | service | scenario | scenarioStep | stage | question | step | trace | snapshot
   | target | only | tag | rule | machine | command | query | request | external | requester | name | variant | source | response | within
-  | payload | digest | firstOwn | secondOwn | firstInput | secondInput
+  | payload | digest | firstInput | secondInput
   | cause | format | reads | rules | key | jsonType | held | string | fresh | time | now | what | part | handle | count | ms
-  | assumes | checkedBy | lateBy | widened
+  | assumes | checkedBy | lateBy
   | scope | model | bounds | atMost | «except» | field | stepsAtMost | resourceLimit | tries | depth | stopped | exploreDepth
   | exploreStates | itemsAtMost | waits | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
   | uncoveredTimes | untried | coverage
-  | state | input | after | outcome | fault | out | breaks | differs | firstEffect | secondEffect | firstThenSecond
-  | secondThenFirst | events | queued | trigger | steps | expected | actual | gap
+  | state | input | after | outcome | fault | out | breaks | trigger | steps | expected | actual | gap
   | explained | means | next | contract | exit | basis | byVerdict | targetTags | backedBy | reason | fields | version
   | «where» | number | value | least | measure | spent | budget | states | transitions | verdict
 deriving DecidableEq

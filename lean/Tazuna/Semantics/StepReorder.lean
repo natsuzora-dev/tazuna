@@ -157,88 +157,6 @@ theorem Ty.relFields0_deq_left : (ts : List (Field Ty)) → Ty.comparableFields 
     exact ⟨Ty.rel0_deq_left t hc.1 e.1 h1, Ty.relFields0_deq_left ts hc.2 e.2 h⟩
 end
 
-theorem Multi.cons_inv {r : α → β → Prop} {x : α} {xs : List α} {ys : List β} (h : Multi r (x :: xs) ys) :
-    ∃ l1 y l2, ys = l1 ++ y :: l2 ∧ r x y ∧ Multi r xs (l1 ++ l2) := by
-  obtain ⟨zs, hf, hz⟩ := h
-  match zs, hf with
-  | y :: zs', ⟨hxy, hf⟩ =>
-    obtain ⟨l1, l2, rfl⟩ := List.append_of_mem (hz.mem_iff.1 List.mem_cons_self)
-    exact ⟨l1, y, l2, rfl, hxy, zs', hf, (List.perm_cons y).1 (hz.trans List.perm_middle)⟩
-
-theorem zipIdx_shift (l : List α) (k : Nat) : (l.zipIdx k).map (fun q => (q.1, q.2 + 1)) = l.zipIdx (k + 1) := by
-  induction l generalizing k with
-  | nil => rfl
-  | cons x l ih => simp [List.zipIdx_cons, ih]
-
-theorem Multi.zipIdx {r : α → β → Prop} : {xs : List α} → {ys : List β} → Multi r xs ys → (N N' : Nat) →
-    ∃ τ : PartialBijection, (∀ {i j}, τ.rel i j → N ≤ i ∧ N' ≤ j) ∧
-      Multi (fun p q => r p.1 q.1 ∧ τ.rel p.2 q.2) (xs.zipIdx N) (ys.zipIdx N')
-  | [], ys, h, _, _ => by
-    have : ys = [] := List.eq_nil_of_length_eq_zero h.length_eq.symm
-    subst this
-    exact ⟨⟨fun _ _ => False, False.elim, False.elim⟩, False.elim, Multi.nil⟩
-  | x :: xs, _, h, N, N' => by
-    obtain ⟨l1, y, l2, rfl, hxy, hm⟩ := h.cons_inv
-    obtain ⟨τ', hb', hm'⟩ := Multi.zipIdx hm (N + 1) N'
-    let c := N' + l1.length
-    let sh : Nat → Nat := fun j => if j < c then j else j + 1
-    have sh_inj : ∀ {a b}, sh a = sh b → a = b := by intro a b; simp only [sh]; split <;> split <;> omega
-    have sh_ne : ∀ j, sh j ≠ c := by intro j; simp only [sh]; split <;> omega
-    refine ⟨⟨fun i j => (i = N ∧ j = c) ∨ ∃ j0, τ'.rel i j0 ∧ j = sh j0, ?_, ?_⟩, ?_, ?_⟩
-    · rintro i j j' (⟨rfl, rfl⟩ | ⟨j0, h0, rfl⟩) (⟨_, rfl⟩ | ⟨j1, h1, rfl⟩)
-      · rfl
-      · exact absurd (hb' h1).1 (by omega)
-      · exact absurd (hb' h0).1 (by omega)
-      · rw [τ'.func h0 h1]
-    · rintro i i' j (⟨rfl, rfl⟩ | ⟨j0, h0, rfl⟩) (⟨rfl, e⟩ | ⟨j1, h1, e⟩)
-      · rfl
-      · exact absurd e.symm (sh_ne j1)
-      · exact absurd e (sh_ne j0)
-      · exact τ'.inj h0 (sh_inj e ▸ h1)
-    · rintro i j (⟨rfl, rfl⟩ | ⟨j0, h0, rfl⟩)
-      · exact ⟨Nat.le_refl _, by omega⟩
-      · have := hb' h0
-        exact ⟨by omega, by simp only [sh]; split <;> omega⟩
-    · have e1 : (l1 ++ y :: l2).zipIdx N' = l1.zipIdx N' ++ (y, c) :: l2.zipIdx (c + 1) := by
-        simp [List.zipIdx_append, List.zipIdx_cons, c]
-      have e2 : ((l1 ++ l2).zipIdx N').map (fun q => (q.1, sh q.2)) = l1.zipIdx N' ++ l2.zipIdx (c + 1) := by
-        rw [List.zipIdx_append, List.map_append, ← zipIdx_shift]
-        congr 1
-        · conv => rhs; rw [← List.map_id (l1.zipIdx N')]
-          refine List.map_congr_left fun q hq => ?_
-          have := List.mem_zipIdx hq
-          simp only [sh, id]
-          split
-          · rfl
-          · omega
-        · refine List.map_congr_left fun q hq => ?_
-          have := List.mem_zipIdx hq
-          simp only [sh]
-          split
-          · omega
-          · rfl
-      rw [List.zipIdx_cons, e1]
-      refine (Multi.cons (b := (y, c)) ⟨hxy, .inl ⟨rfl, rfl⟩⟩ ?_).perm_right List.perm_middle.symm
-      rw [← e2]
-      have := hm'.map (f := id) (g := fun q => (q.1, sh q.2))
-        (r' := fun p q => r p.1 q.1 ∧ ((p.2 = N ∧ q.2 = c) ∨ ∃ j0, τ'.rel p.2 j0 ∧ q.2 = sh j0))
-        (fun p q h => ⟨h.1, .inr ⟨q.2, h.2, rfl⟩⟩)
-      rwa [List.map_id] at this
-
-theorem eraseIdx_middle {α : Type} (y : α) (l2 : List α) : (l1 : List α) → (l1 ++ y :: l2).eraseIdx l1.length = l1 ++ l2
-  | [] => rfl
-  | x :: l1 => by simp [eraseIdx_middle y l2 l1]
-
-theorem getElem_middle {α : Type} (y : α) (l2 : List α) : (l1 : List α) →
-    (l1 ++ y :: l2)[l1.length]'(by simp) = y
-  | [] => rfl
-  | x :: l1 => by simp
-
-theorem Multi.eraseIdx {α β : Type} {r : α → β → Prop} {xs : List α} {ys : List β} (h : Multi r xs ys) (i : Nat)
-    (hi : i < xs.length) : ∃ j, ∃ hj : j < ys.length, r xs[i] ys[j] ∧ Multi r (xs.eraseIdx i) (ys.eraseIdx j) := by
-  obtain ⟨l1, y, l2, rfl, hxy, hm⟩ := (h.perm_left (perm_eraseIdx xs i hi)).cons_inv
-  exact ⟨l1.length, by simp, by rw [getElem_middle]; exact hxy, by rw [eraseIdx_middle]; exact hm⟩
-
 end Lists
 
 theorem Multi.mem_left {α β : Type} {r : α → β → Prop} {xs : List α} {ys : List β} (h : Multi r xs ys) {x : α}
@@ -246,29 +164,6 @@ theorem Multi.mem_left {α β : Type} {r : α → β → Prop} {xs : List α} {y
   obtain ⟨zs, hf, hz⟩ := h
   obtain ⟨y, hy, hxy⟩ := forall2_mem_left hf x hx
   exact ⟨y, hz.mem_iff.1 hy, hxy⟩
-
-theorem Multi.transport {α β γ δ : Type} {r : α → β → Prop} {W : α → γ → Prop} {W' : β → δ → Prop} {s : γ → δ → Prop}
-    (hs : ∀ x y p q, r x y → W x p → W' y q → s p q) {xs : List α} {ys : List β} {ps : List γ} {qs : List δ}
-    (h : Multi r xs ys) (hp : Forall2 W xs ps) (hq : Forall2 W' ys qs) : Multi s ps qs :=
-  (((Multi.of_forall2 (forall2_flip hp)).comp h).comp (Multi.of_forall2 hq)).imp
-    fun _ _ ⟨_, ⟨_, hp, hr⟩, hq⟩ => hs _ _ _ _ hr hp hq
-
-def Renaming.withWire (R : Renaming) (N N' : Nat) (τ : PartialBijection) (hτ : ∀ {i j}, τ.rel i j → N ≤ i ∧ N' ≤ j) : Renaming where
-  ctr := R.ctr
-  wire := {
-    rel := fun a b => (a < N ∧ b < N' ∧ R.wire.rel a b) ∨ τ.rel a b
-    func := by
-      rintro a b b' (⟨ha, _, h⟩ | h) (⟨_, _, h'⟩ | h')
-      · exact R.wire.func h h'
-      · exact absurd (hτ h').1 (by omega)
-      · exact absurd (hτ h).1 (by omega)
-      · exact τ.func h h'
-    inj := by
-      rintro a a' b (⟨_, hb, h⟩ | h) (⟨_, _, h'⟩ | h')
-      · exact R.wire.inj h h'
-      · exact absurd (hτ h').2 (by omega)
-      · exact absurd (hτ h).2 (by omega)
-      · exact τ.inj h h' }
 
 namespace Step
 
@@ -308,34 +203,6 @@ def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
 
 def _root_.Tazuna.Ir.PartialBijection.Extends (W W' : PartialBijection) (N N' : Nat) : Prop := ∀ {i j}, i < N → j < N' → W.rel i j → W'.rel i j
 
-def Lifted (R : Renaming) (a a' : Acc v) (x x' : Except Fault (Acc v)) : Prop :=
-  (Diamond.Faults x ∧ Diamond.Faults x') ∨ ∃ b b' R', x = .ok b ∧ x' = .ok b' ∧ R'.ctr = R.ctr ∧ Acc.Rel R' b b' ∧
-    a.state.fresh ≤ b.state.fresh ∧ b.state.fresh + a'.state.fresh = b'.state.fresh + a.state.fresh ∧
-    b.state.nextId + a'.state.nextId = b'.state.nextId + a.state.nextId ∧ a.state.nextId ≤ b.state.nextId ∧
-    R.wire.Extends R'.wire a.state.nextId a'.state.nextId
-
-theorem Lifted.bind {R : Renaming} {a a' : Acc v} {x x' : Except Fault (Acc v)} (h : Lifted R a a' x x')
-    {f g : Acc v → Except Fault (Acc v)}
-    (hfg : ∀ R' b b', R'.ctr = R.ctr → Acc.Rel R' b b' → Lifted R' b b' (f b) (g b')) :
-    Lifted R a a' (x >>= f) (x' >>= g) := by
-  rcases h with ⟨hx, hx'⟩ | ⟨b, b', R', rfl, rfl, hc, hr, hm, hf, hn, hl, hw⟩
-  · left
-    cases x <;> cases x' <;> first | exact ⟨trivial, trivial⟩ | exact absurd hx id | exact absurd hx' id
-  · rcases hfg R' b b' hc hr with ⟨h1, h2⟩ | ⟨c, c', R'', h1, h2, hc', hr', hm', hf', hn', hl', hw'⟩
-    · exact .inl ⟨h1, h2⟩
-    · exact .inr ⟨c, c', R'', h1, h2, hc'.trans hc, hr', by omega, by omega, by omega, by omega,
-        fun hi hj h => hw' (by omega) (by omega) (hw hi hj h)⟩
-
-theorem Lifted.refl {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') : Lifted R a a' (.ok a) (.ok a') :=
-  .inr ⟨a, a', R, rfl, rfl, rfl, h, Nat.le_refl _, by omega, by omega, Nat.le_refl _, fun _ _ h => h⟩
-
-theorem Lifted.shift {R : Renaming} {a a' a1 a1' : Acc v} {x x' : Except Fault (Acc v)} (h : Lifted R a1 a1' x x') (k : Nat)
-    (hf : a1.state.fresh = a.state.fresh + k) (hf' : a1'.state.fresh = a'.state.fresh + k)
-    (hn : a1.state.nextId = a.state.nextId) (hn' : a1'.state.nextId = a'.state.nextId) : Lifted R a a' x x' := by
-  rcases h with h | ⟨b, b', R', h1, h2, hc, hr, hm, hf2, hn2, hl, hw⟩
-  · exact .inl h
-  · exact .inr ⟨b, b', R', h1, h2, hc, hr, by omega, by omega, by omega, by omega, by rw [← hn, ← hn']; exact hw⟩
-
 theorem RequestV.ownerIn_rel {R : ValRen} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel R r r') (ds : List (String × ExternalDeclaredV)) :
     r.ownerIn ds = r'.ownerIn ds := by
   cases h; rfl
@@ -344,11 +211,11 @@ def Undeclared (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : Requester
   ∃ r, x.2 = .request r ∧ r.ownerIn ds = none
 
 theorem start_undeclared (effs : List (Requester × EffectV v.event)) (h : ∃ x ∈ effs, Undeclared v.declared x) :
-    ∀ a : Acc v, Diamond.Faults (start a effs) := by
+    ∀ a b : Acc v, start a effs ≠ .ok b := by
   induction effs with
   | nil => obtain ⟨_, hx, _⟩ := h; nomatch hx
   | cons x rest ih =>
-    intro a
+    intro a b
     obtain ⟨snd, eff⟩ := x
     unfold start
     rw [List.foldlM_cons]
@@ -356,8 +223,7 @@ theorem start_undeclared (effs : List (Requester × EffectV v.event)) (h : ∃ x
     · obtain ⟨r, hr, hu⟩ := hu
       simp only at hr
       subst hr
-      simp only [hu, bind, Except.bind]
-      trivial
+      simp [hu, bind, Except.bind]
     · have h' : ∃ x ∈ rest, Undeclared v.declared x := by
         obtain ⟨x, hx, hux⟩ := h
         rcases List.mem_cons.1 hx with rfl | hx
@@ -367,9 +233,9 @@ theorem start_undeclared (effs : List (Requester × EffectV v.event)) (h : ∃ x
       | request r' =>
         dsimp only
         split
-        · trivial
-        · exact ih h' _
-      | own => exact ih h' _
+        · simp [bind, Except.bind]
+        · exact ih h' _ b
+      | own => exact ih h' _ b
 
 theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : (l : List (Requester × EffectV e)) → (N : Nat) →
     (∀ x ∈ l, x.2.isRequest = true ∧ ¬ Undeclared ds x) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
@@ -384,103 +250,12 @@ theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : 
       | some o => exact ⟨⟨N, snd, o, r⟩ :: ps, ⟨⟨r, o, rfl, ho, rfl⟩, hps⟩⟩
     | own => simp [EffectV.isRequest] at hreq
 
-theorem Started.rel_own {R : ValRen} {e : Ty} {x y : Requester × EffectV e} (h : Started.Rel R x y) :
-    Option.Rel (OwnEffectV.Rel R) x.2.own? y.2.own? := by
-  obtain ⟨_, ex⟩ := x
-  obtain ⟨_, ey⟩ := y
-  rcases h with ⟨_, h⟩
-  cases h with
-  | request => exact .none
-  | own h => exact .some h
-
-theorem Started.rel_isRequest {R : ValRen} {e : Ty} {x y : Requester × EffectV e} (h : Started.Rel R x y) :
-    x.2.isRequest = y.2.isRequest := by
-  obtain ⟨_, ex⟩ := x
-  obtain ⟨_, ey⟩ := y
-  rcases h with ⟨_, h⟩
-  cases h <;> rfl
-
-theorem Started.rel_undeclared {R : ValRen} {e : Ty} {ds : List (String × ExternalDeclaredV)} {x y : Requester × EffectV e}
-    (h : Started.Rel R x y) : Undeclared ds x ↔ Undeclared ds y := by
-  obtain ⟨_, ex⟩ := x
-  obtain ⟨_, ey⟩ := y
-  obtain ⟨_, h⟩ := h
-  cases h with
-  | request hrr =>
-    constructor
-    · rintro ⟨r, hr, hu⟩
-      cases hr
-      exact ⟨_, rfl, (RequestV.ownerIn_rel hrr ds) ▸ hu⟩
-    · rintro ⟨r, hr, hu⟩
-      cases hr
-      exact ⟨_, rfl, (RequestV.ownerIn_rel hrr ds).symm ▸ hu⟩
-  | own => constructor <;> rintro ⟨_, hr, _⟩ <;> cases hr
-
 theorem Pending.rel_line {R : Renaming} {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) : OutLine.Rel R p.line q.line := by
   obtain ⟨_, _, _, ⟨_, _, _, _, _, _, _⟩⟩ := p
   obtain ⟨_, _, _, ⟨_, _, _, _, _, _, _⟩⟩ := q
   obtain ⟨hid, _, hx, hr⟩ := h
   cases hr with
   | mk _ _ _ _ hv _ _ => exact ⟨hid, hx, rfl, .mk hv⟩
-
-theorem start_rel {R : Renaming} {a a' : Acc v} (ha : Acc.Rel R a a') {effs effs' : List (Requester × EffectV v.event)}
-    (he : Multi (Started.Rel R.ctr) effs effs') : Lifted R a a' (start a effs) (start a' effs') := by
-  have hr := he.filter (p := (·.2.isRequest)) (q := (·.2.isRequest)) fun _ _ h => Started.rel_isRequest h
-  by_cases hd : ∃ x ∈ reqsOf effs, Undeclared v.declared x
-  · obtain ⟨x, hx, hu⟩ := hd
-    obtain ⟨y, hy, hxy⟩ := hr.mem_left hx
-    exact .inl ⟨start_undeclared effs ⟨x, (List.mem_filter.1 hx).1, hu⟩ a,
-      start_undeclared effs' ⟨y, (List.mem_filter.1 hy).1, (Started.rel_undeclared hxy).1 hu⟩ a'⟩
-  · have hd' : ¬ ∃ y ∈ reqsOf effs', Undeclared v.declared y := by
-      rintro ⟨y, hy, hu⟩
-      obtain ⟨x, hx, hxy⟩ := hr.flip.mem_left hy
-      exact hd ⟨x, hx, (Started.rel_undeclared hxy).2 hu⟩
-    have decl : ∀ {l : List (Requester × EffectV v.event)}, ¬ (∃ x ∈ reqsOf l, Undeclared v.declared x) →
-        ∀ x ∈ reqsOf l, x.2.isRequest = true ∧ ¬ Undeclared v.declared x :=
-      fun hn x hx => ⟨by simpa using (List.mem_filter.1 hx).2, fun hu => hn ⟨x, hx, hu⟩⟩
-    obtain ⟨ps, hps⟩ := writes_of_declared v.declared (reqsOf effs) a.state.nextId (decl hd)
-    obtain ⟨ps', hps'⟩ := writes_of_declared v.declared (reqsOf effs') a'.state.nextId (decl hd')
-    rw [start_requests a effs ps hps, start_requests a' effs' ps' hps']
-    obtain ⟨τ, hτ, hz⟩ := hr.zipIdx a.state.nextId a'.state.nextId
-    let R' := R.withWire a.state.nextId a'.state.nextId τ hτ
-    have hlen : (reqsOf effs).length = (reqsOf effs').length := hr.length_eq
-    have hnew : Multi (Pending.Rel R') ps ps' := hz.transport (fun x y p q hxy hp hq => by
-      obtain ⟨r, o, hxr, ho, rfl⟩ := hp
-      obtain ⟨r', o', hyr, ho', rfl⟩ := hq
-      obtain ⟨⟨snd, ex⟩, k⟩ := x
-      obtain ⟨⟨snd', ey⟩, k'⟩ := y
-      obtain ⟨⟨hs, he⟩, ht⟩ := hxy
-      simp only at hxr hyr hs ht ⊢
-      subst hxr hyr
-      cases he with
-      | request hrr =>
-        refine ⟨.inr ht, hs, ?_, hrr⟩
-        rw [RequestV.ownerIn_rel hrr] at ho
-        exact Option.some.inj (ho.symm.trans ho')) hps hps'
-    have hmem : ∀ {N : Nat} {l : List (Requester × EffectV v.event)} {qs : List (Pending v.event)},
-        Forall2 (Writes v.declared) (l.zipIdx N) qs → ∀ p ∈ qs, N ≤ p.id ∧ p.id < N + l.length := by
-      intro N l qs hw p hp
-      obtain ⟨x, hx, r, o, _, _, rfl⟩ := forall2_mem_right hw p hp
-      have := List.mem_zipIdx hx
-      exact ⟨this.1, this.2.1⟩
-    obtain ⟨⟨hrec, hmach, hpend, hnow⟩, hev, hout, hown⟩ := ha
-    have keep : ∀ {p q : Pending v.event}, p ∈ a.state.pending → q ∈ a'.state.pending → Pending.Rel R p q →
-        Pending.Rel R' p q := fun hp hq ⟨hid, h2⟩ =>
-      ⟨.inl ⟨a.state.pending_lt _ hp, a'.state.pending_lt _ hq, hid⟩, h2⟩
-    have keepO : ∀ {o o' : OutLine}, o ∈ a.out → o' ∈ a'.out → OutLine.Rel R o o' → OutLine.Rel R' o o' :=
-      fun hp hq ⟨hid, h2⟩ => ⟨.inl ⟨a.out_lt _ hp, a'.out_lt _ hq, hid⟩, h2⟩
-    refine .inr ⟨_, _, R', rfl, rfl, rfl, ⟨⟨hrec, hmach, ?_, hnow⟩, hev, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
-    · exact (hpend.imp_mem fun _ hp _ hq h => keep hp hq h).append hnew
-    · exact (hout.imp_mem fun _ hp _ hq h => keepO hp hq h).append
-        (hnew.map fun _ _ h => Pending.rel_line h)
-    · exact hown.append (he.filterMap fun _ _ h => Started.rel_own h)
-    · exact Nat.le_refl _
-    · show a.state.fresh + a'.state.fresh = a'.state.fresh + a.state.fresh
-      omega
-    · show a.state.nextId + (reqsOf effs).length + a'.state.nextId = a'.state.nextId + (reqsOf effs').length + a.state.nextId
-      omega
-    · exact Nat.le_add_right _ _
-    · exact fun hi hj h => .inl ⟨hi, hj, h⟩
 
 end Step
 
@@ -612,7 +387,6 @@ theorem find_rel {m : MachineV r e} (hm : m.Equivariant) {l l' : Instances m} (h
   exact pairwise_eq_of hdz ha hb (fun h => by rw [h] at hab; cases hab)
     (fun h => by rw [Ty.deq0_symm hm.key hab] at h; cases h)
 
-
 def Reacted.Rel (R : ValRen) {m : MachineV r e} (p q : Instance m × List (Requester × EffectV e)) : Prop :=
   Instance.Rel R p.1 q.1 ∧ Forall2 (Started.Rel R) p.2 q.2
 
@@ -719,22 +493,6 @@ theorem react_rel (hv : v.Equivariant) {R : Renaming} {s s' : State v} (hs : Sta
     simp only [List.flatMap_cons]
     exact forall2_append (hx x List.mem_cons_self) (ih fun y hy => hx y (List.mem_cons_of_mem _ hy))
 
-theorem applyEvents_rel (hv : v.Equivariant) : {evs evs' : List v.event.den0} → (R : Renaming) →
-    Forall2 (Ty.rel0 R.ctr v.event) evs evs' → {a a' : Acc v} → Acc.Rel R a a' →
-    Lifted R a a' (applyEvents a evs) (applyEvents a' evs')
-  | [], [], R, _, a, a', ha => Lifted.refl ha
-  | ev :: evs, ev' :: evs', R, ⟨hev, h⟩, a, a', ha => by
-    unfold applyEvents
-    rw [List.foldlM_cons, List.foldlM_cons]
-    have hr := react_rel hv ha.1 hev
-    obtain ⟨_, hevs, hout, hown⟩ := ha
-    refine Lifted.bind ((start_rel (a := { a with state := (react a.state ev).1, events := a.events ++ [ev] })
-      (a' := { a' with state := (react a'.state ev').1, events := a'.events ++ [ev'] })
-      ⟨hr.1, hevs.append (Multi.cons hev Multi.nil), hout, hown⟩ hr.2).shift 0 rfl rfl rfl rfl) ?_
-    intro R' b b' hc hb
-    exact applyEvents_rel hv R' (hc ▸ h) hb
-  | [], _ :: _, _, h, _, _, _ | _ :: _, [], _, h, _, _, _ => h.elim
-
 theorem _root_.Tazuna.Ir.Ty.origin_comparable {c : Ty} (h : c.comparable = true) :
     (Ty.origin c).comparable = true := by
   simp [Ty.origin, Ty.comparable, Ty.comparabless, Ty.comparableFields, h]
@@ -754,72 +512,6 @@ theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : List (Ty
     broken_rel (hacc.fn (x, ()) (x', ()) ⟨hx, trivial⟩)]
 
 theorem okNil_rel {R : ValRen} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil okNil := ⟨⟨⟩, trivial⟩
-
-theorem lifted_error {R : Renaming} {a a' : Acc v} {e e' : Fault} : Lifted R a a' (.error e) (.error e') :=
-  .inl ⟨trivial, trivial⟩
-
-theorem runCommand_rel (hv : v.Equivariant) {R : Renaming} {a a' : Acc v} (ha : Acc.Rel R a a')
-    (hctr : R.ctr.rel a.state.fresh a'.state.fresh) {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands)
-    {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c') {i i' : x.input.den0} (hi : Ty.rel0 R.ctr x.input i i')
-    {f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
-    Lifted R a a' (runCommand a x c i f) (runCommand a' x c' i' f') := by
-  obtain ⟨hcl, hacc, hdec, hens⟩ := (hv.self R.ctr).commands x hx
-  replace hdec := hdec.fn
-  replace hens := hens.fn
-  replace hf := hf.fn
-  unfold runCommand execCommand
-  rw [admit_rel hv hcl hacc hc hi]
-  cases admit x.callers x.accepts c' i' with
-  | some _ => exact lifted_error
-  | none =>
-    dsimp only
-    have hcx : Ty.rel0 R.ctr (Ty.commandContext v.records v.caller x.input) (ctx a.state a.state.records c i)
-        (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2, hctr, trivial⟩
-    have hd := hdec (ctx a.state a.state.records c i, ()) (ctx a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩
-    revert hd
-    generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d
-    generalize x.decide.fn (ctx a'.state a'.state.records c' i', ()) = d'
-    intro hd
-    obtain ⟨hst, hevs0, hout, hown⟩ := ha
-    have ha1 : Acc.Rel R { a with state := { a.state with fresh := a.state.fresh + 1 } }
-        { a' with state := { a'.state with fresh := a'.state.fresh + 1 } } := ⟨hst, hevs0, hout, hown⟩
-    match d, d', hd with
-    | .inl (evs, ()), .inl (evs', ()), ⟨hevs, _⟩ =>
-      dsimp only
-      simp only [bind_assoc]
-      refine Lifted.bind ((applyEvents_rel hv R hevs ha1).shift 1 rfl rfl rfl rfl) ?_
-      intro R' b b' hcr hb
-      have hbr : Ty.rel0 R.ctr v.records b.state.records b'.state.records := hcr ▸ hb.1.1
-      rw [broken_rel (hens (ctx a.state a.state.records c i, b.state.records, ())
-        (ctx a'.state a'.state.records c' i', b'.state.records, ()) ⟨hcx, hbr, trivial⟩)]
-      cases broken (x.ensures.fn (ctx a'.state a'.state.records c' i', b'.state.records, ())) with
-      | cons n ns => exact lifted_error
-      | nil => exact applyEvents_rel hv R' (hcr ▸ hf (okNil, ()) (okNil, ()) ⟨okNil_rel, trivial⟩) hb
-    | .inr (.inl (j, ())), .inr (.inl (j', ())), ⟨hj, _⟩ =>
-      exact (applyEvents_rel hv R (hf (.inr (.inl (j, ())), ()) (.inr (.inl (j', ())), ())
-        ⟨⟨hj, trivial⟩, trivial⟩) ha1).shift 1 rfl rfl rfl rfl
-
-theorem runQuery_rel (hv : v.Equivariant) {R : Renaming} {a a' : Acc v} (ha : Acc.Rel R a a')
-    {x : QueryV v.records v.caller} (hx : x ∈ v.queries)
-    {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c') {i i' : x.input.den0} (hi : Ty.rel0 R.ctr x.input i i')
-    {f f' : Fun (Ty.fn [x.output] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
-    Lifted R a a' (runQuery a x c i f) (runQuery a' x c' i' f') := by
-  obtain ⟨hcl, hacc, hres⟩ := (hv.self R.ctr).queries x hx
-  replace hres := hres.fn
-  replace hf := hf.fn
-  unfold runQuery execQuery
-  rw [admit_rel hv hcl hacc hc hi]
-  cases admit x.callers x.accepts c' i' with
-  | some _ => exact lifted_error
-  | none =>
-    have hcx : Ty.rel0 R.ctr (Ty.queryContext v.records v.caller x.input) (queryContext a.state a.state.records c i)
-        (queryContext a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2, trivial⟩
-    obtain ⟨hst, hevs0, hout, hown⟩ := ha
-    exact (applyEvents_rel hv R (hf _ _ ⟨hres (queryContext a.state a.state.records c i, ())
-      (queryContext a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩, trivial⟩)
-      (a := { a with state := { a.state with fresh := a.state.fresh + 1 } })
-      (a' := { a' with state := { a'.state with fresh := a'.state.fresh + 1 } })
-      ⟨hst, hevs0, hout, hown⟩).shift 1 rfl rfl rfl rfl
 
 theorem runOwn_lift {P : ValRen} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
     (herr : ∀ f, Q (.error f) (.error f))
@@ -862,19 +554,9 @@ theorem runOwn_lift {P : ValRen} {a a' : Acc v} {Q : Except Fault (Acc v) → Ex
         subst hcp hi ho
         exact hqry x hmem _ _ hval _ _ hf
 
-theorem runOwn_rel (hv : v.Equivariant) {R : Renaming} {a a' : Acc v} (ha : Acc.Rel R a a')
-    (hctr : R.ctr.rel a.state.fresh a'.state.fresh) {eff eff' : OwnEffectV v.event} (he : OwnEffectV.Rel R.ctr eff eff') :
-    Lifted R a a' (runOwn a eff) (runOwn a' eff') :=
-  runOwn_lift (fun _ => lifted_error) (fun _ hmem _ _ hval _ _ hf => runCommand_rel hv ha hctr hmem rel0_own hval hf)
-    (fun _ hmem _ _ hval _ _ hf => runQuery_rel hv ha hmem rel0_own hval hf) he
-
 end Step
 
 section Inverse
-
-theorem Multi.inv {α β : Type} {r : α → β → Prop} {r' : β → α → Prop} (h : ∀ a b, r a b → r' b a) {xs : List α}
-    {ys : List β} (m : Multi r xs ys) : Multi r' ys xs :=
-  m.flip.imp fun b a h' => h a b h'
 
 theorem Fun.Rel.inv {R : ValRen} {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Fun.Rel R.inv g f := by
   obtain ⟨env', rfl, he⟩ := h
@@ -896,12 +578,6 @@ theorem RequestV.Rel.inv {R : ValRen} {e : Ty} {x y : RequestV e} (h : RequestV.
     | command => exact .command
     | query h => exact .query (Fun.Rel.inv h)
 
-theorem OwnEffectV.Rel.inv {R : ValRen} {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel R x y) :
-    OwnEffectV.Rel R.inv y x := by
-  cases h with
-  | command _ _ _ _ hv hf => exact .command _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.Rel.inv hf)
-  | query _ _ _ _ hv hf => exact .query _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.Rel.inv hf)
-
 namespace Step
 variable {r e : Ty}
 
@@ -910,85 +586,14 @@ theorem Instance.Rel.inv {R : ValRen} {m : MachineV r e} {i j : Instance m} (h :
   obtain ⟨hk, hs⟩ := h
   exact ⟨Ty.rel0_inv.1 hk, Ty.rel0_inv.1 hs⟩
 
-theorem Machines.Rel.inv {R : ValRen} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Rel R l l' →
-    Machines.Rel R.inv l' l
-  | [], .nil, .nil, _ => trivial
-  | _ :: _, .cons _ _, .cons _ _, h => by
-    obtain ⟨hm, h⟩ := h
-    exact ⟨hm.inv fun _ _ => Instance.Rel.inv, Machines.Rel.inv h⟩
-
 theorem Pending.Rel.inv {R : Renaming} {p q : Pending e} (h : Pending.Rel R p q) : Pending.Rel R.inv q p :=
   ⟨h.1, h.2.1.inv, h.2.2.1.symm, h.2.2.2.inv⟩
 
-theorem OutLine.Rel.inv {R : Renaming} {o o' : OutLine} (h : OutLine.Rel R o o') : OutLine.Rel R.inv o' o :=
-  ⟨h.1, h.2.1.symm, h.2.2.1.symm, h.2.2.2.inv⟩
-
 variable {v : ServiceV}
-
-theorem Acc.Rel.inv {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') : Acc.Rel R.inv a' a := by
-  obtain ⟨⟨hrec, hmach, hpend, hnow⟩, hev, hout, hown⟩ := h
-  exact ⟨⟨Ty.rel0_inv.1 hrec, Machines.Rel.inv hmach, hpend.inv fun _ _ h => h.inv,
-    ValRen.point_inv.1 hnow⟩, hev.inv fun _ _ h => Ty.rel0_inv.1 h,
-    hout.inv fun _ _ h => h.inv,
-    hown.inv fun _ _ h => OwnEffectV.Rel.inv h⟩
 
 end Step
 
 end Inverse
-
-namespace Step
-
-variable {v : ServiceV}
-
-def RenamedFrom (f0 n0 : Nat) (a a' : Acc v) : Prop :=
-  ∃ P W : PartialBijection, Acc.Rel ⟨P, W⟩ a a' ∧ a.state.fresh = a'.state.fresh ∧ a.state.nextId = a'.state.nextId ∧
-    n0 ≤ a.state.nextId ∧ (∀ n, (n < f0 ∨ a.state.fresh ≤ n) → P.rel n n) ∧ ∀ i < n0, W.rel i i
-
-theorem RenamedFrom.symm {f0 n0 : Nat} {a a' : Acc v} : RenamedFrom f0 n0 a a' → RenamedFrom f0 n0 a' a
-  | ⟨P, W, h, hf, hn, hn0, hfix, hw⟩ =>
-    ⟨P.inv, W.inv, Acc.Rel.inv h, hf.symm, hn.symm, hn ▸ hn0, fun n hn' => hfix n (hf ▸ hn'), fun i hi => hw i hi⟩
-
-theorem RenamedFrom.mono {f0 n0 f1 n1 : Nat} (hf : f0 ≤ f1) (hn : n0 ≤ n1) {a a' : Acc v} :
-    RenamedFrom f1 n1 a a' → RenamedFrom f0 n0 a a'
-  | ⟨P, W, h, hfr, hni, hn1, hfix, hw⟩ =>
-    ⟨P, W, h, hfr, hni, Nat.le_trans hn hn1, fun n hn' => hfix n (hn'.imp (fun h => by omega) id),
-      fun i hi => hw i (by omega)⟩
-
-abbrev Same (f0 n0 : Nat) : Acc v → Acc v → Prop := Diamond.EqvGen (RenamedFrom f0 n0)
-
-theorem Same.mono {f0 n0 f1 n1 : Nat} (hf : f0 ≤ f1) (hn : n0 ≤ n1) {a b : Acc v} (h : Same f1 n1 a b) :
-    Same f0 n0 a b := by
-  induction h with
-  | base h => exact .base (h.mono hf hn)
-  | refl a => exact .refl a
-  | symm _ ih => exact .symm ih
-  | trans _ _ ih1 ih2 => exact .trans ih1 ih2
-
-theorem ownSys_simulates (hv : v.Equivariant) (f0 n0 : Nat) :
-    Diamond.Simulates (ownSys v) (Same (v := v) f0 n0) := by
-  refine Diamond.Simulates.closure RenamedFrom.symm ?_
-  intro a a' ⟨P, W, ha, hf, hn, hn0, hfix, hw⟩
-  have hown := ha.2.2.2
-  refine ⟨hown.length_eq, fun (i : Fin a.own.length) => ?_⟩
-  obtain ⟨j, hj, hij, hm⟩ := hown.eraseIdx i i.2
-  refine ⟨⟨j, hj⟩, ?_⟩
-  have ha1 : Acc.Rel ⟨P, W⟩ { a with own := a.own.eraseIdx i } { a' with own := a'.own.eraseIdx j } :=
-    ⟨ha.1, ha.2.1, ha.2.2.1, hm⟩
-  have hctr : P.rel a.state.fresh a'.state.fresh := hf ▸ hfix _ (.inr (Nat.le_refl _))
-  have hl := runOwn_rel hv ha1 hctr hij
-  simp only [ownSys, Fin.getElem_fin]
-  rcases hl with ⟨h1, h2⟩ | ⟨b, b', ⟨c', W'⟩, h1, h2, hc, hb, hmono, hfb, hnb, hl, hext⟩
-  · exact .inr ⟨h1, h2⟩
-  · obtain rfl : c' = P := hc
-    rw [h1, h2]
-    have : a.state.fresh = a'.state.fresh := hf
-    have : a.state.nextId = a'.state.nextId := hn
-    simp only at hfb hnb hl hext
-    refine .inl ⟨P, W', hb, by omega, by omega, by omega,
-      fun n hn' => hfix n (hn'.imp id fun h => Nat.le_trans hmono h), fun i hi => ?_⟩
-    exact hext (by omega) (by omega) (hw i hi)
-
-end Step
 
 theorem _root_.Tazuna.Ir.DataSite.fn_rel {R : ValRen} {Γ : List Ty} {t : Ty} (s : DataSite Γ t) {env env' : (Ty.tuple Γ).den0}
     (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=

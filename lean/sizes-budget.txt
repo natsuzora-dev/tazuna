@@ -10,7 +10,5 @@ cascade at 3 slots (bound, not slots): 19251/45566/99809/214664
 event with a cascade of 1: 8144/23090/76446/277015
 event with a cascade at 3 slots (bound, not slots): 26011/49502/99469/211351
 clock whose timers queue own commands (bound 2): 13517/39624/132267/479267
-commute question (insert, capped insert): 4789/14065/47857/176401
-commute question (insert, insert) sending requests: 7820/26064/95648/367200
 re-shared chain (levels, not slots): 13/19/31/55
 unrolled run of sum (depth, not slots): 27610/66100/143080/297040

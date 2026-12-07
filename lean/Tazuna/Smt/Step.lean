@@ -234,45 +234,6 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
     obtain ⟨s', effs, hcr, hf, h⟩ := Step.begins_inv hb
     exact ex.2.2 hcond (Step.clockRefusal_none.1 hcr).1 s' effs hf a h
 
-
-theorem begins_liveJ {P : List AnySite} {v : ServiceV} (hv : v.Reach P)
-    {shs : List (PendingShape v.event)} {n : Nat} {s : State v} (hinv : Step.PendingInv P s) {inp : SymInput L v shs n} {hc}
-    {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins s x = some a) : inp.LiveJ P a := by
-  cases inp with
-  | command k sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
-    obtain ⟨_, ⟨⟩, h⟩ := Step.begins_inv hb
-    simp only [Step.execCommand] at h
-    split at h
-    · cases h
-    · split at h
-      · rename_i evs hdec
-        obtain ⟨a1, h1, h⟩ := bind_ok.1 h
-        split at h
-        · cases h
-        · cases h
-          exact liveJ_command hv k s _ input hdec h1
-      · cases h
-  | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query hx; exact (Step.begins_inv hb).elim
-  | answer k j toT valT =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
-    obtain ⟨p, h, hp, -, happ⟩ := Step.begins_inv hb
-    exact liveJ_onAnswer hv (fun _ _ h' => by rw [← h]; simpa [SymInput.evs] using h') _
-      (hinv.reach p (List.mem_of_find?_eq_some hp)).1 _ _ happ
-  | unmatched t toT valT =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
-    obtain ⟨p, h, hp, -, happ⟩ := Step.begins_inv hb
-    subst h
-    exact liveJ_onAnswer hv (fun _ _ h => by simpa [SymInput.evs] using h) _
-      (hinv.reach p (List.mem_of_find?_eq_some hp)).1 _ _ happ
-  | event k sv =>
-    obtain ⟨value, rfl, -⟩ := decode_event hx
-    exact liveJ_event hv k _ value (Step.begins_inv hb)
-  | clock st tm' =>
-    obtain ⟨time, tm, rfl, -, -⟩ := decode_clock hx
-    obtain ⟨s', effs, -, hf, h⟩ := Step.begins_inv hb
-    exact liveJ_clock hv _ _ hf h
-
 end
 
 end Tazuna.Smt

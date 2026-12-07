@@ -1460,10 +1460,6 @@ theorem fire_live (hcl : clock = true) (s : State v) (t : Option (TimerRef v))
 
 end
 
-theorem LiveOk.sub {P' : List AnySite} {a : Acc v} (ha : LiveOk i okV P' a) {own : List (OwnEffectV v.event)}
-    (hs : ∀ o ∈ own, o ∈ a.own) : LiveOk i okV P' { a with own } :=
-  ⟨⟨ha.1.events, fun o ho => ha.1.own o (hs o ho), fun h => by cases h⟩, fun o ho => ha.2 o (hs o ho)⟩
-
 end Step
 
 end Tazuna.Ir

@@ -401,88 +401,12 @@ theorem fixSlots_map (fix : List Val → List Val) (dt : Nat) : (sv : List (Bool
   | [] => rfl
   | p :: sv => by simp [fixSlots, fixSlots_map fix dt sv]
 
-theorem occupied_fix (f : List Val → List Val) (sv : List (Bool × List Val)) :
-    occupied (sv.map fun p => (p.1, f p.2)) = (occupied sv).map f := by
-  induction sv with
-  | nil => rfl
-  | cons p sv ih =>
-    obtain ⟨b, vs⟩ := p
-    simp only [occupied, List.map_cons, List.filterMap_cons] at ih ⊢
-    cases b <;> simp [ih]
-
-theorem holds2_fix {α : Type} {E E' : α → List Val → Prop} {f : List Val → List Val} (h : ∀ a b, E a b → E' a (f b))
-    {ys : List α} {sv : List (Bool × List Val)} (h2 : Holds2 E ys sv) : Holds2 E' ys (sv.map fun p => (p.1, f p.2)) := by
-  unfold Holds2 at *; rw [occupied_fix]; exact forall2_map_right _ h h2
-
 theorem intoSort_slots {fix : List Val → List Val} {d dt n : Nat} {sv : List (Bool × List Val)} (hn : sv.length = n) :
     slotsVal d dt (fixSlots fix n (slotsVal d dt sv).args) = slotsVal d dt (sv.map fun p => (p.1, fix p.2)) := by
   subst hn; simp only [slotsVal, Val.args]; rw [fixSlots_map]
 
 -- As `intoSort` reads them: a slot's items from its fields, one the slot lacks from `default`.
 set_option linter.tazuna.silentDefault false in
-mutual
-theorem intoSort_relData : (t : Ty) → (x : t.den0) → (w : Val) → RelData L t x w → RelData L t x (intoSort L t w)
-  | .int, _, _, h | .point _, _, _, h | .span, _, _, h => by subst h; rfl
-  | .bool, _, _, h => by subst h; rfl
-  | .str, x, _, h => by subst h; simp [intoSort, RelData, RelWith]
-  | .id, x, _, ⟨d, n, hf, h⟩ => by
-    subst h
-    refine ⟨d, n, hf, ?_⟩
-    cases x with
-    | fresh s i => simp [intoSort, hf, idVal]
-    | named s => simp [intoSort, hf, idVal]
-  | .adt i a vs, x, w, ⟨d, n, hf, h⟩ => by
-    obtain ⟨k, vals, rfl, -, hk, h'⟩ := intoSortAlts_relDAlts d 0 vs x w h
-    refine ⟨d, n, hf, ?_⟩
-    simp only [intoSort, hf, Nat.sub_zero] at h' ⊢
-    simp only [Nat.zero_add] at hk
-    simp only [hk, ite_true]; exact h'
-  | .tuple ts, x, _, ⟨d, n, vals, hf, rfl, h⟩ => ⟨d, n, _, hf, by simp [intoSort, hf, Val.args], intoSorts_relDatas ts x vals h⟩
-  | .bag t, xs, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, ys, hys, h2⟩ => by
-    refine ⟨d, n, dt, sv.map fun p => (p.1, [intoSort L t (p.2.headD default)]), hl, by simpa using hn, by simp only [intoSort, hl]; exact intoSort_slots hn,
-      fun p hp => ?_, ys, hys, ?_⟩
-    · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
-    · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelData L t y z) (f := fun vs => [intoSort L t (vs.headD default)])
-        (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, intoSort_relData t y z hz⟩) h2
-  | .list t, xs, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, h2⟩ => by
-    refine ⟨d, n, dt, sv.map fun p => (p.1, [intoSort L t (p.2.headD default)]), hl, by simpa using hn, by simp only [intoSort, hl]; exact intoSort_slots hn,
-      fun p hp => ?_, ?_⟩
-    · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
-    · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelData L t y z) (f := fun vs => [intoSort L t (vs.headD default)])
-        (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, intoSort_relData t y z hz⟩) h2
-  | .table k v, x, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, ys, hys, h2⟩ => by
-    refine ⟨d, n, dt, sv.map fun p => (p.1, [intoSort L k (p.2.headD default), intoSort L v (p.2.tail.headD default)]), hl, by simpa using hn, by simp only [intoSort, hl]; exact intoSort_slots hn,
-      fun p hp => ?_, ys, hys, ?_⟩
-    · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
-    · exact holds2_fix (E := fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelData L k e.1 zk ∧ RelData L v e.2 zv)
-        (f := fun vs => [intoSort L k (vs.headD default), intoSort L v (vs.tail.headD default)]) (fun e vs ⟨zk, zv, he, hk, hv⟩ =>
-        ⟨_, _, by subst he; rfl, intoSort_relData k e.1 zk hk, intoSort_relData v e.2 zv hv⟩) h2
-  | .dsl k a, x, w, h => by
-    cases k <;> simp only [RelData, RelWith, RelDsl.base] at h
-    subst h; rfl
-  | .fn .., _, _, h | .param _, _, _, h => h.elim
-theorem intoSorts_relDatas : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (vals : List Val) → RelDatas L ts x vals →
-    RelDatas L ts x (intoSorts L ts vals)
-  | [], _, _, h => by cases h; rfl
-  | t :: ts, (x, xs), _, ⟨w, ws, rfl, hw, hws⟩ => ⟨_, _, rfl, intoSort_relData t x w hw, intoSorts_relDatas ts xs ws hws⟩
-theorem intoSortAlts_relDAlts (d : Nat) : (j : Nat) → (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    (w : Val) → RelDataAlts L d j vs x w →
-    ∃ k vals, w = .ctor d k vals ∧ j ≤ k ∧ k < j + vs.length ∧
-      RelDataAlts L d j vs x (.ctor d k (intoSortAlts L vs (k - j) vals))
-  | j, ⟨_, fs⟩ :: _, .inl x, _, ⟨vals, rfl, h⟩ => by
-    refine ⟨j, vals, rfl, Nat.le_refl j, by simp, ?_⟩
-    simp only [Nat.sub_self, intoSortAlts]
-    exact ⟨_, rfl, intoSortFields_relDataFields fs x vals h⟩
-  | j, _ :: vs, .inr y, w, h => by
-    obtain ⟨k, vals, rfl, hj, hk, h'⟩ := intoSortAlts_relDAlts d (j + 1) vs y w h
-    refine ⟨k, vals, rfl, by omega, by simp only [List.length_cons]; omega, ?_⟩
-    have e : k - j = (k - (j + 1)) + 1 := by omega
-    rw [e]; exact h'
-theorem intoSortFields_relDataFields : (ts : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base ts).1) → (vals : List Val) → RelDataFields L ts x vals →
-    RelDataFields L ts x (intoSortFields L ts vals)
-  | [], _, _, h => by cases h; rfl
-  | ⟨_, t⟩ :: ts, (x, xs), _, ⟨w, ws, rfl, hw, hws⟩ => ⟨_, _, rfl, intoSort_relData t x w hw, intoSortFields_relDataFields ts xs ws hws⟩
-end
 
 theorem collView_fix {fix : List Val → List Val} {d dt n w : Nat} {v : Val} {sv : List (Bool × List Val)}
     (h : collView d dt n w v = some sv) (hf : ∀ vs, (fix vs).length = w) :

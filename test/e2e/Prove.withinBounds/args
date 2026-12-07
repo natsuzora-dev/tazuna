@@ -1,8 +1,4 @@
 prove m
-prove commute_bound
-prove commute_bag
-prove commute_list
 prove list_equality
-prove commute_own_bag
 prove list_keys
 prove bag_bound

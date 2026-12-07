@@ -7,12 +7,11 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- Where an encoding that prove or search builds has no terms: an input kind's step, a response's questions at an
-input kind, a commute place's questions, or search's run of the scope's steps (at an input kind, or from the
+input kind, or search's run of the scope's steps (at an input kind, or from the
 initial state). -/
 inductive GapAt (L : Layout) (v : ServiceV) (n : Nat) where
   | step (inp : SymInput L v (shapes v) n)
   | response (resp : String) (inp : SymInput L v (shapes v) n)
-  | commute (k1 k2 : OwnPlace L v.event)
   | run (inp : Option (SymInput L v (shapes v) n))
 
 section
@@ -20,14 +19,11 @@ variable (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (
   (steps : Nat)
 
 /-- Every encoding of the service that prove and search build has terms: each input kind's step (prove's questions,
-and search's dead kinds), each response's questions at each kind prove asks, each commute place's questions that prove
-asks, and search's run of `steps` steps, which holds every shorter run (`Encodes.runAt`). -/
+and search's dead kinds), each response's questions at each kind prove asks, and search's run of `steps` steps, which holds every shorter run (`Encodes.runAt`). -/
 structure Encodes : Prop where
   asks : ∀ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a
   resps : ∀ resp ∈ v.responses, ∀ inp ∈ proveInputs (L := L) v (shapes v) senv.nT (stateWidth v), ∀ a,
     stepAsk L P v senv coded inp = .ok a → ∃ p, respQuestions L senv resp inp a = .ok p
-  commutes : ∀ k ∈ L.commutePlaces v.event, L.commuteAsk P v senv k.1 k.2 ≠ .none →
-    ∃ p, commuteQuestions L P v senv coded k.1 k.2 = .ok p
   run : ∃ B, unrollBase L P v senv (List.replicate steps none) = .ok B ∧ B.gaps = []
 
 def kindGaps (inp : SymInput L v (shapes v) senv.nT) : List (GapAt L v senv.nT × EncodeGap) :=
@@ -40,12 +36,6 @@ def kindGaps (inp : SymInput L v (shapes v) senv.nT) : List (GapAt L v senv.nT �
         | .ok _ => none
     else []
 
-def pairGap (k : OwnPlace L v.event × OwnPlace L v.event) : Option (GapAt L v senv.nT × EncodeGap) :=
-  if L.commuteAsk P v senv k.1 k.2 = .none then none
-  else match commuteQuestions L P v senv coded k.1 k.2 with
-    | .error r => some (.commute k.1 k.2, r)
-    | .ok _ => none
-
 def runGaps : List (GapAt L v senv.nT × EncodeGap) :=
   match unrollBase L P v senv (List.replicate steps none) with
   | .error r => [(.run none, r)]
@@ -55,12 +45,12 @@ def runGaps : List (GapAt L v senv.nT × EncodeGap) :=
 (`encodes_of_gaps`). -/
 def gaps : List (GapAt L v senv.nT × EncodeGap) :=
   (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)).flatMap (kindGaps L P v senv coded) ++
-    (L.commutePlaces v.event).filterMap (pairGap L P v senv coded) ++ runGaps L P v senv steps
+    runGaps L P v senv steps
 
 theorem encodes_of_gaps (h : gaps L P v senv coded steps = []) : Encodes L P v senv coded steps := by
-  simp only [gaps, List.append_eq_nil_iff, List.flatMap_eq_nil_iff, List.filterMap_eq_nil_iff] at h
-  obtain ⟨⟨hk, hp⟩, hr⟩ := h
-  refine ⟨fun inp hinp => ?_, fun resp hresp inp hinp a ha => ?_, fun k hk' hn => ?_, ?_⟩
+  simp only [gaps, List.append_eq_nil_iff, List.flatMap_eq_nil_iff] at h
+  obtain ⟨hk, hr⟩ := h
+  refine ⟨fun inp hinp => ?_, fun resp hresp inp hinp a ha => ?_, ?_⟩
   · have := hk inp hinp
     unfold kindGaps at this
     split at this
@@ -71,12 +61,6 @@ theorem encodes_of_gaps (h : gaps L P v senv coded steps = []) : Encodes L P v s
     rw [ha] at this
     simp only [(List.mem_filter.1 hinp).2, ite_true, List.filterMap_eq_nil_iff] at this
     have := this resp hresp
-    split at this
-    · cases this
-    · exact ⟨_, by assumption⟩
-  · have := hp k hk'
-    unfold pairGap at this
-    simp only [hn, ↓reduceIte] at this
     split at this
     · cases this
     · exact ⟨_, by assumption⟩

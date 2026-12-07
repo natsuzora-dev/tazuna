@@ -1,9 +1,13 @@
 import Tazuna.Smt.State
-import Tazuna.Semantics.OwnSites
+import Tazuna.Semantics.Emits
 
 namespace Tazuna.Smt
 
 open Tazuna.Ir
+
+def _root_.Tazuna.Ir.OwnEffectV.site {e : Ty} : OwnEffectV e → SiteId
+  | .command _ _ _ _ _ f => f.source.site
+  | .query _ _ _ _ _ f => f.source.site
 
 def eventDecl (v : ServiceV) : Option Nat :=
   match v.event with
@@ -44,65 +48,6 @@ def SymInput.queues (P : List AnySite) (inp : SymInput L v shs n) (s : SiteId) :
   match inp.live P with
   | some l => decide (s ∈ l)
   | none => true
-
-theorem SymInput.queues_of {P : List AnySite} {inp : SymInput L v shs n} {s : SiteId}
-    (h : ∀ l, inp.live P = some l → s ∈ l) : inp.queues P s = true := by
-  unfold SymInput.queues
-  cases hl : inp.live P with
-  | none => rfl
-  | some l => exact decide_eq_true (h l hl)
-
-def cascEvs (P : List AnySite) (v : ServiceV) (i : Nat) : Option (List Nat) :=
-  let ss := answerSites P v.event
-  if v.quiet i && ss.all (fun s => !(Ty.tuple s.1).mentions i) then
-    some (v.cascadeEvs i ++ ss.flatMap fun s => s.source.body.evs i (s.source.defs.evs i))
-  else none
-
-structure KindOwnSites where
-  casc : List SiteId
-  entry : OwnSites
-
-def KindOwnSites.rel (c : KindOwnSites) (s1 s2 : SiteId) : Bool :=
-  s1 ∈ c.casc || s2 ∈ c.casc || (s1, s2) ∈ c.entry.pairs || (s2, s1) ∈ c.entry.pairs
-
-def SymInput.ownSites (P : List AnySite) (inp : SymInput L v shs n) : Option KindOwnSites := do
-  let i ← eventDecl v
-  let cs ← cascEvs P v i
-  let casc := (v.liveSites i (fun j => cs.contains j) false).map (·.source.site)
-  match inp with
-  | .event k _ => pure ⟨casc, reactionsOwnSites i (fun j => ((v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i).contains j)
-      v.reactions⟩
-  | .clock .. => pure ⟨casc, machinesOwnSites v.machines⟩
-  | _ => none
-
-def SymInput.KeepsQueue (P : List AnySite) (inp : SymInput L v shs n) (a : Step.Acc v) : Prop :=
-  ∀ c, inp.ownSites P = some c → Step.QueueOwnSites c.casc c.entry a
-
-def coQueued (P : List AnySite) (inps : List (SymInput L v shs n)) (s1 s2 : SiteId) : Bool :=
-  inps.any fun inp => (inp.queues P s1 && inp.queues P s2) && match inp.ownSites P with
-    | some c => c.rel s1 s2
-    | none => true
-
-def KindOwnSites.pat (c : KindOwnSites) (s : SiteId) : SPat :=
-  if s ∈ c.casc then .any else SPat.common ((c.entry.items.filter (·.1 = s)).map (·.2))
-
-def sendPat (P : List AnySite) (inps : List (SymInput L v shs n)) (s : SiteId) : SPat :=
-  SPat.common (inps.filterMap fun inp =>
-    if inp.queues P s then
-      some (match inp.ownSites P with
-        | some c => c.pat s
-        | none => .any)
-    else none)
-
-theorem coQueued_of {P : List AnySite} {inps : List (SymInput L v shs n)} {inp : SymInput L v shs n} (hm : inp ∈ inps)
-    {s1 s2 : SiteId} (hl : ∀ l, inp.live P = some l → s1 ∈ l ∧ s2 ∈ l)
-    (hc : ∀ c, inp.ownSites P = some c → c.rel s1 s2 = true) : coQueued P inps s1 s2 = true := by
-  refine List.any_eq_true.2 ⟨inp, hm, ?_⟩
-  rw [Bool.and_eq_true, Bool.and_eq_true]
-  refine ⟨⟨SymInput.queues_of fun l h => (hl l h).1, SymInput.queues_of fun l h => (hl l h).2⟩, ?_⟩
-  · cases h : inp.ownSites P with
-    | none => rfl
-    | some c => exact hc c h
 
 end
 
@@ -223,15 +168,6 @@ theorem liveJ_run (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (
   exact Step.liveOk_runOwn (eventDecl_some hi).1 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     (fun _ h => h) a (ha i ns hi hns) o ((ha i ns hi hns).1.own o ho) h
 
-theorem liveJ_pick (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a) {j : Nat}
-    (hj : j < a.own.length) {a' : Step.Acc v} (h : Step.runOwn { a with own := a.own.eraseIdx j } a.own[j] = .ok a') :
-    inp.LiveJ P a' := by
-  intro i ns hi hns
-  obtain ⟨hq, hc⟩ := evs_quiet hns
-  exact Step.liveOk_runOwn (eventDecl_some hi).1 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
-    (fun _ h => h) _ ((ha i ns hi hns).sub fun _ => List.mem_of_mem_eraseIdx) _
-    ((ha i ns hi hns).1.own _ (List.getElem_mem hj)) h
-
 theorem liveJ_apply (hv : v.Reach P) {inp : SymInput L v shs n} (s : State v) (evs : List v.event.den0)
     (hok : ∀ i ns, eventDecl v = some i → inp.evs P i = some ns →
       ∀ ev ∈ evs, ∀ h : v.event.isData = true, Ok i (· ∈ ns) v.event (Ty.up _ h ev))
@@ -317,137 +253,6 @@ theorem liveJ_answer (hv : v.Reach P) {k : Fin shs.length} {j : Fin n} {toT : Te
     (h : Step.applyEvents { state := s } ((shs[k].onAnswer.fn env).fn (value, ())) = .ok a) :
     (SymInput.answer k j toT valT).LiveJ P a :=
   liveJ_onAnswer hv (fun _ _ h => by simpa [SymInput.evs] using h) (shs[k].onAnswer.fn env) hin s value h
-
-
-theorem cascEvs_some {i : Nat} {cs : List Nat} (h : cascEvs P v i = some cs) :
-    Quiet i v ∧ (∀ k ∈ v.cascadeEvs i, k ∈ cs) ∧ ∀ s ∈ answerSites P v.event,
-      (Ty.tuple s.1).mentions i = false ∧ ∀ k ∈ s.source.body.evs i (s.source.defs.evs i), k ∈ cs := by
-  unfold cascEvs at h
-  dsimp only at h
-  split at h
-  · rename_i hc
-    cases h
-    simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hc
-    exact ⟨quiet_facts hc.1, fun k hk => List.mem_append_left _ hk, fun s hs =>
-      ⟨hc.2 s hs, fun k hk => List.mem_append_right _ (List.mem_flatMap.2 ⟨s, hs, hk⟩)⟩⟩
-  · cases h
-
-theorem ownSites_some {inp : SymInput L v shs n} {c : KindOwnSites} (h : inp.ownSites P = some c) :
-    ∃ i cs, eventDecl v = some i ∧ cascEvs P v i = some cs ∧
-      c.casc = (v.liveSites i (fun j => cs.contains j) false).map (·.source.site) ∧
-      ((∃ k sv, inp = .event k sv ∧
-        c.entry = reactionsOwnSites i (fun j => ((v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i).contains j) v.reactions) ∨
-        ∃ t tm, inp = .clock t tm ∧ c.entry = machinesOwnSites v.machines) := by
-  simp only [SymInput.ownSites, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨i, hi, cs, hcs, h⟩ := h
-  refine ⟨i, cs, hi, hcs, ?_⟩
-  cases inp with
-  | event k sv =>
-    simp only [Option.pure_def, Option.some.injEq] at h
-    subst h
-    exact ⟨rfl, .inl ⟨k, sv, rfl, rfl⟩⟩
-  | clock t tm =>
-    simp only [Option.pure_def, Option.some.injEq] at h
-    subst h
-    exact ⟨rfl, .inr ⟨t, tm, rfl, rfl⟩⟩
-  | _ => cases h
-
-theorem keepsQueue_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)
-    (value : (v.subscriptions.get k).event.den0) {a : Step.Acc v}
-    (h : Step.applyEvents { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = .ok a) :
-    (SymInput.event (shs := shs) (slots := n) k sv).KeepsQueue P a := by
-  intro c hc
-  obtain ⟨i, cs, hi, hcs, hcasc, he⟩ := ownSites_some hc
-  rcases he with ⟨_, _, he, hentry⟩ | ⟨_, _, he, -⟩
-  case inr => cases he
-  cases he
-  obtain ⟨hq, -, -⟩ := cascEvs_some hcs
-  have hUser := (eventDecl_some hi).1
-  obtain ⟨casc, entry⟩ := c
-  simp only at hcasc hentry
-  subst hcasc hentry
-  refine Step.event_queueOwnSites hUser hq hv (okV := (· ∈ (v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i))
-    (fun _ => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
-    (fun m hm z hz => List.mem_map.2 ⟨z, by
-      simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inl ⟨m, hm, hz⟩, rfl⟩) s _ ?_ h
-  intro he
-  have hsub : v.subscriptions.get k ∈ v.subscriptions := List.get_mem _ _
-  obtain ⟨hevt, hΓ⟩ := hq.subscriptions _ hsub
-  have hps : (Ty.tuple [(v.subscriptions.get k).event]).isData = true := by
-    have := (v.subscriptions.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
-  erw [Fun.fn_app _ hps he, Ty.up_down]
-  exact Closure.ok_eval hUser _ (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _) _
-    (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
-
-theorem keepsQueue_clock {time : Term .int} {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (s : State v) (t : Option (TimerRef v))
-    {s' : State v} {effs : List (Requester × EffectV v.event)} (hf : Step.fire s t = some (s', effs)) {a : Step.Acc v}
-    (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time tm).KeepsQueue P a := by
-  intro c hc
-  obtain ⟨i, cs, hi, hcs, hcasc, he⟩ := ownSites_some hc
-  rcases he with ⟨_, _, he, -⟩ | ⟨_, _, he, hentry⟩
-  · cases he
-  · obtain ⟨casc, entry⟩ := c
-    simp only at hentry
-    subst hentry
-    exact Step.clock_queueOwnSites s t hf h
-
-theorem keepsQueue_pick (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.KeepsQueue P a)
-    (hqk : Step.QueueOk P a) {j : Nat} (hj : j < a.own.length) {a' : Step.Acc v}
-    (h : Step.runOwn { a with own := a.own.eraseIdx j } a.own[j] = .ok a') : inp.KeepsQueue P a' := by
-  intro c hc
-  have hac := ha c hc
-  obtain ⟨i, cs, hi, hcs, hcasc, -⟩ := ownSites_some hc
-  obtain ⟨hq, hcas, hans⟩ := cascEvs_some hcs
-  obtain ⟨casc, entry⟩ := c
-  simp only at hcasc
-  subst hcasc
-  have hUser := (eventDecl_some hi).1
-  exact Step.queueOwnSites_pick hUser hq hv (okV := (· ∈ cs)) (fun _ => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
-    hcas (fun z hz => List.mem_map.2 ⟨z, hz, rfl⟩) hac hj
-    (Step.effectOk_of_answer hUser hans (hqk _ (List.getElem_mem hj))) h
-
-theorem queueOwnSites_rel {C : List SiteId} {c : OwnSites} {a : Step.Acc v} (h : Step.QueueOwnSites C c a) {i j : Nat}
-    (hi : i < a.own.length) (hj : j < a.own.length) (hij : i ≠ j) :
-    KindOwnSites.rel ⟨C, c⟩ a.own[i].site a.own[j].site = true := by
-  have hp := List.pairwise_iff_getElem.1 h.2
-  simp only [KindOwnSites.rel, Bool.or_eq_true, decide_eq_true_eq]
-  rcases Nat.lt_or_gt_of_ne hij with hlt | hlt
-  · rcases hp i j hi hj hlt with h1 | h1 | h1 | h1
-    · exact .inl (.inl (.inl h1))
-    · exact .inl (.inl (.inr h1))
-    · exact .inl (.inr h1)
-    · exact .inr h1
-  · rcases hp j i hj hi hlt with h1 | h1 | h1 | h1
-    · exact .inl (.inl (.inr h1))
-    · exact .inl (.inl (.inl h1))
-    · exact .inr h1
-    · exact .inl (.inr h1)
-
-theorem coQueued_at {inps : List (SymInput L v shs n)} {inp : SymInput L v shs n} (hm : inp ∈ inps) {a : Step.Acc v}
-    (hl : inp.LiveJ P a) (hc : inp.KeepsQueue P a) {i j : Nat} (hi : i < a.own.length) (hj : j < a.own.length) (hij : i ≠ j) :
-    coQueued P inps a.own[i].site a.own[j].site = true :=
-  coQueued_of hm (fun l h => ⟨liveJ_site hl _ (List.getElem_mem hi) l h, liveJ_site hl _ (List.getElem_mem hj) l h⟩)
-    fun c h => queueOwnSites_rel (hc c h) hi hj hij
-
-theorem fits_at {inps : List (SymInput L v shs n)} {inp : SymInput L v shs n} (hm : inp ∈ inps) {a : Step.Acc v}
-    (hl : inp.LiveJ P a) (hc : inp.KeepsQueue P a) {o : OwnEffectV v.event} (ho : o ∈ a.own) :
-    o.Fits (sendPat P inps o.site) := by
-  have hkind : o.Fits (match inp.ownSites P with
-      | some c => c.pat o.site
-      | none => .any) := by
-    cases hco : inp.ownSites P with
-    | none => exact o.fits_any
-    | some c =>
-      simp only
-      unfold KindOwnSites.pat
-      split
-      · exact o.fits_any
-      · rename_i hn
-        rcases (hc c hco).1 o ho with h | ⟨p, hp, hf⟩
-        · exact absurd h hn
-        · exact OwnEffectV.fits_common (List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hp, by simp⟩, rfl⟩) hf
-  have hlive : inp.queues P o.site = true := SymInput.queues_of fun l h => liveJ_site hl o ho l h
-  exact OwnEffectV.fits_common (List.mem_filterMap.2 ⟨inp, hm, by rw [hlive]; rfl⟩) hkind
 
 end
 

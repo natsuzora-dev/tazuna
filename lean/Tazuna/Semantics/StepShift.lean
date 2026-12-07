@@ -307,7 +307,7 @@ theorem settle_ren (ho : Ordered v) (hmo : R.ctr.Mono) : (fuel : Nat) → {a a' 
     ExRen R (settle fuel a) (settle fuel a')
   | fuel, a, a', ha => by
     have hown := ha.2.2.2
-    rw [settle_eq, settle_eq]
+    rw [settle.eq_def, settle.eq_def]
     match h1 : a.own, h2 : a'.own, fuel, hown with
     | [], [], _, _ => exact ha
     | _ :: _, _ :: _, 0, _ => rfl
@@ -692,9 +692,6 @@ theorem stateRen_inv {s s' : State v} (h : StateRen R s s') : StateRen R.inv s' 
   obtain ⟨hrec, hm, hp, hnow, hf, hn⟩ := h
   exact ⟨Ty.rel0_inv.1 hrec, machines_ren_inv hm, hp.inv fun _ _ h => h.inv,
     ValRen.point_inv.1 hnow, hf, hn⟩
-
-theorem accRen_inv {a a' : Acc v} (h : AccRen R a a') : AccRen R.inv a' a :=
-  ⟨stateRen_inv h.1, h.2.1.inv fun _ _ => Ty.rel0_inv.1, h.2.2.1.inv fun _ _ h => h.inv, h.2.2.2.inv fun _ _ h => h.inv⟩
 
 theorem mono_inv {P : ValRen} (h : P.Mono) : P.inv.Mono := fun h1 h2 => (h h1 h2).symm
 

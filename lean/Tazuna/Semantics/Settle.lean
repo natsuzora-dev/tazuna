@@ -127,7 +127,7 @@ def settleFrom : Nat → Nat → Acc v → Except Fault (Acc v)
 theorem settle_from : (fuel k : Nat) → (a : Acc v) →
     settle fuel { a with own := a.own.drop k } = (settleFrom fuel k a).map fun a => { a with own := [] }
   | fuel, k, a => by
-    rw [settle_eq]
+    rw [settle.eq_def]
     unfold settleFrom
     cases hk : a.own[k]? with
     | none =>

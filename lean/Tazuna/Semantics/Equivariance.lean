@@ -732,12 +732,4 @@ theorem Fun.Rel.fn {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Ty.rel0 R t f.fn
   obtain ⟨env', rfl, he⟩ := h
   exact Ty.rel0_down f.ht (ExprAt.eval_rel f.source.defs (Defs.eval_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env env').2 he))
 
-theorem Fun.Rel.self_env {t : Ty} {f : Fun t} (h : Fun.Rel R f f) : Ty.rel0 R (.tuple f.Γ) f.env f.env := by
-  obtain ⟨env', he, hr⟩ := h
-  obtain ⟨⟨Γ, source, env⟩, ht⟩ := f
-  have e : env = env' := by
-    simpa only [Fun.mk.injEq, Closure.mk.injEq, heq_eq_eq, true_and] using he
-  subst e
-  exact hr
-
 end Tazuna.Ir

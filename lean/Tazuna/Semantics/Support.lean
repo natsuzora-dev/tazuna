@@ -94,8 +94,7 @@ structure Acc.Self (P : ValRen) (a : Acc v) : Prop where
 theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {effs : List (Requester × EffectV v.event)}
     (he : ∀ x ∈ effs, Started.Rel P x x) {b : Acc v} (h : start a effs = .ok b) : Acc.Self P b := by
   have hd : ¬ ∃ x ∈ reqsOf effs, Undeclared v.declared x := fun ⟨x, hx, hu⟩ => by
-    have := start_undeclared effs ⟨x, (List.mem_filter.1 hx).1, hu⟩ a
-    rw [h] at this; exact this
+    exact start_undeclared effs ⟨x, (List.mem_filter.1 hx).1, hu⟩ a b h
   obtain ⟨ps, hps⟩ := writes_of_declared v.declared (reqsOf effs) a.state.nextId
     fun x hx => ⟨by simpa using (List.mem_filter.1 hx).2, fun hu => hd ⟨x, hx, hu⟩⟩
   rw [start_requests a effs ps hps] at h
@@ -381,15 +380,15 @@ theorem runOwn_self (hv : v.Equivariant) {a : Acc v}
 
 abbrev BelowCounter (a : Acc v) : Prop := Below Acc.Self a.state.fresh a
 
-theorem ownSys_preserved (hv : v.Equivariant) : Diamond.Preserved (ownSys v) BelowCounter := by
-  intro a ⟨i, hi⟩ b ha hb
-  simp only [ownSys, Fin.getElem_fin] at hb
-  have hmem : a.own[i] ∈ a.own := List.getElem_mem hi
-  have ha' : Below Acc.Self (a.state.fresh + 1) { a with own := a.own.eraseIdx i } :=
-    Below.mono (fun P hP => (ha P hP).sub_own fun x hx => List.mem_of_mem_eraseIdx hx) (Nat.le_succ _)
-  have hs := runOwn_self hv (a := { a with own := a.own.eraseIdx i }) ha'
+theorem runOwn_below (hv : v.Equivariant) {a : Acc v} {eff : OwnEffectV v.event} {rest : List (OwnEffectV v.event)}
+    (hown : a.own = eff :: rest) (ha : BelowCounter a) {b : Acc v} (hb : runOwn { a with own := rest } eff = .ok b) :
+    BelowCounter b := by
+  have hmem : eff ∈ a.own := hown ▸ List.mem_cons_self
+  have ha' : Below Acc.Self (a.state.fresh + 1) { a with own := rest } :=
+    Below.mono (fun P hP => (ha P hP).sub_own fun x hx => hown ▸ List.mem_cons_of_mem _ hx) (Nat.le_succ _)
+  have hs := runOwn_self hv (a := { a with own := rest }) ha'
     (fun P hP => (ha P (hP.mono (Nat.le_succ _))).own _ hmem) b hb
-  have hfr : b.state.fresh = a.state.fresh + 1 := runOwn_fresh (a := { a with own := a.own.eraseIdx i }) hb
+  have hfr : b.state.fresh = a.state.fresh + 1 := runOwn_fresh (a := { a with own := rest }) hb
   show BelowCounter b
   rw [BelowCounter, hfr]; exact hs
 

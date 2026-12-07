@@ -3,7 +3,6 @@ import Tazuna.Semantics.Bounded
 import Tazuna.Explore.Boundary
 import Tazuna.Explore.Times
 import Tazuna.Ir.Literal
-import Tazuna.Explore.CommuteCheck
 import Tazuna.Semantics.InputKind
 import Tazuna.Semantics.Response
 
@@ -401,29 +400,6 @@ def moveOf (n : Node v) (r : Result v) : Move v :=
 
 def move (n : Node v) (x : Input v) : Move v := moveOf w n (step v n.state x)
 
-def moveChecked (checks : List (Ir.OwnKey × Ir.OwnKey)) (n : Node v) (x : Input v) : Move v × List Nat × Nat :=
-  match checks with
-  | [] => (move w n x, [], 1)
-  | _ :: _ =>
-    let r := Step.stepStates n.state x
-    (moveOf w n r.1, (match r.1.outcome with
-      | .accepted => breaksIn checks r.2.1
-      | _ => []), r.2.2)
-
-theorem moveOf_result (n : Node v) (r : Result v) : (moveOf w n r).result = r := rfl
-
-theorem moveChecked_eq (checks : List (Ir.OwnKey × Ir.OwnKey)) (n : Node v) (x : Input v) :
-    moveChecked w checks n x = (move w n x, (match checks, (move w n x).result.outcome with
-      | _ :: _, .accepted => commuteBreaks checks n.state x
-      | _, _ => []), match checks with
-      | [] => 1
-      | _ :: _ => Step.cascadeOrders n.state x) := by
-  cases checks with
-  | nil => rfl
-  | cons =>
-    simp only [moveChecked, Step.stepStates_eq, move, commuteBreaks, moveOf_result]
-    cases (step v n.state x).outcome <;> rfl
-
 end
 
 def Node.ctrs (n : Node v) : List Nat :=
@@ -485,7 +461,6 @@ structure Found (v : ServiceV) where
   classes : List (BehaviorTarget × Hit v)
   faults : List (Fault × Hit v)
   responses : List (Nat × Hit v)
-  commutes : List (Nat × Hit v)
   pairs : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v)
   coverage : Coverage
 
@@ -514,7 +489,6 @@ structure BfsState (v : ServiceV) where
   classes : Hits BehaviorTarget v
   faults : Hits Fault v
   responses : Hits Nat v
-  commutes : Hits Nat v
   full : Bool
   transitions : Nat
   pairIn : Std.HashMap ErlangTerm (List (InputKind × Nat × List (Input v) × Input v))
@@ -536,11 +510,10 @@ set_option linter.tazuna.silentDefault false in
 /-- The kinds a pair map records at a node's key. -/
 def kindsAt {κ α : Type} [BEq κ] [Hashable κ] (m : Std.HashMap κ (List α)) (key : κ) : List α := m.getD key []
 
-def visit (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat) (ps : List (Input v)) (n : Node v)
+def visit (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : Node v)
     (nk : ErlangTerm) (st : BfsState v)
     (x : Input v) : BfsState v :=
-  let mc := moveChecked w checks n x
-  let mv := mc.1
+  let mv := move w n x
   let hit : Hit v := ⟨k + 1, ps, x⟩
   let next := mv.next.map fun n' => (n', n'.key)
   let kept := keep cap ps x st next
@@ -550,8 +523,8 @@ def visit (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat)
       | .halted (.fault f) => addHit hit st.faults f
       | _ => st.faults
     responses := mv.broken.foldl (addHit hit) st.responses,
-    commutes := mc.2.1.foldl (addHit hit) st.commutes, full := kept.2.2,
-    transitions := st.transitions + mc.2.2
+    full := kept.2.2,
+    transitions := st.transitions + 1
     pairIn := match kind, mv.result.outcome, next with
       | some a, .accepted, some (_, key) =>
         let es := kindsAt st.pairIn key
@@ -563,11 +536,11 @@ def visit (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat)
         if !mv.result.outcome.taken || ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b])
       | none => st.pairOut }
 
-def level (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
+def level (w : Written) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
   (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
     | some (n, ps) =>
       let nk := n.key
-      (inputsOf sc n).foldl (visit w checks cap k i ps n nk) st
+      (inputsOf sc n).foldl (visit w cap k i ps n nk) st
     | none => st) st
 
 structure Levels (v : ServiceV) where
@@ -576,22 +549,22 @@ structure Levels (v : ServiceV) where
   covered : Nat
   stopped : Stopped
 
-def levels (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
+def levels (w : Written) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
     (sizes : Array Nat) : Levels v :=
   if k < depth then
     if lo = hi then ⟨st, sizes, k, .exhausted⟩
     else
-      let st' := level w checks sc cap k st lo hi
+      let st' := level w sc cap k st lo hi
       let sizes := sizes.push (st'.nodes.size - hi)
       if st'.full then ⟨st', sizes, k + 1, .exploreStates⟩
-      else levels w checks sc depth cap (k + 1) st' hi st'.nodes.size sizes
+      else levels w sc depth cap (k + 1) st' hi st'.nodes.size sizes
   else ⟨st, sizes, k, if lo = hi then .exhausted else .exploreDepth⟩
 termination_by depth - k
 
 /-- The search's start: the initial state alone, which check keeps within the written bounds. -/
 def BfsState.init (v : ServiceV) : BfsState v :=
   { nodes := #[(Node.init v, [])], seen := ({} : Std.HashSet ErlangTerm).insert (Node.init v).key, classes := #[],
-    faults := #[], responses := #[], commutes := #[], full := false, transitions := 0, pairIn := {},
+    faults := #[], responses := #[], full := false, transitions := 0, pairIn := {},
     pairOut := {} }
 
 def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v) :=
@@ -603,14 +576,13 @@ def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × L
         | none => acc.insert (a, b) (i, x)) acc) acc
     | none => acc) {}
 
-def bfs (v : ServiceV) (w : Written) (sc : Tries) (depth cap : Nat) (checks : List (Ir.OwnKey × Ir.OwnKey)) :
+def bfs (v : ServiceV) (w : Written) (sc : Tries) (depth cap : Nat) :
     Found v :=
   let st0 := BfsState.init v
-  let ⟨st, sizes, covered, stopped⟩ := levels w checks sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]
+  let ⟨st, sizes, covered, stopped⟩ := levels w sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]
   { classes := st.classes.toList
     faults := st.faults.toList
     responses := st.responses.toList.mergeSort fun a b => a.1 ≤ b.1
-    commutes := st.commutes.toList.mergeSort fun a b => a.1 ≤ b.1
     pairs := kindPairs st
     coverage := { depth := covered, stopped, levels := sizes.toList, transitions := st.transitions } }
 

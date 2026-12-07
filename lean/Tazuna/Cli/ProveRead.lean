@@ -1,5 +1,10 @@
 import Tazuna.Cli.Run
-import Tazuna.Smt.CommuteVerdict
+import Tazuna.Smt.FaultVerdict
+import Tazuna.Smt.Cover
+import Tazuna.Smt.Cti
+import Tazuna.Smt.InternalDispatch
+import Tazuna.Smt.Names
+import Tazuna.Semantics.Settle
 import Tazuna.Smt.ResponseVerdict
 import Tazuna.Smt.Dead
 import Tazuna.Smt.Cube
@@ -52,10 +57,9 @@ def Target.invariantTaken? : Target → Option Assumed
   | _ => none
 
 /-- The assumptions a prove line on the target prints, and that its theorem takes as hypotheses: ids are shown
-before use, each machine's timers fire as written, and, but for a commute target, every invariant the run did not
-prove holds before the step, as a target of its own. -/
+before use, each machine's timers fire as written, and every invariant the run did not prove holds before the step,
+as a target of its own. -/
 def lineAssumes (firing : List Assumed) (unproved : List Target) : Target → List Assumed
-  | .commute .. => Step.Assumption.ofSteps.map .run
   | .response _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
   | g => Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
 
@@ -250,61 +254,6 @@ structure RespKinds (sv : CheckedService c) where
   asks : List (RespAsked resp)
   inputs : asks.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
 
-/-- One commute place's questions. -/
-structure PairAsked (sv : CheckedService c) where
-  k1 : OwnPlace sv.L sv.v.event
-  k2 : OwnPlace sv.L sv.v.event
-  place : Nat
-  first : OwnName
-  second : OwnName
-  ask : CommuteAsk
-  asks : ask = sv.L.commuteAsk c.P sv.v sv.senv k1 k2
-  keeps : Bool
-  /-- The place's questions, which prove asks only where `ask` is not `none`. -/
-  qs : ask ≠ .none → {p // commuteQuestions sv.L c.P sv.v sv.senv sv.coded k1 k2 = .ok p}
-
-def PairAsked.name (pa : PairAsked sv) (word : String) : List String :=
-  [word, sv.v.name, (Target.commute pa.first pa.second).key, s!"own {pa.k1} {pa.k2}"]
-
-def PairAsked.status (ans : List String → Option Status) (pa : PairAsked sv) : PairStatus :=
-  if pa.ask = .none then .unasked
-  else if !pa.keeps then .asked .skipped .skipped
-  else .asked (statusOf ans (pa.name "bound")) (if pa.ask = .bound then .unsat else statusOf ans (pa.name "target"))
-
-def PairAsked.Trusted (ans : List String → Option Status) (pa : PairAsked sv) : Prop :=
-  ∀ h, Trusts sv.L ans (pa.name "target") (pa.qs h).1.2
-
-theorem PairAsked.reads {ans : List String → Option Status} {pa : PairAsked sv} (ht : pa.Trusted ans) :
-    (pa.status ans).Reads sv.L c.P sv.v sv.senv sv.coded (pa.k1, pa.k2) := by
-  unfold PairAsked.Trusted at ht
-  unfold PairAsked.status
-  split
-  · rename_i h; exact pa.asks.symm.trans h
-  rename_i hn
-  split
-  · exact fun h => by cases h
-  rcases e : pa.qs hn with ⟨⟨bq, tq⟩, hq⟩
-  · have ht := ht hn
-    rw [e] at ht
-    intro hu
-    refine ⟨bq, tq, hq, ?_⟩
-    split at hu
-    · rename_i hb
-      refine .inr ?_
-      have := pa.asks.symm.trans hb
-      unfold Layout.commuteAsk at this
-      split at this
-      · assumption
-      · cases this
-    · exact .inl (ht (statusOf_unsat hu))
-
-theorem pairsRead {ans : List String → Option Status} {pas : List (PairAsked sv)}
-    (hp : ∀ p ∈ sv.L.commutePlaces sv.v.event, ∃ pa ∈ pas, (pa.k1, pa.k2) = p) (ht : ∀ pa ∈ pas, pa.Trusted ans) :
-    PairsRead sv.L c.P sv.v sv.senv sv.coded (pas.map fun pa => ((pa.k1, pa.k2), pa.status ans)) := by
-  intro p hpm
-  obtain ⟨pa, hpa, rfl⟩ := hp p hpm
-  exact ⟨pa.status ans, List.mem_map.2 ⟨pa, hpa, rfl⟩, PairAsked.reads (ht pa hpa)⟩
-
 /-- One behavior target's dead questions, one per input kind in the kinds' order. A dead question rests on every
 kind's step, so the target has them only where every kind's step encodes. -/
 structure ShowsAsked (sv : CheckedService c) where
@@ -343,8 +292,6 @@ structure ServiceAsked (sv : CheckedService c) where
   kinds : List (KindAsked sv)
   inputs : kinds.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
   resps : List (RespKinds sv)
-  pairs : List (PairAsked sv)
-  places : ∀ p ∈ sv.L.commutePlaces sv.v.event, ∃ pa ∈ pairs, (pa.k1, pa.k2) = p
   shows : List (ShowsAsked sv)
 
 /-- The answers read for the service's questions, by name, and for each dead target, whether its dead questions were
@@ -352,7 +299,7 @@ unsat, are Z3's: each unsat one means its question's script has no model. -/
 def ServiceAsked.Trusted (sa : ServiceAsked sv) (ans : List String → Option Status)
     (dead : BehaviorTarget → Bool) : Prop :=
   (∀ ka ∈ sa.kinds, ka.Trusted ans) ∧ (∀ rk ∈ sa.resps, ∀ ra ∈ rk.asks, ra.Trusted ans) ∧
-    (∀ pa ∈ sa.pairs, pa.Trusted ans) ∧ ∀ sh ∈ sa.shows, sh.Trusted (dead sh.target)
+    ∀ sh ∈ sa.shows, sh.Trusted (dead sh.target)
 
 def ServiceAsked.statuses (sa : ServiceAsked sv) (ans : List String → Option Status) :
     List (SymInput sv.L sv.v (shapes sv.v) sv.senv.nT × KindStatus) :=
@@ -379,11 +326,6 @@ theorem RespKinds.read {sa : ServiceAsked sv} {ans : List String → Option Stat
     (ht : sa.Trusted ans dead) {rk : RespKinds sv} (hrk : rk ∈ sa.resps) :
     RespStatusesRead sv.L c.P sv.v sv.senv sv.coded rk.resp (rk.asks.map fun ra => (ra.inp, ra.status ans)) :=
   respStatusesRead rk.inputs (ht.2.1 rk hrk)
-
-theorem ServiceAsked.pairsRead {sa : ServiceAsked sv} {ans : List String → Option Status}
-    {dead : BehaviorTarget → Bool} (ht : sa.Trusted ans dead) :
-    PairsRead sv.L c.P sv.v sv.senv sv.coded (sa.pairs.map fun pa => ((pa.k1, pa.k2), pa.status ans)) :=
-  Tazuna.Cli.pairsRead sa.places ht.2.2.1
 
 end
 
@@ -419,8 +361,8 @@ def Proves : Target → Prop
     responseVerdict (rs.map (·.2)) r.fits (ks.map (·.2)) = .proved
   | _ => False
 
-/-- The facts that `faultVerdict_within`, `responseVerdict_within` and `commuteVerdict_within` rest on, for prove's
-verdict on the target within the bounds. -/
+/-- The facts that `faultVerdict_within` and `responseVerdict_within` rest on, for prove's verdict on the target
+within the bounds. -/
 def ProvesWithin : Target → Prop
   | .fault g => r.InitHolds ∧ ∃ ks fits, StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     faultVerdict g fits (ks.map (·.2)) = .withinBounds
@@ -428,9 +370,6 @@ def ProvesWithin : Target → Prop
     StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     RespStatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded resp rs ∧
     responseVerdict (rs.map (·.2)) fits (ks.map (·.2)) = .withinBounds
-  | .commute .. => r.InitHolds ∧ ∃ mine ps ks, PairsRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ps ∧
-    StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
-    commuteVerdict mine (ps.map (·.2)) (ks.map (·.2)) = .withinBounds
   | _ => False
 
 /-- The facts that `unshown_sound` rests on, for prove's unreachable verdict on the target. -/
@@ -500,23 +439,6 @@ theorem within_response {n : String} (h : r.ProvesWithin (.response n)) (firing 
   ⟨resp, hm, hn, fun xs has hscope =>
     responseVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hrs (.inr hv) hinit xs
       (lineAssumes_valid has) hscope⟩
-
-theorem within_commute {a b : OwnName} (h : r.ProvesWithin (.commute a b)) (hL : SortedLayout r.sv.L)
-    {xs : List (Input r.sv.v)} (has : ∀ y ∈ lineAssumes [] [] (.commute a b), y.Holds (Step.State.init r.sv.v) xs)
-    {x : Input r.sv.v} (hx : x.Valid (run r.sv.v (Step.State.init r.sv.v) xs).1)
-    (hW : Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) xs).1)
-    (hvals : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome)
-    (hxb : r.sv.L.written.input x = true)
-    (hstep : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) xs).1 x)
-    {a' : Step.Acc r.sv.v} (ha : Step.begins (run r.sv.v (Step.State.init r.sv.v) xs).1 x = some a')
-    (hcodes : ∀ p ∈ r.sv.L.commutePlaces r.sv.v.event, CommuteCodesFit r.sv.L r.c.P r.sv.v p.1 p.2)
-    (hcasc : CascadeFits r.sv.L a')
-    (hfit : ∀ b, Diamond.Reach (Step.ownSys r.sv.v) a' b → Within r.sv.L (shapes r.sv.v) b.state) :
-    ∀ fuel {r'}, Diamond.Runs (Step.ownSys r.sv.v) fuel a' r' →
-      Diamond.Agree (Step.Same a'.state.fresh a'.state.nextId) r' (Step.settle fuel a') :=
-  let ⟨hinit, _, _, _, hp, hr, hv⟩ := h
-  commuteVerdict_within r.c r.sv.mem hL r.sv.senv hinit hp hr hv
-    (fun a' ha' => has (.run a') (by simpa [lineAssumes] using ha')) hx hW hvals hxb hstep ha hcodes hcasc hfit
 
 theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (firing : List Assumed)
     (is : List (Input r.sv.v)) (x : Input r.sv.v)

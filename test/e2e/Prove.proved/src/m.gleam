@@ -1,5 +1,5 @@
-import gleam/option.{type Option, None, Some}
-import tazuna.{type CommandContext, type Id, type TimerContext}
+import gleam/option.{None, Some}
+import tazuna.{type CommandContext, type TimerContext}
 import tazuna/calendar.{
   December, February, March, Thursday, Wednesday, YearMonthDay,
 }
@@ -18,16 +18,6 @@ pub type Event {
 
 pub type Caller {
   User
-}
-
-/// Two `mark`s waiting together commute only with the counters they make swapped: `last` holds the second one's id.
-pub type MarkRecords {
-  MarkRecords(last: Option(Id))
-}
-
-pub type MarkEvent {
-  Went
-  Marked(id: Id)
 }
 
 pub type JobRecords {
@@ -52,7 +42,6 @@ pub fn spec() -> tazuna.Spec {
   tazuna.spec(
     services: [
       tazuna.any_service(counter()),
-      tazuna.any_service(marks()),
       tazuna.any_service(calendar_checks()),
       tazuna.any_service(jobs()),
     ],
@@ -73,18 +62,6 @@ pub fn model() -> tazuna.Model {
         values: [],
       ),
       search: tazuna.search(steps: 5),
-    ),
-    tazuna.scope(
-      service: marks(),
-      bounds: tazuna.bounds(at_most: 2, except: []),
-      explore: tazuna.explore(
-        depth: 0,
-        states: 1,
-        items_at_most: 2,
-        waits: [],
-        values: [],
-      ),
-      search: tazuna.search(steps: 3),
     ),
     tazuna.scope(
       service: jobs(),
@@ -168,94 +145,6 @@ fn add() -> tazuna.Command(
       [#("grows ≥ 1", records.total > ctx.records.total)]
     },
   )
-}
-
-fn marks() -> tazuna.Service(MarkRecords) {
-  tazuna.service(
-    name: "marks",
-    initial: MarkRecords(last: None),
-    apply: apply_mark,
-    declarations: [tazuna.declare_command(go()), tazuna.declare_command(mark())],
-    subscriptions: [],
-    machines: [],
-    reactions: [twice()],
-    invariants: fn(_records: MarkRecords) { [] },
-    responses: [],
-    cascade: 2,
-    scenarios: [],
-  )
-}
-
-fn apply_mark(
-  ctx: tazuna.ApplyContext(MarkRecords),
-  event: MarkEvent,
-) -> MarkRecords {
-  case event {
-    Went -> ctx.records
-    Marked(id) -> MarkRecords(last: Some(id))
-  }
-}
-
-fn go() -> tazuna.Command(
-  MarkRecords,
-  MarkEvent,
-  Caller,
-  Nil,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
-  tazuna.command(
-    name: "go",
-    callers: tazuna.outside([User]),
-    accepts: fn(_n: Nil) { [] },
-    decide: fn(_ctx: CommandContext(MarkRecords, Caller, Nil)) { Ok([Went]) },
-    ensures: fn(
-      _ctx: CommandContext(MarkRecords, Caller, Nil),
-      _records: MarkRecords,
-    ) {
-      []
-    },
-  )
-}
-
-fn mark() -> tazuna.Command(
-  MarkRecords,
-  MarkEvent,
-  Caller,
-  Nil,
-  tazuna.Never,
-  tazuna.Sendable,
-) {
-  tazuna.command(
-    name: "mark",
-    callers: tazuna.outside_and_own([User]),
-    accepts: fn(_n: Nil) { [] },
-    decide: fn(ctx: CommandContext(MarkRecords, Caller, Nil)) {
-      Ok([Marked(tazuna.fresh(ctx.fresh, "mark"))])
-    },
-    ensures: fn(
-      _ctx: CommandContext(MarkRecords, Caller, Nil),
-      _records: MarkRecords,
-    ) {
-      []
-    },
-  )
-}
-
-fn twice() -> tazuna.Reaction(MarkRecords, MarkEvent) {
-  tazuna.reaction(
-    name: "twice",
-    react: fn(_ctx: tazuna.ReactionContext(MarkRecords), event: MarkEvent) {
-      case event {
-        Went -> [send_mark(), send_mark()]
-        Marked(_) -> []
-      }
-    },
-  )
-}
-
-fn send_mark() -> tazuna.Effect(MarkEvent) {
-  tazuna.send_command(command: mark(), input: Nil, on_answer: fn(_answer) { [] })
 }
 
 fn calendar_checks() -> tazuna.Service(Records) {

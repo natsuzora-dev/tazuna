@@ -423,29 +423,6 @@ theorem Step.begins_stepInv {P : List AnySite} {v : ServiceV}
     have hf' := fire_inv hv.1 { s with now := time } (PendingInv.congr hs rfl) t hf
     exact start_inv hP hv { state := s' } effs hf'.1 hf'.2.1 hf'.2.2 h
 
-theorem Step.begins_queue {P : List AnySite} {v : ServiceV}
-    (hP : SitesUnique P) (hv : v.Reach P) {s : State v} (hs : PendingInv P s) {x : Input v} {a : Acc v}
-    (h : begins s x = some a) : QueueOk P a := by
-  have hnil : ∀ s' : State v, QueueOk P ({ state := s' } : Acc v) := fun _ x hx => nomatch hx
-  have hi := begins_inv h
-  cases x with
-  | query => exact hi.elim
-  | command i caller input =>
-    obtain ⟨_, ⟨⟩, hi⟩ := hi
-    rcases execCommand_acc _ _ _ _ hi a (.inl rfl) with rfl | ⟨evs, he⟩
-    · exact hnil _
-    · exact applyEvents_queue hP hv evs _ he (PendingInv.congr hs rfl) (hnil _)
-  | answer to w =>
-    obtain ⟨_, value⟩ := w
-    obtain ⟨p, _, -, -, happ⟩ := hi
-    refine applyEvents_queue hP hv _ _ happ ?_ (hnil _)
-    exact ⟨fun p hp => hs.reach p (List.mem_filter.1 hp).1, fun p hp => hs.shaped p (List.mem_filter.1 hp).1⟩
-  | event i value => exact applyEvents_queue hP hv _ _ hi hs (hnil _)
-  | clock time t =>
-    obtain ⟨s', effs, -, hf, h⟩ := hi
-    have hf' := fire_inv hv.1 { s with now := time } (PendingInv.congr hs rfl) _ hf
-    exact start_queue { state := s' } effs h (hnil _) hf'.2.1
-
 theorem step_inv {P : List AnySite} {v : ServiceV} (hP : SitesUnique P) (hv : v.Reach P) (s : State v)
     (hs : PendingInv P s) (i : Input v) : PendingInv P (step v s i).state :=
   step_keeps (PendingInv P) hs (PendingInv.congr hs rfl) fun s0 e h0 hb =>

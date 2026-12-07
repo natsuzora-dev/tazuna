@@ -775,13 +775,11 @@ theorem move_rel (w : Written) (ho : Ordered v) (hmo : R.ctr.Mono) {a b : Node v
       (move w a x).broken = (move w b x').broken ∧ Option.Rel (NodeRen R) (move w a x).next (move w b x').next ∧
       ((move w a x).result.outcome = .accepted ↔ (move w b x').result.outcome = .accepted) ∧
       inputKind v a.state x = inputKind v b.state x' ∧
-      (∀ k1 k2, (commuteBreak a.state x k1 k2).isSome = (commuteBreak b.state x' k1 k2).isSome) ∧
       (move w a x).result.outcome.taken = (move w b x').result.outcome.taken := by
   have hr := step_ren ho hmo h.state hx
   have hw := watchNext_rel ho h hr
   have hro := hr.2.1
-  refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_, ?_, inputKind_rel h.state hx,
-    commuteBreak_ren ho hmo h.state hx, ?_⟩
+  refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_, ?_, inputKind_rel h.state hx, ?_⟩
   · show (step v a.state x).outcome = .halted (.fault f) ↔ (step v b.state x').outcome = .halted (.fault f)
     revert hro
     rcases (step v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
@@ -824,12 +822,11 @@ theorem link_move {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v) (w 
       (move w a x).broken = (move w b x').broken ∧ Option.Rel Link (move w a x).next (move w b x').next ∧
       ((move w a x).result.outcome = .accepted ↔ (move w b x').result.outcome = .accepted) ∧
       inputKind v a.state x = inputKind v b.state x' ∧
-      (∀ k1 k2, (commuteBreak a.state x k1 k2).isSome = (commuteBreak b.state x' k1 k2).isSome) ∧
       (move w a x).result.outcome.taken = (move w b x').result.outcome.taken := by
   obtain ⟨R, hmo, h⟩ := hl
   obtain ⟨x', hx', hxx⟩ := forall2_mem_left (inputsOf_rel chk ho hmo sc ha h) x hx
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := move_rel w ho hmo h hxx
-  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hn⟩) h4, h5, h6, h7, h8⟩
+  obtain ⟨h1, h2, h3, h4, h5, h6, h8⟩ := move_rel w ho hmo h hxx
+  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hn⟩) h4, h5, h6, h8⟩
 
 end Moves
 

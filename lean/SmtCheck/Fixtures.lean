@@ -4,8 +4,6 @@ import Tazuna.Semantics.After
 import Tazuna.Smt.Bounds
 import Tazuna.Smt.Solver
 import Tazuna.Smt.ServiceLayout
-import Tazuna.Smt.Commute
-import Tazuna.Semantics.CommuteOrders
 import Tazuna.Smt.Unroll
 import Tazuna.Semantics.StepExamples
 import Tazuna.Cli.Prove
@@ -399,81 +397,4 @@ def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
   boundScript (svcLayout (tickSvc cascade) slots) (tickSites cascade) (tickSvc cascade) fun _ =>
     pure (.clock (.var w) (some ⟨⟨0, Nat.zero_lt_succ _⟩, .var (w + 1)⟩))
 
-def commuteOnAnswer : DataSite [] (.fn [Ty.result Ty.nil .str] (.list evT)) := ⟨⟨⟨⟨"m.f31", 1⟩, "", ""⟩, [], .nil, rfl, rfl, .lam (.list .nil)⟩, rfl⟩
-
-def rowDecideE (key : Expr [] [cctxT] .int) : E (.fn [cctxT] (Ty.result (.list evT) .str)) :=
-  .lam (.ctor (vs := [⟨"Ok", [⟨none, .list evT⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩
-    (.cons (.list (.cons (.tuple (.cons key (.cons inputOf .nil))) .nil)) .nil))
-
-def atMostOneE : E (.fn [cctxT, recordsT] Ty.rules) :=
-  .lam (.list (.cons (.tuple (.cons (.str (str! "one"))
-    (.cons (.bin .le (.call (.prim .tableSize [.int, .int] rfl) (.cons (.var (.there .here)) .nil)) (.int 1)) .nil))) .nil))
-
-def rowC (name : String) (key : Expr [] [cctxT] .int) (ens : E (.fn [cctxT, recordsT] Ty.rules)) :
-    CommandV recordsT evT .str :=
-  { name := name, input := .int, rejection := .str, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := .closed (.lam (.list .nil)),
-    decide := .closed (rowDecideE key), ensures := .closed ens }
-
 def noRulesE : E (.fn [recordsT] Ty.rules) := .lam (.list .nil)
-
-def noEnsuresE : E (.fn [cctxT, recordsT] Ty.rules) := .lam (.list .nil)
-
-def commuteCommands : List (CommandV recordsT evT .str) :=
-  [rowC "ins" inputOf noEnsuresE, rowC "set" (.int 0) noEnsuresE, rowC "cap" inputOf atMostOneE]
-
-def commuteSvc : ServiceV :=
-  { eventSvc with name := "p", subscriptions := [], invariants := .closed noRulesE,
-                  declarations := commuteCommands.map DeclaredV.command }
-
-def commuteKey (name : String) : OwnKey := .command evT name .str .int .str ⟨commuteOnAnswer.site, []⟩
-
-def commuteSites : List AnySite := reachSites commuteSvc ++ [commuteOnAnswer.any]
-
-def commuteLayoutFor (v : ServiceV) (slots : Nat) : Layout :=
-  let L := svcLayout v slots (siteTys commuteOnAnswer ++ [Ty.nil, Ty.result Ty.nil .str, .tuple []])
-  Layout.addTys (fun _ => slots) { effects := L.effects, owns := L.owns ++ ["ins", "set", "cap"].map commuteKey }
-    (L.types.map (·.1))
-
-def commuteLayoutOf (slots : Nat) : Layout := commuteLayoutFor commuteSvc slots
-
-def ownPlace (L : Layout) (e : Ty) (k : Nat) : Except String (OwnPlace L e) :=
-  if h : k < (L.ownsOf e).length then .ok ⟨k, h⟩ else .error s!"no own kind {k}"
-
-def commuteTarget (slots k1 k2 : Nat) : Except String Script := do
-  let L := commuteLayoutOf slots
-  let senv ← (ServiceEnv.of L commuteSvc (← termTysOf commuteSvc).down (shapes commuteSvc)).mapError fun r =>
-    s!"no step environment: {repr r}"
-  let ⟨coded⟩ ← codedOf L commuteSvc
-  let (_, tq) ← (commuteQuestions L commuteSites commuteSvc senv coded (← ownPlace L _ k1) (← ownPlace L _ k2)).mapError
-    fun r => s!"no questions: {repr r}"
-  pure tq.script
-
-def reqContextT : Ty := Ty.reactionContext recordsT
-
-def reqAnswerE : Expr [] [.int] (.fn [Ty.result Ty.nil Ty.nil] (.list evT)) := .lam (.list .nil)
-
-def reqSendE (input : Expr [] [reqContextT, evT] .int) : Expr [] [reqContextT, evT] (.dsl .effect [evT]) :=
-  let key : Expr [] [reqContextT, evT] .int := .index (ts := [.int, .int]) (.var (.there .here)) ⟨0, by decide⟩
-  let handle : Expr [] [reqContextT, evT] (.dsl .externalCommand [.int, Ty.nil, Ty.nil]) :=
-    .call (.prim .externalCommand [.int, Ty.nil, Ty.nil] rfl) (.cons (.str (str! "send")) .nil)
-  let clo : Expr [] [reqContextT, evT] (.dsl .closure [.fn [Ty.result Ty.nil Ty.nil] (.list evT)]) :=
-    .close ⟨⟨"m.f32", 1⟩, "", ""⟩ (.cons key .nil) rfl rfl rfl reqAnswerE
-  .call (.prim .requestCommand [evT, .int, Ty.nil, Ty.nil] rfl) (.cons handle (.cons input (.cons clo .nil)))
-
-def echoE : Expr [] [] (.fn [reqContextT, evT] (.list (.dsl .effect [evT]))) :=
-  .lam (.list (.cons (reqSendE (.index (ts := [.int, .int]) (.var (.there .here)) ⟨0, by decide⟩)) .nil))
-
-def reqSvc (name : String) (react : Expr [] [] (.fn [reqContextT, evT] (.list (.dsl .effect [evT])))) : ServiceV :=
-  { commuteSvc with name := name, reactions := [⟨name, .closed react⟩],
-                    declared := [("mail", .externalCommand "send" .int Ty.nil Ty.nil)] }
-
-def reqSites (v : ServiceV) : List AnySite := reachSites v ++ [commuteOnAnswer.any]
-
-def reqTarget (slots : Nat) : Except String Script := do
-  let v := reqSvc "echo" echoE
-  let L := commuteLayoutFor v slots
-  let senv ← (ServiceEnv.of L v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
-  let k ← ownPlace L v.event 0
-  let ⟨coded⟩ ← codedOf L v
-  let (_, tq) ← (commuteQuestions L (reqSites v) v senv coded k k).mapError fun r => s!"no questions: {repr r}"
-  pure tq.script

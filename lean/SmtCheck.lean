@@ -503,13 +503,7 @@ def familyQuestions : Except String (List (String × TypedScript)) := do
   let (_, oqs) ← (questions oL [] ov osenv ocoded (.event eventI (.var (stateWidth ov)))).mapError fun r => s!"no questions: {repr r}"
   let some bound := oqs.find? (·.target.isNone) | throw "no bound question"
   let some target := qs.find? (·.target == some (.invariant none "small")) | throw "no question about small"
-  let pL := commuteLayoutOf 3
-  let psenv ← (ServiceEnv.of pL commuteSvc (← termTysOf commuteSvc).down (shapes commuteSvc)).mapError fun r =>
-    s!"no commute step environment: {repr r}"
-  let pk ← ownPlace pL _ 1
-  let ⟨pcoded⟩ ← codedOf pL commuteSvc
-  let (_, pq) ← (commuteQuestions pL commuteSites commuteSvc psenv pcoded pk pk).mapError fun r => s!"no commute questions: {repr r}"
-  pure [("step", target.ask), ("bound", bound.ask), ("commute", pq)]
+  pure [("step", target.ask), ("bound", bound.ask)]
 
 def familyCheck (solver : Solver) : IO Bool := do
   match familyQuestions with

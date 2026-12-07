@@ -1,4 +1,11 @@
-import Tazuna.Smt.Commute
+import Tazuna.Smt.Cti
+import Tazuna.Smt.InternalDispatch
+import Tazuna.Smt.Names
+import Tazuna.Smt.DecodeRel
+import Tazuna.Smt.CodeInjective
+import Tazuna.Smt.Fire
+import Tazuna.Smt.Decide
+import Tazuna.Smt.Unsat
 import Tazuna.Smt.Cover
 import Tazuna.Smt.MachineReactExact
 import Tazuna.Smt.Unsat
@@ -177,22 +184,6 @@ theorem questions_sorts (hL : SortedLayout L) {P : List AnySite} {v : ServiceV}
   rcases List.mem_append.1 ht with ht | ht
   · exact stateTys_data v t ht
   · exact stepInputs_data hc hin t ht
-
-theorem commute_sorts (hL : SortedLayout L) {P : List AnySite} {v : ServiceV}
-    {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript}
-    (hq : commuteQuestions L P v senv coded k1 k2 = .ok (bq, tq)) : ∀ q ∈ [bq, tq], SortsInhabited L q.tys := by
-  simp only [commuteQuestions] at hq
-  iterate 6 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
-  obtain ⟨vars, hvars, hq⟩ := bind_ok.1 hq
-  obtain ⟨dts, hdts, hq⟩ := bind_ok.1 hq
-  cases pure_ok.1 hq
-  intro q hq'
-  obtain rfl | rfl : q = _ ∨ q = _ := by simpa using hq'
-  all_goals refine sorts_inhabited hL (need_ok.1 hdts) (mapM_need hvars) fun t ht => ?_
-  all_goals simp only [commuteQTys, commuteTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
-    List.mem_replicate] at ht
-  all_goals rcases ht with (ht | rfl | rfl) | ⟨-, rfl⟩
-  all_goals first | exact .inl (stateTys_data v t ht) | exact .inr ⟨_, rfl⟩ | exact .inl rfl
 
 end
 

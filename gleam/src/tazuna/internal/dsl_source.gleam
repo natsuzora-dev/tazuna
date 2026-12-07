@@ -225,7 +225,7 @@ pub fn spec(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and its scenarios run from `initial` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with `Fault.cascadeLimit`. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with `Fault.invariant`. A step that faults leaves the state as it was.
+/// A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and its scenarios run from `initial` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with `Fault.cascadeLimit`. Own commands and queries run first in, first out: one that an event starts waits behind every one already started. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with `Fault.invariant`. A step that faults leaves the state as it was.
 pub fn service(
   name _name: String,
   initial _initial: records,
@@ -284,7 +284,7 @@ pub fn outside_and_own(_callers: List(caller)) -> Callers(caller, Sendable) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A machine: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, firing:)`. Each entry into a state, the start and a timer's firing included, runs `effect` once, and the effects it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in a fixed order of their keys, which no outcome may depend on (`prove`'s commute lines check it); the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.
+/// A machine: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, firing:)`. Each entry into a state, the start and a timer's firing included, runs `effect` once, and the effects it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in the order of their keys, which decides the order their effects start in; the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.
 pub fn machine(
   name _name: String,
   instances _instances: fn(records) -> Bag(key),
@@ -568,7 +568,7 @@ pub fn states(at_most _at_most: Int) -> Budget {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A budget: at most this many transitions `explore` runs and checks, over every service together. A transition is one run of a step from a state on an input, in one order of the own effects its cascade runs: where explore checks a commute target of the service, a step counts once per order its cascade can run, else once.
+/// A budget: at most this many transitions `explore` runs and checks, over every service together. A transition is one run of a step from a state on an input.
 pub fn transitions(at_most _at_most: Int) -> Budget {
   panic as \"tazuna's built-ins run only in the engine\"
 }

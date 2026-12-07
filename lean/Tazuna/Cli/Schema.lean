@@ -49,15 +49,6 @@ inductive TraceFileError where
 
 ctor_tags TraceFileError
 
-/-- How the two orders of a commute counterexample differ. -/
-inductive CommuteDiff where
-  /-- In data: the state, the events applied or the own effects left waiting. -/
-  | data
-  /-- Only in kept functions: the orders keep functions written at different sites or capturing different values. -/
-  | keptFunctions
-
-ctor_names CommuteDiff
-
 /-- The stage that asked a question it could not decide. -/
 inductive Stage where
   | prove
@@ -65,7 +56,7 @@ inductive Stage where
 
 ctor_names Stage
 
-/-- The question a prove line answers, per input kind or per commute pair. -/
+/-- The question a prove line answers, per input kind. -/
 inductive LineQuestion where
   /-- Does a step of the kind go past the bounds. -/
   | bounds
@@ -73,10 +64,6 @@ inductive LineQuestion where
   | target
   /-- Does a step of the kind, tracking the response's waiting trigger, go past the bounds. -/
   | responseBounds
-  /-- Do the two own kinds' steps go past the bounds. -/
-  | commuteBounds
-  /-- Do the two own kinds end alike in both orders. -/
-  | commute
 deriving DecidableEq
 
 ctor_names LineQuestion
@@ -101,7 +88,6 @@ ctor_tags Ir.TimeUse
 ctor_tags Ir.FaultTarget
 ctor_tags Ir.BehaviorTarget
 ctor_tags Ir.InputKind
-ctor_tags Cli.RequestKind
 ctor_tags Cli.InputStep
 ctor_tags Ir.ResponseV.Part
 
@@ -232,15 +218,11 @@ where
     | .event => [req .source, req .name]
     | .clock => [opt .machine "for a clock line that fires a machine's timer"]
 
-def ownShape : Shape := .union (Cli.RequestKind.Tag.all.map fun t => (t.name,
-  [req .name, req .payload, opt .digest "where a kind of other content has its name and payload"]))
-
 /-- The arms of a target of each kind, by the tag a line's target carries. -/
 def targetArmsOf : Cli.Target.Tag → List (String × List Slot)
   | .fault => FaultTarget.Tag.all.map fun t => (t.name, fault t)
   | .response => [(Cli.Target.Tag.response.name, [req .response, req .within])]
   | .behavior => BehaviorTarget.Tag.all.map fun t => (t.name, behavior t)
-  | .commute => [(Cli.Target.Tag.commute.name, [req .firstOwn, req .secondOwn])]
   | .pair => [(Cli.Target.Tag.pair.name, [req .firstInput, req .secondInput])]
 where
   fault : FaultTarget.Tag → List Slot
@@ -271,14 +253,6 @@ def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
   | .invariantTaken => [(Cli.Assumed.Tag.invariantTaken.name,
     [opt .machine "for an invariant of a machine's instances", req .rule, req .checkedBy])]
   | t@.inputsOneAtATime | t@.timeOnClockLines | t@.stateDurable => [(t.name, [req .checkedBy])])
-
-def effectShape : Shape := .obj [opt .command "for an own command", opt .query "for an own query",
-  opt .request "for a request to an external", req .input]
-
-def orderShape : Shape :=
-  let accepted := [Outcome.Tag.accepted.name]
-  .obj [req .outcome, onTag .state [.outcome, .tag] accepted, onTag .events [.outcome, .tag] accepted,
-    onTag .queued [.outcome, .tag] accepted]
 
 def scopeShape : Shape := .obj [req .model, onKinds .bounds boundsScoped,
   onKinds .stepsAtMost [.search .unreached, .search .unsettled], onKinds .resourceLimit [.undecided .unknown],
@@ -312,11 +286,11 @@ def LineField.spec : LineField → FieldSpec
   | .scenario => ⟨"the scenario", .str⟩
   | .scenarioStep => ⟨"the scenario's step, from 1", .int⟩
   | .stage => ⟨"the stage that asked the question it could not decide: prove or search", .enum Cli.Stage.ctorNames⟩
-  | .question => ⟨"the question left undecided. prove's, per input kind or commute pair: bounds (does a step of the kind go past the bounds), target (does the step break the target), responseBounds (does the step, tracking the response's waiting trigger, go past the bounds), commuteBounds (do the two own kinds' steps go past the bounds) or commute (do the two own kinds end alike in both orders); search's, per target: reach (does a run of at most stepsAtMost inputs reach the behavior target) or break (does one break the fault target)", .enum (Cli.LineQuestion.ctorNames ++ Cli.SearchQuestion.ctorNames)⟩
+  | .question => ⟨"the question left undecided. prove's, per input kind: bounds (does a step of the kind go past the bounds), target (does the step break the target) or responseBounds (does the step, tracking the response's waiting trigger, go past the bounds); search's, per target: reach (does a run of at most stepsAtMost inputs reach the behavior target) or break (does one break the fault target)", .enum (Cli.LineQuestion.ctorNames ++ Cli.SearchQuestion.ctorNames)⟩
   | .step => ⟨"the input kind the question is about: a command or query, an answer to an external's request from a requester, an answer that matches no pending request, an event of a source, or a clock line, which may fire a machine's timer", stepShape⟩
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
   | .snapshot => ⟨"the snapshot file", .str⟩
-  | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a response (within: its time limit in milliseconds), a behavior target (accepted, rejected, invalidCaller, invalid, answered, event, request), commute (two own kinds) or pair (two input kinds)", targetShape⟩
+  | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a response (within: its time limit in milliseconds), a behavior target (accepted, rejected, invalidCaller, invalid, answered, event, request) or pair (two input kinds)", targetShape⟩
   | .only => ⟨"the key --only keeps the line by: <service>/<target>, the line's trace file name without .jsonl (names escaped, words joined by spaces), and on a prove line about one input kind or the initial state, /<step>, where step is the input kind's words or initial", .str⟩
   | .tag => ⟨"which arm of its object: it names the object's other fields", .str⟩
   | .rule => ⟨"a rule's name", .str⟩
@@ -333,8 +307,6 @@ def LineField.spec : LineField → FieldSpec
   | .within => ⟨"a response's time limit, in milliseconds", .int⟩
   | .payload => ⟨"the literal parts of the payload the kind's send writes, or (_)", .str⟩
   | .digest => ⟨"the start of a digest of the kind's send site, which tells apart two kinds its other fields do not", .str⟩
-  | .firstOwn => ⟨"a commute target's first own kind", ownShape⟩
-  | .secondOwn => ⟨"a commute target's second own kind", ownShape⟩
   | .firstInput => ⟨"a pair target's first input kind", inputKindShape⟩
   | .secondInput => ⟨"a pair target's second input kind", inputKindShape⟩
   | .cause => ⟨"why, as a tag; each kind lists the tags it takes", .enum causeTags⟩
@@ -356,7 +328,6 @@ def LineField.spec : LineField → FieldSpec
   | .assumes => ⟨"what the verdict assumes, each with checkedBy, who checks that it holds: verify (verify replaying the implementation's traces), semantics (the spec's own semantics, judged on tazuna's other lines) or recorder (nothing tazuna runs: the recorder keeps it by how it records). Tags: idsShownBeforeUse (ids the service made are used only after an out line showed them; outside ids are unrestricted), stepsTaken (no step of the run faults or is refused), stepsBeforeLastTaken (no step before the last faults or is refused), lastStepTaken (the run's last step neither faults nor is refused), timerLate (machine fires each timer at most lateBy milliseconds after its deadline), timerUnbounded (machine fires each timer at or after its deadline, however late), invariantTaken (an invariant, rule, of the service or of machine, taken as holding before the step, which the run did not prove), inputsOneAtATime (the implementation finishes an input before the trace's next in line), timeOnClockLines (time moves and timers fire only on clock lines, one timer per clock line) and stateDurable (the service keeps its state for the whole run, with no restart). Sorted in that order, then by machine and rule", .list assumedShape⟩
   | .checkedBy => ⟨"who checks that an assumption holds", .enum Cli.CheckedBy.ctorNames⟩
   | .lateBy => ⟨"the most milliseconds a machine fires a timer after its deadline", .int⟩
-  | .widened => ⟨"a commute line's own kinds that stand for any handle or site of their type, none where both are exact", .list ownShape⟩
   | .scope => ⟨"the model the verdict rests on and the values of it the verdict reads, as the model writes them", scopeShape⟩
   | .coverage => ⟨"what explore covered of the scope: its depth, why it stopped, what its inputs tried and left untried, and the time uses it does not cover", coverageShape⟩
   | .model => ⟨"the model's name", .str⟩
@@ -383,19 +354,12 @@ def LineField.spec : LineField → FieldSpec
   | .uncoveredTimes => ⟨"each way the service computes with times beyond what times_cover and clockTimes_cover cover, one step comparing the time it takes with the state's time and instants moved by at most one written length: durationFromValue (a duration of no literal amount), diff (instant.diff), sum (instant.add on an instant other than a context's now), inputTimes (an input kind that carries more than one instant) and keptTimes (the state can keep an instant to a later step, which compares it with times an earlier step took); where it lists one, explore may not try a time that tells two runs apart, so a target it finds no run of gets Explore.inconclusive", .list (.enum (Ir.TimeUse.Tag.all.map (·.name)))⟩
   | .untried => ⟨"each input kind with the fields that try no value, an Id field where it tries no such outside id, so explore tries no input of the kind that holds one", .list (.obj [req .inputKind, req .inputFields])⟩
   | .state => ⟨"the state, as wire values", .wire⟩
-  | .input => ⟨"an input's value, as wire values: the step's, or an effect's", .wire⟩
+  | .input => ⟨"the step's input value, as wire values", .wire⟩
   | .after => ⟨"the state the step reaches before its invariant check, which a step reaches exactly when it is accepted or breaks an invariant", .wire⟩
   | .outcome => ⟨"how the step ended, as tag (accepted, answered, rejected, invalid, refused, fault) and fields: for invalid and refused, cause; for a fault, fault (its kind) and the fields of that kind's line; for explore and search, the last step of the trace", .union outcomeArms⟩
   | .fault => ⟨"the fault's kind", .enum (FaultKind.all.map (·.name))⟩
   | .out => ⟨"the out lines of the step", .list .wire⟩
   | .breaks => ⟨"each part of the response the step breaks: opensLate (a trigger has no deadline within its time), movesLater (an open deadline goes or moves later without its answer) or passes (a clock line passes an open deadline)", .list (.enum (Ir.ResponseV.Part.Tag.all.map (·.name)))⟩
-  | .differs => ⟨"how the two orders differ: data (the state, the events applied or the own effects left waiting) or keptFunctions (only kept functions written at different sites or capturing different values)", .enum Cli.CommuteDiff.ctorNames⟩
-  | .firstEffect => ⟨"a commute line's first own effect, as the counterexample holds it", effectShape⟩
-  | .secondEffect => ⟨"a commute line's second own effect, as the counterexample holds it", effectShape⟩
-  | .firstThenSecond => ⟨"how the first step then the second ends", orderShape⟩
-  | .secondThenFirst => ⟨"how the second step then the first ends", orderShape⟩
-  | .events => ⟨"the events an order applied", .list .wire⟩
-  | .queued => ⟨"the own effects an order left waiting", .list effectShape⟩
   | .trigger => ⟨"for a response, the waiting trigger whose deadline the step lets go, moves later or passes", .wire⟩
   | .steps => ⟨"the number of inputs of the run: the run found, or, on search's Undecided lines, the runs the search could not decide (the solver gave up on, or a solver model of which Lean did not read or replay)", .int⟩
   | .expected => ⟨"the trace lines, as text, the snapshot or the spec has there: for test, the snapshot's line, none where the snapshot has no line there or there is no snapshot", .list .str⟩

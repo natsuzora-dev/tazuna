@@ -3,13 +3,11 @@ import Tazuna.Trace.Run
 import Tazuna.Smt.Prove
 import Tazuna.Semantics.After
 import Tazuna.Smt.ServiceLayout
-import Tazuna.Semantics.CommuteOrders
-import Tazuna.Smt.Commute
 import Tazuna.Smt.Dead
 import Tazuna.Smt.RespStepThm
 import Tazuna.Ir.Content
 import Tazuna.Ir.SurfaceThm
-import Tazuna.Smt.CommuteVerdict
+import Tazuna.Smt.FaultVerdict
 import Tazuna.Smt.ResponseVerdict
 import Tazuna.Semantics.FaultCover
 import Tazuna.Cli.ProveRead
@@ -78,17 +76,6 @@ def KindQuestion.line : KindQuestion → LineQuestion
   | .fault _ | .response _ => .target
   | .responseBounds _ => .responseBounds
 
-/-- A question about one commute place: does a step of its two kinds stay within the bounds, or do the two orders
-end alike. -/
-inductive CommuteQuestion where
-  | bounds
-  | target
-deriving DecidableEq
-
-def CommuteQuestion.line : CommuteQuestion → LineQuestion
-  | .bounds => .commuteBounds
-  | .target => .commute
-
 inductive LineAnswer where
   | unsat
   | model (fields : List (LineField × Json))
@@ -99,27 +86,23 @@ inductive Report where
   /-- The initial state keeps the service's invariant `rule`, or breaks it, with the fields that show it. -/
   | initial (service rule : String) (broken : Option (List (LineField × Json)))
   | kind (service : String) (index : Nat) (step : InputStep) (q : KindQuestion) (answer : LineAnswer)
-  | commute (service : String) (place : Nat) (first second : OwnName) (q : CommuteQuestion) (answer : LineAnswer)
 
 def Report.service : Report → String
-  | .initial s .. | .kind s .. | .commute s .. => s
+  | .initial s .. | .kind s .. => s
 
 def Report.target? : Report → Option Target
   | .initial _ r _ => some (.fault (.invariant none r))
   | .kind _ _ _ q _ => q.target?
-  | .commute _ _ a b _ _ => some (.commute a b)
 
 def LineAnswer.status : LineAnswer → Status
   | .unsat => .unsat
   | .model _ => .sat
   | .undecided .. => .undecided
 
-/-- The words a line's key adds after its target's: the input kind's step, or `initial`. A commute place's line adds
-none, since its target's key already holds the two own kinds' words. -/
+/-- The words a line's key adds after its target's: the input kind's step, or `initial`. -/
 def Report.stepText? : Report → Option String
   | .initial .. => some "initial"
   | .kind _ _ step _ _ => some step.text
-  | .commute .. => none
 
 def lineKey (service : String) (target : Target) : Option String → String
   | some step => s!"{targetKey service target}/{step}"
@@ -139,7 +122,6 @@ inductive Item (α : Type) where
 
 @[reducible] def Target.Objects : Target → Type
   | .response _ => Nat
-  | .commute .. => List (Ir.OwnKey × Ir.OwnKey)
   | _ => Unit
 
 structure Aimed where
@@ -152,7 +134,6 @@ structure ServiceItems (c : CheckedSpec) (sv : CheckedService c) where
   scope : List (LineField × Json)
   bare : Bool
   initHolds : Bool
-  widened : List (Target × List OwnName)
   firing : List Assumed
   asked : ServiceAsked sv
 
@@ -252,49 +233,6 @@ def respReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes
           [(.breaks, Json.arr (bs.map (Json.str ·.tag.name)).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
-def effectWire {e : Ty} : EffectV e → Show Wire
-  | .request r => do pure (.obj [(LineField.request.toKey, .str r.name), (LineField.input.toKey, ← wireOf r.input r.value)])
-  | .own (.command name _ i _ value _) => do
-    pure (.obj [(LineField.command.toKey, .str name), (LineField.input.toKey, ← wireOf i value)])
-  | .own (.query name _ i _ value _) => do
-    pure (.obj [(LineField.query.toKey, .str name), (LineField.input.toKey, ← wireOf i value)])
-
-def orderWire {v : ServiceV} : Except Fault (Acc v) → Show Json
-  | .error f => pure (LineField.object [(.outcome, (Halt.fault f).json)])
-  | .ok a => do
-    let st ← stateWire a.state
-    let evs ← a.events.mapM (wireOf v.event)
-    let own ← a.own.mapM (effectWire ∘ EffectV.own)
-    pure (LineField.object [(.outcome, Outcome.accepted.json), (.state, st.toJson),
-      (.events, .arr (evs.map (·.toJson)).toArray), (.queued, .arr (own.map (·.toJson)).toArray)])
-
-def commuteDiff (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : CommuteDiff :=
-  match runOwn a0 e1 >>= (runOwn · e2), canonOther a0 e1 e2 with
-  | .ok A, .ok C => if sameDataUpToSwap a0.state.fresh a0.state.nextId A C then .keptFunctions else .data
-  | _, _ => .data
-
-def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (place : Nat) (a b : OwnName) :
-    Smt.Answer → Except String Report :=
-  reportOf (.commute v.name place a b .target) fun vs =>
-    let M := modelOf vs
-    match (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L, decodeOwn L c.P v k1 (M.vars (commuteVar v)),
-        decodeOwn L c.P v k2 (M.vars (commuteVar v + 1)) with
-    | some s, some e1, some e2 =>
-      let a0 : Acc v := { state := s }
-      if !(commuteOrders a0 e1 e2).violated then .ok (rejectedModel "has two orders that end alike") else
-      let differs := commuteDiff v a0 e1 e2
-      let shown : List (LineField × Json) := (do
-        let st ← stateWire s
-        let w1 ← effectWire (EffectV.own e1)
-        let w2 ← effectWire (EffectV.own e2)
-        let o1 ← orderWire (runOwn a0 e1 >>= fun b => runOwn b e2)
-        let o2 ← orderWire (canonOther a0 e1 e2)
-        pure [(.state, st.toJson), (.firstEffect, w1.toJson), (.secondEffect, w2.toJson),
-          (.firstThenSecond, o1), (.secondThenFirst, o2)] : Show _).run' {}
-      .ok (.model (shown ++ [(.differs, Json.str differs.ctorName)]))
-    -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
-    | _, _, _ => .error s!"a model of {(Target.commute a b).key} does not decode"
-
 theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ l} → β) (g : β → α)
     (h : ∀ i x, g (f i x) = x.1) : (l.attach.mapIdx f).map g = l := by
   apply List.ext_getElem (by simp)
@@ -326,29 +264,6 @@ def respsOf (sv : CheckedService c) (kas : List (KindAsked sv))
             ⟨p, a, ha, hp⟩ },
       inputs := by rw [List.map_map]; exact hk }
 
-/-- Each commute place's questions, ordered by the two own kinds' names. -/
-def pairsOf (sv : CheckedService c) (only : Target → Option String → Bool) : List (PairAsked sv) :=
-  let owns := sv.L.ownsOf sv.v.event
-  let nameOf (k : Fin owns.length) : OwnName := ownName owns owns[k]
-  let pairText (ks : Fin owns.length × Fin owns.length) : String := ownPairKey (nameOf ks.1) (nameOf ks.2)
-  ((sv.L.commutePlaces sv.v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b))).zipIdx.attach.map
-    fun ⟨(ks, place), hks⟩ =>
-      { k1 := ks.1, k2 := ks.2, place, first := nameOf ks.1, second := nameOf ks.2,
-        ask := sv.L.commuteAsk c.P sv.v sv.senv ks.1 ks.2, asks := rfl,
-        keeps := only (.commute (nameOf ks.1) (nameOf ks.2)) none,
-        qs := fun hn => okOf _ (sv.encodes.commutes ks (List.mem_mergeSort.1 (List.fst_mem_of_mem_zipIdx hks)) hn) }
-
-theorem mem_zipIdx_of_mem {α : Type} {l : List α} {x : α} (hx : x ∈ l) : ∃ i, (x, i) ∈ l.zipIdx := by
-  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hx
-  exact ⟨i, List.mem_iff_getElem.2 ⟨i, by simpa using hi, by simp⟩⟩
-
-theorem pairsOf_places (sv : CheckedService c) (only : Target → Option String → Bool) :
-    ∀ p ∈ sv.L.commutePlaces sv.v.event, ∃ pa ∈ pairsOf c sv only, (pa.k1, pa.k2) = p := by
-  intro p hp
-  unfold pairsOf
-  obtain ⟨i, hi⟩ := mem_zipIdx_of_mem (List.mem_mergeSort.2 hp)
-  exact ⟨_, List.mem_map_of_mem (List.mem_attach _ ⟨_, hi⟩), rfl⟩
-
 abbrev StepAsked (sv : CheckedService c) : Type :=
   (inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) × String × {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a}
 
@@ -374,7 +289,6 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
   let kinds := kindsOf c sv only
   let resps := respsOf c sv kinds (kindsOf_inputs c sv only)
-  let pairs := pairsOf c sv only
   let mut items : List (Item (Obligation (Except String Report))) := []
   for ka in kinds do
     let k := ka.index
@@ -402,34 +316,10 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
           (.skipped v.name k)
   let named : List FaultTarget := kinds.foldl (fun acc ka =>
     ka.qs.1.1.foldl (fun acc g => if acc.contains g then acc else acc ++ [g]) acc) []
-  let owns := L.ownsOf v.event
-  let exact := Layout.exactOwns v
-  -- Places whose two kinds have the same names are one target's: a line can tell them apart by nothing it prints.
-  let groups : List (OwnName × OwnName × List (PairAsked sv)) :=
-    (pairs.map fun pa => (pa.first, pa.second)).eraseDups.map fun (a, b) =>
-      (a, b, pairs.filter fun pa => pa.first == a && pa.second == b)
-  let mut commutes : List Aimed := []
-  let mut widenedAt : List (Target × List OwnName) := []
-  for (a, b, ps) in groups do
-    let g := Target.commute a b
-    let widened := (ps.flatMap fun pa => [(pa.k1, pa.first), (pa.k2, pa.second)].filterMap fun (k, n) =>
-      if exact.any (· == owns[k]) then none else some n).eraseDups
-    unless widened.isEmpty do widenedAt := widenedAt ++ [(g, widened)]
-    commutes := commutes ++ [⟨g, ps.map fun pa => (owns[pa.k1], owns[pa.k2])⟩]
-    for pa in ps do
-      let report := Report.commute v.name pa.place a b
-      unless pa.keeps do continue
-      if hn : pa.ask = .none then
-        items := items ++ [.ready (report .target .unsat)]
-      else
-        let (bq, tq) := (pa.qs hn).1
-        items := items ++ [.ask v.name (some g) ⟨pa.name "bound", bq.script, boundReport (report .bounds)⟩,
-          if pa.ask = .bound then .ready (report .target .unsat)
-          else .ask v.name (some g) ⟨pa.name "target", tq.script, commuteReport c v L pa.k1 pa.k2 pa.place a b⟩]
   let declared := faultTargetsOf v
   let faults := declared ++ named.filter (!declared.contains ·)
   let targets : List Aimed := behaviors.map (⟨.behavior ·, ()⟩) ++ faults.map (⟨.fault ·, ()⟩) ++
-    v.responses.zipIdx.map (fun (r, j) => ⟨.response r.name, j⟩) ++ commutes ++
+    v.responses.zipIdx.map (fun (r, j) => ⟨.response r.name, j⟩) ++
     (inputPairs v).map fun (a, b) => ⟨.pair a b, ()⟩
   let init := (initReports v (targets.map (·.target))).filter fun r => r.target?.all (only · (some "initial"))
   return {
@@ -440,22 +330,11 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
       | .table .. | .bag _ | .list _ => false
       | _ => true
     initHolds
-    widened := widenedAt
     firing := v.timerAssumptions
     asked :=
-      { kinds, inputs := kindsOf_inputs c sv only, resps, pairs, places := pairsOf_places c sv only,
+      { kinds, inputs := kindsOf_inputs c sv only, resps,
         shows := if initHolds then showsOf c sv only behaviors kinds (kindsOf_inputs c sv only) else [] } }
 end
-
-def widenedField (widened : List (Target × List OwnName)) : Target → List (LineField × Json)
-  | g@(.commute ..) => [(.widened, Json.arr (((widened.find? (·.1 == g)).toList.flatMap (·.2)).map (·.json)).toArray)]
-  | _ => []
-
-/-- A commute target's `Prove.withinBounds` line, where `commuteVerdict` over every place reads `withinBounds`. -/
-def commuteLine (spec : SpecV) (m : RunModel) (s : String) (g : Target) (whole : List (LineField × Json))
-    (widened : List (Target × List OwnName)) : List (LineField × Json) :=
-  (.service, Json.str s) :: targetFields spec s g ++ [assumesField (lineAssumes [] [] g)] ++
-    widenedField widened g ++ [m.field whole]
 
 /-- The facts the theorem of an input kind's line on a target rests on: `line_proved` or `resp_line_proved` for a
 proved line, `line_within` or `resp_line_within` for one within the bounds. -/
@@ -586,7 +465,7 @@ def respLine (r : Answered) (hi : r.InitHolds) {rk : RespKinds r.sv} (hrk : rk �
 
 def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (r : Answered)
     (kindLine : Nat → (q : KindQuestion) → Option (KindLine r q)) (whole : List (LineField × Json))
-    (widened : List (Target × List OwnName)) (firing : List Assumed) (rep : Report) :
+    (firing : List Assumed) (rep : Report) :
     Except String (Option (Kind × List (LineField × Json))) :=
   let head (g : Target) (step : Option String) := (.service, Json.str rep.service) :: aimed g step
   match rep with
@@ -602,15 +481,6 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (r : Answered)
     | .response n, .unsat => backed k (.response n) (Target.response n) stepped
     | .fault g, .model fields => .ok (some (.prove .unproved, stepped (.fault g) step ++ fields))
     | .response n, .model fields => .ok (some (.prove .unproved, stepped (.response n) step ++ fields))
-  | .commute _ _ a b q answer =>
-    let g := Target.commute a b
-    match q, answer with
-    | _, .undecided kind fields => .ok (some (undecided kind q.line (some g) fields))
-    -- A place's unsat target question proves nothing alone: `commuteVerdict_within` rests on every place, so the
-    -- target's one line comes from `commuteLine`.
-    | .bounds, _ | .target, .unsat => .ok none
-    | .target, .model fields =>
-      .ok (some (.prove .unproved, head g none ++ fields ++ [assumes g] ++ widenedField widened g))
 where
   aimed (g : Target) (step : Option String) : List (LineField × Json) :=
     [targetField spec rep.service g, (.only, Json.str (lineKey rep.service g step))]
@@ -626,7 +496,7 @@ where
       Kind × List (LineField × Json) :=
     (.undecided k.1, m.undecided (.undecided k.1) ([(.service, Json.str rep.service),
       (.stage, Json.str Stage.prove.ctorName), (.question, Json.str q.ctorName)] ++
-      g?.toList.flatMap (aimed · rep.stepText?) ++ fields ++ g?.toList.flatMap (widenedField widened)))
+      g?.toList.flatMap (aimed · rep.stepText?) ++ fields))
   assumes (g : Target) : LineField × Json := assumesField (lineAssumes firing unproved g)
 
 inductive Route where
@@ -635,15 +505,9 @@ inductive Route where
   | search
 deriving DecidableEq
 
-/-- Whether prove's lines can settle the target: a commute target's cannot, as no theorem speaks of cascades of any
-length. -/
-def Target.settles : Target → Bool
-  | .fault _ | .response _ => true
-  | _ => false
-
-/-- Whether prove judges the target by input kinds' or commute places' lines. -/
+/-- Whether prove judges the target by input kinds' lines. -/
 def Target.stepped : Target → Bool
-  | .fault _ | .response _ | .commute .. => true
+  | .fault _ | .response _ => true
   | _ => false
 
 section
@@ -652,18 +516,17 @@ private def sampleTarget : Target.Tag → Target
   | .fault => .fault .cascade
   | .response => .response ""
   | .behavior => .behavior (.event none)
-  | .commute => .commute ⟨.command, "", "", none⟩ ⟨.command, "", "", none⟩
   | .pair => .pair (.command "" none) (.command "" none)
 
 #guard Target.Tag.all.all fun t =>
-  (Tazuna.Verdict.finalBasis t (.prove ⟨.proved, by decide⟩)).isSome == (sampleTarget t).settles &&
+  (Tazuna.Verdict.finalBasis t (.prove ⟨.proved, by decide⟩)).isSome == (sampleTarget t).stepped &&
     (Tazuna.Verdict.finalBasis t (.prove ⟨.withinBounds, by decide⟩)).isSome == (sampleTarget t).stepped
 end
 
 /-- prove's verdict on the target `t`: each kind says which targets it can be of, and a verdict a theorem gives
 carries what prove read and the facts that theorem rests on, given that the answers it read are Z3's. -/
 inductive ProveVerdict (t : Target) where
-  | proved (h : t.settles = true) (r : Answered) (backed : r.Trusted → r.Proves t)
+  | proved (h : t.stepped = true) (r : Answered) (backed : r.Trusted → r.Proves t)
   | withinBounds (h : t.stepped = true) (r : Answered) (backed : r.Trusted → r.ProvesWithin t)
   | violated (h : (t matches .fault _) = true)
   | unproved (h : t.stepped = true)
@@ -685,7 +548,7 @@ def Target.route : (t : Target) → Option (ProveVerdict t) → Route
   | _, some (.proved ..) | _, some (.violated _) | _, some (.unreachable ..) => .prove
   | .fault _, some (.withinBounds ..) | .behavior _, some (.unreachableWithinBounds ..) => .explore
   | .fault _, _ | .behavior _, _ => .search
-  | .response _, _ | .commute .., _ | .pair .., _ => .explore
+  | .response _, _ | .pair .., _ => .explore
 
 structure Proved extends Aimed where
   verdict : Option (ProveVerdict target)
@@ -720,7 +583,7 @@ structure Proven where
   cache : System.FilePath
 
 def Report.status? : Report → Option Status
-  | .kind _ _ _ _ a | .commute _ _ _ _ _ a => some a.status
+  | .kind _ _ _ _ a => some a.status
   | .initial .. => none
 
 /-- The part of the answer cache's key that names the program: the IR's printed text, which no two programs share, so
@@ -812,8 +675,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
   if let some (s, at_) := reports.findSome? (fun r => match r with
       | .kind s _ step .bounds (.model _) | .kind s _ step (.responseBounds _) (.model _) =>
         if (scopes.find? (·.1.v.name == s)).any (·.2.bare) then some (s, step.text) else none
-      | .commute s _ a b .bounds (.model _) =>
-        if (scopes.find? (·.1.v.name == s)).any (·.2.bare) then some (s, (Target.commute a b).key) else none
       | _ => none) then
     return ← stop s!"service {s}, {at_}: a step left the bounds of a layout with no collection"
   let ans (n : List String) : Option Status := (answered[n]?).bind Report.status?
@@ -828,15 +689,12 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let rs := reports.filter (·.service == s)
     let ks := (sa.statuses ans).map (·.2)
     let undecidedOf (r : Report) : Option UndecidedVerdict := match r with
-      | .kind _ _ _ _ (.undecided k _) | .commute _ _ _ _ _ (.undecided k _) => some k
+      | .kind _ _ _ _ (.undecided k _) => some k
       | _ => none
-    -- The reports a target's undecided verdict may come from: its own; for a commute target, every commute place's.
-    let about (t : Target) (r : Report) : Bool :=
-      if t matches .commute .. then r matches .commute .. else r.target? == some t
     -- The report an undecided verdict on `t` comes from, by its place in `rs`, with its kind: the first undecided one
     -- among `t`'s questions and the kinds' bound questions. That report's line gives `Target.final` its rests.
     let source (t : Target) : Option (Nat × UndecidedVerdict) := rs.zipIdx.findSome? fun (r, i) =>
-      if about t r || r matches .kind _ _ _ .bounds _ then (undecidedOf r).map (i, ·) else none
+      if r.target? == some t || r matches .kind _ _ _ .bounds _ then (undecidedOf r).map (i, ·) else none
     let verdict : (t : Target) → Option (ProveVerdict t) := fun t =>
       if rs.any (fun | .initial _ rule (some _) => t == .fault (.invariant none rule) | _ => false) then
         match t with
@@ -866,15 +724,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
             | .unproved => some (.unproved rfl)
             | .skipped => none
             | .undecided => (source (.response n)).map (.undecided rfl ·.2)
-        | .commute a b =>
-          let mine := (sa.pairs.filter fun pa => pa.first == a && pa.second == b).map (·.status ans)
-          let ps := sa.pairs.map fun pa => ((pa.k1, pa.k2), pa.status ans)
-          if mine.isEmpty then none
-          else match h : commuteVerdict mine (ps.map (·.2)) ((sa.statuses ans).map (·.2)) with
-            | .withinBounds => some (.withinBounds rfl ar fun t => ⟨hinit, mine, ps, _, sa.pairsRead t, sa.read t, h⟩)
-            | .unproved => some (.unproved rfl)
-            | .undecided => (source (.commute a b)).map (.undecided rfl ·.2)
-            | .skipped | .othersUnproved => none
         | .behavior _ | .pair .. => none
       else none
     let proveds := sc.targets.map fun a =>
@@ -898,31 +747,18 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
           | none => none
         | _ => none
       else none
-    -- Two commute places whose kinds print the same names are one target's, and their counterexamples can read alike:
-    -- a line already printed says nothing new.
-    let mut printed : Std.HashSet String := {}
     for (r, i) in rs.zipIdx do
-      match lineOf c.spec rm unproved ar kindLine sc.scope sc.widened sc.firing r with
+      match lineOf c.spec rm unproved ar kindLine sc.scope sc.firing r with
       | .ok (some (kind, fields)) =>
-        match kind.line fields with
-        | .ok line =>
-          -- An undecided line gives its rests to the targets whose verdict it gave; any other, to its own target.
-          let gives := if kind matches .undecided _ then
-              (sc.targets.map (·.target)).filter fun t => (source t).map (·.1) == some i
-            else r.target?.toList
-          rests := rests ++ gives.toArray.map (s, ·, kind, restsOf fields)
-          unless printed.contains line.1.print do
-            printed := printed.insert line.1.print
-            if kind matches .undecided _ then undecided := undecided + 1
-            printLine kind fields
-        | .error _ => printLine kind fields
+        -- An undecided line gives its rests to the targets whose verdict it gave; any other, to its own target.
+        let gives := if kind matches .undecided _ then
+            (sc.targets.map (·.target)).filter fun t => (source t).map (·.1) == some i
+          else r.target?.toList
+        rests := rests ++ gives.toArray.map (s, ·, kind, restsOf fields)
+        if kind matches .undecided _ then undecided := undecided + 1
+        printLine kind fields
       | .ok none => pure ()
       | .error m => return ← stop m
-    for p in proveds do
-      if p.target matches .commute .. && p.verdict matches some (.withinBounds ..) then
-        let fields := commuteLine c.spec rm s p.target sc.scope sc.widened
-        rests := rests.push (s, p.target, .prove .withinBounds, restsOf fields)
-        printLine (.prove .withinBounds) fields
     judged := judged ++ [(s, ar, sc.firing, sc.scope, proveds)]
   -- Each dead behavior target's verdict, where its dead questions were all unsat and no bound question is open.
   let mut dead : List (String × (g : BehaviorTarget) × ProveVerdict (.behavior g)) := []
@@ -942,12 +778,12 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         rests := rests.push (s, .behavior sh.target, .prove .unreachable, restsOf fields)
         printLine (.prove .unreachable) fields
         dead := dead ++ [(s, ⟨sh.target, .unreachable rfl ar fun t =>
-          ⟨hinit, sh.byQuery, hb.2, sh.showsLine (t.2.2.2 sh hsh) hd.1 (ar.asked.boundLines t hb.1 False)⟩⟩)]
+          ⟨hinit, sh.byQuery, hb.2, sh.showsLine (t.2.2 sh hsh) hd.1 (ar.asked.boundLines t hb.1 False)⟩⟩)]
       else
         rests := rests.push (s, .behavior sh.target, .prove .unreachableWithinBounds, restsOf (fields ++ [rm.field scope]))
         printLine (.prove .unreachableWithinBounds) (fields ++ [rm.field scope])
         dead := dead ++ [(s, ⟨sh.target, .unreachableWithinBounds rfl ar fun t =>
-          ⟨hinit, sh.byQuery, fun _ hF => sh.showsLine (t.2.2.2 sh hsh) hd.1 (sh.boundFits hF)⟩⟩)]
+          ⟨hinit, sh.byQuery, fun _ hF => sh.showsLine (t.2.2 sh hsh) hd.1 (sh.boundFits hF)⟩⟩)]
   let services := judged.map fun (s, _, _, _, proveds) => (s, proveds.map fun p => match p with
     | ⟨⟨.behavior g, objects⟩, _⟩ =>
       match dead.findSome? fun (s', ⟨g', v⟩) => if s' == s then if h : g' = g then some (h ▸ v) else none else none with

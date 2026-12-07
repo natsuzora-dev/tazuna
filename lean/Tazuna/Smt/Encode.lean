@@ -344,7 +344,6 @@ end
 
 end Tazuna.Smt
 
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -364,19 +363,6 @@ structure SortedLayout : Prop where
   owns : ∀ k ∈ L.owns, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true
 
 end
-
-theorem SortedLayout.ownsComparable {L : Layout} (hL : SortedLayout L) {e : Ty} {k : OwnKey} (hk : k ∈ L.ownsOf e) :
-    ∀ t ∈ k.fields, t.comparable = true := by
-  have h := hL.owns k (List.mem_filter.1 hk).1
-  exact comparables_mem (Ty.comparables_of_sorteds _ h.1 (by simpa [Ty.isData] using h.2))
-where
-  comparables_mem : {ts : List Ty} → Ty.comparables ts = true → ∀ t ∈ ts, t.comparable = true
-    | [], _, _, ht => by cases ht
-    | _ :: _, hc, _, ht => by
-      simp only [Ty.comparables, Bool.and_eq_true] at hc
-      rcases List.mem_cons.1 ht with rfl | ht
-      · exact hc.1
-      · exact comparables_mem hc.2 _ ht
 
 def fieldT {s : SmtSort} (d j : Nat) (x : Term (.dt d)) : Nat → Nat → Term s
   | k, 0 => .sel d k j x
@@ -565,7 +551,6 @@ def collOf (c : Ty) (item : List Ty) (S : List (Slot (item.map L.sort)))
   let dflt ← defaultItems L item
   let rs := resizeSlots d dt dflt n S
   pure ((slotsTerm (L.dtOf c) dt rs.1).cast hs.symm, rs.2)
-
 
 variable {L} in
 def slotApply {ps : List Ty} {r : Ty} (f : Codes L ps → Except EncodeGap (Code L r × Term .bool)) (xs : SlotItems (ps.map L.sort)) :

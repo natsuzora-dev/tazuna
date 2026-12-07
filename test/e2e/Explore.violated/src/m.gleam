@@ -65,21 +65,6 @@ pub type Reply {
   Replying
 }
 
-pub type GateRecords {
-  GateRecords(open: Bool, last: Int)
-}
-
-pub type GateEvent {
-  Started(n: Int)
-  Closed(n: Int)
-  Fanned(n: Int)
-  Set(n: Int)
-}
-
-pub type GateCaller {
-  Starter
-}
-
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
     services: [
@@ -87,7 +72,6 @@ pub fn spec() -> tazuna.Spec {
       tazuna.any_service(alarms()),
       tazuna.any_service(ledger()),
       tazuna.any_service(replies()),
-      tazuna.any_service(gate()),
     ],
     externals: [],
   )
@@ -153,22 +137,6 @@ pub fn model() -> tazuna.Model {
         ],
       ),
       search: tazuna.search(steps: 5),
-    ),
-    tazuna.scope(
-      service: gate(),
-      bounds: tazuna.bounds(at_most: 1, except: []),
-      explore: tazuna.explore(
-        depth: 1,
-        states: 10,
-        items_at_most: 1,
-        waits: [],
-        values: [
-          tazuna.values(of: tazuna.command_input(start()), try: [
-            tazuna.ints([1]),
-          ]),
-        ],
-      ),
-      search: tazuna.search(steps: 2),
     ),
     tazuna.scope(
       service: ledger(),
@@ -607,149 +575,5 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
       }
     },
     invariants: fn(_ctx) { [] },
-  )
-}
-
-/// `start` queues `close` and then `fan`. Run first, `fan` finds the gate open and queues two `set`s, which do not
-/// commute. The engine runs `close` first, so the two `set`s wait together only in the other order.
-fn gate() -> tazuna.Service(GateRecords) {
-  tazuna.service(
-    name: "gate",
-    initial: GateRecords(open: True, last: 0),
-    apply: gate_apply,
-    declarations: [
-      tazuna.declare_command(start()),
-      tazuna.declare_command(close()),
-      tazuna.declare_command(fan()),
-      tazuna.declare_command(set()),
-    ],
-    subscriptions: [],
-    machines: [],
-    reactions: [gate_reaction()],
-    invariants: fn(_records: GateRecords) { [] },
-    responses: [],
-    cascade: 4,
-    scenarios: [],
-  )
-}
-
-fn gate_apply(
-  ctx: tazuna.ApplyContext(GateRecords),
-  event: GateEvent,
-) -> GateRecords {
-  case event {
-    Closed(_) -> GateRecords(open: False, last: ctx.records.last)
-    Set(n) -> GateRecords(open: ctx.records.open, last: n)
-    Started(_) | Fanned(_) -> ctx.records
-  }
-}
-
-fn start() -> tazuna.Command(
-  GateRecords,
-  GateEvent,
-  GateCaller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
-  tazuna.command(
-    name: "start",
-    callers: tazuna.outside([Starter]),
-    accepts: fn(_n: Int) { [] },
-    decide: fn(ctx: CommandContext(GateRecords, GateCaller, Int)) {
-      Ok([Started(ctx.input)])
-    },
-    ensures: fn(_ctx, _records) { [] },
-  )
-}
-
-fn close() -> tazuna.Command(
-  GateRecords,
-  GateEvent,
-  GateCaller,
-  Int,
-  tazuna.Never,
-  tazuna.Sendable,
-) {
-  tazuna.command(
-    name: "close",
-    callers: tazuna.own(),
-    accepts: fn(_n: Int) { [] },
-    decide: fn(ctx: CommandContext(GateRecords, GateCaller, Int)) {
-      Ok([Closed(ctx.input)])
-    },
-    ensures: fn(_ctx, _records) { [] },
-  )
-}
-
-fn fan() -> tazuna.Command(
-  GateRecords,
-  GateEvent,
-  GateCaller,
-  Int,
-  tazuna.Never,
-  tazuna.Sendable,
-) {
-  tazuna.command(
-    name: "fan",
-    callers: tazuna.own(),
-    accepts: fn(_n: Int) { [] },
-    decide: fn(ctx: CommandContext(GateRecords, GateCaller, Int)) {
-      case ctx.records.open {
-        True -> Ok([Fanned(ctx.input)])
-        False -> Ok([])
-      }
-    },
-    ensures: fn(_ctx, _records) { [] },
-  )
-}
-
-fn set() -> tazuna.Command(
-  GateRecords,
-  GateEvent,
-  GateCaller,
-  Int,
-  tazuna.Never,
-  tazuna.Sendable,
-) {
-  tazuna.command(
-    name: "set",
-    callers: tazuna.own(),
-    accepts: fn(_n: Int) { [] },
-    decide: fn(ctx: CommandContext(GateRecords, GateCaller, Int)) {
-      Ok([Set(ctx.input)])
-    },
-    ensures: fn(_ctx, _records) { [] },
-  )
-}
-
-fn gate_reaction() -> tazuna.Reaction(GateRecords, GateEvent) {
-  tazuna.reaction(
-    name: "gate",
-    react: fn(_ctx: tazuna.ReactionContext(GateRecords), event: GateEvent) {
-      case event {
-        Started(n) -> [
-          tazuna.send_command(
-            command: close(),
-            input: n,
-            on_answer: fn(_answer) { [] },
-          ),
-          tazuna.send_command(command: fan(), input: n, on_answer: fn(_answer) {
-            []
-          }),
-        ]
-        Fanned(n) -> [
-          tazuna.send_command(command: set(), input: n, on_answer: fn(_answer) {
-            []
-          }),
-          tazuna.send_command(
-            command: set(),
-            input: n + 1,
-            on_answer: fn(_answer) { [] },
-          ),
-        ]
-        Closed(_) | Set(_) -> []
-      }
-    },
   )
 }

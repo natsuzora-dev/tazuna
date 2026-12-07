@@ -44,10 +44,6 @@ open Slot
 
 def position : List Slot := [opt .line "where the error has a position", opt .col "where the error has a position"]
 
-def widenedSlot : Slot := onTag .widened [.target, .tag] [Cli.Target.Tag.commute.name]
-
-def stepSlot : Slot := onTag .step [.target, .tag] (Cli.targetTags.filter (· != Cli.Target.Tag.commute.name))
-
 def targetQuestions : List String :=
   (Cli.LineQuestion.ctorNames.filter (· != "bounds")) ++ Cli.SearchQuestion.ctorNames
 
@@ -55,7 +51,7 @@ def steppedQuestions : List String := ["bounds", "target", "responseBounds"]
 
 def undecidedSlots : List Slot :=
   [req .service, req .stage, req .question, onTag .target [.question] targetQuestions,
-    onTag .only [.question] targetQuestions, onTag .steps [.stage] [Cli.Stage.search.ctorName], widenedSlot]
+    onTag .only [.question] targetQuestions, onTag .steps [.stage] [Cli.Stage.search.ctorName]]
 
 def InternalKind.explanation : InternalKind → Explanation Basis
   | .invalidIr => ⟨docOf% InternalKind.invalidIr, .notAVerdict,
@@ -154,24 +150,20 @@ where
 
 def ProveKind.explanation : ProveKind → Explanation Basis
   | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Cli.Answered.faultLine_proved, `Tazuna.Cli.Answered.respLine_proved],
-    [req .service, req .target, req .only, stepSlot, req .assumes]⟩
+    [req .service, req .target, req .only, req .step, req .assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
-    .theorems [`Tazuna.Cli.Answered.faultLine_within, `Tazuna.Cli.Answered.respLine_within,
-      `Tazuna.Cli.Answered.within_commute],
-    [req .service, req .target, req .only, stepSlot, req .assumes, req .scope, widenedSlot]⟩
+    .theorems [`Tazuna.Cli.Answered.faultLine_within, `Tazuna.Cli.Answered.respLine_within],
+    [req .service, req .target, req .only, req .step, req .assumes, req .scope]⟩
   | .violated => ⟨docOf% ProveKind.violated, initEvaluated,
     [req .service, req .target, req .only, req .state, req .rules]⟩
   | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, [req .service, req .target, req .only]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
-    .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_cti,
-      `Tazuna.Ir.commute_violates],
-    [req .service, req .target, req .only, stepSlot, req .state, onTag .input target stepped,
+    .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti],
+    [req .service, req .target, req .only, req .step, req .state, onTag .input target stepped,
       ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
         ([.outcome, .fault], [FaultKind.invariant.name])], none⟩, onTag .outcome target stepped, onTag .out target stepped,
-      onTag .firstEffect target commute, onTag .secondEffect target commute,
-      onTag .firstThenSecond target commute, onTag .secondThenFirst target commute,
       opt .trigger "for a response, unless the only part the step breaks is opensLate",
-      onTag .breaks target [Cli.Target.Tag.response.name], onTag .differs target commute, req .assumes, widenedSlot]⟩
+      onTag .breaks target [Cli.Target.Tag.response.name], req .assumes]⟩
   | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Cli.Answered.dead_sound],
     [req .service, req .target, req .only, req .assumes]⟩
   | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, .theorems [`Tazuna.Cli.Answered.dead_within],
@@ -180,7 +172,6 @@ where
   initEvaluated : Basis := .definitional
     "Lean evaluates the service's invariants at its initial state (`Step.invariants`), where every run starts" []
   target : List LineField := [.target, .tag]
-  commute : List String := [Cli.Target.Tag.commute.name]
   stepped : List String := Ir.FaultTarget.Tag.all.map (·.name) ++ [Cli.Target.Tag.response.name]
 
 def SearchKind.explanation : SearchKind → Explanation Basis
@@ -200,12 +191,12 @@ def ExploreKind.explanation : ExploreKind → Explanation Basis
   | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Cli.BfsRun.unreached_sound, `Tazuna.Explore.times_cover,
     `Tazuna.Explore.clockTimes_cover], [req .service, req .target, req .only, req .scope, req .coverage, req .assumes]⟩
   | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.response_trace,
-    `Tazuna.Cli.commute_trace, `Tazuna.Ir.commute_violates, `Tazuna.Cli.traceFile_inj],
+    `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .only, req .trace, req .steps,
       onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
     .theorems [`Tazuna.Cli.BfsRun.notBroken_sound, `Tazuna.Cli.BfsRun.respNotViolated_sound,
-      `Tazuna.Cli.BfsRun.commuteNotViolated_sound, `Tazuna.Explore.explore_cascades_agree, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover],
+      `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover],
     [req .service, req .target, req .only, req .scope, req .coverage, req .assumes]⟩
   | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Cli.pair_trace, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .only, req .trace, req .steps]⟩
@@ -233,7 +224,7 @@ def Verdict.lineBasis : Verdict → Basis
 
 /-- What backs a `Target.final` line with the verdict on a target of kind `t`: the line it repeats and, for prove's
 verdicts, the theorem that keeps it past later lines that judge nothing; for a later stage's, the one that gives each
-target that stage took a final line. Where prove's proved or withinBounds aggregates input kind or commute place lines,
+target that stage took a final line. Where prove's proved or withinBounds aggregates input kind lines,
 the theorem that does so for that kind of target stands for the line; none where prove gives no such target the verdict. -/
 def Verdict.finalBasis (t : Cli.Target.Tag) (v : Verdict) : Option Basis :=
   let prove (n : Name) : Option Basis := some (.theorems [n, `Tazuna.Cli.finalKind_inconclusive])
@@ -243,7 +234,6 @@ def Verdict.finalBasis (t : Cli.Target.Tag) (v : Verdict) : Option Basis :=
   | .prove ⟨.proved, _⟩, _, _ => none
   | .prove ⟨.withinBounds, _⟩, .fault, _ => prove `Tazuna.Cli.Answered.within_fault
   | .prove ⟨.withinBounds, _⟩, .response, _ => prove `Tazuna.Cli.Answered.within_response
-  | .prove ⟨.withinBounds, _⟩, .commute, _ => prove `Tazuna.Cli.Answered.within_commute
   | .prove ⟨.withinBounds, _⟩, _, _ => none
   | .prove _, _, .theorems ns => some (.theorems (ns ++ [`Tazuna.Cli.finalKind_inconclusive]))
   | _, _, .theorems ns => some (.theorems (ns ++ [`Tazuna.Cli.finalKind_isSome]))

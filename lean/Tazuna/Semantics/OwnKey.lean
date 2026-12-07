@@ -28,10 +28,6 @@ def OwnKey.answer : OwnKey → SiteKey
 def OwnKey.fields : OwnKey → List Ty
   | .command _ _ _ i _ a | .query _ _ _ i _ a => [i, .tuple a.Γ]
 
-def OwnKey.answerFn (e : Ty) : OwnKey → Ty
-  | .command _ _ _ _ rj _ => Ty.fn [Ty.result Ty.nil rj] (.list e)
-  | .query _ _ _ _ o _ => Ty.fn [o] (.list e)
-
 def OwnKey.input : OwnKey → Ty
   | .command _ _ _ i _ _ | .query _ _ _ i _ _ => i
 

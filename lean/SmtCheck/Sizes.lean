@@ -40,8 +40,6 @@ def sizeRows : List (String × (Nat → Except String Script)) :=
    ("event with a cascade of 1", cascEventTermsOf 1),
    ("event with a cascade at 3 slots (bound, not slots)", fun k => cascEventTermsOf k 3),
    ("clock whose timers queue own commands (bound 2)", tickClockTermsOf 2),
-   ("commute question (insert, capped insert)", fun k => commuteTarget k 0 2),
-   ("commute question (insert, insert) sending requests", reqTarget),
    ("re-shared chain (levels, not slots)", fun k => pure (reshared k)),
    ("unrolled run of sum (depth, not slots)", unrolledSum)]
 

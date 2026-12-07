@@ -25,15 +25,12 @@ def _root_.Tazuna.Smt.Unencodable.kind : Unencodable → Kind
   | .slots _ => .illegal .bounds
   | .tableKey _ => .illegal .tableKey
 
-/-- Where a gap is, as a line names it: the input kind's step, the response at it, the commute place's two own kinds,
-or search's run from the initial state. -/
+/-- Where a gap is, as a line names it: the input kind's step, the response at it, or search's run from the initial
+state. -/
 def gapPlace (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) {L : Layout} {n : Nat} :
     GapAt L v n → String
   | .step inp | .run (some inp) => (inp.step (answerStep (shapes v)) src).text
   | .response r inp => s!"response {r} at {(inp.step (answerStep (shapes v)) src).text}"
-  | .commute k1 k2 =>
-    let owns := L.ownsOf v.event
-    s!"commute {ownPairKey (ownName owns owns[k1]) (ownName owns owns[k2])}"
   | .run none => "the initial state"
 where
   src (i : Fin v.subscriptions.length) : String :=
@@ -44,8 +41,8 @@ up (`stepAsk_ofService` and the other `_ofService` theorems), so each gap is a c
 theorem gapsAt_reported (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV v.records) :
     ∀ p ∈ gapsAt c hv b, p.2.isLayout = false := by
   intro p hp
-  simp only [gapsAt, gaps, List.mem_append, List.mem_flatMap, List.mem_filterMap] at hp
-  rcases hp with (⟨inp, hinp, hk⟩ | ⟨k, -, hk⟩) | hr
+  simp only [gapsAt, gaps, List.mem_append, List.mem_flatMap] at hp
+  rcases hp with ⟨inp, hinp, hk⟩ | hr
   · unfold kindGaps at hk
     split at hk
     · rename_i r hr
@@ -56,12 +53,6 @@ theorem gapsAt_reported (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.serv
         split at hq
         · rename_i r hr; cases hq; exact sound_error (respQuestions_ofService c hv hresp _ inp _) hr
         · cases hq
-      · cases hk
-  · unfold pairGap at hk
-    split at hk
-    · cases hk
-    · split at hk
-      · rename_i r hr; cases hk; exact sound_error (commuteQuestions_ofService hv _ _ _) hr
       · cases hk
   · unfold runGaps at hr
     split at hr

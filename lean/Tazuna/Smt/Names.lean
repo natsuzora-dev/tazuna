@@ -226,34 +226,7 @@ variable (L : Layout) (n : Term .int)
 def namesStateT {v : ServiceV} {shs : List (PendingShape v.event)} (S : SymState L v shs) : Option (Term .bool) :=
   (atomsT L (.names S.fresh) v.records S.records).bind fun c => (atomsMachinesT L (.names S.fresh) v.machines S.machines).map (.and c)
 
-def namesPendingT {e : Ty} (shs : List (PendingShape e)) (n : Term .int) (pending : Term (L.sort (pendingTable shs))) : Option (Term .bool) :=
-  match L.coll? (pendingTable shs) [.dsl .fresh [], pendingEntry shs] with
-  | some (_, m, dt) =>
-    ((slotsOf (L.dtOf (pendingTable shs)) dt m [.int, L.sort (pendingEntry shs)] pending).mapM fun sl =>
-      (atomsT L (.names n) (pendingEntry shs) sl.2.2.1).map (Term.or (.not sl.1) ·)).map allT
-  | none => none
-
 end
-
-theorem namesPending_iff {M : Model} {L : Layout} {N : Nat} {n : Term .int} (hn : n.denote M = .int (N : Int)) {e : Ty}
-    {shs : List (PendingShape e)} (hc : (pendingEntry shs).comparable = true) {pending : Term (L.sort (pendingTable shs))} {c : Term .bool}
-    (h : namesPendingT L shs n pending = some c) {tbl : (pendingTable shs).den}
-    (hr : RelV L (pendingTable shs) tbl (pending.denote M)) :
-    Holds M c ↔ ∀ y ∈ tbl.1, Ty.relV (PartialBijection.below N) (pendingEntry shs) y.2 y.2 := by
-  obtain ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ := hr
-  simp only [namesPendingT, pendingTable] at h hco
-  rw [hco] at h
-  dsimp only at h
-  obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
-  subst hm
-  have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1; subst e
-  have hS := slotsOf_den _ dt [.int, L.sort (pendingEntry shs)] pending sv hx hw
-  rw [slots_names (g := fun xs : SlotItems [.int, L.sort (pendingEntry shs)] => atomsT L (.names n) (pendingEntry shs) xs.2.1)
-    (R := fun y => Ty.relV (PartialBijection.below N) (pendingEntry shs) y.2 y.2)
-    (fun xs c' y hc' ⟨zk, zv, hz, _, hv⟩ => by
-      obtain ⟨x0, x1, rfl, -, hx1⟩ := pair_terms hz
-      exact names_iff hn _ hc x1 c' hc' (hx1 ▸ hv)) _ sv hS ys hh cs hcs]
-  exact ⟨fun h y hy => h y (hp.mem_iff.2 hy), fun h y hy => h y (hp.mem_iff.1 hy)⟩
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {N : Nat} {r e : Ty}

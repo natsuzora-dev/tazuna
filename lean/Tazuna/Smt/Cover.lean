@@ -2,7 +2,8 @@ import Tazuna.Smt.FaultSound
 import Tazuna.Smt.CheckedState
 import Tazuna.Smt.InTypeSort
 import Tazuna.Semantics.Front
-import Tazuna.Semantics.CommuteOrdersRen
+import Tazuna.Semantics.StepShift
+import Tazuna.Semantics.ShapeKey
 
 namespace Tazuna.Smt
 

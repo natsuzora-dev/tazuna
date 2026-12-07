@@ -36,7 +36,6 @@ def Ty.sortables : List Ty → Bool
   | t :: ts => Ty.sortable t && Ty.sortables ts
 end
 
-
 mutual
 /-- Whether SMT-LIB's `=` on codes is Gleam's `==`: the code of a value is unique, so no bag or table (whose slots
 can hold the same items in another order), no list (whose free slots can sit anywhere and hold anything) and nothing
@@ -56,10 +55,6 @@ def Ty.eqableFields : List (Field Ty) → Bool
   | [] => true
   | ⟨_, t⟩ :: ts => Ty.eqable t && Ty.eqableFields ts
 end
-
-theorem Ty.eqableFields_iff : (fs : List (Field Ty)) → Ty.eqableFields fs = Ty.eqables (fs.map Field.ty)
-  | [] => rfl
-  | ⟨_, _⟩ :: fs => by simp [Ty.eqableFields, Ty.eqables, Ty.eqableFields_iff fs]
 
 mutual
 theorem Ty.comparable_of_sorted : (t : Ty) → t.sorted = true → t.isData = true → t.comparable = true

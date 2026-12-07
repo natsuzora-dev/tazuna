@@ -150,7 +150,7 @@ theorem runOwn_from (a : Step.Acc v) (eff : OwnEffectV v.event) : ErrFrom v (Ste
 
 theorem settle_from : (fuel : Nat) → (a : Step.Acc v) → ErrFrom v (Step.settle fuel a)
   | fuel, a => by
-    rw [Step.settle_eq]
+    rw [Step.settle.eq_def]
     split
     · exact errFrom_ok _
     · intro f hf; cases hf; intro t ht; simp only [Fault.atoms, List.mem_singleton] at ht; subst ht; simp [AtomFrom]

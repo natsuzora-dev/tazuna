@@ -1,4 +1,4 @@
-import Tazuna.Semantics.Commute
+import Tazuna.Semantics.Support
 import Tazuna.Semantics.PendingInv
 
 namespace Tazuna.Ir
@@ -238,8 +238,7 @@ theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateBelowCounter
     · cases x with
       | error e => cases hb
       | ok a =>
-        refine fun P hP => (settle_keeps BelowCounter (fun a e rest hown ha a1 h1 => ownSys_preserved hv a ⟨0, by simp [ownSys, hown]⟩ a1 ha
-          (by simp only [ownSys, hown, Fin.getElem_fin, List.getElem_cons_zero, List.eraseIdx_cons_zero]; exact h1))
+        refine fun P hP => (settle_keeps BelowCounter (fun _ _ _ hown ha _ h1 => runOwn_below hv hown ha h1)
           _ a (hx a rfl) b hb P hP).state
 
 theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :

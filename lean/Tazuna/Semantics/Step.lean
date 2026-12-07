@@ -2,7 +2,6 @@ import Tazuna.Semantics.Eval
 import Tazuna.Semantics.Order
 import Tazuna.Semantics.Rules
 import Tazuna.Semantics.PerMachine
-import Tazuna.Semantics.Diamond
 
 namespace Tazuna.Ir
 
@@ -400,46 +399,23 @@ def runOwn (a : Acc v) : OwnEffectV v.event → Except Fault (Acc v)
     | some _, some ⟨x, _, hi, ho⟩ => runQuery a x own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
     | _, _ => .error (.invalidEffect name .unlisted)
 
-def ownSys (v : ServiceV) : Diamond.StepSystem (Acc v) Fault where
-  len a := a.own.length
-  pick a i := runOwn { a with own := a.own.eraseIdx i } a.own[i]
-  limit := .cascadeLimit
-
-def settle (fuel : Nat) (a : Acc v) : Except Fault (Acc v) := Diamond.first (ownSys v) fuel a
-
-theorem settle_agrees {I : Nat → Acc v → Prop} {E : Acc v → Acc v → Prop} (hE : Equivalence E)
-    (hS : Diamond.Simulates (ownSys v) E) (hD : ∀ n, Diamond.Commutes (ownSys v) (I (n + 1)) E)
-    (hI : ∀ n a i b, I (n + 1) a → (ownSys v).pick a i = .ok b → I n b) (fuel : Nat) (a : Acc v) (ha : I fuel a)
-    {r : Except Fault (Acc v)}
-    (hr : Diamond.Runs (ownSys v) fuel a r) : Diamond.Agree E r (settle fuel a) :=
-  Diamond.runs_agree hE hS hD hI fuel a ha hr (Diamond.runs_first _ fuel a)
-
-theorem settle_eq (fuel : Nat) (a : Acc v) : settle fuel a = match a.own, fuel with
-    | [], _ => .ok a
-    | _ :: _, 0 => .error .cascadeLimit
-    | eff :: rest, f + 1 => runOwn { a with own := rest } eff >>= settle f := by
-  obtain ⟨st, evs, out, hout, own⟩ := a
-  unfold settle
-  rw [Diamond.first]
-  cases own with
-  | nil => rfl
-  | cons eff rest =>
-    cases fuel with
-    | zero => rfl
-    | succ f =>
-      simp only [ownSys, List.length_cons, Nat.add_one_ne_zero, ↓reduceDIte, Fin.getElem_fin, List.getElem_cons_zero,
-        List.eraseIdx_cons_zero, bind, Except.bind]
-      cases runOwn { state := st, events := evs, out := out, out_lt := hout, own := rest } eff <;> rfl
+/-- Own effects run first in, first out: the queue's head runs first, and an own effect's events start their effects
+behind every one already waiting (`start`). -/
+def settle (fuel : Nat) (a : Acc v) : Except Fault (Acc v) :=
+  match a.own, fuel with
+  | [], _ => .ok a
+  | _ :: _, 0 => .error .cascadeLimit
+  | eff :: rest, f + 1 => runOwn { a with own := rest } eff >>= settle f
 
 theorem settle_keeps (P : Acc v → Prop)
     (h : ∀ a eff rest, a.own = eff :: rest → P a → ∀ b, runOwn { a with own := rest } eff = .ok b → P b) :
     (fuel : Nat) → (a : Acc v) → P a → ∀ b, settle fuel a = .ok b → P b
   | fuel, a, ha, b, hb => by
-    rw [settle_eq] at hb
-    match hown : a.own, fuel, hb with
-    | [], _, hb => cases hb; exact ha
-    | _ :: _, 0, hb => cases hb
-    | e :: rest, f + 1, hb =>
+    unfold settle at hb
+    split at hb
+    · cases hb; exact ha
+    · cases hb
+    · rename_i e rest f hown
       simp only [bind, Except.bind] at hb
       split at hb
       · cases hb

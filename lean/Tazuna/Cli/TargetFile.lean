@@ -4,23 +4,10 @@ import Tazuna.Semantics.FaultTarget
 namespace Tazuna.Cli
 open Tazuna.Ir
 
-inductive RequestKind where
-  | command
-  | query
-deriving DecidableEq, Repr
-
-structure OwnName where
-  kind : RequestKind
-  name : String
-  label : String
-  digest : Option String := none
-deriving DecidableEq, Repr
-
 inductive Target where
   | fault (g : FaultTarget)
   | response (name : String)
   | behavior (g : BehaviorTarget)
-  | commute (first second : OwnName)
   | pair (first second : InputKind)
 deriving DecidableEq, Repr
 
@@ -387,75 +374,6 @@ theorem _root_.Tazuna.Ir.BehaviorTarget.words_slashless (g : BehaviorTarget) : �
   | event k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e]
   | _ => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
 
-def andName (s : String) : List Char := if escName s = "and".toList then "%61nd".toList else escName s
-
-theorem escName_ne_a61 (s : String) : escName s ≠ "%61nd".toList := by
-  intro h
-  unfold escName at h
-  cases hb : s.toUTF8.data.toList with
-  | nil => rw [hb] at h; cases h
-  | cons b bs =>
-    rw [hb, List.flatMap_cons] at h
-    have h1 := unescOne_escByte b.toNat_lt (bs.flatMap (escByte ·.toNat))
-    rw [h] at h1
-    have hv : b.toNat = 97 := by
-      have : unescOne "%61nd".toList = some (97, "nd".toList) := by decide
-      rw [this] at h1; simp only [Option.some.injEq, Prod.mk.injEq] at h1; exact h1.1.symm
-    rw [hv] at h
-    have : escByte 97 = ['a'] := by decide
-    rw [this] at h; cases h
-
-theorem andName_inj {a b : String} (h : andName a = andName b) : a = b := by
-  unfold andName at h
-  split at h <;> split at h
-  · exact escName_inj (by rename_i h1 h2; rw [h1, h2])
-  · exact absurd h.symm (escName_ne_a61 b)
-  · exact absurd h (escName_ne_a61 a)
-  · exact escName_inj h
-
-theorem andName_ne_and (s : String) : andName s ≠ "and".toList := by
-  unfold andName; split
-  · decide
-  · assumption
-
-theorem not_mem_andName (s : String) : ∀ c ∈ [' ', '.', '/'], c ∉ andName s := by
-  unfold andName; split
-  · intro c hc; simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; rcases hc with rfl | rfl | rfl <;> decide
-  · exact not_mem_escName s
-
-def digestWord (d : String) : List Char := '~' :: escName d
-
-def OwnName.words (o : OwnName) : List (List Char) :=
-  ["own".toList, (match o.kind with | .command => "command" | .query => "query").toList, andName o.name,
-    andName o.label] ++ (o.digest.map digestWord).toList
-
-theorem OwnName.words_inj {a b : OwnName} (h : a.words = b.words) : a = b := by
-  have an : ∀ {x y}, andName x = andName y ↔ x = y := ⟨andName_inj, fun h => h ▸ rfl⟩
-  have nw : ∀ {k k'}, digestWord k = digestWord k' ↔ k = k' :=
-    ⟨fun h => escName_inj (List.cons.inj h).2, fun h => h ▸ rfl⟩
-  obtain ⟨ka, na, la, _ | da⟩ := a <;> obtain ⟨kb, nb, lb, _ | db⟩ := b <;>
-    cases ka <;> cases kb <;>
-    simp (config := {decide := true}) only [OwnName.words, List.cons_append, List.nil_append, List.cons.injEq,
-      List.cons_ne_nil, an, nw, and_true, and_false, false_and, reduceCtorEq, OwnName.mk.injEq, Option.map,
-      Option.toList, List.append_nil, Option.some.injEq] at h ⊢
-  all_goals simp_all
-
-theorem OwnName.words_clean (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/' ∉ w ∧ "and".toList ≠ w := by
-  have a := fun s => And.intro (not_mem_andName s ' ' (by simp)) (not_mem_andName s '/' (by simp))
-  have ne : ∀ s, ¬ ['a', 'n', 'd'] = andName s := fun s h => andName_ne_and s (Eq.symm h)
-  have nt : ∀ k, ' ' ∉ digestWord k ∧ '/' ∉ digestWord k ∧ ¬ ['a', 'n', 'd'] = digestWord k := fun k => by
-    refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
-    · simp only [digestWord, List.mem_cons] at h
-      exact h.elim (by decide) (not_mem_escName k ' ' (by simp))
-    · simp only [digestWord, List.mem_cons] at h
-      exact h.elim (by decide) (not_mem_escName k '/' (by simp))
-    · simp [digestWord] at h
-  obtain ⟨k, n, l, _ | d⟩ := o <;> cases k <;>
-    simp (config := {decide := true}) [OwnName.words, a, ne, nt]
-
-theorem OwnName.words_sep (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/' ∉ w :=
-  fun w hw => ⟨(o.words_clean w hw).1, (o.words_clean w hw).2.1⟩
-
 def breakWords : Target → List (List Char)
   | .fault (.invariant none r) => ["invariant".toList, escName r]
   | .fault (.invariant (some m) r) => ["machine".toList, escName m, "invariant".toList, escName r]
@@ -463,45 +381,31 @@ def breakWords : Target → List (List Char)
   | .fault .cascade => ["cascade".toList, "bound".toList]
   | .fault (.effect c) => ["effect".toList, escName c, "accepted".toList]
   | .response n => ["response".toList, escName n]
-  | .commute a b => "commute".toList :: (a.words ++ "and".toList :: b.words)
   | _ => []
 
 def Target.breakable : Target → Bool
-  | .fault _ | .response _ | .commute .. => true
+  | .fault _ | .response _ => true
   | _ => false
 
 theorem breakWords_spaceless (t : Target) : ∀ w ∈ breakWords t, ' ' ∉ w ∧ '/' ∉ w := by
   have e := fun s => And.intro (not_mem_escName s ' ' (by simp)) (not_mem_escName s '/' (by simp))
-  rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | ⟨a, b⟩ | _ <;>
+  rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | _ <;>
     simp (config := {decide := true}) [breakWords, e]
-  rintro w (hw | rfl | hw)
-  · exact a.words_sep w hw
-  · decide
-  · exact b.words_sep w hw
 
 theorem breakWords_inj {t t' : Target} (ht : t.breakable = true) (ht' : t'.breakable = true)
     (h : breakWords t = breakWords t') : t = t' := by
   have esc : ∀ {a b}, escName a = escName b ↔ a = b := ⟨escName_inj, fun h => h ▸ rfl⟩
-  have own : ∀ {a b a' b' : OwnName}, a.words ++ "and".toList :: b.words = a'.words ++ "and".toList :: b'.words →
-      a = a' ∧ b = b' := by
-    intro a b a' b' h
-    have na : ∀ o : OwnName, "and".toList ∉ o.words := fun o hm => (o.words_clean _ hm).2.2 rfl
-    obtain ⟨h1, h2⟩ := sep_inj (na a) (na a') h
-    exact ⟨OwnName.words_inj h1, OwnName.words_inj h2⟩
-  rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | ⟨a, b⟩ | _ <;>
-  rcases t' with ((_ | m') | ⟨c', _⟩ | _ | c') | n' | _ | ⟨a', b'⟩ | _ <;>
+  rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | _ <;>
+  rcases t' with ((_ | m') | ⟨c', _⟩ | _ | c') | n' | _ | _ <;>
   simp (config := {decide := true}) only [Target.breakable, breakWords, List.cons.injEq, esc,
-    and_true, and_false, false_and, reduceCtorEq, Bool.false_eq_true, Target.commute.injEq] at h ht ht' ⊢
-  all_goals first
-    | exact own (by simpa using h)
-    | simp_all
+    and_true, and_false, false_and, reduceCtorEq, Bool.false_eq_true] at h ht ht' ⊢
+  all_goals simp_all
 
 def Target.traceWords : Target → List Char × List (List Char)
   | .behavior g => ([], g.words)
   | .fault g => ("violated/".toList, breakWords (.fault g))
   | .response n => ("violated/".toList, breakWords (.response n))
   | .pair a b => ("pairs/".toList, pairWords a b)
-  | .commute a b => ("violated/".toList, breakWords (.commute a b))
 
 /-- A target's words under the directory its kind of target shares (violated/, pairs/ or none). -/
 def Target.keyChars (t : Target) : List Char := t.traceWords.1 ++ joinWords t.traceWords.2
@@ -512,9 +416,6 @@ def targetKey (service : String) (t : Target) : String := String.ofList (escName
 
 /-- A target's words, as `targetKey` writes them after the service. -/
 def Target.key (t : Target) : String := String.ofList t.keyChars
-
-/-- The words of a commute pair, as its target's key writes them after `commute`. -/
-def ownPairKey (a b : OwnName) : String := String.ofList (joinWords (a.words ++ "and".toList :: b.words))
 
 def traceFile (service : String) (t : Target) : String :=
   String.ofList (escName service ++ '/' :: t.keyChars ++ ".jsonl".toList)
@@ -540,12 +441,11 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
   have slashless : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) → '/' ∉ joinWords ws := by
     intro u d ws hu
     refine not_mem_joinWords (by decide) ?_
-    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
+    rcases u with g | n | g | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
       at hu <;> obtain ⟨rfl, rfl⟩ := hu
     · exact fun w hw => (breakWords_spaceless _ w hw).2
     · exact fun w hw => (breakWords_spaceless _ w hw).2
     · exact g.words_slashless
-    · exact fun w hw => (breakWords_spaceless _ w hw).2
     · intro w hw
       simp only [pairWords, List.mem_append, List.mem_cons] at hw
       have p : ∀ k : InputKind, ∀ w ∈ k.words, '/' ∉ w := InputKind.words_slashless
@@ -555,18 +455,17 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
       · exact p b w hw
   have nonempty : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) → ws ≠ [] := by
     intro u d ws hu
-    rcases u with ((_ | m) | ⟨c, _⟩ | _ | c) | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords,
+    rcases u with ((_ | m) | ⟨c, _⟩ | _ | c) | n | g | ⟨a, b⟩ <;> simp only [Target.traceWords,
       Prod.mk.injEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu <;>
       simp [breakWords, pairWords]
     cases g <;> simp [BehaviorTarget.words] <;> split <;> simp
   have spaceless : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) → ∀ w ∈ ws, ' ' ∉ w := by
     intro u d ws hu
-    rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
+    rcases u with g | n | g | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
       at hu <;> obtain ⟨rfl, rfl⟩ := hu
     · exact fun w hw => (breakWords_spaceless _ w hw).1
     · exact fun w hw => (breakWords_spaceless _ w hw).1
     · exact g.words_spaceless
-    · exact fun w hw => (breakWords_spaceless _ w hw).1
     · exact pairWords_spaceless a b
   have dirs : d = d' ∧ ws = ws' := by
     have hs := slashless hw
@@ -574,7 +473,7 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
     have hd : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) →
         d = [] ∨ d = "violated/".toList ∨ d = "pairs/".toList := by
       intro u d ws hu
-      rcases u with g | n | g | _ | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
+      rcases u with g | n | g | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
         at hu <;> obtain ⟨rfl, rfl⟩ := hu <;> simp
     have key : ∀ {d1 d2 : List Char} {j1 j2 : List Char},
         (d1 = [] ∨ d1 = "violated/".toList ∨ d1 = "pairs/".toList) →
@@ -596,7 +495,7 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
     obtain ⟨hdd, hj⟩ := key (hd hw') (hd hw) hs' hs h2
     exact ⟨hdd.symm, (joinWords_inj (spaceless hw') (spaceless hw) (nonempty hw') (nonempty hw) hj).symm⟩
   obtain ⟨rfl, rfl⟩ := dirs
-  rcases t with g | n | g | _ | ⟨a, b⟩ <;> rcases t' with g' | n' | g' | _ | ⟨a', b'⟩ <;>
+  rcases t with g | n | g | ⟨a, b⟩ <;> rcases t' with g' | n' | g' | ⟨a', b'⟩ <;>
     simp only [Target.traceWords, Prod.mk.injEq] at hw hw' <;>
     obtain ⟨rfl, rfl⟩ := hw <;> (try obtain ⟨hd, hws⟩ := hw') <;> (try cases hw')
   all_goals first
@@ -613,8 +512,6 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
 #guard traceFile "counter" (.fault (.invariant none "under 50")) == "counter/violated/invariant under+50.jsonl"
 #guard traceFile "s" (.fault (.ensures "a b" "c")) == "s/violated/ensures a+b c.jsonl"
 #guard traceFile "s" (.response "late") == "s/violated/response late.jsonl"
-#guard traceFile "s" (.commute ⟨.command, "and", "(_)", none⟩ ⟨.command, "take", "(Due, 3)", some "3f9a"⟩) ==
-  "s/violated/commute own command %61nd %28_%29 and own command take %28Due%2C+3%29 ~3f9a.jsonl"
 
 #guard traceFile "counter" (.behavior (.accepted "add")) == "counter/add accepted.jsonl"
 #guard traceFile "s" (.behavior (.invalid "q" "(not in callers)")) == "s/q invalid %28not+in+callers%29.jsonl"

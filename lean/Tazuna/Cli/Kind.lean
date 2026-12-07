@@ -35,11 +35,7 @@ inductive Tazuna.ProveKind : Type
   state it leaves is past a written bound, or where a value it computes on the way has more items than its type's
   slots: the most items any written bound of the type gives, or a longer literal or captured value of it, and for a
   list type no state or input holds, the longest literal of it. For a response, the same of every run whose steps,
-  the response's functions included, stay within the bounds. For a
-  commute target, one line, where every commute place's questions were asked and none has a model or no answer, and
-  every input kind's step is encoded with its bound question answered: the two orders end
-  alike wherever every order of the cascade stays within the bounds, which no question proves, so the line
-  names every bound of the service and never reads proved. -/
+  the response's functions included, stay within the bounds. -/
   | withinBounds
   /-- The initial state breaks the target, an invariant of the service: every run starts there, so the line needs no
   search. -/
@@ -50,8 +46,7 @@ inductive Tazuna.ProveKind : Type
   /-- A state of the right shape whose invariants hold, and an input whose step from it breaks the target; for a
   response, also the trigger whose deadline the step breaks and which part it breaks. A counterexample to induction,
   not a violation: no run may reach the state. For a target a fault breaks (an invariant, an `ensures` rule, an own
-  effect's acceptance, the cascade bound), explore and then search look for a run that does. A commute line's state is any
-  state of the right shape, invariants or not. -/
+  effect's acceptance, the cascade bound), explore and then search look for a run that does. -/
   | unproved
   /-- No step from a state of the right shape whose invariants hold, of any input kind, shows the class of out line
   the behavior target aims at unless it faults, no step of any kind goes past the bounds the model's scope gives: no run on valid inputs within the written bounds that faults nowhere ever shows it, at
@@ -93,16 +88,10 @@ inductive Tazuna.ExploreKind : Type
   | unreached
   /-- A run from the initial state on the scope's inputs whose steps before the last take place (none faults or is
   refused) and whose last step faults by a fault the target covers, or, for a response, a run whose clock lines pass
-  no waiting timer and whose steps violate it, or, for a commute target, a run whose steps take place and whose last
-  step's cascade, in some order, reaches two waiting own effects of the target's kinds whose two orders end
-  differently: its trace is written, and verify replays it, to that fault at its last line for a fault. -/
+  no waiting timer and whose steps violate it: its trace is written, and verify replays it, to that fault at its last line for a fault. -/
   | violated
   /-- No run explore covered breaks the target: as `unreached`, of the runs whose steps before the last take
-  place, and for a response of those whose clock lines pass no waiting timer. For a commute target, explore checked
-  the cascade of every accepted transition it ran from a state it kept, at every step in progress that some order of
-  the cascade reaches within its fuel, and a run through a state it did not keep is checked at the kept state it
-  renames to. A covered cascade whose every two waiting own effects are of commute targets explore reports so ends
-  alike in every order, up to renaming the names it made, or faults in every order. Not "proved": other inputs or a
+  place, and for a response of those whose clock lines pass no waiting timer. Not "proved": other inputs or a
   longer run may break it. Only where explore judges the service, as for `unreached`. -/
   | notViolated
   /-- A run from the initial state on the scope's inputs whose last two steps take an input of the pair's first kind,
@@ -211,9 +200,7 @@ inductive Tazuna.Kind : Type
   explore took, after every other line, and none for a target `--only` kept only some lines of. It repeats the verdict
   of the last stage that judged the target: for a target a fault breaks, `prove`'s is the one every input kind's lines
   and the initial state's come to together; for a response, the one every input kind's two questions about it and
-  every input kind's encoding come to together; for a commute target, the one every commute place's lines and every
-  input kind's encoding come to together, with none from `prove` where another commute target's line has a
-  counterexample, as the theorem behind it rests on every place; any other is its stage's line's kind. It carries the `scope` and `assumes` of a line of that stage with that kind, where the line has them, so the
+  every input kind's encoding come to together; any other is its stage's line's kind. It carries the `scope` and `assumes` of a line of that stage with that kind, where the line has them, so the
   line says what the verdict rests on. -/
   | targetFinal
 

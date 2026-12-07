@@ -81,9 +81,9 @@ So a spec cannot read an order it does not own:
 - The order in which a spec lists declarations, machines, reactions, services or externals, or a model lists waits, value sets or the values of one, means nothing. Reordering a list changes no output.
 - A clock line fires one timer, the one it names, so timers due at one instant fire on separate clock lines in the order the log writes, as TLA+ makes each timer's firing its own action.
 
-The engine still runs own effects in one fixed order.
-`prove`'s commute lines check that no outcome depends on that order, and `explore` checks the ones `prove` leaves open on the cascades its runs reach, at every step that some order of a cascade reaches.
-Two own effects whose orders end differently, in a state a run reaches, are a bug in the spec, and the fix writes the order into the spec.
+A step runs its own commands and queries first in, first out, as an Erlang process reads its mailbox.
+An effect that a running own command starts waits behind every effect already waiting.
+Work whose order nobody owns is an external's: its answers arrive in any order among the pending requests.
 
 ## A deadline is a value the records keep
 

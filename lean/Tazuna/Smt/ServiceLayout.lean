@@ -97,12 +97,6 @@ def Layout.kindsOf (v : ServiceV) : Layout :=
         (rootSends r).flatMap (SendSite.keys (eventTys v) ss hs)).filter
       fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)) }
 
-def Layout.exactOwns (v : ServiceV) : List OwnKey :=
-  (rootFuns v).flatMap fun r =>
-    let ss := r.2.uses sitesC
-    let hs := r.2.uses handlesC
-    ((rootSends r).filter fun w => w.handles.isSome && w.site.isSome).flatMap (SendSite.keys (eventTys v) ss hs)
-
 def useTys (v : ServiceV) (K : Layout) : List Ty :=
   [Ty.rules, .list v.event, Ty.applyContext v.records, Ty.option (.point .ms)] ++
     v.reactions.flatMap (fun _ => [Ty.reactionContext v.records, .list (.dsl .effect [v.event])]) ++

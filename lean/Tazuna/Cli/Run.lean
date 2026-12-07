@@ -81,21 +81,6 @@ def abbrevDigest (d : String) (others : List String) : String :=
   let shared (o : String) : Nat := ((d.toList.zip o.toList).takeWhile fun (a, b) => a == b).length
   String.ofList (d.toList.take (others.foldl (fun n o => max n (shared o + 1)) 4))
 
-def ownDigest (key : OwnKey) : String :=
-  let word := match key with
-    | .command .. => "command"
-    | .query .. => "query"
-  Sha256.hex s!"{word} {key.name.length}:{key.name} {key.answer.site.digest}".toUTF8
-
-def ownName (owns : List OwnKey) (key : OwnKey) : OwnName :=
-  let kind : RequestKind := match key with
-    | .command .. => .command
-    | .query .. => .query
-  let label (k : OwnKey) : String := k.answer.site.label
-  let mine := ownDigest key
-  let others := ((owns.filter fun k => k.name == key.name && label k == label key).map ownDigest).filter (· != mine)
-  { kind, name := key.name, label := label key, digest := if others.isEmpty then none else some (abbrevDigest mine others) }
-
 def answerStep {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
     InputStep :=
   let base (sh : PendingShape e) : String × String × String × String :=
@@ -305,10 +290,6 @@ def _root_.Tazuna.Ir.InputKind.json (k : InputKind) : Json :=
     | .event o n v => [(.source, .str o), (.name, .str n)] ++ variantField v
     | .clock m => (m.map ((.machine, Json.str ·))).toList)
 
-def OwnName.json (o : OwnName) : Json :=
-  LineField.object ([(.tag, .str o.kind.tag.name), (.name, .str o.name), (.payload, .str o.label)] ++
-    (o.digest.map ((.digest, Json.str ·))).toList)
-
 def InputStep.json : InputStep → Json
   | .command n => LineField.object [(.tag, .str InputStep.Tag.command.name), (.name, .str n)]
   | .query n => LineField.object [(.tag, .str InputStep.Tag.query.name), (.name, .str n)]
@@ -322,7 +303,6 @@ def Target.json : Target → Json
   | .fault g => g.json
   | .response n => LineField.object [(.tag, .str Target.Tag.response.name), (.response, .str n)]
   | .behavior g => g.json
-  | .commute a b => LineField.object [(.tag, .str Target.Tag.commute.name), (.firstOwn, a.json), (.secondOwn, b.json)]
   | .pair a b => LineField.object [(.tag, .str Target.Tag.pair.name), (.firstInput, a.json), (.secondInput, b.json)]
 
 def targetField (spec : SpecV) (s : String) (t : Target) : LineField × Json :=

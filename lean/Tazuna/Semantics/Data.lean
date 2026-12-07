@@ -154,9 +154,6 @@ def ofDens : {fs : List (Field Ty)} → (Ty.semsWith D (fs.map Field.ty)).1 → 
 /-- Fields without labels, one per type: what a variant built from a list of types holds. -/
 def positional (ts : List Ty) : List (Field Ty) := ts.map (⟨none, ·⟩)
 
-@[simp] theorem positional_tys (ts : List Ty) : (positional ts).map Field.ty = ts := by
-  simp [positional, List.map_map, Function.comp_def]
-
 def ofPositional : {ts : List Ty} → (Ty.semsWith D ts).1 → (Ty.semFieldsWith D (positional ts)).1
   | [], () => ()
   | _ :: _, (x, xs) => (x, ofPositional xs)
