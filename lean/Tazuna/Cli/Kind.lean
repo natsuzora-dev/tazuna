@@ -86,7 +86,7 @@ deriving DecidableEq
 
 inductive Tazuna.ExploreKind : Type
   /-- A run from the initial state on the scope's inputs whose last step shows the target's class of out line: its
-  trace is written, the first such run explore met, so one of the fewest inputs. -/
+  trace is written. -/
   | reached
   /-- No run explore covered shows the target's class at any step: every run from the initial state of at most `depth`
   inputs, or of any length where it stopped `exhausted`, on the inputs the scope generates, whose states stay within
@@ -111,8 +111,7 @@ inductive Tazuna.ExploreKind : Type
   /-- A run from the initial state on the scope's inputs whose last two steps take an input of the pair's first kind,
   which the service accepts and which changes its state, and then one of its second kind, and every step of which
   takes place (none faults or is refused):
-  its trace is written, so an implementation sees both orders of two kinds of input. Of the runs explore met, one of
-  the fewest inputs; its last input changes the state where one of its kind can. -/
+  its trace is written, so an implementation sees both orders of two kinds of input. -/
   | pairReached
   /-- No run of the line's coverage within the written bounds, on which its `assumes` hold (valid inputs, no step faults or is refused), takes
   an input of the pair's first kind, which the service accepts and which changes its state (no renaming of ids and
