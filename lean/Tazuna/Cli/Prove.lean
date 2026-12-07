@@ -704,6 +704,8 @@ structure StageOut where
 
 structure Proven where
   services : List (String × List Proved)
+  /-- The `Undecided` lines prove printed, one per question it left undecided. -/
+  undecided : Nat
   cut : List String
   unfinished : List (String × Target)
   inputs : List String
@@ -816,6 +818,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       | _ => none) then
     return ← stop s!"service {s}, {at_}: a step left the bounds of a layout with no collection"
   let ans (n : List String) : Option Status := (answered[n]?).bind Report.status?
+  let mut undecided := 0
   let mut judged : List (String × Answered × List Assumed × List (LineField × Json) × List Proved) := []
   for ⟨sv, sc⟩ in scopes do
     let s := sv.v.name
@@ -902,6 +905,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         | .ok line =>
           unless printed.contains line.1.print do
             printed := printed.insert line.1.print
+            if kind matches .undecided _ then undecided := undecided + 1
             printLine kind fields
         | .error _ => printLine kind fields
       | .ok none => pure ()
@@ -943,6 +947,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       ((sc.targets.map (·.target)).filter fun t => (match t with | .pair .. => false | _ => true) &&
         opts.keeps sv.v.name t none).map (sv.v.name, ·)
     else []
-  return some { services, cut, unfinished, inputs, cache }
+  return some { services, undecided, cut, unfinished, inputs, cache }
 
 end Tazuna.Cli

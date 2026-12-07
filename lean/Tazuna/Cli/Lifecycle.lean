@@ -6,8 +6,7 @@ open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
 /-- Prints the run's `Run.unfinished` line where its deadline or the solver's safety net left targets, with which of
-the two stopped it, and ends a run that has one at once: a cut-off explore search is pure and cannot be stopped, a job
-waiting on a cut-off one never ends, and the deadline's timer sleeps on. -/
+the two stopped it. -/
 def finish (spec : SpecV) (runStop : RunStop) (unfinished : List (String × Target)) : CliM Unit := do
   unless unfinished.isEmpty do
     match ← runStop.stoppedBy with
@@ -16,9 +15,6 @@ def finish (spec : SpecV) (runStop : RunStop) (unfinished : List (String × Targ
         (.targets, Json.arr (unfinished.eraseDups.map fun (s, t) =>
           LineField.object ((.service, Json.str s) :: targetFields spec s t)).toArray)]
     | none => internal "the run left targets unfinished, but nothing stopped it"
-  if runStop.timer.isSome || !unfinished.isEmpty then
-    (← IO.getStdout).flush
-    IO.Process.exit (← (← read).get).worst.code.toUInt8
 
 def finalKind (later : List Verdict) (proved : Option Verdict) : Option Verdict :=
   (later.filter judges).getLast? <|> proved <|> later.getLast?
@@ -49,10 +45,9 @@ def printFinals (spec : SpecV) (opts : Options) (p : Proven) (later : List (Stri
         printLine .targetFinal ((.service, Json.str s) :: targetFields spec s pr.target ++ [(.verdict, Json.str k.kind.name)])
 
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
-    (unfinished : List (String × Target)) : CliM Unit := do
+    (undecided : Nat) (unfinished : List (String × Target)) : CliM Unit := do
   unless unfinished.isEmpty do return
   let t ← tally.get
-  let undecided := (← (← read).get).undecided
   for measure in Measure.all do
     let some b := m.budgets.find? (·.measure == measure) | continue
     let spent : Option Nat := match measure with
@@ -79,7 +74,8 @@ def startRun (root path : String) (opts : Options) : CliM (Option Run) := do
 
 def endRun (r : Run) (p : Proven) (spent : Option ExploreSpent) (later : List StageOut) : CliM Unit := do
   let unfinished := p.unfinished ++ later.flatMap (·.unfinished)
-  printBudgets r.name r.cm.model r.solver.tally spent unfinished
+  let undecided := p.undecided + (later.flatMap (·.verdicts)).countP fun (_, _, k) => k matches .undecided _
+  printBudgets r.name r.cm.model r.solver.tally spent undecided unfinished
   printFinals r.cm.checked.spec r.opts p (later.flatMap (·.verdicts)) unfinished
   finish r.cm.checked.spec r.solver.stop unfinished
 

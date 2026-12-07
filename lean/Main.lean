@@ -18,8 +18,8 @@ def commandOf : List String → Option (CliM Unit)
   | ["explain", kind] => some (explain (some kind))
   | _ => none
 
-def main (args : List String) : IO UInt32 :=
-  Tazuna.Cli.CliM.exitCode <| match commandOf args with
+def main (args : List String) : IO Unit :=
+  Tazuna.Cli.CliM.exit <| match commandOf args with
     | some c => c
     | none =>
       let message := match args with

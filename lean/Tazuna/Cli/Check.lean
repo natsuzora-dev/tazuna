@@ -10,11 +10,8 @@ namespace Tazuna.Cli
 
 open Lean (Json)
 
-structure Printed where
-  worst : Exit := .ok
-  undecided : Nat := 0
-
-abbrev CliM := ReaderT (IO.Ref Printed) IO
+/-- The worst exit of the lines a command printed, which is its exit code. -/
+abbrev CliM := ReaderT (IO.Ref Exit) IO
 
 /-- A line's value: canonical, so the text `Wire.print` writes for it reads back as it (`Wire.parse_print`). -/
 abbrev LineValue := { w : Trace.Wire // w.Canonical }
@@ -49,16 +46,17 @@ def printLine (kind : Kind) (fields : List (LineField × Json)) : CliM Unit := d
     | .ok line => (kind, line)
     | .error m => (.internal .engine, bugLine m)
   IO.println line.1.print
-  let undecided := match kind with
-    | .undecided _ => 1
-    | _ => 0
-  (← read).modify fun p => { worst := p.worst.max kind.exit, undecided := p.undecided + undecided }
+  (← read).modify (·.max kind.exit)
 
-def CliM.exitCode (c : CliM Unit) : IO UInt32 := do
-  let printed ← IO.mkRef ({} : Printed)
-  try c.run printed
-  catch e => (printLine (.usage .system) [(.message, Json.str (toString e))]).run printed
-  return (← printed.get).worst.code
+/-- Runs a command and ends the process with the code of its worst line. The one way the engine exits: it ends the
+process at once rather than returning from `main`, as a run its deadline or the solver's safety net cut off can leave a
+pure explore search that cannot be stopped, a job waiting on it, or the deadline's timer still running. -/
+def CliM.exit (c : CliM Unit) : IO Unit := do
+  let worst ← IO.mkRef Exit.ok
+  try c.run worst
+  catch e => (printLine (.usage .system) [(.message, Json.str (toString e))]).run worst
+  (← IO.getStdout).flush
+  IO.Process.exit (← worst.get).code.toUInt8
 
 def internal (message : String) : CliM Unit := printLine (.internal .engine) [(.message, Json.str message)]
 
