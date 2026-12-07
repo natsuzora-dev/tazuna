@@ -1,0 +1,12 @@
+name: lake-cache
+description: Restores lean/.lake from the latest run on this OS, so lake rebuilds only the modules whose inputs changed.
+# Lake keys every module by the hash of its inputs and the toolchain and replays the build logs of the ones it keeps,
+# so a restored build can neither skip a changed module nor hide a warning from lake build --wfail.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      with:
+        path: lean/.lake
+        key: lake-${{ runner.os }}-${{ hashFiles('lean/lean-toolchain', 'lean/lake-manifest.json', 'lean/lakefile.toml', 'lean/**/*.lean') }}
+        restore-keys: lake-${{ runner.os }}-

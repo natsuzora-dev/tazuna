@@ -1,0 +1,10 @@
+#!/bin/sh
+# Fails unless two answer directories kept by test/bench/search-answers hold the same exit code, lines and traces,
+# byte for byte: a line depends on no platform.
+# Usage: test/bench/same-answers <answers directory> <answers directory>
+set -eu
+[ $# -eq 2 ] || { echo "usage: test/bench/same-answers <answers directory> <answers directory>"; exit 3; }
+for f in exit search.jsonl; do
+  cmp "$1/$f" "$2/$f" || { echo "same-answers: $f differs between $1 and $2"; exit 1; }
+done
+diff -r "$1/traces" "$2/traces" || { echo "same-answers: the traces differ between $1 and $2"; exit 1; }

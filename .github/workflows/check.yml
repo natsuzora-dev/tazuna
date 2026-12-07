@@ -16,14 +16,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+      - uses: ./.github/actions/lake-cache
       - run: scripts/check
       - run: scripts/check-ci
+
+  linux-answers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/lake-cache
+      - run: (cd lean && lake build tazuna-engine) && (cd gleam && gleam build)
       - name: The shop bench's search within its budgets
-        run: test/bench/search-answers shop "$PWD/lean/.lake/build/bin/tazuna-engine" "$RUNNER_TEMP/linux-answers"
+        run: test/bench/search-answers shop "$PWD/lean/.lake/build/bin/tazuna-engine" "$RUNNER_TEMP/answers"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-answers
-          path: ${{ runner.temp }}/linux-answers/
+          path: ${{ runner.temp }}/answers/
+
+  samples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/lake-cache
+      - run: (cd lean && lake build tazuna-engine) && (cd gleam && gleam build)
       - uses: actions/setup-node@v4
         with:
           node-version: "26"
@@ -111,7 +130,6 @@ jobs:
           ../../../scripts/check-quotes ../README.md "$RUNNER_TEMP"/shop/*.jsonl
 
   windows:
-    needs: check
     runs-on: windows-2025
     timeout-minutes: 90
     defaults:
@@ -122,6 +140,7 @@ jobs:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
+      - uses: ./.github/actions/lake-cache
       - run: (cd lean && lake build tazuna-engine kinds) && (cd gleam && gleam build)
       - name: The launcher fetches the engine on Windows
         run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine.exe"
@@ -129,14 +148,24 @@ jobs:
         run: |
           test/e2e/check "$PWD/lean/.lake/build/bin/kinds.exe" "$(cygpath -m "$PWD/lean/.lake/build/bin/tazuna-engine.exe")" \
             "$PWD/gleam/build/dev"
+      - name: The shop bench's search within its budgets
+        run: test/bench/search-answers shop "$(cygpath -m "$PWD/lean/.lake/build/bin/tazuna-engine.exe")" "$RUNNER_TEMP/answers"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-answers
+          path: ${{ runner.temp }}/answers/
+
+  same-answers:
+    needs: [linux-answers, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: linux-answers
-          path: ${{ runner.temp }}/linux-answers
-      - name: The shop bench's search, byte for byte with Linux
-        run: |
-          test/bench/search-answers shop "$(cygpath -m "$PWD/lean/.lake/build/bin/tazuna-engine.exe")" "$RUNNER_TEMP/answers" \
-            --against "$RUNNER_TEMP/linux-answers"
+          path: ${{ runner.temp }}/answers
+      - name: The shop bench's search on Windows, byte for byte with Linux
+        run: test/bench/same-answers "$RUNNER_TEMP/answers/linux-answers" "$RUNNER_TEMP/answers/windows-answers"
 
   bench:
     if: github.event_name == 'schedule'

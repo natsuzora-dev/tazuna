@@ -33,10 +33,5 @@ case $code in 3 | 4 | 5)
   exit 1
   ;;
 esac
-if [ -n "$against" ]; then
-  for f in exit search.jsonl; do
-    cmp "$against/$f" "$out/$f" || { echo "search-answers: $f differs from $against/$f"; exit 1; }
-  done
-  diff -r "$against/traces" "$out/traces" || { echo "search-answers: the traces differ from $against/traces"; exit 1; }
-fi
+[ -z "$against" ] || "$here/same-answers" "$against" "$out"
 "$here/check-budgets" "$here/$1/src/m.gleam" "$work/search.jsonl" explored
