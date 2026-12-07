@@ -1,3 +1,9 @@
 {"kind":"Illegal.bounds","message":"model model(): tasks: more than one bound names the field tasks"}
 {"kind":"Illegal.bounds","message":"model model(): tasks: a bound's field function reads no field of the records"}
 {"kind":"Illegal.bounds","message":"model model(): tasks: machine_instances names elsewhere, which is no machine of the service"}
+{"kind":"Illegal.bounds","message":"model model(): tasks: more than one bound names the field tasks"}
+{"kind":"Illegal.bounds","message":"model model(): tasks: a bound's field function reads no field of the records"}
+{"kind":"Illegal.bounds","message":"model model(): tasks: machine_instances names elsewhere, which is no machine of the service"}
+{"kind":"Illegal.bounds","message":"model model(): tasks: more than one bound names the field tasks"}
+{"kind":"Illegal.bounds","message":"model model(): tasks: a bound's field function reads no field of the records"}
+{"kind":"Illegal.bounds","message":"model model(): tasks: machine_instances names elsewhere, which is no machine of the service"}

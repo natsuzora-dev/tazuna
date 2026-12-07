@@ -87,6 +87,24 @@ pub fn model() -> tazuna.Model {
   ])
 }
 
+/// A model check passes, beside one it refuses: no subcommand runs the spec, even one that names this model.
+pub fn fine() -> tazuna.Model {
+  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
+    tazuna.scope(
+      service: tasks("tasks"),
+      bounds: tazuna.bounds(at_most: 2, except: []),
+      explore: tazuna.explore(
+        depth: 0,
+        states: 1,
+        items_at_most: 3,
+        waits: [],
+        values: [],
+      ),
+      search: tazuna.search(steps: 1),
+    ),
+  ])
+}
+
 fn task_table(records: Records) -> Table(Int, String) {
   records.tasks
 }
