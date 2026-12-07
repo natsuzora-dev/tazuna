@@ -4,9 +4,11 @@
 # has them) with the arguments in its args file, must print the case's stdout and exit with the code in its exit file. Each line of args is one run in that copy, as a
 # behaviour one root module cannot show alone needs: stdout holds the runs' lines in order, and exit is the last run's
 # code. A case with written/ must leave a directory written/ equal to it, as explore and search write their traces
-# there; a case with old/ starts with it as written/, the traces an earlier run left. A behaviour no spec can reach (a
-# converter or launcher bug) has IR files instead of src/, ir.json among them, and each line of args runs the engine
-# directly in the case's directory, naming its IR with --ir.
+# there; a case with old/ starts with it as written/, the traces an earlier run left. A case with outside/ gets it
+# beside written/ and a symlink written/outside to it, and the run must leave it as it was: tazuna replaces what is in
+# written/ and never follows a link out of it. A behaviour no spec can reach (a converter or launcher bug) has IR files
+# instead of src/, ir.json among them, and each line of args runs the engine directly in the case's directory, naming
+# its IR with --ir.
 # The kinds executable checks the goldens themselves: every line names a kind with only the fields explain names, each
 # target ends with one Target.final line, and every kind of output shows in some case.
 # Usage: test/e2e/check <the kinds executable> <engine> <the Gleam package's build/dev directory>
@@ -61,7 +63,17 @@ for dir in */; do
     if [ -d "$case/$part" ]; then cp -R "$case/$part" "$work/$case/"; fi
   done
   if [ -d "$case/old" ]; then cp -R "$case/old" "$work/$case/written"; fi
+  if [ -d "$case/outside" ]; then
+    cp -R "$case/outside" "$work/$case/"
+    mkdir -p "$work/$case/written"
+    ln -s ../outside "$work/$case/written/outside"
+  fi
   run_case launch
+  if [ -d "$case/outside" ]; then
+    diff -r "$case/outside" "$work/$case/outside" >/dev/null ||
+      { echo "e2e: $case changed files outside written/ through a symlink"; status=1; }
+    rm -f "$work/$case/written/outside"
+  fi
   if [ -d "$case/written" ]; then
     diff -r "$case/written" "$work/$case/written" >/dev/null ||
       { echo "e2e: $case wrote other files than $case/written"; status=1; }

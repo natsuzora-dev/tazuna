@@ -279,14 +279,25 @@ def unwriteTrace (dir file : String) : IO Unit := do
   let path := System.FilePath.mk dir / file
   if ← path.pathExists then IO.FS.removeFile path
 
+/-- Removes the `.jsonl` files under `dir` and the directories that leaves empty. A symlink is an entry of its own and
+never followed, as `rm -r` does, so no file outside `dir` is touched. -/
 def clearTraces (dir : String) : IO Unit := do
   let root := System.FilePath.mk dir
   unless ← root.isDir do return
-  let paths ← root.walkDir
-  for p in paths do
-    if p.extension == some "jsonl" && !(← p.isDir) then IO.FS.removeFile p
-  for d in (← paths.filterM (·.isDir)).qsort (·.components.length > ·.components.length) do
-    if (← d.readDir).isEmpty then IO.FS.removeDir d
+  let mut todo := [root]
+  -- Each directory comes before the one it was found in, so emptying in this order reaches children first.
+  let mut found : List System.FilePath := []
+  repeat
+    match todo with
+    | [] => break
+    | d :: rest =>
+      todo := rest
+      found := d :: found
+      for e in ← d.readDir do
+        if (← e.path.symlinkMetadata).type == .dir then todo := e.path :: todo
+        else if e.path.extension == some "jsonl" then IO.FS.removeFile e.path
+  for d in found do
+    if d != root && (← d.readDir).isEmpty then IO.FS.removeDir d
 
 def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
   unwriteTrace dir (traceFile service t)
