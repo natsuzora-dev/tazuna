@@ -43,7 +43,9 @@ dev=$work/package/build/dev
 if [ "$platform" = win32-x64 ]; then
   path=$(dirname "$(command -v erl)"):$(dirname "$(command -v gleam)"):/usr/bin:/bin
 else
-  ln -s "$(command -v erl)" "$work/bin/erl"
+  # erl is a script that finds its runtime from the path it was started by, which a symlink would change.
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v erl)" >"$work/bin/erl"
+  chmod +x "$work/bin/erl"
   for tool in gleam escript; do ln -s "$(command -v $tool)" "$work/bin/$tool"; done
   path=$work/bin:/usr/bin:/bin
 fi
