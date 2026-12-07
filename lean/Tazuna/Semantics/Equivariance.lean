@@ -373,14 +373,16 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     cases eq_of_heq hacc'; cases eq_of_heq hres'
     exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, hacc, hres⟩
   | outside =>
-    rintro ⟨xs, ⟨⟩⟩ ⟨ys, ⟨⟩⟩ ⟨hxs, -⟩
-    have hx := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.param 0)) rfl) hxs
-    exact rel0_outsides hx
+    rintro ⟨x, xs, ⟨⟩⟩ ⟨y, ys, ⟨⟩⟩ ⟨hx, hxs, -⟩
+    exact rel0_outsides (xs := _ :: _) (ys := _ :: _)
+      ⟨Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 0) rfl) hx,
+        Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.param 0)) rfl) hxs⟩
   | own => intro _ _ _; exact ⟨trivial, trivial⟩
   | outsideAndOwn =>
-    rintro ⟨xs, ⟨⟩⟩ ⟨ys, ⟨⟩⟩ ⟨hxs, -⟩
-    have hx := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.param 0)) rfl) hxs
-    exact rel0_and_own (rel0_outsides hx)
+    rintro ⟨x, xs, ⟨⟩⟩ ⟨y, ys, ⟨⟩⟩ ⟨hx, hxs, -⟩
+    exact rel0_and_own (rel0_outsides (xs := _ :: _) (ys := _ :: _)
+      ⟨Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 0) rfl) hx,
+        Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.param 0)) rfl) hxs⟩)
   | machine =>
     rintro ⟨n, ins, ini, on, tm, eff, inv, ⟨⟩⟩ ⟨n', ins', ini', on', tm', eff', inv', ⟨⟩⟩
       ⟨hn, hins, hini, hon, htm, heff, hinv, -⟩

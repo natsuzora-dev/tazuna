@@ -34,7 +34,7 @@ fn add() -> tazuna.Command(
   let Box(f:) = Box(f: fn(x) { x })
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(n: Int) { [#("positive", Box(f:).f(n) > 0)] },
     decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
     ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {

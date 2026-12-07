@@ -2,7 +2,7 @@
 +++ m.gleam
 @@ -48,16 +48,18 @@
      name: "add",
-     callers: tazuna.outside([User]),
+     callers: tazuna.outside(User, []),
      accepts: fn(got: Int) { [#("positive", got > 0)] },
 -    decide: fn(c: CommandContext(Records, Caller, Int)) {
 -      use <- tazuna.require(c.input < 1000, or: TooLarge)

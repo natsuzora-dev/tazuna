@@ -195,7 +195,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
@@ -268,7 +268,7 @@ fn open() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "open",
-    callers: tazuna.outside([Opener]),
+    callers: tazuna.outside(Opener, []),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(AlarmRecords, AlarmCaller, Int)) {
       case table.get(ctx.records.opened, ctx.input) {
@@ -292,7 +292,7 @@ fn arm() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "arm",
-    callers: tazuna.outside([Opener]),
+    callers: tazuna.outside(Opener, []),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(AlarmRecords, AlarmCaller, Int)) {
       case
@@ -393,7 +393,7 @@ fn put() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "put",
-    callers: tazuna.outside([Clerk]),
+    callers: tazuna.outside(Clerk, []),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(LedgerRecords, LedgerCaller, Int)) {
       Ok([Put(ctx.input)])
@@ -510,7 +510,7 @@ fn ask() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "ask",
-    callers: tazuna.outside([Asker]),
+    callers: tazuna.outside(Asker, []),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(ReplyRecords, ReplyCaller, Int)) {
       case table.get(ctx.records.asked, ctx.input) {

@@ -83,7 +83,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(ctx.records.count < 4, Full)

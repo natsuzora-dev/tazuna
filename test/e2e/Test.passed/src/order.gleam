@@ -57,7 +57,7 @@ fn start() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "start",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_input: Nil) { [] },
     decide: fn(_ctx: CommandContext(Records, Caller, Nil)) { Ok([Started]) },
     ensures: fn(_ctx: CommandContext(Records, Caller, Nil), _records: Records) {

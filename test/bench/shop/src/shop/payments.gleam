@@ -229,7 +229,7 @@ pub fn retry_payment() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "retry payment",
-    callers: tazuna.outside([Staff]),
+    callers: tazuna.outside(Staff, []),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
@@ -261,7 +261,7 @@ pub fn refund_payment() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "refund payment",
-    callers: tazuna.outside([Staff]),
+    callers: tazuna.outside(Staff, []),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
@@ -354,7 +354,7 @@ pub fn payment_state() -> tazuna.Query(
 ) {
   tazuna.query(
     name: "payment state",
-    callers: tazuna.outside([Staff]),
+    callers: tazuna.outside(Staff, []),
     accepts: fn(_order) { [] },
     resolve: fn(ctx) { state_of(ctx.records, ctx.input) },
   )

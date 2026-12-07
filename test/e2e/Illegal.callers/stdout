@@ -1,1 +1,0 @@
-{"kind":"Illegal.callers","message":"counter.nobody: callers names no one, so nothing may run the command; list the outside callers that may send it, or use own() if only the service sends it"}

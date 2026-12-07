@@ -34,7 +34,7 @@
 +) {
 +  tazuna.command(
 +    name: "check_again",
-+    callers: tazuna.outside([User]),
++    callers: tazuna.outside(User, []),
 +    accepts: fn(_n: Int) { [] },
 +    decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
 +      case ctx.records.h, ctx.records.at {

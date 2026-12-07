@@ -74,7 +74,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(ctx.input < 100, or: TooBig)
@@ -89,7 +89,7 @@ fn add() -> tazuna.Command(
 fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "total",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_n) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.total },
   )

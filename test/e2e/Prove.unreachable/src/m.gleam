@@ -75,7 +75,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
@@ -94,7 +94,7 @@ fn check() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "check",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_n) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Nil)) {
       use <- tazuna.require(ctx.records.total >= 0, Negative)

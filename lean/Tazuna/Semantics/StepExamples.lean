@@ -99,7 +99,7 @@ def add : CommandV .int .int .int :=
 
 private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .int, .str, Ty.sendable]) :=
   .call (.prim .command [.int, .int, .int, .int, .str, Ty.sendable] rfl)
-    (.cons (.str (str! "add")) (.cons (.call (.prim .outsideAndOwn [.int] rfl) (.cons (.list (.cons (.int 1) .nil)) .nil))
+    (.cons (.str (str! "add")) (.cons (.call (.prim .outsideAndOwn [.int] rfl) (.cons (.int 1) (.cons (.list .nil) .nil)))
       (.cons (keptE 2 addAccepts) (.cons (keptE 3 addDecide) (.cons (keptE 4 addEnsures) .nil)))))
 
 def total : QueryV .int .int :=

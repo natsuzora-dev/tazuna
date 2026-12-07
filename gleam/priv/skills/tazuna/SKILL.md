@@ -104,7 +104,6 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.ruleName` | Rename one of the two rules the message names. |
 | `Illegal.tagLabel` | Rename the field labelled `tag`. |
 | `Illegal.caseName` | Rename one of the two names so they differ by more than case. |
-| `Illegal.callers` | List in `outside` the callers that may run the command or query. |
 | `Illegal.initialInstances` | Make the initial records give the machine no key; an instance starts when an event is applied. |
 | `Illegal.freshName` | Write each name as a literal once, in a function the other places call. |
 | `Illegal.model` | Fix the model as the message says: one scope per service, and each input kind, leaf type and budget listed once. |

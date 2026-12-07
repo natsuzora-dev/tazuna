@@ -16,7 +16,7 @@ abbrev E (t : Ty) := Expr [] [] t
 def recsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r := .field (ft := r) "records" 0 (by simp) x
 
 def aliceOwnE {G Γ : List Ty} : Expr G Γ (.dsl .callers [.str, Ty.sendable]) :=
-  .call (.prim .outsideAndOwn [.str] rfl) (.cons (.list (.cons (.str (str! "alice")) .nil)) .nil)
+  .call (.prim .outsideAndOwn [.str] rfl) (.cons (.str (str! "alice")) (.cons (.list .nil) .nil))
 
 def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
   let b : BoundsV v.records := ⟨slots, [], 1⟩

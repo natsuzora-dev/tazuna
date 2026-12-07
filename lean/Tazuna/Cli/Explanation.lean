@@ -111,7 +111,6 @@ def Ir.Illegal.contract : Ir.Illegal → String
   | .response => docOf% Ir.Illegal.response
   | .ruleName => docOf% Ir.Illegal.ruleName
   | .computedRuleName => docOf% Ir.Illegal.computedRuleName
-  | .callers => docOf% Ir.Illegal.callers
   | .tagLabel => docOf% Ir.Illegal.tagLabel
   | .caseName => docOf% Ir.Illegal.caseName
   | .initialInstances => docOf% Ir.Illegal.initialInstances

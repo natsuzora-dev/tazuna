@@ -123,7 +123,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(title) { [#("title is not empty", title != "")] },
     decide: fn(ctx) { Ok([Added(new_task(ctx.fresh), ctx.input)]) },
     ensures: fn(ctx, after: Records) {
@@ -151,7 +151,7 @@ fn complete() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "complete",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_id) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use _task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
@@ -188,7 +188,7 @@ fn remind() -> tazuna.Command(
 fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "open tasks",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_input) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) {
       table.size(ctx.records.tasks)

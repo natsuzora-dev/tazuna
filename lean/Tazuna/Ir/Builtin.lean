@@ -291,7 +291,7 @@ def sig : Prim → PrimSig :=
       params := [p "service" (.dsl .service [a])], ret := .dsl .anyService [] }
   | .command =>
     { name := "command",
-      doc := "A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with `Fault.invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with `Fault.ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`, and check rejects callers that name no one. The service that lists it owns it.",
+      doc := "A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with `Fault.invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with `Fault.ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`. The service that lists it owns it.",
       tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true, needsEq := [2],
       params := [l "name" .str, l "callers" (.dsl .callers [param 2, param 5]), l "accepts" (kept (.fn [param 3] Ty.rules)),
         l "decide" (kept (.fn [.commandContext a (param 2) (param 3)] (.result (.list b) (param 4)))),
@@ -304,16 +304,16 @@ def sig : Prim → PrimSig :=
         l "resolve" (kept (.fn [.queryContext a b (param 2)] (param 3)))],
       ret := .dsl .query [a, b, param 2, param 3, param 4] }
   | .outside =>
-    { name := "outside", doc := "Callers: each outside caller listed, and not `Own`.",
+    { name := "outside", doc := "Callers: `first` and each of `others`, and not `Own`.",
       tvars := ["caller"], dataArgs := true,
-      params := [p "callers" (.list a)], ret := .dsl .callers [a, Ty.outsideOnly] }
+      params := [p "first" a, p "others" (.list a)], ret := .dsl .callers [a, Ty.outsideOnly] }
   | .own =>
     { name := "own", doc := "Callers: `Own` alone, so only the service's own `send_command` or `send_query` runs it.",
       tvars := ["caller"], params := [], ret := .dsl .callers [a, Ty.sendable] }
   | .outsideAndOwn =>
-    { name := "outside_and_own", doc := "Callers: each outside caller listed, and `Own`.",
+    { name := "outside_and_own", doc := "Callers: `first` and each of `others`, and `Own`.",
       tvars := ["caller"], dataArgs := true,
-      params := [p "callers" (.list a)], ret := .dsl .callers [a, Ty.sendable] }
+      params := [p "first" a, p "others" (.list a)], ret := .dsl .callers [a, Ty.sendable] }
   | .machine =>
     { name := "machine",
       doc := "A machine: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, firing:)`. Each entry into a state, the start and a timer's firing included, runs `effect` once, and the effects it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in the order of their keys, which decides the order their effects start in; the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.",

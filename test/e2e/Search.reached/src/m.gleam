@@ -115,7 +115,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
@@ -204,7 +204,7 @@ fn open() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "open",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
       Ok([Opened(instant.add(ctx.now, duration.milliseconds(1000)))])
@@ -223,7 +223,7 @@ fn mark() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "mark",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
       Ok([Marked(instant.add(ctx.now, duration.milliseconds(50)))])
@@ -242,7 +242,7 @@ fn check() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "check",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
       case ctx.records.h, ctx.records.at {

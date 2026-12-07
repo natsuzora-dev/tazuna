@@ -27,7 +27,7 @@ fn rank() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "rank",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_n: Int) { [] },
     decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([Ranked]) },
     ensures: fn(_c, _r) { [] },

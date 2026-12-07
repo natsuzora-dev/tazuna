@@ -42,7 +42,7 @@ pub fn set_price() -> Command(
 ) {
   tazuna.command(
     name: "set price",
-    callers: tazuna.outside([caller.Staff]),
+    callers: tazuna.outside(caller.Staff, []),
     accepts: fn(input: NewPrice) {
       [
         #("sku is not empty", input.sku != ""),
@@ -66,7 +66,7 @@ pub fn place_order() -> Command(
 ) {
   tazuna.command(
     name: "place order",
-    callers: tazuna.outside([caller.Customer]),
+    callers: tazuna.outside(caller.Customer, []),
     accepts: fn(input: NewOrder) {
       [
         #("an order has a line", bag.size(input.lines) >= 1),
@@ -135,7 +135,7 @@ pub fn cancel_order() -> Command(
 ) {
   tazuna.command(
     name: "cancel order",
-    callers: tazuna.outside([caller.Customer]),
+    callers: tazuna.outside(caller.Customer, []),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use found <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)

@@ -102,7 +102,7 @@
 +) {
 +  tazuna.command(
 +    name: "book",
-+    callers: tazuna.outside([User]),
++    callers: tazuna.outside(User, []),
 +    accepts: fn(_k: Int) { [] },
 +    decide: fn(c: CommandContext(Books, Caller, Int)) {
 +      Ok([Booked(c.input, "x")])

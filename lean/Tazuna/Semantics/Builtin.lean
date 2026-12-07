@@ -221,10 +221,11 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     { name := name.1, input := (Ty.param 2).inst args, output := (Ty.param 3).inst args,
       callers, accepts, resolve } ⟨rfl, rfl⟩
   | .outside, _, h => let d := Prim.dataOf h rfl
-    fun (callers, ()) => (Prim.dn d (.list (.param 0)) rfl callers).map fun c => .inl (c, ())
+    fun (first, others, ()) => (Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others).map fun c => .inl (c, ())
   | .own, _, _ => fun () => [.inr (.inl ())]
   | .outsideAndOwn, _, h => let d := Prim.dataOf h rfl
-    fun (callers, ()) => (Prim.dn d (.list (.param 0)) rfl callers).map (fun c => .inl (c, ())) ++ [.inr (.inl ())]
+    fun (first, others, ()) =>
+      (Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others).map (fun c => .inl (c, ())) ++ [.inr (.inl ())]
   | .declareCommand, _, _ => fun (x, ()) => .command x.1
   | .declareQuery, _, _ => fun (x, ()) => .query x.1
   | .declareSource, args, _ => fun (name, ()) => .source name ((Ty.param 3).inst args)

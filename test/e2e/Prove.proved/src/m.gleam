@@ -136,7 +136,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
@@ -174,7 +174,7 @@ fn check() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "check",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_input: Date) { [] },
     decide: fn(_ctx: CommandContext(Records, Caller, Date)) { Ok([Added(0)]) },
     ensures: fn(ctx: CommandContext(Records, Caller, Date), _records: Records) {
@@ -263,7 +263,7 @@ fn queue() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "queue",
-    callers: tazuna.outside([Scheduler]),
+    callers: tazuna.outside(Scheduler, []),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(JobRecords, JobCaller, Int)) {
       case table.size(ctx.records.queued) {

@@ -33,7 +33,7 @@ pub fn restock_product() -> Command(
 ) {
   tazuna.command(
     name: "restock product",
-    callers: tazuna.outside([caller.Staff]),
+    callers: tazuna.outside(caller.Staff, []),
     accepts: fn(input: Delivery) {
       [
         #("sku is not empty", input.sku != ""),

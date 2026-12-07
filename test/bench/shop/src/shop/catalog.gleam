@@ -145,7 +145,7 @@ pub fn add_product() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add product",
-    callers: tazuna.outside([Staff]),
+    callers: tazuna.outside(Staff, []),
     accepts: fn(input: NewProduct) {
       [
         #("sku has 3 to 12 characters", valid_sku(input.sku)),
@@ -190,7 +190,7 @@ pub fn change_price() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "change price",
-    callers: tazuna.outside([Staff]),
+    callers: tazuna.outside(Staff, []),
     accepts: fn(input: PriceChange) {
       [#("price is positive", input.price > 0)]
     },
@@ -224,7 +224,7 @@ pub fn retire_product() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "retire product",
-    callers: tazuna.outside([Staff]),
+    callers: tazuna.outside(Staff, []),
     accepts: fn(_sku) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, String)) {
       use product <- table.lookup(
@@ -263,7 +263,7 @@ pub fn start_sale() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "start sale",
-    callers: tazuna.outside([Staff]),
+    callers: tazuna.outside(Staff, []),
     accepts: fn(input: SaleStart) {
       [
         #(
@@ -328,7 +328,7 @@ pub fn price_of() -> tazuna.Query(
 ) {
   tazuna.query(
     name: "price of",
-    callers: tazuna.outside([Customer, Staff]),
+    callers: tazuna.outside(Customer, [Staff]),
     accepts: fn(_sku) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       case table.get(ctx.records.products, ctx.input) {

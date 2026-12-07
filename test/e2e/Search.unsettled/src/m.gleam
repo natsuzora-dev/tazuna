@@ -74,7 +74,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_n) { [] },
     decide: fn(_ctx: CommandContext(Records, Caller, Nil)) { Ok([Added]) },
     ensures: fn(_ctx, _records) { [] },

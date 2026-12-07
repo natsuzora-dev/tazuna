@@ -70,9 +70,6 @@ inductive Illegal where
   a custom type; or a name is `event`, `then` or `and` once case is folded but not as written, so it is not escaped
   as those words are. A file system that folds case, as macOS and Windows do by default, would hold two files as one. -/
   | caseName
-  /-- A command's or query's `callers` names no one: `outside([])`, so nothing may run it. Whether the service may
-  send it is its type (`Sendable`), which `send_command` and `send_query` require, so check reads no send. -/
-  | callers
   /-- A machine's `instances` gives a key at the initial records: the initial state holds no instance, and an instance
   starts only when an event is applied, so the key would have no instance until the first event. Starting instances
   at time 0 would need effects at time 0, before any input. -/

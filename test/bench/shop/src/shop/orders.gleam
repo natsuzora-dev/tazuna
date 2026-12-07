@@ -180,7 +180,7 @@ pub fn place_order() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "place order",
-    callers: tazuna.outside([Customer]),
+    callers: tazuna.outside(Customer, []),
     accepts: fn(input: NewOrder) {
       [
         #("customer is named", input.customer != ""),
@@ -245,7 +245,7 @@ pub fn cancel_order() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "cancel order",
-    callers: tazuna.outside([Customer, Staff]),
+    callers: tazuna.outside(Customer, [Staff]),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use order <- table.lookup(ctx.records.orders, ctx.input, or: UnknownOrder)
@@ -313,7 +313,7 @@ pub fn order_status() -> tazuna.Query(
 ) {
   tazuna.query(
     name: "order status",
-    callers: tazuna.outside([Customer, Staff]),
+    callers: tazuna.outside(Customer, [Staff]),
     accepts: fn(_order) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.orders, ctx.input) {
@@ -334,7 +334,7 @@ pub fn open_orders() -> tazuna.Query(
 ) {
   tazuna.query(
     name: "open orders",
-    callers: tazuna.outside([Customer, Staff]),
+    callers: tazuna.outside(Customer, [Staff]),
     accepts: fn(customer) { [#("customer is named", customer != "")] },
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       table.count(ctx.records.orders, where: fn(_id, order) {

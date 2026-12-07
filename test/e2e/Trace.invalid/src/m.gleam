@@ -54,7 +54,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(c: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(c.input < 100, or: TooBig)
@@ -69,7 +69,7 @@ fn add() -> tazuna.Command(
 fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "total",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_n) { [] },
     resolve: fn(c: QueryContext(Records, Caller, Nil)) { c.records.total },
   )
@@ -78,7 +78,7 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
 fn find() -> tazuna.Query(Records, Caller, String, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "find",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_s) { [] },
     resolve: fn(c: QueryContext(Records, Caller, String)) { c.records.total },
   )
@@ -87,7 +87,7 @@ fn find() -> tazuna.Query(Records, Caller, String, Int, tazuna.OutsideOnly) {
 fn seen() -> tazuna.Query(Records, Caller, Id, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "seen",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_id) { [] },
     resolve: fn(c: QueryContext(Records, Caller, Id)) { c.records.total },
   )

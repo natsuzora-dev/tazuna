@@ -52,7 +52,7 @@ fn make() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "make",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_input) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Nil)) {
       Ok([
@@ -75,7 +75,7 @@ fn make() -> tazuna.Command(
 fn peek() -> tazuna.Query(Records, Caller, Id, Nil, tazuna.OutsideOnly) {
   tazuna.query(
     name: "peek",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_id) { [] },
     resolve: fn(_ctx: QueryContext(Records, Caller, Id)) { Nil },
   )
@@ -84,7 +84,7 @@ fn peek() -> tazuna.Query(Records, Caller, Id, Nil, tazuna.OutsideOnly) {
 fn made() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "made",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_input) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.made },
   )

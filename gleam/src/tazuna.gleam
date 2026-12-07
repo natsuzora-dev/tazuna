@@ -239,7 +239,7 @@ pub fn any_service(_service: Service(records)) -> AnyService {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with `Fault.invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with `Fault.ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`, and check rejects callers that name no one. The service that lists it owns it.
+/// A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with `Fault.invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with `Fault.ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`. The service that lists it owns it.
 pub fn command(
   name _name: String,
   callers _callers: Callers(caller, reach),
@@ -261,8 +261,11 @@ pub fn query(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// Callers: each outside caller listed, and not `Own`.
-pub fn outside(_callers: List(caller)) -> Callers(caller, OutsideOnly) {
+/// Callers: `first` and each of `others`, and not `Own`.
+pub fn outside(
+  _first: caller,
+  _others: List(caller),
+) -> Callers(caller, OutsideOnly) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
@@ -271,8 +274,11 @@ pub fn own() -> Callers(caller, Sendable) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// Callers: each outside caller listed, and `Own`.
-pub fn outside_and_own(_callers: List(caller)) -> Callers(caller, Sendable) {
+/// Callers: `first` and each of `others`, and `Own`.
+pub fn outside_and_own(
+  _first: caller,
+  _others: List(caller),
+) -> Callers(caller, Sendable) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

@@ -204,13 +204,15 @@ pub fn kept_fills(
 ) {
   let piped =
     fn(i: Int) { [#("big", i > n)] }
-    |> tazuna.query(name: "piped", callers: tazuna.outside([]), resolve: fn(c) {
-      c.input
-    })
+    |> tazuna.query(
+      name: "piped",
+      callers: tazuna.outside(Nil, []),
+      resolve: fn(c) { c.input },
+    )
   let used = {
     use c <- tazuna.query(
       name: "used",
-      callers: tazuna.outside([]),
+      callers: tazuna.outside(Nil, []),
       accepts: fn(_) { [] },
     )
     c.input + n
@@ -227,7 +229,7 @@ pub fn kept_alternatives(
     Opened(id: n, ..) | Closed(id: n) ->
       tazuna.query(
         name: "q",
-        callers: tazuna.outside([]),
+        callers: tazuna.outside(Nil, []),
         accepts: fn(_) { [] },
         resolve: fn(c) { c.input + n },
       )

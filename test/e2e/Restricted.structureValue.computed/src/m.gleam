@@ -74,7 +74,7 @@ fn see() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "see",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       let b = tazuna.bounds(at_most: ctx.input, except: [])

@@ -38,7 +38,7 @@ fn counter() -> tazuna.Service(Records) {
 fn add() -> tazuna.Command(Records, Event, Caller, Int, Nil, tazuna.OutsideOnly) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_n) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])

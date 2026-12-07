@@ -63,7 +63,7 @@ fn ask() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "ask",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_input: Nil) { [] },
     decide: fn(_ctx: CommandContext(Records, Caller, Nil)) { Ok([Asked]) },
     ensures: fn(_ctx: CommandContext(Records, Caller, Nil), _records: Records) {

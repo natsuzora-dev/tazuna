@@ -73,7 +73,7 @@ fn drop() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "drop",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Dropped(ctx.input)])

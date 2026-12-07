@@ -76,7 +76,7 @@ fn see() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "see",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Saw(ctx.input)])

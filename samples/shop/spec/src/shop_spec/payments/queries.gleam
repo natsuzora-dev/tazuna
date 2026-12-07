@@ -15,7 +15,7 @@ pub fn payment_status() -> Query(
 ) {
   tazuna.query(
     name: "payment status",
-    callers: tazuna.outside([caller.Staff]),
+    callers: tazuna.outside(caller.Staff, []),
     accepts: fn(_order) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.payments, ctx.input) {

@@ -102,7 +102,7 @@ fn set() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "set",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(x: #(Int, Int, Int)) {
       [#("positive", x.0 > 0 && x.1 > 0 && x.2 > 0)]
     },
@@ -147,7 +147,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(Tasks, Caller, Int)) {
       Ok([Added(ctx.input, "task")])

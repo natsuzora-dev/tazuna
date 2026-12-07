@@ -104,7 +104,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
@@ -125,7 +125,7 @@ fn schedule() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "schedule",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
     decide: decide_schedule,
     ensures: fn(

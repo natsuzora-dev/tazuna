@@ -9,7 +9,7 @@ import tazuna/table
 pub fn order_status() -> Query(Records, Caller, Id, Option(Status), OutsideOnly) {
   tazuna.query(
     name: "order status",
-    callers: tazuna.outside([caller.Customer]),
+    callers: tazuna.outside(caller.Customer, []),
     accepts: fn(_order) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.orders, ctx.input) {

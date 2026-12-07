@@ -29,7 +29,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(name: String) {
       [#("by the admin", tazuna.outside_id(name) == tazuna.outside_id("admin"))]
     },

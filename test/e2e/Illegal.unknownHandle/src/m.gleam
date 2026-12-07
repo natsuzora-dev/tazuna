@@ -27,7 +27,7 @@ fn bump() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "bump",
-    callers: tazuna.outside_and_own([User]),
+    callers: tazuna.outside_and_own(User, []),
     accepts: fn(_n) { [] },
     decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([Sent]) },
     ensures: fn(_c, _r) { [] },

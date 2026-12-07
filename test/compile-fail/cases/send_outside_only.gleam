@@ -14,7 +14,7 @@ pub type Event {
 fn bump() -> tazuna.Command(Records, Event, Nil, Nil, Nil, tazuna.OutsideOnly) {
   tazuna.command(
     name: "bump",
-    callers: tazuna.outside([Nil]),
+    callers: tazuna.outside(Nil, []),
     accepts: fn(_n) { [] },
     decide: fn(_ctx) { Ok([Bumped]) },
     ensures: fn(_ctx, _r) { [] },

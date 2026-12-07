@@ -31,7 +31,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_name: String) { [] },
     decide: fn(c: CommandContext(Records, Caller, String)) {
       Ok([Added(1), Tagged(tazuna.fresh(c.fresh, "tag"))])

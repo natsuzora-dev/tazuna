@@ -630,12 +630,4 @@ def ServiceV.sentHandles (v : ServiceV) : List HandleSite :=
     let hs := r.2.uses handlesC
     (rootSends r).flatMap (·.handlesIn hs)
 
-def ServiceV.callerRules (v : ServiceV) : List Finding :=
-  let rule (kind name : String) (callers : List (Ty.origin v.caller).den0) :=
-    if callers.isEmpty then
-      [(Finding.of .callers s!"{v.name}.{name}: callers names no one, so nothing may run the {kind}; list the outside callers that may send it, or use own() if only the service sends it")]
-    else []
-  v.commands.flatMap (fun x => rule "command" x.name x.callers) ++
-    v.queries.flatMap fun q => rule "query" q.name q.callers
-
 end Tazuna.Ir

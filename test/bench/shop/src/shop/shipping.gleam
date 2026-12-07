@@ -227,7 +227,7 @@ pub fn change_address() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "change address",
-    callers: tazuna.outside([Customer, Staff]),
+    callers: tazuna.outside(Customer, [Staff]),
     accepts: fn(input: AddressChange) {
       [#("address is given", input.address != "")]
     },
@@ -268,7 +268,7 @@ pub fn rebook() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "rebook",
-    callers: tazuna.outside([Staff]),
+    callers: tazuna.outside(Staff, []),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use shipment <- table.lookup(
@@ -331,7 +331,7 @@ pub fn tracking() -> tazuna.Query(
 ) {
   tazuna.query(
     name: "tracking",
-    callers: tazuna.outside([Customer, Staff]),
+    callers: tazuna.outside(Customer, [Staff]),
     accepts: fn(_order) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.shipments, ctx.input) {

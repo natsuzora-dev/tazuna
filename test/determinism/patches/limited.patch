@@ -3,7 +3,7 @@
 @@ -42,7 +42,7 @@
    tazuna.command(
      name: "add",
-     callers: tazuna.outside([User]),
+     callers: tazuna.outside(User, []),
 -    accepts: fn(got: Int) { [#("positive", got > 0)] },
 +    accepts: fn(got: Int) { [#("positive", got > 0), #("small", got <= 3)] },
      decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },

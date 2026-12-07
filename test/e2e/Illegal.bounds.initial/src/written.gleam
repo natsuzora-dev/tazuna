@@ -81,7 +81,7 @@ fn tag() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "tag",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_t) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, String)) {
       case bag.size(ctx.records.tags) >= 2 {

@@ -160,14 +160,13 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
             (.least, Json.num r.least)]
       printLine (.illegal f.kind) fields
   if hP : Ir.SitesUnique p.defs.sites then
-    let callerFindings := s.services.flatMap (fun v => v.callerRules ++ v.ruleNameRules) ++ s.caseNameRules p.types ++
+    let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
       (p.defs.outsideNameRules ++ p.defs.freshNameRules)
-    match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles, hc : callerFindings,
+    match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles, hc : nameFindings,
         hm : modelFindings with
     | [], [], [] =>
       have hrules : ∀ v ∈ s.services, v.ruleNameRules = [] := fun v hv =>
-        (List.append_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
-          (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 hc).1).1 v hv)).2
+        List.flatMap_eq_nil_iff.1 (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 hc).1).1 v hv
       if htys : s.services.all (·.loadedTys) = true then
         if hw : s.services.all (·.wireOk) = true then
           return some ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h hrules,
@@ -178,8 +177,8 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
       else
         internal "loading gave a state, event, caller or pending entry type a type variable"
         return none
-    | findings, callers, models =>
-      report (findings ++ callers ++ models)
+    | findings, names, models =>
+      report (findings ++ names ++ models)
       return none
   else
     internal "loading named two kept functions by one site"

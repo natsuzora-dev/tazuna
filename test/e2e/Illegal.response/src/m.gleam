@@ -30,7 +30,7 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(_t: String) { [] },
     decide: fn(c: CommandContext(Records, Caller, String)) {
       Ok([Added(c.input)])

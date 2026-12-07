@@ -152,7 +152,7 @@ pub fn restock() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "restock",
-    callers: tazuna.outside([Staff, Warehouse]),
+    callers: tazuna.outside(Staff, [Warehouse]),
     accepts: fn(input: Restock) {
       [
         #("sku is given", input.sku != ""),
@@ -258,7 +258,7 @@ pub fn pick() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "pick",
-    callers: tazuna.outside([Warehouse]),
+    callers: tazuna.outside(Warehouse, []),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use _lines <- table.lookup(
@@ -288,7 +288,7 @@ pub fn stock_level() -> tazuna.Query(
 ) {
   tazuna.query(
     name: "stock level",
-    callers: tazuna.outside([Staff, Warehouse]),
+    callers: tazuna.outside(Staff, [Warehouse]),
     accepts: fn(_sku) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       case table.get(ctx.records.stock, ctx.input) {

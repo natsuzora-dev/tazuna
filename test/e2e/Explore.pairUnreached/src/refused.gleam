@@ -77,7 +77,7 @@ fn ask() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "ask",
-    callers: tazuna.outside([User]),
+    callers: tazuna.outside(User, []),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Asked(ctx.input)])
