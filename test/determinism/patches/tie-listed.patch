@@ -1,11 +1,22 @@
 --- m.gleam
 +++ m.gleam
-@@ -137,7 +137,7 @@
-     ],
-     subscriptions: [],
-     machines: [],
--    reactions: [notify(), recheck()],
-+    reactions: [recheck(), notify()],
-     invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
-     responses: [],
-     cascade: 4,
+@@ -74,15 +74,15 @@
+   tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
+ }
+ 
+-fn ask_audited(got: Int) -> tazuna.Effect(Event) {
++fn ask_added(got: Int) -> tazuna.Effect(Event) {
+   tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
+-    [Audited(got)]
++    [Added(got)]
+   })
+ }
+ 
+-fn ask_added(got: Int) -> tazuna.Effect(Event) {
++fn ask_audited(got: Int) -> tazuna.Effect(Event) {
+   tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
+-    [Added(got)]
++    [Audited(got)]
+   })
+ }
+ 

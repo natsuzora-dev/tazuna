@@ -381,8 +381,7 @@ def DeclaredV.rank {r e c : Ty} : DeclaredV r e c → Nat
 def ServiceOf.canon {Sub : Ty → Type} (subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)) (v : ServiceOf Sub) :
     ServiceOf Sub :=
   { v with subscriptions := subs v.subscriptions, declarations := byNameThen (·.name) (·.rank) v.declarations,
-           machines := byName (·.name) v.machines,
-           reactions := byName (·.name) v.reactions, responses := byName (·.name) v.responses,
+           responses := byName (·.name) v.responses,
            scenarios := byName (·.name) v.scenarios }
 
 def ServiceV.canon (v : ServiceV) : ServiceV :=

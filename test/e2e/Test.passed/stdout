@@ -1,2 +1,3 @@
 {"kind":"Test.passed","scenario":"basic","service":"counter"}
 {"kind":"Test.passed","scenario":"asking","service":"asker"}
+{"kind":"Test.passed","scenario":"starting","service":"orderly"}

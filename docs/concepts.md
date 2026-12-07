@@ -78,11 +78,13 @@ So a spec cannot read an order it does not own:
 
 - A `Bag` is a multiset and offers no order to read. `bag.min_by` and `bag.max_by` return `Error(Tie)` instead of picking one of two equal items.
 - The out lines of one input and the pending requests are multisets, and ids compare up to renaming.
-- The order in which a spec lists declarations, machines, reactions, services or externals, or a model lists waits, value sets or the values of one, means nothing. Reordering a list changes no output.
+- The order in which a spec lists declarations, services or externals, or a model lists waits, value sets or the values of one, means nothing. Reordering such a list changes no output.
 - A clock line fires one timer, the one it names, so timers due at one instant fire on separate clock lines in the order the log writes, as TLA+ makes each timer's firing its own action.
 
 A step runs its own commands and queries first in, first out, as an Erlang process reads its mailbox.
+An event starts the effects of the machines in the order `machines` lists them, each machine's instances in the order of their keys, and then those of the reactions in the order `reactions` lists them.
 An effect that a running own command starts waits behind every effect already waiting.
+So the spec writes this order too, and reordering `machines` or `reactions` can change an outcome.
 Work whose order nobody owns is an external's: its answers arrive in any order among the pending requests.
 
 ## A deadline is a value the records keep

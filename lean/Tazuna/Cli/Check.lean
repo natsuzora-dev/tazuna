@@ -129,7 +129,7 @@ theorem reach_canon {P : List Ir.AnySite} {s : Ir.SpecV}
   intro v hv
   obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (Ir.mem_byName.1 hv)
   have h := h w hw
-  exact ⟨fun m hm => h.machines m (Ir.mem_byName.1 hm), fun x hx => h.reactions x (Ir.mem_byName.1 hx), h.apply,
+  exact ⟨fun m hm => h.machines m hm, fun x hx => h.reactions x hx, h.apply,
     h.invariants, fun x hx => h.commands x (Ir.ServiceOf.mem_commands_canon.1 hx),
     fun x hx => h.queries x (Ir.ServiceOf.mem_queries_canon.1 hx),
     fun x hx => h.subscriptions x (Ir.mem_byNameThen.1 hx), fun r hr => h.responses r (Ir.mem_byName.1 hr)⟩
@@ -139,8 +139,8 @@ theorem self_canon {s : Ir.SpecV} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : 
   obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (Ir.mem_byName.1 hv)
   have h := h R w hw
   exact ⟨h.initial, h.apply, fun x hx => h.subscriptions x (Ir.mem_byNameThen.1 hx), fun x hx => h.commands x (Ir.ServiceOf.mem_commands_canon.1 hx),
-    fun x hx => h.queries x (Ir.ServiceOf.mem_queries_canon.1 hx), fun m hm => h.machines m (Ir.mem_byName.1 hm),
-    fun x hx => h.reactions x (Ir.mem_byName.1 hx), fun x hx => h.responses x (Ir.mem_byName.1 hx), h.invariants⟩
+    fun x hx => h.queries x (Ir.ServiceOf.mem_queries_canon.1 hx), fun m hm => h.machines m hm,
+    fun x hx => h.reactions x hx, fun x hx => h.responses x (Ir.mem_byName.1 hx), h.invariants⟩
 
 def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
     (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)

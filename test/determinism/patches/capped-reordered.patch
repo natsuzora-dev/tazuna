@@ -51,7 +51,7 @@
 +    ],
 +    subscriptions: [],
 +    machines: [],
-+    reactions: [recheck(), notify()],
++    reactions: [notify(), recheck()],
 +    invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
 +    responses: [],
 +    cascade: 8,
