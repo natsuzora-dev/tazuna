@@ -2,6 +2,7 @@ import Tazuna.Cli.Run
 import Tazuna.Smt.CommuteVerdict
 import Tazuna.Smt.ResponseVerdict
 import Tazuna.Smt.Dead
+import Tazuna.Smt.Cube
 
 /-! What prove's questions came to, read off their answers by pure functions that return each fact a verdict's
 theorem rests on. The one premise left is `Trusts`: Z3's unsat answer to a question's script means the script has
@@ -49,6 +50,44 @@ theorem boundOf_unsat {sts : List Status} (h : boundOf sts = .unsat) : ∀ s ∈
   | none =>
     have := List.find?_eq_none.1 e s hs
     simpa using this
+
+def Target.invariantTaken? : Target → Option Assumed
+  | .fault (.invariant m r) => some (.invariantTaken m r)
+  | _ => none
+
+/-- The assumptions a prove line on the target prints, and that its theorem takes as hypotheses: ids are shown
+before use, each machine's timers fire as written, and, but for a commute target, every invariant the run did not
+prove holds before the step, as a target of its own. -/
+def lineAssumes (firing : List Assumed) (unproved : List Target) : Target → List Assumed
+  | .commute .. => Step.Assumption.ofSteps.map .run
+  | .response _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
+  | g => Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
+
+/-- The assumptions an unreachable line prints and its theorem takes. -/
+def deadAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofRuns.map .run ++ firing
+
+theorem lineAssumes_shown {v : ServiceV} {firing : List Assumed} {unproved : List Target} {g : Target}
+    {s : State v} {xs : List (Input v)} (h : ∀ a ∈ lineAssumes firing unproved g, a.Holds s xs) :
+    Step.ShownRun [] s xs := by
+  have hm : Assumed.run .idsShownBeforeUse ∈ lineAssumes firing unproved g := by
+    unfold lineAssumes; split <;> simp [Step.Assumption.ofSteps]
+  exact h _ hm
+
+theorem lineAssumes_valid {v : ServiceV} {firing : List Assumed} {unproved : List Target} {g : Target}
+    {s : State v} {xs : List (Input v)} (h : ∀ a ∈ lineAssumes firing unproved g, a.Holds s xs) :
+    Step.ValidRun s xs :=
+  (lineAssumes_shown h).valid
+
+/-- A run whose steps keep the unreachable line's assumptions is valid up to its last step, which faults nowhere. -/
+theorem deadAssumes_run {v : ServiceV} {firing : List Assumed} {is : List (Input v)} {x : Input v}
+    (h : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init v) (is ++ [x])) :
+    Step.ValidRun (Step.State.init v) is ∧
+      ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
+  have hs : Step.ShownRun [] (Step.State.init v) (is ++ [x]) :=
+    h (.run .idsShownBeforeUse) (by simp [deadAssumes, Step.Assumption.ofRuns])
+  have ht : Step.TakenRun (Step.State.init v) (is ++ [x]) :=
+    h (.run .stepsTaken) (by simp [deadAssumes, Step.Assumption.ofRuns])
+  exact ⟨eachStep_prefix is [x] _ hs.valid, Outcome.taken_fault (eachStep_last is _ ht).2⟩
 
 section
 variable {c : CheckedSpec} (sv : CheckedService c)
@@ -439,52 +478,60 @@ def ShowsDeadWithin : Target → Prop
 variable {r}
 
 theorem proves_fault {g : FaultTarget} (h : r.Proves (.fault g)) (f : Fault) (hf : g.covers f = true)
-    (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is)
+    (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
+    (has : ∀ a ∈ lineAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is)
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) (x : Input r.sv.v) (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
   let ⟨hinit, _, hr, hv⟩ := h
-  faultVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr hv f hf hinit is hvalid hib x hxb
+  faultVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr hv f hf hinit is
+    (lineAssumes_valid has) hib x hxb
 
-theorem proves_response {n : String} (h : r.Proves (.response n)) :
-    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ xs, Step.ValidRun (Step.State.init r.sv.v) xs →
+theorem proves_response {n : String} (h : r.Proves (.response n)) (firing : List Assumed) (unproved : List Target) :
+    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ xs,
+      (∀ a ∈ lineAssumes firing unproved (.response n), a.Holds (Step.State.init r.sv.v) xs) →
       (∀ y ∈ xs, r.sv.L.written.input y = true) →
       ¬ resp.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
   let ⟨hinit, resp, hm, hn, _, _, hk, hrs, hv⟩ := h
-  ⟨resp, hm, hn, fun xs hvalid hib =>
-    responseVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hk hrs hv hinit xs hvalid hib⟩
+  ⟨resp, hm, hn, fun xs has hib =>
+    responseVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hk hrs hv hinit xs
+      (lineAssumes_valid has) hib⟩
 
-theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (is : List (Input r.sv.v))
-    (hvalid : Step.ValidRun (Step.State.init r.sv.v) is) (hib : ∀ y ∈ is, r.sv.L.written.input y = true)
-    (x : Input r.sv.v) (hxb : r.sv.L.written.input x = true)
-    (hno : ∀ f, (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f)) :
+theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing : List Assumed)
+    (is : List (Input r.sv.v)) (x : Input r.sv.v)
+    (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init r.sv.v) (is ++ [x]))
+    (hib : ∀ y ∈ is, r.sv.L.written.input y = true) (hxb : r.sv.L.written.input x = true) :
     ¬ Hits r.sv.v g x (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x) :=
   let ⟨hinit, hg, h0, hin, hl⟩ := h
+  let ⟨hvalid, hno⟩ := deadAssumes_run has
   unshown_sound (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg hinit h0 hin hl is hvalid
     hib x hxb hno
 
 theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Fault) (hf : g.covers f = true)
-    (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is) (x : Input r.sv.v)
+    (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
+    (has : ∀ a ∈ lineAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is) (x : Input r.sv.v)
     (hfit : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1)
     (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome)
     (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
   let ⟨hinit, _, _, hr, hv⟩ := h
-  faultVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr (.inr hv) f hf hinit is hvalid
-    x hfit hs hx hxb
+  faultVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr (.inr hv) f hf hinit is
+    (lineAssumes_valid has) x hfit hs hx hxb
 
-theorem within_response {n : String} (h : r.ProvesWithin (.response n)) :
-    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ xs, Step.ValidRun (Step.State.init r.sv.v) xs →
+theorem within_response {n : String} (h : r.ProvesWithin (.response n)) (firing : List Assumed)
+    (unproved : List Target) :
+    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ xs,
+      (∀ a ∈ lineAssumes firing unproved (.response n), a.Holds (Step.State.init r.sv.v) xs) →
       Step.EachStep (RespScope r.sv.L r.c.P r.sv.senv r.sv.coded (r.c.checked r.sv.v r.sv.mem).callerData resp)
         (Step.State.init r.sv.v) xs →
       ¬ resp.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
   let ⟨hinit, resp, hm, hn, _, _, _, _, hrs, hv⟩ := h
-  ⟨resp, hm, hn, fun xs hvalid hscope =>
-    responseVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hrs (.inr hv) hinit xs hvalid
-      hscope⟩
+  ⟨resp, hm, hn, fun xs has hscope =>
+    responseVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hrs (.inr hv) hinit xs
+      (lineAssumes_valid has) hscope⟩
 
 theorem within_commute {a b : OwnName} (h : r.ProvesWithin (.commute a b)) (hL : SortedLayout r.sv.L)
-    {xs : List (Input r.sv.v)} (hxs : ∀ a ∈ Step.Assumption.ofSteps, a.Holds (Step.State.init r.sv.v) xs)
+    {xs : List (Input r.sv.v)} (has : ∀ y ∈ lineAssumes [] [] (.commute a b), y.Holds (Step.State.init r.sv.v) xs)
     {x : Input r.sv.v} (hx : x.Valid (run r.sv.v (Step.State.init r.sv.v) xs).1)
     (hW : Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) xs).1)
     (hvals : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome)
@@ -497,17 +544,19 @@ theorem within_commute {a b : OwnName} (h : r.ProvesWithin (.commute a b)) (hL :
     ∀ fuel {r'}, Diamond.Runs (Step.ownSys r.sv.v) fuel a' r' →
       Diamond.Agree (Step.Same a'.state.fresh a'.state.nextId) r' (Step.settle fuel a') :=
   let ⟨hinit, _, _, _, hp, hr, hv⟩ := h
-  commuteVerdict_within r.c r.sv.mem hL r.sv.senv hinit hp hr hv hxs hx hW hvals hxb hstep ha hcodes hcasc hfit
+  commuteVerdict_within r.c r.sv.mem hL r.sv.senv hinit hp hr hv
+    (fun a' ha' => has (.run a') (by simpa [lineAssumes] using ha')) hx hW hvals hxb hstep ha hcodes hcasc hfit
 
-theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (is : List (Input r.sv.v))
-    (hvalid : Step.ValidRun (Step.State.init r.sv.v) is) (x : Input r.sv.v)
+theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (firing : List Assumed)
+    (is : List (Input r.sv.v)) (x : Input r.sv.v)
+    (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init r.sv.v) (is ++ [x]))
     (hfit : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1)
     (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome)
-    (hxb : r.sv.L.written.input x = true)
-    (hno : ∀ f, (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f)) :
+    (hxb : r.sv.L.written.input x = true) :
     ¬ Hits r.sv.v g x (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x) :=
   let ⟨hinit, hg, hl⟩ := h
+  let ⟨hvalid, hno⟩ := deadAssumes_run has
   unshown_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg hinit is hvalid x
     (hl _ hfit) hs hx hxb hno
 

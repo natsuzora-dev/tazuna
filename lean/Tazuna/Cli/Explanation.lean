@@ -185,11 +185,11 @@ def SearchKind.explanation : SearchKind → Explanation Basis
   | .reached => ⟨docOf% SearchKind.reached,
     .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .only, req .trace, req .steps]⟩
-  | .unreached => ⟨docOf% SearchKind.unreached, .theorems [`Tazuna.Smt.reachCert_sound],
+  | .unreached => ⟨docOf% SearchKind.unreached, .theorems [`Tazuna.Cli.NoModel.reach_sound],
     [req .service, req .target, req .only, req .scope, req .assumes]⟩
   | .violated => ⟨docOf% SearchKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .only, req .trace, req .steps, req .outcome]⟩
-  | .unsettled => ⟨docOf% SearchKind.unsettled, .theorems [`Tazuna.Smt.breakCert_sound],
+  | .unsettled => ⟨docOf% SearchKind.unsettled, .theorems [`Tazuna.Cli.NoModel.break_sound],
     [req .service, req .target, req .only, req .scope, req .assumes]⟩
 
 def ExploreKind.explanation : ExploreKind → Explanation Basis

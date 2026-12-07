@@ -19,10 +19,6 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
-def Target.invariantTaken? : Target → Option Assumed
-  | .fault (.invariant m r) => some (.invariantTaken m r)
-  | _ => none
-
 abbrev Show := StateM Bind
 
 -- A report shows a value without a wire form (an outside id whose name another id has) as null.
@@ -500,7 +496,7 @@ def widenedField (widened : List (Target × List OwnName)) : Target → List (Li
 /-- A commute target's `Prove.withinBounds` line, where `commuteVerdict` over every place reads `withinBounds`. -/
 def commuteLine (spec : SpecV) (m : RunModel) (s : String) (g : Target) (whole : List (LineField × Json))
     (widened : List (Target × List OwnName)) : List (LineField × Json) :=
-  (.service, Json.str s) :: targetFields spec s g ++ [assumesField (Step.Assumption.ofSteps.map .run)] ++
+  (.service, Json.str s) :: targetFields spec s g ++ [assumesField (lineAssumes [] [] g)] ++
     widenedField widened g ++ [m.field whole]
 
 /-- The facts the theorem of an input kind's line on a target rests on: `line_proved` or `resp_line_proved` for a
@@ -523,7 +519,8 @@ section
 variable {r : Answered} {inp : SymInput r.sv.L r.sv.v (shapes r.sv.v) r.sv.senv.nT}
 
 theorem Answered.faultLine_proved {g : FaultTarget} (h : r.LineBacked inp (.fault g) .proved) (f : Fault)
-    (hf : g.covers f = true) (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is)
+    (hf : g.covers f = true) (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
+    (has : ∀ a ∈ lineAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is)
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) :
     Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1 ∧
       ∀ x, r.sv.L.written.input x = true →
@@ -531,21 +528,25 @@ theorem Answered.faultLine_proved {g : FaultTarget} (h : r.LineBacked inp (.faul
         (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
   let ⟨hinit, h0, hin, hb, hq⟩ := h
   line_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv g f hf hinit h0 hin hb inp hq is
-    hvalid hib
+    (lineAssumes_valid has) hib
 
 theorem Answered.faultLine_within {g : FaultTarget} (h : r.LineBacked inp (.fault g) .withinBounds) (f : Fault)
-    (hf : g.covers f = true) (is : List (Input r.sv.v)) (hvalid : Step.ValidRun (Step.State.init r.sv.v) is)
+    (hf : g.covers f = true) (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
+    (has : ∀ a ∈ lineAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is)
     (hsb : r.sv.L.written.state (run r.sv.v (Step.State.init r.sv.v) is).1 = true) (x : Input r.sv.v)
     (hxb : r.sv.L.written.input x = true)
     (hfit : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hcov : Covered r.sv.L r.c.P r.sv.v r.sv.senv inp ((run r.sv.v (Step.State.init r.sv.v) is).1.front x) x) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
   let ⟨hinit, hl⟩ := h
-  line_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv g f hf hinit is hvalid hsb x hxb
+  line_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv g f hf hinit is
+    (lineAssumes_valid has) hsb x hxb
     inp (hl _ hfit) hcov
 
-theorem Answered.respLine_proved {n : String} (h : r.LineBacked inp (.response n) .proved) :
-    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ is, Step.ValidRun (Step.State.init r.sv.v) is →
+theorem Answered.respLine_proved {n : String} (h : r.LineBacked inp (.response n) .proved) (firing : List Assumed)
+    (unproved : List Target) :
+    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ is,
+      (∀ a ∈ lineAssumes firing unproved (.response n), a.Holds (Step.State.init r.sv.v) is) →
       (∀ y ∈ is, r.sv.L.written.input y = true) →
       Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1 ∧
         ∀ x, r.sv.L.written.input x = true → inp.OfKind ((run r.sv.v (Step.State.init r.sv.v) is).1.front x) x →
@@ -553,12 +554,14 @@ theorem Answered.respLine_proved {n : String} (h : r.LineBacked inp (.response n
             (fun tr => (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_data tr)).isSome)
             (run r.sv.v (Step.State.init r.sv.v) is).1 x :=
   let ⟨hinit, h0, hin, hb, hm, resp, hr, hn, hq, hrb⟩ := h
-  ⟨resp, hr, hn, fun is hvalid hib =>
+  ⟨resp, hr, hn, fun is has hib =>
     resp_line_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hinit h0 hin hb inp hm hq
-      hrb is hvalid hib⟩
+      hrb is (lineAssumes_valid has) hib⟩
 
-theorem Answered.respLine_within {n : String} (h : r.LineBacked inp (.response n) .withinBounds) :
-    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ (is : List (Input r.sv.v)), Step.ValidRun (Step.State.init r.sv.v) is →
+theorem Answered.respLine_within {n : String} (h : r.LineBacked inp (.response n) .withinBounds)
+    (firing : List Assumed) (unproved : List Target) :
+    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ (is : List (Input r.sv.v)),
+      (∀ a ∈ lineAssumes firing unproved (.response n), a.Holds (Step.State.init r.sv.v) is) →
       ∀ x, inp.OfKind ((run r.sv.v (Step.State.init r.sv.v) is).1.front x) x →
       Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1 → r.sv.L.written.input x = true →
       ((inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome ∨
@@ -573,8 +576,9 @@ theorem Answered.respLine_within {n : String} (h : r.LineBacked inp (.response n
         (fun tr => (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_data tr)).isSome)
         (run r.sv.v (Step.State.init r.sv.v) is).1 x :=
   let ⟨hinit, hm, resp, hr, hn, hq⟩ := h
-  ⟨resp, hr, hn, fun is hvalid x hk hW hxb hx hfit hrf =>
-    resp_line_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hinit is hvalid x inp hm hq
+  ⟨resp, hr, hn, fun is has x hk hW hxb hx hfit hrf =>
+    resp_line_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hinit is
+      (lineAssumes_valid has) x inp hm hq
       hk hW hxb hx hfit hrf⟩
 
 end
@@ -669,11 +673,7 @@ where
     (.undecided k.1, m.undecided (.undecided k.1) ([(.service, Json.str rep.service),
       (.stage, Json.str Stage.prove.ctorName), (.question, Json.str q.ctorName)] ++
       g?.toList.flatMap (aimed · rep.stepText?) ++ fields ++ g?.toList.flatMap (widenedField widened)))
-  assumes (g : Target) : LineField × Json :=
-    assumesField <| match g with
-      | .commute .. => Step.Assumption.ofSteps.map .run
-      | .response _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
-      | _ => Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
+  assumes (g : Target) : LineField × Json := assumesField (lineAssumes firing unproved g)
 
 inductive Route where
   | prove
@@ -954,7 +954,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
           some ⟨(), List.isEmpty_iff.1 hi⟩ else none : Option {_u : Unit // ar.InitHolds})
         | return ← stop s!"service {s} asked dead questions from an initial state that breaks an invariant"
       let fields := (.service, Json.str s) :: targetFields c.spec s (.behavior sh.target) ++ [
-        assumesField (Step.Assumption.ofRuns.map .run ++ firing)]
+        assumesField (deadAssumes firing)]
       if hb : ar.asked.boundsUnsat ar.ans = true ∧ ar.fits = true then
         have hf : initFits ar.sv.L ar.sv.v = true ∧ inputsFit ar.sv.L ar.sv.v = true := by
           have := hb.2; simp only [Answered.fits, Bool.and_eq_true] at this; exact ⟨this.2, this.1⟩

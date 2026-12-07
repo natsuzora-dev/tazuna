@@ -45,6 +45,14 @@ def Assumed.json (a : Assumed) : Json :=
     | .invariantTaken m r => (m.map ((.machine, Json.str ·))).toList ++ [(.rule, .str r)]
   LineField.object ([(.tag, .str a.tagName)] ++ about ++ [(.checkedBy, .str a.checkedBy.ctorName)])
 
+/-- What the assumption asks of a run from `s` on `xs`, as a verdict's theorem takes it. A run assumption asks its own;
+a timer's firing and a taken invariant ask nothing of a valid run beyond its validity, as the semantics keeps them: a
+clock line past a timer's bound is no valid input, and a step that breaks a rule halts and leaves the state as it
+was. -/
+def Assumed.Holds {v : ServiceV} : Assumed → State v → List (Input v) → Prop
+  | .run a => a.Holds
+  | _ => fun _ _ => True
+
 def assumesField (as : List Assumed) : LineField × Json :=
   let _ : ∀ {α β : Type} [Ord α] [Ord β], Ord (α × β) := lexOrd
   let le (a b : Assumed) : Bool := compare a.key b.key != .gt

@@ -51,10 +51,52 @@ def depthBases (ds : Array (Task (Option (Depth s)))) : DepthBases s.L c.P s.v s
 
 end
 
-inductive SearchResult (α : Type) where
+/-- A search that found no run within as many inputs as it has certificates: the depths' bases, a certificate of the
+cubes of each length, and the check that they cover each length. -/
+structure NoModel {c : CheckedSpec} (s : CheckedService c) (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool)
+    where
+  base : DepthBases s.L c.P s.v s.senv
+  certs : List CoverCert
+  ok : certOk cube dead base 1 certs = true
+
+/-- The answers the search read for its certificates' unsat cubes are Z3's: each means its cube's question has no
+model. -/
+def NoModel.Trusted {c : CheckedSpec} {s : CheckedService c} {cube : CubeFn s.L s.v s.senv.nT}
+    {dead : PickKind s.v → Bool} (nm : NoModel s cube dead) : Prop :=
+  ∀ i c, nm.certs[i]? = some c → ∀ ps ∈ c.unsats s.v [], CubeAnswered cube nm.base (1 + i) ps
+
+inductive SearchResult {c : CheckedSpec} (s : CheckedService c) (cube : CubeFn s.L s.v s.senv.nT)
+    (dead : PickKind s.v → Bool) (α : Type) where
   | found (steps : Nat) (a : α)
-  | noModel (steps : Nat)
+  | noModel (nm : NoModel s cube dead)
   | undecided (kind : UndecidedVerdict) (fields : List (LineField × Json))
+
+/-- The assumptions a `Search.unsettled` line prints and its theorem takes. -/
+def breakAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofBreaks.map .run ++ firing
+
+section
+variable {c : CheckedSpec} {s : CheckedService c}
+
+theorem NoModel.reach_sound {g : BehaviorTarget} (nm : NoModel s (reachCube s.L c.P s.v s.senv g) (fun _ => false))
+    (hL : SortedLayout s.L) (ht : nm.Trusted) {xs : List (Input s.v)} (hlen : xs.length ≤ nm.certs.length)
+    (hin : RunIn s.L c.P s.v (c.checked s.v s.mem).callerData (Step.State.init s.v) xs) (firing : List Assumed)
+    (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init s.v) xs)
+    {ys zs : List (Input s.v)} {x : Input s.v} (he : xs = ys ++ x :: zs) :
+    ¬ Hits s.v g x (step s.v (run s.v (Step.State.init s.v) ys).1 x) :=
+  reachCert_sound (c.checked s.v s.mem) s.senv hL nm.ok ht hlen hin
+    (fun a ha => has (.run a) (by simp [deadAssumes, ha])) he
+
+theorem NoModel.break_sound {g : FaultTarget} {asks : KindAnswers s.L c.P s.v s.senv s.coded}
+    (nm : NoModel s (breakCube s.L c.P s.v s.senv g) (breakDead g asks)) (hL : SortedLayout s.L)
+    (hkinds : KindsAnswered g asks) (ht : nm.Trusted) {ys : List (Input s.v)} {x : Input s.v}
+    (hlen : ys.length + 1 ≤ nm.certs.length)
+    (hin : RunIn s.L c.P s.v (c.checked s.v s.mem).callerData (Step.State.init s.v) (ys ++ [x]))
+    (firing : List Assumed) (has : ∀ a ∈ breakAssumes firing, a.Holds (Step.State.init s.v) (ys ++ [x])) {f : Fault}
+    (hf : (step s.v (run s.v (Step.State.init s.v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false :=
+  breakCert_sound (c.checked s.v s.mem) s.senv hL (c.equivariant s.v s.mem) hkinds nm.ok ht hlen hin
+    (fun a ha => has (.run a) (by simp [breakAssumes, ha])) hf
+
+end
 
 inductive CubeAnswer (α : Type) where
   | found (a : α)
@@ -74,14 +116,14 @@ variable (solver : Solver) (cache : System.FilePath) {c : CheckedSpec} (s : Chec
 
 def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s))))
     (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
-    IO (Except String (SearchResult α)) := do
-  let fail (m : String) : Except String (SearchResult α) := .error s!"service {s.v.name}, {what}: {m}"
-  let undecided (steps : Nat) (step : Option InputStep) (r : Unencodable) : Except String (SearchResult α) :=
+    IO (Except String (SearchResult s cube dead α)) := do
+  let fail (m : String) : Except String (SearchResult s cube dead α) := .error s!"service {s.v.name}, {what}: {m}"
+  let undecided (steps : Nat) (step : Option InputStep) (r : Unencodable) : Except String (SearchResult s cube dead α) :=
     match gapLine c.T s.L r with
     | .ok gap =>
       .ok (.undecided ⟨.unencodable, by decide⟩ (step.toList.map ((.step, ·.json)) ++ [(.steps, Lean.toJson steps), gap]))
     | .error m => fail m
-  let depth (j : Nat) : IO (Except (Except String (SearchResult α)) (DepthRun s)) := do
+  let depth (j : Nat) : IO (Except (Except String (SearchResult s cube dead α)) (DepthRun s)) := do
     let some t := ds[j]? | return .error (fail s!"depth {j} has no job")
     match ← IO.wait t with
     | none => return .error (fail s!"depth {j} was never built")
@@ -95,7 +137,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       | .error e => return e
       | .ok r => pure r
     if gap.isNone then gap := rd.gaps.head?.map (d, ·)
-    let prepare (ps : List (PickKind s.v)) : IO (Except (Except String (SearchResult α))
+    let prepare (ps : List (PickKind s.v)) : IO (Except (Except String (SearchResult s cube dead α))
         (Option (List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool))) := do
       if ps.getLast?.any dead then return .ok none
       let rj ← match ← depth (d - ps.length) with
@@ -109,9 +151,9 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         if !C.gaps.isEmpty && rd.gaps.isEmpty then
           return .error (fail s!"cube {ps.map (·.pick)} of depth {d} has a gap its depth's run does not")
         return .ok (C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1))
-    let ask (cube : List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) :
-        IO (Except (Except String (SearchResult α)) (CubeAnswer α)) := do
-      let (ps, steps, q) := cube
+    let ask (asked : List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) :
+        IO (Except (Except String (SearchResult s cube dead α)) (CubeAnswer α)) := do
+      let (ps, steps, q) := asked
       let j := d - ps.length
       let some pre := (rd.prefixes[j]?.map (·.get)).join | return .error (fail s!"depth {d} has no prefix for {j} steps")
       let answer ← if j == 0 then Prod.fst <$> solver.askPrefixed cache pre [q] else
@@ -133,7 +175,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         | .error why => return .ok (rejected why)
     let splits (ps : List (PickKind s.v)) : List (List (PickKind s.v)) := (PickKind.all s.v).map (· :: ps)
     -- Up to cubeChunk cubes from the front of the queue, asked together; a dead pick's cube is no cube.
-    let nextChunk (todo : List (List (PickKind s.v))) : IO (Except (Except String (SearchResult α))
+    let nextChunk (todo : List (List (PickKind s.v))) : IO (Except (Except String (SearchResult s cube dead α))
         (List (List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) × List (List (PickKind s.v)))) := do
       let mut chunk := []
       let mut todo := todo
@@ -176,7 +218,8 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
   match gap with
   | some (d, inp, r) => return undecided d (some (inp.step (answerStep (shapes s.v)) s.source)) r
   | none =>
-    if certOk cube dead (depthBases s ds) 1 certs.toList then return .ok (.noModel (ds.size - 1))
+    if h : certOk cube dead (depthBases s ds) 1 certs.toList = true then
+      return .ok (.noModel ⟨depthBases s ds, certs.toList, h⟩)
     else return fail "the certificate of its cubes does not check"
 
 end
@@ -192,17 +235,22 @@ def breakAnyDead {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceE
       [(["breaks", service, e.inp.place an src], Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
   return (← waitAll ts).mapM id
 
-inductive Searched where
-  | reach (r : SearchResult TraceFile)
-  | brk (r : SearchResult (TraceFile × Fault))
+/-- What a target's search came to, with the cubes and dead kinds it searched by: those of `reachCube` for a
+behavior target, of `breakCube` and `breakDead` for a fault target. -/
+inductive Searched {c : CheckedSpec} (s : CheckedService c) where
+  | reach (g : BehaviorTarget) {cube : CubeFn s.L s.v s.senv.nT} (hc : cube = reachCube s.L c.P s.v s.senv g)
+    (r : SearchResult s cube (fun _ => false) TraceFile)
+  | brk (g : FaultTarget) (asks : KindAnswers s.L c.P s.v s.senv s.coded) {cube : CubeFn s.L s.v s.senv.nT}
+    {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L c.P s.v s.senv g) (hd : dead = breakDead g asks)
+    (r : SearchResult s cube dead (TraceFile × Fault))
 
-structure TargetJob where
+structure TargetJob {c : CheckedSpec} (s : CheckedService c) where
   service : String
   target : Target
   file : String
   scope : List (LineField × Json)
   firing : List Assumed
-  result : IO.Ref (Option (Except String Searched))
+  result : IO.Ref (Option (Except String (Searched s)))
 
 def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Option StageOut) := do
   let { cm, opts, .. } := r
@@ -215,7 +263,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
   let inputs := p.inputs
   let mut builds : Array Job := #[]
   let mut searches : Array Job := #[]
-  let mut jobs : Array TargetJob := #[]
+  let mut jobs : Array ((sv : CheckedService c) × TargetJob sv) := #[]
   for sv in cm.services do
     let v := sv.v
     let L := sv.L
@@ -238,10 +286,10 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
     for g in gs do
       let (j, r) ← Job.of do
         return (← searchDepths solver cache sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ => false)
-          (reachTrace v g (c.checked v sv.mem))).map .reach
+          (reachTrace v g (c.checked v sv.mem))).map (.reach g rfl)
       searches := searches.push j
       let file := traceFile v.name (.behavior g)
-      jobs := jobs.push ⟨v.name, .behavior g, file, scope, v.timerAssumptions, r⟩
+      jobs := jobs.push ⟨sv, v.name, .behavior g, file, scope, v.timerAssumptions, r⟩
     for g in bs do
       let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
         match ← IO.wait anyDead.result? with
@@ -267,15 +315,15 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
         match ← asks with
         | .error m => pure (.error m)
         | .ok asks => return (← searchDepths solver cache sv (Target.fault g).key ds (breakCube L c.P v sv.senv g)
-            (breakDead g asks) (breakTrace v g (c.checked v sv.mem))).map .brk
+            (breakDead g asks) (breakTrace v g (c.checked v sv.mem))).map (.brk g asks rfl rfl)
       searches := searches.push j
       let file := traceFile v.name (.fault g)
-      jobs := jobs.push ⟨v.name, .fault g, file, scope, v.timerAssumptions, r⟩
+      jobs := jobs.push ⟨sv, v.name, .fault g, file, scope, v.timerAssumptions, r⟩
   runAll solver (opts.jobs * cubeChunk) (builds ++ searches)
   let cut ← solver.stopped
   let mut unfinished : Array (String × Target) := #[]
   let mut verdicts : Array (String × Target × Verdict) := #[]
-  for job in jobs do
+  for ⟨_, job⟩ in jobs do
     let common := (.service, Json.str job.service) :: targetFields c.spec job.service job.target
     let written : LineField × Json := (.trace, Json.str (linePath (System.FilePath.mk dir / job.file)))
     let res ← match ← job.result.get with
@@ -287,29 +335,29 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       | some (.error m) => return ← stop m
       | some (.ok res) => pure res
     match res with
-    | .reach (.found d tr) =>
+    | .reach _ _ (.found d tr) =>
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .reached)
       printLine (.search .reached) (common ++ [written, (.steps, Lean.toJson d)])
-    | .reach (.noModel k) =>
+    | .reach _ _ (.noModel nm) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unreached)
-      printLine (.search .unreached) (common ++ [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson k)]),
-        assumesField (Step.Assumption.ofRuns.map .run ++ job.firing)])
-    | .brk (.found d (tr, f)) =>
+      printLine (.search .unreached) (common ++ [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson nm.certs.length)]),
+        assumesField (deadAssumes job.firing)])
+    | .brk _ _ _ _ (.found d (tr, f)) =>
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .violated)
       printLine (.search .violated) (common ++ [written, (.steps, Lean.toJson d),
         (.outcome, (Halt.fault f).json)])
-    | .brk (.noModel k) =>
+    | .brk _ _ _ _ (.noModel nm) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unsettled)
-      printLine (.search .unsettled) (common ++ [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson k)]),
-        assumesField (Step.Assumption.ofBreaks.map .run ++ job.firing)])
-    | .reach (.undecided kind fields) | .brk (.undecided kind fields) =>
+      printLine (.search .unsettled) (common ++ [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson nm.certs.length)]),
+        assumesField (breakAssumes job.firing)])
+    | .reach _ _ (.undecided kind fields) | .brk _ _ _ _ (.undecided kind fields) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .undecided kind)
-      let question : SearchQuestion := if res matches .reach _ then .reach else .«break»
+      let question : SearchQuestion := if res matches .reach .. then .reach else .«break»
       printLine (.undecided kind.1) (rm.undecided (.undecided kind.1) (common ++ [(.stage, Json.str Stage.search.ctorName),
         (.question, Json.str question.ctorName)] ++ fields))
   return some ⟨unfinished.toList, verdicts.toList⟩
