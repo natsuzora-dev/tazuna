@@ -151,7 +151,8 @@ def runScope (left fits : Bool) (scope : List (LineField × Json)) : Option (Lis
 structure Options where
   model : Option String := none
   only : Option String := none
-  jobs : Nat := 4
+  /-- The solver questions run at once; 0 would run none, so it is positive. -/
+  jobs : { n : Nat // 0 < n } := ⟨4, by decide⟩
 
 def optionsOf : List String → Option (Options × String) :=
   go {}
@@ -160,7 +161,7 @@ where
     | ["--ir", path] => some (o, path)
     | "--model" :: m :: rest => go { o with model := some m } rest
     | "--only" :: p :: rest => go { o with only := some p } rest
-    | "--jobs" :: n :: rest => n.toNat?.bind fun j => if j = 0 then none else go { o with jobs := j } rest
+    | "--jobs" :: n :: rest => n.toNat?.bind fun j => if h : 0 < j then go { o with jobs := ⟨j, h⟩ } rest else none
     | _ => none
 
 structure RunModel where
@@ -189,7 +190,7 @@ def Job.of {α : Type} (f : IO α) : IO (Job × IO.Ref (Option α)) := do
 
 /-- Runs the jobs on `jobs` workers. False where a question ran past the solver's safety net: then every job stopped,
 and the internal line that says so is printed. -/
-def runAll (solver : Solver) (jobs : Nat) (xs : Array Job) : CliM Bool := do
+def runAll (solver : Solver) (jobs : { n : Nat // 0 < n }) (xs : Array Job) : CliM Bool := do
   let next ← IO.mkRef 0
   let worker : IO Unit := do
     repeat
@@ -199,7 +200,7 @@ def runAll (solver : Solver) (jobs : Nat) (xs : Array Job) : CliM Bool := do
         try xs[i].2 xs[i].1
         catch e => if ← solver.overran.get then break else throw e
       else break
-  let tasks ← (List.range (max jobs 1)).mapM fun _ => IO.asTask worker (prio := .dedicated)
+  let tasks ← (List.range jobs.1).mapM fun _ => IO.asTask worker (prio := .dedicated)
   while !(← tasks.allM fun t => IO.hasFinished t) && !(← solver.overran.get) do
     IO.sleep 20
   if ← solver.overran.get then

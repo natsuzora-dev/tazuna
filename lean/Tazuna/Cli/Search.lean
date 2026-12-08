@@ -234,9 +234,9 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
   let { cm, opts, .. } := r
   let c := cm.checked
   let rm := r.rm
-  let gate ← Std.Semaphore.new opts.jobs
+  let gate ← Std.Semaphore.new opts.jobs.1
   let solver := { r.solver with gate := some gate }
-  let pool ← Std.Semaphore.new opts.jobs
+  let pool ← Std.Semaphore.new opts.jobs.1
   let cache := p.cache
   let inputs := p.inputs
   let mut builds : Array Job := #[]
@@ -297,7 +297,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       searches := searches.push j
       let file := traceFile v.name (.fault g)
       jobs := jobs.push ⟨sv, v.name, .fault g, file, scope, v.timerAssumptions, r⟩
-  unless ← runAll solver (opts.jobs * cubeChunk) (builds ++ searches) do return none
+  unless ← runAll solver ⟨opts.jobs.1 * cubeChunk, Nat.mul_pos opts.jobs.2 (by decide)⟩ (builds ++ searches) do return none
   let mut verdicts : Array (String × Target × Verdict × List (LineField × Json)) := #[]
   for ⟨_, job⟩ in jobs do
     let common := (.service, Json.str job.service) :: targetFields c.spec job.service job.target
