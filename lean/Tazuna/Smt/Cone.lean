@@ -44,11 +44,6 @@ def SymInput.LiveJ (P : List AnySite) (inp : SymInput L v shs n) (a : Step.Acc v
   ∀ i ns, eventDecl v = some i → inp.evs P i = some ns →
     Step.LiveOk i (· ∈ ns) (v.liveSites i (fun k => ns.contains k) inp.isClock) a
 
-def SymInput.queues (P : List AnySite) (inp : SymInput L v shs n) (s : SiteId) : Bool :=
-  match inp.live P with
-  | some l => decide (s ∈ l)
-  | none => true
-
 end
 
 section

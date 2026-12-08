@@ -258,33 +258,6 @@ def Ty.rejectable : Ty → Bool
   | .adt i _ _ => i == PreludeTy.nil.index || i == PreludeTy.never.index || decide (UserDecl i)
   | _ => false
 
-mutual
-def Ty.default? : (t : Ty) → Option t.den0
-  | .int | .span => Option.some (0 : Int)
-  | .bool => Option.some true
-  | .str => Option.some (default : Str)
-  | .list _ | .bag _ => Option.some []
-  | .tuple ts => Ty.defaults? ts
-  | .fn _ r => (Ty.default? r).map fun d _ => d
-  | .adt _ _ vs => Ty.defaultAlt? vs
-  | .param _ => Option.some ()
-  | .table _ _ => Option.some ⟨[], .nil⟩
-  | .point _ => Option.some (0 : Int)
-  | .id => Option.some (IdV.fresh 0 default)
-  | .dsl k _ => by cases k <;> first | exact Option.some (0 : Nat) | exact Option.some ()
-def Ty.defaults? : (ts : List Ty) → Option (Ty.semsWith Dsl.base ts).1
-  | [] => Option.some ()
-  | t :: ts => do pure (← Ty.default? t, ← Ty.defaults? ts)
-def Ty.defaultAlt? : (vs : List (Alt Ty)) → Option (Ty.semAltsWith Dsl.base vs).1
-  | [] => Option.none
-  | ⟨_, fs⟩ :: vs => match Ty.defaultFields? fs with
-    | Option.some x => Option.some (.inl x)
-    | Option.none => (Ty.defaultAlt? vs).map .inr
-def Ty.defaultFields? : (ts : List (Field Ty)) → Option (Ty.semFieldsWith Dsl.base ts).1
-  | [] => Option.some ()
-  | ⟨_, t⟩ :: ts => do pure (← Ty.default? t, ← Ty.defaultFields? ts)
-end
-
 def collectionFields : Ty → List String
   | .adt _ _ vs => vs.flatMap fun a => ((labelKeys a.labels).zip a.tys).filterMap fun (key, f) => match f with
     | .table .. | .bag _ | .list _ => some key

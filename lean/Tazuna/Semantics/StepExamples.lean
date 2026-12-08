@@ -48,7 +48,6 @@ private def timerE {Γ : List Ty} {st : Ty} (d : Expr [] Γ (.point .ms)) (x : E
 
 private def someE {Γ : List Ty} {t : Ty} (x : Expr [] Γ t) : Expr [] Γ (Ty.option t) :=
   .ctor (vs := [⟨"Some", [⟨none, t⟩]⟩, ⟨"None", []⟩]) ⟨0, by simp⟩ (.cons x .nil)
-private def noneE {Γ : List Ty} {t : Ty} : Expr [] Γ (Ty.option t) := .ctor (vs := [⟨"Some", [⟨none, t⟩]⟩, ⟨"None", []⟩]) ⟨1, by simp⟩ .nil
 private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr [] [] t) (ht : t.isData = true := by rfl) :
     Expr [] Γ (.dsl .closure [t]) :=
   .close ⟨⟨"examples", n⟩, "", ""⟩ .nil rfl rfl ht body

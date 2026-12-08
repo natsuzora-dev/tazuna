@@ -233,8 +233,6 @@ def clockFireSvc : ServiceV := { writeSvcOf dueM with name := "k", cascade := 2 
 
 def dueSites : List AnySite := Tazuna.Ir.ExprAt.sites .nil (startEffectOf dueT)
 
-def clockShapes : List (PendingShape clockFireSvc.event) := shapes clockFireSvc
-
 def clockFireScript (slots : Nat) : Except String Script :=
   let w := stateWidth clockFireSvc
   boundScript (svcLayout (writeSvcOf dueM) slots) dueSites clockFireSvc fun _ => pure (.clock (.var w) (some ⟨⟨0, by decide⟩, .var (w + 1)⟩))
@@ -366,8 +364,6 @@ def cascSvc (cascade : Int) : ServiceV :=
   { writeSvc with name := "c", declarations := [.command { twiceC with name := "put" }], reactions := [⟨"once", .closed onceE⟩],
                   cascade := cascade }
 
-def cascShapes (cascade : Int) : List (PendingShape (cascSvc cascade).event) := shapes (cascSvc cascade)
-
 def cascSites : List AnySite := writeSites ++ [onceSite.any]
 
 def onceKey : OwnKey := .command .int "put" .str .int .str ⟨⟨⟨"m.f24", 1⟩, "", ""⟩, []⟩
@@ -394,8 +390,6 @@ def tickM : MachineV recordsT .int := { dueM with name := "tick", effect := .clo
 def tickSvc (cascade : Int) : ServiceV := { cascSvc cascade with name := "tk", machines := [tickM], reactions := [] }
 
 def tickSites (cascade : Int) : List AnySite := reachSites (tickSvc cascade)
-
-def tickShapes (cascade : Int) : List (PendingShape (tickSvc cascade).event) := shapes (tickSvc cascade)
 
 def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
   let w := stateWidth (tickSvc cascade)
