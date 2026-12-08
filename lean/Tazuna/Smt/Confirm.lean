@@ -4,13 +4,13 @@ namespace Tazuna.Smt
 
 /-- `k` strings in increasing order strictly between `lo` and `hi` (none: no bound); none where fewer exist. Between
 `s` and `s ++ "\u{0}"` there is none, so the order of strings is not dense; `fuel` bounds the recursion, which drops a
-character of `hi` each time. -/
+character of `hi` each time. With no `hi` one step is enough, so the strings after every literal never depend on it. -/
 def between : Nat → Option (List Char) → Option (List Char) → Nat → Option (List (List Char))
   | _, _, _, 0 => some []
+  | _, some lo, none, k => some ((List.range k).map fun j => lo ++ List.replicate (j + 1) 'z')
   | 0, _, _, _ => none
   | fuel + 1, none, hi, k + 1 =>
     if hi == some [] then none else (between fuel (some []) hi k).map ([] :: ·)
-  | _, some lo, none, k => some ((List.range k).map fun j => lo ++ List.replicate (j + 1) 'z')
   | fuel + 1, some lo, some hi, k =>
     if lo.isPrefixOf hi then
       match hi.drop lo.length with
@@ -21,6 +21,8 @@ def between : Nat → Option (List Char) → Option (List Char) → Nat → Opti
         else (between fuel (some []) (some rs) k).map (·.map fun x => lo ++ '\x00' :: x)
     else if lo < hi then some ((List.range k).map fun j => lo ++ List.replicate (j + 1) 'z')
     else none
+
+#guard between 1 none none 3 = some [[], ['z'], ['z', 'z']]
 
 /-- A string for each code, in the codes' order, each literal's code its literal: the codes between two literals'
 codes get strings between the literals where there are enough, the others strings after every string given. -/
