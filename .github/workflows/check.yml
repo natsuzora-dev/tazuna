@@ -88,7 +88,7 @@ jobs:
               { cat "$RUNNER_TEMP/shop/$1.jsonl"; echo "$1.patch should fail $3 traces, each matching $2"; exit 1; }
           }
           broken kept-charge 'inputs/payments/pairs/' 3
-          broken last-units 'inputs/inventory/pairs/command restock+product then event orders.order OrderPlaced.jsonl' 1
+          broken last-units 'inputs/inventory/pairs/command restock+product then event orders.order OrderOpened.jsonl' 1
           ../../../scripts/check-quotes ../README.md "$RUNNER_TEMP"/shop/*.jsonl
 
   # A user resolves the package with any Gleam, OTP and dependencies in the ranges the README and gleam/gleam.toml
