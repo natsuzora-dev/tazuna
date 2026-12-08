@@ -220,9 +220,6 @@ def writeTrace (dir file : String) (tr : TraceFile) : IO Unit :=
 def unwriteTrace (dir file : String) : IO Unit :=
   ((Dir.Tree.testInputs dir).at file).remove
 
-def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
-  unwriteTrace dir (traceFile service t)
-
 /-- explore's line on a target: met with the trace builder's answer its trace theorem reads, unmet with the facts its
 theorem turns into a claim about every run explore covered, or inconclusive with neither. -/
 inductive TargetLine {β α : Type} (build : β → Except String α) (Unmet : Prop) where
@@ -266,7 +263,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
     let some (_, proveds) := p.services.find? (·.1 == v.name) | continue
     let kept := proveds.filter fun pr => opts.keeps v.name pr.target none
     for pr in kept do
-      if pr.target.route pr.verdict == .prove then unwriteTarget dir v.name pr.target
+      if pr.target.route pr.verdict == .prove then unwriteTrace dir (traceFile v.name pr.target)
     let taken := kept.filter fun pr => pr.target.route pr.verdict != .prove
     if taken.isEmpty then continue
     let sc := cm.scope v sv.mem

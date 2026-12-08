@@ -112,8 +112,6 @@ inductive Item (α : Type) where
   | ready (r : Report)
   /-- A question to ask; `target` is none for a kind's bound question, which `--only` never leaves out. -/
   | ask (service : String) (target : Option Target) (a : α)
-  /-- `--only` left out the question about `target` at input kind `index`. -/
-  | skipped (service : String) (index : Nat) (target : Target)
 
 @[reducible] def Target.Objects : Target → Type
   | .response _ => Nat
@@ -147,17 +145,6 @@ def Options.keepsAt (o : Options) (service : String) (t : Target) (K : InputKind
 
 section
 variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
-
-def initReports (targets : List Target) : List Report :=
-  let s := Step.State.init v
-  let broken := Step.broken (rulesAt v.invariants s.records)
-  targets.filterMap fun g => match g with
-    | .fault (.invariant none r) =>
-      if broken.contains r then
-        let st := (stateWire s).run' {}
-        some (.initial v.name r (some [(.state, st.toJson), (.rules, rulesJson broken)]))
-      else some (.initial v.name r none)
-    | _ => none
 
 def lineAnswerOf (sat : List (Nat × Val) → Except String LineAnswer) : Smt.Answer → Except String LineAnswer
   | .unsat => .ok .unsat
@@ -217,9 +204,6 @@ def answerReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shap
         | none => .ok (.model fields)
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {name} does not decode"
-
-def boundReport (report : LineAnswer → Report) : Smt.Answer → Except String Report :=
-  reportOf report fun _ => .ok (.model [])
 
 def respReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (k : Nat) (here : InputStep) (inp : SymInput L v (shapes v) senv.nT) :
@@ -315,21 +299,18 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
       if ra.keeps then
         let (bq, tq) := ra.qs.1
         items := items ++ [.ask v.name (some g) ⟨ra.name "bound", bq.script,
-            boundReport (.kind v.name k step (.responseBounds rk.resp.name))⟩,
+            reportOf (.kind v.name k step (.responseBounds rk.resp.name)) fun _ => .ok (.model [])⟩,
           .ask v.name (some g) ⟨ra.name "response", tq.script,
             respReport c v (c.checked v sv.mem) L sv.senv sv.callerData rk.resp k step ra.inp⟩]
-      else items := items ++ [.skipped v.name k g]
     do
       let qs := ka.qs.1.2
       let kept := qs.filter fun q => match q.target with
         | some g => ka.keeps (.fault g)
         | none => true
-      items := items ++ kept.map (fun q =>
+      items := items ++ kept.map fun q =>
           if q.goalFalse then .ready (.kind v.name k step (.ofTarget q.target) .unsat)
           else .ask v.name (q.target.map .fault) ⟨ka.name q.target, q.script,
-            answerReport c v (c.checked v sv.mem) L sv.senv sv.callerData k step q⟩) ++
-        (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some (.fault g)).map
-          (.skipped v.name k)
+            answerReport c v (c.checked v sv.mem) L sv.senv sv.callerData k step q⟩
   let named : List FaultTarget := kinds.foldl (fun acc ka =>
     ka.qs.1.1.foldl (fun acc g => if acc.contains g then acc else acc ++ [g]) acc) []
   let declared := faultTargetsOf v
@@ -337,7 +318,15 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
   let targets : List Aimed := behaviors.map (⟨.behavior ·, ()⟩) ++ faults.map (⟨.fault ·, ()⟩) ++
     v.responses.zipIdx.map (fun (r, j) => ⟨.response r.name, j⟩) ++
     (inputPairs v).map fun (a, b) => ⟨.pair a b, ()⟩
-  let init := (initReports v (targets.map (·.target))).filter fun r => r.target?.all (only · (some "initial"))
+  let s0 := Step.State.init v
+  let broken := Step.broken (rulesAt v.invariants s0.records)
+  let init := targets.filterMap fun a => match a.target with
+    | .fault (.invariant none r) =>
+      if !only a.target (some "initial") then none
+      else if broken.contains r then
+        some (.initial v.name r (some [(.state, ((stateWire s0).run' {}).toJson), (.rules, rulesJson broken)]))
+      else some (.initial v.name r none)
+    | _ => none
   return {
     targets
     items := init.map .ready ++ if initHolds then items else []
@@ -739,10 +728,6 @@ structure Proven where
   rests : List (String × Target × Kind × List (LineField × Json))
   inputs : List String
 
-def Report.status? : Report → Option Status
-  | .kind _ _ _ _ a => some a.status
-  | .initial .. => none
-
 /-- The part of the answer cache's key that names the program: the IR's printed text, which no two programs share, so
 two programs never share a cached answer. -/
 def programKey (ir : Trace.Wire) : { s : String // ∀ {j j' : Trace.Wire} {p p' : Surface.Program},
@@ -763,7 +748,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let asks : Item (Obligation (Except String Report)) → Bool
       | .ready r => r.target?.isSome
       | .ask _ t _ => t.isSome
-      | .skipped .. => false
     let judged (s : String) (t : Target) : Bool := match t with
       | .pair .. => explores && opts.keeps s t none
       | _ => opts.keeps s t none
@@ -801,7 +785,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     for it in sc.items do
       match it with
       | .ready r => placed := placed.push (.ready r)
-      | .skipped s k g => placed := placed.push (.skipped s k g)
       | .ask s g o =>
         if names.contains o.name then return ← stop s!"two questions are named {o.name}"
         names := names.insert o.name
@@ -814,7 +797,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
   for p in placed do
     match p with
     | .ready r => reports := reports ++ [r]
-    | .skipped .. => pure ()
     | .ask _ _ (n, r) =>
       match ← r.get with
       | some (.ok r) =>
@@ -834,7 +816,9 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         if (scopes.find? (·.1.v.name == s)).any (·.2.bare) then some (s, step.text) else none
       | _ => none) then
     return ← stop s!"service {s}, {at_}: a step left the bounds of a layout with no collection"
-  let ans (n : List String) : Option Status := (answered[n]?).bind Report.status?
+  let ans (n : List String) : Option Status := match answered[n]? with
+    | some (.kind _ _ _ _ a) => some a.status
+    | some (.initial ..) | none => none
   let mut undecided := 0
   let mut rests : Array (String × Target × Kind × List (LineField × Json)) := #[]
   let mut judged :

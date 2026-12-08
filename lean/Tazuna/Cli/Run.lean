@@ -145,9 +145,6 @@ def writtenFields {r : Ty} (b : BoundsV r) : List (LineField × Json) :=
       | .instances m _ _ => (.machine, Json.str m)
       | col => (.field, Json.arr (col.reads.toList.map Json.str).toArray)), (.atMost, Lean.toJson c.atMostNat)]).toArray)])]
 
-def runScope (left fits : Bool) (scope : List (LineField × Json)) : Option (List (LineField × Json)) :=
-  if left || !fits then some scope else none
-
 structure Options where
   model : Option String := none
   only : Option String := none
