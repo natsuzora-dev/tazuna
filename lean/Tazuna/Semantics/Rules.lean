@@ -728,6 +728,15 @@ def ExternalV.findings (x : ExternalV) : ExternalFindings :=
     (Finding.of .tableKey s!"{x.name}.{d.name}: its types hold a table whose key is no plain value; {tableKeyAdvice}")
   { wireNames, wireTypes, rejections, tableKeys }
 
+/-- A type as a message names it: a custom type by its name with its module, and its arguments. -/
+def tyIn (T : List TypeDecl) (t : Ty) : String :=
+  match t.textBy fun i => T[i]?.map (·.name) with
+  | some text => text
+  | none => "a type that names a custom type check did not load"
+
+/-- A handle's types as a message names them, in the order its DSL type takes them, leaving out the owner and reach. -/
+def typesIn (T : List TypeDecl) (ts : List Ty) : String := ", ".intercalate (ts.map (tyIn T))
+
 structure SpecFindings where
   tagLabels : List Finding
   topNames : List Finding
@@ -756,7 +765,7 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List (String × Ha
       s.externals.flatMap fun x => x.declarations.map fun d => (x.name, d.key)
   let sharedOwners := (entries.zipIdx.filterMap fun ((o, key), k) =>
     match (entries.take k).find? fun (o', key') => o' != o && key.same key' with
-    | some (o', _) => some (Finding.of .owner s!"{o'} and {o} both declare the {key.kind.text} {key.name} with these types; a handle's kind, name and types name it across the whole spec, so rename one")
+    | some (o', _) => some (Finding.of .owner s!"{o'} and {o} both declare the {key.kind.text} {key.name} with the types {typesIn T key.types}; a handle's kind, name and types name it across the whole spec, so rename one")
     | none => none)
   let perService := s.services.flatMap fun v => v.findings.all
   let perExternal := s.externals.flatMap (·.findings.all)
@@ -764,10 +773,10 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List (String × Ha
     | none => some (Finding.of .handleName s!"{g}: a {h.kind.text} handle's name is no string literal; write it as one, so check can see which request it names")
     | some n =>
       if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d then none
-      else some (Finding.of .unknownHandle s!"{g}: no external declares the {h.kind.text} {n} with these types; add it to an external's declares")
+      else some (Finding.of .unknownHandle s!"{g}: no external declares the {h.kind.text} {n} with the types {typesIn T h.types}; add it to an external's declares")
   let unlistedSends := s.services.flatMap fun v => (sent v).filterMap fun h => match h.name with
     | some n => if v.lists h then none else
-      some (Finding.of .unknownHandle s!"{v.name} sends the {h.kind.text} {n}, which it does not declare with these types; add it to {v.name}'s declares")
+      some (Finding.of .unknownHandle s!"{v.name} sends the {h.kind.text} {n}, which it does not declare with the types {typesIn T h.types}; add it to {v.name}'s declares")
     | none => none
   let capturedKeys := (dataSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).plainKeys then none else
     some (Finding.of .tableKey s!"{site.site.global}: a function a structure value keeps captures a table whose key is no plain value; {tableKeyAdvice}")
@@ -909,12 +918,6 @@ def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List Finding :=
       v.commands.flatMap (fun c => twins s!"{v.name}.{c.name}" "accepts rule" (RuleV.names c.accepts) ++
         twins s!"{v.name}.{c.name}" "ensures rule" (RuleV.names c.ensures)) ++
       v.queries.flatMap fun q => twins s!"{v.name}.{q.name}" "accepts rule" (RuleV.names q.accepts)
-
-/-- A type as a message names it: a custom type by its name with its module, and its arguments. -/
-def tyIn (T : List TypeDecl) (t : Ty) : String :=
-  match t.textBy fun i => T[i]?.map (·.name) with
-  | some text => text
-  | none => "a type that names a custom type check did not load"
 
 /-- The owner type of each external is a custom type of the spec's own that names no other owner, and every source,
 external command and external query handle carries the owner type of the service or external that declares a handle

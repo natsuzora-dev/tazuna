@@ -1,2 +1,2 @@
-{"kind":"Illegal.unknownHandle","message":"m.ping: no external declares the external command ping with these types; add it to an external's declares"}
-{"kind":"Illegal.unknownHandle","message":"mail sends the command bump, which it does not declare with these types; add it to mail's declares"}
+{"kind":"Illegal.unknownHandle","message":"m.ping: no external declares the external command ping with the types Int, Nil, Nil; add it to an external's declares"}
+{"kind":"Illegal.unknownHandle","message":"mail sends the command bump, which it does not declare with the types m.Records, m.Event, m.Caller, Int, tazuna.Never; add it to mail's declares"}

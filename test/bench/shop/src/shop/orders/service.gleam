@@ -33,7 +33,7 @@ pub type Event {
     lines: Bag(Line),
     total: Int,
   )
-  OrderCancelled(order: Id, reason: String)
+  Dropped(order: Id, reason: String)
   StockNews(reservation: Reservation)
   PaymentNews(outcome: PaymentOutcome)
   DeliveryNews(delivery: Delivery)
@@ -108,7 +108,7 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
           ),
         ),
       )
-    OrderCancelled(order, _reason) -> set_status(records, order, Cancelled)
+    Dropped(order, _reason) -> set_status(records, order, Cancelled)
     StockNews(inventory.Reserved(order)) ->
       advance(records, order, AwaitingStock, AwaitingPayment)
     StockNews(inventory.Unavailable(..)) -> records
@@ -237,7 +237,7 @@ pub fn cancel_order() -> tazuna.Command(
         tazuna.Outside(Staff) -> "cancelled by staff"
         _ -> "cancelled by customer"
       }
-      Ok([OrderCancelled(ctx.input, reason)])
+      Ok([Dropped(ctx.input, reason)])
     },
     ensures: [
       tazuna.rule(
@@ -286,7 +286,7 @@ pub fn cancel_for() -> tazuna.Command(
         or: UnknownOrder,
       )
       use <- tazuna.require(open(order.status), or: TooLate)
-      Ok([OrderCancelled(ctx.input.order, ctx.input.reason)])
+      Ok([Dropped(ctx.input.order, ctx.input.reason)])
     },
     ensures: [],
   )
@@ -387,7 +387,7 @@ fn follow_up() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(name: "follow up", react: fn(ctx, event) {
     case event {
       Placed(order:, ..) -> mail_for(ctx.records, order, "received")
-      OrderCancelled(order:, ..) -> mail_for(ctx.records, order, "cancelled")
+      Dropped(order:, ..) -> mail_for(ctx.records, order, "cancelled")
       StockNews(inventory.Unavailable(order, _missing)) -> [
         tazuna.send_command(
           command: cancel_for(),
@@ -470,8 +470,7 @@ fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> tazuna.Response(
       case trigger, event {
         Placed(order:, ..), PaymentNews(payments.ChargeCaptured(paid, _)) ->
           paid == order
-        Placed(order:, ..), OrderCancelled(order: cancelled, ..) ->
-          cancelled == order
+        Placed(order:, ..), Dropped(order: cancelled, ..) -> cancelled == order
         _, _ -> False
       }
     },
