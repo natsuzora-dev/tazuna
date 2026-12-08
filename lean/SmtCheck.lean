@@ -3,9 +3,6 @@ import SmtCheck.Sizes
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
--- smt-check is a developer tool, no part of the engine: its fake solvers and answer caches live in temporary directories.
-set_option linter.tazuna.oneWriter false
-
 /-- Runs `f` in a fresh temporary directory as the working directory, so `Dir.Target.build` lies inside it. -/
 def inTempDir {α : Type} (f : System.FilePath → IO α) : IO α := IO.FS.withTempDir fun dir => do
   let cwd ← IO.currentDir

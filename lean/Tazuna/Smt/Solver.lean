@@ -53,7 +53,7 @@ def Solver.find (tally : IO.Ref Tally) : IO Solver := do
 /-- Runs z3 with `args` under the safety net: none where it ran past `timeoutMs`, or another question did, and was
 killed; else its exit code and what it printed. -/
 def Solver.runNetted (s : Solver) (args : Array String) : IO (Option (UInt32 × Except IO.Error String)) := do
-  let child ← IO.Process.spawn { cmd := s.path, args, stdin := .null, stdout := .piped, stderr := .null }
+  let child ← Dir.spawn s.path args
   let out ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
   let deadline := (← IO.monoMsNow) + s.timeoutMs
   while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.overran.get) do

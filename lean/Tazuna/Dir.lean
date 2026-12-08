@@ -1,9 +1,9 @@
 import Tazuna.Linter
 
 /-! The engine's only writer: every file it creates, overwrites or deletes is a `Place` under one of its write targets,
-and the `oneWriter` linter flags any other reference to a function that changes the file system. No name under a
-target's root is followed as a symbolic link: each operation refuses a place one of whose names below the root is a
-link, so a link inside a target never takes a write or a delete outside it. -/
+and the `oneWriter` linter flags any other reference to a function that changes the file system or starts a process. No
+name under a target's root is followed as a symbolic link: each operation refuses a place one of whose names below the
+root is a link, so a link inside a target never takes a write or a delete outside it. -/
 
 namespace Tazuna.Dir
 
@@ -56,7 +56,6 @@ def Place.guard (p : Place) : IO Unit := do
         throw (.userError s!"{at_} is a symbolic link: tazuna creates, overwrites and deletes no file through one")
     | .error _ => return
 
-set_option linter.tazuna.oneWriter false in
 /-- Creates a file holding `text` at the first `name k`, for k = 0, 1, …, that no file holds yet: the exclusive create
 never follows a link there. -/
 private def claim (name : Nat → System.FilePath) (text : String) : IO System.FilePath := do
@@ -67,7 +66,6 @@ private def claim (name : Nat → System.FilePath) (text : String) : IO System.F
     if claimed then return file
   throw (.userError s!"no free file name like {name 0}")
 
-set_option linter.tazuna.oneWriter false in
 /-- Writes `text` to `p` whole: to a part file no other writer names, then renamed over `p`, so a killed or concurrent
 run never leaves part of a file for the next run to read. -/
 def Place.write (p : Place) (text : String) : IO Unit := do
@@ -77,7 +75,6 @@ def Place.write (p : Place) (text : String) : IO Unit := do
   let pid ← IO.Process.getPID
   IO.FS.rename (← claim (fun k => s!"{file}.{pid}-{k}.part") text) file
 
-set_option linter.tazuna.oneWriter false in
 /-- Runs `f` on a new file in the directory `p` that holds `text`, its name ending in `suffix`, and deletes it after. -/
 def Place.scratch {α : Type} (p : Place) (suffix text : String) (f : System.FilePath → IO α) : IO α := do
   p.guard
@@ -86,12 +83,10 @@ def Place.scratch {α : Type} (p : Place) (suffix text : String) (f : System.Fil
   let file ← claim (fun k => p.path / s!"{pid}-{k}{suffix}") text
   try f file finally IO.FS.removeFile file
 
-set_option linter.tazuna.oneWriter false in
 def Place.remove (p : Place) : IO Unit := do
   p.guard
   if (← p.path.symlinkMetadata.toBaseIO) matches .ok _ then IO.FS.removeFile p.path
 
-set_option linter.tazuna.oneWriter false in
 /-- Removes the `.jsonl` files under `p` and the directories that leaves empty. A symbolic link below it is an entry of
 its own and never followed, as `rm -r` does. -/
 def Place.clear (p : Place) : IO Unit := do
@@ -113,5 +108,11 @@ def Place.clear (p : Place) : IO Unit := do
         else if type != .symlink && e.path.extension == some "jsonl" then IO.FS.removeFile e.path
   for d in found do
     if d != root && (← d.readDir).isEmpty then IO.FS.removeDir d
+
+/-- Starts `cmd` with no input, its standard output piped to the engine and its standard error dropped, so the engine
+hands it no file to write. The engine starts only z3, on a script that names no output file. -/
+def spawn (cmd : String) (args : Array String) :
+    IO (IO.Process.Child { stdin := .null, stdout := .piped, stderr := .null }) :=
+  IO.Process.spawn { cmd, args, stdin := .null, stdout := .piped, stderr := .null }
 
 end Tazuna.Dir

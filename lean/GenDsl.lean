@@ -253,8 +253,6 @@ def linesSurface : Except String String :=
     | .ok l => pure (l.1.print ++ "\n")
     | .error m => throw s!"explain {k.name}: {m}"
 
--- gen-dsl is a developer tool, no part of the engine: it rewrites the repository's generated files.
-set_option linter.tazuna.oneWriter false in
 def main (args : List String) : IO UInt32 := do
   let parsed : Option (Bool × String) := match args with
     | ["--write", root] => some (true, root)
