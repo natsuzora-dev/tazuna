@@ -575,6 +575,11 @@ structure ResponseV.Self (x : ResponseV r e) : Prop where
   then_ : Fun.Rel R x.then_ x.then_
   deadline : Fun.Rel R x.deadline x.deadline
 
+/-- A command's or query's parts each relate to themselves. An external's declarations ask nothing, an external query's
+`holds` included: no step runs a declaration's `holds`. The `holds` a step reads is a pending request's, which the
+request took from the query's handle value, and `Dsl.relV` relates that value's `holds` (its `.externalQuery` case),
+which `RequestV.Rel` then keeps related in the pending entry. A declaration itself is read only for its name, owner and
+types (`Declares`, `RequestV.ownerIn_rel`). -/
 def DeclaredV.Self {r e c : Ty} : DeclaredV r e c → Prop
   | .command x => x.Self R
   | .query x => x.Self R
