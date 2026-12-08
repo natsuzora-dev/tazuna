@@ -25,22 +25,29 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
-    tazuna.scope(
-      service: counter(),
-      bounds: tazuna.bounds(at_most: 1, except: []),
-      explore: tazuna.explore(
-        depth: 3,
-        states: 100,
-        items_at_most: 1,
-        waits: [duration.milliseconds(5)],
-        values: [
-          tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
-        ],
+  tazuna.model(
+    resource_limit: 50_000_000,
+    tries: 100_000,
+    budgets: [tazuna.undecided(at_most: 4)],
+    scopes: [
+      tazuna.scope(
+        service: counter(),
+        bounds: tazuna.bounds(at_most: 1, except: []),
+        explore: tazuna.explore(
+          depth: 3,
+          states: 100,
+          items_at_most: 1,
+          waits: [duration.milliseconds(5)],
+          values: [
+            tazuna.values(of: tazuna.command_input(add()), try: [
+              tazuna.ints([1]),
+            ]),
+          ],
+        ),
+        search: tazuna.search(steps: 3),
       ),
-      search: tazuna.search(steps: 3),
-    ),
-  ])
+    ],
+  )
 }
 
 fn counter() -> tazuna.Service(Records) {

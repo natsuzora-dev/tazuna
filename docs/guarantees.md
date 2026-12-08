@@ -108,6 +108,7 @@ A field's boundaries are the values on both sides of each literal the kind's rul
 The model's values are those its value set lists for the kind, for every field of their type, such as a SKU or a quantity no rule names.
 A field that takes neither tries no value, so `explore` tries no input that holds it, and the `coverage` lists the field under `untried`.
 A run through such an input may reach or break any target, so wherever `untried` lists a field, `explore` judges no target of the service unreached or not violated and prints `Explore.inconclusive` instead.
+The line exits 2 and counts toward the `undecided` budget, as an `Undecided` line does: the run leaves a target it was asked about with no verdict, and values in the model can close the gap.
 An id field takes the ids the state holds, the outside ids the spec names, and the kind's `outside_ids`.
 Wherever a time enters a step, `explore` tries the instants the state holds, each moved by every length of time the spec writes, with the millisecond before and after.
 As far as a step only compares a time with those moved instants, these tries cover every time for one step, as the regions of a timed automaton do (Alur and Dill, 1994).

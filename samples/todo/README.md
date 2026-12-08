@@ -87,7 +87,7 @@ The search stops at the `depth` of `explore`, six inputs:
 ```
 
 `uncoveredTimes` lists `keptTimes`, because the records keep each reminder's time for later steps to compare.
-So where `explore` finds no run, it prints `Explore.inconclusive`, which judges nothing, and the target keeps its `prove` verdict.
+So where `explore` finds no run, it prints `Explore.inconclusive`, which judges nothing and exits 2, and the target keeps its `prove` verdict.
 [Limits](../../docs/guarantees.md#limits) says why.
 
 `explore` writes one trace for each class of output it reaches to `inputs/todo/`:

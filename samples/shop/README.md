@@ -105,7 +105,7 @@ Inventory and payments hold no instant, so a clock line never changes their stat
 Payments ignores `OrderPlaced`, so that event never changes its state either.
 
 Orders keeps each payment deadline to later steps, so its scope lists `keptTimes`.
-Its targets and pairs that `explore` finds no run of read `Explore.inconclusive`, which judges nothing, and a target keeps its `prove` verdict.
+Its targets and pairs that `explore` finds no run of read `Explore.inconclusive`, which judges nothing and exits 2, and a target keeps its `prove` verdict.
 
 ## Verify the implementation
 

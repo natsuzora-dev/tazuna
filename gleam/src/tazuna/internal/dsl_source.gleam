@@ -583,7 +583,7 @@ pub fn transitions(at_most _at_most: Int) -> Budget {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A budget: at most this many Undecided lines in the run.
+/// A budget: at most this many Undecided and Explore.inconclusive lines in the run: lines that leave a question the run asked with no verdict.
 pub fn undecided(at_most _at_most: Int) -> Budget {
   panic as \"tazuna's built-ins run only in the engine\"
 }

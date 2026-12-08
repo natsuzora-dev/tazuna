@@ -120,9 +120,10 @@ inductive Tazuna.ExploreKind : Type
   | pairUnreached
   /-- explore found no run that reaches or breaks the target, but judges nothing of it: the service computes with times
   in ways its tries are not shown to cover (the coverage's `uncoveredTimes`), or an input field takes no value or no
-  outside id explore tries (the coverage's `untried`), so a run it never tried may reach or break it. The target's
-  verdict is what another stage says of it: search's line where it goes on there, else prove's; only a pair of input kinds,
-  which no other stage judges, ends with this kind. -/
+  outside id explore tries (the coverage's `untried`), so a run it never tried may reach or break it. A target the run
+  was asked about is left with no verdict where the model can close the gap, as with an `Undecided` line: the line keeps
+  the command undecided and counts toward the `undecided` budget. Where search goes on, its line gives the target's
+  verdict; only a pair of input kinds, which no other stage judges, ends with this kind. -/
   | inconclusive
   /-- What explore covered of the service. Every other line explore prints for the service rests on this coverage. -/
   | coverage
@@ -389,8 +390,9 @@ def exit : Kind → Exit
   | search .reached | search .unreached | search .notViolated => .ok
   | search .violated => .violation
   | explore .reached | explore .unreached | explore .notViolated | explore .pairReached | explore .pairUnreached
-  | explore .inconclusive | explore .coverage => .ok
+  | explore .coverage => .ok
   | explore .violated => .violation
+  | explore .inconclusive => .undecided
   | undecided _ => .undecided
   | budgetWithin => .ok
   | budgetOver => .violation

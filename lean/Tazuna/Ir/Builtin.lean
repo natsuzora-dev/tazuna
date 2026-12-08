@@ -490,7 +490,7 @@ def sig : Prim → PrimSig :=
   | .budgetTransitions =>
     ⟨"transitions", "A budget: at most this many transitions `explore` runs and checks, over every service together. A transition is one run of a step from a state on an input.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .budgetUndecided =>
-    ⟨"undecided", "A budget: at most this many Undecided lines in the run.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
+    ⟨"undecided", "A budget: at most this many Undecided and Explore.inconclusive lines in the run: lines that leave a question the run asked with no verdict.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .bound =>
     { name := "bound",
       doc := "At most `at_most` items in the collection `of` at any time, in place of the `at_most` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.",
