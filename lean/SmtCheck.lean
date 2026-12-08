@@ -496,6 +496,14 @@ def directCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
     | a => IO.println s!"smt-check: direct key, {what}: {repr a}"; ok := false
   return ok
 
+/-- On Windows a deleted file keeps its name while another process still holds it, so a script's name is never reused,
+even after the script before it was deleted. -/
+def scratchCheck : IO Bool := inTempDir fun _ => do
+  let first ← (build / "scripts").scratch ".smt2" "" pure
+  let second ← (build / "scripts").scratch ".smt2" "" pure
+  if first == second then IO.println s!"smt-check: scratch name {first} was used twice"; return false
+  return true
+
 def familyQuestions : Except String (List (String × TypedScript)) := do
   let v := evMSvc
   let L := svcLayout v 3
@@ -575,7 +583,7 @@ def falseCheck (solver : Solver) : IO Bool := do
 
 def checks : List (Solver → IO Bool) :=
   [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck,
-   fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck]
+   fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck, fun _ => scratchCheck]
 
 /-- The answers are promised for one Z3 release, so a z3 that prints another version is never run. -/
 def versionCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do

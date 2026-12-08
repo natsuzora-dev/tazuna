@@ -56,15 +56,15 @@ def Place.guard (p : Place) : IO Unit := do
         throw (.userError s!"{at_} is a symbolic link: tazuna creates, overwrites and deletes no file through one")
     | .error _ => return
 
-/-- Creates a file holding `text` at the first `name k`, for k = 0, 1, …, that no file holds yet: the exclusive create
-never follows a link there. -/
-private def claim (name : Nat → System.FilePath) (text : String) : IO System.FilePath := do
-  for k in List.range 1024 do
-    let file := name k
-    let claimed ← try IO.FS.withFile file .writeNew (·.putStr text); pure true
-      catch | .alreadyExists .. => pure false | e => throw e
-    if claimed then return file
-  throw (.userError s!"no free file name like {name 0}")
+/-- Creates a file holding `text` at `name r` for a fresh random `r`, by an exclusive create that never follows a link
+there. No name is used twice, by this process or another: on Windows a deleted file keeps its name while any process
+still holds it open, as a virus scanner may a file just written, and creating a file of that name then fails as
+permission denied. -/
+private def claim (name : String → System.FilePath) (text : String) : IO System.FilePath := do
+  let r := (← IO.getRandomBytes 8).foldl (fun s b => s ++ String.ofList ((Nat.toDigits 16 (b.toNat + 256)).drop 1)) ""
+  let file := name r
+  IO.FS.withFile file .writeNew (·.putStr text)
+  return file
 
 /-- Writes `text` to `p` whole: to a part file no other writer names, then renamed over `p`, so a killed or concurrent
 run never leaves part of a file for the next run to read. -/
@@ -72,15 +72,13 @@ def Place.write (p : Place) (text : String) : IO Unit := do
   p.guard
   let file := p.path
   if let some d := file.parent then IO.FS.createDirAll d
-  let pid ← IO.Process.getPID
-  IO.FS.rename (← claim (fun k => s!"{file}.{pid}-{k}.part") text) file
+  IO.FS.rename (← claim (fun r => s!"{file}.{r}.part") text) file
 
 /-- Runs `f` on a new file in the directory `p` that holds `text`, its name ending in `suffix`, and deletes it after. -/
 def Place.scratch {α : Type} (p : Place) (suffix text : String) (f : System.FilePath → IO α) : IO α := do
   p.guard
   IO.FS.createDirAll p.path
-  let pid ← IO.Process.getPID
-  let file ← claim (fun k => p.path / s!"{pid}-{k}{suffix}") text
+  let file ← claim (fun r => p.path / s!"{r}{suffix}") text
   try f file finally IO.FS.removeFile file
 
 def Place.remove (p : Place) : IO Unit := do
