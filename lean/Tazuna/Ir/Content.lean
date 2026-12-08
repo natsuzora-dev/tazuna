@@ -160,23 +160,33 @@ def inst (args : Array (ContentTerm Empty)) (c : Nat) : ContentTerm Empty → Co
   | .bind n body => .bind n (inst args (c + n) body)
   | .close s caps env body => .close s caps (env.map (inst args c)) body
 
-def reduce (fuel : Nat) : ContentTerm Empty → ContentTerm Empty
-  | .node .call (f :: args) =>
-    let args := args.attach.map fun ⟨a, ha⟩ =>
+/-- How deeply the reductions of one body may nest, `reduce`'s fuel. -/
+def depth : Nat := 10000
+
+/-- The term with every call of a lambda on all its arguments reduced, so a site's digest and label read what the site
+computes, not how helpers split it; none where they nest deeper than `fuel`. A spec has no recursion, so
+every term reduces, but higher-order helpers can make the reductions nest without bound in the spec's size. A term
+reduced only part of the way would give the site another digest, which orders sites and tells apart answer kinds, and
+another payload label, so the loader refuses with `Internal.engine` instead. -/
+def reduce (fuel : Nat) : ContentTerm Empty → Option (ContentTerm Empty)
+  | .node .call (f :: args) => do
+    let args ← args.attach.mapM fun ⟨a, ha⟩ =>
       have : sizeOf a < sizeOf (ContentTerm.node .call (f :: args)) := by
         have := List.sizeOf_lt_of_mem ha; simp; omega
       reduce fuel a
-    match reduce fuel f with
+    match ← reduce fuel f with
     | .node .lam [.bind n body] =>
-      if h : n == args.length && fuel > 0 then
-        have : fuel - 1 < fuel := by simp at h; omega
-        reduce (fuel - 1) (inst args.toArray 0 body)
-      else .node .call (.node .lam [.bind n body] :: args)
-    | f => .node .call (f :: args)
-  | .node h kids => .node h (kids.map (reduce fuel))
-  | .bind n body => .bind n (reduce fuel body)
-  | .close s caps env body => .close s caps (env.map (reduce fuel)) (reduce fuel body)
-  | t => t
+      if n == args.length then
+        if h : fuel > 0 then
+          have : fuel - 1 < fuel := by omega
+          reduce (fuel - 1) (inst args.toArray 0 body)
+        else none
+      else pure (.node .call (.node .lam [.bind n body] :: args))
+    | f => pure (.node .call (f :: args))
+  | .node h kids => return .node h (← kids.attach.mapM fun ⟨k, _⟩ => reduce fuel k)
+  | .bind n body => return .bind n (← reduce fuel body)
+  | .close s caps env body => return .close s caps (← env.attach.mapM fun ⟨e, _⟩ => reduce fuel e) (← reduce fuel body)
+  | t => pure t
 termination_by t => (fuel, t)
 
 def inline {R : Type} (defs : R → ContentTerm Empty) : ContentTerm R → ContentTerm Empty
@@ -231,18 +241,18 @@ def collect {R : Type} : ContentTerm R → List (SiteName × String × ContentTe
   | _ => []
 
 def info {R : Type} (full : R → ContentTerm Empty) :
-    SiteName × String × ContentTerm R × Option (ContentTerm R × List (ContentTerm R)) → SiteName × Info
-  | (s, caps, body, send) =>
-    let body := reduce 10000 (inline full body)
+    SiteName × String × ContentTerm R × Option (ContentTerm R × List (ContentTerm R)) → Option (SiteName × Info)
+  | (s, caps, body, send) => do
+    let body ← reduce depth (inline full body)
     match send with
-    | none => (s, { label := "", digest := Sha256.hex (text body s!"site {caps} ").toUTF8 })
+    | none => return (s, { label := "", digest := Sha256.hex (text body s!"site {caps} ").toUTF8 })
     | some (payload, env) =>
-      let payload := reduce 10000 (inline full payload)
-      let env := env.map fun e => reduce 10000 (inline full e)
+      let payload ← reduce depth (inline full payload)
+      let env ← env.mapM fun e => reduce depth (inline full e)
       let (parts, _) := ((payload :: env).mapM (renumber 0)).run []
       let label := match literals payload with
         | [] => "(_)"
         | ls => s!"({", ".intercalate ls})"
-      (s, { label, digest := Sha256.hex (text body (parts.foldl (fun o k => text k o) s!"send {caps} ")).toUTF8 })
+      return (s, { label, digest := Sha256.hex (text body (parts.foldl (fun o k => text k o) s!"send {caps} ")).toUTF8 })
 
 end Tazuna.Ir.Content

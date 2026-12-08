@@ -60,7 +60,10 @@ def internal (message : String) : CliM Unit := printLine (.internal .engine) [(.
 
 /-- The line that refuses an IR the engine cannot load. -/
 def invalidIrLine (e : Ir.Elab.LoadError) : Kind × List (LineField × Json) :=
-  (match e.cause with | .restricted k => .restricted k | .converterBug => .internal .invalidIr,
+  (match e.cause with
+    | .restricted k => .restricted k
+    | .converterBug => .internal .invalidIr
+    | .engineLimit => .internal .engine,
     (e.file.map fun f => (.file, Json.str f)).toList ++
       e.pos.toList.flatMap (fun p => [(.line, Json.num p.line), (.col, Json.num p.col)]) ++
       [(.message, Json.str e.message)])

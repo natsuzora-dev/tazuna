@@ -76,8 +76,9 @@ def InternalKind.info : InternalKind → KindInfo Basis
         state it rules out, as `message` says."
       next := reportBug
       contract := "The engine reached a state its proofs or its run-time checks rule out: the solver printed no \
-        answer (it crashed or ran out of memory) or ran past the safety net of ten minutes per question, or the \
-        engine has a bug. The launcher prints it too, where the engine stopped with no line, in the middle of a \
+        answer (it crashed or ran out of memory) or ran past the safety net of ten minutes per question, a function's \
+        body needs reductions nested deeper than the engine follows to give its sites their digests, or the engine \
+        has a bug. The launcher prints it too, where the engine stopped with no line, in the middle of a \
         line or with an exit code outside 0–4 (it crashed or was killed), and where the launcher crashed while \
         fetching or running it. The message says which."
       units := [.run]

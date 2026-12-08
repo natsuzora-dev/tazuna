@@ -149,14 +149,17 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
     let body := nameSites owner body
     let raw := Content.ofExpr id body
     let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
-    let infos := (Content.collect raw).map (Content.info older)
+    let deep : LoadError := ⟨none, none, s!"{owner}: reducing its body for its sites' digests nests deeper than \
+      {Content.depth} steps", .engineLimit⟩
+    let some infos := (Content.collect raw).mapM (Content.info older) | throw deep
+    let some content := Content.reduce Content.depth (Content.inline older raw) | throw deep
     let body ← body.mapSitesM fun s => match infos.lookup s with
       | some i => pure { s with digest := i.digest, label := i.label }
       | none => throw ⟨c.file g.name, none, s!"internal: {owner} has no content for its site {s.ordinal}", .converterBug⟩
     let next : LoadState T base :=
       { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
-        done := ((name, args), st.G.length, t) :: st.done,
-        content := (Content.reduce 10000 (Content.inline older raw), st.content), names := (owner, st.names) }
+        done := ((name, args), st.G.length, t) :: st.done, content := (content, st.content),
+        names := (owner, st.names) }
     set next
 
 /-- The globals, each after every global it names, or the first cycle. `fuel` bounds the path, which never holds a

@@ -12,6 +12,8 @@ open Surface (SurfaceTy At)
 inductive Cause where
   | restricted (k : Restricted)
   | converterBug
+  /-- The engine reached a limit of its own, which neither the spec nor the converter breaks. -/
+  | engineLimit
 deriving Inhabited
 
 structure Failure where
