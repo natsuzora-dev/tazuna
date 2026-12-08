@@ -1,15 +1,16 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-# CI builds the samples and the shop bench with Gleam itself, whose typer refuses some programs the engine's
-# converter reads, such as a rule lambda whose parameter only its list's type fixes. Type them here as CI does.
-for spec in samples/todo/spec samples/shop/spec; do (cd "$spec" && gleam build >/dev/null); done
-bench=$(mktemp -d)
-trap 'rm -rf "$bench"' EXIT
-test/spec-package "$bench" >/dev/null
-cp -R test/bench/shop/src "$bench/"
-(cd "$bench" && gleam build >/dev/null)
+engine=$PWD/lean/.lake/build/bin/tazuna-engine
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+# The samples job's and the platforms job's searches, by the scripts CI runs. Each builds its spec with Gleam itself,
+# whose typer refuses some programs the engine's converter reads, such as a rule lambda whose parameter only its
+# list's type fixes. The shop's implementation, which needs npm and a browser, runs in CI alone.
+TAZUNA_ENGINE=$engine scripts/check-todo-sample "$out/todo"
+TAZUNA_ENGINE=$engine scripts/check-shop-sample "$out/shop"
+test/bench/search-answers shop "$engine" "$out/answers"
 # A user with only Gleam and Erlang gets the pinned engine and the same lines.
-test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine"
+test/fetch/check "$engine"
 # A line depends on the spec, model, --only, engine and Z3 build alone (pillar 1).
-test/determinism/check "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
+test/determinism/check "$engine" "$PWD/gleam/build/dev"
