@@ -15,9 +15,6 @@ namespace Tazuna.Trust
 
 open Lean
 
-def toolchain (env : Environment) (n : Name) : Bool :=
-  ((env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?)).any (·.getRoot ∈ [`Init, `Std, `Lean])
-
 /-- The initializer of `n` (or `n` itself, an initializer) only registers a linter or an option, which
 `register_option` declares: the elaborator runs it, and at the engine's startup it adds to a table the engine never
 reads. -/
@@ -28,15 +25,31 @@ def registers (env : Environment) (n : Name) : Bool :=
   ((env.find? init).bind (·.value?)).any fun v =>
     [``Lean.Elab.Command.addLinter, ``Lean.Option.register].any v.getAppFn.isConstOf
 
+/-- `root` and the modules it imports, directly or not. -/
+def importClosure (env : Environment) (root : Name) : NameSet := Id.run do
+  let imports : NameMap (Array Import) := (env.header.moduleNames.zip env.header.moduleData).foldl
+    (init := {}) fun m (n, d) => m.insert n d.imports
+  let mut found : NameSet := {}
+  let mut todo := [root]
+  repeat
+    let m :: rest := todo | break
+    todo := rest
+    if found.contains m then continue
+    found := found.insert m
+    let some is := imports.find? m | continue
+    todo := (is.map (·.module)).toList ++ todo
+  return found
+
 end Tazuna.Trust
 
-open Lean Elab Command Tazuna.Trust
+open Lean Elab Command Tazuna.Trust Tazuna.Linter
 
 /-- The kernel accepts every declaration of a module of this package, but those under the prefixes after `except`,
 which `Tazuna.Axioms` checks, and none rests on an axiom beyond Lean's standard three. Elaboration adds a declaration
 without the kernel under `debug.skipKernelTC`, or through `addDeclWithoutChecking` in a metaprogram, and the axioms
 read off such a declaration mean nothing; so this sends each one to the kernel again, onto the modules the checked ones
-import, as `leanchecker` does. -/
+import, as `leanchecker` does. Each of those modules also runs tazuna's linters, by importing `Tazuna.Linter`, whose
+initializers add them; the linters' own modules cannot, so their compiled code is held here to `oneWriter`'s rule. -/
 syntax "#check_tazuna_axioms" (" except" ident+)? : command
 
 elab_rules : command
@@ -58,6 +71,17 @@ elab_rules : command
   for (n, _) in decls do
     for a in ← liftCoreM (collectAxioms n) do
       unless allowed.contains a do throwError "{n} depends on the axiom {a}"
+  let linters := importClosure env `Tazuna.Linter
+  let unlinted := env.header.moduleNames.filter fun m =>
+    !skipped m && !linters.contains m && !(importClosure env m).contains `Tazuna.Linter
+  unless unlinted.isEmpty do
+    throwError "these modules do not import Tazuna.Linter, so its linters skip them: {unlinted.toList}"
+  for (n, _) in decls do
+    let some m := (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?) | continue
+    unless linters.contains m do continue
+    let some d := IR.findEnvDecl env n | continue
+    for c in IR.collectUsedDecls env [d] do
+      if let some w := reachedWriter env c then throwError "{n}, in a linter's own module, calls {c}, which reaches {w}"
 
 /-- No declaration of a module the executable `root` links (the root and what it imports) runs code no proof sees:
 none is `unsafe`, `implemented_by` or `extern`, none is opaque (a `partial def` is, and so is a value an initializer
@@ -65,18 +89,8 @@ sets), and none is an initializer, which runs at startup outside any proof, but 
 option. -/
 elab "#check_tazuna_links " root:ident : command => do
   let env ← getEnv
-  let imports : NameMap (Array Import) := (env.header.moduleNames.zip env.header.moduleData).foldl
-    (init := {}) fun m (n, d) => m.insert n d.imports
-  unless imports.contains root.getId do throwError "this module does not import {root.getId}"
-  let mut linked : NameSet := {}
-  let mut todo := [root.getId]
-  repeat
-    let m :: rest := todo | break
-    todo := rest
-    if linked.contains m then continue
-    linked := linked.insert m
-    let some is := imports.find? m | throwError "{m} is imported but has no module data"
-    todo := (is.map (·.module)).toList ++ todo
+  unless env.header.moduleNames.contains root.getId do throwError "this module does not import {root.getId}"
+  let linked := importClosure env root.getId
   let mut bad : Array MessageData := #[]
   for (n, ci) in env.constants.toList do
     let some module := (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?) | continue

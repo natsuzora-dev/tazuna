@@ -10,11 +10,6 @@ unpinned=$(grep -rn 'uses: [^.]' .github | grep -v -E '@[0-9a-f]{40}( |$)' || tr
 # directory's build/ holds its dependencies' sources.
 gleam format --check $(git ls-files '*.gleam')
 (cd gleam && gleam build --warnings-as-errors && gleam test && gleam run -m corpus_ir)
-unlinted=$(cd lean && grep -L '^import Tazuna\.' $(find Tazuna -name '*.lean' ! -path 'Tazuna/Linter*') *.lean || true)
-if [ -n "$unlinted" ]; then
-  echo "These Lean modules import no tazuna module, so the linters skip them. Import Tazuna.Linter: $unlinted"
-  exit 1
-fi
 unchecked=$(cd lean && for root in $(sed -n 's/^root = "\(.*\)"$/\1/p' lakefile.toml); do
   [ "$root" = Main ] || grep -qx "import $root" "Trust/$root.lean" 2>/dev/null || echo "$root"
 done)

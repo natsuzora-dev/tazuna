@@ -6,6 +6,10 @@ namespace Tazuna.Linter
 
 open Lean Elab Command
 
+/-- `n` is declared by Lean's toolchain: a module of `Init`, `Std` or `Lean`. -/
+def toolchain (env : Environment) (n : Name) : Bool :=
+  ((env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?)).any (·.getRoot ∈ [`Init, `Std, `Lean])
+
 /-- Each reference in the command just elaborated to a constant `flag?` picks, once per position. With `macros`, it
 also takes references a macro wrote, at the macro's position, such as the `getElem!` that `xs[i]!` expands to. -/
 def flaggedRefs (flag? : Name → Bool) (macros := false) : CommandElabM (Array (Syntax × Name)) := do
