@@ -1,34 +1,39 @@
 #!/bin/sh
 # Makes <directory> a Gleam package a spec can live in, as a user's spec package is, and builds it: a gleam.toml that
-# depends on this repository's tazuna, a manifest that locks gleam/manifest.toml's packages without the dev ones, and
-# gleam/'s build/packages, so a new release of a dependency cannot change what a test meets. It has no src/: a test
+# depends on tazuna, a manifest that locks gleam/manifest.toml's packages without the dev ones, and those packages in
+# build/packages, so a new release of a dependency cannot change what a test meets. tazuna is this repository's
+# gleam/, placed in build/packages as hex would place a release, which is how a user gets it: gleam build reads a
+# package that packages.toml lists at the manifest's version without asking hex.pm, but resolves a path dependency
+# again on a package's first build, which does, so a test would fail whenever the network did. It has no src/: a test
 # copies the package's files beside a spec's src/ (`cp -R <directory>/. <spec directory>`), where `gleam build` then
 # compiles only the spec, as the dependencies are already built.
 # Usage: test/spec-package <directory> (after gleam/ has built, so gleam/build/packages holds the locked versions)
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 dir=$1
-case $(uname -s) in
-  MINGW* | MSYS*) tazuna=$(cygpath -m "$root/gleam") ;;
-  *) tazuna=$root/gleam ;;
-esac
 toml=$root/gleam/gleam.toml
 section() { sed -n "/^\[$1\]$/,/^\[/s/^\([a-z_]*\) = .*/\1/p" "$toml"; }
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$toml")
 needs=$(section dependencies | sort | sed 's/.*/"&"/' | paste -sd, - | sed 's/,/, /g')
-mkdir -p "$dir/src" "$dir/build"
+mkdir -p "$dir/src" "$dir/build/packages/tazuna"
 printf '%s\n' 'name = "spec"' 'version = "1.0.0"' '' '[dependencies]' \
-  'gleam_stdlib = ">= 1.0.0 and < 2.0.0"' "tazuna = { path = \"$tazuna\" }" >"$dir/gleam.toml"
+  'gleam_stdlib = ">= 1.0.0 and < 2.0.0"' "tazuna = \"$version\"" >"$dir/gleam.toml"
 {
   echo 'packages = ['
   grep '^  { name = ' "$root/gleam/manifest.toml" | grep -vF "$(section dev-dependencies | sed 's/.*/{ name = "&"/')"
-  echo "  { name = \"tazuna\", version = \"$version\", build_tools = [\"gleam\"], requirements = [$needs], source = \"local\", path = \"$tazuna\" },"
+  # gleam checks a package's checksum only when it downloads it.
+  echo "  { name = \"tazuna\", version = \"$version\", build_tools = [\"gleam\"], requirements = [$needs], otp_app = \"tazuna\", source = \"hex\", outer_checksum = \"00\" },"
   echo ']'
   echo
   echo '[requirements]'
   echo 'gleam_stdlib = { version = ">= 1.0.0 and < 2.0.0" }'
-  echo "tazuna = { path = \"$tazuna\" }"
+  echo "tazuna = { version = \"$version\" }"
 } >"$dir/manifest.toml"
-cp -R "$root/gleam/build/packages" "$dir/build/"
-(cd "$dir" && gleam build >/dev/null 2>&1) || { (cd "$dir" && gleam build); exit 1; }
+locked=$(sed -n 's/^  { name = "\([^"]*\)", version = "\([^"]*\)".*/\1 = "\2"/p' "$dir/manifest.toml")
+for name in $(printf '%s\n' "$locked" | sed 's/ .*//'); do
+  [ "$name" = tazuna ] || cp -R "$root/gleam/build/packages/$name" "$dir/build/packages/"
+done
+cp -R "$root/gleam/gleam.toml" "$root/gleam/src" "$root/gleam/priv" "$dir/build/packages/tazuna/"
+printf '%s\n' '[packages]' "$locked" '' '[git]' >"$dir/build/packages/packages.toml"
+out=$(cd "$dir" && gleam build 2>&1) || { printf '%s\n' "$out"; exit 1; }
 rmdir "$dir/src"
