@@ -100,7 +100,7 @@ def certOf {v : ServiceV} (outcomes : Std.HashMap (List (PickKind v)) Bool) : Na
     | none => .settled
 
 section
-variable (solver : Solver) (cache : Dir.Digest) {c : CheckedSpec} (s : CheckedService c)
+variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
 
 def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (DepthRun s))))
     (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
@@ -136,8 +136,8 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (DepthRun
       let (ps, steps, q) := asked
       let j := d - ps.length
       let some pre := (rd.prefixes[j]?.map (·.get)).join | return .error (fail s!"depth {d} has no prefix for {j} steps")
-      let answer ← if j == 0 then Prod.fst <$> solver.askPrefixed cache pre [q] else
-        match ← solver.askOrSplit cache pre [q] with
+      let answer ← if j == 0 then Prod.fst <$> solver.askPrefixed pre [q] else
+        match ← solver.askOrSplit pre [q] with
         | some (a, _) => pure a
         | none => return .ok .split
       let rejected (why : String) : CubeAnswer α :=
@@ -203,12 +203,12 @@ end
 
 def breakAnyDead {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
     {coded : StateCoded L v}
-    (solver : Solver) (cache : Dir.Digest) (inputs : List String) (service : String)
+    (solver : Solver) (inputs : List String) (service : String)
     (an : Fin (shapes v).length → InputStep) (src : Fin v.subscriptions.length → String)
     (xs : List (KindAsk L P v senv coded)) : IO (Except String
     (List Bool)) := do
   let ts ← xs.mapM fun e => IO.asTask (prio := .dedicated) do
-    allUnsat solver cache inputs
+    allUnsat solver inputs
       [(["breaks", service, e.inp.place an src], Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
   return (← waitAll ts).mapM id
 
@@ -237,7 +237,6 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
   let gate ← Std.Semaphore.new opts.jobs.1
   let solver := { r.solver with gate := some gate }
   let pool ← Std.Semaphore.new opts.jobs.1
-  let cache := p.cache
   let inputs := p.inputs
   let mut builds : Array Job := #[]
   let mut searches : Array Job := #[]
@@ -259,11 +258,11 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       builds := builds.push (0, fun _ => do
         let r ← match h : kindAsks L c.P v sv.senv sv.coded with
           | none => pure (.ok none)
-          | some xs => pure ((← breakAnyDead solver cache inputs v.name (answerStep (shapes v)) sv.source xs).map fun any => some (⟨xs, h⟩, any))
+          | some xs => pure ((← breakAnyDead solver inputs v.name (answerStep (shapes v)) sv.source xs).map fun any => some (⟨xs, h⟩, any))
         anyDead.resolve r)
     for g in gs do
       let (j, r) ← Job.of do
-        return (← searchDepths solver cache sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ => false)
+        return (← searchDepths solver sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ => false)
           (Built.of (reachTrace v g (c.checked v sv.mem)))).map (.reach g rfl)
       searches := searches.push j
       let file := traceFile v.name (.behavior g)
@@ -279,7 +278,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
             let goal := breakT g e.inp e.ask.t.out
             if a || goal.isFalse then return none
             some <$> IO.asTask (prio := .dedicated) do
-              allUnsat solver cache inputs
+              allUnsat solver inputs
                 [(["break", v.name, (Target.fault g).key, e.inp.place (answerStep (shapes v)) sv.source], Thunk.mk fun _ => some (e.ask.ask goal))]
           let mut brk : Array Bool := #[]
           for t in ts do
@@ -292,7 +291,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       let (j, r) ← Job.of do
         match ← asks with
         | .error m => pure (.error m)
-        | .ok asks => return (← searchDepths solver cache sv (Target.fault g).key ds (breakCube L c.P v sv.senv g)
+        | .ok asks => return (← searchDepths solver sv (Target.fault g).key ds (breakCube L c.P v sv.senv g)
             (breakDead g asks) (Built.of (breakTrace v g (c.checked v sv.mem)))).map (.brk g asks rfl rfl)
       searches := searches.push j
       let file := traceFile v.name (.fault g)

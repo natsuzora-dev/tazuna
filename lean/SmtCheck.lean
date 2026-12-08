@@ -425,10 +425,9 @@ def unknownCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
   let x : Term .int := .var 0
   let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
   let k := hard.keyed { solver with resourceLimit := ⟨1, by decide⟩ }.header
-  let z3 := Dir.Digest.of "unknown"
-  match ← { solver with resourceLimit := ⟨1, by decide⟩ }.runKeyed z3 k with
+  match ← { solver with resourceLimit := ⟨1, by decide⟩ }.runKeyed k with
   | .solverUnknown .resourceLimit =>
-    unless ← (Dir.BuildFile.answer z3 (.of k.key)).place.path.pathExists do
+    unless ← (Dir.BuildFile.answer solver.z3.digest (.of k.key)).place.path.pathExists do
       IO.println "smt-check: unknown: the answer was not kept"; return false
   | a => IO.println s!"smt-check: unknown: {repr a}, want unknown"; return false
   match Answer.parse "Segmentation fault\n" [] with
@@ -446,13 +445,20 @@ def surrogateCheck (solver : Solver) : IO Bool := do
   | .satNoLeanValue => return true
   | a => IO.println s!"smt-check: surrogate: {repr a}, want a model with no Lean value"; return false
 
-/-- A stand-in solver at `dir / name` that prints `reply` for a script holding `not` and a sat model otherwise. -/
-def fakeSolver (solver : Solver) (dir : System.FilePath) (name reply : String) : IO Solver := do
+/-- A solver at `dir / name` whose z3 runs `script`: a copy of the official z3 passes the hash check and is then
+overwritten, as only a file changed after the check stands in for another program. -/
+def standIn (solver : Solver) (dir : System.FilePath) (name script : String) : IO Solver := do
   let path := dir / name
-  IO.FS.writeFile path s!"#!/bin/sh\nif grep -q 'not' \"$2\"; then printf '{reply}'; \
-    else printf 'sat\\n(:reason-unknown \"\")\\n((v0 true))\\n'; fi\n"
+  IO.FS.writeBinFile path (← IO.FS.readBinFile solver.z3.path)
+  let z3 ← Z3.verified path.toString
+  IO.FS.writeFile path script
   IO.setAccessRights path { user := { read := true, write := true, execution := true } }
-  return { solver with path := path.toString }
+  return { solver with z3 }
+
+/-- A stand-in that prints `reply` for a script holding `not` and a sat model otherwise. -/
+def fakeSolver (solver : Solver) (dir : System.FilePath) (name reply : String) : IO Solver :=
+  standIn solver dir name s!"#!/bin/sh\nif grep -q 'not' \"$2\"; then printf '{reply}'; \
+    else printf 'sat\\n(:reason-unknown \"\")\\n((v0 true))\\n'; fi\n"
 
 def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   let header := solver.header
@@ -460,36 +466,36 @@ def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   let conf := ({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : Script).keyed header
   let mut ok := true
   let crashed ← fakeSolver solver dir "crashed" "Segmentation fault\\n"
-  let asked (s : Solver) (abs : Keyed) (cache : String) : IO (Option (Answer × Keyed)) :=
-    s.overApprox (.of cache) [] [.bool] [] abs (fun _ => conf)
-  match ← asked crashed conf "variant" with
+  let asked (s : Solver) (abs : Keyed) : IO (Option (Answer × Keyed)) :=
+    s.overApprox [] [.bool] [] abs (fun _ => conf)
+  match ← asked crashed conf with
   | some (.failed _, _) => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed variant let the exact script answer"; ok := false
-  match ← asked crashed abs "confirmation" with
+  match ← asked crashed abs with
   | some (.failed _, _) => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed confirmation let the exact script answer"; ok := false
   let memout ← fakeSolver solver dir "memout" "unknown\\n(:reason-unknown \"memout\")\\n"
-  match ← memout.runKeyed (.of "memout") conf with
+  match ← memout.runKeyed conf with
   | .solverUnknown .other =>
-    if ← (Dir.BuildFile.answer (.of "memout") (.of conf.key)).place.path.pathExists then
+    if ← (Dir.BuildFile.answer memout.z3.digest (.of conf.key)).place.path.pathExists then
       IO.println "smt-check: fail closed: an unknown for memout was kept"; ok := false
   | a => IO.println s!"smt-check: fail closed: memout read as {repr a}"; ok := false
   return ok
 
 def directCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
-  let dir := Dir.Digest.of "cache"
   let sat : Script := { vars := [.bool], asserts := [.var 0], shows := [0] }
   let unsat : Script := { vars := [.bool], asserts := [.var 0, .not (.var 0)] }
   let inputs (engine ir : String) : List String := [engine, "z3 version"] ++ solver.header ++ [ir]
   let name := ["target", "s", "g", "step"]
-  let cases : List (String × Solver × List String × Script × Bool) := [
-    ("first", solver, inputs "engine" "ir", sat, true),
-    ("same inputs", { solver with path := "/nonexistent/z3" }, inputs "engine" "ir", unsat, true),
-    ("another engine", solver, inputs "engine 2" "ir", unsat, false),
-    ("another spec", solver, inputs "engine" "ir 2", unsat, false)]
+  -- An unsat script asked under the first one's inputs answers sat only from the cache.
+  let cases : List (String × List String × Script × Bool) := [
+    ("first", inputs "engine" "ir", sat, true),
+    ("same inputs", inputs "engine" "ir", unsat, true),
+    ("another engine", inputs "engine 2" "ir", unsat, false),
+    ("another spec", inputs "engine" "ir 2", unsat, false)]
   let mut ok := true
-  for (what, s, ins, script, wantSat) in cases do
-    match ← s.ask dir (directKey ins name) script with
+  for (what, ins, script, wantSat) in cases do
+    match ← solver.ask (directKey ins name) script with
     | .sat _ => if !wantSat then IO.println s!"smt-check: direct key, {what}: sat, want unsat"; ok := false
     | .unsat => if wantSat then IO.println s!"smt-check: direct key, {what}: unsat, want sat"; ok := false
     | a => IO.println s!"smt-check: direct key, {what}: {repr a}"; ok := false
@@ -605,11 +611,11 @@ def checks : List (Solver → IO Bool) :=
 
 /-- The answers are checked for the official builds of one Z3 release, so another z3 is never run, here one that
 prints that release's version. -/
-def otherBuildCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
+def otherBuildCheck : IO Bool := IO.FS.withTempDir fun dir => do
   let path := dir / "z3"
   IO.FS.writeFile path s!"#!/bin/sh\necho 'Z3 version {z3Version} - 64 bit'\n"
   IO.setAccessRights path { user := { read := true, write := true, execution := true } }
-  match ← ({ solver with path := path.toString } : Solver).digest.toBaseIO with
+  match ← (Z3.verified path.toString).toBaseIO with
   | .ok _ => IO.println "smt-check: a z3 that is no official build was accepted"; return false
   | .error e =>
     if (toString e).contains s!"not an official Z3 {z3Version} build" then return true
@@ -618,11 +624,9 @@ def otherBuildCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => 
 
 /-- A z3 that hangs on a question ends the run at the safety net; the net is shortened here, since a test cannot wait
 ten minutes. A solver of its own, since the net stops every later question of the solver it trips. -/
-def hangCheck : IO Bool := IO.FS.withTempDir fun dir => do
-  let path := dir / "z3"
-  IO.FS.writeFile path "#!/bin/sh\nexec sleep 600\n"
-  IO.setAccessRights path { user := { read := true, write := true, execution := true } }
-  let hung ← Solver.new path.toString (← IO.mkRef {})
+def hangCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
+  let hung ← standIn { solver with overran := ← IO.mkRef false, running := ← IO.mkRef 0 } dir "z3"
+    "#!/bin/sh\nexec sleep 600\n"
   match ← ({ hung with timeoutMs := 200 } : Solver).runText "(check-sat)" |>.toBaseIO with
   | .ok _ => IO.println "smt-check: a z3 that hangs on a question answered"; return false
   | .error e =>
@@ -631,9 +635,8 @@ def hangCheck : IO Bool := IO.FS.withTempDir fun dir => do
     return false
 
 def check (z3 : String) : IO Bool := do
-  let solver ← Solver.new z3 (← IO.mkRef {})
-  let _ ← solver.digest
-  let mut ok := (← otherBuildCheck solver) && (← hangCheck)
+  let solver ← Solver.new (← Z3.verified z3) (← IO.mkRef {})
+  let mut ok := (← otherBuildCheck) && (← hangCheck solver)
   for c in checks do
     unless ← c solver do ok := false
   let some reshared ← reshareCheck 40 | IO.Process.exit 1

@@ -738,7 +738,6 @@ structure Proven where
   undecided line, each target whose verdict it gave. -/
   rests : List (String × Target × Kind × List (LineField × Json))
   inputs : List String
-  cache : Dir.Digest
 
 def Report.status? : Report → Option Status
   | .kind _ _ _ _ a => some a.status
@@ -755,7 +754,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
   let c := cm.checked
   let rm := r.rm
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
-  let z3 ← IO.asTask (prio := .dedicated) solver.digest
   let mut scopes : List ((sv : CheckedService c) × ServiceItems c sv) := []
   for sv in cm.services do
     match serviceItems c sv (opts.keeps sv.v.name) with
@@ -782,7 +780,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       printLine (.usage .arguments) [(.message, Json.str s!"--only {kept} keeps no target, so the run would judge \
         nothing: a key reads as <service>/<target>, as a line's only field prints it{such}")]
       return none
-  let cache := Dir.Digest.of (← IO.ofExcept (← IO.wait z3))
   let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex (programKey r.ir).1.toUTF8, r.name]
   let mut names : Std.HashSet (List String) := {}
   let mut questions : Array Job := #[]
@@ -797,7 +794,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         if names.contains name then return ← stop s!"two questions are named {name}"
         names := names.insert name
         asks := asks ++ [(name, Thunk.mk fun _ => showsAsk sv.L sh.target c.P inp a.1)]
-      let (j, r) ← Job.of (answerAll solver cache inputs asks)
+      let (j, r) ← Job.of (answerAll solver inputs asks)
       questions := questions.push j
       deads := deads.push (s, sh.target, r)
   for ⟨_, sc⟩ in scopes do
@@ -808,7 +805,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       | .ask s g o =>
         if names.contains o.name then return ← stop s!"two questions are named {o.name}"
         names := names.insert o.name
-        let (j, r) ← Job.of do pure (o.read (← solver.ask cache (directKey inputs o.name) o.script))
+        let (j, r) ← Job.of do pure (o.read (← solver.ask (directKey inputs o.name) o.script))
         questions := questions.push j
         placed := placed.push (.ask s g (o.name, r))
   unless ← runAll solver opts.jobs questions do return none
@@ -988,6 +985,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     for p in proveds do
       if p.verdict matches some (.notUnreachable _) && opts.keeps s p.target none then
         printLine (.prove .notUnreachable) ((.service, Json.str s) :: targetFields c.spec s p.target)
-  return some { services, undecided, rests := rests.toList, inputs, cache }
+  return some { services, undecided, rests := rests.toList, inputs }
 
 end Tazuna.Cli

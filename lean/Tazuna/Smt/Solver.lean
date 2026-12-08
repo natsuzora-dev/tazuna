@@ -14,8 +14,32 @@ structure Tally where
 
 def Tally.add (a b : Tally) : Tally := ⟨a.scripts + b.scripts, a.bytes + b.bytes, max a.largest b.largest⟩
 
-structure Solver where
+/-- A z3 executable that passed the hash check: only an official Z3 `z3Version` build of `z3Builds`, whose answers
+every platform checks, runs. `Z3.verified` is its only maker, so a `Solver`, which starts no other executable, asks no
+other z3. The check holds for the file as `Z3.verified` read it; a file changed after it is outside what the type can
+say. -/
+structure Z3 where
+  private mk ::
   path : String
+  /-- Which z3 build answers, for the cache directory that keeps its answers apart from every other build's: the
+  SHA-256 of its executable. -/
+  digest : Dir.Digest
+
+/-- The z3 at `path`, refused unless it is an official build. No message names the z3's path, which is the machine's;
+the refusal names the cache directory the way the guarantees do, so a user whose cached z3 changed knows what to
+delete. -/
+def Z3.verified (path : String) : IO Z3 := do
+  let refused : IO.Error := .userError s!"the z3 beside the engine is not an official Z3 {z3Version} build that tazuna \
+    is checked with: where tazuna fetched the engine, delete tazuna/<version>/<platform>/ in the user cache directory, \
+    which holds both, and the next run fetches them again; where TAZUNA_ENGINE names the engine, put the official Z3 \
+    {z3Version} build for this platform beside it"
+  let binary ← try IO.FS.readBinFile path catch _ => throw refused
+  let sha := Sha256.hex binary
+  unless z3Builds.contains sha do throw refused
+  return ⟨path, .of sha⟩
+
+structure Solver where
+  z3 : Z3
   /-- z3's `rlimit` per question; 0 would mean none, so it is positive. -/
   resourceLimit : { n : Nat // 0 < n } := ⟨50000000, by decide⟩
   /-- z3's random seeds, fixed so the same script gets the same answer, model included, on every run (Boogie sets
@@ -37,8 +61,8 @@ structure Solver where
   `#check_tazuna_links` refuses as code no proof sees. -/
   starting : Std.Mutex Unit
 
-def Solver.new (path : String) (tally : IO.Ref Tally) : IO Solver :=
-  return { path, tally, overran := ← IO.mkRef false, running := ← IO.mkRef 0, starting := ← Std.Mutex.new () }
+def Solver.new (z3 : Z3) (tally : IO.Ref Tally) : IO Solver :=
+  return { z3, tally, overran := ← IO.mkRef false, running := ← IO.mkRef 0, starting := ← Std.Mutex.new () }
 
 def Solver.count (s : Solver) (t : Tally) : IO Unit := s.tally.modify (·.add t)
 
@@ -50,17 +74,17 @@ def overranMessage : String := "a solver question ran past the ten-minute safety
 
 /-- z3 runs from beside the engine, where the launcher puts the build it fetched, and from nowhere else, so no PATH
 decides which z3 answers and no message names a directory of the machine. The path is made absolute once, so the file
-`Solver.digest` reads is the one every process starts. -/
+`Z3.verified` reads is the one every process starts. -/
 def Solver.find (tally : IO.Ref Tally) : IO Solver := do
   let beside := (← IO.appDir) / (if System.Platform.isWindows then "z3.exe" else "z3")
   unless ← beside.pathExists do
     throw (.userError s!"there is no z3 beside the engine: put the official Z3 {z3Version} build there")
-  Solver.new (← IO.FS.realPath beside).toString tally
+  Solver.new (← Z3.verified (← IO.FS.realPath beside).toString) tally
 
 /-- Runs z3 with `args` under the safety net: none where it ran past `timeoutMs`, or another question did, and was
 killed; else its exit code and what it printed. -/
 def Solver.runNetted (s : Solver) (args : Array String) : IO (Option (UInt32 × Except IO.Error String)) := do
-  let child ← s.starting.atomically (Dir.spawn s.path args)
+  let child ← s.starting.atomically (Dir.spawn s.z3.path args)
   let out ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
   let deadline := (← IO.monoMsNow) + s.timeoutMs
   while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.overran.get) do
@@ -100,20 +124,6 @@ where
     finally
       s.running.modify (· - 1)
 
-/-- Which z3 build answers, for the cache directory that keeps its answers apart from every other build's: the SHA-256
-of its executable. Only an official Z3 `z3Version` build of `z3Builds`, whose answers every platform checks, runs: any
-other z3 is refused before it is asked anything. No message names the z3's path, which is the machine's; the refusal
-names the cache directory the way the guarantees do, so a user whose cached z3 changed knows what to delete. -/
-def Solver.digest (s : Solver) : IO String := do
-  let refused : IO.Error := .userError s!"the z3 beside the engine is not an official Z3 {z3Version} build that tazuna \
-    is checked with: where tazuna fetched the engine, delete tazuna/<version>/<platform>/ in the user cache directory, \
-    which holds both, and the next run fetches them again; where TAZUNA_ENGINE names the engine, put the official Z3 \
-    {z3Version} build for this platform beside it"
-  let binary ← try IO.FS.readBinFile s.path catch _ => throw refused
-  let sha := Sha256.hex binary
-  unless z3Builds.contains sha do throw refused
-  return sha
-
 -- A model values every variable; one the answer does not name is outside its script (`Answer.parse` fails an answer
 -- that leaves out one the script asks for), so any value models it.
 set_option linter.tazuna.silentDefault false in
@@ -121,9 +131,9 @@ def modelOf (vs : List (Nat × Val)) : Model :=
   { vars := fun n => (vs.lookup n).getD default, divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0 }
 
-def Solver.runKeyed (s : Solver) (z3 : Dir.Digest) (q : Keyed) : IO Answer := do
+def Solver.runKeyed (s : Solver) (q : Keyed) : IO Answer := do
   s.count ⟨1, q.utf8Bytes, q.utf8Bytes⟩
-  let answerFile := (Dir.BuildFile.answer z3 (.of q.key)).place
+  let answerFile := (Dir.BuildFile.answer s.z3.digest (.of q.key)).place
   if ← answerFile.path.pathExists then
     return (Answer.parse (← IO.FS.readFile answerFile.path) q.shows).named q.names.back
   match ← s.runText (q.text ()) with
@@ -140,42 +150,42 @@ the answer, with the keyed script that gave it, whose kept answer it is. Where n
 has no verdict, it decides nothing (none), and the exact script is the caller's to ask. Output that does not read, the
 variant's or a confirmation's, is the answer, so a crash never decides which script answers. Every script asked is
 cached by its own text. -/
-def Solver.overApprox (s : Solver) (z3 : Dir.Digest) (dts : List Datatype) (vars : List SmtSort)
+def Solver.overApprox (s : Solver) (dts : List Datatype) (vars : List SmtSort)
     (lits : List String) (abs : Keyed) (fixed : List (Term .bool) → Keyed) : IO (Option (Answer × Keyed)) := do
-  match ← s.runKeyed z3 abs with
+  match ← s.runKeyed abs with
   | .unsat => return some (.unsat, abs)
   | .failed out => return some (.failed out, abs)
   | .sat vs =>
     for fixes in confirmations dts vars lits vs do
       let q := fixed fixes
-      match ← s.runKeyed z3 q with
+      match ← s.runKeyed q with
       | .sat ws => return some (.sat ws, q)
       | .failed out => return some (.failed out, q)
       | .satNoLeanValue | .unsat | .solverUnknown _ => pure ()
     return none
   | .satNoLeanValue | .solverUnknown _ => return none
 
-def Solver.askExact (s : Solver) (z3 : Dir.Digest) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askExact (s : Solver) (p : SentPrefix) (goals : List (Term .bool)) :
     IO (Answer × Keyed) := do
   let q := p.exactAsk goals
-  return (← s.runKeyed z3 q, q)
+  return (← s.runKeyed q, q)
 
 /-- Asks the prefix `p`'s script with `goals` added as `Solver.askPrefixed` does, except that where its abstract
 variant decides nothing it leaves the exact script unasked (none): a cube that can still split is cheaper split. -/
-def Solver.askOrSplit (s : Solver) (z3 : Dir.Digest) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askOrSplit (s : Solver) (p : SentPrefix) (goals : List (Term .bool)) :
     IO (Option (Answer × Keyed)) := do
-  let some (a, k) := p.absAsk goals | some <$> s.askExact z3 p goals
+  let some (a, k) := p.absAsk goals | some <$> s.askExact p goals
   let q := p.exact.get
-  s.overApprox z3 q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
+  s.overApprox q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
 
-def Solver.askPrefixed (s : Solver) (z3 : Dir.Digest) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askPrefixed (s : Solver) (p : SentPrefix) (goals : List (Term .bool)) :
     IO (Answer × Keyed) := do
-  if let some r ← s.askOrSplit z3 p goals then return r
-  s.askExact z3 p goals
+  if let some r ← s.askOrSplit p goals then return r
+  s.askExact p goals
 
-def Solver.runCached (s : Solver) (z3 : Dir.Digest) (script : Script) : IO (Answer × Keyed) := do
+def Solver.runCached (s : Solver) (script : Script) : IO (Answer × Keyed) := do
   let e := script.shared
-  s.askPrefixed z3 (({ e with asserts := [] } : Script).sentPrefix s.header e.lits) e.asserts
+  s.askPrefixed (({ e with asserts := [] } : Script).sentPrefix s.header e.lits) e.asserts
 
 def directKey (inputs name : List String) : String := Sha256.hex (frame [frame inputs, frame name]).toUTF8
 
@@ -192,22 +202,22 @@ def entryOf (text : String) : Option (String × Array Nat × List Nat × Tally) 
     | _ => none
   | _ => none
 
-def Solver.cached (z3 : Dir.Digest) (direct : String) : IO (Option (Answer × Tally)) := do
-  let entry := (Dir.BuildFile.direct z3 (.of direct)).place.path
+def Solver.cached (s : Solver) (direct : String) : IO (Option (Answer × Tally)) := do
+  let entry := (Dir.BuildFile.direct s.z3.digest (.of direct)).place.path
   if ← entry.pathExists then
     let some (key, back, shows, t) := entryOf (← IO.FS.readFile entry) | return none
-    let answerFile := (Dir.BuildFile.answer z3 (.of key)).place.path
+    let answerFile := (Dir.BuildFile.answer s.z3.digest (.of key)).place.path
     if ← answerFile.pathExists then
       return some ((Answer.parse (← IO.FS.readFile answerFile) shows).named back, t)
   return none
 
-def Solver.ask (s : Solver) (z3 : Dir.Digest) (direct : String) (script : Script) : IO Answer := do
-  if let some (a, t) ← Solver.cached z3 direct then
+def Solver.ask (s : Solver) (direct : String) (script : Script) : IO Answer := do
+  if let some (a, t) ← s.cached direct then
     s.count t
     return a
-  let entry := (Dir.BuildFile.direct z3 (.of direct)).place
+  let entry := (Dir.BuildFile.direct s.z3.digest (.of direct)).place
   let mine ← IO.mkRef ({} : Tally)
-  let (a, q) ← { s with tally := mine }.runCached z3 script
+  let (a, q) ← { s with tally := mine }.runCached script
   let t ← mine.get
   s.count t
   if a.cacheable then entry.write (entryText q t)

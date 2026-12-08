@@ -223,7 +223,7 @@ def withPermit {α : Type} (pool : Std.Semaphore) (f : IO α) : IO α := do
 
 /-- What the questions come to together: the first that has a model, with no question after it asked; else the first
 that has no answer (unknown, or a model Lean cannot read); else unsat. A question with no script is unsat. -/
-def answerAll (solver : Solver) (cache : Dir.Digest) (inputs : List String)
+def answerAll (solver : Solver) (inputs : List String)
     (qs : List (List String × Thunk (Option TypedScript))) : IO (Except String Smt.Answer) :=
   go qs none
 where
@@ -232,12 +232,12 @@ where
   | [], some a => pure (.ok a)
   | (name, q) :: rest, open? => do
     let key := directKey inputs name
-    let answer ← match ← Solver.cached cache key with
+    let answer ← match ← solver.cached key with
       | some (a, t) =>
         solver.count t
         pure (some a)
       | none => match q.get with
-        | some q => some <$> solver.ask cache key q.script
+        | some q => some <$> solver.ask key q.script
         | none => pure none
     match answer with
     | none | some .unsat => go rest open?
@@ -245,9 +245,9 @@ where
     | some (.sat vs) => pure (.ok (.sat vs))
     | some a => go rest (open? <|> some a)
 
-def allUnsat (solver : Solver) (cache : Dir.Digest) (inputs : List String)
+def allUnsat (solver : Solver) (inputs : List String)
     (qs : List (List String × Thunk (Option TypedScript))) : IO (Except String Bool) :=
-  return (← answerAll solver cache inputs qs).map (· matches .unsat)
+  return (← answerAll solver inputs qs).map (· matches .unsat)
 
 def foundTrace {P : List AnySite} {v : ServiceV}
     (chk : Ir.Checked P v) (xs : List (Input v)) : Except String TraceFile :=
