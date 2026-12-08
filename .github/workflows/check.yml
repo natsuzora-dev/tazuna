@@ -137,8 +137,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      EXE: ${{ startsWith(matrix.platform, 'win32') && '.exe' || '' }}
     steps:
       # The goldens are compared byte for byte, so the checkout must not convert line ends to CRLF.
       - run: git config --global core.autocrlf false

@@ -10,10 +10,10 @@ elan 4.2.4
 otp 28 29
 # One line per platform a release ships, with each name the platform goes by: its name as Node names it; its system as
 # uname names it, the first word of `uname -s` and `uname -m`, which scripts/toolchain host reads; its system as Erlang
-# names it, os:type()'s name and the first word of the architecture, which the launcher reads through the engine pin;
-# the GitHub runner that builds and checks it; the elan release asset and its SHA-256; and the official Z3 build, the
-# SHA-256 of its zip and that of the z3 executable in it. The z3 build's name ends in the oldest system it runs on,
-# which is the platform's floor.
+# names it, os:type()'s name and the first word of the architecture, which the launcher reads through the engine pin and
+# whose nt marks a system that names executables *.exe (scripts/toolchain exe); the GitHub runner that builds and checks
+# it; the elan release asset and its SHA-256; and the official Z3 build, the SHA-256 of its zip and that of the z3
+# executable in it. The z3 build's name ends in the oldest system it runs on, which is the platform's floor.
 platform darwin-arm64 Darwin-arm64 darwin/aarch64 macos-15 aarch64-apple-darwin.tar.gz 7ad829861392c718dfebde3a83b5c8508df47be02af68894b094b0b3952616e5 arm64-osx-13.3 a4a878121e81dfc297d027dd0b51dc4f08feb4296d6ecace42bfbc87a29d6d58 1485ac407f26fcd71712c6f050da178b3b00f7dbabafb95a7059d2a2add10e22
 platform darwin-x64 Darwin-x86_64 darwin/x86_64 macos-15-intel x86_64-apple-darwin.tar.gz 8a340b309d8ed2e96f930761fa223b3af57a38f5d253b53ac90293c9516f8cd4 x64-osx-13.3 79e93b0564b82bf2c1b355df130bab543b1ff88d597c985632770fea05f1b249 380e9673b8b31aa2757017a16bf420775f096f39873263cc89bcef9ec62f4906
 platform linux-x64 Linux-x86_64 linux/x86_64 ubuntu-24.04 x86_64-unknown-linux-gnu.tar.gz 42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63 x64-glibc-2.39 b548bac48ef2452b4e09ea2945cf4b011d5f43fcf39e4799df268ee7e0769d85 2bb3e9e79cf9e256ac703f5c7cfb5e68958bdb74a372275ecd59828446f4a59e

@@ -23,8 +23,8 @@ native() { if [ "$platform" = win32-x64 ]; then cygpath -m "$1"; else echo "$1";
 
 mkdir "$work/release" "$work/bin"
 gzip -1 -c "$engine" >"$work/release/tazuna-engine-$platform.gz"
-z3=$(dirname "$engine")/z3
-[ "$platform" != win32-x64 ] || z3=$z3.exe
+exe=$("$root/scripts/toolchain" exe "$platform")
+z3=$(dirname "$engine")/z3$exe
 gzip -1 -c "$z3" >"$work/release/z3-$platform.gz"
 mkdir "$work/package"
 cp -R "$root/gleam/gleam.toml" "$root/gleam/manifest.toml" "$root/gleam/src" "$work/package/"
@@ -86,8 +86,6 @@ case $platform in
   win32-*) cached= ;;
 esac
 cached=${cached}tazuna/$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/gleam/gleam.toml")/$platform
-exe=
-[ "$platform" != win32-x64 ] || exe=.exe
 
 mv "$work/release/tazuna-engine-$platform.gz" "$work/good.gz"
 gzip -1 -c "$z3" >"$work/release/tazuna-engine-$platform.gz"

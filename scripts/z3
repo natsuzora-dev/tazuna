@@ -13,8 +13,7 @@ set -- $(scripts/toolchain platform "$platform")
 build=z3-$version-$6
 zip_sha256=$7
 z3_sha256=$8
-exe=
-[ "$platform" != win32-x64 ] || exe=.exe
+exe=$(scripts/toolchain exe "$platform")
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 home=${XDG_CACHE_HOME:-$HOME/.cache}/tazuna-dev/$build
 if [ ! -f "$home/z3$exe" ] || [ "$(sha256 "$home/z3$exe")" != "$z3_sha256" ]; then

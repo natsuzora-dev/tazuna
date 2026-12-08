@@ -3,7 +3,7 @@
 # scripts/toolchain writes; the runner each workflow matrix names for a platform, since a matrix is YAML and cannot
 # read the file; and what the README states of it: the Erlang/OTP floor, beside gleam/gleam.toml's Gleam floor, how
 # many platforms every release covers, and each one's floor. Each name of a platform must be its alone, since the
-# scripts and the launcher find the platform by it.
+# scripts and the launcher find the platform by it, and only scripts/toolchain exe names executables *.exe.
 # Usage: scripts/check-toolchain
 set -eu
 cd "$(dirname "$0")/.."
@@ -23,6 +23,10 @@ $want"
 want=$(echo "$want" | cut -d' ' -f2 | sort)
 got=$(sed -n 's/^ *runner: \[\(.*\)\]$/\1/p' .github/workflows/rehearsal.yml | tr -d ' ' | tr , '\n' | sort)
 [ "$got" = "$want" ] || fail "the rehearsal workflow runs on $(echo $got), but the toolchain file names $(echo $want)"
+exe=$(grep -rIn '\.exe' scripts test .github | grep -v ':[0-9]*:[[:space:]]*#' |
+  grep -v -e '^scripts/toolchain:' -e '^scripts/check-toolchain:' || true)
+[ -z "$exe" ] || fail "these lines name executables *.exe, which scripts/toolchain exe derives from the toolchain file:
+$exe"
 
 gleam=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)
 otp=$(scripts/toolchain otp | cut -d' ' -f1)

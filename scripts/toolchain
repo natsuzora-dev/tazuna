@@ -5,6 +5,7 @@
 #        scripts/toolchain platform <name>   that platform's uname and Erlang names, runner, elan asset, its SHA-256, z3
 #                                            build, the SHA-256 of its zip and that of its z3 executable
 #        scripts/toolchain floor <name>      the oldest system it runs on, "glibc <v>" or "macOS <v>"; none on Windows
+#        scripts/toolchain exe <name>        the suffix of its executables' names: .exe where Erlang names the system nt
 #        scripts/toolchain host              the name of the platform this runs on
 #        scripts/toolchain lean              prints lean/Tazuna/Toolchain.lean
 set -eu
@@ -33,6 +34,13 @@ case ${1:-} in
       *) echo ;;
     esac
     ;;
+  exe)
+    row=$(platform "${2:-}")
+    case $(echo "$row" | cut -d' ' -f2) in
+      nt/*) echo .exe ;;
+      *) echo ;;
+    esac
+    ;;
   host)
     system=$(uname -s | sed 's/[_-].*//')-$(uname -m)
     name=$(rows platform | awk -v uname="$system" '$2 == uname { print $1 }')
@@ -55,5 +63,5 @@ EOF
     rows platform | awk '{ printf "  \"%s\", -- %s\n", $9, $1 }' | sed '$ s/",/"/'
     echo "]"
     ;;
-  *) sed -n '2,9s/^# \{0,1\}//p' "$0" >&2; exit 3 ;;
+  *) sed -n '2,10s/^# \{0,1\}//p' "$0" >&2; exit 3 ;;
 esac
