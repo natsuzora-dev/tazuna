@@ -32,6 +32,15 @@ for case in "$@"; do
     { printf 'compile-fail: %s failed otherwise than at line %s\n%s\n' "$name" "$line" "$out"; status=1; }
 done
 lean_dir=$(cd "$here/../../lean" && pwd)
+# The modules lib/ holds are the Lean cases' imports, a case one module cannot plant alone. They build in the order of
+# their paths, so a module imports only those before it.
+mkdir "$work/lib"
+export LEAN_PATH="$work/lib${LEAN_PATH:+:$LEAN_PATH}"
+for module in $(cd "$here/lib" && find * -name '*.lean' | sort); do
+  mkdir -p "$work/lib/$(dirname "$module")"
+  (cd "$lean_dir" && lake env lean --root="$here/lib" -o "$work/lib/${module%.lean}.olean" "$here/lib/$module") ||
+    { echo "compile-fail: lib/$module did not build"; exit 1; }
+done
 # A case's module is named by its path below cases/, so cases/Lean/x.lean is the module Lean.x.
 set -- "$here"/cases/*.lean "$here"/cases/*/*.lean
 [ -f "$1" ] || { echo "compile-fail: cases/ holds no Lean case"; exit 1; }

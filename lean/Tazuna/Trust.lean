@@ -215,8 +215,8 @@ elab_rules : command
 
 /-- No compiled code that runs when the executable `root` runs, outside the `writers`, reaches a native action that may
 change files, start a process or load code, but through `Tazuna.Dir`; none is an `@[export]`, which the walk would not
-see called; and no two modules' compiled code defines one name. What runs is `main` and, at startup, each
-initializer and each constant of a module `root` links, and what they reach: an elaborator or a macro the root's
+see called; and no two modules' compiled code defines one name. What runs is the `main` of whichever module `root`
+links defines it and, at startup, each initializer and each constant of a module `root` links, and what they reach: an elaborator or a macro the root's
 modules declare runs only while they build. The toolchain's own initializers and constants are the trusted base's.
 Without a root, it is all of this module's compiled code. It reads the code that runs, after macros, elaborators and
 the compiler, so no spelling of the source hides a call. A root it passes is recorded, for
@@ -248,9 +248,9 @@ elab_rules : command
     if ms.size > 1 then
       writing := writing.push m!"{n} is compiled in each of {ms.toList}, so its name says not which code runs"
       continue
-    let some (m, d) := ds[0]? | continue
+    let some (_, d) := ds[0]? | continue
     compiled := compiled.push n
-    if root.isNone || n == `main && root.any (·.getId == m) ||
+    if root.isNone || n == `main ||
         (d matches .fdecl .. && d.params.isEmpty) || isIOUnitInitFn env n then
       roots := n :: roots
     if let some f := getInitFnNameFor? env n then roots := f :: roots
