@@ -85,18 +85,17 @@ def firstDifference (a b : String) : Nat :=
 value it holds (`irWire_print`). It is read as a trace line is (`Trace.Wire.parse`): an object that names a key twice,
 which Lean's own parser reads as its last value, and a number with a fraction or an exponent are refused. The converter
 writes only Lean's printed text, so another text, such as one with a space, another key order or another escape, is
-a converter bug. The launcher and the engine are one release, so the stamp is checked first: an IR of another release
-is refused as that, whatever else differs. -/
+a converter bug. The launcher and the engine are one release, so the stamp is checked first: an IR of another release,
+or one with no stamp, is refused as that, whatever else differs. -/
 def irWire (root text : String) : Except Ir.Elab.LoadError Trace.Wire :=
   match Trace.Wire.parse text with
-  | .ok w => match Ir.Surface.field? w "tazuna", Ir.Surface.field? w "root" with
-    | some (.str v), _ =>
-      if v != Tazuna.version then
-        .error ⟨none, none, s!"the IR is tazuna {v}'s, and this engine is tazuna {Tazuna.version}'s", .converterBug⟩
-      else rootAndText w
-    | _, _ => rootAndText w
+  | .ok w => match Ir.Surface.field? w "tazuna" with
+    | some (.str v) => if v != Tazuna.version then refused s!"is tazuna {v}'s" else rootAndText w
+    | _ => refused "names no tazuna version"
   | .error e => .error ⟨none, none, s!"not JSON: {e}", .converterBug⟩
 where
+  refused (stamp : String) : Except Ir.Elab.LoadError Trace.Wire :=
+    .error ⟨none, none, s!"the IR {stamp}, and this engine is tazuna {Tazuna.version}'s", .converterBug⟩
   rootAndText (w : Trace.Wire) : Except Ir.Elab.LoadError Trace.Wire :=
     match Ir.Surface.field? w "root" with
     | some (.str r) =>
@@ -108,6 +107,11 @@ where
     | some _ => .error ⟨none, none, "no root: String expected", .converterBug⟩
     | none => .error ⟨none, none, "no root: property not found: root", .converterBug⟩
 
+-- An IR with no stamp is refused as another release's, before its root is read.
+#guard match irWire "m" "{\"root\":\"x.spec\"}" with
+  | .error e => e.message == s!"the IR names no tazuna version, and this engine is tazuna {Tazuna.version}'s"
+  | .ok _ => false
+
 theorem irWire_print {root text : String} {w : Trace.Wire} (h : irWire root text = .ok w) : w.print = text := by
   have rooted {v w : Trace.Wire} (h : irWire.rootAndText root text v = .ok w) : w.print = text := by
     unfold irWire.rootAndText at h
@@ -116,12 +120,13 @@ theorem irWire_print {root text : String} {w : Trace.Wire} (h : irWire root text
     split at h <;> cases h
     assumption
   unfold irWire at h
-  split at h <;> try cases h
   split at h
   · split at h
-    · cases h
-    · exact rooted h
-  · exact rooted h
+    · split at h
+      · simp [irWire.refused] at h
+      · exact rooted h
+    · simp [irWire.refused] at h
+  · cases h
 
 /-- A program the engine reads from an IR text is the one whose printed text that text is: the converter's writer and
 Lean's printer wrote the same bytes. -/
