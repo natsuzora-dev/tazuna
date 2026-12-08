@@ -58,7 +58,7 @@ jobs:
           path: notes
       - name: Write the pin
         run: |
-          scripts/engine-pin "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" dist >dist/engine_pin.gleam
+          scripts/engine-pin dist >dist/engine_pin.gleam
           [ "$(grep -c '^  Pin($' dist/engine_pin.gleam)" = "$(scripts/toolchain platforms | wc -l)" ] ||
             { echo "The pin does not name every platform of the toolchain file."; exit 1; }
       - name: Draft the release

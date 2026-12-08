@@ -24,15 +24,9 @@ done)
 scripts/z3 >/dev/null
 scripts/check-release
 
-gleam_version=$(scripts/toolchain version)
 # gleam publish packs gleam/ alone, and MIT requires the notice in every copy. A copy, not a symlink, since symlinks
 # break in Windows checkouts.
 cmp -s LICENSE gleam/LICENCE || { echo "gleam/LICENCE differs from LICENSE. Run: cp LICENSE gleam/LICENCE"; exit 1; }
-pin_version=$(sed -n 's/^pub const version = "\(.*\)"$/\1/p' gleam/src/tazuna/internal/engine_pin.gleam)
-if [ "$gleam_version" != "$pin_version" ]; then
-  echo "gleam/gleam.toml has version $gleam_version but engine_pin.gleam pins $pin_version. Run scripts/engine-pin."
-  exit 1
-fi
 
 lean/.lake/build/bin/tazuna-engine check corpus/main --ir gleam/build/corpus.ir.json ||
   { echo "The engine did not load the converter corpus."; exit 1; }

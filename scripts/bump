@@ -23,9 +23,8 @@ in_place test/e2e/Internal.invalidIr/stdout -e "s/this engine is tazuna $o's/thi
 for f in $(git ls-files '*.md' ':!gleam/CHANGELOG.md'); do
   in_place "$f" -e "s|/v$o/|/v$new/|g"
 done
-url=$(sed -n 's|.*"\(https://[^"]*/releases/download/\)v[^"]*".*|\1|p' gleam/src/tazuna/internal/engine_pin.gleam)
 empty=$(mktemp -d)
-scripts/engine-pin "${url}v$new" "$empty" >gleam/src/tazuna/internal/engine_pin.gleam
+scripts/engine-pin "$empty" >gleam/src/tazuna/internal/engine_pin.gleam
 rmdir "$empty"
 
 # A dated first entry is released, so the new version gets its own; an unreleased one is renamed.

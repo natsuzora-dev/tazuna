@@ -21,17 +21,18 @@ platform=$("$root/scripts/toolchain" host)
 # A path as the launcher, a native program, reads it.
 native() { if [ "$platform" = win32-x64 ]; then cygpath -m "$1"; else echo "$1"; fi; }
 
-mkdir "$work/release" "$work/bin"
-gzip -1 -c "$engine" >"$work/release/tazuna-engine-$platform.gz"
+release=$work/releases/v$("$root/scripts/toolchain" version)
+mkdir -p "$release" "$work/bin"
+gzip -1 -c "$engine" >"$release/tazuna-engine-$platform.gz"
 exe=$("$root/scripts/toolchain" exe "$platform")
 z3=$(dirname "$engine")/z3$exe
-gzip -1 -c "$z3" >"$work/release/z3-$platform.gz"
+gzip -1 -c "$z3" >"$release/z3-$platform.gz"
 mkdir "$work/package"
 cp -R "$root/gleam/gleam.toml" "$root/gleam/manifest.toml" "$root/gleam/src" "$work/package/"
 mkdir "$work/package/build"
 cp -R "$root/gleam/build/packages" "$work/package/build/"
 pin=$work/package/src/tazuna/internal/engine_pin.gleam
-"$root/scripts/engine-pin" "file://$(native "$work/release")" "$work/release" >"$pin"
+"$root/scripts/engine-pin" "$release" "file://$(native "$work/releases")" >"$pin"
 (cd "$work/package" && gleam format --check src/tazuna/internal/engine_pin.gleam &&
   gleam build --warnings-as-errors >/dev/null)
 dev=$work/package/build/dev
@@ -87,8 +88,8 @@ case $platform in
 esac
 cached=${cached}tazuna/$("$root/scripts/toolchain" version)/$platform
 
-mv "$work/release/tazuna-engine-$platform.gz" "$work/good.gz"
-gzip -1 -c "$z3" >"$work/release/tazuna-engine-$platform.gz"
+mv "$release/tazuna-engine-$platform.gz" "$work/good.gz"
+gzip -1 -c "$z3" >"$release/tazuna-engine-$platform.gz"
 prove "$work/user"
 if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message":".*this package pins"}$' "$work/out" ||
   [ -e "$work/user/$cached/tazuna-engine$exe" ]; then
@@ -96,10 +97,10 @@ if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message
   cat "$work/out" "$work/err"
   exit 1
 fi
-mv "$work/good.gz" "$work/release/tazuna-engine-$platform.gz"
+mv "$work/good.gz" "$release/tazuna-engine-$platform.gz"
 prove "$work/user"
 expect "a first run"
-rm -r "$work/release"
+rm -r "$release"
 prove "$work/user"
 expect "a run with the release gone"
 cp "$work/user/$cached/z3$exe" "$work/z3.kept"

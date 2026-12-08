@@ -201,6 +201,9 @@ def fieldModule (fields : List (LineField × String × String)) : String :=
     s!"    {f.toKey.capitalize}(value) -> #({Tazuna.Ir.Literal.printStr f.toKey}, {ctor}(value))\n") ++
   "  }\n}\n"
 
+/-- Every exit a kind gives, by its code. -/
+def exitsByCode : List Exit := (Kind.all.map (·.info.exit)).eraseDups.mergeSort (·.code ≤ ·.code)
+
 def protocolModule : String :=
   "//// What the launcher and the engine agree on, as Lean states it.\n" ++
   "////\n" ++
@@ -209,6 +212,17 @@ def protocolModule : String :=
   "/// it runs the engine.\n" ++
   "pub const root_commands = [\n" ++
   String.join (Cli.rootCommands.map fun c => s!"  {Tazuna.Ir.Literal.printStr c},\n") ++ "]\n\n" ++
+  "/// The line the engine of the version `version` prints, run with no\n" ++
+  "/// arguments.\n" ++
+  "pub fn engine_version_line(version: String) -> String {\n" ++
+  (match Kind.engineVersion.line (Cli.versionFields "|") with
+    | .ok l => match l.1.print.splitOn "|" with
+      | [before, after] =>
+        s!"  {Tazuna.Ir.Literal.printStr before} <> version <> {Tazuna.Ir.Literal.printStr after}\n"
+      | _ => ""
+    | .error _ => "") ++ "}\n\n" ++
+  "/// The codes the engine exits with: each kind's.\n" ++
+  s!"pub const exit_codes = [{", ".intercalate (exitsByCode.map (toString ·.code))}]\n\n" ++
   "/// The longest path each platform opens, counted with the working\n" ++
   "/// directory: in UTF-16 units on Windows, in bytes elsewhere.\n" ++
   s!"pub const windows_path_limit = {Dir.limits.windows}\n\n" ++
@@ -271,7 +285,7 @@ def skillDoc : String → String :=
 /-- One row per exit a kind gives, by its code, and one row per unit with the kinds printed about it. -/
 def guaranteesDoc (doc : String) : String :=
   let exits := between "exit codes" ("| Code | Meaning |\n| --- | --- |\n" ++ String.join
-    (((Kind.all.map (·.info.exit)).eraseDups.mergeSort (·.code ≤ ·.code)).map fun e => s!"| {e.code} | {e.meaning} |\n"))
+    (exitsByCode.map fun e => s!"| {e.code} | {e.meaning} |\n"))
   let units := between "line units" ("| `unit` | A line is about | Kinds |\n| --- | --- | --- |\n" ++ String.join
     (LineUnit.all.map fun u =>
       let kinds := (Kind.all.filter (·.info.units.contains u)).map (s!"`{·.name}`")

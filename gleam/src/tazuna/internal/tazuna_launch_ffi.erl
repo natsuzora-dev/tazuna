@@ -1,5 +1,5 @@
 -module(tazuna_launch_ffi).
--export([unicode_stdout/0, argv/0, getenv/1, spawn/2, capture/1, gleam_build/0, exit/1, guard/1, system_name/0, read_url/1, sha256_hex/1, gunzip/1]).
+-export([unicode_stdout/0, argv/0, getenv/1, spawn/2, capture/1, gleam_build/0, exit/1, guard/1, system_name/0, version/0, read_url/1, sha256_hex/1, gunzip/1]).
 
 %% Every line the launcher prints is UTF-8, whatever the locale: with none set, Erlang's standard output reads text as
 %% Latin-1 and prints each character past it as \x{...}.
@@ -102,6 +102,15 @@ system_name() ->
                unix -> erlang:system_info(system_architecture)
            end,
     unicode:characters_to_binary([atom_to_binary(Os), "/", hd(string:split(Arch, "-"))]).
+
+%% This package's version, from the application file Gleam writes from gleam.toml.
+version() ->
+    case application:load(tazuna) of
+        ok -> ok;
+        {error, {already_loaded, tazuna}} -> ok
+    end,
+    {ok, Version} = application:get_key(tazuna, vsn),
+    unicode:characters_to_binary(Version).
 
 read_url(<<"file://", Path/binary>>) ->
     case file:read_file(Path) of

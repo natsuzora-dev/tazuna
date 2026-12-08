@@ -96,6 +96,7 @@ enum_table InternalKind
 
 enum_table UsageKind
 
+/-- How a run ends, from the best exit to the worst: a run exits with the worst of its lines' exits. -/
 inductive Exit : Type
   | ok | undecided | violation | usage | internal
 deriving DecidableEq
@@ -107,15 +108,7 @@ def Exit.code : Exit → UInt32
   | .usage => 3
   | .internal => 4
 
-/-- How bad an exit is: a run exits with the worst of its lines' exits. -/
-def Exit.rank : Exit → Nat
-  | .ok => 0
-  | .undecided => 1
-  | .violation => 2
-  | .usage => 3
-  | .internal => 4
-
-def Exit.max (a b : Exit) : Exit := if a.rank < b.rank then b else a
+def Exit.max (a b : Exit) : Exit := if a.ctorIdx < b.ctorIdx then b else a
 
 /-- What a run's exit code tells its reader. -/
 def Exit.meaning : Exit → String

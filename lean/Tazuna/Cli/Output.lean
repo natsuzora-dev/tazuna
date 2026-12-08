@@ -43,6 +43,10 @@ def printLine (kind : Kind) (fields : List (LineField × Json)) : CliM Unit := d
   IO.println line.1.print
   (← read).modify (·.max kind.info.exit)
 
+/-- The fields of the `Engine.version` line of the version `v`, which the engine prints run with no arguments and the
+launcher compares with its own version. -/
+def versionFields (v : String) : List (LineField × Json) := [(.version, Json.str v)]
+
 /-- Runs a command and ends the process with the code of its worst line: the one way the engine exits. -/
 def CliM.exit (c : CliM Unit) : IO Unit := do
   let worst ← IO.mkRef Exit.ok

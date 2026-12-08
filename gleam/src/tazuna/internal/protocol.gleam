@@ -13,6 +13,15 @@ pub const root_commands = [
   "search",
 ]
 
+/// The line the engine of the version `version` prints, run with no
+/// arguments.
+pub fn engine_version_line(version: String) -> String {
+  "{\"kind\":\"Engine.version\",\"version\":\"" <> version <> "\"}"
+}
+
+/// The codes the engine exits with: each kind's.
+pub const exit_codes = [0, 1, 2, 3, 4]
+
 /// The longest path each platform opens, counted with the working
 /// directory: in UTF-16 units on Windows, in bytes elsewhere.
 pub const windows_path_limit = 259

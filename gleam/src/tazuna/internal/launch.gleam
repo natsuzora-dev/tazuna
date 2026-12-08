@@ -120,13 +120,13 @@ type Ended {
 }
 
 /// The engine's exit status where it printed only whole lines, at least one,
-/// and exited with a code of 0–4. Otherwise it crashed or was killed, such as
+/// and exited with a code some kind gives. Otherwise it crashed or was killed, such as
 /// by an abort (134) or a segmentation fault (139), and one `Internal.engine`
 /// line says so, so a run still prints only lines and exits by the worst.
 fn engine_exit(ended: Ended) -> Int {
   let Ended(status, lines, unfinished) = ended
   let status_text = "exit status " <> int.to_string(status)
-  case unfinished, lines, status >= 0 && status <= 4 {
+  case unfinished, lines, list.contains(protocol.exit_codes, status) {
     False, n, True if n > 0 -> status
     True, _, _ ->
       fail(
@@ -143,7 +143,9 @@ fn engine_exit(ended: Ended) -> Int {
     False, _, _ ->
       fail(
         kind.Internal(kind.Engine),
-        "the engine stopped with " <> status_text <> ", which is not 0–4",
+        "the engine stopped with "
+          <> status_text
+          <> ", which no kind of line exits with",
       )
   }
 }

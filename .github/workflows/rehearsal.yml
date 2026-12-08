@@ -56,7 +56,7 @@ jobs:
         run: |
           pin=tazuna/internal/engine_pin.gleam
           diff -r -x engine_pin.gleam tag/gleam/src my_spec/build/packages/tazuna/src
-          grep -qF "\"https://github.com/${{ github.repository }}/releases/download/v$VERSION\"" "my_spec/build/packages/tazuna/src/$pin"
+          grep -qF "\"https://github.com/${{ github.repository }}/releases/download\"" "my_spec/build/packages/tazuna/src/$pin"
           [ "$(grep -c '^  Pin($' "my_spec/build/packages/tazuna/src/$pin")" -eq "$(tag/scripts/toolchain platforms | wc -l)" ]
       - name: The todo sample's spec reaches the tag's lines, with the engine fetched from the release
         run: |

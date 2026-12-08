@@ -11,7 +11,7 @@ def Command.run : Command → CliM Unit
   | .verify root dir model ir => CheckedRoot.run root ir (Tazuna.Cli.verify root dir model)
   | .staged s opts ir => CheckedRoot.run s.root ir (Tazuna.Cli.staged s opts)
   | .explain kind => Tazuna.Cli.explain kind
-  | .version => printLine .engineVersion [(.version, Lean.Json.str Tazuna.version)]
+  | .version => printLine .engineVersion (versionFields Tazuna.version)
 
 end Tazuna.Cli
 

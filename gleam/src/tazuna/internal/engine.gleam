@@ -7,13 +7,7 @@ import gleam/string
 import simplifile
 import tazuna/internal/dir
 import tazuna/internal/engine_pin
-
-type Os {
-  Darwin
-  Windows
-  /// Linux and the other systems that keep caches where XDG says.
-  Xdg
-}
+import tazuna/internal/protocol
 
 /// The engine to run: `TAZUNA_ENGINE`'s, or the one fetched for the
 /// platform. Either runs only if it is of this package's version, so an
@@ -21,7 +15,7 @@ type Os {
 pub fn locate() -> Result(String, String) {
   use path <- result.try(case getenv("TAZUNA_ENGINE") {
     Ok(path) -> Ok(path)
-    Error(Nil) -> fetch(system_name())
+    Error(Nil) -> fetch(dir.system_name())
   })
   check_version(path)
 }
@@ -29,8 +23,7 @@ pub fn locate() -> Result(String, String) {
 /// `path` if, run with no arguments, it prints the `Engine.version` line of
 /// this package's version and exits 0.
 fn check_version(path: String) -> Result(String, String) {
-  let expected =
-    "{\"kind\":\"Engine.version\",\"version\":\"" <> engine_pin.version <> "\"}"
+  let expected = protocol.engine_version_line(version())
   use #(status, out) <- result.try(
     result.map_error(capture(path), fn(e) {
       "could not run " <> path <> ": " <> e
@@ -45,7 +38,7 @@ fn check_version(path: String) -> Result(String, String) {
   Error(
     path
     <> " is not the tazuna-engine "
-    <> engine_pin.version
+    <> version()
     <> " this package runs: with no arguments, it exited "
     <> int.to_string(status)
     <> " and printed "
@@ -59,11 +52,7 @@ fn check_version(path: String) -> Result(String, String) {
 /// The engine of the platform the pin names for `system`, Erlang's name of
 /// the system the launcher runs on.
 fn fetch(system: String) -> Result(String, String) {
-  let os = case system {
-    "darwin/" <> _ -> Darwin
-    "nt/" <> _ -> Windows
-    _ -> Xdg
-  }
+  let os = dir.system()
   case
     list.find(engine_pin.pins, fn(pin) { pin.system == system }),
     cache_root(os)
@@ -71,7 +60,7 @@ fn fetch(system: String) -> Result(String, String) {
     Error(Nil), _ ->
       Error(
         "tazuna "
-        <> engine_pin.version
+        <> version()
         <> " has no engine for "
         <> system
         <> ", as Erlang names this system; set TAZUNA_ENGINE to the path of a tazuna-engine executable",
@@ -81,10 +70,10 @@ fn fetch(system: String) -> Result(String, String) {
         "there is no user cache directory to keep the engine in (HOME, or LOCALAPPDATA on Windows, is not set)",
       )
     Ok(pin), Ok(root) -> {
-      let place = [engine_pin.version, pin.platform]
+      let place = [version(), pin.platform]
       let exe = case os {
-        Windows -> ".exe"
-        Darwin | Xdg -> ""
+        dir.Windows -> ".exe"
+        dir.Macos | dir.Linux -> ""
       }
       let cache = dir.UserCache(root)
       let z3 = list.append(place, ["z3" <> exe])
@@ -107,13 +96,15 @@ fn fetch(system: String) -> Result(String, String) {
   }
 }
 
-fn cache_root(os: Os) -> Result(String, Nil) {
+/// The user cache directory: on Linux, and any other system, where XDG
+/// says.
+fn cache_root(os: dir.System) -> Result(String, Nil) {
   let home = fn(under) { result.map(getenv("HOME"), fn(h) { h <> under }) }
   case os, getenv("XDG_CACHE_HOME") {
-    Darwin, _ -> home("/Library/Caches")
-    Windows, _ -> getenv("LOCALAPPDATA")
-    Xdg, Ok(dir) if dir != "" -> Ok(dir)
-    Xdg, _ -> home("/.cache")
+    dir.Macos, _ -> home("/Library/Caches")
+    dir.Windows, _ -> getenv("LOCALAPPDATA")
+    dir.Linux, Ok(xdg) if xdg != "" -> Ok(xdg)
+    dir.Linux, _ -> home("/.cache")
   }
 }
 
@@ -147,7 +138,7 @@ fn install_engine(
     _ -> {
       use bits <- result.try(download(asset))
       use _ <- result.try(pinned(
-        engine_pin.release <> "/" <> asset <> " unzips to an engine with",
+        url(asset) <> " unzips to an engine with",
         bits,
         sha256,
         "",
@@ -179,9 +170,14 @@ fn pinned(
   )
 }
 
+/// Where the release of this package's version serves `asset`.
+fn url(asset: String) -> String {
+  engine_pin.releases <> "/v" <> version() <> "/" <> asset
+}
+
 /// The executable the release's gzipped `asset` unzips to.
 fn download(asset: String) -> Result(BitArray, String) {
-  let url = engine_pin.release <> "/" <> asset
+  let url = url(asset)
   io.println_error("tazuna: fetching " <> url)
   use gz <- result.try(
     result.map_error(read_url(url), fn(e) {
@@ -197,8 +193,13 @@ fn getenv(name: String) -> Result(String, Nil)
 @external(erlang, "tazuna_launch_ffi", "capture")
 fn capture(path: String) -> Result(#(Int, String), String)
 
-@external(erlang, "tazuna_launch_ffi", "system_name")
-fn system_name() -> String
+/// This package's version, gleam.toml's, which the engine it runs must have.
+pub fn version() -> String {
+  application_version()
+}
+
+@external(erlang, "tazuna_launch_ffi", "version")
+fn application_version() -> String
 
 @external(erlang, "tazuna_launch_ffi", "read_url")
 fn read_url(url: String) -> Result(BitArray, String)

@@ -183,7 +183,8 @@ def Place.guard (p : Place) : IO Unit := do
     | .ok m =>
       if m.type == .symlink then
         throw (.userError s!"{at_} is a symbolic link: tazuna creates, overwrites and deletes no file through one")
-    | .error _ => return
+    | .error (.noFileOrDirectory ..) => return
+    | .error e => throw e
 
 /-- The name `claim` gives a file: a fresh random part of `claimLength` hex digits, then `suffix`. -/
 private def claimed (suffix : String) : IO String := do

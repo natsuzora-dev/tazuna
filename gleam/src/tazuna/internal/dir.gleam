@@ -88,10 +88,22 @@ pub fn write(
   |> result.map_error(fn(e) { "could not write " <> file <> ": " <> e })
 }
 
-type System {
+/// The system the launcher runs on, as far as where and what it may write
+/// differs: Linux stands for every system that is neither Windows nor macOS,
+/// as in Tazuna.Dir.
+pub type System {
   Windows
   Macos
   Linux
+}
+
+/// The system, from Erlang's name of it, such as `darwin/aarch64`.
+pub fn system() -> System {
+  case system_name() {
+    "darwin/" <> _ -> Macos
+    "nt/" <> _ -> Windows
+    _ -> Linux
+  }
 }
 
 fn utf8_bytes(s: String) -> Int {
@@ -113,13 +125,15 @@ fn fits(
     Macos -> #(protocol.macos_path_limit, utf8_bytes)
     Linux -> #(protocol.linux_path_limit, utf8_bytes)
   }
-  let base = case target {
-    Build -> {
-      let cwd = simplifile.current_directory() |> result.unwrap(".")
-      cwd <> "/"
-    }
-    UserCache(_) -> ""
-  }
+  use base <- result.try(case target {
+    Build ->
+      simplifile.current_directory()
+      |> result.map(fn(cwd) { cwd <> "/" })
+      |> result.map_error(fn(e) {
+        "could not read the working directory: " <> simplifile.describe_error(e)
+      })
+    UserCache(_) -> Ok("")
+  })
   let root_names = string.split(root(target), "/")
   let too_long =
     list.any(paths, fn(names) {
@@ -167,7 +181,9 @@ fn no_link(at: String, names: List(String)) -> Result(Nil, String) {
     [n, ..rest] -> {
       let at = at <> "/" <> n
       case simplifile.link_info(at) {
-        Error(_) -> Ok(Nil)
+        Error(simplifile.Enoent) -> Ok(Nil)
+        Error(e) ->
+          Error("could not read " <> at <> ": " <> simplifile.describe_error(e))
         Ok(info) ->
           case simplifile.file_info_type(info) {
             simplifile.Symlink ->
@@ -199,5 +215,11 @@ fn random_hex(digits: Int) -> String
 @external(erlang, "tazuna_dir_ffi", "digest")
 fn digest(bits: BitArray, digits: Int) -> String
 
-@external(erlang, "tazuna_dir_ffi", "system")
-fn system() -> System
+/// The system as Erlang names it, as the toolchain file writes it for each
+/// platform.
+pub fn system_name() -> String {
+  erlang_system_name()
+}
+
+@external(erlang, "tazuna_launch_ffi", "system_name")
+fn erlang_system_name() -> String
