@@ -71,7 +71,7 @@ fn convert_and_run(args: List(String), root: String) -> Int {
       kind.exit_code(list.map(findings, fn(f) { f.kind }))
     }
     Ok(Ok(text)) -> {
-      let names = ["tazuna", ..string.split(root <> ".ir.json", "/")]
+      let names = string.split(root <> ".ir.json", "/")
       case
         dir.write(
           dir.Build,

@@ -641,7 +641,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       printLine (.usage .arguments) [(.message, Json.str s!"--only {kept} keeps no target, so the run would judge \
         nothing: a key reads as <service>/<target>, as a line's only field prints it{such}")]
       return none
-  let cache := Dir.Target.build.at "tazuna/prove-cache" / (← IO.ofExcept (← IO.wait z3))
+  let cache := Dir.Target.build.at "prove-cache" / (← IO.ofExcept (← IO.wait z3))
   let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex (programKey r.ir).1.toUTF8, r.name]
   let mut names : Std.HashSet (List String) := {}
   let mut questions : Array Job := #[]

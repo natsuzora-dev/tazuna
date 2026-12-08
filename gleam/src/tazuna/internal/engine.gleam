@@ -89,7 +89,7 @@ fn fetch(platform: Platform) -> Result(String, String) {
         "there is no user cache directory to keep the engine in (HOME, or LOCALAPPDATA on Windows, is not set)",
       )
     Ok(pin), Ok(root) -> {
-      let place = ["tazuna", engine_pin.version, platform.name]
+      let place = [engine_pin.version, platform.name]
       let exe = case platform.os {
         Windows -> ".exe"
         Darwin | Xdg -> ""

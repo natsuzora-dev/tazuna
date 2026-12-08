@@ -152,14 +152,19 @@ The entries are sorted, so a line depends on no order the run took.
 
 ## tazuna writes only its write targets
 
-tazuna creates, overwrites and deletes files only under these directories:
+tazuna creates, overwrites and deletes files only under these roots, its write targets:
 
-- The test input directory that `explore` and `search` name, where they write traces and, run without `--only`, first delete the `.jsonl` files.
+- The test input directory that you name to `explore` and `search`, where they write traces and, run without `--only`, first delete the `.jsonl` files.
 - `snapshots/` in the Gleam project, which `test --update` writes.
-- `build/tazuna/` in the Gleam project, where the launcher writes the IR and the engine keeps the answer cache in `prove-cache` and each script it sends z3 in `scripts`, deleted once z3 answers.
-- `tazuna/<version>/<platform>/` in the user cache directory, where the launcher keeps the engine and z3 it fetched.
+- `build/tazuna/` in the Gleam project, where the launcher writes the IR and the engine keeps the answer cache in `prove-cache/` and each script it sends z3 in `scripts/`, deleted once z3 answers.
+- `tazuna/` in the user cache directory, which is `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows, and elsewhere `$XDG_CACHE_HOME`, or `~/.cache` where that is unset. The launcher keeps the engine and z3 it fetched in `<version>/<platform>/` there.
 
-Below a directory's root, tazuna follows no symbolic link: a run that would create, overwrite or delete a file through one stops with a `Usage.system` line.
+tazuna follows a root that is a symbolic link, as `gleam build` follows a linked `build/` and cargo a linked `target/`: you named the root, or made the link, so its writes go where you chose.
+Below a root, tazuna follows no symbolic link: a run that would create, overwrite or delete a file through one stops with a `Usage.system` line.
+
+Two programs that tazuna starts write files of their own.
+`gleam build`, which the launcher runs on the spec's package first, writes `build/` as Gleam's build always does.
+z3, which the engine runs, writes none: it reads a script the engine wrote, which names no output file, and its answer comes back on a pipe.
 
 ## Trusted base
 

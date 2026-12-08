@@ -12,17 +12,17 @@ import simplifile
 /// Where the launcher may create and overwrite files. The working directory
 /// is the Gleam project's.
 pub type Target {
-  /// The Gleam project's build directory, which holds the IR.
+  /// `build/tazuna` in the Gleam project, which holds the IR.
   Build
-  /// The user cache directory, in which the launcher keeps each version's
-  /// engine and z3.
-  UserCache(root: String)
+  /// `tazuna` in the user cache directory, in which the launcher keeps each
+  /// version's engine and z3.
+  UserCache(cache: String)
 }
 
 fn root(target: Target) -> String {
   case target {
-    Build -> "build"
-    UserCache(root) -> root
+    Build -> "build/tazuna"
+    UserCache(cache) -> cache <> "/tazuna"
   }
 }
 

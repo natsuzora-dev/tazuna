@@ -74,7 +74,7 @@ def Solver.header (s : Solver) : List String :=
 /-- z3 reads a file about twice as fast as the same text on stdin with `-in`, so the text goes to a file of its own in
 `build/tazuna/scripts`, a write target, deleted once z3 answers. -/
 def Solver.runText (s : Solver) (text : String) : IO (Except Answer String) :=
-  (Dir.Target.build.at "tazuna/scripts").scratch ".smt2" text runFile
+  (Dir.Target.build.at "scripts").scratch ".smt2" text runFile
 where
   runFile (path : System.FilePath) : IO (Except Answer String) := do
     let some gate := s.gate | runProcess path

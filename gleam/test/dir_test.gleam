@@ -5,16 +5,20 @@ import gleam/string
 import simplifile
 import tazuna/internal/dir
 
-/// A fresh directory holding a write target `root` and, beside it, `outside`
-/// with one file, and a link `root/link` to `outside`.
+/// A fresh user cache directory and, beside it, `outside` with one file, and
+/// a link `link` at the write target's root to `outside`.
 fn linked() -> #(dir.Target, String) {
   let base = "build/dir_test/" <> int.to_string(int.random(1_000_000_000))
-  let assert Ok(Nil) = simplifile.create_directory_all(base <> "/root")
+  let target = dir.UserCache(base <> "/cache")
+  let assert Ok(Nil) = simplifile.create_directory_all(dir.path(target, []))
   let assert Ok(Nil) = simplifile.create_directory_all(base <> "/outside")
   let assert Ok(Nil) = simplifile.write(base <> "/outside/kept", "kept")
   let assert Ok(Nil) =
-    simplifile.create_symlink(to: "../outside", from: base <> "/root/link")
-  #(dir.UserCache(base <> "/root"), base <> "/outside")
+    simplifile.create_symlink(
+      to: "../../outside",
+      from: dir.path(target, ["link"]),
+    )
+  #(target, base <> "/outside")
 }
 
 fn outside_files(outside: String) -> List(#(String, String)) {
@@ -64,13 +68,11 @@ pub fn a_name_that_climbs_out_is_refused_test() {
 pub fn a_file_under_the_target_is_written_whole_test() {
   let #(target, _) = linked()
   let assert Ok(Nil) =
-    dir.write(target, ["tazuna", "1", "engine"], text("x"), executable: True)
-  let assert Ok("x") =
-    simplifile.read(dir.path(target, ["tazuna", "1", "engine"]))
+    dir.write(target, ["1", "engine"], text("x"), executable: True)
+  let assert Ok("x") = simplifile.read(dir.path(target, ["1", "engine"]))
   let assert Ok(Nil) =
-    dir.write(target, ["tazuna", "1", "engine"], text("y"), executable: True)
-  let assert Ok(["engine"]) =
-    simplifile.read_directory(dir.path(target, ["tazuna", "1"]))
+    dir.write(target, ["1", "engine"], text("y"), executable: True)
+  let assert Ok(["engine"]) = simplifile.read_directory(dir.path(target, ["1"]))
 }
 
 const changes = [

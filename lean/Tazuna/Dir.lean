@@ -12,13 +12,13 @@ inductive Target where
   /-- The test input directory the command names. -/
   | testInputs (root : System.FilePath)
   | snapshots
-  /-- The Gleam project's build directory, which holds the answer cache. -/
+  /-- `build/tazuna` in the Gleam project, which holds the answer cache and the scripts z3 reads. -/
   | build
 
 def Target.root : Target → System.FilePath
   | .testInputs root => root
   | .snapshots => "snapshots"
-  | .build => "build"
+  | .build => "build/tazuna"
 
 /-- A file or directory under a write target: the target and the names from its root down. -/
 structure Place where
@@ -38,8 +38,8 @@ def Place.path (p : Place) : System.FilePath := p.names.foldl (fun at_ (n : Stri
 def fileName? (n : String) : Bool :=
   !n.isEmpty && n != "." && n != ".." && !n.contains '/' && !n.contains '\\'
 
-#guard (Target.build.at "tazuna/prove-cache/a.answer").names.all fileName?
-#guard !(Target.build.at "tazuna/../../x").names.all fileName?
+#guard (Target.build.at "prove-cache/a.answer").names.all fileName?
+#guard !(Target.build.at "a/../../x").names.all fileName?
 #guard !(Target.snapshots.at "s//x.jsonl").names.all fileName?
 
 /-- Refuses `p` where a name of it escapes the target or one below the root is a symbolic link. -/
