@@ -968,7 +968,8 @@ def judgeService (rm : RunModel) (opts : Options) {c : CheckedSpec} (sv : Checke
     let some flow := Flow.ofProve ((← final a.target).map (ProveEnd.of rm sc.scope sc.firing unproved))
       | throw s!"service {s}, {a.target.key}: prove kept the target and gave it no verdict"
     -- A target a later stage judges carries a prove line that leaves it open (`Target.route_open`), which the exit code
-    -- then reads: the line of its verdict's kind.
+    -- then reads: the line of its verdict's kind. A within-bounds verdict has a within-bounds kind line, since every
+    -- service has a kind (`clock_mem_inputKinds`).
     if let .toExplore (.judged p _) := flow then
       if a.target.stepped && !lines.any (fun l => l.about.contains a.target && l.kind == p.verdict.verdict.kind) then
         throw s!"service {s}, {a.target.key}: prove sends the target on with no {p.verdict.verdict.kind.name} line"

@@ -68,6 +68,11 @@ def inputKinds : List InputKind :=
   (v.subscriptions.flatMap fun sb => sb.source.toList.flatMap fun o => (kindVariants sb.event).map (.event o sb.name)) ++
   .clock none :: v.timed.map fun j => .clock (some (v.machines.get j).name)
 
+/-- Every service has an input kind, the clock line that names no timer, so prove has a kind's line on each target
+question of every service. -/
+theorem clock_mem_inputKinds : InputKind.clock none ∈ inputKinds v := by
+  simp [inputKinds]
+
 /-- Every pair of kinds explore looks for a run of, in a fixed order: a first kind that can change the state, so not
 a query, then any kind. -/
 def inputPairs : List (InputKind × InputKind) :=
