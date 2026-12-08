@@ -193,6 +193,7 @@ def DeclaredV.external? {r e c : Ty} : DeclaredV r e c → Option ExternalDeclar
 
 structure ExternalV where
   name : String
+  owner : Ty
   declarations : List ExternalDeclaredV
 
 structure SubscriptionDecl (e : Ty) where

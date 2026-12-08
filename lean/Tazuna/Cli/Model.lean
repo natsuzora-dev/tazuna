@@ -105,7 +105,7 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
       (.illegal f.kind, fields)
   if hP : Ir.SitesUnique p.defs.sites then
     let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
-      (p.defs.outsideNameRules ++ p.defs.freshNameRules)
+      (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ s.ownerRules p.types p.defs.owners
     match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
         hm : modelFindings with
     | [], [], [] =>

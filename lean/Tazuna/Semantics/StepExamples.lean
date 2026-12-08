@@ -175,15 +175,15 @@ set_option linter.tazuna.silentDefault false in
 def last (v : ServiceV) (is : List (Input v)) : String :=
   (((run v (State.init v) is).2.getLast?).map (·.outcome.summary)).getD ""
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, some "ping")]
-#guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str]⟩]) (pingE (Γ := [])).handles [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str]⟩]) (pingE (Γ := [])).handles [] fun _ => []) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal prelude (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }] [⟨"mail", [.externalCommand "ping" .str .int .int]⟩]) (pingE (Γ := [])).handles [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }] [⟨"mail", .nil, [.externalCommand "ping" .str .int .int]⟩]) (pingE (Γ := [])).handles [] fun _ => []) |>.filter
   (·.kind == .unknownHandle)).length == 1
 #guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "add") .int .int .int .int .str]) |>.filter
   (·.kind == .unknownHandle)).isEmpty
 #guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "other") .int .int .int .int .int]) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str]⟩])
+#guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str]⟩])
   (ExprAt.handles (G := []) (Γ := []) (.prim .externalCommand [.str, .int, .str, .nil] rfl)) [] fun _ => []) |>.filter
   (·.kind == .handleName)).length == 1
 #guard ((SpecV.illegal prelude (specOf [svc] []) [.command none .int .int .int .int .int, .externalQuery none .int .int] [] fun _ => []) |>.filter
@@ -208,10 +208,10 @@ def askingUntil : List (Input asking) :=
 #guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩]) == "refused answerBreaks"
 #guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩, .answer 0 ⟨.int, (3 : Int)⟩]) == "accepted"
 def specWith (xs : List ExternalV) : SpecV := Prim.spec.den [] rfl (([svc.decl] : List ServiceDecl), xs, ())
-#guard ((specWith [⟨"text", [.source "moved" .str]⟩, ⟨"clock", [.source "moved" .int]⟩]).services.map fun v =>
+#guard ((specWith [⟨"text", .nil, [.source "moved" .str]⟩, ⟨"clock", .nil, [.source "moved" .int]⟩]).services.map fun v =>
   v.subscriptions.map (·.source)) == [[some "clock"]]
-#guard ((specWith [⟨"text", [.source "moved" .str]⟩]).services.map fun v => v.subscriptions.map (·.source)) == [[none]]
-#guard ((SpecV.illegal prelude (specWith [⟨"text", [.source "moved" .str]⟩]) [] [] fun _ => []) |>.filter (·.kind == .unknownSource)).length == 1
+#guard ((specWith [⟨"text", .nil, [.source "moved" .str]⟩]).services.map fun v => v.subscriptions.map (·.source)) == [[none]]
+#guard ((SpecV.illegal prelude (specWith [⟨"text", .nil, [.source "moved" .str]⟩]) [] [] fun _ => []) |>.filter (·.kind == .unknownSource)).length == 1
 #guard (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
 private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .effect [.int]) :=

@@ -88,7 +88,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.annotationNeeded` | Annotate the parameter, return type or constant the message names. |
 | `Restricted.rootSpec` | Define `pub fn spec() -> tazuna.Spec` in the root module. |
 | `Illegal.wireName` | Rename one of the two things the message names. |
-| `Illegal.owner` | Declare the handle once, on the service or external that owns it. |
+| `Illegal.owner` | Take the handle from the module that defines it for its owner, give each external a custom type of its own, and give two owners' handles different names. |
 | `Illegal.unknownSource` | Fix the source's name or event type, or list the source where its events come from. |
 | `Illegal.bounds` | Fix the bound the message names: one `bound` per collection, read as `fn(r) { r.field }`, at least as large as what the spec writes. |
 | `Illegal.wireType` | Carry data on the wire instead, such as an id. |

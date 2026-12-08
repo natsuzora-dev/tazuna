@@ -120,6 +120,13 @@ abbrev handlesV : Visit G HandleSite where
     | _ => []
   head f args := (handleAt f args).isNone
 
+abbrev ownersV : Visit G OwnerSite where
+  own
+    | .prim p ts _ => (ownerSiteOf p ts none).toList
+    | .call f args => (ownerSiteAt f args).toList
+    | _ => []
+  head f args := (ownerSiteAt f args).isNone
+
 abbrev sitesV (D : Defs G) : Visit G AnySite where
   own
     | @ExprAt.close _ _ _ Γ' t' site _ hΓ hF _ body => [⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩]
@@ -299,6 +306,10 @@ def handlesC : Collect HandleSite := fun _ e => e.handles
 abbrev Defs.sites {G : List Ty} (D : Defs G) : List AnySite := D.collect sitesC
 
 abbrev Defs.handles {G : List Ty} (D : Defs G) : List HandleSite := D.collect handlesC
+
+def ownersC : Collect OwnerSite := fun _ e => e.collect ownersV
+
+abbrev Defs.owners {G : List Ty} (D : Defs G) : List OwnerSite := D.collect ownersC
 
 structure SendSite where
   handles : Option (List HandleSite)

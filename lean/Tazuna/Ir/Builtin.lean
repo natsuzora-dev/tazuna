@@ -345,22 +345,22 @@ def sig : Prim → PrimSig :=
       ret := .dsl .reaction [a, b] }
   | .external =>
     { name := "external",
-      doc := "An external service: the commands, queries and sources it declares. `owner` is a value of the external's owner type, a custom type of the spec's own such as `pub type Gateway { Gateway }`, and each of its handles carries that type, so its list takes no other owner's.",
+      doc := "An external service: the commands, queries and sources it declares. `owner` is a value of the external's owner type, a custom type of the spec's own that is no other external's owner type and no service's records type, such as `pub type Gateway { Gateway }`. Each of its handles carries that type, so its list takes no other owner's.",
       tvars := ["owner"], dataArgs := true,
       params := [l "owner" a, l "name" .str, l "declarations" (.list (.dsl .declared [a, outside, outside]))],
       ret := .dsl .external [] }
   | .externalCommand =>
-    { name := "external_command", doc := "A command of an external, named by a string literal. The external whose owner type it carries lists it; check requires one to.",
+    { name := "external_command", doc := "A command of an external, named by a string literal. The external whose owner type it carries lists it; check requires one to, and refuses the handle where an external of another owner type lists a command of its name and types.",
       tvars := ["input", "output", "rejection", "owner"], dataArgs := true,
       params := [l "name" .str], ret := .dsl .externalCommand [param 3, a, b, param 2] }
   | .externalQuery =>
     { name := "external_query",
-      doc := "A query of an external, named by a string literal; `ensures` says what its answers satisfy, as a function of the input and the answer. The external whose owner type it carries lists it; check requires one to.",
+      doc := "A query of an external, named by a string literal; `ensures` says what its answers satisfy, as a function of the input and the answer. The external whose owner type it carries lists it; check requires one to, and refuses the handle where an external of another owner type lists a query of its name and types.",
       tvars := ["input", "output", "owner"], dataArgs := true,
       params := [l "name" .str, l "ensures" (kept (.fn [a, b] .bool))],
       ret := .dsl .externalQuery [param 2, a, b] }
   | .source =>
-    { name := "source", doc := "Events named `name`, of the service or external whose owner type the source carries and which declares it. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.",
+    { name := "source", doc := "Events named by the string literal `name`, of the service or external that declares the source, whose owner type it carries: a service's records type or an external's owner type. check refuses the handle where a service or external of another owner type declares a source of its name and event type. Define a service's source in the module that defines its records, beside the event types the source carries, and the service's own event type, which wraps the events it subscribes to, and `apply` in another module: a subscriber then imports only that module, and services that subscribe to each other import no cycle. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.",
       tvars := ["event", "owner"], dataArgs := true,
       params := [l "name" .str], ret := .dsl .source [b, a] }
   | .declareCommand =>

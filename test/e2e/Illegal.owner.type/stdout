@@ -1,0 +1,3 @@
+{"kind":"Illegal.owner","message":"post: the owner type Nil is no custom type of the spec's own; give the external one, such as `pub type Gateway { Gateway }`"}
+{"kind":"Illegal.owner","message":"the source handle tick carries the owner type m.Mail, but clock declares the source tick with the owner type m.Clock; take the handle from the module where clock defines it"}
+{"kind":"Illegal.owner","message":"the external command handle send carries the owner type m.Clock, but mail declares the external command send with the owner type m.Mail; take the handle from the module where mail defines it"}

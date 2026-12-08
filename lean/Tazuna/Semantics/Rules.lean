@@ -10,9 +10,11 @@ inductive Illegal where
   reactions of one service, or two entries of one external, or two of a service's subscriptions have one event line
   name (`ServiceV.eventName`): a line names what it asks or reports by these names, so each must pick one. -/
   | wireName
-  /-- Two owners declare the same handle (same kind, name and types). A list takes only handles that carry its
-  owner's type, so only two services of one records type, two externals of one owner type, or two externals that list
-  a handle generic in its owner can. -/
+  /-- A handle does not say truly who owns it: an external's owner type is no custom type of the spec's own, or is
+  another external's owner type or a service's records type; a source, external command or external query handle
+  carries another owner type than the service or external that declares a handle of its kind, name and types; or two
+  owners declare one handle. A handle's kind, name and types name it across the whole spec, so two owners' handles
+  differ in one of them. Two services may share a records type: each lists its own commands, queries and sources. -/
   | owner
   /-- A subscription names a source that no service or external lists with that name and event type. -/
   | unknownSource
@@ -46,7 +48,7 @@ inductive Illegal where
   /-- The program makes an external command or query handle that no external declares with its name and types: an
   effect may request only what an external declares. -/
   | unknownHandle
-  /-- The program makes a command, query, external command or external query handle whose name is no string literal:
+  /-- The program makes a command, query, source, external command or external query handle whose name is no string literal:
   a wire name is written once where it is defined, so check and prove see which request a handle names. -/
   | handleName
   /-- A table inside the stored state, a type that crosses the wire, or what a kept function that returns data
@@ -390,6 +392,30 @@ def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
   | .prim p ts _ => handleOf p ts name
   | _ => none
 
+/-- A place the program makes a handle that another service may hold, a source or an external's command or query,
+with the owner type it carries and the types that, with its kind and name, name it as `DeclaredV.key` does. -/
+structure OwnerSite where
+  kind : DeclKind
+  name : Option String
+  owner : Ty
+  types : List Ty
+
+def ownerSiteOf (p : Prim) (ts : List Ty) (name : Option String) : Option OwnerSite :=
+  match p, ts with
+  | .source, [e, o] => some ⟨.source, name, o, [e]⟩
+  | .externalCommand, [i, out, j, o] => some ⟨.externalCommand, name, o, [i, out, j]⟩
+  | .externalQuery, [i, out, o] => some ⟨.externalQuery, name, o, [i, out]⟩
+  | _, _ => none
+
+def ownerSiteAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
+    Option OwnerSite :=
+  let name : Option String := match args with
+    | .cons e _ => e.lit?
+    | .nil => none
+  match f with
+  | .prim p ts _ => ownerSiteOf p ts name
+  | _ => none
+
 
 section
 variable {G : List Ty}
@@ -727,7 +753,7 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
       s.externals.flatMap fun x => x.declarations.map fun d => (x.name, d.key)
   let sharedOwners := (entries.zipIdx.filterMap fun ((o, key), k) =>
     match (entries.take k).find? fun (o', key') => o' != o && key.same key' with
-    | some (o', _) => some (Finding.of .owner s!"{o'} and {o} both declare the {key.kind.text} {key.name}")
+    | some (o', _) => some (Finding.of .owner s!"{o'} and {o} both declare the {key.kind.text} {key.name} with these types; a handle's kind, name and types name it across the whole spec, so rename one")
     | none => none)
   let perService := s.services.flatMap fun v => v.findings.all
   let perExternal := s.externals.flatMap (·.findings.all)
@@ -880,5 +906,43 @@ def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List Finding :=
       v.commands.flatMap (fun c => twins s!"{v.name}.{c.name}" "accepts rule" (RuleV.names c.accepts) ++
         twins s!"{v.name}.{c.name}" "ensures rule" (RuleV.names c.ensures)) ++
       v.queries.flatMap fun q => twins s!"{v.name}.{q.name}" "accepts rule" (RuleV.names q.accepts)
+
+/-- An owner type as a message names it: a custom type by its name, any other by what kind of type it is. -/
+def ownerText (T : List TypeDecl) : Ty → String
+  | .adt i _ _ => match T[i]? with
+    | some d => d.name
+    | none => "a custom type check did not load"
+  | .param _ => "a type variable"
+  | .int => "Int"
+  | .str => "String"
+  | .bool => "Bool"
+  | _ => "a type that is no custom type"
+
+/-- The owner type of each external is a custom type of the spec's own that names no other owner, and every source,
+external command and external query handle carries the owner type of the service or external that declares a handle
+of its kind, name and types. -/
+def SpecV.ownerRules (T : List TypeDecl) (s : SpecV) (sites : List OwnerSite) : List Finding :=
+  let advice := "such as `pub type Gateway { Gateway }`"
+  let notCustom (x : ExternalV) : Finding :=
+    Finding.of .owner s!"{x.name}: the owner type {ownerText T x.owner} is no custom type of the spec's own; give the external one, {advice}"
+  let custom := s.externals.filterMap fun x => match x.owner with
+    | .adt i _ _ => if prelude.length ≤ i then none else some (notCustom x)
+    | _ => some (notCustom x)
+  let owners := s.services.map (fun v => (v.name, v.records)) ++ s.externals.map fun x => (x.name, x.owner)
+  let shared := s.externals.zipIdx.filterMap fun (x, k) =>
+    ((owners.take (s.services.length + k)).find? fun (_, t) => (Ty.same t x.owner).isSome).map fun (o, _) =>
+      Finding.of .owner s!"{o} and {x.name} have one owner type {ownerText T x.owner}, so a handle that carries it does not say which of them owns it; give {x.name} an owner type of its own, {advice}"
+  let entries : List (String × Ty × HandleKey) :=
+    s.services.flatMap (fun v => v.declarations.map fun d => (v.name, v.records, d.key)) ++
+      s.externals.flatMap fun x => x.declarations.map fun d => (x.name, x.owner, d.key)
+  let carried := sites.filterMap fun h => match h.name with
+    | none => if h.kind == .source then
+        some (Finding.of .handleName "one source handle's name is no string literal; write it as one, so check can see which source it names")
+      else none
+    | some n => match entries.find? fun (_, _, key) => key.same ⟨h.kind, n, h.types⟩ with
+      | some (o, t, _) => if (Ty.same t h.owner).isSome then none else
+        some (Finding.of .owner s!"the {h.kind.text} handle {n} carries the owner type {ownerText T h.owner}, but {o} declares the {h.kind.text} {n} with the owner type {ownerText T t}; take the handle from the module where {o} defines it")
+      | none => none
+  (custom ++ shared ++ carried).eraseDups
 
 end Tazuna.Ir

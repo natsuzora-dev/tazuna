@@ -59,8 +59,8 @@ def Restricted.guide : Restricted → Guide
 def Ir.Illegal.guide : Ir.Illegal → Guide
   | .wireName => ⟨"Two things a line names by name share one, such as two services or two commands of a service.",
     "Rename one of the two things the message names."⟩
-  | .owner => ⟨"Two services or externals declare one handle.",
-    "Declare the handle once, on the service or external that owns it."⟩
+  | .owner => ⟨"A handle carries another owner type than its declarer's, an external's owner type is no type of its own, or two owners declare one handle.",
+    "Take the handle from the module that defines it for its owner, give each external a custom type of its own, and give two owners' handles different names."⟩
   | .unknownSource => ⟨"A subscription names a source that no service or external lists with that name and event type.",
     "Fix the source's name or event type, or list the source where its events come from."⟩
   | .bounds => ⟨"A scope's bound repeats a collection, reads it other than by a field, names no machine, or is smaller than a value the spec writes.",
