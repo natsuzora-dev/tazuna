@@ -158,7 +158,8 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.Answered.respLine_within, ``Tazuna.Cli.Answered.respLine_proved,
     ``Tazuna.Cli.Answered.within_response, ``Tazuna.Cli.Answered.proves_response,
     ``Tazuna.Ir.wireTys_wire,
-    ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Trace.Wire.print_inj, ``Tazuna.Kind.line_print] ++
+    ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Trace.Wire.print_inj, ``Tazuna.Kind.line_print,
+    ``Tazuna.Cli.bugLine_print] ++
     -- Every tazuna `csimp` lemma: compiled code runs its fast side, so the theorems about the slow side are about what
     -- runs only through it.
     ((Compiler.CSimp.ext.getState env).map.fold (init := []) fun acc _ e =>

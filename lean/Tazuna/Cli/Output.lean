@@ -33,6 +33,23 @@ def bugLine (message : String) : LineValue :=
   ⟨.obj [("kind", .str (Kind.internal .engine).name), (LineField.message.toKey, .str message)],
     ⟨List.pairwise_pair.2 (show "kind" < LineField.message.toKey by decide), trivial, trivial, trivial⟩⟩
 
+/-- The line that says the engine built a bad line is no bad line itself, whatever its message. -/
+theorem bugLine_print (message : String) :
+    Trace.Wire.parse (bugLine message).1.print = .ok (bugLine message).1 ∧ Kind.validate (bugLine message).1 = [] := by
+  refine ⟨Trace.Wire.parse_print _ (bugLine message).2, ?_⟩
+  have hn : (Kind.internal .engine).name = "Internal.engine" := by decide
+  have hk : LineField.message.toKey = "message" := by decide
+  have hf : Kind.all.find? (·.name == "Internal.engine") = some (.internal .engine) := by decide
+  have hs : (Kind.internal .engine).info.slots = [Slot.req .message] := by
+    simp [Kind.info, Kind.ownInfo, InternalKind.info, KindInfo.lift]
+  have hstr : ∀ k at_ narrow n (s : Shape) (h : s.Under n), s = .str →
+      Shape.checkUnder k at_ narrow n s h (.str message) = [] := by
+    rintro k at_ narrow n s h rfl
+    simp [Shape.checkUnder]
+  simp [bugLine, Kind.validate, strAt, checkSlots, checkSlotsUnder, Ir.Surface.field?, hn, hk, hf, hs, Slot.req,
+    Trace.Wire.str?, Trace.Wire.keys, Presence.holds, List.lookup]
+  exact hstr _ _ _ _ _ _ rfl
+
 def printLine (kind : Kind) (fields : LineFields) : CliM Unit := do
   let (kind, line) : Kind × LineValue := match kind.line fields with
     | .ok line => (kind, line)
