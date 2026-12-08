@@ -89,27 +89,52 @@ const packages = ["gleam", "glance", "simplifile", "tazuna"]
 /// What the launcher calls of simplifile outside `dir.gleam`: each only reads.
 const simplifile_reads = ["describe_error", "is_file", "read", "read_bits"]
 
-/// The calls to other Erlang modules that the launcher's FFI makes outside
-/// `tazuna_dir_ffi.erl`. None changes files: `file:write` takes a device, and
-/// only `file:open` makes one of a file; `httpc:request` returns the body
-/// instead of streaming it to a file.
+/// Each function of the launcher's FFI, with the one Gleam module that binds
+/// it, privately: the programs `spawn`, `capture` and `gleam_build` start and
+/// the files `write_new` makes are reached only through that module's checks.
+const bindings = [
+  #("tazuna_dir_ffi", "write_new", dir_module),
+  #("tazuna_dir_ffi", "unique", dir_module),
+  #("tazuna_launch_ffi", "pid", dir_module),
+  #("tazuna_launch_ffi", "unicode_stdout", "src/tazuna/internal/launch.gleam"),
+  #("tazuna_launch_ffi", "argv", "src/tazuna/internal/launch.gleam"),
+  #("tazuna_launch_ffi", "gleam_build", "src/tazuna/internal/launch.gleam"),
+  #("tazuna_launch_ffi", "spawn", "src/tazuna/internal/launch.gleam"),
+  #("tazuna_launch_ffi", "guard", "src/tazuna/internal/launch.gleam"),
+  #("tazuna_launch_ffi", "exit", "src/tazuna/internal/launch.gleam"),
+  #("tazuna_launch_ffi", "getenv", "src/tazuna/internal/engine.gleam"),
+  #("tazuna_launch_ffi", "capture", "src/tazuna/internal/engine.gleam"),
+  #("tazuna_launch_ffi", "os_arch", "src/tazuna/internal/engine.gleam"),
+  #("tazuna_launch_ffi", "read_url", "src/tazuna/internal/engine.gleam"),
+  #("tazuna_launch_ffi", "sha256_hex", "src/tazuna/internal/engine.gleam"),
+  #("tazuna_launch_ffi", "gunzip", "src/tazuna/internal/engine.gleam"),
+]
+
+/// What the launcher's FFI calls in other modules, as `dir_test_ffi:calls`
+/// reads them. None changes files: `file:write` takes a device, and only
+/// `file:open` makes one of a file; `httpc:request` returns the body instead
+/// of streaming it to a file. `tazuna_dir_ffi.erl` may also call any of
+/// `file`, and the launch FFI `open_port` and `port_close`, which start and
+/// end `gleam build` and the engine, whose own writes guarantees.md lists.
 const erlang_calls = [
-  "application:ensure_all_started", "binary:encode_hex", "crypto:hash",
-  "erlang:halt", "erlang:system_info", "file:read_file", "file:write",
-  "httpc:request", "init:get_plain_arguments", "io:put_chars", "io:setopts",
-  "io_lib:format", "os:find_executable", "os:getenv", "os:getpid", "os:type",
-  "public_key:cacerts_get", "public_key:pkix_verify_hostname_match_fun",
-  "string:lowercase", "string:split", "unicode:characters_to_binary",
-  "unicode:characters_to_list", "zlib:gunzip",
+  "application:ensure_all_started/1", "binary:encode_hex/2", "crypto:hash/2",
+  "erlang:atom_to_binary/1", "erlang:error/1", "erlang:get_module_info/1",
+  "erlang:get_module_info/2", "erlang:halt/1", "erlang:integer_to_binary/1",
+  "erlang:iolist_size/1", "erlang:list_to_integer/1", "erlang:system_info/1",
+  "erlang:unique_integer/1", "file:read_file/1", "file:write/2",
+  "httpc:request/4", "init:get_plain_arguments/0", "io:put_chars/1",
+  "io:setopts/2", "io_lib:format/2", "os:find_executable/1", "os:getenv/1",
+  "os:getenv/2", "os:getpid/0", "os:type/0", "public_key:cacerts_get/0",
+  "public_key:pkix_verify_hostname_match_fun/1", "string:lowercase/1",
+  "string:split/2", "unicode:characters_to_binary/1",
+  "unicode:characters_to_list/1", "zlib:gunzip/1",
 ]
 
 /// The launcher changes files only in `dir.gleam` and its FFI: a call that
 /// does elsewhere would write past its write targets' checks. The check
 /// reads each source by what it can call, not by spelling: simplifile in any
-/// import form, Erlang through `@external`, and in Erlang any call to
-/// another module or by a name held in a variable. `open_port` starts the
-/// two programs the launcher runs, `gleam build` and the engine, whose own
-/// writes guarantees.md lists.
+/// import form, Erlang through `@external`, and Erlang by the compiler's own
+/// reading of it.
 pub fn only_dir_changes_files_test() {
   let assert Ok(files) = simplifile.get_files("src")
   let found =
@@ -117,8 +142,7 @@ pub fn only_dir_changes_files_test() {
       let assert Ok(source) = simplifile.read(f)
       case string.ends_with(f, ".gleam"), string.ends_with(f, ".erl") {
         True, _ -> gleam_changes(f, source)
-        _, True if f == dir_ffi -> []
-        _, True -> erlang_changes(f, source)
+        _, True -> erlang_changes(f)
         _, _ -> [f <> ": neither Gleam nor Erlang, so unchecked"]
       }
     })
@@ -147,13 +171,21 @@ fn gleam_changes(f: String, source: String) -> List(String) {
     })
   let externals =
     list.flat_map(module.functions, fn(d) {
+      let glance.Function(publicity:, ..) = d.definition
       list.filter_map(d.attributes, fn(a) {
         case a {
-          glance.Attribute("external", [_, glance.String(_, m), ..]) ->
-            case m == "tazuna_launch_ffi" || m == "tazuna_dir_ffi" {
-              True if m == "tazuna_launch_ffi" || f == dir_module -> Error(Nil)
-              _ -> Ok(f <> ": calls Erlang module " <> m)
+          glance.Attribute(
+            "external",
+            [_, glance.String(_, m), glance.String(_, function)],
+          ) ->
+            case list.contains(bindings, #(m, function, f)), publicity {
+              True, glance.Private -> Error(Nil)
+              True, glance.Public ->
+                Ok(f <> ": binds " <> m <> ":" <> function <> " publicly")
+              False, _ -> Ok(f <> ": binds " <> m <> ":" <> function)
             }
+          glance.Attribute("external", _) ->
+            Ok(f <> ": an @external of no known form")
           _ -> Error(Nil)
         }
       })
@@ -184,43 +216,6 @@ fn qualified(source: String, module: String) -> List(String) {
   })
 }
 
-fn erlang_changes(f: String, source: String) -> List(String) {
-  let pieces = string.split(source, ":")
-  let remote =
-    list.zip(pieces, list.drop(pieces, 1))
-    |> list.filter_map(fn(pair) {
-      let #(before, after) = pair
-      let function = leading_name(after)
-      let call = trailing_name(before) <> ":" <> function
-      let is_call = function != "" && string.starts_with(after, function <> "(")
-      case is_call && !list.contains(erlang_calls, call) {
-        True -> Ok(f <> ": " <> call)
-        False -> Error(Nil)
-      }
-    })
-  let local =
-    list.filter_map(["apply", "open_port"], fn(function) {
-      case list.length(qualified_call(source, function)) {
-        0 -> Error(Nil)
-        _ if function == "open_port" && f == launch_ffi -> Error(Nil)
-        _ -> Ok(f <> ": " <> function)
-      }
-    })
-  list.append(remote, local)
-}
-
-/// Each call of the local function `function` in Erlang source.
-fn qualified_call(source: String, function: String) -> List(Nil) {
-  let pieces = string.split(source, function <> "(")
-  list.zip(pieces, list.drop(pieces, 1))
-  |> list.filter_map(fn(pair) {
-    case ends_in_name(pair.0) || string.ends_with(pair.0, ":") {
-      True -> Error(Nil)
-      False -> Ok(Nil)
-    }
-  })
-}
-
 const name_chars =
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
 
@@ -239,10 +234,79 @@ fn leading_name(s: String) -> String {
   string.to_graphemes(s) |> list.take_while(name_char) |> string.concat
 }
 
-fn trailing_name(s: String) -> String {
-  string.to_graphemes(s)
-  |> list.reverse
-  |> list.take_while(name_char)
-  |> list.reverse
-  |> string.concat
+fn erlang_changes(f: String) -> List(String) {
+  let assert Ok(calls) = erlang_calls_of(f)
+  list.filter_map(calls, fn(call) {
+    let allowed =
+      list.contains(erlang_calls, call)
+      || { f == dir_ffi && string.starts_with(call, "file:") }
+      || {
+        f == launch_ffi
+        && list.contains(["erlang:open_port/2", "erlang:port_close/1"], call)
+      }
+    case allowed {
+      True -> Error(Nil)
+      False -> Ok(f <> ": " <> call)
+    }
+  })
+}
+
+@external(erlang, "dir_test_ffi", "calls")
+fn erlang_calls_of(path: String) -> Result(List(String), String)
+
+/// Ways to write a file or start a program from Erlang, each with what the
+/// check finds of it. An earlier, textual check let each through.
+const planted_erlang = [
+  #("", "file : write_file(\"a\", \"x\")", "file:write_file/2"),
+  #("", "file:\n  write_file(\"a\", \"x\")", "file:write_file/2"),
+  #("", "file:write_file (\"a\", \"x\")", "file:write_file/2"),
+  #("", "file:'write_file'(\"a\", \"x\")", "file:write_file/2"),
+  #("", "fun file:write_file/2", "file:write_file/2"),
+  #(
+    "-import(file, [write_file/2]).",
+    "write_file(\"a\", \"x\")",
+    "file:write_file/2",
+  ),
+  #(
+    "-define(CALL, file:write_file).",
+    "?CALL(\"a\", \"x\")",
+    "file:write_file/2",
+  ),
+  #("", "apply (file, write_file, [\"a\", \"x\"])", "file:write_file/2"),
+  #("", "spawn(file, write_file, [\"a\", \"x\"])", "erlang:spawn/3"),
+  #("", "open_port ({spawn, \"touch a\"}, [])", "erlang:open_port/2"),
+  #("", "M = hd(init:get_plain_arguments()), M:write_file(\"a\", \"x\")", "M:F"),
+]
+
+pub fn a_planted_erlang_write_is_found_test() {
+  let base = "build/dir_test/" <> int.to_string(int.random(1_000_000_000))
+  let assert Ok(Nil) = simplifile.create_directory_all(base)
+  list.index_map(planted_erlang, fn(planted, i) {
+    let #(attribute, body, call) = planted
+    let name = "planted_" <> int.to_string(i)
+    let f = base <> "/" <> name <> ".erl"
+    let source =
+      string.join(
+        ["-module(" <> name <> ").", "-export([a/0]).", attribute, "a() ->"],
+        "\n",
+      )
+      <> "\n    "
+      <> body
+      <> ".\n"
+    let assert Ok(Nil) = simplifile.write(f, source)
+    assert erlang_changes(f) == [f <> ": " <> call]
+  })
+}
+
+pub fn a_planted_ffi_binding_is_found_test() {
+  let other = "src/tazuna/internal/convert.gleam"
+  let spawn = fn(publicity) {
+    "@external(erlang, \"tazuna_launch_ffi\", \"spawn\")\n"
+    <> publicity
+    <> "fn spawn(path: String, args: List(String)) -> Nil\n"
+  }
+  let launch = "src/tazuna/internal/launch.gleam"
+  let assert [_] = gleam_changes(other, spawn(""))
+  let assert [_] = gleam_changes(launch, spawn("pub "))
+  let assert [] = gleam_changes(launch, spawn(""))
 }
