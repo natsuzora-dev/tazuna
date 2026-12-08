@@ -29,9 +29,14 @@ structure Solver where
   overran : IO.Ref Bool
   running : IO.Ref Nat
   tally : IO.Ref Tally
+  /-- Held while a z3 starts. On Windows, Lean's runtime starts a process with every inheritable handle of the engine,
+  and the write end of a z3's output pipe stays inheritable until its own start returns; a z3 started in between
+  would hold it, so that output would end only when both exited and a quick question could run past the safety net.
+  macOS marks a pipe close-on-exec only after making it, the same window. -/
+  starting : Std.Mutex Unit
 
 def Solver.new (path : String) (tally : IO.Ref Tally) : IO Solver :=
-  return { path, tally, overran := ← IO.mkRef false, running := ← IO.mkRef 0 }
+  return { path, tally, overran := ← IO.mkRef false, running := ← IO.mkRef 0, starting := ← Std.Mutex.new () }
 
 def Solver.count (s : Solver) (t : Tally) : IO Unit := s.tally.modify (·.add t)
 
@@ -53,7 +58,7 @@ def Solver.find (tally : IO.Ref Tally) : IO Solver := do
 /-- Runs z3 with `args` under the safety net: none where it ran past `timeoutMs`, or another question did, and was
 killed; else its exit code and what it printed. -/
 def Solver.runNetted (s : Solver) (args : Array String) : IO (Option (UInt32 × Except IO.Error String)) := do
-  let child ← Dir.spawn s.path args
+  let child ← s.starting.atomically (Dir.spawn s.path args)
   let out ← IO.asTask (prio := .dedicated) child.stdout.readToEnd
   let deadline := (← IO.monoMsNow) + s.timeoutMs
   while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.overran.get) do
