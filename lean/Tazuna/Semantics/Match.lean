@@ -112,6 +112,27 @@ theorem Pats.match_of_matches {ts : List Ty} {Δ : List Ty} :
       | some b => simp
 end
 
+theorem Ty.size_pos : (t : Ty) → 0 < t.size
+  | .tuple _ | .adt _ _ _ => by simp only [Ty.size]; omega
+  | .int | .str | .bool | .list _ | .bag _ | .table _ _ | .fn _ _ | .param _ | .point _ | .span | .id | .dsl _ _ => by
+    simp [Ty.size]
+
+theorem Ty.sizes_append : (a b : List Ty) → Ty.sizes (a ++ b) = Ty.sizes a + Ty.sizes b
+  | [], _ => by simp [Ty.sizes]
+  | t :: a, b => by simp only [List.cons_append, Ty.sizes, Ty.sizes_append a b]; omega
+
+theorem Ty.sizeFields_eq : (fs : List (Field Ty)) → Ty.sizeFields fs = Ty.sizes (fs.map Field.ty)
+  | [] => rfl
+  | ⟨_, t⟩ :: fs => by simp only [Ty.sizeFields, List.map, Ty.sizes, Ty.sizeFields_eq fs]
+
+theorem Ty.sizes_le_sizess : (vs : List (Alt Ty)) → ∀ a ∈ vs, Ty.sizes a.tys ≤ Ty.sizess vs
+  | [], _, h => by cases h
+  | ⟨_, fs⟩ :: vs, a, h => by
+    simp only [Ty.sizess, Ty.sizeFields_eq]
+    rcases List.mem_cons.1 h with rfl | h
+    · simp [Alt.tys]
+    · have := Ty.sizes_le_sizess vs a h; omega
+
 namespace Shape
 
 theorem matchesAll_append : {fs ts : List Ty} → (A B : List Shape) → (y : Ty.dens fs) → (xs : Ty.dens ts) →
@@ -185,6 +206,52 @@ theorem eachVariant_get (c : List (List Shape) → List Ty → Bool) (rows : Lis
     rw [show k + (j + 1) = k + 1 + j by omega]
     exact this
 
+
+theorem eachVariant_congr {c c' : List (List Shape) → List Ty → Bool} {rows : List (List Shape)} {ts : List Ty} :
+    (k : Nat) → (vs : List (Alt Ty)) → (∀ a ∈ vs, ∀ r, c r (a.tys ++ ts) = c' r (a.tys ++ ts)) →
+    eachVariant c rows ts k vs = eachVariant c' rows ts k vs
+  | _, [], _ => rfl
+  | k, a :: vs, h => by
+    simp only [eachVariant, h a (List.mem_cons_self ..),
+      eachVariant_congr (k + 1) vs fun b hb => h b (List.mem_cons_of_mem _ hb)]
+
+/-- Each step takes the first type off and puts back parts of it, so the stack's size falls by one: fuel as large as
+the size gives the answer every larger fuel gives. -/
+theorem covers_succ : (n : Nat) → (rows : List (List Shape)) → (ts : List Ty) → Ty.sizes ts ≤ n →
+    covers (n + 1) rows ts = covers n rows ts
+  | _, rows, [], _ => by simp [covers]
+  | 0, _, t :: ts, h => by have := Ty.size_pos t; simp only [Ty.sizes] at h; omega
+  | n + 1, rows, t :: ts, h => by
+    simp only [Ty.sizes] at h
+    cases t with
+    | adt i args vs =>
+      simp only [covers]
+      refine eachVariant_congr 0 vs fun a ha r => covers_succ n r _ ?_
+      have := Ty.sizes_le_sizess vs a ha
+      simp only [Ty.size] at h
+      rw [Ty.sizes_append]; omega
+    | bool =>
+      simp only [covers]
+      refine eachVariant_congr 0 _ fun a ha r => covers_succ n r _ ?_
+      simp only [Ty.boolAlts, List.mem_cons, List.not_mem_nil, or_false] at ha
+      rcases ha with rfl | rfl <;> simp [Alt.tys, Ty.size] at h ⊢ <;> omega
+    | tuple us =>
+      simp only [covers]
+      refine covers_succ n _ _ ?_
+      simp only [Ty.size] at h
+      rw [Ty.sizes_append]; omega
+    | int | str | list _ | bag _ | table _ _ | fn _ _ | param _ | point _ | span | id | dsl _ _ =>
+      simp only [covers]
+      exact covers_succ n _ _ (by simp only [Ty.size] at h; omega)
+
+theorem covers_stable {rows : List (List Shape)} {ts : List Ty} : (n : Nat) → Ty.sizes ts ≤ n →
+    covers n rows ts = covers (Ty.sizes ts) rows ts
+  | n, h => by
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h
+    induction d with
+    | zero => rfl
+    | succ d ih => rw [← Nat.add_assoc, covers_succ _ rows ts (by omega), ih (by omega)]
+
 theorem covers_sound : (fuel : Nat) → (rows : List (List Shape)) → (ts : List Ty) → covers fuel rows ts = true →
     (xs : Ty.dens ts) → ∃ row ∈ rows, MatchesAll ts row xs
   | _, rows, [], h, () => by
@@ -231,6 +298,18 @@ theorem covers_sound : (fuel : Nat) → (rows : List (List Shape)) → (ts : Lis
     exact dflt_sound x xs rows row' hr' hm'
 
 end Shape
+
+/-- `exhaustive?`'s fuel is enough: a case it refuses is refused at every larger fuel, so the refusal is never the
+fuel's. -/
+theorem exhaustive?_none {t : Ty} {sh : List Shape} (h : exhaustive? t sh = none) {n : Nat} (hn : t.size ≤ n) :
+    Shape.covers n (sh.map fun s => [s]) [t] = false := by
+  unfold exhaustive? at h
+  split at h
+  · cases h
+  · rename_i hc
+    have hs : Ty.sizes [t] = t.size := by simp [Ty.sizes]
+    rw [Shape.covers_stable n (by omega), ← Shape.covers_stable (t.size + 1) (by omega)]
+    simpa using hc
 
 theorem Exhaustive.sound {t : Ty} {sh : List Shape} (h : Exhaustive t sh) (x : t.den) :
     ∃ s ∈ sh, Shape.Matches t s x := by

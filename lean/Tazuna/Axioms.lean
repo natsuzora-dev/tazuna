@@ -124,7 +124,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Trace.replayAt_iff, ``Tazuna.Trace.replayAt_fault, ``Tazuna.Trace.replayAt_of_faultReads,
     ``Tazuna.Ir.Load.loadModel_spec,
     ``Tazuna.Ir.step_settled,
-    ``Tazuna.Ir.targets_cover,
+    ``Tazuna.Ir.targets_cover, ``Tazuna.Ir.exhaustive?_none,
     ``Tazuna.Cli.traceFile_inj,
     ``Tazuna.Cli.finalLine_mem, ``Tazuna.Cli.finalLine_keeps, ``Tazuna.Cli.finalLine_witnessed,
     ``Tazuna.Ir.rootFuns_eq,
