@@ -1,19 +1,19 @@
 //// A small online shop: orders runs the checkout, inventory holds stock,
 //// and payments charges customers at the payment gateway.
 
-import shop_spec/inventory/service as inventory
+import shop_spec/inventory/service as inventory_service
 import shop_spec/mailer
-import shop_spec/orders/service as orders
+import shop_spec/orders/service as orders_service
 import shop_spec/payment_gateway
-import shop_spec/payments/service as payments
+import shop_spec/payments/service as payments_service
 import tazuna.{type Model, type Spec}
 
 pub fn spec() -> Spec {
   tazuna.spec(
     services: [
-      tazuna.any_service(orders.service()),
-      tazuna.any_service(inventory.service()),
-      tazuna.any_service(payments.service()),
+      tazuna.any_service(orders_service.service()),
+      tazuna.any_service(inventory_service.service()),
+      tazuna.any_service(payments_service.service()),
     ],
     externals: [payment_gateway.external(), mailer.external()],
   )
@@ -21,8 +21,8 @@ pub fn spec() -> Spec {
 
 pub fn model() -> Model {
   tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
-    orders.scope(),
-    inventory.scope(),
-    payments.scope(),
+    orders_service.scope(),
+    inventory_service.scope(),
+    payments_service.scope(),
   ])
 }

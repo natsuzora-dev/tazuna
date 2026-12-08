@@ -11,7 +11,7 @@ pub fn stock_holding() -> Reaction(Records, Event) {
     name: "stock holding",
     react: fn(_ctx: ReactionContext(Records), event) {
       case event {
-        state.OrderNews(news: orders.OrderPlaced(order:, lines:)) -> [
+        state.OrderNews(news: orders.OrderOpened(order:, lines:)) -> [
           tazuna.send_command(
             command: commands.hold_stock(),
             input: commands.Hold(order:, lines:),

@@ -19,6 +19,6 @@ pub fn stock_events() -> Source(Records, StockEvent) {
 }
 
 pub type StockEvent {
-  StockHeld(order: Id)
-  StockHoldFailed(order: Id)
+  StockReserved(order: Id)
+  StockShort(order: Id)
 }

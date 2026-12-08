@@ -1,0 +1,5 @@
+{"service":"inventory","trace":1}
+{"in":"event","name":"order","time":0,"value":{"lines":[],"order":"0","tag":"OrderOpened"}}
+{"out":"event","time":0,"value":{"lines":[],"order":"0","tag":"StockHeld"}}
+{"caller":{"tag":"Customer"},"id":"1","in":"request","input":"","name":"stock level","time":0}
+{"out":"answer","outcome":"answered","output":0,"time":0,"to":"1"}

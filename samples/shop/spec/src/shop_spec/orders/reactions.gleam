@@ -14,28 +14,28 @@ pub fn checkout() -> Reaction(Records, Event) {
     name: "checkout",
     react: fn(ctx: ReactionContext(Records), event) {
       case event {
-        state.StockNews(news: inventory.StockHeld(order:)) -> [
+        state.StockNews(news: inventory.StockReserved(order:)) -> [
           tazuna.send_command(
             command: commands.request_payment(),
             input: order,
             on_answer: fn(_answer) { [] },
           ),
         ]
-        state.StockNews(news: inventory.StockHoldFailed(order:)) -> [
+        state.StockNews(news: inventory.StockShort(order:)) -> [
           tazuna.send_command(
             command: commands.cancel_order_for_reason(),
             input: commands.Cancellation(order:, reason: orders.NoStock),
             on_answer: fn(_answer) { [] },
           ),
         ]
-        state.PaymentNews(news: payments.ChargeCaptured(order:)) -> [
+        state.PaymentNews(news: payments.PaymentTaken(order:)) -> [
           tazuna.send_command(
             command: commands.confirm_order(),
             input: order,
             on_answer: fn(_answer) { [] },
           ),
         ]
-        state.PaymentNews(news: payments.ChargeDeclined(order:)) -> [
+        state.PaymentNews(news: payments.PaymentFailed(order:)) -> [
           tazuna.send_command(
             command: commands.cancel_order_for_reason(),
             input: commands.Cancellation(order:, reason: orders.PaymentDeclined),

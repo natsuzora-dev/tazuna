@@ -41,7 +41,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
           _ -> payment
         }
       })
-    OrderNews(news: orders.OrderCancelled(order:)) ->
+    OrderNews(news: orders.OrderWithdrawn(order:)) ->
       update(records, order, fn(payment) { Payment(..payment, cancelled: True) })
     OrderNews(..) -> records
   }

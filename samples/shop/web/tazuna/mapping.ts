@@ -174,7 +174,7 @@ const aboutOrder = (tag: string): InboundEntry<{ orderId: string }> => ({
 
 const ordersInbound = inbound<OrdersEvent>("order", {
   "order.placed": {
-    tag: "OrderPlaced",
+    tag: "OrderOpened",
     toSpec: ({ orderId, lines }, id) => ({ order: id(orderId), lines: lines.map(line) }),
     fromSpec: (value) => {
       const { order, lines } = specOrderFields.extend({ lines: z.array(lineFields) }).parse(value);
@@ -182,15 +182,15 @@ const ordersInbound = inbound<OrdersEvent>("order", {
     },
   },
   "order.payment_requested": {
-    tag: "PaymentRequested",
+    tag: "PaymentDue",
     toSpec: ({ orderId, amount }, id) => ({ order: id(orderId), amount }),
     fromSpec: (value) => {
       const { order, amount } = specOrderFields.extend({ amount: z.number() }).parse(value);
       return { orderId: order, amount };
     },
   },
-  "order.confirmed": aboutOrder("OrderConfirmed"),
-  "order.cancelled": aboutOrder("OrderCancelled"),
+  "order.confirmed": aboutOrder("OrderPaid"),
+  "order.cancelled": aboutOrder("OrderWithdrawn"),
 });
 
 const shopReasons: Record<Exclude<CancelReason, "customer">, string> = {
@@ -318,12 +318,12 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
     ),
     inbound: [
       ...inbound<InventoryEvent>("stock", {
-        "stock.reserved": aboutOrder("StockHeld"),
-        "stock.reservation_failed": aboutOrder("StockHoldFailed"),
+        "stock.reserved": aboutOrder("StockReserved"),
+        "stock.reservation_failed": aboutOrder("StockShort"),
       }),
       ...inbound<PaymentsEvent>("payment", {
-        "payment.captured": aboutOrder("ChargeCaptured"),
-        "payment.declined": aboutOrder("ChargeDeclined"),
+        "payment.captured": aboutOrder("PaymentTaken"),
+        "payment.declined": aboutOrder("PaymentFailed"),
       }),
     ],
     timers: {

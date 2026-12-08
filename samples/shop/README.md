@@ -11,10 +11,10 @@ Start with the [todo sample](../todo/README.md) if you have not used tazuna befo
 Orders runs the checkout.
 It asks the other services for what it needs by publishing events, and it moves an order on when their events come back:
 
-1. A customer places an order. Orders prices each line from its price list and publishes `OrderPlaced`.
-2. Inventory holds the stock for every line of the order, or for none of them, and publishes `StockHeld` or `StockHoldFailed`.
-3. Once the stock is held, orders publishes `PaymentRequested` with the total.
-4. Payments charges the total at the payment gateway and publishes `ChargeCaptured` or `ChargeDeclined`.
+1. A customer places an order. Orders prices each line from its price list and publishes `OrderOpened`.
+2. Inventory holds the stock for every line of the order, or for none of them, and publishes `StockReserved` or `StockShort`.
+3. Once the stock is held, orders publishes `PaymentDue` with the total.
+4. Payments charges the total at the payment gateway and publishes `PaymentTaken` or `PaymentFailed`.
 5. Orders confirms a paid order and mails the customer.
 
 An order that is not paid within 15 minutes is cancelled by the timer of the machine `payment deadline`, which may fire up to a minute late.
@@ -23,7 +23,8 @@ The gateway may take the money after the order was cancelled, so payments refund
 
 `spec/src/shop_spec.gleam` lists the services in `spec()` and their scope in `model()`.
 Each service is a module in `spec/src/shop_spec/`, such as `orders.gleam`, whose module doc says what it does.
-That module holds what other services see: the records, the source and the events the source carries, so a subscriber imports it alone and writes `orders.order_events()` and `orders.OrderPlaced`.
+That module holds what other services see: the records, the source and the events the source carries, so a subscriber imports it alone and writes `orders.order_events()` and `orders.OrderOpened`.
+A service records its own events, which carry more, under other names, so orders records `OrderPlaced` and publishes `OrderOpened`.
 The service's other parts are in the directory of the same name, the service itself in `orders/service.gleam`.
 An external names its owner with a type of its own, such as `Gateway` in `payment_gateway.gleam`.
 
@@ -62,7 +63,7 @@ Every step line reads `Prove.withinBounds`.
 They did not at first.
 
 `prove` found a real bug in inventory.
-`hold stock` took the quantities in `OrderPlaced` on trust.
+`hold stock` took the quantities in `OrderOpened` on trust.
 A hold for a negative quantity adds stock instead of taking it, another order can then hold that stock, and cancelling the first order takes stock below zero, which breaks `no stock level is negative`.
 Orders never sends such a quantity, but inventory must not depend on that, because an event from another service is an input like any other.
 `hold stock` now rejects an order with a quantity that is not positive.
@@ -99,11 +100,11 @@ Orders stops at its cap of 20,000 states during depth 6, since every payment dea
 `explore` reaches every class of output and writes one trace for each to `inputs/`.
 For example, `inputs/payments/event RefundCompleted.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
 It also writes a run for each pair of input kinds to `inputs/<service>/pairs/`.
-`inputs/payments/pairs/event orders.order OrderCancelled then answer payment+gateway.charge Ok.jsonl` cancels an order while its charge is at the gateway, and then the gateway takes the money.
+`inputs/payments/pairs/event orders.order OrderWithdrawn then answer payment+gateway.charge Ok.jsonl` cancels an order while its charge is at the gateway, and then the gateway takes the money.
 
 Some pairs read `Explore.pairUnreached`, each for a reason in the spec or the model.
 Inventory and payments hold no instant, so a clock line never changes their state, and a pair's first input must change it.
-Payments ignores `OrderPlaced`, so that event never changes its state either.
+Payments ignores `OrderOpened`, so that event never changes its state either.
 
 Orders keeps each payment deadline to later steps, so its scope lists `keptTimes`.
 Its targets and pairs that `explore` finds no run of read `Explore.inconclusive`, which judges nothing and exits 2, and a target keeps its `prove` verdict.
@@ -134,11 +135,11 @@ To see one, replace `return refundIfCancelled(...)` in the `charge.succeeded` ca
 Three pair traces fail, among them the one that cancels first, because the spec refunds that charge in the same step:
 
 ```json
-{"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"amount\":1,\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?r1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":1767225600000}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/inputs/payments/pairs/event orders.order OrderCancelled then answer payment+gateway.charge Ok.jsonl"}
+{"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"amount\":1,\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?r1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":1767225600000}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/inputs/payments/pairs/event orders.order OrderWithdrawn then answer payment+gateway.charge Ok.jsonl"}
 ```
 
 Pairs order inputs, not values.
 Change `units <= have` to `units < have` in `web/src/server/inventory/inventory.ts`, so the last units on the shelf are never held.
-Only `inputs/inventory/pairs/command restock+product then event orders.order OrderPlaced.jsonl` fails. It restocks one mug and then holds it.
+Only `inputs/inventory/pairs/command restock+product then event orders.order OrderOpened.jsonl` fails. It restocks one mug and then holds it.
 That trace finds the bug only because a restock tries 1 unit, from the rule `units are positive`, and an order's quantity tries 1, which `model()` lists for the order events.
 So pick the values no rule names with care, write end-to-end tests for the runs your users depend on, and verify their traces too.

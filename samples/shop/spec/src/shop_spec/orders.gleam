@@ -54,11 +54,11 @@ pub fn order_events() -> Source(Records, OrderEvent) {
 
 pub type OrderEvent {
   /// Hold these lines for the order.
-  OrderPlaced(order: Id, lines: Bag(Line))
+  OrderOpened(order: Id, lines: Bag(Line))
   /// The stock is held; charge the customer this many cents.
-  PaymentRequested(order: Id, amount: Int)
+  PaymentDue(order: Id, amount: Int)
   /// The order is paid, so its held stock is sold.
-  OrderConfirmed(order: Id)
+  OrderPaid(order: Id)
   /// The order will not go ahead: release its stock and return its money.
-  OrderCancelled(order: Id)
+  OrderWithdrawn(order: Id)
 }

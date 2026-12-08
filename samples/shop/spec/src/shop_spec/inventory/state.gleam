@@ -31,7 +31,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
         holds: table.insert(records.holds, order, lines),
       )
     StockHoldFailed(..) -> records
-    OrderNews(news: orders.OrderCancelled(order:)) ->
+    OrderNews(news: orders.OrderWithdrawn(order:)) ->
       case table.get(records.holds, order) {
         Ok(found) ->
           Records(
@@ -40,7 +40,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
           )
         Error(Nil) -> records
       }
-    OrderNews(news: orders.OrderConfirmed(order:)) ->
+    OrderNews(news: orders.OrderPaid(order:)) ->
       Records(..records, holds: table.delete(records.holds, order))
     OrderNews(..) -> records
   }

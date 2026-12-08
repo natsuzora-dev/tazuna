@@ -32,6 +32,6 @@ pub fn payment_events() -> Source(Records, PaymentEvent) {
 }
 
 pub type PaymentEvent {
-  ChargeCaptured(order: Id)
-  ChargeDeclined(order: Id)
+  PaymentTaken(order: Id)
+  PaymentFailed(order: Id)
 }

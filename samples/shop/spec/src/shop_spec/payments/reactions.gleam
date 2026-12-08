@@ -13,7 +13,7 @@ pub fn payment_processing() -> Reaction(Records, Event) {
     name: "payment processing",
     react: fn(ctx: ReactionContext(Records), event) {
       case event {
-        state.OrderNews(news: orders.PaymentRequested(order:, amount:)) -> [
+        state.OrderNews(news: orders.PaymentDue(order:, amount:)) -> [
           tazuna.send_command(
             command: commands.start_charge(),
             input: commands.PaymentRequest(order:, amount:),
@@ -48,7 +48,7 @@ pub fn payment_processing() -> Reaction(Records, Event) {
         ]
         state.ChargeCaptured(order:, ..) ->
           refund_if_cancelled(ctx.records, order)
-        state.OrderNews(news: orders.OrderCancelled(order:)) ->
+        state.OrderNews(news: orders.OrderWithdrawn(order:)) ->
           refund_if_cancelled(ctx.records, order)
         _ -> []
       }

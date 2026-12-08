@@ -34,11 +34,11 @@ pub fn a_paid_order_is_confirmed() -> Scenario(Records, Event, Caller) {
       [
         tazuna.step_event(
           source: inventory.stock_events(),
-          value: inventory.StockHeld(order:),
+          value: inventory.StockReserved(order:),
         ),
         tazuna.step_event(
           source: payments.payment_events(),
-          value: payments.ChargeCaptured(order:),
+          value: payments.PaymentTaken(order:),
         ),
         tazuna.step_query(
           query: queries.order_status(),
@@ -75,7 +75,7 @@ pub fn an_unpaid_order_is_cancelled() -> Scenario(Records, Event, Caller) {
       [
         tazuna.step_event(
           source: inventory.stock_events(),
-          value: inventory.StockHeld(order:),
+          value: inventory.StockReserved(order:),
         ),
         tazuna.step_wait(for: duration.minutes(14)),
         tazuna.step_query(
