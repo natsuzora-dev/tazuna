@@ -27,7 +27,7 @@ Each command prints JSON lines, one finding per line, and exits with the code of
 ## Get started
 
 You need Gleam 1.19.2 or later and Erlang/OTP 28 or later.
-Every release covers five platforms, on each of which its engine and z3 gave the same answers as on Linux x64: Linux x64 (glibc 2.39 or later), Linux arm64 (glibc 2.38 or later), macOS x64 and arm64 (macOS 13.3 or later), and Windows x64.
+Every release covers five platforms, on each of which its engine and z3 gave the same answers as on Linux x64: macOS arm64 and x64 (macOS 13.3 or later), Linux x64 (glibc 2.39 or later), Linux arm64 (glibc 2.38 or later), and Windows x64.
 
 <!-- scripts/check-get-started runs the blocks between these comments in CI and compares the json blocks with what they print. -->
 <!-- get-started -->
