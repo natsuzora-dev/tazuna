@@ -132,6 +132,19 @@ structure ServiceItems (c : CheckedSpec) (sv : CheckedService c) where
   firing : List Assumed
   asked : ServiceAsked sv
 
+/-- The target questions each input kind has a line on (`groupsOf`): every fault and response target, where the initial
+state breaks no invariant. -/
+def ServiceItems.kindTargets {c : CheckedSpec} {sv : CheckedService c} (sc : ServiceItems c sv) : List KindQuestion :=
+  if sc.initHolds then sc.targets.filterMap fun a => match a.target with
+    | .fault g => some (KindQuestion.fault g)
+    | .response n => some (.response n)
+    | _ => none
+  else []
+
+/-- Whether `--only` keeps the line on the target `t` at the input kind `K`, whose only field prints this key. -/
+def Options.keepsAt (o : Options) (service : String) (t : Target) (K : InputKind) : Bool :=
+  o.keeps service t (some K.text)
+
 section
 variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
 
@@ -243,6 +256,8 @@ def kindsOf (sv : CheckedService c) (only : Target → Option String → Bool) :
     let step := inp.step (answerStep (shapes sv.v)) sv.source
     let kinds := (inputKinds sv.v).filter (some ·.unsplit == inp.unsplitKind)
     { inp, mem := hinp, index := k, step, kinds, place := inp.place (answerStep (shapes sv.v)) sv.source,
+      listed := let ⟨K, hK, he⟩ := proveInputs_kinds (c.checked sv.v sv.mem) hinp
+        ⟨K, List.mem_filter.2 ⟨hK, by simp [he]⟩, hK⟩,
       keeps := fun t => kinds.any (only t <| some ·.text),
       ask := okOf _ (sv.encodes.asks inp (proveInputs_sub hinp)),
       qs := okOf _ (let ⟨_, ha⟩ := sv.encodes.asks inp (proveInputs_sub hinp); ⟨_, by unfold questions; rw [ha]; rfl⟩) }
@@ -271,15 +286,15 @@ def asksAll {sv : CheckedService c} (kas : List (KindAsked sv)) :
     {xs : List (StepAsked c sv) // xs.map (·.1) = kas.map (·.inp)} :=
   ⟨kas.map fun ka => ⟨ka.inp, ka.place, ka.ask⟩, by simp⟩
 
-/-- Each behavior target's dead questions. -/
+/-- Each behavior target's dead questions, but a query's target's, which only a query's answer shows. No target is an
+own-only command's caller refusal (`byOwn_of_targets`). -/
 def showsOf (sv : CheckedService c) (only : Target → Option String → Bool) (behaviors : List BehaviorTarget)
-    (kas : List (KindAsked sv))
+    (hown : ∀ g ∈ behaviors, g.byOwn sv.v = false) (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) : List (ShowsAsked sv) :=
   let ⟨xs, h⟩ := asksAll c kas
-  behaviors.filterMap fun g =>
-    if hq : g.byQuery sv.v = false then if ho : g.byOwn sv.v = false then
-      if only (.behavior g) none then some ⟨g, hq, ho, xs, h.trans hk⟩ else none
-      else none
+  behaviors.attach.filterMap fun ⟨g, hg⟩ =>
+    if hq : g.byQuery sv.v = false then
+      if only (.behavior g) none then some ⟨g, hq, hown g hg, xs, h.trans hk⟩ else none
     else none
 
 def serviceItems (sv : CheckedService c) (only : Target → Option String → Bool) : Except String (ServiceItems c sv) := do
@@ -334,7 +349,8 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
     firing := v.timerAssumptions
     asked :=
       { kinds, inputs := kindsOf_inputs c sv only, resps,
-        shows := if initHolds then showsOf c sv only behaviors kinds (kindsOf_inputs c sv only) else [] } }
+        shows := if initHolds then showsOf c sv only behaviors (fun _ hg => byOwn_of_targets (c.checked v sv.mem).requests
+          ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).1 hg)) kinds (kindsOf_inputs c sv only) else [] } }
 end
 
 /-- The prove steps that take inputs of the kind `K`: those whose `unsplitKind` is `K`'s, so each variant's line rests
@@ -541,11 +557,11 @@ def Group.undecided? (g : Group) : Option (InputStep × UndecidedVerdict × List
 take its inputs, or, where no step takes them, one per target question in `targets` with no answer, as none of its
 inputs can change the state: a query's, or an answer's where no request can be pending within the bounds. `keeps`
 says whether `--only` keeps a target's line at a kind. -/
-def groupsOf (service : String) (kinds : List InputKind) (steps : List (Nat × List InputKind))
+def groupsOf (service : String) (kinds : List InputKind) (steps : List (Nat × {ks : List InputKind // ∃ K ∈ ks, K ∈ kinds}))
     (targets : List KindQuestion) (keeps : Target → InputKind → Bool)
     (reports : List (Nat × InputStep × KindQuestion × LineAnswer)) : List Group :=
   kinds.flatMap fun K =>
-    let ks := (steps.filter (·.2.contains K)).map (·.1)
+    let ks := (steps.filter (·.2.1.contains K)).map (·.1)
     (if ks.isEmpty then targets.map fun q => ⟨service, K, q, []⟩ else at_ K ks).filter fun g =>
       g.q.target?.all (keeps · K)
 where
@@ -556,15 +572,16 @@ where
 
 /-- Every input kind has a line on each target question `--only` keeps for it: through the steps that take its inputs,
 or, where no step does, a group of its own. -/
-theorem groupsOf_covers {service : String} {kinds : List InputKind} {steps : List (Nat × List InputKind)}
+theorem groupsOf_covers {service : String} {kinds : List InputKind}
+    {steps : List (Nat × {ks : List InputKind // ∃ K ∈ ks, K ∈ kinds})}
     {targets : List KindQuestion} {keeps : Target → InputKind → Bool}
     {reports : List (Nat × InputStep × KindQuestion × LineAnswer)} {K : InputKind} (hK : K ∈ kinds)
     {q : KindQuestion} (hq : q ∈ targets) (hk : q.target?.all (keeps · K) = true) :
-    (∃ st ∈ steps, K ∈ st.2) ∨ ⟨service, K, q, []⟩ ∈ groupsOf service kinds steps targets keeps reports := by
-  by_cases hs : ∃ st ∈ steps, K ∈ st.2
+    (∃ st ∈ steps, K ∈ st.2.1) ∨ ⟨service, K, q, []⟩ ∈ groupsOf service kinds steps targets keeps reports := by
+  by_cases hs : ∃ st ∈ steps, K ∈ st.2.1
   · exact .inl hs
   · refine .inr (List.mem_flatMap.2 ⟨K, hK, ?_⟩)
-    have he : (steps.filter (·.2.contains K)).map (·.1) = [] := by
+    have he : (steps.filter (·.2.1.contains K)).map (·.1) = [] := by
       simp only [List.map_eq_nil_iff, List.filter_eq_nil_iff, List.contains_iff_mem]
       exact fun st hst h => hs ⟨st, hst, h⟩
     simp only [he, List.isEmpty_nil, ite_true, List.mem_filter, List.mem_map]
@@ -744,8 +761,10 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let judged (s : String) (t : Target) : Bool := match t with
       | .pair .. => explores && opts.keeps s t none
       | _ => opts.keeps s t none
+    let atKind {sv : CheckedService c} (sc : ServiceItems c sv) : Bool :=
+      (inputKinds sv.v).any fun K => sc.kindTargets.any (·.target?.any (opts.keepsAt sv.v.name · K))
     unless scopes.any fun ⟨sv, sc⟩ => !sc.asked.shows.isEmpty || sc.items.any asks ||
-        sc.targets.any (judged sv.v.name ·.target) do
+        sc.targets.any (judged sv.v.name ·.target) || atKind sc do
       let names := scopes.flatMap fun ⟨sv, sc⟩ =>
         ((sc.targets.map (·.target)).filter fun t => match t with | .pair .. => false | _ => true).map fun t =>
           lineKey sv.v.name t none
@@ -821,13 +840,8 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let ar : Answered :=
       ⟨sv, sa, ans, fun g => (deadOf.find? fun (s', g', _) => s' == s && g' == g).any (·.2.2 matches .unsat)⟩
     let rs := reports.filter (·.service == s)
-    let targetQuestions := if sc.initHolds then sc.targets.filterMap fun a => match a.target with
-        | .fault g => some (KindQuestion.fault g)
-        | .response n => some (.response n)
-        | _ => none
-      else []
-    let groups := groupsOf s (inputKinds sv.v) (sa.kinds.map fun ka => (ka.index, ka.kinds)) targetQuestions
-      (fun t K => opts.keeps s t (some K.text))
+    let groups := groupsOf s (inputKinds sv.v) (sa.kinds.map fun ka => (ka.index, ⟨ka.kinds, ka.listed⟩)) sc.kindTargets
+      (opts.keepsAt s)
       (rs.filterMap fun | .kind _ k step q a => some (k, step, q, a) | .initial .. => none)
     -- The group an undecided verdict on `t` comes from, by its place in `groups`, with its kind: the first whose line is
     -- an undecided one among `t`'s target questions. A bound question only decides between a verdict and the same

@@ -103,9 +103,10 @@ structure KindAsked where
   mem : inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
   index : Nat
   step : InputStep
-  /-- The input kinds whose inputs the step takes (`SymInput.unsplitKind`), in `inputKinds`' order: at least one
-  (`proveInputs_kinds`). -/
+  /-- The input kinds whose inputs the step takes (`SymInput.unsplitKind`), in `inputKinds`' order. -/
   kinds : List InputKind
+  /-- One of them is listed, so the step's answers have a line (`proveInputs_kinds`). -/
+  listed : ∃ K ∈ kinds, K ∈ inputKinds sv.v
   place : String
   /-- Whether `--only` keeps the target's question at this kind. -/
   keeps : Target → Bool

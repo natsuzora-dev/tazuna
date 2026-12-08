@@ -653,4 +653,43 @@ def BehaviorTarget.byQuery (v : ServiceV) : BehaviorTarget → Bool
   | .invalidCaller c | .invalid c _ => v.queries.any (·.name == c)
   | _ => false
 
+theorem invalidCaller_of_invalidTargets {rules : RuleNames} {request r : String} {c : Ty}
+    {callers : List (Ty.origin c).den0} (h : BehaviorTarget.invalidCaller r ∈ invalidTargets rules request c callers) :
+    r = request ∧ hasOutside callers = true := by
+  unfold invalidTargets at h
+  split at h
+  · rename_i ho
+    simp only [List.mem_append, List.mem_map] at h
+    rcases h with h | ⟨_, _, h⟩
+    · split at h
+      · simp at h
+      · simp at h; exact ⟨h, ho⟩
+    · cases h
+  · simp at h
+
+/-- No target of the service is only an own-only command's refusal of its caller: `targets` lists a caller refusal only
+for a request some outside caller is listed for, and no two requests share a name. -/
+theorem byOwn_of_targets {v : ServiceV} (hn : (v.commands.map (·.name) ++ v.queries.map (·.name)).Nodup)
+    {rules : RuleNames} {g : BehaviorTarget} (h : g ∈ targets v rules) : g.byOwn v = false := by
+  cases g with
+  | invalidCaller r =>
+    simp only [BehaviorTarget.byOwn, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', not_and]
+    intro y hy hyn hyo
+    obtain ⟨hcn, -, hdis⟩ := List.nodup_append.1 hn
+    simp only [targets, List.mem_append, List.mem_flatMap, List.mem_map] at h
+    rcases h with ((⟨x, hx, h⟩ | ⟨q, hq, h⟩) | ⟨_, _, h⟩) | h
+    · rcases h with h | h
+      · split at h <;> simp at h
+      · obtain ⟨rfl, ho⟩ := invalidCaller_of_invalidTargets h
+        have := nodup_map_inj hcn hy hx hyn
+        subst this; simp_all
+    · rcases h with h | h
+      · split at h <;> simp at h
+      · obtain ⟨rfl, -⟩ := invalidCaller_of_invalidTargets h
+        exact hdis _ (List.mem_map_of_mem hy) _ (List.mem_map_of_mem hq) hyn
+    · cases h
+    · obtain ⟨_, _, h⟩ := (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).1 h |> List.mem_map.1
+      cases h
+  | _ => rfl
+
 end Tazuna.Ir
