@@ -98,7 +98,7 @@ def testScenario (c : CheckedRoot) (v : ServiceV) (hv : v ∈ c.checked.spec.ser
     printLine (.test .badStep) (at_ ++ [(.scenarioStep, Json.num k)] ++ w.fields)
   | .ok tr =>
     let lines := tr.wires.map Wire.print
-    let snapshot : Dir.Place := { target := .snapshots, names := [v.name, sc.name ++ ".jsonl"] }
+    let snapshot := Dir.Tree.snapshots.file [v.name, sc.name ++ ".jsonl"]
     let path := snapshot.path
     if update then
       snapshot.write (String.intercalate "\n" lines ++ "\n")

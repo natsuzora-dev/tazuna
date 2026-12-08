@@ -100,7 +100,7 @@ def certOf {v : ServiceV} (outcomes : Std.HashMap (List (PickKind v)) Bool) : Na
     | none => .settled
 
 section
-variable (solver : Solver) (cache : Dir.Place) {c : CheckedSpec} (s : CheckedService c)
+variable (solver : Solver) (cache : Dir.Digest) {c : CheckedSpec} (s : CheckedService c)
 
 def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (DepthRun s))))
     (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
@@ -203,7 +203,7 @@ end
 
 def breakAnyDead {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
     {coded : StateCoded L v}
-    (solver : Solver) (cache : Dir.Place) (inputs : List String) (service : String)
+    (solver : Solver) (cache : Dir.Digest) (inputs : List String) (service : String)
     (an : Fin (shapes v).length → InputStep) (src : Fin v.subscriptions.length → String)
     (xs : List (KindAsk L P v senv coded)) : IO (Except String
     (List Bool)) := do

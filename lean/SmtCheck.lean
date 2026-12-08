@@ -3,13 +3,11 @@ import SmtCheck.Sizes
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
-/-- Runs `f` in a fresh temporary directory as the working directory, so `Dir.Target.build` lies inside it. -/
+/-- Runs `f` in a fresh temporary directory as the working directory, so `build/tazuna` lies inside it. -/
 def inTempDir {α : Type} (f : System.FilePath → IO α) : IO α := IO.FS.withTempDir fun dir => do
   let cwd ← IO.currentDir
   IO.Process.setCurrentDir dir
   try f dir finally IO.Process.setCurrentDir cwd
-
-def build : Dir.Place := { target := .build }
 
 def Tazuna.Smt.Solver.run (s : Solver) (script : Script) : IO Answer := do
   let p := script.written s.header
@@ -427,9 +425,10 @@ def unknownCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
   let x : Term .int := .var 0
   let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
   let k := hard.keyed { solver with resourceLimit := ⟨1, by decide⟩ }.header
-  match ← { solver with resourceLimit := ⟨1, by decide⟩ }.runKeyed build k with
+  let z3 := Dir.Digest.of "unknown"
+  match ← { solver with resourceLimit := ⟨1, by decide⟩ }.runKeyed z3 k with
   | .solverUnknown .resourceLimit =>
-    unless ← (build / (k.key ++ ".answer")).path.pathExists do
+    unless ← (Dir.BuildFile.answer z3 (.of k.key)).place.path.pathExists do
       IO.println "smt-check: unknown: the answer was not kept"; return false
   | a => IO.println s!"smt-check: unknown: {repr a}, want unknown"; return false
   match Answer.parse "Segmentation fault\n" [] with
@@ -462,7 +461,7 @@ def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   let mut ok := true
   let crashed ← fakeSolver solver dir "crashed" "Segmentation fault\\n"
   let asked (s : Solver) (abs : Keyed) (cache : String) : IO (Option (Answer × Keyed)) :=
-    s.overApprox (build / cache) [] [.bool] [] abs (fun _ => conf)
+    s.overApprox (.of cache) [] [.bool] [] abs (fun _ => conf)
   match ← asked crashed conf "variant" with
   | some (.failed _, _) => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed variant let the exact script answer"; ok := false
@@ -470,15 +469,15 @@ def failClosedCheck (solver : Solver) : IO Bool := inTempDir fun dir => do
   | some (.failed _, _) => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed confirmation let the exact script answer"; ok := false
   let memout ← fakeSolver solver dir "memout" "unknown\\n(:reason-unknown \"memout\")\\n"
-  match ← memout.runKeyed (build / "memout-cache") conf with
+  match ← memout.runKeyed (.of "memout") conf with
   | .solverUnknown .other =>
-    if ← (build / "memout-cache" / (conf.key ++ ".answer")).path.pathExists then
+    if ← (Dir.BuildFile.answer (.of "memout") (.of conf.key)).place.path.pathExists then
       IO.println "smt-check: fail closed: an unknown for memout was kept"; ok := false
   | a => IO.println s!"smt-check: fail closed: memout read as {repr a}"; ok := false
   return ok
 
 def directCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
-  let dir := build / "cache"
+  let dir := Dir.Digest.of "cache"
   let sat : Script := { vars := [.bool], asserts := [.var 0], shows := [0] }
   let unsat : Script := { vars := [.bool], asserts := [.var 0, .not (.var 0)] }
   let inputs (engine ir : String) : List String := [engine, "z3 version"] ++ solver.header ++ [ir]
@@ -499,18 +498,23 @@ def directCheck (solver : Solver) : IO Bool := inTempDir fun _ => do
 /-- On Windows a deleted file keeps its name while another process still holds it, so a script's name is never reused,
 even after the script before it was deleted. -/
 def scratchCheck : IO Bool := inTempDir fun _ => do
-  let first ← (build / "scripts").scratch ".smt2" "" pure
-  let second ← (build / "scripts").scratch ".smt2" "" pure
+  let first ← Dir.BuildFile.scripts.place.scratch ".smt2" "" pure
+  let second ← Dir.BuildFile.scripts.place.scratch ".smt2" "" pure
   if first == second then IO.println s!"smt-check: scratch name {first} was used twice"; return false
   return true
 
-/-- A file whose name fits the file system is written: the part file it is written through is no longer than its name.
-Windows opens no path past 259 characters, which a cache answer's part file in a deep working directory passed while
-its name repeated the answer's. -/
+/-- A file whose name fits every platform is written, as the part file it is written through is no longer than its
+name, and one whose name fits none is refused as too long on every platform, before the file system sees it. -/
 def writeCheck : IO Bool := inTempDir fun _ => do
-  let name := String.ofList (List.replicate 250 'a')
-  try (build / name).write "x"; return (← IO.FS.readFile (build / name).path) == "x"
+  let fits := Dir.Tree.snapshots.file [String.ofList (List.replicate 250 'a')]
+  try fits.write "x"; unless (← IO.FS.readFile fits.path) == "x" do return false
   catch e => IO.println s!"smt-check: writing a file named by 250 characters failed: {e}"; return false
+  let long := Dir.Tree.snapshots.file [String.ofList (List.replicate 256 'a')]
+  try long.write "x"; IO.println "smt-check: a file named by 256 characters was written"; return false
+  catch e =>
+    unless (toString e).startsWith "path too long: " do
+      IO.println s!"smt-check: a file named by 256 characters failed otherwise than as too long: {e}"; return false
+  return true
 
 def familyQuestions : Except String (List (String × TypedScript)) := do
   let v := evMSvc

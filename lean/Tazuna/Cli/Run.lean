@@ -221,7 +221,7 @@ def withPermit {α : Type} (pool : Std.Semaphore) (f : IO α) : IO α := do
 
 /-- What the questions come to together: the first that has a model, with no question after it asked; else the first
 that has no answer (unknown, or a model Lean cannot read); else unsat. A question with no script is unsat. -/
-def answerAll (solver : Solver) (cache : Dir.Place) (inputs : List String)
+def answerAll (solver : Solver) (cache : Dir.Digest) (inputs : List String)
     (qs : List (List String × Thunk (Option TypedScript))) : IO (Except String Smt.Answer) :=
   go qs none
 where
@@ -243,7 +243,7 @@ where
     | some (.sat vs) => pure (.ok (.sat vs))
     | some a => go rest (open? <|> some a)
 
-def allUnsat (solver : Solver) (cache : Dir.Place) (inputs : List String)
+def allUnsat (solver : Solver) (cache : Dir.Digest) (inputs : List String)
     (qs : List (List String × Thunk (Option TypedScript))) : IO (Except String Bool) :=
   return (← answerAll solver cache inputs qs).map (· matches .unsat)
 

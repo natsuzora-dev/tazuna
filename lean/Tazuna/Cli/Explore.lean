@@ -215,10 +215,10 @@ structure Explored where
   spent : ExploreSpent
 
 def writeTrace (dir file : String) (tr : TraceFile) : IO Unit :=
-  (Dir.Target.testInputs dir |>.at file).write (String.join (tr.wires.map (·.print ++ "\n")))
+  ((Dir.Tree.testInputs dir).at file).write (String.join (tr.wires.map (·.print ++ "\n")))
 
 def unwriteTrace (dir file : String) : IO Unit :=
-  (Dir.Target.testInputs dir |>.at file).remove
+  ((Dir.Tree.testInputs dir).at file).remove
 
 def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
   unwriteTrace dir (traceFile service t)

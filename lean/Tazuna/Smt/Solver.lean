@@ -74,7 +74,7 @@ def Solver.header (s : Solver) : List String :=
 /-- z3 reads a file about twice as fast as the same text on stdin with `-in`, so the text goes to a file of its own in
 `build/tazuna/scripts`, a write target, deleted once z3 answers. -/
 def Solver.runText (s : Solver) (text : String) : IO (Except Answer String) :=
-  (Dir.Target.build.at "scripts").scratch ".smt2" text runFile
+  Dir.BuildFile.scripts.place.scratch ".smt2" text runFile
 where
   runFile (path : System.FilePath) : IO (Except Answer String) := do
     let some gate := s.gate | runProcess path
@@ -120,9 +120,9 @@ def modelOf (vs : List (Nat × Val)) : Model :=
   { vars := fun n => (vs.lookup n).getD default, divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0 }
 
-def Solver.runKeyed (s : Solver) (dir : Dir.Place) (q : Keyed) : IO Answer := do
+def Solver.runKeyed (s : Solver) (z3 : Dir.Digest) (q : Keyed) : IO Answer := do
   s.count ⟨1, q.utf8Bytes, q.utf8Bytes⟩
-  let answerFile := dir / (q.key ++ ".answer")
+  let answerFile := (Dir.BuildFile.answer z3 (.of q.key)).place
   if ← answerFile.path.pathExists then
     return (Answer.parse (← IO.FS.readFile answerFile.path) q.shows).named q.names.back
   match ← s.runText (q.text ()) with
@@ -139,42 +139,42 @@ the answer, with the keyed script that gave it, whose kept answer it is. Where n
 has no verdict, it decides nothing (none), and the exact script is the caller's to ask. Output that does not read, the
 variant's or a confirmation's, is the answer, so a crash never decides which script answers. Every script asked is
 cached by its own text. -/
-def Solver.overApprox (s : Solver) (dir : Dir.Place) (dts : List Datatype) (vars : List SmtSort)
+def Solver.overApprox (s : Solver) (z3 : Dir.Digest) (dts : List Datatype) (vars : List SmtSort)
     (lits : List String) (abs : Keyed) (fixed : List (Term .bool) → Keyed) : IO (Option (Answer × Keyed)) := do
-  match ← s.runKeyed dir abs with
+  match ← s.runKeyed z3 abs with
   | .unsat => return some (.unsat, abs)
   | .failed out => return some (.failed out, abs)
   | .sat vs =>
     for fixes in confirmations dts vars lits vs do
       let q := fixed fixes
-      match ← s.runKeyed dir q with
+      match ← s.runKeyed z3 q with
       | .sat ws => return some (.sat ws, q)
       | .failed out => return some (.failed out, q)
       | .satNoLeanValue | .unsat | .solverUnknown _ => pure ()
     return none
   | .satNoLeanValue | .solverUnknown _ => return none
 
-def Solver.askExact (s : Solver) (dir : Dir.Place) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askExact (s : Solver) (z3 : Dir.Digest) (p : SentPrefix) (goals : List (Term .bool)) :
     IO (Answer × Keyed) := do
   let q := p.exactAsk goals
-  return (← s.runKeyed dir q, q)
+  return (← s.runKeyed z3 q, q)
 
 /-- Asks the prefix `p`'s script with `goals` added as `Solver.askPrefixed` does, except that where its abstract
 variant decides nothing it leaves the exact script unasked (none): a cube that can still split is cheaper split. -/
-def Solver.askOrSplit (s : Solver) (dir : Dir.Place) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askOrSplit (s : Solver) (z3 : Dir.Digest) (p : SentPrefix) (goals : List (Term .bool)) :
     IO (Option (Answer × Keyed)) := do
-  let some (a, k) := p.absAsk goals | some <$> s.askExact dir p goals
+  let some (a, k) := p.absAsk goals | some <$> s.askExact z3 p goals
   let q := p.exact.get
-  s.overApprox dir q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
+  s.overApprox z3 q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
 
-def Solver.askPrefixed (s : Solver) (dir : Dir.Place) (p : SentPrefix) (goals : List (Term .bool)) :
+def Solver.askPrefixed (s : Solver) (z3 : Dir.Digest) (p : SentPrefix) (goals : List (Term .bool)) :
     IO (Answer × Keyed) := do
-  if let some r ← s.askOrSplit dir p goals then return r
-  s.askExact dir p goals
+  if let some r ← s.askOrSplit z3 p goals then return r
+  s.askExact z3 p goals
 
-def Solver.runCached (s : Solver) (dir : Dir.Place) (script : Script) : IO (Answer × Keyed) := do
+def Solver.runCached (s : Solver) (z3 : Dir.Digest) (script : Script) : IO (Answer × Keyed) := do
   let e := script.shared
-  s.askPrefixed dir (({ e with asserts := [] } : Script).sentPrefix s.header e.lits) e.asserts
+  s.askPrefixed z3 (({ e with asserts := [] } : Script).sentPrefix s.header e.lits) e.asserts
 
 def directKey (inputs name : List String) : String := Sha256.hex (frame [frame inputs, frame name]).toUTF8
 
@@ -191,22 +191,22 @@ def entryOf (text : String) : Option (String × Array Nat × List Nat × Tally) 
     | _ => none
   | _ => none
 
-def Solver.cached (dir : Dir.Place) (direct : String) : IO (Option (Answer × Tally)) := do
-  let entry := (dir / "direct" / direct).path
+def Solver.cached (z3 : Dir.Digest) (direct : String) : IO (Option (Answer × Tally)) := do
+  let entry := (Dir.BuildFile.direct z3 (.of direct)).place.path
   if ← entry.pathExists then
     let some (key, back, shows, t) := entryOf (← IO.FS.readFile entry) | return none
-    let answerFile := (dir / (key ++ ".answer")).path
+    let answerFile := (Dir.BuildFile.answer z3 (.of key)).place.path
     if ← answerFile.pathExists then
       return some ((Answer.parse (← IO.FS.readFile answerFile) shows).named back, t)
   return none
 
-def Solver.ask (s : Solver) (dir : Dir.Place) (direct : String) (script : Script) : IO Answer := do
-  if let some (a, t) ← Solver.cached dir direct then
+def Solver.ask (s : Solver) (z3 : Dir.Digest) (direct : String) (script : Script) : IO Answer := do
+  if let some (a, t) ← Solver.cached z3 direct then
     s.count t
     return a
-  let entry := dir / "direct" / direct
+  let entry := (Dir.BuildFile.direct z3 (.of direct)).place
   let mine ← IO.mkRef ({} : Tally)
-  let (a, q) ← { s with tally := mine }.runCached dir script
+  let (a, q) ← { s with tally := mine }.runCached z3 script
   let t ← mine.get
   s.count t
   if a.cacheable then entry.write (entryText q t)
