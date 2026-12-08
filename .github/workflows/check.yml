@@ -29,14 +29,14 @@ jobs:
   samples:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      TAZUNA_ENGINE: ${{ github.workspace }}/lean/.lake/build/bin/tazuna-engine
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/lake-cache
       - run: (cd lean && lake build tazuna-engine) && scripts/z3 && (cd gleam && gleam build)
       - name: Run the README's getting started in a new project and compare the lines it quotes
-        env:
-          TAZUNA_ENGINE: ${{ github.workspace }}/lean/.lake/build/bin/tazuna-engine
         run: scripts/check-get-started README.md "$RUNNER_TEMP"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -47,19 +47,13 @@ jobs:
       # search or to an output that leaves a README's spec, its inputs/ or the lines it quotes behind. They stay out of
       # scripts/check so the commit hook does not pay for them; scripts/check-ci runs the same scripts.
       - name: Check the todo sample, its inputs and the lines its docs quote
-        env:
-          TAZUNA_ENGINE: ${{ github.workspace }}/lean/.lake/build/bin/tazuna-engine
         run: scripts/check-todo-sample "$RUNNER_TEMP/todo"
       - name: Check the shop sample still converts and its inputs are current
-        env:
-          TAZUNA_ENGINE: ${{ github.workspace }}/lean/.lake/build/bin/tazuna-engine
         run: scripts/check-shop-sample "$RUNNER_TEMP/shop"
       # The shop's implementation is user documentation too: its replay and end-to-end traces must still pass verify
       # against the spec, so a change to the trace format or to verify cannot leave the README's example behind.
       - name: Check the shop sample's implementation against its spec
         working-directory: samples/shop/web
-        env:
-          TAZUNA_ENGINE: ${{ github.workspace }}/lean/.lake/build/bin/tazuna-engine
         run: |
           npm ci --ignore-scripts
           npm run lint

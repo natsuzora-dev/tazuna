@@ -1,23 +1,9 @@
 #!/bin/sh
-# Fails when the shop sample's spec no longer converts or its inputs/ have fallen behind: check, test, and search, which
-# must write inputs/ byte for byte and exit as its Explore.inconclusive lines do, as the README says, for the targets
-# and pairs explore leaves inconclusive. Each command's lines are kept in <out directory>, where the README's quotes
-# and breaks are checked later with the implementation's.
+# Fails when the shop sample's spec no longer converts or its inputs/ have fallen behind (scripts/check-sample). Each
+# command's lines are kept in <out directory>, where the README's quotes and breaks are checked later with the
+# implementation's.
 # Usage: scripts/check-shop-sample <out directory>
 # Needs TAZUNA_ENGINE set to a built engine with z3 beside it (scripts/z3).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-mkdir -p "$1"
-out=$(cd "$1" && pwd)
-cd "$root/samples/shop/spec"
-written=$(mktemp -d)
-trap 'rm -rf "$written"' EXIT
-gleam run -m tazuna -- check shop_spec >"$out/check.jsonl" || { cat "$out/check.jsonl"; exit 1; }
-gleam run -m tazuna -- test shop_spec >"$out/test.jsonl" || { cat "$out/test.jsonl"; exit 1; }
-inconclusive=$(gleam run -m tazuna -- explain Explore.inconclusive | sed -n 's/.*"exit":\([0-9]*\).*/\1/p')
-code=0
-gleam run -m tazuna -- search shop_spec "$written/inputs" --jobs 4 >"$out/search.jsonl" || code=$?
-[ "$code" = "$inconclusive" ] ||
-  { cat "$out/search.jsonl"; echo "search exited $code, not the $inconclusive of Explore.inconclusive the README says"; exit 1; }
-diff -r inputs "$written/inputs" ||
-  { echo "samples/shop/spec/inputs is stale. Run: rm -r inputs && gleam run -m tazuna -- search shop_spec inputs"; exit 1; }
+"$root/scripts/check-sample" "$root/samples/shop/README.md" "$root/samples/shop/spec" "$1"

@@ -61,17 +61,6 @@ jobs:
       - name: The todo sample's spec reaches the tag's lines, with the engine fetched from the release
         run: |
           cp -R tag/samples/todo/spec todo
-          cd todo
-          rm manifest.toml
-          sed -i.bak "s|^tazuna = .*|tazuna = \"== $VERSION\"|" gleam.toml
-          mv inputs "$RUNNER_TEMP/inputs"
-          for command in check test; do
-            gleam run -m tazuna -- $command todo_spec | tee "$RUNNER_TEMP/$command.jsonl"
-          done
-          # The sample's README says search exits as its Explore.inconclusive lines do.
-          inconclusive=$(gleam run -m tazuna -- explain Explore.inconclusive | sed -n 's/.*"exit":\([0-9]*\).*/\1/p')
-          code=0
-          gleam run -m tazuna -- search todo_spec inputs >"$RUNNER_TEMP/search.jsonl" || code=$?
-          [ "$code" = "$inconclusive" ] ||
-            { cat "$RUNNER_TEMP/search.jsonl"; echo "search exited $code, not $inconclusive"; exit 1; }
-          diff -r "$RUNNER_TEMP/inputs" inputs
+          rm todo/manifest.toml
+          sed -i.bak "s|^tazuna = .*|tazuna = \"== $VERSION\"|" todo/gleam.toml
+          tag/scripts/check-sample tag/samples/todo/README.md todo "$RUNNER_TEMP"
