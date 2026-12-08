@@ -5,7 +5,8 @@
 # test/spec-package's, so a new release of a dependency cannot change what a case meets. Each Lean case must fail on
 # the line after the one marked `-- refused <text>`, with an error that says the text: a case that builds a checked spec
 # without check, for want of the proof that check built it, the only wall Lean has (`constructor` reaches even a private
-# constructor); or a case whose code changes files outside Tazuna.Dir, at #check_tazuna_writes.
+# constructor); or a case whose code changes files outside Tazuna.Dir, at #check_tazuna_writes, or that no module it
+# imports passed that check, at #tazuna_writes_checked.
 # Usage: test/compile-fail/check (after gleam/ and lean/ have built, so gleam/build/packages holds the locked versions)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

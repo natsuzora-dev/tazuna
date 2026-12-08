@@ -25,7 +25,8 @@ def registers (env : Environment) (n : Name) : Bool :=
 /-- The modules that change files themselves. `Tazuna.Dir` is the engine's writer, whose operations take a place under a
 write target and never follow a symbolic link. The other two are developer tools, no part of the engine: gen-dsl
 rewrites the repository's generated files, and smt-check runs its fake solvers and answer caches in temporary
-directories it makes the working directory. -/
+directories it makes the working directory. Their compiled code may reach a native action; what it calls outside them
+may not. -/
 def writers : List Name := [`Tazuna.Dir, `GenDsl, `SmtCheck]
 
 /-- The declaration the compiler made the compiled function `n` from: `n` without the components it adds to its copies
@@ -37,11 +38,43 @@ def compiledBase (n : Name) : Name :=
   | some p => p ++ strip (privateToUserName n)
   | none => strip n
 
+/-- Each compiled function, with the modules whose own compiled code defines it and that code: this module and each
+module it imports. A name says nothing of where its code is: the compiler names a copy after the declaration it
+copies and the one it copies it for (`List.forIn'.loop._at_.Tazuna.Dir.Place.clear.spec_2` is `Tazuna.Dir`'s), and
+a module may declare a name another module's compiler made, so a function is a module's only when no other module
+defines it. -/
+def compiledCode (env : Environment) : Std.HashMap Name (Array (Name × IR.Decl)) := Id.run do
+  let mut code : Std.HashMap Name (Array (Name × IR.Decl)) := {}
+  for hi : i in [:env.header.moduleNames.size] do
+    let mut own : NameSet := {}
+    -- The full code first, then the stand-ins a module's olean keeps in place of the code it does not export.
+    for d in IR.declMapExt.getModuleIREntries env i ++ IR.declMapExt.getModuleEntries env i do
+      if own.contains d.name then continue
+      own := own.insert d.name
+      code := add code d.name (env.header.moduleNames[i], d)
+  return (IR.declMapExt.getState env).foldl (init := code) fun code n d => add code n (env.mainModule, d)
+where
+  add code n o := code.alter n fun
+    | some os => some (os.push o)
+    | none => some #[o]
+
+/-- The one module whose compiled code defines `n`, and that code. -/
+def owner (code : Std.HashMap Name (Array (Name × IR.Decl))) (n : Name) : Option (Name × IR.Decl) :=
+  match code.get? n with
+  | some #[o] => some o
+  | _ => none
+
+/-- `m` is a module of Lean's toolchain. -/
+def toolchainModule (m : Name) : Bool := m.getRoot ∈ [`Init, `Std, `Lean]
+
 /-- `n` binds native code with `@[extern]` and may act on the world: compiled code acts on it only through these. The
 type of a native function is only a claim about its C code, so only the toolchain's are believed: one declared
-elsewhere may act whatever its type says, and a toolchain one acts when its type is an action. -/
-def nativeAction (env : Environment) (n : Name) : Bool :=
-  isExtern env n && (!Tazuna.Linter.toolchain env n ||
+elsewhere may act whatever its type says, and a toolchain one acts when its type is an action, or when it runs
+compiled code it looks up by name (`lean_eval_const`, which `Lean.Environment.evalConst` calls), whatever that code
+does. -/
+def nativeAction (env : Environment) (code : Std.HashMap Name (Array (Name × IR.Decl))) (n : Name) : Bool :=
+  isExtern env n && (!(owner code n).any (toolchainModule ·.1) ||
+    getExternNameFor env `c n == some "lean_eval_const" ||
     (env.find? n).any fun ci => [``IO, ``BaseIO, ``EIO].any ci.type.getForallBody.getAppFn.isConstOf)
 
 /-- The toolchain's native actions that create, overwrite or delete no file or directory, move no working directory
@@ -62,44 +95,50 @@ def harmless : List Name :=
 def exporters (env : Environment) : Std.HashMap String Name := Id.run do
   let mut found := {}
   for hi : i in [:env.header.moduleNames.size] do
-    if env.header.moduleNames[i].getRoot ∈ [`Init, `Std, `Lean] then
+    if toolchainModule env.header.moduleNames[i] then
       for (n, e) in exportAttr.ext.getModuleEntries env i do
         if let .str _ c := e then found := found.insert c n
   return found
 
-/-- For each compiled function `roots` reach that reaches a native action not `harmless`, or a function whose
-compiled code is nowhere, through compiled code entering no code of `Tazuna.Dir`, that function and the calls to it.
-A compiled function is the module its compiled code is in, whatever its name, so neither a name under `Tazuna.Dir` nor
-a toolchain name declared elsewhere passes; and an `@[extern]` whose C name a toolchain `@[export]` gives is that Lean
-code, walked on. The paths are found backwards, so a cycle of calls costs nothing extra, and each path is a shortest
-one. -/
-def nativePaths (env : Environment) (roots : List Name) : NameMap (Name × List Name) := Id.run do
+/-- The compiled functions to answer for, and for each compiled function that reaches a native action not `harmless`,
+or a function no one module's compiled code defines, the action and the calls to it: the walk starts at `roots` and
+follows every call and every function a closure is made of. A function is the module whose compiled code defines it,
+whatever its name, and an `@[extern]` whose C name a toolchain `@[export]` gives is that Lean code, walked on. The
+walk goes on through the `writers`' code, but no path goes through it, and each function outside them and the
+toolchain that the writers call is answered for, as each root outside the writers is. The paths are found backwards,
+so a cycle of calls costs nothing extra, and each path is a shortest one. -/
+def nativePaths (env : Environment) (code : Std.HashMap Name (Array (Name × IR.Decl))) (roots : List Name) :
+    List Name × NameMap (Name × List Name) := Id.run do
   let exported := exporters env
+  let module (n : Name) := (owner code n).map (·.1)
+  let written (n : Name) := (module n).any writers.contains
   let mut calls : NameMap (Array Name) := {}
   let mut actions : List Name := []
+  let mut answered := roots.filter (!written ·)
   let mut todo := roots
   repeat
     let m :: rest := todo | break
     todo := rest
     if calls.contains m then continue
-    let module := (env.getModuleIdxFor? m).bind (env.header.moduleNames[·.toNat]?)
     let mut next := #[]
-    if module == some `Tazuna.Dir || harmless.contains m && Tazuna.Linter.toolchain env m then
+    if harmless.contains m && (module m).any toolchainModule then
       pure ()
     else if let some e := (getExternNameFor env `c m).bind exported.get? then
       next := #[e]
-    else if nativeAction env m then
+    else if nativeAction env code m then
       actions := m :: actions
     else if isExtern env m then
       pure ()
-    else if let some d := IR.findEnvDecl env m then
+    else if let some (_, d) := owner code m then
       next := IR.collectUsedDecls env [d]
     else
       actions := m :: actions
+    if written m then
+      answered := next.toList.filter (fun n => !written n && !(module n).any toolchainModule) ++ answered
     calls := calls.insert m next
     todo := next.toList ++ todo
   let callers : NameMap (List Name) := calls.foldl (init := {}) fun acc m ns =>
-    ns.foldl (init := acc) fun acc n => acc.alter n (some <| m :: ·.toList.flatten)
+    if written m then acc else ns.foldl (init := acc) fun acc n => acc.alter n (some <| m :: ·.toList.flatten)
   let mut paths : NameMap (Name × List Name) := actions.foldl (init := {}) fun acc a => acc.insert a (a, [])
   let mut reached := actions
   repeat
@@ -112,7 +151,7 @@ def nativePaths (env : Environment) (roots : List Name) : NameMap (Name × List 
           paths := paths.insert m (a, n :: p)
           next := m :: next
     reached := next
-  return paths
+  return (answered.eraseDups, paths)
 
 /-- `root` and the modules it imports, directly or not. -/
 def importClosure (env : Environment) (root : Name) : NameSet := Id.run do
@@ -166,29 +205,53 @@ elab_rules : command
   unless unlinted.isEmpty do
     throwError "these modules do not import Tazuna.Linter, so its linters skip them: {unlinted.toList}"
 
-/-- No compiled code that `root` links (without a root, this module's own), but the `writers`', reaches a native action
-that may change files, start a process or load code, but through `Tazuna.Dir`, and none is an `@[export]`, which the
-walk would not see called. It reads the code that runs, after macros, elaborators and the compiler, so no spelling of
-the source hides a call. -/
-elab "#check_tazuna_writes" root:(ppSpace ident)? : command => do
+/-- No compiled code that runs when the executable `root` runs, outside the `writers`, reaches a native action that may
+change files, start a process or load code, but through `Tazuna.Dir`; none is an `@[export]`, which the walk would not
+see called; and no two modules' compiled code defines one name. What runs is `main` and, at startup, each
+initializer and each constant of a module `root` links, and what they reach: an elaborator or a macro the root's
+modules declare runs only while they build. The toolchain's own initializers and constants are the trusted base's.
+Without a root, it is all of this module's compiled code. It reads the code that runs, after macros, elaborators and
+the compiler, so no spelling of the source hides a call. A root it passes is recorded, for
+`#tazuna_writes_checked`. -/
+syntax "#check_tazuna_writes" (ppSpace ident)? : command
+
+/-- The roots `#check_tazuna_writes` passed in the modules this one imports. -/
+initialize writesChecked : SimplePersistentEnvExtension Name NameSet ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := NameSet.insert
+    addImportedFn := fun es => es.foldl (fun s ns => ns.foldl NameSet.insert s) {} }
+
+elab_rules : command
+  | `(#check_tazuna_writes $[$root]?) => do
   let env ← getEnv
-  let mut compiled := []
-  if let some r := root then
-    unless env.header.moduleNames.contains r.getId do throwError "this module does not import {r.getId}"
-    let linked := importClosure env r.getId
-    for hi : i in [:env.header.moduleNames.size] do
-      let m := env.header.moduleNames[i]
-      if linked.contains m && m.getRoot ∉ [`Init, `Std, `Lean] && !writers.contains m then
-        compiled := (IR.declMapExt.getModuleEntries env i ++ IR.declMapExt.getModuleIREntries env i).toList.map (·.name)
-          ++ compiled
-  else
-    compiled := (IR.declMapExt.getState env).toList.map (·.1)
-  let paths := nativePaths env compiled
+  let code := compiledCode env
+  let linked ← match root with
+    | some r =>
+      unless env.header.moduleNames.contains r.getId do throwError "this module does not import {r.getId}"
+      pure (importClosure env r.getId)
+    | none => pure (NameSet.empty.insert env.mainModule)
+  let mut compiled := #[]
+  let mut roots := []
   let mut writing := #[]
+  for (n, ds) in code do
+    let ms := ds.map (·.1)
+    unless ms.any fun m => linked.contains m && !toolchainModule m do continue
+    if ms.size > 1 then
+      writing := writing.push m!"{n} is compiled in each of {ms.toList}, so its name says not which code runs"
+      continue
+    let some (m, d) := ds[0]? | continue
+    compiled := compiled.push n
+    if root.isNone || n == `main && root.any (·.getId == m) ||
+        (d matches .fdecl .. && d.params.isEmpty) || isIOUnitInitFn env n then
+      roots := n :: roots
+    if let some f := getInitFnNameFor? env n then roots := f :: roots
+  let (answered, paths) := nativePaths env code roots
   let mut named : NameSet := {}
   for n in compiled do
     if let some c := getExportNameFor? env n then
       writing := writing.push m!"{n} is exported as {c}, so it may stand in for the toolchain's C code of that name"
+  -- A function before its copies, such as `f` before `f._boxed`, so that a message names the one the source declares.
+  for n in answered.toArray.qsort (·.toString < ·.toString) do
     let some (a, p) := paths.find? n | continue
     if named.contains (compiledBase n) then continue
     named := named.insert (compiledBase n)
@@ -196,6 +259,12 @@ elab "#check_tazuna_writes" root:(ppSpace ident)? : command => do
   unless writing.isEmpty do
     throwError "only Tazuna.Dir changes files, starts a process or loads code, but this compiled code may too: \
       {MessageData.joinSep writing.toList ", "}"
+  if let some r := root then modifyEnv (writesChecked.addEntry · r.getId)
+
+/-- `#check_tazuna_writes` passed `root` in a module this one imports. -/
+elab "#tazuna_writes_checked " root:ident : command => do
+  unless (writesChecked.getState (← getEnv)).contains root.getId do
+    throwError "no module this one imports passes #check_tazuna_writes {root.getId}"
 
 /-- No declaration of a module the executable `root` links (the root and what it imports) runs code no proof sees:
 none is `unsafe`, `implemented_by` or `extern`, none is opaque (a `partial def` is, and so is a value an initializer
