@@ -113,6 +113,16 @@ def nameSites {G : List Ty} {t : Ty} (owner : String) (body : ExprAt At G [] t) 
     let i ← modifyGet fun i => (i, i + 1)
     pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
 
+/-- A global's sites' digests and labels and its own content, each reduced with `fuel`, or `Internal.engine`'s limit
+where the reductions nest deeper. -/
+def reduced {R : Type} (fuel : Nat) (owner : String) (older : R → Content.ContentTerm Empty) (raw : Content.ContentTerm R) :
+    Except LoadError (List (SiteName × Content.Info) × Content.ContentTerm Empty) := do
+  let deep : LoadError := ⟨none, none, s!"{owner}: reducing its body for its sites' digests nests deeper than {fuel} \
+    steps", .engineLimit⟩
+  let some infos := (Content.collect raw).mapM (Content.info fuel older) | throw deep
+  let some content := Content.reduce fuel (Content.inline older raw) | throw deep
+  return (infos, content)
+
 /-- `fuel` bounds the chain of globals elaborated one inside another; `order` leaves no global reaching itself, so
 `c.globals.length` is enough and running out means a loader bug. -/
 def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) : Nat → String → List Ty →
@@ -149,10 +159,9 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
     let body := nameSites owner body
     let raw := Content.ofExpr id body
     let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
-    let deep : LoadError := ⟨none, none, s!"{owner}: reducing its body for its sites' digests nests deeper than \
-      {Content.depth} steps", .engineLimit⟩
-    let some infos := (Content.collect raw).mapM (Content.info older) | throw deep
-    let some content := Content.reduce Content.depth (Content.inline older raw) | throw deep
+    let (infos, content) ← match reduced Content.depth owner older raw with
+      | .ok r => pure r
+      | .error e => throw e
     let body ← body.mapSitesM fun s => match infos.lookup s with
       | some i => pure { s with digest := i.digest, label := i.label }
       | none => throw ⟨c.file g.name, none, s!"internal: {owner} has no content for its site {s.ordinal}", .converterBug⟩

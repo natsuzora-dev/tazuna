@@ -240,15 +240,15 @@ def collect {R : Type} : ContentTerm R → List (SiteName × String × ContentTe
   | .close s caps env body => (s, caps, body, none) :: (env.flatMap collect ++ collect body)
   | _ => []
 
-def info {R : Type} (full : R → ContentTerm Empty) :
+def info {R : Type} (fuel : Nat) (full : R → ContentTerm Empty) :
     SiteName × String × ContentTerm R × Option (ContentTerm R × List (ContentTerm R)) → Option (SiteName × Info)
   | (s, caps, body, send) => do
-    let body ← reduce depth (inline full body)
+    let body ← reduce fuel (inline full body)
     match send with
     | none => return (s, { label := "", digest := Sha256.hex (text body s!"site {caps} ").toUTF8 })
     | some (payload, env) =>
-      let payload ← reduce depth (inline full payload)
-      let env ← env.mapM fun e => reduce depth (inline full e)
+      let payload ← reduce fuel (inline full payload)
+      let env ← env.mapM fun e => reduce fuel (inline full e)
       let (parts, _) := ((payload :: env).mapM (renumber 0)).run []
       let label := match literals payload with
         | [] => "(_)"

@@ -68,6 +68,15 @@ def invalidIrLine (e : Ir.Elab.LoadError) : Kind × List (LineField × Json) :=
       e.pos.toList.flatMap (fun p => [(.line, Json.num p.line), (.col, Json.num p.col)]) ++
       [(.message, Json.str e.message)])
 
+-- A body whose reductions nest two deep, past a fuel of one, ends the load in `Internal.engine`, as one nested past
+-- `Content.depth` does.
+#guard
+  let id : Ir.Content.ContentTerm Empty := .node .lam [.bind 1 (.var 0)]
+  let body := .node .call [.node .lam [.bind 1 (.node .call [.var 0, .node (.int 1) []])], id]
+  match Ir.Load.reduced 1 "m.f" Empty.elim body, Ir.Load.reduced 2 "m.f" Empty.elim body with
+  | .error e, .ok _ => (invalidIrLine e).1.name == "Internal.engine"
+  | _, _ => false
+
 /-- The byte offset of the first difference between two texts. -/
 def firstDifference (a b : String) : Nat :=
   ((a.toUTF8.toList.zip b.toUTF8.toList).takeWhile fun (x, y) => x == y).length
