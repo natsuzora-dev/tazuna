@@ -94,6 +94,10 @@ type System {
   Linux
 }
 
+fn utf8_bytes(s: String) -> Int {
+  bit_array.byte_size(bit_array.from_string(s))
+}
+
 /// Refuses, before the file system sees them, the paths `paths` name below
 /// the target's root where one passes the platform's limits, as Tazuna.Dir's
 /// `fits` does: a name longer than `name_limit` bytes on every platform, or a
@@ -106,8 +110,8 @@ fn fits(
 ) -> Result(Nil, String) {
   let #(limit, units) = case system() {
     Windows -> #(protocol.windows_path_limit, utf16_units)
-    Macos -> #(protocol.macos_path_limit, string.byte_size)
-    Linux -> #(protocol.linux_path_limit, string.byte_size)
+    Macos -> #(protocol.macos_path_limit, utf8_bytes)
+    Linux -> #(protocol.linux_path_limit, utf8_bytes)
   }
   let base = case target {
     Build -> {
@@ -120,7 +124,7 @@ fn fits(
   let too_long =
     list.any(paths, fn(names) {
       list.any(list.append(root_names, names), fn(n) {
-        string.byte_size(n) > protocol.name_limit
+        utf8_bytes(n) > protocol.name_limit
       })
       || units(base <> path(target, names)) > limit
     })
