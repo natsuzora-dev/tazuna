@@ -495,6 +495,19 @@ theorem step_command_admitted (s : State v) (i : Fin v.commands.length) (caller 
     exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, hex]) (h .callers)
   · rfl
 
+/-- A command no outside caller may send is, as an input, refused for its caller whatever the state: nothing but the
+fresh counter every command input advances changes, and nothing is emitted or sent. -/
+theorem step_command_own (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
+    (input : (v.commands.get i).input.den0) (h : hasOutside (v.commands.get i).callers = false) :
+    step v s (.command i caller input) = ⟨{ s with fresh := s.fresh + 1 }, .halted (.invalid .callers), [], []⟩ := by
+  have hany : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = false :=
+    Bool.eq_false_iff.2 fun ha => absurd (hasOutside_of_any ha) (by rw [h]; nofun)
+  have had : admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = some .callers := by
+    unfold admit; rw [hany]; rfl
+  have hex : execCommand { state := s } (v.commands.get i) (outside caller) input = .ok (.invalid .callers) := by
+    unfold execCommand; rw [had]
+  simp only [step, Step.begin, Step.Begun.finish_done, hex, Step.haltState]
+
 theorem step_query_admitted (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0)
     (h : ∀ w, (step v s (.query i caller input)).outcome ≠ .halted (.invalid w)) :
@@ -627,6 +640,12 @@ theorem classes_covered {P : List AnySite} {v : ServiceV}
       simp [Step.Pending.line, hx, hn]
     rw [← hl]
     exact List.mem_append_right _ ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨sh, hsh, rfl⟩))
+
+/-- Whether only a command no outside caller is listed for shows the target's class: its refusal of the caller, the one
+answer such a command has as an input. -/
+def BehaviorTarget.byOwn (v : ServiceV) : BehaviorTarget → Bool
+  | .invalidCaller c => v.commands.any fun x => x.name == c && !hasOutside x.callers
+  | _ => false
 
 /-- Whether only a query's answer shows the target's class. -/
 def BehaviorTarget.byQuery (v : ServiceV) : BehaviorTarget → Bool

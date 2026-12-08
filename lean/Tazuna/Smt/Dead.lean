@@ -173,7 +173,8 @@ theorem hits_front {g : BehaviorTarget} {s : State v} {x : Input v} :
 
 theorem unshown_at (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v} 
-    {g : BehaviorTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
+    {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
+    (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     {F : Prop} (hF : F → StepFits L P v (run v (Step.State.init v) is).1 x)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L g P senv coded F inp)
@@ -186,7 +187,8 @@ theorem unshown_at (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L
   have hsupp := Step.run_supp he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) is hvalid
   have hkeys := run_keys _ (Step.init_keys hord chk.idle) is
   rcases reached_kind chk senv (run_inv chk.sites chk.reach _ Step.init_inv is) hsupp
-      (Tazuna.Ir.run_invariants _ is hinit) hkeys hs x hivs hxb with ⟨inp, hmem, M, r⟩ | ⟨-, -, -, hq | hf⟩
+      (Tazuna.Ir.run_invariants _ is hinit) hkeys hs x hivs hxb with
+      ⟨inp, hmem, M, r⟩ | ⟨-, -, -, hq | hf⟩ | ⟨i, c, y, rfl, ho⟩
   · obtain ⟨⟨a, ha, hor⟩, hshow⟩ := hl inp hmem
     replace hshow := hshow a ha
     obtain ⟨ho, -⟩ := Step.step_front (run v (Step.State.init v) is).1 x
@@ -208,10 +210,17 @@ theorem unshown_at (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L
     exact query_unshown hg _ i c y
   · obtain ⟨w, hf⟩ := hf
     rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, answerClasses] at hc
+  · rw [step_command_own _ _ _ _ ho]
+    rintro ⟨cl, hcl, rfl⟩
+    simp only [classes, answerClasses, List.map_nil, List.append_nil, List.mem_singleton] at hcl
+    subst hcl
+    simp only [BehaviorTarget.byOwn, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hown
+    exact hown _ (List.get_mem _ _) ⟨rfl, ho⟩
 
 theorem unshown_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v} 
-    {g : BehaviorTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
+    {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
+    (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       ShowsLine L g P senv coded (StepFits L P v (run v (Step.State.init v) is).1 x) inp)
@@ -219,11 +228,12 @@ theorem unshown_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceE
     (hxb : L.written.input x = true)
     (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits v g x (step v (run v (Step.State.init v) is).1 x) :=
-  unshown_at chk he senv hg hinit is hvalid x id hl hs hx hxb hno
+  unshown_at chk he senv hg hown hinit is hvalid x id hl hs hx hxb hno
 
 theorem unshown_sound (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v} 
-    {g : BehaviorTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
+    {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
+    (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L g P senv coded False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
@@ -234,7 +244,7 @@ theorem unshown_sound (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEn
     fun inp hm => (hl inp hm).1
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
   rcases inputs_fit chk hin hW x hxb with hx | hu
-  · exact unshown_at chk he senv hg hinit is hvalid x False.elim hl hW hx hxb hno
+  · exact unshown_at chk he senv hg hown hinit is hvalid x False.elim hl hW hx hxb hno
   · rw [hu]; rintro ⟨c, hc, -⟩; simp [classes, answerClasses] at hc
 
 end

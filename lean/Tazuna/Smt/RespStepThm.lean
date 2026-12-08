@@ -751,7 +751,7 @@ theorem state_keeps_fixed (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
     intro tr tw htw
     rcases covered_front_with chk senv hkeys hW x hivs [v.event] [tw] ⟨sorted_of_embed htw, trivial⟩
         ⟨embedV_inTypeSort htw, trivial⟩ (by simp [v.event_data]) with
-      ⟨inp, hmem, hcv, hcw⟩ | ⟨-, -, hst, halt⟩
+      ⟨inp, hmem, hcv, hcw⟩ | ⟨-, -, hst, halt⟩ | ⟨i, c, y, rfl, ho⟩
     · rw [hfix] at hcv hcw
       obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, hext⟩ := hcw
       obtain ⟨a, bq, tq, ha, hq, hu⟩ := hl inp hmem hcv
@@ -775,7 +775,10 @@ theorem state_keeps_fixed (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
         · rw [h]; simp
       rw [resp.breaks_quiet tr (Step.step_quiet hna).1 (by rw [hst]) (by rw [hst])]
       simp
-  rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, hcv, hcw⟩ | ⟨-, -, hst, halt⟩
+    · have hown := step_command_own s i c y ho
+      rw [resp.breaks_quiet tr (Step.step_quiet (by rw [hown]; nofun)).1 (by rw [hown]) (by rw [hown])]
+      simp
+  rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, hcv, hcw⟩ | ⟨-, -, hst, halt⟩ | ⟨i, c, y, rfl, ho⟩
   · rw [hfix] at hcv hcw
     obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcw
     simp only [List.append_nil] at hM hsel
@@ -808,6 +811,8 @@ theorem state_keeps_fixed (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
       · exact by obtain ⟨hl, -, hs⟩ := Step.query_done s i c y; rw [hs]; exact nofun
       · rw [h]; simp
     exact quiet hna (by rw [hst]) (by rw [hst])
+  · have hown := step_command_own s i c y ho
+    exact quiet (by rw [hown]; nofun) (by rw [hown]) (by rw [hown])
 
 theorem respFits_front {resp : ResponseV v.records v.event} {s : State v} {x : Input v} {tr : v.event.den0} :
     RespFits L resp (s.front x) x tr ↔ RespFits L resp s x tr := by

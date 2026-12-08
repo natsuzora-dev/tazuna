@@ -237,13 +237,13 @@ theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ 
   simp [List.getElem_mapIdx, h]
 
 /-- Each prove step and its fault questions, in the steps' order. `--only` keeps a step's question about a target where
-it keeps the target's line at an input kind the step takes, or, for a step that takes no kind, the target. -/
+it keeps the target's line at an input kind the step takes. -/
 def kindsOf (sv : CheckedService c) (only : Target → Option String → Bool) : List (KindAsked sv) :=
   (proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)).attach.mapIdx fun k ⟨inp, hinp⟩ =>
     let step := inp.step (answerStep (shapes sv.v)) sv.source
     let kinds := (inputKinds sv.v).filter (some ·.unsplit == inp.unsplitKind)
     { inp, mem := hinp, index := k, step, kinds, place := inp.place (answerStep (shapes sv.v)) sv.source,
-      keeps := fun t => if kinds.isEmpty then only t none else kinds.any (only t <| some ·.text),
+      keeps := fun t => kinds.any (only t <| some ·.text),
       ask := okOf _ (sv.encodes.asks inp (proveInputs_sub hinp)),
       qs := okOf _ (let ⟨_, ha⟩ := sv.encodes.asks inp (proveInputs_sub hinp); ⟨_, by unfold questions; rw [ha]; rfl⟩) }
 
@@ -277,7 +277,9 @@ def showsOf (sv : CheckedService c) (only : Target → Option String → Bool) (
     (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) : List (ShowsAsked sv) :=
   let ⟨xs, h⟩ := asksAll c kas
   behaviors.filterMap fun g =>
-    if hq : g.byQuery sv.v = false then if only (.behavior g) none then some ⟨g, hq, xs, h.trans hk⟩ else none
+    if hq : g.byQuery sv.v = false then if ho : g.byOwn sv.v = false then
+      if only (.behavior g) none then some ⟨g, hq, ho, xs, h.trans hk⟩ else none
+      else none
     else none
 
 def serviceItems (sv : CheckedService c) (only : Target → Option String → Bool) : Except String (ServiceItems c sv) := do
@@ -381,10 +383,11 @@ theorem Answered.faultLine_proved {K : InputKind} {g : FaultTarget} (h : r.KindB
   refine ⟨hW, fun x hxb hk => ?_⟩
   rcases inputs_fit chk hin hW x hxb with hx | hu
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-    rcases covered_front chk r.sv.senv hkeys hW x hivs with ⟨inp, hm, hof, hcov⟩ | hno
+    rcases covered_front chk r.sv.senv hkeys hW x hivs with ⟨inp, hm, hof, hcov⟩ | hno | ⟨i, c, y, rfl, ho⟩
     · exact kind_fault chk r.sv.senv g f hf hinv hsupp hkeys hheld hW.2 x hxb inp
         ((hq inp (Answered.takes_of hk hm hof)).imp_right fun ⟨a, ha, h⟩ => ⟨a, ha, h.imp_right False.elim⟩) hcov
     · exact hno.1 f
+    · rw [step_command_own _ _ _ _ ho]; nofun
   · rw [hu]; exact fun h => nomatch h
 
 theorem Answered.faultLine_within {K : InputKind} {g : FaultTarget} (h : r.KindBacked K (.fault g) .withinBounds)
@@ -401,10 +404,11 @@ theorem Answered.faultLine_within {K : InputKind} {g : FaultTarget} (h : r.KindB
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ :=
     run_state chk (r.c.equivariant r.sv.v r.sv.mem) hinit is (lineAssumes_valid has)
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  rcases covered_front chk r.sv.senv hkeys hs x hivs with ⟨inp, hm, hof, hcov⟩ | hno
+  rcases covered_front chk r.sv.senv hkeys hs x hivs with ⟨inp, hm, hof, hcov⟩ | hno | ⟨i, c, y, rfl, ho⟩
   · exact kind_fault chk r.sv.senv g f hf hinv hsupp hkeys hheld hs.2 x hxb inp
       (hl _ hfit inp (Answered.takes_of hk hm hof)) hcov
   · exact hno.1 f
+  · rw [step_command_own _ _ _ _ ho]; nofun
 
 theorem Answered.respLine_proved {K : InputKind} {n : String} (h : r.KindBacked K (.response n) .proved)
     (firing : List Assumed) (unproved : List Target) :
@@ -516,11 +520,10 @@ def respLine (r : Answered) (hi : r.InitHolds) {rk : RespKinds r.sv} (hrk : rk �
   else none
 
 /-- The answers to one question at the steps one line speaks of, in the steps' order: the steps that take inputs of
-the input kind `kind`, or, with no kind, one step of a command or query no outside caller sends, whose inputs are of
-no kind. -/
+the input kind `kind`, each of which takes some kind (`proveInputs_kinds`). -/
 structure Group where
   service : String
-  kind : Option InputKind
+  kind : InputKind
   q : KindQuestion
   answers : List (InputStep × LineAnswer)
 
@@ -536,18 +539,17 @@ def Group.undecided? (g : Group) : Option (InputStep × UndecidedVerdict × List
 
 /-- The groups of a service's answers: for each input kind in `inputKinds`' order, one per question at the steps that
 take its inputs, or, where no step takes them, one per target question in `targets` with no answer, as none of its
-inputs can change the state: a query's, or an answer's where no request can be pending within the bounds. Then one per
-question at each step whose inputs are of no kind. `keeps` says whether `--only` keeps a target's line at a kind. -/
+inputs can change the state: a query's, or an answer's where no request can be pending within the bounds. `keeps`
+says whether `--only` keeps a target's line at a kind. -/
 def groupsOf (service : String) (kinds : List InputKind) (steps : List (Nat × List InputKind))
     (targets : List KindQuestion) (keeps : Target → InputKind → Bool)
     (reports : List (Nat × InputStep × KindQuestion × LineAnswer)) : List Group :=
-  (kinds.flatMap fun K =>
-      let ks := (steps.filter (·.2.contains K)).map (·.1)
-      (if ks.isEmpty then targets.map fun q => ⟨service, some K, q, []⟩ else at_ (some K) ks).filter fun g =>
-        g.q.target?.all (keeps · K)) ++
-    (steps.filter (·.2.isEmpty)).flatMap fun (k, _) => at_ none [k]
+  kinds.flatMap fun K =>
+    let ks := (steps.filter (·.2.contains K)).map (·.1)
+    (if ks.isEmpty then targets.map fun q => ⟨service, K, q, []⟩ else at_ K ks).filter fun g =>
+      g.q.target?.all (keeps · K)
 where
-  at_ (kind : Option InputKind) (ks : List Nat) : List Group :=
+  at_ (kind : InputKind) (ks : List Nat) : List Group :=
     let mine := reports.filter (ks.contains ·.1)
     let qs := mine.foldl (fun acc (_, _, q, _) => if acc.contains q then acc else acc ++ [q]) []
     qs.map fun q => ⟨service, kind, q, (mine.filter (·.2.2.1 == q)).map fun (_, step, _, a) => (step, a)⟩
@@ -558,10 +560,10 @@ theorem groupsOf_covers {service : String} {kinds : List InputKind} {steps : Lis
     {targets : List KindQuestion} {keeps : Target → InputKind → Bool}
     {reports : List (Nat × InputStep × KindQuestion × LineAnswer)} {K : InputKind} (hK : K ∈ kinds)
     {q : KindQuestion} (hq : q ∈ targets) (hk : q.target?.all (keeps · K) = true) :
-    (∃ st ∈ steps, K ∈ st.2) ∨ ⟨service, some K, q, []⟩ ∈ groupsOf service kinds steps targets keeps reports := by
+    (∃ st ∈ steps, K ∈ st.2) ∨ ⟨service, K, q, []⟩ ∈ groupsOf service kinds steps targets keeps reports := by
   by_cases hs : ∃ st ∈ steps, K ∈ st.2
   · exact .inl hs
-  · refine .inr (List.mem_append_left _ (List.mem_flatMap.2 ⟨K, hK, ?_⟩))
+  · refine .inr (List.mem_flatMap.2 ⟨K, hK, ?_⟩)
     have he : (steps.filter (·.2.contains K)).map (·.1) = [] := by
       simp only [List.map_eq_nil_iff, List.filter_eq_nil_iff, List.contains_iff_mem]
       exact fun st hst h => hs ⟨st, hst, h⟩
@@ -584,7 +586,7 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (r : Answered)
   match g.undecided? with
   | some (step, k, fields) => .ok (some (.undecided k.1, m.undecided (.undecided k.1) ([(.service, Json.str g.service),
       (.stage, Json.str Stage.prove.ctorName), (.question, Json.str g.q.line.ctorName)] ++
-      g.q.target?.toList.flatMap (aimed · step) ++ kindField ++ (.step, step.json) :: fields)))
+      g.q.target?.toList.flatMap aimed ++ kindField ++ (.step, step.json) :: fields)))
   | none => match g.q with
     | .bounds | .responseBounds _ => .ok none
     | .fault f => target (.fault f)
@@ -593,20 +595,17 @@ where
   target (t : Target) : Except String (Option (Kind × List (LineField × Json))) :=
     match g.answers.findSome? fun | (step, .model fields) => some (step, fields) | _ => none with
     | some (step, fields) =>
-      .ok (some (.prove .unproved, (.service, Json.str g.service) :: aimed t step ++ kindField ++
+      .ok (some (.prove .unproved, (.service, Json.str g.service) :: aimed t ++ kindField ++
         [(.step, step.json), assumes t] ++ fields))
-    | none => match g.kind with
-      | none => .ok none
-      | some K => match kindLine K g.q with
-        | some l => match l.kind with
-          | .proved => .ok (some (.prove .proved, at_ t K))
-          | .withinBounds => .ok (some (.prove .withinBounds, at_ t K ++ [m.field whole]))
-          | _ => .error s!"service {g.service}, {t.key}: an input kind's line is neither proved nor within the bounds"
-        | none => .error s!"service {g.service}, {t.key}: unsat answers at input kind {K.text} read as no line"
-  kindField : List (LineField × Json) := (g.kind.map fun K => (LineField.inputKind, K.json)).toList
-  aimed (t : Target) (step : InputStep) : List (LineField × Json) :=
-    [targetField spec g.service t,
-      (.only, Json.str (lineKey g.service t (some (match g.kind with | some K => K.text | none => step.text))))]
+    | none => match kindLine g.kind g.q with
+      | some l => match l.kind with
+        | .proved => .ok (some (.prove .proved, at_ t g.kind))
+        | .withinBounds => .ok (some (.prove .withinBounds, at_ t g.kind ++ [m.field whole]))
+        | _ => .error s!"service {g.service}, {t.key}: an input kind's line is neither proved nor within the bounds"
+      | none => .error s!"service {g.service}, {t.key}: unsat answers at input kind {g.kind.text} read as no line"
+  kindField : List (LineField × Json) := [(LineField.inputKind, g.kind.json)]
+  aimed (t : Target) : List (LineField × Json) :=
+    [targetField spec g.service t, (.only, Json.str (lineKey g.service t (some g.kind.text)))]
   at_ (t : Target) (K : InputKind) : List (LineField × Json) :=
     [(.service, Json.str g.service), targetField spec g.service t, (.only, Json.str (lineKey g.service t (some K.text))),
       (.inputKind, K.json), assumes t]
@@ -949,13 +948,13 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
           rests := rests.push (s, .behavior sh.target, .prove .unreachable, restsOf fields)
           printLine (.prove .unreachable) fields
           dead := dead ++ [(s, ⟨sh.target, .unreachable rfl ar fun t =>
-            ⟨hinit, sh.byQuery, hb.2, sh.showsLine (t.2.2 sh hsh) hd (ar.asked.boundLines t hb.1 False)⟩⟩)]
+            ⟨hinit, sh.byQuery, sh.byOwn, hb.2, sh.showsLine (t.2.2 sh hsh) hd (ar.asked.boundLines t hb.1 False)⟩⟩)]
         else
           rests := rests.push
             (s, .behavior sh.target, .prove .unreachableWithinBounds, restsOf (fields ++ [rm.field scope]))
           printLine (.prove .unreachableWithinBounds) (fields ++ [rm.field scope])
           dead := dead ++ [(s, ⟨sh.target, .unreachableWithinBounds rfl ar fun t =>
-            ⟨hinit, sh.byQuery, fun _ hF => sh.showsLine (t.2.2 sh hsh) hd (sh.boundFits hF)⟩⟩)]
+            ⟨hinit, sh.byQuery, sh.byOwn, fun _ hF => sh.showsLine (t.2.2 sh hsh) hd (sh.boundFits hF)⟩⟩)]
       else return ← stop s!"service {s}: the dead questions of {(Target.behavior g).key} are unsat and read as not dead"
   let services := judged.map fun (s, _, _, _, proveds) => (s, proveds.map fun p => match p with
     | ⟨⟨.behavior g, objects⟩, _⟩ =>

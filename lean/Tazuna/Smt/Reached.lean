@@ -423,7 +423,7 @@ theorem within_step (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
     Within L (shapes v) (step v s x).state := by
   rcases inputs_fit chk hin hW x hxb with hx | hu
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-    rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs hxb with ⟨inp, hmem, M, r⟩ | h
+    rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs hxb with ⟨inp, hmem, M, r⟩ | h | ⟨i, c, y, rfl, ho⟩
     · obtain ⟨a, ha, hun⟩ := hb inp hmem
       obtain ⟨t, ht, hcodes, hsites, hcond⟩ := bound_cond chk senv inp ha r.state r.inv r.supp r.keys r.held r.input
         r.case r.bounded r.inBounds (r.ask ha (hun.resolve_right id))
@@ -433,6 +433,7 @@ theorem within_step (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
       · rw [← he]; exact hW'
       · rw [he]; exact hW
     · rw [h.2.2.1]; exact hW
+    · rw [step_command_own _ _ _ _ ho]; exact within_congr hW rfl rfl rfl
   · rw [hu]; exact hW
 
 theorem run_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))

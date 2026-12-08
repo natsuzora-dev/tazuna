@@ -59,7 +59,7 @@ theorem encodes_of_gaps (h : gaps L P v senv coded steps = []) : Encodes L P v s
   · have := hk inp (proveInputs_sub hinp)
     unfold kindGaps at this
     rw [ha] at this
-    simp only [(List.mem_filter.1 hinp).2, ite_true, List.filterMap_eq_nil_iff] at this
+    simp only [(Bool.and_eq_true_iff.1 (List.mem_filter.1 hinp).2).1, ite_true, List.filterMap_eq_nil_iff] at this
     have := this resp hresp
     split at this
     · cases this

@@ -395,7 +395,7 @@ theorem mem_proveInputs {shs : List (PendingShape v.event)} {n b : Nat} {inp : S
   simp only [proveInputs, mem_stepInputs, List.mem_filter, List.mem_finRange, true_and] at h
   obtain ⟨(((⟨i, rfl⟩ | ⟨k, j, rfl⟩) | ⟨i, rfl⟩) | rfl | ⟨j, -, rfl⟩), hat⟩ := h
   · exact .inl ⟨i, rfl⟩
-  · exact .inr (.inl ⟨k, j, by simpa [SymInput.atFirst] using hat, rfl⟩)
+  · exact .inr (.inl ⟨k, j, by simp [SymInput.atFirst] at hat; exact hat.1, rfl⟩)
   · exact .inr (.inr (.inl ⟨i, rfl⟩))
   · exact .inr (.inr (.inr (.inl rfl)))
   · exact .inr (.inr (.inr (.inr ⟨j, rfl⟩)))
@@ -419,15 +419,16 @@ theorem ofKind_unsplit {shs : List (PendingShape v.event)} {n b : Nat} {s : Stat
 theorem inputKinds_covered {n b : Nat} {K : InputKind} (hK : K ∈ inputKinds v) (hq : ∀ q k, K ≠ .query q k)
     (hn : ∀ x a k, K = .answer x a k → 0 < n) :
     ∃ inp ∈ proveInputs (L := L) v (shapes v) n b, inp.unsplitKind = some K.unsplit := by
-  have mem (inp : SymInput L v (shapes v) n) (h : inp ∈ stepInputs v (shapes v) n b) (ha : inp.atFirst = true) :
-      inp ∈ proveInputs v (shapes v) n b := List.mem_filter.2 ⟨h, ha⟩
+  have mem (inp : SymInput L v (shapes v) n) (h : inp ∈ stepInputs v (shapes v) n b) (ha : inp.atFirst = true)
+      (hr : inp.routed = true := by rfl) : inp ∈ proveInputs v (shapes v) n b := List.mem_filter.2 ⟨h, by simp [ha, hr]⟩
   simp only [inputKinds, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map] at hK
   rcases hK with ((((⟨x, hx, hk⟩ | ⟨q, -, hk⟩) | hk) | ⟨sb, hsb, o, ho, kv, -, rfl⟩) | rfl | ⟨j, hj, rfl⟩)
   · split at hk
-    · obtain ⟨kv, -, rfl⟩ := List.mem_map.1 hk
+    · rename_i ho
+      obtain ⟨kv, -, rfl⟩ := List.mem_map.1 hk
       obtain ⟨i, rfl⟩ := List.get_of_mem hx
       exact ⟨.command i (.var b) (.var (b + 1)), mem _ (mem_stepInputs.2 (.inl (.inl (.inl ⟨i, List.mem_finRange i, rfl⟩))))
-        rfl, rfl⟩
+        rfl ho, rfl⟩
     · cases hk
   · split at hk
     · obtain ⟨kv, -, rfl⟩ := List.mem_map.1 hk; exact absurd rfl (hq _ _)
@@ -442,6 +443,41 @@ theorem inputKinds_covered {n b : Nat} {K : InputKind} (hK : K ∈ inputKinds v)
       by simp only [SymInput.unsplitKind, Option.mem_toList.1 ho, Option.map_some, InputKind.unsplit]⟩
   · exact ⟨.clock (.var b) none, mem _ (mem_stepInputs.2 (.inr (.inl rfl))) rfl, rfl⟩
   · exact ⟨.clock (.var b) (some ⟨j, .var (b + 1)⟩), mem _ (mem_stepInputs.2 (.inr (.inr ⟨j, hj, rfl⟩))) rfl, rfl⟩
+
+theorem kindVariants_ne (t : Ty) : ∃ k, k ∈ kindVariants t := by
+  unfold kindVariants
+  split
+  · rename_i h
+    cases hv : variantsOf t with
+    | nil => rw [hv] at h; simp at h
+    | cons k _ => exact ⟨k, List.mem_cons_self⟩
+  · exact ⟨none, List.mem_singleton_self _⟩
+
+/-- Every prove step takes inputs of a listed input kind, so a line per input kind leaves no step's answer out: prove
+asks only about inputs an outside caller can send (`SymInput.routed`), and check lets no subscription go without a
+source. -/
+theorem proveInputs_kinds (chk : Checked P v) {n b : Nat} {inp : SymInput L v (shapes v) n}
+    (h : inp ∈ proveInputs v (shapes v) n b) : ∃ K ∈ inputKinds v, inp.unsplitKind = some K.unsplit := by
+  have hr := (Bool.and_eq_true_iff.1 (List.mem_filter.1 h).2).2
+  have hst := proveInputs_sub h
+  simp only [inputKinds, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map]
+  rcases mem_proveInputs h with ⟨i, rfl⟩ | ⟨k, j, -, rfl⟩ | ⟨i, rfl⟩ | rfl | ⟨j, rfl⟩
+  · obtain ⟨kv, hkv⟩ := kindVariants_ne (v.commands.get i).input
+    simp only [SymInput.routed] at hr
+    exact ⟨.command (v.commands.get i).name kv, .inl (.inl (.inl (.inl ⟨v.commands.get i, List.get_mem _ _,
+      by simp only [hr, ite_true]; exact List.mem_map.2 ⟨kv, hkv, rfl⟩⟩))), rfl⟩
+  · obtain ⟨kv, hkv⟩ := kindVariants_ne (answerTy (shapes v)[k].output (shapes v)[k].rejection)
+    exact ⟨.answer (shapes v)[k].external (shapes v)[k].name kv, .inl (.inl (.inr
+      ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_flatMap.2 ⟨_, List.getElem_mem _, List.mem_map.2 ⟨kv, hkv, rfl⟩⟩)))), rfl⟩
+  · obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (chk.sourced _ (List.get_mem v.subscriptions i))
+    obtain ⟨kv, hkv⟩ := kindVariants_ne (v.subscriptions.get i).event
+    exact ⟨.event o (v.subscriptions.get i).name kv, .inl (.inr ⟨_, List.get_mem _ _, o, by simpa using ho, kv, hkv, rfl⟩),
+      by simp only [SymInput.unsplitKind, ho, Option.map_some, InputKind.unsplit]⟩
+  · exact ⟨.clock none, .inr (.inl rfl), rfl⟩
+  · have hj : j ∈ v.timed := by
+      rcases mem_stepInputs.1 hst with (((⟨_, -, h⟩ | ⟨_, -, _, -, h⟩) | ⟨_, -, h⟩) | h | ⟨j', hj', h⟩) <;>
+        first | (cases h; exact hj') | cases h
+    exact ⟨.clock (some (v.machines.get j).name), .inr (.inr ⟨j, hj, rfl⟩), rfl⟩
 
 def CoveredWith (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (etys : List Ty) (ws : List Val) (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
@@ -686,27 +722,38 @@ theorem covered_front_with (chk : Checked P v) (senv : ServiceEnv L v (shapes v)
     (hwv : Forall2 (InTypeSort L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind (s.front x) x ∧
       CoveredWith L P v senv etys ws inp (s.front x) x) ∨
-      (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
+      ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩)) ∨
+      ∃ i c y, x = .command i c y ∧ hasOutside (v.commands.get i).callers = false := by
+  have own {inp : SymInput L v (shapes v) senv.nT} {s' : State v} (hk : inp.OfKind s' x) (hr : inp.routed = false) :
+      ∃ i c y, x = .command i c y ∧ hasOutside (v.commands.get i).callers = false := by
+    cases inp with
+    | command i _ _ => obtain ⟨c, y, rfl⟩ := hk; exact ⟨i, c, y, rfl, hr⟩
+    | _ => simp [SymInput.routed] at hr
   by_cases hfr : s.front x = s
   · rcases covered_with chk senv hkeys hs x hx etys ws hws hwv hed with ⟨inp, hmem, hat, hk, hcov⟩ | h
-    · exact .inl ⟨inp, List.mem_filter.2 ⟨hmem, hat hfr⟩, by rw [hfr]; exact ⟨hk, hcov⟩⟩
-    · exact .inr h
+    · cases hr : inp.routed
+      · exact .inr (.inr (own hk hr))
+      · exact .inl ⟨inp, List.mem_filter.2 ⟨hmem, by simp [hat hfr, hr]⟩, by rw [hfr]; exact ⟨hk, hcov⟩⟩
+    · exact .inr (.inl h)
   · obtain ⟨hr, hm, -⟩ := Step.front_fields s x
     rcases covered_with chk senv (Step.KeysOk.congr hkeys hm hr) (within_front hs x) x hx etys ws hws hwv hed with
       ⟨inp, hmem, hat, hk, hcov⟩ | h
-    · exact .inl ⟨inp, List.mem_filter.2 ⟨hmem, hat (Step.front_front s x)⟩, hk, hcov⟩
-    · exact .inr (alt_front hfr h)
+    · cases hr : inp.routed
+      · exact .inr (.inr (own hk hr))
+      · exact .inl ⟨inp, List.mem_filter.2 ⟨hmem, by simp [hat (Step.front_front s x), hr]⟩, hk, hcov⟩
+    · exact .inr (.inl (alt_front hfr h))
 
 theorem covered_front (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind (s.front x) x ∧
       Covered L P v senv inp (s.front x) x) ∨
-      (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
+      ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩)) ∨
+      ∃ i c y, x = .command i c y ∧ hasOutside (v.commands.get i).callers = false := by
   exact covered_front_with chk senv hkeys hs x hx [] [] trivial trivial (by simp)
 
 structure ReachedAt (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
@@ -734,9 +781,10 @@ theorem reached_kind (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s :
     (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerData x = some ivs)
     (hxb : L.written.input x = true) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ M, ReachedAt L P v senv inp M (s.front x) x) ∨
-      (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
+      ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩)) ∨
+      ∃ i c y, x = .command i c y ∧ hasOutside (v.commands.get i).callers = false := by
   refine (covered_front chk senv hkeys hs x hx).imp_left fun ⟨inp, hmem, _, hc, M, hM, hsel, hS, hxd, hcase, _⟩ => ?_
   simp only [List.append_nil] at hM hsel
   obtain ⟨hr, hm, -⟩ := Step.front_fields s x
@@ -793,9 +841,10 @@ theorem fault_sound (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv 
     (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
-  rcases covered_front chk senv hkeys hs x hivs with ⟨inp, hmem, -, hcov⟩ | h
+  rcases covered_front chk senv hkeys hs x hivs with ⟨inp, hmem, -, hcov⟩ | h | ⟨i, c, y, rfl, ho⟩
   · exact kind_fault chk senv g f hf hinv hsupp hkeys hheld hs.2 x hxb inp (hq inp hmem) hcov
   · exact h.1 f
+  · rw [step_command_own _ _ _ _ ho]; nofun
 
 end
 
