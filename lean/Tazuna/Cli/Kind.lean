@@ -31,7 +31,8 @@ inductive Tazuna.ProveKind : Type
   does not. -/
   | proved
   /-- No step of the input kind from a state of the right shape within the scope's written bounds, on an input within
-  them, breaks the target while it stays within the bounds, but such a step can go past them: the line names the written bounds, the same for every run. A step goes past the bounds where the
+  them, breaks the target while it stays within the bounds, and prove did not show that no such step goes past them: a
+  bound question has a model or no answer. The line names the written bounds, the same for every run. A step goes past the bounds where the
   state it leaves is past a written bound, or where a value it computes on the way has more items than its type's
   slots: the most items any written bound of the type gives, or a longer literal or captured value of it, and for a
   list type no state or input holds, the longest literal of it. For a response, the same of every run whose steps,
@@ -58,14 +59,15 @@ inductive Tazuna.ProveKind : Type
   any depth. A fact
   about the spec, not a violation: a defensive branch may be meant never to run. -/
   | unreachable
-  /-- As `unreachable`, but only within the bounds: a step can go past them, and the line names the written bounds. No run on valid inputs that faults nowhere shows the class while its
+  /-- As `unreachable`, but only within the bounds: prove did not show that no step goes past them, as a bound question
+  has a model or no answer, and the line names the written bounds. No run on valid inputs that faults nowhere shows the class while its
   steps' evaluation stays within them; a run past them may, so raising a bound the line names can make the target reachable. -/
   | unreachableWithinBounds
   /-- prove did not show the behavior target unreachable: a step's question about it has a model, which may start
   from a state no run reaches; only a query's answer shows the target, which prove asks nothing about; or the initial
   state breaks an invariant, so prove asked nothing. Not "reachable": explore and then search look for a run that shows
-  it. Where no step's question has a model but one of them or a bound question has no answer, the target's line is an
-  `Undecided` one instead. -/
+  it. Where no step's question has a model but one of them has no answer, the target's line is an `Undecided` one
+  instead. -/
   | notUnreachable
 deriving DecidableEq
 

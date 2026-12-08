@@ -20,8 +20,7 @@ deriving DecidableEq, Repr
 
 def responseVerdict (rs : List RespStatus) (fits : Bool) (ks : List KindStatus) : ResponseVerdict :=
   if rs.any (·.target == .sat) then .unproved
-  else if boundUndecided ks ||
-      rs.any (fun r => r.bound == .undecided || r.target == .undecided) then .undecided
+  else if rs.any (·.target == .undecided) then .undecided
   else if rs.any (·.target == .skipped) then .skipped
   else if fits && ks.all (·.bound == .unsat) && rs.all (·.bound == .unsat) then .proved
   else .withinBounds
@@ -43,7 +42,7 @@ def RespStatusesRead (L : Layout) (P : List AnySite) (v : ServiceV)
 
 theorem responseVerdict_open {rs : List RespStatus} {fits : Bool} {ks : List KindStatus}
     (h : responseVerdict rs fits ks = .proved ∨ responseVerdict rs fits ks = .withinBounds) :
-    boundUndecided ks = false ∧ ∀ r ∈ rs, r.target = .unsat := by
+    ∀ r ∈ rs, r.target = .unsat := by
   unfold responseVerdict at h
   split at h
   · simp at h
@@ -52,10 +51,9 @@ theorem responseVerdict_open {rs : List RespStatus} {fits : Bool} {ks : List Kin
   split at h
   · simp at h
   rename_i hsat hund hskip
-  have hbound : boundUndecided ks = false := by simp at hund; exact hund.1
-  simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, List.any_eq_false, beq_iff_eq] at hsat hund hskip
-  refine ⟨hbound, fun r hr => ?_⟩
-  have h2 := (hund.2 r hr).2
+  simp only [Bool.not_eq_true, List.any_eq_false, beq_iff_eq] at hsat hund hskip
+  intro r hr
+  have h2 := hund r hr
   have h1 := hsat r hr
   have h3 := hskip r hr
   cases ht : r.target <;> simp_all
@@ -64,7 +62,7 @@ theorem responseVerdict_lines {rs : List (SymInput L v (shapes v) senv.nT × Res
     {ks : List KindStatus} (hr : RespStatusesRead L P v senv coded resp rs)
     (h : responseVerdict (rs.map (·.2)) fits ks = .proved ∨ responseVerdict (rs.map (·.2)) fits ks = .withinBounds) :
     ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L P senv coded resp inp := by
-  obtain ⟨-, hall⟩ := responseVerdict_open h
+  have hall := responseVerdict_open h
   intro inp hinp
   rw [← hr.1] at hinp
   obtain ⟨⟨inp', r⟩, hp, rfl⟩ := List.mem_map.1 hinp

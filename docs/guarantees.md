@@ -40,7 +40,7 @@ So `explore` prints what `prove` prints and then its own lines, and `search` pri
 `prove` leaves each target in one of three states:
 
 - settled: its lines end it. The target reads proved, the initial state breaks it, or no step shows a behavior target at any depth.
-- past the bounds: it holds, or no step shows it, only within the bounds.
+- past the bounds: it holds, or no step shows it, only within the bounds. The proof within the bounds stands alone: whether a step stays within them is a question of its own, which only lifts the target to settled. Where that question has no answer, its `Undecided` line keeps the run at exit 2 and the target stays past the bounds.
 - open: a line has a counterexample or no answer, or `prove` asks nothing about it because the initial state breaks another invariant. An open behavior target reads `Prove.notUnreachable` where a step's question about it has a model or `prove` asks nothing about it, and an `Undecided` kind where a question has no answer.
 
 The target's kind and that state decide which stage ends it:

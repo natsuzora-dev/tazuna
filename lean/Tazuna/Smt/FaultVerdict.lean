@@ -26,12 +26,10 @@ deriving DecidableEq, Repr
 def meetingStatuses (g : FaultTarget) (ks : List KindStatus) : List Status :=
   ks.flatMap fun k => (k.about.filter (·.1 == g)).map (·.2)
 
-def boundUndecided (ks : List KindStatus) : Bool := ks.any (·.bound == .undecided)
-
 def faultVerdict (g : FaultTarget) (fits : Bool) (ks : List KindStatus) : FaultVerdict :=
   let ss := meetingStatuses g ks
   if ss.contains .sat then .unproved
-  else if ss.contains .undecided || boundUndecided ks then .undecided
+  else if ss.contains .undecided then .undecided
   else if ss.contains .skipped then .skipped
   else if fits && ks.all (·.bound == .unsat) then .proved
   else .withinBounds
@@ -56,7 +54,7 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {sen
 
 theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List KindStatus}
     (h : faultVerdict g fits ks = .proved ∨ faultVerdict g fits ks = .withinBounds) :
-    boundUndecided ks = false ∧ ∀ st ∈ meetingStatuses g ks, st = .unsat := by
+    ∀ st ∈ meetingStatuses g ks, st = .unsat := by
   unfold faultVerdict at h
   simp only at h
   split at h
@@ -66,14 +64,12 @@ theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List KindStatus}
   split at h
   · simp at h
   rename_i hsat hund hskip
-  have hbound : boundUndecided ks = false := by simp at hund; exact hund.2
-  simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, List.any_eq_false, List.contains_eq_any_beq,
-    beq_iff_eq] at hsat hund hskip
-  refine ⟨hbound, fun st hst => ?_⟩
+  simp only [Bool.not_eq_true, List.any_eq_false, List.contains_eq_any_beq, beq_iff_eq] at hsat hund hskip
+  intro st hst
   cases st with
   | unsat => rfl
   | sat => exact absurd rfl (hsat _ hst)
-  | undecided => exact absurd rfl (hund.1 _ hst)
+  | undecided => exact absurd rfl (hund _ hst)
   | skipped => exact absurd rfl (hskip _ hst)
 
 theorem faultVerdict_lines {g : FaultTarget} {fits : Bool}
@@ -82,7 +78,7 @@ theorem faultVerdict_lines {g : FaultTarget} {fits : Bool}
     ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ k gs qs, (inp, k) ∈ ks ∧
       questions L P v senv coded inp = .ok (gs, qs) ∧ k.Reads L qs ∧
       ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.goalFalse = true := by
-  obtain ⟨-, hall⟩ := faultVerdict_open h
+  have hall := faultVerdict_open h
   intro inp hinp
   rw [← hr.1] at hinp
   obtain ⟨⟨inp', k⟩, hp, rfl⟩ := List.mem_map.1 hinp

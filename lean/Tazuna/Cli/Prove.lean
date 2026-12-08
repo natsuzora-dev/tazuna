@@ -534,7 +534,7 @@ inductive ProveVerdict (t : Target) where
   | unproved (h : t.stepped = true)
   /-- The initial state breaks another invariant, so prove asked no step question about `t`. -/
   | unasked (h : t.stepped = true)
-  /-- A question about `t` or a kind's bound question has no answer, and none about `t` has a model. -/
+  /-- A question about `t` has no answer, and none about `t` has a model. -/
   | undecided (h : (t matches .pair ..) = false) (k : UndecidedVerdict)
   | unreachable (h : (t matches .behavior _) = true) (r : Answered) (backed : r.Trusted → r.ShowsDead t)
   | unreachableWithinBounds (h : (t matches .behavior _) = true) (r : Answered)
@@ -704,7 +704,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
   let mut undecided := 0
   let mut rests : Array (String × Target × Kind × List (LineField × Json)) := #[]
   let mut judged :
-    List (String × Answered × List Assumed × List (LineField × Json) × Option UndecidedVerdict × List Proved) := []
+    List (String × Answered × List Assumed × List (LineField × Json) × List Proved) := []
   for ⟨sv, sc⟩ in scopes do
     let s := sv.v.name
     let sa := sc.asked
@@ -716,11 +716,11 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       | .kind _ _ _ _ (.undecided k _) => some k
       | _ => none
     -- The report an undecided verdict on `t` comes from, by its place in `rs`, with its kind: the first undecided one
-    -- among `t`'s questions and the kinds' bound questions. That report's line gives `Target.final` its rests.
-    let source (t : Target) : Option (Nat × UndecidedVerdict) := rs.zipIdx.findSome? fun (r, i) =>
-      if r.target? == some t || r matches .kind _ _ _ .bounds _ then (undecidedOf r).map (i, ·) else none
-    -- The undecided verdict a kind's open bound question gives a behavior target whose dead questions are all unsat.
-    let bound? := rs.findSome? fun r => if r matches .kind _ _ _ .bounds _ then undecidedOf r else none
+    -- among `t`'s target questions. A bound question only decides between a verdict and the same verdict within the
+    -- bounds, so its undecided line gives no target its verdict. That report's line gives `Target.final` its rests.
+    let source (t : Target) : Option (Nat × UndecidedVerdict) := rs.zipIdx.findSome? fun (r, i) => match r with
+      | .kind _ _ _ q _ => if q.line matches .target && q.target? == some t then (undecidedOf r).map (i, ·) else none
+      | .initial .. => none
     let verdict : (t : Target) → Option (ProveVerdict t) := fun t =>
       if rs.any (fun | .initial _ rule (some _) => t == .fault (.invariant none rule) | _ => false) then
         match t with
@@ -803,27 +803,26 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
           if p.target.route p.verdict != .prove && !(v matches .withinBounds ..) &&
               !rests.any (fun (s', t, k, _) => s' == s && t == p.target && k.name == v.verdict.kind.name) then
             return ← stop s!"service {s}, {p.target.key}: prove sends the target on with no {v.verdict.kind.name} line"
-    judged := judged ++ [(s, ar, sc.firing, sc.scope, bound?, proveds)]
-  -- Each behavior target's verdict from its dead questions, where none has a model: unreachable where all were unsat
-  -- and no bound question is open, else undecided, by the dead question with no answer or the open bound question.
+    judged := judged ++ [(s, ar, sc.firing, sc.scope, proveds)]
+  -- Each behavior target's verdict from its dead questions, where none has a model: undecided by a dead question with no
+  -- answer, else unreachable where every bound question is unsat, else unreachable within the bounds.
   let mut dead : List (String × (g : BehaviorTarget) × ProveVerdict (.behavior g)) := []
   for (s, g, a) in deadOf do
-    let some (_, ar, firing, scope, bound?, _) := judged.find? (·.1 == s)
+    let some (_, ar, firing, scope, _) := judged.find? (·.1 == s)
       | return ← stop s!"service {s} has dead questions and no scope"
     let some ⟨sh, hsh⟩ := ar.asked.shows.attach.find? (·.1.target == g)
       | return ← stop s!"service {s}: dead questions of {(Target.behavior g).key} that it never asked"
-    match lineAnswerOf (fun _ => .ok (.model [])) a, bound? with
-    | .error m, _ => return ← stop m
-    | .ok (.model _), _ => pure ()
-    | .ok (.undecided k fields), _ =>
+    match lineAnswerOf (fun _ => .ok (.model [])) a with
+    | .error m => return ← stop m
+    | .ok (.model _) => pure ()
+    | .ok (.undecided k fields) =>
       let fields := rm.undecided (.undecided k.1) ([(.service, Json.str s), (.stage, Json.str Stage.prove.ctorName),
         (.question, Json.str LineQuestion.shows.ctorName)] ++ targetFields c.spec s (.behavior g) ++ fields)
       rests := rests.push (s, .behavior g, .undecided k.1, restsOf fields)
       undecided := undecided + 1
       printLine (.undecided k.1) fields
       dead := dead ++ [(s, ⟨g, .undecided rfl k⟩)]
-    | .ok .unsat, some k => dead := dead ++ [(s, ⟨g, .undecided rfl k⟩)]
-    | .ok .unsat, none =>
+    | .ok .unsat =>
       if hd : ar.dead sh.target = true then
         let some ⟨_, hinit⟩ := (if hi : (Step.invariants (Step.State.init ar.sv.v)).isEmpty then
             some ⟨(), List.isEmpty_iff.1 hi⟩ else none : Option {_u : Unit // ar.InitHolds})
@@ -842,7 +841,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
           dead := dead ++ [(s, ⟨sh.target, .unreachableWithinBounds rfl ar fun t =>
             ⟨hinit, sh.byQuery, fun _ hF => sh.showsLine (t.2.2 sh hsh) hd (sh.boundFits hF)⟩⟩)]
       else return ← stop s!"service {s}: the dead questions of {(Target.behavior g).key} are unsat and read as not dead"
-  let services := judged.map fun (s, _, _, _, _, proveds) => (s, proveds.map fun p => match p with
+  let services := judged.map fun (s, _, _, _, proveds) => (s, proveds.map fun p => match p with
     | ⟨⟨.behavior g, objects⟩, _⟩ =>
       match dead.findSome? fun (s', ⟨g', v⟩) => if s' == s then if h : g' = g then some (h ▸ v) else none else none with
       | some v => ⟨⟨.behavior g, objects⟩, some v⟩
