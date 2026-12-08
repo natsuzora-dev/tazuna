@@ -27,7 +27,16 @@ def targetsWithoutOneFinal (texts : List String) : List String := Id.run do
   return ((named ++ finals).toList.eraseDups.filter (count · != 1)).map
     fun key => s!"{key} ends with {count key} Target.final lines, not one"
 
-def main (files : List String) : IO UInt32 := do
+/-- The kinds the files must show, and what to do where one shows in none: with `--launcher`, every kind the launcher
+prints, which gleam/test/launch_test.gleam writes one line of each. -/
+def mustShow : List String → List String × List Tazuna.Kind × (String → String)
+  | "--launcher" :: files => (files, Tazuna.Kind.all.filter (·.info.reporter != .engine),
+    fun k => s!"gleam/test/launch_test.gleam prints no {k} line. Add a case that builds one as the launcher does.")
+  | files => (files, Tazuna.Kind.all.filter (·.info.e2e),
+    fun k => s!"No test/e2e case prints a {k} line. Add a case whose stdout shows one.")
+
+def main (args : List String) : IO UInt32 := do
+  let (files, kinds, missing) := mustShow args
   let mut ok := true
   let mut shown : Array String := #[]
   for file in files do
@@ -38,8 +47,8 @@ def main (files : List String) : IO UInt32 := do
     for problem in texts.flatMap unexplained ++ targetsWithoutOneFinal texts do
       IO.eprintln s!"{file}: {problem}"
       ok := false
-  for k in Tazuna.Kind.all.filter (·.info.e2e) do
+  for k in kinds do
     unless shown.contains k.name do
-      IO.eprintln s!"No test/e2e case prints a {k.name} line. Add a case whose stdout shows one."
+      IO.eprintln (missing k.name)
       ok := false
   return if ok then 0 else 1

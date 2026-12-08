@@ -45,9 +45,8 @@ fn check(args: List(String), root: String, version: String) -> Int {
       case gleam_build() {
         Ok(0) -> convert_and_run(args, root, version)
         Ok(_) -> {
-          let stop = kind.Build(kind.Failed)
-          io.println(line(stop, []))
-          kind.exit_code([stop])
+          io.println(build_failed_line())
+          kind.exit_code([kind.Build(kind.Failed)])
         }
         Error(message) ->
           fail(
@@ -161,8 +160,16 @@ fn engine_exit(ended: Ended) -> Int {
 }
 
 fn fail(k: kind.Kind, message: String) -> Int {
-  io.println(line(k, [field.Message(message)]))
+  io.println(stop_line(k, message))
   kind.exit_code([k])
+}
+
+pub fn stop_line(k: kind.Kind, message: String) -> String {
+  line(k, [field.Message(message)])
+}
+
+pub fn build_failed_line() -> String {
+  line(kind.Build(kind.Failed), [])
 }
 
 pub fn finding_line(f: Finding) -> String {

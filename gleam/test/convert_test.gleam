@@ -10,7 +10,9 @@ import tazuna/internal/launch
 import tazuna/internal/names
 import tazuna/internal/spec_source.{Source}
 
-fn convert_text(text: String) -> Result(ir.Program, List(spec_source.Finding)) {
+pub fn convert_text(
+  text: String,
+) -> Result(ir.Program, List(spec_source.Finding)) {
   convert.convert(reading([Source("m", "src/m.gleam", text)]), "m")
 }
 
@@ -67,7 +69,7 @@ pub fn ir_json_escapes_control_characters_test() {
   assert string.contains(text, "tab\\u0009raw")
 }
 
-fn example(k: Restricted) -> #(String, Int) {
+pub fn example(k: Restricted) -> #(String, Int) {
   case k {
     kind.UnreadSyntax -> #("pub fn f() -> Int {\n  1 +\n}", 3)
     kind.Float -> #("pub fn f() -> Int {\n  let _ = 1.5\n  2\n}", 2)

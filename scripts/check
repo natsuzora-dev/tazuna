@@ -49,6 +49,8 @@ sizes=$(lean/.lake/build/bin/smt-check --sizes lean/sizes-budget.txt) || {
 
 test/compile-fail/check
 
+# The lines the launcher prints itself do not pass Lean's proved printer, so gleam test writes one of each kind.
+lean/.lake/build/bin/kinds --launcher gleam/build/launcher.jsonl
 test/e2e/check "$PWD/lean/.lake/build/bin/kinds" "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
 
 scripts/check-doc-names "$PWD/lean/.lake/build/bin/tazuna-engine"

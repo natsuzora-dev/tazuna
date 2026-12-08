@@ -142,6 +142,9 @@ def kindModule : String :=
   "import gleam/list\n\n" ++
   "pub type Kind {\n" ++ String.join (launcherGroups.map fun (g, _) => s!"  {g}({g})\n") ++ "}\n\n" ++
   String.join (launcherGroups.map group) ++
+  "/// Every kind the launcher prints.\n" ++
+  "pub const all = [\n" ++
+  String.join (launcherGroups.flatMap fun (g, ks) => ks.map (s!"  {g}({launcherVariant ·}),\n")) ++ "]\n\n" ++
   "/// Every Restricted kind the converter reports.\n" ++
   "pub const restricted = [\n" ++ String.join (converterRestricted.map fun k => s!"  {launcherVariant (.restricted k)},\n") ++
   "]\n\n" ++

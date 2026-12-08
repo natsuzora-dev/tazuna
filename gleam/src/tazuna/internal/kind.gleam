@@ -51,6 +51,37 @@ pub type Restricted {
   RootSpec
 }
 
+/// Every kind the launcher prints.
+pub const all = [
+  Internal(Convert),
+  Internal(Engine),
+  Usage(Arguments),
+  Usage(System),
+  Build(Failed),
+  Restricted(UnreadSyntax),
+  Restricted(Float),
+  Restricted(BitArray),
+  Restricted(Panic),
+  Restricted(Todo),
+  Restricted(Echo),
+  Restricted(LetAssert),
+  Restricted(Assert),
+  Restricted(ListSpread),
+  Restricted(ListPattern),
+  Restricted(StringPrefixPattern),
+  Restricted(External),
+  Restricted(ForeignFunction),
+  Restricted(ForeignType),
+  Restricted(Recursion),
+  Restricted(RecursiveType),
+  Restricted(ShadowedImport),
+  Restricted(MixedReference),
+  Restricted(MultiVariantUpdate),
+  Restricted(ConstructorValue),
+  Restricted(AnnotationNeeded),
+  Restricted(RootSpec),
+]
+
 /// Every Restricted kind the converter reports.
 pub const restricted = [
   UnreadSyntax,
