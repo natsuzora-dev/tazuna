@@ -1,9 +1,9 @@
 import Tazuna.Linter
 
 /-! The engine's only writer: every file it creates, overwrites or deletes is a `Place` under one of its write targets,
-and the `oneWriter` linter flags any other reference to a function that changes the file system or starts a process. No
-name under a target's root is followed as a symbolic link: each operation refuses a place one of whose names below the
-root is a link, so a link inside a target never takes a write or a delete outside it. -/
+and `#check_tazuna_writes` refuses any other compiled code that reaches a function that changes the file system, starts
+a process or loads code. No name under a target's root is followed as a symbolic link: each operation refuses a place
+one of whose names below the root is a link, so a link inside a target never takes a write or a delete outside it. -/
 
 namespace Tazuna.Dir
 

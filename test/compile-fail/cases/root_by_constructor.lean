@@ -3,7 +3,7 @@ import Tazuna.Cli.Model
 
 open Tazuna
 
--- refused
+-- refused Cli.checkRoot root text
 example (j : Trace.Wire) (c : Ir.CheckedSpec) : Cli.CheckedRoot := by
   constructor
   case ir => exact j

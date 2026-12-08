@@ -46,6 +46,7 @@ and that every theorem is used by a root. -/
 
 #check_tazuna_axioms
 #check_tazuna_links Main
+#check_tazuna_writes Main
 
 /-! Compiled code runs a `csimp` lemma's fast side only where it was compiled after the lemma: a definition compiled
 before it keeps calling the slow side, with nothing to show for it but time (a constant test defined before

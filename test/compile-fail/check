@@ -2,9 +2,10 @@
 # Mistakes the types reject. Each Gleam case in cases/ must fail `gleam build` on the line after the one marked
 # `// mismatch` with a type mismatch, or after the one marked `// arity` with a type given too few or too many
 # arguments: a case that compiles, or fails elsewhere, means a DSL type stopped saying it. The project is
-# test/spec-package's, so a new release of a dependency cannot change what a case meets. Each Lean case
-# builds a checked spec without check, and must fail on the line after the one marked `-- refused` for want of the
-# proof that check built it, the only wall Lean has: `constructor` reaches even a private constructor.
+# test/spec-package's, so a new release of a dependency cannot change what a case meets. Each Lean case must fail on
+# the line after the one marked `-- refused <text>`, with an error that says the text: a case that builds a checked spec
+# without check, for want of the proof that check built it, the only wall Lean has (`constructor` reaches even a private
+# constructor); or a case whose code changes files outside Tazuna.Dir, at #check_tazuna_writes.
 # Usage: test/compile-fail/check (after gleam/ and lean/ have built, so gleam/build/packages holds the locked versions)
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -34,13 +35,15 @@ set -- "$here"/cases/*.lean
 [ -f "$1" ] || { echo "compile-fail: cases/ holds no Lean case"; exit 1; }
 for case in "$@"; do
   name=$(basename "$case")
-  [ "$(grep -c '^-- refused$' "$case")" = 1 ] || { echo "compile-fail: $name marks no line, or more than one"; status=1; continue; }
-  line=$(($(grep -n '^-- refused$' "$case" | cut -d: -f1) + 1))
+  [ "$(grep -c '^-- refused ' "$case")" = 1 ] || { echo "compile-fail: $name marks no line, or more than one"; status=1; continue; }
+  mark=$(grep -n '^-- refused ' "$case")
+  line=$((${mark%%:*} + 1))
+  text=${mark#*:-- refused }
   if out=$(cd "$lean_dir" && lake env lean "$case" 2>&1); then
     echo "compile-fail: $name compiled"; status=1; continue
   fi
-  printf '%s\n' "$out" | grep -q "^$case:$line:[0-9]*: error: " &&
-    printf '%s\n' "$out" | grep -q 'Cli\.\(checkRoot\|checkModel\) ' ||
-    { printf 'compile-fail: %s failed otherwise than for want of check at line %s\n%s\n' "$name" "$line" "$out"; status=1; }
+  printf '%s\n' "$out" | grep -q "^$case:$line:[0-9]*: error" &&
+    printf '%s\n' "$out" | grep -qF "$text" ||
+    { printf 'compile-fail: %s failed otherwise than with "%s" at line %s\n%s\n' "$name" "$text" "$line" "$out"; status=1; }
 done
 exit $status

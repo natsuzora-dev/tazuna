@@ -3,5 +3,5 @@ import Tazuna.Cli.Model
 
 open Tazuna
 
--- refused
+-- refused Cli.checkRoot root text
 example (r : Cli.CheckedRoot) (c : Ir.CheckedSpec) : Cli.CheckedRoot := { r with checked := c }

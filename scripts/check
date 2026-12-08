@@ -11,9 +11,9 @@ unpinned=$(grep -rn 'uses: [^.]' .github | grep -v -E '@[0-9a-f]{40}( |$)' || tr
 gleam format --check $(git ls-files '*.gleam')
 (cd gleam && gleam build --warnings-as-errors && gleam test && gleam run -m corpus_ir)
 unchecked=$(cd lean && for root in $(sed -n 's/^root = "\(.*\)"$/\1/p' lakefile.toml); do
-  [ "$root" = Main ] || grep -qx "import $root" "Trust/$root.lean" 2>/dev/null || echo "$root"
+  [ "$root" = Main ] || grep -qx "#check_tazuna_writes $root" "Trust/$root.lean" 2>/dev/null || echo "$root"
 done)
-[ -z "$unchecked" ] || { echo "No module checks the trusted base of these roots. Add Trust/<root>.lean: $unchecked"; exit 1; }
+[ -z "$unchecked" ] || { echo "No module checks the trusted base of these roots. Add Trust/<root>.lean with #check_tazuna_writes <root>: $unchecked"; exit 1; }
 scripts/layers
 (cd lean && lake build --wfail && lake exe gen-dsl ..)
 scripts/z3
