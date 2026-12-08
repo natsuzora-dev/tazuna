@@ -124,7 +124,7 @@ def startRun (root : String) (opts : Options) (c : CheckedRoot) : CliM (Option R
   return some { cm, name, ir := c.ir, opts, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
 
 def endRun (r : Run) (p : Proven) (spent : Option ExploreSpent) (later : List StageOut) : CliM Unit := do
-  let undecided := p.undecided + (later.flatMap (·.verdicts)).countP fun (_, _, k, _) => k.kind.exit matches .undecided
+  let undecided := p.undecided + (later.flatMap (·.verdicts)).countP fun (_, _, k, _) => k.kind.info.exit matches .undecided
   printBudgets r.name r.cm.model r.solver.tally spent undecided
   printFinals r.cm.checked.spec r.opts p (later.flatMap (·.verdicts))
 

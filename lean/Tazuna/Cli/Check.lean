@@ -46,7 +46,7 @@ def printLine (kind : Kind) (fields : List (LineField × Json)) : CliM Unit := d
     | .ok line => (kind, line)
     | .error m => (.internal .engine, bugLine m)
   IO.println line.1.print
-  (← read).modify (·.max kind.exit)
+  (← read).modify (·.max kind.info.exit)
 
 /-- Runs a command and ends the process with the code of its worst line: the one way the engine exits. -/
 def CliM.exit (c : CliM Unit) : IO Unit := do

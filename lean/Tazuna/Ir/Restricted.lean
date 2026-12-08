@@ -1,6 +1,14 @@
 import Tazuna.Linter
 import Tazuna.Enum
 
+/-- Who prints a line of a kind: the launcher, from the Gleam source and its declarations; the engine, which reads the
+IR and infers the types the source does not write; or both, each where its own reading shows the case. -/
+inductive Tazuna.Reporter : Type
+  | launcher
+  | engine
+  | both
+deriving DecidableEq
+
 inductive Tazuna.Restricted : Type
   /-- Syntax the converter's Gleam parser does not read, though `gleam build` accepted it: syntax newer than the parser. -/
   | unreadSyntax
@@ -74,13 +82,6 @@ deriving DecidableEq
 namespace Tazuna.Restricted
 
 enum_table Restricted
-
-/-- Who reports a kind: the launcher, from the Gleam source and its declarations; the engine, which infers the types
-the source does not write; or both, each where its own reading shows the case. -/
-inductive Reporter where
-  | launcher
-  | engine
-  | both
 
 def reporter : Restricted → Reporter
   | highCodePoint | incomparable | keptCapture | structureValue | functionChoice | variantField => .engine

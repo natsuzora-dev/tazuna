@@ -38,7 +38,7 @@ def main (files : List String) : IO UInt32 := do
     for problem in texts.flatMap unexplained ++ targetsWithoutOneFinal texts do
       IO.eprintln s!"{file}: {problem}"
       ok := false
-  for k in Tazuna.Kind.all.filter (·.e2e) do
+  for k in Tazuna.Kind.all.filter (·.info.e2e) do
     unless shown.contains k.name do
       IO.eprintln s!"No test/e2e case prints a {k.name} line. Add a case whose stdout shows one."
       ok := false

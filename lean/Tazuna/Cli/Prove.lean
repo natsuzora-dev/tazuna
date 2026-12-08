@@ -170,7 +170,7 @@ def reportOf (report : LineAnswer → Report) (sat : List (Nat × Val) → Excep
     Except String Report :=
   report <$> lineAnswerOf sat a
 
--- No e2e case gets a model Lean cannot read (`Kind.e2e`); smt-check's surrogate check gets one from z3, and this is
+-- No e2e case gets a model Lean cannot read (`KindInfo.e2e`); smt-check's surrogate check gets one from z3, and this is
 -- the line answer prove makes of it.
 #guard match reportOf (.kind "s" 0 (.command "c") .bounds) (fun _ => .ok .unsat) .satNoLeanValue with
   | .ok (.kind _ _ _ _ (.undecided ⟨.unreadModel, _⟩ [(.gap, g)])) => g == Json.str s!"a solver model {noLeanValue}"
@@ -692,12 +692,12 @@ def Target.route : (t : Target) → Option (ProveVerdict t) → Route
 /-- Whether prove's verdict leaves the target open: within the bounds, whose later lines speak within them too, or a
 kind that keeps the command undecided. -/
 def ProveVerdict.open {t : Target} (v : ProveVerdict t) : Bool :=
-  v matches .withinBounds .. || v.verdict.kind.exit matches .undecided
+  v matches .withinBounds .. || v.verdict.info.exit matches .undecided
 
 theorem Target.route_open {t : Target} {v : Option (ProveVerdict t)} (hs : t.stepped = true) (h : t.route v ≠ .prove) :
     ∃ p, v = some p ∧ p.open = true := by
   cases t <;> simp [Target.stepped] at hs <;> rcases v with _ | p <;> simp [Target.route] at h ⊢ <;>
-    cases p <;> simp_all [ProveVerdict.open, ProveVerdict.verdict, Verdict.kind, Kind.exit]
+    cases p <;> simp_all [ProveVerdict.open, ProveVerdict.verdict, Verdict.info, ProveKind.info, UndecidedKind.info_exit]
 
 structure Proved extends Aimed where
   verdict : Option (ProveVerdict target)

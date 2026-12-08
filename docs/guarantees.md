@@ -13,6 +13,7 @@ This page does not repeat it.
 
 `explain <kind>` gives each kind's code.
 
+<!-- gen-dsl: exit codes -->
 | Code | Meaning |
 | --- | --- |
 | 0 | ok: every line is a success. |
@@ -20,6 +21,7 @@ This page does not repeat it.
 | 2 | undecided: a line is not settled and none is a violation. |
 | 3 | usage: the command did not run as asked, or it had nothing to judge. The spec is not judged. |
 | 4 | internal: tazuna has a bug. A spec that reaches it has found one: report it. |
+<!-- gen-dsl: end -->
 
 ## Three stages answer one question per target
 
