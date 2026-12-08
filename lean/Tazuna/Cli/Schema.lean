@@ -169,7 +169,7 @@ def causeTags : List String :=
   (unacceptedTags ++ notEnabledTags ++ differsTags ++ badStepTags ++ traceInvalidTags ++
     Smt.Unknown.Tag.all.map (·.name)).eraseDups
 
-def ExploreKind.scoped : List ExploreKind := [.covered, .unreached, .notViolated, .pairUnreached, .inconclusive]
+def ExploreKind.scoped : List ExploreKind := [.coverage, .unreached, .notViolated, .pairUnreached, .inconclusive]
 
 def exploreScoped : List Kind := ExploreKind.scoped.map .explore
 
@@ -383,7 +383,7 @@ def LineField.spec : LineField → FieldSpec
   | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]", .str⟩
   | .value => ⟨"the number written, a duration's in milliseconds", .int⟩
   | .least => ⟨"the least value the number may take", .int⟩
-  | .measure => ⟨"which measure of the run: questions (the scripts sent to the solver, an answer the cache keeps counted as sent), scriptBytes (their bytes together), largestScriptBytes (the largest one's bytes), states (the sum of Explore.covered's states over every service), transitions (the sum of its transitions) or undecided (the Undecided lines)", .enum (Measure.all.map (·.name))⟩
+  | .measure => ⟨"which measure of the run: questions (the scripts sent to the solver, an answer the cache keeps counted as sent), scriptBytes (their bytes together), largestScriptBytes (the largest one's bytes), states (the sum of Explore.coverage's states over every service), transitions (the sum of its transitions) or undecided (the Undecided lines)", .enum (Measure.all.map (·.name))⟩
   | .spent => ⟨"the run's measure", .int⟩
   | .budget => ⟨"the budget: the most the model allows", .int⟩
   | .states => ⟨"for explore, the states first reached at each depth, from depth 0", .list .int⟩

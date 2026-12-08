@@ -9,7 +9,7 @@
 {"kind":"Prove.notUnreachable","only":"pool/mark accepted","service":"pool","target":{"command":"mark","tag":"accepted"}}
 {"kind":"Prove.notUnreachable","only":"pool/event Made","service":"pool","target":{"tag":"event","variant":"Made"}}
 {"kind":"Prove.notUnreachable","only":"pool/event Used","service":"pool","target":{"tag":"event","variant":"Used"}}
-{"coverage":{"depth":7,"stopped":"exhausted","uncoveredTimes":[],"untried":[{"inputFields":[{"field":["input"],"type":"Id"}],"inputKind":{"name":"mark","tag":"command"}}],"values":[]},"kind":"Explore.covered","scope":{"bounds":{"atMost":10,"except":[]},"exploreDepth":7,"exploreStates":100000,"itemsAtMost":1,"model":"model","waits":[]},"service":"pool","states":[1,1,10,45,120,210,252,0],"transitions":8297}
+{"coverage":{"depth":7,"stopped":"exhausted","uncoveredTimes":[],"untried":[{"inputFields":[{"field":["input"],"type":"Id"}],"inputKind":{"name":"mark","tag":"command"}}],"values":[]},"kind":"Explore.coverage","scope":{"bounds":{"atMost":10,"except":[]},"exploreDepth":7,"exploreStates":100000,"itemsAtMost":1,"model":"model","waits":[]},"service":"pool","states":[1,1,10,45,120,210,252,0],"transitions":8297}
 {"kind":"Explore.reached","only":"pool/make accepted","service":"pool","steps":1,"target":{"command":"make","tag":"accepted"},"trace":"written/pool/make accepted.jsonl"}
 {"kind":"Explore.reached","only":"pool/mark accepted","service":"pool","steps":2,"target":{"command":"mark","tag":"accepted"},"trace":"written/pool/mark accepted.jsonl"}
 {"kind":"Explore.reached","only":"pool/event Made","service":"pool","steps":1,"target":{"tag":"event","variant":"Made"},"trace":"written/pool/event Made.jsonl"}

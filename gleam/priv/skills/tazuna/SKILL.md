@@ -133,7 +133,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Explore.notViolated` | Nothing; for runs explore did not cover, decide the prove line that left the target open or run `search`. |
 | `Explore.pairUnreached` | Nothing, if the pair cannot happen; else give explore the `values` that reach it. |
 | `Explore.inconclusive` | Act on the target's `Target.final` line, which another stage's verdict gives. |
-| `Explore.covered` | Give the input fields `untried` lists values in the scope's `values`, so explore tries them. |
+| `Explore.coverage` | Give the input fields `untried` lists values in the scope's `values`, so explore tries them. |
 | `Undecided.unknown` | Narrow the scope or raise `resource_limit`. Change the spec only where it is wrong, never only to decide the line. |
 | `Undecided.unreadModel` | Report `gap` as a limit of tazuna. Change the spec only where it is wrong, never only to decide the line. |
 | `Undecided.tryLimit` | Raise the model's `tries`, or record a shorter trace. |

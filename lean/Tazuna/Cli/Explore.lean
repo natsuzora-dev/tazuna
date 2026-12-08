@@ -287,7 +287,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       (.coverage, LineField.object (exploreCoverage v tries cov (timeUses v)))]
     let common (t : Target) := (.service, Json.str v.name) :: targetFields c.spec v.name t
     let chk := c.checked v sv.mem
-    printLine (.explore .covered) ([(.service, Json.str v.name)] ++ scope ++ [
+    printLine (.explore .coverage) ([(.service, Json.str v.name)] ++ scope ++ [
       (.states, Json.arr (cov.levels.map Lean.toJson).toArray), (.transitions, Lean.toJson cov.transitions)])
     for pr in taken do
       let ⟨⟨t, objects⟩, _⟩ := pr

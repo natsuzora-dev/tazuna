@@ -155,7 +155,7 @@ def ExploreKind.guide : ExploreKind → Guide
     "Nothing, if the pair cannot happen; else give explore the `values` that reach it."⟩
   | .inconclusive => ⟨"explore judges nothing of the target: `coverage` lists `uncoveredTimes` or `untried`.",
     "Act on the target's `Target.final` line, which another stage's verdict gives."⟩
-  | .covered => ⟨"What explore covered of the service, which its other lines rest on.",
+  | .coverage => ⟨"What explore covered of the service, which its other lines rest on.",
     "Give the input fields `untried` lists values in the scope's `values`, so explore tries them."⟩
 
 def UndecidedKind.guide : UndecidedKind → Guide

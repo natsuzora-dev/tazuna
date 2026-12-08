@@ -208,7 +208,7 @@ def ExploreKind.explanation : ExploreKind → Explanation Basis
     `Tazuna.Explore.clockTimes_cover],
     [req .service, req .target, req .only, req .scope, req .coverage, req .assumes]⟩
   | .inconclusive => ⟨docOf% ExploreKind.inconclusive, .notAVerdict, [req .service, req .target, req .only, req .scope, req .coverage]⟩
-  | .covered => ⟨docOf% ExploreKind.covered, .notAVerdict, [req .service, req .scope, req .coverage, req .states, req .transitions]⟩
+  | .coverage => ⟨docOf% ExploreKind.coverage, .notAVerdict, [req .service, req .scope, req .coverage, req .states, req .transitions]⟩
 
 def UndecidedKind.explanation : UndecidedKind → Explanation Basis
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict,

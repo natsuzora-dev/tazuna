@@ -125,7 +125,7 @@ inductive Tazuna.ExploreKind : Type
   which no other stage judges, ends with this kind. -/
   | inconclusive
   /-- What explore covered of the service. Every other line explore prints for the service rests on this coverage. -/
-  | covered
+  | coverage
 deriving DecidableEq
 
 inductive Tazuna.UndecidedKind : Type
@@ -389,7 +389,7 @@ def exit : Kind → Exit
   | search .reached | search .unreached | search .notViolated => .ok
   | search .violated => .violation
   | explore .reached | explore .unreached | explore .notViolated | explore .pairReached | explore .pairUnreached
-  | explore .inconclusive | explore .covered => .ok
+  | explore .inconclusive | explore .coverage => .ok
   | explore .violated => .violation
   | undecided _ => .undecided
   | budgetWithin => .ok
@@ -398,8 +398,8 @@ def exit : Kind → Exit
 
 end Kind
 
-/-- The explore kinds a target's verdict can be: every one but `covered`, which judges no target. -/
-abbrev ExploreVerdict := {k : ExploreKind // k ≠ .covered}
+/-- The explore kinds a target's verdict can be: every one but `coverage`, which judges no target. -/
+abbrev ExploreVerdict := {k : ExploreKind // k ≠ .coverage}
 
 /-- The undecided kinds a target's verdict can be: every one but verify's `tryLimit`, which judges no target. -/
 abbrev UndecidedVerdict := {k : UndecidedKind // k ≠ .tryLimit}
@@ -421,7 +421,7 @@ def Verdict.kind : Verdict → Kind
 def Verdict.all : List Verdict :=
   ProveKind.all.filterMap (fun k => if h : k ≠ .notViolated then some (.prove ⟨k, h⟩) else none) ++
     SearchKind.all.map .search ++
-    ExploreKind.all.filterMap (fun k => if h : k ≠ .covered then some (.explore ⟨k, h⟩) else none) ++
+    ExploreKind.all.filterMap (fun k => if h : k ≠ .coverage then some (.explore ⟨k, h⟩) else none) ++
     UndecidedKind.all.filterMap fun k => if h : k ≠ .tryLimit then some (.undecided ⟨k, h⟩) else none
 
 end Tazuna
