@@ -56,6 +56,8 @@ jobs:
         with:
           name: notes
           path: notes
+      # scripts/engine-pin lays out the pin with gleam format.
+      - uses: ./.github/actions/setup
       - name: Write the pin
         run: |
           scripts/engine-pin dist >dist/engine_pin.gleam

@@ -33,8 +33,7 @@ mkdir "$work/package/build"
 cp -R "$root/gleam/build/packages" "$work/package/build/"
 pin=$work/package/src/tazuna/internal/engine_pin.gleam
 "$root/scripts/engine-pin" "$release" "file://$(native "$work/releases")" >"$pin"
-(cd "$work/package" && gleam format --check src/tazuna/internal/engine_pin.gleam &&
-  gleam build --warnings-as-errors >/dev/null)
+(cd "$work/package" && gleam build --warnings-as-errors >/dev/null)
 dev=$work/package/build/dev
 
 if [ "$platform" = win32-x64 ]; then

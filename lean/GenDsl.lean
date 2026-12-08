@@ -68,30 +68,13 @@ def typeParams (ps : List String) : String := if ps.isEmpty then "" else "(" ++ 
 
 -- A parameter without a label prints no label.
 set_option linter.tazuna.silentDefault false in
-/-- A function whose body panics, laid out as `gleam format` lays it out: on one line when it fits in 80 columns,
-else one parameter per line. -/
+/-- A function whose body panics, on one line: `gleam format` lays it out. -/
 def gleamFn (p : Prim) : Except String String := do
   let s := p.sig
-  let paramTy (q : PrimParam) : Except String String := gleamTy s.tvars q.ty
-  let params ← s.params.mapM fun q => return (q.label.map (· ++ " ")).getD "" ++ "_" ++ q.name ++ ": " ++ (← paramTy q)
-  let ret ← gleamTy s.tvars s.ret
-  let oneLine := s!"pub fn {s.name}(" ++ ", ".intercalate params ++ s!") -> {ret} \{"
-  let head ← if oneLine.length ≤ 80 then pure oneLine
-    else
-      let line (q : PrimParam) : Except String String := do
-        let pre := (q.label.map (· ++ " ")).getD "" ++ "_" ++ q.name ++ ": "
-        let whole := s!"  {pre}{← paramTy q},\n"
-        match q.ty with
-        | .fn ps r | .dsl .closure [.fn ps r] | .dsl .effectClosure [.fn ps r] =>
-          -- gleam format lets the trailing comma stand past the 80th column.
-          if whole.length ≤ 82 then pure whole
-          else
-            return s!"  {pre}fn(" ++ ", ".intercalate (← ps.mapM (gleamTy s.tvars)) ++
-              s!") ->\n    {← gleamTy s.tvars r},\n"
-        | .list t => if whole.length ≤ 81 then pure whole else return s!"  {pre}List(\n    {← gleamTy s.tvars t},\n  ),\n"
-        | _ => pure whole
-      pure (s!"pub fn {s.name}(\n" ++ String.join (← s.params.mapM line) ++ s!") -> {ret} \{")
-  return docLines s.doc ++ head ++ "\n  panic as \"tazuna's built-ins run only in the engine\"\n}\n"
+  let params ← s.params.mapM fun q =>
+    return (q.label.map (· ++ " ")).getD "" ++ "_" ++ q.name ++ ": " ++ (← gleamTy s.tvars q.ty)
+  return docLines s.doc ++ s!"pub fn {s.name}(" ++ ", ".intercalate params ++ s!") -> {← gleamTy s.tvars s.ret} \{" ++
+    "\n  panic as \"tazuna's built-ins run only in the engine\"\n}\n"
 
 -- A field without a label prints no label, and a type without a doc prints no doc line.
 set_option linter.tazuna.silentDefault false in
@@ -104,9 +87,7 @@ def gleamSection (m : DslModule) : Except String String := do
     let variant (v : Alt Ty) : Except String String := do
       if v.fields.isEmpty then return s!"  {v.name}\n"
       let fs ← v.fields.mapM fun f => return (f.label.map (· ++ ": ")).getD "" ++ (← gleamTy d.params f.ty)
-      let one := s!"  {v.name}(" ++ ", ".intercalate fs ++ ")"
-      if one.length ≤ 80 then return one ++ "\n"
-      else return s!"  {v.name}(\n" ++ String.join (fs.map (s!"    {·},\n")) ++ "  )\n"
+      return s!"  {v.name}(" ++ ", ".intercalate fs ++ ")\n"
     let doc := (p.doc.map docLines).getD ""
     if d.variants.isEmpty then return doc ++ s!"pub type {n}{typeParams d.params}\n"
     return doc ++ s!"pub type {n}{typeParams d.params} \{\n" ++ String.join (← d.variants.mapM variant) ++ "}\n"
@@ -299,6 +280,17 @@ def linesSurface : Except String String :=
     | .ok l => pure (l.1.print ++ "\n")
     | .error m => throw s!"explain {k.name}: {m}"
 
+/-- `text` as `gleam format` lays it out, so gen-dsl writes no layout rule of its own. -/
+def gleamFormat (text : String) : IO String := do
+  let child ← IO.Process.spawn { cmd := "gleam", args := #["format", "--stdin"], stdin := .piped, stdout := .piped }
+  let (stdin, child) ← child.takeStdin
+  stdin.putStr text
+  stdin.flush
+  let (_, child) ← child.takeStdin
+  let out ← child.stdout.readToEnd
+  if (← child.wait) != 0 then throw (IO.userError "gleam format refused a file gen-dsl wrote")
+  return out
+
 def main (args : List String) : IO UInt32 := do
   let parsed : Option (Bool × String) := match args with
     | ["--write", root] => some (true, root)
@@ -314,16 +306,16 @@ def main (args : List String) : IO UInt32 := do
     | .ok fs => pure fs
     | .error m => do IO.eprintln m; return 1
   let modules ← match DslModule.all.mapM fun m => return (m, ← moduleText m) with
-    | .ok ms => pure ms
+    | .ok ms => ms.mapM fun (m, text) => return (m, ← gleamFormat text)
     | .error m => do IO.eprintln m; return 1
   let lines ← match linesSurface with
     | .ok text => pure text
     | .error m => do IO.eprintln m; return 1
   let files := (modules.map fun (m, text) => (root ++ "/gleam/src/" ++ m.path, text)) ++
-    [(root ++ "/gleam/src/tazuna/internal/dsl_source.gleam", embedded modules texts),
-      (root ++ "/gleam/src/tazuna/internal/kind.gleam", kindModule),
-      (root ++ "/gleam/src/tazuna/internal/field.gleam", fieldModule fields),
-      (root ++ "/gleam/src/tazuna/internal/protocol.gleam", protocolModule),
+    [(root ++ "/gleam/src/tazuna/internal/dsl_source.gleam", ← gleamFormat (embedded modules texts)),
+      (root ++ "/gleam/src/tazuna/internal/kind.gleam", ← gleamFormat kindModule),
+      (root ++ "/gleam/src/tazuna/internal/field.gleam", ← gleamFormat (fieldModule fields)),
+      (root ++ "/gleam/src/tazuna/internal/protocol.gleam", ← gleamFormat protocolModule),
       (traces, tracesDoc (← IO.FS.readFile traces)), (skill, skillDoc (← IO.FS.readFile skill)),
       (guarantees, guaranteesDoc (← IO.FS.readFile guarantees)),
       (root ++ "/test/surface/lines.jsonl", lines), (root ++ "/test/surface/usage.txt", Cli.usage ++ "\n")]
