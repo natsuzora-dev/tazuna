@@ -111,8 +111,7 @@ open Lean Elab Command in
 elab "#check_tazuna_reach" : command => do
   let env ← getEnv
   let roots := [
-    ``Tazuna.Cli.CheckedRoot.run, ``Tazuna.Cli.check, ``Tazuna.Cli.test, ``Tazuna.Cli.verify, ``Tazuna.Cli.prove, ``Tazuna.Cli.optionsOf,
-    ``Tazuna.Cli.explore, ``Tazuna.Cli.search, ``Tazuna.Cli.explain,
+    ``Tazuna.Cli.Command.run, ``Tazuna.Cli.Command.parse,
     ``Tazuna.Kind.mem_all, ``Tazuna.Ir.Prim.mem_all, ``Tazuna.Ir.Dsl.mem_all, ``Tazuna.Ir.DslModule.mem_all, ``Tazuna.Ir.PreludeTy.mem_all,
     ``Tazuna.Ir.Measure.mem_all, ``Tazuna.Smt.StateField.mem_all, ``Tazuna.LineUnit.mem_all,
     ``Tazuna.Gleam.div_zero, ``Tazuna.Gleam.mod_zero, ``Tazuna.Gleam.div_add_mod, ``Tazuna.Gleam.mod_neg_left,

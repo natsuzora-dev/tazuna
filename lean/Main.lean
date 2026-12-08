@@ -3,28 +3,27 @@ import Tazuna.Cli.Final
 import Tazuna.Cli.Explain
 import Tazuna.Version
 
-open Tazuna.Cli in
-def commandOf : List String → Option (CliM Unit)
-  | [] => some (printLine .engineVersion [(.version, Lean.Json.str Tazuna.version)])
-  | ["check", root, "--ir", path] => some (CheckedRoot.run root path check)
-  | ["test", root, "--ir", path] => some (CheckedRoot.run root path (test root false))
-  | ["test", root, "--update", "--ir", path] => some (CheckedRoot.run root path (test root true))
-  | ["verify", root, dir, "--ir", path] => some (CheckedRoot.run root path (verify root dir none))
-  | ["verify", root, dir, "--model", m, "--ir", path] => some (CheckedRoot.run root path (verify root dir (some m)))
-  | "prove" :: root :: rest => (optionsOf rest).map fun (opts, path) => CheckedRoot.run root path (prove root opts)
-  | "explore" :: root :: dir :: rest => (optionsOf rest).map fun (opts, path) => CheckedRoot.run root path (explore root dir opts)
-  | "search" :: root :: dir :: rest => (optionsOf rest).map fun (opts, path) => CheckedRoot.run root path (search root dir opts)
-  | ["explain"] => some (explain none)
-  | ["explain", kind] => some (explain (some kind))
-  | _ => none
+namespace Tazuna.Cli
+
+def Command.run : Command → CliM Unit
+  | .check root ir => CheckedRoot.run root ir Tazuna.Cli.check
+  | .test root update ir => CheckedRoot.run root ir (Tazuna.Cli.test root update)
+  | .verify root dir model ir => CheckedRoot.run root ir (Tazuna.Cli.verify root dir model)
+  | .prove root opts ir => CheckedRoot.run root ir (Tazuna.Cli.prove root opts)
+  | .explore root dir opts ir => CheckedRoot.run root ir (Tazuna.Cli.explore root dir opts)
+  | .search root dir opts ir => CheckedRoot.run root ir (Tazuna.Cli.search root dir opts)
+  | .explain kind => Tazuna.Cli.explain kind
+  | .version => printLine .engineVersion [(.version, Lean.Json.str Tazuna.version)]
+
+end Tazuna.Cli
 
 def main (args : List String) : IO Unit :=
-  Tazuna.Cli.CliM.exit <| match commandOf args with
-    | some c => c
+  Tazuna.Cli.CliM.exit <| match Tazuna.Cli.Command.parse args with
+    | some c => c.run
     | none =>
       let message := match args with
-        | command :: _ =>
-          if command ∈ Tazuna.Cli.rootCommands || command == "explain" then Tazuna.Cli.usage
-          else s!"no command is named {command}; {Tazuna.Cli.usage}"
+        | word :: _ =>
+          if Tazuna.Cli.Command.Tag.named.any (·.name == word) then Tazuna.Cli.usage
+          else s!"no command is named {word}; {Tazuna.Cli.usage}"
         | [] => Tazuna.Cli.usage
       Tazuna.Cli.printLine (.usage .arguments) [(.message, Lean.Json.str message)]

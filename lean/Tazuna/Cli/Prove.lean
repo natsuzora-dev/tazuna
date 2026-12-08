@@ -708,6 +708,8 @@ structure Run where
   ir : Trace.Wire
   opts : Options
   solver : Solver
+  /-- The last stage the command runs: prove's own, explore's, or search's. -/
+  stages : Route
 
 def Run.rm (r : Run) : RunModel := ⟨r.name, r.cm.model⟩
 
@@ -736,7 +738,7 @@ def programKey (ir : Trace.Wire) : { s : String // ∀ {j j' : Trace.Wire} {p p'
     Surface.readProgram j = .ok p → Surface.readProgram j' = .ok p' → j.print = s → j'.print = s → p = p' } :=
   ⟨ir.print, fun h h' e e' => Surface.readProgram_print_inj h h' (e.trans e'.symm)⟩
 
-def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
+def proveStage (r : Run) : CliM (Option Proven) := do
   let { cm, opts, solver, .. } := r
   let c := cm.checked
   let rm := r.rm
@@ -751,7 +753,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       | .ready r => r.target?.isSome
       | .ask _ t _ => t.isSome
     let judged (s : String) (t : Target) : Bool := match t with
-      | .pair .. => explores && opts.keeps s t none
+      | .pair .. => r.stages != .prove && opts.keeps s t none
       | _ => opts.keeps s t none
     let atKind {sv : CheckedService c} (sc : ServiceItems c sv) : Bool :=
       (inputKinds sv.v).any fun K => sc.kindTargets.any (·.target?.any (opts.keepsAt sv.v.name · K))

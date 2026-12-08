@@ -251,7 +251,7 @@ def TargetLine.row {β α : Type} {build : β → Except String α} {U : Prop} (
 def foundRun {α : Type} (pre : String) (r : Except String α) : Except String α :=
   r.mapError (s!"{pre}the run explore found {·}")
 
-def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM (Option Explored) := do
+def exploreStage (r : Run) (dir : String) (p : Proven) : CliM (Option Explored) := do
   let { cm, name, opts, .. } := r
   let c := cm.checked
   let mut left : Array (String × Target) := #[]
@@ -333,7 +333,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       match row.met with
       | some (tr, _) => writeTrace dir file tr
       | none =>
-        if searches && pr.target.route pr.verdict == .search then left := left.push (v.name, t)
+        if r.stages == .search && pr.target.route pr.verdict == .search then left := left.push (v.name, t)
         else unwriteTrace dir file
       verdicts := verdicts.push (v.name, t, .explore kind, restsOf fields)
       printLine (.explore kind.1) (common t ++ fields)
