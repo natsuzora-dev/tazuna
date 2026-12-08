@@ -170,40 +170,28 @@ end Tazuna.Cli
 
 namespace Tazuna.Cli
 
-open Lean (Json)
+open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
-def fieldPath (path : String) : Json := Json.arr ((path.splitOn ".").map Json.str).toArray
-
-def sourcesJson {α : Type} (toJson : α → Json) (path ty : String) (s : Sources α) : Json :=
-  LineField.object [(.field, fieldPath path), (.type, Json.str ty),
-    (.boundaries, Json.arr (s.boundaries.map toJson).toArray),
-    (.modelValues, Json.arr (s.model.map toJson).toArray)]
-
-def _root_.Tazuna.Explore.FieldValues.json : FieldValues → Json
-  | .ints path s => sourcesJson Lean.toJson path "Int" s
-  | .strs path s => sourcesJson (fun x => Json.str x.1) path "String" s
-  | .dates path s => sourcesJson Lean.toJson path "Date" s
-
-def exploreScope {v : ServiceV} (name : String) (b : BoundsV v.records) (tries : Tries) : List (LineField × Json) :=
+def exploreScope {v : ServiceV} (name : String) (b : BoundsV v.records) (tries : Tries) : LineFields :=
   let sc := tries.scope
-  [(.model, Json.str name), (.exploreDepth, Lean.toJson sc.exploreDepth),
-    (.exploreStates, Lean.toJson sc.exploreStates),
-    (.itemsAtMost, Lean.toJson sc.itemsAtMost),
-    (.waits, Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray)] ++ writtenFields b
+  [(.model, Wire.str name), (.exploreDepth, Wire.num sc.exploreDepth),
+    (.exploreStates, Wire.num sc.exploreStates),
+    (.itemsAtMost, Wire.num sc.itemsAtMost),
+    (.waits, Wire.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Wire.num))] ++ writtenFields b
 
 def exploreCoverage (v : ServiceV) (tries : Tries) (c : Coverage) (uses : List TimeUse) :
-    List (LineField × Json) :=
-  [(.depth, Lean.toJson c.depth), (.stopped, Json.str c.stopped.name),
-    (.values, Json.arr ((kindValues tries v).filterMap fun (k, fs, ids) =>
+    LineFields :=
+  [(.depth, Wire.num c.depth), (.stopped, Wire.str c.stopped.name),
+    (.values, Wire.arr ((kindValues tries v).filterMap fun (k, fs, ids) =>
       let fs := fs.filter (!·.empty)
       if fs.isEmpty && ids == 0 then none
-      else some (LineField.object [(.inputKind, k.json), (.inputFields, Json.arr (fs.map (·.json)).toArray),
-        (.outsideIds, Lean.toJson ids)])).toArray),
-    (.uncoveredTimes, Json.arr (uses.map (Json.str ·.name)).toArray),
-    (.untried, Json.arr ((untried tries v).map fun (k, fs) =>
-      LineField.object [(.inputKind, k.json), (.inputFields, Json.arr (fs.map fun (path, l) =>
-        LineField.object [(.field, fieldPath path), (.type, Json.str l.name)]).toArray)]).toArray)]
+      else some (LineField.object [(.inputKind, k.json), (.inputFields, Wire.arr (fs.map (·.json))),
+        (.outsideIds, Wire.num ids)]))),
+    (.uncoveredTimes, Wire.arr (uses.map (Wire.str ·.name))),
+    (.untried, Wire.arr ((untried tries v).map fun (k, fs) =>
+      LineField.object [(.inputKind, k.json), (.inputFields, Wire.arr (fs.map fun (path, l) =>
+        LineField.object [(.field, fieldPath path), (.type, Wire.str l.name)]))]))]
 
 structure ExploreSpent where
   states : Nat
@@ -236,11 +224,11 @@ def TargetLine.unmetOr {v : ServiceV} {β α : Type} {build : β → Except Stri
 assumptions of an unmet one. -/
 structure Row where
   kind : ExploreVerdict
-  met : Option (TraceFile × Nat × List (LineField × Json))
+  met : Option (TraceFile × Nat × LineFields)
   assumes : Option (List Assumed)
 
 def TargetLine.row {β α : Type} {build : β → Except String α} {U : Prop} (l : TargetLine build U)
-    (metKind unmetKind : ExploreVerdict) (trace : α → TraceFile) (more : α → List (LineField × Json))
+    (metKind unmetKind : ExploreVerdict) (trace : α → TraceFile) (more : α → LineFields)
     (firing : List Assumed) : Row :=
   match l with
   | .met b steps => ⟨metKind, some (trace b.out, steps, more b.out), none⟩
@@ -281,14 +269,14 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
     let scope := [(.scope, LineField.object (exploreScope name sv.b tries)),
       (.coverage, LineField.object (exploreCoverage v tries cov (timeUses v)))]
     let chk := c.checked v sv.mem
-    printLine (.explore .coverage) ([(.service, Json.str v.name)] ++ scope ++ [
-      (.states, Json.arr (cov.levels.map Lean.toJson).toArray), (.transitions, Lean.toJson cov.transitions)])
+    printLine (.explore .coverage) ([(.service, Wire.str v.name)] ++ scope ++ [
+      (.states, Wire.arr (cov.levels.map fun (n : Nat) => Wire.num n)), (.transitions, Wire.num cov.transitions)])
     let mut judged : Array TargetRun := #[]
     for pr in runs do
       let ⟨⟨t, objects⟩, .toExplore prior⟩ := pr
         | do judged := judged.push pr; continue
       let common ← match targetFields v t with
-        | .ok fields => pure ((.service, Json.str v.name) :: fields)
+        | .ok fields => pure ((.service, Wire.str v.name) :: fields)
         | .error m => return ← stop m
       let file := traceFile v.name t
       let pre := s!"service {v.name}, {t.key}: "
@@ -328,7 +316,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
         | .error m => return ← stop m
       let fields := match row.met, row.assumes with
         | some (_, steps, more), _ =>
-          [(.trace, Json.str (linePath (System.FilePath.mk dir / file))), (.steps, Lean.toJson steps)] ++ more
+          [(.trace, Wire.str (linePath (System.FilePath.mk dir / file))), (.steps, Wire.num steps)] ++ more
         | none, some as => scope ++ [assumesField as]
         | none, none => scope
       let line : Judged := ⟨.explore row.kind, restsOf fields⟩

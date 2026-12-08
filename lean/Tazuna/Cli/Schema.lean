@@ -7,7 +7,8 @@ import Tazuna.Trace.Verify
 
 namespace Tazuna
 
-open Lean (Json Name)
+open Lean (Name)
+open Trace (Wire)
 
 /-- What backs a line, or one verdict of a `Target.final` line. -/
 inductive Basis where
@@ -575,13 +576,16 @@ end Shape
 
 #guard LineField.all.all fun f => (Shape.problems (LineField.spec f).shape).isEmpty
 
-/-- The tag at `path` from the object `j`. -/
-def tagAt (j : Json) : List LineField → Option String
-  | [] => none
-  | [f] => (j.getObjValAs? String f.toKey).toOption
-  | f :: rest => (j.getObjVal? f.toKey).toOption.bind (tagAt · rest)
+/-- The string at `key` of the object `j`. -/
+def strAt (j : Wire) (key : String) : Option String := (Ir.Surface.field? j key).bind Trace.Wire.str?
 
-def Presence.holds (kind : Kind) (j : Json) : Presence → Option Bool
+/-- The tag at `path` from the object `j`. -/
+def tagAt (j : Wire) : List LineField → Option String
+  | [] => none
+  | [f] => strAt j f.toKey
+  | f :: rest => (Ir.Surface.field? j f.toKey).bind (tagAt · rest)
+
+def Presence.holds (kind : Kind) (j : Wire) : Presence → Option Bool
   | .always => some true
   | .when conds => some (conds.any fun (path, tags) => (tagAt j path).any tags.contains)
   | .forKinds ks => some (ks.any (·.name == kind.name))
@@ -591,23 +595,23 @@ mutual
 
 /-- What is wrong with `j` as a value of `shape` on a line of `kind`, at `at_`. -/
 def Shape.checkUnder (kind : Kind) (at_ : String) (narrow : Option (List String)) (n : Nat) :
-    (s : Shape) → s.Under n → Json → List String
+    (s : Shape) → s.Under n → Wire → List String
   | .str, _, .str _ | .wire, _, _ | .schema, _, .obj _ => []
-  | .int, _, .num v => if v.exponent == 0 then [] else [s!"{at_} holds {v}, no integer"]
+  | .int, _, .num _ => []
   | .enum tags, _, .str t =>
     let ts := Shape.narrowTo narrow tags
     if ts.contains t then [] else [s!"{at_} holds {t}, none of {ts}"]
-  | .list s, h, .arr xs => xs.toList.zipIdx.flatMap fun (x, i) => Shape.checkUnder kind s!"{at_}[{i}]" none n s h x
+  | .list s, h, .arr xs => xs.zipIdx.flatMap fun (x, i) => Shape.checkUnder kind s!"{at_}[{i}]" none n s h x
   | .obj slots, h, j@(.obj _) => checkSlotsUnder kind s!"{at_}." [] n slots h j
-  | .union arms, h, j@(.obj _) => match j.getObjValAs? String LineField.tag.toKey with
-    | .ok t => match hl : arms.lookup t with
+  | .union arms, h, j@(.obj _) => match strAt j LineField.tag.toKey with
+    | some t => match hl : arms.lookup t with
       | some slots =>
         have ha := Shape.mem_of_lookup hl
         have : sizeOf slots < sizeOf arms := by have := List.sizeOf_lt_of_mem ha; simp at this; omega
         checkSlotsUnder kind s!"{at_}." [LineField.tag.toKey] n slots (Shape.under_arm h ha) j
       | none => [s!"{at_} has the tag {t}, none of {arms.map (·.1)}"]
-    | .error _ => [s!"{at_} has no tag"]
-  | _, _, j => [s!"{at_} holds {j.compress}, not of its shape"]
+    | none => [s!"{at_} has no tag"]
+  | _, _, j => [s!"{at_} holds {j.print}, not of its shape"]
 termination_by s => (n, sizeOf s)
 decreasing_by
   all_goals first
@@ -616,28 +620,26 @@ decreasing_by
 
 /-- What is wrong with the object `j` on a line of `kind` as an object of `slots`, whose keys `known` need no slot. -/
 def checkSlotsUnder (kind : Kind) (at_ : String) (known : List String) (n : Nat) (slots : List Slot)
-    (h : (Shape.obj slots).Under n) (j : Json) : List String :=
-  let keys : List String := match j.getObj? with
-    | .ok kvs => kvs.keys
-    | .error _ => []
+    (h : (Shape.obj slots).Under n) (j : Wire) : List String :=
+  let keys := j.keys
   let unknown := (keys.filter fun k => !known.contains k && !slots.any (·.field.toKey == k)).map
     (s!"{at_}{·} is no field of it")
   unknown ++ slots.attach.flatMap fun ⟨s, hs⟩ =>
     have := Shape.under_obj h hs
     let key := s.field.toKey
-    let check (v : Json) := Shape.checkUnder kind s!"{at_}{key}" s.narrow s.field.rank (LineField.spec s.field).shape
+    let check (v : Wire) := Shape.checkUnder kind s!"{at_}{key}" s.narrow s.field.rank (LineField.spec s.field).shape
       (Shape.under_spec s.field) v
-    match j.getObjVal? key, s.presence.holds kind j with
-    | .ok v, some false => [s!"{at_}{key} is present where its kind leaves it out"] ++ check v
-    | .ok v, _ => check v
-    | .error _, some true => [s!"{at_}{key} is missing"]
-    | .error _, _ => []
+    match Ir.Surface.field? j key, s.presence.holds kind j with
+    | some v, some false => [s!"{at_}{key} is present where its kind leaves it out"] ++ check v
+    | some v, _ => check v
+    | none, some true => [s!"{at_}{key} is missing"]
+    | none, _ => []
 termination_by (n, sizeOf slots)
 decreasing_by all_goals exact Prod.Lex.left _ _ this
 
 end
 
-def checkSlots (kind : Kind) (at_ : String) (known : List String) (slots : List Slot) (j : Json) : List String :=
+def checkSlots (kind : Kind) (at_ : String) (known : List String) (slots : List Slot) (j : Wire) : List String :=
   let b := (Shape.obj slots).bound
   checkSlotsUnder kind at_ known b.1 slots b.2 j
 

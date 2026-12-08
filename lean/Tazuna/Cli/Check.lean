@@ -8,17 +8,17 @@ import Tazuna.Trace.Line
 
 namespace Tazuna.Cli
 
-open Lean (Json)
+open Trace (Wire)
 
 /-- The line that refuses an IR the engine cannot load. -/
-def invalidIrLine (e : Ir.Elab.LoadError) : Kind × List (LineField × Json) :=
+def invalidIrLine (e : Ir.Elab.LoadError) : Kind × LineFields :=
   (match e.cause with
     | .restricted k => .restricted k
     | .converterBug => .internal .invalidIr
     | .engineLimit => .internal .engine,
-    (e.file.map fun f => (.file, Json.str f)).toList ++
-      e.pos.toList.flatMap (fun p => [(.line, Json.num p.line), (.col, Json.num p.col)]) ++
-      [(.message, Json.str e.message)])
+    (e.file.map fun f => (.file, Wire.str f)).toList ++
+      e.pos.toList.flatMap (fun p => [(.line, Wire.num p.line), (.col, Wire.num p.col)]) ++
+      [(.message, Wire.str e.message)])
 
 -- A body whose reductions nest two deep, past a fuel of one, ends the load in `Internal.engine`, as one nested past
 -- `Content.depth` does.
@@ -105,7 +105,7 @@ theorem self_canon {s : Ir.SpecV} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : 
     fun x hx => h.reactions x hx, fun x hx => h.responses x (Ir.mem_byName.1 hx), h.invariants⟩
 
 
-open Lean (Json)
+open Trace (Wire)
 open Tazuna.Ir Tazuna.Smt
 
 /-- A checked service's environment at the bounds `b`. -/
@@ -185,9 +185,9 @@ theorem gapsAt_nil (c : CheckedSpec) (bounds : ∀ v ∈ c.spec.services, Bounds
   simpa using this
 
 /-- The lines check prints when it refuses an IR, in order. -/
-abbrev Refusal := List (Kind × List (LineField × Json))
+abbrev Refusal := List (Kind × LineFields)
 
-private def engineBug (message : String) : Refusal := [(.internal .engine, [(.message, Json.str message)])]
+private def engineBug (message : String) : Refusal := [(.internal .engine, [(.message, Wire.str message)])]
 
 private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
     (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
@@ -197,14 +197,14 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
   let report (findings : List Ir.Finding) : Refusal :=
     findings.map fun f =>
       let fields := match f with
-        | .rule _ message _ => [(.message, Json.str (context ++ message))]
+        | .rule _ message _ => [(.message, Wire.str (context ++ message))]
         | .minimum r =>
           let place := match model, r.place with
             | none, at_ => at_
             | some n, "" => s!"model {n}()"
             | some n, at_ => s!"model {n}(): {at_}"
-          [(.where, Json.str place), (.number, Json.str r.name), (.value, Json.num r.value),
-            (.least, Json.num r.least)]
+          [(.where, Wire.str place), (.number, Wire.str r.name), (.value, Wire.num r.value),
+            (.least, Wire.num r.least)]
       (.illegal f.kind, fields)
   if hP : Ir.SitesUnique p.defs.sites then
     let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
@@ -273,9 +273,9 @@ def checkModel (j : Trace.Wire) (name : String) : Except Refusal ModelParts := d
         throw (c.spec.services.attach.filterMap fun ⟨v, hv⟩ =>
           if initFits (Layout.ofService v (bounds v hv)) v then none
           else some (.illegal .bounds,
-            [(.message, Json.str s!"model {name}(): {v.name}: the initial state is past the written bounds")]))
+            [(.message, Wire.str s!"model {name}(): {v.name}: the initial state is past the written bounds")]))
     else
-      throw ((gapLines c s!"model {name}(): " bounds).map fun (k, message) => (k, [(.message, Json.str message)]))
+      throw ((gapLines c s!"model {name}(): " bounds).map fun (k, message) => (k, [(.message, Wire.str message)]))
 
 /-- A model function that check passed. -/
 structure CheckedModel extends ModelParts where
@@ -324,7 +324,7 @@ def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) :
 /-- The model a judging subcommand runs, named by `--model` or the root module's only one. -/
 def CheckedRoot.model (c : CheckedRoot) (root : String) (name? : Option String) : CliM (Option (CheckedModel × String)) := do
   let usage (message : String) : CliM (Option (CheckedModel × String)) := do
-    printLine (.usage .arguments) [(.message, Json.str message)]
+    printLine (.usage .arguments) [(.message, Wire.str message)]
     return none
   match name?, c.models with
   | some n, ms => match ms.lookup n with
@@ -335,6 +335,6 @@ def CheckedRoot.model (c : CheckedRoot) (root : String) (name? : Option String) 
   | none, ms => usage s!"{root} defines the models {", ".intercalate (ms.map (·.1))}: name one with --model <name>"
 
 def check (c : CheckedRoot) : CliM Unit :=
-  c.checked.spec.services.forM fun v => printLine .checkPassed [(.service, Json.str v.name)]
+  c.checked.spec.services.forM fun v => printLine .checkPassed [(.service, Wire.str v.name)]
 
 end Tazuna.Cli

@@ -2,25 +2,8 @@ import Tazuna.Cli.Check
 
 namespace Tazuna.Cli
 
-open Lean (Json)
+open Trace (Wire)
 open Tazuna.Ir Tazuna.Trace
-
-def _root_.Tazuna.Trace.Unread.fields (u : Unread) : List (LineField × Json) :=
-  (.cause, Json.str u.tag.name) :: match u with
-    | .unlisted what name => [(.what, Json.str what.ctorName), (.handle, Json.str name)]
-    | .notType part name => [(.part, Json.str part.ctorName), (.handle, Json.str name)]
-    | .wideString str => [(.string, Json.str str)]
-    | .unshownId name => [(.fresh, Json.str name)]
-    | .time t now => [(.time, Json.num t), (.now, Json.num now)]
-    | .outLine => []
-
-def _root_.Tazuna.Trace.BadStep.fields : BadStep → List (LineField × Json)
-  | .refused w => w.fields
-  | w => (.cause, Json.str w.tag.name) :: match w with
-    | .unlisted what name | .otherType what name => [(.what, Json.str what.ctorName), (.handle, Json.str name)]
-    | .pendingMatches name n => [(.handle, Json.str name), (.count, Json.num n)]
-    | .negativeWait ms => [(.ms, Json.num ms)]
-    | .refused _ | .unshownId => []
 
 def textLines (text : String) : List String := (text.splitOn "\n").filter (!·.isEmpty)
 
@@ -78,36 +61,36 @@ end Scenario
 
 def testScenario (c : CheckedRoot) (v : ServiceV) (hv : v ∈ c.checked.spec.services)
     (sc : ScenarioV v.records v.event v.caller) (update : Bool) : CliM Unit := do
-  let at_ := [(.service, Json.str v.name), (.scenario, Json.str sc.name)]
+  let at_ := [(.service, Wire.str v.name), (.scenario, Wire.str sc.name)]
   match scenarioTrace (c.checked.checked v hv) sc.steps with
   | .error (.fault k f) =>
-    printLine (.fault f.kind) (at_ ++ [(.scenarioStep, Json.num k)] ++ f.fields)
+    printLine (.fault f.kind) (at_ ++ [(.scenarioStep, Wire.num k)] ++ f.fields)
   | .error (.badStep k w) =>
-    printLine (.test .badStep) (at_ ++ [(.scenarioStep, Json.num k)] ++ w.fields)
+    printLine (.test .badStep) (at_ ++ [(.scenarioStep, Wire.num k)] ++ w.fields)
   | .ok tr =>
     let lines := tr.wires.map Wire.print
     let snapshot := Dir.Tree.snapshots.file [v.name, sc.name ++ ".jsonl"]
     let path := snapshot.path
     if update then
       snapshot.write (String.intercalate "\n" lines ++ "\n")
-      printLine (.test .written) (at_ ++ [(.snapshot, Json.str (linePath path))])
+      printLine (.test .written) (at_ ++ [(.snapshot, Wire.str (linePath path))])
       return
-    let texts (l : Option String) : Json := Json.arr (l.toList.map Json.str).toArray
+    let texts (l : Option String) : Wire := Wire.arr (l.toList.map Wire.str)
     let expected ← if ← path.pathExists then pure (some (textLines (← IO.FS.readFile path))) else pure none
     let some expected := expected | do
-      printLine (.test .changed) (at_ ++ [(.snapshot, Json.str (linePath path)), (.line, Json.num 1),
+      printLine (.test .changed) (at_ ++ [(.snapshot, Wire.str (linePath path)), (.line, Wire.num 1),
         (.expected, texts none), (.actual, texts lines.head?)])
     let n := max expected.length lines.length
     match (List.range n).find? fun i => expected[i]? != lines[i]? with
     | none => printLine (.test .passed) at_
     | some i =>
-      printLine (.test .changed) (at_ ++ [(.snapshot, Json.str (linePath path)), (.line, Json.num ((i + 1 : Nat) : Int)),
+      printLine (.test .changed) (at_ ++ [(.snapshot, Wire.str (linePath path)), (.line, Wire.num ((i + 1 : Nat) : Int)),
         (.expected, texts expected[i]?), (.actual, texts lines[i]?)])
 
 def test (root : String) (update : Bool) (c : CheckedRoot) : CliM Unit := do
   if c.checked.spec.services.all (·.scenarios.isEmpty) then
     return ← printLine (.usage .arguments)
-      [(.message, Json.str s!"{root} lists no scenario, so test has nothing to compare")]
+      [(.message, Wire.str s!"{root} lists no scenario, so test has nothing to compare")]
   for ⟨v, hv⟩ in c.checked.spec.services.attach do
     for sc in v.scenarios do
       testScenario c v hv sc update

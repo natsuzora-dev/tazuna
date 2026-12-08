@@ -126,25 +126,6 @@ def Ir.Fault.kind : Ir.Fault → FaultKind
   | .cascadeLimit => .cascadeLimit
   | .invalidEffect .. => .invalidEffect
 
-section
-open Lean (Json)
-
-def nameSet (ns : List String) : List String := (ns.mergeSort (· ≤ ·)).eraseDups
-
-def Ir.InvariantRule.set (bs : List Ir.InvariantRule) : List Ir.InvariantRule :=
-  let le (a b : Ir.InvariantRule) : Bool := match a.machine, b.machine with
-    | none, some _ => true
-    | some _, none => false
-    | none, none => a.rule ≤ b.rule
-    | some m, some m' => m < m' || (m == m' && a.rule ≤ b.rule)
-  (bs.mergeSort le).eraseDups
-
-def Ir.InvariantRule.json (b : Ir.InvariantRule) : Json :=
-  LineField.object ((b.machine.map ((.machine, Json.str ·))).toList ++ [(.rule, Json.str b.rule)])
-
-/-- Rules by name, each once and in byte order, as objects as an invariant's are. -/
-def rulesJson (ns : List String) : Json := Json.arr ((nameSet ns).map fun r => LineField.object [(.rule, Json.str r)]).toArray
-
 ctor_tags Ir.Inadmissible
 
 ctor_tags Ir.NotEnabled
@@ -154,38 +135,6 @@ ctor_tags Ir.Unaccepted
 ctor_tags Ir.Halt
 
 ctor_tags Ir.Outcome
-
-def Ir.Inadmissible.fields (w : Ir.Inadmissible) : List (LineField × Json) :=
-  (.cause, Json.str w.tag.name) :: match w with
-    | .callers => []
-    | .rules rs => [(.rules, rulesJson rs)]
-
-def Ir.NotEnabled.fields (w : Ir.NotEnabled) : List (LineField × Json) :=
-  (.cause, Json.str w.tag.name) :: match w with
-    | .answerBreaks | .unmatched | .clockBackwards | .timerNotDue | .timerLate => []
-
-def Ir.Unaccepted.fields : Ir.Unaccepted → List (LineField × Json)
-  | .inadmissible w => w.fields
-  | w => [(.cause, Json.str w.tag.name)]
-
-def Ir.Fault.fields : Ir.Fault → List (LineField × Json)
-  | .invariant bs => [(.rules, Json.arr ((Ir.InvariantRule.set bs).map (·.json)).toArray)]
-  | .ensures c rs => [(.command, Json.str c), (.rules, rulesJson rs)]
-  | .cascadeLimit => []
-  | .invalidEffect n w => (.request, Json.str n) :: w.fields
-
-def Ir.Halt.json (h : Ir.Halt) : Json :=
-  LineField.object ((.tag, Json.str h.tag.name) :: match h with
-    | .answered _ | .rejected _ => []
-    | .invalid w => w.fields
-    | .refused w => w.fields
-    | .fault f => (.fault, Json.str f.kind.name) :: f.fields)
-
-def Ir.Outcome.json : Ir.Outcome → Json
-  | .accepted => LineField.object [(.tag, Json.str Ir.Outcome.Tag.accepted.name)]
-  | .halted h => h.json
-
-end
 
 enum_table TestKind
 

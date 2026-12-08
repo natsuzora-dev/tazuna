@@ -24,4 +24,4 @@ def main (args : List String) : IO Unit :=
           if Tazuna.Cli.words.any (·.name == word) then Tazuna.Cli.usage
           else s!"no command is named {word}; {Tazuna.Cli.usage}"
         | [] => Tazuna.Cli.usage
-      Tazuna.Cli.printLine (.usage .arguments) [(.message, Lean.Json.str message)]
+      Tazuna.Cli.printLine (.usage .arguments) [(.message, .str message)]

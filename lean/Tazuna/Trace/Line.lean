@@ -1,4 +1,3 @@
-import Lean.Data.Json
 import Tazuna.Trace.Wire
 import Tazuna.Wire.Thm
 

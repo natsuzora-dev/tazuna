@@ -416,74 +416,61 @@ theorem costKvs_le (kvs : List (String × Wire)) (hc : Wire.CanonicalKvs kvs) :
       omega
 end
 
-section
-open Lean (Json)
-
 mutual
-theorem Wire.ofJson_canonical : (j : Json) → {w : Wire} → Wire.ofJson j = .ok w → w.Canonical
-  | .null, _, h | .bool _, _, h | .str _, _, h => by simp [Wire.ofJson] at h; subst h; trivial
-  | .num n, _, h => by
-    simp only [Wire.ofJson] at h; split at h <;> cases h; trivial
-  | .arr ⟨js⟩, w, h => by
-    simp only [Wire.ofJson] at h
-    cases e : Wire.ofJsons js with
+theorem Wire.canon_canonical : (w : Wire) → {c : Wire} → Wire.canon w = .ok c → c.Canonical
+  | .null, _, h | .bool _, _, h | .num _, _, h | .str _, _, h => by simp [Wire.canon] at h; subst h; trivial
+  | .arr ws, _, h => by
+    simp only [Wire.canon] at h
+    cases e : Wire.canons ws with
     | error => rw [e] at h; cases h
-    | ok ws =>
+    | ok cs =>
       rw [e] at h; cases h
-      exact (canonicalAll_iff ws).2 (Wire.ofJsons_canonical js e)
-  | .obj ⟨⟨t⟩⟩, w, h => by
-    simp only [Wire.ofJson, bind, Except.bind] at h
-    cases e : Wire.ofJsonImpl t with
+      exact (canonicalAll_iff cs).2 (Wire.canons_canonical ws e)
+  | .obj kvs, _, h => by
+    simp only [Wire.canon, bind, Except.bind] at h
+    cases e : Wire.canonKvs kvs with
     | error => rw [e] at h; cases h
-    | ok kvs =>
+    | ok cs =>
       rw [e] at h; simp only at h
       split at h
       · rename_i hn
         cases h
         refine ⟨sortKeys_ascend hn, (canonicalKvs_iff _).2 fun kv hkv => ?_⟩
-        exact Wire.ofJsonImpl_canonical t e kv ((List.mergeSort_perm _ _).mem_iff.1 hkv)
+        exact Wire.canonKvs_canonical kvs e kv ((List.mergeSort_perm _ _).mem_iff.1 hkv)
       · cases h
-theorem Wire.ofJsons_canonical : (js : List Json) → {ws : List Wire} → Wire.ofJsons js = .ok ws → ∀ w ∈ ws, w.Canonical
-  | [], _, h => by simp [Wire.ofJsons] at h; subst h; simp
-  | j :: js, _, h => by
-    simp only [Wire.ofJsons, bind, Except.bind, pure, Except.pure] at h
-    cases e : Wire.ofJson j with
+theorem Wire.canons_canonical : (ws : List Wire) → {cs : List Wire} → Wire.canons ws = .ok cs → ∀ c ∈ cs, c.Canonical
+  | [], _, h => by simp [Wire.canons] at h; subst h; simp
+  | w :: ws, _, h => by
+    simp only [Wire.canons, bind, Except.bind, pure, Except.pure] at h
+    cases e : Wire.canon w with
     | error => rw [e] at h; cases h
-    | ok w =>
+    | ok c =>
       rw [e] at h; simp only at h
-      cases e' : Wire.ofJsons js with
+      cases e' : Wire.canons ws with
       | error => rw [e'] at h; cases h
-      | ok ws =>
+      | ok cs =>
         rw [e'] at h; cases h
         intro x hx
         rcases List.mem_cons.1 hx with rfl | hx
-        · exact Wire.ofJson_canonical j e
-        · exact Wire.ofJsons_canonical js e' x hx
-theorem Wire.ofJsonImpl_canonical : (t : Std.DTreeMap.Internal.Impl String (fun _ => Json)) →
-    {kvs : List (String × Wire)} → Wire.ofJsonImpl t = .ok kvs → ∀ kv ∈ kvs, kv.2.Canonical
-  | .leaf, _, h => by simp [Wire.ofJsonImpl] at h; subst h; simp
-  | .inner _ k v l r, _, h => by
-    simp only [Wire.ofJsonImpl, bind, Except.bind, pure, Except.pure] at h
-    cases el : Wire.ofJsonImpl l with
-    | error => rw [el] at h; cases h
-    | ok ls =>
-      rw [el] at h; simp only at h
-      cases ev : Wire.ofJson v with
-      | error => rw [ev] at h; cases h
-      | ok w =>
-        rw [ev] at h; simp only at h
-        cases er : Wire.ofJsonImpl r with
-        | error => rw [er] at h; cases h
-        | ok rs =>
-          rw [er] at h; cases h
-          intro kv hkv
-          rcases List.mem_append.1 hkv with hkv | hkv
-          · exact Wire.ofJsonImpl_canonical l el kv hkv
-          · rcases List.mem_cons.1 hkv with rfl | hkv
-            · exact Wire.ofJson_canonical v ev
-            · exact Wire.ofJsonImpl_canonical r er kv hkv
-end
-
+        · exact Wire.canon_canonical w e
+        · exact Wire.canons_canonical ws e' x hx
+theorem Wire.canonKvs_canonical : (kvs : List (String × Wire)) → {cs : List (String × Wire)} →
+    Wire.canonKvs kvs = .ok cs → ∀ kv ∈ cs, kv.2.Canonical
+  | [], _, h => by simp [Wire.canonKvs] at h; subst h; simp
+  | (k, w) :: kvs, _, h => by
+    simp only [Wire.canonKvs, bind, Except.bind, pure, Except.pure] at h
+    cases e : Wire.canon w with
+    | error => rw [e] at h; cases h
+    | ok c =>
+      rw [e] at h; simp only at h
+      cases e' : Wire.canonKvs kvs with
+      | error => rw [e'] at h; cases h
+      | ok cs =>
+        rw [e'] at h; cases h
+        intro kv hkv
+        rcases List.mem_cons.1 hkv with rfl | hkv
+        · exact Wire.canon_canonical w e
+        · exact Wire.canonKvs_canonical kvs e' kv hkv
 end
 
 /-- Reading a canonical value's printed text gives the value back. -/

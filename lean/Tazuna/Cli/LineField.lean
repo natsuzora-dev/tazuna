@@ -1,9 +1,9 @@
 import Tazuna.Enum
-import Lean.Data.Json
+import Tazuna.Wire
 
 namespace Tazuna
 
-open Lean (Json)
+open Trace (Wire)
 
 /-- A field of an output line, top-level or nested in one of its objects. The constructor's name is the key, so no two
 fields share a key, and `LineField.spec` gives each one meaning and one shape. -/
@@ -30,7 +30,10 @@ def LineField.toKey : LineField → String := LineField.ctorName
 
 #guard (LineField.all.map LineField.toKey).eraseDups.length == LineField.all.length
 
+/-- A line's fields, or those of one of its objects, each with its value. -/
+abbrev LineFields := List (LineField × Wire)
+
 /-- An object of a line, keyed by its fields. -/
-def LineField.object (fs : List (LineField × Json)) : Json := Json.mkObj (fs.map fun (f, j) => (f.toKey, j))
+def LineField.object (fs : LineFields) : Wire := .obj (fs.map fun (f, w) => (f.toKey, w))
 
 end Tazuna

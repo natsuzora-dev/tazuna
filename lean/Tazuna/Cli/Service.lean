@@ -14,7 +14,6 @@ import Tazuna.Smt.Encodes
 
 namespace Tazuna.Cli
 
-open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
 def noLeanValue : String := "holds a string with a surrogate code point, which no Lean string holds"
@@ -135,23 +134,6 @@ def _root_.Tazuna.Smt.Unencodable.text (name : Nat → Option String) : Unencoda
   | .slots t => return s!"a value of {← t.textBy name} the spec writes holds more items than the scope's bounds give"
   | .tableKey t => return s!"a value of {← t.textBy name} holds a table whose key is no plain value"
 
-def writtenFields {r : Ty} (b : BoundsV r) : List (LineField × Json) :=
-  [(.bounds, LineField.object [(.atMost, Lean.toJson b.atMostNat), (.except, Json.arr (b.except.map fun c =>
-    LineField.object [(match c.of with
-      | .instances m _ _ => (.machine, Json.str m)
-      | col => (.field, Json.arr (col.reads.toList.map Json.str).toArray)), (.atMost, Lean.toJson c.atMostNat)]).toArray)])]
-
-structure RunModel where
-  name : String
-  model : ModelV
-
-def RunModel.field (m : RunModel) (values : List (LineField × Json)) : LineField × Json :=
-  (.scope, LineField.object ((.model, Json.str m.name) :: values))
-
-def RunModel.undecided (m : RunModel) (k : Kind) (fields : List (LineField × Json)) : List (LineField × Json) :=
-  if limitScoped.any (·.name == k.name) then fields ++ [m.field [(.resourceLimit, Json.num m.model.resourceLimit)]]
-  else fields
-
 def foundTrace {P : List AnySite} {v : ServiceV}
     (chk : Ir.Checked P v) (xs : List (Input v)) : Except String TraceFile :=
   if hnf : TakenRun (State.init v) xs then
@@ -174,61 +156,6 @@ theorem foundTrace_reads {P : List AnySite} {v : ServiceV}
       exact traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ hnf hkn
     · cases h
   · split at h <;> cases h
-
-def variantField : Option String → List (LineField × Json)
-  | some k => [(.variant, .str k)]
-  | none => []
-
-def _root_.Tazuna.Ir.FaultTarget.json (g : FaultTarget) : Json :=
-  LineField.object ((.tag, .str g.tag.name) :: match g with
-    | .invariant m r => (m.map ((.machine, Json.str ·))).toList ++ [(.rule, .str r)]
-    | .ensures c r => [(.command, .str c), (.rule, .str r)]
-    | .cascade => []
-    | .effect c => [(.request, .str c)])
-
-def _root_.Tazuna.Ir.BehaviorTarget.json (g : BehaviorTarget) : Json :=
-  LineField.object ((.tag, .str g.tag.name) :: match g with
-    | .accepted c => [(.command, .str c)]
-    | .rejected c k => (.command, .str c) :: variantField k
-    | .invalidCaller q => [(.request, .str q)]
-    | .invalid q r => [(.request, .str q), (.rule, .str r)]
-    | .answered q => [(.query, .str q)]
-    | .event k => variantField k
-    | .request x n => [(.external, .str x), (.name, .str n)])
-
-def _root_.Tazuna.Ir.InputKind.json (k : InputKind) : Json :=
-  LineField.object ((.tag, .str k.tag.name) :: match k with
-    | .command n v | .query n v => (.name, .str n) :: variantField v
-    | .answer x n v => [(.external, .str x), (.name, .str n)] ++ variantField v
-    | .event o n v => [(.source, .str o), (.name, .str n)] ++ variantField v
-    | .clock m => (m.map ((.machine, Json.str ·))).toList)
-
-def InputStep.json : InputStep → Json
-  | .command n => LineField.object [(.tag, .str InputStep.Tag.command.name), (.name, .str n)]
-  | .answer x n r p d => LineField.object ([(.tag, .str InputStep.Tag.answer.name), (.external, .str x), (.name, .str n),
-    (.requester, .str r), (.payload, .str p)] ++ (d.map ((.digest, Json.str ·))).toList)
-  | .event o n => LineField.object [(.tag, .str InputStep.Tag.event.name), (.source, .str o), (.name, .str n)]
-  | .clock m => LineField.object ([(.tag, .str InputStep.Tag.clock.name)] ++ (m.map ((.machine, Json.str ·))).toList)
-
-def Target.json : Target → Json
-  | .fault g => g.json
-  | .response n => LineField.object [(.tag, .str Target.Tag.response.name), (.response, .str n)]
-  | .behavior g => g.json
-  | .pair a b => LineField.object [(.tag, .str Target.Tag.pair.name), (.firstInput, a.json), (.secondInput, b.json)]
-
-/-- The target as a line names it: a response with its `within`, read off the service's response of its name, which
-every response target has (`serviceItems` makes one per response). -/
-def targetField (v : ServiceV) (t : Target) : Except String (LineField × Json) :=
-  match t with
-  | .response n => match v.responses.find? (·.name == n) with
-    | some r => .ok (.target,
-      LineField.object [(.tag, .str Target.Tag.response.name), (.response, .str n), (.within, Lean.toJson r.within)])
-    | none => .error s!"service {v.name} has no response {n}, which a target names"
-  | .fault _ | .behavior _ | .pair .. => .ok (.target, t.json)
-
-/-- A target-level line's target and its key, which `--only` keeps the line by. -/
-def targetFields (v : ServiceV) (t : Target) : Except String (List (LineField × Json)) :=
-  return [← targetField v t, (.only, Json.str (targetKey v.name t))]
 
 /-- A path as a line prints it: its components joined by `/`, so a line names a file alike on every platform
 (`System.FilePath` joins and walks with `\` on Windows). -/

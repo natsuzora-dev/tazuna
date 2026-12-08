@@ -2,7 +2,7 @@ import Tazuna.Cli.Search
 
 namespace Tazuna.Cli
 
-open Lean (Json)
+open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
 /-- The line a target's `Target.final` repeats, of the target's lines in the order the stages gave them, prove's
@@ -93,8 +93,8 @@ def printFinals {c : CheckedSpec} (services : List (ServiceRun c)) : CliM Unit :
     for t in runs do
       if let some j := finalLine (·.verdict) t.flow.lines then
         match targetFields sv.v t.target with
-        | .ok fields => printLine .targetFinal ((.service, Json.str sv.v.name) :: fields ++
-          [(.verdict, Json.str j.verdict.kind.name)] ++ j.rests)
+        | .ok fields => printLine .targetFinal ((.service, Wire.str sv.v.name) :: fields ++
+          [(.verdict, Wire.str j.verdict.kind.name)] ++ j.rests)
         | .error m => internal m
 
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
@@ -111,8 +111,8 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
       | .undecided => some undecided
     let some v := spent | continue
     printLine (if (v : Int) ≤ b.atMost then .budgetWithin else .budgetOver)
-      [(.model, Json.str name), (.measure, Json.str measure.name), (.spent, Lean.toJson v),
-        (.budget, Lean.toJson b.atMost)]
+      [(.model, Wire.str name), (.measure, Wire.str measure.name), (.spent, Wire.num v),
+        (.budget, Wire.num b.atMost)]
 
 def startRun (root : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Run) := do
   let tally ← IO.mkRef ({} : Tally)

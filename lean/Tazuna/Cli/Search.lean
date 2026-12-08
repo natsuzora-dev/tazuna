@@ -3,7 +3,7 @@ import Tazuna.Smt.CoverCert
 
 namespace Tazuna.Cli
 
-open Lean (Json)
+open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
 def cubeChunk : Nat := 4
@@ -60,7 +60,7 @@ inductive SearchResult {c : CheckedSpec} (s : CheckedService c) (cube : CubeFn s
     (dead : PickKind s.v → Bool) (α : Type) where
   | found (steps : Nat) (a : α)
   | noModel (nm : NoModel s cube dead)
-  | undecided (kind : UndecidedVerdict) (fields : List (LineField × Json))
+  | undecided (kind : UndecidedVerdict) (fields : LineFields)
 
 section
 variable {c : CheckedSpec} {s : CheckedService c}
@@ -89,7 +89,7 @@ end
 inductive CubeAnswer (α : Type) where
   | found (a : α)
   | unsat
-  | open (kind : UndecidedVerdict) (fields : List (LineField × Json))
+  | open (kind : UndecidedVerdict) (fields : LineFields)
   | split
 
 def certOf {v : ServiceV} (outcomes : Std.HashMap (List (PickKind v)) Bool) : Nat → List (PickKind v) → CoverCert
@@ -141,11 +141,11 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (DepthRun
         | some (a, _) => pure a
         | none => return .ok .split
       let rejected (why : String) : CubeAnswer α :=
-        .open ⟨.unreadModel, by decide⟩ [(.steps, Lean.toJson d), (.gap, Json.str s!"a solver model {why}")]
+        .open ⟨.unreadModel, by decide⟩ [(.steps, Wire.num d), (.gap, Wire.str s!"a solver model {why}")]
       match answer with
       | .unsat => return .ok .unsat
       | .solverUnknown cause =>
-        return .ok (.open ⟨.unknown, by decide⟩ [(.steps, Lean.toJson d), (.cause, Json.str cause.name)])
+        return .ok (.open ⟨.unknown, by decide⟩ [(.steps, Wire.num d), (.cause, Wire.str cause.name)])
       | .failed out => return .error (fail (solverFailed out))
       | .satNoLeanValue => return .ok (rejected noLeanValue)
       | .sat vs =>
@@ -169,7 +169,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (DepthRun
       return .ok (chunk, todo)
     let mut todo := splits []
     let mut outcomes : Std.HashMap (List (PickKind s.v)) Bool := ({} : Std.HashMap _ Bool).insert [] false
-    let mut open? : Option (UndecidedVerdict × List (LineField × Json)) := none
+    let mut open? : Option (UndecidedVerdict × LineFields) := none
     while !todo.isEmpty do
       let (chunk, rest) ← match ← nextChunk todo with
         | .error e => return e
@@ -227,27 +227,27 @@ structure SearchLine where
   target : Target
   file : String
   verdict : Verdict
-  fields : List (LineField × Json)
+  fields : LineFields
   trace : Option TraceFile
 
 /-- The line of what a target's search came to: the fields come from the search's result, as its theorem reads it. -/
 def Searched.line {c : CheckedSpec} {s : CheckedService c} (rm : RunModel) (dir file : String)
-    (scope : List (LineField × Json)) (firing : List Assumed) (t : Target) (res : Searched s) :
+    (scope : LineFields) (firing : List Assumed) (t : Target) (res : Searched s) :
     Except String SearchLine := do
-  let common := (.service, Json.str s.v.name) :: (← targetFields s.v t)
-  let written : LineField × Json := (.trace, Json.str (linePath (System.FilePath.mk dir / file)))
-  let (verdict, fields, trace) : Verdict × List (LineField × Json) × Option TraceFile := match res with
-    | .reach _ _ (.found d b) => (.search .reached, common ++ [written, (.steps, Lean.toJson d)], some b.out)
+  let common := (.service, Wire.str s.v.name) :: (← targetFields s.v t)
+  let written : LineField × Wire := (.trace, Wire.str (linePath (System.FilePath.mk dir / file)))
+  let (verdict, fields, trace) : Verdict × LineFields × Option TraceFile := match res with
+    | .reach _ _ (.found d b) => (.search .reached, common ++ [written, (.steps, Wire.num d)], some b.out)
     | .reach _ _ (.noModel nm) => (.search .unreached, common ++
-      [rm.field (scope ++ [(.stepsAtMost, Lean.toJson nm.certs.length)]), assumesField (deadAssumes firing)], none)
-    | .brk _ _ _ _ (.found d b) => (.search .violated, common ++ [written, (.steps, Lean.toJson d),
+      [rm.field (scope ++ [(.stepsAtMost, Wire.num nm.certs.length)]), assumesField (deadAssumes firing)], none)
+    | .brk _ _ _ _ (.found d b) => (.search .violated, common ++ [written, (.steps, Wire.num d),
       (.outcome, (Halt.fault b.out.2).json)], some b.out.1)
     | .brk _ _ _ _ (.noModel nm) => (.search .notViolated, common ++
-      [rm.field (scope ++ [(.stepsAtMost, Lean.toJson nm.certs.length)]), assumesField (breakAssumes firing)], none)
+      [rm.field (scope ++ [(.stepsAtMost, Wire.num nm.certs.length)]), assumesField (breakAssumes firing)], none)
     | .reach _ _ (.undecided kind fields) | .brk _ _ _ _ (.undecided kind fields) =>
       let question : SearchQuestion := if res matches .reach .. then .reach else .«break»
-      (.undecided kind, rm.undecided (.undecided kind.1) (common ++ [(.stage, Json.str Stage.search.ctorName),
-        (.question, Json.str question.ctorName)] ++ fields), none)
+      (.undecided kind, rm.undecided (.undecided kind.1) (common ++ [(.stage, Wire.str Stage.search.ctorName),
+        (.question, Wire.str question.ctorName)] ++ fields), none)
   return { target := t, file, verdict, fields, trace }
 
 def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored r.cm.checked) :

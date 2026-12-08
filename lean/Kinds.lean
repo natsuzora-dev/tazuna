@@ -1,26 +1,26 @@
 import Tazuna.Cli.Explain
 
-open Lean (Json)
+open Tazuna.Trace (Wire)
 
 /-- What is wrong with a line as its kind explains it: the check `Kind.line` makes of every line the engine prints,
 which also reaches the lines the launcher prints. -/
 def unexplained (text : String) : List String :=
-  match Json.parse text with
+  match Wire.parse text with
   | .error e => [s!"not JSON: {e}"]
   | .ok j =>
-    let at_ := match j.getObjValAs? String "kind" with
-      | .ok kind => s!"{kind}: "
-      | .error _ => ""
+    let at_ := match Tazuna.strAt j "kind" with
+      | some kind => s!"{kind}: "
+      | none => ""
     (Tazuna.Kind.validate j).map (at_ ++ ·)
 
 def targetsWithoutOneFinal (texts : List String) : List String := Id.run do
   let mut named : Array String := #[]
   let mut finals : Array String := #[]
   for text in texts do
-    let .ok j := Json.parse text | continue
-    let (.ok kind, .ok s, .ok t) := (j.getObjValAs? String "kind", j.getObjValAs? String "service", j.getObjVal? "target")
+    let .ok j := Wire.parse text | continue
+    let (some kind, some s, some t) := (Tazuna.strAt j "kind", Tazuna.strAt j "service", Tazuna.Ir.Surface.field? j "target")
       | continue
-    let key := s!"service {s}, target {t.compress}"
+    let key := s!"service {s}, target {t.print}"
     if kind == "Target.final" then finals := finals.push key
     else if kind.startsWith "Explore." || kind.startsWith "Search." then named := named.push key
   let count (key : String) := (finals.filter (· == key)).size
@@ -33,8 +33,8 @@ def main (files : List String) : IO UInt32 := do
   for file in files do
     let texts := ((← IO.FS.readFile file).splitOn "\n").filter (!·.isEmpty)
     for text in texts do
-      if let .ok (j : Json) := Json.parse text then
-        if let .ok (kind : String) := j.getObjValAs? String "kind" then shown := shown.push kind
+      if let .ok j := Wire.parse text then
+        if let some kind := Tazuna.strAt j "kind" then shown := shown.push kind
     for problem in texts.flatMap unexplained ++ targetsWithoutOneFinal texts do
       IO.eprintln s!"{file}: {problem}"
       ok := false
