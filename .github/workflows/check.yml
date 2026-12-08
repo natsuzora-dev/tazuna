@@ -45,48 +45,15 @@ jobs:
           cache-dependency-path: samples/shop/web/package-lock.json
       # The samples are user documentation, not tests of tazuna: running them only catches a change to the DSL, to
       # search or to an output that leaves a README's spec, its inputs/ or the lines it quotes behind. They stay out of
-      # scripts/check so the commit hook does not pay for them.
+      # scripts/check so the commit hook does not pay for them; scripts/check-ci runs the same scripts.
       - name: Check the todo sample, its inputs and the lines its docs quote
-        working-directory: samples/todo/spec
         env:
           TAZUNA_ENGINE: ${{ github.workspace }}/lean/.lake/build/bin/tazuna-engine
-        run: |
-          out="$RUNNER_TEMP/todo"
-          mkdir "$out"
-          gleam run -m tazuna -- check todo_spec >"$out/check.jsonl" || { cat "$out/check.jsonl"; exit 1; }
-          gleam run -m tazuna -- test todo_spec >"$out/test.jsonl" || { cat "$out/test.jsonl"; exit 1; }
-          # search writes where the README's command does, so the trace paths its lines print are the ones it quotes.
-          mv inputs "$RUNNER_TEMP/inputs"
-          gleam run -m tazuna -- search todo_spec inputs >"$out/search.jsonl" || { cat "$out/search.jsonl"; exit 1; }
-          diff -r "$RUNNER_TEMP/inputs" inputs ||
-            { echo "samples/todo/spec/inputs is stale. Run: rm -r inputs && gleam run -m tazuna -- search todo_spec inputs"; exit 1; }
-          node ../web/replay.mjs inputs/todo traces
-          node ../web/replay.mjs snapshots/todo traces
-          gleam run -m tazuna -- verify todo_spec traces >"$out/verify.jsonl" || { cat "$out/verify.jsonl"; exit 1; }
-          # The README's break: verify must fail the implementation it changes, and the line it quotes must be output.
-          patch -s -p1 -d ../web <../web/late-reminder.patch
-          node ../web/replay.mjs inputs/todo traces
-          node ../web/replay.mjs snapshots/todo traces
-          code=0
-          gleam run -m tazuna -- verify todo_spec traces >"$out/late-reminder.jsonl" || code=$?
-          patch -s -R -p1 -d ../web <../web/late-reminder.patch
-          [ "$code" = 1 ] && grep -q '"kind":"Verify.differs"' "$out/late-reminder.jsonl" ||
-            { cat "$out/late-reminder.jsonl"; echo "verify passed the implementation web/late-reminder.patch breaks"; exit 1; }
-          ../../../scripts/check-quotes ../README.md "$out"/*.jsonl
-          ../../../scripts/check-quotes ../../../docs/traces.md "snapshots/todo/remind the open task.jsonl"
+        run: scripts/check-todo-sample "$RUNNER_TEMP/todo"
       - name: Check the shop sample still converts and its inputs are current
-        working-directory: samples/shop/spec
         env:
           TAZUNA_ENGINE: ${{ github.workspace }}/lean/.lake/build/bin/tazuna-engine
-        run: |
-          out="$RUNNER_TEMP/shop"
-          mkdir "$out"
-          gleam run -m tazuna -- check shop_spec >"$out/check.jsonl" || { cat "$out/check.jsonl"; exit 1; }
-          gleam run -m tazuna -- test shop_spec >"$out/test.jsonl" || { cat "$out/test.jsonl"; exit 1; }
-          gleam run -m tazuna -- search shop_spec "$RUNNER_TEMP/shop-inputs" --jobs 4 >"$out/search.jsonl" ||
-            { cat "$out/search.jsonl"; exit 1; }
-          diff -r inputs "$RUNNER_TEMP/shop-inputs" ||
-            { echo "samples/shop/spec/inputs is stale. Run: rm -r inputs && gleam run -m tazuna -- search shop_spec inputs"; exit 1; }
+        run: scripts/check-shop-sample "$RUNNER_TEMP/shop"
       # The shop's implementation is user documentation too: its replay and end-to-end traces must still pass verify
       # against the spec, so a change to the trace format or to verify cannot leave the README's example behind.
       - name: Check the shop sample's implementation against its spec

@@ -98,6 +98,7 @@ So where `explore` finds no run, it prints `Explore.inconclusive`, which judges 
 
 It also writes, for each pair of input kinds, a run that takes the second right after the first, to `inputs/todo/pairs/`, such as `command complete then clock firing reminder.jsonl`.
 Here `explore` leaves no target for the solver, so `search` prints no `Search` line.
+The `Explore.inconclusive` lines make the command exit 2.
 
 ## Verify an implementation's log
 

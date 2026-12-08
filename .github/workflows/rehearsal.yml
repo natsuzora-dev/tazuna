@@ -68,5 +68,8 @@ jobs:
           for command in check test; do
             gleam run -m tazuna -- $command todo_spec | tee "$RUNNER_TEMP/$command.jsonl"
           done
-          gleam run -m tazuna -- search todo_spec inputs >"$RUNNER_TEMP/search.jsonl" || { cat "$RUNNER_TEMP/search.jsonl"; exit 1; }
+          # The sample's README says search exits 2, for the targets explore leaves inconclusive.
+          code=0
+          gleam run -m tazuna -- search todo_spec inputs >"$RUNNER_TEMP/search.jsonl" || code=$?
+          [ "$code" = 2 ] || { cat "$RUNNER_TEMP/search.jsonl"; echo "search exited $code, not 2"; exit 1; }
           diff -r "$RUNNER_TEMP/inputs" inputs
