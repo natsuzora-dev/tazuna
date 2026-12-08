@@ -115,8 +115,9 @@ const bindings = [
 /// `file:open` makes one of a file. `tazuna_dir_ffi.erl` may also call any of
 /// `file`, and the launch FFI `open_port` and `port_close`, which start and
 /// end `gleam build` and the engine, whose own writes guarantees.md lists,
-/// and `httpc:request/4` with the one option that returns the body, where
-/// another, `{stream, Path}`, would write it to a file.
+/// and `httpc:request/4` with exactly the HTTP options and options it passes,
+/// since an option can make httpc write a file: `{stream, Path}` writes the
+/// body to one.
 const erlang_calls = [
   "application:ensure_all_started/1", "binary:encode_hex/2", "crypto:hash/2",
   "erlang:atom_to_binary/1", "erlang:error/1", "erlang:get_module_info/1",
@@ -143,7 +144,7 @@ pub fn only_dir_changes_files_test() {
       let assert Ok(source) = simplifile.read(f)
       case string.ends_with(f, ".gleam"), string.ends_with(f, ".erl") {
         True, _ -> gleam_changes(f, source)
-        _, True -> erlang_changes(f)
+        _, True -> erlang_changes(f, judged_as: f)
         _, _ -> [f <> ": neither Gleam nor Erlang, so unchecked"]
       }
     })
@@ -235,18 +236,20 @@ fn leading_name(s: String) -> String {
   string.to_graphemes(s) |> list.take_while(name_char) |> string.concat
 }
 
-fn erlang_changes(f: String) -> List(String) {
+/// What the Erlang source `f` calls that changes files, judged as the source
+/// at `name` is.
+fn erlang_changes(f: String, judged_as name: String) -> List(String) {
   let assert Ok(calls) = erlang_calls_of(f)
   list.filter_map(calls, fn(call) {
     let allowed =
       list.contains(erlang_calls, call)
-      || { f == dir_ffi && string.starts_with(call, "file:") }
+      || { name == dir_ffi && string.starts_with(call, "file:") }
       || {
-        f == launch_ffi
+        name == launch_ffi
         && list.contains(
           [
             "erlang:open_port/2", "erlang:port_close/1",
-            "httpc:request/4 [{body_format,binary}]",
+            "httpc:request/4 [{ssl,[{verify,verify_peer},{cacerts,public_key:cacerts_get()},{customize_hostname_check,[{match_fun,public_key:pkix_verify_hostname_match_fun(https)}]}]},{autoredirect,true}] [{body_format,binary}]",
           ],
           call,
         )
@@ -283,12 +286,27 @@ const planted_erlang = [
   #("", "spawn(file, write_file, [\"a\", \"x\"])", "erlang:spawn/3"),
   #("", "open_port ({spawn, \"touch a\"}, [])", "erlang:open_port/2"),
   #("", "M = hd(init:get_plain_arguments()), M:write_file(\"a\", \"x\")", "M:F"),
+]
+
+/// Calls of httpc the launch FFI may not make, each with what the check finds
+/// of it: only the HTTP options and options it passes are allowed.
+const planted_httpc = [
   #(
-    "",
     "httpc:request(get, {\"u\", []}, [], [{stream, \"a\"}])",
-    "httpc:request/4 [{stream,\"a\"}]",
+    "httpc:request/4 [] [{stream,\"a\"}]",
   ),
-  #("", "httpc:request(get, {\"u\", []}, [], [self()])", "httpc:request/4 _"),
+  #(
+    "httpc:request(get, {\"u\", []}, [], [self()])",
+    "httpc:request/4 [] [erlang:self()]",
+  ),
+  #(
+    "httpc:request(get, {\"u\", []}, [{autoredirect, true}], [{body_format, binary}])",
+    "httpc:request/4 [{autoredirect,true}] [{body_format,binary}]",
+  ),
+  #(
+    "O = [{body_format, binary}], lists:foreach(fun(O) -> httpc:request(get, {\"u\", []}, [], O) end, [[{stream, \"a\"}]])",
+    "httpc:request/4 [] _",
+  ),
 ]
 
 pub fn a_planted_erlang_write_is_found_test() {
@@ -307,7 +325,18 @@ pub fn a_planted_erlang_write_is_found_test() {
       <> body
       <> ".\n"
     let assert Ok(Nil) = simplifile.write(f, source)
-    assert erlang_changes(f) == [f <> ": " <> call]
+    assert erlang_changes(f, judged_as: f) == [f <> ": " <> call]
+  })
+  list.index_map(planted_httpc, fn(planted, i) {
+    let #(body, call) = planted
+    let name = "planted_httpc_" <> int.to_string(i)
+    let f = base <> "/" <> name <> ".erl"
+    let source =
+      "-module(" <> name <> ").\n-export([a/0]).\na() ->\n    " <> body <> ".\n"
+    let assert Ok(Nil) = simplifile.write(f, source)
+    let found = erlang_changes(f, judged_as: launch_ffi)
+    assert list.filter(found, string.contains(_, ": httpc:"))
+      == [f <> ": " <> call]
   })
 }
 

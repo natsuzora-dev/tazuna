@@ -6,18 +6,39 @@
 %% not matter. In Core a module reaches another only by a remote call, or by an external fun, which is a literal or
 %% made by erlang:make_fun/3. Guard BIFs and operators are left out: they compute a value and do nothing else. A call
 %% whose module or function is not a literal comes back as "M:F", since it can call anything. A call of httpc:request/4
-%% comes back with its options, or "_" where they are not a literal: one option, {stream, Path}, writes the body to a
-%% file.
+%% comes back with its HTTP options and its options, since an option can make httpc write a file ({stream, Path} writes
+%% the body to one).
 calls(Path) ->
     case compile:file(unicode:characters_to_list(Path), [to_core, binary, return_errors]) of
-        {ok, _, Core} ->
-            Found = cerl_trees:fold(fun(Node, Acc) -> node_calls(Node) ++ Acc end, [], Core),
-            {ok, lists:usort(Found)};
+        {ok, _, Core} -> {ok, lists:usort(walk(Core, #{}))};
         {error, Errors, _} ->
             {error, unicode:characters_to_binary(io_lib:format("~tp", [Errors]))}
     end.
 
-node_calls(Node) ->
+%% Env maps each variable a let binds to its expression and the Env of that expression, so httpc's options read through
+%% the variables that hold them. Any other binding hides the variables it names.
+walk(Node, Env) ->
+    case cerl:type(Node) of
+        'let' ->
+            Arg = cerl:let_arg(Node),
+            Body = case cerl:let_vars(Node) of
+                [V] -> Env#{cerl:var_name(V) => {Arg, Env}};
+                Vs -> hide(Vs, Env)
+            end,
+            walk(Arg, Env) ++ walk(cerl:let_body(Node), Body);
+        Type ->
+            Inner = hide(bound(Type, Node), Env),
+            node_calls(Node, Env) ++ lists:append([walk(T, Inner) || G <- cerl:subtrees(Node), T <- G])
+    end.
+
+bound(clause, Node) -> cerl:clause_vars(Node);
+bound('fun', Node) -> cerl:fun_vars(Node);
+bound('try', Node) -> cerl:try_vars(Node) ++ cerl:try_evars(Node);
+bound(_, _) -> [].
+
+hide(Vars, Env) -> maps:without([cerl:var_name(V) || V <- Vars], Env).
+
+node_calls(Node, Env) ->
     case cerl:type(Node) of
         call ->
             M = cerl:call_module(Node),
@@ -26,7 +47,8 @@ node_calls(Node) ->
                 true ->
                     case named(cerl:atom_val(M), cerl:atom_val(F), cerl:call_arity(Node)) of
                         [<<"httpc:request/4">> = Name] ->
-                            [<<Name/binary, " ", (options(lists:last(cerl:call_args(Node))))/binary>>];
+                            [_, _, HttpOptions, Options] = cerl:call_args(Node),
+                            [unicode:characters_to_binary([Name, " ", term(HttpOptions, Env), " ", term(Options, Env)])];
                         Named -> Named
                     end;
                 false -> [<<"M:F">>]
@@ -35,11 +57,35 @@ node_calls(Node) ->
         _ -> []
     end.
 
-options(Node) ->
+%% The term Node makes, as text, with each call in it as a call and "_" for each part that is neither a literal, a list,
+%% a tuple, a call nor a variable a let binds to one.
+term(Node, Env) ->
     Folded = cerl:fold_literal(Node),
+    Terms = fun(Nodes) -> lists:join(",", [term(N, Env) || N <- Nodes]) end,
     case cerl:is_literal(Folded) of
-        true -> unicode:characters_to_binary(io_lib:format("~tp", [cerl:concrete(Folded)]));
-        false -> <<"_">>
+        true -> io_lib:format("~tp", [cerl:concrete(Folded)]);
+        false ->
+            case cerl:type(Folded) of
+                var ->
+                    case maps:find(cerl:var_name(Folded), Env) of
+                        {ok, {Bound, At}} -> term(Bound, At);
+                        error -> "_"
+                    end;
+                cons ->
+                    case cerl:is_c_list(Folded) of
+                        true -> ["[", Terms(cerl:list_elements(Folded)), "]"];
+                        false -> ["[", term(cerl:cons_hd(Folded), Env), "|", term(cerl:cons_tl(Folded), Env), "]"]
+                    end;
+                tuple -> ["{", Terms(cerl:tuple_es(Folded)), "}"];
+                call ->
+                    case cerl:is_c_atom(cerl:call_module(Folded)) andalso cerl:is_c_atom(cerl:call_name(Folded)) of
+                        true ->
+                            io_lib:format("~tp:~tp(~ts)", [cerl:atom_val(cerl:call_module(Folded)),
+                                cerl:atom_val(cerl:call_name(Folded)), Terms(cerl:call_args(Folded))]);
+                        false -> "_"
+                    end;
+                _ -> "_"
+            end
     end.
 
 named(erlang, F, A) ->
