@@ -535,18 +535,38 @@ def Group.undecided? (g : Group) : Option (InputStep × UndecidedVerdict × List
   | .fault _ | .response _ => if g.answers.any (· matches (_, .model _)) then none else first
 
 /-- The groups of a service's answers: for each input kind in `inputKinds`' order, one per question at the steps that
-take its inputs, then one per question at each step whose inputs are of no kind. `keeps` says whether `--only` keeps
-a target's line at a kind. -/
+take its inputs, or, where no step takes them, one per target question in `targets` with no answer, as none of its
+inputs can change the state: a query's, or an answer's where no request can be pending within the bounds. Then one per
+question at each step whose inputs are of no kind. `keeps` says whether `--only` keeps a target's line at a kind. -/
 def groupsOf (service : String) (kinds : List InputKind) (steps : List (Nat × List InputKind))
-    (keeps : Target → InputKind → Bool) (reports : List (Nat × InputStep × KindQuestion × LineAnswer)) : List Group :=
-  (kinds.flatMap fun K => (at_ (some K) ((steps.filter (·.2.contains K)).map (·.1))).filter fun g =>
-      g.q.target?.all (keeps · K)) ++
+    (targets : List KindQuestion) (keeps : Target → InputKind → Bool)
+    (reports : List (Nat × InputStep × KindQuestion × LineAnswer)) : List Group :=
+  (kinds.flatMap fun K =>
+      let ks := (steps.filter (·.2.contains K)).map (·.1)
+      (if ks.isEmpty then targets.map fun q => ⟨service, some K, q, []⟩ else at_ (some K) ks).filter fun g =>
+        g.q.target?.all (keeps · K)) ++
     (steps.filter (·.2.isEmpty)).flatMap fun (k, _) => at_ none [k]
 where
   at_ (kind : Option InputKind) (ks : List Nat) : List Group :=
     let mine := reports.filter (ks.contains ·.1)
     let qs := mine.foldl (fun acc (_, _, q, _) => if acc.contains q then acc else acc ++ [q]) []
     qs.map fun q => ⟨service, kind, q, (mine.filter (·.2.2.1 == q)).map fun (_, step, _, a) => (step, a)⟩
+
+/-- Every input kind has a line on each target question `--only` keeps for it: through the steps that take its inputs,
+or, where no step does, a group of its own. -/
+theorem groupsOf_covers {service : String} {kinds : List InputKind} {steps : List (Nat × List InputKind)}
+    {targets : List KindQuestion} {keeps : Target → InputKind → Bool}
+    {reports : List (Nat × InputStep × KindQuestion × LineAnswer)} {K : InputKind} (hK : K ∈ kinds)
+    {q : KindQuestion} (hq : q ∈ targets) (hk : q.target?.all (keeps · K) = true) :
+    (∃ st ∈ steps, K ∈ st.2) ∨ ⟨service, some K, q, []⟩ ∈ groupsOf service kinds steps targets keeps reports := by
+  by_cases hs : ∃ st ∈ steps, K ∈ st.2
+  · exact .inl hs
+  · refine .inr (List.mem_append_left _ (List.mem_flatMap.2 ⟨K, hK, ?_⟩))
+    have he : (steps.filter (·.2.contains K)).map (·.1) = [] := by
+      simp only [List.map_eq_nil_iff, List.filter_eq_nil_iff, List.contains_iff_mem]
+      exact fun st hst h => hs ⟨st, hst, h⟩
+    simp only [he, List.isEmpty_nil, ite_true, List.mem_filter, List.mem_map]
+    exact ⟨⟨q, hq, rfl⟩, hk⟩
 
 def initialLine (spec : SpecV) (service rule : String) (broken : Option (List (LineField × Json))) :
     Kind × List (LineField × Json) :=
@@ -802,7 +822,12 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let ar : Answered :=
       ⟨sv, sa, ans, fun g => (deadOf.find? fun (s', g', _) => s' == s && g' == g).any (·.2.2 matches .unsat)⟩
     let rs := reports.filter (·.service == s)
-    let groups := groupsOf s (inputKinds sv.v) (sa.kinds.map fun ka => (ka.index, ka.kinds))
+    let targetQuestions := if sc.initHolds then sc.targets.filterMap fun a => match a.target with
+        | .fault g => some (KindQuestion.fault g)
+        | .response n => some (.response n)
+        | _ => none
+      else []
+    let groups := groupsOf s (inputKinds sv.v) (sa.kinds.map fun ka => (ka.index, ka.kinds)) targetQuestions
       (fun t K => opts.keeps s t (some K.text))
       (rs.filterMap fun | .kind _ k step q a => some (k, step, q, a) | .initial .. => none)
     -- The group an undecided verdict on `t` comes from, by its place in `groups`, with its kind: the first whose line is
