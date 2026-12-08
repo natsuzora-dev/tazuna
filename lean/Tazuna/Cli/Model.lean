@@ -29,8 +29,8 @@ def _root_.Tazuna.Smt.Unencodable.kind : Unencodable → Kind
 state. -/
 def gapPlace (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) {L : Layout} {n : Nat} :
     GapAt L v n → String
-  | .step inp | .run (some inp) => (inp.step (answerStep (shapes v)) src).text
-  | .response r inp => s!"response {r} at {(inp.step (answerStep (shapes v)) src).text}"
+  | .step inp | .run (some inp) => inp.text (answerStep (shapes v)) src
+  | .response r inp => s!"response {r} at {inp.text (answerStep (shapes v)) src}"
   | .run none => "the initial state"
 where
   src (i : Fin v.subscriptions.length) : String :=

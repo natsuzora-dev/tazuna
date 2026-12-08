@@ -257,10 +257,9 @@ where
 def stepShape : Shape := .union (Cli.InputStep.Tag.all.map fun t => (t.name, slots t))
 where
   slots : Cli.InputStep.Tag → List Slot
-    | .command | .query => [req .name]
+    | .command => [req .name]
     | .answer => [req .external, req .name, req .requester, req .payload,
       opt .digest "where another answer kind has the same external, name, requester and payload"]
-    | .unmatched => []
     | .event => [req .source, req .name]
     | .clock => [opt .machine "for a clock line that fires a machine's timer"]
 

@@ -56,22 +56,35 @@ def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
   | _, .reaction r => r
 
-/-- The step a symbolic input is, with `an` naming each answer shape and `src` each subscription's source. -/
-def _root_.Tazuna.Smt.SymInput.step {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String) :
-    SymInput L v shs n → InputStep
-  | .command i .. => .command (v.commands.get i).name
-  | .query i .. => .query (v.queries.get i).name
-  | .answer k .. => an k
-  | .unmatched .. => .unmatched
-  | .event i _ => .event (src i) (v.subscriptions.get i).name
-  | .clock _ none => .clock none
-  | .clock _ (some ⟨j, _⟩) => .clock (some (v.machines.get j).name)
+/-- The step a symbolic input is, with `an` naming each answer shape and `src` each subscription's source: none for a
+query or an unmatched answer, which prove never asks about (`step?_of_proveInputs`). -/
+def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String) :
+    SymInput L v shs n → Option InputStep
+  | .command i .. => some (.command (v.commands.get i).name)
+  | .query .. | .unmatched .. => none
+  | .answer k .. => some (an k)
+  | .event i _ => some (.event (src i) (v.subscriptions.get i).name)
+  | .clock _ none => some (.clock none)
+  | .clock _ (some ⟨j, _⟩) => some (.clock (some (v.machines.get j).name))
+
+/-- How a line's text names a symbolic input: by its step, or, for a query, which only search's run takes, by its input
+kind. -/
+def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String)
+    (inp : SymInput L v shs n) : String :=
+  match inp.step? an src, inp with
+  | some s, _ => s.text
+  | none, .query i .. => (InputKind.query (v.queries.get i).name none).text
+  | none, _ => "unmatched answer"
+
+theorem step?_of_proveInputs {L : Layout} {an : Fin shs.length → InputStep} {src : Fin v.subscriptions.length → String}
+    {b : Nat} {inp : SymInput L v shs n} (h : inp ∈ proveInputs v shs n b) : (inp.step? an src).isSome := by
+  rcases mem_proveInputs h with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ | rfl | ⟨_, rfl⟩ <;> rfl
 
 def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String)
     (inp : SymInput L v shs n) : String :=
   match inp with
-  | .answer k j .. => s!"{(inp.step an src).text} {(k : Nat)} {(j : Nat)}"
-  | _ => (inp.step an src).text
+  | .answer k j .. => s!"{inp.text an src} {(k : Nat)} {(j : Nat)}"
+  | _ => inp.text an src
 
 end
 
@@ -289,10 +302,8 @@ def _root_.Tazuna.Ir.InputKind.json (k : InputKind) : Json :=
 
 def InputStep.json : InputStep → Json
   | .command n => LineField.object [(.tag, .str InputStep.Tag.command.name), (.name, .str n)]
-  | .query n => LineField.object [(.tag, .str InputStep.Tag.query.name), (.name, .str n)]
   | .answer x n r p d => LineField.object ([(.tag, .str InputStep.Tag.answer.name), (.external, .str x), (.name, .str n),
     (.requester, .str r), (.payload, .str p)] ++ (d.map ((.digest, Json.str ·))).toList)
-  | .unmatched => LineField.object [(.tag, .str InputStep.Tag.unmatched.name)]
   | .event o n => LineField.object [(.tag, .str InputStep.Tag.event.name), (.source, .str o), (.name, .str n)]
   | .clock m => LineField.object ([(.tag, .str InputStep.Tag.clock.name)] ++ (m.map ((.machine, Json.str ·))).toList)
 

@@ -253,7 +253,7 @@ theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ 
 it keeps the target's line at an input kind the step takes. -/
 def kindsOf (sv : CheckedService c) (only : Target → Option String → Bool) : List (KindAsked sv) :=
   (proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)).attach.mapIdx fun k ⟨inp, hinp⟩ =>
-    let step := inp.step (answerStep (shapes sv.v)) sv.source
+    let step := (inp.step? (answerStep (shapes sv.v)) sv.source).get (step?_of_proveInputs hinp)
     let kinds := (inputKinds sv.v).filter (some ·.unsplit == inp.unsplitKind)
     { inp, mem := hinp, index := k, step, kinds, place := inp.place (answerStep (shapes sv.v)) sv.source,
       listed := let ⟨K, hK, he⟩ := proveInputs_kinds (c.checked sv.v sv.mem) hinp
