@@ -88,17 +88,15 @@ theorem finalLine_witnessed {ls : List α} (h : ∃ l ∈ ls, (verdict l).standi
 
 end
 
-def printFinals (spec : SpecV) (opts : Options) (p : Proven)
-    (later : List (String × Target × Verdict × List (LineField × Json))) : CliM Unit := do
-  for (s, proveds) in p.services do
-    for pr in proveds do
-      if !opts.keeps s pr.target none then continue
-      let mine := (later.filter fun (s', t, _) => s' == s && t == pr.target).map (·.2.2)
-      let proved := pr.verdict.map fun v => (v.verdict, (p.rests.find? fun (s', t, k, _) =>
-        s' == s && t == pr.target && k.name == v.verdict.kind.name).toList.flatMap (·.2.2.2))
-      if let some (k, rests) := finalLine (·.1) (proved.toList ++ mine) then
-        printLine .targetFinal ((.service, Json.str s) :: targetFields spec s pr.target ++
-          [(.verdict, Json.str k.kind.name)] ++ rests)
+def printFinals {c : CheckedSpec} (spec : SpecV) (opts : Options) (services : List (ServiceRun c)) : CliM Unit := do
+  for ⟨sv, runs⟩ in services do
+    let s := sv.v.name
+    for t in runs do
+      if !opts.keeps s t.target none then continue
+      let lines := (t.verdict.map fun v => (⟨v.verdict, t.rests⟩ : Judged)).toList ++ t.later
+      if let some j := finalLine (·.verdict) lines then
+        printLine .targetFinal ((.service, Json.str s) :: targetFields spec s t.target ++
+          [(.verdict, Json.str j.verdict.kind.name)] ++ j.rests)
 
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
     (undecided : Nat) : CliM Unit := do
@@ -123,22 +121,24 @@ def startRun (root : String) (opts : Options) (stages : Route) (c : CheckedRoot)
   let solver ← Solver.find tally
   return some { cm, name, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
 
-def endRun (r : Run) (p : Proven) (spent : Option ExploreSpent) (later : List StageOut) : CliM Unit := do
-  let undecided := p.undecided + (later.flatMap (·.verdicts)).countP fun (_, _, k, _) => k.kind.info.exit matches .undecided
+def endRun (r : Run) (p : Proven r.cm.checked) (spent : Option ExploreSpent) (services : List (ServiceRun r.cm.checked)) :
+    CliM Unit := do
+  let later := services.flatMap fun run => run.targets.flatMap (·.later)
+  let undecided := p.undecided + later.countP (·.verdict.kind.info.exit matches .undecided)
   printBudgets r.name r.cm.model r.solver.tally spent undecided
-  printFinals r.cm.checked.spec r.opts p (later.flatMap (·.verdicts))
+  printFinals r.cm.checked.spec r.opts services
 
 def prove (root : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let some r ← startRun root opts .prove c | return
   let some p ← proveStage r | return
-  endRun r p none []
+  endRun r p none p.services
 
 def explore (root dir : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let some r ← startRun root opts .explore c | return
   let some p ← proveStage r | return
   if opts.only.isNone then (Dir.Tree.testInputs dir).place.clear
   let some e ← exploreStage r dir p | return
-  endRun r p (some e.spent) [e.out]
+  endRun r p (some e.spent) e.services
 
 def search (root dir : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let some r ← startRun root opts .search c | return
@@ -146,6 +146,6 @@ def search (root dir : String) (opts : Options) (c : CheckedRoot) : CliM Unit :=
   if opts.only.isNone then (Dir.Tree.testInputs dir).place.clear
   let some e ← exploreStage r dir p | return
   let some s ← searchStage r dir p e | return
-  endRun r p (some e.spent) [e.out, s]
+  endRun r p (some e.spent) s
 
 end Tazuna.Cli

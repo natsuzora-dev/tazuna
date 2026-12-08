@@ -9,25 +9,29 @@ open Tazuna.Smt
 def solverFailed (output : String) : String :=
   s!"the solver printed what does not read as an answer: {output.trimAscii}"
 
-/-- A job of the solver pool: its argument and its work. A job whose pure work is its point (building a depth) takes
-what it builds from as its argument: a job closed over it would have that work floated out of the job by the compiler,
-onto the thread that makes the jobs. -/
-abbrev Job := Nat × (Nat → IO Unit)
+/-- A job of the solver pool: its argument and its work, which gives an `α`. A job whose pure work is its point
+(building a depth) takes what it builds from as its argument: a job closed over it would have that work floated out of
+the job by the compiler, onto the thread that makes the jobs. -/
+abbrev Job (α : Type) := Nat × (Nat → IO α)
 
-def Job.of {α : Type} (f : IO α) : IO (Job × IO.Ref (Option α)) := do
-  let r ← IO.mkRef none
-  pure ((0, fun _ => do r.set (some (← f))), r)
+def Job.of {α : Type} (f : IO α) : Job α := (0, fun _ => f)
 
-/-- Runs the jobs on `jobs` workers. False where a question ran past the solver's safety net: then every job stopped,
-and the internal line that says so is printed. -/
-def runAll (solver : Solver) (jobs : { n : Nat // 0 < n }) (xs : Array Job) : CliM Bool := do
+/-- Runs the jobs `first`, then the jobs `xs`, on `jobs` workers, and gives what each of `xs` came to, in their
+order. None where a question ran past the solver's safety net: then every job stopped, and the internal line that says
+so is printed. -/
+def runAll {α : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (first : Array (Job Unit)) (xs : Array (Job α)) :
+    CliM (Option (Array α)) := do
+  let out ← IO.mkRef (Array.replicate xs.size (none : Option α))
+  let all : Array (Job Unit) := first ++ xs.mapIdx fun i (a, f) => (a, fun a => do
+    let v ← f a
+    out.modify (·.setIfInBounds i (some v)))
   let next ← IO.mkRef 0
   let worker : IO Unit := do
     repeat
       if ← solver.overran.get then break
       let i ← next.modifyGet fun i => (i, i + 1)
-      if h : i < xs.size then
-        try xs[i].2 xs[i].1
+      if h : i < all.size then
+        try all[i].2 all[i].1
         catch e => if ← solver.overran.get then break else throw e
       else break
   let tasks ← (List.range jobs.1).mapM fun _ => IO.asTask worker (prio := .dedicated)
@@ -36,12 +40,17 @@ def runAll (solver : Solver) (jobs : { n : Nat // 0 < n }) (xs : Array Job) : Cl
   if ← solver.overran.get then
     solver.drain
     internal overranMessage
-    return false
+    return none
   for t in tasks do
     match ← IO.wait t with
     | .ok () => pure ()
     | .error e => throw e
-  return true
+  -- Every worker took jobs until none was left, and none threw, so each job ran.
+  match (← out.get).mapM id with
+  | some rs => return some rs
+  | none =>
+    internal "a job of the solver pool never ran"
+    return none
 
 def waitAll {α : Type} (ts : List (Task (Except IO.Error α))) : IO (List α) := do
   let rs ← ts.mapM fun t => (IO.wait t : IO _)

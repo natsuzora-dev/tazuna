@@ -209,9 +209,8 @@ structure ExploreSpent where
   states : Nat
   transitions : Nat
 
-structure Explored where
-  left : List (String × Target)
-  out : StageOut
+structure Explored (c : CheckedSpec) where
+  services : List (ServiceRun c)
   spent : ExploreSpent
 
 def writeTrace (dir file : String) (tr : TraceFile) : IO Unit :=
@@ -251,28 +250,29 @@ def TargetLine.row {β α : Type} {build : β → Except String α} {U : Prop} (
 def foundRun {α : Type} (pre : String) (r : Except String α) : Except String α :=
   r.mapError (s!"{pre}the run explore found {·}")
 
-def exploreStage (r : Run) (dir : String) (p : Proven) : CliM (Option Explored) := do
-  let { cm, name, opts, .. } := r
+def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
+  let cm := r.cm
+  let name := r.name
+  let opts := r.opts
   let c := cm.checked
-  let mut left : Array (String × Target) := #[]
-  let mut verdicts : Array (String × Target × Verdict × List (LineField × Json)) := #[]
+  let mut services : Array (ServiceRun c) := #[]
   let mut states := 0
   let mut transitions := 0
-  for sv in cm.services do
+  for ⟨sv, runs⟩ in p.services do
     let v := sv.v
-    let some (_, proveds) := p.services.find? (·.1 == v.name) | continue
-    let kept := proveds.filter fun pr => opts.keeps v.name pr.target none
+    let kept := runs.filter fun pr => opts.keeps v.name pr.target none
     for pr in kept do
       if pr.target.route pr.verdict == .prove then unwriteTrace dir (traceFile v.name pr.target)
-    let taken := kept.filter fun pr => pr.target.route pr.verdict != .prove
-    if taken.isEmpty then continue
+    if !kept.any fun pr => pr.target.route pr.verdict != .prove then
+      services := services.push ⟨sv, runs⟩
+      continue
     let sc := cm.scope v sv.mem
     let tries : Tries :=
       { scope := sc, named := c.program.defs.namedIds, spans := c.program.defs.spans, limits := kindLimits v }
     let e : BfsRun v := ⟨sv.L.written, tries, sc.exploreDepthNat, sc.exploreStatesNat, _, rfl,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2⟩
     let found := e.found
-    let faultTargets := proveds.filterMap fun pr => match pr.target with
+    let faultTargets := runs.filterMap fun pr => match pr.target with
       | .fault g => some g
       | _ => none
     if let some a := found.faults.findSome? fun (f, _) => f.atoms.find? fun a => !faultTargets.contains a then
@@ -286,8 +286,12 @@ def exploreStage (r : Run) (dir : String) (p : Proven) : CliM (Option Explored) 
     let chk := c.checked v sv.mem
     printLine (.explore .coverage) ([(.service, Json.str v.name)] ++ scope ++ [
       (.states, Json.arr (cov.levels.map Lean.toJson).toArray), (.transitions, Lean.toJson cov.transitions)])
-    for pr in taken do
-      let ⟨⟨t, objects⟩, _⟩ := pr
+    let mut judged : Array TargetRun := #[]
+    for pr in runs do
+      if !opts.keeps v.name pr.target none || pr.target.route pr.verdict == .prove then
+        judged := judged.push pr
+        continue
+      let ⟨t, objects⟩ := pr.toAimed
       let file := traceFile v.name t
       let pre := s!"service {v.name}, {t.key}: "
       let row? : Except String Row := match t, objects with
@@ -330,14 +334,13 @@ def exploreStage (r : Run) (dir : String) (p : Proven) : CliM (Option Explored) 
         | none, some as => scope ++ [assumesField as]
         | none, none => scope
       let kind := row.kind
+      let left := row.met.isNone && r.stages == .search && pr.target.route pr.verdict == .search
       match row.met with
       | some (tr, _) => writeTrace dir file tr
-      | none =>
-        if r.stages == .search && pr.target.route pr.verdict == .search then left := left.push (v.name, t)
-        else unwriteTrace dir file
-      verdicts := verdicts.push (v.name, t, .explore kind, restsOf fields)
+      | none => if !left then unwriteTrace dir file
       printLine (.explore kind.1) (common t ++ fields)
-  let spent : ExploreSpent := ⟨states, transitions⟩
-  return some { left := left.toList, out := ⟨verdicts.toList⟩, spent }
+      judged := judged.push { pr with later := pr.later ++ [⟨.explore kind, restsOf fields⟩], left }
+    services := services.push ⟨sv, judged.toList⟩
+  return some { services := services.toList, spent := ⟨states, transitions⟩ }
 
 end Tazuna.Cli

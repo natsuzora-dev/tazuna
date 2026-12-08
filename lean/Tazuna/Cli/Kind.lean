@@ -88,6 +88,7 @@ inductive Tazuna.Kind : Type
   | budgetWithin
   | budgetOver
   | targetFinal
+deriving DecidableEq
 
 namespace Tazuna
 
