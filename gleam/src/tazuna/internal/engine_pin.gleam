@@ -10,9 +10,11 @@ pub const version = "0.7.0"
 pub const release =
   "https://github.com/natsuzora-dev/tazuna/releases/download/v0.7.0"
 
-/// A platform is named `<os>-<arch>` as Node names it, such as `darwin-arm64`.
+/// A platform is named `<os>-<arch>` as Node names it, such as `darwin-arm64`,
+/// and its system as Erlang names it, such as `darwin/aarch64`: os:type()'s
+/// name and the first word of the architecture, which the launcher compares.
 pub type Pin {
-  Pin(platform: String, engine_sha256: String)
+  Pin(platform: String, system: String, engine_sha256: String)
 }
 
 pub const pins: List(Pin) = []

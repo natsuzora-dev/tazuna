@@ -1,11 +1,11 @@
 name: release
 
 # The owner pushes the tag v<version> of a commit whose gleam/gleam.toml has that version and whose changelog dates it.
-# This workflow runs the check workflow on that commit, whose platforms job keeps, for each of the five platforms, the
+# This workflow runs the check workflow on that commit, whose platforms job keeps, for each platform of the toolchain file, the
 # engine and z3 its checks ran: every e2e golden, the launcher's fetch, and the shop bench's search byte for byte with
 # Linux's. It drafts the GitHub release with exactly those files gzipped, the third-party notices, and the
 # engine_pin.gleam that pins them, and builds nothing itself, so the release holds only what the checks ran. A release
-# has all five platforms or does not exist, so the platforms the README lists are the ones every version runs on. It
+# has every platform or does not exist, so the platforms the README lists are the ones every version runs on. It
 # never moves a tag, never publishes the draft and never publishes to Hex: the owner commits engine_pin.gleam,
 # publishes the draft, then runs scripts/publish.
 

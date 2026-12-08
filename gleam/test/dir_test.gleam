@@ -144,7 +144,7 @@ const bindings = [
   #("tazuna_launch_ffi", "exit", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "getenv", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "capture", "src/tazuna/internal/engine.gleam"),
-  #("tazuna_launch_ffi", "os_arch", "src/tazuna/internal/engine.gleam"),
+  #("tazuna_launch_ffi", "system_name", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "read_url", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "sha256_hex", "src/tazuna/internal/engine.gleam"),
   #("tazuna_launch_ffi", "gunzip", "src/tazuna/internal/engine.gleam"),
@@ -167,9 +167,9 @@ const erlang_calls = [
   "init:get_plain_arguments/0", "io:put_chars/1", "io:setopts/2",
   "io_lib:format/2", "os:find_executable/1", "os:getenv/1", "os:getenv/2",
   "os:type/0", "public_key:cacerts_get/0",
-  "public_key:pkix_verify_hostname_match_fun/1", "string:lowercase/1",
-  "string:split/2", "unicode:characters_to_binary/1",
-  "unicode:characters_to_list/1", "zlib:gunzip/1",
+  "public_key:pkix_verify_hostname_match_fun/1", "string:split/2",
+  "unicode:characters_to_binary/1", "unicode:characters_to_list/1",
+  "zlib:gunzip/1",
 ]
 
 /// The launcher changes files only in `dir.gleam` and its FFI: a call that

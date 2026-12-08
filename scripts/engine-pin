@@ -25,11 +25,13 @@ for engine in "$dir"/tazuna-engine-*.gz; do
   platform=${platform%.gz}
   z3=$dir/z3-$platform.gz
   [ -f "$z3" ] || { echo "engine-pin: $engine has no $z3 beside it" >&2; exit 1; }
-  official=$("$scripts/toolchain" platform "$platform" | cut -d' ' -f6)
-  [ "$(gzip -dc "$z3" | sha256)" = "$official" ] ||
+  # shellcheck disable=SC2046 # one word per field of the platform's line
+  set -- $("$scripts/toolchain" platform "$platform")
+  [ "$(gzip -dc "$z3" | sha256)" = "$8" ] ||
     { echo "engine-pin: $z3 is not the official z3 build the toolchain file names for $platform" >&2; exit 1; }
   pins="$pins  Pin(
     \"$platform\",
+    \"$2\",
     \"$(gzip -dc "$engine" | sha256)\",
   ),
 "
@@ -46,9 +48,11 @@ pub const version = "$version"
 
 $release
 
-/// A platform is named \`<os>-<arch>\` as Node names it, such as \`darwin-arm64\`.
+/// A platform is named \`<os>-<arch>\` as Node names it, such as \`darwin-arm64\`,
+/// and its system as Erlang names it, such as \`darwin/aarch64\`: os:type()'s
+/// name and the first word of the architecture, which the launcher compares.
 pub type Pin {
-  Pin(platform: String, engine_sha256: String)
+  Pin(platform: String, system: String, engine_sha256: String)
 }
 
 EOF

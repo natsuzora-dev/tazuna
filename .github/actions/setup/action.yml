@@ -35,7 +35,3 @@ runs:
         gleam-version: ${{ inputs.gleam-version || steps.versions.outputs.version }}
     - id: toolchain
       uses: ./.github/actions/toolchain
-      with:
-        platform: >-
-          ${{ format('{0}-{1}', runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux',
-          runner.arch == 'ARM64' && 'arm64' || 'x64') }}

@@ -8,12 +8,6 @@ import simplifile
 import tazuna/internal/dir
 import tazuna/internal/engine_pin
 
-/// The platform the launcher runs on: its name, as the release's assets
-/// name it, such as `darwin-arm64`, and its operating system.
-type Platform {
-  Platform(name: String, os: Os)
-}
-
 type Os {
   Darwin
   Windows
@@ -27,7 +21,7 @@ type Os {
 pub fn locate() -> Result(String, String) {
   use path <- result.try(case getenv("TAZUNA_ENGINE") {
     Ok(path) -> Ok(path)
-    Error(Nil) -> fetch(platform())
+    Error(Nil) -> fetch(system_name())
   })
   check_version(path)
 }
@@ -62,35 +56,33 @@ fn check_version(path: String) -> Result(String, String) {
   )
 }
 
-fn platform() -> Platform {
-  let #(os, arch) = os_arch()
-  Platform(os <> "-" <> arch, case os {
-    "darwin" -> Darwin
-    "win32" -> Windows
+/// The engine of the platform the pin names for `system`, Erlang's name of
+/// the system the launcher runs on.
+fn fetch(system: String) -> Result(String, String) {
+  let os = case system {
+    "darwin/" <> _ -> Darwin
+    "nt/" <> _ -> Windows
     _ -> Xdg
-  })
-}
-
-fn fetch(platform: Platform) -> Result(String, String) {
+  }
   case
-    list.find(engine_pin.pins, fn(pin) { pin.platform == platform.name }),
-    cache_root(platform.os)
+    list.find(engine_pin.pins, fn(pin) { pin.system == system }),
+    cache_root(os)
   {
     Error(Nil), _ ->
       Error(
         "tazuna "
         <> engine_pin.version
         <> " has no engine for "
-        <> platform.name
-        <> "; set TAZUNA_ENGINE to the path of a tazuna-engine executable",
+        <> system
+        <> ", as Erlang names this system; set TAZUNA_ENGINE to the path of a tazuna-engine executable",
       )
     _, Error(Nil) ->
       Error(
         "there is no user cache directory to keep the engine in (HOME, or LOCALAPPDATA on Windows, is not set)",
       )
     Ok(pin), Ok(root) -> {
-      let place = [engine_pin.version, platform.name]
-      let exe = case platform.os {
+      let place = [engine_pin.version, pin.platform]
+      let exe = case os {
         Windows -> ".exe"
         Darwin | Xdg -> ""
       }
@@ -101,14 +93,14 @@ fn fetch(platform: Platform) -> Result(String, String) {
       use _ <- result.try(case simplifile.is_file(dir.path(cache, z3)) {
         Ok(True) -> Ok(Nil)
         _ -> {
-          use bits <- result.try(download("z3-" <> platform.name <> ".gz"))
+          use bits <- result.try(download("z3-" <> pin.platform <> ".gz"))
           dir.write(cache, z3, bits, executable: True)
         }
       })
       install_engine(
         cache,
         list.append(place, ["tazuna-engine" <> exe]),
-        "tazuna-engine-" <> platform.name <> ".gz",
+        "tazuna-engine-" <> pin.platform <> ".gz",
         pin.engine_sha256,
       )
     }
@@ -205,8 +197,8 @@ fn getenv(name: String) -> Result(String, Nil)
 @external(erlang, "tazuna_launch_ffi", "capture")
 fn capture(path: String) -> Result(#(Int, String), String)
 
-@external(erlang, "tazuna_launch_ffi", "os_arch")
-fn os_arch() -> #(String, String)
+@external(erlang, "tazuna_launch_ffi", "system_name")
+fn system_name() -> String
 
 @external(erlang, "tazuna_launch_ffi", "read_url")
 fn read_url(url: String) -> Result(BitArray, String)

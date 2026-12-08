@@ -112,14 +112,9 @@ jobs:
           otp: ${{ matrix.end }}
           gleam-version: ${{ matrix.gleam }}
       - uses: ./.github/actions/lake-cache
-      - name: The README states this floor, and every dependency is at the lowest version gleam.toml accepts
+      - name: Every dependency at the lowest version gleam.toml accepts
         if: matrix.end == 'floor'
         run: |
-          gleam=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)
-          otp=$(scripts/toolchain otp | cut -d' ' -f1)
-          for floor in "Gleam $gleam or later" "Erlang/OTP $otp or later"; do
-            grep -qF "$floor" README.md || { echo "README.md does not state $floor"; exit 1; }
-          done
           sed -i -E '/^\[dependencies\]/,/^\[/ s/^([a-z_]+) = ">= ([0-9.]+) and < [0-9.]+"$/\1 = "== \2"/' gleam/gleam.toml
           grep -A9 '^\[dependencies\]' gleam/gleam.toml
           rm gleam/manifest.toml

@@ -2,8 +2,9 @@
 # Reads the toolchain file, the one place each release the builds use is written.
 # Usage: scripts/toolchain z3 | elan | otp   the release on that line (otp: the floor and the newest)
 #        scripts/toolchain platforms         each platform's name, one per line
-#        scripts/toolchain platform <name>   that platform's runner, elan asset, its SHA-256, z3 build, the SHA-256 of
-#                                            its zip and that of its z3 executable
+#        scripts/toolchain platform <name>   that platform's uname and Erlang names, runner, elan asset, its SHA-256, z3
+#                                            build, the SHA-256 of its zip and that of its z3 executable
+#        scripts/toolchain floor <name>      the oldest system it runs on, "glibc <v>" or "macOS <v>"; none on Windows
 #        scripts/toolchain host              the name of the platform this runs on
 #        scripts/toolchain lean              prints lean/Tazuna/Toolchain.lean
 set -eu
@@ -15,23 +16,28 @@ one() {
     { echo "toolchain: the toolchain file has no single $1 line" >&2; exit 1; }
   printf '%s\n' "$value"
 }
+platform() {
+  row=$(rows platform | awk -v name="${1:-}" '$1 == name { $1 = ""; sub(/^ /, ""); print }')
+  [ -n "$row" ] || { echo "toolchain: the toolchain file has no platform ${1:-}" >&2; exit 1; }
+  echo "$row"
+}
 case ${1:-} in
   z3 | elan | otp) one "$1" ;;
   platforms) rows platform | cut -d' ' -f1 ;;
-  platform)
-    row=$(rows platform | awk -v name="${2:-}" '$1 == name { $1 = ""; sub(/^ /, ""); print }')
-    [ -n "$row" ] || { echo "toolchain: the toolchain file has no platform ${2:-}" >&2; exit 1; }
-    echo "$row"
+  platform) platform "${2:-}" ;;
+  floor)
+    z3=$(platform "${2:-}" | cut -d' ' -f6)
+    case $z3 in
+      *-glibc-*) echo "glibc ${z3##*-}" ;;
+      *-osx-*) echo "macOS ${z3##*-}" ;;
+      *) echo ;;
+    esac
     ;;
   host)
-    case $(uname -s)-$(uname -m) in
-      Darwin-arm64) echo darwin-arm64 ;;
-      Darwin-x86_64) echo darwin-x64 ;;
-      Linux-aarch64) echo linux-arm64 ;;
-      Linux-x86_64) echo linux-x64 ;;
-      MINGW*-x86_64 | MSYS*-x86_64) echo win32-x64 ;;
-      *) echo "toolchain: no platform name for $(uname -s)-$(uname -m)" >&2; exit 1 ;;
-    esac
+    system=$(uname -s | sed 's/[_-].*//')-$(uname -m)
+    name=$(rows platform | awk -v uname="$system" '$2 == uname { print $1 }')
+    [ -n "$name" ] || { echo "toolchain: no platform of the toolchain file is $system, as uname names it" >&2; exit 1; }
+    echo "$name"
     ;;
   lean)
     cat <<EOF
@@ -46,8 +52,8 @@ def Tazuna.z3Version : String := "$(one z3)"
 checked with: the only z3 the engine runs. -/
 def Tazuna.z3Builds : List String := [
 EOF
-    rows platform | awk '{ printf "  \"%s\", -- %s\n", $7, $1 }' | sed '$ s/",/"/'
+    rows platform | awk '{ printf "  \"%s\", -- %s\n", $9, $1 }' | sed '$ s/",/"/'
     echo "]"
     ;;
-  *) sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 3 ;;
+  *) sed -n '2,9s/^# \{0,1\}//p' "$0" >&2; exit 3 ;;
 esac

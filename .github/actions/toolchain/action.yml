@@ -1,9 +1,5 @@
 name: toolchain
-description: The elan the toolchain file pins on PATH, for any platform a release ships; scripts/z3 puts z3 beside the engine.
-inputs:
-  platform:
-    description: A platform the toolchain file names, such as linux-x64.
-    required: true
+description: The elan the toolchain file pins on PATH, for the platform the job runs on; scripts/z3 puts z3 beside the engine.
 outputs:
   floor:
     description: The oldest system the platform's z3 build runs on, "glibc <version>" or "macOS <version>"; empty on Windows.
@@ -13,27 +9,22 @@ runs:
   steps:
     - id: install
       shell: bash
-      env:
-        PLATFORM: ${{ inputs.platform }}
       run: |
+        platform=$(scripts/toolchain host)
         elan_version=$(scripts/toolchain elan)
         # shellcheck disable=SC2046 # one word per field of the platform's line
-        set -- $(scripts/toolchain platform "$PLATFORM")
-        elan=$2 elan_sha256=$3 z3=$4
+        set -- $(scripts/toolchain platform "$platform")
+        elan=$4 elan_sha256=$5
+        floor=$(scripts/toolchain floor "$platform")
         exe=
-        [ "$PLATFORM" != win32-x64 ] || exe=.exe
+        [ "$platform" != win32-x64 ] || exe=.exe
         cd "$RUNNER_TEMP"
         curl -sSfL -o "elan-$elan" "https://github.com/leanprover/elan/releases/download/v$elan_version/elan-$elan"
         sum=$(sha256sum "elan-$elan" | cut -d" " -f1)
         [ "$sum" = "$elan_sha256" ] || { echo "toolchain: elan-$elan has SHA-256 $sum, pinned $elan_sha256"; exit 1; }
         if [ -n "$exe" ]; then 7z x "elan-$elan" >/dev/null; else tar xzf "elan-$elan"; fi
         "./elan-init$exe" -y --default-toolchain none --no-modify-path
-        # z3's build names the oldest system it runs on, and the engine is built for the same one, so each platform has
-        # one floor.
-        case $z3 in
-          *-glibc-*) floor="glibc ${z3##*-}" ;;
-          *-osx-*) floor="macOS ${z3##*-}" && echo "MACOSX_DEPLOYMENT_TARGET=${z3##*-}" >>"$GITHUB_ENV" ;;
-          *) floor= ;;
-        esac
+        # The engine is built for the oldest macOS its platform's z3 build runs on, so each platform has one floor.
+        case $floor in macOS\ *) echo "MACOSX_DEPLOYMENT_TARGET=${floor#macOS }" >>"$GITHUB_ENV" ;; esac
         if [ -n "$exe" ]; then cygpath -w "$HOME/.elan/bin"; else echo "$HOME/.elan/bin"; fi >>"$GITHUB_PATH"
         echo "floor=$floor" >>"$GITHUB_OUTPUT"

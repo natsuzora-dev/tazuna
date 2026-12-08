@@ -38,9 +38,7 @@ jobs:
       - id: floor
         run: |
           echo "gleam=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' tag/gleam/gleam.toml)" >>"$GITHUB_OUTPUT"
-          otp=$(sed -n 's/.*Erlang\/OTP \([0-9]*\) or later.*/\1/p' tag/README.md)
-          [ -n "$otp" ] || { echo "tag/README.md states no Erlang/OTP floor"; exit 1; }
-          echo "otp=$otp" >>"$GITHUB_OUTPUT"
+          echo "otp=$(tag/scripts/toolchain otp | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           otp-version: ${{ steps.floor.outputs.otp }}
@@ -57,7 +55,7 @@ jobs:
           pin=tazuna/internal/engine_pin.gleam
           diff -r -x engine_pin.gleam tag/gleam/src my_spec/build/packages/tazuna/src
           grep -qF "\"https://github.com/${{ github.repository }}/releases/download/v$VERSION\"" "my_spec/build/packages/tazuna/src/$pin"
-          [ "$(grep -c '^  Pin($' "my_spec/build/packages/tazuna/src/$pin")" = 5 ]
+          [ "$(grep -c '^  Pin($' "my_spec/build/packages/tazuna/src/$pin")" -eq "$(tag/scripts/toolchain platforms | wc -l)" ]
       - name: The todo sample's spec reaches the tag's lines, with the engine fetched from the release
         run: |
           cp -R tag/samples/todo/spec todo

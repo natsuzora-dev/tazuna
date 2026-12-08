@@ -1,5 +1,5 @@
 -module(tazuna_launch_ffi).
--export([unicode_stdout/0, argv/0, getenv/1, spawn/2, capture/1, gleam_build/0, exit/1, guard/1, os_arch/0, read_url/1, sha256_hex/1, gunzip/1]).
+-export([unicode_stdout/0, argv/0, getenv/1, spawn/2, capture/1, gleam_build/0, exit/1, guard/1, system_name/0, read_url/1, sha256_hex/1, gunzip/1]).
 
 %% Every line the launcher prints is UTF-8, whatever the locale: with none set, Erlang's standard output reads text as
 %% Latin-1 and prints each character past it as \x{...}.
@@ -93,24 +93,15 @@ guard(F) ->
         Class:Reason -> {error, unicode:characters_to_binary(io_lib:format("~tw: ~tw", [Class, Reason]))}
     end.
 
-%% The operating system and the architecture, as the release's asset names spell them.
-os_arch() ->
-    Os = case os:type() of
-             {unix, darwin} -> <<"darwin">>;
-             {win32, _} -> <<"win32">>;
-             {_, Name} -> atom_to_binary(Name)
-         end,
-    Arch = case os:type() of
-               {win32, _} -> os:getenv("PROCESSOR_ARCHITECTURE", "");
-               _ -> erlang:system_info(system_architecture)
+%% The system as Erlang names it, as the toolchain file writes it for each platform: os:type()'s name and the first
+%% word of the architecture, such as darwin/aarch64.
+system_name() ->
+    {Family, Os} = os:type(),
+    Arch = case Family of
+               win32 -> os:getenv("PROCESSOR_ARCHITECTURE", "");
+               unix -> erlang:system_info(system_architecture)
            end,
-    {Os, arch(string:lowercase(Arch))}.
-
-arch("x86_64" ++ _) -> <<"x64">>;
-arch("amd64" ++ _) -> <<"x64">>;
-arch("aarch64" ++ _) -> <<"arm64">>;
-arch("arm64" ++ _) -> <<"arm64">>;
-arch(Other) -> unicode:characters_to_binary(hd(string:split(Other, "-"))).
+    unicode:characters_to_binary([atom_to_binary(Os), "/", hd(string:split(Arch, "-"))]).
 
 read_url(<<"file://", Path/binary>>) ->
     case file:read_file(Path) of

@@ -8,7 +8,6 @@ floor=$1
 shift
 [ $# -gt 0 ] || { echo "check-floor: no executable to check"; exit 1; }
 [ -n "$floor" ] || exit 0
-grep -qF "($floor or later)" "$(dirname "$0")/../README.md" ||{ echo "check-floor: README.md does not state ($floor or later)"; exit 1; }
 want=${floor#* }
 for f in "$@"; do
   case $floor in

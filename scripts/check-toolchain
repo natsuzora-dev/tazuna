@@ -1,14 +1,20 @@
 #!/bin/sh
 # Fails where a copy of the toolchain file differs from it: the engine's lean/Tazuna/Toolchain.lean, which
-# scripts/toolchain writes, and the runner each workflow matrix names for a platform, since a matrix is YAML and cannot
-# read the file.
+# scripts/toolchain writes; the runner each workflow matrix names for a platform, since a matrix is YAML and cannot
+# read the file; and what the README states of it: the Erlang/OTP floor, beside gleam/gleam.toml's Gleam floor, how
+# many platforms every release covers, and each one's floor. Each name of a platform must be its alone, since the
+# scripts and the launcher find the platform by it.
 # Usage: scripts/check-toolchain
 set -eu
 cd "$(dirname "$0")/.."
 fail() { echo "check-toolchain: $*"; exit 1; }
 scripts/toolchain lean | cmp -s - lean/Tazuna/Toolchain.lean ||
   fail "lean/Tazuna/Toolchain.lean differs from the toolchain file. Run: scripts/toolchain lean >lean/Tazuna/Toolchain.lean"
-want=$(for p in $(scripts/toolchain platforms); do echo "$p $(scripts/toolchain platform "$p" | cut -d' ' -f1)"; done | sort)
+for field in 2 3 4; do
+  shared=$(awk -v f="$field" '$1 == "platform" { print $f }' toolchain | sort | uniq -d)
+  [ -z "$shared" ] || fail "more than one platform of the toolchain file goes by $shared"
+done
+want=$(for p in $(scripts/toolchain platforms); do echo "$p $(scripts/toolchain platform "$p" | cut -d' ' -f3)"; done | sort)
 got=$(awk '$2 == "platform:" { p = $3 } $1 == "runner:" && p { print p, $2; p = "" }' .github/workflows/check.yml | sort)
 [ "$got" = "$want" ] || fail "the platforms job of .github/workflows/check.yml runs
 $got
@@ -17,3 +23,20 @@ $want"
 want=$(echo "$want" | cut -d' ' -f2 | sort)
 got=$(sed -n 's/^ *runner: \[\(.*\)\]$/\1/p' .github/workflows/rehearsal.yml | tr -d ' ' | tr , '\n' | sort)
 [ "$got" = "$want" ] || fail "the rehearsal workflow runs on $(echo $got), but the toolchain file names $(echo $want)"
+
+gleam=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)
+otp=$(scripts/toolchain otp | cut -d' ' -f1)
+count=$(scripts/toolchain platforms | wc -l | tr -d ' ')
+[ "$count" -le 9 ] || fail "the toolchain file names $count platforms, more than this check spells"
+# shellcheck disable=SC2046 # one word per number
+set -- $(echo one two three four five six seven eight nine)
+eval "count=\${$count}"
+missing=$({
+  printf '%s\n' "Gleam $gleam or later" "Erlang/OTP $otp or later" "covers $count platforms"
+  for p in $(scripts/toolchain platforms); do
+    floor=$(scripts/toolchain floor "$p")
+    [ -z "$floor" ] || echo "($floor or later)"
+  done
+} | while IFS= read -r stated; do grep -qF "$stated" README.md || echo "$stated"; done)
+[ -z "$missing" ] || fail "README.md does not state what the toolchain file and gleam/gleam.toml say:
+$missing"
