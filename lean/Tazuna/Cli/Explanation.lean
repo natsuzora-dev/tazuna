@@ -226,21 +226,25 @@ def Verdict.lineBasis : Verdict → Basis
   | .explore k => (ExploreKind.explanation k.1).backedBy
   | .undecided k => (UndecidedKind.explanation k.1).backedBy
 
-/-- What backs a `Target.final` line with the verdict on a target of kind `t`: the line it repeats and, for prove's
-verdicts, the theorem that keeps it past later lines that judge nothing; for a later stage's, the one that gives each
-target that stage took a final line. Where prove's proved or withinBounds aggregates input kind lines,
-the theorem that does so for that kind of target stands for the line; none where prove gives no such target the verdict. -/
+/-- What backs a `Target.final` line with the verdict on a target of kind `t`: the line it repeats, the theorem that it
+repeats one of the target's lines, and by the verdict's standing the theorem that later lines do not take its place: a
+verdict stays past every later line with no run, and a run that breaks or shows the target is never hidden. Where
+prove's proved or withinBounds aggregates input kind lines, the theorem that does so for that kind of target stands for
+the line; none where prove gives no such target the verdict. -/
 def Verdict.finalBasis (t : Cli.Target.Tag) (v : Verdict) : Option Basis :=
-  let prove (n : Name) : Option Basis := some (.theorems [n, `Tazuna.Cli.finalKind_inconclusive])
+  let kept : List Name := match v.standing with
+    | .unsettled => []
+    | .judged => [`Tazuna.Cli.finalLine_keeps]
+    | .witnessed => [`Tazuna.Cli.finalLine_witnessed]
+  let final (ns : List Name) : Option Basis := some (.theorems (ns ++ `Tazuna.Cli.finalLine_mem :: kept))
   match v, t, v.lineBasis with
-  | .prove ⟨.proved, _⟩, .fault, _ => prove `Tazuna.Cli.Answered.proves_fault
-  | .prove ⟨.proved, _⟩, .response, _ => prove `Tazuna.Cli.Answered.proves_response
+  | .prove ⟨.proved, _⟩, .fault, _ => final [`Tazuna.Cli.Answered.proves_fault]
+  | .prove ⟨.proved, _⟩, .response, _ => final [`Tazuna.Cli.Answered.proves_response]
   | .prove ⟨.proved, _⟩, _, _ => none
-  | .prove ⟨.withinBounds, _⟩, .fault, _ => prove `Tazuna.Cli.Answered.within_fault
-  | .prove ⟨.withinBounds, _⟩, .response, _ => prove `Tazuna.Cli.Answered.within_response
+  | .prove ⟨.withinBounds, _⟩, .fault, _ => final [`Tazuna.Cli.Answered.within_fault]
+  | .prove ⟨.withinBounds, _⟩, .response, _ => final [`Tazuna.Cli.Answered.within_response]
   | .prove ⟨.withinBounds, _⟩, _, _ => none
-  | .prove _, _, .theorems ns => some (.theorems (ns ++ [`Tazuna.Cli.finalKind_inconclusive]))
-  | _, _, .theorems ns => some (.theorems (ns ++ [`Tazuna.Cli.finalKind_isSome]))
+  | _, _, .theorems ns => final ns
   | _, _, b => some b
 
 def Backing.reading : Backing → Backing

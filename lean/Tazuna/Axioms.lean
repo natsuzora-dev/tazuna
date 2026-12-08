@@ -126,7 +126,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.step_settled,
     ``Tazuna.Ir.targets_cover,
     ``Tazuna.Cli.traceFile_inj,
-    ``Tazuna.Cli.finalKind_isSome, ``Tazuna.Cli.finalKind_inconclusive,
+    ``Tazuna.Cli.finalLine_mem, ``Tazuna.Cli.finalLine_keeps, ``Tazuna.Cli.finalLine_witnessed,
     ``Tazuna.Ir.rootFuns_eq,
     ``Tazuna.Smt.decode_run,
     ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.shared_agrees,

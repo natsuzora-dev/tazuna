@@ -53,6 +53,8 @@ The target's kind and that state decide which stage ends it:
 | a pair of input kinds | | | `explore` |
 
 Each command ends with one `Target.final` line per target a stage judged, with the target's verdict and the `scope` and `assumes` of the line that gave it, as `explain Target.final` says.
+A later stage's line takes the place of an earlier verdict there only with a run that breaks or shows the target, or where the earlier line holds no verdict: an `Undecided` line, `Prove.unproved`, `Prove.unasked`, `Prove.notUnreachable` or `Explore.inconclusive`.
+Otherwise the two verdicts speak of different runs, such as `Prove.withinBounds` of every depth within the bounds and `Explore.notViolated` of the runs `explore` covered, so the earlier one stays.
 An earlier stage's line stays as what that stage showed, and the exit code reads every line.
 So an open target, other than a behavior target, keeps exit 2 through the `prove` line that left it open, `Prove.unproved`, `Prove.unasked` or an `Undecided` line, unless a run breaks it.
 

@@ -122,8 +122,8 @@ inductive Tazuna.ExploreKind : Type
   in ways its tries are not shown to cover (the coverage's `uncoveredTimes`), or an input field takes no value or no
   outside id explore tries (the coverage's `untried`), so a run it never tried may reach or break it. A target the run
   was asked about is left with no verdict where the model can close the gap, as with an `Undecided` line: the line keeps
-  the command undecided and counts toward the `undecided` budget. Where search goes on, its line gives the target's
-  verdict; only a pair of input kinds, which no other stage judges, ends with this kind. -/
+  the command undecided and counts toward the `undecided` budget. `Target.final` repeats it only where the target had no
+  verdict before it and search does not go on; a pair of input kinds, which no other stage judges, always ends so. -/
   | inconclusive
   /-- What explore covered of the service. Every other line explore prints for the service rests on this coverage. -/
   | coverage
@@ -211,10 +211,14 @@ inductive Tazuna.Kind : Type
   /-- A measure of the run is over the model's budget for it, so the run fails. -/
   | budgetOver
   /-- A target's verdict as the run leaves it. A command ends with one such line per target a stage it ran judged or
-  explore took, after every other line, and none for a target `--only` kept only some lines of. It repeats the verdict
-  of the last stage that judged the target: for a target a fault breaks, `prove`'s is the one every input kind's lines
-  and the initial state's come to together; for a response, the one every input kind's two questions about it and
-  every input kind's encoding come to together; any other is its stage's line's kind. It carries the `scope` and `assumes` of a line of that stage with that kind, where the line has them, so the
+  explore took, after every other line, and none for a target `--only` kept only some lines of. It repeats one of the
+  target's verdicts, read in the order the stages gave them: a later stage's line takes the place of the verdict so far
+  only with a run that breaks or shows the target, or where the verdict so far holds none (an `Undecided` kind,
+  `Prove.unproved`, `Prove.unasked`, `Prove.notUnreachable` or `Explore.inconclusive`), so a later stage that finds no
+  run within its own scope keeps prove's verdict within the bounds. For a target a fault breaks, `prove`'s verdict is
+  the one every input kind's lines and the initial state's come to together; for a response, the one every input
+  kind's two questions about it and every input kind's encoding come to together; any other is its stage's line's
+  kind. It carries the `scope` and `assumes` of a line of that stage with that kind, where the line has them, so the
   line says what the verdict rests on. -/
   | targetFinal
 
@@ -425,5 +429,39 @@ def Verdict.all : List Verdict :=
     SearchKind.all.map .search ++
     ExploreKind.all.filterMap (fun k => if h : k ≠ .coverage then some (.explore ⟨k, h⟩) else none) ++
     UndecidedKind.all.filterMap fun k => if h : k ≠ .tryLimit then some (.undecided ⟨k, h⟩) else none
+
+/-- How far a line settles its target, which decides the line `Target.final` repeats (`Standing.replaces`). -/
+inductive Standing : Type
+  /-- The line holds no verdict: a question has no answer or only a counterexample to induction, prove asked nothing,
+  prove did not show a behavior target unreachable, or explore covered too little to judge. -/
+  | unsettled
+  /-- The line holds a verdict and no run: a proof, or no run found within a scope. -/
+  | judged
+  /-- The line holds a run from the initial state, the empty one included, that breaks or shows the target. -/
+  | witnessed
+deriving DecidableEq
+
+def Verdict.standing : Verdict → Standing
+  | .prove ⟨k, h⟩ => match k, h with
+    | .proved, _ | .withinBounds, _ | .unreachable, _ | .unreachableWithinBounds, _ => .judged
+    | .violated, _ => .witnessed
+    | .unproved, _ | .unasked, _ | .notUnreachable, _ => .unsettled
+    | .notViolated, h => absurd rfl h
+  | .search .reached | .search .violated => .witnessed
+  | .search .unreached | .search .notViolated => .judged
+  | .explore ⟨k, h⟩ => match k, h with
+    | .reached, _ | .violated, _ | .pairReached, _ => .witnessed
+    | .unreached, _ | .notViolated, _ | .pairUnreached, _ => .judged
+    | .inconclusive, _ => .unsettled
+    | .coverage, h => absurd rfl h
+  | .undecided _ => .unsettled
+
+/-- Whether a later line on a target takes the place of the earlier one on the `Target.final` line: only with a run
+that breaks or shows the target, or where the earlier line holds no verdict. A later stage's verdict and an earlier
+one are otherwise incomparable, such as prove's within the bounds at every depth and explore's within its depth, so the
+earlier one stays and no claim a line justified is lost. -/
+def Standing.replaces : Standing → Standing → Bool
+  | .witnessed, _ | _, .unsettled => true
+  | _, _ => false
 
 end Tazuna
