@@ -112,19 +112,20 @@ const bindings = [
 
 /// What the launcher's FFI calls in other modules, as `dir_test_ffi:calls`
 /// reads them. None changes files: `file:write` takes a device, and only
-/// `file:open` makes one of a file; `httpc:request` returns the body instead
-/// of streaming it to a file. `tazuna_dir_ffi.erl` may also call any of
+/// `file:open` makes one of a file. `tazuna_dir_ffi.erl` may also call any of
 /// `file`, and the launch FFI `open_port` and `port_close`, which start and
-/// end `gleam build` and the engine, whose own writes guarantees.md lists.
+/// end `gleam build` and the engine, whose own writes guarantees.md lists,
+/// and `httpc:request/4` with the one option that returns the body, where
+/// another, `{stream, Path}`, would write it to a file.
 const erlang_calls = [
   "application:ensure_all_started/1", "binary:encode_hex/2", "crypto:hash/2",
   "erlang:atom_to_binary/1", "erlang:error/1", "erlang:get_module_info/1",
   "erlang:get_module_info/2", "erlang:halt/1", "erlang:integer_to_binary/1",
   "erlang:iolist_size/1", "erlang:list_to_integer/1", "erlang:system_info/1",
   "erlang:unique_integer/1", "file:read_file/1", "file:write/2",
-  "httpc:request/4", "init:get_plain_arguments/0", "io:put_chars/1",
-  "io:setopts/2", "io_lib:format/2", "os:find_executable/1", "os:getenv/1",
-  "os:getenv/2", "os:getpid/0", "os:type/0", "public_key:cacerts_get/0",
+  "init:get_plain_arguments/0", "io:put_chars/1", "io:setopts/2",
+  "io_lib:format/2", "os:find_executable/1", "os:getenv/1", "os:getenv/2",
+  "os:getpid/0", "os:type/0", "public_key:cacerts_get/0",
   "public_key:pkix_verify_hostname_match_fun/1", "string:lowercase/1",
   "string:split/2", "unicode:characters_to_binary/1",
   "unicode:characters_to_list/1", "zlib:gunzip/1",
@@ -242,7 +243,13 @@ fn erlang_changes(f: String) -> List(String) {
       || { f == dir_ffi && string.starts_with(call, "file:") }
       || {
         f == launch_ffi
-        && list.contains(["erlang:open_port/2", "erlang:port_close/1"], call)
+        && list.contains(
+          [
+            "erlang:open_port/2", "erlang:port_close/1",
+            "httpc:request/4 [{body_format,binary}]",
+          ],
+          call,
+        )
       }
     case allowed {
       True -> Error(Nil)
@@ -276,6 +283,12 @@ const planted_erlang = [
   #("", "spawn(file, write_file, [\"a\", \"x\"])", "erlang:spawn/3"),
   #("", "open_port ({spawn, \"touch a\"}, [])", "erlang:open_port/2"),
   #("", "M = hd(init:get_plain_arguments()), M:write_file(\"a\", \"x\")", "M:F"),
+  #(
+    "",
+    "httpc:request(get, {\"u\", []}, [], [{stream, \"a\"}])",
+    "httpc:request/4 [{stream,\"a\"}]",
+  ),
+  #("", "httpc:request(get, {\"u\", []}, [], [self()])", "httpc:request/4 _"),
 ]
 
 pub fn a_planted_erlang_write_is_found_test() {
