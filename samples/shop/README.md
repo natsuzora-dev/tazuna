@@ -129,6 +129,8 @@ Every trace passes:
 {"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"../web/traces/inputs/payments/event RefundCompleted.jsonl"}
 ```
 
+<!-- scripts/check-breaks applies each break's patch in CI and holds the text between these comments to what verify prints. -->
+<!-- break web/kept-charge.patch -->
 The pair traces check runs that one trace per class leaves out.
 To see one, replace `return refundIfCancelled(...)` in the `charge.succeeded` case of `web/src/server/payments/payments.ts` with `return;`, so a charge taken after the cancellation is kept.
 `inputs/payments/event RefundCompleted.jsonl` still passes, since it refunds a charge the gateway took before the cancellation.
@@ -137,9 +139,12 @@ Three pair traces fail, among them the one that cancels first, because the spec 
 ```json
 {"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"amount\":1,\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?r1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":1767225600000}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/inputs/payments/pairs/event orders.order OrderWithdrawn then answer payment+gateway.charge Ok.jsonl"}
 ```
+<!-- /break -->
 
+<!-- break web/last-units.patch -->
 Pairs order inputs, not values.
 Change `units <= have` to `units < have` in `web/src/server/inventory/inventory.ts`, so the last units on the shelf are never held.
 Only `inputs/inventory/pairs/command restock+product then event orders.order OrderOpened.jsonl` fails. It restocks one mug and then holds it.
 That trace finds the bug only because a restock tries 1 unit, from the rule `units are positive`, and an order's quantity tries 1, which `model()` lists for the order events.
 So pick the values no rule names with care, write end-to-end tests for the runs your users depend on, and verify their traces too.
+<!-- /break -->

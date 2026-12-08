@@ -1,7 +1,8 @@
 #!/bin/sh
 # Fails when a Markdown file names something tazuna does not have, so a rename cannot leave the docs behind: a command
 # or flag the engine's usage does not list, a kind of output line `explain` does not list, a function of a tazuna module
-# that module does not define, a group of kinds (`Prove.*`) `explain` has no kind of, any other identifier in backticks
+# that module does not define, a group of kinds (`Prove.*`) `explain` has no kind of, an exit code `explain` does not
+# give the kind the same line names, any other identifier in backticks
 # that no file but Markdown holds, or a link to a file or heading the repository does not have. A link into this
 # repository on GitHub must name the tag of the package's version, which the release cuts from this tree, so it is
 # checked against the working tree. The changelog's first entry is the package's version, and any other x.y.z in
@@ -50,6 +51,22 @@ for group in $(grep -ho '`[A-Z][A-Za-z]*\.\*`' $docs | tr -d '`' | sed 's/\.\*$/
   printf '%s\n' "$groups" | grep -qx "$group" || bad="$bad
 group $group.*"
 done
+
+# A line that states one exit code, as in "`Explore.inconclusive`, which judges nothing and exits 2", states the exit of
+# each kind it names.
+codes=$("$1" explain | sed -n 's/.*"exit":\([0-9]*\),"explained":"\([^"]*\)".*/\2 \1/p')
+claims=$(grep -hE 'exits? [0-9]' $docs | grep '`[A-Z][A-Za-z]*\.[A-Za-z]*`' || true)
+while IFS= read -r line; do
+  stated=$(printf '%s\n' "$line" | grep -oE 'exits? [0-9]+' | sed 's/.* //' | sort -u)
+  [ -n "$line" ] && [ "$(printf '%s\n' "$stated" | wc -l)" -eq 1 ] || continue
+  for kind in $(printf '%s\n' "$line" | grep -o '`[A-Z][A-Za-z]*\.[A-Za-z]*`' | tr -d '`'); do
+    code=$(printf '%s\n' "$codes" | awk -v kind="$kind" '$1 == kind { print $2 }')
+    [ -z "$code" ] || [ "$code" = "$stated" ] || bad="$bad
+exit $kind: the docs say it exits $stated, explain $code"
+  done
+done <<EOF
+$claims
+EOF
 
 # A heading's anchor as GitHub writes it: lower case, punctuation but hyphens and underscores dropped, spaces as hyphens.
 anchors() { sed -n 's/^#\{1,6\} //p' "$1" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9 _-]//g; s/ /-/g'; }

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Runs the todo sample's README as a user does and fails when its spec, its inputs/ or a line its docs quote has fallen
-# behind: check, test, search (which must write inputs/ byte for byte and exit 2, as the README says, for the targets
-# explore leaves inconclusive), the replay and verify, and the README's break, which verify must fail. Each command's
-# lines are kept in <out directory>. inputs/ and web/ are restored on exit, so a local run leaves the tree as it was.
+# behind: check, test, search (which must write inputs/ byte for byte and exit as its Explore.inconclusive lines do,
+# as the README says, for the targets explore leaves inconclusive), the replay and verify, and the README's break,
+# which verify must fail as the README says. Each command it runs is a line of the README's sh blocks. Each command's
+# lines are kept in <out directory>. inputs/ is restored on exit, so a local run leaves the tree as it was.
 # Usage: scripts/check-todo-sample <out directory>
 # Needs TAZUNA_ENGINE set to a built engine with z3 beside it (scripts/z3), and node.
 set -eu
@@ -11,36 +12,33 @@ mkdir -p "$1"
 out=$(cd "$1" && pwd)
 cd "$root/samples/todo/spec"
 kept=$(mktemp -d)
-patched=
 restore() {
-  [ -z "$patched" ] || patch -s -R -p1 -d ../web <../web/late-reminder.patch
   if [ -d "$kept/inputs" ]; then rm -rf inputs && mv "$kept/inputs" inputs; fi
   rm -rf "$kept"
 }
 trap restore EXIT
+commands=$(awk '/^ *```sh$/ { on = 1; next } /^ *```/ { on = 0 } on' ../README.md | sed 's/^ *//')
+readme() {
+  printf '%s\n' "$commands" | grep -qxF "$*" || { echo "samples/todo/README.md runs no command $*" >&2; exit 1; }
+  "$@"
+}
 rm -rf traces
-gleam run -m tazuna -- check todo_spec >"$out/check.jsonl" || { cat "$out/check.jsonl"; exit 1; }
-gleam run -m tazuna -- test todo_spec >"$out/test.jsonl" || { cat "$out/test.jsonl"; exit 1; }
+readme gleam run -m tazuna -- check todo_spec >"$out/check.jsonl" || { cat "$out/check.jsonl"; exit 1; }
+readme gleam run -m tazuna -- test todo_spec >"$out/test.jsonl" || { cat "$out/test.jsonl"; exit 1; }
 # search writes where the README's command does, so the trace paths its lines print are the ones it quotes.
 mv inputs "$kept/inputs"
+inconclusive=$(gleam run -m tazuna -- explain Explore.inconclusive | sed -n 's/.*"exit":\([0-9]*\).*/\1/p')
 code=0
-gleam run -m tazuna -- search todo_spec inputs >"$out/search.jsonl" || code=$?
-[ "$code" = 2 ] || { cat "$out/search.jsonl"; echo "search exited $code, not the 2 the README says"; exit 1; }
+readme gleam run -m tazuna -- search todo_spec inputs >"$out/search.jsonl" || code=$?
+[ "$code" = "$inconclusive" ] ||
+  { cat "$out/search.jsonl"; echo "search exited $code, not the $inconclusive of Explore.inconclusive the README says"; exit 1; }
 diff -r "$kept/inputs" inputs ||
   { echo "samples/todo/spec/inputs is stale. Run: rm -r inputs && gleam run -m tazuna -- search todo_spec inputs"; exit 1; }
-node ../web/replay.mjs inputs/todo traces
-node ../web/replay.mjs snapshots/todo traces
-gleam run -m tazuna -- verify todo_spec traces >"$out/verify.jsonl" || { cat "$out/verify.jsonl"; exit 1; }
-# The README's break: verify must fail the implementation it changes, and the line it quotes must be output.
-patch -s -p1 -d ../web <../web/late-reminder.patch
-patched=yes
-node ../web/replay.mjs inputs/todo traces
-node ../web/replay.mjs snapshots/todo traces
-code=0
-gleam run -m tazuna -- verify todo_spec traces >"$out/late-reminder.jsonl" || code=$?
-patch -s -R -p1 -d ../web <../web/late-reminder.patch
-patched=
-[ "$code" = 1 ] && grep -q '"kind":"Verify.differs"' "$out/late-reminder.jsonl" ||
-  { cat "$out/late-reminder.jsonl"; echo "verify passed the implementation web/late-reminder.patch breaks"; exit 1; }
+# The README's replay and verify steps, which its break runs again.
+steps=$(printf '%s\n' "$commands" | grep -e '^node ../web/replay.mjs ' -e '^gleam run -m tazuna -- verify ')
+[ "$(printf '%s\n' "$steps" | grep -c '^node ')" -gt 0 ] && [ "$(printf '%s\n' "$steps" | grep -c ' verify ')" = 1 ] ||
+  { echo "samples/todo/README.md holds no replay and single verify to run"; exit 1; }
+sh -ec "$steps" >"$out/verify.jsonl" || { cat "$out/verify.jsonl"; exit 1; }
+"$root/scripts/check-breaks" ../README.md "$out" sh -ec "$steps"
 "$root/scripts/check-quotes" ../README.md "$out"/*.jsonl
 "$root/scripts/check-quotes" "$root/docs/traces.md" "snapshots/todo/remind the open task.jsonl"

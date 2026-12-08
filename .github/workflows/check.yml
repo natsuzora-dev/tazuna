@@ -76,19 +76,7 @@ jobs:
           npm run -s db:generate
           [ -z "$(git status --porcelain -- src/server)" ] ||
             { git status --porcelain -- src/server; echo "A schema changed without its migration. Run: npm run db:generate"; exit 1; }
-          # The README's breaks: each patch must fail exactly the traces the README says, all matching the pattern.
-          broken() {
-            patch -s -p1 <"$1.patch"
-            code=0
-            npm run -s verify >"$RUNNER_TEMP/shop/$1.jsonl" || code=$?
-            patch -s -R -p1 <"$1.patch"
-            all=$(grep -c '"kind":"Verify.differs"' "$RUNNER_TEMP/shop/$1.jsonl" || true)
-            matched=$(grep '"kind":"Verify.differs"' "$RUNNER_TEMP/shop/$1.jsonl" | grep -cF "$2" || true)
-            [ "$code" = 1 ] && [ "$all" = "$3" ] && [ "$matched" = "$3" ] ||
-              { cat "$RUNNER_TEMP/shop/$1.jsonl"; echo "$1.patch should fail $3 traces, each matching $2"; exit 1; }
-          }
-          broken kept-charge 'inputs/payments/pairs/' 3
-          broken last-units 'inputs/inventory/pairs/command restock+product then event orders.order OrderOpened.jsonl' 1
+          ../../../scripts/check-breaks ../README.md "$RUNNER_TEMP/shop" npm run -s verify
           ../../../scripts/check-quotes ../README.md "$RUNNER_TEMP"/shop/*.jsonl
 
   # A user resolves the package with any Gleam, OTP and dependencies in the ranges the README and gleam/gleam.toml
