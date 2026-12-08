@@ -21,7 +21,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025]
+        # scripts/toolchain: runners
+        runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+        # scripts/toolchain: end
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     defaults:
@@ -37,7 +39,7 @@ jobs:
           path: tag
       - id: floor
         run: |
-          echo "gleam=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' tag/gleam/gleam.toml)" >>"$GITHUB_OUTPUT"
+          echo "gleam=$(tag/scripts/toolchain gleam)" >>"$GITHUB_OUTPUT"
           echo "otp=$(tag/scripts/toolchain otp | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:

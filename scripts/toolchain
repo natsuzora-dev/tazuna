@@ -1,57 +1,69 @@
 #!/bin/sh
-# Reads the toolchain file, the one place each release the builds use is written.
-# Usage: scripts/toolchain z3 | elan | otp   the release on that line (otp: the floor and the newest)
-#        scripts/toolchain platforms         each platform's name, one per line
-#        scripts/toolchain platform <name>   that platform's uname and Erlang names, runner, elan asset, its SHA-256, z3
-#                                            build, the SHA-256 of its zip and that of its z3 executable
-#        scripts/toolchain floor <name>      the oldest system it runs on, "glibc <v>" or "macOS <v>"; none on Windows
-#        scripts/toolchain exe <name>        the suffix of its executables' names: .exe where Erlang names the system nt
-#        scripts/toolchain host              the name of the platform this runs on
-#        scripts/toolchain lean              prints lean/Tazuna/Toolchain.lean
+# Reads the toolchain file and gleam/gleam.toml, the one place each release the builds use and the package's own facts
+# are written, and writes every copy made from them.
+# Usage: scripts/toolchain z3 | elan | otp            the release on that line (otp: the floor and the newest)
+#        scripts/toolchain version | gleam | repository  gleam.toml's version, Gleam floor, and GitHub repository URL
+#        scripts/toolchain platforms                  each platform's name, one per line
+#        scripts/toolchain platform <name> <field>    one field of its line: uname, erlang, runner, elan, elan-sha256,
+#                                                     z3-build, z3-zip-sha256 or z3-sha256
+#        scripts/toolchain floor <name>               the oldest system it runs on, "glibc <v>" or "macOS <v>"; none on
+#                                                     Windows
+#        scripts/toolchain exe <name>                 the suffix of its executables' names: .exe where Erlang names the
+#                                                     system nt
+#        scripts/toolchain host                       the name of the platform this runs on
+#        scripts/toolchain sha256 [<file>]            the SHA-256 of the file, or of standard input
+#        scripts/toolchain generate [--write]         fails where a copy differs from what these files say, or writes
+#                                                     it: lean/Tazuna/Toolchain.lean and Version.lean, the workflows'
+#                                                     platforms, and README.md's requirements
 set -eu
-file=$(dirname "$0")/../toolchain
+root=$(cd "$(dirname "$0")/.." && pwd)
+file=$root/toolchain
+toml=$root/gleam/gleam.toml
+fail() { echo "toolchain: $*" >&2; exit 1; }
 rows() { awk -v key="$1" '$1 == key { $1 = ""; sub(/^ /, ""); print }' "$file"; }
 one() {
   value=$(rows "$1")
-  [ -n "$value" ] && [ "$(printf '%s\n' "$value" | wc -l)" -eq 1 ] ||
-    { echo "toolchain: the toolchain file has no single $1 line" >&2; exit 1; }
+  [ -n "$value" ] && [ "$(printf '%s\n' "$value" | wc -l)" -eq 1 ] || fail "the toolchain file has no single $1 line"
   printf '%s\n' "$value"
 }
-platform() {
-  row=$(rows platform | awk -v name="${1:-}" '$1 == name { $1 = ""; sub(/^ /, ""); print }')
-  [ -n "$row" ] || { echo "toolchain: the toolchain file has no platform ${1:-}" >&2; exit 1; }
-  echo "$row"
+# The column of each field of a platform line, after its name.
+column() {
+  case $1 in
+    uname) echo 2 ;; erlang) echo 3 ;; runner) echo 4 ;; elan) echo 5 ;; elan-sha256) echo 6 ;; z3-build) echo 7 ;;
+    z3-zip-sha256) echo 8 ;; z3-sha256) echo 9 ;;
+    *) fail "a platform line has no field ${1:-}" ;;
+  esac
 }
-case ${1:-} in
-  z3 | elan | otp) one "$1" ;;
-  platforms) rows platform | cut -d' ' -f1 ;;
-  platform) platform "${2:-}" ;;
-  floor)
-    z3=$(platform "${2:-}" | cut -d' ' -f6)
-    case $z3 in
-      *-glibc-*) echo "glibc ${z3##*-}" ;;
-      *-osx-*) echo "macOS ${z3##*-}" ;;
-      *) echo ;;
-    esac
-    ;;
-  exe)
-    row=$(platform "${2:-}")
-    case $(echo "$row" | cut -d' ' -f2) in
-      nt/*) echo .exe ;;
-      *) echo ;;
-    esac
-    ;;
-  host)
-    system=$(uname -s | sed 's/[_-].*//')-$(uname -m)
-    name=$(rows platform | awk -v uname="$system" '$2 == uname { print $1 }')
-    [ -n "$name" ] || { echo "toolchain: no platform of the toolchain file is $system, as uname names it" >&2; exit 1; }
-    echo "$name"
-    ;;
-  lean)
-    cat <<EOF
+field() {
+  n=$(column "$2")
+  value=$(rows platform | awk -v name="$1" -v n="$n" '$1 == name { print $n }')
+  [ -n "$value" ] || fail "the toolchain file has no platform $1"
+  echo "$value"
+}
+toml() {
+  value=$(sed -n "$1" "$toml")
+  [ -n "$value" ] || fail "gleam/gleam.toml has no $2"
+  echo "$value"
+}
+version() { toml 's/^version = "\(.*\)"$/\1/p' version; }
+gleam() { toml 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' "Gleam requirement"; }
+repository() {
+  toml 's|^repository = .*user = "\([^"]*\)".*repo = "\([^"]*\)".*|https://github.com/\1/\2|p' "GitHub repository"
+}
+floor() {
+  z3=$(field "$1" z3-build)
+  case $z3 in
+    *-glibc-*) echo "glibc ${z3##*-}" ;;
+    *-osx-*) echo "macOS ${z3##*-}" ;;
+    *) echo ;;
+  esac
+}
+
+toolchain_lean() {
+  cat <<EOF
 import Tazuna.Linter
 
-/-! What the engine needs of the repository's toolchain file. Generated by scripts/toolchain lean. DO NOT EDIT. -/
+/-! What the engine needs of the repository's toolchain file. Generated by scripts/toolchain generate. DO NOT EDIT. -/
 
 /-- The one Z3 release the engine runs. -/
 def Tazuna.z3Version : String := "$(one z3)"
@@ -60,8 +72,109 @@ def Tazuna.z3Version : String := "$(one z3)"
 checked with: the only z3 the engine runs. -/
 def Tazuna.z3Builds : List String := [
 EOF
-    rows platform | awk '{ printf "  \"%s\", -- %s\n", $9, $1 }' | sed '$ s/",/"/'
-    echo "]"
+  for p in $(rows platform | cut -d' ' -f1); do printf '  "%s", -- %s\n' "$(field "$p" z3-sha256)" "$p"; done |
+    sed '$ s/",/"/'
+  echo "]"
+}
+version_lean() {
+  cat <<EOF
+import Tazuna.Linter
+
+/-! The package's version, gleam/gleam.toml's. Generated by scripts/toolchain generate. DO NOT EDIT. -/
+
+def Tazuna.version : String := "$(version)"
+EOF
+}
+check_matrix() {
+  for p in $(rows platform | cut -d' ' -f1); do
+    printf '          - platform: %s\n            runner: %s\n' "$p" "$(field "$p" runner)"
+  done
+}
+rehearsal_runners() {
+  printf '        runner: [%s]\n' "$(for p in $(rows platform | cut -d' ' -f1); do field "$p" runner; done | paste -sd, - |
+    sed 's/,/, /g')"
+}
+# The README names a platform by its system's usual name and its architecture, and joins the architectures of one
+# system and floor, in the toolchain file's order.
+readme_requirements() {
+  count=$(rows platform | wc -l | tr -d ' ')
+  [ "$count" -le 9 ] || fail "the toolchain file names $count platforms, more than README.md's words spell"
+  # shellcheck disable=SC2046 # one word per number
+  set -- $(echo one two three four five six seven eight nine)
+  eval "count=\${$count}"
+  listed=$(for p in $(rows platform | cut -d' ' -f1); do
+    case $p in
+      (linux-*) system=Linux ;;
+      (darwin-*) system=macOS ;;
+      (win32-*) system=Windows ;;
+      (*) fail "no name for the system of platform $p" ;;
+    esac
+    echo "$system|${p#*-}|$(floor "$p")"
+  done | awk -F'|' '
+    { floor = $3 == "" ? "" : " (" $3 " or later)" }
+    $1 == os && floor == last { group[n] = group[n] " and " $2; next }
+    { n++; group[n] = $1 " " $2; after[n] = floor; os = $1; last = floor }
+    END {
+      for (i = 1; i <= n; i++) printf "%s%s%s", (i == 1 ? "" : n == 2 ? " and " : i == n ? ", and " : ", "), group[i], after[i]
+      print "."
+    }')
+  echo "You need Gleam $(gleam) or later and Erlang/OTP $(one otp | cut -d' ' -f1) or later."
+  echo "Every release covers $count platforms, on each of which its engine and z3 gave the same answers as on Linux x64: $listed"
+}
+# <file> with <body> between the lines that hold "scripts/toolchain: <marker>" and "scripts/toolchain: end".
+between() {
+  BODY=$3 awk -v start="scripts/toolchain: $2" '
+    index($0, start) { print; printf "%s", ENVIRON["BODY"]; skip = 1; found = 1; next }
+    skip && index($0, "scripts/toolchain: end") { skip = 0 }
+    !skip { print }
+    END { if (!found) exit 1 }' "$1" || fail "$1 has no line that holds scripts/toolchain: $2"
+}
+generate() {
+  write=${1:-}
+  stale=
+  out=$(mktemp -d)
+  trap 'rm -rf "$out"' EXIT
+  for target in lean/Tazuna/Toolchain.lean lean/Tazuna/Version.lean .github/workflows/check.yml \
+    .github/workflows/rehearsal.yml README.md; do
+    case $target in
+      */Toolchain.lean) toolchain_lean ;;
+      */Version.lean) version_lean ;;
+      */check.yml) between "$root/$target" platforms "$(check_matrix)
+" ;;
+      */rehearsal.yml) between "$root/$target" runners "$(rehearsal_runners)
+" ;;
+      README.md) between "$root/$target" requirements "$(readme_requirements)
+" ;;
+    esac >"$out/text"
+    cmp -s "$out/text" "$root/$target" && continue
+    if [ "$write" = --write ]; then cp "$out/text" "$root/$target"; else stale="$stale $target"; fi
+  done
+  [ -z "$stale" ] || fail "these files differ from the toolchain file and gleam/gleam.toml:$stale. Run: scripts/toolchain generate --write"
+}
+
+case ${1:-} in
+  z3 | elan | otp) one "$1" ;;
+  version) version ;;
+  gleam) gleam ;;
+  repository) repository ;;
+  platforms) rows platform | cut -d' ' -f1 ;;
+  platform) field "${2:-}" "${3:-}" ;;
+  floor) floor "${2:-}" ;;
+  exe)
+    case $(field "${2:-}" erlang) in
+      nt/*) echo .exe ;;
+      *) echo ;;
+    esac
     ;;
-  *) sed -n '2,10s/^# \{0,1\}//p' "$0" >&2; exit 3 ;;
+  host)
+    system=$(uname -s | sed 's/[_-].*//')-$(uname -m)
+    name=$(rows platform | awk -v uname="$system" '$2 == uname { print $1 }')
+    [ -n "$name" ] || fail "no platform of the toolchain file is $system, as uname names it"
+    echo "$name"
+    ;;
+  sha256)
+    if command -v sha256sum >/dev/null; then sha256sum ${2:+"$2"}; else shasum -a 256 ${2:+"$2"}; fi | cut -d' ' -f1
+    ;;
+  generate) generate "${2:-}" ;;
+  *) sed -n '2,18s/^# \{0,1\}//p' "$0" >&2; exit 3 ;;
 esac

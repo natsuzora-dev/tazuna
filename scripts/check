@@ -24,12 +24,7 @@ done)
 scripts/z3 >/dev/null
 scripts/check-release
 
-gleam_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
-lean_version=$(lean/.lake/build/bin/tazuna-engine | sed -n 's/^{"kind":"Engine.version","version":"\(.*\)"}$/\1/p')
-if [ "$gleam_version" != "$lean_version" ]; then
-  echo "gleam/gleam.toml has version $gleam_version but the engine prints $lean_version. Make them the same."
-  exit 1
-fi
+gleam_version=$(scripts/toolchain version)
 # gleam publish packs gleam/ alone, and MIT requires the notice in every copy. A copy, not a symlink, since symlinks
 # break in Windows checkouts.
 cmp -s LICENSE gleam/LICENCE || { echo "gleam/LICENCE differs from LICENSE. Run: cp LICENSE gleam/LICENCE"; exit 1; }

@@ -85,7 +85,7 @@ case $platform in
   linux-*) cached=.cache/ ;;
   win32-*) cached= ;;
 esac
-cached=${cached}tazuna/$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/gleam/gleam.toml")/$platform
+cached=${cached}tazuna/$("$root/scripts/toolchain" version)/$platform
 
 mv "$work/release/tazuna-engine-$platform.gz" "$work/good.gz"
 gzip -1 -c "$z3" >"$work/release/tazuna-engine-$platform.gz"

@@ -1,7 +1,7 @@
 # The releases every build of tazuna uses, each written only here. scripts/toolchain reads this file for the scripts and
-# the workflows, and writes the engine's lean/Tazuna/Toolchain.lean from it; scripts/check-toolchain fails where a
-# copy differs. Lean's release is lean/lean-toolchain's and Gleam's floor gleam/gleam.toml's, where elan and Hex read
-# them.
+# the workflows, and writes every copy of it: the engine's lean/Tazuna/Toolchain.lean, the workflows' platforms and
+# README.md's requirements. Lean's release is lean/lean-toolchain's and Gleam's floor gleam/gleam.toml's, where elan and
+# Hex read them.
 #
 # The one Z3 release the engine runs.
 z3 5.4.1

@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check the tag names the package's version and the changelog dates it
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
+          version=$(scripts/toolchain version)
           [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "tag $GITHUB_REF_NAME, but gleam.toml has $version"; exit 1; }
           heading="## [$version] - "
           grep -qxE "$(printf '%s' "$heading" | sed 's/[.[]/\\&/g; s/]/\\]/g')[0-9]{4}-[0-9]{2}-[0-9]{2}" gleam/CHANGELOG.md ||

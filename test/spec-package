@@ -13,7 +13,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 dir=$1
 toml=$root/gleam/gleam.toml
 section() { sed -n "/^\[$1\]$/,/^\[/s/^\([a-z_]*\) = .*/\1/p" "$toml"; }
-version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$toml")
+version=$("$root/scripts/toolchain" version)
 needs=$(section dependencies | sort | sed 's/.*/"&"/' | paste -sd, - | sed 's/,/, /g')
 mkdir -p "$dir/src" "$dir/build/packages/tazuna"
 printf '%s\n' 'name = "spec"' 'version = "1.0.0"' '' '[dependencies]' \

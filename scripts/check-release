@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 fail() { echo "check-release: $*"; exit 1; }
-version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
+version=$(scripts/toolchain version)
 format_of() { sed -n 's/^def formatVersion : Nat := \([0-9]*\)$/\1/p'; }
 format=$(format_of <lean/Tazuna/Trace/Run.lean)
 [ -n "$format" ] || fail "lean/Tazuna/Trace/Run.lean defines no formatVersion."

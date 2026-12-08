@@ -70,11 +70,9 @@ EOF
 
 # A heading's anchor as GitHub writes it: lower case, punctuation but hyphens and underscores dropped, spaces as hyphens.
 anchors() { sed -n 's/^#\{1,6\} //p' "$1" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9 _-]//g; s/ /-/g'; }
-tag=v$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
-user=$(sed -n 's/^repository = .*user = "\([^"]*\)".*/\1/p' gleam/gleam.toml)
-repo_name=$(sed -n 's/^repository = .*repo = "\([^"]*\)".*/\1/p' gleam/gleam.toml)
-repo=https://github.com/$user/$repo_name
-raw=https://raw.githubusercontent.com/$user/$repo_name
+tag=v$(scripts/toolchain version)
+repo=$(scripts/toolchain repository)
+raw=https://raw.githubusercontent.com/${repo#https://github.com/}
 links=0
 for doc in $docs; do
   dir=$(dirname "$doc")
@@ -108,7 +106,7 @@ version=${tag#v}
 first=$(sed -n 's/^## \[\([^]]*\)\].*/\1/p' gleam/CHANGELOG.md | head -1)
 [ "$first" = "$version" ] || bad="$bad
 changelog: its first entry is $first, not $version"
-gleam_floor=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)
+gleam_floor=$(scripts/toolchain gleam)
 for v in $(git grep -hoE '[0-9]+\.[0-9]+\.[0-9]+' -- '*.md' ':!gleam/CHANGELOG.md' | sort -u); do
   case $v in
     "$version" | "$gleam_floor" | 0.6.1 | 0.8.0) ;;

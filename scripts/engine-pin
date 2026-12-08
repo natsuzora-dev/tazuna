@@ -10,10 +10,8 @@ set -eu
 url=$1
 dir=$2
 scripts=$(dirname "$0")
-version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$scripts/../gleam/gleam.toml")
-sha256() {
-  if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
-}
+version=$("$scripts/toolchain" version)
+sha256() { "$scripts/toolchain" sha256; }
 # gleam format's layout, so the printed file passes gleam format --check.
 release="pub const release = \"$url\""
 [ ${#release} -le 80 ] || release="pub const release =
@@ -25,13 +23,11 @@ for engine in "$dir"/tazuna-engine-*.gz; do
   platform=${platform%.gz}
   z3=$dir/z3-$platform.gz
   [ -f "$z3" ] || { echo "engine-pin: $engine has no $z3 beside it" >&2; exit 1; }
-  # shellcheck disable=SC2046 # one word per field of the platform's line
-  set -- $("$scripts/toolchain" platform "$platform")
-  [ "$(gzip -dc "$z3" | sha256)" = "$8" ] ||
+  [ "$(gzip -dc "$z3" | sha256)" = "$("$scripts/toolchain" platform "$platform" z3-sha256)" ] ||
     { echo "engine-pin: $z3 is not the official z3 build the toolchain file names for $platform" >&2; exit 1; }
   pins="$pins  Pin(
     \"$platform\",
-    \"$2\",
+    \"$("$scripts/toolchain" platform "$platform" erlang)\",
     \"$(gzip -dc "$engine" | sha256)\",
   ),
 "

@@ -1,64 +1,19 @@
 #!/bin/sh
-# Fails where a copy of the toolchain file differs from it: the engine's lean/Tazuna/Toolchain.lean, which
-# scripts/toolchain writes; the runner each workflow matrix names for a platform, since a matrix is YAML and cannot
-# read the file; and what the README states of it: the Erlang/OTP floor, beside gleam/gleam.toml's Gleam floor, how
-# many platforms every release covers, and the list of them with their floors. Each name of a platform must be its
-# alone, since the scripts and the launcher find the platform by it, and only scripts/toolchain exe names executables
-# *.exe.
+# Fails where a copy scripts/toolchain generate writes differs from the toolchain file and gleam/gleam.toml. Each name
+# of a platform must be its alone, since the scripts and the launcher find the platform by it, and only
+# scripts/toolchain exe names executables *.exe.
 # Usage: scripts/check-toolchain
 set -eu
 cd "$(dirname "$0")/.."
 fail() { echo "check-toolchain: $*"; exit 1; }
-scripts/toolchain lean | cmp -s - lean/Tazuna/Toolchain.lean ||
-  fail "lean/Tazuna/Toolchain.lean differs from the toolchain file. Run: scripts/toolchain lean >lean/Tazuna/Toolchain.lean"
-for field in 2 3 4; do
-  shared=$(awk -v f="$field" '$1 == "platform" { print $f }' toolchain | sort | uniq -d)
+scripts/toolchain generate
+for field in uname erlang; do
+  shared=$(for p in $(scripts/toolchain platforms); do scripts/toolchain platform "$p" "$field"; done | sort | uniq -d)
   [ -z "$shared" ] || fail "more than one platform of the toolchain file goes by $shared"
 done
-want=$(for p in $(scripts/toolchain platforms); do echo "$p $(scripts/toolchain platform "$p" | cut -d' ' -f3)"; done | sort)
-got=$(awk '$2 == "platform:" { p = $3 } $1 == "runner:" && p { print p, $2; p = "" }' .github/workflows/check.yml | sort)
-[ "$got" = "$want" ] || fail "the platforms job of .github/workflows/check.yml runs
-$got
-but the toolchain file names
-$want"
-want=$(echo "$want" | cut -d' ' -f2 | sort)
-got=$(sed -n 's/^ *runner: \[\(.*\)\]$/\1/p' .github/workflows/rehearsal.yml | tr -d ' ' | tr , '\n' | sort)
-[ "$got" = "$want" ] || fail "the rehearsal workflow runs on $(echo $got), but the toolchain file names $(echo $want)"
+shared=$(scripts/toolchain platforms | sort | uniq -d)
+[ -z "$shared" ] || fail "more than one platform of the toolchain file is named $shared"
 exe=$(grep -rIn '\.exe' scripts test .github | grep -v ':[0-9]*:[[:space:]]*#' |
   grep -v -e '^scripts/toolchain:' -e '^scripts/check-toolchain:' || true)
 [ -z "$exe" ] || fail "these lines name executables *.exe, which scripts/toolchain exe derives from the toolchain file:
 $exe"
-
-gleam=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)
-otp=$(scripts/toolchain otp | cut -d' ' -f1)
-count=$(scripts/toolchain platforms | wc -l | tr -d ' ')
-[ "$count" -le 9 ] || fail "the toolchain file names $count platforms, more than this check spells"
-# shellcheck disable=SC2046 # one word per number
-set -- $(echo one two three four five six seven eight nine)
-eval "count=\${$count}"
-# The README names a platform by its system's usual name and its architecture, and joins the architectures of one
-# system and floor, in the toolchain file's order.
-system() {
-  case $1 in
-    linux-*) echo Linux ;;
-    darwin-*) echo macOS ;;
-    win32-*) echo Windows ;;
-    *) echo ;;
-  esac
-}
-listed=$(for p in $(scripts/toolchain platforms); do
-  echo "$(system "$p")|${p#*-}|$(scripts/toolchain floor "$p")|$p"
-done | awk -F'|' '
-  $1 == "" { print "check-toolchain: no name for the system of platform " $4 > "/dev/stderr"; bad = 1; exit 1 }
-  { floor = $3 == "" ? "" : " (" $3 " or later)" }
-  $1 == os && floor == last { group[n] = group[n] " and " $2; next }
-  { n++; group[n] = $1 " " $2; after[n] = floor; os = $1; last = floor }
-  END {
-    if (bad) exit 1
-    for (i = 1; i <= n; i++) printf "%s%s%s", (i == 1 ? "" : n == 2 ? " and " : i == n ? ", and " : ", "), group[i], after[i]
-    print "."
-  }')
-missing=$(printf '%s\n' "Gleam $gleam or later" "Erlang/OTP $otp or later" "covers $count platforms" ": $listed" |
-  while IFS= read -r stated; do grep -qF "$stated" README.md || echo "$stated"; done)
-[ -z "$missing" ] || fail "README.md does not state what the toolchain file and gleam/gleam.toml say:
-$missing"

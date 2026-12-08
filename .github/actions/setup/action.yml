@@ -19,9 +19,7 @@ runs:
       env:
         OTP: ${{ inputs.otp }}
       run: |
-        version=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)
-        [ -n "$version" ] || { echo "setup: gleam/gleam.toml's gleam requirement names no version"; exit 1; }
-        echo "version=$version" >>"$GITHUB_OUTPUT"
+        echo "version=$(scripts/toolchain gleam)" >>"$GITHUB_OUTPUT"
         # shellcheck disable=SC2046 # the floor and the newest
         set -- $(scripts/toolchain otp)
         case "$OTP" in

@@ -12,14 +12,14 @@ runs:
       run: |
         platform=$(scripts/toolchain host)
         elan_version=$(scripts/toolchain elan)
-        # shellcheck disable=SC2046 # one word per field of the platform's line
-        set -- $(scripts/toolchain platform "$platform")
-        elan=$4 elan_sha256=$5
+        elan=$(scripts/toolchain platform "$platform" elan)
+        elan_sha256=$(scripts/toolchain platform "$platform" elan-sha256)
         floor=$(scripts/toolchain floor "$platform")
         exe=$(scripts/toolchain exe "$platform")
+        toolchain=$PWD/scripts/toolchain
         cd "$RUNNER_TEMP"
         curl -sSfL -o "elan-$elan" "https://github.com/leanprover/elan/releases/download/v$elan_version/elan-$elan"
-        sum=$(sha256sum "elan-$elan" | cut -d" " -f1)
+        sum=$("$toolchain" sha256 "elan-$elan")
         [ "$sum" = "$elan_sha256" ] || { echo "toolchain: elan-$elan has SHA-256 $sum, pinned $elan_sha256"; exit 1; }
         if [ -n "$exe" ]; then 7z x "elan-$elan" >/dev/null; else tar xzf "elan-$elan"; fi
         "./elan-init$exe" -y --default-toolchain none --no-modify-path

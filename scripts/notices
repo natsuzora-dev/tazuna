@@ -11,8 +11,7 @@ prefix=$(unix "$(cd "$root/lean" && lean --print-prefix)")
 z3_home=$(unix "$("$root/scripts/z3")")
 lean_version=$(sed 's/.*://' "$root/lean/lean-toolchain")
 z3_version=$("$root/scripts/toolchain" z3)
-user=$(sed -n 's/^repository = .*user = "\([^"]*\)".*/\1/p' "$root/gleam/gleam.toml")
-repo=$(sed -n 's/^repository = .*repo = "\([^"]*\)".*/\1/p' "$root/gleam/gleam.toml")
+repo=$("$root/scripts/toolchain" repository)
 
 libs=$("$prefix/bin/leanc" --print-ldflags | tr ' ' '\n' | sed -n 's/^-l//p')
 [ -n "$libs" ] || { echo "notices: leanc names no library the engine links" >&2; exit 1; }
@@ -34,7 +33,7 @@ tazuna-engine-* is tazuna (MIT, LICENSE below) compiled by Lean $lean_version, w
 - Lean's runtime and libraries (Apache 2.0, lean-LICENSE), which include mimalloc (MIT, mimalloc-LICENSE);
 - the parts of LLVM's libc++ and of the GNU C Library that Lean's binary release bundles (lean-LICENSES);
 - GMP (LGPL 3.0, gmp-COPYING.LESSERv3 with gmp-COPYINGv3). The engine's source is the tagged commit of
-  github.com/$user/$repo, from which Lean $lean_version builds the engine again with another GMP;
+  ${repo#https://}, from which Lean $lean_version builds the engine again with another GMP;
 - libuv (MIT, libuv-LICENSE and libuv-LICENSE-extra);
 - OpenSSL (Apache 2.0, openssl-LICENSE.txt), as much of it as the linker keeps.
 z3-* is the official Z3 $z3_version build from github.com/Z3Prover/z3, unchanged (MIT, z3-LICENSE.txt).

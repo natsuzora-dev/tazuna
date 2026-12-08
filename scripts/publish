@@ -6,7 +6,7 @@
 # Usage: scripts/publish
 set -eu
 cd "$(dirname "$0")/.."
-version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
+version=$(scripts/toolchain version)
 tag=v$version
 pin=gleam/src/tazuna/internal/engine_pin.gleam
 [ -z "$(git status --porcelain)" ] || { echo "publish: the working tree has changes; commit or remove them"; exit 1; }
