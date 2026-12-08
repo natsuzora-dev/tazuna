@@ -219,10 +219,16 @@ def withPermit {α : Type} (pool : Std.Semaphore) (f : IO α) : IO α := do
   IO.wait (← pool.acquire).result!
   try f finally pool.release
 
-def allUnsat (solver : Solver) (cache : Dir.Place) (inputs : List String) :
-    List (List String × Thunk (Option TypedScript)) → IO (Except String Bool)
-  | [] => pure (.ok true)
-  | (name, q) :: rest => do
+/-- What the questions come to together: the first that has a model, with no question after it asked; else the first
+that has no answer (unknown, or a model Lean cannot read); else unsat. A question with no script is unsat. -/
+def answerAll (solver : Solver) (cache : Dir.Place) (inputs : List String)
+    (qs : List (List String × Thunk (Option TypedScript))) : IO (Except String Smt.Answer) :=
+  go qs none
+where
+  go : List (List String × Thunk (Option TypedScript)) → Option Smt.Answer → IO (Except String Smt.Answer)
+  | [], none => pure (.ok .unsat)
+  | [], some a => pure (.ok a)
+  | (name, q) :: rest, open? => do
     let key := directKey inputs name
     let answer ← match ← Solver.cached cache key with
       | some (a, t) =>
@@ -232,9 +238,14 @@ def allUnsat (solver : Solver) (cache : Dir.Place) (inputs : List String) :
         | some q => some <$> solver.ask cache key q.script
         | none => pure none
     match answer with
-    | none | some .unsat => allUnsat solver cache inputs rest
+    | none | some .unsat => go rest open?
     | some (.failed out) => pure (.error (solverFailed out))
-    | some _ => pure (.ok false)
+    | some (.sat vs) => pure (.ok (.sat vs))
+    | some a => go rest (open? <|> some a)
+
+def allUnsat (solver : Solver) (cache : Dir.Place) (inputs : List String)
+    (qs : List (List String × Thunk (Option TypedScript))) : IO (Except String Bool) :=
+  return (← answerAll solver cache inputs qs).map (· matches .unsat)
 
 def foundTrace {P : List AnySite} {v : ServiceV}
     (chk : Ir.Checked P v) (xs : List (Input v)) : Except String TraceFile :=

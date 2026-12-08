@@ -12,17 +12,17 @@
 {"cause":"resourceLimit","kind":"Undecided.unknown","question":"bounds","scope":{"model":"model","resourceLimit":1},"service":"tasks","stage":"prove","step":{"tag":"clock"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","only":"tasks/violated/invariant always/clock","scope":{"bounds":{"atMost":1,"except":[{"atMost":2,"field":["tasks"]}]},"model":"model"},"service":"tasks","step":{"tag":"clock"},"target":{"rule":"always","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"semantics","rule":"always","tag":"invariantTaken"}],"kind":"Prove.withinBounds","only":"tasks/violated/cascade bound/clock","scope":{"bounds":{"atMost":1,"except":[{"atMost":2,"field":["tasks"]}]},"model":"model"},"service":"tasks","step":{"tag":"clock"},"target":{"tag":"cascade"}}
-{"kind":"Prove.notUnreachable","only":"cubes/set accepted","service":"cubes","target":{"command":"set","tag":"accepted"}}
-{"kind":"Prove.notUnreachable","only":"cubes/set invalid positive","service":"cubes","target":{"request":"set","rule":"positive","tag":"invalid"}}
-{"kind":"Prove.notUnreachable","only":"cubes/event Set","service":"cubes","target":{"tag":"event","variant":"Set"}}
-{"kind":"Prove.notUnreachable","only":"tasks/add accepted","service":"tasks","target":{"command":"add","tag":"accepted"}}
-{"kind":"Prove.notUnreachable","only":"tasks/event Added","service":"tasks","target":{"tag":"event","variant":"Added"}}
-{"kind":"Target.final","only":"cubes/set accepted","service":"cubes","target":{"command":"set","tag":"accepted"},"verdict":"Prove.notUnreachable"}
-{"kind":"Target.final","only":"cubes/set invalid positive","service":"cubes","target":{"request":"set","rule":"positive","tag":"invalid"},"verdict":"Prove.notUnreachable"}
-{"kind":"Target.final","only":"cubes/event Set","service":"cubes","target":{"tag":"event","variant":"Set"},"verdict":"Prove.notUnreachable"}
+{"cause":"resourceLimit","kind":"Undecided.unknown","only":"cubes/set accepted","question":"shows","scope":{"model":"model","resourceLimit":1},"service":"cubes","stage":"prove","target":{"command":"set","tag":"accepted"}}
+{"cause":"resourceLimit","kind":"Undecided.unknown","only":"cubes/set invalid positive","question":"shows","scope":{"model":"model","resourceLimit":1},"service":"cubes","stage":"prove","target":{"request":"set","rule":"positive","tag":"invalid"}}
+{"cause":"resourceLimit","kind":"Undecided.unknown","only":"cubes/event Set","question":"shows","scope":{"model":"model","resourceLimit":1},"service":"cubes","stage":"prove","target":{"tag":"event","variant":"Set"}}
+{"cause":"resourceLimit","kind":"Undecided.unknown","only":"tasks/add accepted","question":"shows","scope":{"model":"model","resourceLimit":1},"service":"tasks","stage":"prove","target":{"command":"add","tag":"accepted"}}
+{"cause":"resourceLimit","kind":"Undecided.unknown","only":"tasks/event Added","question":"shows","scope":{"model":"model","resourceLimit":1},"service":"tasks","stage":"prove","target":{"tag":"event","variant":"Added"}}
+{"kind":"Target.final","only":"cubes/set accepted","scope":{"model":"model","resourceLimit":1},"service":"cubes","target":{"command":"set","tag":"accepted"},"verdict":"Undecided.unknown"}
+{"kind":"Target.final","only":"cubes/set invalid positive","scope":{"model":"model","resourceLimit":1},"service":"cubes","target":{"request":"set","rule":"positive","tag":"invalid"},"verdict":"Undecided.unknown"}
+{"kind":"Target.final","only":"cubes/event Set","scope":{"model":"model","resourceLimit":1},"service":"cubes","target":{"tag":"event","variant":"Set"},"verdict":"Undecided.unknown"}
 {"kind":"Target.final","only":"cubes/violated/invariant no+cube+sum","scope":{"model":"model","resourceLimit":1},"service":"cubes","target":{"rule":"no cube sum","tag":"invariant"},"verdict":"Undecided.unknown"}
 {"kind":"Target.final","only":"cubes/violated/cascade bound","scope":{"model":"model","resourceLimit":1},"service":"cubes","target":{"tag":"cascade"},"verdict":"Undecided.unknown"}
-{"kind":"Target.final","only":"tasks/add accepted","service":"tasks","target":{"command":"add","tag":"accepted"},"verdict":"Prove.notUnreachable"}
-{"kind":"Target.final","only":"tasks/event Added","service":"tasks","target":{"tag":"event","variant":"Added"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"tasks/add accepted","scope":{"model":"model","resourceLimit":1},"service":"tasks","target":{"command":"add","tag":"accepted"},"verdict":"Undecided.unknown"}
+{"kind":"Target.final","only":"tasks/event Added","scope":{"model":"model","resourceLimit":1},"service":"tasks","target":{"tag":"event","variant":"Added"},"verdict":"Undecided.unknown"}
 {"kind":"Target.final","only":"tasks/violated/invariant always","scope":{"model":"model","resourceLimit":1},"service":"tasks","target":{"rule":"always","tag":"invariant"},"verdict":"Undecided.unknown"}
 {"kind":"Target.final","only":"tasks/violated/cascade bound","scope":{"model":"model","resourceLimit":1},"service":"tasks","target":{"tag":"cascade"},"verdict":"Undecided.unknown"}

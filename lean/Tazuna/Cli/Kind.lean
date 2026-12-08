@@ -62,9 +62,10 @@ inductive Tazuna.ProveKind : Type
   steps' evaluation stays within them; a run past them may, so raising a bound the line names can make the target reachable. -/
   | unreachableWithinBounds
   /-- prove did not show the behavior target unreachable: a step's question about it has a model, which may start
-  from a state no run reaches, or no answer; a bound question has no answer; only a query's answer shows the target,
-  which prove asks nothing about; or the initial state breaks an invariant, so prove asked nothing. Not "reachable":
-  explore and then search look for a run that shows it. -/
+  from a state no run reaches; only a query's answer shows the target, which prove asks nothing about; or the initial
+  state breaks an invariant, so prove asked nothing. Not "reachable": explore and then search look for a run that shows
+  it. Where no step's question has a model but one of them or a bound question has no answer, the target's line is an
+  `Undecided` one instead. -/
   | notUnreachable
 deriving DecidableEq
 

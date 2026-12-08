@@ -1,0 +1,11 @@
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"cubes/violated/cascade bound/command set","service":"cubes","step":{"name":"set","tag":"command"},"target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"cubes/violated/cascade bound/clock","service":"cubes","step":{"tag":"clock"},"target":{"tag":"cascade"}}
+{"cause":"resourceLimit","kind":"Undecided.unknown","only":"cubes/set accepted","question":"shows","scope":{"model":"model","resourceLimit":20000},"service":"cubes","stage":"prove","target":{"command":"set","tag":"accepted"}}
+{"cause":"resourceLimit","kind":"Undecided.unknown","only":"cubes/set invalid cube+sum","question":"shows","scope":{"model":"model","resourceLimit":20000},"service":"cubes","stage":"prove","target":{"request":"set","rule":"cube sum","tag":"invalid"}}
+{"cause":"resourceLimit","kind":"Undecided.unknown","only":"cubes/event Set","question":"shows","scope":{"model":"model","resourceLimit":20000},"service":"cubes","stage":"prove","target":{"tag":"event","variant":"Set"}}
+{"kind":"Prove.notUnreachable","only":"cubes/set invalid positive","service":"cubes","target":{"request":"set","rule":"positive","tag":"invalid"}}
+{"kind":"Target.final","only":"cubes/set accepted","scope":{"model":"model","resourceLimit":20000},"service":"cubes","target":{"command":"set","tag":"accepted"},"verdict":"Undecided.unknown"}
+{"kind":"Target.final","only":"cubes/set invalid positive","service":"cubes","target":{"request":"set","rule":"positive","tag":"invalid"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"cubes/set invalid cube+sum","scope":{"model":"model","resourceLimit":20000},"service":"cubes","target":{"request":"set","rule":"cube sum","tag":"invalid"},"verdict":"Undecided.unknown"}
+{"kind":"Target.final","only":"cubes/event Set","scope":{"model":"model","resourceLimit":20000},"service":"cubes","target":{"tag":"event","variant":"Set"},"verdict":"Undecided.unknown"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"cubes/violated/cascade bound","service":"cubes","target":{"tag":"cascade"},"verdict":"Prove.proved"}

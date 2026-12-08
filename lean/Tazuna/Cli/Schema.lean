@@ -56,7 +56,7 @@ inductive Stage where
 
 ctor_names Stage
 
-/-- The question a prove line answers, per input kind. -/
+/-- The question a prove line answers: per input kind, or, for a behavior target, over every input kind. -/
 inductive LineQuestion where
   /-- Does a step of the kind go past the bounds. -/
   | bounds
@@ -64,6 +64,8 @@ inductive LineQuestion where
   | target
   /-- Does a step of the kind, tracking the response's waiting trigger, go past the bounds. -/
   | responseBounds
+  /-- Does a step of some input kind show the behavior target's out line. -/
+  | shows
 deriving DecidableEq
 
 ctor_names LineQuestion
@@ -286,7 +288,7 @@ def LineField.spec : LineField → FieldSpec
   | .scenario => ⟨"the scenario", .str⟩
   | .scenarioStep => ⟨"the scenario's step, from 1", .int⟩
   | .stage => ⟨"the stage that asked the question it could not decide: prove or search", .enum Cli.Stage.ctorNames⟩
-  | .question => ⟨"the question left undecided. prove's, per input kind: bounds (does a step of the kind go past the bounds), target (does the step break the target) or responseBounds (does the step, tracking the response's waiting trigger, go past the bounds); search's, per target: reach (does a run of at most stepsAtMost inputs reach the behavior target) or break (does one break the fault target)", .enum (Cli.LineQuestion.ctorNames ++ Cli.SearchQuestion.ctorNames)⟩
+  | .question => ⟨"the question left undecided. prove's, per input kind: bounds (does a step of the kind go past the bounds), target (does the step break the target) or responseBounds (does the step, tracking the response's waiting trigger, go past the bounds); prove's, per behavior target: shows (does a step of some input kind show its out line); search's, per target: reach (does a run of at most stepsAtMost inputs reach the behavior target) or break (does one break the fault target)", .enum (Cli.LineQuestion.ctorNames ++ Cli.SearchQuestion.ctorNames)⟩
   | .step => ⟨"the input kind the question is about: a command or query, an answer to an external's request from a requester, an answer that matches no pending request, an event of a source, or a clock line, which may fire a machine's timer", stepShape⟩
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
   | .snapshot => ⟨"the snapshot file", .str⟩

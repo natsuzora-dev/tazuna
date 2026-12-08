@@ -41,7 +41,7 @@ So `explore` prints what `prove` prints and then its own lines, and `search` pri
 
 - settled: its lines end it. The target reads proved, the initial state breaks it, or no step shows a behavior target at any depth.
 - past the bounds: it holds, or no step shows it, only within the bounds.
-- open: a line has a counterexample or no answer, or `prove` asks nothing about it because the initial state breaks another invariant. An open behavior target reads `Prove.notUnreachable`.
+- open: a line has a counterexample or no answer, or `prove` asks nothing about it because the initial state breaks another invariant. An open behavior target reads `Prove.notUnreachable` where a step's question about it has a model or `prove` asks nothing about it, and an `Undecided` kind where a question has no answer.
 
 The target's kind and that state decide which stage ends it:
 
