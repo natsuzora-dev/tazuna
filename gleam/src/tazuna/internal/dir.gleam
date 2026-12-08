@@ -97,7 +97,9 @@ pub type System {
   Linux
 }
 
-/// The system, from Erlang's name of it, such as `darwin/aarch64`.
+/// The system, from Erlang's name of it, such as `darwin/aarch64`. The
+/// prefixes are Erlang's family names, not read from the toolchain file:
+/// a system no release ships, run with `TAZUNA_ENGINE`, still needs one.
 pub fn system() -> System {
   case system_name() {
     "darwin/" <> _ -> Macos

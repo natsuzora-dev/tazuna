@@ -105,12 +105,16 @@ system_name() ->
 
 %% This package's version, from the application file Gleam writes from gleam.toml.
 version() ->
-    case application:load(tazuna) of
+    Loaded = case application:load(tazuna) of
         ok -> ok;
-        {error, {already_loaded, tazuna}} -> ok
+        {error, {already_loaded, tazuna}} -> ok;
+        {error, Reason} -> {error, Reason}
     end,
-    {ok, Version} = application:get_key(tazuna, vsn),
-    unicode:characters_to_binary(Version).
+    case {Loaded, application:get_key(tazuna, vsn)} of
+        {ok, {ok, Version}} -> {ok, unicode:characters_to_binary(Version)};
+        {ok, undefined} -> {error, <<"the tazuna application file names no version">>};
+        {{error, Why}, _} -> {error, unicode:characters_to_binary(io_lib:format("~0p", [Why]))}
+    end.
 
 read_url(<<"file://", Path/binary>>) ->
     case file:read_file(Path) of

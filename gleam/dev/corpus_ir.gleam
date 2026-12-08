@@ -9,6 +9,7 @@ import gleam/list
 import gleam/string
 import simplifile
 import tazuna/internal/convert
+import tazuna/internal/engine
 import tazuna/internal/json.{type Json, Object, Str}
 import tazuna/internal/spec_source.{Source}
 
@@ -30,7 +31,8 @@ pub fn reading(
 
 fn write_ir(sources: List(spec_source.Source), root: String, path: String) {
   let assert Ok(program) = convert.convert(reading(sources), root)
-  let assert Ok(_) = simplifile.write(path, convert.ir_text(program))
+  let assert Ok(version) = engine.version()
+  let assert Ok(_) = simplifile.write(path, convert.ir_text(program, version))
   Nil
 }
 

@@ -18,8 +18,8 @@ import tazuna/internal/spec_source.{
   type Finding, type ModuleInfo, type Source, Finding, bail, finding,
 }
 
-pub fn ir_text(p: ir.Program) -> String {
-  json.canonical(ir.to_json(p))
+pub fn ir_text(p: ir.Program, version: String) -> String {
+  json.canonical(ir.to_json(p, version))
 }
 
 pub fn convert(

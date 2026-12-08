@@ -7,7 +7,8 @@
 # or z3 on PATH and no locale set, proving a spec must print the e2e case's lines, byte for byte, a rule name with a
 # character past ASCII included. A release whose engine is not the pinned one is refused and nothing is cached; with
 # the release gone, the cache is enough, and a cached z3 or engine changed after the fetch is refused. A TAZUNA_ENGINE
-# that is no engine of the package's version is refused. An engine that aborts in the middle of a line ends in one
+# that is no engine, or the engine of another version than the launcher's, is refused, and a launcher that cannot read its
+# own version says so. An engine that aborts in the middle of a line ends in one
 # Internal.engine line instead (not on Windows, which runs no shell script as a program). On Windows the user cache is
 # LOCALAPPDATA, and erl runs from its own directory, since a copy of erl.exe elsewhere finds no runtime.
 # Usage: test/fetch/check <engine>
@@ -125,6 +126,26 @@ if [ "$(cat "$work/exit")" != 3 ] ||
   cat "$work/out" "$work/err"
   exit 1
 fi
+launcher=$dev
+dev=$work/other-dev
+cp -R "$launcher" "$dev"
+sed 's/{vsn, "[^"]*"}/{vsn, "0.0.0"}/' "$launcher/erlang/tazuna/ebin/tazuna.app" >"$dev/erlang/tazuna/ebin/tazuna.app"
+prove "$work/user" TAZUNA_ENGINE="$(native "$engine")"
+if [ "$(cat "$work/exit")" != 3 ] ||
+  ! grep -q '^{"kind":"Usage.system","message":".* is not the tazuna-engine 0.0.0 this package runs: .*Engine.version.*"}$' "$work/out"; then
+  echo "fetch: this tree's engine was not refused by a launcher of another version:"
+  cat "$work/out" "$work/err"
+  exit 1
+fi
+rm "$dev/erlang/tazuna/ebin/tazuna.app"
+prove "$work/user"
+if [ "$(cat "$work/exit")" != 3 ] ||
+  ! grep -q '^{"kind":"Usage.system","message":"could not read this package.s version from its application file: .*"}$' "$work/out"; then
+  echo "fetch: a launcher with no application file did not say so:"
+  cat "$work/out" "$work/err"
+  exit 1
+fi
+dev=$launcher
 if [ "$platform" != win32-x64 ]; then
   cat >"$work/aborts" <<END
 #!/bin/sh

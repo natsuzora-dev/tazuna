@@ -4,7 +4,6 @@
 
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import tazuna/internal/engine
 import tazuna/internal/json.{type Json, Array, Object, Str}
 import tazuna/internal/names.{type Global}
 
@@ -220,9 +219,10 @@ pub fn references(e: Expr) -> List(#(Global, At)) {
   }
 }
 
-pub fn to_json(p: Program) -> Json {
+/// The IR of `p`, stamped with the launcher's `version`.
+pub fn to_json(p: Program, version: String) -> Json {
   Object([
-    #("tazuna", Str(engine.version())),
+    #("tazuna", Str(version)),
     #("root", name_json(p.root)),
     #(
       "sources",

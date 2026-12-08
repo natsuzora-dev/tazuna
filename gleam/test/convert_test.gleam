@@ -62,7 +62,7 @@ pub fn round_trip_catches_a_same_type_label_swap_test() {
 
 pub fn ir_json_escapes_control_characters_test() {
   let assert Ok(program) = convert.convert(reading(corpus()), "corpus/main")
-  let text = convert.ir_text(program)
+  let text = convert.ir_text(program, "0.0.0")
   assert !string.contains(text, "\t")
   assert string.contains(text, "tab\\u0009raw")
 }

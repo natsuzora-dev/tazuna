@@ -10,20 +10,20 @@ import tazuna/internal/engine_pin
 import tazuna/internal/protocol
 
 /// The engine to run: `TAZUNA_ENGINE`'s, or the one fetched for the
-/// platform. Either runs only if it is of this package's version, so an
-/// engine of another version never reads the IR.
-pub fn locate() -> Result(String, String) {
+/// platform. Either runs only if it is of this package's version, `version`,
+/// so an engine of another version never reads the IR.
+pub fn locate(version: String) -> Result(String, String) {
   use path <- result.try(case getenv("TAZUNA_ENGINE") {
     Ok(path) -> Ok(path)
-    Error(Nil) -> fetch(dir.system_name())
+    Error(Nil) -> fetch(dir.system_name(), version)
   })
-  check_version(path)
+  check_version(path, version)
 }
 
 /// `path` if, run with no arguments, it prints the `Engine.version` line of
-/// this package's version and exits 0.
-fn check_version(path: String) -> Result(String, String) {
-  let expected = protocol.engine_version_line(version())
+/// `version` and exits 0.
+fn check_version(path: String, version: String) -> Result(String, String) {
+  let expected = protocol.engine_version_line(version)
   use #(status, out) <- result.try(
     result.map_error(capture(path), fn(e) {
       "could not run " <> path <> ": " <> e
@@ -38,7 +38,7 @@ fn check_version(path: String) -> Result(String, String) {
   Error(
     path
     <> " is not the tazuna-engine "
-    <> version()
+    <> version
     <> " this package runs: with no arguments, it exited "
     <> int.to_string(status)
     <> " and printed "
@@ -50,8 +50,8 @@ fn check_version(path: String) -> Result(String, String) {
 }
 
 /// The engine of the platform the pin names for `system`, Erlang's name of
-/// the system the launcher runs on.
-fn fetch(system: String) -> Result(String, String) {
+/// the system the launcher runs on, from the release of `version`.
+fn fetch(system: String, version: String) -> Result(String, String) {
   let os = dir.system()
   case
     list.find(engine_pin.pins, fn(pin) { pin.system == system }),
@@ -60,7 +60,7 @@ fn fetch(system: String) -> Result(String, String) {
     Error(Nil), _ ->
       Error(
         "tazuna "
-        <> version()
+        <> version
         <> " has no engine for "
         <> system
         <> ", as Erlang names this system; set TAZUNA_ENGINE to the path of a tazuna-engine executable",
@@ -70,7 +70,7 @@ fn fetch(system: String) -> Result(String, String) {
         "there is no user cache directory to keep the engine in (HOME, or LOCALAPPDATA on Windows, is not set)",
       )
     Ok(pin), Ok(root) -> {
-      let place = [version(), pin.platform]
+      let place = [version, pin.platform]
       let exe = case os {
         dir.Windows -> ".exe"
         dir.Macos | dir.Linux -> ""
@@ -82,11 +82,15 @@ fn fetch(system: String) -> Result(String, String) {
       use _ <- result.try(case simplifile.is_file(dir.path(cache, z3)) {
         Ok(True) -> Ok(Nil)
         _ -> {
-          use bits <- result.try(download("z3-" <> pin.platform <> ".gz"))
+          use bits <- result.try(download(
+            version,
+            "z3-" <> pin.platform <> ".gz",
+          ))
           dir.write(cache, z3, bits, executable: True)
         }
       })
       install_engine(
+        version,
         cache,
         list.append(place, ["tazuna-engine" <> exe]),
         "tazuna-engine-" <> pin.platform <> ".gz",
@@ -114,6 +118,7 @@ fn cache_root(os: dir.System) -> Result(String, Nil) {
 /// keeps an engine the pin refuses, and one that changed after the fetch is
 /// refused, not run.
 fn install_engine(
+  version: String,
   cache: dir.Target,
   names: List(String),
   asset: String,
@@ -136,9 +141,9 @@ fn install_engine(
       Ok(path)
     }
     _ -> {
-      use bits <- result.try(download(asset))
+      use bits <- result.try(download(version, asset))
       use _ <- result.try(pinned(
-        url(asset) <> " unzips to an engine with",
+        url(version, asset) <> " unzips to an engine with",
         bits,
         sha256,
         "",
@@ -170,14 +175,14 @@ fn pinned(
   )
 }
 
-/// Where the release of this package's version serves `asset`.
-fn url(asset: String) -> String {
-  engine_pin.releases <> "/v" <> version() <> "/" <> asset
+/// Where the release of `version` serves `asset`.
+fn url(version: String, asset: String) -> String {
+  engine_pin.releases <> "/v" <> version <> "/" <> asset
 }
 
-/// The executable the release's gzipped `asset` unzips to.
-fn download(asset: String) -> Result(BitArray, String) {
-  let url = url(asset)
+/// The executable the release of `version`'s gzipped `asset` unzips to.
+fn download(version: String, asset: String) -> Result(BitArray, String) {
+  let url = url(version, asset)
   io.println_error("tazuna: fetching " <> url)
   use gz <- result.try(
     result.map_error(read_url(url), fn(e) {
@@ -194,12 +199,14 @@ fn getenv(name: String) -> Result(String, Nil)
 fn capture(path: String) -> Result(#(Int, String), String)
 
 /// This package's version, gleam.toml's, which the engine it runs must have.
-pub fn version() -> String {
-  application_version()
+pub fn version() -> Result(String, String) {
+  result.map_error(application_version(), fn(e) {
+    "could not read this package's version from its application file: " <> e
+  })
 }
 
 @external(erlang, "tazuna_launch_ffi", "version")
-fn application_version() -> String
+fn application_version() -> Result(String, String)
 
 @external(erlang, "tazuna_launch_ffi", "read_url")
 fn read_url(url: String) -> Result(BitArray, String)

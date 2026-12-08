@@ -22,24 +22,28 @@ pub fn main() -> Nil {
 /// A command that takes a root module is converted first; the engine owns
 /// every other command line, and its usage errors.
 fn run(args: List(String)) -> Int {
-  case args {
-    [command, root, ..] ->
-      case list.contains(protocol.root_commands, command) {
-        True -> check(args, root)
-        False -> run_engine(args)
+  case engine.version() {
+    Error(message) -> fail(kind.Usage(kind.System), message)
+    Ok(version) ->
+      case args {
+        [command, root, ..] ->
+          case list.contains(protocol.root_commands, command) {
+            True -> check(args, root, version)
+            False -> run_engine(args, version)
+          }
+        _ -> run_engine(args, version)
       }
-    _ -> run_engine(args)
   }
 }
 
-fn check(args: List(String), root: String) -> Int {
+fn check(args: List(String), root: String, version: String) -> Int {
   let path = "src/" <> root <> ".gleam"
   case simplifile.is_file(path) {
     // Gleam owns Gleam's rules, so the converter reads only a package that
     // builds; on a failure, Gleam's errors are the report.
     Ok(True) ->
       case gleam_build() {
-        Ok(0) -> convert_and_run(args, root)
+        Ok(0) -> convert_and_run(args, root, version)
         Ok(_) -> {
           let stop = kind.Build(kind.Failed)
           io.println(line(stop, []))
@@ -59,9 +63,12 @@ fn check(args: List(String), root: String) -> Int {
   }
 }
 
-fn convert_and_run(args: List(String), root: String) -> Int {
+fn convert_and_run(args: List(String), root: String, version: String) -> Int {
   case
-    guard(fn() { convert.convert(source, root) |> result.map(convert.ir_text) })
+    guard(fn() {
+      convert.convert(source, root)
+      |> result.map(convert.ir_text(_, version))
+    })
   {
     Error(reason) ->
       fail(kind.Internal(kind.Convert), "the converter crashed: " <> reason)
@@ -80,7 +87,10 @@ fn convert_and_run(args: List(String), root: String) -> Int {
         )
       {
         Ok(Nil) ->
-          run_engine(list.append(args, ["--ir", dir.path(dir.Build, names)]))
+          run_engine(
+            list.append(args, ["--ir", dir.path(dir.Build, names)]),
+            version,
+          )
         Error(message) -> fail(kind.Usage(kind.System), message)
       }
     }
@@ -94,9 +104,9 @@ fn source(module: String) -> Result(Source, Nil) {
   |> result.replace_error(Nil)
 }
 
-fn run_engine(args: List(String)) -> Int {
+fn run_engine(args: List(String), version: String) -> Int {
   let run = fn() {
-    use path <- result.map(engine.locate())
+    use path <- result.map(engine.locate(version))
     #(path, spawn(path, args))
   }
   case guard(run) {
