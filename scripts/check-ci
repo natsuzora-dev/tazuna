@@ -4,12 +4,15 @@ cd "$(dirname "$0")/.."
 engine=$PWD/lean/.lake/build/bin/tazuna-engine
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-# The samples job's and the platforms job's searches, by the scripts CI runs. Each builds its spec with Gleam itself,
-# whose typer refuses some programs the engine's converter reads, such as a rule lambda whose parameter only its
-# list's type fixes. The shop's implementation, which needs npm and a browser, runs in CI alone.
+# The samples job's searches, by the scripts CI runs. Each builds its spec with Gleam itself, whose typer refuses some
+# programs the engine's converter reads, such as a rule lambda whose parameter only its list's type fixes. The shop's
+# implementation, which needs npm and a browser, and the platforms job's search of the shop bench, which takes minutes,
+# run in CI alone; the bench's spec is still typed here.
 TAZUNA_ENGINE=$engine scripts/check-todo-sample "$out/todo"
 TAZUNA_ENGINE=$engine scripts/check-shop-sample "$out/shop"
-test/bench/search-answers shop "$engine" "$out/answers"
+test/spec-package "$out/bench" >/dev/null
+cp -R test/bench/shop/src "$out/bench/"
+(cd "$out/bench" && gleam build >/dev/null)
 # A user with only Gleam and Erlang gets the pinned engine and the same lines.
 test/fetch/check "$engine"
 # A line depends on the spec, model, --only, engine and Z3 build alone (pillar 1).
