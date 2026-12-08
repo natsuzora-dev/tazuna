@@ -32,7 +32,8 @@ for case in "$@"; do
     { printf 'compile-fail: %s failed otherwise than at line %s\n%s\n' "$name" "$line" "$out"; status=1; }
 done
 lean_dir=$(cd "$here/../../lean" && pwd)
-set -- "$here"/cases/*.lean
+# A case's module is named by its path below cases/, so cases/Lean/x.lean is the module Lean.x.
+set -- "$here"/cases/*.lean "$here"/cases/*/*.lean
 [ -f "$1" ] || { echo "compile-fail: cases/ holds no Lean case"; exit 1; }
 for case in "$@"; do
   name=$(basename "$case")
@@ -40,7 +41,7 @@ for case in "$@"; do
   mark=$(grep -n '^-- refused ' "$case")
   line=$((${mark%%:*} + 1))
   text=${mark#*:-- refused }
-  if out=$(cd "$lean_dir" && lake env lean "$case" 2>&1); then
+  if out=$(cd "$lean_dir" && lake env lean --root="$here/cases" "$case" 2>&1); then
     echo "compile-fail: $name compiled"; status=1; continue
   fi
   printf '%s\n' "$out" | grep -q "^$case:$line:[0-9]*: error" &&

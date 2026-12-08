@@ -3,8 +3,8 @@ import Lean
 import Std
 import Tazuna.Linter
 
-/-! The trusted base is Lean's kernel, compiler and library (the modules `Init`, `Std` and `Lean`), and nothing this
-package declares adds to it, whatever its name or namespace, private ones included. A module that imports an
+/-! The trusted base is Lean's kernel, compiler and library (the modules the toolchain's own library directory holds),
+and nothing this package declares adds to it, whatever its name or namespace, private ones included. A module that imports an
 executable's root runs these checks on it: `Tazuna.Axioms` for the engine, and `Trust/<root>.lean` for each developer
 tool. -/
 
@@ -64,16 +64,23 @@ def owner (code : Std.HashMap Name (Array (Name × IR.Decl))) (n : Name) : Optio
   | some #[o] => some o
   | _ => none
 
-/-- `m` is a module of Lean's toolchain. -/
-def toolchainModule (m : Name) : Bool := m.getRoot ∈ [`Init, `Std, `Lean]
+/-- The modules `env` imports that are Lean's toolchain: those whose `.olean` an import reads from the toolchain's own
+library directory. A module's name says nothing of where it comes from: a package may name one `Lean.Foo`, and the
+package builds it into a directory of its own. -/
+def toolchainModules (env : Environment) : IO NameSet := do
+  let lib := (← IO.FS.realPath (← getLibDir (← getBuildDir))).components
+  env.header.moduleNames.foldlM (init := {}) fun found m => do
+    let olean ← IO.FS.realPath (← findOLean m)
+    return if lib.isPrefixOf olean.components then found.insert m else found
 
 /-- `n` binds native code with `@[extern]` and may act on the world: compiled code acts on it only through these. The
 type of a native function is only a claim about its C code, so only the toolchain's are believed: one declared
 elsewhere may act whatever its type says, and a toolchain one acts when its type is an action, or when it runs
 compiled code it looks up by name (`lean_eval_const`, which `Lean.Environment.evalConst` calls), whatever that code
 does. -/
-def nativeAction (env : Environment) (code : Std.HashMap Name (Array (Name × IR.Decl))) (n : Name) : Bool :=
-  isExtern env n && (!(owner code n).any (toolchainModule ·.1) ||
+def nativeAction (env : Environment) (toolchain : NameSet) (code : Std.HashMap Name (Array (Name × IR.Decl)))
+    (n : Name) : Bool :=
+  isExtern env n && (!(owner code n).any (toolchain.contains ·.1) ||
     getExternNameFor env `c n == some "lean_eval_const" ||
     (env.find? n).any fun ci => [``IO, ``BaseIO, ``EIO].any ci.type.getForallBody.getAppFn.isConstOf)
 
@@ -92,10 +99,10 @@ def harmless : List Name :=
     ``BaseIO.mapTask, ``Runtime.markPersistent]
 
 /-- The toolchain declaration whose Lean `@[export]` gives each C name, so that an `@[extern]` binding that name runs it. -/
-def exporters (env : Environment) : Std.HashMap String Name := Id.run do
+def exporters (env : Environment) (toolchain : NameSet) : Std.HashMap String Name := Id.run do
   let mut found := {}
   for hi : i in [:env.header.moduleNames.size] do
-    if toolchainModule env.header.moduleNames[i] then
+    if toolchain.contains env.header.moduleNames[i] then
       for (n, e) in exportAttr.ext.getModuleEntries env i do
         if let .str _ c := e then found := found.insert c n
   return found
@@ -107,9 +114,9 @@ whatever its name, and an `@[extern]` whose C name a toolchain `@[export]` gives
 walk goes on through the `writers`' code, but no path goes through it, and each function outside them and the
 toolchain that the writers call is answered for, as each root outside the writers is. The paths are found backwards,
 so a cycle of calls costs nothing extra, and each path is a shortest one. -/
-def nativePaths (env : Environment) (code : Std.HashMap Name (Array (Name × IR.Decl))) (roots : List Name) :
-    List Name × NameMap (Name × List Name) := Id.run do
-  let exported := exporters env
+def nativePaths (env : Environment) (toolchain : NameSet) (code : Std.HashMap Name (Array (Name × IR.Decl)))
+    (roots : List Name) : List Name × NameMap (Name × List Name) := Id.run do
+  let exported := exporters env toolchain
   let module (n : Name) := (owner code n).map (·.1)
   let written (n : Name) := (module n).any writers.contains
   let mut calls : NameMap (Array Name) := {}
@@ -121,11 +128,11 @@ def nativePaths (env : Environment) (code : Std.HashMap Name (Array (Name × IR.
     todo := rest
     if calls.contains m then continue
     let mut next := #[]
-    if harmless.contains m && (module m).any toolchainModule then
+    if harmless.contains m && (module m).any toolchain.contains then
       pure ()
     else if let some e := (getExternNameFor env `c m).bind exported.get? then
       next := #[e]
-    else if nativeAction env code m then
+    else if nativeAction env toolchain code m then
       actions := m :: actions
     else if isExtern env m then
       pure ()
@@ -134,7 +141,7 @@ def nativePaths (env : Environment) (code : Std.HashMap Name (Array (Name × IR.
     else
       actions := m :: actions
     if written m then
-      answered := next.toList.filter (fun n => !written n && !(module n).any toolchainModule) ++ answered
+      answered := next.toList.filter (fun n => !written n && !(module n).any toolchain.contains) ++ answered
     calls := calls.insert m next
     todo := next.toList ++ todo
   let callers : NameMap (List Name) := calls.foldl (init := {}) fun acc m ns =>
@@ -186,7 +193,8 @@ elab_rules : command
   let done : Array Name := match done with
     | some d => d.map TSyntax.getId
     | none => #[]
-  let skipped (m : Name) := m.getRoot ∈ [`Init, `Std, `Lean] || done.any (·.isPrefixOf m)
+  let toolchain ← toolchainModules env
+  let skipped (m : Name) := toolchain.contains m || done.any (·.isPrefixOf m)
   let mut decls : Std.HashMap Name ConstantInfo := {}
   for (n, ci) in env.constants.map₁.toList do
     let some m := (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?) | continue
@@ -225,6 +233,7 @@ elab_rules : command
   | `(#check_tazuna_writes $[$root]?) => do
   let env ← getEnv
   let code := compiledCode env
+  let toolchain ← toolchainModules env
   let linked ← match root with
     | some r =>
       unless env.header.moduleNames.contains r.getId do throwError "this module does not import {r.getId}"
@@ -235,7 +244,7 @@ elab_rules : command
   let mut writing := #[]
   for (n, ds) in code do
     let ms := ds.map (·.1)
-    unless ms.any fun m => linked.contains m && !toolchainModule m do continue
+    unless ms.any fun m => linked.contains m && !toolchain.contains m do continue
     if ms.size > 1 then
       writing := writing.push m!"{n} is compiled in each of {ms.toList}, so its name says not which code runs"
       continue
@@ -245,7 +254,7 @@ elab_rules : command
         (d matches .fdecl .. && d.params.isEmpty) || isIOUnitInitFn env n then
       roots := n :: roots
     if let some f := getInitFnNameFor? env n then roots := f :: roots
-  let (answered, paths) := nativePaths env code roots
+  let (answered, paths) := nativePaths env toolchain code roots
   let mut named : NameSet := {}
   for n in compiled do
     if let some c := getExportNameFor? env n then
@@ -274,10 +283,11 @@ elab "#check_tazuna_links " root:ident : command => do
   let env ← getEnv
   unless env.header.moduleNames.contains root.getId do throwError "this module does not import {root.getId}"
   let linked := importClosure env root.getId
+  let toolchain ← toolchainModules env
   let mut bad : Array MessageData := #[]
   for (n, ci) in env.constants.toList do
     let some module := (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?) | continue
-    unless linked.contains module && !toolchain env n do continue
+    unless linked.contains module && !toolchain.contains module do continue
     if ci.isUnsafe then bad := bad.push m!"{n} is unsafe"
     if let some i := Compiler.getImplementedBy? env n then bad := bad.push m!"{n} is implemented by {i}"
     if isExtern env n then bad := bad.push m!"{n} is extern"
