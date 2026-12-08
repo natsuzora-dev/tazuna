@@ -95,10 +95,13 @@ where
 
 /-- Which z3 build answers, for the cache directory that keeps its answers apart from every other build's: the SHA-256
 of its executable. Only an official Z3 `z3Version` build of `z3Builds`, whose answers every platform checks, runs: any
-other z3 is refused before it is asked anything. No message names the z3's path, which is the machine's. -/
+other z3 is refused before it is asked anything. No message names the z3's path, which is the machine's; the refusal
+names the cache directory the way the guarantees do, so a user whose cached z3 changed knows what to delete. -/
 def Solver.digest (s : Solver) : IO String := do
   let refused : IO.Error := .userError s!"the z3 beside the engine is not an official Z3 {z3Version} build that tazuna \
-    is checked with: put the official Z3 {z3Version} build for this platform there"
+    is checked with: where tazuna fetched the engine, delete tazuna/<version>/<platform>/ in the user cache directory, \
+    which holds both, and the next run fetches them again; where TAZUNA_ENGINE names the engine, put the official Z3 \
+    {z3Version} build for this platform beside it"
   let binary ← try IO.FS.readBinFile s.path catch _ => throw refused
   let sha := Sha256.hex binary
   unless z3Builds.contains sha do throw refused

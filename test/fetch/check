@@ -107,7 +107,7 @@ expect "a run with the release gone"
 cp "$work/user/$cached/z3$exe" "$work/z3.kept"
 printf x >>"$work/user/$cached/z3$exe"
 prove "$work/user"
-if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message":"the z3 beside the engine is not an official .*"}$' "$work/out"; then
+if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message":"the z3 beside the engine is not an official .*: where tazuna fetched the engine, delete tazuna/<version>/<platform>/ .*"}$' "$work/out"; then
   echo "fetch: a cached z3 changed after the fetch was not refused:"
   cat "$work/out" "$work/err"
   exit 1
