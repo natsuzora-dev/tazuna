@@ -1,0 +1,19 @@
+#!/bin/sh
+# Fails where a copy of the toolchain file differs from it: the engine's lean/Tazuna/Toolchain.lean, which
+# scripts/toolchain writes, and the runner each workflow matrix names for a platform, since a matrix is YAML and cannot
+# read the file.
+# Usage: scripts/check-toolchain
+set -eu
+cd "$(dirname "$0")/.."
+fail() { echo "check-toolchain: $*"; exit 1; }
+scripts/toolchain lean | cmp -s - lean/Tazuna/Toolchain.lean ||
+  fail "lean/Tazuna/Toolchain.lean differs from the toolchain file. Run: scripts/toolchain lean >lean/Tazuna/Toolchain.lean"
+want=$(for p in $(scripts/toolchain platforms); do echo "$p $(scripts/toolchain platform "$p" | cut -d' ' -f1)"; done | sort)
+got=$(awk '$2 == "platform:" { p = $3 } $1 == "runner:" && p { print p, $2; p = "" }' .github/workflows/check.yml | sort)
+[ "$got" = "$want" ] || fail "the platforms job of .github/workflows/check.yml runs
+$got
+but the toolchain file names
+$want"
+want=$(echo "$want" | cut -d' ' -f2 | sort)
+got=$(sed -n 's/^ *runner: \[\(.*\)\]$/\1/p' .github/workflows/rehearsal.yml | tr -d ' ' | tr , '\n' | sort)
+[ "$got" = "$want" ] || fail "the rehearsal workflow runs on $(echo $got), but the toolchain file names $(echo $want)"

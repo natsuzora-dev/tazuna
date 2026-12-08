@@ -1,7 +1,7 @@
 import Tazuna.Smt.Sent
 import Tazuna.Smt.Confirm
 import Tazuna.Sha256
-import Tazuna.Version
+import Tazuna.Toolchain
 import Tazuna.Dir
 import Std.Sync.Semaphore
 
@@ -93,25 +93,16 @@ where
     finally
       s.running.modify (· - 1)
 
-/-- Which z3 build answers, for the cache directory that keeps its answers apart from every other build's: the
-SHA-256 of its executable and of the version it prints, which also tells apart builds that load their solver from a
-shared library. A z3 of another version than `z3Version` is refused, since the answers are promised for that one, and
-so is one that does not run or prints nothing by the safety net: the engine sent it nothing to hang on, so the z3 is
-what to replace. No message names the z3's path, which is the machine's. -/
+/-- Which z3 build answers, for the cache directory that keeps its answers apart from every other build's: the SHA-256
+of its executable. Only an official Z3 `z3Version` build of `z3Builds`, whose answers every platform checks, runs: any
+other z3 is refused before it is asked anything. No message names the z3's path, which is the machine's. -/
 def Solver.digest (s : Solver) : IO String := do
-  let unrunnable : IO.Error := .userError s!"the z3 beside the engine is not a program the engine can run: put the \
-    official Z3 {z3Version} build there as an executable file"
-  let binary ← try IO.FS.readBinFile s.path catch _ => throw unrunnable
-  let out ← try s.runNetted #["-version"] catch _ => throw unrunnable
-  let printed ← match out with
-    | some (0, .ok text) => pure text.trimAscii.toString
-    | some _ => throw unrunnable
-    | none => throw (.userError s!"the z3 beside the engine printed no version within the ten-minute safety net: put \
-      the official Z3 {z3Version} build there")
-  unless (printed.splitOn " ")[2]? == some z3Version do
-    throw (.userError s!"the z3 beside the engine prints \"{printed}\", but tazuna runs Z3 {z3Version}: put the \
-      official Z3 {z3Version} build there")
-  return Sha256.hex (frame [Sha256.hex binary, printed]).toUTF8
+  let refused : IO.Error := .userError s!"the z3 beside the engine is not an official Z3 {z3Version} build that tazuna \
+    is checked with: put the official Z3 {z3Version} build for this platform there"
+  let binary ← try IO.FS.readBinFile s.path catch _ => throw refused
+  let sha := Sha256.hex binary
+  unless z3Builds.contains sha do throw refused
+  return sha
 
 -- A model values every variable; one the answer does not name is outside its script (`Answer.parse` fails an answer
 -- that leaves out one the script asks for), so any value models it.

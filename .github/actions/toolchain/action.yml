@@ -1,15 +1,12 @@
 name: toolchain
-description: The pinned elan and the official z3 build on PATH, for any platform a release builds.
+description: The elan the toolchain file pins on PATH, for any platform a release ships; scripts/z3 puts z3 beside the engine.
 inputs:
   platform:
-    description: darwin-arm64, darwin-x64, linux-x64, linux-arm64 or win32-x64.
+    description: A platform the toolchain file names, such as linux-x64.
     required: true
 outputs:
-  z3-home:
-    description: The unzipped z3 build, holding bin/ and LICENSE.txt.
-    value: ${{ steps.install.outputs.z3-home }}
   floor:
-    description: The oldest system z3's build runs on, "glibc <version>" or "macOS <version>"; empty on Windows.
+    description: The oldest system the platform's z3 build runs on, "glibc <version>" or "macOS <version>"; empty on Windows.
     value: ${{ steps.install.outputs.floor }}
 runs:
   using: composite
@@ -19,41 +16,18 @@ runs:
       env:
         PLATFORM: ${{ inputs.platform }}
       run: |
-        elan_version=4.2.4
-        # The engine refuses a z3 of another version, so the version is the engine's own.
-        z3_version=$(sed -n 's/^def Tazuna.z3Version : String := "\(.*\)"$/\1/p' lean/Tazuna/Version.lean)
-        [ -n "$z3_version" ] || { echo "toolchain: lean/Tazuna/Version.lean names no z3Version"; exit 1; }
+        elan_version=$(scripts/toolchain elan)
+        # shellcheck disable=SC2046 # one word per field of the platform's line
+        set -- $(scripts/toolchain platform "$PLATFORM")
+        elan=$2 elan_sha256=$3 z3=$4
         exe=
-        case "$PLATFORM" in
-          darwin-arm64)
-            elan=aarch64-apple-darwin.tar.gz elan_sha256=7ad829861392c718dfebde3a83b5c8508df47be02af68894b094b0b3952616e5
-            z3=arm64-osx-13.3 z3_sha256=a4a878121e81dfc297d027dd0b51dc4f08feb4296d6ecace42bfbc87a29d6d58 ;;
-          darwin-x64)
-            elan=x86_64-apple-darwin.tar.gz elan_sha256=8a340b309d8ed2e96f930761fa223b3af57a38f5d253b53ac90293c9516f8cd4
-            z3=x64-osx-13.3 z3_sha256=79e93b0564b82bf2c1b355df130bab543b1ff88d597c985632770fea05f1b249 ;;
-          linux-x64)
-            elan=x86_64-unknown-linux-gnu.tar.gz elan_sha256=42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63
-            z3=x64-glibc-2.39 z3_sha256=b548bac48ef2452b4e09ea2945cf4b011d5f43fcf39e4799df268ee7e0769d85 ;;
-          linux-arm64)
-            elan=aarch64-unknown-linux-gnu.tar.gz elan_sha256=05febd124d84ebf994b2e7479922a5650b1e950c17ae3bd1ddd776b65bb72bf9
-            z3=arm64-glibc-2.38 z3_sha256=9e8f781f15a423ede5bd491b665966dbb607d9f9c4f9f9b502116f271d1b050f ;;
-          win32-x64)
-            elan=x86_64-pc-windows-msvc.zip elan_sha256=fad2e980a191c15884cc1d80d170ffc5fa84f3774541020145b66d1a644c6111
-            z3=x64-win z3_sha256=f16e991e1c883b0cee30c78eb445343e1a3f49c142aa7dead7d6c35f9cc44934 exe=.exe ;;
-          *) echo "toolchain: no pins for platform $PLATFORM"; exit 1 ;;
-        esac
-        pinned() {
-          sum=$(sha256sum "$2" | cut -d" " -f1)
-          [ "$sum" = "$1" ] || { echo "toolchain: $2 has SHA-256 $sum, pinned $1"; exit 1; }
-        }
+        [ "$PLATFORM" != win32-x64 ] || exe=.exe
         cd "$RUNNER_TEMP"
         curl -sSfL -o "elan-$elan" "https://github.com/leanprover/elan/releases/download/v$elan_version/elan-$elan"
-        pinned "$elan_sha256" "elan-$elan"
+        sum=$(sha256sum "elan-$elan" | cut -d" " -f1)
+        [ "$sum" = "$elan_sha256" ] || { echo "toolchain: elan-$elan has SHA-256 $sum, pinned $elan_sha256"; exit 1; }
         if [ -n "$exe" ]; then 7z x "elan-$elan" >/dev/null; else tar xzf "elan-$elan"; fi
         "./elan-init$exe" -y --default-toolchain none --no-modify-path
-        curl -sSfL -o z3.zip "https://github.com/Z3Prover/z3/releases/download/z3-$z3_version/z3-$z3_version-$z3.zip"
-        pinned "$z3_sha256" z3.zip
-        if [ -n "$exe" ]; then 7z x -oz3 z3.zip >/dev/null; else unzip -q z3.zip -d z3; fi
         # z3's build names the oldest system it runs on, and the engine is built for the same one, so each platform has
         # one floor.
         case $z3 in
@@ -61,6 +35,5 @@ runs:
           *-osx-*) floor="macOS ${z3##*-}" && echo "MACOSX_DEPLOYMENT_TARGET=${z3##*-}" >>"$GITHUB_ENV" ;;
           *) floor= ;;
         esac
-        home=$(cd z3/* && pwd)
-        if [ -n "$exe" ]; then cygpath -w "$HOME/.elan/bin"; cygpath -w "$home/bin"; else echo "$HOME/.elan/bin"; echo "$home/bin"; fi >>"$GITHUB_PATH"
-        { echo "z3-home=$home"; echo "floor=$floor"; }>>"$GITHUB_OUTPUT"
+        if [ -n "$exe" ]; then cygpath -w "$HOME/.elan/bin"; else echo "$HOME/.elan/bin"; fi >>"$GITHUB_PATH"
+        echo "floor=$floor" >>"$GITHUB_OUTPUT"

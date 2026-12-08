@@ -1,17 +1,16 @@
 #!/bin/sh
 # Prints the release's THIRD-PARTY-NOTICES.txt: what tazuna-engine-* and z3-* hold, and each part's license, from the
-# Lean toolchain of lean/lean-toolchain, the z3 on PATH and notices/. Fails when the engine's link line names a library
-# that has no part below, so a Lean upgrade that links something new cannot ship without its notice. The link line
-# differs per platform, so every platform runs it.
+# Lean toolchain of lean/lean-toolchain, the official z3 build scripts/z3 keeps, and notices/. Fails when the engine's
+# link line names a library that has no part below, so a Lean upgrade that links something new cannot ship without its
+# notice. The link line differs per platform, so every platform runs it.
 # Usage: scripts/notices
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 unix() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else echo "$1"; fi; }
 prefix=$(unix "$(cd "$root/lean" && lean --print-prefix)")
-z3=$(unix "$(command -v z3)")
-z3_home=$(dirname "$(dirname "$z3")")
+z3_home=$(unix "$("$root/scripts/z3")")
 lean_version=$(sed 's/.*://' "$root/lean/lean-toolchain")
-z3_version=$(z3 --version | sed -n 's/^Z3 version \([^ ]*\).*/\1/p')
+z3_version=$("$root/scripts/toolchain" z3)
 user=$(sed -n 's/^repository = .*user = "\([^"]*\)".*/\1/p' "$root/gleam/gleam.toml")
 repo=$(sed -n 's/^repository = .*repo = "\([^"]*\)".*/\1/p' "$root/gleam/gleam.toml")
 

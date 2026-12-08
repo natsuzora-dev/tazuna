@@ -6,7 +6,7 @@ import gleam/result
 import gleam/string
 import simplifile
 import tazuna/internal/dir
-import tazuna/internal/engine_pin.{type Asset}
+import tazuna/internal/engine_pin
 
 /// The platform the launcher runs on: its name, as the release's assets
 /// name it, such as `darwin-arm64`, and its operating system.
@@ -95,12 +95,22 @@ fn fetch(platform: Platform) -> Result(String, String) {
         Darwin | Xdg -> ""
       }
       let cache = dir.UserCache(root)
-      use _ <- result.try(install(
+      let z3 = list.append(place, ["z3" <> exe])
+      // The engine runs only a z3 whose SHA-256 it holds, so the launcher
+      // only fetches z3.
+      use _ <- result.try(case simplifile.is_file(dir.path(cache, z3)) {
+        Ok(True) -> Ok(Nil)
+        _ -> {
+          use bits <- result.try(download("z3-" <> platform.name <> ".gz"))
+          dir.write(cache, z3, bits, executable: True)
+        }
+      })
+      install_engine(
         cache,
-        list.append(place, ["z3" <> exe]),
-        pin.z3,
-      ))
-      install(cache, list.append(place, ["tazuna-engine" <> exe]), pin.engine)
+        list.append(place, ["tazuna-engine" <> exe]),
+        "tazuna-engine-" <> platform.name <> ".gz",
+        pin.engine_sha256,
+      )
     }
   }
 }
@@ -115,67 +125,78 @@ fn cache_root(os: Os) -> Result(String, Nil) {
   }
 }
 
-/// The executable at `dir/name`, fetched first if the cache does not hold
-/// it. Every run checks it against the pin, so a cached file that changed
-/// after the fetch is refused, not run.
-fn install(
+/// The engine at `names` in the cache, fetched from the release's `asset`
+/// first if the cache does not hold it. Its SHA-256 is checked against the
+/// pin on every run, and before a fetched engine is kept, so the cache never
+/// keeps an engine the pin refuses, and one that changed after the fetch is
+/// refused, not run.
+fn install_engine(
   cache: dir.Target,
   names: List(String),
-  asset: Asset,
+  asset: String,
+  sha256: String,
 ) -> Result(String, String) {
   let path = dir.path(cache, names)
-  use _ <- result.try(case simplifile.is_file(path) {
-    Ok(True) -> Ok(Nil)
-    _ -> fetch_asset(cache, names, asset)
-  })
-  use bits <- result.try(
-    result.map_error(simplifile.read_bits(path), fn(e) {
-      "could not read " <> path <> ": " <> simplifile.describe_error(e)
-    }),
-  )
-  let sha = sha256_hex(bits)
-  use <- bool.guard(
-    sha != asset.executable_sha256,
-    Error(
-      path
-      <> " has SHA-256 "
-      <> sha
-      <> ", not the "
-      <> asset.executable_sha256
-      <> " this package pins; delete it, and the next run fetches it again",
-    ),
-  )
-  Ok(path)
+  case simplifile.is_file(path) {
+    Ok(True) -> {
+      use bits <- result.try(
+        result.map_error(simplifile.read_bits(path), fn(e) {
+          "could not read " <> path <> ": " <> simplifile.describe_error(e)
+        }),
+      )
+      use _ <- result.try(pinned(
+        path <> " has",
+        bits,
+        sha256,
+        "; delete it, and the next run fetches it again",
+      ))
+      Ok(path)
+    }
+    _ -> {
+      use bits <- result.try(download(asset))
+      use _ <- result.try(pinned(
+        engine_pin.release <> "/" <> asset <> " unzips to an engine with",
+        bits,
+        sha256,
+        "",
+      ))
+      use _ <- result.try(dir.write(cache, names, bits, executable: True))
+      Ok(path)
+    }
+  }
 }
 
-fn fetch_asset(
-  cache: dir.Target,
-  names: List(String),
-  asset: Asset,
+/// `Ok` if `bits` have the SHA-256 `sha256`; else an error that starts with
+/// `what` and ends with `advice`.
+fn pinned(
+  what: String,
+  bits: BitArray,
+  sha256: String,
+  advice: String,
 ) -> Result(Nil, String) {
-  let url = engine_pin.release <> "/" <> asset.name
+  let sha = sha256_hex(bits)
+  use <- bool.guard(sha == sha256, Ok(Nil))
+  Error(
+    what
+    <> " SHA-256 "
+    <> sha
+    <> ", not the "
+    <> sha256
+    <> " this package pins"
+    <> advice,
+  )
+}
+
+/// The executable the release's gzipped `asset` unzips to.
+fn download(asset: String) -> Result(BitArray, String) {
+  let url = engine_pin.release <> "/" <> asset
   io.println_error("tazuna: fetching " <> url)
   use gz <- result.try(
     result.map_error(read_url(url), fn(e) {
       "could not download " <> url <> ": " <> e
     }),
   )
-  let sha = sha256_hex(gz)
-  use <- bool.guard(
-    sha != asset.sha256,
-    Error(
-      url
-      <> " has SHA-256 "
-      <> sha
-      <> ", not the "
-      <> asset.sha256
-      <> " this package pins",
-    ),
-  )
-  use bits <- result.try(
-    result.map_error(gunzip(gz), fn(e) { url <> " does not unzip: " <> e }),
-  )
-  dir.write(cache, names, bits, executable: True)
+  result.map_error(gunzip(gz), fn(e) { url <> " does not unzip: " <> e })
 }
 
 @external(erlang, "tazuna_launch_ffi", "getenv")

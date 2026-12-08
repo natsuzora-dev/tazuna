@@ -134,7 +134,7 @@ gleam run -m tazuna -- check my_spec
 ```
 
 On its first run, the launcher fetches the engine and z3 for your platform from the GitHub release of its version.
-On every run, it refuses a file whose SHA-256 differs from the one the package pins.
+On every run, the launcher refuses an engine whose SHA-256 differs from the one the package pins, and the engine refuses a z3 that is not one of the official builds it holds the SHA-256 of.
 `check` prints one line for the service:
 
 ```json
@@ -178,7 +178,7 @@ It does not check that what one service publishes matches what another service e
 The package version covers everything you write against or read from tazuna: the DSL, the commands and flags, the kinds of output line and their fields, the exit codes and the `--only` keys.
 Before 1.0, a minor version may break any of them, and a patch version breaks none.
 The launcher, the engine and the IR between them are one release: the launcher runs only an engine that prints its version, and the engine reads only an IR its launcher stamped with that version.
-The engine runs only the z3 beside it, of the Z3 version it was built for, and refuses another with a `Usage.system` line.
+The engine runs only the z3 beside it, and only an official build of the Z3 release it was checked with, whose SHA-256 it holds; it refuses any other with a `Usage.system` line.
 
 A trace has its own format number, the `trace` key of its header, because recorders and committed traces outlive a release.
 The number moves only when a trace in the format would read differently, so every trace an earlier release with the same number wrote or verified still verifies.

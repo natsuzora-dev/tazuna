@@ -88,7 +88,7 @@ A line about a service depends on that service, the externals it calls and its s
 It names a declared type without its module, adding `~` and a short digest of the type's content only where another type of the service has the same name, so moving a type to another module changes no line.
 
 No flag bounds a run's wall clock, since which targets finish in time would depend on the machine.
-A solver still running after ten minutes on one question ends the run in an `Internal.engine` line, and a z3 that has not printed its version by then ends it in a `Usage.system` line, so no run hangs and no verdict rests on wall time.
+A solver still running after ten minutes on one question ends the run in an `Internal.engine` line, so no run hangs and no verdict rests on wall time.
 
 ## What each stage adds
 
@@ -190,7 +190,7 @@ Everything between them is proved or checked.
 - SMT-LIB. Lean states the standard's meaning of each term, and you trust that Z3 implements it. Division by 0, a declared function, and a selector applied to another constructor are free in a model, as the standard leaves them. Strings hold code points up to U+2FFFF, the standard's string domain, and a spec's strings hold no other.
 - SHA-256, which the engine computes itself.
 - That nothing puts a symbolic link below a write target's root while a run writes there: tazuna checks each name of a path and then writes, in two steps.
-- The release. On every run, the launcher refuses an engine or z3 whose SHA-256 differs from the one the package pins, so you trust the release workflow that built and pinned them. You also trust that nothing changes the two files in the user cache directory between the launcher's check and the run. With `TAZUNA_ENGINE` set, you trust that engine instead, which the launcher runs only if it prints the package's version, and the z3 beside it, the only one the engine runs, and only if it prints the Z3 version the engine was built for.
+- The release. On every run, the launcher refuses an engine whose SHA-256 differs from the one the package pins, and the engine refuses a z3 whose SHA-256 is not that of an official build of its Z3 release, so you trust the release workflow, which publishes the engine and z3 the checks ran and pins them. You also trust that nothing changes the two files in the user cache directory between those checks and the run. With `TAZUNA_ENGINE` set, you trust that engine instead, which the launcher runs only if it prints the package's version; it still runs only an official z3 build beside it.
 
 ## Limits
 

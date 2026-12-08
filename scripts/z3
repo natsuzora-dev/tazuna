@@ -1,14 +1,41 @@
 #!/bin/sh
-# The engine runs only the z3 beside it, where the launcher puts the one it fetches. This puts the z3 on PATH beside
-# the engine lake builds: a link, or on Windows, whose native programs follow no shell link, a copy.
+# Puts this platform's official z3 build, the only z3 the engine runs, beside the engine lake builds, where the
+# launcher puts the one it fetches: a link, or on Windows, whose native programs follow no shell link, a copy. The
+# build comes from Z3's release once, checked against the toolchain file's SHA-256s, into the user cache. Prints the
+# directory that holds the build's z3 and its LICENSE.txt.
 # Usage: scripts/z3, after lake build.
 set -eu
 cd "$(dirname "$0")/.."
-z3=$(command -v z3) || { echo "scripts/z3: there is no z3 on PATH"; exit 1; }
-case $(uname -s) in
-  MINGW* | MSYS*)
-    [ -f "$z3" ] || z3=$z3.exe
-    cp -f "$z3" lean/.lake/build/bin/z3.exe
-    ;;
-  *) ln -sf "$z3" lean/.lake/build/bin/z3 ;;
-esac
+platform=$(scripts/toolchain host)
+version=$(scripts/toolchain z3)
+# shellcheck disable=SC2046 # one word per field of the platform's line
+set -- $(scripts/toolchain platform "$platform")
+build=z3-$version-$4
+zip_sha256=$5
+z3_sha256=$6
+exe=
+[ "$platform" != win32-x64 ] || exe=.exe
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+home=${XDG_CACHE_HOME:-$HOME/.cache}/tazuna-dev/$build
+if [ ! -f "$home/z3$exe" ] || [ "$(sha256 "$home/z3$exe")" != "$z3_sha256" ]; then
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  url=https://github.com/Z3Prover/z3/releases/download/z3-$version/$build.zip
+  curl -sSfL -o "$work/z3.zip" "$url"
+  sum=$(sha256 "$work/z3.zip")
+  [ "$sum" = "$zip_sha256" ] || { echo "scripts/z3: $url has SHA-256 $sum, not the toolchain file's $zip_sha256"; exit 1; }
+  if command -v unzip >/dev/null; then
+    unzip -q -j "$work/z3.zip" "$build/bin/z3$exe" "$build/LICENSE.txt" -d "$work/build"
+  else
+    7z e -o"$work/build" "$work/z3.zip" "$build/bin/z3$exe" "$build/LICENSE.txt" >/dev/null
+  fi
+  sum=$(sha256 "$work/build/z3$exe")
+  [ "$sum" = "$z3_sha256" ] || { echo "scripts/z3: $url holds a z3 with SHA-256 $sum, not the toolchain file's $z3_sha256"; exit 1; }
+  chmod +x "$work/build/z3$exe"
+  mkdir -p "$(dirname "$home")"
+  rm -rf "$home"
+  mv "$work/build" "$home"
+fi
+mkdir -p lean/.lake/build/bin
+if [ -n "$exe" ]; then cp -f "$home/z3$exe" "lean/.lake/build/bin/z3$exe"; else ln -sf "$home/z3" lean/.lake/build/bin/z3; fi
+echo "$home"

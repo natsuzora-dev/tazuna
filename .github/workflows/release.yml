@@ -1,12 +1,13 @@
 name: release
 
 # The owner pushes the tag v<version> of a commit whose gleam/gleam.toml has that version and whose changelog dates it.
-# This workflow runs the check workflow on that commit, builds the engine for each of the five platforms, takes the
-# official z3 build of the pinned version, and drafts the GitHub release with both gzipped, the third-party notices,
-# and the engine_pin.gleam that pins them. It drafts only if every platform's own answers passed on it: every e2e
-# golden, and the shop bench's search byte for byte with Linux's. A release has all five platforms or does not exist,
-# so the platforms the README lists are the ones every version runs on. It never moves a tag, never publishes the draft
-# and never publishes to Hex: the owner commits engine_pin.gleam, publishes the draft, then runs scripts/publish.
+# This workflow runs the check workflow on that commit, whose platforms job keeps, for each of the five platforms, the
+# engine and z3 its checks ran: every e2e golden, the launcher's fetch, and the shop bench's search byte for byte with
+# Linux's. It drafts the GitHub release with exactly those files gzipped, the third-party notices, and the
+# engine_pin.gleam that pins them, and builds nothing itself, so the release holds only what the checks ran. A release
+# has all five platforms or does not exist, so the platforms the README lists are the ones every version runs on. It
+# never moves a tag, never publishes the draft and never publishes to Hex: the owner commits engine_pin.gleam,
+# publishes the draft, then runs scripts/publish.
 
 on:
   push:
@@ -38,157 +39,8 @@ jobs:
           name: notes
           path: notes/
 
-  build:
-    needs: [check, contract]
-    strategy:
-      matrix:
-        include:
-          - platform: darwin-arm64
-            runner: macos-15
-          - platform: darwin-x64
-            runner: macos-15-intel
-          - platform: linux-x64
-            runner: ubuntu-24.04
-          - platform: linux-arm64
-            runner: ubuntu-24.04-arm
-          - platform: win32-x64
-            runner: windows-2025
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    defaults:
-      run:
-        shell: bash
-    env:
-      EXE: ${{ startsWith(matrix.platform, 'win32') && '.exe' || '' }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - id: toolchain
-        uses: ./.github/actions/toolchain
-        with:
-          platform: ${{ matrix.platform }}
-      - name: Build the engine
-        run: |
-          cd lean
-          lake build tazuna-engine
-          mkdir -p ../out
-          cp ".lake/build/bin/tazuna-engine$EXE" ../out/
-      - name: Take the official z3 build
-        env:
-          Z3_HOME: ${{ steps.toolchain.outputs.z3-home }}
-        run: cp "$Z3_HOME/bin/z3$EXE" out/
-      - name: Both run on the floor the README states
-        run: scripts/check-floor "${{ steps.toolchain.outputs.floor }}" "out/tazuna-engine$EXE" "out/z3$EXE"
-      - name: The notices cover every library the engine links
-        run: scripts/notices >out/THIRD-PARTY-NOTICES.txt
-      - name: Run both without the toolchain
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
-          if [ -n "$EXE" ]; then path=/c/Windows/System32; else path=/usr/bin:/bin; fi
-          line=$(env PATH="$path" "out/tazuna-engine$EXE")
-          [ "$line" = "{\"kind\":\"Engine.version\",\"version\":\"$version\"}" ] || { echo "the engine printed $line"; exit 1; }
-          env PATH="$path" "out/z3$EXE" --version
-      # test/fetch/check runs the launcher, so every platform's fetch path runs once before the owner publishes.
-      - id: gleam
-        run: echo "version=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)" >>"$GITHUB_OUTPUT"
-      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
-        with:
-          otp-version: "29"
-          gleam-version: ${{ steps.gleam.outputs.version }}
-      - name: The launcher fetches this engine
-        run: (cd gleam && gleam build) && test/fetch/check "$PWD/out/tazuna-engine$EXE"
-      - name: Gzip the assets
-        run: |
-          mkdir dist
-          gzip -9 -c "out/tazuna-engine$EXE" >"dist/tazuna-engine-${{ matrix.platform }}.gz"
-          gzip -9 -c "out/z3$EXE" >"dist/z3-${{ matrix.platform }}.gz"
-          if [ "${{ matrix.platform }}" = linux-x64 ]; then cp out/THIRD-PARTY-NOTICES.txt dist/; fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: assets-${{ matrix.platform }}
-          path: dist/
-
-  # linux-x64's answers are the reference: every other platform's must match them byte for byte.
-  linux-answers:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: assets-linux-x64
-          path: dist
-      - uses: ./.github/actions/setup
-      - run: cd gleam && gleam build
-      - name: The shop bench's search with the release's engine and z3
-        run: |
-          mkdir engine
-          gzip -dc dist/tazuna-engine-linux-x64.gz >engine/tazuna-engine
-          gzip -dc dist/z3-linux-x64.gz >engine/z3
-          chmod +x engine/tazuna-engine engine/z3
-          test/bench/search-answers shop "$PWD/engine/tazuna-engine" "$RUNNER_TEMP/linux-answers"
-      - name: Every e2e answer with the release's engine and z3
-        run: |
-          (cd lean && lake build kinds)
-          test/e2e/check "$PWD/lean/.lake/build/bin/kinds" "$PWD/engine/tazuna-engine" "$PWD/gleam/build/dev"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: linux-answers
-          path: ${{ runner.temp }}/linux-answers/
-
-  answers:
-    needs: [build, linux-answers]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: darwin-arm64
-            runner: macos-15
-          - platform: darwin-x64
-            runner: macos-15-intel
-          - platform: linux-arm64
-            runner: ubuntu-24.04-arm
-          - platform: win32-x64
-            runner: windows-2025
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-    env:
-      EXE: ${{ startsWith(matrix.platform, 'win32') && '.exe' || '' }}
-    steps:
-      # The goldens are compared byte for byte, so the checkout must not convert line ends to CRLF.
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: assets-${{ matrix.platform }}
-          path: dist
-      - uses: ./.github/actions/setup
-      - run: cd gleam && gleam build
-      - name: Unpack the release's engine and z3
-        run: |
-          mkdir engine
-          gzip -dc "dist/tazuna-engine-${{ matrix.platform }}.gz" >"engine/tazuna-engine$EXE"
-          gzip -dc "dist/z3-${{ matrix.platform }}.gz" >"engine/z3$EXE"
-          chmod +x "engine/tazuna-engine$EXE" "engine/z3$EXE"
-          engine="$PWD/engine/tazuna-engine$EXE"
-          if [ -n "$EXE" ]; then engine=$(cygpath -m "$engine"); fi
-          echo "ENGINE=$engine" >>"$GITHUB_ENV"
-      - name: Every e2e answer with the release's engine and z3
-        run: |
-          (cd lean && lake build kinds)
-          test/e2e/check "$PWD/lean/.lake/build/bin/kinds$EXE" "$ENGINE" "$PWD/gleam/build/dev"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: linux-answers
-          path: ${{ runner.temp }}/linux-answers
-      - name: The shop bench's search, byte for byte with Linux
-        run: test/bench/search-answers shop "$ENGINE" "$RUNNER_TEMP/answers" --against "$RUNNER_TEMP/linux-answers"
-
   release:
-    needs: [contract, build, linux-answers, answers]
+    needs: [check, contract]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -198,7 +50,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
-          pattern: assets-*
+          pattern: checked-*
           merge-multiple: true
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -207,7 +59,8 @@ jobs:
       - name: Write the pin
         run: |
           scripts/engine-pin "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" dist >dist/engine_pin.gleam
-          [ "$(grep -c '^  Pin($' dist/engine_pin.gleam)" = 5 ] || { echo "The pin does not name all five platforms."; exit 1; }
+          [ "$(grep -c '^  Pin($' dist/engine_pin.gleam)" = "$(scripts/toolchain platforms | wc -l)" ] ||
+            { echo "The pin does not name every platform of the toolchain file."; exit 1; }
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}

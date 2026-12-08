@@ -1,6 +1,6 @@
 #!/bin/sh
 # scripts/publish runs it before `gleam publish`: fails unless the committed engine pin is the one the published release backs. The pin
-# must name the release of gleam.toml's version and all five platforms, and every SHA-256 must be that of the asset the
+# must name the release of gleam.toml's version and every platform of the toolchain file, and each SHA-256 that of the asset the
 # release serves: the assets are downloaded and pinned again by scripts/engine-pin, and the two files must match byte
 # for byte. A pin that is empty, stale or partial passes scripts/check, and would fail every user's first run.
 # Usage: scripts/check-pin
@@ -14,10 +14,10 @@ repo=$(sed -n 's/^repository = .*repo = "\([^"]*\)".*/\1/p' "$toml")
 release=https://github.com/$user/$repo/releases/download/v$version
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-for platform in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64; do
+for platform in $(scripts/toolchain platforms); do
   for asset in "tazuna-engine-$platform.gz" "z3-$platform.gz"; do
     curl -fsSL -o "$work/$asset" "$release/$asset" ||
-      { echo "check-pin: $release/$asset does not download. Is the release v$version published with all five platforms?"; exit 1; }
+      { echo "check-pin: $release/$asset does not download. Is the release v$version published with every platform?"; exit 1; }
   done
 done
 scripts/engine-pin "$release" "$work" >"$work/engine_pin.gleam"
@@ -26,4 +26,4 @@ if ! cmp -s "$work/engine_pin.gleam" "$pin"; then
   diff "$pin" "$work/engine_pin.gleam" || true
   exit 1
 fi
-echo "check-pin: $pin pins the five platforms of $release"
+echo "check-pin: $pin pins every platform of $release"

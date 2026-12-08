@@ -1,29 +1,38 @@
 name: setup
-description: Gleam, elan and z3 on PATH for a job, on any platform a release builds, that builds and runs tazuna.
+description: Gleam and elan on PATH for a job, on any platform a release ships, that builds and runs tazuna.
 inputs:
-  otp-version:
-    description: The Erlang/OTP release, by default the newest; the floor the README states is tested apart.
-    default: "29"
+  otp:
+    description: The toolchain file's floor or newest Erlang/OTP release, by default the newest.
+    default: newest
   gleam-version:
     description: The Gleam release, by default the floor gleam/gleam.toml requires.
     default: ""
 outputs:
   floor:
-    description: The toolchain's floor, the oldest system z3's build runs on.
+    description: The platform's floor, the oldest system its z3 build runs on.
     value: ${{ steps.toolchain.outputs.floor }}
 runs:
   using: composite
   steps:
-    - id: gleam
+    - id: versions
       shell: bash
+      env:
+        OTP: ${{ inputs.otp }}
       run: |
         version=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' gleam/gleam.toml)
         [ -n "$version" ] || { echo "setup: gleam/gleam.toml's gleam requirement names no version"; exit 1; }
         echo "version=$version" >>"$GITHUB_OUTPUT"
+        # shellcheck disable=SC2046 # the floor and the newest
+        set -- $(scripts/toolchain otp)
+        case "$OTP" in
+          floor) echo "otp=$1" >>"$GITHUB_OUTPUT" ;;
+          newest) echo "otp=$2" >>"$GITHUB_OUTPUT" ;;
+          *) echo "setup: otp is $OTP, not floor or newest"; exit 1 ;;
+        esac
     - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
       with:
-        otp-version: ${{ inputs.otp-version }}
-        gleam-version: ${{ inputs.gleam-version || steps.gleam.outputs.version }}
+        otp-version: ${{ steps.versions.outputs.otp }}
+        gleam-version: ${{ inputs.gleam-version || steps.versions.outputs.version }}
     - id: toolchain
       uses: ./.github/actions/toolchain
       with:

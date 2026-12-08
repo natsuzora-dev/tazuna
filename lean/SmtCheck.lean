@@ -603,35 +603,37 @@ def checks : List (Solver → IO Bool) :=
   [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck,
    fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck, fun _ => scratchCheck, fun _ => writeCheck]
 
-/-- The answers are promised for one Z3 release, so a z3 that prints another version is never run. -/
-def versionCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
+/-- The answers are checked for the official builds of one Z3 release, so another z3 is never run, here one that
+prints that release's version. -/
+def otherBuildCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
   let path := dir / "z3"
-  IO.FS.writeFile path "#!/bin/sh\necho 'Z3 version 0.0.1 - 64 bit'\n"
+  IO.FS.writeFile path s!"#!/bin/sh\necho 'Z3 version {z3Version} - 64 bit'\n"
   IO.setAccessRights path { user := { read := true, write := true, execution := true } }
   match ← ({ solver with path := path.toString } : Solver).digest.toBaseIO with
-  | .ok _ => IO.println "smt-check: a z3 that prints version 0.0.1 was accepted"; return false
+  | .ok _ => IO.println "smt-check: a z3 that is no official build was accepted"; return false
   | .error e =>
-    if (toString e).contains s!"tazuna runs Z3 {z3Version}" then return true
-    IO.println s!"smt-check: another z3 version was refused without naming {z3Version}: {e}"
+    if (toString e).contains s!"not an official Z3 {z3Version} build" then return true
+    IO.println s!"smt-check: a z3 that is no official build was refused without saying so: {e}"
     return false
 
-/-- A z3 that hangs when asked its version ends the run at the safety net, as a hung question does; the net is
-shortened here, since a test cannot wait ten minutes. -/
-def hangCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
+/-- A z3 that hangs on a question ends the run at the safety net; the net is shortened here, since a test cannot wait
+ten minutes. A solver of its own, since the net stops every later question of the solver it trips. -/
+def hangCheck : IO Bool := IO.FS.withTempDir fun dir => do
   let path := dir / "z3"
   IO.FS.writeFile path "#!/bin/sh\nexec sleep 600\n"
   IO.setAccessRights path { user := { read := true, write := true, execution := true } }
-  match ← ({ solver with path := path.toString, timeoutMs := 200 } : Solver).digest.toBaseIO with
-  | .ok _ => IO.println "smt-check: a z3 that hangs on -version was accepted"; return false
+  let hung ← Solver.new path.toString (← IO.mkRef {})
+  match ← ({ hung with timeoutMs := 200 } : Solver).runText "(check-sat)" |>.toBaseIO with
+  | .ok _ => IO.println "smt-check: a z3 that hangs on a question answered"; return false
   | .error e =>
     if (toString e).contains "safety net" then return true
-    IO.println s!"smt-check: a z3 that hangs on -version was refused without naming the safety net: {e}"
+    IO.println s!"smt-check: a z3 that hangs on a question stopped without naming the safety net: {e}"
     return false
 
 def check (z3 : String) : IO Bool := do
   let solver ← Solver.new z3 (← IO.mkRef {})
   let _ ← solver.digest
-  let mut ok := (← versionCheck solver) && (← hangCheck solver)
+  let mut ok := (← otherBuildCheck solver) && (← hangCheck)
   for c in checks do
     unless ← c solver do ok := false
   let some reshared ← reshareCheck 40 | IO.Process.exit 1

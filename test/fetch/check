@@ -1,14 +1,14 @@
 #!/bin/sh
 # A user needs only Gleam and Erlang: the launcher builds the spec's package with gleam, fetches the engine and z3 from
-# the release its package pins, checks them, keeps them in the user cache directory, and runs the engine, which finds z3
-# beside it. The release here is a directory of this tree's engine and the z3 on PATH, gzipped as the release workflow
-# does, pinned by the same scripts/engine-pin into a copy of the Gleam package: the launcher's code is the released one,
-# only the URL differs. With no Lean, lake or z3 on PATH and no locale set, proving a spec must print the e2e case's
-# lines, byte for byte, a rule name with a character past ASCII included. A release whose engine is not the pinned one
-# is refused and nothing is cached; with the release gone, the cache is enough, and a cached z3 or engine changed after
-# the fetch is refused. A TAZUNA_ENGINE that is no engine of the package's version is refused. An engine that aborts
-# in the middle of a line ends in one Internal.engine line instead (not on Windows, which runs no shell script as a
-# program). On Windows the user cache is
+# the release its package pins, keeps them in the user cache directory, and runs the engine, which runs only the z3
+# beside it and only if it is an official build the engine holds the SHA-256 of. The release here is a directory of
+# this tree's engine and the z3 beside it, gzipped as the release workflow does, pinned by the same scripts/engine-pin
+# into a copy of the Gleam package: the launcher's code is the released one, only the URL differs. With no Lean, lake
+# or z3 on PATH and no locale set, proving a spec must print the e2e case's lines, byte for byte, a rule name with a
+# character past ASCII included. A release whose engine is not the pinned one is refused and nothing is cached; with
+# the release gone, the cache is enough, and a cached z3 or engine changed after the fetch is refused. A TAZUNA_ENGINE
+# that is no engine of the package's version is refused. An engine that aborts in the middle of a line ends in one
+# Internal.engine line instead (not on Windows, which runs no shell script as a program). On Windows the user cache is
 # LOCALAPPDATA, and erl runs from its own directory, since a copy of erl.exe elsewhere finds no runtime.
 # Usage: test/fetch/check <engine>
 set -eu
@@ -17,21 +17,14 @@ root=$(cd "$here/../.." && pwd)
 engine=$1
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-case $(uname -s)-$(uname -m) in
-  Darwin-arm64) platform=darwin-arm64 ;;
-  Darwin-x86_64) platform=darwin-x64 ;;
-  Linux-aarch64) platform=linux-arm64 ;;
-  Linux-x86_64) platform=linux-x64 ;;
-  MINGW*-x86_64 | MSYS*-x86_64) platform=win32-x64 ;;
-  *) echo "fetch: no platform name for $(uname -s)-$(uname -m)"; exit 1 ;;
-esac
+platform=$("$root/scripts/toolchain" host)
 # A path as the launcher, a native program, reads it.
 native() { if [ "$platform" = win32-x64 ]; then cygpath -m "$1"; else echo "$1"; fi; }
 
 mkdir "$work/release" "$work/bin"
 gzip -1 -c "$engine" >"$work/release/tazuna-engine-$platform.gz"
-z3=$(command -v z3)
-[ -f "$z3" ] || z3=$z3.exe
+z3=$(dirname "$engine")/z3
+[ "$platform" != win32-x64 ] || z3=$z3.exe
 gzip -1 -c "$z3" >"$work/release/z3-$platform.gz"
 mkdir "$work/package"
 cp -R "$root/gleam/gleam.toml" "$root/gleam/manifest.toml" "$root/gleam/src" "$work/package/"
@@ -114,7 +107,7 @@ expect "a run with the release gone"
 cp "$work/user/$cached/z3$exe" "$work/z3.kept"
 printf x >>"$work/user/$cached/z3$exe"
 prove "$work/user"
-if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message":".*z3[.exe]* has SHA-256 .*"}$' "$work/out"; then
+if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message":"the z3 beside the engine is not an official .*"}$' "$work/out"; then
   echo "fetch: a cached z3 changed after the fetch was not refused:"
   cat "$work/out" "$work/err"
   exit 1

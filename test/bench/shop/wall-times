@@ -1,4 +1,4 @@
-# The shop bench's reference wall times in seconds, for an Apple M2 laptop, z3 on PATH, --jobs 4 and an empty cache.
+# The shop bench's reference wall times in seconds, for an Apple M2 laptop, the official z3 build, --jobs 4 and an empty cache.
 # test/bench/performance-budget prints each beside its stage's wall time and never fails on one, as wall time differs
 # by machine. What fails a run is the budgets on the spec's model.
 check.seconds 5
