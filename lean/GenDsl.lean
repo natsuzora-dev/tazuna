@@ -259,17 +259,24 @@ def between (marker body doc : String) : String :=
 def tracesDoc : String → String :=
   between "line kinds" ("| Kind | Other keys |\n| --- | --- |\n" ++ String.join (lineSamples.map lineRow))
 
-/-- One row per `next`, listing the kinds that share it in `Kind.all`'s order. -/
-def skillDoc : String → String :=
-  let nexts := (Tazuna.Kind.all.map (·.info.next)).eraseDups
-  between "next per kind" ("| Kind | Next |\n| --- | --- |\n" ++ String.join (nexts.map fun n =>
-    let kinds := (Tazuna.Kind.all.filter (·.info.next == n)).map (s!"`{·.name}`")
-    s!"| {", ".intercalate kinds} | {n} |\n"))
+def unitsText (us : List LineUnit) : String := ", ".intercalate (us.map (s!"`{·.ctorName}`"))
 
-/-- One row per exit a kind gives, by its code. -/
-def guaranteesDoc : String → String :=
-  between "exit codes" ("| Code | Meaning |\n| --- | --- |\n" ++ String.join
+/-- One row per `next` and `unit`, listing the kinds that share both in `Kind.all`'s order. -/
+def skillDoc : String → String :=
+  let rows := (Tazuna.Kind.all.map fun k => (k.info.next, k.info.units)).eraseDups
+  between "next per kind" ("| Kind | About | Next |\n| --- | --- | --- |\n" ++ String.join (rows.map fun (n, us) =>
+    let kinds := (Tazuna.Kind.all.filter fun k => k.info.next == n && k.info.units == us).map (s!"`{·.name}`")
+    s!"| {", ".intercalate kinds} | {unitsText us} | {n} |\n"))
+
+/-- One row per exit a kind gives, by its code, and one row per unit with the kinds printed about it. -/
+def guaranteesDoc (doc : String) : String :=
+  let exits := between "exit codes" ("| Code | Meaning |\n| --- | --- |\n" ++ String.join
     (((Kind.all.map (·.info.exit)).eraseDups.mergeSort (·.code ≤ ·.code)).map fun e => s!"| {e.code} | {e.meaning} |\n"))
+  let units := between "line units" ("| `unit` | A line is about | Kinds |\n| --- | --- | --- |\n" ++ String.join
+    (LineUnit.all.map fun u =>
+      let kinds := (Kind.all.filter (·.info.units.contains u)).map (s!"`{·.name}`")
+      s!"| `{u.ctorName}` | {u.about} | {", ".intercalate kinds} |\n"))
+  units (exits doc)
 
 /-- Every kind's line as `explain` prints it. With the usage line, the DSL modules and the trace table, it is the text
 `scripts/check-release` compares with the last release. -/

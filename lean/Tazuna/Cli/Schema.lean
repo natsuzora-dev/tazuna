@@ -81,6 +81,48 @@ ctor_names SearchQuestion
 
 end Cli
 
+/-- What one line is about. The lines of one run about one thing carry the same fields that name it. -/
+inductive LineUnit where
+  | run
+  | specPlace
+  | service
+  | target
+  | targetInputKind
+  | serviceInputKind
+  | scenario
+  | traceFile
+  | kind
+deriving DecidableEq
+
+enum_list LineUnit
+
+ctor_names LineUnit
+
+/-- What a line about the unit is about, and the fields that name it. -/
+def LineUnit.about : LineUnit → String
+  | .run => "the run as a whole, which no field names"
+  | .specPlace => "a place in the spec: a module's `file`, with `line` and `col` where the line has them, or what \
+      `message` or `where` names"
+  | .service => "one service, `service`"
+  | .target => "one target of a service, `service` and `target`"
+  | .targetInputKind => "one target at one input kind's step, `service`, `target` and `inputKind`, or at the initial \
+      state, which no input kind names"
+  | .serviceInputKind => "one input kind's step of a service, `service` and `inputKind`, where the question is whether \
+      the step goes past the bounds"
+  | .scenario => "one scenario of a service, `service` and `scenario`"
+  | .traceFile => "one trace file, `trace`"
+  | .kind => "one kind of line, `explained`"
+
+/-- The fields every line about the unit carries where its kind can, which `KindInfo`'s slots must hold. -/
+def LineUnit.keys : LineUnit → List LineField
+  | .run | .specPlace => []
+  | .service => [.service]
+  | .target | .targetInputKind => [.service, .target]
+  | .serviceInputKind => [.service, .inputKind]
+  | .scenario => [.service, .scenario]
+  | .traceFile => [.trace]
+  | .kind => [.explained]
+
 ctor_tags Trace.LineError
 ctor_tags Trace.Unread
 ctor_tags Trace.BadStep
@@ -368,6 +410,8 @@ def LineField.spec : LineField → FieldSpec
   | .actual => ⟨"the trace lines, as text, the run or the trace has there: for test, the run's line, none where the run has no line there", .list .str⟩
   | .gap => ⟨"why Lean did not take a solver model: Lean cannot read the model, or its evaluation rejects the state and input or the run the model decodes to", .str⟩
   | .explained => ⟨"the kind explained", .enum kindNames⟩
+  | .unit => ⟨"what one line of the kind is about, each thing the engine or the launcher prints it about: " ++
+      ", ".intercalate (LineUnit.all.map fun u => s!"{u.ctorName} ({u.about})"), .list (.enum LineUnit.ctorNames)⟩
   | .means => ⟨"what a line of the kind says happened, in a sentence or two", .str⟩
   | .next => ⟨"what to do on a line of the kind", .str⟩
   | .contract => ⟨"exactly what a line of the kind claims", .str⟩

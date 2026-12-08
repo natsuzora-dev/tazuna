@@ -107,7 +107,7 @@ def explainFields (k : Kind) : List (LineField × Json) :=
             let tags := (backed.filter (·.2 == b)).flatMap fun (t, _) => (targetArmsOf t).map (·.1)
             LineField.object ((.verdict, Json.str v.kind.name) ::
               (.targetTags, Json.arr (tags.map Json.str).toArray) :: basisFields b))).toArray)]
-  [(.explained, Json.str k.name), (.means, Json.str e.means), (.next, Json.str e.next),
+  [(.explained, Json.str k.name), (.unit, Json.arr (e.units.map (Json.str ·.ctorName)).toArray), (.means, Json.str e.means), (.next, Json.str e.next),
     (.contract, Json.str e.contract), (.exit, Json.num e.exit.code.toNat),
     (.basis, LineField.object basis), (.fields, slotsJson e.slots)]
 

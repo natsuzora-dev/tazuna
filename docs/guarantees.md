@@ -23,6 +23,25 @@ This page does not repeat it.
 | 4 | internal: tazuna has a bug. A spec that reaches it has found one: report it. |
 <!-- gen-dsl: end -->
 
+## Each line is about one thing
+
+`explain <kind>` gives in `unit` what a line of the kind is about, and the lines of one run about one thing carry the same fields that name it.
+A kind printed about two kinds of thing lists both, such as a fault from a `test` scenario and from a `verify` trace.
+
+<!-- gen-dsl: line units -->
+| `unit` | A line is about | Kinds |
+| --- | --- | --- |
+| `run` | the run as a whole, which no field names | `Internal.convert`, `Internal.engine`, `Usage.arguments`, `Usage.system`, `Build.failed`, `Engine.version`, `Budget.within`, `Budget.over` |
+| `specPlace` | a place in the spec: a module's `file`, with `line` and `col` where the line has them, or what `message` or `where` names | `Internal.invalidIr`, `Internal.convert`, `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.shadowedImport`, `Restricted.mixedReference`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.constructorValue`, `Restricted.annotationNeeded`, `Restricted.rootSpec`, `Illegal.wireName`, `Illegal.owner`, `Illegal.unknownSource`, `Illegal.bounds`, `Illegal.wireType`, `Illegal.stateType`, `Illegal.minimum`, `Illegal.scenario`, `Illegal.rejection`, `Illegal.machineKey`, `Illegal.unknownHandle`, `Illegal.handleName`, `Illegal.tableKey`, `Illegal.response`, `Illegal.ruleName`, `Illegal.tagLabel`, `Illegal.caseName`, `Illegal.initialInstances`, `Illegal.outsideIdName`, `Illegal.freshName`, `Illegal.model` |
+| `service` | one service, `service` | `Check.passed`, `Explore.coverage` |
+| `target` | one target of a service, `service` and `target` | `Prove.unasked`, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Prove.notUnreachable`, `Search.reached`, `Search.unreached`, `Search.violated`, `Search.notViolated`, `Explore.reached`, `Explore.unreached`, `Explore.violated`, `Explore.notViolated`, `Explore.pairReached`, `Explore.pairUnreached`, `Explore.inconclusive`, `Undecided.unknown`, `Undecided.unreadModel`, `Target.final` |
+| `targetInputKind` | one target at one input kind's step, `service`, `target` and `inputKind`, or at the initial state, which no input kind names | `Prove.proved`, `Prove.withinBounds`, `Prove.violated`, `Prove.notViolated`, `Prove.unproved`, `Undecided.unknown`, `Undecided.unreadModel` |
+| `serviceInputKind` | one input kind's step of a service, `service` and `inputKind`, where the question is whether the step goes past the bounds | `Undecided.unknown`, `Undecided.unreadModel` |
+| `scenario` | one scenario of a service, `service` and `scenario` | `Fault.invariant`, `Fault.ensures`, `Fault.cascadeLimit`, `Fault.invalidEffect`, `Test.passed`, `Test.changed`, `Test.written`, `Test.badStep` |
+| `traceFile` | one trace file, `trace` | `Fault.invariant`, `Fault.ensures`, `Fault.cascadeLimit`, `Fault.invalidEffect`, `Verify.passed`, `Verify.differs`, `Trace.invalid`, `Undecided.tryLimit` |
+| `kind` | one kind of line, `explained` | `Explain.kind` |
+<!-- gen-dsl: end -->
+
 ## Three stages answer one question per target
 
 Every target asks whether a run from the initial state reaches it.
