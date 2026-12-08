@@ -32,7 +32,9 @@ structure Solver where
   /-- Held while a z3 starts. On Windows, Lean's runtime starts a process with every inheritable handle of the engine,
   and the write end of a z3's output pipe stays inheritable until its own start returns; a z3 started in between
   would hold it, so that output would end only when both exited and a quick question could run past the safety net.
-  macOS marks a pipe close-on-exec only after making it, the same window. -/
+  macOS marks a pipe close-on-exec only after making it, the same window. It is one per process because the engine
+  makes one Solver per run (`startRun`), whose copies share it; a global would be an initializer, which
+  `#check_tazuna_links` refuses as code no proof sees. -/
   starting : Std.Mutex Unit
 
 def Solver.new (path : String) (tally : IO.Ref Tally) : IO Solver :=
