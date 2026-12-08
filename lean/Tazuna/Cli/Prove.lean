@@ -621,12 +621,6 @@ where
     return [← targetField v t, (.only, Json.str (lineKey g.service t (some g.kind.text)))]
   assumes (t : Target) : LineField × Json := assumesField (lineAssumes firing unproved t)
 
-inductive Route where
-  | prove
-  | explore
-  | search
-deriving DecidableEq
-
 /-- Whether prove judges the target by input kinds' lines. -/
 def Target.stepped : Target → Bool
   | .fault _ | .response _ => true

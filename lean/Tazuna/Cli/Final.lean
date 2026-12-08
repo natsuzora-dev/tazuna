@@ -127,24 +127,21 @@ def endRun (r : Run) (p : Proven r.cm.checked) (spent : Option ExploreSpent) (se
   printBudgets r.name r.cm.model r.solver.tally spent undecided
   printFinals services
 
-def prove (root : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
-  let some r ← startRun root opts .prove c | return
+/-- Runs the stages up to the command's own, then the budgets and each target's final line. -/
+def staged (s : Staged) (opts : Options) (c : CheckedRoot) : CliM Unit := do
+  let some r ← startRun s.root opts s.tag c | return
   let some p ← proveStage r | return
-  endRun r p none p.services
-
-def explore (root dir : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
-  let some r ← startRun root opts .explore c | return
-  let some p ← proveStage r | return
-  if opts.only.isNone then (Dir.Tree.testInputs dir).place.clear
-  let some e ← exploreStage r dir p | return
-  endRun r p (some e.spent) e.services
-
-def search (root dir : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
-  let some r ← startRun root opts .search c | return
-  let some p ← proveStage r | return
-  if opts.only.isNone then (Dir.Tree.testInputs dir).place.clear
-  let some e ← exploreStage r dir p | return
-  let some s ← searchStage r dir p e | return
-  endRun r p (some e.spent) s
+  let explored (dir : String) : CliM (Option (Explored r.cm.checked)) := do
+    if opts.only.isNone then (Dir.Tree.testInputs dir).place.clear
+    exploreStage r dir p
+  match s with
+  | .prove _ => endRun r p none p.services
+  | .explore _ dir =>
+    let some e ← explored dir | return
+    endRun r p (some e.spent) e.services
+  | .search _ dir =>
+    let some e ← explored dir | return
+    let some ss ← searchStage r dir p e | return
+    endRun r p (some e.spent) ss
 
 end Tazuna.Cli

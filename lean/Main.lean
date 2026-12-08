@@ -9,9 +9,7 @@ def Command.run : Command → CliM Unit
   | .check root ir => CheckedRoot.run root ir Tazuna.Cli.check
   | .test root update ir => CheckedRoot.run root ir (Tazuna.Cli.test root update)
   | .verify root dir model ir => CheckedRoot.run root ir (Tazuna.Cli.verify root dir model)
-  | .prove root opts ir => CheckedRoot.run root ir (Tazuna.Cli.prove root opts)
-  | .explore root dir opts ir => CheckedRoot.run root ir (Tazuna.Cli.explore root dir opts)
-  | .search root dir opts ir => CheckedRoot.run root ir (Tazuna.Cli.search root dir opts)
+  | .staged s opts ir => CheckedRoot.run s.root ir (Tazuna.Cli.staged s opts)
   | .explain kind => Tazuna.Cli.explain kind
   | .version => printLine .engineVersion [(.version, Lean.Json.str Tazuna.version)]
 
@@ -23,7 +21,7 @@ def main (args : List String) : IO Unit :=
     | none =>
       let message := match args with
         | word :: _ =>
-          if Tazuna.Cli.Command.Tag.named.any (·.name == word) then Tazuna.Cli.usage
+          if Tazuna.Cli.words.any (·.name == word) then Tazuna.Cli.usage
           else s!"no command is named {word}; {Tazuna.Cli.usage}"
         | [] => Tazuna.Cli.usage
       Tazuna.Cli.printLine (.usage .arguments) [(.message, Lean.Json.str message)]
