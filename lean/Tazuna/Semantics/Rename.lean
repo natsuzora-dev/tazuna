@@ -578,7 +578,7 @@ structure ResponseV.Self (x : ResponseV r e) : Prop where
 def DeclaredV.Self {r e c : Ty} : DeclaredV r e c → Prop
   | .command x => x.Self R
   | .query x => x.Self R
-  | _ => True
+  | .externalCommand .. | .externalQuery .. | .source .. => True
 
 structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) : Prop where
   initial : Ty.rel0 R v.records v.initial v.initial

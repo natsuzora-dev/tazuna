@@ -498,7 +498,7 @@ def timely (s : State v) (time : Int) : Bool :=
 
 def timelyAt (s : State v) : Input v → Bool
   | .clock time _ => timely s time
-  | _ => true
+  | .command .. | .query .. | .answer .. | .event .. => true
 
 def clockRefusal (s : State v) (time : Int) : Option NotEnabled :=
   if time < s.now then some .clockBackwards else if timely s time then none else some .timerLate

@@ -50,7 +50,7 @@ structure QueryV.Reach {r c : Ty} (x : QueryV r c) : Prop where
 def DeclaredV.Reach {r e c : Ty} : DeclaredV r e c → Prop
   | .command x => x.Reach P
   | .query x => x.Reach P
-  | _ => True
+  | .externalCommand .. | .externalQuery .. | .source .. => True
 
 def TimersV.Reach {k s r : Ty} (x : Option (TimersV k s r)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
 

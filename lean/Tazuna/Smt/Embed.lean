@@ -16,7 +16,7 @@ def FitsV : (t : Ty) → t.den → Prop
   | .table k w, x => x.1.length ≤ L.count (.table k w) ∧ ∀ e ∈ x.1, FitsV k e.1 ∧ FitsV w e.2
   | .tuple ts, x => FitsVs ts x
   | .adt _ _ vs, x => FitsAlts vs x
-  | _, _ => True
+  | .int, _ | .str, _ | .bool, _ | .fn .., _ | .param _, _ | .point _, _ | .span, _ | .id, _ | .dsl .., _ => True
 def FitsVs : (ts : List Ty) → Ty.dens ts → Prop
   | [], _ => True
   | t :: ts, (x, xs) => FitsV t x ∧ FitsVs ts xs

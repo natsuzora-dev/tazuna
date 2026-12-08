@@ -74,7 +74,7 @@ def PickKind.inputs {L : Layout} {v : ServiceV} (shs : List (PendingShape v.even
 
 def PickKind.writes {v : ServiceV} : PickKind v → Bool
   | .query _ => false
-  | _ => true
+  | .command _ | .answer | .event _ | .clock | .timer _ => true
 
 def stepInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput L v shs n) :=
   ((PickKind.all v).filter PickKind.writes).flatMap fun k => (k.inputs shs n true).map (· b)
@@ -108,13 +108,13 @@ theorem mem_stepInputs {v : ServiceV} {shs : List (PendingShape v.event)} {n b :
 
 def SymInput.atFirst : SymInput L v shs n → Bool
   | .answer _ j _ _ => j.1 == 0
-  | _ => true
+  | .command .. | .query .. | .unmatched .. | .event .. | .clock .. => true
 
 /-- Whether an outside caller can send the step's inputs, as `Input.Routed` says of an input: not those of a command no
 outside caller is listed for, which `step_command_own` settles without a question. -/
 def SymInput.routed : SymInput L v shs n → Bool
   | .command i .. => hasOutside (v.commands.get i).callers
-  | _ => true
+  | .query .. | .answer .. | .unmatched .. | .event .. | .clock .. => true
 
 /-- The steps prove asks about: one per input an outside caller can send, an answer's at the first pending slot. -/
 def proveInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput L v shs n) :=

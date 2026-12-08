@@ -1306,7 +1306,7 @@ def Ty.sizes : (t : Ty) → t.den → List (Ty × Nat)
   | .table k w, x => (.table k w, x.1.length) :: x.1.flatMap fun e => Ty.sizes k e.1 ++ Ty.sizes w e.2
   | .tuple ts, x => Ty.sizesVs ts x
   | .adt _ _ vs, x => Ty.sizesAlts vs x
-  | _, _ => []
+  | .int, _ | .str, _ | .bool, _ | .fn .., _ | .param _, _ | .point _, _ | .span, _ | .id, _ | .dsl .., _ => []
 def Ty.sizesVs : (ts : List Ty) → Ty.dens ts → List (Ty × Nat)
   | [], _ => []
   | t :: ts, (x, xs) => Ty.sizes t x ++ Ty.sizesVs ts xs

@@ -289,7 +289,8 @@ def collectionFields : Ty → List String
   | .adt _ _ vs => vs.flatMap fun a => ((labelKeys a.labels).zip a.tys).filterMap fun (key, f) => match f with
     | .table .. | .bag _ | .list _ => some key
     | _ => none
-  | _ => []
+  | .int | .str | .bool | .list _ | .tuple _ | .fn .. | .param _ | .bag _ | .table .. | .point _ | .span | .id
+  | .dsl .. => []
 
 def Var.isHere {Γ : List Ty} {t : Ty} : Var Γ t → Bool
   | .here => true
@@ -605,7 +606,7 @@ def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   match h with
   | .command (some _) _ _ c _ _ => (Ty.same c v.caller).isSome && v.commands.any fun x => h.names (.command x)
   | .query (some _) _ c _ _ => (Ty.same c v.caller).isSome && v.queries.any fun x => h.names (.query (e := v.event) x)
-  | _ => true
+  | .command none .. | .query none .. | .externalCommand .. | .externalQuery .. => true
 
 def Least.findings (rows : List Least) : List Finding :=
   rows.filterMap fun r => if r.value < r.least then some (.minimum r) else none

@@ -116,7 +116,7 @@ def Ty.collections : Ty → List Ty
   | .table k w => .table k w :: Ty.collections k ++ Ty.collections w
   | .tuple ts => Ty.collectionsOf ts
   | .adt _ _ vs => Ty.collectionsOfAlts vs
-  | _ => []
+  | .int | .str | .bool | .fn .. | .param _ | .point _ | .span | .id | .dsl .. => []
 def Ty.collectionsOf : List Ty → List Ty
   | [] => []
   | t :: ts => Ty.collections t ++ Ty.collectionsOf ts

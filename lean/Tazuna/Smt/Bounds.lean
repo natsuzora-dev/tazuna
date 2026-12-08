@@ -21,7 +21,7 @@ def writtenSlots (b : BoundsV r) (t : Ty) : Nat :=
 def boundSlots (b : BoundsV r) : Ty → Nat
   | .table k v => writtenSlots b (.table k v)
   | .bag a => writtenSlots b (.bag a)
-  | _ => 0
+  | .int | .str | .bool | .list _ | .tuple _ | .fn .. | .adt .. | .param _ | .point _ | .span | .id | .dsl .. => 0
 
 end
 

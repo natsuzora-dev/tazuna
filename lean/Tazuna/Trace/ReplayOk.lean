@@ -543,7 +543,7 @@ theorem sentLine_reads {ns : Bind} (hg : ns.Good) {t : Int} {o o' : OutLine} (ho
 
 def outcomeIds : Outcome → List IdV
   | .halted (.answered ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => idsOf t x
-  | _ => []
+  | .accepted | .halted (.invalid _) | .halted (.refused _) | .halted (.fault _) => []
 
 theorem answerLine_reads {ns : Bind} (hg : ns.Good) {t : Int} {to : String} {o o' : Outcome}
     (ho : Outcome.Same o o') {hwr : o.Writes} {ns1 : Bind} {l : Line}
@@ -1266,7 +1266,9 @@ theorem stepIn_init {b : Bind} {n : Nat} {l : Line} {re : Result v × List (Expe
       have hc : ∃ k', x = .clock t k' := readIn_clock hx
       obtain ⟨k', rfl⟩ := hc
       have ht : (step v (State.init v) (.clock t k')).outcome.taken = true := by
-        revert h; split <;> simp [Outcome.taken, *]
+        revert h
+        rcases ho : (step v (State.init v) (.clock t k')).outcome with _ | (_ | _ | _ | _ | _) <;>
+          simp [Outcome.taken]
       rw [step_init_clock ht]
       exact h
   all_goals

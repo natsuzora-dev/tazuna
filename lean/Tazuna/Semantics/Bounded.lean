@@ -30,7 +30,7 @@ def Ty.atMost (n : Option Nat) : (t : Ty) → t.den0 → Bool
   | .table k w, x => Written.le n x.1.length && x.1.all fun e => Ty.atMost n k e.1 && Ty.atMost n w e.2
   | .tuple ts, x => Ty.atMosts n ts x
   | .adt _ _ vs, x => Ty.atMostAlts n vs x
-  | _, _ => true
+  | .int, _ | .str, _ | .bool, _ | .fn .., _ | .param _, _ | .point _, _ | .span, _ | .id, _ | .dsl .., _ => true
 def Ty.atMosts (n : Option Nat) : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Bool
   | [], _ => true
   | t :: ts, (x, xs) => Ty.atMost n t x && Ty.atMosts n ts xs

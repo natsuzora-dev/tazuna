@@ -19,7 +19,7 @@ abbrev ValidRun : State v → List (Input v) → Prop := EachStep fun s x => x.V
 
 def _root_.Tazuna.Ir.Outcome.taken : Outcome → Bool
   | .halted (.refused _) | .halted (.fault _) => false
-  | _ => true
+  | .accepted | .halted (.answered _) | .halted (.rejected _) | .halted (.invalid _) => true
 
 theorem _root_.Tazuna.Ir.Outcome.taken_fault {o : Outcome} (h : o.taken = true) (f : Fault) :
     o ≠ .halted (.fault f) := by

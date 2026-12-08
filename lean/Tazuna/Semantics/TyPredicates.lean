@@ -108,7 +108,7 @@ def Ty.plainKeys : Ty → Bool
   | .tuple ts => Ty.plainKeyss ts
   | .adt _ _ vs => Ty.plainKeysss vs
   | .table k v => Ty.plain k && Ty.plainKeys v
-  | _ => true
+  | .int | .str | .bool | .fn .. | .param _ | .point _ | .span | .id | .dsl .. => true
 def Ty.plainKeyss : List Ty → Bool
   | [] => true
   | t :: ts => Ty.plainKeys t && Ty.plainKeyss ts
