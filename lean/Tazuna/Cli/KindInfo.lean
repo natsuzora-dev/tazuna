@@ -57,7 +57,7 @@ def InternalKind.info : InternalKind → KindInfo Basis
       next := reportBug
       contract := "The IR the launcher handed over does not load, though it breaks no rule of the spec subset: a \
         converter bug."
-      units := [.specPlace]
+      units := [.specPlace, .run]
       exit := .internal
       basis := .notAVerdict
       slots := [opt .file "where the error is in a module's file"] ++ position ++ [req .message] }
@@ -851,11 +851,20 @@ def info (k : Kind) : KindInfo Backing :=
   0 < i.means.length && i.means.length ≤ 140 && 0 < i.next.length && i.next.length ≤ 160 &&
     !i.means.contains '|' && !i.next.contains '|'
 
--- Each kind is about at least one thing, each once, and its lines can carry the fields that name each.
+/-- The kinds `Prove.initialLine` prints: about a target at the initial state, which `only` names with `initial` where
+another prove line names an input kind. -/
+def initialKinds : List Kind := [.prove .violated, .prove .notViolated]
+
+-- Each kind is about at least one thing, each once, and its lines can carry the fields that name each. A unit is the
+-- finest its lines always name: a kind whose lines always name a target at an input kind is not about the target alone.
 #guard all.all fun k =>
   let i := k.info
+  let atInitial := initialKinds.any (·.name == k.name)
+  let can f := i.slots.any (·.field == f) || (atInitial && f == .inputKind)
+  let always f := i.slots.any (fun s => s.field == f && s.presence matches .always) || (atInitial && f == .inputKind)
   !i.units.isEmpty && i.units.eraseDups.length == i.units.length &&
-    i.units.all fun u => u.keys.all fun f => i.slots.any (·.field == f)
+    i.units.all fun u => u.keys.all can &&
+      LineUnit.all.all fun v => u.keys.length < v.keys.length && u.keys.all v.keys.contains → !v.keys.all always
 
 -- The kinds that settle a target to some standing are exactly the verdicts `Target.final` can repeat.
 #guard (all.filter (·.info.standing.isSome)).map (·.name) == Verdict.all.map (·.kind.name)

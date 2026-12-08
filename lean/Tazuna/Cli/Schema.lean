@@ -113,11 +113,13 @@ def LineUnit.about : LineUnit → String
   | .traceFile => "one trace file, `trace`"
   | .kind => "one kind of line, `explained`"
 
-/-- The fields every line about the unit carries where its kind can, which `KindInfo`'s slots must hold. -/
+/-- The fields that name the unit: a kind about it must have a slot for each, and one it always carries names it. A line
+at the initial state names no input kind (`Kind.initialKinds`). -/
 def LineUnit.keys : LineUnit → List LineField
   | .run | .specPlace => []
   | .service => [.service]
-  | .target | .targetInputKind => [.service, .target]
+  | .target => [.service, .target]
+  | .targetInputKind => [.service, .target, .inputKind]
   | .serviceInputKind => [.service, .inputKind]
   | .scenario => [.service, .scenario]
   | .traceFile => [.trace]
