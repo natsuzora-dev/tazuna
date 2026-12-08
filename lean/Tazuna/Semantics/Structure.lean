@@ -179,7 +179,17 @@ def byName {α : Type} (name : α → String) (xs : List α) : List α := xs.mer
 def byNameThen {α β : Type} [Ord β] (name : α → String) (tie : α → β) (xs : List α) : List α :=
   xs.mergeSort fun a b => decide (name a < name b) || (name a == name b && compare (tie a) (tie b) != .gt)
 
-abbrev ExternalDeclaredV := DeclaredV Ty.externalOwner Ty.externalOwner Ty.externalOwner
+/-- What an external's declarations carry where a service's carry its records, event and caller: `External`, which a
+service's event and caller never are, as they are data. -/
+abbrev ExternalDeclaredV := DeclaredV (.dsl .external []) (.dsl .external []) (.dsl .external [])
+
+/-- The declaration as an external's. An external's list takes no command or query: either would need `External` as
+its event, which is no data. -/
+def DeclaredV.external? {r e c : Ty} : DeclaredV r e c → Option ExternalDeclaredV
+  | .externalCommand n i o j => some (.externalCommand n i o j)
+  | .externalQuery n i o holds => some (.externalQuery n i o holds)
+  | .source n t => some (.source n t)
+  | .command _ | .query _ => none
 
 structure ExternalV where
   name : String
@@ -495,10 +505,10 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .timers, [r, k, s] => Option (TimersV k s r)
       | .reaction, [r, e] => ReactionV r e
       | .external, _ => ExternalV
-      | .externalCommand, [_, _, _] => String
-      | .externalQuery, [i, o] => String × Fun (Ty.fn [i, o] .bool)
+      | .externalCommand, [_, _, _, _] => String
+      | .externalQuery, [_, i, o] => String × Fun (Ty.fn [i, o] .bool)
       | .rule, [t] => RuleV t
-      | .source, [_] => String
+      | .source, [_, _] => String
       | .declared, [r, e, c] => DeclaredV r e c
       | .inputKind, [r] => (e : Ty) × (c : Ty) × DeclaredV r e c
       | .effect, [e] => EffectV e

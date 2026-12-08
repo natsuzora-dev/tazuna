@@ -67,6 +67,6 @@
 +  )
 +}
 +
- fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
+ fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
    tazuna.external_command(name: "send")
  }

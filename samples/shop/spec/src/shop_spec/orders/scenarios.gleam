@@ -1,6 +1,7 @@
 //// Orders' scenarios, compared with the snapshots in snapshots/orders/.
 
 import shop_spec/caller.{type Caller}
+import shop_spec/inventory/state as inventory_state
 import shop_spec/inventory/stock_events
 import shop_spec/mailer
 import shop_spec/orders/commands
@@ -10,6 +11,7 @@ import shop_spec/orders/queries
 import shop_spec/orders/reactions
 import shop_spec/orders/state.{type Event, type Records}
 import shop_spec/payments/payment_events
+import shop_spec/payments/state as payments_state
 import tazuna.{type Scenario}
 import tazuna/bag
 import tazuna/duration
@@ -33,11 +35,11 @@ pub fn a_paid_order_is_confirmed() -> Scenario(Records, Event, Caller) {
       let order = commands.new_order(placed)
       [
         tazuna.step_event(
-          source: stock_events.stock_events(),
+          source: inventory_state.stock_events(),
           value: stock_events.StockHeld(order:),
         ),
         tazuna.step_event(
-          source: payment_events.payment_events(),
+          source: payments_state.payment_events(),
           value: payment_events.ChargeCaptured(order:),
         ),
         tazuna.step_query(
@@ -74,7 +76,7 @@ pub fn an_unpaid_order_is_cancelled() -> Scenario(Records, Event, Caller) {
       let order = commands.new_order(placed)
       [
         tazuna.step_event(
-          source: stock_events.stock_events(),
+          source: inventory_state.stock_events(),
           value: stock_events.StockHeld(order:),
         ),
         tazuna.step_wait(for: duration.minutes(14)),

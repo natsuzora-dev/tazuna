@@ -1,5 +1,6 @@
 //// What the shop's services share: who calls them, and the event types of
-//// the sources each service owns.
+//// the sources each service owns. Each source's handle sits beside the
+//// records type of the service that owns it.
 
 import tazuna.{type Id}
 import tazuna/bag.{type Bag}
@@ -59,28 +60,4 @@ pub type Delivery {
 /// A product's new price.
 pub type PriceChanged {
   PriceChanged(sku: String, price: Int)
-}
-
-pub fn order_placed_events() -> tazuna.Source(OrderPlaced) {
-  tazuna.source(name: "order placed")
-}
-
-pub fn order_cancelled_events() -> tazuna.Source(OrderCancelled) {
-  tazuna.source(name: "order cancelled")
-}
-
-pub fn reservation_events() -> tazuna.Source(Reservation) {
-  tazuna.source(name: "reservation")
-}
-
-pub fn payment_outcome_events() -> tazuna.Source(PaymentOutcome) {
-  tazuna.source(name: "payment outcome")
-}
-
-pub fn delivery_events() -> tazuna.Source(Delivery) {
-  tazuna.source(name: "delivery")
-}
-
-pub fn price_changed_events() -> tazuna.Source(PriceChanged) {
-  tazuna.source(name: "price changed")
 }

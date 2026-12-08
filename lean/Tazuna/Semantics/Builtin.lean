@@ -245,7 +245,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .lateByAtMost, _, _ => fun (late, ()) => .lateByAtMost late
   | .noBound, _, _ => fun () => .noBound
   | .reaction, _, _ => fun (name, react, ()) => { name := name.1, react }
-  | .external, _, _ => fun (name, declarations, ()) => ⟨name.1, declarations⟩
+  | .external, _, _ => fun (_, name, declarations, ()) => ⟨name.1, declarations.filterMap DeclaredV.external?⟩
   | .externalCommand, _, _ => fun (name, ()) => name.1
   | .externalQuery, _, _ => fun (name, ensures, ()) => (name.1, ensures)
   | .source, _, _ => fun (name, ()) => name.1

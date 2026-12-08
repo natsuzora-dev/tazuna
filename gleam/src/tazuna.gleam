@@ -50,17 +50,17 @@ pub type Reaction(records, event)
 /// A service outside the spec, known by what it accepts and sends.
 pub type External
 
-/// A command an external accepts.
-pub type ExternalCommand(input, output, rejection)
+/// A command an external accepts. `owner` is the external's owner type, so only that external's list takes it.
+pub type ExternalCommand(owner, input, output, rejection)
 
-/// A query an external answers.
-pub type ExternalQuery(input, output)
+/// A query an external answers. `owner` is the external's owner type, so only that external's list takes it.
+pub type ExternalQuery(owner, input, output)
 
-/// Events of one name that an external or a service sends.
-pub type Source(event)
+/// Events of one name that a service or an external sends. `owner` is the service's records type or the external's owner type, so only that owner's list takes it.
+pub type Source(owner, event)
 
-/// A command, query or source as its owner lists it: the service or external whose list holds it owns it.
-pub type Declared(records, event, caller)
+/// A command, query or source as its owner lists it. A service's carry its records, event and caller; an external's carry its owner type and `External` twice, so no list takes another owner's.
+pub type Declared(owner, event, caller)
 
 /// A request to an external or to a command or query of the same service; its answer becomes events. A request to an external goes out at once; an own command or query waits its turn in the step's cascade.
 pub type Effect(event)
@@ -186,11 +186,6 @@ pub type ApplyContext(records) {
 /// What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock.
 pub type TimerContext(records, key, state) {
   TimerContext(records: records, key: key, state: state)
-}
-
-/// What an external's declarations carry where a service's carry its records, event and caller, so a service's list and an external's never take each other's declarations.
-pub type ExternalOwner {
-  ExternalOwner
 }
 
 /// The `reach` of a command or query whose callers include `Own`: only such a one goes to `send_command` or `send_query`.
@@ -342,33 +337,32 @@ pub fn reaction(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// An external service: the commands, queries and sources it declares, which it owns.
+/// An external service: the commands, queries and sources it declares. `owner` is a value of the external's owner type, a custom type of the spec's own such as `pub type Gateway { Gateway }`, and each of its handles carries that type, so its list takes no other owner's.
 pub fn external(
+  owner _owner: owner,
   name _name: String,
-  declarations _declarations: List(
-    Declared(ExternalOwner, ExternalOwner, ExternalOwner),
-  ),
+  declarations _declarations: List(Declared(owner, External, External)),
 ) -> External {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A command of an external, named by a string literal. The external that lists it owns it; check requires one to.
+/// A command of an external, named by a string literal. The external whose owner type it carries lists it; check requires one to.
 pub fn external_command(
   name _name: String,
-) -> ExternalCommand(input, output, rejection) {
+) -> ExternalCommand(owner, input, output, rejection) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A query of an external, named by a string literal; `ensures` says what its answers satisfy, as a function of the input and the answer. The external that lists it owns it; check requires one to.
+/// A query of an external, named by a string literal; `ensures` says what its answers satisfy, as a function of the input and the answer. The external whose owner type it carries lists it; check requires one to.
 pub fn external_query(
   name _name: String,
   ensures _ensures: fn(input, output) -> Bool,
-) -> ExternalQuery(input, output) {
+) -> ExternalQuery(owner, input, output) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// Events named `name`, of the service or external that declares the source. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.
-pub fn source(name _name: String) -> Source(event) {
+/// Events named `name`, of the service or external whose owner type the source carries and which declares it. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.
+pub fn source(name _name: String) -> Source(owner, event) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
@@ -388,28 +382,28 @@ pub fn declare_query(
 
 /// The source, for the declarations of the service or external that owns it. A value set of a subscriber names it with `source_input`.
 pub fn declare_source(
-  _source: Source(source),
-) -> Declared(records, event, caller) {
+  _source: Source(owner, source),
+) -> Declared(owner, event, caller) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// The command, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_command_input`.
 pub fn declare_external_command(
-  _command: ExternalCommand(input, output, rejection),
-) -> Declared(ExternalOwner, ExternalOwner, ExternalOwner) {
+  _command: ExternalCommand(owner, input, output, rejection),
+) -> Declared(owner, External, External) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// The query, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_query_input`.
 pub fn declare_external_query(
-  _query: ExternalQuery(input, output),
-) -> Declared(ExternalOwner, ExternalOwner, ExternalOwner) {
+  _query: ExternalQuery(owner, input, output),
+) -> Declared(owner, External, External) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// An effect: the request to an external's command, and the events its answer becomes. The request waits as pending until an answer names it, at any later step, in any order among the pending requests, or never; the answer's step applies the events `on_answer` gives, and their cascade follows.
 pub fn request_command(
-  command _command: ExternalCommand(input, output, rejection),
+  command _command: ExternalCommand(owner, input, output, rejection),
   input _input: input,
   on_answer _on_answer: fn(Result(output, rejection)) -> List(event),
 ) -> Effect(event) {
@@ -418,7 +412,7 @@ pub fn request_command(
 
 /// An effect: the request to an external's query, and the events its answer becomes. It waits for its answer as `request_command`'s does. An answer that breaks the query's `ensures` is refused, and the request stays pending.
 pub fn request_query(
-  query _query: ExternalQuery(input, output),
+  query _query: ExternalQuery(owner, input, output),
   input _input: input,
   on_answer _on_answer: fn(output) -> List(event),
 ) -> Effect(event) {
@@ -445,7 +439,7 @@ pub fn send_query(
 
 /// Receives the events of another service's or an external's source as this service's events. tazuna checks each service alone, so an event may hold any value of the source's type: nothing ties it to what the source's owner does.
 pub fn subscribe(
-  to _to: Source(source),
+  to _to: Source(owner, source),
   wrap _wrap: fn(source) -> event,
 ) -> Subscription(event) {
   panic as "tazuna's built-ins run only in the engine"
@@ -518,20 +512,20 @@ pub fn query_input(
 }
 
 /// The input kind of the events of the source, which the scope's service subscribes to; check requires it to.
-pub fn source_input(_source: Source(event)) -> InputKind(records) {
+pub fn source_input(_source: Source(owner, event)) -> InputKind(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// The input kind of the answers to the external's command, which the scope's service asks; check requires it to.
 pub fn external_command_input(
-  _command: ExternalCommand(input, output, rejection),
+  _command: ExternalCommand(owner, input, output, rejection),
 ) -> InputKind(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// The input kind of the answers to the external's query, which the scope's service asks; check requires it to.
 pub fn external_query_input(
-  _query: ExternalQuery(input, output),
+  _query: ExternalQuery(owner, input, output),
 ) -> InputKind(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -678,7 +672,7 @@ pub fn step_timer(
 
 /// A step: the external answers the one pending request to `command` that `requester` sent. Where no pending request or more than one matches, `test` reports the step as `Test.badStep`.
 pub fn step_answer_command(
-  command _command: ExternalCommand(input, output, rejection),
+  command _command: ExternalCommand(owner, input, output, rejection),
   requester _requester: Requester,
   with _with: Result(output, rejection),
 ) -> Step(records, event, caller) {
@@ -687,7 +681,7 @@ pub fn step_answer_command(
 
 /// A step: the external answers the one pending request to `query` that `requester` sent, matched as `step_answer_command` matches.
 pub fn step_answer_query(
-  query _query: ExternalQuery(input, output),
+  query _query: ExternalQuery(owner, input, output),
   requester _requester: Requester,
   with _with: output,
 ) -> Step(records, event, caller) {
@@ -696,7 +690,7 @@ pub fn step_answer_query(
 
 /// A step: the service receives an event of a source it subscribes to.
 pub fn step_event(
-  source _source: Source(source),
+  source _source: Source(owner, source),
   value _value: source,
 ) -> Step(records, event, caller) {
   panic as "tazuna's built-ins run only in the engine"

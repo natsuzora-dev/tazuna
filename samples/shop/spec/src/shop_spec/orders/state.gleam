@@ -1,9 +1,10 @@
-//// Orders' records, the events that write them, and the rules they keep.
+//// Orders' records, the events that write them, the rules they keep, and
+//// the source `order` that orders publishes.
 
 import shop_spec/inventory/stock_events.{type StockEvent}
-import shop_spec/orders/order_events.{type Line}
+import shop_spec/orders/order_events.{type Line, type OrderEvent}
 import shop_spec/payments/payment_events.{type PaymentEvent}
-import tazuna.{type ApplyContext, type Id}
+import tazuna.{type ApplyContext, type Id, type Source}
 import tazuna/bag.{type Bag}
 import tazuna/duration.{type Duration}
 import tazuna/instant.{type Instant}
@@ -115,4 +116,10 @@ pub fn invariants() -> List(tazuna.Rule(Records)) {
       })
     }),
   ]
+}
+
+/// The source `order`. Its type names the records as its owner, so only
+/// orders declares it.
+pub fn order_events() -> Source(Records, OrderEvent) {
+  tazuna.source(name: "order")
 }

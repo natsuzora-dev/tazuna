@@ -4,8 +4,7 @@ import shop_spec/inventory/commands
 import shop_spec/inventory/queries
 import shop_spec/inventory/reactions
 import shop_spec/inventory/state.{type Records}
-import shop_spec/inventory/stock_events
-import shop_spec/orders/order_events
+import shop_spec/orders/state as orders_state
 import tazuna.{type Scope, type Service}
 import tazuna/table
 
@@ -18,10 +17,10 @@ pub fn service() -> Service(Records) {
       tazuna.declare_command(commands.restock_product()),
       tazuna.declare_command(commands.hold_stock()),
       tazuna.declare_query(queries.stock_level()),
-      tazuna.declare_source(stock_events.stock_events()),
+      tazuna.declare_source(state.stock_events()),
     ],
     subscriptions: [
-      tazuna.subscribe(to: order_events.order_events(), wrap: state.OrderNews),
+      tazuna.subscribe(to: orders_state.order_events(), wrap: state.OrderNews),
     ],
     machines: [],
     reactions: [reactions.stock_holding()],
@@ -61,7 +60,7 @@ pub fn scope() -> Scope {
           tazuna.strings(["", "MUG"]),
         ]),
         tazuna.values(
-          of: tazuna.source_input(order_events.order_events()),
+          of: tazuna.source_input(orders_state.order_events()),
           try: [
             tazuna.ints([0, 1]),
             tazuna.strings(["", "MUG"]),

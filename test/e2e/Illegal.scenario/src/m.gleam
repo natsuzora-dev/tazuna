@@ -28,7 +28,7 @@ pub type Phase {
   Pinging
 }
 
-fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
+fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
   tazuna.external_command(name: "send")
 }
 
@@ -161,8 +161,12 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(counter())], externals: [
-    tazuna.external(name: "mail", declarations: [
+    tazuna.external(owner: Mail, name: "mail", declarations: [
       tazuna.declare_external_command(send()),
     ]),
   ])
+}
+
+pub type Mail {
+  Mail
 }

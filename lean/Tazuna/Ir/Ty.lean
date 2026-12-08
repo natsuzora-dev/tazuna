@@ -30,11 +30,14 @@ def decl : Dsl → String × List String × String
       "How late a machine's timer may fire after its deadline: a bound the spec states, or none.")
   | .reaction => ("Reaction", ["records", "event"], "Effects for each event, without state of its own.")
   | .external => ("External", [], "A service outside the spec, known by what it accepts and sends.")
-  | .externalCommand => ("ExternalCommand", ["input", "output", "rejection"], "A command an external accepts.")
-  | .externalQuery => ("ExternalQuery", ["input", "output"], "A query an external answers.")
-  | .source => ("Source", ["event"], "Events of one name that an external or a service sends.")
-  | .declared => ("Declared", ["records", "event", "caller"],
-      "A command, query or source as its owner lists it: the service or external whose list holds it owns it.")
+  | .externalCommand => ("ExternalCommand", ["owner", "input", "output", "rejection"],
+      "A command an external accepts. `owner` is the external's owner type, so only that external's list takes it.")
+  | .externalQuery => ("ExternalQuery", ["owner", "input", "output"],
+      "A query an external answers. `owner` is the external's owner type, so only that external's list takes it.")
+  | .source => ("Source", ["owner", "event"],
+      "Events of one name that a service or an external sends. `owner` is the service's records type or the external's owner type, so only that owner's list takes it.")
+  | .declared => ("Declared", ["owner", "event", "caller"],
+      "A command, query or source as its owner lists it. A service's carry its records, event and caller; an external's carry its owner type and `External` twice, so no list takes another owner's.")
   | .effect => ("Effect", ["event"],
       "A request to an external or to a command or query of the same service; its answer becomes events. A request to an external goes out at once; an own command or query waits its turn in the step's cascade.")
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
@@ -288,15 +291,14 @@ def Ty.applyContext (r : Ty) : Ty := .adt 12 [r] [⟨"ApplyContext", [⟨some "r
 def Ty.timerContext (r k s : Ty) : Ty := .adt 13 [r, k, s]
   [⟨"TimerContext", [⟨some "records", r⟩, ⟨some "key", k⟩, ⟨some "state", s⟩]⟩]
 def Ty.never : Ty := .adt 10 [] []
-def Ty.externalOwner : Ty := .adt 14 [] [⟨"ExternalOwner", []⟩]
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
-def Ty.sendable : Ty := .adt 16 [] []
-def Ty.outsideOnly : Ty := .adt 17 [] []
-def Ty.after (r c i : Ty) : Ty := .adt 18 [r, c, i]
+def Ty.sendable : Ty := .adt 15 [] []
+def Ty.outsideOnly : Ty := .adt 16 [] []
+def Ty.after (r c i : Ty) : Ty := .adt 17 [r, c, i]
   [⟨"After", [⟨some "ctx", Ty.commandContext r c i⟩, ⟨some "records", r⟩]⟩]
 
 inductive PreludeTy where
-  | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext | externalOwner
+  | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext
   | pendingEntry | sendable | outsideOnly | after
 deriving Repr, DecidableEq
 
@@ -346,8 +348,6 @@ def decl : PreludeTy → TypeDecl
   | .timerContext =>
     { name := "tazuna.TimerContext", params := ["records", "key", "state"],
         variants := [⟨"TimerContext", [⟨some "records", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩]⟩] }
-  | .externalOwner =>
-    { name := "tazuna.ExternalOwner", params := [], variants := [⟨"ExternalOwner", []⟩] }
   -- A service's pending requests: each `Ty.adt` of it carries its variants, one per request shape. No module exports
   -- it, so no spec names it.
   | .pendingEntry =>
@@ -375,7 +375,7 @@ def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
 
 abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
 
-theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 19 ≤ i := h
+theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 18 ≤ i := h
 
 def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel
@@ -445,7 +445,6 @@ example : Ty.ofPrelude .never [] = Ty.never := rfl
 example (c : Ty) : Ty.ofPrelude .origin [c] = Ty.origin c := rfl
 example (r : Ty) : Ty.ofPrelude .applyContext [r] = Ty.applyContext r := rfl
 example (k s r : Ty) : Ty.ofPrelude .timerContext [r, k, s] = Ty.timerContext r k s := rfl
-example : Ty.ofPrelude .externalOwner [] = Ty.externalOwner := rfl
 example : Ty.ofPrelude .sendable [] = Ty.sendable := rfl
 example : Ty.ofPrelude .outsideOnly [] = Ty.outsideOnly := rfl
 example (r c i : Ty) : Ty.ofPrelude .after [r, c, i] = Ty.after r c i := rfl

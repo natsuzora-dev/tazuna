@@ -33,7 +33,7 @@ pub fn spec() -> tazuna.Spec {
   tazuna.spec(
     services: [tazuna.any_service(counter()), tazuna.any_service(probe())],
     externals: [
-      tazuna.external(name: "mail", declarations: [
+      tazuna.external(owner: Mail, name: "mail", declarations: [
         tazuna.declare_external_command(send()),
       ]),
     ],
@@ -279,6 +279,10 @@ fn check() -> tazuna.Command(
   )
 }
 
-fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
+fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
   tazuna.external_command(name: "send")
+}
+
+pub type Mail {
+  Mail
 }

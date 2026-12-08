@@ -1,15 +1,14 @@
 //// Orders: staff set prices, and customers place and cancel orders.
 
-import shop_spec/inventory/stock_events
+import shop_spec/inventory/state as inventory_state
 import shop_spec/orders/commands
 import shop_spec/orders/machines
-import shop_spec/orders/order_events
 import shop_spec/orders/queries
 import shop_spec/orders/reactions
 import shop_spec/orders/responses
 import shop_spec/orders/scenarios
 import shop_spec/orders/state.{type Records}
-import shop_spec/payments/payment_events
+import shop_spec/payments/state as payments_state
 import tazuna.{type Scope, type Service}
 import tazuna/table
 
@@ -26,12 +25,15 @@ pub fn service() -> Service(Records) {
       tazuna.declare_command(commands.confirm_order()),
       tazuna.declare_command(commands.cancel_order_for_reason()),
       tazuna.declare_query(queries.order_status()),
-      tazuna.declare_source(order_events.order_events()),
+      tazuna.declare_source(state.order_events()),
     ],
     subscriptions: [
-      tazuna.subscribe(to: stock_events.stock_events(), wrap: state.StockNews),
       tazuna.subscribe(
-        to: payment_events.payment_events(),
+        to: inventory_state.stock_events(),
+        wrap: state.StockNews,
+      ),
+      tazuna.subscribe(
+        to: payments_state.payment_events(),
         wrap: state.PaymentNews,
       ),
     ],
@@ -81,13 +83,13 @@ pub fn scope() -> Scope {
           tazuna.outside_ids(1),
         ]),
         tazuna.values(
-          of: tazuna.source_input(stock_events.stock_events()),
+          of: tazuna.source_input(inventory_state.stock_events()),
           try: [
             tazuna.outside_ids(1),
           ],
         ),
         tazuna.values(
-          of: tazuna.source_input(payment_events.payment_events()),
+          of: tazuna.source_input(payments_state.payment_events()),
           try: [
             tazuna.outside_ids(1),
           ],

@@ -5,13 +5,15 @@
 import gleam/option.{type Option, None, Some}
 import shop/carrier.{type Scan}
 import shop/mailer
+import shop/orders/state as orders_state
+import shop/payments
 import shop/shared.{
   type Caller, type Line, type OrderCancelled, type OrderPlaced,
   type PaymentOutcome, Customer, Staff,
 }
 import tazuna.{
   type ApplyContext, type CommandContext, type Id, type QueryContext,
-  type ReactionContext, type TimerContext,
+  type ReactionContext, type Source, type TimerContext,
 }
 import tazuna/bag
 import tazuna/duration
@@ -43,6 +45,10 @@ pub type Shipment {
 
 pub type Records {
   Records(shipments: Table(Id, Shipment))
+}
+
+pub fn delivery_events() -> Source(Records, shared.Delivery) {
+  tazuna.source(name: "delivery")
 }
 
 pub type Event {
@@ -87,12 +93,15 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_command(rebook()),
       tazuna.declare_command(report_late()),
       tazuna.declare_query(tracking()),
-      tazuna.declare_source(shared.delivery_events()),
+      tazuna.declare_source(delivery_events()),
     ],
     subscriptions: [
-      tazuna.subscribe(to: shared.order_placed_events(), wrap: Expected),
-      tazuna.subscribe(to: shared.payment_outcome_events(), wrap: PaymentNews),
-      tazuna.subscribe(to: shared.order_cancelled_events(), wrap: CalledOff),
+      tazuna.subscribe(to: orders_state.order_placed_events(), wrap: Expected),
+      tazuna.subscribe(to: payments.payment_outcome_events(), wrap: PaymentNews),
+      tazuna.subscribe(
+        to: orders_state.order_cancelled_events(),
+        wrap: CalledOff,
+      ),
       tazuna.subscribe(to: carrier.scan_events(), wrap: Scanned),
     ],
     machines: [
@@ -564,7 +573,7 @@ pub fn scope() -> tazuna.Scope {
         // Every parcel holds an item and has an address: 0 and 1 units, "" and an
         // address. Scans try the label's tracking number and another.
         tazuna.values(
-          of: tazuna.source_input(shared.order_placed_events()),
+          of: tazuna.source_input(orders_state.order_placed_events()),
           try: [
             tazuna.ints([0, 1]),
             tazuna.strings(["", "1 Chome"]),
@@ -572,7 +581,7 @@ pub fn scope() -> tazuna.Scope {
           ],
         ),
         tazuna.values(
-          of: tazuna.source_input(shared.payment_outcome_events()),
+          of: tazuna.source_input(payments.payment_outcome_events()),
           try: [
             tazuna.ints([1]),
             tazuna.strings(["declined"]),
@@ -580,7 +589,7 @@ pub fn scope() -> tazuna.Scope {
           ],
         ),
         tazuna.values(
-          of: tazuna.source_input(shared.order_cancelled_events()),
+          of: tazuna.source_input(orders_state.order_cancelled_events()),
           try: [
             tazuna.strings(["cancelled by customer"]),
             tazuna.outside_ids(1),

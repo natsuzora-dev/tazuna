@@ -13,7 +13,7 @@ pub type Caller {
   User
 }
 
-fn send() -> tazuna.ExternalCommand(String, Nil, String) {
+fn send() -> tazuna.ExternalCommand(Mail, String, Nil, String) {
   tazuna.external_command(name: "send")
 }
 
@@ -61,8 +61,12 @@ fn tasks(name: String) -> tazuna.Service(Records) {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(tasks("tasks"))], externals: [
-    tazuna.external(name: "mail", declarations: [
+    tazuna.external(owner: Mail, name: "mail", declarations: [
       tazuna.declare_external_command(send()),
     ]),
   ])
+}
+
+pub type Mail {
+  Mail
 }

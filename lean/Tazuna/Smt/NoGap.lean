@@ -88,9 +88,9 @@ def Declares (h : HandleSite) : Prop :=
 def DslOk : (k : Dsl) → (a : List Ty) → DslCode L k a → Prop
   | .closure, [t], c => ClosureOk P t c
   | .closure, _, _ => True
-  | .externalCommand, [i, o, j], n => Declares ds (.externalCommand (some n) i o j)
+  | .externalCommand, [_, i, o, j], n => Declares ds (.externalCommand (some n) i o j)
   | .externalCommand, _, _ => True
-  | .externalQuery, [i, o], (n, c) => Declares ds (.externalQuery (some n) i o) ∧ ClosureOk P (.fn [i, o] .bool) c
+  | .externalQuery, [_, i, o], (n, c) => Declares ds (.externalQuery (some n) i o) ∧ ClosureOk P (.fn [i, o] .bool) c
   | .externalQuery, _, _ => True
   | .command, [r, e, c, i, j, _], n => .command (some n) r e c i j ∈ H
   | .command, _, _ => True
@@ -957,8 +957,8 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
   | .outsideId, _, _ =>
     intro ⟨nm, ()⟩ _ hr
     exact sound_bind (foundOf_sound hL hr fun h => h) fun _ _ => hr
-  | .externalCommand, args, h => match args, ok_length h with | [_, _, _], _ => simp [handleOf] at hp
-  | .externalQuery, args, h => match args, ok_length h with | [_, _], _ => simp [handleOf] at hp
+  | .externalCommand, args, h => match args, ok_length h with | [_, _, _, _], _ => simp [handleOf] at hp
+  | .externalQuery, args, h => match args, ok_length h with | [_, _, _], _ => simp [handleOf] at hp
   | .command, args, h => match args, ok_length h with | [_, _, _, _, _, _], _ => simp [handleOf] at hp
   | .query, args, h => match args, ok_length h with | [_, _, _, _, _], _ => simp [handleOf] at hp
   | .requestCommand, args, _ =>
@@ -1026,8 +1026,8 @@ theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G)
   · rename_i p ts hp args
     cases p <;> try (simp [handleOf] at hh; done)
     case externalCommand =>
-      obtain ⟨a, b, c, rfl⟩ : ∃ a b c, ts = [a, b, c] := by
-        match ts, ok_length hp with | [a, b, c], _ => exact ⟨a, b, c, rfl⟩
+      obtain ⟨a, b, c, o, rfl⟩ : ∃ a b c o, ts = [a, b, c, o] := by
+        match ts, ok_length hp with | [a, b, c, o], _ => exact ⟨a, b, c, o, rfl⟩
       rcases args with _ | ⟨e, rest⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
@@ -1044,8 +1044,8 @@ theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G)
       | error => exact hargs
       | ok v => exact hok.2.2 rfl
     case externalQuery =>
-      obtain ⟨a, b, rfl⟩ : ∃ a b, ts = [a, b] := by
-        match ts, ok_length hp with | [a, b], _ => exact ⟨a, b, rfl⟩
+      obtain ⟨a, b, o, rfl⟩ : ∃ a b o, ts = [a, b, o] := by
+        match ts, ok_length hp with | [a, b, o], _ => exact ⟨a, b, o, rfl⟩
       rcases args with _ | ⟨e, rest⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh

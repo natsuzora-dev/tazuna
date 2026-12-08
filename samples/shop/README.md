@@ -24,6 +24,7 @@ The gateway may take the money after the order was cancelled, so payments refund
 `spec/src/shop_spec.gleam` lists the services in `spec()` and their scope in `model()`.
 Each service is a module in `spec/src/shop_spec/`, with its parts in the directory of the same name, and its module doc says what it does.
 A service's events module, such as `orders/order_events.gleam`, holds the events it publishes and is named after their source, so `order_events.OrderPlaced` in a subscriber names its owner.
+The source itself, `order_events()`, sits beside the records in `orders/state.gleam`, since its type names them as its owner; an external names its owner with a type of its own, such as `Gateway` in `payment_gateway.gleam`.
 
 ## Before you start
 

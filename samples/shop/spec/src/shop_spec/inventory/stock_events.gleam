@@ -1,12 +1,9 @@
-//// The events inventory publishes on its source `stock`.
+//// The events inventory publishes on its source `stock`, which
+//// `inventory/state.stock_events()` names.
 
-import tazuna.{type Id, type Source}
+import tazuna.{type Id}
 
 pub type StockEvent {
   StockHeld(order: Id)
   StockHoldFailed(order: Id)
-}
-
-pub fn stock_events() -> Source(StockEvent) {
-  tazuna.source(name: "stock")
 }

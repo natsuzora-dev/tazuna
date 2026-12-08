@@ -1,7 +1,9 @@
-//// Inventory's records, the events that write them, and the rules they keep.
+//// Inventory's records, the events that write them, the rules they keep, and
+//// the source `stock` that inventory publishes.
 
+import shop_spec/inventory/stock_events.{type StockEvent}
 import shop_spec/orders/order_events.{type Line, type OrderEvent}
-import tazuna.{type ApplyContext, type Id}
+import tazuna.{type ApplyContext, type Id, type Source}
 import tazuna/bag.{type Bag}
 import tazuna/table.{type Table}
 
@@ -95,4 +97,10 @@ pub fn invariants() -> List(tazuna.Rule(Records)) {
       })
     }),
   ]
+}
+
+/// The source `stock`. Its type names the records as its owner, so only
+/// inventory declares it.
+pub fn stock_events() -> Source(Records, StockEvent) {
+  tazuna.source(name: "stock")
 }

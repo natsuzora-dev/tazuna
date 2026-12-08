@@ -1,7 +1,9 @@
-//// Payments' records, the events that write them, and the rules they keep.
+//// Payments' records, the events that write them, the rules they keep, and
+//// the source `payment` that payments publishes.
 
 import shop_spec/orders/order_events.{type OrderEvent}
-import tazuna.{type ApplyContext, type Id}
+import shop_spec/payments/payment_events.{type PaymentEvent}
+import tazuna.{type ApplyContext, type Id, type Source}
 import tazuna/table.{type Table}
 
 pub type Status {
@@ -95,4 +97,10 @@ pub fn invariants() -> List(tazuna.Rule(Records)) {
       })
     }),
   ]
+}
+
+/// The source `payment`. Its type names the records as its owner, so only
+/// payments declares it.
+pub fn payment_events() -> Source(Records, PaymentEvent) {
+  tazuna.source(name: "payment")
 }

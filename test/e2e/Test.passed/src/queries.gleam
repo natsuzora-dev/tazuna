@@ -19,7 +19,7 @@ pub type Caller {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(asker())], externals: [
-    tazuna.external(name: "ledger", declarations: [
+    tazuna.external(owner: Ledger, name: "ledger", declarations: [
       tazuna.declare_external_query(lookup()),
     ]),
   ])
@@ -79,7 +79,7 @@ fn count() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.Sendable) {
   )
 }
 
-fn lookup() -> tazuna.ExternalQuery(Int, Int) {
+fn lookup() -> tazuna.ExternalQuery(Ledger, Int, Int) {
   tazuna.external_query(name: "lookup", ensures: fn(_input: Int, _output: Int) {
     True
   })
@@ -115,4 +115,8 @@ fn asking() -> tazuna.Scenario(Records, Event, Caller) {
       with: 7,
     ),
   ])
+}
+
+pub type Ledger {
+  Ledger
 }

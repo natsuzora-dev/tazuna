@@ -34,7 +34,7 @@ fn bump() -> tazuna.Command(
   )
 }
 
-fn ping() -> tazuna.ExternalCommand(Int, Nil, Nil) {
+fn ping() -> tazuna.ExternalCommand(Pinger, Int, Nil, Nil) {
   tazuna.external_command(name: "ping")
 }
 
@@ -69,5 +69,11 @@ fn mail(name: String) -> tazuna.Service(Records) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.any_service(mail("mail"))], externals: [])
+  tazuna.spec(services: [tazuna.any_service(mail("mail"))], externals: [
+    tazuna.external(owner: Pinger, name: "pinger", declarations: []),
+  ])
+}
+
+pub type Pinger {
+  Pinger
 }

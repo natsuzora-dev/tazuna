@@ -1,9 +1,8 @@
 //// Payments: charges customers at the payment gateway, and refunds them.
 
-import shop_spec/orders/order_events
+import shop_spec/orders/state as orders_state
 import shop_spec/payment_gateway
 import shop_spec/payments/commands
-import shop_spec/payments/payment_events
 import shop_spec/payments/queries
 import shop_spec/payments/reactions
 import shop_spec/payments/state.{type Records}
@@ -19,10 +18,10 @@ pub fn service() -> Service(Records) {
       tazuna.declare_command(commands.start_charge()),
       tazuna.declare_command(commands.start_refund()),
       tazuna.declare_query(queries.payment_status()),
-      tazuna.declare_source(payment_events.payment_events()),
+      tazuna.declare_source(state.payment_events()),
     ],
     subscriptions: [
-      tazuna.subscribe(to: order_events.order_events(), wrap: state.OrderNews),
+      tazuna.subscribe(to: orders_state.order_events(), wrap: state.OrderNews),
     ],
     machines: [],
     reactions: [reactions.payment_processing()],
@@ -52,7 +51,7 @@ pub fn scope() -> Scope {
           tazuna.outside_ids(1),
         ]),
         tazuna.values(
-          of: tazuna.source_input(order_events.order_events()),
+          of: tazuna.source_input(orders_state.order_events()),
           try: [
             tazuna.ints([0, 1]),
             tazuna.outside_ids(2),

@@ -4,46 +4,28 @@
 //// inventory, payments and shipping through their events.
 
 import gleam/option.{type Option, None, Some}
+import shop/catalog
+import shop/inventory
 import shop/mailer
+import shop/orders/state.{
+  type Records, type Status, AwaitingPayment, AwaitingStock, Cancelled,
+  Delivered, Order, Paid, Records, Returned,
+}
+import shop/payments
 import shop/shared.{
   type Caller, type Delivery, type Line, type PaymentOutcome, type PriceChanged,
   type Reservation, Customer, Staff,
 }
+import shop/shipping
 import tazuna.{
   type ApplyContext, type CommandContext, type Id, type QueryContext,
   type TimerContext,
 }
 import tazuna/bag.{type Bag}
 import tazuna/duration
-import tazuna/instant.{type Instant}
+import tazuna/instant
 import tazuna/string
-import tazuna/table.{type Table}
-
-pub type Status {
-  AwaitingStock
-  AwaitingPayment
-  Paid
-  Delivered
-  Returned
-  Cancelled
-}
-
-pub type Order {
-  Order(
-    customer: String,
-    email: String,
-    address: String,
-    lines: Bag(Line),
-    total: Int,
-    status: Status,
-    pay_by: Instant,
-  )
-}
-
-/// Orders by id, and the catalog's current price per SKU in cents.
-pub type Records {
-  Records(orders: Table(Id, Order), prices: Table(String, Int))
-}
+import tazuna/table
 
 pub type Event {
   Placed(
@@ -91,14 +73,14 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_command(cancel_for()),
       tazuna.declare_query(order_status()),
       tazuna.declare_query(open_orders()),
-      tazuna.declare_source(shared.order_placed_events()),
-      tazuna.declare_source(shared.order_cancelled_events()),
+      tazuna.declare_source(state.order_placed_events()),
+      tazuna.declare_source(state.order_cancelled_events()),
     ],
     subscriptions: [
-      tazuna.subscribe(to: shared.reservation_events(), wrap: StockNews),
-      tazuna.subscribe(to: shared.payment_outcome_events(), wrap: PaymentNews),
-      tazuna.subscribe(to: shared.delivery_events(), wrap: DeliveryNews),
-      tazuna.subscribe(to: shared.price_changed_events(), wrap: PriceNews),
+      tazuna.subscribe(to: inventory.reservation_events(), wrap: StockNews),
+      tazuna.subscribe(to: payments.payment_outcome_events(), wrap: PaymentNews),
+      tazuna.subscribe(to: shipping.delivery_events(), wrap: DeliveryNews),
+      tazuna.subscribe(to: catalog.price_changed_events(), wrap: PriceNews),
     ],
     machines: [tazuna.any_machine(payment_deadline())],
     reactions: [follow_up()],
@@ -519,7 +501,7 @@ fn an_order_is_paid() -> tazuna.Scenario(Records, Event, Caller) {
       input: an_order(),
     ),
     tazuna.step_event(
-      source: shared.price_changed_events(),
+      source: catalog.price_changed_events(),
       value: shared.PriceChanged(sku: "MUG-01", price: 1800),
     ),
     {
@@ -536,11 +518,11 @@ fn an_order_is_paid() -> tazuna.Scenario(Records, Event, Caller) {
           with: Ok(Nil),
         ),
         tazuna.step_event(
-          source: shared.reservation_events(),
+          source: inventory.reservation_events(),
           value: shared.Reserved(order),
         ),
         tazuna.step_event(
-          source: shared.payment_outcome_events(),
+          source: payments.payment_outcome_events(),
           value: shared.Captured(order, 3600),
         ),
         tazuna.step_query(query: order_status(), caller: Customer, input: order),
@@ -571,7 +553,7 @@ fn mug() -> Line {
 fn an_unpaid_order_expires() -> tazuna.Scenario(Records, Event, Caller) {
   tazuna.scenario(name: "an unpaid order expires", steps: [
     tazuna.step_event(
-      source: shared.price_changed_events(),
+      source: catalog.price_changed_events(),
       value: shared.PriceChanged(sku: "MUG-01", price: 1800),
     ),
     tazuna.step_command(
@@ -618,21 +600,21 @@ pub fn scope() -> tazuna.Scope {
           tazuna.strings(["", "cancelled by customer"]),
         ]),
         tazuna.values(
-          of: tazuna.source_input(shared.price_changed_events()),
+          of: tazuna.source_input(catalog.price_changed_events()),
           try: [
             tazuna.ints([0, 1]),
             tazuna.strings(["MUG-01"]),
           ],
         ),
         tazuna.values(
-          of: tazuna.source_input(shared.reservation_events()),
+          of: tazuna.source_input(inventory.reservation_events()),
           try: [
             tazuna.strings(["MUG-01"]),
             tazuna.outside_ids(1),
           ],
         ),
         tazuna.values(
-          of: tazuna.source_input(shared.payment_outcome_events()),
+          of: tazuna.source_input(payments.payment_outcome_events()),
           try: [
             tazuna.ints([1]),
             tazuna.strings(["declined"]),
@@ -645,7 +627,7 @@ pub fn scope() -> tazuna.Scope {
         tazuna.values(of: tazuna.query_input(order_status()), try: [
           tazuna.outside_ids(1),
         ]),
-        tazuna.values(of: tazuna.source_input(shared.delivery_events()), try: [
+        tazuna.values(of: tazuna.source_input(shipping.delivery_events()), try: [
           tazuna.outside_ids(1),
         ]),
       ],

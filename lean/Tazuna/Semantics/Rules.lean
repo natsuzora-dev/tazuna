@@ -10,8 +10,9 @@ inductive Illegal where
   reactions of one service, or two entries of one external, or two of a service's subscriptions have one event line
   name (`ServiceV.eventName`): a line names what it asks or reports by these names, so each must pick one. -/
   | wireName
-  /-- A service declares an external's command or query, or an external a service's; or two owners declare the same
-  handle (same kind, name and types). -/
+  /-- Two owners declare the same handle (same kind, name and types). A list takes only handles that carry its
+  owner's type, so only two services of one records type, two externals of one owner type, or two externals that list
+  a handle generic in its owner can. -/
   | owner
   /-- A subscription names a source that no service or external lists with that name and event type. -/
   | unknownSource
@@ -375,8 +376,8 @@ def _root_.Tazuna.Ir.ExprAt.lit? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Opt
 
 def handleOf (p : Prim) (ts : List Ty) (name : Option String) : Option HandleSite :=
   match p, ts with
-  | .externalCommand, [i, o, j] => some (.externalCommand name i o j)
-  | .externalQuery, [i, o] => some (.externalQuery name i o)
+  | .externalCommand, [i, o, j, _] => some (.externalCommand name i o j)
+  | .externalQuery, [i, o, _] => some (.externalQuery name i o)
   | .command, [r, e, c, i, j, _] => some (.command name r e c i j)
   | .query, [r, c, i, o, _] => some (.query name r c i o)
   | _, _ => none
@@ -597,7 +598,6 @@ structure ServiceFindings where
   subscriptionNames : List Finding
   machineNames : List Finding
   reactionNames : List Finding
-  owners : List Finding
   wireTypes : List Finding
   stateTypes : List Finding
   unknown : List Finding
@@ -610,7 +610,7 @@ structure ServiceFindings where
   responses : List Finding
 
 def ServiceFindings.rules : List (ServiceFindings → List Finding) :=
-  [inits, wireNames, subscriptionNames, machineNames, reactionNames, owners, wireTypes, stateTypes, unknown, rejections,
+  [inits, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections,
     keys, minimums, scenarioNames, perScenario, tableKeys, responses]
 
 def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.rules.flatMap (· f)
@@ -632,10 +632,6 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
     (Finding.of .wireName s!"{v.name}.{n} names more than one machine, so a clock line could not name its timer"))
   let reactionNames := (duplicates (v.reactions.map (·.name))).map (fun n =>
     (Finding.of .wireName s!"{v.name}.{n} names more than one reaction, so a line could not name the one a request waits for"))
-  let owners := v.declarations.filterMap fun
-    | .externalCommand n .. | .externalQuery n .. =>
-      some (Finding.of .owner s!"{v.name} declares {n}, an external's command or query")
-    | _ => none
   let wireList := v.lineTypes ++ v.sources.map (fun (n, t) => (n ++ " event", t))
   let wireTypes := wireList.filterMap
     fun (what, t) => if t.wire then none else some (Finding.of .wireType s!"{v.name}: the {what} type crosses the wire, so it holds no functions")
@@ -675,18 +671,17 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
       some (Finding.of .tableKey s!"{v.name}: the {what} type holds a table whose key is no plain value; {tableKeyAdvice}")
   let responses := (duplicates (v.responses.map (·.name))).map fun n =>
     (Finding.of .response s!"{v.name}, response {n}: more than one response has this name")
-  { inits, wireNames, subscriptionNames, machineNames, reactionNames, owners, wireTypes, stateTypes, unknown, rejections, keys, minimums, scenarioNames, perScenario,
+  { inits, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums, scenarioNames, perScenario,
     tableKeys, responses }
 
 structure ExternalFindings where
   wireNames : List Finding
-  owners : List Finding
   wireTypes : List Finding
   rejections : List Finding
   tableKeys : List Finding
 
 def ExternalFindings.rules : List (ExternalFindings → List Finding) :=
-  [wireNames, owners, wireTypes, rejections, tableKeys]
+  [wireNames, wireTypes, rejections, tableKeys]
 
 def ExternalFindings.all (f : ExternalFindings) : List Finding := ExternalFindings.rules.flatMap (· f)
 
@@ -694,10 +689,6 @@ def ExternalV.findings (x : ExternalV) : ExternalFindings :=
   let all := x.declarations
   let wireNames := (duplicates (all.map (·.name))).map fun n =>
     (Finding.of .wireName s!"{x.name}.{n} is declared more than once")
-  let owners := all.filterMap fun
-    | .command c => some (Finding.of .owner s!"{x.name} declares {c.name}, a service's command")
-    | .query q => some (Finding.of .owner s!"{x.name} declares {q.name}, a service's query")
-    | _ => none
   let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.wire).map fun d =>
     (Finding.of .wireType s!"{x.name}.{d.name}: its types cross the wire, so they hold no functions")
   let rejections := all.filterMap fun
@@ -706,7 +697,7 @@ def ExternalV.findings (x : ExternalV) : ExternalFindings :=
     | _ => none
   let tableKeys := (all.filter fun d => !d.wireTypes.all Ty.plainKeys).map fun d =>
     (Finding.of .tableKey s!"{x.name}.{d.name}: its types hold a table whose key is no plain value; {tableKeyAdvice}")
-  { wireNames, owners, wireTypes, rejections, tableKeys }
+  { wireNames, wireTypes, rejections, tableKeys }
 
 structure SpecFindings where
   tagLabels : List Finding

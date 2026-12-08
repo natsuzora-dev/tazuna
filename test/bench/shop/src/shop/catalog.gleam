@@ -4,7 +4,8 @@
 import gleam/option.{type Option, None, Some}
 import shop/shared.{type Caller, Customer, Staff}
 import tazuna.{
-  type ApplyContext, type CommandContext, type QueryContext, type TimerContext,
+  type ApplyContext, type CommandContext, type QueryContext, type Source,
+  type TimerContext,
 }
 import tazuna/duration
 import tazuna/instant.{type Instant}
@@ -23,6 +24,10 @@ pub type Sale {
 /// Products by SKU, and the sales by SKU.
 pub type Records {
   Records(products: Table(String, Product), sales: Table(String, Sale))
+}
+
+pub fn price_changed_events() -> Source(Records, shared.PriceChanged) {
+  tazuna.source(name: "price changed")
 }
 
 pub type Event {
@@ -71,7 +76,7 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_command(start_sale()),
       tazuna.declare_command(end_sale()),
       tazuna.declare_query(price_of()),
-      tazuna.declare_source(shared.price_changed_events()),
+      tazuna.declare_source(price_changed_events()),
     ],
     subscriptions: [],
     machines: [tazuna.any_machine(sale_clock())],

@@ -31,7 +31,7 @@
 -  Audited(amount: Int)
 +pub fn spec() -> tazuna.Spec {
 +  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
-+    tazuna.external(name: "mail", declarations: [
++    tazuna.external(owner: Mail, name: "mail", declarations: [
 +      tazuna.declare_external_command(send()),
 +    ]),
 +  ])
@@ -91,7 +91,7 @@
 +  )
  }
  
--fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
+-fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
 -  tazuna.external_command(name: "send")
 +fn notify() -> tazuna.Reaction(Records, Event) {
 +  tazuna.reaction(
@@ -161,7 +161,7 @@
      decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
      ensures: [
        tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
-@@ -52,116 +149,32 @@
+@@ -52,120 +149,36 @@
    )
  }
  
@@ -193,7 +193,7 @@
 -/// A generic helper written once and used at two types: each use is its own place.
 -fn audit_noting(got: Int, _note: a) -> tazuna.Effect(Event) {
 -  tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
-+fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
++fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
 +  tazuna.external_command(name: "send")
  }
  
@@ -272,14 +272,14 @@
  
 -pub fn spec() -> tazuna.Spec {
 -  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
--    tazuna.external(name: "mail", declarations: [
+-    tazuna.external(owner: Mail, name: "mail", declarations: [
 -      tazuna.declare_external_command(send()),
 -    ]),
 -  ])
 +pub type Records {
 +  Records(total: Int, last: Option(Int))
  }
--
+ 
 -pub fn model() -> tazuna.Model {
 -  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
 -    tazuna.scope(
@@ -296,3 +296,7 @@
 -    ),
 -  ])
 -}
+-
+ pub type Mail {
+   Mail
+ }

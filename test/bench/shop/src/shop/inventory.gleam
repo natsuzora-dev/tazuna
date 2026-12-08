@@ -4,13 +4,14 @@
 
 import gleam/option.{type Option, None, Some}
 import shop/mailer
+import shop/orders/state as orders_state
 import shop/shared.{
   type Caller, type Line, type OrderCancelled, type OrderPlaced, Staff,
   Warehouse,
 }
 import tazuna.{
   type ApplyContext, type CommandContext, type Id, type QueryContext,
-  type ReactionContext,
+  type ReactionContext, type Source,
 }
 import tazuna/bag.{type Bag}
 import tazuna/duration
@@ -19,6 +20,10 @@ import tazuna/table.{type Table}
 /// Units on hand per SKU, and the lines each order holds.
 pub type Records {
   Records(stock: Table(String, Int), reservations: Table(Id, Bag(Line)))
+}
+
+pub fn reservation_events() -> Source(Records, shared.Reservation) {
+  tazuna.source(name: "reservation")
 }
 
 pub type Event {
@@ -64,12 +69,15 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_command(release()),
       tazuna.declare_command(pick()),
       tazuna.declare_query(stock_level()),
-      tazuna.declare_source(shared.reservation_events()),
+      tazuna.declare_source(reservation_events()),
     ],
     subscriptions: [
-      tazuna.subscribe(to: shared.order_placed_events(), wrap: OrderArrived),
       tazuna.subscribe(
-        to: shared.order_cancelled_events(),
+        to: orders_state.order_placed_events(),
+        wrap: OrderArrived,
+      ),
+      tazuna.subscribe(
+        to: orders_state.order_cancelled_events(),
         wrap: OrderWithdrawn,
       ),
     ],
@@ -475,7 +483,7 @@ pub fn scope() -> tazuna.Scope {
           tazuna.strings(["MUG-01"]),
         ]),
         tazuna.values(
-          of: tazuna.source_input(shared.order_placed_events()),
+          of: tazuna.source_input(orders_state.order_placed_events()),
           try: [
             tazuna.ints([-1, 0, 1]),
             tazuna.strings(["MUG-01"]),
@@ -483,7 +491,7 @@ pub fn scope() -> tazuna.Scope {
           ],
         ),
         tazuna.values(
-          of: tazuna.source_input(shared.order_cancelled_events()),
+          of: tazuna.source_input(orders_state.order_cancelled_events()),
           try: [
             tazuna.strings(["cancelled by customer"]),
             tazuna.outside_ids(1),

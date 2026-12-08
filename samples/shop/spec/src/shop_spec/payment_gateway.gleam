@@ -24,17 +24,23 @@ pub type RefundRefusal {
   RefundWindowClosed
 }
 
+/// The gateway's owner type: each of its commands names it, so only the
+/// gateway lists them.
+pub type Gateway {
+  Gateway
+}
+
 pub fn external() -> External {
-  tazuna.external(name: "payment gateway", declarations: [
+  tazuna.external(owner: Gateway, name: "payment gateway", declarations: [
     tazuna.declare_external_command(charge()),
     tazuna.declare_external_command(refund()),
   ])
 }
 
-pub fn charge() -> ExternalCommand(Charge, Receipt, ChargeRefusal) {
+pub fn charge() -> ExternalCommand(Gateway, Charge, Receipt, ChargeRefusal) {
   tazuna.external_command(name: "charge")
 }
 
-pub fn refund() -> ExternalCommand(Refund, Nil, RefundRefusal) {
+pub fn refund() -> ExternalCommand(Gateway, Refund, Nil, RefundRefusal) {
   tazuna.external_command(name: "refund")
 }

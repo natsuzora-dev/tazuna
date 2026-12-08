@@ -54,8 +54,8 @@ private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr [] [] t) (ht : 
   .close ⟨⟨"examples", n⟩, "", ""⟩ .nil rfl rfl ht body
 
 private def pingE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
-  .call (.prim .requestCommand [.int, .str, .int, .str] rfl)
-    (.cons (.call (.prim .externalCommand [.str, .int, .str] rfl) (.cons (.str (str! "ping")) .nil))
+  .call (.prim .requestCommand [.int, .str, .int, .str, .nil] rfl)
+    (.cons (.call (.prim .externalCommand [.str, .int, .str, .nil] rfl) (.cons (.str (str! "ping")) .nil))
       (.cons (.str (str! "hi"))
         (.cons (keptE 1 (.lam (.case (.var .here)
           (.cons (.ctor (vs := [⟨"Ok", [⟨none, .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons .wild .nil)) (.list (.cons (.int 1) .nil))
@@ -170,8 +170,6 @@ def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
   ⟨vs.map fun v => { v with subscriptions := [], declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }, xs, by simp,
     by simp⟩
 #guard ((SpecV.illegal prelude (specOf [svc, { svc with name := "other" }] []) [] [] fun _ => []) |>.filter (·.kind == .owner)).length == 2
-#guard ((SpecV.illegal prelude (specOf [{ svc with declarations := [.externalCommand "ping" .str .int .str] }] []) [] [] fun _ => []) |>.filter
-  (·.kind == .owner)).length == 1
 -- A test helper: a run with no step prints empty.
 set_option linter.tazuna.silentDefault false in
 def last (v : ServiceV) (is : List (Input v)) : String :=
@@ -186,7 +184,7 @@ def last (v : ServiceV) (is : List (Input v)) : String :=
 #guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "other") .int .int .int .int .int]) |>.filter
   (·.kind == .unknownHandle)).length == 1
 #guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str]⟩])
-  (ExprAt.handles (G := []) (Γ := []) (.prim .externalCommand [.str, .int, .str] rfl)) [] fun _ => []) |>.filter
+  (ExprAt.handles (G := []) (Γ := []) (.prim .externalCommand [.str, .int, .str, .nil] rfl)) [] fun _ => []) |>.filter
   (·.kind == .handleName)).length == 1
 #guard ((SpecV.illegal prelude (specOf [svc] []) [.command none .int .int .int .int .int, .externalQuery none .int .int] [] fun _ => []) |>.filter
   (·.kind == .handleName)).length == 2
@@ -196,8 +194,8 @@ def undeclared : ServiceV := { svc with declared := [("mail", .externalCommand "
 #guard last undeclared [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
   .clock 10 (some ⟨⟨0, by decide⟩, (0 : Int)⟩)] == "fault invalidEffect ping undeclared"
 private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
-  .call (.prim .requestQuery [.int, .str, .int] rfl)
-    (.cons (.call (.prim .externalQuery [.str, .int] rfl)
+  .call (.prim .requestQuery [.int, .str, .int, .nil] rfl)
+    (.cons (.call (.prim .externalQuery [.str, .int, .nil] rfl)
         (.cons (.str (str! "rate")) (.cons (keptE 6 (.lam (.bin .lt (.int 0) (.var (.there .here))))) .nil)))
       (.cons (.str (str! "eur")) (.cons (keptE 7 (.lam (.list (.cons (.var .here) .nil)))) .nil)))
 def asking : ServiceV :=
@@ -217,8 +215,8 @@ def specWith (xs : List ExternalV) : SpecV := Prim.spec.den [] rfl (([svc.decl] 
 #guard (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
 private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .effect [.int]) :=
-  .call (.prim .requestQuery [.int, .int, .int] rfl)
-    (.cons (.call (.prim .externalQuery [.int, .int] rfl) (.cons (.str (str! "ping")) (.cons (keptE 8 (.lam (.bin .lt (.int 0) (.int 1)))) .nil)))
+  .call (.prim .requestQuery [.int, .int, .int, .nil] rfl)
+    (.cons (.call (.prim .externalQuery [.int, .int, .nil] rfl) (.cons (.str (str! "ping")) (.cons (keptE 8 (.lam (.bin .lt (.int 0) (.int 1)))) .nil)))
       (.cons key (.cons (keptE 9 (.lam (.list .nil))) .nil)))
 def perKey : MachineV (.bag .int) .int :=
   { name := "perKey", key := .int, state := .int, instances := .closed (.lam (.var .here)), initial := (0 : Int),

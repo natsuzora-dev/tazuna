@@ -11,11 +11,15 @@ pub type MailRefused {
 }
 
 pub fn external() -> tazuna.External {
-  tazuna.external(name: "mailer", declarations: [
+  tazuna.external(owner: Mailer, name: "mailer", declarations: [
     tazuna.declare_external_command(send()),
   ])
 }
 
-pub fn send() -> tazuna.ExternalCommand(Mail, Nil, MailRefused) {
+pub fn send() -> tazuna.ExternalCommand(Mailer, Mail, Nil, MailRefused) {
   tazuna.external_command(name: "send")
+}
+
+pub type Mailer {
+  Mailer
 }

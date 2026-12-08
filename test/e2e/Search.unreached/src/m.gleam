@@ -18,7 +18,7 @@ pub type Rejection {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(counter())], externals: [
-    tazuna.external(name: "mail", declarations: [
+    tazuna.external(owner: Mail, name: "mail", declarations: [
       tazuna.declare_external_command(send()),
     ]),
   ])
@@ -119,6 +119,10 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   [tazuna.rule("not negative", fn(records: Records) { records.count >= 0 })]
 }
 
-fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
+fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
   tazuna.external_command(name: "send")
+}
+
+pub type Mail {
+  Mail
 }

@@ -4,12 +4,15 @@
 //// gateway call gives up after two minutes.
 
 import gleam/option.{type Option, None, Some}
+import shop/inventory
+import shop/orders/state as orders_state
 import shop/payment_gateway
 import shop/shared.{
   type Caller, type OrderCancelled, type OrderPlaced, type Reservation, Staff,
 }
 import tazuna.{
-  type ApplyContext, type CommandContext, type Id, type TimerContext,
+  type ApplyContext, type CommandContext, type Id, type Source,
+  type TimerContext,
 }
 import tazuna/bag
 import tazuna/duration
@@ -39,6 +42,10 @@ pub type Payment {
 
 pub type Records {
   Records(payments: Table(Id, Payment))
+}
+
+pub fn payment_outcome_events() -> Source(Records, shared.PaymentOutcome) {
+  tazuna.source(name: "payment outcome")
 }
 
 pub type Event {
@@ -83,12 +90,15 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_command(withdraw()),
       tazuna.declare_command(give_up()),
       tazuna.declare_query(payment_state()),
-      tazuna.declare_source(shared.payment_outcome_events()),
+      tazuna.declare_source(payment_outcome_events()),
     ],
     subscriptions: [
-      tazuna.subscribe(to: shared.order_placed_events(), wrap: Ordered),
-      tazuna.subscribe(to: shared.reservation_events(), wrap: StockHeld),
-      tazuna.subscribe(to: shared.order_cancelled_events(), wrap: Withdrawn),
+      tazuna.subscribe(to: orders_state.order_placed_events(), wrap: Ordered),
+      tazuna.subscribe(to: inventory.reservation_events(), wrap: StockHeld),
+      tazuna.subscribe(
+        to: orders_state.order_cancelled_events(),
+        wrap: Withdrawn,
+      ),
     ],
     machines: [tazuna.any_machine(gateway_call())],
     reactions: [charge_flow()],
@@ -589,7 +599,7 @@ pub fn scope() -> tazuna.Scope {
         // Every amount is positive, a score up to 80 lets the charge go ahead, and
         // the gateway scores 0 to 100.
         tazuna.values(
-          of: tazuna.source_input(shared.order_placed_events()),
+          of: tazuna.source_input(orders_state.order_placed_events()),
           try: [
             tazuna.ints([0, 1]),
             tazuna.strings(["MUG-01"]),
@@ -597,14 +607,14 @@ pub fn scope() -> tazuna.Scope {
           ],
         ),
         tazuna.values(
-          of: tazuna.source_input(shared.reservation_events()),
+          of: tazuna.source_input(inventory.reservation_events()),
           try: [
             tazuna.strings(["MUG-01"]),
             tazuna.outside_ids(1),
           ],
         ),
         tazuna.values(
-          of: tazuna.source_input(shared.order_cancelled_events()),
+          of: tazuna.source_input(orders_state.order_cancelled_events()),
           try: [
             tazuna.strings(["cancelled by customer"]),
             tazuna.outside_ids(1),

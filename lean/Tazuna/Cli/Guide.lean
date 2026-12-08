@@ -59,7 +59,7 @@ def Restricted.guide : Restricted → Guide
 def Ir.Illegal.guide : Ir.Illegal → Guide
   | .wireName => ⟨"Two things a line names by name share one, such as two services or two commands of a service.",
     "Rename one of the two things the message names."⟩
-  | .owner => ⟨"A handle is declared by an owner of the wrong kind, or by two owners.",
+  | .owner => ⟨"Two services or externals declare one handle.",
     "Declare the handle once, on the service or external that owns it."⟩
   | .unknownSource => ⟨"A subscription names a source that no service or external lists with that name and event type.",
     "Fix the source's name or event type, or list the source where its events come from."⟩

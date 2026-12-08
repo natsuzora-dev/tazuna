@@ -1,6 +1,7 @@
-//// The events orders publishes on its source `order`.
+//// The events orders publishes on its source `order`, which
+//// `orders/state.order_events()` names.
 
-import tazuna.{type Id, type Source}
+import tazuna.{type Id}
 import tazuna/bag.{type Bag}
 
 pub type Line {
@@ -16,8 +17,4 @@ pub type OrderEvent {
   OrderConfirmed(order: Id)
   /// The order will not go ahead: release its stock and return its money.
   OrderCancelled(order: Id)
-}
-
-pub fn order_events() -> Source(OrderEvent) {
-  tazuna.source(name: "order")
 }

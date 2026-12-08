@@ -96,7 +96,7 @@ def Ty.entries {k v : Ty} (x : (Ty.table k v).den) : List (k.den × v.den) := x.
 case walks a value of another type. -/
 def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .closure, [t], f => (f : Fun t).asSite ∈ P
-  | .externalQuery, [_, _], x => x.2.asSite ∈ P
+  | .externalQuery, [_, _, _], x => x.2.asSite ∈ P
   | .rule, [_], x => (x : RuleV _).holds.asSite ∈ P
   | .effect, [_], x => EffectV.Reach P x
   | .effectClosure, [.fn _ _], f => EffectFun.Reach P f

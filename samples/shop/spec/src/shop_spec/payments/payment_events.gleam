@@ -1,12 +1,9 @@
-//// The events payments publishes on its source `payment`.
+//// The events payments publishes on its source `payment`, which
+//// `payments/state.payment_events()` names.
 
-import tazuna.{type Id, type Source}
+import tazuna.{type Id}
 
 pub type PaymentEvent {
   ChargeCaptured(order: Id)
   ChargeDeclined(order: Id)
-}
-
-pub fn payment_events() -> Source(PaymentEvent) {
-  tazuna.source(name: "payment")
 }

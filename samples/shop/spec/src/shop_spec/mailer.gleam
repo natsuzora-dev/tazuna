@@ -18,12 +18,18 @@ pub type SendRefusal {
   Undeliverable
 }
 
+/// The mailer's owner type: each of its commands names it, so only the
+/// mailer lists them.
+pub type Mailer {
+  Mailer
+}
+
 pub fn external() -> External {
-  tazuna.external(name: "mailer", declarations: [
+  tazuna.external(owner: Mailer, name: "mailer", declarations: [
     tazuna.declare_external_command(send()),
   ])
 }
 
-pub fn send() -> ExternalCommand(Mail, Nil, SendRefusal) {
+pub fn send() -> ExternalCommand(Mailer, Mail, Nil, SendRefusal) {
   tazuna.external_command(name: "send")
 }

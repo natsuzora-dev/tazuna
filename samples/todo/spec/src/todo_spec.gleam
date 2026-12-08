@@ -381,12 +381,17 @@ pub type Bounced {
   Bounced
 }
 
+/// The mailer's owner type: its command names it, so only the mailer lists it.
+pub type Mailer {
+  Mailer
+}
+
 fn mailer() -> tazuna.External {
-  tazuna.external(name: "mailer", declarations: [
+  tazuna.external(owner: Mailer, name: "mailer", declarations: [
     tazuna.declare_external_command(send()),
   ])
 }
 
-fn send() -> tazuna.ExternalCommand(Mail, Nil, Bounced) {
+fn send() -> tazuna.ExternalCommand(Mailer, Mail, Nil, Bounced) {
   tazuna.external_command(name: "send")
 }

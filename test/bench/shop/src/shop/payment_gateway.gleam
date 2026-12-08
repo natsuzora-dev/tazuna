@@ -25,23 +25,37 @@ pub type RiskQuestion {
 }
 
 pub fn external() -> tazuna.External {
-  tazuna.external(name: "payment gateway", declarations: [
+  tazuna.external(owner: PaymentGateway, name: "payment gateway", declarations: [
     tazuna.declare_external_command(charge()),
     tazuna.declare_external_command(refund()),
     tazuna.declare_external_query(risk_score()),
   ])
 }
 
-pub fn charge() -> tazuna.ExternalCommand(Charge, Receipt, ChargeRefused) {
+pub fn charge() -> tazuna.ExternalCommand(
+  PaymentGateway,
+  Charge,
+  Receipt,
+  ChargeRefused,
+) {
   tazuna.external_command(name: "charge")
 }
 
-pub fn refund() -> tazuna.ExternalCommand(Refund, Nil, ChargeRefused) {
+pub fn refund() -> tazuna.ExternalCommand(
+  PaymentGateway,
+  Refund,
+  Nil,
+  ChargeRefused,
+) {
   tazuna.external_command(name: "refund")
 }
 
-pub fn risk_score() -> tazuna.ExternalQuery(RiskQuestion, Int) {
+pub fn risk_score() -> tazuna.ExternalQuery(PaymentGateway, RiskQuestion, Int) {
   tazuna.external_query(name: "risk score", ensures: fn(_question, score) {
     score >= 0 && score <= 100
   })
+}
+
+pub type PaymentGateway {
+  PaymentGateway
 }

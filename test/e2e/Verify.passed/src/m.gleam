@@ -31,7 +31,7 @@ pub type Phase {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(counter())], externals: [
-    tazuna.external(name: "mail", declarations: [
+    tazuna.external(owner: Mail, name: "mail", declarations: [
       tazuna.declare_external_command(send()),
     ]),
   ])
@@ -211,7 +211,7 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
   ])
 }
 
-fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
+fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
   tazuna.external_command(name: "send")
 }
 
@@ -230,4 +230,8 @@ pub fn model() -> tazuna.Model {
       search: tazuna.search(steps: 1),
     ),
   ])
+}
+
+pub type Mail {
+  Mail
 }

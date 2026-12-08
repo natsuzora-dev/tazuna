@@ -109,8 +109,8 @@ def ClosureRel {t : Ty} (f : Fun t) (c : ClosureCode) : Prop :=
 
 def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a → Prop
   | .closure, [_], f, c => ClosureRel M L f c
-  | .externalCommand, [_, _, _], n, c => n = c
-  | .externalQuery, [_, _], (n, f), (c, cc) => n = c ∧ ClosureRel M L f cc
+  | .externalCommand, [_, _, _, _], n, c => n = c
+  | .externalQuery, [_, _, _], (n, f), (c, cc) => n = c ∧ ClosureRel M L f cc
   | .command, [_, _, _, _, _, _], x, c => x.1.name = c
   | .query, [_, _, _, _, _], x, c => x.1.name = c
   | .callers, _, _, _ => True
