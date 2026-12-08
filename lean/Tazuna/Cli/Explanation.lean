@@ -227,15 +227,14 @@ def Verdict.lineBasis : Verdict → Basis
   | .undecided k => (UndecidedKind.explanation k.1).backedBy
 
 /-- What backs a `Target.final` line with the verdict on a target of kind `t`: the line it repeats, the theorem that it
-repeats one of the target's lines, and by the verdict's standing the theorem that later lines do not take its place: a
-verdict stays past every later line with no run, and a run that breaks or shows the target is never hidden. Where
+repeats one of the target's lines, the theorem that a later line of no higher standing does not take its place, and
+for a run that breaks or shows the target the theorem that such a run is never hidden. Where
 prove's proved or withinBounds aggregates input kind lines, the theorem that does so for that kind of target stands for
 the line; none where prove gives no such target the verdict. -/
 def Verdict.finalBasis (t : Cli.Target.Tag) (v : Verdict) : Option Basis :=
-  let kept : List Name := match v.standing with
-    | .unsettled => []
-    | .judged => [`Tazuna.Cli.finalLine_keeps]
+  let kept : List Name := `Tazuna.Cli.finalLine_keeps :: match v.standing with
     | .witnessed => [`Tazuna.Cli.finalLine_witnessed]
+    | _ => []
   let final (ns : List Name) : Option Basis := some (.theorems (ns ++ `Tazuna.Cli.finalLine_mem :: kept))
   match v, t, v.lineBasis with
   | .prove ⟨.proved, _⟩, .fault, _ => final [`Tazuna.Cli.Answered.proves_fault]

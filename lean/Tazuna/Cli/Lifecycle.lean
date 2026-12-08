@@ -38,37 +38,22 @@ theorem finalLine_mem {ls : List α} {x : α} (h : finalLine verdict ls = some x
   · exact hm
   · cases he
 
-theorem finalLine.keep_keeps {e : α} (he : (verdict e).standing ≠ .unsettled) :
-    ∀ ls : List α, (∀ l ∈ ls, (verdict l).standing ≠ .witnessed) → ls.foldl (keep verdict) (some e) = some e
+theorem finalLine.keep_keeps (e : α) :
+    ∀ ls : List α, (∀ l ∈ ls, (verdict l).standing.rank ≤ (verdict e).standing.rank) →
+      ls.foldl (keep verdict) (some e) = some e
   | [], _ => rfl
   | l :: ls, h => by
     have hr : (verdict l).standing.replaces (verdict e).standing = false := by
-      have hl := h l (by simp)
-      revert hl he
-      cases (verdict l).standing <;> cases (verdict e).standing <;> simp [Standing.replaces]
+      simp [Standing.replaces, h l (by simp)]
     simp only [List.foldl_cons, keep, hr, Bool.false_eq_true, ite_false]
-    exact keep_keeps he ls fun l' hl' => h l' (by simp [hl'])
+    exact keep_keeps e ls fun l' hl' => h l' (by simp [hl'])
 
-/-- A line that holds a verdict stays the target's `Target.final` past every later line with no run that breaks or
-shows the target. -/
-theorem finalLine_keeps {e : α} {later : List α} (he : (verdict e).standing ≠ .unsettled)
-    (h : ∀ l ∈ later, (verdict l).standing ≠ .witnessed) : finalLine verdict (e :: later) = some e :=
-  finalLine.keep_keeps he later h
-
-theorem finalLine.keep_witnessed {e : α} (he : (verdict e).standing = .witnessed) :
-    ∀ ls : List α, ∃ x, ls.foldl (keep verdict) (some e) = some x ∧ (verdict x).standing = .witnessed
-  | [] => ⟨e, rfl, he⟩
-  | l :: ls => by
-    by_cases hl : (verdict l).standing = .witnessed
-    · have hr : (verdict l).standing.replaces (verdict e).standing = true := by rw [hl]; rfl
-      simp only [List.foldl_cons, keep, hr, ite_true]
-      exact keep_witnessed hl ls
-    · have hr : (verdict l).standing.replaces (verdict e).standing = false := by
-        revert hl
-        rw [he]
-        cases (verdict l).standing <;> simp [Standing.replaces]
-      simp only [List.foldl_cons, keep, hr, Bool.false_eq_true, ite_false]
-      exact keep_witnessed he ls
+/-- A line stays the target's `Target.final` past every later line that settles the target no further: a later line
+of equal standing does not take its place. -/
+theorem finalLine_keeps {e : α} {later : List α}
+    (h : ∀ l ∈ later, (verdict l).standing.rank ≤ (verdict e).standing.rank) :
+    finalLine verdict (e :: later) = some e :=
+  finalLine.keep_keeps e later h
 
 theorem finalLine.keep_finds : ∀ (init : Option α) (ls : List α),
     (∃ l ∈ ls, (verdict l).standing = .witnessed) →
@@ -76,14 +61,19 @@ theorem finalLine.keep_finds : ∀ (init : Option α) (ls : List α),
   | _, [], ⟨_, h, _⟩ => absurd h (List.not_mem_nil)
   | init, l :: ls, ⟨w, hw, hs⟩ => by
     by_cases hl : (verdict l).standing = .witnessed
-    · have hk : keep verdict init l = some l := by
+    · obtain ⟨x, hk, hx⟩ : ∃ x, keep verdict init l = some x ∧ (verdict x).standing = .witnessed := by
         cases init with
-        | none => rfl
+        | none => exact ⟨l, rfl, hl⟩
         | some e =>
-          have hr : (verdict l).standing.replaces (verdict e).standing = true := by rw [hl]; rfl
-          simp only [keep, hr, ite_true]
+          by_cases he : (verdict e).standing = .witnessed
+          · exact ⟨e, by simp [keep, Standing.replaces, he, hl], he⟩
+          · refine ⟨l, ?_, hl⟩
+            have hr : (verdict l).standing.replaces (verdict e).standing = true := by
+              revert he; rw [hl]; cases (verdict e).standing <;> simp [Standing.replaces, Standing.rank]
+            simp only [keep, hr, ite_true]
       simp only [List.foldl_cons, hk]
-      exact keep_witnessed hl ls
+      refine ⟨x, keep_keeps x ls fun l' _ => ?_, hx⟩
+      rw [hx]; cases (verdict l').standing <;> simp [Standing.rank]
     · have hm : w ∈ ls := by
         rcases List.mem_cons.1 hw with rfl | h
         · exact absurd hs hl

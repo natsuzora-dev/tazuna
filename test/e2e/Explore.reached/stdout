@@ -10,4 +10,4 @@
 {"kind":"Target.final","only":"counter/schedule accepted","service":"counter","target":{"command":"schedule","tag":"accepted"},"verdict":"Explore.reached"}
 {"kind":"Target.final","only":"counter/schedule rejected NotAdmin","service":"counter","target":{"command":"schedule","tag":"rejected","variant":"NotAdmin"},"verdict":"Explore.reached"}
 {"kind":"Target.final","only":"counter/schedule rejected Late","service":"counter","target":{"command":"schedule","tag":"rejected","variant":"Late"},"verdict":"Explore.reached"}
-{"kind":"Target.final","only":"counter/schedule invalid after+the+epoch","scope":{"bounds":{"atMost":1,"except":[]},"exploreDepth":3,"exploreStates":100,"itemsAtMost":1,"model":"model","waits":[5]},"service":"counter","target":{"request":"schedule","rule":"after the epoch","tag":"invalid"},"verdict":"Explore.inconclusive"}
+{"kind":"Target.final","only":"counter/schedule invalid after+the+epoch","service":"counter","target":{"request":"schedule","rule":"after the epoch","tag":"invalid"},"verdict":"Prove.notUnreachable"}

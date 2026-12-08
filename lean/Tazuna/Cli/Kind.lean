@@ -214,10 +214,11 @@ inductive Tazuna.Kind : Type
   | budgetOver
   /-- A target's verdict as the run leaves it. A command ends with one such line per target a stage it ran judged or
   explore took, after every other line, and none for a target `--only` kept only some lines of. It repeats one of the
-  target's verdicts, read in the order the stages gave them: a later stage's line takes the place of the verdict so far
-  only with a run that breaks or shows the target, or where the verdict so far holds none (an `Undecided` kind,
-  `Prove.unproved`, `Prove.unasked`, `Prove.notUnreachable` or `Explore.inconclusive`), so a later stage that finds no
-  run within its own scope keeps prove's verdict within the bounds. For a target a fault breaks, `prove`'s verdict is
+  target's verdicts, read in the order the stages gave them: a line holds no verdict (an `Undecided` kind,
+  `Prove.unproved`, `Prove.unasked`, `Prove.notUnreachable` or `Explore.inconclusive`), a verdict with no run, or a run
+  that breaks or shows the target, in that order, and a later stage's line takes the place of the one so far only from
+  higher in that order. So a later stage that finds no run within its own scope keeps prove's verdict within the
+  bounds, and `Explore.inconclusive` keeps prove's `Prove.unproved` with its counterexample to induction. For a target a fault breaks, `prove`'s verdict is
   the one every input kind's lines and the initial state's come to together; for a response, the one every input
   kind's two questions about it and every input kind's encoding come to together; any other is its stage's line's
   kind. It carries the `scope` and `assumes` of a line of that stage with that kind, where the line has them, so the
@@ -458,12 +459,18 @@ def Verdict.standing : Verdict → Standing
     | .coverage, h => absurd rfl h
   | .undecided _ => .unsettled
 
-/-- Whether a later line on a target takes the place of the earlier one on the `Target.final` line: only with a run
-that breaks or shows the target, or where the earlier line holds no verdict. A later stage's verdict and an earlier
-one are otherwise incomparable, such as prove's within the bounds at every depth and explore's within its depth, so the
-earlier one stays and no claim a line justified is lost. -/
-def Standing.replaces : Standing → Standing → Bool
-  | .witnessed, _ | _, .unsettled => true
-  | _, _ => false
+/-- How far a standing settles a target, none below a verdict below a run. -/
+def Standing.rank : Standing → Nat
+  | .unsettled => 0
+  | .judged => 1
+  | .witnessed => 2
+
+/-- Whether a later line on a target takes the place of the earlier one on the `Target.final` line: only where it
+settles the target further. A line of equal standing does not: a later stage's verdict and an earlier one are
+incomparable, such as prove's within the bounds at every depth and explore's within its depth, and prove's
+counterexample to induction says more than explore's too little covered, so the earlier one stays and no claim a line
+justified is lost. -/
+def Standing.replaces (later earlier : Standing) : Bool :=
+  earlier.rank < later.rank
 
 end Tazuna
