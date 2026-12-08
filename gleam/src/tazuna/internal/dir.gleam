@@ -2,12 +2,17 @@
 //// one of its write targets, and no name below a target's root is followed
 //// as a symbolic link, so a link inside a target never takes a write outside
 //// it. `dir_test` fails on a call that changes files anywhere else.
+////
+//// A path the launcher writes fits the limits Tazuna.Dir states, which
+//// `protocol` holds as gen-dsl writes them: the engine and the launcher take
+//// or refuse the same paths, with the same line.
 
-import gleam/int
+import gleam/bit_array
 import gleam/list
 import gleam/result
 import gleam/string
 import simplifile
+import tazuna/internal/protocol
 
 /// Where the launcher may create and overwrite files. The working directory
 /// is the Gleam project's.
@@ -26,6 +31,16 @@ fn root(target: Target) -> String {
   }
 }
 
+/// The names of the IR the launcher converts `root` to below `Build`: the
+/// digest of the root module's name, so its length is fixed however long the
+/// name is.
+pub fn ir(root: String) -> List(String) {
+  [
+    digest(bit_array.from_string(root), protocol.digest_length)
+    <> protocol.ir_suffix,
+  ]
+}
+
 /// The path of the file the names lead to from the target's root.
 pub fn path(target: Target, names: List(String)) -> String {
   string.join([root(target), ..names], "/")
@@ -42,17 +57,23 @@ pub fn write(
 ) -> Result(Nil, String) {
   let file = path(target, names)
   use _ <- result.try(guard(target, names))
+  let parent = list.take(names, list.length(names) - 1)
+  use _ <- result.try(fits(
+    target,
+    [
+      names,
+      list.append(parent, [string.repeat("0", protocol.claim_length) <> ".part"]),
+    ],
+    names,
+  ))
   let part =
-    file
-    <> "."
-    <> int.to_string(pid())
-    <> "-"
-    <> int.to_string(unique())
-    <> ".part"
-  let parent = path(target, list.take(names, list.length(names) - 1))
+    path(
+      target,
+      list.append(parent, [random_hex(protocol.claim_length) <> ".part"]),
+    )
   {
     use _ <- result.try(
-      simplifile.create_directory_all(parent)
+      simplifile.create_directory_all(path(target, parent))
       |> result.map_error(simplifile.describe_error),
     )
     use _ <- result.try(write_new(part, bits))
@@ -65,6 +86,58 @@ pub fn write(
     simplifile.rename(part, file) |> result.map_error(simplifile.describe_error)
   }
   |> result.map_error(fn(e) { "could not write " <> file <> ": " <> e })
+}
+
+type System {
+  Windows
+  Macos
+  Linux
+}
+
+/// Refuses, before the file system sees them, the paths `paths` name below
+/// the target's root where one passes the platform's limits, as Tazuna.Dir's
+/// `fits` does: a name longer than `name_limit` bytes on every platform, or a
+/// path, with the working directory before a relative root, longer than the
+/// platform opens. The line names `shown`, not the working directory.
+fn fits(
+  target: Target,
+  paths: List(List(String)),
+  shown: List(String),
+) -> Result(Nil, String) {
+  let #(limit, units) = case system() {
+    Windows -> #(protocol.windows_path_limit, utf16_units)
+    Macos -> #(protocol.macos_path_limit, string.byte_size)
+    Linux -> #(protocol.linux_path_limit, string.byte_size)
+  }
+  let base = case target {
+    Build -> {
+      let cwd = simplifile.current_directory() |> result.unwrap(".")
+      cwd <> "/"
+    }
+    UserCache(_) -> ""
+  }
+  let root_names = string.split(root(target), "/")
+  let too_long =
+    list.any(paths, fn(names) {
+      list.any(list.append(root_names, names), fn(n) {
+        string.byte_size(n) > protocol.name_limit
+      })
+      || units(base <> path(target, names)) > limit
+    })
+  case too_long {
+    True -> Error(protocol.path_too_long(path(target, shown)))
+    False -> Ok(Nil)
+  }
+}
+
+fn utf16_units(s: String) -> Int {
+  string.to_utf_codepoints(s)
+  |> list.fold(0, fn(n, c) {
+    case string.utf_codepoint_to_int(c) > 0xFFFF {
+      True -> n + 2
+      False -> n + 1
+    }
+  })
 }
 
 /// Refuses names that leave the target, and a name below the root that is a
@@ -116,8 +189,11 @@ fn file_name(n: String) -> Bool {
 @external(erlang, "tazuna_dir_ffi", "write_new")
 fn write_new(path: String, bits: BitArray) -> Result(Nil, String)
 
-@external(erlang, "tazuna_dir_ffi", "unique")
-fn unique() -> Int
+@external(erlang, "tazuna_dir_ffi", "random_hex")
+fn random_hex(digits: Int) -> String
 
-@external(erlang, "tazuna_launch_ffi", "pid")
-fn pid() -> Int
+@external(erlang, "tazuna_dir_ffi", "digest")
+fn digest(bits: BitArray, digits: Int) -> String
+
+@external(erlang, "tazuna_dir_ffi", "system")
+fn system() -> System

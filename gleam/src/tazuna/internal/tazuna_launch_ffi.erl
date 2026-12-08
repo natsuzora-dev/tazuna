@@ -1,5 +1,5 @@
 -module(tazuna_launch_ffi).
--export([unicode_stdout/0, argv/0, getenv/1, spawn/2, capture/1, gleam_build/0, exit/1, guard/1, os_arch/0, read_url/1, sha256_hex/1, gunzip/1, pid/0]).
+-export([unicode_stdout/0, argv/0, getenv/1, spawn/2, capture/1, gleam_build/0, exit/1, guard/1, os_arch/0, read_url/1, sha256_hex/1, gunzip/1]).
 
 %% Every line the launcher prints is UTF-8, whatever the locale: with none set, Erlang's standard output reads text as
 %% Latin-1 and prints each character past it as \x{...}.
@@ -146,6 +146,3 @@ gunzip(Bits) ->
     catch
         _:Reason -> {error, describe(Reason)}
     end.
-
-pid() ->
-    list_to_integer(os:getpid()).

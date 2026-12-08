@@ -206,7 +206,25 @@ def protocolModule : String :=
   "/// The commands that take a root module, which the launcher converts before\n" ++
   "/// it runs the engine.\n" ++
   "pub const root_commands = [\n" ++
-  String.join (Cli.rootCommands.map fun c => s!"  {Tazuna.Ir.Literal.printStr c},\n") ++ "]\n"
+  String.join (Cli.rootCommands.map fun c => s!"  {Tazuna.Ir.Literal.printStr c},\n") ++ "]\n\n" ++
+  "/// The longest path each platform opens, counted with the working\n" ++
+  "/// directory: in UTF-16 units on Windows, in bytes elsewhere.\n" ++
+  s!"pub const windows_path_limit = {Dir.limits.windows}\n\n" ++
+  s!"pub const macos_path_limit = {Dir.limits.macos}\n\n" ++
+  s!"pub const linux_path_limit = {Dir.limits.linux}\n\n" ++
+  "/// The longest name of a file or directory, in bytes of UTF-8, on every\n" ++
+  "/// platform.\n" ++
+  s!"pub const name_limit = {Dir.limits.name}\n\n" ++
+  "/// The hex digits of the root module's digest, which names its IR.\n" ++
+  s!"pub const digest_length = {Dir.digestDigits}\n\n" ++
+  "/// The hex digits of the random part that names a part file.\n" ++
+  s!"pub const claim_length = {Dir.claimLength}\n\n" ++
+  s!"pub const ir_suffix = {Tazuna.Ir.Literal.printStr Dir.irSuffix}\n\n" ++
+  "/// The line that refuses to write the file `path` names.\n" ++
+  "pub fn path_too_long(path: String) -> String {\n" ++
+  (match (Dir.pathTooLong "|").splitOn "|" with
+    | [before, after] => s!"  {Tazuna.Ir.Literal.printStr before}\n  <> path\n  <> {Tazuna.Ir.Literal.printStr after}\n"
+    | _ => "") ++ "}\n"
 
 def lineSamples : List Trace.Line :=
   [.clock 0 none, .clock 0 (some ("m", .num 0)), .request 0 "r" "n" .null .null, .answer 0 "r" (.ok .null),

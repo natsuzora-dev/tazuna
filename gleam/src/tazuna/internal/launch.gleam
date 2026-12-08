@@ -4,7 +4,6 @@ import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
-import gleam/string
 import simplifile
 import tazuna/internal/convert
 import tazuna/internal/dir
@@ -71,7 +70,7 @@ fn convert_and_run(args: List(String), root: String) -> Int {
       kind.exit_code(list.map(findings, fn(f) { f.kind }))
     }
     Ok(Ok(text)) -> {
-      let names = string.split(root <> ".ir.json", "/")
+      let names = dir.ir(root)
       case
         dir.write(
           dir.Build,

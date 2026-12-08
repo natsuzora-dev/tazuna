@@ -12,3 +12,30 @@ pub const root_commands = [
   "explore",
   "search",
 ]
+
+/// The longest path each platform opens, counted with the working
+/// directory: in UTF-16 units on Windows, in bytes elsewhere.
+pub const windows_path_limit = 259
+
+pub const macos_path_limit = 1023
+
+pub const linux_path_limit = 4095
+
+/// The longest name of a file or directory, in bytes of UTF-8, on every
+/// platform.
+pub const name_limit = 255
+
+/// The hex digits of the root module's digest, which names its IR.
+pub const digest_length = 32
+
+/// The hex digits of the random part that names a part file.
+pub const claim_length = 16
+
+pub const ir_suffix = ".ir.json"
+
+/// The line that refuses to write the file `path` names.
+pub fn path_too_long(path: String) -> String {
+  "path too long: "
+  <> path
+  <> ", which with the working directory passes this system's limit for a path, or has a name longer than 255 bytes, so tazuna writes nothing there"
+}

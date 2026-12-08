@@ -6,6 +6,7 @@ import gleam/option.{None}
 import gleam/string
 import simplifile
 import tazuna/internal/dir
+import tazuna/internal/protocol
 
 /// A fresh user cache directory and, beside it, `outside` with one file, and
 /// a link `link` at the write target's root to `outside`.
@@ -77,6 +78,44 @@ pub fn a_file_under_the_target_is_written_whole_test() {
   let assert Ok(["engine"]) = simplifile.read_directory(dir.path(target, ["1"]))
 }
 
+/// 100 `あ` are 300 bytes and 100 UTF-16 units: refused on every platform,
+/// as Tazuna.Dir refuses it, before any directory is created.
+pub fn a_name_past_255_bytes_is_refused_test() {
+  let #(target, _) = linked()
+  let names = ["new", string.repeat("あ", 100)]
+  let assert Error(message) =
+    dir.write(target, names, text("x"), executable: False)
+  let assert True = message == protocol.path_too_long(dir.path(target, names))
+  let assert Ok(False) = simplifile.is_directory(dir.path(target, ["new"]))
+}
+
+pub fn a_path_past_the_limit_creates_no_directory_test() {
+  let #(target, _) = linked()
+  let names = list.append(list.repeat(string.repeat("d", 250), 17), ["file"])
+  let assert Error(message) =
+    dir.write(target, names, text("x"), executable: False)
+  let assert True = message == protocol.path_too_long(dir.path(target, names))
+  let assert Ok(False) =
+    simplifile.is_directory(dir.path(target, [string.repeat("d", 250)]))
+}
+
+/// The part file a file is written through has a name of fixed length, so a
+/// file whose name fits is written: one named by the pid and a counter after
+/// a 248-character name, the IR of a 240-character root module, passed 255.
+pub fn a_name_of_250_characters_is_written_test() {
+  let #(target, _) = linked()
+  let names = [string.repeat("a", 250)]
+  let assert Ok(Nil) = dir.write(target, names, text("x"), executable: False)
+  let assert Ok("x") = simplifile.read(dir.path(target, names))
+}
+
+pub fn the_ir_name_is_as_long_for_any_root_test() {
+  let assert [short] = dir.ir("m")
+  let assert [long] = dir.ir(string.repeat("m", 240))
+  let assert True = string.length(short) == string.length(long)
+  let assert True = short != long
+}
+
 const dir_module = "src/tazuna/internal/dir.gleam"
 
 const dir_ffi = "src/tazuna/internal/tazuna_dir_ffi.erl"
@@ -94,8 +133,9 @@ const simplifile_reads = ["describe_error", "is_file", "read", "read_bits"]
 /// the files `write_new` makes are reached only through that module's checks.
 const bindings = [
   #("tazuna_dir_ffi", "write_new", dir_module),
-  #("tazuna_dir_ffi", "unique", dir_module),
-  #("tazuna_launch_ffi", "pid", dir_module),
+  #("tazuna_dir_ffi", "random_hex", dir_module),
+  #("tazuna_dir_ffi", "digest", dir_module),
+  #("tazuna_dir_ffi", "system", dir_module),
   #("tazuna_launch_ffi", "unicode_stdout", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "argv", "src/tazuna/internal/launch.gleam"),
   #("tazuna_launch_ffi", "gleam_build", "src/tazuna/internal/launch.gleam"),
@@ -119,14 +159,14 @@ const bindings = [
 /// since an option can make httpc write a file: `{stream, Path}` writes the
 /// body to one.
 const erlang_calls = [
-  "application:ensure_all_started/1", "binary:encode_hex/2", "crypto:hash/2",
-  "erlang:atom_to_binary/1", "erlang:error/1", "erlang:get_module_info/1",
-  "erlang:get_module_info/2", "erlang:halt/1", "erlang:integer_to_binary/1",
-  "erlang:iolist_size/1", "erlang:list_to_integer/1", "erlang:system_info/1",
-  "erlang:unique_integer/1", "file:read_file/1", "file:write/2",
+  "application:ensure_all_started/1", "binary:encode_hex/2", "binary:part/3",
+  "crypto:hash/2", "crypto:strong_rand_bytes/1", "erlang:atom_to_binary/1",
+  "erlang:error/1", "erlang:get_module_info/1", "erlang:get_module_info/2",
+  "erlang:halt/1", "erlang:integer_to_binary/1", "erlang:iolist_size/1",
+  "erlang:system_info/1", "file:read_file/1", "file:write/2",
   "init:get_plain_arguments/0", "io:put_chars/1", "io:setopts/2",
   "io_lib:format/2", "os:find_executable/1", "os:getenv/1", "os:getenv/2",
-  "os:getpid/0", "os:type/0", "public_key:cacerts_get/0",
+  "os:type/0", "public_key:cacerts_get/0",
   "public_key:pkix_verify_hostname_match_fun/1", "string:lowercase/1",
   "string:split/2", "unicode:characters_to_binary/1",
   "unicode:characters_to_list/1", "zlib:gunzip/1",
