@@ -56,29 +56,31 @@ def Place.guard (p : Place) : IO Unit := do
         throw (.userError s!"{at_} is a symbolic link: tazuna creates, overwrites and deletes no file through one")
     | .error _ => return
 
-/-- Creates a file holding `text` at `name r` for a fresh random `r`, by an exclusive create that never follows a link
-there. No name is used twice, by this process or another: on Windows a deleted file keeps its name while any process
-still holds it open, as a virus scanner may a file just written, and creating a file of that name then fails as
-permission denied. -/
-private def claim (name : String → System.FilePath) (text : String) : IO System.FilePath := do
+/-- Creates a file holding `text` in the directory `dir`, named a fresh random `r` then `suffix`, by an exclusive create
+that never follows a link there. No name is used twice, by this process or another: on Windows a deleted file keeps its
+name while any process still holds it open, as a virus scanner may a file just written, and creating a file of that
+name then fails as permission denied. -/
+private def claim (dir : System.FilePath) (suffix text : String) : IO System.FilePath := do
   let r := (← IO.getRandomBytes 8).foldl (fun s b => s ++ String.ofList ((Nat.toDigits 16 (b.toNat + 256)).drop 1)) ""
-  let file := name r
+  let file := dir / (r ++ suffix)
   IO.FS.withFile file .writeNew (·.putStr text)
   return file
 
 /-- Writes `text` to `p` whole: to a part file no other writer names, then renamed over `p`, so a killed or concurrent
-run never leaves part of a file for the next run to read. -/
+run never leaves part of a file for the next run to read. The part file's name does not repeat `p`'s: Windows opens no
+path longer than 259 characters, and a cache answer's path, two digests deep, leaves a working directory little room. -/
 def Place.write (p : Place) (text : String) : IO Unit := do
   p.guard
   let file := p.path
-  if let some d := file.parent then IO.FS.createDirAll d
-  IO.FS.rename (← claim (fun r => s!"{file}.{r}.part") text) file
+  let dir := ({ p with names := p.names.dropLast } : Place).path
+  IO.FS.createDirAll dir
+  IO.FS.rename (← claim dir ".part" text) file
 
 /-- Runs `f` on a new file in the directory `p` that holds `text`, its name ending in `suffix`, and deletes it after. -/
 def Place.scratch {α : Type} (p : Place) (suffix text : String) (f : System.FilePath → IO α) : IO α := do
   p.guard
   IO.FS.createDirAll p.path
-  let file ← claim (fun r => p.path / s!"{r}{suffix}") text
+  let file ← claim p.path suffix text
   try f file finally IO.FS.removeFile file
 
 def Place.remove (p : Place) : IO Unit := do

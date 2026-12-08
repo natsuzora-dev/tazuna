@@ -504,6 +504,14 @@ def scratchCheck : IO Bool := inTempDir fun _ => do
   if first == second then IO.println s!"smt-check: scratch name {first} was used twice"; return false
   return true
 
+/-- A file whose name fits the file system is written: the part file it is written through is no longer than its name.
+Windows opens no path past 259 characters, which a cache answer's part file in a deep working directory passed while
+its name repeated the answer's. -/
+def writeCheck : IO Bool := inTempDir fun _ => do
+  let name := String.ofList (List.replicate 250 'a')
+  try (build / name).write "x"; return (← IO.FS.readFile (build / name).path) == "x"
+  catch e => IO.println s!"smt-check: writing a file named by 250 characters failed: {e}"; return false
+
 def familyQuestions : Except String (List (String × TypedScript)) := do
   let v := evMSvc
   let L := svcLayout v 3
@@ -583,7 +591,7 @@ def falseCheck (solver : Solver) : IO Bool := do
 
 def checks : List (Solver → IO Bool) :=
   [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck,
-   fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck, fun _ => scratchCheck]
+   fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck, fun _ => scratchCheck, fun _ => writeCheck]
 
 /-- The answers are promised for one Z3 release, so a z3 that prints another version is never run. -/
 def versionCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
