@@ -1,5 +1,5 @@
 -- A checked model built from parts check never made of a model function.
-import Tazuna.Cli.Model
+import Tazuna.Cli.Check
 
 open Tazuna
 

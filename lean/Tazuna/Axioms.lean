@@ -2,9 +2,9 @@ import Lean.Elab.Command
 import Lean.Meta.Tactic.Simp.SimpTheorems
 import Main
 import Tazuna.Trust
-import Tazuna.Cli.Test
+import Tazuna.Cli.Verify
 import Tazuna.Cli.Prove
-import Tazuna.Cli.Lifecycle
+import Tazuna.Cli.Final
 import Tazuna.Explore.Sound
 import Tazuna.Cli.Explain
 import Tazuna.Semantics.After

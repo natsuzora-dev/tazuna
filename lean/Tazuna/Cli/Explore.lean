@@ -1,5 +1,5 @@
 import Tazuna.Cli.Prove
-import Tazuna.Cli.TargetFile
+import Tazuna.Cli.Target
 import Tazuna.Explore.Sound
 
 namespace Tazuna.Cli

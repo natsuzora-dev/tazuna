@@ -1,5 +1,5 @@
 -- A checked root built field by field from a spec check never saw.
-import Tazuna.Cli.Model
+import Tazuna.Cli.Check
 
 open Tazuna
 

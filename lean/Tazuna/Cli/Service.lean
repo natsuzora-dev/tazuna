@@ -1,10 +1,9 @@
-import Tazuna.Cli.Check
+import Tazuna.Cli.Output
 import Tazuna.Cli.Assumes
 import Tazuna.Smt.Break
-import Std.Sync.Semaphore
 import Lean.Util.ShareCommon
 import Tazuna.Smt.Bounds
-import Tazuna.Cli.TargetFile
+import Tazuna.Cli.Target
 import Tazuna.Smt.Reached
 import Tazuna.Smt.Boundary
 import Tazuna.Trace.ReplayOk
@@ -19,9 +18,6 @@ open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
 def noLeanValue : String := "holds a string with a surrogate code point, which no Lean string holds"
-
-def solverFailed (output : String) : String :=
-  s!"the solver printed what does not read as an answer: {output.trimAscii}"
 
 /-- A checked service at a model's bounds, whose encodings all have terms. -/
 structure CheckedService (c : CheckedSpec) where
@@ -145,22 +141,6 @@ def writtenFields {r : Ty} (b : BoundsV r) : List (LineField × Json) :=
       | .instances m _ _ => (.machine, Json.str m)
       | col => (.field, Json.arr (col.reads.toList.map Json.str).toArray)), (.atMost, Lean.toJson c.atMostNat)]).toArray)])]
 
-structure Options where
-  model : Option String := none
-  only : Option String := none
-  /-- The solver questions run at once; 0 would run none, so it is positive. -/
-  jobs : { n : Nat // 0 < n } := ⟨4, by decide⟩
-
-def optionsOf : List String → Option (Options × String) :=
-  go {}
-where
-  go (o : Options) : List String → Option (Options × String)
-    | ["--ir", path] => some (o, path)
-    | "--model" :: m :: rest => go { o with model := some m } rest
-    | "--only" :: p :: rest => go { o with only := some p } rest
-    | "--jobs" :: n :: rest => n.toNat?.bind fun j => if h : 0 < j then go { o with jobs := ⟨j, h⟩ } rest else none
-    | _ => none
-
 structure RunModel where
   name : String
   model : ModelV
@@ -171,80 +151,6 @@ def RunModel.field (m : RunModel) (values : List (LineField × Json)) : LineFiel
 def RunModel.undecided (m : RunModel) (k : Kind) (fields : List (LineField × Json)) : List (LineField × Json) :=
   if limitScoped.any (·.name == k.name) then fields ++ [m.field [(.resourceLimit, Json.num m.model.resourceLimit)]]
   else fields
-
-def stop {α : Type} (message : String) : CliM (Option α) := do
-  internal message
-  pure none
-
-/-- A job of the solver pool: its argument and its work. A job whose pure work is its point (building a depth) takes
-what it builds from as its argument: a job closed over it would have that work floated out of the job by the compiler,
-onto the thread that makes the jobs. -/
-abbrev Job := Nat × (Nat → IO Unit)
-
-def Job.of {α : Type} (f : IO α) : IO (Job × IO.Ref (Option α)) := do
-  let r ← IO.mkRef none
-  pure ((0, fun _ => do r.set (some (← f))), r)
-
-/-- Runs the jobs on `jobs` workers. False where a question ran past the solver's safety net: then every job stopped,
-and the internal line that says so is printed. -/
-def runAll (solver : Solver) (jobs : { n : Nat // 0 < n }) (xs : Array Job) : CliM Bool := do
-  let next ← IO.mkRef 0
-  let worker : IO Unit := do
-    repeat
-      if ← solver.overran.get then break
-      let i ← next.modifyGet fun i => (i, i + 1)
-      if h : i < xs.size then
-        try xs[i].2 xs[i].1
-        catch e => if ← solver.overran.get then break else throw e
-      else break
-  let tasks ← (List.range jobs.1).mapM fun _ => IO.asTask worker (prio := .dedicated)
-  while !(← tasks.allM fun t => IO.hasFinished t) && !(← solver.overran.get) do
-    IO.sleep 20
-  if ← solver.overran.get then
-    solver.drain
-    internal overranMessage
-    return false
-  for t in tasks do
-    match ← IO.wait t with
-    | .ok () => pure ()
-    | .error e => throw e
-  return true
-
-def waitAll {α : Type} (ts : List (Task (Except IO.Error α))) : IO (List α) := do
-  let rs ← ts.mapM fun t => (IO.wait t : IO _)
-  rs.mapM IO.ofExcept
-
-def withPermit {α : Type} (pool : Std.Semaphore) (f : IO α) : IO α := do
-  IO.wait (← pool.acquire).result!
-  try f finally pool.release
-
-/-- What the questions come to together: the first that has a model, with no question after it asked; else the first
-that has no answer (unknown, or a model Lean cannot read); else unsat. A question with no script is unsat. -/
-def answerAll (solver : Solver) (inputs : List String)
-    (qs : List (List String × Thunk (Option TypedScript))) : IO (Except String Smt.Answer) :=
-  go qs none
-where
-  go : List (List String × Thunk (Option TypedScript)) → Option Smt.Answer → IO (Except String Smt.Answer)
-  | [], none => pure (.ok .unsat)
-  | [], some a => pure (.ok a)
-  | (name, q) :: rest, open? => do
-    let key := directKey inputs name
-    let answer ← match ← solver.cached key with
-      | some (a, t) =>
-        solver.count t
-        pure (some a)
-      | none => match q.get with
-        | some q => some <$> solver.ask key q.script
-        | none => pure none
-    match answer with
-    | none | some .unsat => go rest open?
-    | some (.failed out) => pure (.error (solverFailed out))
-    | some (.sat vs) => pure (.ok (.sat vs))
-    | some a => go rest (open? <|> some a)
-
-def allUnsat (solver : Solver) (inputs : List String)
-    (qs : List (List String × Thunk (Option TypedScript))) : IO (Except String Bool) :=
-  return (← answerAll solver inputs qs).map (· matches .unsat)
 
 def foundTrace {P : List AnySite} {v : ServiceV}
     (chk : Ir.Checked P v) (xs : List (Input v)) : Except String TraceFile :=

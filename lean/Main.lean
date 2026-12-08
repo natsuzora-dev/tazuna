@@ -1,5 +1,5 @@
-import Tazuna.Cli.Test
-import Tazuna.Cli.Lifecycle
+import Tazuna.Cli.Verify
+import Tazuna.Cli.Final
 import Tazuna.Cli.Explain
 import Tazuna.Version
 

@@ -1,5 +1,5 @@
 -- A checked root with another spec put in place of the one check made of its IR.
-import Tazuna.Cli.Model
+import Tazuna.Cli.Check
 
 open Tazuna
 

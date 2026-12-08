@@ -13,4 +13,20 @@ def usage : String :=
     "search <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] | " ++
     "explain [<kind>]"
 
+structure Options where
+  model : Option String := none
+  only : Option String := none
+  /-- The solver questions run at once; 0 would run none, so it is positive. -/
+  jobs : { n : Nat // 0 < n } := ⟨4, by decide⟩
+
+def optionsOf : List String → Option (Options × String) :=
+  go {}
+where
+  go (o : Options) : List String → Option (Options × String)
+    | ["--ir", path] => some (o, path)
+    | "--model" :: m :: rest => go { o with model := some m } rest
+    | "--only" :: p :: rest => go { o with only := some p } rest
+    | "--jobs" :: n :: rest => n.toNat?.bind fun j => if h : 0 < j then go { o with jobs := ⟨j, h⟩ } rest else none
+    | _ => none
+
 end Tazuna.Cli
