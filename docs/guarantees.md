@@ -98,8 +98,10 @@ Every command but `explain` runs `check` first and stops at a finding.
 `test` runs each scenario from the service's `initial` records at time 0 and compares its trace with `snapshots/<service>/<scenario>.jsonl` line by line as text.
 A snapshot that `test` wrote or passed is one `verify` passes, unless `verify` runs out of the model's `tries`.
 
-`prove` prints one `initial` line per service invariant and, for each target, one line per input kind whose step can break it.
-A step line asks the solver for a state where every invariant holds and an input whose step breaks the target.
+`prove` prints one `initial` line per service invariant and, for each target, one line per input kind whose inputs can break it.
+The solver answers one question per step: per command, answer shape (one requester's request with one payload), event source and clock line, not per variant.
+A step's question asks for a state where every invariant holds and an input whose step breaks the target.
+An input kind's line takes the weakest answer of the steps that take its inputs, and its `step` names the step whose counterexample it shows or whose question it leaves undecided.
 Its `assumes` lists the invariants it took as holding that this run did not prove.
 The semantics discharges them itself, since a step that breaks an invariant faults and leaves the state as it was.
 The list matters for an implementation that does not roll a faulting step back.

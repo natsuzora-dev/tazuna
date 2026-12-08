@@ -455,21 +455,6 @@ theorem run_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L
       (step_keys s hkeys x) hxs (fun y hy => hib y (List.mem_cons_of_mem _ hy))
       (within_step chk senv hin hb hinv hsupp hheld hkeys hW x (hib x List.mem_cons_self))
 
-theorem line_proved (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
-    (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
-    (h0 : initFits L v = true) (hin : inputsFit L v = true)
-    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp)
-    (inp : SymInput L v (shapes v) senv.nT) (hq : FaultLine L P v senv coded g False inp)
-    (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
-    Within L (shapes v) (run v (Step.State.init v) is).1 ∧
-      ∀ x, L.written.input x = true → Covered L P v senv inp ((run v (Step.State.init v) is).1.front x) x →
-        (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
-  obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
-  have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
-  exact ⟨hW, fun x hxb hcov =>
-    kind_fault chk senv g f hf hinv hsupp hkeys hheld hW.2 x hxb inp
-      (hq.imp_right fun ⟨a, ha, h⟩ => ⟨a, ha, h.imp_right False.elim⟩) hcov⟩
-
 theorem proved_sound (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)

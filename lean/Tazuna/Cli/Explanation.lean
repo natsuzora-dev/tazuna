@@ -49,6 +49,9 @@ def targetQuestions : List String :=
 
 def steppedQuestions : List String := ["bounds", "target", "responseBounds"]
 
+def kindOfStep : Slot :=
+  opt .inputKind "with step, unless step is of a command no outside caller sends, whose inputs are of no input kind"
+
 def undecidedSlots : List Slot :=
   [req .service, req .stage, req .question, onTag .target [.question] targetQuestions,
     onTag .only [.question] targetQuestions, onTag .steps [.stage] [Cli.Stage.search.ctorName]]
@@ -148,17 +151,18 @@ where
   named : List String := [Trace.BadStep.Tag.unlisted.name, Trace.BadStep.Tag.otherType.name]
 
 def ProveKind.explanation : ProveKind → Explanation Basis
-  | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Cli.Answered.faultLine_proved, `Tazuna.Cli.Answered.respLine_proved],
-    [req .service, req .target, req .only, req .step, req .assumes]⟩
+  | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Cli.Answered.faultLine_proved,
+      `Tazuna.Cli.Answered.respLine_proved, `Tazuna.Smt.inputKinds_covered],
+    [req .service, req .target, req .only, req .inputKind, req .assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
-    .theorems [`Tazuna.Cli.Answered.faultLine_within, `Tazuna.Cli.Answered.respLine_within],
-    [req .service, req .target, req .only, req .step, req .assumes, req .scope]⟩
+    .theorems [`Tazuna.Cli.Answered.faultLine_within, `Tazuna.Cli.Answered.respLine_within, `Tazuna.Smt.inputKinds_covered],
+    [req .service, req .target, req .only, req .inputKind, req .assumes, req .scope]⟩
   | .violated => ⟨docOf% ProveKind.violated, initEvaluated,
     [req .service, req .target, req .only, req .state, req .rules]⟩
   | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, [req .service, req .target, req .only]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
     .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti],
-    [req .service, req .target, req .only, req .step, req .state, onTag .input target stepped,
+    [req .service, req .target, req .only, kindOfStep, req .step, req .state, onTag .input target stepped,
       ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
         ([.outcome, .fault], [FaultKind.invariant.name])], none⟩, onTag .outcome target stepped, onTag .out target stepped,
       opt .trigger "for a response, unless the only part the step breaks is opensLate",
@@ -212,10 +216,11 @@ def ExploreKind.explanation : ExploreKind → Explanation Basis
 
 def UndecidedKind.explanation : UndecidedKind → Explanation Basis
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict,
-    undecidedSlots ++ [onTag .step [.question] steppedQuestions, narrowed .cause (Smt.Unknown.Tag.all.map (·.name)),
+    undecidedSlots ++ [onTag .step [.question] steppedQuestions, kindOfStep, narrowed .cause (Smt.Unknown.Tag.all.map (·.name)),
       req .scope]⟩
   | .unreadModel => ⟨docOf% UndecidedKind.unreadModel, .notAVerdict,
-    undecidedSlots ++ [opt .step "for prove, exactly when question is bounds, target or responseBounds", req .gap]⟩
+    undecidedSlots ++ [opt .step "for prove, exactly when question is bounds, target or responseBounds", kindOfStep,
+      req .gap]⟩
   | .tryLimit => ⟨docOf% UndecidedKind.tryLimit, .theorems [`Tazuna.Trace.replayAt_iff],
     [req .trace, req .line, req .scope]⟩
 

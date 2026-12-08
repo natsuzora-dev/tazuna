@@ -103,6 +103,9 @@ structure KindAsked where
   mem : inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
   index : Nat
   step : InputStep
+  /-- The input kinds whose inputs the step takes (`SymInput.unsplitKind`), in `inputKinds`' order: none for a command
+  no outside caller sends. -/
+  kinds : List InputKind
   place : String
   /-- Whether `--only` keeps the target's question at this kind. -/
   keeps : Target → Bool

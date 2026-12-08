@@ -26,6 +26,15 @@ where
     | some k => " " ++ k
     | none => ""
 
+/-- The kind with its variant left out: prove asks about every variant of a command, query, answer or event at once,
+so each variant's line rests on the questions about this kind. -/
+def InputKind.unsplit : InputKind → InputKind
+  | .command c _ => .command c none
+  | .query q _ => .query q none
+  | .answer x n _ => .answer x n none
+  | .event o n _ => .event o n none
+  | .clock m => .clock m
+
 section
 
 def kindVariant (t : Ty) (x : t.den0) : Option String :=

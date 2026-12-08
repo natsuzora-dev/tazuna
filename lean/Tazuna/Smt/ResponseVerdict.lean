@@ -98,50 +98,6 @@ theorem responseVerdict_proved_lines {rs : List (SymInput L v (shapes v) senv.nT
     have hbu : r.bound = .unsat := by simpa using List.all_eq_true.1 hb.2.2 _ (List.mem_map_of_mem (f := (·.2)) hp)
     exact (hr.2 _ hp).2 hbu
 
-theorem ofKind_alone {senv : ServiceEnv L v (shapes v)} {inp : SymInput L v (shapes v) senv.nT} {s : State v}
-    {x : Input v} (hm : inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v)) (hk : inp.OfKind s x) :
-    ∀ inp' ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp'.OfKind s x → inp' = inp :=
-  fun _ hm' hk' => ofKind_unique (dedupBy_pairwise _ _) hm' hm hk' hk
-
-theorem resp_line_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
-    {coded : StateCoded L v}
-    {resp : ResponseV v.records v.event} (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
-    (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v) (inp : SymInput L v (shapes v) senv.nT)
-    (hm : inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v)) (hq : RespLine L P senv coded resp inp)
-    (hk : inp.OfKind ((run v (Step.State.init v) is).1.front x) x)
-    (hW : Within L (shapes v) (run v (Step.State.init v) is).1) (hxb : L.written.input x = true)
-    (hx : (inputVals L chk.callerData x).isSome ∨
-      step v (run v (Step.State.init v) is).1 x =
-        ⟨(run v (Step.State.init v) is).1, .halted (.refused .unmatched), [], []⟩)
-    (hfit : StepFits L P v (run v (Step.State.init v) is).1 x ∨ BoundLine L P v senv coded False inp)
-    (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome →
-      RespFits L resp (run v (Step.State.init v) is).1 x tr) ∨ RespBoundUnsat L P senv coded resp inp) :
-    resp.Keeps (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
-      (run v (Step.State.init v) is).1 x :=
-  let ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
-  have halone := ofKind_alone hm hk
-  state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys hW hxb hx
-    (hfit.imp_right fun h inp' hm hc => halone inp' hm hc ▸ h) (hrf.imp_right fun h inp' hm hc => halone inp' hm hc ▸ h)
-
-theorem resp_line_proved (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
-    {coded : StateCoded L v}
-    {resp : ResponseV v.records v.event} (hinit : Step.invariants (Step.State.init v) = [])
-    (h0 : initFits L v = true) (hin : inputsFit L v = true)
-    (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp)
-    (inp : SymInput L v (shapes v) senv.nT) (hm : inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v))
-    (hq : RespLine L P senv coded resp inp) (hrb : RespBoundUnsat L P senv coded resp inp) (is : List (Input v))
-    (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
-    Within L (shapes v) (run v (Step.State.init v) is).1 ∧
-      ∀ x, L.written.input x = true → inp.OfKind ((run v (Step.State.init v) is).1.front x) x →
-        resp.Keeps (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
-          (run v (Step.State.init v) is).1 x := by
-  obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
-  have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
-  refine ⟨hW, fun x hxb hk => ?_⟩
-  have halone := ofKind_alone hm hk
-  exact state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys
-    hW hxb (inputs_fit chk hin hW x hxb) (.inr fun inp' hm _ => hb inp' hm) (.inr fun inp' hm hc => halone inp' hm hc ▸ hrb)
-
 theorem responseVerdict_proved (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
     {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)}
     {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)} (hk : StatusesRead L P v senv coded ks)

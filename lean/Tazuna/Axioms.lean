@@ -113,7 +113,7 @@ elab "#check_tazuna_reach" : command => do
   let roots := [
     ``Tazuna.Cli.CheckedRoot.run, ``Tazuna.Cli.check, ``Tazuna.Cli.test, ``Tazuna.Cli.verify, ``Tazuna.Cli.prove, ``Tazuna.Cli.optionsOf,
     ``Tazuna.Cli.explore, ``Tazuna.Cli.search, ``Tazuna.Cli.explain,
-    ``Tazuna.Kind.mem_all, ``Tazuna.Ir.Prim.mem_all, ``Tazuna.Ir.DslModule.mem_all, ``Tazuna.Ir.PreludeTy.mem_all,
+    ``Tazuna.Kind.mem_all, ``Tazuna.Ir.Prim.mem_all, ``Tazuna.Ir.Dsl.mem_all, ``Tazuna.Ir.DslModule.mem_all, ``Tazuna.Ir.PreludeTy.mem_all,
     ``Tazuna.Ir.Measure.mem_all, ``Tazuna.Smt.StateField.mem_all,
     ``Tazuna.Gleam.div_zero, ``Tazuna.Gleam.mod_zero, ``Tazuna.Gleam.div_add_mod, ``Tazuna.Gleam.mod_neg_left,
     ``Tazuna.Gleam.mod_neg_right, ``Tazuna.Gleam.div_neg_right, ``Tazuna.Gleam.length_eq_codepoints,
@@ -132,7 +132,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.shared_agrees,
     ``Tazuna.Smt.atMost_le_count,
     ``Tazuna.Smt.embedState_ofService,
-    ``Tazuna.Cli.Answered.faultLine_within, ``Tazuna.Cli.Answered.faultLine_proved,
+    ``Tazuna.Cli.Answered.faultLine_within, ``Tazuna.Cli.Answered.faultLine_proved, ``Tazuna.Smt.inputKinds_covered,
     ``Tazuna.Cli.Answered.within_fault,
     ``Tazuna.Cli.Answered.proves_fault,
     ``Tazuna.Ir.faultTargets_cover,

@@ -1,5 +1,5 @@
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"cubes/violated/cascade bound/command set","service":"cubes","step":{"name":"set","tag":"command"},"target":{"tag":"cascade"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"cubes/violated/cascade bound/clock","service":"cubes","step":{"tag":"clock"},"target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"name":"set","tag":"command"},"kind":"Prove.proved","only":"cubes/violated/cascade bound/command set","service":"cubes","target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"tag":"clock"},"kind":"Prove.proved","only":"cubes/violated/cascade bound/clock","service":"cubes","target":{"tag":"cascade"}}
 {"cause":"resourceLimit","kind":"Undecided.unknown","only":"cubes/set accepted","question":"shows","scope":{"model":"model","resourceLimit":20000},"service":"cubes","stage":"prove","target":{"command":"set","tag":"accepted"}}
 {"cause":"resourceLimit","kind":"Undecided.unknown","only":"cubes/set invalid cube+sum","question":"shows","scope":{"model":"model","resourceLimit":20000},"service":"cubes","stage":"prove","target":{"request":"set","rule":"cube sum","tag":"invalid"}}
 {"cause":"resourceLimit","kind":"Undecided.unknown","only":"cubes/event Set","question":"shows","scope":{"model":"model","resourceLimit":20000},"service":"cubes","stage":"prove","target":{"tag":"event","variant":"Set"}}

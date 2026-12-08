@@ -21,17 +21,18 @@ inductive Tazuna.TestKind : Type
 deriving DecidableEq
 
 inductive Tazuna.ProveKind : Type
-  /-- No step of the input kind from a state of the right shape within the scope's written bounds breaks the target,
+  /-- No step on an input of the line's input kind from a state of the right shape within the scope's written bounds
+  breaks the target,
   and no step of any kind from such a state, on an input within them, goes past them, and check keeps the initial state
   within them; so every state a run on inputs within the written bounds reaches is within them, and the line speaks of every
-  such run. For a response: the line's step opens each trigger it does not answer
+  such run. For a response: a step on an input of the kind opens each trigger it does not answer
   with a deadline in time, keeps each waiting deadline no later until its answer, and as a clock line passes no
   waiting deadline; where every kind's line reads so, no run on valid inputs violates the response, at any length. A
   run's clock lines keep the machines' firing bounds, which the line's `assumes` lists, since the step refuses one that
   does not. -/
   | proved
-  /-- No step of the input kind from a state of the right shape within the scope's written bounds, on an input within
-  them, breaks the target while it stays within the bounds, and prove did not show that no such step goes past them: a
+  /-- No step on an input of the line's input kind within the scope's written bounds, from a state of the right shape
+  within them, breaks the target while it stays within the bounds, and prove did not show that no such step goes past them: a
   bound question has a model or no answer. The line names the written bounds, the same for every run. A step goes past the bounds where the
   state it leaves is past a written bound, or where a value it computes on the way has more items than its type's
   slots: the most items any written bound of the type gives, or a longer literal or captured value of it, and for a
@@ -42,15 +43,17 @@ inductive Tazuna.ProveKind : Type
   search. -/
   | violated
   /-- The initial state keeps the target, an invariant of the service. The line speaks of that one state, where every
-  run starts; the step lines speak of the steps from it. -/
+  run starts; the input kinds' lines speak of the steps from it. -/
   | notViolated
   /-- A state of the right shape whose invariants hold, and an input whose step from it breaks the target; for a
-  response, also the trigger whose deadline the step breaks and which part it breaks. A counterexample to induction,
+  response, also the trigger whose deadline the step breaks and which part it breaks. The question about the prove step
+  `step` names found them; that step takes every variant of the line's input kind, so the input may be of another
+  variant. A counterexample to induction,
   not a violation: no run may reach the state. For a target a fault breaks (an invariant, an `ensures` rule, an own
   effect's acceptance, the cascade bound), explore and then search look for a run that does. -/
   | unproved
   /-- prove asked no step question about the target, an invariant the initial state keeps or a fault or response
-  target: the initial state breaks another invariant, whose `Prove.violated` line `rules` names, and a step line speaks
+  target: the initial state breaks another invariant, whose `Prove.violated` line `rules` names, and an input kind's line speaks
   of runs only from an initial state that keeps every invariant. explore and then search still look for a run that
   breaks the target. -/
   | unasked

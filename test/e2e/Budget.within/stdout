@@ -1,9 +1,9 @@
 {"kind":"Prove.notViolated","only":"counter/violated/invariant not+negative/initial","service":"counter","target":{"rule":"not negative","tag":"invariant"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/invariant not+negative/command add","service":"counter","step":{"name":"add","tag":"command"},"target":{"rule":"not negative","tag":"invariant"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/ensures add grows/command add","service":"counter","step":{"name":"add","tag":"command"},"target":{"command":"add","rule":"grows","tag":"ensures"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/cascade bound/command add","service":"counter","step":{"name":"add","tag":"command"},"target":{"tag":"cascade"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/invariant not+negative/clock","service":"counter","step":{"tag":"clock"},"target":{"rule":"not negative","tag":"invariant"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/cascade bound/clock","service":"counter","step":{"tag":"clock"},"target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"name":"add","tag":"command"},"kind":"Prove.proved","only":"counter/violated/invariant not+negative/command add","service":"counter","target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"name":"add","tag":"command"},"kind":"Prove.proved","only":"counter/violated/ensures add grows/command add","service":"counter","target":{"command":"add","rule":"grows","tag":"ensures"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"name":"add","tag":"command"},"kind":"Prove.proved","only":"counter/violated/cascade bound/command add","service":"counter","target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"tag":"clock"},"kind":"Prove.proved","only":"counter/violated/invariant not+negative/clock","service":"counter","target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"tag":"clock"},"kind":"Prove.proved","only":"counter/violated/cascade bound/clock","service":"counter","target":{"tag":"cascade"}}
 {"kind":"Prove.notUnreachable","only":"counter/add accepted","service":"counter","target":{"command":"add","tag":"accepted"}}
 {"kind":"Prove.notUnreachable","only":"counter/add invalid positive","service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"}}
 {"kind":"Prove.notUnreachable","only":"counter/event Added","service":"counter","target":{"tag":"event","variant":"Added"}}

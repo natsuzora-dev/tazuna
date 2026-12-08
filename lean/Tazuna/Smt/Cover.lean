@@ -3,7 +3,7 @@ import Tazuna.Smt.CheckedState
 import Tazuna.Smt.InTypeSort
 import Tazuna.Semantics.Front
 import Tazuna.Semantics.StepShift
-import Tazuna.Semantics.ShapeKey
+import Tazuna.Semantics.InputKind
 
 namespace Tazuna.Smt
 
@@ -367,15 +367,24 @@ def SymInput.OfKind {shs : List (PendingShape v.event)} {n : Nat} (s : State v) 
   | .clock _ none => ∃ t, x = .clock t none
   | .clock _ (some ⟨j, _⟩) => ∃ t r, x = .clock t (some r) ∧ r.machine = j
 
-theorem SymInput.ofKind_kind {shs : List (PendingShape v.event)} {n : Nat} {s : State v} {x : Input v} :
-    {inp : SymInput L v shs n} → inp.OfKind s x → inp.kind = x.kind
-  | .command .., ⟨_, _, h⟩ => by subst h; rfl
-  | .query .., ⟨_, _, h⟩ => by subst h; rfl
-  | .answer .., ⟨_, _, _, h, _⟩ => by subst h; rfl
-  | .unmatched .., ⟨_, _, h⟩ => by subst h; rfl
-  | .event .., ⟨_, h⟩ => by subst h; rfl
-  | .clock _ none, ⟨_, h⟩ => by subst h; rfl
-  | .clock _ (some ⟨_, _⟩), ⟨_, _, h, hj⟩ => by subst h; simp only [SymInput.kind, Input.kind, hj]
+/-- The input kind, variant left out (`InputKind.unsplit`), of every input the step can take that has a kind: none for
+an answer that matches no pending request, and for an event of a source no one lists, which check refuses. -/
+def SymInput.unsplitKind {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Option InputKind
+  | .command i .. => some (.command (v.commands.get i).name none)
+  | .query i .. => some (.query (v.queries.get i).name none)
+  | .answer k .. => some (.answer shs[k].external shs[k].name none)
+  | .unmatched .. => none
+  | .event i _ => (v.subscriptions.get i).source.map fun o => .event o (v.subscriptions.get i).name none
+  | .clock _ none => some (.clock none)
+  | .clock _ (some ⟨j, _⟩) => some (.clock (some (v.machines.get j).name))
+
+theorem inputKind_front (s : State v) (x : Input v) : inputKind v (s.front x) x = inputKind v s x := by
+  cases x with
+  | answer to a =>
+    cases hf : s.pending.find? (·.id == to) with
+    | none => rw [Step.front_none hf]
+    | some p => simp only [inputKind, hf, (Step.front_find (a := a) hf).1]
+  | _ => rfl
 
 theorem mem_proveInputs {shs : List (PendingShape v.event)} {n b : Nat} {inp : SymInput L v shs n}
     (h : inp ∈ proveInputs v shs n b) :
@@ -391,22 +400,48 @@ theorem mem_proveInputs {shs : List (PendingShape v.event)} {n b : Nat} {inp : S
   · exact .inr (.inr (.inr (.inl rfl)))
   · exact .inr (.inr (.inr (.inr ⟨j, rfl⟩)))
 
-theorem ofKind_unique {shs : List (PendingShape v.event)} (hnd : shs.Pairwise fun a b => decide (b.key = a.key) = false)
-    {n b : Nat} {s : State v} {x : Input v} {inp inp' : SymInput L v shs n} (hm : inp ∈ proveInputs v shs n b)
-    (hm' : inp' ∈ proveInputs v shs n b) (h : inp.OfKind s x) (h' : inp'.OfKind s x) : inp = inp' := by
-  have hk := (SymInput.ofKind_kind h).trans (SymInput.ofKind_kind h').symm
-  rcases mem_proveInputs hm with ⟨i, rfl⟩ | ⟨k, j, hj, rfl⟩ | ⟨i, rfl⟩ | rfl | ⟨j, rfl⟩ <;>
-    rcases mem_proveInputs hm' with ⟨i', rfl⟩ | ⟨k', j', hj', rfl⟩ | ⟨i', rfl⟩ | rfl | ⟨j', rfl⟩ <;>
-    simp only [SymInput.kind, reduceCtorEq, PickKind.command.injEq, PickKind.event.injEq, PickKind.timer.injEq] at hk <;>
-    first | rfl | (subst hk; rfl) | skip
-  obtain ⟨to, a, fx, rfl, hf⟩ := h
-  obtain ⟨to', a', fx', hx, hf'⟩ := h'
-  obtain ⟨rfl, rfl⟩ := Input.answer.inj hx
-  rw [hf] at hf'
-  have hkey := key_of_restTerm (congrArg restTerm (Option.some.inj hf'))
-  obtain rfl : k = k' := Fin.ext (index_of_key hnd (List.getElem?_eq_getElem k.2) (List.getElem?_eq_getElem k'.2) hkey)
-  obtain rfl : j = j' := Fin.ext (hj.trans hj'.symm)
-  rfl
+/-- An input a prove step takes is of a kind the step's `unsplitKind` names. -/
+theorem ofKind_unsplit {shs : List (PendingShape v.event)} {n b : Nat} {s : State v} {x : Input v} {K : InputKind}
+    {inp : SymInput L v shs n} (hm : inp ∈ proveInputs v shs n b) (h : inp.OfKind s x) (hk : inputKind v s x = some K) :
+    inp.unsplitKind = some K.unsplit := by
+  rcases mem_proveInputs hm with ⟨i, rfl⟩ | ⟨k, j, -, rfl⟩ | ⟨i, rfl⟩ | rfl | ⟨j, rfl⟩
+  · obtain ⟨_, _, rfl⟩ := h; cases hk; rfl
+  · obtain ⟨_, _, _, rfl, hf⟩ := h
+    simp only [inputKind, hf, Option.map_some, Option.some.injEq] at hk; subst hk; rfl
+  · obtain ⟨_, rfl⟩ := h
+    obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.1 hk
+    simp only [SymInput.unsplitKind, ho, Option.map_some, InputKind.unsplit]
+  · obtain ⟨_, rfl⟩ := h; cases hk; rfl
+  · obtain ⟨_, _, rfl, hj⟩ := h; cases hk; simp [SymInput.unsplitKind, InputKind.unsplit, hj]
+
+/-- Every input kind but a query's has a prove step that takes its inputs, where the layout holds a pending request
+(`0 < n`) for an answer's: prove asks no question of a query, whose step changes no state. -/
+theorem inputKinds_covered {n b : Nat} {K : InputKind} (hK : K ∈ inputKinds v) (hq : ∀ q k, K ≠ .query q k)
+    (hn : ∀ x a k, K = .answer x a k → 0 < n) :
+    ∃ inp ∈ proveInputs (L := L) v (shapes v) n b, inp.unsplitKind = some K.unsplit := by
+  have mem (inp : SymInput L v (shapes v) n) (h : inp ∈ stepInputs v (shapes v) n b) (ha : inp.atFirst = true) :
+      inp ∈ proveInputs v (shapes v) n b := List.mem_filter.2 ⟨h, ha⟩
+  simp only [inputKinds, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map] at hK
+  rcases hK with ((((⟨x, hx, hk⟩ | ⟨q, -, hk⟩) | hk) | ⟨sb, hsb, o, ho, kv, -, rfl⟩) | rfl | ⟨j, hj, rfl⟩)
+  · split at hk
+    · obtain ⟨kv, -, rfl⟩ := List.mem_map.1 hk
+      obtain ⟨i, rfl⟩ := List.get_of_mem hx
+      exact ⟨.command i (.var b) (.var (b + 1)), mem _ (mem_stepInputs.2 (.inl (.inl (.inl ⟨i, List.mem_finRange i, rfl⟩))))
+        rfl, rfl⟩
+    · cases hk
+  · split at hk
+    · obtain ⟨kv, -, rfl⟩ := List.mem_map.1 hk; exact absurd rfl (hq _ _)
+    · cases hk
+  · obtain ⟨sh, hsh, kv, -, rfl⟩ := List.mem_flatMap.1 (mem_of_mem_dedupBy _ _ hk) |>.imp fun _ h => h.imp_right List.mem_map.1
+    obtain ⟨k, rfl⟩ := List.get_of_mem hsh
+    have h0 := hn _ _ _ rfl
+    exact ⟨.answer k ⟨0, h0⟩ (.var b) (.var (b + 1)), mem _ (mem_stepInputs.2 (.inl (.inl (.inr
+      ⟨k, List.mem_finRange k, ⟨0, h0⟩, List.mem_finRange _, rfl⟩)))) rfl, rfl⟩
+  · obtain ⟨i, rfl⟩ := List.get_of_mem hsb
+    exact ⟨.event i (.var b), mem _ (mem_stepInputs.2 (.inl (.inr ⟨i, List.mem_finRange i, rfl⟩))) rfl,
+      by simp only [SymInput.unsplitKind, Option.mem_toList.1 ho, Option.map_some, InputKind.unsplit]⟩
+  · exact ⟨.clock (.var b) none, mem _ (mem_stepInputs.2 (.inr (.inl rfl))) rfl, rfl⟩
+  · exact ⟨.clock (.var b) (some ⟨j, .var (b + 1)⟩), mem _ (mem_stepInputs.2 (.inr (.inr ⟨j, hj, rfl⟩))) rfl, rfl⟩
 
 def CoveredWith (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (etys : List Ty) (ws : List Val) (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
@@ -747,17 +782,6 @@ theorem run_state (chk : Checked P v) (he : v.Equivariant) (hinit : Step.invaria
   exact ⟨run_inv chk.sites chk.reach _ Step.init_inv is,
     Step.run_supp he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) is hvalid,
     run_keys _ (Step.init_keys hord chk.idle) is, Tazuna.Ir.run_invariants _ is hinit⟩
-
-theorem line_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
-    (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
-    (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is)
-    (hsb : L.written.state (run v (Step.State.init v) is).1 = true) (x : Input v) (hxb : L.written.input x = true)
-    (inp : SymInput L v (shapes v) senv.nT)
-    (hq : FaultLine L P v senv coded g (StepFits L P v (run v (Step.State.init v) is).1 x) inp)
-    (hcov : Covered L P v senv inp ((run v (Step.State.init v) is).1.front x) x) :
-    (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) :=
-  let ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
-  kind_fault chk senv g f hf hinv hsupp hkeys hheld hsb x hxb inp hq hcov
 
 theorem fault_sound (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
