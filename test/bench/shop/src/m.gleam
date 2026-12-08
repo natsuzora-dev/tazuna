@@ -1,23 +1,23 @@
 //// An online shop of five services and the three externals they call.
 
 import shop/carrier
-import shop/catalog
-import shop/inventory
+import shop/catalog/service as catalog_service
+import shop/inventory/service as inventory_service
 import shop/mailer
-import shop/orders
+import shop/orders/service as orders_service
 import shop/payment_gateway
-import shop/payments
-import shop/shipping
+import shop/payments/service as payments_service
+import shop/shipping/service as shipping_service
 import tazuna
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
     services: [
-      tazuna.any_service(catalog.service()),
-      tazuna.any_service(orders.service()),
-      tazuna.any_service(inventory.service()),
-      tazuna.any_service(payments.service()),
-      tazuna.any_service(shipping.service()),
+      tazuna.any_service(catalog_service.service()),
+      tazuna.any_service(orders_service.service()),
+      tazuna.any_service(inventory_service.service()),
+      tazuna.any_service(payments_service.service()),
+      tazuna.any_service(shipping_service.service()),
     ],
     externals: [
       mailer.external(),
@@ -65,11 +65,11 @@ pub fn model() -> tazuna.Model {
       tazuna.undecided(at_most: 270),
     ],
     scopes: [
-      catalog.scope(),
-      orders.scope(),
-      inventory.scope(),
-      payments.scope(),
-      shipping.scope(),
+      catalog_service.scope(),
+      orders_service.scope(),
+      inventory_service.scope(),
+      payments_service.scope(),
+      shipping_service.scope(),
     ],
   )
 }
