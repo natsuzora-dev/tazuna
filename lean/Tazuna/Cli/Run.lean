@@ -84,7 +84,7 @@ def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → Input
     (inp : SymInput L v shs n) : String :=
   match inp with
   | .answer k j .. => s!"{inp.text an src} {(k : Nat)} {(j : Nat)}"
-  | _ => inp.text an src
+  | .command .. | .query .. | .unmatched .. | .event .. | .clock .. => inp.text an src
 
 end
 
@@ -171,9 +171,8 @@ def RunModel.field (m : RunModel) (values : List (LineField × Json)) : LineFiel
   (.scope, LineField.object ((.model, Json.str m.name) :: values))
 
 def RunModel.undecided (m : RunModel) (k : Kind) (fields : List (LineField × Json)) : List (LineField × Json) :=
-  match k with
-  | .undecided .unknown => fields ++ [m.field [(.resourceLimit, Json.num m.model.resourceLimit)]]
-  | _ => fields
+  if limitScoped.any (·.name == k.name) then fields ++ [m.field [(.resourceLimit, Json.num m.model.resourceLimit)]]
+  else fields
 
 def stop {α : Type} (message : String) : CliM (Option α) := do
   internal message
@@ -321,7 +320,7 @@ def targetField (spec : SpecV) (s : String) (t : Target) : LineField × Json :=
       match within with
       | some w => LineField.object [(.tag, .str Target.Tag.response.name), (.response, .str n), (.within, Lean.toJson w)]
       | none => t.json
-    | _ => t.json)
+    | .fault _ | .behavior _ | .pair .. => t.json)
 
 /-- A target-level line's target and its key, which `--only` keeps the line by. -/
 def targetFields (spec : SpecV) (s : String) (t : Target) : List (LineField × Json) :=

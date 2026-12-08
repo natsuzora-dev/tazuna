@@ -81,7 +81,7 @@ structure BfsRun (v : ServiceV) where
 machine's timers fire as written, and on a pair the run's last step takes place, which `explore_pairs_sound` reads. -/
 def exploreAssumes (firing : List Assumed) : ExploreKind → List Assumed
   | .pairUnreached => .run .lastStepTaken :: firing
-  | _ => firing
+  | .reached | .unreached | .violated | .notViolated | .pairReached | .inconclusive | .coverage => firing
 
 namespace BfsRun
 

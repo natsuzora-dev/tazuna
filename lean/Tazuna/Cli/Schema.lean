@@ -217,6 +217,9 @@ def ExploreKind.scoped : List ExploreKind := [.coverage, .unreached, .notViolate
 
 def exploreScoped : List Kind := ExploreKind.scoped.map .explore
 
+/-- The kinds whose scope names the solver's resource limit: those where z3 answered unknown. -/
+def limitScoped : List Kind := [.undecided .unknown]
+
 def boundsScoped : List Kind :=
   [.prove .withinBounds, .prove .unreachableWithinBounds, .search .unreached, .search .notViolated] ++ exploreScoped
 
@@ -300,7 +303,7 @@ def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
   | t@.inputsOneAtATime | t@.timeOnClockLines | t@.stateDurable => [(t.name, [req .checkedBy])])
 
 def scopeShape : Shape := .obj [req .model, onKinds .bounds boundsScoped,
-  onKinds .stepsAtMost [.search .unreached, .search .notViolated], onKinds .resourceLimit [.undecided .unknown],
+  onKinds .stepsAtMost [.search .unreached, .search .notViolated], onKinds .resourceLimit limitScoped,
   onKinds .tries [.undecided .tryLimit],
   onKinds .exploreDepth exploreScoped, onKinds .exploreStates exploreScoped, onKinds .itemsAtMost exploreScoped,
   onKinds .waits exploreScoped]
@@ -532,7 +535,7 @@ def slotProblems (slots : List Slot) : List String :=
       | none => [s!"{s.field.toKey}'s condition {at_} reaches no tag"]
       | some ts => (tags.filter (!ts.contains ·)).map (s!"{s.field.toKey}'s condition names {·}, no tag of {at_}")
     | .forKinds [] => [s!"{s.field.toKey} is present on no kind"]
-    | _ => []
+    | .always | .forKinds (_ :: _) | .optional _ => []
 
 def problemsUnder (n : Nat) : (s : Shape) → s.Under n → List String
   | .obj slots, h => slotProblems slots ++ slots.attach.flatMap fun ⟨s, hs⟩ =>

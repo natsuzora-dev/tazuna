@@ -375,11 +375,11 @@ def breakWords : Target → List (List Char)
   | .fault .cascade => ["cascade".toList, "bound".toList]
   | .fault (.effect c) => ["effect".toList, escName c, "accepted".toList]
   | .response n => ["response".toList, escName n]
-  | _ => []
+  | .behavior _ | .pair .. => []
 
 def Target.breakable : Target → Bool
   | .fault _ | .response _ => true
-  | _ => false
+  | .behavior _ | .pair .. => false
 
 theorem breakWords_spaceless (t : Target) : ∀ w ∈ breakWords t, ' ' ∉ w ∧ '/' ∉ w := by
   have e := fun s => And.intro (not_mem_escName s ' ' (by simp)) (not_mem_escName s '/' (by simp))

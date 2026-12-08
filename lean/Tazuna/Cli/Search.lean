@@ -321,7 +321,8 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
     match res with
     | .reach _ _ (.found _ b) => writeTrace dir job.file b.out
     | .brk _ _ _ _ (.found _ b) => writeTrace dir job.file b.out.1
-    | _ => unwriteTrace dir job.file
+    | .reach _ _ (.noModel _) | .reach _ _ (.undecided ..) | .brk _ _ _ _ (.noModel _) | .brk _ _ _ _ (.undecided ..) =>
+      unwriteTrace dir job.file
     verdicts := verdicts.push (job.service, job.target, verdict, restsOf fields)
     printLine verdict.kind fields
   return some ⟨verdicts.toList⟩

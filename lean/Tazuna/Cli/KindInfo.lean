@@ -696,7 +696,7 @@ the line; none where prove gives no such target the verdict. -/
 def Verdict.finalBasis (t : Cli.Target.Tag) (v : Verdict) : Option Basis :=
   let kept : List Name := `Tazuna.Cli.finalLine_keeps :: match v.standing with
     | .witnessed => [`Tazuna.Cli.finalLine_witnessed]
-    | _ => []
+    | .unsettled | .judged => []
   let final (ns : List Name) : Option Basis := some (.theorems (ns ++ `Tazuna.Cli.finalLine_mem :: kept))
   match v, t, v.info.basis with
   | .prove ⟨.proved, _⟩, .fault, _ => final [`Tazuna.Cli.Answered.proves_fault]

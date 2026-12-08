@@ -637,7 +637,7 @@ deriving DecidableEq
 /-- Whether prove judges the target by input kinds' lines. -/
 def Target.stepped : Target → Bool
   | .fault _ | .response _ => true
-  | _ => false
+  | .behavior _ | .pair .. => false
 
 section
 /-- A target of each kind, to hold `Tazuna.Verdict.finalBasis` to the kinds prove's verdicts admit. -/
@@ -684,10 +684,18 @@ def ProveVerdict.verdict {t : Target} : ProveVerdict t → Verdict
 verdict that leaves it open (`Target.route_open`), so a later stage's line never stands where prove printed none. -/
 def Target.route : (t : Target) → Option (ProveVerdict t) → Route
   | _, some (.proved ..) | _, some (.violated _) | _, some (.unreachable ..) => .prove
-  | .fault _, some (.withinBounds ..) | .behavior _, some (.unreachableWithinBounds ..) => .explore
-  | .fault _, some _ | .behavior _, _ => .search
-  | .response _, some _ | .pair .., _ => .explore
+  | _, some (.withinBounds ..) | _, some (.unreachableWithinBounds ..) => .explore
+  | t, some (.unproved _) | t, some (.unasked _) | t, some (.undecided ..) => searched t
+  | _, some (.notUnreachable _) => .search
   | .fault _, none | .response _, none => .prove
+  | .behavior _, none => .search
+  | .pair .., none => .explore
+where
+  /-- Where a target prove leaves open goes on: a run that breaks a fault or reaches a behavior is searched for, and a
+  response's or a pair's verdict is explore's. -/
+  searched : Target → Route
+    | .fault _ | .behavior _ => .search
+    | .response _ | .pair .. => .explore
 
 /-- Whether prove's verdict leaves the target open: within the bounds, whose later lines speak within them too, or a
 kind that keeps the command undecided. -/

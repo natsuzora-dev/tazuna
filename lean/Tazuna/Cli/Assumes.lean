@@ -58,7 +58,8 @@ clock line past a timer's bound is no valid input, and a step that breaks a rule
 was. -/
 def Assumed.Holds {v : ServiceV} : Assumed → State v → List (Input v) → Prop
   | .run a => a.Holds
-  | _ => fun _ _ => True
+  | .timerLate .. | .timerUnbounded _ | .invariantTaken .. => fun _ _ => True
+  | .inputsOneAtATime | .timeOnClockLines | .stateDurable => fun _ _ => True
 
 /-- What a verify line on the implementation's trace assumes: the recorder's duties (docs/traces.md), which make the trace
 the implementation's run. No theorem takes them, as Lean has no model of the implementation; `replayAt_iff` speaks of
