@@ -123,7 +123,9 @@ def FaultKind.explanation (k : FaultKind) : Explanation Basis :=
     | .ensures => docOf% Ir.Fault.ensures
     | .cascadeLimit => docOf% Ir.Fault.cascadeLimit
     | .invalidEffect => docOf% Ir.Fault.invalidEffect
-  ⟨contract, .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every rule the step broke" [],
+  ⟨contract, .definitional ("Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every rule " ++
+      "the step broke; from verify, under a binding of the trace's names the lines before the step read")
+      [`Tazuna.Trace.replayAt_fault],
     [opt .service "from test", opt .scenario "from test", opt .scenarioStep "from test", opt .trace "from verify",
       opt .line "from verify"] ++ faultSlots k⟩
 
@@ -181,7 +183,8 @@ def SearchKind.explanation : SearchKind → Explanation Basis
     [req .service, req .target, req .only, req .trace, req .steps]⟩
   | .unreached => ⟨docOf% SearchKind.unreached, .theorems [`Tazuna.Cli.NoModel.reach_sound],
     [req .service, req .target, req .only, req .scope, req .assumes]⟩
-  | .violated => ⟨docOf% SearchKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.traceFile_inj],
+  | .violated => ⟨docOf% SearchKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.traceFile_inj,
+      `Tazuna.Trace.replayAt_of_faultReads],
     [req .service, req .target, req .only, req .trace, req .steps, req .outcome]⟩
   | .notViolated => ⟨docOf% SearchKind.notViolated, .theorems [`Tazuna.Cli.NoModel.break_sound, `Tazuna.Cli.Target.route_open],
     [req .service, req .target, req .only, req .scope, req .assumes]⟩
@@ -192,7 +195,7 @@ def ExploreKind.explanation : ExploreKind → Explanation Basis
   | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Cli.BfsRun.unreached_sound, `Tazuna.Explore.times_cover,
     `Tazuna.Explore.clockTimes_cover], [req .service, req .target, req .only, req .scope, req .coverage, req .assumes]⟩
   | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.response_trace,
-    `Tazuna.Cli.traceFile_inj],
+    `Tazuna.Cli.traceFile_inj, `Tazuna.Trace.replayAt_of_faultReads],
     [req .service, req .target, req .only, req .trace, req .steps,
       onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,

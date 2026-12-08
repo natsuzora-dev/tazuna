@@ -1505,6 +1505,23 @@ theorem replayAt_iff {P : List AnySite} {v : ServiceV}
     (chk : Ir.Checked P v) (tries : Nat) (lines : List (Nat × Line)) (h : ∀ k, replayAt v tries lines ≠ .tryLimit k) :
     replayAt v tries lines = .passed ↔ Reads v { State.init v with now := origin lines } {} lines :=
   readFrom_iff_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
-    ⟨by simp [State.init], by simp [State.init]⟩ tries lines h
+    ⟨by simp [State.init], by simp [State.init]⟩ tries lines (Reads.answered v) h
+
+/-- verify's fault: under a binding of the trace's names, its lines up to the faulting one read, and that one faults
+by the fault verify gives. -/
+theorem replayAt_fault {P : List AnySite} {v : ServiceV} (chk : Ir.Checked P v) {tries m : Nat} {f : Fault}
+    {lines : List (Nat × Line)} (h : replayAt v tries lines = .fault m f) :
+    ∃ pre post, lines = pre ++ post ∧ FaultReads v f { State.init v with now := origin lines } {} pre :=
+  readFrom_fault_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
+    ⟨by simp [State.init], by simp [State.init]⟩ h
+
+/-- A trace that faults under a binding of its names at its last line, a request, as explore and search write: verify
+gives a fault at that line unless it runs out of tries. -/
+theorem replayAt_of_faultReads {P : List AnySite} {v : ServiceV} (chk : Ir.Checked P v) {f : Fault}
+    {lines : List (Nat × Line)} {n : Nat} (h : FaultReads v f { State.init v with now := origin lines } {} lines)
+    (hn : unanswered lines = some n) (tries : Nat) (ht : ∀ k, replayAt v tries lines ≠ .tryLimit k) :
+    ∃ f', replayAt v tries lines = .fault n f' :=
+  readFrom_of_faultReads v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
+    ⟨by simp [State.init], by simp [State.init]⟩ h hn tries ht
 
 end Tazuna.Trace

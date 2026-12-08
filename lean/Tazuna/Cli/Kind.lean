@@ -78,7 +78,7 @@ inductive Tazuna.SearchKind : Type
   /-- A run from the initial state on valid inputs whose steps before the last take place (none faults or is refused),
   and whose last step faults by a fault the target covers: prove's target is broken in a state a run reaches. Its
   trace is written: read with the names its lines show, each line before the last takes place, and the last faults by
-  that fault. -/
+  that fault. Where the last line is a request, verify on the trace gives a fault there unless it runs out of tries. -/
   | violated
   /-- No run of at most the scope's steps within the bounds, on valid inputs, whose steps before the last take place
   (none faults or is refused), faults by a fault the target covers at its last step. Not "proved": a longer run or
@@ -100,7 +100,8 @@ inductive Tazuna.ExploreKind : Type
   /-- A run from the initial state on the scope's inputs whose steps before the last take place (none faults or is
   refused) and whose last step faults by a fault the target covers, or, for a response, a run whose clock lines pass
   no waiting timer and whose steps violate it: its trace is written, and for a fault, read with the names its lines
-  show, each line before the last takes place and the last faults by that fault. -/
+  show, each line before the last takes place and the last faults by that fault. Where the last line is a request,
+  verify on the trace gives a fault there unless it runs out of tries. -/
   | violated
   /-- No run explore covered breaks the target: as `unreached`, of the runs whose steps before the last take
   place, and for a response of those whose clock lines pass no waiting timer. Not "proved": other inputs or a
@@ -141,7 +142,7 @@ inductive Tazuna.UndecidedKind : Type
   no state or run to read from it. -/
   | unreadModel
   /-- verify made as many tries as the model's `tries` allows on the trace to bind its names to the spec's ids,
-  and no binding read every window. -/
+  and no binding read every window, or, where the last line is a request, faulted there. -/
   | tryLimit
 deriving DecidableEq
 

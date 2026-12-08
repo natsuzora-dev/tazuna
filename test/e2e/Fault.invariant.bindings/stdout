@@ -1,0 +1,1 @@
+{"kind":"Fault.invariant","line":29,"rules":[{"rule":"fewer than 6 used"}],"trace":"traces/violated.jsonl"}

@@ -82,6 +82,8 @@ The `out` lines after an `in` line, up to the next `in` line, form its window.
 `verify` replays each `in` line as the spec's input and compares the window with the spec's `out` lines as a multiset, so the order in which an implementation writes one window never decides the verdict.
 One binding, one to one, names the spec's fresh ids and request ids by the trace's names, each from its first appearance on an `out` line.
 An outside id compares as its string and needs no binding.
+Where the names bind more than one way, `verify` passes the trace if one binding reads every window, and otherwise reports the furthest line a binding reaches, a fault there over a difference.
+A trace whose last line is a request with no answer after it, as `explore` and `search` write for a fault at a request, cannot pass, so the first binding that faults at that request decides it.
 
 An `in` line the state does not enable, such as an answer to no pending request or a clock line that names a timer that is not due, is `Verify.differs`, since the implementation did what the spec refuses.
 `Trace.invalid` is for a line that cannot be read, such as a name the service does not list or a fresh id no `out` line showed yet, and for a trace with no line after its header, which compares nothing.

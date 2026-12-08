@@ -30,15 +30,23 @@ inductive Verdict where
   | fault (line : Nat) (f : Fault)
   | tryLimit (line : Nat)
 
-def Verdict.settled : Verdict → Bool
-  | .passed | .tryLimit _ => true
-  | .differs .. | .refused .. | .invalid .. | .fault .. => false
-
 def Verdict.line : Verdict → Nat
   | .passed => 0
   | .differs n .. | .refused n _ | .invalid n _ | .fault n _ | .tryLimit n => n
 
-def Verdict.further (v v' : Verdict) : Verdict := if v.line < v'.line then v' else v
+/-- Whether `x` ends the search for a binding: a pass, the try limit, or a fault at `stop`, the last line, which no
+binding reads past. -/
+def Verdict.settled (stop : Option Nat) : Verdict → Bool
+  | .passed | .tryLimit _ => true
+  | .fault n _ => stop == some n
+  | .differs .. | .refused .. | .invalid .. => false
+
+/-- The verdict at the further line, and at the same line a fault over another failure: the spec breaking there. -/
+def Verdict.further (x x' : Verdict) : Verdict :=
+  match x, x' with
+  | .fault .., .fault .. | _, .differs .. | _, .refused .. | _, .invalid .. | _, .passed | _, .tryLimit _ =>
+    if x.line < x'.line then x' else x
+  | _, .fault .. => if x.line ≤ x'.line then x' else x
 
 variable (v : ServiceV)
 
@@ -184,17 +192,18 @@ def SpaceCandidates.bind {κ : Type} (C : SpaceCandidates κ String) : Bind1 κ 
 
 def Candidates.bind (C : Candidates) : Bind := ⟨C.ids.bind, C.wires.bind⟩
 
-def tryAll {α : Type} (n : Nat) (empty : Verdict) (fuel : Nat) (f : Nat → α → Verdict × Nat) : List α → Verdict × Nat
+def tryAll {α : Type} (stop : Option Nat) (n : Nat) (empty : Verdict) (fuel : Nat)
+    (f : Nat → α → Verdict × Nat) : List α → Verdict × Nat
   | [] => (empty, fuel)
   | a :: as =>
     if fuel = 0 then (.tryLimit n, 0) else
     let r₁ := f (fuel - 1) a
-    if r₁.1.settled then r₁ else
+    if r₁.1.settled stop then r₁ else
     match as with
     | [] => r₁
     | _ :: _ =>
-      let r₂ := tryAll n empty r₁.2 f as
-      if r₂.1.settled then r₂ else (r₁.1.further r₂.1, r₂.2)
+      let r₂ := tryAll stop n empty r₁.2 f as
+      if r₂.1.settled stop then r₂ else (r₁.1.further r₂.1, r₂.2)
 
 def indexIn {α : Type} [DecidableEq α] (a : α) : List α → Nat
   | [] => 0
@@ -219,13 +228,13 @@ theorem afterWindow_length (more : List (Nat × Line)) : (afterWindow more).leng
   (List.dropWhile_suffix _).length_le
 
 mutual
-def readFrom (fuel : Nat) (s : State v) (C : Candidates) : List (Nat × Line) → Verdict × Nat
+def readFrom (stop : Option Nat) (fuel : Nat) (s : State v) (C : Candidates) : List (Nat × Line) → Verdict × Nat
   | [] => (.passed, fuel)
   | (n, l) :: more =>
     match _h : C.undecidedIn l.inNames with
     | some (ks, nm) =>
-      tryAll n (.tryLimit n) fuel (fun fuel (k : { k // k ∈ ks }) => readFrom fuel s (C.narrow k nm) ((n, l) :: more))
-        ks.attach
+      tryAll stop n (.tryLimit n) fuel
+        (fun fuel (k : { k // k ∈ ks }) => readFrom stop fuel s (C.narrow k nm) ((n, l) :: more)) ks.attach
     | none =>
       match stepIn v s C.bind n l with
       | .error e => (e, fuel)
@@ -237,7 +246,7 @@ def readFrom (fuel : Nat) (s : State v) (C : Candidates) : List (Nat × Line) �
         | some ets => match reading v now es (window more) with
           | none => (fail, fuel)
           | some R => match C.addNew (Tree.leavess ets) (Tree.leavess R) with
-            | some C₁ => windowFrom fuel n fail r.state C₁ ets R (afterWindow more)
+            | some C₁ => windowFrom stop fuel n fail r.state C₁ ets R (afterWindow more)
             | none => (fail, fuel)
 termination_by ls => (ls.length, 1, C.weight)
 decreasing_by
@@ -247,14 +256,14 @@ decreasing_by
     rcases Nat.lt_or_eq_of_le this with h | h
     · exact Prod.Lex.left _ _ (by omega)
     · rw [h]; exact Prod.Lex.left _ _ (by omega)
-def windowFrom (fuel n : Nat) (fail : Verdict) (s : State v) (C : Candidates) (ets : List (Tree Key))
-    (R : List (Tree Name)) (rest : List (Nat × Line)) : Verdict × Nat :=
+def windowFrom (stop : Option Nat) (fuel n : Nat) (fail : Verdict) (s : State v) (C : Candidates)
+    (ets : List (Tree Key)) (R : List (Tree Name)) (rest : List (Nat × Line)) : Verdict × Nat :=
   match _h : C.window ets R with
-  | .done C' => readFrom fuel s C' rest
+  | .done C' => readFrom stop fuel s C' rest
   | .differs => (fail, fuel)
   | .decide k ns =>
-    tryAll n fail fuel (fun fuel (nm : { x // x ∈ ns }) => windowFrom fuel n fail s (C.narrow k nm) ets R rest)
-      ns.attach
+    tryAll stop n fail fuel
+      (fun fuel (nm : { x // x ∈ ns }) => windowFrom stop fuel n fail s (C.narrow k nm) ets R rest) ns.attach
 termination_by (rest.length, 2, C.weight)
 decreasing_by
   · exact Prod.Lex.right _ (Prod.Lex.left _ _ (by omega))
@@ -265,8 +274,16 @@ def origin : List (Nat × Line) → Int
   | (_, l) :: _ => l.time
   | [] => 0
 
-/-- The trace's verdict, with at most `tries` tries to bind its names (the model's `tries`). -/
+/-- The number of the trace's last line when it is a request: a step that takes place answers it, and no line after
+shows the answer, so no binding reads the trace. -/
+def unanswered (lines : List (Nat × Line)) : Option Nat :=
+  match lines.getLast? with
+  | some (n, .request ..) => some n
+  | _ => none
+
+/-- The trace's verdict, with at most `tries` tries to bind its names (the model's `tries`). The first binding that
+faults at an unanswered last request ends the search, as no binding passes. -/
 def replayAt (tries : Nat) (lines : List (Nat × Line)) : Verdict :=
-  (readFrom v tries { State.init v with now := origin lines } {} lines).1
+  (readFrom v (unanswered lines) tries { State.init v with now := origin lines } {} lines).1
 
 end Tazuna.Trace

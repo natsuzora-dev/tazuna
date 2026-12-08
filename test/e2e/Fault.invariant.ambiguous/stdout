@@ -1,0 +1,2 @@
+{"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"traces/answered.jsonl"}
+{"kind":"Fault.invariant","line":6,"rules":[{"rule":"not bad"}],"trace":"traces/unanswered.jsonl"}
