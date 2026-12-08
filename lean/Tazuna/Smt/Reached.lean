@@ -13,7 +13,7 @@ theorem embed_of_relV : (t : Ty) → t.embeddable = true → (x : t.den) → (z 
     (embedV L t x).isSome
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => by simp [embedV]
   | .dsl k a, he, _, _, _ => by
-    simp only [Ty.embeddable, beq_iff_eq] at he; subst he; simp [embedV]
+    simp only [Ty.embeddable_dsl, beq_iff_eq] at he; subst he; simp [embedV]
   | .id, _, _, _, ⟨d, n, hf, _⟩ => by simp [embedV, hf]
   | .adt i a vs, he, x, z, ⟨d, n, hf, hr⟩ => by
     simp only [embedV, hf]
@@ -34,7 +34,7 @@ theorem embed_of_relV : (t : Ty) → t.embeddable = true → (x : t.den) → (z 
       simpa using embed_of_relV t he x z hz
     · have := forall2_length h2; have := occupied_length_le sv; have := hys.length_eq; omega
   | .table k w, he, x, _, ⟨d, n, dt, sv, hl, hn, _, _, ys, hys, h2⟩ => by
-    simp only [Ty.embeddable, Bool.and_eq_true] at he
+    simp only [Ty.embeddable_table, Bool.and_eq_true] at he
     simp only [embedV, hl]
     refine (bind_fill_isSome (fun e => (embedV L k e.1).bind fun a => (embedV L w e.2).map fun b => [a, b]) x.1 n _
       (slotsVal d dt)).2 ⟨fun e hx => ?_, ?_⟩
@@ -43,12 +43,12 @@ theorem embed_of_relV : (t : Ty) → t.embeddable = true → (x : t.den) → (z 
       obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embed_of_relV w he.2 e.2 zv hzv)
       simp [ha, hb]
     · have := forall2_length h2; have := occupied_length_le sv; have := hys.length_eq; omega
-  | .fn .., he, _, _, _ | .param _, he, _, _, _ => by simp [Ty.embeddable] at he
+  | .fn .., he, _, _, _ | .param _, he, _, _, _ => by simp [Ty.embeddable, Ty.sorted] at he
 theorem embedVs_of_relVs : (ts : List Ty) → Ty.embeddables ts = true → (x : Ty.dens ts) → (vals : List Val) →
     RelVs L ts x vals → (embedVs L ts x).isSome
   | [], _, _, _, _ => by simp [embedVs]
   | t :: ts, he, (x, xs), _, ⟨w, ws, _, hw, hws⟩ => by
-    simp only [Ty.embeddables, Bool.and_eq_true] at he
+    simp only [Ty.embeddables_cons, Bool.and_eq_true] at he
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (embed_of_relV t he.1 x w hw)
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embedVs_of_relVs ts he.2 xs ws hws)
     simp [embedVs, ha, hb]
@@ -56,18 +56,18 @@ theorem embedAlts_of_relAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → 
     (x : Ty.alts vs) → (z : Val) → RelAlts L d k vs x z → (embedAlts L d k vs x).isSome
   | _, [], _, x, _, _ => nomatch x
   | _, ⟨_, fs⟩ :: _, he, .inl x, _, ⟨vals, _, hr⟩ => by
-    simp only [Ty.embeddabless, Bool.and_eq_true] at he
+    simp only [Ty.embeddabless_cons, Bool.and_eq_true] at he
     simp only [embedAlts, Option.isSome_map]
     exact embedFields_of_relFieldVs fs he.1 x vals hr
   | k, _ :: vs, he, .inr y, z, hr => by
-    simp only [Ty.embeddabless, Bool.and_eq_true] at he
+    simp only [Ty.embeddabless_cons, Bool.and_eq_true] at he
     simp only [embedAlts]
     exact embedAlts_of_relAlts d (k + 1) vs he.2 y z hr
 theorem embedFields_of_relFieldVs : (ts : List (Field Ty)) → Ty.embeddableFields ts = true → (x : Ty.fdens ts) → (vals : List Val) →
     RelFieldsV L ts x vals → (embedFields L ts x).isSome
   | [], _, _, _, _ => by simp [embedFields]
   | ⟨_, t⟩ :: ts, he, (x, xs), _, ⟨w, ws, _, hw, hws⟩ => by
-    simp only [Ty.embeddableFields, Bool.and_eq_true] at he
+    simp only [Ty.embeddableFields_cons, Bool.and_eq_true] at he
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (embed_of_relV t he.1 x w hw)
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embedFields_of_relFieldVs ts he.2 xs ws hws)
     simp [embedFields, ha, hb]

@@ -40,7 +40,7 @@ structure PendingKeyable (P : List AnySite) {e : Ty} (p : Pending e) : Prop wher
 
 theorem embeddables_of_mem : {vs : List (Alt Ty)} → Ty.embeddabless vs = true → ∀ a ∈ vs, Ty.embeddableFields a.fields = true
   | _ :: vs, h, fs, hm => by
-    simp only [Ty.embeddabless, Bool.and_eq_true] at h
+    simp only [Ty.embeddabless_cons, Bool.and_eq_true] at h
     rcases List.mem_cons.1 hm with rfl | hm
     · exact h.1
     · exact embeddables_of_mem h.2 fs hm
@@ -67,7 +67,7 @@ theorem keyable {P : List AnySite} (chk : Ir.Checked P v)
   have hreach := hs.reach p hp
   have hemb : Ty.embeddabless ((shapes v).map PendingShape.alt) = true := by
     have := (Ir.stateTysOk_iff.1 chk.stateTysOk).2.2.1
-    simpa [pendingEntry, Ty.embeddable] using this
+    exact this
   obtain ⟨x, hx⟩ := hs.shaped p hp
   obtain ⟨sh, hsh, fx, e⟩ := Ir.pendingOf_mem (shapes v) p.id x
   rw [hx] at e

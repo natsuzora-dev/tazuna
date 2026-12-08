@@ -110,7 +110,7 @@ theorem embed_iff : (t : Ty) → Layout.HasWith L D t → t.embeddable = true �
     ((embedV L t x).isSome ↔ FitsV L t x)
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by simp [embedV, FitsV]
   | .dsl k a, _, he, _ => by
-    simp only [Ty.embeddable, beq_iff_eq] at he; subst he; simp [embedV, FitsV]
+    simp only [Ty.embeddable_dsl, beq_iff_eq] at he; subst he; simp [embedV, FitsV]
   | .id, hh, _, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := Option.isSome_iff_exists.1 hh
     simp [embedV, FitsV, hf]
@@ -139,7 +139,7 @@ theorem embed_iff : (t : Ty) → Layout.HasWith L D t → t.embeddable = true �
     · exact (embed_iff t ht he x).1 (by simpa using a x hx)
     · simpa using (embed_iff t ht he x).2 (b x hx)
   | .table k w, ⟨hk, hw, hp, hl⟩, he, x => by
-    simp only [Ty.embeddable, Bool.and_eq_true] at he
+    simp only [Ty.embeddable_table, Bool.and_eq_true] at he
     obtain ⟨⟨d, n⟩, hl⟩ := Option.isSome_iff_exists.1 hl
     obtain ⟨⟨dt, m⟩, hp⟩ := Option.isSome_iff_exists.1 hp
     simp only [embedV, Layout.coll?_of hl hp, FitsV, count_of_find hl]
@@ -151,12 +151,12 @@ theorem embed_iff : (t : Ty) → Layout.HasWith L D t → t.embeddable = true �
       rw [← embed_iff k hk he.1 e.1, ← embed_iff w hw he.2 e.2]
       cases embedV L k e.1 <;> cases embedV L w e.2 <;> simp
     refine ⟨fun ⟨a, b⟩ => ⟨b, fun e he' => (hpair e).1 (a e he')⟩, fun ⟨a, b⟩ => ⟨fun e he' => (hpair e).2 (b e he'), a⟩⟩
-  | .fn .., _, he, _ | .param _, _, he, _ => by simp [Ty.embeddable] at he
+  | .fn .., _, he, _ | .param _, _, he, _ => by simp [Ty.embeddable, Ty.sorted] at he
 theorem embedVs_iff : (ts : List Ty) → Layout.HasWiths L D ts → Ty.embeddables ts = true → (x : Ty.dens ts) →
     ((embedVs L ts x).isSome ↔ FitsVs L ts x)
   | [], _, _, _ => by simp [embedVs, FitsVs]
   | t :: ts, ⟨ht, hts⟩, he, (x, xs) => by
-    simp only [Ty.embeddables, Bool.and_eq_true] at he
+    simp only [Ty.embeddables_cons, Bool.and_eq_true] at he
     simp only [embedVs, FitsVs]
     rw [← embed_iff t ht he.1 x, ← embedVs_iff ts hts he.2 xs]
     cases embedV L t x <;> cases embedVs L ts xs <;> simp
@@ -164,18 +164,18 @@ theorem embedAlts_iff (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Layout.
     Ty.embeddabless vs = true → (x : Ty.alts vs) → ((embedAlts L d k vs x).isSome ↔ FitsAlts L vs x)
   | _, [], _, _, x => nomatch x
   | k, ⟨_, fs⟩ :: vs, ⟨hfs, _⟩, he, .inl x => by
-    simp only [Ty.embeddabless, Bool.and_eq_true] at he
+    simp only [Ty.embeddabless_cons, Bool.and_eq_true] at he
     simp only [embedAlts, FitsAlts, Option.isSome_map]
     exact embedFields_iff fs hfs he.1 x
   | k, _ :: vs, ⟨_, hvs⟩, he, .inr y => by
-    simp only [Ty.embeddabless, Bool.and_eq_true] at he
+    simp only [Ty.embeddabless_cons, Bool.and_eq_true] at he
     simp only [embedAlts, FitsAlts]
     exact embedAlts_iff d (k + 1) vs hvs he.2 y
 theorem embedFields_iff : (ts : List (Field Ty)) → Layout.HasWithFields L D ts → Ty.embeddableFields ts = true → (x : Ty.fdens ts) →
     ((embedFields L ts x).isSome ↔ FitsFields L ts x)
   | [], _, _, _ => by simp [embedFields, FitsFields]
   | ⟨_, t⟩ :: ts, ⟨ht, hts⟩, he, (x, xs) => by
-    simp only [Ty.embeddableFields, Bool.and_eq_true] at he
+    simp only [Ty.embeddableFields_cons, Bool.and_eq_true] at he
     simp only [embedFields, FitsFields]
     rw [← embed_iff t ht he.1 x, ← embedFields_iff ts hts he.2 xs]
     cases embedV L t x <;> cases embedFields L ts xs <;> simp

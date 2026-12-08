@@ -25,7 +25,7 @@ theorem wf_pending_isSome {e : Ty} {shs : List (PendingShape e)} (hh : Layout.Ha
 
 theorem embeddable_pending {e : Ty} {shs : List (PendingShape e)} (he : (pendingEntry shs).embeddable = true) :
     (pendingTable shs).embeddable = true := by
-  simp only [pendingTable, Ty.embeddable, Bool.and_eq_true]; exact ⟨rfl, he⟩
+  simp only [pendingTable, Ty.embeddable_table, Bool.and_eq_true]; exact ⟨rfl, he⟩
 
 end
 

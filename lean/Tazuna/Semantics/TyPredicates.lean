@@ -121,26 +121,6 @@ def Ty.plainKeyFields : List (Field Ty) → Bool
 end
 
 mutual
-def Ty.embeddable : Ty → Bool
-  | .int | .str | .point _ | .id | .span | .bool => true
-  | .dsl k _ => k == .fresh
-  | .adt _ _ vs => Ty.embeddabless vs
-  | .tuple ts => Ty.embeddables ts
-  | .list t | .bag t => Ty.embeddable t
-  | .table k v => Ty.embeddable k && Ty.embeddable v
-  | .fn .. | .param _ => false
-def Ty.embeddables : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.embeddable t && Ty.embeddables ts
-def Ty.embeddabless : List (Alt Ty) → Bool
-  | [] => true
-  | ⟨_, ts⟩ :: vs => Ty.embeddableFields ts && Ty.embeddabless vs
-def Ty.embeddableFields : List (Field Ty) → Bool
-  | [] => true
-  | ⟨_, t⟩ :: ts => Ty.embeddable t && Ty.embeddableFields ts
-end
-
-mutual
 theorem Ty.plain_of_orderable : (t : Ty) → t.orderable = true → t.plain = true
   | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .tuple ts, h => Ty.plains_of_orderables ts h
@@ -196,32 +176,98 @@ theorem comparableFields_of_plainFields : (ts : List (Field Ty)) → Ty.plainFie
 end
 
 mutual
-theorem comparable_of_embeddable : (t : Ty) → t.embeddable = true → t.comparable = true
-  | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .dsl k _, h => h
-  | .adt _ _ vs, h => comparabless_of_embeddabless vs h
-  | .tuple ts, h => comparables_of_embeddables ts h
-  | .list t, h | .bag t, h => comparable_of_embeddable t h
-  | .table k v, h => by
-    simp only [Ty.embeddable, Bool.and_eq_true] at h
-    simp [Ty.comparable, comparable_of_embeddable k h.1, comparable_of_embeddable v h.2]
-  | .fn _ _, h | .param _, h => by simp [Ty.embeddable] at h
-theorem comparables_of_embeddables : (ts : List Ty) → Ty.embeddables ts = true → Ty.comparables ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.embeddables, Bool.and_eq_true] at h
-    simp [Ty.comparables, comparable_of_embeddable t h.1, comparables_of_embeddables ts h.2]
-theorem comparabless_of_embeddabless : (vs : List (Alt Ty)) → Ty.embeddabless vs = true → Ty.comparabless vs = true
-  | [], _ => rfl
-  | ⟨_, ts⟩ :: vs, h => by
-    simp only [Ty.embeddabless, Bool.and_eq_true] at h
-    simp [Ty.comparabless, comparableFields_of_embeddableFields ts h.1, comparabless_of_embeddabless vs h.2]
-theorem comparableFields_of_embeddableFields : (ts : List (Field Ty)) → Ty.embeddableFields ts = true → Ty.comparableFields ts = true
-  | [], _ => rfl
-  | ⟨_, t⟩ :: ts, h => by
-    simp only [Ty.embeddableFields, Bool.and_eq_true] at h
-    simp [Ty.comparableFields, comparable_of_embeddable t h.1, comparableFields_of_embeddableFields ts h.2]
+def Ty.sorted : Ty → Bool
+  | .int | .str | .point _ | .id | .span | .bool => true
+  | .param _ | .fn .. => false
+  | .list t | .bag t => Ty.sorted t
+  | .tuple ts => Ty.sorteds ts
+  | .adt _ _ vs => Ty.sortedss vs
+  | .table k v => Ty.sorted k && Ty.sorted v
+  | .dsl .effect [e] => Ty.sorted e
+  | .dsl k _ => k == .fresh || k == .rule
+def Ty.sorteds : List Ty → Bool
+  | [] => true
+  | t :: ts => Ty.sorted t && Ty.sorteds ts
+def Ty.sortedss : List (Alt Ty) → Bool
+  | [] => true
+  | ⟨_, ts⟩ :: vs => Ty.sortedFields ts && Ty.sortedss vs
+def Ty.sortedFields : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: ts => Ty.sorted t && Ty.sortedFields ts
 end
+
+theorem Ty.sortedFields_iff : (fs : List (Field Ty)) → Ty.sortedFields fs = Ty.sorteds (fs.map Field.ty)
+  | [] => rfl
+  | ⟨_, _⟩ :: fs => by simp [Ty.sortedFields, Ty.sorteds, Ty.sortedFields_iff fs]
+
+mutual
+theorem Ty.comparable_of_sorted : (t : Ty) → t.sorted = true → t.isData = true → t.comparable = true
+  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .param _, _, _ | .span, _, _ | .bool, _, _ => rfl
+  | .fn .., h, _ => by simp [Ty.sorted] at h
+  | .list t, h, hd | .bag t, h, hd =>
+    Ty.comparable_of_sorted t (by simpa [Ty.sorted] using h) (by simpa [Ty.isData] using hd)
+  | .table k v, h, hd => by
+    simp only [Ty.sorted, Ty.isData, Bool.and_eq_true] at h hd
+    simp [Ty.comparable, Ty.comparable_of_sorted k h.1 hd.1, Ty.comparable_of_sorted v h.2 hd.2]
+  | .tuple ts, h, hd => Ty.comparables_of_sorteds ts h hd
+  | .adt _ _ vs, h, hd => Ty.comparabless_of_sortedss vs h hd
+  | .dsl k _, _, hd => by simpa [Ty.comparable, Ty.isData] using hd
+theorem Ty.comparables_of_sorteds : (ts : List Ty) → Ty.sorteds ts = true → Ty.isDatas ts = true →
+    Ty.comparables ts = true
+  | [], _, _ => rfl
+  | t :: ts, h, hd => by
+    simp only [Ty.sorteds, Ty.isDatas, Bool.and_eq_true] at h hd
+    simp [Ty.comparables, Ty.comparable_of_sorted t h.1 hd.1, Ty.comparables_of_sorteds ts h.2 hd.2]
+theorem Ty.comparabless_of_sortedss : (vs : List (Alt Ty)) → Ty.sortedss vs = true → Ty.isDatass vs = true →
+    Ty.comparabless vs = true
+  | [], _, _ => rfl
+  | ⟨_, ts⟩ :: vs, h, hd => by
+    simp only [Ty.sortedss, Ty.isDatass, Bool.and_eq_true] at h hd
+    simp [Ty.comparabless, Ty.comparableFields_of_sortedFields ts h.1 hd.1, Ty.comparabless_of_sortedss vs h.2 hd.2]
+theorem Ty.comparableFields_of_sortedFields : (ts : List (Field Ty)) → Ty.sortedFields ts = true → Ty.isDataFields ts = true →
+    Ty.comparableFields ts = true
+  | [], _, _ => rfl
+  | ⟨_, t⟩ :: ts, h, hd => by
+    simp only [Ty.sortedFields, Ty.isDataFields, Bool.and_eq_true] at h hd
+    simp [Ty.comparableFields, Ty.comparable_of_sorted t h.1 hd.1, Ty.comparableFields_of_sortedFields ts h.2 hd.2]
+end
+
+/-- Whether a value of the type has an SMT value: the type has a sort and holds data. -/
+def Ty.embeddable (t : Ty) : Bool := t.sorted && t.isData
+def Ty.embeddables (ts : List Ty) : Bool := Ty.sorteds ts && Ty.isDatas ts
+def Ty.embeddabless (vs : List (Alt Ty)) : Bool := Ty.sortedss vs && Ty.isDatass vs
+def Ty.embeddableFields (ts : List (Field Ty)) : Bool := Ty.sortedFields ts && Ty.isDataFields ts
+
+theorem sorted_of_embeddable (t : Ty) (h : t.embeddable = true) : t.sorted = true := by
+  simp only [Ty.embeddable, Bool.and_eq_true] at h; exact h.1
+theorem isData_of_embeddable (t : Ty) (h : t.embeddable = true) : t.isData = true := by
+  simp only [Ty.embeddable, Bool.and_eq_true] at h; exact h.2
+theorem embeddable_of_sorted (t : Ty) (hs : t.sorted = true) (hd : t.isData = true) : t.embeddable = true := by
+  simp [Ty.embeddable, hs, hd]
+
+/-! How `embeddable` reads on each constructor, as the recursions over a type need it. -/
+theorem Ty.embeddable_table {k v : Ty} : (Ty.table k v).embeddable = (k.embeddable && v.embeddable) := by
+  simp only [Ty.embeddable, Ty.sorted, Ty.isData]; cases k.sorted <;> cases v.sorted <;> simp
+theorem Ty.embeddable_dsl {k : Dsl} {ts : List Ty} : (Ty.dsl k ts).embeddable = (k == .fresh) := by
+  cases k <;> (try cases ts) <;> (try rename_i t ts; cases ts) <;> simp [Ty.embeddable, Ty.sorted, Ty.isData]
+theorem Ty.embeddables_cons {t : Ty} {ts : List Ty} :
+    Ty.embeddables (t :: ts) = (t.embeddable && Ty.embeddables ts) := by
+  simp only [Ty.embeddables, Ty.embeddable, Ty.sorteds, Ty.isDatas]; cases t.sorted <;> cases Ty.sorteds ts <;> simp
+theorem Ty.embeddabless_cons {a : Alt Ty} {vs : List (Alt Ty)} :
+    Ty.embeddabless (a :: vs) = (Ty.embeddableFields a.fields && Ty.embeddabless vs) := by
+  obtain ⟨_, fs⟩ := a
+  simp only [Ty.embeddabless, Ty.embeddableFields, Ty.sortedss, Ty.isDatass]
+  cases Ty.sortedFields fs <;> cases Ty.sortedss vs <;> simp
+theorem Ty.embeddableFields_cons {l : Option String} {t : Ty} {ts : List (Field Ty)} :
+    Ty.embeddableFields (⟨l, t⟩ :: ts) = (t.embeddable && Ty.embeddableFields ts) := by
+  simp only [Ty.embeddableFields, Ty.embeddable, Ty.sortedFields, Ty.isDataFields]
+  cases t.sorted <;> cases Ty.sortedFields ts <;> simp
+
+theorem comparable_of_embeddable (t : Ty) (h : t.embeddable = true) : t.comparable = true :=
+  Ty.comparable_of_sorted t (sorted_of_embeddable t h) (isData_of_embeddable t h)
+theorem comparableFields_of_embeddableFields (ts : List (Field Ty)) (h : Ty.embeddableFields ts = true) :
+    Ty.comparableFields ts = true := by
+  simp only [Ty.embeddableFields, Bool.and_eq_true] at h; exact Ty.comparableFields_of_sortedFields ts h.1 h.2
 
 theorem isFn_of_wire : (t : Ty) → t.wire = true → t.isFn = false
   | .fn .., h => by simp [Ty.wire] at h
@@ -254,33 +300,6 @@ theorem wireFields_of_orderableFields : (fs : List (Field Ty)) → Ty.orderableF
     simp only [Ty.orderableFields, Bool.and_eq_true] at h
     simp [Ty.wireFields, wire_of_orderable t h.1, wireFields_of_orderableFields fs h.2]
 end
-
-theorem isData_of_embeddable : (t : Ty) → t.embeddable = true → t.isData = true
-  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .dsl k _, h => by simpa [Ty.embeddable, Ty.isData] using h
-  | .adt _ _ vs, h => by simpa [Ty.embeddable, Ty.isData] using isDatass_of vs h
-  | .tuple ts, h => by simpa [Ty.embeddable, Ty.isData] using isDatas_of ts h
-  | .list t, h | .bag t, h => by simpa [Ty.embeddable, Ty.isData] using isData_of_embeddable t h
-  | .table k w, h => by
-    simp only [Ty.embeddable, Bool.and_eq_true] at h
-    simp [Ty.isData, isData_of_embeddable k h.1, isData_of_embeddable w h.2]
-  | .fn .., h | .param _, h => by simp [Ty.embeddable] at h
-where
-  isDatas_of : (ts : List Ty) → Ty.embeddables ts = true → Ty.isDatas ts = true
-    | [], _ => rfl
-    | t :: ts, h => by
-      simp only [Ty.embeddables, Bool.and_eq_true] at h
-      simp [Ty.isDatas, isData_of_embeddable t h.1, isDatas_of ts h.2]
-  isDatass_of : (vs : List (Alt Ty)) → Ty.embeddabless vs = true → Ty.isDatass vs = true
-    | [], _ => rfl
-    | ⟨_, fs⟩ :: vs, h => by
-      simp only [Ty.embeddabless, Bool.and_eq_true] at h
-      simp [Ty.isDatass, isDataFields_of fs h.1, isDatass_of vs h.2]
-  isDataFields_of : (fs : List (Field Ty)) → Ty.embeddableFields fs = true → Ty.isDataFields fs = true
-    | [], _ => rfl
-    | ⟨_, t⟩ :: fs, h => by
-      simp only [Ty.embeddableFields, Bool.and_eq_true] at h
-      simp [Ty.isDataFields, isData_of_embeddable t h.1, isDataFields_of fs h.2]
 
 mutual
 theorem plainKeys_of_plain : (t : Ty) → t.plain = true → t.plainKeys = true

@@ -94,7 +94,7 @@ theorem Checked.machinesComparable {P : List AnySite} {v : ServiceV}
     (hk : Checked P v) : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true := fun m hm => by
   refine ⟨comparable_of_plain _ (Ty.plain_of_orderable _ (hk.keys m hm).1), ?_⟩
   have hm' := ((stateTysOk_iff.1 hk.stateTysOk).2.1 m hm).1
-  simp only [MachineV.table, Ty.embeddable, Bool.and_eq_true] at hm'
+  simp only [MachineV.table, Ty.embeddable_table, Bool.and_eq_true] at hm'
   exact comparable_of_embeddable _ hm'.2
 
 def _root_.Tazuna.Ir.HandleSite.Named (s : SpecV) (h : HandleSite) : Prop :=
