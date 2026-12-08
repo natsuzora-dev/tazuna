@@ -24,7 +24,9 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/lake-cache
       - run: scripts/check
-      - run: scripts/check-ci
+      # The rest of scripts/check-ci, whose samples run in the samples job and whose bench spec builds in platforms.
+      - run: test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine"
+      - run: test/determinism/check "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
 
   samples:
     runs-on: ubuntu-24.04
