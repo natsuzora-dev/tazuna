@@ -140,7 +140,7 @@ theorem nil_of_eraseDups {α : Type} [BEq α] {l : List α} (h : l.eraseDups = [
   | cons a as => simp [List.eraseDups_cons] at h
 
 section
-variable {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {P : List AnySite}
+variable {T : List TypeDecl} {s : SpecV} {handles : List (String × HandleSite)} {P : List AnySite}
   {sent : ServiceV → List HandleSite}
 
 theorem spec_nil (h : SpecV.illegal T s handles P sent = []) {r : SpecFindings → List Finding}
@@ -157,7 +157,7 @@ theorem external_nil (h : SpecV.illegal T s handles P sent = []) {x : ExternalV}
 
 end
 
-theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {P : List AnySite}
+theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List (String × HandleSite)} {P : List AnySite}
     {sent : ServiceV → List HandleSite} (h : SpecV.illegal T s handles P sent = []) :
     ∀ v ∈ s.services, ∀ t ∈ v.wireTys, t.wire = true := by
   intro v hv t ht
@@ -220,7 +220,7 @@ theorem plainKeysss_map {e : Ty} : (shs : List (PendingShape e)) → (∀ sh ∈
     simp only [List.map_cons, Ty.plainKeysss, Bool.and_eq_true]
     exact ⟨h sh List.mem_cons_self, plainKeysss_map shs fun x hx => h x (List.mem_cons_of_mem _ hx)⟩
 
-theorem pendingEntry_plainKeys {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {P : List AnySite}
+theorem pendingEntry_plainKeys {T : List TypeDecl} {s : SpecV} {handles : List (String × HandleSite)} {P : List AnySite}
     {sent : ServiceV → List HandleSite} (h : SpecV.illegal T s handles P sent = []) {v : ServiceV}
     (hv : v ∈ s.services) (hreach : v.Reach P) : (pendingEntry (shapes v)).plainKeys = true := by
   have hcap : ∀ x ∈ dataSites P, (Ty.tuple x.1).plainKeys = true := fun ⟨Γ, t, site⟩ hx =>
@@ -255,7 +255,7 @@ theorem pendingEntry_plainKeys {T : List TypeDecl} {s : SpecV} {handles : List H
   simp only [PendingShape.fields, RequestShape.fields, Ty.plainKeyss, Bool.and_eq_true]
   exact ⟨hk, hdecl xd hxd _ hi, hens, hans, trivial⟩
 
-theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : List HandleSite}
+theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : List (String × HandleSite)}
     (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P)
     (hloaded : ∀ v ∈ s.services, v.loadedTys = true) (hok : ∀ v ∈ s.services, v.wireOk = true)
     (h : SpecV.illegal T s handles P ServiceV.sentHandles = []) :
@@ -311,11 +311,11 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
   · exact none_of_ite (List.filterMap_eq_nil_iff.1
       (service_nil h hv (r := ServiceFindings.unknown) (by simp [ServiceFindings.rules])) sub hsub)
 
-theorem handles_ok {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {P : List AnySite}
+theorem handles_ok {T : List TypeDecl} {s : SpecV} {handles : List (String × HandleSite)} {P : List AnySite}
     {sent : ServiceV → List HandleSite} (h : SpecV.illegal T s handles P sent = []) :
-    ∀ x ∈ handles, x.Named s := by
-  intro x hx
-  have hu := List.filterMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.unknownHandles) (by simp [SpecFindings.rules])) x hx
+    ∀ y ∈ handles, y.2.Named s := by
+  intro ⟨g, x⟩ hx
+  have hu := List.filterMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.unknownHandles) (by simp [SpecFindings.rules])) (g, x) hx
   cases hn : x.name with
   | none => simp [hn] at hu
   | some n =>

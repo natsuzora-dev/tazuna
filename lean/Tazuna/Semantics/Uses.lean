@@ -299,6 +299,17 @@ def Defs.collect {α : Type} (f : Collect α) : {G : List Ty} → Defs G → Lis
   | [], .nil => []
   | _ :: _, .snoc defs _ body => defs.collect f ++ f defs body
 
+/-- What `collect` finds, each with the name of the global whose body holds it. -/
+def Defs.placed {α : Type} (f : Collect α) : {G : List Ty} → Defs G → GlobalTable String G → List (String × α)
+  | [], .nil, () => []
+  | _ :: _, .snoc defs _ body, (n, ns) => defs.placed f ns ++ (f defs body).map (n, ·)
+
+theorem Defs.placed_snd {α : Type} (f : Collect α) : {G : List Ty} → (D : Defs G) → (ns : GlobalTable String G) →
+    (D.placed f ns).map (·.2) = D.collect f
+  | [], .nil, () => rfl
+  | _ :: _, .snoc defs _ body, (_, ns) => by
+    simp [Defs.placed, Defs.collect, Defs.placed_snd f defs ns, List.map_map, Function.comp_def]
+
 def sitesC : Collect AnySite := fun D e => e.sites D
 
 def handlesC : Collect HandleSite := fun _ e => e.handles
@@ -308,8 +319,6 @@ abbrev Defs.sites {G : List Ty} (D : Defs G) : List AnySite := D.collect sitesC
 abbrev Defs.handles {G : List Ty} (D : Defs G) : List HandleSite := D.collect handlesC
 
 def ownersC : Collect OwnerSite := fun _ e => e.collect ownersV
-
-abbrev Defs.owners {G : List Ty} (D : Defs G) : List OwnerSite := D.collect ownersC
 
 structure SendSite where
   handles : Option (List HandleSite)

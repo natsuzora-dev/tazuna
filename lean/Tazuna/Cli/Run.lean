@@ -116,26 +116,15 @@ private def named (b : String) (scope : List Nat) (i : Nat) : Option String := t
 #guard named "Added" [0, 2] 0 == none
 end
 
-/-- The text of a type, or none where `name` finds no declared type. -/
-def tyText (name : Nat → Option String) (t : Ty) : Option String :=
-  match _h : t.head with
-  | .decl i args => return applied (← name i) (← args.attach.mapM fun ⟨u, _⟩ => tyText name u)
-  | .named n args => return applied (shortName n) (← args.attach.mapM fun ⟨u, _⟩ => tyText name u)
-  | .tuple ts => return s!"#({", ".intercalate (← ts.attach.mapM fun ⟨u, _⟩ => tyText name u)})"
-  | .fn ps r => return s!"fn({", ".intercalate (← ps.attach.mapM fun ⟨u, _⟩ => tyText name u)}) -> {← tyText name r}"
-  | .param k => pure s!"t{k}"
-termination_by sizeOf t
-decreasing_by all_goals exact Ty.sizeOf_head t _ (by simp_all [TyHead.parts])
-
 def _root_.Tazuna.Smt.Unencodable.text (name : Nat → Option String) : Unencodable → Option String
-  | .function t => return s!"a function of type {← tyText name t} is picked by a value or read out of data, where the solver needs the code to fix it"
-  | .equality t => return s!"`==` on {← tyText name t}, which holds functions or a type variable"
+  | .function t => return s!"a function of type {← t.textBy name} is picked by a value or read out of data, where the solver needs the code to fix it"
+  | .equality t => return s!"`==` on {← t.textBy name}, which holds functions or a type variable"
   | .dynamicName => pure "a handle, command or query is named by a value that is no literal"
   | .builtin n => pure s!"the built-in {n} builds a structure value, which the solver has no value for"
   | .effectClosure => pure "a function that returns effects is built as a value, which the solver has no value for"
-  | .unsortable t => return s!"a value of {← tyText name t} holds a structure value or a type variable, which the solver has no value for"
-  | .slots t => return s!"a value of {← tyText name t} the spec writes holds more items than the scope's bounds give"
-  | .tableKey t => return s!"a value of {← tyText name t} holds a table whose key is no plain value"
+  | .unsortable t => return s!"a value of {← t.textBy name} holds a structure value or a type variable, which the solver has no value for"
+  | .slots t => return s!"a value of {← t.textBy name} the spec writes holds more items than the scope's bounds give"
+  | .tableKey t => return s!"a value of {← t.textBy name} holds a table whose key is no plain value"
 
 def writtenFields {r : Ty} (b : BoundsV r) : List (LineField × Json) :=
   [(.bounds, LineField.object [(.atMost, Lean.toJson b.atMostNat), (.except, Json.arr (b.except.map fun c =>

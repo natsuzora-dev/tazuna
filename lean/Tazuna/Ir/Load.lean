@@ -83,6 +83,7 @@ structure LoadState (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
   pre : Defs.Prefix base defs
   done : List ((String × List Ty) × Nat × Ty)
   content : GlobalTable (Content.ContentTerm Empty) G
+  names : GlobalTable String G
 
 def LoadState.glob {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (st : LoadState T base) (n : String) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
   match st.done.find? fun ((m, a), _) => m == n && (Ty.sames a args).isSome with
@@ -155,7 +156,7 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
     let next : LoadState T base :=
       { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
         done := ((name, args), st.G.length, t) :: st.done,
-        content := (Content.reduce 10000 (Content.inline older raw), st.content) }
+        content := (Content.reduce 10000 (Content.inline older raw), st.content), names := (owner, st.names) }
     set next
 
 /-- The globals, each after every global it names, or the first cycle. `fuel` bounds the path, which never holds a
@@ -304,7 +305,7 @@ structure Prepared where
 
 def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.mapError ([·])
 
-def LoadState.empty {T : List TypeDecl} : LoadState T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [], content := () }
+def LoadState.empty {T : List TypeDecl} : LoadState T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [], content := (), names := () }
 
 /-- Elaborates every global at its own type variables and keeps only the errors, so a global no root reaches is
 checked too; the root's elaboration (`elabRoot`) starts again from the empty state. -/
@@ -347,7 +348,7 @@ def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.
 def loadRoot (rootTy : Ty) (p : Surface.Program) : Except (List LoadError) (Program rootTy) := do
   let pr ← prepare p p.root
   let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty p.root rootTy
-  return { types := pr.T, globals := st.G, defs := st.defs, root := v }
+  return { types := pr.T, globals := st.G, defs := st.defs, names := st.names, root := v }
 
 structure SpecLoad where
   pr : Prepared
@@ -356,7 +357,7 @@ structure SpecLoad where
   module : String
 
 def SpecLoad.program (s : SpecLoad) : Program (.fn [] Ty.spec) :=
-  { types := s.pr.T, globals := s.st.G, defs := s.st.defs, root := s.root }
+  { types := s.pr.T, globals := s.st.G, defs := s.st.defs, names := s.st.names, root := s.root }
 
 def loadSpec (j : Trace.Wire) : Except (List LoadError) SpecLoad := do
   let p ← one <| read j
@@ -373,16 +374,17 @@ def pairBody {G : List Ty} (s : Var G (.fn [] Ty.spec)) (m : Var G (.fn [] (.dsl
   .lam (.tuple (.cons (.call (.global s) .nil) (.cons (.call (.global m) .nil) .nil)))
 
 def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : Defs.Prefix p.defs d)
-    (m : Var G (.fn [] (.dsl .model []))) : Program modelRoot :=
+    (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model []))) : Program modelRoot :=
   { types := p.types, globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m),
+    names := ("the spec and its model", names),
     root := .here }
 
 def loadModel (j : Trace.Wire) (name : String) :
     Except (List LoadError) (Program (.fn [] Ty.spec) × Program modelRoot) := do
   let s ← loadSpec j
-  let st0 : LoadState s.pr.T s.st.defs := { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content }
+  let st0 : LoadState s.pr.T s.st.defs := { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content, names := s.st.names }
   let ⟨st, m⟩ ← one <| elabRoot s.pr st0
     (s.module ++ "." ++ name) (.fn [] (.dsl .model []))
-  return (s.program, withModel s.program st.pre m)
+  return (s.program, withModel s.program st.pre st.names m)
 
 end Tazuna.Ir.Load

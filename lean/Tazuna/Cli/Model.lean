@@ -105,14 +105,17 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
       (.illegal f.kind, fields)
   if hP : Ir.SitesUnique p.defs.sites then
     let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
-      (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ s.ownerRules p.types p.defs.owners
-    match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
+      (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ s.ownerRules p.types (p.defs.placed ownersC p.names)
+    match h : Ir.SpecV.illegal p.types s (p.defs.placed handlesC p.names) p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
         hm : modelFindings with
     | [], [], [] =>
       if htys : s.services.all (·.loadedTys) = true then
         if hw : s.services.all (·.wireOk) = true then
           .ok ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h,
-            Ir.handles_ok h, hself⟩, rfl, rfl⟩
+            fun x hx => by
+              have hx : x ∈ (p.defs.placed handlesC p.names).map (·.2) := by rw [Defs.placed_snd]; exact hx
+              obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
+              exact Ir.handles_ok h y hy, hself⟩, rfl, rfl⟩
         else
           .error (engineBug "loading gave a wire type a type variable, a variant without a key per field, or no canonical order")
       else

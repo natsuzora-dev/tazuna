@@ -6,6 +6,8 @@ pub type Records {
 
 pub type Event {
   Ticked(at: Int)
+  Beat(at: Int)
+  Chimed(at: Int)
   Sent
 }
 
@@ -47,6 +49,19 @@ fn tick_of_mail() -> tazuna.Source(Mail, Int) {
   tazuna.source(name: "tick")
 }
 
+fn beat() -> tazuna.Source(Box(Int), Int) {
+  tazuna.source(name: "beat")
+}
+
+/// The beat's source, but carrying the owner type with another argument.
+fn beat_of_string() -> tazuna.Source(Box(String), Int) {
+  tazuna.source(name: "beat")
+}
+
+fn chime() -> tazuna.Source(Bell, Int) {
+  tazuna.source(name: "chime")
+}
+
 fn send() -> tazuna.ExternalCommand(Mail, String, Nil, Nil) {
   tazuna.external_command(name: "send")
 }
@@ -77,7 +92,11 @@ fn tasks() -> tazuna.Service(Records) {
     initial: Records(total: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
-    subscriptions: [tazuna.subscribe(to: tick_of_mail(), wrap: Ticked)],
+    subscriptions: [
+      tazuna.subscribe(to: tick_of_mail(), wrap: Ticked),
+      tazuna.subscribe(to: beat_of_string(), wrap: Beat),
+      tazuna.subscribe(to: tazuna.source(name: "chime"), wrap: Chimed),
+    ],
     machines: [],
     reactions: [notify()],
     invariants: [],
@@ -96,6 +115,12 @@ pub fn spec() -> tazuna.Spec {
       tazuna.declare_external_command(send()),
     ]),
     tazuna.external(owner: Nil, name: "post", declarations: []),
+    tazuna.external(owner: Box(value: 0), name: "drum", declarations: [
+      tazuna.declare_source(beat()),
+    ]),
+    tazuna.external(owner: Bell, name: "bell", declarations: [
+      tazuna.declare_source(chime()),
+    ]),
   ])
 }
 
@@ -105,4 +130,12 @@ pub type Clock {
 
 pub type Mail {
   Mail
+}
+
+pub type Box(a) {
+  Box(value: a)
+}
+
+pub type Bell {
+  Bell
 }

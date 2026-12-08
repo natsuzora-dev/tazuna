@@ -399,12 +399,15 @@ structure OwnerSite where
   name : Option String
   owner : Ty
   types : List Ty
+  /-- The handle's type with another owner type, as a user writes it. -/
+  typed : Ty → Ty
 
 def ownerSiteOf (p : Prim) (ts : List Ty) (name : Option String) : Option OwnerSite :=
   match p, ts with
-  | .source, [e, o] => some ⟨.source, name, o, [e]⟩
-  | .externalCommand, [i, out, j, o] => some ⟨.externalCommand, name, o, [i, out, j]⟩
-  | .externalQuery, [i, out, o] => some ⟨.externalQuery, name, o, [i, out]⟩
+  | .source, [e, o] => some ⟨.source, name, o, [e], fun o => .dsl .source [o, e]⟩
+  | .externalCommand, [i, out, j, o] =>
+    some ⟨.externalCommand, name, o, [i, out, j], fun o => .dsl .externalCommand [o, i, out, j]⟩
+  | .externalQuery, [i, out, o] => some ⟨.externalQuery, name, o, [i, out], fun o => .dsl .externalQuery [o, i, out]⟩
   | _, _ => none
 
 def ownerSiteAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
@@ -740,7 +743,7 @@ def SpecFindings.rules : List (SpecFindings → List Finding) :=
 
 def SpecFindings.all (f : SpecFindings) : List Finding := SpecFindings.rules.flatMap (· f)
 
-def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (P : List AnySite)
+def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List (String × HandleSite)) (P : List AnySite)
     (sent : ServiceV → List HandleSite) : SpecFindings :=
   let tagLabels := T.flatMap fun d => d.variants.filterMap fun var =>
     if var.fields.any (·.label == some "tag") then
@@ -757,11 +760,11 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
     | none => none)
   let perService := s.services.flatMap fun v => v.findings.all
   let perExternal := s.externals.flatMap (·.findings.all)
-  let unknownHandles := handles.filterMap fun h => match h.name with
-    | none => some (Finding.of .handleName s!"one {h.kind.text} handle's name is no string literal; write it as one, so check can see which request it names")
+  let unknownHandles := handles.filterMap fun (g, h) => match h.name with
+    | none => some (Finding.of .handleName s!"{g}: a {h.kind.text} handle's name is no string literal; write it as one, so check can see which request it names")
     | some n =>
       if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d then none
-      else some (Finding.of .unknownHandle s!"no external declares the {h.kind.text} {n} with these types; add it to an external's declares")
+      else some (Finding.of .unknownHandle s!"{g}: no external declares the {h.kind.text} {n} with these types; add it to an external's declares")
   let unlistedSends := s.services.flatMap fun v => (sent v).filterMap fun h => match h.name with
     | some n => if v.lists h then none else
       some (Finding.of .unknownHandle s!"{v.name} sends the {h.kind.text} {n}, which it does not declare with these types; add it to {v.name}'s declares")
@@ -770,7 +773,7 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
     some (Finding.of .tableKey s!"{site.site.global}: a function a structure value keeps captures a table whose key is no plain value; {tableKeyAdvice}")
   { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
-def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (P : List AnySite)
+def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List (String × HandleSite)) (P : List AnySite)
     (sent : ServiceV → List HandleSite) : List Finding :=
   (s.findings T handles P sent).all.eraseDups
 
@@ -907,41 +910,44 @@ def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List Finding :=
         twins s!"{v.name}.{c.name}" "ensures rule" (RuleV.names c.ensures)) ++
       v.queries.flatMap fun q => twins s!"{v.name}.{q.name}" "accepts rule" (RuleV.names q.accepts)
 
-/-- An owner type as a message names it: a custom type by its name, any other by what kind of type it is. -/
-def ownerText (T : List TypeDecl) : Ty → String
-  | .adt i _ _ => match T[i]? with
-    | some d => d.name
-    | none => "a custom type check did not load"
-  | .param _ => "a type variable"
-  | .int => "Int"
-  | .str => "String"
-  | .bool => "Bool"
-  | _ => "a type that is no custom type"
+/-- A type as a message names it: a custom type by its name with its module, and its arguments. -/
+def tyIn (T : List TypeDecl) (t : Ty) : String :=
+  match t.textBy fun i => T[i]?.map (·.name) with
+  | some text => text
+  | none => "a type that names a custom type check did not load"
 
 /-- The owner type of each external is a custom type of the spec's own that names no other owner, and every source,
 external command and external query handle carries the owner type of the service or external that declares a handle
 of its kind, name and types. -/
-def SpecV.ownerRules (T : List TypeDecl) (s : SpecV) (sites : List OwnerSite) : List Finding :=
+def SpecV.ownerRules (T : List TypeDecl) (s : SpecV) (sites : List (String × OwnerSite)) : List Finding :=
   let advice := "such as `pub type Gateway { Gateway }`"
   let notCustom (x : ExternalV) : Finding :=
-    Finding.of .owner s!"{x.name}: the owner type {ownerText T x.owner} is no custom type of the spec's own; give the external one, {advice}"
+    Finding.of .owner s!"{x.name}: the owner type {tyIn T x.owner} is no custom type of the spec's own; give the external one, {advice}"
   let custom := s.externals.filterMap fun x => match x.owner with
     | .adt i _ _ => if prelude.length ≤ i then none else some (notCustom x)
     | _ => some (notCustom x)
   let owners := s.services.map (fun v => (v.name, v.records)) ++ s.externals.map fun x => (x.name, x.owner)
   let shared := s.externals.zipIdx.filterMap fun (x, k) =>
     ((owners.take (s.services.length + k)).find? fun (_, t) => (Ty.same t x.owner).isSome).map fun (o, _) =>
-      Finding.of .owner s!"{o} and {x.name} have one owner type {ownerText T x.owner}, so a handle that carries it does not say which of them owns it; give {x.name} an owner type of its own, {advice}"
+      Finding.of .owner s!"{o} and {x.name} have one owner type {tyIn T x.owner}, so a handle that carries it does not say which of them owns it; give {x.name} an owner type of its own, {advice}"
   let entries : List (String × Ty × HandleKey) :=
     s.services.flatMap (fun v => v.declarations.map fun d => (v.name, v.records, d.key)) ++
       s.externals.flatMap fun x => x.declarations.map fun d => (x.name, x.owner, d.key)
-  let carried := sites.filterMap fun h => match h.name with
+  let carried := sites.filterMap fun (g, h) => match h.name with
     | none => if h.kind == .source then
-        some (Finding.of .handleName "one source handle's name is no string literal; write it as one, so check can see which source it names")
+        some (Finding.of .handleName s!"{g}: a source handle's name is no string literal; write it as one, so check can see which source it names")
       else none
     | some n => match entries.find? fun (_, _, key) => key.same ⟨h.kind, n, h.types⟩ with
       | some (o, t, _) => if (Ty.same t h.owner).isSome then none else
-        some (Finding.of .owner s!"the {h.kind.text} handle {n} carries the owner type {ownerText T h.owner}, but {o} declares the {h.kind.text} {n} with the owner type {ownerText T t}; take the handle from the module where {o} defines it")
+        let made := sites.find? fun (_, h') => h'.kind == h.kind && h'.name == some n && (Ty.same t h'.owner).isSome
+        let take := match made with
+          | some (g', _) => s!"take it from {String.ofList (g'.toList.takeWhile (· != '.'))}, where {o} declares it"
+          | none => s!"take it from where {o} declares it"
+        -- An owner type nothing fixes, as on a handle written inline without an annotation, is inferred as Nil, and
+        -- Nil is no external's owner type (`notCustom`).
+        let has := if (Ty.same h.owner Ty.nil).isSome then "has no owner type"
+          else s!"carries the owner type {tyIn T h.owner}"
+        some (Finding.of .owner s!"{g}: the {h.kind.text} handle {n} {has}, but {o} declares the {h.kind.text} {n} with the owner type {tyIn T t}; give the handle the type {tyIn T (h.typed t)}, or {take}")
       | none => none
   (custom ++ shared ++ carried).eraseDups
 

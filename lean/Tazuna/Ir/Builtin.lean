@@ -113,6 +113,17 @@ def shortName (n : String) : String := String.ofList (n.toList.reverse.takeWhile
 def applied (n : String) (args : List String) : String :=
   if args.isEmpty then n else n ++ "(" ++ ", ".intercalate args ++ ")"
 
+/-- The text of a type, or none where `name` finds no declared type. -/
+def Ty.textBy (name : Nat → Option String) (t : Ty) : Option String :=
+  match _h : t.head with
+  | .decl i args => return applied (← name i) (← args.attach.mapM fun ⟨u, _⟩ => Ty.textBy name u)
+  | .named n args => return applied (shortName n) (← args.attach.mapM fun ⟨u, _⟩ => Ty.textBy name u)
+  | .tuple ts => return s!"#({", ".intercalate (← ts.attach.mapM fun ⟨u, _⟩ => Ty.textBy name u)})"
+  | .fn ps r => return s!"fn({", ".intercalate (← ps.attach.mapM fun ⟨u, _⟩ => Ty.textBy name u)}) -> {← Ty.textBy name r}"
+  | .param k => pure s!"t{k}"
+termination_by sizeOf t
+decreasing_by all_goals exact Ty.sizeOf_head t _ (by simp_all [TyHead.parts])
+
 def PreludeTy.doc : PreludeTy → Option String
   | .origin => some "Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. `ctx.caller` is the one that ran."
   | .applyContext => some "What `apply` sees: the records before the event, and the time of the step that applies it."

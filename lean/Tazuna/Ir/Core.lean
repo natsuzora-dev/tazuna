@@ -281,6 +281,8 @@ structure Program (rootTy : Ty) where
   types : List TypeDecl
   globals : List Ty
   defs : Defs globals
+  /-- Each global's name, as its sites name their global: the function or constant the user wrote, with its module. -/
+  names : GlobalTable String globals
   root : Var globals rootTy
 
 end Tazuna.Ir
