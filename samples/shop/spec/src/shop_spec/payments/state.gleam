@@ -1,30 +1,12 @@
-//// Payments' records, the events that write them, the rules they keep, and
-//// the source `payment` that payments publishes.
+//// The events that write payments' records, and the rules the records keep.
 
-import shop_spec/orders/order_events.{type OrderEvent}
-import shop_spec/payments/payment_events.{type PaymentEvent}
-import tazuna.{type ApplyContext, type Id, type Source}
-import tazuna/table.{type Table}
-
-pub type Status {
-  Charging
-  Captured(transaction: String)
-  Declined
-  Refunding(transaction: String)
-  Refunded
-  /// The gateway refused the refund; staff refund the customer by hand.
-  Refused(transaction: String)
+import shop_spec/orders.{type OrderEvent}
+import shop_spec/payments.{
+  type Payment, type Records, type Status, Captured, Charging, Declined, Payment,
+  Records, Refunded, Refunding, Refused,
 }
-
-/// A charge for one order: the amount in cents, where it stands, and whether
-/// the order was cancelled.
-pub type Payment {
-  Payment(amount: Int, status: Status, cancelled: Bool)
-}
-
-pub type Records {
-  Records(payments: Table(Id, Payment))
-}
+import tazuna.{type ApplyContext, type Id}
+import tazuna/table
 
 pub type Event {
   ChargeStarted(order: Id, amount: Int)
@@ -59,7 +41,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
           _ -> payment
         }
       })
-    OrderNews(news: order_events.OrderCancelled(order:)) ->
+    OrderNews(news: orders.OrderCancelled(order:)) ->
       update(records, order, fn(payment) { Payment(..payment, cancelled: True) })
     OrderNews(..) -> records
   }
@@ -97,10 +79,4 @@ pub fn invariants() -> List(tazuna.Rule(Records)) {
       })
     }),
   ]
-}
-
-/// The source `payment`. Its type names the records as its owner, so only
-/// payments declares it.
-pub fn payment_events() -> Source(Records, PaymentEvent) {
-  tazuna.source(name: "payment")
 }

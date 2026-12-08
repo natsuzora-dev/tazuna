@@ -1,8 +1,9 @@
 //// Inventory's commands, with the inputs they take and the rejections they give.
 
 import shop_spec/caller.{type Caller}
-import shop_spec/inventory/state.{type Event, type Records}
-import shop_spec/orders/order_events.{type Line}
+import shop_spec/inventory.{type Records}
+import shop_spec/inventory/state.{type Event}
+import shop_spec/orders.{type Line}
 import tazuna.{
   type Command, type CommandContext, type Id, type Never, type OutsideOnly,
   type Sendable,

@@ -1,26 +1,27 @@
-//// Inventory: staff restock products, and inventory holds stock for orders.
+//// The inventory service, and the scope prove, explore and search check it in.
 
+import shop_spec/inventory.{type Records}
 import shop_spec/inventory/commands
 import shop_spec/inventory/queries
 import shop_spec/inventory/reactions
-import shop_spec/inventory/state.{type Records}
-import shop_spec/orders/state as orders_state
+import shop_spec/inventory/state
+import shop_spec/orders
 import tazuna.{type Scope, type Service}
 import tazuna/table
 
 pub fn service() -> Service(Records) {
   tazuna.service(
     name: "inventory",
-    initial: state.Records(stock: table.new(), holds: table.new()),
+    initial: inventory.Records(stock: table.new(), holds: table.new()),
     apply: state.apply,
     declarations: [
       tazuna.declare_command(commands.restock_product()),
       tazuna.declare_command(commands.hold_stock()),
       tazuna.declare_query(queries.stock_level()),
-      tazuna.declare_source(state.stock_events()),
+      tazuna.declare_source(inventory.stock_events()),
     ],
     subscriptions: [
-      tazuna.subscribe(to: orders_state.order_events(), wrap: state.OrderNews),
+      tazuna.subscribe(to: orders.order_events(), wrap: state.OrderNews),
     ],
     machines: [],
     reactions: [reactions.stock_holding()],
@@ -59,14 +60,11 @@ pub fn scope() -> Scope {
         tazuna.values(of: tazuna.query_input(queries.stock_level()), try: [
           tazuna.strings(["", "MUG"]),
         ]),
-        tazuna.values(
-          of: tazuna.source_input(orders_state.order_events()),
-          try: [
-            tazuna.ints([0, 1]),
-            tazuna.strings(["", "MUG"]),
-            tazuna.outside_ids(2),
-          ],
-        ),
+        tazuna.values(of: tazuna.source_input(orders.order_events()), try: [
+          tazuna.ints([0, 1]),
+          tazuna.strings(["", "MUG"]),
+          tazuna.outside_ids(2),
+        ]),
       ],
     ),
     search: tazuna.search(steps: 3),

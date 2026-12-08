@@ -1,7 +1,8 @@
 //// Payments' commands, with the inputs they take and the rejections they give.
 
 import shop_spec/caller.{type Caller}
-import shop_spec/payments/state.{type Event, type Records}
+import shop_spec/payments.{type Records}
+import shop_spec/payments/state.{type Event}
 import tazuna.{type Command, type CommandContext, type Id, type Sendable}
 import tazuna/table
 
@@ -60,7 +61,7 @@ pub fn start_refund() -> Command(
         or: NoSuchPayment,
       )
       case found.status {
-        state.Captured(transaction:) ->
+        payments.Captured(transaction:) ->
           Ok([
             state.RefundStarted(
               order: ctx.input,

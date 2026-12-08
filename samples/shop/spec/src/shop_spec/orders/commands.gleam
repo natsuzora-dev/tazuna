@@ -1,8 +1,8 @@
 //// Orders' commands, with the inputs they take and the rejections they give.
 
 import shop_spec/caller.{type Caller}
-import shop_spec/orders/order_events.{type Line}
-import shop_spec/orders/state.{type Event, type Records, type ShopReason}
+import shop_spec/orders.{type Line, type Records, type ShopReason}
+import shop_spec/orders/state.{type Event}
 import tazuna.{
   type Command, type CommandContext, type Fresh, type Id, type Never,
   type OutsideOnly, type Sendable,
@@ -101,7 +101,7 @@ pub fn place_order() -> Command(
         "the new order waits for stock",
         fn(after: tazuna.After(Records, Caller, NewOrder)) {
           case table.get(after.records.orders, new_order(after.ctx.fresh)) {
-            Ok(found) -> found.status == state.AwaitingStock
+            Ok(found) -> found.status == orders.AwaitingStock
             Error(Nil) -> False
           }
         },
@@ -137,7 +137,7 @@ pub fn cancel_order() -> Command(
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use found <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
       use <- tazuna.require(state.is_open(found.status), or: NotOpen)
-      Ok([state.OrderCancelled(order: ctx.input, reason: state.ByCustomer)])
+      Ok([state.OrderCancelled(order: ctx.input, reason: orders.ByCustomer)])
     },
     ensures: [],
   )
@@ -158,7 +158,7 @@ pub fn request_payment() -> Command(
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use found <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
       use <- tazuna.require(
-        found.status == state.AwaitingStock,
+        found.status == orders.AwaitingStock,
         or: NotAwaitingStock,
       )
       Ok([state.PaymentRequested(order: ctx.input, amount: found.total)])
@@ -182,7 +182,7 @@ pub fn confirm_order() -> Command(
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use found <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
       use <- tazuna.require(
-        found.status == state.AwaitingPayment,
+        found.status == orders.AwaitingPayment,
         or: NotAwaitingPayment,
       )
       Ok([state.OrderConfirmed(order: ctx.input)])
@@ -210,7 +210,7 @@ pub fn cancel_order_for_reason() -> Command(
       Ok([
         state.OrderCancelled(
           order:,
-          reason: state.ByShop(reason: ctx.input.reason),
+          reason: orders.ByShop(reason: ctx.input.reason),
         ),
       ])
     },

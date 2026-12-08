@@ -1,7 +1,8 @@
 //// Inventory's queries.
 
 import shop_spec/caller.{type Caller}
-import shop_spec/inventory/state.{type Records}
+import shop_spec/inventory.{type Records}
+import shop_spec/inventory/state
 import tazuna.{type OutsideOnly, type Query, type QueryContext}
 
 pub fn stock_level() -> Query(Records, Caller, String, Int, OutsideOnly) {

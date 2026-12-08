@@ -1,27 +1,28 @@
-//// Payments: charges customers at the payment gateway, and refunds them.
+//// The payments service, and the scope prove, explore and search check it in.
 
-import shop_spec/orders/state as orders_state
+import shop_spec/orders
 import shop_spec/payment_gateway
+import shop_spec/payments.{type Records}
 import shop_spec/payments/commands
 import shop_spec/payments/queries
 import shop_spec/payments/reactions
-import shop_spec/payments/state.{type Records}
+import shop_spec/payments/state
 import tazuna.{type Scope, type Service}
 import tazuna/table
 
 pub fn service() -> Service(Records) {
   tazuna.service(
     name: "payments",
-    initial: state.Records(payments: table.new()),
+    initial: payments.Records(payments: table.new()),
     apply: state.apply,
     declarations: [
       tazuna.declare_command(commands.start_charge()),
       tazuna.declare_command(commands.start_refund()),
       tazuna.declare_query(queries.payment_status()),
-      tazuna.declare_source(state.payment_events()),
+      tazuna.declare_source(payments.payment_events()),
     ],
     subscriptions: [
-      tazuna.subscribe(to: orders_state.order_events(), wrap: state.OrderNews),
+      tazuna.subscribe(to: orders.order_events(), wrap: state.OrderNews),
     ],
     machines: [],
     reactions: [reactions.payment_processing()],
@@ -50,13 +51,10 @@ pub fn scope() -> Scope {
         tazuna.values(of: tazuna.query_input(queries.payment_status()), try: [
           tazuna.outside_ids(1),
         ]),
-        tazuna.values(
-          of: tazuna.source_input(orders_state.order_events()),
-          try: [
-            tazuna.ints([0, 1]),
-            tazuna.outside_ids(2),
-          ],
-        ),
+        tazuna.values(of: tazuna.source_input(orders.order_events()), try: [
+          tazuna.ints([0, 1]),
+          tazuna.outside_ids(2),
+        ]),
         tazuna.values(
           of: tazuna.external_command_input(payment_gateway.charge()),
           try: [tazuna.strings(["", "T-1"])],

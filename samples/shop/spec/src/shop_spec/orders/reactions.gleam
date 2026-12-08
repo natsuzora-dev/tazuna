@@ -1,10 +1,11 @@
 //// Orders' reaction: the checkout that moves each order on.
 
-import shop_spec/inventory/stock_events
+import shop_spec/inventory
 import shop_spec/mailer.{type MailKind}
+import shop_spec/orders.{type Records}
 import shop_spec/orders/commands
-import shop_spec/orders/state.{type Event, type Records}
-import shop_spec/payments/payment_events
+import shop_spec/orders/state.{type Event}
+import shop_spec/payments
 import tazuna.{type Effect, type Id, type Reaction, type ReactionContext}
 import tazuna/table
 
@@ -13,31 +14,31 @@ pub fn checkout() -> Reaction(Records, Event) {
     name: "checkout",
     react: fn(ctx: ReactionContext(Records), event) {
       case event {
-        state.StockNews(news: stock_events.StockHeld(order:)) -> [
+        state.StockNews(news: inventory.StockHeld(order:)) -> [
           tazuna.send_command(
             command: commands.request_payment(),
             input: order,
             on_answer: fn(_answer) { [] },
           ),
         ]
-        state.StockNews(news: stock_events.StockHoldFailed(order:)) -> [
+        state.StockNews(news: inventory.StockHoldFailed(order:)) -> [
           tazuna.send_command(
             command: commands.cancel_order_for_reason(),
-            input: commands.Cancellation(order:, reason: state.NoStock),
+            input: commands.Cancellation(order:, reason: orders.NoStock),
             on_answer: fn(_answer) { [] },
           ),
         ]
-        state.PaymentNews(news: payment_events.ChargeCaptured(order:)) -> [
+        state.PaymentNews(news: payments.ChargeCaptured(order:)) -> [
           tazuna.send_command(
             command: commands.confirm_order(),
             input: order,
             on_answer: fn(_answer) { [] },
           ),
         ]
-        state.PaymentNews(news: payment_events.ChargeDeclined(order:)) -> [
+        state.PaymentNews(news: payments.ChargeDeclined(order:)) -> [
           tazuna.send_command(
             command: commands.cancel_order_for_reason(),
-            input: commands.Cancellation(order:, reason: state.PaymentDeclined),
+            input: commands.Cancellation(order:, reason: orders.PaymentDeclined),
             on_answer: fn(_answer) { [] },
           ),
         ]

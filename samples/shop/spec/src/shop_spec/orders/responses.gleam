@@ -1,8 +1,9 @@
 //// Orders' response: every placed order is confirmed or cancelled in time.
 
 import gleam/option
+import shop_spec/orders.{type Records}
 import shop_spec/orders/machines
-import shop_spec/orders/state.{type Event, type Records}
+import shop_spec/orders/state.{type Event}
 import tazuna.{type Response}
 import tazuna/duration
 import tazuna/instant

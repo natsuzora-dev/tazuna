@@ -1,21 +1,22 @@
-//// Orders: staff set prices, and customers place and cancel orders.
+//// The orders service, and the scope prove, explore and search check it in.
 
-import shop_spec/inventory/state as inventory_state
+import shop_spec/inventory
+import shop_spec/orders.{type Records}
 import shop_spec/orders/commands
 import shop_spec/orders/machines
 import shop_spec/orders/queries
 import shop_spec/orders/reactions
 import shop_spec/orders/responses
 import shop_spec/orders/scenarios
-import shop_spec/orders/state.{type Records}
-import shop_spec/payments/state as payments_state
+import shop_spec/orders/state
+import shop_spec/payments
 import tazuna.{type Scope, type Service}
 import tazuna/table
 
 pub fn service() -> Service(Records) {
   tazuna.service(
     name: "orders",
-    initial: state.Records(orders: table.new(), prices: table.new()),
+    initial: orders.Records(orders: table.new(), prices: table.new()),
     apply: state.apply,
     declarations: [
       tazuna.declare_command(commands.set_price()),
@@ -25,17 +26,11 @@ pub fn service() -> Service(Records) {
       tazuna.declare_command(commands.confirm_order()),
       tazuna.declare_command(commands.cancel_order_for_reason()),
       tazuna.declare_query(queries.order_status()),
-      tazuna.declare_source(state.order_events()),
+      tazuna.declare_source(orders.order_events()),
     ],
     subscriptions: [
-      tazuna.subscribe(
-        to: inventory_state.stock_events(),
-        wrap: state.StockNews,
-      ),
-      tazuna.subscribe(
-        to: payments_state.payment_events(),
-        wrap: state.PaymentNews,
-      ),
+      tazuna.subscribe(to: inventory.stock_events(), wrap: state.StockNews),
+      tazuna.subscribe(to: payments.payment_events(), wrap: state.PaymentNews),
     ],
     machines: [tazuna.any_machine(machines.payment_deadline())],
     reactions: [reactions.checkout()],
@@ -82,18 +77,12 @@ pub fn scope() -> Scope {
         tazuna.values(of: tazuna.query_input(queries.order_status()), try: [
           tazuna.outside_ids(1),
         ]),
-        tazuna.values(
-          of: tazuna.source_input(inventory_state.stock_events()),
-          try: [
-            tazuna.outside_ids(1),
-          ],
-        ),
-        tazuna.values(
-          of: tazuna.source_input(payments_state.payment_events()),
-          try: [
-            tazuna.outside_ids(1),
-          ],
-        ),
+        tazuna.values(of: tazuna.source_input(inventory.stock_events()), try: [
+          tazuna.outside_ids(1),
+        ]),
+        tazuna.values(of: tazuna.source_input(payments.payment_events()), try: [
+          tazuna.outside_ids(1),
+        ]),
       ],
     ),
     search: tazuna.search(steps: 3),

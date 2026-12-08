@@ -1,16 +1,10 @@
-//// Inventory's records, the events that write them, the rules they keep, and
-//// the source `stock` that inventory publishes.
+//// The events that write inventory's records, and the rules the records keep.
 
-import shop_spec/inventory/stock_events.{type StockEvent}
-import shop_spec/orders/order_events.{type Line, type OrderEvent}
-import tazuna.{type ApplyContext, type Id, type Source}
+import shop_spec/inventory.{type Records, Records}
+import shop_spec/orders.{type Line, type OrderEvent}
+import tazuna.{type ApplyContext, type Id}
 import tazuna/bag.{type Bag}
 import tazuna/table.{type Table}
-
-/// Units on the shelf by SKU, and the lines held for each open order.
-pub type Records {
-  Records(stock: Table(String, Int), holds: Table(Id, Bag(Line)))
-}
 
 pub type Event {
   ProductRestocked(sku: String, units: Int)
@@ -37,7 +31,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
         holds: table.insert(records.holds, order, lines),
       )
     StockHoldFailed(..) -> records
-    OrderNews(news: order_events.OrderCancelled(order:)) ->
+    OrderNews(news: orders.OrderCancelled(order:)) ->
       case table.get(records.holds, order) {
         Ok(found) ->
           Records(
@@ -46,7 +40,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
           )
         Error(Nil) -> records
       }
-    OrderNews(news: order_events.OrderConfirmed(order:)) ->
+    OrderNews(news: orders.OrderConfirmed(order:)) ->
       Records(..records, holds: table.delete(records.holds, order))
     OrderNews(..) -> records
   }
@@ -97,10 +91,4 @@ pub fn invariants() -> List(tazuna.Rule(Records)) {
       })
     }),
   ]
-}
-
-/// The source `stock`. Its type names the records as its owner, so only
-/// inventory declares it.
-pub fn stock_events() -> Source(Records, StockEvent) {
-  tazuna.source(name: "stock")
 }

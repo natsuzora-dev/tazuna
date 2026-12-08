@@ -22,9 +22,10 @@ So the response promises 16 minutes.
 The gateway may take the money after the order was cancelled, so payments refunds a late charge too.
 
 `spec/src/shop_spec.gleam` lists the services in `spec()` and their scope in `model()`.
-Each service is a module in `spec/src/shop_spec/`, with its parts in the directory of the same name, and its module doc says what it does.
-A service's events module, such as `orders/order_events.gleam`, holds the events it publishes and is named after their source, so `order_events.OrderPlaced` in a subscriber names its owner.
-The source itself, `order_events()`, sits beside the records in `orders/state.gleam`, since its type names them as its owner; an external names its owner with a type of its own, such as `Gateway` in `payment_gateway.gleam`.
+Each service is a module in `spec/src/shop_spec/`, such as `orders.gleam`, whose module doc says what it does.
+That module holds what other services see: the records, the source and the events the source carries, so a subscriber imports it alone and writes `orders.order_events()` and `orders.OrderPlaced`.
+The service's other parts are in the directory of the same name, the service itself in `orders/service.gleam`.
+An external names its owner with a type of its own, such as `Gateway` in `payment_gateway.gleam`.
 
 ## Before you start
 

@@ -1,49 +1,16 @@
-//// Orders' records, the events that write them, the rules they keep, and
-//// the source `order` that orders publishes.
+//// The events that write orders' records, and the rules the records keep.
 
-import shop_spec/inventory/stock_events.{type StockEvent}
-import shop_spec/orders/order_events.{type Line, type OrderEvent}
-import shop_spec/payments/payment_events.{type PaymentEvent}
-import tazuna.{type ApplyContext, type Id, type Source}
+import shop_spec/inventory.{type StockEvent}
+import shop_spec/orders.{
+  type Line, type Reason, type Records, type Status, AwaitingPayment,
+  AwaitingStock, Cancelled, Confirmed, Order, Records,
+}
+import shop_spec/payments.{type PaymentEvent}
+import tazuna.{type ApplyContext, type Id}
 import tazuna/bag.{type Bag}
 import tazuna/duration.{type Duration}
-import tazuna/instant.{type Instant}
-import tazuna/table.{type Table}
-
-pub type Status {
-  AwaitingStock
-  AwaitingPayment
-  Confirmed
-  Cancelled(reason: Reason)
-}
-
-pub type Reason {
-  ByCustomer
-  ByShop(reason: ShopReason)
-}
-
-pub type ShopReason {
-  NoStock
-  PaymentDeclined
-  NotPaidInTime
-}
-
-/// An order: where to mail the customer, what they bought, the total in
-/// cents at the prices when they ordered, and when it must be paid by.
-pub type Order {
-  Order(
-    email: String,
-    lines: Bag(Line),
-    total: Int,
-    status: Status,
-    pay_by: Instant,
-  )
-}
-
-/// Orders by id, and the price of each product in cents by SKU.
-pub type Records {
-  Records(orders: Table(Id, Order), prices: Table(String, Int))
-}
+import tazuna/instant
+import tazuna/table
 
 pub type Event {
   PriceSet(sku: String, price: Int)
@@ -116,10 +83,4 @@ pub fn invariants() -> List(tazuna.Rule(Records)) {
       })
     }),
   ]
-}
-
-/// The source `order`. Its type names the records as its owner, so only
-/// orders declares it.
-pub fn order_events() -> Source(Records, OrderEvent) {
-  tazuna.source(name: "order")
 }

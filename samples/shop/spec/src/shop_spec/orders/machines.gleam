@@ -1,8 +1,9 @@
 //// Orders' machine: the payment deadline of each open order.
 
 import gleam/option
+import shop_spec/orders.{type Records}
 import shop_spec/orders/commands
-import shop_spec/orders/state.{type Event, type Records}
+import shop_spec/orders/state.{type Event}
 import tazuna.{type Id, type Machine, type MachineContext, type TimerContext}
 import tazuna/duration.{type Duration}
 import tazuna/table
@@ -42,7 +43,7 @@ pub fn payment_deadline() -> Machine(Records, Event, Id, Phase) {
             command: commands.cancel_order_for_reason(),
             input: commands.Cancellation(
               order: ctx.key,
-              reason: state.NotPaidInTime,
+              reason: orders.NotPaidInTime,
             ),
             on_answer: fn(_answer) { [] },
           ),

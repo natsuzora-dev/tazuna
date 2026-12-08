@@ -2,7 +2,7 @@
 
 import gleam/option.{type Option}
 import shop_spec/caller.{type Caller}
-import shop_spec/orders/state.{type Records, type Status}
+import shop_spec/orders.{type Records, type Status}
 import tazuna.{type Id, type OutsideOnly, type Query, type QueryContext}
 import tazuna/table
 
