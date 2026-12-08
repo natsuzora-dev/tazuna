@@ -88,15 +88,14 @@ theorem finalLine_witnessed {ls : List α} (h : ∃ l ∈ ls, (verdict l).standi
 
 end
 
-def printFinals {c : CheckedSpec} (spec : SpecV) (opts : Options) (services : List (ServiceRun c)) : CliM Unit := do
+def printFinals {c : CheckedSpec} (services : List (ServiceRun c)) : CliM Unit := do
   for ⟨sv, runs⟩ in services do
-    let s := sv.v.name
     for t in runs do
-      if !opts.keeps s t.target none then continue
-      let lines := (t.verdict.map fun v => (⟨v.verdict, t.rests⟩ : Judged)).toList ++ t.later
-      if let some j := finalLine (·.verdict) lines then
-        printLine .targetFinal ((.service, Json.str s) :: targetFields spec s t.target ++
+      if let some j := finalLine (·.verdict) t.flow.lines then
+        match targetFields sv.v t.target with
+        | .ok fields => printLine .targetFinal ((.service, Json.str sv.v.name) :: fields ++
           [(.verdict, Json.str j.verdict.kind.name)] ++ j.rests)
+        | .error m => internal m
 
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
     (undecided : Nat) : CliM Unit := do
@@ -123,10 +122,10 @@ def startRun (root : String) (opts : Options) (stages : Route) (c : CheckedRoot)
 
 def endRun (r : Run) (p : Proven r.cm.checked) (spent : Option ExploreSpent) (services : List (ServiceRun r.cm.checked)) :
     CliM Unit := do
-  let later := services.flatMap fun run => run.targets.flatMap (·.later)
+  let later := services.flatMap fun run => run.targets.flatMap (·.flow.later)
   let undecided := p.undecided + later.countP (·.verdict.kind.info.exit matches .undecided)
   printBudgets r.name r.cm.model r.solver.tally spent undecided
-  printFinals r.cm.checked.spec r.opts services
+  printFinals services
 
 def prove (root : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let some r ← startRun root opts .prove c | return

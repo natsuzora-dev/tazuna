@@ -253,17 +253,15 @@ def foundRun {α : Type} (pre : String) (r : Except String α) : Except String �
 def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
   let cm := r.cm
   let name := r.name
-  let opts := r.opts
   let c := cm.checked
   let mut services : Array (ServiceRun c) := #[]
   let mut states := 0
   let mut transitions := 0
   for ⟨sv, runs⟩ in p.services do
     let v := sv.v
-    let kept := runs.filter fun pr => opts.keeps v.name pr.target none
-    for pr in kept do
-      if pr.target.route pr.verdict == .prove then unwriteTrace dir (traceFile v.name pr.target)
-    if !kept.any fun pr => pr.target.route pr.verdict != .prove then
+    for pr in runs do
+      if pr.flow matches .settled .. then unwriteTrace dir (traceFile v.name pr.target)
+    if !runs.any (·.flow matches .toExplore _) then
       services := services.push ⟨sv, runs⟩
       continue
     let sc := cm.scope v sv.mem
@@ -282,16 +280,16 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
     transitions := transitions + cov.transitions
     let scope := [(.scope, LineField.object (exploreScope name sv.b tries)),
       (.coverage, LineField.object (exploreCoverage v tries cov (timeUses v)))]
-    let common (t : Target) := (.service, Json.str v.name) :: targetFields c.spec v.name t
     let chk := c.checked v sv.mem
     printLine (.explore .coverage) ([(.service, Json.str v.name)] ++ scope ++ [
       (.states, Json.arr (cov.levels.map Lean.toJson).toArray), (.transitions, Lean.toJson cov.transitions)])
     let mut judged : Array TargetRun := #[]
     for pr in runs do
-      if !opts.keeps v.name pr.target none || pr.target.route pr.verdict == .prove then
-        judged := judged.push pr
-        continue
-      let ⟨t, objects⟩ := pr.toAimed
+      let ⟨⟨t, objects⟩, .toExplore prior⟩ := pr
+        | do judged := judged.push pr; continue
+      let common ← match targetFields v t with
+        | .ok fields => pure ((.service, Json.str v.name) :: fields)
+        | .error m => return ← stop m
       let file := traceFile v.name t
       let pre := s!"service {v.name}, {t.key}: "
       let row? : Except String Row := match t, objects with
@@ -333,13 +331,18 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
           [(.trace, Json.str (linePath (System.FilePath.mk dir / file))), (.steps, Lean.toJson steps)] ++ more
         | none, some as => scope ++ [assumesField as]
         | none, none => scope
-      let kind := row.kind
-      let left := row.met.isNone && r.stages == .search && pr.target.route pr.verdict == .search
-      match row.met with
-      | some (tr, _) => writeTrace dir file tr
-      | none => if !left then unwriteTrace dir file
-      printLine (.explore kind.1) (common t ++ fields)
-      judged := judged.push { pr with later := pr.later ++ [⟨.explore kind, restsOf fields⟩], left }
+      let line : Judged := ⟨.explore row.kind, restsOf fields⟩
+      -- A run explore met ends the target, and so does the last stage a command runs; else search judges it next.
+      let flow : Flow t := match prior, row.met, r.stages with
+        | .judged p _, none, .search =>
+          if h : t.route (some p.verdict) = .search then .toSearch p h line else .explored prior line
+        | _, _, _ => .explored prior line
+      match row.met, flow with
+      | some (tr, _), _ => writeTrace dir file tr
+      | none, .toSearch .. => pure ()
+      | none, _ => unwriteTrace dir file
+      printLine (.explore row.kind.1) (common ++ fields)
+      judged := judged.push ⟨⟨t, objects⟩, flow⟩
     services := services.push ⟨sv, judged.toList⟩
   return some { services := services.toList, spent := ⟨states, transitions⟩ }
 

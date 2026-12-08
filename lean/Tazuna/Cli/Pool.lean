@@ -16,15 +16,16 @@ abbrev Job (α : Type) := Nat × (Nat → IO α)
 
 def Job.of {α : Type} (f : IO α) : Job α := (0, fun _ => f)
 
-/-- Runs the jobs `first`, then the jobs `xs`, on `jobs` workers, and gives what each of `xs` came to, in their
-order. None where a question ran past the solver's safety net: then every job stopped, and the internal line that says
-so is printed. -/
-def runAll {α : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (first : Array (Job Unit)) (xs : Array (Job α)) :
-    CliM (Option (Array α)) := do
-  let out ← IO.mkRef (Array.replicate xs.size (none : Option α))
-  let all : Array (Job Unit) := first ++ xs.mapIdx fun i (a, f) => (a, fun a => do
-    let v ← f a
-    out.modify (·.setIfInBounds i (some v)))
+/-- Runs the jobs `first`, then each group's jobs, on `jobs` workers, and gives each group with what its jobs came to, in
+their order. None where a question ran past the solver's safety net: then every job stopped, and the internal line that
+says so is printed. -/
+def runAll {α β : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (first : Array (Job Unit))
+    (groups : Array (β × Array (Job α))) : CliM (Option (Array (β × Array α))) := do
+  let out ← IO.mkRef (groups.map fun (b, js) => (b, Array.replicate js.size (none : Option α)))
+  let all : Array (Job Unit) := first ++ groups.zipIdx.flatMap fun ((_, js), g) => js.mapIdx fun i (a, f) =>
+    (a, fun a => do
+      let v ← f a
+      out.modify (·.modify g fun (b, vs) => (b, vs.set! i (some v))))
   let next ← IO.mkRef 0
   let worker : IO Unit := do
     repeat
@@ -46,7 +47,7 @@ def runAll {α : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (first : 
     | .ok () => pure ()
     | .error e => throw e
   -- Every worker took jobs until none was left, and none threw, so each job ran.
-  match (← out.get).mapM id with
+  match (← out.get).mapM fun (b, vs) => (b, ·) <$> vs.mapM id with
   | some rs => return some rs
   | none =>
     internal "a job of the solver pool never ran"

@@ -216,19 +216,19 @@ def Target.json : Target → Json
   | .behavior g => g.json
   | .pair a b => LineField.object [(.tag, .str Target.Tag.pair.name), (.firstInput, a.json), (.secondInput, b.json)]
 
-def targetField (spec : SpecV) (s : String) (t : Target) : LineField × Json :=
-  (.target, match t with
-    | .response n =>
-      let within := (spec.services.find? (·.name == s)).bind fun (v : ServiceV) =>
-        (v.responses.map fun r => (r.name, r.within)).lookup n
-      match within with
-      | some w => LineField.object [(.tag, .str Target.Tag.response.name), (.response, .str n), (.within, Lean.toJson w)]
-      | none => t.json
-    | .fault _ | .behavior _ | .pair .. => t.json)
+/-- The target as a line names it: a response with its `within`, read off the service's response of its name, which
+every response target has (`serviceItems` makes one per response). -/
+def targetField (v : ServiceV) (t : Target) : Except String (LineField × Json) :=
+  match t with
+  | .response n => match v.responses.find? (·.name == n) with
+    | some r => .ok (.target,
+      LineField.object [(.tag, .str Target.Tag.response.name), (.response, .str n), (.within, Lean.toJson r.within)])
+    | none => .error s!"service {v.name} has no response {n}, which a target names"
+  | .fault _ | .behavior _ | .pair .. => .ok (.target, t.json)
 
 /-- A target-level line's target and its key, which `--only` keeps the line by. -/
-def targetFields (spec : SpecV) (s : String) (t : Target) : List (LineField × Json) :=
-  [targetField spec s t, (.only, Json.str (targetKey s t))]
+def targetFields (v : ServiceV) (t : Target) : Except String (List (LineField × Json)) :=
+  return [← targetField v t, (.only, Json.str (targetKey v.name t))]
 
 /-- A path as a line prints it: its components joined by `/`, so a line names a file alike on every platform
 (`System.FilePath` joins and walks with `\` on Windows). -/
