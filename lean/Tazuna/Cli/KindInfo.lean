@@ -517,7 +517,7 @@ def ExploreKind.info : ExploreKind → KindInfo Basis
       units := [.target]
       exit := .ok
       standing := some .witnessed
-      basis := .theorems [`Tazuna.Cli.Witness.trace_reads, `Tazuna.Ir.targets_cover, `Tazuna.Cli.traceFile_inj]
+      basis := .theorems [`Tazuna.Cli.BfsRun.reached_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.traceFile_inj]
       slots := [req .service, req .target, req .only, req .trace, req .steps] }
   | .unreached => {
       means := "No run explore covered shows the target."
@@ -546,7 +546,7 @@ def ExploreKind.info : ExploreKind → KindInfo Basis
       units := [.target]
       exit := .violation
       standing := some .witnessed
-      basis := .theorems [`Tazuna.Cli.Broken.trace_reads, `Tazuna.Cli.Witness.trace_reads, `Tazuna.Cli.traceFile_inj,
+      basis := .theorems [`Tazuna.Cli.BfsRun.broken_trace, `Tazuna.Cli.BfsRun.violated_trace, `Tazuna.Cli.traceFile_inj,
         `Tazuna.Trace.replayAt_of_faultReads]
       slots := [req .service, req .target, req .only, req .trace, req .steps,
         onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))] }
@@ -573,7 +573,7 @@ def ExploreKind.info : ExploreKind → KindInfo Basis
       units := [.target]
       exit := .ok
       standing := some .witnessed
-      basis := .theorems [`Tazuna.Cli.Witness.trace_reads, `Tazuna.Cli.traceFile_inj]
+      basis := .theorems [`Tazuna.Cli.BfsRun.pairReached_trace, `Tazuna.Cli.traceFile_inj]
       slots := [req .service, req .target, req .only, req .trace, req .steps] }
   | .pairUnreached => {
       means := "No run explore covered takes the pair's first input kind and right after it the second."

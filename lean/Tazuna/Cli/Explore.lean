@@ -224,6 +224,49 @@ def pairReached (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i
   let r := Found.pairRun e.w e.sc a b path x (bfs_pairs chk hv e.init (e.eq ▸ hm))
   ⟨r.ys ++ [r.x, r.y], r.taken, r.known, r.ys, r.x, r.y, rfl, r.first, r.accepted, r.second⟩
 
+/-- What an `Explore.reached` line claims of the class explore met: explore tried the run's inputs, its trace, read
+with the names its lines show, replays the run, and the run's last step shows the target's class. -/
+theorem reached_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g c : BehaviorTarget} {h : Hit v}
+    (hm : (c, h) ∈ e.found.classes) (hg : g = c) :
+    (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
+      Reads v { State.init v with now := origin ((e.reached h c hm hg).trace chk).numbered } {}
+        ((e.reached h c hm hg).trace chk).numbered ∧ Reaches v g h.run := by
+  obtain ⟨n, hw, hx, -⟩ := bfs_classes e.depth e.cap _ (e.eq ▸ hm)
+  exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.reached h c hm hg)⟩
+
+/-- What an `Explore.violated` line on a fault target claims of the fault explore met: explore tried the run's inputs,
+each step before the last takes place, the last faults by a fault the target covers, and the trace, read with the
+names its lines show, says so. -/
+theorem broken_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTarget} {f : Fault} {h : Hit v}
+    (hm : (f, h) ∈ e.found.faults) (hc : g.covers f = true) :
+    (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
+      TakenRun (State.init v) h.path.reverse ∧
+      (step v (run v (State.init v) h.path.reverse).1 h.input).outcome = .halted (.fault f) ∧ g.covers f = true ∧
+      FaultReads v f { State.init v with now := origin ((e.broken h f hm hc).trace chk).numbered } {}
+        ((e.broken h f hm hc).trace chk).numbered := by
+  obtain ⟨n, hw, hx, -⟩ := bfs_faults e.depth e.cap _ (e.eq ▸ hm)
+  exact ⟨⟨n, hw.tried, hx⟩, Broken.trace_reads chk hv (e.broken h f hm hc)⟩
+
+/-- What an `Explore.violated` line on a response claims of the run explore found breaking it: explore tried the run's
+inputs, its trace, read with the names its lines show, replays the run, and the run violates the response. -/
+theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {resp : ResponseV v.records v.event}
+    (hr : v.responses[j]? = some resp) {h : Hit v} (hm : (j, h) ∈ e.found.responses) :
+    (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
+      Reads v { State.init v with now := origin ((e.violated hr h hm).trace chk).numbered } {}
+        ((e.violated hr h hm).trace chk).numbered ∧ Violates resp h.run := by
+  obtain ⟨n, hw, hx, -⟩ := bfs_responses e.depth e.cap _ (e.eq ▸ hm)
+  exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.violated hr h hm)⟩
+
+/-- What an `Explore.pairReached` line claims of the pair explore found: explore tried the run's inputs up to the
+pair's first, its trace, read with the names its lines show, replays the run, and its last two steps take the pair. -/
+theorem pairReached_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat}
+    {path : List (Input v)} {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) :
+    (∃ n, Tried e.w e.sc (Node.init v) path.reverse n ∧ x ∈ inputsOf e.sc n) ∧
+      Reads v { State.init v with now := origin ((e.pairReached chk hv hm).trace chk).numbered } {}
+        ((e.pairReached chk hv hm).trace chk).numbered ∧ TakesPair v a b (e.pairReached chk hv hm).run := by
+  obtain ⟨n, -, hw, hx, -⟩ := bfs_pairs chk hv e.init (e.eq ▸ hm)
+  exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.pairReached chk hv hm)⟩
+
 end
 
 end BfsRun
