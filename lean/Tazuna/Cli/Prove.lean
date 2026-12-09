@@ -354,14 +354,16 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
       shows := if initHolds then showsOf c sv only behaviors (fun _ hg => byOwn_of_targets (c.checked v sv.mem).requests
         ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).1 hg)) kinds (kindsOf_inputs c sv only) else [] }
   let mut items : List (Item v (Obligation (Except String (Report v)))) := []
-  for ka in kinds do
+  for hi : i in [0:kinds.length] do
+    let ka := kinds[i]'hi.upper
     let k := ka.index
     let step := ka.step
     for j in List.finRange v.responses.length do
       let rk := (asked.resp j).1
       let g := Target.response v.responses[j].name
-      let some ra := rk.asks[k]?
-        | throw s!"service {v.name}: response {v.responses[j].name} has no questions at input kind {k}"
+      have hl : rk.asks.length = kinds.length := by
+        simpa using congrArg List.length (rk.inputs.trans asked.inputs.symm)
+      let ra := rk.asks[i]'(hl ▸ hi.upper)
       if ra.keeps then
         let (bq, tq) := ra.qs.1
         items := items ++ [.ask v.name (some g) ⟨ra.name "bound", bq.script,
