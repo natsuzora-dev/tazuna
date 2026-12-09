@@ -662,19 +662,9 @@ theorem _root_.Tazuna.Verdict.mem_all (v : Verdict) : v ∈ Verdict.all := by
 
 def verdictName (v : Verdict) : {s // s ∈ verdictNames} := ⟨v.kind.name, List.mem_map_of_mem (Verdict.mem_all v)⟩
 
-/-- A `Target.final` line: its fields' presence is its verdict's kind's, whose scope and assumptions it repeats.
-Only `final` makes one, so the line's `verdict` names that kind. -/
-structure FinalLine where
-  private mk ::
-  verdict : Verdict
-  line : (Universe.upTo LineOf.depth).SlotsEl verdict.kind [] Kind.targetFinal.info.slots
-
-def final (a : Aim) (v : Verdict) (r : Rests v.kind) : FinalLine :=
-  ⟨v, obj% (.obj Kind.targetFinal.info.slots) { service := a.service, target := target a.target a.within,
-    only := a.only, verdict := verdictName v, scope := r.scope, assumes := r.assumes }⟩
-
-def FinalLine.fields (l : FinalLine) : List (String × Trace.Wire) :=
-  Universe.present ((Universe.upTo LineOf.depth).renderSlots l.verdict.kind [] Kind.targetFinal.info.slots l.line)
+def final (a : Aim) (v : Verdict) (r : Rests v.kind) : LineOf .targetFinal :=
+  (⟨v, obj% (.obj Kind.targetFinal.info.slots) { service := a.service, target := target a.target a.within,
+    only := a.only, verdict := verdictName v, scope := r.scope, assumes := r.assumes }, rfl⟩ : FinalLine)
 
 end Tazuna.LineOf
 

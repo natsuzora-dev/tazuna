@@ -2,8 +2,8 @@ import Tazuna.Cli.Explain
 
 open Tazuna.Trace (Wire)
 
-/-- What is wrong with a line as its kind explains it: the check `Kind.line` makes of every line the engine prints,
-which also reaches the lines the launcher prints. -/
+/-- What is wrong with a line as its kind explains it: nothing for a line the engine prints (`Kind.line_print`), so this
+checks the lines the launcher prints and the engine's as read back from its output. -/
 def unexplained (text : String) : List String :=
   match Wire.parse text with
   | .error e => [s!"not JSON: {e}"]

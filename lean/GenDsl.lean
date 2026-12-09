@@ -232,12 +232,10 @@ def protocolModule : String :=
   "/// The line the engine of the version `version` prints, run with no\n" ++
   "/// arguments.\n" ++
   "pub fn engine_version_line(version: String) -> String {\n" ++
-  (match Kind.engineVersion.line (LineOf.version "|").fields with
-    | .ok l => match l.1.print.splitOn "|" with
-      | [before, after] =>
-        s!"  {Tazuna.Ir.Literal.printStr before} <> version <> {Tazuna.Ir.Literal.printStr after}\n"
-      | _ => ""
-    | .error _ => "") ++ "}\n\n" ++
+  (match (Kind.engineVersion.line (LineOf.version "|")).1.print.splitOn "|" with
+    | [before, after] =>
+      s!"  {Tazuna.Ir.Literal.printStr before} <> version <> {Tazuna.Ir.Literal.printStr after}\n"
+    | _ => "") ++ "}\n\n" ++
   "/// The codes the engine exits with: each kind's.\n" ++
   s!"pub const exit_codes = [{", ".intercalate (exitsByCode.map (toString ·.code))}]\n\n" ++
   "/// The longest path each platform opens, counted with the working\n" ++
@@ -311,10 +309,8 @@ def guaranteesDoc (doc : String) : String :=
 
 /-- Every kind's line as `explain` prints it. With the usage line, the DSL modules and the trace table, it is the text
 `scripts/check-release` compares with the last release. -/
-def linesSurface : Except String String :=
-  String.join <$> Tazuna.Kind.all.mapM fun k => match Tazuna.Kind.explainKind.line (Tazuna.LineOf.explainKind k).fields with
-    | .ok l => pure (l.1.print ++ "\n")
-    | .error m => throw s!"explain {k.name}: {m}"
+def linesSurface : String :=
+  String.join (Tazuna.Kind.all.map fun k => (Tazuna.Kind.explainKind.line (Tazuna.LineOf.explainKind k)).1.print ++ "\n")
 
 /-- `text` as `gleam format` lays it out, so gen-dsl writes no layout rule of its own. -/
 def gleamFormat (text : String) : IO String := do
@@ -344,9 +340,6 @@ def main (args : List String) : IO UInt32 := do
   let modules ← match DslModule.all.mapM fun m => return (m, ← moduleText m) with
     | .ok ms => ms.mapM fun (m, text) => return (m, ← gleamFormat text)
     | .error m => do IO.eprintln m; return 1
-  let lines ← match linesSurface with
-    | .ok text => pure text
-    | .error m => do IO.eprintln m; return 1
   let files := (modules.map fun (m, text) => (root ++ "/gleam/src/" ++ m.path, text)) ++
     [(root ++ "/gleam/src/tazuna/internal/dsl_source.gleam", ← gleamFormat (embedded modules texts)),
       (root ++ "/gleam/src/tazuna/internal/kind.gleam", ← gleamFormat kindModule),
@@ -354,7 +347,7 @@ def main (args : List String) : IO UInt32 := do
       (root ++ "/gleam/src/tazuna/internal/protocol.gleam", ← gleamFormat protocolModule),
       (traces, tracesDoc (← IO.FS.readFile traces)), (skill, skillDoc (← IO.FS.readFile skill)),
       (guarantees, guaranteesDoc (← IO.FS.readFile guarantees)),
-      (root ++ "/test/surface/lines.jsonl", lines), (root ++ "/test/surface/usage.txt", Cli.usage ++ "\n")]
+      (root ++ "/test/surface/lines.jsonl", linesSurface), (root ++ "/test/surface/usage.txt", Cli.usage ++ "\n")]
   let read (p : String) : IO String := do if ← System.FilePath.pathExists p then IO.FS.readFile p else pure ""
   let stale ← files.filterM fun (path, text) => do pure ((← read path) != text)
   if stale.isEmpty then return 0
