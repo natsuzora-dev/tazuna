@@ -172,6 +172,12 @@ def Outcome.summary : Outcome → String
   | .accepted => "accepted"
   | .halted h => h.summary
 
+/-- Whether a step with this outcome reaches a state before its invariant check: accepted, or broken by an invariant
+there (`step_settled`, `settled_of_settles`). -/
+def Outcome.settles : Outcome → Bool
+  | .accepted | .halted (.fault (.invariant _)) => true
+  | _ => false
+
 structure Result (v : ServiceV) where
   state : State v
   outcome : Outcome

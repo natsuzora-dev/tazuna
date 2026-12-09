@@ -318,16 +318,11 @@ def bounds {r : Ir.Ty} (b : Ir.BoundsV r) : FieldEl n 3 k (LineField.spec .bound
     | .instances m _ _ => obj% (LineField.spec .except).shape { machine := some m, atMost := (c.atMostNat : Int) }
     | col => obj% (LineField.spec .except).shape { field := some col.reads.toList, atMost := (c.atMostNat : Int) } }
 
-/-- Whether a step reaches a state before its invariant check by its outcome, as a line's `after` says. -/
-def outcomeSettles : Ir.Outcome → Bool
-  | .accepted | .halted (.fault (.invariant _)) => true
-  | _ => false
-
 theorem outcome_after (k : Kind) (o : Ir.Outcome) (rest : Before) :
     Slot.mode k ((LineField.outcome, some ((Universe.upTo (n + 3)).render k none outcomeShape (outcome o))) :: rest)
       ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
         ([.outcome, .fault], [FaultKind.invariant.name])], none⟩ =
-      bif outcomeSettles o then .present else .absent := by
+      bif o.settles then .present else .absent := by
   cases o with
   | accepted => rfl
   | halted h => cases h with
@@ -575,48 +570,43 @@ structure Cex where
   state : Trace.CanonicalWire
   input : Trace.CanonicalWire
   outcome : Ir.Outcome
-  /-- The state the step reaches before its invariant check, where it reaches one. -/
-  after : Option Trace.CanonicalWire
+  /-- The state the step reaches before its invariant check, which it reaches exactly where its outcome says so
+  (`step_settled`, `settled_of_settles`). -/
+  after : outcome.settles = true → Trace.CanonicalWire
   out : List Trace.CanonicalWire
 
 def breakPart (p : Ir.ResponseV.Part) : {t // t ∈ Ir.ResponseV.Part.Tag.all.map (·.name)} :=
   ⟨p.tag.name, by cases p <;> decide⟩
 
-/-- `Prove.unproved` on a target a fault breaks: the counterexample of the input kind `kind`'s step `st`. The step's
-`after` is there exactly where its outcome says it settled (`step_settled` shows one direction; the other is checked
-here). -/
+/-- `Prove.unproved` on a target a fault breaks: the counterexample of the input kind `kind`'s step `st`. -/
 def unprovedFault (a : Aim) (g : Ir.FaultTarget) (kind : Ir.InputKind) (st : InputStep) (c : Cex)
-    (as : List Assumed) : Except String (LineOf (.prove .unproved)) :=
-  match ho : outcomeSettles c.outcome, c.after with
-  | true, some after => .ok (line% (.prove .unproved) by
+    (as : List Assumed) : LineOf (.prove .unproved) :=
+  match ho : c.outcome.settles with
+  | true => line% (.prove .unproved) by
       first | (cases g <;> rfl) | (refine (outcome_after _ _ _).trans ?_; simp [ho])
     { service := a.service, target := target (.fault g) a.within, only := a.only, inputKind := inputKind kind,
-      step := step st, state := c.state, input := c.input, outcome := outcome c.outcome, after := after,
-      out := c.out, assumes := assumes as })
-  | false, none => .ok (line% (.prove .unproved) by
+      step := step st, state := c.state, input := c.input, outcome := outcome c.outcome, after := c.after ho,
+      out := c.out, assumes := assumes as }
+  | false => line% (.prove .unproved) by
       first | (cases g <;> rfl) | (refine (outcome_after _ _ _).trans ?_; simp [ho])
     { service := a.service, target := target (.fault g) a.within, only := a.only, inputKind := inputKind kind,
       step := step st, state := c.state, input := c.input, outcome := outcome c.outcome, out := c.out,
-      assumes := assumes as })
-  | _, _ => .error s!"a counterexample's step reaches a state before its invariant check where its outcome, \
-      {c.outcome.summary}, says otherwise"
+      assumes := assumes as }
 
 /-- `Prove.unproved` on a response: the counterexample, the trigger whose deadline the step lets go where it is
 waiting, and the parts it breaks. -/
 def unprovedResponse (a : Aim) (response : String) (kind : Ir.InputKind) (st : InputStep) (c : Cex)
     (trigger : Option Trace.CanonicalWire) (breaks : List Ir.ResponseV.Part) (as : List Assumed) :
-    Except String (LineOf (.prove .unproved)) :=
-  match ho : outcomeSettles c.outcome, c.after with
-  | true, some after => .ok (line% (.prove .unproved) by (refine (outcome_after _ _ _).trans ?_; simp [ho])
+    LineOf (.prove .unproved) :=
+  match ho : c.outcome.settles with
+  | true => line% (.prove .unproved) by (refine (outcome_after _ _ _).trans ?_; simp [ho])
     { service := a.service, target := target (.response response) a.within, only := a.only,
       inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
-      after := after, out := c.out, trigger := trigger, breaks := breaks.map breakPart, assumes := assumes as })
-  | false, none => .ok (line% (.prove .unproved) by (refine (outcome_after _ _ _).trans ?_; simp [ho])
+      after := c.after ho, out := c.out, trigger := trigger, breaks := breaks.map breakPart, assumes := assumes as }
+  | false => line% (.prove .unproved) by (refine (outcome_after _ _ _).trans ?_; simp [ho])
     { service := a.service, target := target (.response response) a.within, only := a.only,
       inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
-      out := c.out, trigger := trigger, breaks := breaks.map breakPart, assumes := assumes as })
-  | _, _ => .error s!"a counterexample's step reaches a state before its invariant check where its outcome, \
-      {c.outcome.summary}, says otherwise"
+      out := c.out, trigger := trigger, breaks := breaks.map breakPart, assumes := assumes as }
 
 def proved (a : Aim) (kind : Ir.InputKind) (as : List Assumed) : Rested (.prove .proved) :=
   (line% (.prove .proved) { service := a.service, target := target a.target a.within, only := a.only,

@@ -204,9 +204,9 @@ def stepCex (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : I
   let r := step v s x
   let st ← stateWire chk.machineNames s
   let inp ← inputWire x
-  let aft ← match Step.settled s x with
-    | some a => some <$> stateWire chk.machineNames a.state
-    | none => pure none
+  let aft : r.outcome.settles = true → CanonicalWire ← match hs : Step.settled s x with
+    | some a => (fun w _ => w) <$> stateWire chk.machineNames a.state
+    | none => pure fun h => absurd (settled_of_settles s x h) (by simp [hs])
   let o := outLines v (← get) x none r (step_writes chk hinv x none nofun)
   set o.1
   let outs := o.2.attach.map fun l => ⟨l.1.toWire, l.1.toWire_canonical (outLines_canonical v _ x none r _ l.1 l.2)⟩
@@ -638,8 +638,8 @@ where
     | some (step, shown) =>
       let as := lineAssumes firing unproved t
       match t, shown with
-      | .fault f, .step c => return some ⟨_, ← LineOf.unprovedFault a f g.kind step c as⟩
-      | .response n, .response c trigger bs => return some ⟨_, ← LineOf.unprovedResponse a n g.kind step c trigger bs as⟩
+      | .fault f, .step c => return some ⟨_, LineOf.unprovedFault a f g.kind step c as⟩
+      | .response n, .response c trigger bs => return some ⟨_, LineOf.unprovedResponse a n g.kind step c trigger bs as⟩
       | _, _ => .error s!"service {g.service}, {t.key}: a model at input kind {g.kind.text} shows no counterexample of \
           the target's kind"
     | none => match ← kindLine g.kind g.q with
