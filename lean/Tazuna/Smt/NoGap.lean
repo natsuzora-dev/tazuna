@@ -1,53 +1,67 @@
 import Tazuna.Smt.CheckedState
+import Tazuna.Ir.TyWithin
 
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
+variable {tb : Nat}
+
 def EncodeGap.isLayout : EncodeGap → Bool
   | .layout _ => true
   | _ => false
 
-def Sound {α : Type} (p : α → Prop) : Except EncodeGap α → Prop
+def _root_.Tazuna.Smt.Unencodable.within (n : Nat) : Unencodable → Bool
+  | .function t | .equality t | .unsortable t | .slots t | .tableKey t => t.within n
+  | .dynamicName | .builtin _ | .effectClosure => true
+
+def EncodeGap.within (n : Nat) : EncodeGap → Bool
+  | .unencodable l => l.within n
+  | .layout _ => true
+
+/-- The encoding has terms where `p` holds of them, or it meets a construct it has no terms for (no layout gap), whose
+types are within `tb`, so a line can name them. -/
+def Sound (tb : Nat) {α : Type} (p : α → Prop) : Except EncodeGap α → Prop
   | .ok a => p a
-  | .error r => r.isLayout = false
+  | .error r => r.isLayout = false ∧ r.within tb = true
 
 section
 variable {α β : Type} {p : α → Prop} {q : β → Prop}
 
-theorem sound_bind {x : Except EncodeGap α} {f : α → Except EncodeGap β} (hx : Sound p x) (hf : ∀ a, p a → Sound q (f a)) :
-    Sound q (x >>= f) := by
+theorem sound_bind {x : Except EncodeGap α} {f : α → Except EncodeGap β} (hx : Sound tb p x) (hf : ∀ a, p a → Sound tb q (f a)) :
+    Sound tb q (x >>= f) := by
   cases x with
   | error r => exact hx
   | ok a => exact hf a hx
 
-theorem sound_bind_ok {x : Except EncodeGap α} {f : α → Except EncodeGap β} {a : α} (hx : x = .ok a) (hf : Sound q (f a)) :
-    Sound q (x >>= f) := by
+theorem sound_bind_ok {x : Except EncodeGap α} {f : α → Except EncodeGap β} {a : α} (hx : x = .ok a) (hf : Sound tb q (f a)) :
+    Sound tb q (x >>= f) := by
   subst hx; exact hf
 
-theorem sound_mono {x : Except EncodeGap α} {p' : α → Prop} (hx : Sound p x) (h : ∀ a, p a → p' a) : Sound p' x := by
+theorem sound_mono {x : Except EncodeGap α} {p' : α → Prop} (hx : Sound tb p x) (h : ∀ a, p a → p' a) : Sound tb p' x := by
   cases x with
   | error r => exact hx
   | ok a => exact h a hx
 
-theorem sound_self {x : Except EncodeGap α} (hx : Sound p x) : Sound (fun a => p a ∧ x = .ok a) x := by
+theorem sound_self {x : Except EncodeGap α} (hx : Sound tb p x) : Sound tb (fun a => p a ∧ x = .ok a) x := by
   cases x with
   | error r => exact hx
   | ok a => exact ⟨hx, rfl⟩
 
-theorem sound_need {r : EncodeGap} {o : Option α} (h : o = none → r.isLayout = false) : Sound (fun a => o = some a) (need r o) := by
+theorem sound_need {r : EncodeGap} {o : Option α} (h : o = none → r.isLayout = false) (hw : r.within tb = true) :
+    Sound tb (fun a => o = some a) (need r o) := by
   cases o with
-  | none => exact h rfl
+  | none => exact ⟨h rfl, hw⟩
   | some a => rfl
 
 end
 
-section
-variable (L : Layout)
+/-- A type an encoding may meet: within `tb`, and in the layout where the solver has a sort for it. -/
+structure Avail (tb : Nat) (L : Layout) (t : Ty) : Prop where
+  within : t.within tb = true
+  has : t.sorted = true → L.Has t
 
-def Avail (t : Ty) : Prop := t.sorted = true → L.Has t
-
-end
+instance {tb : Nat} {L : Layout} {t : Ty} : CoeFun (Avail tb L t) (fun _ => t.sorted = true → L.Has t) := ⟨Avail.has⟩
 
 section
 variable {L : Layout}
@@ -65,20 +79,23 @@ theorem lacks_gap {t : Ty} (h : (lacks t).isLayout = true) : t.sorted = true := 
   · assumption
   · cases h
 
-theorem sound_lacks {α : Type} {t : Ty} {o : Option α} (ha : Avail L t) (hf : L.Has t → o.isSome = true) :
-    Sound (fun a => o = some a) (need (lacks t) o) :=
-  sound_need fun ho => by
+theorem within_lacks {t : Ty} (h : t.within tb = true) : (lacks t).within tb = true := by
+  unfold lacks; split <;> simp [EncodeGap.within, Unencodable.within, h]
+
+theorem sound_lacks {α : Type} {t : Ty} {o : Option α} (ha : Avail tb L t) (hf : L.Has t → o.isSome = true) :
+    Sound tb (fun a => o = some a) (need (lacks t) o) :=
+  sound_need (fun ho => by
     cases hg : (lacks t).isLayout with
     | false => rfl
-    | true => have := hf (ha (lacks_gap hg)); simp [ho] at this
+    | true => have := hf (ha (lacks_gap hg)); simp [ho] at this) (within_lacks ha.within)
 
-theorem has_of_find (hL : SortedLayout L) {t : Ty} (ha : Avail L t) {x : Nat × Nat} (h : L.find? t = some x) : L.Has t :=
+theorem has_of_find (hL : SortedLayout L) {t : Ty} (ha : Avail tb L t) {x : Nat × Nat} (h : L.find? t = some x) : L.Has t :=
   ha (sorted_of_find hL h)
 
 end
 
 section
-variable (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
+variable (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
 
 def ClosureOk (t : Ty) (c : ClosureCode) : Prop := ∃ s ∈ sitesOf P t, s.2.site = c.key.site ∧ s.1 = c.key.Γ
 
@@ -97,23 +114,24 @@ def DslOk : (k : Dsl) → (a : List Ty) → DslCode L k a → Prop
   | .query, [r, c, i, o, k], n => .query (some n) r c i o k ∈ H
   | .query, _, _ => True
   | .callers, _, _ => True
-  | k, a, _ => Avail L (.dsl k a)
+  | k, a, _ => Avail tb L (.dsl k a)
 
 mutual
 def CodeOk : (t : Ty) → Code L t → Prop
-  | .fn ps r, f => ∀ xs, CodesOk ps xs → Avail L r → Sound (fun p => CodeOk r p.1) (f xs)
-  | .dsl k a, c => DslOk L P ds H k a c
-  | .int, _ | .span, _ => Avail L .int
-  | .bool, _ => Avail L .bool
-  | .str, _ => Avail L .str
-  | .point u, _ => Avail L (.point u)
-  | .id, _ => Avail L .id
-  | .param i, _ => Avail L (.param i)
-  | .list t, _ => Avail L (.list t)
-  | .bag t, _ => Avail L (.bag t)
-  | .tuple ts, _ => Avail L (.tuple ts)
-  | .adt i a vs, _ => Avail L (.adt i a vs)
-  | .table k v, _ => Avail L (.table k v)
+  | .fn ps r, f => ∀ xs, CodesOk ps xs → Avail tb L r → Sound tb (fun p => CodeOk r p.1) (f xs)
+  | .dsl k a, c => DslOk tb L P ds H k a c
+  | .int, _ => Avail tb L .int
+  | .span, _ => Avail tb L .span
+  | .bool, _ => Avail tb L .bool
+  | .str, _ => Avail tb L .str
+  | .point u, _ => Avail tb L (.point u)
+  | .id, _ => Avail tb L .id
+  | .param i, _ => Avail tb L (.param i)
+  | .list t, _ => Avail tb L (.list t)
+  | .bag t, _ => Avail tb L (.bag t)
+  | .tuple ts, _ => Avail tb L (.tuple ts)
+  | .adt i a vs, _ => Avail tb L (.adt i a vs)
+  | .table k v, _ => Avail tb L (.table k v)
 def CodesOk : (ts : List Ty) → Codes L ts → Prop
   | [], () => True
   | t :: ts, (c, cs) => CodeOk t c ∧ CodesOk ts cs
@@ -124,22 +142,22 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-theorem codeOk_ofSorted? : {t : Ty} → {x : Term (L.sort t)} → {c : Code L t} → Code.ofSorted? t x = some c → Avail L t →
-    CodeOk L P ds H t c
+theorem codeOk_ofSorted? : {t : Ty} → {x : Term (L.sort t)} → {c : Code L t} → Code.ofSorted? t x = some c → Avail tb L t →
+    CodeOk tb L P ds H t c
   | .fn .., _, _, h, _ => by simp [Code.ofSorted?] at h
   | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.ofSorted?, Dsl.coding, DslCoding.ofSorted?, CodeOk, DslOk]
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
 theorem avail_of_sorted? : {t : Ty} → {c : Code L t} → {x : Term (L.sort t)} → Code.sorted? t c = some x →
-    CodeOk L P ds H t c → Avail L t
+    CodeOk tb L P ds H t c → Avail tb L t
   | .fn .., _, _, h, _ => by simp [Code.sorted?] at h
   | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.sorted?, Dsl.coding, DslCoding.sorted?, CodeOk, DslOk]
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
 theorem codesOk_ofItems : {ts : List Ty} → {xs : SlotItems (ts.map L.sort)} → {cs : Codes L ts} →
-    Codes.ofItems? ts xs = some cs → (∀ t ∈ ts, Avail L t) → CodesOk L P ds H ts cs
+    Codes.ofItems? ts xs = some cs → (∀ t ∈ ts, Avail tb L t) → CodesOk tb L P ds H ts cs
   | [], (), (), _, _ => trivial
   | t :: ts, (x, xs), (c, cs), h, ha => by
     simp only [Codes.ofItems?, Option.bind_eq_bind, Option.pure_def] at h
@@ -153,29 +171,29 @@ theorem codesOk_ofItems : {ts : List Ty} → {xs : SlotItems (ts.map L.sort)} �
         obtain ⟨rfl, rfl⟩ := h
         exact ⟨codeOk_ofSorted? hc (ha t (by simp)), codesOk_ofItems hcs fun u hu => ha u (by simp [hu])⟩
 
-theorem codeOk_share : (t : Ty) → (c : Code L t) → CodeOk L P ds H t c → CodeOk L P ds H t (Code.share t c)
+theorem codeOk_share : (t : Ty) → (c : Code L t) → CodeOk tb L P ds H t c → CodeOk tb L P ds H t (Code.share t c)
   | .fn .., _, h => h
   | .dsl k a, _, h => by cases k <;> exact h
   | .int, _, h | .str, _, h | .point _, _, h | .id, _, h | .param _, _, h
   | .list _, _, h | .bag _, _, h | .tuple _, _, h | .adt .., _, h | .table .., _, h | .span, _, h | .bool, _, h => h
 
-theorem codesOk_share : (ts : List Ty) → (cs : Codes L ts) → CodesOk L P ds H ts cs →
-    CodesOk L P ds H ts (Codes.share ts cs)
+theorem codesOk_share : (ts : List Ty) → (cs : Codes L ts) → CodesOk tb L P ds H ts cs →
+    CodesOk tb L P ds H ts (Codes.share ts cs)
   | [], (), _ => trivial
   | t :: ts, (c, cs), ⟨h, hs⟩ => ⟨codeOk_share t c h, codesOk_share ts cs hs⟩
 
-theorem codesOk_append : {a b : List Ty} → (xs : Codes L a) → (ys : Codes L b) → CodesOk L P ds H a xs →
-    CodesOk L P ds H b ys → CodesOk L P ds H (a ++ b) (Codes.append xs ys)
+theorem codesOk_append : {a b : List Ty} → (xs : Codes L a) → (ys : Codes L b) → CodesOk tb L P ds H a xs →
+    CodesOk tb L P ds H b ys → CodesOk tb L P ds H (a ++ b) (Codes.append xs ys)
   | [], _, (), _, _, h => h
   | _ :: _, _, (_, xs), ys, ⟨h, hs⟩, h' => ⟨h, codesOk_append xs ys hs h'⟩
 
-theorem codeOk_var : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (σ : Codes L Γ) → CodesOk L P ds H Γ σ →
-    CodeOk L P ds H t (v.code σ)
+theorem codeOk_var : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (σ : Codes L Γ) → CodesOk tb L P ds H Γ σ →
+    CodeOk tb L P ds H t (v.code σ)
   | _ :: _, _, .here, (_, _), ⟨h, _⟩ => h
   | _ :: _, _, .there v, (_, ss), ⟨_, h⟩ => codeOk_var v ss h
 
-theorem avail_int : Avail L .int := fun _ => trivial
-theorem avail_str : Avail L .str := fun _ => trivial
+theorem avail_int : Avail tb L .int := ⟨rfl, fun _ => trivial⟩
+theorem avail_str : Avail tb L .str := ⟨rfl, fun _ => trivial⟩
 
 end
 
@@ -292,56 +310,59 @@ end
 section
 variable {L : Layout}
 
-def Got (L : Layout) (t : Ty) : Prop := L.Has t ∧ t.sorted = true
+structure Got (tb : Nat) (L : Layout) (t : Ty) : Prop where
+  has : L.Has t
+  sorted : t.sorted = true
+  within : t.within tb = true
 
-theorem got_of_find (hL : SortedLayout L) {t : Ty} (ha : Avail L t) {x : Nat × Nat} (h : L.find? t = some x) : Got L t :=
-  ⟨has_of_find hL ha h, sorted_of_find hL h⟩
+theorem got_of_find (hL : SortedLayout L) {t : Ty} (ha : Avail tb L t) {x : Nat × Nat} (h : L.find? t = some x) : Got tb L t :=
+  ⟨has_of_find hL ha h, sorted_of_find hL h, ha.within⟩
 
-theorem avail_of_got {t : Ty} (h : Got L t) : Avail L t := fun _ => h.1
+theorem avail_of_got {t : Ty} (h : Got tb L t) : Avail tb L t := ⟨h.within, fun _ => h.1⟩
 
-theorem findE_sound (hL : SortedLayout L) {t : Ty} (ha : Avail L t) (hf : L.Has t → (L.find? t).isSome = true) :
-    Sound (fun x => L.find? t = some x ∧ Got L t) (L.findE t) :=
+theorem findE_sound (hL : SortedLayout L) {t : Ty} (ha : Avail tb L t) (hf : L.Has t → (L.find? t).isSome = true) :
+    Sound tb (fun x => L.find? t = some x ∧ Got tb L t) (L.findE t) :=
   sound_mono (sound_lacks ha hf) fun _ hx => ⟨hx, got_of_find hL ha hx⟩
 
-theorem foundOf_sound (hL : SortedLayout L) {t : Ty} (ha : Avail L t) (hf : L.Has t → (L.find? t).isSome = true) :
-    Sound (fun _ => Got L t) (Found.of L t) := by
+theorem foundOf_sound (hL : SortedLayout L) {t : Ty} (ha : Avail tb L t) (hf : L.Has t → (L.find? t).isSome = true) :
+    Sound tb (fun _ => Got tb L t) (Found.of L t) := by
   unfold Found.of; split
   · rename_i d n h; exact got_of_find hL ha h
   · rename_i h
     have := sound_lacks (o := L.find? t) ha hf
     rw [h] at this; exact this
 
-theorem tupleD_sound (hL : SortedLayout L) {ts : List Ty} (ha : Avail L (.tuple ts)) :
-    Sound (fun d => (∃ n, L.find? (.tuple ts) = some (d, n)) ∧ Got L (.tuple ts)) (tupleD L ts) := by
+theorem tupleD_sound (hL : SortedLayout L) {ts : List Ty} (ha : Avail tb L (.tuple ts)) :
+    Sound tb (fun d => (∃ n, L.find? (.tuple ts) = some (d, n)) ∧ Got tb L (.tuple ts)) (tupleD L ts) := by
   unfold tupleD; split
   · rename_i d n h; exact ⟨⟨n, h⟩, got_of_find hL ha h⟩
   · rename_i h
     cases hg : (lacks (.tuple ts)).isLayout with
-    | false => exact hg
+    | false => exact ⟨hg, within_lacks ha.within⟩
     | true => have := (ha (lacks_gap hg)).2; simp [h] at this
 
 theorem sound_of_some {α : Type} {x : Except EncodeGap α} {q : α → Prop}
-    (h : Sound (fun o => ∀ p, o = some p → q p) (some <$> x)) : Sound q x := by
+    (h : Sound tb (fun o => ∀ p, o = some p → q p) (some <$> x)) : Sound tb q x := by
   cases x with
   | error => exact h
   | ok a => exact h a rfl
 
-theorem adtCtor_sound {i : Nat} {a : List Ty} {vs : List (Alt Ty)} (ha : Avail L (.adt i a vs)) (k : Nat)
-    (fs : List (Σ s, Term s)) : Sound (fun _ => True) (adtCtor L i a vs k fs) := by
+theorem adtCtor_sound {i : Nat} {a : List Ty} {vs : List (Alt Ty)} (ha : Avail tb L (.adt i a vs)) (k : Nat)
+    (fs : List (Σ s, Term s)) : Sound tb (fun _ => True) (adtCtor L i a vs k fs) := by
   unfold adtCtor; split
   · trivial
   · rename_i h
     cases hg : (lacks (.adt i a vs)).isLayout with
-    | false => exact hg
+    | false => exact ⟨hg, within_lacks ha.within⟩
     | true => have := (ha (lacks_gap hg)).2; simp [h] at this
 
-theorem ctorOf_sound {i : Nat} {a : List Ty} {vs : List (Alt Ty)} (ha : Avail L (.adt i a vs)) (k : Nat)
-    (fs : List (Σ s, Term s)) : Sound (fun _ => True) (ctorOf L (.adt i a vs) k fs) :=
+theorem ctorOf_sound {i : Nat} {a : List Ty} {vs : List (Alt Ty)} (ha : Avail tb L (.adt i a vs)) (k : Nat)
+    (fs : List (Σ s, Term s)) : Sound tb (fun _ => True) (ctorOf L (.adt i a vs) k fs) :=
   adtCtor_sound ha k fs
 
-theorem collD_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (ha : Avail L c)
+theorem collD_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (ha : Avail tb L c)
     (hf : L.Has c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true) :
-    Sound (fun r => L.find? c = some (r.1, r.2.1) ∧ Got L c) (collD L c item) := by
+    Sound tb (fun r => L.find? c = some (r.1, r.2.1) ∧ Got tb L c) (collD L c item) := by
   unfold collD
   cases hc : L.coll? c item with
   | some r =>
@@ -350,16 +371,16 @@ theorem collD_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (ha : Avail 
     exact ⟨h, got_of_find hL ha h⟩
   | none =>
     cases hg : (lacks c).isLayout with
-    | false => exact hg
+    | false => exact ⟨hg, within_lacks ha.within⟩
     | true =>
       have := Layout.coll?_isSome.2 (hf (ha (lacks_gap hg)))
       rw [hc] at this; cases this
 
-theorem defaultSE_ok (hL : SortedLayout L) {t : Ty} (h : Got L t) : ∃ x, defaultSE L t = .ok x := by
+theorem defaultSE_ok (hL : SortedLayout L) {t : Ty} (h : Got tb L t) : ∃ x, defaultSE L t = .ok x := by
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (defaultT_isSome hL h.1 h.2)
   exact ⟨x, need_ok.2 (by simp [defaultS, hx])⟩
 
-theorem defaultsS_isSome (hL : SortedLayout L) : {item : List Ty} → (∀ t ∈ item, Got L t) →
+theorem defaultsS_isSome (hL : SortedLayout L) : {item : List Ty} → (∀ t ∈ item, L.Has t ∧ t.sorted = true) →
     (defaultsS L item).isSome = true
   | [], _ => rfl
   | t :: ts, h => by
@@ -367,39 +388,41 @@ theorem defaultsS_isSome (hL : SortedLayout L) : {item : List Ty} → (∀ t ∈
     obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL (item := ts) fun u hu => h u (by simp [hu]))
     simp [defaultsS, defaultS, hx, hy]
 
-theorem defaultItems_ok (hL : SortedLayout L) {item : List Ty} (h : ∀ t ∈ item, Got L t) :
+theorem defaultItems_ok (hL : SortedLayout L) {item : List Ty} (h : ∀ t ∈ item, L.Has t ∧ t.sorted = true) :
     ∃ x, defaultItems L item = .ok x := by
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL h)
   exact ⟨x, need_ok.2 hx⟩
 
-theorem emptySlots_ok (hL : SortedLayout L) {item : List Ty} (h : ∀ t ∈ item, Got L t) (n : Nat) :
+theorem emptySlots_ok (hL : SortedLayout L) {item : List Ty} (h : ∀ t ∈ item, L.Has t ∧ t.sorted = true) (n : Nat) :
     ∃ x, emptySlots L item n = .ok x := by
   obtain ⟨x, hx⟩ := defaultItems_ok hL h
   exact ⟨_, by simp [emptySlots, hx]; rfl⟩
 
-theorem got_bag {a : Ty} (h : Got L (.bag a)) : Got L a ∧ (L.find? (.bag a)).isSome = true ∧
+theorem got_bag {a : Ty} (h : Got tb L (.bag a)) : Got tb L a ∧ (L.find? (.bag a)).isSome = true ∧
     (L.find? (.tuple [Ty.bool, a])).isSome = true :=
-  ⟨⟨h.1.1, by simpa [Ty.sorted] using h.2⟩, h.1.2.2, h.1.2.1⟩
+  ⟨⟨h.1.1, by simpa [Ty.sorted] using h.2, by simpa using h.within⟩, h.1.2.2, h.1.2.1⟩
 
-theorem got_list {a : Ty} (h : Got L (.list a)) : Got L a ∧ (L.find? (.list a)).isSome = true ∧
+theorem got_list {a : Ty} (h : Got tb L (.list a)) : Got tb L a ∧ (L.find? (.list a)).isSome = true ∧
     (L.find? (.tuple [Ty.bool, a])).isSome = true :=
-  ⟨⟨h.1.1, by simpa [Ty.sorted] using h.2⟩, h.1.2.2, h.1.2.1⟩
+  ⟨⟨h.1.1, by simpa [Ty.sorted] using h.2, by simpa using h.within⟩, h.1.2.2, h.1.2.1⟩
 
-theorem got_table {k w : Ty} (h : Got L (.table k w)) : Got L k ∧ Got L w ∧ (L.find? (.table k w)).isSome = true ∧
+theorem got_table {k w : Ty} (h : Got tb L (.table k w)) : Got tb L k ∧ Got tb L w ∧ (L.find? (.table k w)).isSome = true ∧
     (L.find? (.tuple [Ty.bool, k, w])).isSome = true := by
   have hs := h.2
+  have hw := Ty.within_table.1 h.within
   simp only [Ty.sorted, Bool.and_eq_true] at hs
-  exact ⟨⟨h.1.1, hs.1⟩, ⟨h.1.2.1, hs.2⟩, h.1.2.2.2, h.1.2.2.1⟩
+  exact ⟨⟨h.1.1, hs.1, hw.1⟩, ⟨h.1.2.1, hs.2, hw.2⟩, h.1.2.2.2, h.1.2.2.1⟩
 
 theorem got_mems {D : Dsl → List Ty → Prop} (hD : D = Layout.HasDsl L) : {ts : List Ty} → Layout.HasWiths L D ts →
-    Ty.sorteds ts = true → ∀ t ∈ ts, Got L t
-  | _ :: _, ⟨h, _⟩, hs, _, .head _ => by
-    subst hD; simp only [Ty.sorteds, Bool.and_eq_true] at hs; exact ⟨h, hs.1⟩
-  | _ :: _, ⟨_, h⟩, hs, t, .tail _ ht => by
-    simp only [Ty.sorteds, Bool.and_eq_true] at hs; exact got_mems hD h hs.2 t ht
+    Ty.sorteds ts = true → (∀ t ∈ ts, t.within tb = true) → ∀ t ∈ ts, Got tb L t
+  | _ :: _, ⟨h, _⟩, hs, hw, _, .head _ => by
+    subst hD; simp only [Ty.sorteds, Bool.and_eq_true] at hs; exact ⟨h, hs.1, hw _ (by simp)⟩
+  | _ :: _, ⟨_, h⟩, hs, hw, t, .tail _ ht => by
+    simp only [Ty.sorteds, Bool.and_eq_true] at hs
+    exact got_mems hD h hs.2 (fun u hu => hw u (List.mem_cons_of_mem _ hu)) t ht
 
-theorem got_tuple {ts : List Ty} (h : Got L (.tuple ts)) : ∀ t ∈ ts, Got L t :=
-  got_mems rfl h.1.1 (by simpa [Ty.sorted] using h.2)
+theorem got_tuple {ts : List Ty} (h : Got tb L (.tuple ts)) : ∀ t ∈ ts, Got tb L t :=
+  got_mems rfl h.1.1 (by simpa [Ty.sorted] using h.2) (Ty.within_tuple.1 h.within)
 
 theorem hasWithss_get {D : Dsl → List Ty → Prop} : {vs : List (Alt Ty)} → Layout.HasWithss L D vs →
     Ty.sortedss vs = true → (k : Fin vs.length) → Layout.HasWiths L D (vs.get k).tys ∧ Ty.sorteds (vs.get k).tys = true
@@ -410,22 +433,22 @@ theorem hasWithss_get {D : Dsl → List Ty → Prop} : {vs : List (Alt Ty)} → 
     simp only [Ty.sortedss, Bool.and_eq_true] at hs
     exact hasWithss_get (vs := vs) h hs.2 ⟨k, by simpa using hk⟩
 
-theorem got_adt {i : Nat} {a : List Ty} {vs : List (Alt Ty)} (h : Got L (.adt i a vs)) (k : Fin vs.length) :
-    ∀ t ∈ (vs.get k).tys, Got L t := by
-  obtain ⟨⟨hv, _⟩, hs⟩ := h
+theorem got_adt {i : Nat} {a : List Ty} {vs : List (Alt Ty)} (h : Got tb L (.adt i a vs)) (k : Fin vs.length) :
+    ∀ t ∈ (vs.get k).tys, Got tb L t := by
+  obtain ⟨⟨hv, _⟩, hs, hw⟩ := h
   have := hasWithss_get hv hs k
-  exact got_mems rfl this.1 this.2
+  exact got_mems rfl this.1 this.2 (Ty.within_get (Ty.within_adt.1 hw).2.2 k)
 
-theorem collOf_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (S : List (Slot (item.map L.sort))) (ha : Avail L c)
+theorem collOf_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (S : List (Slot (item.map L.sort))) (ha : Avail tb L c)
     (hf : L.Has c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true)
-    {hs : L.sort c = .dt (L.dtOf c)} (hi : Got L c → ∀ t ∈ item, Got L t) : Sound (fun _ => True) (collOf L c item S hs) := by
+    {hs : L.sort c = .dt (L.dtOf c)} (hi : Got tb L c → ∀ t ∈ item, Got tb L t) : Sound tb (fun _ => True) (collOf L c item S hs) := by
   unfold collOf
   refine sound_bind (collD_sound hL ha hf) fun r hr => ?_
-  obtain ⟨x, hx⟩ := defaultItems_ok hL (hi hr.2)
+  obtain ⟨x, hx⟩ := defaultItems_ok hL fun t ht => ⟨(hi hr.2 t ht).1, (hi hr.2 t ht).2⟩
   simp only [hx]; trivial
 
-theorem listOf_sound (hL : SortedLayout L) {t : Ty} (items : List (Term (L.sort t))) (ha : Avail L (.list t)) :
-    Sound (fun _ => True) (listOf L t items) := by
+theorem listOf_sound (hL : SortedLayout L) {t : Ty} (items : List (Term (L.sort t))) (ha : Avail tb L (.list t)) :
+    Sound tb (fun _ => True) (listOf L t items) := by
   unfold listOf
   refine sound_bind (collD_sound hL ha fun h => ⟨h.2.2, h.2.1⟩) fun r hr => ?_
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (defaultT_isSome hL (got_list hr.2).1.1 (got_list hr.2).1.2)
@@ -438,12 +461,13 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-theorem sound_need_unencodable {α : Type} {l : Unencodable} {o : Option α} : Sound (fun a => o = some a) (need (.unencodable l) o) :=
-  sound_need fun _ => rfl
+theorem sound_need_unencodable {α : Type} {l : Unencodable} {o : Option α} (hw : l.within tb = true) :
+    Sound tb (fun a => o = some a) (need (.unencodable l) o) :=
+  sound_need (fun _ => rfl) hw
 
 mutual
 theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → (p : Pat t Δ) → (s : Code L t) →
-    CodeOk L P ds H t s → Sound (fun r => CodesOk L P ds H Δ r.2) (encodePat L p s)
+    CodeOk tb L P ds H t s → Sound tb (fun r => CodesOk tb L P ds H Δ r.2) (encodePat L p s)
   | _, _, .wild, _, _ => trivial
   | _, _, .bind, _, h => ⟨h, trivial⟩
   | _, _, .int _, _, _ => trivial
@@ -451,12 +475,13 @@ theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → 
   | _, _, .bool _, _, _ => trivial
   | _, _, @Pat.tuple ts _ ps, s, h => by
     simp only [encodePat]
-    refine sound_bind (foundOf_sound hL h fun g => g.2) fun _ hd => sound_bind sound_need_unencodable fun fs hfs => ?_
+    refine sound_bind (foundOf_sound hL h fun g => g.2) fun _ hd => sound_bind (sound_need_unencodable hd.within) fun fs hfs => ?_
     exact encodePats_sound hL ps fs (codesOk_ofItems hfs
       fun t ht => avail_of_got (got_tuple hd t ht))
   | _, _, @Pat.ctor i args vs _ v ps, s, h => by
     simp only [encodePat]
-    refine sound_bind (foundOf_sound hL h fun g => g.2) fun _ hd => sound_bind sound_need_unencodable fun fs hfs => ?_
+    refine sound_bind (foundOf_sound hL h fun g => g.2) fun _ hd =>
+      sound_bind (sound_need_unencodable (Ty.within_tuple.2 (Ty.within_get (Ty.within_adt.1 hd.within).2.2 v))) fun fs hfs => ?_
     refine sound_bind (encodePats_sound hL ps fs (codesOk_ofItems hfs
       fun t ht => avail_of_got (got_adt hd v t ht)))
       fun ⟨m', δ⟩ hδ => ?_
@@ -465,7 +490,7 @@ theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → 
     simp only [encodePat]
     exact sound_bind (encodePat_sound hL p s h) fun ⟨m, δ⟩ hδ => codesOk_append _ _ hδ ⟨h, trivial⟩
 theorem encodePats_sound (hL : SortedLayout L) : {ts : List Ty} → {Δ : List Ty} → (ps : Pats ts Δ) → (ss : Codes L ts) →
-    CodesOk L P ds H ts ss → Sound (fun r => CodesOk L P ds H Δ r.2) (encodePats L ps ss)
+    CodesOk tb L P ds H ts ss → Sound tb (fun r => CodesOk tb L P ds H Δ r.2) (encodePats L ps ss)
   | _, _, .nil, (), _ => trivial
   | _, _, .cons p ps, (s, ss), ⟨h, hs⟩ => by
     simp only [encodePats]
@@ -478,11 +503,15 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-theorem sound_sortedE {t : Ty} {c : Code L t} : Sound (fun x => Code.sorted? t c = some x) (Code.sortedE t c) :=
-  sound_need fun _ => rfl
+theorem sound_sortedE {t : Ty} {c : Code L t} (hw : t.within tb = true) :
+    Sound tb (fun x => Code.sorted? t c = some x) (Code.sortedE t c) :=
+  sound_need (fun _ => rfl) hw
 
-theorem sound_mapM {α β : Type} {g : α → Except EncodeGap β} : (xs : List α) → (∀ x ∈ xs, Sound (fun _ => True) (g x)) →
-    Sound (fun _ => True) (xs.mapM g)
+theorem within_avails {ts : List Ty} (h : ∀ t ∈ ts, Avail tb L t) : (Ty.tuple ts).within tb = true :=
+  Ty.within_tuple.2 fun t ht => (h t ht).within
+
+theorem sound_mapM {α β : Type} {g : α → Except EncodeGap β} : (xs : List α) → (∀ x ∈ xs, Sound tb (fun _ => True) (g x)) →
+    Sound tb (fun _ => True) (xs.mapM g)
   | [], _ => trivial
   | x :: xs, h => by
     rw [List.mapM_cons]
@@ -490,28 +519,28 @@ theorem sound_mapM {α β : Type} {g : α → Except EncodeGap β} : (xs : List 
       sound_bind (sound_mapM xs fun y hy => h y (by simp [hy])) fun _ _ => trivial
 
 theorem slotTerms_sound {ps : List Ty} {r : Ty} {ss : List SmtSort} {f : Code L (.fn ps r)}
-    (hf : CodeOk L P ds H (.fn ps r) f) (hps : ∀ t ∈ ps, Avail L t) (hr : Avail L r) (S : List (Slot ss))
-    (hss : ps.map L.sort = ss) : Sound (fun _ => True) (slotTerms f S hss) := by
+    (hf : CodeOk tb L P ds H (.fn ps r) f) (hps : ∀ t ∈ ps, Avail tb L t) (hr : Avail tb L r) (S : List (Slot ss))
+    (hss : ps.map L.sort = ss) : Sound tb (fun _ => True) (slotTerms f S hss) := by
   unfold slotTerms
   refine sound_mapM S fun sl _ => ?_
   unfold slotApply
-  refine sound_bind (sound_bind sound_need_unencodable fun xs hxs =>
+  refine sound_bind (sound_bind (sound_need_unencodable (within_avails hps)) fun xs hxs =>
     hf xs (codesOk_ofItems hxs hps) hr) fun _ _ => ?_
-  exact sound_bind (sound_need fun _ => rfl) fun _ _ => trivial
+  exact sound_bind (sound_need (fun _ => rfl) hr.within) fun _ _ => trivial
 
-theorem slotTerms_sound1 {a r : Ty} {f : Code L (.fn [a] r)} (hf : CodeOk L P ds H (.fn [a] r) f)
-    (ha : Got L a) (hr : Avail L r) (S : List (Slot [L.sort a])) : Sound (fun _ => True) (slotTerms f S) :=
+theorem slotTerms_sound1 {a r : Ty} {f : Code L (.fn [a] r)} (hf : CodeOk tb L P ds H (.fn [a] r) f)
+    (ha : Got tb L a) (hr : Avail tb L r) (S : List (Slot [L.sort a])) : Sound tb (fun _ => True) (slotTerms f S) :=
   slotTerms_sound hf (by simpa using avail_of_got ha) hr S rfl
 
-theorem slotTerms_sound2 {k v r : Ty} {f : Code L (.fn [k, v] r)} (hf : CodeOk L P ds H (.fn [k, v] r) f)
-    (hk : Got L k) (hv : Got L v) (hr : Avail L r) (S : List (Slot [L.sort k, L.sort v])) :
-    Sound (fun _ => True) (slotTerms f S) :=
+theorem slotTerms_sound2 {k v r : Ty} {f : Code L (.fn [k, v] r)} (hf : CodeOk tb L P ds H (.fn [k, v] r) f)
+    (hk : Got tb L k) (hv : Got tb L v) (hr : Avail tb L r) (S : List (Slot [L.sort k, L.sort v])) :
+    Sound tb (fun _ => True) (slotTerms f S) :=
   slotTerms_sound hf (by simp [avail_of_got hk, avail_of_got hv]) hr S rfl
 
 mutual
-theorem eqFn_sound (hL : SortedLayout L) : (t : Ty) → Avail L t → Sound (fun _ => True) (eqFn L t)
+theorem eqFn_sound (hL : SortedLayout L) : (t : Ty) → Avail tb L t → Sound tb (fun _ => True) (eqFn L t)
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => trivial
-  | .dsl _ _, _ => by unfold eqFn; split <;> trivial
+  | .dsl _ _, ha => by unfold eqFn; split <;> first | trivial | exact ⟨rfl, ha.within⟩
   | .tuple ts, ha => by
     unfold eqFn; split
     · trivial
@@ -541,23 +570,23 @@ theorem eqFn_sound (hL : SortedLayout L) : (t : Ty) → Avail L t → Sound (fun
     obtain ⟨dv, hdv⟩ := defaultSE_ok hL (got_list hr.2).1
     refine sound_bind_ok hdv ?_
     exact sound_bind (eqFn_sound hL a (avail_of_got (got_list hr.2).1)) fun _ _ => trivial
-  | .fn .., _ | .param _, _ => rfl
-theorem eqFns_sound (hL : SortedLayout L) : (ts : List Ty) → (∀ t ∈ ts, Avail L t) →
-    Sound (fun _ => True) (eqFns L ts)
+  | .fn .., ha | .param _, ha => ⟨rfl, ha.within⟩
+theorem eqFns_sound (hL : SortedLayout L) : (ts : List Ty) → (∀ t ∈ ts, Avail tb L t) →
+    Sound tb (fun _ => True) (eqFns L ts)
   | [], _ => trivial
   | t :: ts, h => by
     unfold eqFns
     exact sound_bind (eqFn_sound hL t (h t (.head _))) fun _ _ =>
       sound_bind (eqFns_sound hL ts fun t' ht => h t' (.tail _ ht)) fun _ _ => trivial
-theorem eqFnss_sound (hL : SortedLayout L) : (vs : List (Alt Ty)) → (∀ fs ∈ vs, ∀ t ∈ fs.tys, Avail L t) →
-    Sound (fun _ => True) (eqFnss L vs)
+theorem eqFnss_sound (hL : SortedLayout L) : (vs : List (Alt Ty)) → (∀ fs ∈ vs, ∀ t ∈ fs.tys, Avail tb L t) →
+    Sound tb (fun _ => True) (eqFnss L vs)
   | [], _ => trivial
   | ⟨_, ts⟩ :: vs, h => by
     unfold eqFnss
     exact sound_bind (eqFieldFns_sound hL ts (h _ (.head _))) fun _ _ =>
       sound_bind (eqFnss_sound hL vs fun fs hfs => h fs (.tail _ hfs)) fun _ _ => trivial
-theorem eqFieldFns_sound (hL : SortedLayout L) : (fs : List (Field Ty)) → (∀ t ∈ fs.map Field.ty, Avail L t) →
-    Sound (fun _ => True) (eqFieldFns L fs)
+theorem eqFieldFns_sound (hL : SortedLayout L) : (fs : List (Field Ty)) → (∀ t ∈ fs.map Field.ty, Avail tb L t) →
+    Sound tb (fun _ => True) (eqFieldFns L fs)
   | [], _ => trivial
   | ⟨_, t⟩ :: fs, h => by
     unfold eqFieldFns
@@ -565,21 +594,22 @@ theorem eqFieldFns_sound (hL : SortedLayout L) : (fs : List (Field Ty)) → (∀
       sound_bind (eqFieldFns_sound hL fs fun t' ht => h t' (.tail _ ht)) fun _ _ => trivial
 end
 
-theorem eqCode_sound (hL : SortedLayout L) {t : Ty} (x y : Code L t) (hx : CodeOk L P ds H t x) :
-    Sound (fun _ => True) (eqCode L t x y) := by
+theorem eqCode_sound (hL : SortedLayout L) {t : Ty} (x y : Code L t) (hx : CodeOk tb L P ds H t x) (hw : t.within tb = true) :
+    Sound tb (fun _ => True) (eqCode L t x y) := by
   unfold eqCode
-  have hf : Sound (fun _ => True) (eqFn L t) := by
+  have hf : Sound tb (fun _ => True) (eqFn L t) := by
     cases t with
     | dsl k a => unfold eqFn; split <;> trivial
-    | fn => exact rfl
+    | fn => exact ⟨rfl, hw⟩
     | _ => exact eqFn_sound hL _ hx
-  exact sound_bind hf fun _ _ => sound_bind sound_sortedE fun _ _ => sound_bind sound_sortedE fun _ _ => trivial
+  exact sound_bind hf fun _ _ => sound_bind (sound_sortedE hw) fun _ _ => sound_bind (sound_sortedE hw) fun _ _ => trivial
 
 theorem encodeBin_sound (hL : SortedLayout L) {a b c : Ty} (op : BinOp a b c) (x : Code L a) (y : Code L b)
-    (hx : CodeOk L P ds H a x) (hc : Avail L c) : Sound (fun r => CodeOk L P ds H c r) (encodeBin L op x y) := by
+    (hx : CodeOk tb L P ds H a x) (ha : a.within tb = true) (hc : Avail tb L c) :
+    Sound tb (fun r => CodeOk tb L P ds H c r) (encodeBin L op x y) := by
   cases op with
-  | eq => exact sound_bind (eqCode_sound hL x y hx) fun _ _ => hc
-  | ne => exact sound_bind (eqCode_sound hL x y hx) fun _ _ => hc
+  | eq => exact sound_bind (eqCode_sound hL x y hx ha) fun _ _ => hc
+  | ne => exact sound_bind (eqCode_sound hL x y hx ha) fun _ _ => hc
   | add | sub | mul | div | mod | lt | le | gt | ge | and | or | concat => exact hc
 
 end
@@ -588,8 +618,10 @@ theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} 
     (hx : x ∈ sitesOf S t) : x ∈ sitesOf S' t :=
   mem_sitesOf.2 (h _ (mem_sitesOf.1 hx))
 
-structure Covers (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) : Prop where
+structure Covers (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) : Prop where
   sorted : SortedLayout L
+  /-- Each function of `P` captures values of types within `tb`. -/
+  sites : ∀ s ∈ P, (Ty.tuple s.1).within tb = true
   requests : ∀ e, ∀ sh ∈ requestShapesAt ds e P, Ty.sorteds sh.key.fields = true →
     (Ty.tuple sh.key.fields).isData = true → sh.key ∈ L.effects
 
@@ -639,18 +671,27 @@ theorem lacksKind_gap {name : String} {fields : List Ty} (h : (lacksKind name fi
     · rename_i h1 h2; simp at h1; exact ⟨h2, h1⟩
     · cases h
 
+theorem within_lacksKind {name : String} {fields : List Ty} (h : (Ty.tuple fields).within tb = true) :
+    (lacksKind name fields).within tb = true := by
+  unfold lacksKind; split
+  · exact h
+  · split
+    · rfl
+    · exact h
+
 theorem mem_of_findIdx {α : Type} {p : α → Bool} {xs : List α} {k : Nat} (h : xs.findIdx? p = some k) :
     ∃ x ∈ xs, p x = true := by
   have : (xs.findIdx? p).isSome = true := by simp [h]
   simpa [List.findIdx?_isSome, List.any_eq_true] using this
 
 theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term (L.sort key.input)) (ens answer : List (Σ s, Term s))
-    (he : Avail L (.dsl .effect [key.event]))
-    (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.effects) :
-    Sound (fun _ => True) (effectT L key input ens answer) := by
+    (he : Avail tb L (.dsl .effect [key.event]))
+    (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.effects)
+    (hw : (Ty.tuple key.fields).within tb = true) :
+    Sound tb (fun _ => True) (effectT L key input ens answer) := by
   unfold effectT
   refine sound_bind (foundOf_sound hL he fun h => h.2) fun _ hd => ?_
-  refine sound_bind (sound_need fun hn => ?_) fun k hk' => ?_
+  refine sound_bind (sound_need (fun hn => ?_) (within_lacksKind hw)) fun k hk' => ?_
   · cases hg : (lacksKind key.name key.fields).isLayout with
     | false => rfl
     | true =>
@@ -668,12 +709,13 @@ theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term (L.s
     simp only [hde, hda]; trivial
 
 theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term (L.sort key.input)) (answer : List (Σ s, Term s))
-    (he : Avail L (.dsl .effect [key.event]))
-    (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.owns) :
-    Sound (fun _ => True) (ownT L key input answer) := by
+    (he : Avail tb L (.dsl .effect [key.event]))
+    (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.owns)
+    (hw : (Ty.tuple key.fields).within tb = true) :
+    Sound tb (fun _ => True) (ownT L key input answer) := by
   unfold ownT
   refine sound_bind (foundOf_sound hL he fun h => h.2) fun _ hd => ?_
-  refine sound_bind (sound_need fun hn => ?_) fun k hk' => ?_
+  refine sound_bind (sound_need (fun hn => ?_) (within_lacksKind hw)) fun k hk' => ?_
   · cases hg : (lacksKind key.name key.fields).isLayout with
     | false => rfl
     | true =>
@@ -759,22 +801,28 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-theorem avail_bool : Avail L Ty.bool := fun _ => trivial
+theorem closure_within (hC : Covers tb L P ds) {t : Ty} {c : ClosureCode} (h : ClosureOk P t c) :
+    (Ty.tuple c.key.Γ).within tb = true := by
+  obtain ⟨s, hs, -, hΓ⟩ := h
+  rw [← hΓ]
+  exact hC.sites _ (mem_sitesOf.1 hs)
 
-theorem collD_bag (hL : SortedLayout L) {a : Ty} (h : Avail L (.bag a)) :
-    Sound (fun r => L.find? (.bag a) = some (r.1, r.2.1) ∧ Got L (.bag a)) (collD L (.bag a) [a]) :=
+theorem avail_bool : Avail tb L Ty.bool := ⟨rfl, fun _ => trivial⟩
+
+theorem collD_bag (hL : SortedLayout L) {a : Ty} (h : Avail tb L (.bag a)) :
+    Sound tb (fun r => L.find? (.bag a) = some (r.1, r.2.1) ∧ Got tb L (.bag a)) (collD L (.bag a) [a]) :=
   collD_sound hL h fun h => ⟨h.2.2, h.2.1⟩
 
-theorem collD_list (hL : SortedLayout L) {a : Ty} (h : Avail L (.list a)) :
-    Sound (fun r => L.find? (.list a) = some (r.1, r.2.1) ∧ Got L (.list a)) (collD L (.list a) [a]) :=
+theorem collD_list (hL : SortedLayout L) {a : Ty} (h : Avail tb L (.list a)) :
+    Sound tb (fun r => L.find? (.list a) = some (r.1, r.2.1) ∧ Got tb L (.list a)) (collD L (.list a) [a]) :=
   collD_sound hL h fun h => ⟨h.2.2, h.2.1⟩
 
-theorem collD_table (hL : SortedLayout L) {k v : Ty} (h : Avail L (.table k v)) :
-    Sound (fun r => L.find? (.table k v) = some (r.1, r.2.1) ∧ Got L (.table k v)) (collD L (.table k v) [k, v]) :=
+theorem collD_table (hL : SortedLayout L) {k v : Ty} (h : Avail tb L (.table k v)) :
+    Sound tb (fun r => L.find? (.table k v) = some (r.1, r.2.1) ∧ Got tb L (.table k v)) (collD L (.table k v) [k, v]) :=
   collD_sound hL h fun h => ⟨h.2.2.2, h.2.2.1⟩
 
-theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t : Term (L.sort (.table k v))) (key : Term (L.sort k)) (h : Avail L (.table k v)) :
-    Sound (fun _ => Got L (.table k v)) (lookupCode L k v t key) := by
+theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t : Term (L.sort (.table k v))) (key : Term (L.sort k)) (h : Avail tb L (.table k v)) :
+    Sound tb (fun _ => Got tb L (.table k v)) (lookupCode L k v t key) := by
   unfold lookupCode
   refine sound_bind (collD_table hL h) fun _ hr =>
     sound_bind (eqFn_sound hL k (avail_of_got (got_table hr.2).1)) fun _ _ => ?_
@@ -782,8 +830,8 @@ theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t : Term (L.sort (.ta
   simp only [hdv]; exact hr.2
 
 theorem pickCode_sound (hL : SortedLayout L) (lt : Term .int → Term .int → Term .bool) {a : Ty} (b : Term (L.sort (.bag a))) {f : Code L (.fn [a] .int)}
-    (hb : Avail L (.bag a)) (hf : CodeOk L P ds H (.fn [a] .int) f) (hr : Avail L (Ty.result a Ty.pickError)) :
-    Sound (fun _ => True) (pickCode L lt a b f) := by
+    (hb : Avail tb L (.bag a)) (hf : CodeOk tb L P ds H (.fn [a] .int) f) (hr : Avail tb L (Ty.result a Ty.pickError)) :
+    Sound tb (fun _ => True) (pickCode L lt a b f) := by
   unfold pickCode
   refine sound_bind (collD_bag hL hb) fun _ hc => ?_
   have ha := (got_bag hc.2).1
@@ -792,7 +840,8 @@ theorem pickCode_sound (hL : SortedLayout L) (lt : Term .int → Term .int → T
   refine sound_bind_ok hdv ?_
   have hres : L.Has (Ty.result a Ty.pickError) :=
     hr (by simp [Ty.result, Ty.pickError, Ty.sorted, Ty.sortedss, Ty.sortedFields, ha.2])
-  have hpe : Avail L (.adt 3 [] [⟨"Empty", []⟩, ⟨"Tie", []⟩]) := fun _ => hres.1.2.1.1
+  have hpe : Avail tb L (.adt 3 [] [⟨"Empty", []⟩, ⟨"Tie", []⟩]) :=
+    ⟨(Ty.within_result_args hr.within).2, fun _ => hres.1.2.1.1⟩
   refine sound_bind (adtCtor_sound hr _ _) fun _ _ => ?_
   refine sound_bind (adtCtor_sound hpe _ _) fun _ _ => sound_bind (adtCtor_sound hr _ _) fun _ _ => ?_
   refine sound_bind (adtCtor_sound hpe _ _) fun _ _ => sound_bind (adtCtor_sound hr _ _) fun _ _ => ?_
@@ -803,130 +852,142 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-theorem avail_date {u : TimeUnit} : Avail L (.point u) := fun _ => trivial
+theorem avail_date {u : TimeUnit} : Avail tb L (.point u) := ⟨rfl, fun _ => trivial⟩
+theorem avail_span : Avail tb L .span := ⟨rfl, fun _ => trivial⟩
 
 theorem ok_length {p : Prim} {args : List Ty} (h : p.ok args = true) : args.length = p.sig.tvars.length :=
   (Prim.ok_iff.1 h).1
 
-theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.ok args = true)
-    (hp : handleOf p args none = none) (hany : p.sends = true → (⟨none, none⟩ : SendSite).Covered L P H) :
-    Sound (fun c => CodeOk L P ds H (p.ty.inst args) c) (primCode L p args h) := by
+set_option hygiene false in
+/-- Closes `t.within tb = true` for a type built from a primitive's type arguments, from `hw`, the primitive's own
+type being within `tb`. -/
+macro "prim_within" : tactic => `(tactic| (
+  simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.instss, Ty.instFields, Ty.within_fn, Ty.within_table,
+    Ty.within_bag, Ty.within_list, Ty.within_dsl, Ty.within_tuple, Ty.within_adt, Ty.result, Ty.nil, Ty.option, Ty.pickError,
+    List.mem_cons, List.not_mem_nil, forall_eq_or_imp, or_false, forall_eq, Alt.tys, List.map_cons, List.map_nil,
+    implies_true, and_true, true_and, Unencodable.within, EncodeGap.within] at hw ⊢
+  simp_all))
+
+theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (args : List Ty) (h : p.ok args = true)
+    (hp : handleOf p args none = none) (hany : p.sends = true → (⟨none, none⟩ : SendSite).Covered L P H)
+    (hw : (p.ty.inst args).within tb = true) :
+    Sound tb (fun c => CodeOk tb L P ds H (p.ty.inst args) c) (primCode L p args h) := by
   have hL := hC.sorted
-  match p, args, h with
-  | .length, _, _ => intro _ _ _; exact avail_int
-  | .dateFromEpochDay, _, _ | .dateAddDays, _, _ => intro _ _ _; exact avail_date
-  | .dateDaysBetween, _, _ => intro _ _ _; exact avail_int
-  | .durationMilliseconds, _, _ | .durationSeconds, _, _ | .durationMinutes, _, _ | .durationHours, _, _
-  | .durationAdd, _, _ => intro _ _ _; exact avail_int
-  | .instantAdd, _, _ => intro _ _ _; exact avail_date
-  | .instantDiff, _, _ => intro _ _ _; exact avail_int
-  | .instantIsBefore, _, _ | .instantIsAfter, _, _ => intro _ _ _; exact avail_bool
-  | .require, args, _ =>
+  match p, args, h, hw with
+  | .length, _, _, _ => intro _ _ _; exact avail_int
+  | .dateFromEpochDay, _, _, _ | .dateAddDays, _, _, _ => intro _ _ _; exact avail_date
+  | .dateDaysBetween, _, _, _ => intro _ _ _; exact avail_int
+  | .durationMilliseconds, _, _, _ | .durationSeconds, _, _, _ | .durationMinutes, _, _, _ | .durationHours, _, _, _
+  | .durationAdd, _, _, _ => intro _ _ _; exact avail_span
+  | .instantAdd, _, _, _ => intro _ _ _; exact avail_date
+  | .instantDiff, _, _, _ => intro _ _ _; exact avail_span
+  | .instantIsBefore, _, _, _ | .instantIsAfter, _, _, _ => intro _ _ _; exact avail_bool
+  | .require, args, _, hw =>
     intro ⟨holds, rej, next, ()⟩ ⟨_, _, hn, _⟩ hr
-    exact sound_bind (hn () trivial hr) fun _ _ => sound_bind sound_sortedE fun _ _ =>
+    exact sound_bind (hn () trivial hr) fun _ _ => sound_bind (sound_sortedE (by prim_within)) fun _ _ =>
       sound_bind (adtCtor_sound hr _ _) fun _ _ => hr
-  | .bagSize, args, _ =>
+  | .bagSize, args, _, _ =>
     intro ⟨b, ()⟩ ⟨hb, _⟩ _
     exact sound_bind (collD_bag hL hb) fun _ _ => avail_int
-  | .bagFilter, args, _ =>
+  | .bagFilter, args, _, _ =>
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ _
     exact sound_bind (collD_bag hL hb) fun _ hc =>
       sound_bind (slotTerms_sound1 hf (got_bag hc.2).1 avail_bool _) fun _ _ => hb
-  | .bagCount, args, _ =>
+  | .bagCount, args, _, _ =>
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ _
     exact sound_bind (collD_bag hL hb) fun _ hc =>
       sound_bind (slotTerms_sound1 hf (got_bag hc.2).1 avail_bool _) fun _ _ => avail_int
-  | .bagSum, args, _ =>
+  | .bagSum, args, _, _ =>
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ _
     exact sound_bind (collD_bag hL hb) fun _ hc =>
       sound_bind (slotTerms_sound1 hf (got_bag hc.2).1 avail_int _) fun _ _ => avail_int
-  | .bagMap, args, _ =>
+  | .bagMap, args, _, hw =>
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ hr
     refine sound_bind (collD_bag hL hb) fun _ hc => ?_
-    have hr' : Avail L (.bag ((Ty.param 1).inst args)) := hr
-    have hrb : Avail L ((Ty.param 1).inst args) := fun hs => (hr' (by simpa [Ty.sorted] using hs)).1
+    have hr' : Avail tb L (.bag ((Ty.param 1).inst args)) := hr
+    have hrb : Avail tb L ((Ty.param 1).inst args) := ⟨by prim_within, fun hs => (hr' (by simpa [Ty.sorted] using hs)).1⟩
     exact sound_bind (slotTerms_sound1 hf (got_bag hc.2).1 hrb _) fun _ _ =>
       sound_bind (collOf_sound hL _ hr (fun h => ⟨h.2.2, h.2.1⟩) fun h => by simpa using (got_bag h).1) fun _ _ => hr
-  | .bagAny, args, _ =>
+  | .bagAny, args, _, _ =>
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ _
     exact sound_bind (collD_bag hL hb) fun _ hc =>
       sound_bind (slotTerms_sound1 hf (got_bag hc.2).1 avail_bool _) fun _ _ => avail_bool
-  | .bagAll, args, _ =>
+  | .bagAll, args, _, _ =>
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ _
     exact sound_bind (collD_bag hL hb) fun _ hc =>
       sound_bind (slotTerms_sound1 hf (got_bag hc.2).1 avail_bool _) fun _ _ => avail_bool
-  | .bagInsert, args, _ =>
+  | .bagInsert, args, _, hw =>
     intro ⟨b, x, ()⟩ ⟨hb, _, _⟩ _
-    exact sound_bind (collD_bag hL hb) fun _ _ => sound_bind sound_sortedE fun _ _ => hb
-  | .bagContains, args, _ =>
+    exact sound_bind (collD_bag hL hb) fun _ _ => sound_bind (sound_sortedE (by prim_within)) fun _ _ => hb
+  | .bagContains, args, _, hw =>
     intro ⟨b, x, ()⟩ ⟨hb, _, _⟩ _
     exact sound_bind (collD_bag hL hb) fun _ hc =>
       sound_bind (eqFn_sound hL _ (avail_of_got (got_bag hc.2).1)) fun _ _ =>
-        sound_bind sound_sortedE fun _ _ => avail_bool
-  | .bagMinBy, args, _ =>
+        sound_bind (sound_sortedE (by prim_within)) fun _ _ => avail_bool
+  | .bagMinBy, args, _, _ =>
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ hr
     exact sound_mono (pickCode_sound hL _ b hb hf hr) fun _ _ => hr
-  | .bagMaxBy, args, _ =>
+  | .bagMaxBy, args, _, _ =>
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ hr
     exact sound_mono (pickCode_sound hL _ b hb hf hr) fun _ _ => hr
-  | .tableNew, args, _ =>
+  | .tableNew, args, _, _ =>
     intro () _ hr
     refine sound_bind (collD_table hL hr) fun _ hc => ?_
     obtain ⟨S, hS⟩ := emptySlots_ok hL (item := [(Ty.param 0).inst args, (Ty.param 1).inst args]) (by
       have := got_table hc.2
       intro t ht; simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
-      rcases ht with rfl | rfl <;> first | exact this.1 | exact this.2.1) (_ : Nat)
+      rcases ht with rfl | rfl <;> first | exact ⟨this.1.1, this.1.2⟩ | exact ⟨this.2.1.1, this.2.1.2⟩) (_ : Nat)
     exact sound_bind_ok hS hr
-  | .tableSize, args, _ =>
+  | .tableSize, args, _, hw =>
     intro ⟨t, ()⟩ ⟨ht, _⟩ _
     exact sound_bind (collD_table hL ht) fun _ _ => avail_int
-  | .tableFilter, args, _ =>
+  | .tableFilter, args, _, _ =>
     intro ⟨t, f, ()⟩ ⟨ht, hf, _⟩ _
     exact sound_bind (collD_table hL ht) fun _ hc =>
       sound_bind (slotTerms_sound2 hf (got_table hc.2).1 (got_table hc.2).2.1 avail_bool _) fun _ _ => ht
-  | .tableMap, args, _ =>
+  | .tableMap, args, _, hw =>
     intro ⟨t, f, ()⟩ ⟨ht, hf, _⟩ hr
     refine sound_bind (collD_table hL ht) fun _ hc => ?_
     have hk := (got_table hc.2).1
-    have hr' : Avail L (.table ((Ty.param 0).inst args) ((Ty.param 2).inst args)) := hr
-    have hrw : Avail L ((Ty.param 2).inst args) := fun hs => (hr' (by simp [Ty.sorted, hk.2, hs])).2.1
+    have hr' : Avail tb L (.table ((Ty.param 0).inst args) ((Ty.param 2).inst args)) := hr
+    have hrw : Avail tb L ((Ty.param 2).inst args) := ⟨by prim_within, fun hs => (hr' (by simp [Ty.sorted, hk.2, hs])).2.1⟩
     exact sound_bind (slotTerms_sound2 hf hk (got_table hc.2).2.1 hrw _) fun _ _ =>
       sound_bind (collOf_sound hL _ hr (fun h => ⟨h.2.2.2, h.2.2.1⟩)
         fun h => by have := got_table h; simp [this.1, this.2.1]) fun _ _ => hr
-  | .tableKeys, args, _ =>
+  | .tableKeys, args, _, _ =>
     intro ⟨t, ()⟩ ⟨ht, _⟩ hr
     exact sound_bind (collD_table hL ht) fun _ _ =>
       sound_mono (collOf_sound hL _ hr (fun h => ⟨h.2.2, h.2.1⟩) fun h => by simpa using (got_bag h).1) fun _ _ => hr
-  | .tableValues, args, _ =>
+  | .tableValues, args, _, _ =>
     intro ⟨t, ()⟩ ⟨ht, _⟩ hr
     exact sound_bind (collD_table hL ht) fun _ _ =>
       sound_mono (collOf_sound hL _ hr (fun h => ⟨h.2.2, h.2.1⟩) fun h => by simpa using (got_bag h).1) fun _ _ => hr
-  | .tableCount, args, _ =>
+  | .tableCount, args, _, _ =>
     intro ⟨t, f, ()⟩ ⟨ht, hf, _⟩ _
     exact sound_bind (collD_table hL ht) fun _ hc =>
       sound_bind (slotTerms_sound2 hf (got_table hc.2).1 (got_table hc.2).2.1 avail_bool _) fun _ _ => avail_int
-  | .tableAny, args, _ =>
+  | .tableAny, args, _, _ =>
     intro ⟨t, f, ()⟩ ⟨ht, hf, _⟩ _
     exact sound_bind (collD_table hL ht) fun _ hc =>
       sound_bind (slotTerms_sound2 hf (got_table hc.2).1 (got_table hc.2).2.1 avail_bool _) fun _ _ => avail_bool
-  | .tableAll, args, _ =>
+  | .tableAll, args, _, _ =>
     intro ⟨t, f, ()⟩ ⟨ht, hf, _⟩ _
     exact sound_bind (collD_table hL ht) fun _ hc =>
       sound_bind (slotTerms_sound2 hf (got_table hc.2).1 (got_table hc.2).2.1 avail_bool _) fun _ _ => avail_bool
-  | .tableRemove, args, _ =>
+  | .tableRemove, args, _, hw =>
     intro ⟨t, key, ()⟩ ⟨ht, _, _⟩ _
     exact sound_bind (collD_table hL ht) fun _ hc =>
-      sound_bind (eqFn_sound hL _ (avail_of_got (got_table hc.2).1)) fun _ _ => sound_bind sound_sortedE fun _ _ => ht
-  | .tableInsert, args, _ =>
+      sound_bind (eqFn_sound hL _ (avail_of_got (got_table hc.2).1)) fun _ _ => sound_bind (sound_sortedE (by prim_within)) fun _ _ => ht
+  | .tableInsert, args, _, hw =>
     intro ⟨t, key, val, ()⟩ ⟨ht, _, _, _⟩ _
     exact sound_bind (collD_table hL ht) fun _ hc =>
-      sound_bind (eqFn_sound hL _ (avail_of_got (got_table hc.2).1)) fun _ _ => sound_bind sound_sortedE fun _ _ =>
-        sound_bind sound_sortedE fun _ _ => ht
-  | .bagFromList, args, _ =>
+      sound_bind (eqFn_sound hL _ (avail_of_got (got_table hc.2).1)) fun _ _ => sound_bind (sound_sortedE (by prim_within)) fun _ _ =>
+        sound_bind (sound_sortedE (by prim_within)) fun _ _ => ht
+  | .bagFromList, args, _, _ =>
     intro ⟨items, ()⟩ ⟨hi, _⟩ hr
     exact sound_bind (collD_list hL hi) fun _ _ =>
       sound_mono (collOf_sound hL _ hr (fun h => ⟨h.2.2, h.2.1⟩) fun h => by simpa using (got_bag h).1) fun _ _ => hr
-  | .tableFromList, args, _ =>
+  | .tableFromList, args, _, hw =>
     intro ⟨pairs, ()⟩ ⟨hpr, _⟩ hr
     refine sound_bind (collD_table hL hr) fun _ hc => sound_bind (collD_list hL hpr) fun _ hl => ?_
     refine sound_bind (eqFn_sound hL _ (avail_of_got (got_table hc.2).1)) fun _ _ =>
@@ -934,74 +995,101 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
     obtain ⟨S, hS⟩ := emptySlots_ok hL (item := [(Ty.param 0).inst args, (Ty.param 1).inst args]) (by
       have := got_table hc.2
       intro t ht; simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
-      rcases ht with rfl | rfl <;> first | exact this.1 | exact this.2.1) (_ : Nat)
+      rcases ht with rfl | rfl <;> first | exact ⟨this.1.1, this.1.2⟩ | exact ⟨this.2.1.1, this.2.1.2⟩) (_ : Nat)
     exact sound_bind_ok hS hr
-  | .tableGet, args, _ =>
+  | .tableGet, args, _, hw =>
     intro ⟨t, key, ()⟩ ⟨ht, _, _⟩ hr
-    refine sound_bind sound_sortedE fun _ _ => sound_bind (lookupCode_sound hL t _ ht) fun _ hc => ?_
-    have hr' : Avail L (Ty.result ((Ty.param 1).inst args) Ty.nil) := hr
+    refine sound_bind (sound_sortedE (by prim_within)) fun _ _ => sound_bind (lookupCode_sound hL t _ ht) fun _ hc => ?_
+    have hr' : Avail tb L (Ty.result ((Ty.param 1).inst args) Ty.nil) := hr
     have hres : L.Has (Ty.result ((Ty.param 1).inst args) Ty.nil) :=
       hr' (by simp [Ty.result, Ty.nil, Ty.sorted, Ty.sortedss, Ty.sortedFields, (got_table hc).2.1.2])
-    have hnil : Avail L Ty.nil := fun _ => hres.1.2.1.1
+    have hnil : Avail tb L Ty.nil := ⟨(Ty.within_result_args hr.within).2, fun _ => hres.1.2.1.1⟩
     exact sound_bind (adtCtor_sound hr _ _) fun _ _ => sound_bind (adtCtor_sound hnil _ _) fun _ _ =>
       sound_bind (adtCtor_sound hr _ _) fun _ _ => hr
-  | .tableLookup, args, _ =>
+  | .tableLookup, args, _, hw =>
     intro ⟨t, key, rej, next, ()⟩ ⟨ht, _, _, hn, _⟩ hr
-    refine sound_bind sound_sortedE fun _ _ => sound_bind (lookupCode_sound hL t _ ht) fun _ hc => ?_
-    refine sound_bind sound_need_unencodable fun fc hfc => ?_
+    refine sound_bind (sound_sortedE (by prim_within)) fun _ _ => sound_bind (lookupCode_sound hL t _ ht) fun _ hc => ?_
+    refine sound_bind (sound_need_unencodable (by prim_within)) fun fc hfc => ?_
     exact sound_bind (hn (fc, ()) ⟨codeOk_ofSorted? (hfc) (avail_of_got (got_table hc).2.1), trivial⟩ hr) fun _ _ =>
-      sound_bind sound_sortedE fun _ _ => sound_bind (adtCtor_sound hr _ _) fun _ _ => hr
-  | .fresh, _, _ =>
+      sound_bind (sound_sortedE (by prim_within)) fun _ _ => sound_bind (adtCtor_sound hr _ _) fun _ _ => hr
+  | .fresh, _, _, _ =>
     intro ⟨st, ix, ()⟩ _ hr
     exact sound_bind (foundOf_sound hL hr fun h => h) fun _ _ => hr
-  | .outsideId, _, _ =>
+  | .outsideId, _, _, _ =>
     intro ⟨nm, ()⟩ _ hr
     exact sound_bind (foundOf_sound hL hr fun h => h) fun _ _ => hr
-  | .externalCommand, args, h => match args, ok_length h with | [_, _, _, _], _ => simp [handleOf] at hp
-  | .externalQuery, args, h => match args, ok_length h with | [_, _, _], _ => simp [handleOf] at hp
-  | .command, args, h => match args, ok_length h with | [_, _, _, _, _, _], _ => simp [handleOf] at hp
-  | .query, args, h => match args, ok_length h with | [_, _, _, _, _], _ => simp [handleOf] at hp
-  | .requestCommand, args, _ =>
+  | .externalCommand, args, h, _ => match args, ok_length h with | [_, _, _, _], _ => simp [handleOf] at hp
+  | .externalQuery, args, h, _ => match args, ok_length h with | [_, _, _], _ => simp [handleOf] at hp
+  | .command, args, h, _ => match args, ok_length h with | [_, _, _, _, _, _], _ => simp [handleOf] at hp
+  | .query, args, h, _ => match args, ok_length h with | [_, _, _, _, _], _ => simp [handleOf] at hp
+  | .requestCommand, args, _, hw =>
     intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
-    refine sound_bind sound_sortedE fun it _ => sound_bind (effectT_sound hL _ _ [] oa.env hr fun hs hd => ?_) fun _ _ => hr
+    have hi : ((Ty.param 1).inst args).within tb = true := by prim_within
+    refine sound_bind (sound_sortedE hi) fun it _ => sound_bind (effectT_sound hL _ _ [] oa.env hr (fun hs hd => ?_)
+      (Ty.within_tuple.2 fun t ht => ?_)) fun _ _ => hr
+    rotate_left
+    · simp only [EffectKey.fields, Ensures.keyΓ, List.mem_cons, List.not_mem_nil, or_false] at ht
+      rcases ht with rfl | rfl | rfl
+      · exact hi
+      · rfl
+      · exact closure_within hC ho
     obtain ⟨sh, hsh, hk⟩ := requestCommand_shape hn ho hd
     rw [← hk] at hs hd ⊢
     exact hC.requests _ sh hsh hs hd
-  | .requestQuery, args, _ =>
+  | .requestQuery, args, _, hw =>
     intro ⟨⟨name, ens⟩, input, oa, ()⟩ ⟨⟨hn, he⟩, _, ho, _⟩ hr
-    refine sound_bind sound_sortedE fun it _ =>
-      sound_bind (effectT_sound hL _ _ ens.env oa.env hr fun hs hd => ?_) fun _ _ => hr
+    have hi : ((Ty.param 1).inst args).within tb = true := by prim_within
+    refine sound_bind (sound_sortedE hi) fun it _ =>
+      sound_bind (effectT_sound hL _ _ ens.env oa.env hr (fun hs hd => ?_) (Ty.within_tuple.2 fun t ht => ?_)) fun _ _ => hr
+    rotate_left
+    · simp only [EffectKey.fields, Ensures.keyΓ, List.mem_cons, List.not_mem_nil, or_false] at ht
+      rcases ht with rfl | rfl | rfl
+      · exact hi
+      · exact closure_within hC he
+      · exact closure_within hC ho
     obtain ⟨sh, hsh, hk⟩ := requestQuery_shape hn he ho hd
     rw [← hk] at hs hd ⊢
     exact hC.requests _ sh hsh hs hd
-  | .sendCommand, args, _ =>
+  | .sendCommand, args, _, hw =>
     intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
-    refine sound_bind sound_sortedE fun _ _ =>
-      sound_bind (ownT_sound hL _ _ oa.env hr fun hs hd => ?_) fun _ _ => hr
+    have hi : ((Ty.param 3).inst args).within tb = true := by prim_within
+    refine sound_bind (sound_sortedE hi) fun _ _ =>
+      sound_bind (ownT_sound hL _ _ oa.env hr (fun hs hd => ?_) (Ty.within_tuple.2 fun t ht => ?_)) fun _ _ => hr
+    rotate_left
+    · simp only [OwnKey.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
+      rcases ht with rfl | rfl
+      · exact hi
+      · exact closure_within hC ho
     obtain ⟨s, hs', hsite, hΓ⟩ := ho
     obtain ⟨⟨site, Γ⟩, env⟩ := oa
     simp only at hsite hΓ hs hd ⊢
     subst hsite hΓ
     exact (hany rfl).1 name _ _ _ _ _ _ hn s hs' hs hd
-  | .sendQuery, args, _ =>
+  | .sendQuery, args, _, hw =>
     intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
-    refine sound_bind sound_sortedE fun _ _ =>
-      sound_bind (ownT_sound hL _ _ oa.env hr fun hs hd => ?_) fun _ _ => hr
+    have hi : ((Ty.param 3).inst args).within tb = true := by prim_within
+    refine sound_bind (sound_sortedE hi) fun _ _ =>
+      sound_bind (ownT_sound hL _ _ oa.env hr (fun hs hd => ?_) (Ty.within_tuple.2 fun t ht => ?_)) fun _ _ => hr
+    rotate_left
+    · simp only [OwnKey.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
+      rcases ht with rfl | rfl
+      · exact hi
+      · exact closure_within hC ho
     obtain ⟨s, hs', hsite, hΓ⟩ := ho
     obtain ⟨⟨site, Γ⟩, env⟩ := oa
     simp only at hsite hΓ hs hd ⊢
     subst hsite hΓ
     exact (hany rfl).2 name _ _ _ _ _ _ hn s hs' hs hd
-  | .spec, _, _ | .service, _, _ | .anyService, _, _ | .machine, _, _ | .anyMachine, _, _ | .timers, _, _ | .noTimers, _, _ | .lateByAtMost, _, _
-  | .noBound, _, _ | .reaction, _, _
-  | .external, _, _ | .source, _, _ | .declareCommand, _, _ | .declareQuery, _, _ | .declareSource, _, _ | .declareExternalCommand, _, _
-  | .declareExternalQuery, _, _ | .subscribe, _, _ | .model, _, _ | .scope, _, _ | .bounds, _, _ | .values, _, _ | .explore, _, _ | .search, _, _
-  | .commandInput, _, _ | .queryInput, _, _ | .sourceInput, _, _ | .externalCommandInput, _, _ | .externalQueryInput, _, _ | .ints, _, _ | .strings, _, _ | .dates, _, _ | .outsideIds, _, _ | .budgetQuestions, _, _ | .budgetScriptBytes, _, _ | .budgetLargestScriptBytes, _, _ | .budgetStates, _, _ | .budgetTransitions, _, _ | .budgetUndecided, _, _ | .bound, _, _ | .tableField, _, _ | .bagField, _, _ | .listField, _, _ | .machineInstances, _, _ | .response, _, _
-  | .scenario, _, _ | .stepCommand, _, _ | .stepQuery, _, _ | .stepWait, _, _ | .stepTimer, _, _ | .stepAnswerCommand, _, _
-  | .stepAnswerQuery, _, _ | .stepEvent, _, _ | .fromMachine, _, _ | .fromReaction, _, _
-  | .stepCommandThen, _, _ => rfl
-  | .outside, _, _ | .own, _, _ | .outsideAndOwn, _, _ => intro _ _ _; trivial
-  | .rule, _, _ => intro _ _ _; exact fun _ => trivial
+  | .spec, _, _, hw | .service, _, _, hw | .anyService, _, _, hw | .machine, _, _, hw | .anyMachine, _, _, hw | .timers, _, _, hw | .noTimers, _, _, hw | .lateByAtMost, _, _, hw
+  | .noBound, _, _, hw | .reaction, _, _, hw
+  | .external, _, _, hw | .source, _, _, hw | .declareCommand, _, _, hw | .declareQuery, _, _, hw | .declareSource, _, _, hw | .declareExternalCommand, _, _, hw
+  | .declareExternalQuery, _, _, hw | .subscribe, _, _, hw | .model, _, _, hw | .scope, _, _, hw | .bounds, _, _, hw | .values, _, _, hw | .explore, _, _, hw | .search, _, _, hw
+  | .commandInput, _, _, hw | .queryInput, _, _, hw | .sourceInput, _, _, hw | .externalCommandInput, _, _, hw | .externalQueryInput, _, _, hw | .ints, _, _, hw | .strings, _, _, hw | .dates, _, _, hw | .outsideIds, _, _, hw | .budgetQuestions, _, _, hw | .budgetScriptBytes, _, _, hw | .budgetLargestScriptBytes, _, _, hw | .budgetStates, _, _, hw | .budgetTransitions, _, _, hw | .budgetUndecided, _, _, hw | .bound, _, _, hw | .tableField, _, _, hw | .bagField, _, _, hw | .listField, _, _, hw | .machineInstances, _, _, hw | .response, _, _, hw
+  | .scenario, _, _, hw | .stepCommand, _, _, hw | .stepQuery, _, _, hw | .stepWait, _, _, hw | .stepTimer, _, _, hw | .stepAnswerCommand, _, _, hw
+  | .stepAnswerQuery, _, _, hw | .stepEvent, _, _, hw | .fromMachine, _, _, hw | .fromReaction, _, _, hw
+  | .stepCommandThen, _, _, _ => exact ⟨rfl, rfl⟩
+  | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => intro _ _ _; trivial
+  | .rule, _, _, hw => intro _ _ _; exact ⟨by prim_within, fun _ => trivial⟩
 
 end
 
@@ -1018,8 +1106,8 @@ theorem lit?_eq {G Γ : List Ty} {t : Ty} {e : Expr G Γ t} {n : String} (h : e.
 
 theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G) (σ : Codes L Γ) (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) {h : HandleSite} (hh : handleAt f args = some h) (hok : HandleOk ds H h)
-    (hargs : Sound (fun p => CodesOk L P ds H ps p.1) (encodes L gs args σ)) :
-    Sound (fun p => CodeOk L P ds H r p.1) (encode L gs (.call f args) σ) := by
+    (hargs : Sound tb (fun p => CodesOk tb L P ds H ps p.1) (encodes L gs args σ)) :
+    Sound tb (fun p => CodeOk tb L P ds H r p.1) (encode L gs (.call f args) σ) := by
   unfold handleAt at hh
   simp only at hh
   split at hh
@@ -1104,14 +1192,22 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-theorem lacks_of_avail {t : Ty} (ha : Avail L t) (hn : L.find? t = none) (hf : L.Has t → (L.find? t).isSome = true) :
-    (lacks t).isLayout = false := by
+theorem lacks_of_avail {t : Ty} (ha : Avail tb L t) (hn : L.find? t = none) (hf : L.Has t → (L.find? t).isSome = true) :
+    (lacks t).isLayout = false ∧ (lacks t).within tb = true := by
+  refine ⟨?_, within_lacks ha.within⟩
   cases hg : (lacks t).isLayout with
   | false => rfl
   | true => have := hf (ha (lacks_gap hg)); simp [hn] at this
 
-theorem codeOk_ite {r : Ty} {m : Term .bool} {a b c : Code L r} (h : Code.ite? r m a b = some c) (ha : CodeOk L P ds H r a) :
-    CodeOk L P ds H r c := by
+theorem ExprsAt.mem_tys {G Γ : List Ty} : {ts : List Ty} → (es : Exprs G Γ ts) → ∀ t ∈ ts, t ∈ ExprsAt.tys es
+  | _, .nil, _, h => nomatch h
+  | _, .cons e es, t, h => by
+    cases h with
+    | head => simp [ExprsAt.tys, ExprsAt.collect]
+    | tail _ h => simp [ExprsAt.tys, ExprsAt.collect, ExprsAt.mem_tys es t h]
+
+theorem codeOk_ite {r : Ty} {m : Term .bool} {a b c : Code L r} (h : Code.ite? r m a b = some c) (ha : CodeOk tb L P ds H r a) :
+    CodeOk tb L P ds H r c := by
   simp only [Code.ite?, Option.bind_eq_bind] at h
   cases hx : Code.sorted? r a with
   | none => simp [hx] at h
@@ -1128,12 +1224,12 @@ theorem handleOf_name {p : Prim} {ts : List Ty} {h : HandleSite} (hh : handleOf 
 
 variable {G : List Ty} (D : Defs G) (gs : GlobalEncodings L G)
 
-def GlobsOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G : List Ty}
+def GlobsOk (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G : List Ty}
     (D : Defs G) (gs : GlobalEncodings L G) (is : List (AnyVar G)) : Prop :=
   ∀ {u : Ty} (w : Var G u), ⟨u, w⟩ ∈ is →
     (∀ h ∈ D.usesAt handlesC w, HandleOk ds H h) ∧ (∀ x ∈ D.usesAt sendsC w, x.Covered L P H) ∧
     ∀ H' : List HandleSite, (∀ h ∈ H', h ∈ H) → (∀ h ∈ D.usesAt handlesC w, h ∈ H') →
-      Sound (fun p => CodeOk L P ds H' u p.1) (w.enc gs)
+      Sound tb (fun p => CodeOk tb L P ds H' u p.1) (w.enc gs)
 
 theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr G Γ (.fn ps r)} {args : Exprs G Γ ps} {w : SendSite}
     (h : sendAt D f args = some w) : sendPrim f = true ∧
@@ -1144,8 +1240,8 @@ theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr G Γ (.fn ps r)} {args 
   · cases h
 
 theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes L Γ) (n : Expr G Γ t) {i : AnyVar G}
-    (hi : n.globalCall? = some i) (hg : GlobsOk L P ds H D gs n.globals) (ha : Avail L t) :
-    Sound (fun p => CodeOk L P ds (D.usesAt handlesC i.2) t p.1) (encode L gs n σ) := by
+    (hi : n.globalCall? = some i) (hg : GlobsOk tb L P ds H D gs n.globals) (ha : Avail tb L t) :
+    Sound tb (fun p => CodeOk tb L P ds (D.usesAt handlesC i.2) t p.1) (encode L gs n σ) := by
   unfold ExprAt.globalCall? at hi
   split at hi
   · rename_i v
@@ -1196,17 +1292,17 @@ theorem encodes_cons_ok {Γ ts : List Ty} {t : Ty} {e : Expr G Γ t} {es : Exprs
       subst h
       exact ⟨a, b, rfl, rfl, rfl⟩
 
-theorem sound_and_ok {α : Type} {p q : α → Prop} {x : Except EncodeGap α} (hp : Sound p x) (hq : ∀ a, x = .ok a → q a) :
-    Sound (fun a => p a ∧ q a) x := by
+theorem sound_and_ok {α : Type} {p q : α → Prop} {x : Except EncodeGap α} (hp : Sound tb p x) (hq : ∀ a, x = .ok a → q a) :
+    Sound tb (fun a => p a ∧ q a) x := by
   cases x with
   | error => exact hp
   | ok a => exact ⟨hp, hq a rfl⟩
 
-theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Codes L Γ) (f : Expr G Γ (.fn ps r))
+theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : Codes L Γ) (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) {w : SendSite} (hsa : sendAt D f args = some w) (hw : w.Covered L P H)
-    (hg : GlobsOk L P ds H D gs args.globals) (htys : ∀ u ∈ ExprsAt.tys args, Avail L u)
-    (hargs : Sound (fun p => CodesOk L P ds H ps p.1) (encodes L gs args σ)) (hr : Avail L r) :
-    Sound (fun p => CodeOk L P ds H r p.1) (encode L gs (.call f args) σ) := by
+    (hg : GlobsOk tb L P ds H D gs args.globals) (htys : ∀ u ∈ ExprsAt.tys args, Avail tb L u)
+    (hargs : Sound tb (fun p => CodesOk tb L P ds H ps p.1) (encodes L gs args σ)) (hr : Avail tb L r) :
+    Sound tb (fun p => CodeOk tb L P ds H r p.1) (encode L gs (.call f args) σ) := by
   have hL := hC.sorted
   obtain ⟨hsp, rfl⟩ := sendAt_prim D hsa
   unfold sendPrim at hsp
@@ -1227,6 +1323,8 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
       have hname : name = an.1 := congrArg Prod.fst he1
       have hoa : oaC = ao.1 := congrArg (fun x => x.2.2.1) he1
       obtain ⟨hn, -, ho, -⟩ := hss
+      have hΓw := closure_within hC ho
+      have hiw : ((Ty.param 3).inst ts).within tb = true := (htys _ (by simp [ExprsAt.tys, ExprsAt.collect])).within
       obtain ⟨s, hs', hsite, hΓ⟩ := ho
       have hsIn : s ∈ sitesOf (SendSite.sitesIn
           ⟨Option.map (fun x => D.usesAt handlesC x.2) n.globalCall?, oa.closeSite?⟩ P) _ := by
@@ -1237,8 +1335,13 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
           refine sitesOf_filter hs' sid (hsite.trans ?_)
           rw [hoa]
           exact closeSite_code gs σ oa hcs ao ho_eq
-      refine sound_bind (p := fun x => CodeOk L P ds H (Ty.inst ts Prim.sendCommand.sig.ret) x.1) (sound_bind sound_sortedE fun _ _ =>
-        sound_bind (ownT_sound hL _ _ oaC.env hr fun hs hd => ?_) fun _ _ => hr)
+      refine sound_bind (p := fun x => CodeOk tb L P ds H (Ty.inst ts Prim.sendCommand.sig.ret) x.1) (sound_bind (sound_sortedE hiw) fun _ _ =>
+        sound_bind (ownT_sound hL _ _ oaC.env hr (fun hs hd => ?_)
+          (Ty.within_tuple.2 fun t ht => by
+            simp only [OwnKey.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
+            rcases ht with rfl | rfl
+            · exact hiw
+            · exact hΓw)) fun _ _ => hr)
         fun _ h => h
       obtain ⟨⟨site, Γ⟩, env⟩ := oaC
       simp only at hsite hΓ hs hd ⊢
@@ -1267,6 +1370,8 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
       have hname : name = an.1 := congrArg Prod.fst he1
       have hoa : oaC = ao.1 := congrArg (fun x => x.2.2.1) he1
       obtain ⟨hn, -, ho, -⟩ := hss
+      have hΓw := closure_within hC ho
+      have hiw : ((Ty.param 3).inst ts).within tb = true := (htys _ (by simp [ExprsAt.tys, ExprsAt.collect])).within
       obtain ⟨s, hs', hsite, hΓ⟩ := ho
       have hsIn : s ∈ sitesOf (SendSite.sitesIn
           ⟨Option.map (fun x => D.usesAt handlesC x.2) n.globalCall?, oa.closeSite?⟩ P) _ := by
@@ -1277,8 +1382,13 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
           refine sitesOf_filter hs' sid (hsite.trans ?_)
           rw [hoa]
           exact closeSite_code gs σ oa hcs ao ho_eq
-      refine sound_bind (p := fun x => CodeOk L P ds H (Ty.inst ts Prim.sendQuery.sig.ret) x.1) (sound_bind sound_sortedE fun _ _ =>
-        sound_bind (ownT_sound hL _ _ oaC.env hr fun hs hd => ?_) fun _ _ => hr)
+      refine sound_bind (p := fun x => CodeOk tb L P ds H (Ty.inst ts Prim.sendQuery.sig.ret) x.1) (sound_bind (sound_sortedE hiw) fun _ _ =>
+        sound_bind (ownT_sound hL _ _ oaC.env hr (fun hs hd => ?_)
+          (Ty.within_tuple.2 fun t ht => by
+            simp only [OwnKey.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
+            rcases ht with rfl | rfl
+            · exact hiw
+            · exact hΓw)) fun _ _ => hr)
         fun _ h => h
       obtain ⟨⟨site, Γ⟩, env⟩ := oaC
       simp only at hsite hΓ hs hd ⊢
@@ -1295,22 +1405,26 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
         exact h1
   · cases hsp
 
-structure NodesOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
+structure NodesOk (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     {G : List Ty} (D : Defs G) (gs : GlobalEncodings L G) (c : {α : Type} → Visit G α → List α) : Prop where
-  tys : ∀ u ∈ c tysV, Avail L u
+  tys : ∀ u ∈ c tysV, Avail tb L u
   sites : ∀ s ∈ c (sitesV D), s ∈ P
   handles : ∀ h ∈ c handlesV, HandleOk ds H h
   sends : ∀ x ∈ c (sendsV D), x.Covered L P H
-  globs : GlobsOk L P ds H D gs (c globalsV)
+  globs : GlobsOk tb L P ds H D gs (c globalsV)
 
-theorem NodesOk.mono {D : Defs G} {gs : GlobalEncodings L G} {c c' : {α : Type} → Visit G α → List α} (h : NodesOk L P ds H D gs c)
-    (hs : ∀ {α : Type} (v : Visit G α), ∀ x ∈ c' v, x ∈ c v) : NodesOk L P ds H D gs c' :=
+theorem NodesOk.mono {D : Defs G} {gs : GlobalEncodings L G} {c c' : {α : Type} → Visit G α → List α} (h : NodesOk tb L P ds H D gs c)
+    (hs : ∀ {α : Type} (v : Visit G α), ∀ x ∈ c' v, x ∈ c v) : NodesOk tb L P ds H D gs c' :=
   ⟨fun u hu => h.tys u (hs _ u hu), fun x hx => h.sites x (hs _ x hx), fun x hx => h.handles x (hs _ x hx),
     fun x hx => h.sends x (hs _ x hx), fun w hw => h.globs w (hs _ _ hw)⟩
 
+theorem NodesOk.own {Γ : List Ty} {t : Ty} {e : Expr G Γ t} (h : NodesOk tb L P ds H D gs (ExprAt.collect · e)) :
+    Avail tb L t :=
+  h.tys t (ExprAt.tys_head e)
+
 mutual
-theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → (σ : Codes L Γ) → CodesOk L P ds H Γ σ →
-    NodesOk L P ds H D gs (ExprAt.collect · e) → Sound (fun p => CodeOk L P ds H t p.1) (encode L gs e σ)
+theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → (σ : Codes L Γ) → CodesOk tb L P ds H Γ σ →
+    NodesOk tb L P ds H D gs (ExprAt.collect · e) → Sound tb (fun p => CodeOk tb L P ds H t p.1) (encode L gs e σ)
   | _, _, .int _, _, _, _ => avail_int
   | _, _, .str s, _, _, _ => avail_str
   | _, _, .bool _, _, _, _ => avail_bool
@@ -1321,7 +1435,8 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
   | _, _, .ctor v es, σ, hσ, hU => by
     simp only [encode]
     refine sound_bind (encodes_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      fun _ _ => sound_bind sound_need_unencodable fun _ _ => ?_
+      fun _ _ => sound_bind (sound_need_unencodable
+        (Ty.within_tuple.2 (Ty.within_get (Ty.within_adt.1 hU.own.within).2.2 v))) fun _ _ => ?_
     exact sound_bind (adtCtor_sound (hU.tys _ (by simp)) _ _) fun _ _ => hU.tys _ (by simp)
   | _, _, @ExprAt.field _ _ _ i args vs ft _ k _ e, σ, hσ, hU => by
     simp only [encode]
@@ -1329,15 +1444,15 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
       fun ⟨x, c⟩ hx => ?_
     simp only
     split
-    · exact sound_bind sound_need_unencodable fun _ hc =>
+    · exact sound_bind (sound_need_unencodable hU.own.within) fun _ hc =>
         codeOk_ofSorted? (hc) (hU.tys _ (by simp))
     · rename_i hn; exact lacks_of_avail hx hn fun h => h.2
   | _, _, @ExprAt.index _ _ _ ts e k, σ, hσ, hU => by
     simp only [encode]
     refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
-    exact sound_bind (foundOf_sound hC.sorted hx fun g => g.2) fun _ _ => sound_bind sound_need_unencodable fun _ hc =>
-      codeOk_ofSorted? (hc) (hU.tys _ (by simp))
+    exact sound_bind (foundOf_sound hC.sorted hx fun g => g.2) fun _ _ =>
+      sound_bind (sound_need_unencodable hU.own.within) fun _ hc => codeOk_ofSorted? (hc) (hU.tys _ (by simp))
   | _, _, @ExprAt.update _ _ _ i args fs e p, σ, hσ, hU => by
     simp only [encode]
     refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
@@ -1384,12 +1499,13 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
   | _, _, .list items, σ, hσ, hU => by
     simp only [encode]
     refine sound_bind (encodeItems_sound hC items σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      fun ⟨ss, c⟩ _ => sound_bind (sound_mapM ss fun _ _ => sound_mono sound_sortedE fun _ _ => trivial) fun _ _ => ?_
+      fun ⟨ss, c⟩ _ => sound_bind (sound_mapM ss fun _ _ => sound_mono
+        (sound_sortedE (by simpa using hU.own.within)) fun _ _ => trivial) fun _ _ => ?_
     exact sound_bind (listOf_sound hC.sorted _ (hU.tys _ (by simp))) fun _ _ => hU.tys _ (by simp)
   | _, _, .tuple es, σ, hσ, hU => by
     simp only [encode]
     refine sound_bind (encodes_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      fun _ _ => sound_bind sound_need_unencodable fun _ _ => ?_
+      fun _ _ => sound_bind (sound_need_unencodable hU.own.within) fun _ _ => ?_
     exact sound_bind (foundOf_sound hC.sorted (hU.tys _ (by simp)) fun h => h.2) fun _ _ =>
       hU.tys _ (by simp)
   | _, _, .bin op l r, σ, hσ, hU => by
@@ -1397,7 +1513,8 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
     refine sound_bind (encode_sound hC l σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, _⟩ hx => sound_bind (encode_sound hC r σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨y, _⟩ _ => ?_
-    exact sound_bind (encodeBin_sound hC.sorted op x y hx (hU.tys _ (by simp))) fun _ hr => hr
+    have hl : NodesOk tb L P ds H D gs (ExprAt.collect · l) := hU.mono fun _ _ hx => by simp [hx]
+    exact sound_bind (encodeBin_sound hC.sorted op x y hx hl.own.within (hU.tys _ (by simp))) fun _ hr => hr
   | _, _, .not e, σ, hσ, hU => by
     simp only [encode]
     exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
@@ -1416,32 +1533,33 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
       | some x =>
         have := (hU.handles x (by simp [hx])).2.1
         simp [handleOf_name hx] at this
-    exact sound_bind (primCode_sound hC p args hp hnone hany) fun _ hc => hc
+    exact sound_bind (primCode_sound hC p args hp hnone hany hU.own.within) fun _ hc => hc
   | _, _, @ExprAt.close _ _ _ Γ' t' site env hΓ' hF ht' body, σ, hσ, hU => by
     simp only [encode]
     refine sound_bind (encodes_sound hC env σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      fun _ _ => sound_bind sound_need_unencodable fun _ _ => ?_
+      fun _ _ => sound_bind (sound_need_unencodable (Ty.within_tuple.2 fun u hu =>
+        (hU.tys u (by simp [ExprsAt.mem_tys env u hu])).within)) fun _ _ => ?_
     exact ⟨⟨_, ⟨⟨site, G, D, hΓ', hF, body⟩, ht'⟩⟩, mem_sitesOf.2 (hU.sites _ (by simp)), rfl, rfl⟩
-  | _, _, .closeEffect .., _, _, _ => rfl
-theorem encodes_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → (σ : Codes L Γ) →
-    CodesOk L P ds H Γ σ → NodesOk L P ds H D gs (ExprsAt.collect · es) → Sound (fun p => CodesOk L P ds H ts p.1) (encodes L gs es σ)
+  | _, _, .closeEffect .., _, _, _ => ⟨rfl, rfl⟩
+theorem encodes_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → (σ : Codes L Γ) →
+    CodesOk tb L P ds H Γ σ → NodesOk tb L P ds H D gs (ExprsAt.collect · es) → Sound tb (fun p => CodesOk tb L P ds H ts p.1) (encodes L gs es σ)
   | _, _, .nil, _, _, _ => trivial
   | _, _, .cons e es, σ, hσ, hU => by
     simp only [encodes]
     exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ h1 => sound_bind (encodes_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ h2 => ⟨h1, h2⟩
-theorem encodeItems_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → (σ : Codes L Γ) →
-    CodesOk L P ds H Γ σ → NodesOk L P ds H D gs (ItemsAt.collect · es) → Sound (fun _ => True) (encodeItems L gs es σ)
+theorem encodeItems_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → (σ : Codes L Γ) →
+    CodesOk tb L P ds H Γ σ → NodesOk tb L P ds H D gs (ItemsAt.collect · es) → Sound tb (fun _ => True) (encodeItems L gs es σ)
   | _, _, .nil, _, _, _ => trivial
   | _, _, .cons e es, σ, hσ, hU => by
     simp only [encodeItems]
     exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => sound_bind (encodeItems_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => trivial
-theorem encodePatch_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (p : Patch G Γ ts) → (σ : Codes L Γ) →
-    CodesOk L P ds H Γ σ → NodesOk L P ds H D gs (PatchAt.collect · p) → (d : Nat) → (x : Term (.dt d)) → (j : Nat) →
-    Sound (fun _ => True) (encodePatch L gs p σ d x j)
+theorem encodePatch_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → (p : Patch G Γ ts) → (σ : Codes L Γ) →
+    CodesOk tb L P ds H Γ σ → NodesOk tb L P ds H D gs (PatchAt.collect · p) → (d : Nat) → (x : Term (.dt d)) → (j : Nat) →
+    Sound tb (fun _ => True) (encodePatch L gs p σ d x j)
   | _, _, .nil, _, _, _, _, _, _ => trivial
   | _, _, .keep rest, σ, hσ, hU, d, x, j => by
     simp only [encodePatch]
@@ -1449,38 +1567,41 @@ theorem encodePatch_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List T
       fun _ _ => trivial
   | _, _, .set e rest, σ, hσ, hU, d, x, j => by
     simp only [encodePatch]
-    exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
-      fun _ _ => sound_bind sound_sortedE fun _ _ =>
+    have he : NodesOk tb L P ds H D gs (ExprAt.collect · e) := hU.mono fun _ _ hx => by simp [hx]
+    exact sound_bind (encode_sound hC e σ hσ he)
+      fun _ _ => sound_bind (sound_sortedE he.own.within) fun _ _ =>
         sound_bind (encodePatch_sound hC rest σ hσ (hU.mono fun _ _ hx => by simp [hx]) d x _)
         fun _ _ => trivial
-theorem encodeClauses_sound (hC : Covers L P ds) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
-    (σ : Codes L Γ) → CodesOk L P ds H Γ σ → (s : Code L t) → CodeOk L P ds H t s →
-    NodesOk L P ds H D gs (ClausesAt.collect · cs) → Sound (fun o => ∀ p, o = some p → CodeOk L P ds H r p.1) (encodeClauses L gs cs σ s)
+theorem encodeClauses_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
+    (σ : Codes L Γ) → CodesOk tb L P ds H Γ σ → (s : Code L t) → CodeOk tb L P ds H t s →
+    NodesOk tb L P ds H D gs (ClausesAt.collect · cs) → Sound tb (fun o => ∀ p, o = some p → CodeOk tb L P ds H r p.1) (encodeClauses L gs cs σ s)
   | _, _, _, _, _, .nil, _, _, _, _, _ => fun _ h => nomatch h
   | _, _, _, _, _, .cons p body rest, σ, hσ, s, hs0, hU => by
     simp only [encodeClauses]
     refine sound_bind (encodePat_sound hC.sorted p s hs0) fun ⟨m, δ⟩ hδ => ?_
-    refine sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) (hU.mono fun _ _ hx => by simp [hx]))
+    have hbd : NodesOk tb L P ds H D gs (ExprAt.collect · body) := hU.mono fun _ _ hx => by simp [hx]
+    refine sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) hbd)
       fun ⟨vb, cb⟩ hb => ?_
     refine sound_bind (encodeClauses_sound hC rest σ hσ s hs0 (hU.mono fun _ _ hx => by simp [hx]))
       fun o _ => ?_
     cases o with
     | none => intro p hp; cases hp; exact hb
     | some q =>
-      exact sound_bind sound_need_unencodable fun c hc => fun p hp => by cases hp; exact codeOk_ite hc hb
+      exact sound_bind (sound_need_unencodable hbd.own.within) fun c hc => fun p hp => by cases hp; exact codeOk_ite hc hb
   | _, _, _, _, _, .guarded p g body rest, σ, hσ, s, hs0, hU => by
     simp only [encodeClauses]
     refine sound_bind (encodePat_sound hC.sorted p s hs0) fun ⟨m, δ⟩ hδ => ?_
     refine sound_bind (encode_sound hC g _ (codesOk_append _ σ hδ hσ) (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => ?_
-    refine sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) (hU.mono fun _ _ hx => by simp [hx]))
+    have hbd : NodesOk tb L P ds H D gs (ExprAt.collect · body) := hU.mono fun _ _ hx => by simp [hx]
+    refine sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) hbd)
       fun ⟨vb, cb⟩ hb => ?_
     refine sound_bind (encodeClauses_sound hC rest σ hσ s hs0 (hU.mono fun _ _ hx => by simp [hx]))
       fun o _ => ?_
     cases o with
     | none => intro p hp; cases hp; exact hb
     | some q =>
-      exact sound_bind sound_need_unencodable fun c hc => fun p hp => by cases hp; exact codeOk_ite hc hb
+      exact sound_bind (sound_need_unencodable hbd.own.within) fun c hc => fun p hp => by cases hp; exact codeOk_ite hc hb
 end
 
 end
@@ -1488,17 +1609,17 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-theorem Defs.encode_sound (hC : Covers L P ds) : {G : List Ty} → (defs : Defs G) → {t : Ty} → {K : List HandleSite} →
-    (v : Var G t) → (∀ u ∈ defs.usesAt tysC v, Avail L u) → (∀ s ∈ defs.usesAt sitesC v, s ∈ P) →
+theorem Defs.encode_sound (hC : Covers tb L P ds) : {G : List Ty} → (defs : Defs G) → {t : Ty} → {K : List HandleSite} →
+    (v : Var G t) → (∀ u ∈ defs.usesAt tysC v, Avail tb L u) → (∀ s ∈ defs.usesAt sitesC v, s ∈ P) →
     (∀ h ∈ defs.usesAt handlesC v, HandleOk ds K h) → (∀ x ∈ defs.usesAt sendsC v, x.Covered L P K) →
-    Sound (fun p => CodeOk L P ds K t p.1) (v.enc (defs.encode L))
+    Sound tb (fun p => CodeOk tb L P ds K t p.1) (v.enc (defs.encode L))
   | _ :: _, .snoc defs u0 body, _, _, .here, ht, hs, hh, hw => by
     simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, tysC, sitesC, handlesC, sendsC]
       at ht hs hh hw
     rw [show Var.here.enc (Defs.encode L (defs.snoc u0 body)) = (if u0.outsideSteps = true then
         .error (.unencodable (.unsortable u0)) else Smt.encode L (defs.encode L) body ()) from rfl]
     split
-    · rfl
+    · exact ⟨rfl, (ht u0 (List.mem_append_left _ (ExprAt.tys_head body))).within⟩
     rename_i hm
     exact Tazuna.Smt.encode_sound defs (defs.encode L) hC body () trivial
       ⟨fun u hu => ht u (List.mem_append_left _ hu),
@@ -1515,13 +1636,13 @@ theorem Defs.encode_sound (hC : Covers L P ds) : {G : List Ty} → (defs : Defs 
     simp only [Defs.usesAt, Defs.uses, Var.entry_there] at ht hs hh hw
     exact Defs.encode_sound hC defs v ht hs hh hw
 
-def UsesOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G Γ : List Ty}
+def UsesOk (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G Γ : List Ty}
     {t : Ty} (D : Defs G) (e : Expr G Γ t) : Prop :=
-  (∀ u ∈ e.uses tysC D, Avail L u) ∧ (∀ x ∈ e.uses sitesC D, x ∈ P) ∧ (∀ h ∈ e.uses handlesC D, HandleOk ds H h)
+  (∀ u ∈ e.uses tysC D, Avail tb L u) ∧ (∀ x ∈ e.uses sitesC D, x ∈ P) ∧ (∀ h ∈ e.uses handlesC D, HandleOk ds H h)
 
-theorem globs_of_uses (hC : Covers L P ds) {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t}
-    (hu : UsesOk L P ds H D e) (hw : ∀ x ∈ e.uses sendsC D, x.Covered L P H) :
-    GlobsOk L P ds H D (D.encode L) e.globals :=
+theorem globs_of_uses (hC : Covers tb L P ds) {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t}
+    (hu : UsesOk tb L P ds H D e) (hw : ∀ x ∈ e.uses sendsC D, x.Covered L P H) :
+    GlobsOk tb L P ds H D (D.encode L) e.globals :=
   fun w hi => ⟨fun h hm => hu.2.2 h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩)),
     fun x hx => hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩)),
     fun _ hsub hin => Defs.encode_sound hC D w

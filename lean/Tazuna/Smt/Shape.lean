@@ -4,6 +4,8 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
+variable {tb : Nat}
+
 section
 variable (L : Layout) {r e : Ty}
 
@@ -241,9 +243,9 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
-theorem shapeT_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (hc : MachineCodes L P ds H m)
+theorem shapeT_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot tb L m) (hc : MachineCodes tb L P ds H m)
     (tbl : Term (L.sort m.table)) (records : Term (L.sort r)) {hrT : r.termCoded = true} {hkT : m.key.termCoded = true} :
-    Sound (fun _ => True) (shapeT L hrT m hkT tbl records) := by
+    Sound tb (fun _ => True) (shapeT L hrT m hkT tbl records) := by
   have hkey := avail_of_got h.key
   unfold shapeT
   refine sound_bind hc.instances fun ⟨ic, c1⟩ hin => ?_
@@ -255,16 +257,16 @@ theorem shapeT_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L 
   · simp only [inBagAt, bagHasT]
     refine sound_bind (p := fun _ => True) (sound_bind (sound_mapM _ fun ⟨f', xs', _⟩ _ => ?_) fun _ _ => trivial)
       fun _ _ => trivial
-    exact sound_bind (eqCode_sound hL _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) hkey)) fun _ _ => trivial
+    exact sound_bind (eqCode_sound hL _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) hkey) hkey.within) fun _ _ => trivial
   · simp only [inTableAt]
     refine sound_bind (sound_mapM _ fun ⟨g, key, entry⟩ _ => ?_) fun _ _ => trivial
     simp only [hitAt]
-    exact sound_bind (eqCode_sound hL _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) hkey)) fun _ _ => trivial
+    exact sound_bind (eqCode_sound hL _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) hkey) hkey.within) fun _ _ => trivial
 
 theorem shapesT_sound (hL : SortedLayout L) :
-    (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
+    (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot tb L m ∧ MachineCodes tb L P ds H m) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (records : Term (L.sort r)) → {hrT : r.termCoded = true} →
-    {hkT : ∀ m ∈ ms, m.key.termCoded = true} → Sound (fun _ => True) (shapesT L hrT ms hkT xs records)
+    {hkT : ∀ m ∈ ms, m.key.termCoded = true} → Sound tb (fun _ => True) (shapesT L hrT ms hkT xs records)
   | [], _, .nil, _, _, _ => trivial
   | m :: ms, h, .cons x xs, records, _, _ => by
     simp only [shapesT]

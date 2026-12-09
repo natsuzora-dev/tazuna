@@ -1,0 +1,165 @@
+import Tazuna.Ir.Ty
+
+namespace Tazuna.Ir
+
+namespace Ty
+
+mutual
+/-- Whether every declared type `t` names has its index within `n`. With `n` the type table's length, a line can name
+each of them. -/
+def within (n : Nat) : Ty → Bool
+  | .adt i ts vs => decide (i < n) && withins n ts && withinss n vs
+  | .list t | .bag t => within n t
+  | .tuple ts | .dsl _ ts => withins n ts
+  | .fn ps r => withins n ps && within n r
+  | .table k v => within n k && within n v
+  | .int | .str | .bool | .param _ | .point _ | .span | .id => true
+def withins (n : Nat) : List Ty → Bool
+  | [] => true
+  | t :: ts => within n t && withins n ts
+def withinss (n : Nat) : List (Alt Ty) → Bool
+  | [] => true
+  | ⟨_, fs⟩ :: vs => withinFields n fs && withinss n vs
+def withinFields (n : Nat) : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: fs => within n t && withinFields n fs
+end
+
+variable {n : Nat}
+
+@[simp] theorem withins_iff : {ts : List Ty} → withins n ts = true ↔ ∀ t ∈ ts, within n t = true
+  | [] => by simp [withins]
+  | t :: ts => by simp [withins, withins_iff]
+
+@[simp] theorem withinFields_iff : {fs : List (Field Ty)} → withinFields n fs = true ↔ ∀ f ∈ fs, within n f.ty = true
+  | [] => by simp [withinFields]
+  | ⟨_, t⟩ :: fs => by simp [withinFields, withinFields_iff]
+
+@[simp] theorem withinss_iff : {vs : List (Alt Ty)} → withinss n vs = true ↔ ∀ a ∈ vs, ∀ t ∈ a.tys, within n t = true
+  | [] => by simp [withinss]
+  | ⟨_, fs⟩ :: vs => by simp [withinss, withinss_iff, Alt.tys]
+
+@[simp] theorem within_adt {i : Nat} {ts : List Ty} {vs : List (Alt Ty)} :
+    within n (.adt i ts vs) = true ↔ i < n ∧ (∀ t ∈ ts, within n t = true) ∧ ∀ a ∈ vs, ∀ t ∈ a.tys, within n t = true := by
+  simp [within, and_assoc]
+
+@[simp] theorem within_tuple {ts : List Ty} : within n (.tuple ts) = true ↔ ∀ t ∈ ts, within n t = true := by
+  simp [within]
+
+@[simp] theorem within_dsl {k : Dsl} {ts : List Ty} : within n (.dsl k ts) = true ↔ ∀ t ∈ ts, within n t = true := by
+  simp [within]
+
+@[simp] theorem within_fn {ps : List Ty} {r : Ty} :
+    within n (.fn ps r) = true ↔ (∀ t ∈ ps, within n t = true) ∧ within n r = true := by
+  simp [within]
+
+@[simp] theorem within_list {t : Ty} : within n (.list t) = within n t := by simp [within]
+@[simp] theorem within_bag {t : Ty} : within n (.bag t) = within n t := by simp [within]
+
+@[simp] theorem within_table {k v : Ty} : within n (.table k v) = true ↔ within n k = true ∧ within n v = true := by
+  simp [within]
+
+@[simp] theorem within_int : within n .int = true := rfl
+@[simp] theorem within_str : within n .str = true := rfl
+@[simp] theorem within_bool : within n .bool = true := rfl
+@[simp] theorem within_param {k : Nat} : within n (.param k) = true := rfl
+@[simp] theorem within_point {u : TimeUnit} : within n (.point u) = true := rfl
+@[simp] theorem within_span : within n .span = true := rfl
+@[simp] theorem within_id : within n .id = true := rfl
+
+theorem within_get {vs : List (Alt Ty)} (h : ∀ a ∈ vs, ∀ t ∈ a.tys, within n t = true) (v : Fin vs.length) :
+    ∀ t ∈ (vs.get v).tys, within n t = true :=
+  h _ (List.get_mem _ _)
+
+mutual
+theorem within_inst {args : List Ty} (ha : ∀ a ∈ args, within n a = true) : (t : Ty) → within n t = true →
+    within n (inst args t) = true
+  | .int, _ | .str, _ | .bool, _ | .point _, _ | .span, _ | .id, _ => rfl
+  | .param k, _ => by
+    simp only [inst]
+    cases h : args[k]? with
+    | none => rfl
+    | some a => exact ha a (List.mem_of_getElem? h)
+  | .list t, h | .bag t, h => by simp only [inst, within] at h ⊢; exact within_inst ha t h
+  | .tuple ts, h | .dsl _ ts, h => by simp only [inst, within] at h ⊢; exact withins_inst ha ts h
+  | .fn ps r, h => by
+    simp only [inst, within, Bool.and_eq_true] at h ⊢
+    exact ⟨withins_inst ha ps h.1, within_inst ha r h.2⟩
+  | .adt i ts vs, h => by
+    simp only [inst, within, Bool.and_eq_true] at h ⊢
+    exact ⟨⟨h.1.1, withins_inst ha ts h.1.2⟩, withinss_inst ha vs h.2⟩
+  | .table k v, h => by
+    simp only [inst, within, Bool.and_eq_true] at h ⊢
+    exact ⟨within_inst ha k h.1, within_inst ha v h.2⟩
+theorem withins_inst {args : List Ty} (ha : ∀ a ∈ args, within n a = true) : (ts : List Ty) → withins n ts = true →
+    withins n (insts args ts) = true
+  | [], _ => rfl
+  | t :: ts, h => by
+    simp only [insts, withins, Bool.and_eq_true] at h ⊢
+    exact ⟨within_inst ha t h.1, withins_inst ha ts h.2⟩
+theorem withinss_inst {args : List Ty} (ha : ∀ a ∈ args, within n a = true) : (vs : List (Alt Ty)) →
+    withinss n vs = true → withinss n (instss args vs) = true
+  | [], _ => rfl
+  | ⟨_, fs⟩ :: vs, h => by
+    simp only [instss, withinss, Bool.and_eq_true] at h ⊢
+    exact ⟨withinFields_inst ha fs h.1, withinss_inst ha vs h.2⟩
+theorem withinFields_inst {args : List Ty} (ha : ∀ a ∈ args, within n a = true) : (fs : List (Field Ty)) →
+    withinFields n fs = true → withinFields n (instFields args fs) = true
+  | [], _ => rfl
+  | ⟨_, t⟩ :: fs, h => by
+    simp only [instFields, withinFields, Bool.and_eq_true] at h ⊢
+    exact ⟨within_inst ha t h.1, withinFields_inst ha fs h.2⟩
+end
+
+end Ty
+
+theorem Ty.within_result_args {n : Nat} {a e : Ty} (h : (Ty.result a e).within n = true) :
+    a.within n = true ∧ e.within n = true := by
+  simp only [Ty.result, Ty.within_adt] at h
+  exact ⟨h.2.1 a (by simp), h.2.1 e (by simp)⟩
+
+/-- Every prelude type's index is within a table that starts with the prelude. -/
+abbrev PreludeIn (n : Nat) : Prop := prelude.length ≤ n
+
+section
+variable {n : Nat} (hn : PreludeIn n)
+include hn
+
+theorem PreludeIn.lt {i : Nat} (hi : i < 18) : i < n := Nat.lt_of_lt_of_le hi hn
+
+theorem Ty.within_nil : Ty.nil.within n = true := by simp [Ty.nil, hn.lt (show 0 < 18 by decide)]
+
+theorem Ty.within_result {a e : Ty} : (Ty.result a e).within n = true ↔ a.within n = true ∧ e.within n = true := by
+  simp [Ty.result, hn.lt (show 1 < 18 by decide), Alt.tys]
+theorem Ty.within_option {a : Ty} : (Ty.option a).within n = a.within n := by
+  simp [Ty.within, Ty.withins, Ty.withinss, Ty.withinFields, Ty.option, hn.lt (show 2 < 18 by decide)]
+theorem Ty.within_origin {c : Ty} : (Ty.origin c).within n = c.within n := by
+  simp [Ty.within, Ty.withins, Ty.withinss, Ty.withinFields, Ty.origin, hn.lt (show 11 < 18 by decide)]
+theorem Ty.within_next {s : Ty} : (Ty.next s).within n = s.within n := by
+  simp [Ty.within, Ty.withins, Ty.withinss, Ty.withinFields, Ty.next, hn.lt (show 5 < 18 by decide)]
+theorem Ty.within_timer {s : Ty} : (Ty.timer s).within n = s.within n := by
+  simp [Ty.within, Ty.withins, Ty.withinss, Ty.withinFields, Ty.timer, hn.lt (show 6 < 18 by decide)]
+theorem Ty.within_applyContext {r : Ty} : (Ty.applyContext r).within n = r.within n := by
+  simp [Ty.within, Ty.withins, Ty.withinss, Ty.withinFields, Ty.applyContext, hn.lt (show 12 < 18 by decide)]
+theorem Ty.within_reactionContext {r : Ty} : (Ty.reactionContext r).within n = r.within n := by
+  simp [Ty.within, Ty.withins, Ty.withinss, Ty.withinFields, Ty.reactionContext, hn.lt (show 8 < 18 by decide)]
+theorem Ty.within_commandContext {r c i : Ty} : (Ty.commandContext r c i).within n = true ↔
+    r.within n = true ∧ c.within n = true ∧ i.within n = true := by
+  simp [Ty.commandContext, Ty.origin, hn.lt (show 4 < 18 by decide), hn.lt (show 11 < 18 by decide), Alt.tys]
+theorem Ty.within_queryContext {r c i : Ty} : (Ty.queryContext r c i).within n = true ↔
+    r.within n = true ∧ c.within n = true ∧ i.within n = true := by
+  simp [Ty.queryContext, Ty.origin, hn.lt (show 9 < 18 by decide), hn.lt (show 11 < 18 by decide), Alt.tys]
+theorem Ty.within_machineContext {r k s : Ty} : (Ty.machineContext r k s).within n = true ↔
+    r.within n = true ∧ k.within n = true ∧ s.within n = true := by
+  simp [Ty.machineContext, hn.lt (show 7 < 18 by decide), Alt.tys]
+theorem Ty.within_timerContext {r k s : Ty} : (Ty.timerContext r k s).within n = true ↔
+    r.within n = true ∧ k.within n = true ∧ s.within n = true := by
+  simp [Ty.timerContext, hn.lt (show 13 < 18 by decide), Alt.tys]
+theorem Ty.within_after {r c i : Ty} : (Ty.after r c i).within n = true ↔
+    r.within n = true ∧ c.within n = true ∧ i.within n = true := by
+  simp [Ty.after, Ty.commandContext, Ty.origin, hn.lt (show 17 < 18 by decide), hn.lt (show 4 < 18 by decide), hn.lt (show 11 < 18 by decide), Alt.tys]
+  exact fun h _ _ => h
+
+end
+
+end Tazuna.Ir

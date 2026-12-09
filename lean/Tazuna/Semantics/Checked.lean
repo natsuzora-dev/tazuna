@@ -1,6 +1,7 @@
 import Tazuna.Semantics.Reach
 import Tazuna.Semantics.Rules
 import Tazuna.Semantics.Rename
+import Tazuna.Semantics.TysWithin
 
 namespace Tazuna.Ir
 
@@ -111,6 +112,11 @@ structure CheckedSpec where
   checked : ∀ v ∈ spec.services, Checked program.defs.sites v
   handles : ∀ h ∈ program.defs.handles, h.Named spec
   self : ∀ R : ValRen, ∀ v ∈ spec.services, v.Self R
+  /-- Every type the program names is within its type table: a loader self-check (`Program.TysWithin`). -/
+  tys : program.TysWithin
+  /-- Every type each service's structure names is within the type table, as evaluation keeps `TysIn`
+  (`Program.tysIn`). -/
+  within : ∀ v ∈ spec.services, v.TysWithin program.types.length
 
 abbrev CheckedSpec.T (c : CheckedSpec) : List TypeDecl := c.program.types
 abbrev CheckedSpec.P (c : CheckedSpec) : List AnySite := c.program.defs.sites

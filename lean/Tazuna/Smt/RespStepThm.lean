@@ -5,6 +5,8 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
+variable {tb : Nat}
+
 section
 variable (L : Layout) {P : List AnySite} {v : ServiceV}
 
@@ -189,23 +191,23 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV} {n : Nat}
 
-theorem predT_sound {e : Ty} {f : Code L (Ty.fn [e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e)
-    (ev : Term (L.sort e)) {heT : e.termCoded = true} : Sound (fun _ => True) (predT heT f ev) :=
+theorem predT_sound {e : Ty} {f : Code L (Ty.fn [e] Ty.bool)} (hf : CodeOk tb L P ds H _ f) (he : Avail tb L e)
+    (ev : Term (L.sort e)) {heT : e.termCoded = true} : Sound tb (fun _ => True) (predT heT f ev) :=
   sound_bind (apply_sound hf ⟨ofSorted_ok (P := P) (ds := ds) (H := H) he, trivial⟩ avail_bool) fun _ _ => trivial
 
-theorem pred2T_sound {e : Ty} {f : Code L (Ty.fn [e, e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e)
-    {heT : e.termCoded = true} (tr ev : Term (L.sort e)) : Sound (fun _ => True) (pred2T heT f tr ev) :=
+theorem pred2T_sound {e : Ty} {f : Code L (Ty.fn [e, e] Ty.bool)} (hf : CodeOk tb L P ds H _ f) (he : Avail tb L e)
+    {heT : e.termCoded = true} (tr ev : Term (L.sort e)) : Sound tb (fun _ => True) (pred2T heT f tr ev) :=
   sound_bind (apply_sound hf ⟨ofSorted_ok (P := P) (ds := ds) (H := H) he, ofSorted_ok (P := P) (ds := ds) (H := H) he,
     trivial⟩ avail_bool) fun _ _ => trivial
 
-variable {pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)} (hp : ∀ ev, Sound (fun _ => True) (pred ev))
+variable {pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)} (hp : ∀ ev, Sound tb (fun _ => True) (pred ev))
 include hp
 
-theorem slotHitsT_sound : (S : List (Slot [L.sort v.event])) → Sound (fun _ => True) (slotHitsT pred S)
+theorem slotHitsT_sound : (S : List (Slot [L.sort v.event])) → Sound tb (fun _ => True) (slotHitsT pred S)
   | [] => trivial
   | (_, x, ()) :: S => sound_bind (hp x) fun _ _ => sound_bind (slotHitsT_sound S) fun _ _ => trivial
 
-theorem kindHitsT_sound {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L v shs k) : Sound (fun _ => True) (kindHitsT pred out) := by
+theorem kindHitsT_sound {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L v shs k) : Sound tb (fun _ => True) (kindHitsT pred out) := by
   unfold kindHitsT
   split
   · exact sound_bind (slotHitsT_sound hp _) fun _ _ => trivial
@@ -215,8 +217,8 @@ end
 
 theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
     {v : ServiceV} {n : Nat}
-    (hm : ∀ m ∈ v.machines, MachineGot L m ∧ MachineCodes L P ds H m) (mes : PerMachine (MachineEnv L) v.machines)
-    (S : SymState L v (shapes v)) : (inp : SymInput L v (shapes v) n) → Sound (fun _ => True) (kindTimelyT L mes S inp)
+    (hm : ∀ m ∈ v.machines, MachineGot tb L m ∧ MachineCodes tb L P ds H m) (mes : PerMachine (MachineEnv L) v.machines)
+    (S : SymState L v (shapes v)) : (inp : SymInput L v (shapes v) n) → Sound tb (fun _ => True) (kindTimelyT L mes S inp)
   | .clock _ _ => sound_bind (timersAll_sound _ hm mes _ _) fun _ _ => trivial
   | .command .. | .query .. | .answer .. | .unmatched .. | .event .. => trivial
 
@@ -934,9 +936,9 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
 
 theorem deadlineT_sound {O : Found L (Ty.option (.point .ms))} {fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
-    (hfd : CodeOk L P ds H _ fd) (hr : Avail L v.records) (he : Avail L v.event) (ho : Avail L (Ty.option (.point .ms)))
+    (hfd : CodeOk tb L P ds H _ fd) (hr : Avail tb L v.records) (he : Avail tb L v.event) (ho : Avail tb L (Ty.option (.point .ms)))
     (records : Term (L.sort v.records)) (tr : Term (L.sort v.event)) {tys : TermTys v} :
-    Sound (fun _ => True) (deadlineT L tys O fd records tr) :=
+    Sound tb (fun _ => True) (deadlineT L tys O fd records tr) :=
   sound_bind (apply_sound hfd ⟨ofSorted_ok (P := P) (ds := ds) (H := H) hr, ofSorted_ok (P := P) (ds := ds) (H := H) he,
     trivial⟩ ho) fun _ _ => trivial
 
@@ -945,12 +947,14 @@ end
 theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
     {resp : ResponseV v.records v.event} (hr : resp ∈ v.responses)
     (senv : ServiceEnv (Layout.ofService v bnd) c.P v (shapes v)) {n : Nat}
-    (inp : SymInput (Layout.ofService v bnd) v (shapes v) n) (a : StepAsk (Layout.ofService v bnd) v inp.stepKind) : Sound (fun _ => True) (respQuestions (Layout.ofService v bnd) senv resp inp a) := by
+    (inp : SymInput (Layout.ofService v bnd) v (shapes v) n) (a : StepAsk (Layout.ofService v bnd) v inp.stepKind) :
+    Sound c.T.length (fun _ => True) (respQuestions (Layout.ofService v bnd) senv resp inp a) := by
   have h := serviceGot_ofService (bnd := bnd) hv
   have chk := c.checked v hv
   have hev := avail_of_got h.event
   have hrec := avail_of_got h.records
-  have hopt : Avail (Layout.ofService v bnd) (Ty.option (.point .ms)) := avail_use v (by simp [useTys])
+  have hopt : Avail c.T.length (Layout.ofService v bnd) (Ty.option (.point .ms)) :=
+    avail_use v (useTys_within hv) (by simp [useTys])
   obtain ⟨-, -, -, -, ⟨hee, hep⟩, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hreach := chk.reach.responses resp hr
   have hroot := root_response hr

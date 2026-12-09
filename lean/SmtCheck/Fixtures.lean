@@ -26,7 +26,7 @@ def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (T
   let K := Layout.kindsOf v
   Layout.addTys (stepSlots v b (reachLits v ++ lits) (reachCaps v)) K ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter Ty.sortable)
 
-def siteTys {Γ : List Ty} {t : Ty} (s : DataSite Γ t) : List Ty := Γ ++ Tazuna.Smt.ExprAt.tys s.body
+def siteTys {Γ : List Ty} {t : Ty} (s : DataSite Γ t) : List Ty := Γ ++ Tazuna.Ir.ExprAt.tys s.body
 
 def recordsT : Ty := .table .int .int
 def qctxT : Ty := Ty.queryContext recordsT .str .int

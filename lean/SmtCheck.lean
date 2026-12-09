@@ -326,7 +326,7 @@ def bagsAndTables (n : Nat) : Ty → Nat
   | _ => n
 
 def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × Script) := do
-  let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) {} (Tazuna.Smt.ExprAt.tys e)
+  let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) {} (Tazuna.Ir.ExprAt.tys e)
   match encode L (G := []) () e (), L.sort? t, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
     let some term := Code.sorted? t code | throw "no term"

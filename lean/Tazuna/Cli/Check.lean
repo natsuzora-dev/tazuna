@@ -140,9 +140,10 @@ where
     (v.subscriptions.get i).source.get ((c.checked v hv).sourced _ (List.get_mem _ _))
 
 /-- No gap of a checked service is a layout gap: the layout of `Layout.ofService` holds every type its encodings look
-up (`stepAsk_ofService` and the other `_ofService` theorems), so each gap is a construct the encoding has no terms for. -/
+up (`stepAsk_ofService` and the other `_ofService` theorems), so each gap is a construct the encoding has no terms for;
+and its types are within the type table, as each is built from the service's and its functions' types. -/
 theorem gapsAt_reported (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV v.records) :
-    ∀ p ∈ gapsAt c hv b, p.2.isLayout = false := by
+    ∀ p ∈ gapsAt c hv b, p.2.isLayout = false ∧ p.2.within c.T.length = true := by
   intro p hp
   simp only [gapsAt, gaps, List.mem_append, List.mem_flatMap] at hp
   rcases hp with ⟨inp, hinp, hk⟩ | hr
@@ -166,16 +167,34 @@ theorem gapsAt_reported (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.serv
       rw [he] at h
       exact h q hq
 
+theorem EncodeGap.reported_within {tb : Nat} {r : EncodeGap} (h : r.isLayout = false ∧ r.within tb = true) :
+    (r.reported h.1).within tb = true := by
+  cases r with
+  | unencodable l => exact h.2
+  | layout _ => simp [EncodeGap.isLayout] at h
+
+/-- Every declared type index of the service's layout is within the type table. -/
+theorem declared_within (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) {b : BoundsV v.records}
+    (hb : ∀ x ∈ b.except, x.of.Reach c.P) : ∀ j ∈ (Layout.ofService v b).declared, j < c.T.length := by
+  intro j hj
+  obtain ⟨⟨t, n⟩, ht, hj⟩ := List.mem_filterMap.1 hj
+  have hw := layout_within hv hb _ ht
+  cases t <;> simp only [Option.some.injEq, reduceCtorEq] at hj
+  subst hj
+  exact (Ty.within_adt.1 hw).1
+
 /-- check's lines for the gaps of each service at its scope's bounds, one per kind and text, at the first place that
 has it. -/
-def gapLines (c : CheckedSpec) (context : String) (bounds : ∀ v ∈ c.spec.services, BoundsV v.records) :
-    List AnyLine :=
+def gapLines (c : CheckedSpec) (context : String) (bounds : ∀ v ∈ c.spec.services, BoundsV v.records)
+    (hb : ∀ v (hv : v ∈ c.spec.services), ∀ x ∈ (bounds v hv).except, x.of.Reach c.P) : List AnyLine :=
   let lines : List (AnyLine × String) := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
     (gapsAt c hv (bounds v hv)).attach.map fun ⟨(at_, r), hp⟩ =>
-      let l := r.reported (gapsAt_reported c hv (bounds v hv) _ hp)
-      match l.text (typeName c.T (Layout.ofService v (bounds v hv)).declared) with
-      | some gap => (l.kind.line s!"{context}{v.name}: {gapPlace c hv at_}: {gap}", gap)
-      | none => (⟨_, LineOf.internalEngine "a gap names a type index past the type table"⟩, "")
+      have hr := gapsAt_reported c hv (bounds v hv) _ hp
+      let l := r.reported hr.1
+      let gap := (l.text (typeName c.T (Layout.ofService v (bounds v hv)).declared)).get
+        (Unencodable.text_isSome (fun _ hi => typeName_isSome (declared_within c hv (hb v hv)) hi)
+          (EncodeGap.reported_within hr))
+      (l.kind.line s!"{context}{v.name}: {gapPlace c hv at_}: {gap}", gap)
   (lines.eraseDupsBy fun a b => a.1.1.name == b.1.1.name && a.2 == b.2).map (·.1)
 
 theorem gapsAt_nil (c : CheckedSpec) (bounds : ∀ v ∈ c.spec.services, BoundsV v.records)
@@ -184,6 +203,17 @@ theorem gapsAt_nil (c : CheckedSpec) (bounds : ∀ v ∈ c.spec.services, Bounds
   have := List.all_eq_true.1 h ⟨v, hv⟩ (List.mem_attach _ _)
   simpa using this
 
+theorem boundsFor_reach {P : List AnySite} {sc : ScopeV} {v : ServiceV} (h : ∀ x ∈ sc.except, x.of.Reach P) :
+    ∀ x ∈ sc.boundsFor v, x.of.Reach P := by
+  obtain ⟨_, records, _, except, _, _, _, _, _, _⟩ := sc
+  unfold ScopeV.boundsFor
+  split
+  · rename_i hr _
+    simp only at hr
+    subst hr
+    exact h
+  · intro x hx; cases hx
+
 /-- The lines check prints when it refuses an IR, in order. -/
 abbrev Refusal := List AnyLine
 
@@ -191,8 +221,9 @@ private def engineBug (message : String) : Refusal := [⟨_, LineOf.internalEngi
 
 private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
     (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
-    (hself : ∀ R, ∀ v ∈ s.services, v.Self R) :
-    Except Refusal { c : Ir.CheckedSpec // c.spec = s ∧ modelFindings = [] } :=
+    (hself : ∀ R, ∀ v ∈ s.services, v.Self R)
+    (hwithin : p.TysWithin → ∀ v ∈ s.services, v.TysWithin p.types.length) :
+    Except Refusal { c : Ir.CheckedSpec // c.spec = s ∧ c.P = p.defs.sites ∧ modelFindings = [] } :=
   let context := model.elim "" (s!"model {·}(): ")
   let report (findings : List Ir.Finding) : Refusal :=
     findings.map fun
@@ -204,6 +235,7 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
           | some n, at_ => s!"model {n}(): {at_}"
         ⟨_, LineOf.minimum place r.name r.value r.least⟩
   if hP : Ir.SitesUnique p.defs.sites then
+  if htw : p.tysWithin = true then
     let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
       (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ s.ownerRules p.types (p.defs.placed ownersC p.names)
     match h : Ir.SpecV.illegal p.types s (p.defs.placed handlesC p.names) p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
@@ -215,12 +247,15 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
             fun x hx => by
               have hx : x ∈ (p.defs.placed handlesC p.names).map (·.2) := by rw [Defs.placed_snd]; exact hx
               obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-              exact Ir.handles_ok h y hy, hself⟩, rfl, rfl⟩
+              exact Ir.handles_ok h y hy, hself, Ir.Program.tysWithin_of htw,
+            hwithin (Ir.Program.tysWithin_of htw)⟩, rfl, rfl, rfl⟩
         else
           .error (engineBug "loading gave a wire type a type variable, a variant without a key per field, or no canonical order")
       else
         .error (engineBug "loading gave a state, event, caller or pending entry type a type variable")
     | findings, names, models => .error (report (findings ++ names ++ models))
+  else
+    .error (engineBug "loading named a declared type past the type table")
   else
     .error (engineBug "loading named two kept functions by one site")
 
@@ -230,7 +265,8 @@ private def specOf (j : Trace.Wire) : Except Refusal Ir.CheckedSpec :=
   | .ok p =>
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
     (checkedOf p (p.eval ()).canon [] none (reach_canon hreach)
-      (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)).map (·.1)
+      (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)
+      fun ht => Ir.SpecV.tysWithin_canon (Ir.Program.tysIn p ht.args () trivial)).map (·.1)
 
 /-- A model function and the spec, with each encoding prove and search build. -/
 structure ModelParts where
@@ -256,8 +292,9 @@ def checkModel (j : Trace.Wire) (name : String) : Except Refusal ModelParts := d
     let m : Ir.ModelV := (p.eval ()).2.1
     have hs : Ir.Reach p.defs.sites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
     let s := (p.eval ()).1.canon
-    let ⟨c, hc, hm⟩ ← checkedOf p s (m.illegal s) (some name) (reach_canon hs)
+    let ⟨c, hc, hP, hm⟩ ← checkedOf p s (m.illegal s) (some name) (reach_canon hs)
       (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)
+      fun ht => Ir.SpecV.tysWithin_canon (Ir.Program.tysIn p ht.args () trivial).1
     have hscope := Ir.ModelV.scopeOf_isSome hm
     let scope : ∀ v ∈ c.spec.services, ScopeV := fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv))
     let bounds : ∀ v ∈ c.spec.services, BoundsV v.records := fun v hv => (scope v hv).boundsOf v
@@ -272,7 +309,10 @@ def checkModel (j : Trace.Wire) (name : String) : Except Refusal ModelParts := d
           else some ⟨_, LineOf.illegal .bounds (by decide)
             s!"model {name}(): {v.name}: the initial state is past the written bounds"⟩)
     else
-      throw (gapLines c s!"model {name}(): " bounds)
+      have hmr : ∀ sc ∈ m.scopes, ∀ x ∈ sc.except, x.of.Reach c.P :=
+        hP ▸ (Ir.Program.reach p () trivial).2.1
+      throw (gapLines c s!"model {name}(): " bounds fun v hv => boundsFor_reach
+        (hmr _ (List.mem_of_find?_eq_some (Option.get_mem (hscope v (hc ▸ hv))))))
 
 /-- A model function that check passed. -/
 structure CheckedModel extends ModelParts where

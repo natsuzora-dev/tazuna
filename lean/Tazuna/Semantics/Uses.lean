@@ -653,4 +653,65 @@ def ServiceV.sentHandles (v : ServiceV) : List HandleSite :=
     let hs := r.2.uses handlesC
     (rootSends r).flatMap (·.handlesIn hs)
 
+section
+variable {G : List Ty} {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
+
+abbrev tysV : Visit G Ty where
+  own {_ t} e := t :: match e with
+    | @ExprAt.case _ _ _ u _ _ _ _ _ => [u]
+    | _ => []
+
+abbrev ExprAt.tys (e : Expr G Γ t) : List Ty := e.collect tysV
+abbrev ExprsAt.tys (es : Exprs G Γ ts) : List Ty := es.collect tysV
+
+end
+
+section
+variable {G : List Ty}
+
+mutual
+def ExprAt.tysFast {Γ : List Ty} {t : Ty} : Expr G Γ t → List Ty
+  | .ctor _ es => t :: ExprsAt.tysFast es
+  | .field _ _ _ e => t :: ExprAt.tysFast e
+  | .index e _ => t :: ExprAt.tysFast e
+  | .update e p => t :: ExprAt.tysFast e ++ PatchAt.tysFast p
+  | .call f args => t :: ExprAt.tysFast f ++ ExprsAt.tysFast args
+  | .lam body => t :: ExprAt.tysFast body
+  | .let_ e body => t :: ExprAt.tysFast e ++ ExprAt.tysFast body
+  | @ExprAt.case _ _ _ u _ _ e cs _ => t :: u :: ExprAt.tysFast e ++ ClausesAt.tysFast cs
+  | .list items => t :: ItemsAt.tysFast items
+  | .tuple es => t :: ExprsAt.tysFast es
+  | .bin _ l r => t :: ExprAt.tysFast l ++ ExprAt.tysFast r
+  | .not e | .neg e => t :: ExprAt.tysFast e
+  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => t :: ExprsAt.tysFast env ++ ExprAt.tysFast body
+  | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => [t]
+def ExprsAt.tysFast {Γ ts : List Ty} : Exprs G Γ ts → List Ty
+  | .nil => []
+  | .cons e es => ExprAt.tysFast e ++ ExprsAt.tysFast es
+def ItemsAt.tysFast {Γ : List Ty} {t : Ty} : Items G Γ t → List Ty
+  | .nil => []
+  | .cons e es => ExprAt.tysFast e ++ ItemsAt.tysFast es
+def PatchAt.tysFast {Γ ts : List Ty} : Patch G Γ ts → List Ty
+  | .nil => []
+  | .keep rest => PatchAt.tysFast rest
+  | .set e rest => ExprAt.tysFast e ++ PatchAt.tysFast rest
+def ClausesAt.tysFast {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Ty
+  | .nil => []
+  | .cons _ body rest => ExprAt.tysFast body ++ ClausesAt.tysFast rest
+  | .guarded _ g body rest => ExprAt.tysFast g ++ ExprAt.tysFast body ++ ClausesAt.tysFast rest
+end
+
+@[csimp] theorem ExprAt.tys_eq_tysFast : @ExprAt.tys = @ExprAt.tysFast := by
+  funext G Γ t e; revert Γ t e
+  apply ExprAt.rec (motive_1 := fun _ _ e => ExprAt.tys e = ExprAt.tysFast e)
+    (motive_2 := fun _ _ es => ExprsAt.tys es = ExprsAt.tysFast es)
+    (motive_3 := fun _ _ es => ItemsAt.collect tysV es = ItemsAt.tysFast es)
+    (motive_4 := fun _ _ p => PatchAt.collect tysV p = PatchAt.tysFast p)
+    (motive_5 := fun _ _ _ _ _ cs => ClausesAt.collect tysV cs = ClausesAt.tysFast cs)
+  all_goals walk_eq ExprAt.tysFast ExprsAt.tysFast ItemsAt.tysFast PatchAt.tysFast ClausesAt.tysFast
+
+end
+
+def tysC : Collect Ty := fun _ e => ExprAt.tys e
+
 end Tazuna.Ir
