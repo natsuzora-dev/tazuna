@@ -183,7 +183,6 @@ structure ServiceItems (c : CheckedSpec) (sv : CheckedService c) where
   /-- The lines on the initial state: each service invariant whose initial line `--only` keeps, with the state and the
   rules it breaks where the initial state breaks it. -/
   initial : List (String × Option (CanonicalWire × List String))
-  bare : Bool
   initHolds : Bool
   firing : List Assumed
   o : Only
@@ -351,7 +350,6 @@ def showsOf (sv : CheckedService c) (o : Only) (behaviors : List BehaviorTarget)
 
 def serviceItems (sv : CheckedService c) (o : Only) : ServiceItems c sv :=
   let v := sv.v
-  let L := sv.L
   let rules := ruleNamesOf v
   let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets v rules)
   let kinds := kindsOf c sv
@@ -377,9 +375,6 @@ def serviceItems (sv : CheckedService c) (o : Only) : ServiceItems c sv :=
     | _ => none
   { others, initial, o, asked
     faults := fun _ hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem (List.mem_append_left _ hg)))
-    bare := L.types.all fun (t, _) => match t with
-      | .table .. | .bag _ | .list _ => false
-      | _ => true
     initHolds := (Step.invariants s0).isEmpty
     firing := v.timerAssumptions }
 end
@@ -2096,17 +2091,6 @@ def readService (solver : Solver) (inputs : List String) (si : Nat) {c : Checked
       pure (Kept.of hi sr)) <$> kinds <*> resps <*> behaviors
   else pure (.ok (Kept.skip (by simpa using hi)))
 
-/-- The first step, by its place, whose bound question or a response's bound question has a model. -/
-def ServiceRead.leftAt {c : CheckedSpec} {sv : CheckedService c} {o : Only} (sr : ServiceRead sv o) :
-    Option InputStep :=
-  let left := sr.kinds.filterMap (fun kr =>
-      if kr.cells.any fun p => kr.bound? p matches some (.model _) then some (kr.index, kr.step) else none) ++
-    sr.resps.flatMap fun rk => rk.asks.filterMap fun rr =>
-      if Kept.get? rr.cell matches some (.model _, _) then some (rr.index, rr.step) else none
-  (left.foldl (fun acc x => match acc with
-    | some y => if x.1 < y.1 then some x else some y
-    | none => some x) none).map (·.2)
-
 def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
   let cm := r.cm
   let opts := r.opts
@@ -2145,11 +2129,6 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
     match rd with
     | .ok rd => read := read.push ⟨scope, rd⟩
     | .error m => return ← stop m
-  for ⟨⟨sv, sc⟩, rd⟩ in read do
-    if sc.bare then
-      if let some sr := Kept.get? rd then
-        if let some at_ := sr.leftAt then
-          return ← stop s!"service {sv.v.name}, {at_.text}: a step left the bounds of a layout with no collection"
   let judged := read.toList.map fun ⟨⟨sv, sc⟩, rd⟩ => judgeService r.rm sv sc rd
   for j in judged do
     for l in j.lines do emit l.2.2.1
