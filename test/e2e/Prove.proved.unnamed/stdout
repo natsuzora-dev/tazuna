@@ -1,0 +1,16 @@
+{"kind":"Prove.notViolated","only":"counter/violated/invariant not+negative/initial","service":"counter","target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"name":"add","tag":"command"},"kind":"Prove.proved","only":"counter/violated/invariant not+negative/command add","service":"counter","target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"name":"add","tag":"command"},"kind":"Prove.proved","only":"counter/violated/cascade bound/command add","service":"counter","target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"name":"add","tag":"command"},"kind":"Prove.proved","only":"counter/violated/effect add accepted/command add","service":"counter","target":{"request":"add","tag":"effect"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"tag":"clock"},"kind":"Prove.proved","only":"counter/violated/invariant not+negative/clock","service":"counter","target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"tag":"clock"},"kind":"Prove.proved","only":"counter/violated/cascade bound/clock","service":"counter","target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"inputKind":{"tag":"clock"},"kind":"Prove.proved","only":"counter/violated/effect add accepted/clock","service":"counter","target":{"request":"add","tag":"effect"}}
+{"kind":"Prove.notUnreachable","only":"counter/add accepted","service":"counter","target":{"command":"add","tag":"accepted"}}
+{"kind":"Prove.notUnreachable","only":"counter/add invalid positive","service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"}}
+{"kind":"Prove.notUnreachable","only":"counter/event Added","service":"counter","target":{"tag":"event","variant":"Added"}}
+{"kind":"Target.final","only":"counter/add accepted","service":"counter","target":{"command":"add","tag":"accepted"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"counter/add invalid positive","service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"},"verdict":"Prove.notUnreachable"}
+{"kind":"Target.final","only":"counter/event Added","service":"counter","target":{"tag":"event","variant":"Added"},"verdict":"Prove.notUnreachable"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/invariant not+negative","service":"counter","target":{"rule":"not negative","tag":"invariant"},"verdict":"Prove.proved"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/cascade bound","service":"counter","target":{"tag":"cascade"},"verdict":"Prove.proved"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/effect add accepted","service":"counter","target":{"request":"add","tag":"effect"},"verdict":"Prove.proved"}
