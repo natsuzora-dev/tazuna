@@ -61,7 +61,6 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
       simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not, holds_allT_rules, hl]
       exact .inr (by simp)
     · cases h
-  | .missing _, h => by simp [OwnKindOut.fault?] at h
 
 theorem kind_breaks_ne {shs : List (PendingShape v.event)} {k : OwnKindOut L v shs} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
   refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, Holds, Term.denote, Val.toBool] at h

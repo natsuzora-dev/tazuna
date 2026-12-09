@@ -395,7 +395,6 @@ def OwnOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclared
   match ownShape v P key with
   | some (.command x _ Γ site _) => CommandOk L P ds H v x ∧ Got L (.tuple Γ) ∧ SiteCodeOk L P ds H site.any
   | some (.query x _ Γ site _) => QueryOk L P ds H v x ∧ Got L (.tuple Γ) ∧ SiteCodeOk L P ds H site.any
-  | some (.unreached _) => True
   | none => False
 
 structure ServiceGot (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
@@ -544,7 +543,6 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
   rw [hsh] at ho
   refine sound_bind_ok rfl ?_
   cases sh with
-  | unreached _ => trivial
   | command x hm Γ site _ =>
     obtain ⟨hx, hg, hs⟩ := ho
     refine sound_bind (commandCode_sound hx) fun _ ⟨h1, h2, h3⟩ => ?_
@@ -570,7 +568,6 @@ theorem ownCodesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P 
   rw [hsh] at ho
   refine sound_bind_ok rfl ?_
   cases sh with
-  | unreached _ => trivial
   | command x _ Γ site _ => exact sound_bind (commandCode_sound ho.1) fun _ _ => trivial
   | query x _ Γ site _ => exact sound_bind (queryCode_sound ho.1) fun _ _ => trivial
 
@@ -1261,8 +1258,10 @@ theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) {Γ : Lis
     exact hfin hs' rfl
   · cases hk
 
-theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (P : List AnySite) :
-    ownShape v P key ≠ none := by
+/-- A layout key of the service is shaped: the own command or query it names exists, and its answer's site is one of
+the spec's, as the key comes from a root function's site. -/
+theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (hev : (Ty.same key.event v.event).isSome = true) :
+    ownShape v c.P key ≠ none := by
   have chk := c.checked v hv
   simp only [Layout.kindsOf] at hk
   rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
@@ -1270,27 +1269,42 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (P :
   obtain ⟨w, hw, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, hh, hk⟩ := List.mem_flatMap.1 hk
   have hl := (chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)).1
+  have hsub : ∀ s ∈ w.sitesIn (r.2.uses sitesC), s ∈ c.P := fun s hs => rootFuns_sub hv r hr _ (sitesIn_sub hs)
   unfold ownKeys at hk
   split at hk
   · rename_i n _ e cc i j
-    obtain ⟨s', -, rfl⟩ := List.mem_map.1 hk
+    obtain ⟨s', hs', rfl⟩ := List.mem_map.1 hk
+    simp only [OwnKey.event] at hev
+    have he := eq_of_same hev
+    subst he
     simp only [ServiceV.lists, Bool.and_eq_true] at hl
     obtain ⟨⟨hc⟩, ec⟩ := Option.isSome_iff_exists.1 hl.1
     obtain ⟨x0, hx0, hp⟩ := List.any_eq_true.1 hl.2
     obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownCommand_isSome ⟨x0, hx0, HandleSite.names_command.1 hp⟩)
     unfold ownShape
     simp only [ec, ex]
-    split <;> simp
+    obtain ⟨-, -, hj⟩ := hx
+    subst hj
+    split
+    · simp
+    · rename_i hn; exact absurd hn (siteFor_of_mem (sitesOf_mono hsub hs'))
   · rename_i n _ cc i o
     obtain ⟨e, -, hk⟩ := List.mem_flatMap.1 hk
-    obtain ⟨s', -, rfl⟩ := List.mem_map.1 hk
+    obtain ⟨s', hs', rfl⟩ := List.mem_map.1 hk
+    simp only [OwnKey.event] at hev
+    have he := eq_of_same hev
+    subst he
     simp only [ServiceV.lists, Bool.and_eq_true] at hl
     obtain ⟨⟨hc⟩, ec⟩ := Option.isSome_iff_exists.1 hl.1
     obtain ⟨x0, hx0, hp⟩ := List.any_eq_true.1 hl.2
     obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownQuery_isSome ⟨x0, hx0, HandleSite.names_query.1 hp⟩)
     unfold ownShape
     simp only [ec, ex]
-    split <;> simp
+    obtain ⟨-, -, ho⟩ := hx
+    subst ho
+    split
+    · simp
+    · rename_i hn; exact absurd hn (siteFor_of_mem (sitesOf_mono hsub hs'))
   · cases hk
 
 theorem ownKey_rejection {e : Ty} {n : String} {cc i j : Ty} {a : SiteKey}
@@ -1365,9 +1379,8 @@ theorem ownOk_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService v bnd).ow
     simp only [OwnKey.fields, Ty.sorteds, Bool.and_eq_true] at hf
     exact ⟨queryOk_ofService hv hx, got_of_avail (avail_use v (hu _ (by simp [OwnKey.stepTys]))) (by simpa [Ty.sorted] using hf.2.1),
       DataSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
-  · trivial
   · rename_i hsh
-    exact ownShape_some hv hkK _ hsh
+    exact ownShape_some hv hkK (List.mem_filter.1 hk).2 hsh
 
 omit hv in
 theorem shapes_root {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :

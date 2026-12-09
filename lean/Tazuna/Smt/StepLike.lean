@@ -346,7 +346,6 @@ theorem fwd_encodeOwnKind (P : List AnySite) (shs : List (PendingShape v.event))
   unfold encodeOwnKind
   refine fwd_bind_same fun sh => ?_
   cases sh with
-  | unreached _ => exact fwd_ok trivial
   | command x hx Γ site htys =>
     refine fwd_bind_eq fun ⟨_, _⟩ hcc => fwd_bind_same fun _ => ?_
     exact fwd_bind (fwd_encodeOwnCommand shs senv x hx (commandCode_like hcc) _ _ site

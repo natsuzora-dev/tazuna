@@ -344,7 +344,6 @@ theorem ownCodesT_exact {key : OwnKey} {t : Term .bool} (h : ownCodesT L P v key
   obtain ⟨sh, hsh, h⟩ := bind_ok.1 h
   rw [need_ok.1 hsh]
   cases sh with
-  | unreached _ => cases pure_ok.1 h; exact iff_of_true holds_tt trivial
   | command x Γ site =>
     obtain ⟨⟨cc, cx⟩, hcc, h⟩ := bind_ok.1 h
     cases pure_ok.1 h

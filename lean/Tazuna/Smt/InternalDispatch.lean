@@ -22,7 +22,6 @@ inductive OwnShape (v : ServiceV) (key : OwnKey) where
       (htys : key.stepTys = [Ty.nil, Ty.result Ty.nil x.rejection, .tuple Γ])
   | query (x : QueryV v.records v.caller) (hx : x ∈ v.queries) (Γ : List Ty)
       (site : DataSite Γ (Ty.fn [x.output] (.list v.event))) (htys : key.stepTys = [.tuple Γ])
-  | unreached (name : String)
 
 def ownShape (v : ServiceV) (P : List AnySite) : (key : OwnKey) → Option (OwnShape v key)
   | .command _ name c i j a =>
@@ -30,31 +29,29 @@ def ownShape (v : ServiceV) (P : List AnySite) : (key : OwnKey) → Option (OwnS
     | some _, some ⟨x, hx, _, hj⟩ =>
       match hs : siteFor P (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)) a with
       | some ⟨Γ, s⟩ => some (.command x hx Γ s (by simp only [OwnKey.stepTys, hj, (siteFor_spec hs).2.2]))
-      | none => some (.unreached name)
+      | none => none
     | _, _ => none
   | .query _ name c i o a =>
     match Ty.same c v.caller, Step.ownQuery (v := v) name i o with
     | some _, some ⟨x, hx, _⟩ =>
       match hs : siteFor P (Ty.fn [x.output] (.list v.event)) a with
       | some ⟨Γ, s⟩ => some (.query x hx Γ s (by simp only [OwnKey.stepTys, (siteFor_spec hs).2.2]))
-      | none => some (.unreached name)
+      | none => none
     | _, _ => none
 
 def ownCodesFit {v : ServiceV} {key : OwnKey} (S : Ty → Nat) : Option (OwnShape v key) → Prop
   | some (.command x _ _ _ _) => RuleV.fits S x.accepts ∧ (x.decide.fits S).1 ∧ RuleV.fits S x.ensures
   | some (.query x _ _ _ _) => RuleV.fits S x.accepts ∧ (x.resolve.fits S).1
-  | some (.unreached _) | none => True
+  | none => True
 
 def ownCodesT (L : Layout) (P : List AnySite) (v : ServiceV) (key : OwnKey) : Except EncodeGap (Term .bool) := do
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
-  | .unreached _ => pure tt
   | .command x _ _ _ _ => pure (← CommandCode.of L x).2
   | .query x _ _ _ _ => pure (← QueryCode.of L x).2
 
 inductive OwnKindOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   | command (name : String) {rej : Ty} (o : OwnCommandOut L v shs rej)
   | query (name : String) (o : OwnQueryOut L v shs)
-  | missing (name : String)
 
 def OwnKindOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : Model) : OwnKindOut L v shs → Option Fault
   | .command name o =>
@@ -68,7 +65,6 @@ def OwnKindOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.ev
     match brokenIn M o.rules with
     | n :: ns => some (.invalidEffect name (n :: ns))
     | [] => none
-  | .missing _ => none
 
 structure StepTerms (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   fault : Term .bool
@@ -100,7 +96,6 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (eff : Term (.dt senv.dE)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines)
     (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep L v shs)) := do
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
-  | .unreached name => pure ⟨⟨.missing name, ⟨.bool false, ⟨records, xs, n, [], [], q, []⟩, fresh⟩⟩, tt⟩
   | .command x hx Γ site htys =>
     let (cc, _) ← CommandCode.of L x
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
@@ -159,15 +154,15 @@ def ownQueryFits (S : Ty → Nat) (s : State v) (x : QueryV v.records v.caller)
       x.resolve.appFits S (ctx, ()) ∧ (oa.fits S).1 ∧ oa.appFits S ⟨x.resolve.fn (ctx, ()), ()⟩ ∧
         eventsFit S s (oa.fn ⟨x.resolve.fn (ctx, ()), ()⟩))
 
-def ownFits (S : Ty → Nat) (s : State v) : OwnEffectV v.event → Prop
-  | .command name c i j value onAnswer =>
-    match Ty.same c v.caller, Step.ownCommand (v := v) name i j with
-    | some _, some ⟨x, _, hi, hj⟩ => ownCommandFits S s x (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
-    | _, _ => True
-  | .query name c i o value onAnswer =>
-    match Ty.same c v.caller, Step.ownQuery (v := v) name i o with
-    | some _, some ⟨x, _, hi, ho⟩ => ownQueryFits S s x (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
-    | _, _ => True
+/-- What an own effect's run reads fits the layout's bounds: the command or query it runs, as `Step.runOwn` reads it
+off the effect's `OwnOk`. -/
+def ownFits (S : Ty → Nat) (s : State v) : OwnSend v → Prop
+  | ⟨.command name _ i j value onAnswer, h⟩ =>
+    match (Step.ownCommand (v := v) name i j).get h.2.1 with
+    | ⟨x, _, hi, hj⟩ => ownCommandFits S s x (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
+  | ⟨.query name _ i o value onAnswer, h⟩ =>
+    match (Step.ownQuery (v := v) name i o).get h.2.1 with
+    | ⟨x, _, hi, ho⟩ => ownQueryFits S s x (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
 
 end
 
@@ -181,6 +176,13 @@ theorem siteFor_reach {P : List AnySite} {t : Ty} {k : SiteKey} {f : Fun t} (hP 
   simp only [siteMatch] at this
   simp only [hs, beq_self_eq_true, Bool.true_and] at this
   exact this (hΓ ▸ Ty_sames_self _)
+
+theorem siteFor_of_mem {P : List AnySite} {t : Ty} {s : (Γ : List Ty) × DataSite Γ t} (h : s ∈ sitesOf P t) :
+    siteFor P t ⟨s.2.site, s.1⟩ ≠ none := by
+  intro hn
+  have := List.find?_eq_none.1 hn _ h
+  simp only [siteMatch, beq_self_eq_true, Bool.true_and, Ty_sames_self] at this
+  exact this trivial
 
 theorem fault_command {shs : List (PendingShape v.event)} (name : String) {rej : Ty} (o : OwnCommandOut L v shs rej)
     (hc : o.callerOk.denote M = .bool true) :
@@ -215,7 +217,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (henc : encodeOwnKind L P v shs senv (L.effectsOf v.event).length apply records now fresh n q eff xs j key hk =
       .ok ⟨⟨ko, st⟩, c⟩)
     (hfit : ownCodesFit L.count (ownShape v P key)) :
-    (Holds M c ↔ ownFits L.count a.state x.1) ∧
+    (Holds M c ↔ ownFits L.count a.state x) ∧
     (Holds M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
       match ko.fault? M with
       | some f => Step.runOwn a x = .error f
@@ -559,7 +561,7 @@ theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {o : OwnStepOut L v shs} {cond : Term .bool}
     (henc : encodeOwnStep L P live v shs senv apply records now fresh n q eff xs = .ok ⟨o, cond⟩)
     (hfit : ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) :
-    (Holds M cond ↔ ownFits L.count a.state x.1) ∧
+    (Holds M cond ↔ ownFits L.count a.state x) ∧
     (Holds M cond → o.terms.fault.denote M = .bool (o.fault? M).isSome ∧
     match o.fault? M with
     | some f => Step.runOwn a x = .error f
