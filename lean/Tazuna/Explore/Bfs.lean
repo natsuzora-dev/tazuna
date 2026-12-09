@@ -5,6 +5,7 @@ import Tazuna.Explore.Times
 import Tazuna.Ir.Literal
 import Tazuna.Semantics.InputKind
 import Tazuna.Semantics.Response
+import Tazuna.Trace.Run
 
 namespace Tazuna.Explore
 
@@ -348,9 +349,15 @@ def judgesUnmet (sc : Tries) (v : ServiceV) : Bool := (timeUses v).isEmpty && (u
 
 def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection
 
+/-- Whether a trace can name every id in `ids` at the node: named ids, and fresh ids an earlier line showed. -/
+def Node.names (n : Node v) (ids : List IdV) : Bool := ids.all fun i => IdV.isNamed i || n.shown.contains i
+
+/-- The clock lines explore tries at `t`: the bare one, and one per due timer whose key a trace can name, as a timer
+line names its key and replay finds no id no earlier line showed. -/
 def clockLines (n : Node v) (t : Int) : List (Input v) :=
   .clock t none :: (List.finRange v.machines.length).flatMap fun j =>
-    ((n.state.machines.get j).filter (dueAt n.state.records t)).map fun i => .clock t (some ⟨j, i.key⟩)
+    (((n.state.machines.get j).filter (dueAt n.state.records t)).filter fun i => n.names (Ir.idsOf _ i.key)).map
+      fun i => .clock t (some ⟨j, i.key⟩)
 
 def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   let s := n.state
@@ -389,16 +396,19 @@ def watchNext (n : Node v) (r : Result v) : List Nat × List (List (v.event.den0
   let steps := (v.responses.zip n.watch).map fun (resp, trs) => watchStep resp r.moment trs
   ((steps.zipIdx.filter (·.1.1)).map (·.2), steps.map (·.2))
 
-def shownNext (n : Node v) (r : Result v) : List IdV :=
-  sortIds ((n.shown ++ (r.shownIds).filter (!IdV.isNamed ·)).filter (stateLeaves idLeaf r.state).contains)
+/-- The fresh ids the trace has shown and the state still holds after the step: those of the lines it writes. -/
+def shownNext (n : Node v) (x : Input v) (r : Result v) : List IdV :=
+  sortIds ((n.shown ++ (r.writtenIds x).filter (!IdV.isNamed ·)).filter (stateLeaves idLeaf r.state).contains)
 
-def moveOf (n : Node v) (r : Result v) : Move v :=
+/-- A refused step leaves the node as it was: it changes no state and writes no line. -/
+def moveOf (n : Node v) (x : Input v) (r : Result v) : Move v :=
   let wn := watchNext n r
   ⟨r, wn.1, match r.outcome with
     | .halted (.fault _) => none
-    | _ => if w.state r.state then some ⟨r.state, shownNext n r, wn.2⟩ else none⟩
+    | .halted (.refused _) => some n
+    | _ => if w.state r.state then some ⟨r.state, shownNext n x r, wn.2⟩ else none⟩
 
-def move (n : Node v) (x : Input v) : Move v := moveOf w n (step v n.state x)
+def move (n : Node v) (x : Input v) : Move v := moveOf w n x (step v n.state x)
 
 end
 

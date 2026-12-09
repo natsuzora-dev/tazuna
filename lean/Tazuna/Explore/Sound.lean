@@ -14,12 +14,40 @@ inductive Reach (w : Written) (sc : Tries) : Nat → Node v → Prop
   | step {k : Nat} {n n' : Node v} {x : Input v} : Reach w sc k n → x ∈ inputsOf sc n →
     (move w n x).next = some n' → Reach w sc (k + 1) n'
 
+/-- A step that does not take place keeps the state it halts in, and shows no event and sends nothing. -/
+theorem step_untaken {s : State v} {x : Input v} (h : (step v s x).outcome.taken = false) :
+    (step v s x).state = haltState s x ∧ (step v s x).events = [] ∧ (step v s x).out = [] := by
+  revert h
+  refine step_cases (motive := fun r => r.outcome.taken = false → r.state = haltState s x ∧ r.events = [] ∧ r.out = [])
+    (fun _ _ _ => ⟨rfl, rfl, rfl⟩) (fun a _ h => ?_)
+  unfold finish ended at *
+  split at h <;> (try split at h) <;> simp_all [Outcome.taken]
+
+/-- A refused step leaves the state as it was: only a command, never refused, moves the fresh-id counter. -/
+theorem step_refused {s : State v} {x : Input v} {why : NotEnabled} (h : (step v s x).outcome = .halted (.refused why)) :
+    (step v s x).state = s ∧ (step v s x).events = [] := by
+  obtain ⟨hs, he, -⟩ := step_untaken (by rw [h]; rfl)
+  refine ⟨?_, he⟩
+  rw [hs]
+  cases x with
+  | command i c inp =>
+    exfalso
+    revert h
+    refine step_cases (motive := fun r => r.outcome = .halted (.refused why) → False) (fun hh hb ho => ?_)
+      (fun a _ ho => ?_)
+    · obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f, rfl, -⟩ := done_inv hb <;> cases ho
+    · rcases finish_outcome _ a with h | ⟨f, h⟩ <;> rw [h] at ho <;> cases ho
+  | _ => rfl
+
 theorem move_next_state {n n' : Node v} {x : Input v} (h : (move w n x).next = some n') :
     n'.state = (step v n.state x).state := by
   unfold move moveOf at h
   simp only at h
   split at h
   · cases h
+  · rename_i ho
+    cases h
+    exact (step_refused ho).1.symm
   · split at h
     · cases h; rfl
     · cases h
@@ -630,6 +658,22 @@ def watchBreaks : List (v.event.den0 × Int) → List (Moment v.event) → Bool
   | _, [] => false
   | trs, m :: ms => (watchStep resp m trs).1 || watchBreaks (watchStep resp m trs).2 ms
 
+theorem watchBreaks_mono : (ms : List (Moment v.event)) → (trs trs' : List (v.event.den0 × Int)) →
+    (∀ p ∈ trs, p ∈ trs') → watchBreaks resp trs ms = true → watchBreaks resp trs' ms = true
+  | [], _, _, _, h => h
+  | m :: ms, trs, trs', hsub, h => by
+    unfold watchBreaks at h ⊢
+    simp only [Bool.or_eq_true] at h ⊢
+    rcases h with h | h
+    · left
+      simp only [watchStep, List.any_eq_true] at h ⊢
+      obtain ⟨p, hp, hl⟩ := h
+      exact ⟨p, hsub p hp, hl⟩
+    · right
+      refine watchBreaks_mono ms _ _ (fun p hp => ?_) h
+      simp only [watchStep, List.mem_append, List.mem_filter] at hp ⊢
+      exact hp.imp_left fun hp => ⟨hsub p hp.1, hp.2⟩
+
 def LateFrom (trs : List (v.event.den0 × Int)) (ms : List (Moment v.event)) : Prop :=
   ∃ p ∈ trs, ∃ j, ∃ hj : j < ms.length, ms[j].time > p.2 + (resp.withinNat : Int) ∧
     ∀ l (hl : l < j), resp.answers p.1 ms[l] = false
@@ -725,6 +769,16 @@ theorem tried_breaks {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivaria
       simp only at hn'
       split at hn'
       · cases hn'
+      · rename_i ho
+        cases hn'
+        obtain ⟨hs, hev⟩ := step_refused ho
+        rw [hs] at hb
+        refine tried_breaks chk hv sc depth cap hr hp (.step hk hx hn)
+          (hcov.imp_left fun h => by simp only [List.length_cons] at h; omega) hlen htrs
+          (watchBreaks_mono resp _ _ _ (fun p hp => ?_) hb)
+        simp only [watchStep, hev, Result.moment, List.filter_nil, List.map_nil, List.append_nil,
+          List.mem_filter] at hp
+        exact hp.1
       · split at hn'
         rotate_left
         · cases hn'

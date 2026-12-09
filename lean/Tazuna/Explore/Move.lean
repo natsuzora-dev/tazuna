@@ -505,11 +505,18 @@ theorem dueAt_ren {r e : Ty} {R : ValRen} {m : MachineV r e} (hm : m.Equivariant
     obtain ⟨b1, b2⟩ := b
     exact decide_eq_decide.2 (ValRen.point_ms_iff hab.1 hnow).2.1
 
+theorem names_rel {a b : Node v} (h : NodeRen R a b) {l l' : List IdV} (hl : Multi (IdV.Rel R.ctr) l l') :
+    a.names l = b.names l' :=
+  Multi.all_eq (fun x y hxy => by
+    rw [contains_rel (Multi.of_forall2 h.shown) hxy]
+    rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) hl
+
 theorem clockLines_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) {t t' : Int} (ht : R.ctr.point .ms t t') :
     Forall2 (Input.Renaming R) (clockLines a t) (clockLines b t') := by
   refine ⟨.clock ht .none, forall2_flatMap_same _ fun j _ => forall2_map2 (fun i i' hi => .clock ht (.some j hi.1))
+    (forall2_filter (fun i i' hi => names_rel h (idsOf_rel hi.1))
     (forall2_filter (fun i i' hi => dueAt_ren (ho.equi.machines _ (List.get_mem _ _)) h.state.1 ht hi)
-      (machinesGet_ren h.state.2.1 j))⟩
+      (machinesGet_ren h.state.2.1 j)))⟩
 
 theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v)
     (hmo : R.ctr.Mono) (sc : Tries) {a b : Node v} (ha : PendingInv P a.state) (h : NodeRen R a b) :
@@ -745,11 +752,18 @@ theorem watchNext_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) {r r' 
       (forall2_zip_same v.responses h.watch)
   exact ⟨zipIdx_filter_eq (fun _ _ h => h.1) 0 hsteps, forall2_map2 (fun _ _ h => h.2) hsteps⟩
 
-theorem shownIds_rel {r r' : Result v} (hr : ResultRen R r r') :
-    Multi (IdV.Rel R.ctr) (r.shownIds) (r'.shownIds) := by
+theorem writtenIds_rel {x x' : Input v} (hx : Input.Renaming R x x') {r r' : Result v} (hr : ResultRen R r r') :
+    Multi (IdV.Rel R.ctr) (r.writtenIds x) (r'.writtenIds x') := by
   obtain ⟨-, ho, hev, hout⟩ := hr
-  unfold Result.shownIds
-  refine Multi.append (Multi.append ?_ (Multi.flatMap (fun _ _ h => idsOf_rel h) (Multi.of_forall2 hev)))
+  have hw : x.wraps = x'.wraps := by cases hx <;> rfl
+  have hev' : Forall2 (Ty.rel0 R.ctr v.event) (x.shownEvents r.events) (x'.shownEvents r'.events) := by
+    unfold Input.shownEvents
+    rw [hw]
+    split
+    · exact forall2_drop 1 hev
+    · exact hev
+  unfold Result.writtenIds
+  refine Multi.append (Multi.append ?_ (Multi.flatMap (fun _ _ h => idsOf_rel h) (Multi.of_forall2 hev')))
     (Multi.flatMap (fun o o' h => ?_) (Multi.of_forall2 hout))
   · revert ho
     rcases r.outcome with _ | (_ | _ | _ | _ | _) <;>
@@ -762,11 +776,12 @@ theorem shownIds_rel {r r' : Result v} (hr : ResultRen R r r') :
     intro hw
     cases hw with | mk h => exact idsOf_rel h
 
-theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {r r' : Result v}
-    (hr : ResultRen R r r') : Forall2 (IdV.Rel R.ctr) (shownNext a r) (shownNext b r') :=
+theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
+    (hx : Input.Renaming R x x') {r r' : Result v} (hr : ResultRen R r r') :
+    Forall2 (IdV.Rel R.ctr) (shownNext a x r) (shownNext b x' r') :=
   sortIds_rel hmo (Multi.filter (fun _ _ hxy => contains_rel (stateLeaves_rel idLeaf_rel hr.1) hxy)
     ((Multi.of_forall2 h.shown).append (Multi.filter (fun x y hxy => by
-      rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (shownIds_rel hr))))
+      rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (writtenIds_rel hx hr))))
 
 theorem move_rel (w : Written) (ho : Ordered v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
     (hx : Input.Renaming R x x') :
@@ -796,9 +811,9 @@ theorem move_rel (w : Written) (ho : Ordered v) (hmo : R.ctr.Mono) {a b : Node v
     dsimp only at hro ⊢
     rcases oc with _ | (_ | _ | _ | _ | _) <;>
       rcases oc' with _ | (_ | _ | _ | _ | _) <;>
-      first | exact .none | (simp [Outcome.Renaming, Halt.Renaming] at hro; done) |
+      first | exact .none | exact .some h | (simp [Outcome.Renaming, Halt.Renaming] at hro; done) |
       (dsimp only; rw [Written.state_ren w hr.1]; cases w.state st' <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-        first | exact .none | exact .some ⟨hr.1, shownNext_rel hmo h hr, hw.2⟩)
+        first | exact .none | exact .some ⟨hr.1, shownNext_rel hmo h hx hr, hw.2⟩)
   · show (step v a.state x).outcome = .accepted ↔ (step v b.state x').outcome = .accepted
     revert hro
     rcases (step v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
