@@ -285,6 +285,23 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
+theorem reachCube_encodes {senv : ServiceEnv L v (shapes v)} {g : BehaviorTarget} {j : Nat} {ps : List (PickKind v)}
+    {Bj : UnrollBase L v senv.nT} (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
+    (hd : ∀ n ≤ ps.length, ∃ Bd, unrollBase L P v senv (List.replicate (j + n) none) = .ok Bd) :
+    ∃ C, reachCube L P v senv g Bj ps = some (.ok C) := by
+  obtain ⟨Bd, hBd⟩ := hd ps.length (Nat.le_refl _)
+  obtain ⟨B, hB⟩ := extendBase_encodes (fs := ps.map some) hj (by simpa using hBd)
+  exact ⟨_, by simp only [reachCube, hB]; rfl⟩
+
+theorem breakCube_encodes {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} {j : Nat} {ps : List (PickKind v)}
+    (hps : ps ≠ []) {Bj : UnrollBase L v senv.nT} (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
+    (hd : ∀ n ≤ ps.length, ∃ Bd, unrollBase L P v senv (List.replicate (j + n) none) = .ok Bd) :
+    ∃ C, breakCube L P v senv g Bj ps = some (.ok C) := by
+  obtain ⟨Bd, hBd⟩ := hd (ps.length - 1) (Nat.sub_le _ _)
+  obtain ⟨B, hB⟩ := extendBase_encodes (fs := ps.dropLast.map some) hj (by simpa using hBd)
+  obtain ⟨k, hk⟩ := Option.isSome_iff_exists.1 (List.getLast?_isSome.2 hps)
+  exact ⟨_, by simp only [breakCube, hk, hB, Option.map_some]; rfl⟩
+
 theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : BehaviorTarget} (d : Nat) (ps : List (PickKind v))
     (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B})
     (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B}) (C : CubeRun L v senv.nT)

@@ -94,6 +94,29 @@ theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase 
   rw [hvars']
   rfl
 
+/-- A run of `j` steps extends by any picks wherever the all-kinds run of as many steps more encodes: the constants'
+types depend on neither the state nor the picks (`unrollSteps_tys`). -/
+theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : UnrollBase L v senv.nT}
+    (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
+    (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) :
+    ∃ B, extendBase L P v senv Bj fs = .ok B := by
+  simp only [unrollBase] at hj hd
+  obtain ⟨B0, h0, hj⟩ := bind_ok.1 hj
+  obtain ⟨B0', h0', hd⟩ := bind_ok.1 hd
+  rw [h0] at h0'
+  cases h0'
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L v senv h0
+  simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hj hd
+  obtain ⟨vars, -, hj⟩ := bind_ok.1 hj
+  cases pure_ok.1 hj
+  obtain ⟨varsd, hvarsd, -⟩ := bind_ok.1 hd
+  rw [← List.replicate_append_replicate, unrollSteps_append, UnrollPart.append, List.mapM_append] at hvarsd
+  obtain ⟨_, -, h2⟩ := bind_ok.1 hvarsd
+  obtain ⟨vs, hvs, -⟩ := bind_ok.1 h2
+  simp only [extendBase, List.nil_append, unrollSteps_length, List.length_replicate, Nat.zero_add] at hvs ⊢
+  rw [unrollSteps_tys fs (List.replicate fs.length none) (by simp) _ _ _ _ _ _, hvs]
+  exact ⟨_, rfl⟩
+
 end
 
 section

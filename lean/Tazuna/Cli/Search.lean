@@ -129,9 +129,13 @@ def certOf {v : ServiceV} (outcomes : Std.HashMap (List (PickKind v)) Bool) : Na
 section
 variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
 
-/-- The cubes of runs of up to the scope's steps, `cube` giving each a run: it fixes a step for each pick (`hcube`). -/
+/-- The cubes of runs of up to the scope's steps, `cube` giving each a run: it fixes a step for each pick, and it
+encodes wherever the all-kinds runs as long encode (`hcube`). -/
 def searchDepths {α : Type} (what : String) (ds : Depths s)
-    (cube : CubeFn s.L s.v s.senv.nT) (hcube : ∀ B (ps : Cube s.v), (cube B ps.1).isSome)
+    (cube : CubeFn s.L s.v s.senv.nT)
+    (hcube : ∀ j B (ps : Cube s.v), unrollBase s.L c.P s.v s.senv (List.replicate j none) = .ok B →
+      (∀ n ≤ ps.1.length, ∃ Bd, unrollBase s.L c.P s.v s.senv (List.replicate (j + n) none) = .ok Bd) →
+      ∃ C, cube B ps.1 = some (.ok C))
     (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult s cube dead α)) := do
   let fail (m : String) : Except String (SearchResult s cube dead α) := .error s!"service {s.v.name}, {what}: {m}"
@@ -148,16 +152,17 @@ def searchDepths {α : Type} (what : String) (ds : Depths s)
     let rd ← match ← depth d hd.2 with
       | .error e => return e
       | .ok r => pure r
-    let prepare (ps : Cube s.v) : IO (Except (Except String (SearchResult s cube dead α))
+    let prepare (ps : {ps : Cube s.v // ps.1.length ≤ d}) : IO (Except (Except String (SearchResult s cube dead α))
         (Option (Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool))) := do
+      let ⟨ps, hps⟩ := ps
       if ps.1.getLast?.any dead then return .ok none
       let rj ← match ← depth (d - ps.1.length) (by omega) with
         | .error e => return .error e
         | .ok r => pure r
+      have henc := hcube _ rj.base ps rj.eq fun n hn =>
+        let ⟨B, hB, _⟩ := s.encodes.runAt (show d - ps.1.length + n ≤ s.b.stepsNat by omega); ⟨B, hB⟩
       match h : cube rj.base ps.1 with
-      | none => absurd (hcube rj.base ps) (by rw [h]; exact Bool.false_ne_true)
-      | some (.error _) =>
-        return .error (fail s!"cube {ps.1.map (·.pick)} of depth {d} has an encoding gap, which its depth's run rules out")
+      | none | some (.error _) => absurd henc (by rw [h]; rintro ⟨_, ⟨⟩⟩)
       | some (.ok C) =>
         if !C.gaps.isEmpty then
           return .error (fail s!"cube {ps.1.map (·.pick)} of depth {d} has a gap its depth's run does not")
@@ -185,11 +190,11 @@ def searchDepths {α : Type} (what : String) (ds : Depths s)
         match play xs with
         | .ok a => return .ok ⟨ps, .found a⟩
         | .error why => return .ok ⟨ps, rejected why⟩
-    let splits (ps : List (PickKind s.v)) : List (Cube s.v) :=
-      (PickKind.all s.v).map fun k => ⟨k :: ps, List.cons_ne_nil _ _⟩
+    let splits (ps : List (PickKind s.v)) (h : ps.length < d) : List {ps : Cube s.v // ps.1.length ≤ d} :=
+      (PickKind.all s.v).map fun k => ⟨⟨k :: ps, List.cons_ne_nil _ _⟩, by simp only [List.length_cons]; omega⟩
     -- Up to cubeChunk cubes from the front of the queue, asked together; a dead pick's cube is no cube.
-    let nextChunk (todo : List (Cube s.v)) : IO (Except (Except String (SearchResult s cube dead α))
-        (List (Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) × List (Cube s.v))) := do
+    let nextChunk (todo : List {ps : Cube s.v // ps.1.length ≤ d}) : IO (Except (Except String (SearchResult s cube dead α))
+        (List (Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) × List {ps : Cube s.v // ps.1.length ≤ d})) := do
       let mut chunk := []
       let mut todo := todo
       while chunk.length < cubeChunk do
@@ -200,7 +205,7 @@ def searchDepths {α : Type} (what : String) (ds : Depths s)
         | .ok none => pure ()
         | .ok (some cube) => chunk := chunk ++ [cube]
       return .ok (chunk, todo)
-    let mut todo := splits []
+    let mut todo := splits [] hd.1
     let mut outcomes : Std.HashMap (List (PickKind s.v)) Bool := ({} : Std.HashMap _ Bool).insert [] false
     let mut open? : Option LineOf.Undecided := none
     while !todo.isEmpty do
@@ -216,12 +221,12 @@ def searchDepths {α : Type} (what : String) (ds : Depths s)
         | .ok ⟨_, .found a⟩ => return .ok (.found d a)
         | .ok ⟨ps, .unsat⟩ => outcomes := outcomes.insert ps.1 true
         | .ok ⟨ps, .open u⟩ =>
-          if ps.1.length < d then
-            next := next ++ splits ps.1
+          if h : ps.1.length < d then
+            next := next ++ splits ps.1 h
             outcomes := outcomes.insert ps.1 false
           else if open?.isNone then open? := some u
-        | .ok ⟨ps, .split _⟩ =>
-          next := next ++ splits ps.1
+        | .ok ⟨ps, .split h⟩ =>
+          next := next ++ splits ps.1 h
           outcomes := outcomes.insert ps.1 false
       todo := next ++ todo
     if let some u := open? then return .ok (.undecided u d)
@@ -325,7 +330,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
         anyDead.resolve r)
     let job (t : TargetRun v) (ti : Nat) : Job (Except String (Option SearchLine × TargetRun v)) := match t with
       | ⟨⟨.behavior g, o⟩, .toSearch p _ e⟩ => Job.of do
-        return (← searchDepths solver sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ _ => rfl) (fun _ => false)
+        return (← searchDepths solver sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ _ _ hj hd => reachCube_encodes hj hd) (fun _ => false)
           (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched ⟨.behavior g, o⟩ p e (.reach g rfl res)
       | ⟨⟨.fault g, o⟩, .toSearch p _ e⟩ =>
         let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
@@ -353,7 +358,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
           | .error m => pure (.error m)
           | .ok asks =>
             let res ← searchDepths solver sv (Target.fault g).key ds (breakCube L c.P v sv.senv g)
-              (fun _ ps => by simp [breakCube, List.getLast?_isSome, ps.2]) (breakDead g asks)
+              (fun _ _ ps hj hd => breakCube_encodes ps.2 hj hd) (breakDead g asks)
               (Built.of (breakTrace v g (c.checked v sv.mem)))
             pure (res.map fun res => searched ⟨.fault g, o⟩ p e (.brk g asks rfl rfl res))
       | ⟨⟨.response _, _⟩, .toSearch _ h _⟩ => absurd rfl ((Target.route_search h).1 _)
