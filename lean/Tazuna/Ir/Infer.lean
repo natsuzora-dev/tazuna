@@ -143,12 +143,12 @@ def globalValue (cx : Cx k) (pos : At) (n : String) : M (TE k × ITy × Option (
   return (.mk pos (.global (.global i) targs), ← instantiate (sig.tvars.zip targs) sig.ty, sig.labels)
 
 /-- The table's declaration named `n`, with what the table guarantees its fields. -/
-def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T.length} :=
+def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T} :=
   match h : cx.T.find? (·.name == n) with
-  | some d => some ⟨d, cx.table d (List.mem_of_find?_eq_some h)⟩
+  | some d => some ⟨d, cx.table.fields d (List.mem_of_find?_eq_some h)⟩
   | none => none
 
-theorem boolDecl_fieldsOk (n : Nat) : Elab.boolDecl.FieldsOk n := by
+theorem boolDecl_fieldsOk (T : List TypeDecl) : Elab.boolDecl.FieldsOk T := by
   simp [TypeDecl.FieldsOk, Elab.boolDecl]
 
 /-- A variant at fresh type arguments: the type it builds, and its fields' labels and types. -/

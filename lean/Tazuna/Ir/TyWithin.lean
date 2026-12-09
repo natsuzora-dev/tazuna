@@ -144,10 +144,10 @@ theorem withinFields_mono {m : Nat} (hm : n ≤ m) : (fs : List (Field Ty)) → 
 end
 
 mutual
-/-- Whether every type parameter `t` is written with is below `n`: the parameters of its arguments, not of a declared
-type's variants, which hold the declaration's own parameters already replaced by those arguments. -/
+/-- Whether every type parameter `t` holds is below `n`, in its arguments and in a declared type's variants alike. -/
 def paramsBelow (n : Nat) : Ty → Bool
-  | .adt _ ts _ | .tuple ts | .dsl _ ts => paramsBelows n ts
+  | .adt _ ts vs => paramsBelows n ts && paramsBelowss n vs
+  | .tuple ts | .dsl _ ts => paramsBelows n ts
   | .list t | .bag t => paramsBelow n t
   | .fn ps r => paramsBelows n ps && paramsBelow n r
   | .table k v => paramsBelow n k && paramsBelow n v
@@ -156,11 +156,68 @@ def paramsBelow (n : Nat) : Ty → Bool
 def paramsBelows (n : Nat) : List Ty → Bool
   | [] => true
   | t :: ts => paramsBelow n t && paramsBelows n ts
+def paramsBelowss (n : Nat) : List (Alt Ty) → Bool
+  | [] => true
+  | ⟨_, fs⟩ :: vs => paramsBelowFields n fs && paramsBelowss n vs
+def paramsBelowFields (n : Nat) : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: fs => paramsBelow n t && paramsBelowFields n fs
 end
 
 @[simp] theorem paramsBelows_iff : {ts : List Ty} → paramsBelows n ts = true ↔ ∀ t ∈ ts, paramsBelow n t = true
   | [] => by simp [paramsBelows]
   | t :: ts => by simp [paramsBelows, paramsBelows_iff]
+
+@[simp] theorem paramsBelowFields_iff : {fs : List (Field Ty)} →
+    paramsBelowFields n fs = true ↔ ∀ f ∈ fs, paramsBelow n f.ty = true
+  | [] => by simp [paramsBelowFields]
+  | ⟨_, t⟩ :: fs => by simp [paramsBelowFields, paramsBelowFields_iff]
+
+@[simp] theorem paramsBelowss_iff : {vs : List (Alt Ty)} →
+    paramsBelowss n vs = true ↔ ∀ a ∈ vs, ∀ t ∈ a.tys, paramsBelow n t = true
+  | [] => by simp [paramsBelowss]
+  | ⟨_, fs⟩ :: vs => by simp [paramsBelowss, paramsBelowss_iff, Alt.tys]
+
+mutual
+/-- Instantiating a type whose parameters are below the arguments' count at arguments whose parameters are below `n`
+leaves parameters below `n` only. -/
+theorem paramsBelow_inst {args : List Ty} (ha : ∀ a ∈ args, paramsBelow n a = true) : (t : Ty) →
+    paramsBelow args.length t = true → paramsBelow n (inst args t) = true
+  | .int, _ | .str, _ | .bool, _ | .point _, _ | .span, _ | .id, _ => rfl
+  | .param k, h => by
+    simp only [paramsBelow, decide_eq_true_eq] at h
+    simp only [inst, List.getElem?_eq_getElem h, Option.getD_some]
+    exact ha _ (List.getElem_mem h)
+  | .list t, h | .bag t, h => by simp only [inst, paramsBelow] at h ⊢; exact paramsBelow_inst ha t h
+  | .tuple ts, h | .dsl _ ts, h => by simp only [inst, paramsBelow] at h ⊢; exact paramsBelows_inst ha ts h
+  | .fn ps r, h => by
+    simp only [inst, paramsBelow, Bool.and_eq_true] at h ⊢
+    exact ⟨paramsBelows_inst ha ps h.1, paramsBelow_inst ha r h.2⟩
+  | .adt _ ts vs, h => by
+    simp only [inst, paramsBelow, Bool.and_eq_true] at h ⊢
+    exact ⟨paramsBelows_inst ha ts h.1, paramsBelowss_inst ha vs h.2⟩
+  | .table k v, h => by
+    simp only [inst, paramsBelow, Bool.and_eq_true] at h ⊢
+    exact ⟨paramsBelow_inst ha k h.1, paramsBelow_inst ha v h.2⟩
+theorem paramsBelows_inst {args : List Ty} (ha : ∀ a ∈ args, paramsBelow n a = true) : (ts : List Ty) →
+    paramsBelows args.length ts = true → paramsBelows n (insts args ts) = true
+  | [], _ => rfl
+  | t :: ts, h => by
+    simp only [insts, paramsBelows, Bool.and_eq_true] at h ⊢
+    exact ⟨paramsBelow_inst ha t h.1, paramsBelows_inst ha ts h.2⟩
+theorem paramsBelowss_inst {args : List Ty} (ha : ∀ a ∈ args, paramsBelow n a = true) : (vs : List (Alt Ty)) →
+    paramsBelowss args.length vs = true → paramsBelowss n (instss args vs) = true
+  | [], _ => rfl
+  | ⟨_, fs⟩ :: vs, h => by
+    simp only [instss, paramsBelowss, Bool.and_eq_true] at h ⊢
+    exact ⟨paramsBelowFields_inst ha fs h.1, paramsBelowss_inst ha vs h.2⟩
+theorem paramsBelowFields_inst {args : List Ty} (ha : ∀ a ∈ args, paramsBelow n a = true) : (fs : List (Field Ty)) →
+    paramsBelowFields args.length fs = true → paramsBelowFields n (instFields args fs) = true
+  | [], _ => rfl
+  | ⟨_, t⟩ :: fs, h => by
+    simp only [instFields, paramsBelowFields, Bool.and_eq_true] at h ⊢
+    exact ⟨paramsBelow_inst ha t h.1, paramsBelowFields_inst ha fs h.2⟩
+end
 
 end Ty
 

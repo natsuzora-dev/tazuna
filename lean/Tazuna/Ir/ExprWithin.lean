@@ -178,4 +178,7 @@ theorem Defs.all_mono : {G : List Ty} → (D : Defs G) → D.All P → D.All Q
 
 end
 
+/-- Every type the bodies name is within the type table. -/
+theorem Program.within {r : Ty} (p : Program r) : p.defs.Within p.types.length := Defs.all_mono (fun _ h => h.1) _ p.ok
+
 end Tazuna.Ir

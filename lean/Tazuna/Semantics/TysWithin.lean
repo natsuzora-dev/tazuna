@@ -1,5 +1,6 @@
 import Tazuna.Semantics.Reach
 import Tazuna.Ir.TyWithin
+import Tazuna.Ir.ExprWithin
 
 namespace Tazuna.Ir
 

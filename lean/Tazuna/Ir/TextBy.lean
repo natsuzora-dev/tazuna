@@ -46,8 +46,11 @@ theorem paramsBelow_head {n : Nat} : {t : Ty} → t.paramsBelow n = true → ∀
     rcases hu with rfl | rfl
     · exact h.1
     · exact h.2
-  | .tuple _, h, u, hu | .dsl _ _, h, u, hu | .adt _ _ _, h, u, hu => by
+  | .tuple _, h, u, hu | .dsl _ _, h, u, hu => by
     simp only [Ty.head, TyHead.parts] at hu; simp only [Ty.paramsBelow, Ty.paramsBelows_iff] at h; exact h u hu
+  | .adt _ _ _, h, u, hu => by
+    simp only [Ty.head, TyHead.parts] at hu
+    simp only [Ty.paramsBelow, Bool.and_eq_true, Ty.paramsBelows_iff] at h; exact h.1 u hu
   | .fn _ _, h, u, hu => by
     simp only [Ty.head, TyHead.parts, List.mem_cons] at hu
     simp only [Ty.paramsBelow, Bool.and_eq_true, Ty.paramsBelows_iff] at h

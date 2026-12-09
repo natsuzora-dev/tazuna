@@ -21,11 +21,6 @@ def Ty.wireFields : List (Field Ty) → Bool
   | ⟨_, t⟩ :: ts => Ty.wire t && Ty.wireFields ts
 end
 
--- A field without a label is keyed by its position, as Gleam writes it.
-set_option linter.tazuna.silentDefault false in
-def labelKeys (ls : List (Option String)) : List String :=
-  ls.zipIdx.map fun (l, k) => l.getD (toString k)
-
 /-- A variant's wire keys, one per field. None when the labels do not match the fields one to one, two fields share a
 key, or a key is `tag`, which carries the variant's name. -/
 def Alt.keys? (a : Alt Ty) : Option (List String) :=

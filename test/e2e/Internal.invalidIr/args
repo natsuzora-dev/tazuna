@@ -3,3 +3,4 @@ check m --ir duplicate-key.json
 check m --ir ir.json
 check m --ir other-version.json
 check m --ir type-arity.json
+check m --ir wire-key.json

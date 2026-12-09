@@ -1,0 +1,1 @@
+{"aliases":[],"constants":[],"functions":[],"root":"m.spec","sources":[{"module":"m","path":"src/m.gleam"}],"tazuna":"0.7.0","types":[{"at":[1,1],"name":"m.Box","params":[],"variants":[{"fields":[{"ty":{"args":[],"con":"Int"}},{"label":"0","ty":{"args":[],"con":"Int"}}],"name":"Box"}]}]}

@@ -1,5 +1,6 @@
 import Tazuna.Ir.Builtin
 import Tazuna.Ir.TyWithin
+import Tazuna.Ir.TyAdts
 
 namespace Tazuna.Ir
 
@@ -442,7 +443,8 @@ structure Program (rootTy : Ty) where
   root : Var globals rootTy
   /-- The type table starts with the prelude. -/
   preludeIn : PreludeIn types.length
-  /-- Every type the bodies name is within the type table. -/
-  within : defs.Within types.length
+  /-- Every type the bodies name is one the elaborator keeps (`Ty.Ok`), and ground: the root's instance names no type
+  parameter. -/
+  ok : defs.All (Ty.Ok types true)
 
 end Tazuna.Ir

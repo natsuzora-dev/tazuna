@@ -4,7 +4,7 @@ import Tazuna.Semantics.Eval
 namespace Tazuna.Ir.Load
 
 theorem withModel_spec (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : Defs.Prefix p.defs d)
-    (hd : d.Within p.types.length) (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model []))) :
+    (hd : d.All (Ty.Ok p.types true)) (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model []))) :
     ((withModel p pre hd names m).eval ()).1 = p.eval () :=
   congrFun (Var.get_liftPre pre p.root) ()
 
@@ -20,6 +20,6 @@ theorem loadModel_spec {j : Trace.Wire} {name : String} {r : Program (.fn [] Ty.
     · rename_i x _
       obtain ⟨st, m⟩ := x
       cases h
-      exact ⟨by simp [load, hs, Except.map], withModel_spec _ _ (Defs.all_mono (fun _ h => h.1) _ st.ok) _ _⟩
+      exact ⟨by simp [load, hs, Except.map], withModel_spec _ _ st.ok _ _⟩
 
 end Tazuna.Ir.Load
