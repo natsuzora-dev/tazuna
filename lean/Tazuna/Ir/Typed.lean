@@ -98,6 +98,49 @@ end
 
 end
 
+section
+variable {γ δ τ : Type} (f : γ → δ)
+
+mutual
+/-- The expression naming by `f` of what it names. -/
+def Expr.mapRefs : Expr γ τ → Expr δ τ
+  | .mk pos node => .mk pos (Node.mapRefs node)
+def Node.mapRefs : Node γ τ → Node δ τ
+  | .int t => .int t
+  | .str t => .str t
+  | .var n => .var n
+  | .global r targs => .global (f r) targs
+  | .ctor type variant ty args => .ctor type variant ty (Expr.mapRefss args)
+  | .field r l => .field (Expr.mapRefs r) l
+  | .index t k => .index (Expr.mapRefs t) k
+  | .update type variant r fs => .update type variant (Expr.mapRefs r) (Expr.mapRefOpts fs)
+  | .call fn args => .call (Expr.mapRefs fn) (Expr.mapRefss args)
+  | .lam ps body => .lam ps (Expr.mapRefs body)
+  | .block stmts => .block (Stmt.mapRefss stmts)
+  | .case ss ty cs => .case (Expr.mapRefss ss) ty (Clause.mapRefss cs)
+  | .list t items => .list t (Expr.mapRefss items)
+  | .tuple items => .tuple (Expr.mapRefss items)
+  | .bin op l r => .bin op (Expr.mapRefs l) (Expr.mapRefs r)
+  | .un op a => .un op (Expr.mapRefs a)
+def Expr.mapRefss : List (Expr γ τ) → List (Expr δ τ)
+  | [] => []
+  | e :: es => Expr.mapRefs e :: Expr.mapRefss es
+def Expr.mapRefOpts : List (Option (Expr γ τ)) → List (Option (Expr δ τ))
+  | [] => []
+  | none :: es => none :: Expr.mapRefOpts es
+  | some e :: es => some (Expr.mapRefs e) :: Expr.mapRefOpts es
+def Stmt.mapRefss : List (Stmt γ τ) → List (Stmt δ τ)
+  | [] => []
+  | .let_ pos p v :: ss => .let_ pos p (Expr.mapRefs v) :: Stmt.mapRefss ss
+  | .expr v :: ss => .expr (Expr.mapRefs v) :: Stmt.mapRefss ss
+def Clause.mapRefss : List (Clause γ τ) → List (Clause δ τ)
+  | [] => []
+  | .mk alts none body :: cs => .mk alts none (Expr.mapRefs body) :: Clause.mapRefss cs
+  | .mk alts (some g) body :: cs => .mk alts (some (Expr.mapRefs g)) (Expr.mapRefs body) :: Clause.mapRefss cs
+end
+
+end
+
 mutual
 /-- Each global the expression names, with the types it is named at. -/
 def Expr.globals {γ τ : Type} : Expr γ τ → List (γ × At × List τ)

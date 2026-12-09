@@ -88,14 +88,6 @@ def Written.refs (g : Written) : List Ref :=
     | .fn _ _ b => Load.refs b
     | .const _ v => Load.refs v).filter fun (n, _) => (Prim.byName? n).isNone
 
-/-- The globals a global's body names, at the types inference gave their type variables. -/
-def Global.refs {k : Nat} (g : Global k) : List (Fin k × At × List SurfaceTy) :=
-  (match g.body with
-    | .fn _ _ b => b.globals
-    | .const _ v => v.globals).filterMap fun
-      | (Ref.global i, pos, targs) => some (i, pos, targs)
-      | (Ref.prim _, _, _) => none
-
 structure LoadState (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
   G : List Ty
   defs : Defs G
@@ -145,39 +137,166 @@ def reduced {R : Type} (fuel : Nat) (owner : String) (older : R → Content.Cont
     let some content := Content.reduce fuel (Content.inline older raw) | throw deep
     return (⟨infos, Content.infos_cover h⟩, content)
 
+def _root_.Tazuna.Ir.Defs.Prefix.trans {G0 G1 G2 : List Ty} {d0 : Defs G0} {d1 : Defs G1} {d2 : Defs G2} :
+    Defs.Prefix d0 d1 → Defs.Prefix d1 d2 → Defs.Prefix d0 d2
+  | p, .refl => p
+  | p, .snoc q t b => .snoc (p.trans q) t b
+
+def _root_.Tazuna.Ir.Elab.Resolved.lift {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (pre : Defs.Prefix d0 d) : Resolved G0 → Resolved G
+  | .prim p => .prim p
+  | .global ⟨t, v⟩ => .global ⟨t, v.liftPre pre⟩
+
+/-- What a step of the loader leaves: a state that extends `s`, and a value read in it. -/
+abbrev Grown {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (s : LoadState T base) (F : List Ty → Type) :=
+  (s' : LoadState T base) × Defs.Prefix s.defs s'.defs × F s'.G
+
+abbrev RExpr (G : List Ty) := Typed.Expr (Resolved G) SurfaceTy
+
+section Resolve
+variable {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} {k : Nat}
+  (dem : (j : Fin k) → List SurfaceTy → At → (s : LoadState T base) → Except LoadError (Grown s AnyVar))
+
+include dem
+
+mutual
+/-- The body with each global it names elaborated by `dem`, in the order `Typed.Expr.globals` lists them. -/
+def resolveE (s : LoadState T base) : Typed.Expr (Elab.Ref k) SurfaceTy → Except LoadError (Grown s RExpr)
+  | .mk pos node => do
+    let ⟨s', p, n⟩ ← resolveN s pos node
+    pure ⟨s', p, .mk pos n⟩
+def resolveN (s : LoadState T base) (pos : At) : Typed.Node (Elab.Ref k) SurfaceTy →
+    Except LoadError (Grown s fun G => Typed.Node (Resolved G) SurfaceTy)
+  | .int t => pure ⟨s, .refl, .int t⟩
+  | .str t => pure ⟨s, .refl, .str t⟩
+  | .var n => pure ⟨s, .refl, .var n⟩
+  | .global (.prim p) targs => pure ⟨s, .refl, .global (.prim p) targs⟩
+  | .global (.global j) targs => do
+    let ⟨s', p, v⟩ ← dem j targs pos s
+    pure ⟨s', p, .global (.global v) targs⟩
+  | .ctor ty v t args => do
+    let ⟨s', p, as⟩ ← resolveL s args
+    pure ⟨s', p, .ctor ty v t as⟩
+  | .field r l => do
+    let ⟨s', p, r'⟩ ← resolveE s r
+    pure ⟨s', p, .field r' l⟩
+  | .index e i => do
+    let ⟨s', p, e'⟩ ← resolveE s e
+    pure ⟨s', p, .index e' i⟩
+  | .update ty v r fs => do
+    let ⟨s1, p1, r'⟩ ← resolveE s r
+    let ⟨s2, p2, fs'⟩ ← resolveO s1 fs
+    pure ⟨s2, p1.trans p2, .update ty v (r'.mapRefs (Resolved.lift p2)) fs'⟩
+  | .call f args => do
+    let ⟨s1, p1, f'⟩ ← resolveE s f
+    let ⟨s2, p2, as⟩ ← resolveL s1 args
+    pure ⟨s2, p1.trans p2, .call (f'.mapRefs (Resolved.lift p2)) as⟩
+  | .lam ps b => do
+    let ⟨s', p, b'⟩ ← resolveE s b
+    pure ⟨s', p, .lam ps b'⟩
+  | .block stmts => do
+    let ⟨s', p, ss⟩ ← resolveS s stmts
+    pure ⟨s', p, .block ss⟩
+  | .case ss ty cs => do
+    let ⟨s1, p1, ss'⟩ ← resolveL s ss
+    let ⟨s2, p2, cs'⟩ ← resolveC s1 cs
+    pure ⟨s2, p1.trans p2, .case (Typed.Expr.mapRefss (Resolved.lift p2) ss') ty cs'⟩
+  | .list t items => do
+    let ⟨s', p, is⟩ ← resolveL s items
+    pure ⟨s', p, .list t is⟩
+  | .tuple items => do
+    let ⟨s', p, is⟩ ← resolveL s items
+    pure ⟨s', p, .tuple is⟩
+  | .bin op l r => do
+    let ⟨s1, p1, l'⟩ ← resolveE s l
+    let ⟨s2, p2, r'⟩ ← resolveE s1 r
+    pure ⟨s2, p1.trans p2, .bin op (l'.mapRefs (Resolved.lift p2)) r'⟩
+  | .un op e => do
+    let ⟨s', p, e'⟩ ← resolveE s e
+    pure ⟨s', p, .un op e'⟩
+def resolveL (s : LoadState T base) : List (Typed.Expr (Elab.Ref k) SurfaceTy) →
+    Except LoadError (Grown s fun G => List (RExpr G))
+  | [] => pure ⟨s, .refl, []⟩
+  | e :: es => do
+    let ⟨s1, p1, e'⟩ ← resolveE s e
+    let ⟨s2, p2, es'⟩ ← resolveL s1 es
+    pure ⟨s2, p1.trans p2, e'.mapRefs (Resolved.lift p2) :: es'⟩
+def resolveO (s : LoadState T base) : List (Option (Typed.Expr (Elab.Ref k) SurfaceTy)) →
+    Except LoadError (Grown s fun G => List (Option (RExpr G)))
+  | [] => pure ⟨s, .refl, []⟩
+  | none :: es => do
+    let ⟨s', p, es'⟩ ← resolveO s es
+    pure ⟨s', p, none :: es'⟩
+  | some e :: es => do
+    let ⟨s1, p1, e'⟩ ← resolveE s e
+    let ⟨s2, p2, es'⟩ ← resolveO s1 es
+    pure ⟨s2, p1.trans p2, some (e'.mapRefs (Resolved.lift p2)) :: es'⟩
+def resolveS (s : LoadState T base) : List (Typed.Stmt (Elab.Ref k) SurfaceTy) →
+    Except LoadError (Grown s fun G => List (Typed.Stmt (Resolved G) SurfaceTy))
+  | [] => pure ⟨s, .refl, []⟩
+  | .let_ pos pat v :: ss => do
+    let ⟨s1, p1, v'⟩ ← resolveE s v
+    let ⟨s2, p2, ss'⟩ ← resolveS s1 ss
+    pure ⟨s2, p1.trans p2, .let_ pos pat (v'.mapRefs (Resolved.lift p2)) :: ss'⟩
+  | .expr v :: ss => do
+    let ⟨s1, p1, v'⟩ ← resolveE s v
+    let ⟨s2, p2, ss'⟩ ← resolveS s1 ss
+    pure ⟨s2, p1.trans p2, .expr (v'.mapRefs (Resolved.lift p2)) :: ss'⟩
+def resolveC (s : LoadState T base) : List (Typed.Clause (Elab.Ref k) SurfaceTy) →
+    Except LoadError (Grown s fun G => List (Typed.Clause (Resolved G) SurfaceTy))
+  | [] => pure ⟨s, .refl, []⟩
+  | .mk alts none b :: cs => do
+    let ⟨s1, p1, b'⟩ ← resolveE s b
+    let ⟨s2, p2, cs'⟩ ← resolveC s1 cs
+    pure ⟨s2, p1.trans p2, .mk alts none (b'.mapRefs (Resolved.lift p2)) :: cs'⟩
+  | .mk alts (some g) b :: cs => do
+    let ⟨s1, p1, g'⟩ ← resolveE s g
+    let ⟨s2, p2, b'⟩ ← resolveE s1 b
+    let ⟨s3, p3, cs'⟩ ← resolveC s2 cs
+    pure ⟨s3, (p1.trans p2).trans p3,
+      .mk alts (some ((g'.mapRefs (Resolved.lift p2)).mapRefs (Resolved.lift p3)))
+        (b'.mapRefs (Resolved.lift p3)) :: cs'⟩
+end
+
+end Resolve
+
 /-- Elaborates the `i`-th global at `args` after every global it names, unless it already is: the state after, and the
 global there. A global names only globals before it, so this ends. -/
 def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (i : Nat) (hi : i < c.n)
-    (args : List Ty) (st : LoadState T base) : Except LoadError ((st' : LoadState T base) × (t : Ty) × Var st'.G t) := do
-  if let some ⟨t, v⟩ := st.glob i args then return ⟨st, t, v⟩
+    (args : List Ty) (st : LoadState T base) : Except LoadError (Grown st AnyVar) := do
+  if let some v := st.glob i args then return ⟨st, .refl, v⟩
   let g := c.globals.get i hi
   let σ := g.sig.tvars.zip args
-  let st ← g.refs.foldlM (init := st) fun st (j, pos, targs) => do
-    let args' ← inGlobal c g.name <| targs.mapM fun t => match toTy T σ t with
+  let name := g.name
+  let dem (j : Fin i) (targs : List SurfaceTy) (pos : At) (s : LoadState T base) : Except LoadError (Grown s AnyVar) :=
+    do
+    let args' ← inGlobal c name <| targs.mapM fun t => match toTy T σ t with
       | .ok t => pure t
       | .error e => fail pos e
-    let ⟨st', _⟩ ← demand c j (Nat.lt_trans j.isLt hi) args' st
-    pure st'
-  let name := g.name
+    demand c j (Nat.lt_trans j.isLt hi) args' s
   let owner ← if args.isEmpty then pure name
     else inGlobal c name do pure s!"{name}({", ".intercalate (← args.mapM (showTy T))})"
-  let ⟨t, body⟩ ← inGlobal c name do
-    let cx : ElabContext T st.G i :=
-      { σ, glob := fun j a => st.glob j a, name := fun j => (c.globals.get j (by omega)).name }
-    let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
-    match g.body with
-    | .fn params ret b =>
-      let ⟨tys, hl⟩ ← mapMLen (fun (_, _, s) => ty s) params
-      let rt ← ty ret
-      let pl : Scope := (params.map (·.2.1)).zip tys
-      let ⟨bt, be⟩ ← elabExpr cx pl b
-      let be ← coerce cx b.pos rt bt be
-      have hc : ctx pl = tys ++ [] := by rw [ctx_zip (by simpa using hl), List.append_nil]
-      pure (⟨.fn tys rt, .lam (hc ▸ be)⟩ : (t : Ty) × ExprAt At st.G [] t)
-    | .const s v =>
-      let want ← ty s
-      let ⟨vt, ve⟩ ← elabExpr cx [] v
-      pure ⟨want, ← coerce cx v.pos want vt ve⟩
+  let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
+  let ⟨st, pre, t, body⟩ ← (match g.body with
+    | .fn params ret b => do
+      let ⟨st, pre, b⟩ ← resolveE dem st b
+      let e ← inGlobal c name do
+        let cx : ElabContext T st.G := { σ }
+        let ⟨tys, hl⟩ ← mapMLen (fun (_, _, s) => ty s) params
+        let rt ← ty ret
+        let pl : Scope := (params.map (·.2.1)).zip tys
+        let ⟨bt, be⟩ ← elabExpr cx pl b
+        let be ← coerce cx b.pos rt bt be
+        have hc : ctx pl = tys ++ [] := by rw [ctx_zip (by simpa using hl), List.append_nil]
+        pure (⟨.fn tys rt, .lam (hc ▸ be)⟩ : (t : Ty) × ExprAt At st.G [] t)
+      pure ⟨st, pre, e⟩
+    | .const s v => do
+      let ⟨st, pre, v⟩ ← resolveE dem st v
+      let e ← inGlobal c name do
+        let cx : ElabContext T st.G := { σ }
+        let want ← ty s
+        let ⟨vt, ve⟩ ← elabExpr cx [] v
+        pure (⟨want, ← coerce cx v.pos want vt ve⟩ : (t : Ty) × ExprAt At st.G [] t)
+      pure ⟨st, pre, e⟩ : Except LoadError (Grown st fun G => (t : Ty) × ExprAt At G [] t))
   let body := nameSites owner body
   let raw := Content.ofExpr id body
   let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
@@ -189,7 +308,7 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
     { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
       done := ((i, args), st.G.length, t) :: st.done, content := (content, st.content),
       names := (owner, st.names) }
-  return ⟨next, t, .here⟩
+  return ⟨next, .snoc pre t body, t, .here⟩
 termination_by i
 decreasing_by exact j.isLt
 
@@ -439,7 +558,7 @@ def checkGlobals (T : List TypeDecl) (c : LoadContext) : Except (List LoadError)
     fun (st, errors) i =>
       let g := c.globals.get i i.isLt
       match demand c i i.isLt (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) st with
-      | .ok ⟨st', _⟩ => (st', errors)
+      | .ok ⟨st', _, _⟩ => (st', errors)
       | .error e => (st, if errors.any e.same then errors else errors ++ [e])
   unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
 
@@ -462,7 +581,7 @@ def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.
   let root := pr.c.globals.get i i.isLt
   unless root.sig.tvars.isEmpty && root.sig.labels.isSome do
     throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables", .converterBug⟩
-  let ⟨st, t, v⟩ ← demand pr.c i i.isLt [] st
+  let ⟨st, _, t, v⟩ ← demand pr.c i i.isLt [] st
   match Ty.same t rootTy with
   | some ⟨h⟩ => pure ⟨st, h ▸ v⟩
   | none =>

@@ -163,13 +163,16 @@ def varsAt {G Γ : List Ty} : (bs : List ((String × Ty) × Nat)) → (∀ b ∈
   | [], _ => .nil
   | b :: bs, h => .cons (.var (Var.atIdx Γ b.2 (h b List.mem_cons_self))) (varsAt bs fun b' hb => h b' (List.mem_cons_of_mem _ hb))
 
-structure ElabContext (T : List TypeDecl) (G : List Ty) (k : Nat) where
+/-- What a body names once the loader elaborated it: a built-in, or a global of `G`. -/
+inductive Resolved (G : List Ty) where
+  | prim (p : Prim)
+  | global (v : AnyVar G)
+
+structure ElabContext (T : List TypeDecl) (G : List Ty) where
   σ : List (String × Ty)
-  glob : Fin k → List Ty → Option ((t : Ty) × Var G t)
-  name : Fin k → String
 
 section Exprs
-variable {T : List TypeDecl} {G : List Ty} {k : Nat} (cx : ElabContext T G k)
+variable {T : List TypeDecl} {G : List Ty} (cx : ElabContext T G)
 
 def toTyAt (pos : At) (t : SurfaceTy) : E Ty :=
   match toTy T cx.σ t with
@@ -204,10 +207,11 @@ def elabBin {Γ : List Ty} (pos : At) (op : String) (a : Ty) (l : ExprAt At G Γ
   | _ => fail pos s!"unknown operator {op}"
 
 /-- The function or constant a global name refers to, at these type arguments. -/
-def elabRef (sc : Scope) (pos : At) (r : Ref k) (targs : List SurfaceTy) : E ((t : Ty) × ExprAt At G (ctx sc) t) := do
-  let args ← targs.mapM (toTyAt cx pos)
+def elabRef (sc : Scope) (pos : At) (r : Resolved G) (targs : List SurfaceTy) : E ((t : Ty) × ExprAt At G (ctx sc) t) := do
   match r with
+  | .global ⟨t, v⟩ => pure ⟨t, .global v⟩
   | .prim p =>
+    let args ← targs.mapM (toTyAt cx pos)
     if hl : args.length = p.sig.tvars.length then
       if h : p.ok args = true then return ⟨_, .prim p args h⟩ else
       let arg (k : Fin p.sig.tvars.length) : Ty := args[k.val]'(by have := k.isLt; omega)
@@ -226,12 +230,9 @@ def elabRef (sc : Scope) (pos : At) (r : Ref k) (targs : List SurfaceTy) : E ((t
         have h2 := List.find?_eq_none.1 ht
         absurd (Prim.ok_iff.2 ⟨hl, fun k hk => by simpa using h1 k hk, fun _ t ht => by simpa using h2 t ht⟩) h
     else fail pos s!"{p.global} takes {p.sig.tvars.length} type arguments, given {args.length}"
-  | .global i =>
-    let some ⟨t, v⟩ := cx.glob i args | fail pos s!"internal: {cx.name i} is not elaborated"
-    return ⟨t, .global v⟩
 
 mutual
-def elabExpr (sc : Scope) : Typed.Expr (Ref k) SurfaceTy → E ((t : Ty) × ExprAt At G (ctx sc) t)
+def elabExpr (sc : Scope) : Typed.Expr (Resolved G) SurfaceTy → E ((t : Ty) × ExprAt At G (ctx sc) t)
   | .mk pos node => match node with
     | .int text => do
       let some n := Literal.parseInt text | fail pos s!"not a Gleam Int literal: {text}"
@@ -334,7 +335,7 @@ decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
 /-- A kept function: `close` builds the closure from the data the function captures, its body elaborated in a scope
 of only that data. -/
-def elabKept {r : Ty} (sc : Scope) (u : Ty) (src : Typed.Expr (Ref k) SurfaceTy)
+def elabKept {r : Ty} (sc : Scope) (u : Ty) (src : Typed.Expr (Resolved G) SurfaceTy)
     (close : {Γ' : List Ty} → At → ExprsAt At G (ctx sc) Γ' → (Ty.tuple Γ').isData = true →
       (Ty.tuple Γ').holdsFn = false → ExprAt At G Γ' u → E (ExprAt At G (ctx sc) r)) : E (ExprAt At G (ctx sc) r) := do
   let pos := src.pos
@@ -365,7 +366,7 @@ def elabKept {r : Ty} (sc : Scope) (u : Ty) (src : Typed.Expr (Ref k) SurfaceTy)
 termination_by (sizeOf src, 1)
 decreasing_by all_goals (apply Prod.Lex.right; omega)
 
-def elabSlot (sc : Scope) (t : Ty) (src : Typed.Expr (Ref k) SurfaceTy) : E (ExprAt At G (ctx sc) t) := do
+def elabSlot (sc : Scope) (t : Ty) (src : Typed.Expr (Resolved G) SurfaceTy) : E (ExprAt At G (ctx sc) t) := do
   let pos := src.pos
   if let .dsl .closure [u] := t then
     let k ← elabKept sc u src fun site env hΓ hF body =>
@@ -386,14 +387,14 @@ def elabSlot (sc : Scope) (t : Ty) (src : Typed.Expr (Ref k) SurfaceTy) : E (Exp
 termination_by (sizeOf src, 2)
 decreasing_by all_goals (apply Prod.Lex.right; omega)
 
-def elabSlots (sc : Scope) (pos : At) : (ts : List Ty) → List (Typed.Expr (Ref k) SurfaceTy) → E (ExprsAt At G (ctx sc) ts)
+def elabSlots (sc : Scope) (pos : At) : (ts : List Ty) → List (Typed.Expr (Resolved G) SurfaceTy) → E (ExprsAt At G (ctx sc) ts)
   | [], [] => pure .nil
   | t :: ts, e :: es => do pure (.cons (← elabSlot sc t e) (← elabSlots sc pos ts es))
   | _, _ => fail pos "internal: argument count"
 termination_by _ es => (sizeOf es, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def elabPatch (sc : Scope) (pos : At) : (ts : List Ty) → List (Option (Typed.Expr (Ref k) SurfaceTy)) → E (PatchAt At G (ctx sc) ts)
+def elabPatch (sc : Scope) (pos : At) : (ts : List Ty) → List (Option (Typed.Expr (Resolved G) SurfaceTy)) → E (PatchAt At G (ctx sc) ts)
   | t :: ts, f :: fs => do
     let rest ← elabPatch sc pos ts fs
     match f with
@@ -404,7 +405,7 @@ def elabPatch (sc : Scope) (pos : At) : (ts : List Ty) → List (Option (Typed.E
 termination_by _ fs => (sizeOf fs, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def elabExprs (sc : Scope) : List (Typed.Expr (Ref k) SurfaceTy) → E ((ts : List Ty) × ExprsAt At G (ctx sc) ts)
+def elabExprs (sc : Scope) : List (Typed.Expr (Resolved G) SurfaceTy) → E ((ts : List Ty) × ExprsAt At G (ctx sc) ts)
   | [] => pure ⟨[], .nil⟩
   | e :: es => do
     let ⟨t, x⟩ ← elabExpr sc e
@@ -413,7 +414,7 @@ def elabExprs (sc : Scope) : List (Typed.Expr (Ref k) SurfaceTy) → E ((ts : Li
 termination_by es => (sizeOf es, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def elabItems (sc : Scope) (t : Ty) : List (Typed.Expr (Ref k) SurfaceTy) → E (ItemsAt At G (ctx sc) t)
+def elabItems (sc : Scope) (t : Ty) : List (Typed.Expr (Resolved G) SurfaceTy) → E (ItemsAt At G (ctx sc) t)
   | [] => pure .nil
   | e :: es => do
     let ⟨u, x⟩ ← elabExpr sc e
@@ -421,7 +422,7 @@ def elabItems (sc : Scope) (t : Ty) : List (Typed.Expr (Ref k) SurfaceTy) → E 
 termination_by es => (sizeOf es, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def elabBlock (sc : Scope) (pos : At) : List (Typed.Stmt (Ref k) SurfaceTy) → E ((t : Ty) × ExprAt At G (ctx sc) t)
+def elabBlock (sc : Scope) (pos : At) : List (Typed.Stmt (Resolved G) SurfaceTy) → E ((t : Ty) × ExprAt At G (ctx sc) t)
   | [] => fail pos "empty block"
   | [.expr e] => elabExpr sc e
   | [.let_ p pat value] => do
@@ -449,7 +450,7 @@ decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
 def elabClauses (sc : Scope) (pos : At) (st r : Ty)
     (pat : List Typed.Pat → E ((Δ : Scope) × Pat st (ctx Δ))) :
-    List (Typed.Clause (Ref k) SurfaceTy) → E ((sh : List Shape) × (ne : Bool) × ClausesAt At G (ctx sc) st r sh ne)
+    List (Typed.Clause (Resolved G) SurfaceTy) → E ((sh : List Shape) × (ne : Bool) × ClausesAt At G (ctx sc) st r sh ne)
   | [] => pure ⟨[], _, .nil⟩
   | .mk alts guard body :: rest => do
     let rest ← elabClauses sc pos st r pat rest
