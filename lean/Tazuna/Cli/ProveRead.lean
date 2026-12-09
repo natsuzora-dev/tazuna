@@ -258,9 +258,10 @@ structure RespKinds (sv : CheckedService c) where
   inputs : asks.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
 
 /-- One behavior target's dead questions, one per input kind in the kinds' order. A dead question rests on every
-kind's step, so the target has them only where every kind's step encodes. -/
+kind's step, so the target has them only where every kind's step encodes and the initial state breaks no invariant. -/
 structure ShowsAsked (sv : CheckedService c) where
   target : BehaviorTarget
+  init : Step.invariants (Step.State.init sv.v) = []
   byQuery : target.byQuery sv.v = false
   byOwn : target.byOwn sv.v = false
   asks : List ((inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) × String ×
@@ -291,6 +292,17 @@ theorem ShowsAsked.boundFits (sh : ShowsAsked sv) {F : Prop} (hF : F) :
   obtain ⟨⟨inp', place, a, ha⟩, hp, rfl⟩ := List.mem_map.1 hinp
   exact ⟨a, ha, .inr hF⟩
 
+/-- A behavior target of the service with its dead questions, where prove asks them. -/
+inductive BehaviorAsked (sv : CheckedService c) where
+  | asked (sh : ShowsAsked sv)
+  /-- prove asks nothing about the target: a query's, which only a query's answer shows, one `--only` leaves out, or
+  any where the initial state breaks an invariant. -/
+  | unasked (g : BehaviorTarget)
+
+def BehaviorAsked.target : BehaviorAsked sv → BehaviorTarget
+  | .asked sh => sh.target
+  | .unasked g => g
+
 /-- Every question prove asks of the service, each kind's in the kinds' order. -/
 structure ServiceAsked (sv : CheckedService c) where
   kinds : List (KindAsked sv)
@@ -298,7 +310,8 @@ structure ServiceAsked (sv : CheckedService c) where
   resps : List (RespKinds sv)
   /-- One response's questions per response, in the responses' order. -/
   resps_resp : resps.map (·.resp) = sv.v.responses
-  shows : List (ShowsAsked sv)
+  /-- Each behavior target of the service, with its dead questions where prove asks them. -/
+  behaviors : List (BehaviorAsked sv)
 
 /-- The questions about the service's response at `j`. -/
 def ServiceAsked.resp (sa : ServiceAsked sv) (j : Fin sv.v.responses.length) :
@@ -312,7 +325,9 @@ unsat, are Z3's: each unsat one means its question's script has no model. -/
 def ServiceAsked.Trusted (sa : ServiceAsked sv) (ans : List String → Option Status)
     (dead : BehaviorTarget → Bool) : Prop :=
   (∀ ka ∈ sa.kinds, ka.Trusted ans) ∧ (∀ rk ∈ sa.resps, ∀ ra ∈ rk.asks, ra.Trusted ans) ∧
-    ∀ sh ∈ sa.shows, sh.Trusted (dead sh.target)
+    ∀ b ∈ sa.behaviors, match b with
+      | .asked sh => sh.Trusted (dead sh.target)
+      | .unasked _ => True
 
 def ServiceAsked.statuses (sa : ServiceAsked sv) (ans : List String → Option Status) :
     List (SymInput sv.L sv.v (shapes sv.v) sv.senv.nT × KindStatus) :=

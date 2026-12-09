@@ -267,8 +267,8 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
   let mut builds : Array (Job Unit) := #[]
   -- Each service's targets as jobs, in their order: a search for each target search judges next, which gives its line
   -- and the target with it, and the target as it is for any other.
-  let mut asked : Array ((sv : CheckedService c) × Array (Job (Except String (Option SearchLine × TargetRun sv.v)))) :=
-    #[]
+  let mut asked : Batch (Array ((sv : CheckedService c) × Array (Except String (Option SearchLine × TargetRun sv.v)))) :=
+    pure #[]
   for run in e.services do
     let sv := run.sv
     let v := sv.v
@@ -277,7 +277,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
     let unchanged (t : TargetRun v) : Job (Except String (Option SearchLine × TargetRun v)) :=
       Job.of (pure (.ok (none, t)))
     if taken.isEmpty then
-      asked := asked.push ⟨sv, run.targets.toArray.map unchanged⟩
+      asked := (fun xs rs => xs.push ⟨sv, rs⟩) <$> asked <*> (← Batch.all (run.targets.toArray.map unchanged))
       continue
     let (bjs, ds) ← depthJobs solver sv pool
     builds := builds ++ bjs
@@ -329,7 +329,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
       | ⟨⟨.response _, _⟩, .toSearch _ h _⟩ => absurd rfl ((Target.route_search h).1 _)
       | ⟨⟨.pair .., _⟩, .toSearch _ h _⟩ => absurd rfl ((Target.route_search h).2 _ _)
       | t => unchanged t
-    asked := asked.push ⟨sv, run.targets.toArray.map job⟩
+    asked := (fun xs rs => xs.push ⟨sv, rs⟩) <$> asked <*> (← Batch.all (run.targets.toArray.map job))
   let some results ←
       runAll solver ⟨opts.jobs.1 * cubeChunk, Nat.mul_pos opts.jobs.2 (by decide)⟩ builds asked
     | return none

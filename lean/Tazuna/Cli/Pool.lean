@@ -16,17 +16,28 @@ abbrev Job (α : Type) := Nat × (Nat → IO α)
 
 def Job.of {α : Type} (f : IO α) : Job α := (0, fun _ => f)
 
-/-- Runs the jobs `first`, then each group's jobs, on `jobs` workers, and gives each group with what its jobs came to, in
-their order. None where a question ran past the solver's safety net: then every job stopped, and the internal line that
-says so is printed. -/
-def runAll {β : Type} {α : β → Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (first : Array (Job Unit))
-    (groups : Array ((b : β) × Array (Job (α b)))) : CliM (Option (Array ((b : β) × Array (α b)))) := do
-  let outs : Array ((b : β) × Array (Job (α b)) × IO.Ref (Array (Option (α b)))) ← groups.mapM fun ⟨b, js⟩ =>
-    return ⟨b, js, ← IO.mkRef (Array.replicate js.size none)⟩
-  let all : Array (Job Unit) := first ++ outs.flatMap fun ⟨_, js, out⟩ => js.mapIdx fun i (a, f) =>
-    (a, fun a => do
-      let v ← f a
-      out.modify (·.set! i (some v)))
+/-- Jobs of the solver pool with what their results make together: each job keeps its result in its own cell, which
+`read` reads, so a result is read through the structure that made its job and no reader looks one up. `read` gives
+none where a job never ran. -/
+structure Batch (α : Type) where
+  jobs : Array (Job Unit)
+  read : IO (Option α)
+
+instance : Applicative Batch where
+  pure a := ⟨#[], pure (some a)⟩
+  seq f x := let x := x (); ⟨f.jobs ++ x.jobs, do return (← f.read) <*> (← x.read)⟩
+
+/-- The jobs, whose results make an array in their order. -/
+def Batch.all {α : Type} (js : Array (Job α)) : IO (Batch (Array α)) := do
+  let cells ← js.mapM fun _ => IO.mkRef (none : Option α)
+  return ⟨(js.zip cells).map fun ((a, f), cell) => (a, fun a => do cell.set (some (← f a))),
+    return (← cells.mapM (·.get)).mapM id⟩
+
+/-- Runs the jobs `first`, then the batch's jobs, on `jobs` workers, and gives what the batch's jobs came to. None where
+a question ran past the solver's safety net: then every job stopped, and the internal line that says so is printed. -/
+def runAll {α : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (first : Array (Job Unit)) (b : Batch α) :
+    CliM (Option α) := do
+  let all : Array (Job Unit) := first ++ b.jobs
   let next ← IO.mkRef 0
   let worker : IO Unit := do
     repeat
@@ -48,9 +59,8 @@ def runAll {β : Type} {α : β → Type} (solver : Solver) (jobs : { n : Nat //
     | .ok () => pure ()
     | .error e => throw e
   -- Every worker took jobs until none was left, and none threw, so each job ran.
-  let got ← outs.mapM fun ⟨b, _, out⟩ => return (Sigma.mk b ·) <$> (← out.get).mapM id
-  match got.mapM id with
-  | some rs => return some rs
+  match ← b.read with
+  | some r => return some r
   | none =>
     internal "a job of the solver pool never ran"
     return none

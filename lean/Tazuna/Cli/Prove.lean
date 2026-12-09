@@ -146,16 +146,13 @@ inductive Report (v : ServiceV) where
   /-- The initial state keeps the service's invariant `rule`, or breaks it, in the state, with the rules it breaks. -/
   | initial (service rule : String) (broken : Option (CanonicalWire × List String))
   | kind (service : String) (index : Nat) (step : InputStep) (q : KindQuestion v) (answer : LineAnswer)
-  /-- What the behavior target's dead questions came to together. -/
-  | shows (service : String) (g : BehaviorTarget) (answer : Smt.Answer)
 
 def Report.service {v : ServiceV} : Report v → String
-  | .initial s .. | .kind s .. | .shows s .. => s
+  | .initial s .. | .kind s .. => s
 
 def Report.target? {v : ServiceV} : Report v → Option Target
   | .initial _ r _ => some (.fault (.invariant none r))
   | .kind _ _ _ q _ => q.target?
-  | .shows _ g _ => some (.behavior g)
 
 def LineAnswer.status : LineAnswer → Status
   | .unsat => .unsat
@@ -177,18 +174,23 @@ inductive Item (v : ServiceV) (α : Type) where
   | ask (service : String) (target : Option Target) (a : α)
 
 structure ServiceItems (c : CheckedSpec) (sv : CheckedService c) where
-  targets : List (Aimed sv.v)
+  /-- The fault, response and pair targets; the behavior targets are `asked.behaviors`. -/
+  others : List (Aimed sv.v)
   items : List (Item sv.v (Obligation (Except String (Report sv.v))))
   bare : Bool
   initHolds : Bool
   firing : List Assumed
   asked : ServiceAsked sv
 
+/-- The service's targets: the behavior targets, then the others. -/
+def ServiceItems.targets {c : CheckedSpec} {sv : CheckedService c} (sc : ServiceItems c sv) : List (Aimed sv.v) :=
+  sc.asked.behaviors.map (⟨.behavior ·.target, ()⟩) ++ sc.others
+
 /-- The target questions each input kind has a line on (`groupsOf`): every fault and response target, where the initial
 state breaks no invariant. -/
 def ServiceItems.kindTargets {c : CheckedSpec} {sv : CheckedService c} (sc : ServiceItems c sv) :
     List (KindQuestion sv.v) :=
-  if sc.initHolds then sc.targets.filterMap fun
+  if sc.initHolds then sc.others.filterMap fun
     | ⟨.fault g, _⟩ => some (KindQuestion.fault g)
     | ⟨.response _, ⟨j, _⟩⟩ => some (.response j)
     | _ => none
@@ -330,16 +332,20 @@ def asksAll {sv : CheckedService c} (kas : List (KindAsked sv)) :
     {xs : List (StepAsked c sv) // xs.map (·.1) = kas.map (·.inp)} :=
   ⟨kas.map fun ka => ⟨ka.inp, ka.place, ka.ask⟩, by simp⟩
 
-/-- Each behavior target's dead questions, but a query's target's, which only a query's answer shows. No target is an
-own-only command's caller refusal (`byOwn_of_targets`). -/
+/-- Each behavior target with its dead questions, where the initial state breaks no invariant, but a query's target's,
+which only a query's answer shows. No target is an own-only command's caller refusal (`byOwn_of_targets`). -/
 def showsOf (sv : CheckedService c) (only : Target → Option String → Bool) (behaviors : List BehaviorTarget)
     (hown : ∀ g ∈ behaviors, g.byOwn sv.v = false) (kas : List (KindAsked sv))
-    (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) : List (ShowsAsked sv) :=
+    (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) :
+    List (BehaviorAsked sv) :=
   let ⟨xs, h⟩ := asksAll c kas
-  behaviors.attach.filterMap fun ⟨g, hg⟩ =>
-    if hq : g.byQuery sv.v = false then
-      if only (.behavior g) none then some ⟨g, hq, hown g hg, xs, h.trans hk⟩ else none
-    else none
+  behaviors.attach.map fun ⟨g, hg⟩ =>
+    if hi : (Step.invariants (Step.State.init sv.v)).isEmpty then
+      if hq : g.byQuery sv.v = false then
+        if only (.behavior g) none then .asked ⟨g, List.isEmpty_iff.1 hi, hq, hown g hg, xs, h.trans hk⟩
+        else .unasked g
+      else .unasked g
+    else .unasked g
 
 def serviceItems (sv : CheckedService c) (only : Target → Option String → Bool) : Except String (ServiceItems c sv) := do
   let v := sv.v
@@ -351,8 +357,8 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
   let resps := respsOf c sv kinds (kindsOf_inputs c sv only)
   let asked : ServiceAsked sv :=
     { kinds, inputs := kindsOf_inputs c sv only, resps := resps.1, resps_resp := resps.2,
-      shows := if initHolds then showsOf c sv only behaviors (fun _ hg => byOwn_of_targets (c.checked v sv.mem).requests
-        ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).1 hg)) kinds (kindsOf_inputs c sv only) else [] }
+      behaviors := showsOf c sv only behaviors (fun _ hg => byOwn_of_targets (c.checked v sv.mem).requests
+        ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).1 hg)) kinds (kindsOf_inputs c sv only) }
   let mut items : List (Item v (Obligation (Except String (Report v)))) := []
   for hi : i in [0:kinds.length] do
     let ka := kinds[i]'hi.upper
@@ -383,12 +389,11 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
     ka.qs.1.1.foldl (fun acc g => if acc.contains g then acc else acc ++ [g]) acc) []
   let declared := faultTargetsOf v
   let faults := declared ++ named.filter (!declared.contains ·)
-  let targets : List (Aimed v) := behaviors.map (⟨.behavior ·, ()⟩) ++ faults.map (⟨.fault ·, ()⟩) ++
-    (List.finRange v.responses.length).map .ofResponse ++
+  let others : List (Aimed v) := faults.map (⟨.fault ·, ()⟩) ++ (List.finRange v.responses.length).map .ofResponse ++
     (inputPairs v).map fun (a, b) => ⟨.pair a b, ()⟩
   let s0 := Step.State.init v
   let broken := Step.broken (rulesAt v.invariants s0.records)
-  let init := targets.filterMap fun a => match a.target with
+  let init := others.filterMap fun a => match a.target with
     | .fault (.invariant none r) =>
       if !only a.target (some "initial") then none
       else if broken.contains r then
@@ -396,7 +401,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
       else some (.initial v.name r none)
     | _ => none
   return {
-    targets
+    others
     items := init.map .ready ++ if initHolds then items else []
     bare := L.types.all fun (t, _) => match t with
       | .table .. | .bag _ | .list _ => false
@@ -899,10 +904,22 @@ structure ServiceJudged (c : CheckedSpec) where
   lines : List ProveLine
   dead : List ProveLine
 
-/-- What one service's questions came to, from its reports in its questions' order, each with the name a solver was
-asked it by: its lines and its targets' verdicts. -/
+/-- What prove read for a behavior target: its dead questions' answer together, where it asked them. -/
+abbrev BehaviorAsked.Answer {c : CheckedSpec} {sv : CheckedService c} : BehaviorAsked sv → Type
+  | .asked _ => LineAnswer
+  | .unasked _ => Unit
+
+/-- A behavior target of the service as prove read it. -/
+structure DeadRead {c : CheckedSpec} {sv : CheckedService c} (sa : ServiceAsked sv) where
+  ask : BehaviorAsked sv
+  mem : ask ∈ sa.behaviors
+  answer : ask.Answer
+
+/-- What one service's questions came to: its behavior targets as prove read them, in their order, and its items'
+reports in their order, each with the name a solver was asked it by. -/
 def judgeService (rm : RunModel) (opts : Options) {c : CheckedSpec} (sv : CheckedService c)
-    (sc : ServiceItems c sv) (reads : List (Option (List String) × Report sv.v)) : Except String (ServiceJudged c) := do
+    (sc : ServiceItems c sv) (deads : List (DeadRead sc.asked)) (reads : List (Option (List String) × Report sv.v)) :
+    Except String (ServiceJudged c) := do
   let v := sv.v
   let s := v.name
   let sa := sc.asked
@@ -911,12 +928,10 @@ def judgeService (rm : RunModel) (opts : Options) {c : CheckedSpec} (sv : Checke
     | (some n, .kind _ _ _ _ a) => m.insert n a.status
     | _ => m
   let ans (n : List String) : Option Status := answered[n]?
-  -- What each behavior target's dead questions came to together, from the report its questions gave.
-  let deadOf ← sa.shows.attach.mapM fun sh =>
-    match reports.findSome? fun | .shows _ g a => if g == sh.1.target then some a else none | _ => none with
-    | some a => pure (sh, a)
-    | none => throw s!"service {s}: the dead questions of {(Target.behavior sh.1.target).key} gave no report"
-  let ar : Answered := ⟨sv, sa, ans, fun g => deadOf.any fun (sh, a) => sh.1.target == g && a matches .unsat⟩
+  let dead (g : BehaviorTarget) : Bool := deads.any fun
+    | ⟨.asked sh, _, a⟩ => sh.target == g && (a matches .unsat)
+    | ⟨.unasked _, _, _⟩ => false
+  let ar : Answered := ⟨sv, sa, ans, dead⟩
   let held : Option {_u : Unit // ar.InitHolds} :=
     if hi : (Step.invariants (Step.State.init v)).isEmpty then some ⟨(), List.isEmpty_iff.1 hi⟩ else none
   let groups := groupsOf s (inputKinds v) (sa.kinds.map fun ka => (ka.index, ⟨ka.kinds, ka.listed⟩)) sc.kindTargets
@@ -927,35 +942,35 @@ def judgeService (rm : RunModel) (opts : Options) {c : CheckedSpec} (sv : Checke
   -- verdict within the bounds, so its undecided line gives no target its verdict.
   let source (t : Target) : Option (Nat × UndecidedVerdict) := groups.zipIdx.findSome? fun (g, i) =>
     if g.q.line matches .target && g.q.target? == some t then g.undecided?.map (i, ·.2.verdict) else none
-  let verdict : (a : Aimed v) → Except String (Option (ProveVerdict a.target)) := fun ⟨t, o⟩ =>
+  let verdict : (a : Aimed v) → Option (ProveVerdict a.target) := fun ⟨t, o⟩ =>
     if reports.any (fun | .initial _ rule (some _) => t == .fault (.invariant none rule) | _ => false) then
       match t with
-      | .fault _ => .ok (some (.violated rfl))
-      | _ => .ok none
+      | .fault _ => some (.violated rfl)
+      | _ => none
     else match held, t, o with
       | some ⟨_, hinit⟩, .fault g, _ =>
         match h : faultVerdict g ar.fits ((sa.statuses ans).map (·.2)) with
-        | .proved => .ok (some (.proved rfl ar fun t => ⟨hinit, _, sa.read t, h⟩))
-        | .withinBounds => .ok (some (.withinBounds rfl ar fun t => ⟨hinit, _, _, sa.read t, h⟩))
-        | .unproved => .ok (some (.unproved rfl))
-        | .skipped => .ok none
-        | .undecided => .ok ((source (.fault g)).map (.undecided rfl ·.2))
+        | .proved => some (.proved rfl ar fun t => ⟨hinit, _, sa.read t, h⟩)
+        | .withinBounds => some (.withinBounds rfl ar fun t => ⟨hinit, _, _, sa.read t, h⟩)
+        | .unproved => some (.unproved rfl)
+        | .skipped => none
+        | .undecided => (source (.fault g)).map (.undecided rfl ·.2)
       | some ⟨_, hinit⟩, .response n, ⟨j, hn⟩ =>
         let ⟨rk, hrk, hr⟩ := sa.resp j
         let rsl := rk.asks.map fun ra => (ra.inp, ra.status ans)
         match h : responseVerdict (rsl.map (·.2)) ar.fits ((sa.statuses ans).map (·.2)) with
-        | .proved => .ok (some (.proved rfl ar fun t =>
-          ⟨hinit, rk.resp, hr ▸ List.getElem_mem _, hr ▸ hn, _, _, sa.read t, RespKinds.read t hrk, h⟩))
-        | .withinBounds => .ok (some (.withinBounds rfl ar fun t =>
-          ⟨hinit, rk.resp, hr ▸ List.getElem_mem _, hr ▸ hn, _, _, _, sa.read t, RespKinds.read t hrk, h⟩))
-        | .unproved => .ok (some (.unproved rfl))
-        | .skipped => .ok none
-        | .undecided => .ok ((source (.response n)).map (.undecided rfl ·.2))
-      | none, .fault _, _ | none, .response _, _ => .ok (some (.unasked rfl))
-      | _, .behavior _, _ | _, .pair .., _ => .ok none
-  let unproved := (← sc.targets.filterMapM fun a => return match ← verdict a with
+        | .proved => some (.proved rfl ar fun t =>
+          ⟨hinit, rk.resp, hr ▸ List.getElem_mem _, hr ▸ hn, _, _, sa.read t, RespKinds.read t hrk, h⟩)
+        | .withinBounds => some (.withinBounds rfl ar fun t =>
+          ⟨hinit, rk.resp, hr ▸ List.getElem_mem _, hr ▸ hn, _, _, _, sa.read t, RespKinds.read t hrk, h⟩)
+        | .unproved => some (.unproved rfl)
+        | .skipped => none
+        | .undecided => (source (.response n)).map (.undecided rfl ·.2)
+      | none, .fault _, _ | none, .response _, _ => some (.unasked rfl)
+      | _, .behavior _, _ | _, .pair .., _ => none
+  let unproved := sc.targets.filterMap fun a => match verdict a with
     | some (.proved ..) | some (.withinBounds ..) => none
-    | _ => some a.target)
+    | _ => some a.target
   let kindLine (K : InputKind) : (q : KindQuestion v) → Option (KindLine ar K q) := fun q =>
     match held, q with
     | some ⟨_, hinit⟩, .fault g => faultLine ar hinit K g
@@ -972,52 +987,40 @@ def judgeService (rm : RunModel) (opts : Options) {c : CheckedSpec} (sv : Checke
       else g.q.target?.toList
     pure (some ⟨line, about⟩)
   let broken := Step.broken (rulesAt v.invariants (Step.State.init v).records)
-  let unasked ← sc.targets.filterMapM fun a => do
-    if (← verdict a) matches some (.unasked _) && opts.keeps s a.target none then
-      return some ⟨⟨_, LineOf.unasked (a.aim (targetKey s a.target)) broken⟩, [a.target]⟩
-    else return none
+  let unasked := sc.others.filterMap fun a =>
+    if verdict a matches some (.unasked _) && opts.keeps s a.target none then
+      some ⟨⟨_, LineOf.unasked (a.aim (targetKey s a.target)) broken⟩, [a.target]⟩
+    else none
   let lines := initial ++ kinds ++ unasked
-  -- Each behavior target's verdict from its dead questions: none has a model where one has no answer, which leaves it
-  -- undecided, or where every one is unsat, which shows it unreachable, and within the bounds unless every bound question
-  -- is unsat too.
-  let mut dead : List ProveLine := []
-  let mut deadVerdicts : List ((g : BehaviorTarget) × ProveVerdict (.behavior g)) := []
-  for ⟨(⟨sh, hsh⟩, a), hmem⟩ in deadOf.attach do
-    let aimed := (⟨.behavior sh.target, ()⟩ : Aimed v).aim (targetKey s (.behavior sh.target))
-    match hl : lineAnswerOf (fun _ => .ok (.model .nothing)) a with
-    | .error m => throw m
-    | .ok (.model _) => deadVerdicts := deadVerdicts ++ [⟨sh.target, .notUnreachable rfl⟩]
-    | .ok (.undecided u) =>
-      let ⟨k, l, _⟩ := LineOf.undecided rm.name rm.model.resourceLimit u (.shows aimed)
-      dead := dead ++ [⟨⟨.undecided k.1, l⟩, [.behavior sh.target]⟩]
-      deadVerdicts := deadVerdicts ++ [⟨sh.target, .undecided rfl k⟩]
-    | .ok .unsat =>
-      have hd : ar.dead sh.target = true :=
-        List.any_eq_true.2 ⟨_, hmem, by cases a <;> simp_all [lineAnswerOf]⟩
-      let some ⟨_, hinit⟩ := held
-        | throw s!"service {s} asked dead questions from an initial state that breaks an invariant"
-      if hb : ar.asked.boundsUnsat ar.ans = true ∧ ar.fits = true then
-        dead := dead ++ [⟨⟨_, (LineOf.unreachable aimed (deadAssumes sc.firing)).1⟩, [.behavior sh.target]⟩]
-        deadVerdicts := deadVerdicts ++ [⟨sh.target, .unreachable rfl ar fun t =>
-          ⟨hinit, sh.byQuery, sh.byOwn, hb.2, sh.showsLine (t.2.2 sh hsh) hd (ar.asked.boundLines t hb.1 False)⟩⟩]
-      else
-        dead := dead ++ [⟨⟨_, (LineOf.unreachableWithinBounds aimed (deadAssumes sc.firing) rm.name sv.b).1⟩,
-          [.behavior sh.target]⟩]
-        deadVerdicts := deadVerdicts ++ [⟨sh.target, .unreachableWithinBounds rfl ar fun t =>
-          ⟨hinit, sh.byQuery, sh.byOwn, fun _ hF => sh.showsLine (t.2.2 sh hsh) hd (sh.boundFits hF)⟩⟩]
-  -- A behavior target with no dead questions is one prove asks nothing about: a query's, or any where the initial state
-  -- breaks an invariant.
-  let final (a : Aimed v) : Except String (Option (ProveVerdict a.target)) := match a with
-    | ⟨.behavior g, _⟩ =>
-      match deadVerdicts.findSome? fun ⟨g', v⟩ => if h : g' = g then some (h ▸ v) else none with
-      | some v => .ok (some v)
-      | none =>
-        if g.byQuery v || held.isNone then .ok (some (.notUnreachable rfl))
-        else .error s!"service {s}: prove asked no dead question of {(Target.behavior g).key}"
-    | a => verdict a
-  let targets ← sc.targets.mapM fun a => do
-    if !opts.keeps s a.target none then return ({ toAimed := a, flow := .omitted } : TargetRun v)
-    let some flow := Flow.ofProve ((← final a).map (ProveEnd.of rm sv.b sc.firing unproved))
+  -- Each behavior target's verdict and dead line: one prove asked nothing about is not shown unreachable; of one it
+  -- asked about, none of its dead questions has a model where one has no answer, which leaves it undecided, or where
+  -- every one is unsat, which shows it unreachable, and within the bounds unless every bound question is unsat too.
+  let deadOf : (d : DeadRead sa) → d ∈ deads → Option ProveLine × ProveVerdict (.behavior d.ask.target)
+    | ⟨.unasked _, _, ()⟩, _ => (none, .notUnreachable rfl)
+    | ⟨.asked sh, hsh, a⟩, hmem =>
+      let aimed := (⟨.behavior sh.target, ()⟩ : Aimed v).aim (targetKey s (.behavior sh.target))
+      match a with
+      | .model _ => (none, .notUnreachable rfl)
+      | .undecided u =>
+        let ⟨k, l, _⟩ := LineOf.undecided rm.name rm.model.resourceLimit u (.shows aimed)
+        (some ⟨⟨.undecided k.1, l⟩, [.behavior sh.target]⟩, .undecided rfl k)
+      | .unsat =>
+        have hd : ar.dead sh.target = true := List.any_eq_true.2 ⟨_, hmem, by simp⟩
+        if hb : ar.asked.boundsUnsat ar.ans = true ∧ ar.fits = true then
+          (some ⟨⟨_, (LineOf.unreachable aimed (deadAssumes sc.firing)).1⟩, [.behavior sh.target]⟩,
+            .unreachable rfl ar fun t =>
+              ⟨sh.init, sh.byQuery, sh.byOwn, hb.2, sh.showsLine (t.2.2 _ hsh) hd (ar.asked.boundLines t hb.1 False)⟩)
+        else
+          (some ⟨⟨_, (LineOf.unreachableWithinBounds aimed (deadAssumes sc.firing) rm.name sv.b).1⟩,
+            [.behavior sh.target]⟩,
+            .unreachableWithinBounds rfl ar fun t =>
+              ⟨sh.init, sh.byQuery, sh.byOwn, fun _ hF => sh.showsLine (t.2.2 _ hsh) hd (sh.boundFits hF)⟩)
+  let judgedDeads := deads.attach.map fun ⟨d, hd⟩ => (⟨d.ask.target, deadOf d hd⟩ :
+    (g : BehaviorTarget) × Option ProveLine × ProveVerdict (.behavior g))
+  let dead := judgedDeads.filterMap (·.2.1)
+  let run (a : Aimed v) (p : Option (ProveVerdict a.target)) : Except String (TargetRun v) := do
+    if !opts.keeps s a.target none then return { toAimed := a, flow := .omitted }
+    let some flow := Flow.ofProve (p.map (ProveEnd.of rm sv.b sc.firing unproved))
       | throw s!"service {s}, {a.target.key}: prove kept the target and gave it no verdict"
     -- A target a later stage judges carries a prove line that leaves it open (`Target.route_open`), which the exit code
     -- then reads: the line of its verdict's kind. A within-bounds verdict has a within-bounds kind line, since every
@@ -1026,7 +1029,9 @@ def judgeService (rm : RunModel) (opts : Options) {c : CheckedSpec} (sv : Checke
       if a.target.stepped && !lines.any (fun l => l.about.contains a.target && l.line.1 == p.verdict.verdict.kind) then
         throw s!"service {s}, {a.target.key}: prove sends the target on with no {p.verdict.verdict.kind.name} line"
     return { toAimed := a, flow }
-  return { run := ⟨sv, targets⟩, lines, dead }
+  let behaviors ← judgedDeads.mapM fun ⟨g, _, p⟩ => run ⟨.behavior g, ()⟩ (some p)
+  let others ← sc.others.mapM fun a => run a (verdict a)
+  return { run := ⟨sv, behaviors ++ others⟩, lines, dead }
 
 def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
   let cm := r.cm
@@ -1048,7 +1053,7 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
       | _ => opts.keeps s t none
     let atKind {sv : CheckedService c} (sc : ServiceItems c sv) : Bool :=
       (inputKinds sv.v).any fun K => sc.kindTargets.any (·.target?.any (opts.keepsAt sv.v.name · K))
-    unless scopes.any fun ⟨sv, sc⟩ => !sc.asked.shows.isEmpty || sc.items.any asks ||
+    unless scopes.any fun ⟨sv, sc⟩ => sc.asked.behaviors.any (· matches .asked _) || sc.items.any asks ||
         sc.targets.any (judged sv.v.name ·.target) || atKind sc do
       let names := scopes.flatMap fun ⟨sv, sc⟩ =>
         ((sc.targets.map (·.target)).filter fun t => match t with | .pair .. => false | _ => true).map fun t =>
@@ -1060,22 +1065,29 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
         nothing: a key reads as <service>/<target>, as a line's only field prints it{such}")
       return none
   let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex (programKey r.ir).1.toUTF8, r.name]
-  -- Each service's questions as jobs: its behavior targets' dead questions, then its items in their order, each giving
-  -- its report with the name a solver was asked it by.
+  -- Each service's questions as jobs: its behavior targets' dead questions, each read with its target, then its items in
+  -- their order, each giving its report with the name a solver was asked it by.
   let mut names : Std.HashSet (List String) := {}
-  let mut asked : Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
-    Array (Job (Except String (Option (List String) × Report s.1.v)))) := #[]
+  let mut asked : Batch (Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
+    Array (Except String (DeadRead s.2.asked)) × Array (Except String (Option (List String) × Report s.1.v)))) :=
+    pure #[]
   for ⟨sv, sc⟩ in scopes do
     let s := sv.v.name
+    let mut deads := #[]
+    for hb : b in sc.asked.behaviors do
+      match b, hb with
+      | .unasked g, hb => deads := deads.push (Job.of (pure (.ok ⟨.unasked g, hb, ()⟩)))
+      | .asked sh, hb =>
+        let mut asks := []
+        for ⟨inp, step, a⟩ in sh.asks do
+          let name := ["shows", s, (Target.behavior sh.target).key, step]
+          if names.contains name then return ← stop s!"two questions are named {name}"
+          names := names.insert name
+          asks := asks ++ [(name, Thunk.mk fun _ => showsAsk sv.L sh.target c.P inp a.1)]
+        deads := deads.push (Job.of do
+          return (← answerAll solver inputs asks).bind fun a =>
+            (lineAnswerOf (fun _ => .ok (.model .nothing)) a).map fun a => ⟨.asked sh, hb, a⟩)
     let mut jobs := #[]
-    for sh in sc.asked.shows do
-      let mut asks := []
-      for ⟨inp, step, a⟩ in sh.asks do
-        let name := ["shows", s, (Target.behavior sh.target).key, step]
-        if names.contains name then return ← stop s!"two questions are named {name}"
-        names := names.insert name
-        asks := asks ++ [(name, Thunk.mk fun _ => showsAsk sv.L sh.target c.P inp a.1)]
-      jobs := jobs.push (Job.of do return (← answerAll solver inputs asks).map fun a => (none, .shows s sh.target a))
     for it in sc.items do
       match it with
       | .ready rep => jobs := jobs.push (Job.of (pure (.ok (none, rep))))
@@ -1084,21 +1096,21 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
         names := names.insert o.name
         jobs := jobs.push (Job.of do
           pure ((o.read (← solver.ask (directKey inputs o.name) o.script)).map fun rep => (some o.name, rep)))
-    asked := asked.push ⟨⟨sv, sc⟩, jobs⟩
+    asked := (fun xs ds rs => xs.push ⟨⟨sv, sc⟩, ds, rs⟩) <$> asked <*> (← Batch.all deads) <*> (← Batch.all jobs)
   let some results ← runAll solver opts.jobs #[] asked | return none
-  let mut read : Array ((s : (sv : CheckedService c) × ServiceItems c sv) × List (Option (List String) × Report s.1.v)) :=
-    #[]
-  for ⟨scope, rs⟩ in results do
-    match rs.toList.mapM id with
-    | .ok rs => read := read.push ⟨scope, rs⟩
-    | .error m => return ← stop m
-  for ⟨⟨sv, sc⟩, rs⟩ in read do
+  let mut read : Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
+    List (DeadRead s.2.asked) × List (Option (List String) × Report s.1.v)) := #[]
+  for ⟨scope, ds, rs⟩ in results do
+    match ds.toList.mapM id, rs.toList.mapM id with
+    | .ok ds, .ok rs => read := read.push ⟨scope, ds, rs⟩
+    | .error m, _ | _, .error m => return ← stop m
+  for ⟨⟨sv, sc⟩, _, rs⟩ in read do
     if sc.bare then
       if let some at_ := rs.findSome? fun
           | (_, .kind _ _ step .bounds (.model _)) | (_, .kind _ _ step (.responseBounds _) (.model _)) => some step.text
           | _ => none then
         return ← stop s!"service {sv.v.name}, {at_}: a step left the bounds of a layout with no collection"
-  let judged ← match read.toList.mapM fun ⟨⟨sv, sc⟩, rs⟩ => judgeService r.rm opts sv sc rs with
+  let judged ← match read.toList.mapM fun ⟨⟨sv, sc⟩, ds, rs⟩ => judgeService r.rm opts sv sc ds rs with
     | .ok js => pure js
     | .error m => return ← stop m
   for j in judged do
