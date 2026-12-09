@@ -130,11 +130,13 @@ abbrev FieldEl (n d : Nat) (kind : Kind) (s : Shape) : Type := (Universe.upTo (n
 
 /-! `line%` and `obj%` name a line's or an object's fields, so an emitter does not count positions. -/
 
-/-- The slots of an object shape, or of a union's arm by its tag; none for another shape. -/
+/-- The slots of an object shape, or of a union's arm by its tag, or those of a list's entries; none for another
+shape. -/
 def Shape.slotsAt (s : Shape) (tag : Option String) : List Slot :=
   match s, tag with
   | .obj slots, none => slots
   | .union arms, some t => (arms.lookup t).toList.flatten
+  | .list s, tag => s.slotsAt tag
   | _, _ => []
 
 open Lean Elab Term Meta in

@@ -279,7 +279,7 @@ def guaranteesDoc (doc : String) : String :=
 /-- Every kind's line as `explain` prints it. With the usage line, the DSL modules and the trace table, it is the text
 `scripts/check-release` compares with the last release. -/
 def linesSurface : Except String String :=
-  String.join <$> Tazuna.Kind.all.mapM fun k => match Tazuna.Kind.explainKind.line (k.explainFields.map fun (f, v) => (f.toKey, v)) with
+  String.join <$> Tazuna.Kind.all.mapM fun k => match Tazuna.Kind.explainKind.line (Tazuna.LineOf.explainKind k).fields with
     | .ok l => pure (l.1.print ++ "\n")
     | .error m => throw s!"explain {k.name}: {m}"
 

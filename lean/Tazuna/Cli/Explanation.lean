@@ -1,4 +1,4 @@
-import Tazuna.Cli.KindInfo
+import Tazuna.Cli.LineOf
 
 namespace Tazuna
 
@@ -92,26 +92,55 @@ def slotsJson (slots : List Slot) : Wire :=
   let b := (Shape.obj slots).bound
   slotsJsonUnder b.1 slots b.2
 
-def explainFields (k : Kind) : LineFields :=
-  let e := k.info
-  let basisFields (b : Basis) : LineFields := (.tag, Wire.str b.tag.name) :: match b with
-    | .theorems ns => [(.backedBy, Wire.arr (ns.map (Wire.str ·.toString)))]
-    | .definitional why [] => [(.reason, Wire.str why)]
-    | .definitional why ns => [(.reason, Wire.str why), (.backedBy, Wire.arr (ns.map (Wire.str ·.toString)))]
-    | .notAVerdict => []
-  let basis := match e.basis with
-    | .basis b => basisFields b
-    | .ofVerdict byVerdict => [(.tag, Wire.str Backing.Tag.ofVerdict.name),
-        (.byVerdict, Wire.arr (Verdict.all.flatMap (fun v =>
-          let backed := Cli.Target.Tag.all.filterMap fun t => (byVerdict t v).map (t, ·)
-          (backed.map (·.2)).eraseDups.map fun b =>
-            let tags := (backed.filter (·.2 == b)).flatMap fun (t, _) => (targetArmsOf t).map (·.1)
-            LineField.object ((.verdict, Wire.str v.kind.name) ::
-              (.targetTags, Wire.arr (tags.map Wire.str)) :: basisFields b))))]
-  [(.explained, Wire.str k.name), (.unit, Wire.arr (e.units.map (Wire.str ·.ctorName))), (.means, Wire.str e.means), (.next, Wire.str e.next),
-    (.contract, Wire.str e.contract), (.exit, Wire.num e.exit.code.toNat),
-    (.basis, LineField.object basis), (.fields, slotsJson e.slots)]
-
 end Kind
+
+namespace LineOf
+
+variable {n : Nat} {k : Kind}
+
+def backedBy (ns : List Name) : List String := ns.map (·.toString)
+
+/-- What backs a kind's lines, as `basis` gives it. -/
+def basis (b : Basis) : FieldEl n 2 k basisShape :=
+  match b with
+  | .theorems ns => obj% basisShape "theorems" { backedBy := backedBy ns }
+  | .definitional why ns => obj% basisShape "definitional"
+    { reason := why, backedBy := if ns.isEmpty then none else some (backedBy ns) }
+  | .notAVerdict => obj% basisShape "notAVerdict" {}
+
+/-- The tags a line's target carries for a target of the kind. -/
+def targetTagsOf (t : Cli.Target.Tag) : List {s // s ∈ Cli.targetTags} :=
+  (targetArmsOf t).attach.map fun ⟨a, h⟩ =>
+    ⟨a.1, List.mem_map.2 ⟨a, List.mem_flatMap.2 ⟨t, by cases t <;> decide, h⟩, rfl⟩⟩
+
+/-- What backs a `Target.final` line with the verdict, for the target tags, as `byVerdict` gives it. -/
+def backing (v : {v // v ∈ Verdict.all}) (tags : List {s // s ∈ Cli.targetTags}) (b : Basis) :
+    FieldEl n 2 k (.union (Basis.Tag.all.map fun t => (t.name, Slot.req .verdict :: Slot.req .targetTags :: t.slots))) :=
+  let verdict : {s // s ∈ verdictNames} := ⟨v.1.kind.name, List.mem_map_of_mem v.2⟩
+  match b with
+  | .theorems ns => obj% (LineField.spec .byVerdict).shape "theorems"
+    { verdict := verdict, targetTags := tags, backedBy := backedBy ns }
+  | .definitional why ns => obj% (LineField.spec .byVerdict).shape "definitional"
+    { verdict := verdict, targetTags := tags, reason := why,
+      backedBy := if ns.isEmpty then none else some (backedBy ns) }
+  | .notAVerdict => obj% (LineField.spec .byVerdict).shape "notAVerdict" { verdict := verdict, targetTags := tags }
+
+def backingOf (kind : Kind) : FieldEl n 3 k basisShape :=
+  match kind.info.basis with
+  | .basis b => basis b
+  | .ofVerdict byVerdict => obj% basisShape "ofVerdict" { byVerdict := Verdict.all.attach.flatMap fun v =>
+      let backed := Cli.Target.Tag.all.filterMap fun t => (byVerdict t v.1).map (t, ·)
+      (backed.map (·.2)).eraseDups.map fun b =>
+        backing v ((backed.filter (·.2 == b)).flatMap fun (t, _) => targetTagsOf t) b }
+
+/-- The line `explain` prints for the kind. -/
+def explainKind (k : Kind) : LineOf .explainKind :=
+  let e := k.info
+  line% .explainKind { explained := ⟨k.name, List.mem_map_of_mem (Kind.mem_all k)⟩,
+    unit := e.units.map fun u => ⟨u.ctorName, by cases u <;> decide⟩, means := e.means, next := e.next,
+    contract := e.contract, exit := (e.exit.code.toNat : Int), basis := backingOf k,
+    fields := Kind.slotsJson e.slots }
+
+end LineOf
 
 end Tazuna
