@@ -23,15 +23,15 @@ structure CheckedService (c : CheckedSpec) where
   v : ServiceV
   mem : v ∈ c.spec.services
   b : BoundsV v.records
-  senv : ServiceEnv (Layout.ofService v b) v (shapes v)
+  senv : ServiceEnv (Layout.ofService v b) c.P v (shapes v)
   encodes : Encodes (Layout.ofService v b) c.P v senv (stateCoded_ofService c.program.defs (c.checked v mem)) b.stepsNat
   init : initFits (Layout.ofService v b) v = true
 
 instance {c : CheckedSpec} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem
 
-def serviceEnvOf {L : Layout} {v : ServiceV} {tys : TermTys v} (h : ∃ senv, ServiceEnv.of L v tys (shapes v) = .ok senv) :
-    ServiceEnv L v (shapes v) :=
-  match e : ServiceEnv.of L v tys (shapes v) with
+def serviceEnvOf {L : Layout} {P : List AnySite} {v : ServiceV} {tys : TermTys v}
+    (h : ∃ senv, ServiceEnv.of L P v tys (shapes v) = .ok senv) : ServiceEnv L P v (shapes v) :=
+  match e : ServiceEnv.of L P v tys (shapes v) with
   | .ok senv => senv
   | .error _ => False.elim (by obtain ⟨_, h⟩ := h; rw [e] at h; cases h)
 

@@ -17,9 +17,9 @@ def SettleOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.eve
 def SettleOut.faultT {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : Term .bool := .or o.terms.fault o.over
 
 section
-variable (L : Layout) (T : List TypeDecl)
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
-def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
+def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt : Term (L.sort (.dsl .effect [v.event]))) (now : Term .int) :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → Except EncodeGap (Encoded (SettleOut L v shs))
   | 0, k, S, t =>
@@ -41,7 +41,7 @@ def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {live : Option (List SiteId)}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV} {live : Option (List SiteId)}
 
 theorem newsRel_nil {e : Ty} {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {n0 : Nat} :
     NewsRel M L shs ds [] [] n0 :=
@@ -55,7 +55,7 @@ theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : Term .bool}
     SettleOut.fault? M ⟨(act, o) :: steps, over, t⟩ = SettleOut.fault? M ⟨steps, over, t'⟩ := by
   simp only [SettleOut.fault?, List.find?_cons, h]
 
-theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
+theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
     {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
@@ -83,7 +83,7 @@ def settleFits [Runnable v] (S : Ty → Nat) : Nat → Nat → Step.Acc v → Pr
     | none => True
     | some eff => ownFits S a.state eff ∧ ∀ a', Step.runOwn a eff = .ok a' → settleFits S f (k + 1) a'
 
-theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
+theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
     {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
@@ -108,7 +108,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
-    (senv : ServiceEnv L v shs) {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} (J : Step.Acc v → Prop)
+    (senv : ServiceEnv L P v shs) {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → (a : Step.Acc v) → Step.PendingInv P a.state →
@@ -324,8 +324,10 @@ end
 def SitesFit (L : Layout) (P : List AnySite) (v : ServiceV) : Prop :=
   v.cascadeNat ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)
 
-def sitesT (L : Layout) (P : List AnySite) (v : ServiceV) : Except EncodeGap (Term .bool) :=
-  if v.cascadeNat = 0 then pure tt else do pure (allT (← (L.ownsOf v.event).mapM (ownCodesT L P v)))
+def sitesT (L : Layout) (P : List AnySite) (v : ServiceV) {shs : List (PendingShape v.event)} (senv : ServiceEnv L P v shs) :
+    Except EncodeGap (Term .bool) :=
+  if v.cascadeNat = 0 then pure tt
+  else do pure (allT (← (L.ownsOf v.event).attach.mapM fun k => ownCodesT L P v senv k.1 k.2))
 
 theorem forall2_forall_iff {α β : Type} {R : α → β → Prop} {p : α → Prop} {q : β → Prop}
     (hpq : ∀ a b, R a b → (p a ↔ q b)) : {as : List α} → {bs : List β} → Forall2 R as bs →
@@ -338,11 +340,12 @@ theorem forall2_forall_iff {α β : Type} {R : α → β → Prop} {p : α → P
 section
 variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
 
-theorem ownCodesT_exact {key : OwnKey} {t : Term .bool} (h : ownCodesT L P v key = .ok t) :
+theorem ownCodesT_exact {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs} {key : OwnKey}
+    {hk : key ∈ L.ownsOf v.event} {t : Term .bool} (h : ownCodesT L P v senv key hk = .ok t) :
     Holds M t ↔ ownCodesFit L.count (ownShape v P key) := by
   unfold ownCodesT at h
-  obtain ⟨sh, hsh, h⟩ := bind_ok.1 h
-  rw [need_ok.1 hsh]
+  rw [(senv.owns key hk).2]
+  generalize (senv.owns key hk).1 = sh at h
   cases sh with
   | command x Γ site =>
     obtain ⟨⟨cc, cx⟩, hcc, h⟩ := bind_ok.1 h
@@ -353,7 +356,8 @@ theorem ownCodesT_exact {key : OwnKey} {t : Term .bool} (h : ownCodesT L P v key
     cases pure_ok.1 h
     exact queryCode_exact hqc
 
-theorem sitesT_exact {t : Term .bool} (h : sitesT L P v = .ok t) : Holds M t ↔ SitesFit L P v := by
+theorem sitesT_exact {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs} {t : Term .bool}
+    (h : sitesT L P v senv = .ok t) : Holds M t ↔ SitesFit L P v := by
   unfold sitesT at h
   unfold SitesFit
   split at h
@@ -361,9 +365,10 @@ theorem sitesT_exact {t : Term .bool} (h : sitesT L P v = .ok t) : Holds M t ↔
     exact iff_of_true holds_tt fun h => absurd ‹_› h
   · obtain ⟨ts, hts, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    rw [holds_allT, ← forall2_forall_iff (p := fun key => ownCodesFit L.count (ownShape v P key)) (q := Holds M)
-      (fun _ _ h => (ownCodesT_exact h).symm) (mapM_ok (ownCodesT L P v) _ _ hts)]
-    exact ⟨fun h _ => h, fun h => h ‹_›⟩
+    rw [holds_allT, ← forall2_forall_iff (p := fun k : {key // key ∈ L.ownsOf v.event} =>
+      ownCodesFit L.count (ownShape v P k.1)) (q := Holds M)
+      (fun _ _ h => (ownCodesT_exact h).symm) (mapM_ok (fun k : {key // key ∈ L.ownsOf v.event} => ownCodesT L P v senv k.1 k.2) _ _ hts)]
+    exact ⟨fun h _ key hk => h ⟨key, hk⟩ (List.mem_attach _ _), fun h k _ => h ‹_› k.1 k.2⟩
 
 end
 

@@ -26,17 +26,17 @@ def responseVerdict (rs : List RespStatus) (fits : Bool) (ks : List KindStatus) 
   else .withinBounds
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
   {resp : ResponseV v.records v.event} {coded : StateCoded L v}
 
-def RespStatus.Reads (L : Layout) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
+def RespStatus.Reads (L : Layout) (P : List AnySite) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v)
     (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) senv.nT) (r : RespStatus) : Prop :=
   (r.target = .unsat → RespLine L P senv coded resp inp) ∧
     (r.bound = .unsat → RespBoundUnsat L P senv coded resp inp)
 
 def RespStatusesRead (L : Layout) (P : List AnySite) (v : ServiceV)
-    (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (resp : ResponseV v.records v.event)
+    (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (resp : ResponseV v.records v.event)
     (rs : List (SymInput L v (shapes v) senv.nT × RespStatus)) : Prop :=
   rs.map (·.1) = proveInputs v (shapes v) senv.nT (stateWidth v) ∧ ∀ p ∈ rs, p.2.Reads L P senv coded resp p.1
 

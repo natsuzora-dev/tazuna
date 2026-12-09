@@ -15,7 +15,7 @@ inductive GapAt (L : Layout) (v : ServiceV) (n : Nat) where
   | run (inp : Option (SymInput L v (shapes v) n))
 
 section
-variable (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v)
+variable (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v)
   (steps : Nat)
 
 /-- Every encoding of the service that prove and search build has terms: each input kind's step (prove's questions,
@@ -79,7 +79,7 @@ def okOf {ε α : Type} (x : Except ε α) (h : ∃ a, x = .ok a) : {a // x = .o
   | .error _, h => absurd h (by rintro ⟨_, ⟨⟩⟩)
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
+variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)} {coded : StateCoded L v}
   {steps : Nat}
 
 theorem unrollBase_prefix {fs1 fs2 : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}

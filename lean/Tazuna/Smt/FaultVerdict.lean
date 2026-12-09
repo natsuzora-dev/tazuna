@@ -43,13 +43,13 @@ def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question L v shs 
 
 end
 
-def StatusesRead (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+def StatusesRead (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v) (ks : List (SymInput L v (shapes v) senv.nT × KindStatus)) : Prop :=
   ks.map (·.1) = proveInputs v (shapes v) senv.nT (stateWidth v) ∧
     ∀ p ∈ ks, ∃ gs qs, questions L P v senv coded p.1 = .ok (gs, qs) ∧ p.2.Reads L qs
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
   {coded : StateCoded L v}
 
 theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List KindStatus}

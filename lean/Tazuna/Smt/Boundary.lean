@@ -281,7 +281,7 @@ theorem sound_error {α : Type} {p : α → Prop} {x : Except EncodeGap α} {r :
 
 section
 variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) (T : List TypeDecl)
-  (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v))
+  (senv : ServiceEnv (Layout.ofService v bnd) c.P v (shapes v))
 include hv
 
 theorem unrollKind_gap (S : SymState (Layout.ofService v bnd) v (shapes v)) (shown : List (Term .bool × Term ((Layout.ofService v bnd).sort .id))) (sel : Term .int) (inp : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT) (ha : KindAvail (bnd := bnd) v inp)
@@ -373,7 +373,7 @@ theorem stateTys_avail (v : ServiceV) {bnd : BoundsV v.records} :
 
 section
 variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) (T : List TypeDecl)
-  (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {coded : StateCoded (Layout.ofService v bnd) v}
+  (senv : ServiceEnv (Layout.ofService v bnd) c.P v (shapes v)) {coded : StateCoded (Layout.ofService v bnd) v}
 include hv
 
 theorem stepAsk_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT)

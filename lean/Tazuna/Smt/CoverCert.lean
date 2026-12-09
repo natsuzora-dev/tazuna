@@ -79,13 +79,13 @@ structure CubeRun (L : Layout) (v : ServiceV) (n : Nat) where
 
 /-- Search's run of each length it built, with no gap: each cube of that length then has none (`reachCube_gaps`,
 `breakCube_gaps`). -/
-abbrev DepthBases (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) :=
+abbrev DepthBases (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v)) :=
   (j : Nat) → Option {B : UnrollBase L v senv.nT // unrollBase L P v senv (List.replicate j none) = .ok B ∧ B.gaps = []}
 
 abbrev CubeFn (L : Layout) (v : ServiceV) (n : Nat) := UnrollBase L v n → List (PickKind v) → Option (Except EncodeGap (CubeRun L v n))
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
 
 inductive CubeLeaf where
   | missing
@@ -186,7 +186,7 @@ theorem certOk_cover {Leaf : Nat → List (PickKind v) → Prop} {Dead : PickKin
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v)
 
 def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v senv.nT) : Option (Term .bool) :=
@@ -225,7 +225,7 @@ variable {L T P v senv coded}
 def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L P v senv coded) (any brk : Bool) : Bool :=
   !any && !(breakT g e.inp e.ask.t.out).isFalse && !brk
 
-abbrev KindAnswers (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+abbrev KindAnswers (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v) :=
   Option ({xs : List (KindAsk L P v senv coded) // kindAsks L P v senv coded = some xs} × List Bool × List Bool)
 
@@ -280,7 +280,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
-theorem reachCube_encodes {senv : ServiceEnv L v (shapes v)} {g : BehaviorTarget} {j : Nat} {ps : List (PickKind v)}
+theorem reachCube_encodes {senv : ServiceEnv L P v (shapes v)} {g : BehaviorTarget} {j : Nat} {ps : List (PickKind v)}
     {Bj : UnrollBase L v senv.nT} (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
     (hd : ∀ n ≤ ps.length, ∃ Bd, unrollBase L P v senv (List.replicate (j + n) none) = .ok Bd) :
     ∃ C, reachCube L P v senv g Bj ps = some (.ok C) := by
@@ -288,7 +288,7 @@ theorem reachCube_encodes {senv : ServiceEnv L v (shapes v)} {g : BehaviorTarget
   obtain ⟨B, hB⟩ := extendBase_encodes (fs := ps.map some) hj (by simpa using hBd)
   exact ⟨_, by simp only [reachCube, hB]; rfl⟩
 
-theorem breakCube_encodes {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} {j : Nat} {ps : List (PickKind v)}
+theorem breakCube_encodes {senv : ServiceEnv L P v (shapes v)} {g : FaultTarget} {j : Nat} {ps : List (PickKind v)}
     (hps : ps ≠ []) {Bj : UnrollBase L v senv.nT} (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
     (hd : ∀ n ≤ ps.length, ∃ Bd, unrollBase L P v senv (List.replicate (j + n) none) = .ok Bd) :
     ∃ C, breakCube L P v senv g Bj ps = some (.ok C) := by
@@ -299,7 +299,7 @@ theorem breakCube_encodes {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} {
 
 /-- A break cube's fixed steps and its break step have no gap wherever the all-kinds run as long has none: the fixed
 steps by `extendBase_gaps`, the break step where that run's last step has none (`unrollOne_gaps`). -/
-theorem breakAfter_gaps {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} {j : Nat} {fs : List (Option (PickKind v))}
+theorem breakAfter_gaps {senv : ServiceEnv L P v (shapes v)} {g : FaultTarget} {j : Nat} {fs : List (Option (PickKind v))}
     {k : PickKind v} {Bj Bd B : UnrollBase L v senv.nT} (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
     (hd : unrollBase L P v senv (List.replicate (j + fs.length + 1) none) = .ok Bd) (hg : Bd.gaps = [])
     (hB : extendBase L P v senv Bj fs = .ok B) : B.gaps = [] ∧ (breakAfter L P v senv B k g).gaps = [] := by
@@ -315,7 +315,7 @@ theorem breakAfter_gaps {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} {j 
   rw [hi, hb]
   exact unrollOne_gaps hlike hstep
 
-theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : BehaviorTarget} (d : Nat) (ps : List (PickKind v))
+theorem reachCube_leaf {senv : ServiceEnv L P v (shapes v)} {g : BehaviorTarget} (d : Nat) (ps : List (PickKind v))
     (hps : ps.length ≤ d)
     (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B ∧ B.gaps = []})
     (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B ∧ B.gaps = []}) (C : CubeRun L v senv.nT)
@@ -344,7 +344,7 @@ theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : BehaviorTarget} (
       · cases hq
         exact .inl ⟨Bj.1, Bd.1, B, Bj.2.1, Bd.2.1, hB, hr, .inl hu⟩
 
-theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d : Nat) (ps : List (PickKind v))
+theorem breakCube_leaf {senv : ServiceEnv L P v (shapes v)} {g : FaultTarget} (d : Nat) (ps : List (PickKind v))
     (hps : ps.length ≤ d)
     (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B ∧ B.gaps = []})
     (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B ∧ B.gaps = []}) (C : CubeRun L v senv.nT)
@@ -369,7 +369,7 @@ theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d :
     · cases hq
       exact .inl hu
 
-theorem reachCert_sound [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem reachCert_sound [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {base : DepthBases L P v senv} {cs : List CoverCert}
     (hok : certOk (reachCube L P v senv g) (fun _ => false) base 1 cs = true)
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L P v senv g) base (1 + i) ps)
@@ -385,7 +385,7 @@ theorem reachCert_sound [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v 
   have := hc (d - 1) (by omega)
   rwa [show 1 + (d - 1) = d by omega] at this
 
-theorem breakCert_sound [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem breakCert_sound [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v}
     (hL : SortedLayout L)
     (hv : v.Equivariant) (h0 : initFits L v = true) {g : FaultTarget} {base : DepthBases L P v senv} {asks : KindAnswers L P v senv coded}
     (hkinds : KindsAnswered g asks) {cs : List CoverCert}

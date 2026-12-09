@@ -6,46 +6,14 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-def siteFor (P : List AnySite) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × DataSite Γ t) :=
-  (sitesOf P t).find? fun s => siteMatch s.2 k
-
-theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : DataSite Γ t}
-    (h : siteFor P t k = some ⟨Γ, s⟩) : s.any ∈ P ∧ s.site = k.site ∧ Γ = k.Γ := by
-  have hm := List.mem_of_find?_eq_some h
-  have hs := List.find?_some h
-  simp only [siteMatch, Bool.and_eq_true, beq_iff_eq] at hs
-  exact ⟨mem_sitesOf.1 hm, hs.1, eq_of_sames hs.2⟩
-
-inductive OwnShape (v : ServiceV) (key : OwnKey) where
-  | command (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (Γ : List Ty)
-      (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
-      (htys : key.stepTys = [Ty.nil, Ty.result Ty.nil x.rejection, .tuple Γ])
-  | query (x : QueryV v.records v.caller) (hx : x ∈ v.queries) (Γ : List Ty)
-      (site : DataSite Γ (Ty.fn [x.output] (.list v.event))) (htys : key.stepTys = [.tuple Γ])
-
-def ownShape (v : ServiceV) (P : List AnySite) : (key : OwnKey) → Option (OwnShape v key)
-  | .command _ name c i j a =>
-    match Ty.same c v.caller, Step.ownCommand (v := v) name i j with
-    | some _, some ⟨x, hx, _, hj⟩ =>
-      match hs : siteFor P (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)) a with
-      | some ⟨Γ, s⟩ => some (.command x hx Γ s (by simp only [OwnKey.stepTys, hj, (siteFor_spec hs).2.2]))
-      | none => none
-    | _, _ => none
-  | .query _ name c i o a =>
-    match Ty.same c v.caller, Step.ownQuery (v := v) name i o with
-    | some _, some ⟨x, hx, _⟩ =>
-      match hs : siteFor P (Ty.fn [x.output] (.list v.event)) a with
-      | some ⟨Γ, s⟩ => some (.query x hx Γ s (by simp only [OwnKey.stepTys, (siteFor_spec hs).2.2]))
-      | none => none
-    | _, _ => none
-
 def ownCodesFit {v : ServiceV} {key : OwnKey} (S : Ty → Nat) : Option (OwnShape v key) → Prop
   | some (.command x _ _ _ _) => RuleV.fits S x.accepts ∧ (x.decide.fits S).1 ∧ RuleV.fits S x.ensures
   | some (.query x _ _ _ _) => RuleV.fits S x.accepts ∧ (x.resolve.fits S).1
   | none => True
 
-def ownCodesT (L : Layout) (P : List AnySite) (v : ServiceV) (key : OwnKey) : Except EncodeGap (Term .bool) := do
-  match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
+def ownCodesT (L : Layout) (P : List AnySite) (v : ServiceV) {shs : List (PendingShape v.event)} (senv : ServiceEnv L P v shs)
+    (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Term .bool) := do
+  match (senv.owns key hk).1 with
   | .command x _ _ _ _ => pure (← CommandCode.of L x).2
   | .query x _ _ _ _ => pure (← QueryCode.of L x).2
 
@@ -90,12 +58,12 @@ def OwnStepOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.ev
   (o.kinds.find? fun k => (k.1.denote M).toBool).bind fun k => k.2.fault? M
 
 section
-variable (L : Layout) (T : List TypeDecl)
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
-def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs) (nR : Nat)
+def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs) (nR : Nat)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (eff : Term (.dt senv.dE)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines)
     (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep L v shs)) := do
-  match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
+  match (senv.owns key hk).1 with
   | .command x hx Γ site htys =>
     let (cc, _) ← CommandCode.of L x
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
@@ -121,7 +89,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
 def ownLive (live : Option (List SiteId)) (key : OwnKey) : Bool := live.all fun l => l.contains key.answer.site
 
 def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
-    (senv : ServiceEnv L v shs)
+    (senv : ServiceEnv L P v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (eff : Term (L.sort (.dsl .effect [v.event]))) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
     Except EncodeGap (Encoded (OwnStepOut L v shs)) := do
   let nR := (L.effectsOf v.event).length
@@ -167,7 +135,7 @@ def ownFits (S : Ty → Nat) (s : State v) : OwnSend v → Prop
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 theorem siteFor_reach {P : List AnySite} {t : Ty} {k : SiteKey} {f : Fun t} (hP : f.asSite ∈ P)
     (hs : f.source.site = k.site) (hΓ : f.Γ = k.Γ) : siteFor P t k ≠ none := by
@@ -205,7 +173,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (a : Step.Acc v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
-    (senv : ServiceEnv L v shs)
+    (senv : ServiceEnv L P v shs)
     {records : Term (L.sort v.records)} {now : Term .int} {fresh n q : Term .int} {eff : Term (.dt senv.dE)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
@@ -226,8 +194,8 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       (Term.sel (s := s) senv.dE ((L.effectsOf v.event).length + j) i eff).denote M = w :=
     fun i _ hw => sel_ctorT i heff hw
   unfold encodeOwnKind at henc
-  obtain ⟨sh, hsh, henc⟩ := bind_ok.1 henc
-  replace hsh := need_ok.1 hsh
+  have hsh := (senv.owns key hk).2
+  generalize (senv.owns key hk).1 = sh at henc hsh
   rw [hsh] at hfit
   obtain ⟨x, hxok⟩ := x
   cases key with
@@ -550,7 +518,7 @@ theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (a : Step.Acc v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
-    (senv : ServiceEnv L v shs)
+    (senv : ServiceEnv L P v shs)
     {records : Term (L.sort v.records)} {now : Term .int} {fresh n q : Term .int} {eff : Term (L.sort (.dsl .effect [v.event]))} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))

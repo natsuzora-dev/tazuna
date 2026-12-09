@@ -33,7 +33,7 @@ end
 def StepGoal.breaks {L : Layout} {v : ServiceV} {n : Nat} (g : FaultTarget) : StepGoal L v n := fun _ inp out => breakT g inp out
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
 
 def breakAfter (B : UnrollBase L v senv.nT) (k : PickKind v) (g : FaultTarget) : StepPart L v senv.nT :=
   unrollOne L P v senv (.breaks g) B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length (some k)
@@ -46,7 +46,7 @@ def breakGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (b
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
-def BreakLeaf (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
+def BreakLeaf (senv : ServiceEnv L P v (shapes v)) (g : FaultTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   ∃ k Bj Bd B, ps.getLast? = some k ∧ unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L P v senv Bj (ps.dropLast.map some) = .ok B ∧ B.gaps = [] ∧
@@ -54,13 +54,13 @@ def BreakLeaf (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) (ps
     (Unsat L (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L P v senv B k g).asserts)) ∨
       (breakGoal Bj B (breakAfter L P v senv B k g).asserts).isFalse = true)
 
-def BreakDead (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (k : PickKind v) : Prop :=
+def BreakDead (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (k : PickKind v) : Prop :=
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
     ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a ∧
       (inp.kind = k → Unsat L (a.ask (breakT g inp a.t.out)) ∨ Unsat L (a.ask (breakAnyT inp a.t.out)) ∨
         (breakT g inp a.t.out).isFalse = true)
 
-abbrev BreakCover (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (d : Nat) : List
+abbrev BreakCover (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (d : Nat) : List
     (PickKind v) → Prop :=
   Cover v d (BreakLeaf (P := P) senv g d) (BreakDead (P := P) senv coded g)
 
@@ -72,7 +72,7 @@ theorem shownRun_last [Runnable v] {x : Input v} : (ys : List (Input v)) → (se
     have ih := shownRun_last ys _ _ h2
     exact ⟨⟨h1, ih.1⟩, by simpa [runSeen, run] using ih.2⟩
 
-theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Option (PickKind v))} {B Bd : UnrollBase L v senv.nT}
+theorem unrollBase_tys_succ (senv : ServiceEnv L P v (shapes v)) {fs : List (Option (PickKind v))} {B Bd : UnrollBase L v senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hBd : unrollBase L P v senv (List.replicate (fs.length + 1) none) = .ok Bd)
     (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (p : Option (PickKind v)) :
     Bd.tys = B.tys ++ (unrollOne L P v senv goal S shown fs.length B.tys.length p).tys := by
@@ -81,7 +81,7 @@ theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Optio
   obtain ⟨B0', h0', hBd⟩ := bind_ok.1 hBd
   rw [h0] at h0'
   cases h0'
-  obtain ⟨-, -, ht0, -, -, hs0, -⟩ := initBase_ok L v senv h0
+  obtain ⟨-, -, ht0, -, -, hs0, -⟩ := initBase_ok L P v senv h0
   simp only [extendBase, ht0, hs0, List.flatMap_nil, List.length_nil, List.nil_append] at hB hBd
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
@@ -93,7 +93,7 @@ theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Optio
   simp only [UnrollPart.append, Nat.zero_add, unrollSteps, List.append_nil]
   exact congrArg _ (unrollOne_tys (P := P) (senv := senv) .taken goal _ S _ shown fs.length _ none p).1
 
-theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v}
     (hL : SortedLayout L)
     {g : FaultTarget} {d : Nat} (hc : BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
@@ -139,7 +139,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (
       B.last (B.steps.flatMap (·.shows)) (some k)
     simp only [unrollBase] at hBc
     obtain ⟨B0, h0, hBc⟩ := bind_ok.1 hBc
-    obtain ⟨hS0, -, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L v senv h0
+    obtain ⟨hS0, -, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L P v senv h0
     simp only [extendBase, ht0, hv0, ha0, hs0, hr0, List.flatMap_nil, List.length_nil, List.nil_append] at hBc
     rcases hr : unrollSteps L P v senv B0.last [] 0 0 (List.replicate (d - ps.length) none ++ ps.dropLast.map some) with
       ⟨tys, asserts, steps, gaps, last⟩
@@ -262,7 +262,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 
 
-theorem noModel_breaks_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem noModel_breaks_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v}
     (hL : SortedLayout L)
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)

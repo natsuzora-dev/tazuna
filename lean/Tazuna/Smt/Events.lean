@@ -21,9 +21,9 @@ def gateSlots {ss : List SmtSort} (f : Term .bool) (S : List (Slot ss)) : List (
   S.map fun (g, xs) => (Term.share (.and f g), xs)
 
 section
-variable (L : Layout) (T : List TypeDecl)
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
-def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
+def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term .int) :
     List (Slot [L.sort v.event]) → (records : Term (L.sort v.records)) → (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) → (n q : Term .int) →
     Except EncodeGap (EventsOut L v shs × Term .bool)
@@ -51,7 +51,7 @@ def encodeOnAnswer {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (s
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 theorem onAnswer_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : DataSite Γ (Ty.fn [t] (.list e))) {env : (Ty.tuple Γ).den0}
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) (he : e.isData = true)
@@ -158,15 +158,15 @@ theorem machinesRel_pick {v : ServiceV} {f : Term .bool} {b : Bool} (hf : f.deno
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model}
 
 
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
+theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {now : Term .int} :
     (S : List (Slot [L.sort v.event])) → {records : Term (L.sort v.records)} → {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} → {n q : Term .int} →
     {o : EventsOut L v shs} → {c : Term .bool} → encodeEvents L v shs senv apply now S records xs n q = .ok (o, c) →
@@ -196,7 +196,7 @@ def eventsFit (S : Ty → Nat) : State v → List v.event.den0 → Prop
 theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca0 : Term .bool} (hap : v.apply.code L = .ok (apply, ca0))
-    (hca0 : Holds M ca0) (senv : ServiceEnv L v shs) {now : Term .int} :
+    (hca0 : Holds M ca0) (senv : ServiceEnv L P v shs) {now : Term .int} :
     (S : List (Slot [L.sort v.event])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (evs : List v.event.den0) → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv →
     (s : State v) → now.denote M = .int s.now →

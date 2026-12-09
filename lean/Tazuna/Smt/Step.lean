@@ -31,9 +31,9 @@ structure EncodedStep (L : Layout) (v : ServiceV) (k : StepKind) where
   service : ServiceCode L v
 
 section
-variable (L : Layout) (T : List TypeDecl)
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
-def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
     (S : SymState L v (shapes v)) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
   let live := inp.live P
   ServiceCode.of L v >>= fun fin => match inp with
@@ -42,7 +42,7 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes 
     let (ce, cx) ← CommandEnv.of L v x
     let ⟨o, c⟩ ← encodeCommand L P live v (shapes v) senv x (List.get_mem _ i) ce fin S caller
       input
-    pure ⟨.command o, c, andT cx fin.fits, ← sitesT L P v, fin⟩
+    pure ⟨.command o, c, andT cx fin.fits, ← sitesT L P v senv, fin⟩
   | .query i caller input => do
     let q := v.queries.get i
     let (qe, cq) ← QueryEnv.of L q
@@ -52,15 +52,15 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes 
   | .answer k j to value => do
     let ⟨o, c⟩ ← encodeAnswer L P live (shapes v) k (shapes v)[k] (List.getElem_mem _)
       (senv.tys.shapes _ (List.getElem_mem _)) senv j fin S to value
-    pure ⟨.answer o, c, fin.fits, ← sitesT L P v, fin⟩
+    pure ⟨.answer o, c, fin.fits, ← sitesT L P v senv, fin⟩
   | .unmatched t to _ => pure ⟨.unmatched (answerUnmatchedT L senv.toStepEnv t S.pending to), tt, tt, tt, fin⟩
   | .event i value => do
     let (w, cw) ← (v.subscriptions.get i).wrap.code L
     let ⟨o, c⟩ ← encodeEvent L P live v (shapes v) senv fin w S value
-    pure ⟨.event o, c, andT cw fin.fits, ← sitesT L P v, fin⟩
+    pure ⟨.event o, c, andT cw fin.fits, ← sitesT L P v senv, fin⟩
   | .clock time tm => do
     let ⟨o, c⟩ ← encodeClock L P live v (shapes v) senv fin S time tm
-    pure ⟨.clock o, c, fin.fits, ← sitesT L P v, fin⟩
+    pure ⟨.clock o, c, fin.fits, ← sitesT L P v senv, fin⟩
 
 end
 
@@ -102,7 +102,7 @@ def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : In
 end
 
 section
-variable (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV}
+variable (M : Model) (L : Layout) {P : List AnySite} (T : List TypeDecl) {v : ServiceV}
 
 def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind} :
     StepOut L v shs k → Input v → Result v → Prop
@@ -117,15 +117,15 @@ def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind}
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl}
+variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl}
 
-theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)}
+theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)} {S : SymState L v (shapes v)}
     {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (h : encodeStep L P v senv S inp = .ok t) :
     ServiceCode.of L v = .ok t.service := by
   obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
   cases inp <;> (repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)) <;> cases pure_ok.1 h <;> exact hfin
 
-theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v)) (S : SymState L v (shapes v))
+theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L P v (shapes v)) (S : SymState L v (shapes v))
     {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (henc : encodeStep L P v senv S inp = .ok t) :
     Holds M t.sites ↔ match inp with
       | .query .. | .unmatched .. => True
@@ -149,7 +149,7 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (sha
     exact sitesT_exact hsit
 
 theorem step_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checked P v)
-    (senv : ServiceEnv L v (shapes v))
+    (senv : ServiceEnv L P v (shapes v))
     {S : SymState L v (shapes v)} {s : State v} (hR : StateRel M L (shapes v) S s) (hinv : Step.PendingInv P s)
     {inp : SymInput L v (shapes v) senv.nT} {hc} {x : Input v} (hx : inp.decode M L hc = some x)
     {t : EncodedStep L v inp.stepKind} (henc : encodeStep L P v senv S inp = .ok t) :

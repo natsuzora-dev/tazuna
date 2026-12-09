@@ -12,9 +12,9 @@ structure DecideOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
   ensures : List (String × Term .bool)
 
 section
-variable (L : Layout) (T : List TypeDecl)
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
-def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
+def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode L x)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (ctx : Code L (Ty.commandContext v.records v.caller x.input))
     (now : Term .int) (records : Term (L.sort v.records)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n q : Term .int) : Except EncodeGap (DecideOut L v shs x.rejection × Term .bool) := do
@@ -34,7 +34,7 @@ end
 theorem toBool_bool (b : Bool) : (Val.bool b).toBool = b := rfl
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
+variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 theorem gate_false_events {f : Term .bool} (hf : f.denote M = .bool false) :
     (S : List (Slot [L.sort v.event])) → ∃ sv, SlotsDen M (gateSlots f S) sv ∧ Holds2 (EBag L v.event) [] sv
@@ -77,7 +77,7 @@ theorem newsRel_writes {shs : List (PendingShape v.event)} {ds : List (String ×
 theorem loop_apply [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
-    (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
+    (hca : Holds M ca) (senv : ServiceEnv L P v shs) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
     {S : List (Slot [L.sort v.event])} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
     {evs : List v.event.den0} (hev : Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv)
     {records : Term (L.sort v.records)} (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
@@ -139,7 +139,7 @@ theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {
 theorem loop_acc [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
-    (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
+    (hca : Holds M ca) (senv : ServiceEnv L P v shs) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
     {S : List (Slot [L.sort v.event])} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
     {evs : List v.event.den0} (hev : Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv)
     {records : Term (L.sort v.records)} (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
@@ -231,7 +231,7 @@ theorem decide_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (x : CommandV v.records v.event v.caller) {cc : CommandCode L x} {cx : Term .bool}
     (hcc : CommandCode.of L x = .ok (cc, cx)) (hccx : Holds M cx)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
-    (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) (cv : (Ty.commandContext v.records v.caller x.input).den0)
+    (hca : Holds M ca) (senv : ServiceEnv L P v shs) (a : Step.Acc v) (cv : (Ty.commandContext v.records v.caller x.input).den0)
     {ctx : Code L (Ty.commandContext v.records v.caller x.input)} (hctx : Smt.Rel M L _ (Ty.up _ x.data.context cv) ctx)
     {now : Term .int} {n q fresh : Term .int} {records : Term (L.sort v.records)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
     (hnow : now.denote M = .int a.state.now) (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))

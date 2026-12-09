@@ -18,7 +18,7 @@ def cubeFilters {v : ServiceV} (d : Nat) (ps : List (PickKind v)) : List (Option
   List.replicate (d - ps.length) none ++ ps.map some
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
 
 theorem unrollSteps_length (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) :
     (fs : List (Option (PickKind v))) → (unrollSteps L P v senv S shown i b fs).steps.length = fs.length
@@ -84,7 +84,7 @@ theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase 
   simp only [unrollBase] at hB ⊢
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
   refine bind_ok.2 ⟨B0, h0, ?_⟩
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L v senv h0
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv h0
   simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hB hB' ⊢
   obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
@@ -106,7 +106,7 @@ theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : 
   obtain ⟨B0', h0', hd⟩ := bind_ok.1 hd
   rw [h0] at h0'
   cases h0'
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L v senv h0
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv h0
   simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hj hd
   obtain ⟨vars, -, hj⟩ := bind_ok.1 hj
   cases pure_ok.1 hj
@@ -129,7 +129,7 @@ theorem extendBase_gaps {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd B : U
   obtain ⟨B0', h0', hd⟩ := bind_ok.1 hd
   rw [h0] at h0'
   cases h0'
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L v senv h0
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv h0
   simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hj hd hB
   obtain ⟨vars, -, hj⟩ := bind_ok.1 hj
   cases pure_ok.1 hj
@@ -147,7 +147,7 @@ theorem unrollBase_steps_length {fs : List (Option (PickKind v))} {B : UnrollBas
     (hB : unrollBase L P v senv fs = .ok B) : B.steps.length = fs.length := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
-  obtain ⟨-, -, -, -, -, hs, -⟩ := initBase_ok L v senv h0
+  obtain ⟨-, -, -, -, -, hs, -⟩ := initBase_ok L P v senv h0
   simp only [extendBase] at hB
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
@@ -163,7 +163,7 @@ theorem unrollBase_snoc {fs : List (Option (PickKind v))} {Bd : UnrollBase L v s
   obtain ⟨B0, h0, hd⟩ := bind_ok.1 hd
   rw [h0]
   simp only [bind, Except.bind]
-  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L v senv h0
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L P v senv h0
   simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hd ⊢
   obtain ⟨vars, hvars, hd⟩ := bind_ok.1 hd
   cases pure_ok.1 hd
@@ -194,7 +194,7 @@ theorem inputVals_isSome {hc : v.caller.isData = true} {x : Input v} (h : (unrol
     (inputVals L hc x).isSome := by
   cases x <;> first | rfl | exact h
 
-theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v}
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerData x).isSome)
@@ -208,7 +208,7 @@ theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (sha
       hW
   · rw [h.2.2.1]; exact hW
 
-theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
     {coded : StateCoded L v}
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (ys : List (Input v))
@@ -249,7 +249,7 @@ inductive Cover (v : ServiceV) (d : Nat) (Leaf : List (PickKind v) → Prop) (De
   | dead {ps : List (PickKind v)} {k : PickKind v} : ps.getLast? = some k → Dead k → Cover v d Leaf Dead ps
   | split {ps : List (PickKind v)} : ps.length < d → (∀ k, Cover v d Leaf Dead (k :: ps)) → Cover v d Leaf Dead ps
 
-def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
+def ReachLeaf (senv : ServiceEnv L P v (shapes v)) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   (∃ Bj Bd B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
@@ -259,7 +259,7 @@ def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) 
     extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P g k.1 = false
 
-abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
+abbrev CubesCover (senv : ServiceEnv L P v (shapes v)) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
   Cover v d (ReachLeaf (P := P) senv g d) (fun _ => False)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
@@ -280,7 +280,7 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
   rw [cubeFilters, ← hl]
   exact forall2_append (picksFit_none _) (picksFit_some _)
 
-theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {d : Nat} (hc : CubesCover (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L P v chk.callerData (Step.State.init v) (ys ++ [x]))
@@ -348,7 +348,7 @@ theorem shownRun_prefix [Runnable v] : (ys zs : List (Input v)) → (seen : List
   | [], _, _, _, _ => trivial
   | _ :: ys, zs, _, _, ⟨h1, h2⟩ => ⟨h1, shownRun_prefix ys zs _ _ h2⟩
 
-theorem noModel_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem noModel_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {k : Nat}
     (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (P := P) senv g d [])
     {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L P v chk.callerData (Step.State.init v) xs)

@@ -47,7 +47,7 @@ def codedOf (L : Layout) (v : ServiceV) : Except String (PLift (StateCoded L v))
 
 def boundScript (L : Layout) (P : List AnySite) (v : ServiceV)
     (inp : (slots : Nat) → Except String (SymInput L v (shapes v) slots)) : Except String Script := do
-  let senv ← enc (ServiceEnv.of L v (← termTysOf v).down (shapes v))
+  let senv ← enc (ServiceEnv.of L P v (← termTysOf v).down (shapes v))
   let ⟨coded⟩ ← codedOf L v
   pure (← enc (stepAsk L P v senv coded (← inp senv.nT))).bound.script
 
@@ -244,7 +244,7 @@ def eventsScript (slots : Nat) : Except String Script := do
   let S := SymState.vars (L := L) (shs := writeShapes) 0
   let (apply, ca) ← enc (writeSvc.apply.code L)
   let (_, nl, dlt) ← enc (collD L (.list .int) [.int])
-  let senv ← enc (ServiceEnv.of L writeSvc (← termTysOf writeSvc).down writeShapes)
+  let senv ← enc (ServiceEnv.of L writeSites writeSvc (← termTysOf writeSvc).down writeShapes)
   let events : Term (L.sort (.list writeSvc.event)) := .var (stateWidth writeSvc)
   let (o, c) ← enc (encodeEvents L writeSvc writeShapes senv apply S.now (slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events)
     S.records S.machines S.nextId (.int 0))
@@ -288,7 +288,7 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let (cc, cx) ← enc (CommandCode.of L twiceC)
   let (apply, ca) ← enc (twiceSvc.apply.code L)
   let some ks := callerTerms L rfl twiceC.callers | throw "no caller terms"
-  let senv ← enc (ServiceEnv.of L twiceSvc (← termTysOf twiceSvc).down twiceShapes)
+  let senv ← enc (ServiceEnv.of L [answerFive.any] twiceSvc (← termTysOf twiceSvc).down twiceShapes)
   let five := Code.ofSorted (L := L) .int (.int 5)
   let N ← enc (Found.of L Ty.nil)
   let R ← enc (Found.of L (Ty.result Ty.nil twiceC.rejection))
@@ -325,25 +325,25 @@ def dispScriptOf (slots : Nat) (effect : (L : Layout) → Except EncodeGap (Term
   let L := dispLayoutOf slots
   let S := SymState.vars (L := L) (shs := dispShapes) 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
-  let senv ← enc (ServiceEnv.of L dispSvc (← termTysOf dispSvc).down dispShapes)
+  let senv ← enc (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down dispShapes)
   let eff : Term (L.sort (.dsl .effect [dispSvc.event])) := .var (stateWidth dispSvc)
   let ⟨_, cond⟩ ← enc (encodeOwnStep L dispSites none dispSvc dispShapes senv apply S.records S.now
     S.fresh S.nextId (.int 0) eff S.machines)
-  let codes := allT (← enc ((L.ownsOf dispSvc.event).mapM (ownCodesT L dispSites dispSvc)))
+  let codes := allT (← enc ((L.ownsOf dispSvc.event).attach.mapM fun k => ownCodesT L dispSites dispSvc senv k.1 k.2))
   overState L dispSvc [.dsl .effect [.int]] [ca, codes, cond, .eq eff (← enc (effect L))]
 
 def cascadeTermsOf (slots fuel : Nat) (effects : List ((L : Layout) → Except EncodeGap (Term (L.sort (.dsl .effect [dispSvc.event]))))) : Except String Script := do
   let L := dispLayoutOf slots
   let S := SymState.vars (L := L) (shs := dispShapes) 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
-  let senv ← enc (ServiceEnv.of L dispSvc (← termTysOf dispSvc).down dispShapes)
+  let senv ← enc (ServiceEnv.of L dispSites dispSvc (← termTysOf dispSvc).down dispShapes)
   let effs : List (Term (L.sort (.dsl .effect [dispSvc.event]))) := ← effects.mapM fun f => enc (f L)
   let e :: _ := effs | throw "no effect"
   let queue : List (OwnSlot L dispSvc.event) := effs.zipIdx.map fun (e, j) => ⟨.bool true, .int j, e⟩
   let t : StepTerms L dispSvc (shapes dispSvc) := ⟨.bool false, ⟨S.records, S.machines, S.nextId, [], [], .int effs.length, []⟩, S.fresh⟩
   let ⟨_, cond⟩ ← enc (encodeSettle L dispSites none dispSvc dispShapes senv apply e S.now
     fuel 0 queue t)
-  let codes := allT (← enc ((L.ownsOf dispSvc.event).mapM (ownCodesT L dispSites dispSvc)))
+  let codes := allT (← enc ((L.ownsOf dispSvc.event).attach.mapM fun k => ownCodesT L dispSites dispSvc senv k.1 k.2))
   overState L dispSvc [] [ca, codes, cond]
 
 def onceBodyE : Expr [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list .nil)

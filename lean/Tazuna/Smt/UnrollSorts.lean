@@ -6,7 +6,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 theorem unrollKinds_terms {ans : Bool} :
     ∀ p ∈ unrollKinds (L := L) v shs n ans, ∀ c, (p.2 c).tys.length = p.1 ∧
@@ -79,7 +79,7 @@ end
 
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v))
+variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L P v (shapes v))
 
 
 theorem unrollOne_next (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (p : Option (PickKind v)) :
@@ -113,7 +113,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
-theorem unrollSteps_data {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isData = true) :
+theorem unrollSteps_data {senv : ServiceEnv L P v (shapes v)} (hc : v.caller.isData = true) :
     (fs : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
     ∀ t ∈ (unrollSteps L P v senv S shown i b fs).tys, t.isData = true
   | [], _, _, _, _ => fun _ h => by cases h
@@ -129,13 +129,13 @@ theorem unrollSteps_data {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isDat
       exact unrollKinds_data hc hpk c t ht
     · exact unrollSteps_data hc fs _ _ _ _ t ht
 
-theorem cube_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isData = true)
+theorem cube_sorts (hL : SortedLayout L) {senv : ServiceEnv L P v (shapes v)} (hc : v.caller.isData = true)
     {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
     SortsInhabited L B.tys := by
   refine sorts_inhabited hL (unrollBase_dts L P v senv hB) (unrollBase_vars L P v senv hB) fun t ht => .inl ?_
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
-  obtain ⟨-, -, ht0, -⟩ := initBase_ok L v senv h0
+  obtain ⟨-, -, ht0, -⟩ := initBase_ok L P v senv h0
   simp only [extendBase] at hB
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB

@@ -19,7 +19,7 @@ def CommandEnv.of (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.
   pure (⟨cc, ks⟩, cx)
 
 section
-variable {L : Layout} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem CommandEnv.of_ok {x : CommandV v.records v.event v.caller} {cc : CommandCode L x} {ks : List (Term (L.sort (Ty.origin v.caller)))} {c : Term .bool}
     (h : CommandEnv.of L v x = .ok (⟨cc, ks⟩, c)) :
@@ -38,9 +38,9 @@ theorem commandEnv_exact {M : Model} {x : CommandV v.records v.event v.caller} {
 end
 
 section
-variable (L : Layout) (T : List TypeDecl)
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
-def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
+def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
     (S : SymState L v shs) (caller : Term (L.sort v.caller)) (input : Term (L.sort x.input)) :
     Except EncodeGap (Encoded (CommandOut L v shs x.rejection)) := do
@@ -85,7 +85,7 @@ def CommandOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingS
   else r = ⟨s', .halted (.invalid .callers), [], []⟩
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl}
+variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl}
 
 theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
@@ -93,7 +93,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
     (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)
     {ce : CommandEnv L v (v.commands.get i)} {cx : Term .bool} (hce : CommandEnv.of L v _ = .ok (ce, cx)) (hccx : Holds M cx)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
-    (senv : ServiceEnv L v shs)
+    (senv : ServiceEnv L P v shs)
     {S : SymState L v shs} (hR : StateRel M L shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
     (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.commands.get i).input (Ty.up _ ((v.commands.get i).data).input input) (si.denote M))

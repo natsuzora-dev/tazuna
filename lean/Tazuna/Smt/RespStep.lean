@@ -11,7 +11,7 @@ open Tazuna.Ir
 section
 variable {v : ServiceV} {n : Nat}
 
-variable {L : Layout} in
+variable {L : Layout} {P : List AnySite} in
 def predT {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e] Ty.bool)) (ev : Term (L.sort e)) :
     Except EncodeGap (Term .bool × Term .bool) := do
   let (b, c) ← f (Code.ofSorted e ev he, ())
@@ -32,7 +32,7 @@ def kindHitsT {L : Layout} {shs : List (PendingShape v.event)} (pred : Term (L.s
   | none => pure (ff, tt)
 
 section
-variable (L : Layout)
+variable (L : Layout) {P : List AnySite}
 
 def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (shapes v)) :
     SymInput L v (shapes v) n → Except EncodeGap (Term .bool)
@@ -43,7 +43,7 @@ def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (
 
 end
 
-variable {L : Layout} in
+variable {L : Layout} {P : List AnySite} in
 def pred2T {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e, e] Ty.bool)) (tr ev : Term (L.sort e)) :
     Except EncodeGap (Term .bool × Term .bool) := do
   let (b, c) ← f (Code.ofSorted e tr he, Code.ofSorted e ev he, ())
@@ -53,7 +53,7 @@ end
 
 
 section
-variable (L : Layout) {v : ServiceV}
+variable (L : Layout) {P : List AnySite} {v : ServiceV}
 
 def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
     (fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))) (records : Term (L.sort v.records))
@@ -111,7 +111,7 @@ def trigVar {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (inp : Sy
 def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term .bool) : TypedScript :=
   { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf] }
 
-def respQuestions {n : Nat} (senv : ServiceEnv L v (shapes v)) (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
+def respQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do
   let (fa, ca) ← resp.after.code L
   let (fq, cq) ← resp.then_.code L

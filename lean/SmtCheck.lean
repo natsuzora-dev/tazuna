@@ -531,13 +531,13 @@ def writeCheck : IO Bool := inTempDir fun _ => do
 def familyQuestions : Except String (List (String × TypedScript)) := do
   let v := evMSvc
   let L := svcLayout v 3
-  let senv ← (ServiceEnv.of L v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
+  let senv ← (ServiceEnv.of L [] v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
   let inp : SymInput L v (shapes v) senv.nT := .event evMI (.var (stateWidth v))
   let ⟨coded⟩ ← codedOf L v
   let (_, qs) ← (questions L [] v senv coded inp).mapError fun r => s!"no questions: {repr r}"
   let ov : ServiceV := { eventSvc with name := "open", invariants := [] }
   let oL := svcLayout ov 3
-  let osenv ← (ServiceEnv.of oL ov (← termTysOf ov).down (shapes ov)).mapError fun r => s!"no step environment: {repr r}"
+  let osenv ← (ServiceEnv.of oL [] ov (← termTysOf ov).down (shapes ov)).mapError fun r => s!"no step environment: {repr r}"
   let ⟨ocoded⟩ ← codedOf oL ov
   let (_, oqs) ← (questions oL [] ov osenv ocoded (.event eventI (.var (stateWidth ov)))).mapError fun r => s!"no questions: {repr r}"
   let some bound := oqs.find? (·.target.isNone) | throw "no bound question"

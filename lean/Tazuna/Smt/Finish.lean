@@ -7,7 +7,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable (L : Layout)
+variable (L : Layout) {P : List AnySite}
 
 def encodeInvariants {r : Ty} (hr : r.termCoded = true) (inv : RulesCode L r)
     (records : Term (L.sort r)) : Except EncodeGap (List (String × Term .bool) × Term .bool) :=
@@ -27,7 +27,7 @@ def instFitsAt (S : Ty → Nat) {r e : Ty} (ms : List (MachineV r e)) (recs : r.
   ∀ m ∈ ms, (m.instances.fits S).1 ∧ m.instances.appFits S (recs, ())
 
 section
-variable {L : Layout} {M : Model}
+variable {L : Layout} {P : List AnySite} {M : Model}
 
 theorem invariants_rel {r : Ty} (rs : List (RuleV r)) (hr : r.isData = true) {inv : RulesCode L r}
     (hinv : RulesCode.Rel M L rs inv) (recs : r.den0) {records : Term (L.sort r)}
@@ -77,9 +77,9 @@ structure FinishOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
   checks : PerMachine (fun _ => InstanceChecks) v.machines
 
 section
-variable (L : Layout) (T : List TypeDecl)
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
-def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
+def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : RulesCode L v.records)
     (now : Term .int) (fresh : Term .int) (pending : Term (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let ⟨so, cs⟩ ← encodeSettle L P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
@@ -95,7 +95,7 @@ def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 structure EndVals (v : ServiceV) where
   records : v.records.den0
@@ -153,7 +153,7 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     (hca : Holds M ca)
     {inv : RulesCode L v.records} {ci0 : Term .bool} (hinvc : RuleV.codes L v.invariants = .ok (inv, ci0))
     (hci0 : Holds M ci0)
-    (senv : ServiceEnv L v shs)
+    (senv : ServiceEnv L P v shs)
     (s0 : State v) (a : Step.Acc v) (hown : a.own = [])
     {now : Term .int} {fresh : Term .int} {pending : Term (L.sort (pendingTable shs))} (hnow : now.denote M = .int a.state.now)
     (hpend : PendingRel L shs (pending.denote M) a.state.pending)

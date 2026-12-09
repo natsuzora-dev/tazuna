@@ -252,7 +252,7 @@ def rejectedModel {α : Type} (why : String) : LineAnswer α :=
 
 /-- What the answer to a step's question at `here` reads as: for a fault target's, a model's counterexample that Lean's
 evaluation confirms. -/
-def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
+def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isData = true)
     (here : InputStep) : (q : Question L v (shapes v) senv.nT) → Smt.Answer → Except String (LineAnswer (StepShown q.target))
   | ⟨inp, none, _, _⟩ => lineAnswerOf fun vs =>
     let M := modelOf vs
@@ -269,7 +269,7 @@ def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEn
     | _, _ => .error s!"a model of {here.text} does not decode"
 
 /-- What the answer to the response's target question at `here` reads as. -/
-def respAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
+def respAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (here : InputStep) (inp : SymInput L v (shapes v) senv.nT) :
     Smt.Answer → Except String (LineAnswer RespShown) :=
   lineAnswerOf fun vs =>

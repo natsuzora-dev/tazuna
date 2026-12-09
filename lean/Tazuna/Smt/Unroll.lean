@@ -49,7 +49,7 @@ theorem PickKind.pick_inj {v : ServiceV} {a b : PickKind v} (h : a.pick = b.pick
   Option.some.inj (a.getElem?_pick.symm.trans (h ▸ b.getElem?_pick))
 
 section
-variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- The kinds with their terms at consecutive constants from `b` on, and the constant after the last. -/
 def placeKinds : List (Nat × (Nat → SymInput L v shs n)) → Nat → List (SymInput L v shs n) × Nat
@@ -90,7 +90,7 @@ def StepOut.after {L : Layout} {v : ServiceV} {n : Nat} (S : SymState L v (shape
   | .clock time _, .clock o => (andT o.taken o.finish.ok, o.finish.state time)
 
 section
-variable (L : Layout) {v : ServiceV} {n : Nat}
+variable (L : Layout) {P : List AnySite} {v : ServiceV} {n : Nat}
 
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
 def SymInput.validT (fresh : Term .int) : SymInput L v (shapes v) n → Except EncodeGap (Term .bool)
@@ -164,7 +164,7 @@ theorem UnrollBase.holds_withGoal {L : Layout} {v : ServiceV} {n : Nat} {M : Mod
   simp [UnrollBase.withGoal, TypedScript.script, or_imp, forall_and]
 
 section
-variable (L : Layout)
+variable (L : Layout) {P : List AnySite}
 
 /-- The collection of type `c` holding the items, in its slots, with the default items in the free ones; none when
 they do not fit. -/
@@ -218,7 +218,7 @@ structure UnrollPart (L : Layout) (v : ServiceV) (n : Nat) where
   last : SymState L v (shapes v)
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
 
 /-- What one input kind adds to a step of an unrolled run from `S` with the selector `sel`, after the steps whose out
 lines show `shown`: the kind and the condition that it is the one taken (`picks`), the assertion that where it is taken
@@ -247,7 +247,7 @@ def unrollOne (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown
   let sel : Term .int := .var b
   let (inps, e) := placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)
   let rs := (inps.filter fun inp => p.all (· == inp.kind)).map fun inp => unrollKind L P v senv goal S shown sel inp
-  let oks := rs.filterMap fun | .ok x => some x | .error _ => none
+  let oks := rs.filterMap Except.toOption
   let gaps := rs.filterMap fun | .error x => some x | .ok _ => none
   let S' := (oks.foldr (fun x r => SymState.ite x.picks x.after r) S).share
   let shows := (oks.zip (firstPicks (oks.map (·.picks)) tt)).flatMap fun (x, g) =>
@@ -280,9 +280,9 @@ def extendBase (B : UnrollBase L v senv.nT) (fs : List (Option (PickKind v))) : 
     r.last⟩
 
 def unrollBase (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v senv.nT) := do
-  extendBase L P v senv (← initBase L v senv) fs
+  extendBase L P v senv (← initBase L P v senv) fs
 
-theorem initBase_ok {B : UnrollBase L v senv.nT} (hB : initBase L v senv = .ok B) :
+theorem initBase_ok {B : UnrollBase L v senv.nT} (hB : initBase L P v senv = .ok B) :
     initState L v = some B.last ∧ L.datatypes? = some B.datatypes ∧ B.tys = [] ∧ B.vars = [] ∧ B.asserts = [] ∧
       B.steps = [] ∧ B.gaps = [] := by
   simp only [initBase] at hB
@@ -294,7 +294,7 @@ theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v se
     B.tys.mapM L.sort? = some B.vars := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
-  obtain ⟨-, -, ht, hv, -⟩ := initBase_ok L v senv h0
+  obtain ⟨-, -, ht, hv, -⟩ := initBase_ok L P v senv h0
   simp only [extendBase] at hB
   obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
@@ -304,7 +304,7 @@ theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase L v sen
     L.datatypes? = some B.datatypes := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
-  obtain ⟨-, hd, -⟩ := initBase_ok L v senv h0
+  obtain ⟨-, hd, -⟩ := initBase_ok L P v senv h0
   simp only [extendBase] at hB
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB

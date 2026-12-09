@@ -25,7 +25,7 @@ def invariantTargets {v : ServiceV} (rules : List (String × Term .bool)) (check
     checks.toSigma.flatMap fun ⟨m, cs⟩ => (ruleNames (cs.slots.flatMap (·.rules))).map (.invariant (some m.name))
 
 section
-variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 inductive SlotRole where
   | int | data
@@ -158,7 +158,7 @@ def StepOut.invTargets {L : Layout} {v : ServiceV} {shs : List (PendingShape v.e
   | none => []
 
 section
-variable {L : Layout} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {v : ServiceV}
 
 def OwnKindOut.targets {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → List FaultTarget
   | .command name o => (ruleNames o.decided.ensures).map (.ensures name) ++ [.effect name]
@@ -254,7 +254,7 @@ structure StateContext where
   names : Term .bool
 
 section
-variable {L : Layout} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem namesStateT_isSome (coded : StateCoded L v) (S : SymState L v (shapes v)) : (namesStateT L S).isSome = true := by
   obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 coded.ok
@@ -292,7 +292,7 @@ theorem stateContext_holds {M : Model} {P : List AnySite}
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
 
 structure StepAsk (v : ServiceV) (k : StepKind) where
   t : EncodedStep L v k
@@ -323,7 +323,7 @@ def StepAsk.script {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (asserts : 
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
   {coded : StateCoded L v}
 
 theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {tys : List Ty} → {xs : List α} →
@@ -336,7 +336,7 @@ theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {t
     cases pure_ok.1 h
     simp [need_ok.1 hx, mapM_need hys]
 
-structure StepAskOk (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+structure StepAskOk (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) (a : StepAsk L v inp.stepKind) : Prop where
   step : encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok a.t
   tys : a.base.tys = stateTys v (shapes v) ++ inp.tys
@@ -372,7 +372,7 @@ theorem stepAsk_ok {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
 
 variable {L} in
 def StepAsk.bound {w : ServiceV} {k : StepKind} (a : StepAsk L w k) : TypedScript := a.script [.or (.not a.side) (andT a.held (.not a.t.cond))]

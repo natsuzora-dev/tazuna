@@ -49,7 +49,40 @@ structure TermTys (v : ServiceV) : Prop where
   subscriptions : ∀ s ∈ v.subscriptions, s.event.termCoded = true
   shapes : ∀ sh ∈ shapes v, sh.input.termCoded = true ∧ sh.output.termCoded = true
 
-structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) extends StepEnv L shs where
+def siteFor (P : List AnySite) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × DataSite Γ t) :=
+  (sitesOf P t).find? fun s => siteMatch s.2 k
+
+theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : DataSite Γ t}
+    (h : siteFor P t k = some ⟨Γ, s⟩) : s.any ∈ P ∧ s.site = k.site ∧ Γ = k.Γ := by
+  have hm := List.mem_of_find?_eq_some h
+  have hs := List.find?_some h
+  simp only [siteMatch, Bool.and_eq_true, beq_iff_eq] at hs
+  exact ⟨mem_sitesOf.1 hm, hs.1, eq_of_sames hs.2⟩
+
+inductive OwnShape (v : ServiceV) (key : OwnKey) where
+  | command (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (Γ : List Ty)
+      (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
+      (htys : key.stepTys = [Ty.nil, Ty.result Ty.nil x.rejection, .tuple Γ])
+  | query (x : QueryV v.records v.caller) (hx : x ∈ v.queries) (Γ : List Ty)
+      (site : DataSite Γ (Ty.fn [x.output] (.list v.event))) (htys : key.stepTys = [.tuple Γ])
+
+def ownShape (v : ServiceV) (P : List AnySite) : (key : OwnKey) → Option (OwnShape v key)
+  | .command _ name c i j a =>
+    match Ty.same c v.caller, Step.ownCommand (v := v) name i j with
+    | some _, some ⟨x, hx, _, hj⟩ =>
+      match hs : siteFor P (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)) a with
+      | some ⟨Γ, s⟩ => some (.command x hx Γ s (by simp only [OwnKey.stepTys, hj, (siteFor_spec hs).2.2]))
+      | none => none
+    | _, _ => none
+  | .query _ name c i o a =>
+    match Ty.same c v.caller, Step.ownQuery (v := v) name i o with
+    | some _, some ⟨x, hx, _⟩ =>
+      match hs : siteFor P (Ty.fn [x.output] (.list v.event)) a with
+      | some ⟨Γ, s⟩ => some (.query x hx Γ s (by simp only [OwnKey.stepTys, (siteFor_spec hs).2.2]))
+      | none => none
+    | _, _ => none
+
+structure ServiceEnv (L : Layout) (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) extends StepEnv L shs where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
   origin : Found L (Ty.origin v.caller)
@@ -64,9 +97,10 @@ structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
   datatypes : List Datatype
   hdatatypes : L.datatypes? = some datatypes
   owners : Owners L v.event v.declared
+  owns : ∀ key ∈ L.ownsOf v.event, {sh : OwnShape v key // ownShape v P key = some sh}
 
-def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (PendingShape v.event)) :
-    Except EncodeGap (ServiceEnv L v shs) := do
+def ServiceEnv.of (L : Layout) (P : List AnySite) (v : ServiceV) (tys : TermTys v) (shs : List (PendingShape v.event)) :
+    Except EncodeGap (ServiceEnv L P v shs) := do
   let s ← StepEnv.of L shs
   let ms ← machineEnvs L v.machines tys.keys
   let o ← Found.of L (Ty.origin v.caller)
@@ -79,10 +113,11 @@ def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (Pen
   let as ← Found.all L (fun sh => .tuple sh.answerΓ) shs
   let ns ← Found.all L (fun sh => .tuple sh.ensuresΓ) shs
   match hd : L.datatypes? with
-  | some dts => pure ⟨s, tys, ms, o, es, cs, afs, rs, qs, os, as, ns, dts, hd, ← Owners.of L v.event v.declared⟩
+  | some dts => pure ⟨s, tys, ms, o, es, cs, afs, rs, qs, os, as, ns, dts, hd, ← Owners.of L v.event v.declared,
+    ← needAll (fun key : OwnKey => .layout (.effectKind key.name)) (ownShape v P) (L.ownsOf v.event)⟩
   | none => .error (.layout (.type v.records))
 
-def ServiceEnv.own {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (senv : ServiceEnv L v shs)
+def ServiceEnv.own {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} (senv : ServiceEnv L P v shs)
     {key : OwnKey} (hk : key ∈ L.ownsOf v.event) {t : Ty} (ht : t ∈ key.stepTys) : Found L t :=
   senv.ownTys t (List.mem_flatMap.2 ⟨key, hk, ht⟩)
 

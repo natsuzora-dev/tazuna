@@ -28,7 +28,7 @@ def UnrollStep.takenT {L : Layout} (st : UnrollStep L v n) (h : KindStep L v n �
   st.pickedT ff (st.kinds.map fun k => (k, h k))
 
 section
-variable {M : Model} {L : Layout} (st : UnrollStep L v n)
+variable {M : Model} {L : Layout} {P : List AnySite} (st : UnrollStep L v n)
 
 theorem holds_takenT (h : KindStep L v n → Term .bool) :
     Holds M (st.takenT h) ↔ ∃ k, st.taken M = some k ∧ Holds M (h k) := by
@@ -58,7 +58,7 @@ def requestHitT (L : Layout) (v : ServiceV) (news : List (PendingSlot L (shapes 
   anyT ((news.map PendingSlot.slot).map fun sl => andT sl.1 (shapeIsT L v e n sl.2.2.1))
 
 section
-variable (L : Layout) {v : ServiceV} (g : BehaviorTarget)
+variable (L : Layout) {P : List AnySite} {v : ServiceV} (g : BehaviorTarget)
 
 def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput L v shs n) → StepOut L v shs inp.stepKind → Term .bool
   | .command i _ _, .command o =>
@@ -102,7 +102,7 @@ end
 
 
 section
-variable {M : Model} {L : Layout} {v : ServiceV}
+variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem altIndex_rel {d : Nat} : (k0 : Nat) → (i : Nat) → (a : List Ty) → (vs : List (Alt Ty)) →
     (h : (Ty.adt i a vs).isData = true) → (x : (Ty.adt i a vs).den0) → {w : Val} →
@@ -580,7 +580,7 @@ theorem unrollRun_last [Runnable v] {M : Model} {hc : v.caller.isData = true} {n
     | nil => cases ys <;> exact h.elim
     | cons a l => simpa [List.getLast?_cons_cons] using hl
 
-theorem searchGoal_unreached [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem searchGoal_unreached [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hnr : B.gaps = [])
     (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →

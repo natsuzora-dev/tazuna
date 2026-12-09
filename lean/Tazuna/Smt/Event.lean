@@ -22,7 +22,7 @@ theorem EventData.wrapArgs : (Ty.tuple [(v.subscriptions.get i).event]).isData =
 end
 
 section
-variable (L : Layout)
+variable (L : Layout) {P : List AnySite}
 
 variable {L} in
 def encodeWrap {v : ServiceV} {i : Fin v.subscriptions.length} (tys : TermTys v)
@@ -34,7 +34,7 @@ def encodeWrap {v : ServiceV} {i : Fin v.subscriptions.length} (tys : TermTys v)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model}
 
 theorem wrap_encode {v : ServiceV} (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0)
     {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} {cw : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w, cw))
@@ -56,9 +56,9 @@ theorem wrap_encode {v : ServiceV} (i : Fin v.subscriptions.length) (value : (v.
 end
 
 section
-variable (L : Layout) (T : List TypeDecl)
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
-def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
+def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (fin : ServiceCode L v) {i : Fin v.subscriptions.length} (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event))
     (S : SymState L v shs) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let (et, cw) ← encodeWrap senv.tys w value
@@ -69,7 +69,7 @@ def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 theorem event_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
@@ -79,7 +79,7 @@ theorem event_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} {cw0 : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w, cw0))
     (hcw0 : Holds M cw0) {S : SymState L v shs} (hR : StateRel M L shs S s) {sv : Term (L.sort _)}
     (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M))
-    (senv : ServiceEnv L v shs)
+    (senv : ServiceEnv L P v shs)
     {o : FinishOut L v shs} {c : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)

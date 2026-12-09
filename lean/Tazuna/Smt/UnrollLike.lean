@@ -6,7 +6,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {L : Layout} {W W' : AtomCheck}
+variable {L : Layout} {P : List AnySite} {W W' : AtomCheck}
 
 theorem mapM_slots_isSome {s : SmtSort} {ss : List SmtSort} {d dt n : Nat} {x x' : Term (.dt d)} {β : Type}
     {f g : Slot (s :: ss) → Option β} (hfg : ∀ a b, (f a).isSome → (g b).isSome)
@@ -103,7 +103,7 @@ end
 end
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
 
 theorem validT_like {n : Nat} (inp : SymInput L v (shapes v) n) (f f' : Term .int) {t : Term .bool}
     (h : inp.validT L f = .ok t) : ∃ t', inp.validT L f' = .ok t' := by
@@ -153,7 +153,7 @@ theorem unrollKind_like {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v
 end
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
 
 /-- A step of an unrolled run that fixes a pick has no gaps wherever the step taking every kind at the same position
 has none: each kind's gaps are its input's, not the state's (`encodeStep_like`). -/
@@ -185,7 +185,7 @@ theorem unrollOne_after {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v
     have h0 := (List.filterMap_eq_nil_iff.1 h) (unrollKind L P v senv goal S shown (Term.var b) inp0) (by simp)
     rcases hx : unrollKind L P v senv goal S shown (Term.var b) inp0 with x0 | x0 <;> rw [hx] at h0
     · cases h0
-    simp only [Option.all, List.filter_cons, ↓reduceIte, List.map_cons, hx, List.filterMap_cons, List.foldr_cons]
+    simp only [Option.all, List.filter_cons, ↓reduceIte, List.map_cons, hx, List.filterMap_cons]
     rfl
 
 theorem unrollSteps_like : (fs : List (Option (PickKind v))) → (S S' : SymState L v (shapes v)) →

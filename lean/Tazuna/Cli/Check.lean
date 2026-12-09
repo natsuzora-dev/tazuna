@@ -110,7 +110,7 @@ open Tazuna.Ir Tazuna.Smt
 
 /-- A checked service's environment at the bounds `b`. -/
 def senvAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV v.records) :
-    ServiceEnv (Layout.ofService v b) v (shapes v) :=
+    ServiceEnv (Layout.ofService v b) c.P v (shapes v) :=
   serviceEnvOf (serviceEnv_ofService (bnd := b) hv)
 
 /-- The encodings of `Encodes` of a checked service at the bounds `b` that have no terms. -/

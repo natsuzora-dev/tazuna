@@ -7,7 +7,7 @@ open Tazuna.Ir
 variable {T : List Ir.TypeDecl}
 
 section
-variable {M : Model} {L : Layout}
+variable {M : Model} {L : Layout} {P : List AnySite}
 
 theorem slot_at {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → (j : Nat) →
     {f : Term .bool} → {xs : SlotItems ss} → S[j]? = some (f, xs) → ∃ b, (b, SlotItems.denotes M xs) ∈ sv ∧ f.denote M = .bool b
@@ -70,7 +70,7 @@ theorem down_tuple (t : Ty) (ts : List Ty) (h : (Ty.tuple (t :: ts)).isData = tr
 end
 
 section
-variable (L : Layout) {v : ServiceV}
+variable (L : Layout) {P : List AnySite} {v : ServiceV}
 
 def ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.input.termCoded = true)
     (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : Term (.dt de))
@@ -94,7 +94,7 @@ def answerUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs) 
 end
 
 section
-variable {M : Model} {L : Layout} {v : ServiceV}
+variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem filter_pendingList (shs : List (PendingShape v.event)) (to : Nat)
     (xs : List (Nat × Ty.alts (shs.map PendingShape.alt))) :
@@ -207,7 +207,7 @@ structure AnswerOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
   finish : FinishOut L v shs
 
 section
-variable (L : Layout) (T : List TypeDecl) {v : ServiceV}
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {v : ServiceV}
 
 theorem answerTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty) → (answerTy o j).termCoded = true
   | some _ => rfl
@@ -215,7 +215,7 @@ theorem answerTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty) �
 
 def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
     (hm : sh ∈ shs) (hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true)
-    (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (answerTy sh.output sh.rejection))) :
+    (senv : ServiceEnv L P v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : Term .int) (value : Term (L.sort (answerTy sh.output sh.rejection))) :
     Except EncodeGap (Encoded (AnswerOut L v shs)) := do
   let PE : Found L (pendingEntry shs) := ⟨senv.dP, senv.nP, senv.hPE⟩
   let de := PE.d
@@ -253,7 +253,7 @@ def answerFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingS
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
+variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 def AnswerOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (to : Nat) (o : AnswerOut L v shs) (r : Result v) : Prop :=
@@ -266,7 +266,7 @@ theorem answer_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {k : Nat} {sh : PendingShape v.event} (hk : shs[k]? = some sh)
     (to : Nat) (value : (answerTy sh.output sh.rejection).den0)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
-    (senv : ServiceEnv L v shs) (j : Fin senv.nT)
+    (senv : ServiceEnv L P v shs) (j : Fin senv.nT)
     {S : SymState L v shs} (hR : StateRel M L shs S s) {toT : Term .int} {valT : Term (L.sort _)} (hto : toT.denote M = .int (Int.ofNat to))
     (hans : (answerTy sh.output sh.rejection).isData = true)
     (hval : RelV L _ (Ty.up _ hans value) (valT.denote M))

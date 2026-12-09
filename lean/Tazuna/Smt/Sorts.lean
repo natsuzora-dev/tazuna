@@ -16,7 +16,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {L : Layout}
+variable {L : Layout} {P : List AnySite}
 
 theorem datatype_of_find {dts : List Datatype} (hd : L.datatypes? = some dts) {t : Ty} {x : Nat × Nat}
     (h : L.find? t = some x) : (L.datatype? (t, x.2)).isSome = true := by
@@ -171,7 +171,7 @@ theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {ty
     exact (hw n h).choose_spec.2 dts' σ hd' hσ
 
 theorem questions_sorts (hL : SortedLayout L) {P : List AnySite} {v : ServiceV}
-    {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {r}
+    {senv : ServiceEnv L P v (shapes v)} {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {r}
     (hq : questions L P v senv coded inp = .ok r) (hc : v.caller.isData = true)
     (hin : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
     SortsInhabited L (stateTys v (shapes v) ++ inp.tys) := by

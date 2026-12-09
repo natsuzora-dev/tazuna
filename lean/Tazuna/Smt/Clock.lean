@@ -29,7 +29,7 @@ theorem anyDue_den : {ts : List (Term .bool)} → {os : List (Option Int)} → F
 end
 
 section
-variable {L : Layout} {M : Model} {r e : Ty}
+variable {L : Layout} {P : List AnySite} {M : Model} {r e : Ty}
 
 theorem dueSlots_rel (m : MachineV r e) (O : Found L (Ty.option (Ty.timer m.state))) {dtm n2 : Nat}
     (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
@@ -77,7 +77,7 @@ theorem dueSlots_rel (m : MachineV r e) (O : Found L (Ty.option (Ty.timer m.stat
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) {r e : Ty}
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {r e : Ty}
 
 def timersAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms →
     (records : Term (L.sort r)) → Except EncodeGap (PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms × Term .bool)
@@ -100,7 +100,7 @@ def timelyT (now time : Term .int) (lates : List (Term .bool)) : Term .bool := .
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 def TimersRel (M : Model) (L : Layout) {r e : Ty} (recs : r.den0) : (ms : List (MachineV r e)) →
     PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms → PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms →
@@ -229,7 +229,7 @@ theorem timelyT_holds {shs : List (PendingShape v.event)} {S : SymState L v shs}
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) {r e : Ty}
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {r e : Ty}
 
 structure RoundStarts (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   news : List (PendingSlot L shs)
@@ -251,7 +251,7 @@ def roundStarts (shs : List (PendingShape e)) {ds : List (String × ExternalDecl
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (os : Owners L v.event ds)
@@ -329,7 +329,7 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) {r e : Ty}
+variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {r e : Ty}
 
 variable {L} in
 def splitTerm {m : MachineV r e} {ms : List (MachineV r e)} :
@@ -365,7 +365,7 @@ structure ClockOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event
 def ClockOut.taken {v : ServiceV} {shs : List (PendingShape v.event)} (o : ClockOut L v shs) : Term .bool := andT o.forward (andT o.timely o.found)
 
 def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
-    (senv : ServiceEnv L v shs) (fin : ServiceCode L v) (S : SymState L v shs) (time : Term .int)
+    (senv : ServiceEnv L P v shs) (fin : ServiceCode L v) (S : SymState L v shs) (time : Term .int)
     (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) : Except EncodeGap (Encoded (ClockOut L v shs)) := do
   let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.records
   let lates := lateAll L v.machines senv.machines tmss time
@@ -381,7 +381,7 @@ def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int)
     {s' : State v} {effs : List (Requester × EffectV v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
@@ -425,7 +425,7 @@ def clockFit {v : ServiceV} (s : State v) (t : Option (TimerRef v)) : Prop :=
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 theorem timerDen_cons {r e : Ty} {m : MachineV r e} {ms : List (MachineV r e)} :
     {tm : Option ((j : Fin (m :: ms).length) × Term (L.sort ((m :: ms).get j).key))} → {t : Option (TimerAt (m :: ms))} → TimerDen M L (m :: ms) tm t →
@@ -519,13 +519,13 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records : Term (L.sor
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 theorem clock_parts {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (time : Int) (t : Option (TimerRef v))
     {S : SymState L v shs} (hR : StateRel M L shs S s) {st : Term .int} (hst : st.denote M = .int time)
-    {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (htm : TimerDen M L v.machines tm t) (senv : ServiceEnv L v shs)
+    {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (htm : TimerDen M L v.machines tm t) (senv : ServiceEnv L P v shs)
     {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) v.machines} {ct : Term .bool}
     (h0 : timersAll L v.machines senv.machines S.machines S.records = .ok (tmss, ct))
     {os : PerMachine (FireOut L) v.machines} {cf : Term .bool}
@@ -587,7 +587,7 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
     {S : SymState L v shs} (hR : StateRel M L shs S s) {st : Term .int} (hst : st.denote M = .int time)
     {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (htm : TimerDen M L v.machines tm t)
-    (senv : ServiceEnv L v shs)
+    (senv : ServiceEnv L P v shs)
     {o : ClockOut L v shs} {cond : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)

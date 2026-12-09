@@ -7,7 +7,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 def SymInput.silent : SymInput L v shs n → Bool
   | .query .. => true
@@ -28,7 +28,7 @@ def mayShow (P : List AnySite) : BehaviorTarget → SymInput L v shs n → Bool
 end
 
 section
-variable (L : Layout) {v : ServiceV} (g : BehaviorTarget)
+variable (L : Layout) {P : List AnySite} {v : ServiceV} (g : BehaviorTarget)
 
 def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) : Option TypedScript :=
   if mayShow P g inp then
@@ -36,7 +36,7 @@ def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput L v (shapes v) n) (a :
     if hit.isFalse then none else some (a.ask hit)
   else none
 
-def ShowsLine (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (F : Prop)
+def ShowsLine (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (F : Prop)
     (inp : SymInput L v (shapes v) senv.nT) :
     Prop :=
   BoundLine L P v senv coded F inp ∧
@@ -70,7 +70,7 @@ theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery v = fals
     cases g <;> simp_all [BehaviorTarget.byQuery]
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : Model} {L : Layout}
+variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : Model} {L : Layout} {P : List AnySite}
 
 theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.caller.isData = true} {x : Input v}
     (hx : inp.decode M L hc = some x) (s : State v) : (step v s x).events = [] ∧ (step v s x).out = [] := by
@@ -144,7 +144,7 @@ theorem mayShow_sound [Runnable v] {P : List AnySite} {g : BehaviorTarget} {inp 
 
 end
 
-theorem step_unshown [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem step_unshown [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v}
     {g : BehaviorTarget}
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a)
     (hshow : ∀ q, showsAsk L g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
@@ -171,7 +171,7 @@ theorem hits_front [Runnable v] {g : BehaviorTarget} {s : State v} {x : Input v}
   obtain ⟨ho, hev, hout, -⟩ := Step.step_front s x
   simp only [Hits, classes, ho, hev, hout]
 
-theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
     (hinit : Step.invariants (Step.State.init v) = [])
@@ -217,7 +217,7 @@ theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv :
     simp only [BehaviorTarget.byOwn, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hown
     exact hown _ (List.get_mem _ _) ⟨rfl, ho⟩
 
-theorem unshown_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem unshown_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
     (hinit : Step.invariants (Step.State.init v) = [])
@@ -230,7 +230,7 @@ theorem unshown_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (se
     ¬ Hits v g x (step v (run v (Step.State.init v) is).1 x) :=
   unshown_at chk he senv hg hown hinit is hvalid x id hl hs hx hxb hno
 
-theorem unshown_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem unshown_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
     (hinit : Step.invariants (Step.State.init v) = [])

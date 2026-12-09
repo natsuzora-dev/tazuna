@@ -5,7 +5,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {M : Model} {L : Layout}
+variable {M : Model} {L : Layout} {P : List AnySite}
 
 theorem decode_of_wf {t : Ty} {x : Term (L.sort t)} {c : Term .bool} (hc : atomsT L .wf t x = some c) (hs : Sorted L t (x.denote M))
     (h : Holds M c) : ∃ y, decodeV L t (x.denote M) = some y :=
@@ -132,7 +132,7 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
 end
 
 section
-variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat}
+variable {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat}
 
 theorem stepInputs_terms {inp : SymInput L v shs n} (h : inp ∈ stepInputs v shs n b) :
     inp.terms.map (·.2.varNum?) = (List.range inp.tys.length).map fun i => some (b + i) := by
@@ -145,7 +145,7 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
-theorem questions_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {inp : SymInput L v
+theorem questions_decode (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v} {inp : SymInput L v
     (shapes v) senv.nT}
     (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true) {gs : List FaultTarget}
     {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs))

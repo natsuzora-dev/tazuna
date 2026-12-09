@@ -28,7 +28,7 @@ theorem pendingOf_reach {P : List AnySite} (hv : v.Reach P) : (shs : List (Pendi
   | sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
   | _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
 
-variable {M : Model} {L : Layout} {T : List TypeDecl} {coded : StateCoded L v}
+variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {coded : StateCoded L v}
 
 theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s) :
     Step.PendingInv P s := by
@@ -41,7 +41,7 @@ theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymS
     obtain ⟨⟨id, x⟩, -, rfl⟩ := List.mem_map.1 hp
     exact ⟨x, congrArg (fun n => pendingOf (shapes v) n x) (pendingOf_id (shapes v) id x)⟩
 
-theorem ask_sound [Runnable v] {P : List AnySite} (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
+theorem ask_sound [Runnable v] {P : List AnySite} (chk : Checked P v) (senv : ServiceEnv L P v (shapes v))
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a) {goal : Term .bool}
     (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)
@@ -60,7 +60,7 @@ theorem ask_sound [Runnable v] {P : List AnySite} (chk : Checked P v) (senv : Se
   exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held (by simp)), hA goal (by simp),
     ((step_encode chk senv hR hinv hx ok.step).2 hcodes hsites hcaseH).2.1 hcond⟩
 
-theorem cti_sound [Runnable v] {P : List AnySite} (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
+theorem cti_sound [Runnable v] {P : List AnySite} (chk : Checked P v) (senv : ServiceEnv L P v (shapes v))
     (inp : SymInput L v (shapes v) senv.nT) {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
     (hq : questions L P v senv coded inp = .ok (gs, qs)) {q : Question L v (shapes v) senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)
