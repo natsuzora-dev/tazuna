@@ -9,15 +9,15 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 def cubeChunk : Nat := 4
 
 /-- Search's run of `d` steps: its unrolled base, the state that shares its cubes' terms, and the prefix of each
-shorter depth's base, as this depth's script shares it (none where that depth was never built). -/
+shorter depth's base, as this depth's script shares it. -/
 structure DepthRun {c : CheckedSpec} (s : CheckedService c) (d : Nat) where
   base : UnrollBase s.L s.v s.senv.nT
   eq : unrollBase s.L c.P s.v s.senv (List.replicate d none) = .ok base
   merged : ShareCommon.State Lean.ShareCommon.persistentObjectFactory
-  prefixes : Vector (Thunk (Option SentPrefix)) d
+  prefixes : Vector (Thunk SentPrefix) d
 
-/-- Search's runs of each depth up to the scope's steps, each as the job that builds it gives it: none where it never
-ran. -/
+/-- Search's runs of each depth up to the scope's steps, as the jobs that build them give them ahead of a reader: none
+where a job has not given its run, which a reader then builds itself (`depthOf`). -/
 abbrev Depths {c : CheckedSpec} (s : CheckedService c) : Type :=
   (j : Fin (s.b.stepsNat + 1)) → Task (Option (DepthRun s j))
 
@@ -33,6 +33,7 @@ def depthPromises {c : CheckedSpec} (s : CheckedService c) :
 section
 variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
 
+mutual
 /-- The run of `d` steps, which encodes with no gap up to the scope's steps (`Encodes.runAt`). -/
 def depthAt (ds : Depths s) (d : Nat) (hd : d ≤ s.b.stepsNat) : DepthRun s d :=
   let ⟨B, hB⟩ := okOf (unrollBase s.L c.P s.v s.senv (List.replicate d none))
@@ -40,8 +41,17 @@ def depthAt (ds : Depths s) (d : Nat) (hd : d ≤ s.b.stepsNat) : DepthRun s d :
   let shared := (ShareCommon.State.mk Lean.ShareCommon.persistentObjectFactory).shareCommon B
   let ls := shared.1.script.lits
   let prefixes := Vector.ofFn fun (j : Fin d) => Thunk.mk fun _ =>
-    (ds ⟨j, by omega⟩).get.map fun r => (cubePrefix r.base shared.1).contextScript.sentPrefix solver.header ls
+    (cubePrefix (depthOf ds j (by omega)).base shared.1).contextScript.sentPrefix solver.header ls
   ⟨shared.1, hB, shared.2, prefixes⟩
+termination_by 2 * d
+
+/-- The run of `j` steps: its job's, else built here, as its job builds it. -/
+def depthOf (ds : Depths s) (j : Nat) (hj : j ≤ s.b.stepsNat) : DepthRun s j :=
+  match (ds ⟨j, by omega⟩).get with
+  | some r => r
+  | none => depthAt ds j hj
+termination_by 2 * j + 1
+end
 
 /-- A job per depth, which builds it, and the depths the jobs give. A job finds its depth from its argument, so the
 build stays in the job (`Job`). -/
@@ -56,7 +66,8 @@ def depthJobs (pool : Std.Semaphore) : IO (Array (Job Unit) × Depths s) := do
 
 def depthBases (ds : Depths s) : DepthBases s.L c.P s.v s.senv := fun j =>
   if h : j < s.b.stepsNat + 1 then
-    (ds ⟨j, h⟩).get.map fun r => ⟨r.base, r.eq, s.encodes.gaps_at (Nat.le_of_lt_succ h) r.eq⟩
+    let r := depthOf solver s ds j (Nat.le_of_lt_succ h)
+    some ⟨r.base, r.eq, s.encodes.gaps_at (Nat.le_of_lt_succ h) r.eq⟩
   else none
 
 end
@@ -141,38 +152,28 @@ def searchDepths {α : Type} (what : String) (ds : Depths s)
     (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult s cube dead α)) := do
   let fail (m : String) : Except String (SearchResult s cube dead α) := .error s!"service {s.v.name}, {what}: {m}"
-  let never (j : Nat) := fail s!"depth {j} was never built"
-  let depth (j : Nat) (hj : j < s.b.stepsNat + 1) :
-      IO (Except (Except String (SearchResult s cube dead α)) (DepthRun s j)) := do
-    match ← IO.wait (ds ⟨j, hj⟩) with
-    | none => return .error (never j)
-    | some r => return .ok r
   let L := s.L
   let mut certs : Array CoverCert := #[]
   for hd : d in List.range' 1 s.b.stepsNat do
     have hd : 0 < d ∧ d < s.b.stepsNat + 1 := by have := List.mem_range'_1.1 hd; omega
-    let rd ← match ← depth d hd.2 with
-      | .error e => return e
-      | .ok r => pure r
-    let prepare (ps : {ps : Cube s.v // ps.1.length ≤ d}) : IO (Except (Except String (SearchResult s cube dead α))
-        (Option (Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool))) := do
+    let rd := depthOf solver s ds d (by omega)
+    let prepare (ps : {ps : Cube s.v // ps.1.length ≤ d}) :
+        Option (Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) :=
       let ⟨ps, hps⟩ := ps
-      if ps.1.getLast?.any dead then return .ok none
-      let rj ← match ← depth (d - ps.1.length) (by omega) with
-        | .error e => return .error e
-        | .ok r => pure r
+      if ps.1.getLast?.any dead then none else
+      let rj := depthOf solver s ds (d - ps.1.length) (by omega)
       have henc := hcube _ rj.base ps rj.eq fun n hn =>
         let ⟨B, hB, _⟩ := s.encodes.runAt (show d - ps.1.length + n ≤ s.b.stepsNat by omega); ⟨B, hB⟩
       match h : cube rj.base ps.1 with
       | none | some (.error _) => absurd henc (by rw [h]; rintro ⟨_, ⟨⟩⟩)
-      | some (.ok C) => return .ok (C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1))
+      | some (.ok C) => C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1)
     let ask (asked : Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) :
         IO (Except (Except String (SearchResult s cube dead α))
           ((ps : Cube s.v) × CubeAnswer α (ps.1.length < d))) := do
       let (ps, steps, q) := asked
       let j := d - ps.1.length
       have := ps.length_pos
-      let some pre := rd.prefixes[j].get | return .error (never j)
+      let pre := rd.prefixes[j].get
       let answer ← if hj : j = 0 then Prod.fst <$> solver.askPrefixed pre [q] else
         match ← solver.askOrSplit pre [q] with
         | some (a, _) => pure a
@@ -192,25 +193,21 @@ def searchDepths {α : Type} (what : String) (ds : Depths s)
     let splits (ps : List (PickKind s.v)) (h : ps.length < d) : List {ps : Cube s.v // ps.1.length ≤ d} :=
       (PickKind.all s.v).map fun k => ⟨⟨k :: ps, List.cons_ne_nil _ _⟩, by simp only [List.length_cons]; omega⟩
     -- Up to cubeChunk cubes from the front of the queue, asked together; a dead pick's cube is no cube.
-    let nextChunk (todo : List {ps : Cube s.v // ps.1.length ≤ d}) : IO (Except (Except String (SearchResult s cube dead α))
-        (List (Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) × List {ps : Cube s.v // ps.1.length ≤ d})) := do
-      let mut chunk := []
-      let mut todo := todo
-      while chunk.length < cubeChunk do
-        let ps :: rest := todo | break
-        todo := rest
-        match ← prepare ps with
-        | .error e => return .error e
-        | .ok none => pure ()
-        | .ok (some cube) => chunk := chunk ++ [cube]
-      return .ok (chunk, todo)
+    let nextChunk (todo : List {ps : Cube s.v // ps.1.length ≤ d}) :
+        List (Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) × List {ps : Cube s.v // ps.1.length ≤ d} :=
+      Id.run do
+        let mut chunk := []
+        let mut todo := todo
+        while chunk.length < cubeChunk do
+          let ps :: rest := todo | break
+          todo := rest
+          if let some cube := prepare ps then chunk := chunk ++ [cube]
+        return (chunk, todo)
     let mut todo := splits [] hd.1
     let mut outcomes : Std.HashMap (List (PickKind s.v)) Bool := ({} : Std.HashMap _ Bool).insert [] false
     let mut open? : Option LineOf.Undecided := none
     while !todo.isEmpty do
-      let (chunk, rest) ← match ← nextChunk todo with
-        | .error e => return e
-        | .ok r => pure r
+      let (chunk, rest) := nextChunk todo
       todo := rest
       let answers ← waitAll (← chunk.mapM fun cube => IO.asTask (ask cube) (prio := .dedicated))
       let mut next := []
@@ -230,8 +227,8 @@ def searchDepths {α : Type} (what : String) (ds : Depths s)
       todo := next ++ todo
     if let some u := open? then return .ok (.undecided u d)
     certs := certs.push (certOf outcomes (d + 1) [])
-  if h : certOk cube dead (depthBases s ds) 1 certs.toList = true then
-    return .ok (.noModel ⟨depthBases s ds, certs.toList, h⟩)
+  if h : certOk cube dead (depthBases solver s ds) 1 certs.toList = true then
+    return .ok (.noModel ⟨depthBases solver s ds, certs.toList, h⟩)
   else return fail "the certificate of its cubes does not check"
 
 end
@@ -318,26 +315,32 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
         Option SearchLine × TargetRun v :=
       let l := res.line rm dir (traceFile v.name a.target) v.timerAssumptions a
       (some l, { toAimed := a, flow := .searched p e l.judged })
+    -- Which kinds' steps break no fault target, asked once for the service's fault targets: by a job ahead of them,
+    -- else by the first that reads them before it ran.
+    let anyDeadOf : IO (Except String (Option ({xs // kindAsks L c.P v sv.senv sv.coded = some xs} × List Bool))) :=
+      match kindAsks L c.P v sv.senv sv.coded with
+      | none => pure (.ok none)
+      | some xs => do
+        let any ← breakAnyDead solver inputs si xs
+        return any.map fun any => some (⟨xs, rfl⟩, any)
     let anyDead : IO.Promise (Except String (Option
     ({xs // kindAsks L c.P v sv.senv sv.coded = some xs} × List Bool))) ←
       IO.Promise.new
     if taken.any (·.target matches .fault _) then
-      builds := builds.push (0, fun _ => do
-        let r ← match h : kindAsks L c.P v sv.senv sv.coded with
-          | none => pure (.ok none)
-          | some xs => pure ((← breakAnyDead solver inputs si xs).map fun any => some (⟨xs, h⟩, any))
-        anyDead.resolve r)
+      builds := builds.push (0, fun _ => do anyDead.resolve (← anyDeadOf))
     let job (t : TargetRun v) (ti : Nat) : Job (Except String (Option SearchLine × TargetRun v)) := match t with
       | ⟨⟨.behavior g, o⟩, .toSearch p _ e⟩ => Job.of do
         return (← searchDepths solver sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ _ _ hj hd => reachCube_encodes hj hd) (fun _ => false)
           (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched ⟨.behavior g, o⟩ p e (.reach g rfl res)
       | ⟨⟨.fault g, o⟩, .toSearch p _ e⟩ =>
         let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
-          match ← IO.wait anyDead.result? with
-          | none => return .error s!"service {v.name}: its break questions never ran"
-          | some (.error m) => return .error m
-          | some (.ok none) => pure (.ok none)
-          | some (.ok (some (xs, any))) =>
+          let read ← match ← IO.wait anyDead.result? with
+            | some r => pure r
+            | none => anyDeadOf
+          match read with
+          | .error m => return .error m
+          | .ok none => pure (.ok none)
+          | .ok (some (xs, any)) =>
             let ts ← (xs.1.zipIdx.zip any).mapM fun ((e, k), a) => do
               let goal := breakT g e.inp e.ask.t.out
               if a || goal.isFalse then return none
