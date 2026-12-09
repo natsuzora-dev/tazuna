@@ -277,6 +277,12 @@ def badStep (service scenario : String) (step : Int) : Trace.BadStep → LineOf 
   | .unshownId => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
       cause := ⟨Trace.BadStep.Tag.unshownId.name, by decide⟩ }
 
+def budgetWithin (model : String) (m : Ir.Measure) (spent budget : Int) : LineOf .budgetWithin :=
+  line% .budgetWithin { model := model, measure := ⟨m.name, by cases m <;> decide⟩, spent := spent, budget := budget }
+
+def budgetOver (model : String) (m : Ir.Measure) (spent budget : Int) : LineOf .budgetOver :=
+  line% .budgetOver { model := model, measure := ⟨m.name, by cases m <;> decide⟩, spent := spent, budget := budget }
+
 def testPassed (service scenario : String) : LineOf (.test .passed) :=
   line% (.test .passed) { service := service, scenario := scenario }
 

@@ -110,9 +110,8 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
       | .transitions => explored.map (·.transitions)
       | .undecided => some undecided
     let some v := spent | continue
-    printLine (if (v : Int) ≤ b.atMost then .budgetWithin else .budgetOver)
-      [(.model, Wire.str name), (.measure, Wire.str measure.name), (.spent, Wire.num v),
-        (.budget, Wire.num b.atMost)]
+    if (v : Int) ≤ b.atMost then emit (LineOf.budgetWithin name measure v b.atMost)
+    else emit (LineOf.budgetOver name measure v b.atMost)
 
 def startRun (root : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Run) := do
   let tally ← IO.mkRef ({} : Tally)
