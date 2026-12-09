@@ -278,11 +278,13 @@ def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadSte
           | _, _ => false) && p.requester.matches snd
     let [p] := ps | throw (.pendingMatches name ps.length)
     pure (.answer p.id w)
-  | .event name ⟨ty, x⟩ => do
-    let some i := finIdx v.subscriptions fun sub => sub.name == name && (Ty.same ty sub.event).isSome
-      | throw (.unlisted .source name)
-    let some ⟨h⟩ := Ty.same ty (v.subscriptions.get i).event | throw (.unlisted .source name)
-    pure (.event i (h ▸ x))
+  | .event name ⟨ty, x⟩ =>
+    let found := (List.finRange v.subscriptions.length).findSome? fun i =>
+      if (v.subscriptions.get i).name == name then (Ty.same ty (v.subscriptions.get i).event).map fun ⟨h⟩ => .event i (h ▸ x)
+      else none
+    match found with
+    | some inp => pure inp
+    | none => throw (.unlisted .source name)
 
 inductive ScenarioStop where
   | fault (step : Nat) (f : Fault)
