@@ -23,8 +23,8 @@ theorem BreaksAll.mono {f : Fault} {gs gs' : List FaultTarget} {br br' : FaultTa
   obtain ⟨g, hmem, hm, hb⟩ := h a ha
   exact ⟨g, (hg g hmem hb).1, hm, (hg g hmem hb).2⟩
 
-theorem breaksAll_effect {name : String} {why : Inadmissible} {gs : List FaultTarget} {br : FaultTarget → Prop}
-    (hmem : .effect name ∈ gs) (hb : br (.effect name)) : BreaksAll (.invalidEffect name why) gs br := by
+theorem breaksAll_effect {name : String} {rs : List String} {gs : List FaultTarget} {br : FaultTarget → Prop}
+    (hmem : .effect name ∈ gs) (hb : br (.effect name)) : BreaksAll (.invalidEffect name rs) gs br := by
   intro a ha
   simp only [Fault.atoms, List.mem_singleton] at ha
   subst ha
@@ -35,46 +35,32 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
   | .command name o, h => by
     simp only [OwnKindOut.fault?] at h
     split at h
-    · rename_i hcall
-      split at h
-      · rename_i n ns hl
-        cases h
-        refine breaksAll_effect (by simp [OwnKindOut.targets]) ?_
-        simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not, holds_allT_rules, hl]
-        exact .inr (by simp)
-      · rename_i hl
-        split at h
-        · rename_i n rest hok hens
-          cases h
-          intro a ha
-          simp only [Fault.atoms, List.mem_map] at ha
-          obtain ⟨r, hr, rfl⟩ := ha
-          obtain ⟨hmem, hb⟩ := brokenT_of_mem (M := M) (r := r) (by rw [hens]; exact hr)
-          refine ⟨.ensures name r, by simp [OwnKindOut.targets, hmem], rfl, ?_⟩
-          simp only [OwnKindOut.breaks, ite_true]
-          exact (holds_andT _ _).2 ⟨by simpa [Holds] using hcall, (holds_andT _ _).2 ⟨(holds_allT_rules _).2 hl,
-            (holds_andT _ _).2 ⟨by simpa [Holds] using hok, hb⟩⟩⟩
-        · cases h
-    · rename_i hcall
+    · rename_i n ns hl
       cases h
       refine breaksAll_effect (by simp [OwnKindOut.targets]) ?_
-      simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not]
-      exact .inl (by simpa [Holds] using hcall)
+      simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not, holds_allT_rules, hl]
+      exact .inr (by simp)
+    · rename_i hl
+      split at h
+      · rename_i n rest hok hens
+        cases h
+        intro a ha
+        simp only [Fault.atoms, List.mem_map] at ha
+        obtain ⟨r, hr, rfl⟩ := ha
+        obtain ⟨hmem, hb⟩ := brokenT_of_mem (M := M) (r := r) (by rw [hens]; exact hr)
+        refine ⟨.ensures name r, by simp [OwnKindOut.targets, hmem], rfl, ?_⟩
+        simp only [OwnKindOut.breaks, ite_true]
+        exact (holds_andT _ _).2 ⟨(holds_allT_rules _).2 hl, (holds_andT _ _).2 ⟨by simpa [Holds] using hok, hb⟩⟩
+      · cases h
   | .query name o, h => by
     simp only [OwnKindOut.fault?] at h
     split at h
-    · split at h
-      · rename_i n ns hl
-        cases h
-        refine breaksAll_effect (by simp [OwnKindOut.targets]) ?_
-        simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not, holds_allT_rules, hl]
-        exact .inr (by simp)
-      · cases h
-    · rename_i hcall
+    · rename_i n ns hl
       cases h
       refine breaksAll_effect (by simp [OwnKindOut.targets]) ?_
-      simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not]
-      exact .inl (by simpa [Holds] using hcall)
+      simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not, holds_allT_rules, hl]
+      exact .inr (by simp)
+    · cases h
   | .missing _, h => by simp [OwnKindOut.fault?] at h
 
 theorem kind_breaks_ne {shs : List (PendingShape v.event)} {k : OwnKindOut L v shs} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by

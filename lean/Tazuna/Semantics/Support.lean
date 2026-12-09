@@ -202,27 +202,27 @@ theorem Acc.Self.sub_own {P : ValRen} {a : Acc v} (h : Acc.Self P a) {xs : List 
 
 theorem runCommand_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
     (ha : Below Acc.Self (a.state.fresh + 1) a) {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands)
-    {c : (Ty.origin v.caller).den0} (hc : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P (Ty.origin v.caller) c c) {i : x.input.den0}
+    {i : x.input.den0}
     (hi : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P x.input i i)
     {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
     (hf : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Fun.Rel P f f) :
-    ∀ b, runCommand a x c i f = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
+    ∀ b, runCommand a x i f = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
   intro b h
   have hdec : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) →
-      Ty.rel0 P (Ty.result (.list v.event) x.rejection) (x.decide.fn (ctx a.state a.state.records c i, ()))
-        (x.decide.fn (ctx a.state a.state.records c i, ())) := fun P hP => by
+      Ty.rel0 P (Ty.result (.list v.event) x.rejection) (x.decide.fn (ctx a.state a.state.records own i, ()))
+        (x.decide.fn (ctx a.state a.state.records own i, ())) := fun P hP => by
     have hA := ha P hP
     exact ((hv.self P).commands x hx).decide.fn _ _
-      ⟨⟨hA.1.1.1, hc P hP, hi P hP, PartialBijection.point_of_eq rfl, hP _ (Nat.lt_succ_self _), trivial⟩, trivial⟩
+      ⟨⟨hA.1.1.1, rel0_own, hi P hP, PartialBijection.point_of_eq rfl, hP _ (Nat.lt_succ_self _), trivial⟩, trivial⟩
   have ha1 : Below Acc.Self (a.state.fresh + 1) { a with state := { a.state with fresh := a.state.fresh + 1 } } :=
     below_fresh ha
   unfold runCommand execCommand at h
-  cases had : admit x.callers x.accepts c i with
-  | some _ => simp [had, bind, Except.bind] at h
+  cases had : refused x.accepts i with
+  | some _ => simp [had] at h
   | none =>
     simp only [had] at h
     revert hdec h
-    generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d
+    generalize x.decide.fn (ctx a.state a.state.records own i, ()) = d
     intro hdec h
     match d, hdec with
     | .inl (evs, ()), hdec =>
@@ -253,22 +253,22 @@ theorem runCommand_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
 
 theorem runQuery_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
     (ha : Below Acc.Self (a.state.fresh + 1) a) {x : QueryV v.records v.caller} (hx : x ∈ v.queries)
-    {c : (Ty.origin v.caller).den0} (hc : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P (Ty.origin v.caller) c c) {i : x.input.den0}
+    {i : x.input.den0}
     (hi : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P x.input i i)
     {f : Fun (Ty.fn [x.output] (.list v.event))} (hf : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Fun.Rel P f f) :
-    ∀ b, runQuery a x c i f = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
+    ∀ b, runQuery a x i f = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
   intro b h
-  unfold runQuery execQuery at h
-  cases had : admit x.callers x.accepts c i with
+  unfold runQuery at h
+  cases had : refused x.accepts i with
   | some _ => simp [had] at h
   | none =>
     simp only [had] at h
-    have hans : ∀ ev ∈ (show List v.event.den0 from f.fn (x.resolve.fn (queryContext a.state a.state.records c i, ()), ())),
+    have hans : ∀ ev ∈ (show List v.event.den0 from f.fn (x.resolve.fn (queryContext a.state a.state.records own i, ()), ())),
         ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → Ty.rel0 P v.event ev ev := fun ev hev P hP => by
       have hA := ha P hP
-      exact forall2_self ((hf P hP).fn (x.resolve.fn (queryContext a.state a.state.records c i, ()), ())
-        (x.resolve.fn (queryContext a.state a.state.records c i, ()), ()) ⟨((hv.self P).queries x hx).resolve.fn _ _
-        ⟨⟨hA.1.1.1, hc P hP, hi P hP, PartialBijection.point_of_eq rfl, trivial⟩, trivial⟩, trivial⟩) ev hev
+      exact forall2_self ((hf P hP).fn (x.resolve.fn (queryContext a.state a.state.records own i, ()), ())
+        (x.resolve.fn (queryContext a.state a.state.records own i, ()), ()) ⟨((hv.self P).queries x hx).resolve.fn _ _
+        ⟨⟨hA.1.1.1, rel0_own, hi P hP, PartialBijection.point_of_eq rfl, trivial⟩, trivial⟩, trivial⟩) ev hev
     cases h
     exact applyEvents_self hv _ _ { a with state := { a.state with fresh := a.state.fresh + 1 } } (below_fresh ha) hans
 
@@ -283,15 +283,15 @@ theorem applyEvents_fresh [Runnable v] : (evs : List v.event.den0) → (a : Acc 
   | [], _ => rfl
   | _ :: evs, _ => by rw [applyEvents_cons, applyEvents_fresh evs, start_fresh]; rfl
 
-theorem runCommand_fresh [Runnable v] {a b : Acc v} {x : CommandV v.records v.event v.caller} {c : (Ty.origin v.caller).den0}
+theorem runCommand_fresh [Runnable v] {a b : Acc v} {x : CommandV v.records v.event v.caller}
     {i : x.input.den0} {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
-    (h : runCommand a x c i f = .ok b) : b.state.fresh = a.state.fresh + 1 := by
+    (h : runCommand a x i f = .ok b) : b.state.fresh = a.state.fresh + 1 := by
   unfold runCommand execCommand at h
-  cases had : admit x.callers x.accepts c i with
-  | some _ => simp [had, bind, Except.bind] at h
+  cases had : refused x.accepts i with
+  | some _ => simp [had] at h
   | none =>
     simp only [had] at h
-    generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d at h
+    generalize x.decide.fn (ctx a.state a.state.records own i, ()) = d at h
     match d with
     | .inl (evs, ()) =>
       simp only [bind, Except.bind] at h
@@ -313,7 +313,7 @@ theorem runOwn_fresh [Runnable v] {a b : Acc v} {e : OwnSend v} (h : runOwn a e 
     b.state.fresh = a.state.fresh + 1 := by
   obtain ⟨e, _⟩ := e
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  rcases h with ⟨x, hmem, -, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
   · exact runCommand_fresh h
   · unfold runQuery at h
     split at h
@@ -339,10 +339,10 @@ theorem runOwn_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
   intro b h
   obtain ⟨e, _⟩ := e
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
-  · exact runCommand_self hv ha hmem (fun _ _ => rel0_own)
+  rcases h with ⟨x, hmem, -, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  · exact runCommand_self hv ha hmem
       (fun P hP => (OwnEffectV.rel_command_inv (he P hP)).1) (fun P hP => (OwnEffectV.rel_command_inv (he P hP)).2) b h
-  · exact runQuery_self hv ha hmem (fun _ _ => rel0_own)
+  · exact runQuery_self hv ha hmem
       (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).1) (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).2) b h
 
 abbrev BelowCounter (a : Acc v) : Prop := Below Acc.Self a.state.fresh a

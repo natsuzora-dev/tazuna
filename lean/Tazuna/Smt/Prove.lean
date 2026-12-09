@@ -167,7 +167,7 @@ def OwnKindOut.targets {L : Layout} {shs : List (PendingShape v.event)} : OwnKin
 
 def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → FaultTarget → Term .bool
   | .command name o, .ensures c rule =>
-    if name = c then o.ensuresBroken o.decided rule
+    if name = c then andT (allT (o.rules.map (·.2))) (andT o.decided.ok (brokenT rule o.decided.ensures))
     else .bool false
   | .command name o, .effect c => if name = c then o.refused else .bool false
   | .query name o, .effect c => if name = c then o.refused else .bool false

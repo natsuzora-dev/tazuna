@@ -67,27 +67,24 @@ def _root_.Tazuna.Ir.Fault.isInvariant : Fault → Bool
 theorem execCommand_error [Runnable v] {a : Acc v} {x : CommandV v.records v.event v.caller} {caller : (Ty.origin v.caller).den0}
     {input : x.input.den0} {f : Fault} (h : execCommand a x caller input = .error f) : f.isInvariant = false := by
   unfold execCommand at h
-  split at h
-  · cases h
-  · revert h
-    dsimp only
-    split
-    · split <;> intro h <;> cases h; rfl
-    · intro h; cases h
+  revert h
+  dsimp only
+  split
+  · split <;> intro h <;> cases h; rfl
+  · intro h; cases h
 
-theorem runCommand_error [Runnable v] {a : Acc v} {x : CommandV v.records v.event v.caller} {caller : (Ty.origin v.caller).den0}
-    {input : x.input.den0} {onAnswer} {f : Fault} (h : runCommand a x caller input onAnswer = .error f) :
+theorem runCommand_error [Runnable v] {a : Acc v} {x : CommandV v.records v.event v.caller}
+    {input : x.input.den0} {onAnswer} {f : Fault} (h : runCommand a x input onAnswer = .error f) :
     f.isInvariant = false := by
   simp only [runCommand, bind, Except.bind] at h
   split at h
-  · cases h; exact execCommand_error ‹_›
+  · cases h; rfl
   · split at h
-    · cases h; rfl
-    · cases h
-    · cases h
+    · cases h; exact execCommand_error ‹_›
+    · split at h <;> cases h
 
-theorem runQuery_error [Runnable v] {a : Acc v} {x : QueryV v.records v.caller} {caller : (Ty.origin v.caller).den0}
-    {input : x.input.den0} {onAnswer} {f : Fault} (h : runQuery a x caller input onAnswer = .error f) :
+theorem runQuery_error [Runnable v] {a : Acc v} {x : QueryV v.records v.caller}
+    {input : x.input.den0} {onAnswer} {f : Fault} (h : runQuery a x input onAnswer = .error f) :
     f.isInvariant = false := by
   simp only [runQuery] at h
   split at h
@@ -128,7 +125,7 @@ theorem begin_error [Runnable v] {s : State v} {x : Input v} {f : Fault}
     (h : begin s x = .done (.fault f)) : f.isInvariant = false := by
   have hi := done_inv h
   cases x with
-  | command => rcases hi with ⟨_, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, h, he⟩ <;> cases h; exact execCommand_error he
+  | command => rcases hi with ⟨_, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, h, -, he⟩ <;> cases h; exact execCommand_error he
   | query => rcases hi with ⟨_, h, _⟩ | ⟨_, h, _⟩ <;> cases h
   | answer _ w =>
     obtain ⟨_, _⟩ := w

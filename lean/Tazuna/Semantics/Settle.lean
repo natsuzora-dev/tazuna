@@ -11,7 +11,6 @@ theorem map_bind_comm {ε α β : Type} (x : Except ε α) (f : α → α) (g g'
   cases x <;> simp [Except.map, bind, Except.bind, hg]
 
 def Ran.map {j : Ty} (f : Acc v → Acc v) : Ran v j → Ran v j
-  | .invalid rs => .invalid rs
   | .rejected a k => .rejected (f a) k
   | .accepted a => .accepted (f a)
 
@@ -40,35 +39,33 @@ theorem execCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
   unfold execCommand
   rw [show ctx (a.ownFront xs).state (a.ownFront xs).state.records caller input =
     ctx a.state a.state.records caller input from rfl]
+  simp only
   split
+  · rw [show ({ a.ownFront xs with state := { (a.ownFront xs).state with fresh := (a.ownFront xs).state.fresh + 1 } }
+        : Acc v) = Acc.ownFront xs { a with state := { a.state with fresh := a.state.fresh + 1 } } from rfl]
+    erw [applyEvents_own xs]
+    dsimp only [Acc.ownFront]
+    split <;> rfl
   · rfl
-  · simp only
-    split
-    · rw [show ({ a.ownFront xs with state := { (a.ownFront xs).state with fresh := (a.ownFront xs).state.fresh + 1 } }
-          : Acc v) = Acc.ownFront xs { a with state := { a.state with fresh := a.state.fresh + 1 } } from rfl]
-      erw [applyEvents_own xs]
-      dsimp only [Acc.ownFront]
-      split <;> rfl
-    · rfl
 
 theorem runCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
-    (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
+    (x : CommandV v.records v.event v.caller) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
-    runCommand (a.ownFront xs) x caller input onAnswer =
-      (runCommand a x caller input onAnswer).map (Acc.ownFront xs) := by
+    runCommand (a.ownFront xs) x input onAnswer =
+      (runCommand a x input onAnswer).map (Acc.ownFront xs) := by
   unfold runCommand
+  split
+  · rfl
   rw [execCommand_own]
   refine map_bind_comm _ _ _ _ _ fun r => ?_
   cases r with
-  | invalid => rfl
   | accepted a1 => exact congrArg Except.ok (applyEvents_own xs _ a1)
   | rejected a1 j => exact congrArg Except.ok (applyEvents_own xs _ a1)
 
 theorem runQuery_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (x : QueryV v.records v.caller)
-    (caller : (Ty.origin v.caller).den0) (input : x.input.den0) (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) :
-    runQuery (a.ownFront xs) x caller input onAnswer = (runQuery a x caller input onAnswer).map (Acc.ownFront xs) := by
+    (input : x.input.den0) (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) :
+    runQuery (a.ownFront xs) x input onAnswer = (runQuery a x input onAnswer).map (Acc.ownFront xs) := by
   unfold runQuery
-  rw [show execQuery (a.ownFront xs).state x caller input = execQuery a.state x caller input from rfl]
   split
   · rfl
   · exact congrArg Except.ok (applyEvents_own xs _ { a with state := { a.state with fresh := a.state.fresh + 1 } })
@@ -81,12 +78,12 @@ theorem runOwn_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (eff : OwnSe
     dsimp only [runOwn]
     generalize (ownCommand (v := v) name i j).get he.2.1 = y
     obtain ⟨x, -, hi, hj⟩ := y
-    exact runCommand_own xs a x _ _ _
+    exact runCommand_own xs a x _ _
   | query name c i o value onAnswer =>
     dsimp only [runOwn]
     generalize (ownQuery (v := v) name i o).get he.2.1 = y
     obtain ⟨x, -, hi, ho⟩ := y
-    exact runQuery_own xs a x _ _ _
+    exact runQuery_own xs a x _ _
 
 variable (T : List TypeDecl)
 

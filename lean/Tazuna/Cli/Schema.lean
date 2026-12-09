@@ -223,7 +223,7 @@ def faultSlots : FaultKind → List Slot
   | .invariant => [req .rules]
   | .ensures => [req .command, req .rules]
   | .cascadeLimit => []
-  | .invalidEffect => [req .request, narrowed .cause inadmissibleTags,
+  | .invalidEffect => [req .request, narrowed .cause [Inadmissible.Tag.rules.name],
     onTag .rules [.cause] [Inadmissible.Tag.rules.name]]
 
 def haltSlots : Halt.Tag → List Slot
@@ -232,7 +232,7 @@ def haltSlots : Halt.Tag → List Slot
   | .refused => [narrowed .cause notEnabledTags]
   | .fault => [req .fault, onTag .command [.fault] [FaultKind.ensures.name],
     onTag .request [.fault] [FaultKind.invalidEffect.name],
-    ⟨.cause, .when [([.fault], [FaultKind.invalidEffect.name])], some inadmissibleTags⟩,
+    ⟨.cause, .when [([.fault], [FaultKind.invalidEffect.name])], some [Inadmissible.Tag.rules.name]⟩,
     ⟨.rules, .when [([.fault], [FaultKind.invariant.name, FaultKind.ensures.name]),
       ([.cause], [Inadmissible.Tag.rules.name])], none⟩]
 

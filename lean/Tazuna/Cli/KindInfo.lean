@@ -271,7 +271,7 @@ def FaultKind.info (k : FaultKind) : KindInfo Basis :=
     | .cascadeLimit => ("A step's cascade of effects ran past the service's `cascade` bound.",
       "Stop the effects that keep starting each other, or raise `cascade` if the chain is meant to be that long.",
       docOf% Ir.Fault.cascadeLimit)
-    | .invalidEffect => ("An effect sent a request that its receiver refuses, as `cause` says.",
+    | .invalidEffect => ("An own effect sent an input that its receiver's rules refuse, which `rules` names.",
       decide "receiver's rule", docOf% Ir.Fault.invalidEffect)
   { means, next, contract
     units := [.scenario, .traceFile]

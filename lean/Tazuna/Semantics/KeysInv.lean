@@ -99,30 +99,31 @@ theorem execCommand_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (x : Com
 
 theorem runOwn_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (eff : OwnSend v) {a' : Acc v}
     (h : runOwn a eff = .ok a') : KeysOk a'.state := by
-  have hcmd : ∀ (x : CommandV v.records v.event v.caller) caller input onAnswer {a' : Acc v},
-      runCommand a x caller input onAnswer = .ok a' → KeysOk a'.state := by
-    intro x caller input onAnswer a' h
+  have hcmd : ∀ (x : CommandV v.records v.event v.caller) input onAnswer {a' : Acc v},
+      runCommand a x input onAnswer = .ok a' → KeysOk a'.state := by
+    intro x input onAnswer a' h
     simp only [runCommand, bind, Except.bind] at h
     split at h
     · cases h
+    split at h
+    · cases h
     · rename_i r hr
-      have hk := execCommand_keys a ha x caller input hr
+      have hk := execCommand_keys a ha x own input hr
       split at h
-      · cases h
       · cases h; exact applyEvents_keys _ _ (hk _ (.inl rfl))
       · cases h; exact applyEvents_keys _ _ (hk _ (.inr ⟨_, rfl⟩))
-  have hqry : ∀ (x : QueryV v.records v.caller) caller input onAnswer {a' : Acc v},
-      runQuery a x caller input onAnswer = .ok a' → KeysOk a'.state := by
-    intro x caller input onAnswer a' h
+  have hqry : ∀ (x : QueryV v.records v.caller) input onAnswer {a' : Acc v},
+      runQuery a x input onAnswer = .ok a' → KeysOk a'.state := by
+    intro x input onAnswer a' h
     simp only [runQuery] at h
     split at h
     · cases h
     · cases h; exact applyEvents_keys _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ha
   obtain ⟨eff, _⟩ := eff
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
-  · exact hcmd x _ _ _ h
-  · exact hqry x _ _ _ h
+  rcases h with ⟨x, hmem, -, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  · exact hcmd x _ _ h
+  · exact hqry x _ _ h
 
 theorem finish_keys [Runnable v] (s0 : State v) (hs : KeysOk s0) (a0 : Acc v) (ha0 : KeysOk a0.state) :
     KeysOk (finish s0 a0).state := by
@@ -157,7 +158,7 @@ theorem Step.begins_keys {v : ServiceV} [Runnable v] {s : State v} (hs : KeysOk 
   have hi := begins_inv h
   cases x with
   | query => exact hi.elim
-  | command i caller input => exact execCommand_keys _ hs _ _ _ hi a (.inl rfl)
+  | command i caller input => exact execCommand_keys _ hs _ _ _ hi.2 a (.inl rfl)
   | answer to w =>
     obtain ⟨_, value⟩ := w
     obtain ⟨p, _, -, -, rfl⟩ := hi

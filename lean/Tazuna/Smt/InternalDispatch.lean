@@ -58,20 +58,16 @@ inductive OwnKindOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
 
 def OwnKindOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : Model) : OwnKindOut L v shs → Option Fault
   | .command name o =>
-    if (o.callerOk.denote M).toBool then
-      match brokenIn M o.rules with
-      | n :: ns => some (.invalidEffect name (.rules (n :: ns)))
-      | [] =>
-        match (o.decided.ok.denote M).toBool, brokenIn M o.decided.ensures with
-        | true, n :: ns => some (.ensures name (n :: ns))
-        | _, _ => none
-    else some (.invalidEffect name .callers)
+    match brokenIn M o.rules with
+    | n :: ns => some (.invalidEffect name (n :: ns))
+    | [] =>
+      match (o.decided.ok.denote M).toBool, brokenIn M o.decided.ensures with
+      | true, n :: ns => some (.ensures name (n :: ns))
+      | _, _ => none
   | .query name o =>
-    if (o.callerOk.denote M).toBool then
-      match brokenIn M o.rules with
-      | n :: ns => some (.invalidEffect name (.rules (n :: ns)))
-      | [] => none
-    else some (.invalidEffect name .callers)
+    match brokenIn M o.rules with
+    | n :: ns => some (.invalidEffect name (n :: ns))
+    | [] => none
   | .missing _ => none
 
 structure StepTerms (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
@@ -149,19 +145,16 @@ section
 variable {v : ServiceV}
 
 def ownCommandFits (S : Ty → Nat) (s : State v) (x : CommandV v.records v.event v.caller)
-    (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
-    (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Prop :=
-  let ctx := Step.ctx s s.records caller input
-  x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true →
-    RuleV.appFits S x.accepts input ∧
+    (input : x.input.den0) (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Prop :=
+  let ctx := Step.ctx s s.records Step.own input
+  RuleV.appFits S x.accepts input ∧
     (Step.broken (rulesAt x.accepts input) = [] →
       x.decide.appFits S (ctx, ()) ∧ ownDecidedFits S { s with fresh := s.fresh + 1 } x ctx oa (x.decide.fn (ctx, ())))
 
 def ownQueryFits (S : Ty → Nat) (s : State v) (x : QueryV v.records v.caller)
-    (caller : (Ty.origin v.caller).den0) (input : x.input.den0) (oa : Fun (Ty.fn [x.output] (.list v.event))) : Prop :=
-  let ctx := Step.queryContext s s.records caller input
-  x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true →
-    RuleV.appFits S x.accepts input ∧
+    (input : x.input.den0) (oa : Fun (Ty.fn [x.output] (.list v.event))) : Prop :=
+  let ctx := Step.queryContext s s.records Step.own input
+  RuleV.appFits S x.accepts input ∧
     (Step.broken (rulesAt x.accepts input) = [] →
       x.resolve.appFits S (ctx, ()) ∧ (oa.fits S).1 ∧ oa.appFits S ⟨x.resolve.fn (ctx, ()), ()⟩ ∧
         eventsFit S s (oa.fn ⟨x.resolve.fn (ctx, ()), ()⟩))
@@ -169,11 +162,11 @@ def ownQueryFits (S : Ty → Nat) (s : State v) (x : QueryV v.records v.caller)
 def ownFits (S : Ty → Nat) (s : State v) : OwnEffectV v.event → Prop
   | .command name c i j value onAnswer =>
     match Ty.same c v.caller, Step.ownCommand (v := v) name i j with
-    | some _, some ⟨x, _, hi, hj⟩ => ownCommandFits S s x Step.own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
+    | some _, some ⟨x, _, hi, hj⟩ => ownCommandFits S s x (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
     | _, _ => True
   | .query name c i o value onAnswer =>
     match Ty.same c v.caller, Step.ownQuery (v := v) name i o with
-    | some _, some ⟨x, _, hi, ho⟩ => ownQueryFits S s x Step.own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
+    | some _, some ⟨x, _, hi, ho⟩ => ownQueryFits S s x (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
     | _, _ => True
 
 end
@@ -189,23 +182,21 @@ theorem siteFor_reach {P : List AnySite} {t : Ty} {k : SiteKey} {f : Fun t} (hP 
   simp only [hs, beq_self_eq_true, Bool.true_and] at this
   exact this (hΓ ▸ Ty_sames_self _)
 
-theorem fault_command {shs : List (PendingShape v.event)} (name : String) {rej : Ty} (o : OwnCommandOut L v shs rej) :
+theorem fault_command {shs : List (PendingShape v.event)} (name : String) {rej : Ty} (o : OwnCommandOut L v shs rej)
+    (hc : o.callerOk.denote M = .bool true) :
     (Term.or (.not o.callerOk) (.or (.not (allT (o.rules.map (·.2))))
       (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))).denote M = .bool ((OwnKindOut.command name o).fault? M).isSome := by
-  simp only [allT_rules, OwnKindOut.fault?, Term.denote, toBool_bool]
-  cases (o.callerOk.denote M).toBool
-  · rfl
-  · cases brokenIn M o.rules with
-    | cons n ns => rfl
-    | nil => cases (o.decided.ok.denote M).toBool <;> cases brokenIn M o.decided.ensures <;> rfl
+  simp only [allT_rules, OwnKindOut.fault?, Term.denote, toBool_bool, hc]
+  cases brokenIn M o.rules with
+  | cons n ns => rfl
+  | nil => cases (o.decided.ok.denote M).toBool <;> cases brokenIn M o.decided.ensures <;> rfl
 
-theorem fault_query {shs : List (PendingShape v.event)} (name : String) (o : OwnQueryOut L v shs) :
+theorem fault_query {shs : List (PendingShape v.event)} (name : String) (o : OwnQueryOut L v shs)
+    (hc : o.callerOk.denote M = .bool true) :
     (Term.or (.not o.callerOk) (.not (allT (o.rules.map (·.2))))).denote M =
       .bool ((OwnKindOut.query name o).fault? M).isSome := by
-  simp only [allT_rules, OwnKindOut.fault?, Term.denote, toBool_bool]
-  cases (o.callerOk.denote M).toBool
-  · rfl
-  · cases brokenIn M o.rules <;> rfl
+  simp only [allT_rules, OwnKindOut.fault?, Term.denote, toBool_bool, hc]
+  cases brokenIn M o.rules <;> rfl
 
 theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
@@ -245,6 +236,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     obtain ⟨rfl, rfl, rfl, rfl, hsite, hΓ, vi, va, rfl, hvi, hva⟩ := hkey
     obtain ⟨⟨hc⟩, ehc⟩ := Option.isSome_iff_exists.1 hxok.1
     obtain ⟨xx, exx⟩ := Option.isSome_iff_exists.1 hxok.2.1
+    have hown := hxok.2.2 xx.1 xx.2.1 (Step.ownCommand_name exx)
     unfold ownShape at hsh
     unfold ownFits
     dsimp only [Step.runOwn]
@@ -278,39 +270,33 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
         ((Term.sel (s := L.sort x.input) senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 eff).denote M)
       rw [hsel 0 rfl]; exact relData_up _ _ _ _ hvi
-    have E := ownCommand_encode chk hshs hshp a x Step.own value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
+    have E := ownCommand_encode chk hshs hshp a x hown value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
       (notFn_of_holdsFns s.hF) hks' senv hrec hnow hfresh hn hq hms hsc hsi hoe
     simp only [cast_eq]
     rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]
-    refine ⟨E.1, fun hc => ?_⟩
-    have H := E.2 hc
-    refine ⟨fault_command x.name o, ?_⟩
+    refine ⟨E.2.1, fun hc => ?_⟩
+    have H := E.2.2 hc
+    refine ⟨fault_command x.name o E.1, ?_⟩
     simp only [OwnKindOut.fault?]
     split at H
-    · rename_i hco
-      simp only [hco, ite_true]
-      split at H
-      · rename_i n ns hb
-        simp only [hb]
-        exact H
-      · rename_i hb
-        simp only [hb]
-        split at H
-        · rename_i n ns hok hb'
-          simp only [hok, hb']
-          exact H
-        · rename_i hne
-          have hnone : (match (o.decided.ok.denote M).toBool, brokenIn M o.decided.ensures with
-              | true, n :: ns => some (Fault.ensures x.name (n :: ns))
-              | _, _ => none) = none := by
-            split
-            · rename_i n ns hok hb'; exact (hne n ns hok hb').elim
-            · rfl
-          rw [hnone]
-          exact H
-    · rename_i hco
-      simp only [hco, Bool.false_eq_true, ite_false]
+    · rename_i n ns hb
+      simp only [hb]
       exact H
+    · rename_i hb
+      simp only [hb]
+      split at H
+      · rename_i n ns hok hb'
+        simp only [hok, hb']
+        exact H
+      · rename_i hne
+        have hnone : (match (o.decided.ok.denote M).toBool, brokenIn M o.decided.ensures with
+            | true, n :: ns => some (Fault.ensures x.name (n :: ns))
+            | _, _ => none) = none := by
+          split
+          · rename_i n ns hok hb'; exact (hne n ns hok hb').elim
+          · rfl
+        rw [hnone]
+        exact H
   | query e name c0 i o a0 =>
     cases x with
     | command => exact hkey.elim
@@ -318,6 +304,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     obtain ⟨rfl, rfl, rfl, rfl, hsite, hΓ, vi, va, rfl, hvi, hva⟩ := hkey
     obtain ⟨⟨hc⟩, ehc⟩ := Option.isSome_iff_exists.1 hxok.1
     obtain ⟨xx, exx⟩ := Option.isSome_iff_exists.1 hxok.2.1
+    have hown := hxok.2.2 xx.1 xx.2.1 (Step.ownQuery_name exx)
     unfold ownShape at hsh
     unfold ownFits
     dsimp only [Step.runOwn]
@@ -351,27 +338,21 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
         ((Term.sel (s := L.sort x.input) senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 eff).denote M)
       rw [hsel 0 rfl]; exact relData_up _ _ _ _ hvi
-    have E := ownQuery_encode chk hshs hshp a x Step.own value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
+    have E := ownQuery_encode chk hshs hshp a x hown value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
       (notFn_of_holdsFns s.hF) (chk.outputs x hmem) hks' senv
       hrec hnow hfresh hn hq hms hsc hsi hoe
     simp only [cast_eq]
     rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]
-    refine ⟨E.1, fun hc => ?_⟩
-    have H := E.2 hc
-    refine ⟨fault_query x.name o, ?_⟩
+    refine ⟨E.2.1, fun hc => ?_⟩
+    have H := E.2.2 hc
+    refine ⟨fault_query x.name o E.1, ?_⟩
     simp only [OwnKindOut.fault?]
     split at H
-    · rename_i hco
-      simp only [hco, ite_true]
-      split at H
-      · rename_i n ns hb
-        simp only [hb]
-        exact H
-      · rename_i hb
-        simp only [hb]
-        exact H
-    · rename_i hco
-      simp only [hco, Bool.false_eq_true, ite_false]
+    · rename_i n ns hb
+      simp only [hb]
+      exact H
+    · rename_i hb
+      simp only [hb]
       exact H
 
 theorem machinesRel_congr : (ms : List (MachineV v.records v.event)) → (xs ys : PerMachine (fun m => Term (L.sort m.table)) ms) →

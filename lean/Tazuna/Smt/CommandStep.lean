@@ -114,8 +114,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
         x.decide.appFits L.count (ctx, ()) ∧
           decidedFits L.count L.written shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ()))))) ∧
     (Holds M cond → o.Rel M L shs s i r) ∧
-    (Holds M cond → ∀ a, Step.execCommand { state := s } x (Step.outside caller) input = .ok (.accepted a) →
-      QueueCoded L a) := by
+    (Holds M cond → ∀ a, Step.admit x.callers x.accepts (Step.outside caller) input = none →
+      Step.execCommand { state := s } x (Step.outside caller) input = .ok (.accepted a) → QueueCoded L a) := by
   intro x ctx r
   obtain ⟨cc, ks⟩ := ce
   obtain ⟨apply, ca, inv, ci⟩ := fin
@@ -143,7 +143,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
       (.ok (Step.applyEvents { state := s1 } events))) =>
     finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hR.now hR.pending hacc
       (applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr (hJ events hdv) h3 hcfx
-  refine ⟨?_, fun hc => ?_, fun hc a hex => ?_⟩
+  refine ⟨?_, fun hc => ?_, fun hc a hadm hex => ?_⟩
   · obtain ⟨⟨_, c1'⟩, g1, hcc0⟩ := bind_ok.1 hcc
     obtain ⟨_, -, hcc0⟩ := bind_ok.1 hcc0
     obtain ⟨_, -, hcc0⟩ := bind_ok.1 hcc0
@@ -247,10 +247,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
           exact (finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hR.now hR.pending hacc
             (happly ▸ applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr
             (happly ▸ hJ events hdec) h3 hcfx).2 hcf
-  · simp only [Step.execCommand, x] at hex
-    split at hex
-    · cases hex
-    rename_i hadm
+  · simp only [Step.execCommand, x] at hex hadm
     have hin : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true := by
       cases h : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller))
       · rw [Step.admit, h] at hadm; cases hadm

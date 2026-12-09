@@ -54,26 +54,19 @@ theorem command_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : Stat
   have ha1 : Below Acc.Self (s.fresh + 1) ({ state := { s with fresh := s.fresh + 1 } } : Acc v) :=
     below_fresh (ha0.mono (Nat.le_succ _))
   unfold execCommand at h
-  cases had : admit x.callers x.accepts c i with
-  | some _ => simp [had] at h
-  | none =>
-    simp only [had] at h
-    revert hdec h
-    generalize x.decide.fn (ctx s s.records c i, ()) = d
-    intro hdec h
-    match d, hdec with
-    | .inl (evs, ()), hdec =>
-      simp only at h
-      split at h
-      · cases h
-      · cases h
-        have hevs : ∀ ev ∈ (show List v.event.den0 from evs), ∀ P : PartialBijection, P.Fixes (s.fresh + 1) →
-            Ty.rel0 P v.event ev ev :=
-          fun ev hev P hP => forall2_self (hdec P hP).1 ev hev
-        have hfr : (applyEvents ({ state := { s with fresh := s.fresh + 1 } } : Acc v) evs).state.fresh = s.fresh + 1 :=
-          applyEvents_fresh _ _
-        rw [BelowCounter, hfr]; exact applyEvents_self hv _ evs _ ha1 hevs
-    | .inr (.inl (j, ())), _ => cases h
+  dsimp only at h
+  split at h
+  · rename_i evs hd
+    split at h
+    · cases h
+    · cases h
+      have hevs : ∀ ev ∈ (show List v.event.den0 from evs), ∀ P : PartialBijection, P.Fixes (s.fresh + 1) →
+          Ty.rel0 P v.event ev ev :=
+        fun ev hev P hP => forall2_self (by have := hdec P hP; rw [hd] at this; exact this.1) ev hev
+      have hfr : (applyEvents ({ state := { s with fresh := s.fresh + 1 } } : Acc v) evs).state.fresh = s.fresh + 1 :=
+        applyEvents_fresh _ _
+      rw [BelowCounter, hfr]; exact applyEvents_self hv _ evs _ ha1 hevs
+  · cases h
 
 theorem answer_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
     {p : Pending v.event} (hp : p ∈ s.pending) (to : Nat) {t : Ty} {value : t.den0}
@@ -262,7 +255,7 @@ theorem begins_supp [Runnable v] (hv : v.Equivariant) {s : State v}
   have hi := begins_inv h
   cases x with
   | command i caller input =>
-    exact command_begin hv hs (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) hi
+    exact command_begin hv hs (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) hi.2
   | query => exact hi.elim
   | answer to w =>
     obtain ⟨t, value⟩ := w

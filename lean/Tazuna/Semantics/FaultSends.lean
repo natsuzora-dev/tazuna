@@ -32,26 +32,6 @@ theorem ownQuery_isSome {n : String} {i o : Ty}
   obtain ⟨⟨ho'⟩, e2⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.output)
   simp only [beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
 
-theorem ownCommand_name {n : String} {i j : Ty} {y} (h : Step.ownCommand (v := v) n i j = some y) : y.1.name = n := by
-  unfold Step.ownCommand at h
-  obtain ⟨⟨x, hx⟩, -, hy⟩ := List.exists_of_findSome?_eq_some h
-  simp only at hy
-  split at hy
-  · rename_i hn
-    split at hy <;> try cases hy
-    exact beq_iff_eq.1 hn
-  · cases hy
-
-theorem ownQuery_name {n : String} {i o : Ty} {y} (h : Step.ownQuery (v := v) n i o = some y) : y.1.name = n := by
-  unfold Step.ownQuery at h
-  obtain ⟨⟨x, hx⟩, -, hy⟩ := List.exists_of_findSome?_eq_some h
-  simp only at hy
-  split at hy
-  · rename_i hn
-    split at hy <;> try cases hy
-    exact beq_iff_eq.1 hn
-  · cases hy
-
 /-- The effect targets a fault breaks are the service's. -/
 def EffAtomsIn (v : ServiceV) (f : Fault) : Prop :=
   ∀ n, FaultTarget.effect n ∈ f.atoms → FaultTarget.effect n ∈ faultTargetsOf v
@@ -71,8 +51,8 @@ theorem effAtoms_cascade : EffAtomsIn v .cascadeLimit := by
   intro n hn
   simp [Fault.atoms] at hn
 
-theorem effAtoms_effect {n : String} {w : Inadmissible} (h : FaultTarget.effect n ∈ faultTargetsOf v) :
-    EffAtomsIn v (.invalidEffect n w) := by
+theorem effAtoms_effect {n : String} {rs : List String} (h : FaultTarget.effect n ∈ faultTargetsOf v) :
+    EffAtomsIn v (.invalidEffect n rs) := by
   intro m hm
   simp only [Fault.atoms, List.mem_singleton, FaultTarget.effect.injEq] at hm
   exact hm ▸ h
@@ -101,29 +81,28 @@ theorem execCommand_runs (a : Acc v) (x : CommandV v.records v.event v.caller) (
     (input : x.input.den0) : ErrsIn v (execCommand a x caller input) := by
   intro f hf
   unfold execCommand at hf
+  dsimp only at hf
   split at hf
-  · cases hf
-  · dsimp only at hf
-    split at hf
-    · split at hf
-      · cases hf; exact effAtoms_ensures _ _
-      · cases hf
+  · split at hf
+    · cases hf; exact effAtoms_ensures _ _
     · cases hf
+  · cases hf
 
 theorem runCommand_runs (a : Acc v) {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands)
-    (ho : ownIn x.callers = true) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
+    (ho : ownIn x.callers = true) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
-    ErrsIn v (runCommand a x caller input onAnswer) := by
+    ErrsIn v (runCommand a x input onAnswer) := by
   unfold runCommand
-  refine errsIn_bind (execCommand_runs a x caller input) fun r => ?_
+  split
+  · intro f hf; cases hf; exact effAtoms_effect (effect_command hx ho)
+  refine errsIn_bind (execCommand_runs a x own input) fun r => ?_
   cases r with
-  | invalid => intro f hf; cases hf; exact effAtoms_effect (effect_command hx ho)
   | accepted => intro f hf; cases hf
   | rejected => intro f hf; cases hf
 
 theorem runQuery_runs (a : Acc v) {x : QueryV v.records v.caller} (hx : x ∈ v.queries)
-    (ho : ownIn x.callers = true) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
-    (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) : ErrsIn v (runQuery a x caller input onAnswer) := by
+    (ho : ownIn x.callers = true) (input : x.input.den0)
+    (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) : ErrsIn v (runQuery a x input onAnswer) := by
   unfold runQuery
   split
   · intro f hf; cases hf; exact effAtoms_effect (effect_query hx ho)
@@ -141,7 +120,7 @@ theorem runOwn_runs (a : Acc v) (eff : OwnSend v) : ErrsIn v (runOwn a eff) := b
     rw [hy]
     obtain ⟨x, hmem, hi, hj⟩ := y
     subst hi hj
-    exact runCommand_runs a hmem (hown x hmem hn) _ _ _
+    exact runCommand_runs a hmem (hown x hmem hn) _ _
   | query name c i o value onAnswer =>
     obtain ⟨y, ey⟩ := Option.isSome_iff_exists.1 he.2.1
     have hn := ownQuery_name ey
@@ -151,7 +130,7 @@ theorem runOwn_runs (a : Acc v) (eff : OwnSend v) : ErrsIn v (runOwn a eff) := b
     rw [hy]
     obtain ⟨x, hmem, hi, ho⟩ := y
     subst hi ho
-    exact runQuery_runs a hmem (hown x hmem hn) _ _ _
+    exact runQuery_runs a hmem (hown x hmem hn) _ _
 
 theorem settle_runs : (fuel : Nat) → (a : Acc v) → ErrsIn v (settle fuel a)
   | fuel, a => by
@@ -184,7 +163,7 @@ theorem step_effAtoms (s : State v) (x : Input v) :
   have h := Step.done_inv hb
   cases x with
   | command i caller input =>
-    obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f', rfl, he⟩ := h <;> cases hf
+    obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f', rfl, -, he⟩ := h <;> cases hf
     exact execCommand_runs _ _ _ _ f he
   | query => obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := h <;> cases hf
   | answer to w =>

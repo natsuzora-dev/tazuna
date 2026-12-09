@@ -172,7 +172,7 @@ theorem step_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checke
       hcx hfin hcf senv hR hsc hsi _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h)
       (fun _ hdec => liveJ_command chk.reach i s _ input hdec rfl) hcmd ((sitesT_exact hsit).1 hcs)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
-    exact ex.2.2 hcond a (Step.begins_inv hb)
+    exact ex.2.2 hcond a (Step.begins_inv hb).1 (Step.begins_inv hb).2
   | query i sc si =>
     obtain ⟨caller, input, rfl, hsc, hsi⟩ := decode_query hx
     obtain ⟨⟨qe, cq⟩, hqe, henc⟩ := bind_ok.1 henc

@@ -490,10 +490,10 @@ theorem okNil_rel {R : ValRen} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil o
 theorem runOwn_lift [Runnable v] {P : ValRen} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
     (hcmd : ∀ x ∈ v.commands, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
       ∀ f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)), Fun.Rel P f f' →
-      Q (runCommand a x own i f) (runCommand a' x own i' f'))
+      Q (runCommand a x i f) (runCommand a' x i' f'))
     (hqry : ∀ x ∈ v.queries, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
       ∀ f f' : Fun (Ty.fn [x.output] (.list v.event)), Fun.Rel P f f' →
-      Q (runQuery a x own i f) (runQuery a' x own i' f'))
+      Q (runQuery a x i f) (runQuery a' x i' f'))
     {eff eff' : OwnSend v} (he : OwnEffectV.Rel P eff.1 eff'.1) : Q (runOwn a eff) (runOwn a' eff') := by
   obtain ⟨eff, h⟩ := eff
   obtain ⟨eff', h'⟩ := eff'
