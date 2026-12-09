@@ -1,5 +1,6 @@
 import Tazuna.Ir.Resolve
 import Tazuna.Ir.TextBy
+import Tazuna.Ir.TyEffects
 
 /-! What the type table guarantees the types read from it: each declaration's field types name declared types of the
 table and only the declaration's own parameters, and each built-in's type names prelude types and only its own type
@@ -7,19 +8,22 @@ variables. So a field or built-in type instantiated at as many arguments as ther
 
 namespace Tazuna.Ir
 
-/-- The declaration's field types name declared types within a table of `n` and only its own parameters. -/
+/-- The declaration's field types name declared types within a table of `n` and only its own parameters, and hold no
+`EffectClosure` (`Ty.effectsOk`). -/
 def TypeDecl.FieldsOk (n : Nat) (d : TypeDecl) : Prop :=
-  ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.within n = true ∧ f.ty.paramsBelow d.params.length = true
+  ∀ v ∈ d.variants, ∀ f ∈ v.fields,
+    f.ty.within n = true ∧ f.ty.paramsBelow d.params.length = true ∧ f.ty.effectsOk = true
 
 def TableOk (T : List TypeDecl) : Prop := ∀ d ∈ T, d.FieldsOk T.length
 
 theorem prelude_table : TableOk prelude := by
   have h : prelude.all (fun d => d.variants.all fun v => v.fields.all fun f =>
-      f.ty.within prelude.length && f.ty.paramsBelow d.params.length) = true := by decide
+      f.ty.within prelude.length && (f.ty.paramsBelow d.params.length && f.ty.effectsOk)) = true := by decide
   simp only [List.all_eq_true, Bool.and_eq_true] at h
   exact h
 
-theorem Prim.ty_ok (p : Prim) : p.ty.within prelude.length = true ∧ p.ty.paramsBelow p.sig.tvars.length = true := by
+theorem Prim.ty_ok (p : Prim) : p.ty.within prelude.length = true ∧ p.ty.paramsBelow p.sig.tvars.length = true ∧
+    p.ty.effectsOk = true := by
   cases p <;> decide
 
 theorem TypeDecl.accessor_mem {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d.accessor label = some (k, ft)) :
@@ -83,6 +87,22 @@ theorem opaqueTy_within {n : Nat} {name : String} {args : List Ty} {t : Ty} (h :
     split at hm
     · cases hm
       exact Ty.within_dsl.2 ha
+    · cases hm
+
+theorem opaqueTy_effectsOk {name : String} {args : List Ty} {t : Ty} (h : opaqueTy? name args = some t)
+    (ha : ∀ a ∈ args, a.effectsOk = true) : t.effectsOk = true := by
+  unfold opaqueTy? at h
+  obtain ⟨o, ho, hm⟩ := Option.bind_eq_some_iff.1 h
+  have hmem := List.mem_of_find?_eq_some ho
+  simp only [opaqueTypes, List.mem_append, List.mem_map, List.mem_filter] at hmem
+  rcases hmem with ⟨x, -, rfl⟩ | ⟨k, ⟨-, hk⟩, rfl⟩
+  · cases x <;> simp only [Opaque.type] at hm <;> (try split at hm) <;> simp only [Option.some.injEq, reduceCtorEq] at hm <;> (try subst hm) <;> simp_all [Ty.effectsOk]
+  · simp only at hm
+    split at hm
+    · cases hm
+      have hne : k ≠ .effectClosure := by rintro rfl; simp [Dsl.kept] at hk
+      simp only [Ty.effectsOk, Bool.and_eq_true, Bool.or_eq_true, Ty.effectsOks_iff]
+      exact ⟨Or.inl (by simpa using hne), ha⟩
     · cases hm
 
 theorem typeIndex_lt {T : List TypeDecl} {name : String} {i : Nat} (h : Elab.typeIndex T name = some i) :
@@ -207,6 +227,28 @@ theorem TableOk.within_closed {T : List TypeDecl} (hT : TableOk T) : ToTyClosed 
   adt _ i _ _ hi hd hw := Ty.within_adt.2 ⟨typeIndex_lt hi, hw, hT.alts_within hd hw⟩
   fn _ _ hp hr := Ty.within_fn.2 ⟨hp, hr⟩
   tuple _ h := Ty.within_tuple.2 h
+
+
+theorem TableOk.alts_effectsOk {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d)
+    {args : List Ty} (ha : ∀ a ∈ args, a.effectsOk = true) :
+    ∀ v ∈ d.alts args, ∀ u ∈ v.tys, u.effectsOk = true := by
+  have hvs : Ty.effectsOkss d.variants = true := Ty.effectsOkss_iff.2 fun v hv u hu => by
+    obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hu
+    exact (hT d (List.mem_of_getElem? hd) v hv f hf).2.2
+  exact Ty.effectsOkss_iff.1 (Ty.effectsOkss_inst ha d.variants hvs)
+
+/-- `Ty.effectsOk` is closed under `toTy`: no type it writes keeps an effect function. -/
+theorem TableOk.effectsOk_closed {T : List TypeDecl} (hT : TableOk T) : ToTyClosed T (·.effectsOk = true) where
+  int := rfl
+  str := rfl
+  bool := rfl
+  list _ h := by simpa [Ty.effectsOk] using h
+  opaqueTy _ _ _ hu hw := opaqueTy_effectsOk hu hw
+  adt _ _ _ _ _ hd hw := by
+    simp only [Ty.effectsOk, Bool.and_eq_true, Ty.effectsOks_iff, Ty.effectsOkss_iff]
+    exact ⟨hw, hT.alts_effectsOk hd hw⟩
+  fn _ _ hp hr := by simp only [Ty.effectsOk, Bool.and_eq_true, Ty.effectsOks_iff]; exact ⟨hp, hr⟩
+  tuple _ h := by simpa [Ty.effectsOk] using h
 
 /-- A type `toTy` reads with a table whose declarations are well formed and parameters bound to written types is
 written. -/

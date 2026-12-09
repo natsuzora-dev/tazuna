@@ -462,16 +462,16 @@ theorem SpecV.tysWithin_canon {s : SpecV} (h : s.TysWithin n) : s.canon.TysWithi
     exact ⟨(h.externals y hy).1, fun d hd => (h.externals y hy).2 d (mem_byNameThen.1 hd)⟩
 
 section
-variable {G : List Ty} {n : Nat} {α : Type} (v : Visit G α) (Q : α → Prop)
-  (hown : ∀ {Γ : List Ty} {t : Ty} (e : Expr G Γ t), e.Within n → ∀ x ∈ v.own e, Q x)
+variable {G : List Ty} {P : Ty → Prop} {α : Type} (v : Visit G α) (Q : α → Prop)
+  (hown : ∀ {Γ : List Ty} {t : Ty} (e : Expr G Γ t), e.All P → ∀ x ∈ v.own e, Q x)
 include hown
 
-theorem ExprAt.child_within {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (hparts : e.Parts n → ∀ x ∈ e.parts v, Q x)
-    (h : t.within n = true ∧ e.Parts n) : ∀ x ∈ v.own e ++ e.parts v, Q x := fun x hx =>
+theorem ExprAt.child_within {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (hparts : e.Parts P → ∀ x ∈ e.parts v, Q x)
+    (h : P t ∧ e.Parts P) : ∀ x ∈ v.own e ++ e.parts v, Q x := fun x hx =>
   (List.mem_append.1 hx).elim (hown e h x) (hparts h.2 x)
 
 mutual
-theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → e.Parts n → ∀ x ∈ e.parts v, Q x
+theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → e.Parts P → ∀ x ∈ e.parts v, Q x
   | .int _, _, _, hx | .str _, _, _, hx | .bool _, _, _, hx | .var _, _, _, hx | .global _, _, _, hx
   | .prim .., _, _, hx => by simp [ExprAt.parts] at hx
   | .ctor _ es, h, x, hx | .tuple es, h, x, hx => ExprsAt.collect_within es h x (by simpa [ExprAt.parts] using hx)
@@ -510,7 +510,7 @@ theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → e.Pa
     · exact ExprsAt.collect_within env h.2.1 x hx
     · exact hown b h.2.2 x hx
     · exact ExprAt.parts_within b h.2.2.2 x hx
-theorem ExprsAt.collect_within {Γ ts : List Ty} : (es : Exprs G Γ ts) → es.Within n → ∀ x ∈ es.collect v, Q x
+theorem ExprsAt.collect_within {Γ ts : List Ty} : (es : Exprs G Γ ts) → es.All P → ∀ x ∈ es.collect v, Q x
   | .nil, _, _, hx => by simp [ExprsAt.collect] at hx
   | .cons e es, h, x, hx => by
     simp only [ExprsAt.collect, List.mem_append] at hx
@@ -518,7 +518,7 @@ theorem ExprsAt.collect_within {Γ ts : List Ty} : (es : Exprs G Γ ts) → es.W
     · exact hown e h.1 x hx
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact ExprsAt.collect_within es h.2 x hx
-theorem ItemsAt.collect_within {Γ : List Ty} {t : Ty} : (es : Items G Γ t) → es.Within n → ∀ x ∈ es.collect v, Q x
+theorem ItemsAt.collect_within {Γ : List Ty} {t : Ty} : (es : Items G Γ t) → es.All P → ∀ x ∈ es.collect v, Q x
   | .nil, _, _, hx => by simp [ItemsAt.collect] at hx
   | .cons e es, h, x, hx => by
     simp only [ItemsAt.collect, List.mem_append] at hx
@@ -526,7 +526,7 @@ theorem ItemsAt.collect_within {Γ : List Ty} {t : Ty} : (es : Items G Γ t) →
     · exact hown e h.1 x hx
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact ItemsAt.collect_within es h.2 x hx
-theorem PatchAt.collect_within {Γ ts : List Ty} : (p : Patch G Γ ts) → p.Within n → ∀ x ∈ p.collect v, Q x
+theorem PatchAt.collect_within {Γ ts : List Ty} : (p : Patch G Γ ts) → p.All P → ∀ x ∈ p.collect v, Q x
   | .nil, _, _, hx => by simp [PatchAt.collect] at hx
   | .keep rest, h, x, hx => PatchAt.collect_within rest h x (by simpa [PatchAt.collect] using hx)
   | .set e rest, h, x, hx => by
@@ -536,7 +536,7 @@ theorem PatchAt.collect_within {Γ ts : List Ty} : (p : Patch G Γ ts) → p.Wit
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact PatchAt.collect_within rest h.2 x hx
 theorem ClausesAt.collect_within {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : Clauses G Γ t r sh ne) → cs.Within n → ∀ x ∈ cs.collect v, Q x
+    (cs : Clauses G Γ t r sh ne) → cs.All P → ∀ x ∈ cs.collect v, Q x
   | .nil, _, _, hx => by simp [ClausesAt.collect] at hx
   | .cons _ body rest, h, x, hx => by
     simp only [ClausesAt.collect, List.mem_append] at hx
@@ -554,14 +554,14 @@ theorem ClausesAt.collect_within {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne
     · exact ClausesAt.collect_within rest h.2.2 x hx
 end
 
-theorem ExprAt.collect_of_within {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (h : e.Within n) : ∀ x ∈ e.collect v, Q x :=
+theorem ExprAt.collect_of_within {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (h : e.All P) : ∀ x ∈ e.collect v, Q x :=
   ExprAt.child_within v Q hown e (ExprAt.parts_within v Q hown e) h
 
 end
 
-theorem Defs.collect_of_within {n : Nat} {α : Type} (f : Collect α) (Q : α → Prop)
-    (hf : ∀ {G : List Ty} {t : Ty} (D : Defs G) (body : Expr G [] t), body.Within n → ∀ x ∈ f D body, Q x) :
-    {G : List Ty} → (D : Defs G) → D.Within n → ∀ x ∈ D.collect f, Q x
+theorem Defs.collect_of_within {P : Ty → Prop} {α : Type} (f : Collect α) (Q : α → Prop)
+    (hf : ∀ {G : List Ty} {t : Ty} (D : Defs G) (body : Expr G [] t), body.All P → ∀ x ∈ f D body, Q x) :
+    {G : List Ty} → (D : Defs G) → D.All P → ∀ x ∈ D.collect f, Q x
   | [], .nil, _, _, hx => by cases hx
   | _ :: _, .snoc defs _ body, h, x, hx => by
     rcases List.mem_append.1 hx with hx | hx

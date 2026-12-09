@@ -20,6 +20,6 @@ theorem loadModel_spec {j : Trace.Wire} {name : String} {r : Program (.fn [] Ty.
     · rename_i x _
       obtain ⟨st, m⟩ := x
       cases h
-      exact ⟨by simp [load, hs, Except.map], withModel_spec _ _ st.within _ _⟩
+      exact ⟨by simp [load, hs, Except.map], withModel_spec _ _ (Defs.all_mono (fun _ h => h.1) _ st.ok) _ _⟩
 
 end Tazuna.Ir.Load

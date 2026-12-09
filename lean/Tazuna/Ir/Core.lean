@@ -374,58 +374,64 @@ def Var.liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs G0} {d : Defs G} : Defs.Pre
   | .refl, x => x
   | .snoc p _ _, x => .there (x.liftPre p)
 
-/-! Every type an expression is at, every type argument of a primitive it names, and every type a closure in it
-captures is within a table of `n` declarations (`Ty.within`). The elaborator builds each expression with it, so a line
-can name each declared type an expression meets. -/
+/-! A property of every type an expression is at, every type argument of a primitive it names, and every type a closure
+in it captures. The elaborator builds each expression with every such type within the type table (`ExprAt.Within`), so
+a line can name each declared type an expression meets. -/
 
 section
-variable {L : Type} {G : List Ty} (n : Nat)
+variable {L : Type} {G : List Ty} (P : Ty → Prop)
 
 /-- The type an expression is at. -/
 abbrev ExprAt.ty {Γ : List Ty} {t : Ty} (_ : ExprAt L G Γ t) : Ty := t
 
 mutual
-/-- `Ty.within n` of the types below the expression's own: its parts', its primitive's type arguments, and the types
-its closure captures. -/
+/-- `P` of the types below the expression's own: its parts', its primitive's type arguments, and the types its closure
+captures. -/
 def ExprAt.Parts {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → Prop
   | .int _ | .str _ | .bool _ | .var _ | .global _ => True
-  | .prim _ args _ => ∀ a ∈ args, a.within n = true
-  | .ctor _ es | .tuple es => ExprsAt.Within es
-  | .field _ _ _ e | .index e _ | .lam e | .not e | .neg e => e.ty.within n = true ∧ ExprAt.Parts e
-  | .update e p => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ PatchAt.Within p
-  | .call g args => (g.ty.within n = true ∧ ExprAt.Parts g) ∧ ExprsAt.Within args
-  | .let_ e b | .bin _ e b => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ (b.ty.within n = true ∧ ExprAt.Parts b)
-  | .case e cs _ => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ ClausesAt.Within cs
-  | .list items => ItemsAt.Within items
+  | .prim _ args _ => ∀ a ∈ args, P a
+  | .ctor _ es | .tuple es => ExprsAt.All es
+  | .field _ _ _ e | .index e _ | .lam e | .not e | .neg e => P e.ty ∧ ExprAt.Parts e
+  | .update e p => (P e.ty ∧ ExprAt.Parts e) ∧ PatchAt.All p
+  | .call g args => (P g.ty ∧ ExprAt.Parts g) ∧ ExprsAt.All args
+  | .let_ e b | .bin _ e b => (P e.ty ∧ ExprAt.Parts e) ∧ (P b.ty ∧ ExprAt.Parts b)
+  | .case e cs _ => (P e.ty ∧ ExprAt.Parts e) ∧ ClausesAt.All cs
+  | .list items => ItemsAt.All items
   | @ExprAt.close _ _ _ Γ' _ _ env _ _ _ b | @ExprAt.closeEffect _ _ _ Γ' _ _ _ env _ _ _ _ b =>
-    (Ty.tuple Γ').within n = true ∧ ExprsAt.Within env ∧ (b.ty.within n = true ∧ ExprAt.Parts b)
-def ExprsAt.Within {Γ ts : List Ty} : ExprsAt L G Γ ts → Prop
+    P (Ty.tuple Γ') ∧ ExprsAt.All env ∧ (P b.ty ∧ ExprAt.Parts b)
+def ExprsAt.All {Γ ts : List Ty} : ExprsAt L G Γ ts → Prop
   | .nil => True
-  | .cons e es => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ ExprsAt.Within es
-def ItemsAt.Within {Γ : List Ty} {t : Ty} : ItemsAt L G Γ t → Prop
+  | .cons e es => (P e.ty ∧ ExprAt.Parts e) ∧ ExprsAt.All es
+def ItemsAt.All {Γ : List Ty} {t : Ty} : ItemsAt L G Γ t → Prop
   | .nil => True
-  | .cons e es => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ ItemsAt.Within es
-def PatchAt.Within {Γ ts : List Ty} : PatchAt L G Γ ts → Prop
+  | .cons e es => (P e.ty ∧ ExprAt.Parts e) ∧ ItemsAt.All es
+def PatchAt.All {Γ ts : List Ty} : PatchAt L G Γ ts → Prop
   | .nil => True
-  | .keep rest => PatchAt.Within rest
-  | .set e rest => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ PatchAt.Within rest
-def ClausesAt.Within {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt L G Γ t r sh ne → Prop
+  | .keep rest => PatchAt.All rest
+  | .set e rest => (P e.ty ∧ ExprAt.Parts e) ∧ PatchAt.All rest
+def ClausesAt.All {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt L G Γ t r sh ne → Prop
   | .nil => True
-  | .cons _ body rest => (body.ty.within n = true ∧ ExprAt.Parts body) ∧ ClausesAt.Within rest
+  | .cons _ body rest => (P body.ty ∧ ExprAt.Parts body) ∧ ClausesAt.All rest
   | .guarded _ g body rest =>
-    (g.ty.within n = true ∧ ExprAt.Parts g) ∧ (body.ty.within n = true ∧ ExprAt.Parts body) ∧ ClausesAt.Within rest
+    (P g.ty ∧ ExprAt.Parts g) ∧ (P body.ty ∧ ExprAt.Parts body) ∧ ClausesAt.All rest
 end
 
-/-- `Ty.within n` of every type the expression is at, every type argument of a primitive it names, and every type a
-closure in it captures. -/
-abbrev ExprAt.Within {Γ : List Ty} {t : Ty} (e : ExprAt L G Γ t) : Prop := t.within n = true ∧ e.Parts n
+/-- `P` of every type the expression is at, every type argument of a primitive it names, and every type a closure in it
+captures. -/
+abbrev ExprAt.All {Γ : List Ty} {t : Ty} (e : ExprAt L G Γ t) : Prop := P t ∧ e.Parts P
 
-/-- `ExprAt.Within` of each global's body. -/
-def Defs.Within : {G : List Ty} → Defs G → Prop
+/-- `ExprAt.All` of each global's body. -/
+def Defs.All : {G : List Ty} → Defs G → Prop
   | [], .nil => True
-  | _ :: _, .snoc defs _ body => Defs.Within defs ∧ body.Within n
+  | _ :: _, .snoc defs _ body => Defs.All defs ∧ body.All P
 
 end
+
+/-- Every type the expression names is within a table of `n` declarations. -/
+abbrev ExprAt.Within {L : Type} {G Γ : List Ty} {t : Ty} (n : Nat) (e : ExprAt L G Γ t) : Prop :=
+  e.All fun u => u.within n = true
+
+abbrev Defs.Within {G : List Ty} (n : Nat) (D : Defs G) : Prop := D.All fun u => u.within n = true
 
 structure Program (rootTy : Ty) where
   types : List TypeDecl

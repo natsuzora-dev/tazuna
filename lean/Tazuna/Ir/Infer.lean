@@ -137,7 +137,7 @@ def globalValue (cx : Cx k) (pos : At) (n : String) : M (TE k × ITy × Option (
   if let some p := Prim.byName? n then
     let ⟨targs, h⟩ ← freshMany p.sig.tvars.length
     return (.mk pos (.global (.prim p) targs),
-      ofTy cx.T targs p.ty (Ty.within_mono cx.prelude _ (Prim.ty_ok p).1) (h ▸ (Prim.ty_ok p).2), some p.labels)
+      ofTy cx.T targs p.ty (Ty.within_mono cx.prelude _ (Prim.ty_ok p).1) (h ▸ (Prim.ty_ok p).2.1), some p.labels)
   let some (i, sig) := cx.sigs n | fail pos s!"unknown global {n}"
   let ⟨targs, _⟩ ← freshMany sig.tvars.length
   return (.mk pos (.global (.global i) targs), ← instantiate (sig.tvars.zip targs) sig.ty, sig.labels)
@@ -161,7 +161,7 @@ def variantType (cx : Cx k) (pos : At) (type variant : String) : M (ITy × List 
   | some v =>
     let ⟨targs, hl⟩ ← freshMany d.params.length
     let ok := hd v (List.mem_of_find?_eq_some hv)
-    let fields := v.fields.attach.map fun ⟨f, hf⟩ => (f.label, ofTy cx.T targs f.ty (ok f hf).1 (hl ▸ (ok f hf).2))
+    let fields := v.fields.attach.map fun ⟨f, hf⟩ => (f.label, ofTy cx.T targs f.ty (ok f hf).1 (hl ▸ (ok f hf).2.1))
     return (con d.name targs, fields, d)
 
 def lookupScope (sc : Scope) (pos : At) (n : String) : M ITy :=
@@ -300,7 +300,7 @@ def inferExpr (cx : Cx k) (sc : Scope) (hint : Option ITy) : Surface.Expr → M 
         if hl : targs.length = d.params.length then
           have ok : ft.within cx.T.length = true ∧ ft.paramsBelow d.params.length = true := by
             obtain ⟨v, hv, f, hf, rfl⟩ := TypeDecl.accessor_mem hacc
-            exact hd v hv f hf
+            exact ⟨(hd v hv f hf).1, (hd v hv f hf).2.1⟩
           return (.mk pos (.field rx label), ofTy cx.T targs ft ok.1 (hl ▸ ok.2))
         else fail pos s!"field {label} of {← shown rt}: type {d.name} takes {d.params.length} arguments, given \
           {targs.length}"
