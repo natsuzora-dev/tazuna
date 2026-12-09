@@ -191,11 +191,16 @@ structure ServiceItems (c : CheckedSpec) (sv : CheckedService c) where
 def ServiceItems.targets {c : CheckedSpec} {sv : CheckedService c} (sc : ServiceItems c sv) : List (Aimed sv.v) :=
   sc.asked.behaviors.map (⟨.behavior ·.target, ()⟩) ++ sc.others.map (·.aimed)
 
+/-- The target questions of the fault and response targets. -/
+def ServiceItems.questions {c : CheckedSpec} {sv : CheckedService c} (sc : ServiceItems c sv) :
+    List (KindQuestion sv.v) :=
+  sc.others.filterMap (·.question?)
+
 /-- The target questions each input kind has a line on (`groupsOf`): every fault and response target, where the initial
 state breaks no invariant. -/
 def ServiceItems.kindTargets {c : CheckedSpec} {sv : CheckedService c} (sc : ServiceItems c sv) :
     List (KindQuestion sv.v) :=
-  if sc.initHolds then sc.others.filterMap (·.question?) else []
+  if sc.initHolds then sc.questions else []
 
 /-- Whether prove asks a question about a target or has a line on one at the initial state, which `--only` needs. -/
 def ServiceItems.asksTarget {c : CheckedSpec} {sv : CheckedService c} (sc : ServiceItems c sv) : Bool :=
@@ -581,6 +586,14 @@ theorem firstModel_some {α : Type} {as : List (InputStep × LineAnswer α)} {st
   | some y => exact ⟨y, rfl⟩
   | none => simpa using List.findSome?_eq_none_iff.1 e _ h
 
+theorem firstModel_none_of {α : Type} {as : List (InputStep × LineAnswer α)} (h : ∀ a ∈ as, a.2 = .unsat) :
+    firstModel as = none :=
+  List.findSome?_eq_none_iff.2 fun a ha => by rcases a with ⟨_, _⟩; cases h _ ha; rfl
+
+theorem firstUndecided_none_of {α : Type} {as : List (InputStep × LineAnswer α)} (h : ∀ a ∈ as, a.2 = .unsat) :
+    firstUndecided as = none :=
+  List.findSome?_eq_none_iff.2 fun a ha => by rcases a with ⟨_, _⟩; cases h _ ha; rfl
+
 theorem firstUndecided_mem {α : Type} {as : List (InputStep × LineAnswer α)} {step : InputStep}
     {u : LineOf.Undecided} (h : firstUndecided as = some (step, u)) : (step, .undecided u) ∈ as := by
   obtain ⟨⟨st, a⟩, hm, he⟩ := List.exists_of_findSome?_eq_some h
@@ -749,24 +762,25 @@ def respLine (r : Answered) (K : InputKind) (hK : K ∈ inputKinds r.sv.v) (j : 
     hr ▸ e ▸ (RespRead.reads (t.2.1 rk hrk rr hrr)).1 (target hrr he)⟩
 
 /-- The input kinds and questions prove has a line on, in their order: for each input kind in `inputKinds`' order, one
-per question at the steps that take its inputs (`asked`, by the step's place, in the order prove asked them), or,
-where no step takes them, one per target question in `targets` with no answer, as none of its inputs can change the
-state: a query's, or an answer's where no request can be pending within the bounds. -/
+per question at the steps that take its inputs (`asked`, by the step's place, in the order prove asked them), then one
+per target question in `unnamed`, which no step's question names, as no step can break that target; or, where no step
+takes them, one per target question in `targets` with no answer, as none of its inputs can change the state: a
+query's, or an answer's where no request can be pending within the bounds. -/
 def groupsOf {v : ServiceV} (kinds : List InputKind) (steps : List (Nat × List InputKind))
-    (targets : List (KindQuestion v)) (asked : List (Nat × KindQuestion v)) :
+    (targets unnamed : List (KindQuestion v)) (asked : List (Nat × KindQuestion v)) :
     List ({K // K ∈ kinds} × KindQuestion v) :=
   kinds.attach.flatMap fun K =>
     let ks := (steps.filter (·.2.contains K.1)).map (·.1)
     if ks.isEmpty then targets.map (K, ·) else
       let mine := asked.filter (ks.contains ·.1)
-      (mine.foldl (fun acc (_, q) => if acc.contains q then acc else acc ++ [q]) []).map (K, ·)
+      (mine.foldl (fun acc (_, q) => if acc.contains q then acc else acc ++ [q]) [] ++ unnamed).map (K, ·)
 
 /-- Every input kind has a line on each target question: through the steps that take its inputs, or, where no step
 does, a group of its own. -/
 theorem groupsOf_covers {v : ServiceV} {kinds : List InputKind} {steps : List (Nat × List InputKind)}
-    {targets : List (KindQuestion v)} {asked : List (Nat × KindQuestion v)} {K : InputKind} (hK : K ∈ kinds)
+    {targets unnamed : List (KindQuestion v)} {asked : List (Nat × KindQuestion v)} {K : InputKind} (hK : K ∈ kinds)
     {q : KindQuestion v} (hq : q ∈ targets) :
-    (∃ st ∈ steps, K ∈ st.2) ∨ (⟨K, hK⟩, q) ∈ groupsOf kinds steps targets asked := by
+    (∃ st ∈ steps, K ∈ st.2) ∨ (⟨K, hK⟩, q) ∈ groupsOf kinds steps targets unnamed asked := by
   by_cases hs : ∃ st ∈ steps, K ∈ st.2
   · exact .inl hs
   · refine .inr (List.mem_flatMap.2 ⟨⟨K, hK⟩, List.mem_attach _ _, ?_⟩)
@@ -795,9 +809,9 @@ theorem groupsOf_dedup {v : ServiceV} : ∀ (l : List (Nat × KindQuestion v)) (
 
 /-- A question asked at a step that takes inputs of `K` is one of `K`'s groups. -/
 theorem groupsOf_asked {v : ServiceV} {kinds : List InputKind} {steps : List (Nat × List InputKind)}
-    {targets : List (KindQuestion v)} {asked : List (Nat × KindQuestion v)} {K : InputKind} (hK : K ∈ kinds)
+    {targets unnamed : List (KindQuestion v)} {asked : List (Nat × KindQuestion v)} {K : InputKind} (hK : K ∈ kinds)
     {i : Nat} {ks : List InputKind} (hs : (i, ks) ∈ steps) (hk : K ∈ ks) {q : KindQuestion v} (hq : (i, q) ∈ asked) :
-    (⟨K, hK⟩, q) ∈ groupsOf kinds steps targets asked := by
+    (⟨K, hK⟩, q) ∈ groupsOf kinds steps targets unnamed asked := by
   refine List.mem_flatMap.2 ⟨⟨K, hK⟩, List.mem_attach _ _, ?_⟩
   have hi : i ∈ (steps.filter (·.2.contains K)).map (·.1) :=
     List.mem_map.2 ⟨(i, ks), List.mem_filter.2 ⟨hs, by simpa using hk⟩, rfl⟩
@@ -806,7 +820,19 @@ theorem groupsOf_asked {v : ServiceV} {kinds : List InputKind} {steps : List (Na
     | nil => rw [e] at hi; cases hi
     | cons => rfl
   simp only [hne, Bool.false_eq_true, ite_false]
-  exact List.mem_map.2 ⟨q, groupsOf_dedup _ [] (.inr ⟨i, List.mem_filter.2 ⟨hq, by simpa using hi⟩⟩), rfl⟩
+  exact List.mem_map.2 ⟨q, List.mem_append_left _
+    (groupsOf_dedup _ [] (.inr ⟨i, List.mem_filter.2 ⟨hq, by simpa using hi⟩⟩)), rfl⟩
+
+/-- A target question no step names is one of every kind's groups. -/
+theorem groupsOf_unnamed {v : ServiceV} {kinds : List InputKind} {steps : List (Nat × List InputKind)}
+    {targets unnamed : List (KindQuestion v)} {asked : List (Nat × KindQuestion v)} {K : InputKind} (hK : K ∈ kinds)
+    {q : KindQuestion v} (hq : q ∈ targets) (hu : q ∈ unnamed) :
+    (⟨K, hK⟩, q) ∈ groupsOf kinds steps targets unnamed asked := by
+  refine List.mem_flatMap.2 ⟨⟨K, hK⟩, List.mem_attach _ _, ?_⟩
+  simp only
+  split
+  · exact List.mem_map.2 ⟨q, hq, rfl⟩
+  · exact List.mem_map.2 ⟨q, List.mem_append_right _ hu, rfl⟩
 
 def initialLine (service rule : String) (broken : Option (CanonicalWire × List String)) : AnyLine :=
   let only := lineKey service (.fault (.invariant none rule)) (some "initial")
@@ -870,10 +896,17 @@ def askedAt : List (Nat × KindQuestion r.sv.v) :=
       (fun j => [(kr.index, .responseBounds j), (kr.index, .response j)]) ++
     (kr.cells.filter fun p => kr.kept r.o p.1).map fun p => (kr.index, KindQuestion.ofTarget p.1.target)
 
+/-- The fault target questions of `targets` that no step's question names. -/
+def unnamed (targets : List (KindQuestion r.sv.v)) : List (KindQuestion r.sv.v) :=
+  targets.filter fun
+    | .fault g => !r.read.kinds.any fun kr => kr.cells.any (·.1.target == some g)
+    | _ => false
+
 /-- The input kinds and questions prove has a line on (`groupsOf`), `targets` being the target questions of a kind no
 step takes. -/
 def groups (targets : List (KindQuestion r.sv.v)) : List ({K // K ∈ inputKinds r.sv.v} × KindQuestion r.sv.v) :=
-  groupsOf (inputKinds r.sv.v) (r.read.kinds.map fun kr => (kr.index, stepKinds kr.inp)) targets r.askedAt
+  groupsOf (inputKinds r.sv.v) (r.read.kinds.map fun kr => (kr.index, stepKinds kr.inp)) targets (r.unnamed targets)
+    r.askedAt
 
 /-- Each input kind's line on each question it has a line on, with the question. -/
 def kindLines (m : RunModel) (unproved : List Target) {rt : Ty} (whole : BoundsV rt) (firing : List Assumed)
@@ -958,10 +991,6 @@ where
   searched : Target → Route
     | .fault _ | .behavior _ => .search
     | .response _ | .pair .. => .explore
-
-def ProveVerdict.within {t : Target} : ProveVerdict t → Bool
-  | .withinBounds .. => true
-  | _ => false
 
 /-- Whether prove's verdict leaves the target open: within the bounds, whose later lines speak within them too, or a
 kind that keeps the command undecided. -/
@@ -1134,6 +1163,34 @@ theorem faultVerdict_unproved {g : FaultTarget} {fits : Bool} {ks : List KindSta
   · cases h
   split at h <;> cases h
 
+theorem faultVerdict_eq_proved {g : FaultTarget} {fits : Bool} {ks : List KindStatus}
+    (h : faultVerdict g fits ks = .proved) : fits = true ∧ ks.all (·.bound == .unsat) = true := by
+  unfold faultVerdict at h
+  simp only at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · rename_i hc; simpa using hc
+  · cases h
+
+theorem faultVerdict_eq_within {g : FaultTarget} {fits : Bool} {ks : List KindStatus}
+    (h : faultVerdict g fits ks = .withinBounds) : ¬(fits = true ∧ ks.all (·.bound == .unsat) = true) := by
+  unfold faultVerdict at h
+  simp only at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  · rename_i hc; intro ⟨h1, h2⟩; exact hc (by simp [h1, h2])
+
 theorem responseVerdict_skipped {rs : List RespStatus} {fits : Bool} {ks : List KindStatus}
     (h : responseVerdict rs fits ks = .skipped) : ∃ st ∈ rs, st.target = .skipped := by
   unfold responseVerdict at h
@@ -1167,6 +1224,34 @@ theorem responseVerdict_unproved {rs : List RespStatus} {fits : Bool} {ks : List
   split at h
   · cases h
   split at h <;> cases h
+
+theorem responseVerdict_eq_proved {rs : List RespStatus} {fits : Bool} {ks : List KindStatus}
+    (h : responseVerdict rs fits ks = .proved) :
+    fits = true ∧ ks.all (·.bound == .unsat) = true ∧ rs.all (·.bound == .unsat) = true := by
+  unfold responseVerdict at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · rename_i hc; simp only [Bool.and_eq_true] at hc; exact ⟨hc.1.1, hc.1.2, hc.2⟩
+  · cases h
+
+theorem responseVerdict_eq_within {rs : List RespStatus} {fits : Bool} {ks : List KindStatus}
+    (h : responseVerdict rs fits ks = .withinBounds) :
+    ¬(fits = true ∧ ks.all (·.bound == .unsat) = true ∧ rs.all (·.bound == .unsat) = true) := by
+  unfold responseVerdict at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  · rename_i hc; intro ⟨h1, h2, h3⟩; exact hc (by simp [h1, h2, h3])
 
 namespace Answered
 variable (r : Answered)
@@ -1498,28 +1583,189 @@ theorem respLine_undecided {j : Fin r.sv.v.responses.length} {u : UndecidedVerdi
         (askedAt_response hkr (keepsAt_whole kr.mem hw))) hl, rfl, hk'⟩
   · cases hK
 
-/-- A fault target whose verdict keeps the command undecided has a line on it of its verdict's kind. -/
-theorem faultEnd_sent {g : FaultTarget} (hw : r.o.keeps (.fault g) none = true) {p : ProveVerdict (.fault g)}
-    (hp : r.faultEnd g hw = p) (ho : p.open = true) (hb : p.within = false) :
+
+theorem lineOf_faultUnsat {K : {K // K ∈ inputKinds r.sv.v}} {g : FaultTarget} (hk : r.o.at (.fault g) K.1 = true)
+    (hu : ∀ a ∈ r.faultAnswers K.1 g, a.2 = .unsat) :
+    ∃ l, lineOf r m unproved whole firing K (.fault g) = some l ∧
+      l.1 = if r.read.boundsUnsat = true ∧ r.fits = true then .prove .proved else .prove .withinBounds := by
+  simp only [lineOf, hk, dite_true]
+  split
+  · rename_i hm; exact absurd hm (by rw [firstModel_none_of hu]; nofun)
+  · split
+    · rename_i hd; exact absurd hd (by rw [firstUndecided_none_of hu]; nofun)
+    · refine ⟨_, rfl, ?_⟩
+      by_cases hb : r.read.boundsUnsat = true ∧ r.fits = true
+      · simp only [faultLine, hb, and_self, dite_true, ite_true]; rfl
+      · simp only [faultLine, hb, dite_false, ite_false]; rfl
+
+theorem lineOf_respUnsat {K : {K // K ∈ inputKinds r.sv.v}} {j : Fin r.sv.v.responses.length}
+    (hk : r.o.at (.response r.sv.v.responses[j].name) K.1 = true) (hu : ∀ a ∈ r.respTargets K.1 j, a.2 = .unsat) :
+    ∃ l, lineOf r m unproved whole firing K (.response j) = some l ∧
+      l.1 = if r.read.boundsUnsat = true ∧ r.fits = true ∧ (r.read.resp j).1.left = false ∧
+          ((r.read.resp j).1.asks.all fun rr => rr.inp.unsplitKind != some K.1.unsplit || rr.status.bound == .unsat)
+        then .prove .proved else .prove .withinBounds := by
+  simp only [lineOf, hk, dite_true]
+  split
+  · rename_i hm; exact absurd hm (by rw [firstModel_none_of hu]; nofun)
+  · split
+    · rename_i hd; exact absurd hd (by rw [firstUndecided_none_of hu]; nofun)
+    · refine ⟨_, rfl, ?_⟩
+      by_cases hb : r.read.boundsUnsat = true ∧ r.fits = true ∧ (r.read.resp j).1.left = false ∧
+          ((r.read.resp j).1.asks.all fun rr => rr.inp.unsplitKind != some K.1.unsplit || rr.status.bound == .unsat)
+      · simp only [respLine, hb, and_self, dite_true, ite_true]; rfl
+      · simp only [respLine, hb, dite_false, ite_false]; rfl
+
+/-- Where prove shows a fault target to hold, proved or within the bounds, its answers at every kind are unsat. -/
+theorem faultAnswers_unsat {g : FaultTarget} (h : r.faultStatus g = .proved ∨ r.faultStatus g = .withinBounds)
+    {K : InputKind} : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat := by
+  intro a ha
+  obtain ⟨kr, hkr, -, p, hp, hab⟩ := of_mem_faultAnswers ha
+  have hg := (KindRead.about?_some hab).1
+  have hs := faultVerdict_open h _ (meeting_of hkr hp hg)
+  rw [kr.status_about hg, hab] at hs
+  cases e : a.2 <;> simp_all [LineAnswer.status?, LineAnswer.status]
+
+/-- Where prove shows a response to hold, proved or within the bounds, its target answers at every kind are unsat. -/
+theorem respTargets_unsat {j : Fin r.sv.v.responses.length}
+    (h : r.respStatus j = .proved ∨ r.respStatus j = .withinBounds) {K : InputKind} :
+    ∀ a ∈ r.respTargets K j, a.2 = .unsat := by
+  intro a ha
+  obtain ⟨⟨st, b, t⟩, hm, rfl⟩ := List.mem_map.1 ha
+  obtain ⟨rr, hrr, -, hx⟩ := of_mem_respAnswers hm
+  have hs := responseVerdict_open h rr.status
+    (by simp only [List.map_map, Function.comp_def]; exact List.mem_map.2 ⟨rr, hrr, rfl⟩)
+  rw [RespRead.status_of hx] at hs
+  cases t <;> simp_all [LineAnswer.status]
+
+theorem boundsUnsat_eq : (r.read.statuses.map (·.2)).all (·.bound == .unsat) = r.read.boundsUnsat := by
+  simp [ServiceRead.statuses, ServiceRead.boundsUnsat, List.all_map, Function.comp_def]
+
+theorem faultStatus_proved {g : FaultTarget} (h : r.faultStatus g = .proved) :
+    r.read.boundsUnsat = true ∧ r.fits = true := by
+  obtain ⟨hf, hb⟩ := faultVerdict_eq_proved h
+  rw [boundsUnsat_eq] at hb
+  exact ⟨hb, hf⟩
+
+theorem faultStatus_within {g : FaultTarget} (h : r.faultStatus g = .withinBounds) :
+    ¬(r.read.boundsUnsat = true ∧ r.fits = true) := fun ⟨hb, hf⟩ =>
+  faultVerdict_eq_within h ⟨hf, by rw [boundsUnsat_eq]; exact hb⟩
+
+theorem respKept_bound {j : Fin r.sv.v.responses.length}
+    (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) {rr : RespRead r.sv r.o (r.read.resp j).1.resp}
+    (hrr : rr ∈ (r.read.resp j).1.asks) : rr.status.bound ≠ .skipped := by
+  have hx := Kept.get?_of_true (respKept hw hrr) rr.cell
+  generalize Kept.get (respKept hw hrr) rr.cell = x at hx
+  obtain ⟨b, t⟩ := x
+  rw [RespRead.status_of hx]
+  cases b <;> simp [LineAnswer.status]
+
+theorem respStatus_proved {j : Fin r.sv.v.responses.length} (h : r.respStatus j = .proved) (K : InputKind) :
+    r.read.boundsUnsat = true ∧ r.fits = true ∧ (r.read.resp j).1.left = false ∧
+      ((r.read.resp j).1.asks.all fun rr => rr.inp.unsplitKind != some K.unsplit || rr.status.bound == .unsat) := by
+  have ht := responseVerdict_open (.inl h)
+  obtain ⟨hf, hk, hb⟩ := responseVerdict_eq_proved h
+  rw [boundsUnsat_eq] at hk
+  simp only [List.map_map, Function.comp_def, List.all_map, List.all_eq_true, beq_iff_eq] at hb ht
+  refine ⟨hk, hf, List.any_eq_false.2 fun rr hrr => ?_, List.all_eq_true.2 fun rr hrr => by simp [hb rr hrr]⟩
+  simp [hb rr hrr, ht _ (List.mem_map.2 ⟨rr, hrr, rfl⟩)]
+
+theorem respStatus_within {j : Fin r.sv.v.responses.length}
+    (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) (h : r.respStatus j = .withinBounds)
+    (K : InputKind) :
+    ¬(r.read.boundsUnsat = true ∧ r.fits = true ∧ (r.read.resp j).1.left = false ∧
+      ((r.read.resp j).1.asks.all fun rr => rr.inp.unsplitKind != some K.unsplit || rr.status.bound == .unsat)) := by
+  rintro ⟨hk, hf, hl, -⟩
+  refine responseVerdict_eq_within h ⟨hf, by rw [boundsUnsat_eq]; exact hk, ?_⟩
+  simp only [List.map_map, Function.comp_def, List.all_map, List.all_eq_true, beq_iff_eq]
+  intro rr hrr
+  have hs := respKept_bound hw hrr
+  have hl' := List.any_eq_false.1 hl rr hrr
+  cases hb : rr.status.bound <;> simp_all
+
+/-- A fault target prove shows to hold, proved or within the bounds, has a line of each kind its steps' questions
+name, or of every kind where none does, whose kind its bound questions decide. -/
+theorem faultLine_holds {g : FaultTarget} (hw : r.o.keeps (.fault g) none = true)
+    (hq : KindQuestion.fault g ∈ targets) (h : r.faultStatus g = .proved ∨ r.faultStatus g = .withinBounds) :
+    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .fault g ∧
+      x.2.1 = if r.read.boundsUnsat = true ∧ r.fits = true then .prove .proved else .prove .withinBounds := by
+  obtain ⟨K, hg⟩ : ∃ K, (K, KindQuestion.fault g) ∈ r.groups targets := by
+    by_cases hn : ∃ kr ∈ r.read.kinds, ∃ p ∈ kr.cells, p.1.target = some g
+    · obtain ⟨kr, hkr, p, hp, hg⟩ := hn
+      obtain ⟨K, hK⟩ := stepKinds_listed kr.mem
+      obtain ⟨hKl, he⟩ := mem_stepKinds.1 hK
+      have hkept : kr.kept r.o p.1 = true := by
+        simp only [KindAsked.kept, hg]; exact keepsAt_whole kr.mem hw
+      exact ⟨⟨K, hKl⟩, groups_of hKl hkr he (askedAt_fault hkr hp hg hkept)⟩
+    · refine ⟨⟨_, clock_mem_inputKinds _⟩, groupsOf_unnamed _ hq (List.mem_filter.2 ⟨hq, ?_⟩)⟩
+      simp only [Bool.not_eq_true']
+      refine List.any_eq_false.2 fun kr hkr hc => ?_
+      obtain ⟨p, hp, he⟩ := List.any_eq_true.1 hc
+      exact hn ⟨kr, hkr, p, hp, by simpa using he⟩
+  obtain ⟨l, hl, hk⟩ := lineOf_faultUnsat (m := m) (unproved := unproved) (whole := whole) (firing := firing)
+    (K := K) (r.o.whole _ _ hw) (faultAnswers_unsat h)
+  exact ⟨_, mem_kindLines hg hl, rfl, hk⟩
+
+/-- A response prove shows to hold, proved or within the bounds, has a line of every kind, whose kind its bound
+questions decide. -/
+theorem respLine_holds {j : Fin r.sv.v.responses.length}
+    (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) (hq : KindQuestion.response j ∈ targets)
+    (h : r.respStatus j = .proved ∨ r.respStatus j = .withinBounds) :
+    ∃ K : InputKind, ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .response j ∧
+      x.2.1 = if r.read.boundsUnsat = true ∧ r.fits = true ∧ (r.read.resp j).1.left = false ∧
+          ((r.read.resp j).1.asks.all fun rr => rr.inp.unsplitKind != some K.unsplit || rr.status.bound == .unsat)
+        then .prove .proved else .prove .withinBounds := by
+  have hK := clock_mem_inputKinds r.sv.v
+  have hg : (⟨_, hK⟩, KindQuestion.response j) ∈ r.groups targets := by
+    rcases groupsOf_covers (steps := r.read.kinds.map fun kr => (kr.index, stepKinds kr.inp))
+        (unnamed := r.unnamed targets) (asked := r.askedAt) hK hq with ⟨st, hst, hk⟩ | hg
+    · obtain ⟨kr, hkr, rfl⟩ := List.mem_map.1 hst
+      exact groups_of hK hkr (mem_stepKinds.1 hk).2 (askedAt_response hkr (keepsAt_whole kr.mem hw))
+    · exact hg
+  obtain ⟨l, hl, hk⟩ := lineOf_respUnsat (m := m) (unproved := unproved) (whole := whole) (firing := firing)
+    (K := ⟨_, hK⟩) (r.o.whole _ _ hw) (respTargets_unsat h)
+  exact ⟨_, _, mem_kindLines hg hl, rfl, hk⟩
+
+/-- A fault target's verdict has a line on it of the verdict's kind. -/
+theorem faultEnd_sent {g : FaultTarget} (hw : r.o.keeps (.fault g) none = true) (hq : KindQuestion.fault g ∈ targets)
+    {p : ProveVerdict (.fault g)} (hp : r.faultEnd g hw = p) :
     ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .fault g ∧ x.2.1 = p.verdict.kind := by
   unfold faultEnd at hp
   split at hp <;> subst hp
-  · simp [ProveVerdict.open, ProveVerdict.verdict, Verdict.info, ProveKind.info] at ho
-  · cases hb
+  · rename_i h
+    obtain ⟨x, hx, h1, h2⟩ := faultLine_holds hw hq (.inl h)
+    refine ⟨x, hx, h1, ?_⟩
+    rw [h2]; split
+    · rfl
+    · rename_i hc; exact absurd (faultStatus_proved h) hc
+  · rename_i h
+    obtain ⟨x, hx, h1, h2⟩ := faultLine_holds hw hq (.inr h)
+    refine ⟨x, hx, h1, ?_⟩
+    rw [h2]; split
+    · rename_i hc; exact absurd hc (faultStatus_within h)
+    · rfl
   · rename_i h; exact faultLine_unproved hw h
   · exact faultLine_undecided (Option.some_get _).symm
   · rename_i h; exact absurd h (faultStatus_ne_skipped hw)
 
-/-- A response whose verdict keeps the command undecided has a line on it of its verdict's kind. -/
+/-- A response's verdict has a line on it of the verdict's kind. -/
 theorem respEnd_sent {j : Fin r.sv.v.responses.length}
-    (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true)
-    {p : ProveVerdict (.response r.sv.v.responses[j].name)} (hp : r.respEnd j hw = p) (ho : p.open = true)
-    (hb : p.within = false) :
+    (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) (hq : KindQuestion.response j ∈ targets)
+    {p : ProveVerdict (.response r.sv.v.responses[j].name)} (hp : r.respEnd j hw = p) :
     ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .response j ∧ x.2.1 = p.verdict.kind := by
   unfold respEnd at hp
   split at hp <;> subst hp
-  · simp [ProveVerdict.open, ProveVerdict.verdict, Verdict.info, ProveKind.info] at ho
-  · cases hb
+  · rename_i h
+    obtain ⟨K, x, hx, h1, h2⟩ := respLine_holds hw hq (.inl h)
+    refine ⟨x, hx, h1, ?_⟩
+    rw [h2]; split
+    · rfl
+    · rename_i hc; exact absurd (respStatus_proved h K) hc
+  · rename_i h
+    obtain ⟨K, x, hx, h1, h2⟩ := respLine_holds hw hq (.inr h)
+    refine ⟨x, hx, h1, ?_⟩
+    rw [h2]; split
+    · rename_i hc; exact absurd hc (respStatus_within hw h K)
+    · rfl
   · rename_i h; exact respLine_unproved hw h
   · exact respLine_undecided hw (Option.some_get _).symm
   · rename_i h; exact absurd h (respStatus_ne_skipped hw)
@@ -1559,7 +1805,7 @@ def ServiceItems.proveLines (held : Option (ServiceRead sv sc.o)) (unproved : Li
     List (Option Target × AnyLine) :=
   match held with
   | some sr =>
-    ((Answered.mk sv sc.o sr).kindLines rm unproved sv.b sc.firing sc.kindTargets).map fun (q, l) => (q.target?, l)
+    ((Answered.mk sv sc.o sr).kindLines rm unproved sv.b sc.firing sc.questions).map fun (q, l) => (q.target?, l)
   | none =>
     let broken := Step.broken (rulesAt sv.v.invariants (Step.State.init sv.v).records)
     sc.others.filterMap fun x =>
@@ -1567,6 +1813,10 @@ def ServiceItems.proveLines (held : Option (ServiceRead sv sc.o)) (unproved : Li
       if a.target.stepped && !sc.violated a.target && sc.o.keeps a.target none then
         some (some a.target, ⟨_, LineOf.unasked (a.aim (targetKey sv.v.name a.target)) broken⟩)
       else none
+
+/-- prove's lines on the initial state, each with the invariant it is about. -/
+def ServiceItems.initialLines : List (Option Target × AnyLine) :=
+  sc.initial.map fun (rule, broken) => (some (.fault (.invariant none rule)), initialLine sv.v.name rule broken)
 
 /-- A fault, response or pair target with prove's verdict on it, where `--only` keeps it. -/
 def ServiceItems.otherRun (held : Option (ServiceRead sv sc.o)) (unproved : List Target) : Other sv.v → TargetRun sv.v
@@ -1590,13 +1840,12 @@ def ServiceItems.otherRun (held : Option (ServiceRead sv sc.o)) (unproved : List
   | .pair a b =>
     { toAimed := ⟨.pair a b, ()⟩, flow := if sc.o.keeps (.pair a b) none then .toExplore (.pair rfl) else .omitted }
 
-/-- A target prove leaves open has a line about it of its verdict's kind, which the exit code reads: no later stage's
-line stands where prove printed none. -/
+/-- prove's verdict on a fault or response target has a line about the target of the verdict's kind: the line a later
+stage's line is weighed against, and the one `Target.final` repeats where prove's verdict stands. -/
 theorem ServiceItems.otherRun_sent {held : Option (ServiceRead sv sc.o)} {unproved : List Target} {x : Other sv.v}
     (hx : x ∈ sc.others) {p : ProveEnd (sc.otherRun rm held unproved x).target}
-    (hp : (sc.otherRun rm held unproved x).flow.prove? = some p) (ho : p.verdict.open = true)
-    (hb : p.verdict.within = false) :
-    ∃ l ∈ sc.proveLines rm held unproved, l.1 = some (sc.otherRun rm held unproved x).target ∧
+    (hp : (sc.otherRun rm held unproved x).flow.prove? = some p) :
+    ∃ l ∈ sc.initialLines ++ sc.proveLines rm held unproved, l.1 = some (sc.otherRun rm held unproved x).target ∧
       l.2.1 = p.verdict.verdict.kind := by
   cases x with
   | fault g =>
@@ -1605,20 +1854,26 @@ theorem ServiceItems.otherRun_sent {held : Option (ServiceRead sv sc.o)} {unprov
     · rename_i hw
       rw [Flow.ofEnd_prove?] at hp
       cases hp
-      simp only [ProveEnd.of] at ho hb ⊢
+      simp only [ProveEnd.of]
       by_cases hv : sc.violated (.fault g) = true
-      · simp [hv, ProveVerdict.open, ProveVerdict.verdict, Verdict.info, ProveKind.info] at ho
-      · simp only [hv, Bool.false_eq_true, ite_false] at ho hb ⊢
-        cases held <;> simp only at ho hb ⊢
+      · simp only [hv, ite_true]
+        obtain ⟨⟨rule, broken⟩, hm, hb⟩ := List.any_eq_true.1 hv
+        simp only [Bool.and_eq_true, beq_iff_eq, Target.fault.injEq] at hb
+        obtain ⟨⟨st, rs⟩, rfl⟩ := Option.isSome_iff_exists.1 hb.1
+        obtain rfl := hb.2
+        exact ⟨_, List.mem_append_left _ (List.mem_map.2 ⟨(rule, some (st, rs)), hm, rfl⟩), rfl, rfl⟩
+      · simp only [hv, Bool.false_eq_true, ite_false]
+        cases held <;> simp only
         case some sr =>
-          obtain ⟨⟨q, l⟩, hl, hq, hk⟩ := Answered.faultEnd_sent (m := rm) (unproved := unproved) (whole := sv.b)
-            (firing := sc.firing) (targets := sc.kindTargets) hw rfl ho hb
-          refine ⟨(q.target?, l), List.mem_map.2 ⟨(q, l), hl, rfl⟩, ?_, hk⟩
+          obtain ⟨⟨q, l⟩, hl, hq, hk⟩ := Answered.faultEnd_sent (r := ⟨sv, sc.o, sr⟩) (m := rm) (unproved := unproved) (whole := sv.b)
+            (firing := sc.firing) (targets := sc.questions) hw
+            (show KindQuestion.fault g ∈ sc.questions from List.mem_filterMap.2 ⟨Other.fault g, hx, rfl⟩) rfl
+          refine ⟨(q.target?, l), List.mem_append_right _ (List.mem_map.2 ⟨(q, l), hl, rfl⟩), ?_, hk⟩
           simp only at hq; subst hq; rfl
         case none =>
           refine ⟨(some (.fault g), ⟨.prove .unasked, LineOf.unasked ((⟨.fault g, ()⟩ : Aimed sv.v).aim
             (targetKey sv.v.name (.fault g))) (Step.broken (rulesAt sv.v.invariants (Step.State.init sv.v).records))⟩),
-            List.mem_filterMap.2 ⟨.fault g, hx, ?_⟩, rfl, rfl⟩
+            List.mem_append_right _ (List.mem_filterMap.2 ⟨.fault g, hx, ?_⟩), rfl, rfl⟩
           simp [Other.aimed, Target.stepped, hv, hw]
     · cases hp
   | response j =>
@@ -1627,18 +1882,19 @@ theorem ServiceItems.otherRun_sent {held : Option (ServiceRead sv sc.o)} {unprov
     · rename_i hw
       rw [Flow.ofEnd_prove?] at hp
       cases hp
-      simp only [ProveEnd.of] at ho hb ⊢
-      cases held <;> simp only at ho hb ⊢
+      simp only [ProveEnd.of]
+      cases held <;> simp only
       case some sr =>
-        obtain ⟨⟨q, l⟩, hl, hq, hk⟩ := Answered.respEnd_sent (m := rm) (unproved := unproved) (whole := sv.b)
-          (firing := sc.firing) (targets := sc.kindTargets) hw rfl ho hb
-        refine ⟨(q.target?, l), List.mem_map.2 ⟨(q, l), hl, rfl⟩, ?_, hk⟩
+        obtain ⟨⟨q, l⟩, hl, hq, hk⟩ := Answered.respEnd_sent (r := ⟨sv, sc.o, sr⟩) (m := rm) (unproved := unproved) (whole := sv.b)
+          (firing := sc.firing) (targets := sc.questions) hw
+          (show KindQuestion.response j ∈ sc.questions from List.mem_filterMap.2 ⟨Other.response j, hx, rfl⟩) rfl
+        refine ⟨(q.target?, l), List.mem_append_right _ (List.mem_map.2 ⟨(q, l), hl, rfl⟩), ?_, hk⟩
         simp only at hq; subst hq; rfl
       case none =>
         refine ⟨(some (.response sv.v.responses[j].name), ⟨.prove .unasked, LineOf.unasked
           ((Aimed.ofResponse j : Aimed sv.v).aim (targetKey sv.v.name (.response sv.v.responses[j].name)))
           (Step.broken (rulesAt sv.v.invariants (Step.State.init sv.v).records))⟩),
-          List.mem_filterMap.2 ⟨.response j, hx, ?_⟩, rfl, rfl⟩
+          List.mem_append_right _ (List.mem_filterMap.2 ⟨.response j, hx, ?_⟩), rfl, rfl⟩
         simpa [Other.aimed, Aimed.ofResponse, Target.stepped, sc.violated_response] using hw
     · cases hp
   | pair a b =>
@@ -1702,10 +1958,11 @@ structure ServiceJudged (c : CheckedSpec) where
   run : ServiceRun c
   lines : List (Option Target × AnyLine)
   dead : List AnyLine
-  /-- A target that a later stage judges carries a prove verdict that leaves it open (`Target.route_open`), which the
-  exit code reads: prove printed a line about the target of the verdict's kind. -/
-  sent : ∀ t ∈ run.targets, ∀ p, t.flow.prove? = some p → t.target.stepped = true → p.verdict.open = true →
-    p.verdict.within = false → ∃ l ∈ lines, l.1 = some t.target ∧ l.2.1 = p.verdict.verdict.kind
+  /-- prove printed a line about each target it judges by input kinds' lines, of the kind of its verdict on the target:
+  the line a later stage's line is weighed against where the target goes on (`Target.route_open`), and the one whose
+  `scope` and `assumes` `Target.final` repeats where prove's verdict stands. -/
+  sent : ∀ t ∈ run.targets, ∀ p, t.flow.prove? = some p → t.target.stepped = true →
+    ∃ l ∈ lines, l.1 = some t.target ∧ l.2.1 = p.verdict.verdict.kind
 
 /-- What one service's questions came to: its lines and its targets' verdicts, read off the answers each question
 holds, where the initial state breaks no invariant, so prove asked them. -/
@@ -1713,19 +1970,16 @@ def judgeService (rm : RunModel) {c : CheckedSpec} (sv : CheckedService c) (sc :
     (read : Kept (Step.invariants (Step.State.init sv.v)).isEmpty (ServiceRead sv sc.o)) : ServiceJudged c :=
   let held := Kept.get? read
   let unproved := sc.unproved held
-  let initial := sc.initial.map fun (rule, broken) =>
-    (some (Target.fault (.invariant none rule)), initialLine sv.v.name rule broken)
   let deads := sc.deadRuns rm held unproved
   { run := ⟨sv, deads.map (·.2) ++ sc.others.map (sc.otherRun rm held unproved)⟩,
-    lines := initial ++ sc.proveLines rm held unproved,
+    lines := sc.initialLines ++ sc.proveLines rm held unproved,
     dead := deads.filterMap (·.1),
-    sent := fun t ht p hp hs ho hb => by
+    sent := fun t ht p hp hs => by
       rcases List.mem_append.1 ht with ht | ht
       · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ht
         rw [sc.deadRuns_behavior rm hx] at hs; cases hs
       · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ht
-        obtain ⟨l, hl, h⟩ := sc.otherRun_sent rm hx hp ho hb
-        exact ⟨l, List.mem_append_right _ hl, h⟩ }
+        exact sc.otherRun_sent rm hx hp }
 
 /-- Where a prove question stands in the run: by its service's place, then its step's, question's, response's or
 behavior target's. A question's direct cache key reads its place, so no two questions share one (`QName.words_inj`).

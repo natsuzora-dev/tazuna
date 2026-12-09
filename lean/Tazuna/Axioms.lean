@@ -133,7 +133,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.embedState_ofService,
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
     ``Tazuna.Cli.Answered.faultLine_within, ``Tazuna.Cli.Answered.faultLine_proved, ``Tazuna.Smt.inputKinds_covered,
-    ``Tazuna.Cli.groupsOf_covers, ``Tazuna.Ir.clock_mem_inputKinds, ``Tazuna.Cli.QName.words_inj,
+    ``Tazuna.Cli.QName.words_inj,
     ``Tazuna.Cli.Answered.within_fault,
     ``Tazuna.Cli.Answered.proves_fault,
     ``Tazuna.Ir.faultTargets_cover,
