@@ -83,16 +83,23 @@ def Bind.answerWire (ns : Bind) (o : Ty) (ho : o.encodes = true) :
   | some j, hj, .inr (.inl (x, ())) => let (ns, w) := ns.enc (hj j rfl) x; (ns, .error w)
   | none, _, x => let (ns, w) := ns.enc ho x; (ns, .ok w)
 
-/-- The kind of handle a scenario step or a trace line names. -/
-inductive HandleKind where
+/-- The kind of handle a scenario step names. -/
+inductive StepHandle where
   | command
   | query
+  | machine
+  | source
+
+ctor_names StepHandle
+
+/-- The kind of handle a trace line names. -/
+inductive LineHandle where
   | machine
   | source
   /-- A command or query of the service, as a trace's request line names it. -/
   | request
 
-ctor_names HandleKind
+ctor_names LineHandle
 
 /-- The part of a trace line that holds a value of a type. -/
 inductive LinePart where
@@ -110,8 +117,8 @@ inductive LinePart where
 ctor_names LinePart
 
 inductive BadStep where
-  | unlisted (what : HandleKind) (name : String)
-  | otherType (what : HandleKind) (name : String)
+  | unlisted (what : StepHandle) (name : String)
+  | otherType (what : StepHandle) (name : String)
   | pendingMatches (name : String) (count : Nat)
   | negativeWait (ms : Int)
   | refused (why : NotEnabled)

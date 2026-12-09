@@ -69,6 +69,7 @@ inductive Assumption where
   | stepsTaken
   | stepsBeforeLastTaken
   | lastStepTaken
+deriving DecidableEq
 
 def Assumption.Holds : Assumption → State v → List (Input v) → Prop
   | .idsShownBeforeUse => ShownRun []

@@ -146,35 +146,6 @@ def targetField (v : ServiceV) (t : Target) : Except String (LineField × Wire) 
 def targetFields (v : ServiceV) (t : Target) : Except String LineFields :=
   return [← targetField v t, (.only, Wire.str (targetKey v.name t))]
 
-def _root_.Tazuna.Trace.Unread.fields (u : Unread) : LineFields :=
-  (.cause, Wire.str u.tag.name) :: match u with
-    | .unlisted what name => [(.what, Wire.str what.ctorName), (.handle, Wire.str name)]
-    | .notType part name => [(.part, Wire.str part.ctorName), (.handle, Wire.str name)]
-    | .wideString str => [(.string, Wire.str str)]
-    | .unshownId name => [(.fresh, Wire.str name)]
-    | .time t now => [(.time, Wire.num t), (.now, Wire.num now)]
-    | .outLine => []
-
-def _root_.Tazuna.Trace.BadStep.fields : BadStep → LineFields
-  | .refused w => w.fields
-  | w => (.cause, Wire.str w.tag.name) :: match w with
-    | .unlisted what name | .otherType what name => [(.what, Wire.str what.ctorName), (.handle, Wire.str name)]
-    | .pendingMatches name n => [(.handle, Wire.str name), (.count, Wire.num n)]
-    | .negativeWait ms => [(.ms, Wire.num ms)]
-    | .refused _ | .unshownId => []
-
-def TraceFileError.fields : TraceFileError → LineFields
-  | .notTraceLine e => (.cause, Wire.str e.tag.name) :: match e with
-    | .notObject => []
-    | .missingKey k | .extraKey k => [(.key, Wire.str k)]
-    | .keyType k t => [(.key, Wire.str k), (.jsonType, Wire.str t)]
-    | .unknownTag k v => [(.key, Wire.str k), (.held, Wire.str v)]
-  | e => (.cause, Wire.str e.tag.name) :: match e with
-    | .otherFormat k => [(.format, Wire.num k), (.reads, Wire.num formatVersion)]
-    | .unknownService name => [(.service, Wire.str name)]
-    | .notJson m => [(.message, Wire.str m)]
-    | .empty | .noHeader | .headerOnly | .notTraceLine _ => []
-
 def fieldPath (path : String) : Wire := Wire.arr ((path.splitOn ".").map Wire.str)
 
 def sourcesJson {α : Type} (wire : α → Wire) (path ty : String) (s : Sources α) : Wire :=
@@ -193,15 +164,190 @@ namespace Tazuna.LineOf
 
 /-- A `Usage` line, which says what went wrong in its message. -/
 def usage : (k : UsageKind) → String → LineOf (.usage k)
-  | .arguments, m | .system, m => ⟨m, ⟨⟩⟩
+  | .arguments, m => line% (.usage .arguments) { message := m }
+  | .system, m => line% (.usage .system) { message := m }
 
 /-- The line that says the engine has a bug, as its message says. -/
-def internalEngine (message : String) : LineOf (.internal .engine) := ⟨message, ⟨⟩⟩
+def internalEngine (message : String) : LineOf (.internal .engine) := line% (.internal .engine) { message := message }
 
 /-- The `Engine.version` line of the version `v`, which the engine prints run with no arguments and the launcher
 compares with its own version. -/
-def version (v : String) : LineOf .engineVersion := ⟨v, ⟨⟩⟩
+def version (v : String) : LineOf .engineVersion := line% .engineVersion { version := v }
 
-def checkPassed (service : String) : LineOf .checkPassed := ⟨service, ⟨⟩⟩
+def checkPassed (service : String) : LineOf .checkPassed := line% .checkPassed { service := service }
+
+open Cli
+
+variable {n : Nat} {k : Kind}
+
+/-- Rules by name, each once and in byte order, as objects as an invariant's are. -/
+def rulesOf (ns : List String) : FieldEl n 2 k (.list ruleShape) :=
+  (nameSet ns).map fun r => obj% ruleShape { rule := r }
+
+def invariantRules (bs : List Ir.InvariantRule) : FieldEl n 2 k (.list ruleShape) :=
+  (Ir.InvariantRule.set bs).map fun b => obj% ruleShape { rule := b.rule, machine := b.machine }
+
+def checkedBy (c : CheckedBy) : {t // t ∈ CheckedBy.ctorNames} := ⟨c.ctorName, by cases c <;> decide⟩
+
+def assumed (a : Assumed) : FieldEl n 2 k assumedShape :=
+  match a with
+  | .run .idsShownBeforeUse => obj% assumedShape "idsShownBeforeUse" { checkedBy := checkedBy a.checkedBy }
+  | .run .stepsTaken => obj% assumedShape "stepsTaken" { checkedBy := checkedBy a.checkedBy }
+  | .run .stepsBeforeLastTaken => obj% assumedShape "stepsBeforeLastTaken" { checkedBy := checkedBy a.checkedBy }
+  | .run .lastStepTaken => obj% assumedShape "lastStepTaken" { checkedBy := checkedBy a.checkedBy }
+  | .timerLate m ms => obj% assumedShape "timerLate" { machine := m, lateBy := ms, checkedBy := checkedBy a.checkedBy }
+  | .timerUnbounded m => obj% assumedShape "timerUnbounded" { machine := m, checkedBy := checkedBy a.checkedBy }
+  | .invariantTaken m r =>
+    obj% assumedShape "invariantTaken" { machine := m, rule := r, checkedBy := checkedBy a.checkedBy }
+  | .inputsOneAtATime => obj% assumedShape "inputsOneAtATime" { checkedBy := checkedBy a.checkedBy }
+  | .timeOnClockLines => obj% assumedShape "timeOnClockLines" { checkedBy := checkedBy a.checkedBy }
+  | .stateDurable => obj% assumedShape "stateDurable" { checkedBy := checkedBy a.checkedBy }
+
+/-- What a verdict assumes, each once, sorted by `Assumed.key`. -/
+def assumes (as : List Assumed) : FieldEl n 2 k (.list assumedShape) :=
+  let _ : ∀ {α β : Type} [Ord α] [Ord β], Ord (α × β) := lexOrd
+  ((as.mergeSort fun a b => compare a.key b.key != .gt).eraseDups).map assumed
+
+/-- Where a fault was found: a scenario's step, or a trace's line. -/
+inductive FaultAt where
+  | step (service scenario : String) (step : Int)
+  | traceLine (file : String) (line : Int)
+
+def FaultAt.service : FaultAt → Option String
+  | .step s _ _ => some s
+  | .traceLine .. => none
+
+def FaultAt.scenarioName : FaultAt → Option String
+  | .step _ s _ => some s
+  | .traceLine .. => none
+
+def FaultAt.scenarioStep : FaultAt → Option Int
+  | .step _ _ k => some k
+  | .traceLine .. => none
+
+def FaultAt.file : FaultAt → Option String
+  | .traceLine f _ => some f
+  | .step .. => none
+
+def FaultAt.line : FaultAt → Option Int
+  | .traceLine _ l => some l
+  | .step .. => none
+
+def fault (a : FaultAt) : (f : Ir.Fault) → LineOf (.fault f.kind)
+  | .invariant bs => line% (.fault .invariant) { service := a.service, scenario := a.scenarioName,
+      scenarioStep := a.scenarioStep, trace := a.file, line := a.line, rules := invariantRules bs }
+  | .ensures c rs => line% (.fault .ensures) { service := a.service, scenario := a.scenarioName,
+      scenarioStep := a.scenarioStep, trace := a.file, line := a.line, command := c, rules := rulesOf rs }
+  | .cascadeLimit => line% (.fault .cascadeLimit) { service := a.service, scenario := a.scenarioName,
+      scenarioStep := a.scenarioStep, trace := a.file, line := a.line }
+  | .invalidEffect r (.inadmissible (.rules rs)) => line% (.fault .invalidEffect) { service := a.service,
+      scenario := a.scenarioName, scenarioStep := a.scenarioStep, trace := a.file, line := a.line, request := r,
+      cause := ⟨Ir.Inadmissible.Tag.rules.name, by decide⟩, rules := rulesOf rs }
+  | .invalidEffect r (.inadmissible .callers) => line% (.fault .invalidEffect) { service := a.service,
+      scenario := a.scenarioName, scenarioStep := a.scenarioStep, trace := a.file, line := a.line, request := r,
+      cause := ⟨Ir.Inadmissible.Tag.callers.name, by decide⟩ }
+  | .invalidEffect r .unlisted => line% (.fault .invalidEffect) { service := a.service,
+      scenario := a.scenarioName, scenarioStep := a.scenarioStep, trace := a.file, line := a.line, request := r,
+      cause := ⟨Ir.Unaccepted.Tag.unlisted.name, by decide⟩ }
+  | .invalidEffect r .undeclared => line% (.fault .invalidEffect) { service := a.service,
+      scenario := a.scenarioName, scenarioStep := a.scenarioStep, trace := a.file, line := a.line, request := r,
+      cause := ⟨Ir.Unaccepted.Tag.undeclared.name, by decide⟩ }
+
+def badStep (service scenario : String) (step : Int) : Trace.BadStep → LineOf (.test .badStep)
+  | .unlisted what name => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
+      cause := ⟨Trace.BadStep.Tag.unlisted.name, by decide⟩, what := ⟨what.ctorName, by cases what <;> decide⟩, handle := name }
+  | .otherType what name => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
+      cause := ⟨Trace.BadStep.Tag.otherType.name, by decide⟩, what := ⟨what.ctorName, by cases what <;> decide⟩, handle := name }
+  | .pendingMatches name count => line% (.test .badStep) { service := service, scenario := scenario,
+      scenarioStep := step, cause := ⟨Trace.BadStep.Tag.pendingMatches.name, by decide⟩, handle := name,
+      count := (count : Int) }
+  | .negativeWait ms => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
+      cause := ⟨Trace.BadStep.Tag.negativeWait.name, by decide⟩, ms := ms }
+  | .refused w => match w with
+    | .unmatched => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
+        cause := ⟨Ir.NotEnabled.Tag.unmatched.name, by decide⟩ }
+    | .answerBreaks => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
+        cause := ⟨Ir.NotEnabled.Tag.answerBreaks.name, by decide⟩ }
+    | .clockBackwards => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
+        cause := ⟨Ir.NotEnabled.Tag.clockBackwards.name, by decide⟩ }
+    | .timerNotDue => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
+        cause := ⟨Ir.NotEnabled.Tag.timerNotDue.name, by decide⟩ }
+    | .timerLate => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
+        cause := ⟨Ir.NotEnabled.Tag.timerLate.name, by decide⟩ }
+  | .unshownId => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
+      cause := ⟨Trace.BadStep.Tag.unshownId.name, by decide⟩ }
+
+def testPassed (service scenario : String) : LineOf (.test .passed) :=
+  line% (.test .passed) { service := service, scenario := scenario }
+
+def testWritten (service scenario snapshot : String) : LineOf (.test .written) :=
+  line% (.test .written) { service := service, scenario := scenario, snapshot := snapshot }
+
+/-- Where the run's trace and the snapshot first differ: line `line`, each side's line there if it has one. -/
+def testChanged (service scenario snapshot : String) (line : Int) (expected actual : Option String) :
+    LineOf (.test .changed) :=
+  line% (.test .changed) { service := service, scenario := scenario, snapshot := snapshot, line := line,
+    expected := expected.toList, actual := actual.toList }
+
+def verifyPassed (file : String) : LineOf .verifyPassed :=
+  line% .verifyPassed { trace := file, assumes := assumes verifyAssumes }
+
+def differsWindow (file : String) (line : Int) (expected actual : List Trace.Wire) : LineOf .verifyDiffers :=
+  line% .verifyDiffers { trace := file, line := line, cause := ⟨windowTag, by decide⟩,
+    expected := expected.map (·.print), actual := actual.map (·.print), assumes := assumes verifyAssumes }
+
+def differsRefused (file : String) (line : Int) : Ir.NotEnabled → LineOf .verifyDiffers
+    | .unmatched => line% .verifyDiffers { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.unmatched.name, by decide⟩,
+        assumes := assumes verifyAssumes }
+    | .answerBreaks => line% .verifyDiffers { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.answerBreaks.name, by decide⟩,
+        assumes := assumes verifyAssumes }
+    | .clockBackwards => line% .verifyDiffers { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.clockBackwards.name, by decide⟩,
+        assumes := assumes verifyAssumes }
+    | .timerNotDue => line% .verifyDiffers { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerNotDue.name, by decide⟩,
+        assumes := assumes verifyAssumes }
+    | .timerLate => line% .verifyDiffers { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerLate.name, by decide⟩,
+        assumes := assumes verifyAssumes }
+
+def tryLimit (file : String) (line : Int) (model : String) (tries : Int) : LineOf (.undecided .tryLimit) :=
+  line% (.undecided .tryLimit) { trace := file, line := line, scope := obj% scopeShape { model := model, tries := tries } }
+
+def unread (file : String) (line : Int) : Trace.Unread → LineOf .traceInvalid
+  | .unlisted what name => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨Trace.Unread.Tag.unlisted.name, by decide⟩, what := ⟨what.ctorName, by cases what <;> decide⟩,
+      handle := name }
+  | .notType part name => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨Trace.Unread.Tag.notType.name, by decide⟩, part := ⟨part.ctorName, by cases part <;> decide⟩,
+      handle := name }
+  | .wideString str => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨Trace.Unread.Tag.wideString.name, by decide⟩, string := str }
+  | .unshownId name => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨Trace.Unread.Tag.unshownId.name, by decide⟩, fresh := name }
+  | .time t now => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨Trace.Unread.Tag.time.name, by decide⟩, time := t, now := now }
+  | .outLine => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨Trace.Unread.Tag.outLine.name, by decide⟩ }
+
+def traceFileError (file : String) (line : Int) : TraceFileError → LineOf .traceInvalid
+  | .notTraceLine .notObject => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨Trace.LineError.Tag.notObject.name, by decide⟩ }
+  | .notTraceLine (.missingKey k) => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨Trace.LineError.Tag.missingKey.name, by decide⟩, key := k }
+  | .notTraceLine (.extraKey k) => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨Trace.LineError.Tag.extraKey.name, by decide⟩, key := k }
+  | .notTraceLine (.keyType k t) => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨Trace.LineError.Tag.keyType.name, by decide⟩, key := k, jsonType := t }
+  | .notTraceLine (.unknownTag k v) => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨Trace.LineError.Tag.unknownTag.name, by decide⟩, key := k, held := v }
+  | .otherFormat f => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨TraceFileError.Tag.otherFormat.name, by decide⟩, format := f, reads := (Trace.formatVersion : Int) }
+  | .unknownService name => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨TraceFileError.Tag.unknownService.name, by decide⟩, service := name }
+  | .notJson m => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨TraceFileError.Tag.notJson.name, by decide⟩, message := m }
+  | .empty => line% .traceInvalid { trace := file, line := line, cause := ⟨TraceFileError.Tag.empty.name, by decide⟩ }
+  | .noHeader => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨TraceFileError.Tag.noHeader.name, by decide⟩ }
+  | .headerOnly => line% .traceInvalid { trace := file, line := line,
+      cause := ⟨TraceFileError.Tag.headerOnly.name, by decide⟩ }
 
 end Tazuna.LineOf

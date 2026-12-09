@@ -11,7 +11,7 @@ def Bind.over (b : Bind) (β : Binding) : Binding := ⟨b.ids.over β.ids, b.wir
 abbrev Bind.name (b : Bind) (β : Binding) : Key → Name := (b.over β).name
 
 inductive Unread where
-  | unlisted (what : HandleKind) (name : String)
+  | unlisted (what : LineHandle) (name : String)
   | notType (part : LinePart) (name : String)
   | wideString (s : String)
   | unshownId (name : String)

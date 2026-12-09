@@ -27,26 +27,17 @@ def verify (root dir : String) (model? : Option String) (checked : CheckedRoot) 
   if files.isEmpty then
     return ← emit (LineOf.usage .arguments s!"{dir} holds no .jsonl file, so verify has no trace to compare")
   for file in files do
-    let at_ := (.trace, Wire.str (linePath file))
+    let at_ := linePath file
     let text ← IO.FS.readFile file
     match readTrace c.spec text with
-    | .error (n, e) =>
-      printLine .traceInvalid ([at_, (.line, Wire.num n)] ++ e.fields)
+    | .error (n, e) => emit (LineOf.traceFileError at_ n e)
     | .ok ⟨v, lines⟩ =>
       match replayAt v cm.model.tries.toNat lines with
-      | .passed => printLine .verifyPassed [at_, assumesField verifyAssumes]
-      | .differs n expected actual =>
-        let texts (ws : List Wire) := Wire.arr (ws.map (Wire.str ·.print))
-        printLine .verifyDiffers [at_, (.line, Wire.num n), (.cause, Wire.str windowTag), (.expected, texts expected),
-          (.actual, texts actual), assumesField verifyAssumes]
-      | .refused n w =>
-        printLine .verifyDiffers ([at_, (.line, Wire.num n)] ++ w.fields ++ [assumesField verifyAssumes])
-      | .invalid n w =>
-        printLine .traceInvalid ([at_, (.line, Wire.num n)] ++ w.fields)
-      | .fault n f =>
-        printLine (.fault f.kind) ([at_, (.line, Wire.num n)] ++ f.fields)
-      | .tryLimit n =>
-        printLine (.undecided .tryLimit) [at_, (.line, Wire.num n),
-          (.scope, LineField.object [(.model, Wire.str name), (.tries, Wire.num cm.model.tries)])]
+      | .passed => emit (LineOf.verifyPassed at_)
+      | .differs n expected actual => emit (LineOf.differsWindow at_ n expected actual)
+      | .refused n w => emit (LineOf.differsRefused at_ n w)
+      | .invalid n w => emit (LineOf.unread at_ n w)
+      | .fault n f => emit (LineOf.fault (.traceLine at_ n) f)
+      | .tryLimit n => emit (LineOf.tryLimit at_ n name cm.model.tries)
 
 end Tazuna.Cli

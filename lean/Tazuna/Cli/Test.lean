@@ -61,31 +61,24 @@ end Scenario
 
 def testScenario (c : CheckedRoot) (v : ServiceV) (hv : v ∈ c.checked.spec.services)
     (sc : ScenarioV v.records v.event v.caller) (update : Bool) : CliM Unit := do
-  let at_ := [(.service, Wire.str v.name), (.scenario, Wire.str sc.name)]
   match scenarioTrace (c.checked.checked v hv) sc.steps with
-  | .error (.fault k f) =>
-    printLine (.fault f.kind) (at_ ++ [(.scenarioStep, Wire.num k)] ++ f.fields)
-  | .error (.badStep k w) =>
-    printLine (.test .badStep) (at_ ++ [(.scenarioStep, Wire.num k)] ++ w.fields)
+  | .error (.fault k f) => emit (LineOf.fault (.step v.name sc.name k) f)
+  | .error (.badStep k w) => emit (LineOf.badStep v.name sc.name k w)
   | .ok tr =>
     let lines := tr.wires.map Wire.print
     let snapshot := Dir.Tree.snapshots.file [v.name, sc.name ++ ".jsonl"]
     let path := snapshot.path
     if update then
       snapshot.write (String.intercalate "\n" lines ++ "\n")
-      printLine (.test .written) (at_ ++ [(.snapshot, Wire.str (linePath path))])
+      emit (LineOf.testWritten v.name sc.name (linePath path))
       return
-    let texts (l : Option String) : Wire := Wire.arr (l.toList.map Wire.str)
     let expected ← if ← path.pathExists then pure (some (textLines (← IO.FS.readFile path))) else pure none
     let some expected := expected | do
-      printLine (.test .changed) (at_ ++ [(.snapshot, Wire.str (linePath path)), (.line, Wire.num 1),
-        (.expected, texts none), (.actual, texts lines.head?)])
+      emit (LineOf.testChanged v.name sc.name (linePath path) 1 none lines.head?)
     let n := max expected.length lines.length
     match (List.range n).find? fun i => expected[i]? != lines[i]? with
-    | none => printLine (.test .passed) at_
-    | some i =>
-      printLine (.test .changed) (at_ ++ [(.snapshot, Wire.str (linePath path)), (.line, Wire.num ((i + 1 : Nat) : Int)),
-        (.expected, texts expected[i]?), (.actual, texts lines[i]?)])
+    | none => emit (LineOf.testPassed v.name sc.name)
+    | some i => emit (LineOf.testChanged v.name sc.name (linePath path) ((i + 1 : Nat) : Int) expected[i]? lines[i]?)
 
 def test (root : String) (update : Bool) (c : CheckedRoot) : CliM Unit := do
   if c.checked.spec.services.all (·.scenarios.isEmpty) then

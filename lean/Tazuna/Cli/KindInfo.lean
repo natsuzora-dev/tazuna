@@ -321,7 +321,7 @@ def TestKind.info : TestKind → KindInfo Basis
         an input the state does not enable, or carries an id no out line showed (`Trace.BadStep`)" []
       slots := [req .service, req .scenario, req .scenarioStep, narrowed .cause badStepTags,
         ⟨.what, .when [([.cause], named)],
-          some (([.command, .query, .machine, .source] : List Trace.HandleKind).map (·.ctorName))⟩,
+          some Trace.StepHandle.ctorNames⟩,
         onTag .handle [.cause] (named ++ [Trace.BadStep.Tag.pendingMatches.name]),
         onTag .count [.cause] [Trace.BadStep.Tag.pendingMatches.name],
         onTag .ms [.cause] [Trace.BadStep.Tag.negativeWait.name]] }
@@ -767,7 +767,7 @@ def ownInfo : Kind → KindInfo Backing
       basis := .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .line, narrowed .cause traceInvalidTags,
         ⟨.what, .when [([.cause], [Trace.Unread.Tag.unlisted.name])],
-          some (([.machine, .request, .source] : List Trace.HandleKind).map (·.ctorName))⟩,
+          some ([Trace.LineHandle.machine, .request, .source].map (·.ctorName))⟩,
         onTag .part [.cause] [Trace.Unread.Tag.notType.name],
         onTag .handle [.cause] [Trace.Unread.Tag.unlisted.name, Trace.Unread.Tag.notType.name],
         onTag .string [.cause] [Trace.Unread.Tag.wideString.name], onTag .fresh [.cause] [Trace.Unread.Tag.unshownId.name],

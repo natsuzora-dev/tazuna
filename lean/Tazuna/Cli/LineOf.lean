@@ -9,20 +9,29 @@ namespace Tazuna
 
 open Trace (Wire)
 
+/-- The fields before a slot, the nearest first: one entry per slot, keyed by its field, holding its value where the
+field is present. Built by consing, since a chain of appends costs exponential reduction in a type.
+An entry per slot, present or not, keeps the keys known while values are not, so a condition on a tag reduces once the
+tag's value is known. -/
+abbrev Before := List (LineField × Option Wire)
+
+/-- The tag at `path` from an object whose fields so far are `env`, as `tagAt` reads it on the whole object. -/
+def Before.tagAt (env : Before) : List LineField → Option String
+  | [] => none
+  | [f] => (env.lookup f).join.bind Wire.str?
+  | f :: rest => (env.lookup f).join.bind (Tazuna.tagAt · rest)
+
 /-- How a slot is on an object, given the fields before it. -/
 inductive Mode where
   | present | optional | absent
+deriving DecidableEq
 
-/-- Whether the presence holds on the object `j` of a line of `kind`; an optional field's is decided by its value. -/
-def Presence.on (kind : Kind) (j : Wire) : Presence → Bool
-  | .always | .optional _ => true
-  | .when conds => conds.any fun (path, tags) => (tagAt j path).any tags.contains
-  | .forKinds ks => ks.any (·.name == kind.name)
-
-def Slot.mode (kind : Kind) (j : Wire) (s : Slot) : Mode :=
+def Slot.mode (kind : Kind) (env : Before) (s : Slot) : Mode :=
   match s.presence with
   | .optional _ => .optional
-  | p => bif p.on kind j then .present else .absent
+  | .always => .present
+  | .when conds => bif conds.any fun (path, tags) => (env.tagAt path).any tags.contains then .present else .absent
+  | .forKinds ks => bif ks.any (·.name == kind.name) then .present else .absent
 
 /-- The room a slot of the mode leaves for a value of `α`. -/
 def Mode.El : Mode → Type → Type
@@ -30,10 +39,10 @@ def Mode.El : Mode → Type → Type
   | .optional, α => Option α
   | .absent, _ => PUnit
 
-def Mode.render {α : Type} (key : String) (r : α → Wire) : (m : Mode) → m.El α → List (String × Wire)
-  | .present, x => [(key, r x)]
-  | .optional, x => (x.map fun x => (key, r x)).toList
-  | .absent, _ => []
+def Mode.render {α : Type} (r : α → Wire) : (m : Mode) → m.El α → Option Wire
+  | .present, x => some (r x)
+  | .optional, x => x.map r
+  | .absent, _ => none
 
 /-- The values of the shapes whose fields nest at most so deep, and how each is written. -/
 structure Universe where
@@ -44,32 +53,38 @@ namespace Universe
 
 variable (U : Universe) (kind : Kind)
 
-/-- The room for a slot's value on an object whose fields so far are `kvs`. -/
-def SlotEl (kvs : List (String × Wire)) (s : Slot) : Type :=
-  (s.mode kind (.obj kvs)).El (U.El kind s.narrow (LineField.spec s.field).shape)
+/-- The room for a value of the slot's field, in the mode. -/
+def SlotEl (s : Slot) (m : Mode) : Type := m.El (U.El kind s.narrow (LineField.spec s.field).shape)
 
-def renderSlot (kvs : List (String × Wire)) (s : Slot) (v : U.SlotEl kind kvs s) : List (String × Wire) :=
-  Mode.render s.field.toKey (U.render kind s.narrow _) (s.mode kind (.obj kvs)) v
+def renderSlot (s : Slot) (m : Mode) (v : U.SlotEl kind s m) : LineField × Option Wire :=
+  (s.field, Mode.render (U.render kind s.narrow _) m v)
 
-/-- The values of the slots on an object whose fields so far are `kvs`: each slot's room depends on the ones before. -/
-def SlotsEl : List (String × Wire) → List Slot → Type
+/-- The values of the slots on an object whose fields so far are `env`: each slot's mode, which the fields before it
+decide, and a value in that mode. The mode is a component of its own, which a value names and a proof checks, so the
+fields after it see the mode named and not the computation that decided it. -/
+def SlotsEl : Before → List Slot → Type
   | _, [] => PUnit
-  | kvs, s :: rest => (v : U.SlotEl kind kvs s) × SlotsEl (kvs ++ U.renderSlot kind kvs s v) rest
+  | env, s :: rest =>
+    (m : Mode) × (_ : s.mode kind env = m) ×' (v : U.SlotEl kind s m) × SlotsEl (U.renderSlot kind s m v :: env) rest
 
-/-- The object's fields: those so far, then the slots' in order. -/
-def renderSlots : (kvs : List (String × Wire)) → (slots : List Slot) → U.SlotsEl kind kvs slots → List (String × Wire)
-  | kvs, [], _ => kvs
-  | kvs, s :: rest, ⟨v, vs⟩ => renderSlots (kvs ++ U.renderSlot kind kvs s v) rest vs
+/-- The object's entries, the last first: one per slot, then those so far. -/
+def renderSlots : (env : Before) → (slots : List Slot) → U.SlotsEl kind env slots → Before
+  | env, [], _ => env
+  | env, s :: rest, ⟨m, _, v, vs⟩ => renderSlots (U.renderSlot kind s m v :: env) rest vs
+
+/-- The fields an object's entries give it, in slot order: those present. -/
+def present (env : Before) : List (String × Wire) := env.reverse.filterMap fun (f, v) => v.map (f.toKey, ·)
 
 /-- An arm of a union: its tag names its slots, and a tag of no arm leaves no value. -/
 def ArmEl (arms : List (String × List Slot)) (t : String) : Type :=
   match arms.lookup t with
-  | some slots => U.SlotsEl kind [(LineField.tag.toKey, .str t)] slots
+  | some slots => U.SlotsEl kind [(LineField.tag, some (.str t))] slots
   | none => Empty
 
 def renderArm (arms : List (String × List Slot)) (t : String) (v : U.ArmEl kind arms t) : Wire :=
   match h : arms.lookup t with
-  | some slots => .obj (U.renderSlots kind [(LineField.tag.toKey, .str t)] slots (by unfold ArmEl at v; rw [h] at v; exact v))
+  | some slots => .obj (present (U.renderSlots kind [(LineField.tag, some (.str t))] slots
+      (by unfold ArmEl at v; rw [h] at v; exact v)))
   | none => by unfold ArmEl at v; rw [h] at v; exact nomatch v
 
 /-- The values one level deeper: a field's own shape is `U`'s. -/
@@ -88,7 +103,7 @@ def stepRender (narrow : Option (List String)) : (s : Shape) → U.StepEl kind n
   | .wire, v | .schema, v => v
   | .enum _, v => .str v.1
   | .list s, vs => .arr (vs.map (stepRender none s))
-  | .obj slots, v => .obj (U.renderSlots kind [] slots v)
+  | .obj slots, v => .obj (present (U.renderSlots kind [] slots v))
   | .union arms, ⟨t, v⟩ => U.renderArm kind arms t v
 
 end Universe
@@ -108,6 +123,66 @@ def LineOf (kind : Kind) : Type := (Universe.upTo LineOf.depth).SlotsEl kind [] 
 
 /-- The line's fields, keyed, in its slots' order. -/
 def LineOf.fields {kind : Kind} (v : LineOf kind) : List (String × Wire) :=
-  (Universe.upTo LineOf.depth).renderSlots kind [] kind.info.slots v
+  Universe.present ((Universe.upTo LineOf.depth).renderSlots kind [] kind.info.slots v)
+
+/-- A field's value on an object nested `n + d` deep, for a renderer that serves every depth with room for its shape. -/
+abbrev FieldEl (n d : Nat) (kind : Kind) (s : Shape) : Type := (Universe.upTo (n + d)).El kind none s
+
+/-! `line%` and `obj%` name a line's or an object's fields, so an emitter does not count positions. -/
+
+/-- The slots of an object shape, or of a union's arm by its tag; none for another shape. -/
+def Shape.slotsAt (s : Shape) (tag : Option String) : List Slot :=
+  match s, tag with
+  | .obj slots, none => slots
+  | .union arms, some t => (arms.lookup t).toList.flatten
+  | _, _ => []
+
+open Lean Elab Term Meta in
+/-- The value of `slots` (a term of type `List Slot`) with the fields `args` names, in slot order: an optional slot
+left out is `none`; each slot names its mode, which `rfl` checks against the fields before it, so a field given where
+the slots leave it out, or left out where they give it, does not type. -/
+def elabSlotsTerm (slots : Term) (args : Array Syntax) : TermElabM Term := do
+  let e ← instantiateMVars (← elabTermEnsuringType slots (mkApp (mkConst ``List [.zero]) (mkConst ``Tazuna.Slot)))
+  let keys ← (← elems 64 e).mapM fun s => do
+    let f ← whnf (mkApp (mkConst ``Tazuna.Slot.field) s)
+    let p ← whnf (mkApp (mkConst ``Tazuna.Slot.presence) s)
+    let some name := f.constName? | throwError "a slot's field does not reduce to a constructor: {f}"
+    pure (name.getString!, p.isAppOf ``Tazuna.Presence.optional)
+  let given ← args.mapM fun a => do
+    let n : Ident := ⟨a[0]⟩
+    pure (n.getId.eraseMacroScopes.toString (escape := false), n, (⟨a[2]⟩ : Term))
+  for (k, n, _) in given do
+    unless keys.any (·.1 == k) do throwErrorAt n "no slot is named {k}; the slots are {keys.map (·.1)}"
+  let parts : List (Term × Term) ← keys.mapM fun (k, opt) => match given.find? (·.1 == k), opt with
+    | some (_, _, v), true => return (← `(Mode.optional), v)
+    | some (_, _, v), false => return (← `(Mode.present), v)
+    | none, true => return (← `(Mode.optional), ← `(none))
+    | none, false => return (← `(Mode.absent), ← `(PUnit.unit))
+  parts.foldrM (fun (m, v) acc => `(⟨$m, rfl, $v, $acc⟩)) (← `(PUnit.unit))
+where
+  /-- The elements of a list term, reduced to its constructors. -/
+  elems : Nat → Expr → MetaM (List Expr)
+    | 0, _ => throwError "the slots are longer than elabSlotsTerm reads"
+    | fuel + 1, e => do
+      let e ← whnf e
+      if e.isAppOfArity ``List.cons 3 then return e.appFn!.appArg! :: (← elems fuel e.appArg!)
+      else if e.isAppOfArity ``List.nil 1 then return []
+      else throwError "the slots do not reduce to a list: {e}"
+
+syntax lineFieldArg := ident " := " term
+
+open Lean Elab Term in
+/-- A line of the kind by field name; see `elabSlotsTerm`. -/
+elab "line% " kind:term:max " {" args:sepBy(lineFieldArg, ", ") "}" : term => do
+  let stx ← elabSlotsTerm (← `(Kind.info $kind |>.slots)) (args.getElems.map (·.raw))
+  elabTerm (← `(($stx : LineOf $kind))) none
+
+open Lean Elab Term in
+/-- An object of the shape, or with a tag, an arm of the union shape, by field name, as `line%` names a line's. -/
+elab "obj% " shape:term:max tag:(str)? " {" args:sepBy(lineFieldArg, ", ") "}" : term <= expected => do
+  let fields := args.getElems.map (·.raw)
+  match tag with
+  | some t => elabTerm (← `(⟨$t, $(← elabSlotsTerm (← `(Shape.slotsAt $shape (some $t))) fields)⟩)) expected
+  | none => elabTerm (← elabSlotsTerm (← `(Shape.slotsAt $shape none)) fields) expected
 
 end Tazuna

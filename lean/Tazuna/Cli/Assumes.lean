@@ -23,6 +23,7 @@ inductive Assumed where
   | inputsOneAtATime
   | timeOnClockLines
   | stateDurable
+deriving DecidableEq
 
 def Assumed.checkedBy : Assumed → CheckedBy
   | .run .idsShownBeforeUse | .timerLate .. | .timerUnbounded _ => .verify
