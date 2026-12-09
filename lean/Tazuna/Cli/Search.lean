@@ -246,7 +246,7 @@ inductive Searched {c : CheckedSpec} (s : CheckedService c) where
     (r : SearchResult s cube (fun _ => false) (Built (reachTrace s.v g (c.checked s.v s.mem))))
   | brk (g : FaultTarget) (asks : KindAnswers s.L c.P s.v s.senv s.coded) {cube : CubeFn s.L s.v s.senv.nT}
     {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L c.P s.v s.senv g) (hd : dead = breakDead g asks)
-    (r : SearchResult s cube dead (Built (breakTrace s.v g (c.checked s.v s.mem))))
+    (r : SearchResult s cube dead (Built (breakTrace (c.checked s.v s.mem) g)))
 
 /-- A target's search line, with what it rests on and the trace of a run it found. -/
 structure SearchLine where
@@ -353,7 +353,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
             | .ok asks =>
               let res ← searchDepths solver sv (Target.fault g).key ds (breakCube L c.P v sv.senv g)
                 (fun _ _ ps hj hd => breakCube_encodes ps.2 hj hd) (breakDead g asks)
-                (Built.of (breakTrace v g (c.checked v sv.mem)))
+                (Built.of (breakTrace (c.checked v sv.mem) g))
               pure (res.map fun res => searched ⟨.fault g, o⟩ p e (.brk g asks rfl rfl res))
         | ⟨⟨.response _, _⟩, .toSearch _ h _⟩, _ => absurd rfl ((Target.route_search h).1 _)
         | ⟨⟨.pair .., _⟩, .toSearch _ h _⟩, _ => absurd rfl ((Target.route_search h).2 _ _)

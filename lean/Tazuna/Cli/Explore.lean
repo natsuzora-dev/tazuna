@@ -1,56 +1,67 @@
 import Tazuna.Cli.Prove
 import Tazuna.Cli.Target
-import Tazuna.Explore.Sound
+import Tazuna.Explore.Witness
 
 namespace Tazuna.Cli
 
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
 
 section
-variable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+variable {P : List AnySite} {v : ServiceV}
 
-def responseTrace (chk : Ir.Checked P v) (resp : ResponseV v.records v.event) (xs : List (Input v)) :
-    Except String TraceFile :=
-  if ResponseV.violatedBy resp (State.init v) xs then foundTrace chk xs
-  else .error "does not violate the response"
+/-- A run explore met a target by, whose steps all take place and whose inputs name only ids an earlier line of its
+trace wrote, so its trace is written without a check; `Claim` holds of it. -/
+structure Witness (v : ServiceV) (Claim : List (Input v) → Prop) where
+  run : List (Input v)
+  taken : TakenRun (State.init v) run
+  known : knownRun [] (State.init v) run = true
+  claim : Claim run
 
-theorem response_trace {chk : Ir.Checked P v} (hv : v.Equivariant) {resp : ResponseV v.records v.event}
-    {xs : List (Input v)} {tr : TraceFile} (h : responseTrace chk resp xs = .ok tr) :
-    Reads v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ resp.Violated ((run v (State.init v) xs).2.map Result.moment) := by
-  unfold responseTrace at h
-  split at h
-  · rename_i hvi
-    exact ⟨foundTrace_reads hv h, (resp.violated_iff _).1 hvi⟩
-  · cases h
+def Witness.trace {Claim : List (Input v) → Prop} (chk : Ir.Checked P v) (m : Witness v Claim) : TraceFile :=
+  traceOf chk m.run m.taken
 
-def _root_.Tazuna.Ir.Outcome.isAccepted : Outcome → Bool
-  | .accepted => true
-  | _ => false
+/-- What an explore line that met its target claims of its trace: read with the names its lines show, it replays
+the run, and the claim holds of the run. -/
+theorem Witness.trace_reads {Claim : List (Input v) → Prop} (chk : Ir.Checked P v) (hv : v.Equivariant)
+    (m : Witness v Claim) :
+    Reads v { State.init v with now := origin (m.trace chk).numbered } {} (m.trace chk).numbered ∧ Claim m.run :=
+  ⟨traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ m.taken m.known, m.claim⟩
 
-def pairTrace (chk : Ir.Checked P v) (a b : InputKind) (ys : List (Input v)) (x y : Input v) :
-    Except String TraceFile := do
-  let tr ← foundTrace chk (ys ++ [x, y])
-  let s := (run v (State.init v) ys).1
-  let r := step v s x
-  if TakenRun (State.init v) (ys ++ [x, y]) ∧ inputKind v s x = some a ∧ r.outcome.isAccepted = true ∧
-      inputKind v r.state y = some b then .ok tr
-  else .error "does not take the pair's kinds in a row"
+/-- The run's last step shows a class the target aims at. -/
+def Reaches (v : ServiceV) (g : BehaviorTarget) (xs : List (Input v)) : Prop :=
+  ∃ ys x, xs = ys ++ [x] ∧ Smt.Hits v g x (step v (run v (State.init v) ys).1 x)
 
-theorem pair_trace {chk : Ir.Checked P v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
-    {x y : Input v} {tr : TraceFile} (h : pairTrace chk a b ys x y = .ok tr) :
-    Reads v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun (State.init v) (ys ++ [x, y]) ∧
-      inputKind v (run v (State.init v) ys).1 x = some a ∧
-      (step v (run v (State.init v) ys).1 x).outcome.isAccepted = true ∧
-      inputKind v (step v (run v (State.init v) ys).1 x).state y = some b := by
-  simp only [pairTrace, bind, Except.bind] at h
-  split at h
-  · cases h
-  · rename_i tr' htr
-    split at h
-    · rename_i hp
-      cases h
-      exact ⟨foundTrace_reads hv htr, hp⟩
-    · cases h
+/-- The run violates the response. -/
+def Violates (resp : ResponseV v.records v.event) (xs : List (Input v)) : Prop :=
+  resp.Violated ((run v (State.init v) xs).2.map Result.moment)
+
+/-- The run's last two steps take an input of the first kind, which the service accepts, and then one of the second. -/
+def TakesPair (v : ServiceV) (a b : InputKind) (xs : List (Input v)) : Prop :=
+  ∃ ys x y, xs = ys ++ [x, y] ∧ inputKind v (run v (State.init v) ys).1 x = some a ∧
+    (step v (run v (State.init v) ys).1 x).outcome = .accepted ∧
+    inputKind v (step v (run v (State.init v) ys).1 x).state y = some b
+
+/-- A run explore broke a fault target by: the steps of `ys` take place, `x`'s step faults by `f`, a fault the target
+covers, and every input names only ids an earlier line wrote. -/
+structure Broken (v : ServiceV) (g : FaultTarget) where
+  ys : List (Input v)
+  x : Input v
+  f : Fault
+  taken : TakenRun (State.init v) ys
+  known : knownRun [] (State.init v) (ys ++ [x]) = true
+  faults : (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f)
+  covers : g.covers f = true
+
+def Broken.trace {g : FaultTarget} (chk : Ir.Checked P v) (m : Broken v g) : TraceFile :=
+  faultTrace chk m.ys m.x m.taken m.faults
+
+/-- What an explore line that broke a fault target claims of its trace: read with the names its lines show, each line
+before the last takes place and the last faults by a fault the target covers. -/
+theorem Broken.trace_reads {g : FaultTarget} (chk : Ir.Checked P v) (hv : v.Equivariant) (m : Broken v g) :
+    TakenRun (State.init v) m.ys ∧ (step v (run v (State.init v) m.ys).1 m.x).outcome = .halted (.fault m.f) ∧
+      g.covers m.f = true ∧
+      FaultReads v m.f { State.init v with now := origin (m.trace chk).numbered } {} (m.trace chk).numbered :=
+  ⟨m.taken, m.faults, m.covers, faultTrace_reads chk hv m.known⟩
 
 end
 
@@ -162,6 +173,57 @@ theorem pairUnreached_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : I
   rw [h] at this
   cases this
 
+/-- The run of a hit explore met a behavior target by. -/
+def reached {g : BehaviorTarget} (h : Hit v) (c : BehaviorTarget) (hm : (c, h) ∈ e.found.classes) (hg : g = c) :
+    Witness v (Reaches v g) where
+  run := h.run
+  taken := by
+    obtain ⟨n, hw, -, hc⟩ := bfs_classes e.depth e.cap _ (e.eq ▸ hm)
+    exact hw.taken_snoc (classes_taken hc)
+  known := by
+    obtain ⟨n, hw, hx, -⟩ := bfs_classes e.depth e.cap _ (e.eq ▸ hm)
+    exact hw.known_snoc hx
+  claim := by
+    obtain ⟨n, hw, -, hc⟩ := bfs_classes e.depth e.cap _ (e.eq ▸ hm)
+    exact ⟨h.path.reverse, h.input, rfl, c, by rw [← hw.state]; exact hc, hg⟩
+
+/-- The run of a hit explore broke a fault target by. -/
+def broken {g : FaultTarget} (h : Hit v) (f : Fault) (hm : (f, h) ∈ e.found.faults) (hc : g.covers f = true) :
+    Broken v g where
+  ys := h.path.reverse
+  x := h.input
+  f := f
+  taken := by
+    obtain ⟨n, hw, -, -⟩ := bfs_faults e.depth e.cap _ (e.eq ▸ hm)
+    exact hw.taken
+  known := by
+    obtain ⟨n, hw, hx, -⟩ := bfs_faults e.depth e.cap _ (e.eq ▸ hm)
+    exact hw.known_snoc hx
+  faults := by
+    obtain ⟨n, hw, -, hf⟩ := bfs_faults e.depth e.cap _ (e.eq ▸ hm)
+    rw [← hw.state]; exact hf
+  covers := hc
+
+/-- The run of a hit explore broke a response by. -/
+def violated {j : Nat} {resp : ResponseV v.records v.event} (hr : v.responses[j]? = some resp) (h : Hit v)
+    (hm : (j, h) ∈ e.found.responses) : Witness v (Violates resp) where
+  run := h.run
+  taken := by
+    obtain ⟨n, hw, -, hj⟩ := bfs_responses e.depth e.cap _ (e.eq ▸ hm)
+    exact hw.taken_snoc (hw.broken hr hj).2
+  known := by
+    obtain ⟨n, hw, hx, -⟩ := bfs_responses e.depth e.cap _ (e.eq ▸ hm)
+    exact hw.known_snoc hx
+  claim := by
+    obtain ⟨n, hw, -, hj⟩ := bfs_responses e.depth e.cap _ (e.eq ▸ hm)
+    exact (hw.broken hr hj).1
+
+/-- The run of a pair explore found. -/
+def pairReached (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat} {path : List (Input v)}
+    {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) : Witness v (TakesPair v a b) :=
+  let r := Found.pairRun e.w e.sc a b path x (bfs_pairs chk hv e.init (e.eq ▸ hm))
+  ⟨r.ys ++ [r.x, r.y], r.taken, r.known, r.ys, r.x, r.y, rfl, r.first, r.accepted, r.second⟩
+
 end
 
 end BfsRun
@@ -199,17 +261,16 @@ def writeTrace (dir file : String) (tr : TraceFile) : IO Unit :=
 def unwriteTrace (dir file : String) : IO Unit :=
   ((Dir.Tree.testInputs dir).at file).remove
 
-/-- explore's line on a target: met with the trace builder's answer its trace theorem reads, unmet with the facts its
-theorem turns into a claim about every run explore covered, or inconclusive with neither. -/
-inductive TargetLine {β α : Type} (build : β → Except String α) (Unmet : Prop) where
-  | met (b : Built build) (steps : Nat)
+/-- explore's line on a target: met with the run its trace theorem reads, unmet with the facts its theorem turns into a
+claim about every run explore covered, or inconclusive with neither. -/
+inductive TargetLine (Met : Type) (Unmet : Prop) where
+  | met (m : Met) (steps : Nat)
   | unmet (h : Unmet)
   | inconclusive
 
 /-- The unmet line from the absence its theorem reads, where explore judges the service: else inconclusive, since a run
 explore never tried may reach or break the target. -/
-def TargetLine.unmetOr {v : ServiceV} {β α : Type} {build : β → Except String α} {A : Prop} (e : BfsRun v) (a : A) :
-    TargetLine build A :=
+def TargetLine.unmetOr {v : ServiceV} {Met : Type} {A : Prop} (e : BfsRun v) (a : A) : TargetLine Met A :=
   if judgesUnmet e.sc v then .unmet a else .inconclusive
 
 /-- A target's line as explore prints it: a met one's trace, inputs and, for a fault target, the fault its run ends in;
@@ -218,15 +279,12 @@ inductive Row (t : Target) where
   | met (trace : TraceFile) (steps : Nat) (fault : t.MetFault)
   | unmet (verdict : LineOf.ExploreUnmet) (assumes : List Assumed)
 
-def TargetLine.row {β α : Type} {build : β → Except String α} {U : Prop} {t : Target} (l : TargetLine build U)
-    (unmet : LineOf.ExploreUnmet) (trace : α → TraceFile) (fault : α → t.MetFault) (firing : List Assumed) : Row t :=
+def TargetLine.row {Met : Type} {U : Prop} {t : Target} (l : TargetLine Met U) (unmet : LineOf.ExploreUnmet)
+    (trace : Met → TraceFile) (fault : Met → t.MetFault) (firing : List Assumed) : Row t :=
   match l with
-  | .met b steps => .met (trace b.out) steps (fault b.out)
+  | .met m steps => .met (trace m) steps (fault m)
   | .unmet _ => .unmet unmet (exploreAssumes firing unmet.kind)
   | .inconclusive => .unmet .inconclusive []
-
-def foundRun {α : Type} (pre : String) (r : Except String α) : Except String α :=
-  r.mapError (s!"{pre}the run explore found {·}")
 
 /-- Every fault explore meets breaks only targets prove gave the service: a step's fault breaks only targets of
 `faultTargetsOf` (`faultTargets_cover_checked`), and prove gives each of those a target. Which of them gets a line
@@ -235,9 +293,9 @@ theorem explored_faults_targeted {c : CheckedSpec} (p : Proven c) {sr : ServiceR
     (e : BfsRun sr.sv.v) : ∀ q ∈ e.found.faults, ∀ a ∈ q.1.atoms, ∃ t ∈ sr.targets, t.target = .fault a := by
   intro q hq a ha
   rw [e.eq] at hq
-  obtain ⟨s, x, hf⟩ := bfs_faults _ _ q hq
+  obtain ⟨n, -, -, hf⟩ := bfs_faults _ _ q hq
   exact p.faults sr hsr a (faultTargets_cover_checked (c.checked _ sr.sv.mem) sr.sv.mem
-    (rootFuns_named sr.sv.mem) s x _ hf a ha)
+    (rootFuns_named sr.sv.mem) n.state _ _ hf a ha)
 
 def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
   let cm := r.cm
@@ -273,40 +331,35 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
       let aim := Aimed.aim ⟨t, objects⟩ (targetKey v.name t)
       have haim : aim.target = t := Aimed.aim_target ..
       let file := traceFile v.name t
-      let pre := s!"service {v.name}, {t.key}: "
-      let row? : Except String (Row t) := match t, objects with
-        | .behavior g, _ => do
-          let l : TargetLine (reachTrace v g chk) (∀ hit, (g, hit) ∉ e.found.classes) ←
+      let row : Row t := match t, objects with
+        | .behavior g, _ =>
+          let l : TargetLine (Witness v (Reaches v g)) (∀ hit, (g, hit) ∉ e.found.classes) :=
             match hm : e.found.classes.find? (g == ·.1) with
-            | some (_, h) => do pure (.met (← foundRun pre (Built.of (reachTrace v g chk) h.run)) h.depth)
-            | none => pure (.unmetOr e fun hit hh => by simpa using List.find?_eq_none.1 hm _ hh)
-          pure (l.row .unreached id (fun _ => ()) v.timerAssumptions)
-        | .fault g, _ => do
-          let l : TargetLine (breakTrace v g chk) (∀ p ∈ e.found.faults, g.covers p.1 = false) ←
+            | some (c, h) => .met (e.reached h c (List.mem_of_find?_eq_some hm) (by simpa using List.find?_some hm))
+                h.depth
+            | none => .unmetOr e fun hit hh => by simpa using List.find?_eq_none.1 hm _ hh
+          l.row .unreached (·.trace chk) (fun _ => ()) v.timerAssumptions
+        | .fault g, _ =>
+          let l : TargetLine (Broken v g) (∀ p ∈ e.found.faults, g.covers p.1 = false) :=
             match hm : e.found.faults.find? (g.covers ·.1) with
-            | some (_, h) => do pure (.met (← foundRun pre (Built.of (breakTrace v g chk) h.run)) h.depth)
-            | none => pure (.unmetOr e fun p hp => by simpa using List.find?_eq_none.1 hm p hp)
-          pure (l.row .notViolated (·.1) (·.2) v.timerAssumptions)
-        | .response _, ⟨j, _⟩ => do
-          let resp := v.responses[j]
-          let l : TargetLine (responseTrace chk resp) (∀ hit, (j.1, hit) ∉ e.found.responses) ←
+            | some (f, h) => .met (e.broken h f (List.mem_of_find?_eq_some hm) (by simpa using List.find?_some hm)) h.depth
+            | none => .unmetOr e fun p hp => by simpa using List.find?_eq_none.1 hm p hp
+          l.row .notViolated (·.trace chk) (·.f) v.timerAssumptions
+        | .response _, ⟨j, _⟩ =>
+          let l : TargetLine (Witness v (Violates v.responses[j])) (∀ hit, (j.1, hit) ∉ e.found.responses) :=
             match hm : e.found.responses.lookup j.1 with
-            | some h => do pure (.met (← foundRun pre (Built.of (responseTrace chk resp) h.run)) h.depth)
-            | none => pure (.unmetOr e fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh)
-          pure (l.row .notViolated id (fun _ => ()) v.timerAssumptions)
-        | .pair a b, _ => do
-          let build (r : List (Input v) × Input v × Input v) := pairTrace chk a b r.1 r.2.1 r.2.2
-          let l : TargetLine build (e.found.pairs.contains (a, b) = false) ←
+            | some h => .met (e.violated (List.getElem?_eq_getElem j.2) h (by
+                obtain ⟨l₁, l₂, he, -⟩ := List.lookup_eq_some_iff.1 hm
+                rw [he]; simp)) h.depth
+            | none => .unmetOr e fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh
+          l.row .notViolated (·.trace chk) (fun _ => ()) v.timerAssumptions
+        | .pair a b, _ =>
+          let l : TargetLine (Witness v (TakesPair v a b)) (e.found.pairs.contains (a, b) = false) :=
             match hm : e.found.pairs.get? (a, b) with
-            | some (_, path, x) => do
-              let r ← (Found.pairRun sv.L.written tries b path x).mapError (pre ++ ·)
-              pure (.met (← foundRun pre (Built.of build r)) (r.1.length + 2))
-            | none => pure (.unmetOr e (by
-                rw [Std.HashMap.contains_eq_isSome_getElem?, ← Std.HashMap.get?_eq_getElem?, hm]; rfl))
-          pure (l.row .pairUnreached id (fun _ => ()) v.timerAssumptions)
-      let row ← match row? with
-        | .ok r => pure r
-        | .error m => return ← stop m
+            | some (_, _, _) => let m := e.pairReached chk (c.equivariant v sv.mem) hm; .met m m.run.length
+            | none => .unmetOr e (by
+                rw [Std.HashMap.contains_eq_isSome_getElem?, ← Std.HashMap.get?_eq_getElem?, hm]; rfl)
+          l.row .pairUnreached (·.trace chk) (fun _ => ()) v.timerAssumptions
       let ⟨line, printed⟩ : (j : Judged) × LineOf j.verdict.kind := match row with
         | .met _ steps fault =>
           let ⟨k, l⟩ := LineOf.exploreMet aim (linePath (System.FilePath.mk dir / file)) steps (haim ▸ fault)

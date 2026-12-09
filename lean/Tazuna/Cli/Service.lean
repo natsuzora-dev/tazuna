@@ -204,27 +204,50 @@ theorem reach_trace {P : List AnySite} {chk : Checked P v} (hv : v.Equivariant)
 end
 
 section
-variable (v : ServiceV) (g : FaultTarget) {P : List AnySite} (chk : Ir.Checked P v)
+variable {v : ServiceV} {P : List AnySite} (chk : Ir.Checked P v)
 
-/-- The run on `xs` as a trace, where its last step faults by a fault the target covers. Like `foundTrace`, it rests
-on a theorem (`break_trace`), not on replaying the trace: the run that writes the trace binds its names to the ids,
+/-- The run on `ys` and then `x` as a trace, where `x`'s step faults: the lines of `ys`, then `x`'s line. It rests on
+a theorem (`faultTrace_reads`), not on replaying the trace: the run that writes the trace binds its names to the ids,
 which a replay would have to search for. -/
+def faultTrace (ys : List (Input v)) (x : Input v) (hnf : TakenRun (State.init v) ys) {f : Fault}
+    (ho : (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f)) : TraceFile :=
+  let w := runOf chk { state := State.init v } init_inv ys hnf
+  ⟨v.name, w.lines ++ [(w.inLine chk (runOf_inv chk _ _ _ hnf) x fun h => by
+    rw [runOf_state] at h; exact nomatch ho.symm.trans h).line]⟩
+
+theorem faultTrace_reads (hv : v.Equivariant) {ys : List (Input v)} {x : Input v} {hnf : TakenRun (State.init v) ys}
+    {f : Fault} {ho : (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f)}
+    (hkn : knownRun [] (State.init v) (ys ++ [x]) = true) :
+    FaultReads v f { State.init v with now := origin (faultTrace chk ys x hnf ho).numbered } {}
+      (faultTrace chk ys x hnf ho).numbered := by
+  have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
+    ⟨⟨Bind.ok_empty, .nil, .nil, rfl⟩, init_same chk.recordsComparable, init_inv, by simp [State.init], nofun, init_inv⟩
+  have ho' : (step v (runOf chk { state := State.init v } hsim.inv ys hnf).state x).outcome = .halted (.fault f) := by
+    rw [runOf_state]; exact ho
+  obtain ⟨L, hL, -, hreads⟩ := run_faults chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ x ys _ _ [] hsim hkn hnf ho'
+  simp only [List.nil_append] at hL
+  have := hreads 0
+  rw [← hL] at this
+  exact faultReads_origin this
+
+variable (g : FaultTarget)
+
+/-- The run on `xs` as a trace, where its last step faults by a fault the target covers. -/
 def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
   match xs.getLast? with
   | none => .error "is empty"
   | some x =>
     if hnf : TakenRun (State.init v) xs.dropLast then
-      let w := runOf chk { state := State.init v } init_inv xs.dropLast hnf
-      match ho : (step v w.state x).outcome with
+      match ho : (step v (run v (State.init v) xs.dropLast).1 x).outcome with
       | .halted (.fault f) =>
         if !g.covers f then .error s!"faults by {(Halt.fault f).summary}, which the target does not name"
         else if !knownRun [] (State.init v) xs then .error "carries an id no earlier out line showed"
-        else .ok (⟨v.name, w.lines ++ [(w.inLine chk (runOf_inv chk _ _ _ hnf) x (by rw [ho]; nofun)).line]⟩, f)
+        else .ok (faultTrace chk xs.dropLast x hnf ho, f)
       | _ => .error "does not fault at its last step"
     else .error "does not take a step before its last"
 
 theorem break_trace (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile} {f : Fault}
-    (h : breakTrace v g chk xs = .ok (tr, f)) :
+    (h : breakTrace chk g xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun (State.init v) ys ∧
       (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) ∧ g.covers f = true ∧
       FaultReads v f { State.init v with now := origin tr.numbered } {} tr.numbered := by
@@ -235,7 +258,6 @@ theorem break_trace (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile} 
   obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.1 hx
   split at h
   · rename_i hnf
-    dsimp only at h
     split at h
     · rename_i f0 ho
       split at h
@@ -245,21 +267,8 @@ theorem break_trace (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile} 
       rename_i hcov hkn
       simp only [Bool.not_eq_true', Bool.not_eq_false] at hcov hkn
       cases h
-      have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
-        ⟨⟨Bind.ok_empty, .nil, .nil, rfl⟩, init_same chk.recordsComparable, init_inv, by simp [State.init], nofun, init_inv⟩
-      have hnf' : TakenRun (State.init v) ys := by simpa only [List.dropLast_concat] using hnf
-      have ho' : (step v (runOf chk { state := State.init v } hsim.inv ys hnf').state x).outcome =
-          .halted (.fault f) := by
-        simp only [List.dropLast_concat] at ho
-        exact ho
-      obtain ⟨L, hL, -, hreads⟩ :=
-        run_faults chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ x ys _ _ [] hsim hkn hnf' ho'
-      refine ⟨ys, x, rfl, hnf', by rw [runOf_state] at ho'; exact ho', hcov, ?_⟩
-      simp only [List.nil_append] at hL
-      simp only [List.dropLast_concat]
-      have := hreads 0
-      rw [← hL] at this
-      exact faultReads_origin this
+      refine ⟨(ys ++ [x]).dropLast, x, by simp, hnf, ho, hcov, faultTrace_reads chk hv ?_⟩
+      simpa only [List.dropLast_concat] using hkn
     · cases h
   · cases h
 

@@ -476,19 +476,6 @@ structure Found (v : ServiceV) where
 
 def Hit.run (h : Hit v) : List (Input v) := h.path.reverse ++ [h.input]
 
-def Found.pairRun (w : Written) (sc : Tries) (b : InputKind) (path : List (Input v)) (x : Input v) :
-    Except String (List (Input v) × Input v × Input v) := do
-  let ys := path.reverse
-  let some m := (ys ++ [x]).foldlM (fun n z => (move w n z).next) (Node.init v)
-    | throw "the run explore found faults or leaves a written bound"
-  let moves := (inputsOf sc m).filter fun y => inputKind v m.state y == some b &&
-    (move w m y).result.outcome.taken
-  let changes (y : Input v) : Bool := match (move w m y).next with
-    | some n' => n'.key != m.key
-    | none => true
-  let some y := (moves.find? changes).or moves.head? | throw "explore found no second step"
-  pure (ys, x, y)
-
 abbrev Hits (κ : Type) (v : ServiceV) := Array (κ × Hit v)
 
 def Hits.has {κ : Type} [BEq κ] (hs : Hits κ v) (c : κ) : Bool := hs.any (·.1 == c)
