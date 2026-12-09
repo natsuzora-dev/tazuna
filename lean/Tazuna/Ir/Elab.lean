@@ -332,18 +332,12 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T sc) : Typed.Expr (Resolved G) Sur
       match rt, x with
       | .adt i targs vs, ⟨re, hre⟩ =>
         have hadt := Ty.within_adt.1 hre.1
-        let d := T[i]'hadt.1
-        match hacc : d.accessor label with
-        | none => fail pos s!"{d.name} has no field labelled {label} shared by every variant"
-        | some (k, ft) =>
+        let some ⟨k, ft, hk⟩ := Ty.sharedField vs label
+          | fail pos s!"{(T[i]'hadt.1).name} has no field labelled {label} shared by every variant"
         have hft : ft.within T.length = true := by
-          obtain ⟨v, hv, f, hf, rfl⟩ := TypeDecl.accessor_mem hacc
-          exact (cx.table d (List.getElem_mem _) v hv f hf).1
-        let ft := ft.inst targs
-        have hft' : ft.within T.length = true := Ty.within_inst hadt.2.1 _ hft
-        let some ⟨hk⟩ := Ty.fieldAt k ft vs
-          | fail pos s!"internal: field {label} of {showTy T (.adt i targs vs) hre.1}"
-        pure ⟨ft, .field label k hk re, hft', hre⟩
+          obtain ⟨v, hv⟩ := List.exists_mem_of_ne_nil vs hk.down.2
+          exact hadt.2.2 v hv ft (List.mem_of_getElem? (hk.down.1 v hv))
+        pure ⟨ft, .field label k hk.down.1 re, hft, hre⟩
       | rt, x => fail pos s!"field {label} of {showTy T rt x.2.1}"
     | .index tuple k => do
       let ⟨tt, x⟩ ← elabExpr sc hsc tuple

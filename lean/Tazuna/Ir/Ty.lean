@@ -232,6 +232,19 @@ def fieldAt (k : Nat) (ft : Ty) : (vs : List (Alt Ty)) → Option (PLift (∀ a 
         | tail _ hm => exact p gs hm⟩
     | _, _ => none
 
+/-- The field labelled `label` at one place `k` in every variant of `vs`, with the type it has in all of them. -/
+def sharedField (vs : List (Alt Ty)) (label : String) :
+    Option ((k : Nat) × (ft : Ty) × PLift ((∀ a ∈ vs, a.tys[k]? = some ft) ∧ vs ≠ [])) :=
+  match hv : vs.head? with
+  | none => none
+  | some v => do
+    let k ← v.fields.findIdx? (·.label == some label)
+    let f ← v.fields[k]?
+    let ⟨h⟩ ← fieldAt k f.ty vs
+    if vs.all fun w => (w.fields[k]?.map (·.label)) == some (some label) then
+      some ⟨k, f.ty, ⟨h, fun he => by simp [he] at hv⟩⟩
+    else none
+
 def isFn : Ty → Bool
   | .fn .. => true
   | _ => false
