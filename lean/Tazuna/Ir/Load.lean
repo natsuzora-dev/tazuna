@@ -171,24 +171,65 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
         names := (owner, st.names) }
     set next
 
-/-- The globals, each after every global it names, or the first cycle. `fuel` bounds the path, which never holds a
-global twice; `written.length + 1` is enough, so running out means a loader bug. -/
+/-- How many of `names` a path has not passed through: a path that only grows by a name of `names` it lacks ends. -/
+def offPath (names path : List String) : Nat := (names.filter fun n => !path.contains n).length
+
+theorem filter_length_mono {α : Type} {l : List α} {p q : α → Bool} (h : ∀ x, p x = true → q x = true) :
+    (l.filter p).length ≤ (l.filter q).length := by
+  induction l with
+  | nil => simp
+  | cons x xs ih =>
+    by_cases hp : p x = true
+    · simp [hp, h x hp, ih]
+    · cases hq : q x <;> simp [hp, hq] <;> omega
+
+theorem offPath_lt {names path : List String} {n : String} (hn : n ∈ names) (hp : n ∉ path) :
+    offPath names (n :: path) < offPath names path := by
+  unfold offPath
+  induction names with
+  | nil => cases hn
+  | cons m ms ih =>
+    by_cases hm : m = n
+    · subst hm
+      rw [List.filter_cons_of_neg (by simp), List.filter_cons_of_pos (by simpa using hp), List.length_cons]
+      exact Nat.lt_succ_of_le (filter_length_mono fun x hx => by
+        simp only [List.contains_cons, Bool.not_or, Bool.and_eq_true] at hx; exact hx.2)
+    · have hn' : n ∈ ms := by simpa [Ne.symm hm] using hn
+      have := ih hn'
+      by_cases hmp : path.contains m <;> simp_all
+
+theorem named_of_find {α : Type} {name : α → String} {xs : List α} {n : String} {t : α} {k : Nat}
+    (h : xs.zipIdx.find? (fun p => name p.1 == n) = some (t, k)) : n ∈ xs.map name := by
+  have hm := List.mem_of_find?_eq_some h
+  have he := List.find?_some h
+  simp only [beq_iff_eq] at he
+  exact List.mem_map.2 ⟨t, List.fst_mem_of_mem_zipIdx hm, he⟩
+
+/-- The globals, each after every global it names, or the first cycle. The path never holds a global twice, so it
+ends (`offPath`). -/
 def order (fileOf : String → Option String) (written : List Written) : Except LoadError (List Written) := do
-  let finished ← written.foldlM (fun finished g => visit (written.length + 1) [] finished g) []
+  let finished ← written.attach.foldlM (fun finished ⟨g, hw⟩ => visit [] finished g (by simp) hw) []
   return finished.reverse
 where
-  visit : Nat → List String → List Written → Written → Except LoadError (List Written)
-  | 0, _, _, g => throw ⟨none, none, s!"internal: {g.name} sits under more globals than the program has", .converterBug⟩
-  | fuel + 1, path, finished, g => do
+  visit (path : List String) (finished : List Written) (g : Written) (hg : g.name ∉ path) (hw : g ∈ written) :
+      Except LoadError (List Written) := do
     if finished.any (·.name == g.name) then return finished
-    let mut finished := finished
-    for (n, pos) in g.refs do
-      if n == g.name || path.contains n then
+    let finished ← g.refs.foldlM (init := finished) fun finished (n, pos) =>
+      if hc : n == g.name || path.contains n then
         let cycle := (path.reverse.dropWhile (· != n)) ++ [g.name, n]
         throw ⟨fileOf g.name, some pos, s!"{g.name}: {n} depends on itself: {" -> ".intercalate cycle}", .converterBug⟩
-      let some h := written.find? (·.name == n) | throw ⟨fileOf g.name, some pos, s!"{g.name}: unknown global {n}", .converterBug⟩
-      finished ← visit fuel (g.name :: path) finished h
+      else
+        match hh : written.find? (·.name == n) with
+        | none => throw ⟨fileOf g.name, some pos, s!"{g.name}: unknown global {n}", .converterBug⟩
+        | some h => visit (g.name :: path) finished h (by
+            have he := List.find?_some hh
+            simp only [beq_iff_eq] at he
+            simp only [Bool.or_eq_true, beq_iff_eq, List.contains_iff_mem, not_or] at hc
+            simp only [List.mem_cons, not_or, he]
+            exact ⟨hc.1, hc.2⟩) (List.mem_of_find?_eq_some hh)
     return g :: finished
+  termination_by offPath (written.map (·.name)) path
+  decreasing_by exact offPath_lt (List.mem_map_of_mem hw) hg
 
 def namedTypes : SurfaceTy → List String
   | .con n args => n :: args.flatMap namedTypes
@@ -203,22 +244,23 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
   let err (t : Surface.TypeDef) (msg : String) : LoadError := ⟨fileOf t.name, some t.pos, s!"{t.name}: {msg}", .converterBug⟩
   let deps (t : Surface.TypeDef) : List String :=
     (t.variants.flatMap fun (_, fs) => fs.flatMap fun (_, s) => namedTypes s).filter fun n => types.any (·.name == n)
-  let rec visit (fuel : Nat) (path : List String) (order : List String) (n : String) :
-      Except LoadError (List String) := do
-    let some t := types.find? (·.name == n) | return order
-    if order.contains n then return order
-    if path.contains n then
-      throw (err t s!"refers to itself: {" -> ".intercalate ((path.reverse.dropWhile (· != n)) ++ [n])}")
-    match fuel with
-    | 0 => throw (err t "internal: the type nesting is deeper than the number of types")
-    | fuel + 1 =>
-      let order ← (deps t).foldlM (visit fuel (n :: path)) order
-      return order ++ [n]
-  let order ← types.foldlM (fun o t => visit (types.length + 1) [] o t.name) []
+  -- Each type with its index in the table: the names are distinct, so it is where `typeIndex` finds the name.
+  let rec visit (path : List String) (order : List (Surface.TypeDef × Nat)) (n : String) :
+      Except LoadError (List (Surface.TypeDef × Nat)) := do
+    match _hf : types.zipIdx.find? (·.1.name == n) with
+    | none => return order
+    | some (t, k) =>
+      if order.any (·.1.name == n) then return order
+      if _hp : path.contains n then
+        throw (err t s!"refers to itself: {" -> ".intercalate ((path.reverse.dropWhile (· != n)) ++ [n])}")
+      else
+        let order ← (deps t).foldlM (fun o m => visit (n :: path) o m) order
+        return order ++ [(t, prelude.length + k)]
+  termination_by offPath (types.map (·.name)) path
+  decreasing_by exact offPath_lt (named_of_find _hf) (by simpa using _hp)
+  let order ← types.foldlM (fun o t => visit [] o t.name) []
   let shells : List TypeDecl := prelude ++ types.map fun t => { name := t.name, params := t.params, variants := [] }
-  let filled ← order.foldlM (init := shells) fun T n => do
-    let some t := types.find? (·.name == n) | throw ⟨none, none, s!"internal: type {n}", .converterBug⟩
-    let some i := T.findIdx? (·.name == n) | throw ⟨none, none, s!"internal: type {n}", .converterBug⟩
+  let filled ← order.foldlM (init := shells) fun T (t, i) => do
     if builtinName t.name || ownedByTazuna t.name then throw (err t "this type belongs to Lean")
     if let some p := nodup t.params then throw (err t s!"type parameter {p} is declared twice")
     if let some v := nodup (t.variants.map (·.1)) then throw (err t s!"variant {v} is declared twice")
