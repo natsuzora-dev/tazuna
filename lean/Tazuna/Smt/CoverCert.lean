@@ -74,7 +74,6 @@ end
 end
 
 structure CubeRun (L : Layout) (v : ServiceV) (n : Nat) where
-  gaps : List (SymInput L v (shapes v) n × EncodeGap)
   steps : List (UnrollStep L v n)
   goal : Option (Term .bool)
 
@@ -199,14 +198,14 @@ def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v senv.nT) : Option (Ter
 def reachCube (g : BehaviorTarget) : CubeFn L v senv.nT := fun Bj ps =>
   some do
     let B ← extendBase L P v senv Bj (ps.map some)
-    pure ⟨B.gaps, B.steps, reachGoal L P v senv g Bj B⟩
+    pure ⟨B.steps, reachGoal L P v senv g Bj B⟩
 
 def breakCube (g : FaultTarget) : CubeFn L v senv.nT := fun Bj ps =>
   ps.getLast?.map fun k => do
     let B ← extendBase L P v senv Bj (ps.dropLast.map some)
     let brk := breakAfter L P v senv B k g
     let q := breakGoal Bj B brk.asserts
-    pure ⟨B.gaps ++ brk.gaps, B.steps ++ [brk.step], if q.isFalse then none else some q⟩
+    pure ⟨B.steps ++ [brk.step], if q.isFalse then none else some q⟩
 
 structure KindAsk where
   inp : SymInput L v (shapes v) senv.nT

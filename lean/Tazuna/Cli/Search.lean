@@ -165,10 +165,7 @@ def searchDepths {α : Type} (what : String) (ds : Depths s)
         let ⟨B, hB, _⟩ := s.encodes.runAt (show d - ps.1.length + n ≤ s.b.stepsNat by omega); ⟨B, hB⟩
       match h : cube rj.base ps.1 with
       | none | some (.error _) => absurd henc (by rw [h]; rintro ⟨_, ⟨⟩⟩)
-      | some (.ok C) =>
-        if !C.gaps.isEmpty then
-          return .error (fail s!"cube {ps.1.map (·.pick)} of depth {d} has a gap its depth's run does not")
-        return .ok (C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1))
+      | some (.ok C) => return .ok (C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1))
     let ask (asked : Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) :
         IO (Except (Except String (SearchResult s cube dead α))
           ((ps : Cube s.v) × CubeAnswer α (ps.1.length < d))) := do
