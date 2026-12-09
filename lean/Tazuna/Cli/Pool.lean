@@ -19,13 +19,14 @@ def Job.of {α : Type} (f : IO α) : Job α := (0, fun _ => f)
 /-- Runs the jobs `first`, then each group's jobs, on `jobs` workers, and gives each group with what its jobs came to, in
 their order. None where a question ran past the solver's safety net: then every job stopped, and the internal line that
 says so is printed. -/
-def runAll {α β : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (first : Array (Job Unit))
-    (groups : Array (β × Array (Job α))) : CliM (Option (Array (β × Array α))) := do
-  let out ← IO.mkRef (groups.map fun (b, js) => (b, Array.replicate js.size (none : Option α)))
-  let all : Array (Job Unit) := first ++ groups.zipIdx.flatMap fun ((_, js), g) => js.mapIdx fun i (a, f) =>
+def runAll {β : Type} {α : β → Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (first : Array (Job Unit))
+    (groups : Array ((b : β) × Array (Job (α b)))) : CliM (Option (Array ((b : β) × Array (α b)))) := do
+  let outs : Array ((b : β) × Array (Job (α b)) × IO.Ref (Array (Option (α b)))) ← groups.mapM fun ⟨b, js⟩ =>
+    return ⟨b, js, ← IO.mkRef (Array.replicate js.size none)⟩
+  let all : Array (Job Unit) := first ++ outs.flatMap fun ⟨_, js, out⟩ => js.mapIdx fun i (a, f) =>
     (a, fun a => do
       let v ← f a
-      out.modify (·.modify g fun (b, vs) => (b, vs.set! i (some v))))
+      out.modify (·.set! i (some v)))
   let next ← IO.mkRef 0
   let worker : IO Unit := do
     repeat
@@ -47,7 +48,8 @@ def runAll {α β : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (first
     | .ok () => pure ()
     | .error e => throw e
   -- Every worker took jobs until none was left, and none threw, so each job ran.
-  match (← out.get).mapM fun (b, vs) => (b, ·) <$> vs.mapM id with
+  let got ← outs.mapM fun ⟨b, _, out⟩ => return (Sigma.mk b ·) <$> (← out.get).mapM id
+  match got.mapM id with
   | some rs => return some rs
   | none =>
     internal "a job of the solver pool never ran"

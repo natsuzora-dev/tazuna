@@ -232,8 +232,9 @@ structure SearchLine where
 
 /-- The line of what a target's search came to: its fields come from the search's result, as its theorem reads it. -/
 def Searched.line {c : CheckedSpec} {s : CheckedService c} (rm : RunModel) (dir file : String)
-    (firing : List Assumed) (t : Target) (res : Searched s) : Except String SearchLine := do
-  let a ← aimOf s.v t (targetKey s.v.name t)
+    (firing : List Assumed) (aimed : Aimed s.v) (res : Searched s) : SearchLine :=
+  let t := aimed.target
+  let a := aimed.aim (targetKey s.v.name t)
   let written := linePath (System.FilePath.mk dir / file)
   let unmet (nm : Nat) (as : List Assumed) (e : LineOf.SearchScoped) : SearchLine :=
     let (l, r) := LineOf.searchUnmet a rm.name s.b nm as e
@@ -241,7 +242,7 @@ def Searched.line {c : CheckedSpec} {s : CheckedService c} (rm : RunModel) (dir 
   let undecided (u : LineOf.Undecided) (reach : Bool) (d : Nat) : SearchLine :=
     let ⟨k, l, r⟩ := LineOf.undecided rm.name rm.model.resourceLimit u (.search a reach d)
     { target := t, file, judged := ⟨.undecided k, r⟩, line := l, trace := none }
-  return match res with
+  match res with
     | .reach _ _ (.found d b) =>
       { target := t, file, judged := ⟨.search .reached, {}⟩, line := LineOf.searchReached a written d,
         trace := some b.out }
@@ -266,22 +267,24 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
   let mut builds : Array (Job Unit) := #[]
   -- Each service's targets as jobs, in their order: a search for each target search judges next, which gives its line
   -- and the target with it, and the target as it is for any other.
-  let mut asked : Array (CheckedService c × Array (Job (Except String (Option SearchLine × TargetRun)))) := #[]
+  let mut asked : Array ((sv : CheckedService c) × Array (Job (Except String (Option SearchLine × TargetRun sv.v)))) :=
+    #[]
   for run in e.services do
     let sv := run.sv
     let v := sv.v
     let L := sv.L
     let taken := run.targets.filter (·.flow matches .toSearch ..)
-    let unchanged (t : TargetRun) : Job (Except String (Option SearchLine × TargetRun)) := Job.of (pure (.ok (none, t)))
+    let unchanged (t : TargetRun v) : Job (Except String (Option SearchLine × TargetRun v)) :=
+      Job.of (pure (.ok (none, t)))
     if taken.isEmpty then
-      asked := asked.push (sv, run.targets.toArray.map unchanged)
+      asked := asked.push ⟨sv, run.targets.toArray.map unchanged⟩
       continue
     let (bjs, ds) ← depthJobs solver sv pool
     builds := builds ++ bjs
-    let searched (a : Aimed) (p : ProveEnd a.target) (e : Judged) (res : Searched sv) :
-        Except String (Option SearchLine × TargetRun) := do
-      let l ← res.line rm dir (traceFile v.name a.target) v.timerAssumptions a.target
-      return (some l, { toAimed := a, flow := .searched p e l.judged })
+    let searched (a : Aimed v) (p : ProveEnd a.target) (e : Judged) (res : Searched sv) :
+        Option SearchLine × TargetRun v :=
+      let l := res.line rm dir (traceFile v.name a.target) v.timerAssumptions a
+      (some l, { toAimed := a, flow := .searched p e l.judged })
     let anyDead : IO.Promise (Except String (Option
     ({xs // kindAsks L c.P v sv.senv sv.coded = some xs} × List Bool))) ←
       IO.Promise.new
@@ -291,10 +294,10 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
           | none => pure (.ok none)
           | some xs => pure ((← breakAnyDead solver inputs v.name (answerStep (shapes v)) sv.source xs).map fun any => some (⟨xs, h⟩, any))
         anyDead.resolve r)
-    let job (t : TargetRun) : Job (Except String (Option SearchLine × TargetRun)) := match t with
+    let job (t : TargetRun v) : Job (Except String (Option SearchLine × TargetRun v)) := match t with
       | ⟨⟨.behavior g, o⟩, .toSearch p _ e⟩ => Job.of do
         return (← searchDepths solver sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ => false)
-          (Built.of (reachTrace v g (c.checked v sv.mem)))).bind fun res => searched ⟨.behavior g, o⟩ p e (.reach g rfl res)
+          (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched ⟨.behavior g, o⟩ p e (.reach g rfl res)
       | ⟨⟨.fault g, o⟩, .toSearch p _ e⟩ =>
         let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
           match ← IO.wait anyDead.result? with
@@ -322,17 +325,17 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
           | .ok asks =>
             let res ← searchDepths solver sv (Target.fault g).key ds (breakCube L c.P v sv.senv g) (breakDead g asks)
               (Built.of (breakTrace v g (c.checked v sv.mem)))
-            pure (res.bind fun res => searched ⟨.fault g, o⟩ p e (.brk g asks rfl rfl res))
+            pure (res.map fun res => searched ⟨.fault g, o⟩ p e (.brk g asks rfl rfl res))
       | ⟨⟨.response _, _⟩, .toSearch _ h _⟩ => absurd rfl ((Target.route_search h).1 _)
       | ⟨⟨.pair .., _⟩, .toSearch _ h _⟩ => absurd rfl ((Target.route_search h).2 _ _)
       | t => unchanged t
-    asked := asked.push (sv, run.targets.toArray.map job)
+    asked := asked.push ⟨sv, run.targets.toArray.map job⟩
   let some results ←
       runAll solver ⟨opts.jobs.1 * cubeChunk, Nat.mul_pos opts.jobs.2 (by decide)⟩ builds asked
     | return none
   let mut services : Array (ServiceRun c) := #[]
-  for (sv, rs) in results do
-    let mut targets : Array TargetRun := #[]
+  for ⟨sv, rs⟩ in results do
+    let mut targets : Array (TargetRun sv.v) := #[]
     for res in rs do
       let (l?, t) ← match res with
         | .ok r => pure r

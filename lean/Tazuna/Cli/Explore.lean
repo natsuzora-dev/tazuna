@@ -260,13 +260,12 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
     let uses := timeUses v
     let chk := c.checked v sv.mem
     emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov uses) cov.levels cov.transitions)
-    let mut judged : Array TargetRun := #[]
+    let mut judged : Array (TargetRun v) := #[]
     for pr in runs do
       let ⟨⟨t, objects⟩, .toExplore prior⟩ := pr
         | do judged := judged.push pr; continue
-      let ⟨aim, haim⟩ ← match h : aimOf v t (targetKey v.name t) with
-        | .ok a => pure (⟨a, aimOf_target h⟩ : {a : LineOf.Aim // a.target = t})
-        | .error m => return ← stop m
+      let aim := Aimed.aim ⟨t, objects⟩ (targetKey v.name t)
+      have haim : aim.target = t := Aimed.aim_target ..
       let file := traceFile v.name t
       let pre := s!"service {v.name}, {t.key}: "
       let row? : Except String (Row t) := match t, objects with
@@ -282,10 +281,10 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
             | some (_, h) => do pure (.met (← foundRun pre (Built.of (breakTrace v g chk) h.run)) h.depth)
             | none => pure (.unmetOr e fun p hp => by simpa using List.find?_eq_none.1 hm p hp)
           pure (l.row .notViolated (·.1) (·.2) v.timerAssumptions)
-        | .response _, j => do
-          let some resp := v.responses[j]? | throw s!"service {v.name} has no response at {j}"
-          let l : TargetLine (responseTrace chk resp) (∀ hit, (j, hit) ∉ e.found.responses) ←
-            match hm : e.found.responses.lookup j with
+        | .response _, ⟨j, _⟩ => do
+          let resp := v.responses[j]
+          let l : TargetLine (responseTrace chk resp) (∀ hit, (j.1, hit) ∉ e.found.responses) ←
+            match hm : e.found.responses.lookup j.1 with
             | some h => do pure (.met (← foundRun pre (Built.of (responseTrace chk resp) h.run)) h.depth)
             | none => pure (.unmetOr e fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh)
           pure (l.row .notViolated id (fun _ => ()) v.timerAssumptions)

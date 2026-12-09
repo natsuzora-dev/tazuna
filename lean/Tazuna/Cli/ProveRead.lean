@@ -254,8 +254,6 @@ theorem respStatusesRead {resp : ResponseV sv.v.records sv.v.event} {ans : List 
 /-- One response's questions at every input kind, in the kinds' order. -/
 structure RespKinds (sv : CheckedService c) where
   resp : ResponseV sv.v.records sv.v.event
-  mem : resp ∈ sv.v.responses
-  index : Nat
   asks : List (RespAsked resp)
   inputs : asks.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
 
@@ -298,7 +296,16 @@ structure ServiceAsked (sv : CheckedService c) where
   kinds : List (KindAsked sv)
   inputs : kinds.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
   resps : List (RespKinds sv)
+  /-- One response's questions per response, in the responses' order. -/
+  resps_resp : resps.map (·.resp) = sv.v.responses
   shows : List (ShowsAsked sv)
+
+/-- The questions about the service's response at `j`. -/
+def ServiceAsked.resp (sa : ServiceAsked sv) (j : Fin sv.v.responses.length) :
+    {rk : RespKinds sv // rk ∈ sa.resps ∧ rk.resp = sv.v.responses[j]} :=
+  have hl : sa.resps.length = sv.v.responses.length := by simpa using congrArg List.length sa.resps_resp
+  ⟨sa.resps[j.1]'(by rw [hl]; exact j.2), List.getElem_mem _, by
+    have := List.getElem_of_eq sa.resps_resp (i := j.1) (by simp [hl]); simpa using this⟩
 
 /-- The answers read for the service's questions, by name, and for each dead target, whether its dead questions were
 unsat, are Z3's: each unsat one means its question's script has no model. -/

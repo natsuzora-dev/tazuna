@@ -664,26 +664,6 @@ def final (a : Aim) (v : Verdict) (r : Rests v.kind) : LineOf .targetFinal :=
 
 end Tazuna.LineOf
 
-namespace Tazuna.Cli
-
-/-- A target line's head for the target `t` of the service `v`, keyed `only`: a response's carries its `within`, read
-off the service's response of its name, which every response target has (`serviceItems` makes one per response). -/
-def aimOf (v : Ir.ServiceV) (t : Target) (only : String) : Except String LineOf.Aim :=
-  match t with
-  | .response n => match v.responses.find? (·.name == n) with
-    | some r => .ok ⟨v.name, t, r.within, only⟩
-    | none => .error s!"service {v.name} has no response {n}, which a target names"
-  | .fault _ | .behavior _ | .pair .. => .ok ⟨v.name, t, 0, only⟩
-
-theorem aimOf_target {v : Ir.ServiceV} {t : Target} {only : String} {a : LineOf.Aim} (h : aimOf v t only = .ok a) :
-    a.target = t := by
-  unfold aimOf at h
-  split at h
-  · split at h <;> cases h; rfl
-  all_goals cases h; rfl
-
-end Tazuna.Cli
-
 namespace Tazuna
 
 /-- A line of some kind. -/
