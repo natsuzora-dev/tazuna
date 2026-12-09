@@ -45,8 +45,10 @@ inductive Illegal where
   reacts, starts and fires first. A key is an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant
   record of these. -/
   | machineKey
-  /-- The program makes an external command or query handle that no external declares with its name and types: an
-  effect may request only what an external declares. -/
+  /-- The program makes a request it may not make: an external command or query handle that no external declares with
+  its name and types, or a service's send of a command or query that the service does not declare with that name and
+  those types, or whose declaration does not list own among its callers. An effect may request only what an external
+  declares, and a service may send itself only what it declares open to own callers. -/
   | unknownHandle
   /-- The program makes a command, query, source, external command or external query handle whose name is no string literal:
   a wire name is written once where it is defined, so check and prove see which request a handle names. -/
