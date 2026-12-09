@@ -567,9 +567,10 @@ def ExploreKind.info : ExploreKind → KindInfo Basis
       means := "explore wrote a run whose last two steps take the pair's two input kinds, to `trace`."
       next := "Nothing; `trace` is a test input for an implementation."
       contract := "A run from the initial state on the scope's inputs whose last two steps take an input of the \
-        pair's first kind, which the service accepts and which changes its state, and then one of its second kind, \
-        and every step of which takes place (none faults or is refused): its trace is written, so an implementation \
-        sees both orders of two kinds of input."
+        pair's first kind, which the service accepts and which changes its state (no renaming of ids and instants \
+        relates the states before and after it), and then one of its second kind, and every step of which takes \
+        place (none faults or is refused): its trace is written, so an implementation sees both orders of two kinds \
+        of input."
       units := [.target]
       exit := .ok
       standing := some .witnessed

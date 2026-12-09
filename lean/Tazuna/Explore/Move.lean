@@ -831,10 +831,10 @@ theorem link_move [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (ho : O
       ((move w a x).result.outcome = .accepted ↔ (move w b x').result.outcome = .accepted) ∧
       inputKind v a.state x = inputKind v b.state x' ∧
       (move w a x).result.outcome.taken = (move w b x').result.outcome.taken := by
-  obtain ⟨R, hmo, h⟩ := hl
+  obtain ⟨R, hmo, hwo, h⟩ := hl
   obtain ⟨x', hx', hxx⟩ := forall2_mem_left (inputsOf_rel chk ho hmo sc ha h) x hx
   obtain ⟨h1, h2, h3, h4, h5, h6, h8⟩ := move_rel w ho hmo h hxx
-  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hn⟩) h4, h5, h6, h8⟩
+  exact ⟨x', hx', h1, h2, h3, option_rel_mono (fun _ _ hn => ⟨R, hmo, hwo, hn⟩) h4, h5, h6, h8⟩
 
 end Moves
 

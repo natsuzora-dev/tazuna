@@ -17,7 +17,7 @@ structure NodeRen (R : Renaming) (a b : Node v) : Prop where
   shown : Forall2 (IdV.Rel R.ctr) a.shown b.shown
   watch : WatchRel R.ctr a.watch b.watch
 
-def Link (a b : Node v) : Prop := ∃ R : Renaming, R.ctr.Mono ∧ NodeRen R a b
+def Link (a b : Node v) : Prop := ∃ R : Renaming, R.ctr.Mono ∧ R.wire.Mono ∧ NodeRen R a b
 
 section Inverse
 variable {R : Renaming}
@@ -27,8 +27,8 @@ theorem nodeRen_inv {a b : Node v} (h : NodeRen R a b) : NodeRen R.inv b a := by
   exact h.watch.inv fun _ _ hw => hw.inv fun _ _ hp => ⟨Ty.rel0_inv.1 hp.1, ValRen.point_inv.1 hp.2⟩
 
 theorem Link.symm {a b : Node v} (h : Link a b) : Link b a :=
-  let ⟨R, hmo, hr⟩ := h
-  ⟨R.inv, mono_inv hmo, nodeRen_inv hr⟩
+  let ⟨R, hmo, hwo, hr⟩ := h
+  ⟨R.inv, mono_inv hmo, fun h1 h2 => (hwo h1 h2).symm, nodeRen_inv hr⟩
 
 end Inverse
 
@@ -221,7 +221,8 @@ theorem key_link {P : List AnySite} (chk : Ir.Checked P v)
   unfold Node.key at h
   simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, ErlangTerm.list.injEq, and_true] at h
   obtain ⟨hcs, hws, hrec, hmach, hpend, hshown, hwatch⟩ := h
-  refine ⟨R, keyRen_mono (fun _ _ => renameBelow_compare hca) (fun _ _ => renameBelow_compare hcb), ⟨⟨?_, ?_, ?_, ?_, fun k => ?_, fun k => ?_⟩, ?_, ?_⟩⟩
+  refine ⟨R, keyRen_mono (fun _ _ => renameBelow_compare hca) (fun _ _ => renameBelow_compare hcb),
+    keyRen_mono (fun _ _ => renameBelow_compare hwa) (fun _ _ => renameBelow_compare hwb), ⟨⟨?_, ?_, ?_, ?_, fun k => ?_, fun k => ?_⟩, ?_, ?_⟩⟩
   · exact keyBy_read hR hsh v.records hcmp.1 _ _ (fun c h => hA c (ctrs_records h))
       (fun c h => hB c (ctrs_records h)) hrec
   · exact machines_read hR hsh (fun m hm => ⟨hv.keys m hm, hv.states m hm⟩) _ _

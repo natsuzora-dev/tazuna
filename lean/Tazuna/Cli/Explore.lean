@@ -36,10 +36,10 @@ def Violates (resp : ResponseV v.records v.event) (xs : List (Input v)) : Prop :
   resp.Violated ((run v (State.init v) xs).2.map Result.moment)
 
 /-- The run's last two steps take an input of the first kind, which the service accepts and which changes explore's
-node, and then one of the second. -/
-def TakesPair (v : ServiceV) [Runnable v] (w : Written) (a b : InputKind) (xs : List (Input v)) : Prop :=
+node (no chain of renamings relates the nodes before and after it), and then one of the second. -/
+def TakesPair (v : ServiceV) [Runnable v] (P : List AnySite) (w : Written) (a b : InputKind) (xs : List (Input v)) : Prop :=
   ∃ ys x y, xs = ys ++ [x, y] ∧ inputKind v (run v (State.init v) ys).1 x = some a ∧
-    (step v (run v (State.init v) ys).1 x).outcome = .accepted ∧ ChangesNode w ys x ∧
+    (step v (run v (State.init v) ys).1 x).outcome = .accepted ∧ ChangesNode P w ys x ∧
     inputKind v (step v (run v (State.init v) ys).1 x).state y = some b
 
 /-- A run explore broke a fault target by: the steps of `ys` take place, `x`'s step faults by `f`, a fault the target
@@ -224,8 +224,8 @@ def violated {j : Nat} {resp : ResponseV v.records v.event} (hr : v.responses[j]
 
 /-- The run of a pair explore found. -/
 def pairReached (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat} {path : List (Input v)}
-    {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) : Witness v (TakesPair v e.w a b) :=
-  let r := Found.pairRun e.facts e.w e.sc a b path x (bfs_pairs chk hv e.init (e.eq ▸ hm))
+    {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) : Witness v (TakesPair v P e.w a b) :=
+  let r := Found.pairRun P e.facts e.w e.sc a b path x (bfs_pairs chk hv e.init (e.eq ▸ hm))
   ⟨r.ys ++ [r.x, r.y], r.taken, r.known, r.ys, r.x, r.y, rfl, r.first, r.accepted, r.changes, r.second⟩
 
 /-- What an `Explore.reached` line claims of the class explore met: explore tried the run's inputs, its trace, read
@@ -263,12 +263,13 @@ theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {re
 
 /-- What an `Explore.pairReached` line claims of the pair explore found: explore tried the run's inputs up to the
 pair's first, its trace, read with the names its lines show, replays the run, and its last two steps take the pair,
-the first changing the state as explore keys it (the ids the trace showed and the triggers it watches included). -/
+the first moving explore to a node that no chain of renamings of ids, wire ids and instants relates to the one before
+(`ChangesNode`). -/
 theorem pairReached_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat}
     {path : List (Input v)} {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) :
     (∃ n, Tried e.w e.sc (Node.init v) path.reverse n ∧ x ∈ inputsOf e.sc n) ∧
       Reads v { State.init v with now := origin ((e.pairReached chk hv hm).trace chk).numbered } {}
-        ((e.pairReached chk hv hm).trace chk).numbered ∧ TakesPair v e.w a b (e.pairReached chk hv hm).run := by
+        ((e.pairReached chk hv hm).trace chk).numbered ∧ TakesPair v P e.w a b (e.pairReached chk hv hm).run := by
   obtain ⟨n, -, hw, hx, -⟩ := bfs_pairs chk hv e.init (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.pairReached chk hv hm)⟩
 
@@ -402,7 +403,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
             | none => .unmetOr e fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh
           l.row .notViolated (·.trace chk) (fun _ => ()) v.timerAssumptions
         | .pair a b, _ =>
-          let l : TargetLine (Witness v (TakesPair v e.w a b)) (e.found.pairs.contains (a, b) = false) :=
+          let l : TargetLine (Witness v (TakesPair v c.P e.w a b)) (e.found.pairs.contains (a, b) = false) :=
             match hm : e.found.pairs.get? (a, b) with
             | some (_, _, _) => let m := e.pairReached chk (c.equivariant v sv.mem) hm; .met m m.run.length
             | none => .unmetOr e (by
