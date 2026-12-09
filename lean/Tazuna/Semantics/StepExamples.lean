@@ -236,31 +236,41 @@ def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
 #guard ((step loop (State.init loop) (ev 7)).events.map I) == [7, 2]
 #guard (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidEffect add rules [small]"
 #guard (step loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
+/-- An example's spec names only types its checks evaluate to be within the table. -/
+theorem named_of {T : List TypeDecl} {s : SpecV} {handles : List (String × HandleSite)} {sent : ServiceV → List HandleSite}
+    (h : ((s.services.all fun v => v.records.within T.length &&
+        v.declarations.all fun d => d.key.types.all (·.within T.length)) &&
+      (s.externals.all fun x => x.owner.within T.length && x.declarations.all fun d => d.key.types.all (·.within T.length)) &&
+      (handles.all fun g => g.2.types.all (·.within T.length)) &&
+      (s.services.all fun v => (sent v).all fun h => h.types.all (·.within T.length))) = true) :
+    s.Named T handles sent := by
+  simp only [Bool.and_eq_true, List.all_eq_true] at h
+  exact ⟨fun v hv => ⟨(h.1.1.1 v hv).1, (h.1.1.1 v hv).2⟩, fun x hx => ⟨(h.1.1.2 x hx).1, (h.1.1.2 x hx).2⟩, h.1.2, h.2⟩
 def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
   ⟨vs.map fun v => { v with subscriptions := [], declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }, xs, by simp,
     by simp⟩
-#guard ((SpecV.illegal prelude (specOf [svc, { svc with name := "other" }] []) [] [] fun _ => []) |>.filter (·.kind == .owner)).length == 2
+#guard ((SpecV.illegal prelude (specOf [svc, { svc with name := "other" }] []) [] [] (fun _ => []) (named_of (by decide))) |>.filter (·.kind == .owner)).length == 2
 -- A test helper: a run with no step prints empty.
 set_option linter.tazuna.silentDefault false in
 def last (v : ServiceV) [Runnable v] (is : List (Input v)) : String :=
   (((run v (State.init v) is).2.getLast?).map (·.outcome.summary)).getD ""
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, some "ping")]
-#guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str]⟩]) ((pingE (Γ := [])).handles.map ("m.ping", ·)) [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str]⟩]) ((pingE (Γ := [])).handles.map ("m.ping", ·)) [] (fun _ => []) (named_of (by decide))) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal prelude (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }] [⟨"mail", .nil, [.externalCommand "ping" .str .int .int]⟩]) ((pingE (Γ := [])).handles.map ("m.ping", ·)) [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }] [⟨"mail", .nil, [.externalCommand "ping" .str .int .int]⟩]) ((pingE (Γ := [])).handles.map ("m.ping", ·)) [] (fun _ => []) (named_of (by decide))) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "add") .int .int .int .int .str Ty.sendable]) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] (fun _ => [.command (some "add") .int .int .int .int .str Ty.sendable]) (named_of (by decide))) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.query (some "total") .int .int .int .int Ty.sendable]) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] (fun _ => [.query (some "total") .int .int .int .int Ty.sendable]) (named_of (by decide))) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "other") .int .int .int .int .int Ty.sendable]) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] (fun _ => [.command (some "other") .int .int .int .int .int Ty.sendable]) (named_of (by decide))) |>.filter
   (·.kind == .unknownHandle)).length == 1
 #guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str]⟩])
-  ((ExprAt.handles (G := []) (Γ := []) (.prim .externalCommand [.str, .int, .str, .nil] rfl)).map ("m.ping", ·)) [] fun _ => []) |>.filter
+  ((ExprAt.handles (G := []) (Γ := []) (.prim .externalCommand [.str, .int, .str, .nil] rfl)).map ("m.ping", ·)) [] (fun _ => []) (named_of (by decide))) |>.filter
   (·.kind == .handleName)).length == 1
-#guard ((SpecV.illegal prelude (specOf [svc] []) [("m.f", .command none .int .int .int .int .int Ty.sendable), ("m.f", .externalQuery none .int .int)] [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [("m.f", .command none .int .int .int .int .int Ty.sendable), ("m.f", .externalQuery none .int .int)] [] (fun _ => []) (named_of (by decide))) |>.filter
   (·.kind == .handleName)).length == 2
-#guard ((SpecV.illegal prelude (specOf [svc] []) [("m.f", .command (some "add") .int .int .int .int .int Ty.sendable), ("m.f", .query (some "get") .int .int .int .int Ty.sendable)] [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [("m.f", .command (some "add") .int .int .int .int .int Ty.sendable), ("m.f", .query (some "get") .int .int .int .int Ty.sendable)] [] (fun _ => []) (named_of (by decide))) |>.filter
   fun f => f.kind == .handleName || f.kind == .unknownHandle).isEmpty
 private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestQuery [.int, .str, .int, .nil] rfl)
@@ -293,7 +303,7 @@ def specWith (xs : List ExternalV) : SpecV := Prim.spec.den [] rfl (([svc.decl] 
 #guard ((specWith [⟨"text", .nil, [.source "moved" .str]⟩, ⟨"clock", .nil, [.source "moved" .int]⟩]).services.map fun v =>
   v.subscriptions.map (·.source)) == [[some "clock"]]
 #guard ((specWith [⟨"text", .nil, [.source "moved" .str]⟩]).services.map fun v => v.subscriptions.map (·.source)) == [[none]]
-#guard ((SpecV.illegal prelude (specWith [⟨"text", .nil, [.source "moved" .str]⟩]) [] [] fun _ => []) |>.filter (·.kind == .unknownSource)).length == 1
+#guard ((SpecV.illegal prelude (specWith [⟨"text", .nil, [.source "moved" .str]⟩]) [] [] (fun _ => []) (named_of (by decide))) |>.filter (·.kind == .unknownSource)).length == 1
 #guard (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
 private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .effect [.int]) :=

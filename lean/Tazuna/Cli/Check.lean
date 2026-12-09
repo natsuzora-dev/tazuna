@@ -222,7 +222,7 @@ private def engineBug (message : String) : Refusal := [⟨_, LineOf.internalEngi
 private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
     (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R)
-    (hwithin : p.TysWithin → ∀ v ∈ s.services, v.TysWithin p.types.length) :
+    (hwithin : p.TysWithin → s.TysWithin p.types.length) :
     Except Refusal { c : Ir.CheckedSpec // c.spec = s ∧ c.P = p.defs.sites ∧ modelFindings = [] } :=
   let context := model.elim "" (s!"model {·}(): ")
   let report (findings : List Ir.Finding) : Refusal :=
@@ -236,9 +236,19 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
         ⟨_, LineOf.minimum place r.name r.value r.least⟩
   if hP : Ir.SitesUnique p.defs.sites then
   if htw : p.tysWithin = true then
+    have hpw := Ir.Program.tysWithin_of htw
+    have hsw := hwithin hpw
+    have hplaced {α : Type} {f : Ir.Collect α} {y : String × α} (hy : y ∈ p.defs.placed f p.names) :
+        y.2 ∈ p.defs.collect f := by
+      rw [← Defs.placed_snd f p.defs p.names]; exact List.mem_map_of_mem hy
+    have hn : s.Named p.types (p.defs.placed handlesC p.names) Ir.ServiceV.sentHandles :=
+      Ir.SpecV.named hsw (fun _ hg => Ir.Defs.handles_within p.defs hpw.args _ (hplaced hg))
+        fun v hv _ hh => Ir.Defs.handles_within p.defs hpw.args _ (Ir.sentHandles_sub (Ir.rootFuns_reach (hreach v hv)) _ hh)
     let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
       (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ s.ownerRules p.types (p.defs.placed ownersC p.names)
-    match h : Ir.SpecV.illegal p.types s (p.defs.placed handlesC p.names) p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
+        (fun v hv => (hsw.services v hv).decl.records) (fun x hx => (hsw.externals x hx).1)
+        (fun _ hg => Ir.Defs.owners_within p.defs hpw.args _ (hplaced hg))
+    match h : Ir.SpecV.illegal p.types s (p.defs.placed handlesC p.names) p.defs.sites Ir.ServiceV.sentHandles hn, nameFindings,
         hm : modelFindings with
     | [], [], [] =>
       if htys : s.services.all (·.loadedTys) = true then
@@ -247,8 +257,7 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
             fun x hx => by
               have hx : x ∈ (p.defs.placed handlesC p.names).map (·.2) := by rw [Defs.placed_snd]; exact hx
               obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-              exact Ir.handles_ok h y hy, hself, Ir.Program.tysWithin_of htw,
-            hwithin (Ir.Program.tysWithin_of htw)⟩, rfl, rfl, rfl⟩
+              exact Ir.handles_ok h y hy, hself, hpw, hsw.services⟩, rfl, rfl, rfl⟩
         else
           .error (engineBug "loading gave a wire type a type variable, a variant without a key per field, or no canonical order")
       else

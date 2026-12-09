@@ -1,3 +1,4 @@
+import Tazuna.Semantics.NamedTys
 import Tazuna.Smt.Step
 import Tazuna.Smt.LayoutDatatypes
 
@@ -1076,30 +1077,7 @@ theorem Closure.uses_sub {t : Ty} {f : Closure t} (hf : f.asSite ∈ c.P) : ∀ 
   have h := sites_spec c hv _ hf
   exact usesSites_of_defsOk h.2.2 h.1
 
-theorem rootFuns_site : ∀ r ∈ rootFuns v, r.2.asSite ∈ c.P := by
-  have chk := c.checked v hv
-  intro r hr
-  simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,
-    or_false, or_assoc] at hr
-  rcases hr with rfl | ⟨ru, hru, rfl⟩ | ⟨x, hx, ⟨ru, hru, rfl⟩ | rfl | ⟨ru, hru, rfl⟩⟩ | ⟨q, hq, ⟨ru, hru, rfl⟩ | rfl⟩ |
-    ⟨m, hm, rfl | rfl | ⟨t, ht, rfl⟩ | ⟨ru, hru, rfl⟩ | rfl⟩ | ⟨x, hx, rfl⟩ | ⟨x, hx, rfl⟩ | ⟨x, hx, rfl | rfl | rfl⟩
-  · exact chk.reach.apply
-  · exact (chk.reach.invariants ru hru)
-  · exact ((chk.reach.commands x hx).accepts ru hru)
-  · exact (chk.reach.commands x hx).decide
-  · exact ((chk.reach.commands x hx).ensures ru hru)
-  · exact ((chk.reach.queries q hq).accepts ru hru)
-  · exact (chk.reach.queries q hq).resolve
-  · exact (chk.reach.machines m hm).instances
-  · exact (chk.reach.machines m hm).on
-  · exact ((chk.reach.machines m hm).timer t (Option.mem_toList.1 ht))
-  · exact ((chk.reach.machines m hm).invariants ru hru)
-  · exact (chk.reach.machines m hm).effect.site
-  · exact (chk.reach.reactions x hx).site
-  · exact (chk.reach.subscriptions x hx)
-  · exact (chk.reach.responses x hx).after
-  · exact (chk.reach.responses x hx).then_
-  · exact (chk.reach.responses x hx).deadline
+theorem rootFuns_site : ∀ r ∈ rootFuns v, r.2.asSite ∈ c.P := rootFuns_reach (c.checked v hv).reach
 
 theorem rootFuns_sub : ∀ r ∈ rootFuns v, ∀ s ∈ r.2.uses sitesC, s ∈ c.P :=
   fun r hr => Closure.uses_sub hv (rootFuns_site hv r hr)

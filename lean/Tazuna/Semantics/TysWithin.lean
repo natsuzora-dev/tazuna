@@ -30,16 +30,22 @@ structure ServiceV.TysWithin (v : ServiceV) : Prop where
   decl : ServiceOf.TysWithin n (·.toSubscriptionDecl) v.toServiceOf
   declared : ∀ x ∈ v.declared, x.2.TysWithin n
 
+def ExternalV.TysWithin (x : ExternalV) : Prop := x.owner.within n = true ∧ ∀ d ∈ x.declarations, d.TysWithin n
+
+structure SpecV.TysWithin (s : SpecV) : Prop where
+  services : ∀ v ∈ s.services, v.TysWithin n
+  externals : ∀ x ∈ s.externals, x.TysWithin n
+
 /-- `TysWithin` of a value of a `tazuna` type: the types its structure names. Apart from `TysWithin`, as no case walks a
 value of another type. -/
 def DslTysWithin : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
-  | .spec, _, s => ∀ v ∈ (s : SpecV).services, v.TysWithin n
+  | .spec, _, s => SpecV.TysWithin n s
   | .service, [_], v => ServiceDecl.TysWithin n v.1
   | .anyService, _, v => ServiceDecl.TysWithin n v
   | .machine, [_, _, _, _], m => m.1.key.within n = true ∧ m.1.state.within n = true
   | .anyMachine, [_, _], m => (m : MachineV _ _).key.within n = true ∧ m.state.within n = true
   | .declared, [_, _, _], d => DeclaredV.TysWithin n d
-  | .external, _, x => ∀ d ∈ (x : ExternalV).declarations, d.TysWithin n
+  | .external, _, x => ExternalV.TysWithin n x
   | .subscription, [_], x => (x : SubscriptionDecl _).event.within n = true
   | _, _, _ => True
 
@@ -296,7 +302,8 @@ theorem Prim.tysIn (p : Prim) (args : List Ty) (h : p.ok args = true) (ha : ∀ 
   case declareExternalQuery => intro _ _; exact ⟨hp 0, hp 1⟩
   case subscribe => intro _ _; exact hp 1
   case external =>
-    rintro ⟨_, name, ds, ⟨⟩⟩ ⟨-, -, hd, -⟩ d hdm
+    rintro ⟨_, name, ds, ⟨⟩⟩ ⟨-, -, hd, -⟩
+    refine ⟨hp 0, fun d hdm => ?_⟩
     obtain ⟨d', hd', he⟩ := List.mem_filterMap.1 hdm
     have := hd d' hd'
     cases d' <;> simp only [DeclaredV.external?, Option.some.injEq, reduceCtorEq] at he <;> subst he <;> exact this
@@ -304,7 +311,8 @@ theorem Prim.tysIn (p : Prim) (args : List Ty) (h : p.ok args = true) (ha : ∀ 
     rintro ⟨name, initial, apply, decl, subs, ms, xs, inv, resp, bnds, scs, ⟨⟩⟩ ⟨-, -, -, hd, hs, hm, -⟩
     exact ⟨hp 0, hp 1, hp 2, hm, hd, hs⟩
   case spec =>
-    rintro ⟨services, externals, ⟨⟩⟩ ⟨hs, hx, -⟩ v hv
+    rintro ⟨services, externals, ⟨⟩⟩ ⟨hs, hx, -⟩
+    refine ⟨fun v hv => ?_, hx⟩
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
     have h : ServiceDecl.TysWithin n w := hs w hw
     refine ⟨⟨h.records, h.event, h.caller, h.machines, h.declarations, fun s hs' => ?_⟩, fun x hx' => ?_⟩
@@ -312,7 +320,7 @@ theorem Prim.tysIn (p : Prim) (args : List Ty) (h : p.ok args = true) (ha : ∀ 
       exact h.subscriptions y hy
     · obtain ⟨e, he, hd⟩ := List.mem_flatMap.1 hx'
       obtain ⟨d, hd', rfl⟩ := List.mem_map.1 hd
-      exact hx e he d hd'
+      exact (hx e he).2 d hd'
 
 section
 variable {G : List Ty} (D : Defs G) (hg : ∀ {t : Ty} (y : Var G t), TysIn n t (y.get D.eval))
@@ -446,10 +454,12 @@ theorem ServiceV.tysWithin_canon {v : ServiceV} (h : v.TysWithin n) : v.canon.Ty
     fun d hd => h.decl.declarations d (mem_byNameThen.1 hd), fun s hs => h.decl.subscriptions s (mem_byNameThen.1 hs)⟩,
     fun x hx => h.declared x (mem_byNameThen.1 hx)⟩
 
-theorem SpecV.tysWithin_canon {s : SpecV} (h : ∀ v ∈ s.services, v.TysWithin n) :
-    ∀ v ∈ s.canon.services, v.TysWithin n := fun v hv => by
-  obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (mem_byName.1 hv)
-  exact ServiceV.tysWithin_canon (h w hw)
+theorem SpecV.tysWithin_canon {s : SpecV} (h : s.TysWithin n) : s.canon.TysWithin n := by
+  refine ⟨fun v hv => ?_, fun x hx => ?_⟩
+  · obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (mem_byName.1 hv)
+    exact ServiceV.tysWithin_canon (h.services w hw)
+  · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 (mem_byName.1 hx)
+    exact ⟨(h.externals y hy).1, fun d hd => (h.externals y hy).2 d (mem_byNameThen.1 hd)⟩
 
 /-- Every type the program's expressions are at (`tysC`), every type argument of a primitive they name, and every type a
 function they write captures is within its type table, which starts with the prelude: so a line can name each declared
@@ -460,16 +470,14 @@ structure Program.TysWithin {r : Ty} (p : Program r) : Prop where
   nodes : ArgsWithin p.types.length (p.defs.collect tysC)
   args : ArgsWithin p.types.length (p.defs.collect primArgsC)
   sites : ∀ s ∈ p.defs.sites, (Ty.tuple s.1).within p.types.length = true
-  handles : ∀ h ∈ p.defs.handles, ∀ t ∈ h.types, t.within p.types.length = true
 
 def Program.tysWithin {r : Ty} (p : Program r) : Bool :=
   decide (prelude.length ≤ p.types.length) && (p.defs.collect tysC).all (·.within p.types.length) &&
     (p.defs.collect primArgsC).all (·.within p.types.length) &&
-    p.defs.sites.all (fun s => (Ty.tuple s.1).within p.types.length) &&
-    p.defs.handles.all fun h => h.types.all (·.within p.types.length)
+    p.defs.sites.all fun s => (Ty.tuple s.1).within p.types.length
 
 theorem Program.tysWithin_of {r : Ty} {p : Program r} (h : p.tysWithin = true) : p.TysWithin := by
   simp only [Program.tysWithin, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  exact ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩
+  exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
 
 end Tazuna.Ir
