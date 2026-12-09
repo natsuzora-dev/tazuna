@@ -40,9 +40,11 @@ instance : Applicative Batch where
 /-- One job, whose result the batch gives. -/
 def Batch.one {α : Type} (j : IO α) : Batch α := ⟨(·.start j)⟩
 
-/-- The jobs, whose results make an array in their order. -/
+/-- The jobs, whose results make an array in their order. Each result joins the list of the results after it, which no
+other value holds: pushed onto the array of the results before it, which the batch's earlier task holds, it would copy
+that array. -/
 def Batch.all {α : Type} (js : Array (IO α)) : Batch (Array α) :=
-  js.foldl (fun b j => Array.push <$> b <*> Batch.one j) (pure #[])
+  List.toArray <$> js.foldr (fun j b => List.cons <$> Batch.one j <*> b) (pure [])
 
 /-- One batch per item of `xs`, made with the item's place from `start`: their results make a list in the items'
 order, each read as the item it was made for (`g y = k x`), so the list is the items' by type. -/
