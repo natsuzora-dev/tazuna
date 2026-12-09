@@ -15,16 +15,14 @@ structure Pool where
   permits : Std.Semaphore
   solver : Solver
 
-/-- Starts a job on the pool, `run` on `arg`. Its task holds the job's result once a permit was free and the job ran; it
-holds the overrun's error where the solver overran before the job began. A job whose pure work is its point (building a
-depth) takes what it builds from as its argument: a job closed over it would have that work floated out of the job by
-the compiler, onto the thread that starts the jobs. -/
-def Pool.start {α β : Type} (p : Pool) (arg : β) (run : β → IO α) : BaseIO (Task (Except IO.Error α)) := do
+/-- Starts a job on the pool. Its task holds the job's result once a permit was free and the job ran; it holds the
+overrun's error where the solver overran before the job began. -/
+def Pool.start {α : Type} (p : Pool) (run : IO α) : BaseIO (Task (Except IO.Error α)) := do
   let permit ← p.permits.acquire
   BaseIO.mapTask (prio := .dedicated) (fun _ => EIO.toBaseIO do
     try
       if ← p.solver.overran.get then throw (.userError overranMessage)
-      run arg
+      run
     finally p.permits.release) permit.result!
 
 /-- Jobs of the solver pool with what their results make together: starting the batch starts its jobs in order, and
@@ -40,7 +38,7 @@ instance : Applicative Batch where
     return tf.bind (sync := true) fun ef => tx.map (sync := true) fun ex => do return (← ef) (← ex)⟩
 
 /-- One job, whose result the batch gives. -/
-def Batch.one {α : Type} (j : IO α) : Batch α := ⟨(·.start () fun _ => j)⟩
+def Batch.one {α : Type} (j : IO α) : Batch α := ⟨(·.start j)⟩
 
 /-- The jobs, whose results make an array in their order. -/
 def Batch.all {α : Type} (js : Array (IO α)) : Batch (Array α) :=

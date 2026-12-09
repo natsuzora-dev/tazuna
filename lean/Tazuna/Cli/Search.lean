@@ -19,17 +19,13 @@ it. -/
 structure DepthRun {c : CheckedSpec} (s : CheckedService c) (d : Nat) extends DepthBase s d where
   prefixes : Vector (Thunk SentPrefix) d
 
-/-- Search's runs of each depth below `n`, each as the task of the job that builds it. -/
-abbrev Depths {c : CheckedSpec} (s : CheckedService c) (n : Nat) : Type :=
-  (j : Fin n) → Task (Except IO.Error (DepthRun s j))
+/-- A depth's run: built once, by the first job that needs it, which claims it; any other job waits for it. -/
+structure DepthCell {c : CheckedSpec} (s : CheckedService c) (d : Nat) where
+  claimed : IO.Ref Bool
+  run : IO.Promise (DepthRun s d)
 
-/-- What the tasks hold, each once it finished: the first error where one failed. -/
-def waitEach : (n : Nat) → {β : Fin n → Type} → ((j : Fin n) → Task (Except IO.Error (β j))) → IO ((j : Fin n) → β j)
-  | 0, _, _ => pure fun j => j.elim0
-  | n + 1, β, ts => do
-    let rest ← waitEach n (β := fun j => β j.castSucc) fun j => ts j.castSucc
-    let last ← IO.ofExcept (← IO.wait (ts (Fin.last n)))
-    pure fun j => Fin.lastCases (motive := β) last rest j
+/-- Search's runs of each depth below `n`. -/
+abbrev Depths {c : CheckedSpec} (s : CheckedService c) (n : Nat) : Type := (j : Fin n) → DepthCell s j
 
 section
 variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
@@ -46,17 +42,34 @@ def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → Depth
   { b with prefixes := Vector.ofFn fun j => Thunk.mk fun _ =>
       (cubePrefix (shorter j).base b.base).contextScript.sentPrefix solver.header b.base.script.lits }
 
-/-- Starts a job per depth below `n`, each building its depth within `builders`' permits, and gives their tasks. A job
-finds its depth from its argument, so the build stays in the job (`Pool.start`), and it waits on the shorter depths'
-jobs, which started before it. -/
-def startDepths (pool : Pool) (builders : Std.Semaphore) : (n : Nat) → n ≤ s.b.stepsNat + 1 → BaseIO (Depths s n)
+include solver in
+theorem DepthRun.nonempty (d : Nat) (hd : d ≤ s.b.stepsNat) : Nonempty (DepthRun s d) :=
+  ⟨DepthBase.run solver s (depthBase s d hd) fun j => Classical.choice (DepthRun.nonempty j (by omega))⟩
+
+/-- A cell per depth below `n`, none claimed. -/
+def newDepths : (n : Nat) → n ≤ s.b.stepsNat + 1 → BaseIO (Depths s n)
   | 0, _ => pure fun j => j.elim0
   | n + 1, hn => do
-    let ts ← startDepths pool builders n (by omega)
-    let t ← pool.start (⟨n, rfl⟩ : {d // d = n}) fun ⟨d, hd⟩ => hd ▸ do
-      let b ← withPermit builders fun _ => depthBase s d (by omega)
-      return DepthBase.run solver s b (← waitEach d fun j => ts ⟨j, by omega⟩)
-    pure fun j => Fin.lastCases (motive := fun j => Task (Except IO.Error (DepthRun s j))) t ts j
+    let ds ← newDepths n (by omega)
+    have := DepthRun.nonempty solver s n (by omega)
+    let cell : DepthCell s n := ⟨← IO.mkRef false, ← IO.Promise.new⟩
+    pure fun j => Fin.lastCases (motive := fun j => DepthCell s j) cell ds j
+
+/-- The runs of each depth below `m`. The job that claims a depth builds it, within `builders`' permits, from the
+shorter depths' runs; a depth claimed before is waited for, and its builder waits only on shorter depths. So a depth
+is built only once some job needs it, and the jobs that need it wait for it. -/
+def depthsUpTo (builders : Std.Semaphore) {n : Nat} (hn : n ≤ s.b.stepsNat + 1) (ds : Depths s n) :
+    (m : Nat) → m ≤ n → IO ((j : Fin m) → DepthRun s j)
+  | 0, _ => pure fun j => j.elim0
+  | m + 1, hm => do
+    let shorter ← depthsUpTo builders hn ds m (by omega)
+    let cell := ds ⟨m, by omega⟩
+    let r ← if ← cell.claimed.modifyGet fun c => (!c, true) then do
+        let r := DepthBase.run solver s (← withPermit builders fun _ => depthBase s m (by omega)) shorter
+        cell.run.resolve r
+        pure r
+      else IO.wait cell.run.result!
+    pure fun j => Fin.lastCases (motive := fun j => DepthRun s j) r shorter j
 
 def depthBases (rs : (j : Fin (s.b.stepsNat + 1)) → DepthRun s j) : DepthBases s.L c.P s.v s.senv := fun j =>
   if h : j < s.b.stepsNat + 1 then
@@ -138,7 +151,7 @@ variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
 
 /-- The cubes of runs of up to the scope's steps, `cube` giving each a run: it fixes a step for each pick, and it
 encodes wherever the all-kinds runs as long encode (`hcube`). -/
-def searchDepths {α : Type} (what : String) (ds : Depths s (s.b.stepsNat + 1))
+def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : Depths s (s.b.stepsNat + 1))
     (cube : CubeFn s.L s.v s.senv.nT)
     (hcube : ∀ j B (ps : Cube s.v), unrollBase s.L c.P s.v s.senv (List.replicate j none) = .ok B →
       (∀ n ≤ ps.1.length, ∃ Bd, unrollBase s.L c.P s.v s.senv (List.replicate (j + n) none) = .ok Bd) →
@@ -150,7 +163,7 @@ def searchDepths {α : Type} (what : String) (ds : Depths s (s.b.stepsNat + 1))
   let mut certs : Array CoverCert := #[]
   for hd : d in List.range' 1 s.b.stepsNat do
     have hd : 0 < d ∧ d < s.b.stepsNat + 1 := by have := List.mem_range'_1.1 hd; omega
-    let rs ← waitEach (d + 1) fun j => ds ⟨j, by omega⟩
+    let rs ← depthsUpTo solver s builders (Nat.le_refl _) ds (d + 1) (by omega)
     let rd := rs ⟨d, by omega⟩
     let prepare (ps : {ps : Cube s.v // ps.1.length ≤ d}) :
         Option (Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) :=
@@ -222,7 +235,7 @@ def searchDepths {α : Type} (what : String) (ds : Depths s (s.b.stepsNat + 1))
       todo := next ++ todo
     if let some u := open? then return .ok (.undecided u d)
     certs := certs.push (certOf outcomes (d + 1) [])
-  let bases := depthBases s (← waitEach _ ds)
+  let bases := depthBases s (← depthsUpTo solver s builders (Nat.le_refl _) ds _ (Nat.le_refl _))
   if h : certOk cube dead bases 1 certs.toList = true then
     return .ok (.noModel ⟨bases, certs.toList, h⟩)
   else return fail "the certificate of its cubes does not check"
@@ -290,8 +303,8 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
   let solver := { r.solver with gate := some gate }
   let inputs := p.inputs
   -- Each service's targets as jobs, in their order: a search for each target search judges next, which gives its line
-  -- and the target with it, and the target as it is for any other. The jobs that build depths and ask which kinds break
-  -- no fault target start ahead of every target's job.
+  -- and the target with it, and the target as it is for any other. The job that asks which kinds break no fault target
+  -- starts ahead of every target's job.
   let asked : Batch (Array ((sv : CheckedService c) × Array (Except String (Option SearchLine × TargetRun sv.v)))) :=
     ⟨fun pool => do
     let builders ← Std.Semaphore.new opts.jobs.1
@@ -306,7 +319,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
       if taken.isEmpty then
         batch := (fun xs rs => xs.push ⟨sv, rs⟩) <$> batch <*> Batch.all (run.targets.toArray.map unchanged)
         continue
-      let ds ← startDepths solver sv pool builders _ (Nat.le_refl _)
+      let ds ← newDepths solver sv _ (Nat.le_refl _)
       let searched (a : Aimed v) (p : ProveEnd a.target) (e : Judged) (res : Searched sv) :
           Option SearchLine × TargetRun v :=
         let l := res.line rm dir (traceFile v.name a.target) v.timerAssumptions a
@@ -315,17 +328,17 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
       let anyDead : taken.any (·.target matches .fault _) → Task (Except IO.Error (Except String
           (Option ({xs // kindAsks L c.P v sv.senv sv.coded = some xs} × List Bool)))) ←
         if hf : taken.any (·.target matches .fault _) then do
-          let t ← pool.start () fun _ => match h : kindAsks L c.P v sv.senv sv.coded with
+          let t ← pool.start (match h : kindAsks L c.P v sv.senv sv.coded with
             | none => pure (.ok none)
             | some xs => do
               let any ← breakAnyDead solver inputs si xs
-              return any.map fun any => some (⟨xs, h⟩, any)
+              return any.map fun any => some (⟨xs, h⟩, any) : IO _)
           pure fun _ => t
         else pure fun hf' => absurd hf' hf
       let job (t : TargetRun v) (ht : t ∈ run.targets) (ti : Nat) : IO (Except String (Option SearchLine × TargetRun v)) :=
         match t, ht with
         | ⟨⟨.behavior g, o⟩, .toSearch p _ e⟩, _ => do
-          return (← searchDepths solver sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ _ _ hj hd => reachCube_encodes hj hd) (fun _ => false)
+          return (← searchDepths solver sv (Target.behavior g).key builders ds (reachCube L c.P v sv.senv g) (fun _ _ _ hj hd => reachCube_encodes hj hd) (fun _ => false)
             (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched ⟨.behavior g, o⟩ p e (.reach g rfl res)
         | ⟨⟨.fault g, o⟩, .toSearch p h' e⟩, ht =>
           let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
@@ -351,7 +364,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
             match ← asks with
             | .error m => pure (.error m)
             | .ok asks =>
-              let res ← searchDepths solver sv (Target.fault g).key ds (breakCube L c.P v sv.senv g)
+              let res ← searchDepths solver sv (Target.fault g).key builders ds (breakCube L c.P v sv.senv g)
                 (fun _ _ ps hj hd => breakCube_encodes ps.2 hj hd) (breakDead g asks)
                 (Built.of (breakTrace (c.checked v sv.mem) g))
               pure (res.map fun res => searched ⟨.fault g, o⟩ p e (.brk g asks rfl rfl res))
