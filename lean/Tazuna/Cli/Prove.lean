@@ -78,15 +78,22 @@ def KindQuestion.line : KindQuestion → LineQuestion
   | .fault _ | .response _ => .target
   | .responseBounds _ => .responseBounds
 
+/-- What a line shows of a solver model: nothing, for a bounds or a dead question; a step's counterexample; or, for a
+response, also the trigger whose deadline the step lets go, where it is waiting, and the parts it breaks. -/
+inductive Shown where
+  | nothing
+  | step (c : LineOf.Cex)
+  | response (c : LineOf.Cex) (trigger : Option Wire) (breaks : List ResponseV.Part)
+
 inductive LineAnswer where
   | unsat
-  | model (fields : LineFields)
-  | undecided (kind : UndecidedVerdict) (fields : LineFields)
+  | model (shown : Shown)
+  | undecided (u : LineOf.Undecided)
 
 /-- What one prove question came to, with where it was asked. -/
 inductive Report where
-  /-- The initial state keeps the service's invariant `rule`, or breaks it, with the fields that show it. -/
-  | initial (service rule : String) (broken : Option LineFields)
+  /-- The initial state keeps the service's invariant `rule`, or breaks it, in the state, with the rules it breaks. -/
+  | initial (service rule : String) (broken : Option (Wire × List String))
   | kind (service : String) (index : Nat) (step : InputStep) (q : KindQuestion) (answer : LineAnswer)
   /-- What the behavior target's dead questions came to together. -/
   | shows (service : String) (g : BehaviorTarget) (answer : Smt.Answer)
@@ -129,7 +136,6 @@ structure Aimed where
 structure ServiceItems (c : CheckedSpec) (sv : CheckedService c) where
   targets : List Aimed
   items : List (Item (Obligation (Except String Report)))
-  scope : LineFields
   bare : Bool
   initHolds : Bool
   firing : List Assumed
@@ -154,8 +160,8 @@ variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
 def lineAnswerOf (sat : List (Nat × Val) → Except String LineAnswer) : Smt.Answer → Except String LineAnswer
   | .unsat => .ok .unsat
   | .sat vs => sat vs
-  | .satNoLeanValue => .ok (.undecided ⟨.unreadModel, by decide⟩ [(.gap, Wire.str s!"a solver model {noLeanValue}")])
-  | .solverUnknown cause => .ok (.undecided ⟨.unknown, by decide⟩ [(.cause, Wire.str cause.name)])
+  | .satNoLeanValue => .ok (.undecided (.unreadModel s!"a solver model {noLeanValue}"))
+  | .solverUnknown cause => .ok (.undecided (.unknown cause))
   | .failed out => .error (solverFailed out)
 
 def reportOf (report : LineAnswer → Report) (sat : List (Nat × Val) → Except String LineAnswer) (a : Smt.Answer) :
@@ -165,21 +171,19 @@ def reportOf (report : LineAnswer → Report) (sat : List (Nat × Val) → Excep
 -- No e2e case gets a model Lean cannot read (`KindInfo.e2e`); smt-check's surrogate check gets one from z3, and this is
 -- the line answer prove makes of it.
 #guard match reportOf (.kind "s" 0 (.command "c") .bounds) (fun _ => .ok .unsat) .satNoLeanValue with
-  | .ok (.kind _ _ _ _ (.undecided ⟨.unreadModel, _⟩ [(.gap, g)])) => g == Wire.str s!"a solver model {noLeanValue}"
+  | .ok (.kind _ _ _ _ (.undecided (.unreadModel g))) => g == s!"a solver model {noLeanValue}"
   | _ => false
 
-def stepFields (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) :
-    Show LineFields := do
+def stepCex (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) : Show LineOf.Cex := do
   let r := step v s x
   let st ← stateWire s
   let inp ← inputWire x
   let aft ← match Step.settled s x with
-    | some a => do pure [(LineField.after, ← stateWire a.state)]
-    | none => pure []
+    | some a => some <$> stateWire a.state
+    | none => pure none
   let (ns, outs) := outLines v (← get) x none r (step_writes chk hinv x none nofun)
   set ns
-  pure ([(.state, st), (.input, inp)] ++ aft ++ [
-    (.outcome, r.outcome.json), (.out, Wire.arr (outs.map (·.toWire)))])
+  pure { state := st, input := inp, outcome := r.outcome, after := aft, out := outs.map (·.toWire) }
 
 /-- Why Lean's evaluation rejects a counterexample a solver model gives to a fault target's question: its state breaks
 an invariant, or its step does not end in a fault the target names. -/
@@ -192,7 +196,7 @@ def ctiRejected (g : FaultTarget) (s : State v) (x : Input v) : Option String :=
 
 /-- A line for a solver model that Lean's evaluation rejects: it answers nothing, as a sat answer is not trusted. -/
 def rejectedModel (why : String) : LineAnswer :=
-  .undecided ⟨.unreadModel, by decide⟩ [(.gap, Wire.str s!"a solver model {why}")]
+  .undecided (.unreadModel s!"a solver model {why}")
 
 def answerReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (k : Nat) (here : InputStep) (q : Question L v (shapes v) senv.nT) : Smt.Answer → Except String Report :=
@@ -201,12 +205,12 @@ def answerReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shap
     let M := modelOf vs
     match hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L, q.input.decode M L hc with
     | some s, some x =>
-      let fields : LineFields := (stepFields c v chk s (decode_inv chk.reach hS) x).run' {}
+      let cex := (stepCex c v chk s (decode_inv chk.reach hS) x).run' {}
       match q.target with
-      | none => .ok (.model [])
+      | none => .ok (.model .nothing)
       | some g => match ctiRejected v g s x with
         | some why => .ok (rejectedModel why)
-        | none => .ok (.model fields)
+        | none => .ok (.model (.step cex))
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {name} does not decode"
 
@@ -220,16 +224,14 @@ def respReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes
         decodeV L v.event (M.vars (trigVar inp)) with
     | some s, some x, some tr =>
       let tr := Ty.down _ v.event_data tr
-      let shown : Show (LineFields × (LineField × Wire)) := do
-        let fields ← stepFields c v chk s (decode_inv chk.reach hS) x
+      let shown : Show (LineOf.Cex × Wire) := do
+        let cex ← stepCex c v chk s (decode_inv chk.reach hS) x
         let trw ← wireOf v.event tr
-        pure (fields, (.trigger, trw))
-      let (fields, trigger) : LineFields × (LineField × Wire) := shown.run' {}
+        pure (cex, trw)
+      let (cex, trigger) := shown.run' {}
       match resp.breaks s x tr with
       | [] => .ok (rejectedModel "breaks no part of the response")
-      | bs =>
-        .ok (.model (fields ++ (if bs.any (·.waiting) then [trigger] else []) ++
-          [(.breaks, Wire.arr (bs.map (Wire.str ·.tag.name)))]))
+      | bs => .ok (.model (.response cex (if bs.any (·.waiting) then some trigger else none) bs))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
 theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ l} → β) (g : β → α)
@@ -304,7 +306,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
       if ra.keeps then
         let (bq, tq) := ra.qs.1
         items := items ++ [.ask v.name (some g) ⟨ra.name "bound", bq.script,
-            reportOf (.kind v.name k step (.responseBounds rk.resp.name)) fun _ => .ok (.model [])⟩,
+            reportOf (.kind v.name k step (.responseBounds rk.resp.name)) fun _ => .ok (.model .nothing)⟩,
           .ask v.name (some g) ⟨ra.name "response", tq.script,
             respReport c v (c.checked v sv.mem) L sv.senv sv.callerData rk.resp k step ra.inp⟩]
     do
@@ -329,13 +331,12 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
     | .fault (.invariant none r) =>
       if !only a.target (some "initial") then none
       else if broken.contains r then
-        some (.initial v.name r (some [(.state, (stateWire s0).run' {}), (.rules, rulesJson broken)]))
+        some (.initial v.name r (some ((stateWire s0).run' {}, broken)))
       else some (.initial v.name r none)
     | _ => none
   return {
     targets
     items := init.map .ready ++ if initHolds then items else []
-    scope := writtenFields sv.b
     bare := L.types.all fun (t, _) => match t with
       | .table .. | .bag _ | .list _ => false
       | _ => true
@@ -539,9 +540,9 @@ structure Group where
 
 /-- The step whose answer leaves the group's line undecided, with the answer: none where a target question has a model
 at some step, as the line is then that step's counterexample. -/
-def Group.undecided? (g : Group) : Option (InputStep × UndecidedVerdict × LineFields) :=
+def Group.undecided? (g : Group) : Option (InputStep × LineOf.Undecided) :=
   let first := g.answers.findSome? fun
-    | (step, .undecided k fields) => some (step, k, fields)
+    | (step, .undecided u) => some (step, u)
     | _ => none
   match g.q with
   | .bounds | .responseBounds _ => first
@@ -581,45 +582,45 @@ theorem groupsOf_covers {service : String} {kinds : List InputKind}
     simp only [he, List.isEmpty_nil, ite_true, List.mem_filter, List.mem_map]
     exact ⟨⟨q, hq, rfl⟩, hk⟩
 
-def initialLine (service rule : String) (broken : Option LineFields) : Kind × LineFields :=
-  let g := Target.fault (.invariant none rule)
-  let head := [(LineField.service, Wire.str service), (.target, g.json),
-    (.only, Wire.str (lineKey service g (some "initial")))]
+def initialLine (service rule : String) (broken : Option (Wire × List String)) : AnyLine :=
+  let only := lineKey service (.fault (.invariant none rule)) (some "initial")
   match broken with
-  | none => (.prove .notViolated, head)
-  | some fields => (.prove .violated, head ++ fields)
+  | none => ⟨_, LineOf.initialKept service rule only⟩
+  | some (state, rules) => ⟨_, LineOf.initialBroken service rule only state rules⟩
 
 def lineOf (v : ServiceV) (m : RunModel) (unproved : List Target) (r : Answered)
     (kindLine : (K : InputKind) → (q : KindQuestion) → Except String (Option (KindLine r K q)))
-    (whole : LineFields) (firing : List Assumed) (g : Group) :
-    Except String (Option (Kind × LineFields)) :=
+    {rt : Ty} (whole : BoundsV rt) (firing : List Assumed) (g : Group) : Except String (Option AnyLine) :=
   match g.undecided? with
-  | some (step, k, fields) => do
-    let aimed ← g.q.target?.toList.flatMapM aimed
-    return some (.undecided k.1, m.undecided (.undecided k.1) ([(.service, Wire.str g.service),
-      (.stage, Wire.str Stage.prove.ctorName), (.question, Wire.str g.q.line.ctorName)] ++
-      aimed ++ kindField ++ (.step, step.json) :: fields))
+  | some (step, u) => do
+    let q ← match g.q with
+      | .bounds => pure (LineOf.OpenQuestion.bounds g.service g.kind step)
+      | .fault f => do pure (LineOf.OpenQuestion.target (← aimed (.fault f)) false g.kind step)
+      | .response n => do pure (LineOf.OpenQuestion.target (← aimed (.response n)) false g.kind step)
+      | .responseBounds n => do pure (LineOf.OpenQuestion.target (← aimed (.response n)) true g.kind step)
+    let ⟨k, l, _⟩ := LineOf.undecided m.name m.model.resourceLimit u q
+    return some ⟨.undecided k.1, l⟩
   | none => match g.q with
     | .bounds | .responseBounds _ => .ok none
     | .fault f => target (.fault f)
     | .response n => target (.response n)
 where
-  target (t : Target) : Except String (Option (Kind × LineFields)) := do
-    match g.answers.findSome? fun | (step, .model fields) => some (step, fields) | _ => none with
-    | some (step, fields) =>
-      return some (.prove .unproved, (.service, Wire.str g.service) :: (← aimed t) ++ kindField ++
-        [(.step, step.json), assumes t] ++ fields)
+  target (t : Target) : Except String (Option AnyLine) := do
+    let a ← aimed t
+    match g.answers.findSome? fun | (step, .model shown) => some (step, shown) | _ => none with
+    | some (step, shown) =>
+      let as := lineAssumes firing unproved t
+      match t, shown with
+      | .fault f, .step c => return some ⟨_, ← LineOf.unprovedFault a f g.kind step c as⟩
+      | .response n, .response c trigger bs => return some ⟨_, ← LineOf.unprovedResponse a n g.kind step c trigger bs as⟩
+      | _, _ => .error s!"service {g.service}, {t.key}: a model at input kind {g.kind.text} shows no counterexample of \
+          the target's kind"
     | none => match ← kindLine g.kind g.q with
-      | some l =>
-        let (kind, scope) : Kind × LineFields := match l with
-          | .proved _ => (.prove .proved, [])
-          | .withinBounds _ => (.prove .withinBounds, [m.field whole])
-        return some (kind, (.service, Wire.str g.service) :: (← aimed t) ++ kindField ++ assumes t :: scope)
+      | some (.proved _) => return some ⟨_, (LineOf.proved a g.kind (lineAssumes firing unproved t)).1⟩
+      | some (.withinBounds _) =>
+        return some ⟨_, (LineOf.withinBounds a g.kind (lineAssumes firing unproved t) m.name whole).1⟩
       | none => .error s!"service {g.service}, {t.key}: unsat answers at input kind {g.kind.text} read as no line"
-  kindField : LineFields := [(LineField.inputKind, g.kind.json)]
-  aimed (t : Target) : Except String LineFields :=
-    return [← targetField v t, (.only, Wire.str (lineKey g.service t (some g.kind.text)))]
-  assumes (t : Target) : LineField × Wire := assumesField (lineAssumes firing unproved t)
+  aimed (t : Target) : Except String LineOf.Aim := aimOf v t (lineKey g.service t (some g.kind.text))
 
 /-- Whether prove judges the target by input kinds' lines. -/
 def Target.stepped : Target → Bool
@@ -710,28 +711,32 @@ theorem Target.route_search {t : Target} {v : Option (ProveVerdict t)} (h : t.ro
 /-- What prove's line of the verdict on `t` rests on, which `Target.final` repeats with the verdict: the assumptions of
 a verdict a run theorem gives, the scope of one that holds within the bounds, and the resource limit of one it left
 undecided. `scope` is the service's written bounds and `unproved` the targets prove did not prove. -/
-def ProveVerdict.rests {t : Target} (rm : RunModel) (scope : LineFields) (firing : List Assumed)
-    (unproved : List Target) : ProveVerdict t → LineFields
-  | .proved .. | .unproved _ => [assumesField (lineAssumes firing unproved t)]
-  | .withinBounds .. => [assumesField (lineAssumes firing unproved t), rm.field scope]
-  | .unreachable .. => [assumesField (deadAssumes firing)]
-  | .unreachableWithinBounds .. => [assumesField (deadAssumes firing), rm.field scope]
-  | .undecided _ k => rm.undecided (.undecided k.1) []
-  | .violated _ | .unasked _ | .notUnreachable _ => []
+def ProveVerdict.rests {t : Target} (rm : RunModel) {rt : Ty} (scope : BoundsV rt) (firing : List Assumed)
+    (unproved : List Target) : (p : ProveVerdict t) → LineOf.Rests p.verdict.kind
+  | .proved .. | .unproved _ => { assumes := some (LineOf.assumes (lineAssumes firing unproved t)) }
+  | .withinBounds .. =>
+    { assumes := some (LineOf.assumes (lineAssumes firing unproved t)),
+      scope := some (LineOf.boundsScope rm.name scope .withinBounds) }
+  | .unreachable .. => { assumes := some (LineOf.assumes (deadAssumes firing)) }
+  | .unreachableWithinBounds .. =>
+    { assumes := some (LineOf.assumes (deadAssumes firing)),
+      scope := some (LineOf.boundsScope rm.name scope .unreachableWithinBounds) }
+  | .undecided _ ⟨.unknown, _⟩ => { scope := some (LineOf.unknownScope rm.name rm.model.resourceLimit) }
+  | .undecided _ ⟨.unreadModel, _⟩ | .violated _ | .unasked _ | .notUnreachable _ => {}
 
-/-- A target line a stage printed: its verdict and what it rests on (`restsOf`). -/
+/-- A target line a stage printed: its verdict and what it rests on, which its line carries. -/
 structure Judged where
   verdict : Verdict
-  rests : LineFields
+  rests : LineOf.Rests verdict.kind
 
 /-- prove's verdict on `t` with what its line rests on. Only `ProveEnd.of` makes one, so the rests are always the
 verdict's (`ProveVerdict.rests`). -/
 structure ProveEnd (t : Target) where
   private mk ::
   verdict : ProveVerdict t
-  rests : LineFields
+  rests : LineOf.Rests verdict.verdict.kind
 
-def ProveEnd.of {t : Target} (rm : RunModel) (scope : LineFields) (firing : List Assumed)
+def ProveEnd.of {t : Target} (rm : RunModel) {rt : Ty} (scope : BoundsV rt) (firing : List Assumed)
     (unproved : List Target) (v : ProveVerdict t) : ProveEnd t :=
   ⟨v, v.rests rm scope firing unproved⟩
 
@@ -806,11 +811,6 @@ structure Run where
 
 def Run.rm (r : Run) : RunModel := ⟨r.name, r.cm.model⟩
 
-/-- The fields of a target's line that say what its verdict rests on: the scope and the assumptions. `Target.final`
-repeats them from the line whose verdict it repeats. -/
-def restsOf (fields : LineFields) : LineFields :=
-  fields.filter fun (f, _) => f == .scope || f == .assumes
-
 structure Proven (c : CheckedSpec) where
   services : List (ServiceRun c)
   /-- The `Undecided` lines prove printed, one per question it left undecided, a behavior target's step questions
@@ -826,8 +826,7 @@ def programKey (ir : Trace.Wire) : { s : String // ∀ {j j' : Trace.Wire} {p p'
 
 /-- A line prove prints, with the targets whose verdict it gives. -/
 structure ProveLine where
-  kind : Kind
-  fields : LineFields
+  line : AnyLine
   about : List Target
 
 /-- prove's lines on one service and its targets' verdicts: the input kinds' lines, then the behavior targets' dead
@@ -868,7 +867,7 @@ def judgeService (rm : RunModel) (opts : Options) {c : CheckedSpec} (sv : Checke
   -- an undecided one among `t`'s target questions. A bound question only decides between a verdict and the same
   -- verdict within the bounds, so its undecided line gives no target its verdict.
   let source (t : Target) : Option (Nat × UndecidedVerdict) := groups.zipIdx.findSome? fun (g, i) =>
-    if g.q.line matches .target && g.q.target? == some t then g.undecided?.map (i, ·.2.1) else none
+    if g.q.line matches .target && g.q.target? == some t then g.undecided?.map (i, ·.2.verdict) else none
   let verdict : (t : Target) → Except String (Option (ProveVerdict t)) := fun t =>
     if reports.any (fun | .initial _ rule (some _) => t == .fault (.invariant none rule) | _ => false) then
       match t with
@@ -906,22 +905,19 @@ def judgeService (rm : RunModel) (opts : Options) {c : CheckedSpec} (sv : Checke
       return hn ▸ respLine ar hinit hrk K
     | _, _ => .ok none
   let initial := reports.filterMap fun
-    | .initial _ rule broken =>
-      let (kind, fields) := initialLine s rule broken
-      some ⟨kind, fields, [.fault (.invariant none rule)]⟩
+    | .initial _ rule broken => some ⟨initialLine s rule broken, [.fault (.invariant none rule)]⟩
     | _ => none
   let kinds ← groups.zipIdx.filterMapM fun (g, i) => do
-    let some (kind, fields) ← lineOf v rm unproved ar kindLine sc.scope sc.firing g | pure none
+    let some line ← lineOf v rm unproved ar kindLine sv.b sc.firing g | pure none
     -- An undecided line gives the verdict of the targets whose verdict comes from its group; any other, its own.
-    let about := if kind matches .undecided _ then
+    let about := if line.1 matches .undecided _ then
         (sc.targets.map (·.target)).filter fun t => (source t).map (·.1) == some i
       else g.q.target?.toList
-    pure (some ⟨kind, fields, about⟩)
+    pure (some ⟨line, about⟩)
   let broken := Step.broken (rulesAt v.invariants (Step.State.init v).records)
   let unasked ← sc.targets.filterMapM fun a => do
     if (← verdict a.target) matches some (.unasked _) && opts.keeps s a.target none then
-      return some ⟨.prove .unasked, (.service, Wire.str s) :: (← targetFields v a.target) ++ [(.rules, rulesJson broken)],
-        [a.target]⟩
+      return some ⟨⟨_, LineOf.unasked (← aimOf v a.target (targetKey s a.target)) broken⟩, [a.target]⟩
     else return none
   let lines := initial ++ kinds ++ unasked
   -- Each behavior target's verdict from its dead questions: none has a model where one has no answer, which leaves it
@@ -930,27 +926,26 @@ def judgeService (rm : RunModel) (opts : Options) {c : CheckedSpec} (sv : Checke
   let mut dead : List ProveLine := []
   let mut deadVerdicts : List ((g : BehaviorTarget) × ProveVerdict (.behavior g)) := []
   for ⟨(⟨sh, hsh⟩, a), hmem⟩ in deadOf.attach do
-    let aimed ← targetFields v (.behavior sh.target)
-    match hl : lineAnswerOf (fun _ => .ok (.model [])) a with
+    let aimed ← aimOf v (.behavior sh.target) (targetKey s (.behavior sh.target))
+    match hl : lineAnswerOf (fun _ => .ok (.model .nothing)) a with
     | .error m => throw m
     | .ok (.model _) => deadVerdicts := deadVerdicts ++ [⟨sh.target, .notUnreachable rfl⟩]
-    | .ok (.undecided k more) =>
-      dead := dead ++ [⟨.undecided k.1, rm.undecided (.undecided k.1) ([(.service, Wire.str s),
-        (.stage, Wire.str Stage.prove.ctorName), (.question, Wire.str LineQuestion.shows.ctorName)] ++
-        aimed ++ more), [.behavior sh.target]⟩]
+    | .ok (.undecided u) =>
+      let ⟨k, l, _⟩ := LineOf.undecided rm.name rm.model.resourceLimit u (.shows aimed)
+      dead := dead ++ [⟨⟨.undecided k.1, l⟩, [.behavior sh.target]⟩]
       deadVerdicts := deadVerdicts ++ [⟨sh.target, .undecided rfl k⟩]
     | .ok .unsat =>
       have hd : ar.dead sh.target = true :=
         List.any_eq_true.2 ⟨_, hmem, by cases a <;> simp_all [lineAnswerOf]⟩
       let some ⟨_, hinit⟩ := held
         | throw s!"service {s} asked dead questions from an initial state that breaks an invariant"
-      let fields := (.service, Wire.str s) :: aimed ++ [assumesField (deadAssumes sc.firing)]
       if hb : ar.asked.boundsUnsat ar.ans = true ∧ ar.fits = true then
-        dead := dead ++ [⟨.prove .unreachable, fields, [.behavior sh.target]⟩]
+        dead := dead ++ [⟨⟨_, (LineOf.unreachable aimed (deadAssumes sc.firing)).1⟩, [.behavior sh.target]⟩]
         deadVerdicts := deadVerdicts ++ [⟨sh.target, .unreachable rfl ar fun t =>
           ⟨hinit, sh.byQuery, sh.byOwn, hb.2, sh.showsLine (t.2.2 sh hsh) hd (ar.asked.boundLines t hb.1 False)⟩⟩]
       else
-        dead := dead ++ [⟨.prove .unreachableWithinBounds, fields ++ [rm.field sc.scope], [.behavior sh.target]⟩]
+        dead := dead ++ [⟨⟨_, (LineOf.unreachableWithinBounds aimed (deadAssumes sc.firing) rm.name sv.b).1⟩,
+          [.behavior sh.target]⟩]
         deadVerdicts := deadVerdicts ++ [⟨sh.target, .unreachableWithinBounds rfl ar fun t =>
           ⟨hinit, sh.byQuery, sh.byOwn, fun _ hF => sh.showsLine (t.2.2 sh hsh) hd (sh.boundFits hF)⟩⟩]
   -- A behavior target with no dead questions is one prove asks nothing about: a query's, or any where the initial state
@@ -965,13 +960,13 @@ def judgeService (rm : RunModel) (opts : Options) {c : CheckedSpec} (sv : Checke
     | t => verdict t
   let targets ← sc.targets.mapM fun a => do
     if !opts.keeps s a.target none then return ({ toAimed := a, flow := .omitted } : TargetRun)
-    let some flow := Flow.ofProve ((← final a.target).map (ProveEnd.of rm sc.scope sc.firing unproved))
+    let some flow := Flow.ofProve ((← final a.target).map (ProveEnd.of rm sv.b sc.firing unproved))
       | throw s!"service {s}, {a.target.key}: prove kept the target and gave it no verdict"
     -- A target a later stage judges carries a prove line that leaves it open (`Target.route_open`), which the exit code
     -- then reads: the line of its verdict's kind. A within-bounds verdict has a within-bounds kind line, since every
     -- service has a kind (`clock_mem_inputKinds`).
     if let .toExplore (.judged p _) := flow then
-      if a.target.stepped && !lines.any (fun l => l.about.contains a.target && l.kind == p.verdict.verdict.kind) then
+      if a.target.stepped && !lines.any (fun l => l.about.contains a.target && l.line.1 == p.verdict.verdict.kind) then
         throw s!"service {s}, {a.target.key}: prove sends the target on with no {p.verdict.verdict.kind.name} line"
     return { toAimed := a, flow }
   return { run := ⟨sv, targets⟩, lines, dead }
@@ -1049,17 +1044,17 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
     | .ok js => pure js
     | .error m => return ← stop m
   for j in judged do
-    for l in j.lines do printLine l.kind l.fields
+    for l in j.lines do emit l.line.2
   for j in judged do
-    for l in j.dead do printLine l.kind l.fields
+    for l in j.dead do emit l.line.2
   for j in judged do
     let v := j.run.sv.v
     for t in j.run.targets do
       if t.flow.prove?.any (·.verdict matches .notUnreachable _) then
-        match targetFields v t.target with
-        | .ok fields => printLine (.prove .notUnreachable) ((.service, Wire.str v.name) :: fields)
+        match aimOf v t.target (targetKey v.name t.target) with
+        | .ok a => emit (LineOf.notUnreachable a)
         | .error m => return ← stop m
-  let undecided := (judged.flatMap fun j => j.lines ++ j.dead).countP (·.kind matches .undecided _)
+  let undecided := (judged.flatMap fun j => j.lines ++ j.dead).countP (·.line.1 matches .undecided _)
   return some { services := judged.map (·.run), undecided, inputs }
 
 end Tazuna.Cli

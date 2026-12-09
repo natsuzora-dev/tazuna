@@ -57,11 +57,10 @@ def printKeyed (kind : Kind) (fields : List (String × Wire)) : CliM Unit := do
   IO.println line.1.print
   (← read).modify (·.max kind.info.exit)
 
-def printLine (kind : Kind) (fields : LineFields) : CliM Unit :=
-  printKeyed kind (fields.map fun (f, v) => (f.toKey, v))
-
 /-- Prints a line of the kind, which carries exactly the fields its slots give it. -/
 def emit {kind : Kind} (line : LineOf kind) : CliM Unit := printKeyed kind line.fields
+
+def emitFinal (line : LineOf.FinalLine) : CliM Unit := printKeyed .targetFinal line.fields
 
 /-- Runs a command and ends the process with the code of its worst line: the one way the engine exits. -/
 def CliM.exit (c : CliM Unit) : IO Unit := do

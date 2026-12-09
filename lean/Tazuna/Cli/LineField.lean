@@ -30,10 +30,4 @@ def LineField.toKey : LineField → String := LineField.ctorName
 
 #guard (LineField.all.map LineField.toKey).eraseDups.length == LineField.all.length
 
-/-- A line's fields, or those of one of its objects, each with its value. -/
-abbrev LineFields := List (LineField × Wire)
-
-/-- An object of a line, keyed by its fields. -/
-def LineField.object (fs : LineFields) : Wire := .obj (fs.map fun (f, w) => (f.toKey, w))
-
 end Tazuna

@@ -60,7 +60,8 @@ inductive SearchResult {c : CheckedSpec} (s : CheckedService c) (cube : CubeFn s
     (dead : PickKind s.v → Bool) (α : Type) where
   | found (steps : Nat) (a : α)
   | noModel (nm : NoModel s cube dead)
-  | undecided (kind : UndecidedVerdict) (fields : LineFields)
+  /-- The cubes of runs of `steps` inputs left a question open. -/
+  | undecided (u : LineOf.Undecided) (steps : Nat)
 
 section
 variable {c : CheckedSpec} {s : CheckedService c}
@@ -89,7 +90,7 @@ end
 inductive CubeAnswer (α : Type) where
   | found (a : α)
   | unsat
-  | open (kind : UndecidedVerdict) (fields : LineFields)
+  | open (u : LineOf.Undecided)
   | split
 
 def certOf {v : ServiceV} (outcomes : Std.HashMap (List (PickKind v)) Bool) : Nat → List (PickKind v) → CoverCert
@@ -140,12 +141,11 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (DepthRun
         match ← solver.askOrSplit pre [q] with
         | some (a, _) => pure a
         | none => return .ok .split
-      let rejected (why : String) : CubeAnswer α :=
-        .open ⟨.unreadModel, by decide⟩ [(.steps, Wire.num d), (.gap, Wire.str s!"a solver model {why}")]
+      let rejected (why : String) : CubeAnswer α := .open (.unreadModel s!"a solver model {why}")
       match answer with
       | .unsat => return .ok .unsat
       | .solverUnknown cause =>
-        return .ok (.open ⟨.unknown, by decide⟩ [(.steps, Wire.num d), (.cause, Wire.str cause.name)])
+        return .ok (.open (.unknown cause))
       | .failed out => return .error (fail (solverFailed out))
       | .satNoLeanValue => return .ok (rejected noLeanValue)
       | .sat vs =>
@@ -169,7 +169,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (DepthRun
       return .ok (chunk, todo)
     let mut todo := splits []
     let mut outcomes : Std.HashMap (List (PickKind s.v)) Bool := ({} : Std.HashMap _ Bool).insert [] false
-    let mut open? : Option (UndecidedVerdict × LineFields) := none
+    let mut open? : Option LineOf.Undecided := none
     while !todo.isEmpty do
       let (chunk, rest) ← match ← nextChunk todo with
         | .error e => return e
@@ -182,18 +182,18 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (DepthRun
         | .error e => return e
         | .ok (.found a) => return .ok (.found d a)
         | .ok .unsat => outcomes := outcomes.insert ps true
-        | .ok (.open kind fields) =>
+        | .ok (.open u) =>
           if ps.length < d then
             next := next ++ splits ps
             outcomes := outcomes.insert ps false
-          else if open?.isNone then open? := some (kind, fields)
+          else if open?.isNone then open? := some u
         | .ok .split =>
           if ps.length < d then
             next := next ++ splits ps
             outcomes := outcomes.insert ps false
           else return fail s!"cube {ps.map (·.pick)} of depth {d} fixes every step and was not asked"
       todo := next ++ todo
-    if let some (kind, fields) := open? then return .ok (.undecided kind fields)
+    if let some u := open? then return .ok (.undecided u d)
     certs := certs.push (certOf outcomes (d + 1) [])
   if h : certOk cube dead (depthBases s ds) 1 certs.toList = true then
     return .ok (.noModel ⟨depthBases s ds, certs.toList, h⟩)
@@ -222,33 +222,36 @@ inductive Searched {c : CheckedSpec} (s : CheckedService c) where
     {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L c.P s.v s.senv g) (hd : dead = breakDead g asks)
     (r : SearchResult s cube dead (Built (breakTrace s.v g (c.checked s.v s.mem))))
 
-/-- A target's search line, with the trace of a run it found. -/
+/-- A target's search line, with what it rests on and the trace of a run it found. -/
 structure SearchLine where
   target : Target
   file : String
-  verdict : Verdict
-  fields : LineFields
+  judged : Judged
+  line : LineOf judged.verdict.kind
   trace : Option TraceFile
 
-/-- The line of what a target's search came to: the fields come from the search's result, as its theorem reads it. -/
+/-- The line of what a target's search came to: its fields come from the search's result, as its theorem reads it. -/
 def Searched.line {c : CheckedSpec} {s : CheckedService c} (rm : RunModel) (dir file : String)
-    (scope : LineFields) (firing : List Assumed) (t : Target) (res : Searched s) :
-    Except String SearchLine := do
-  let common := (.service, Wire.str s.v.name) :: (← targetFields s.v t)
-  let written : LineField × Wire := (.trace, Wire.str (linePath (System.FilePath.mk dir / file)))
-  let (verdict, fields, trace) : Verdict × LineFields × Option TraceFile := match res with
-    | .reach _ _ (.found d b) => (.search .reached, common ++ [written, (.steps, Wire.num d)], some b.out)
-    | .reach _ _ (.noModel nm) => (.search .unreached, common ++
-      [rm.field (scope ++ [(.stepsAtMost, Wire.num nm.certs.length)]), assumesField (deadAssumes firing)], none)
-    | .brk _ _ _ _ (.found d b) => (.search .violated, common ++ [written, (.steps, Wire.num d),
-      (.outcome, (Halt.fault b.out.2).json)], some b.out.1)
-    | .brk _ _ _ _ (.noModel nm) => (.search .notViolated, common ++
-      [rm.field (scope ++ [(.stepsAtMost, Wire.num nm.certs.length)]), assumesField (breakAssumes firing)], none)
-    | .reach _ _ (.undecided kind fields) | .brk _ _ _ _ (.undecided kind fields) =>
-      let question : SearchQuestion := if res matches .reach .. then .reach else .«break»
-      (.undecided kind, rm.undecided (.undecided kind.1) (common ++ [(.stage, Wire.str Stage.search.ctorName),
-        (.question, Wire.str question.ctorName)] ++ fields), none)
-  return { target := t, file, verdict, fields, trace }
+    (firing : List Assumed) (t : Target) (res : Searched s) : Except String SearchLine := do
+  let a ← aimOf s.v t (targetKey s.v.name t)
+  let written := linePath (System.FilePath.mk dir / file)
+  let unmet (nm : Nat) (as : List Assumed) (e : LineOf.SearchScoped) : SearchLine :=
+    let (l, r) := LineOf.searchUnmet a rm.name s.b nm as e
+    { target := t, file, judged := ⟨.search e.kind', r⟩, line := l, trace := none }
+  let undecided (u : LineOf.Undecided) (reach : Bool) (d : Nat) : SearchLine :=
+    let ⟨k, l, r⟩ := LineOf.undecided rm.name rm.model.resourceLimit u (.search a reach d)
+    { target := t, file, judged := ⟨.undecided k, r⟩, line := l, trace := none }
+  return match res with
+    | .reach _ _ (.found d b) =>
+      { target := t, file, judged := ⟨.search .reached, {}⟩, line := LineOf.searchReached a written d,
+        trace := some b.out }
+    | .reach _ _ (.noModel nm) => unmet nm.certs.length (deadAssumes firing) .unreached
+    | .brk _ _ _ _ (.found d b) =>
+      { target := t, file, judged := ⟨.search .violated, {}⟩, line := LineOf.searchBreaks a written d b.out.2,
+        trace := some b.out.1 }
+    | .brk _ _ _ _ (.noModel nm) => unmet nm.certs.length (breakAssumes firing) .notViolated
+    | .reach _ _ (.undecided u d) => undecided u true d
+    | .brk _ _ _ _ (.undecided u d) => undecided u false d
 
 def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored r.cm.checked) :
     CliM (Option (List (ServiceRun r.cm.checked))) := do
@@ -275,11 +278,10 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
       continue
     let (bjs, ds) ← depthJobs solver sv pool
     builds := builds ++ bjs
-    let scope := writtenFields sv.b
     let searched (a : Aimed) (p : ProveEnd a.target) (e : Judged) (res : Searched sv) :
         Except String (Option SearchLine × TargetRun) := do
-      let l ← res.line rm dir (traceFile v.name a.target) scope v.timerAssumptions a.target
-      return (some l, { toAimed := a, flow := .searched p e ⟨l.verdict, restsOf l.fields⟩ })
+      let l ← res.line rm dir (traceFile v.name a.target) v.timerAssumptions a.target
+      return (some l, { toAimed := a, flow := .searched p e l.judged })
     let anyDead : IO.Promise (Except String (Option
     ({xs // kindAsks L c.P v sv.senv sv.coded = some xs} × List Bool))) ←
       IO.Promise.new
@@ -339,7 +341,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
         match l.trace with
         | some tr => writeTrace dir l.file tr
         | none => unwriteTrace dir l.file
-        printLine l.verdict.kind l.fields
+        emit l.line
       targets := targets.push t
     services := services.push ⟨sv, targets.toList⟩
   return some services.toList

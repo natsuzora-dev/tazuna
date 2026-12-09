@@ -173,25 +173,17 @@ namespace Tazuna.Cli
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
-def exploreScope {v : ServiceV} (name : String) (b : BoundsV v.records) (tries : Tries) : LineFields :=
+def exploreCaps (name : String) (tries : Tries) : LineOf.ExploreCaps :=
   let sc := tries.scope
-  [(.model, Wire.str name), (.exploreDepth, Wire.num sc.exploreDepth),
-    (.exploreStates, Wire.num sc.exploreStates),
-    (.itemsAtMost, Wire.num sc.itemsAtMost),
-    (.waits, Wire.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Wire.num))] ++ writtenFields b
+  { model := name, exploreDepth := sc.exploreDepth, exploreStates := sc.exploreStates, itemsAtMost := sc.itemsAtMost,
+    waits := (sc.waits.mergeSort (· ≤ ·)).eraseDups }
 
-def exploreCoverage (v : ServiceV) (tries : Tries) (c : Coverage) (uses : List TimeUse) :
-    LineFields :=
-  [(.depth, Wire.num c.depth), (.stopped, Wire.str c.stopped.name),
-    (.values, Wire.arr ((kindValues tries v).filterMap fun (k, fs, ids) =>
+def exploreCoverage {k : Kind} (v : ServiceV) (tries : Tries) (c : Coverage) (uses : List TimeUse) :
+    FieldEl 4 4 k coverageShape :=
+  LineOf.coverage ((kindValues tries v).filterMap fun (i, fs, ids) =>
       let fs := fs.filter (!·.empty)
-      if fs.isEmpty && ids == 0 then none
-      else some (LineField.object [(.inputKind, k.json), (.inputFields, Wire.arr (fs.map (·.json))),
-        (.outsideIds, Wire.num ids)]))),
-    (.uncoveredTimes, Wire.arr (uses.map (Wire.str ·.name))),
-    (.untried, Wire.arr ((untried tries v).map fun (k, fs) =>
-      LineField.object [(.inputKind, k.json), (.inputFields, Wire.arr (fs.map fun (path, l) =>
-        LineField.object [(.field, fieldPath path), (.type, Wire.str l.name)]))]))]
+      if fs.isEmpty && ids == 0 then none else some (i, fs, ids))
+    ((untried tries v).map fun (i, fs) => (i, fs.map fun (path, l) => (path, l.name))) c uses
 
 structure ExploreSpent where
   states : Nat
@@ -220,20 +212,18 @@ def TargetLine.unmetOr {v : ServiceV} {β α : Type} {build : β → Except Stri
     TargetLine build A :=
   if judgesUnmet e.sc v then .unmet a else .inconclusive
 
-/-- A target's line as explore prints it: its kind, the trace, steps and further fields of a met line, and the
-assumptions of an unmet one. -/
-structure Row where
-  kind : ExploreVerdict
-  met : Option (TraceFile × Nat × LineFields)
-  assumes : Option (List Assumed)
+/-- A target's line as explore prints it: a met one's trace, inputs and, for a fault target, the fault its run ends in;
+or the verdict of an unmet or inconclusive one, with an unmet one's assumptions. -/
+inductive Row where
+  | met (trace : TraceFile) (steps : Nat) (fault : Option Fault)
+  | unmet (verdict : LineOf.ExploreUnmet) (assumes : List Assumed)
 
 def TargetLine.row {β α : Type} {build : β → Except String α} {U : Prop} (l : TargetLine build U)
-    (metKind unmetKind : ExploreVerdict) (trace : α → TraceFile) (more : α → LineFields)
-    (firing : List Assumed) : Row :=
+    (unmet : LineOf.ExploreUnmet) (trace : α → TraceFile) (fault : α → Option Fault) (firing : List Assumed) : Row :=
   match l with
-  | .met b steps => ⟨metKind, some (trace b.out, steps, more b.out), none⟩
-  | .unmet _ => ⟨unmetKind, none, some (exploreAssumes firing unmetKind.1)⟩
-  | .inconclusive => ⟨⟨.inconclusive, by decide⟩, none, none⟩
+  | .met b steps => .met (trace b.out) steps (fault b.out)
+  | .unmet _ => .unmet unmet (exploreAssumes firing unmet.kind)
+  | .inconclusive => .unmet .inconclusive []
 
 def foundRun {α : Type} (pre : String) (r : Except String α) : Except String α :=
   r.mapError (s!"{pre}the run explore found {·}")
@@ -266,17 +256,16 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
     let cov := found.coverage
     states := states + cov.levels.sum
     transitions := transitions + cov.transitions
-    let scope := [(.scope, LineField.object (exploreScope name sv.b tries)),
-      (.coverage, LineField.object (exploreCoverage v tries cov (timeUses v)))]
+    let caps := exploreCaps name tries
+    let uses := timeUses v
     let chk := c.checked v sv.mem
-    printLine (.explore .coverage) ([(.service, Wire.str v.name)] ++ scope ++ [
-      (.states, Wire.arr (cov.levels.map fun (n : Nat) => Wire.num n)), (.transitions, Wire.num cov.transitions)])
+    emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov uses) cov.levels cov.transitions)
     let mut judged : Array TargetRun := #[]
     for pr in runs do
       let ⟨⟨t, objects⟩, .toExplore prior⟩ := pr
         | do judged := judged.push pr; continue
-      let common ← match targetFields v t with
-        | .ok fields => pure ((.service, Wire.str v.name) :: fields)
+      let aim ← match aimOf v t (targetKey v.name t) with
+        | .ok a => pure a
         | .error m => return ← stop m
       let file := traceFile v.name t
       let pre := s!"service {v.name}, {t.key}: "
@@ -286,21 +275,20 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
             match hm : e.found.classes.find? (g == ·.1) with
             | some (_, h) => do pure (.met (← foundRun pre (Built.of (reachTrace v g chk) h.run)) h.depth)
             | none => pure (.unmetOr e fun hit hh => by simpa using List.find?_eq_none.1 hm _ hh)
-          pure (l.row ⟨.reached, by decide⟩ ⟨.unreached, by decide⟩ id (fun _ => []) v.timerAssumptions)
+          pure (l.row .unreached id (fun _ => none) v.timerAssumptions)
         | .fault g, _ => do
           let l : TargetLine (breakTrace v g chk) (∀ p ∈ e.found.faults, g.covers p.1 = false) ←
             match hm : e.found.faults.find? (g.covers ·.1) with
             | some (_, h) => do pure (.met (← foundRun pre (Built.of (breakTrace v g chk) h.run)) h.depth)
             | none => pure (.unmetOr e fun p hp => by simpa using List.find?_eq_none.1 hm p hp)
-          pure (l.row ⟨.violated, by decide⟩ ⟨.notViolated, by decide⟩ (·.1) (fun (_, f) => [(.outcome, (Halt.fault f).json)])
-            v.timerAssumptions)
+          pure (l.row .notViolated (·.1) (fun (_, f) => some f) v.timerAssumptions)
         | .response _, j => do
           let some resp := v.responses[j]? | throw s!"service {v.name} has no response at {j}"
           let l : TargetLine (responseTrace chk resp) (∀ hit, (j, hit) ∉ e.found.responses) ←
             match hm : e.found.responses.lookup j with
             | some h => do pure (.met (← foundRun pre (Built.of (responseTrace chk resp) h.run)) h.depth)
             | none => pure (.unmetOr e fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh)
-          pure (l.row ⟨.violated, by decide⟩ ⟨.notViolated, by decide⟩ id (fun _ => []) v.timerAssumptions)
+          pure (l.row .notViolated id (fun _ => none) v.timerAssumptions)
         | .pair a b, _ => do
           let build (r : List (Input v) × Input v × Input v) := pairTrace chk a b r.1 r.2.1 r.2.2
           let l : TargetLine build (e.found.pairs.contains (a, b) = false) ←
@@ -310,26 +298,33 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
               pure (.met (← foundRun pre (Built.of build r)) (r.1.length + 2))
             | none => pure (.unmetOr e (by
                 rw [Std.HashMap.contains_eq_isSome_getElem?, ← Std.HashMap.get?_eq_getElem?, hm]; rfl))
-          pure (l.row ⟨.pairReached, by decide⟩ ⟨.pairUnreached, by decide⟩ id (fun _ => []) v.timerAssumptions)
+          pure (l.row .pairUnreached id (fun _ => none) v.timerAssumptions)
       let row ← match row? with
         | .ok r => pure r
         | .error m => return ← stop m
-      let fields := match row.met, row.assumes with
-        | some (_, steps, more), _ =>
-          [(.trace, Wire.str (linePath (System.FilePath.mk dir / file))), (.steps, Wire.num steps)] ++ more
-        | none, some as => scope ++ [assumesField as]
-        | none, none => scope
-      let line : Judged := ⟨.explore row.kind, restsOf fields⟩
+      let printed : Except String ((j : Judged) × LineOf j.verdict.kind) := match row with
+        | .met _ steps fault => do
+          let ⟨k, l⟩ ← LineOf.exploreMet aim (linePath (System.FilePath.mk dir / file)) steps fault
+          pure ⟨⟨.explore k, {}⟩, l⟩
+        | .unmet u as =>
+          let ⟨k, l, rests⟩ := LineOf.exploreUnmet aim caps sv.b (fun _ => exploreCoverage v tries cov uses) as u
+          pure ⟨⟨.explore k, rests⟩, l⟩
+      let ⟨line, printed⟩ ← match printed with
+        | .ok p => pure p
+        | .error m => return ← stop m
+      let met := match row with
+        | .met tr .. => some tr
+        | .unmet .. => none
       -- A run explore met ends the target, and so does the last stage a command runs; else search judges it next.
-      let flow : Flow t := match prior, row.met, r.stages with
+      let flow : Flow t := match prior, met, r.stages with
         | .judged p _, none, .search =>
           if h : t.route (some p.verdict) = .search then .toSearch p h line else .explored prior line
         | _, _, _ => .explored prior line
-      match row.met, flow with
-      | some (tr, _), _ => writeTrace dir file tr
+      match met, flow with
+      | some tr, _ => writeTrace dir file tr
       | none, .toSearch .. => pure ()
       | none, _ => unwriteTrace dir file
-      printLine (.explore row.kind.1) (common ++ fields)
+      emit printed
       judged := judged.push ⟨⟨t, objects⟩, flow⟩
     services := services.push ⟨sv, judged.toList⟩
   return some { services := services.toList, spent := ⟨states, transitions⟩ }

@@ -395,9 +395,8 @@ def ProveKind.info : ProveKind → KindInfo Basis
       standing := some .unsettled
       basis := .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti]
       slots := [req .service, req .target, req .only, req .inputKind, req .step, req .state, onTag .input target stepped,
-        ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
-          ([.outcome, .fault], [FaultKind.invariant.name])], none⟩, onTag .outcome target stepped,
-        onTag .out target stepped, opt .trigger "for a response, unless the only part the step breaks is opensLate",
+        onTag .outcome target stepped, ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
+          ([.outcome, .fault], [FaultKind.invariant.name])], none⟩, onTag .out target stepped, opt .trigger "for a response, unless the only part the step breaks is opensLate",
         onTag .breaks target [Cli.Target.Tag.response.name], req .assumes] }
   | .unasked => {
       means := "prove asked nothing about the target, since the initial state breaks an invariant `rules` names."

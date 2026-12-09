@@ -92,9 +92,8 @@ def printFinals {c : CheckedSpec} (services : List (ServiceRun c)) : CliM Unit :
   for ⟨sv, runs⟩ in services do
     for t in runs do
       if let some j := finalLine (·.verdict) t.flow.lines then
-        match targetFields sv.v t.target with
-        | .ok fields => printLine .targetFinal ((.service, Wire.str sv.v.name) :: fields ++
-          [(.verdict, Wire.str j.verdict.kind.name)] ++ j.rests)
+        match aimOf sv.v t.target (targetKey sv.v.name t.target) with
+        | .ok a => emitFinal (LineOf.final a j.verdict j.rests)
         | .error m => internal m
 
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)

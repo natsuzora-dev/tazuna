@@ -118,6 +118,25 @@ def LineOf.depth : Nat := 8
 
 #guard LineField.all.all (·.rank < LineOf.depth)
 
+/-- The slot lists of a shape's objects, not those its fields' own shapes hold. -/
+def Shape.slotLists : Shape → List (List Slot)
+  | .obj slots => [slots]
+  | .union arms => arms.map (·.2)
+  | .list s => s.slotLists
+  | .str | .int | .wire | .schema | .enum _ => []
+
+/-- Whether each condition of the slots reads a field before its slot, or its arm's tag: a line's type decides a
+slot's presence on the fields before it. -/
+def Slot.conditionsBefore (slots : List Slot) : Bool :=
+  slots.zipIdx.all fun (s, i) => match s.presence with
+    | .when conds => conds.all fun (path, _) => match path with
+      | f :: _ => f == .tag || (slots.take i).any (·.field == f)
+      | [] => false
+    | _ => true
+
+#guard Kind.all.all (Slot.conditionsBefore ·.info.slots)
+#guard LineField.all.all fun f => (LineField.spec f).shape.slotLists.all Slot.conditionsBefore
+
 /-- A line of the kind: exactly the fields its slots give it, each of its shape. -/
 def LineOf (kind : Kind) : Type := (Universe.upTo LineOf.depth).SlotsEl kind [] kind.info.slots
 
@@ -143,7 +162,8 @@ open Lean Elab Term Meta in
 /-- The value of `slots` (a term of type `List Slot`) with the fields `args` names, in slot order: an optional slot
 left out is `none`; each slot names its mode, which `rfl` checks against the fields before it, so a field given where
 the slots leave it out, or left out where they give it, does not type. -/
-def elabSlotsTerm (slots : Term) (args : Array Syntax) : TermElabM Term := do
+def elabSlotsTerm (slots : Term) (args : Array Syntax) (tac : Option (TSyntax ``Lean.Parser.Tactic.tacticSeq) := none) :
+    TermElabM Term := do
   let e ← instantiateMVars (← elabTermEnsuringType slots (mkApp (mkConst ``List [.zero]) (mkConst ``Tazuna.Slot)))
   let keys ← (← elems 64 e).mapM fun s => do
     let f ← whnf (mkApp (mkConst ``Tazuna.Slot.field) s)
@@ -160,7 +180,10 @@ def elabSlotsTerm (slots : Term) (args : Array Syntax) : TermElabM Term := do
     | some (_, _, v), false => return (← `(Mode.present), v)
     | none, true => return (← `(Mode.optional), ← `(none))
     | none, false => return (← `(Mode.absent), ← `(PUnit.unit))
-  parts.foldrM (fun (m, v) acc => `(⟨$m, rfl, $v, $acc⟩)) (← `(PUnit.unit))
+  let proof ← match tac with
+    | some t => `(by first | rfl | ($t))
+    | none => `(rfl)
+  parts.foldrM (fun (m, v) acc => `(⟨$m, $proof, $v, $acc⟩)) (← `(PUnit.unit))
 where
   /-- The elements of a list term, reduced to its constructors. -/
   elems : Nat → Expr → MetaM (List Expr)
@@ -174,17 +197,21 @@ where
 syntax lineFieldArg := ident " := " term
 
 open Lean Elab Term in
-/-- A line of the kind by field name; see `elabSlotsTerm`. -/
-elab "line% " kind:term:max " {" args:sepBy(lineFieldArg, ", ") "}" : term => do
-  let stx ← elabSlotsTerm (← `(Kind.info $kind |>.slots)) (args.getElems.map (·.raw))
+/-- A line of the kind by field name; see `elabSlotsTerm`. With `by tac`, `tac` proves each mode `rfl` does not: one
+whose condition reads a tag the emitter holds as a variable. -/
+elab "line% " kind:term:max tac:(Lean.Parser.Term.byTactic)? " {" args:sepBy(lineFieldArg, ", ") "}" : term => do
+  let stx ← elabSlotsTerm (← `(Kind.info $kind |>.slots)) (args.getElems.map (·.raw)) (tac.map fun t => ⟨t.raw[1]⟩)
   elabTerm (← `(($stx : LineOf $kind))) none
 
 open Lean Elab Term in
-/-- An object of the shape, or with a tag, an arm of the union shape, by field name, as `line%` names a line's. -/
-elab "obj% " shape:term:max tag:(str)? " {" args:sepBy(lineFieldArg, ", ") "}" : term <= expected => do
+/-- An object of the shape, or with a tag, an arm of the union shape, by field name, as `line%` names a line's, and
+with `by tac` as `line%` takes it. -/
+elab "obj% " shape:term:max tag:(str)? tac:(Lean.Parser.Term.byTactic)? " {" args:sepBy(lineFieldArg, ", ") "}" :
+    term <= expected => do
   let fields := args.getElems.map (·.raw)
+  let tac := tac.map fun t => ⟨t.raw[1]⟩
   match tag with
-  | some t => elabTerm (← `(⟨$t, $(← elabSlotsTerm (← `(Shape.slotsAt $shape (some $t))) fields)⟩)) expected
-  | none => elabTerm (← elabSlotsTerm (← `(Shape.slotsAt $shape none)) fields) expected
+  | some t => elabTerm (← `(⟨$t, $(← elabSlotsTerm (← `(Shape.slotsAt $shape (some $t))) fields tac)⟩)) expected
+  | none => elabTerm (← elabSlotsTerm (← `(Shape.slotsAt $shape none)) fields tac) expected
 
 end Tazuna
