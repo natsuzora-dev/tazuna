@@ -22,6 +22,12 @@ def Var.at? : (Γ : List Ty) → Nat → (t : Ty) → Option (Var Γ t)
   | u :: _, 0, t => (Ty.same u t).map fun ⟨h⟩ => h ▸ .here
   | _ :: Γ, i + 1, t => (Var.at? Γ i t).map .there
 
+/-- The variable at position `i` of `Γ`, where `Γ` holds `t`. -/
+def Var.atIdx {t : Ty} : (Γ : List Ty) → (i : Nat) → Γ[i]? = some t → Var Γ t
+  | u :: _, 0, h => (by simpa using h : u = t) ▸ .here
+  | _ :: Γ, i + 1, h => .there (Var.atIdx Γ i (by simpa using h))
+  | [], _, h => absurd h (by simp)
+
 def Var.idx : {Γ : List Ty} → {t : Ty} → Var Γ t → Nat
   | _, _, .here => 0
   | _, _, .there v => v.idx + 1

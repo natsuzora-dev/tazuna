@@ -33,10 +33,19 @@ def lookupVar : (sc : Scope) → String → Option ((t : Ty) × Var (ctx sc) t)
   | (n, t) :: sc, x =>
     if n == x then some ⟨t, .here⟩ else (lookupVar sc x).map fun ⟨u, v⟩ => ⟨u, .there v⟩
 
-def castList {F : List Ty → Type} {a b : List Ty} (pos : At) (x : F a) : E (F b) :=
-  match Ty.sames a b with
-  | some ⟨h⟩ => pure (h ▸ x)
-  | none => fail pos "internal: context mismatch"
+theorem ctx_append (a b : Scope) : ctx (a ++ b) = ctx a ++ ctx b := by simp [ctx]
+
+/-- `f` on each of `xs`, which gives as many results. -/
+def mapMLen {α β : Type} (f : α → E β) : (xs : List α) → E {ys : List β // ys.length = xs.length}
+  | [] => pure ⟨[], rfl⟩
+  | x :: xs => do
+    let y ← f x
+    let ⟨ys, h⟩ ← mapMLen f xs
+    pure ⟨y :: ys, by simp [h]⟩
+
+theorem ctx_zip {ns : List String} {tys : List Ty} (h : tys.length = ns.length) : ctx (ns.zip tys) = tys := by
+  simp only [ctx]
+  exact List.map_snd_zip (by omega)
 
 section Patterns
 variable (T : List TypeDecl)
@@ -52,12 +61,10 @@ def lookupDecl (pos : At) (name : String) : E ((i : Nat) × (d : TypeDecl) × PL
   | some d => pure ⟨i, d, ⟨h⟩⟩
   | none => fail pos s!"unknown type {name}"
 
-def variantIndex (pos : At) (d : TypeDecl) (vs : List (Alt Ty)) (name : String) :
-    E (Fin vs.length × List (Option String)) :=
-  match d.variants.findIdx? (·.name == name) with
-  | some k => match d.variants[k]? with
-    | some v => if hk : k < vs.length then pure (⟨k, hk⟩, v.fields.map (·.label)) else fail pos "internal: variant index"
-    | none => fail pos "internal: variant index"
+/-- The variant named `name` among `vs`, the variants a type of `d` carries. -/
+def variantIndex (pos : At) (d : TypeDecl) (vs : List (Alt Ty)) (name : String) : E (Fin vs.length) :=
+  match h : vs.findIdx? (·.name == name) with
+  | some k => pure ⟨k, (List.findIdx?_eq_some_iff_getElem.1 h).1⟩
   | none => fail pos s!"{d.name} has no variant {name}"
 
 mutual
@@ -85,28 +92,26 @@ def elabPat (t : Ty) : Typed.Pat → E ((Δ : Scope) × Pat t (ctx Δ))
     | .ctor type variant args => do
       if type == boolDecl.name then
         unless args.isEmpty do fail pos s!"{type}.{variant} pattern with arguments"
-        let (v, _) ← variantIndex pos boolDecl Ty.boolAlts variant
+        let v ← variantIndex pos boolDecl Ty.boolAlts variant
         return ⟨[], ← castPat T pos .bool t (.bool (v.val == 0))⟩
       let ⟨i, d, _⟩ ← lookupDecl T pos type
       match t with
       | .adt j targs vs =>
         unless i == j do fail pos s!"{type}.{variant} pattern on {← showTy T t}"
-        let (v, _) ← variantIndex pos d vs variant
+        let v ← variantIndex pos d vs variant
         let ⟨Δ, ps⟩ ← elabPats pos (vs.get v).tys args
         pure ⟨Δ, ← castPat T pos (.adt j targs vs) t (.ctor v ps)⟩
       | t => fail pos s!"{type}.{variant} pattern on {← showTy T t}"
     | .as p n => do
       let ⟨Δ, p'⟩ ← elabPat t p
-      let p'' ← castList (F := Pat t) pos (Pat.as p')
-      pure ⟨Δ ++ [(n, t)], p''⟩
+      pure ⟨Δ ++ [(n, t)], (by simp [ctx] : ctx Δ ++ [t] = ctx (Δ ++ [(n, t)])) ▸ Pat.as p'⟩
 
 def elabPats (pos : At) : (ts : List Ty) → List Typed.Pat → E ((Δ : Scope) × Pats ts (ctx Δ))
   | [], [] => pure ⟨[], .nil⟩
   | t :: ts, p :: ps => do
     let ⟨Δ, p'⟩ ← elabPat t p
     let ⟨Δ', ps'⟩ ← elabPats pos ts ps
-    let r ← castList (F := Pats (t :: ts)) pos (Pats.cons p' ps')
-    pure ⟨Δ ++ Δ', r⟩
+    pure ⟨Δ ++ Δ', (ctx_append Δ Δ').symm ▸ Pats.cons p' ps'⟩
   | _, _ => fail pos "internal: pattern count"
 end
 
@@ -152,11 +157,11 @@ def usesC {G Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (d : Nat) : 
   | @ClausesAt.guarded _ _ _ _ _ _ _ Δ _ g body rest => usesE (d + Δ.length) g ++ usesE (d + Δ.length) body ++ usesC d rest
 end
 
-def varsAt {G Γ : List Ty} (pos : At) : (bs : List ((String × Ty) × Nat)) → E (ExprsAt At G Γ (bs.map (·.1.2)))
-  | [] => pure .nil
-  | ((_, t), i) :: bs => do
-    let some v := Var.at? Γ i t | fail pos "internal: a captured variable is not in scope"
-    pure (.cons (.var v) (← varsAt pos bs))
+/-- The captured variables, each read at its place in the scope. -/
+def varsAt {G Γ : List Ty} : (bs : List ((String × Ty) × Nat)) → (∀ b ∈ bs, Γ[b.2]? = some b.1.2) →
+    ExprsAt At G Γ (bs.map (·.1.2))
+  | [], _ => .nil
+  | b :: bs, h => .cons (.var (Var.atIdx Γ b.2 (h b List.mem_cons_self))) (varsAt bs fun b' hb => h b' (List.mem_cons_of_mem _ hb))
 
 structure ElabContext (T : List TypeDecl) (G : List Ty) (k : Nat) where
   σ : List (String × Ty)
@@ -242,12 +247,12 @@ def elabExpr (sc : Scope) : Typed.Expr (Ref k) SurfaceTy → E ((t : Ty) × Expr
       let want ← toTyAt cx pos ty
       if type == boolDecl.name then
         unless args.isEmpty && want matches .bool do fail pos s!"{type}.{variant} typed {← showTy T want}"
-        let (v, _) ← variantIndex pos boolDecl Ty.boolAlts variant
+        let v ← variantIndex pos boolDecl Ty.boolAlts variant
         return ⟨.bool, .bool (v.val == 0)⟩
       let ⟨i, d, _⟩ ← lookupDecl T pos type
       let .adt j targs vs := want | fail pos s!"{type}.{variant} annotated {← showTy T want}"
       unless i == j do fail pos s!"{type}.{variant} annotated {← showTy T want}"
-      let (v, _) ← variantIndex pos d vs variant
+      let v ← variantIndex pos d vs variant
       let es ← elabSlots sc pos (vs.get v).tys args
       pure ⟨.adt i targs vs, .ctor v es⟩
     | .field record label => do
@@ -281,11 +286,11 @@ def elabExpr (sc : Scope) : Typed.Expr (Ref k) SurfaceTy → E ((t : Ty) × Expr
       let fe ← coerce cx pos (.fn ps r) ft fe
       pure ⟨r, .call fe (← elabSlots sc pos ps args)⟩
     | .lam params body => do
-      let tys ← params.mapM fun (_, t) => toTyAt cx pos t
+      let ⟨tys, hl⟩ ← mapMLen (fun (_, t) => toTyAt cx pos t) params
       let pl : Scope := (params.map (·.1)).zip tys
       let ⟨bt, be⟩ ← elabExpr (pl ++ sc) body
-      let be ← castList (F := fun Γ => ExprAt At G Γ bt) pos be (b := tys ++ ctx sc)
-      pure ⟨.fn tys bt, .lam be⟩
+      have hc : ctx (pl ++ sc) = tys ++ ctx sc := by rw [ctx_append, ctx_zip (by simpa using hl)]
+      pure ⟨.fn tys bt, .lam (hc ▸ be)⟩
     | .block stmts => elabBlock sc pos stmts
     | .case subjects ty clauses => do
       let want ← toTyAt cx pos ty
@@ -339,8 +344,12 @@ def elabKept {r : Ty} (sc : Scope) (u : Ty) (src : Typed.Expr (Ref k) SurfaceTy)
   let sc' : Scope := bs.map (·.1)
   let ⟨u1, x1⟩ ← elabExpr sc' src
   let body ← coerce cx pos u u1 x1
-  let env ← varsAt pos bs
-  let env ← castList (F := fun Γ' => ExprsAt At G (ctx sc) Γ') pos env (b := ctx sc')
+  have hbs : ∀ b ∈ bs, (ctx sc)[b.2]? = some b.1.2
+    | (x, i), hb => by
+      have := List.mem_zipIdx_iff_getElem?.1 (List.mem_filter.1 hb).1
+      simp [ctx, List.getElem?_map, this]
+  have hc : bs.map (·.1.2) = ctx sc' := by simp [ctx, sc']
+  let env := hc ▸ varsAt bs hbs
   if hF : (Ty.tuple (ctx sc')).holdsFn = true then
     if let .mk _ (.var x) := src then
       refuse .keptCapture pos s!"the function kept here is the local function `{x}`, which Lean cannot keep as \
@@ -434,8 +443,7 @@ def elabBlock (sc : Scope) (pos : At) : List (Typed.Stmt (Ref k) SurfaceTy) → 
       let ⟨Δ, pat'⟩ ← elabPatTop T p t pat
       let ⟨hc⟩ ← irrefutable p pat'
       let ⟨r, body⟩ ← elabBlock (Δ ++ sc) pos rest
-      let body ← castList (F := fun Γ => ExprAt At G Γ r) p body (b := ctx Δ ++ ctx sc)
-      pure ⟨r, .case x (.cons pat' body .nil) hc⟩
+      pure ⟨r, .case x (.cons pat' (ctx_append Δ sc ▸ body) .nil) hc⟩
 termination_by stmts => (sizeOf stmts, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
@@ -450,13 +458,13 @@ def elabClauses (sc : Scope) (pos : At) (st r : Ty)
       let ⟨Δ, p⟩ ← pat alt
       let ⟨bt, be⟩ ← elabExpr (Δ ++ sc) body
       let be ← coerce cx body.pos r bt be
-      let be ← castList (F := fun Γ => ExprAt At G Γ r) pos be (b := ctx Δ ++ ctx sc)
+      let be := ctx_append Δ sc ▸ be
       match guard with
       | none => pure ⟨_, _, .cons p be rest.2.2⟩
       | some g =>
         let ⟨gt, ge⟩ ← elabExpr (Δ ++ sc) g
         let ge ← coerce cx g.pos .bool gt ge
-        let ge ← castList (F := fun Γ => ExprAt At G Γ .bool) pos ge (b := ctx Δ ++ ctx sc)
+        let ge := ctx_append Δ sc ▸ ge
         pure ⟨_, _, .guarded p ge be rest.2.2⟩
     let bound ← alts.mapM fun alt => do
       let ⟨Δ, _⟩ ← pat alt

@@ -167,13 +167,13 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
     let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
     match g.body with
     | .fn params ret b =>
-      let tys ← params.mapM fun (_, _, s) => ty s
+      let ⟨tys, hl⟩ ← mapMLen (fun (_, _, s) => ty s) params
       let rt ← ty ret
       let pl : Scope := (params.map (·.2.1)).zip tys
       let ⟨bt, be⟩ ← elabExpr cx pl b
       let be ← coerce cx b.pos rt bt be
-      let be ← castList (F := fun Γ => ExprAt At st.G Γ rt) g.pos be (b := tys ++ [])
-      pure (⟨.fn tys rt, .lam be⟩ : (t : Ty) × ExprAt At st.G [] t)
+      have hc : ctx pl = tys ++ [] := by rw [ctx_zip (by simpa using hl), List.append_nil]
+      pure (⟨.fn tys rt, .lam (hc ▸ be)⟩ : (t : Ty) × ExprAt At st.G [] t)
     | .const s v =>
       let want ← ty s
       let ⟨vt, ve⟩ ← elabExpr cx [] v
