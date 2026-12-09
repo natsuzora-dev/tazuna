@@ -35,6 +35,32 @@ theorem decl_lt {n i : Nat} {args : List Ty} : {t : Ty} → t.head = .decl i arg
   | .param _, hh, _ | .list _, hh, _ | .bag _, hh, _ | .table _ _, hh, _ | .tuple _, hh, _ | .dsl _ _, hh, _
   | .fn _ _, hh, _ => by simp [Ty.head] at hh
 
+theorem paramsBelow_head {n : Nat} : {t : Ty} → t.paramsBelow n = true → ∀ u ∈ t.head.parts, u.paramsBelow n = true
+  | .point .day, _, _, hu | .point .ms, _, _, hu | .int, _, _, hu | .str, _, _, hu | .bool, _, _, hu | .span, _, _, hu
+  | .id, _, _, hu | .param _, _, _, hu => by simp [Ty.head, TyHead.parts] at hu
+  | .list _, h, _, hu | .bag _, h, _, hu => by
+    simp [Ty.head, TyHead.parts] at hu; subst hu; simpa [Ty.paramsBelow] using h
+  | .table _ _, h, _, hu => by
+    simp [Ty.head, TyHead.parts] at hu
+    simp only [Ty.paramsBelow, Bool.and_eq_true] at h
+    rcases hu with rfl | rfl
+    · exact h.1
+    · exact h.2
+  | .tuple _, h, u, hu | .dsl _ _, h, u, hu | .adt _ _ _, h, u, hu => by
+    simp only [Ty.head, TyHead.parts] at hu; simp only [Ty.paramsBelow, Ty.paramsBelows_iff] at h; exact h u hu
+  | .fn _ _, h, u, hu => by
+    simp only [Ty.head, TyHead.parts, List.mem_cons] at hu
+    simp only [Ty.paramsBelow, Bool.and_eq_true, Ty.paramsBelows_iff] at h
+    rcases hu with rfl | hu
+    · exact h.2
+    · exact h.1 u hu
+
+theorem param_lt {n k : Nat} : {t : Ty} → t.head = .param k → t.paramsBelow n = true → k < n
+  | .param _, hh, h => by simp only [Ty.head, TyHead.param.injEq] at hh; subst hh; simpa [Ty.paramsBelow] using h
+  | .point .day, hh, _ | .point .ms, hh, _ | .int, hh, _ | .str, hh, _ | .bool, hh, _ | .span, hh, _ | .id, hh, _
+  | .adt _ _ _, hh, _ | .list _, hh, _ | .bag _, hh, _ | .table _ _, hh, _ | .tuple _, hh, _ | .dsl _ _, hh, _
+  | .fn _ _, hh, _ => by simp [Ty.head] at hh
+
 /-- A type within a table names only declared types `name` finds, so it has a text. -/
 theorem Ty.textBy_isSome {name : Nat → Option String} {n : Nat} (hname : ∀ i, i < n → (name i).isSome = true) :
     (k : Nat) → (t : Ty) → sizeOf t < k → t.within n = true → (t.textBy name).isSome = true

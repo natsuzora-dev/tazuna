@@ -1,4 +1,5 @@
 import Tazuna.Ir.Resolve
+import Tazuna.Ir.Table
 import Tazuna.Ir.Typed
 import Tazuna.Ir.Unify
 
@@ -40,9 +41,12 @@ def liftE {α} (e : E α) : M α := match e with
 
 def fresh : M ITy := modifyGet fun st => (.mvar st.next, { st with next := st.next + 1 })
 
-def freshMany : Nat → M (List ITy)
-  | 0 => pure []
-  | n + 1 => return (← fresh) :: (← freshMany n)
+def freshMany : (n : Nat) → M {ts : List ITy // ts.length = n}
+  | 0 => pure ⟨[], rfl⟩
+  | n + 1 => do
+    let t ← fresh
+    let ⟨ts, h⟩ ← freshMany n
+    pure ⟨t :: ts, by simp [h]⟩
 
 def con (n : String) (args : List ITy) : ITy := .app (.con n) args
 def fnT (ps : List ITy) (r : ITy) : ITy := .app .fn (r :: ps)
@@ -95,24 +99,29 @@ def instantiate (by_ : List (String × ITy)) : SurfaceTy → M ITy :=
     | none => pure (rigid n)
 
 /-- A type of the table as Gleam sees it, its parameters replaced by `args`: a kept function is its function type. -/
-def ofTy (T : List TypeDecl) (args : List ITy) (t : Ty) : M ITy :=
-  match t with
-  | .dsl .closure [u] | .dsl .effectClosure [u] => ofTy T args u
-  | t => match _h : t.head with
-    | .named n as => return con n (← as.attach.mapM fun ⟨u, _⟩ => ofTy T args u)
-    | .decl i as => do
-      let d ← liftE (Elab.declAt T i)
-      return con d.name (← as.attach.mapM fun ⟨u, _⟩ => ofTy T args u)
-    | .tuple ts => return .app .tuple (← ts.attach.mapM fun ⟨u, _⟩ => ofTy T args u)
-    | .fn ps r => return fnT (← ps.attach.mapM fun ⟨u, _⟩ => ofTy T args u) (← ofTy T args r)
-    | .param k => match args[k]? with
-      | some a => pure a
-      | none => throw ⟨none, s!"internal: type parameter {k} has no argument", .converterBug⟩
+def ofTy (T : List TypeDecl) (args : List ITy) (t : Ty) (hw : t.within T.length = true)
+    (hp : t.paramsBelow args.length = true) : ITy :=
+  match t, hw, hp with
+  | .dsl .closure [u], hw, hp | .dsl .effectClosure [u], hw, hp =>
+    ofTy T args u (by simpa using hw) (by simpa [Ty.paramsBelow] using hp)
+  | t, hw, hp =>
+    let parts (us : List Ty) (hu : ∀ u ∈ us, u ∈ t.head.parts) : List ITy :=
+      us.attach.map fun ⟨u, h⟩ => ofTy T args u (within_head hw u (hu u h)) (paramsBelow_head hp u (hu u h))
+    match _h : t.head with
+    | .named n as => con n (parts as fun _ h => by rw [_h]; exact h)
+    | .decl i as => con (T[i]'(decl_lt _h hw)).name (parts as fun _ h => by rw [_h]; exact h)
+    | .tuple ts => .app .tuple (parts ts fun _ h => by rw [_h]; exact h)
+    | .fn ps r => fnT (parts ps fun _ h => by rw [_h]; exact List.mem_cons_of_mem _ h)
+        (ofTy T args r (within_head hw r (by rw [_h]; exact List.mem_cons_self))
+          (paramsBelow_head hp r (by rw [_h]; exact List.mem_cons_self)))
+    | .param k => args[k]'(param_lt _h hp)
 termination_by sizeOf t
-decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
+decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by assumption) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
 
 structure Cx where
   T : List TypeDecl
+  table : TableOk T
+  prelude : prelude.length ≤ T.length
   sigs : List (String × Sig)
   rigid : List String
 
@@ -122,21 +131,34 @@ abbrev TE := Typed.Expr ITy
 /-- A global or built-in by name: its value, its type at fresh type arguments, and its parameter labels. -/
 def globalValue (cx : Cx) (pos : At) (n : String) : M (TE × ITy × Option (List (Option String))) := do
   if let some p := Prim.byName? n then
-    let targs ← freshMany p.sig.tvars.length
-    return (.mk pos (.global n targs), ← ofTy cx.T targs p.ty, some p.labels)
+    let ⟨targs, h⟩ ← freshMany p.sig.tvars.length
+    return (.mk pos (.global n targs),
+      ofTy cx.T targs p.ty (Ty.within_mono cx.prelude _ (Prim.ty_ok p).1) (h ▸ (Prim.ty_ok p).2), some p.labels)
   let some sig := cx.sigs.lookup n | fail pos s!"unknown global {n}"
-  let targs ← freshMany sig.tvars.length
+  let ⟨targs, _⟩ ← freshMany sig.tvars.length
   return (.mk pos (.global n targs), ← instantiate (sig.tvars.zip targs) sig.ty, sig.labels)
+
+/-- The table's declaration named `n`, with what the table guarantees its fields. -/
+def tableDecl (cx : Cx) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T.length} :=
+  match h : cx.T.find? (·.name == n) with
+  | some d => some ⟨d, cx.table d (List.mem_of_find?_eq_some h)⟩
+  | none => none
+
+theorem boolDecl_fieldsOk (n : Nat) : Elab.boolDecl.FieldsOk n := by
+  simp [TypeDecl.FieldsOk, Elab.boolDecl]
 
 /-- A variant at fresh type arguments: the type it builds, and its fields' labels and types. -/
 def variantType (cx : Cx) (pos : At) (type variant : String) : M (ITy × List (Option String × ITy) × TypeDecl) := do
-  let d ← if type == Elab.boolDecl.name then pure Elab.boolDecl else
-    let some i := Elab.typeIndex cx.T type | fail pos s!"unknown type {type}"
-    liftE (Elab.declAt cx.T i)
-  let some v := d.variants.find? (·.name == variant) | fail pos s!"{d.name} has no variant {variant}"
-  let targs ← freshMany d.params.length
-  let fields ← v.fields.mapM fun f => do return (f.label, ← ofTy cx.T targs f.ty)
-  return (con d.name targs, fields, d)
+  let ⟨d, hd⟩ ← if type == Elab.boolDecl.name then pure ⟨Elab.boolDecl, boolDecl_fieldsOk _⟩ else
+    let some d := tableDecl cx type | fail pos s!"unknown type {type}"
+    pure d
+  match hv : d.variants.find? (·.name == variant) with
+  | none => fail pos s!"{d.name} has no variant {variant}"
+  | some v =>
+    let ⟨targs, hl⟩ ← freshMany d.params.length
+    let ok := hd v (List.mem_of_find?_eq_some hv)
+    let fields := v.fields.attach.map fun ⟨f, hf⟩ => (f.label, ofTy cx.T targs f.ty (ok f hf).1 (hl ▸ (ok f hf).2))
+    return (con d.name targs, fields, d)
 
 def lookupScope (sc : Scope) (pos : At) (n : String) : M ITy :=
   match sc.lookup n with
@@ -154,7 +176,7 @@ def inferPat (cx : Cx) (t : ITy) : Surface.Pat → M (Typed.Pat × Scope)
       let (q, bs) ← inferPat cx t p
       pure (.mk pos (.as q n), bs ++ [(n, t)])
     | .tuple items => do
-      let ts ← freshMany items.length
+      let ts := (← freshMany items.length).1
       unifyAt pos (.app .tuple ts) t
       let (qs, bs) ← inferPats cx pos ts items
       pure (.mk pos (.tuple qs), bs)
@@ -263,14 +285,21 @@ def inferExpr (cx : Cx) (sc : Scope) (hint : Option ITy) : Surface.Expr → M (T
     | .field record label => do
       let (rx, rt) ← inferExpr cx sc none record
       let .app (.con n) targs ← prune rt | fail pos s!"field {label} of {← shown rt}"
-      let some i := Elab.typeIndex cx.T n | fail pos s!"field {label} of {n}"
-      let d ← liftE (Elab.declAt cx.T i)
-      let some (_, ft) := d.accessor label
-        | if d.variants.any (·.fields.any (·.label == some label)) then
-            refuse .variantField pos s!"{label} is not a field every variant of {d.name} has at the same place; \
-              match the variant with case"
-          else fail pos s!"{d.name} has no field labelled {label}"
-      return (.mk pos (.field rx label), ← ofTy cx.T targs ft)
+      let some ⟨d, hd⟩ := tableDecl cx n | fail pos s!"field {label} of {n}"
+      match hacc : d.accessor label with
+      | none =>
+        if d.variants.any (·.fields.any (·.label == some label)) then
+          refuse .variantField pos s!"{label} is not a field every variant of {d.name} has at the same place; \
+            match the variant with case"
+        else fail pos s!"{d.name} has no field labelled {label}"
+      | some (_, ft) =>
+        if hl : targs.length = d.params.length then
+          have ok : ft.within cx.T.length = true ∧ ft.paramsBelow d.params.length = true := by
+            obtain ⟨v, hv, f, hf, rfl⟩ := TypeDecl.accessor_mem hacc
+            exact hd v hv f hf
+          return (.mk pos (.field rx label), ofTy cx.T targs ft ok.1 (hl ▸ ok.2))
+        else fail pos s!"field {label} of {← shown rt}: type {d.name} takes {d.params.length} arguments, given \
+          {targs.length}"
     | .index tuple k => do
       let (tx, tt) ← inferExpr cx sc none tuple
       let .app .tuple ts ← prune tt | fail pos s!"index {k} of {← shown tt}"
@@ -413,7 +442,7 @@ def inferApply (cx : Cx) (sc : Scope) (pos : At) (parent : Parent) (c : Callee) 
           | some ls => ls
           | none => ps.map fun _ => none), ps, r)
       | t => do
-        let ps ← freshMany (first.length + slots.length)
+        let ps := (← freshMany (first.length + slots.length)).1
         let r ← fresh
         unifyAt pos (fnT ps r) t
         pure (what, ps.map fun _ => none, ps, r)
@@ -455,7 +484,7 @@ def useCallback (cx : Cx) (sc : Scope) (pos : At) (pats : List (Surface.Pat × O
   let (ps, r) ← match ← prune want with
     | .app .fn (r :: ps) => pure (ps, r)
     | t => do
-      let ps ← freshMany pats.length
+      let ps := (← freshMany pats.length).1
       let r ← fresh
       unifyAt pos (fnT ps r) t
       pure (ps, r)

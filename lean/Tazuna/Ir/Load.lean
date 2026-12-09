@@ -237,14 +237,16 @@ def namedTypes : SurfaceTy → List String
   | .tuple ts => ts.flatMap namedTypes
   | .var _ | .hole _ => []
 
+/-- The declarations `types` writes, after the prelude in the table: each field type names declared types of the
+table and only its own declaration's parameters. -/
 def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef) (aliases : List Surface.AliasDef) :
-    Except LoadError (List TypeDecl) := do
+    Except LoadError {user : List TypeDecl // TableOk (prelude ++ user)} := do
   let names := prelude.map (·.name) ++ types.map (·.name) ++ aliases.map (·.name)
   if let some n := nodup names then throw ⟨none, none, s!"type {n} is declared twice or is built in", .converterBug⟩
   let err (t : Surface.TypeDef) (msg : String) : LoadError := ⟨fileOf t.name, some t.pos, s!"{t.name}: {msg}", .converterBug⟩
   let deps (t : Surface.TypeDef) : List String :=
     (t.variants.flatMap fun (_, fs) => fs.flatMap fun (_, s) => namedTypes s).filter fun n => types.any (·.name == n)
-  -- Each type with its index in the table: the names are distinct, so it is where `typeIndex` finds the name.
+  -- Each type with its index after the prelude: the names are distinct, so it is where `typeIndex` finds the name.
   let rec visit (path : List String) (order : List (Surface.TypeDef × Nat)) (n : String) :
       Except LoadError (List (Surface.TypeDef × Nat)) := do
     match _hf : types.zipIdx.find? (·.1.name == n) with
@@ -255,12 +257,19 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
         throw (err t s!"refers to itself: {" -> ".intercalate ((path.reverse.dropWhile (· != n)) ++ [n])}")
       else
         let order ← (deps t).foldlM (fun o m => visit (n :: path) o m) order
-        return order ++ [(t, prelude.length + k)]
+        return order ++ [(t, k)]
   termination_by offPath (types.map (·.name)) path
   decreasing_by exact offPath_lt (named_of_find _hf) (by simpa using _hp)
   let order ← types.foldlM (fun o t => visit [] o t.name) []
-  let shells : List TypeDecl := prelude ++ types.map fun t => { name := t.name, params := t.params, variants := [] }
-  let filled ← order.foldlM (init := shells) fun T (t, i) => do
+  let shells : List TypeDecl := types.map fun t => { name := t.name, params := t.params, variants := [] }
+  have hshells : TableOk (prelude ++ shells) := fun d hd => by
+    rcases List.mem_append.1 hd with hd | hd
+    · intro v hv f hf
+      exact ⟨Ty.within_mono (by simp) _ ((prelude_table d hd v hv f hf).1), (prelude_table d hd v hv f hf).2⟩
+    · obtain ⟨t, -, rfl⟩ := List.mem_map.1 hd
+      intro v hv; cases hv
+  order.foldlM (init := ⟨shells, hshells⟩) fun ⟨user, hT⟩ (t, k) => do
+    let T := prelude ++ user
     if builtinName t.name || ownedByTazuna t.name then throw (err t "this type belongs to Lean")
     if let some p := nodup t.params then throw (err t s!"type parameter {p} is declared twice")
     if let some v := nodup (t.variants.map (·.1)) then throw (err t s!"variant {v} is declared twice")
@@ -268,14 +277,32 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
     if let some a := nodup (t.variants.map (atomName ·.1)) then
       throw (err t s!"two variants have the Erlang atom {a}")
     let σ := t.params.zipIdx.map fun (p, k) => (p, Ty.param k)
-    let variants ← t.variants.mapM fun (v, fields) => do
+    have hσ : ∀ q : String × Ty, q ∈ σ → q.2.Written T.length t.params.length := fun q hq => by
+      obtain ⟨⟨p, k⟩, hk, rfl⟩ := List.mem_map.1 hq
+      exact ⟨rfl, by simpa [Ty.paramsBelow] using (List.mem_zipIdx hk).2.1⟩
+    let variants : List {a : Alt Ty // ∀ f ∈ a.fields, f.ty.Written T.length t.params.length} ←
+        t.variants.mapM fun (v, fields) => do
       if let some l := nodup (fields.filterMap (·.1)) then throw (err t s!"{v} has the label {l} twice")
-      let fields ← fields.mapM fun (l, s) => match toTy T σ s with
-        | .ok ty => pure ({ label := l, ty } : Field Ty)
+      let fields ← fields.mapM fun (l, s) => match h : toTy T σ s with
+        | .ok ty => pure (⟨{ label := l, ty }, toTy_written hT hσ s h⟩ :
+            {f : Field Ty // f.ty.Written T.length t.params.length})
         | .error e => throw (err t e)
-      pure ({ name := v, fields } : Alt Ty)
-    pure (T.set i { name := t.name, params := t.params, variants })
-  return filled.drop prelude.length
+      pure (⟨{ name := v, fields := fields.map (·.1) }, fun f hf => by
+          obtain ⟨f', hf', rfl⟩ := List.mem_map.1 hf
+          exact f'.2⟩ :
+        {a : Alt Ty // ∀ f ∈ a.fields, f.ty.Written T.length t.params.length})
+    let d : TypeDecl := { name := t.name, params := t.params, variants := variants.map (·.1) }
+    pure ⟨user.set k d, fun d' hd' => by
+      have hlen : (prelude ++ user.set k d).length = T.length := by simp [T]
+      rw [hlen]
+      have hset : prelude ++ user.set k d = (prelude ++ user).set (prelude.length + k) d := by
+        rw [List.set_append_right _ _ (by omega)]; simp
+      rw [hset] at hd'
+      rcases List.mem_or_eq_of_mem_set hd' with hd' | rfl
+      · exact hT d' hd'
+      · intro v hv f hf
+        obtain ⟨v', -, rfl⟩ := List.mem_map.1 hv
+        exact v'.2 f hf⟩
 
 def checkAliases (fileOf : String → Option String) (T : List TypeDecl) (aliases : List Surface.AliasDef) :
     Except LoadError Unit :=
@@ -309,8 +336,8 @@ def fnSig (params : List (Option String × String × SurfaceTy)) (ret : SurfaceT
 
 /-- Every global inferred, each after the globals it names, so that a constant written without a type has the type
 its value has by the time another global names it. -/
-def inferGlobals (fileOf : String → Option String) (T : List TypeDecl) (ordered : List Written) :
-    Except (List LoadError) (List Global) := do
+def inferGlobals (fileOf : String → Option String) (T : List TypeDecl) (hT : TableOk T)
+    (hp : prelude.length ≤ T.length) (ordered : List Written) : Except (List LoadError) (List Global) := do
   let fnSigs := ordered.filterMap fun g => match g.source with
     | .fn params ret _ => some (g.name, fnSig params ret)
     | .const .. => none
@@ -323,11 +350,11 @@ def inferGlobals (fileOf : String → Option String) (T : List TypeDecl) (ordere
       match g.source with
       | .fn params ret body =>
         let sig := fnSig params ret
-        match Infer.function { T, sigs, rigid := sig.tvars } (params.map (·.2)) ret body with
+        match Infer.function { T, table := hT, prelude := hp, sigs, rigid := sig.tvars } (params.map (·.2)) ret body with
         | .ok b => (sigs, globals ++ [{ name := g.name, pos := g.pos, sig, body := .fn params ret b }], errors, untyped)
         | .error f => (sigs, globals, errors ++ [fail g f], untyped)
       | .const annotation value =>
-        match Infer.constant { T, sigs, rigid := [] } g.pos annotation value with
+        match Infer.constant { T, table := hT, prelude := hp, sigs, rigid := [] } g.pos annotation value with
         | .ok (v, ty) =>
           let sig : Sig := { tvars := [], labels := none, ty }
           ((g.name, sig) :: sigs, globals ++ [{ name := g.name, pos := g.pos, sig, body := .const ty v }], errors,
@@ -374,12 +401,12 @@ def checkGlobals (T : List TypeDecl) (c : LoadContext) : Except (List LoadError)
 
 def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prepared := do
   let fileOf (g : String) := p.sources.lookup (moduleOf g)
-  let user ← one <| userTypes fileOf p.types p.aliases
+  let ⟨user, hT⟩ ← one <| userTypes fileOf p.types p.aliases
   let T := prelude ++ user
   one <| checkAliases fileOf T p.aliases
   let written ← one <| writtenOf fileOf p
   let ordered ← one <| order fileOf written
-  let globals ← inferGlobals fileOf T ordered
+  let globals ← inferGlobals fileOf T hT (by simp [T]) ordered
   let c : LoadContext := { sources := p.sources, globals }
   unless globals.any (·.name == root) do throw [⟨none, none, s!"root {root} is not defined", .converterBug⟩]
   checkGlobals T c

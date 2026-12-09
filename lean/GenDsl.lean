@@ -43,8 +43,8 @@ def moduleHead (m : DslModule) : String :=
   "//// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`\n" ++
   "//// in lean/. DO NOT EDIT.\n\n" ++ m.head
 
-/-- A type as Gleam writes it. Fails on a type `Ty.writable` rejects: a declaration past the prelude or a parameter
-past `tvars`. -/
+/-- A type as Gleam writes it. Fails on a declaration past the prelude or a parameter past `tvars`, which
+`Prim.ty_ok` proves no built-in's type has. -/
 def gleamTy (tvars : List String) (t : Ty) : Except String String :=
   match t with
   | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy tvars t

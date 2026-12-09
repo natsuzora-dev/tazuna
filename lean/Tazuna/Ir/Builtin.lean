@@ -658,18 +658,4 @@ def byName? (name : String) : Option Prim := all.find? (·.global == name)
 
 end Prim
 
-def Ty.writable (n : Nat) (t : Ty) : Bool :=
-  match _h : t.head with
-  | .decl i args => i < prelude.length && args.attach.all fun ⟨u, _⟩ => Ty.writable n u
-  | .tuple ts => ts.attach.all fun ⟨u, _⟩ => Ty.writable n u
-  | .fn ps r => (ps.attach.all fun ⟨u, _⟩ => Ty.writable n u) && Ty.writable n r
-  | .param k => k < n
-  | .named _ args => args.attach.all fun ⟨u, _⟩ => Ty.writable n u
-termination_by sizeOf t
-decreasing_by all_goals exact Ty.sizeOf_head t _ (by simp_all [TyHead.parts])
-
-#guard Prim.all.all fun p =>
-  (p.sig.ret :: p.sig.params.map (·.ty)).all (Ty.writable p.sig.tvars.length)
-#guard prelude.all fun d => d.variants.all fun v => v.fields.all fun f => f.ty.writable d.params.length
-
 end Tazuna.Ir
