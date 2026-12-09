@@ -96,6 +96,8 @@ structure LoadState (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
   done : List ((Nat × List Ty) × Nat × Ty)
   content : GlobalTable (Content.ContentTerm Empty) G
   names : GlobalTable String G
+  /-- Every type each global's body names is within the type table. -/
+  within : defs.Within T.length
 
 def LoadState.glob {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (st : LoadState T base) (n : Nat) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
   match st.done.find? fun ((m, a), _) => m == n && (Ty.sames a args).isSome with
@@ -117,12 +119,8 @@ def inGlobal {α} (c : LoadContext) (g : String) (e : E α) : Except LoadError �
 /-- The body with each site named by its owner and its 1-based rank in source order. -/
 def nameSites {G : List Ty} {t : Ty} (owner : String) (body : ExprAt At G [] t) : ExprAt SiteName G [] t :=
   let key (p : At) : Nat := p.line * 2 ^ 32 + p.col
-  let keys := (Id.run ((body.mapSitesM (m := StateM (Array Nat)) fun p => do
-    modify (·.push (key p)); pure p) |>.run #[])).2
-  let ranked := (keys.toList.zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
-  Id.run ((body.mapSitesM (m := StateM Nat) fun _ => do
-    let i ← modifyGet fun i => (i, i + 1)
-    pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
+  let ranked := ((body.siteList.map key).zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
+  body.relabelFrom (fun i => ⟨owner, ranked.idxOf i + 1⟩) 0
 
 /-- A global's sites' digests and labels, one for each of its closures' sites, and its own content, each reduced with
 `fuel`, or `Internal.engine`'s limit where the reductions nest deeper. -/
@@ -261,53 +259,60 @@ end Resolve
 
 /-- Elaborates the `i`-th global at `args` after every global it names, unless it already is: the state after, and the
 global there. A global names only globals before it, so this ends. -/
-def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (i : Nat) (hi : i < c.n)
-    (args : List Ty) (st : LoadState T base) : Except LoadError (Grown st AnyVar) := do
+def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (hT : TableOk T) (hp : PreludeIn T.length)
+    (c : LoadContext) (i : Nat) (hi : i < c.n) (args : List Ty) (hargs : ∀ a ∈ args, a.within T.length = true)
+    (st : LoadState T base) : Except LoadError (Grown st AnyVar) := do
   if let some v := st.glob i args then return ⟨st, .refl, v⟩
   let g := c.globals.get i hi
   let σ := g.sig.tvars.zip args
+  have hσ : ∀ p ∈ σ, p.2.within T.length = true := fun p hp => hargs p.2 (List.of_mem_zip hp).2
   let name := g.name
+  let cxAt (s : LoadState T base) : ElabContext T s.G :=
+    { σ, table := hT, preludeIn := hp, σWithin := hσ, globals := s.within.globals }
   let dem (j : Fin i) (targs : List SurfaceTy) (pos : At) (s : LoadState T base) : Except LoadError (Grown s AnyVar) :=
     do
-    let args' ← inGlobal c name <| targs.mapM fun t => match toTy T σ t with
-      | .ok t => pure t
-      | .error e => fail pos e
-    demand c j (Nat.lt_trans j.isLt hi) args' s
-  let owner ← if args.isEmpty then pure name
-    else inGlobal c name do pure s!"{name}({", ".intercalate (← args.mapM (showTy T))})"
-  let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
-  let ⟨st, pre, t, body⟩ ← (match g.body with
+    let ⟨args', _, hargs'⟩ ← inGlobal c name <| toTysAt (cxAt s) pos targs
+    demand hT hp c j (Nat.lt_trans j.isLt hi) args' hargs' s
+  let owner := if args.isEmpty then name
+    else s!"{name}({", ".intercalate (args.attach.map fun ⟨a, ha⟩ => showTy T a (hargs a ha))})"
+  let ⟨st, pre, t, body, hbody⟩ ← (match g.body with
     | .fn params ret b => do
       let ⟨st, pre, b⟩ ← resolveE dem st b
       let e ← inGlobal c name do
-        let cx : ElabContext T st.G := { σ }
-        let ⟨tys, hl⟩ ← mapMLen (fun (_, _, s) => ty s) params
-        let rt ← ty ret
+        let cx := cxAt st
+        let ⟨tys, hl, htys⟩ ← toTysAt cx g.pos (params.map (·.2.2))
+        let ⟨rt, hrt⟩ ← toTyAt cx g.pos ret
         let pl : Scope := (params.map (·.2.1)).zip tys
-        let ⟨bt, be⟩ ← elabExpr cx pl b
-        let be ← coerce cx b.pos rt bt be
-        have hc : ctx pl = tys ++ [] := by rw [ctx_zip (by simpa using hl), List.append_nil]
-        pure (⟨.fn tys rt, .lam (hc ▸ be)⟩ : (t : Ty) × ExprAt At st.G [] t)
+        have hl' : tys.length = (params.map (·.2.1)).length := by simpa using hl
+        have hpl : ScopeWithin T pl := fun u hu => by rw [ctx_zip hl'] at hu; exact htys u hu
+        let ⟨bt, be, hbe⟩ ← elabExpr cx pl hpl b
+        let ⟨be, hbe⟩ ← coerce cx b.pos rt bt hrt be hbe
+        have hc : ctx pl = tys ++ [] := by rw [ctx_zip hl', List.append_nil]
+        pure (⟨.fn tys rt, .lam (hc ▸ be), Ty.within_fn.2 ⟨htys, hrt⟩, (ExprAt.within_cast hc be).2 hbe⟩ : Out T st.G [])
       pure ⟨st, pre, e⟩
     | .const s v => do
       let ⟨st, pre, v⟩ ← resolveE dem st v
       let e ← inGlobal c name do
-        let cx : ElabContext T st.G := { σ }
-        let want ← ty s
-        let ⟨vt, ve⟩ ← elabExpr cx [] v
-        pure (⟨want, ← coerce cx v.pos want vt ve⟩ : (t : Ty) × ExprAt At st.G [] t)
-      pure ⟨st, pre, e⟩ : Except LoadError (Grown st fun G => (t : Ty) × ExprAt At G [] t))
-  let body := nameSites owner body
+        let cx := cxAt st
+        let ⟨want, hw⟩ ← toTyAt cx g.pos s
+        let ⟨vt, ve, hve⟩ ← elabExpr cx [] (fun _ h => by cases h) v
+        pure (⟨want, ← coerce cx v.pos want vt hw ve hve⟩ : Out T st.G [])
+      pure ⟨st, pre, e⟩ : Except LoadError (Grown st fun G => Out T G []))
+  let body0 := body
+  let body := nameSites owner body0
+  have hbody : body.Within T.length := ExprAt.within_relabelFrom _ 0 body0 hbody
   let raw := Content.ofExpr id body
   let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
   let (⟨infos, hinfos⟩, content) ← reduced Content.depth owner older raw
-  let body := body.mapSitesIn fun s hs =>
+  let f := fun s hs =>
     let i := (infos.lookup s).get (hinfos s (Content.closeSites_ofExpr id body s hs))
     { s with digest := i.digest, label := i.label }
+  have hbody := ExprAt.within_mapSitesIn body f hbody
+  let body := body.mapSitesIn f
   let next : LoadState T base :=
     { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
       done := ((i, args), st.G.length, t) :: st.done, content := (content, st.content),
-      names := (owner, st.names) }
+      names := (owner, st.names), within := ⟨st.within, hbody⟩ }
   return ⟨next, .snoc pre t body, t, .here⟩
 termination_by i
 decreasing_by exact j.isLt
@@ -545,19 +550,24 @@ def models (j : Trace.Wire) : Except LoadError (List String) := do
 
 structure Prepared where
   T : List TypeDecl
+  table : TableOk T
+  preludeIn : PreludeIn T.length
   c : LoadContext
 
 def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.mapError ([·])
 
-def LoadState.empty {T : List TypeDecl} : LoadState T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [], content := (), names := () }
+def LoadState.empty {T : List TypeDecl} : LoadState T Defs.nil :=
+  { G := [], defs := .nil, pre := .refl, done := [], content := (), names := (), within := trivial }
 
 /-- Elaborates every global at its own type variables and keeps only the errors, so a global no root reaches is
 checked too; the root's elaboration (`elabRoot`) starts again from the empty state. -/
-def checkGlobals (T : List TypeDecl) (c : LoadContext) : Except (List LoadError) Unit := do
+def checkGlobals (T : List TypeDecl) (hT : TableOk T) (hp : PreludeIn T.length) (c : LoadContext) :
+    Except (List LoadError) Unit := do
   let (_, errors) := (List.finRange c.n).foldl (init := ((LoadState.empty : LoadState T Defs.nil), ([] : List LoadError)))
     fun (st, errors) i =>
       let g := c.globals.get i i.isLt
-      match demand c i i.isLt (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) st with
+      match demand hT hp c i i.isLt (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k)
+        (fun a ha => by obtain ⟨_, -, rfl⟩ := List.mem_map.1 ha; rfl) st with
       | .ok ⟨st', _, _⟩ => (st', errors)
       | .error e => (st, if errors.any e.same then errors else errors ++ [e])
   unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
@@ -572,27 +582,31 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
   let ⟨n, globals⟩ ← inferGlobals fileOf T hT (by simp [T]) ordered
   let c : LoadContext := { sources := p.sources, n, globals }
   unless (globals.find root).isSome do throw [⟨none, none, s!"root {root} is not defined", .converterBug⟩]
-  checkGlobals T c
-  return ⟨T, c⟩
+  checkGlobals T hT (by simp [T]) c
+  return ⟨T, hT, by simp [T], c⟩
 
-def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.T base) (name : String) (rootTy : Ty) :
-    Except LoadError ((st' : LoadState pr.T base) × Var st'.G rootTy) := do
+def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.T base) (name : String) (rootTy : Ty)
+    (hroot : rootTy.within prelude.length = true) : Except LoadError ((st' : LoadState pr.T base) × Var st'.G rootTy) := do
   let some i := pr.c.globals.find name | throw ⟨none, none, s!"root {name} is not defined", .converterBug⟩
   let root := pr.c.globals.get i i.isLt
   unless root.sig.tvars.isEmpty && root.sig.labels.isSome do
     throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables", .converterBug⟩
-  let ⟨st, _, t, v⟩ ← demand pr.c i i.isLt [] st
+  let ⟨st, _, t, v⟩ ← demand pr.table pr.preludeIn pr.c i i.isLt [] (fun _ h => by cases h) st
   match Ty.same t rootTy with
   | some ⟨h⟩ => pure ⟨st, h ▸ v⟩
   | none =>
-    let shown := do pure (← showTy pr.T t, ← showTy pr.T rootTy)
-    let (got, want) ← shown.mapError fun f => ⟨pr.c.file root.name, f.pos, f.message, f.cause⟩
+    let got := showTy pr.T t (st.within.globals t v.mem)
+    let want := showTy pr.T rootTy (Ty.within_mono pr.preludeIn rootTy hroot)
     throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} has type {got}; it must be {want}", .converterBug⟩
 
-def loadRoot (rootTy : Ty) (p : Surface.Program) : Except (List LoadError) (Program rootTy) := do
+def loadRoot (rootTy : Ty) (p : Surface.Program) (hroot : rootTy.within prelude.length = true := by decide) :
+    Except (List LoadError) (Program rootTy) := do
   let pr ← prepare p p.root
-  let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty p.root rootTy
-  return { types := pr.T, globals := st.G, defs := st.defs, names := st.names, root := v }
+  let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty p.root rootTy hroot
+  let prog : Program rootTy :=
+    { types := pr.T, globals := st.G, defs := st.defs, names := st.names, root := v, preludeIn := pr.preludeIn,
+      within := st.within }
+  return prog
 
 structure SpecLoad where
   pr : Prepared
@@ -601,13 +615,14 @@ structure SpecLoad where
   module : String
 
 def SpecLoad.program (s : SpecLoad) : Program (.fn [] Ty.spec) :=
-  { types := s.pr.T, globals := s.st.G, defs := s.st.defs, names := s.st.names, root := s.root }
+  { types := s.pr.T, globals := s.st.G, defs := s.st.defs, names := s.st.names, root := s.root, preludeIn := s.pr.preludeIn,
+    within := s.st.within }
 
 def loadSpec (j : Trace.Wire) : Except (List LoadError) SpecLoad := do
   let p ← one <| read j
   let module := moduleOf p.root
   let pr ← prepare p (module ++ ".spec")
-  let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty (module ++ ".spec") _
+  let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty (module ++ ".spec") _ (by decide)
   return ⟨pr, st, v, module⟩
 
 def load (j : Trace.Wire) : Except (List LoadError) (Program (.fn [] Ty.spec)) := (loadSpec j).map (·.program)
@@ -618,17 +633,21 @@ def pairBody {G : List Ty} (s : Var G (.fn [] Ty.spec)) (m : Var G (.fn [] (.dsl
   .lam (.tuple (.cons (.call (.global s) .nil) (.cons (.call (.global m) .nil) .nil)))
 
 def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : Defs.Prefix p.defs d)
-    (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model []))) : Program modelRoot :=
+    (hd : d.Within p.types.length) (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model []))) :
+    Program modelRoot :=
   { types := p.types, globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m),
     names := ("the spec and its model", names),
-    root := .here }
+    root := .here, preludeIn := p.preludeIn,
+    within := ⟨hd, rfl, rfl, ⟨⟨rfl, ⟨rfl, trivial⟩, trivial⟩, ⟨⟨rfl, ⟨rfl, trivial⟩, trivial⟩, trivial⟩⟩⟩ }
 
 def loadModel (j : Trace.Wire) (name : String) :
     Except (List LoadError) (Program (.fn [] Ty.spec) × Program modelRoot) := do
   let s ← loadSpec j
-  let st0 : LoadState s.pr.T s.st.defs := { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content, names := s.st.names }
+  let st0 : LoadState s.pr.T s.st.defs :=
+    { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content, names := s.st.names,
+      within := s.st.within }
   let ⟨st, m⟩ ← one <| elabRoot s.pr st0
-    (s.module ++ "." ++ name) (.fn [] (.dsl .model []))
-  return (s.program, withModel s.program st.pre st.names m)
+    (s.module ++ "." ++ name) (.fn [] (.dsl .model [])) (by decide)
+  return (s.program, withModel s.program st.pre st.within st.names m)
 
 end Tazuna.Ir.Load

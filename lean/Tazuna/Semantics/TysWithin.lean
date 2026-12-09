@@ -461,23 +461,135 @@ theorem SpecV.tysWithin_canon {s : SpecV} (h : s.TysWithin n) : s.canon.TysWithi
   · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 (mem_byName.1 hx)
     exact ⟨(h.externals y hy).1, fun d hd => (h.externals y hy).2 d (mem_byNameThen.1 hd)⟩
 
+section
+variable {G : List Ty} {n : Nat} {α : Type} (v : Visit G α) (Q : α → Prop)
+  (hown : ∀ {Γ : List Ty} {t : Ty} (e : Expr G Γ t), e.Within n → ∀ x ∈ v.own e, Q x)
+include hown
+
+theorem ExprAt.child_within {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (hparts : e.Parts n → ∀ x ∈ e.parts v, Q x)
+    (h : t.within n = true ∧ e.Parts n) : ∀ x ∈ v.own e ++ e.parts v, Q x := fun x hx =>
+  (List.mem_append.1 hx).elim (hown e h x) (hparts h.2 x)
+
+mutual
+theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → e.Parts n → ∀ x ∈ e.parts v, Q x
+  | .int _, _, _, hx | .str _, _, _, hx | .bool _, _, _, hx | .var _, _, _, hx | .global _, _, _, hx
+  | .prim .., _, _, hx => by simp [ExprAt.parts] at hx
+  | .ctor _ es, h, x, hx | .tuple es, h, x, hx => ExprsAt.collect_within es h x (by simpa [ExprAt.parts] using hx)
+  | .field _ _ _ e, h, x, hx | .index e _, h, x, hx | .lam e, h, x, hx | .not e, h, x, hx | .neg e, h, x, hx =>
+    ExprAt.child_within v Q hown e (ExprAt.parts_within e) h x (by simpa [ExprAt.parts] using hx)
+  | .update e p, h, x, hx => by
+    simp only [ExprAt.parts, List.mem_append] at hx
+    rcases hx with (hx | hx) | hx
+    · exact hown e h.1 x hx
+    · exact ExprAt.parts_within e h.1.2 x hx
+    · exact PatchAt.collect_within p h.2 x hx
+  | .call f args, h, x, hx => by
+    simp only [ExprAt.parts, List.mem_append] at hx
+    rcases hx with hx | hx
+    · split at hx
+      · exact ExprAt.child_within v Q hown f (ExprAt.parts_within f) h.1 x hx
+      · cases hx
+    · exact ExprsAt.collect_within args h.2 x hx
+  | .let_ e b, h, x, hx | .bin _ e b, h, x, hx => by
+    simp only [ExprAt.parts, List.mem_append] at hx
+    rcases hx with (hx | hx) | (hx | hx)
+    · exact hown e h.1 x hx
+    · exact ExprAt.parts_within e h.1.2 x hx
+    · exact hown b h.2 x hx
+    · exact ExprAt.parts_within b h.2.2 x hx
+  | .case e cs _, h, x, hx => by
+    simp only [ExprAt.parts, List.mem_append] at hx
+    rcases hx with (hx | hx) | hx
+    · exact hown e h.1 x hx
+    · exact ExprAt.parts_within e h.1.2 x hx
+    · exact ClausesAt.collect_within cs h.2 x hx
+  | .list items, h, x, hx => ItemsAt.collect_within items h x (by simpa [ExprAt.parts] using hx)
+  | .close _ env _ _ _ b, h, x, hx | .closeEffect _ env _ _ _ _ b, h, x, hx => by
+    simp only [ExprAt.parts, List.mem_append] at hx
+    rcases hx with hx | hx | hx
+    · exact ExprsAt.collect_within env h.2.1 x hx
+    · exact hown b h.2.2 x hx
+    · exact ExprAt.parts_within b h.2.2.2 x hx
+theorem ExprsAt.collect_within {Γ ts : List Ty} : (es : Exprs G Γ ts) → es.Within n → ∀ x ∈ es.collect v, Q x
+  | .nil, _, _, hx => by simp [ExprsAt.collect] at hx
+  | .cons e es, h, x, hx => by
+    simp only [ExprsAt.collect, List.mem_append] at hx
+    rcases hx with (hx | hx) | hx
+    · exact hown e h.1 x hx
+    · exact ExprAt.parts_within e h.1.2 x hx
+    · exact ExprsAt.collect_within es h.2 x hx
+theorem ItemsAt.collect_within {Γ : List Ty} {t : Ty} : (es : Items G Γ t) → es.Within n → ∀ x ∈ es.collect v, Q x
+  | .nil, _, _, hx => by simp [ItemsAt.collect] at hx
+  | .cons e es, h, x, hx => by
+    simp only [ItemsAt.collect, List.mem_append] at hx
+    rcases hx with (hx | hx) | hx
+    · exact hown e h.1 x hx
+    · exact ExprAt.parts_within e h.1.2 x hx
+    · exact ItemsAt.collect_within es h.2 x hx
+theorem PatchAt.collect_within {Γ ts : List Ty} : (p : Patch G Γ ts) → p.Within n → ∀ x ∈ p.collect v, Q x
+  | .nil, _, _, hx => by simp [PatchAt.collect] at hx
+  | .keep rest, h, x, hx => PatchAt.collect_within rest h x (by simpa [PatchAt.collect] using hx)
+  | .set e rest, h, x, hx => by
+    simp only [PatchAt.collect, List.mem_append] at hx
+    rcases hx with (hx | hx) | hx
+    · exact hown e h.1 x hx
+    · exact ExprAt.parts_within e h.1.2 x hx
+    · exact PatchAt.collect_within rest h.2 x hx
+theorem ClausesAt.collect_within {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    (cs : Clauses G Γ t r sh ne) → cs.Within n → ∀ x ∈ cs.collect v, Q x
+  | .nil, _, _, hx => by simp [ClausesAt.collect] at hx
+  | .cons _ body rest, h, x, hx => by
+    simp only [ClausesAt.collect, List.mem_append] at hx
+    rcases hx with (hx | hx) | hx
+    · exact hown body h.1 x hx
+    · exact ExprAt.parts_within body h.1.2 x hx
+    · exact ClausesAt.collect_within rest h.2 x hx
+  | .guarded _ g body rest, h, x, hx => by
+    simp only [ClausesAt.collect, List.mem_append] at hx
+    rcases hx with ((hx | hx) | (hx | hx)) | hx
+    · exact hown g h.1 x hx
+    · exact ExprAt.parts_within g h.1.2 x hx
+    · exact hown body h.2.1 x hx
+    · exact ExprAt.parts_within body h.2.1.2 x hx
+    · exact ClausesAt.collect_within rest h.2.2 x hx
+end
+
+theorem ExprAt.collect_of_within {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (h : e.Within n) : ∀ x ∈ e.collect v, Q x :=
+  ExprAt.child_within v Q hown e (ExprAt.parts_within v Q hown e) h
+
+end
+
+theorem Defs.collect_of_within {n : Nat} {α : Type} (f : Collect α) (Q : α → Prop)
+    (hf : ∀ {G : List Ty} {t : Ty} (D : Defs G) (body : Expr G [] t), body.Within n → ∀ x ∈ f D body, Q x) :
+    {G : List Ty} → (D : Defs G) → D.Within n → ∀ x ∈ D.collect f, Q x
+  | [], .nil, _, _, hx => by cases hx
+  | _ :: _, .snoc defs _ body, h, x, hx => by
+    rcases List.mem_append.1 hx with hx | hx
+    · exact Defs.collect_of_within f Q hf defs h.1 x hx
+    · exact hf defs body h.2 x hx
+
 /-- Every type the program's expressions are at (`tysC`), every type argument of a primitive they name, and every type a
 function they write captures is within its type table, which starts with the prelude: so a line can name each declared
-type the engine meets. The loader builds every type from the type table, so only a loader bug breaks it; check
-validates it rather than assume it. -/
+type the engine meets. -/
 structure Program.TysWithin {r : Ty} (p : Program r) : Prop where
   prelude : PreludeIn p.types.length
   nodes : ArgsWithin p.types.length (p.defs.collect tysC)
   args : ArgsWithin p.types.length (p.defs.collect primArgsC)
   sites : ∀ s ∈ p.defs.sites, (Ty.tuple s.1).within p.types.length = true
 
-def Program.tysWithin {r : Ty} (p : Program r) : Bool :=
-  decide (prelude.length ≤ p.types.length) && (p.defs.collect tysC).all (·.within p.types.length) &&
-    (p.defs.collect primArgsC).all (·.within p.types.length) &&
-    p.defs.sites.all fun s => (Ty.tuple s.1).within p.types.length
-
-theorem Program.tysWithin_of {r : Ty} {p : Program r} (h : p.tysWithin = true) : p.TysWithin := by
-  simp only [Program.tysWithin, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
+/-- The loader builds every program within its type table (`Program.within`). -/
+theorem Program.tysWithin {r : Ty} (p : Program r) : p.TysWithin where
+  prelude := p.preludeIn
+  nodes := Defs.collect_of_within tysC _ (fun _ body hb => ExprAt.collect_of_within tysV _ (fun e h u hu => by
+      cases e <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hu <;>
+        first | (subst hu; exact h.1) | (rcases hu with rfl | rfl; exact h.1; exact h.2.1.1)) body hb)
+    p.defs p.within
+  args := Defs.collect_of_within primArgsC _ (fun _ body hb => ExprAt.collect_of_within primArgsV _ (fun e h u hu => by
+      cases e <;> simp only [List.not_mem_nil] at hu
+      exact h.2 u hu) body hb)
+    p.defs p.within
+  sites := Defs.collect_of_within sitesC _ (fun D body hb => ExprAt.collect_of_within (sitesV D) _ (fun e h s hs => by
+      cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1)) body hb)
+    p.defs p.within
 
 end Tazuna.Ir

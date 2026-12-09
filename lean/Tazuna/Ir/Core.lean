@@ -1,4 +1,5 @@
 import Tazuna.Ir.Builtin
+import Tazuna.Ir.TyWithin
 
 namespace Tazuna.Ir
 
@@ -190,59 +191,12 @@ abbrev Items := ItemsAt SiteId
 abbrev Patch := PatchAt SiteId
 abbrev Clauses := ClausesAt SiteId
 
-section
-variable {m : Type → Type} [Monad m] {L L' : Type} (f : L → m L') {G : List Ty}
-
-mutual
-def ExprAt.mapSitesM {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → m (ExprAt L' G Γ t)
-  | .int n => pure (.int n)
-  | .str s => pure (.str s)
-  | .bool b => pure (.bool b)
-  | .var v => pure (.var v)
-  | .global v => pure (.global v)
-  | .ctor v es => return .ctor v (← ExprsAt.mapSitesM es)
-  | .field l k hk e => return .field l k hk (← ExprAt.mapSitesM e)
-  | .index e k => return .index (← ExprAt.mapSitesM e) k
-  | .update e p => return .update (← ExprAt.mapSitesM e) (← PatchAt.mapSitesM p)
-  | .call g args => return .call (← ExprAt.mapSitesM g) (← ExprsAt.mapSitesM args)
-  | .lam b => return .lam (← ExprAt.mapSitesM b)
-  | .let_ e b => return .let_ (← ExprAt.mapSitesM e) (← ExprAt.mapSitesM b)
-  | .case e cs hc => return .case (← ExprAt.mapSitesM e) (← ClausesAt.mapSitesM cs) hc
-  | .list items => return .list (← ItemsAt.mapSitesM items)
-  | .tuple es => return .tuple (← ExprsAt.mapSitesM es)
-  | .bin op l r => return .bin op (← ExprAt.mapSitesM l) (← ExprAt.mapSitesM r)
-  | .not e => return .not (← ExprAt.mapSitesM e)
-  | .neg e => return .neg (← ExprAt.mapSitesM e)
-  | .prim p args h => pure (.prim p args h)
-  | .close s env hΓ hF ht b => do
-    let s ← f s
-    return .close s (← ExprsAt.mapSitesM env) hΓ hF ht (← ExprAt.mapSitesM b)
-  | .closeEffect s env hΓ hF hps hr b => do
-    let s ← f s
-    return .closeEffect s (← ExprsAt.mapSitesM env) hΓ hF hps hr (← ExprAt.mapSitesM b)
-def ExprsAt.mapSitesM {Γ ts : List Ty} : ExprsAt L G Γ ts → m (ExprsAt L' G Γ ts)
-  | .nil => pure .nil
-  | .cons e es => return .cons (← ExprAt.mapSitesM e) (← ExprsAt.mapSitesM es)
-def ItemsAt.mapSitesM {Γ : List Ty} {t : Ty} : ItemsAt L G Γ t → m (ItemsAt L' G Γ t)
-  | .nil => pure .nil
-  | .cons e es => return .cons (← ExprAt.mapSitesM e) (← ItemsAt.mapSitesM es)
-def PatchAt.mapSitesM {Γ ts : List Ty} : PatchAt L G Γ ts → m (PatchAt L' G Γ ts)
-  | .nil => pure .nil
-  | .keep rest => return .keep (← PatchAt.mapSitesM rest)
-  | .set e rest => return .set (← ExprAt.mapSitesM e) (← PatchAt.mapSitesM rest)
-def ClausesAt.mapSitesM {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt L G Γ t r sh ne → m (ClausesAt L' G Γ t r sh ne)
-  | .nil => pure .nil
-  | .cons p body rest => return .cons p (← ExprAt.mapSitesM body) (← ClausesAt.mapSitesM rest)
-  | .guarded p g body rest => return .guarded p (← ExprAt.mapSitesM g) (← ExprAt.mapSitesM body) (← ClausesAt.mapSitesM rest)
-end
-
-end
 
 section
 variable {L L' : Type} {G : List Ty}
 
 mutual
-/-- The sites of the expression, in the order `mapSitesM` visits them. -/
+/-- The sites of the expression, closure sites before the sites inside them, left to right. -/
 def ExprAt.siteList {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → List L
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
   | .ctor _ es | .tuple es => ExprsAt.siteList es
@@ -267,6 +221,51 @@ def ClausesAt.siteList {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
   | .nil => []
   | .cons _ body rest => ExprAt.siteList body ++ ClausesAt.siteList rest
   | .guarded _ g body rest => ExprAt.siteList g ++ ExprAt.siteList body ++ ClausesAt.siteList rest
+end
+
+mutual
+/-- The expression with its `i`-th site (`siteList`) replaced by `f (k + i)`. -/
+def ExprAt.relabelFrom (f : Nat → L') {Γ : List Ty} {t : Ty} (k : Nat) : ExprAt L G Γ t → ExprAt L' G Γ t
+  | .int n => .int n
+  | .str s => .str s
+  | .bool b => .bool b
+  | .var v => .var v
+  | .global v => .global v
+  | .prim p args h => .prim p args h
+  | .ctor v es => .ctor v (ExprsAt.relabelFrom f k es)
+  | .tuple es => .tuple (ExprsAt.relabelFrom f k es)
+  | .field l i hk e => .field l i hk (ExprAt.relabelFrom f k e)
+  | .index e i => .index (ExprAt.relabelFrom f k e) i
+  | .lam e => .lam (ExprAt.relabelFrom f k e)
+  | .not e => .not (ExprAt.relabelFrom f k e)
+  | .neg e => .neg (ExprAt.relabelFrom f k e)
+  | .update e p => .update (ExprAt.relabelFrom f k e) (PatchAt.relabelFrom f (k + e.siteList.length) p)
+  | .call g args => .call (ExprAt.relabelFrom f k g) (ExprsAt.relabelFrom f (k + g.siteList.length) args)
+  | .let_ e b => .let_ (ExprAt.relabelFrom f k e) (ExprAt.relabelFrom f (k + e.siteList.length) b)
+  | .bin op e b => .bin op (ExprAt.relabelFrom f k e) (ExprAt.relabelFrom f (k + e.siteList.length) b)
+  | .case e cs hc => .case (ExprAt.relabelFrom f k e) (ClausesAt.relabelFrom f (k + e.siteList.length) cs) hc
+  | .list items => .list (ItemsAt.relabelFrom f k items)
+  | .close _ env hΓ hF ht b =>
+    .close (f k) (ExprsAt.relabelFrom f (k + 1) env) hΓ hF ht (ExprAt.relabelFrom f (k + 1 + env.siteList.length) b)
+  | .closeEffect _ env hΓ hF hps hr b =>
+    .closeEffect (f k) (ExprsAt.relabelFrom f (k + 1) env) hΓ hF hps hr
+      (ExprAt.relabelFrom f (k + 1 + env.siteList.length) b)
+def ExprsAt.relabelFrom (f : Nat → L') {Γ ts : List Ty} (k : Nat) : ExprsAt L G Γ ts → ExprsAt L' G Γ ts
+  | .nil => .nil
+  | .cons e es => .cons (ExprAt.relabelFrom f k e) (ExprsAt.relabelFrom f (k + e.siteList.length) es)
+def ItemsAt.relabelFrom (f : Nat → L') {Γ : List Ty} {t : Ty} (k : Nat) : ItemsAt L G Γ t → ItemsAt L' G Γ t
+  | .nil => .nil
+  | .cons e es => .cons (ExprAt.relabelFrom f k e) (ItemsAt.relabelFrom f (k + e.siteList.length) es)
+def PatchAt.relabelFrom (f : Nat → L') {Γ ts : List Ty} (k : Nat) : PatchAt L G Γ ts → PatchAt L' G Γ ts
+  | .nil => .nil
+  | .keep rest => .keep (PatchAt.relabelFrom f k rest)
+  | .set e rest => .set (ExprAt.relabelFrom f k e) (PatchAt.relabelFrom f (k + e.siteList.length) rest)
+def ClausesAt.relabelFrom (f : Nat → L') {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (k : Nat) :
+    ClausesAt L G Γ t r sh ne → ClausesAt L' G Γ t r sh ne
+  | .nil => .nil
+  | .cons p body rest => .cons p (ExprAt.relabelFrom f k body) (ClausesAt.relabelFrom f (k + body.siteList.length) rest)
+  | .guarded p g body rest => .guarded p (ExprAt.relabelFrom f k g) (ExprAt.relabelFrom f (k + g.siteList.length) body)
+      (ClausesAt.relabelFrom f (k + g.siteList.length + body.siteList.length) rest)
 end
 
 mutual
@@ -375,6 +374,59 @@ def Var.liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs G0} {d : Defs G} : Defs.Pre
   | .refl, x => x
   | .snoc p _ _, x => .there (x.liftPre p)
 
+/-! Every type an expression is at, every type argument of a primitive it names, and every type a closure in it
+captures is within a table of `n` declarations (`Ty.within`). The elaborator builds each expression with it, so a line
+can name each declared type an expression meets. -/
+
+section
+variable {L : Type} {G : List Ty} (n : Nat)
+
+/-- The type an expression is at. -/
+abbrev ExprAt.ty {Γ : List Ty} {t : Ty} (_ : ExprAt L G Γ t) : Ty := t
+
+mutual
+/-- `Ty.within n` of the types below the expression's own: its parts', its primitive's type arguments, and the types
+its closure captures. -/
+def ExprAt.Parts {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → Prop
+  | .int _ | .str _ | .bool _ | .var _ | .global _ => True
+  | .prim _ args _ => ∀ a ∈ args, a.within n = true
+  | .ctor _ es | .tuple es => ExprsAt.Within es
+  | .field _ _ _ e | .index e _ | .lam e | .not e | .neg e => e.ty.within n = true ∧ ExprAt.Parts e
+  | .update e p => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ PatchAt.Within p
+  | .call g args => (g.ty.within n = true ∧ ExprAt.Parts g) ∧ ExprsAt.Within args
+  | .let_ e b | .bin _ e b => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ (b.ty.within n = true ∧ ExprAt.Parts b)
+  | .case e cs _ => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ ClausesAt.Within cs
+  | .list items => ItemsAt.Within items
+  | @ExprAt.close _ _ _ Γ' _ _ env _ _ _ b | @ExprAt.closeEffect _ _ _ Γ' _ _ _ env _ _ _ _ b =>
+    (Ty.tuple Γ').within n = true ∧ ExprsAt.Within env ∧ (b.ty.within n = true ∧ ExprAt.Parts b)
+def ExprsAt.Within {Γ ts : List Ty} : ExprsAt L G Γ ts → Prop
+  | .nil => True
+  | .cons e es => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ ExprsAt.Within es
+def ItemsAt.Within {Γ : List Ty} {t : Ty} : ItemsAt L G Γ t → Prop
+  | .nil => True
+  | .cons e es => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ ItemsAt.Within es
+def PatchAt.Within {Γ ts : List Ty} : PatchAt L G Γ ts → Prop
+  | .nil => True
+  | .keep rest => PatchAt.Within rest
+  | .set e rest => (e.ty.within n = true ∧ ExprAt.Parts e) ∧ PatchAt.Within rest
+def ClausesAt.Within {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt L G Γ t r sh ne → Prop
+  | .nil => True
+  | .cons _ body rest => (body.ty.within n = true ∧ ExprAt.Parts body) ∧ ClausesAt.Within rest
+  | .guarded _ g body rest =>
+    (g.ty.within n = true ∧ ExprAt.Parts g) ∧ (body.ty.within n = true ∧ ExprAt.Parts body) ∧ ClausesAt.Within rest
+end
+
+/-- `Ty.within n` of every type the expression is at, every type argument of a primitive it names, and every type a
+closure in it captures. -/
+abbrev ExprAt.Within {Γ : List Ty} {t : Ty} (e : ExprAt L G Γ t) : Prop := t.within n = true ∧ e.Parts n
+
+/-- `ExprAt.Within` of each global's body. -/
+def Defs.Within : {G : List Ty} → Defs G → Prop
+  | [], .nil => True
+  | _ :: _, .snoc defs _ body => Defs.Within defs ∧ body.Within n
+
+end
+
 structure Program (rootTy : Ty) where
   types : List TypeDecl
   globals : List Ty
@@ -382,5 +434,9 @@ structure Program (rootTy : Ty) where
   /-- Each global's name, as its sites name their global: the function or constant the user wrote, with its module. -/
   names : GlobalTable String globals
   root : Var globals rootTy
+  /-- The type table starts with the prelude. -/
+  preludeIn : PreludeIn types.length
+  /-- Every type the bodies name is within the type table. -/
+  within : defs.Within types.length
 
 end Tazuna.Ir

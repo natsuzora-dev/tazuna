@@ -2,6 +2,7 @@ import Tazuna.Ir.Core
 import Tazuna.Ir.Literal
 import Tazuna.Ir.Restricted
 import Tazuna.Ir.Surface
+import Tazuna.Ir.TextBy
 
 /-! What inference and elaboration share: their failures, types by name, and Gleam's placement of arguments. -/
 
@@ -90,21 +91,20 @@ variable (T : List TypeDecl)
 
 def typeIndex (name : String) : Option Nat := T.findIdx? (·.name == name)
 
-/-- The loader builds every type index from the table, so an index past it is a loader bug, reported as one. -/
-def declAt (i : Nat) : E TypeDecl :=
-  match T[i]? with
-  | some d => pure d
-  | none => throw ⟨none, s!"internal: type index {i} is past the type table", .converterBug⟩
-
-def showTy (t : Ty) : E String :=
-  match t with
-  | .dsl .closure [u] | .dsl .effectClosure [u] => showTy u
-  | t => match _h : t.head with
-    | .named n args => return applied n (← args.attach.mapM fun ⟨u, _⟩ => showTy u)
-    | .decl i args => return applied (← declAt T i).name (← args.attach.mapM fun ⟨u, _⟩ => showTy u)
-    | .tuple ts => return "#(" ++ ", ".intercalate (← ts.attach.mapM fun ⟨u, _⟩ => showTy u) ++ ")"
-    | .fn ps r => return "fn(" ++ ", ".intercalate (← ps.attach.mapM fun ⟨u, _⟩ => showTy u) ++ ") -> " ++ (← showTy r)
-    | .param k => pure s!"param{k}"
+/-- The text of a type within the table, each declared type by its name. -/
+def showTy (t : Ty) (h : t.within T.length = true) : String :=
+  match t, h with
+  | .dsl .closure [u], h | .dsl .effectClosure [u], h => showTy u (Ty.within_dsl.1 h u (by simp))
+  | t, h => match hh : t.head with
+    | .named n args => applied n (args.attach.map fun ⟨u, hu⟩ => showTy u (within_head h u (by rw [hh]; exact hu)))
+    | .decl i args => applied (T[i]'(decl_lt hh h)).name
+      (args.attach.map fun ⟨u, hu⟩ => showTy u (within_head h u (by rw [hh]; exact hu)))
+    | .tuple ts => "#(" ++ ", ".intercalate (ts.attach.map fun ⟨u, hu⟩ => showTy u (within_head h u (by rw [hh]; exact hu)))
+      ++ ")"
+    | .fn ps r => "fn(" ++ ", ".intercalate (ps.attach.map fun ⟨u, hu⟩ =>
+        showTy u (within_head h u (by rw [hh]; exact List.mem_cons_of_mem _ hu))) ++ ") -> " ++
+      showTy r (within_head h r (by rw [hh]; exact List.mem_cons_self))
+    | .param k => s!"param{k}"
 termination_by sizeOf t
 decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
 

@@ -222,7 +222,7 @@ private def engineBug (message : String) : Refusal := [⟨_, LineOf.internalEngi
 private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
     (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R)
-    (hwithin : p.TysWithin → s.TysWithin p.types.length) :
+    (hsw : s.TysWithin p.types.length) :
     Except Refusal { c : Ir.CheckedSpec // c.spec = s ∧ c.P = p.defs.sites ∧ modelFindings = [] } :=
   let context := model.elim "" (s!"model {·}(): ")
   let report (findings : List Ir.Finding) : Refusal :=
@@ -235,9 +235,7 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
           | some n, at_ => s!"model {n}(): {at_}"
         ⟨_, LineOf.minimum place r.name r.value r.least⟩
   if hP : Ir.SitesUnique p.defs.sites then
-  if htw : p.tysWithin = true then
-    have hpw := Ir.Program.tysWithin_of htw
-    have hsw := hwithin hpw
+    have hpw := p.tysWithin
     have hplaced {α : Type} {f : Ir.Collect α} {y : String × α} (hy : y ∈ p.defs.placed f p.names) :
         y.2 ∈ p.defs.collect f := by
       rw [← Defs.placed_snd f p.defs p.names]; exact List.mem_map_of_mem hy
@@ -257,14 +255,12 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
             fun x hx => by
               have hx : x ∈ (p.defs.placed handlesC p.names).map (·.2) := by rw [Defs.placed_snd]; exact hx
               obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-              exact Ir.handles_ok h y hy, hself, hpw, hsw.services⟩, rfl, rfl, rfl⟩
+              exact Ir.handles_ok h y hy, hself, hsw.services⟩, rfl, rfl, rfl⟩
         else
           .error (engineBug "loading gave a wire type a type variable, a variant without a key per field, or no canonical order")
       else
         .error (engineBug "loading gave a state, event, caller or pending entry type a type variable")
     | findings, names, models => .error (report (findings ++ names ++ models))
-  else
-    .error (engineBug "loading named a declared type past the type table")
   else
     .error (engineBug "loading named two kept functions by one site")
 
@@ -275,7 +271,7 @@ private def specOf (j : Trace.Wire) : Except Refusal Ir.CheckedSpec :=
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
     (checkedOf p (p.eval ()).canon [] none (reach_canon hreach)
       (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)
-      fun ht => Ir.SpecV.tysWithin_canon (Ir.Program.tysIn p ht.args () trivial)).map (·.1)
+      (Ir.SpecV.tysWithin_canon (Ir.Program.tysIn p p.tysWithin.args () trivial))).map (·.1)
 
 /-- A model function and the spec, with each encoding prove and search build. -/
 structure ModelParts where
@@ -303,7 +299,7 @@ def checkModel (j : Trace.Wire) (name : String) : Except Refusal ModelParts := d
     let s := (p.eval ()).1.canon
     let ⟨c, hc, hP, hm⟩ ← checkedOf p s (m.illegal s) (some name) (reach_canon hs)
       (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)
-      fun ht => Ir.SpecV.tysWithin_canon (Ir.Program.tysIn p ht.args () trivial).1
+      (Ir.SpecV.tysWithin_canon (Ir.Program.tysIn p p.tysWithin.args () trivial).1)
     have hscope := Ir.ModelV.scopeOf_isSome hm
     let scope : ∀ v ∈ c.spec.services, ScopeV := fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv))
     let bounds : ∀ v ∈ c.spec.services, BoundsV v.records := fun v hv => (scope v hv).boundsOf v
