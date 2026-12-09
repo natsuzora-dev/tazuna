@@ -271,8 +271,7 @@ def initGap : EncodeGap :=
 
 def initBase : Except EncodeGap (UnrollBase L v senv.nT) := do
   let S0 ← need (initGap L v) (initState L v)
-  let dts ← need (.layout (.type v.records)) L.datatypes?
-  pure ⟨dts, [], [], [], [], [], S0⟩
+  pure ⟨senv.datatypes, [], [], [], [], [], S0⟩
 
 def extendBase (B : UnrollBase L v senv.nT) (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v senv.nT) := do
   let r := unrollSteps L P v senv B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length fs
@@ -288,9 +287,8 @@ theorem initBase_ok {B : UnrollBase L v senv.nT} (hB : initBase L v senv = .ok B
       B.steps = [] ∧ B.gaps = [] := by
   simp only [initBase] at hB
   obtain ⟨S0, hS0, hB⟩ := bind_ok.1 hB
-  obtain ⟨dts, hdts, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
-  exact ⟨need_ok.1 hS0, need_ok.1 hdts, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨need_ok.1 hS0, senv.hdatatypes, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
     B.tys.mapM L.sort? = some B.vars := by

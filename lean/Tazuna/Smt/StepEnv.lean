@@ -61,6 +61,8 @@ structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
   ownTys : ∀ t ∈ (L.ownsOf v.event).flatMap OwnKey.stepTys, Found L t
   answerΓs : ∀ sh ∈ shs, Found L (.tuple sh.answerΓ)
   ensuresΓs : ∀ sh ∈ shs, Found L (.tuple sh.ensuresΓ)
+  datatypes : List Datatype
+  hdatatypes : L.datatypes? = some datatypes
 
 def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (PendingShape v.event)) :
     Except EncodeGap (ServiceEnv L v shs) := do
@@ -75,7 +77,9 @@ def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (Pen
   let os ← Found.all L id ((L.ownsOf v.event).flatMap OwnKey.stepTys)
   let as ← Found.all L (fun sh => .tuple sh.answerΓ) shs
   let ns ← Found.all L (fun sh => .tuple sh.ensuresΓ) shs
-  pure ⟨s, tys, ms, o, es, cs, afs, rs, qs, os, as, ns⟩
+  match hd : L.datatypes? with
+  | some dts => pure ⟨s, tys, ms, o, es, cs, afs, rs, qs, os, as, ns, dts, hd⟩
+  | none => .error (.layout (.type v.records))
 
 def ServiceEnv.own {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (senv : ServiceEnv L v shs)
     {key : OwnKey} (hk : key ∈ L.ownsOf v.event) {t : Ty} (ht : t ∈ key.stepTys) : Found L t :=

@@ -313,8 +313,7 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
   let side := andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))
   let tys := stateTys v (shapes v) ++ inp.tys
   let vars ← tys.mapM fun ty => need (lacks ty) (L.sort? ty)
-  let dts ← need (.layout (.type v.records)) L.datatypes?
-  pure ⟨t, side, held, ⟨dts, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
+  pure ⟨t, side, held, ⟨senv.datatypes, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
     asking [boundsT L S.records S.machines, inputT L inp], []⟩⟩
 
 variable {L} in
@@ -366,9 +365,8 @@ theorem stepAsk_ok {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.
   obtain ⟨⟨rules, ci⟩, hrules, ha⟩ := bind_ok.1 ha
   obtain ⟨⟨checks, ck⟩, hchecks, ha⟩ := bind_ok.1 ha
   obtain ⟨vars, hvars, ha⟩ := bind_ok.1 ha
-  obtain ⟨dts, hdts, ha⟩ := bind_ok.1 ha
   cases pure_ok.1 ha
-  exact ⟨ht, rfl, need_ok.1 hdts, mapM_need hvars, ⟨iwf, shape, need_ok.1 hiwf, hshape, rfl⟩,
+  exact ⟨ht, rfl, senv.hdatatypes, mapM_need hvars, ⟨iwf, shape, need_ok.1 hiwf, hshape, rfl⟩,
     ⟨rules, ci, checks, ck, hrules, hchecks, rfl, rfl⟩⟩
 
 end

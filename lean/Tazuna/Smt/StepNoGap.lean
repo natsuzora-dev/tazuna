@@ -1,5 +1,5 @@
 import Tazuna.Smt.Step
-import Tazuna.Smt.LayoutCovers
+import Tazuna.Smt.LayoutDatatypes
 
 namespace Tazuna.Smt
 
@@ -1499,8 +1499,13 @@ theorem serviceEnv_ofService :
     fun _ hsh => has_find_tuple (answerOk_ofService hv hsh).answerΓ.1
   obtain ⟨ns, hns⟩ := Found.all_of (L := Layout.ofService v bnd) (t := fun sh => .tuple sh.ensuresΓ) (xs := shapes v)
     fun _ hsh => has_find_tuple (answerOk_ofService hv hsh).ensuresΓ.1
-  exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩, cs, afs, rs, qs, os, as, ns⟩, by
-    rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he, hcs, hafs, hrs, hqs, hos, has, hns]; rfl⟩
+  obtain ⟨dts, hdts⟩ := datatypes_ofService v (bnd := bnd)
+  exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩, cs, afs, rs, qs, os, as, ns, dts, hdts⟩, by
+    rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he, hcs, hafs, hrs, hqs, hos, has, hns]
+    simp only [bind, Except.bind, pure, Except.pure]
+    split
+    · rename_i hd'; cases hdts.symm.trans hd'; rfl
+    · rename_i hd'; simp [hdts] at hd'⟩
 
 theorem encodeStep_ofService (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v))
     (S : SymState (Layout.ofService v bnd) v (shapes v)) (inp : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT) :
