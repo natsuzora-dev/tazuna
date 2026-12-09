@@ -74,9 +74,13 @@ def waitAll {α : Type} (ts : List (Task (Except IO.Error α))) : IO (List α) :
   let rs ← ts.mapM fun t => (IO.wait t : IO _)
   rs.mapM IO.ofExcept
 
-def withPermit {α : Type} (pool : Std.Semaphore) (f : IO α) : IO α := do
+/-- `f ()` within one of the semaphore's permits. `f` is a function, so the work it does starts once the permit is
+taken: a value would be computed before the call. -/
+def withPermit {α : Type} (pool : Std.Semaphore) (f : Unit → α) : IO α := do
   IO.wait (← pool.acquire).result!
-  try f finally pool.release
+  let a := f ()
+  pool.release
+  return a
 
 /-- What the questions come to together: the first that has a model, with no question after it asked; else the first
 that has no answer (unknown, or a model Lean cannot read); else unsat. A question with no script is unsat. -/

@@ -54,7 +54,7 @@ def startDepths (pool : Pool) (builders : Std.Semaphore) : (n : Nat) → n ≤ s
   | n + 1, hn => do
     let ts ← startDepths pool builders n (by omega)
     let t ← pool.start (⟨n, rfl⟩ : {d // d = n}) fun ⟨d, hd⟩ => hd ▸ do
-      let b ← withPermit builders (pure (depthBase s d (by omega)))
+      let b ← withPermit builders fun _ => depthBase s d (by omega)
       return DepthBase.run solver s b (← waitEach d fun j => ts ⟨j, by omega⟩)
     pure fun j => Fin.lastCases (motive := fun j => Task (Except IO.Error (DepthRun s j))) t ts j
 
