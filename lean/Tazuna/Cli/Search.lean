@@ -129,8 +129,10 @@ def certOf {v : ServiceV} (outcomes : Std.HashMap (List (PickKind v)) Bool) : Na
 section
 variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
 
+/-- The cubes of runs of up to the scope's steps, `cube` giving each a run: it fixes a step for each pick (`hcube`). -/
 def searchDepths {α : Type} (what : String) (ds : Depths s)
-    (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
+    (cube : CubeFn s.L s.v s.senv.nT) (hcube : ∀ B (ps : Cube s.v), (cube B ps.1).isSome)
+    (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult s cube dead α)) := do
   let fail (m : String) : Except String (SearchResult s cube dead α) := .error s!"service {s.v.name}, {what}: {m}"
   let never (j : Nat) := fail s!"depth {j} was never built"
@@ -152,8 +154,8 @@ def searchDepths {α : Type} (what : String) (ds : Depths s)
       let rj ← match ← depth (d - ps.1.length) (by omega) with
         | .error e => return .error e
         | .ok r => pure r
-      match cube rj.base ps.1 with
-      | none => return .error (fail s!"cube {ps.1.map (·.pick)} of depth {d} fixes no step it needs")
+      match h : cube rj.base ps.1 with
+      | none => absurd (hcube rj.base ps) (by rw [h]; exact Bool.false_ne_true)
       | some (.error _) =>
         return .error (fail s!"cube {ps.1.map (·.pick)} of depth {d} has an encoding gap, which its depth's run rules out")
       | some (.ok C) =>
@@ -323,7 +325,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
         anyDead.resolve r)
     let job (t : TargetRun v) (ti : Nat) : Job (Except String (Option SearchLine × TargetRun v)) := match t with
       | ⟨⟨.behavior g, o⟩, .toSearch p _ e⟩ => Job.of do
-        return (← searchDepths solver sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ => false)
+        return (← searchDepths solver sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ _ => rfl) (fun _ => false)
           (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched ⟨.behavior g, o⟩ p e (.reach g rfl res)
       | ⟨⟨.fault g, o⟩, .toSearch p _ e⟩ =>
         let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
@@ -350,7 +352,8 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
           match ← asks with
           | .error m => pure (.error m)
           | .ok asks =>
-            let res ← searchDepths solver sv (Target.fault g).key ds (breakCube L c.P v sv.senv g) (breakDead g asks)
+            let res ← searchDepths solver sv (Target.fault g).key ds (breakCube L c.P v sv.senv g)
+              (fun _ ps => by simp [breakCube, List.getLast?_isSome, ps.2]) (breakDead g asks)
               (Built.of (breakTrace v g (c.checked v sv.mem)))
             pure (res.map fun res => searched ⟨.fault g, o⟩ p e (.brk g asks rfl rfl res))
       | ⟨⟨.response _, _⟩, .toSearch _ h _⟩ => absurd rfl ((Target.route_search h).1 _)
