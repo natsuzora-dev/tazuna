@@ -91,40 +91,43 @@ theorem length_queuedOf {e : Ty} (effs : List (Requester × EffectV e)) :
     (queuedOf effs).length = (effs.filter (!·.2.isRequest)).length := by
   simpa using congrArg List.length (queuedOf_effect effs)
 
-theorem start_requests (a : Acc v) : (effs : List (Requester × EffectV v.event)) → (ps : List (Pending v.event)) →
+theorem start_requests (a : Acc v) : (effs : List (Requester × EffectV v.event)) → (h : ∀ x ∈ effs, EffOk v x.2) →
+    (ps : List (Pending v.event)) →
     (hs : Tazuna.Ir.Forall2 (Writes v.declared) ((reqsOf effs).zipIdx a.state.nextId) ps) →
-    start a effs = .ok ((a.wrote ps (a.state.nextId + (reqsOf effs).length) (Nat.le_add_right _ _)
-      (writes_lt hs) (writes_ge hs) (writes_nodup hs)).queued (queuedOf effs))
-  | [], [], _ => by
+    start a effs h = (a.wrote ps (a.state.nextId + (reqsOf effs).length) (Nat.le_add_right _ _)
+      (writes_lt hs) (writes_ge hs) (writes_nodup hs)).queued (queuedOf effs)
+  | [], _, [], _ => by
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
-    simp [start, pure, Except.pure, Acc.wrote, Acc.queued]
-  | (snd, .request r) :: effs, p :: ps, ⟨⟨r', o, he, ho, hp⟩, hs⟩ => by
+    simp [start, Acc.wrote, Acc.queued]
+  | (snd, .request r) :: effs, h, p :: ps, ⟨⟨r', o, he, ho, hp⟩, hs⟩ => by
     simp only at he hp
     cases he
     subst hp
-    have h1 : start a ((snd, .request r) :: effs) =
+    have h1 : start a ((snd, .request r) :: effs) h =
         start (a.wrote [⟨a.state.nextId, snd, o, r⟩] (a.state.nextId + 1) (Nat.le_succ _) (by simp) (by simp) (by simp))
-          effs := by
-      simp only [start, List.foldlM_cons, ho, bind, Except.bind]; rfl
-    rw [h1, start_requests _ effs ps hs]
+          effs fun y hy => h y (List.mem_cons_of_mem _ hy) := by
+      obtain rfl := (Option.get_of_eq_some (h _ List.mem_cons_self) ho).symm
+      rfl
+    rw [h1, start_requests _ effs _ ps hs]
     have hl : (reqsOf ((snd, EffectV.request r) :: effs)).length = (reqsOf effs).length + 1 := by
       simp [reqsOf, EffectV.isRequest]
     have hq : queuedOf ((snd, EffectV.request r) :: effs) = queuedOf effs := by simp [queuedOf, EffectV.own?]
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
     simp only [hl, hq, Acc.wrote, Acc.queued, List.append_assoc, List.cons_append, List.nil_append, List.map_cons,
-      Pending.line, Except.ok.injEq]
+      Pending.line]
     congr 2
     omega
-  | (snd, .own o) :: effs, ps, hs => by
-    have h1 : start a ((snd, .own o) :: effs) = start (a.queued [o]) effs := rfl
+  | (snd, .own o) :: effs, h, ps, hs => by
+    have h1 : start a ((snd, .own o) :: effs) h = start (a.queued [o]) effs fun y hy => h y (List.mem_cons_of_mem _ hy) :=
+      rfl
     have hr : reqsOf ((snd, EffectV.own o) :: effs) = reqsOf effs := rfl
     have hq : queuedOf ((snd, EffectV.own o) :: effs) = o :: queuedOf effs := rfl
     rw [hr] at hs
-    rw [h1, start_requests (a.queued _) effs ps hs]
+    rw [h1, start_requests (a.queued _) effs _ ps hs]
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
     simp [Acc.wrote, Acc.queued, hr, hq]
-  | [], _ :: _, h => h.elim
-  | (_, .request _) :: _, [], h => h.elim
+  | [], _, _ :: _, h => h.elim
+  | (_, .request _) :: _, _, [], h => h.elim
 
 end Step
 

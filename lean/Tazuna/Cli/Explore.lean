@@ -7,11 +7,11 @@ namespace Tazuna.Cli
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
 
 section
-variable {P : List AnySite} {v : ServiceV}
+variable {P : List AnySite} {v : ServiceV} [Runnable v]
 
 /-- A run explore met a target by, whose steps all take place and whose inputs name only ids an earlier line of its
 trace wrote, so its trace is written without a check; `Claim` holds of it. -/
-structure Witness (v : ServiceV) (Claim : List (Input v) → Prop) where
+structure Witness (v : ServiceV) [Runnable v] (Claim : List (Input v) → Prop) where
   run : List (Input v)
   taken : TakenRun (State.init v) run
   known : knownRun [] (State.init v) run = true
@@ -28,7 +28,7 @@ theorem Witness.trace_reads {Claim : List (Input v) → Prop} (chk : Ir.Checked 
   ⟨traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ m.taken m.known, m.claim⟩
 
 /-- The run's last step shows a class the target aims at. -/
-def Reaches (v : ServiceV) (g : BehaviorTarget) (xs : List (Input v)) : Prop :=
+def Reaches (v : ServiceV) [Runnable v] (g : BehaviorTarget) (xs : List (Input v)) : Prop :=
   ∃ ys x, xs = ys ++ [x] ∧ Smt.Hits v g x (step v (run v (State.init v) ys).1 x)
 
 /-- The run violates the response. -/
@@ -36,14 +36,14 @@ def Violates (resp : ResponseV v.records v.event) (xs : List (Input v)) : Prop :
   resp.Violated ((run v (State.init v) xs).2.map Result.moment)
 
 /-- The run's last two steps take an input of the first kind, which the service accepts, and then one of the second. -/
-def TakesPair (v : ServiceV) (a b : InputKind) (xs : List (Input v)) : Prop :=
+def TakesPair (v : ServiceV) [Runnable v] (a b : InputKind) (xs : List (Input v)) : Prop :=
   ∃ ys x y, xs = ys ++ [x, y] ∧ inputKind v (run v (State.init v) ys).1 x = some a ∧
     (step v (run v (State.init v) ys).1 x).outcome = .accepted ∧
     inputKind v (step v (run v (State.init v) ys).1 x).state y = some b
 
 /-- A run explore broke a fault target by: the steps of `ys` take place, `x`'s step faults by `f`, a fault the target
 covers, and every input names only ids an earlier line wrote. -/
-structure Broken (v : ServiceV) (g : FaultTarget) where
+structure Broken (v : ServiceV) [Runnable v] (g : FaultTarget) where
   ys : List (Input v)
   x : Input v
   f : Fault
@@ -78,7 +78,7 @@ def Built.of {β α : Type} (build : β → Except String α) (b : β) : Except 
 
 /-- explore's search on a service: what `bfs` found on its written bounds and tries, which every explore line on the
 service reads. -/
-structure BfsRun (v : ServiceV) where
+structure BfsRun (v : ServiceV) [Runnable v] where
   w : Written
   sc : Tries
   depth : Nat
@@ -97,7 +97,7 @@ def exploreAssumes (firing : List Assumed) : ExploreKind → List Assumed
 namespace BfsRun
 
 section
-variable {P : List AnySite} {v : ServiceV} (e : BfsRun v)
+variable {P : List AnySite} {v : ServiceV} [Runnable v] (e : BfsRun v)
 
 /-- A run of `len` inputs is one the coverage covers: of at most its depth of inputs, or of any length where it stopped
 `exhausted`. -/
@@ -270,7 +270,7 @@ inductive TargetLine (Met : Type) (Unmet : Prop) where
 
 /-- The unmet line from the absence its theorem reads, where explore judges the service: else inconclusive, since a run
 explore never tried may reach or break the target. -/
-def TargetLine.unmetOr {v : ServiceV} {Met : Type} {A : Prop} (e : BfsRun v) (a : A) : TargetLine Met A :=
+def TargetLine.unmetOr {v : ServiceV} [Runnable v] {Met : Type} {A : Prop} (e : BfsRun v) (a : A) : TargetLine Met A :=
   if judgesUnmet e.sc v then .unmet a else .inconclusive
 
 /-- A target's line as explore prints it: a met one's trace, inputs and, for a fault target, the fault its run ends in;
@@ -287,15 +287,14 @@ def TargetLine.row {Met : Type} {U : Prop} {t : Target} (l : TargetLine Met U) (
   | .inconclusive => .unmet .inconclusive []
 
 /-- Every fault explore meets breaks only targets prove gave the service: a step's fault breaks only targets of
-`faultTargetsOf` (`faultTargets_cover_checked`), and prove gives each of those a target. Which of them gets a line
+`faultTargetsOf` (`faultTargets_cover_runnable`), and prove gives each of those a target. Which of them gets a line
 is `--only`'s choice; none of them is missing from the service's targets. -/
 theorem explored_faults_targeted {c : CheckedSpec} (p : Proven c) {sr : ServiceRun c} (hsr : sr ∈ p.services)
     (e : BfsRun sr.sv.v) : ∀ q ∈ e.found.faults, ∀ a ∈ q.1.atoms, ∃ t ∈ sr.targets, t.target = .fault a := by
   intro q hq a ha
   rw [e.eq] at hq
   obtain ⟨n, -, -, hf⟩ := bfs_faults _ _ q hq
-  exact p.faults sr hsr a (faultTargets_cover_checked (c.checked _ sr.sv.mem) sr.sv.mem
-    (rootFuns_named sr.sv.mem) n.state _ _ hf a ha)
+  exact p.faults sr hsr a (faultTargets_cover_runnable n.state _ _ hf a ha)
 
 def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
   let cm := r.cm

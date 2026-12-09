@@ -224,7 +224,7 @@ theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} 
       refine ⟨⟨fun _ => by simp [EndVals.result, Outcome.taken], fun _ => hok'⟩, fun _ => ⟨hrec, hnow, ?_, hni, hpend, hms⟩⟩
       simpa [FinishOut.state, EndVals.result] using hfr
 
-theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
+theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L (shapes v) S s) {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     (hnu : ∀ ty a b, inp ≠ .unmatched ty a b) :
@@ -349,7 +349,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
         exact refused _ (fun h => hfw h.1) hrel
 
 
-theorem after_rel {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
+theorem after_rel [Runnable v] {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L (shapes v) S s) {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x)) :
     (Holds M (out.after S inp).1 ↔ (step v s x).outcome.taken = true) ∧
@@ -447,7 +447,7 @@ theorem foldr_ite_rel {α : Type} {shs : List (PendingShape v.event)} (g : α �
       exact stateRel_ite_neg (by simpa [Holds] using hx) _ (foldr_ite_rel g a S l h hR)
 
 variable (L T) in
-def StepAt (M : Model) (hc : v.caller.isData = true) {n : Nat} (st : UnrollStep L v n) (s : State v) (x : Input v) :
+def StepAt [Runnable v] (M : Model) (hc : v.caller.isData = true) {n : Nat} (st : UnrollStep L v n) (s : State v) (x : Input v) :
     Prop :=
   (∃ k, st.taken M = some k ∧ k.1.decode M L hc = some x ∧
     k.2.out.Rel M L (shapes v) s x (step v s x)) ∧
@@ -455,7 +455,7 @@ def StepAt (M : Model) (hc : v.caller.isData = true) {n : Nat} (st : UnrollStep 
   StateRel M L (shapes v) st.before s
 
 variable (L T) in
-def UnrollRun (M : Model) (hc : v.caller.isData = true) {n : Nat} : State v → List (UnrollStep L v n) → List (Input v) →
+def UnrollRun [Runnable v] (M : Model) (hc : v.caller.isData = true) {n : Nat} : State v → List (UnrollStep L v n) → List (Input v) →
     Prop
   | _, [], [] => True
   | s, st :: sts, x :: xs => st.decode M L hc = some x ∧ StepAt L M hc st s x ∧
@@ -464,7 +464,7 @@ def UnrollRun (M : Model) (hc : v.caller.isData = true) {n : Nat} : State v → 
 
 variable {P : List AnySite} (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
 
-theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) {s : State v}
+theorem unrollOne_at [Runnable v] (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) {s : State v}
     {seen : List IdV} (hR : StateRel M L (shapes v) S s) (hinv : Step.PendingInv P s) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L P v senv .taken S shown i b f).tys, (L.sort? t).isSome = true)
     (hA : ∀ a ∈ (unrollOne L P v senv .taken S shown i b f).asserts, Holds M a) {x : Input v}

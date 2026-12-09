@@ -768,7 +768,7 @@ end Finish
 section InLine
 variable {T : List TypeDecl} {v : ServiceV}
 
-theorem finish'_reads {run : Run v} (hg : run.names.Good) {input : Input v} {inLine : Line}
+theorem finish'_reads [Runnable v] {run : Run v} (hg : run.names.Good) {input : Input v} {inLine : Line}
     {answerTo : Option String} {hwr : (step v run.state input).Writes answerTo} {w' : Run v}
     (hw : run.finish' v input inLine answerTo hwr = w')
     {x' : Input v} (hx : input.wraps = x'.wraps) {r' : Result v} (hrs : ResultSame (step v run.state input) r')
@@ -855,7 +855,7 @@ theorem wire_ordered {P : List AnySite} (chk : Ir.Checked P v) {t : Ty}
   simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact ⟨(h t ht).1.2, (h t ht).2⟩
 
-theorem inv_out {P : List AnySite} (chk : Ir.Checked P v) {s : State v} (hs : PendingInv P s) (x : Input v) :
+theorem inv_out [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) {s : State v} (hs : PendingInv P s) (x : Input v) :
     PendingInv P (step v s x).state ∧ OutReadable v (step v s x) := by
   have hc : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (wire_ordered chk ht).2
   refine ⟨step_inv chk.sites chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
@@ -911,7 +911,7 @@ theorem request_types {R : ValRen} {e : Ty} {a b : RequestV e} (h : RequestV.Rel
     b.output = a.output ∧ b.rejection = a.rejection := by
   cases h; exact ⟨rfl, rfl⟩
 
-theorem noAnswer (s : State v) (x : Input v) (hc : ∀ i c y, x ≠ .command i c y) (hq : ∀ i c y, x ≠ .query i c y) :
+theorem noAnswer [Runnable v] (s : State v) (x : Input v) (hc : ∀ i c y, x ≠ .command i c y) (hq : ∀ i c y, x ≠ .query i c y) :
     (∀ w, (step v s x).outcome ≠ .halted (.answered w)) ∧ ∀ w, (step v s x).outcome ≠ .halted (.rejected w) := by
   cases x with
   | command i c y => exact absurd rfl (hc i c y)
@@ -938,7 +938,7 @@ theorem enc_eq {ns ns1 : Bind} {t : Ty} {he : t.encodes = true} {x : t.den0} {c 
   rw [h] at this
   exact this
 
-theorem inLine_reads (chk : Ir.Checked P v) {w : Run v} {s : State v} (hg : w.names.Good)
+theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State v} (hg : w.names.Good)
     (hsame : StateSame w.state s) (hinv : PendingInv P w.state) (hpend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires)
     (x : Input v) (hk : ∀ a b, IdV.fresh a b ∈ x.ids → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids)
     (hm : (step v w.state x).outcome ≠ .halted (.refused .unmatched)) {inLine : Line} {ns : Bind} {req : Nat}
@@ -1110,7 +1110,7 @@ structure Sim (P : List AnySite) (w : Run v) (s : State v) (seen : List IdV) : P
   seen : ∀ a b, IdV.fresh a b ∈ seen → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids
   vinv : PendingInv P s
 
-theorem input_reads (chk : Ir.Checked P v) (ho : Ordered v) {w : Run v} {s : State v}
+theorem input_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {w : Run v} {s : State v}
     {seen : List IdV} (hsim : Sim P w s seen) (x : Input v) (hnf : (step v w.state x).outcome.taken = true)
     (hknown : ∀ i ∈ x.ids, i.Known seen) {w' : Run v} (hw : w.input chk hsim.inv x hnf = w') :
     ∃ inLine outs r' es, w'.lines = w.lines ++ inLine :: outs ∧ inLine.isIn = true ∧
@@ -1210,7 +1210,7 @@ theorem timely_init (now t : Int) : timely ({ State.init v with now := now } : S
     simp only [PerMachine.ofFn, PerMachine.toSigma_cons, List.all_cons, ih, Bool.and_true]
     split <;> rfl
 
-theorem step_init_clock {t : Int} {k : Option (TimerRef v)}
+theorem step_init_clock [Runnable v] {t : Int} {k : Option (TimerRef v)}
     (h : (step v (State.init v) (.clock t k)).outcome.taken = true) :
     step v { State.init v with now := t } (.clock t k) = step v (State.init v) (.clock t k) := by
   have hs : clockRefusal (State.init v) t = none := by
@@ -1219,19 +1219,21 @@ theorem step_init_clock {t : Int} {k : Option (TimerRef v)}
     | some w => simp [step, begin, hc, Outcome.taken] at h
   have hs' : clockRefusal ({ State.init v with now := t } : State v) t = none := by
     simp [clockRefusal, timely_init]
-  cases hfire : fire ({ State.init v with now := t } : State v) k with
-  | none => simp [step, begin, hs, hfire, Outcome.taken] at h
-  | some p =>
-    simp only [step, begin, haltState, hs, hfire, Begun.finish_cascade, finish] at h
-    simp only [step, begin, haltState, hs']
-    erw [hfire]
-    simp only [Begun.finish_cascade, finish]
-    cases ha : (start { state := p.1 } p.2 >>= settle v.cascadeNat) with
+  have hb : begin ({ State.init v with now := t } : State v) (.clock t k) = begin (State.init v) (.clock t k) := by
+    simp only [begin, hs, hs']
+  simp only [step, hb, haltState] at h ⊢
+  cases hbg : begin (State.init v) (.clock t k) with
+  | done hh =>
+    rcases done_inv hbg with ⟨why, -, rfl⟩ | ⟨-, -, rfl⟩ <;> simp [hbg, Outcome.taken] at h
+  | cascade a =>
+    rw [hbg] at h
+    simp only [Begun.finish_cascade, finish] at h ⊢
+    cases ha : settle v.cascadeNat a with
     | error f => simp [ha, ended, Outcome.taken] at h
-    | ok a =>
+    | ok a' =>
       rw [ha] at h
-      cases hi : invariants a.state with
-      | nil => simp [hs, finish, ha, ended, hi]
+      cases hi : invariants a'.state with
+      | nil => simp [ended, hi]
       | cons b bs => simp [ended, hi, Outcome.taken] at h
 
 theorem readIn_clock {s : State v} {b : Bind} {t : Int} {k : Option (String × Wire)} {x : Input v}
@@ -1250,7 +1252,7 @@ theorem readIn_clock {s : State v} {b : Bind} {t : Int} {k : Option (String × W
 
 theorem init_now_zero : ({ State.init v with now := 0 } : State v) = State.init v := rfl
 
-theorem stepIn_init {b : Bind} {n : Nat} {l : Line} {re : Result v × List (Expect v)}
+theorem stepIn_init [Runnable v] {b : Bind} {n : Nat} {l : Line} {re : Result v × List (Expect v)}
     (h : stepIn v (State.init v) b n l = .ok re) : stepIn v { State.init v with now := l.time } b n l = .ok re := by
   by_cases h0 : l.time = 0
   · rw [h0, init_now_zero]; exact h
@@ -1275,22 +1277,22 @@ theorem stepIn_init {b : Bind} {n : Nat} {l : Line} {re : Result v × List (Expe
     simp only [Line.time] at h0
     simp [stepIn, readIn, State.init, h0, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
 
-theorem reads_origin {b : Bind} {lines : List (Nat × Line)} (h : Reads v (State.init v) b lines) :
+theorem reads_origin [Runnable v] {b : Bind} {lines : List (Nat × Line)} (h : Reads v (State.init v) b lines) :
     Reads v { State.init v with now := origin lines } b lines := by
   cases h with
   | nil => exact .nil _ _
   | cons hs hg hm hr => exact .cons (stepIn_init hs) hg hm hr
 
-theorem Begun.finish_outcome (s0 s1 : State v) (b : Begun v) : (b.finish s0).outcome = (b.finish s1).outcome := by
+theorem Begun.finish_outcome [Runnable v] (s0 s1 : State v) (b : Begun v) : (b.finish s0).outcome = (b.finish s1).outcome := by
   cases b with
   | done => rfl
   | cascade a =>
     simp only [Begun.finish_cascade, finish]
-    cases a >>= settle v.cascadeNat with
+    cases settle v.cascadeNat a with
     | error => rfl
     | ok a => simp only [ended]; split <;> rfl
 
-theorem step_init_clock_outcome {t : Int} {k : Option (TimerRef v)} (hc : clockRefusal (State.init v) t = none) :
+theorem step_init_clock_outcome [Runnable v] {t : Int} {k : Option (TimerRef v)} (hc : clockRefusal (State.init v) t = none) :
     (step v { State.init v with now := t } (.clock t k)).outcome = (step v (State.init v) (.clock t k)).outcome := by
   have hc' : clockRefusal ({ State.init v with now := t } : State v) t = none := by simp [clockRefusal, timely_init]
   have hb : begin ({ State.init v with now := t } : State v) (.clock t k) = begin (State.init v) (.clock t k) := by
@@ -1298,7 +1300,7 @@ theorem step_init_clock_outcome {t : Int} {k : Option (TimerRef v)} (hc : clockR
   simp only [step, hb]
   exact Begun.finish_outcome _ _ _
 
-theorem stepIn_init_fault {b : Bind} {n : Nat} {l : Line} {f : Fault}
+theorem stepIn_init_fault [Runnable v] {b : Bind} {n : Nat} {l : Line} {f : Fault}
     (h : stepIn v (State.init v) b n l = .error (.fault n f)) :
     stepIn v { State.init v with now := l.time } b n l = .error (.fault n f) := by
   by_cases h0 : l.time = 0
@@ -1323,7 +1325,7 @@ theorem stepIn_init_fault {b : Bind} {n : Nat} {l : Line} {f : Fault}
     simp only [Line.time] at h0
     simp [stepIn, readIn, State.init, h0, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
 
-theorem faultReads_origin {f : Fault} {b : Bind} {lines : List (Nat × Line)}
+theorem faultReads_origin [Runnable v] {f : Fault} {b : Bind} {lines : List (Nat × Line)}
     (h : FaultReads v f (State.init v) b lines) : FaultReads v f { State.init v with now := origin lines } b lines := by
   cases h with
   | last hs => exact .last (stepIn_init_fault hs)
@@ -1335,7 +1337,7 @@ section Run
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 variable (T) in
-def knownRun : List IdV → State v → List (Input v) → Bool
+def knownRun [Runnable v] : List IdV → State v → List (Input v) → Bool
   | _, _, [] => true
   | seen, s, x :: xs => (x.ids).all (fun
       | .named _ => true
@@ -1372,7 +1374,7 @@ theorem window_of {outs : List Line} (hout : ∀ l ∈ outs, l.isIn = false) {re
   conv => rhs; rw [← List.zipIdx_map_fst m outs]
   rfl
 
-theorem known_of {seen : List IdV} {s : State v} {x : Input v} {xs : List (Input v)}
+theorem known_of [Runnable v] {seen : List IdV} {s : State v} {x : Input v} {xs : List (Input v)}
     (h : knownRun seen s (x :: xs) = true) :
     (∀ i ∈ x.ids, i.Known seen) ∧ knownRun (seen ++ (step v s x).writtenIds x) (step v s x).state xs = true := by
   simp only [knownRun, Bool.and_eq_true, List.all_eq_true] at h
@@ -1382,7 +1384,7 @@ theorem known_of {seen : List IdV} {s : State v} {x : Input v} {xs : List (Input
   | named _ => trivial
   | fresh a b => simpa [IdV.Known] using this
 
-theorem run_reads (chk : Ir.Checked P v) (ho : Ordered v) :
+theorem run_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) :
     (xs : List (Input v)) → (w : Run v) → (s : State v) → (seen : List IdV) → (hsim : Sim P w s seen) →
     knownRun seen w.state xs = true → (h : TakenRun w.state xs) →
     ∃ L, (runOf chk w hsim.inv xs h).lines = w.lines ++ L ∧ (∀ l ∈ L.head?, l.isIn = true) ∧
@@ -1416,7 +1418,7 @@ theorem run_reads (chk : Ir.Checked P v) (ho : Ordered v) :
       (fun k hk => hgrow.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hoc x0 a0 e (hes0 ▸ he)) h)
       (Multi.of_forall2 (hlw default))
 
-theorem run_faults (chk : Ir.Checked P v) (ho : Ordered v) {f : Fault} (x : Input v) :
+theorem run_faults [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {f : Fault} (x : Input v) :
     (xs : List (Input v)) → (w : Run v) → (s : State v) → (seen : List IdV) → (hsim : Sim P w s seen) →
     knownRun seen w.state (xs ++ [x]) = true → (h : TakenRun w.state xs) →
     (hf : (step v (runOf chk w hsim.inv xs h).state x).outcome = .halted (.fault f)) →
@@ -1490,7 +1492,7 @@ theorem init_same (hc : v.records.comparable = true) : StateSame (State.init v) 
   | nil => trivial
   | cons m ms ih => exact ⟨trivial, ih⟩
 
-theorem traceOf_reads (chk : Ir.Checked P v) (ho : Ordered v) {xs : List (Input v)}
+theorem traceOf_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {xs : List (Input v)}
     (hnf : TakenRun (State.init v) xs) (hkn : knownRun [] (State.init v) xs = true) :
     Reads v { State.init v with now := origin (traceOf chk xs hnf).numbered } {} (traceOf chk xs hnf).numbered := by
   have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
@@ -1503,7 +1505,7 @@ theorem traceOf_reads (chk : Ir.Checked P v) (ho : Ordered v) {xs : List (Input 
 
 end Run
 
-theorem replayAt_iff {P : List AnySite} {v : ServiceV}
+theorem replayAt_iff {P : List AnySite} {v : ServiceV} [Runnable v]
     (chk : Ir.Checked P v) (tries : Nat) (lines : List (Nat × Line)) (h : ∀ k, replayAt v tries lines ≠ .tryLimit k) :
     replayAt v tries lines = .passed ↔ Reads v { State.init v with now := origin lines } {} lines :=
   readFrom_iff_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
@@ -1511,7 +1513,7 @@ theorem replayAt_iff {P : List AnySite} {v : ServiceV}
 
 /-- verify's fault: under a binding of the trace's names, its lines up to the faulting one read, and that one faults
 by the fault verify gives. -/
-theorem replayAt_fault {P : List AnySite} {v : ServiceV} (chk : Ir.Checked P v) {tries m : Nat} {f : Fault}
+theorem replayAt_fault {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Ir.Checked P v) {tries m : Nat} {f : Fault}
     {lines : List (Nat × Line)} (h : replayAt v tries lines = .fault m f) :
     ∃ pre post, lines = pre ++ post ∧ FaultReads v f { State.init v with now := origin lines } {} pre :=
   readFrom_fault_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
@@ -1519,7 +1521,7 @@ theorem replayAt_fault {P : List AnySite} {v : ServiceV} (chk : Ir.Checked P v) 
 
 /-- A trace that faults under a binding of its names at its last line, a request, as explore and search write: verify
 gives a fault at that line unless it runs out of tries. -/
-theorem replayAt_of_faultReads {P : List AnySite} {v : ServiceV} (chk : Ir.Checked P v) {f : Fault}
+theorem replayAt_of_faultReads {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Ir.Checked P v) {f : Fault}
     {lines : List (Nat × Line)} {n : Nat} (h : FaultReads v f { State.init v with now := origin lines } {} lines)
     (hn : unanswered lines = some n) (tries : Nat) (ht : ∀ k, replayAt v tries lines ≠ .tryLimit k) :
     ∃ f', replayAt v tries lines = .fault n f' :=

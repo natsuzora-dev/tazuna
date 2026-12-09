@@ -134,7 +134,7 @@ def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isI
 
 def afterWindow (more : List (Nat × Line)) : List (Nat × Line) := more.dropWhile (!·.2.isIn)
 
-def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Result v × List (Expect v)) :=
+def stepIn [Runnable v] (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Result v × List (Expect v)) :=
   match readIn v s b l with
   | .error (.refused w) => .error (.refused n w)
   | .error (.unread m) => .error (.invalid n m)
@@ -160,7 +160,7 @@ def LineW (b : Bind) (now : Int) : Expect v → Line → Prop
   | .sent id x n ⟨ty, i⟩, .sent t wn x' n' w => t = now ∧ x' = x ∧ n' = n ∧ b.wires.keyOf wn = some id ∧ b.Writes ty i w
   | _, _ => False
 
-inductive Reads : State v → Bind → List (Nat × Line) → Prop
+inductive Reads [Runnable v] : State v → Bind → List (Nat × Line) → Prop
   | nil (s : State v) (b : Bind) : Reads s b []
   | cons {s : State v} {b b' : Bind} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Result v}
     {es : List (Expect v)} :
@@ -169,7 +169,7 @@ inductive Reads : State v → Bind → List (Nat × Line) → Prop
     Reads s b ((n, l) :: more)
 
 /-- As `Reads`, up to the last line: an in line whose step faults by `f`. -/
-inductive FaultReads (f : Fault) : State v → Bind → List (Nat × Line) → Prop
+inductive FaultReads [Runnable v] (f : Fault) : State v → Bind → List (Nat × Line) → Prop
   | last {s : State v} {b : Bind} {n : Nat} {l : Line} :
     stepIn v s b n l = .error (.fault n f) → FaultReads f s b [(n, l)]
   | cons {s : State v} {b b' : Bind} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Result v}
@@ -227,6 +227,7 @@ def reading (now : Int) (es : List (Expect v)) (ls : List Line) : Option (List (
 theorem afterWindow_length (more : List (Nat × Line)) : (afterWindow more).length ≤ more.length :=
   (List.dropWhile_suffix _).length_le
 
+variable [Runnable v] in
 mutual
 def readFrom (stop : Option Nat) (fuel : Nat) (s : State v) (C : Candidates) : List (Nat × Line) → Verdict × Nat
   | [] => (.passed, fuel)
@@ -283,7 +284,7 @@ def unanswered (lines : List (Nat × Line)) : Option Nat :=
 
 /-- The trace's verdict, with at most `tries` tries to bind its names (the model's `tries`). The first binding that
 faults at an unanswered last request ends the search, as no binding passes. -/
-def replayAt (tries : Nat) (lines : List (Nat × Line)) : Verdict :=
+def replayAt [Runnable v] (tries : Nat) (lines : List (Nat × Line)) : Verdict :=
   (readFrom v (unanswered lines) tries { State.init v with now := origin lines } {} lines).1
 
 end Tazuna.Trace

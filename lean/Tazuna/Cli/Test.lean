@@ -12,7 +12,7 @@ open Tazuna.Ir.Step
 variable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 variable (T) in
-def firstUnshown : List IdV → State v → List (Input v) → Nat → Option Nat
+def firstUnshown [Runnable v] : List IdV → State v → List (Input v) → Nat → Option Nat
   | _, _, [], _ => none
   | seen, s, x :: xs, k =>
     if (x.ids).all (fun
@@ -20,7 +20,7 @@ def firstUnshown : List IdV → State v → List (Input v) → Nat → Option Na
       | i => seen.contains i) then firstUnshown (seen ++ (step v s x).writtenIds x) (step v s x).state xs (k + 1)
     else some k
 
-theorem knownRun_of_firstUnshown : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → (k : Nat) →
+theorem knownRun_of_firstUnshown [Runnable v] : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → (k : Nat) →
     firstUnshown seen s xs k = none → knownRun seen s xs = true
   | _, _, [], _, _ => rfl
   | seen, s, x :: xs, k, h => by
@@ -35,14 +35,14 @@ theorem knownRun_of_firstUnshown : (seen : List IdV) → (s : State v) → (xs :
       cases i <;> first | rfl | exact hx _ hi
     · cases h
 
-def scenarioTrace (chk : Ir.Checked P v) (steps : List (StepV v.records v.event v.caller)) :
+def scenarioTrace [Runnable v] (chk : Ir.Checked P v) (steps : List (StepV v.records v.event v.caller)) :
     Except ScenarioStop TraceFile := do
   let ⟨xs, hnf⟩ ← scenarioInputs v steps
   match firstUnshown [] (State.init v) xs 1 with
   | some k => throw (.badStep k .unshownId)
   | none => pure (traceOf chk xs hnf)
 
-theorem scenarioTrace_reads {chk : Ir.Checked P v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
+theorem scenarioTrace_reads [Runnable v] {chk : Ir.Checked P v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
     {tr : TraceFile} (h : scenarioTrace chk steps = .ok tr) : Reads v { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold scenarioTrace at h
   simp only [bind, Except.bind] at h
@@ -59,7 +59,7 @@ theorem scenarioTrace_reads {chk : Ir.Checked P v} (hv : v.Equivariant) {steps :
 
 end Scenario
 
-def testScenario (c : CheckedRoot) (v : ServiceV) (hv : v ∈ c.checked.spec.services)
+def testScenario (c : CheckedRoot) (v : ServiceV) [Runnable v] (hv : v ∈ c.checked.spec.services)
     (sc : ScenarioV v.records v.event v.caller) (update : Bool) : CliM Unit := do
   match scenarioTrace (c.checked.checked v hv) sc.steps with
   | .error (.fault k f) => emit (LineOf.fault (.step v.name sc.name k) f)
@@ -85,6 +85,7 @@ def test (root : String) (update : Bool) (c : CheckedRoot) : CliM Unit := do
     return ← emit (LineOf.usage .arguments s!"{root} lists no scenario, so test has nothing to compare")
   for ⟨v, hv⟩ in c.checked.spec.services.attach do
     for sc in v.scenarios do
+      have : Runnable v := c.checked.runnable hv
       testScenario c v hv sc update
 
 end Tazuna.Cli

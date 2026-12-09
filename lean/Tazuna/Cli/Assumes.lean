@@ -48,7 +48,7 @@ def Assumed.key : Assumed → Nat × Nat × String × String
 a timer's firing and a taken invariant ask nothing of a valid run beyond its validity, as the semantics keeps them: a
 clock line past a timer's bound is no valid input, and a step that breaks a rule halts and leaves the state as it
 was. -/
-def Assumed.Holds {v : ServiceV} : Assumed → State v → List (Input v) → Prop
+def Assumed.Holds {v : ServiceV} [Runnable v] : Assumed → State v → List (Input v) → Prop
   | .run a => a.Holds
   | .timerLate .. | .timerUnbounded _ | .invariantTaken .. => fun _ _ => True
   | .inputsOneAtATime | .timeOnClockLines | .stateDurable => fun _ _ => True

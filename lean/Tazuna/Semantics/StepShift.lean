@@ -116,12 +116,6 @@ theorem AccRen.ofState {s s' : State v} (h : StateRen R s s') :
     AccRen R ({ state := s } : Acc v) { state := s' } :=
   ⟨h, trivial, trivial, trivial⟩
 
-theorem ExRen.bind {x x' : Except Fault (Acc v)} (h : ExRen R x x') {f g : Acc v → Except Fault (Acc v)}
-    (hfg : ∀ b b', AccRen R b b' → ExRen R (f b) (g b')) : ExRen R (x >>= f) (x' >>= g) := by
-  match x, x', h with
-  | .error _, .error _, _ => trivial
-  | .ok b, .ok b', h => exact hfg b b' h
-
 structure Ordered (v : ServiceV) : Prop where
   equi : v.Equivariant
   keys : ∀ m ∈ v.machines, m.key.ordered = true
@@ -155,44 +149,38 @@ theorem react_ren (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : Sta
     exact forall2_append (hx x List.mem_cons_self) (ih fun y hy => hx y (List.mem_cons_of_mem _ hy))
 
 theorem start_ren : {effs effs' : List (Requester × EffectV v.event)} →
-    Forall2 (Started.Rel R.ctr) effs effs' → {a a' : Acc v} → AccRen R a a' →
-    ExRen R (start a effs) (start a' effs')
-  | [], [], _, _, _, ha => ha
-  | (snd, eff) :: effs, (snd', eff') :: effs', ⟨⟨hs, he⟩, h⟩, a, a', ha => by
-    unfold start
-    rw [List.foldlM_cons, List.foldlM_cons]
+    Forall2 (Started.Rel R.ctr) effs effs' → (hok : ∀ x ∈ effs, EffOk v x.2) → (hok' : ∀ x ∈ effs', EffOk v x.2) →
+    {a a' : Acc v} → AccRen R a a' → AccRen R (start a effs hok) (start a' effs' hok')
+  | [], [], _, _, _, _, _, ha => ha
+  | (snd, eff) :: effs, (snd', eff') :: effs', ⟨⟨hs, he⟩, h⟩, hok, hok', a, a', ha => by
     cases he with
     | @request r r' hrr =>
-      dsimp only
-      rw [← RequestV.ownerIn_rel hrr v.declared]
-      cases r.ownerIn v.declared with
-      | none => cases hrr; rfl
-      | some x =>
-        obtain ⟨⟨hrec, hmach, hpend, hnow, hf, hn⟩, hev, hout, hown⟩ := ha
-        have hline : OutLine.Rel R ⟨a.state.nextId, x, r.name, ⟨r.input, r.value⟩⟩
-            ⟨a'.state.nextId, x, r'.name, ⟨r'.input, r'.value⟩⟩ := by
-          cases hrr with
-          | mk _ _ _ _ hv _ _ => exact ⟨from_zero hn, rfl, rfl, .mk hv⟩
-        exact start_ren h ⟨⟨hrec, hmach, forall2_append hpend ⟨⟨from_zero hn, hs, rfl, hrr⟩, trivial⟩, hnow, hf,
-          from_succ hn⟩, hev, forall2_append hout ⟨hline, trivial⟩, hown⟩
+      have hx : (r.ownerIn v.declared).get (hok _ List.mem_cons_self) =
+          (r'.ownerIn v.declared).get (hok' _ List.mem_cons_self) := by
+        cases hrr; rfl
+      obtain ⟨⟨hrec, hmach, hpend, hnow, hf, hn⟩, hev, hout, hown⟩ := ha
+      have hline : OutLine.Rel R ⟨a.state.nextId, (r.ownerIn v.declared).get (hok _ List.mem_cons_self), r.name,
+          ⟨r.input, r.value⟩⟩ ⟨a'.state.nextId, (r'.ownerIn v.declared).get (hok' _ List.mem_cons_self), r'.name,
+          ⟨r'.input, r'.value⟩⟩ := by
+        cases hrr with
+        | mk _ _ _ _ hv _ _ => exact ⟨from_zero hn, hx, rfl, .mk hv⟩
+      exact start_ren h _ _ ⟨⟨hrec, hmach, forall2_append hpend ⟨⟨from_zero hn, hs, hx, hrr⟩, trivial⟩, hnow, hf,
+        from_succ hn⟩, hev, forall2_append hout ⟨hline, trivial⟩, hown⟩
     | own ho =>
       obtain ⟨hst, hev, hout, hown⟩ := ha
-      exact start_ren h ⟨hst, hev, hout, forall2_append hown ⟨ho, trivial⟩⟩
-  | [], _ :: _, h, _, _, _ | _ :: _, [], h, _, _, _ => h.elim
+      exact start_ren h _ _ ⟨hst, hev, hout, forall2_append hown ⟨ho, trivial⟩⟩
+  | [], _ :: _, h, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _ => h.elim
 
-theorem applyEvents_ren (ho : Ordered v) (hmo : R.ctr.Mono) : {evs evs' : List v.event.den0} →
+theorem applyEvents_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) : {evs evs' : List v.event.den0} →
     Forall2 (Ty.rel0 R.ctr v.event) evs evs' → {a a' : Acc v} → AccRen R a a' →
-    ExRen R (applyEvents a evs) (applyEvents a' evs')
+    AccRen R (applyEvents a evs) (applyEvents a' evs')
   | [], [], _, _, _, ha => ha
   | ev :: evs, ev' :: evs', ⟨hev, h⟩, a, a', ha => by
-    unfold applyEvents
-    rw [List.foldlM_cons, List.foldlM_cons]
+    rw [applyEvents_cons, applyEvents_cons]
     have hr := react_ren ho hmo ha.1 hev
     obtain ⟨_, hevs, hout, hown⟩ := ha
-    refine (start_ren hr.2 (a := { a with state := (react a.state ev).1, events := a.events ++ [ev] })
-      (a' := { a' with state := (react a'.state ev').1, events := a'.events ++ [ev'] })
-      ⟨hr.1, forall2_append hevs ⟨hev, trivial⟩, hout, hown⟩).bind fun b b' hb => ?_
-    exact applyEvents_ren ho hmo h hb
+    exact applyEvents_ren ho hmo h (start_ren hr.2 _ _ (a := a.applied ev) (a' := a'.applied ev')
+      ⟨hr.1, forall2_append hevs ⟨hev, trivial⟩, hout, hown⟩)
   | [], _ :: _, h, _, _, _ | _ :: _, [], h, _, _, _ => h.elim
 
 def RanRen (R : Renaming) {j : Ty} : Except Fault (Ran v j) → Except Fault (Ran v j) → Prop
@@ -202,7 +190,7 @@ def RanRen (R : Renaming) {j : Ty} : Except Fault (Ran v j) → Except Fault (Ra
   | .ok (.accepted a), .ok (.accepted a') => AccRen R a a'
   | _, _ => False
 
-theorem execCommand_ren (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a')
+theorem execCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a')
     {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) {c c' : (Ty.origin v.caller).den0}
     (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c') {i i' : x.input.den0}
     (hi : Ty.rel0 R.ctr x.input i i') :
@@ -228,23 +216,20 @@ theorem execCommand_ren (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha :
     match dc, dc', hd with
     | .inl (evs, ()), .inl (evs', ()), ⟨hevs, _⟩ =>
       dsimp only
-      have he := applyEvents_ren ho hmo hevs ha1
-      revert he
-      generalize applyEvents _ evs = y
-      generalize applyEvents _ evs' = y'
-      intro he
-      match y, y', he with
-      | .error _, .error _, h => exact h
-      | .ok b, .ok b', hb =>
-        show RanRen R (match broken _ with | _ :: _ => _ | [] => _) (match broken _ with | _ :: _ => _ | [] => _)
-        rw [broken_rulesAt_rel hens (x := afterCtx (ctx a.state a.state.records c i) b.state.records)
-          (x' := afterCtx (ctx a'.state a'.state.records c' i') b'.state.records) ⟨hcx, hb.1.1, trivial⟩]
-        cases broken (rulesAt x.ensures (afterCtx (ctx a'.state a'.state.records c' i') b'.state.records)) with
-        | cons n ns => rfl
-        | nil => exact hb
+      have hb := applyEvents_ren ho hmo hevs ha1
+      revert hb
+      generalize applyEvents _ evs = b
+      generalize applyEvents _ evs' = b'
+      intro hb
+      show RanRen R (match broken _ with | _ :: _ => _ | [] => _) (match broken _ with | _ :: _ => _ | [] => _)
+      rw [broken_rulesAt_rel hens (x := afterCtx (ctx a.state a.state.records c i) b.state.records)
+        (x' := afterCtx (ctx a'.state a'.state.records c' i') b'.state.records) ⟨hcx, hb.1.1, trivial⟩]
+      cases broken (rulesAt x.ensures (afterCtx (ctx a'.state a'.state.records c' i') b'.state.records)) with
+      | cons n ns => rfl
+      | nil => exact hb
     | .inr (.inl (j, ())), .inr (.inl (j', ())), ⟨hj, _⟩ => exact ⟨ha1, hj⟩
 
-theorem runCommand_ren (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a')
+theorem runCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a')
     {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) {c c' : (Ty.origin v.caller).den0}
     (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c') {i i' : x.input.den0}
     (hi : Ty.rel0 R.ctr x.input i i')
@@ -280,7 +265,7 @@ theorem execQuery_ren (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') {
     exact hres.fn (queryContext s s.records c i, ()) (queryContext s' s'.records c' i', ())
       ⟨⟨hs.1, hc, hi, hs.2.2.2.1, trivial⟩, trivial⟩
 
-theorem runQuery_ren (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {x : QueryV v.records v.caller}
+theorem runQuery_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {x : QueryV v.records v.caller}
     (hx : x ∈ v.queries) {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c')
     {i i' : x.input.den0} (hi : Ty.rel0 R.ctr x.input i i')
     {f f' : Fun (Ty.fn [x.output] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
@@ -298,12 +283,12 @@ theorem runQuery_ren (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : Ac
     exact applyEvents_ren ho hmo (hf.fn (o, ()) (o', ()) ⟨ho', trivial⟩)
       ⟨⟨hrec, hmach, hpend, hnow, from_succ hfr, hn⟩, hevs0, hout, hown⟩
 
-theorem runOwn_ren (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {eff eff' : OwnEffectV v.event}
+theorem runOwn_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {eff eff' : OwnEffectV v.event}
     (he : OwnEffectV.Rel R.ctr eff eff') : ExRen R (runOwn a eff) (runOwn a' eff') :=
   runOwn_lift (Q := ExRen R) (fun _ => rfl) (fun _ hmem _ _ hval _ _ hf => runCommand_ren ho hmo ha hmem rel0_own hval hf)
     (fun _ hmem _ _ hval _ _ hf => runQuery_ren ho hmo ha hmem rel0_own hval hf) he
 
-theorem settle_ren (ho : Ordered v) (hmo : R.ctr.Mono) : (fuel : Nat) → {a a' : Acc v} → AccRen R a a' →
+theorem settle_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) : (fuel : Nat) → {a a' : Acc v} → AccRen R a a' →
     ExRen R (settle fuel a) (settle fuel a')
   | fuel, a, a', ha => by
     have hown := ha.2.2.2
@@ -364,14 +349,14 @@ def ResultRen (R : Renaming) (r r' : Result v) : Prop :=
   StateRen R r.state r'.state ∧ Outcome.Renaming R r.outcome r'.outcome ∧
     Forall2 (Ty.rel0 R.ctr v.event) r.events r'.events ∧ Forall2 (OutLine.Rel R) r.out r'.out
 
-theorem finish_ren (ho : Ordered v) (hmo : R.ctr.Mono) {s0 s0' : State v} (hs0 : StateRen R s0 s0') {a a' : Except Fault (Acc v)}
-    (ha : ExRen R a a') :
+theorem finish_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s0 s0' : State v} (hs0 : StateRen R s0 s0') {a a' : Acc v}
+    (ha : AccRen R a a') :
     ResultRen R (finish s0 a) (finish s0' a') := by
-  have h := ha.bind fun b b' hb => settle_ren ho hmo v.cascadeNat hb
+  have h := settle_ren ho hmo v.cascadeNat ha
   unfold finish ended
   revert h
-  generalize a >>= settle v.cascadeNat = y
-  generalize a' >>= settle v.cascadeNat = y'
+  generalize settle v.cascadeNat a = y
+  generalize settle v.cascadeNat a' = y'
   intro h
   match y, y', h with
   | .error _, .error _, h => exact ⟨hs0, h, trivial, trivial⟩
@@ -560,7 +545,7 @@ inductive Input.Renaming (R : Renaming) : Input v → Input v → Prop
 
 def BegunRen (R : Renaming) : Begun v → Begun v → Prop
   | .done h, .done h' => Halt.Renaming R h h'
-  | .cascade a, .cascade a' => ExRen R a a'
+  | .cascade a, .cascade a' => AccRen R a a'
   | _, _ => False
 
 theorem haltState_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x') :
@@ -571,7 +556,7 @@ theorem haltState_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (
     exact ⟨hrec, hmach, hpend, hnow, from_succ hfr, hn⟩
   | _ => exact hs
 
-theorem answer_ren (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {to to' : Nat}
+theorem answer_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {to to' : Nat}
     (hto : R.wire.rel to to') {t : Ty} {x x' : t.den0}
     (hx : Ty.rel0 R.ctr t x x') :
     BegunRen R (begin s (.answer to ⟨t, x⟩)) (begin s' (.answer to' ⟨t, x'⟩)) := by
@@ -612,15 +597,15 @@ theorem answer_ren (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
                 (s' := s'.filterPending (·.id != to')) ⟨hrec, hmach, ?_, hnow, hfr, hn⟩)
           exact forall2_filter (fun _ _ h => by simp only [bne, PartialBijection.rel_beq h.1 hto]) hpend
 
-theorem begin_ren (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
+theorem begin_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
     (hx : Input.Renaming R x x') : BegunRen R (begin s x) (begin s' x') := by
   cases hx with
   | command i hc hi =>
     have he := execCommand_ren ho hmo (AccRen.ofState hs) (List.get_mem _ _) (rel0_outside hc) hi
     simp only [begin]
     revert he
-    generalize execCommand _ _ _ _ = y
-    generalize execCommand _ _ _ _ = y'
+    generalize execCommand (v := v) _ _ _ _ = y
+    generalize execCommand (v := v) _ _ _ _ = y'
     intro he
     match y, y', he with
     | .error _, .error _, h => exact h
@@ -655,15 +640,16 @@ theorem begin_ren (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : Sta
       simp only
       have hf := fire_ren ho (s := { s with now := t }) (s' := { s' with now := t' })
         ⟨hs.1, hs.2.1, hs.2.2.1, ht, hs.2.2.2.2⟩ htm
-      revert hf
-      generalize fire _ _ = p
-      generalize fire _ _ = q
-      intro hf
-      cases hf with
-      | none => rfl
-      | some h => exact start_ren h.2 (AccRen.ofState h.1)
+      split <;> split
+      · rfl
+      · rename_i h1 _ _ h2; rw [h1, h2] at hf; cases hf
+      · rename_i _ _ h1 h2; rw [h1, h2] at hf; cases hf
+      · rename_i _ _ h1 _ _ h2
+        rw [h1, h2] at hf
+        cases hf with
+        | some h => exact start_ren h.2 _ _ (AccRen.ofState h.1)
 
-theorem step_ren (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
+theorem step_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
     (hx : Input.Renaming R x x') : ResultRen R (step v s x) (step v s' x') := by
   have h := begin_ren ho hmo hs hx
   have hb := haltState_ren hs hx

@@ -183,7 +183,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
-theorem eachStep_last {p : State v → Input v → Prop} {x : Input v} : (ys : List (Input v)) → (s : State v) →
+theorem eachStep_last [Runnable v] {p : State v → Input v → Prop} {x : Input v} : (ys : List (Input v)) → (s : State v) →
     Step.EachStep p s (ys ++ [x]) → Step.EachStep p s ys ∧ p (run v s ys).1 x
   | [], _, h => ⟨trivial, by simpa [run] using h.1⟩
   | _ :: ys, _, ⟨h1, h2⟩ => by
@@ -194,7 +194,7 @@ theorem inputVals_isSome {hc : v.caller.isData = true} {x : Input v} (h : (unrol
     (inputVals L hc x).isSome := by
   cases x <;> first | rfl | exact h
 
-theorem within_fits (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerData x).isSome)
@@ -208,7 +208,7 @@ theorem within_fits (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {code
       hW
   · rw [h.2.2.1]; exact hW
 
-theorem within_runIn (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (ys : List (Input v))
@@ -280,7 +280,7 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
   rw [cubeFilters, ← hl]
   exact forall2_append (picksFit_none _) (picksFit_some _)
 
-theorem noModel_cubes (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {d : Nat} (hc : CubesCover (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L P v chk.callerData (Step.State.init v) (ys ++ [x]))
@@ -338,17 +338,17 @@ theorem noModel_cubes (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 
 
-theorem eachStep_prefix {p : State v → Input v → Prop} : (ys zs : List (Input v)) → (s : State v) →
+theorem eachStep_prefix [Runnable v] {p : State v → Input v → Prop} : (ys zs : List (Input v)) → (s : State v) →
     Step.EachStep p s (ys ++ zs) → Step.EachStep p s ys
   | [], _, _, _ => trivial
   | _ :: ys, zs, _, ⟨h1, h2⟩ => ⟨h1, eachStep_prefix ys zs _ h2⟩
 
-theorem shownRun_prefix : (ys zs : List (Input v)) → (seen : List IdV) → (s : State v) →
+theorem shownRun_prefix [Runnable v] : (ys zs : List (Input v)) → (seen : List IdV) → (s : State v) →
     Step.ShownRun seen s (ys ++ zs) → Step.ShownRun seen s ys
   | [], _, _, _, _ => trivial
   | _ :: ys, zs, _, _, ⟨h1, h2⟩ => ⟨h1, shownRun_prefix ys zs _ _ h2⟩
 
-theorem noModel_upto (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem noModel_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {k : Nat}
     (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (P := P) senv g d [])
     {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L P v chk.callerData (Step.State.init v) xs)

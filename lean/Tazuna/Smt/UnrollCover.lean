@@ -140,7 +140,7 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-theorem answer_found {s : State v} {to : Nat} {t : Ty} {value : t.den0}
+theorem answer_found [Runnable v] {s : State v} {to : Nat} {t : Ty} {value : t.den0}
     (hno : (step v s (.answer to ⟨t, value⟩)).outcome ≠ .halted (.refused .unmatched)) :
     ∃ p, s.pending.find? (·.id == to) = some p ∧ t = answerTy p.request.output p.request.rejection := by
   refine Classical.byContradiction fun hn => hno ?_
@@ -180,7 +180,7 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (hc : v.caller.isData = true)
   (senv : ServiceEnv L v (shapes v))
 
-theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) senv.nT)}
+theorem isOf_of_picks [Runnable v] {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) senv.nT)}
     (hp : p ∈ unrollKinds (L := L) v (shapes v) senv.nT ans) (c : Nat) {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L (shapes v) S s) {x : Input v} (hno : (step v s x).outcome ≠ .halted (.refused .unmatched))
     (hv : (unrollVals L hc x).isSome = true)
@@ -564,7 +564,7 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (hc 
 noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
   .int (x.kind.pick : Int) :: (placeKinds (unrollKinds (L := L) v (shapes v) n (i != 0)) (b + 1)).1.flatMap (kindVals L hc x)
 
-def RunStep (seen : List IdV) (s : State v) (x : Input v) : Prop :=
+def RunStep [Runnable v] (seen : List IdV) (s : State v) (x : Input v) : Prop :=
   (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L P v s x ∧ x.Shown seen s ∧
     (step v s x).outcome.taken = true
 
@@ -581,7 +581,7 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
   (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
 
-theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id)))
+theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id)))
     (i b : Nat) (f : Option (PickKind v)) {s : State v} {seen : List IdV} (hR : StateRel M L (shapes v) S s)
     (hinv : Step.PendingInv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L P v senv goal S shown i b f).tys, (L.sort? t).isSome = true)
@@ -781,23 +781,23 @@ end
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (hc : v.caller.isData = true)
 
-def RunFits : List IdV → State v → List (Input v) → Prop
+def RunFits [Runnable v] : List IdV → State v → List (Input v) → Prop
   | _, _, [] => True
   | seen, s, x :: xs => RunStep L P v hc seen s x ∧ RunFits (seen ++ (step v s x).shownIds) (step v s x).state xs
 
-def runSeen : List IdV → State v → List (Input v) → List IdV
+def runSeen [Runnable v] : List IdV → State v → List (Input v) → List IdV
   | seen, _, [] => seen
   | seen, s, x :: xs => runSeen (seen ++ (step v s x).shownIds) (step v s x).state xs
 
-abbrev RunIn : State v → List (Input v) → Prop :=
+abbrev RunIn [Runnable v] : State v → List (Input v) → Prop :=
   Step.EachStep fun s x => (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L P v s x
 
-theorem runFits_shown : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → RunIn L P v hc s xs →
+theorem runFits_shown [Runnable v] : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → RunIn L P v hc s xs →
     Step.ShownRun seen s xs → Step.TakenRun s xs → RunFits L P v hc seen s xs
   | _, _, [], _, _, _ => trivial
   | _, _, _ :: xs, ⟨hin, hins⟩, ⟨hx, hxs⟩, hn => ⟨⟨hin.1, hin.2.1, hin.2.2, hx, hn.1⟩, runFits_shown _ _ xs hins hxs hn.2⟩
 
-theorem runFits_of (s : State v) (xs : List (Input v)) (hin : RunIn L P v hc s xs)
+theorem runFits_of [Runnable v] (s : State v) (xs : List (Input v)) (hin : RunIn L P v hc s xs)
     (hA : ∀ a ∈ Step.Assumption.ofRuns, a.Holds s xs) : RunFits L P v hc [] s xs :=
   runFits_shown L P v hc [] s xs hin (hA .idsShownBeforeUse (by simp [Step.Assumption.ofRuns]))
     (hA .stepsTaken (by simp [Step.Assumption.ofRuns]))
@@ -860,7 +860,7 @@ theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option (PickKin
     simp only [unrollSteps, ho, runVals, ← hb'] at ih ⊢
     exact ⟨forall2_append h1.1 ih.1, fun t ht => (List.mem_append.1 ht).elim (h1.2 t) (ih.2 t)⟩
 
-theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs : List (Option (PickKind v))) →
+theorem unrollSteps_covers [Runnable v] (hL : SortedLayout L) : (xs : List (Input v)) → (fs : List (Option (PickKind v))) →
     PicksFit fs xs → (S : SymState L v (shapes v)) →
     (shown : List (Term .bool × Term (L.sort .id))) → (i b : Nat) → {s : State v} → {seen : List IdV} → StateRel M L (shapes v) S s →
     Step.PendingInv P s → (i = 0 → s.pending = []) → IdsExact M L shown seen →
@@ -921,7 +921,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
   (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
 
-theorem runs_covered (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
+theorem runs_covered [Runnable v] (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hnr : B.gaps = [])
     {xs : List (Input v)} (hpk : PicksFit fs xs) (hfits : RunFits L P v chk.callerData [] (Step.State.init v) xs) :
     ∃ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) ∧ LayoutSorted L B.tys M ∧

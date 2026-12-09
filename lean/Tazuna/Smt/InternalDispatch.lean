@@ -207,7 +207,7 @@ theorem fault_query {shs : List (PendingShape v.event)} (name : String) (o : Own
   · rfl
   · cases brokenIn M o.rules <;> rfl
 
-theorem ownKind_encode {P : List AnySite} (chk : Checked P v)
+theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
@@ -575,7 +575,7 @@ theorem filter_tests {α : Type} {y : Term .bool × α} : (ks : List (Bool × Te
         simp only [List.filter_cons, hb, ite_true, List.map_cons, List.getElem?_cons_succ] at hw
         simpa using hms i w hw
 
-theorem ownStep_encode {P : List AnySite} (chk : Checked P v)
+theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))

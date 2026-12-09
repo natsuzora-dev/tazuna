@@ -47,7 +47,7 @@ theorem newsRel_nil {e : Ty} {shs : List (PendingShape e)} {ds : List (String ×
     NewsRel M L shs ds [] [] n0 :=
   ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
 
-theorem settleFrom_none (fuel k : Nat) (a : Step.Acc v) (h : a.own[k]? = none) : Step.settleFrom fuel k a = .ok a := by
+theorem settleFrom_none [Runnable v] (fuel k : Nat) (a : Step.Acc v) (h : a.own[k]? = none) : Step.settleFrom fuel k a = .ok a := by
   unfold Step.settleFrom; rw [h]
 
 theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : Term .bool} {o : OwnStepOut L v shs} {steps : List (Term .bool × OwnStepOut L v shs)} {over : Term .bool}
@@ -77,7 +77,7 @@ theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)
     have h3 := settle_fault_stays f (k + 1) _ _ h1 h2
     exact h3
 
-def settleFits (S : Ty → Nat) : Nat → Nat → Step.Acc v → Prop
+def settleFits [Runnable v] (S : Ty → Nat) : Nat → Nat → Step.Acc v → Prop
   | 0, _, _ => True
   | f + 1, k, a => match a.own[k]? with
     | none => True
@@ -104,7 +104,7 @@ theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)}
     simp only [pickTerms, Term.denote_share, Term.denote, hact, toBool_bool, Bool.false_eq_true, ite_false]
     exact htf
 
-theorem settle_encode {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)}
+theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)

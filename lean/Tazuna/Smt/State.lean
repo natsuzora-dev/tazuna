@@ -380,7 +380,7 @@ theorem decode_reachable (b : Nat) {P : List AnySite} (s : State v) (hinv : Step
   exact ⟨pv, hpv, fun vals h M hM =>
     decode_embedState b s pv hpv (fun sm h => (hkeys sm h).2.1) vals h hM⟩
 
-theorem decode_run (b : Nat) {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P)
+theorem decode_run [Runnable v] (b : Nat) {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P)
     (hord : ∀ m ∈ v.machines, m.key.ordered = true)
     (hidle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []) (is : List (Input v)) :
     ∃ pv : PendingVal (shapes v), pv.list = (run v (Step.State.init v) is).1.pending ∧

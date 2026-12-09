@@ -248,7 +248,7 @@ structure Run where
   requests : Nat := 0
   lines : List Line := []
 
-def Run.finish' (run : Run v) (input : Input v) (inLine : Line) (answerTo : Option String)
+def Run.finish' [Runnable v] (run : Run v) (input : Input v) (inLine : Line) (answerTo : Option String)
     (hr : (step v run.state input).Writes answerTo) : Run v :=
   let r := step v run.state input
   let o := outLines v run.names input answerTo r hr
@@ -288,13 +288,13 @@ inductive ScenarioStop where
   | fault (step : Nat) (f : Fault)
   | badStep (step : Nat) (why : BadStep)
 
-theorem TakenRun.append : ∀ (s : State v) (xs ys : List (Input v)), TakenRun s xs → TakenRun (run v s xs).1 ys →
+theorem TakenRun.append [Runnable v] : ∀ (s : State v) (xs ys : List (Input v)), TakenRun s xs → TakenRun (run v s xs).1 ys →
     TakenRun s (xs ++ ys)
   | _, [], _, _, h => h
   | _, _ :: xs, ys, ⟨hx, hxs⟩, h => ⟨hx, TakenRun.append _ xs ys hxs (by simpa [run] using h)⟩
 
 mutual
-def scenarioFrom (s : State v) (k : Nat) :
+def scenarioFrom [Runnable v] (s : State v) (k : Nat) :
     List (StepV v.records v.event v.caller) → Except ScenarioStop { r : List (Input v) × Nat // TakenRun s r.1 }
   | [] => pure ⟨([], k), trivial⟩
   | st :: rest => do
@@ -309,13 +309,13 @@ def scenarioFrom (s : State v) (k : Nat) :
       let ⟨(zs, k2), hzs⟩ ← scenarioFrom (run v r.state ys).1 k1 rest
       pure ⟨(x :: (ys ++ zs), k2), ⟨hx, TakenRun.append v _ ys zs hys hzs⟩⟩
 /-- The inputs a command step's continuation adds, given the fresh-id counter the command read; other steps add none. -/
-def scenarioNext (s : State v) (k fresh : Nat) :
+def scenarioNext [Runnable v] (s : State v) (k fresh : Nat) :
     StepV v.records v.event v.caller → Except ScenarioStop { r : List (Input v) × Nat // TakenRun s r.1 }
   | .command _ _ _ next => scenarioFrom s k (next fresh)
   | _ => pure ⟨([], k), trivial⟩
 end
 
-def scenarioInputs (steps : List (StepV v.records v.event v.caller)) :
+def scenarioInputs [Runnable v] (steps : List (StepV v.records v.event v.caller)) :
     Except ScenarioStop { xs : List (Input v) // TakenRun (State.init v) xs } :=
   (scenarioFrom v (State.init v) 0 steps).map fun ⟨(xs, _), h⟩ => ⟨xs, h⟩
 

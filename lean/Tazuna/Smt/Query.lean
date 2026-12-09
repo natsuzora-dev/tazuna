@@ -115,7 +115,7 @@ def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.record
       (Step.broken (rulesAt q.accepts input) = [] →
         q.resolve.appFits S (Step.queryContext s s.records (Step.outside caller) input, ()))
 
-theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
+theorem query_encode {v : ServiceV} [Runnable v] (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0) {qe : QueryEnv L (v.queries.get i)} {cq : Term .bool}
     (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape v.event)} {S : SymState L v shs}
     (hR : StateRel M L shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}

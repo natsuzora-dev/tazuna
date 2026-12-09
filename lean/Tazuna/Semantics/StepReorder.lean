@@ -203,52 +203,16 @@ def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
 
 def _root_.Tazuna.Ir.PartialBijection.Extends (W W' : PartialBijection) (N N' : Nat) : Prop := ∀ {i j}, i < N → j < N' → W.rel i j → W'.rel i j
 
-theorem RequestV.ownerIn_rel {R : ValRen} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel R r r') (ds : List (String × ExternalDeclaredV)) :
-    r.ownerIn ds = r'.ownerIn ds := by
-  cases h; rfl
-
-def Undeclared (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : Requester × EffectV e) : Prop :=
-  ∃ r, x.2 = .request r ∧ r.ownerIn ds = none
-
-theorem start_undeclared (effs : List (Requester × EffectV v.event)) (h : ∃ x ∈ effs, Undeclared v.declared x) :
-    ∀ a b : Acc v, start a effs ≠ .ok b := by
-  induction effs with
-  | nil => obtain ⟨_, hx, _⟩ := h; nomatch hx
-  | cons x rest ih =>
-    intro a b
-    obtain ⟨snd, eff⟩ := x
-    unfold start
-    rw [List.foldlM_cons]
-    by_cases hu : Undeclared v.declared (snd, eff)
-    · obtain ⟨r, hr, hu⟩ := hu
-      simp only at hr
-      subst hr
-      simp [hu, bind, Except.bind]
-    · have h' : ∃ x ∈ rest, Undeclared v.declared x := by
-        obtain ⟨x, hx, hux⟩ := h
-        rcases List.mem_cons.1 hx with rfl | hx
-        · exact absurd hux hu
-        · exact ⟨x, hx, hux⟩
-      cases eff with
-      | request r' =>
-        dsimp only
-        split
-        · simp [bind, Except.bind]
-        · exact ih h' _ b
-      | own => exact ih h' _ b
-
 theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : (l : List (Requester × EffectV e)) → (N : Nat) →
-    (∀ x ∈ l, x.2.isRequest = true ∧ ¬ Undeclared ds x) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
+    (∀ x ∈ l, ∃ r, x.2 = .request r ∧ (r.ownerIn ds).isSome) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
   | [], _, _ => ⟨[], trivial⟩
   | (snd, eff) :: l, N, h => by
     obtain ⟨ps, hps⟩ := writes_of_declared ds l (N + 1) fun x hx => h x (List.mem_cons_of_mem _ hx)
-    have ⟨hreq, hd⟩ := h _ List.mem_cons_self
-    cases eff with
-    | request r =>
-      cases ho : r.ownerIn ds with
-      | none => exact absurd ⟨r, rfl, ho⟩ hd
-      | some o => exact ⟨⟨N, snd, o, r⟩ :: ps, ⟨⟨r, o, rfl, ho, rfl⟩, hps⟩⟩
-    | own => simp [EffectV.isRequest] at hreq
+    obtain ⟨r, he, ho⟩ := h _ List.mem_cons_self
+    obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 ho
+    simp only at he
+    subst he
+    exact ⟨⟨N, snd, o, r⟩ :: ps, ⟨⟨r, o, rfl, ho, rfl⟩, hps⟩⟩
 
 theorem Pending.rel_line {R : Renaming} {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) : OutLine.Rel R p.line q.line := by
   obtain ⟨_, _, _, ⟨_, _, _, _, _, _, _⟩⟩ := p
@@ -523,7 +487,7 @@ theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : List (Ty
 
 theorem okNil_rel {R : ValRen} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil okNil := ⟨⟨⟩, trivial⟩
 
-theorem runOwn_lift {P : ValRen} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
+theorem runOwn_lift [Runnable v] {P : ValRen} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
     (herr : ∀ f, Q (.error f) (.error f))
     (hcmd : ∀ x ∈ v.commands, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
       ∀ f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)), Fun.Rel P f f' →

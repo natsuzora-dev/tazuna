@@ -178,7 +178,7 @@ def Other.question? {v : ServiceV} : Other v → Option (KindQuestion v)
 structure ServiceItems (c : CheckedSpec) (sv : CheckedService c) where
   /-- The fault, response and pair targets; the behavior targets are `asked.behaviors`. -/
   others : List (Other sv.v)
-  /-- Every target a fault of the service can break is one of them (`faultTargets_cover_checked`). -/
+  /-- Every target a fault of the service can break is one of them (`faultTargets_cover_runnable`). -/
   faults : ∀ g ∈ faultTargetsOf sv.v, .fault g ∈ others
   /-- The lines on the initial state: each service invariant whose initial line `--only` keeps, with the state and the
   rules it breaks where the initial state breaks it. -/
@@ -225,7 +225,7 @@ def lineAnswerOf {α : Type} (sat : List (Nat × Val) → Except String (LineAns
   | .ok (.undecided (.unreadModel g)) => g == s!"a solver model {noLeanValue}"
   | _ => false
 
-def stepCex (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) : Show LineOf.Cex := do
+def stepCex [Runnable v] (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) : Show LineOf.Cex := do
   let r := step v s x
   let st ← stateWire chk.machineNames s
   let inp ← inputWire x
@@ -239,7 +239,7 @@ def stepCex (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : I
 
 /-- Why Lean's evaluation rejects a counterexample a solver model gives to a fault target's question: its state breaks
 an invariant, or its step does not end in a fault the target names. -/
-def ctiRejected (g : FaultTarget) (s : State v) (x : Input v) : Option String :=
+def ctiRejected [Runnable v] (g : FaultTarget) (s : State v) (x : Input v) : Option String :=
   if !(Step.invariants s).isEmpty then some "has a state whose invariants do not hold"
   else match (step v s x).outcome with
     | .halted (.fault f) =>
@@ -252,7 +252,7 @@ def rejectedModel {α : Type} (why : String) : LineAnswer α :=
 
 /-- What the answer to a step's question at `here` reads as: for a fault target's, a model's counterexample that Lean's
 evaluation confirms. -/
-def stepAnswer (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
+def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (here : InputStep) : (q : Question L v (shapes v) senv.nT) → Smt.Answer → Except String (LineAnswer (StepShown q.target))
   | ⟨inp, none, _, _⟩ => lineAnswerOf fun vs =>
     let M := modelOf vs
@@ -269,7 +269,7 @@ def stepAnswer (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes
     | _, _ => .error s!"a model of {here.text} does not decode"
 
 /-- What the answer to the response's target question at `here` reads as. -/
-def respAnswer (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
+def respAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (here : InputStep) (inp : SymInput L v (shapes v) senv.nT) :
     Smt.Answer → Except String (LineAnswer RespShown) :=
   lineAnswerOf fun vs =>

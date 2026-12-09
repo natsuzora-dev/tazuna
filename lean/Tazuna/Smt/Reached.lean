@@ -364,7 +364,7 @@ theorem within_init (h : initFits L v = true) : Within L (shapes v) (Step.State.
   simp only [initFits, Bool.and_eq_true] at h
   exact ⟨⟨noPending _, rfl, h.1⟩, h.2⟩
 
-theorem inputs_fit (chk : Checked P v) (hin : inputsFit L v = true) {s : State v}
+theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L v = true) {s : State v}
     (hW : Within L (shapes v) s) (x : Input v) (hxb : L.written.input x = true) :
     (inputVals L chk.callerData x).isSome ∨ step v s x = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
   have hall : ∀ t ∈ inputTys v, t.isData = true ∧ fitsAll L L.written.atMost t = true := fun t ht => by
@@ -415,7 +415,7 @@ theorem inputs_fit (chk : Checked P v) (hin : inputsFit L v = true) {s : State v
         (v.machines.get t.machine).key_data t.key hxb)
       simp only [inputVals, hw, Option.map_some, Option.isSome_some]
 
-theorem within_step (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
+theorem within_step [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
@@ -436,7 +436,7 @@ theorem within_step (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
     · rw [step_command_own _ _ _ _ ho]; exact within_congr hW rfl rfl rfl
   · rw [hu]; exact hW
 
-theorem run_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem run_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (is : List (Input v))
@@ -456,7 +456,7 @@ theorem run_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L
       (step_keys s hkeys x) hxs (fun y hy => hib y (List.mem_cons_of_mem _ hy))
       (within_step chk senv hin hb hinv hsupp hheld hkeys hW x (hib x List.mem_cons_self))
 
-theorem proved_sound (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem proved_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), FaultLine L P v senv coded g False inp)

@@ -350,7 +350,7 @@ theorem encodeStep_case_tt {inp : SymInput L v (shapes v) senv.nT} {t : EncodedS
     cases pure_ok.1 h
     rfl
 
-theorem query_no_fault (s : State v) (i : Fin v.queries.length) (caller input) (f : Fault) :
+theorem query_no_fault [Runnable v] (s : State v) (i : Fin v.queries.length) (caller input) (f : Fault) :
     (step v s (.query i caller input)).outcome ≠ .halted (.fault f) := by
   obtain ⟨hl, hb, hs⟩ := Step.query_done s i caller input
   rw [hs]
@@ -493,7 +493,7 @@ abbrev Covered (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv
     (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   CoveredWith L P v senv [] [] inp s x
 
-theorem covered_with (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s : State v}
+theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
     (hwv : Forall2 (InTypeSort L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
@@ -674,7 +674,7 @@ theorem covered_with (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s :
           exact ⟨htd, _, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
     · cases hx
 
-theorem covered (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s : State v}
+theorem covered [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) :
     (∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), Covered L P v senv inp s x) ∨
@@ -685,7 +685,7 @@ theorem covered (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s : Stat
   · exact .inl ⟨inp, hmem, hcov⟩
   · exact .inr h
 
-theorem stepFits_front {s : State v} {x : Input v} : StepFits L P v (s.front x) x ↔ StepFits L P v s x := by
+theorem stepFits_front [Runnable v] {s : State v} {x : Input v} : StepFits L P v (s.front x) x ↔ StepFits L P v s x := by
   obtain ⟨hr, hm, hn, -, -⟩ := Step.front_fields s x
   unfold StepFits
   rw [hr, hm, hn]
@@ -703,7 +703,7 @@ theorem stepFits_front {s : State v} {x : Input v} : StepFits L P v (s.front x) 
       simp only [stepFits, hf, hf', Option.some.injEq, forall_eq', answerFits, hs]
   | _ => rfl
 
-theorem alt_front {s : State v} {x : Input v} (hfr : s.front x ≠ s)
+theorem alt_front [Runnable v] {s : State v} {x : Input v} (hfr : s.front x ≠ s)
     (h : (∀ f, (step v (s.front x) x).outcome ≠ .halted (.fault f)) ∧ Step.begins (s.front x) x = none ∧
       (step v (s.front x) x).state = s.front x ∧
       ((∃ i c y, x = .query i c y) ∨ ∃ w, step v (s.front x) x = ⟨s.front x, .halted (.refused w), [], []⟩)) :
@@ -716,7 +716,7 @@ theorem alt_front {s : State v} {x : Input v} (hfr : s.front x ≠ s)
   · have hr := Step.step_refused (ho.symm.trans (congrArg Result.outcome hw))
     exact ⟨fun f => ho ▸ h1 f, Step.begins_front.symm.trans h2, by rw [hr], .inr ⟨w, hr⟩⟩
 
-theorem covered_front_with (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
+theorem covered_front_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
     {s : State v} (hkeys : Step.KeysOk s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
     (hwv : Forall2 (InTypeSort L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
@@ -745,7 +745,7 @@ theorem covered_front_with (chk : Checked P v) (senv : ServiceEnv L v (shapes v)
       · exact .inl ⟨inp, List.mem_filter.2 ⟨hmem, by simp [hat (Step.front_front s x), hr]⟩, hk, hcov⟩
     · exact .inr (.inl (alt_front hfr h))
 
-theorem covered_front (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s : State v}
+theorem covered_front [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind (s.front x) x ∧
@@ -776,7 +776,7 @@ theorem ReachedAt.ask {inp : SymInput L v (shapes v) senv.nT} {M : Model} {s : S
     {X : List (Term .bool)} (hu : Unsat L (a.script X)) : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c :=
   r.unsat _ (stepAsk_ok ha).tys (stepAsk_ok ha).dts (stepAsk_ok ha).vars hu
 
-theorem reached_kind (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s : State v}
+theorem reached_kind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk s)
     (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerData x = some ivs)
     (hxb : L.written.input x = true) :
@@ -798,7 +798,7 @@ def FaultLine (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv 
     ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.goalFalse = true) ∧
     BoundLine L P v senv coded F inp
 
-theorem kind_fault (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (f : Fault)
+theorem kind_fault [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (f : Fault)
     (hf : g.covers f = true) {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     (hheld : Step.invariants s = []) (hsb : L.written.state s = true) (x : Input v) (hxb : L.written.input x = true)
     (inp : SymInput L v (shapes v) senv.nT)
@@ -822,7 +822,7 @@ theorem kind_fault (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (g : F
       ((stepAsk_ok ha).vars) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
   · exact .inr (stepFits_front.2 hfit)
 
-theorem run_state (chk : Checked P v) (he : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = [])
+theorem run_state [Runnable v] (chk : Checked P v) (he : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) :
     Step.PendingInv P (run v (Step.State.init v) is).1 ∧ Step.StateBelowCounter (run v (Step.State.init v) is).1 ∧
       Step.KeysOk (run v (Step.State.init v) is).1 ∧ Step.invariants (run v (Step.State.init v) is).1 = [] := by
@@ -831,7 +831,7 @@ theorem run_state (chk : Checked P v) (he : v.Equivariant) (hinit : Step.invaria
     Step.run_supp he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) is hvalid,
     run_keys _ (Step.init_keys hord chk.idle) is, Tazuna.Ir.run_invariants _ is hinit⟩
 
-theorem fault_sound (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem fault_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),

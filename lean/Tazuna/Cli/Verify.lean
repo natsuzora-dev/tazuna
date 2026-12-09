@@ -5,19 +5,20 @@ namespace Tazuna.Cli
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Trace
 
-def readTrace (spec : SpecV) (text : String) : Except (Nat × TraceFileError) ((_ : ServiceV) × List (Nat × Line)) := do
+def readTrace (spec : SpecV) (text : String) :
+    Except (Nat × TraceFileError) ({ v : ServiceV // v ∈ spec.services } × List (Nat × Line)) := do
   let raw := (text.splitOn "\n").zipIdx.filterMap fun (l, k) => if l.isEmpty then none else some (k + 1, l)
   let (n, first) :: rest := raw | throw (1, .empty)
   let some service := (Wire.parse first).toOption.bind headerService? |
     throw (n, ((Wire.parse first).toOption.bind otherFormat?).elim .noHeader .otherFormat)
-  let some v := spec.services.find? (·.name == service) | throw (n, .unknownService service)
+  let some v := spec.services.attach.find? (·.1.name == service) | throw (n, .unknownService service)
   if rest.isEmpty then throw (n, .headerOnly)
   let lines ← rest.mapM fun (k, l) => match Wire.parse l with
     | .ok w => match Line.ofWire w with
       | .ok line => pure (k, line)
       | .error e => throw (k, .notTraceLine e)
     | .error e => throw (k, .notJson e)
-  pure ⟨v, lines⟩
+  pure (v, lines)
 
 def verify (root dir : String) (model? : Option String) (checked : CheckedRoot) : CliM Unit := do
   let some (cm, name) ← checked.model root model? | return
@@ -31,7 +32,8 @@ def verify (root dir : String) (model? : Option String) (checked : CheckedRoot) 
     let text ← IO.FS.readFile file
     match readTrace c.spec text with
     | .error (n, e) => emit (LineOf.traceFileError at_ n e)
-    | .ok ⟨v, lines⟩ =>
+    | .ok (⟨v, hv⟩, lines) =>
+      have : Runnable v := c.runnable hv
       match replayAt v cm.model.tries.toNat lines with
       | .passed => emit (LineOf.verifyPassed at_)
       | .differs n expected actual => emit (LineOf.differsWindow at_ n expected actual)

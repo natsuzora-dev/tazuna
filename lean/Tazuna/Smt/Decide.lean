@@ -74,7 +74,7 @@ theorem newsRel_writes {shs : List (PendingShape v.event)} {ds : List (String ×
   obtain ⟨ps, -, h2⟩ := forall2_perm hp (forall2_flip h1)
   exact ⟨ps, forall2_flip h2⟩
 
-theorem loop_apply {P : List AnySite} (chk : Checked P v)
+theorem loop_apply [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
@@ -93,7 +93,7 @@ theorem loop_apply {P : List AnySite} (chk : Checked P v)
       o.queued.denote M = .int ((q0 + (Step.queuedOf effs).length : Nat) : Int) ∧
       OwnRel M L o.owns (Step.queuedOf effs) q0 ∧
       ∀ ps, (hps : Forall2 (Step.Writes v.declared) ((Step.reqsOf effs).zipIdx a.state.nextId) ps) →
-        Step.applyEvents a evs = .ok (((a.reacted evs).wrote ps (a.state.nextId + (Step.reqsOf effs).length)
+        Step.applyEvents a evs = (((a.reacted evs).wrote ps (a.state.nextId + (Step.reqsOf effs).length)
           (Nat.le_trans (Nat.le_of_eq (Step.reactAll_nextId a.state evs)) (Nat.le_add_right _ _))
           (Step.writes_lt hps) (fun p hp => (Step.reactAll_nextId a.state evs).symm ▸ Step.writes_ge hps p hp)
           (Step.writes_nodup hps)).queued (Step.queuedOf effs)) := by
@@ -134,7 +134,7 @@ theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {
   cases hr
   simpa [QueueCoded, hown] using ownRel_coded e7
 
-theorem loop_acc {P : List AnySite} (chk : Checked P v)
+theorem loop_acc [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
@@ -146,7 +146,7 @@ theorem loop_acc {P : List AnySite} (chk : Checked P v)
     (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
     {o : EventsOut L v shs} {c : Term .bool} (henc : encodeEvents L v shs senv apply now S records xs n q = .ok (o, c))
     (hc : Holds M c) :
-    AccRel M L shs a o fresh q0 (Step.applyEvents a evs) := by
+    AccRel M L shs a o fresh q0 (.ok (Step.applyEvents a evs)) := by
   obtain ⟨r1, r2, r3, r4, r5, r6, hr⟩ := loop_apply chk hshs hshp happ hca senv a hnow hS hev hrec hms hn hq henc hc
   refine ⟨_, _, a.state.fresh, evs, Step.reqsOf (Step.reactAll a.state evs).2,
     Step.queuedOf (Step.reactAll a.state evs).2, fun ps hps => ?_, r1, r2, hfresh, r3, r4, r5, r6,
@@ -222,7 +222,7 @@ def decideFits (S : Ty → Nat) (s : State v) (x : CommandV v.records v.event v.
   | .inl (events, ()) => eventsFit S s events ∧ RuleV.appFits S x.ensures (Step.afterCtx ctx (Step.reactAll s events).1.records)
   | .inr _ => True
 
-theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)}
+theorem decide_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (x : CommandV v.records v.event v.caller) {cc : CommandCode L x} {cx : Term .bool}
     (hcc : CommandCode.of L x = .ok (cc, cx)) (hccx : Holds M cx)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
@@ -238,8 +238,8 @@ theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     (Holds M c → match x.decide.fn (cv, ()) with
       | .inl (events, ()) => o.ok.denote M = .bool true ∧
         brokenIn M o.ensures = Step.broken (rulesAt x.ensures (Step.afterCtx cv (Step.reactAll a.state events).1.records)) ∧
-        AccRel M L shs a o.after fresh q0 (Step.applyEvents a events) ∧
-        (∀ a', Step.applyEvents a events = .ok a' → a'.state.records = (Step.reactAll a.state events).1.records) ∧
+        AccRel M L shs a o.after fresh q0 (.ok (Step.applyEvents a events)) ∧
+        (Step.applyEvents a events).state.records = (Step.reactAll a.state events).1.records ∧
         RelV L v.records (Ty.up _ v.records_data (Step.reactAll a.state events).1.records) (o.after.records.denote M) ∧
         MachinesRel M L v.machines o.after.tables (Step.reactAll a.state events).1.machines
       | .inr (.inl (j, ())) => o.ok.denote M = .bool false ∧
@@ -270,8 +270,8 @@ theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
       (Holds M (andT c3 (.ite (Term.is d 0 r) c4 tt)) → match x.decide.fn (cv, ()) with
         | .inl (events, ()) => (Term.is d 0 r).denote M = .bool true ∧
           brokenIn M ensures = Step.broken (rulesAt x.ensures (Step.afterCtx cv (Step.reactAll a.state events).1.records)) ∧
-          AccRel M L shs a o1 fresh q0 (Step.applyEvents a events) ∧
-          (∀ a', Step.applyEvents a events = .ok a' → a'.state.records = (Step.reactAll a.state events).1.records) ∧
+          AccRel M L shs a o1 fresh q0 (.ok (Step.applyEvents a events)) ∧
+          (Step.applyEvents a events).state.records = (Step.reactAll a.state events).1.records ∧
           RelV L v.records (Ty.up _ v.records_data (Step.reactAll a.state events).1.records) (o1.records.denote M) ∧
           MachinesRel M L v.machines o1.tables (Step.reactAll a.state events).1.machines
         | .inr (.inl (j, ())) => (Term.is d 0 r).denote M = .bool false ∧
@@ -346,12 +346,11 @@ theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
         fun ⟨p3, hc4⟩ => ?_⟩
       have hc3 := e3.2 p3
       refine ⟨hok', (hens hc3).2 hc4,
-        loop_acc chk hshs hshp happ hca senv a hnow hS' hh hrec hms hn hq hfresh h12 hc3, fun a' ha' => ?_,
+        loop_acc chk hshs hshp happ hca senv a hnow hS' hh hrec hms hn hq hfresh h12 hc3, ?_,
         (hloop hc3).1, (hloop hc3).2.1⟩
       obtain ⟨-, -, -, p4, -, -, p7⟩ := hloop hc3
       obtain ⟨ps, hps⟩ := newsRel_writes p4
-      rw [p7 ps hps] at ha'
-      cases ha'
+      rw [p7 ps hps]
       rfl
   refine ⟨?_, fun hc => ?_⟩
   · rw [holds_andT]

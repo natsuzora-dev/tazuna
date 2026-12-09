@@ -72,7 +72,7 @@ theorem front_front (s : State v) (x : Input v) : (s.front x).front x = s.front 
       simp [State.front, State.frontPending, hf, hpid, List.filter_filter]
   | _ => rfl
 
-theorem step_refused {s : State v} {x : Input v} {w : NotEnabled} (h : (step v s x).outcome = .halted (.refused w)) :
+theorem step_refused [Runnable v] {s : State v} {x : Input v} {w : NotEnabled} (h : (step v s x).outcome = .halted (.refused w)) :
     step v s x = ⟨s, .halted (.refused w), [], []⟩ := by
   revert h
   refine step_cases (fun hl hb h => ?_) (fun a _ h => ?_)
@@ -83,7 +83,7 @@ theorem step_refused {s : State v} {x : Input v} {w : NotEnabled} (h : (step v s
     | _ => rw [h]; rfl
   · rcases finish_outcome _ a with h' | ⟨f, h'⟩ <;> rw [h'] at h <;> cases h
 
-theorem step_front (s : State v) (x : Input v) :
+theorem step_front [Runnable v] (s : State v) (x : Input v) :
     (step v (s.front x) x).outcome = (step v s x).outcome ∧ (step v (s.front x) x).events = (step v s x).events ∧
       (step v (s.front x) x).out = (step v s x).out ∧
       ((step v (s.front x) x).state = (step v s x).state ∨
@@ -109,7 +109,7 @@ theorem step_front (s : State v) (x : Input v) :
         · simp [haltState]
   | _ => exact ⟨rfl, rfl, rfl, .inl rfl⟩
 
-theorem step_front_state (s : State v) (x : Input v) :
+theorem step_front_state [Runnable v] (s : State v) (x : Input v) :
     (step v (s.front x) x).state.records = (step v s x).state.records ∧
       (step v (s.front x) x).state.now = (step v s x).state.now := by
   obtain ⟨hr, -, hn, -, -⟩ := front_fields s x
@@ -117,7 +117,7 @@ theorem step_front_state (s : State v) (x : Input v) :
   · rw [h]; exact ⟨rfl, rfl⟩
   · rw [h1, h2]; exact ⟨hr, hn⟩
 
-theorem begins_front {s : State v} {x : Input v} : begins (s.front x) x = begins s x := by
+theorem begins_front [Runnable v] {s : State v} {x : Input v} : begins (s.front x) x = begins s x := by
   cases x with
   | answer to w =>
     obtain ⟨t, value⟩ := w

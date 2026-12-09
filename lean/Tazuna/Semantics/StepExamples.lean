@@ -1,5 +1,6 @@
 import Tazuna.Semantics.Builtin
 import Tazuna.Semantics.Uses
+import Tazuna.Semantics.FaultSends
 
 namespace Tazuna.Ir
 
@@ -52,7 +53,7 @@ private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr [] [] t) (ht : 
     Expr [] Γ (.dsl .closure [t]) :=
   .close ⟨⟨"examples", n⟩, "", ""⟩ .nil rfl rfl ht body
 
-private def pingE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
+def pingE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestCommand [.int, .str, .int, .str, .nil] rfl)
     (.cons (.call (.prim .externalCommand [.str, .int, .str, .nil] rfl) (.cons (.str (str! "ping")) .nil))
       (.cons (.str (str! "hi"))
@@ -120,6 +121,40 @@ def svc : ServiceV :=
     cascade := 2,
     declared := [("mail", .externalCommand "ping" .str .int .str)] }
 
+theorem iteE_cases {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr [] Γ r) (ρ : Ty.dens Γ) :
+    ExprAt.eval Defs.nil Defs.nil.eval (iteE c a b) ρ = ExprAt.eval Defs.nil Defs.nil.eval a ρ ∨
+      ExprAt.eval Defs.nil Defs.nil.eval (iteE c a b) ρ = ExprAt.eval Defs.nil Defs.nil.eval b ρ := by
+  simp only [iteE, ExprAt.eval, ClausesAt.eval]
+  split
+  · exact .inl rfl
+  · split
+    · exact .inr rfl
+    · rename_i h1 h2
+      simp only [Pat.match] at h1 h2
+      split at h1 <;> split at h2 <;> simp_all
+
+/-- Each effect of `watch` is one a service with `svc`'s declarations starts. -/
+theorem watch_ok {v : ServiceV} (hv : v.event = .int)
+    (hok : ∀ {Γ : List Ty} (ρ : Ty.dens Γ), EffOk v (hv ▸ ExprAt.eval Defs.nil Defs.nil.eval pingE ρ))
+    (key : watch.key.den0) (st : watch.state.den0) (records : Ty.int.den0) (now : Int) :
+    ∀ eff ∈ watch.effectAt key st records now, EffOk v (hv ▸ eff) := by
+  intro eff heff
+  simp only [MachineV.effectAt, watch, EffectFun.apply, EffectFun.closed, Closure.eval, ExprAt.eval] at heff
+  obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff <;> simp only [ExprAt.eval, ItemsAt.eval] at heff
+  · cases heff with
+    | head => exact hok _
+    | tail _ h => cases h
+  · cases heff
+
+instance runnable_svc : Runnable svc := Runnable.of_effects (by
+    intro m hm key st records now eff heff
+    obtain rfl : m = watch := List.mem_singleton.1 hm
+    exact watch_ok rfl (fun _ => by
+      simp [pingE, ExprAt.eval, ExprsAt.eval, Prim.den, EffOk, RequestV.ownerIn, Step.requestOwner,
+        Step.requestDeclaredBy, svc]
+      rfl) key st records now eff heff)
+  (by intro x hx; cases hx)
+
 def s0 : State svc := State.init svc
 def cmd (caller amount : Int) : Input svc := .command ⟨0, by decide⟩ caller amount
 def summary (s : State svc) (i : Input svc) : String := (step svc s i).outcome.summary
@@ -160,6 +195,42 @@ def again : ReactionV .int .int :=
        iteE (is 7) (.list (.cons (sendE 2) .nil)) (iteE (is 1) (.list (.cons (sendE 1) .nil))
          (iteE (is 3) (.list (.cons (sendE 500) .nil)) (.list .nil))))) }
 def loop : ServiceV := { svc with reactions := [again] }
+
+private theorem sendE_ok {Γ : List Ty} (n : Int) (ρ : Ty.dens Γ) :
+    EffOk loop (ExprAt.eval Defs.nil Defs.nil.eval (sendE n) ρ) := by
+  simp only [sendE, addE, ExprAt.eval, ExprsAt.eval, Prim.den, EffOk, OwnOk]
+  refine ⟨rfl, rfl, fun x hx _ => ?_⟩
+  simp only [loop, svc, ServiceOf.commands, List.filterMap_cons, DeclaredV.command?, List.filterMap_nil] at hx
+  cases hx with
+  | head => rfl
+  | tail _ hx => cases hx
+
+instance runnable_loop : Runnable loop := Runnable.of_effects (by
+    intro m hm key st records now eff heff
+    obtain rfl : m = watch := List.mem_singleton.1 hm
+    exact watch_ok rfl (fun _ => by
+      simp [pingE, ExprAt.eval, ExprsAt.eval, Prim.den, EffOk, RequestV.ownerIn, Step.requestOwner,
+        Step.requestDeclaredBy, loop, svc]
+      rfl) key st records now eff heff)
+  (by
+    intro x hx ev records now eff heff
+    obtain rfl : x = again := List.mem_singleton.1 hx
+    simp only [ReactionV.effectsAt, again, EffectFun.apply, EffectFun.closed, Closure.eval, ExprAt.eval] at heff
+    obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff
+    · simp only [ExprAt.eval, ItemsAt.eval] at heff
+      cases heff with
+      | head => exact sendE_ok _ _
+      | tail _ h => cases h
+    obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff
+    · simp only [ExprAt.eval, ItemsAt.eval] at heff
+      cases heff with
+      | head => exact sendE_ok _ _
+      | tail _ h => cases h
+    obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff <;> simp only [ExprAt.eval, ItemsAt.eval] at heff
+    · cases heff with
+      | head => exact sendE_ok _ _
+      | tail _ h => cases h
+    · cases heff)
 def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
 #guard I (step loop (State.init loop) (ev 7)).state.records == 9
 #guard ((step loop (State.init loop) (ev 7)).events.map I) == [7, 2]
@@ -171,7 +242,7 @@ def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
 #guard ((SpecV.illegal prelude (specOf [svc, { svc with name := "other" }] []) [] [] fun _ => []) |>.filter (·.kind == .owner)).length == 2
 -- A test helper: a run with no step prints empty.
 set_option linter.tazuna.silentDefault false in
-def last (v : ServiceV) (is : List (Input v)) : String :=
+def last (v : ServiceV) [Runnable v] (is : List (Input v)) : String :=
   (((run v (State.init v) is).2.getLast?).map (·.outcome.summary)).getD ""
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, some "ping")]
 #guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str]⟩]) ((pingE (Γ := [])).handles.map ("m.ping", ·)) [] fun _ => []) |>.filter
@@ -191,9 +262,6 @@ def last (v : ServiceV) (is : List (Input v)) : String :=
   (·.kind == .handleName)).length == 2
 #guard ((SpecV.illegal prelude (specOf [svc] []) [("m.f", .command (some "add") .int .int .int .int .int Ty.sendable), ("m.f", .query (some "get") .int .int .int .int Ty.sendable)] [] fun _ => []) |>.filter
   fun f => f.kind == .handleName || f.kind == .unknownHandle).isEmpty
-def undeclared : ServiceV := { svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }
-#guard last undeclared [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
-  .clock 10 (some ⟨⟨0, by decide⟩, (0 : Int)⟩)] == "fault invalidEffect ping undeclared"
 private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestQuery [.int, .str, .int, .nil] rfl)
     (.cons (.call (.prim .externalQuery [.str, .int, .nil] rfl)
@@ -203,6 +271,19 @@ def asking : ServiceV :=
   { svc with machines := [{ watch with effect := .closed (.lam
       (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5)) (.list (.cons rateE .nil)) (.list .nil))) }],
              declared := [("fx", .externalQuery "rate" .str .int (.closed (.lam (.bin .lt (.int 0) (.int 1)))))] }
+instance runnable_asking : Runnable asking := Runnable.of_effects (by
+    intro m hm key st records now eff heff
+    obtain rfl := List.mem_singleton.1 hm
+    simp only [MachineV.effectAt, EffectFun.apply, EffectFun.closed, Closure.eval, ExprAt.eval] at heff
+    obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff <;> simp only [ExprAt.eval, ItemsAt.eval] at heff
+    · cases heff with
+      | head =>
+        simp [rateE, ExprAt.eval, ExprsAt.eval, Prim.den, EffOk, RequestV.ownerIn, Step.requestOwner,
+          Step.requestDeclaredBy, asking]
+        rfl
+      | tail _ h => cases h
+    · cases heff)
+  (by intro x hx; cases hx)
 def askingUntil : List (Input asking) :=
   [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
     .clock 10 (some ⟨⟨0, by decide⟩, (0 : Int)⟩)]
@@ -231,6 +312,18 @@ def keyed : ServiceV :=
     scenarios := [], invariants := [], responses := [],
     cascade := 2,
     declared := [("x", .externalQuery "ping" .int .int (.closed (.lam (.bin .lt (.int 0) (.int 1)))))] }
+instance runnable_keyed : Runnable keyed := Runnable.of_effects (by
+    intro m hm key st records now eff heff
+    obtain rfl : m = perKey := List.mem_singleton.1 hm
+    simp only [MachineV.effectAt, perKey, EffectFun.apply, EffectFun.closed, Closure.eval, ExprAt.eval,
+      ItemsAt.eval] at heff
+    cases heff with
+    | head =>
+      simp [askKeyE, ExprAt.eval, ExprsAt.eval, Prim.den, EffOk, RequestV.ownerIn, Step.requestOwner,
+        Step.requestDeclaredBy, keyed]
+      rfl
+    | tail _ h => cases h)
+  (by intro x hx; cases hx)
 def asked (r : Result keyed) : List (Nat × Int) := r.out.map fun o => (o.id, match o.input with | ⟨.int, x⟩ => x | _ => 0)
 def tick (s : State keyed) (keys : List Int) : Result keyed :=
   step keyed { s with records := keys } (.event ⟨0, by decide⟩ (0 : Int))

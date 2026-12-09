@@ -102,7 +102,7 @@ theorem slotHitsT_iff {pred : Term (L.sort v.event) → Except EncodeGap (Term .
         refine ⟨Iff.rfl, fun ⟨hc, hk⟩ => ?_⟩
         rw [e1.2 ((e1.1).2 hc), ih.2 ((ih.1).2 hk)]
 
-theorem events_nil {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem events_nil [Runnable v] {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (h : ∀ fo, out.finish? = some fo → ¬ Holds M out.reached) :
     (step v s x).events = [] := by
@@ -110,7 +110,7 @@ theorem events_nil {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) 
   obtain ⟨fo, hfo, hre⟩ := (rel_end hx hrel hno).2 (.inl hne)
   exact h fo hfo hre
 
-theorem kindHitsT_iff {pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)} {p : v.event.den0 → Bool}
+theorem kindHitsT_iff [Runnable v] {pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)} {p : v.event.den0 → Bool}
     {F : v.event.den0 → Prop} (hp : PredExact M L v pred p F) {hc : v.caller.isData = true}
     {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v} (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L (shapes v) s x (step v s x)) (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f))
@@ -349,7 +349,7 @@ theorem rel_leaf {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (sh
         · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
       · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
 
-theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem accepted_end [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hR : StateRel M L (shapes v) (SymState.vars (L := L) 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L (shapes v) s x (step v s x)) (hacc : (step v s x).outcome = .accepted) :
     ∃ fo, out.finish? = some fo ∧ Holds M (acceptedT out) ∧
@@ -379,7 +379,7 @@ theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v
       simp only [acceptedT, hfo, holds_andT, holds_not]
       exact ⟨hre, by simp [Holds, hft, Val.toBool], (holds_allT_rules _).2 hb1, instHold_of_nil _ _ hb2⟩
 
-theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem rel_quiet [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hR : StateRel M L (shapes v) (SymState.vars (L := L) 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L (shapes v) s x (step v s x)) (hna : (step v s x).outcome ≠ .accepted) :
     (step v s x).state.records = s.records ∧ (step v s x).state.now = s.now := by
@@ -400,7 +400,7 @@ theorem holds_lt_of {a b : Term .int} {x y : Int} (ha : a.denote M = .int x) (hb
     Holds M (.lt a b) ↔ x < y := by
   simp [Holds, Term.denote, ha, hb, Val.toInt, Val.toBool]
 
-theorem clockFits_of {s : State v} {x : Input v} (hst : stepFits L.count L.written (shapes v) s x)
+theorem clockFits_of [Runnable v] {s : State v} {x : Input v} (hst : stepFits L.count L.written (shapes v) s x)
     (hacc : (step v s x).outcome = .accepted) : ClockFits L s x := by
   cases x with
   | clock time t =>
@@ -413,7 +413,7 @@ theorem clockFits_of {s : State v} {x : Input v} (hst : stepFits L.count L.writt
     exact (hst hle).1.1
   | _ => trivial
 
-def RespFits (L : Layout) (resp : ResponseV v.records v.event) (s : State v) (x : Input v)
+def RespFits [Runnable v] (L : Layout) (resp : ResponseV v.records v.event) (s : State v) (x : Input v)
     (tr : v.event.den0) : Prop :=
   (resp.after.fits L.count).1 ∧ (resp.then_.fits L.count).1 ∧ (resp.deadline.fits L.count).1 ∧
     ((step v s x).outcome = .accepted →
@@ -424,7 +424,7 @@ def RespFits (L : Layout) (resp : ResponseV v.records v.event) (s : State v) (x 
       (∀ ev ∈ (step v s x).events, resp.then_.appFits L.count (tr, ev, ())) ∧
       resp.deadline.appFits L.count ((step v s x).state.records, tr, ()))
 
-theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.event] Ty.bool)}
+theorem goal_exact [Runnable v] {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.event] Ty.bool)}
     {fq : Code L (Ty.fn [v.event, v.event] Ty.bool)} {fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
     {ca cq cd : Term .bool} (hfa : resp.after.code L = .ok (fa, ca)) (hfq : resp.then_.code L = .ok (fq, cq))
     (hfd : resp.deadline.code L = .ok (fd, cd)) (hca : Holds M ca) (hcq : Holds M cq) (hcd : Holds M cd)
@@ -499,7 +499,7 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.e
     simp [ResponseV.answers, Result.moment, List.any_eq_true]
   exact ⟨eO.1, eO.2, y1.1, y1.2, y2.1, fun h => by rw [hans]; exact y2.2 h, y3.1, y3.2⟩
 
-theorem step_keeps (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem step_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
@@ -690,7 +690,7 @@ theorem layoutSorted_prefix {tys more : List Ty} {vs : List SmtSort} (hv : (tys 
     (h dts vs hd hv).1 n σ (by
       rw [mapM_getElem? hv n, List.getElem?_append_left (List.getElem?_eq_some_iff.1 ht).1, ht]; exact hs)
 
-theorem state_keeps_fixed (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem state_keeps_fixed [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     {s : State v} {x : Input v}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind s x →
@@ -814,14 +814,14 @@ theorem state_keeps_fixed (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
   · have hown := step_command_own s i c y ho
     exact quiet (by rw [hown]; nofun) (by rw [hown]) (by rw [hown])
 
-theorem respFits_front {resp : ResponseV v.records v.event} {s : State v} {x : Input v} {tr : v.event.den0} :
+theorem respFits_front [Runnable v] {resp : ResponseV v.records v.event} {s : State v} {x : Input v} {tr : v.event.den0} :
     RespFits L resp (s.front x) x tr ↔ RespFits L resp s x tr := by
   obtain ⟨ho, hev, -, -⟩ := Step.step_front s x
   obtain ⟨hrec, -⟩ := Step.step_front_state s x
   obtain ⟨hr, -⟩ := Step.front_fields s x
   simp only [RespFits, ho, hev, hrec, hr]
 
-theorem keeps_front {resp : ResponseV v.records v.event} {F : v.records.den0 → Prop} {G : v.event.den0 → Prop}
+theorem keeps_front [Runnable v] {resp : ResponseV v.records v.event} {F : v.records.den0 → Prop} {G : v.event.den0 → Prop}
     {s : State v} {x : Input v} : resp.Keeps F G (s.front x) x ↔ resp.Keeps F G s x := by
   obtain ⟨-, hev, -, -⟩ := Step.step_front s x
   obtain ⟨hrec, hnow⟩ := Step.step_front_state s x
@@ -838,7 +838,7 @@ theorem keeps_front {resp : ResponseV v.records v.event} {F : v.records.den0 →
     rw [← hev] at h1; simp only [← hb, ← hr] at h2; rw [← hr, ← hev, ← hrec] at h3
     exact ⟨h1, h2, h3⟩
 
-theorem state_keeps (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem state_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     {s : State v} {x : Input v}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind (s.front x) x →
@@ -861,7 +861,7 @@ theorem state_keeps (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {code
       rw [(Step.step_front s x).1, h])) (hfit.imp_left stepFits_front.2)
     (hrf.imp_left fun h tr htr => respFits_front.2 (h tr htr)))
 
-def RespScope (L : Layout) (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (hc : v.caller.isData = true)
+def RespScope [Runnable v] (L : Layout) (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (s : State v) (x : Input v) : Prop :=
   Within L (shapes v) s ∧ L.written.input x = true ∧
     ((inputVals L hc x).isSome ∨ step v s x = ⟨s, .halted (.refused .unmatched), [], []⟩) ∧
@@ -870,7 +870,7 @@ def RespScope (L : Layout) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
     ((∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L resp s x tr) ∨
       ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L P senv coded resp inp)
 
-theorem eachStep_keeps (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem eachStep_keeps [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L P senv coded resp inp) :
@@ -886,7 +886,7 @@ theorem eachStep_keeps (chk : Checked P v) (he : v.Equivariant) (senv : ServiceE
       eachStep_keeps chk he senv hl xs _ (step_inv chk.sites chk.reach s hinv x) (Step.step_supp he hsupp x hx)
         (step_invariants s x hheld) (step_keys s hkeys x) hxs hsc⟩
 
-theorem response_scoped (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem response_scoped [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L P senv coded resp inp)
@@ -898,7 +898,7 @@ theorem response_scoped (chk : Checked P v) (he : v.Equivariant) (senv : Service
   exact not_violated resp _ _ xs _ (eachStep_keeps chk he senv hl xs _ Step.init_inv (Step.init_supp he) hinit
     (Step.init_keys hord chk.idle) hvalid hscope)
 
-theorem scope_of_bounds (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem scope_of_bounds [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp)
@@ -914,7 +914,7 @@ theorem scope_of_bounds (chk : Checked P v) (he : v.Equivariant) (senv : Service
         (step_invariants s x hheld) (step_keys s hkeys x) (within_step chk senv hin hb hinv hsupp hheld hkeys hW x hxb)
         hxs fun y hy => hib y (List.mem_cons_of_mem _ hy)⟩
 
-theorem response_holds (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem response_holds [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L P senv coded resp inp)
@@ -1022,7 +1022,7 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
     (hctx twf (by simp [TypedScript.addVar]))
   exact ⟨s, x, tr, hs, hx, by simpa [Term.denote] using htr⟩
 
-theorem accepted_of_holds {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem accepted_of_holds [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     (h : Holds M (acceptedT out)) : (step v s x).outcome = .accepted := by
   unfold acceptedT at h
@@ -1045,7 +1045,7 @@ theorem accepted_of_holds {n : Nat} {hc : v.caller.isData = true} {inp : SymInpu
       rfl
   · simp [Holds, ff, Term.denote, Val.toBool] at h
 
-theorem resp_cti (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem resp_cti [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
     (hM : ∀ c ∈ tq.script.asserts, Holds M c)

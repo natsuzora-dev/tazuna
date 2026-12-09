@@ -64,31 +64,17 @@ theorem init_keys (hord : ∀ m ∈ v.machines, m.key.ordered = true)
   refine ⟨hord m hm, .nil, ?_⟩
   simp [State.init, MachineV.keysAt, hidle m hm, dedupBy, Ty.sortBy]
 
-theorem start_keeps (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
-    a'.state.records = a.state.records ∧ a'.state.machines = a.state.machines := by
-  induction effs generalizing a with
-  | nil => simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; rw [h]; exact ⟨rfl, rfl⟩
-  | cons x effs ih =>
-    obtain ⟨snd, eff⟩ := x
-    simp only [start, List.foldlM_cons, bind, Except.bind] at h
-    split at h
-    · cases h
-    · rename_i a1 h1
-      rw [(ih a1 h).1, (ih a1 h).2]
-      revert h1
-      cases eff with
-      | request r =>
-        simp only
-        split
-        · intro h1; cases h1
-        · intro h1; cases h1; exact ⟨rfl, rfl⟩
-      | own => intro h1; cases h1; exact ⟨rfl, rfl⟩
+theorem start_keeps : (a : Acc v) → (effs : List (Requester × EffectV v.event)) → (hok : ∀ x ∈ effs, EffOk v x.2) →
+    (start a effs hok).state.records = a.state.records ∧ (start a effs hok).state.machines = a.state.machines
+  | _, [], _ => ⟨rfl, rfl⟩
+  | a, (_, .request _) :: effs, _ => start_keeps (a.request _ _ _) effs _
+  | _, (_, .own _) :: effs, _ => start_keeps _ effs _
 
-theorem start_records (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
-    a'.state.records = a.state.records := (start_keeps a effs h).1
+theorem start_records (a : Acc v) (effs : List (Requester × EffectV v.event)) (hok : ∀ x ∈ effs, EffOk v x.2) :
+    (start a effs hok).state.records = a.state.records := (start_keeps a effs hok).1
 
-theorem start_machines (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
-    a'.state.machines = a.state.machines := (start_keeps a effs h).2
+theorem start_machines (a : Acc v) (effs : List (Requester × EffectV v.event)) (hok : ∀ x ∈ effs, EffOk v x.2) :
+    (start a effs hok).state.machines = a.state.machines := (start_keeps a effs hok).2
 
 theorem react_keys (s : State v) (ev : v.event.den0) (hs : KeysOk s) : KeysOk (react s ev).1 := by
   intro sm' hsm'
@@ -97,26 +83,21 @@ theorem react_keys (s : State v) (ev : v.event.den0) (hs : KeysOk s) : KeysOk (r
   exact ⟨(hs sm hsm).1, machineStep_ok _ s.now ev sm.1 (hs sm hsm).1 sm.2,
     machineStep_erls _ s.now ev sm.1 sm.2⟩
 
-theorem applyEvents_keys (events : List v.event.den0) :
-    (a : Acc v) → KeysOk a.state → {a' : Acc v} → applyEvents a events = .ok a' → KeysOk a'.state := by
-  induction events with
-  | nil => intro a ha a' h; simp only [applyEvents, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; exact h ▸ ha
-  | cons ev events ih =>
-    intro a ha a' h
-    simp only [applyEvents, List.foldlM_cons, bind, Except.bind] at h
-    split at h
-    · cases h
-    · rename_i a1 h1
-      exact ih a1 ((react_keys a.state ev ha).congr (start_machines _ _ h1) (start_records _ _ h1)) h
+theorem applyEvents_keys [Runnable v] : (events : List v.event.den0) →
+    (a : Acc v) → KeysOk a.state → KeysOk (applyEvents a events).state
+  | [], _, ha => ha
+  | ev :: events, a, ha => by
+    rw [applyEvents_cons]
+    exact applyEvents_keys events _ ((react_keys a.state ev ha).congr (start_machines _ _ _) (start_records _ _ _))
 
-theorem execCommand_keys (a : Acc v) (ha : KeysOk a.state) (x : CommandV v.records v.event v.caller)
+theorem execCommand_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (x : CommandV v.records v.event v.caller)
     (caller : (Ty.origin v.caller).den0) (input : x.input.den0) {r : Ran v x.rejection} (h : execCommand a x caller input = .ok r)
     (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : KeysOk a'.state := by
-  rcases execCommand_acc a x caller input h a' ha' with rfl | ⟨_, he⟩
+  rcases execCommand_acc a x caller input h a' ha' with rfl | ⟨_, rfl⟩
   · exact ha
-  · exact applyEvents_keys _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ha he
+  · exact applyEvents_keys _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ha
 
-theorem runOwn_keys (a : Acc v) (ha : KeysOk a.state) (eff : OwnEffectV v.event) {a' : Acc v}
+theorem runOwn_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (eff : OwnEffectV v.event) {a' : Acc v}
     (h : runOwn a eff = .ok a') : KeysOk a'.state := by
   have hcmd : ∀ (x : CommandV v.records v.event v.caller) caller input onAnswer {a' : Acc v},
       runCommand a x caller input onAnswer = .ok a' → KeysOk a'.state := by
@@ -128,33 +109,30 @@ theorem runOwn_keys (a : Acc v) (ha : KeysOk a.state) (eff : OwnEffectV v.event)
       have hk := execCommand_keys a ha x caller input hr
       split at h
       · cases h
-      · exact applyEvents_keys _ _ (hk _ (.inl rfl)) h
-      · exact applyEvents_keys _ _ (hk _ (.inr ⟨_, rfl⟩)) h
+      · cases h; exact applyEvents_keys _ _ (hk _ (.inl rfl))
+      · cases h; exact applyEvents_keys _ _ (hk _ (.inr ⟨_, rfl⟩))
   have hqry : ∀ (x : QueryV v.records v.caller) caller input onAnswer {a' : Acc v},
       runQuery a x caller input onAnswer = .ok a' → KeysOk a'.state := by
     intro x caller input onAnswer a' h
     simp only [runQuery] at h
     split at h
     · cases h
-    · exact applyEvents_keys _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ha h
+    · cases h; exact applyEvents_keys _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ha
   replace h := runOwn_cases h
   rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
   · exact hcmd x _ _ _ h
   · exact hqry x _ _ _ h
 
-theorem finish_keys (s0 : State v) (hs : KeysOk s0) (x : Except Fault (Acc v))
-    (hx : ∀ a, x = .ok a → KeysOk a.state) : KeysOk (finish s0 x).state := by
+theorem finish_keys [Runnable v] (s0 : State v) (hs : KeysOk s0) (a0 : Acc v) (ha0 : KeysOk a0.state) :
+    KeysOk (finish s0 a0).state := by
   unfold finish ended
   split
   · exact hs
   · rename_i a ha
     split
     · exact hs
-    · cases x with
-      | error e => cases ha
-      | ok a0 =>
-        exact settle_keeps (fun a => KeysOk a.state)
-          (fun a eff rest _ ha b h => runOwn_keys { a with own := rest } ha eff h) _ a0 (hx a0 rfl) _ ha
+    · exact settle_keeps (fun a => KeysOk a.state)
+        (fun a eff rest _ ha b h => runOwn_keys { a with own := rest } ha eff h) _ a0 ha0 _ ha
 
 theorem fire_keys (s : State v) (hs : KeysOk s) (t : Option (TimerRef v)) {r : State v × List (Requester × EffectV v.event)} :
     fire s t = some r → KeysOk r.1 := by
@@ -173,28 +151,28 @@ end Step
 
 open Step
 
-theorem Step.begins_keys {v : ServiceV} {s : State v} (hs : KeysOk s) {x : Input v} {a : Acc v}
+theorem Step.begins_keys {v : ServiceV} [Runnable v] {s : State v} (hs : KeysOk s) {x : Input v} {a : Acc v}
     (h : begins s x = some a) : KeysOk a.state := by
   have hi := begins_inv h
   cases x with
   | query => exact hi.elim
-  | command i caller input => obtain ⟨_, ⟨⟩, hi⟩ := hi; exact execCommand_keys _ hs _ _ _ hi a (.inl rfl)
+  | command i caller input => exact execCommand_keys _ hs _ _ _ hi a (.inl rfl)
   | answer to w =>
     obtain ⟨_, value⟩ := w
-    obtain ⟨p, _, -, -, happ⟩ := hi
-    exact applyEvents_keys _ _ hs happ
-  | event i value => exact applyEvents_keys _ _ hs hi
+    obtain ⟨p, _, -, -, rfl⟩ := hi
+    exact applyEvents_keys _ _ hs
+  | event i value => rw [← hi]; exact applyEvents_keys _ _ hs
   | clock time t =>
-    obtain ⟨s', effs, -, hf, h⟩ := hi
-    exact (fire_keys { s with now := time } hs t hf).congr (start_machines { state := s' } effs h)
-      (start_records { state := s' } effs h)
+    obtain ⟨s', effs, -, hf, rfl⟩ := hi
+    exact (fire_keys { s with now := time } hs t hf).congr (start_machines { state := s' } effs _)
+      (start_records { state := s' } effs _)
 
-theorem step_keys {v : ServiceV} (s : State v) (hs : KeysOk s) (i : Input v) :
+theorem step_keys {v : ServiceV} [Runnable v] (s : State v) (hs : KeysOk s) (i : Input v) :
     KeysOk (step v s i).state :=
   step_keeps (KeysOk) hs hs fun s0 e h0 hb =>
-    finish_keys s0 h0 e (fun _ ha => Step.begins_keys hs (begins_of_cascade (ha ▸ hb)))
+    finish_keys s0 h0 e (Step.begins_keys hs (begins_of_cascade hb))
 
-theorem run_keys {v : ServiceV} :
+theorem run_keys {v : ServiceV} [Runnable v] :
     (s : State v) → KeysOk s → (is : List (Input v)) → KeysOk (run v s is).1
   | _, hs, [] => hs
   | s, hs, i :: is => run_keys _ (step_keys s hs i) is

@@ -9,16 +9,16 @@ variable {v : ServiceV} {w : Written} {sc : Tries}
 section Runs
 
 /-- The ids a run's trace has written after `seen`: the ones `knownRun` lets a later input name. -/
-def seenAfter : List IdV → State v → List (Input v) → List IdV
+def seenAfter [Runnable v] : List IdV → State v → List (Input v) → List IdV
   | seen, _, [] => seen
   | seen, s, x :: xs => seenAfter (seen ++ (step v s x).writtenIds x) (step v s x).state xs
 
-theorem seenAfter_snoc (x : Input v) : (seen : List IdV) → (s : State v) → (xs : List (Input v)) →
+theorem seenAfter_snoc [Runnable v] (x : Input v) : (seen : List IdV) → (s : State v) → (xs : List (Input v)) →
     seenAfter seen s (xs ++ [x]) = seenAfter seen s xs ++ (step v (run v s xs).1 x).writtenIds x
   | _, _, [] => rfl
   | _, _, _ :: ys => seenAfter_snoc x _ _ ys
 
-theorem knownRun_snoc {x : Input v} : (seen : List IdV) → (s : State v) → (xs : List (Input v)) →
+theorem knownRun_snoc [Runnable v] {x : Input v} : (seen : List IdV) → (s : State v) → (xs : List (Input v)) →
     knownRun seen s xs = true → (∀ i ∈ x.ids, i.Known (seenAfter seen s xs)) → knownRun seen s (xs ++ [x]) = true
   | seen, s, [], _, hx => by
     simp only [List.nil_append, knownRun, Bool.and_true, List.all_eq_true]
@@ -31,13 +31,13 @@ theorem knownRun_snoc {x : Input v} : (seen : List IdV) → (s : State v) → (x
     simp only [List.cons_append, knownRun, Bool.and_eq_true] at h ⊢
     exact ⟨h.1, knownRun_snoc _ _ ys h.2 hx⟩
 
-theorem run_results_snoc (x : Input v) : (s : State v) → (xs : List (Input v)) →
+theorem run_results_snoc [Runnable v] (x : Input v) : (s : State v) → (xs : List (Input v)) →
     (run v s (xs ++ [x])).2 = (run v s xs).2 ++ [step v (run v s xs).1 x]
   | _, [] => rfl
   | s, y :: ys => by simp [run, run_results_snoc x _ ys]
 
 /-- A step that shows a class takes place: a step that does not shows no event, sends nothing and gets no answer. -/
-theorem classes_taken {s : State v} {x : Input v} {c : BehaviorTarget} (h : c ∈ classes v x (step v s x)) :
+theorem classes_taken [Runnable v] {s : State v} {x : Input v} {c : BehaviorTarget} (h : c ∈ classes v x (step v s x)) :
     (step v s x).outcome.taken = true := by
   cases ht : (step v s x).outcome.taken
   · obtain ⟨-, hev, hout⟩ := step_untaken ht
@@ -208,33 +208,33 @@ def Watching (n : Node v) (ms : List (Moment v.event)) : Prop :=
 /-- What explore's search knows of the run `ys` that reached a node `n` it keeps: `n` is the run's node, every step
 takes place, every input names only ids an earlier line of the run's trace wrote, `n` offers fresh ids only of those,
 and every trigger `n` watches was opened by the run. -/
-structure Walk (w : Written) (sc : Tries) (ys : List (Input v)) (n : Node v) : Prop where
+structure Walk [Runnable v] (w : Written) (sc : Tries) (ys : List (Input v)) (n : Node v) : Prop where
   tried : Tried w sc (Node.init v) ys n
   taken : TakenRun (State.init v) ys
   known : knownRun [] (State.init v) ys = true
   shown : ∀ i ∈ n.shown, i ∈ seenAfter [] (State.init v) ys
   watch : Watching n ((run v (State.init v) ys).2.map Result.moment)
 
-theorem Walk.init : Walk w sc [] (Node.init v) :=
+theorem Walk.init [Runnable v] : Walk w sc [] (Node.init v) :=
   ⟨.nil _, trivial, rfl, fun _ h => (nomatch h), ⟨by simp [Node.init],
     fun j resp trs _ htrs p hp => by simp [Node.init] at htrs; obtain ⟨-, rfl⟩ := htrs; cases hp⟩⟩
 
-theorem Walk.state {ys : List (Input v)} {n : Node v} (h : Walk w sc ys n) : n.state = (run v (State.init v) ys).1 :=
+theorem Walk.state [Runnable v] {ys : List (Input v)} {n : Node v} (h : Walk w sc ys n) : n.state = (run v (State.init v) ys).1 :=
   h.tried.state
 
-theorem Tried.snoc {n m m' : Node v} {x : Input v} : {ys : List (Input v)} → Tried w sc n ys m → x ∈ inputsOf sc m →
+theorem Tried.snoc [Runnable v] {n m m' : Node v} {x : Input v} : {ys : List (Input v)} → Tried w sc n ys m → x ∈ inputsOf sc m →
     (move w m x).next = some m' → Tried w sc n (ys ++ [x]) m'
   | [], .nil _, hx, hm => .cons hx hm (.nil _)
   | _ :: _, .cons hy hn ht, hx, hm => .cons hy hn (Tried.snoc ht hx hm)
 
-theorem Tried.foldlM {n m : Node v} {ys : List (Input v)} (h : Tried w sc n ys m) :
+theorem Tried.foldlM [Runnable v] {n m : Node v} {ys : List (Input v)} (h : Tried w sc n ys m) :
     ys.foldlM (fun n z => (move w n z).next) n = some m := by
   induction h with
   | nil => rfl
   | cons _ hn _ ih => simp [List.foldlM_cons, hn, ih]
 
 /-- A node explore moves to by a step that takes place: the step's state, the ids its lines show, its watch. -/
-theorem move_next_taken {n n' : Node v} {x : Input v} (hn : (move w n x).next = some n')
+theorem move_next_taken [Runnable v] {n n' : Node v} {x : Input v} (hn : (move w n x).next = some n')
     (ht : (step v n.state x).outcome.taken = true) :
     n' = ⟨(step v n.state x).state, shownNext n x (step v n.state x), (watchNext n (step v n.state x)).2⟩ := by
   unfold move moveOf at hn
@@ -247,7 +247,7 @@ theorem move_next_taken {n n' : Node v} {x : Input v} (hn : (move w n x).next = 
     · cases hn
 
 /-- A step to a node explore did not hold before takes place: a refused step stays at its node. -/
-theorem move_next_taken_or {n n' : Node v} {x : Input v} (hn : (move w n x).next = some n') :
+theorem move_next_taken_or [Runnable v] {n n' : Node v} {x : Input v} (hn : (move w n x).next = some n') :
     (step v n.state x).outcome.taken = true ∨ n' = n := by
   unfold move moveOf at hn
   simp only at hn
@@ -261,7 +261,7 @@ theorem move_next_taken_or {n n' : Node v} {x : Input v} (hn : (move w n x).next
     intro h1 h2
     rcases o with _ | (_ | _ | _ | _ | _) <;> first | rfl | exact absurd rfl (h1 _) | exact absurd rfl (h2 _)
 
-theorem Walk.known_snoc {ys : List (Input v)} {n : Node v} {x : Input v} (h : Walk w sc ys n)
+theorem Walk.known_snoc [Runnable v] {ys : List (Input v)} {n : Node v} {x : Input v} (h : Walk w sc ys n)
     (hx : x ∈ inputsOf sc n) : knownRun [] (State.init v) (ys ++ [x]) = true :=
   knownRun_snoc [] _ ys h.known fun i hi => by
     rcases inputs_shown hx i hi with hs | hn
@@ -269,7 +269,7 @@ theorem Walk.known_snoc {ys : List (Input v)} {n : Node v} {x : Input v} (h : Wa
       cases i <;> simp [IdV.Known, this]
     · cases i <;> simp_all [IdV.Known, IdV.isNamed]
 
-theorem Walk.taken_snoc {ys : List (Input v)} {n : Node v} {x : Input v} (h : Walk w sc ys n)
+theorem Walk.taken_snoc [Runnable v] {ys : List (Input v)} {n : Node v} {x : Input v} (h : Walk w sc ys n)
     (ht : (step v n.state x).outcome.taken = true) : TakenRun (State.init v) (ys ++ [x]) :=
   TakenRun.append v _ ys [x] h.taken ⟨by rw [← h.state]; exact ht, trivial⟩
 
@@ -291,7 +291,7 @@ theorem watch_next_get {n : Node v} {r : Result v} {j : Nat} {resp : ResponseV v
     cases hq1
     exact ⟨b, hq2, htrs'.symm⟩
 
-theorem Walk.snoc {ys : List (Input v)} {n n' : Node v} {x : Input v} (h : Walk w sc ys n) (hx : x ∈ inputsOf sc n)
+theorem Walk.snoc [Runnable v] {ys : List (Input v)} {n n' : Node v} {x : Input v} (h : Walk w sc ys n) (hx : x ∈ inputsOf sc n)
     (hn : (move w n x).next = some n') (ht : (step v n.state x).outcome.taken = true) :
     Walk w sc (ys ++ [x]) n' := by
   have hs := h.state
@@ -326,7 +326,7 @@ theorem Walk.snoc {ys : List (Input v)} {n n' : Node v} {x : Input v} (h : Walk 
 
 /-- A response a step breaks at a node explore reached: the run and the step violate it, and the step takes place, as
 a step that does not keeps the clock where every trigger the node watches is still due. -/
-theorem Walk.broken {ys : List (Input v)} {n : Node v} {x : Input v} (h : Walk w sc ys n) {j : Nat}
+theorem Walk.broken [Runnable v] {ys : List (Input v)} {n : Node v} {x : Input v} (h : Walk w sc ys n) {j : Nat}
     {resp : ResponseV v.records v.event} (hr : v.responses[j]? = some resp) (hj : j ∈ (move w n x).broken) :
     resp.Violated ((run v (State.init v) (ys ++ [x])).2.map Result.moment) ∧
       (step v n.state x).outcome.taken = true := by
@@ -369,23 +369,23 @@ end Walks
 section Witnessed
 
 /-- A hit's run: its path reaches a node explore keeps, its input is one explore tries there, and `P` holds of both. -/
-def HitAt (w : Written) (sc : Tries) (h : Hit v) (P : Node v → Input v → Prop) : Prop :=
+def HitAt [Runnable v] (w : Written) (sc : Tries) (h : Hit v) (P : Node v → Input v → Prop) : Prop :=
   ∃ n, Walk w sc h.path.reverse n ∧ h.input ∈ inputsOf sc n ∧ P n h.input
 
 /-- A first kind a pair map records at a key, with the input taking it at the end of its path: explore tries the input
 at the node the path reaches, the service accepts it, and it moves to a node of that key. -/
-def PairIn (w : Written) (sc : Tries) (key : ErlangTerm) (e : InputKind × Nat × List (Input v) × Input v) : Prop :=
+def PairIn [Runnable v] (w : Written) (sc : Tries) (key : ErlangTerm) (e : InputKind × Nat × List (Input v) × Input v) : Prop :=
   ∃ n n', Walk w sc e.2.2.1.reverse n ∧ e.2.2.2 ∈ inputsOf sc n ∧ inputKind v n.state e.2.2.2 = some e.1 ∧
     (step v n.state e.2.2.2).outcome = .accepted ∧ (move w n e.2.2.2).next = some n' ∧ n'.key = key
 
 /-- A second kind a pair map records at a key: some node of that key explore keeps takes an input of the kind. -/
-def PairOut (w : Written) (sc : Tries) (key : ErlangTerm) (b : InputKind) : Prop :=
+def PairOut [Runnable v] (w : Written) (sc : Tries) (key : ErlangTerm) (b : InputKind) : Prop :=
   ∃ ys m, Walk w sc ys m ∧ m.key = key ∧ ∃ y ∈ inputsOf sc m, inputKind v m.state y = some b ∧
     (step v m.state y).outcome.taken = true
 
 /-- What explore's search state records is what its runs show: each node it keeps is its path's, and each hit's and
 pair entry's run does what it was recorded for. -/
-structure Witnessed (w : Written) (sc : Tries) (st : BfsState v) : Prop where
+structure Witnessed [Runnable v] (w : Written) (sc : Tries) (st : BfsState v) : Prop where
   nodes : ∀ i (h : i < st.nodes.size), Walk w sc (st.nodes[i]).2.reverse (st.nodes[i]).1 ∧
     st.seen.contains (st.nodes[i]).1.key = true
   classes : ∀ p ∈ st.classes.toList, HitAt w sc p.2 fun n x => p.1 ∈ classes v x (step v n.state x)
@@ -437,7 +437,7 @@ theorem keep_cases {cap : Nat} {ps : List (Input v)} {x : Input v} {st : BfsStat
       · simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at h1
         exact .inr ⟨n', rfl, h1.2, rfl, rfl⟩
 
-theorem visit_witnessed {cap k i : Nat} {ps : List (Input v)} {n : Node v} {st : BfsState v} {x : Input v}
+theorem visit_witnessed [Runnable v] {cap k i : Nat} {ps : List (Input v)} {n : Node v} {st : BfsState v} {x : Input v}
     (hst : Witnessed w sc st) (hw : Walk w sc ps.reverse n) (hk : st.seen.contains n.key = true)
     (hx : x ∈ inputsOf sc n) :
     Witnessed w sc (visit w cap k i ps n n.key st x) ∧
@@ -507,7 +507,7 @@ theorem visit_witnessed {cap k i : Nat} {ps : List (Input v)} {n : Node v} {st :
         · exact hst.pairOut key b hb
     · exact hst.pairOut key b hb
 
-theorem level_witnessed {cap k : Nat} (lo hi : Nat) {st : BfsState v} (h : Witnessed w sc st) :
+theorem level_witnessed [Runnable v] {cap k : Nat} (lo hi : Nat) {st : BfsState v} (h : Witnessed w sc st) :
     Witnessed w sc (level w sc cap k st lo hi) := by
   unfold level
   refine foldl_inv (Witnessed w sc) (fun _ => True) _ (fun st i hst _ => ?_) _ st (fun _ _ => trivial) h
@@ -521,7 +521,7 @@ theorem level_witnessed {cap k : Nat} (lo hi : Nat) {st : BfsState v} (h : Witne
       ⟨hst, hk⟩).1
   · exact hst
 
-theorem levels_witnessed {depth cap : Nat} : (fuel k : Nat) → depth - k ≤ fuel → (st : BfsState v) →
+theorem levels_witnessed [Runnable v] {depth cap : Nat} : (fuel k : Nat) → depth - k ≤ fuel → (st : BfsState v) →
     (lo hi : Nat) → (sizes : Array Nat) → Witnessed w sc st → Witnessed w sc (levels w sc depth cap k st lo hi sizes).st
   | 0, k, hf, st, lo, hi, sizes, h => by
     unfold levels
@@ -540,30 +540,30 @@ theorem levels_witnessed {depth cap : Nat} : (fuel k : Nat) → depth - k ≤ fu
         · exact levels_witnessed fuel (k + 1) (by omega) _ _ _ _ h'
     · exact h
 
-theorem init_witnessed : Witnessed w sc (BfsState.init v) := by
+theorem init_witnessed [Runnable v] : Witnessed w sc (BfsState.init v) := by
   refine ⟨fun j hj => ?_, fun p hp => ?_, fun p hp => ?_, fun p hp => ?_, fun key e he => ?_, fun key b hb => ?_⟩
   · have : j = 0 := by simp [BfsState.init] at hj; omega
     subst this
     exact ⟨Walk.init, by simp [BfsState.init]⟩
   all_goals simp_all [BfsState.init, kindsAt]
 
-theorem bfs_witnessed (depth cap : Nat) :
+theorem bfs_witnessed [Runnable v] (depth cap : Nat) :
     Witnessed w sc (levels w sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
       #[(BfsState.init v).nodes.size]).st :=
   levels_witnessed _ 0 (Nat.le_refl _) _ _ _ _ init_witnessed
 
 /-- Every class explore met is shown by its hit's run: a run explore tries, at whose last step the class shows. -/
-theorem bfs_classes (depth cap : Nat) :
+theorem bfs_classes [Runnable v] (depth cap : Nat) :
     ∀ p ∈ (bfs v w sc depth cap).classes, HitAt w sc p.2 fun n x => p.1 ∈ classes v x (step v n.state x) :=
   (bfs_witnessed depth cap).classes
 
 /-- Every fault explore met ends its hit's run: a run explore tries, whose last step faults by it. -/
-theorem bfs_faults (depth cap : Nat) :
+theorem bfs_faults [Runnable v] (depth cap : Nat) :
     ∀ p ∈ (bfs v w sc depth cap).faults, HitAt w sc p.2 fun n x => (step v n.state x).outcome = .halted (.fault p.1) :=
   (bfs_witnessed depth cap).faults
 
 /-- Every response explore found broken is broken by its hit's last step. -/
-theorem bfs_responses (depth cap : Nat) :
+theorem bfs_responses [Runnable v] (depth cap : Nat) :
     ∀ p ∈ (bfs v w sc depth cap).responses, HitAt w sc p.2 fun n x => p.1 ∈ (move w n x).broken :=
   fun p hp => (bfs_witnessed depth cap).responses p (List.mem_mergeSort.1 hp)
 
@@ -602,14 +602,14 @@ theorem kindPairs_get (st : BfsState v) {ab : InputKind × InputKind} {val : Nat
 
 /-- A pair explore found: the run on `path` reaches a node it keeps where it tries `x`, of kind `a`, which the service
 accepts, and at the node `x` moves to an input of kind `b` takes place. -/
-def PairFound (w : Written) (sc : Tries) (a b : InputKind) (path : List (Input v)) (x : Input v) : Prop :=
+def PairFound [Runnable v] (w : Written) (sc : Tries) (a b : InputKind) (path : List (Input v)) (x : Input v) : Prop :=
   ∃ n n', Walk w sc path.reverse n ∧ x ∈ inputsOf sc n ∧ inputKind v n.state x = some a ∧
     (step v n.state x).outcome = .accepted ∧ (move w n x).next = some n' ∧
     ∃ y ∈ inputsOf sc n', inputKind v n'.state y = some b ∧ (step v n'.state y).outcome.taken = true
 
 /-- Every pair explore found is one: the pair map records the second kind at the first's key, and the node that key
 belongs to is a renaming of the one the first input moves to, which takes a renamed input of the second kind. -/
-theorem bfs_pairs {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant) (h0 : w.state (State.init v) = true)
+theorem bfs_pairs [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant) (h0 : w.state (State.init v) = true)
     {depth cap : Nat} {a b : InputKind} {i : Nat} {path : List (Input v)} {x : Input v}
     (h : (bfs v w sc depth cap).pairs.get? (a, b) = some (i, path, x)) : PairFound w sc a b path x := by
   have hwit := bfs_witnessed (w := w) (sc := sc) (v := v) depth cap
@@ -630,7 +630,7 @@ section PairRuns
 
 /-- A run whose last two steps take an input of kind `a`, which the service accepts, and then one of kind `b`: every
 step takes place and names only ids an earlier line of its trace wrote. -/
-structure PairRun (v : ServiceV) (a b : InputKind) where
+structure PairRun (v : ServiceV) [Runnable v] (a b : InputKind) where
   ys : List (Input v)
   x : Input v
   y : Input v
@@ -640,7 +640,7 @@ structure PairRun (v : ServiceV) (a b : InputKind) where
   accepted : (step v (run v (State.init v) ys).1 x).outcome = .accepted
   second : inputKind v (step v (run v (State.init v) ys).1 x).state y = some b
 
-theorem PairFound.node {a b : InputKind} {path : List (Input v)} {x : Input v} (h : PairFound w sc a b path x)
+theorem PairFound.node [Runnable v] {a b : InputKind} {path : List (Input v)} {x : Input v} (h : PairFound w sc a b path x)
     {m : Node v} (hm : (path.reverse ++ [x]).foldlM (fun n z => (move w n z).next) (Node.init v) = some m) :
     ∃ n, Walk w sc path.reverse n ∧ (step v n.state x).outcome = .accepted ∧ inputKind v n.state x = some a ∧
       Walk w sc (path.reverse ++ [x]) m ∧ m.state = (step v n.state x).state ∧
@@ -650,7 +650,7 @@ theorem PairFound.node {a b : InputKind} {path : List (Input v)} {x : Input v} (
   cases hm
   exact ⟨n, hw, hacc, hka, hw.snoc hx hn (by rw [hacc]; rfl), move_next_state hn, hy⟩
 
-theorem PairFound.run {a b : InputKind} {path : List (Input v)} {x : Input v} (h : PairFound w sc a b path x)
+theorem PairFound.run [Runnable v] {a b : InputKind} {path : List (Input v)} {x : Input v} (h : PairFound w sc a b path x)
     {m : Node v} (hm : (path.reverse ++ [x]).foldlM (fun n z => (move w n z).next) (Node.init v) = some m)
     {y : Input v} (hy : y ∈ inputsOf sc m) (hkb : inputKind v m.state y = some b)
     (hty : (step v m.state y).outcome.taken = true) :
@@ -670,7 +670,7 @@ theorem or_head_mem {α : Type} {p : α → Bool} {l : List α} {y : α} (h : (l
 
 /-- The pair's run: the path, the first input, and at the node it moves to an input of the second kind, one that
 changes the node where some does. -/
-def Found.pairRun (w : Written) (sc : Tries) (a b : InputKind) (path : List (Input v)) (x : Input v)
+def Found.pairRun [Runnable v] (w : Written) (sc : Tries) (a b : InputKind) (path : List (Input v)) (x : Input v)
     (h : PairFound w sc a b path x) : PairRun v a b :=
   match hm : (path.reverse ++ [x]).foldlM (fun n z => (move w n z).next) (Node.init v) with
   | none => False.elim (by obtain ⟨n, n', hw, hx, -, -, hn, -⟩ := h; rw [(Tried.snoc hw.tried hx hn).foldlM] at hm; cases hm)

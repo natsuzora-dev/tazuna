@@ -55,20 +55,20 @@ def deadAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofRuns
 notViolated. -/
 def breakAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofBreaks.map .run ++ firing
 
-theorem lineAssumes_shown {v : ServiceV} {firing : List Assumed} {unproved : List Target} {g : Target}
+theorem lineAssumes_shown {v : ServiceV} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
     {s : State v} {xs : List (Input v)} (h : ∀ a ∈ lineAssumes firing unproved g, a.Holds s xs) :
     Step.ShownRun [] s xs := by
   have hm : Assumed.run .idsShownBeforeUse ∈ lineAssumes firing unproved g := by
     unfold lineAssumes; split <;> simp [Step.Assumption.ofSteps]
   exact h _ hm
 
-theorem lineAssumes_valid {v : ServiceV} {firing : List Assumed} {unproved : List Target} {g : Target}
+theorem lineAssumes_valid {v : ServiceV} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
     {s : State v} {xs : List (Input v)} (h : ∀ a ∈ lineAssumes firing unproved g, a.Holds s xs) :
     Step.ValidRun s xs :=
   (lineAssumes_shown h).valid
 
 /-- A run whose steps keep the unreachable line's assumptions is valid up to its last step, which faults nowhere. -/
-theorem deadAssumes_run {v : ServiceV} {firing : List Assumed} {is : List (Input v)} {x : Input v}
+theorem deadAssumes_run {v : ServiceV} [Runnable v] {firing : List Assumed} {is : List (Input v)} {x : Input v}
     (h : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init v) (is ++ [x])) :
     Step.ValidRun (Step.State.init v) is ∧
       ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by

@@ -589,64 +589,16 @@ structure AccOk (i : Nat) (okV : Nat → Prop) (b : Bool) (a : Acc v) : Prop whe
 theorem accOk_start (b : Bool) (s : State v) : AccOk i okV b ({ state := s } : Acc v) :=
   ⟨fun _ h => (by cases h), fun _ h => (by cases h), fun _ => .inl rfl⟩
 
-theorem start_events (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
-    a'.events = a.events := by
-  induction effs generalizing a with
-  | nil => simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; rw [h]
-  | cons x effs ih =>
-    obtain ⟨snd, eff⟩ := x
-    simp only [start, List.foldlM_cons, bind, Except.bind] at h
-    split at h
-    · cases h
-    · rename_i a1 h1
-      rw [ih a1 h]
-      revert h1
-      cases eff with
-      | request r =>
-        simp only
-        split
-        · intro h1; cases h1
-        · intro h1; cases h1; rfl
-      | own => intro h1; cases h1; rfl
-
-theorem start_ok {b : Bool} (a : Acc v) (effs : List (Requester × EffectV v.event)) (ha : AccOk i okV b a)
-    (he : ∀ x ∈ effs, EffectOk i okV x.2) (hb : b = true → a.events ≠ []) {a' : Acc v} (h : start a effs = .ok a') :
-    AccOk i okV b a' := by
-  have hev := start_events a effs h
-  induction effs generalizing a with
-  | nil => simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; exact h ▸ ha
-  | cons x effs ih =>
-    obtain ⟨snd, eff⟩ := x
-    simp only [start, List.foldlM_cons, bind, Except.bind] at h
-    split at h
-    · cases h
-    · rename_i a1 h1
-      have h1e : a1.events = a.events := by
-        revert h1
-        cases eff with
-        | request r =>
-          simp only
-          split
-          · intro h1; cases h1
-          · intro h1; cases h1; rfl
-        | own => intro h1; cases h1; rfl
-      refine ih a1 ?_ (fun y hy => he y (by simp [hy])) (fun hb' => h1e ▸ hb hb') h (by rw [hev, h1e])
-      have hx : EffectOk i okV eff := he (snd, eff) (by simp)
-      revert h1
-      cases eff with
-      | request r =>
-        simp only
-        split
-        · intro h1; cases h1
-        · intro h1
-          cases h1
-          exact ⟨ha.events, ha.own, fun hb' => .inr (hb hb')⟩
-      | own =>
-        intro h1; cases h1
-        refine ⟨ha.events, fun o ho => ?_, ha.out⟩
-        rcases List.mem_append.1 ho with ho | ho
-        · exact ha.own o ho
-        · simp only [List.mem_singleton] at ho; subst ho; exact hx
+theorem start_ok {b : Bool} : (a : Acc v) → (effs : List (Requester × EffectV v.event)) → (hok : ∀ x ∈ effs, EffOk v x.2) →
+    AccOk i okV b a → (∀ x ∈ effs, EffectOk i okV x.2) → (b = true → a.events ≠ []) → AccOk i okV b (start a effs hok)
+  | _, [], _, ha, _, _ => ha
+  | a, (_, .request _) :: effs, _, ha, he, hb =>
+    start_ok (a.request _ _ _) effs _ ⟨ha.events, ha.own, fun hb' => .inr (hb hb')⟩
+      (fun y hy => he y (List.mem_cons_of_mem _ hy)) hb
+  | a, (snd, .own o) :: effs, _, ha, he, hb =>
+    start_ok { a with own := a.own ++ [o] } effs _ ⟨ha.events, fun o' ho => (List.mem_append.1 ho).elim (ha.own o')
+        fun h => List.mem_singleton.1 h ▸ he (snd, .own o) List.mem_cons_self, ha.out⟩
+      (fun y hy => he y (List.mem_cons_of_mem _ hy)) hb
 
 section
 variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
@@ -696,23 +648,18 @@ theorem react_ok (s : State v) (ev : v.event.den0)
     obtain ⟨y, hy, eff, heff, rfl⟩ := h
     exact reaction_ok hi hq hc hy ev hev records s.now eff heff
 
-theorem applyEvents_ok {b : Bool} (evs : List v.event.den0)
-    (hevs : ∀ ev ∈ evs, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) :
-    (a : Acc v) → AccOk i okV b a → {a' : Acc v} → applyEvents a evs = .ok a' → AccOk i okV b a' := by
-  induction evs with
-  | nil => intro a ha a' h; simp only [applyEvents, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; exact h ▸ ha
-  | cons ev evs ih =>
-    intro a ha a' h
-    simp only [applyEvents, List.foldlM_cons, bind, Except.bind] at h
-    split at h
-    · cases h
-    · rename_i a1 h1
-      refine ih (fun y hy => hevs y (by simp [hy])) a1 ?_ h
-      refine start_ok _ _ ?_ (react_ok hi hq hc a.state ev (hevs ev (by simp))) (fun _ => by simp) h1
-      refine ⟨fun e he => ?_, ha.own, fun _ => .inr (by simp)⟩
-      rcases List.mem_append.1 he with he | he
-      · exact ha.events e he
-      · simp only [List.mem_singleton] at he; subst he; exact hevs _ (by simp)
+theorem applyEvents_ok [Runnable v] {b : Bool} : (evs : List v.event.den0) →
+    (∀ ev ∈ evs, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) →
+    (a : Acc v) → AccOk i okV b a → AccOk i okV b (applyEvents a evs)
+  | [], _, _, ha => ha
+  | ev :: evs, hevs, a, ha => by
+    rw [applyEvents_cons]
+    refine applyEvents_ok evs (fun y hy => hevs y (by simp [hy])) _ ?_
+    refine start_ok _ _ _ ?_ (react_ok hi hq hc a.state ev (hevs ev (by simp))) (fun _ => by simp [Acc.applied])
+    refine ⟨fun e he => ?_, ha.own, fun _ => .inr (by simp [Acc.applied])⟩
+    rcases List.mem_append.1 he with he | he
+    · exact ha.events e he
+    · simp only [List.mem_singleton] at he; subst he; exact hevs _ (by simp)
 
 omit hi hq hc in
 theorem result_events {ps : List Ty} {e j : Ty} (f : Fun (.fn ps (.result (.list e) j)))
@@ -732,7 +679,7 @@ theorem result_events {ps : List Ty} {e j : Ty} (f : Fun (.fn ps (.result (.list
   erw [Ty.up_list e hl he] at this
   exact this _ (List.mem_map_of_mem hev)
 
-theorem execCommand_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : CommandV v.records v.event v.caller)
+theorem execCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : CommandV v.records v.event v.caller)
     (hx : x ∈ v.commands) (hd : ∀ k ∈ x.decide.evs i, okV k) (caller : (Ty.origin v.caller).den0)
     (input : x.input.den0) {r : Ran v x.rejection} (h : execCommand a x caller input = .ok r) (a' : Acc v)
     (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : AccOk i okV b a' := by
@@ -747,20 +694,16 @@ theorem execCommand_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : Comman
   · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h
   · split at h
     · rename_i evs hdec
-      simp only [bind, Except.bind] at h
       split at h
       · cases h
-      · rename_i a2 h2
-        split at h
-        · cases h
-        · cases h
-          rcases ha' with h | ⟨_, h⟩ <;> cases h
-          refine applyEvents_ok hi hq hc evs (result_events x.decide hps _ (hf _ (oks_free _ (by
-            simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
-            hdec) _ ha1 h2
+      · cases h
+        rcases ha' with h | ⟨_, h⟩ <;> cases h
+        refine applyEvents_ok hi hq hc evs (result_events x.decide hps _ (hf _ (oks_free _ (by
+          simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
+          hdec) _ ha1
     · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact ha1
 
-theorem runCommand_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : CommandV v.records v.event v.caller)
+theorem runCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : CommandV v.records v.event v.caller)
     (hx : x ∈ v.commands) (hd : ∀ k ∈ x.decide.evs i, okV k) (caller : (Ty.origin v.caller).den0)
     (input : x.input.den0) (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
     (hoa : ∀ y, ∀ z ∈ Ty.listItems (onAnswer.eval y), Ok i okV v.event z) {a' : Acc v}
@@ -774,10 +717,10 @@ theorem runCommand_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : Command
     have hi1 := execCommand_ok hi hq hc a ha x hx hd caller input hr
     split at h
     · cases h
-    · exact applyEvents_ok hi hq hc _ (fn_events onAnswer hps _ (hoa _)) _ (hi1 _ (.inl rfl)) h
-    · exact applyEvents_ok hi hq hc _ (fn_events onAnswer hps _ (hoa _)) _ (hi1 _ (.inr ⟨_, rfl⟩)) h
+    · cases h; exact applyEvents_ok hi hq hc _ (fn_events onAnswer hps _ (hoa _)) _ (hi1 _ (.inl rfl))
+    · cases h; exact applyEvents_ok hi hq hc _ (fn_events onAnswer hps _ (hoa _)) _ (hi1 _ (.inr ⟨_, rfl⟩))
 
-theorem runQuery_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : QueryV v.records v.caller)
+theorem runQuery_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : QueryV v.records v.caller)
     (caller : (Ty.origin v.caller).den0) (input : x.input.den0) (onAnswer : Fun (Ty.fn [x.output] (.list v.event)))
     (hoa : ∀ y, ∀ z ∈ Ty.listItems (onAnswer.eval y), Ok i okV v.event z) {a' : Acc v}
     (h : runQuery a x caller input onAnswer = .ok a') : AccOk i okV b a' := by
@@ -786,12 +729,13 @@ theorem runQuery_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : QueryV v.
   simp only [runQuery] at h
   split at h
   · cases h
-  · refine applyEvents_ok hi hq hc _ (fn_events onAnswer hps _ (hoa _)) _ ?_ h
+  · cases h
+    refine applyEvents_ok hi hq hc _ (fn_events onAnswer hps _ (hoa _)) _ ?_
     exact ⟨ha.events, ha.own, ha.out⟩
 
 end
 
-theorem runCommand_notOwn (a : Acc v) (x : CommandV v.records v.event v.caller) (hx : v.ownRuns x = false)
+theorem runCommand_notOwn [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (hx : v.ownRuns x = false)
     (input : x.input.den0) (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) {a' : Acc v}
     (h : runCommand a x own input onAnswer = .ok a') : False := by
   simp only [runCommand, execCommand, admit, bind, Except.bind] at h
@@ -803,7 +747,7 @@ section
 variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
 include hi hq hc
 
-theorem runOwn_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffectV v.event)
+theorem runOwn_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffectV v.event)
     (he : EffectOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn a eff = .ok a') : AccOk i okV b a' := by
   replace h := runOwn_cases h
   rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
@@ -816,7 +760,7 @@ theorem runOwn_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffect
       exact .inr ⟨x, ⟨hmem, hown⟩, hk⟩
   · exact runQuery_ok hi hq hc a ha x _ _ _ (he (hq.queries x hmem)) h
 
-theorem finish_ok {b : Bool} (s0 : State v) (x : Except Fault (Acc v)) (hx : ∀ a, x = .ok a → AccOk i okV b a) :
+theorem finish_ok [Runnable v] {b : Bool} (s0 : State v) (x : Acc v) (hx : AccOk i okV b x) :
     (∀ ev ∈ (finish s0 x).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
       (b = true → (finish s0 x).out = [] ∨ (finish s0 x).events ≠ []) := by
   unfold finish ended
@@ -825,13 +769,10 @@ theorem finish_ok {b : Bool} (s0 : State v) (x : Except Fault (Acc v)) (hx : ∀
   · rename_i a ha
     split
     · exact ⟨fun _ h => (by cases h), fun _ => .inl rfl⟩
-    · cases x with
-      | error e => cases ha
-      | ok a0 =>
-        have h := settle_keeps (AccOk i okV b) (fun a eff rest hown ha a1 h1 =>
-          runOwn_ok hi hq hc { a with own := rest } ⟨ha.events, fun o ho => ha.own o (by rw [hown]; exact List.mem_cons_of_mem _ ho),
-            ha.out⟩ eff (ha.own eff (by rw [hown]; exact List.mem_cons_self)) h1) _ a0 (hx a0 rfl) _ ha
-        exact ⟨h.events, h.out⟩
+    · have h := settle_keeps (AccOk i okV b) (fun a eff rest hown ha a1 h1 =>
+        runOwn_ok hi hq hc { a with own := rest } ⟨ha.events, fun o ho => ha.own o (by rw [hown]; exact List.mem_cons_of_mem _ ho),
+          ha.out⟩ eff (ha.own eff (by rw [hown]; exact List.mem_cons_self)) h1) _ x hx _ ha
+      exact ⟨h.events, h.out⟩
 
 theorem fire_ok (s : State v) (t : Option (TimerRef v)) {r : State v × List (Requester × EffectV v.event)} :
     fire s t = some r → ∀ x ∈ r.2, EffectOk i okV x.2 := fun h x hx => by
@@ -853,11 +794,11 @@ def _root_.Tazuna.Ir.Input.isClock : Input v → Bool
   | .clock _ _ => true
   | _ => false
 
-theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) {P : List AnySite}
+theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) {P : List AnySite}
     (s : State v) (hs : PendingInv P s) (x : Input v) (hx : EntryOk P i okV x) :
     (∀ ev ∈ (step v s x).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
       (x.isClock = false → (step v s x).out = [] ∨ (step v s x).events ≠ []) := by
-  have fin : ∀ (s0 : State v) (y : Except Fault (Acc v)), (∀ a, y = .ok a → AccOk i okV true a) →
+  have fin : ∀ (s0 : State v) (y : Acc v), AccOk i okV true y →
       (∀ ev ∈ (finish s0 y).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
         (x.isClock = false → (finish s0 y).out = [] ∨ (finish s0 y).events ≠ []) := fun s0 y hy =>
     let h := finish_ok hi hq hc s0 y hy
@@ -867,19 +808,17 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
   cases x with
   | command k caller input =>
     have hmem : v.commands.get k ∈ v.commands := List.get_mem _ _
-    obtain ⟨a, rfl, ha⟩ := hca
     rcases hx with hx | hx
     · have hno : (v.commands.get k).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) =
           false := Bool.eq_false_iff.2 fun h => absurd (hasOutside_of_any h) (by rw [hx]; nofun)
-      simp only [execCommand, admit, hno] at ha
-      cases ha
-    · exact fin _ _ fun a' h => by
-        cases h; exact execCommand_ok hi hq hc _ (accOk_start true s) _ hmem hx _ _ ha _ (.inl rfl)
+      simp only [Starts, execCommand, admit, hno] at hca
+      cases hca
+    · exact fin _ _ (execCommand_ok hi hq hc _ (accOk_start true s) _ hmem hx _ _ hca _ (.inl rfl))
   | query => exact hca.elim
   | answer to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨p, h, hp, -, rfl⟩ := hca
-    refine fin _ _ fun a ha => ?_
+    refine fin _ _ ?_
     have hpm := List.mem_of_find?_eq_some hp
     have hsite := mem_sitesOf_self (hs.reach p hpm).1
     subst h
@@ -889,10 +828,10 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
       have := p.request.onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     have hf := p.request.onAnswer.ok_eval (okV := okV) hi hev (oks_free _ hΓ _)
     exact applyEvents_ok hi hq hc _ (fn_events _ hps _ (hf _ (oks_free _ (by
-      simp only [Ty.mentionsL, ht]; rfl) _))) _ (accOk_start true _) ha
+      simp only [Ty.mentionsL, ht]; rfl) _))) _ (accOk_start true _)
   | event k value =>
     obtain rfl := hca
-    refine fin _ _ fun a ha => applyEvents_ok hi hq hc _ ?_ _ (accOk_start true _) ha
+    refine fin _ _ (applyEvents_ok hi hq hc _ ?_ _ (accOk_start true _))
     intro ev hev he
     simp only [List.mem_singleton] at hev
     subst hev
@@ -904,8 +843,8 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
     exact Closure.ok_eval hi _ hx (oks_free _ hΓ _) _ (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
   | clock time t =>
     obtain ⟨s', effs, -, hr, rfl⟩ := hca
-    exact ⟨(finish_ok hi hq hc (b := false) _ _ (fun a ha =>
-      start_ok _ effs (accOk_start false s') (fire_ok hi hq hc _ _ hr) (fun h => by cases h) ha)).1, fun h' => by cases h'⟩
+    exact ⟨(finish_ok hi hq hc (b := false) _ _
+      (start_ok _ effs _ (accOk_start false s') (fire_ok hi hq hc _ _ hr) (fun h => by cases h))).1, fun h' => by cases h'⟩
 
 end Step
 
@@ -1374,21 +1313,16 @@ theorem react_live (s : State v) (ev : v.event.den0)
         (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))
     exact hr eff heff
 
-theorem applyEvents_live (evs : List v.event.den0)
-    (hevs : ∀ ev ∈ evs, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) :
-    (a : Acc v) → QueueOk P' a → {a' : Acc v} → applyEvents a evs = .ok a' → QueueOk P' a' := by
-  induction evs with
-  | nil => intro a ha a' h; simp only [applyEvents, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; exact h ▸ ha
-  | cons ev evs ih =>
-    intro a ha a' h
-    simp only [applyEvents, List.foldlM_cons, bind, Except.bind] at h
-    split at h
-    · cases h
-    · rename_i a1 h1
-      exact ih (fun y hy => hevs y (by simp [hy])) a1
-        (start_queue _ _ h1 ha (react_live hi hq hc hv hok hP' a.state ev (hevs ev (by simp)))) h
+theorem applyEvents_live [Runnable v] : (evs : List v.event.den0) →
+    (∀ ev ∈ evs, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) →
+    (a : Acc v) → QueueOk P' a → QueueOk P' (applyEvents a evs)
+  | [], _, _, ha => ha
+  | ev :: evs, hevs, a, ha => by
+    rw [applyEvents_cons]
+    exact applyEvents_live evs (fun y hy => hevs y (by simp [hy])) _
+      (start_queue _ _ _ ha (react_live hi hq hc hv hok hP' a.state ev (hevs ev (by simp))))
 
-theorem execCommand_live (a : Acc v) (hqa : QueueOk P' a)
+theorem execCommand_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (hd : ∀ k ∈ x.decide.evs i, okV k)
     (caller : (Ty.origin v.caller).den0) (input : x.input.den0) {r : Ran v x.rejection}
     (h : execCommand a x caller input = .ok r) (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
@@ -1402,20 +1336,16 @@ theorem execCommand_live (a : Acc v) (hqa : QueueOk P' a)
   · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h
   · split at h
     · rename_i evs hdec
-      simp only [bind, Except.bind] at h
       split at h
       · cases h
-      · rename_i a2 h2
-        split at h
-        · cases h
-        · cases h
-          rcases ha' with h | ⟨_, h⟩ <;> cases h
-          exact applyEvents_live hi hq hc hv hok hP' evs (result_events x.decide hps _ (hf _ (oks_free _ (by
-            simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
-            hdec) { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa h2
+      · cases h
+        rcases ha' with h | ⟨_, h⟩ <;> cases h
+        exact applyEvents_live hi hq hc hv hok hP' evs (result_events x.decide hps _ (hf _ (oks_free _ (by
+          simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
+          hdec) { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa
     · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact hqa
 
-theorem runOwn_live (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
+theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
     (he : EffectOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn a eff = .ok a') : QueueOk P' a' := by
   replace h := runOwn_cases h
   rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
@@ -1435,20 +1365,21 @@ theorem runOwn_live (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
         have hl := execCommand_live hi hq hc hv hok hP' a hqa x hmem hd _ _ hr
         split at h
         · cases h
-        · exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he hrej _)) _ (hl _ (.inl rfl)) h
-        · exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he hrej _)) _
-            (hl _ (.inr ⟨_, rfl⟩)) h
+        · cases h; exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he hrej _)) _ (hl _ (.inl rfl))
+        · cases h
+          exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he hrej _)) _ (hl _ (.inr ⟨_, rfl⟩))
   · have hps : (Ty.tuple [x.output]).isData = true := by
       have := onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     simp only [runQuery] at h
     split at h
     · cases h
-    · exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he (hq.queries x hmem) _))
-        { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa h
+    · cases h
+      exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he (hq.queries x hmem) _))
+        { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa
 
 def LiveOk (i : Nat) (okV : Nat → Prop) (P' : List AnySite) (a : Acc v) : Prop := AccOk i okV false a ∧ QueueOk P' a
 
-theorem liveOk_runOwn (a : Acc v) (ha : LiveOk i okV P' a) (eff : OwnEffectV v.event)
+theorem liveOk_runOwn [Runnable v] (a : Acc v) (ha : LiveOk i okV P' a) (eff : OwnEffectV v.event)
     (he : EffectOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn a eff = .ok a') : LiveOk i okV P' a' :=
   ⟨runOwn_ok hi hq hc a ha.1 eff he h, runOwn_live hi hq hc hv hok hP' a ha.2 eff he h⟩
 

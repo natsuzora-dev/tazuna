@@ -191,7 +191,7 @@ theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
       refine ((events_exact hE.events).append (news_exact hn hw)).congr fun i => ?_
       simp [Result.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
-theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
+theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput L v (shapes v) n} {o : StepOut L v (shapes v) inp.stepKind} {x : Input v} {s : State v}
     (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L (shapes v) s x (step v s x))
     (hnf : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) :

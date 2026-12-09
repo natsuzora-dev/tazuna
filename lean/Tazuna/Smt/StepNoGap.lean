@@ -1232,6 +1232,10 @@ theorem rootFuns_named : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.uses handlesC, h.Na
   · exact c.handles h (hs.2.1 h hh).1
   · exact c.handles h (hs.2.2.2 h (Defs.uses_sub handlesC _ i.2 h hh)).1
 
+/-- A service of a checked spec is `Runnable`: a step runs on it. -/
+theorem _root_.Tazuna.Ir.CheckedSpec.runnable : Runnable v :=
+  runnable_of_checked (c.checked v hv) hv (rootFuns_named hv)
+
 theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) {Γ : List Ty} {t : Ty}
     {site : DataSite Γ t} (hm : site.any ∈ c.P) (hsite : site.site = key.answer.site) :
     ∃ r ∈ rootFuns v, site.any ∈ r.2.uses sitesC := by

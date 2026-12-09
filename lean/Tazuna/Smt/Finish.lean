@@ -140,15 +140,15 @@ def Finished (M : Model) (L : Layout)
     | b :: bs => r = ⟨s0, .halted (.fault (.invariant (b :: bs))), [], []⟩
     | [] => ∃ e, Ended M L shs fo a r e
 
-def finishFits (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)) (r : Except Fault (Step.Acc v)) :
+def finishFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)) (a1 : Step.Acc v) :
     Prop :=
-  ∀ a1, r = .ok a1 → settleFits S v.cascadeNat 0 a1 ∧
+  settleFits S v.cascadeNat 0 a1 ∧
     ∀ a2, Step.settleFrom v.cascadeNat 0 a1 = .ok a2 →
       a2.state.pending.length ≤ S (pendingTable shs) ∧ RuleV.appFits S v.invariants a2.state.records ∧
       instChecksFit S a2.state.records a2.state.now a2.state.machines ∧ instFitsAt S v.machines a2.state.records ∧
       w.state a2.state = true
 
-theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
+theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     {inv : RulesCode L v.records} {ci0 : Term .bool} (hinvc : RuleV.codes L v.invariants = .ok (inv, ci0))
@@ -157,11 +157,11 @@ theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     (s0 : State v) (a : Step.Acc v) (hown : a.own = [])
     {now : Term .int} {fresh : Term .int} {pending : Term (L.sort (pendingTable shs))} (hnow : now.denote M = .int a.state.now)
     (hpend : PendingRel L shs (pending.denote M) a.state.pending)
-    {o : EventsOut L v shs} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L shs a o fresh 0 r)
-    (hr : ∀ a1, r = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1)
+    {o : EventsOut L v shs} {r : Step.Acc v} (hdone : AccRel M L shs a o fresh 0 (.ok r))
+    (hr : Step.PendingInv P r.state ∧ Step.QueueOk P r)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') (hrJ : ∀ a1, r = .ok a1 → J a1)
+    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') (hrJ : J r)
     {fo : FinishOut L v shs} {c : Term .bool}
     (henc : encodeFinish L P live v shs senv apply inv now fresh pending o = .ok ⟨fo, c⟩)
     (hcx : SitesFit L P v) :
@@ -170,7 +170,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
   obtain ⟨recs1, ms1, fr1, evs1, effs1, os1, hr1, e1, e2, e3, e4, e5, e6, e7, e8⟩ := hdone
   obtain ⟨ps1, hps1⟩ := newsRel_writes e5
   have hl1 := forall2_zipIdx_length _ _ hps1
-  have hra := hr1 ps1 hps1
+  have hra := Except.ok.inj (hr1 ps1 hps1)
   obtain ⟨⟨so, cs⟩, hset, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨pT, cp⟩, hpe, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rules, ci⟩, hi, henc⟩ := bind_ok.1 henc
@@ -190,8 +190,9 @@ theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
                          (Step.lines_lt (Step.writes_lt_length hps1)),
                        own := a.own ++ os1 } : Step.Acc v) = a1
     intro hra
-    obtain ⟨hinv1, hq1⟩ := hr _ hra
-    have hJ1 := hrJ _ hra
+    rw [hra] at hr hrJ ⊢
+    obtain ⟨hinv1, hq1⟩ := hr
+    have hJ1 := hrJ
     have hS1 : OwnRel M L o.owns a1.own 0 := by rw [← hA]; simpa [hown] using e7
     have hn1 : o.nextId.denote M = .int (Int.ofNat a1.state.nextId) := by rw [← hA, e4, ← hl1]; rfl
     have hq1' : o.queued.denote M = .int ((a1.own.length : Nat) : Int) := by rw [← hA]; simpa [hown] using e6
@@ -201,14 +202,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     have hnow1 : now.denote M = .int a1.state.now := by rw [← hA]; exact hnow
     obtain ⟨es, hrel⟩ := settle_encode chk hshs hshp happ hca senv J hJl hJr
       v.cascadeNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 hS1 hnow1 rfl e1' e2' e3' hn1 hq1' hset hcx
-    have hfits : finishFits L.count L.written shs r ↔ settleFits L.count v.cascadeNat 0 a1 ∧
-        ∀ a2, Step.settleFrom v.cascadeNat 0 a1 = .ok a2 →
-          a2.state.pending.length ≤ L.count (pendingTable shs) ∧ RuleV.appFits L.count v.invariants a2.state.records ∧
-          instChecksFit L.count a2.state.records a2.state.now a2.state.machines ∧
-          instFitsAt L.count v.machines a2.state.records ∧ L.written.state a2.state = true := by
-      rw [hra]
-      exact ⟨fun h => h _ rfl, fun h a1 e => by cases e; exact h⟩
-    rw [hfits, holds_andT]
+    rw [finishFits, holds_andT]
     have key : ∀ hcs : Holds M cs, (Holds M (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf
         (boundsT L so.terms.done.records so.terms.done.tables)))))) ↔
         ∀ a2, Step.settleFrom v.cascadeNat 0 a1 = .ok a2 →
@@ -256,8 +250,9 @@ theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     · rintro ⟨hsf, hrest⟩
       have hcs := es.2 hsf
       exact ⟨hcs, (key hcs).2 hrest⟩
-  · obtain ⟨hinv1, hq1⟩ := hr _ hra
-    have hJ1 := hrJ _ hra
+  · rw [hra] at hr hrJ
+    obtain ⟨hinv1, hq1⟩ := hr
+    have hJ1 := hrJ
     obtain ⟨hcs, hrest⟩ := (holds_andT _ _).1 hc
     have hinvR := RuleV.codes_rel hinvc hci0
     obtain ⟨hF, hm⟩ := (settle_encode chk hshs hshp happ hca senv J hJl hJr
@@ -266,9 +261,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     unfold Finished
     refine ⟨hF, ?_⟩
     unfold Step.finish Step.ended
-    rw [hra]
-    simp only [bind, Except.bind]
-    rw [Step.settle_eq_from]
+    rw [hra, Step.settle_eq_from]
     revert hm
     cases hfo : so.fault? M with
     | some f =>
@@ -329,11 +322,10 @@ theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
         · simp [EndVals.result, hl1, hl2]
         · rw [f4]; simp [hl1, hl2, Nat.add_assoc]
 
-theorem applyEvents_ok {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) (a : Step.Acc v) (hown : a.own = [])
-    (hinv : Step.PendingInv P a.state) (evs : List v.event.den0) :
-    ∀ a1, Step.applyEvents a evs = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1 := fun _ h =>
-  ⟨Step.applyEvents_inv hP hv evs a hinv h,
-    Step.applyEvents_queue hP hv evs a h hinv (by simp [Step.QueueOk, hown])⟩
+theorem applyEvents_ok [Runnable v] {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) (a : Step.Acc v)
+    (hown : a.own = []) (hinv : Step.PendingInv P a.state) (evs : List v.event.den0) :
+    Step.PendingInv P (Step.applyEvents a evs).state ∧ Step.QueueOk P (Step.applyEvents a evs) :=
+  ⟨Step.applyEvents_inv hP hv evs a hinv, Step.applyEvents_queue hP hv evs a hinv (by simp [Step.QueueOk, hown])⟩
 
 end
 

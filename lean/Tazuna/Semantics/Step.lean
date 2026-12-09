@@ -120,7 +120,6 @@ deriving DecidableEq, Hashable
 inductive Unaccepted where
   | inadmissible (why : Inadmissible)
   | unlisted
-  | undeclared
 deriving DecidableEq, Hashable
 
 inductive Fault where
@@ -131,9 +130,7 @@ inductive Fault where
   | ensures (command : String) (rules : List String)
   /-- The step took more internal steps than `cascade`. -/
   | cascadeLimit
-  /-- An own effect asked for what its target does not accept. check rules out a target no one declares, and an
-  unlisted `Own` wherever it can pin down which request a send names; a send it cannot pin down (a handle passed as a
-  value, or a function that makes more than one) can still run without `Own` listed, and faults here. -/
+  /-- An own effect asked for what its target does not accept. -/
   | invalidEffect (name : String) (why : Unaccepted)
 deriving DecidableEq, Hashable
 
@@ -162,7 +159,6 @@ def Halt.summary : Halt → String
   | .fault .cascadeLimit => "fault cascadeLimit"
   | .fault (.invalidEffect n (.inadmissible w)) => s!"fault invalidEffect {n} {w.summary}"
   | .fault (.invalidEffect n .unlisted) => s!"fault invalidEffect {n} unlisted"
-  | .fault (.invalidEffect n .undeclared) => s!"fault invalidEffect {n} undeclared"
 
 inductive Outcome where
   | accepted
@@ -272,13 +268,6 @@ def invariants (s : State v) : List InvariantRule :=
       (insts.1.flatMap fun i => broken (rulesAt m.invariants (.inl (s.records, i.key, i.state, s.now, ())))).map
         (InvariantRule.mk (some m.name))
 
-structure Acc (v : ServiceV) where
-  state : State v
-  events : List v.event.den0 := []
-  out : Bag OutLine := []
-  out_lt : ∀ o ∈ out, o.id < state.nextId := by simp
-  own : List (OwnEffectV v.event) := []
-
 def requestDeclaredBy (name : String) (input output : Ty) (rejection : Option Ty) (xd : String × ExternalDeclaredV) :
     Bool :=
   xd.2.key.same ⟨if rejection.isSome then .externalCommand else .externalQuery, name, [input, output] ++ rejection.toList⟩
@@ -311,149 +300,6 @@ theorem nodup_of_append {α : Type} {f : α → Nat} {l l' : List α} {m : Nat} 
   simp only [List.mem_map]
   rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ e
   exact absurd (hlt x hx) (by rw [e]; exact Nat.not_lt.2 (hge y hy))
-
-def start (a : Acc v) (effs : List (Requester × EffectV v.event)) : Except Fault (Acc v) :=
-  effs.foldlM (fun a (snd, eff) => match eff with
-    | .request r => match r.ownerIn v.declared with
-      | none => .error (.invalidEffect r.name .undeclared)
-      | some x =>
-        .ok { a with state := { a.state with pending := a.state.pending ++ [⟨a.state.nextId, snd, x, r⟩],
-                                             nextId := a.state.nextId + 1,
-                                             pending_lt := lt_succ_of_append a.state.pending_lt rfl,
-                                             pending_nodup := nodup_of_append a.state.pending_nodup a.state.pending_lt
-                                               (by simp) (by simp) },
-                     out := a.out ++ [⟨a.state.nextId, x, r.name, ⟨r.input, r.value⟩⟩],
-                     out_lt := lt_succ_of_append a.out_lt rfl }
-    | .own o => .ok { a with own := a.own ++ [o] }) a
-
-def applyEvents (a : Acc v) (events : List v.event.den0) : Except Fault (Acc v) :=
-  events.foldlM (fun a ev =>
-    let r := react a.state ev
-    start { a with state := r.1, events := a.events ++ [ev] } r.2) a
-
-def outside {c : Ty} (x : c.den0) : (Ty.origin c).den0 := .inl (x, ())
-
-def own {c : Ty} : (Ty.origin c).den0 := .inr (.inl ())
-
-def ctx {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (input : i.den0) :
-    (Ty.commandContext r c i).den0 :=
-  .inl (records, caller, input, s.now, s.fresh, ())
-
-def queryContext {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (input : i.den0) :
-    (Ty.queryContext r c i).den0 :=
-  .inl (records, caller, input, s.now, ())
-
-def admit {i : Ty} (callers : List (Ty.origin v.caller).den0) (accepts : List (RuleV i))
-    (caller : (Ty.origin v.caller).den0) (input : i.den0) : Option Inadmissible :=
-  if callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) then
-    match broken (rulesAt accepts input) with
-    | [] => none
-    | r :: rs => some (.rules (r :: rs))
-  else some .callers
-
-/-- What a command's `ensures` rules see: its context and the records after its events. -/
-def afterCtx {r i c : Ty} (cx : (Ty.commandContext r c i).den0) (records : r.den0) : (Ty.after r c i).den0 :=
-  .inl (cx, records, ())
-
-def okNil {j : Ty} : (Ty.result Ty.nil j).den0 := .inl (.inl (), ())
-
-inductive Ran (v : ServiceV) (j : Ty) where
-  | invalid (why : Inadmissible)
-  | rejected (a : Acc v) (rejection : j.den0)
-  | accepted (a : Acc v)
-
-def execCommand (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
-    (input : x.input.den0) :
-    Except Fault (Ran v x.rejection) :=
-  match admit x.callers x.accepts caller input with
-  | some w => .ok (.invalid w)
-  | none =>
-    let cx := ctx a.state a.state.records caller input
-    let a := { a with state := { a.state with fresh := a.state.fresh + 1 } }
-    match x.decide.fn (cx, ()) with
-    | .inl (events, ()) => do
-      let a ← applyEvents a events
-      match broken (rulesAt x.ensures (afterCtx cx a.state.records)) with
-      | n :: ns => .error (.ensures x.name (n :: ns))
-      | [] => .ok (.accepted a)
-    | .inr (.inl (j, ())) => .ok (.rejected a j)
-
-def execQuery (s : State v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0) :
-    Except Inadmissible x.output.den0 :=
-  match admit x.callers x.accepts caller input with
-  | some w => .error w
-  | none => .ok (x.resolve.fn (queryContext s s.records caller input, ()))
-
-def runCommand (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
-    (input : x.input.den0)
-    (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Except Fault (Acc v) := do
-  match ← execCommand a x caller input with
-  | .invalid w => .error (.invalidEffect x.name (.inadmissible w))
-  | .accepted a => applyEvents a (onAnswer.fn (okNil, ()))
-  | .rejected a j => applyEvents a (onAnswer.fn (.inr (.inl (j, ())), ()))
-
-def runQuery (a : Acc v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
-    (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) : Except Fault (Acc v) :=
-  match execQuery a.state x caller input with
-  | .error w => .error (.invalidEffect x.name (.inadmissible w))
-  | .ok o => applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } (onAnswer.fn (o, ()))
-
-def ownCommand (name : String) (i j : Ty) :
-    Option ((x : CommandV v.records v.event v.caller) ×' (x ∈ v.commands ∧ i = x.input ∧ j = x.rejection)) :=
-  v.commands.attach.findSome? fun ⟨x, hx⟩ => if x.name == name then
-    match Ty.same i x.input, Ty.same j x.rejection with
-    | some ⟨hi⟩, some ⟨hj⟩ => some ⟨x, hx, hi, hj⟩
-    | _, _ => none
-  else none
-
-def ownQuery (name : String) (i o : Ty) :
-    Option ((x : QueryV v.records v.caller) ×' (x ∈ v.queries ∧ i = x.input ∧ o = x.output)) :=
-  v.queries.attach.findSome? fun ⟨x, hx⟩ => if x.name == name then
-    match Ty.same i x.input, Ty.same o x.output with
-    | some ⟨hi⟩, some ⟨ho⟩ => some ⟨x, hx, hi, ho⟩
-    | _, _ => none
-  else none
-
-def runOwn (a : Acc v) : OwnEffectV v.event → Except Fault (Acc v)
-  | .command name c i j value onAnswer =>
-    match Ty.same c v.caller, ownCommand (v := v) name i j with
-    | some _, some ⟨x, _, hi, hj⟩ => runCommand a x own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
-    | _, _ => .error (.invalidEffect name .unlisted)
-  | .query name c i o value onAnswer =>
-    match Ty.same c v.caller, ownQuery (v := v) name i o with
-    | some _, some ⟨x, _, hi, ho⟩ => runQuery a x own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
-    | _, _ => .error (.invalidEffect name .unlisted)
-
-/-- Own effects run first in, first out: the queue's head runs first, and an own effect's events start their effects
-behind every one already waiting (`start`). -/
-def settle (fuel : Nat) (a : Acc v) : Except Fault (Acc v) :=
-  match a.own, fuel with
-  | [], _ => .ok a
-  | _ :: _, 0 => .error .cascadeLimit
-  | eff :: rest, f + 1 => runOwn { a with own := rest } eff >>= settle f
-
-theorem settle_keeps (P : Acc v → Prop)
-    (h : ∀ a eff rest, a.own = eff :: rest → P a → ∀ b, runOwn { a with own := rest } eff = .ok b → P b) :
-    (fuel : Nat) → (a : Acc v) → P a → ∀ b, settle fuel a = .ok b → P b
-  | fuel, a, ha, b, hb => by
-    unfold settle at hb
-    split at hb
-    · cases hb; exact ha
-    · cases hb
-    · rename_i e rest f hown
-      simp only [bind, Except.bind] at hb
-      split at hb
-      · cases hb
-      · rename_i a1 h1
-        exact settle_keeps P h f a1 (h a e rest hown ha a1 h1) b hb
-
-def ended (s0 : State v) : Except Fault (Acc v) → Result v
-  | .error f => ⟨s0, .halted (.fault f), [], []⟩
-  | .ok a => match invariants a.state with
-    | b :: bs => ⟨s0, .halted (.fault (.invariant (b :: bs))), [], []⟩
-    | [] => ⟨a.state, .accepted, a.events, a.out⟩
-
-def finish (s0 : State v) (a : Except Fault (Acc v)) : Result v := ended s0 (a >>= settle v.cascadeNat)
 
 def fireKey {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (k : m.key.den0) :
     List (Instance m) → Option (List (Instance m) × List (Requester × EffectV e))
@@ -520,22 +366,205 @@ def fire (s : State v) : Option (TimerRef v) → Option (State v × List (Reques
   | none => some (s, [])
   | some t => (fireAt s.records s.now t.machine t.key s.machines).map fun x => ({ s with machines := x.1 }, x.2)
 
+def ownCommand (name : String) (i j : Ty) :
+    Option ((x : CommandV v.records v.event v.caller) ×' (x ∈ v.commands ∧ i = x.input ∧ j = x.rejection)) :=
+  v.commands.attach.findSome? fun ⟨x, hx⟩ => if x.name == name then
+    match Ty.same i x.input, Ty.same j x.rejection with
+    | some ⟨hi⟩, some ⟨hj⟩ => some ⟨x, hx, hi, hj⟩
+    | _, _ => none
+  else none
+
+def ownQuery (name : String) (i o : Ty) :
+    Option ((x : QueryV v.records v.caller) ×' (x ∈ v.queries ∧ i = x.input ∧ o = x.output)) :=
+  v.queries.attach.findSome? fun ⟨x, hx⟩ => if x.name == name then
+    match Ty.same i x.input, Ty.same o x.output with
+    | some ⟨hi⟩, some ⟨ho⟩ => some ⟨x, hx, hi, ho⟩
+    | _, _ => none
+  else none
+
+/-- An own effect the service runs: a command or query of its own of that name and types, from its caller, and every
+one of that name takes `Own`. -/
+def _root_.Tazuna.Ir.OwnOk (v : ServiceV) : OwnEffectV v.event → Prop
+  | .command n c i j _ _ => (Ty.same c v.caller).isSome ∧ (ownCommand (v := v) n i j).isSome ∧
+      ∀ x ∈ v.commands, x.name = n → ownIn x.callers = true
+  | .query n c i o _ _ => (Ty.same c v.caller).isSome ∧ (ownQuery (v := v) n i o).isSome ∧
+      ∀ x ∈ v.queries, x.name = n → ownIn x.callers = true
+
+/-- An effect the service starts: a request to a handle it declares, or an own effect it runs. -/
+def _root_.Tazuna.Ir.EffOk (v : ServiceV) : EffectV v.event → Prop
+  | .request r => (r.ownerIn v.declared).isSome
+  | .own o => OwnOk v o
+
+/-- Every effect the service's reactions, machines and timers start is one it starts (`EffOk`). Check proves it of a
+service it passes (`runnable_of_checked`), and a step runs only on such a service, so it never meets a request no
+external takes or an own effect the service does not run. -/
+class _root_.Tazuna.Ir.Runnable (v : ServiceV) : Prop where
+  react : ∀ (s : State v) ev, ∀ x ∈ (react s ev).2, EffOk v x.2
+  fire : ∀ (s : State v) t r, fire s t = some r → ∀ x ∈ r.2, EffOk v x.2
+
+structure Acc (v : ServiceV) where
+  state : State v
+  events : List v.event.den0 := []
+  out : Bag OutLine := []
+  out_lt : ∀ o ∈ out, o.id < state.nextId := by simp
+  own : List (OwnEffectV v.event) := []
+
+/-- `a` with the request `r` from `snd` pending to the external `x`, and its line out. -/
+def Acc.request (a : Acc v) (snd : Requester) (x : String) (r : RequestV v.event) : Acc v :=
+  { a with state := { a.state with pending := a.state.pending ++ [⟨a.state.nextId, snd, x, r⟩],
+                                   nextId := a.state.nextId + 1,
+                                   pending_lt := lt_succ_of_append a.state.pending_lt rfl,
+                                   pending_nodup := nodup_of_append a.state.pending_nodup a.state.pending_lt
+                                     (by simp) (by simp) },
+           out := a.out ++ [⟨a.state.nextId, x, r.name, ⟨r.input, r.value⟩⟩],
+           out_lt := lt_succ_of_append a.out_lt rfl }
+
+/-- Starts effects in order: a request waits as pending to the external that declares it, and an own effect joins the
+back of the queue. -/
+def start (a : Acc v) : (effs : List (Requester × EffectV v.event)) → (∀ x ∈ effs, EffOk v x.2) → Acc v
+  | [], _ => a
+  | (snd, .request r) :: effs, h =>
+    start (a.request snd ((r.ownerIn v.declared).get (h _ List.mem_cons_self)) r) effs
+      fun y hy => h y (List.mem_cons_of_mem _ hy)
+  | (_, .own o) :: effs, h => start { a with own := a.own ++ [o] } effs fun y hy => h y (List.mem_cons_of_mem _ hy)
+
+/-- `a` with the event `ev` applied: the records and machines it moves to, and the event among the step's. -/
+def Acc.applied (a : Acc v) (ev : v.event.den0) : Acc v :=
+  { a with state := (react a.state ev).1, events := a.events ++ [ev] }
+
+def applyEvents [Runnable v] (a : Acc v) (events : List v.event.den0) : Acc v :=
+  events.foldl (fun a ev => start (a.applied ev) (react a.state ev).2 (Runnable.react a.state ev)) a
+
+@[simp] theorem applyEvents_nil [Runnable v] (a : Acc v) : applyEvents a [] = a := rfl
+
+theorem applyEvents_cons [Runnable v] (a : Acc v) (ev : v.event.den0) (evs : List v.event.den0) :
+    applyEvents a (ev :: evs) = applyEvents (start (a.applied ev) (react a.state ev).2 (Runnable.react a.state ev)) evs :=
+  rfl
+
+def outside {c : Ty} (x : c.den0) : (Ty.origin c).den0 := .inl (x, ())
+
+def own {c : Ty} : (Ty.origin c).den0 := .inr (.inl ())
+
+def ctx {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (input : i.den0) :
+    (Ty.commandContext r c i).den0 :=
+  .inl (records, caller, input, s.now, s.fresh, ())
+
+def queryContext {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (input : i.den0) :
+    (Ty.queryContext r c i).den0 :=
+  .inl (records, caller, input, s.now, ())
+
+def admit {i : Ty} (callers : List (Ty.origin v.caller).den0) (accepts : List (RuleV i))
+    (caller : (Ty.origin v.caller).den0) (input : i.den0) : Option Inadmissible :=
+  if callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) then
+    match broken (rulesAt accepts input) with
+    | [] => none
+    | r :: rs => some (.rules (r :: rs))
+  else some .callers
+
+/-- What a command's `ensures` rules see: its context and the records after its events. -/
+def afterCtx {r i c : Ty} (cx : (Ty.commandContext r c i).den0) (records : r.den0) : (Ty.after r c i).den0 :=
+  .inl (cx, records, ())
+
+def okNil {j : Ty} : (Ty.result Ty.nil j).den0 := .inl (.inl (), ())
+
+inductive Ran (v : ServiceV) (j : Ty) where
+  | invalid (why : Inadmissible)
+  | rejected (a : Acc v) (rejection : j.den0)
+  | accepted (a : Acc v)
+
+def execCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
+    (input : x.input.den0) :
+    Except Fault (Ran v x.rejection) :=
+  match admit x.callers x.accepts caller input with
+  | some w => .ok (.invalid w)
+  | none =>
+    let cx := ctx a.state a.state.records caller input
+    let a := { a with state := { a.state with fresh := a.state.fresh + 1 } }
+    match x.decide.fn (cx, ()) with
+    | .inl (events, ()) =>
+      let a := applyEvents a events
+      match broken (rulesAt x.ensures (afterCtx cx a.state.records)) with
+      | n :: ns => .error (.ensures x.name (n :: ns))
+      | [] => .ok (.accepted a)
+    | .inr (.inl (j, ())) => .ok (.rejected a j)
+
+def execQuery (s : State v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0) :
+    Except Inadmissible x.output.den0 :=
+  match admit x.callers x.accepts caller input with
+  | some w => .error w
+  | none => .ok (x.resolve.fn (queryContext s s.records caller input, ()))
+
+def runCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
+    (input : x.input.den0)
+    (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Except Fault (Acc v) := do
+  match ← execCommand a x caller input with
+  | .invalid w => .error (.invalidEffect x.name (.inadmissible w))
+  | .accepted a => .ok (applyEvents a (onAnswer.fn (okNil, ())))
+  | .rejected a j => .ok (applyEvents a (onAnswer.fn (.inr (.inl (j, ())), ())))
+
+def runQuery [Runnable v] (a : Acc v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
+    (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) : Except Fault (Acc v) :=
+  match execQuery a.state x caller input with
+  | .error w => .error (.invalidEffect x.name (.inadmissible w))
+  | .ok o => .ok (applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } (onAnswer.fn (o, ())))
+
+def runOwn [Runnable v] (a : Acc v) : OwnEffectV v.event → Except Fault (Acc v)
+  | .command name c i j value onAnswer =>
+    match Ty.same c v.caller, ownCommand (v := v) name i j with
+    | some _, some ⟨x, _, hi, hj⟩ => runCommand a x own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
+    | _, _ => .error (.invalidEffect name .unlisted)
+  | .query name c i o value onAnswer =>
+    match Ty.same c v.caller, ownQuery (v := v) name i o with
+    | some _, some ⟨x, _, hi, ho⟩ => runQuery a x own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
+    | _, _ => .error (.invalidEffect name .unlisted)
+
+/-- Own effects run first in, first out: the queue's head runs first, and an own effect's events start their effects
+behind every one already waiting (`start`). -/
+def settle [Runnable v] (fuel : Nat) (a : Acc v) : Except Fault (Acc v) :=
+  match a.own, fuel with
+  | [], _ => .ok a
+  | _ :: _, 0 => .error .cascadeLimit
+  | eff :: rest, f + 1 => runOwn { a with own := rest } eff >>= settle f
+
+theorem settle_keeps [Runnable v] (P : Acc v → Prop)
+    (h : ∀ a eff rest, a.own = eff :: rest → P a → ∀ b, runOwn { a with own := rest } eff = .ok b → P b) :
+    (fuel : Nat) → (a : Acc v) → P a → ∀ b, settle fuel a = .ok b → P b
+  | fuel, a, ha, b, hb => by
+    unfold settle at hb
+    split at hb
+    · cases hb; exact ha
+    · cases hb
+    · rename_i e rest f hown
+      simp only [bind, Except.bind] at hb
+      split at hb
+      · cases hb
+      · rename_i a1 h1
+        exact settle_keeps P h f a1 (h a e rest hown ha a1 h1) b hb
+
+def ended (s0 : State v) : Except Fault (Acc v) → Result v
+  | .error f => ⟨s0, .halted (.fault f), [], []⟩
+  | .ok a => match invariants a.state with
+    | b :: bs => ⟨s0, .halted (.fault (.invariant (b :: bs))), [], []⟩
+    | [] => ⟨a.state, .accepted, a.events, a.out⟩
+
+def finish [Runnable v] (s0 : State v) (a : Acc v) : Result v := ended s0 (settle v.cascadeNat a)
+
 def haltState (s : State v) : Input v → State v
   | .command .. => { s with fresh := s.fresh + 1 }
   | _ => s
 
 inductive Begun (v : ServiceV) where
   | done (h : Halt)
-  | cascade (a : Except Fault (Acc v))
+  | cascade (a : Acc v)
 
-def begin (s : State v) : Input v → Begun v
+def begin [Runnable v] (s : State v) : Input v → Begun v
   | .command i caller input =>
     let c := v.commands.get i
     match execCommand { state := s } c (outside caller) input with
     | .ok (.invalid w) => .done (.invalid w)
     | .ok (.rejected _ j) => .done (.rejected ⟨c.rejection, j⟩)
     | .error f => .done (.fault f)
-    | .ok (.accepted a) => .cascade (.ok a)
+    | .ok (.accepted a) => .cascade a
   | .query i caller input =>
     let q := v.queries.get i
     match execQuery s q (outside caller) input with
@@ -556,32 +585,32 @@ def begin (s : State v) : Input v → Begun v
     match clockRefusal s time with
     | some why => .done (.refused why)
     | none =>
-    match fire { s with now := time } t with
+    match hf : fire { s with now := time } t with
     | none => .done (.refused .timerNotDue)
-    | some (s', effs) => .cascade (start { state := s' } effs)
+    | some (s', effs) => .cascade (start { state := s' } effs (Runnable.fire _ _ _ hf))
 
-def Begun.finish (s0 : State v) : Begun v → Result v
+def Begun.finish [Runnable v] (s0 : State v) : Begun v → Result v
   | .done h => ⟨s0, .halted h, [], []⟩
   | .cascade a => Step.finish s0 a
 
-@[simp] theorem Begun.finish_done (s0 : State v) (h : Halt) : (Begun.done h).finish s0 = ⟨s0, .halted h, [], []⟩ :=
+@[simp] theorem Begun.finish_done [Runnable v] (s0 : State v) (h : Halt) : (Begun.done h).finish s0 = ⟨s0, .halted h, [], []⟩ :=
   rfl
 
-@[simp] theorem Begun.finish_cascade (s0 : State v) (a : Except Fault (Acc v)) :
+@[simp] theorem Begun.finish_cascade [Runnable v] (s0 : State v) (a : Acc v) :
     (Begun.cascade a).finish s0 = Step.finish s0 a := rfl
 
 def Begun.acc : Begun v → Option (Acc v)
   | .done _ => none
-  | .cascade a => a.toOption
+  | .cascade a => some a
 
 end Step
 
-def step (v : ServiceV) (s : State v) (x : Input v) : Result v :=
+def step (v : ServiceV) [Runnable v] (s : State v) (x : Input v) : Result v :=
   (Step.begin s x).finish (Step.haltState s x)
 
 namespace Step
 
-variable (T : List TypeDecl) {v : ServiceV}
+variable (T : List TypeDecl) {v : ServiceV} [Runnable v]
 
 @[elab_as_elim] theorem step_cases {motive : Result v → Prop} {s : State v} {x : Input v}
     (done : ∀ h, begin s x = .done h → motive ⟨haltState s x, .halted h, [], []⟩)
@@ -647,24 +676,24 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done 
       · cases hb; rename_i hf; exact .inr ⟨hcr, hf, rfl⟩
       · cases hb
 
-def Starts (s : State v) : Input v → Except Fault (Acc v) → Prop
-  | .command i caller input, a => ∃ b, a = .ok b ∧
-      execCommand { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted b)
+def Starts [Runnable v] (s : State v) : Input v → Acc v → Prop
+  | .command i caller input, a =>
+      execCommand { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted a)
   | .query .., _ => False
   | .answer to ⟨t, value⟩, a => ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
       s.pending.find? (·.id == to) = some p ∧ p.request.holds (e ▸ value) = true ∧
       applyEvents { state := s.filterPending (·.id != to) }
         (p.request.onAnswer.fn (e ▸ value, ())) = a
   | .event i value, a => applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = a
-  | .clock time t, a => ∃ s' effs, clockRefusal s time = none ∧ fire { s with now := time } t = some (s', effs) ∧
-      start { state := s' } effs = a
+  | .clock time t, a => ∃ s' effs, clockRefusal s time = none ∧ ∃ hf : fire { s with now := time } t = some (s', effs),
+      start { state := s' } effs (Runnable.fire _ _ _ hf) = a
 
-theorem cascade_inv {s : State v} {x : Input v} {a : Except Fault (Acc v)}
+theorem cascade_inv {s : State v} {x : Input v} {a : Acc v}
     (h : begin s x = .cascade a) : Starts s x a := by
   cases x with
   | command i caller input =>
     simp only [begin] at h
-    split at h <;> cases h; rename_i he; exact ⟨_, rfl, he⟩
+    split at h <;> cases h; rename_i he; exact he
   | query i caller input => simp only [begin] at h; split at h <;> cases h
   | answer to w =>
     obtain ⟨t, value⟩ := w
@@ -690,17 +719,17 @@ theorem cascade_inv {s : State v} {x : Input v} {a : Except Fault (Acc v)}
 
 abbrev begins (s : State v) (x : Input v) : Option (Acc v) := (begin s x).acc
 
-theorem begins_inv {s : State v} {x : Input v} {a : Acc v} (h : begins s x = some a) : Starts s x (.ok a) := by
+theorem begins_inv {s : State v} {x : Input v} {a : Acc v} (h : begins s x = some a) : Starts s x a := by
   simp only [begins] at h
   cases hb : begin s x with
   | done _ => simp [hb, Begun.acc] at h
   | cascade e =>
-    obtain rfl : e = .ok a := by cases e <;> simp_all [Begun.acc, Except.toOption]
+    obtain rfl : e = a := by simpa [hb, Begun.acc] using h
     exact cascade_inv hb
 
 theorem begins_of_cascade {s : State v} {x : Input v} {a : Acc v}
-    (h : begin s x = .cascade (.ok a)) : begins s x = some a := by
-  simp [begins, h, Begun.acc, Except.toOption]
+    (h : begin s x = .cascade a) : begins s x = some a := by
+  simp [begins, h, Begun.acc]
 
 theorem step_done {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done h) :
     step v s x = ⟨haltState s x, .halted h, [], []⟩ := by
@@ -727,9 +756,12 @@ theorem step_clockRefused {s : State v} {time : Int} {t : Option (TimerRef v)} {
 theorem step_timerNotDue {s : State v} {time : Int} {t : Option (TimerRef v)} (h : clockRefusal s time = none)
     (hf : fire { s with now := time } t = none) :
     step v s (.clock time t) = ⟨s, .halted (.refused .timerNotDue), [], []⟩ := by
-  simp only [step, begin, h, hf, Begun.finish_done, haltState]
+  simp only [step, begin, h, haltState]
+  split
+  · rfl
+  · rename_i e; rw [hf] at e; cases e
 
-theorem finish_outcome (s0 : State v) (a : Except Fault (Acc v)) :
+theorem finish_outcome (s0 : State v) (a : Acc v) :
     (finish s0 a).outcome = .accepted ∨ ∃ f, (finish s0 a).outcome = .halted (.fault f) := by
   unfold finish ended
   split
@@ -738,7 +770,7 @@ theorem finish_outcome (s0 : State v) (a : Except Fault (Acc v)) :
     · exact .inr ⟨_, rfl⟩
     · exact .inl rfl
 
-theorem finish_quiet (s0 : State v) (a : Except Fault (Acc v)) (h : (finish s0 a).outcome ≠ .accepted) :
+theorem finish_quiet (s0 : State v) (a : Acc v) (h : (finish s0 a).outcome ≠ .accepted) :
     (finish s0 a).events = [] ∧ (finish s0 a).out = [] := by
   unfold finish ended at h ⊢
   split
@@ -799,7 +831,7 @@ theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} (h : runOwn a eff 
 
 end Step
 
-def run (v : ServiceV) : State v → List (Input v) → State v × List (Result v)
+def run (v : ServiceV) [Runnable v] : State v → List (Input v) → State v × List (Result v)
   | s, [] => (s, [])
   | s, i :: is =>
     let r := step v s i

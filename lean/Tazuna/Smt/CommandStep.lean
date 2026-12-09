@@ -58,7 +58,7 @@ end
 section
 variable {v : ServiceV}
 
-def decidedFits (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)) (s : State v)
+def decidedFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)) (s : State v)
     (x : CommandV v.records v.event v.caller) (ctx : (Ty.commandContext v.records v.caller x.input).den0) :
     (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) =>
@@ -87,7 +87,7 @@ def CommandOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingS
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl}
 
-theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
+theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hsinv : Step.PendingInv P s)
     (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)
@@ -101,8 +101,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
-    (hJ : ∀ events a1, (v.commands.get i).decide.fn (Step.ctx s s.records (Step.outside caller) input, ()) = .inl (events, ()) →
-      Step.applyEvents { state := { s with fresh := s.fresh + 1 } } events = .ok a1 → J a1)
+    (hJ : ∀ events, (v.commands.get i).decide.fn (Step.ctx s s.records (Step.outside caller) input, ()) = .inl (events, ()) →
+      J (Step.applyEvents { state := { s with fresh := s.fresh + 1 } } events))
     {hx : v.commands.get i ∈ v.commands}
     (henc : encodeCommand L P live v shs senv (v.commands.get i) hx ce fin S sc si = .ok ⟨o, cond⟩) (hcfx : SitesFit L P v) :
     let x := v.commands.get i
@@ -140,9 +140,9 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
     h2
   have hfin := fun events (hdv : x.decide.fn (ctx, ()) = .inl (events, ()))
       (hacc : AccRel M L shs { state := s1 } dc.after (.add S.fresh (.int 1)) 0
-      (Step.applyEvents { state := s1 } events)) =>
+      (.ok (Step.applyEvents { state := s1 } events))) =>
     finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hR.now hR.pending hacc
-      (applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr (fun a1 h => hJ events a1 hdv h) h3 hcfx
+      (applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr (hJ events hdv) h3 hcfx
   refine ⟨?_, fun hc => ?_, fun hc a hex => ?_⟩
   · obtain ⟨⟨_, c1'⟩, g1, hcc0⟩ := bind_ok.1 hcc
     obtain ⟨_, -, hcc0⟩ := bind_ok.1 hcc0
@@ -196,7 +196,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
     · rintro ⟨p1, px⟩
       have hc1 := e1.2 p1
       exact ⟨hc1, (hrest hc1).2 px⟩
-  · simp only [CommandOut.Rel, r, step, Step.begin, Step.execCommand, Step.admit, bind, Except.bind]
+  · simp only [CommandOut.Rel, r, step, Step.begin, Step.execCommand, Step.admit]
     cases hin : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller))
     case false => simp only [hok, hin, Val.toBool, Bool.false_eq_true, ite_false, Step.Begun.finish_done, Step.haltState]
     simp only [hok, hin, Val.toBool, ite_true]
@@ -230,8 +230,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
         simp only [hokt, ite_true]
         obtain ⟨recs1, ms1, fr1, evs1, effs1, os1, hr1, -, -, -, -, e5, -, -⟩ := id hacc
         obtain ⟨ps1, hps1⟩ := newsRel_writes e5
-        have happly := hr1 ps1 hps1
-        have hr := hrecs _ happly
+        have happly := Except.ok.inj (hr1 ps1 hps1)
+        have hr := happly ▸ hrecs
         rw [happly]
         dsimp only at hr ⊢
         rw [hbe, ← hr]
@@ -245,8 +245,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
               exact decide_eq_true (by rw [← hr]; exact hbe'))).1 hct rfl
           rw [happly] at hacc
           exact (finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hR.now hR.pending hacc
-            (fun a1 h => applyEvents_ok chk.sites chk.reach _ rfl hinv1 events a1 (happly.trans h)) J hJl hJr
-            (fun a1 h => hJ events a1 hdec (happly.trans h)) h3 hcfx).2 hcf
+            (happly ▸ applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr
+            (happly ▸ hJ events hdec) h3 hcfx).2 hcf
   · simp only [Step.execCommand, x] at hex
     split at hex
     · cases hex
@@ -276,16 +276,11 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
     | inl p =>
       obtain ⟨events, ⟨⟩⟩ := p
       rintro hex ⟨-, -, hacc, -⟩
-      simp only [bind, Except.bind] at hex
-      cases happly : Step.applyEvents { state := s1 } events with
-      | error f => rw [happly] at hex; cases hex
-      | ok a1 =>
-        rw [happly] at hex
-        simp only at hex
-        split at hex
-        · cases hex
-        · cases hex
-          exact hacc.queueCoded rfl _ happly
+      simp only at hex
+      split at hex
+      · cases hex
+      · cases hex
+        exact hacc.queueCoded rfl _ rfl
 
 end
 

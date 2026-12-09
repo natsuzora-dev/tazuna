@@ -408,7 +408,7 @@ def moveOf (n : Node v) (x : Input v) (r : Result v) : Move v :=
     | .halted (.refused _) => some n
     | _ => if w.state r.state then some ⟨r.state, shownNext n x r, wn.2⟩ else none⟩
 
-def move (n : Node v) (x : Input v) : Move v := moveOf w n x (step v n.state x)
+def move [Runnable v] (n : Node v) (x : Input v) : Move v := moveOf w n x (step v n.state x)
 
 end
 
@@ -507,7 +507,7 @@ set_option linter.tazuna.silentDefault false in
 /-- The kinds a pair map records at a node's key. -/
 def kindsAt {κ α : Type} [BEq κ] [Hashable κ] (m : Std.HashMap κ (List α)) (key : κ) : List α := m.getD key []
 
-def visit (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : Node v)
+def visit [Runnable v] (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : Node v)
     (nk : ErlangTerm) (st : BfsState v)
     (x : Input v) : BfsState v :=
   let mv := move w n x
@@ -533,7 +533,7 @@ def visit (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : Node v)
         if !mv.result.outcome.taken || ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b])
       | none => st.pairOut }
 
-def level (w : Written) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
+def level [Runnable v] (w : Written) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
   (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
     | some (n, ps) =>
       let nk := n.key
@@ -546,7 +546,7 @@ structure Levels (v : ServiceV) where
   covered : Nat
   stopped : Stopped
 
-def levels (w : Written) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
+def levels [Runnable v] (w : Written) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
     (sizes : Array Nat) : Levels v :=
   if k < depth then
     if lo = hi then ⟨st, sizes, k, .exhausted⟩
@@ -573,7 +573,7 @@ def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × L
         | none => acc.insert (a, b) (i, x)) acc) acc
     | none => acc) {}
 
-def bfs (v : ServiceV) (w : Written) (sc : Tries) (depth cap : Nat) :
+def bfs (v : ServiceV) [Runnable v] (w : Written) (sc : Tries) (depth cap : Nat) :
     Found v :=
   let st0 := BfsState.init v
   let ⟨st, sizes, covered, stopped⟩ := levels w sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]

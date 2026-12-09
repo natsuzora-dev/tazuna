@@ -123,6 +123,10 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Trace.replayAt_iff, ``Tazuna.Trace.replayAt_fault, ``Tazuna.Trace.replayAt_of_faultReads,
     ``Tazuna.Ir.Load.loadModel_spec,
     ``Tazuna.Ir.step_settled,
+    -- The examples' services, which their `#guard`s step: a step runs only on a `Runnable` service.
+    ``Tazuna.Ir.StepExamples.runnable_svc, ``Tazuna.Ir.StepExamples.runnable_loop,
+    ``Tazuna.Ir.StepExamples.runnable_asking, ``Tazuna.Ir.StepExamples.runnable_keyed,
+    ``Tazuna.Ir.RunExamples.runnable_lax,
     ``Tazuna.Ir.targets_cover, ``Tazuna.Ir.exhaustive?_none,
     ``Tazuna.Cli.traceFile_inj,
     ``Tazuna.Cli.finalLine_mem, ``Tazuna.Cli.finalLine_keeps, ``Tazuna.Cli.finalLine_witnessed,

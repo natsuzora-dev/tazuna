@@ -197,7 +197,7 @@ theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut L v
     · subst hm; exact absurd rfl (hno _)
     · obtain ⟨_, h⟩ := hm; rw [h.result]; rfl
 
-theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = true}
+theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : AnswerHits v g x (step v s x)) :
@@ -344,7 +344,7 @@ theorem eventsHitT_holds {S : List (Slot [L.sort v.event])} {evs : List v.event.
   subst hz
   exact variantT_holds _ _ ev hr
 
-theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem rel_finished [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     {fo : FinishOut L v (shapes v)} (hfo : out.finish? = some fo) (hre : Holds M out.reached) : ∃ s0 a, a.events = [] ∧ a.out = [] ∧
       Finished M L (shapes v) fo s0 a (step v s x) := by
@@ -401,7 +401,7 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v
         ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
 
-theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem rel_end [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) :
     (∀ fo, out.finish? = some fo → Holds M out.reached → ∃ s0 a, a.events = [] ∧ a.out = [] ∧
@@ -535,7 +535,7 @@ theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {effs : List 
     by simp [hj, PendingShape.pending]⟩, ?_⟩
   simp only [Holds, Term.denote]; erw [hzv']; simp [Val.toBool, Layout.dtOf_eq hf]
 
-theorem kindHitT_holds {g : BehaviorTarget} {n : Nat}
+theorem kindHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat}
     {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : Hits v g x (step v s x)) :
@@ -566,7 +566,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
-theorem unrollRun_last {M : Model} {hc : v.caller.isData = true} {n : Nat} (x : Input v) :
+theorem unrollRun_last [Runnable v] {M : Model} {hc : v.caller.isData = true} {n : Nat} (x : Input v) :
     (ys : List (Input v)) → (s : State v) → (sts : List (UnrollStep L v n)) →
     UnrollRun L M hc s sts (ys ++ [x]) → ∃ st, sts.getLast? = some st ∧ StepAt L M hc st (run v s ys).1 x
   | [], _, [st], ⟨_, hat, _⟩ => ⟨st, rfl, hat⟩
@@ -580,7 +580,7 @@ theorem unrollRun_last {M : Model} {hc : v.caller.isData = true} {n : Nat} (x : 
     | nil => cases ys <;> exact h.elim
     | cons a l => simpa [List.getLast?_cons_cons] using hl
 
-theorem searchGoal_unreached (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem searchGoal_unreached [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hnr : B.gaps = [])
     (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →

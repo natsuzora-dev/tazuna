@@ -49,32 +49,9 @@ theorem effect_from (n : String) (w : Unaccepted) : FaultFrom v (.invalidEffect 
   subst ha
   simp [AtomFrom]
 
-theorem errFrom_foldlM {α β : Type} (step : α → β → Except Fault α) (hs : ∀ a b, ErrFrom v (step a b)) :
-    (bs : List β) → (a : α) → ErrFrom v (bs.foldlM step a)
-  | [], a => errFrom_ok a
-  | b :: bs, a => by
-    simp only [List.foldlM_cons]
-    exact errFrom_bind (hs a b) fun a' _ => errFrom_foldlM step hs bs a'
-
 variable (T : List TypeDecl)
 
-theorem start_from (a : Step.Acc v) (effs : List (Requester × EffectV v.event)) : ErrFrom v (Step.start a effs) := by
-  unfold Step.start
-  refine errFrom_foldlM _ (fun a se => ?_) effs a
-  obtain ⟨snd, eff⟩ := se
-  cases eff with
-  | request r =>
-    simp only
-    split
-    · intro f hf; cases hf; exact effect_from _ _
-    · exact errFrom_ok _
-  | own => exact errFrom_ok _
-
-theorem applyEvents_from (a : Step.Acc v) (evs : List v.event.den0) : ErrFrom v (Step.applyEvents a evs) := by
-  unfold Step.applyEvents
-  exact errFrom_foldlM _ (fun a ev => start_from _ _) evs a
-
-theorem execCommand_from (a : Step.Acc v) (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands)
+theorem execCommand_from [Runnable v] (a : Step.Acc v) (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands)
     (caller : (Ty.origin v.caller).den0) (input : x.input.den0) :
     ErrFrom v (Step.execCommand a x caller input) := by
   unfold Step.execCommand
@@ -82,9 +59,7 @@ theorem execCommand_from (a : Step.Acc v) (x : CommandV v.records v.event v.call
   · exact errFrom_ok _
   · dsimp only
     split
-    · rename_i cx
-      refine errFrom_bind (applyEvents_from _ _) fun a' _ => ?_
-      split
+    · split
       · rename_i n ns hb
         intro f hf
         cases hf
@@ -95,15 +70,15 @@ theorem execCommand_from (a : Step.Acc v) (x : CommandV v.records v.event v.call
       · exact errFrom_ok _
     · exact errFrom_ok _
 
-theorem runQuery_from (a : Step.Acc v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0)
+theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0)
     (input : x.input.den0) (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) :
     ErrFrom v (Step.runQuery a x caller input onAnswer) := by
   unfold Step.runQuery
   split
   · intro f hf; cases hf; exact effect_from _ _
-  · exact applyEvents_from _ _
+  · exact errFrom_ok _
 
-theorem runOwn_from (a : Step.Acc v) (eff : OwnEffectV v.event) : ErrFrom v (Step.runOwn a eff) := by
+theorem runOwn_from [Runnable v] (a : Step.Acc v) (eff : OwnEffectV v.event) : ErrFrom v (Step.runOwn a eff) := by
   cases eff with
   | command name c i j value onAnswer =>
     unfold Step.runOwn
@@ -123,8 +98,8 @@ theorem runOwn_from (a : Step.Acc v) (eff : OwnEffectV v.event) : ErrFrom v (Ste
         refine errFrom_bind (execCommand_from _ _ hmem _ _) fun r _ => ?_
         cases r with
         | invalid w => intro f hf; cases hf; exact effect_from _ _
-        | accepted a' => exact applyEvents_from _ _
-        | rejected a' j' => exact applyEvents_from _ _
+        | accepted a' => exact errFrom_ok _
+        | rejected a' j' => exact errFrom_ok _
   | query name c i o value onAnswer =>
     unfold Step.runOwn
     dsimp only
@@ -141,7 +116,7 @@ theorem runOwn_from (a : Step.Acc v) (eff : OwnEffectV v.event) : ErrFrom v (Ste
         subst hcp hi ho
         exact runQuery_from _ _ _ _ _
 
-theorem settle_from : (fuel : Nat) → (a : Step.Acc v) → ErrFrom v (Step.settle fuel a)
+theorem settle_from [Runnable v] : (fuel : Nat) → (a : Step.Acc v) → ErrFrom v (Step.settle fuel a)
   | fuel, a => by
     rw [Step.settle.eq_def]
     split
@@ -160,15 +135,15 @@ theorem invariants_from (s : State v) : ∀ b ∈ Step.invariants s, AtomFrom v 
       rwa [PerMachine.toSigma_fst] at this
     exact ⟨m, hmv, rfl, _, hi⟩
 
-theorem finish_from (s0 : State v) (x : Except Fault (Step.Acc v)) (hx : ErrFrom v x) :
+theorem finish_from [Runnable v] (s0 : State v) (x : Step.Acc v) :
     ∀ f, (Step.finish s0 x).outcome = .halted (.fault f) → FaultFrom v f := by
   intro f hf
   unfold Step.finish Step.ended at hf
-  cases hs : x >>= Step.settle v.cascadeNat with
+  cases hs : Step.settle v.cascadeNat x with
   | error e =>
     rw [hs] at hf
     obtain rfl : e = f := by simpa using hf
-    exact errFrom_bind hx (fun a _ => settle_from _ a) e hs
+    exact settle_from _ x e hs
   | ok a =>
     rw [hs] at hf
     simp only at hf
@@ -182,9 +157,9 @@ theorem finish_from (s0 : State v) (x : Except Fault (Step.Acc v)) (hx : ErrFrom
       obtain ⟨b', hb', rfl⟩ := ht
       exact invariants_from _ b' (hinv ▸ hb')
 
-theorem step_from (s : State v) (x : Input v) :
+theorem step_from [Runnable v] (s : State v) (x : Input v) :
     ∀ f, (step v s x).outcome = .halted (.fault f) → FaultFrom v f := by
-  refine Step.step_cases (fun r hb f hf => ?_) (fun a hb => finish_from _ a ?_)
+  refine Step.step_cases (fun r hb f hf => ?_) (fun a hb => finish_from _ a)
   · have h := Step.done_inv hb
     cases x with
     | command i caller input =>
@@ -196,20 +171,9 @@ theorem step_from (s : State v) (x : Input v) :
       obtain ⟨rfl, -⟩ | ⟨p, e, rs, -, -, -, rfl⟩ := h <;> cases hf
     | event => exact h.elim
     | clock => obtain ⟨why, -, rfl⟩ | ⟨-, -, rfl⟩ := h <;> cases hf
-  · have hc := Step.cascade_inv hb
-    cases x with
-    | command => obtain ⟨b, rfl, -⟩ := hc; exact errFrom_ok _
-    | query => exact hc.elim
-    | answer to w =>
-      obtain ⟨t, value⟩ := w
-      obtain ⟨p, e, -, -, rfl⟩ := hc
-      exact applyEvents_from _ _
-    | event => obtain rfl := hc; exact applyEvents_from _ _
-    | clock => obtain ⟨s', effs, -, -, rfl⟩ := hc; exact start_from _ _
-
 end
 
-theorem faultTargets_cover {v : ServiceV} (s : State v)
+theorem faultTargets_cover {v : ServiceV} [Runnable v] (s : State v)
     (x : Input v) (f : Fault) (hf : (step v s x).outcome = .halted (.fault f)) :
     ∀ a ∈ f.atoms, a ∈ faultTargetsOf v ∨ ∃ n, a = .effect n := by
   intro a ha

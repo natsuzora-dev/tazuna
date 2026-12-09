@@ -287,7 +287,7 @@ theorem fire_untimed {v : ServiceV} (s : State v) (t : TimerRef v) (hm : (v.mach
     fire s (some t) = Option.none := by
   simp only [fire, fireAt_untimed _ _ t.machine hm, Option.map_none]
 
-theorem step_untimed {v : ServiceV} (s : State v) (time : Int) (t : TimerRef v)
+theorem step_untimed {v : ServiceV} [Runnable v] (s : State v) (time : Int) (t : TimerRef v)
     (hm : (v.machines.get t.machine).timers = Option.none) :
     ∃ w, step v s (.clock time (some t)) = ⟨s, .halted (.refused w), [], []⟩ := by
   cases hcr : clockRefusal s time with

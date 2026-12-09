@@ -71,7 +71,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-theorem event_encode {P : List AnySite} (chk : Checked P v)
+theorem event_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (i : Fin v.subscriptions.length)
     (value : (v.subscriptions.get i).event.den0) {fin : ServiceCode L v}
@@ -84,14 +84,14 @@ theorem event_encode {P : List AnySite} (chk : Checked P v)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
-    (hJ : ∀ a1, Step.applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = .ok a1 → J a1)
+    (hJ : J (Step.applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())]))
     (henc : encodeEvent L P live v shs senv fin w S sv = .ok ⟨o, c⟩)
     (hcx : SitesFit L P v) :
     let ev := (v.subscriptions.get i).wrap.fn (value, ())
     (Holds M c ↔ (v.subscriptions.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count s [ev] ∧
       finishFits L.count L.written shs (Step.applyEvents { state := s } [ev])) ∧
     (Holds M c → Finished M L shs o s { state := s } (step v s (.event i value))) ∧
-    (Holds M c → ∀ a, Step.applyEvents { state := s } [ev] = .ok a → QueueCoded L a) := by
+    (Holds M c → QueueCoded L (Step.applyEvents { state := s } [ev])) := by
   intro ev
   obtain ⟨apply, c1, inv, c3⟩ := fin
   obtain ⟨g1, g3⟩ := ServiceCode.of_ok hfin
@@ -116,7 +116,7 @@ theorem event_encode {P : List AnySite} (chk : Checked P v)
       (applyEvents_ok chk.sites chk.reach _ rfl hinv _) J hJl hJr hJ hf hcx
   rw [holds_andT, holds_andT]
   refine ⟨⟨fun ⟨hcw, hc, hcf⟩ => ⟨ew.1.1 hcw, (e2 hcw).1 hc, ((ef hcw hc).1).1 hcf⟩, fun ⟨p1, p2, p3⟩ => ?_⟩,
-    fun ⟨hcw, hc, hcf⟩ => (ef hcw hc).2 hcf, fun ⟨hcw, hc, _⟩ => (hacc hcw hc).queueCoded rfl⟩
+    fun ⟨hcw, hc, hcf⟩ => (ef hcw hc).2 hcf, fun ⟨hcw, hc, _⟩ => (hacc hcw hc).queueCoded rfl _ rfl⟩
   have hcw := ew.1.2 p1
   have hc := (e2 hcw).2 p2
   exact ⟨hcw, hc, (ef hcw hc).1.2 p3⟩

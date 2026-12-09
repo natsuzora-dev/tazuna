@@ -114,7 +114,7 @@ theorem faultVerdict_proved_lines {g : FaultTarget} {fits : Bool}
   obtain ⟨a, ha, q, hq', hn, e⟩ := questions_bound hq
   exact ⟨⟨gs, qs, hq, htg⟩, a, ha, .inl (e ▸ hreads.1 hbu q hq' hn)⟩
 
-theorem faultVerdict_proved (chk : Checked P v) (he : v.Equivariant)
+theorem faultVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivariant)
     {g : FaultTarget} {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)}
     (hr : StatusesRead L P v senv coded ks) (h0 : initFits L v = true)
     (h : faultVerdict g (inputsFit L v) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
@@ -125,7 +125,7 @@ theorem faultVerdict_proved (chk : Checked P v) (he : v.Equivariant)
   obtain ⟨hfits, hq⟩ := faultVerdict_proved_lines hr h
   exact proved_sound chk he senv g f hf hinit h0 hfits hq is hvalid hib x hxb
 
-theorem faultVerdict_within (chk : Checked P v) (he : v.Equivariant)
+theorem faultVerdict_within [Runnable v] (chk : Checked P v) (he : v.Equivariant)
     {g : FaultTarget} {fits : Bool} {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)}
     (hr : StatusesRead L P v senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) (f : Fault)

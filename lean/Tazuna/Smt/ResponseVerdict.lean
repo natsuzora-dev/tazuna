@@ -98,7 +98,7 @@ theorem responseVerdict_proved_lines {rs : List (SymInput L v (shapes v) senv.nT
     have hbu : r.bound = .unsat := by simpa using List.all_eq_true.1 hb.2.2 _ (List.mem_map_of_mem (f := (·.2)) hp)
     exact (hr.2 _ hp).2 hbu
 
-theorem responseVerdict_proved (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
+theorem responseVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
     {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)}
     {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)} (hk : StatusesRead L P v senv coded ks)
     (hr : RespStatusesRead L P v senv coded resp rs)
@@ -109,7 +109,7 @@ theorem responseVerdict_proved (chk : Checked P v) (he : v.Equivariant) {resp : 
   obtain ⟨hfits, hb, hrb⟩ := responseVerdict_proved_lines hk hr h
   exact response_holds chk he senv (responseVerdict_lines hr (.inl h)) hrb hb hinit h0 hfits xs hvalid hib
 
-theorem responseVerdict_within (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
+theorem responseVerdict_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
     {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool} {ks : List KindStatus}
     (hr : RespStatusesRead L P v senv coded resp rs)
     (h : responseVerdict (rs.map (·.2)) fits ks = .proved ∨ responseVerdict (rs.map (·.2)) fits ks = .withinBounds)

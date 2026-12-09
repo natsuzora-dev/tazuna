@@ -27,6 +27,8 @@ structure CheckedService (c : CheckedSpec) where
   encodes : Encodes (Layout.ofService v b) c.P v senv (stateCoded_ofService c.program.defs (c.checked v mem)) b.stepsNat
   init : initFits (Layout.ofService v b) v = true
 
+instance {c : CheckedSpec} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem
+
 def serviceEnvOf {L : Layout} {v : ServiceV} {tys : TermTys v} (h : ∃ senv, ServiceEnv.of L v tys (shapes v) = .ok senv) :
     ServiceEnv L v (shapes v) :=
   match e : ServiceEnv.of L v tys (shapes v) with
@@ -134,7 +136,7 @@ def _root_.Tazuna.Smt.Unencodable.text (name : Nat → Option String) : Unencoda
   | .slots t => return s!"a value of {← t.textBy name} the spec writes holds more items than the scope's bounds give"
   | .tableKey t => return s!"a value of {← t.textBy name} holds a table whose key is no plain value"
 
-def foundTrace {P : List AnySite} {v : ServiceV}
+def foundTrace {P : List AnySite} {v : ServiceV} [Runnable v]
     (chk : Ir.Checked P v) (xs : List (Input v)) : Except String TraceFile :=
   if hnf : TakenRun (State.init v) xs then
     if knownRun [] (State.init v) xs then .ok (traceOf chk xs hnf)
@@ -144,7 +146,7 @@ def foundTrace {P : List AnySite} {v : ServiceV}
     | some (r, k) => .error s!"{r.outcome.summary} at step {k + 1}"
     | none => .error "does not take every step"
 
-theorem foundTrace_reads {P : List AnySite} {v : ServiceV}
+theorem foundTrace_reads {P : List AnySite} {v : ServiceV} [Runnable v]
     {chk : Ir.Checked P v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
     (h : foundTrace chk xs = .ok tr) : Reads v { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold foundTrace at h
@@ -169,17 +171,17 @@ variable (v : ServiceV) (g : BehaviorTarget)
 run in Lean. A written trace rests on this replay (`reach_trace`), not on the solver's model: `modelOf` reads
 `(div a 0)`, `(mod a 0)`, a declared function and a selector on a value of another constructor as fixed defaults,
 where z3 picks its own values. -/
-def lastHits (xs : List (Input v)) : Bool :=
+def lastHits [Runnable v] (xs : List (Input v)) : Bool :=
   match xs.getLast? with
   | some x => (classes v x (step v (run v (State.init v) xs.dropLast).1 x)).contains g
   | none => false
 
-def reachTrace {P : List AnySite} (chk : Checked P v) (xs : List (Input v)) :
+def reachTrace [Runnable v] {P : List AnySite} (chk : Checked P v) (xs : List (Input v)) :
     Except String TraceFile := do
   let tr ← foundTrace chk xs
   if lastHits v g xs then .ok tr else .error "misses the target"
 
-theorem reach_trace {P : List AnySite} {chk : Checked P v} (hv : v.Equivariant)
+theorem reach_trace [Runnable v] {P : List AnySite} {chk : Checked P v} (hv : v.Equivariant)
     {xs : List (Input v)} {tr : TraceFile} (h : reachTrace v g chk xs = .ok tr) :
     Reads v { State.init v with now := origin tr.numbered } {} tr.numbered ∧
       ∃ ys x, xs = ys ++ [x] ∧ Hits v g x (step v (run v (State.init v) ys).1 x) := by
@@ -209,13 +211,13 @@ variable {v : ServiceV} {P : List AnySite} (chk : Ir.Checked P v)
 /-- The run on `ys` and then `x` as a trace, where `x`'s step faults: the lines of `ys`, then `x`'s line. It rests on
 a theorem (`faultTrace_reads`), not on replaying the trace: the run that writes the trace binds its names to the ids,
 which a replay would have to search for. -/
-def faultTrace (ys : List (Input v)) (x : Input v) (hnf : TakenRun (State.init v) ys) {f : Fault}
+def faultTrace [Runnable v] (ys : List (Input v)) (x : Input v) (hnf : TakenRun (State.init v) ys) {f : Fault}
     (ho : (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f)) : TraceFile :=
   let w := runOf chk { state := State.init v } init_inv ys hnf
   ⟨v.name, w.lines ++ [(w.inLine chk (runOf_inv chk _ _ _ hnf) x fun h => by
     rw [runOf_state] at h; exact nomatch ho.symm.trans h).line]⟩
 
-theorem faultTrace_reads (hv : v.Equivariant) {ys : List (Input v)} {x : Input v} {hnf : TakenRun (State.init v) ys}
+theorem faultTrace_reads [Runnable v] (hv : v.Equivariant) {ys : List (Input v)} {x : Input v} {hnf : TakenRun (State.init v) ys}
     {f : Fault} {ho : (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f)}
     (hkn : knownRun [] (State.init v) (ys ++ [x]) = true) :
     FaultReads v f { State.init v with now := origin (faultTrace chk ys x hnf ho).numbered } {}
@@ -233,7 +235,7 @@ theorem faultTrace_reads (hv : v.Equivariant) {ys : List (Input v)} {x : Input v
 variable (g : FaultTarget)
 
 /-- The run on `xs` as a trace, where its last step faults by a fault the target covers. -/
-def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
+def breakTrace [Runnable v] (xs : List (Input v)) : Except String (TraceFile × Fault) :=
   match xs.getLast? with
   | none => .error "is empty"
   | some x =>
@@ -246,7 +248,7 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
       | _ => .error "does not fault at its last step"
     else .error "does not take a step before its last"
 
-theorem break_trace (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile} {f : Fault}
+theorem break_trace [Runnable v] (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile} {f : Fault}
     (h : breakTrace chk g xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun (State.init v) ys ∧
       (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) ∧ g.covers f = true ∧

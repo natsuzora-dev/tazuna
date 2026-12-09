@@ -47,7 +47,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}
 
-theorem query_unshown {g : BehaviorTarget} (hg : g.byQuery v = false) (s : State v)
+theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery v = false) (s : State v)
     (i : Fin v.queries.length) (c : v.caller.den0) (y : (v.queries.get i).input.den0) :
     ¬ Hits v g (.query i c y) (step v s (.query i c y)) := by
   rintro ⟨cl, hcl, hcov⟩
@@ -72,7 +72,7 @@ theorem query_unshown {g : BehaviorTarget} (hg : g.byQuery v = false) (s : State
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : Model} {L : Layout}
 
-theorem silent_step {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.caller.isData = true} {x : Input v}
+theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.caller.isData = true} {x : Input v}
     (hx : inp.decode M L hc = some x) (s : State v) : (step v s x).events = [] ∧ (step v s x).out = [] := by
   cases inp with
   | query k caller input =>
@@ -90,7 +90,7 @@ theorem silent_step {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.c
     exact ⟨rfl, rfl⟩
   | _ => simp [SymInput.silent] at h
 
-theorem mayShow_sound {P : List AnySite} {g : BehaviorTarget} {inp : SymInput L v shs n}
+theorem mayShow_sound [Runnable v] {P : List AnySite} {g : BehaviorTarget} {inp : SymInput L v shs n}
     (h : mayShow P g inp = false) {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {s : State v} (hs : Step.PendingInv P s) : ¬ Hits v g x (step v s x) := by
   have hed : v.event.isData = true := by
@@ -144,7 +144,7 @@ theorem mayShow_sound {P : List AnySite} {g : BehaviorTarget} {inp : SymInput L 
 
 end
 
-theorem step_unshown (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem step_unshown [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {g : BehaviorTarget}
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a)
     (hshow : ∀ q, showsAsk L g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
@@ -166,12 +166,12 @@ theorem step_unshown (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {cod
     exact Term.not_holds_of_isFalse M hk hh
   · exact stepAsk_goal chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hshow _ rfl) hh
 
-theorem hits_front {g : BehaviorTarget} {s : State v} {x : Input v} :
+theorem hits_front [Runnable v] {g : BehaviorTarget} {s : State v} {x : Input v} :
     Hits v g x (step v (s.front x) x) ↔ Hits v g x (step v s x) := by
   obtain ⟨ho, hev, hout, -⟩ := Step.step_front s x
   simp only [Hits, classes, ho, hev, hout]
 
-theorem unshown_at (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
     (hinit : Step.invariants (Step.State.init v) = [])
@@ -217,7 +217,7 @@ theorem unshown_at (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L
     simp only [BehaviorTarget.byOwn, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hown
     exact hown _ (List.get_mem _ _) ⟨rfl, ho⟩
 
-theorem unshown_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem unshown_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
     (hinit : Step.invariants (Step.State.init v) = [])
@@ -230,7 +230,7 @@ theorem unshown_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceE
     ¬ Hits v g x (step v (run v (Step.State.init v) is).1 x) :=
   unshown_at chk he senv hg hown hinit is hvalid x id hl hs hx hxb hno
 
-theorem unshown_sound (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem unshown_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hown : g.byOwn v = false)
     (hinit : Step.invariants (Step.State.init v) = [])

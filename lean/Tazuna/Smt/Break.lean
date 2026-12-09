@@ -10,7 +10,7 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term .bool :=
   anyT (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
 
-theorem breakT_holds {M : Model} {L : Layout} {s : State v}
+theorem breakT_holds [Runnable v] {M : Model} {L : Layout} {s : State v}
     {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind} {x : Input v} {f : Fault} {g : FaultTarget}
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
     (hrel : out.Rel M L shs s x (step v s x)) (ho : (step v s x).outcome = .halted (.fault f))
@@ -64,7 +64,7 @@ abbrev BreakCover (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g
     (PickKind v) → Prop :=
   Cover v d (BreakLeaf (P := P) senv g d) (BreakDead (P := P) senv coded g)
 
-theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV) → (s : State v) →
+theorem shownRun_last [Runnable v] {x : Input v} : (ys : List (Input v)) → (seen : List IdV) → (s : State v) →
     Step.ShownRun seen s (ys ++ [x]) →
     Step.ShownRun seen s ys ∧ x.Shown (runSeen v seen s ys) (run v s ys).1
   | [], _, _, h => ⟨trivial, by simpa [runSeen, run] using h.1⟩
@@ -93,7 +93,7 @@ theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Optio
   simp only [UnrollPart.append, Nat.zero_add, unrollSteps, List.append_nil]
   exact congrArg _ (unrollOne_tys (P := P) (senv := senv) .taken goal _ S _ shown fs.length _ none p).1
 
-theorem noModel_breaks (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     (hL : SortedLayout L)
     {g : FaultTarget} {d : Nat} (hc : BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
@@ -262,7 +262,7 @@ theorem noModel_breaks (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {c
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 
 
-theorem noModel_breaks_upto (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem noModel_breaks_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     (hL : SortedLayout L)
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)

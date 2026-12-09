@@ -49,29 +49,25 @@ def Acc.reacted (a : Acc v) (evs : List v.event.den0) : Acc v :=
   { a with state := (reactAll a.state evs).1, events := a.events ++ evs,
            out_lt := fun o ho => (reactAll_nextId a.state evs).symm ▸ a.out_lt o ho }
 
-theorem applyEvents_requests : (evs : List v.event.den0) → (a : Acc v) → (ps : List (Pending v.event)) →
+theorem applyEvents_requests [Runnable v] : (evs : List v.event.den0) → (a : Acc v) → (ps : List (Pending v.event)) →
     (hps : Tazuna.Ir.Forall2 (Writes v.declared) ((reqsOf (reactAll a.state evs).2).zipIdx a.state.nextId) ps) →
-    applyEvents a evs = .ok (((a.reacted evs).wrote ps (a.state.nextId + (reqsOf (reactAll a.state evs).2).length)
+    applyEvents a evs = ((a.reacted evs).wrote ps (a.state.nextId + (reqsOf (reactAll a.state evs).2).length)
       (Nat.le_trans (Nat.le_of_eq (reactAll_nextId a.state evs)) (Nat.le_add_right _ _)) (writes_lt hps)
       (fun p hp => (reactAll_nextId a.state evs).symm ▸ writes_ge hps p hp) (writes_nodup hps)).queued
-      (queuedOf (reactAll a.state evs).2))
+      (queuedOf (reactAll a.state evs).2)
   | [], a, [], _ => by
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
-    simp [applyEvents, reactAll, Acc.reacted, Acc.wrote, Acc.queued, pure, Except.pure]
+    simp [reactAll, Acc.reacted, Acc.wrote, Acc.queued]
   | ev :: evs, a, ps, hps => by
     have hps' := hps
     simp only [reactAll, reqsOf, List.filter_append, List.zipIdx_append] at hps'
     obtain ⟨ps1, ps2, rfl, h1, h2⟩ := Tazuna.Ir.forall2_split _ _ hps'
-    have hs : applyEvents a (ev :: evs) =
-        (start { a with state := (react a.state ev).1, events := a.events ++ [ev] } (react a.state ev).2) >>=
-          fun a' => applyEvents a' evs := rfl
-    rw [hs, start_requests { a with state := (react a.state ev).1, events := a.events ++ [ev] } _ ps1 h1]
-    simp only [bind, Except.bind]
-    rw [applyEvents_requests evs _ ps2 (by simp only [Acc.wrote, Acc.queued, reactAll_with]; exact h2)]
+    rw [applyEvents_cons, start_requests (a.applied ev) _ _ ps1 h1]
+    rw [applyEvents_requests evs _ ps2 (by simp only [Acc.wrote, Acc.queued, Acc.applied, reactAll_with]; exact h2)]
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
-    simp only [Acc.reacted, Acc.wrote, Acc.queued, reactAll_with, reactAll, reactAll_pending, reactAll_now,
+    simp only [Acc.applied, Acc.reacted, Acc.wrote, Acc.queued, reactAll_with, reactAll, reactAll_pending, reactAll_now,
       reactAll_fresh, reqsOf, queuedOf, List.filter_append, List.filterMap_append, List.map_append, List.append_assoc,
-      List.length_append, List.singleton_append, Except.ok.injEq, Acc.mk.injEq, State.mk.injEq]
+      List.length_append, List.singleton_append, Acc.mk.injEq, State.mk.injEq]
     simp [Nat.add_assoc]
     rfl
   | [], _, _ :: _, h => h.elim

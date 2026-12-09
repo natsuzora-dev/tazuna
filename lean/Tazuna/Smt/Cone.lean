@@ -156,38 +156,39 @@ theorem liveJ_site {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P
     | query _ _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
   · cases hl
 
-theorem liveJ_run (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a)
+theorem liveJ_run [Runnable v] (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a)
     (o : OwnEffectV v.event) (ho : o ∈ a.own) {a' : Step.Acc v} (h : Step.runOwn a o = .ok a') : inp.LiveJ P a' := by
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
   exact Step.liveOk_runOwn (eventDecl_some hi).1 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     (fun _ h => h) a (ha i ns hi hns) o ((ha i ns hi hns).1.own o ho) h
 
-theorem liveJ_apply (hv : v.Reach P) {inp : SymInput L v shs n} (s : State v) (evs : List v.event.den0)
+theorem liveJ_apply [Runnable v] (hv : v.Reach P) {inp : SymInput L v shs n} (s : State v) (evs : List v.event.den0)
     (hok : ∀ i ns, eventDecl v = some i → inp.evs P i = some ns →
       ∀ ev ∈ evs, ∀ h : v.event.isData = true, Ok i (· ∈ ns) v.event (Ty.up _ h ev))
-    {a : Step.Acc v} (h : Step.applyEvents { state := s } evs = .ok a) : inp.LiveJ P a := by
+    {a : Step.Acc v} (h : Step.applyEvents { state := s } evs = a) : inp.LiveJ P a := by
+  subst h
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
   have hUser := (eventDecl_some hi).1
-  exact ⟨Step.applyEvents_ok hUser hq hc evs (hok i ns hi hns) _ (Step.accOk_start false s) h,
+  exact ⟨Step.applyEvents_ok hUser hq hc evs (hok i ns hi hns) _ (Step.accOk_start false s),
     Step.applyEvents_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) evs
-      (hok i ns hi hns) _ (fun _ h => by cases h) h⟩
+      (hok i ns hi hns) _ (fun _ h => by cases h)⟩
 
 theorem liveJ_clock (hv : v.Reach P) {time : Term .int} {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (s : State v) (t : Option (TimerRef v))
-    {s' : State v} {effs : List (Requester × EffectV v.event)} (hf : Step.fire s t = some (s', effs)) {a : Step.Acc v}
-    (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time tm).LiveJ P a := by
+    {s' : State v} {effs : List (Requester × EffectV v.event)} (hf : Step.fire s t = some (s', effs))
+    (hok : ∀ x ∈ effs, EffOk v x.2) : (SymInput.clock (shs := shs) (slots := n) time tm).LiveJ P (Step.start { state := s' } effs hok) := by
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
   have hUser := (eventDecl_some hi).1
-  exact ⟨Step.start_ok _ effs (Step.accOk_start false s') (Step.fire_ok hUser hq hc _ _ hf) (fun h => by cases h) h,
-    Step.start_queue _ _ h (fun _ h => by cases h)
+  exact ⟨Step.start_ok _ effs _ (Step.accOk_start false s') (Step.fire_ok hUser hq hc _ _ hf) (fun h => by cases h),
+    Step.start_queue _ _ _ (fun _ h => by cases h)
       (Step.fire_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) rfl _ _ hf)⟩
 
-theorem liveJ_command (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L.sort _)} {si : Term (L.sort _)} (s : State v)
+theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L.sort _)} {si : Term (L.sort _)} (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : (v.commands.get k).input.den0) {evs : List v.event.den0}
     (hdec : (v.commands.get k).decide.fn (Step.ctx s s.records caller input, ()) = .inl (evs, ()))
-    {a : Step.Acc v} (h : Step.applyEvents { state := { s with fresh := s.fresh + 1 } } evs = .ok a) :
+    {a : Step.Acc v} (h : Step.applyEvents { state := { s with fresh := s.fresh + 1 } } evs = a) :
     (SymInput.command (shs := shs) (slots := n) k sc si).LiveJ P a := by
   refine liveJ_apply hv _ evs (fun i ns hi hns => ?_) h
   simp only [SymInput.evs] at hns
@@ -207,9 +208,9 @@ theorem liveJ_command (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L
       simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; have := hUser.ge; omega) _)) hdec
   · cases hns
 
-theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)
+theorem liveJ_event [Runnable v] (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)
     (value : (v.subscriptions.get k).event.den0) {a : Step.Acc v}
-    (h : Step.applyEvents { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = .ok a) :
+    (h : Step.applyEvents { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = a) :
     (SymInput.event (shs := shs) (slots := n) k sv).LiveJ P a := by
   refine liveJ_apply hv _ _ (fun i ns hi hns => ?_) h
   simp only [SymInput.evs] at hns
@@ -229,10 +230,10 @@ theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term
       (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
   · cases hns
 
-theorem liveJ_onAnswer (hv : v.Reach P) {inp : SymInput L v shs n} {t : Ty}
+theorem liveJ_onAnswer [Runnable v] (hv : v.Reach P) {inp : SymInput L v shs n} {t : Ty}
     (hevs : ∀ i ns, inp.evs P i = some ns → answerEvs P v i t = some ns)
     (f : Fun (.fn [t] (.list v.event))) (hf : f.asSite ∈ P) (s : State v) (value : t.den0) {a : Step.Acc v}
-    (h : Step.applyEvents { state := s } (f.fn (value, ())) = .ok a) : inp.LiveJ P a := by
+    (h : Step.applyEvents { state := s } (f.fn (value, ())) = a) : inp.LiveJ P a := by
   refine liveJ_apply hv _ _ (fun i ns hi hns => ?_) h
   obtain ⟨-, -, ht, hs⟩ := answerEvs_some (hevs i ns hns)
   obtain ⟨hΓ, hev⟩ := hs _ (mem_sitesOf_self hf)
@@ -241,11 +242,11 @@ theorem liveJ_onAnswer (hv : v.Reach P) {inp : SymInput L v shs n} {t : Ty}
   have hf' := f.ok_eval (okV := (· ∈ ns)) (eventDecl_some hi).1 hev (oks_free _ hΓ _)
   exact fn_events _ hps (value, ()) (hf' _ (oks_free _ (by simp [Ty.mentionsL, ht]) _))
 
-theorem liveJ_answer (hv : v.Reach P) {k : Fin shs.length} {j : Fin n} {toT : Term .int} {valT : Term (L.sort _)}
+theorem liveJ_answer [Runnable v] (hv : v.Reach P) {k : Fin shs.length} {j : Fin n} {toT : Term .int} {valT : Term (L.sort _)}
     (hin : shs[k].onAnswer.any ∈ P) (s : State v)
     (value : (answerTy shs[k].output shs[k].rejection).den0)
     (env : (Ty.tuple shs[k].answerΓ).den0) {a : Step.Acc v}
-    (h : Step.applyEvents { state := s } ((shs[k].onAnswer.fn env).fn (value, ())) = .ok a) :
+    (h : Step.applyEvents { state := s } ((shs[k].onAnswer.fn env).fn (value, ())) = a) :
     (SymInput.answer k j toT valT).LiveJ P a :=
   liveJ_onAnswer hv (fun _ _ h => by simpa [SymInput.evs] using h) (shs[k].onAnswer.fn env) hin s value h
 

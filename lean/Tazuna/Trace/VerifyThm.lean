@@ -703,7 +703,7 @@ theorem treeW_congr {β β' : Key → Name} {now : Int} {e : Expect v} {l : Line
   rw [← Tree.map_congr te fun k hk => hβ k (by simp [Expect.keys, hte, hk])]
   exact hs
 
-theorem stepIn_error {s : State v} {b : Bind} {n : Nat} {l : Line} {e : Verdict}
+theorem stepIn_error [Runnable v] {s : State v} {b : Bind} {n : Nat} {l : Line} {e : Verdict}
     (h : stepIn v s b n l = .error e) : e ≠ .passed := by
   unfold stepIn at h
   split at h
@@ -781,7 +781,7 @@ theorem expects_heads {r : Result v} (hr : OutReadable v r) (x : Input v) (a : O
     obtain ⟨_, _⟩ := o; obtain ⟨_, _⟩ := o'
     simp_all [Expect.ty]
 
-theorem stepIn_ok {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v}
+theorem stepIn_ok [Runnable v] {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v}
     {es : List (Expect v)} (h : stepIn v s b n l = .ok (r, es)) :
     ∃ x a, r = step v s x ∧ es = expects v x a r := by
   unfold stepIn at h
@@ -803,7 +803,7 @@ theorem readIn_request {s : State v} {b : Bind} {t : Int} {id name : String} {c 
     simp_all [Option.elim, bind, Except.bind, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw]
   all_goals (split at h <;> simp_all)
 
-theorem stepIn_request {s : State v} {b : Bind} {n : Nat} {t : Int} {id name : String} {c i : Wire}
+theorem stepIn_request [Runnable v] {s : State v} {b : Bind} {n : Nat} {t : Int} {id name : String} {c i : Wire}
     {r : Result v} {es : List (Expect v)} (h : stepIn v s b n (.request t id name c i) = .ok (r, es)) : es ≠ [] := by
   unfold stepIn at h
   split at h
@@ -828,7 +828,7 @@ theorem getLast?_dropWhile {α : Type} {p : α → Bool} {y : α} (hy : p y = fa
     · simp [List.getLast?_cons]
 
 /-- No binding reads a trace whose last line is a request: its step answers, and no line shows the answer. -/
-theorem Reads.answered {s : State v} {b : Bind} {lines : List (Nat × Line)} (h : Reads v s b lines) :
+theorem Reads.answered [Runnable v] {s : State v} {b : Bind} {lines : List (Nat × Line)} (h : Reads v s b lines) :
     unanswered lines = none := by
   induction h with
   | nil => rfl
@@ -851,7 +851,7 @@ theorem Reads.answered {s : State v} {b : Bind} {lines : List (Nat × Line)} (h 
         cases ih
       | _ => simp [unanswered, List.getLast?_cons]
 
-theorem stepIn_line {s : State v} {b : Bind} {n m : Nat} {l : Line} {f : Fault}
+theorem stepIn_line [Runnable v] {s : State v} {b : Bind} {n m : Nat} {l : Line} {f : Fault}
     (h : stepIn v s b n l = .error (.fault m f)) : m = n := by
   unfold stepIn at h
   split at h
@@ -863,7 +863,7 @@ theorem stepIn_line {s : State v} {b : Bind} {n m : Nat} {l : Line} {f : Fault}
     · cases h
     · cases h
 
-theorem stepIn_bind {s : State v} {C : Candidates} (hC : C.Ok) {n : Nat} {l : Line}
+theorem stepIn_bind [Runnable v] {s : State v} {C : Candidates} (hC : C.Ok) {n : Nat} {l : Line}
     (hu : C.undecidedIn l.inNames = none) {β : Binding} (hβ : C.Has β) {b : Bind} (ha : Agrees b β C) :
     stepIn v s b n l = stepIn v s C.bind n l := by
   unfold stepIn
@@ -872,11 +872,11 @@ theorem stepIn_bind {s : State v} {C : Candidates} (hC : C.Ok) {n : Nat} {l : Li
     (fun to hto => SpaceCandidates.keyOf_bind hC.wires hβ.2 ha.2 fun hC' =>
       SpaceCandidates.undecidedOf_none hC.wires (Candidates.undecidedIn_wire hu hto) hC')]
 
-theorem stepIn_isIn {s : State v} {b : Bind} {n : Nat} {l : Line}
+theorem stepIn_isIn [Runnable v] {s : State v} {b : Bind} {n : Nat} {l : Line}
     (h : stepIn v s b n l ≠ .error (.invalid n .outLine)) : l.isIn = true := by
   cases l <;> first | rfl | simp [stepIn, readIn] at h
 
-theorem FaultReads.head {f : Fault} {s : State v} {b : Bind} {pre : List (Nat × Line)} (h : FaultReads v f s b pre) :
+theorem FaultReads.head [Runnable v] {f : Fault} {s : State v} {b : Bind} {pre : List (Nat × Line)} (h : FaultReads v f s b pre) :
     ∃ x rest, pre = x :: rest ∧ x.2.isIn = true := by
   cases h with
   | last hs => exact ⟨_, [], rfl, stepIn_isIn v (by rw [hs]; nofun)⟩
@@ -901,7 +901,7 @@ theorem window_split : (more pre post : List (Nat × Line)) → afterWindow more
       · simpa [window, List.takeWhile_cons, hy'] using h2
       · simpa [afterWindow, List.dropWhile_cons, hy'] using h3
 
-variable {T v} {stop : Option Nat} {I : State v → Prop} (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x))
+variable {T v} [Runnable v] {stop : Option Nat} {I : State v → Prop} (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x))
 include hI
 
 section
@@ -1064,7 +1064,7 @@ theorem Bind.binds_mono {b b' : Bind} (hi : ∀ p ∈ b.ids, p ∈ b'.ids) (hw :
 section
 variable (v : ServiceV) {stop : Option Nat}
 
-theorem windowFrom_complete {fail : Verdict} {n : Nat} {s : State v} {b' : Bind} {rest : List (Nat × Line)}
+theorem windowFrom_complete [Runnable v] {fail : Verdict} {n : Nat} {s : State v} {b' : Bind} {rest : List (Nat × Line)}
     {ets : List (Tree Key)} {R : List (Tree Name)}
     (ih : ∀ C β, C.Ok → C.Has β → Agrees b' β C → ∀ fuel, (readFrom v stop fuel s C rest).1.settled stop = true) :
     ∀ (w : Nat) (C : Candidates) (β : Binding), C.weight = w → C.Ok → C.Has β → Agrees b' β C →
@@ -1098,7 +1098,7 @@ theorem windowFrom_complete {fail : Verdict} {n : Nat} {s : State v} {b' : Bind}
       exact tryAll_complete (a := ⟨β.str k, hnm⟩) hsub _ (List.mem_attach _ _) fuel
 
 /-- The search settles on a line for a bind once it settles for every candidate set that decides the line's names. -/
-theorem readFrom_narrow {s : State v} {b : Bind} {n : Nat} {l : Line} {more : List (Nat × Line)}
+theorem readFrom_narrow [Runnable v] {s : State v} {b : Bind} {n : Nat} {l : Line} {more : List (Nat × Line)}
     (hd : ∀ C β, C.Ok → C.Has β → Agrees b β C → C.undecidedIn l.inNames = none →
       ∀ fuel, (readFrom v stop fuel s C ((n, l) :: more)).1.settled stop = true) :
     ∀ C β, C.Ok → C.Has β → Agrees b β C → ∀ fuel, (readFrom v stop fuel s C ((n, l) :: more)).1.settled stop = true := by
@@ -1123,7 +1123,7 @@ theorem readFrom_narrow {s : State v} {b : Bind} {n : Nat} {l : Line} {more : Li
   · rename_i hu'; exact absurd hu' hu
 
 /-- A line that reads settles the search once its rest does, for every candidate set deciding its names. -/
-theorem readFrom_step {I : State v → Prop}
+theorem readFrom_step [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s : State v} {b b' : Bind} {n : Nat}
     {l : Line} {more : List (Nat × Line)} {r : Result v} {es : List (Expect v)} (hs : I s)
     (hstep : stepIn v s b n l = .ok (r, es)) (hgrow : Grows b (es.flatMap (Expect.keys v r.state.now)) b')
@@ -1187,7 +1187,7 @@ theorem readFrom_step {I : State v → Prop}
     exact windowFrom_complete v ih _ C₁ (b'.over β) rfl hok₁ hβ₁ ha₁ (fun k hk => (hkeys₁ k).2 (.inr hk))
       (fun x hx => (hnames₁ x).2 (.inr hx)) hsame' fuel
 
-theorem readFrom_complete {I : State v → Prop}
+theorem readFrom_complete [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s : State v} {b : Bind}
     {lines : List (Nat × Line)} (h : Reads v s b lines) :
     I s → ∀ C β, C.Ok → C.Has β → Agrees b β C → ∀ fuel, (readFrom v stop fuel s C lines).1.settled stop = true := by
@@ -1212,7 +1212,7 @@ theorem getLast?_afterWindow {more : List (Nat × Line)} (n : Nat) (l : Line) (h
   | some _ => rfl
 
 /-- A trace that faults by a bind at its last line, `stop`: the search settles for that bind. -/
-theorem readFrom_fault_complete {I : State v → Prop}
+theorem readFrom_fault_complete [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {f : Fault} {s : State v} {b : Bind}
     {lines : List (Nat × Line)} (h : FaultReads v f s b lines) :
     lines.getLast?.map Prod.fst = stop → I s →
@@ -1246,7 +1246,7 @@ theorem Candidates.has_empty (β : Binding) : Candidates.Has β {} :=
 theorem agrees_empty (β : Binding) : Agrees {} β {} :=
   ⟨by simp [SpaceCandidates.Agrees, SpaceCandidates.keys], by simp [SpaceCandidates.Agrees, SpaceCandidates.keys]⟩
 
-theorem readFrom_iff_of {I : State v → Prop}
+theorem readFrom_iff_of [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s0 : State v} (h0 : I s0)
     (tries : Nat) (lines : List (Nat × Line)) (hstop : Reads v s0 {} lines → stop = none)
     (h : ∀ k, (readFrom v stop tries s0 {} lines).1 ≠ .tryLimit k) :
@@ -1264,7 +1264,7 @@ theorem readFrom_iff_of {I : State v → Prop}
 
 /-- The search's fault verdict: under a bind of the trace's names, its lines up to the faulting one read, and that
 one faults by the verdict's fault. -/
-theorem readFrom_fault_of {I : State v → Prop}
+theorem readFrom_fault_of [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s0 : State v} (h0 : I s0)
     {tries m : Nat} {f : Fault} {lines : List (Nat × Line)} (h : (readFrom v stop tries s0 {} lines).1 = .fault m f) :
     ∃ pre post, lines = pre ++ post ∧ FaultReads v f s0 {} pre := by
@@ -1273,7 +1273,7 @@ theorem readFrom_fault_of {I : State v → Prop}
 
 /-- A trace that faults by a bind at its last line, a request: the search, stopping there, gives a fault at that
 line unless it runs out of tries. -/
-theorem readFrom_of_faultReads {I : State v → Prop}
+theorem readFrom_of_faultReads [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s0 : State v} (h0 : I s0)
     {f : Fault} {lines : List (Nat × Line)} {n : Nat} (h : FaultReads v f s0 {} lines) (hn : unanswered lines = some n)
     (tries : Nat) (ht : ∀ k, (readFrom v (unanswered lines) tries s0 {} lines).1 ≠ .tryLimit k) :
