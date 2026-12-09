@@ -73,8 +73,6 @@ The target's kind and that state decide which stage ends it:
 | a behavior target | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
 | a pair of input kinds | | | `explore` |
 
-A run that `explore` meets may break a target that no `prove` question names; that target joins the service's targets there, and `explore`'s line on it ends it.
-
 Each command ends with one `Target.final` line per target a stage judged, with the target's verdict and the `scope` and `assumes` of the line that gave it, as `explain Target.final` says.
 A line holds no verdict (an `Undecided` line, `Prove.unproved`, `Prove.unasked`, `Prove.notUnreachable` or `Explore.inconclusive`), a verdict with no run, or a run that breaks or shows the target, in that order, and a later stage's line takes the place of the earlier one only from a higher place in that order.
 At the same place the earlier one stays: two verdicts speak of different runs, such as `Prove.withinBounds` of every depth within the bounds and `Explore.notViolated` of the runs `explore` covered, and `Prove.unproved` carries a counterexample to induction that `Explore.inconclusive` lacks.

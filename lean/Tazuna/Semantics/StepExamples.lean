@@ -178,16 +178,18 @@ def last (v : ServiceV) (is : List (Input v)) : String :=
   (·.kind == .unknownHandle)).isEmpty
 #guard ((SpecV.illegal prelude (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }] [⟨"mail", .nil, [.externalCommand "ping" .str .int .int]⟩]) ((pingE (Γ := [])).handles.map ("m.ping", ·)) [] fun _ => []) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "add") .int .int .int .int .str]) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "add") .int .int .int .int .str Ty.sendable]) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "other") .int .int .int .int .int]) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.query (some "total") .int .int .int .int Ty.sendable]) |>.filter
+  (·.kind == .unknownHandle)).length == 1
+#guard ((SpecV.illegal prelude (specOf [svc] []) [] [] fun _ => [.command (some "other") .int .int .int .int .int Ty.sendable]) |>.filter
   (·.kind == .unknownHandle)).length == 1
 #guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str]⟩])
   ((ExprAt.handles (G := []) (Γ := []) (.prim .externalCommand [.str, .int, .str, .nil] rfl)).map ("m.ping", ·)) [] fun _ => []) |>.filter
   (·.kind == .handleName)).length == 1
-#guard ((SpecV.illegal prelude (specOf [svc] []) [("m.f", .command none .int .int .int .int .int), ("m.f", .externalQuery none .int .int)] [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [("m.f", .command none .int .int .int .int .int Ty.sendable), ("m.f", .externalQuery none .int .int)] [] fun _ => []) |>.filter
   (·.kind == .handleName)).length == 2
-#guard ((SpecV.illegal prelude (specOf [svc] []) [("m.f", .command (some "add") .int .int .int .int .int), ("m.f", .query (some "get") .int .int .int .int)] [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [("m.f", .command (some "add") .int .int .int .int .int Ty.sendable), ("m.f", .query (some "get") .int .int .int .int Ty.sendable)] [] fun _ => []) |>.filter
   fun f => f.kind == .handleName || f.kind == .unknownHandle).isEmpty
 def undeclared : ServiceV := { svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }
 #guard last undeclared [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),

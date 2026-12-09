@@ -217,7 +217,7 @@ theorem sends_covered (v : ServiceV) {bnd : BoundsV v.records} {r : AnyClosure} 
     ∀ w ∈ rootSends r, w.Covered (Layout.ofService v bnd) S Hs := by
   have hW : (Layout.ofService v bnd).owns = (Layout.kindsOf v).owns := (allSorted_ofService (bnd := bnd) v).2.2
   intro w hw
-  refine ⟨fun n rt e c i j hh s hs hso hd => ?_, fun n rt e c i o hh s hs hso hd => ?_⟩
+  refine ⟨fun n rt e c i j _ hh s hs hso hd => ?_, fun n rt e c i o _ hh s hs hso hd => ?_⟩
   · rw [hW]
     simp only [Layout.kindsOf]
     rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true]

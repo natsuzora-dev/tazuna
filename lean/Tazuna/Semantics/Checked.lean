@@ -40,7 +40,7 @@ structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   keys : ∀ m ∈ v.machines, m.key.orderable = true ∧ m.key.ordered = true
   outputs : ∀ x ∈ v.queries, x.output.isFn = false
   stored : v.records.wire = true ∧ ∀ m ∈ v.machines, m.state.wire = true
-  sends : ∀ h ∈ v.sentHandles, v.lists h = true
+  sends : ∀ h ∈ v.sentHandles, v.lists h = true ∧ v.takesOwn h = true
   /-- Not a rule of check's: the loader builds every type of a program's values from the type table, and the program
   from ground instances. Check validates these, so a loader bug is reported, not assumed. -/
   loaded : v.loadedTys = true
@@ -278,11 +278,11 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
   · exact none_of_ite (hstate ("records", v.records) (by simp))
   · exact none_of_ite (hstate (m.name ++ " state", m.state) (List.mem_cons_of_mem _ (List.mem_map_of_mem hm)))
   · have hu := hsent x hx
-    cases hb : v.lists x
-    · cases hn : x.name with
-      | none => cases x <;> simp only [HandleSite.name] at hn <;> subst hn <;> simp [ServiceV.lists] at hb
-      | some n => simp [hn, hb] at hu
-    · rfl
+    cases hn : x.name with
+    | none => cases x <;> simp only [HandleSite.name] at hn <;> subst hn <;> simp [ServiceV.lists, ServiceV.takesOwn]
+    | some n =>
+      simp only [hn] at hu
+      cases hb : v.lists x <;> cases ho : v.takesOwn x <;> simp_all
   · exact none_of_ite (htables ("records", v.records) (by simp))
   · exact none_of_ite (htables (m.name ++ " state", m.state)
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_map_of_mem hm)))))

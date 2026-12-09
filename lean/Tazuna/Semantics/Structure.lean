@@ -110,6 +110,13 @@ structure QueryV (r c : Ty) where
   accepts : List (RuleV input)
   resolve : Fun (Ty.fn [Ty.queryContext r c input] output)
 
+/-- Whether the callers include `Own`: the command or query's type is then `Sendable`, the only kind that
+`send_command` and `send_query` take, so an own effect can ask it. -/
+def ownIn {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
+  callers.any fun
+    | .inr _ => true
+    | .inl _ => false
+
 abbrev CommandOf (r e c i j : Ty) := { x : CommandV r e c // x.input = i ∧ x.rejection = j }
 
 abbrev QueryOf (r c i o : Ty) := { x : QueryV r c // x.input = i ∧ x.output = o }

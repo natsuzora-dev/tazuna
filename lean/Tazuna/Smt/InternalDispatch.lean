@@ -1,4 +1,5 @@
 import Tazuna.Smt.InternalStep
+import Tazuna.Semantics.FaultSends
 import Tazuna.Smt.Cone
 
 namespace Tazuna.Smt
@@ -187,28 +188,6 @@ theorem siteFor_reach {P : List AnySite} {t : Ty} {k : SiteKey} {f : Fun t} (hP 
   simp only [siteMatch] at this
   simp only [hs, beq_self_eq_true, Bool.true_and] at this
   exact this (hΓ ▸ Ty_sames_self _)
-
-theorem ownCommand_isSome {n : String} {i j : Ty}
-    (h : ∃ x ∈ v.commands, x.name = n ∧ x.input = i ∧ x.rejection = j) :
-    (Step.ownCommand (v := v) n i j).isSome = true := by
-  obtain ⟨x, hx, rfl, rfl, rfl⟩ := h
-  unfold Step.ownCommand
-  rw [List.findSome?_isSome_iff]
-  refine ⟨⟨x, hx⟩, List.mem_attach _ _, ?_⟩
-  obtain ⟨⟨hi'⟩, e1⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.input)
-  obtain ⟨⟨hj'⟩, e2⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.rejection)
-  simp only [beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
-
-theorem ownQuery_isSome {n : String} {i o : Ty}
-    (h : ∃ x ∈ v.queries, x.name = n ∧ x.input = i ∧ x.output = o) :
-    (Step.ownQuery (v := v) n i o).isSome = true := by
-  obtain ⟨x, hx, rfl, rfl, rfl⟩ := h
-  unfold Step.ownQuery
-  rw [List.findSome?_isSome_iff]
-  refine ⟨⟨x, hx⟩, List.mem_attach _ _, ?_⟩
-  obtain ⟨⟨hi'⟩, e1⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.input)
-  obtain ⟨⟨ho'⟩, e2⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.output)
-  simp only [beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
 
 theorem fault_command {shs : List (PendingShape v.event)} (name : String) {rej : Ty} (o : OwnCommandOut L v shs rej) :
     (Term.or (.not o.callerOk) (.or (.not (allT (o.rules.map (·.2))))

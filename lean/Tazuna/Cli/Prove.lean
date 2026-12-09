@@ -178,6 +178,8 @@ def Other.question? {v : ServiceV} : Other v → Option (KindQuestion v)
 structure ServiceItems (c : CheckedSpec) (sv : CheckedService c) where
   /-- The fault, response and pair targets; the behavior targets are `asked.behaviors`. -/
   others : List (Other sv.v)
+  /-- Every target a fault of the service can break is one of them (`faultTargets_cover_checked`). -/
+  faults : ∀ g ∈ faultTargetsOf sv.v, .fault g ∈ others
   /-- The lines on the initial state: each service invariant whose initial line `--only` keeps, with the state and the
   rules it breaks where the initial state breaks it. -/
   initial : List (String × Option (CanonicalWire × List String))
@@ -374,6 +376,7 @@ def serviceItems (sv : CheckedService c) (o : Only) : ServiceItems c sv :=
       else some (r, none)
     | _ => none
   { others, initial, o, asked
+    faults := fun _ hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem (List.mem_append_left _ hg)))
     bare := L.types.all fun (t, _) => match t with
       | .table .. | .bag _ | .list _ => false
       | _ => true
@@ -1050,11 +1053,10 @@ def ProveEnd.of {t : Target} (rm : RunModel) {rt : Ty} (scope : BoundsV rt) (fir
 def ProveEnd.line {t : Target} (p : ProveEnd t) : Judged := ⟨p.verdict.verdict, p.rests⟩
 
 /-- What prove left a target that explore judges: a verdict that does not settle it, or nothing, as prove judges no
-pair, nor a fault target that explore met a run breaking and no prove question names. -/
+pair. -/
 inductive Prior (t : Target) where
   | judged (p : ProveEnd t) (h : t.route (some p.verdict) ≠ .prove)
   | pair (h : (t matches .pair ..) = true)
-  | met (h : (t matches .fault _) = true)
 
 /-- Where a target is in the stage flow of docs/guarantees.md ("Three stages answer one question per target"): the
 stage that ended it or the one that judges it next, with what the stages before gave it. -/
@@ -1074,7 +1076,7 @@ inductive Flow (t : Target) where
 
 def Prior.prove? {t : Target} : Prior t → Option (ProveEnd t)
   | .judged p _ => some p
-  | .pair _ | .met _ => none
+  | .pair _ => none
 
 def Flow.prove? {t : Target} : Flow t → Option (ProveEnd t)
   | .omitted => none
@@ -1117,6 +1119,8 @@ def Run.rm (r : Run) : RunModel := ⟨r.name, r.cm.model⟩
 
 structure Proven (c : CheckedSpec) where
   services : List (ServiceRun c)
+  /-- Every target a fault of a service can break is one of its targets. -/
+  faults : ∀ sr ∈ services, ∀ g ∈ faultTargetsOf sr.sv.v, ∃ t ∈ sr.targets, t.target = .fault g
   /-- The `Undecided` lines prove printed, one per question it left undecided, a behavior target's step questions
   counting as one. -/
   undecided : Nat
@@ -1964,6 +1968,8 @@ structure ServiceJudged (c : CheckedSpec) where
   `scope` and `assumes` `Target.final` repeats where prove's verdict stands. -/
   sent : ∀ t ∈ run.targets, ∀ p, t.flow.prove? = some p → t.target.stepped = true →
     ∃ l ∈ lines, l.1 = some t.target ∧ l.2.1 = p.verdict.verdict.kind
+  /-- Every target a fault of the service can break is one of its targets. -/
+  faults : ∀ g ∈ faultTargetsOf run.sv.v, ∃ t ∈ run.targets, t.target = .fault g
 
 /-- What one service's questions came to: its lines and its targets' verdicts, read off the answers each question
 holds, where the initial state breaks no invariant, so prove asked them. -/
@@ -1980,7 +1986,8 @@ def judgeService (rm : RunModel) {c : CheckedSpec} (sv : CheckedService c) (sc :
       · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ht
         rw [sc.deadRuns_behavior rm hx] at hs; cases hs
       · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ht
-        exact sc.otherRun_sent rm hx hp }
+        exact sc.otherRun_sent rm hx hp
+    faults := fun g hg => ⟨_, List.mem_append_right _ (List.mem_map_of_mem (sc.faults g hg)), rfl⟩ }
 
 /-- Where a prove or search question stands in the run: by its service's place, then its step's, question's,
 response's or target's. A question's direct cache key reads its place, so no two questions share one
@@ -2128,6 +2135,10 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
       if t.flow.prove?.any (·.verdict matches .notUnreachable _) then
         emit (LineOf.notUnreachable (t.aim (targetKey v.name t.target)))
   let undecided := (judged.flatMap fun j => j.lines.map (·.2) ++ j.dead).countP (·.1 matches .undecided _)
-  return some { services := judged.map (·.run), undecided, inputs }
+  return some
+    { services := judged.map (·.run)
+      undecided := undecided
+      inputs := inputs
+      faults := fun sr hsr => by obtain ⟨j, -, rfl⟩ := List.mem_map.1 hsr; exact j.faults }
 
 end Tazuna.Cli

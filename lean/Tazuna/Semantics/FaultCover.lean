@@ -5,13 +5,6 @@ namespace Tazuna.Ir
 
 open Step
 
-/-- Whether the callers include `Own`: the command or query's type is then `Sendable`, the only kind that
-`send_command` and `send_query` take, so an own effect can ask it. -/
-def ownIn {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
-  callers.any fun
-    | .inr _ => true
-    | .inl _ => false
-
 /-- Every target a fault of the service can break, in a fixed order, each once: each rule name of its invariants
 and of its machines' invariants, each rule name of each command's `ensures`, the
 cascade bound, and each command or query whose callers include `Own`. -/

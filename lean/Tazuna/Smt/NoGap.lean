@@ -92,9 +92,9 @@ def DslOk : (k : Dsl) → (a : List Ty) → DslCode L k a → Prop
   | .externalCommand, _, _ => True
   | .externalQuery, [_, i, o], (n, c) => Declares ds (.externalQuery (some n) i o) ∧ ClosureOk P (.fn [i, o] .bool) c
   | .externalQuery, _, _ => True
-  | .command, [r, e, c, i, j, _], n => .command (some n) r e c i j ∈ H
+  | .command, [r, e, c, i, j, k], n => .command (some n) r e c i j k ∈ H
   | .command, _, _ => True
-  | .query, [r, c, i, o, _], n => .query (some n) r c i o ∈ H
+  | .query, [r, c, i, o, k], n => .query (some n) r c i o k ∈ H
   | .query, _, _ => True
   | .callers, _, _ => True
   | k, a, _ => Avail L (.dsl k a)
@@ -594,10 +594,10 @@ structure Covers (L : Layout) (P : List AnySite) (ds : List (String × ExternalD
     (Ty.tuple sh.key.fields).isData = true → sh.key ∈ L.effects
 
 def _root_.Tazuna.Ir.SendSite.Covered (L : Layout) (P : List AnySite) (H : List HandleSite) (w : SendSite) : Prop :=
-  (∀ n r e c i j, HandleSite.command (some n) r e c i j ∈ w.handlesIn H →
+  (∀ n r e c i j k, HandleSite.command (some n) r e c i j k ∈ w.handlesIn H →
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [Ty.result Ty.nil j] (.list e)), Ty.sorteds [i, .tuple s.1] = true →
       (Ty.tuple [i, .tuple s.1]).isData = true → OwnKey.command e n c i j ⟨s.2.site, s.1⟩ ∈ L.owns) ∧
-  (∀ n r e c i o, HandleSite.query (some n) r c i o ∈ w.handlesIn H →
+  (∀ n r e c i o k, HandleSite.query (some n) r c i o k ∈ w.handlesIn H →
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [o] (.list e)), Ty.sorteds [i, .tuple s.1] = true →
       (Ty.tuple [i, .tuple s.1]).isData = true → OwnKey.query e n c i o ⟨s.2.site, s.1⟩ ∈ L.owns)
 
@@ -620,8 +620,8 @@ theorem sitesIn_sub {w : SendSite} {P : List AnySite} {s : AnySite} (h : s ∈ w
 
 theorem SendSite.Covered.mono {L : Layout} {P P' : List AnySite} {H H' : List HandleSite} {w : SendSite}
     (hw : w.Covered L P H) (hP : ∀ s ∈ P', s ∈ P) (hH : ∀ x ∈ H', x ∈ H) : w.Covered L P' H' :=
-  ⟨fun n r e c i j hh s hs => hw.1 n r e c i j (handlesIn_mono hH _ hh) s (sitesOf_mono (sitesIn_mono hP) hs),
-    fun n r e c i o hh s hs => hw.2 n r e c i o (handlesIn_mono hH _ hh) s (sitesOf_mono (sitesIn_mono hP) hs)⟩
+  ⟨fun n r e c i j k hh s hs => hw.1 n r e c i j k (handlesIn_mono hH _ hh) s (sitesOf_mono (sitesIn_mono hP) hs),
+    fun n r e c i o k hh s hs => hw.2 n r e c i o k (handlesIn_mono hH _ hh) s (sitesOf_mono (sitesIn_mono hP) hs)⟩
 
 section
 variable {L : Layout}
@@ -982,7 +982,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
     obtain ⟨⟨site, Γ⟩, env⟩ := oa
     simp only at hsite hΓ hs hd ⊢
     subst hsite hΓ
-    exact (hany rfl).1 name _ _ _ _ _ hn s hs' hs hd
+    exact (hany rfl).1 name _ _ _ _ _ _ hn s hs' hs hd
   | .sendQuery, args, _ =>
     intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
     refine sound_bind sound_sortedE fun _ _ =>
@@ -991,7 +991,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
     obtain ⟨⟨site, Γ⟩, env⟩ := oa
     simp only at hsite hΓ hs hd ⊢
     subst hsite hΓ
-    exact (hany rfl).2 name _ _ _ _ _ hn s hs' hs hd
+    exact (hany rfl).2 name _ _ _ _ _ _ hn s hs' hs hd
   | .spec, _, _ | .service, _, _ | .anyService, _, _ | .machine, _, _ | .anyMachine, _, _ | .timers, _, _ | .noTimers, _, _ | .lateByAtMost, _, _
   | .noBound, _, _ | .reaction, _, _
   | .external, _, _ | .source, _, _ | .declareCommand, _, _ | .declareQuery, _, _ | .declareSource, _, _ | .declareExternalCommand, _, _
@@ -1243,7 +1243,7 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
       obtain ⟨⟨site, Γ⟩, env⟩ := oaC
       simp only at hsite hΓ hs hd ⊢
       subst hsite hΓ
-      refine hw.1 name ((Ty.param 0).inst ts) _ _ _ _ ?_ s hsIn hs hd
+      refine hw.1 name ((Ty.param 0).inst ts) _ _ _ _ Ty.sendable ?_ s hsIn hs hd
       cases hgc : n.globalCall? with
       | none => simp only [SendSite.handlesIn, Option.map_none]; exact hn
       | some k =>
@@ -1283,7 +1283,7 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
       obtain ⟨⟨site, Γ⟩, env⟩ := oaC
       simp only at hsite hΓ hs hd ⊢
       subst hsite hΓ
-      refine hw.2 name ((Ty.param 0).inst ts) _ _ _ _ ?_ s hsIn hs hd
+      refine hw.2 name ((Ty.param 0).inst ts) _ _ _ _ Ty.sendable ?_ s hsIn hs hd
       cases hgc : n.globalCall? with
       | none => simp only [SendSite.handlesIn, Option.map_none]; exact hn
       | some k =>

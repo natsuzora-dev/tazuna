@@ -298,8 +298,9 @@ def CollectionV.text {r : Ty} : CollectionV r → Option String
   | c => c.reads.map (s!"the field {·}")
 
 inductive HandleSite where
-  | command (name : Option String) (records event caller input rejection : Ty)
-  | query (name : Option String) (records caller input output : Ty)
+  /-- `reach` is `Sendable` or `OutsideOnly`: whether the type says the service may send it itself. -/
+  | command (name : Option String) (records event caller input rejection reach : Ty)
+  | query (name : Option String) (records caller input output reach : Ty)
   | externalCommand (name : Option String) (input output rejection : Ty)
   | externalQuery (name : Option String) (input output : Ty)
 
@@ -315,14 +316,14 @@ def name : HandleSite → Option String
   | .command n .. | .query n .. | .externalCommand n .. | .externalQuery n .. => n
 
 def types : HandleSite → List Ty
-  | .command _ r e c i j => [r, e, c, i, j]
-  | .query _ r c i o => [r, c, i, o]
+  | .command _ r e c i j _ => [r, e, c, i, j]
+  | .query _ r c i o _ => [r, c, i, o]
   | .externalCommand _ i o j => [i, o, j]
   | .externalQuery _ i o => [i, o]
 
 def wireTypes : HandleSite → List Ty
-  | .command _ _ _ _ i j => [i, j]
-  | .query _ _ _ i o => [i, o]
+  | .command _ _ _ _ i j _ => [i, j]
+  | .query _ _ _ i o _ => [i, o]
   | h => h.types
 
 def declaredBy {r e c : Ty} (h : HandleSite) (n : String) (d : DeclaredV r e c) : Bool :=
@@ -333,14 +334,14 @@ def names {r e c : Ty} (h : HandleSite) (d : DeclaredV r e c) : Bool :=
   | some n => d.wireKey.same ⟨h.kind, n, h.wireTypes⟩
   | none => false
 
-theorem names_command {n : String} {r e c i j r' e' c' : Ty} {x : CommandV r' e' c'} :
-    (HandleSite.command (some n) r e c i j).names (.command x) = true ↔
+theorem names_command {n : String} {r e c i j k r' e' c' : Ty} {x : CommandV r' e' c'} :
+    (HandleSite.command (some n) r e c i j k).names (.command x) = true ↔
       x.name = n ∧ x.input = i ∧ x.rejection = j := by
   simp [names, HandleSite.name, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
     DeclaredV.name, DeclaredV.wireTypes, HandleSite.wireTypes]
 
-theorem names_query {n : String} {r c i o r' e' c' : Ty} {x : QueryV r' c'} :
-    (HandleSite.query (some n) r c i o).names (.query (e := e') x) = true ↔ x.name = n ∧ x.input = i ∧ x.output = o := by
+theorem names_query {n : String} {r c i o k r' e' c' : Ty} {x : QueryV r' c'} :
+    (HandleSite.query (some n) r c i o k).names (.query (e := e') x) = true ↔ x.name = n ∧ x.input = i ∧ x.output = o := by
   simp [names, HandleSite.name, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
     DeclaredV.name, DeclaredV.wireTypes, HandleSite.wireTypes]
 
@@ -354,8 +355,8 @@ def handleOf (p : Prim) (ts : List Ty) (name : Option String) : Option HandleSit
   match p, ts with
   | .externalCommand, [i, o, j, _] => some (.externalCommand name i o j)
   | .externalQuery, [i, o, _] => some (.externalQuery name i o)
-  | .command, [r, e, c, i, j, _] => some (.command name r e c i j)
-  | .query, [r, c, i, o, _] => some (.query name r c i o)
+  | .command, [r, e, c, i, j, k] => some (.command name r e c i j k)
+  | .query, [r, c, i, o, k] => some (.query name r c i o k)
   | _, _ => none
 
 def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option HandleSite :=
@@ -577,8 +578,16 @@ def ServiceV.eventNames (v : ServiceV) : List String := v.subscriptions.map v.ev
 
 def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   match h with
-  | .command (some _) _ _ c _ _ => (Ty.same c v.caller).isSome && v.commands.any fun x => h.names (.command x)
-  | .query (some _) _ c _ _ => (Ty.same c v.caller).isSome && v.queries.any fun x => h.names (.query (e := v.event) x)
+  | .command (some _) _ _ c _ _ _ => (Ty.same c v.caller).isSome && v.commands.any fun x => h.names (.command x)
+  | .query (some _) _ c _ _ _ => (Ty.same c v.caller).isSome && v.queries.any fun x => h.names (.query (e := v.event) x)
+  | .command none .. | .query none .. | .externalCommand .. | .externalQuery .. => true
+
+/-- Whether the service lets itself send what a `Sendable` handle names: every command or query of that name has
+`Own` among its callers. A handle of another reach, or of no name, asks nothing. -/
+def ServiceV.takesOwn (v : ServiceV) (h : HandleSite) : Bool :=
+  match h with
+  | .command (some n) _ _ _ _ _ k => k != Ty.sendable || v.commands.all fun x => x.name != n || ownIn x.callers
+  | .query (some n) _ _ _ _ k => k != Ty.sendable || v.queries.all fun x => x.name != n || ownIn x.callers
   | .command none .. | .query none .. | .externalCommand .. | .externalQuery .. => true
 
 def Least.findings (rows : List Least) : List Finding :=
@@ -749,8 +758,12 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List (String × Ha
       if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d then none
       else some (Finding.of .unknownHandle s!"{g}: no external declares the {h.kind.text} {n} with the types {typesIn T h.types}; add it to an external's declares")
   let unlistedSends := s.services.flatMap fun v => (sent v).filterMap fun h => match h.name with
-    | some n => if v.lists h then none else
-      some (Finding.of .unknownHandle s!"{v.name} sends the {h.kind.text} {n}, which it does not declare with the types {typesIn T h.types}; add it to {v.name}'s declares")
+    | some n =>
+      if !v.lists h then
+        some (Finding.of .unknownHandle s!"{v.name} sends the {h.kind.text} {n}, which it does not declare with the types {typesIn T h.types}; add it to {v.name}'s declares")
+      else if !v.takesOwn h then
+        some (Finding.of .unknownHandle s!"{v.name} sends the {h.kind.text} {n}, whose callers in {v.name}'s declares do not include own; give the declared one own() or outside_and_own()")
+      else none
     | none => none
   let capturedKeys := (dataSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).plainKeys then none else
     some (Finding.of .tableKey s!"{site.site.global}: a function a structure value keeps captures a table whose key is no plain value; {tableKeyAdvice}")

@@ -228,20 +228,16 @@ def TargetLine.row {β α : Type} {build : β → Except String α} {U : Prop} {
 def foundRun {α : Type} (pre : String) (r : Except String α) : Except String α :=
   r.mapError (s!"{pre}the run explore found {·}")
 
-/-- The fault targets that the faults explore met break and that no target in `named` is: each once, in the order
-explore met them. -/
-def carriedTargets {α : Type} (named : List FaultTarget) (faults : List (Fault × α)) : List FaultTarget :=
-  dedupBy (· == ·) ((faults.flatMap (·.1.atoms)).filter (!named.contains ·))
-
-/-- Every fault explore met breaks only targets the service has, once the carried ones join the named: no run explore
-met goes without a line. -/
-theorem carriedTargets_cover {α : Type} (named : List FaultTarget) (faults : List (Fault × α)) :
-    ∀ p ∈ faults, ∀ a ∈ p.1.atoms, a ∈ named ∨ a ∈ carriedTargets named faults := by
-  intro p hp a ha
-  by_cases hn : named.contains a
-  · exact .inl (by simpa using hn)
-  · exact .inr ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2
-      (List.mem_filter.2 ⟨List.mem_flatMap.2 ⟨p, hp, ha⟩, by simpa using hn⟩))
+/-- Every fault explore meets breaks only targets prove gave the service: a step's fault breaks only targets of
+`faultTargetsOf` (`faultTargets_cover_checked`), and prove gives each of those a target, so every run explore meets
+has a line. -/
+theorem explored_faults_targeted {c : CheckedSpec} (p : Proven c) {sr : ServiceRun c} (hsr : sr ∈ p.services)
+    (e : BfsRun sr.sv.v) : ∀ q ∈ e.found.faults, ∀ a ∈ q.1.atoms, ∃ t ∈ sr.targets, t.target = .fault a := by
+  intro q hq a ha
+  rw [e.eq] at hq
+  obtain ⟨s, x, hf⟩ := bfs_faults _ _ q hq
+  exact p.faults sr hsr a (faultTargets_cover_checked (c.checked _ sr.sv.mem) sr.sv.mem
+    (rootFuns_named sr.sv.mem) s x _ hf a ha)
 
 def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
   let cm := r.cm
@@ -263,14 +259,6 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
     let e : BfsRun v := ⟨sv.L.written, tries, sc.exploreDepthNat, sc.exploreStatesNat, _, rfl,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2⟩
     let found := e.found
-    -- A fault target no prove question names, which a run explore met breaks, joins the service's targets
-    -- (`carriedTargets_cover`), so explore's line reports the run.
-    let named := runs.filterMap fun pr => match pr.target with
-      | .fault g => some g
-      | _ => none
-    let runs := runs ++ (carriedTargets named found.faults).map fun a =>
-      { toAimed := ⟨.fault a, ()⟩,
-        flow := if r.opts.keeps v.name (.fault a) none then .toExplore (.met rfl) else .omitted : TargetRun v }
     let cov := found.coverage
     states := states + cov.levels.sum
     transitions := transitions + cov.transitions
