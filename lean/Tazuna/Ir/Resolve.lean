@@ -60,6 +60,12 @@ def nodup (xs : List String) : Option String :=
   | [] => none
   | x :: rest => if rest.contains x then some x else nodup rest
 
+/-- What a body names: a built-in, or one of the `k` globals before it in the order the loader infers them, each global
+after every global it names. -/
+inductive Ref (k : Nat) where
+  | prim (p : Prim)
+  | global (i : Fin k)
+
 structure Sig where
   tvars : List String
   labels : Option (List (Option String))

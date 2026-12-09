@@ -18,16 +18,33 @@ structure Written where
   pos : At
   source : Source
 
-/-- A global once inferred: its signature, and its body with every type Lean's. -/
-inductive Body where
-  | fn (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) (body : Typed.Expr SurfaceTy)
-  | const (ty : SurfaceTy) (value : Typed.Expr SurfaceTy)
+/-- A global once inferred: its signature, and its body with every type Lean's, naming only built-ins and the `k`
+globals inferred before it. -/
+inductive Body (k : Nat) where
+  | fn (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) (body : Typed.Expr (Ref k) SurfaceTy)
+  | const (ty : SurfaceTy) (value : Typed.Expr (Ref k) SurfaceTy)
 
-structure Global where
+structure Global (k : Nat) where
   name : String
   pos : At
   sig : Sig
-  body : Body
+  body : Body k
+
+/-- The globals in the order inference took them, each after every global it names: the `k`-th names only the `k`
+before it, so following names always ends. -/
+inductive Globals : Nat → Type
+  | nil : Globals 0
+  | snoc {k : Nat} (gs : Globals k) (g : Global k) : Globals (k + 1)
+
+def Globals.get : {n : Nat} → Globals n → (i : Nat) → i < n → Global i
+  | _, .snoc (k := k) gs g, i, h => if he : i = k then he ▸ g else gs.get i (by omega)
+  | _, .nil, _, h => absurd h (Nat.not_lt_zero _)
+
+/-- The position of the global named `name`. -/
+def Globals.find : {n : Nat} → Globals n → String → Option (Fin n)
+  | _, .nil, _ => none
+  | _, .snoc (k := k) gs g, name =>
+    if g.name == name then some ⟨k, by omega⟩ else (gs.find name).map fun (i : Fin k) => ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩
 
 def moduleOf (name : String) : String := ".".intercalate (name.splitOn ".").dropLast
 
@@ -72,33 +89,35 @@ def Written.refs (g : Written) : List Ref :=
     | .const _ v => Load.refs v).filter fun (n, _) => (Prim.byName? n).isNone
 
 /-- The globals a global's body names, at the types inference gave their type variables. -/
-def Global.refs (g : Global) : List (String × At × List SurfaceTy) :=
+def Global.refs {k : Nat} (g : Global k) : List (Fin k × At × List SurfaceTy) :=
   (match g.body with
     | .fn _ _ b => b.globals
-    | .const _ v => v.globals).filter fun (n, _, _) => (Prim.byName? n).isNone
+    | .const _ v => v.globals).filterMap fun
+      | (Ref.global i, pos, targs) => some (i, pos, targs)
+      | (Ref.prim _, _, _) => none
 
 structure LoadState (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
   G : List Ty
   defs : Defs G
   pre : Defs.Prefix base defs
-  done : List ((String × List Ty) × Nat × Ty)
+  /-- Each global elaborated so far, by its position and type arguments, with its level in `G` and its type. -/
+  done : List ((Nat × List Ty) × Nat × Ty)
   content : GlobalTable (Content.ContentTerm Empty) G
   names : GlobalTable String G
 
-def LoadState.glob {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (st : LoadState T base) (n : String) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
+def LoadState.glob {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (st : LoadState T base) (n : Nat) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
   match st.done.find? fun ((m, a), _) => m == n && (Ty.sames a args).isSome with
   | some (_, k, t) => (Var.at? st.G (st.G.length - 1 - k) t).map fun v => ⟨t, v⟩
   | none => none
 
-abbrev LoadM (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) := StateT (LoadState T base) (Except LoadError)
-
 structure LoadContext where
   sources : List (String × String)
-  globals : List Global
+  n : Nat
+  globals : Globals n
 
 def LoadContext.file (c : LoadContext) (global : String) : Option String := c.sources.lookup (moduleOf global)
 
-def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (g : String) (e : E α) : LoadM T base α :=
+def inGlobal {α} (c : LoadContext) (g : String) (e : E α) : Except LoadError α :=
   match e with
   | .ok a => pure a
   | .error f => throw ⟨c.file g, f.pos, s!"{g}: {f.message}", f.cause⟩
@@ -123,53 +142,53 @@ def reduced {R : Type} (fuel : Nat) (owner : String) (older : R → Content.Cont
   let some content := Content.reduce fuel (Content.inline older raw) | throw deep
   return (infos, content)
 
-/-- `fuel` bounds the chain of globals elaborated one inside another; `order` leaves no global reaching itself, so
-`c.globals.length` is enough and running out means a loader bug. -/
-def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) : Nat → String → List Ty →
-    LoadM T base Unit
-  | 0, name, _ => throw ⟨none, none, s!"internal: {name} sits under more globals than the program has", .converterBug⟩
-  | fuel + 1, name, args => do
-    if ((← get).glob name args).isSome then return
-    let some g := c.globals.find? (·.name == name) | throw ⟨none, none, s!"internal: unknown global {name}", .converterBug⟩
-    let σ := g.sig.tvars.zip args
-    for (n, pos, targs) in g.refs do
-      let args' ← inGlobal c g.name <| targs.mapM fun t => match toTy T σ t with
-        | .ok t => pure t
-        | .error e => fail pos e
-      demand c fuel n args'
-    let st ← get
-    let owner ← if args.isEmpty then pure name
-      else inGlobal c g.name do pure s!"{name}({", ".intercalate (← args.mapM (showTy T))})"
-    let ⟨t, body⟩ ← (inGlobal c g.name do
-      let cx : ElabContext T st.G := { σ, glob := st.glob }
-      let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
-      match g.body with
-      | .fn params ret b =>
-        let tys ← params.mapM fun (_, _, s) => ty s
-        let rt ← ty ret
-        let pl : Scope := (params.map (·.2.1)).zip tys
-        let ⟨bt, be⟩ ← elabExpr cx pl b
-        let be ← coerce cx b.pos rt bt be
-        let be ← castList (F := fun Γ => ExprAt At st.G Γ rt) g.pos be (b := tys ++ [])
-        pure (⟨.fn tys rt, .lam be⟩ : (t : Ty) × ExprAt At st.G [] t)
-      | .const s v =>
-        let want ← ty s
-        let ⟨vt, ve⟩ ← elabExpr cx [] v
-        pure ⟨want, ← coerce cx v.pos want vt ve⟩ : LoadM T base ((t : Ty) × ExprAt At st.G [] t))
-    let body := nameSites owner body
-    let raw := Content.ofExpr id body
-    let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
-    let (infos, content) ← match reduced Content.depth owner older raw with
-      | .ok r => pure r
-      | .error e => throw e
-    let body ← body.mapSitesM fun s => match infos.lookup s with
-      | some i => pure { s with digest := i.digest, label := i.label }
-      | none => throw ⟨c.file g.name, none, s!"internal: {owner} has no content for its site {s.ordinal}", .converterBug⟩
-    let next : LoadState T base :=
-      { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
-        done := ((name, args), st.G.length, t) :: st.done, content := (content, st.content),
-        names := (owner, st.names) }
-    set next
+/-- Elaborates the `i`-th global at `args` after every global it names, unless it already is: the state after, and the
+global there. A global names only globals before it, so this ends. -/
+def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (i : Nat) (hi : i < c.n)
+    (args : List Ty) (st : LoadState T base) : Except LoadError ((st' : LoadState T base) × (t : Ty) × Var st'.G t) := do
+  if let some ⟨t, v⟩ := st.glob i args then return ⟨st, t, v⟩
+  let g := c.globals.get i hi
+  let σ := g.sig.tvars.zip args
+  let st ← g.refs.foldlM (init := st) fun st (j, pos, targs) => do
+    let args' ← inGlobal c g.name <| targs.mapM fun t => match toTy T σ t with
+      | .ok t => pure t
+      | .error e => fail pos e
+    let ⟨st', _⟩ ← demand c j (Nat.lt_trans j.isLt hi) args' st
+    pure st'
+  let name := g.name
+  let owner ← if args.isEmpty then pure name
+    else inGlobal c name do pure s!"{name}({", ".intercalate (← args.mapM (showTy T))})"
+  let ⟨t, body⟩ ← inGlobal c name do
+    let cx : ElabContext T st.G i :=
+      { σ, glob := fun j a => st.glob j a, name := fun j => (c.globals.get j (by omega)).name }
+    let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
+    match g.body with
+    | .fn params ret b =>
+      let tys ← params.mapM fun (_, _, s) => ty s
+      let rt ← ty ret
+      let pl : Scope := (params.map (·.2.1)).zip tys
+      let ⟨bt, be⟩ ← elabExpr cx pl b
+      let be ← coerce cx b.pos rt bt be
+      let be ← castList (F := fun Γ => ExprAt At st.G Γ rt) g.pos be (b := tys ++ [])
+      pure (⟨.fn tys rt, .lam be⟩ : (t : Ty) × ExprAt At st.G [] t)
+    | .const s v =>
+      let want ← ty s
+      let ⟨vt, ve⟩ ← elabExpr cx [] v
+      pure ⟨want, ← coerce cx v.pos want vt ve⟩
+  let body := nameSites owner body
+  let raw := Content.ofExpr id body
+  let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
+  let (infos, content) ← reduced Content.depth owner older raw
+  let body ← body.mapSitesM fun s => match infos.lookup s with
+    | some i => pure { s with digest := i.digest, label := i.label }
+    | none => throw ⟨c.file name, none, s!"internal: {owner} has no content for its site {s.ordinal}", .converterBug⟩
+  let next : LoadState T base :=
+    { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
+      done := ((i, args), st.G.length, t) :: st.done, content := (content, st.content),
+      names := (owner, st.names) }
+  return ⟨next, t, .here⟩
+termination_by i
+decreasing_by exact j.isLt
 
 /-- How many of `names` a path has not passed through: a path that only grows by a name of `names` it lacks ends. -/
 def offPath (names path : List String) : Nat := (names.filter fun n => !path.contains n).length
@@ -334,34 +353,56 @@ def fnSig (params : List (Option String × String × SurfaceTy)) (ret : SurfaceT
   let ty := SurfaceTy.fn (params.map (·.2.2)) ret
   { tvars := tvarsOf [] ty, labels := some (params.map (·.1)), ty }
 
+/-- The signatures of the globals before this one, latest first, by name: the head is at the position the list's tail
+counts. A constant whose value failed has none. -/
+def priorSig : (prior : List (String × Option Sig)) → String → Option (Fin prior.length × Sig)
+  | [], _ => none
+  | (m, s) :: rest, n =>
+    if m == n then s.map fun sig => (⟨rest.length, by simp⟩, sig)
+    else (priorSig rest n).map fun (i, sig) => (⟨i, by simp; omega⟩, sig)
+
+/-- The globals inferred so far: the signatures of all of them, latest first, and either every global or the failures
+met. -/
+structure Inferred where
+  prior : List (String × Option Sig)
+  result : Globals prior.length ⊕ List LoadError
+
 /-- Every global inferred, each after the globals it names, so that a constant written without a type has the type
 its value has by the time another global names it. -/
 def inferGlobals (fileOf : String → Option String) (T : List TypeDecl) (hT : TableOk T)
-    (hp : prelude.length ≤ T.length) (ordered : List Written) : Except (List LoadError) (List Global) := do
-  let fnSigs := ordered.filterMap fun g => match g.source with
-    | .fn params ret _ => some (g.name, fnSig params ret)
-    | .const .. => none
+    (hp : prelude.length ≤ T.length) (ordered : List Written) : Except (List LoadError) ((n : Nat) × Globals n) := do
   let fail (g : Written) (f : Failure) : LoadError := ⟨fileOf g.name, f.pos, s!"{g.name}: {f.message}", f.cause⟩
-  -- A constant that failed has no type, so a global naming it is not inferred: its failure would follow from that one.
-  let (_, globals, errors, _) := ordered.foldl
-    (init := (fnSigs, ([] : List Global), ([] : List LoadError), ([] : List String)))
-    fun (sigs, globals, errors, untyped) g =>
-      if g.refs.any (untyped.contains ·.1) then (sigs, globals, errors, g.name :: untyped) else
+  let step (acc : Inferred) (g : Written) (sig : Option Sig) (r : Except LoadError (Global acc.prior.length)) :
+      Inferred :=
+    { prior := (g.name, sig) :: acc.prior
+      result := match acc.result, r with
+        | .inl gs, .ok x => .inl (gs.snoc x)
+        | .inl _, .error e => .inr [e]
+        | .inr es, .ok _ => .inr es
+        | .inr es, .error e => .inr (es ++ [e]) }
+  let final := ordered.foldl (init := ({ prior := [], result := .inl .nil } : Inferred)) fun acc g =>
+    -- A constant that failed has no type, so a global naming it is not inferred: its failure would follow from that one.
+    let untyped := acc.prior.filterMap fun (n, s) => if s.isNone then some n else none
+    if g.refs.any (untyped.contains ·.1) then
+      { prior := (g.name, none) :: acc.prior, result := .inr (match acc.result with | .inl _ => [] | .inr es => es) }
+    else
+      let cx (rigid : List String) : Infer.Cx acc.prior.length :=
+        { T, table := hT, prelude := hp, sigs := priorSig acc.prior, rigid }
       match g.source with
       | .fn params ret body =>
         let sig := fnSig params ret
-        match Infer.function { T, table := hT, prelude := hp, sigs, rigid := sig.tvars } (params.map (·.2)) ret body with
-        | .ok b => (sigs, globals ++ [{ name := g.name, pos := g.pos, sig, body := .fn params ret b }], errors, untyped)
-        | .error f => (sigs, globals, errors ++ [fail g f], untyped)
+        step acc g (some sig) <| match Infer.function (cx sig.tvars) (params.map (·.2)) ret body with
+          | .ok b => .ok { name := g.name, pos := g.pos, sig, body := .fn params ret b }
+          | .error f => .error (fail g f)
       | .const annotation value =>
-        match Infer.constant { T, table := hT, prelude := hp, sigs, rigid := [] } g.pos annotation value with
+        match Infer.constant (cx []) g.pos annotation value with
         | .ok (v, ty) =>
           let sig : Sig := { tvars := [], labels := none, ty }
-          ((g.name, sig) :: sigs, globals ++ [{ name := g.name, pos := g.pos, sig, body := .const ty v }], errors,
-            untyped)
-        | .error f => (sigs, globals, errors ++ [fail g f], g.name :: untyped)
-  unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
-  return globals.mergeSort (·.name ≤ ·.name)
+          step acc g (some sig) (.ok { name := g.name, pos := g.pos, sig, body := .const ty v })
+        | .error f => step acc g none (.error (fail g f))
+  match final.result with
+  | .inl gs => return ⟨_, gs⟩
+  | .inr errors => throw (errors.mergeSort LoadError.before)
 
 /-- The program the IR holds, its declarations by name: Gleam gives top-level declarations no order, so nothing the
 engine prints or asks depends on the order the source writes them in. -/
@@ -391,11 +432,11 @@ def LoadState.empty {T : List TypeDecl} : LoadState T Defs.nil := { G := [], def
 /-- Elaborates every global at its own type variables and keeps only the errors, so a global no root reaches is
 checked too; the root's elaboration (`elabRoot`) starts again from the empty state. -/
 def checkGlobals (T : List TypeDecl) (c : LoadContext) : Except (List LoadError) Unit := do
-  let (_, errors) := c.globals.foldl (init := ((LoadState.empty : LoadState T Defs.nil), ([] : List LoadError)))
-    fun (st, errors) g =>
-      match (demand c c.globals.length g.name (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) :
-          LoadM T Defs.nil Unit).run st with
-      | .ok ((), st') => (st', errors)
+  let (_, errors) := (List.finRange c.n).foldl (init := ((LoadState.empty : LoadState T Defs.nil), ([] : List LoadError)))
+    fun (st, errors) i =>
+      let g := c.globals.get i i.isLt
+      match demand c i i.isLt (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) st with
+      | .ok ⟨st', _⟩ => (st', errors)
       | .error e => (st, if errors.any e.same then errors else errors ++ [e])
   unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
 
@@ -406,19 +447,19 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
   one <| checkAliases fileOf T p.aliases
   let written ← one <| writtenOf fileOf p
   let ordered ← one <| order fileOf written
-  let globals ← inferGlobals fileOf T hT (by simp [T]) ordered
-  let c : LoadContext := { sources := p.sources, globals }
-  unless globals.any (·.name == root) do throw [⟨none, none, s!"root {root} is not defined", .converterBug⟩]
+  let ⟨n, globals⟩ ← inferGlobals fileOf T hT (by simp [T]) ordered
+  let c : LoadContext := { sources := p.sources, n, globals }
+  unless (globals.find root).isSome do throw [⟨none, none, s!"root {root} is not defined", .converterBug⟩]
   checkGlobals T c
   return ⟨T, c⟩
 
 def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.T base) (name : String) (rootTy : Ty) :
     Except LoadError ((st' : LoadState pr.T base) × Var st'.G rootTy) := do
-  let some root := pr.c.globals.find? (·.name == name) | throw ⟨none, none, s!"root {name} is not defined", .converterBug⟩
+  let some i := pr.c.globals.find name | throw ⟨none, none, s!"root {name} is not defined", .converterBug⟩
+  let root := pr.c.globals.get i i.isLt
   unless root.sig.tvars.isEmpty && root.sig.labels.isSome do
     throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables", .converterBug⟩
-  let ((), st) ← (demand pr.c pr.c.globals.length name [] : LoadM pr.T base Unit).run st
-  let some ⟨t, v⟩ := st.glob name [] | throw ⟨none, none, "internal: root not elaborated", .converterBug⟩
+  let ⟨st, t, v⟩ ← demand pr.c i i.isLt [] st
   match Ty.same t rootTy with
   | some ⟨h⟩ => pure ⟨st, h ▸ v⟩
   | none =>

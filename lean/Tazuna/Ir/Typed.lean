@@ -3,7 +3,8 @@ import Tazuna.Ir.Surface
 /-! A function body as inference leaves it: every type Gleam would infer is Lean's own, and Gleam's surface forms are
 gone. Arguments sit in parameter order, a pipe and a `use` are calls, a capture and a constructor used as a value are
 lambdas, and a labelled argument or pattern without a value is the variable named by the label. `τ` is the type a node
-carries: inference variables while inference runs, the types it settled on after. -/
+carries: inference variables while inference runs, the types it settled on after. `γ` is what a node names a global or
+built-in by. -/
 
 namespace Tazuna.Ir.Typed
 
@@ -24,44 +25,44 @@ inductive PatNode where
 end
 
 mutual
-inductive Expr (τ : Type) where
-  | mk (pos : At) (node : Node τ)
-inductive Node (τ : Type) where
+inductive Expr (γ τ : Type) where
+  | mk (pos : At) (node : Node γ τ)
+inductive Node (γ τ : Type) where
   | int (text : String)
   | str (text : String)
   | var (name : String)
   /-- A global or built-in function or constant, at its type variables' types in the order its signature names them. -/
-  | global (name : String) (targs : List τ)
+  | global (ref : γ) (targs : List τ)
   /-- One argument per field, in the order the type declares them; `ty` is the type the value has. -/
-  | ctor (type variant : String) (ty : τ) (args : List (Expr τ))
-  | field (record : Expr τ) (label : String)
-  | index (tuple : Expr τ) (k : Nat)
+  | ctor (type variant : String) (ty : τ) (args : List (Expr γ τ))
+  | field (record : Expr γ τ) (label : String)
+  | index (tuple : Expr γ τ) (k : Nat)
   /-- One entry per field in declared order: the new value, or `none` for a field the update keeps. -/
-  | update (type variant : String) (record : Expr τ) (fields : List (Option (Expr τ)))
-  | call (fn : Expr τ) (args : List (Expr τ))
-  | lam (params : List (String × τ)) (body : Expr τ)
-  | block (stmts : List (Stmt τ))
-  | case (subjects : List (Expr τ)) (ty : τ) (clauses : List (Clause τ))
-  | list (item : τ) (items : List (Expr τ))
-  | tuple (items : List (Expr τ))
-  | bin (op : String) (left right : Expr τ)
-  | un (op : String) (arg : Expr τ)
-inductive Stmt (τ : Type) where
-  | let_ (pos : At) (pattern : Pat) (value : Expr τ)
-  | expr (value : Expr τ)
-inductive Clause (τ : Type) where
-  | mk (alternatives : List (List Pat)) (guard : Option (Expr τ)) (body : Expr τ)
+  | update (type variant : String) (record : Expr γ τ) (fields : List (Option (Expr γ τ)))
+  | call (fn : Expr γ τ) (args : List (Expr γ τ))
+  | lam (params : List (String × τ)) (body : Expr γ τ)
+  | block (stmts : List (Stmt γ τ))
+  | case (subjects : List (Expr γ τ)) (ty : τ) (clauses : List (Clause γ τ))
+  | list (item : τ) (items : List (Expr γ τ))
+  | tuple (items : List (Expr γ τ))
+  | bin (op : String) (left right : Expr γ τ)
+  | un (op : String) (arg : Expr γ τ)
+inductive Stmt (γ τ : Type) where
+  | let_ (pos : At) (pattern : Pat) (value : Expr γ τ)
+  | expr (value : Expr γ τ)
+inductive Clause (γ τ : Type) where
+  | mk (alternatives : List (List Pat)) (guard : Option (Expr γ τ)) (body : Expr γ τ)
 end
 
-def Expr.pos {τ : Type} : Expr τ → At | .mk a _ => a
+def Expr.pos {γ τ : Type} : Expr γ τ → At | .mk a _ => a
 
 section
-variable {τ σ : Type} (f : τ → σ)
+variable {γ τ σ : Type} (f : τ → σ)
 
 mutual
-def Expr.map : Expr τ → Expr σ
+def Expr.map : Expr γ τ → Expr γ σ
   | .mk pos node => .mk pos (Node.map node)
-def Node.map : Node τ → Node σ
+def Node.map : Node γ τ → Node γ σ
   | .int t => .int t
   | .str t => .str t
   | .var n => .var n
@@ -78,18 +79,18 @@ def Node.map : Node τ → Node σ
   | .tuple items => .tuple (Expr.maps items)
   | .bin op l r => .bin op (Expr.map l) (Expr.map r)
   | .un op a => .un op (Expr.map a)
-def Expr.maps : List (Expr τ) → List (Expr σ)
+def Expr.maps : List (Expr γ τ) → List (Expr γ σ)
   | [] => []
   | e :: es => Expr.map e :: Expr.maps es
-def Expr.mapOpts : List (Option (Expr τ)) → List (Option (Expr σ))
+def Expr.mapOpts : List (Option (Expr γ τ)) → List (Option (Expr γ σ))
   | [] => []
   | none :: es => none :: Expr.mapOpts es
   | some e :: es => some (Expr.map e) :: Expr.mapOpts es
-def Stmt.maps : List (Stmt τ) → List (Stmt σ)
+def Stmt.maps : List (Stmt γ τ) → List (Stmt γ σ)
   | [] => []
   | .let_ pos p v :: ss => .let_ pos p (Expr.map v) :: Stmt.maps ss
   | .expr v :: ss => .expr (Expr.map v) :: Stmt.maps ss
-def Clause.maps : List (Clause τ) → List (Clause σ)
+def Clause.maps : List (Clause γ τ) → List (Clause γ σ)
   | [] => []
   | .mk alts none body :: cs => .mk alts none (Expr.map body) :: Clause.maps cs
   | .mk alts (some g) body :: cs => .mk alts (some (Expr.map g)) (Expr.map body) :: Clause.maps cs
@@ -99,9 +100,9 @@ end
 
 mutual
 /-- Each global the expression names, with the types it is named at. -/
-def Expr.globals {τ : Type} : Expr τ → List (String × At × List τ)
+def Expr.globals {γ τ : Type} : Expr γ τ → List (γ × At × List τ)
   | .mk pos node => Node.globals pos node
-def Node.globals {τ : Type} (pos : At) : Node τ → List (String × At × List τ)
+def Node.globals {γ τ : Type} (pos : At) : Node γ τ → List (γ × At × List τ)
   | .int _ | .str _ | .var _ => []
   | .global n targs => [(n, pos, targs)]
   | .ctor _ _ _ args | .tuple args | .list _ args => Expr.globalss args
@@ -111,17 +112,17 @@ def Node.globals {τ : Type} (pos : At) : Node τ → List (String × At × List
   | .block stmts => Stmt.globalss stmts
   | .case ss _ cs => Expr.globalss ss ++ Clause.globalss cs
   | .bin _ l r => Expr.globals l ++ Expr.globals r
-def Expr.globalss {τ : Type} : List (Expr τ) → List (String × At × List τ)
+def Expr.globalss {γ τ : Type} : List (Expr γ τ) → List (γ × At × List τ)
   | [] => []
   | e :: es => Expr.globals e ++ Expr.globalss es
-def Expr.globalsOpts {τ : Type} : List (Option (Expr τ)) → List (String × At × List τ)
+def Expr.globalsOpts {γ τ : Type} : List (Option (Expr γ τ)) → List (γ × At × List τ)
   | [] => []
   | none :: es => Expr.globalsOpts es
   | some e :: es => Expr.globals e ++ Expr.globalsOpts es
-def Stmt.globalss {τ : Type} : List (Stmt τ) → List (String × At × List τ)
+def Stmt.globalss {γ τ : Type} : List (Stmt γ τ) → List (γ × At × List τ)
   | [] => []
   | .let_ _ _ v :: ss | .expr v :: ss => Expr.globals v ++ Stmt.globalss ss
-def Clause.globalss {τ : Type} : List (Clause τ) → List (String × At × List τ)
+def Clause.globalss {γ τ : Type} : List (Clause γ τ) → List (γ × At × List τ)
   | [] => []
   | .mk _ none b :: cs => Expr.globals b ++ Clause.globalss cs
   | .mk _ (some g) b :: cs => Expr.globals g ++ Expr.globals b ++ Clause.globalss cs

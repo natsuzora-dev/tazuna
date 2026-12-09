@@ -118,28 +118,32 @@ def ofTy (T : List TypeDecl) (args : List ITy) (t : Ty) (hw : t.within T.length 
 termination_by sizeOf t
 decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by assumption) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
 
-structure Cx where
+/-- What inference reads besides the body: the type table, the `k` globals before this one by name, and the function's
+own type variables. -/
+structure Cx (k : Nat) where
   T : List TypeDecl
   table : TableOk T
   prelude : prelude.length ≤ T.length
-  sigs : List (String × Sig)
+  sigs : String → Option (Fin k × Sig)
   rigid : List String
 
+variable {k : Nat}
+
 abbrev Scope := List (String × ITy)
-abbrev TE := Typed.Expr ITy
+abbrev TE (k : Nat) := Typed.Expr (Elab.Ref k) ITy
 
 /-- A global or built-in by name: its value, its type at fresh type arguments, and its parameter labels. -/
-def globalValue (cx : Cx) (pos : At) (n : String) : M (TE × ITy × Option (List (Option String))) := do
+def globalValue (cx : Cx k) (pos : At) (n : String) : M (TE k × ITy × Option (List (Option String))) := do
   if let some p := Prim.byName? n then
     let ⟨targs, h⟩ ← freshMany p.sig.tvars.length
-    return (.mk pos (.global n targs),
+    return (.mk pos (.global (.prim p) targs),
       ofTy cx.T targs p.ty (Ty.within_mono cx.prelude _ (Prim.ty_ok p).1) (h ▸ (Prim.ty_ok p).2), some p.labels)
-  let some sig := cx.sigs.lookup n | fail pos s!"unknown global {n}"
+  let some (i, sig) := cx.sigs n | fail pos s!"unknown global {n}"
   let ⟨targs, _⟩ ← freshMany sig.tvars.length
-  return (.mk pos (.global n targs), ← instantiate (sig.tvars.zip targs) sig.ty, sig.labels)
+  return (.mk pos (.global (.global i) targs), ← instantiate (sig.tvars.zip targs) sig.ty, sig.labels)
 
 /-- The table's declaration named `n`, with what the table guarantees its fields. -/
-def tableDecl (cx : Cx) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T.length} :=
+def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T.length} :=
   match h : cx.T.find? (·.name == n) with
   | some d => some ⟨d, cx.table d (List.mem_of_find?_eq_some h)⟩
   | none => none
@@ -148,7 +152,7 @@ theorem boolDecl_fieldsOk (n : Nat) : Elab.boolDecl.FieldsOk n := by
   simp [TypeDecl.FieldsOk, Elab.boolDecl]
 
 /-- A variant at fresh type arguments: the type it builds, and its fields' labels and types. -/
-def variantType (cx : Cx) (pos : At) (type variant : String) : M (ITy × List (Option String × ITy) × TypeDecl) := do
+def variantType (cx : Cx k) (pos : At) (type variant : String) : M (ITy × List (Option String × ITy) × TypeDecl) := do
   let ⟨d, hd⟩ ← if type == Elab.boolDecl.name then pure ⟨Elab.boolDecl, boolDecl_fieldsOk _⟩ else
     let some d := tableDecl cx type | fail pos s!"unknown type {type}"
     pure d
@@ -166,7 +170,7 @@ def lookupScope (sc : Scope) (pos : At) (n : String) : M ITy :=
   | none => fail pos s!"unbound variable {n}"
 
 mutual
-def inferPat (cx : Cx) (t : ITy) : Surface.Pat → M (Typed.Pat × Scope)
+def inferPat (cx : Cx k) (t : ITy) : Surface.Pat → M (Typed.Pat × Scope)
   | .mk pos node => match node with
     | .discard _ => pure (.mk pos .discard, [])
     | .var n => pure (.mk pos (.var n), [(n, t)])
@@ -190,7 +194,7 @@ def inferPat (cx : Cx) (t : ITy) : Surface.Pat → M (Typed.Pat × Scope)
 termination_by p => (sizeOf p, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferPats (cx : Cx) (pos : At) : List ITy → (ps : List Surface.Pat) → M (List Typed.Pat × Scope)
+def inferPats (cx : Cx k) (pos : At) : List ITy → (ps : List Surface.Pat) → M (List Typed.Pat × Scope)
   | t :: ts, p :: ps => do
     let (q, bs) ← inferPat cx t p
     let (qs, bs') ← inferPats cx pos ts ps
@@ -200,7 +204,7 @@ def inferPats (cx : Cx) (pos : At) : List ITy → (ps : List Surface.Pat) → M 
 termination_by _ ps => (sizeOf ps, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferFields (cx : Cx) (pos : At) (args : List Surface.PatArg) :
+def inferFields (cx : Cx k) (pos : At) (args : List Surface.PatArg) :
     List (Option {a // a ∈ args} × (Option String × ITy)) → M (List Typed.Pat × Scope)
   | [] => pure ([], [])
   | (slot, (_, ft)) :: rest => do
@@ -234,24 +238,24 @@ deriving BEq
 abbrev Parent := Surface.Node ⊕ List Surface.Stmt
 
 /-- What fills one parameter of a call. -/
-inductive Slot (parent : Parent) where
+inductive Slot (k : Nat) (parent : Parent) where
   | written (e : Surface.Expr) (h : sizeOf e < sizeOf parent)
   | shorthand (pos : At) (label : String)
-  | piped (e : TE) (t : ITy)
+  | piped (e : TE k) (t : ITy)
   | callback (pos : At) (pats : List (Surface.Pat × Option SurfaceTy)) (rest : List Surface.Stmt)
       (h : sizeOf rest + 3 < sizeOf parent)
 
-def Slot.pass {parent : Parent} : Slot parent → Pass
+def Slot.pass {parent : Parent} : Slot k parent → Pass
   | .written (.mk _ (.lam ..)) _ => .lambda
   | .callback .. => .callback
   | _ => .plain
 
-inductive Callee where
-  | fn (e : TE) (t : ITy) (what : String) (labels : Option (List (Option String)))
+inductive Callee (k : Nat) where
+  | fn (e : TE k) (t : ITy) (what : String) (labels : Option (List (Option String)))
   | ctor (type variant : String) (pos : At)
 
 def argSlots (parent : Parent) (args : List Surface.Arg) (h : sizeOf args < sizeOf parent) :
-    List (Placed (Slot parent)) :=
+    List (Placed (Slot k parent)) :=
   args.attach.map fun ⟨a, ha⟩ => match a with
     | .value label v => { pos := v.pos, label, value := .written v (by
         have := List.sizeOf_lt_of_mem ha; simp at this; omega) }
@@ -264,7 +268,7 @@ def holePos (pos : At) (before : List Surface.Arg) : At :=
   | none => pos
 
 mutual
-def inferExpr (cx : Cx) (sc : Scope) (hint : Option ITy) : Surface.Expr → M (TE × ITy)
+def inferExpr (cx : Cx k) (sc : Scope) (hint : Option ITy) : Surface.Expr → M (TE k × ITy)
   | .mk pos node => match node with
     | .int text => pure (.mk pos (.int text), intT)
     | .str text => pure (.mk pos (.str text), strT)
@@ -276,7 +280,7 @@ def inferExpr (cx : Cx) (sc : Scope) (hint : Option ITy) : Surface.Expr → M (T
       let (t, fields, _) ← variantType cx pos type variant
       if fields.isEmpty then return (.mk pos (.ctor type variant t []), t)
       let names := fields.mapIdx fun k _ => s!"${k}"
-      let args := names.mapIdx fun k n => (.mk ⟨pos.line, pos.col + k⟩ (.var n) : TE)
+      let args := names.mapIdx fun j n => (.mk ⟨pos.line, pos.col + j⟩ (.var n) : TE k)
       pure (.mk pos (.lam (names.zip (fields.map (·.2))) (.mk pos (.ctor type variant t args))),
         fnT (fields.map (·.2)) t)
     | .ctor type variant (a :: as) =>
@@ -329,7 +333,7 @@ def inferExpr (cx : Cx) (sc : Scope) (hint : Option ITy) : Surface.Expr → M (T
       pure (.mk pos (.lam [("$", holeTy)] call), fnT [holeTy] ct)
     | .pipe left right => do
       let (lx, lt) ← inferExpr cx sc none left
-      let applyTo (x : TE) (t : ITy) : M (TE × ITy) := do
+      let applyTo (x : TE k) (t : ITy) : M (TE k × ITy) := do
         let res ← fresh
         unifyAt pos (fnT [lt] res) t
         pure (.mk pos (.call x [lx]), res)
@@ -384,7 +388,7 @@ def inferExpr (cx : Cx) (sc : Scope) (hint : Option ITy) : Surface.Expr → M (T
       let xs ← inferExprs cx sc items
       pure (.mk pos (.tuple (xs.map (·.1))), .app .tuple (xs.map (·.2)))
     | .bin op l r => do
-      let both (operand result : ITy) : M (TE × ITy) := do
+      let both (operand result : ITy) : M (TE k × ITy) := do
         let (lx, lt) ← inferExpr cx sc (some operand) l
         unifyAt l.pos operand lt
         let (rx, rt) ← inferExpr cx sc (some operand) r
@@ -412,7 +416,7 @@ def inferExpr (cx : Cx) (sc : Scope) (hint : Option ITy) : Surface.Expr → M (T
 termination_by e => (sizeOf e, 3)
 decreasing_by all_goals (apply Prod.Lex.left; have := sizeOf_at_pos pos; simp_all; try omega)
 
-def inferCallee (cx : Cx) (sc : Scope) (f : Surface.Expr) : M Callee :=
+def inferCallee (cx : Cx k) (sc : Scope) (f : Surface.Expr) : M (Callee k) :=
   match f with
   | .mk pos (.ref n) => do
     let (x, t, labels) ← globalValue cx pos n
@@ -425,9 +429,9 @@ decreasing_by all_goals (apply Prod.Lex.right; omega)
 
 /-- A call or constructor of `c` with these slots, each placed at its parameter and checked against it in Gleam's three
 passes. -/
-def inferApply (cx : Cx) (sc : Scope) (pos : At) (parent : Parent) (c : Callee) (slots : List (Placed (Slot parent)))
-    (piped : Option (TE × ITy)) (through : Bool) : M (TE × ITy) := do
-  let first : List (Slot parent) := match piped with
+def inferApply (cx : Cx k) (sc : Scope) (pos : At) (parent : Parent) (c : Callee k) (slots : List (Placed (Slot k parent)))
+    (piped : Option (TE k × ITy)) (through : Bool) : M (TE k × ITy) := do
+  let first : List (Slot k parent) := match piped with
     | some (x, t) => [.piped x t]
     | none => []
   let (what, labels, ps, r) ← match c with
@@ -449,7 +453,7 @@ def inferApply (cx : Cx) (sc : Scope) (pos : At) (parent : Parent) (c : Callee) 
   let (callbacks, written) := slots.partition fun s => s.value.pass == .callback
   let placed ← liftE (Elab.place pos what labels first written (callbacks.map (·.value)) false)
   let pairs := placed.zip ps
-  let check (pass : Pass) (done : List (Option TE)) : M (List (Option TE)) :=
+  let check (pass : Pass) (done : List (Option (TE k))) : M (List (Option (TE k))) :=
     (pairs.zip done).mapM fun ((slot, want), prev) => match slot with
       | some s => if s.pass == pass then return some (← checkSlot cx sc pos parent s want) else pure prev
       | none => fail pos "an argument is missing"
@@ -463,7 +467,7 @@ def inferApply (cx : Cx) (sc : Scope) (pos : At) (parent : Parent) (c : Callee) 
 termination_by (sizeOf parent, 2)
 decreasing_by all_goals (apply Prod.Lex.right; omega)
 
-def checkSlot (cx : Cx) (sc : Scope) (pos : At) (parent : Parent) : Slot parent → ITy → M TE
+def checkSlot (cx : Cx k) (sc : Scope) (pos : At) (parent : Parent) : Slot k parent → ITy → M (TE k)
   | .written e _, want => do
     let (x, t) ← inferExpr cx sc (some want) e
     unifyAt e.pos want t
@@ -479,8 +483,8 @@ termination_by _ => (sizeOf parent, 1)
 decreasing_by all_goals (apply Prod.Lex.left; assumption)
 
 /-- `use p <- f(..)` and the statements after it: the callback, a lambda whose body is those statements. -/
-def useCallback (cx : Cx) (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option SurfaceTy))
-    (rest : List Surface.Stmt) (want : ITy) : M TE := do
+def useCallback (cx : Cx k) (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option SurfaceTy))
+    (rest : List Surface.Stmt) (want : ITy) : M (TE k) := do
   let (ps, r) ← match ← prune want with
     | .app .fn (r :: ps) => pure (ps, r)
     | t => do
@@ -490,7 +494,7 @@ def useCallback (cx : Cx) (sc : Scope) (pos : At) (pats : List (Surface.Pat × O
       pure (ps, r)
   unless ps.length == pats.length do fail pos s!"use binds {pats.length} values; the callback takes {ps.length}"
   let mut params : List (String × ITy) := []
-  let mut lets : List (Typed.Stmt ITy) := []
+  let mut lets : List (Typed.Stmt (Elab.Ref k) ITy) := []
   let mut bound : Scope := []
   for (((p, ann), t), k) in (pats.zip ps).zipIdx do
     if let some a := ann then unifyAt pos (← annotation cx.rigid a) t
@@ -509,7 +513,7 @@ def useCallback (cx : Cx) (sc : Scope) (pos : At) (pats : List (Surface.Pat × O
 termination_by (sizeOf rest + 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; omega)
 
-def inferBlock (cx : Cx) (sc : Scope) (pos : At) : List Surface.Stmt → M (List (Typed.Stmt ITy) × ITy)
+def inferBlock (cx : Cx k) (sc : Scope) (pos : At) : List Surface.Stmt → M (List (Typed.Stmt (Elab.Ref k) ITy) × ITy)
   | [] => fail pos "empty block"
   | [.expr e] => do
     let (x, t) ← inferExpr cx sc none e
@@ -533,22 +537,22 @@ def inferBlock (cx : Cx) (sc : Scope) (pos : At) : List Surface.Stmt → M (List
   | .use p pats (.mk cpos (.call f args)) :: rest => do
     let c ← inferCallee cx sc f
     let parent : Parent := .inr (.use p pats (.mk cpos (.call f args)) :: rest)
-    let cb : Placed (Slot parent) := { pos := p, label := none, value := .callback p pats rest (by
+    let cb : Placed (Slot k parent) := { pos := p, label := none, value := .callback p pats rest (by
       have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
     let (x, t) ← inferApply cx sc cpos parent c (argSlots parent args (by simp [parent]; omega) ++ [cb]) none true
     pure ([.expr x], t)
   | .use p pats f :: rest => do
     let c ← inferCallee cx sc f
     let parent : Parent := .inr (.use p pats f :: rest)
-    let cb : Placed (Slot parent) := { pos := p, label := none, value := .callback p pats rest (by
+    let cb : Placed (Slot k parent) := { pos := p, label := none, value := .callback p pats rest (by
       have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
     let (x, t) ← inferApply cx sc p parent c [cb] none true
     pure ([.expr x], t)
 termination_by stmts => (sizeOf stmts + 2, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferUpdate (cx : Cx) (sc : Scope) (pos : At) (variant : String) (fieldTys : List (Option String × ITy)) :
-    List Surface.Arg → M (List (String × TE))
+def inferUpdate (cx : Cx k) (sc : Scope) (pos : At) (variant : String) (fieldTys : List (Option String × ITy)) :
+    List Surface.Arg → M (List (String × TE k))
   | [] => pure []
   | a :: as => do
     let (l, x) ← match a with
@@ -566,13 +570,13 @@ def inferUpdate (cx : Cx) (sc : Scope) (pos : At) (variant : String) (fieldTys :
 termination_by as => (sizeOf as, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferExprs (cx : Cx) (sc : Scope) : List Surface.Expr → M (List (TE × ITy))
+def inferExprs (cx : Cx k) (sc : Scope) : List Surface.Expr → M (List (TE k × ITy))
   | [] => pure []
   | e :: es => return (← inferExpr cx sc none e) :: (← inferExprs cx sc es)
 termination_by es => (sizeOf es, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def checkItems (cx : Cx) (sc : Scope) (t : ITy) : List Surface.Expr → M (List TE)
+def checkItems (cx : Cx k) (sc : Scope) (t : ITy) : List Surface.Expr → M (List (TE k))
   | [] => pure []
   | e :: es => do
     let (x, u) ← inferExpr cx sc (some t) e
@@ -581,8 +585,8 @@ def checkItems (cx : Cx) (sc : Scope) (t : ITy) : List Surface.Expr → M (List 
 termination_by es => (sizeOf es, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferClauses (cx : Cx) (sc : Scope) (pos : At) (subjects : List ITy) (res : ITy) :
-    List Surface.Clause → M (List (Typed.Clause ITy))
+def inferClauses (cx : Cx k) (sc : Scope) (pos : At) (subjects : List ITy) (res : ITy) :
+    List Surface.Clause → M (List (Typed.Clause (Elab.Ref k) ITy))
   | [] => pure []
   | .mk alts guard body :: rest => do
     let alts' ← alts.mapM fun alt => do
@@ -600,21 +604,21 @@ def inferClauses (cx : Cx) (sc : Scope) (pos : At) (subjects : List ITy) (res : 
       | none => pure none
     let (bx, bt) ← inferExpr cx inner (some res) body
     unifyAt body.pos res bt
-    let c : Typed.Clause ITy := .mk (alts'.map (·.map (·.1))) guard' bx
+    let c : Typed.Clause (Elab.Ref k) ITy := .mk (alts'.map (·.map (·.1))) guard' bx
     return c :: (← inferClauses cx sc pos subjects res rest)
 termination_by cs => (sizeOf cs, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 end
 
 /-- A global's body with every node typed, at the global's own type variables. -/
-def settle (e : TE) : M (Typed.Expr SurfaceTy) := do
+def settle (e : TE k) : M (Typed.Expr (Elab.Ref k) SurfaceTy) := do
   let σ := (← get).sub.pairs
   return e.map fun t => settled (t.apply σ)
 
 /-- A function's body, its parameters at their written types. -/
-def function (cx : Cx) (params : List (String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr) :
-    E (Typed.Expr SurfaceTy) :=
-  let run : M (Typed.Expr SurfaceTy) := do
+def function (cx : Cx k) (params : List (String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr) :
+    E (Typed.Expr (Elab.Ref k) SurfaceTy) :=
+  let run : M (Typed.Expr (Elab.Ref k) SurfaceTy) := do
     let sc ← params.mapM fun (n, t) => do return (n, ← ofSurface (fun v => pure (rigid v)) t)
     let (x, t) ← inferExpr cx sc none body
     unifyAt body.pos (← ofSurface (fun v => pure (rigid v)) ret) t
@@ -623,9 +627,9 @@ def function (cx : Cx) (params : List (String × SurfaceTy)) (ret : SurfaceTy) (
 
 /-- A constant's value, checked against its annotation, or typed by it when the constant has none: then its type must
 leave nothing open, as a constant's type has no type variable. -/
-def constant (cx : Cx) (pos : At) (annotation : Option SurfaceTy) (value : Surface.Expr) :
-    E (Typed.Expr SurfaceTy × SurfaceTy) :=
-  let run : M (Typed.Expr SurfaceTy × SurfaceTy) := do
+def constant (cx : Cx k) (pos : At) (annotation : Option SurfaceTy) (value : Surface.Expr) :
+    E (Typed.Expr (Elab.Ref k) SurfaceTy × SurfaceTy) :=
+  let run : M (Typed.Expr (Elab.Ref k) SurfaceTy × SurfaceTy) := do
     let want ← annotation.mapM (ofSurface fun v => pure (rigid v))
     let (x, t) ← inferExpr cx [] want value
     if let some w := want then unifyAt value.pos w t
