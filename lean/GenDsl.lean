@@ -199,7 +199,7 @@ def protocolModule : String :=
   "/// The line the engine of the version `version` prints, run with no\n" ++
   "/// arguments.\n" ++
   "pub fn engine_version_line(version: String) -> String {\n" ++
-  (match Kind.engineVersion.line (Cli.versionFields "|") with
+  (match Kind.engineVersion.line (LineOf.version "|").fields with
     | .ok l => match l.1.print.splitOn "|" with
       | [before, after] =>
         s!"  {Tazuna.Ir.Literal.printStr before} <> version <> {Tazuna.Ir.Literal.printStr after}\n"
@@ -279,7 +279,7 @@ def guaranteesDoc (doc : String) : String :=
 /-- Every kind's line as `explain` prints it. With the usage line, the DSL modules and the trace table, it is the text
 `scripts/check-release` compares with the last release. -/
 def linesSurface : Except String String :=
-  String.join <$> Tazuna.Kind.all.mapM fun k => match Tazuna.Kind.explainKind.line k.explainFields with
+  String.join <$> Tazuna.Kind.all.mapM fun k => match Tazuna.Kind.explainKind.line (k.explainFields.map fun (f, v) => (f.toKey, v)) with
     | .ok l => pure (l.1.print ++ "\n")
     | .error m => throw s!"explain {k.name}: {m}"
 

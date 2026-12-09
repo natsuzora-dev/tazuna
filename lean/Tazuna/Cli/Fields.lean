@@ -1,4 +1,4 @@
-import Tazuna.Cli.Schema
+import Tazuna.Cli.LineOf
 
 /-! The values of line fields rendered from the engine's types: faults and halts, targets and input kinds,
 assumptions, bounds and scope, trace errors and explored values. A field's key and shape are `LineField.spec`'s; an
@@ -188,3 +188,20 @@ def _root_.Tazuna.Explore.FieldValues.json : FieldValues → Wire
   | .dates path s => sourcesJson Wire.num path "Date" s
 
 end Tazuna.Cli
+
+namespace Tazuna.LineOf
+
+/-- A `Usage` line, which says what went wrong in its message. -/
+def usage : (k : UsageKind) → String → LineOf (.usage k)
+  | .arguments, m | .system, m => ⟨m, ⟨⟩⟩
+
+/-- The line that says the engine has a bug, as its message says. -/
+def internalEngine (message : String) : LineOf (.internal .engine) := ⟨message, ⟨⟩⟩
+
+/-- The `Engine.version` line of the version `v`, which the engine prints run with no arguments and the launcher
+compares with its own version. -/
+def version (v : String) : LineOf .engineVersion := ⟨v, ⟨⟩⟩
+
+def checkPassed (service : String) : LineOf .checkPassed := ⟨service, ⟨⟩⟩
+
+end Tazuna.LineOf

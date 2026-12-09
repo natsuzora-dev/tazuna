@@ -324,7 +324,7 @@ def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) :
 /-- The model a judging subcommand runs, named by `--model` or the root module's only one. -/
 def CheckedRoot.model (c : CheckedRoot) (root : String) (name? : Option String) : CliM (Option (CheckedModel × String)) := do
   let usage (message : String) : CliM (Option (CheckedModel × String)) := do
-    printLine (.usage .arguments) [(.message, Wire.str message)]
+    emit (LineOf.usage .arguments message)
     return none
   match name?, c.models with
   | some n, ms => match ms.lookup n with
@@ -335,6 +335,6 @@ def CheckedRoot.model (c : CheckedRoot) (root : String) (name? : Option String) 
   | none, ms => usage s!"{root} defines the models {", ".intercalate (ms.map (·.1))}: name one with --model <name>"
 
 def check (c : CheckedRoot) : CliM Unit :=
-  c.checked.spec.services.forM fun v => printLine .checkPassed [(.service, Wire.str v.name)]
+  c.checked.spec.services.forM fun v => emit (LineOf.checkPassed v.name)
 
 end Tazuna.Cli

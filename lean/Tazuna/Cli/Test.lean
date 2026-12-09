@@ -89,8 +89,7 @@ def testScenario (c : CheckedRoot) (v : ServiceV) (hv : v ∈ c.checked.spec.ser
 
 def test (root : String) (update : Bool) (c : CheckedRoot) : CliM Unit := do
   if c.checked.spec.services.all (·.scenarios.isEmpty) then
-    return ← printLine (.usage .arguments)
-      [(.message, Wire.str s!"{root} lists no scenario, so test has nothing to compare")]
+    return ← emit (LineOf.usage .arguments s!"{root} lists no scenario, so test has nothing to compare")
   for ⟨v, hv⟩ in c.checked.spec.services.attach do
     for sc in v.scenarios do
       testScenario c v hv sc update

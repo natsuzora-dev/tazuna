@@ -25,8 +25,7 @@ def verify (root dir : String) (model? : Option String) (checked : CheckedRoot) 
   let files := (← System.FilePath.walkDir dir).toList.filter (·.extension == some "jsonl") |>.mergeSort
     fun a b => linePath a ≤ linePath b
   if files.isEmpty then
-    return ← printLine (.usage .arguments)
-      [(.message, Wire.str s!"{dir} holds no .jsonl file, so verify has no trace to compare")]
+    return ← emit (LineOf.usage .arguments s!"{dir} holds no .jsonl file, so verify has no trace to compare")
   for file in files do
     let at_ := (.trace, Wire.str (linePath file))
     let text ← IO.FS.readFile file

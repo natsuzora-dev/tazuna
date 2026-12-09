@@ -11,7 +11,7 @@ def Command.run : Command → CliM Unit
   | .verify root dir model ir => CheckedRoot.run root ir (Tazuna.Cli.verify root dir model)
   | .staged s opts ir => CheckedRoot.run s.root ir (Tazuna.Cli.staged s opts)
   | .explain kind => Tazuna.Cli.explain kind
-  | .version => printLine .engineVersion (versionFields Tazuna.version)
+  | .version => emit (LineOf.version Tazuna.version)
 
 end Tazuna.Cli
 
@@ -24,4 +24,4 @@ def main (args : List String) : IO Unit :=
           if Tazuna.Cli.words.any (·.name == word) then Tazuna.Cli.usage
           else s!"no command is named {word}; {Tazuna.Cli.usage}"
         | [] => Tazuna.Cli.usage
-      Tazuna.Cli.printLine (.usage .arguments) [(.message, .str message)]
+      Tazuna.Cli.emit (Tazuna.LineOf.usage .arguments message)
