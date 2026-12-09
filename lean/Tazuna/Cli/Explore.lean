@@ -228,6 +228,21 @@ def TargetLine.row {β α : Type} {build : β → Except String α} {U : Prop} {
 def foundRun {α : Type} (pre : String) (r : Except String α) : Except String α :=
   r.mapError (s!"{pre}the run explore found {·}")
 
+/-- The fault targets that the faults explore met break and that no target in `named` is: each once, in the order
+explore met them. -/
+def carriedTargets {α : Type} (named : List FaultTarget) (faults : List (Fault × α)) : List FaultTarget :=
+  dedupBy (· == ·) ((faults.flatMap (·.1.atoms)).filter (!named.contains ·))
+
+/-- Every fault explore met breaks only targets the service has, once the carried ones join the named: no run explore
+met goes without a line. -/
+theorem carriedTargets_cover {α : Type} (named : List FaultTarget) (faults : List (Fault × α)) :
+    ∀ p ∈ faults, ∀ a ∈ p.1.atoms, a ∈ named ∨ a ∈ carriedTargets named faults := by
+  intro p hp a ha
+  by_cases hn : named.contains a
+  · exact .inl (by simpa using hn)
+  · exact .inr ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2
+      (List.mem_filter.2 ⟨List.mem_flatMap.2 ⟨p, hp, ha⟩, by simpa using hn⟩))
+
 def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
   let cm := r.cm
   let name := r.name
@@ -248,11 +263,14 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
     let e : BfsRun v := ⟨sv.L.written, tries, sc.exploreDepthNat, sc.exploreStatesNat, _, rfl,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2⟩
     let found := e.found
-    let faultTargets := runs.filterMap fun pr => match pr.target with
+    -- A fault target no prove question names, which a run explore met breaks, joins the service's targets
+    -- (`carriedTargets_cover`), so explore's line reports the run.
+    let named := runs.filterMap fun pr => match pr.target with
       | .fault g => some g
       | _ => none
-    if let some a := found.faults.findSome? fun (f, _) => f.atoms.find? fun a => !faultTargets.contains a then
-      return ← stop s!"service {v.name}: explore found a run that breaks {(Target.fault a).key}, which no target names"
+    let runs := runs ++ (carriedTargets named found.faults).map fun a =>
+      { toAimed := ⟨.fault a, ()⟩,
+        flow := if r.opts.keeps v.name (.fault a) none then .toExplore (.met rfl) else .omitted : TargetRun v }
     let cov := found.coverage
     states := states + cov.levels.sum
     transitions := transitions + cov.transitions

@@ -1050,10 +1050,11 @@ def ProveEnd.of {t : Target} (rm : RunModel) {rt : Ty} (scope : BoundsV rt) (fir
 def ProveEnd.line {t : Target} (p : ProveEnd t) : Judged := ⟨p.verdict.verdict, p.rests⟩
 
 /-- What prove left a target that explore judges: a verdict that does not settle it, or nothing, as prove judges no
-pair. -/
+pair, nor a fault target that explore met a run breaking and no prove question names. -/
 inductive Prior (t : Target) where
   | judged (p : ProveEnd t) (h : t.route (some p.verdict) ≠ .prove)
   | pair (h : (t matches .pair ..) = true)
+  | met (h : (t matches .fault _) = true)
 
 /-- Where a target is in the stage flow of docs/guarantees.md ("Three stages answer one question per target"): the
 stage that ended it or the one that judges it next, with what the stages before gave it. -/
@@ -1073,7 +1074,7 @@ inductive Flow (t : Target) where
 
 def Prior.prove? {t : Target} : Prior t → Option (ProveEnd t)
   | .judged p _ => some p
-  | .pair _ => none
+  | .pair _ | .met _ => none
 
 def Flow.prove? {t : Target} : Flow t → Option (ProveEnd t)
   | .omitted => none
