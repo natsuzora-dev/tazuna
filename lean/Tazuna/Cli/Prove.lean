@@ -1981,23 +1981,29 @@ def judgeService (rm : RunModel) {c : CheckedSpec} (sv : CheckedService c) (sc :
       · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 ht
         exact sc.otherRun_sent rm hx hp }
 
-/-- Where a prove question stands in the run: by its service's place, then its step's, question's, response's or
-behavior target's. A question's direct cache key reads its place, so no two questions share one (`QName.words_inj`).
--/
+/-- Where a prove or search question stands in the run: by its service's place, then its step's, question's,
+response's or target's. A question's direct cache key reads its place, so no two questions share one
+(`QName.words_inj`). -/
 inductive QName where
   | kind (service step question : Nat)
   | resp (service response step : Nat) (target : Bool)
   | shows (service behavior step : Nat)
+  /-- search's question whether the step breaks the fault target, by the target's place among the service's. -/
+  | brk (service target step : Nat)
+  /-- search's question whether the step breaks any fault target. -/
+  | breaks (service step : Nat)
 
 def QName.words : QName → List String
   | .kind s k i => ["kind", toString s, toString k, toString i]
   | .resp s j k t => [if t then "response" else "bound", toString s, toString j, toString k]
   | .shows s b k => ["shows", toString s, toString b, toString k]
+  | .brk s t k => ["break", toString s, toString t, toString k]
+  | .breaks s k => ["breaks", toString s, toString k]
 
 theorem QName.words_inj {a b : QName} (h : a.words = b.words) : a = b := by
   have hn (m n : Nat) : toString m = toString n ↔ m = n := Nat.repr_inj
-  rcases a with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ <;> rcases b with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ <;>
-    simp_all [QName.words]
+  rcases a with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _⟩ <;>
+    rcases b with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _⟩ <;> simp_all [QName.words]
 
 /-- The job that asks a solver one question by its name and reads its answer. -/
 def askBatch {α : Type} (solver : Solver) (inputs : List String) (name : QName) (script : Script)

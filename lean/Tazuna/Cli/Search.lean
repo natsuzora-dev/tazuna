@@ -232,13 +232,11 @@ end
 
 def breakAnyDead {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
     {coded : StateCoded L v}
-    (solver : Solver) (inputs : List String) (service : String)
-    (an : Fin (shapes v).length → InputStep) (src : Fin v.subscriptions.length → String)
-    (xs : List (KindAsk L P v senv coded)) : IO (Except String
-    (List Bool)) := do
-  let ts ← xs.mapM fun e => IO.asTask (prio := .dedicated) do
+    (solver : Solver) (inputs : List String) (si : Nat) (xs : List (KindAsk L P v senv coded)) :
+    IO (Except String (List Bool)) := do
+  let ts ← xs.zipIdx.mapM fun (e, k) => IO.asTask (prio := .dedicated) do
     allUnsat solver inputs
-      [(["breaks", service, e.inp.place an src], Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
+      [((QName.breaks si k).words, Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
   return (← waitAll ts).mapM id
 
 /-- What a target's search came to, with the cubes and dead kinds it searched by: those of `reachCube` for a
@@ -298,7 +296,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
   -- and the target with it, and the target as it is for any other.
   let mut asked : Batch (Array ((sv : CheckedService c) × Array (Except String (Option SearchLine × TargetRun sv.v)))) :=
     pure #[]
-  for run in e.services do
+  for (run, si) in e.services.zipIdx do
     let sv := run.sv
     let v := sv.v
     let L := sv.L
@@ -321,9 +319,9 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
       builds := builds.push (0, fun _ => do
         let r ← match h : kindAsks L c.P v sv.senv sv.coded with
           | none => pure (.ok none)
-          | some xs => pure ((← breakAnyDead solver inputs v.name (answerStep (shapes v)) sv.source xs).map fun any => some (⟨xs, h⟩, any))
+          | some xs => pure ((← breakAnyDead solver inputs si xs).map fun any => some (⟨xs, h⟩, any))
         anyDead.resolve r)
-    let job (t : TargetRun v) : Job (Except String (Option SearchLine × TargetRun v)) := match t with
+    let job (t : TargetRun v) (ti : Nat) : Job (Except String (Option SearchLine × TargetRun v)) := match t with
       | ⟨⟨.behavior g, o⟩, .toSearch p _ e⟩ => Job.of do
         return (← searchDepths solver sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ => false)
           (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched ⟨.behavior g, o⟩ p e (.reach g rfl res)
@@ -334,12 +332,12 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
           | some (.error m) => return .error m
           | some (.ok none) => pure (.ok none)
           | some (.ok (some (xs, any))) =>
-            let ts ← (xs.1.zip any).mapM fun (e, a) => do
+            let ts ← (xs.1.zipIdx.zip any).mapM fun ((e, k), a) => do
               let goal := breakT g e.inp e.ask.t.out
               if a || goal.isFalse then return none
               some <$> IO.asTask (prio := .dedicated) do
                 allUnsat solver inputs
-                  [(["break", v.name, (Target.fault g).key, e.inp.place (answerStep (shapes v)) sv.source], Thunk.mk fun _ => some (e.ask.ask goal))]
+                  [((QName.brk si ti k).words, Thunk.mk fun _ => some (e.ask.ask goal))]
             let mut brk : Array Bool := #[]
             for t in ts do
               match t with
@@ -358,7 +356,8 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
       | ⟨⟨.response _, _⟩, .toSearch _ h _⟩ => absurd rfl ((Target.route_search h).1 _)
       | ⟨⟨.pair .., _⟩, .toSearch _ h _⟩ => absurd rfl ((Target.route_search h).2 _ _)
       | t => unchanged t
-    asked := (fun xs rs => xs.push ⟨sv, rs⟩) <$> asked <*> (← Batch.all (run.targets.toArray.map job))
+    asked := (fun xs rs => xs.push ⟨sv, rs⟩) <$> asked <*>
+      (← Batch.all (run.targets.zipIdx.toArray.map fun (t, ti) => job t ti))
   let some results ←
       runAll solver ⟨opts.jobs.1 * cubeChunk, Nat.mul_pos opts.jobs.2 (by decide)⟩ builds asked
     | return none
