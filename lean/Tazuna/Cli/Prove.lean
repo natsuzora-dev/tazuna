@@ -129,23 +129,25 @@ def KindQuestion.line {v : ServiceV} : KindQuestion v → LineQuestion
   | .fault _ | .response _ => .target
   | .responseBounds _ => .responseBounds
 
-/-- What a line shows of a solver model: nothing, for a bounds or a dead question; a step's counterexample; or, for a
-response, also the trigger whose deadline the step lets go, where it is waiting, and the parts it breaks. -/
-inductive Shown where
-  | nothing
-  | step (c : LineOf.Cex)
-  | response (c : LineOf.Cex) (trigger : Option CanonicalWire) (breaks : List ResponseV.Part)
+/-- What a line shows of a solver model to the question: nothing, for a bounds question; a step's counterexample, for
+a fault target's; or, for a response's, also the trigger whose deadline the step lets go, where it is waiting, and the
+parts it breaks. -/
+abbrev KindQuestion.Shown {v : ServiceV} : KindQuestion v → Type
+  | .bounds | .responseBounds _ => Unit
+  | .fault _ => LineOf.Cex
+  | .response _ => LineOf.Cex × Option CanonicalWire × List ResponseV.Part
 
-inductive LineAnswer where
+/-- A question's answer as a line reads it, a model showing an `α`. -/
+inductive LineAnswer (α : Type) where
   | unsat
-  | model (shown : Shown)
+  | model (shown : α)
   | undecided (u : LineOf.Undecided)
 
 /-- What one prove question about the service `v` came to, with where it was asked. -/
 inductive Report (v : ServiceV) where
   /-- The initial state keeps the service's invariant `rule`, or breaks it, in the state, with the rules it breaks. -/
   | initial (service rule : String) (broken : Option (CanonicalWire × List String))
-  | kind (service : String) (index : Nat) (step : InputStep) (q : KindQuestion v) (answer : LineAnswer)
+  | kind (service : String) (index : Nat) (step : InputStep) (q : KindQuestion v) (answer : LineAnswer q.Shown)
 
 def Report.service {v : ServiceV} : Report v → String
   | .initial s .. | .kind s .. => s
@@ -154,7 +156,7 @@ def Report.target? {v : ServiceV} : Report v → Option Target
   | .initial _ r _ => some (.fault (.invariant none r))
   | .kind _ _ _ q _ => q.target?
 
-def LineAnswer.status : LineAnswer → Status
+def LineAnswer.status {α : Type} : LineAnswer α → Status
   | .unsat => .unsat
   | .model _ => .sat
   | .undecided .. => .undecided
@@ -203,20 +205,22 @@ def Options.keepsAt (o : Options) (service : String) (t : Target) (K : InputKind
 section
 variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
 
-def lineAnswerOf (sat : List (Nat × Val) → Except String LineAnswer) : Smt.Answer → Except String LineAnswer
+def lineAnswerOf {α : Type} (sat : List (Nat × Val) → Except String (LineAnswer α)) :
+    Smt.Answer → Except String (LineAnswer α)
   | .unsat => .ok .unsat
   | .sat vs => sat vs
   | .satNoLeanValue => .ok (.undecided (.unreadModel s!"a solver model {noLeanValue}"))
   | .solverUnknown cause => .ok (.undecided (.unknown cause))
   | .failed out => .error (solverFailed out)
 
-def reportOf {w : ServiceV} (report : LineAnswer → Report w) (sat : List (Nat × Val) → Except String LineAnswer)
+def reportOf {w : ServiceV} {α : Type} (report : LineAnswer α → Report w)
+    (sat : List (Nat × Val) → Except String (LineAnswer α))
     (a : Smt.Answer) : Except String (Report w) :=
   report <$> lineAnswerOf sat a
 
 -- No e2e case gets a model Lean cannot read (`KindInfo.e2e`); smt-check's surrogate check gets one from z3, and this is
 -- the line answer prove makes of it.
-#guard match lineAnswerOf (fun _ => .ok .unsat) .satNoLeanValue with
+#guard match lineAnswerOf (α := Unit) (fun _ => .ok .unsat) .satNoLeanValue with
   | .ok (.undecided (.unreadModel g)) => g == s!"a solver model {noLeanValue}"
   | _ => false
 
@@ -242,23 +246,25 @@ def ctiRejected (g : FaultTarget) (s : State v) (x : Input v) : Option String :=
     | o => some s!"steps to {o.summary}, not to a fault"
 
 /-- A line for a solver model that Lean's evaluation rejects: it answers nothing, as a sat answer is not trusted. -/
-def rejectedModel (why : String) : LineAnswer :=
+def rejectedModel {α : Type} (why : String) : LineAnswer α :=
   .undecided (.unreadModel s!"a solver model {why}")
 
 def answerReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (k : Nat) (here : InputStep) (q : Question L v (shapes v) senv.nT) : Smt.Answer → Except String (Report v) :=
   let name := here.text
-  reportOf (.kind v.name k here (.ofTarget q.target)) fun vs =>
+  match q.target with
+  | none => reportOf (.kind v.name k here .bounds) fun vs =>
+    let M := modelOf vs
+    match (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L, q.input.decode M L hc with
+    | some _, some _ => .ok (.model ())
+    -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
+    | _, _ => .error s!"a model of {name} does not decode"
+  | some g => reportOf (.kind v.name k here (.fault g)) fun vs =>
     let M := modelOf vs
     match hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L, q.input.decode M L hc with
-    | some s, some x =>
-      let cex := (stepCex c v chk s (decode_inv chk.reach hS) x).run' {}
-      match q.target with
-      | none => .ok (.model .nothing)
-      | some g => match ctiRejected v g s x with
-        | some why => .ok (rejectedModel why)
-        | none => .ok (.model (.step cex))
-    -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
+    | some s, some x => match ctiRejected v g s x with
+      | some why => .ok (rejectedModel why)
+      | none => .ok (.model ((stepCex c v chk s (decode_inv chk.reach hS) x).run' {}))
     | _, _ => .error s!"a model of {name} does not decode"
 
 def respReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
@@ -279,7 +285,7 @@ def respReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes
       let (cex, trigger) := shown.run' {}
       match resp.breaks s x tr with
       | [] => .ok (rejectedModel "breaks no part of the response")
-      | bs => .ok (.model (.response cex (if bs.any (·.waiting) then some trigger else none) bs))
+      | bs => .ok (.model (cex, if bs.any (·.waiting) then some trigger else none, bs))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
 theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ l} → β) (g : β → α)
@@ -373,7 +379,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
       if ra.keeps then
         let (bq, tq) := ra.qs.1
         items := items ++ [.ask v.name (some g) ⟨ra.name "bound", bq.script,
-            reportOf (.kind v.name k step (.responseBounds j)) fun _ => .ok (.model .nothing)⟩,
+            reportOf (.kind v.name k step (.responseBounds j)) fun _ => .ok (.model ())⟩,
           .ask v.name (some g) ⟨ra.name "response", tq.script,
             respReport c v (c.checked v sv.mem) L sv.senv sv.callerData j k step ra.inp⟩]
     do
@@ -602,7 +608,7 @@ structure Group (v : ServiceV) where
   service : String
   kind : InputKind
   q : KindQuestion v
-  answers : List (InputStep × LineAnswer)
+  answers : List (InputStep × LineAnswer q.Shown)
 
 /-- The step whose answer leaves the group's line undecided, with the answer: none where a target question has a model
 at some step, as the line is then that step's counterexample. -/
@@ -620,7 +626,7 @@ inputs can change the state: a query's, or an answer's where no request can be p
 says whether `--only` keeps a target's line at a kind. -/
 def groupsOf {v : ServiceV} (service : String) (kinds : List InputKind)
     (steps : List (Nat × {ks : List InputKind // ∃ K ∈ ks, K ∈ kinds})) (targets : List (KindQuestion v))
-    (keeps : Target → InputKind → Bool) (reports : List (Nat × InputStep × KindQuestion v × LineAnswer)) :
+    (keeps : Target → InputKind → Bool) (reports : List (Nat × InputStep × (q : KindQuestion v) × LineAnswer q.Shown)) :
     List (Group v) :=
   kinds.flatMap fun K =>
     let ks := (steps.filter (·.2.1.contains K)).map (·.1)
@@ -629,15 +635,16 @@ def groupsOf {v : ServiceV} (service : String) (kinds : List InputKind)
 where
   at_ (kind : InputKind) (ks : List Nat) : List (Group v) :=
     let mine := reports.filter (ks.contains ·.1)
-    let qs := mine.foldl (fun acc (_, _, q, _) => if acc.contains q then acc else acc ++ [q]) []
-    qs.map fun q => ⟨service, kind, q, (mine.filter (·.2.2.1 == q)).map fun (_, step, _, a) => (step, a)⟩
+    let qs := mine.foldl (fun acc (_, _, ⟨q, _⟩) => if acc.contains q then acc else acc ++ [q]) []
+    qs.map fun q => ⟨service, kind, q, mine.filterMap fun (_, step, ⟨q', a⟩) =>
+      if h : q' = q then some (step, h ▸ a) else none⟩
 
 /-- Every input kind has a line on each target question `--only` keeps for it: through the steps that take its inputs,
 or, where no step does, a group of its own. -/
 theorem groupsOf_covers {v : ServiceV} {service : String} {kinds : List InputKind}
     {steps : List (Nat × {ks : List InputKind // ∃ K ∈ ks, K ∈ kinds})}
     {targets : List (KindQuestion v)} {keeps : Target → InputKind → Bool}
-    {reports : List (Nat × InputStep × KindQuestion v × LineAnswer)} {K : InputKind} (hK : K ∈ kinds)
+    {reports : List (Nat × InputStep × (q : KindQuestion v) × LineAnswer q.Shown)} {K : InputKind} (hK : K ∈ kinds)
     {q : KindQuestion v} (hq : q ∈ targets) (hk : q.target?.all (keeps · K) = true) :
     (∃ st ∈ steps, K ∈ st.2.1) ∨ ⟨service, K, q, []⟩ ∈ groupsOf service kinds steps targets keeps reports := by
   by_cases hs : ∃ st ∈ steps, K ∈ st.2.1
@@ -667,27 +674,33 @@ def lineOf (r : Answered) (m : RunModel) (unproved : List Target)
       | .responseBounds j => LineOf.OpenQuestion.target (aimed (.ofResponse j)) true g.kind step
     let ⟨k, l, _⟩ := LineOf.undecided m.name m.model.resourceLimit u q
     return some ⟨.undecided k.1, l⟩
-  | none => match g.q with
-    | .bounds | .responseBounds _ => .ok none
-    | .fault f => target ⟨.fault f, ()⟩
-    | .response j => target (.ofResponse j)
+  | none => match g with
+    | ⟨_, _, .bounds, _⟩ | ⟨_, _, .responseBounds _, _⟩ => .ok none
+    | ⟨_, _, .fault f, answers⟩ =>
+      let it : Aimed r.sv.v := ⟨.fault f, ()⟩
+      match firstModel answers with
+      | some (step, c) =>
+        .ok (some ⟨_, LineOf.unprovedFault (aimed it) f g.kind step c (lineAssumes firing unproved it.target)⟩)
+      | none => unsat it (.fault f)
+    | ⟨_, _, .response j, answers⟩ =>
+      let it := Aimed.ofResponse j
+      match firstModel answers with
+      | some (step, c, trigger, bs) => .ok (some ⟨_, LineOf.unprovedResponse (aimed it) r.sv.v.responses[j].name g.kind
+          step c trigger bs
+          (lineAssumes firing unproved it.target)⟩)
+      | none => unsat it (.response j)
 where
-  target (it : Aimed r.sv.v) : Except String (Option AnyLine) := do
+  /-- The first step whose answer is a model, with what the model shows. -/
+  firstModel {α : Type} (answers : List (InputStep × LineAnswer α)) : Option (InputStep × α) :=
+    answers.findSome? fun | (step, .model shown) => some (step, shown) | _ => none
+  unsat (it : Aimed r.sv.v) (q : KindQuestion r.sv.v) : Except String (Option AnyLine) :=
     let t := it.target
     let a := aimed it
-    match g.answers.findSome? fun | (step, .model shown) => some (step, shown) | _ => none with
-    | some (step, shown) =>
-      let as := lineAssumes firing unproved t
-      match t, shown with
-      | .fault f, .step c => return some ⟨_, LineOf.unprovedFault a f g.kind step c as⟩
-      | .response n, .response c trigger bs => return some ⟨_, LineOf.unprovedResponse a n g.kind step c trigger bs as⟩
-      | _, _ => .error s!"service {g.service}, {t.key}: a model at input kind {g.kind.text} shows no counterexample of \
-          the target's kind"
-    | none => match kindLine g.kind g.q with
-      | some (.proved _) => return some ⟨_, (LineOf.proved a g.kind (lineAssumes firing unproved t)).1⟩
-      | some (.withinBounds _) =>
-        return some ⟨_, (LineOf.withinBounds a g.kind (lineAssumes firing unproved t) m.name whole).1⟩
-      | none => .error s!"service {g.service}, {t.key}: unsat answers at input kind {g.kind.text} read as no line"
+    match kindLine g.kind q with
+    | some (.proved _) => return some ⟨_, (LineOf.proved a g.kind (lineAssumes firing unproved t)).1⟩
+    | some (.withinBounds _) =>
+      return some ⟨_, (LineOf.withinBounds a g.kind (lineAssumes firing unproved t) m.name whole).1⟩
+    | none => .error s!"service {g.service}, {t.key}: unsat answers at input kind {g.kind.text} read as no line"
   aimed (a : Aimed r.sv.v) : LineOf.Aim := a.aim (lineKey g.service a.target (some g.kind.text))
 
 /-- Whether prove judges the target by input kinds' lines. -/
@@ -906,7 +919,7 @@ structure ServiceJudged (c : CheckedSpec) where
 
 /-- What prove read for a behavior target: its dead questions' answer together, where it asked them. -/
 abbrev BehaviorAsked.Answer {c : CheckedSpec} {sv : CheckedService c} : BehaviorAsked sv → Type
-  | .asked _ => LineAnswer
+  | .asked _ => LineAnswer Unit
   | .unasked _ => Unit
 
 /-- A behavior target of the service as prove read it. -/
@@ -936,7 +949,7 @@ def judgeService (rm : RunModel) (opts : Options) {c : CheckedSpec} (sv : Checke
     if hi : (Step.invariants (Step.State.init v)).isEmpty then some ⟨(), List.isEmpty_iff.1 hi⟩ else none
   let groups := groupsOf s (inputKinds v) (sa.kinds.map fun ka => (ka.index, ⟨ka.kinds, ka.listed⟩)) sc.kindTargets
     (opts.keepsAt s)
-    (reports.filterMap fun | .kind _ k step q a => some (k, step, q, a) | _ => none)
+    (reports.filterMap fun | .kind _ k step q a => some (k, step, ⟨q, a⟩) | _ => none)
   -- The group an undecided verdict on `t` comes from, by its place in `groups`, with its kind: the first whose line is
   -- an undecided one among `t`'s target questions. A bound question only decides between a verdict and the same
   -- verdict within the bounds, so its undecided line gives no target its verdict.
@@ -1086,7 +1099,7 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
           asks := asks ++ [(name, Thunk.mk fun _ => showsAsk sv.L sh.target c.P inp a.1)]
         deads := deads.push (Job.of do
           return (← answerAll solver inputs asks).bind fun a =>
-            (lineAnswerOf (fun _ => .ok (.model .nothing)) a).map fun a => ⟨.asked sh, hb, a⟩)
+            (lineAnswerOf (fun _ => .ok (.model ())) a).map fun a => ⟨.asked sh, hb, a⟩)
     let mut jobs := #[]
     for it in sc.items do
       match it with
