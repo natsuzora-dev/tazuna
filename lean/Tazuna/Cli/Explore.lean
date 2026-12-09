@@ -88,6 +88,9 @@ structure BfsRun (v : ServiceV) [Runnable v] where
   eq : found = bfs v w sc depth cap
   /-- The initial state is within the written bounds, as check refuses a model otherwise. -/
   init : w.state (State.init v) = true
+  /-- The service's kept functions make no id but from a fresh source, which `bfs` reads to show every key it tries
+  a timer line on is one a trace can name. -/
+  facts : IdFacts v
 
 /-- The assumptions an explore line on what no covered run reaches or breaks prints, and its theorem takes: each
 machine's timers fire as written, and on a pair the run's last step takes place, which `explore_pairs_sound` reads. -/
@@ -111,7 +114,7 @@ theorem unreached_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {g : Behavio
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
       (∀ a ∈ exploreAssumes firing .unreached, a.Holds (State.init v) (ys ++ [x])) →
       ¬ Smt.Hits v g x (step v (run v (State.init v) ys).1 x) := by
-  obtain ⟨w, sc, depth, cap, found, rfl, h0⟩ := e
+  obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
   intro ys n ht x hx hcov _ ⟨c, hc, hgc⟩
   dsimp only [Covers] at *
   have hr := ht.reach (.init h0)
@@ -128,7 +131,7 @@ theorem notBroken_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTa
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
       (∀ a ∈ exploreAssumes firing .notViolated, a.Holds (State.init v) (ys ++ [x])) →
       ∀ f, (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) → g.covers f = false := by
-  obtain ⟨w, sc, depth, cap, found, rfl, h0⟩ := e
+  obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
   intro ys n ht x hx hcov _ f hf
   dsimp only [Covers] at *
   have hr := ht.reach (.init h0)
@@ -146,7 +149,7 @@ theorem respNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {j : N
     ∀ xs n, Tried e.w e.sc (Node.init v) xs n → e.Covers xs.length →
       (∀ a ∈ exploreAssumes firing .notViolated, a.Holds (State.init v) xs) →
       ¬ resp.Violated ((run v (State.init v) xs).2.map Result.moment) := by
-  obtain ⟨w, sc, depth, cap, found, rfl, h0⟩ := e
+  obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
   intro xs n ht hcov _ hviol
   obtain ⟨hit, hh⟩ := explore_response_sound chk hv sc depth cap h0 ht hcov hr hviol
   exact h hit hh
@@ -161,7 +164,7 @@ theorem pairUnreached_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : I
       (∀ as ∈ exploreAssumes firing .pairUnreached, as.Holds (State.init v) (ys ++ [x, y])) →
       inputKind v n.state x = some a → (step v n.state x).outcome = .accepted → ¬ Sim P n n' →
       inputKind v n'.state y ≠ some b := by
-  obtain ⟨w, sc, depth, cap, found, rfl, h0⟩ := e
+  obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
   intro ys n ht x hx n' hn y hy hcov has ha hacc hch hb
   dsimp only [Covers] at *
   have hr := ht.reach (.init h0)
@@ -179,13 +182,13 @@ def reached {g : BehaviorTarget} (h : Hit v) (c : BehaviorTarget) (hm : (c, h) �
     Witness v (Reaches v g) where
   run := h.run
   taken := by
-    obtain ⟨n, hw, -, hc⟩ := bfs_classes e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, -, hc⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact hw.taken_snoc (classes_taken hc)
   known := by
-    obtain ⟨n, hw, hx, -⟩ := bfs_classes e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, hx, -⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact hw.known_snoc hx
   claim := by
-    obtain ⟨n, hw, -, hc⟩ := bfs_classes e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, -, hc⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact ⟨h.path.reverse, h.input, rfl, c, by rw [← hw.state]; exact hc, hg⟩
 
 /-- The run of a hit explore broke a fault target by. -/
@@ -195,13 +198,13 @@ def broken {g : FaultTarget} (h : Hit v) (f : Fault) (hm : (f, h) ∈ e.found.fa
   x := h.input
   f := f
   taken := by
-    obtain ⟨n, hw, -, -⟩ := bfs_faults e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, -, -⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact hw.taken
   known := by
-    obtain ⟨n, hw, hx, -⟩ := bfs_faults e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, hx, -⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact hw.known_snoc hx
   faults := by
-    obtain ⟨n, hw, -, hf⟩ := bfs_faults e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, -, hf⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
     rw [← hw.state]; exact hf
   covers := hc
 
@@ -210,19 +213,19 @@ def violated {j : Nat} {resp : ResponseV v.records v.event} (hr : v.responses[j]
     (hm : (j, h) ∈ e.found.responses) : Witness v (Violates resp) where
   run := h.run
   taken := by
-    obtain ⟨n, hw, -, hj⟩ := bfs_responses e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, -, hj⟩ := bfs_responses e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact hw.taken_snoc (hw.broken hr hj).2
   known := by
-    obtain ⟨n, hw, hx, -⟩ := bfs_responses e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, hx, -⟩ := bfs_responses e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact hw.known_snoc hx
   claim := by
-    obtain ⟨n, hw, -, hj⟩ := bfs_responses e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, -, hj⟩ := bfs_responses e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact (hw.broken hr hj).1
 
 /-- The run of a pair explore found. -/
 def pairReached (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat} {path : List (Input v)}
     {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) : Witness v (TakesPair v e.w a b) :=
-  let r := Found.pairRun e.w e.sc a b path x (bfs_pairs chk hv e.init (e.eq ▸ hm))
+  let r := Found.pairRun e.facts e.w e.sc a b path x (bfs_pairs chk hv e.init (e.eq ▸ hm))
   ⟨r.ys ++ [r.x, r.y], r.taken, r.known, r.ys, r.x, r.y, rfl, r.first, r.accepted, r.changes, r.second⟩
 
 /-- What an `Explore.reached` line claims of the class explore met: explore tried the run's inputs, its trace, read
@@ -232,7 +235,7 @@ theorem reached_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g c : Behavio
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
       Reads v { State.init v with now := origin ((e.reached h c hm hg).trace chk).numbered } {}
         ((e.reached h c hm hg).trace chk).numbered ∧ Reaches v g h.run := by
-  obtain ⟨n, hw, hx, -⟩ := bfs_classes e.depth e.cap _ (e.eq ▸ hm)
+  obtain ⟨n, hw, hx, -⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.reached h c hm hg)⟩
 
 /-- What an `Explore.violated` line on a fault target claims of the fault explore met: explore tried the run's inputs,
@@ -245,7 +248,7 @@ theorem broken_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTarge
       (step v (run v (State.init v) h.path.reverse).1 h.input).outcome = .halted (.fault f) ∧ g.covers f = true ∧
       FaultReads v f { State.init v with now := origin ((e.broken h f hm hc).trace chk).numbered } {}
         ((e.broken h f hm hc).trace chk).numbered := by
-  obtain ⟨n, hw, hx, -⟩ := bfs_faults e.depth e.cap _ (e.eq ▸ hm)
+  obtain ⟨n, hw, hx, -⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Broken.trace_reads chk hv (e.broken h f hm hc)⟩
 
 /-- What an `Explore.violated` line on a response claims of the run explore found breaking it: explore tried the run's
@@ -255,7 +258,7 @@ theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {re
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
       Reads v { State.init v with now := origin ((e.violated hr h hm).trace chk).numbered } {}
         ((e.violated hr h hm).trace chk).numbered ∧ Violates resp h.run := by
-  obtain ⟨n, hw, hx, -⟩ := bfs_responses e.depth e.cap _ (e.eq ▸ hm)
+  obtain ⟨n, hw, hx, -⟩ := bfs_responses e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.violated hr h hm)⟩
 
 /-- What an `Explore.pairReached` line claims of the pair explore found: explore tried the run's inputs up to the
@@ -338,7 +341,7 @@ theorem explored_faults_targeted {c : CheckedSpec} (p : Proven c) {sr : ServiceR
     (e : BfsRun sr.sv.v) : ∀ q ∈ e.found.faults, ∀ a ∈ q.1.atoms, ∃ t ∈ sr.targets, t.target = .fault a := by
   intro q hq a ha
   rw [e.eq] at hq
-  obtain ⟨n, -, -, hf⟩ := bfs_faults _ _ q hq
+  obtain ⟨n, -, -, hf⟩ := bfs_faults e.facts _ _ q hq
   exact p.faults sr hsr a (faultTargets_cover_runnable n.state _ _ hf a ha)
 
 def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
@@ -359,7 +362,8 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
     let tries : Tries :=
       { scope := sc, named := c.program.defs.namedIds, spans := c.program.defs.spans, limits := kindLimits v }
     let e : BfsRun v := ⟨sv.L.written, tries, sc.exploreDepthNat, sc.exploreStatesNat, _, rfl,
-      by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2⟩
+      by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2,
+      IdFacts.of (c.checked v sv.mem) (c.equivariant v sv.mem)⟩
     let found := e.found
     let cov := found.coverage
     states := states + cov.levels.sum

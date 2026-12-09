@@ -505,18 +505,11 @@ theorem dueAt_ren {r e : Ty} {R : ValRen} {m : MachineV r e} (hm : m.Equivariant
     obtain ⟨b1, b2⟩ := b
     exact decide_eq_decide.2 (ValRen.point_ms_iff hab.1 hnow).2.1
 
-theorem names_rel {a b : Node v} (h : NodeRen R a b) {l l' : List IdV} (hl : Multi (IdV.Rel R.ctr) l l') :
-    a.names l = b.names l' :=
-  Multi.all_eq (fun x y hxy => by
-    rw [contains_rel (Multi.of_forall2 h.shown) hxy]
-    rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) hl
-
 theorem clockLines_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) {t t' : Int} (ht : R.ctr.point .ms t t') :
     Forall2 (Input.Renaming R) (clockLines a t) (clockLines b t') := by
   refine ⟨.clock ht .none, forall2_flatMap_same _ fun j _ => forall2_map2 (fun i i' hi => .clock ht (.some j hi.1))
-    (forall2_filter (fun i i' hi => names_rel h (idsOf_rel hi.1))
     (forall2_filter (fun i i' hi => dueAt_ren (ho.equi.machines _ (List.get_mem _ _)) h.state.1 ht hi)
-      (machinesGet_ren h.state.2.1 j)))⟩
+      (machinesGet_ren h.state.2.1 j))⟩
 
 theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v)
     (hmo : R.ctr.Mono) (sc : Tries) {a b : Node v} (ha : PendingInv P a.state) (h : NodeRen R a b) :

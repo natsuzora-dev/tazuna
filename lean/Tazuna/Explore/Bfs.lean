@@ -349,15 +349,11 @@ def judgesUnmet (sc : Tries) (v : ServiceV) : Bool := (timeUses v).isEmpty && (u
 
 def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection
 
-/-- Whether a trace can name every id in `ids` at the node: named ids, and fresh ids an earlier line showed. -/
-def Node.names (n : Node v) (ids : List IdV) : Bool := ids.all fun i => IdV.isNamed i || n.shown.contains i
-
-/-- The clock lines explore tries at `t`: the bare one, and one per due timer whose key a trace can name, as a timer
-line names its key and replay finds no id no earlier line showed. -/
+/-- The clock lines explore tries at `t`: the bare one, and one per due timer, naming its key. A trace can name every
+key of a node explore reaches (`Walk.ids`). -/
 def clockLines (n : Node v) (t : Int) : List (Input v) :=
   .clock t none :: (List.finRange v.machines.length).flatMap fun j =>
-    (((n.state.machines.get j).filter (dueAt n.state.records t)).filter fun i => n.names (Ir.idsOf _ i.key)).map
-      fun i => .clock t (some ⟨j, i.key⟩)
+    ((n.state.machines.get j).filter (dueAt n.state.records t)).map fun i => .clock t (some ⟨j, i.key⟩)
 
 def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   let s := n.state
