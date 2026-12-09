@@ -78,8 +78,10 @@ structure CubeRun (L : Layout) (v : ServiceV) (n : Nat) where
   steps : List (UnrollStep L v n)
   goal : Option (Term .bool)
 
+/-- Search's run of each length it built, with no gap: each cube of that length then has none (`reachCube_gaps`,
+`breakCube_gaps`). -/
 abbrev DepthBases (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) :=
-  (j : Nat) → Option {B : UnrollBase L v senv.nT // unrollBase L P v senv (List.replicate j none) = .ok B}
+  (j : Nat) → Option {B : UnrollBase L v senv.nT // unrollBase L P v senv (List.replicate j none) = .ok B ∧ B.gaps = []}
 
 abbrev CubeFn (L : Layout) (v : ServiceV) (n : Nat) := UnrollBase L v n → List (PickKind v) → Option (Except EncodeGap (CubeRun L v n))
 
@@ -98,11 +100,9 @@ def cubeLeaf (cube : CubeFn L v senv.nT) (base : DepthBases L P v senv) (d : Nat
   | some Bj =>
     match cube Bj.1 ps with
     | some (.ok C) =>
-      if C.gaps.isEmpty then
-        match C.goal with
-        | none => .settled
-        | some q => .asks q
-      else .missing
+      match C.goal with
+      | none => .settled
+      | some q => .asks q
     | _ => .missing
 
 def depthOk (cube : CubeFn L v senv.nT) (dead : PickKind v → Bool) (base : DepthBases L P v senv) (d : Nat)
@@ -125,7 +125,7 @@ def CubeAnswered (cube : CubeFn L v senv.nT) (base : DepthBases L P v senv) (d :
 theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v → Prop} {cube : CubeFn L v senv.nT} {dead : PickKind v → Bool}
     {base : DepthBases L P v senv} {d : Nat}
     (hleaf : ∀ ps Bj Bd C, ps.length ≤ d →
-      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) → C.gaps = [] →
+      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) →
       (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) → Leaf ps)
     (hdead : ∀ k, dead k = true → Dead k) {c : CoverCert} (hok : depthOk cube dead base d c = true)
     (hans : ∀ ps ∈ c.unsats v [], CubeAnswered cube base d ps) : Cover v d Leaf Dead [] := by
@@ -134,7 +134,7 @@ theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v →
   case h_2 => cases hok
   rename_i Bd hBd
   have hread : ∀ ps l, cubeLeaf cube base d ps = l → l ≠ .missing → ∃ Bj C, base (d - ps.length) = some Bj ∧
-      cube Bj.1 ps = some (.ok C) ∧ C.gaps = [] ∧ (match C.goal with
+      cube Bj.1 ps = some (.ok C) ∧ (match C.goal with
         | none => .settled
         | some q => .asks q) = l := by
     intro ps l h hl
@@ -145,33 +145,29 @@ theorem depthOk_cover {Leaf : List (PickKind v) → Prop} {Dead : PickKind v →
     · rename_i Bj hBj
       split at hl
       · rename_i C hC
-        split at hl
-        · rename_i hr
-          refine ⟨Bj, C, hBj, hC, List.isEmpty_iff.1 hr, ?_⟩
-          simp only [hr, ite_true]
-        · exact absurd rfl hl
+        exact ⟨Bj, C, hBj, hC, rfl⟩
       · exact absurd rfl hl
   refine CoverCert.cover (Answered := CubeAnswered cube base d) (fun ps hl hs => ?_) (fun ps hl ha hu => ?_) c []
     hok hans
   · rcases Bool.or_eq_true _ _ ▸ hs with hd | hs
     · obtain ⟨k, hk, hd⟩ := (Option.any_eq_true _ _).1 hd
       exact .dead hk (hdead k hd)
-    · obtain ⟨Bj, C, hBj, hC, hr, hg⟩ := hread ps _ rfl (by intro h; rw [h] at hs; cases hs)
+    · obtain ⟨Bj, C, hBj, hC, hg⟩ := hread ps _ rfl (by intro h; rw [h] at hs; cases hs)
       rw [← hg] at hs
       cases hgoal : C.goal with
       | some _ => rw [hgoal] at hs; cases hs
-      | none => exact .leaf hl (hleaf ps Bj Bd C hl hBj hBd hC hr (.inl hgoal))
-  · obtain ⟨Bj, C, hBj, hC, hr, hg⟩ := hread ps _ rfl (by intro h; rw [h] at ha; cases ha)
+      | none => exact .leaf hl (hleaf ps Bj Bd C hl hBj hBd hC (.inl hgoal))
+  · obtain ⟨Bj, C, hBj, hC, hg⟩ := hread ps _ rfl (by intro h; rw [h] at ha; cases ha)
     rw [← hg] at ha
     cases hgoal : C.goal with
     | none => rw [hgoal] at ha; cases ha
     | some q =>
-      exact .leaf hl (hleaf ps Bj Bd C hl hBj hBd hC hr (.inr ⟨q, hgoal, hu Bj Bd C q hBj hBd hC hgoal⟩))
+      exact .leaf hl (hleaf ps Bj Bd C hl hBj hBd hC (.inr ⟨q, hgoal, hu Bj Bd C q hBj hBd hC hgoal⟩))
 
 theorem certOk_cover {Leaf : Nat → List (PickKind v) → Prop} {Dead : PickKind v → Prop} {cube : CubeFn L v senv.nT}
     {dead : PickKind v → Bool} {base : DepthBases L P v senv}
     (hleaf : ∀ d ps Bj Bd C, ps.length ≤ d →
-      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) → C.gaps = [] →
+      base (d - ps.length) = some Bj → base d = some Bd → cube Bj.1 ps = some (.ok C) →
       (C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) → Leaf d ps)
     (hdead : ∀ k, dead k = true → Dead k) :
     (d : Nat) → (cs : List CoverCert) → certOk cube dead base d cs = true →
@@ -302,45 +298,70 @@ theorem breakCube_encodes {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} {
   obtain ⟨k, hk⟩ := Option.isSome_iff_exists.1 (List.getLast?_isSome.2 hps)
   exact ⟨_, by simp only [breakCube, hk, hB, Option.map_some]; rfl⟩
 
+/-- A break cube's fixed steps and its break step have no gap wherever the all-kinds run as long has none: the fixed
+steps by `extendBase_gaps`, the break step where that run's last step has none (`unrollOne_gaps`). -/
+theorem breakAfter_gaps {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} {j : Nat} {fs : List (Option (PickKind v))}
+    {k : PickKind v} {Bj Bd B : UnrollBase L v senv.nT} (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
+    (hd : unrollBase L P v senv (List.replicate (j + fs.length + 1) none) = .ok Bd) (hg : Bd.gaps = [])
+    (hB : extendBase L P v senv Bj fs = .ok B) : B.gaps = [] ∧ (breakAfter L P v senv B k g).gaps = [] := by
+  rw [List.replicate_succ'] at hd
+  obtain ⟨Bm, hBm, hgm, hstep⟩ := unrollBase_snoc hd hg
+  obtain ⟨hBg, hlike⟩ := extendBase_gaps hj hBm hgm hB
+  have hBu := extendBase_ok hj hB
+  have hi : B.steps.length = Bm.steps.length := by
+    rw [unrollBase_steps_length hBu, unrollBase_steps_length hBm]; simp
+  have hb : B.tys = Bm.tys := unrollBase_tys hBu hBm (by simp)
+  refine ⟨hBg, ?_⟩
+  unfold breakAfter
+  rw [hi, hb]
+  exact unrollOne_gaps hlike hstep
+
 theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : BehaviorTarget} (d : Nat) (ps : List (PickKind v))
-    (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B})
-    (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B}) (C : CubeRun L v senv.nT)
+    (hps : ps.length ≤ d)
+    (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B ∧ B.gaps = []})
+    (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B ∧ B.gaps = []}) (C : CubeRun L v senv.nT)
     (hC : reachCube L P v senv g Bj.1 ps = some (.ok C))
-    (hr : C.gaps = []) (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) :
+    (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) :
     ReachLeaf (P := P) senv g d ps := by
   simp only [reachCube, Option.some.injEq] at hC
   obtain ⟨B, hB, hC⟩ := bind_ok.1 hC
   cases pure_ok.1 hC
-  simp only at hr hq
+  have hr := (extendBase_gaps (fs := ps.map some) Bj.2.1 (by simpa [Nat.sub_add_cancel hps] using Bd.2.1) Bd.2.2 hB).1
+  simp only at hq
   unfold reachGoal at hq
   split at hq
   case isTrue hrule =>
-    refine .inr ⟨Bj.1, B, Bj.2, hB, hr, fun st hst k hk => ?_⟩
+    refine .inr ⟨Bj.1, B, Bj.2.1, hB, hr, fun st hst k hk => ?_⟩
     rw [hst] at hrule
     simp only [Option.any_some, List.all_eq_true, Bool.not_eq_true'] at hrule
     exact hrule k hk
   case isFalse =>
     dsimp only at hq
     split at hq
-    case isTrue hf => exact .inl ⟨Bj.1, Bd.1, B, Bj.2, Bd.2, hB, hr, .inr hf⟩
+    case isTrue hf => exact .inl ⟨Bj.1, Bd.1, B, Bj.2.1, Bd.2.1, hB, hr, .inr hf⟩
     case isFalse =>
       rcases hq with hq | ⟨q, hq, hu⟩
       · cases hq
       · cases hq
-        exact .inl ⟨Bj.1, Bd.1, B, Bj.2, Bd.2, hB, hr, .inl hu⟩
+        exact .inl ⟨Bj.1, Bd.1, B, Bj.2.1, Bd.2.1, hB, hr, .inl hu⟩
 
 theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d : Nat) (ps : List (PickKind v))
-    (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B})
-    (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B}) (C : CubeRun L v senv.nT)
+    (hps : ps.length ≤ d)
+    (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B ∧ B.gaps = []})
+    (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B ∧ B.gaps = []}) (C : CubeRun L v senv.nT)
     (hC : breakCube L P v senv g Bj.1 ps = some (.ok C))
-    (hr : C.gaps = []) (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) :
+    (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) :
     BreakLeaf (P := P) senv g d ps := by
   simp only [breakCube, Option.map_eq_some_iff] at hC
   obtain ⟨k, hk, hC⟩ := hC
   obtain ⟨B, hB, hC⟩ := bind_ok.1 hC
   cases pure_ok.1 hC
-  simp only [List.append_eq_nil_iff] at hr hq
-  refine ⟨k, Bj.1, Bd.1, B, hk, Bj.2, Bd.2, hB, hr.1, hr.2, ?_⟩
+  have hne : ps ≠ [] := fun h => by simp [h] at hk
+  have hlen : d - ps.length + (ps.dropLast.map some).length + 1 = d := by
+    rw [List.length_map, List.length_dropLast]; have := List.length_pos_iff.2 hne; omega
+  have hr := breakAfter_gaps (k := k) (g := g) Bj.2.1 (by rw [hlen]; exact Bd.2.1) Bd.2.2 hB
+  simp only at hq
+  refine ⟨k, Bj.1, Bd.1, B, hk, Bj.2.1, Bd.2.1, hB, hr.1, hr.2, ?_⟩
   split at hq
   case isTrue hf => exact .inr hf
   case isFalse =>
@@ -359,7 +380,7 @@ theorem reachCert_sound (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (
     ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
   have hc := certOk_cover (Leaf := ReachLeaf (P := P) senv g)
     (Dead := fun _ => False)
-    (fun d ps Bj Bd C _ _ _ hC hr hq => reachCube_leaf d ps Bj Bd C hC hr hq)
+    (fun d ps Bj Bd C hps _ _ hC hq => reachCube_leaf d ps hps Bj Bd C hC hq)
     (fun _ h => by cases h) 1 cs hok hans
   refine noModel_upto chk senv hL (fun d h1 h2 => ?_) hlen hin has he
   have := hc (d - 1) (by omega)
@@ -380,7 +401,7 @@ theorem breakCert_sound (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {
     simpa [Step.Assumption.Holds] using has .stepsBeforeLastTaken (by simp [Step.Assumption.ofBreaks])
   have hc := certOk_cover (Leaf := BreakLeaf (P := P) senv g) (Dead := BreakDead
     (P := P) senv coded g)
-    (fun d ps Bj Bd C _ _ _ hC hr hq => breakCube_leaf d ps Bj Bd C hC hr hq)
+    (fun d ps Bj Bd C hps _ _ hC hq => breakCube_leaf d ps hps Bj Bd C hC hq)
     (fun _ h => breakDead_dead hv h0 hkinds h) 1 cs hok hans
   refine noModel_breaks_upto chk senv (coded := coded) hL (fun d h1 h2 => ?_) hlen hin hshown hno hf
   have := hc (d - 1) (by omega)

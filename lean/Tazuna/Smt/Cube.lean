@@ -1,4 +1,5 @@
 import Tazuna.Smt.Dead
+import Tazuna.Smt.UnrollLike
 
 namespace Tazuna.Smt
 
@@ -116,6 +117,66 @@ theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : 
   simp only [extendBase, List.nil_append, unrollSteps_length, List.length_replicate, Nat.zero_add] at hvs ⊢
   rw [unrollSteps_tys fs (List.replicate fs.length none) (by simp) _ _ _ _ _ _, hvs]
   exact ⟨_, rfl⟩
+
+/-- A run of `j` steps extended by any picks has no gaps wherever the all-kinds run of as many steps more has none,
+and its last state's records are alike to that run's (`unrollSteps_like`). -/
+theorem extendBase_gaps {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd B : UnrollBase L v senv.nT}
+    (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
+    (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) (hg : Bd.gaps = [])
+    (hB : extendBase L P v senv Bj fs = .ok B) : B.gaps = [] ∧ TermLike Bd.last.records B.last.records := by
+  simp only [unrollBase] at hj hd
+  obtain ⟨B0, h0, hj⟩ := bind_ok.1 hj
+  obtain ⟨B0', h0', hd⟩ := bind_ok.1 hd
+  rw [h0] at h0'
+  cases h0'
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L v senv h0
+  simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hj hd hB
+  obtain ⟨vars, -, hj⟩ := bind_ok.1 hj
+  cases pure_ok.1 hj
+  obtain ⟨varsd, -, hd⟩ := bind_ok.1 hd
+  cases pure_ok.1 hd
+  obtain ⟨varsB, -, hB⟩ := bind_ok.1 hB
+  cases pure_ok.1 hB
+  simp only [← List.replicate_append_replicate, unrollSteps_append, UnrollPart.append, List.append_eq_nil_iff,
+    List.nil_append, unrollSteps_length, List.length_replicate, Nat.zero_add] at hg ⊢
+  obtain ⟨h1, h2⟩ := unrollSteps_like fs _ _ (termLike_refl _) _
+    ((unrollSteps L P v senv B0.last [] 0 0 (List.replicate j none)).steps.flatMap (·.shows)) _ _ hg.2
+  exact ⟨⟨hg.1, h1⟩, h2⟩
+
+theorem unrollBase_steps_length {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
+    (hB : unrollBase L P v senv fs = .ok B) : B.steps.length = fs.length := by
+  simp only [unrollBase] at hB
+  obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
+  obtain ⟨-, -, -, -, -, hs, -⟩ := initBase_ok L v senv h0
+  simp only [extendBase] at hB
+  obtain ⟨_, -, hB⟩ := bind_ok.1 hB
+  cases pure_ok.1 hB
+  simp [hs, unrollSteps_length]
+
+/-- The all-kinds run one step longer than `fs` has no gap only where the run of `fs` has none and neither has the
+step it takes after. -/
+theorem unrollBase_snoc {fs : List (Option (PickKind v))} {Bd : UnrollBase L v senv.nT}
+    (hd : unrollBase L P v senv (fs ++ [none]) = .ok Bd) (hg : Bd.gaps = []) :
+    ∃ Bm, unrollBase L P v senv fs = .ok Bm ∧ Bm.gaps = [] ∧
+      (unrollOne L P v senv .taken Bm.last (Bm.steps.flatMap (·.shows)) Bm.steps.length Bm.tys.length none).gaps = [] := by
+  simp only [unrollBase] at hd ⊢
+  obtain ⟨B0, h0, hd⟩ := bind_ok.1 hd
+  rw [h0]
+  simp only [bind, Except.bind]
+  obtain ⟨-, -, ht, hv, ha, hs, hr⟩ := initBase_ok L v senv h0
+  simp only [extendBase, ht, hv, ha, hs, hr, List.flatMap_nil, List.length_nil, List.nil_append] at hd ⊢
+  obtain ⟨vars, hvars, hd⟩ := bind_ok.1 hd
+  cases pure_ok.1 hd
+  rw [unrollSteps_append, UnrollPart.append, List.mapM_append] at hvars
+  simp only [unrollSteps_append, UnrollPart.append, List.append_eq_nil_iff] at hg
+  generalize e : (unrollSteps L P v senv B0.last [] 0 0 fs).tys.mapM (fun ty => need (lacks ty) (L.sort? ty)) = r at hvars
+  cases r with
+  | error _ => cases hvars
+  | ok vs =>
+    refine ⟨_, rfl, hg.1, ?_⟩
+    have h2 := hg.2
+    simp only [unrollSteps, List.append_eq_nil_iff, List.nil_append, Nat.zero_add] at h2
+    simpa [unrollSteps_length] using h2.1
 
 end
 

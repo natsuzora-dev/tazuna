@@ -55,7 +55,9 @@ def depthJobs (pool : Std.Semaphore) : IO (Array (Job Unit) × Depths s) := do
   return (jobs, ds)
 
 def depthBases (ds : Depths s) : DepthBases s.L c.P s.v s.senv := fun j =>
-  if h : j < s.b.stepsNat + 1 then (ds ⟨j, h⟩).get.map fun r => ⟨r.base, r.eq⟩ else none
+  if h : j < s.b.stepsNat + 1 then
+    (ds ⟨j, h⟩).get.map fun r => ⟨r.base, r.eq, s.encodes.gaps_at (Nat.le_of_lt_succ h) r.eq⟩
+  else none
 
 end
 

@@ -19,7 +19,8 @@ variable (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (
   (steps : Nat)
 
 /-- Every encoding of the service that prove and search build has terms: each input kind's step (prove's questions,
-and search's dead kinds), each response's questions at each kind prove asks, and search's run of `steps` steps, which holds every shorter run (`Encodes.runAt`). -/
+and search's dead kinds), each response's questions at each kind prove asks, and search's run of `steps` steps, which holds every shorter run (`Encodes.runAt`) and every cube of
+one (`extendBase_gaps`, `breakAfter_gaps`). -/
 structure Encodes : Prop where
   asks : ∀ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a
   resps : ∀ resp ∈ v.responses, ∀ inp ∈ proveInputs (L := L) v (shapes v) senv.nT (stateWidth v), ∀ a,
@@ -109,6 +110,14 @@ theorem Encodes.runAt (h : Encodes L P v senv coded steps) {d : Nat} (hd : d ≤
   obtain ⟨B, hB, hg⟩ := h.run
   rw [show steps = d + (steps - d) by omega, ← List.replicate_append_replicate] at hB
   exact unrollBase_prefix hB hg
+
+/-- Search's run of every length up to the scope's steps has no gap. -/
+theorem Encodes.gaps_at (h : Encodes L P v senv coded steps) {d : Nat} (hd : d ≤ steps) {B : UnrollBase L v senv.nT}
+    (hB : unrollBase L P v senv (List.replicate d none) = .ok B) : B.gaps = [] := by
+  obtain ⟨B', hB', hg⟩ := h.runAt hd
+  rw [hB] at hB'
+  cases hB'
+  exact hg
 
 end
 
