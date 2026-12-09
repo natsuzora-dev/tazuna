@@ -466,21 +466,27 @@ def exploreUnmet {r : Ir.Ty} (a : Aim) (caps : ExploreCaps) (b : Ir.BoundsV r)
       target := target a.target a.within, only := a.only, scope := exploreScope caps b .inconclusive,
       coverage := cov _ }, { scope := some (exploreScope caps b .inconclusive) }⟩
 
+/-- What a run explore met of the target ends in, as its line reads it: the fault, for a fault target; nothing else. -/
+@[reducible] def _root_.Tazuna.Cli.Target.MetFault : Target → Type
+  | .fault _ => Ir.Fault
+  | _ => Unit
+
 /-- explore's line on a run it met of the target: the run's trace and its inputs, and for a fault target the fault
 the run ends in. -/
-def exploreMet (a : Aim) (trace : String) (steps : Nat) (fault : Option Ir.Fault) :
-    Except String ((k : ExploreVerdict) × LineOf (.explore k.1)) :=
-  match a.target, fault with
-  | .behavior _, none => .ok ⟨⟨.reached, by decide⟩, line% (.explore .reached) { service := a.service,
-      target := target a.target a.within, only := a.only, trace := trace, steps := (steps : Int) }⟩
-  | .pair .., none => .ok ⟨⟨.pairReached, by decide⟩, line% (.explore .pairReached) { service := a.service,
-      target := target a.target a.within, only := a.only, trace := trace, steps := (steps : Int) }⟩
-  | .fault g, some f => .ok ⟨⟨.violated, by decide⟩, line% (.explore .violated) by cases g <;> rfl
-      { service := a.service, target := target (.fault g) a.within, only := a.only, trace := trace,
+def exploreMet (a : Aim) (trace : String) (steps : Nat) (fault : a.target.MetFault) :
+    (k : ExploreVerdict) × LineOf (.explore k.1) :=
+  match a, fault with
+  | ⟨service, .behavior g, within, only⟩, () => ⟨⟨.reached, by decide⟩, line% (.explore .reached) { service := service,
+      target := target (.behavior g) within, only := only, trace := trace, steps := (steps : Int) }⟩
+  | ⟨service, .pair x y, within, only⟩, () => ⟨⟨.pairReached, by decide⟩, line% (.explore .pairReached) {
+      service := service, target := target (.pair x y) within, only := only, trace := trace,
+      steps := (steps : Int) }⟩
+  | ⟨service, .fault g, within, only⟩, f => ⟨⟨.violated, by decide⟩, line% (.explore .violated) by cases g <;> rfl
+      { service := service, target := target (.fault g) within, only := only, trace := trace,
         steps := (steps : Int), outcome := outcome (.halted (.fault f)) }⟩
-  | .response n, none => .ok ⟨⟨.violated, by decide⟩, line% (.explore .violated) { service := a.service,
-      target := target (.response n) a.within, only := a.only, trace := trace, steps := (steps : Int) }⟩
-  | t, _ => .error s!"explore met a run of {t.key} that ends in a fault exactly where the target is no fault's"
+  | ⟨service, .response n, within, only⟩, () => ⟨⟨.violated, by decide⟩, line% (.explore .violated) {
+      service := service, target := target (.response n) within, only := only, trace := trace,
+      steps := (steps : Int) }⟩
 
 def searchReached (a : Aim) (trace : String) (steps : Nat) : LineOf (.search .reached) :=
   line% (.search .reached) { service := a.service, target := target a.target a.within, only := a.only,
@@ -668,6 +674,13 @@ def aimOf (v : Ir.ServiceV) (t : Target) (only : String) : Except String LineOf.
     | some r => .ok ⟨v.name, t, r.within, only⟩
     | none => .error s!"service {v.name} has no response {n}, which a target names"
   | .fault _ | .behavior _ | .pair .. => .ok ⟨v.name, t, 0, only⟩
+
+theorem aimOf_target {v : Ir.ServiceV} {t : Target} {only : String} {a : LineOf.Aim} (h : aimOf v t only = .ok a) :
+    a.target = t := by
+  unfold aimOf at h
+  split at h
+  · split at h <;> cases h; rfl
+  all_goals cases h; rfl
 
 end Tazuna.Cli
 

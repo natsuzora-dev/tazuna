@@ -19,12 +19,14 @@ def invalidIrLine (e : Ir.Elab.LoadError) : AnyLine :=
   | .engineLimit => ⟨_, LineOf.internalEngine e.message⟩
 
 -- A body whose reductions nest two deep, past a fuel of one, ends the load in `Internal.engine`, as one nested past
--- `Content.depth` does.
+-- `Content.depth` does, and its line names no place.
 #guard
   let id : Ir.Content.ContentTerm Empty := .node .lam [.bind 1 (.var 0)]
   let body := .node .call [.node .lam [.bind 1 (.node .call [.var 0, .node (.int 1) []])], id]
   match Ir.Load.reduced 1 "m.f" Empty.elim body, Ir.Load.reduced 2 "m.f" Empty.elim body with
-  | .error e, .ok _ => (invalidIrLine e).1.name == "Internal.engine"
+  | .error e, .ok _ => let ⟨k, l⟩ := invalidIrLine e
+    (k.line l).1.print == "{\"kind\":\"Internal.engine\",\"message\":\"m.f: reducing its body for its sites' digests \
+      nests deeper than 1 steps\"}"
   | _, _ => false
 
 /-- The byte offset of the first difference between two texts. -/
