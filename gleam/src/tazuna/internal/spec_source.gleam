@@ -13,8 +13,23 @@ pub type Source {
   Source(module: String, path: String, text: String)
 }
 
+/// What a finding refuses: a construct the spec subset leaves out, or a module
+/// `gleam build` accepted that the converter could not read, a converter bug.
+pub type FindingKind {
+  Refused(Restricted)
+  ConverterBug
+}
+
 pub type Finding {
-  Finding(kind: Kind, file: String, at: Option(ir.At), message: String)
+  Finding(kind: FindingKind, file: String, at: Option(ir.At), message: String)
+}
+
+/// The kind of the line a finding prints.
+pub fn line_kind(k: FindingKind) -> Kind {
+  case k {
+    Refused(r) -> kind.Restricted(r)
+    ConverterBug -> kind.Internal(kind.Convert)
+  }
 }
 
 pub type ModuleInfo {
@@ -57,14 +72,14 @@ fn load(s: Source) -> Result(ModuleInfo, Finding) {
       ))
     Error(g.UnexpectedEndOfInput) ->
       Error(Finding(
-        kind.Restricted(kind.UnreadSyntax),
+        Refused(kind.UnreadSyntax),
         s.path,
         None,
         unread_syntax <> "the input ends before glance expects it to",
       ))
     Error(g.UnexpectedToken(_, p)) ->
       Error(Finding(
-        kind.Restricted(kind.UnreadSyntax),
+        Refused(kind.UnreadSyntax),
         s.path,
         Some(position(lines, p.byte_offset)),
         unread_syntax <> "glance does not expect this token here",
@@ -151,14 +166,14 @@ pub fn finding(
   span: g.Span,
   message: String,
 ) -> Finding {
-  Finding(kind.Restricted(k), m.path, Some(at(m, span)), message)
+  Finding(Refused(k), m.path, Some(at(m, span)), message)
 }
 
 /// `gleam build` accepted the spec before the converter read it, so a name the
 /// converter cannot resolve is a converter bug.
 pub fn disagrees(m: ModuleInfo, span: g.Span) -> Finding {
   Finding(
-    kind.Internal(kind.Convert),
+    ConverterBug,
     m.path,
     Some(at(m, span)),
     "the converter cannot resolve a name gleam build accepted",

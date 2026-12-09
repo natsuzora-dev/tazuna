@@ -145,7 +145,7 @@ pub fn each_restricted_kind_is_found_where_it_is_written_test() {
     let found =
       list.map(findings, fn(f) {
         let assert spec_source.Finding(found, "src/m.gleam", option_at, _) = f
-        #(kind.name(found), case option_at {
+        #(kind.name(spec_source.line_kind(found)), case option_at {
           Some(at) -> at.line
           None -> 0
         })
@@ -157,7 +157,7 @@ pub fn each_restricted_kind_is_found_where_it_is_written_test() {
 pub fn a_constant_whose_written_type_has_a_type_variable_needs_its_type_test() {
   let text = "pub const empty: List(a) = []"
   let assert Error([f]) = convert_text(text)
-  assert kind.name(f.kind) == "Restricted.annotationNeeded"
+  assert f.kind == spec_source.Refused(kind.AnnotationNeeded)
   assert f.at == Some(ir.At(1, 1))
 }
 
@@ -179,6 +179,6 @@ pub fn a_finding_is_one_json_line_test() {
 pub fn tazuna_functions_besides_built_ins_are_foreign_test() {
   let text = "import tazuna\n\npub fn f() -> Nil {\n  tazuna.main()\n}"
   let assert Error([f]) = convert_text(text)
-  assert kind.name(f.kind) == "Restricted.foreignFunction"
+  assert f.kind == spec_source.Refused(kind.ForeignFunction)
   assert f.at == Some(ir.At(4, 3))
 }

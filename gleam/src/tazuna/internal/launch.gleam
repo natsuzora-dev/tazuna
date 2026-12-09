@@ -8,9 +8,8 @@ import simplifile
 import tazuna/internal/convert
 import tazuna/internal/dir
 import tazuna/internal/engine
-import tazuna/internal/field
-import tazuna/internal/json
 import tazuna/internal/kind
+import tazuna/internal/launcher_line
 import tazuna/internal/protocol
 import tazuna/internal/spec_source.{type Finding, type Source, Source}
 
@@ -23,7 +22,7 @@ pub fn main() -> Nil {
 /// every other command line, and its usage errors.
 fn run(args: List(String)) -> Int {
   case engine.version() {
-    Error(message) -> fail(kind.Usage(kind.System), message)
+    Error(message) -> usage(kind.System, message)
     Ok(version) ->
       case args {
         [command, root, ..] ->
@@ -44,21 +43,12 @@ fn check(args: List(String), root: String, version: String) -> Int {
     Ok(True) ->
       case gleam_build() {
         Ok(0) -> convert_and_run(args, root, version)
-        Ok(_) -> {
-          io.println(build_failed_line())
-          kind.exit_code([kind.Build(kind.Failed)])
-        }
+        Ok(_) ->
+          print(launcher_line.build(kind.Failed), kind.Build(kind.Failed))
         Error(message) ->
-          fail(
-            kind.Usage(kind.System),
-            "could not run gleam build: " <> message,
-          )
+          usage(kind.System, "could not run gleam build: " <> message)
       }
-    _ ->
-      fail(
-        kind.Usage(kind.Arguments),
-        "There is no root module " <> path <> ".",
-      )
+    _ -> usage(kind.Arguments, "There is no root module " <> path <> ".")
   }
 }
 
@@ -70,10 +60,20 @@ fn convert_and_run(args: List(String), root: String, version: String) -> Int {
     })
   {
     Error(reason) ->
-      fail(kind.Internal(kind.Convert), "the converter crashed: " <> reason)
+      print(
+        launcher_line.internal_convert(
+          None,
+          None,
+          None,
+          "the converter crashed: " <> reason,
+        ),
+        kind.Internal(kind.Convert),
+      )
     Ok(Error(findings)) -> {
       list.each(findings, fn(f) { io.println(finding_line(f)) })
-      kind.exit_code(list.map(findings, fn(f) { f.kind }))
+      kind.exit_code(
+        list.map(findings, fn(f) { spec_source.line_kind(f.kind) }),
+      )
     }
     Ok(Ok(text)) -> {
       let names = dir.ir(root)
@@ -90,7 +90,7 @@ fn convert_and_run(args: List(String), root: String, version: String) -> Int {
             list.append(args, ["--ir", dir.path(dir.Build, names)]),
             version,
           )
-        Error(message) -> fail(kind.Usage(kind.System), message)
+        Error(message) -> usage(kind.System, message)
       }
     }
   }
@@ -110,13 +110,12 @@ fn run_engine(args: List(String), version: String) -> Int {
   }
   case guard(run) {
     Error(reason) ->
-      fail(
-        kind.Internal(kind.Engine),
+      engine_bug(
         "the launcher crashed while fetching or running the engine: " <> reason,
       )
-    Ok(Error(message)) -> fail(kind.Usage(kind.System), message)
+    Ok(Error(message)) -> usage(kind.System, message)
     Ok(Ok(#(path, Error(message)))) ->
-      fail(kind.Usage(kind.System), "could not run " <> path <> ": " <> message)
+      usage(kind.System, "could not run " <> path <> ": " <> message)
     Ok(Ok(#(_, Ok(ended)))) -> engine_exit(ended)
   }
 }
@@ -138,60 +137,47 @@ fn engine_exit(ended: Ended) -> Int {
   case unfinished, lines, list.contains(protocol.exit_codes, status) {
     False, n, True if n > 0 -> status
     True, _, _ ->
-      fail(
-        kind.Internal(kind.Engine),
+      engine_bug(
         "the engine stopped in the middle of a line, with "
-          <> status_text
-          <> "; the unfinished line is on standard error",
+        <> status_text
+        <> "; the unfinished line is on standard error",
       )
     False, 0, _ ->
-      fail(
-        kind.Internal(kind.Engine),
+      engine_bug(
         "the engine stopped with " <> status_text <> " and printed no line",
       )
     False, _, _ ->
-      fail(
-        kind.Internal(kind.Engine),
+      engine_bug(
         "the engine stopped with "
-          <> status_text
-          <> ", which no kind of line exits with",
+        <> status_text
+        <> ", which no kind of line exits with",
       )
   }
 }
 
-fn fail(k: kind.Kind, message: String) -> Int {
-  io.println(stop_line(k, message))
+/// Prints the line of the kind `k` and gives the exit code it ends with.
+fn print(text: String, k: kind.Kind) -> Int {
+  io.println(text)
   kind.exit_code([k])
 }
 
-pub fn stop_line(k: kind.Kind, message: String) -> String {
-  line(k, [field.Message(message)])
+fn usage(k: kind.Usage, message: String) -> Int {
+  print(launcher_line.usage(k, message), kind.Usage(k))
 }
 
-pub fn build_failed_line() -> String {
-  line(kind.Build(kind.Failed), [])
+fn engine_bug(message: String) -> Int {
+  print(launcher_line.internal_engine(message), kind.Internal(kind.Engine))
 }
 
 pub fn finding_line(f: Finding) -> String {
-  let at = case f.at {
-    Some(at) -> [field.Line(at.line), field.Col(at.col)]
-    None -> []
+  let at_line = option.map(f.at, fn(at) { at.line })
+  let at_col = option.map(f.at, fn(at) { at.col })
+  case f.kind {
+    spec_source.Refused(r) ->
+      launcher_line.restricted(r, f.file, at_line, at_col, f.message)
+    spec_source.ConverterBug ->
+      launcher_line.internal_convert(Some(f.file), at_line, at_col, f.message)
   }
-  line(
-    f.kind,
-    list.flatten([[field.File(f.file)], at, [field.Message(f.message)]]),
-  )
-}
-
-/// Every line the launcher prints: its kind, then the fields `explain` names
-/// for the kind.
-fn line(k: kind.Kind, fields: List(field.Field)) -> String {
-  json.encode(
-    json.Object([
-      #("kind", json.Str(kind.name(k))),
-      ..list.map(fields, field.pair)
-    ]),
-  )
 }
 
 @external(erlang, "tazuna_launch_ffi", "unicode_stdout")

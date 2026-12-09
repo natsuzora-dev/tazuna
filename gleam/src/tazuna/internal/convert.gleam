@@ -15,7 +15,8 @@ import tazuna/internal/lower
 import tazuna/internal/names.{type Imports, InModule}
 import tazuna/internal/print
 import tazuna/internal/spec_source.{
-  type Finding, type ModuleInfo, type Source, Finding, bail, finding,
+  type Finding, type ModuleInfo, type Source, ConverterBug, Finding, Refused,
+  bail, finding,
 }
 
 pub fn ir_text(p: ir.Program, version: String) -> String {
@@ -62,7 +63,7 @@ fn root_findings(
   case list.find(p.functions, fn(f) { f.name == p.root }) {
     Error(Nil) -> [
       Finding(
-        kind.Restricted(RootSpec),
+        Refused(RootSpec),
         path,
         None,
         "the root module defines no spec() -> tazuna.Spec",
@@ -73,7 +74,7 @@ fn root_findings(
         [], ir.Con(InModule("tazuna", "Spec"), []) -> []
         _, _ -> [
           Finding(
-            kind.Restricted(RootSpec),
+            Refused(RootSpec),
             path,
             Some(f.at),
             "spec must be spec() -> tazuna.Spec, the function the engine evaluates",
@@ -97,8 +98,7 @@ fn by_place(a: Finding, b: Finding) -> order.Order {
 fn round_trip(p: ir.Program, m: ModuleInfo) -> Result(Finding, Nil) {
   case round_trip_module(p, m.name, m.imports, m.ast) {
     Ok(Nil) -> Error(Nil)
-    Error(message) ->
-      Ok(Finding(kind.Internal(kind.Convert), m.path, None, message))
+    Error(message) -> Ok(Finding(ConverterBug, m.path, None, message))
   }
 }
 
@@ -202,7 +202,7 @@ fn first_reference_cycle(p: ir.Program) -> List(Finding) {
       _ -> Error(Nil)
     })
     Finding(
-      kind.Restricted(Recursion),
+      Refused(Recursion),
       file,
       Some(at),
       "recursion: "
