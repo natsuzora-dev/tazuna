@@ -608,6 +608,11 @@ theorem LineOf.undecided_fst (m : String) (limit : Int) (u : LineOf.Undecided) (
     (LineOf.undecided m limit u oq).1 = u.verdict := by
   unfold LineOf.undecided; split <;> rfl
 
+theorem LineOf.undecided_rests (m : String) (limit : Int) (u : LineOf.Undecided) (oq : LineOf.OpenQuestion) :
+    (⟨_, (LineOf.undecided m limit u oq).2.2⟩ : (k : Kind) × LineOf.Rests k) =
+      ⟨_, LineOf.undecidedRests m limit u.verdict⟩ := by
+  unfold LineOf.undecided; split <;> rfl
+
 /-- The first answer with no answer where none has a model: a model makes the line that step's counterexample. -/
 def undecidedOf {α : Type} (as : List (InputStep × LineAnswer α)) : Option LineOf.Undecided :=
   match firstModel as with
@@ -837,16 +842,16 @@ theorem groupsOf_unnamed {v : ServiceV} {kinds : List InputKind} {steps : List (
   · exact List.mem_map.2 ⟨q, hq, rfl⟩
   · exact List.mem_map.2 ⟨q, List.mem_append_right _ hu, rfl⟩
 
-def initialLine (service rule : String) (broken : Option (CanonicalWire × List String)) : AnyLine :=
+def initialLine (service rule : String) (broken : Option (CanonicalWire × List String)) : RestedLine :=
   let only := lineKey service (.fault (.invariant none rule)) (some "initial")
   match broken with
-  | none => ⟨_, LineOf.initialKept service rule only⟩
-  | some (state, rules) => ⟨_, LineOf.initialBroken service rule only state rules⟩
+  | none => ⟨_, LineOf.initialKept service rule only, {}⟩
+  | some (state, rules) => ⟨_, LineOf.initialBroken service rule only state rules, {}⟩
 
 /-- The line of an input kind on one question, where `--only` keeps it: a bound question's only where it has no
 answer; a target question's a model's counterexample, else an open question, else the line its unsat answers give. -/
 def lineOf (r : Answered) (m : RunModel) (unproved : List Target) {rt : Ty} (whole : BoundsV rt)
-    (firing : List Assumed) (K : {K // K ∈ inputKinds r.sv.v}) (q : KindQuestion r.sv.v) : Option AnyLine :=
+    (firing : List Assumed) (K : {K // K ∈ inputKinds r.sv.v}) (q : KindQuestion r.sv.v) : Option RestedLine :=
   match q with
   | .bounds => (firstUndecided (r.boundAnswers K.1)).map fun (step, u) => undecided u (.bounds s K.1 step)
   | .responseBounds j =>
@@ -881,12 +886,12 @@ def lineOf (r : Answered) (m : RunModel) (unproved : List Target) {rt : Ty} (who
 where
   s : String := r.sv.v.name
   aimed (a : Aimed r.sv.v) : LineOf.Aim := a.aim (lineKey s a.target (some K.1.text))
-  undecided (u : LineOf.Undecided) (oq : LineOf.OpenQuestion) : AnyLine :=
-    let ⟨k, l, _⟩ := LineOf.undecided m.name m.model.resourceLimit u oq
+  undecided (u : LineOf.Undecided) (oq : LineOf.OpenQuestion) : RestedLine :=
+    let ⟨k, l⟩ := LineOf.undecided m.name m.model.resourceLimit u oq
     ⟨.undecided k.1, l⟩
-  kindLine {q : KindQuestion r.sv.v} (it : Aimed r.sv.v) : KindLine r K.1 q → AnyLine
-    | .proved _ => ⟨_, (LineOf.proved (aimed it) K.1 (lineAssumes firing unproved it.target)).1⟩
-    | .withinBounds _ => ⟨_, (LineOf.withinBounds (aimed it) K.1 (lineAssumes firing unproved it.target) m.name whole).1⟩
+  kindLine {q : KindQuestion r.sv.v} (it : Aimed r.sv.v) : KindLine r K.1 q → RestedLine
+    | .proved _ => ⟨_, LineOf.proved (aimed it) K.1 (lineAssumes firing unproved it.target)⟩
+    | .withinBounds _ => ⟨_, LineOf.withinBounds (aimed it) K.1 (lineAssumes firing unproved it.target) m.name whole⟩
 
 namespace Answered
 variable (r : Answered)
@@ -913,14 +918,14 @@ def groups (targets : List (KindQuestion r.sv.v)) : List ({K // K ∈ inputKinds
 
 /-- Each input kind's line on each question it has a line on, with the question. -/
 def kindLines (m : RunModel) (unproved : List Target) {rt : Ty} (whole : BoundsV rt) (firing : List Assumed)
-    (targets : List (KindQuestion r.sv.v)) : List (KindQuestion r.sv.v × AnyLine) :=
+    (targets : List (KindQuestion r.sv.v)) : List (KindQuestion r.sv.v × RestedLine) :=
   (r.groups targets).filterMap fun (K, q) => (lineOf r m unproved whole firing K q).map (q, ·)
 
 variable {r}
 
 theorem mem_kindLines {m : RunModel} {unproved : List Target} {rt : Ty} {whole : BoundsV rt} {firing : List Assumed}
     {targets : List (KindQuestion r.sv.v)} {K : {K // K ∈ inputKinds r.sv.v}} {q : KindQuestion r.sv.v}
-    (hg : (K, q) ∈ r.groups targets) {l : AnyLine} (hl : lineOf r m unproved whole firing K q = some l) :
+    (hg : (K, q) ∈ r.groups targets) {l : RestedLine} (hl : lineOf r m unproved whole firing K q = some l) :
     (q, l) ∈ r.kindLines m unproved whole firing targets :=
   List.mem_filterMap.2 ⟨(K, q), hg, by simp [hl]⟩
 
@@ -1031,8 +1036,8 @@ def ProveVerdict.rests {t : Target} (rm : RunModel) {rt : Ty} (scope : BoundsV r
   | .unreachableWithinBounds .. =>
     { assumes := some (LineOf.assumes (deadAssumes firing)),
       scope := some (LineOf.boundsScope rm.name scope .unreachableWithinBounds) }
-  | .undecided _ ⟨.unknown, _⟩ => { scope := some (LineOf.unknownScope rm.name rm.model.resourceLimit) }
-  | .undecided _ ⟨.unreadModel, _⟩ | .violated _ | .unasked _ | .notUnreachable _ => {}
+  | .undecided _ k => LineOf.undecidedRests rm.name rm.model.resourceLimit k
+  | .violated _ | .unasked _ | .notUnreachable _ => {}
 
 /-- A target line a stage printed: its verdict and what it rests on, which its line carries. -/
 structure Judged where
@@ -1438,21 +1443,31 @@ def respEnd (j : Fin r.sv.v.responses.length) (hw : r.o.keeps (.response r.sv.v.
   | .undecided => .undecided rfl ((r.respSource j).get (respSource_isSome h hw))
   | .skipped => absurd h (respStatus_ne_skipped hw)
 
+/-- What the line of a target that holds rests on: its assumptions, and the scope where it holds within the bounds,
+as `ProveVerdict.rests` gives them. -/
+def holdsRests (m : RunModel) {rt : Ty} (whole : BoundsV rt) (as : List Assumed) (c : Prop) [Decidable c] :
+    (k : Kind) × LineOf.Rests k :=
+  if c then ⟨.prove .proved, { assumes := some (LineOf.assumes as) }⟩
+  else ⟨.prove .withinBounds,
+    { assumes := some (LineOf.assumes as), scope := some (LineOf.boundsScope m.name whole .withinBounds) }⟩
+
 section
 variable {m : RunModel} {unproved : List Target} {rt : Ty} {whole : BoundsV rt} {firing : List Assumed}
   {targets : List (KindQuestion r.sv.v)}
 
-theorem lineOf_undecided_fst (u : LineOf.Undecided) (oq : LineOf.OpenQuestion) :
-    (lineOf.undecided m u oq).1 = .undecided u.verdict.1 := by
+theorem lineOf_undecided_rests (u : LineOf.Undecided) (oq : LineOf.OpenQuestion) :
+    (lineOf.undecided m u oq).rests = ⟨_, LineOf.undecidedRests m.name m.model.resourceLimit u.verdict⟩ := by
   unfold lineOf.undecided
-  have := LineOf.undecided_fst m.name m.model.resourceLimit u oq
-  revert this
+  have h1 := LineOf.undecided_fst m.name m.model.resourceLimit u oq
+  have h2 := LineOf.undecided_rests m.name m.model.resourceLimit u oq
+  revert h1 h2
   cases LineOf.undecided m.name m.model.resourceLimit u oq
-  intro h; subst h; rfl
+  intro h1 h2; subst h1; exact h2
 
 theorem lineOf_faultModel {K : {K // K ∈ inputKinds r.sv.v}} {g : FaultTarget} (hk : r.o.at (.fault g) K.1 = true)
     {y} (hm : firstModel (r.faultAnswers K.1 g) = some y) :
-    ∃ l, lineOf r m unproved whole firing K (.fault g) = some l ∧ l.1 = .prove .unproved := by
+    ∃ l, lineOf r m unproved whole firing K (.fault g) = some l ∧
+      l.rests = ⟨.prove .unproved, { assumes := some (LineOf.assumes (lineAssumes firing unproved (.fault g))) }⟩ := by
   simp only [lineOf, hk, dite_true]
   split
   · exact ⟨_, rfl, rfl⟩
@@ -1461,18 +1476,21 @@ theorem lineOf_faultModel {K : {K // K ∈ inputKinds r.sv.v}} {g : FaultTarget}
 theorem lineOf_faultUndecided {K : {K // K ∈ inputKinds r.sv.v}} {g : FaultTarget}
     (hk : r.o.at (.fault g) K.1 = true) (hm : firstModel (r.faultAnswers K.1 g) = none) {st : InputStep}
     {u : LineOf.Undecided} (hd : firstUndecided (r.faultAnswers K.1 g) = some (st, u)) :
-    ∃ l, lineOf r m unproved whole firing K (.fault g) = some l ∧ l.1 = .undecided u.verdict.1 := by
+    ∃ l, lineOf r m unproved whole firing K (.fault g) = some l ∧
+      l.rests = ⟨_, LineOf.undecidedRests m.name m.model.resourceLimit u.verdict⟩ := by
   simp only [lineOf, hk, dite_true]
   split
   · rename_i hm'; rw [hm] at hm'; cases hm'
   · split
-    · rename_i hd'; rw [hd] at hd'; cases hd'; exact ⟨_, rfl, lineOf_undecided_fst _ _⟩
+    · rename_i hd'; rw [hd] at hd'; cases hd'; exact ⟨_, rfl, lineOf_undecided_rests _ _⟩
     · rename_i hd'; rw [hd] at hd'; cases hd'
 
 theorem lineOf_respModel {K : {K // K ∈ inputKinds r.sv.v}} {j : Fin r.sv.v.responses.length}
     (hk : r.o.at (.response r.sv.v.responses[j].name) K.1 = true) {y}
     (hm : firstModel (r.respTargets K.1 j) = some y) :
-    ∃ l, lineOf r m unproved whole firing K (.response j) = some l ∧ l.1 = .prove .unproved := by
+    ∃ l, lineOf r m unproved whole firing K (.response j) = some l ∧
+      l.rests = ⟨.prove .unproved,
+        { assumes := some (LineOf.assumes (lineAssumes firing unproved (.response r.sv.v.responses[j].name))) }⟩ := by
   simp only [lineOf, hk, dite_true]
   split
   · exact ⟨_, rfl, rfl⟩
@@ -1481,12 +1499,13 @@ theorem lineOf_respModel {K : {K // K ∈ inputKinds r.sv.v}} {j : Fin r.sv.v.re
 theorem lineOf_respUndecided {K : {K // K ∈ inputKinds r.sv.v}} {j : Fin r.sv.v.responses.length}
     (hk : r.o.at (.response r.sv.v.responses[j].name) K.1 = true) (hm : firstModel (r.respTargets K.1 j) = none)
     {st : InputStep} {u : LineOf.Undecided} (hd : firstUndecided (r.respTargets K.1 j) = some (st, u)) :
-    ∃ l, lineOf r m unproved whole firing K (.response j) = some l ∧ l.1 = .undecided u.verdict.1 := by
+    ∃ l, lineOf r m unproved whole firing K (.response j) = some l ∧
+      l.rests = ⟨_, LineOf.undecidedRests m.name m.model.resourceLimit u.verdict⟩ := by
   simp only [lineOf, hk, dite_true]
   split
   · rename_i hm'; rw [hm] at hm'; cases hm'
   · split
-    · rename_i hd'; rw [hd] at hd'; cases hd'; exact ⟨_, rfl, lineOf_undecided_fst _ _⟩
+    · rename_i hd'; rw [hd] at hd'; cases hd'; exact ⟨_, rfl, lineOf_undecided_rests _ _⟩
     · rename_i hd'; rw [hd] at hd'; cases hd'
 
 theorem askedAt_fault {kr : KindRead r.sv r.o} (hkr : kr ∈ r.read.kinds) {p} (hp : p ∈ kr.cells) {g : FaultTarget}
@@ -1503,7 +1522,8 @@ theorem askedAt_response {kr : KindRead r.sv r.o} (hkr : kr ∈ r.read.kinds) {j
 /-- A fault target a step's answer leaves unproved has that kind's `Prove.unproved` line. -/
 theorem faultLine_unproved {g : FaultTarget} (hw : r.o.keeps (.fault g) none = true)
     (h : r.faultStatus g = .unproved) :
-    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .fault g ∧ x.2.1 = .prove .unproved := by
+    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .fault g ∧
+      x.2.rests = ⟨.prove .unproved, { assumes := some (LineOf.assumes (lineAssumes firing unproved (.fault g))) }⟩ := by
   obtain ⟨kr, hkr, p, hp, hg, hs⟩ := of_meeting (faultVerdict_unproved h)
   have hab := kr.status_about hg
   rw [hs] at hab
@@ -1524,7 +1544,8 @@ theorem faultLine_unproved {g : FaultTarget} (hw : r.o.keeps (.fault g) none = t
 
 /-- The kind an undecided fault target's verdict is taken from has its `Undecided` line on the target. -/
 theorem faultLine_undecided {g : FaultTarget} {u : UndecidedVerdict} (h : r.faultSource g = some u) :
-    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .fault g ∧ x.2.1 = .undecided u.1 := by
+    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .fault g ∧
+      x.2.rests = ⟨_, LineOf.undecidedRests m.name m.model.resourceLimit u⟩ := by
   obtain ⟨K, hKl, hK⟩ := List.exists_of_findSome?_eq_some h
   split at hK
   · rename_i hk
@@ -1544,7 +1565,9 @@ theorem faultLine_undecided {g : FaultTarget} {u : UndecidedVerdict} (h : r.faul
 /-- A response a step's answer leaves unproved has that kind's `Prove.unproved` line. -/
 theorem respLine_unproved {j : Fin r.sv.v.responses.length}
     (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) (h : r.respStatus j = .unproved) :
-    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .response j ∧ x.2.1 = .prove .unproved := by
+    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .response j ∧
+      x.2.rests = ⟨.prove .unproved,
+        { assumes := some (LineOf.assumes (lineAssumes firing unproved (.response r.sv.v.responses[j].name))) }⟩ := by
   obtain ⟨st, hst, hsat⟩ := responseVerdict_unproved h
   simp only [List.map_map, List.mem_map, Function.comp_def] at hst
   obtain ⟨rr, hrr, rfl⟩ := hst
@@ -1569,7 +1592,8 @@ theorem respLine_unproved {j : Fin r.sv.v.responses.length}
 /-- The kind an undecided response's verdict is taken from has its `Undecided` line on the response. -/
 theorem respLine_undecided {j : Fin r.sv.v.responses.length} {u : UndecidedVerdict}
     (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) (h : r.respSource j = some u) :
-    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .response j ∧ x.2.1 = .undecided u.1 := by
+    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .response j ∧
+      x.2.rests = ⟨_, LineOf.undecidedRests m.name m.model.resourceLimit u⟩ := by
   obtain ⟨K, hKl, hK⟩ := List.exists_of_findSome?_eq_some h
   split at hK
   · rename_i hk
@@ -1592,7 +1616,8 @@ theorem respLine_undecided {j : Fin r.sv.v.responses.length} {u : UndecidedVerdi
 theorem lineOf_faultUnsat {K : {K // K ∈ inputKinds r.sv.v}} {g : FaultTarget} (hk : r.o.at (.fault g) K.1 = true)
     (hu : ∀ a ∈ r.faultAnswers K.1 g, a.2 = .unsat) :
     ∃ l, lineOf r m unproved whole firing K (.fault g) = some l ∧
-      l.1 = if r.read.boundsUnsat = true ∧ r.fits = true then .prove .proved else .prove .withinBounds := by
+      l.rests = holdsRests m whole (lineAssumes firing unproved (.fault g))
+        (r.read.boundsUnsat = true ∧ r.fits = true) := by
   simp only [lineOf, hk, dite_true]
   split
   · rename_i hm; exact absurd hm (by rw [firstModel_none_of hu]; nofun)
@@ -1600,15 +1625,15 @@ theorem lineOf_faultUnsat {K : {K // K ∈ inputKinds r.sv.v}} {g : FaultTarget}
     · rename_i hd; exact absurd hd (by rw [firstUndecided_none_of hu]; nofun)
     · refine ⟨_, rfl, ?_⟩
       by_cases hb : r.read.boundsUnsat = true ∧ r.fits = true
-      · simp only [faultLine, hb, and_self, dite_true, ite_true]; rfl
-      · simp only [faultLine, hb, dite_false, ite_false]; rfl
+      · simp only [faultLine, holdsRests, hb, and_self, dite_true, ite_true]; rfl
+      · simp only [faultLine, holdsRests, hb, dite_false, ite_false]; rfl
 
 theorem lineOf_respUnsat {K : {K // K ∈ inputKinds r.sv.v}} {j : Fin r.sv.v.responses.length}
     (hk : r.o.at (.response r.sv.v.responses[j].name) K.1 = true) (hu : ∀ a ∈ r.respTargets K.1 j, a.2 = .unsat) :
     ∃ l, lineOf r m unproved whole firing K (.response j) = some l ∧
-      l.1 = if r.read.boundsUnsat = true ∧ r.fits = true ∧ (r.read.resp j).1.left = false ∧
-          ((r.read.resp j).1.asks.all fun rr => rr.inp.unsplitKind != some K.1.unsplit || rr.status.bound == .unsat)
-        then .prove .proved else .prove .withinBounds := by
+      l.rests = holdsRests m whole (lineAssumes firing unproved (.response r.sv.v.responses[j].name))
+        (r.read.boundsUnsat = true ∧ r.fits = true ∧ (r.read.resp j).1.left = false ∧
+          ((r.read.resp j).1.asks.all fun rr => rr.inp.unsplitKind != some K.1.unsplit || rr.status.bound == .unsat)) := by
   simp only [lineOf, hk, dite_true]
   split
   · rename_i hm; exact absurd hm (by rw [firstModel_none_of hu]; nofun)
@@ -1617,8 +1642,8 @@ theorem lineOf_respUnsat {K : {K // K ∈ inputKinds r.sv.v}} {j : Fin r.sv.v.re
     · refine ⟨_, rfl, ?_⟩
       by_cases hb : r.read.boundsUnsat = true ∧ r.fits = true ∧ (r.read.resp j).1.left = false ∧
           ((r.read.resp j).1.asks.all fun rr => rr.inp.unsplitKind != some K.1.unsplit || rr.status.bound == .unsat)
-      · simp only [respLine, hb, and_self, dite_true, ite_true]; rfl
-      · simp only [respLine, hb, dite_false, ite_false]; rfl
+      · simp only [respLine, holdsRests, hb, and_self, dite_true, ite_true]; rfl
+      · simp only [respLine, holdsRests, hb, dite_false, ite_false]; rfl
 
 /-- Where prove shows a fault target to hold, proved or within the bounds, its answers at every kind are unsat. -/
 theorem faultAnswers_unsat {g : FaultTarget} (h : r.faultStatus g = .proved ∨ r.faultStatus g = .withinBounds)
@@ -1692,7 +1717,8 @@ name, or of every kind where none does, whose kind its bound questions decide. -
 theorem faultLine_holds {g : FaultTarget} (hw : r.o.keeps (.fault g) none = true)
     (hq : KindQuestion.fault g ∈ targets) (h : r.faultStatus g = .proved ∨ r.faultStatus g = .withinBounds) :
     ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .fault g ∧
-      x.2.1 = if r.read.boundsUnsat = true ∧ r.fits = true then .prove .proved else .prove .withinBounds := by
+      x.2.rests = holdsRests m whole (lineAssumes firing unproved (.fault g))
+        (r.read.boundsUnsat = true ∧ r.fits = true) := by
   obtain ⟨K, hg⟩ : ∃ K, (K, KindQuestion.fault g) ∈ r.groups targets := by
     by_cases hn : ∃ kr ∈ r.read.kinds, ∃ p ∈ kr.cells, p.1.target = some g
     · obtain ⟨kr, hkr, p, hp, hg⟩ := hn
@@ -1716,9 +1742,9 @@ theorem respLine_holds {j : Fin r.sv.v.responses.length}
     (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) (hq : KindQuestion.response j ∈ targets)
     (h : r.respStatus j = .proved ∨ r.respStatus j = .withinBounds) :
     ∃ K : InputKind, ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .response j ∧
-      x.2.1 = if r.read.boundsUnsat = true ∧ r.fits = true ∧ (r.read.resp j).1.left = false ∧
-          ((r.read.resp j).1.asks.all fun rr => rr.inp.unsplitKind != some K.unsplit || rr.status.bound == .unsat)
-        then .prove .proved else .prove .withinBounds := by
+      x.2.rests = holdsRests m whole (lineAssumes firing unproved (.response r.sv.v.responses[j].name))
+        (r.read.boundsUnsat = true ∧ r.fits = true ∧ (r.read.resp j).1.left = false ∧
+          ((r.read.resp j).1.asks.all fun rr => rr.inp.unsplitKind != some K.unsplit || rr.status.bound == .unsat)) := by
   have hK := clock_mem_inputKinds r.sv.v
   have hg : (⟨_, hK⟩, KindQuestion.response j) ∈ r.groups targets := by
     rcases groupsOf_covers (steps := r.read.kinds.map fun kr => (kr.index, stepKinds kr.inp))
@@ -1730,45 +1756,47 @@ theorem respLine_holds {j : Fin r.sv.v.responses.length}
     (K := ⟨_, hK⟩) (r.o.whole _ _ hw) (respTargets_unsat h)
   exact ⟨_, _, mem_kindLines hg hl, rfl, hk⟩
 
-/-- A fault target's verdict has a line on it of the verdict's kind. -/
+/-- A fault target's verdict has a line on it of the verdict's kind, resting on what the verdict rests on. -/
 theorem faultEnd_sent {g : FaultTarget} (hw : r.o.keeps (.fault g) none = true) (hq : KindQuestion.fault g ∈ targets)
     {p : ProveVerdict (.fault g)} (hp : r.faultEnd g hw = p) :
-    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .fault g ∧ x.2.1 = p.verdict.kind := by
+    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .fault g ∧
+      x.2.rests = ⟨_, p.rests m whole firing unproved⟩ := by
   unfold faultEnd at hp
   split at hp <;> subst hp
   · rename_i h
     obtain ⟨x, hx, h1, h2⟩ := faultLine_holds hw hq (.inl h)
     refine ⟨x, hx, h1, ?_⟩
-    rw [h2]; split
+    rw [h2, holdsRests]; split
     · rfl
     · rename_i hc; exact absurd (faultStatus_proved h) hc
   · rename_i h
     obtain ⟨x, hx, h1, h2⟩ := faultLine_holds hw hq (.inr h)
     refine ⟨x, hx, h1, ?_⟩
-    rw [h2]; split
+    rw [h2, holdsRests]; split
     · rename_i hc; exact absurd hc (faultStatus_within h)
     · rfl
   · rename_i h; exact faultLine_unproved hw h
   · exact faultLine_undecided (Option.some_get _).symm
   · rename_i h; exact absurd h (faultStatus_ne_skipped hw)
 
-/-- A response's verdict has a line on it of the verdict's kind. -/
+/-- A response's verdict has a line on it of the verdict's kind, resting on what the verdict rests on. -/
 theorem respEnd_sent {j : Fin r.sv.v.responses.length}
     (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) (hq : KindQuestion.response j ∈ targets)
     {p : ProveVerdict (.response r.sv.v.responses[j].name)} (hp : r.respEnd j hw = p) :
-    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .response j ∧ x.2.1 = p.verdict.kind := by
+    ∃ x ∈ r.kindLines m unproved whole firing targets, x.1 = .response j ∧
+      x.2.rests = ⟨_, p.rests m whole firing unproved⟩ := by
   unfold respEnd at hp
   split at hp <;> subst hp
   · rename_i h
     obtain ⟨K, x, hx, h1, h2⟩ := respLine_holds hw hq (.inl h)
     refine ⟨x, hx, h1, ?_⟩
-    rw [h2]; split
+    rw [h2, holdsRests]; split
     · rfl
     · rename_i hc; exact absurd (respStatus_proved h K) hc
   · rename_i h
     obtain ⟨K, x, hx, h1, h2⟩ := respLine_holds hw hq (.inr h)
     refine ⟨x, hx, h1, ?_⟩
-    rw [h2]; split
+    rw [h2, holdsRests]; split
     · rename_i hc; exact absurd hc (respStatus_within hw h K)
     · rfl
   · rename_i h; exact respLine_unproved hw h
@@ -1807,7 +1835,7 @@ def ServiceItems.unproved (held : Option (ServiceRead sv sc.o)) : List Target :=
 /-- prove's lines on the service's fault and response targets, each with the target it is about: each input kind's,
 where prove asked its questions, else each kept target's `Prove.unasked` line. -/
 def ServiceItems.proveLines (held : Option (ServiceRead sv sc.o)) (unproved : List Target) :
-    List (Option Target × AnyLine) :=
+    List (Option Target × RestedLine) :=
   match held with
   | some sr =>
     ((Answered.mk sv sc.o sr).kindLines rm unproved sv.b sc.firing sc.questions).map fun (q, l) => (q.target?, l)
@@ -1816,11 +1844,11 @@ def ServiceItems.proveLines (held : Option (ServiceRead sv sc.o)) (unproved : Li
     sc.others.filterMap fun x =>
       let a := x.aimed
       if a.target.stepped && !sc.violated a.target && sc.o.keeps a.target none then
-        some (some a.target, ⟨_, LineOf.unasked (a.aim (targetKey sv.v.name a.target)) broken⟩)
+        some (some a.target, ⟨_, LineOf.unasked (a.aim (targetKey sv.v.name a.target)) broken, {}⟩)
       else none
 
 /-- prove's lines on the initial state, each with the invariant it is about. -/
-def ServiceItems.initialLines : List (Option Target × AnyLine) :=
+def ServiceItems.initialLines : List (Option Target × RestedLine) :=
   sc.initial.map fun (rule, broken) => (some (.fault (.invariant none rule)), initialLine sv.v.name rule broken)
 
 /-- A fault, response or pair target with prove's verdict on it, where `--only` keeps it. -/
@@ -1845,13 +1873,14 @@ def ServiceItems.otherRun (held : Option (ServiceRead sv sc.o)) (unproved : List
   | .pair a b =>
     { toAimed := ⟨.pair a b, ()⟩, flow := if sc.o.keeps (.pair a b) none then .toExplore (.pair rfl) else .omitted }
 
-/-- prove's verdict on a fault or response target has a line about the target of the verdict's kind: the line a later
-stage's line is weighed against, and the one `Target.final` repeats where prove's verdict stands. -/
+/-- prove's verdict on a fault or response target has a line about the target of the verdict's kind, resting on what
+the verdict rests on: the line a later stage's line is weighed against, and the one whose `scope` and `assumes`
+`Target.final` repeats where prove's verdict stands. -/
 theorem ServiceItems.otherRun_sent {held : Option (ServiceRead sv sc.o)} {unproved : List Target} {x : Other sv.v}
     (hx : x ∈ sc.others) {p : ProveEnd (sc.otherRun rm held unproved x).target}
     (hp : (sc.otherRun rm held unproved x).flow.prove? = some p) :
     ∃ l ∈ sc.initialLines ++ sc.proveLines rm held unproved, l.1 = some (sc.otherRun rm held unproved x).target ∧
-      l.2.1 = p.verdict.verdict.kind := by
+      l.2.rests = ⟨_, p.rests⟩ := by
   cases x with
   | fault g =>
     simp only [ServiceItems.otherRun] at hp ⊢
@@ -1859,15 +1888,14 @@ theorem ServiceItems.otherRun_sent {held : Option (ServiceRead sv sc.o)} {unprov
     · rename_i hw
       rw [Flow.ofEnd_prove?] at hp
       cases hp
-      simp only [ProveEnd.of]
       by_cases hv : sc.violated (.fault g) = true
-      · simp only [hv, ite_true]
+      · rw [ite_eq_left hv]
         obtain ⟨⟨rule, broken⟩, hm, hb⟩ := List.any_eq_true.1 hv
         simp only [Bool.and_eq_true, beq_iff_eq, Target.fault.injEq] at hb
         obtain ⟨⟨st, rs⟩, rfl⟩ := Option.isSome_iff_exists.1 hb.1
         obtain rfl := hb.2
         exact ⟨_, List.mem_append_left _ (List.mem_map.2 ⟨(rule, some (st, rs)), hm, rfl⟩), rfl, rfl⟩
-      · simp only [hv, Bool.false_eq_true, ite_false]
+      · rw [ite_eq_right hv]
         cases held <;> simp only
         case some sr =>
           obtain ⟨⟨q, l⟩, hl, hq, hk⟩ := Answered.faultEnd_sent (r := ⟨sv, sc.o, sr⟩) (m := rm) (unproved := unproved) (whole := sv.b)
@@ -1877,7 +1905,8 @@ theorem ServiceItems.otherRun_sent {held : Option (ServiceRead sv sc.o)} {unprov
           simp only at hq; subst hq; rfl
         case none =>
           refine ⟨(some (.fault g), ⟨.prove .unasked, LineOf.unasked ((⟨.fault g, ()⟩ : Aimed sv.v).aim
-            (targetKey sv.v.name (.fault g))) (Step.broken (rulesAt sv.v.invariants (Step.State.init sv.v).records))⟩),
+            (targetKey sv.v.name (.fault g))) (Step.broken (rulesAt sv.v.invariants (Step.State.init sv.v).records)),
+            {}⟩),
             List.mem_append_right _ (List.mem_filterMap.2 ⟨.fault g, hx, ?_⟩), rfl, rfl⟩
           simp [Other.aimed, Target.stepped, hv, hw]
     · cases hp
@@ -1887,7 +1916,6 @@ theorem ServiceItems.otherRun_sent {held : Option (ServiceRead sv sc.o)} {unprov
     · rename_i hw
       rw [Flow.ofEnd_prove?] at hp
       cases hp
-      simp only [ProveEnd.of]
       cases held <;> simp only
       case some sr =>
         obtain ⟨⟨q, l⟩, hl, hq, hk⟩ := Answered.respEnd_sent (r := ⟨sv, sc.o, sr⟩) (m := rm) (unproved := unproved) (whole := sv.b)
@@ -1898,7 +1926,7 @@ theorem ServiceItems.otherRun_sent {held : Option (ServiceRead sv sc.o)} {unprov
       case none =>
         refine ⟨(some (.response sv.v.responses[j].name), ⟨.prove .unasked, LineOf.unasked
           ((Aimed.ofResponse j : Aimed sv.v).aim (targetKey sv.v.name (.response sv.v.responses[j].name)))
-          (Step.broken (rulesAt sv.v.invariants (Step.State.init sv.v).records))⟩),
+          (Step.broken (rulesAt sv.v.invariants (Step.State.init sv.v).records)), {}⟩),
           List.mem_append_right _ (List.mem_filterMap.2 ⟨.response j, hx, ?_⟩), rfl, rfl⟩
         simpa [Other.aimed, Aimed.ofResponse, Target.stepped, sc.violated_response] using hw
     · cases hp
@@ -1961,13 +1989,14 @@ with the target it is about, then the behavior targets' dead lines, which prove 
 kinds' lines. -/
 structure ServiceJudged (c : CheckedSpec) where
   run : ServiceRun c
-  lines : List (Option Target × AnyLine)
+  lines : List (Option Target × RestedLine)
   dead : List AnyLine
-  /-- prove printed a line about each target it judges by input kinds' lines, of the kind of its verdict on the target:
-  the line a later stage's line is weighed against where the target goes on (`Target.route_open`), and the one whose
-  `scope` and `assumes` `Target.final` repeats where prove's verdict stands. -/
+  /-- prove printed a line about each target it judges by input kinds' lines, of the kind of its verdict on the target
+  and resting on what the verdict rests on: the line a later stage's line is weighed against where the target goes on
+  (`Target.route_open`), and the one whose `scope` and `assumes` `Target.final` repeats where prove's verdict stands
+  (`ProveEnd.rests`). -/
   sent : ∀ t ∈ run.targets, ∀ p, t.flow.prove? = some p → t.target.stepped = true →
-    ∃ l ∈ lines, l.1 = some t.target ∧ l.2.1 = p.verdict.verdict.kind
+    ∃ l ∈ lines, l.1 = some t.target ∧ l.2.rests = ⟨_, p.rests⟩
   /-- Every target a fault of the service can break is one of its targets. -/
   faults : ∀ g ∈ faultTargetsOf run.sv.v, ∃ t ∈ run.targets, t.target = .fault g
 
@@ -2126,7 +2155,7 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
           return ← stop s!"service {sv.v.name}, {at_.text}: a step left the bounds of a layout with no collection"
   let judged := read.toList.map fun ⟨⟨sv, sc⟩, rd⟩ => judgeService r.rm sv sc rd
   for j in judged do
-    for l in j.lines do emit l.2.2
+    for l in j.lines do emit l.2.2.1
   for j in judged do
     for l in j.dead do emit l.2
   for j in judged do
@@ -2134,7 +2163,7 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
     for t in j.run.targets do
       if t.flow.prove?.any (·.verdict matches .notUnreachable _) then
         emit (LineOf.notUnreachable (t.aim (targetKey v.name t.target)))
-  let undecided := (judged.flatMap fun j => j.lines.map (·.2) ++ j.dead).countP (·.1 matches .undecided _)
+  let undecided := (judged.flatMap fun j => j.lines.map (·.2.line) ++ j.dead).countP (·.1 matches .undecided _)
   return some
     { services := judged.map (·.run)
       undecided := undecided

@@ -528,6 +528,12 @@ inductive OpenQuestion where
   /-- search's question, reach or break, over runs of `steps` inputs. -/
   | search (a : Aim) (reach : Bool) (steps : Nat)
 
+/-- What an `Undecided` line of the kind rests on: the resource limit of an unknown answer, nothing else. -/
+def undecidedRests (model : String) (limit : Int) : (k : UndecidedVerdict) → Rests (.undecided k.1)
+  | ⟨.unknown, _⟩ => { scope := some (unknownScope model limit) }
+  | ⟨.unreadModel, _⟩ => {}
+  | ⟨.tryLimit, h⟩ => absurd rfl h
+
 /-- The `Undecided` line of the open question, with what it rests on. -/
 def undecided (model : String) (limit : Int) : Undecided → OpenQuestion → (k : UndecidedVerdict) × Rested (.undecided k.1)
   | .unknown c, .bounds service kind st => ⟨⟨.unknown, by decide⟩, line% (.undecided .unknown) { service := service,
@@ -586,33 +592,42 @@ def breakPart (p : Ir.ResponseV.Part) : {t // t ∈ Ir.ResponseV.Part.Tag.all.ma
 
 /-- `Prove.unproved` on a target a fault breaks: the counterexample of the input kind `kind`'s step `st`. -/
 def unprovedFault (a : Aim) (g : Ir.FaultTarget) (kind : Ir.InputKind) (st : InputStep) (c : Cex)
-    (as : List Assumed) : LineOf (.prove .unproved) :=
-  match ho : c.outcome.settles with
-  | true => line% (.prove .unproved) by
-      first | (cases g <;> rfl) | (refine (outcome_after _ _ _).trans ?_; simp [ho])
-    { service := a.service, target := target (.fault g) a.within, only := a.only, inputKind := inputKind kind,
-      step := step st, state := c.state, input := c.input, outcome := outcome c.outcome, after := c.after ho,
-      out := c.out, assumes := assumes as }
-  | false => line% (.prove .unproved) by
-      first | (cases g <;> rfl) | (refine (outcome_after _ _ _).trans ?_; simp [ho])
-    { service := a.service, target := target (.fault g) a.within, only := a.only, inputKind := inputKind kind,
-      step := step st, state := c.state, input := c.input, outcome := outcome c.outcome, out := c.out,
-      assumes := assumes as }
+    (as : List Assumed) : Rested (.prove .unproved) :=
+  (unprovedFaultLine a g kind st c as, { assumes := some (assumes as) })
+where
+  unprovedFaultLine (a : Aim) (g : Ir.FaultTarget) (kind : Ir.InputKind) (st : InputStep) (c : Cex)
+      (as : List Assumed) : LineOf (.prove .unproved) :=
+    match ho : c.outcome.settles with
+    | true => line% (.prove .unproved) by
+        first | (cases g <;> rfl) | (refine (outcome_after _ _ _).trans ?_; simp [ho])
+      { service := a.service, target := target (.fault g) a.within, only := a.only, inputKind := inputKind kind,
+        step := step st, state := c.state, input := c.input, outcome := outcome c.outcome, after := c.after ho,
+        out := c.out, assumes := assumes as }
+    | false => line% (.prove .unproved) by
+        first | (cases g <;> rfl) | (refine (outcome_after _ _ _).trans ?_; simp [ho])
+      { service := a.service, target := target (.fault g) a.within, only := a.only, inputKind := inputKind kind,
+        step := step st, state := c.state, input := c.input, outcome := outcome c.outcome, out := c.out,
+        assumes := assumes as }
 
 /-- `Prove.unproved` on a response: the counterexample, the trigger whose deadline the step lets go where it is
 waiting, and the parts it breaks. -/
 def unprovedResponse (a : Aim) (response : String) (kind : Ir.InputKind) (st : InputStep) (c : Cex)
     (trigger : Option Trace.CanonicalWire) (breaks : List Ir.ResponseV.Part) (as : List Assumed) :
-    LineOf (.prove .unproved) :=
-  match ho : c.outcome.settles with
-  | true => line% (.prove .unproved) by (refine (outcome_after _ _ _).trans ?_; simp [ho])
-    { service := a.service, target := target (.response response) a.within, only := a.only,
-      inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
-      after := c.after ho, out := c.out, trigger := trigger, breaks := breaks.map breakPart, assumes := assumes as }
-  | false => line% (.prove .unproved) by (refine (outcome_after _ _ _).trans ?_; simp [ho])
-    { service := a.service, target := target (.response response) a.within, only := a.only,
-      inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
-      out := c.out, trigger := trigger, breaks := breaks.map breakPart, assumes := assumes as }
+    Rested (.prove .unproved) :=
+  (unprovedResponseLine a response kind st c trigger breaks as, { assumes := some (assumes as) })
+where
+  unprovedResponseLine (a : Aim) (response : String) (kind : Ir.InputKind) (st : InputStep) (c : Cex)
+      (trigger : Option Trace.CanonicalWire) (breaks : List Ir.ResponseV.Part) (as : List Assumed) :
+      LineOf (.prove .unproved) :=
+    match ho : c.outcome.settles with
+    | true => line% (.prove .unproved) by (refine (outcome_after _ _ _).trans ?_; simp [ho])
+      { service := a.service, target := target (.response response) a.within, only := a.only,
+        inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
+        after := c.after ho, out := c.out, trigger := trigger, breaks := breaks.map breakPart, assumes := assumes as }
+    | false => line% (.prove .unproved) by (refine (outcome_after _ _ _).trans ?_; simp [ho])
+      { service := a.service, target := target (.response response) a.within, only := a.only,
+        inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
+        out := c.out, trigger := trigger, breaks := breaks.map breakPart, assumes := assumes as }
 
 def proved (a : Aim) (kind : Ir.InputKind) (as : List Assumed) : Rested (.prove .proved) :=
   (line% (.prove .proved) { service := a.service, target := target a.target a.within, only := a.only,
@@ -668,6 +683,14 @@ namespace Tazuna
 
 /-- A line of some kind. -/
 abbrev AnyLine := (kind : Kind) × LineOf kind
+
+/-- A line of some kind with what it rests on, built from the same values (`LineOf.Rested`). -/
+abbrev RestedLine := (kind : Kind) × LineOf.Rested kind
+
+def RestedLine.line (l : RestedLine) : AnyLine := ⟨l.1, l.2.1⟩
+
+/-- What the line rests on, with its kind. -/
+def RestedLine.rests (l : RestedLine) : (kind : Kind) × LineOf.Rests kind := ⟨l.1, l.2.2⟩
 
 /-- A kind whose line, as check prints it for a gap, says what is wrong in its message alone. -/
 inductive MessageKind where

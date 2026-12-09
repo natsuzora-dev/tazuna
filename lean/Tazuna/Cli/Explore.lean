@@ -229,8 +229,8 @@ def foundRun {α : Type} (pre : String) (r : Except String α) : Except String �
   r.mapError (s!"{pre}the run explore found {·}")
 
 /-- Every fault explore meets breaks only targets prove gave the service: a step's fault breaks only targets of
-`faultTargetsOf` (`faultTargets_cover_checked`), and prove gives each of those a target, so every run explore meets
-has a line. -/
+`faultTargetsOf` (`faultTargets_cover_checked`), and prove gives each of those a target. Which of them gets a line
+is `--only`'s choice; none of them is missing from the service's targets. -/
 theorem explored_faults_targeted {c : CheckedSpec} (p : Proven c) {sr : ServiceRun c} (hsr : sr ∈ p.services)
     (e : BfsRun sr.sv.v) : ∀ q ∈ e.found.faults, ∀ a ∈ q.1.atoms, ∃ t ∈ sr.targets, t.target = .fault a := by
   intro q hq a ha
