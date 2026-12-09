@@ -132,15 +132,18 @@ def nameSites {G : List Ty} {t : Ty} (owner : String) (body : ExprAt At G [] t) 
     let i ← modifyGet fun i => (i, i + 1)
     pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
 
-/-- A global's sites' digests and labels and its own content, each reduced with `fuel`, or `Internal.engine`'s limit
-where the reductions nest deeper. -/
+/-- A global's sites' digests and labels, one for each of its closures' sites, and its own content, each reduced with
+`fuel`, or `Internal.engine`'s limit where the reductions nest deeper. -/
 def reduced {R : Type} (fuel : Nat) (owner : String) (older : R → Content.ContentTerm Empty) (raw : Content.ContentTerm R) :
-    Except LoadError (List (SiteName × Content.Info) × Content.ContentTerm Empty) := do
+    Except LoadError ({infos : List (SiteName × Content.Info) // ∀ s ∈ raw.closeSites, (infos.lookup s).isSome} ×
+      Content.ContentTerm Empty) := do
   let deep : LoadError := ⟨none, none, s!"{owner}: reducing its body for its sites' digests nests deeper than {fuel} \
     steps", .engineLimit⟩
-  let some infos := (Content.collect raw).mapM (Content.info fuel older) | throw deep
-  let some content := Content.reduce fuel (Content.inline older raw) | throw deep
-  return (infos, content)
+  match h : (Content.collect raw).mapM (Content.info fuel older) with
+  | none => throw deep
+  | some infos =>
+    let some content := Content.reduce fuel (Content.inline older raw) | throw deep
+    return (⟨infos, Content.infos_cover h⟩, content)
 
 /-- Elaborates the `i`-th global at `args` after every global it names, unless it already is: the state after, and the
 global there. A global names only globals before it, so this ends. -/
@@ -178,10 +181,10 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
   let body := nameSites owner body
   let raw := Content.ofExpr id body
   let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
-  let (infos, content) ← reduced Content.depth owner older raw
-  let body ← body.mapSitesM fun s => match infos.lookup s with
-    | some i => pure { s with digest := i.digest, label := i.label }
-    | none => throw ⟨c.file name, none, s!"internal: {owner} has no content for its site {s.ordinal}", .converterBug⟩
+  let (⟨infos, hinfos⟩, content) ← reduced Content.depth owner older raw
+  let body := body.mapSitesIn fun s hs =>
+    let i := (infos.lookup s).get (hinfos s (Content.closeSites_ofExpr id body s hs))
+    { s with digest := i.digest, label := i.label }
   let next : LoadState T base :=
     { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
       done := ((i, args), st.G.length, t) :: st.done, content := (content, st.content),

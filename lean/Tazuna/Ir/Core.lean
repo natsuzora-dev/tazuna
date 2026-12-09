@@ -232,6 +232,98 @@ end
 
 end
 
+section
+variable {L L' : Type} {G : List Ty}
+
+mutual
+/-- The sites of the expression, in the order `mapSitesM` visits them. -/
+def ExprAt.siteList {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → List L
+  | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
+  | .ctor _ es | .tuple es => ExprsAt.siteList es
+  | .field _ _ _ e | .index e _ | .lam e | .not e | .neg e => ExprAt.siteList e
+  | .update e p => ExprAt.siteList e ++ PatchAt.siteList p
+  | .call g args => ExprAt.siteList g ++ ExprsAt.siteList args
+  | .let_ e b | .bin _ e b => ExprAt.siteList e ++ ExprAt.siteList b
+  | .case e cs _ => ExprAt.siteList e ++ ClausesAt.siteList cs
+  | .list items => ItemsAt.siteList items
+  | .close s env _ _ _ b | .closeEffect s env _ _ _ _ b => s :: (ExprsAt.siteList env ++ ExprAt.siteList b)
+def ExprsAt.siteList {Γ ts : List Ty} : ExprsAt L G Γ ts → List L
+  | .nil => []
+  | .cons e es => ExprAt.siteList e ++ ExprsAt.siteList es
+def ItemsAt.siteList {Γ : List Ty} {t : Ty} : ItemsAt L G Γ t → List L
+  | .nil => []
+  | .cons e es => ExprAt.siteList e ++ ItemsAt.siteList es
+def PatchAt.siteList {Γ ts : List Ty} : PatchAt L G Γ ts → List L
+  | .nil => []
+  | .keep rest => PatchAt.siteList rest
+  | .set e rest => ExprAt.siteList e ++ PatchAt.siteList rest
+def ClausesAt.siteList {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt L G Γ t r sh ne → List L
+  | .nil => []
+  | .cons _ body rest => ExprAt.siteList body ++ ClausesAt.siteList rest
+  | .guarded _ g body rest => ExprAt.siteList g ++ ExprAt.siteList body ++ ClausesAt.siteList rest
+end
+
+mutual
+/-- The expression with each site replaced by what `f` gives it, which may read that it is one of the sites. -/
+def ExprAt.mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt L G Γ t) → ((s : L) → s ∈ e.siteList → L') → ExprAt L' G Γ t
+  | .int n, _ => .int n
+  | .str s, _ => .str s
+  | .bool b, _ => .bool b
+  | .var v, _ => .var v
+  | .global v, _ => .global v
+  | .prim p args h, _ => .prim p args h
+  | .ctor v es, f => .ctor v (ExprsAt.mapSitesIn es fun s h => f s (by simpa [ExprAt.siteList] using h))
+  | .tuple es, f => .tuple (ExprsAt.mapSitesIn es fun s h => f s (by simpa [ExprAt.siteList] using h))
+  | .field l k hk e, f => .field l k hk (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
+  | .index e k, f => .index (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h)) k
+  | .lam e, f => .lam (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
+  | .not e, f => .not (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
+  | .neg e, f => .neg (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
+  | .update e p, f => .update (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
+      (PatchAt.mapSitesIn p fun s h => f s (by simp [ExprAt.siteList, h]))
+  | .call g args, f => .call (ExprAt.mapSitesIn g fun s h => f s (by simp [ExprAt.siteList, h]))
+      (ExprsAt.mapSitesIn args fun s h => f s (by simp [ExprAt.siteList, h]))
+  | .let_ e b, f => .let_ (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
+      (ExprAt.mapSitesIn b fun s h => f s (by simp [ExprAt.siteList, h]))
+  | .bin op e b, f => .bin op (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
+      (ExprAt.mapSitesIn b fun s h => f s (by simp [ExprAt.siteList, h]))
+  | .case e cs hc, f => .case (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
+      (ClausesAt.mapSitesIn cs fun s h => f s (by simp [ExprAt.siteList, h])) hc
+  | .list items, f => .list (ItemsAt.mapSitesIn items fun s h => f s (by simpa [ExprAt.siteList] using h))
+  | .close s env hΓ hF ht b, f => .close (f s (by simp [ExprAt.siteList]))
+      (ExprsAt.mapSitesIn env fun s' h => f s' (by simp [ExprAt.siteList, h])) hΓ hF ht
+      (ExprAt.mapSitesIn b fun s' h => f s' (by simp [ExprAt.siteList, h]))
+  | .closeEffect s env hΓ hF hps hr b, f => .closeEffect (f s (by simp [ExprAt.siteList]))
+      (ExprsAt.mapSitesIn env fun s' h => f s' (by simp [ExprAt.siteList, h])) hΓ hF hps hr
+      (ExprAt.mapSitesIn b fun s' h => f s' (by simp [ExprAt.siteList, h]))
+def ExprsAt.mapSitesIn {Γ ts : List Ty} : (es : ExprsAt L G Γ ts) → ((s : L) → s ∈ es.siteList → L') →
+    ExprsAt L' G Γ ts
+  | .nil, _ => .nil
+  | .cons e es, f => .cons (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprsAt.siteList, h]))
+      (ExprsAt.mapSitesIn es fun s h => f s (by simp [ExprsAt.siteList, h]))
+def ItemsAt.mapSitesIn {Γ : List Ty} {t : Ty} : (es : ItemsAt L G Γ t) → ((s : L) → s ∈ es.siteList → L') →
+    ItemsAt L' G Γ t
+  | .nil, _ => .nil
+  | .cons e es, f => .cons (ExprAt.mapSitesIn e fun s h => f s (by simp [ItemsAt.siteList, h]))
+      (ItemsAt.mapSitesIn es fun s h => f s (by simp [ItemsAt.siteList, h]))
+def PatchAt.mapSitesIn {Γ ts : List Ty} : (p : PatchAt L G Γ ts) → ((s : L) → s ∈ p.siteList → L') →
+    PatchAt L' G Γ ts
+  | .nil, _ => .nil
+  | .keep rest, f => .keep (PatchAt.mapSitesIn rest fun s h => f s (by simpa [PatchAt.siteList] using h))
+  | .set e rest, f => .set (ExprAt.mapSitesIn e fun s h => f s (by simp [PatchAt.siteList, h]))
+      (PatchAt.mapSitesIn rest fun s h => f s (by simp [PatchAt.siteList, h]))
+def ClausesAt.mapSitesIn {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    (cs : ClausesAt L G Γ t r sh ne) → ((s : L) → s ∈ cs.siteList → L') → ClausesAt L' G Γ t r sh ne
+  | .nil, _ => .nil
+  | .cons p body rest, f => .cons p (ExprAt.mapSitesIn body fun s h => f s (by simp [ClausesAt.siteList, h]))
+      (ClausesAt.mapSitesIn rest fun s h => f s (by simp [ClausesAt.siteList, h]))
+  | .guarded p g body rest, f => .guarded p (ExprAt.mapSitesIn g fun s h => f s (by simp [ClausesAt.siteList, h]))
+      (ExprAt.mapSitesIn body fun s h => f s (by simp [ClausesAt.siteList, h]))
+      (ClausesAt.mapSitesIn rest fun s h => f s (by simp [ClausesAt.siteList, h]))
+end
+
+end
+
 inductive Defs : List Ty → Type
   | nil : Defs []
   | snoc {G} (defs : Defs G) (t : Ty) (body : Expr G [] t) : Defs (t :: G)

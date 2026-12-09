@@ -240,6 +240,183 @@ def collect {R : Type} : ContentTerm R → List (SiteName × String × ContentTe
   | .close s caps env body => (s, caps, body, none) :: (env.flatMap collect ++ collect body)
   | _ => []
 
+/-- The sites of the term's closures. -/
+def ContentTerm.closeSites {R : Type} : ContentTerm R → List SiteName
+  | .node _ kids => kids.flatMap ContentTerm.closeSites
+  | .bind _ body => ContentTerm.closeSites body
+  | .close s _ env body => s :: (env.flatMap ContentTerm.closeSites ++ ContentTerm.closeSites body)
+  | .var _ | .gref _ => []
+
+/-- `collect` lists every closure's site. -/
+theorem collect_closeSites {R : Type} : (t : ContentTerm R) → ∀ s ∈ t.closeSites, ∃ x ∈ collect t, x.1 = s
+  | .var _, s, h | .gref _, s, h => by simp [ContentTerm.closeSites] at h
+  | .bind _ body, s, h => by
+    simp only [ContentTerm.closeSites] at h
+    obtain ⟨x, hx, e⟩ := collect_closeSites body s h
+    exact ⟨x, by simpa [collect] using hx, e⟩
+  | .close s' caps env body, s, h => by
+    simp only [ContentTerm.closeSites, List.mem_cons, List.mem_append, List.mem_flatMap] at h
+    rcases h with rfl | ⟨k, hk, hs⟩ | hs
+    · exact ⟨(s, caps, body, none), by simp [collect], rfl⟩
+    · have := List.sizeOf_lt_of_mem hk
+      obtain ⟨x, hx, e⟩ := collect_closeSites k s hs
+      exact ⟨x, by simp only [collect, List.mem_cons, List.mem_append, List.mem_flatMap]; exact Or.inr (Or.inl ⟨k, hk, hx⟩), e⟩
+    · obtain ⟨x, hx, e⟩ := collect_closeSites body s hs
+      exact ⟨x, by simp only [collect, List.mem_cons, List.mem_append]; exact Or.inr (Or.inr hx), e⟩
+  | .node h kids, s, hs => by
+    simp only [ContentTerm.closeSites, List.mem_flatMap] at hs
+    obtain ⟨k, hk, hs⟩ := hs
+    have := List.sizeOf_lt_of_mem hk
+    obtain ⟨x, hx, e⟩ := collect_closeSites k s hs
+    have below : x ∈ kids.flatMap collect := List.mem_flatMap.2 ⟨k, hk, hx⟩
+    by_cases hcp : ∃ p args kids', h = .call ∧ kids = .node (.prim p args) [] :: kids'
+    · obtain ⟨p, args, kids', rfl, rfl⟩ := hcp
+      simp only [List.mem_cons] at hk
+      rcases hk with rfl | hk
+      · simp [ContentTerm.closeSites] at hs
+      · have below' : x ∈ kids'.flatMap collect := List.mem_flatMap.2 ⟨k, hk, hx⟩
+        rw [collect.eq_def]
+        dsimp only
+        generalize (if awaitsAnswer p then _ else []) = here
+        cases hb : here.any (·.1 == x.1) with
+        | true =>
+          obtain ⟨y, hy, ey⟩ := List.any_eq_true.1 hb
+          exact ⟨y, List.mem_append_left _ hy, by simpa [e] using ey⟩
+        | false =>
+          refine ⟨x, List.mem_append_right _ (List.mem_filter.2 ⟨below', ?_⟩), e⟩
+          show (!here.any (·.1 == x.1)) = true
+          rw [hb]; rfl
+    · have hc : collect (.node h kids) = kids.flatMap collect := by
+        rw [collect.eq_def]
+        split
+        · rename_i p _ kids' heq
+          simp only [ContentTerm.node.injEq] at heq
+          exact absurd ⟨p, _, kids', heq.1, heq.2⟩ hcp
+        · rename_i heq
+          simp only [ContentTerm.node.injEq] at heq
+          rw [heq.2]
+        all_goals first | (rename_i heq; cases heq) | simp_all
+      rw [hc]
+      exact ⟨x, below, e⟩
+termination_by t => sizeOf t
+
+section
+variable {G : List Ty} {L : Type} (key : L → SiteName)
+
+mutual
+theorem closeSites_ofExpr {Γ : List Ty} {t : Ty} :
+    (e : ExprAt L G Γ t) → ∀ s ∈ e.siteList, key s ∈ (ofExpr key e).closeSites
+  | .int _, _, h | .str _, _, h | .bool _, _, h | .var _, _, h | .global _, _, h | .prim .., _, h => by
+    simp [ExprAt.siteList] at h
+  | .ctor _ es, s, h | .tuple es, s, h => by
+    simp only [ExprAt.siteList] at h
+    simpa [ofExpr, ContentTerm.closeSites] using closeSites_ofExprs es s h
+  | .list items, s, h => by
+    simp only [ExprAt.siteList] at h
+    simpa [ofExpr, ContentTerm.closeSites] using closeSites_ofItems items s h
+  | .field _ _ _ e, s, h | .index e _, s, h | .not e, s, h | .neg e, s, h => by
+    simp only [ExprAt.siteList] at h
+    simpa [ofExpr, ContentTerm.closeSites] using closeSites_ofExpr e s h
+  | .lam e, s, h => by
+    simp only [ExprAt.siteList] at h
+    simpa [ofExpr, ContentTerm.closeSites] using closeSites_ofExpr e s h
+  | .update e p, s, h => by
+    simp only [ExprAt.siteList, List.mem_append] at h
+    rcases h with h | h
+    · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr e s h]
+    · have := closeSites_ofPatch p s h
+      simp only [List.mem_flatMap] at this
+      obtain ⟨a, ha, hs⟩ := this
+      simp only [ofExpr, ContentTerm.closeSites, List.flatMap_cons, List.mem_append, List.mem_flatMap]
+      exact Or.inr ⟨a, ha, hs⟩
+  | .call g args, s, h => by
+    simp only [ExprAt.siteList, List.mem_append] at h
+    rcases h with h | h
+    · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr g s h]
+    · have := closeSites_ofExprs args s h
+      simp only [List.mem_flatMap] at this
+      obtain ⟨a, ha, hs⟩ := this
+      simp only [ofExpr, ContentTerm.closeSites, List.flatMap_cons, List.mem_append, List.mem_flatMap]
+      exact Or.inr ⟨a, ha, hs⟩
+  | .let_ e b, s, h => by
+    simp only [ExprAt.siteList, List.mem_append] at h
+    rcases h with h | h
+    · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr e s h]
+    · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr b s h]
+  | .bin _ l r, s, h => by
+    simp only [ExprAt.siteList, List.mem_append] at h
+    rcases h with h | h
+    · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr l s h]
+    · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr r s h]
+  | .case e cs _, s, h => by
+    simp only [ExprAt.siteList, List.mem_append] at h
+    rcases h with h | h
+    · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr e s h]
+    · have := closeSites_ofClauses cs s h
+      simp only [List.mem_flatMap] at this
+      obtain ⟨a, ha, hs⟩ := this
+      simp only [ofExpr, ContentTerm.closeSites, List.flatMap_cons, List.mem_append, List.mem_flatMap]
+      exact Or.inr ⟨a, ha, hs⟩
+  | .close _ env _ _ _ b, s, h | .closeEffect _ env _ _ _ _ b, s, h => by
+    simp only [ExprAt.siteList, List.mem_cons, List.mem_append] at h
+    rcases h with rfl | h | h
+    · simp [ofExpr, ContentTerm.closeSites]
+    · have := closeSites_ofExprs env s h
+      simp only [List.mem_flatMap] at this
+      obtain ⟨a, ha, hs⟩ := this
+      simp only [ofExpr, ContentTerm.closeSites, List.mem_cons, List.mem_append, List.mem_flatMap]
+      exact Or.inr (Or.inl ⟨a, ha, hs⟩)
+    · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr b s h]
+theorem closeSites_ofExprs {Γ ts : List Ty} :
+    (es : ExprsAt L G Γ ts) → ∀ s ∈ es.siteList, key s ∈ (ofExprs key es).flatMap ContentTerm.closeSites
+  | .nil, _, h => by simp [ExprsAt.siteList] at h
+  | .cons e es, s, h => by
+    simp only [ExprsAt.siteList, List.mem_append] at h
+    simp only [ofExprs, List.flatMap_cons, List.mem_append]
+    rcases h with h | h
+    · exact Or.inl (closeSites_ofExpr e s h)
+    · exact Or.inr (closeSites_ofExprs es s h)
+theorem closeSites_ofItems {Γ : List Ty} {t : Ty} :
+    (es : ItemsAt L G Γ t) → ∀ s ∈ es.siteList, key s ∈ (ofItems key es).flatMap ContentTerm.closeSites
+  | .nil, _, h => by simp [ItemsAt.siteList] at h
+  | .cons e es, s, h => by
+    simp only [ItemsAt.siteList, List.mem_append] at h
+    simp only [ofItems, List.flatMap_cons, List.mem_append]
+    rcases h with h | h
+    · exact Or.inl (closeSites_ofExpr e s h)
+    · exact Or.inr (closeSites_ofItems es s h)
+theorem closeSites_ofPatch {Γ ts : List Ty} :
+    (p : PatchAt L G Γ ts) → ∀ s ∈ p.siteList, key s ∈ (ofPatch key p).flatMap ContentTerm.closeSites
+  | .nil, _, h => by simp [PatchAt.siteList] at h
+  | .keep rest, s, h => by
+    simp only [PatchAt.siteList] at h
+    simpa [ofPatch, ContentTerm.closeSites] using closeSites_ofPatch rest s h
+  | .set e rest, s, h => by
+    simp only [PatchAt.siteList, List.mem_append] at h
+    simp only [ofPatch, List.flatMap_cons, List.mem_append]
+    rcases h with h | h
+    · exact Or.inl (by simp [ContentTerm.closeSites, closeSites_ofExpr e s h])
+    · exact Or.inr (closeSites_ofPatch rest s h)
+theorem closeSites_ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    (cs : ClausesAt L G Γ t r sh ne) → ∀ s ∈ cs.siteList, key s ∈ (ofClauses key cs).flatMap ContentTerm.closeSites
+  | .nil, _, h => by simp [ClausesAt.siteList] at h
+  | .cons _ body rest, s, h => by
+    simp only [ClausesAt.siteList, List.mem_append] at h
+    simp only [ofClauses, List.flatMap_cons, List.mem_append]
+    rcases h with h | h
+    · exact Or.inl (by simp [ContentTerm.closeSites, closeSites_ofExpr body s h])
+    · exact Or.inr (closeSites_ofClauses rest s h)
+  | .guarded _ g body rest, s, h => by
+    simp only [ClausesAt.siteList, List.mem_append] at h
+    simp only [ofClauses, List.flatMap_cons, List.mem_append]
+    rcases h with (h | h) | h
+    · exact Or.inl (by simp [ContentTerm.closeSites, closeSites_ofExpr g s h])
+    · exact Or.inl (by simp [ContentTerm.closeSites, closeSites_ofExpr body s h])
+    · exact Or.inr (closeSites_ofClauses rest s h)
+end
+
+end
+
 def info {R : Type} (fuel : Nat) (full : R → ContentTerm Empty) :
     SiteName × String × ContentTerm R × Option (ContentTerm R × List (ContentTerm R)) → Option (SiteName × Info)
   | (s, caps, body, send) => do
@@ -254,5 +431,68 @@ def info {R : Type} (fuel : Nat) (full : R → ContentTerm Empty) :
         | [] => "(_)"
         | ls => s!"({", ".intercalate ls})"
       return (s, { label, digest := Sha256.hex (text body (parts.foldl (fun o k => text k o) s!"send {caps} ")).toUTF8 })
+
+theorem info_fst {R : Type} {fuel : Nat} {full : R → ContentTerm Empty}
+    {x : SiteName × String × ContentTerm R × Option (ContentTerm R × List (ContentTerm R))} {y : SiteName × Info}
+    (h : info fuel full x = some y) : y.1 = x.1 := by
+  obtain ⟨s, caps, body, send⟩ := x
+  unfold info at h
+  cases hb : reduce fuel (inline full body) with
+  | none => simp [hb] at h
+  | some b =>
+    cases send with
+    | none => simp [hb] at h; subst h; rfl
+    | some pe =>
+      obtain ⟨payload, env⟩ := pe
+      cases hp : reduce fuel (inline full payload) with
+      | none => simp [hb, hp] at h
+      | some p =>
+        cases he : env.mapM fun e => reduce fuel (inline full e) with
+        | none => simp [hb, hp, he] at h
+        | some es =>
+          simp only [hb, hp, he, Option.bind_eq_bind, Option.bind_some, Option.pure_def] at h
+          split at h
+          simp only [Option.some.injEq] at h
+          subst h; rfl
+
+theorem mapM_option_mem {α β : Type} {f : α → Option β} :
+    (xs : List α) → {ys : List β} → xs.mapM f = some ys → ∀ x ∈ xs, ∃ y ∈ ys, f x = some y
+  | [], _, _, x, hx => by cases hx
+  | a :: as, ys, h, x, hx => by
+    rw [List.mapM_cons] at h
+    cases ha : f a with
+    | none => simp [ha] at h
+    | some b =>
+      cases has : as.mapM f with
+      | none => simp [ha, has] at h
+      | some bs =>
+        simp [ha, has] at h
+        subst h
+        rcases List.mem_cons.1 hx with rfl | hx
+        · exact ⟨b, List.mem_cons_self, ha⟩
+        · obtain ⟨y, hy, e⟩ := mapM_option_mem as has x hx
+          exact ⟨y, List.mem_cons_of_mem _ hy, e⟩
+
+theorem lookup_isSome_of_mem {β : Type} {s : SiteName} {v : β} : {xs : List (SiteName × β)} → (s, v) ∈ xs →
+    (xs.lookup s).isSome = true
+  | (k, w) :: xs, h => by
+    by_cases hk : s = k
+    · subst hk; simp [List.lookup]
+    · simp only [List.lookup, show (s == k) = false from by simpa using hk]
+      rcases List.mem_cons.1 h with h | h
+      · simp at h; exact absurd h.1 hk
+      · exact lookup_isSome_of_mem h
+
+/-- Every closure's site has an info in what `collect` and `info` give. -/
+theorem infos_cover {R : Type} {fuel : Nat} {full : R → ContentTerm Empty} {raw : ContentTerm R}
+    {infos : List (SiteName × Info)} (h : (collect raw).mapM (info fuel full) = some infos) :
+    ∀ s ∈ raw.closeSites, (infos.lookup s).isSome = true := fun s hs => by
+  obtain ⟨x, hx, rfl⟩ := collect_closeSites raw s hs
+  obtain ⟨y, hy, e⟩ := mapM_option_mem _ h x hx
+  have := info_fst e
+  obtain ⟨s', i⟩ := y
+  simp only at this
+  subst this
+  exact lookup_isSome_of_mem hy
 
 end Tazuna.Ir.Content
