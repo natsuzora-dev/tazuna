@@ -33,6 +33,25 @@ def Batch.all {α : Type} (js : Array (Job α)) : IO (Batch (Array α)) := do
   return ⟨(js.zip cells).map fun ((a, f), cell) => (a, fun a => do cell.set (some (← f a))),
     return (← cells.mapM (·.get)).mapM id⟩
 
+/-- One job, whose result the batch reads. -/
+def Batch.one {α : Type} (j : Job α) : IO (Batch α) := do
+  let cell ← IO.mkRef (none : Option α)
+  return ⟨#[(j.1, fun a => do cell.set (some (← j.2 a)))], cell.get⟩
+
+/-- One batch per item of `xs`, made with the item's place from `start`: their results make a list in the items'
+order, each read as the item it was made for (`g y = k x`), so the list is the items' by type. -/
+def Batch.each {α β γ ε : Type} (g : β → γ) (k : α → γ)
+    (f : Nat → (x : α) → IO (Batch (Except ε {y : β // g y = k x}))) :
+    (xs : List α) → (start : Nat := 0) → IO (Batch (Except ε {ys : List β // ys.map g = xs.map k}))
+  | [], _ => pure (pure (.ok ⟨[], rfl⟩))
+  | x :: xs, i => do
+    let b ← f i x
+    let bs ← Batch.each g k f xs (i + 1)
+    return (fun e es => do
+      let ⟨y, hy⟩ ← e
+      let ⟨ys, hys⟩ ← es
+      pure ⟨y :: ys, by simp [hy, hys]⟩) <$> b <*> bs
+
 /-- Runs the jobs `first`, then the batch's jobs, on `jobs` workers, and gives what the batch's jobs came to. None where
 a question ran past the solver's safety net: then every job stopped, and the internal line that says so is printed. -/
 def runAll {α : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (first : Array (Job Unit)) (b : Batch α) :
