@@ -237,16 +237,15 @@ structure RoundStarts (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   owns : List (OwnSlot L e)
   ownsCount : Term .int
 
-def roundStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
+def roundStarts (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (nid q : Term .int) →
-    Except EncodeGap (RoundStarts L shs)
-  | [], .nil, .nil, _, _ => pure ⟨[], .int 0, [], .int 0⟩
-  | m :: ms, .cons me mes, .cons st sts, nid, q => do
-    let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
-    let SO := startParts L senv me js (fun _ => nid) (fun _ => q) st
-    let rest ← roundStarts shs ds senv ms mes sts (Term.share (.add nid (reqCount L me st)))
+    RoundStarts L shs
+  | [], .nil, .nil, _, _ => ⟨[], .int 0, [], .int 0⟩
+  | m :: ms, .cons me mes, .cons st sts, nid, q =>
+    let SO := startParts L senv me (shapeIdxs shs os ⟨[m.key], .machine m.name m.key⟩) (fun _ => nid) (fun _ => q) st
+    let rest := roundStarts shs os senv ms mes sts (Term.share (.add nid (reqCount L me st)))
       (Term.share (.add q (ownCount L me st)))
-    pure ⟨SO.1 ++ rest.news, .add (reqCount L me st) rest.newsCount, SO.2 ++ rest.owns,
+    ⟨SO.1 ++ rest.news, .add (reqCount L me st) rest.newsCount, SO.2 ++ rest.owns,
       .add (ownCount L me st) rest.ownsCount⟩
 
 end
@@ -255,27 +254,29 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape v.event)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (senv : StepEnv L shs) :
+    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (os : Owners L v.event ds)
+    (senv : StepEnv L shs) :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) →
     (effss : PerMachine (fun _ => List (Requester × EffectV v.event)) ms) → StartsRel M L true ms sts effss →
     (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {nid q : Term .int} → {n0 q0 : Nat} → nid.denote M = .int n0 → q.denote M = .int q0 →
     {news : List (PendingSlot L shs)} → {cnt : Term .int} → {owns : List (OwnSlot L v.event)} → {ocnt : Term .int} →
-    roundStarts L shs ds senv ms mes sts nid q = .ok ⟨news, cnt, owns, ocnt⟩ →
+    roundStarts L shs os senv ms mes sts nid q = ⟨news, cnt, owns, ocnt⟩ →
     cnt.denote M = .int (Step.reqsOf effss.toList.flatten).length ∧
       NewsRel M L shs ds news (Step.reqsOf effss.toList.flatten) n0 ∧
       ocnt.denote M = .int (Step.queuedOf effss.toList.flatten).length ∧
       OwnRel M L owns (Step.queuedOf effss.toList.flatten) q0
   | [], .nil, .nil, .nil, _, _, _, _, _, _, _, _, _, news, cnt, owns, ocnt, henc => by
-    simp only [roundStarts, pure, Except.pure, Except.ok.injEq, RoundStarts.mk.injEq] at henc
+    simp only [roundStarts, RoundStarts.mk.injEq] at henc
     obtain ⟨rfl, rfl, rfl, rfl⟩ := henc
     exact ⟨rfl, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩, rfl, ownRel_nil _⟩
   | m :: ms, .cons me mes, .cons st sts, .cons effs effss, ⟨hst, hrest⟩, hreach, hshaped, nid, q, n0, q0, hn, hq, news,
     cnt, owns, ocnt, henc => by
-    obtain ⟨js, h2, henc⟩ := bind_ok.1 henc
-    obtain ⟨⟨rest, k, orest, ko⟩, h3, henc⟩ := bind_ok.1 henc
-    cases pure_ok.1 henc
+    simp only [roundStarts] at henc
+    generalize h3 : roundStarts L shs os senv ms mes sts _ _ = R at henc
+    obtain ⟨rest, k, orest, ko⟩ := R
+    cases henc
     obtain ⟨α, κ, F, E, items, svX, hX, hh, hEp, -, hone, rfl⟩ := hst
     have hsent : ∀ a ∈ E, ∀ x ∈ F a, x.Reach P ∧ ShapedFrom shs ds (.machine m.name ⟨m.key, κ a⟩) x := by
       intro a ha x hx
@@ -283,7 +284,7 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
         List.mem_flatMap.2 ⟨a, hEp.mem_iff.1 ha, List.mem_map.2 ⟨x, hx, rfl⟩⟩
       exact ⟨hreach _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem),
         hshaped _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem)⟩
-    obtain ⟨hnews, hown⟩ := slots_parts hP hshs senv m h2 me κ F (fun _ => nid) (fun _ => q) (fun _ => n0) (fun _ => q0)
+    obtain ⟨hnews, hown⟩ := slots_parts hP hshs senv m rfl me κ F (fun _ => nid) (fun _ => q) (fun _ => n0) (fun _ => q0)
       st svX E hX hh hsent fun _ _ _ _ _ => ⟨hn, hq⟩
     have hone' := hone rfl
     have hpR : (E.flatMap fun a => (Step.reqsOf (sentList m κ F a)).zipIdx n0).Perm
@@ -313,7 +314,7 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
     have hq' : (Term.share (.add q (ownCount L me st))).denote M =
         .int ((q0 + (Step.queuedOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
       simp only [Term.denote_share, Term.denote, hq, hsumO, Val.toInt]; push_cast; rfl
-    obtain ⟨hk, hnews2, hko, hown2⟩ := roundStarts_rel hP hshs senv ms mes sts effss hrest
+    obtain ⟨hk, hnews2, hko, hown2⟩ := roundStarts_rel hP hshs os senv ms mes sts effss hrest
       (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h])) hn' hq' h3
     have hfl : ∀ effs effs' : List (Requester × EffectV v.event),
         Step.reqsOf (effs ++ effs') = Step.reqsOf effs ++ Step.reqsOf effs' ∧
@@ -369,8 +370,8 @@ def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
   let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.records
   let lates := lateAll L v.machines senv.machines tmss time
   let (os, cf) ← encodeFires L v.machines senv.machines tmss tm S.records time
-  let ⟨news, n, owns, no⟩ ← roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId
-    (.int 0)
+  let ⟨news, n, owns, no⟩ := roundStarts L shs senv.owners senv.toStepEnv v.machines senv.machines (os.map (·.starts))
+    S.nextId (.int 0)
   let found := foundT v.machines os tm
   let ⟨fo, cfin⟩ ← encodeFinish L P live v shs senv fin.apply fin.invariants time S.fresh S.pending
     ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
@@ -530,8 +531,8 @@ theorem clock_parts {P : List AnySite} (chk : Checked P v)
     {os : PerMachine (FireOut L) v.machines} {cf : Term .bool}
     (h1 : encodeFires L v.machines senv.machines tmss tm S.records st = .ok (os, cf))
     {news : List (PendingSlot L shs)} {n : Term .int} {owns : List (OwnSlot L v.event)} {no : Term .int}
-    (h2 : roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId (.int 0) =
-      .ok ⟨news, n, owns, no⟩)
+    (h2 : roundStarts L shs senv.owners senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId (.int 0) =
+      ⟨news, n, owns, no⟩)
     (hct : Holds M ct) (hcf : Holds M cf) :
     ∃ fb, (foundT v.machines os tm).denote M = .bool fb ∧
       match Step.fire { s with now := time } t with
@@ -560,7 +561,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P v)
       rw [hfire, hsel]; rfl
     have hinv0 : Step.PendingInv P ({ s with now := time } : State v) := hinv.congr rfl
     obtain ⟨hinv', hreach, hfrom⟩ := Step.fire_inv chk.machines _ hinv0 t hf
-    obtain ⟨hcnt, hnews, hcntO, hown⟩ := roundStarts_rel chk.sites hshs senv.toStepEnv v.machines senv.machines _ effss
+    obtain ⟨hcnt, hnews, hcntO, hown⟩ := roundStarts_rel chk.sites hshs senv.owners senv.toStepEnv v.machines senv.machines _ effss
       hst' (fun x hx => hreach x (hfl ▸ hx)) (fun x hx => hshp x (hfrom x (hfl ▸ hx))) hR.nextId (q0 := 0) rfl h2
     rw [hfl] at hcnt hnews hcntO hown
     have hnid : (Term.share (.add S.nextId n)).denote M =
@@ -610,7 +611,10 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
   let lates := lateAll L v.machines senv.machines tmss st
   obtain ⟨⟨os, cf⟩, h1, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨news, n, owns, no⟩, h2, henc⟩ := bind_ok.1 henc
+  dsimp only at henc
+  generalize h2 : roundStarts L shs senv.owners senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId
+    (.int 0) = R at henc
+  obtain ⟨news, n, owns, no⟩ := R
   obtain ⟨⟨fo, cfin⟩, h3, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2

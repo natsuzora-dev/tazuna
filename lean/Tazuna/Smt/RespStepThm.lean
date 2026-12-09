@@ -960,7 +960,7 @@ theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV 
   refine sound_bind (Fun.code_ofService c hv _ hreach.deadline hroot.2.2) fun ⟨fd, _⟩ hd => ?_
   refine sound_bind (sound_lacksData hev fun hh _ _ => atomsT_isSome (W := .wf) _ hh hee (fun _ => hep) _) fun _ _ => ?_
   refine sound_bind (sound_sort? hev) fun _ _ => ?_
-  refine sound_bind (kindTimelyT_sound (fun m hm => (h.machines m hm).1) senv.machines _ inp) fun _ _ => ?_
+  refine sound_bind (kindTimelyT_sound h.machines senv.machines _ inp) fun _ _ => ?_
   refine sound_bind (p := fun _ => True) ?_ fun _ _ => ?_
   · unfold respGoalT
     split
@@ -972,7 +972,7 @@ theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV 
       refine sound_bind (deadlineT_sound hd hrec hev hopt _ _) fun _ _ => ?_
       refine sound_bind (kindHitsT_sound (pred2T_sound hq hev _) _) fun _ _ => ?_
       exact sound_bind (deadlineT_sound hd hrec hev hopt _ _) fun _ _ => trivial
-  · exact sound_bind (instFitsT_sound _ (fun m hm => (h.machines m hm).1) _) fun _ _ => trivial
+  · exact sound_bind (instFitsT_sound _ h.machines _) fun _ _ => trivial
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}

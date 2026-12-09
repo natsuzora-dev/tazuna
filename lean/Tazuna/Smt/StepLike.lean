@@ -222,39 +222,39 @@ theorem fwd_encodeMachines (hr : r.termCoded = true) (he : e.termCoded = true) :
     exact fwd_bind (fwd_encodeMachine hr he m me x x' hrec now now' hev) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind (fwd_encodeMachines hr he ms mes xs xs' hrec now now' hev) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
-theorem fwd_encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
+theorem fwd_encodeStarts (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts sts' : PerMachine (fun m => List (StartSlot L m)) ms) → (n n' q q' : Term .int) →
-    Fwd (fun _ _ => True) (encodeStarts L shs ds senv ms mes sts n q) (encodeStarts L shs ds senv ms mes sts' n' q')
+    Fwd (fun _ _ => True) (encodeStarts L shs os senv ms mes sts n q) (encodeStarts L shs os senv ms mes sts' n' q')
   | [], .nil, .nil, .nil, _, _, _, _ => fwd_ok trivial
   | m :: ms, .cons me mes, .cons st sts, .cons st' sts', n, n', q, q' => by
     simp only [encodeStarts]
-    exact fwd_bind_same fun _ => fwd_bind_same fun _ =>
-      fwd_bind (fwd_encodeStarts shs ds senv ms mes sts sts' _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => fwd_ok trivial
+    exact fwd_bind_same fun _ =>
+      fwd_bind (fwd_encodeStarts shs os senv ms mes sts sts' _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => fwd_ok trivial
 
-theorem fwd_reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs)
+theorem fwd_reactionSlots (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs)
     (nl dt dU : Nat) (cx cx' : Code L (Ty.reactionContext r)) {evc evc' : Code L e} (hev : Like e evc evc') :
     (xs : List (ReactionV r e)) → (n n' q q' : Term .int) →
-    Fwd (fun _ _ => True) (reactionSlots L shs ds senv nl dt dU cx evc xs n q)
-      (reactionSlots L shs ds senv nl dt dU cx' evc' xs n' q')
+    Fwd (fun _ _ => True) (reactionSlots L shs os senv nl dt dU cx evc xs n q)
+      (reactionSlots L shs os senv nl dt dU cx' evc' xs n' q')
   | [], _, _, _, _ => fwd_ok trivial
   | x :: xs, n, n', q, q' => by
     simp only [reactionSlots]
     refine fwd_bind_eq fun ⟨_, _⟩ h => fwd_bind (closure_self _ h _ _ ⟨trivial, hev, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-    exact fwd_bind_same fun _ => fwd_bind (fwd_reactionSlots shs ds senv nl dt dU cx cx' hev xs _ _ _ _)
+    exact fwd_bind (fwd_reactionSlots shs os senv nl dt dU cx cx' hev xs _ _ _ _)
       fun ⟨_, _, _, _, _⟩ ⟨_, _, _, _, _⟩ _ => fwd_ok trivial
 
-theorem fwd_encodeReactions (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs)
+theorem fwd_encodeReactions (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs)
     (he : e.termCoded = true) (xs : List (ReactionV r e)) (records records' : Term (L.sort r)) (now now' : Term .int)
     {ev ev' : Term (L.sort e)} (hev : TermLike ev ev') (n n' q q' : Term .int) :
-    Fwd (fun _ _ => True) (encodeReactions L shs ds senv he xs records now ev n q)
-      (encodeReactions L shs ds senv he xs records' now' ev' n' q') := by
+    Fwd (fun _ _ => True) (encodeReactions L shs os senv he xs records now ev n q)
+      (encodeReactions L shs os senv he xs records' now' ev' n' q') := by
   cases xs with
   | nil => exact fwd_ok trivial
   | cons x xs =>
     simp only [encodeReactions, reactionContextT]
     exact fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind_same fun ⟨_, _⟩ =>
-      fwd_reactionSlots shs ds senv _ _ _ _ _ (like_ofSorted hev) (x :: xs) _ _ _ _
+      fwd_reactionSlots shs os senv _ _ _ _ _ (like_ofSorted hev) (x :: xs) _ _ _ _
 
 end
 
@@ -582,16 +582,6 @@ theorem fwd_encodeFires : (ms : List (MachineV r e)) → (mes : PerMachine (Mach
       fwd_bind (fwd_encodeFires ms mes tmss tmss' hs _ records records' now now') fun ⟨_, _⟩ ⟨_, _⟩ _ =>
         fwd_ok trivial
 
-theorem fwd_roundStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
-    (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) →
-    (sts sts' : PerMachine (fun m => List (StartSlot L m)) ms) → (nid nid' q q' : Term .int) →
-    Fwd (fun _ _ => True) (roundStarts L shs ds senv ms mes sts nid q) (roundStarts L shs ds senv ms mes sts' nid' q')
-  | [], .nil, .nil, .nil, _, _, _, _ => fwd_ok trivial
-  | m :: ms, .cons me mes, .cons st sts, .cons st' sts', nid, nid', q, q' => by
-    simp only [roundStarts]
-    exact fwd_bind_same fun _ => fwd_bind (fwd_roundStarts shs ds senv ms mes sts sts' _ _ _ _) fun _ _ _ =>
-      fwd_ok trivial
-
 end
 
 section
@@ -606,7 +596,6 @@ theorem fwd_encodeClock (P : List AnySite) (live : Option (List SiteId)) (shs : 
   unfold encodeClock
   refine fwd_bind (fwd_timersAll _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ hl => ?_
   refine fwd_bind (fwd_encodeFires _ _ _ _ hl _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-  refine fwd_bind (fwd_roundStarts _ _ _ _ _ _ _ _ _ _ _) fun ⟨_, _, _, _⟩ ⟨_, _, _, _⟩ _ => ?_
   exact fwd_bind (fwd_encodeFinish (o := ⟨S.records, _, _, _, _, _, _⟩) (o' := ⟨S'.records, _, _, _, _, _, _⟩)
     P live shs senv hfin.1 hfin.2 _ _ _ _ _ _ hS) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 

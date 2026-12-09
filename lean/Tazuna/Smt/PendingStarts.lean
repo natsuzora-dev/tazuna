@@ -85,18 +85,18 @@ def ownCount {m : MachineV r e} (me : MachineEnv L m)
     (st : List (StartSlot L m)) : Term .int :=
   if (L.ownsOf e).isEmpty then .int 0 else sumT (st.map fun s => Term.share (sizeT (startSplit L me s).2))
 
-def encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
+def encodeStarts (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (n q : Term .int) →
     Except EncodeGap (List (PendingSlot L shs) × Term .int × List (OwnSlot L e) × Term .int)
   | [], .nil, .nil, n, q => pure ([], n, [], q)
   | m :: ms, .cons me mes, .cons st sts, n, q => do
-    let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
+    let js := shapeIdxs shs os ⟨[m.key], .machine m.name m.key⟩
     let ord ← need (lacks m.key) (ordOf? L m.key)
     let cR := st.map fun s => (s, Term.share (sizeT (startSplit L me s).1))
     let cO := st.map fun s => (s, Term.share (sizeT (startSplit L me s).2))
     let SO := startParts L senv me js (rankBase ord n cR) (rankBase ord q cO) st
     let q' := if (L.ownsOf e).isEmpty then q else Term.add q (ownCount L me st)
-    let (rest, n', orest, q'') ← encodeStarts shs ds senv ms mes sts (.add n (reqCount L me st)) q'
+    let (rest, n', orest, q'') ← encodeStarts shs os senv ms mes sts (.add n (reqCount L me st)) q'
     pure (SO.1 ++ rest, n', SO.2 ++ orest, q'')
 
 def encodePending (shs : List (PendingShape e)) (pending : Term (L.sort (pendingTable shs))) (news : List (PendingSlot L shs)) :
@@ -158,7 +158,7 @@ theorem newsRel_append {shs : List (PendingShape e)} {ds : List (String × Exter
 
 theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : RequesterShape ks) (snd : Requester)
     {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
-    {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
+    {os : Owners L e ds} {js : List (Option Nat)} (hjs : shapeIdxs shs os ⟨ks, sd⟩ = js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (dflt : Term (L.sort (pendingEntry shs))) (keyT : List (Σ s, Term s)) :
     (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) → (effs : List (EffectV e)) →
@@ -280,7 +280,7 @@ theorem split_view {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE
 
 theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : RequesterShape ks) (snd : Requester)
     {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
-    {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
+    {os : Owners L e ds} {js : List (Option Nat)} (hjs : shapeIdxs shs os ⟨ks, sd⟩ = js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (dflt : Term (L.sort (pendingEntry shs))) (keyT : List (Σ s, Term s))
     {LS : List (Slot [L.sort (.dsl .effect [e])])} {sv : List (Bool × List Val)} {effs : List (EffectV e)}
@@ -388,8 +388,8 @@ theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev 
 
 section
 variable {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P)
-  {ds : List (String × ExternalDeclaredV)} (senv : StepEnv L shs) (m : MachineV r e) {js : List (Option Nat)}
-  (hjs : shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e) = .ok js) (me : MachineEnv L m)
+  {ds : List (String × ExternalDeclaredV)} (senv : StepEnv L shs) (m : MachineV r e) {os : Owners L e ds} {js : List (Option Nat)}
+  (hjs : shapeIdxs shs os ⟨[m.key], .machine m.name m.key⟩ = js) (me : MachineEnv L m)
   {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e))
 include hP hshs hjs
 
@@ -491,14 +491,14 @@ theorem length_flatMap' {α β : Type} (H : α → List β) (l : List α) : (l.f
   | cons a l ih => simp [List.flatMap_cons, ih]
 
 theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
+    (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds)
     (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) → (sts : PerMachine (fun m => List (StartSlot L m)) ms) →
     (effss : PerMachine (fun _ => List (Requester × EffectV e)) ms) → StartsRel M L false ms sts effss →
     (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {n q : Term .int} → {n0 q0 : Nat} → n.denote M = .int n0 → q.denote M = .int q0 →
     {news : List (PendingSlot L shs)} → {n' : Term .int} → {owns : List (OwnSlot L e)} → {q' : Term .int} →
-    encodeStarts L shs ds senv ms mes sts n q = .ok (news, n', owns, q') →
+    encodeStarts L shs os senv ms mes sts n q = .ok (news, n', owns, q') →
     n'.denote M = .int ((n0 + (Step.reqsOf effss.toList.flatten).length : Nat) : Int) ∧
       NewsRel M L shs ds news (Step.reqsOf effss.toList.flatten) n0 ∧
       q'.denote M = .int ((q0 + (Step.queuedOf effss.toList.flatten).length : Nat) : Int) ∧
@@ -510,7 +510,6 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
       by simpa using hq, ownRel_nil q0⟩
   | m :: ms, .cons me mes, .cons st sts, .cons effs effss, ⟨hst, hrest⟩, hreach, hshaped, n, q, n0, q0, hn, hq, news, n',
     owns, q', henc => by
-    obtain ⟨js, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨ord, hord, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, n'', orest, q''⟩, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -544,7 +543,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
       have s2 := rank_sum m κ F (fun a => (Q a).length) cO hord hk' st svX E hX hh hcO
       simp only [rankBase, List.map_map, Function.comp_def, Term.denote_share, Term.denote, hn, hq, s1, s2, Val.toInt]
       push_cast; exact ⟨rfl, rfl⟩
-    obtain ⟨hnews, hown⟩ := slots_parts hP hshs senv m h2 me κ F _ _ _ _ st svX E hX hh hsent hbase
+    obtain ⟨hnews, hown⟩ := slots_parts hP hshs senv m rfl me κ F _ _ _ _ st svX E hX hh hsent hbase
     have hN := newsAt_perm hnews (ranked_perm m κ hEp hks H n0)
     have hO := ownAt_perm hown (ranked_perm m κ hEp hks Q q0)
     rw [← reqsOf_flatMap] at hN
@@ -571,7 +570,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
         rw [h0]; simpa using hq
       · simp only [Term.denote, hq, hsumO, Val.toInt]; push_cast; rfl
     obtain ⟨hn2, hnews2, hq2, ho2⟩ :=
-      starts_rel hP hshs senv ms mes sts effss hrest (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h]))
+      starts_rel hP hshs os senv ms mes sts effss hrest (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h]))
         hn' hq1 h4
     have hfl : ∀ effs effs' : List (Requester × EffectV e),
         Step.reqsOf (effs ++ effs') = Step.reqsOf effs ++ Step.reqsOf effs' ∧

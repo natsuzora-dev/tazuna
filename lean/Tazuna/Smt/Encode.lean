@@ -596,6 +596,24 @@ theorem pure_ok {ε α : Type} {a b : α} : (pure a : Except ε α) = .ok b ↔ 
 theorem need_ok {α : Type} {w : EncodeGap} {o : Option α} {a : α} : need w o = .ok a ↔ o = some a := by
   cases o <;> simp [need]
 
+/-- `f`'s value at every element of `xs`, with its proof, or the gap `g` names at the first element without one. -/
+def needAll {α : Type} {β : α → Type} (g : α → EncodeGap) (f : (x : α) → Option (β x)) (xs : List α) :
+    Except EncodeGap (∀ x ∈ xs, {b : β x // f x = some b}) :=
+  match h : xs.find? fun x => (f x).isNone with
+  | some x => .error (g x)
+  | none => .ok fun x hx =>
+    ⟨(f x).get (Option.isSome_iff_ne_none.2 (by simpa using List.find?_eq_none.1 h x hx)), (Option.some_get _).symm⟩
+
+theorem needAll_of {α : Type} {β : α → Type} {g : α → EncodeGap} {f : (x : α) → Option (β x)} {xs : List α}
+    (h : ∀ x ∈ xs, (f x).isSome = true) : ∃ r, needAll g f xs = .ok r := by
+  unfold needAll
+  split
+  · rename_i x hx
+    have hs := h x (List.mem_of_find?_eq_some hx)
+    have := List.find?_some hx
+    simp_all
+  · exact ⟨_, rfl⟩
+
 def iteSlots {ss : List SmtSort} (f : Term .bool) (T S : List (Slot ss)) : List (Slot ss) :=
   List.zipWith (fun a b => (.ite f a.1 b.1, SlotItems.ite f a.2 b.2)) T S
 

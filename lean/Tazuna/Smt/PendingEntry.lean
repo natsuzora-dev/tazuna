@@ -221,11 +221,25 @@ theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape e)) → (k j : 
     rw [show k + (j + 1) = k + 1 + j by omega]
     exact this
 
-def shapeIdxs (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (snd : (ks : List Ty) × RequesterShape ks)
-    (keys : List EffectKey) : Except EncodeGap (List (Option Nat)) :=
-  keys.mapM fun key => do
-    let x ← need (.layout (.effectKind key.name)) (key.owner ds)
-    pure (shs.findIdx? (·.fits snd key x))
+variable (L) in
+/-- The owner among `ds` of each request key the layout codes for events `e`. -/
+abbrev Owners (e : Ty) (ds : List (String × ExternalDeclaredV)) : Type :=
+  ∀ key ∈ L.effectsOf e, {x : String // key.owner ds = some x}
+
+variable (L) in
+def Owners.of (e : Ty) (ds : List (String × ExternalDeclaredV)) : Except EncodeGap (Owners L e ds) :=
+  needAll (fun key => .layout (.effectKind key.name)) (fun key => key.owner ds) (L.effectsOf e)
+
+def shapeIdxs (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds)
+    (snd : (ks : List Ty) × RequesterShape ks) : List (Option Nat) :=
+  (L.effectsOf e).attach.map fun ⟨key, hk⟩ => shs.findIdx? (·.fits snd key (os key hk).1)
+
+theorem shapeIdxs_getElem? {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds)
+    (snd : (ks : List Ty) × RequesterShape ks) {i : Nat} {key : EffectKey} (hki : (L.effectsOf e)[i]? = some key) :
+    ∃ hk, (shapeIdxs shs os snd)[i]? = some (shs.findIdx? (·.fits snd key (os key hk).1)) := by
+  obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.1 hki
+  refine ⟨List.getElem_mem hi, ?_⟩
+  simp only [shapeIdxs, List.getElem?_map, List.getElem?_attach, hki, Option.pmap_some, Option.map_some]
 
 variable (L) in
 def entryAt (dE dP dk : Nat) (keyT : List (Σ s, Term s)) (eff : Term (.dt dE)) (key : EffectKey) (i j : Nat) :
@@ -329,7 +343,7 @@ theorem shapesHold_shapes {v : ServiceV} {P : List AnySite} (hP : SitesUnique P)
 
 theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {ks : List Ty} (sd : RequesterShape ks)
     {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
-    {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
+    {os : Owners L e ds} {js : List (Option Nat)} (hjs : shapeIdxs shs os ⟨ks, sd⟩ = js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP))
     (kv : (Ty.tuple ks).den0) {keyT : List (Σ s, Term s)}
@@ -345,15 +359,15 @@ theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {
   | request req =>
     obtain ⟨d, n, hd, i, key, vals, hki, hz, hh⟩ := heff
     obtain rfl : dE = d := find_det hE hd
-    obtain ⟨jo, hj, hbody⟩ := forall2_getElem? (mapM_ok _ _ _ hjs) hki
-    obtain ⟨x, hx, hbody⟩ := bind_ok.1 hbody
-    have hown : req.ownerIn ds = some x := (owner_eq hh ds).trans (need_ok.1 hx)
-    obtain ⟨j, hfind⟩ := Option.isSome_iff_exists.1 (fits_of_atShapes (hat req x rfl hown 0) hh)
-    obtain rfl : jo = some j := (pure_ok.1 hbody).symm.trans hfind
+    obtain ⟨hk, hj⟩ := shapeIdxs_getElem? (shs := shs) os ⟨ks, sd⟩ hki
+    rw [hjs] at hj
+    have hown : req.ownerIn ds = some (os key hk).1 := (owner_eq hh ds).trans (os key hk).2
+    obtain ⟨j, hfind⟩ := Option.isSome_iff_exists.1 (fits_of_atShapes (hat req _ rfl hown 0) hh)
+    rw [hfind] at hj
     obtain ⟨hlt, hfit, -⟩ := List.findIdx?_eq_some_iff_getElem.1 hfind
     have hsh : shs[j]? = some shs[j] := List.getElem?_eq_getElem hlt
     obtain ⟨fx, hrel, hpend⟩ := fits_pending hP (hshs _ (List.getElem_mem hlt)) hfit hr hh kv hK id
-    refine ⟨req, x, rfl, hown, pendingInj shs j hsh fx, ?_, ?_⟩
+    refine ⟨req, _, rfl, hown, pendingInj shs j hsh fx, ?_, ?_⟩
     · obtain ⟨-, -, -, -, -, -, vi, ve, va, rfl, -⟩ := hh
       rw [entryT_den dE dP dk dflt keyT effT (vals := [vi, ve, va]) _ 0 i (by rw [hz, Nat.zero_add]) key j
         (List.getElem?_zip_eq_some.2 ⟨hki, hj⟩)]

@@ -387,9 +387,9 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) 
   have hfin := serviceCode_sound h
   rw [encodeStep_service ht] at hfin
   refine sound_bind (wfIn_sound inp ha.dataTys) fun iwf _ => ?_
-  refine sound_bind (shapesT_sound h.sorted v.machines (fun m hm => (h.machines m hm).1) _ _) fun _ _ => ?_
+  refine sound_bind (shapesT_sound h.sorted v.machines h.machines _ _) fun _ _ => ?_
   refine sound_bind (encodeInvariants_sound hfin.2 (avail_of_got h.records) _) fun ⟨rules, ci⟩ _ => ?_
-  refine sound_bind (encodeInstChecks_sound v.machines (fun m hm => (h.machines m hm).1) senv.machines _ _ _)
+  refine sound_bind (encodeInstChecks_sound v.machines h.machines senv.machines _ _ _)
     fun ⟨checks, ck⟩ _ => ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_sort? (by
     rcases List.mem_append.1 hty with hty | hty
