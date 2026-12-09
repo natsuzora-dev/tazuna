@@ -144,20 +144,21 @@ theorem evs_quiet {P : List AnySite} {i : Nat} {inp : SymInput L v shs n} {ns : 
 variable {P : List AnySite}
 
 theorem liveJ_site {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a) :
-    ∀ o ∈ a.own, ∀ l, inp.live P = some l → o.site ∈ l := by
+    ∀ o ∈ a.own, ∀ l, inp.live P = some l → o.1.site ∈ l := by
   intro o ho l hl
   unfold SymInput.live at hl
   split at hl
   · rename_i i hi
     obtain ⟨ns, hns, rfl⟩ := Option.map_eq_some_iff.1 hl
     have hr := (ha i ns hi hns).2 o ho
+    obtain ⟨o, _⟩ := o
     cases o with
     | command _ _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
     | query _ _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
   · cases hl
 
 theorem liveJ_run [Runnable v] (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a)
-    (o : OwnEffectV v.event) (ho : o ∈ a.own) {a' : Step.Acc v} (h : Step.runOwn a o = .ok a') : inp.LiveJ P a' := by
+    (o : OwnSend v) (ho : o ∈ a.own) {a' : Step.Acc v} (h : Step.runOwn a o = .ok a') : inp.LiveJ P a' := by
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
   exact Step.liveOk_runOwn (eventDecl_some hi).1 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)

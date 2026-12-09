@@ -109,10 +109,10 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L v shs) {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
+    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → (a : Step.Acc v) → Step.PendingInv P a.state →
-    Step.QueueOk P a → J a → OwnRel M L S a.own 0 → now.denote M = .int a.state.now → t.fault.denote M = .bool false →
+    Step.QueueOk P a → J a → OwnRel M L S (a.own.map (·.1)) 0 → now.denote M = .int a.state.now → t.fault.denote M = .bool false →
     RelV L v.records (Ty.up _ v.records_data a.state.records) (t.done.records.denote M) →
     MachinesRel M L v.machines t.done.tables a.state.machines →
     t.fresh.denote M = .int (Int.ofNat a.state.fresh) → t.done.nextId.denote M = .int (Int.ofNat a.state.nextId) →
@@ -129,6 +129,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     obtain ⟨rfl, rfl⟩ := henc
     refine ⟨iff_of_true holds_tt trivial, fun _ => ?_⟩
     have hk := queueAt_rel dflt hS (k := k) k (by simp)
+    simp only [List.length_map, List.getElem_map] at hk
     refine ⟨?_, ?_⟩
     · by_cases hlt : k < a.own.length <;>
         simp [SettleOut.faultT, SettleOut.fault?, Term.denote, htf, hk.1, toBool_bool, hlt]
@@ -152,6 +153,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     have hcx1 := hcx (Nat.succ_ne_zero f)
     have hcx2 : f ≠ 0 → _ := fun _ => hcx1
     have hk := queueAt_rel dflt hS (k := k) k (by simp)
+    simp only [List.length_map, List.getElem_map] at hk
     have hact : (Term.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M =
         .bool (decide (k < a.own.length)) := by
       simp [Term.denote, htf, hk.1, toBool_bool]
@@ -188,7 +190,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
             rw [(settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _
               (Step.runOwn_inv chk.sites chk.reach a hinv _ hrun0)
               (Step.runOwn_queue chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
-              (by rw [hown1]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)
+              (by rw [hown1, List.map_append]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)
               (by simp only [pickTerms]; rw [hpick, hfault, hof]; rfl) r1 r2 r3 r4
               (by rw [r5, hown1, List.length_append]) h2 hcx2).1]
             constructor
@@ -210,9 +212,9 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
         have hpick : ∀ {σ : SmtSort} (x y : Term σ), (Term.share (.ite act x y)).denote M =
             y.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         have hS1 : OwnRel M L (S ++ (gateOwns act
-            o1.terms.done.owns ++ [])) a.own 0 := by
+            o1.terms.done.owns ++ [])) (a.own.map (·.1)) 0 := by
           have := ownRel_append hS (ownRel_append (ownRel_gate_false (L := L) (e := v.event) hact'
-            (S := o1.terms.done.owns) (0 + a.own.length)) (ownRel_nil _))
+            (S := o1.terms.done.owns) (0 + (a.own.map (·.1)).length)) (ownRel_nil _))
           simpa using this
         have e2 := (settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _ hinv hqok hJ hS1
           hnow (by simp only [pickTerms]; rw [hpick]; exact htf)
@@ -264,7 +266,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
           obtain ⟨IHF, IH⟩ := (settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _
             (Step.runOwn_inv chk.sites chk.reach a hinv _ hrun0)
             (Step.runOwn_queue chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
-            (by rw [hown1]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)
+            (by rw [hown1, List.map_append]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)
             (by simp only [pickTerms]; rw [hpick, hfault, hof]; rfl) r1 r2 r3 r4
             (by rw [r5, hown1, List.length_append]) h2 hcx2).2 hc2
           refine ⟨by simpa [SettleOut.faultT] using IHF, ?_⟩
@@ -286,9 +288,9 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
             y.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         rw [settle_fault_skip (t' := rest.terms) (by simp [hact', toBool_bool])]
         have hS1 : OwnRel M L (S ++ (gateOwns act
-            o1.terms.done.owns ++ [])) a.own 0 := by
+            o1.terms.done.owns ++ [])) (a.own.map (·.1)) 0 := by
           have := ownRel_append hS (ownRel_append (ownRel_gate_false (L := L) (e := v.event) hact'
-            (S := o1.terms.done.owns) (0 + a.own.length)) (ownRel_nil _))
+            (S := o1.terms.done.owns) (0 + (a.own.map (·.1)).length)) (ownRel_nil _))
           simpa using this
         have IH := (settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _ hinv hqok hJ hS1
           hnow (by simp only [pickTerms]; rw [hpick]; exact htf)

@@ -89,7 +89,7 @@ variable {v : ServiceV} (T : List TypeDecl)
 structure Acc.Self (P : ValRen) (a : Acc v) : Prop where
   rel : Acc.Rel ⟨P, PartialBijection.refl⟩ a a
   pending : ∀ p ∈ a.state.pending, Pending.Rel ⟨P, PartialBijection.refl⟩ p p
-  own : ∀ x ∈ a.own, OwnEffectV.Rel P x x
+  own : ∀ x ∈ a.own, OwnEffectV.Rel P x.1 x.1
 
 theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {effs : List (Requester × EffectV v.event)}
     (he : ∀ x ∈ effs, Started.Rel P x x) (hok : ∀ x ∈ effs, EffOk v x.2) : Acc.Self P (start a effs hok) := by
@@ -108,8 +108,9 @@ theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {effs : List (Re
     cases hrr with
     | request hrr => exact ⟨rfl, hs, rfl, hrr⟩
   obtain ⟨⟨⟨hrec, hmach, hpend, hnow⟩, hev, hout, hown⟩, hpi, hoi⟩ := ha
-  have hqi : ∀ x ∈ queuedOf effs, OwnEffectV.Rel P x x := fun x hx => by
-    obtain ⟨y, hy, hyx⟩ := List.mem_filterMap.1 hx
+  have hqi : ∀ x ∈ queuedOk effs hok, OwnEffectV.Rel P x.1 x.1 := fun x hx => by
+    have hx' : x.1 ∈ queuedOf effs := queuedOk_val effs hok ▸ List.mem_map_of_mem hx
+    obtain ⟨y, hy, hyx⟩ := List.mem_filterMap.1 hx'
     exact OwnEffectV.rel_iff.2 (EffectV.own?_eq_some hyx ▸ (he y hy).2)
   refine ⟨⟨⟨hrec, hmach, hpend.append (Multi.of_forall2 (forall2_refl_of hnew)), hnow⟩,
     hev, hout.append (Multi.of_forall2 (forall2_refl_of fun o ho => by
@@ -193,7 +194,7 @@ theorem below_fresh {n k : Nat} {a : Acc v} (h : Below Acc.Self n a) :
   obtain ⟨⟨hst, hevs, hout, hown⟩, hp, hoi⟩ := h P hP
   exact ⟨⟨hst, hevs, hout, hown⟩, hp, hoi⟩
 
-theorem Acc.Self.sub_own {P : ValRen} {a : Acc v} (h : Acc.Self P a) {xs : List (OwnEffectV v.event)}
+theorem Acc.Self.sub_own {P : ValRen} {a : Acc v} (h : Acc.Self P a) {xs : List (OwnSend v)}
     (hxs : ∀ x ∈ xs, x ∈ a.own) : Acc.Self P { a with own := xs } := by
   obtain ⟨⟨hst, hevs, hout, -⟩, hp, hoi⟩ := h
   exact ⟨⟨hst, hevs, hout, Multi.of_forall2 (forall2_refl_of fun x hx => hoi x (hxs x hx))⟩, hp,
@@ -308,8 +309,9 @@ theorem runCommand_fresh [Runnable v] {a b : Acc v} {x : CommandV v.records v.ev
       cases h
       exact applyEvents_fresh _ _
 
-theorem runOwn_fresh [Runnable v] {a b : Acc v} {e : OwnEffectV v.event} (h : runOwn a e = .ok b) :
+theorem runOwn_fresh [Runnable v] {a b : Acc v} {e : OwnSend v} (h : runOwn a e = .ok b) :
     b.state.fresh = a.state.fresh + 1 := by
+  obtain ⟨e, _⟩ := e
   replace h := runOwn_cases h
   rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
   · exact runCommand_fresh h
@@ -331,10 +333,11 @@ theorem OwnEffectV.rel_query_inv {P : ValRen} {e : Ty} {n : String} {c i o : Ty}
   cases h; exact ⟨‹_›, ‹_›⟩
 
 theorem runOwn_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
-    (ha : Below Acc.Self (a.state.fresh + 1) a) {e : OwnEffectV v.event}
-    (he : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → OwnEffectV.Rel P e e) :
+    (ha : Below Acc.Self (a.state.fresh + 1) a) {e : OwnSend v}
+    (he : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → OwnEffectV.Rel P e.1 e.1) :
     ∀ b, runOwn a e = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
   intro b h
+  obtain ⟨e, _⟩ := e
   replace h := runOwn_cases h
   rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
   · exact runCommand_self hv ha hmem (fun _ _ => rel0_own)
@@ -344,7 +347,7 @@ theorem runOwn_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
 
 abbrev BelowCounter (a : Acc v) : Prop := Below Acc.Self a.state.fresh a
 
-theorem runOwn_below [Runnable v] (hv : v.Equivariant) {a : Acc v} {eff : OwnEffectV v.event} {rest : List (OwnEffectV v.event)}
+theorem runOwn_below [Runnable v] (hv : v.Equivariant) {a : Acc v} {eff : OwnSend v} {rest : List (OwnSend v)}
     (hown : a.own = eff :: rest) (ha : BelowCounter a) {b : Acc v} (hb : runOwn { a with own := rest } eff = .ok b) :
     BelowCounter b := by
   have hmem : eff ∈ a.own := hown ▸ List.mem_cons_self

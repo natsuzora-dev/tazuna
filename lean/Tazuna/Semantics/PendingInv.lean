@@ -278,7 +278,8 @@ theorem runQuery_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc
   · cases h; exact applyEvents_inv hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ⟨ha.1, ha.2⟩
 
 theorem runOwn_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
-    (eff : OwnEffectV v.event) {a' : Acc v} (h : runOwn a eff = .ok a') : PendingInv P a'.state := by
+    (eff : OwnSend v) {a' : Acc v} (h : runOwn a eff = .ok a') : PendingInv P a'.state := by
+  obtain ⟨eff, _⟩ := eff
   replace h := runOwn_cases h
   rcases h with ⟨x, _, _, _, _, rfl, h⟩ | ⟨x, _, _, _, _, rfl, h⟩
   · exact runCommand_inv hP hv a ha x _ _ _ h
@@ -295,7 +296,7 @@ theorem finish_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (s0 : Stat
     · exact settle_keeps (fun a => PendingInv P a.state)
         (fun a eff rest _ ha b h => runOwn_inv hP hv { a with own := rest } ha eff h) _ a0 ha0 _ ha
 
-def QueueOk (P : List AnySite) (a : Acc v) : Prop := ∀ x ∈ a.own, x.Reach P
+def QueueOk (P : List AnySite) (a : Acc v) : Prop := ∀ x ∈ a.own, x.1.Reach P
 
 theorem start_queue (a : Acc v) (effs : List (Requester × EffectV v.event)) (hok : ∀ x ∈ effs, EffOk v x.2)
     (ha : QueueOk P a) (he : EffectsReach P effs) : QueueOk P (start a effs hok) := by
@@ -323,7 +324,7 @@ theorem applyEvents_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (ev
     exact ih _ (start_inv hP hv _ _ _ hs he hf) (start_queue _ _ _ hq he)
 
 theorem runOwn_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
-    (hq : QueueOk P a) (eff : OwnEffectV v.event) {a' : Acc v} (h : runOwn a eff = .ok a') : QueueOk P a' := by
+    (hq : QueueOk P a) (eff : OwnSend v) {a' : Acc v} (h : runOwn a eff = .ok a') : QueueOk P a' := by
   have hcmd : ∀ (x : CommandV v.records v.event v.caller) caller input onAnswer,
       runCommand a x caller input onAnswer = .ok a' → QueueOk P a' := by
     intro x caller input onAnswer h
@@ -349,6 +350,7 @@ theorem runOwn_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc
     split at h
     · cases h
     · cases h; exact applyEvents_queue hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ⟨ha.1, ha.2⟩ hq
+  obtain ⟨eff, _⟩ := eff
   replace h := runOwn_cases h
   rcases h with ⟨x, _, _, _, _, rfl, h⟩ | ⟨x, _, _, _, _, rfl, h⟩
   · exact hcmd _ _ _ _ h

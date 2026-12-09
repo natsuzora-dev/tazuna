@@ -191,11 +191,6 @@ def inadmissibleTags : List String := Inadmissible.Tag.all.map (·.name)
 
 def notEnabledTags : List String := NotEnabled.Tag.all.map (·.name)
 
-def unacceptedTags : List String :=
-  Unaccepted.Tag.all.flatMap fun
-    | .inadmissible => inadmissibleTags
-    | t => [t.name]
-
 def badStepTags : List String :=
   BadStep.Tag.all.flatMap fun
     | .refused => notEnabledTags
@@ -211,7 +206,7 @@ def traceInvalidTags : List String :=
     | t => [t.name]
 
 def causeTags : List String :=
-  (unacceptedTags ++ notEnabledTags ++ differsTags ++ badStepTags ++ traceInvalidTags ++
+  (inadmissibleTags ++ notEnabledTags ++ differsTags ++ badStepTags ++ traceInvalidTags ++
     Smt.Unknown.Tag.all.map (·.name)).eraseDups
 
 def ExploreKind.scoped : List ExploreKind := [.coverage, .unreached, .notViolated, .pairUnreached, .inconclusive]
@@ -228,7 +223,7 @@ def faultSlots : FaultKind → List Slot
   | .invariant => [req .rules]
   | .ensures => [req .command, req .rules]
   | .cascadeLimit => []
-  | .invalidEffect => [req .request, narrowed .cause unacceptedTags,
+  | .invalidEffect => [req .request, narrowed .cause inadmissibleTags,
     onTag .rules [.cause] [Inadmissible.Tag.rules.name]]
 
 def haltSlots : Halt.Tag → List Slot
@@ -237,7 +232,7 @@ def haltSlots : Halt.Tag → List Slot
   | .refused => [narrowed .cause notEnabledTags]
   | .fault => [req .fault, onTag .command [.fault] [FaultKind.ensures.name],
     onTag .request [.fault] [FaultKind.invalidEffect.name],
-    ⟨.cause, .when [([.fault], [FaultKind.invalidEffect.name])], some unacceptedTags⟩,
+    ⟨.cause, .when [([.fault], [FaultKind.invalidEffect.name])], some inadmissibleTags⟩,
     ⟨.rules, .when [([.fault], [FaultKind.invariant.name, FaultKind.ensures.name]),
       ([.cause], [Inadmissible.Tag.rules.name])], none⟩]
 

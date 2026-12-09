@@ -99,7 +99,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
     (hsi : RelV L (v.commands.get i).input (Ty.up _ ((v.commands.get i).data).input input) (si.denote M))
     {o : CommandOut L v shs (v.commands.get i).rejection} {cond : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
+    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
     (hJ : ∀ events, (v.commands.get i).decide.fn (Step.ctx s s.records (Step.outside caller) input, ()) = .inl (events, ()) →
       J (Step.applyEvents { state := { s with fresh := s.fresh + 1 } } events))

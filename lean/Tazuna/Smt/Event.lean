@@ -82,7 +82,7 @@ theorem event_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (senv : ServiceEnv L v shs)
     {o : FinishOut L v shs} {c : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
+    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
     (hJ : J (Step.applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())]))
     (henc : encodeEvent L P live v shs senv fin w S sv = .ok ⟨o, c⟩)

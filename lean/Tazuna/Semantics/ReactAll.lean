@@ -44,6 +44,10 @@ theorem reactAll_fresh (s : State v) (evs : List v.event.den0) : (reactAll s evs
 theorem reactAll_nextId (s : State v) (evs : List v.event.den0) : (reactAll s evs).1.nextId = s.nextId := by
   rw [reactAll_keeps]
 
+theorem reactAll_ok [Runnable v] : (s : State v) → (evs : List v.event.den0) → ∀ x ∈ (reactAll s evs).2, EffOk v x.2
+  | _, [] => fun _ h => nomatch h
+  | s, ev :: evs => fun x hx => (List.mem_append.1 hx).elim (Runnable.react s ev x) (reactAll_ok _ evs x)
+
 /-- The step in progress after every event's reaction in turn, with the events applied, before their effects start. -/
 def Acc.reacted (a : Acc v) (evs : List v.event.den0) : Acc v :=
   { a with state := (reactAll a.state evs).1, events := a.events ++ evs,
@@ -54,10 +58,10 @@ theorem applyEvents_requests [Runnable v] : (evs : List v.event.den0) → (a : A
     applyEvents a evs = ((a.reacted evs).wrote ps (a.state.nextId + (reqsOf (reactAll a.state evs).2).length)
       (Nat.le_trans (Nat.le_of_eq (reactAll_nextId a.state evs)) (Nat.le_add_right _ _)) (writes_lt hps)
       (fun p hp => (reactAll_nextId a.state evs).symm ▸ writes_ge hps p hp) (writes_nodup hps)).queued
-      (queuedOf (reactAll a.state evs).2)
+      (queuedOk (reactAll a.state evs).2 (reactAll_ok _ _))
   | [], a, [], _ => by
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
-    simp [reactAll, Acc.reacted, Acc.wrote, Acc.queued]
+    simp [reactAll, Acc.reacted, Acc.wrote, Acc.queued, queuedOk]
   | ev :: evs, a, ps, hps => by
     have hps' := hps
     simp only [reactAll, reqsOf, List.filter_append, List.zipIdx_append] at hps'
@@ -66,7 +70,7 @@ theorem applyEvents_requests [Runnable v] : (evs : List v.event.den0) → (a : A
     rw [applyEvents_requests evs _ ps2 (by simp only [Acc.wrote, Acc.queued, Acc.applied, reactAll_with]; exact h2)]
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
     simp only [Acc.applied, Acc.reacted, Acc.wrote, Acc.queued, reactAll_with, reactAll, reactAll_pending, reactAll_now,
-      reactAll_fresh, reqsOf, queuedOf, List.filter_append, List.filterMap_append, List.map_append, List.append_assoc,
+      reactAll_fresh, reqsOf, queuedOk_append, List.filter_append, List.map_append, List.append_assoc,
       List.length_append, List.singleton_append, Acc.mk.injEq, State.mk.injEq]
     simp [Nat.add_assoc]
     rfl

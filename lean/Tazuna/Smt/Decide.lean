@@ -96,7 +96,7 @@ theorem loop_apply [Runnable v] {P : List AnySite} (chk : Checked P v)
         Step.applyEvents a evs = (((a.reacted evs).wrote ps (a.state.nextId + (Step.reqsOf effs).length)
           (Nat.le_trans (Nat.le_of_eq (Step.reactAll_nextId a.state evs)) (Nat.le_add_right _ _))
           (Step.writes_lt hps) (fun p hp => (Step.reactAll_nextId a.state evs).symm ▸ Step.writes_ge hps p hp)
-          (Step.writes_nodup hps)).queued (Step.queuedOf effs)) := by
+          (Step.writes_nodup hps)).queued (Step.queuedOk effs (Step.reactAll_ok _ _))) := by
   obtain ⟨r1, r2, r3, r4, r5, r6⟩ := (events_encode chk hshs hshp happ hca senv S sv hS evs hev
     a.state hnow hrec hms henc).2 hn hq hc
   exact ⟨r1, r2, r3, r4, r5, r6, fun ps hps => Step.applyEvents_requests evs a ps hps⟩
@@ -105,7 +105,7 @@ theorem loop_apply [Runnable v] {P : List AnySite} (chk : Checked P v)
 def AccRel (M : Model) (L : Layout) (shs : List (PendingShape v.event)) (a : Step.Acc v)
     (o : EventsOut L v shs) (fresh : Term .int) (q0 : Nat) (r : Except Fault (Step.Acc v)) : Prop :=
   ∃ (recs : v.records.den0) (ms : Step.Machines v.machines) (fr : Nat) (evs : List v.event.den0)
-    (effs : List (Requester × EffectV v.event)) (os : List (OwnEffectV v.event)),
+    (effs : List (Requester × EffectV v.event)) (os : List (OwnSend v)),
     (∀ ps, (hps : Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) ps) →
       r = .ok { state := { a.state with records := recs, machines := ms, fresh := fr,
                                          pending := a.state.pending ++ ps, nextId := a.state.nextId + ps.length,
@@ -120,9 +120,11 @@ def AccRel (M : Model) (L : Layout) (shs : List (PendingShape v.event)) (a : Ste
     fresh.denote M = .int (fr : Int) ∧
     o.nextId.denote M = .int ((a.state.nextId + effs.length : Nat) : Int) ∧
     NewsRel M L shs v.declared o.news effs a.state.nextId ∧
-    o.queued.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L o.owns os q0 ∧ EventsRel M L o.events evs
+    o.queued.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L o.owns (os.map (·.1)) q0 ∧
+    EventsRel M L o.events evs
 
-def QueueCoded (L : Layout) (a : Step.Acc v) : Prop := ∀ y ∈ a.own, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z
+def QueueCoded (L : Layout) (a : Step.Acc v) : Prop :=
+  ∀ y ∈ a.own, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y.1) z
 
 theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut L v shs} {fresh : Term .int}
     {q0 : Nat} {r : Except Fault (Step.Acc v)} (h : AccRel M L shs a o fresh q0 r) (hown : a.own = []) :
@@ -149,8 +151,9 @@ theorem loop_acc [Runnable v] {P : List AnySite} (chk : Checked P v)
     AccRel M L shs a o fresh q0 (.ok (Step.applyEvents a evs)) := by
   obtain ⟨r1, r2, r3, r4, r5, r6, hr⟩ := loop_apply chk hshs hshp happ hca senv a hnow hS hev hrec hms hn hq henc hc
   refine ⟨_, _, a.state.fresh, evs, Step.reqsOf (Step.reactAll a.state evs).2,
-    Step.queuedOf (Step.reactAll a.state evs).2, fun ps hps => ?_, r1, r2, hfresh, r3, r4, r5, r6,
-    ⟨sv, by rw [encodeEvents_events S henc]; exact hS, hev⟩⟩
+    Step.queuedOk (Step.reactAll a.state evs).2 (Step.reactAll_ok _ _), fun ps hps => ?_, r1, r2, hfresh, r3, r4,
+    by rw [← Step.queuedOk_val _ (Step.reactAll_ok _ _), List.length_map] at r5; exact r5,
+    by rw [Step.queuedOk_val]; exact r6, ⟨sv, by rw [encodeEvents_events S henc]; exact hS, hev⟩⟩
   rw [hr ps hps]
   have hl := forall2_zipIdx_length _ _ hps
   simp only [Step.Acc.wrote, Step.Acc.queued, Step.Acc.reacted, hl, Step.reactAll_pending, Step.reactAll_now, Step.reactAll_fresh]
@@ -176,7 +179,8 @@ theorem AccRel.ends {shs : List (PendingShape v.event)} {a a' : Step.Acc v} {o :
     RelV L v.records (Ty.up _ v.records_data a'.state.records) (o.records.denote M) ∧
       MachinesRel M L v.machines o.tables a'.state.machines ∧ f.denote M = .int (Int.ofNat a'.state.fresh) ∧
       o.nextId.denote M = .int (Int.ofNat a'.state.nextId) ∧ a'.state.now = a.state.now ∧
-      ∃ os, a'.own = a.own ++ os ∧ o.queued.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L o.owns os q0 := by
+      ∃ os : List (OwnSend v), a'.own = a.own ++ os ∧ o.queued.denote M = .int ((q0 + os.length : Nat) : Int) ∧
+        OwnRel M L o.owns (os.map (·.1)) q0 := by
   obtain ⟨recs, ms, fr, evs, effs, os, hr, r1, r2, r3, r4, r5, r6, r7, -⟩ := h
   obtain ⟨ps, hps⟩ := newsRel_writes r5
   obtain rfl := Except.ok.inj (hr ps hps)
@@ -191,11 +195,11 @@ theorem AccRel.ok {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : Even
 theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 : EventsOut L v shs} {f1 f2 : Term .int}
     {q0 : Nat} {r : Except Fault (Step.Acc v)} {g : Step.Acc v → Except Fault (Step.Acc v)}
     (h1 : AccRel M L shs a o1 f1 q0 r)
-    (h2 : ∀ a1 (os : List (OwnEffectV v.event)), r = .ok a1 → a1.own = a.own ++ os →
+    (h2 : ∀ a1 (os : List (OwnSend v)), r = .ok a1 → a1.own = a.own ++ os →
       RelV L v.records (Ty.up _ v.records_data a1.state.records) (o1.records.denote M) →
       MachinesRel M L v.machines o1.tables a1.state.machines → f1.denote M = .int (Int.ofNat a1.state.fresh) →
       o1.nextId.denote M = .int (Int.ofNat a1.state.nextId) → o1.queued.denote M = .int ((q0 + os.length : Nat) : Int) →
-      OwnRel M L o1.owns os q0 → AccRel M L shs a1 o2 f2 (q0 + os.length) (g a1)) :
+      OwnRel M L o1.owns (os.map (·.1)) q0 → AccRel M L shs a1 o2 f2 (q0 + os.length) (g a1)) :
     AccRel M L shs a
       { o2 with news := o1.news ++ o2.news, owns := o1.owns ++ o2.owns, events := o1.events ++ o2.events } f2 q0
       (r >>= g) := by
@@ -206,7 +210,8 @@ theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 
   obtain ⟨recs1, ms1, fr1, evs1, effs1, os1, hr1, s1, s2, s3, s4, s5, s6, s7, s8⟩ :=
     h2 _ os0 hrun0 rfl r1 r2 r3 (by rw [r4]; simp only [hl0]; rfl) r6 r7
   refine ⟨recs1, ms1, fr1, evs0 ++ evs1, effs0 ++ effs1, os0 ++ os1, fun ps hps => ?_, s1, s2, s3, ?_,
-    newsRel_append r5 (by simpa [hl0] using s5), ?_, ownRel_append r7 (by simpa using s7), eventsRel_append r8 s8⟩
+    newsRel_append r5 (by simpa [hl0] using s5), ?_, by simpa using ownRel_append r7 (by simpa using s7),
+    eventsRel_append r8 s8⟩
   · rw [List.zipIdx_append] at hps
     obtain ⟨ps0', ps1, rfl, hps0', hps1⟩ := forall2_split _ _ hps
     obtain rfl := writes_unique hps0' hps0

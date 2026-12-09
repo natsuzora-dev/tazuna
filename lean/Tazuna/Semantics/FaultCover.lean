@@ -43,7 +43,7 @@ theorem errFrom_bind {α β : Type} {x : Except Fault α} {k : α → Except Fau
     rw [hxe] at hf
     exact hk a hxe f hf
 
-theorem effect_from (n : String) (w : Unaccepted) : FaultFrom v (.invalidEffect n w) := by
+theorem effect_from (n : String) (w : Inadmissible) : FaultFrom v (.invalidEffect n w) := by
   intro a ha
   simp only [Fault.atoms, List.mem_singleton] at ha
   subst ha
@@ -78,43 +78,26 @@ theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : QueryV v.records v.call
   · intro f hf; cases hf; exact effect_from _ _
   · exact errFrom_ok _
 
-theorem runOwn_from [Runnable v] (a : Step.Acc v) (eff : OwnEffectV v.event) : ErrFrom v (Step.runOwn a eff) := by
+theorem runOwn_from [Runnable v] (a : Step.Acc v) (eff : OwnSend v) : ErrFrom v (Step.runOwn a eff) := by
+  obtain ⟨eff, he⟩ := eff
   cases eff with
   | command name c i j value onAnswer =>
-    unfold Step.runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize Step.ownCommand (v := v) name i j = ox
-    cases oc with
-    | none => intro f hf; cases hf; exact effect_from _ _
-    | some hcp =>
-      cases ox with
-      | none => intro f hf; cases hf; exact effect_from _ _
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, hmem, hi, hj⟩ := x
-        subst hcp hi hj
-        unfold Step.runCommand
-        refine errFrom_bind (execCommand_from _ _ hmem _ _) fun r _ => ?_
-        cases r with
-        | invalid w => intro f hf; cases hf; exact effect_from _ _
-        | accepted a' => exact errFrom_ok _
-        | rejected a' j' => exact errFrom_ok _
+    dsimp only [Step.runOwn]
+    generalize (Step.ownCommand (v := v) name i j).get he.2.1 = y
+    obtain ⟨x, hmem, hi, hj⟩ := y
+    subst hi hj
+    unfold Step.runCommand
+    refine errFrom_bind (execCommand_from _ _ hmem _ _) fun r _ => ?_
+    cases r with
+    | invalid w => intro f hf; cases hf; exact effect_from _ _
+    | accepted a' => exact errFrom_ok _
+    | rejected a' j' => exact errFrom_ok _
   | query name c i o value onAnswer =>
-    unfold Step.runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize Step.ownQuery (v := v) name i o = ox
-    cases oc with
-    | none => intro f hf; cases hf; exact effect_from _ _
-    | some hcp =>
-      cases ox with
-      | none => intro f hf; cases hf; exact effect_from _ _
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, -, hi, ho⟩ := x
-        subst hcp hi ho
-        exact runQuery_from _ _ _ _ _
+    dsimp only [Step.runOwn]
+    generalize (Step.ownQuery (v := v) name i o).get he.2.1 = y
+    obtain ⟨x, -, hi, ho⟩ := y
+    subst hi ho
+    exact runQuery_from _ _ _ _ _
 
 theorem settle_from [Runnable v] : (fuel : Nat) → (a : Step.Acc v) → ErrFrom v (Step.settle fuel a)
   | fuel, a => by

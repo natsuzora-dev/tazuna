@@ -97,7 +97,7 @@ theorem execCommand_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (x : Com
   · exact ha
   · exact applyEvents_keys _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ha
 
-theorem runOwn_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (eff : OwnEffectV v.event) {a' : Acc v}
+theorem runOwn_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (eff : OwnSend v) {a' : Acc v}
     (h : runOwn a eff = .ok a') : KeysOk a'.state := by
   have hcmd : ∀ (x : CommandV v.records v.event v.caller) caller input onAnswer {a' : Acc v},
       runCommand a x caller input onAnswer = .ok a' → KeysOk a'.state := by
@@ -118,6 +118,7 @@ theorem runOwn_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (eff : OwnEff
     split at h
     · cases h
     · cases h; exact applyEvents_keys _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ha
+  obtain ⟨eff, _⟩ := eff
   replace h := runOwn_cases h
   rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
   · exact hcmd x _ _ _ h

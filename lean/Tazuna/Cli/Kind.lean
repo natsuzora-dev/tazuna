@@ -130,8 +130,6 @@ ctor_tags Ir.Inadmissible
 
 ctor_tags Ir.NotEnabled
 
-ctor_tags Ir.Unaccepted
-
 ctor_tags Ir.Halt
 
 ctor_tags Ir.Outcome

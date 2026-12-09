@@ -160,7 +160,7 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     {o : EventsOut L v shs} {r : Step.Acc v} (hdone : AccRel M L shs a o fresh 0 (.ok r))
     (hr : Step.PendingInv P r.state ∧ Step.QueueOk P r)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
+    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') (hrJ : J r)
     {fo : FinishOut L v shs} {c : Term .bool}
     (henc : encodeFinish L P live v shs senv apply inv now fresh pending o = .ok ⟨fo, c⟩)
@@ -193,7 +193,7 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     rw [hra] at hr hrJ ⊢
     obtain ⟨hinv1, hq1⟩ := hr
     have hJ1 := hrJ
-    have hS1 : OwnRel M L o.owns a1.own 0 := by rw [← hA]; simpa [hown] using e7
+    have hS1 : OwnRel M L o.owns (a1.own.map (·.1)) 0 := by rw [← hA]; simpa [hown] using e7
     have hn1 : o.nextId.denote M = .int (Int.ofNat a1.state.nextId) := by rw [← hA, e4, ← hl1]; rfl
     have hq1' : o.queued.denote M = .int ((a1.own.length : Nat) : Int) := by rw [← hA]; simpa [hown] using e6
     have e1' : RelV L v.records (Ty.up _ v.records_data a1.state.records) (o.records.denote M) := by rw [← hA]; exact e1

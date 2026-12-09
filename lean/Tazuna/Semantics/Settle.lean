@@ -15,9 +15,9 @@ def Ran.map {j : Ty} (f : Acc v → Acc v) : Ran v j → Ran v j
   | .rejected a k => .rejected (f a) k
   | .accepted a => .accepted (f a)
 
-def Acc.ownFront (xs : List (OwnEffectV v.event)) (a : Acc v) : Acc v := { a with own := xs ++ a.own }
+def Acc.ownFront (xs : List (OwnSend v)) (a : Acc v) : Acc v := { a with own := xs ++ a.own }
 
-theorem start_own (xs : List (OwnEffectV v.event)) :
+theorem start_own (xs : List (OwnSend v)) :
     (effs : List (Requester × EffectV v.event)) → (h : ∀ x ∈ effs, EffOk v x.2) → (a : Acc v) →
     start (a.ownFront xs) effs h = (start a effs h).ownFront xs
   | [], _, _ => rfl
@@ -27,14 +27,14 @@ theorem start_own (xs : List (OwnEffectV v.event)) :
     rw [← start_own xs effs _ _]
     simp [Acc.ownFront]
 
-theorem applyEvents_own [Runnable v] (xs : List (OwnEffectV v.event)) :
+theorem applyEvents_own [Runnable v] (xs : List (OwnSend v)) :
     (events : List v.event.den0) → (a : Acc v) → applyEvents (a.ownFront xs) events = (applyEvents a events).ownFront xs
   | [], _ => rfl
   | ev :: events, a => by
     rw [applyEvents_cons, applyEvents_cons, ← applyEvents_own xs events, ← start_own]
     rfl
 
-theorem execCommand_own [Runnable v] (xs : List (OwnEffectV v.event)) (a : Acc v)
+theorem execCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
     (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0) :
     execCommand (a.ownFront xs) x caller input = (execCommand a x caller input).map (Ran.map (Acc.ownFront xs)) := by
   unfold execCommand
@@ -51,7 +51,7 @@ theorem execCommand_own [Runnable v] (xs : List (OwnEffectV v.event)) (a : Acc v
       split <;> rfl
     · rfl
 
-theorem runCommand_own [Runnable v] (xs : List (OwnEffectV v.event)) (a : Acc v)
+theorem runCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
     (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
     runCommand (a.ownFront xs) x caller input onAnswer =
@@ -64,7 +64,7 @@ theorem runCommand_own [Runnable v] (xs : List (OwnEffectV v.event)) (a : Acc v)
   | accepted a1 => exact congrArg Except.ok (applyEvents_own xs _ a1)
   | rejected a1 j => exact congrArg Except.ok (applyEvents_own xs _ a1)
 
-theorem runQuery_own [Runnable v] (xs : List (OwnEffectV v.event)) (a : Acc v) (x : QueryV v.records v.caller)
+theorem runQuery_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (x : QueryV v.records v.caller)
     (caller : (Ty.origin v.caller).den0) (input : x.input.den0) (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) :
     runQuery (a.ownFront xs) x caller input onAnswer = (runQuery a x caller input onAnswer).map (Acc.ownFront xs) := by
   unfold runQuery
@@ -73,37 +73,20 @@ theorem runQuery_own [Runnable v] (xs : List (OwnEffectV v.event)) (a : Acc v) (
   · rfl
   · exact congrArg Except.ok (applyEvents_own xs _ { a with state := { a.state with fresh := a.state.fresh + 1 } })
 
-theorem runOwn_own [Runnable v] (xs : List (OwnEffectV v.event)) (a : Acc v) (eff : OwnEffectV v.event) :
+theorem runOwn_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (eff : OwnSend v) :
     runOwn (a.ownFront xs) eff = (runOwn a eff).map (Acc.ownFront xs) := by
+  obtain ⟨eff, he⟩ := eff
   cases eff with
   | command name c i j value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    cases oc with
-    | none => rfl
-    | some hc =>
-      generalize ownCommand (v := v) name i j = ox
-      cases ox with
-      | none => rfl
-      | some x =>
-        obtain ⟨hc⟩ := hc
-        obtain ⟨x, -, hi, hj⟩ := x
-        exact runCommand_own xs a x _ _ _
+    dsimp only [runOwn]
+    generalize (ownCommand (v := v) name i j).get he.2.1 = y
+    obtain ⟨x, -, hi, hj⟩ := y
+    exact runCommand_own xs a x _ _ _
   | query name c i o value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    cases oc with
-    | none => rfl
-    | some hc =>
-      generalize ownQuery (v := v) name i o = ox
-      cases ox with
-      | none => rfl
-      | some x =>
-        obtain ⟨hc⟩ := hc
-        obtain ⟨x, -, hi, ho⟩ := x
-        exact runQuery_own xs a x _ _ _
+    dsimp only [runOwn]
+    generalize (ownQuery (v := v) name i o).get he.2.1 = y
+    obtain ⟨x, -, hi, ho⟩ := y
+    exact runQuery_own xs a x _ _ _
 
 variable (T : List TypeDecl)
 

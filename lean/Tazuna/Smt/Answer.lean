@@ -272,7 +272,7 @@ theorem answer_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (hval : RelV L _ (Ty.up _ hans value) (valT.denote M))
     {o : AnswerOut L v shs} {cond : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
+    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
     (hJ : ∀ (env : (Ty.tuple sh.answerΓ).den0),
       J (Step.applyEvents { state := s.filterPending (·.id != to) } ((sh.onAnswer.fn env).fn (value, ()))))

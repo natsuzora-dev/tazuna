@@ -301,9 +301,10 @@ theorem runCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : Lis
     | accepted a1 => cases hb; exact applyEvents_sent _ _ ((execCommand_sent a _ _ _ h).1 a1 hr)
     | rejected a1 j => cases hb; exact applyEvents_sent _ _ ((execCommand_sent a _ _ _ h).2 a1 j hr)
 
-theorem runOwn_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (e : OwnEffectV v.event)
+theorem runOwn_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (e : OwnSend v)
     (h : Sent base outs a) : ∀ b, runOwn a e = .ok b → Sent base outs b := by
   intro b hb
+  obtain ⟨e, _⟩ := e
   replace hb := runOwn_cases hb
   rcases hb with ⟨x, _, _, _, _, rfl, hb⟩ | ⟨x, _, _, _, _, rfl, hb⟩
   · exact runCommand_sent h hb

@@ -583,7 +583,7 @@ abbrev EffectOk (i : Nat) (okV : Nat → Prop) (eff : EffectV v.event) : Prop :=
 
 structure AccOk (i : Nat) (okV : Nat → Prop) (b : Bool) (a : Acc v) : Prop where
   events : ∀ ev ∈ a.events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)
-  own : ∀ o ∈ a.own, EffectOk i okV (EffectV.own o)
+  own : ∀ o ∈ a.own, EffectOk i okV (EffectV.own o.1)
   out : b = true → a.out = [] ∨ a.events ≠ []
 
 theorem accOk_start (b : Bool) (s : State v) : AccOk i okV b ({ state := s } : Acc v) :=
@@ -596,8 +596,8 @@ theorem start_ok {b : Bool} : (a : Acc v) → (effs : List (Requester × EffectV
     start_ok (a.request _ _ _) effs _ ⟨ha.events, ha.own, fun hb' => .inr (hb hb')⟩
       (fun y hy => he y (List.mem_cons_of_mem _ hy)) hb
   | a, (snd, .own o) :: effs, _, ha, he, hb =>
-    start_ok { a with own := a.own ++ [o] } effs _ ⟨ha.events, fun o' ho => (List.mem_append.1 ho).elim (ha.own o')
-        fun h => List.mem_singleton.1 h ▸ he (snd, .own o) List.mem_cons_self, ha.out⟩
+    start_ok _ effs _ ⟨ha.events, fun o' ho => (List.mem_append.1 ho).elim (ha.own o')
+        fun h => by rw [List.mem_singleton.1 h]; exact he (snd, .own o) List.mem_cons_self, ha.out⟩
       (fun y hy => he y (List.mem_cons_of_mem _ hy)) hb
 
 section
@@ -747,8 +747,9 @@ section
 variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
 include hi hq hc
 
-theorem runOwn_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffectV v.event)
-    (he : EffectOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn a eff = .ok a') : AccOk i okV b a' := by
+theorem runOwn_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnSend v)
+    (he : EffectOk i okV (EffectV.own eff.1)) {a' : Acc v} (h : runOwn a eff = .ok a') : AccOk i okV b a' := by
+  obtain ⟨eff, _⟩ := eff
   replace h := runOwn_cases h
   rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
   · have hrej := (hq.commands x hmem).2.1
@@ -1345,8 +1346,9 @@ theorem execCommand_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a)
           hdec) { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa
     · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact hqa
 
-theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
-    (he : EffectOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn a eff = .ok a') : QueueOk P' a' := by
+theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (eff : OwnSend v)
+    (he : EffectOk i okV (EffectV.own eff.1)) {a' : Acc v} (h : runOwn a eff = .ok a') : QueueOk P' a' := by
+  obtain ⟨eff, _⟩ := eff
   replace h := runOwn_cases h
   rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
   · have hrej := (hq.commands x hmem).2.1
@@ -1379,8 +1381,8 @@ theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffe
 
 def LiveOk (i : Nat) (okV : Nat → Prop) (P' : List AnySite) (a : Acc v) : Prop := AccOk i okV false a ∧ QueueOk P' a
 
-theorem liveOk_runOwn [Runnable v] (a : Acc v) (ha : LiveOk i okV P' a) (eff : OwnEffectV v.event)
-    (he : EffectOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn a eff = .ok a') : LiveOk i okV P' a' :=
+theorem liveOk_runOwn [Runnable v] (a : Acc v) (ha : LiveOk i okV P' a) (eff : OwnSend v)
+    (he : EffectOk i okV (EffectV.own eff.1)) {a' : Acc v} (h : runOwn a eff = .ok a') : LiveOk i okV P' a' :=
   ⟨runOwn_ok hi hq hc a ha.1 eff he h, runOwn_live hi hq hc hv hok hP' a ha.2 eff he h⟩
 
 theorem fire_live (hcl : clock = true) (s : State v) (t : Option (TimerRef v))

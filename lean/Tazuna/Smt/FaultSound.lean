@@ -23,7 +23,7 @@ theorem BreaksAll.mono {f : Fault} {gs gs' : List FaultTarget} {br br' : FaultTa
   obtain ⟨g, hmem, hm, hb⟩ := h a ha
   exact ⟨g, (hg g hmem hb).1, hm, (hg g hmem hb).2⟩
 
-theorem breaksAll_effect {name : String} {why : Unaccepted} {gs : List FaultTarget} {br : FaultTarget → Prop}
+theorem breaksAll_effect {name : String} {why : Inadmissible} {gs : List FaultTarget} {br : FaultTarget → Prop}
     (hmem : .effect name ∈ gs) (hb : br (.effect name)) : BreaksAll (.invalidEffect name why) gs br := by
   intro a ha
   simp only [Fault.atoms, List.mem_singleton] at ha
@@ -75,10 +75,7 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
       refine breaksAll_effect (by simp [OwnKindOut.targets]) ?_
       simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not]
       exact .inl (by simpa [Holds] using hcall)
-  | .missing name, h => by
-    simp only [OwnKindOut.fault?, Option.some.injEq] at h
-    subst h
-    exact breaksAll_effect (by simp [OwnKindOut.targets]) (by simp [OwnKindOut.breaks, holds_tt])
+  | .missing _, h => by simp [OwnKindOut.fault?] at h
 
 theorem kind_breaks_ne {shs : List (PendingShape v.event)} {k : OwnKindOut L v shs} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
   refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, Holds, Term.denote, Val.toBool] at h

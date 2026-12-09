@@ -199,7 +199,7 @@ def StateRel (R : Renaming) (s s' : State v) : Prop :=
 
 def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
   StateRel R a.state a'.state ∧ Multi (Ty.rel0 R.ctr v.event) a.events a'.events ∧ Multi (OutLine.Rel R) a.out a'.out ∧
-    Multi (OwnEffectV.Rel R.ctr) a.own a'.own
+    Multi (fun x y : OwnSend v => OwnEffectV.Rel R.ctr x.1 y.1) a.own a'.own
 
 def _root_.Tazuna.Ir.PartialBijection.Extends (W W' : PartialBijection) (N N' : Nat) : Prop := ∀ {i j}, i < N → j < N' → W.rel i j → W'.rel i j
 
@@ -488,45 +488,28 @@ theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : List (Ty
 theorem okNil_rel {R : ValRen} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil okNil := ⟨⟨⟩, trivial⟩
 
 theorem runOwn_lift [Runnable v] {P : ValRen} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
-    (herr : ∀ f, Q (.error f) (.error f))
     (hcmd : ∀ x ∈ v.commands, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
       ∀ f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)), Fun.Rel P f f' →
       Q (runCommand a x own i f) (runCommand a' x own i' f'))
     (hqry : ∀ x ∈ v.queries, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
       ∀ f f' : Fun (Ty.fn [x.output] (.list v.event)), Fun.Rel P f f' →
       Q (runQuery a x own i f) (runQuery a' x own i' f'))
-    {eff eff' : OwnEffectV v.event} (he : OwnEffectV.Rel P eff eff') : Q (runOwn a eff) (runOwn a' eff') := by
+    {eff eff' : OwnSend v} (he : OwnEffectV.Rel P eff.1 eff'.1) : Q (runOwn a eff) (runOwn a' eff') := by
+  obtain ⟨eff, h⟩ := eff
+  obtain ⟨eff', h'⟩ := eff'
   cases he with
   | command name c i j hval hf =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize ownCommand (v := v) name i j = ox
-    cases oc with
-    | none => exact herr _
-    | some hcp =>
-      cases ox with
-      | none => exact herr _
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, hmem, hi, hj⟩ := x
-        subst hcp hi hj
-        exact hcmd x hmem _ _ hval _ _ hf
+    dsimp only [runOwn]
+    generalize (ownCommand (v := v) name i j).get h.2.1 = y
+    obtain ⟨x, hmem, hi, hj⟩ := y
+    subst hi hj
+    exact hcmd x hmem _ _ hval _ _ hf
   | query name c i o hval hf =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize ownQuery (v := v) name i o = ox
-    cases oc with
-    | none => exact herr _
-    | some hcp =>
-      cases ox with
-      | none => exact herr _
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, hmem, hi, ho⟩ := x
-        subst hcp hi ho
-        exact hqry x hmem _ _ hval _ _ hf
+    dsimp only [runOwn]
+    generalize (ownQuery (v := v) name i o).get h.2.1 = y
+    obtain ⟨x, hmem, hi, ho⟩ := y
+    subst hi ho
+    exact hqry x hmem _ _ hval _ _ hf
 
 end Step
 

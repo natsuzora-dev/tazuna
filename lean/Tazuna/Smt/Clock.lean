@@ -395,8 +395,9 @@ theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int
     AccRel M L shs { state := { s with now := time } } ⟨records, tables, nextId, news, owns, queued, []⟩
       fresh 0
       (.ok (Step.start { state := s' } effs hok)) := by
-  refine ⟨s.records, s'.machines, s.fresh, [], Step.reqsOf effs, Step.queuedOf effs, fun ps hps => ?_, hrec, hms,
-    hfresh, hn, hnews, by simpa using hq, by simpa using hown, eventsRel_nil⟩
+  refine ⟨s.records, s'.machines, s.fresh, [], Step.reqsOf effs, Step.queuedOk effs hok, fun ps hps => ?_, hrec, hms,
+    hfresh, hn, hnews, by rw [← Step.queuedOk_val effs hok, List.length_map] at hq; simpa using hq,
+    by rw [Step.queuedOk_val]; simpa using hown, eventsRel_nil⟩
   have hn' : s'.nextId = s.nextId := by rw [hs']
   rw [Step.start_requests _ effs hok ps (by rw [hn']; exact hps)]
   have hl := forall2_zipIdx_length _ _ hps
@@ -588,7 +589,7 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (senv : ServiceEnv L v shs)
     {o : ClockOut L v shs} {cond : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
-    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
+    (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
     (hJ : ∀ s' effs hok, Step.fire { s with now := time } t = some (s', effs) → J (Step.start { state := s' } effs hok))
     (henc : encodeClock L P live v shs senv fin S st tm = .ok ⟨o, cond⟩)

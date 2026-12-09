@@ -94,32 +94,23 @@ theorem runQuery_error [Runnable v] {a : Acc v} {x : QueryV v.records v.caller} 
   · cases h; rfl
   · cases h
 
-theorem runOwn_error [Runnable v] {a : Acc v} {eff : OwnEffectV v.event} {f : Fault} (h : runOwn a eff = .error f) :
+theorem runOwn_error [Runnable v] {a : Acc v} {eff : OwnSend v} {f : Fault} (h : runOwn a eff = .error f) :
     f.isInvariant = false := by
+  obtain ⟨eff, he⟩ := eff
   cases eff with
   | command name c i j value onAnswer =>
     revert h
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize ownCommand (v := v) name i j = ox
-    rcases oc with _ | ⟨⟨hc⟩⟩
-    · intro h; cases h; rfl
-    rcases ox with _ | ⟨x, hmem, hi, hj⟩
-    · intro h; cases h; rfl
-    subst hc hi hj
+    dsimp only [runOwn]
+    generalize (ownCommand (v := v) name i j).get he.2.1 = y
+    obtain ⟨x, hmem, hi, hj⟩ := y
+    subst hi hj
     exact runCommand_error
   | query name c i o value onAnswer =>
     revert h
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize ownQuery (v := v) name i o = ox
-    rcases oc with _ | ⟨⟨hc⟩⟩
-    · intro h; cases h; rfl
-    rcases ox with _ | ⟨x, hmem, hi, ho⟩
-    · intro h; cases h; rfl
-    subst hc hi ho
+    dsimp only [runOwn]
+    generalize (ownQuery (v := v) name i o).get he.2.1 = y
+    obtain ⟨x, hmem, hi, ho⟩ := y
+    subst hi ho
     exact runQuery_error
 
 theorem settle_error [Runnable v] : (fuel : Nat) → (a : Acc v) → {f : Fault} → settle fuel a = .error f → f.isInvariant = false

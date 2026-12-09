@@ -71,7 +71,7 @@ theorem writes_lt_length {ds : List (String × ExternalDeclaredV)} {e : Ty} {xs 
   simp only [List.length_zipIdx] at this
   rw [← this]; exact writes_lt h
 
-def Acc.queued (a : Acc v) (os : List (OwnEffectV v.event)) : Acc v := { a with own := a.own ++ os }
+def Acc.queued (a : Acc v) (os : List (OwnSend v)) : Acc v := { a with own := a.own ++ os }
 
 abbrev reqsOf {e : Ty} (effs : List (Requester × EffectV e)) : List (Requester × EffectV e) := effs.filter (·.2.isRequest)
 
@@ -91,14 +91,34 @@ theorem length_queuedOf {e : Ty} (effs : List (Requester × EffectV e)) :
     (queuedOf effs).length = (effs.filter (!·.2.isRequest)).length := by
   simpa using congrArg List.length (queuedOf_effect effs)
 
+/-- The own effects among `effs`, each with the proof that the service runs it. -/
+def queuedOk : (effs : List (Requester × EffectV v.event)) → (∀ x ∈ effs, EffOk v x.2) → List (OwnSend v)
+  | [], _ => []
+  | (_, .request _) :: effs, h => queuedOk effs fun y hy => h y (List.mem_cons_of_mem _ hy)
+  | (snd, .own o) :: effs, h =>
+    ⟨o, h (snd, .own o) List.mem_cons_self⟩ :: queuedOk effs fun y hy => h y (List.mem_cons_of_mem _ hy)
+
+theorem queuedOk_append : (l1 l2 : List (Requester × EffectV v.event)) → (h : ∀ x ∈ l1 ++ l2, EffOk v x.2) →
+    queuedOk (l1 ++ l2) h = queuedOk l1 (fun x hx => h x (List.mem_append_left _ hx)) ++
+      queuedOk l2 (fun x hx => h x (List.mem_append_right _ hx))
+  | [], _, _ => rfl
+  | (_, .request _) :: l1, l2, _ => queuedOk_append l1 l2 _
+  | (_, .own _) :: l1, l2, _ => congrArg _ (queuedOk_append l1 l2 _)
+
+theorem queuedOk_val : (effs : List (Requester × EffectV v.event)) → (h : ∀ x ∈ effs, EffOk v x.2) →
+    (queuedOk effs h).map (·.1) = queuedOf effs
+  | [], _ => rfl
+  | (_, .request _) :: effs, _ => queuedOk_val effs _
+  | (_, .own _) :: effs, _ => congrArg _ (queuedOk_val effs _)
+
 theorem start_requests (a : Acc v) : (effs : List (Requester × EffectV v.event)) → (h : ∀ x ∈ effs, EffOk v x.2) →
     (ps : List (Pending v.event)) →
     (hs : Tazuna.Ir.Forall2 (Writes v.declared) ((reqsOf effs).zipIdx a.state.nextId) ps) →
     start a effs h = (a.wrote ps (a.state.nextId + (reqsOf effs).length) (Nat.le_add_right _ _)
-      (writes_lt hs) (writes_ge hs) (writes_nodup hs)).queued (queuedOf effs)
+      (writes_lt hs) (writes_ge hs) (writes_nodup hs)).queued (queuedOk effs h)
   | [], _, [], _ => by
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
-    simp [start, Acc.wrote, Acc.queued]
+    simp [start, Acc.wrote, Acc.queued, queuedOk]
   | (snd, .request r) :: effs, h, p :: ps, ⟨⟨r', o, he, ho, hp⟩, hs⟩ => by
     simp only at he hp
     cases he
@@ -111,17 +131,19 @@ theorem start_requests (a : Acc v) : (effs : List (Requester × EffectV v.event)
     rw [h1, start_requests _ effs _ ps hs]
     have hl : (reqsOf ((snd, EffectV.request r) :: effs)).length = (reqsOf effs).length + 1 := by
       simp [reqsOf, EffectV.isRequest]
-    have hq : queuedOf ((snd, EffectV.request r) :: effs) = queuedOf effs := by simp [queuedOf, EffectV.own?]
+    have hq : queuedOk ((snd, EffectV.request r) :: effs) h = queuedOk effs fun y hy => h y (List.mem_cons_of_mem _ hy) :=
+      rfl
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
     simp only [hl, hq, Acc.wrote, Acc.queued, List.append_assoc, List.cons_append, List.nil_append, List.map_cons,
       Pending.line]
     congr 2
     omega
   | (snd, .own o) :: effs, h, ps, hs => by
-    have h1 : start a ((snd, .own o) :: effs) h = start (a.queued [o]) effs fun y hy => h y (List.mem_cons_of_mem _ hy) :=
-      rfl
+    have h1 : start a ((snd, .own o) :: effs) h =
+        start (a.queued [⟨o, h _ List.mem_cons_self⟩]) effs fun y hy => h y (List.mem_cons_of_mem _ hy) := rfl
     have hr : reqsOf ((snd, EffectV.own o) :: effs) = reqsOf effs := rfl
-    have hq : queuedOf ((snd, EffectV.own o) :: effs) = o :: queuedOf effs := rfl
+    have hq : queuedOk ((snd, EffectV.own o) :: effs) h =
+        ⟨o, h _ List.mem_cons_self⟩ :: queuedOk effs fun y hy => h y (List.mem_cons_of_mem _ hy) := rfl
     rw [hr] at hs
     rw [h1, start_requests (a.queued _) effs _ ps hs]
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a

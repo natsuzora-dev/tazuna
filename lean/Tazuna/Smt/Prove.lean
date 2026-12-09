@@ -162,7 +162,8 @@ variable {L : Layout} {v : ServiceV}
 
 def OwnKindOut.targets {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → List FaultTarget
   | .command name o => (ruleNames o.decided.ensures).map (.ensures name) ++ [.effect name]
-  | .query name _ | .missing name => [.effect name]
+  | .query name _ => [.effect name]
+  | .missing _ => []
 
 def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → FaultTarget → Term .bool
   | .command name o, .ensures c rule =>
@@ -170,7 +171,6 @@ def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape v.event)} : OwnKind
     else .bool false
   | .command name o, .effect c => if name = c then o.refused else .bool false
   | .query name o, .effect c => if name = c then o.refused else .bool false
-  | .missing name, .effect c => if name = c then tt else .bool false
   | _, _ => .bool false
 
 def SettleOut.targets {L : Layout} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : List FaultTarget :=

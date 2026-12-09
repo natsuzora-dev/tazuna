@@ -124,12 +124,12 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (Holds M cond →
       if (o.callerOk.denote M).toBool then
         match brokenIn M o.rules with
-        | n :: ns => r = .error (.invalidEffect x.name (.inadmissible (.rules (n :: ns))))
+        | n :: ns => r = .error (.invalidEffect x.name (.rules (n :: ns)))
         | [] =>
           match (o.decided.ok.denote M).toBool, brokenIn M o.decided.ensures with
           | true, n :: ns => r = .error (.ensures x.name (n :: ns))
           | _, _ => AccRel M L shs a o.done (.add fresh (.int 1)) q0 r
-      else r = .error (.invalidEffect x.name (.inadmissible .callers))) := by
+      else r = .error (.invalidEffect x.name .callers)) := by
   intro ctx r
   have hcc' := CommandCode.rel_of hcc hccx
   obtain ⟨⟨adm, c1⟩, h1, henc⟩ := bind_ok.1 henc
@@ -363,9 +363,9 @@ theorem ownQuery_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs
     (Holds M cond →
       if (o.callerOk.denote M).toBool then
         match brokenIn M o.rules with
-        | n :: ns => r = .error (.invalidEffect x.name (.inadmissible (.rules (n :: ns))))
+        | n :: ns => r = .error (.invalidEffect x.name (.rules (n :: ns)))
         | [] => AccRel M L shs a o.answered (.add fresh (.int 1)) q0 r
-      else r = .error (.invalidEffect x.name (.inadmissible .callers))) := by
+      else r = .error (.invalidEffect x.name .callers)) := by
   intro ctx r
   have hqc' := QueryCode.rel_of hqc hcq
   obtain ⟨⟨_, c1'⟩, g1, hqc0⟩ := bind_ok.1 hqc

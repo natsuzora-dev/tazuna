@@ -117,11 +117,6 @@ inductive NotEnabled where
   | timerLate
 deriving DecidableEq, Hashable
 
-inductive Unaccepted where
-  | inadmissible (why : Inadmissible)
-  | unlisted
-deriving DecidableEq, Hashable
-
 inductive Fault where
   /-- Service or machine invariants are broken after the step: every broken rule, the service's first, then each
   machine's instances' in key order. -/
@@ -131,7 +126,7 @@ inductive Fault where
   /-- The step took more internal steps than `cascade`. -/
   | cascadeLimit
   /-- An own effect asked for what its target does not accept. -/
-  | invalidEffect (name : String) (why : Unaccepted)
+  | invalidEffect (name : String) (why : Inadmissible)
 deriving DecidableEq, Hashable
 
 inductive Halt where
@@ -157,8 +152,7 @@ def Halt.summary : Halt → String
   | .fault (.invariant bs) => s!"fault invariant {bs.map InvariantRule.text}"
   | .fault (.ensures c ns) => s!"fault ensures {c} {ns}"
   | .fault .cascadeLimit => "fault cascadeLimit"
-  | .fault (.invalidEffect n (.inadmissible w)) => s!"fault invalidEffect {n} {w.summary}"
-  | .fault (.invalidEffect n .unlisted) => s!"fault invalidEffect {n} unlisted"
+  | .fault (.invalidEffect n w) => s!"fault invalidEffect {n} {w.summary}"
 
 inductive Outcome where
   | accepted
@@ -390,6 +384,9 @@ def _root_.Tazuna.Ir.OwnOk (v : ServiceV) : OwnEffectV v.event → Prop
   | .query n c i o _ _ => (Ty.same c v.caller).isSome ∧ (ownQuery (v := v) n i o).isSome ∧
       ∀ x ∈ v.queries, x.name = n → ownIn x.callers = true
 
+/-- An own effect the service runs (`OwnOk`), as its queue holds it. -/
+abbrev _root_.Tazuna.Ir.OwnSend (v : ServiceV) := { o : OwnEffectV v.event // OwnOk v o }
+
 /-- An effect the service starts: a request to a handle it declares, or an own effect it runs. -/
 def _root_.Tazuna.Ir.EffOk (v : ServiceV) : EffectV v.event → Prop
   | .request r => (r.ownerIn v.declared).isSome
@@ -407,7 +404,7 @@ structure Acc (v : ServiceV) where
   events : List v.event.den0 := []
   out : Bag OutLine := []
   out_lt : ∀ o ∈ out, o.id < state.nextId := by simp
-  own : List (OwnEffectV v.event) := []
+  own : List (OwnSend v) := []
 
 /-- `a` with the request `r` from `snd` pending to the external `x`, and its line out. -/
 def Acc.request (a : Acc v) (snd : Requester) (x : String) (r : RequestV v.event) : Acc v :=
@@ -426,7 +423,8 @@ def start (a : Acc v) : (effs : List (Requester × EffectV v.event)) → (∀ x 
   | (snd, .request r) :: effs, h =>
     start (a.request snd ((r.ownerIn v.declared).get (h _ List.mem_cons_self)) r) effs
       fun y hy => h y (List.mem_cons_of_mem _ hy)
-  | (_, .own o) :: effs, h => start { a with own := a.own ++ [o] } effs fun y hy => h y (List.mem_cons_of_mem _ hy)
+  | (_, .own o) :: effs, h =>
+    start { a with own := a.own ++ [⟨o, h _ List.mem_cons_self⟩] } effs fun y hy => h y (List.mem_cons_of_mem _ hy)
 
 /-- `a` with the event `ev` applied: the records and machines it moves to, and the event among the step's. -/
 def Acc.applied (a : Acc v) (ev : v.event.den0) : Acc v :=
@@ -498,25 +496,24 @@ def runCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller
     (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Except Fault (Acc v) := do
   match ← execCommand a x caller input with
-  | .invalid w => .error (.invalidEffect x.name (.inadmissible w))
+  | .invalid w => .error (.invalidEffect x.name w)
   | .accepted a => .ok (applyEvents a (onAnswer.fn (okNil, ())))
   | .rejected a j => .ok (applyEvents a (onAnswer.fn (.inr (.inl (j, ())), ())))
 
 def runQuery [Runnable v] (a : Acc v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) : Except Fault (Acc v) :=
   match execQuery a.state x caller input with
-  | .error w => .error (.invalidEffect x.name (.inadmissible w))
+  | .error w => .error (.invalidEffect x.name w)
   | .ok o => .ok (applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } (onAnswer.fn (o, ())))
 
-def runOwn [Runnable v] (a : Acc v) : OwnEffectV v.event → Except Fault (Acc v)
-  | .command name c i j value onAnswer =>
-    match Ty.same c v.caller, ownCommand (v := v) name i j with
-    | some _, some ⟨x, _, hi, hj⟩ => runCommand a x own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
-    | _, _ => .error (.invalidEffect name .unlisted)
-  | .query name c i o value onAnswer =>
-    match Ty.same c v.caller, ownQuery (v := v) name i o with
-    | some _, some ⟨x, _, hi, ho⟩ => runQuery a x own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
-    | _, _ => .error (.invalidEffect name .unlisted)
+/-- Runs an own effect on the command or query it names, which `OwnOk` says the service has. -/
+def runOwn [Runnable v] (a : Acc v) : OwnSend v → Except Fault (Acc v)
+  | ⟨.command name _ i j value onAnswer, h⟩ =>
+    match (ownCommand (v := v) name i j).get h.2.1 with
+    | ⟨x, _, hi, hj⟩ => runCommand a x own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
+  | ⟨.query name _ i o value onAnswer, h⟩ =>
+    match (ownQuery (v := v) name i o).get h.2.1 with
+    | ⟨x, _, hi, ho⟩ => runQuery a x own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
 
 /-- Own effects run first in, first out: the queue's head runs first, and an own effect's events start their effects
 behind every one already waiting (`start`). -/
@@ -790,7 +787,7 @@ theorem step_keeps (P : State v → Prop) {s : State v} {x : Input v} (hs : P s)
   have hb : P (haltState s x) := by cases x <;> assumption
   exact step_cases (motive := fun r => P r.state) (fun _ _ => hb) (fun a h => hfin _ a hb h)
 
-theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} (h : runOwn a eff = .ok b) :
+theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} {ho : OwnOk v eff} (h : runOwn a ⟨eff, ho⟩ = .ok b) :
     (∃ x ∈ v.commands, ∃ name value onAnswer, eff = .command name v.caller x.input x.rejection value onAnswer ∧
       runCommand a x own value onAnswer = .ok b) ∨
     ∃ x ∈ v.queries, ∃ name value onAnswer, eff = .query name v.caller x.input x.output value onAnswer ∧
@@ -798,36 +795,24 @@ theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} (h : runOwn a eff 
   cases eff with
   | command name c i j value onAnswer =>
     revert h
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize ownCommand (v := v) name i j = ox
-    cases oc with
-    | none => intro h; cases h
-    | some hc =>
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨hc⟩ := hc
-        obtain ⟨x, hmem, hi, hj⟩ := x
-        subst hc hi hj
-        exact fun h => .inl ⟨x, hmem, name, value, onAnswer, rfl, h⟩
+    dsimp only [runOwn]
+    have hx := ho.2.1
+    obtain ⟨⟨hcp⟩, -⟩ := Option.isSome_iff_exists.1 ho.1
+    subst hcp
+    generalize (ownCommand (v := v) name i j).get hx = y
+    obtain ⟨x, hmem, hi, hj⟩ := y
+    subst hi hj
+    exact fun h => .inl ⟨x, hmem, name, value, onAnswer, rfl, h⟩
   | query name c i o value onAnswer =>
     revert h
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize ownQuery (v := v) name i o = ox
-    cases oc with
-    | none => intro h; cases h
-    | some hc =>
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨hc⟩ := hc
-        obtain ⟨x, hmem, hi, ho⟩ := x
-        subst hc hi ho
-        exact fun h => .inr ⟨x, hmem, name, value, onAnswer, rfl, h⟩
+    dsimp only [runOwn]
+    have hx := ho.2.1
+    obtain ⟨⟨hcp⟩, -⟩ := Option.isSome_iff_exists.1 ho.1
+    subst hcp
+    generalize (ownQuery (v := v) name i o).get hx = y
+    obtain ⟨x, hmem, hi, hoo⟩ := y
+    subst hi hoo
+    exact fun h => .inr ⟨x, hmem, name, value, onAnswer, rfl, h⟩
 
 end Step
 

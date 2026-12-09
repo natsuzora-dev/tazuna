@@ -140,15 +140,12 @@ def fault (a : FaultAt) : (f : Ir.Fault) → LineOf (.fault f.kind)
       scenarioStep := a.scenarioStep, trace := a.file, line := a.line, command := c, rules := rulesOf rs }
   | .cascadeLimit => line% (.fault .cascadeLimit) { service := a.service, scenario := a.scenarioName,
       scenarioStep := a.scenarioStep, trace := a.file, line := a.line }
-  | .invalidEffect r (.inadmissible (.rules rs)) => line% (.fault .invalidEffect) { service := a.service,
+  | .invalidEffect r (.rules rs) => line% (.fault .invalidEffect) { service := a.service,
       scenario := a.scenarioName, scenarioStep := a.scenarioStep, trace := a.file, line := a.line, request := r,
       cause := ⟨Ir.Inadmissible.Tag.rules.name, by decide⟩, rules := rulesOf rs }
-  | .invalidEffect r (.inadmissible .callers) => line% (.fault .invalidEffect) { service := a.service,
+  | .invalidEffect r .callers => line% (.fault .invalidEffect) { service := a.service,
       scenario := a.scenarioName, scenarioStep := a.scenarioStep, trace := a.file, line := a.line, request := r,
       cause := ⟨Ir.Inadmissible.Tag.callers.name, by decide⟩ }
-  | .invalidEffect r .unlisted => line% (.fault .invalidEffect) { service := a.service,
-      scenario := a.scenarioName, scenarioStep := a.scenarioStep, trace := a.file, line := a.line, request := r,
-      cause := ⟨Ir.Unaccepted.Tag.unlisted.name, by decide⟩ }
 
 def badStep (service scenario : String) (step : Int) : Trace.BadStep → LineOf (.test .badStep)
   | .unlisted what name => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
@@ -299,12 +296,10 @@ def outcome (o : Ir.Outcome) : FieldEl n 3 k outcomeShape :=
   | .halted (.fault (.ensures c rs)) =>
     obj% outcomeShape "fault" { fault := ⟨"ensures", by decide⟩, command := c, rules := rulesOf rs }
   | .halted (.fault .cascadeLimit) => obj% outcomeShape "fault" { fault := ⟨"cascadeLimit", by decide⟩ }
-  | .halted (.fault (.invalidEffect r (.inadmissible (.rules rs)))) => obj% outcomeShape "fault"
+  | .halted (.fault (.invalidEffect r (.rules rs))) => obj% outcomeShape "fault"
     { fault := ⟨"invalidEffect", by decide⟩, request := r, cause := ⟨"rules", by decide⟩, rules := rulesOf rs }
-  | .halted (.fault (.invalidEffect r (.inadmissible .callers))) => obj% outcomeShape "fault"
+  | .halted (.fault (.invalidEffect r .callers)) => obj% outcomeShape "fault"
     { fault := ⟨"invalidEffect", by decide⟩, request := r, cause := ⟨"callers", by decide⟩ }
-  | .halted (.fault (.invalidEffect r .unlisted)) => obj% outcomeShape "fault"
-    { fault := ⟨"invalidEffect", by decide⟩, request := r, cause := ⟨"unlisted", by decide⟩ }
 
 /-- The written bounds a verdict speaks of. -/
 def bounds {r : Ir.Ty} (b : Ir.BoundsV r) : FieldEl n 3 k (LineField.spec .bounds).shape :=
@@ -322,9 +317,7 @@ theorem outcome_after (k : Kind) (o : Ir.Outcome) (rest : Before) :
   | accepted => rfl
   | halted h => cases h with
     | fault f => cases f with
-      | invalidEffect r w => cases w with
-        | inadmissible w => cases w <;> rfl
-        | _ => rfl
+      | invalidEffect r w => cases w <;> rfl
       | _ => rfl
     | invalid w => cases w <;> rfl
     | _ => rfl

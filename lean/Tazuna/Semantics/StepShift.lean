@@ -105,7 +105,7 @@ def StateRen (R : Renaming) (s s' : State v) : Prop :=
 
 def AccRen (R : Renaming) (a a' : Acc v) : Prop :=
   StateRen R a.state a'.state ∧ Forall2 (Ty.rel0 R.ctr v.event) a.events a'.events ∧
-    Forall2 (OutLine.Rel R) a.out a'.out ∧ Forall2 (OwnEffectV.Rel R.ctr) a.own a'.own
+    Forall2 (OutLine.Rel R) a.out a'.out ∧ Forall2 (fun x y : OwnSend v => OwnEffectV.Rel R.ctr x.1 y.1) a.own a'.own
 
 def ExRen (R : Renaming) : Except Fault (Acc v) → Except Fault (Acc v) → Prop
   | .error f, .error f' => f = f'
@@ -283,9 +283,9 @@ theorem runQuery_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Ac
     exact applyEvents_ren ho hmo (hf.fn (o, ()) (o', ()) ⟨ho', trivial⟩)
       ⟨⟨hrec, hmach, hpend, hnow, from_succ hfr, hn⟩, hevs0, hout, hown⟩
 
-theorem runOwn_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {eff eff' : OwnEffectV v.event}
-    (he : OwnEffectV.Rel R.ctr eff eff') : ExRen R (runOwn a eff) (runOwn a' eff') :=
-  runOwn_lift (Q := ExRen R) (fun _ => rfl) (fun _ hmem _ _ hval _ _ hf => runCommand_ren ho hmo ha hmem rel0_own hval hf)
+theorem runOwn_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {eff eff' : OwnSend v}
+    (he : OwnEffectV.Rel R.ctr eff.1 eff'.1) : ExRen R (runOwn a eff) (runOwn a' eff') :=
+  runOwn_lift (Q := ExRen R) (fun _ hmem _ _ hval _ _ hf => runCommand_ren ho hmo ha hmem rel0_own hval hf)
     (fun _ hmem _ _ hval _ _ hf => runQuery_ren ho hmo ha hmem rel0_own hval hf) he
 
 theorem settle_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) : (fuel : Nat) → {a a' : Acc v} → AccRen R a a' →
