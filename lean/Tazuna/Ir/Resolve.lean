@@ -10,7 +10,9 @@ namespace Tazuna.Ir.Elab
 open Surface (SurfaceTy At)
 
 inductive Cause where
-  | restricted (k : Restricted)
+  /-- A construct the spec subset leaves out, of a kind the engine reports: the launcher's own kinds name a file the IR
+  does not. -/
+  | restricted (k : Restricted) (byEngine : k.byEngine = true)
   | converterBug
   /-- The engine reached a limit of its own, which neither the spec nor the converter breaks. -/
   | engineLimit
@@ -26,7 +28,8 @@ abbrev E := Except Failure
 
 def fail {α} (pos : At) (msg : String) : E α := throw ⟨some pos, msg, .converterBug⟩
 
-def refuse {α} (k : Restricted) (pos : At) (msg : String) : E α := throw ⟨some pos, msg, .restricted k⟩
+def refuse {α} (k : Restricted) (pos : At) (msg : String) (h : k.byEngine = true := by decide) : E α :=
+  throw ⟨some pos, msg, .restricted k h⟩
 
 def strLit (pos : At) (text : String) : E Str := do
   let some s := Literal.parseStr text | fail pos s!"not a Gleam String literal: {text}"

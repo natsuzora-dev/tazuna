@@ -176,6 +176,36 @@ def version (v : String) : LineOf .engineVersion := line% .engineVersion { versi
 
 def checkPassed (service : String) : LineOf .checkPassed := line% .checkPassed { service := service }
 
+theorem illegal_slots {k : Ir.Illegal} (h : k ≠ .minimum) : (Kind.illegal k).info.slots = [Slot.req .message] := by
+  cases k <;> first | exact absurd rfl h | rfl
+
+/-- The line of an Illegal kind other than `minimum`, which says what is wrong in its message. -/
+def illegal (k : Ir.Illegal) (h : k ≠ .minimum) (message : String) : LineOf (.illegal k) :=
+  cast (congrArg (Universe.SlotsEl _ _ []) (illegal_slots h).symm)
+    (obj% (.obj [Slot.req .message]) { message := message })
+
+def minimum (place number : String) (value least : Int) : LineOf (.illegal .minimum) :=
+  line% (.illegal .minimum) { «where» := place, number := number, value := value, least := least }
+
+def engineRestrictedSlots : List Slot := [Slot.opt .file "where the IR names the module's file"] ++ position ++
+  [Slot.req .message]
+
+theorem restricted_slots {k : Restricted} (h : k.byEngine = true) :
+    (Kind.restricted k).info.slots = engineRestrictedSlots := by
+  cases k <;> first | rfl | simp [Restricted.byEngine, Restricted.reporter] at h
+
+/-- The line of a Restricted kind the engine reports, at the place the IR names. -/
+def restricted (k : Restricted) (h : k.byEngine = true) (file : Option String) (pos : Option Ir.Surface.At)
+    (message : String) : LineOf (.restricted k) :=
+  cast (congrArg (Universe.SlotsEl _ _ []) (restricted_slots h).symm)
+    (obj% (.obj engineRestrictedSlots) { file := file, line := pos.map fun p => (p.line : Int),
+      col := pos.map fun p => (p.col : Int), message := message })
+
+def invalidIr (file : Option String) (pos : Option Ir.Surface.At) (message : String) :
+    LineOf (.internal .invalidIr) :=
+  line% (.internal .invalidIr) { file := file, line := pos.map fun p => (p.line : Int),
+    col := pos.map fun p => (p.col : Int), message := message }
+
 open Cli
 
 variable {n : Nat} {k : Kind}
@@ -357,3 +387,19 @@ def traceFileError (file : String) (line : Int) : TraceFileError → LineOf .tra
       cause := ⟨TraceFileError.Tag.headerOnly.name, by decide⟩ }
 
 end Tazuna.LineOf
+
+namespace Tazuna
+
+/-- A line of some kind. -/
+abbrev AnyLine := (kind : Kind) × LineOf kind
+
+/-- A kind whose line, as check prints it for a gap, says what is wrong in its message alone. -/
+inductive MessageKind where
+  | restricted (k : Restricted) (h : k.byEngine = true)
+  | illegal (k : Ir.Illegal) (h : k ≠ .minimum)
+
+def MessageKind.line (message : String) : MessageKind → AnyLine
+  | .restricted k h => ⟨_, LineOf.restricted k h none none message⟩
+  | .illegal k h => ⟨_, LineOf.illegal k h message⟩
+
+end Tazuna

@@ -31,7 +31,8 @@ def St.empty : St := ⟨0, Subst.empty⟩
 
 def fail {α} (pos : At) (msg : String) : M α := throw ⟨some pos, msg, .converterBug⟩
 
-def refuse {α} (k : Restricted) (pos : At) (msg : String) : M α := throw ⟨some pos, msg, .restricted k⟩
+def refuse {α} (k : Restricted) (pos : At) (msg : String) (h : k.byEngine = true := by decide) : M α :=
+  throw ⟨some pos, msg, .restricted k h⟩
 
 def liftE {α} (e : E α) : M α := match e with
   | .ok a => pure a

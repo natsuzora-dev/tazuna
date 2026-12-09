@@ -10,15 +10,13 @@ namespace Tazuna.Cli
 
 open Trace (Wire)
 
-/-- The line that refuses an IR the engine cannot load. -/
-def invalidIrLine (e : Ir.Elab.LoadError) : Kind × LineFields :=
-  (match e.cause with
-    | .restricted k => .restricted k
-    | .converterBug => .internal .invalidIr
-    | .engineLimit => .internal .engine,
-    (e.file.map fun f => (.file, Wire.str f)).toList ++
-      e.pos.toList.flatMap (fun p => [(.line, Wire.num p.line), (.col, Wire.num p.col)]) ++
-      [(.message, Wire.str e.message)])
+/-- The line that refuses an IR the engine cannot load. A limit of the engine names no place: no load error of one has
+one. -/
+def invalidIrLine (e : Ir.Elab.LoadError) : AnyLine :=
+  match e.cause with
+  | .restricted k h => ⟨_, LineOf.restricted k h e.file e.pos e.message⟩
+  | .converterBug => ⟨_, LineOf.invalidIr e.file e.pos e.message⟩
+  | .engineLimit => ⟨_, LineOf.internalEngine e.message⟩
 
 -- A body whose reductions nest two deep, past a fuel of one, ends the load in `Internal.engine`, as one nested past
 -- `Content.depth` does.
@@ -120,13 +118,13 @@ abbrev gapsAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b :
 
 /-- The line check prints for an encoding with no terms: the construct the spec subset leaves out, or the rule of the
 model's bounds or of the spec's structure that the spec breaks. -/
-def _root_.Tazuna.Smt.Unencodable.kind : Unencodable → Kind
-  | .function _ => .restricted .functionChoice
-  | .equality _ => .restricted .incomparable
-  | .dynamicName => .illegal .handleName
-  | .builtin _ | .effectClosure | .unsortable _ => .restricted .structureValue
-  | .slots _ => .illegal .bounds
-  | .tableKey _ => .illegal .tableKey
+def _root_.Tazuna.Smt.Unencodable.kind : Unencodable → MessageKind
+  | .function _ => .restricted .functionChoice rfl
+  | .equality _ => .restricted .incomparable rfl
+  | .dynamicName => .illegal .handleName (by decide)
+  | .builtin _ | .effectClosure | .unsortable _ => .restricted .structureValue rfl
+  | .slots _ => .illegal .bounds (by decide)
+  | .tableKey _ => .illegal .tableKey (by decide)
 
 /-- Where a gap is, as a line names it: the input kind's step, the response at it, or search's run from the initial
 state. -/
@@ -169,14 +167,14 @@ theorem gapsAt_reported (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.serv
 /-- check's lines for the gaps of each service at its scope's bounds, one per kind and text, at the first place that
 has it. -/
 def gapLines (c : CheckedSpec) (context : String) (bounds : ∀ v ∈ c.spec.services, BoundsV v.records) :
-    List (Kind × String) :=
-  let lines := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
+    List AnyLine :=
+  let lines : List (AnyLine × String) := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
     (gapsAt c hv (bounds v hv)).attach.map fun ⟨(at_, r), hp⟩ =>
       let l := r.reported (gapsAt_reported c hv (bounds v hv) _ hp)
       match l.text (typeName c.T (Layout.ofService v (bounds v hv)).declared) with
-      | some gap => (l.kind, gap, s!"{context}{v.name}: {gapPlace c hv at_}: {gap}")
-      | none => (.internal .engine, "", "a gap names a type index past the type table")
-  (lines.eraseDupsBy fun a b => a.1.name == b.1.name && a.2.1 == b.2.1).map fun (k, _, m) => (k, m)
+      | some gap => (l.kind.line s!"{context}{v.name}: {gapPlace c hv at_}: {gap}", gap)
+      | none => (⟨_, LineOf.internalEngine "a gap names a type index past the type table"⟩, "")
+  (lines.eraseDupsBy fun a b => a.1.1.name == b.1.1.name && a.2 == b.2).map (·.1)
 
 theorem gapsAt_nil (c : CheckedSpec) (bounds : ∀ v ∈ c.spec.services, BoundsV v.records)
     (h : c.spec.services.attach.all (fun ⟨v, hv⟩ => (gapsAt c hv (bounds v hv)).isEmpty) = true) :
@@ -185,9 +183,9 @@ theorem gapsAt_nil (c : CheckedSpec) (bounds : ∀ v ∈ c.spec.services, Bounds
   simpa using this
 
 /-- The lines check prints when it refuses an IR, in order. -/
-abbrev Refusal := List (Kind × LineFields)
+abbrev Refusal := List AnyLine
 
-private def engineBug (message : String) : Refusal := [(.internal .engine, [(.message, Wire.str message)])]
+private def engineBug (message : String) : Refusal := [⟨_, LineOf.internalEngine message⟩]
 
 private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
     (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
@@ -195,17 +193,14 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
     Except Refusal { c : Ir.CheckedSpec // c.spec = s ∧ modelFindings = [] } :=
   let context := model.elim "" (s!"model {·}(): ")
   let report (findings : List Ir.Finding) : Refusal :=
-    findings.map fun f =>
-      let fields := match f with
-        | .rule _ message _ => [(.message, Wire.str (context ++ message))]
-        | .minimum r =>
-          let place := match model, r.place with
-            | none, at_ => at_
-            | some n, "" => s!"model {n}()"
-            | some n, at_ => s!"model {n}(): {at_}"
-          [(.where, Wire.str place), (.number, Wire.str r.name), (.value, Wire.num r.value),
-            (.least, Wire.num r.least)]
-      (.illegal f.kind, fields)
+    findings.map fun
+      | .rule k message h => ⟨_, LineOf.illegal k h (context ++ message)⟩
+      | .minimum r =>
+        let place := match model, r.place with
+          | none, at_ => at_
+          | some n, "" => s!"model {n}()"
+          | some n, at_ => s!"model {n}(): {at_}"
+        ⟨_, LineOf.minimum place r.name r.value r.least⟩
   if hP : Ir.SitesUnique p.defs.sites then
     let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
       (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ s.ownerRules p.types (p.defs.placed ownersC p.names)
@@ -272,10 +267,10 @@ def checkModel (j : Trace.Wire) (name : String) : Except Refusal ModelParts := d
       else
         throw (c.spec.services.attach.filterMap fun ⟨v, hv⟩ =>
           if initFits (Layout.ofService v (bounds v hv)) v then none
-          else some (.illegal .bounds,
-            [(.message, Wire.str s!"model {name}(): {v.name}: the initial state is past the written bounds")]))
+          else some ⟨_, LineOf.illegal .bounds (by decide)
+            s!"model {name}(): {v.name}: the initial state is past the written bounds"⟩)
     else
-      throw ((gapLines c s!"model {name}(): " bounds).map fun (k, message) => (k, [(.message, Wire.str message)]))
+      throw (gapLines c s!"model {name}(): " bounds)
 
 /-- A model function that check passed. -/
 structure CheckedModel extends ModelParts where
@@ -319,7 +314,7 @@ def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) :
   let text ← IO.FS.readFile path
   match h : checkRoot root text with
   | .ok (j, c, models) => command ⟨j, c, models, root, text, h⟩
-  | .error lines => lines.forM fun (kind, fields) => printLine kind fields
+  | .error lines => lines.forM fun ⟨_, l⟩ => emit l
 
 /-- The model a judging subcommand runs, named by `--model` or the root module's only one. -/
 def CheckedRoot.model (c : CheckedRoot) (root : String) (name? : Option String) : CliM (Option (CheckedModel × String)) := do
