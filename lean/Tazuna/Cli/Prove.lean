@@ -22,39 +22,65 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 abbrev Show := StateM Bind
 
 -- A report shows a value without a wire form (an outside id whose name another id has) as null.
-set_option linter.tazuna.silentDefault false in
-def wireOf (t : Ty) (x : t.den0) : Show Wire := do
+def wireOf (t : Ty) (x : t.den0) : Show CanonicalWire := do
   let ns := (← get).bind (idsOf t x)
   set ns
-  pure ((Trace.enc ns.idName t x).getD .null)
+  pure (match h : Trace.enc ns.idName t x with
+    | some w => ⟨w, enc_canonical ns.idName t x w h⟩
+    | none => .null)
 
-def stateWire {v : ServiceV} (s : State v) : Show Wire := do
+theorem mapM_keys {σ α γ : Type} (key : α → String) (f : α → StateM σ (String × γ))
+    (hf : ∀ a s, ((f a).run s).1.1 = key a) : ∀ (xs : List α) (s : σ), ((xs.mapM f).run s).1.map (·.1) = xs.map key
+  | [], _ => rfl
+  | x :: xs, s => by
+    have := mapM_keys key f hf xs ((f x).run s).2
+    simp only [List.mapM_cons, StateT.run_bind, StateT.run_pure, List.map_cons] at this ⊢
+    rw [← hf x s, ← this]; rfl
+
+def machineWire {r e : Ty} (x : (m : MachineV r e) × Instances m) : Show (String × CanonicalWire) := do
+  let is ← x.2.1.mapM fun i => do
+    pure (CanonicalWire.obj [("key", ← wireOf x.1.key i.key), ("state", ← wireOf x.1.state i.state)] (by simp))
+  pure (x.1.name, .arr is)
+
+/-- The machines' instances keyed by machine, whose names the service gives once each (`Checked.machineNames`). -/
+def machinesWire {v : ServiceV} (hm : (v.machines.map (·.name)).Nodup) (ms : Machines v.machines) : Show CanonicalWire :=
+  fun st => match h : (ms.toSigma.mapM machineWire).run st with
+    | (kvs, st') => (CanonicalWire.obj kvs (by
+        have := mapM_keys (fun x => x.1.name) machineWire (fun _ _ => rfl) ms.toSigma st
+        rw [h] at this
+        rw [this]
+        have := congrArg (List.map (·.name)) (PerMachine.toSigma_fst ms)
+        simp only [List.map_map, Function.comp_def] at this
+        rw [this]
+        exact hm), st')
+
+def stateWire {v : ServiceV} (hm : (v.machines.map (·.name)).Nodup) (s : State v) : Show CanonicalWire := do
   let records ← wireOf v.records s.records
-  let machines ← s.machines.toSigma.mapM fun ⟨m, insts⟩ => do
-    let is ← insts.1.mapM fun i => do
-      pure (Wire.obj [("key", ← wireOf m.key i.key), ("state", ← wireOf m.state i.state)])
-    pure (m.name, Wire.arr is)
+  let machines ← machinesWire hm s.machines
   let pending ← s.pending.mapM fun p => do
-    pure (Wire.obj [("id", .num p.id), ("external", .str p.external), ("name", .str p.request.name),
-      ("input", ← wireOf p.request.input p.request.value)])
-  pure (.obj [("records", records), ("machines", .obj machines), ("pending", .arr pending), ("now", .num s.now),
-    ("fresh", .num s.fresh), ("nextId", .num s.nextId)])
+    pure (CanonicalWire.obj [("id", .num p.id), ("external", .str p.external), ("name", .str p.request.name),
+      ("input", ← wireOf p.request.input p.request.value)] (by simp))
+  pure (CanonicalWire.obj [("records", records), ("machines", machines), ("pending", .arr pending),
+    ("now", .num s.now), ("fresh", .num s.fresh), ("nextId", .num s.nextId)] (by simp))
 
-def inputWire {v : ServiceV} : Input v → Show Wire
+def inputWire {v : ServiceV} : Input v → Show CanonicalWire
   | .command i caller input => do
     let x := v.commands.get i
-    pure (.obj [("command", .str x.name), ("caller", ← wireOf v.caller caller), ("input", ← wireOf x.input input)])
+    pure (CanonicalWire.obj [("command", .str x.name), ("caller", ← wireOf v.caller caller),
+      ("input", ← wireOf x.input input)] (by simp))
   | .query i caller input => do
     let q := v.queries.get i
-    pure (.obj [("query", .str q.name), ("caller", ← wireOf v.caller caller), ("input", ← wireOf q.input input)])
-  | .answer to ⟨t, value⟩ => do pure (.obj [("answer", .num to), ("value", ← wireOf t value)])
+    pure (CanonicalWire.obj [("query", .str q.name), ("caller", ← wireOf v.caller caller),
+      ("input", ← wireOf q.input input)] (by simp))
+  | .answer to ⟨t, value⟩ => do pure (CanonicalWire.obj [("answer", .num to), ("value", ← wireOf t value)] (by simp))
   | .event i value => do
     let x := v.subscriptions.get i
-    pure (.obj [("event", .str x.name), ("value", ← wireOf x.event value)])
-  | .clock time none => pure (.obj [("clock", .num time)])
+    pure (CanonicalWire.obj [("event", .str x.name), ("value", ← wireOf x.event value)] (by simp))
+  | .clock time none => pure (CanonicalWire.obj [("clock", .num time)] (by simp))
   | .clock time (some t) => do
     let m := v.machines.get t.machine
-    pure (.obj [("clock", .num time), ("machine", .str m.name), ("key", ← wireOf m.key t.key)])
+    pure (CanonicalWire.obj [("clock", .num time), ("machine", .str m.name), ("key", ← wireOf m.key t.key)]
+      (by simp))
 
 /-- A question about one input kind's step: about the step alone, or about one target. -/
 inductive KindQuestion where
@@ -83,7 +109,7 @@ response, also the trigger whose deadline the step lets go, where it is waiting,
 inductive Shown where
   | nothing
   | step (c : LineOf.Cex)
-  | response (c : LineOf.Cex) (trigger : Option Wire) (breaks : List ResponseV.Part)
+  | response (c : LineOf.Cex) (trigger : Option CanonicalWire) (breaks : List ResponseV.Part)
 
 inductive LineAnswer where
   | unsat
@@ -93,7 +119,7 @@ inductive LineAnswer where
 /-- What one prove question came to, with where it was asked. -/
 inductive Report where
   /-- The initial state keeps the service's invariant `rule`, or breaks it, in the state, with the rules it breaks. -/
-  | initial (service rule : String) (broken : Option (Wire × List String))
+  | initial (service rule : String) (broken : Option (CanonicalWire × List String))
   | kind (service : String) (index : Nat) (step : InputStep) (q : KindQuestion) (answer : LineAnswer)
   /-- What the behavior target's dead questions came to together. -/
   | shows (service : String) (g : BehaviorTarget) (answer : Smt.Answer)
@@ -176,14 +202,15 @@ def reportOf (report : LineAnswer → Report) (sat : List (Nat × Val) → Excep
 
 def stepCex (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) : Show LineOf.Cex := do
   let r := step v s x
-  let st ← stateWire s
+  let st ← stateWire chk.machineNames s
   let inp ← inputWire x
   let aft ← match Step.settled s x with
-    | some a => some <$> stateWire a.state
+    | some a => some <$> stateWire chk.machineNames a.state
     | none => pure none
-  let (ns, outs) := outLines v (← get) x none r (step_writes chk hinv x none nofun)
-  set ns
-  pure { state := st, input := inp, outcome := r.outcome, after := aft, out := outs.map (·.toWire) }
+  let o := outLines v (← get) x none r (step_writes chk hinv x none nofun)
+  set o.1
+  let outs := o.2.attach.map fun l => ⟨l.1.toWire, l.1.toWire_canonical (outLines_canonical v _ x none r _ l.1 l.2)⟩
+  pure { state := st, input := inp, outcome := r.outcome, after := aft, out := outs }
 
 /-- Why Lean's evaluation rejects a counterexample a solver model gives to a fault target's question: its state breaks
 an invariant, or its step does not end in a fault the target names. -/
@@ -224,7 +251,7 @@ def respReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes
         decodeV L v.event (M.vars (trigVar inp)) with
     | some s, some x, some tr =>
       let tr := Ty.down _ v.event_data tr
-      let shown : Show (LineOf.Cex × Wire) := do
+      let shown : Show (LineOf.Cex × CanonicalWire) := do
         let cex ← stepCex c v chk s (decode_inv chk.reach hS) x
         let trw ← wireOf v.event tr
         pure (cex, trw)
@@ -331,7 +358,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
     | .fault (.invariant none r) =>
       if !only a.target (some "initial") then none
       else if broken.contains r then
-        some (.initial v.name r (some ((stateWire s0).run' {}, broken)))
+        some (.initial v.name r (some ((stateWire (c.checked v sv.mem).machineNames s0).run' {}, broken)))
       else some (.initial v.name r none)
     | _ => none
   return {
@@ -582,7 +609,7 @@ theorem groupsOf_covers {service : String} {kinds : List InputKind}
     simp only [he, List.isEmpty_nil, ite_true, List.mem_filter, List.mem_map]
     exact ⟨⟨q, hq, rfl⟩, hk⟩
 
-def initialLine (service rule : String) (broken : Option (Wire × List String)) : AnyLine :=
+def initialLine (service rule : String) (broken : Option (CanonicalWire × List String)) : AnyLine :=
   let only := lineKey service (.fault (.invariant none rule)) (some "initial")
   match broken with
   | none => ⟨_, LineOf.initialKept service rule only⟩

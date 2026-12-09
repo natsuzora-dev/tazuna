@@ -406,15 +406,15 @@ def timeUse (u : Ir.TimeUse) : {t // t ∈ Ir.TimeUse.Tag.all.map (·.name)} := 
 
 def fieldPath (path : String) : List String := path.splitOn "."
 
-def sources {α : Type} (wire : α → Trace.Wire) (path ty : String) (s : Explore.Sources α) :
+def sources {α : Type} (wire : α → Trace.CanonicalWire) (path ty : String) (s : Explore.Sources α) :
     FieldEl n 2 k (.obj (Shape.slotsAt inputFieldsShape none)) :=
   obj% inputFieldsShape { field := fieldPath path, type := ty, boundaries := some (s.boundaries.map wire),
     modelValues := some (s.model.map wire) }
 
 def fieldValues : Explore.FieldValues → FieldEl n 2 k (.obj (Shape.slotsAt inputFieldsShape none))
-  | .ints path s => sources Trace.Wire.num path "Int" s
-  | .strs path s => sources (fun x => Trace.Wire.str x.1) path "String" s
-  | .dates path s => sources Trace.Wire.num path "Date" s
+  | .ints path s => sources .num path "Int" s
+  | .strs path s => sources (.str ·.1) path "String" s
+  | .dates path s => sources .num path "Date" s
 
 /-- What explore covered of the scope. -/
 def coverage (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (untried : List (Ir.InputKind × List (String × String)))
@@ -572,12 +572,12 @@ def undecided (model : String) (limit : Int) : Undecided → OpenQuestion → (k
 
 /-- A counterexample to induction: the state and input of a step that breaks the target, and how it ends. -/
 structure Cex where
-  state : Trace.Wire
-  input : Trace.Wire
+  state : Trace.CanonicalWire
+  input : Trace.CanonicalWire
   outcome : Ir.Outcome
   /-- The state the step reaches before its invariant check, where it reaches one. -/
-  after : Option Trace.Wire
-  out : List Trace.Wire
+  after : Option Trace.CanonicalWire
+  out : List Trace.CanonicalWire
 
 def breakPart (p : Ir.ResponseV.Part) : {t // t ∈ Ir.ResponseV.Part.Tag.all.map (·.name)} :=
   ⟨p.tag.name, by cases p <;> decide⟩
@@ -604,7 +604,7 @@ def unprovedFault (a : Aim) (g : Ir.FaultTarget) (kind : Ir.InputKind) (st : Inp
 /-- `Prove.unproved` on a response: the counterexample, the trigger whose deadline the step lets go where it is
 waiting, and the parts it breaks. -/
 def unprovedResponse (a : Aim) (response : String) (kind : Ir.InputKind) (st : InputStep) (c : Cex)
-    (trigger : Option Trace.Wire) (breaks : List Ir.ResponseV.Part) (as : List Assumed) :
+    (trigger : Option Trace.CanonicalWire) (breaks : List Ir.ResponseV.Part) (as : List Assumed) :
     Except String (LineOf (.prove .unproved)) :=
   match ho : outcomeSettles c.outcome, c.after with
   | true, some after => .ok (line% (.prove .unproved) by (refine (outcome_after _ _ _).trans ?_; simp [ho])
@@ -647,7 +647,7 @@ def unasked (a : Aim) (broken : List String) : LineOf (.prove .unasked) :=
 
 /-- The initial state's line on the service's invariant `rule`: it breaks it, in the state, with the rules it breaks,
 or keeps it. -/
-def initialBroken (service rule only : String) (state : Trace.Wire) (broken : List String) :
+def initialBroken (service rule only : String) (state : Trace.CanonicalWire) (broken : List String) :
     LineOf (.prove .violated) :=
   line% (.prove .violated) { service := service, target := target (.fault (.invariant none rule)) 0, only := only,
     state := state, rules := rulesOf broken }

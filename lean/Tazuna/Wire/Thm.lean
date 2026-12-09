@@ -606,4 +606,35 @@ theorem Wire.print_inj {a b : Wire} (ha : a.Canonical) (hb : b.Canonical) (h : a
 theorem Wire.parse_reprint {text : String} {w : Wire} (h : Wire.parse text = .ok w) : Wire.parse w.print = .ok w :=
   Wire.parse_print w (Wire.parse_canonical h)
 
+/-- A value whose text reads back as it (`Wire.parse_print`). -/
+abbrev CanonicalWire := { w : Wire // w.Canonical }
+
+namespace CanonicalWire
+
+def null : CanonicalWire := ⟨.null, trivial⟩
+
+def num (n : Int) : CanonicalWire := ⟨.num n, trivial⟩
+
+def str (s : String) : CanonicalWire := ⟨.str s, trivial⟩
+
+def arr (ws : List CanonicalWire) : CanonicalWire :=
+  ⟨.arr (ws.map (·.1)), (canonicalAll_iff _).2 fun w hw => by obtain ⟨c, -, rfl⟩ := List.mem_map.1 hw; exact c.2⟩
+
+/-- An object's entries, its keys ascending, as `CanonicalWire.obj` writes them. -/
+abbrev _root_.Tazuna.Trace.CanonicalObj := { kvs : List (String × Wire) // (Wire.obj kvs).Canonical }
+
+/-- The entries, keys sorted, of an object that names no key twice. -/
+def _root_.Tazuna.Trace.CanonicalObj.of (kvs : List (String × CanonicalWire)) (h : (kvs.map (·.1)).Nodup) :
+    CanonicalObj :=
+  ⟨sortKeys (kvs.map fun kv => (kv.1, kv.2.1)),
+    sortKeys_ascend (by simpa [List.map_map, Function.comp_def] using h),
+    (canonicalKvs_iff _).2 fun kv hkv => by
+      obtain ⟨c, -, rfl⟩ := List.mem_map.1 ((List.mergeSort_perm _ _).mem_iff.1 hkv); exact c.2.2⟩
+
+def obj (kvs : List (String × CanonicalWire)) (h : (kvs.map (·.1)).Nodup) : CanonicalWire :=
+  let o := CanonicalObj.of kvs h
+  ⟨.obj o.1, o.2⟩
+
+end CanonicalWire
+
 end Tazuna.Trace

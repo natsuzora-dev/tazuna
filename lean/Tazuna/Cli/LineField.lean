@@ -28,6 +28,22 @@ ctor_names LineField
 /-- The field's key: its constructor's name (the constructors `name` and `key` hold the plain words). -/
 def LineField.toKey : LineField → String := LineField.ctorName
 
-#guard (LineField.all.map LineField.toKey).eraseDups.length == LineField.all.length
+theorem inj_of_nodup_map {α β : Type} {f : α → β} : {l : List α} → (l.map f).Nodup → ∀ {a b : α}, a ∈ l → b ∈ l →
+    f a = f b → a = b
+  | [], _, _, _, ha, _, _ => nomatch ha
+  | x :: l, h, a, b, ha, hb, he => by
+    rw [List.map_cons, List.nodup_cons] at h
+    rcases List.mem_cons.1 ha with rfl | ha' <;> rcases List.mem_cons.1 hb with rfl | hb'
+    · rfl
+    · exact absurd (he ▸ List.mem_map_of_mem hb') h.1
+    · exact absurd (he.symm ▸ List.mem_map_of_mem ha') h.1
+    · exact inj_of_nodup_map h.2 ha' hb' he
+
+set_option maxRecDepth 100000 in
+/-- No two fields share a key. -/
+theorem LineField.toKey_inj {f g : LineField} (h : f.toKey = g.toKey) : f = g :=
+  inj_of_nodup_map nodup (LineField.mem_all f) (LineField.mem_all g) h
+where
+  nodup : (LineField.all.map LineField.toKey).Nodup := by decide
 
 end Tazuna

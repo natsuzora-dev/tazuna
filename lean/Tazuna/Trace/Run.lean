@@ -202,6 +202,46 @@ def outLines (ns : Bind) (x : Input v) (answerTo : Option String) (r : Result v)
   let o := writeAll (sentLine t) e.1 r.out hr.out
   (o.1, a.2 ++ e.2 ++ o.2)
 
+theorem _root_.Tazuna.Trace.Bind.enc_canonical (ns : Bind) {t : Ty} (he : t.encodes = true) (x : t.den0) :
+    (ns.enc he x).2.Canonical :=
+  Tazuna.Trace.enc_canonical _ t x _ (ns.enc_wire he x).2
+
+theorem writeAll_canonical {α : Type} {p : α → Prop} {f : Bind → (a : α) → p a → Bind × Line}
+    (hf : ∀ ns a h, ∀ w ∈ (f ns a h).2.payloads, w.Canonical) :
+    ∀ ns (as : List α) (h : ∀ a ∈ as, p a), ∀ l ∈ (writeAll f ns as h).2, ∀ w ∈ l.payloads, w.Canonical
+  | _, [], _ => by simp [writeAll]
+  | ns, a :: as, h => by
+    intro l hl
+    simp only [writeAll, List.mem_cons] at hl
+    rcases hl with rfl | hl
+    · exact hf _ _ _
+    · exact writeAll_canonical hf _ as _ l hl
+
+theorem answerLine_canonical (ns : Bind) (t : Int) (to : String) (o : Outcome) (h : o.Writes) :
+    ∀ w ∈ (answerLine ns t to o h).2.payloads, w.Canonical := by
+  unfold answerLine
+  split
+  · simp [Line.payloads]
+  · simp [Line.payloads, Bind.enc_canonical]
+  · simp [Line.payloads, Bind.enc_canonical]
+  · rename_i w _; cases w <;> simp [Line.payloads, Ir.Inadmissible.answer]
+  · rename_i hw; exact nomatch hw.taken
+  · rename_i hw; exact nomatch hw.taken
+
+/-- The out lines a step writes hold canonical values, as `enc` writes them. -/
+theorem outLines_canonical (ns : Bind) (x : Input v) (answerTo : Option String) (r : Result v) (hr : r.Writes answerTo) :
+    ∀ l ∈ (outLines v ns x answerTo r hr).2, ∀ w ∈ l.payloads, w.Canonical := by
+  intro l hl
+  simp only [outLines, List.mem_append] at hl
+  rcases hl with (hl | hl) | hl
+  · split at hl
+    · simp only [List.mem_singleton] at hl
+      subst hl
+      exact answerLine_canonical _ _ _ _ _
+    · simp at hl
+  · exact writeAll_canonical (fun _ _ _ => by simp [eventLine, Line.payloads, Bind.enc_canonical]) _ _ _ l hl
+  · exact writeAll_canonical (fun _ _ _ => by simp [sentLine, Line.payloads, Bind.enc_canonical]) _ _ _ l hl
+
 structure Run where
   state : State v
   names : Bind := {}

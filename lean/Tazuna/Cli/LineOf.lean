@@ -91,7 +91,8 @@ def renderArm (arms : List (String × List Slot)) (t : String) (v : U.ArmEl kind
 def StepEl (narrow : Option (List String)) : Shape → Type
   | .str => String
   | .int => Int
-  | .wire | .schema => Wire
+  | .wire => Trace.CanonicalWire
+  | .schema => Trace.CanonicalObj
   | .enum tags => {t : String // t ∈ Shape.narrowTo narrow tags}
   | .list s => List (StepEl none s)
   | .obj slots => U.SlotsEl kind [] slots
@@ -100,7 +101,8 @@ def StepEl (narrow : Option (List String)) : Shape → Type
 def stepRender (narrow : Option (List String)) : (s : Shape) → U.StepEl kind narrow s → Wire
   | .str, v => .str v
   | .int, v => .num v
-  | .wire, v | .schema, v => v
+  | .wire, v => v.1
+  | .schema, v => .obj v.1
   | .enum _, v => .str v.1
   | .list s, vs => .arr (vs.map (stepRender none s))
   | .obj slots, v => .obj (present (U.renderSlots kind [] slots v))
@@ -118,24 +120,54 @@ def LineOf.depth : Nat := 8
 
 #guard LineField.all.all (·.rank < LineOf.depth)
 
-/-- The slot lists of a shape's objects, not those its fields' own shapes hold. -/
-def Shape.slotLists : Shape → List (List Slot)
-  | .obj slots => [slots]
-  | .union arms => arms.map (·.2)
-  | .list s => s.slotLists
-  | .str | .int | .wire | .schema | .enum _ => []
+/-- Whether each condition of the slot reads a field of `before`. -/
+def Slot.readsBefore (s : Slot) (before : List LineField) : Bool :=
+  match s.presence with
+  | .when conds => conds.all fun (path, _) => match path with
+    | f :: _ => before.contains f
+    | [] => false
+  | .always | .forKinds _ | .optional _ => true
 
-/-- Whether each condition of the slots reads a field before its slot, or its arm's tag: a line's type decides a
-slot's presence on the fields before it. -/
-def Slot.conditionsBefore (slots : List Slot) : Bool :=
-  slots.zipIdx.all fun (s, i) => match s.presence with
-    | .when conds => conds.all fun (path, _) => match path with
-      | f :: _ => f == .tag || (slots.take i).any (·.field == f)
-      | [] => false
-    | _ => true
+/-- Whether each slot's field is none of `before` and no earlier slot's, and each condition reads a field of `before`
+or of an earlier slot: an object names each key once, and a line's type decides a slot's presence on the fields
+before it. -/
+def Slot.wellFormedAfter : List LineField → List Slot → Bool
+  | _, [] => true
+  | before, s :: rest => !before.contains s.field && s.readsBefore before && wellFormedAfter (s.field :: before) rest
 
-#guard Kind.all.all (Slot.conditionsBefore ·.info.slots)
-#guard LineField.all.all fun f => (LineField.spec f).shape.slotLists.all Slot.conditionsBefore
+/-- Whether each object of the shape is well formed: a union's arms after its tag, and named once. -/
+def Shape.wellFormed : Shape → Bool
+  | .obj slots => Slot.wellFormedAfter [] slots
+  | .union arms => decide ((arms.map (·.1)).Nodup) && arms.all fun (_, slots) => Slot.wellFormedAfter [.tag] slots
+  | .list s => s.wellFormed
+  | .str | .int | .wire | .schema | .enum _ => true
+
+theorem Slot.nodup_of_wellFormedAfter : {before : List LineField} → {slots : List Slot} →
+    Slot.wellFormedAfter before slots = true → (slots.map (·.field)).Nodup ∧ ∀ s ∈ slots, s.field ∉ before
+  | _, [], _ => by simp
+  | before, s :: rest, h => by
+    simp only [wellFormedAfter, Bool.and_eq_true, Bool.not_eq_true'] at h
+    obtain ⟨⟨hc, -⟩, hr⟩ := h
+    have hs : s.field ∉ before := fun hm => by rw [List.contains_iff_mem.2 hm] at hc; cases hc
+    obtain ⟨hn, hb⟩ := nodup_of_wellFormedAfter hr
+    refine ⟨List.nodup_cons.2 ⟨fun hm => ?_, hn⟩, fun x hx => ?_⟩
+    · obtain ⟨y, hy, he⟩ := List.mem_map.1 hm
+      exact hb y hy (he ▸ List.mem_cons_self)
+    · rcases List.mem_cons.1 hx with rfl | hx
+      · exact hs
+      · exact fun hm => hb x hx (List.mem_cons_of_mem _ hm)
+
+set_option maxRecDepth 100000 in
+theorem Kind.slots_wellFormed (k : Kind) : Slot.wellFormedAfter [] k.info.slots = true :=
+  all k (Kind.mem_all k)
+where
+  all : ∀ k ∈ Kind.all, Slot.wellFormedAfter [] k.info.slots = true := by decide
+
+set_option maxRecDepth 100000 in
+theorem LineField.shape_wellFormed (f : LineField) : (LineField.spec f).shape.wellFormed = true :=
+  all f (LineField.mem_all f)
+where
+  all : ∀ f ∈ LineField.all, (LineField.spec f).shape.wellFormed = true := by decide
 
 /-- A line of the kind: exactly the fields its slots give it, each of its shape. -/
 def LineOf (kind : Kind) : Type := (Universe.upTo LineOf.depth).SlotsEl kind [] kind.info.slots
