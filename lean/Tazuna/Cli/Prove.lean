@@ -2044,51 +2044,48 @@ theorem QName.words_inj {a b : QName} (h : a.words = b.words) : a = b := by
 
 /-- The job that asks a solver one question by its name and reads its answer. -/
 def askBatch {α : Type} (solver : Solver) (inputs : List String) (name : QName) (script : Script)
-    (read : Smt.Answer → Except String α) : IO (Batch (Except String α)) :=
-  Batch.one (Job.of do return read (← solver.ask (directKey inputs name.words) script))
+    (read : Smt.Answer → Except String α) : Batch (Except String α) :=
+  Batch.one (do return read (← solver.ask (directKey inputs name.words) script))
 
 /-- The jobs that ask the service's questions, at its place `si`, and what their answers make together. -/
 def readService (solver : Solver) (inputs : List String) (si : Nat) {c : CheckedSpec} (sv : CheckedService c)
     (sc : ServiceItems c sv) :
-    IO (Batch (Except String (Kept (Step.invariants (Step.State.init sv.v)).isEmpty (ServiceRead sv sc.o)))) := do
+    Batch (Except String (Kept (Step.invariants (Step.State.init sv.v)).isEmpty (ServiceRead sv sc.o))) :=
   let o := sc.o
   let sa := sc.asked
   if hi : (Step.invariants (Step.State.init sv.v)).isEmpty then
     let chk := c.checked sv.v sv.mem
     let cell (ka : KindAsked sv) (i : Nat) (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) :
-        IO (Batch (Except String {p : (q' : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × ka.Cell o q' // p.1 = id q})) :=
+        Batch (Except String {p : (q' : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × ka.Cell o q' // p.1 = id q}) :=
       if hk : ka.kept o q then
-        if solverAsks q then do
-          let b ← askBatch solver inputs (.kind si ka.index i) q.script
+        if solverAsks q then
+          (fun e => e.map fun a => ⟨⟨q, Kept.of hk a⟩, rfl⟩) <$> askBatch solver inputs (.kind si ka.index i) q.script
             (stepAnswer c sv.v chk sv.L sv.senv sv.callerData ka.step q)
-          return (fun e => e.map fun a => ⟨⟨q, Kept.of hk a⟩, rfl⟩) <$> b
-        else return pure (.ok ⟨⟨q, Kept.of hk .unsat⟩, rfl⟩)
-      else return pure (.ok ⟨⟨q, Kept.skip (by simpa using hk)⟩, rfl⟩)
-    let kinds ← Batch.each (fun (kr : KindRead sv o) => kr.toKindAsked) id (fun _ ka => do
-      let cells ← Batch.each (fun (p : (q' : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × ka.Cell o q') => p.1) id
-        (cell ka) ka.qs.1.2
-      return (fun e => e.map fun ⟨cs, h⟩ => ⟨{ toKindAsked := ka, cells := cs, aligned := by simpa using h }, rfl⟩) <$>
-        cells) sa.kinds
-    let resps ← Batch.each (fun (rk : RespKindsRead sv o) => rk.resp) (fun (rk : RespKinds sv) => rk.resp) (fun j rk => do
-      let asks ← Batch.each (fun (rr : RespRead sv o rk.resp) => rr.inp) (fun (ra : RespAsked rk.resp) => ra.inp)
-        (fun _ ra => do
+        else pure (.ok ⟨⟨q, Kept.of hk .unsat⟩, rfl⟩)
+      else pure (.ok ⟨⟨q, Kept.skip (by simpa using hk)⟩, rfl⟩)
+    let kinds := Batch.each (fun (kr : KindRead sv o) => kr.toKindAsked) id (fun _ ka =>
+      (fun e => e.map fun ⟨cs, h⟩ => ⟨{ toKindAsked := ka, cells := cs, aligned := by simpa using h }, rfl⟩) <$>
+        Batch.each (fun (p : (q' : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × ka.Cell o q') => p.1) id
+          (cell ka) ka.qs.1.2) sa.kinds
+    let resps := Batch.each (fun (rk : RespKindsRead sv o) => rk.resp) (fun (rk : RespKinds sv) => rk.resp) (fun j rk =>
+      let asks := Batch.each (fun (rr : RespRead sv o rk.resp) => rr.inp) (fun (ra : RespAsked rk.resp) => ra.inp)
+        (fun _ ra =>
         if hk : ra.kept o then
-          let b ← askBatch solver inputs (.resp si j ra.index false) ra.qs.1.1.script (lineAnswerOf fun _ => .ok (.model ()))
-          let t ← askBatch solver inputs (.resp si j ra.index true) ra.qs.1.2.script
+          let b := askBatch solver inputs (.resp si j ra.index false) ra.qs.1.1.script (lineAnswerOf fun _ => .ok (.model ()))
+          let t := askBatch solver inputs (.resp si j ra.index true) ra.qs.1.2.script
             (respAnswer c sv.v chk sv.L sv.senv sv.callerData rk.resp ra.step ra.inp)
-          return (fun b t => do pure ⟨{ toRespAsked := ra, cell := Kept.of hk (← b, ← t) }, rfl⟩) <$> b <*> t
-        else return pure (.ok ⟨{ toRespAsked := ra, cell := Kept.skip (by simpa using hk) }, rfl⟩)) rk.asks
-      return (fun e => e.map fun ⟨as, h⟩ => ⟨{ resp := rk.resp, asks := as, inputs := h.trans rk.inputs }, rfl⟩) <$>
+          (fun b t => do pure ⟨{ toRespAsked := ra, cell := Kept.of hk (← b, ← t) }, rfl⟩) <$> b <*> t
+        else pure (.ok ⟨{ toRespAsked := ra, cell := Kept.skip (by simpa using hk) }, rfl⟩)) rk.asks
+      (fun e => e.map fun ⟨as, h⟩ => ⟨{ resp := rk.resp, asks := as, inputs := h.trans rk.inputs }, rfl⟩) <$>
         asks) sa.resps
-    let behaviors ← Batch.each (fun (br : BehaviorRead sv) => br.ask) id (fun b ba => match ba with
-      | .unasked g => return pure (.ok ⟨⟨.unasked g, ()⟩, rfl⟩)
-      | .asked sh => do
+    let behaviors := Batch.each (fun (br : BehaviorRead sv) => br.ask) id (fun b ba => match ba with
+      | .unasked g => pure (.ok ⟨⟨.unasked g, ()⟩, rfl⟩)
+      | .asked sh =>
         let asks := sh.asks.zipIdx.map fun (⟨inp, _, a⟩, k) =>
           ((QName.shows si b k).words, Thunk.mk fun _ => showsAsk sv.L sh.target c.P inp a.1)
-        let bt ← Batch.one (Job.of do
-          return (← answerAll solver inputs asks).bind (lineAnswerOf fun _ => .ok (.model ())))
-        return (fun e => e.map fun a => ⟨⟨.asked sh, a⟩, rfl⟩) <$> bt) sa.behaviors
-    return (fun ks rs bs => do
+        (fun e => e.map fun a => ⟨⟨.asked sh, a⟩, rfl⟩) <$> Batch.one (do
+          return (← answerAll solver inputs asks).bind (lineAnswerOf fun _ => .ok (.model ())))) sa.behaviors
+    (fun ks rs bs => do
       let ⟨ks, hk⟩ ← ks
       let ⟨rs, hr⟩ ← rs
       let ⟨bs, _⟩ ← bs
@@ -2097,7 +2094,7 @@ def readService (solver : Solver) (inputs : List String) (si : Nat) {c : Checked
           inputs := by rw [← sa.inputs, ← List.map_id sa.kinds, ← hk, List.map_map]; rfl,
           resps_resp := by rw [← sa.resps_resp, hr] }
       pure (Kept.of hi sr)) <$> kinds <*> resps <*> behaviors
-  else return pure (.ok (Kept.skip (by simpa using hi)))
+  else pure (.ok (Kept.skip (by simpa using hi)))
 
 /-- The first step, by its place, whose bound question or a response's bound question has a model. -/
 def ServiceRead.leftAt {c : CheckedSpec} {sv : CheckedService c} {o : Only} (sr : ServiceRead sv o) :
@@ -2140,8 +2137,8 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
   let mut asked : Batch (Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
     Except String (Kept (Step.invariants (Step.State.init s.1.v)).isEmpty (ServiceRead s.1 s.2.o)))) := pure #[]
   for (⟨sv, sc⟩, si) in scopes.zipIdx do
-    asked := (fun xs rd => xs.push ⟨⟨sv, sc⟩, rd⟩) <$> asked <*> (← readService solver inputs si sv sc)
-  let some results ← runAll solver opts.jobs #[] asked | return none
+    asked := (fun xs rd => xs.push ⟨⟨sv, sc⟩, rd⟩) <$> asked <*> readService solver inputs si sv sc
+  let some results ← runAll solver opts.jobs asked | return none
   let mut read : Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
     Kept (Step.invariants (Step.State.init s.1.v)).isEmpty (ServiceRead s.1 s.2.o)) := #[]
   for ⟨scope, rd⟩ in results do
