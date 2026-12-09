@@ -107,21 +107,21 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (DepthRun
     (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult s cube dead α)) := do
   let fail (m : String) : Except String (SearchResult s cube dead α) := .error s!"service {s.v.name}, {what}: {m}"
-  let depth (j : Nat) : IO (Except (Except String (SearchResult s cube dead α)) (DepthRun s)) := do
-    let some t := ds[j]? | return .error (fail s!"depth {j} has no job")
-    match ← IO.wait t with
+  let depth (j : Nat) (hj : j < ds.size) : IO (Except (Except String (SearchResult s cube dead α)) (DepthRun s)) := do
+    match ← IO.wait ds[j] with
     | none => return .error (fail s!"depth {j} was never built")
     | some r => return .ok r
   let L := s.L
   let mut certs : Array CoverCert := #[]
-  for d in List.range' 1 (ds.size - 1) do
-    let rd ← match ← depth d with
+  for hd : d in List.range' 1 (ds.size - 1) do
+    have hd : d < ds.size := by have := List.mem_range'_1.1 hd; omega
+    let rd ← match ← depth d hd with
       | .error e => return e
       | .ok r => pure r
     let prepare (ps : List (PickKind s.v)) : IO (Except (Except String (SearchResult s cube dead α))
         (Option (List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool))) := do
       if ps.getLast?.any dead then return .ok none
-      let rj ← match ← depth (d - ps.length) with
+      let rj ← match ← depth (d - ps.length) (by omega) with
         | .error e => return .error e
         | .ok r => pure r
       match cube rj.base ps with
