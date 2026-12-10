@@ -106,16 +106,14 @@ def LineUnit.about : LineUnit → String
       `message` or `where` names"
   | .service => "one service, `service`"
   | .target => "one target of a service, `service` and `target`"
-  | .targetInputKind => "one target at one input kind's step, `service`, `target` and `inputKind`, or at the initial \
-      state, which no input kind names"
+  | .targetInputKind => "one target at one input kind's step, `service`, `target` and `inputKind`"
   | .serviceInputKind => "one input kind's step of a service, `service` and `inputKind`, where the question is whether \
       the step goes past the bounds"
   | .scenario => "one scenario of a service, `service` and `scenario`"
   | .traceFile => "one trace file, `trace`"
   | .kind => "one kind of line, `explained`"
 
-/-- The fields that name the unit: a kind about it must have a slot for each, and one it always carries names it. A line
-at the initial state names no input kind (`Kind.initialKinds`). -/
+/-- The fields that name the unit: a kind about it must have a slot for each, and one it always carries names it. -/
 def LineUnit.keys : LineUnit → List LineField
   | .run | .specPlace => []
   | .service => [.service]
@@ -337,7 +335,7 @@ def LineField.spec : LineField → FieldSpec
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
   | .snapshot => ⟨"the snapshot file", .str⟩
   | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a response (within: its time limit in milliseconds), a behavior target (accepted, rejected, invalidCaller, invalid, answered, event, request) or pair (two input kinds)", targetShape⟩
-  | .only => ⟨"the key --only keeps the line by: <service>/<target>, the line's trace file name without .jsonl (names escaped, words joined by spaces), and on a prove line about one input kind or the initial state, /<step>, where step is the input kind's words or initial", .str⟩
+  | .only => ⟨"the key --only keeps the line by: <service>/<target>, the line's trace file name without .jsonl (names escaped, words joined by spaces), and on a prove line about one input kind, /<step>, where step is the input kind's words", .str⟩
   | .tag => ⟨"which arm of its object: it names the object's other fields", .str⟩
   | .rule => ⟨"a rule's name", .str⟩
   | .machine => ⟨"a machine's name", .str⟩

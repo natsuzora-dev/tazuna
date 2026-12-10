@@ -233,6 +233,7 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
           | some n, "" => s!"model {n}()"
           | some n, at_ => s!"model {n}(): {at_}"
         ⟨_, LineOf.minimum place r.name r.value r.least⟩
+      | .initialInvariant service rules => ⟨_, LineOf.initialInvariant service rules⟩
   have hP : Ir.SitesUnique p.defs.sites := p.sitesUnique
   have hsw : s.TysWithin (·.within p.types.length = true) := hsQ.mono fun _ h => h.1
   have hpw := p.tysWithin

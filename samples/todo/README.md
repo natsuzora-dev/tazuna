@@ -35,12 +35,6 @@ gleam run -m tazuna -- prove todo_spec
 `prove` checks the spec in the model that `model()` returns.
 `spec()` says what the service means, and the model says how far `prove`, `explore` and `search` look, such as at most two open tasks.
 
-The first line says that the initial records keep the invariant `no title is empty`:
-
-```json
-{"kind":"Prove.notViolated","only":"todo/violated/invariant no+title+is+empty/initial","service":"todo","target":{"rule":"no title is empty","tag":"invariant"}}
-```
-
 The step lines read `Prove.withinBounds`, and the command exits 0.
 No step breaks its target while the state fits the model's slots, but a step can grow the task table past the two tasks that its `bound` allows, and each line's `scope` lists that bound.
 

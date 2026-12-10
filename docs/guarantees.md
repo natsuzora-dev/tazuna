@@ -33,9 +33,9 @@ A kind printed about two kinds of thing lists both, such as a fault from a `test
 | --- | --- | --- |
 | `run` | the run as a whole, which no field names | `Internal.invalidIr`, `Internal.convert`, `Internal.engine`, `Usage.arguments`, `Usage.system`, `Build.failed`, `Engine.version`, `Budget.within`, `Budget.over` |
 | `specPlace` | a place in the spec: a module's `file`, with `line` and `col` where the line has them, or what `message` or `where` names | `Internal.invalidIr`, `Internal.convert`, `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.keepingBuiltinValue`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.shadowedImport`, `Restricted.mixedReference`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.constructorValue`, `Restricted.annotationNeeded`, `Restricted.rootSpec`, `Illegal.wireName`, `Illegal.owner`, `Illegal.unknownSource`, `Illegal.bounds`, `Illegal.wireType`, `Illegal.stateType`, `Illegal.minimum`, `Illegal.scenario`, `Illegal.rejection`, `Illegal.machineKey`, `Illegal.unknownHandle`, `Illegal.handleName`, `Illegal.tableKey`, `Illegal.response`, `Illegal.ruleName`, `Illegal.tagLabel`, `Illegal.caseName`, `Illegal.initialInstances`, `Illegal.outsideIdName`, `Illegal.freshName`, `Illegal.model` |
-| `service` | one service, `service` | `Check.passed`, `Explore.coverage` |
-| `target` | one target of a service, `service` and `target` | `Prove.unasked`, `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Prove.notUnreachable`, `Search.reached`, `Search.unreached`, `Search.violated`, `Search.notViolated`, `Explore.reached`, `Explore.unreached`, `Explore.violated`, `Explore.notViolated`, `Explore.pairReached`, `Explore.pairUnreached`, `Explore.inconclusive`, `Undecided.unknown`, `Undecided.unreadModel`, `Target.final` |
-| `targetInputKind` | one target at one input kind's step, `service`, `target` and `inputKind`, or at the initial state, which no input kind names | `Prove.proved`, `Prove.withinBounds`, `Prove.violated`, `Prove.notViolated`, `Prove.unproved`, `Undecided.unknown`, `Undecided.unreadModel` |
+| `service` | one service, `service` | `Illegal.initialInvariant`, `Check.passed`, `Explore.coverage` |
+| `target` | one target of a service, `service` and `target` | `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Prove.notUnreachable`, `Search.reached`, `Search.unreached`, `Search.violated`, `Search.notViolated`, `Explore.reached`, `Explore.unreached`, `Explore.violated`, `Explore.notViolated`, `Explore.pairReached`, `Explore.pairUnreached`, `Explore.inconclusive`, `Undecided.unknown`, `Undecided.unreadModel`, `Target.final` |
+| `targetInputKind` | one target at one input kind's step, `service`, `target` and `inputKind` | `Prove.proved`, `Prove.withinBounds`, `Prove.unproved`, `Undecided.unknown`, `Undecided.unreadModel` |
 | `serviceInputKind` | one input kind's step of a service, `service` and `inputKind`, where the question is whether the step goes past the bounds | `Undecided.unknown`, `Undecided.unreadModel` |
 | `scenario` | one scenario of a service, `service` and `scenario` | `Fault.invariant`, `Fault.ensures`, `Fault.cascadeLimit`, `Fault.invalidEffect`, `Test.passed`, `Test.changed`, `Test.written`, `Test.badStep` |
 | `traceFile` | one trace file, `trace` | `Fault.invariant`, `Fault.ensures`, `Fault.cascadeLimit`, `Fault.invalidEffect`, `Verify.passed`, `Verify.differs`, `Trace.invalid`, `Undecided.tryLimit` |
@@ -60,9 +60,9 @@ So `explore` prints what `prove` prints and then its own lines, and `search` pri
 
 `prove` leaves each target in one of three states:
 
-- settled: its lines end it. The target reads proved, the initial state breaks it, or no step shows a behavior target at any depth.
+- settled: its lines end it. The target reads proved, or no step shows a behavior target at any depth.
 - past the bounds: it holds, or no step shows it, only within the bounds. The proof within the bounds stands alone: whether a step stays within them is a question of its own, which only lifts the target to settled. Where that question has no answer, its `Undecided` line keeps the run at exit 2 and the target stays past the bounds.
-- open: a line has a counterexample or no answer, or `prove` asks nothing about it because the initial state breaks another invariant. An open behavior target reads `Prove.notUnreachable` where a step's question about it has a model or `prove` asks nothing about it, and an `Undecided` kind where a question has no answer.
+- open: a line has a counterexample or no answer. An open behavior target reads `Prove.notUnreachable` where a step's question about it has a model or `prove` asks nothing about it, and an `Undecided` kind where a question has no answer.
 
 The target's kind and that state decide which stage ends it:
 
@@ -74,10 +74,10 @@ The target's kind and that state decide which stage ends it:
 | a pair of input kinds | | | `explore` |
 
 Each command ends with one `Target.final` line per target a stage judged, with the target's verdict and the `scope` and `assumes` of the line that gave it, as `explain Target.final` says.
-A line holds no verdict (an `Undecided` line, `Prove.unproved`, `Prove.unasked`, `Prove.notUnreachable` or `Explore.inconclusive`), a verdict with no run, or a run that breaks or shows the target, in that order, and a later stage's line takes the place of the earlier one only from a higher place in that order.
+A line holds no verdict (an `Undecided` line, `Prove.unproved`, `Prove.notUnreachable` or `Explore.inconclusive`), a verdict with no run, or a run that breaks or shows the target, in that order, and a later stage's line takes the place of the earlier one only from a higher place in that order.
 At the same place the earlier one stays: two verdicts speak of different runs, such as `Prove.withinBounds` of every depth within the bounds and `Explore.notViolated` of the runs `explore` covered, and `Prove.unproved` carries a counterexample to induction that `Explore.inconclusive` lacks.
 An earlier stage's line stays as what that stage showed, and the exit code reads every line.
-So an open target, other than a behavior target, keeps exit 2 through the `prove` line that left it open, `Prove.unproved`, `Prove.unasked` or an `Undecided` line, unless a run breaks it.
+So an open target, other than a behavior target, keeps exit 2 through the `prove` line that left it open, `Prove.unproved` or an `Undecided` line, unless a run breaks it.
 
 ## Verdicts are scoped to the model
 
@@ -119,7 +119,7 @@ Every command but `explain` runs `check` first and stops at a finding.
 `test` runs each scenario from the service's `initial` records at time 0 and compares its trace with `snapshots/<service>/<scenario>.jsonl` line by line as text.
 A snapshot that `test` wrote or passed is one `verify` passes, unless `verify` runs out of the model's `tries`.
 
-`prove` prints one `initial` line per service invariant and, for each target, one line per input kind whose inputs can break it.
+`prove` prints, for each target, one line per input kind whose inputs can break it.
 The solver answers one question per step: per command, answer shape (one requester's request with one payload), event source and clock line, not per variant.
 A step's question asks for a state where every invariant holds and an input whose step breaks the target.
 An input kind's line takes the weakest answer of the steps that take its inputs, and its `step` names the step whose counterexample it shows or whose question it leaves undecided.

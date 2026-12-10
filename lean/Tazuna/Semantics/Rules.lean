@@ -76,6 +76,9 @@ inductive Illegal where
   starts only when an event is applied, so the key would have no instance until the first event. Starting instances
   at time 0 would need effects at time 0, before any input. -/
   | initialInstances
+  /-- The initial state breaks an invariant of the service. Every run starts there, so the spec contradicts itself
+  before any input, and no verdict on a run would mean anything. -/
+  | initialInvariant
   /-- A spec's `outside_id` takes a name that is no string literal. `explore` tries every outside id the spec names in
   every Id field, so check must see each name without running the spec; a scenario's steps, which only `test` runs,
   may compute theirs. -/
@@ -96,6 +99,12 @@ deriving Repr, DecidableEq
 namespace Illegal
 
 enum_table Illegal
+
+/-- Whether a line of the kind says what is wrong in its message alone: every kind but those whose lines carry what
+they are about as fields. -/
+def messageOnly : Illegal → Bool
+  | .minimum | .initialInvariant => false
+  | _ => true
 
 end Illegal
 
@@ -119,21 +128,25 @@ deriving BEq
 def Least.least (r : Least) : Int := r.floor.int
 
 inductive Finding where
-  | rule (kind : Illegal) (message : String) (notMinimum : kind ≠ .minimum)
+  | rule (kind : Illegal) (message : String) (messageOnly : kind.messageOnly = true)
   | minimum (row : Least)
+  /-- The service's initial state breaks the invariants `rules` names. -/
+  | initialInvariant (service : String) (rules : List String)
 
 instance : BEq Finding where
   beq
     | .rule k m _, .rule k' m' _ => k == k' && m == m'
     | .minimum r, .minimum r' => r == r'
+    | .initialInvariant s rs, .initialInvariant s' rs' => s == s' && rs == rs'
     | _, _ => false
 
-def Finding.of (kind : Illegal) (message : String) (notMinimum : kind ≠ .minimum := by decide) : Finding :=
-  .rule kind message notMinimum
+def Finding.of (kind : Illegal) (message : String) (messageOnly : kind.messageOnly = true := by decide) : Finding :=
+  .rule kind message messageOnly
 
 def Finding.kind : Finding → Illegal
   | .rule k _ _ => k
   | .minimum _ => .minimum
+  | .initialInvariant .. => .initialInvariant
 
 mutual
 theorem Ty.beq_plain : (t : Ty) → t.plain = true → (x y : t.den0) → ((Ty.semWith Dsl.base t).2 x y = true ↔ x = y)
@@ -626,6 +639,7 @@ def ServiceV.leasts (v : ServiceV) : List Least :=
 
 structure ServiceFindings where
   inits : List Finding
+  initialInvariants : List Finding
   wireNames : List Finding
   subscriptionNames : List Finding
   machineNames : List Finding
@@ -642,7 +656,7 @@ structure ServiceFindings where
   responses : List Finding
 
 def ServiceFindings.rules : List (ServiceFindings → List Finding) :=
-  [inits, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections,
+  [inits, initialInvariants, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections,
     keys, minimums, scenarioNames, perScenario, tableKeys, responses]
 
 def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.rules.flatMap (· f)
@@ -656,6 +670,9 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
   let requests := v.commands.map (·.name) ++ v.queries.map (·.name)
   let inits := v.machines.filterMap fun m => if (m.instances.fn (v.initial, ())).isEmpty then none else
     some (Finding.of .initialInstances s!"{v.name}.{m.name}: instances gives keys at the initial records, but no instance runs before the first event; make the initial records give none")
+  let initialInvariants := match Step.broken (rulesAt v.invariants v.initial) with
+    | [] => []
+    | rules => [Finding.initialInvariant v.name rules]
   let wireNames := (duplicates requests ++ duplicates (v.sources.map (·.1))).map (fun n =>
     (Finding.of .wireName s!"{v.name}.{n} names more than one request or source"))
   let subscriptionNames := (duplicates v.eventNames).map (fun n =>
@@ -703,7 +720,7 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
       some (Finding.of .tableKey s!"{v.name}: the {what} type holds a table whose key is no plain value; {tableKeyAdvice}")
   let responses := (duplicates (v.responses.map (·.name))).map fun n =>
     (Finding.of .response s!"{v.name}, response {n}: more than one response has this name")
-  { inits, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums, scenarioNames, perScenario,
+  { inits, initialInvariants, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums, scenarioNames, perScenario,
     tableKeys, responses }
 
 structure ExternalFindings where

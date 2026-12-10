@@ -251,15 +251,21 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo Basis :=
       docOf% Ir.Illegal.outsideIdName)
     | .freshName => ("A `fresh` call's name is not a string literal, or two `fresh` calls write the same name.",
       "Write each name as a literal once, in a function the other places call.", docOf% Ir.Illegal.freshName)
+    | .initialInvariant => ("The initial state breaks an invariant of the service, which `rules` names.",
+      "Decide whether the initial records or the invariant is wrong, and fix that one.",
+      docOf% Ir.Illegal.initialInvariant)
     | .model => ("The model's scopes, value sets or budgets do not match the spec.",
       "Fix the model as the message says: one scope per service, and each input kind, leaf type and budget listed \
         once.", docOf% Ir.Illegal.model)
   { means, next, contract
-    units := [.specPlace]
+    units := if k = .initialInvariant then [.service] else [.specPlace]
     exit := .violation
     basis := if k = .wireType then .theorems [`Tazuna.Ir.Checked.wireTys_wire]
       else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning" []
-    slots := if k = .minimum then [req .where, req .number, req .value, req .least] else [req .message] }
+    slots := match k with
+      | .minimum => [req .where, req .number, req .value, req .least]
+      | .initialInvariant => [req .service, req .rules]
+      | _ => [req .message] }
 
 /-- A fault's line: its means and next, and the fault's own doc comment as its contract, by the fault. -/
 def FaultKind.info (k : FaultKind) : KindInfo Basis :=
@@ -366,25 +372,6 @@ def ProveKind.info : ProveKind → KindInfo Basis
       basis := .theorems [`Tazuna.Cli.Answered.faultLine_within, `Tazuna.Cli.Answered.respLine_within,
         `Tazuna.Smt.inputKinds_covered]
       slots := [req .service, req .target, req .only, req .inputKind, req .assumes, req .scope] }
-  | .violated => {
-      means := "The initial state breaks the target, an invariant."
-      next := "Decide whether the initial records or the invariant is wrong, and fix that one."
-      contract := "The initial state breaks the target, an invariant of the service: every run starts there, so the \
-        line needs no search."
-      units := [.targetInputKind]
-      exit := .violation
-      standing := some .witnessed
-      basis := initEvaluated
-      slots := [req .service, req .target, req .only, req .state, req .rules] }
-  | .notViolated => {
-      means := "The initial state keeps the target, an invariant."
-      next := "Nothing."
-      contract := "The initial state keeps the target, an invariant of the service. The line speaks of that one \
-        state, where every run starts; the input kinds' lines speak of the steps from it."
-      units := [.targetInputKind]
-      exit := .ok
-      basis := initEvaluated
-      slots := [req .service, req .target, req .only] }
   | .unproved => {
       means := "A step breaks the target from `state`, which holds every invariant, but a run may never reach it."
       next := "If a run reaches `state`, fix the behavior; if none does, state why as another invariant. Run `explore` \
@@ -403,18 +390,6 @@ def ProveKind.info : ProveKind → KindInfo Basis
         onTag .outcome target stepped, ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
           ([.outcome, .fault], [FaultKind.invariant.name])], none⟩, onTag .out target stepped, opt .trigger "for a response, unless the only part the step breaks is opensLate",
         onTag .breaks target [Cli.Target.Tag.response.name], req .assumes] }
-  | .unasked => {
-      means := "prove asked nothing about the target, since the initial state breaks an invariant `rules` names."
-      next := "Fix the initial state's `Prove.violated` line first; then prove asks about the target."
-      contract := "prove asked no step question about the target, an invariant the initial state keeps or a fault \
-        or response target: the initial state breaks another invariant, whose `Prove.violated` line `rules` names, \
-        and an input kind's line speaks of runs only from an initial state that keeps every invariant. explore and \
-        then search still look for a run that breaks the target."
-      units := [.target]
-      exit := .undecided
-      standing := some .unsettled
-      basis := initEvaluated
-      slots := [req .service, req .target, req .only, req .rules] }
   | .unreachable => {
       means := "No run that faults nowhere shows the behavior target's out line."
       next := "Nothing, if the branch is meant never to run; else fix the behavior that should show it."
@@ -443,9 +418,8 @@ def ProveKind.info : ProveKind → KindInfo Basis
       means := "prove did not show that no run shows the behavior target's out line."
       next := "Nothing; run `explore` to look for a run that shows it."
       contract := "prove did not show the behavior target unreachable: a step's question about it has a model, \
-        which may start from a state no run reaches; only a query's answer shows the target, which prove asks \
-        nothing about; or the initial state breaks an invariant, so prove asked nothing. Not \"reachable\": explore \
-        and then search look for a run that shows it. Where no step's question has a model but one of them has no \
+        which may start from a state no run reaches; or only a query's answer shows the target, which prove asks \
+        nothing about. Not \"reachable\": explore and then search look for a run that shows it. Where no step's question has a model but one of them has no \
         answer, the target's line is an `Undecided` one instead."
       units := [.target]
       exit := .ok
@@ -453,8 +427,6 @@ def ProveKind.info : ProveKind → KindInfo Basis
       basis := .definitional "Lean reads the solver's answers to the target's questions; the line claims no proof" []
       slots := [req .service, req .target, req .only] }
 where
-  initEvaluated : Basis := .definitional
-    "Lean evaluates the service's invariants at its initial state (`Step.invariants`), where every run starts" []
   target : List LineField := [.target, .tag]
   stepped : List String := Ir.FaultTarget.Tag.all.map (·.name) ++ [Cli.Target.Tag.response.name]
 
@@ -503,8 +475,8 @@ def SearchKind.info : SearchKind → KindInfo Basis
       contract := "No run of at most the scope's steps within the bounds, on valid inputs, whose steps before the \
         last take place (none faults or is refused), faults by a fault the target covers at its last step. Not \
         \"proved\": a longer run or larger bounds may break the target. search asks only where prove left the \
-        target open, and the prove line that left it open (`Prove.unproved`, `Prove.unasked` or an `Undecided` \
-        line) keeps the command undecided."
+        target open, and the prove line that left it open (`Prove.unproved` or an `Undecided` line) keeps the \
+        command undecided."
       units := [.target]
       exit := .ok
       standing := some .judged
@@ -684,14 +656,14 @@ def Backing.reading : Backing → Backing
 
 /-- The row of a line of the verdict's kind. -/
 def Verdict.info : Verdict → KindInfo Basis
-  | .prove k => ProveKind.info k.1
+  | .prove k => ProveKind.info k
   | .search k => SearchKind.info k
   | .explore k => ExploreKind.info k.1
   | .undecided k => UndecidedKind.info k.1
 
 def Verdict.standing (v : Verdict) : Standing :=
   v.info.standing.get <| by
-    rcases v with ⟨k, h⟩ | k | ⟨k, h⟩ | ⟨k, h⟩ <;> cases k <;> first | rfl | exact absurd rfl h
+    rcases v with k | k | ⟨k, h⟩ | ⟨k, h⟩ <;> cases k <;> first | rfl | exact absurd rfl h
 
 /-- What backs a `Target.final` line with the verdict on a target of kind `t`: the line it repeats, the theorem that it
 repeats one of the target's lines, the theorem that a later line of no higher standing does not take its place, and
@@ -704,12 +676,12 @@ def Verdict.finalBasis (t : Cli.Target.Tag) (v : Verdict) : Option Basis :=
     | .unsettled | .judged => []
   let final (ns : List Name) : Option Basis := some (.theorems (ns ++ `Tazuna.Cli.finalLine_mem :: kept))
   match v, t, v.info.basis with
-  | .prove ⟨.proved, _⟩, .fault, _ => final [`Tazuna.Cli.Answered.proves_fault]
-  | .prove ⟨.proved, _⟩, .response, _ => final [`Tazuna.Cli.Answered.proves_response]
-  | .prove ⟨.proved, _⟩, _, _ => none
-  | .prove ⟨.withinBounds, _⟩, .fault, _ => final [`Tazuna.Cli.Answered.within_fault]
-  | .prove ⟨.withinBounds, _⟩, .response, _ => final [`Tazuna.Cli.Answered.within_response]
-  | .prove ⟨.withinBounds, _⟩, _, _ => none
+  | .prove .proved, .fault, _ => final [`Tazuna.Cli.Answered.proves_fault]
+  | .prove .proved, .response, _ => final [`Tazuna.Cli.Answered.proves_response]
+  | .prove .proved, _, _ => none
+  | .prove .withinBounds, .fault, _ => final [`Tazuna.Cli.Answered.within_fault]
+  | .prove .withinBounds, .response, _ => final [`Tazuna.Cli.Answered.within_response]
+  | .prove .withinBounds, _, _ => none
   | _, _, .theorems ns => final ns
   | _, _, b => some b
 
@@ -828,12 +800,12 @@ def ownInfo : Kind → KindInfo Backing
       contract := "A target's verdict as the run leaves it. A command ends with one such line per target a stage it \
         ran judged or explore took, after every other line, and none for a target `--only` kept only some lines of. \
         It repeats one of the target's verdicts, read in the order the stages gave them: a line holds no verdict \
-        (an `Undecided` kind, `Prove.unproved`, `Prove.unasked`, `Prove.notUnreachable` or `Explore.inconclusive`), \
+        (an `Undecided` kind, `Prove.unproved`, `Prove.notUnreachable` or `Explore.inconclusive`), \
         a verdict with no run, or a run that breaks or shows the target, in that order, and a later stage's line \
         takes the place of the one so far only from higher in that order. So a later stage that finds no run within \
         its own scope keeps prove's verdict within the bounds, and `Explore.inconclusive` keeps prove's \
         `Prove.unproved` with its counterexample to induction. For a target a fault breaks, `prove`'s verdict is \
-        the one every input kind's lines and the initial state's come to together; for a response, the one every \
+        the one every input kind's lines come to together; for a response, the one every \
         input kind's two questions about it and every input kind's encoding come to together; any other is its \
         stage's line's kind. It carries the `scope` and `assumes` of a line of that stage with that kind, where the \
         line has them, so the line says what the verdict rests on."
@@ -856,17 +828,12 @@ def info (k : Kind) : KindInfo Backing :=
   0 < i.means.length && i.means.length ≤ 140 && 0 < i.next.length && i.next.length ≤ 160 &&
     !i.means.contains '|' && !i.next.contains '|'
 
-/-- The kinds `Prove.initialLine` prints: about a target at the initial state, which `only` names with `initial` where
-another prove line names an input kind. -/
-def initialKinds : List Kind := [.prove .violated, .prove .notViolated]
-
 -- Each kind is about at least one thing, each once, and its lines can carry the fields that name each. A unit is the
 -- finest its lines always name: a kind whose lines always name a target at an input kind is not about the target alone.
 #guard all.all fun k =>
   let i := k.info
-  let atInitial := initialKinds.any (·.name == k.name)
-  let can f := i.slots.any (·.field == f) || (atInitial && f == .inputKind)
-  let always f := i.slots.any (fun s => s.field == f && s.presence matches .always) || (atInitial && f == .inputKind)
+  let can f := i.slots.any (·.field == f)
+  let always f := i.slots.any fun s => s.field == f && s.presence matches .always
   !i.units.isEmpty && i.units.eraseDups.length == i.units.length &&
     i.units.all fun u => u.keys.all can &&
       LineUnit.all.all fun v => u.keys.length < v.keys.length && u.keys.all v.keys.contains → !v.keys.all always

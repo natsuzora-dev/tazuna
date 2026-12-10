@@ -56,6 +56,8 @@ structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   subscriptions : v.eventNames.Nodup
   machineNames : (v.machines.map (·.name)).Nodup
   idle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []
+  /-- The initial records keep every invariant of the service. -/
+  initHolds : Step.broken (rulesAt v.invariants v.initial) = []
   sourced : ∀ sub ∈ v.subscriptions, sub.source.isSome = true
 
 /-- A checked service sends no function across the wire: its wire types have a wire form (`ServiceV.wireOk`). -/
@@ -421,7 +423,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
   have htables := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules]))
   refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
     fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_, pendingEntry_plainKeys h hv (hreach v hv)⟩, hok v hv, ?_, ?_, ?_, ?_,
-    fun m hm => ?_, fun sub hsub => ?_⟩
+    fun m hm => ?_, ?_, fun sub hsub => ?_⟩
   · simpa using none_of_ite (hkeys m hm)
   · exact isFn_of_wire _ (none_of_ite (hwire (q.name ++ " output", q.output)
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))
@@ -458,6 +460,11 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
     cases he : (m.instances.fn (v.initial, ())).isEmpty
     · simp [he] at h
     · exact List.isEmpty_iff.1 he
+  · have h := service_nil h hv (r := ServiceFindings.initialInvariants) (by simp [ServiceFindings.rules])
+    simp only [ServiceV.findings] at h
+    split at h
+    · assumption
+    · cases h
   · exact none_of_ite (List.filterMap_eq_nil_iff.1
       (service_nil h hv (r := ServiceFindings.unknown) (by simp [ServiceFindings.rules])) sub hsub)
 

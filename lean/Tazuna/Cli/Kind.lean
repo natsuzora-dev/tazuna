@@ -17,10 +17,7 @@ deriving DecidableEq
 inductive Tazuna.ProveKind : Type
   | proved
   | withinBounds
-  | violated
-  | notViolated
   | unproved
-  | unasked
   | unreachable
   | unreachableWithinBounds
   | notUnreachable
@@ -196,29 +193,29 @@ abbrev ExploreVerdict := {k : ExploreKind // k ≠ .coverage}
 abbrev UndecidedVerdict := {k : UndecidedKind // k ≠ .tryLimit}
 
 /-- A target's verdict: the kind of a stage's line that judges the target, or `Explore.inconclusive` where no stage
-did. The initial state's `Prove.notViolated` speaks of one state, not the target. -/
+did. -/
 inductive Verdict : Type
-  | prove (k : {k : ProveKind // k ≠ .notViolated})
+  | prove (k : ProveKind)
   | search (k : SearchKind)
   | explore (k : ExploreVerdict)
   | undecided (k : UndecidedVerdict)
 
 def Verdict.kind : Verdict → Kind
-  | .prove k => .prove k.1
+  | .prove k => .prove k
   | .search k => .search k
   | .explore k => .explore k.1
   | .undecided k => .undecided k.1
 
 def Verdict.all : List Verdict :=
-  ProveKind.all.filterMap (fun k => if h : k ≠ .notViolated then some (.prove ⟨k, h⟩) else none) ++
+  ProveKind.all.map .prove ++
     SearchKind.all.map .search ++
     ExploreKind.all.filterMap (fun k => if h : k ≠ .coverage then some (.explore ⟨k, h⟩) else none) ++
     UndecidedKind.all.filterMap fun k => if h : k ≠ .tryLimit then some (.undecided ⟨k, h⟩) else none
 
 /-- How far a line settles its target, which decides the line `Target.final` repeats (`Standing.replaces`). -/
 inductive Standing : Type
-  /-- The line holds no verdict: a question has no answer or only a counterexample to induction, prove asked nothing,
-  prove did not show a behavior target unreachable, or explore covered too little to judge. -/
+  /-- The line holds no verdict: a question has no answer or only a counterexample to induction, prove did not show a
+  behavior target unreachable, or explore covered too little to judge. -/
   | unsettled
   /-- The line holds a verdict and no run: a proof, or no run found within a scope. -/
   | judged

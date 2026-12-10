@@ -345,10 +345,9 @@ structure RespKindsRead (o : Only) where
   inputs : asks.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
 
 /-- One behavior target's dead questions, one per input kind in the kinds' order. A dead question rests on every
-kind's step, so the target has them only where every kind's step encodes and the initial state breaks no invariant. -/
+kind's step, so the target has them only where every kind's step encodes. -/
 structure ShowsAsked (sv : CheckedService c) where
   target : BehaviorTarget
-  init : Step.invariants (Step.State.init sv.v) = []
   byQuery : target.byQuery sv.v = false
   byOwn : target.byOwn sv.v = false
   asks : List ((inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) × String ×
@@ -383,8 +382,7 @@ theorem ShowsAsked.boundFits (sh : ShowsAsked sv) {F : Prop} (hF : F) :
 /-- A behavior target of the service with its dead questions, where prove asks them. -/
 inductive BehaviorAsked (sv : CheckedService c) where
   | asked (sh : ShowsAsked sv)
-  /-- prove asks nothing about the target: a query's, which only a query's answer shows, one `--only` leaves out, or
-  any where the initial state breaks an invariant. -/
+  /-- prove asks nothing about the target: a query's, which only a query's answer shows, or one `--only` leaves out. -/
   | unasked (g : BehaviorTarget)
 
 def BehaviorAsked.target : BehaviorAsked sv → BehaviorTarget
@@ -413,10 +411,9 @@ structure ServiceAsked (sv : CheckedService c) where
   behaviors : List (BehaviorAsked sv)
 
 variable (sv) in
-/-- What prove's questions about the service came to, where the initial state breaks no invariant, so it asked them:
-each question holds its own answer, which its status and its line both read. -/
+/-- What prove's questions about the service came to: each question holds its own answer, which its status and its
+line both read. -/
 structure ServiceRead (o : Only) where
-  init : Step.invariants (Step.State.init sv.v) = []
   kinds : List (KindRead sv o)
   inputs : kinds.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
   resps : List (RespKindsRead sv o)
@@ -472,7 +469,7 @@ end
 
 end
 
-/-- What prove read for one service where it asked its questions. -/
+/-- What prove read for one service. -/
 structure Answered where
   {c : CheckedSpec}
   sv : CheckedService c
@@ -486,17 +483,15 @@ def Trusted : Prop := r.read.Trusted
 
 abbrev fits : Bool := inputsFit r.sv.L r.sv.v
 
-abbrev InitHolds : Prop := Step.invariants (Step.State.init r.sv.v) = []
-
 abbrev Kinds : List (SymInput r.sv.L r.sv.v (shapes r.sv.v) r.sv.senv.nT) :=
   proveInputs r.sv.v (shapes r.sv.v) r.sv.senv.nT (stateWidth r.sv.v)
 
 /-- The facts that `faultVerdict_proved` and `responseVerdict_proved` rest on, for prove's proved verdict on the
 target. -/
 def Proves : Target → Prop
-  | .fault g => r.InitHolds ∧ ∃ ks, StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
+  | .fault g => ∃ ks, StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     faultVerdict g r.fits (ks.map (·.2)) = .proved
-  | .response n => r.InitHolds ∧ ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∃ ks rs,
+  | .response n => ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∃ ks rs,
     StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     RespStatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded resp rs ∧
     responseVerdict (rs.map (·.2)) r.fits (ks.map (·.2)) = .proved
@@ -505,9 +500,9 @@ def Proves : Target → Prop
 /-- The facts that `faultVerdict_within` and `responseVerdict_within` rest on, for prove's verdict on the target
 within the bounds. -/
 def ProvesWithin : Target → Prop
-  | .fault g => r.InitHolds ∧ ∃ ks fits, StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
+  | .fault g => ∃ ks fits, StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     faultVerdict g fits (ks.map (·.2)) = .withinBounds
-  | .response n => r.InitHolds ∧ ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∃ ks rs fits,
+  | .response n => ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∃ ks rs fits,
     StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     RespStatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded resp rs ∧
     responseVerdict (rs.map (·.2)) fits (ks.map (·.2)) = .withinBounds
@@ -515,14 +510,14 @@ def ProvesWithin : Target → Prop
 
 /-- The facts that `unshown_sound` rests on, for prove's unreachable verdict on the target. -/
 def ShowsDead : Target → Prop
-  | .behavior g => r.InitHolds ∧ g.byQuery r.sv.v = false ∧ g.byOwn r.sv.v = false ∧
+  | .behavior g => g.byQuery r.sv.v = false ∧ g.byOwn r.sv.v = false ∧
     inputsFit r.sv.L r.sv.v = true ∧ ∀ inp ∈ r.Kinds, ShowsLine r.sv.L g r.c.P r.sv.senv r.sv.coded False inp
   | .fault _ | .response _ | .pair .. => False
 
 /-- The facts that `unshown_within` rests on, for prove's unreachable verdict on the target within the bounds: each
 kind's line wherever the step fits the bounds. -/
 def ShowsDeadWithin : Target → Prop
-  | .behavior g => r.InitHolds ∧ g.byQuery r.sv.v = false ∧ g.byOwn r.sv.v = false ∧
+  | .behavior g => g.byQuery r.sv.v = false ∧ g.byOwn r.sv.v = false ∧
     ∀ F, F → ∀ inp ∈ r.Kinds, ShowsLine r.sv.L g r.c.P r.sv.senv r.sv.coded F inp
   | .fault _ | .response _ | .pair .. => False
 
@@ -533,8 +528,8 @@ theorem proves_fault {g : FaultTarget} (h : r.Proves (.fault g)) (f : Fault) (hf
     (has : ∀ a ∈ lineAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is)
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) (x : Input r.sv.v) (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
-  let ⟨hinit, _, hr, hv⟩ := h
-  faultVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr r.sv.init hv f hf hinit is
+  let ⟨_, hr, hv⟩ := h
+  faultVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr r.sv.init hv f hf r.sv.initHolds is
     (lineAssumes_valid has) hib x hxb
 
 theorem proves_response {n : String} (h : r.Proves (.response n)) (firing : List Assumed) (unproved : List Target) :
@@ -542,9 +537,9 @@ theorem proves_response {n : String} (h : r.Proves (.response n)) (firing : List
       (∀ a ∈ lineAssumes firing unproved (.response n), a.Holds (Step.State.init r.sv.v) xs) →
       (∀ y ∈ xs, r.sv.L.written.input y = true) →
       ¬ resp.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
-  let ⟨hinit, resp, hm, hn, _, _, hk, hrs, hv⟩ := h
+  let ⟨resp, hm, hn, _, _, hk, hrs, hv⟩ := h
   ⟨resp, hm, hn, fun xs has hib =>
-    responseVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hk hrs r.sv.init hv hinit xs
+    responseVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hk hrs r.sv.init hv r.sv.initHolds xs
       (lineAssumes_valid has) hib⟩
 
 theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing : List Assumed)
@@ -552,9 +547,9 @@ theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing 
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init r.sv.v) (is ++ [x]))
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) (hxb : r.sv.L.written.input x = true) :
     ¬ Hits r.sv.v g x (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x) :=
-  let ⟨hinit, hg, hown, hin, hl⟩ := h
+  let ⟨hg, hown, hin, hl⟩ := h
   let ⟨hvalid, hno⟩ := deadAssumes_run has
-  unshown_sound (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg hown hinit r.sv.init hin hl is hvalid
+  unshown_sound (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg hown r.sv.initHolds r.sv.init hin hl is hvalid
     hib x hxb hno
 
 theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Fault) (hf : g.covers f = true)
@@ -565,8 +560,8 @@ theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Faul
     (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome)
     (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
-  let ⟨hinit, _, _, hr, hv⟩ := h
-  faultVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr (.inr hv) f hf hinit is
+  let ⟨_, _, hr, hv⟩ := h
+  faultVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr (.inr hv) f hf r.sv.initHolds is
     (lineAssumes_valid has) x hfit hs hx hxb
 
 theorem within_response {n : String} (h : r.ProvesWithin (.response n)) (firing : List Assumed)
@@ -576,9 +571,9 @@ theorem within_response {n : String} (h : r.ProvesWithin (.response n)) (firing 
       Step.EachStep (RespScope r.sv.L r.c.P r.sv.senv r.sv.coded (r.c.checked r.sv.v r.sv.mem).callerData resp)
         (Step.State.init r.sv.v) xs →
       ¬ resp.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
-  let ⟨hinit, resp, hm, hn, _, _, _, _, hrs, hv⟩ := h
+  let ⟨resp, hm, hn, _, _, _, _, hrs, hv⟩ := h
   ⟨resp, hm, hn, fun xs has hscope =>
-    responseVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hrs (.inr hv) hinit xs
+    responseVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hrs (.inr hv) r.sv.initHolds xs
       (lineAssumes_valid has) hscope⟩
 
 theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (firing : List Assumed)
@@ -589,9 +584,9 @@ theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (
     (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome)
     (hxb : r.sv.L.written.input x = true) :
     ¬ Hits r.sv.v g x (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x) :=
-  let ⟨hinit, hg, hown, hl⟩ := h
+  let ⟨hg, hown, hl⟩ := h
   let ⟨hvalid, hno⟩ := deadAssumes_run has
-  unshown_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg hown hinit is hvalid x
+  unshown_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg hown r.sv.initHolds is hvalid x
     (hl _ hfit) hs hx hxb hno
 
 end Answered

@@ -40,6 +40,11 @@ abbrev CheckedService.L {c : CheckedSpec} (s : CheckedService c) : Layout := Lay
 theorem CheckedService.coded {c : CheckedSpec} (s : CheckedService c) : StateCoded s.L s.v :=
   stateCoded_ofService c.program.defs (c.checked s.v s.mem)
 
+/-- A checked service's initial state breaks no invariant, as check refuses a spec otherwise. -/
+theorem CheckedService.initHolds {c : CheckedSpec} (s : CheckedService c) :
+    Step.invariants (Step.State.init s.v) = [] :=
+  Step.invariants_init (c.checked s.v s.mem).initHolds
+
 theorem CheckedService.callerData {c : CheckedSpec} (s : CheckedService c) : s.v.caller.isData = true :=
   (c.checked s.v s.mem).callerData
 

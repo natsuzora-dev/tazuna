@@ -7,8 +7,6 @@ namespace Tazuna.Ir
 
 namespace Step
 
-def broken (xs : Ty.rules.den0) : List String := xs.filterMap fun (n, b, ()) => if Ty.toBool b then none else some (n : Str).1
-
 theorem broken_rulesAt_eq {t : Ty} (rs : List (RuleV t)) (x : t.den0) :
     broken (rulesAt rs x) = (rs.filter fun r => !Ty.toBool (r.holds.fn (x, ()))).map (·.name.1) := by
   induction rs with
@@ -262,6 +260,10 @@ def invariants (s : State v) : List InvariantRule :=
     s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
       (insts.1.flatMap fun i => broken (rulesAt m.invariants (.inl (s.records, i.key, i.state, s.now, ())))).map
         (InvariantRule.mk (some m.name))
+
+/-- The initial state breaks no invariant where the initial records keep the service's: it holds no instance. -/
+theorem invariants_init (h : broken (rulesAt v.invariants v.initial) = []) : invariants (State.init v) = [] := by
+  simp [invariants, State.init, h]
 
 def requestDeclaredBy (name : String) (input output : Ty) (rejection : Option Ty) (xd : String × ExternalDeclaredV) :
     Bool :=

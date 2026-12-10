@@ -46,16 +46,17 @@ def version (v : String) : LineOf .engineVersion := line% .engineVersion { versi
 
 def checkPassed (service : String) : LineOf .checkPassed := line% .checkPassed { service := service }
 
-theorem illegal_slots {k : Ir.Illegal} (h : k ≠ .minimum) : (Kind.illegal k).info.slots = [Slot.req .message] := by
-  cases k <;> first | exact absurd rfl h | rfl
+theorem illegal_slots {k : Ir.Illegal} (h : k.messageOnly = true) : (Kind.illegal k).info.slots = [Slot.req .message] := by
+  cases k <;> first | rfl | simp [Ir.Illegal.messageOnly] at h
 
-/-- The line of an Illegal kind other than `minimum`, which says what is wrong in its message. -/
-def illegal (k : Ir.Illegal) (h : k ≠ .minimum) (message : String) : LineOf (.illegal k) :=
+/-- The line of an Illegal kind that says what is wrong in its message. -/
+def illegal (k : Ir.Illegal) (h : k.messageOnly = true) (message : String) : LineOf (.illegal k) :=
   cast (congrArg (Universe.SlotsEl _ _ []) (illegal_slots h).symm)
     (obj% (.obj [Slot.req .message]) { message := message })
 
 def minimum (place number : String) (value least : Int) : LineOf (.illegal .minimum) :=
   line% (.illegal .minimum) { «where» := place, number := number, value := value, least := least }
+
 
 def engineRestrictedSlots : List Slot := [Slot.opt .file "where the IR names the module's file"] ++ position ++
   [Slot.req .message]
@@ -86,6 +87,10 @@ def rulesOf (ns : List String) : FieldEl n 2 k (.list ruleShape) :=
 
 def invariantRules (bs : List Ir.InvariantRule) : FieldEl n 2 k (.list ruleShape) :=
   (Ir.InvariantRule.set bs).map fun b => obj% ruleShape { rule := b.rule, machine := b.machine }
+
+/-- The line that refuses a spec whose initial state breaks the service's invariants `rules`. -/
+def initialInvariant (service : String) (rules : List String) : LineOf (.illegal .initialInvariant) :=
+  line% (.illegal .initialInvariant) { service := service, rules := rulesOf rules }
 
 def checkedBy (c : CheckedBy) : {t // t ∈ CheckedBy.ctorNames} := ⟨c.ctorName, by cases c <;> decide⟩
 
@@ -635,23 +640,8 @@ def unreachableWithinBounds {r : Ir.Ty} (a : Aim) (as : List Assumed) (model : S
 def notUnreachable (a : Aim) : LineOf (.prove .notUnreachable) :=
   line% (.prove .notUnreachable) { service := a.service, target := target a.target a.within, only := a.only }
 
-def unasked (a : Aim) (broken : List String) : LineOf (.prove .unasked) :=
-  line% (.prove .unasked) { service := a.service, target := target a.target a.within, only := a.only,
-    rules := rulesOf broken }
-
-/-- The initial state's line on the service's invariant `rule`: it breaks it, in the state, with the rules it breaks,
-or keeps it. -/
-def initialBroken (service rule only : String) (state : Trace.CanonicalWire) (broken : List String) :
-    LineOf (.prove .violated) :=
-  line% (.prove .violated) { service := service, target := target (.fault (.invariant none rule)) 0, only := only,
-    state := state, rules := rulesOf broken }
-
-def initialKept (service rule only : String) : LineOf (.prove .notViolated) :=
-  line% (.prove .notViolated) { service := service, target := target (.fault (.invariant none rule)) 0,
-    only := only }
-
 theorem _root_.Tazuna.Verdict.mem_all (v : Verdict) : v ∈ Verdict.all := by
-  rcases v with ⟨k, h⟩ | k | ⟨k, h⟩ | ⟨k, h⟩ <;>
+  rcases v with k | k | ⟨k, h⟩ | ⟨k, h⟩ <;>
     simp_all [Verdict.all, ProveKind.mem_all, SearchKind.mem_all, ExploreKind.mem_all, UndecidedKind.mem_all]
 
 def verdictName (v : Verdict) : {s // s ∈ verdictNames} := ⟨v.kind.name, List.mem_map_of_mem (Verdict.mem_all v)⟩
@@ -678,7 +668,7 @@ def RestedLine.rests (l : RestedLine) : (kind : Kind) × LineOf.Rests kind := �
 /-- A kind whose line, as check prints it for a gap, says what is wrong in its message alone. -/
 inductive MessageKind where
   | restricted (k : Restricted) (h : k.byEngine = true)
-  | illegal (k : Ir.Illegal) (h : k ≠ .minimum)
+  | illegal (k : Ir.Illegal) (h : k.messageOnly = true)
 
 def MessageKind.line (message : String) : MessageKind → AnyLine
   | .restricted k h => ⟨_, LineOf.restricted k h none none message⟩

@@ -107,6 +107,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.tagLabel` | `specPlace` | Rename the field labelled `tag`. |
 | `Illegal.caseName` | `specPlace` | Rename one of the two names so they differ by more than case. |
 | `Illegal.initialInstances` | `specPlace` | Make the initial records give the machine no key; an instance starts when an event is applied. |
+| `Illegal.initialInvariant` | `service` | Decide whether the initial records or the invariant is wrong, and fix that one. |
 | `Illegal.freshName` | `specPlace` | Write each name as a literal once, in a function the other places call. |
 | `Illegal.model` | `specPlace` | Fix the model as the message says: one scope per service, and each input kind, leaf type and budget listed once. |
 | `Check.passed` | `service` | Run `test` once the spec has scenarios. |
@@ -121,11 +122,9 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Verify.passed` | `traceFile` | Nothing. |
 | `Verify.differs` | `traceFile` | Decide whether the implementation or the spec is wrong, and fix that one. |
 | `Trace.invalid` | `traceFile` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
-| `Prove.proved`, `Prove.notViolated` | `targetInputKind` | Nothing. |
+| `Prove.proved` | `targetInputKind` | Nothing. |
 | `Prove.withinBounds` | `targetInputKind` | Nothing, if the bounds in `scope` are large enough for the service; else raise them. |
-| `Prove.violated` | `targetInputKind` | Decide whether the initial records or the invariant is wrong, and fix that one. |
 | `Prove.unproved` | `targetInputKind` | If a run reaches `state`, fix the behavior; if none does, state why as another invariant. Run `explore` to look for the run. |
-| `Prove.unasked` | `target` | Fix the initial state's `Prove.violated` line first; then prove asks about the target. |
 | `Prove.unreachable` | `target` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
 | `Prove.unreachableWithinBounds` | `target` | Nothing, if the branch is meant never to run; else fix the behavior, or raise a bound `scope` names. |
 | `Prove.notUnreachable` | `target` | Nothing; run `explore` to look for a run that shows it. |

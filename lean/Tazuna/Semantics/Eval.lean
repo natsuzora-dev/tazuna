@@ -120,6 +120,10 @@ def RequestV.holds {e : Ty} (r : RequestV e) (answer : (answerTy r.output r.reje
 def rulesAt {t : Ty} (rs : List (RuleV t)) (x : t.den0) : Ty.rules.den0 :=
   rs.map fun r => (r.name, r.holds.fn (x, ()), ())
 
+/-- The names of the rules that do not hold, in the order the spec lists them. -/
+def Step.broken (xs : Ty.rules.den0) : List String :=
+  xs.filterMap fun (n, b, ()) => if Ty.toBool b then none else some (n : Str).1
+
 def Program.eval {rootTy : Ty} (p : Program rootTy) : rootTy.den := p.root.get p.defs.eval
 
 theorem Var.get_liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs G0} {d : Defs G} (p : Defs.Prefix d0 d)
