@@ -35,6 +35,7 @@ Before 1.0, a minor version may break the DSL.
 - `tazuna.search(steps:)` says how many inputs the longest run `search` unrolls holds.
 - `tazuna.budgets(questions:, states:, transitions:)` gives each measure `at_most(n)` or `no_limit()`, and a run that spends more than a limit fails. Budgets count no wall time, so a run over a budget fails the same way on every machine.
 - `tazuna/table` follows the names of `gleam/dict`: `delete`, `map_values`, and `get`, which returns a `Result`. `tazuna/bag`, `tazuna/date`, `tazuna/duration`, `tazuna/instant`, `tazuna/string` and the library `tazuna/calendar` hold the other values a spec computes with.
+- A spec may read a field that only some variants have, and update a record of a type with several variants, where the code shows the variant as Gleam's typer reads it: a `case` clause matches the value with the variant's constructor pattern, or `let` binds it to the constructor's call. Elsewhere `check` refuses them as `Restricted.variantField` and `Restricted.multiVariantUpdate`.
 
 #### Output
 

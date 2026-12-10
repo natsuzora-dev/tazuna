@@ -69,9 +69,12 @@ inductive Tazuna.Restricted : Type
   | shadowedImport
   /-- A module's value or type referred to both qualified and unqualified in one module. -/
   | mixedReference
-  /-- A record update on a type with several variants. -/
+  /-- A record update on a type with several variants, where the code does not show the record's variant: the record
+  is no local bound by `as` to a constructor pattern of the variant, matched as a `case` subject by one, or bound by
+  `let` to a call of its constructor. -/
   | multiVariantUpdate
-  /-- A field access `.label` where the label is no field every variant has at the same place. -/
+  /-- A field access `.label` where the label is no field every variant has at the same place, and the code does not
+  show the value's variant as it does for a record update. -/
   | variantField
   /-- A type the spec must write: every parameter and the return type of a module function carry their annotation, as
   does a constant whose value leaves its type open, such as `[]`. A constant's type, written or not, has no type
@@ -84,11 +87,12 @@ namespace Tazuna.Restricted
 enum_table Restricted
 
 def reporter : Restricted → Reporter
-  | highCodePoint | incomparable | keptCapture | keepingBuiltinValue | structureValue | functionChoice | variantField => .engine
+  | highCodePoint | incomparable | keptCapture | keepingBuiltinValue | structureValue | functionChoice | variantField
+  | multiVariantUpdate => .engine
   | annotationNeeded => .both
   | unreadSyntax | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
   | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType | shadowedImport
-  | mixedReference | multiVariantUpdate => .launcher
+  | mixedReference => .launcher
 
 def byEngine (k : Restricted) : Bool := match k.reporter with
   | .launcher => false

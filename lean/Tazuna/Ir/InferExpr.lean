@@ -496,8 +496,8 @@ def inferExpr (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (hint : Option ITy) (h
           match hacc : d.accessor label with
           | none =>
             if d.variants.any (·.fields.any (·.label == some label)) then
-              refuse .variantField pos s!"{label} is not a field every variant of {d.name} has at the same place; \
-                match the variant with case"
+              refuse .variantField pos s!"{label} is not a field every variant of {d.name} has at the same place, \
+                and the code here does not show which variant the value is"
             else fail pos s!"{d.name} has no field labelled {label}"
           | some (kk, ft) =>
             have hl : targs.length = d.params.length := by
@@ -562,7 +562,8 @@ def inferExpr (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (hint : Option ITy) (h
             ⟨⟨r.targs.map (Sg s'.pairs), r.fields.map fun f => Sg s'.pairs f.2, r.recordOf hone s'.pairs, hopts s' e⟩,
               typing_of_eq (rr.typed s' (e3.trans (e4.trans e))) (hu s' (e4.trans e)).symm⟩,
             r.tywf, ⟨rr.xwf, hfs⟩⟩⟩
-      else fail pos s!"record update on {type}, which has several variants"
+      else refuse .multiVariantUpdate pos s!"record update on {type}, which has several variants, and the code here \
+        does not show which variant the record is"
     | .call f args => do
       let ⟨s1, e1, c⟩ ← inferCallee cx sc hsc s f
       let ⟨s2, e2, r⟩ ← inferApply cx sc hsc pos (.inl (.call f args)) s1 c (argSlots args (by simp; omega)) none

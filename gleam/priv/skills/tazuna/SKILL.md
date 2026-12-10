@@ -84,8 +84,8 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.functionChoice` | `specPlace` | Call each function by name in its own branch, and pick the result instead of the function. |
 | `Restricted.shadowedImport` | `specPlace` | Rename the local value, or drop the unqualified import. |
 | `Restricted.mixedReference` | `specPlace` | Refer to the value or type one way in the module. |
-| `Restricted.multiVariantUpdate` | `specPlace` | Build the variant with its constructor. |
-| `Restricted.variantField` | `specPlace` | Match the variant with `case`, then read the field. |
+| `Restricted.multiVariantUpdate` | `specPlace` | Match the record with `case` and `V(..) as x`, then update `x`. |
+| `Restricted.variantField` | `specPlace` | Match the value with `case` and `V(..) as x`, then read the field of `x`. |
 | `Restricted.annotationNeeded` | `specPlace` | Annotate the parameter, return type or constant the message names. |
 | `Illegal.duplicateName` | `specPlace` | Rename the one at the line's place, or the other one of that name. |
 | `Illegal.caseName` | `specPlace` | Rename one of `name` and `other` so they differ by more than case. |

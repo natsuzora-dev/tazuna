@@ -45,7 +45,6 @@ pub type Restricted {
   RecursiveType
   ShadowedImport
   MixedReference
-  MultiVariantUpdate
   AnnotationNeeded
 }
 
@@ -74,7 +73,6 @@ pub const all = [
   Restricted(RecursiveType),
   Restricted(ShadowedImport),
   Restricted(MixedReference),
-  Restricted(MultiVariantUpdate),
   Restricted(AnnotationNeeded),
 ]
 
@@ -98,7 +96,6 @@ pub const restricted = [
   RecursiveType,
   ShadowedImport,
   MixedReference,
-  MultiVariantUpdate,
   AnnotationNeeded,
 ]
 
@@ -128,7 +125,6 @@ pub fn name(kind: Kind) -> String {
     Restricted(RecursiveType) -> "Restricted.recursiveType"
     Restricted(ShadowedImport) -> "Restricted.shadowedImport"
     Restricted(MixedReference) -> "Restricted.mixedReference"
-    Restricted(MultiVariantUpdate) -> "Restricted.multiVariantUpdate"
     Restricted(AnnotationNeeded) -> "Restricted.annotationNeeded"
   }
 }
@@ -172,7 +168,6 @@ fn outcome(kind: Kind) -> #(Int, Int) {
     Restricted(RecursiveType) -> #(2, 1)
     Restricted(ShadowedImport) -> #(2, 1)
     Restricted(MixedReference) -> #(2, 1)
-    Restricted(MultiVariantUpdate) -> #(2, 1)
     Restricted(AnnotationNeeded) -> #(2, 1)
   }
 }

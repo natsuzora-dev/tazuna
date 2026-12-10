@@ -139,10 +139,6 @@ pub fn example(k: Restricted) -> #(String, Int) {
       "import gleam/option.{type Option, Some}\n\npub fn f() -> Option(Int) {\n  option.Some(1)\n}",
       4,
     )
-    kind.MultiVariantUpdate -> #(
-      "pub type S {\n  A(n: Int)\n  B(n: Int)\n}\n\npub fn f(s: S) -> S {\n  case s {\n    A(..) as a -> A(..a, n: 1)\n    _ -> s\n  }\n}",
-      8,
-    )
     kind.AnnotationNeeded -> #("pub fn f(x) -> Int {\n  1\n}", 1)
   }
 }

@@ -159,10 +159,12 @@ def Restricted.info (k : Restricted) : KindInfo :=
       "Rename the local value, or drop the unqualified import.", docOf% Restricted.shadowedImport)
     | .mixedReference => ("A module refers to another module's value or type both qualified and unqualified.",
       "Refer to the value or type one way in the module.", docOf% Restricted.mixedReference)
-    | .multiVariantUpdate => ("A record update is on a type with several variants.",
-      "Build the variant with its constructor.", docOf% Restricted.multiVariantUpdate)
-    | .variantField => ("A field access `.label` reads a label that not every variant has at the same place.",
-      "Match the variant with `case`, then read the field.", docOf% Restricted.variantField)
+    | .multiVariantUpdate => ("A record update is on a type with several variants, and the code does not show the \
+        record's variant.",
+      "Match the record with `case` and `V(..) as x`, then update `x`.", docOf% Restricted.multiVariantUpdate)
+    | .variantField => ("A field access `.label` reads a label that not every variant has at the same place, and the \
+        code does not show the value's variant.",
+      "Match the value with `case` and `V(..) as x`, then read the field of `x`.", docOf% Restricted.variantField)
     | .annotationNeeded => ("A type the spec must write is missing, or a constant's value leaves its type open.",
       "Annotate the parameter, return type or constant the message names.", docOf% Restricted.annotationNeeded)
   let launcher := "the launcher reads the Gleam source against its table of what the spec subset leaves out"

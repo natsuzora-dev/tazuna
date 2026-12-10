@@ -2,6 +2,7 @@ import Tazuna.Ir.Elab
 import Tazuna.Ir.Content
 import Tazuna.Ir.InferExpr
 import Tazuna.Ir.Aliases
+import Tazuna.Ir.Variants
 import Tazuna.Ir.ShowInj
 import Tazuna.Ir.SiteList
 
@@ -1384,7 +1385,7 @@ theorem inferGlobals_aligned {fileOf : String → Option String} {T : List TypeD
 engine prints or asks depends on the order the source writes them in. -/
 def read (j : Trace.Wire) : Except LoadError Surface.Program :=
   match Surface.readProgram j >>= Surface.Program.expand with
-  | .ok p => pure { p with
+  | .ok p => let p := p.variants; pure { p with
       types := p.types.mergeSort (·.name ≤ ·.name), aliases := p.aliases.mergeSort (·.name ≤ ·.name),
       functions := p.functions.mergeSort (·.name ≤ ·.name), constants := p.constants.mergeSort (·.name ≤ ·.name) }
   | .error e => throw ⟨none, e.pos, match e.global with | some g => s!"{g}: {e.message}" | none => e.message, .converterBug⟩

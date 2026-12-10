@@ -15,8 +15,8 @@ import tazuna/internal/ir.{
 }
 import tazuna/internal/kind.{
   AnnotationNeeded, Assert, BitArray, Echo, Float, ForeignFunction, ForeignType,
-  LetAssert, ListPattern, ListSpread, MixedReference, MultiVariantUpdate, Panic,
-  StringPrefixPattern, Todo,
+  LetAssert, ListPattern, ListSpread, MixedReference, Panic, StringPrefixPattern,
+  Todo,
 }
 import tazuna/internal/names.{type Global, InModule, Prelude}
 import tazuna/internal/spec_source.{
@@ -746,30 +746,18 @@ fn update(
 ) -> Result(ir.Expr, Finding) {
   use #(_, gl) <- result.try(value_global(cx, span, module, ctor))
   case gl {
-    GCtor(type_, variant) ->
-      case dict.get(cx.env.types, type_) {
-        Ok([_, _, ..]) ->
-          Error(finding(
-            cx.m,
-            MultiVariantUpdate,
-            span,
-            "record update on "
-              <> names.bare(type_)
-              <> ", which has several variants: build the variant with its constructor",
-          ))
-        _ -> {
-          use r <- result.try(expr(cx, record))
-          use args <- result.map(
-            list.try_map(fields, fn(f) {
-              case f.item {
-                Some(v) -> expr(cx, v) |> result.map(ir.Labelled(f.label, _))
-                None -> Ok(ir.Shorthand(at(cx, span), f.label))
-              }
-            }),
-          )
-          node(cx, span, ir.Update(type_, variant, r, args))
-        }
-      }
+    GCtor(type_, variant) -> {
+      use r <- result.try(expr(cx, record))
+      use args <- result.map(
+        list.try_map(fields, fn(f) {
+          case f.item {
+            Some(v) -> expr(cx, v) |> result.map(ir.Labelled(f.label, _))
+            None -> Ok(ir.Shorthand(at(cx, span), f.label))
+          }
+        }),
+      )
+      node(cx, span, ir.Update(type_, variant, r, args))
+    }
     _ -> Error(disagrees(cx.m, span))
   }
 }
