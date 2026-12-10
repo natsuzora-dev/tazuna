@@ -15,5 +15,5 @@ cp -R test/bench/shop/src "$out/bench/"
 (cd "$out/bench" && gleam build >/dev/null)
 # A user with only Gleam and Erlang gets the pinned engine and the same lines.
 test/fetch/check "$engine"
-# A line depends on the spec, model, --only, engine and Z3 build alone (pillar 1).
+# A line depends on the spec, model, engine and Z3 build alone, and --only only picks lines (pillar 1).
 test/determinism/check "$engine" "$PWD/gleam/build/dev"

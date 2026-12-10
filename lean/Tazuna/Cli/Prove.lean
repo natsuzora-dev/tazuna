@@ -203,10 +203,10 @@ def ServiceItems.kindTargets {c : CheckedSpec} {sv : CheckedService c} (sc : Ser
     List (KindQuestion sv.v) :=
   if sc.initHolds then sc.questions else []
 
-/-- Whether prove asks a question about a target or has a line on one at the initial state, which `--only` needs. -/
+/-- Whether `--only` keeps a line on a target at a step or at the initial state. -/
 def ServiceItems.asksTarget {c : CheckedSpec} {sv : CheckedService c} (sc : ServiceItems c sv) : Bool :=
   !sc.initial.isEmpty || sc.initHolds && sc.asked.kinds.any fun ka =>
-    ka.qs.1.2.any (fun q => q.target.isSome && ka.kept sc.o q) ||
+    ka.qs.1.2.any (fun q => q.target.any (keepsAt sc.o ka.inp <| .fault ·)) ||
       (List.finRange sv.v.responses.length).any fun j => keepsAt sc.o ka.inp (.response sv.v.responses[j].name)
 section
 variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
@@ -689,7 +689,7 @@ theorem targetUnsat_of {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {g : Fault
   refine List.all_eq_true.2 fun p hp => ?_
   by_cases hg : p.1.target = some g
   · have hkept : kr.kept r.o p.1 = true := by
-      simp only [KindAsked.kept, hg]; exact keepsAt_of (mem_stepKinds.2 ⟨hK, he⟩) hk
+      simp only [KindAsked.kept, hg]; exact Bool.or_eq_true_iff.2 (.inr (keepsAt_of (mem_stepKinds.2 ⟨hK, he⟩) hk))
     have hs := kr.status_about hg
     cases ha : kr.about? g p with
     | none =>
@@ -745,7 +745,7 @@ def respLine (r : Answered) (K : InputKind) (hK : K ∈ inputKinds r.sv.v) (j : 
   have target {rr} (hrr : rr ∈ rk.asks) (he : rr.inp.unsplitKind = some K.unsplit) : rr.status.target = .unsat := by
     have hkept : rr.kept r.o = true := by
       simp only [RespAsked.kept, hr]
-      exact keepsAt_of (mem_stepKinds.2 ⟨hK, he⟩) hk
+      exact keepsAny_of hK hk
     have hx := Kept.get?_of_true hkept rr.cell
     generalize Kept.get hkept rr.cell = x at hx
     obtain ⟨b, t⟩ := x
@@ -1312,7 +1312,7 @@ theorem faultStatus_ne_skipped {g : FaultTarget} (hw : r.o.keeps (.fault g) none
     r.faultStatus g ≠ .skipped := fun h => by
   obtain ⟨kr, hkr, p, hp, hg, hs⟩ := of_meeting (faultVerdict_skipped h)
   have := Kept.status_skipped hs
-  simp only [KindAsked.kept, hg, keepsAt_whole kr.mem hw] at this
+  simp only [KindAsked.kept, hg, keepsAt_whole kr.mem hw, Bool.or_true] at this
   cases this
 
 /-- An undecided fault target has an input kind whose line on it is undecided. -/
@@ -1360,17 +1360,17 @@ theorem respRead_mem {j : Fin r.sv.v.responses.length} {rr : RespRead r.sv r.o (
   rw [← (r.read.resp j).1.inputs]; exact List.mem_map.2 ⟨rr, hrr, rfl⟩
 
 theorem respKept {j : Fin r.sv.v.responses.length} (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true)
-    {rr : RespRead r.sv r.o (r.read.resp j).1.resp} (hrr : rr ∈ (r.read.resp j).1.asks) : rr.kept r.o = true := by
+    (rr : RespRead r.sv r.o (r.read.resp j).1.resp) : rr.kept r.o = true := by
   simp only [RespAsked.kept, (r.read.resp j).2.2]
-  exact keepsAt_whole (respRead_mem hrr) hw
+  exact keepsAny_whole hw
 
 theorem respStatus_ne_skipped {j : Fin r.sv.v.responses.length}
     (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) : r.respStatus j ≠ .skipped := fun h => by
   obtain ⟨st, hst, hs⟩ := responseVerdict_skipped h
   simp only [List.map_map, List.mem_map, Function.comp_def] at hst
   obtain ⟨rr, hrr, rfl⟩ := hst
-  have hx := Kept.get?_of_true (respKept hw hrr) rr.cell
-  generalize Kept.get (respKept hw hrr) rr.cell = x at hx
+  have hx := Kept.get?_of_true (respKept hw rr) rr.cell
+  generalize Kept.get (respKept hw rr) rr.cell = x at hx
   obtain ⟨b, t⟩ := x
   rw [RespRead.status_of hx] at hs
   cases t <;> simp [LineAnswer.status] at hs
@@ -1380,8 +1380,8 @@ theorem respSource_isSome {j : Fin r.sv.v.responses.length} (h : r.respStatus j 
   obtain ⟨hsat, st, hst, hund⟩ := responseVerdict_undecided h
   simp only [List.map_map, List.mem_map, Function.comp_def] at hst
   obtain ⟨rr, hrr, rfl⟩ := hst
-  have hx := Kept.get?_of_true (respKept hw hrr) rr.cell
-  generalize Kept.get (respKept hw hrr) rr.cell = x at hx
+  have hx := Kept.get?_of_true (respKept hw rr) rr.cell
+  generalize Kept.get (respKept hw rr) rr.cell = x at hx
   obtain ⟨b, t⟩ := x
   rw [RespRead.status_of hx] at hund
   obtain ⟨u, rfl⟩ : ∃ u, t = .undecided u := by
@@ -1566,8 +1566,8 @@ theorem respLine_unproved {j : Fin r.sv.v.responses.length}
   obtain ⟨st, hst, hsat⟩ := responseVerdict_unproved h
   simp only [List.map_map, List.mem_map, Function.comp_def] at hst
   obtain ⟨rr, hrr, rfl⟩ := hst
-  have hx := Kept.get?_of_true (respKept hw hrr) rr.cell
-  generalize Kept.get (respKept hw hrr) rr.cell = x at hx
+  have hx := Kept.get?_of_true (respKept hw rr) rr.cell
+  generalize Kept.get (respKept hw rr) rr.cell = x at hx
   obtain ⟨b, t⟩ := x
   rw [RespRead.status_of hx] at hsat
   obtain ⟨cx, rfl⟩ : ∃ cx, t = .model cx := by
@@ -1676,10 +1676,10 @@ theorem faultStatus_within {g : FaultTarget} (h : r.faultStatus g = .withinBound
   faultVerdict_eq_within h ⟨hf, by rw [boundsUnsat_eq]; exact hb⟩
 
 theorem respKept_bound {j : Fin r.sv.v.responses.length}
-    (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) {rr : RespRead r.sv r.o (r.read.resp j).1.resp}
-    (hrr : rr ∈ (r.read.resp j).1.asks) : rr.status.bound ≠ .skipped := by
-  have hx := Kept.get?_of_true (respKept hw hrr) rr.cell
-  generalize Kept.get (respKept hw hrr) rr.cell = x at hx
+    (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) (rr : RespRead r.sv r.o (r.read.resp j).1.resp) :
+    rr.status.bound ≠ .skipped := by
+  have hx := Kept.get?_of_true (respKept hw rr) rr.cell
+  generalize Kept.get (respKept hw rr) rr.cell = x at hx
   obtain ⟨b, t⟩ := x
   rw [RespRead.status_of hx]
   cases b <;> simp [LineAnswer.status]
@@ -1703,7 +1703,7 @@ theorem respStatus_within {j : Fin r.sv.v.responses.length}
   refine responseVerdict_eq_within h ⟨hf, by rw [boundsUnsat_eq]; exact hk, ?_⟩
   simp only [List.map_map, Function.comp_def, List.all_map, List.all_eq_true, beq_iff_eq]
   intro rr hrr
-  have hs := respKept_bound hw hrr
+  have hs := respKept_bound hw rr
   have hl' := List.any_eq_false.1 hl rr hrr
   cases hb : rr.status.bound <;> simp_all
 
@@ -1720,7 +1720,7 @@ theorem faultLine_holds {g : FaultTarget} (hw : r.o.keeps (.fault g) none = true
       obtain ⟨K, hK⟩ := stepKinds_listed kr.mem
       obtain ⟨hKl, he⟩ := mem_stepKinds.1 hK
       have hkept : kr.kept r.o p.1 = true := by
-        simp only [KindAsked.kept, hg]; exact keepsAt_whole kr.mem hw
+        simp only [KindAsked.kept, hg]; exact Bool.or_eq_true_iff.2 (.inr (keepsAt_whole kr.mem hw))
       exact ⟨⟨K, hKl⟩, groups_of hKl hkr he (askedAt_fault hkr hp hg hkept)⟩
     · refine ⟨⟨_, clock_mem_inputKinds _⟩, groupsOf_unnamed _ hq (List.mem_filter.2 ⟨hq, ?_⟩)⟩
       simp only [Bool.not_eq_true']
@@ -2097,17 +2097,21 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
   let solver := r.solver
   let c := cm.checked
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
-  let scopes : List ((sv : CheckedService c) × ServiceItems c sv) :=
+  let all : List ((sv : CheckedService c) × ServiceItems c sv) :=
     cm.services.map fun sv => ⟨sv, serviceItems c sv (opts.keeping sv.v.name)⟩
+  let judged (s : String) (t : Target) : Bool := match t with
+    | .pair .. => r.stages != .prove && opts.keeps s t none
+    | _ => opts.keeps s t none
+  let atKind {sv : CheckedService c} (sc : ServiceItems c sv) : Bool :=
+    (inputKinds sv.v).any fun K => sc.kindTargets.any (·.target?.any (sc.o.at · K))
+  -- A service `--only` keeps no line of asks nothing: no line of another service rests on its answers.
+  -- By its place in the spec, which names its questions in the cache.
+  let scopes := all.zipIdx.filter fun (⟨sv, sc⟩, _) => opts.only.isNone ||
+    sc.asked.behaviors.any (· matches .asked _) || sc.asksTarget || sc.targets.any (judged sv.v.name ·.target) ||
+    atKind sc
   if let some kept := opts.only then
-    let judged (s : String) (t : Target) : Bool := match t with
-      | .pair .. => r.stages != .prove && opts.keeps s t none
-      | _ => opts.keeps s t none
-    let atKind {sv : CheckedService c} (sc : ServiceItems c sv) : Bool :=
-      (inputKinds sv.v).any fun K => sc.kindTargets.any (·.target?.any (sc.o.at · K))
-    unless scopes.any fun ⟨sv, sc⟩ => sc.asked.behaviors.any (· matches .asked _) || sc.asksTarget ||
-        sc.targets.any (judged sv.v.name ·.target) || atKind sc do
-      let names := scopes.flatMap fun ⟨sv, sc⟩ =>
+    if scopes.isEmpty then
+      let names := all.flatMap fun ⟨sv, sc⟩ =>
         ((sc.targets.map (·.target)).filter fun t => match t with | .pair .. => false | _ => true).map fun t =>
           lineKey sv.v.name t none
       let such := match names with
@@ -2120,7 +2124,7 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
   -- Each service's questions as jobs, each keeping its answer in the place of its question, keyed by that place.
   let mut asked : Batch (Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
     Except String (Kept (Step.invariants (Step.State.init s.1.v)).isEmpty (ServiceRead s.1 s.2.o)))) := pure #[]
-  for (⟨sv, sc⟩, si) in scopes.zipIdx do
+  for (⟨sv, sc⟩, si) in scopes do
     asked := (fun xs rd => xs.push ⟨⟨sv, sc⟩, rd⟩) <$> asked <*> readService solver inputs si sv sc
   let some results ← runAll solver opts.jobs asked | return none
   let mut read : Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×

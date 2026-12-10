@@ -103,7 +103,7 @@ So with the Z3 version the release pins, a run over a budget fails the same way 
 
 ## Lines do not depend on the schedule
 
-What a line of `prove`, `explore` or `search` says depends on the spec, the model, `--only`, the engine and the Z3 version.
+What a line of `prove`, `explore` or `search` says depends on the spec, the model, the engine and the Z3 version. `--only` chooses which lines a run prints and changes none of them.
 It does not depend on `--jobs`, on the machine's speed, or on the cache.
 A line about a service depends on that service, the externals it calls and its scope in the model, not on the spec's other services.
 It names a declared type without its module, adding `~` and a short digest of the type's content only where another type of the service has the same name, so moving a type to another module changes no line.

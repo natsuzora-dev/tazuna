@@ -1,5 +1,5 @@
 #!/bin/sh
-# A line of prove, explore or search depends on the spec, the model, --only, the engine and the Z3 version, and on nothing
+# A line of prove, explore or search depends on the spec, the model, the engine and the Z3 version, and on nothing
 # else (docs/guarantees.md): not on --jobs, a loaded machine, the cache, how the spec is written or split
 # into modules, or how search splits its cubes. Each section below runs a pair of runs that must agree. The variants
 # are built from the table in variants, each a base directory with checked-in patches applied.
@@ -113,16 +113,30 @@ grep -q '"kind":"Search.notViolated"' "$work/notViolated-one/out.jsonl" || fail 
 (cd "$work/reached-one" && launch verify m written/counter >verify.jsonl) ||
   { cat "$work/reached-one/verify.jsonl"; fail "verify did not pass the traces search wrote"; }
 
-# --only: a run prints some of the full run's lines, each the same apart from `assumes` (an invariant --only leaves
-# out is not proved in that run, so it is assumed), and search writes the full run's files.
-run all e2e/Prove.proved/src prove m
-run only e2e/Prove.proved/src prove m --only "counter/violated/ensures add"
-strip() { sed 's/"assumes":\[[^]]*\],\{0,1\}//' "$work/$1/out.jsonl" >"$work/$1/stripped"; }
-strip all
-strip only
-mv "$work/only/stripped" "$work/only/out.jsonl"
-mv "$work/all/stripped" "$work/all/out.jsonl"
-subset only all "prove --only"
+# --only: a run prints some of the full run's lines, each the same in every field, wherever a key cuts: at each key a
+# line of the full run prints, the run with --only <key> prints only lines of the full run but Budget lines, which count
+# its own work. Each such run reuses the full run's directory, cache included.
+nobudget() { grep -v '"kind":"Budget' "$work/$1/out.jsonl" >"$work/$1/$2" || true; }
+keeps() {
+  dir=$1
+  shift
+  nobudget "$dir" full
+  sed -n 's/.*"only":"\([^"]*\)".*/\1/p' "$work/$dir/full" | sort -u >"$work/$dir/keys"
+  [ -s "$work/$dir/keys" ] || fail "$dir printed no key"
+  while IFS= read -r key; do
+    rerun "$dir" "$@" --only "$key"
+    nobudget "$dir" part
+    while IFS= read -r line; do
+      grep -qxF "$line" "$work/$dir/full" || { printf '%s\n' "$line"; fail "$dir --only $key printed a line unlike the full run"; }
+    done <"$work/$dir/part"
+  done <"$work/$dir/keys"
+}
+run oproved e2e/Prove.proved/src prove m
+keeps oproved prove m
+run owithin e2e/Prove.withinBounds/src prove m
+keeps owithin prove m
+run oexplore e2e/Explore.coverage/src explore m written
+keeps oexplore explore m written
 run gonly e2e/Search.reached/src search m written --only "counter/add invalid"
 subset gonly reached-one "search --only"
 for f in "$work/gonly/written"/*/*; do

@@ -178,6 +178,18 @@ takes. -/
 def keepsAt (o : Only) (inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) (t : Target) : Bool :=
   (stepKinds inp).any (o.keeps t <| some ·.text)
 
+variable (sv) in
+/-- Whether `--only` keeps the target's line at some input kind of the service. -/
+def keepsAny (o : Only) (t : Target) : Bool :=
+  (inputKinds sv.v).any (o.keeps t <| some ·.text)
+
+theorem keepsAny_of {o : Only} {t : Target} {K : InputKind} (hK : K ∈ inputKinds sv.v)
+    (h : o.keeps t (some K.text) = true) : keepsAny sv o t = true :=
+  List.any_eq_true.2 ⟨K, hK, h⟩
+
+theorem keepsAny_whole {o : Only} {t : Target} (h : o.keeps t none = true) : keepsAny sv o t = true :=
+  keepsAny_of (clock_mem_inputKinds _) (o.whole _ _ h)
+
 theorem keepsAt_of {o : Only} {inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT} {t : Target} {K : InputKind}
     (hK : K ∈ stepKinds inp) (h : o.keeps t (some K.text) = true) : keepsAt o inp t = true :=
   List.any_eq_true.2 ⟨K, hK, h⟩
@@ -188,10 +200,11 @@ theorem keepsAt_whole {o : Only} {inp : SymInput sv.L sv.v (shapes sv.v) sv.senv
   let ⟨_, hK⟩ := stepKinds_listed hm
   keepsAt_of hK (o.whole _ _ h)
 
-/-- Whether prove asks the question at the step: a bound question always, a target's where `--only` keeps it. -/
+/-- Whether prove asks the question at the step: a bound question and an invariant's always, as every line rests on
+the bounds and on each invariant it did not prove (`lineAssumes`); another target's where `--only` keeps it. -/
 def KindAsked.kept (o : Only) (ka : KindAsked sv) (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) : Bool :=
   match q.target with
-  | some g => keepsAt o ka.inp (.fault g)
+  | some g => (g matches .invariant ..) || keepsAt o ka.inp (.fault g)
   | none => true
 
 abbrev KindAsked.Cell (o : Only) (ka : KindAsked sv) (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) : Type :=
@@ -279,9 +292,10 @@ structure RespAsked (resp : ResponseV sv.v.records sv.v.event) where
   place : String
   qs : {p // ∃ a, stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ respQuestions sv.L sv.senv resp inp a = .ok p}
 
-/-- Whether prove asks the response's questions at the step: where `--only` keeps the response there. -/
-def RespAsked.kept (o : Only) {resp : ResponseV sv.v.records sv.v.event} (ra : RespAsked resp) : Bool :=
-  keepsAt o ra.inp (.response resp.name)
+/-- Whether prove asks the response's questions at the step: where `--only` keeps the response at any kind, as each
+kind's line on it rests on every step's (`RespKindsRead.left`). -/
+def RespAsked.kept (o : Only) {resp : ResponseV sv.v.records sv.v.event} (_ra : RespAsked resp) : Bool :=
+  keepsAny sv o (.response resp.name)
 
 variable (sv) in
 /-- One response's questions at one input kind with their answers, a bound one and a target one, where prove asks
