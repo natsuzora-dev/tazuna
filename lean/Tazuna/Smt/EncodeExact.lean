@@ -241,6 +241,12 @@ theorem frel_of_notFn : {t : Ty} → t.isFn = false → (x : t.den) → (φ : Fi
   | .adt .., _, _, _, _ | .param _, _, _, _, _ | .bag _, _, _, _, _ | .table .., _, _, _, _ | .point _, _, _, _, _
   | .id, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => trivial
 
+theorem frel_placed {pl : SpecPlace} : {t : Ty} → {x : t.den} → {φ : Fitting t} → {c : Code L t} → FRel M L t x φ c →
+    FRel M L t x φ (Code.placed pl t c)
+  | .fn _ _, _, _, _, h => fun xs φs ss hs hf s c he => h xs φs ss hs hf s c (placed_eq_ok.1 he)
+  | .dsl _ _, _, _, _, h | .list _, _, _, _, h | .int, _, _, _, h | .str, _, _, _, h | .tuple _, _, _, _, h | .adt .., _, _, _, h
+  | .param _, _, _, _, h | .bag _, _, _, _, h | .table .., _, _, _, h | .point _, _, _, _, h | .id, _, _, _, h | .span, _, _, _, h | .bool, _, _, _, h => h
+
 theorem frels_of_notFn : {ts : List Ty} → (∀ t ∈ ts, t.isFn = false) → (xs : Ty.dens ts) → (φs : Fittings ts) →
     (ss : Codes L ts) → FRels M L ts xs φs ss
   | [], _, _, _, _ => trivial
@@ -826,8 +832,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     cases h
     exact ⟨fun _ => var_rel v ρ σ hσ, fun φ hφ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => var_frel v ρ φ σ hφ⟩⟩
   | .global v, _, _, _, s, c, h => ⟨(hgf _ v s c h).1, fun _ _ => (hgf _ v s c h).2⟩
-  | @ExprAt.ctor _ _ _ i args vs v es, σ, ρ, hσ, s, c, h => by
-    simp only [encode] at h
+  | @ExprAt.ctor _ _ _ i args vs v es _, σ, ρ, hσ, s, c, h => by
+    simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
     obtain ⟨t', h3, h⟩ := bind_ok.1 h
@@ -835,8 +841,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     have he := encodes_exact es σ ρ hσ ss c1 h1
     exact ⟨fun hc => adtCtor_rel v fs _ h3 _ (rels_sorted (need_ok.1 h2) _ (he.1 hc)),
       fun φ hφ => ⟨(he.2 φ hφ).1, fun _ => trivial⟩⟩
-  | @ExprAt.field _ _ _ i args vs ft _ k hk e, σ, ρ, hσ, s, c, h => by
-    simp only [encode] at h
+  | @ExprAt.field _ _ _ i args vs ft _ k hk e _, σ, ρ, hσ, s, c, h => by
+    simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     have he := encode_exact e σ ρ hσ x c1 h1
     simp only at h
@@ -854,8 +860,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
       rw [fieldT_denote d k _ _ vals (by simpa [Found.view, Term.denote_cast, Term.denote_cast] using ev) hw 0 (vs.length - 1) (by omega) (by omega)]
       exact hrel
     · cases h
-  | @ExprAt.index _ _ _ ts e k, σ, ρ, hσ, s, c, h => by
-    simp only [encode] at h
+  | @ExprAt.index _ _ _ ts e k _, σ, ρ, hσ, s, c, h => by
+    simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨⟨d, n, hf⟩, -, h⟩ := bind_ok.1 h
     obtain ⟨r, h3, h⟩ := bind_ok.1 h
@@ -869,8 +875,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     obtain ⟨w, hw, hrel⟩ := relVs_get _ _ hv k
     obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.1 hw
     rw [Model.sel_self _ hl]; exact hrel
-  | @ExprAt.update _ _ _ i args fs e p, σ, ρ, hσ, s, c, h => by
-    simp only [encode] at h
+  | @ExprAt.update _ _ _ i args fs e p _, σ, ρ, hσ, s, c, h => by
+    simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     have he := encode_exact e σ ρ hσ x c1 h1
     simp only at h
@@ -951,8 +957,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     constructor
     · rintro ⟨hc1, hc2⟩; exact ⟨he1.1 hc1, (hb' hc1).1.1 hc2⟩
     · rintro ⟨p1, p2⟩; have hc1 := he1.2 p1; exact ⟨hc1, (hb' hc1).1.2 p2⟩
-  | .case e cs hx, σ, ρ, hσ, s, c, h => by
-    simp only [encode] at h
+  | .case e cs hx _, σ, ρ, hσ, s, c, h => by
+    simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨⟨r, c2⟩, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
@@ -967,7 +973,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     constructor
     · rintro ⟨hc1, hc2⟩; exact ⟨he1.1 hc1, (hb' hc1).1.1 hc2⟩
     · rintro ⟨p1, p2⟩; have hc1 := he1.2 p1; exact ⟨hc1, (hb' hc1).1.2 p2⟩
-  | @ExprAt.list _ _ _ t items, σ, ρ, hσ, s, c, h => by
+  | @ExprAt.list _ _ _ t items _, σ, ρ, hσ, s, c, h => by
+    simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨ts, h2, h⟩ := bind_ok.1 h
     obtain ⟨⟨r, c2⟩, h3, h⟩ := bind_ok.1 h
@@ -979,8 +986,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     · rw [holds_andT, hi.2 φ hφ, listOf_exact h3, ← forall2_length (mapM_ok _ ss ts h2),
         encodeItems_length D g gs items σ ρ ss c1 h1]
       rfl
-  | @ExprAt.tuple _ _ _ ts es, σ, ρ, hσ, s, c, h => by
-    simp only [encode] at h
+  | @ExprAt.tuple _ _ _ ts es _, σ, ρ, hσ, s, c, h => by
+    simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
     obtain ⟨⟨d, n, hf⟩, -, h⟩ := bind_ok.1 h
@@ -988,8 +995,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     have he := encodes_exact es σ ρ hσ ss c1 h1
     exact ⟨fun hc => ⟨d, n, _, hf, by simp [Term.denote], rels_sorted (need_ok.1 h2) _ (he.1 hc)⟩,
       fun φ hφ => ⟨(he.2 φ hφ).1, fun _ => trivial⟩⟩
-  | .bin op l r, σ, ρ, hσ, s, c, h => by
-    simp only [encode] at h
+  | .bin op l r _, σ, ρ, hσ, s, c, h => by
+    simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨⟨y, c2⟩, h2, h⟩ := bind_ok.1 h
     obtain ⟨z, h3, h⟩ := bind_ok.1 h
@@ -1020,13 +1027,13 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     simp only [Rel, RelV, RelWith] at this ⊢
     simp [ExprAt.eval, Term.denote, this, Val.toInt]; omega
   | .prim p args hp pl, _, _, _, s, c, h => by
-    simp only [encode] at h
+    simp only [encode, placed_eq_ok] at h
     obtain ⟨r, h1, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    exact ⟨fun _ => primCode_agrees p pl args hp _ h1,
-      fun _ _ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => primCode_exact p pl args hp _ h1⟩⟩
+    exact ⟨fun _ => rel_placed (primCode_agrees p pl args hp _ h1),
+      fun _ _ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => frel_placed (primCode_exact p pl args hp _ h1)⟩⟩
   | @ExprAt.close _ _ _ Γ' _ _ env hΓ hF _ _, σ, ρ, hσ, s, c, h => by
-    simp only [encode] at h
+    simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨ts, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h

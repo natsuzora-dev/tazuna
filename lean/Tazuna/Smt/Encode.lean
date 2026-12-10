@@ -25,8 +25,21 @@ inductive LayoutGap where
   | instanceSlots (t : Ty)
 
 inductive EncodeGap where
-  | unencodable (l : Unencodable)
+  /-- `place` is the construct's where the gap comes from one (`EncodeGap.at`). -/
+  | unencodable (l : Unencodable) (place : Option SpecPlace := none)
   | layout (g : LayoutGap)
+
+/-- The gap with the place of the construct whose encoding meets it, unless a construct inside already gave one. -/
+def EncodeGap.at (pl : SpecPlace) : EncodeGap → EncodeGap
+  | .unencodable l none => .unencodable l (some pl)
+  | g => g
+
+/-- The encoding of the construct at `pl`: a gap it meets names that place, or one of a construct inside it. -/
+abbrev placed {α : Type} (pl : SpecPlace) (x : Except EncodeGap α) : Except EncodeGap α := x.mapError (EncodeGap.at pl)
+
+@[simp] theorem placed_eq_ok {α : Type} {pl : SpecPlace} {x : Except EncodeGap α} {a : α} :
+    placed pl x = .ok a ↔ x = .ok a := by
+  cases x <;> simp [placed, Except.mapError]
 
 structure Encoded (α : Type) where
   out : α
@@ -233,6 +246,11 @@ theorem _root_.Tazuna.Ir.Ty.termCoded_of_comparable : {t : Ty} → t.comparable 
   | .dsl k _, h => by simp only [Ty.comparable, beq_iff_eq] at h; subst h; rfl
   | .list _, _ | .int, _ | .str, _ | .tuple _, _ | .adt .., _ | .param _, _
   | .bag _, _ | .table .., _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
+
+/-- A built-in's code at the place the spec names it: a gap its function meets when called names that place. -/
+def Code.placed (pl : SpecPlace) : (t : Ty) → Code L t → Code L t
+  | .fn .., f => fun xs => Smt.placed pl (f xs)
+  | _, c => c
 
 def Code.share : (t : Ty) → Code L t → Code L t
   | .fn .., s => s
@@ -993,22 +1011,22 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
   | .bool b, _ => .ok (.bool b, tt)
   | .var v, σ => .ok (v.code σ, tt)
   | .global v, _ => v.enc gs
-  | @ExprAt.ctor _ _ _ i args vs v es, σ => do
+  | @ExprAt.ctor _ _ _ i args vs v es pl, σ => placed pl do
     let (ss, c) ← encodes es σ
     let fs ← need (.unencodable (.function (.tuple (vs.get v).tys))) (Codes.sorted? _ ss)
     pure (← adtCtor L i args vs v.val fs, c)
-  | @ExprAt.field _ _ _ i args vs ft _ k _ e, σ => do
+  | @ExprAt.field _ _ _ i args vs ft _ k _ e pl, σ => placed pl do
     let (x, c) ← encode e σ
     match h : L.find? (.adt i args vs) with
     | some (d, n) =>
       let F : Found L (.adt i args vs) := ⟨d, n, h⟩
       pure (← need (.unencodable (.function ft)) (Code.ofSorted? ft (fieldT d k (F.view x) 0 (vs.length - 1))), c)
     | none => .error (lacks (.adt i args vs))
-  | @ExprAt.index _ _ _ ts e k, σ => do
+  | @ExprAt.index _ _ _ ts e k pl, σ => placed pl do
     let (x, c) ← encode e σ
     let F ← Found.of L (.tuple ts)
     pure (← need (.unencodable (.function (ts.get k))) (Code.ofSorted? (ts.get k) (.sel F.d 0 k.val (F.view x))), c)
-  | @ExprAt.update _ _ _ i args fs e p, σ => do
+  | @ExprAt.update _ _ _ i args fs e p pl, σ => placed pl do
     let (x, c) ← encode e σ
     match h : L.find? (.adt i args [fs]) with
     | some (d, n) =>
@@ -1025,21 +1043,21 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
     let (s, c1) ← encode e σ
     let (r, c2) ← encode body (Code.share _ s, σ)
     pure (r, andT c1 c2)
-  | .case e cs _, σ => do
+  | .case e cs _ pl, σ => placed pl do
     let (s, c1) ← encode e σ
     let (r, c2) ← encodeCase cs rfl σ (Code.share _ s)
     pure (r, andT c1 c2)
-  | @ExprAt.list _ _ _ t items, σ => do
+  | @ExprAt.list _ _ _ t items pl, σ => placed pl do
     let (ss, c1) ← encodeItems items σ
     let ts ← ss.mapM fun s => Code.sortedE t s
     let (r, c2) ← listOf L t ts
     pure (r, andT c1 c2)
-  | @ExprAt.tuple _ _ _ ts es, σ => do
+  | @ExprAt.tuple _ _ _ ts es pl, σ => placed pl do
     let (ss, c) ← encodes es σ
     let fs ← need (.unencodable (.function (.tuple ts))) (Codes.sorted? _ ss)
     let F ← Found.of L (.tuple ts)
     pure (F.term (.ctor F.d 0 fs), c)
-  | .bin op l r, σ => do
+  | .bin op l r pl, σ => placed pl do
     let (x, c1) ← encode l σ
     let (y, c2) ← encode r σ
     pure (← encodeBin L op x y, andT c1 c2)
@@ -1049,12 +1067,12 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
   | .neg e, σ => do
     let (x, c) ← encode e σ
     pure (.sub (.int 0) x, c)
-  | .prim p args h _, _ => do pure (← primCode L p args h, tt)
-  | @ExprAt.close _ _ _ Γ' _ site env _ _ _ _, σ => do
+  | .prim p args h pl, _ => placed pl do pure (Code.placed pl _ (← primCode L p args h), tt)
+  | @ExprAt.close _ _ _ Γ' _ site env _ _ _ _, σ => placed site.place do
     let (ss, c) ← encodes env σ
     let ts ← need (.unencodable (.function (.tuple Γ'))) (Codes.sorted? _ ss)
     pure (⟨⟨site, Γ'⟩, ts⟩, c)
-  | .closeEffect .., _ => .error (.unencodable .effectClosure)
+  | .closeEffect site .., _ => .error (.unencodable .effectClosure (some site.place))
 def encodes {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Codes L Γ → Enc (Codes L ts)
   | .nil, _ => .ok ((), tt)
   | .cons e es, σ => do
@@ -1213,13 +1231,13 @@ variable {G : List Ty}
 
 mutual
 def ExprAt.lits {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Ty × Nat)
-  | .list items => (t, ItemsAt.len items) :: ItemsAt.lits items
-  | .ctor _ es | .tuple es => ExprsAt.lits es
-  | .field _ _ _ e | .index e _ | .lam e | .not e | .neg e => ExprAt.lits e
-  | .update e p => ExprAt.lits e ++ PatchAt.lits p
+  | .list items _ => (t, ItemsAt.len items) :: ItemsAt.lits items
+  | .ctor _ es _ | .tuple es _ => ExprsAt.lits es
+  | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => ExprAt.lits e
+  | .update e p _ => ExprAt.lits e ++ PatchAt.lits p
   | .call f args => if f.scenarioPrim then [] else ExprAt.lits f ++ ExprsAt.lits args
-  | .let_ e body | .bin _ e body => ExprAt.lits e ++ ExprAt.lits body
-  | .case e cs _ => ExprAt.lits e ++ ClausesAt.lits cs
+  | .let_ e body | .bin _ e body _ => ExprAt.lits e ++ ExprAt.lits body
+  | .case e cs _ _ => ExprAt.lits e ++ ClausesAt.lits cs
   | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.lits env ++ ExprAt.lits body
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
 def ExprsAt.lits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List (Ty × Nat)

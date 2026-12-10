@@ -1495,6 +1495,13 @@ def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.
     let want := showTy pr.T rootTy (Ty.within_mono pr.prelude.length_le rootTy hroot)
     throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} has type {got}; it must be {want}", .converterBug⟩
 
+/-- Where the spec defines the global `name`. -/
+def globalPlace (pr : Prepared) (name : String) : Except LoadError SpecPlace := do
+  let some i := pr.c.globals.find name | throw ⟨none, none, s!"root {name} is not defined", .converterBug⟩
+  let g := pr.c.globals.get i i.isLt
+  let some file := pr.c.file g.name | throw ⟨none, some g.pos, s!"{g.name}: the IR names no file for its module", .converterBug⟩
+  pure ⟨file, g.pos.line, g.pos.col⟩
+
 def loadRoot (rootTy : Ty) (p : Surface.Program) (hroot : rootTy.within prelude.length = true := by decide) :
     Except (List LoadError) (Program rootTy) := do
   let pr ← prepare p p.root
@@ -1527,13 +1534,15 @@ def load (j : Trace.Wire) : Except (List LoadError) (Program (.fn [] Ty.spec)) :
 
 abbrev modelRoot : Ty := .fn [] (.tuple [Ty.spec, .dsl .model []])
 
-def pairBody {G : List Ty} (s : Var G (.fn [] Ty.spec)) (m : Var G (.fn [] (.dsl .model []))) : Expr G [] modelRoot :=
-  .lam (.tuple (.cons (.call (.global s) .nil) (.cons (.call (.global m) .nil) .nil)))
+/-- The root check reads a model through: the spec and the model, paired at the model function's place `pl`. -/
+def pairBody {G : List Ty} (s : Var G (.fn [] Ty.spec)) (m : Var G (.fn [] (.dsl .model []))) (pl : SpecPlace) :
+    Expr G [] modelRoot :=
+  .lam (.tuple (.cons (.call (.global s) .nil) (.cons (.call (.global m) .nil) .nil)) pl)
 
 def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : Defs.Prefix p.defs d)
-    (hd : d.All (Ty.Ok p.types true)) (hs : d.siteNames.Nodup) (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model []))) :
-    Program modelRoot :=
-  { types := p.types, globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m),
+    (hd : d.All (Ty.Ok p.types true)) (hs : d.siteNames.Nodup) (names : GlobalTable String G) (m : Var G (.fn [] (.dsl .model [])))
+    (pl : SpecPlace) : Program modelRoot :=
+  { types := p.types, globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m pl),
     names := ("the spec and its model", names),
     root := .here, preludeIn := p.preludeIn, declared := p.declared, declaredIn := p.declaredIn,
     ok := ⟨hd, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, trivial⟩⟩⟩,
@@ -1548,6 +1557,7 @@ def loadModel (j : Trace.Wire) (name : String) :
       ok := s.st.ok }
   let ⟨st, m⟩ ← one <| elabRoot s.pr st0
     (s.module ++ "." ++ name) (.fn [] (.dsl .model [])) (by decide)
-  return (s.program, withModel s.program st.pre (Defs.all_mono (fun _ h => h.1) _ st.ok) (st.sitesNodup rfl) st.names m)
+  let pl ← one <| globalPlace s.pr (s.module ++ "." ++ name)
+  return (s.program, withModel s.program st.pre (Defs.all_mono (fun _ h => h.1) _ st.ok) (st.sitesNodup rfl) st.names m pl)
 
 end Tazuna.Ir.Load

@@ -54,15 +54,15 @@ mutual
 theorem ExprAt.parts_relabelFrom {Γ : List Ty} {t : Ty} (k : Nat) :
     (e : ExprAt L G Γ t) → e.Parts P → (e.relabelFrom f k).Parts P
   | .int _, h | .str _, h | .bool _, h | .var _, h | .global _, h | .prim .., h => h
-  | .ctor _ es, h | .tuple es, h => ExprsAt.all_relabelFrom k es h
-  | .field _ _ _ e, h | .index e _, h | .lam e, h | .not e, h | .neg e, h =>
+  | .ctor _ es _, h | .tuple es _, h => ExprsAt.all_relabelFrom k es h
+  | .field _ _ _ e _, h | .index e _ _, h | .lam e, h | .not e, h | .neg e, h =>
     ⟨h.1, ExprAt.parts_relabelFrom k e h.2⟩
-  | .update e p, h => ⟨⟨h.1.1, ExprAt.parts_relabelFrom k e h.1.2⟩, PatchAt.all_relabelFrom _ p h.2⟩
+  | .update e p _, h => ⟨⟨h.1.1, ExprAt.parts_relabelFrom k e h.1.2⟩, PatchAt.all_relabelFrom _ p h.2⟩
   | .call g args, h => ⟨⟨h.1.1, ExprAt.parts_relabelFrom k g h.1.2⟩, ExprsAt.all_relabelFrom _ args h.2⟩
-  | .let_ e b, h | .bin _ e b, h =>
+  | .let_ e b, h | .bin _ e b _, h =>
     ⟨⟨h.1.1, ExprAt.parts_relabelFrom k e h.1.2⟩, ⟨h.2.1, ExprAt.parts_relabelFrom _ b h.2.2⟩⟩
-  | .case e cs _, h => ⟨⟨h.1.1, ExprAt.parts_relabelFrom k e h.1.2⟩, ClausesAt.all_relabelFrom _ cs h.2⟩
-  | .list items, h => ItemsAt.all_relabelFrom k items h
+  | .case e cs _ _, h => ⟨⟨h.1.1, ExprAt.parts_relabelFrom k e h.1.2⟩, ClausesAt.all_relabelFrom _ cs h.2⟩
+  | .list items _, h => ItemsAt.all_relabelFrom k items h
   | .close _ env _ _ _ b, h | .closeEffect _ env _ _ _ _ b, h =>
     ⟨h.1, ExprsAt.all_relabelFrom _ env h.2.1, ⟨h.2.2.1, ExprAt.parts_relabelFrom _ b h.2.2.2⟩⟩
 theorem ExprsAt.all_relabelFrom {Γ ts : List Ty} (k : Nat) :
@@ -101,15 +101,15 @@ mutual
 theorem ExprAt.parts_mapSitesIn {Γ : List Ty} {t : Ty} :
     (e : ExprAt L G Γ t) → (f : (s : L) → s ∈ e.siteList → L') → e.Parts P → (e.mapSitesIn f).Parts P
   | .int _, _, h | .str _, _, h | .bool _, _, h | .var _, _, h | .global _, _, h | .prim .., _, h => h
-  | .ctor _ es, _, h | .tuple es, _, h => ExprsAt.all_mapSitesIn es _ h
-  | .field _ _ _ e, _, h | .index e _, _, h | .lam e, _, h | .not e, _, h | .neg e, _, h =>
+  | .ctor _ es _, _, h | .tuple es _, _, h => ExprsAt.all_mapSitesIn es _ h
+  | .field _ _ _ e _, _, h | .index e _ _, _, h | .lam e, _, h | .not e, _, h | .neg e, _, h =>
     ⟨h.1, ExprAt.parts_mapSitesIn e _ h.2⟩
-  | .update e p, _, h => ⟨⟨h.1.1, ExprAt.parts_mapSitesIn e _ h.1.2⟩, PatchAt.all_mapSitesIn p _ h.2⟩
+  | .update e p _, _, h => ⟨⟨h.1.1, ExprAt.parts_mapSitesIn e _ h.1.2⟩, PatchAt.all_mapSitesIn p _ h.2⟩
   | .call g args, _, h => ⟨⟨h.1.1, ExprAt.parts_mapSitesIn g _ h.1.2⟩, ExprsAt.all_mapSitesIn args _ h.2⟩
-  | .let_ e b, _, h | .bin _ e b, _, h =>
+  | .let_ e b, _, h | .bin _ e b _, _, h =>
     ⟨⟨h.1.1, ExprAt.parts_mapSitesIn e _ h.1.2⟩, ⟨h.2.1, ExprAt.parts_mapSitesIn b _ h.2.2⟩⟩
-  | .case e cs _, _, h => ⟨⟨h.1.1, ExprAt.parts_mapSitesIn e _ h.1.2⟩, ClausesAt.all_mapSitesIn cs _ h.2⟩
-  | .list items, _, h => ItemsAt.all_mapSitesIn items _ h
+  | .case e cs _ _, _, h => ⟨⟨h.1.1, ExprAt.parts_mapSitesIn e _ h.1.2⟩, ClausesAt.all_mapSitesIn cs _ h.2⟩
+  | .list items _, _, h => ItemsAt.all_mapSitesIn items _ h
   | .close _ env _ _ _ b, _, h | .closeEffect _ env _ _ _ _ b, _, h =>
     ⟨h.1, ExprsAt.all_mapSitesIn env _ h.2.1, ⟨h.2.2.1, ExprAt.parts_mapSitesIn b _ h.2.2.2⟩⟩
 theorem ExprsAt.all_mapSitesIn {Γ ts : List Ty} :
@@ -150,14 +150,14 @@ mutual
 theorem ExprAt.parts_mono {Γ : List Ty} {t : Ty} : (e : ExprAt L G Γ t) → e.Parts P → e.Parts Q
   | .int _, h | .str _, h | .bool _, h | .var _, h | .global _, h => h
   | .prim .., h => fun a ha => hPQ a (h a ha)
-  | .ctor _ es, h | .tuple es, h => ExprsAt.all_mono es h
-  | .field _ _ _ e, h | .index e _, h | .lam e, h | .not e, h | .neg e, h => ⟨hPQ _ h.1, ExprAt.parts_mono e h.2⟩
-  | .update e p, h => ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono e h.1.2⟩, PatchAt.all_mono p h.2⟩
+  | .ctor _ es _, h | .tuple es _, h => ExprsAt.all_mono es h
+  | .field _ _ _ e _, h | .index e _ _, h | .lam e, h | .not e, h | .neg e, h => ⟨hPQ _ h.1, ExprAt.parts_mono e h.2⟩
+  | .update e p _, h => ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono e h.1.2⟩, PatchAt.all_mono p h.2⟩
   | .call g args, h => ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono g h.1.2⟩, ExprsAt.all_mono args h.2⟩
-  | .let_ e b, h | .bin _ e b, h =>
+  | .let_ e b, h | .bin _ e b _, h =>
     ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono e h.1.2⟩, ⟨hPQ _ h.2.1, ExprAt.parts_mono b h.2.2⟩⟩
-  | .case e cs _, h => ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono e h.1.2⟩, ClausesAt.all_mono cs h.2⟩
-  | .list items, h => ItemsAt.all_mono items h
+  | .case e cs _ _, h => ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono e h.1.2⟩, ClausesAt.all_mono cs h.2⟩
+  | .list items _, h => ItemsAt.all_mono items h
   | .close _ env _ _ _ b, h | .closeEffect _ env _ _ _ _ b, h =>
     ⟨hPQ _ h.1, ExprsAt.all_mono env h.2.1, ⟨hPQ _ h.2.2.1, ExprAt.parts_mono b h.2.2.2⟩⟩
 theorem ExprsAt.all_mono {Γ ts : List Ty} : (es : ExprsAt L G Γ ts) → es.All P → es.All Q

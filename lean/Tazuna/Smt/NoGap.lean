@@ -16,7 +16,7 @@ def _root_.Tazuna.Smt.Unencodable.within (n : Nat) : Unencodable → Bool
   | .dynamicName | .builtin _ | .effectClosure => true
 
 def EncodeGap.within (n : Nat) : EncodeGap → Bool
-  | .unencodable l => l.within n
+  | .unencodable l _ => l.within n
   | .layout _ => true
 
 /-- The encoding has terms where `p` holds of them, or it meets a construct it has no terms for (no layout gap), whose
@@ -47,6 +47,14 @@ theorem sound_self {x : Except EncodeGap α} (hx : Sound tb p x) : Sound tb (fun
   cases x with
   | error r => exact hx
   | ok a => exact ⟨hx, rfl⟩
+
+theorem sound_placed {x : Except EncodeGap α} {pl : SpecPlace} (hx : Sound tb p x) : Sound tb p (placed pl x) := by
+  cases x with
+  | ok a => exact hx
+  | error r =>
+    cases r with
+    | unencodable l o => cases o <;> exact hx
+    | layout _ => exact hx
 
 theorem sound_need {r : EncodeGap} {o : Option α} (h : o = none → r.isLayout = false) (hw : r.within tb = true) :
     Sound tb (fun a => o = some a) (need r o) := by
@@ -141,6 +149,12 @@ end
 
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
+
+theorem codeOk_placed {pl : SpecPlace} : {t : Ty} → {c : Code L t} → CodeOk tb L P ds H t c →
+    CodeOk tb L P ds H t (Code.placed pl t c)
+  | .fn _ _, _, h => fun xs hxs ha => sound_placed (h xs hxs ha)
+  | .dsl _ _, _, h | .list _, _, h | .int, _, h | .str, _, h | .tuple _, _, h | .adt .., _, h
+  | .param _, _, h | .bag _, _, h | .table .., _, h | .point _, _, h | .id, _, h | .span, _, h | .bool, _, h => h
 
 theorem codeOk_ofSorted? : {t : Ty} → {x : Term (L.sort t)} → {c : Code L t} → Code.ofSorted? t x = some c → Avail tb L t →
     CodeOk tb L P ds H t c
@@ -1335,7 +1349,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
           refine sitesOf_filter hs' sid (hsite.trans ?_)
           rw [hoa]
           exact closeSite_code gs σ oa hcs ao ho_eq
-      refine sound_bind (p := fun x => CodeOk tb L P ds H (Ty.inst ts Prim.sendCommand.sig.ret) x.1) (sound_bind (sound_sortedE hiw) fun _ _ =>
+      refine sound_bind (p := fun x => CodeOk tb L P ds H (Ty.inst ts Prim.sendCommand.sig.ret) x.1) (sound_placed <| sound_bind (sound_sortedE hiw) fun _ _ =>
         sound_bind (ownT_sound hL _ _ oaC.env hr (fun hs hd => ?_)
           (Ty.within_tuple.2 fun t ht => by
             simp only [OwnKey.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
@@ -1382,7 +1396,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
           refine sitesOf_filter hs' sid (hsite.trans ?_)
           rw [hoa]
           exact closeSite_code gs σ oa hcs ao ho_eq
-      refine sound_bind (p := fun x => CodeOk tb L P ds H (Ty.inst ts Prim.sendQuery.sig.ret) x.1) (sound_bind (sound_sortedE hiw) fun _ _ =>
+      refine sound_bind (p := fun x => CodeOk tb L P ds H (Ty.inst ts Prim.sendQuery.sig.ret) x.1) (sound_placed <| sound_bind (sound_sortedE hiw) fun _ _ =>
         sound_bind (ownT_sound hL _ _ oaC.env hr (fun hs hd => ?_)
           (Ty.within_tuple.2 fun t ht => by
             simp only [OwnKey.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
@@ -1432,14 +1446,16 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
   | _, _, .global v, _, _, hU =>
     have h := hU.globs v (by simp)
     h.2.2 H (fun _ hx => hx) fun x hx => (h.1 x hx).1
-  | _, _, .ctor v es, σ, hσ, hU => by
+  | _, _, .ctor v es _, σ, hσ, hU => by
     simp only [encode]
+    refine sound_placed ?_
     refine sound_bind (encodes_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => sound_bind (sound_need_unencodable
         (Ty.within_tuple.2 (Ty.within_get (Ty.within_adt.1 hU.own.within).2.2 v))) fun _ _ => ?_
     exact sound_bind (adtCtor_sound (hU.tys _ (by simp)) _ _) fun _ _ => hU.tys _ (by simp)
-  | _, _, @ExprAt.field _ _ _ i args vs ft _ k _ e, σ, hσ, hU => by
+  | _, _, @ExprAt.field _ _ _ i args vs ft _ k _ e _, σ, hσ, hU => by
     simp only [encode]
+    refine sound_placed ?_
     refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
     simp only
@@ -1447,14 +1463,16 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
     · exact sound_bind (sound_need_unencodable hU.own.within) fun _ hc =>
         codeOk_ofSorted? (hc) (hU.tys _ (by simp))
     · rename_i hn; exact lacks_of_avail hx hn fun h => h.2
-  | _, _, @ExprAt.index _ _ _ ts e k, σ, hσ, hU => by
+  | _, _, @ExprAt.index _ _ _ ts e k _, σ, hσ, hU => by
     simp only [encode]
+    refine sound_placed ?_
     refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
     exact sound_bind (foundOf_sound hC.sorted hx fun g => g.2) fun _ _ =>
       sound_bind (sound_need_unencodable hU.own.within) fun _ hc => codeOk_ofSorted? (hc) (hU.tys _ (by simp))
-  | _, _, @ExprAt.update _ _ _ i args fs e p, σ, hσ, hU => by
+  | _, _, @ExprAt.update _ _ _ i args fs e p _, σ, hσ, hU => by
     simp only [encode]
+    refine sound_placed ?_
     refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
     simp only
@@ -1489,27 +1507,31 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
     refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
     exact sound_bind (encode_sound hC body _ ⟨codeOk_share _ _ hx, hσ⟩ (hU.mono fun _ _ hx => by simp [hx])) fun _ hr => hr
-  | _, _, .case e cs _, σ, hσ, hU => by
+  | _, _, .case e cs _ _, σ, hσ, hU => by
     simp only [encode]
+    refine sound_placed ?_
     refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
     have hcs := encodeClauses_sound hC cs σ hσ _ (codeOk_share _ _ hx) (hU.mono fun _ _ hx => by simp [hx])
     rw [encodeClauses_case (cs := cs) (h := rfl)] at hcs
     exact sound_bind (sound_of_some hcs) fun ⟨_, _⟩ hr => hr
-  | _, _, .list items, σ, hσ, hU => by
+  | _, _, .list items _, σ, hσ, hU => by
     simp only [encode]
+    refine sound_placed ?_
     refine sound_bind (encodeItems_sound hC items σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨ss, c⟩ _ => sound_bind (sound_mapM ss fun _ _ => sound_mono
         (sound_sortedE (by simpa using hU.own.within)) fun _ _ => trivial) fun _ _ => ?_
     exact sound_bind (listOf_sound hC.sorted _ (hU.tys _ (by simp))) fun _ _ => hU.tys _ (by simp)
-  | _, _, .tuple es, σ, hσ, hU => by
+  | _, _, .tuple es _, σ, hσ, hU => by
     simp only [encode]
+    refine sound_placed ?_
     refine sound_bind (encodes_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => sound_bind (sound_need_unencodable hU.own.within) fun _ _ => ?_
     exact sound_bind (foundOf_sound hC.sorted (hU.tys _ (by simp)) fun h => h.2) fun _ _ =>
       hU.tys _ (by simp)
-  | _, _, .bin op l r, σ, hσ, hU => by
+  | _, _, .bin op l r _, σ, hσ, hU => by
     simp only [encode]
+    refine sound_placed ?_
     refine sound_bind (encode_sound hC l σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, _⟩ hx => sound_bind (encode_sound hC r σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨y, _⟩ _ => ?_
@@ -1525,6 +1547,7 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
       fun _ _ => avail_int
   | _, _, .prim p args hp _, _, _, hU => by
     simp only [encode]
+    refine sound_placed ?_
     have hany : p.sends = true → (⟨none, none⟩ : SendSite).Covered L P H := fun hp' =>
       hU.sends _ (by simp [hp'])
     have hnone : handleOf p args none = none := by
@@ -1533,9 +1556,10 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
       | some x =>
         have := (hU.handles x (by simp [hx])).2.1
         simp [handleOf_name hx] at this
-    exact sound_bind (primCode_sound hC p args hp hnone hany hU.own.within) fun _ hc => hc
+    exact sound_bind (primCode_sound hC p args hp hnone hany hU.own.within) fun _ hc => codeOk_placed hc
   | _, _, @ExprAt.close _ _ _ Γ' t' site env hΓ' hF ht' body, σ, hσ, hU => by
     simp only [encode]
+    refine sound_placed ?_
     refine sound_bind (encodes_sound hC env σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => sound_bind (sound_need_unencodable (Ty.within_tuple.2 fun u hu =>
         (hU.tys u (by simp [ExprsAt.mem_tys env u hu])).within)) fun _ _ => ?_

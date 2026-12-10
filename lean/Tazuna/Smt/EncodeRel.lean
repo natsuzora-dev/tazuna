@@ -167,6 +167,12 @@ end
 section
 variable {M : Model} {L : Layout}
 
+theorem rel_placed {pl : SpecPlace} : {t : Ty} → {x : t.den} → {c : Code L t} → Rel M L t x c →
+    Rel M L t x (Code.placed pl t c)
+  | .fn _ _, _, _, h => fun xs ss hs s c he => h xs ss hs s c (placed_eq_ok.1 he)
+  | .dsl _ _, _, _, h | .list _, _, _, h | .int, _, _, h | .str, _, _, h | .tuple _, _, _, h | .adt .., _, _, h
+  | .param _, _, _, h | .bag _, _, _, h | .table .., _, _, h | .point _, _, _, h | .id, _, _, h | .span, _, _, h | .bool, _, _, h => h
+
 theorem map_down_up (t : Ty) (ht : t.isData = true) (xs : List t.den0) :
     (xs.map (Ty.up t ht)).map (Ty.down t ht) = xs := by
   simp [List.map_map, Function.comp_def, Ty.down_up]

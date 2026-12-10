@@ -13,6 +13,12 @@ def Fwd {ε α β : Type} (R : α → β → Prop) : Except ε α → Except ε 
 section
 variable {ε α β γ δ : Type}
 
+theorem fwd_placed {α β : Type} {R : α → β → Prop} {pl : SpecPlace} {x : Except EncodeGap α} {y : Except EncodeGap β}
+    (h : Fwd R x y) : Fwd R (placed pl x) (placed pl y) := by
+  cases x with
+  | error _ => trivial
+  | ok a => obtain ⟨b, rfl, hr⟩ := h; exact ⟨b, rfl, hr⟩
+
 theorem fwd_ok {R : α → β → Prop} {a : α} {b : β} (h : R a b) : Fwd R (.ok a : Except ε α) (.ok b) := ⟨b, rfl, h⟩
 
 theorem fwd_bind {R : α → β → Prop} {R' : γ → δ → Prop} {x : Except ε α} {y : Except ε β}
@@ -504,6 +510,11 @@ def GlobsLike : Prop := ∀ {t : Ty} (v : Var G t), Fwd (EncLike t) (v.enc gs) (
 
 variable {gs}
 
+theorem like_placed {pl : SpecPlace} : {t : Ty} → {a b : Code L t} → Like t a b → Like t (Code.placed pl t a) (Code.placed pl t b)
+  | .fn _ _, _, _, h => fun xs ys hl => fwd_placed (h xs ys hl)
+  | .dsl _ _, _, _, h | .list _, _, _, h | .int, _, _, h | .str, _, _, h | .tuple _, _, _, h | .adt .., _, _, h
+  | .param _, _, _, h | .bag _, _, _, h | .table .., _, _, h | .point _, _, _, h | .id, _, _, h | .span, _, _, h | .bool, _, _, h => h
+
 theorem like_ite? {r : Ty} {m m' : Term .bool} {a a' b b' c : Code L r} (h : Code.ite? r m a b = some c)
     (ha : Like r a a') (hb : Like r b b') : ∃ c', Code.ite? r m' a' b' = some c' ∧ Like r c c' := by
   simp only [Code.ite?] at h ⊢
@@ -531,22 +542,26 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
   | _, _, .bool _, _, _, _ => fwd_ok trivial
   | _, _, .var v, _, _, h => fwd_ok (like_var v h)
   | _, _, .global v, _, _, _ => hg v
-  | _, _, .ctor v es, _, _, h => by
+  | _, _, .ctor v es _, _, _, h => by
     simp only [encode]
+    refine fwd_placed ?_
     exact fwd_bind (encodes_like hg es h) fun ⟨_, _⟩ ⟨_, _⟩ hs => fwd_bind (fwd_codesSorted hs) fun _ _ _ =>
       fwd_bind (fwd_adtCtor _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
-  | _, _, .field _ k _ e, _, _, h => by
+  | _, _, .field _ k _ e _, _, _, h => by
     simp only [encode]
+    refine fwd_placed ?_
     refine fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
     split
     · exact fwd_bind (fwd_ofSorted (termLike_fieldT _ _ _ _ _ _)) fun _ _ hl => fwd_ok hl
     · trivial
-  | _, _, .index e k, _, _, h => by
+  | _, _, .index e k _, _, _, h => by
     simp only [encode]
+    refine fwd_placed ?_
     exact fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind_same fun _ =>
       fwd_bind (fwd_ofSorted (termLike_of_none rfl)) fun _ _ hl => fwd_ok hl
-  | _, _, .update e p, _, _, h => by
+  | _, _, .update e p _, _, _, h => by
     simp only [encode]
+    refine fwd_placed ?_
     refine fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
     split
     · exact fwd_bind (encodePatch_like hg p h _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
@@ -562,21 +577,25 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
     simp only [encode]
     exact fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ hx =>
       fwd_bind (encode_like hg body ⟨like_share _ hx, h⟩) fun ⟨_, _⟩ ⟨_, _⟩ hr => fwd_ok hr
-  | _, _, .case e cs _, _, _, h => by
+  | _, _, .case e cs _ _, _, _, h => by
     simp only [encode]
+    refine fwd_placed ?_
     exact fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ hx =>
       fwd_bind (encodeCase_like hg cs rfl h (like_share _ hx)) fun ⟨_, _⟩ ⟨_, _⟩ hr => fwd_ok hr
-  | _, _, .list items, _, _, h => by
+  | _, _, .list items _, _, _, h => by
     simp only [encode]
+    refine fwd_placed ?_
     exact fwd_bind (encodeItems_like hg items h) fun ⟨_, _⟩ ⟨_, _⟩ hs =>
       fwd_bind (fwd_mapM (fun _ _ hl => fwd_sortedE hl) hs) fun _ _ ht =>
         fwd_bind (fwd_listOf _ (forall2_length ht)) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
-  | _, _, .tuple es, _, _, h => by
+  | _, _, .tuple es _, _, _, h => by
     simp only [encode]
+    refine fwd_placed ?_
     exact fwd_bind (encodes_like hg es h) fun ⟨_, _⟩ ⟨_, _⟩ hs => fwd_bind (fwd_codesSorted hs) fun _ _ _ =>
       fwd_bind_same fun _ => fwd_ok trivial
-  | _, _, .bin op l r, _, _, h => by
+  | _, _, .bin op l r _, _, _, h => by
     simp only [encode]
+    refine fwd_placed ?_
     exact fwd_bind (encode_like hg l h) fun ⟨_, _⟩ ⟨_, _⟩ hx => fwd_bind (encode_like hg r h) fun ⟨_, _⟩ ⟨_, _⟩ hy =>
       fwd_bind (fwd_encodeBin op hx hy) fun _ _ hr => fwd_ok hr
   | _, _, .not e, _, _, h => by
@@ -587,9 +606,11 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
     exact fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
   | _, _, .prim p args hp _, _, _, _ => by
     simp only [encode]
-    exact fwd_bind (primCode_like p args hp) fun _ _ hc => fwd_ok hc
+    refine fwd_placed ?_
+    exact fwd_bind (primCode_like p args hp) fun _ _ hc => fwd_ok (like_placed hc)
   | _, _, .close site env _ _ _ _, _, _, h => by
     simp only [encode]
+    refine fwd_placed ?_
     exact fwd_bind (encodes_like hg env h) fun ⟨_, _⟩ ⟨_, _⟩ hs => fwd_bind (fwd_codesSorted hs) fun _ _ _ =>
       fwd_ok rfl
   | _, _, .closeEffect .., _, _, _ => trivial

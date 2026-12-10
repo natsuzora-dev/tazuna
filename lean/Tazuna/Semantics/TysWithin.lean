@@ -349,13 +349,13 @@ theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ArgsWith Q 
   | .int _, _, _, _ | .str _, _, _, _ | .bool _, _, _, _ => trivial
   | .var v, _, ρ, hρ => Var.tysIn v ρ hρ
   | .global v, _, _, _ => hg v
-  | .ctor v es, ha, ρ, hρ => Alts.tysIn_inj v _ (ExprsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ)
-  | .field _ k _ e, ha, ρ, hρ => by
+  | .ctor v es _, ha, ρ, hρ => Alts.tysIn_inj v _ (ExprsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ)
+  | .field _ k _ e _, ha, ρ, hρ => by
     have he := Alts.tysIn_view _ (ExprAt.tysIn e (fun u hu => ha u (by simp [hu])) ρ hρ)
     simp only [ExprAt.eval]
     exact Dens.tysIn_field _ k _ he
-  | .index e k, ha, ρ, hρ => Dens.tysIn_get _ k (ExprAt.tysIn e (fun u hu => ha u (by simp [hu])) ρ hρ)
-  | .update e p, ha, ρ, hρ => by
+  | .index e k _, ha, ρ, hρ => Dens.tysIn_get _ k (ExprAt.tysIn e (fun u hu => ha u (by simp [hu])) ρ hρ)
+  | .update e p _, ha, ρ, hρ => by
     have hx := ExprAt.tysIn e (fun u hu => ha u (by simp [hu])) ρ hρ
     simp only [ExprAt.eval]
     refine Alts.tysIn_inj ⟨0, by simp⟩ _ (PatchAt.tysIn p (fun u hu => ha u (by simp [hu])) ρ hρ _ ?_)
@@ -371,11 +371,11 @@ theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ArgsWith Q 
     ExprAt.tysIn body (fun u hu => ha u (by simp [hu])) _ (Dens.tysIn_append xs ρ hxs hρ)
   | .let_ e body, ha, ρ, hρ =>
     ExprAt.tysIn body (fun u hu => ha u (by simp [hu])) _ ⟨ExprAt.tysIn e (fun u hu => ha u (by simp [hu])) ρ hρ, hρ⟩
-  | .case e cs _, ha, ρ, hρ =>
+  | .case e cs _ _, ha, ρ, hρ =>
     ClausesAt.tysIn cs (fun u hu => ha u (by simp [hu])) ρ hρ _ (ExprAt.tysIn e (fun u hu => ha u (by simp [hu])) ρ hρ) _
-  | .list items, ha, ρ, hρ => ItemsAt.tysIn items (fun u hu => ha u (by simp [hu])) ρ hρ
-  | .tuple es, ha, ρ, hρ => ExprsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ
-  | .bin op _ _, _, _, _ => BinOp.tysIn op _
+  | .list items _, ha, ρ, hρ => ItemsAt.tysIn items (fun u hu => ha u (by simp [hu])) ρ hρ
+  | .tuple es _, ha, ρ, hρ => ExprsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ
+  | .bin op _ _ _, _, _, _ => BinOp.tysIn op _
   | .not _, _, _, _ | .neg _, _, _, _ => trivial
   | .prim p args h pl, ha, _, _ => Prim.tysIn p pl args h fun u hu => ha u (by simp [hu])
   | .close .., _, _, _ => by simp [TysIn, DslTysWithin]
@@ -496,10 +496,10 @@ mutual
 theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → e.Parts P → ∀ x ∈ e.parts v, Q x
   | .int _, _, _, hx | .str _, _, _, hx | .bool _, _, _, hx | .var _, _, _, hx | .global _, _, _, hx
   | .prim .., _, _, hx => by simp [ExprAt.parts] at hx
-  | .ctor _ es, h, x, hx | .tuple es, h, x, hx => ExprsAt.collect_within es h x (by simpa [ExprAt.parts] using hx)
-  | .field _ _ _ e, h, x, hx | .index e _, h, x, hx | .lam e, h, x, hx | .not e, h, x, hx | .neg e, h, x, hx =>
+  | .ctor _ es _, h, x, hx | .tuple es _, h, x, hx => ExprsAt.collect_within es h x (by simpa [ExprAt.parts] using hx)
+  | .field _ _ _ e _, h, x, hx | .index e _ _, h, x, hx | .lam e, h, x, hx | .not e, h, x, hx | .neg e, h, x, hx =>
     ExprAt.child_within v Q hown e (ExprAt.parts_within e) h x (by simpa [ExprAt.parts] using hx)
-  | .update e p, h, x, hx => by
+  | .update e p _, h, x, hx => by
     simp only [ExprAt.parts, List.mem_append] at hx
     rcases hx with (hx | hx) | hx
     · exact hown e h.1 x hx
@@ -512,20 +512,20 @@ theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → e.Pa
       · exact ExprAt.child_within v Q hown f (ExprAt.parts_within f) h.1 x hx
       · cases hx
     · exact ExprsAt.collect_within args h.2 x hx
-  | .let_ e b, h, x, hx | .bin _ e b, h, x, hx => by
+  | .let_ e b, h, x, hx | .bin _ e b _, h, x, hx => by
     simp only [ExprAt.parts, List.mem_append] at hx
     rcases hx with (hx | hx) | (hx | hx)
     · exact hown e h.1 x hx
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact hown b h.2 x hx
     · exact ExprAt.parts_within b h.2.2 x hx
-  | .case e cs _, h, x, hx => by
+  | .case e cs _ _, h, x, hx => by
     simp only [ExprAt.parts, List.mem_append] at hx
     rcases hx with (hx | hx) | hx
     · exact hown e h.1 x hx
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact ClausesAt.collect_within cs h.2 x hx
-  | .list items, h, x, hx => ItemsAt.collect_within items h x (by simpa [ExprAt.parts] using hx)
+  | .list items _, h, x, hx => ItemsAt.collect_within items h x (by simpa [ExprAt.parts] using hx)
   | .close _ env _ _ _ b, h, x, hx | .closeEffect _ env _ _ _ _ b, h, x, hx => by
     simp only [ExprAt.parts, List.mem_append] at hx
     rcases hx with hx | hx | hx

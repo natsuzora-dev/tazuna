@@ -21,24 +21,24 @@ def shape : Ty := .adt 8 [] [⟨"Square", [⟨some "id", .int⟩, ⟨some "label
 /-- A value holding it twice is one z3 prints with a `let` unless its header says otherwise. -/
 def ten : Ty := .tuple [.int, .int, .int, .int, .int, .int, .int, .int, .int, .int]
 def tenE : E ten := .tuple (.cons (.int 1) (.cons (.int 2) (.cons (.int 3) (.cons (.int 4) (.cons (.int 5)
-  (.cons (.int 6) (.cons (.int 7) (.cons (.int 8) (.cons (.int 9) (.cons (.int 10) .nil))))))))))
+  (.cons (.int 6) (.cons (.int 7) (.cons (.int 8) (.cons (.int 9) (.cons (.int 10) .nil)))))))))) default
 def tru : E Ty.bool := .bool true
-def some5 : E optI := .ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons (.int 5) .nil)
-def none' : E optI := .ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil
+def some5 : E optI := .ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons (.int 5) .nil) default
+def none' : E optI := .ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil default
 
 def guarded (o : E optI) : E .int :=
   .case o
-    (.guarded (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .bind .nil)) (.bin .gt (.var .here) (.int 3))
-      (.bin .mul (.var .here) (.int 2))
+    (.guarded (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .bind .nil)) (.bin .gt (.var .here) (.int 3) default)
+      (.bin .mul (.var .here) (.int 2) default)
       (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .bind .nil)) (.var .here)
         (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil) (.int 0) .nil)))
-    ⟨10, rfl⟩
+    ⟨10, rfl⟩ default
 
-def circle : E shape := .ctor ⟨1, by decide⟩ (.cons (.int 7) .nil)
-def square : E shape := .ctor ⟨0, by decide⟩ (.cons (.int 3) (.cons (.str (str! "sq")) .nil))
+def circle : E shape := .ctor ⟨1, by decide⟩ (.cons (.int 7) .nil) default
+def square : E shape := .ctor ⟨0, by decide⟩ (.cons (.int 3) (.cons (.str (str! "sq")) .nil)) default
 
 def b3 : E (.bag .int) :=
-  .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 2) (.cons (.int 2) .nil)))) .nil)
+  .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 2) (.cons (.int 2) .nil))) default) .nil)
 def bagOp (p : Prim) (r : Ty) (h : p.ok [.int] = true) (hty : p.ty.inst [.int] = .fn [.bag .int, .fn [.int] Ty.bool] r)
     (b : E (.bag .int)) (body : Expr [] [.int] Ty.bool) : E r :=
   .call (hty ▸ (ExprAt.prim p [.int] h default : E (p.ty.inst [.int])) : E (.fn [.bag .int, .fn [.int] Ty.bool] r))
@@ -54,18 +54,18 @@ def minBy (b : E (.bag .int)) (body : Expr [] [.int] .int) : E (Ty.result .int T
   .call (.prim .bagMinBy [.int] rfl default) (.cons b (.cons (.lam body) .nil))
 def maxBy (b : E (.bag .int)) (body : Expr [] [.int] .int) : E (Ty.result .int Ty.pickError) :=
   .call (.prim .bagMaxBy [.int] rfl default) (.cons b (.cons (.lam body) .nil))
-def b0 : E (.bag .int) := .call (.prim .bagFromList [.int] rfl default) (.cons (.list .nil) .nil)
+def b0 : E (.bag .int) := .call (.prim .bagFromList [.int] rfl default) (.cons (.list .nil default) .nil)
 def bagOf (xs : List Int) : E (.bag .int) :=
-  .call (.prim .bagFromList [.int] rfl default) (.cons (.list (xs.foldr (fun x r => .cons (.int x) r) .nil)) .nil)
-def isTwo : Expr [] [.int] Ty.bool := .bin (.eq rfl) (.var .here) (.int 2)
-def bigger : Expr [] [.int] Ty.bool := .bin .gt (.var .here) (.int 1)
+  .call (.prim .bagFromList [.int] rfl default) (.cons (.list (xs.foldr (fun x r => .cons (.int x) r) .nil) default) .nil)
+def isTwo : Expr [] [.int] Ty.bool := .bin (.eq rfl) (.var .here) (.int 2) default
+def bigger : Expr [] [.int] Ty.bool := .bin .gt (.var .here) (.int 1) default
 def t2 : E (.table .int .str) :=
-  let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil))
+  let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
   .call (.prim .tableFromList [.int, .str] rfl default)
-    (.cons (.list (.cons (pair 1 (str! "a")) (.cons (pair 1 (str! "c")) .nil))) .nil)
+    (.cons (.list (.cons (pair 1 (str! "a")) (.cons (pair 1 (str! "c")) .nil)) default) .nil)
 def tableAnyV (t : E (.table .int .str)) (v : Str) : E Ty.bool :=
   .call (.prim .tableAny [.int, .str] rfl default)
-    (.cons t (.cons (.lam (.bin (.eq rfl) (.var (.there .here)) (.str v))) .nil))
+    (.cons t (.cons (.lam (.bin (.eq rfl) (.var (.there .here)) (.str v) default)) .nil))
 def tableSize (t : E (.table .int .str)) : E .int := .call (.prim .tableSize [.int, .str] rfl default) (.cons t .nil)
 
 theorem vDigits (n : Nat) : inDomain s!"v{n}" = true := by
@@ -87,67 +87,67 @@ def inserts : Nat → E (.table .int .str)
     (.cons (inserts n) (.cons (.int (n % 3)) (.cons (.str ⟨s!"v{n}", vDigits n⟩) .nil)))
 def doubling : Nat → (Γ : List Ty) → Expr [] Γ .int
   | 0, _ => .int 1
-  | n + 1, Γ => .let_ (doubling n Γ) (.bin .add (.var .here) (.var .here))
+  | n + 1, Γ => .let_ (doubling n Γ) (.bin .add (.var .here) (.var .here) default)
 
 def tableKeys (t : E (.table .int .str)) : E (.bag .int) := .call (.prim .tableKeys [.int, .str] rfl default) (.cons t .nil)
 def tableValues (t : E (.table .int .str)) : E (.bag .str) := .call (.prim .tableValues [.int, .str] rfl default) (.cons t .nil)
 def tableBang (t : E (.table .int .str)) : E (.table .int .str) :=
   .call (.prim .tableMap [.int, .str, .str] rfl default)
-    (.cons t (.cons (.lam (.bin .concat (.var (.there .here)) (.str (str! "!")))) .nil))
+    (.cons t (.cons (.lam (.bin .concat (.var (.there .here)) (.str (str! "!")) default)) .nil))
 def b2 : E (.bag .int) :=
-  .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 5) .nil))) .nil)
+  .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 5) .nil)) default) .nil)
 
 def tableOf (kvs : List (Int × Str)) : E (.table .int .str) :=
-  let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil))
-  .call (.prim .tableFromList [.int, .str] rfl default) (.cons (.list (kvs.foldr (fun (k, v) r => .cons (pair k v) r) .nil)) .nil)
+  let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
+  .call (.prim .tableFromList [.int, .str] rfl default) (.cons (.list (kvs.foldr (fun (k, v) r => .cons (pair k v) r) .nil) default) .nil)
 def tableGet (t : E (.table .int .str)) (k : Int) : E (Ty.result .str Ty.nil) :=
   .call (.prim .tableGet [.int, .str] rfl default) (.cons t (.cons (.int k) .nil))
 def refOk (t : E (.table .int .str)) (k : Int) : E (Ty.result .str .str) :=
   .call (.prim .tableLookup [.int, .str, .str, .str] rfl default) (.cons t (.cons (.int k) (.cons (.str (str! "no"))
-    (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .str⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.var .here) .nil))) .nil))))
+    (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .str⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.var .here) .nil) default)) .nil))))
 
 def twoOrNone (o : E optI) : E (.list .int) :=
   .case o
     (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .bind .nil))
-      (.list (.cons (.var .here) (.cons (.bin .add (.var .here) (.int 1)) .nil)))
-      (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil) (.list .nil) .nil))
-    ⟨10, rfl⟩
+      (.list (.cons (.var .here) (.cons (.bin .add (.var .here) (.int 1) default) .nil)) default)
+      (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil) (.list .nil default) .nil))
+    ⟨10, rfl⟩ default
 
 def okList (o : E optI) : E (Ty.result (.list .int) .str) :=
-  .ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (twoOrNone o) .nil)
+  .ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (twoOrNone o) .nil) default
 
 def tableOfCase (o : E optI) : E (.table .int .str) :=
-  let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil))
+  let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil)) default
   .call (.prim .tableFromList [.int, .str] rfl default)
     (.cons (.case o
       (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .wild .nil))
-        (.list (.cons (pair 1 (str! "a")) (.cons (pair 2 (str! "b")) (.cons (pair 1 (str! "c")) .nil))))
-        (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil) (.list (.cons (pair 4 (str! "d")) .nil)) .nil))
-      ⟨10, rfl⟩) .nil)
+        (.list (.cons (pair 1 (str! "a")) (.cons (pair 2 (str! "b")) (.cons (pair 1 (str! "c")) .nil))) default)
+        (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil) (.list (.cons (pair 4 (str! "d")) .nil) default) .nil))
+      ⟨10, rfl⟩ default) .nil)
 
 def recT : Ty := .adt prelude.length [] [⟨"Rec", [⟨some "rows", .table .int .str⟩, ⟨some "count", .int⟩]⟩]
-def recOf (t : E (.table .int .str)) (n : Int) : E recT := .ctor ⟨0, by decide⟩ (.cons t (.cons (.int n) .nil))
-def someBag (b : E (.bag .int)) : E (Ty.option (.bag .int)) := .ctor (vs := [⟨"Some", [⟨none, .bag .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons b .nil)
-def noBag : E (Ty.option (.bag .int)) := .ctor (vs := [⟨"Some", [⟨none, .bag .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil
+def recOf (t : E (.table .int .str)) (n : Int) : E recT := .ctor ⟨0, by decide⟩ (.cons t (.cons (.int n) .nil)) default
+def someBag (b : E (.bag .int)) : E (Ty.option (.bag .int)) := .ctor (vs := [⟨"Some", [⟨none, .bag .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons b .nil) default
+def noBag : E (Ty.option (.bag .int)) := .ctor (vs := [⟨"Some", [⟨none, .bag .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil default
 
 def eqCases : List (String × (t : Ty) × E t) :=
   [ ("== on records ignores table order", ⟨Ty.bool, .bin (.eq rfl) (recOf (tableOf [(1, str! "a"), (2, str! "b")]) 3)
-      (recOf (tableOf [(2, str! "b"), (1, str! "a")]) 3)⟩),
+      (recOf (tableOf [(2, str! "b"), (1, str! "a")]) 3) default⟩),
     ("== on records compares table values", ⟨Ty.bool, .bin (.eq rfl) (recOf (tableOf [(1, str! "a"), (2, str! "b")]) 3)
-      (recOf (tableOf [(2, str! "c"), (1, str! "a")]) 3)⟩),
+      (recOf (tableOf [(2, str! "c"), (1, str! "a")]) 3) default⟩),
     ("== on records compares other fields", ⟨Ty.bool, .bin (.eq rfl) (recOf (tableOf [(1, str! "a")]) 3)
-      (recOf (tableOf [(1, str! "a")]) 4)⟩),
-    ("== on Options of bags ignores order", ⟨Ty.bool, .bin (.eq rfl) (someBag b3) (someBag (bagOf [2, 1, 2]))⟩),
-    ("!= on Options of bags across variants", ⟨Ty.bool, .bin (.ne rfl) (someBag b3) noBag⟩),
-    ("== on None of bags", ⟨Ty.bool, .bin (.eq rfl) noBag noBag⟩),
-    ("== on tuples holding bags", ⟨Ty.bool, .bin (.eq rfl) (.tuple (.cons b3 (.cons (.int 1) .nil)))
-      (.tuple (.cons (bagOf [2, 2, 1]) (.cons (.int 1) .nil)))⟩),
+      (recOf (tableOf [(1, str! "a")]) 4) default⟩),
+    ("== on Options of bags ignores order", ⟨Ty.bool, .bin (.eq rfl) (someBag b3) (someBag (bagOf [2, 1, 2])) default⟩),
+    ("!= on Options of bags across variants", ⟨Ty.bool, .bin (.ne rfl) (someBag b3) noBag default⟩),
+    ("== on None of bags", ⟨Ty.bool, .bin (.eq rfl) noBag noBag default⟩),
+    ("== on tuples holding bags", ⟨Ty.bool, .bin (.eq rfl) (.tuple (.cons b3 (.cons (.int 1) .nil)) default)
+      (.tuple (.cons (bagOf [2, 2, 1]) (.cons (.int 1) .nil)) default) default⟩),
     ("== on bags of bags", ⟨Ty.bool, .bin (.eq rfl)
-      (.call (.prim .bagFromList [.bag .int] rfl default) (.cons (.list (.cons b3 (.cons b2 .nil))) .nil))
-      (.call (.prim .bagFromList [.bag .int] rfl default) (.cons (.list (.cons b2 (.cons (bagOf [2, 1, 2]) .nil))) .nil))⟩) ]
+      (.call (.prim .bagFromList [.bag .int] rfl default) (.cons (.list (.cons b3 (.cons b2 .nil)) default) .nil))
+      (.call (.prim .bagFromList [.bag .int] rfl default) (.cons (.list (.cons b2 (.cons (bagOf [2, 1, 2]) .nil)) default) .nil)) default⟩) ]
 
 def listCases : List (String × (t : Ty) × E t) :=
-  [ ("a list keeps its order", ⟨.list .int, .list (.cons (.int 3) (.cons (.int 1) (.cons (.int 2) .nil)))⟩),
+  [ ("a list keeps its order", ⟨.list .int, .list (.cons (.int 3) (.cons (.int 1) (.cons (.int 2) .nil))) default⟩),
     ("the longer branch of a list case", ⟨.list .int, twoOrNone some5⟩),
     ("the empty branch of a list case", ⟨.list .int, twoOrNone none'⟩),
     ("a list inside a constructor", ⟨Ty.result (.list .int) .str, okList some5⟩),
@@ -156,68 +156,68 @@ def listCases : List (String × (t : Ty) × E t) :=
     ("a table from the shorter list", ⟨.table .int .str, tableOfCase none'⟩) ]
 
 def cases : List (String × (t : Ty) × E t) :=
-  [ ("truncating division", ⟨.int, .bin .div (.int (-7)) (.int 2)⟩),
-    ("division by a negative", ⟨.int, .bin .div (.int 7) (.int (-2))⟩),
-    ("division by zero", ⟨.int, .bin .div (.int 7) (.int 0)⟩),
-    ("remainder of a negative", ⟨.int, .bin .mod (.int (-7)) (.int 2)⟩),
-    ("remainder by a negative", ⟨.int, .bin .mod (.int 7) (.int (-2))⟩),
-    ("remainder by zero", ⟨.int, .bin .mod (.int 7) (.int 0)⟩),
-    ("negation", ⟨.int, .neg (.bin .mul (.int 3) (.int 4))⟩),
-    ("let", ⟨.int, .let_ (.int 5) (.bin .add (.var .here) (.var .here))⟩),
-    ("comparison", ⟨Ty.bool, .bin .and (.bin .lt (.int 1) (.int 2)) (.not (.bin .ge (.int 1) (.int 2)))⟩),
-    ("string escapes", ⟨.str, .bin .concat (.str (str! "quote \" backslash \\ ")) (.str (str! "tab\tnewline\né 😀"))⟩),
-    ("string equality", ⟨Ty.bool, .bin (.ne rfl) (.str (str! "a")) (.str (str! "b"))⟩),
-    ("Bool literal", ⟨Ty.bool, .bin .or (.not tru) tru⟩),
+  [ ("truncating division", ⟨.int, .bin .div (.int (-7)) (.int 2) default⟩),
+    ("division by a negative", ⟨.int, .bin .div (.int 7) (.int (-2)) default⟩),
+    ("division by zero", ⟨.int, .bin .div (.int 7) (.int 0) default⟩),
+    ("remainder of a negative", ⟨.int, .bin .mod (.int (-7)) (.int 2) default⟩),
+    ("remainder by a negative", ⟨.int, .bin .mod (.int 7) (.int (-2)) default⟩),
+    ("remainder by zero", ⟨.int, .bin .mod (.int 7) (.int 0) default⟩),
+    ("negation", ⟨.int, .neg (.bin .mul (.int 3) (.int 4) default)⟩),
+    ("let", ⟨.int, .let_ (.int 5) (.bin .add (.var .here) (.var .here) default)⟩),
+    ("comparison", ⟨Ty.bool, .bin .and (.bin .lt (.int 1) (.int 2) default) (.not (.bin .ge (.int 1) (.int 2) default)) default⟩),
+    ("string escapes", ⟨.str, .bin .concat (.str (str! "quote \" backslash \\ ")) (.str (str! "tab\tnewline\né 😀")) default⟩),
+    ("string equality", ⟨Ty.bool, .bin (.ne rfl) (.str (str! "a")) (.str (str! "b")) default⟩),
+    ("Bool literal", ⟨Ty.bool, .bin .or (.not tru) tru default⟩),
     ("Option constructor", ⟨optI, some5⟩),
-    ("== on Options", ⟨Ty.bool, .bin (.eq rfl) some5 none'⟩),
+    ("== on Options", ⟨Ty.bool, .bin (.eq rfl) some5 none' default⟩),
     ("guard taken", ⟨.int, guarded some5⟩),
-    ("guard not taken", ⟨.int, guarded (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons (.int 2) .nil))⟩),
+    ("guard not taken", ⟨.int, guarded (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons (.int 2) .nil) default)⟩),
     ("no clause binds", ⟨.int, guarded none'⟩),
-    ("shared field of another variant", ⟨.int, .field "id" 0 (fun fs h => by simp at h; rcases h with rfl | rfl <;> rfl) circle⟩),
-    ("tuple index", ⟨.str, .index (.tuple (.cons (.int 1) (.cons (.str (str! "a")) .nil))) ⟨1, by decide⟩⟩),
-    ("tuple value", ⟨.tuple [.int, Ty.bool], .tuple (.cons (.int 1) (.cons tru .nil))⟩),
-    ("a value that repeats a large part", ⟨.tuple [ten, ten], .tuple (.cons tenE (.cons tenE .nil))⟩),
+    ("shared field of another variant", ⟨.int, .field "id" 0 (fun fs h => by simp at h; rcases h with rfl | rfl <;> rfl) circle default⟩),
+    ("tuple index", ⟨.str, .index (.tuple (.cons (.int 1) (.cons (.str (str! "a")) .nil)) default) ⟨1, by decide⟩ default⟩),
+    ("tuple value", ⟨.tuple [.int, Ty.bool], .tuple (.cons (.int 1) (.cons tru .nil)) default⟩),
+    ("a value that repeats a large part", ⟨.tuple [ten, ten], .tuple (.cons tenE (.cons tenE .nil)) default⟩),
     ("record update", ⟨.adt 9 [] [⟨"Pair", [⟨some "n", .int⟩, ⟨some "s", .str⟩]⟩],
-      .update (.ctor ⟨0, by decide⟩ (.cons (.int 1) (.cons (.str (str! "a")) .nil))) (.keep (.set (.str (str! "b")) .nil))⟩),
-    ("lambda call", ⟨.int, .call (.lam (.bin .add (.var .here) (.var (.there .here)))) (.cons (.int 2) (.cons (.int 40) .nil))⟩),
+      .update (.ctor ⟨0, by decide⟩ (.cons (.int 1) (.cons (.str (str! "a")) .nil)) default) (.keep (.set (.str (str! "b")) .nil)) default⟩),
+    ("lambda call", ⟨.int, .call (.lam (.bin .add (.var .here) (.var (.there .here)) default)) (.cons (.int 2) (.cons (.int 40) .nil))⟩),
     ("case on a record", ⟨.str, .case square
       (.cons (.ctor (vs := [⟨"Square", [⟨some "id", .int⟩, ⟨some "label", .str⟩]⟩, ⟨"Circle", [⟨some "id", .int⟩]⟩]) ⟨0, by decide⟩ (.cons .wild (.cons .bind .nil))) (.var .here)
         (.cons (.ctor (vs := [⟨"Square", [⟨some "id", .int⟩, ⟨some "label", .str⟩]⟩, ⟨"Circle", [⟨some "id", .int⟩]⟩]) ⟨1, by decide⟩ (.cons .wild .nil)) (.str (str! "circle")) .nil))
-      ⟨10, rfl⟩⟩),
+      ⟨10, rfl⟩ default⟩),
     ("length counts code points", ⟨.int, .call (.prim .length [] rfl default) (.cons (.str (str! "e\u0301😀a")) .nil)⟩),
     ("require rejects", ⟨Ty.result .int .str, .call (.prim .require [.int, .str] rfl default)
-      (.cons (.bin .lt (.int 2) (.int 1)) (.cons (.str (str! "no"))
-        (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.int 1) .nil))) .nil)))⟩),
+      (.cons (.bin .lt (.int 2) (.int 1) default) (.cons (.str (str! "no"))
+        (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.int 1) .nil) default)) .nil)))⟩),
     ("bag size counts occurrences", ⟨.int, .call (.prim .bagSize [.int] rfl default) (.cons b3 .nil)⟩),
     ("bag count", ⟨.int, bagOp .bagCount .int rfl rfl b3 isTwo⟩),
     ("bag filter", ⟨.int, .call (.prim .bagSize [.int] rfl default) (.cons (bagOp .bagFilter (.bag .int) rfl rfl b3 bigger) .nil)⟩),
     ("bag any", ⟨Ty.bool, bagOp .bagAny Ty.bool rfl rfl b3 isTwo⟩),
-    ("bag sum counts occurrences", ⟨.int, bagSum b3 (.bin .mul (.var .here) (.int 10))⟩),
+    ("bag sum counts occurrences", ⟨.int, bagSum b3 (.bin .mul (.var .here) (.int 10) default)⟩),
     ("min by picks the one least key", ⟨Ty.result .int Ty.pickError, minBy b3 (.var .here)⟩),
     ("max by reports a tie", ⟨Ty.result .int Ty.pickError, maxBy b3 (.var .here)⟩),
     ("max by with a negated key", ⟨Ty.result .int Ty.pickError, maxBy b3 (.neg (.var .here))⟩),
     ("min by of an empty bag", ⟨Ty.result .int Ty.pickError, minBy b0 (.var .here)⟩),
-    ("bag map keeps occurrences", ⟨.int, bagSum (bagMap b3 .int rfl (.bin .mul (.var .here) (.int 10))) (.var .here)⟩),
-    ("bag map transforms items", ⟨Ty.bool, .bin .and (bagContains .int rfl (bagMap b3 .int rfl (.bin .mul (.var .here) (.int 10))) (.int 20))
-      (.not (bagContains .int rfl (bagMap b3 .int rfl (.bin .mul (.var .here) (.int 10))) (.int 2)))⟩),
+    ("bag map keeps occurrences", ⟨.int, bagSum (bagMap b3 .int rfl (.bin .mul (.var .here) (.int 10) default)) (.var .here)⟩),
+    ("bag map transforms items", ⟨Ty.bool, .bin .and (bagContains .int rfl (bagMap b3 .int rfl (.bin .mul (.var .here) (.int 10) default)) (.int 20))
+      (.not (bagContains .int rfl (bagMap b3 .int rfl (.bin .mul (.var .here) (.int 10) default)) (.int 2))) default⟩),
     ("bag contains", ⟨Ty.bool, .bin .and (.call (.prim .bagContains [.int] rfl default) (.cons b3 (.cons (.int 2) .nil)))
-      (.not (.call (.prim .bagContains [.int] rfl default) (.cons b3 (.cons (.int 5) .nil))))⟩),
+      (.not (.call (.prim .bagContains [.int] rfl default) (.cons b3 (.cons (.int 5) .nil)))) default⟩),
     ("bag all", ⟨Ty.bool, bagOp .bagAll Ty.bool rfl rfl b3 bigger⟩),
     ("table from list replaces a key", ⟨.int, tableSize t2⟩),
-    ("table keeps the last value", ⟨Ty.bool, .bin .and (tableAnyV t2 (str! "c")) (.not (tableAnyV t2 (str! "a")))⟩),
+    ("table keeps the last value", ⟨Ty.bool, .bin .and (tableAnyV t2 (str! "c")) (.not (tableAnyV t2 (str! "a"))) default⟩),
     ("table remove", ⟨.int, tableSize (.call (.prim .tableRemove [.int, .str] rfl default) (.cons t2 (.cons (.int 1) .nil)))⟩),
     ("table insert into new", ⟨.int, tableSize (.call (.prim .tableInsert [.int, .str] rfl default)
       (.cons (.call (.prim .tableNew [.int, .str] rfl default) .nil) (.cons (.int 5) (.cons (.str (str! "x")) .nil))))⟩),
-    ("table keys", ⟨Ty.bool, .bin .and (bagContains .int rfl (tableKeys t2) (.int 1)) (.bin (.eq rfl) (bagSize .int rfl (tableKeys t2)) (.int 1))⟩),
-    ("table values", ⟨Ty.bool, .bin .and (bagContains .str rfl (tableValues t2) (.str (str! "c"))) (.not (bagContains .str rfl (tableValues t2) (.str (str! "a"))))⟩),
+    ("table keys", ⟨Ty.bool, .bin .and (bagContains .int rfl (tableKeys t2) (.int 1)) (.bin (.eq rfl) (bagSize .int rfl (tableKeys t2)) (.int 1) default) default⟩),
+    ("table values", ⟨Ty.bool, .bin .and (bagContains .str rfl (tableValues t2) (.str (str! "c"))) (.not (bagContains .str rfl (tableValues t2) (.str (str! "a")))) default⟩),
     ("table map keeps keys", ⟨Ty.result .str Ty.nil, tableGet (tableBang t2) 1⟩),
-    ("== on bags ignores order", ⟨Ty.bool, .bin (.eq rfl) b3 (bagOf [2, 1, 2])⟩),
-    ("== on bags counts occurrences", ⟨Ty.bool, .bin (.eq rfl) b3 (bagOf [1, 1, 2])⟩),
-    ("!= on bags of other sizes", ⟨Ty.bool, .bin (.ne rfl) b3 (bagOf [1, 2])⟩),
-    ("bag map equals its image", ⟨Ty.bool, .bin (.eq rfl) (bagMap b3 .int rfl (.bin .mul (.var .here) (.int 10))) (bagOf [20, 10, 20])⟩),
-    ("== on tables", ⟨Ty.bool, .bin (.eq rfl) t2 (tableOf [(1, str! "c")])⟩),
-    ("== on tables compares values", ⟨Ty.bool, .bin (.eq rfl) t2 (tableOf [(1, str! "a")])⟩),
-    ("!= on tables of other sizes", ⟨Ty.bool, .bin (.ne rfl) t2 (tableOf [(1, str! "c"), (2, str! "d")])⟩),
+    ("== on bags ignores order", ⟨Ty.bool, .bin (.eq rfl) b3 (bagOf [2, 1, 2]) default⟩),
+    ("== on bags counts occurrences", ⟨Ty.bool, .bin (.eq rfl) b3 (bagOf [1, 1, 2]) default⟩),
+    ("!= on bags of other sizes", ⟨Ty.bool, .bin (.ne rfl) b3 (bagOf [1, 2]) default⟩),
+    ("bag map equals its image", ⟨Ty.bool, .bin (.eq rfl) (bagMap b3 .int rfl (.bin .mul (.var .here) (.int 10) default)) (bagOf [20, 10, 20]) default⟩),
+    ("== on tables", ⟨Ty.bool, .bin (.eq rfl) t2 (tableOf [(1, str! "c")]) default⟩),
+    ("== on tables compares values", ⟨Ty.bool, .bin (.eq rfl) t2 (tableOf [(1, str! "a")]) default⟩),
+    ("!= on tables of other sizes", ⟨Ty.bool, .bin (.ne rfl) t2 (tableOf [(1, str! "c"), (2, str! "d")]) default⟩),
     ("table get finds the key", ⟨Ty.result .str Ty.nil, tableGet t2 1⟩),
     ("table get misses a key", ⟨Ty.result .str Ty.nil, tableGet t2 5⟩),
     ("ref continues with the value", ⟨Ty.result .str .str, refOk t2 1⟩),
@@ -225,8 +225,8 @@ def cases : List (String × (t : Ty) × E t) :=
     ("twelve inserts share their tables", ⟨Ty.bool, tableAnyV (inserts 12) (str! "v11")⟩),
     ("forty lets share their values", ⟨.int, doubling 40 []⟩),
     ("require passes", ⟨Ty.result .int .str, .call (.prim .require [.int, .str] rfl default)
-      (.cons (.bin .lt (.int 1) (.int 2)) (.cons (.str (str! "no"))
-        (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.int 1) .nil))) .nil)))⟩) ]
+      (.cons (.bin .lt (.int 1) (.int 2) default) (.cons (.str (str! "no"))
+        (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.int 1) .nil) default)) .nil)))⟩) ]
 
 def reslots : Ty → Nat
   | .bag .bool => 2
@@ -234,12 +234,12 @@ def reslots : Ty → Nat
   | _ => 3
 
 def reslotted : List (String × (t : Ty) × E t) :=
-  [ ("map into fewer slots", ⟨.int, bagSize Ty.bool rfl (bagMap b2 Ty.bool rfl (.bin .gt (.var .here) (.int 1)))⟩),
-    ("map into fewer slots keeps items", ⟨Ty.bool, bagContains Ty.bool rfl (bagMap b2 Ty.bool rfl (.bin .gt (.var .here) (.int 1))) tru⟩),
+  [ ("map into fewer slots", ⟨.int, bagSize Ty.bool rfl (bagMap b2 Ty.bool rfl (.bin .gt (.var .here) (.int 1) default))⟩),
+    ("map into fewer slots keeps items", ⟨Ty.bool, bagContains Ty.bool rfl (bagMap b2 Ty.bool rfl (.bin .gt (.var .here) (.int 1) default)) tru⟩),
     ("values into more slots", ⟨Ty.bool, bagContains .str rfl (tableValues t2) (.str (str! "c"))⟩) ]
 
 def reslotOverflows : List (String × (t : Ty) × E t) :=
-  [ ("map past the target's slots", ⟨.int, bagSize Ty.bool rfl (bagMap b3 Ty.bool rfl (.bin .gt (.var .here) (.int 1)))⟩) ]
+  [ ("map past the target's slots", ⟨.int, bagSize Ty.bool rfl (bagMap b3 Ty.bool rfl (.bin .gt (.var .here) (.int 1) default))⟩) ]
 
 def overflows : List (String × (t : Ty) × E t) :=
   [ ("bag insert past the slots", ⟨.int, .call (.prim .bagSize [.int] rfl default)
@@ -359,11 +359,11 @@ def cmdHandleTy : Ty := .dsl .command [recordsT, .int, .str, .int, .str, Ty.send
 def namedHandleE {G : List Ty} (n : Str) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
   .lam (.call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl default)
     (.cons (.str n) (.cons aliceOwnE
-      (.cons (.list .nil)
+      (.cons (.list .nil default)
         (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", "", default⟩ .nil rfl rfl rfl
-          (.lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list .nil) .nil)) :
+          (.lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list .nil default) .nil) default) :
             Expr G [] (.fn [cctxT] (Ty.result (.list .int) .str))))
-          (.cons (.list .nil) .nil))))))
+          (.cons (.list .nil default) .nil))))))
 
 abbrev bothG : List Ty := [.fn [] cmdHandleTy, .fn [] cmdHandleTy]
 
@@ -373,11 +373,11 @@ def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
     Expr bothG [Ty.reactionContext recordsT, .int] (.dsl .effect [.int]) :=
   .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl default)
     (.cons (.call (.global h) .nil) (.cons (.int 1)
-      (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, "", "", default⟩ .nil rfl rfl rfl (.lam (.list .nil) :
+      (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, "", "", default⟩ .nil rfl rfl rfl (.lam (.list .nil default) :
         Expr bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
 
 def bothE : Expr bothG [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl .effect [.int]))) :=
-  .lam (.list (.cons (sendFromE (.there .here) 34) (.cons (sendFromE .here 35) .nil)))
+  .lam (.list (.cons (sendFromE (.there .here) 34) (.cons (sendFromE .here 35) .nil)) default)
 
 def bothSvc : ServiceV :=
   { cascSvc 1 with declarations := [.command { twiceC with name := "dbl" }, .command { twiceC with name := "inc" }],

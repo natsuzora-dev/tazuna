@@ -220,13 +220,13 @@ theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ => trivial
   | .var v, ρ, hρ => Var.ids v ρ hρ
   | .global v, _, _ => hg v
-  | .ctor v es, ρ, hρ => Alts.ids_inj v _ (ExprsAt.ids es ρ hρ)
-  | .field _ k _ e, ρ, hρ => by
+  | .ctor v es _, ρ, hρ => Alts.ids_inj v _ (ExprsAt.ids es ρ hρ)
+  | .field _ k _ e _, ρ, hρ => by
     have he := Alts.ids_view _ (ExprAt.ids e ρ hρ)
     simp only [ExprAt.eval]
     exact Dens.ids_field _ k _ he
-  | .index e k, ρ, hρ => Dens.ids_get _ k (ExprAt.ids e ρ hρ)
-  | .update e p, ρ, hρ => by
+  | .index e k _, ρ, hρ => Dens.ids_get _ k (ExprAt.ids e ρ hρ)
+  | .update e p _, ρ, hρ => by
     have hx := ExprAt.ids e ρ hρ
     simp only [ExprAt.eval]
     refine Alts.ids_inj ⟨0, by simp⟩ _ (PatchAt.ids p ρ hρ _ ?_)
@@ -239,10 +239,10 @@ theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens
     exact ExprAt.ids f ρ hρ _ (ExprsAt.ids args ρ hρ)
   | .lam body, ρ, hρ => fun xs hxs => ExprAt.ids body _ (Dens.ids_append xs ρ hxs hρ)
   | .let_ e body, ρ, hρ => ExprAt.ids body _ ⟨ExprAt.ids e ρ hρ, hρ⟩
-  | .case e cs _, ρ, hρ => ClausesAt.ids cs ρ hρ _ (ExprAt.ids e ρ hρ) _
-  | .list items, ρ, hρ => ItemsAt.ids items ρ hρ
-  | .tuple es, ρ, hρ => ExprsAt.ids es ρ hρ
-  | .bin op _ _, _, _ => BinOp.ids op _
+  | .case e cs _ _, ρ, hρ => ClausesAt.ids cs ρ hρ _ (ExprAt.ids e ρ hρ) _
+  | .list items _, ρ, hρ => ItemsAt.ids items ρ hρ
+  | .tuple es _, ρ, hρ => ExprsAt.ids es ρ hρ
+  | .bin op _ _ _, _, _ => BinOp.ids op _
   | .not _, _, _ | .neg _, _, _ => trivial
   | .prim p args h pl, _, _ => Prim.ids hI p pl args h
   | .close .., _, _ => by simp [IdsIn]

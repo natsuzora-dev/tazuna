@@ -39,17 +39,17 @@ mutual
 theorem ExprAt.siteList_mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt L G Γ t) →
     (f : (s : L) → s ∈ e.siteList → L') → (∀ s h, π (f s h) = s) → (e.mapSitesIn f).siteList.map π = e.siteList
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ | .var _, _, _ | .global _, _, _ | .prim .., _, _ => rfl
-  | .ctor _ es, _, hf | .tuple es, _, hf => ExprsAt.siteList_mapSitesIn es _ fun _ _ => hf _ _
-  | .list items, _, hf => ItemsAt.siteList_mapSitesIn items _ fun _ _ => hf _ _
-  | .field _ _ _ e, _, hf | .index e _, _, hf | .lam e, _, hf | .not e, _, hf | .neg e, _, hf =>
+  | .ctor _ es _, _, hf | .tuple es _, _, hf => ExprsAt.siteList_mapSitesIn es _ fun _ _ => hf _ _
+  | .list items _, _, hf => ItemsAt.siteList_mapSitesIn items _ fun _ _ => hf _ _
+  | .field _ _ _ e _, _, hf | .index e _ _, _, hf | .lam e, _, hf | .not e, _, hf | .neg e, _, hf =>
     ExprAt.siteList_mapSitesIn e _ fun _ _ => hf _ _
-  | .update e p, _, hf =>
+  | .update e p _, _, hf =>
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn e _ fun _ _ => hf _ _) (PatchAt.siteList_mapSitesIn p _ fun _ _ => hf _ _))
   | .call g args, _, hf =>
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn g _ fun _ _ => hf _ _) (ExprsAt.siteList_mapSitesIn args _ fun _ _ => hf _ _))
-  | .let_ e b, _, hf | .bin _ e b, _, hf =>
+  | .let_ e b, _, hf | .bin _ e b _, _, hf =>
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn e _ fun _ _ => hf _ _) (ExprAt.siteList_mapSitesIn b _ fun _ _ => hf _ _))
-  | .case e cs _, _, hf =>
+  | .case e cs _ _, _, hf =>
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn e _ fun _ _ => hf _ _) (ClausesAt.siteList_mapSitesIn cs _ fun _ _ => hf _ _))
   | .close _ env _ _ _ b, _, hf | .closeEffect _ env _ _ _ _ b, _, hf =>
     (List.map_cons ..).trans (congr_cons (hf _ _) ((List.map_append ..).trans (congr_append

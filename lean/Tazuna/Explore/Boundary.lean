@@ -108,8 +108,8 @@ variable {G : List Ty}
 
 def ExprAt.src {Γ : List Ty} {t : Ty} (env : GlobalTable (Option Src) Γ) : Expr G Γ t → Option Src
   | .var v => v.entry env
-  | .field (i := i) _ k _ e => fieldSrc (e.src env) i k
-  | .index e _ => e.src env
+  | .field (i := i) _ k _ e _ => fieldSrc (e.src env) i k
+  | .index e _ _ => e.src env
   | _ => none
 
 def ExprsAt.srcs {Γ : List Ty} (env : GlobalTable (Option Src) Γ) : {ts : List Ty} → Exprs G Γ ts → List (Option Src)
@@ -126,16 +126,16 @@ def comparedLimits {Γ : List Ty} {a b c : Ty} (tbl : GlobalTable Arg G) (env : 
 mutual
 def ExprAt.limits (tbl : GlobalTable Arg G) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {t : Ty}
     (env : GlobalTable (Option Src) Γ) : Expr G Γ t → List (Src × Limit)
-  | .bin op l r => comparedLimits tbl env op l r ++ ExprAt.limits tbl sums env l ++ ExprAt.limits tbl sums env r
-  | .ctor _ es | .tuple es => ExprsAt.limits tbl sums env es
-  | .field _ _ _ e | .index e _ | .not e | .neg e => ExprAt.limits tbl sums env e
+  | .bin op l r _ => comparedLimits tbl env op l r ++ ExprAt.limits tbl sums env l ++ ExprAt.limits tbl sums env r
+  | .ctor _ es _ | .tuple es _ => ExprsAt.limits tbl sums env es
+  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e => ExprAt.limits tbl sums env e
   | .lam (ps := ps) e => ExprAt.limits tbl sums ((noSrcs ps).append env) e
-  | .update e p => ExprAt.limits tbl sums env e ++ PatchAt.limits tbl sums env p
+  | .update e p _ => ExprAt.limits tbl sums env e ++ PatchAt.limits tbl sums env p
   | .call (.global v) args => bindParams (ExprsAt.srcs env args) (v.entry sums) ++ ExprsAt.limits tbl sums env args
   | .call f args => ExprAt.limits tbl sums env f ++ ExprsAt.limits tbl sums env args
   | .let_ e body => ExprAt.limits tbl sums env e ++ ExprAt.limits tbl sums (show GlobalTable _ (_ :: _) from (e.src env, env)) body
-  | .case e cs _ => ExprAt.limits tbl sums env e ++ ClausesAt.limits tbl sums env (e.src env) cs
-  | .list items => ItemsAt.limits tbl sums env items
+  | .case e cs _ _ => ExprAt.limits tbl sums env e ++ ClausesAt.limits tbl sums env (e.src env) cs
+  | .list items _ => ItemsAt.limits tbl sums env items
   | .close (Γ' := Γ') _ cenv _ _ _ body | .closeEffect (Γ' := Γ') _ cenv _ _ _ _ body =>
     ExprsAt.limits tbl sums env cenv ++ ExprAt.limits tbl sums (noSrcs Γ') body
   | .global v => placesOnly (v.entry sums)

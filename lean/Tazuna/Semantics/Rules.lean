@@ -423,7 +423,7 @@ section
 variable {G : List Ty}
 
 def ExprAt.fieldOfHere? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (String × Nat)
-  | .field label k _ (.var x) => if x.isHere then some (label, k) else none
+  | .field label k _ (.var x) _ => if x.isHere then some (label, k) else none
   | _ => none
 
 def ExprAt.projection? (tbl : GlobalTable (Option (String × Nat)) G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (String × Nat)
@@ -618,9 +618,9 @@ def globalConst? (tbl : GlobalTable Arg G) {t : Ty} (v : Var G t) : Option Arg :
 def ExprAt.intConst (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
   | .int n => some n
   | .neg e => (e.intConst tbl).map (- ·)
-  | .bin .add l r => return (← l.intConst tbl) + (← r.intConst tbl)
-  | .bin .sub l r => return (← l.intConst tbl) - (← r.intConst tbl)
-  | .bin .mul l r => return (← l.intConst tbl) * (← r.intConst tbl)
+  | .bin .add l r _ => return (← l.intConst tbl) + (← r.intConst tbl)
+  | .bin .sub l r _ => return (← l.intConst tbl) - (← r.intConst tbl)
+  | .bin .mul l r _ => return (← l.intConst tbl) * (← r.intConst tbl)
   | .call f args => match constOf tbl f args with
     | some (.lit (.int n)) => some n
     | _ => none
@@ -658,7 +658,7 @@ def ExprAt.arg (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} (e : Expr G Γ 
   | some l, _ => .lit l
   | none, some ms => .span ms
   | none, none => match e with
-    | .field (i := i) _ k _ _ => if (PreludeTy.all[i]?.bind (·.nowField)) == some k then .now else .other
+    | .field (i := i) _ k _ _ _ => if (PreludeTy.all[i]?.bind (·.nowField)) == some k then .now else .other
     | _ => .other
 
 def ExprsAt.args (tbl : GlobalTable Arg G) {Γ ps : List Ty} : Exprs G Γ ps → List Arg
@@ -694,15 +694,15 @@ mutual
 def ExprAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List PrimUse
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
   | .prim p _ _ pl => if want p then [.value p pl] else []
-  | .ctor _ es | .tuple es => ExprsAt.primUses tbl want es
-  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.primUses tbl want e
-  | .update e p => ExprAt.primUses tbl want e ++ PatchAt.primUses tbl want p
+  | .ctor _ es _ | .tuple es _ => ExprsAt.primUses tbl want es
+  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.primUses tbl want e
+  | .update e p _ => ExprAt.primUses tbl want e ++ PatchAt.primUses tbl want p
   | .call f args => match primUseAt tbl want f args with
     | some u => u :: ExprsAt.primUses tbl want args
     | none => ExprAt.primUses tbl want f ++ ExprsAt.primUses tbl want args
-  | .let_ e body | .bin _ e body => ExprAt.primUses tbl want e ++ ExprAt.primUses tbl want body
-  | .case e cs _ => ExprAt.primUses tbl want e ++ ClausesAt.primUses tbl want cs
-  | .list items => ItemsAt.primUses tbl want items
+  | .let_ e body | .bin _ e body _ => ExprAt.primUses tbl want e ++ ExprAt.primUses tbl want body
+  | .case e cs _ _ => ExprAt.primUses tbl want e ++ ClausesAt.primUses tbl want cs
+  | .list items _ => ItemsAt.primUses tbl want items
   | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.primUses tbl want env ++ ExprAt.primUses tbl want body
 def ExprsAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List PrimUse
   | .nil => []

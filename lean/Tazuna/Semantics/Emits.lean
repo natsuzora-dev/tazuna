@@ -222,14 +222,14 @@ arguments of a request. -/
 def ExprAt.evs {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
   | .int _ | .str _ | .var _ | .prim .. | .bool _ => []
   | .global v => v.entry tbl
-  | @ExprAt.ctor _ _ _ j _ _ v es => (if j = i then [v.val] else []) ++ ExprsAt.evs es
-  | .tuple es => ExprsAt.evs es
-  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.evs e
-  | @ExprAt.update _ _ _ j _ _ e p => (if j = i then [0] else []) ++ ExprAt.evs e ++ PatchAt.evs p
+  | @ExprAt.ctor _ _ _ j _ _ v es _ => (if j = i then [v.val] else []) ++ ExprsAt.evs es
+  | .tuple es _ => ExprsAt.evs es
+  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.evs e
+  | @ExprAt.update _ _ _ j _ _ e p _ => (if j = i then [0] else []) ++ ExprAt.evs e ++ PatchAt.evs p
   | .call f args => if requestPrim f then [] else ExprAt.evs f ++ ExprsAt.evs args
-  | .let_ e body | .bin _ e body => ExprAt.evs e ++ ExprAt.evs body
-  | .case e cs _ => ExprAt.evs e ++ ClausesAt.evs cs
-  | .list items => ItemsAt.evs items
+  | .let_ e body | .bin _ e body _ => ExprAt.evs e ++ ExprAt.evs body
+  | .case e cs _ _ => ExprAt.evs e ++ ClausesAt.evs cs
+  | .list items _ => ItemsAt.evs items
   | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.evs env ++ ExprAt.evs body
 def ExprsAt.evs {Γ ts : List Ty} : Exprs G Γ ts → List Nat
   | .nil => []
@@ -402,16 +402,16 @@ theorem ExprAt.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.e
   | .int _, _, _, _ | .str _, _, _, _ | .bool _, _, _, _ => trivial
   | .var v, _, ρ, hρ => Var.ok v ρ hρ
   | .global v, hs, _, _ => hg v hs
-  | @ExprAt.ctor _ _ _ j _ _ v es, hs, ρ, hρ => by
+  | @ExprAt.ctor _ _ _ j _ _ v es _, hs, ρ, hρ => by
     refine ⟨fun e => ?_, Alts.okAlts_inj v _ (ExprsAt.ok es (sub_r hs) ρ hρ)⟩
     simp only [ExprAt.eval, Alts.index_inj]
     exact hs v.val (List.mem_append_left _ (by simp [e]))
-  | .field _ k hk e, hs, ρ, hρ => by
+  | .field _ k hk e _, hs, ρ, hρ => by
     have he := Alts.ok_view _ (ExprAt.ok e hs ρ hρ).2
     simp only [ExprAt.eval]
     exact Dens.ok_field _ k _ he
-  | .index e k, hs, ρ, hρ => Dens.ok_get _ k (ExprAt.ok e hs ρ hρ)
-  | @ExprAt.update _ _ _ j _ _ e p, hs, ρ, hρ => by
+  | .index e k _, hs, ρ, hρ => Dens.ok_get _ k (ExprAt.ok e hs ρ hρ)
+  | @ExprAt.update _ _ _ j _ _ e p _, hs, ρ, hρ => by
     have hx := ExprAt.ok e (sub_r (sub_l hs)) ρ hρ
     simp only [ExprAt.eval]
     refine ⟨fun h => ?_, Alts.okAlts_inj ⟨0, by simp⟩ _ (PatchAt.ok p (sub_r hs) ρ hρ _ ?_)⟩
@@ -428,10 +428,10 @@ theorem ExprAt.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.e
     · exact (ExprAt.ok f (sub_l hs) ρ hρ) _ (ExprsAt.ok args (sub_r hs) ρ hρ)
   | .lam body, hs, ρ, hρ => fun xs hxs => ExprAt.ok body hs _ (Dens.ok_append xs ρ hxs hρ)
   | .let_ e body, hs, ρ, hρ => ExprAt.ok body (sub_r hs) _ ⟨ExprAt.ok e (sub_l hs) ρ hρ, hρ⟩
-  | .case e cs hc, hs, ρ, hρ => ClausesAt.ok cs (sub_r hs) ρ hρ _ (ExprAt.ok e (sub_l hs) ρ hρ) _
-  | .list items, hs, ρ, hρ => ItemsAt.ok items hs ρ hρ
-  | .tuple es, hs, ρ, hρ => ExprsAt.ok es hs ρ hρ
-  | .bin op _ _, _, _, _ => ok_free _ op.free _
+  | .case e cs hc _, hs, ρ, hρ => ClausesAt.ok cs (sub_r hs) ρ hρ _ (ExprAt.ok e (sub_l hs) ρ hρ) _
+  | .list items _, hs, ρ, hρ => ItemsAt.ok items hs ρ hρ
+  | .tuple es _, hs, ρ, hρ => ExprsAt.ok es hs ρ hρ
+  | .bin op _ _ _, _, _, _ => ok_free _ op.free _
   | .not _, _, _, _ => ok_free _ rfl _
   | .neg _, _, _, _ => trivial
   | .prim p args h pl, _, _, _ => Prim.den_ok hi p pl args h
@@ -861,7 +861,7 @@ reads (`ExprAt.uses`): a `let` or a `case` whose subject builds only allowed con
 `case` takes only the clauses an allowed value can match. -/
 def ExprAt.liveSites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
   | .let_ e body => if e.okIn i ok D then e.uses sitesC D ++ ExprAt.liveSites body else ExprAt.uses sitesC D (.let_ e body)
-  | .case e cs hc => if e.okIn i ok D then e.uses sitesC D ++ ClausesAt.liveSites cs else ExprAt.uses sitesC D (.case e cs hc)
+  | .case e cs hc pl => if e.okIn i ok D then e.uses sitesC D ++ ClausesAt.liveSites cs else ExprAt.uses sitesC D (.case e cs hc pl)
   | e => e.uses sitesC D
 def ClausesAt.liveSites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List AnySite
   | .nil => []
@@ -879,12 +879,12 @@ mutual
 whatever its variables hold: what a constructor, a `let`, a `case`, a list or a function returns, a global that builds
 only allowed ones, or any value of a type that cannot hold one. -/
 def ExprAt.pure {Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
-  | @ExprAt.ctor _ _ _ j _ _ v es => (j != i || ok v.val) && ExprsAt.pure es
-  | .tuple es => ExprsAt.pure es
-  | .list items => ItemsAt.pure items
+  | @ExprAt.ctor _ _ _ j _ _ v es _ => (j != i || ok v.val) && ExprsAt.pure es
+  | .tuple es _ => ExprsAt.pure es
+  | .list items _ => ItemsAt.pure items
   | .let_ _ body => ExprAt.pure body
   | .lam body => ExprAt.pure body
-  | .case _ cs _ => ClausesAt.pure cs
+  | .case _ cs _ _ => ClausesAt.pure cs
   | .global v => !t.mentions i || (D.evsAt i v).all ok
   | _ => !t.mentions i
 def ExprsAt.pure {Γ ts : List Ty} : Exprs G Γ ts → Bool
@@ -964,16 +964,16 @@ set_option linter.unusedSectionVars false
 mutual
 theorem ExprAt.ok_pure {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ExprAt.pure i ok D e = true → (ρ : Ty.dens Γ) →
     Ok i okV t (e.eval D D.eval ρ)
-  | @ExprAt.ctor _ _ _ j _ _ v es, h, ρ => by
+  | @ExprAt.ctor _ _ _ j _ _ v es _, h, ρ => by
     simp only [ExprAt.pure, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq] at h
     refine ⟨fun e => ?_, Alts.okAlts_inj v _ (ExprsAt.ok_pure es h.2 ρ)⟩
     simp only [ExprAt.eval, Alts.index_inj]
     exact hok _ (h.1.resolve_left (fun hn => hn e))
-  | .tuple es, h, ρ => ExprsAt.ok_pure es h ρ
-  | .list items, h, ρ => ItemsAt.ok_pure items h ρ
+  | .tuple es _, h, ρ => ExprsAt.ok_pure es h ρ
+  | .list items _, h, ρ => ItemsAt.ok_pure items h ρ
   | .let_ _ body, h, _ => ExprAt.ok_pure body h _
   | .lam body, h, _ => fun _ _ => ExprAt.ok_pure body h _
-  | .case _ cs _, h, ρ => ClausesAt.ok_pure cs h ρ _ _
+  | .case _ cs _ _, h, ρ => ClausesAt.ok_pure cs h ρ _ _
   | .global v, h, _ => by
     simp only [ExprAt.pure, Bool.or_eq_true, Bool.not_eq_true'] at h
     rcases h with h | h
@@ -1063,7 +1063,7 @@ theorem ExprAt.reach_live {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s
       exact ExprAt.reach_live body (sub_r hs) _ ⟨hx, hρ⟩ ⟨ExprAt.okIn_ok hg hi hok e hk ρ hoρ, hoρ⟩
     · simp only [hk] at hs
       exact ExprAt.reach_uses hg hi hok _ hs ρ hρ
-  | .case e cs hc, hs, ρ, hρ, hoρ => by
+  | .case e cs hc _, hs, ρ, hρ, hoρ => by
     simp only [ExprAt.liveSites] at hs
     by_cases hk : e.okIn i ok D = true
     · simp only [hk, ite_true] at hs
@@ -1075,7 +1075,7 @@ theorem ExprAt.reach_live {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s
   | .int _, hs, ρ, hρ, _ | .str _, hs, ρ, hρ, _ | .var _, hs, ρ, hρ, _
   | .global _, hs, ρ, hρ, _ | .ctor .., hs, ρ, hρ, _ | .field .., hs, ρ, hρ, _
   | .index .., hs, ρ, hρ, _ | .update .., hs, ρ, hρ, _ | .call .., hs, ρ, hρ, _
-  | .lam _, hs, ρ, hρ, _ | .list _, hs, ρ, hρ, _ | .tuple _, hs, ρ, hρ, _
+  | .lam _, hs, ρ, hρ, _ | .list _ _, hs, ρ, hρ, _ | .tuple _ _, hs, ρ, hρ, _
   | .bin .., hs, ρ, hρ, _ | .not _, hs, ρ, hρ, _ | .neg _, hs, ρ, hρ, _
   | .prim .., hs, ρ, hρ, _ | .close .., hs, ρ, hρ, _ | .closeEffect .., hs, ρ, hρ, _ | .bool _, hs, ρ, hρ, _ =>
     ExprAt.reach_uses hg hi hok _ hs ρ hρ

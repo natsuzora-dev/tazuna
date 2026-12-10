@@ -120,18 +120,23 @@ abbrev gapsAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b :
   gaps (Layout.ofService v b) c.P v (senvAt c hv b) (stateCoded_ofService c.program.defs (c.checked v hv)) b.stepsNat
 
 /-- The line check prints for an encoding of the service `v` with no terms: the construct the spec subset leaves out,
-named in `message`, at the service's place, since the encoder meets it while unfolding a kept function at a call,
-where no place is at hand; or the rule of the model's bounds (at `bounds`, the scope's) or of the spec's structure
-that the spec breaks. -/
-def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV) (model : String) (bounds : SpecPlace) (message : String) :
-    Unencodable → AnyLine
-  | .function _ => ⟨_, LineOf.restricted .functionChoice rfl (some v.place.file) (some ⟨v.place.line, v.place.col⟩) message⟩
-  | .equality _ => ⟨_, LineOf.restricted .incomparable rfl (some v.place.file) (some ⟨v.place.line, v.place.col⟩) message⟩
-  | .dynamicName => findingLine (.nameNotLiteral v.place .handle)
+named in `message`, at the place of the construct the encoding meets it in (`pl`; the service's where it meets it in a
+step's own types, not in the spec's code), or the rule of the model's bounds (at `bounds`, the scope's) or of the
+spec's structure that the spec breaks. -/
+def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV) (model : String) (bounds : SpecPlace) (pl : Option SpecPlace)
+    (message : String) : Unencodable → AnyLine
+  | .function _ => ⟨_, LineOf.restricted .functionChoice rfl (some at_.file) (some ⟨at_.line, at_.col⟩) message⟩
+  | .equality _ => ⟨_, LineOf.restricted .incomparable rfl (some at_.file) (some ⟨at_.line, at_.col⟩) message⟩
+  | .dynamicName => findingLine (.nameNotLiteral at_ .handle)
   | .builtin _ | .effectClosure | .unsortable _ =>
-    ⟨_, LineOf.restricted .structureValue rfl (some v.place.file) (some ⟨v.place.line, v.place.col⟩) message⟩
+    ⟨_, LineOf.restricted .structureValue rfl (some at_.file) (some ⟨at_.line, at_.col⟩) message⟩
   | .slots _ => ⟨_, LineOf.initialBounds bounds model v.name⟩
-  | .tableKey _ => findingLine (.tableKey v.place .computed v.name)
+  | .tableKey _ => findingLine (.tableKey at_ .computed v.name)
+where
+  /-- The construct's place, or the service's for a gap in a step's own types. -/
+  at_ : SpecPlace := match pl with
+    | some p => p
+    | none => v.place
 
 /-- Where a gap is, as a line names it: the input kind's step, the response at it, or search's run from the initial
 state. -/
@@ -175,7 +180,7 @@ theorem gapsAt_reported (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.serv
 theorem EncodeGap.reported_within {tb : Nat} {r : EncodeGap} (h : r.isLayout = false ∧ r.within tb = true) :
     (r.reported h.1).within tb = true := by
   cases r with
-  | unencodable l => exact h.2
+  | unencodable l _ => exact h.2
   | layout _ => simp [EncodeGap.isLayout] at h
 
 /-- Every declared type index of the service's layout is within the type table. -/
@@ -188,19 +193,19 @@ theorem declared_within (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.serv
   subst hj
   exact (Ty.within_adt.1 hw).1
 
-/-- check's lines for the gaps of each service at its scope's bounds, one per kind and text, at the first place that
-has it. -/
+/-- check's lines for the gaps of each service at its scope's bounds, one per kind, text and construct, at the first
+step that has it. -/
 def gapLines (c : CheckedSpec) (model : String) (bounds : ∀ v ∈ c.spec.services, BoundsV v.records)
     (boundsAt : ∀ v ∈ c.spec.services, SpecPlace)
     (hb : ∀ v (hv : v ∈ c.spec.services), ∀ x ∈ (bounds v hv).except, x.of.Reach c.P) : List AnyLine :=
-  let lines : List (AnyLine × String) := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
+  let lines : List (AnyLine × String × Option SpecPlace) := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
     (gapsAt c hv (bounds v hv)).attach.map fun ⟨(at_, r), hp⟩ =>
       have hr := gapsAt_reported c hv (bounds v hv) _ hp
       let l := r.reported hr.1
       let gap := (l.text (typeName c.T (Layout.ofService v (bounds v hv)).declared)).get
         (Unencodable.text_isSome (fun _ hi => typeName_isSome (declared_within c hv (hb v hv)) hi)
           (EncodeGap.reported_within hr))
-      (l.line v model (boundsAt v hv) s!"model {model}(): {v.name}: {gapPlace c hv at_}: {gap}", gap)
+      (l.line v model (boundsAt v hv) r.place? s!"model {model}(): {v.name}: {gapPlace c hv at_}: {gap}", (gap, r.place?))
   (lines.eraseDupsBy fun a b => a.1.1.name == b.1.1.name && a.2 == b.2).map (·.1)
 
 theorem gapsAt_nil (c : CheckedSpec) (bounds : ∀ v ∈ c.spec.services, BoundsV v.records)

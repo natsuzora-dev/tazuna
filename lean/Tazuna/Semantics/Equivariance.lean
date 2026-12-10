@@ -642,18 +642,18 @@ theorem ExprAt.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty
   | .bool _, _, _, _ => rfl
   | .var v, _, _, h => Var.get_rel v h
   | .global v, _, _, _ => Var.get_rel v hD
-  | .ctor v es, _, _, h => Alts.inj_rel v (ExprsAt.eval_rel hD es h)
-  | .field _ k hk e, _, _, h => Alts.field_rel k hk (ExprAt.eval_rel hD e h)
-  | .index e k, _, _, h => Dens.get_rel (ExprAt.eval_rel hD e h) k
-  | .update e p, _, _, h =>
+  | .ctor v es _, _, _, h => Alts.inj_rel v (ExprsAt.eval_rel hD es h)
+  | .field _ k hk e _, _, _, h => Alts.field_rel k hk (ExprAt.eval_rel hD e h)
+  | .index e k _, _, _, h => Dens.get_rel (ExprAt.eval_rel hD e h) k
+  | .update e p _, _, _, h =>
     Alts.inj_rel (vs := [_]) ⟨0, by simp⟩ (PatchAt.eval_rel hD p h (Alts.only_rel (ExprAt.eval_rel hD e h)))
   | .call f args, _, _, h => ExprAt.eval_rel hD f h _ _ (ExprsAt.eval_rel hD args h)
   | .lam body, _, _, h => fun _ _ hxs => ExprAt.eval_rel hD body (Dens.append_rel hxs h)
   | .let_ e body, _, _, h => ExprAt.eval_rel hD body ⟨ExprAt.eval_rel hD e h, h⟩
-  | .case e cs hc, _, _, h => ClausesAt.eval_rel hD cs h (ExprAt.eval_rel hD e h) _ _
-  | .list items, _, _, h => ItemsAt.eval_rel hD items h
-  | .tuple es, _, _, h => ExprsAt.eval_rel hD es h
-  | .bin op l r, _, _, h => BinOp.eval_rel op (ExprAt.eval_rel hD l h) (ExprAt.eval_rel hD r h)
+  | .case e cs hc _, _, _, h => ClausesAt.eval_rel hD cs h (ExprAt.eval_rel hD e h) _ _
+  | .list items _, _, _, h => ItemsAt.eval_rel hD items h
+  | .tuple es _, _, _, h => ExprsAt.eval_rel hD es h
+  | .bin op l r _, _, _, h => BinOp.eval_rel op (ExprAt.eval_rel hD l h) (ExprAt.eval_rel hD r h)
   | .not e, _, _, h => Ty.relV_ofBool_eq (by rw [Ty.relV_bool (ExprAt.eval_rel hD e h)])
   | .neg e, _, _, h => by
     have he : ExprAt.eval D D.eval e _ = ExprAt.eval D D.eval e _ := ExprAt.eval_rel hD e h

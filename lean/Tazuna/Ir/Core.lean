@@ -150,24 +150,28 @@ def exhaustive? (t : Ty) (sh : List Shape) : Option (PLift (Exhaustive t sh)) :=
   if h : Shape.covers (t.size + 1) (sh.map fun s => [s]) [t] = true then some ⟨⟨_, h⟩⟩ else none
 
 mutual
+/-- A construct the solver may have no terms for carries the place the spec writes it, which check's line names. -/
 inductive ExprAt (L : Type) (G : List Ty) : List Ty → Ty → Type
   | int {Γ} (n : Int) : ExprAt L G Γ .int
   | str {Γ} (s : Str) : ExprAt L G Γ .str
   | bool {Γ} (b : Bool) : ExprAt L G Γ .bool
   | var {Γ t} (v : Var Γ t) : ExprAt L G Γ t
   | global {Γ t} (v : Var G t) : ExprAt L G Γ t
-  | ctor {Γ i args vs} (v : Fin vs.length) (es : ExprsAt L G Γ (vs.get v).tys) : ExprAt L G Γ (.adt i args vs)
+  | ctor {Γ i args vs} (v : Fin vs.length) (es : ExprsAt L G Γ (vs.get v).tys) (place : SpecPlace) :
+      ExprAt L G Γ (.adt i args vs)
   | field {Γ i args vs ft} (label : String) (k : Nat) (hk : ∀ a ∈ vs, a.tys[k]? = some ft)
-      (e : ExprAt L G Γ (.adt i args vs)) : ExprAt L G Γ ft
-  | index {Γ ts} (e : ExprAt L G Γ (.tuple ts)) (k : Fin ts.length) : ExprAt L G Γ (ts.get k)
-  | update {Γ i args fs} (e : ExprAt L G Γ (.adt i args [fs])) (p : PatchAt L G Γ fs.tys) : ExprAt L G Γ (.adt i args [fs])
+      (e : ExprAt L G Γ (.adt i args vs)) (place : SpecPlace) : ExprAt L G Γ ft
+  | index {Γ ts} (e : ExprAt L G Γ (.tuple ts)) (k : Fin ts.length) (place : SpecPlace) : ExprAt L G Γ (ts.get k)
+  | update {Γ i args fs} (e : ExprAt L G Γ (.adt i args [fs])) (p : PatchAt L G Γ fs.tys) (place : SpecPlace) :
+      ExprAt L G Γ (.adt i args [fs])
   | call {Γ ps r} (f : ExprAt L G Γ (.fn ps r)) (args : ExprsAt L G Γ ps) : ExprAt L G Γ r
   | lam {Γ ps r} (body : ExprAt L G (ps ++ Γ) r) : ExprAt L G Γ (.fn ps r)
   | let_ {Γ t r} (e : ExprAt L G Γ t) (body : ExprAt L G (t :: Γ) r) : ExprAt L G Γ r
-  | case {Γ t r sh} (e : ExprAt L G Γ t) (cs : ClausesAt L G Γ t r sh true) (hc : Exhaustive t sh) : ExprAt L G Γ r
-  | list {Γ t} (items : ItemsAt L G Γ t) : ExprAt L G Γ (.list t)
-  | tuple {Γ ts} (es : ExprsAt L G Γ ts) : ExprAt L G Γ (.tuple ts)
-  | bin {Γ a b c} (op : BinOp a b c) (l : ExprAt L G Γ a) (r : ExprAt L G Γ b) : ExprAt L G Γ c
+  | case {Γ t r sh} (e : ExprAt L G Γ t) (cs : ClausesAt L G Γ t r sh true) (hc : Exhaustive t sh) (place : SpecPlace) :
+      ExprAt L G Γ r
+  | list {Γ t} (items : ItemsAt L G Γ t) (place : SpecPlace) : ExprAt L G Γ (.list t)
+  | tuple {Γ ts} (es : ExprsAt L G Γ ts) (place : SpecPlace) : ExprAt L G Γ (.tuple ts)
+  | bin {Γ a b c} (op : BinOp a b c) (l : ExprAt L G Γ a) (r : ExprAt L G Γ b) (place : SpecPlace) : ExprAt L G Γ c
   | not {Γ} (e : ExprAt L G Γ .bool) : ExprAt L G Γ .bool
   | neg {Γ} (e : ExprAt L G Γ .int) : ExprAt L G Γ .int
   /-- A built-in, at the place the spec names it: the structure values it builds carry that place. -/
@@ -211,13 +215,13 @@ mutual
 /-- The sites of the expression, closure sites before the sites inside them, left to right. -/
 def ExprAt.siteList {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → List L
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
-  | .ctor _ es | .tuple es => ExprsAt.siteList es
-  | .field _ _ _ e | .index e _ | .lam e | .not e | .neg e => ExprAt.siteList e
-  | .update e p => ExprAt.siteList e ++ PatchAt.siteList p
+  | .ctor _ es _ | .tuple es _ => ExprsAt.siteList es
+  | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => ExprAt.siteList e
+  | .update e p _ => ExprAt.siteList e ++ PatchAt.siteList p
   | .call g args => ExprAt.siteList g ++ ExprsAt.siteList args
-  | .let_ e b | .bin _ e b => ExprAt.siteList e ++ ExprAt.siteList b
-  | .case e cs _ => ExprAt.siteList e ++ ClausesAt.siteList cs
-  | .list items => ItemsAt.siteList items
+  | .let_ e b | .bin _ e b _ => ExprAt.siteList e ++ ExprAt.siteList b
+  | .case e cs _ _ => ExprAt.siteList e ++ ClausesAt.siteList cs
+  | .list items _ => ItemsAt.siteList items
   | .close s env _ _ _ b | .closeEffect s env _ _ _ _ b => s :: (ExprsAt.siteList env ++ ExprAt.siteList b)
 def ExprsAt.siteList {Γ ts : List Ty} : ExprsAt L G Γ ts → List L
   | .nil => []
@@ -244,19 +248,19 @@ def ExprAt.relabelFrom (f : Nat → L') {Γ : List Ty} {t : Ty} (k : Nat) : Expr
   | .var v => .var v
   | .global v => .global v
   | .prim p args h pl => .prim p args h pl
-  | .ctor v es => .ctor v (ExprsAt.relabelFrom f k es)
-  | .tuple es => .tuple (ExprsAt.relabelFrom f k es)
-  | .field l i hk e => .field l i hk (ExprAt.relabelFrom f k e)
-  | .index e i => .index (ExprAt.relabelFrom f k e) i
+  | .ctor v es pl => .ctor v (ExprsAt.relabelFrom f k es) pl
+  | .tuple es pl => .tuple (ExprsAt.relabelFrom f k es) pl
+  | .field l i hk e pl => .field l i hk (ExprAt.relabelFrom f k e) pl
+  | .index e i pl => .index (ExprAt.relabelFrom f k e) i pl
   | .lam e => .lam (ExprAt.relabelFrom f k e)
   | .not e => .not (ExprAt.relabelFrom f k e)
   | .neg e => .neg (ExprAt.relabelFrom f k e)
-  | .update e p => .update (ExprAt.relabelFrom f k e) (PatchAt.relabelFrom f (k + e.siteList.length) p)
+  | .update e p pl => .update (ExprAt.relabelFrom f k e) (PatchAt.relabelFrom f (k + e.siteList.length) p) pl
   | .call g args => .call (ExprAt.relabelFrom f k g) (ExprsAt.relabelFrom f (k + g.siteList.length) args)
   | .let_ e b => .let_ (ExprAt.relabelFrom f k e) (ExprAt.relabelFrom f (k + e.siteList.length) b)
-  | .bin op e b => .bin op (ExprAt.relabelFrom f k e) (ExprAt.relabelFrom f (k + e.siteList.length) b)
-  | .case e cs hc => .case (ExprAt.relabelFrom f k e) (ClausesAt.relabelFrom f (k + e.siteList.length) cs) hc
-  | .list items => .list (ItemsAt.relabelFrom f k items)
+  | .bin op e b pl => .bin op (ExprAt.relabelFrom f k e) (ExprAt.relabelFrom f (k + e.siteList.length) b) pl
+  | .case e cs hc pl => .case (ExprAt.relabelFrom f k e) (ClausesAt.relabelFrom f (k + e.siteList.length) cs) hc pl
+  | .list items pl => .list (ItemsAt.relabelFrom f k items) pl
   | .close _ env hΓ hF ht b =>
     .close (f k) (ExprsAt.relabelFrom f (k + 1) env) hΓ hF ht (ExprAt.relabelFrom f (k + 1 + env.siteList.length) b)
   | .closeEffect _ env hΓ hF hps hr b =>
@@ -289,24 +293,24 @@ def ExprAt.mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt L G Γ t) → ((s : 
   | .var v, _ => .var v
   | .global v, _ => .global v
   | .prim p args h pl, _ => .prim p args h pl
-  | .ctor v es, f => .ctor v (ExprsAt.mapSitesIn es fun s h => f s (by simpa [ExprAt.siteList] using h))
-  | .tuple es, f => .tuple (ExprsAt.mapSitesIn es fun s h => f s (by simpa [ExprAt.siteList] using h))
-  | .field l k hk e, f => .field l k hk (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
-  | .index e k, f => .index (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h)) k
+  | .ctor v es pl, f => .ctor v (ExprsAt.mapSitesIn es fun s h => f s (by simpa [ExprAt.siteList] using h)) pl
+  | .tuple es pl, f => .tuple (ExprsAt.mapSitesIn es fun s h => f s (by simpa [ExprAt.siteList] using h)) pl
+  | .field l k hk e pl, f => .field l k hk (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h)) pl
+  | .index e k pl, f => .index (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h)) k pl
   | .lam e, f => .lam (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
   | .not e, f => .not (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
   | .neg e, f => .neg (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
-  | .update e p, f => .update (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
-      (PatchAt.mapSitesIn p fun s h => f s (by simp [ExprAt.siteList, h]))
+  | .update e p pl, f => .update (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
+      (PatchAt.mapSitesIn p fun s h => f s (by simp [ExprAt.siteList, h])) pl
   | .call g args, f => .call (ExprAt.mapSitesIn g fun s h => f s (by simp [ExprAt.siteList, h]))
       (ExprsAt.mapSitesIn args fun s h => f s (by simp [ExprAt.siteList, h]))
   | .let_ e b, f => .let_ (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
       (ExprAt.mapSitesIn b fun s h => f s (by simp [ExprAt.siteList, h]))
-  | .bin op e b, f => .bin op (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
-      (ExprAt.mapSitesIn b fun s h => f s (by simp [ExprAt.siteList, h]))
-  | .case e cs hc, f => .case (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
-      (ClausesAt.mapSitesIn cs fun s h => f s (by simp [ExprAt.siteList, h])) hc
-  | .list items, f => .list (ItemsAt.mapSitesIn items fun s h => f s (by simpa [ExprAt.siteList] using h))
+  | .bin op e b pl, f => .bin op (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
+      (ExprAt.mapSitesIn b fun s h => f s (by simp [ExprAt.siteList, h])) pl
+  | .case e cs hc pl, f => .case (ExprAt.mapSitesIn e fun s h => f s (by simp [ExprAt.siteList, h]))
+      (ClausesAt.mapSitesIn cs fun s h => f s (by simp [ExprAt.siteList, h])) hc pl
+  | .list items pl, f => .list (ItemsAt.mapSitesIn items fun s h => f s (by simpa [ExprAt.siteList] using h)) pl
   | .close s env hΓ hF ht b, f => .close (f s (by simp [ExprAt.siteList]))
       (ExprsAt.mapSitesIn env fun s' h => f s' (by simp [ExprAt.siteList, h])) hΓ hF ht
       (ExprAt.mapSitesIn b fun s' h => f s' (by simp [ExprAt.siteList, h]))
@@ -402,13 +406,13 @@ captures. -/
 def ExprAt.Parts {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → Prop
   | .int _ | .str _ | .bool _ | .var _ | .global _ => True
   | .prim _ args _ _ => ∀ a ∈ args, P a
-  | .ctor _ es | .tuple es => ExprsAt.All es
-  | .field _ _ _ e | .index e _ | .lam e | .not e | .neg e => P e.ty ∧ ExprAt.Parts e
-  | .update e p => (P e.ty ∧ ExprAt.Parts e) ∧ PatchAt.All p
+  | .ctor _ es _ | .tuple es _ => ExprsAt.All es
+  | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => P e.ty ∧ ExprAt.Parts e
+  | .update e p _ => (P e.ty ∧ ExprAt.Parts e) ∧ PatchAt.All p
   | .call g args => (P g.ty ∧ ExprAt.Parts g) ∧ ExprsAt.All args
-  | .let_ e b | .bin _ e b => (P e.ty ∧ ExprAt.Parts e) ∧ (P b.ty ∧ ExprAt.Parts b)
-  | .case e cs _ => (P e.ty ∧ ExprAt.Parts e) ∧ ClausesAt.All cs
-  | .list items => ItemsAt.All items
+  | .let_ e b | .bin _ e b _ => (P e.ty ∧ ExprAt.Parts e) ∧ (P b.ty ∧ ExprAt.Parts b)
+  | .case e cs _ _ => (P e.ty ∧ ExprAt.Parts e) ∧ ClausesAt.All cs
+  | .list items _ => ItemsAt.All items
   | @ExprAt.close _ _ _ Γ' _ _ env _ _ _ b | @ExprAt.closeEffect _ _ _ Γ' _ _ _ env _ _ _ _ b =>
     P (Ty.tuple Γ') ∧ ExprsAt.All env ∧ (P b.ty ∧ ExprAt.Parts b)
 def ExprsAt.All {Γ ts : List Ty} : ExprsAt L G Γ ts → Prop

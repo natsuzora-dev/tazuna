@@ -39,21 +39,21 @@ def ExprAt.eval {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → t.den
   | .bool b, _ => Ty.ofBool b
   | .var v, ρ => v.get ρ
   | .global v, _ => v.get g
-  | .ctor v es, ρ => Alts.inj v (ExprsAt.eval es ρ)
-  | .field _ k hk e, ρ =>
+  | .ctor v es _, ρ => Alts.inj v (ExprsAt.eval es ρ)
+  | .field _ k hk e _, ρ =>
     let ⟨v, fs⟩ := Alts.view (ExprAt.eval e ρ)
     Dens.field fs k (hk _ (List.get_mem _ v))
-  | .index e k, ρ => Dens.get (ExprAt.eval e ρ) k
-  | .update e p, ρ => Alts.inj ⟨0, by simp⟩ (PatchAt.eval p ρ (Alts.only (ExprAt.eval e ρ)))
+  | .index e k _, ρ => Dens.get (ExprAt.eval e ρ) k
+  | .update e p _, ρ => Alts.inj ⟨0, by simp⟩ (PatchAt.eval p ρ (Alts.only (ExprAt.eval e ρ)))
   | .call f args, ρ => ExprAt.eval f ρ (ExprsAt.eval args ρ)
   | .lam body, ρ => fun xs => ExprAt.eval body (Dens.append xs ρ)
   | .let_ e body, ρ => ExprAt.eval body (ExprAt.eval e ρ, ρ)
-  | .case e cs hc, ρ =>
+  | .case e cs hc _, ρ =>
     let x := ExprAt.eval e ρ
     ClausesAt.eval cs ρ x (hc.sound x)
-  | .list items, ρ => ItemsAt.eval items ρ
-  | .tuple es, ρ => ExprsAt.eval es ρ
-  | .bin op l r, ρ => op.eval (ExprAt.eval l ρ) (ExprAt.eval r ρ)
+  | .list items _, ρ => ItemsAt.eval items ρ
+  | .tuple es _, ρ => ExprsAt.eval es ρ
+  | .bin op l r _, ρ => op.eval (ExprAt.eval l ρ) (ExprAt.eval r ρ)
   | .not e, ρ => Ty.ofBool (!Ty.toBool (ExprAt.eval e ρ))
   | .neg e, ρ => @Neg.neg Int _ (ExprAt.eval e ρ)
   | .prim p args h pl, _ => p.den pl args h

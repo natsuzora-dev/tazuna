@@ -21,15 +21,15 @@ introduces. -/
 def usesE {Γ : List Ty} {t : Ty} (d : Nat) : ExprAt L G Γ t → List Nat
   | .var v => if d ≤ v.idx then [v.idx - d] else []
   | .int _ | .str _ | .bool _ | .global _ | .prim .. => []
-  | .ctor _ es | .tuple es => usesEs d es
-  | .field _ _ _ e | .index e _ | .not e | .neg e => usesE d e
-  | .update e p => usesE d e ++ usesP d p
+  | .ctor _ es _ | .tuple es _ => usesEs d es
+  | .field _ _ _ e _ | .index e _ _ | .not e | .neg e => usesE d e
+  | .update e p _ => usesE d e ++ usesP d p
   | .call f args => usesE d f ++ usesEs d args
   | @ExprAt.lam _ _ _ ps _ body => usesE (d + ps.length) body
   | .let_ e body => usesE d e ++ usesE (d + 1) body
-  | .case e cs _ => usesE d e ++ usesC d cs
-  | .list items => usesI d items
-  | .bin _ l r => usesE d l ++ usesE d r
+  | .case e cs _ _ => usesE d e ++ usesC d cs
+  | .list items _ => usesI d items
+  | .bin _ l r _ => usesE d l ++ usesE d r
   | .close _ env _ _ _ _ | .closeEffect _ env _ _ _ _ _ => usesEs d env
 def usesEs {Γ : List Ty} {ts : List Ty} (d : Nat) : ExprsAt L G Γ ts → List Nat
   | .nil => []
@@ -79,15 +79,15 @@ def ExprAt.restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ = pre ++ �
   | .bool b, _ => .bool b
   | .global v, _ => .global v
   | .prim p args h pl, _ => .prim p args h pl
-  | .ctor v es, hu => .ctor v (ExprsAt.restrict pre hΔ es (by simpa [usesE] using hu))
-  | .tuple es, hu => .tuple (ExprsAt.restrict pre hΔ es (by simpa [usesE] using hu))
-  | .field l k hk e, hu => .field l k hk (ExprAt.restrict pre hΔ e (by simpa [usesE] using hu))
-  | .index e k, hu => .index (ExprAt.restrict pre hΔ e (by simpa [usesE] using hu)) k
+  | .ctor v es pl, hu => .ctor v (ExprsAt.restrict pre hΔ es (by simpa [usesE] using hu)) pl
+  | .tuple es pl, hu => .tuple (ExprsAt.restrict pre hΔ es (by simpa [usesE] using hu)) pl
+  | .field l k hk e pl, hu => .field l k hk (ExprAt.restrict pre hΔ e (by simpa [usesE] using hu)) pl
+  | .index e k pl, hu => .index (ExprAt.restrict pre hΔ e (by simpa [usesE] using hu)) k pl
   | .not e, hu => .not (ExprAt.restrict pre hΔ e (by simpa [usesE] using hu))
   | .neg e, hu => .neg (ExprAt.restrict pre hΔ e (by simpa [usesE] using hu))
-  | .update e p, hu =>
+  | .update e p pl, hu =>
     .update (ExprAt.restrict pre hΔ e fun i h => hu i (by simp [usesE, h]))
-      (PatchAt.restrict pre hΔ p fun i h => hu i (by simp [usesE, h]))
+      (PatchAt.restrict pre hΔ p fun i h => hu i (by simp [usesE, h])) pl
   | .call f args, hu =>
     .call (ExprAt.restrict pre hΔ f fun i h => hu i (by simp [usesE, h]))
       (ExprsAt.restrict pre hΔ args fun i h => hu i (by simp [usesE, h]))
@@ -97,13 +97,13 @@ def ExprAt.restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ = pre ++ �
   | .let_ e body, hu =>
     .let_ (ExprAt.restrict pre hΔ e fun i h => hu i (by simp [usesE, h]))
       (ExprAt.restrict (_ :: pre) (by rw [hΔ]; rfl) body fun i h => hu i (by simp only [usesE]; exact List.mem_append_right _ h))
-  | .case e cs hc, hu =>
+  | .case e cs hc pl, hu =>
     .case (ExprAt.restrict pre hΔ e fun i h => hu i (by simp [usesE, h]))
-      (ClausesAt.restrict pre hΔ cs fun i h => hu i (by simp [usesE, h])) hc
-  | .list items, hu => .list (ItemsAt.restrict pre hΔ items (by simpa [usesE] using hu))
-  | .bin op l r, hu =>
+      (ClausesAt.restrict pre hΔ cs fun i h => hu i (by simp [usesE, h])) hc pl
+  | .list items pl, hu => .list (ItemsAt.restrict pre hΔ items (by simpa [usesE] using hu)) pl
+  | .bin op l r pl, hu =>
     .bin op (ExprAt.restrict pre hΔ l fun i h => hu i (by simp [usesE, h]))
-      (ExprAt.restrict pre hΔ r fun i h => hu i (by simp [usesE, h]))
+      (ExprAt.restrict pre hΔ r fun i h => hu i (by simp [usesE, h])) pl
   | .close site env hΓ hF ht body, hu =>
     .close site (ExprsAt.restrict pre hΔ env (by simpa [usesE] using hu)) hΓ hF ht body
   | .closeEffect site env hΓ hF hps hr body, hu =>
@@ -152,20 +152,20 @@ theorem ExprAt.parts_restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ 
     (e : ExprAt L G Δ t) → (hu : ∀ i ∈ usesE pre.length e, i ∈ U) → e.Parts P → (e.restrict ρ pre hΔ hu).Parts P
   | .var v, hu, _ => by unfold ExprAt.restrict; split <;> trivial
   | .int _, _, h | .str _, _, h | .bool _, _, h | .global _, _, h | .prim .., _, h => h
-  | .ctor _ es, _, h | .tuple es, _, h => ExprsAt.all_restrict pre hΔ es _ h
-  | .field _ _ _ e, _, h | .index e _, _, h | .not e, _, h | .neg e, _, h =>
+  | .ctor _ es _, _, h | .tuple es _, _, h => ExprsAt.all_restrict pre hΔ es _ h
+  | .field _ _ _ e _, _, h | .index e _ _, _, h | .not e, _, h | .neg e, _, h =>
     ⟨h.1, ExprAt.parts_restrict pre hΔ e _ h.2⟩
-  | .update e p, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, PatchAt.all_restrict pre hΔ p _ h.2⟩
+  | .update e p _, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, PatchAt.all_restrict pre hΔ p _ h.2⟩
   | .call g args, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ g _ h.1.2⟩, ExprsAt.all_restrict pre hΔ args _ h.2⟩
   | @ExprAt.lam _ _ _ ps _ body, hu, h => by
     unfold ExprAt.restrict
     exact (ExprAt.all_cast _ _).2 ⟨h.1, ExprAt.parts_restrict (ps ++ pre) _ body _ h.2⟩
   | .let_ e b, _, h =>
     ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, ⟨h.2.1, ExprAt.parts_restrict (_ :: pre) _ b _ h.2.2⟩⟩
-  | .bin _ e b, _, h =>
+  | .bin _ e b _, _, h =>
     ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, ⟨h.2.1, ExprAt.parts_restrict pre hΔ b _ h.2.2⟩⟩
-  | .case e cs _, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, ClausesAt.all_restrict pre hΔ cs _ h.2⟩
-  | .list items, _, h => ItemsAt.all_restrict pre hΔ items _ h
+  | .case e cs _ _, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, ClausesAt.all_restrict pre hΔ cs _ h.2⟩
+  | .list items _, _, h => ItemsAt.all_restrict pre hΔ items _ h
   | .close _ env _ _ _ _, _, h | .closeEffect _ env _ _ _ _ _, _, h =>
     ⟨h.1, ExprsAt.all_restrict pre hΔ env _ h.2.1, h.2.2⟩
 theorem ExprsAt.all_restrict (pre : List Ty) {Δ : List Ty} {ts : List Ty} (hΔ : Δ = pre ++ Γ) :

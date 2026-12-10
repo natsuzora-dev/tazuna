@@ -84,9 +84,9 @@ def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → Fitting
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ => (True, Fitting.dflt _)
   | .var v, _, φ => (True, v.ft φ)
   | .global v, _, _ => v.gfit gf
-  | .ctor _ es, ρ, φ | .tuple es, ρ, φ | .close _ es _ _ _ _, ρ, φ => ((ExprsAt.fits es ρ φ).1, Fitting.dflt _)
-  | .field _ _ _ e, ρ, φ | .index e _, ρ, φ | .not e, ρ, φ | .neg e, ρ, φ => ((ExprAt.fits e ρ φ).1, Fitting.dflt _)
-  | .update e p, ρ, φ => ((ExprAt.fits e ρ φ).1 ∧ PatchAt.fits p ρ φ, Fitting.dflt _)
+  | .ctor _ es _, ρ, φ | .tuple es _, ρ, φ | .close _ es _ _ _ _, ρ, φ => ((ExprsAt.fits es ρ φ).1, Fitting.dflt _)
+  | .field _ _ _ e _, ρ, φ | .index e _ _, ρ, φ | .not e, ρ, φ | .neg e, ρ, φ => ((ExprAt.fits e ρ φ).1, Fitting.dflt _)
+  | .update e p _, ρ, φ => ((ExprAt.fits e ρ φ).1 ∧ PatchAt.fits p ρ φ, Fitting.dflt _)
   | .call f args, ρ, φ =>
     let r := (ExprAt.fits f ρ φ).2 (ExprsAt.eval D g args ρ) (ExprsAt.fits args ρ φ).2
     ((ExprAt.fits f ρ φ).1 ∧ (ExprsAt.fits args ρ φ).1 ∧ r.1, r.2)
@@ -94,12 +94,12 @@ def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → Fitting
   | .let_ e body, ρ, φ =>
     let b := ExprAt.fits body (ExprAt.eval D g e ρ, ρ) ((ExprAt.fits e ρ φ).2, φ)
     ((ExprAt.fits e ρ φ).1 ∧ b.1, b.2)
-  | .case e cs hc, ρ, φ =>
+  | .case e cs hc _, ρ, φ =>
     let x := ExprAt.eval D g e ρ
     let b := ClausesAt.fits cs ρ φ x (ExprAt.fits e ρ φ).2 (hc.sound x)
     ((ExprAt.fits e ρ φ).1 ∧ b.1, b.2)
-  | @ExprAt.list _ _ _ u items, ρ, φ => (ItemsAt.fits items ρ φ ∧ (ItemsAt.eval D g items ρ).length ≤ S (.list u), ())
-  | .bin _ l r, ρ, φ => ((ExprAt.fits l ρ φ).1 ∧ (ExprAt.fits r ρ φ).1, Fitting.dflt _)
+  | @ExprAt.list _ _ _ u items _, ρ, φ => (ItemsAt.fits items ρ φ ∧ (ItemsAt.eval D g items ρ).length ≤ S (.list u), ())
+  | .bin _ l r _, ρ, φ => ((ExprAt.fits l ρ φ).1 ∧ (ExprAt.fits r ρ φ).1, Fitting.dflt _)
   | .prim p args h _, _, _ => (True, p.fits S args h)
   | .closeEffect .., _, _ => (True, Fitting.dflt _)
 def ExprsAt.fits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Ty.dens Γ → Fittings Γ → Prop × Fittings ts

@@ -466,17 +466,17 @@ theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
   | .int _, _, _, _, _, _ | .str _, _, _, _, _, _ | .bool _, _, _, _, _, _ => trivial
   | .var v, _, _, _, ρ, hρ => Var.sent v ρ hρ
   | .global v, _, _, hgl, _, _ => hg v H S (hgl ⟨_, v⟩ (by simp))
-  | .ctor v es, hh, hs, hgl, ρ, hρ =>
+  | .ctor v es _, hh, hs, hgl, ρ, hρ =>
     Alts.sent_inj v _ (ExprsAt.sent es (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
       (fun y hy => hgl y (by simp [hy])) ρ hρ)
-  | .field _ k _ e, hh, hs, hgl, ρ, hρ => by
+  | .field _ k _ e _, hh, hs, hgl, ρ, hρ => by
     have he := Alts.sent_view _ (ExprAt.sent e (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
       (fun y hy => hgl y (by simp [hy])) ρ hρ)
     simp only [ExprAt.eval]
     exact Dens.sent_field _ k _ he
-  | .index e k, hh, hs, hgl, ρ, hρ => Dens.sent_get _ k (ExprAt.sent e (fun x hx => hh x (by simp [hx]))
+  | .index e k _, hh, hs, hgl, ρ, hρ => Dens.sent_get _ k (ExprAt.sent e (fun x hx => hh x (by simp [hx]))
       (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy])) ρ hρ)
-  | .update e p, hh, hs, hgl, ρ, hρ => by
+  | .update e p _, hh, hs, hgl, ρ, hρ => by
     have hx := ExprAt.sent e (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
       (fun y hy => hgl y (by simp [hy])) ρ hρ
     simp only [ExprAt.eval]
@@ -509,14 +509,14 @@ theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
       (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy])) _
       ⟨ExprAt.sent e (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy]))
         ρ hρ, hρ⟩
-  | .case e cs _, hh, hs, hgl, ρ, hρ => ClausesAt.sent cs (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
+  | .case e cs _ _, hh, hs, hgl, ρ, hρ => ClausesAt.sent cs (fun x hx => hh x (by simp [hx])) (fun w hw => hs w (by simp [hw]))
       (fun y hy => hgl y (by simp [hy])) ρ hρ _ (ExprAt.sent e (fun x hx => hh x (by simp [hx]))
         (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy])) ρ hρ) _
-  | .list items, hh, hs, hgl, ρ, hρ => ItemsAt.sent items (fun x hx => hh x (by simp [hx]))
+  | .list items _, hh, hs, hgl, ρ, hρ => ItemsAt.sent items (fun x hx => hh x (by simp [hx]))
       (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy])) ρ hρ
-  | .tuple es, hh, hs, hgl, ρ, hρ => ExprsAt.sent es (fun x hx => hh x (by simp [hx]))
+  | .tuple es _, hh, hs, hgl, ρ, hρ => ExprsAt.sent es (fun x hx => hh x (by simp [hx]))
       (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy])) ρ hρ
-  | .bin op _ _, _, _, _, _, _ => sent_data _ (BinOp.data op) _
+  | .bin op _ _ _, _, _, _, _, _ => sent_data _ (BinOp.data op) _
   | .not _, _, _, _, _, _ | .neg _, _, _, _, _, _ => trivial
   | .prim p args h pl, hh, hs, _, _, _ =>
     Prim.sent p pl args h (fun x hx => hh x (by simpa using hx))

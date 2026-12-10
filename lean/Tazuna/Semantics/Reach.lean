@@ -482,13 +482,13 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ 
   | .int _, _, _, _, _ | .str _, _, _, _, _ | .bool _, _, _, _, _ => trivial
   | .var v, _, _, ρ, hρ => Var.reach P v ρ hρ
   | .global v, _, hu, _, _ => hg v (hu ⟨_, v⟩ (by simp [ExprAt.globals]))
-  | .ctor v es, hs, hu, ρ, hρ => Alts.reach_inj P v _ (ExprsAt.reach es hs hu ρ hρ)
-  | .field _ k hk e, hs, hu, ρ, hρ => by
+  | .ctor v es _, hs, hu, ρ, hρ => Alts.reach_inj P v _ (ExprsAt.reach es hs hu ρ hρ)
+  | .field _ k hk e _, hs, hu, ρ, hρ => by
     have he := Alts.reach_view P _ (ExprAt.reach e hs hu ρ hρ)
     simp only [ExprAt.eval]
     exact Dens.reach_field P _ k _ he
-  | .index e k, hs, hu, ρ, hρ => Dens.reach_get P _ k (ExprAt.reach e hs hu ρ hρ)
-  | .update e p, hs, hu, ρ, hρ => by
+  | .index e k _, hs, hu, ρ, hρ => Dens.reach_get P _ k (ExprAt.reach e hs hu ρ hρ)
+  | .update e p _, hs, hu, ρ, hρ => by
     have hx := ExprAt.reach e (sub_l hs) (sub_l hu) ρ hρ
     simp only [ExprAt.eval]
     refine Alts.reach_inj P ⟨0, by simp⟩ _ (PatchAt.reach p (sub_r hs) (sub_r hu) ρ hρ _ ?_)
@@ -501,11 +501,11 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ 
   | .lam body, hs, hu, ρ, hρ => fun xs hxs => ExprAt.reach body hs hu _ (Dens.reach_append P xs ρ hxs hρ)
   | .let_ e body, hs, hu, ρ, hρ =>
     ExprAt.reach body (sub_r hs) (sub_r hu) _ ⟨ExprAt.reach e (sub_l hs) (sub_l hu) ρ hρ, hρ⟩
-  | .case e cs hc, hs, hu, ρ, hρ =>
+  | .case e cs hc _, hs, hu, ρ, hρ =>
     ClausesAt.reach cs (sub_r hs) (sub_r hu) ρ hρ _ (ExprAt.reach e (sub_l hs) (sub_l hu) ρ hρ) _
-  | .list items, hs, hu, ρ, hρ => ItemsAt.reach items hs hu ρ hρ
-  | .tuple es, hs, hu, ρ, hρ => ExprsAt.reach es hs hu ρ hρ
-  | .bin op _ _, _, _, _, _ => reach_data P _ op.data _
+  | .list items _, hs, hu, ρ, hρ => ItemsAt.reach items hs hu ρ hρ
+  | .tuple es _, hs, hu, ρ, hρ => ExprsAt.reach es hs hu ρ hρ
+  | .bin op _ _ _, _, _, _, _ => reach_data P _ op.data _
   | .not _, _, _, _, _ => reach_data P _ rfl _
   | .neg _, _, _, _, _ => trivial
   | .prim p args h pl, _, _, _, _ => Prim.reach P p pl args h

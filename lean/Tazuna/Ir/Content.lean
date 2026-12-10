@@ -106,17 +106,17 @@ def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm (AnyVar G)
   | .bool b => .node (.bool b) []
   | .var v => .var v.idx
   | .global v => .gref ⟨_, v⟩
-  | @ExprAt.ctor _ _ _ _ _ vs v es => .node (.ctor (vs.get v).name) (ofExprs es)
-  | .field label k _ e => .node (.field label k) [ofExpr e]
-  | .index e k => .node (.index k.val) [ofExpr e]
-  | .update e p => .node .update (ofExpr e :: ofPatch p)
+  | @ExprAt.ctor _ _ _ _ _ vs v es _ => .node (.ctor (vs.get v).name) (ofExprs es)
+  | .field label k _ e _ => .node (.field label k) [ofExpr e]
+  | .index e k _ => .node (.index k.val) [ofExpr e]
+  | .update e p _ => .node .update (ofExpr e :: ofPatch p)
   | .call f args => .node .call (ofExpr f :: ofExprs args)
   | @ExprAt.lam _ _ _ ps _ body => .node .lam [.bind ps.length (ofExpr body)]
   | .let_ e body => .node .let_ [ofExpr e, .bind 1 (ofExpr body)]
-  | .case e cs _ => .node .case_ (ofExpr e :: ofClauses cs)
-  | .list items => .node .list (ofItems items)
-  | .tuple es => .node .tuple (ofExprs es)
-  | .bin op l r => .node (.bin (Canonical.binOp op "")) [ofExpr l, ofExpr r]
+  | .case e cs _ _ => .node .case_ (ofExpr e :: ofClauses cs)
+  | .list items _ => .node .list (ofItems items)
+  | .tuple es _ => .node .tuple (ofExprs es)
+  | .bin op l r _ => .node (.bin (Canonical.binOp op "")) [ofExpr l, ofExpr r]
   | .not e => .node .not [ofExpr e]
   | .neg e => .node .neg [ofExpr e]
   | .prim p args _ _ => .node (.prim p args) []
@@ -308,19 +308,19 @@ theorem closeSites_ofExpr {Γ : List Ty} {t : Ty} :
     (e : ExprAt L G Γ t) → ∀ s ∈ e.siteList, key s ∈ (ofExpr key e).closeSites
   | .int _, _, h | .str _, _, h | .bool _, _, h | .var _, _, h | .global _, _, h | .prim .., _, h => by
     simp [ExprAt.siteList] at h
-  | .ctor _ es, s, h | .tuple es, s, h => by
+  | .ctor _ es _, s, h | .tuple es _, s, h => by
     simp only [ExprAt.siteList] at h
     simpa [ofExpr, ContentTerm.closeSites] using closeSites_ofExprs es s h
-  | .list items, s, h => by
+  | .list items _, s, h => by
     simp only [ExprAt.siteList] at h
     simpa [ofExpr, ContentTerm.closeSites] using closeSites_ofItems items s h
-  | .field _ _ _ e, s, h | .index e _, s, h | .not e, s, h | .neg e, s, h => by
+  | .field _ _ _ e _, s, h | .index e _ _, s, h | .not e, s, h | .neg e, s, h => by
     simp only [ExprAt.siteList] at h
     simpa [ofExpr, ContentTerm.closeSites] using closeSites_ofExpr e s h
   | .lam e, s, h => by
     simp only [ExprAt.siteList] at h
     simpa [ofExpr, ContentTerm.closeSites] using closeSites_ofExpr e s h
-  | .update e p, s, h => by
+  | .update e p _, s, h => by
     simp only [ExprAt.siteList, List.mem_append] at h
     rcases h with h | h
     · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr e s h]
@@ -343,12 +343,12 @@ theorem closeSites_ofExpr {Γ : List Ty} {t : Ty} :
     rcases h with h | h
     · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr e s h]
     · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr b s h]
-  | .bin _ l r, s, h => by
+  | .bin _ l r _, s, h => by
     simp only [ExprAt.siteList, List.mem_append] at h
     rcases h with h | h
     · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr l s h]
     · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr r s h]
-  | .case e cs _, s, h => by
+  | .case e cs _ _, s, h => by
     simp only [ExprAt.siteList, List.mem_append] at h
     rcases h with h | h
     · simp [ofExpr, ContentTerm.closeSites, closeSites_ofExpr e s h]

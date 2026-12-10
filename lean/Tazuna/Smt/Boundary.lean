@@ -420,7 +420,12 @@ end
 
 
 def EncodeGap.reported : (r : EncodeGap) → r.isLayout = false → Unencodable
-  | .unencodable l, _ => l
+  | .unencodable l _, _ => l
   | .layout _, h => absurd h (by simp [EncodeGap.isLayout])
+
+/-- The place of the construct the gap comes from, where it comes from one. -/
+def EncodeGap.place? : EncodeGap → Option SpecPlace
+  | .unencodable _ pl => pl
+  | .layout _ => none
 
 end Tazuna.Smt
