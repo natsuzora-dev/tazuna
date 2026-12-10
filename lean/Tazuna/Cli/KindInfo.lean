@@ -214,10 +214,8 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
     | .machineKey => ("A machine's instance key type has no order the solver can encode.",
       "Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of \
         these.", docOf% Ir.Illegal.machineKey)
-    | .unknownHandle => ("The spec sends a request no declaration allows: none declares it with that name and types, \
-        or its service sends it but its callers lack own.",
-      "Declare the request on an external or in the service's declares, or fix its name or types; for an own send, \
-        give the declaration own() or outside_and_own().", docOf% Ir.Illegal.unknownHandle)
+    | .unknownHandle => ("No external declares the external request with its name and types, or a service sends itself a request it does not declare open to own.",
+      "Declare an external request on an external; declare a request the service sends itself in its declares with own() or outside_and_own().", docOf% Ir.Illegal.unknownHandle)
     | .handleName => ("A handle's name is not a string literal.", "Write the name as a string literal.",
       docOf% Ir.Illegal.handleName)
     | .tableKey => ("A table's key holds a list, bag, table, function or type parameter.",

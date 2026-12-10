@@ -99,7 +99,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.scenario` | `specPlace` | Fix the scenario the message names. |
 | `Illegal.rejection` | `specPlace` | Name the reasons in a custom type, or write Never for a command that never rejects. |
 | `Illegal.machineKey` | `specPlace` | Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of these. |
-| `Illegal.unknownHandle` | `specPlace` | Declare the request on an external or in the service's declares, or fix its name or types; for an own send, give the declaration own() or outside_and_own(). |
+| `Illegal.unknownHandle` | `specPlace` | Declare an external request on an external; declare a request the service sends itself in its declares with own() or outside_and_own(). |
 | `Illegal.handleName`, `Illegal.outsideIdName` | `specPlace` | Write the name as a string literal. |
 | `Illegal.tableKey` | `specPlace` | Key the table by plain values, such as an id or a tuple of them. |
 | `Illegal.response` | `specPlace` | Rename one of the two responses. |

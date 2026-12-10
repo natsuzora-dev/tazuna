@@ -1,5 +1,4 @@
 import Tazuna.Semantics.PendingInv
-import Tazuna.Semantics.Rejects
 import Tazuna.Semantics.Start
 
 namespace Tazuna.Ir
@@ -150,21 +149,14 @@ def invalidTargets (rules : RuleNames) (request : String) (c : Ty) (callers : Li
     (if coversOutside c callers then [] else [.invalidCaller request]) ++ (rules request).map (.invalid request)
   else []
 
-/-- The constructors of its rejection a command's answers can name: those its `decide`'s source names
-(`ExprAt.rejects`), or every one where the source does not say (`rejected_mem`). -/
-def rejectionsOf {r e c : Ty} (x : CommandV r e c) : List (Option String) :=
-  match x.rejection, x.decide.source.body.thenRejects x.decide.source.defs.rejectTable with
-  | .adt _ _ vs, some ks => dedupBy (· == ·) (ks.map (variantName vs))
-  | t, _ => variantsOf t
-
 /-- Every target of the service, in a fixed order: per command its accepted target and a rejected target per
-constructor its answers can name (`rejectionsOf`) when an outside caller is listed, and its invalid targets; per query
+constructor of its rejection type when an outside caller is listed, and its invalid targets; per query
 its answered target likewise, and its invalid targets; an event per constructor; a request per external command or
 query some requester can send (`shapes`), once however many requesters can. Targets are answers to request lines, so a
 request only the service sends has none. -/
 def targets (rules : RuleNames) : List BehaviorTarget :=
   (v.commands.flatMap fun x =>
-    (if hasOutside x.callers then .accepted x.name :: (rejectionsOf x).map (.rejected x.name) else []) ++
+    (if hasOutside x.callers then .accepted x.name :: (variantsOf x.rejection).map (.rejected x.name) else []) ++
       invalidTargets rules x.name v.caller x.callers) ++
   (v.queries.flatMap fun q =>
     (if hasOutside q.callers then [.answered q.name] else []) ++ invalidTargets rules q.name v.caller q.callers) ++
@@ -185,51 +177,6 @@ theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple
   rw [Fun.fn, Ty.up_down] at this
   rw [this, Ty.down_up]
   rfl
-
-theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (Alt Ty)}
-    (f : Fun (.fn [ctx] (.result a (.adt i as vs)))) {ks : List Nat}
-    (hk : f.source.body.thenRejects f.source.defs.rejectTable = some ks)
-    (cx : ctx.den0) (j : (Ty.adt i as vs).den0) (hd : f.fn (cx, ()) = .inr (.inl (j, ()))) : altIndex vs j ∈ ks := by
-  have ht := f.ht
-  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true, Bool.and_true] at ht
-  have hps : (Ty.tuple [ctx]).isData = true := by simpa [Ty.isData, Ty.isDatas] using ht.1
-  have hres : (Ty.result a (.adt i as vs)).isData = true := ht.2
-  have hR : (Ty.adt i as vs).isData = true := by simp_all [Ty.result, Ty.isData, Ty.isDatass, Ty.isDataFields, Ty.isDatas]
-  have happ := Fun.fn_app f hps hres (cx, ())
-  rw [happ] at hd
-  have hy := congrArg (Ty.up _ hres) hd
-  rw [Ty.up_down] at hy
-  have h1 : (Ty.adt 1 [a, .adt i as vs] [⟨"Error", [⟨none, .adt i as vs⟩]⟩]).isData = true := by
-    simp_all [Ty.result, Ty.isData, Ty.isDatass, Ty.isDataFields]
-  have h2 : (Ty.tuple [Ty.adt i as vs]).isData = true := by simp_all [Ty.isData, Ty.isDatas]
-  have hup : Ty.up (Ty.result a (.adt i as vs)) hres (.inr (.inl (j, ()))) =
-      (.inr (.inl (Ty.up _ hR j, ())) : (Ty.result a (.adt i as vs)).den) := by
-    have := Ty.up_inr 1 [a, .adt i as vs] [⟨_, a⟩] [⟨"Error", [⟨none, .adt i as vs⟩]⟩] hres h1 (.inl (j, ()))
-    erw [Ty.up_inl 1 _ [⟨none, .adt i as vs⟩] [] h1 h2] at this
-    simp only [Fields.toDens] at this
-    erw [Ty.up_tuple _ [] h2 hR rfl] at this
-    exact this
-  rw [hup] at hy
-  have hn := ExprAt.thenRejects_sound f.source.defs f.source.defs.eval (Defs.rejectTable_ok f.source.defs) f.source.body hk rfl (Ty.up _ f.source.hΓ f.env)
-    (Ty.up (.tuple [ctx]) hps (cx, ())) (Alts.view (Ty.up _ hR j)).1.val
-  rw [← view_up i as vs hR j]
-  apply hn
-  change errIndex _ (f.eval _) = _
-  rw [hy]
-  rfl
-
-theorem rejected_mem {r e c : Ty} (x : CommandV r e c) (cx : (Ty.commandContext r c x.input).den0)
-    (j : x.rejection.den0) (hd : x.decide.fn (cx, ()) = .inr (.inl (j, ()))) :
-    variantOf x.rejection j ∈ rejectionsOf x := by
-  obtain ⟨name, input, rejection, callers, accepts, decide, ensures⟩ := x
-  unfold rejectionsOf
-  cases rejection
-  case adt i as vs =>
-    cases hk : decide.source.body.thenRejects decide.source.defs.rejectTable with
-    | none => exact variantOf_mem _ j
-    | some ks =>
-      exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨_, Fun.rejects_mem decide hk cx j hd, rfl⟩)
-  all_goals exact variantOf_mem _ j
 
 /-- The rule names of each command and query, as the structure gives them. -/
 def ruleNamesOf (v : ServiceV) : RuleNames := fun name =>
@@ -503,7 +450,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
       obtain ⟨hinv, hrej⟩ := step_command_outcome s i caller input
       have inCmd : ∀ g, g ∈ (if hasOutside (v.commands.get i).callers then
           BehaviorTarget.accepted (v.commands.get i).name ::
-            (rejectionsOf (v.commands.get i)).map (.rejected (v.commands.get i).name) else []) ++
+            (variantsOf (v.commands.get i).rejection).map (.rejected (v.commands.get i).name) else []) ++
           invalidTargets rules (v.commands.get i).name v.caller (v.commands.get i).callers → g ∈ targets v rules :=
         fun g hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
@@ -528,7 +475,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
           obtain ⟨cx, j, rfl, hd⟩ := hrej w ho
           refine inCmd _ (List.mem_append_left _ ?_)
           simp only [hO, ↓reduceIte]
-          exact List.mem_cons_of_mem _ (List.mem_map.2 ⟨_, rejected_mem _ cx j hd, rfl⟩)
+          exact List.mem_cons_of_mem _ (List.mem_map.2 ⟨_, variantOf_mem _ j, rfl⟩)
         | invalid w =>
           rw [ho] at hc
           have had := hinv w ho
