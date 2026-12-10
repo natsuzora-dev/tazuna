@@ -21,8 +21,6 @@ structure KindInfo where
   next : String
   /-- Exactly what a line of the kind claims. -/
   contract : String
-  /-- Each thing a line of the kind is printed about, by the emitters that print it. -/
-  units : List LineUnit
   exit : Exit
   basis : Basis
   /-- The fields a line of the kind carries. -/
@@ -45,7 +43,6 @@ def UsageKind.info : UsageKind → KindInfo
         root, a root module with no `spec() -> tazuna.Spec`, a `--model` naming no model, an unknown option or \
         kind. Or they leave the command nothing to judge, which would read as a pass: `test` on a spec with no \
         scenario, `verify` on a directory with no `.jsonl` file, or an `--only` prefix that keeps no target."
-      units := [.run]
       exit := .usage
       basis := .notAVerdict
       slots := [req .message]
@@ -58,7 +55,6 @@ def UsageKind.info : UsageKind → KindInfo
         version (none for the platform, a failed download, or a SHA-256 other than the one the package pins). Or \
         the engine, `TAZUNA_ENGINE`'s included, is not of the package's version. Or one solver question ran past \
         ten minutes, which depends on the machine and `--jobs`: lower the model's `resource_limit`."
-      units := [.run]
       exit := .usage
       basis := .notAVerdict
       slots := [req .message]
@@ -133,7 +129,6 @@ def Restricted.info (k : Restricted) : KindInfo :=
       "Annotate the parameter, return type or constant the message names.", docOf% Restricted.annotationNeeded)
   let launcher := "the launcher reads the Gleam source against its table of what the spec subset leaves out"
   { means, next, contract
-    units := [.specPlace]
     exit := .violation
     basis := .definitional (match k.reporter with
       | .engine => "elaboration refuses the program where it gives the spec no meaning, and check refuses a model \
@@ -212,7 +207,6 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       "List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field.",
       docOf% Ir.Illegal.valuesMissing)
   { means, next, contract
-    units := [.specPlace]
     exit := .violation
     basis := if k = .notData then .theorems [`Tazuna.Ir.Checked.wireTys_wire]
       else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning" []
@@ -252,7 +246,6 @@ def TestKind.info : TestKind → KindInfo
       means := "The scenario's trace equals its snapshot."
       next := "Nothing."
       contract := "The trace equals the snapshot, and verify passes it."
-      units := [.scenario]
       exit := .ok
       basis := .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.Line.parse_print,
         `Tazuna.Trace.dec_parse_print_enc, `Tazuna.Cli.scenarioTrace_reads, `Tazuna.Trace.replayAt_iff]
@@ -262,7 +255,6 @@ def TestKind.info : TestKind → KindInfo
       next := "Compare `expected` with `actual`. Run `test --update` only when every change is intended; else fix the \
         spec."
       contract := "The trace differs from the snapshot, or there is no snapshot."
-      units := [.scenario]
       exit := .violation
       basis := .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.Line.parse_print]
       slots := [req .service, req .scenario, req .snapshot, req .line, req .expected, req .actual] }
@@ -270,7 +262,6 @@ def TestKind.info : TestKind → KindInfo
       means := "`test --update` wrote the scenario's snapshot."
       next := "Read the snapshot, and keep it only if it shows what you meant."
       contract := "`test --update` wrote the snapshot, a trace verify passes."
-      units := [.scenario]
       exit := .ok
       basis := .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.Line.parse_print,
         `Tazuna.Trace.dec_parse_print_enc, `Tazuna.Cli.scenarioTrace_reads, `Tazuna.Trace.replayAt_iff]
@@ -280,7 +271,6 @@ def TestKind.info : TestKind → KindInfo
       next := "Decide whether the step's behavior or the property `fault` names is wrong, and fix that one. Never \
         weaken the property only to silence the line."
       contract := faultContract
-      units := [.scenario]
       exit := .violation
       basis := .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every \
         rule the step broke" []
@@ -293,7 +283,6 @@ def TestKind.info : TestKind → KindInfo
         not list or gives it another type, or a step matches no single pending request, is an input the state does \
         not enable, such as a timer that is not due or a wait back in time, or carries an id the service made that no \
         out line has shown yet."
-      units := [.scenario]
       exit := .violation
       basis := .definitional "Lean runs the scenario's steps, and this one names what the service does not list, is \
         an input the state does not enable, or carries an id no out line showed (`Trace.BadStep`)" []
@@ -319,7 +308,6 @@ def TargetKind.info : TargetKind → KindInfo
         `assumes` lists `stepsWithinBounds`, prove did not show that no step goes past the bounds, for the reason \
         `why` gives, and the claim speaks only of runs whose every step stays within them; explore found no run of \
         those it tried that breaks it."
-      units := [.target]
       exit := .ok
       basis := .theorems [`Tazuna.Cli.Answered.proves_fault, `Tazuna.Cli.Answered.proves_response,
         `Tazuna.Cli.Answered.within_fault, `Tazuna.Cli.Answered.within_response, `Tazuna.Smt.inputKinds_covered,
@@ -335,7 +323,6 @@ def TargetKind.info : TargetKind → KindInfo
         faults by that fault. Where the last line is a request, verify on the trace gives a fault there unless it \
         runs out of tries. explore finds it among the runs it tries, search among the runs of at most the scope's \
         steps; no later line hides it."
-      units := [.target]
       exit := .violation
       basis := .theorems [`Tazuna.Cli.BfsRun.broken_trace, `Tazuna.Cli.BfsRun.violated_trace, `Tazuna.Cli.break_trace,
         `Tazuna.Cli.traceFile_inj, `Tazuna.Trace.replayAt_of_faultReads, `Tazuna.Cli.Flow.result_met,
@@ -354,7 +341,6 @@ def TargetKind.info : TargetKind → KindInfo
         solver did not answer within the resource limit, and `unread` a solver model Lean did not take. Each entry \
         of `looked` claims what `Target.notFound` says of it. Change the spec only where it is wrong, never only to \
         settle the line."
-      units := [.target]
       exit := .undecided
       basis := .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti,
         `Tazuna.Cli.Answered.faultLine_proved, `Tazuna.Cli.Answered.faultLine_within,
@@ -371,7 +357,6 @@ def TargetKind.info : TargetKind → KindInfo
         nowhere ever shows it, at any length. A fact about the spec, not a violation: a defensive branch may be \
         meant never to run. Where `assumes` lists `stepsWithinBounds`, the claim speaks only of runs whose every \
         step stays within the bounds, so raising a bound can make the output kind reachable."
-      units := [.target]
       exit := .ok
       basis := .theorems [`Tazuna.Cli.Answered.dead_sound, `Tazuna.Cli.Answered.dead_within,
         `Tazuna.Cli.Flow.result_proof, `Tazuna.Cli.Result.line_kind]
@@ -381,7 +366,6 @@ def TargetKind.info : TargetKind → KindInfo
       next := "Nothing; `trace` is a test input for an implementation."
       contract := "A run from the initial state whose last step shows the output kind, its steps before the last \
         taking place: its trace is written at `trace`."
-      units := [.target]
       exit := .ok
       basis := .theorems [`Tazuna.Cli.BfsRun.reached_trace, `Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.traceFile_inj, `Tazuna.Cli.Flow.result_met,
         `Tazuna.Cli.Result.line_kind]
@@ -396,7 +380,6 @@ def TargetKind.info : TargetKind → KindInfo
         `assumes` hold. A `search` entry claims that no run of at most `stepsAtMost` inputs within the bounds, on \
         which its `assumes` hold, shows it. Not unreachable: other inputs, a longer run or larger bounds may show \
         it. With `looked` empty, prove alone ran."
-      units := [.target]
       exit := .ok
       basis := .theorems [`Tazuna.Cli.BfsRun.unreached_sound, `Tazuna.Cli.NoModel.reach_sound, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover,
         `Tazuna.Cli.Target.route_open, `Tazuna.Cli.Result.line_kind]
@@ -422,7 +405,6 @@ def ownInfo : Kind → KindInfo
         deeper than the engine follows to give its sites their digests; or the engine or the launcher crashed, or \
         the engine stopped with no line, in the middle of a line or with an exit code no kind gives. `message` says \
         which, starting with the spec place where there is one."
-      units := [.run]
       exit := .internal
       basis := .notAVerdict
       slots := [req .message]
@@ -433,7 +415,6 @@ def ownInfo : Kind → KindInfo
       next := "Fix the errors Gleam printed, then run `check` again."
       contract := "`gleam build` rejected the spec's package, which the launcher builds before it reads the spec: \
         Gleam's errors are on standard error, as Gleam prints them, and tazuna judged nothing."
-      units := [.run]
       exit := .violation
       basis := .definitional "Gleam's compiler, which tazuna trusts with Gleam's rules, exited with an error" []
       slots := []
@@ -444,7 +425,6 @@ def ownInfo : Kind → KindInfo
       means := "The service breaks no structure rule."
       next := "Run `test` once the spec has scenarios."
       contract := "The spec breaks no structure rule; `check` prints one line per service."
-      units := [.service]
       exit := .ok
       basis := .theorems [`Tazuna.Ir.Checked.wireTys_wire]
       slots := [req .service] }
@@ -453,7 +433,6 @@ def ownInfo : Kind → KindInfo
       means := "Every out line of the trace equals the spec's."
       next := "Nothing."
       contract := "Every window of the trace equals the spec's out lines."
-      units := [.traceFile]
       exit := .ok
       basis := .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .assumes] }
@@ -462,7 +441,6 @@ def ownInfo : Kind → KindInfo
       next := "Decide whether the implementation or the spec is wrong, and fix that one."
       contract := "The trace is not consistent with the spec: a window differs from the spec's out lines, or an in \
         line is one the state does not enable, which the spec refuses."
-      units := [.traceFile]
       exit := .violation
       basis := .theorems [`Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .line, narrowed .cause differsTags, onTag .expected [.cause] [windowTag],
@@ -472,7 +450,6 @@ def ownInfo : Kind → KindInfo
       next := "Decide whether the implementation, the step's behavior in the spec or the property `fault` names is \
         wrong, and fix that one."
       contract := faultContract ++ " Under a binding of the trace's names, the lines before it read as the spec's."
-      units := [.traceFile]
       exit := .violation
       basis := .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every \
         rule the step broke, under a binding of the trace's names the lines before the step read"
@@ -487,7 +464,6 @@ def ownInfo : Kind → KindInfo
         does not list, holds a value not of its type or a fresh id no out line before it showed, or names another \
         time than the clock lines brought. A trace with no line after its header is one too, as it gives verify \
         nothing to compare."
-      units := [.traceFile]
       exit := .violation
       basis := .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .line, narrowed .cause traceInvalidTags,
@@ -508,7 +484,6 @@ def ownInfo : Kind → KindInfo
       next := "Raise the model's `tries`, or record a shorter trace."
       contract := "verify made as many tries as the model's `tries` allows on the trace to bind its names to the \
         spec's ids, and no binding read every window, or, where the last line is a request, faulted there."
-      units := [.traceFile]
       exit := .undecided
       basis := .theorems [`Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .line, req .scope] }
@@ -525,7 +500,6 @@ def ownInfo : Kind → KindInfo
         orders of two kinds of input. For each pair in `pairsUnreached`, no run of this coverage within the written \
         bounds, on which `assumes` holds, takes an input of the first kind that the service accepts and that changes \
         its state, and right after it one of the second; not never: other inputs or a longer run may take it."
-      units := [.service]
       exit := .ok
       basis := .theorems [`Tazuna.Cli.BfsRun.pairReached_trace, `Tazuna.Cli.BfsRun.pairUnreached_sound,
         `Tazuna.Cli.traceFile_inj, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover]
@@ -535,7 +509,6 @@ def ownInfo : Kind → KindInfo
       means := "What one kind of line means, and what to do on one."
       next := "Nothing."
       contract := "One kind's meaning, from `explain <kind>`, or every kind's, from `explain` alone."
-      units := [.kind]
       exit := .ok
       basis := .notAVerdict
       slots := [req .explained, req .unit, req .means, req .next, req .contract, req .exit, req .basis, req .fields] }
@@ -545,7 +518,6 @@ def ownInfo : Kind → KindInfo
       contract := "A measure of the run is within the model's budget for it. A measure depends on the spec, the \
         model, `--only`, the engine and the Z3 version, never on the machine, the schedule or the cache. A run \
         prints one Budget line per budget it measures, before its `Target` lines."
-      units := [.run]
       exit := .ok
       basis := .definitional "the line compares the run's measure with the model's budget" []
       slots := [req .model, req .measure, req .spent, req .budget] }
@@ -554,7 +526,6 @@ def ownInfo : Kind → KindInfo
       next := "Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you \
         chose."
       contract := "A measure of the run is over the model's budget for it, so the run fails."
-      units := [.run]
       exit := .violation
       basis := .definitional "the line compares the run's measure with the model's budget" []
       slots := [req .model, req .measure, req .spent, req .budget] }
@@ -571,15 +542,14 @@ def info (k : Kind) : KindInfo :=
   0 < i.means.length && i.means.length ≤ 140 && 0 < i.next.length && i.next.length ≤ 160 &&
     !i.means.contains '|' && !i.next.contains '|'
 
--- Each kind is about at least one thing, each once, and its lines can carry the fields that name each. A unit is the
--- finest its lines always name: a kind whose lines always name a target at an input kind is not about the target alone.
+-- A kind's lines can carry the fields that name its unit, and no finer unit's fields are all always on them: a kind
+-- whose lines always name a target is not about its service alone.
 #guard all.all fun k =>
   let i := k.info
   let can f := i.slots.any (·.field == f)
   let always f := i.slots.any fun s => s.field == f && s.presence matches .always
-  !i.units.isEmpty && i.units.eraseDups.length == i.units.length &&
-    i.units.all fun u => u.keys.all can &&
-      LineUnit.all.all fun v => u.keys.length < v.keys.length && u.keys.all v.keys.contains → !v.keys.all always
+  k.unit.keys.all can &&
+    LineUnit.all.all fun v => k.unit.keys.length < v.keys.length && k.unit.keys.all v.keys.contains → !v.keys.all always
 
 end Kind
 

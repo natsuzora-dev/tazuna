@@ -61,6 +61,18 @@ enum_list LineUnit
 
 ctor_names LineUnit
 
+/-- What a line with the prefix is about: a prefix names one unit, so a kind's name says its unit. -/
+def Prefix.unit : Prefix → LineUnit
+  | .build | .budget | .usage | .internal => .run
+  | .restricted | .illegal => .specPlace
+  | .check | .explore => .service
+  | .test => .scenario
+  | .verify => .traceFile
+  | .target => .target
+  | .explain => .kind
+
+def Kind.unit (k : Kind) : LineUnit := k.prefix.unit
+
 /-- What a line about the unit is about, and the fields that name it. -/
 def LineUnit.about : LineUnit → String
   | .run => "the run as a whole, which no field names"
@@ -393,8 +405,8 @@ def LineField.spec : LineField → FieldSpec
   | .actual => ⟨"the trace lines, as text, the run or the trace has there: for test, the run's line, none where the run has no line there", .list .str⟩
   | .gap => ⟨"why Lean did not take a solver model: Lean cannot read the model, or its evaluation rejects the state and input or the run the model decodes to", .str⟩
   | .explained => ⟨"the kind explained", .enum kindNames⟩
-  | .unit => ⟨"what one line of the kind is about, each thing the engine or the launcher prints it about: " ++
-      ", ".intercalate (LineUnit.all.map fun u => s!"{u.ctorName} ({u.about})"), .list (.enum LineUnit.ctorNames)⟩
+  | .unit => ⟨"what one line of the kind is about, which its prefix names: " ++
+      ", ".intercalate (LineUnit.all.map fun u => s!"{u.ctorName} ({u.about})"), .enum LineUnit.ctorNames⟩
   | .means => ⟨"what a line of the kind says happened, in a sentence or two", .str⟩
   | .next => ⟨"what to do on a line of the kind", .str⟩
   | .contract => ⟨"exactly what a line of the kind claims", .str⟩

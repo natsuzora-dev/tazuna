@@ -118,7 +118,7 @@ def basis (b : Basis) : FieldEl n 2 k basisShape :=
 def explainKind (k : Kind) : LineOf .explainKind :=
   let e := k.info
   line% .explainKind { explained := ⟨k.name, List.mem_map_of_mem (Kind.mem_all k)⟩,
-    unit := e.units.map fun u => ⟨u.ctorName, by cases u <;> decide⟩, means := e.means, next := e.next,
+    unit := ⟨k.unit.ctorName, by cases k.unit <;> decide⟩, means := e.means, next := e.next,
     contract := e.contract, exit := (e.exit.code.toNat : Int), basis := basis e.basis,
     fields := Kind.slotsJson e.slots (Slot.nodup_of_wellFormedAfter (Kind.slots_wellFormed k)).1 }
 

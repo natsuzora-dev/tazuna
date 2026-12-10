@@ -63,6 +63,25 @@ deriving DecidableEq
 
 namespace Tazuna
 
+/-- What a line is about, the first part of its kind's name. -/
+inductive Prefix : Type
+  | build | restricted | illegal | check | explore | test | verify | target | budget | usage | internal | explain
+deriving DecidableEq
+
+def Prefix.name : Prefix → String
+  | .build => "Build"
+  | .restricted => "Restricted"
+  | .illegal => "Illegal"
+  | .check => "Check"
+  | .explore => "Explore"
+  | .test => "Test"
+  | .verify => "Verify"
+  | .target => "Target"
+  | .budget => "Budget"
+  | .usage => "Usage"
+  | .internal => "Internal"
+  | .explain => "Explain"
+
 enum_table UsageKind
 
 /-- How a run ends, from the best exit to the worst: a run exits with the worst of its lines' exits. -/
@@ -105,20 +124,38 @@ enum_table TargetKind
 
 namespace Kind
 
-def name : Kind → String
-  | internalError => "Internal.error"
-  | usage k => "Usage." ++ k.name
-  | buildFailed => "Build.failed"
-  | restricted k => "Restricted." ++ k.name
-  | illegal k => "Illegal." ++ k.name
-  | checkPassed => "Check.passed"
-  | test k => "Test." ++ k.name
-  | verify k => "Verify." ++ k.name
-  | target k => "Target." ++ k.name
-  | exploreCoverage => "Explore.coverage"
-  | explainKind => "Explain.kind"
-  | budgetWithin => "Budget.within"
-  | budgetOver => "Budget.over"
+/-- What a line of the kind is about, which its name starts with. -/
+def «prefix» : Kind → Prefix
+  | internalError => .internal
+  | usage _ => .usage
+  | buildFailed => .build
+  | restricted _ => .restricted
+  | illegal _ => .illegal
+  | checkPassed => .check
+  | test _ => .test
+  | verify _ => .verify
+  | target _ => .target
+  | exploreCoverage => .explore
+  | explainKind => .explain
+  | budgetWithin | budgetOver => .budget
+
+/-- What the line says of the thing its prefix names. -/
+def suffix : Kind → String
+  | internalError => "error"
+  | usage k => k.name
+  | buildFailed => "failed"
+  | restricted k => k.name
+  | illegal k => k.name
+  | checkPassed => "passed"
+  | test k => k.name
+  | verify k => k.name
+  | target k => k.name
+  | exploreCoverage => "coverage"
+  | explainKind => "kind"
+  | budgetWithin => "within"
+  | budgetOver => "over"
+
+def name (k : Kind) : String := k.prefix.name ++ "." ++ k.suffix
 
 def all : List Kind :=
   [internalError] ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ TestKind.all.map test ++
