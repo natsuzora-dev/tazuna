@@ -155,11 +155,10 @@ them. -/
 abbrev Typing (cx : Cx k) (σ : List (Nat × ITy)) (sc : Scope) (x : TE k) (t : ITy) : Prop :=
   Typed.HasTy cx.T (refTy cx) (scS σ sc) (x.map (Sg σ)) (Sg σ t)
 
-/-- An inferred expression: its type, what `Typed.Expr.Shaped` asks, and its typing in every refinement of `s`. -/
+/-- An inferred expression: its type, and its typing in every refinement of `s`. -/
 structure ExprRes (cx : Cx k) (sc : Scope) (s : St) where
   x : TE k
   t : ITy
-  shaped : x.Shaped cx.T
   typed : Holds s.sub fun σ => Typing cx σ sc x t
 
 def ExprRes.lift {cx : Cx k} {sc : Scope} {a b : St} (h : Ext a.sub b.sub) (r : ExprRes cx sc a) : ExprRes cx sc b :=
@@ -177,7 +176,7 @@ def globalValue (cx : Cx k) (sc : Scope) (pos : At) (n : String) (s : St) : IM s
     let f := freshMany p.sig.tvars.length s
     have hw := Ty.within_mono cx.prelude _ (Prim.ty_ok p).1
     have hp : p.ty.paramsBelow f.val.1.length = true := by rw [f.val.2]; exact (Prim.ty_ok p).2.1
-    pure ⟨f.st, f.ext, ⟨⟨.mk pos (.global (.prim p) f.val.1), ofTy cx.T f.val.1 p.ty hw hp, trivial,
+    pure ⟨f.st, f.ext, ⟨⟨.mk pos (.global (.prim p) f.val.1), ofTy cx.T f.val.1 p.ty hw hp,
       fun s' _ => surfOf_ofTy cx.T f.val.1 s'.pairs p.ty hw hp⟩, some p.labels, fun ls hls => by
         cases hls
         refine ⟨_, rfl, ?_⟩
@@ -187,7 +186,7 @@ def globalValue (cx : Cx k) (sc : Scope) (pos : At) (n : String) (s : St) : IM s
   | some (i, sig) =>
     let f := freshMany sig.tvars.length s
     let o := instantiate (sig.tvars.zip f.val.1) sig.ty f.st
-    pure ⟨o.st, f.ext.trans o.ext, ⟨⟨.mk pos (.global (.global i) f.val.1), o.val, trivial, fun s' _ =>
+    pure ⟨o.st, f.ext.trans o.ext, ⟨⟨.mk pos (.global (.global i) f.val.1), o.val, fun s' _ =>
       ⟨sig, cx.sigs_at n i sig hs, by
         have := instantiate_inst (sig.tvars.zip f.val.1) s'.pairs sig.ty f.st
         rw [List.zip_map_right]
@@ -211,7 +210,7 @@ def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T
 theorem boolDecl_fieldsOk (T : List TypeDecl) : Elab.boolDecl.FieldsOk T := by
   simp [TypeDecl.FieldsOk, Elab.boolDecl]
 
-/-- A variant at fresh type arguments, found by name as `Typed.ctorFields` finds it: the type it builds, its fields'
+/-- A variant at fresh type arguments, found by name: the type it builds, its fields'
 labels and types, and the declaration and variant they come from. -/
 structure VariantAt (cx : Cx k) (type variant : String) where
   ty : ITy
@@ -225,23 +224,6 @@ structure VariantAt (cx : Cx k) (type variant : String) where
   hty : ty = con decl.name targs
   hargs : targs.length = decl.params.length
   typed : ∀ σ, surfOfs? cx.T (targs.map (Sg σ)) alt.tys = some (fields.map fun f => Sg σ f.2)
-
-theorem VariantAt.ctorFields {cx : Cx k} {type variant : String} (r : VariantAt cx type variant)
-    (h : type ≠ Elab.boolDecl.name) : Typed.ctorFields cx.T type variant = some r.alt.fields := by
-  rcases r.found with ⟨e, -⟩ | ⟨-, hf⟩
-  · exact absurd e h
-  · simp [Typed.ctorFields, hf, r.hv]
-
-theorem VariantAt.recordFields {cx : Cx k} {type variant : String} (r : VariantAt cx type variant)
-    (h : r.decl.variants.length = 1) : Typed.recordFields cx.T type = some r.alt.fields := by
-  have hv := List.mem_of_find?_eq_some r.hv
-  match hd : r.decl.variants, h, hv with
-  | [w], _, hw =>
-    simp only [List.mem_singleton] at hw
-    subst hw
-    rcases r.found with ⟨-, e⟩ | ⟨-, hf⟩
-    · rw [e] at hd; simp [Elab.boolDecl] at hd
-    · simp [Typed.recordFields, hf, hd]
 
 theorem VariantAt.variantOf {cx : Cx k} {type variant : String} (r : VariantAt cx type variant)
     (σ : List (Nat × ITy)) :
@@ -296,12 +278,10 @@ def lookupScope (sc : Scope) (pos : At) (n : String) : Except Failure {t : ITy /
   if h : (sc.lookup n).isSome then pure ⟨(sc.lookup n).get h, by simp⟩
   else fail pos s!"unbound variable {n}"
 
-/-- A pattern inferred against `t`: the scope it binds, what `Typed.Pat.Shaped` asks, and its typing in every
-refinement of `s`. -/
+/-- A pattern inferred against `t`: the scope it binds, and its typing in every refinement of `s`. -/
 structure PatRes (cx : Cx k) (t : ITy) (s : St) where
   p : Typed.Pat
   bs : Scope
-  shaped : p.Shaped cx.T
   typed : Holds s.sub fun σ => Typed.PatTy cx.T (Sg σ t) p (scS σ bs)
 
 def PatRes.lift {cx : Cx k} {t : ITy} {a b : St} (h : Ext a.sub b.sub) (r : PatRes cx t a) : PatRes cx t b :=
@@ -311,7 +291,6 @@ def PatRes.lift {cx : Cx k} {t : ITy} {a b : St} (h : Ext a.sub b.sub) (r : PatR
 structure PatsRes (cx : Cx k) (ts : List ITy) (s : St) where
   ps : List Typed.Pat
   bs : Scope
-  shaped : Typed.Pat.Shapeds cx.T ps
   len : ps.length = ts.length
   typed : Holds s.sub fun σ => Typed.PatsTy cx.T (ts.map (Sg σ)) ps (scS σ bs)
 
@@ -322,23 +301,23 @@ def PatsRes.lift {cx : Cx k} {ts : List ITy} {a b : St} (h : Ext a.sub b.sub) (r
 mutual
 def inferPat (cx : Cx k) (t : ITy) (s : St) : Surface.Pat → IM s (PatRes cx t)
   | .mk pos node => match node with
-    | .discard _ => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos .discard, [], trivial, Holds.all _ fun _ => rfl⟩⟩
-    | .var n => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos (.var n), [(n, t)], trivial, Holds.all _ fun _ => rfl⟩⟩
+    | .discard _ => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos .discard, [], Holds.all _ fun _ => rfl⟩⟩
+    | .var n => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos (.var n), [(n, t)], Holds.all _ fun _ => rfl⟩⟩
     | .int text => do
       let ⟨s1, e1, ⟨h⟩⟩ ← unifyAt pos intT t s
-      pure ⟨s1, e1, ⟨.mk pos (.int text), [], trivial, fun s' e => ⟨by rw [← h s' e]; simp [intT], rfl⟩⟩⟩
+      pure ⟨s1, e1, ⟨.mk pos (.int text), [], fun s' e => ⟨by rw [← h s' e]; simp [intT], rfl⟩⟩⟩
     | .str text => do
       let ⟨s1, e1, ⟨h⟩⟩ ← unifyAt pos strT t s
-      pure ⟨s1, e1, ⟨.mk pos (.str text), [], trivial, fun s' e => ⟨by rw [← h s' e]; simp [strT], rfl⟩⟩⟩
+      pure ⟨s1, e1, ⟨.mk pos (.str text), [], fun s' e => ⟨by rw [← h s' e]; simp [strT], rfl⟩⟩⟩
     | .as p n => do
       let ⟨s1, e1, r⟩ ← inferPat cx t s p
-      pure ⟨s1, e1, ⟨.mk pos (.as r.p n), r.bs ++ [(n, t)], r.shaped, fun s' e =>
+      pure ⟨s1, e1, ⟨.mk pos (.as r.p n), r.bs ++ [(n, t)], fun s' e =>
         ⟨scS s'.pairs r.bs, r.typed s' e, by simp⟩⟩⟩
     | .tuple items => do
       let f := freshMany items.length s
       let ⟨s2, e2, ⟨h⟩⟩ ← unifyAt pos (.app .tuple f.val.1) t f.st
       let ⟨s3, e3, r⟩ ← inferPats cx pos s2 f.val.1 items
-      pure ⟨s3, f.ext.trans (e2.trans e3), ⟨.mk pos (.tuple r.ps), r.bs, r.shaped, fun s' e =>
+      pure ⟨s3, f.ext.trans (e2.trans e3), ⟨.mk pos (.tuple r.ps), r.bs, fun s' e =>
         ⟨f.val.1.map (Sg s'.pairs), by rw [← h s' (e3.trans e), Sg_tuple], r.typed s' e⟩⟩⟩
     | .ctor type variant args spread => do
       let ⟨s1, e1, r⟩ ← variantType cx pos type variant s
@@ -350,10 +329,7 @@ def inferPat (cx : Cx k) (t : ITy) (s : St) : Surface.Pat → IM s (PatRes cx t)
         have := List.map_snd_zip (l₁ := slots) (l₂ := r.fields) (by simp [hsl])
         rw [show (fun x : Option {a // a ∈ args} × (Option String × ITy) => x.2.2) = (fun y => y.2) ∘ Prod.snd from rfl,
           ← List.map_map, this]
-      pure ⟨s3, e1.trans (e2.trans e3), ⟨.mk pos (.ctor type variant fr.ps), fr.bs,
-        ⟨fun hb => ⟨r.alt.fields, r.ctorFields hb,
-          by rw [fr.len, List.length_map, List.length_zip, hsl, List.length_map, r.len, Nat.min_self]⟩, fr.shaped⟩,
-        fun s' e => ⟨r.targs.map (Sg s'.pairs), r.fields.map fun f => Sg s'.pairs f.2,
+      pure ⟨s3, e1.trans (e2.trans e3), ⟨.mk pos (.ctor type variant fr.ps), fr.bs, fun s' e => ⟨r.targs.map (Sg s'.pairs), r.fields.map fun f => Sg s'.pairs f.2,
           h s' (e3.trans e) ▸ r.variantOf s'.pairs, by
             have hts : List.map (Sg s'.pairs) (List.map (·.2.2) (slots.zip r.fields)) =
                 r.fields.map fun f => Sg s'.pairs f.2 := by rw [hzip, List.map_map]; rfl
@@ -368,26 +344,26 @@ def inferPats (cx : Cx k) (pos : At) (s : St) : (ts : List ITy) → (ps : List S
   | t :: ts, p :: ps => do
     let ⟨s1, e1, r⟩ ← inferPat cx t s p
     let ⟨s2, e2, rs⟩ ← inferPats cx pos s1 ts ps
-    pure ⟨s2, e1.trans e2, ⟨r.p :: rs.ps, r.bs ++ rs.bs, ⟨r.shaped, rs.shaped⟩, by simp [rs.len], fun s' e =>
+    pure ⟨s2, e1.trans e2, ⟨r.p :: rs.ps, r.bs ++ rs.bs, by simp [rs.len], fun s' e =>
       ⟨scS s'.pairs r.bs, scS s'.pairs rs.bs, r.typed s' (e2.trans e), rs.typed s' e, by simp⟩⟩⟩
-  | [], [] => pure ⟨s, Unify.Ext.refl _, ⟨[], [], trivial, rfl, Holds.all _ fun _ => rfl⟩⟩
+  | [], [] => pure ⟨s, Unify.Ext.refl _, ⟨[], [], rfl, Holds.all _ fun _ => rfl⟩⟩
   | _, _ => fail pos "a tuple pattern has a pattern per item"
 termination_by _ ps => (sizeOf ps, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
 def inferFields (cx : Cx k) (pos : At) (args : List Surface.PatArg) (s : St) :
     (rest : List (Option {a // a ∈ args} × (Option String × ITy))) → IM s (PatsRes cx (rest.map (·.2.2)))
-  | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], [], trivial, rfl, Holds.all _ fun _ => rfl⟩⟩
+  | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], [], rfl, Holds.all _ fun _ => rfl⟩⟩
   | (slot, (_, ft)) :: rest => do
     let ⟨s1, e1, r⟩ ← (match slot with
       | some ⟨.pattern _ p, hp⟩ =>
         have := List.sizeOf_lt_of_mem hp
         inferPat cx ft s p
-      | some ⟨.shorthand p l, _⟩ => pure ⟨s, Unify.Ext.refl _, ⟨.mk p (.var l), [(l, ft)], trivial, Holds.all _ fun _ => rfl⟩⟩
-      | none => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos .discard, [], trivial, Holds.all _ fun _ => rfl⟩⟩ :
+      | some ⟨.shorthand p l, _⟩ => pure ⟨s, Unify.Ext.refl _, ⟨.mk p (.var l), [(l, ft)], Holds.all _ fun _ => rfl⟩⟩
+      | none => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos .discard, [], Holds.all _ fun _ => rfl⟩⟩ :
       IM s (PatRes cx ft))
     let ⟨s2, e2, rs⟩ ← inferFields cx pos args s1 rest
-    pure ⟨s2, e1.trans e2, ⟨r.p :: rs.ps, r.bs ++ rs.bs, ⟨r.shaped, rs.shaped⟩, by simp [rs.len], fun s' e =>
+    pure ⟨s2, e1.trans e2, ⟨r.p :: rs.ps, r.bs ++ rs.bs, by simp [rs.len], fun s' e =>
       ⟨scS s'.pairs r.bs, scS s'.pairs rs.bs, r.typed s' (e2.trans e), rs.typed s' e, by simp⟩⟩⟩
 termination_by rest => (sizeOf args, rest.length)
 decreasing_by

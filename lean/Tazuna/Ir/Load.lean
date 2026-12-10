@@ -26,11 +26,6 @@ inductive Body (k : Nat) where
   | fn (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) (body : Typed.Expr (Elab.Ref k) SurfaceTy)
   | const (ty : SurfaceTy) (value : Typed.Expr (Elab.Ref k) SurfaceTy)
 
-/-- Each pattern and record update of the body has an entry per field of its variant (`Typed.Expr.Shaped`). -/
-def Body.Shaped {k : Nat} (T : List TypeDecl) : Body k → Prop
-  | .fn _ _ b => b.Shaped T
-  | .const _ v => v.Shaped T
-
 /-- The body's typing as inference settled it, each global it names at the signature `sigAt` gives. -/
 def Body.Typed {k : Nat} (T : List TypeDecl) (sigAt : Fin k → Option Sig) : Body k → Prop
   | .fn params _ b => ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO T sigAt) sc b t
@@ -47,7 +42,6 @@ structure Global (T : List TypeDecl) (k : Nat) where
   sig : Sig
   body : Body k
   sigTy : body.SigTy sig.ty
-  shaped : body.Shaped T
   /-- The signatures inference read the globals before this one at. -/
   sigAt : Fin k → Option Sig
   typed : body.Typed T sigAt
@@ -1173,14 +1167,14 @@ def inferStep (fileOf : String → Option String) (T : List TypeDecl) (hT : Tabl
     | .fn params ret body =>
       let sig := fnSig params ret
       acc.push g (some sig) <| match Infer.function (cx sig.tvars) (params.map (·.2)) ret body with
-        | .ok b => .ok ⟨⟨g.name, g.pos, sig, .fn params ret b.body, rfl, b.shaped, sigOf acc.prior,
+        | .ok b => .ok ⟨⟨g.name, g.pos, sig, .fn params ret b.body, rfl, sigOf acc.prior,
             ⟨b.scope, b.ty, b.written, b.typed⟩⟩, rfl, rfl, rfl⟩
         | .error f => .error (fail f)
     | .const annotation value =>
       match Infer.constant (cx []) g.pos annotation value with
       | .ok (v, ty) =>
         let sig : Sig := ⟨[], none, ty, fun _ h => nomatch h⟩
-        acc.push g (some sig) (.ok ⟨⟨g.name, g.pos, sig, .const ty v.body, rfl, v.shaped, sigOf acc.prior,
+        acc.push g (some sig) (.ok ⟨⟨g.name, g.pos, sig, .const ty v.body, rfl, sigOf acc.prior,
           ⟨v.scope, v.ty, v.written, v.typed⟩⟩,
           rfl, rfl, rfl⟩)
       | .error f => acc.push g none (.error (fail f))

@@ -1,5 +1,5 @@
 import Tazuna.Ir.Table
-import Tazuna.Ir.TypedShape
+import Tazuna.Ir.Typed
 
 /-! The typing inference proves of the body it settles, in the settled types themselves: what each node's type is
 given its parts' types, its variables' types and what its references name. The elaborator reads it to build each node

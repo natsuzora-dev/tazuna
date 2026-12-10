@@ -171,4 +171,54 @@ def Clause.globalss {γ τ : Type} : List (Clause γ τ) → List (γ × At × L
   | .mk _ (some g) b :: cs => Expr.globals g ++ Expr.globals b ++ Clause.globalss cs
 end
 
+theorem Expr.length_mapOpts {γ τ σ : Type} (f : τ → σ) :
+    (es : List (Option (Expr γ τ))) → (Expr.mapOpts f es).length = es.length
+  | [] => rfl
+  | none :: es => by simp [Expr.mapOpts, Expr.length_mapOpts f es]
+  | some _ :: es => by simp [Expr.mapOpts, Expr.length_mapOpts f es]
+
+section
+variable {γ δ ε τ : Type} (f : γ → δ) (h : δ → ε)
+
+mutual
+theorem Expr.mapRefs_mapRefs : (e : Expr γ τ) → (e.mapRefs f).mapRefs h = e.mapRefs (h ∘ f)
+  | .mk _ node => by simp only [Expr.mapRefs]; rw [Node.mapRefs_mapRefs node]
+theorem Node.mapRefs_mapRefs : (n : Node γ τ) → (n.mapRefs f).mapRefs h = n.mapRefs (h ∘ f)
+  | .int _ | .str _ | .var _ | .global .. => rfl
+  | .ctor _ _ _ args => by simp only [Node.mapRefs]; rw [Expr.mapRefss_mapRefss args]
+  | .tuple args => by simp only [Node.mapRefs]; rw [Expr.mapRefss_mapRefss args]
+  | .list _ args => by simp only [Node.mapRefs]; rw [Expr.mapRefss_mapRefss args]
+  | .call g args => by simp only [Node.mapRefs]; rw [Expr.mapRefs_mapRefs g, Expr.mapRefss_mapRefss args]
+  | .field e _ => by simp only [Node.mapRefs]; rw [Expr.mapRefs_mapRefs e]
+  | .index e _ => by simp only [Node.mapRefs]; rw [Expr.mapRefs_mapRefs e]
+  | .un _ e => by simp only [Node.mapRefs]; rw [Expr.mapRefs_mapRefs e]
+  | .lam _ e => by simp only [Node.mapRefs]; rw [Expr.mapRefs_mapRefs e]
+  | .update _ _ r fs => by simp only [Node.mapRefs]; rw [Expr.mapRefs_mapRefs r, Expr.mapRefOpts_mapRefOpts fs]
+  | .block stmts => by simp only [Node.mapRefs]; rw [Stmt.mapRefss_mapRefss stmts]
+  | .case ss _ cs => by simp only [Node.mapRefs]; rw [Expr.mapRefss_mapRefss ss, Clause.mapRefss_mapRefss cs]
+  | .bin _ l r => by simp only [Node.mapRefs]; rw [Expr.mapRefs_mapRefs l, Expr.mapRefs_mapRefs r]
+theorem Expr.mapRefss_mapRefss : (es : List (Expr γ τ)) →
+    Expr.mapRefss h (Expr.mapRefss f es) = Expr.mapRefss (h ∘ f) es
+  | [] => rfl
+  | e :: es => by simp only [Expr.mapRefss]; rw [Expr.mapRefs_mapRefs e, Expr.mapRefss_mapRefss es]
+theorem Expr.mapRefOpts_mapRefOpts : (es : List (Option (Expr γ τ))) →
+    Expr.mapRefOpts h (Expr.mapRefOpts f es) = Expr.mapRefOpts (h ∘ f) es
+  | [] => rfl
+  | none :: es => by simp only [Expr.mapRefOpts]; rw [Expr.mapRefOpts_mapRefOpts es]
+  | some e :: es => by simp only [Expr.mapRefOpts]; rw [Expr.mapRefs_mapRefs e, Expr.mapRefOpts_mapRefOpts es]
+theorem Stmt.mapRefss_mapRefss : (ss : List (Stmt γ τ)) →
+    Stmt.mapRefss h (Stmt.mapRefss f ss) = Stmt.mapRefss (h ∘ f) ss
+  | [] => rfl
+  | .let_ _ _ v :: ss => by simp only [Stmt.mapRefss]; rw [Expr.mapRefs_mapRefs v, Stmt.mapRefss_mapRefss ss]
+  | .expr v :: ss => by simp only [Stmt.mapRefss]; rw [Expr.mapRefs_mapRefs v, Stmt.mapRefss_mapRefss ss]
+theorem Clause.mapRefss_mapRefss : (cs : List (Clause γ τ)) →
+    Clause.mapRefss h (Clause.mapRefss f cs) = Clause.mapRefss (h ∘ f) cs
+  | [] => rfl
+  | .mk _ none b :: cs => by simp only [Clause.mapRefss]; rw [Expr.mapRefs_mapRefs b, Clause.mapRefss_mapRefss cs]
+  | .mk _ (some g) b :: cs => by
+    simp only [Clause.mapRefss]; rw [Expr.mapRefs_mapRefs g, Expr.mapRefs_mapRefs b, Clause.mapRefss_mapRefss cs]
+end
+
+end
+
 end Tazuna.Ir.Typed
