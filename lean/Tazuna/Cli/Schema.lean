@@ -168,22 +168,21 @@ def causeTags : List String :=
 /-- The target kinds whose lines name the scope the verdict rests on: all but a run's. -/
 def targetScoped : List Kind := [.target .holds, .target .undecided, .target .unreachable, .target .notFound]
 
-def faultSlots : FaultKind → List Slot
+def faultSlots : Ir.Fault.Tag → List Slot
   | .invariant => [req .rules]
   | .ensures => [req .command, req .rules]
   | .cascadeLimit => []
   | .invalidEffect => [req .request, narrowed .cause [Inadmissible.Tag.rules.name],
     onTag .rules [.cause] [Inadmissible.Tag.rules.name]]
 
+/-- A fault, as tag (its kind) and the fields that kind names. -/
+def faultShape : Shape := .union (Ir.Fault.Tag.all.map fun k => (k.name, faultSlots k))
+
 def haltSlots : Halt.Tag → List Slot
   | .answered | .rejected => []
   | .invalid => [narrowed .cause inadmissibleTags, onTag .rules [.cause] [Inadmissible.Tag.rules.name]]
   | .refused => [narrowed .cause notEnabledTags]
-  | .fault => [req .fault, onTag .command [.fault] [FaultKind.ensures.name],
-    onTag .request [.fault] [FaultKind.invalidEffect.name],
-    ⟨.cause, .when [([.fault], [FaultKind.invalidEffect.name])], some [Inadmissible.Tag.rules.name]⟩,
-    ⟨.rules, .when [([.fault], [FaultKind.invariant.name, FaultKind.ensures.name]),
-      ([.cause], [Inadmissible.Tag.rules.name])], none⟩]
+  | .fault => [req .fault]
 
 def outcomeArms : List (String × List Slot) :=
   Outcome.Tag.all.flatMap fun
@@ -278,7 +277,7 @@ def askers : List String := [Cli.Stage.prove.ctorName, Cli.Stage.search.ctorName
 def openShape : Shape := .union [
   (Cli.OpenTag.notInductive.ctorName, [req .inputKind, req .step, req .state, req .input, req .outcome,
     ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
-      ([.outcome, .fault], [FaultKind.invariant.name])], none⟩, req .out,
+      ([.outcome, .fault, .tag], [Ir.Fault.Tag.invariant.name])], none⟩, req .out,
     opt .trigger "for a response, unless the only part the step breaks is opensLate",
     opt .breaks "for a response"]),
   (Cli.OpenTag.noAnswerAtStep.ctorName, [req .inputKind, req .step, narrowed .cause unknownTags,
@@ -384,8 +383,8 @@ def LineField.spec : LineField → FieldSpec
   | .state => ⟨"the state, as wire values", .wire⟩
   | .input => ⟨"the step's input value, as wire values", .wire⟩
   | .after => ⟨"the state the step reaches before its invariant check, which a step reaches exactly when it is accepted or breaks an invariant", .wire⟩
-  | .outcome => ⟨"how the step ended, as tag (accepted, answered, rejected, invalid, refused, fault) and fields: for invalid and refused, cause; for a fault, fault (its kind) and the fields of that kind's line; for explore and search, the last step of the trace", outcomeShape⟩
-  | .fault => ⟨"the fault's kind", .enum (FaultKind.all.map (·.name))⟩
+  | .outcome => ⟨"how the step ended, as tag (accepted, answered, rejected, invalid, refused, fault) and fields: for invalid and refused, cause; for a fault, fault; for explore and search, the last step of the trace", outcomeShape⟩
+  | .fault => ⟨"the fault, as tag (invariant, ensures, cascadeLimit, invalidEffect) and fields: for invariant, rules; for ensures, command and rules; for invalidEffect, request, cause and rules", faultShape⟩
   | .out => ⟨"the out lines of the step", .list .wire⟩
   | .breaks => ⟨"each part of the response the step breaks: opensLate (a trigger has no deadline within its time), movesLater (an open deadline goes or moves later without its answer) or passes (a clock line passes an open deadline)", .list (.enum (Ir.ResponseV.Part.Tag.all.map (·.name)))⟩
   | .trigger => ⟨"for a response, the waiting trigger whose deadline the step lets go, moves later or passes", .wire⟩

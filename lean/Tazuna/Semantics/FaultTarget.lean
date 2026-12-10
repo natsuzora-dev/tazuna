@@ -8,7 +8,7 @@ inductive FaultTarget where
   | ensures (command : String) (rule : String)
   | cascade
   /-- An own effect asking the service's command or query `name` for what it does not accept, or the service lacking
-  it: `Fault.invalidEffect`. -/
+  it: the fault `invalidEffect`. -/
   | effect (name : String)
 deriving DecidableEq, Repr, Hashable
 

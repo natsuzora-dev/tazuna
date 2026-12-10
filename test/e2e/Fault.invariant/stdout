@@ -1,1 +1,0 @@
-{"kind":"Fault.invariant","rules":[{"rule":"under 50"}],"scenario":"basic","scenarioStep":1,"service":"counter"}

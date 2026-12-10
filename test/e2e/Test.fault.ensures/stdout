@@ -1,0 +1,1 @@
+{"fault":{"command":"add","rules":[{"rule":"grows"}],"tag":"ensures"},"kind":"Test.fault","scenario":"basic","scenarioStep":1,"service":"counter"}

@@ -26,7 +26,7 @@ This page does not repeat it.
 ## Each line is about one thing
 
 `explain <kind>` gives in `unit` what a line of the kind is about, and the lines of one run about one thing carry the same fields that name it.
-A kind printed about two kinds of thing lists both, such as a fault from a `test` scenario and from a `verify` trace.
+A kind printed about two kinds of thing lists both, such as `Internal.invalidIr`, about a place in the spec or about the run.
 
 <!-- gen-dsl: line units -->
 | `unit` | A line is about | Kinds |
@@ -35,8 +35,8 @@ A kind printed about two kinds of thing lists both, such as a fault from a `test
 | `specPlace` | a place in the spec: a module's `file`, with `line` and `col` where the line has them | `Internal.invalidIr`, `Internal.convert`, `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.keepingBuiltinValue`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.shadowedImport`, `Restricted.mixedReference`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.annotationNeeded`, `Illegal.duplicateName`, `Illegal.caseName`, `Illegal.reservedName`, `Illegal.tagLabel`, `Illegal.scenarioName`, `Illegal.nameNotLiteral`, `Illegal.ownerType`, `Illegal.ownerDistinct`, `Illegal.duplicateDeclaration`, `Illegal.unknownSource`, `Illegal.unknownHandle`, `Illegal.unlistedInput`, `Illegal.inputType`, `Illegal.notData`, `Illegal.tableKey`, `Illegal.machineKey`, `Illegal.rejectionType`, `Illegal.initialInstances`, `Illegal.initialInvariant`, `Illegal.initialBounds`, `Illegal.minimum`, `Illegal.scopePerService`, `Illegal.notInService`, `Illegal.duplicateSetting`, `Illegal.boundField`, `Illegal.valuesMissing` |
 | `service` | one service, `service` | `Check.passed`, `Explore.coverage` |
 | `target` | one target of a service, `service` and `target` | `Target.holds`, `Target.violated`, `Target.undecided`, `Target.unreachable`, `Target.reached`, `Target.notFound` |
-| `scenario` | one scenario of a service, `service` and `scenario` | `Fault.invariant`, `Fault.ensures`, `Fault.cascadeLimit`, `Fault.invalidEffect`, `Test.passed`, `Test.changed`, `Test.written`, `Test.badStep` |
-| `traceFile` | one trace file, `trace` | `Fault.invariant`, `Fault.ensures`, `Fault.cascadeLimit`, `Fault.invalidEffect`, `Verify.passed`, `Verify.differs`, `Trace.invalid`, `Undecided.tryLimit` |
+| `scenario` | one scenario of a service, `service` and `scenario` | `Test.passed`, `Test.changed`, `Test.written`, `Test.badStep`, `Test.fault` |
+| `traceFile` | one trace file, `trace` | `Verify.passed`, `Verify.differs`, `Verify.fault`, `Trace.invalid`, `Undecided.tryLimit` |
 | `kind` | one kind of line, `explained` | `Explain.kind` |
 <!-- gen-dsl: end -->
 

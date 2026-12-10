@@ -277,29 +277,11 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       | .boundField => [req .file, req .line, req .col, req .model, req .service]
       | .valuesMissing => [req .file, req .line, req .col, req .model, req .service, req .inputKind, req .inputFields] }
 
-/-- A fault's line: its means and next, and the fault's own doc comment as its contract, by the fault. -/
-def FaultKind.info (k : FaultKind) : KindInfo :=
-  let decide (what : String) : String :=
-    s!"Decide whether the step's behavior or the {what} is wrong, and fix that one. Never weaken the {what} only to \
-      silence the line."
-  let (means, next, contract) : String × String × String := match k with
-    | .invariant => ("A step of a scenario or a trace broke an invariant, which `rules` names.", decide "invariant",
-      docOf% Ir.Fault.invariant)
-    | .ensures => ("A command's step broke one of its `ensures` rules, which `rules` names.", decide "rule",
-      docOf% Ir.Fault.ensures)
-    | .cascadeLimit => ("A step's cascade of effects ran past the service's `cascade` bound.",
-      "Stop the effects that keep starting each other, or raise `cascade` if the chain is meant to be that long.",
-      docOf% Ir.Fault.cascadeLimit)
-    | .invalidEffect => ("An own effect sent an input that its receiver's rules refuse, which `rules` names.",
-      decide "receiver's rule", docOf% Ir.Fault.invalidEffect)
-  { means, next, contract
-    units := [.scenario, .traceFile]
-    exit := .violation
-    basis := .definitional ("Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every \
-      rule the step broke; from verify, under a binding of the trace's names the lines before the step read")
-      [`Tazuna.Trace.replayAt_fault]
-    slots := [opt .service "from test", opt .scenario "from test", opt .scenarioStep "from test",
-      opt .trace "from verify", opt .line "from verify"] ++ faultSlots k }
+/-- What a fault line claims: the step ends in its fault, one of these. -/
+def faultContract : String :=
+  "The step ends in the fault `fault` gives. invariant: " ++ docOf% Ir.Fault.invariant ++ " ensures: " ++
+    docOf% Ir.Fault.ensures ++ " cascadeLimit: " ++ docOf% Ir.Fault.cascadeLimit ++ " invalidEffect: " ++
+    docOf% Ir.Fault.invalidEffect
 
 def TestKind.info : TestKind → KindInfo
   | .passed => {
@@ -329,6 +311,16 @@ def TestKind.info : TestKind → KindInfo
       basis := .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.Line.parse_print,
         `Tazuna.Trace.dec_parse_print_enc, `Tazuna.Cli.scenarioTrace_reads, `Tazuna.Trace.replayAt_iff]
       slots := [req .service, req .scenario, req .snapshot] }
+  | .fault => {
+      means := "A step of the scenario faulted, as `fault` says."
+      next := "Decide whether the step's behavior or the property `fault` names is wrong, and fix that one. Never \
+        weaken the property only to silence the line."
+      contract := faultContract
+      units := [.scenario]
+      exit := .violation
+      basis := .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every \
+        rule the step broke" []
+      slots := [req .service, req .scenario, req .scenarioStep, req .fault] }
   | .badStep =>
     let named : List String := [Trace.BadStep.Tag.unlisted.name, Trace.BadStep.Tag.otherType.name]
     { means := "A scenario step cannot run, as `cause` says."
@@ -479,9 +471,8 @@ def ownInfo : Kind → KindInfo
       exit := .ok
       basis := .theorems [`Tazuna.Ir.Checked.wireTys_wire]
       slots := [req .service] }
-  | fault k => k.info
   | test k => k.info
-  | verifyPassed => {
+  | verify .passed => {
       means := "Every out line of the trace equals the spec's."
       next := "Nothing."
       contract := "Every window of the trace equals the spec's out lines."
@@ -489,7 +480,7 @@ def ownInfo : Kind → KindInfo
       exit := .ok
       basis := .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .assumes] }
-  | verifyDiffers => {
+  | verify .differs => {
       means := "The implementation's trace differs from the spec at `line`, as `cause` says."
       next := "Decide whether the implementation or the spec is wrong, and fix that one."
       contract := "The trace is not consistent with the spec: a window differs from the spec's out lines, or an in \
@@ -499,6 +490,17 @@ def ownInfo : Kind → KindInfo
       basis := .theorems [`Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .line, narrowed .cause differsTags, onTag .expected [.cause] [windowTag],
         onTag .actual [.cause] [windowTag], req .assumes] }
+  | verify .fault => {
+      means := "A line of the trace faulted, as `fault` says."
+      next := "Decide whether the implementation, the step's behavior in the spec or the property `fault` names is \
+        wrong, and fix that one."
+      contract := faultContract ++ " Under a binding of the trace's names, the lines before it read as the spec's."
+      units := [.traceFile]
+      exit := .violation
+      basis := .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every \
+        rule the step broke, under a binding of the trace's names the lines before the step read"
+        [`Tazuna.Trace.replayAt_fault]
+      slots := [req .trace, req .line, req .fault] }
   | traceInvalid =>
     let lineKey := ([.missingKey, .keyType, .unknownTag, .extraKey] : List Trace.LineError.Tag).map (·.name)
     { means := "Line `line` of the trace cannot be read, as `cause` says."

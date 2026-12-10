@@ -1,1 +1,0 @@
-{"cause":"rules","kind":"Fault.invalidEffect","request":"add","rules":[{"rule":"positive"}],"scenario":"basic","scenarioStep":1,"service":"counter"}

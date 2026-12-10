@@ -114,16 +114,14 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.boundField` | `specPlace` | Write the function as `fn(r) { r.field }` for a table, bag or list field of the records. |
 | `Illegal.valuesMissing` | `specPlace` | List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field. |
 | `Check.passed` | `service` | Run `test` once the spec has scenarios. |
-| `Fault.invariant` | `scenario`, `traceFile` | Decide whether the step's behavior or the invariant is wrong, and fix that one. Never weaken the invariant only to silence the line. |
-| `Fault.ensures` | `scenario`, `traceFile` | Decide whether the step's behavior or the rule is wrong, and fix that one. Never weaken the rule only to silence the line. |
-| `Fault.cascadeLimit` | `scenario`, `traceFile` | Stop the effects that keep starting each other, or raise `cascade` if the chain is meant to be that long. |
-| `Fault.invalidEffect` | `scenario`, `traceFile` | Decide whether the step's behavior or the receiver's rule is wrong, and fix that one. Never weaken the receiver's rule only to silence the line. |
 | `Test.passed` | `scenario` | Nothing. |
 | `Test.changed` | `scenario` | Compare `expected` with `actual`. Run `test --update` only when every change is intended; else fix the spec. |
 | `Test.written` | `scenario` | Read the snapshot, and keep it only if it shows what you meant. |
 | `Test.badStep` | `scenario` | Fix step `scenarioStep` of the scenario as `cause` says. |
+| `Test.fault` | `scenario` | Decide whether the step's behavior or the property `fault` names is wrong, and fix that one. Never weaken the property only to silence the line. |
 | `Verify.passed` | `traceFile` | Nothing. |
 | `Verify.differs` | `traceFile` | Decide whether the implementation or the spec is wrong, and fix that one. |
+| `Verify.fault` | `traceFile` | Decide whether the implementation, the step's behavior in the spec or the property `fault` names is wrong, and fix that one. |
 | `Trace.invalid` | `traceFile` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
 | `Undecided.tryLimit` | `traceFile` | Raise the model's `tries`, or record a shorter trace. |
 | `Target.holds` | `target` | Nothing, if `assumes` lists what you expect; for `stepsWithinBounds`, raise the bounds in `scope` if they are too small. |

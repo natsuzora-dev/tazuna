@@ -3,15 +3,20 @@ import Tazuna.Enum
 import Tazuna.Ir.Restricted
 import Tazuna.Cli.LineField
 
-inductive Tazuna.FaultKind : Type
-  | invariant | ensures | cascadeLimit | invalidEffect
-deriving DecidableEq
-
 inductive Tazuna.TestKind : Type
   | passed
   | changed
   | written
   | badStep
+  /-- A step of the scenario faulted. -/
+  | fault
+deriving DecidableEq
+
+inductive Tazuna.VerifyKind : Type
+  | passed
+  | differs
+  /-- A line of the trace faulted. -/
+  | fault
 deriving DecidableEq
 
 /-- A target's verdict, which the target's one line names: the answer the stages gave to whether a run breaks the
@@ -48,11 +53,8 @@ inductive Tazuna.Kind : Type
   /-- The spec's structure breaks a rule. -/
   | illegal (k : Tazuna.Ir.Illegal)
   | checkPassed
-  /-- A scenario or a trace made the spec fault. -/
-  | fault (k : Tazuna.FaultKind)
   | test (k : Tazuna.TestKind)
-  | verifyPassed
-  | verifyDiffers
+  | verify (k : Tazuna.VerifyKind)
   | traceInvalid
   /-- verify ran out of the model's tries on a trace. -/
   | tryLimit
@@ -93,13 +95,7 @@ def Exit.meaning : Exit → String
   | .usage => "usage: the command did not run as asked, or it had nothing to judge. The spec is not judged."
   | .internal => "internal: tazuna has a bug. A spec that reaches it has found one: report it."
 
-enum_table FaultKind
-
-def Ir.Fault.kind : Ir.Fault → FaultKind
-  | .invariant _ => .invariant
-  | .ensures .. => .ensures
-  | .cascadeLimit => .cascadeLimit
-  | .invalidEffect .. => .invalidEffect
+ctor_tags Ir.Fault
 
 ctor_tags Ir.Inadmissible
 
@@ -110,6 +106,8 @@ ctor_tags Ir.Halt
 ctor_tags Ir.Outcome
 
 enum_table TestKind
+
+enum_table VerifyKind
 
 enum_table TargetKind
 
@@ -122,10 +120,8 @@ def name : Kind → String
   | restricted k => "Restricted." ++ k.name
   | illegal k => "Illegal." ++ k.name
   | checkPassed => "Check.passed"
-  | fault k => "Fault." ++ k.name
   | test k => "Test." ++ k.name
-  | verifyPassed => "Verify.passed"
-  | verifyDiffers => "Verify.differs"
+  | verify k => "Verify." ++ k.name
   | traceInvalid => "Trace.invalid"
   | tryLimit => "Undecided.tryLimit"
   | target k => "Target." ++ k.name
@@ -136,8 +132,8 @@ def name : Kind → String
   | budgetOver => "Budget.over"
 
 def all : List Kind :=
-  InternalKind.all.map internal ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ FaultKind.all.map fault ++ TestKind.all.map test ++
-    [verifyPassed, verifyDiffers, traceInvalid, tryLimit] ++ TargetKind.all.map target ++
+  InternalKind.all.map internal ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ TestKind.all.map test ++
+    VerifyKind.all.map verify ++ [traceInvalid, tryLimit] ++ TargetKind.all.map target ++
     [exploreCoverage, explainKind, engineVersion, budgetWithin, budgetOver]
 
 theorem mem_all (k : Kind) : k ∈ all := by
@@ -146,8 +142,8 @@ theorem mem_all (k : Kind) : k ∈ all := by
   | usage k => simp [all, UsageKind.mem_all]
   | restricted k => simp [all, Restricted.mem_all]
   | illegal k => simp [all, Ir.Illegal.mem_all]
-  | fault k => simp [all, FaultKind.mem_all]
   | test k => simp [all, TestKind.mem_all]
+  | verify k => simp [all, VerifyKind.mem_all]
   | target k => simp [all, TargetKind.mem_all]
   | _ => simp [all]
 

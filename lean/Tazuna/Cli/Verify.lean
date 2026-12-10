@@ -39,7 +39,7 @@ def verify (root dir : String) (model? : Option String) (checked : CheckedRoot) 
       | .differs n expected actual => emit (LineOf.differsWindow at_ n expected actual)
       | .refused n w => emit (LineOf.differsRefused at_ n w)
       | .invalid n w => emit (LineOf.unread at_ n w)
-      | .fault n f => emit (LineOf.fault (.traceLine at_ n) f)
+      | .fault n f => emit (LineOf.verifyFault at_ n f)
       | .tryLimit n => emit (LineOf.tryLimit at_ n name cm.model.tries)
 
 end Tazuna.Cli

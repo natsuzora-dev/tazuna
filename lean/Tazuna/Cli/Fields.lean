@@ -100,42 +100,6 @@ def assumes (as : List Assumed) : FieldEl n 2 k (.list assumedShape) :=
   let _ : ∀ {α β : Type} [Ord α] [Ord β], Ord (α × β) := lexOrd
   ((as.mergeSort fun a b => compare a.key b.key != .gt).eraseDups).map assumed
 
-/-- Where a fault was found: a scenario's step, or a trace's line. -/
-inductive FaultAt where
-  | step (service scenario : String) (step : Int)
-  | traceLine (file : String) (line : Int)
-
-def FaultAt.service : FaultAt → Option String
-  | .step s _ _ => some s
-  | .traceLine .. => none
-
-def FaultAt.scenarioName : FaultAt → Option String
-  | .step _ s _ => some s
-  | .traceLine .. => none
-
-def FaultAt.scenarioStep : FaultAt → Option Int
-  | .step _ _ k => some k
-  | .traceLine .. => none
-
-def FaultAt.file : FaultAt → Option String
-  | .traceLine f _ => some f
-  | .step .. => none
-
-def FaultAt.line : FaultAt → Option Int
-  | .traceLine _ l => some l
-  | .step .. => none
-
-def fault (a : FaultAt) : (f : Ir.Fault) → LineOf (.fault f.kind)
-  | .invariant bs => line% (.fault .invariant) { service := a.service, scenario := a.scenarioName,
-      scenarioStep := a.scenarioStep, trace := a.file, line := a.line, rules := invariantRules bs }
-  | .ensures c rs => line% (.fault .ensures) { service := a.service, scenario := a.scenarioName,
-      scenarioStep := a.scenarioStep, trace := a.file, line := a.line, command := c, rules := rulesOf rs }
-  | .cascadeLimit => line% (.fault .cascadeLimit) { service := a.service, scenario := a.scenarioName,
-      scenarioStep := a.scenarioStep, trace := a.file, line := a.line }
-  | .invalidEffect r rs => line% (.fault .invalidEffect) { service := a.service,
-      scenario := a.scenarioName, scenarioStep := a.scenarioStep, trace := a.file, line := a.line, request := r,
-      cause := ⟨Ir.Inadmissible.Tag.rules.name, by decide⟩, rules := rulesOf rs }
-
 def badStep (service scenario : String) (step : Int) : Trace.BadStep → LineOf (.test .badStep)
   | .unlisted what name => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
       cause := ⟨Trace.BadStep.Tag.unlisted.name, by decide⟩, what := ⟨what.ctorName, by cases what <;> decide⟩, handle := name }
@@ -176,23 +140,23 @@ def testChanged (service scenario snapshot : String) (line : Int) (expected actu
   line% (.test .changed) { service := service, scenario := scenario, snapshot := snapshot, line := line,
     expected := expected.toList, actual := actual.toList }
 
-def verifyPassed (file : String) : LineOf .verifyPassed :=
-  line% .verifyPassed { trace := file, assumes := assumes verifyAssumes }
+def verifyPassed (file : String) : LineOf (.verify .passed) :=
+  line% (.verify .passed) { trace := file, assumes := assumes verifyAssumes }
 
-def differsWindow (file : String) (line : Int) (expected actual : List Trace.Wire) : LineOf .verifyDiffers :=
-  line% .verifyDiffers { trace := file, line := line, cause := ⟨windowTag, by decide⟩,
+def differsWindow (file : String) (line : Int) (expected actual : List Trace.Wire) : LineOf (.verify .differs) :=
+  line% (.verify .differs) { trace := file, line := line, cause := ⟨windowTag, by decide⟩,
     expected := expected.map (·.print), actual := actual.map (·.print), assumes := assumes verifyAssumes }
 
-def differsRefused (file : String) (line : Int) : Ir.NotEnabled → LineOf .verifyDiffers
-    | .unmatched => line% .verifyDiffers { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.unmatched.name, by decide⟩,
+def differsRefused (file : String) (line : Int) : Ir.NotEnabled → LineOf (.verify .differs)
+    | .unmatched => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.unmatched.name, by decide⟩,
         assumes := assumes verifyAssumes }
-    | .answerBreaks => line% .verifyDiffers { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.answerBreaks.name, by decide⟩,
+    | .answerBreaks => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.answerBreaks.name, by decide⟩,
         assumes := assumes verifyAssumes }
-    | .clockBackwards => line% .verifyDiffers { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.clockBackwards.name, by decide⟩,
+    | .clockBackwards => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.clockBackwards.name, by decide⟩,
         assumes := assumes verifyAssumes }
-    | .timerNotDue => line% .verifyDiffers { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerNotDue.name, by decide⟩,
+    | .timerNotDue => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerNotDue.name, by decide⟩,
         assumes := assumes verifyAssumes }
-    | .timerLate => line% .verifyDiffers { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerLate.name, by decide⟩,
+    | .timerLate => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerLate.name, by decide⟩,
         assumes := assumes verifyAssumes }
 
 def tryLimit (file : String) (line : Int) (model : String) (tries : Int) : LineOf .tryLimit :=
@@ -268,8 +232,16 @@ def target (t : Target) (within : Int) : FieldEl n 3 k targetShape :=
   | .behavior (.event v) => obj% targetShape "event" { variant := v }
   | .behavior (.request x nm) => obj% targetShape "request" { external := x, name := nm }
 
+/-- A fault, by its kind. -/
+def fault : Ir.Fault → FieldEl n 3 k faultShape
+  | .invariant bs => obj% faultShape "invariant" { rules := invariantRules bs }
+  | .ensures c rs => obj% faultShape "ensures" { command := c, rules := rulesOf rs }
+  | .cascadeLimit => obj% faultShape "cascadeLimit" {}
+  | .invalidEffect r rs => obj% faultShape "invalidEffect"
+    { request := r, cause := ⟨Ir.Inadmissible.Tag.rules.name, by decide⟩, rules := rulesOf rs }
+
 /-- How a step ended. -/
-def outcome (o : Ir.Outcome) : FieldEl n 3 k outcomeShape :=
+def outcome (o : Ir.Outcome) : FieldEl n 4 k outcomeShape :=
   match o with
   | .accepted => obj% outcomeShape "accepted" {}
   | .halted (.answered _) => obj% outcomeShape "answered" {}
@@ -277,13 +249,13 @@ def outcome (o : Ir.Outcome) : FieldEl n 3 k outcomeShape :=
   | .halted (.invalid .callers) => obj% outcomeShape "invalid" { cause := ⟨"callers", by decide⟩ }
   | .halted (.invalid (.rules rs)) => obj% outcomeShape "invalid" { cause := ⟨"rules", by decide⟩, rules := rulesOf rs }
   | .halted (.refused w) => obj% outcomeShape "refused" { cause := ⟨w.tag.name, by cases w <;> decide⟩ }
-  | .halted (.fault (.invariant bs)) =>
-    obj% outcomeShape "fault" { fault := ⟨"invariant", by decide⟩, rules := invariantRules bs }
-  | .halted (.fault (.ensures c rs)) =>
-    obj% outcomeShape "fault" { fault := ⟨"ensures", by decide⟩, command := c, rules := rulesOf rs }
-  | .halted (.fault .cascadeLimit) => obj% outcomeShape "fault" { fault := ⟨"cascadeLimit", by decide⟩ }
-  | .halted (.fault (.invalidEffect r rs)) => obj% outcomeShape "fault"
-    { fault := ⟨"invalidEffect", by decide⟩, request := r, cause := ⟨"rules", by decide⟩, rules := rulesOf rs }
+  | .halted (.fault f) => obj% outcomeShape "fault" { fault := fault f }
+
+def testFault (service scenario : String) (step : Int) (f : Ir.Fault) : LineOf (.test .fault) :=
+  line% (.test .fault) { service := service, scenario := scenario, scenarioStep := step, fault := fault f }
+
+def verifyFault (file : String) (line : Int) (f : Ir.Fault) : LineOf (.verify .fault) :=
+  line% (.verify .fault) { trace := file, line := line, fault := fault f }
 
 /-- The written bounds a verdict speaks of. -/
 def bounds {r : Ir.Ty} (b : Ir.BoundsV r) : FieldEl n 3 k (LineField.spec .bounds).shape :=
@@ -293,9 +265,9 @@ def bounds {r : Ir.Ty} (b : Ir.BoundsV r) : FieldEl n 3 k (LineField.spec .bound
     | col => obj% (LineField.spec .except).shape { field := some col.reads.toList, atMost := (c.atMostNat : Int) } }
 
 theorem outcome_after (k : Kind) (o : Ir.Outcome) (rest : Before) :
-    Slot.mode k ((LineField.outcome, some ((Universe.upTo (n + 3)).render k none outcomeShape (outcome o))) :: rest)
+    Slot.mode k ((LineField.outcome, some ((Universe.upTo (n + 4)).render k none outcomeShape (outcome o))) :: rest)
       ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
-        ([.outcome, .fault], [FaultKind.invariant.name])], none⟩ =
+        ([.outcome, .fault, .tag], [Ir.Fault.Tag.invariant.name])], none⟩ =
       bif o.settles then .present else .absent := by
   cases o with
   | accepted => rfl
@@ -451,7 +423,7 @@ def Undecided.whole (by_ : Asker) : Undecided → Open
   | .unknown c => .noAnswer by_ c
   | .unreadModel g => .unread by_ none g
 
-def openEntry (limit : Int) (o : Open) : FieldEl n 4 k openShape :=
+def openEntry (limit : Int) (o : Open) : FieldEl n 5 k openShape :=
   match o with
   | .notInductive kind st c trigger breaks =>
     match ho : c.outcome.settles with

@@ -62,7 +62,7 @@ end Scenario
 def testScenario (c : CheckedRoot) (v : ServiceV) [Runnable v] (hv : v ∈ c.checked.spec.services)
     (sc : ScenarioV v.records v.event v.caller) (update : Bool) : CliM Unit := do
   match scenarioTrace (c.checked.checked v hv) sc.steps with
-  | .error (.fault k f) => emit (LineOf.fault (.step v.name sc.name k) f)
+  | .error (.fault k f) => emit (LineOf.testFault v.name sc.name k f)
   | .error (.badStep k w) => emit (LineOf.badStep v.name sc.name k w)
   | .ok tr =>
     let lines := tr.wires.map Wire.print
