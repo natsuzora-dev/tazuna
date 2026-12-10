@@ -120,14 +120,16 @@ abbrev gapsAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b :
   gaps (Layout.ofService v b) c.P v (senvAt c hv b) (stateCoded_ofService c.program.defs (c.checked v hv)) b.stepsNat
 
 /-- The line check prints for an encoding of the service `v` with no terms: the construct the spec subset leaves out,
-named in `message`, or the rule of the model's bounds (at `bounds`, the scope's) or of the spec's structure that the
-spec breaks. -/
+named in `message`, at the service's place, since the encoder meets it while unfolding a kept function at a call,
+where no place is at hand; or the rule of the model's bounds (at `bounds`, the scope's) or of the spec's structure
+that the spec breaks. -/
 def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV) (model : String) (bounds : SpecPlace) (message : String) :
     Unencodable → AnyLine
-  | .function _ => ⟨_, LineOf.restricted .functionChoice rfl none none message⟩
-  | .equality _ => ⟨_, LineOf.restricted .incomparable rfl none none message⟩
+  | .function _ => ⟨_, LineOf.restricted .functionChoice rfl (some v.place.file) (some ⟨v.place.line, v.place.col⟩) message⟩
+  | .equality _ => ⟨_, LineOf.restricted .incomparable rfl (some v.place.file) (some ⟨v.place.line, v.place.col⟩) message⟩
   | .dynamicName => findingLine (.nameNotLiteral v.place .handle)
-  | .builtin _ | .effectClosure | .unsortable _ => ⟨_, LineOf.restricted .structureValue rfl none none message⟩
+  | .builtin _ | .effectClosure | .unsortable _ =>
+    ⟨_, LineOf.restricted .structureValue rfl (some v.place.file) (some ⟨v.place.line, v.place.col⟩) message⟩
   | .slots _ => ⟨_, LineOf.initialBounds bounds model v.name⟩
   | .tableKey _ => findingLine (.tableKey v.place .computed v.name)
 
