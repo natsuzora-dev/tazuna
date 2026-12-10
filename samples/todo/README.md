@@ -47,7 +47,7 @@ The response then reads `Target.undecided`, and its `open` gives the two clock l
 The run prints one `Target` line per target, with the `scope` and `assumes` its verdict rests on. A response's target carries the time it was checked against, `within`, in milliseconds:
 
 ```json
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":60000,"machine":"reminder","tag":"timerLate"},{"checkedBy":"unchecked","tag":"stepsWithinBounds","why":"pastBounds"}],"kind":"Target.holds","only":"todo/violated/response an+added+task+is+reminded+or+done+in+time","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":["tasks"]}]},"model":"model"},"service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response","within":3660000}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":60000,"machine":"reminder","tag":"timerLate"},{"checkedBy":"unchecked","tag":"stepsWithinBounds","why":"pastBounds"}],"id":"todo/properties/response an+added+task+is+reminded+or+done+in+time","kind":"Target.holds","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":["tasks"]}]},"model":"model"},"service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response","within":3660000}}
 ```
 
 ## Test the scenario
@@ -88,7 +88,7 @@ So `explore`'s `looked` entries speak only of the runs it tried.
 `explore` writes one trace for each class of output it reaches to `inputs/todo/`:
 
 ```json
-{"by":"explore","kind":"Target.reached","only":"todo/add accepted","service":"todo","steps":1,"target":{"command":"add","tag":"accepted"},"trace":"inputs/todo/add accepted.jsonl"}
+{"by":"explore","id":"todo/add accepted","kind":"Target.reached","service":"todo","steps":1,"target":{"command":"add","tag":"accepted"},"trace":"inputs/todo/add accepted.jsonl"}
 ```
 
 It also writes, for each pair of input kinds it reaches, a run that takes the second right after the first, to `inputs/todo/pairs/`, such as `command complete then clock firing reminder.jsonl`, and lists the pair under the coverage line's `pairsReached`.

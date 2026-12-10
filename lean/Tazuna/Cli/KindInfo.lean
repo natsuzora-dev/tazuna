@@ -368,7 +368,7 @@ def TargetKind.info : TargetKind → KindInfo
       basis := .theorems [`Tazuna.Cli.Answered.proves_fault, `Tazuna.Cli.Answered.proves_response,
         `Tazuna.Cli.Answered.within_fault, `Tazuna.Cli.Answered.within_response, `Tazuna.Smt.inputKinds_covered,
         `Tazuna.Cli.Flow.result_proof, `Tazuna.Cli.Result.line_kind]
-      slots := [req .service, req .target, req .only, req .scope, req .assumes] }
+      slots := [req .service, req .target, req .id, req .scope, req .assumes] }
   | .violated => {
       means := "A run from the initial state breaks the property, and the stage `by` names wrote it to `trace`."
       next := addScenario
@@ -384,7 +384,7 @@ def TargetKind.info : TargetKind → KindInfo
       basis := .theorems [`Tazuna.Cli.BfsRun.broken_trace, `Tazuna.Cli.BfsRun.violated_trace, `Tazuna.Cli.break_trace,
         `Tazuna.Cli.traceFile_inj, `Tazuna.Trace.replayAt_of_faultReads, `Tazuna.Cli.Flow.result_met,
         `Tazuna.Cli.Result.line_kind]
-      slots := [req .service, req .target, req .only, req .«by», req .trace, req .steps,
+      slots := [req .service, req .target, req .id, req .«by», req .trace, req .steps,
         onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))] }
   | .undecided => {
       means := "No stage settled the target, as `open` says."
@@ -406,7 +406,7 @@ def TargetKind.info : TargetKind → KindInfo
         `Tazuna.Cli.BfsRun.notBroken_sound, `Tazuna.Cli.BfsRun.respNotViolated_sound,
         `Tazuna.Cli.NoModel.break_sound, `Tazuna.Cli.BfsRun.unreached_sound, `Tazuna.Cli.NoModel.reach_sound,
         `Tazuna.Cli.Target.route_open, `Tazuna.Cli.Result.line_kind]
-      slots := [req .service, req .target, req .only, req .scope, req .«open», req .looked] }
+      slots := [req .service, req .target, req .id, req .scope, req .«open», req .looked] }
   | .unreachable => {
       means := "No run that faults nowhere shows the output kind, within the model's bounds, at any length."
       next := "Nothing, if the branch is meant never to run; else fix the behavior that should show it."
@@ -419,7 +419,7 @@ def TargetKind.info : TargetKind → KindInfo
       exit := .ok
       basis := .theorems [`Tazuna.Cli.Answered.dead_sound, `Tazuna.Cli.Answered.dead_within,
         `Tazuna.Cli.Flow.result_proof, `Tazuna.Cli.Result.line_kind]
-      slots := [req .service, req .target, req .only, req .scope, req .assumes] }
+      slots := [req .service, req .target, req .id, req .scope, req .assumes] }
   | .reached => {
       means := "The stage `by` names found a run that shows the output kind, and wrote it to `trace`."
       next := "Nothing; `trace` is a test input for an implementation."
@@ -429,7 +429,7 @@ def TargetKind.info : TargetKind → KindInfo
       exit := .ok
       basis := .theorems [`Tazuna.Cli.BfsRun.reached_trace, `Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.traceFile_inj, `Tazuna.Cli.Flow.result_met,
         `Tazuna.Cli.Result.line_kind]
-      slots := [req .service, req .target, req .only, req .«by», req .trace, req .steps] }
+      slots := [req .service, req .target, req .id, req .«by», req .trace, req .steps] }
   | .notFound => {
       means := "No stage found a run that shows the output kind, in the ranges `looked` gives."
       next := "Nothing, if no run is meant to show it; else fix the behavior, or widen what `looked` names."
@@ -444,7 +444,7 @@ def TargetKind.info : TargetKind → KindInfo
       exit := .ok
       basis := .theorems [`Tazuna.Cli.BfsRun.unreached_sound, `Tazuna.Cli.NoModel.reach_sound, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover,
         `Tazuna.Cli.Target.route_open, `Tazuna.Cli.Result.line_kind]
-      slots := [req .service, req .target, req .only, req .scope, req .looked] }
+      slots := [req .service, req .target, req .id, req .scope, req .looked] }
 
 def readingSpec : List Name := [`Tazuna.Ir.Surface.readProgram_print, `Tazuna.Ir.Surface.readProgram_unique]
 

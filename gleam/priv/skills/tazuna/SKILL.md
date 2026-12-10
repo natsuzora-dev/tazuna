@@ -44,7 +44,7 @@ Run the next command only when the one before it exits 0 or 2.
 6. `gleam run -m tazuna -- verify <root> <traces-dir>` once an implementation has replayed the inputs and written its own traces.
 
 `explore` and `search` run the stages before them, so run only the last one you need.
-`--only <prefix>` reruns some targets while you fix one: a line's `only` is the prefix that keeps it. Run once without it before you stop.
+`--only <prefix>` reruns some targets while you fix one: a line's `id` is the prefix that keeps it. Run once without it before you stop.
 [Three stages answer one question per target](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md#three-stages-answer-one-question-per-target) says which stage ends which target.
 
 ## Act on each line

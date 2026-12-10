@@ -162,7 +162,7 @@ gleam run -m tazuna -- prove my_spec
 The run ends with one line per target, here the invariant:
 
 ```json
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.holds","only":"counter/violated/invariant the+count+is+never+negative","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"rule":"the count is never negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"id":"counter/properties/invariant the+count+is+never+negative","kind":"Target.holds","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"rule":"the count is never negative","tag":"invariant"}}
 ```
 
 `Target.holds` says that no run of the counter within the model's bounds breaks the invariant, on the assumption its `assumes` lists: ids the service makes are used only after a line has shown them.

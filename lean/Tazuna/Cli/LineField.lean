@@ -9,7 +9,7 @@ open Trace (Wire)
 fields share a key, and `LineField.spec` gives each one meaning and one shape. -/
 inductive LineField where
   | message | file | line | col | service | scenario | scenarioStep | stage | «by» | step | trace | snapshot
-  | target | only | tag | rule | machine | command | query | request | external | requester | name | variant | source | response | within
+  | target | id | tag | rule | machine | command | query | request | external | requester | name | variant | source | response | within
   | payload | digest | firstInput | secondInput
   | cause | format | reads | rules | key | jsonType | held | string | fresh | time | now | what | part | handle | count
   | assumes | checkedBy | lateBy | why | «open» | looked

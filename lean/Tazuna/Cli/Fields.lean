@@ -306,13 +306,13 @@ theorem outcome_after (k : Kind) (o : Ir.Outcome) (rest : Before) :
     | invalid w => cases w <;> rfl
     | _ => rfl
 
-/-- A target line's head: its service, its target, and the key `--only` keeps it by. -/
+/-- A target line's head: its service, its target, and its id, which `--only` keeps it by. -/
 structure Aim where
   service : String
   target : Target
   /-- The response's time limit, for a response target; no other target reads it. -/
   within : Int
-  only : String
+  id : String
 
 /-- Explore's caps, which its lines' scope names. -/
 structure ExploreCaps where
@@ -477,22 +477,22 @@ def Finder.name : Finder → {t // t ∈ [Cli.Stage.explore.ctorName, Cli.Stage.
   | .search => ⟨"search", by decide⟩
 
 def holds {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (as : List Assumed) : LineOf (.target .holds) :=
-  line% (.target .holds) { service := a.service, target := target a.target a.within, only := a.only,
+  line% (.target .holds) { service := a.service, target := target a.target a.within, id := a.id,
     scope := targetScope model b .holds, assumes := assumes as }
 
 def unreachable {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (as : List Assumed) :
     LineOf (.target .unreachable) :=
-  line% (.target .unreachable) { service := a.service, target := target a.target a.within, only := a.only,
+  line% (.target .unreachable) { service := a.service, target := target a.target a.within, id := a.id,
     scope := targetScope model b .unreachable, assumes := assumes as }
 
 def notFound {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (ls : List Looked) :
     LineOf (.target .notFound) :=
-  line% (.target .notFound) { service := a.service, target := target a.target a.within, only := a.only,
+  line% (.target .notFound) { service := a.service, target := target a.target a.within, id := a.id,
     scope := targetScope model b .notFound, looked := ls.map looked }
 
 def undecided {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (limit : Int) (os : List Open)
     (ls : List Looked) : LineOf (.target .undecided) :=
-  line% (.target .undecided) { service := a.service, target := target a.target a.within, only := a.only,
+  line% (.target .undecided) { service := a.service, target := target a.target a.within, id := a.id,
     scope := targetScope model b .undecided, «open» := os.map (openEntry limit), looked := ls.map looked }
 
 /-- The line of a run a stage found of the target: for a property, which it breaks, with the fault its last step
@@ -500,13 +500,13 @@ ends in for a target a fault breaks; for an output kind, which it reaches. -/
 def found (a : Aim) (by_ : Finder) (trace : String) (steps : Nat) (fault : a.target.MetFault) :
     (k : TargetKind) × LineOf (.target k) :=
   match a, fault with
-  | ⟨service, .behavior g, within, only⟩, () => ⟨.reached, line% (.target .reached) { service := service,
-      target := target (.behavior g) within, only := only, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
-  | ⟨service, .fault g, within, only⟩, f => ⟨.violated, line% (.target .violated) by cases g <;> rfl
-      { service := service, target := target (.fault g) within, only := only, «by» := by_.name, trace := trace,
+  | ⟨service, .behavior g, within, id⟩, () => ⟨.reached, line% (.target .reached) { service := service,
+      target := target (.behavior g) within, id := id, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
+  | ⟨service, .fault g, within, id⟩, f => ⟨.violated, line% (.target .violated) by cases g <;> rfl
+      { service := service, target := target (.fault g) within, id := id, «by» := by_.name, trace := trace,
         steps := (steps : Int), outcome := outcome (.halted (.fault f)) }⟩
-  | ⟨service, .response n, within, only⟩, () => ⟨.violated, line% (.target .violated) { service := service,
-      target := target (.response n) within, only := only, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
+  | ⟨service, .response n, within, id⟩, () => ⟨.violated, line% (.target .violated) { service := service,
+      target := target (.response n) within, id := id, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
 
 end Tazuna.LineOf
 

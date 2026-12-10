@@ -44,7 +44,7 @@ Before 1.0, a minor version may break the DSL.
 - Each target a stage judged gets one line, after every stage, whose kind is its verdict: `Target.holds`, `Target.violated` or `Target.undecided` for a property, `Target.unreachable`, `Target.reached` or `Target.notFound` for an output kind. Its fields say what the verdict rests on: `scope` and `assumes`, the run's `trace`, in `open` why nothing settled it, and in `looked` where `explore` and `search` found no run.
 - A proof that holds only while every step stays within the bounds lists `stepsWithinBounds` in `assumes`, and its line exits 0.
 - A line whose verdict rests on the model names it and prints the scope as written: `bounds` with its `atMost` and `except`, and `Explore.coverage` also `explore`'s caps.
-- Each line that names a target prints `only`, the `--only` prefix that keeps it.
+- Each line that names a target prints `id`, `<service>/<target>`: the path of the target's test input file without `.jsonl`, and the `--only` prefix that keeps the line.
 - `NotEnabled.answerBreaks` refuses an answer that breaks its external query's `ensures`, and names no rule.
 - Each entry of `assumes` is an object with its `tag`, the fields it is about, and `checkedBy`: `verify`, `semantics`, `recorder` or `unchecked`.
 

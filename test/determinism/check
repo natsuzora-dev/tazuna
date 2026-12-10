@@ -113,7 +113,7 @@ grep -q '"stepsAtMost":[0-9]*,"tag":"search"' "$work/notViolated-one/out.jsonl" 
 (cd "$work/reached-one" && launch verify m written/counter >verify.jsonl) ||
   { cat "$work/reached-one/verify.jsonl"; fail "verify did not pass the traces search wrote"; }
 
-# --only: a run prints some of the full run's lines, each the same in every field, wherever a key cuts: at each key a
+# --only: a run prints some of the full run's lines, each the same in every field, wherever a key cuts: at each id a
 # line of the full run prints, the run with --only <key> prints only lines of the full run but Budget lines, which count
 # its own work. Each such run reuses the full run's directory, cache included.
 nobudget() { grep -v '"kind":"Budget' "$work/$1/out.jsonl" >"$work/$1/$2" || true; }
@@ -121,7 +121,7 @@ keeps() {
   dir=$1
   shift
   nobudget "$dir" full
-  sed -n 's/.*"only":"\([^"]*\)".*/\1/p' "$work/$dir/full" | sort -u >"$work/$dir/keys"
+  sed -n '/"kind":"Target\./{s/"id":"/@@/;s/^[^@]*@@\([^"]*\)".*/\1/p;}' "$work/$dir/full" | sort -u >"$work/$dir/keys"
   [ -s "$work/$dir/keys" ] || fail "$dir printed no key"
   while IFS= read -r key; do
     rerun "$dir" "$@" --only "$key"
@@ -157,7 +157,7 @@ for v in edited listed typed types-module; do
   [ "$(scripts plain)" = "$(scripts "$v")" ] || fail "an edit that changes no meaning ($v) changed a script"
 done
 for v in rejecting helper; do
-  sed -n 's/.*"kind":"\(Target\.[A-Za-z]*\)".*"only":"\([^"]*\)".*/\1 \2/p' "$work/$v/out.jsonl" >"$work/$v/targets"
+  sed -n '/"kind":"Target\./{s/"id":"/@@/;s/^[^@]*@@\([^"]*\)".*"kind":"\(Target\.[A-Za-z]*\)".*/\2 \1/p;}' "$work/$v/out.jsonl" >"$work/$v/targets"
 done
 cmp -s "$work/rejecting/targets" "$work/helper/targets" || fail "moving a decide into a helper changed a target or verdict"
 

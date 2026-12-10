@@ -106,13 +106,13 @@ structure Aimed (v : ServiceV) where
   target : Target
   objects : target.Objects v
 
-/-- The head of a line on the target, keyed `only`: a response's carries the response's time limit. -/
-def Aimed.aim {v : ServiceV} (a : Aimed v) (only : String) : LineOf.Aim :=
+/-- The head of a line on the target with the id `id`: a response's carries the response's time limit. -/
+def Aimed.aim {v : ServiceV} (a : Aimed v) (id : String) : LineOf.Aim :=
   match a with
-  | ⟨.response n, ⟨j, _⟩⟩ => ⟨v.name, .response n, v.responses[j].within, only⟩
-  | ⟨t, _⟩ => ⟨v.name, t, 0, only⟩
+  | ⟨.response n, ⟨j, _⟩⟩ => ⟨v.name, .response n, v.responses[j].within, id⟩
+  | ⟨t, _⟩ => ⟨v.name, t, 0, id⟩
 
-theorem Aimed.aim_target {v : ServiceV} (a : Aimed v) (only : String) : (a.aim only).target = a.target := by
+theorem Aimed.aim_target {v : ServiceV} (a : Aimed v) (id : String) : (a.aim id).target = a.target := by
   rcases a with ⟨_ | _ | _ | _, _⟩ <;> rfl
 
 def Aimed.ofResponse {v : ServiceV} (j : Fin v.responses.length) : Aimed v := ⟨.response v.responses[j].name, ⟨j, rfl⟩⟩

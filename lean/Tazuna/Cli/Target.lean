@@ -408,11 +408,11 @@ theorem breakWords_inj {t t' : TestInput} (ht : t.breakable = true) (ht' : t'.br
 
 def TestInput.traceWords : TestInput → List Char × List (List Char)
   | .behavior g => ([], g.words)
-  | .fault g => ("violated/".toList, breakWords (.fault g))
-  | .response n => ("violated/".toList, breakWords (.response n))
+  | .fault g => ("properties/".toList, breakWords (.fault g))
+  | .response n => ("properties/".toList, breakWords (.response n))
   | .pair a b => ("pairs/".toList, pairWords a b)
 
-/-- A target's words under the directory its kind of target shares (violated/, pairs/ or none). -/
+/-- A target's words under the directory its kind of target shares (properties/, pairs/ or none). -/
 def TestInput.keyChars (t : TestInput) : List Char := t.traceWords.1 ++ joinWords t.traceWords.2
 
 /-- A target's key: the service and the target's words, the name of its test input file without `.jsonl`. `--only`
@@ -478,16 +478,16 @@ theorem traceFile_inj {s s' : String} {t t' : TestInput} (h : traceFile s t = tr
     have hs := slashless hw
     have hs' := slashless hw'
     have hd : ∀ {u : TestInput} {d ws}, u.traceWords = (d, ws) →
-        d = [] ∨ d = "violated/".toList ∨ d = "pairs/".toList := by
+        d = [] ∨ d = "properties/".toList ∨ d = "pairs/".toList := by
       intro u d ws hu
       rcases u with g | n | g | ⟨a, b⟩ <;> simp only [TestInput.traceWords, Prod.mk.injEq]
         at hu <;> obtain ⟨rfl, rfl⟩ := hu <;> simp
     have key : ∀ {d1 d2 : List Char} {j1 j2 : List Char},
-        (d1 = [] ∨ d1 = "violated/".toList ∨ d1 = "pairs/".toList) →
-        (d2 = [] ∨ d2 = "violated/".toList ∨ d2 = "pairs/".toList) →
+        (d1 = [] ∨ d1 = "properties/".toList ∨ d1 = "pairs/".toList) →
+        (d2 = [] ∨ d2 = "properties/".toList ∨ d2 = "pairs/".toList) →
         '/' ∉ j1 → '/' ∉ j2 → d1 ++ j1 = d2 ++ j2 → d1 = d2 ∧ j1 = j2 := by
       intro d1 d2 j1 j2 hd1 hd2 hj1 hj2 he
-      have v : '/' ∈ "violated/".toList := by decide
+      have v : '/' ∈ "properties/".toList := by decide
       have pp : '/' ∈ "pairs/".toList := by decide
       rcases hd1 with rfl | rfl | rfl <;> rcases hd2 with rfl | rfl | rfl <;> (try simp only [List.nil_append] at he)
       · exact ⟨rfl, he⟩
@@ -516,9 +516,9 @@ theorem traceFile_inj {s s' : String} {t t' : TestInput} (h : traceFile s t = tr
   "payments/pairs/event orders.order OrderCancelled then answer payment+gateway.charge Ok.jsonl"
 #guard traceFile "s" (.pair (.command "then" none) (.clock (some "then"))) ==
   "s/pairs/command %74hen then clock firing %74hen.jsonl"
-#guard traceFile "counter" (.fault (.invariant none "under 50")) == "counter/violated/invariant under+50.jsonl"
-#guard traceFile "s" (.fault (.ensures "a b" "c")) == "s/violated/ensures a+b c.jsonl"
-#guard traceFile "s" (.response "late") == "s/violated/response late.jsonl"
+#guard traceFile "counter" (.fault (.invariant none "under 50")) == "counter/properties/invariant under+50.jsonl"
+#guard traceFile "s" (.fault (.ensures "a b" "c")) == "s/properties/ensures a+b c.jsonl"
+#guard traceFile "s" (.response "late") == "s/properties/response late.jsonl"
 
 #guard traceFile "counter" (.behavior (.accepted "add")) == "counter/add accepted.jsonl"
 #guard traceFile "s" (.behavior (.invalid "q" "(not in callers)")) == "s/q invalid %28not+in+callers%29.jsonl"

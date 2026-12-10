@@ -1,1 +1,1 @@
-prove m --only "counter/violated/cascade bound/answer mail.send Ok"
+prove m --only "counter/properties/cascade bound/answer mail.send Ok"
