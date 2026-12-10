@@ -262,7 +262,7 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     · rintro ⟨p1, px⟩
       have hc1 := e1.2 p1
       exact ⟨hc1, (hrest hc1).2 px⟩
-  · simp only [r, Step.runCommand, Step.refused, Step.execCommand, bind, Except.bind]
+  · simp only [r, Step.runCommand, Step.rulesBroken, Step.execCommand, bind, Except.bind]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2))) (andT cd
         (.ite (.and dc.ok (.not (allT (dc.ensures.map (·.2))))) tt (andT c5 (andT c6 c7)))) tt)) := by
       simpa only [Holds, AdmitOut.gate, Term.denote, hok, Val.toBool, ite_true, Term.denotes_eq_map] using hc
@@ -421,7 +421,7 @@ theorem ownQuery_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs
       have hc1 := e1.2 p1
       exact ⟨hc1, (hrules hc1).2 px⟩
   · have hqc := hqc'
-    simp only [r, Step.runQuery, Step.refused]
+    simp only [r, Step.runQuery, Step.rulesBroken]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2))) (andT c2 (andT c3 (andT c4 c5))) tt)) := by
       simpa only [Holds, AdmitOut.gate, Term.denote, hok, Val.toBool, ite_true, Term.denotes_eq_map] using hc
     rw [holds_andT] at hc'

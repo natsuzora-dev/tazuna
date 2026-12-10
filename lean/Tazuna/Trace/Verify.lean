@@ -20,31 +20,31 @@ inductive Unread where
 
 inductive NoInput where
   | unread (why : Unread)
-  | refused (why : NotEnabled)
+  | notEnabled (why : NotEnabled)
 
 inductive Verdict where
   | passed
   | differs (line : Nat) (expected actual : List Wire)
-  | refused (line : Nat) (why : NotEnabled)
+  | notEnabled (line : Nat) (why : NotEnabled)
   | invalid (line : Nat) (why : Unread)
   | fault (line : Nat) (f : Fault)
   | tryLimit (line : Nat)
 
 def Verdict.line : Verdict → Nat
   | .passed => 0
-  | .differs n .. | .refused n _ | .invalid n _ | .fault n _ | .tryLimit n => n
+  | .differs n .. | .notEnabled n _ | .invalid n _ | .fault n _ | .tryLimit n => n
 
 /-- Whether `x` ends the search for a binding: a pass, the try limit, or a fault at `stop`, the last line, which no
 binding reads past. -/
 def Verdict.settled (stop : Option Nat) : Verdict → Bool
   | .passed | .tryLimit _ => true
   | .fault n _ => stop == some n
-  | .differs .. | .refused .. | .invalid .. => false
+  | .differs .. | .notEnabled .. | .invalid .. => false
 
 /-- The verdict at the further line, and at the same line a fault over another failure: the spec breaking there. -/
 def Verdict.further (x x' : Verdict) : Verdict :=
   match x, x' with
-  | .fault .., .fault .. | _, .differs .. | _, .refused .. | _, .invalid .. | _, .passed | _, .tryLimit _ =>
+  | .fault .., .fault .. | _, .differs .. | _, .notEnabled .. | _, .invalid .. | _, .passed | _, .tryLimit _ =>
     if x.line < x'.line then x' else x
   | _, .fault .. => if x.line ≤ x'.line then x' else x
 
@@ -111,9 +111,9 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
     | none, none => .error (.unread <| .unlisted .request name)
   | .answer t to res => do
     if t != s.now then throw (.unread (.time t s.now))
-    let some id := b.wires.keyOf to | throw (.refused .unmatched)
+    let some id := b.wires.keyOf to | throw (.notEnabled .unmatched)
     match s.pending.find? (·.id == id) with
-    | none => .error (.refused .unmatched)
+    | none => .error (.notEnabled .unmatched)
     | some p =>
       match decAnswer b p.request.output p.request.rejection res with
       | some x => .ok (.answer id ⟨_, x⟩, none)
@@ -136,13 +136,13 @@ def afterWindow (more : List (Nat × Line)) : List (Nat × Line) := more.dropWhi
 
 def stepIn [Runnable v] (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Result v × List (Expect v)) :=
   match readIn v s b l with
-  | .error (.refused w) => .error (.refused n w)
+  | .error (.notEnabled w) => .error (.notEnabled n w)
   | .error (.unread m) => .error (.invalid n m)
   | .ok (input, answerTo) =>
     let r := step v s input
     match r.outcome with
     | .halted (.fault f) => .error (.fault n f)
-    | .halted (.refused w) => .error (.refused n w)
+    | .halted (.notEnabled w) => .error (.notEnabled n w)
     | _ => .ok (r, expects v input answerTo r)
 
 def Expect.keys (now : Int) (e : Expect v) : List Key := (e.tree v now).toList.flatMap Tree.leaves

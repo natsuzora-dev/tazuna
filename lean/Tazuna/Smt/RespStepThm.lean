@@ -410,7 +410,7 @@ theorem clockFits_of [Runnable v] {s : State v} {x : Input v} (hst : stepFits L.
       refine Classical.byContradiction fun hlt => ?_
       have hcr : Step.clockRefusal s time = some .clockBackwards := by
         unfold Step.clockRefusal; simp [show time < s.now by omega]
-      rw [Step.step_clockRefused hcr] at hacc
+      rw [Step.step_clockNotEnabled hcr] at hacc
       cases hacc
     exact (hst hle).1.1
   | _ => trivial
@@ -700,7 +700,7 @@ theorem state_keeps_fixed [Runnable v] (chk : Checked P v) (senv : ServiceEnv L 
     (hfix : s.front x = s) (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk s) (hW : Within L (shapes v) s) (hxb : L.written.input x = true)
     (hx : (inputVals L chk.callerData x).isSome ∨
-      step v s x = ⟨s, .halted (.refused .unmatched), [], []⟩)
+      step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩)
     (hfit : StepFits L P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       inp.OfKind s x → BoundLine L P v senv coded False inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L resp s x tr) ∨
@@ -848,7 +848,7 @@ theorem state_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (s
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk s) (hW : Within L (shapes v) s) (hxb : L.written.input x = true)
     (hx : (inputVals L chk.callerData x).isSome ∨
-      step v s x = ⟨s, .halted (.refused .unmatched), [], []⟩)
+      step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩)
     (hfit : StepFits L P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       inp.OfKind (s.front x) x → BoundLine L P v senv coded False inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L resp s x tr) ∨
@@ -859,14 +859,14 @@ theorem state_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (s
   obtain ⟨hr, hm, -⟩ := Step.front_fields s x
   refine keeps_front.1 (state_keeps_fixed chk senv hl (Step.front_front s x) (Step.front_inv hinv x)
     (Step.front_supp hsupp x) (by rw [Step.front_invariants]; exact hheld) (Step.KeysOk.congr hkeys hm hr)
-    (within_front hW x) hxb (hx.imp_right fun h => Step.step_refused (by
+    (within_front hW x) hxb (hx.imp_right fun h => Step.step_notEnabled (by
       rw [(Step.step_front s x).1, h])) (hfit.imp_left stepFits_front.2)
     (hrf.imp_left fun h tr htr => respFits_front.2 (h tr htr)))
 
 def RespScope [Runnable v] (L : Layout) (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (s : State v) (x : Input v) : Prop :=
   Within L (shapes v) s ∧ L.written.input x = true ∧
-    ((inputVals L hc x).isSome ∨ step v s x = ⟨s, .halted (.refused .unmatched), [], []⟩) ∧
+    ((inputVals L hc x).isSome ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩) ∧
     (StepFits L P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT
     (stateWidth v), BoundLine L P v senv coded False inp) ∧
     ((∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L resp s x tr) ∨

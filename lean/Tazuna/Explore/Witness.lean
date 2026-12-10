@@ -249,7 +249,7 @@ theorem move_next_taken [Runnable v] {n n' : Node v} {x : Input v} (hn : (move w
     · cases hn; rfl
     · cases hn
 
-/-- A step to a node explore did not hold before takes place: a refused step stays at its node. -/
+/-- A step to a node explore did not hold before takes place: a notEnabled step stays at its node. -/
 theorem move_next_taken_or [Runnable v] {n n' : Node v} {x : Input v} (hn : (move w n x).next = some n') :
     (step v n.state x).outcome.taken = true ∨ n' = n := by
   unfold move moveOf at hn

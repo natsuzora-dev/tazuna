@@ -501,7 +501,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
       inp.OfKind s x ∧ CoveredWith L P v senv etys ws inp s x) ∨
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩) := by
   obtain ⟨⟨pv, hpv, hsome⟩, -⟩ := hs
   obtain ⟨vals, hvals⟩ := Option.isSome_iff_exists.1 hsome
   have hlen : vals.length = stateWidth v := by
@@ -680,7 +680,7 @@ theorem covered [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shape
     (∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), Covered L P v senv inp s x) ∨
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩) := by
   rcases covered_with chk senv hkeys hs x hx [] [] trivial trivial (by simp) with ⟨inp, hmem, -, -, hcov⟩ | h
   · exact .inl ⟨inp, hmem, hcov⟩
   · exact .inr h
@@ -706,14 +706,14 @@ theorem stepFits_front [Runnable v] {s : State v} {x : Input v} : StepFits L P v
 theorem alt_front [Runnable v] {s : State v} {x : Input v} (hfr : s.front x ≠ s)
     (h : (∀ f, (step v (s.front x) x).outcome ≠ .halted (.fault f)) ∧ Step.begins (s.front x) x = none ∧
       (step v (s.front x) x).state = s.front x ∧
-      ((∃ i c y, x = .query i c y) ∨ ∃ w, step v (s.front x) x = ⟨s.front x, .halted (.refused w), [], []⟩)) :
+      ((∃ i c y, x = .query i c y) ∨ ∃ w, step v (s.front x) x = ⟨s.front x, .halted (.notEnabled w), [], []⟩)) :
     (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧ (step v s x).state = s ∧
-      ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩) := by
+      ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩) := by
   obtain ⟨h1, h2, -, h4⟩ := h
   have ho := (Step.step_front s x).1
   rcases h4 with ⟨i, c, y, rfl⟩ | ⟨w, hw⟩
   · exact absurd rfl hfr
-  · have hr := Step.step_refused (ho.symm.trans (congrArg Result.outcome hw))
+  · have hr := Step.step_notEnabled (ho.symm.trans (congrArg Result.outcome hw))
     exact ⟨fun f => ho ▸ h1 f, Step.begins_front.symm.trans h2, by rw [hr], .inr ⟨w, hr⟩⟩
 
 theorem covered_front_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v))
@@ -724,7 +724,7 @@ theorem covered_front_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L
       CoveredWith L P v senv etys ws inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩)) ∨
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩)) ∨
       ∃ i c y, x = .command i c y ∧ hasOutside (v.commands.get i).callers = false := by
   have own {inp : SymInput L v (shapes v) senv.nT} {s' : State v} (hk : inp.OfKind s' x) (hr : inp.routed = false) :
       ∃ i c y, x = .command i c y ∧ hasOutside (v.commands.get i).callers = false := by
@@ -752,7 +752,7 @@ theorem covered_front [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v 
       Covered L P v senv inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩)) ∨
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩)) ∨
       ∃ i c y, x = .command i c y ∧ hasOutside (v.commands.get i).callers = false := by
   exact covered_front_with chk senv hkeys hs x hx [] [] trivial trivial (by simp)
 
@@ -783,7 +783,7 @@ theorem reached_kind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ M, ReachedAt L P v senv inp M (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.refused w), [], []⟩)) ∨
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step v s x = ⟨s, .halted (.notEnabled w), [], []⟩)) ∨
       ∃ i c y, x = .command i c y ∧ hasOutside (v.commands.get i).callers = false := by
   refine (covered_front chk senv hkeys hs x hx).imp_left fun ⟨inp, hmem, _, hc, M, hM, hsel, hS, hxd, hcase, _⟩ => ?_
   simp only [List.append_nil] at hM hsel

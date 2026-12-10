@@ -108,7 +108,7 @@ def badStep (service scenario : String) (step : Int) : Trace.BadStep → LineOf 
   | .pendingMatches name count => line% (.test .badStep) { service := service, scenario := scenario,
       scenarioStep := step, cause := ⟨Trace.BadStep.Tag.pendingMatches.name, by decide⟩, handle := name,
       count := (count : Int) }
-  | .refused w => match w with
+  | .notEnabled w => match w with
     | .unmatched => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
         cause := ⟨Ir.NotEnabled.Tag.unmatched.name, by decide⟩ }
     | .answerBreaks => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
@@ -147,7 +147,7 @@ def differsWindow (file : String) (line : Int) (expected actual : List Trace.Wir
   line% (.verify .differs) { trace := file, line := line, cause := ⟨windowTag, by decide⟩,
     expected := expected.map (·.print), actual := actual.map (·.print), assumes := assumes verifyAssumes }
 
-def differsRefused (file : String) (line : Int) : Ir.NotEnabled → LineOf (.verify .differs)
+def differsNotEnabled (file : String) (line : Int) : Ir.NotEnabled → LineOf (.verify .differs)
     | .unmatched => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.unmatched.name, by decide⟩,
         assumes := assumes verifyAssumes }
     | .answerBreaks => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.answerBreaks.name, by decide⟩,
@@ -248,7 +248,7 @@ def outcome (o : Ir.Outcome) : FieldEl n 4 k outcomeShape :=
   | .halted (.rejected _) => obj% outcomeShape "rejected" {}
   | .halted (.invalid .callers) => obj% outcomeShape "invalid" { cause := ⟨"callers", by decide⟩ }
   | .halted (.invalid (.rules rs)) => obj% outcomeShape "invalid" { cause := ⟨"rules", by decide⟩, rules := rulesOf rs }
-  | .halted (.refused w) => obj% outcomeShape "refused" { cause := ⟨w.tag.name, by cases w <;> decide⟩ }
+  | .halted (.notEnabled w) => obj% outcomeShape "notEnabled" { cause := ⟨w.tag.name, by cases w <;> decide⟩ }
   | .halted (.fault f) => obj% outcomeShape "fault" { fault := fault f }
 
 def testFault (service scenario : String) (step : Int) (f : Ir.Fault) : LineOf (.test .fault) :=

@@ -83,7 +83,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 eff) 0
     let (o, c) ← encodeOwnQuery L v shs senv x hx qc site σ apply ks records now n q ot (.sel senv.dE (nR + j) 0 eff) xs
-    pure ⟨⟨.query x.name o, ⟨o.refused, o.answered, .add fresh (.int 1)⟩⟩,
+    pure ⟨⟨.query x.name o, ⟨o.inadmissible, o.answered, .add fresh (.int 1)⟩⟩,
       c⟩
 
 def ownLive (live : Option (List SiteId)) (key : OwnKey) : Bool := live.all fun l => l.contains key.answer.site

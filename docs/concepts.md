@@ -17,11 +17,11 @@ It takes four kinds of input, one per step:
 - an event of a source it subscribes to,
 - a clock line, which moves time and may fire one timer.
 
-Each step gives one outcome: accepted, answered, rejected, invalid, refused, or fault.
-Invalid and refused both leave the state as it was, and they differ in who is wrong.
+Each step gives one outcome: accepted, answered, rejected, invalid, notEnabled, or fault.
+Invalid and notEnabled both leave the state as it was, and they differ in who is wrong.
 An invalid request is one the service answers on the wire: `callers` does not list its origin, or its input breaks an `accepts` rule.
-A refused input is one the state does not enable, such as an answer to no pending request or a clock line that moves time back.
-No correct outside sends a refused input, so `verify` reads one in a log as a difference from the spec.
+A notEnabled input is one the state does not enable, such as an answer to no pending request or a clock line that moves time back.
+No correct outside sends a notEnabled input, so `verify` reads one in a log as a difference from the spec.
 A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade` allows, or an own effect that its target does not accept.
 
 Inside a step, the cascade runs to completion.

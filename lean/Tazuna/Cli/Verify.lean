@@ -37,7 +37,7 @@ def verify (root dir : String) (model? : Option String) (checked : CheckedRoot) 
       match replayAt v cm.model.tries.toNat lines with
       | .passed => emit (LineOf.verifyPassed at_)
       | .differs n expected actual => emit (LineOf.differsWindow at_ n expected actual)
-      | .refused n w => emit (LineOf.differsRefused at_ n w)
+      | .notEnabled n w => emit (LineOf.differsNotEnabled at_ n w)
       | .invalid n w => emit (LineOf.unread at_ n w)
       | .fault n f => emit (LineOf.verifyFault at_ n f)
       | .tryLimit n => emit (LineOf.verifyUndecided at_ n name cm.model.tries)

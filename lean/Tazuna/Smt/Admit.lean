@@ -413,7 +413,7 @@ abbrev AdmitOut.admitted (a : AdmitOut) : Term .bool := andT a.callerOk (allT (a
 abbrev AdmitOut.admittedAnd (a : AdmitOut) (rest : Term .bool) : Term .bool :=
   andT a.callerOk (andT (allT (a.rules.map (·.2))) rest)
 
-abbrev AdmitOut.refused (a : AdmitOut) : Term .bool := .or (.not a.callerOk) (.not (allT (a.rules.map (·.2))))
+abbrev AdmitOut.inadmissible (a : AdmitOut) : Term .bool := .or (.not a.callerOk) (.not (allT (a.rules.map (·.2))))
 
 abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term .bool) : Term .bool :=
   .ite a.callerOk (andT c (.ite (allT (a.rules.map (·.2))) rest tt)) tt

@@ -115,7 +115,7 @@ def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → Stri
     | .halted (.answered ⟨t, x⟩) => (enc (some ∘ idName) t x).map fun w => .answered now to (.answered w)
     | .halted (.rejected ⟨t, x⟩) => (enc (some ∘ idName) t x).map fun w => .answered now to (.rejected w)
     | .halted (.invalid w) => some (.answered now to w.answer)
-    | .halted (.refused _) | .halted (.fault _) => none
+    | .halted (.notEnabled _) | .halted (.fault _) => none
   | .applied ev => (enc (some ∘ idName) v.event ev).map (.applied now)
   | .sent id x n ⟨t, i⟩ => (enc (some ∘ idName) t i).map (.sent now (wireName id) x n)
 
@@ -134,7 +134,7 @@ def outcomeTag : Outcome → String
   | .halted (.answered _) => "answered"
   | .halted (.rejected _) => "rejected"
   | .halted (.invalid _) => "invalid"
-  | .halted (.refused _) => "refused"
+  | .halted (.notEnabled _) => "notEnabled"
   | .halted (.fault _) => "fault"
 
 def answerTag : Answer → String
@@ -158,7 +158,7 @@ def Expect.body : Expect v → Option (List (Tree Key))
   | .answered _ .accepted => some []
   | .answered _ (.halted (.answered ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => (valTree t x).map ([·])
   | .answered _ (.halted (.invalid w)) => some (Inadmissible.trees w)
-  | .answered _ (.halted (.refused _)) | .answered _ (.halted (.fault _)) => none
+  | .answered _ (.halted (.notEnabled _)) | .answered _ (.halted (.fault _)) => none
   | .applied ev => (valTree v.event ev).map ([·])
   | .sent id _ _ ⟨t, i⟩ => (valTree t i).map fun tr => [.leaf (.wire id), tr]
 

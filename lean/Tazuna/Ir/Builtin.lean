@@ -407,7 +407,7 @@ def sig : Prim → PrimSig :=
       ret := .dsl .effect [a] }
   | .requestQuery =>
     { name := "request_query",
-      doc := "An effect: the request to an external's query, and the events its answer becomes. It waits for its answer as `request_command`'s does. An answer that breaks the query's `ensures` is refused, and the request stays pending.",
+      doc := "An effect: the request to an external's query, and the events its answer becomes. It waits for its answer as `request_command`'s does. An answer that breaks the query's `ensures` is notEnabled (answerBreaks), and the request stays pending.",
       tvars := ["event", "input", "output", "owner"], dataArgs := true,
       params := [l "query" (.dsl .externalQuery [param 3, b, param 2]), l "input" b,
         l "on_answer" (kept (.fn [param 2] (.list a)))],

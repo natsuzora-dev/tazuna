@@ -132,7 +132,7 @@ inductive Halt where
   | answered (output : WireVal)
   | rejected (rejection : WireVal)
   | invalid (why : Inadmissible)
-  | refused (why : NotEnabled)
+  | notEnabled (why : NotEnabled)
   | fault (f : Fault)
 
 def Inadmissible.summary : Inadmissible → String
@@ -143,11 +143,11 @@ def Halt.summary : Halt → String
   | .answered _ => "answered"
   | .rejected _ => "rejected"
   | .invalid w => s!"invalid {w.summary}"
-  | .refused .unmatched => "refused unmatched"
-  | .refused .answerBreaks => "refused answerBreaks"
-  | .refused .clockBackwards => "refused clockBackwards"
-  | .refused .timerNotDue => "refused timerNotDue"
-  | .refused .timerLate => "refused timerLate"
+  | .notEnabled .unmatched => "notEnabled unmatched"
+  | .notEnabled .answerBreaks => "notEnabled answerBreaks"
+  | .notEnabled .clockBackwards => "notEnabled clockBackwards"
+  | .notEnabled .timerNotDue => "notEnabled timerNotDue"
+  | .notEnabled .timerLate => "notEnabled timerLate"
   | .fault (.invariant bs) => s!"fault invariant {bs.map InvariantRule.text}"
   | .fault (.ensures c ns) => s!"fault ensures {c} {ns}"
   | .fault .cascadeLimit => "fault cascadeLimit"
@@ -472,7 +472,7 @@ def admit {i : Ty} (callers : List (Ty.origin v.caller).den0) (accepts : List (R
   else some .callers
 
 /-- The rules of `accepts` the input breaks, if any: what an own effect is judged by. -/
-def refused {i : Ty} (accepts : List (RuleV i)) (input : i.den0) : Option (List String) :=
+def rulesBroken {i : Ty} (accepts : List (RuleV i)) (input : i.den0) : Option (List String) :=
   match broken (rulesAt accepts input) with
   | [] => none
   | r :: rs => some (r :: rs)
@@ -488,7 +488,7 @@ inductive Ran (v : ServiceV) (j : Ty) where
   | rejected (a : Acc v) (rejection : j.den0)
   | accepted (a : Acc v)
 
-/-- Runs a command on an input its admission passed: from outside `admit`, from the service itself `refused`. -/
+/-- Runs a command on an input its admission passed: from outside `admit`, from the service itself `rulesBroken`. -/
 def execCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
     (input : x.input.den0) :
     Except Fault (Ran v x.rejection) :=
@@ -511,7 +511,7 @@ def execQuery (s : State v) (x : QueryV v.records v.caller) (caller : (Ty.origin
 /-- Runs the service's own command: `OwnOk` says it takes `Own`, so its rules alone judge the input. -/
 def runCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Except Fault (Acc v) :=
-  match refused x.accepts input with
+  match rulesBroken x.accepts input with
   | some rs => .error (.invalidEffect x.name rs)
   | none => do
     match ← execCommand a x own input with
@@ -521,7 +521,7 @@ def runCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller
 /-- Runs the service's own query, judged by its rules alone as `runCommand` is. -/
 def runQuery [Runnable v] (a : Acc v) (x : QueryV v.records v.caller) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) : Except Fault (Acc v) :=
-  match refused x.accepts input with
+  match rulesBroken x.accepts input with
   | some rs => .error (.invalidEffect x.name rs)
   | none => .ok (applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } }
       (onAnswer.fn (x.resolve.fn (queryContext a.state a.state.records own input, ()), ())))
@@ -591,21 +591,21 @@ def begin [Runnable v] (s : State v) : Input v → Begun v
     | .ok o => .done (.answered ⟨q.output, o⟩)
   | .answer to ⟨t, value⟩ =>
     match s.pending.find? (·.id == to) with
-    | none => .done (.refused .unmatched)
+    | none => .done (.notEnabled .unmatched)
     | some p => match Ty.same t (answerTy p.request.output p.request.rejection) with
-      | none => .done (.refused .unmatched)
+      | none => .done (.notEnabled .unmatched)
       | some ⟨h⟩ =>
         if p.request.holds (h ▸ value) then
           let s' := s.filterPending (·.id != to)
           .cascade (applyEvents { state := s' } (p.request.onAnswer.fn (h ▸ value, ())))
-        else .done (.refused .answerBreaks)
+        else .done (.notEnabled .answerBreaks)
   | .event i value => .cascade (applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())])
   | .clock time t =>
     match clockRefusal s time with
-    | some why => .done (.refused why)
+    | some why => .done (.notEnabled why)
     | none =>
     match hf : fire { s with now := time } t with
-    | none => .done (.refused .timerNotDue)
+    | none => .done (.notEnabled .timerNotDue)
     | some (s', effs) => .cascade (start { state := s' } effs (Runnable.fire _ _ _ hf))
 
 def Begun.finish [Runnable v] (s0 : State v) : Begun v → Result v
@@ -654,15 +654,15 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done 
         ∃ o, h = .answered ⟨(v.queries.get i).output, o⟩ ∧
           execQuery s (v.queries.get i) (outside caller) input = .ok o
     | .answer to ⟨t, value⟩ =>
-        (h = .refused .unmatched ∧ ∀ p, s.pending.find? (·.id == to) = some p →
+        (h = .notEnabled .unmatched ∧ ∀ p, s.pending.find? (·.id == to) = some p →
           Ty.same t (answerTy p.request.output p.request.rejection) = none) ∨
         ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
           s.pending.find? (·.id == to) = some p ∧ p.request.holds (e ▸ value) = false ∧
-          h = .refused .answerBreaks
+          h = .notEnabled .answerBreaks
     | .event .. => False
     | .clock time t =>
-        (∃ why, clockRefusal s time = some why ∧ h = .refused why) ∨
-        (clockRefusal s time = none ∧ fire { s with now := time } t = none ∧ h = .refused .timerNotDue) := by
+        (∃ why, clockRefusal s time = some why ∧ h = .notEnabled why) ∨
+        (clockRefusal s time = none ∧ fire { s with now := time } t = none ∧ h = .notEnabled .timerNotDue) := by
   cases x with
   | command i caller input =>
     simp only [begin] at hb
@@ -771,18 +771,18 @@ theorem query_done (s : State v) (i : Fin v.queries.length) (caller : v.caller.d
 
 theorem step_unmatched {s : State v} {to : Nat} {t : Ty} {value : t.den0}
     (h : ∀ p, s.pending.find? (·.id == to) = some p → Ty.same t (answerTy p.request.output p.request.rejection) = none) :
-    step v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
+    step v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
   cases hf : s.pending.find? (·.id == to) with
   | none => simp only [step, begin, hf, Begun.finish_done, haltState]
   | some p => simp only [step, begin, hf, h p hf, Begun.finish_done, haltState]
 
-theorem step_clockRefused {s : State v} {time : Int} {t : Option (TimerRef v)} {why : NotEnabled}
-    (h : clockRefusal s time = some why) : step v s (.clock time t) = ⟨s, .halted (.refused why), [], []⟩ := by
+theorem step_clockNotEnabled {s : State v} {time : Int} {t : Option (TimerRef v)} {why : NotEnabled}
+    (h : clockRefusal s time = some why) : step v s (.clock time t) = ⟨s, .halted (.notEnabled why), [], []⟩ := by
   simp only [step, begin, h, Begun.finish_done, haltState]
 
 theorem step_timerNotDue {s : State v} {time : Int} {t : Option (TimerRef v)} (h : clockRefusal s time = none)
     (hf : fire { s with now := time } t = none) :
-    step v s (.clock time t) = ⟨s, .halted (.refused .timerNotDue), [], []⟩ := by
+    step v s (.clock time t) = ⟨s, .halted (.notEnabled .timerNotDue), [], []⟩ := by
   simp only [step, begin, h, haltState]
   split
   · rfl

@@ -543,7 +543,7 @@ theorem sentLine_reads {ns : Bind} (hg : ns.Good) {t : Int} {o o' : OutLine} (ho
 
 def outcomeIds : Outcome → List IdV
   | .halted (.answered ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => idsOf t x
-  | .accepted | .halted (.invalid _) | .halted (.refused _) | .halted (.fault _) => []
+  | .accepted | .halted (.invalid _) | .halted (.notEnabled _) | .halted (.fault _) => []
 
 theorem answerLine_reads {ns : Bind} (hg : ns.Good) {t : Int} {to : String} {o o' : Outcome}
     (ho : Outcome.Same o o') {hwr : o.Writes} {ns1 : Bind} {l : Line}
@@ -941,7 +941,7 @@ theorem enc_eq {ns ns1 : Bind} {t : Ty} {he : t.encodes = true} {x : t.den0} {c 
 theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State v} (hg : w.names.Good)
     (hsame : StateSame w.state s) (hinv : PendingInv P w.state) (hpend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires)
     (x : Input v) (hk : ∀ a b, IdV.fresh a b ∈ x.ids → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids)
-    (hm : (step v w.state x).outcome ≠ .halted (.refused .unmatched)) {inLine : Line} {ns : Bind} {req : Nat}
+    (hm : (step v w.state x).outcome ≠ .halted (.notEnabled .unmatched)) {inLine : Line} {ns : Bind} {req : Nat}
     {answerTo : Option String} (hw : w.inLine chk hinv x hm = ⟨inLine, ns, req, answerTo⟩) :
     ∃ x', ns = w.names.bind (x.ids) ∧ inLine.isIn = true ∧
       readIn v s w.names inLine = .ok (x', answerTo) ∧ Input.Same x x' ∧
@@ -1120,7 +1120,7 @@ theorem input_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {w : Ru
       Sim P w' r'.state (seen ++ (step v w.state x).writtenIds x) := by
   have hk : ∀ a b, IdV.fresh a b ∈ x.ids → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids := fun a b hi =>
     hsim.seen a b (by simpa [IdV.Known] using hknown _ hi)
-  have hm : (step v w.state x).outcome ≠ .halted (.refused .unmatched) := fun h => by rw [h] at hnf; cases hnf
+  have hm : (step v w.state x).outcome ≠ .halted (.notEnabled .unmatched) := fun h => by rw [h] at hnf; cases hnf
   have hw' : ({ w with names := (w.inLine chk hsim.inv x hm).names, requests := (w.inLine chk hsim.inv x hm).requests } :
       Run v).finish' v x (w.inLine chk hsim.inv x hm).line (w.inLine chk hsim.inv x hm).answerTo
       (step_writes chk hsim.inv x _ fun _ => hnf) = w' := hw
@@ -1432,7 +1432,7 @@ theorem run_faults [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {f : Fau
     have hk : ∀ a b, IdV.fresh a b ∈ x.ids → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids := fun a b hi =>
       hsim.seen a b (by simpa [IdV.Known] using hknown _ hi)
     have hf' : (step v w.state x).outcome = .halted (.fault f) := hf
-    have hm : (step v w.state x).outcome ≠ .halted (.refused .unmatched) := by rw [hf']; nofun
+    have hm : (step v w.state x).outcome ≠ .halted (.notEnabled .unmatched) := by rw [hf']; nofun
     show ∃ L, w.lines = w.lines ++ L ∧ (∀ l ∈ (L ++ [(w.inLine chk hsim.inv x hm).line]).head?, l.isIn = true) ∧
       ∀ m, FaultReads v f s w.names (numberFrom m (L ++ [(w.inLine chk hsim.inv x hm).line]))
     generalize hil : w.inLine chk hsim.inv x hm = i

@@ -410,7 +410,7 @@ pub fn request_command(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// An effect: the request to an external's query, and the events its answer becomes. It waits for its answer as `request_command`'s does. An answer that breaks the query's `ensures` is refused, and the request stays pending.
+/// An effect: the request to an external's query, and the events its answer becomes. It waits for its answer as `request_command`'s does. An answer that breaks the query's `ensures` is notEnabled (answerBreaks), and the request stays pending.
 pub fn request_query(
   query _query: ExternalQuery(owner, input, output),
   input _input: input,

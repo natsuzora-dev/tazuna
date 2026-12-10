@@ -389,7 +389,7 @@ theorem step_command_admitted [Runnable v] (s : State v) (i : Fin v.commands.len
     exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, had]) (h .callers)
   · rfl
 
-/-- A command no outside caller may send is, as an input, refused for its caller whatever the state: nothing but the
+/-- A command no outside caller may send is, as an input, Invalid for its caller whatever the state: nothing but the
 fresh counter every command input advances changes, and nothing is emitted or sent. -/
 theorem step_command_own [Runnable v] (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
     (input : (v.commands.get i).input.den0) (h : hasOutside (v.commands.get i).callers = false) :
@@ -489,7 +489,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
             obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
             obtain ⟨hany, rfl⟩ := admit_rules had
             exact inCmd _ (List.mem_append_right _ (invalidRule_covered hany (hr.1 i input n hn)))
-        | answered _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
+        | answered _ | notEnabled _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | query i caller input =>
       have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [BehaviorTarget.answered (v.queries.get i).name]
           else []) ++ invalidTargets rules (v.queries.get i).name v.caller (v.queries.get i).callers →
@@ -521,7 +521,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
             obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
             obtain ⟨hany, rfl⟩ := admit_rules had
             exact inQ _ (List.mem_append_right _ (invalidRule_covered hany (hr.2 i input n hn)))
-        | rejected _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
+        | rejected _ | notEnabled _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | answer _ _ | event _ _ | clock _ _ => simp [answerClasses] at hc
   · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, variantOf_mem _ ev, rfl⟩))
   · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait s x o ho

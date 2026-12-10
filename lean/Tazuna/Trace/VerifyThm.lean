@@ -1296,7 +1296,7 @@ theorem readFrom_of_faultReads [Runnable v] {I : State v → Prop}
     simp only [Verdict.settled, hn, beq_iff_eq, Option.some.injEq] at hs
     exact ⟨f', by rw [hs]⟩
   | tryLimit k => intro ht; exact absurd rfl (ht k)
-  | differs | refused | invalid => intro _ hs; simp [Verdict.settled] at hs
+  | differs | notEnabled | invalid => intro _ hs; simp [Verdict.settled] at hs
 
 end
 

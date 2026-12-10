@@ -111,7 +111,7 @@ inductive BadStep where
   | unlisted (what : StepHandle) (name : String)
   | otherType (what : StepHandle) (name : String)
   | pendingMatches (name : String) (count : Nat)
-  | refused (why : NotEnabled)
+  | notEnabled (why : NotEnabled)
   | unshownId
 
 def _root_.Tazuna.Ir.Requester.matches : Requester → Requester → Bool
@@ -149,7 +149,7 @@ def answerLine (ns : Bind) (t : Int) (to : String) : (o : Outcome) → o.Writes 
   | .halted (.rejected ⟨_, x⟩), h =>
     let (ns, w) := ns.enc (h.rejected _ rfl) x; (ns, .answered t to (.rejected w))
   | .halted (.invalid w), _ => (ns, .answered t to w.answer)
-  | .halted (.refused _), h | .halted (.fault _), h => nomatch h.taken
+  | .halted (.notEnabled _), h | .halted (.fault _), h => nomatch h.taken
 
 def _root_.Tazuna.Ir.Input.wraps {v : ServiceV} : Input v → Bool
   | .event .. => true
@@ -281,7 +281,7 @@ def scenarioFrom [Runnable v] (s : State v) (k : Nat) :
     let r := step v s x
     match hr : r.outcome with
     | .halted (.fault f) => throw (.fault (k + 1) f)
-    | .halted (.refused w) => throw (.badStep (k + 1) (.refused w))
+    | .halted (.notEnabled w) => throw (.badStep (k + 1) (.notEnabled w))
     | .accepted | .halted (.answered _) | .halted (.rejected _) | .halted (.invalid _) =>
       have hx : r.outcome.taken = true := by rw [hr]; rfl
       let ⟨(ys, k1), hys⟩ ← scenarioNext r.state (k + 1) s.fresh st

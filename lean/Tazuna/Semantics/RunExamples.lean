@@ -41,7 +41,7 @@ def at_ (t : Int) (evs : List Int) : Moment .int := ⟨t, evs⟩
 def overdue : State svc := { after s0 [cmd 1 5, cmd 1 1] with now := 20 }
 #guard Step.timelyAt overdue (ring 20)
 #guard summary overdue (ring 20) == "accepted"
-#guard summary overdue (wait 21) == "refused timerLate"
+#guard summary overdue (wait 21) == "notEnabled timerLate"
 #guard summary (after overdue [ring 20]) (wait 30) == "accepted"
 def lax : ServiceV := { svc with machines := [{ watch with timers := watch.timers.map ({ · with firing := .noBound }) }] }
 instance runnable_lax : Runnable lax := Runnable.of_effects (by

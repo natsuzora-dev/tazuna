@@ -187,7 +187,7 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
 theorem answer_unmatched [Runnable v] (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty) (value : t.den0)
     {pending : Term (L.sort (pendingTable shs))} {toT : Term .int} (hpend : PendingRel L shs (pending.denote M) s.pending)
     (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) :
-    step v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
+    step v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
   exact Step.step_unmatched fun p hf => unmatched_types s to t hpend hto senv hu p hf
 
 end
@@ -258,7 +258,7 @@ variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : Se
 def AnswerOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (to : Nat) (o : AnswerOut L v shs) (r : Result v) : Prop :=
   if (o.holds.denote M).toBool then Finished M L shs o.finish s { state := s.filterPending (·.id != to) } r
-  else r = ⟨s, .halted (.refused .answerBreaks), [], []⟩
+  else r = ⟨s, .halted (.notEnabled .answerBreaks), [], []⟩
 
 theorem answer_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
@@ -516,7 +516,7 @@ theorem answer_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     have hstep : step v s (.answer to ⟨_, value⟩) = if (sh.pending to (f0, f1, f2, f3, ())).request.holds value then
           Step.finish s (Step.applyEvents { state := s.filterPending (·.id != to) }
             ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ())))
-        else ⟨s, .halted (.refused .answerBreaks), [], []⟩ := by
+        else ⟨s, .halted (.notEnabled .answerBreaks), [], []⟩ := by
       have e : (answerTy sh.output sh.rejection).same
           (answerTy (sh.pending to (f0, f1, f2, f3, ())).request.output (sh.pending to (f0, f1, f2, f3, ())).request.rejection) = some ⟨rfl⟩ :=
         Ty_same_rfl _
@@ -524,7 +524,7 @@ theorem answer_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
           if (sh.pending to (f0, f1, f2, f3, ())).request.holds value then
             .cascade (Step.applyEvents { state := s.filterPending (·.id != to) }
               ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ())))
-          else .done (.refused .answerBreaks) := by
+          else .done (.notEnabled .answerBreaks) := by
         simp only [Step.begin, hfind]
         rw [e]
       show Step.Begun.finish _ _ = _

@@ -168,8 +168,8 @@ def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape v.event)} : OwnKind
   | .command name o, .ensures c rule =>
     if name = c then andT (allT (o.rules.map (·.2))) (andT o.decided.ok (brokenT rule o.decided.ensures))
     else .bool false
-  | .command name o, .effect c => if name = c then o.refused else .bool false
-  | .query name o, .effect c => if name = c then o.refused else .bool false
+  | .command name o, .effect c => if name = c then o.inadmissible else .bool false
+  | .query name o, .effect c => if name = c then o.inadmissible else .bool false
   | _, _ => .bool false
 
 def SettleOut.targets {L : Layout} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : List FaultTarget :=

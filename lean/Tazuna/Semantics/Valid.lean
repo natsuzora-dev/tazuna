@@ -227,7 +227,7 @@ theorem finish_supp [Runnable v] (hv : v.Equivariant) {s0 : State v} (hs0 : Stat
         _ a ha b hb P hP).state
 
 theorem step_untimely [Runnable v] {s : State v} {x : Input v} (h : timelyAt s x = false) :
-    ∃ why, step v s x = ⟨s, .halted (.refused why), [], []⟩ := by
+    ∃ why, step v s x = ⟨s, .halted (.notEnabled why), [], []⟩ := by
   cases x with
   | clock time t =>
     simp only [timelyAt] at h
@@ -237,7 +237,7 @@ theorem step_untimely [Runnable v] {s : State v} {x : Input v} (h : timelyAt s x
       · exact ⟨_, rfl⟩
       · simp [h]
     obtain ⟨why, hw⟩ := this
-    exact ⟨why, step_clockRefused hw⟩
+    exact ⟨why, step_clockNotEnabled hw⟩
   | _ => simp [timelyAt] at h
 
 theorem machines_empty (P : ValRen) : (ms : List (MachineV v.records v.event)) →

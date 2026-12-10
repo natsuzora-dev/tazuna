@@ -138,7 +138,7 @@ structure InLine where
   answerTo : Option String
 
 def Run.inLine [Runnable v] (chk : Ir.Checked P v) (run : Run v) (hinv : PendingInv P run.state) :
-    (x : Input v) → (step v run.state x).outcome ≠ .halted (.refused .unmatched) → InLine
+    (x : Input v) → (step v run.state x).outcome ≠ .halted (.notEnabled .unmatched) → InLine
   | .command i caller input, _ => request (v.commands.get i).name caller ⟨_, input⟩ (command_wire i)
   | .query i caller input, _ => request (v.queries.get i).name caller ⟨_, input⟩ (query_wire i)
   | .answer to ⟨ty, value⟩, hm =>

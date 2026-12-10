@@ -323,8 +323,8 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isData = true} {
       generalize step v s _ = r at hrel ⊢
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
       simp only [StepOut.after, ClockOut.taken, holds_andT]
-      have refused : ∀ w, ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) →
-          r = ⟨s, .halted (.refused w), [], []⟩ →
+      have notEnabled : ∀ w, ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) →
+          r = ⟨s, .halted (.notEnabled w), [], []⟩ →
           ((((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) ↔ r.outcome.taken = true) ∧
             (((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) →
               StateRel M L (shapes v) (o.finish.state st) r.state)) := fun _ hn hr => by
@@ -342,11 +342,11 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isData = true} {
             have fin := finished_after hrel (now := st) hst
             exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨⟨hfw', hti', hfd'⟩, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
           · rename_i hfd
-            exact refused _ (fun h => hfd h.2.2) hrel
+            exact notEnabled _ (fun h => hfd h.2.2) hrel
         · rename_i hti
-          exact refused _ (fun h => hti h.2.1) hrel
+          exact notEnabled _ (fun h => hti h.2.1) hrel
       · rename_i hfw
-        exact refused _ (fun h => hfw h.1) hrel
+        exact notEnabled _ (fun h => hfw h.1) hrel
 
 
 theorem after_rel [Runnable v] {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}

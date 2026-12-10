@@ -141,7 +141,7 @@ section
 variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 theorem answer_found [Runnable v] {s : State v} {to : Nat} {t : Ty} {value : t.den0}
-    (hno : (step v s (.answer to ⟨t, value⟩)).outcome ≠ .halted (.refused .unmatched)) :
+    (hno : (step v s (.answer to ⟨t, value⟩)).outcome ≠ .halted (.notEnabled .unmatched)) :
     ∃ p, s.pending.find? (·.id == to) = some p ∧ t = answerTy p.request.output p.request.rejection := by
   refine Classical.byContradiction fun hn => hno ?_
   rw [Step.step_unmatched fun p hf => ?_]
@@ -182,7 +182,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : Se
 
 theorem isOf_of_picks [Runnable v] {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) senv.nT)}
     (hp : p ∈ unrollKinds (L := L) v (shapes v) senv.nT ans) (c : Nat) {S : SymState L v (shapes v)} {s : State v}
-    (hR : StateRel M L (shapes v) S s) {x : Input v} (hno : (step v s x).outcome ≠ .halted (.refused .unmatched))
+    (hR : StateRel M L (shapes v) S s) {x : Input v} (hno : (step v s x).outcome ≠ .halted (.notEnabled .unmatched))
     (hv : (unrollVals L hc x).isSome = true)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
     {b : Nat} (hb : M.vars b = .int (x.kind.pick : Int)) {t : EncodedStep L v (p.2 c).stepKind}
@@ -588,7 +588,7 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v
     (hnr : (unrollOne L P v senv goal S shown i b f).gaps = []) {x : Input v}
     (hvs : (unrollVals L chk.callerData x).isSome) (hxb : L.written.input x = true) (hfit : StepFits L P v s x)
     (hsh : x.Shown seen s)
-    (hnu : ∀ w, (step v s x).outcome ≠ .halted (.refused w))
+    (hnu : ∀ w, (step v s x).outcome ≠ .halted (.notEnabled w))
     (hgoal : ∀ inp t, inp.decode M L chk.callerData = some x → encodeStep L P v senv S inp = .ok t →
       t.out.Rel M L (shapes v) s x (step v s x) → Holds M (goal S inp t.out))
     (hf : f.all (· == x.kind) = true)

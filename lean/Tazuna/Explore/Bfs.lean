@@ -392,12 +392,12 @@ def watchNext (n : Node v) (r : Result v) : List Nat × List (List (v.event.den0
 def shownNext (n : Node v) (x : Input v) (r : Result v) : List IdV :=
   sortIds ((n.shown ++ (r.writtenIds x).filter (!IdV.isNamed ·)).filter (stateLeaves idLeaf r.state).contains)
 
-/-- A refused step leaves the node as it was: it changes no state and writes no line. -/
+/-- A notEnabled step leaves the node as it was: it changes no state and writes no line. -/
 def moveOf (n : Node v) (x : Input v) (r : Result v) : Move v :=
   let wn := watchNext n r
   ⟨r, wn.1, match r.outcome with
     | .halted (.fault _) => none
-    | .halted (.refused _) => some n
+    | .halted (.notEnabled _) => some n
     | _ => if w.state r.state then some ⟨r.state, shownNext n x r, wn.2⟩ else none⟩
 
 def move [Runnable v] (n : Node v) (x : Input v) : Move v := moveOf w n x (step v n.state x)

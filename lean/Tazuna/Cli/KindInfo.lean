@@ -316,8 +316,8 @@ def TargetKind.info : TargetKind → KindInfo
   | .violated => {
       means := "A run from the initial state breaks the property, and the stage `by` names wrote it to `trace`."
       next := addScenario
-      contract := "A run from the initial state on valid inputs whose steps before the last take place (none faults \
-        or is refused) and whose last step faults by a fault the property covers, which `outcome` gives; or, for a \
+      contract := "A run from the initial state on valid inputs whose steps before the last take place (none ends \
+        in fault or notEnabled) and whose last step faults by a fault the property covers, which `outcome` gives; or, for a \
         response, a run whose clock lines pass no waiting timer and whose steps violate it. Its trace is written at \
         `trace`: read with the names its lines show, each line before the last takes place, and for a fault the last \
         faults by that fault. Where the last line is a request, verify on the trace gives a fault there unless it \

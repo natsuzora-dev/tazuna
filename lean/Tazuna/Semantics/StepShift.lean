@@ -231,7 +231,7 @@ theorem runCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : 
     ExRen R (runCommand a x i f) (runCommand a' x i' f') := by
   obtain ⟨-, hacc, -, -⟩ := (ho.equi.self R.ctr).commands x hx
   have he := execCommand_ren ho hmo ha hx rel0_own hi
-  unfold runCommand refused
+  unfold runCommand rulesBroken
   rw [broken_rulesAt_rel hacc hi]
   cases broken (rulesAt x.accepts i') with
   | cons n ns => rfl
@@ -269,7 +269,7 @@ theorem runQuery_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Ac
     {f f' : Fun (Ty.fn [x.output] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
     ExRen R (runQuery a x i f) (runQuery a' x i' f') := by
   obtain ⟨-, hacc, hres⟩ := (ho.equi.self R.ctr).queries x hx
-  unfold runQuery refused
+  unfold runQuery rulesBroken
   rw [broken_rulesAt_rel hacc hi]
   cases broken (rulesAt x.accepts i') with
   | cons n ns => rfl
@@ -332,7 +332,7 @@ def Halt.Renaming (R : Renaming) : Halt → Halt → Prop
   | .answered w, .answered w' => WireVal.Rel R.ctr w w'
   | .rejected w, .rejected w' => WireVal.Rel R.ctr w w'
   | .invalid w, .invalid w' => w = w'
-  | .refused w, .refused w' => w = w'
+  | .notEnabled w, .notEnabled w' => w = w'
   | .fault f, .fault f' => f = f'
   | _, _ => False
 

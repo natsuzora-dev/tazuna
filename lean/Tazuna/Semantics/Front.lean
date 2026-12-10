@@ -72,8 +72,8 @@ theorem front_front (s : State v) (x : Input v) : (s.front x).front x = s.front 
       simp [State.front, State.frontPending, hf, hpid, List.filter_filter]
   | _ => rfl
 
-theorem step_refused [Runnable v] {s : State v} {x : Input v} {w : NotEnabled} (h : (step v s x).outcome = .halted (.refused w)) :
-    step v s x = ⟨s, .halted (.refused w), [], []⟩ := by
+theorem step_notEnabled [Runnable v] {s : State v} {x : Input v} {w : NotEnabled} (h : (step v s x).outcome = .halted (.notEnabled w)) :
+    step v s x = ⟨s, .halted (.notEnabled w), [], []⟩ := by
   revert h
   refine step_cases (fun hl hb h => ?_) (fun a _ h => ?_)
   · simp only at h

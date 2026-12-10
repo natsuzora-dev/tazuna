@@ -289,9 +289,9 @@ theorem fire_untimed {v : ServiceV} (s : State v) (t : TimerRef v) (hm : (v.mach
 
 theorem step_untimed {v : ServiceV} [Runnable v] (s : State v) (time : Int) (t : TimerRef v)
     (hm : (v.machines.get t.machine).timers = Option.none) :
-    ∃ w, step v s (.clock time (some t)) = ⟨s, .halted (.refused w), [], []⟩ := by
+    ∃ w, step v s (.clock time (some t)) = ⟨s, .halted (.notEnabled w), [], []⟩ := by
   cases hcr : clockRefusal s time with
-  | some why => exact ⟨why, step_clockRefused hcr⟩
+  | some why => exact ⟨why, step_clockNotEnabled hcr⟩
   | none => exact ⟨_, step_timerNotDue hcr (fire_untimed _ t hm)⟩
 
 end Step

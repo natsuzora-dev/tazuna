@@ -23,8 +23,8 @@ theorem step_untaken [Runnable v] {s : State v} {x : Input v} (h : (step v s x).
   unfold finish ended at *
   split at h <;> (try split at h) <;> simp_all [Outcome.taken]
 
-/-- A refused step leaves the state as it was: only a command, never refused, moves the fresh-id counter. -/
-theorem step_refused [Runnable v] {s : State v} {x : Input v} {why : NotEnabled} (h : (step v s x).outcome = .halted (.refused why)) :
+/-- A notEnabled step leaves the state as it was: only a command, never notEnabled, moves the fresh-id counter. -/
+theorem step_notEnabled [Runnable v] {s : State v} {x : Input v} {why : NotEnabled} (h : (step v s x).outcome = .halted (.notEnabled why)) :
     (step v s x).state = s ∧ (step v s x).events = [] := by
   obtain ⟨hs, he, -⟩ := step_untaken (by rw [h]; rfl)
   refine ⟨?_, he⟩
@@ -33,7 +33,7 @@ theorem step_refused [Runnable v] {s : State v} {x : Input v} {why : NotEnabled}
   | command i c inp =>
     exfalso
     revert h
-    refine step_cases (motive := fun r => r.outcome = .halted (.refused why) → False) (fun hh hb ho => ?_)
+    refine step_cases (motive := fun r => r.outcome = .halted (.notEnabled why) → False) (fun hh hb ho => ?_)
       (fun a _ ho => ?_)
     · obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f, rfl, -⟩ := done_inv hb <;> cases ho
     · rcases finish_outcome _ a with h | ⟨f, h⟩ <;> rw [h] at ho <;> cases ho
@@ -47,7 +47,7 @@ theorem move_next_state [Runnable v] {n n' : Node v} {x : Input v} (h : (move w 
   · cases h
   · rename_i ho
     cases h
-    exact (step_refused ho).1.symm
+    exact (step_notEnabled ho).1.symm
   · split at h
     · cases h; rfl
     · cases h
@@ -771,7 +771,7 @@ theorem tried_breaks [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv 
       · cases hn'
       · rename_i ho
         cases hn'
-        obtain ⟨hs, hev⟩ := step_refused ho
+        obtain ⟨hs, hev⟩ := step_notEnabled ho
         rw [hs] at hb
         refine tried_breaks chk hv sc depth cap hr hp (.step hk hx hn)
           (hcov.imp_left fun h => by simp only [List.length_cons] at h; omega) hlen htrs

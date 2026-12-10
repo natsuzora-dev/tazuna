@@ -366,7 +366,7 @@ theorem within_init (h : initFits L v = true) : Within L (shapes v) (Step.State.
 
 theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L v = true) {s : State v}
     (hW : Within L (shapes v) s) (x : Input v) (hxb : L.written.input x = true) :
-    (inputVals L chk.callerData x).isSome ∨ step v s x = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
+    (inputVals L chk.callerData x).isSome ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
   have hall : ∀ t ∈ inputTys v, t.isData = true ∧ fitsAll L L.written.atMost t = true := fun t ht => by
     simpa only [Bool.and_eq_true] using List.all_eq_true.1 hin t ht
   have hfit : ∀ t ∈ inputTys v, ∀ (h : t.isData = true) (y : t.den0), Ty.atMost L.written.atMost t y = true →
