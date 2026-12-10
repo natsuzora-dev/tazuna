@@ -249,7 +249,7 @@ def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
   | .stepsWithinBounds => [(Cli.Assumed.Tag.stepsWithinBounds.name, [req .why, req .checkedBy])])
 
 def scopeShape : Shape := .obj [req .model, onKinds .bounds (targetScoped ++ [.exploreCoverage]),
-  onKinds .tries [.tryLimit], onKinds .exploreDepth [.exploreCoverage], onKinds .exploreStates [.exploreCoverage],
+  onKinds .tries [.verify .undecided], onKinds .exploreDepth [.exploreCoverage], onKinds .exploreStates [.exploreCoverage],
   onKinds .itemsAtMost [.exploreCoverage], onKinds .waits [.exploreCoverage]]
 
 /-- A stage that looked for a run and found none, with the range it looked in. -/

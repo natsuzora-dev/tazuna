@@ -17,6 +17,9 @@ inductive Tazuna.VerifyKind : Type
   | differs
   /-- A line of the trace faulted. -/
   | fault
+  | invalid
+  /-- verify ran out of the model's tries on the trace. -/
+  | undecided
 deriving DecidableEq
 
 /-- A target's verdict, which the target's one line names: the answer the stages gave to whether a run breaks the
@@ -55,9 +58,6 @@ inductive Tazuna.Kind : Type
   | checkPassed
   | test (k : Tazuna.TestKind)
   | verify (k : Tazuna.VerifyKind)
-  | traceInvalid
-  /-- verify ran out of the model's tries on a trace. -/
-  | tryLimit
   /-- A target's one line. -/
   | target (k : Tazuna.TargetKind)
   | exploreCoverage
@@ -122,8 +122,6 @@ def name : Kind → String
   | checkPassed => "Check.passed"
   | test k => "Test." ++ k.name
   | verify k => "Verify." ++ k.name
-  | traceInvalid => "Trace.invalid"
-  | tryLimit => "Undecided.tryLimit"
   | target k => "Target." ++ k.name
   | exploreCoverage => "Explore.coverage"
   | explainKind => "Explain.kind"
@@ -133,7 +131,7 @@ def name : Kind → String
 
 def all : List Kind :=
   InternalKind.all.map internal ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ TestKind.all.map test ++
-    VerifyKind.all.map verify ++ [traceInvalid, tryLimit] ++ TargetKind.all.map target ++
+    VerifyKind.all.map verify ++ TargetKind.all.map target ++
     [exploreCoverage, explainKind, engineVersion, budgetWithin, budgetOver]
 
 theorem mem_all (k : Kind) : k ∈ all := by

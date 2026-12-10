@@ -501,7 +501,7 @@ def ownInfo : Kind → KindInfo
         rule the step broke, under a binding of the trace's names the lines before the step read"
         [`Tazuna.Trace.replayAt_fault]
       slots := [req .trace, req .line, req .fault] }
-  | traceInvalid =>
+  | verify .invalid =>
     let lineKey := ([.missingKey, .keyType, .unknownTag, .extraKey] : List Trace.LineError.Tag).map (·.name)
     { means := "Line `line` of the trace cannot be read, as `cause` says."
       next := "Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a \
@@ -526,7 +526,7 @@ def ownInfo : Kind → KindInfo
         onTag .message [.cause] [Cli.TraceFileError.Tag.notJson.name], onTag .key [.cause] lineKey,
         onTag .jsonType [.cause] [Trace.LineError.Tag.keyType.name],
         onTag .held [.cause] [Trace.LineError.Tag.unknownTag.name]] }
-  | tryLimit => {
+  | verify .undecided => {
       means := "verify used up the model's `tries` before it bound the trace's names to the spec's ids."
       next := "Raise the model's `tries`, or record a shorter trace."
       contract := "verify made as many tries as the model's `tries` allows on the trace to bind its names to the \

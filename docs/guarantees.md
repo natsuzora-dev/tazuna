@@ -36,7 +36,7 @@ A kind printed about two kinds of thing lists both, such as `Internal.invalidIr`
 | `service` | one service, `service` | `Check.passed`, `Explore.coverage` |
 | `target` | one target of a service, `service` and `target` | `Target.holds`, `Target.violated`, `Target.undecided`, `Target.unreachable`, `Target.reached`, `Target.notFound` |
 | `scenario` | one scenario of a service, `service` and `scenario` | `Test.passed`, `Test.changed`, `Test.written`, `Test.badStep`, `Test.fault` |
-| `traceFile` | one trace file, `trace` | `Verify.passed`, `Verify.differs`, `Verify.fault`, `Trace.invalid`, `Undecided.tryLimit` |
+| `traceFile` | one trace file, `trace` | `Verify.passed`, `Verify.differs`, `Verify.fault`, `Verify.invalid`, `Verify.undecided` |
 | `kind` | one kind of line, `explained` | `Explain.kind` |
 <!-- gen-dsl: end -->
 

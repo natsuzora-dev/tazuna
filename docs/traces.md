@@ -65,7 +65,7 @@ A clock line moves time to its `time`, and a clock line with `machine` and `key`
 | `"out":"request"` | `external`, `id`, `input`, `name`, `time` |
 <!-- gen-dsl: end -->
 
-`verify` reads any other key, or a key that holds another JSON type, as `Trace.invalid`, never as absent.
+`verify` reads any other key, or a key that holds another JSON type, as `Verify.invalid`, never as absent.
 
 ## An id says where it comes from
 
@@ -86,8 +86,8 @@ Where the names bind more than one way, `verify` passes the trace if one binding
 A trace whose last line is a request with no answer after it, as `explore` and `search` write for a fault at a request, cannot pass, so the first binding that faults at that request decides it.
 
 An `in` line the state does not enable, such as an answer to no pending request or a clock line that names a timer that is not due, is `Verify.differs`, since the implementation did what the spec refuses.
-`Trace.invalid` is for a line that cannot be read, such as a name the service does not list or a fresh id no `out` line showed yet, and for a trace with no line after its header, which compares nothing.
-A header's `trace` is the number of the format the trace is in, 1 for the format this page describes. A trace whose header names another number gets `Trace.invalid` with cause `otherFormat`, which names both numbers.
+`Verify.invalid` is for a line that cannot be read, such as a name the service does not list or a fresh id no `out` line showed yet, and for a trace with no line after its header, which compares nothing.
+A header's `trace` is the number of the format the trace is in, 1 for the format this page describes. A trace whose header names another number gets `Verify.invalid` with cause `otherFormat`, which names both numbers.
 
 A trace's times carry only their differences.
 `verify` reads a trace from the initial state at the time of its first line, so a recorder writes its own clock's values as they are.

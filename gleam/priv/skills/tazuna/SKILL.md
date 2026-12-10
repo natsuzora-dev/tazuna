@@ -122,8 +122,8 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Verify.passed` | `traceFile` | Nothing. |
 | `Verify.differs` | `traceFile` | Decide whether the implementation or the spec is wrong, and fix that one. |
 | `Verify.fault` | `traceFile` | Decide whether the implementation, the step's behavior in the spec or the property `fault` names is wrong, and fix that one. |
-| `Trace.invalid` | `traceFile` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
-| `Undecided.tryLimit` | `traceFile` | Raise the model's `tries`, or record a shorter trace. |
+| `Verify.invalid` | `traceFile` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
+| `Verify.undecided` | `traceFile` | Raise the model's `tries`, or record a shorter trace. |
 | `Target.holds` | `target` | Nothing, if `assumes` lists what you expect; for `stepsWithinBounds`, raise the bounds in `scope` if they are too small. |
 | `Target.violated` | `target` | Add the run in `trace` as a scenario, then decide whether the behavior or the target is wrong and fix that one. |
 | `Target.undecided` | `target` | For each entry of `open`: look for a run, state an invariant, or shrink the bounds or raise `resource_limit`. |

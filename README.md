@@ -193,7 +193,7 @@ The engine runs only the z3 beside it, and only an official build of the Z3 rele
 
 A trace has its own format number, the `trace` key of its header, because recorders and committed traces outlive a release.
 The number moves only when a trace in the format would read differently, so every trace an earlier release with the same number wrote or verified still verifies.
-A trace whose header names another number gets `Trace.invalid` with cause `otherFormat`.
+A trace whose header names another number gets `Verify.invalid` with cause `otherFormat`.
 
 The answer cache has no version: each answer is keyed by the engine, the Z3 build and the question, so another release's answers are never found.
 0.7.0 rebuilds tazuna on Gleam and Lean.
