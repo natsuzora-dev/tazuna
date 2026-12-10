@@ -34,6 +34,13 @@ theorem ExprAt.all_cast {Γ Γ' : List Ty} {t : Ty} (h : Γ = Γ') (e : ExprAt L
     (h ▸ e : ExprAt L G Γ' t).All P ↔ e.All P := by
   subst h; rfl
 
+/-- The expression at a type proved equal to its own. -/
+def ExprAt.castTy {Γ : List Ty} {t t' : Ty} (h : t = t') (e : ExprAt L G Γ t) : ExprAt L G Γ t' := h ▸ e
+
+theorem ExprAt.all_castTy {Γ : List Ty} {t t' : Ty} (h : t = t') (e : ExprAt L G Γ t) :
+    (e.castTy h).All P ↔ e.All P := by
+  subst h; rfl
+
 theorem ExprsAt.all_cast {Γ ts ts' : List Ty} (h : ts = ts') (es : ExprsAt L G Γ ts) :
     (h ▸ es : ExprsAt L G Γ ts').All P ↔ es.All P := by
   subst h; rfl

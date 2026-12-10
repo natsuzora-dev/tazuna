@@ -89,56 +89,11 @@ theorem Stmt.shapeds_append : {a b : List (Stmt γ τ)} → Stmt.Shapeds T a →
 
 end
 
-theorem Expr.length_mapRefOpts {γ δ τ : Type} (f : γ → δ) :
-    (es : List (Option (Expr γ τ))) → (Expr.mapRefOpts f es).length = es.length
-  | [] => rfl
-  | none :: es => by simp [Expr.mapRefOpts, Expr.length_mapRefOpts f es]
-  | some _ :: es => by simp [Expr.mapRefOpts, Expr.length_mapRefOpts f es]
-
 theorem Expr.length_mapOpts {γ τ σ : Type} (f : τ → σ) :
     (es : List (Option (Expr γ τ))) → (Expr.mapOpts f es).length = es.length
   | [] => rfl
   | none :: es => by simp [Expr.mapOpts, Expr.length_mapOpts f es]
   | some _ :: es => by simp [Expr.mapOpts, Expr.length_mapOpts f es]
-
-section
-variable {T : List TypeDecl} {γ δ τ : Type} (f : γ → δ)
-
-mutual
-theorem Expr.shaped_mapRefs : (e : Expr γ τ) → (e.mapRefs f).Shaped T ↔ e.Shaped T
-  | .mk _ node => Node.shaped_mapRefs node
-theorem Node.shaped_mapRefs : (n : Node γ τ) → (n.mapRefs f).Shaped T ↔ n.Shaped T
-  | .int _ | .str _ | .var _ | .global .. => Iff.rfl
-  | .ctor _ _ _ args | .tuple args | .list _ args => Expr.shapeds_mapRefs args
-  | .call g args => and_congr (Expr.shaped_mapRefs g) (Expr.shapeds_mapRefs args)
-  | .field e _ | .index e _ | .un _ e | .lam _ e => Expr.shaped_mapRefs e
-  | .update _ _ r fs => by
-    simp only [Node.mapRefs, Node.Shaped, Expr.length_mapRefOpts]
-    exact and_congr Iff.rfl (and_congr (Expr.shaped_mapRefs r) (Expr.shapedOpts_mapRefs fs))
-  | .block stmts => Stmt.shapeds_mapRefs stmts
-  | .case ss _ cs => and_congr (Expr.shapeds_mapRefs ss) (Clause.shapeds_mapRefs cs)
-  | .bin _ l r => and_congr (Expr.shaped_mapRefs l) (Expr.shaped_mapRefs r)
-theorem Expr.shapeds_mapRefs : (es : List (Expr γ τ)) → Expr.Shapeds T (Expr.mapRefss f es) ↔ Expr.Shapeds T es
-  | [] => Iff.rfl
-  | e :: es => and_congr (Expr.shaped_mapRefs e) (Expr.shapeds_mapRefs es)
-theorem Expr.shapedOpts_mapRefs : (es : List (Option (Expr γ τ))) →
-    Expr.ShapedOpts T (Expr.mapRefOpts f es) ↔ Expr.ShapedOpts T es
-  | [] => Iff.rfl
-  | none :: es => Expr.shapedOpts_mapRefs es
-  | some e :: es => and_congr (Expr.shaped_mapRefs e) (Expr.shapedOpts_mapRefs es)
-theorem Stmt.shapeds_mapRefs : (ss : List (Stmt γ τ)) → Stmt.Shapeds T (Stmt.mapRefss f ss) ↔ Stmt.Shapeds T ss
-  | [] => Iff.rfl
-  | .let_ _ _ v :: ss => and_congr Iff.rfl (and_congr (Expr.shaped_mapRefs v) (Stmt.shapeds_mapRefs ss))
-  | .expr v :: ss => and_congr (Expr.shaped_mapRefs v) (Stmt.shapeds_mapRefs ss)
-theorem Clause.shapeds_mapRefs : (cs : List (Clause γ τ)) →
-    Clause.Shapeds T (Clause.mapRefss f cs) ↔ Clause.Shapeds T cs
-  | [] => Iff.rfl
-  | .mk _ none b :: cs => and_congr Iff.rfl (and_congr (Expr.shaped_mapRefs b) (Clause.shapeds_mapRefs cs))
-  | .mk _ (some g) b :: cs =>
-    and_congr Iff.rfl (and_congr (Expr.shaped_mapRefs g) (and_congr (Expr.shaped_mapRefs b) (Clause.shapeds_mapRefs cs)))
-end
-
-end
 
 section
 variable {T : List TypeDecl} {γ τ σ : Type} (f : τ → σ)

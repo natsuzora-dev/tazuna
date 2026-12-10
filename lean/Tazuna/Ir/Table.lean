@@ -3,6 +3,7 @@ import Tazuna.Ir.TextBy
 import Tazuna.Ir.TyEffects
 import Tazuna.Ir.TyAdts
 import Tazuna.Ir.TyDecl
+import Tazuna.Ir.TyErase
 
 /-! What the type table guarantees the types read from it: each declaration's field types name declared types of the
 table and only the declaration's own parameters, and each built-in's type names prelude types and only its own type
@@ -11,12 +12,12 @@ variables. So a field or built-in type instantiated at as many arguments as ther
 namespace Tazuna.Ir
 
 /-- The declaration's field types name declared types of `T` and only its own parameters, hold no `EffectClosure`
-(`Ty.effectsOk`), their custom types' variants are told apart (`Ty.adtsOk`), and each is its declaration's at its
-arguments (`Ty.declOk`). -/
+(`Ty.effectsOk`), their custom types' variants are told apart (`Ty.adtsOk`), each is its declaration's at its
+arguments (`Ty.declOk`), and inference can write each (`Ty.surfOk`). -/
 def TypeDecl.FieldsOk (T : List TypeDecl) (d : TypeDecl) : Prop :=
   ∀ v ∈ d.variants, ∀ f ∈ v.fields,
     f.ty.within T.length = true ∧ f.ty.paramsBelow d.params.length = true ∧ f.ty.effectsOk = true ∧
-      f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true
+      f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true ∧ f.ty.surfOk = true
 
 /-- The declaration's variants have distinct names and atoms, and each variant a wire key per field. -/
 def TypeDecl.Distinct (d : TypeDecl) : Prop :=
@@ -37,7 +38,7 @@ structure TableOk (T : List TypeDecl) : Prop where
 theorem prelude_table : TableOk prelude := by
   have h : prelude.all (fun d => d.variants.all fun v => v.fields.all fun f =>
       f.ty.within prelude.length && (f.ty.paramsBelow d.params.length && (f.ty.effectsOk &&
-        (f.ty.adtsOk (labelIn prelude) && f.ty.declOk prelude)))) = true := by decide
+        (f.ty.adtsOk (labelIn prelude) && (f.ty.declOk prelude && f.ty.surfOk))))) = true := by decide
   have hd : prelude.all (fun d => decide (d.variants.map (·.name)).Nodup && decide (d.variants.map (atomName ·.name)).Nodup &&
       d.variants.all fun v => decide (labelKeys v.labels).Nodup) = true := by decide
   simp only [List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h hd
@@ -176,6 +177,8 @@ theorem toTy_closed {T : List TypeDecl} {P : Ty → Prop} (hP : ToTyClosed T P) 
         obtain ⟨⟨x, hx'⟩, -, e⟩ := mapM_except_mem _ hx a ha
         exact ih x hx' e
       simp only [hx, bind, Except.bind] at h
+      unfold Elab.conTy at h
+      simp only [bind, Except.bind] at h
       split at h
       · rename_i u hu
         simp [pure, Except.pure] at h; subst h; exact hP.opaqueTy _ _ _ hu hw
@@ -404,7 +407,37 @@ theorem TableOk.paramsOk {T : List TypeDecl} (hT : TableOk T) : Ty.ParamsOk T :=
 
 theorem TableOk.declFields {T : List TypeDecl} (hT : TableOk T) :
     ∀ (i : Nat) (d : TypeDecl), T[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.declOk T = true :=
-  fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.2.2
+  fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.2.2.1
+
+theorem opaqueTy_surfOk {name : String} {args : List Ty} {t : Ty} (h : opaqueTy? name args = some t)
+    (ha : ∀ a ∈ args, a.surfOk = true) : t.surfOk = true := by
+  unfold opaqueTy? at h
+  obtain ⟨o, ho, hm⟩ := Option.bind_eq_some_iff.1 h
+  have hmem := List.mem_of_find?_eq_some ho
+  simp only [opaqueTypes, List.mem_append, List.mem_map, List.mem_filter] at hmem
+  rcases hmem with ⟨x, -, rfl⟩ | ⟨k, ⟨-, hk⟩, rfl⟩
+  · cases x <;> simp only [Opaque.type] at hm <;> (try split at hm) <;> simp only [Option.some.injEq, reduceCtorEq] at hm <;> (try subst hm) <;> simp_all [Ty.surfOk]
+  · simp only at hm
+    split at hm
+    · rename_i hl
+      cases hm
+      simp only [Bool.not_eq_true'] at hk
+      simp only [beq_iff_eq] at hl
+      simpa [Ty.surfOk, hk, hl] using ha
+    · cases hm
+
+/-- What `toTy` builds inference can write, where the type variables are such. -/
+theorem surfOk_closed (T : List TypeDecl) : ToTyClosed T (·.surfOk = true) where
+  int := rfl
+  str := rfl
+  bool := rfl
+  list _ h := by simpa [Ty.surfOk] using h
+  opaqueTy _ _ _ hu hw := opaqueTy_surfOk hu hw
+  adt _ _ _ _ _ _ _ hw := by simpa [Ty.surfOk] using hw
+  fn ps _ hp hr := by
+    simp only [Ty.surfOk, Bool.and_eq_true, Ty.paramsSurfOk_iff]
+    exact ⟨fun p hpm => .inl (hp p hpm), hr⟩
+  tuple _ h := by simpa [Ty.surfOk] using h
 
 theorem opaqueTy_declOk {T : List TypeDecl} {name : String} {args : List Ty} {t : Ty}
     (h : opaqueTy? name args = some t) (ha : ∀ a ∈ args, a.declOk T = true) : t.declOk T = true := by

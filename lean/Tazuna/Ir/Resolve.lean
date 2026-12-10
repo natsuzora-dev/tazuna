@@ -116,19 +116,22 @@ def showTy (t : Ty) (h : t.within T.length = true) : String :=
 termination_by sizeOf t
 decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
 
+/-- The type a name other than `Int`, `String`, `Bool` and `List` names at these arguments: an opaque type, or a
+declared one at as many arguments as it has parameters. -/
+def conTy (n : String) (args : List Ty) : Except String Ty := do
+  if let some t := opaqueTy? n args then return t
+  let some i := typeIndex T n | throw s!"unknown type {n}"
+  let some d := T[i]? | throw s!"unknown type {n}"
+  if builtinName n || d.params.length != args.length then
+    throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
+  return .adt i args (d.alts args)
+
 def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
   | .con "Int" [] => pure .int
   | .con "String" [] => pure .str
   | .con "Bool" [] => pure .bool
   | .con "List" [t] => return .list (← toTy σ t)
-  | .con n args => do
-    let args ← args.attach.mapM fun ⟨a, _⟩ => toTy σ a
-    if let some t := opaqueTy? n args then return t
-    let some i := typeIndex T n | throw s!"unknown type {n}"
-    let some d := T[i]? | throw s!"unknown type {n}"
-    if builtinName n || d.params.length != args.length then
-      throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
-    return .adt i args (d.alts args)
+  | .con n args => do conTy T n (← args.attach.mapM fun ⟨a, _⟩ => toTy σ a)
   | .fn ps r => do
     let ps ← ps.attach.mapM fun ⟨p, _⟩ => toTy σ p
     return .fn ps (← toTy σ r)

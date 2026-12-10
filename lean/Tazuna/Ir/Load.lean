@@ -23,8 +23,8 @@ structure Written where
 /-- A global once inferred: its signature, and its body with every type Lean's, naming only built-ins and the `k`
 globals inferred before it. -/
 inductive Body (k : Nat) where
-  | fn (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) (body : Typed.Expr (Ref k) SurfaceTy)
-  | const (ty : SurfaceTy) (value : Typed.Expr (Ref k) SurfaceTy)
+  | fn (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) (body : Typed.Expr (Elab.Ref k) SurfaceTy)
+  | const (ty : SurfaceTy) (value : Typed.Expr (Elab.Ref k) SurfaceTy)
 
 /-- Each pattern and record update of the body has an entry per field of its variant (`Typed.Expr.Shaped`). -/
 def Body.Shaped {k : Nat} (T : List TypeDecl) : Body k → Prop
@@ -36,11 +36,17 @@ def Body.Typed {k : Nat} (T : List TypeDecl) (sigAt : Fin k → Option Sig) : Bo
   | .fn params _ b => ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO T sigAt) sc b t
   | .const _ v => ∃ sc t, Infer.Written sc [] ∧ Typed.HasTy T (Typed.refO T sigAt) sc v t
 
+/-- The signature's type is the one the body is written at. -/
+def Body.SigTy {k : Nat} : Body k → SurfaceTy → Prop
+  | .fn params ret _, ty => ty = .fn (params.map (·.2.2)) ret
+  | .const s _, ty => ty = s
+
 structure Global (T : List TypeDecl) (k : Nat) where
   name : String
   pos : At
   sig : Sig
   body : Body k
+  sigTy : body.SigTy sig.ty
   shaped : body.Shaped T
   /-- The signatures inference read the globals before this one at. -/
   sigAt : Fin k → Option Sig
@@ -99,6 +105,18 @@ def Globals.Aligned : {n : Nat} → Globals T n → Prop
   | _, .nil => True
   | _, .snoc gs g => gs.Aligned ∧ ∀ j : Fin _, g.sigAt j = some (gs.get j j.isLt).sig
 
+theorem Globals.aligned_get : {n : Nat} → (gs : Globals T n) → gs.Aligned → ∀ i (hi : i < n) (j : Fin i),
+    (gs.get i hi).sigAt j = some (gs.get j (by omega)).sig
+  | _, .nil, _, _, hi, _ => absurd hi (Nat.not_lt_zero _)
+  | _, .snoc (k := k) gs g, ⟨hal, hg⟩, i, hi, j => by
+    by_cases he : i = k
+    · subst he
+      rw [Globals.get_last, Globals.get_snoc gs g j j.isLt]
+      exact hg j
+    · have hi' : i < k := by omega
+      rw [Globals.get_snoc gs g i hi', Globals.get_snoc gs g j (by omega)]
+      exact Globals.aligned_get gs hal i hi' j
+
 end
 
 def moduleOf (name : String) : String := ".".intercalate (name.splitOn ".").dropLast
@@ -152,6 +170,8 @@ structure LoadContext where
   /-- A site names its global by the global's name, so no two globals share one, and none holds a parenthesis. -/
   names : globals.names.Nodup
   qualified : ∀ x ∈ globals.names, qualifiedName x = true
+  /-- Each global read the globals before it at their own signatures. -/
+  aligned : ∀ i (hi : i < n) (j : Fin i), (globals.get i hi).sigAt j = some (globals.get j (by omega)).sig
 
 def LoadContext.file (c : LoadContext) (global : String) : Option String := c.sources.lookup (moduleOf global)
 
@@ -196,6 +216,10 @@ theorem LoadContext.owner_inj (c : LoadContext) {T : List TypeDecl} (hT : TableO
     (hs ▸ shows_attach b hb)
   rw [hab]
 
+/-- `t` is the type of the `n`-th global's signature at the type arguments `args`. -/
+def LoadContext.TypeAt (c : LoadContext) (T : List TypeDecl) (n : Nat) (args : List Ty) (t : Ty) : Prop :=
+  ∃ h : n < c.n, toTy T ((c.globals.get n h).sig.tvars.zip args) (c.globals.get n h).sig.ty = .ok t
+
 structure LoadState (c : LoadContext) (T : List TypeDecl) (g : Bool) {G0 : List Ty} (base : Defs G0) where
   G : List Ty
   defs : Defs G
@@ -208,6 +232,8 @@ structure LoadState (c : LoadContext) (T : List TypeDecl) (g : Bool) {G0 : List 
   ok : defs.All (Ty.OkD T g)
   /-- Each global elaborated so far is at its level, counted from the oldest. -/
   doneAt : ∀ e ∈ done, G.reverse[e.2.1]? = some e.2.2
+  /-- Each global elaborated so far is at its signature's type. -/
+  doneTy : ∀ e ∈ done, c.TypeAt T e.1.1 e.1.2 e.2.2
   /-- At ground instances, no two sites share a name, and each site's global is the owner of a global elaborated so
   far, at type arguments as loading builds them. -/
   sitesNodup : g = true → defs.siteNames.Nodup
@@ -215,14 +241,22 @@ structure LoadState (c : LoadContext) (T : List TypeDecl) (g : Bool) {G0 : List 
   doneBuilt : g = true → ∀ e ∈ done, ∀ a ∈ e.1.2, a.Built T
 
 def LoadState.glob {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs G0}
-    (st : LoadState c T g base) (n : Nat) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
+    (st : LoadState c T g base) (n : Nat) (args : List Ty) :
+    Option ((t : Ty) × Var st.G t × PLift (c.TypeAt T n args t)) :=
   match h : st.done.find? fun ((m, a), _) => m == n && (Ty.sames a args).isSome with
   | some e => some ⟨e.2.2, Var.atIdx st.G (st.G.length - 1 - e.2.1) (by
       have he := st.doneAt e (List.mem_of_find?_eq_some h)
       have hk := (List.getElem?_eq_some_iff.1 he).1
       rw [List.length_reverse] at hk
       rw [List.getElem?_reverse hk] at he
-      exact he)⟩
+      exact he), ⟨by
+      have hp := List.find?_some h
+      obtain ⟨⟨m, a⟩, _⟩ := e
+      simp only [Bool.and_eq_true, beq_iff_eq] at hp
+      obtain ⟨rfl, hs⟩ := hp
+      obtain ⟨⟨ha⟩, -⟩ := Option.isSome_iff_exists.1 hs
+      subst ha
+      exact st.doneTy _ (List.mem_of_find?_eq_some h)⟩⟩
   | none => none
 
 def inGlobal {α} (c : LoadContext) (g : String) (e : E α) : Except LoadError α :=
@@ -292,141 +326,184 @@ theorem fresh_trans {γ : Type} {d0 d1 d2 : List γ} {P : γ → Prop} (h2 : ∀
     (h1 : ∀ e ∈ d1, e ∈ d0 ∨ P e) : ∀ e ∈ d2, e ∈ d0 ∨ P e :=
   fun e he => (h2 e he).elim (h1 e) .inr
 
-abbrev RExpr (G : List Ty) := Typed.Expr (Resolved G) SurfaceTy
+/-- A body's reference and what the loader resolved it to. -/
+abbrev ZExpr (k : Nat) (G : List Ty) := Typed.Expr (Elab.Ref k × Resolved G) SurfaceTy
 
-/-- What resolving keeps of a body: everything but what its references name. -/
-abbrev u {γ : Type} : γ → Unit := fun _ => ()
+/-- The reference resolved to the same built-in, or to a global elaborated at a type `P` holds of. -/
+def Paired {k : Nat} {G : List Ty} (P : Fin k → List SurfaceTy → Ty → Prop) : Elab.Ref k × Resolved G → List SurfaceTy → Prop
+  | (.prim p, .prim p'), _ => p = p'
+  | (.global j, .global v), targs => P j targs v.1
+  | (.prim _, .global _), _ | (.global _, .prim _), _ => False
 
-theorem lift_u {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (p : Defs.Prefix d0 d) (e : RExpr G0) :
-    (e.mapRefs (Resolved.lift p)).mapRefs u = e.mapRefs u := Typed.Expr.mapRefs_mapRefs _ _ e
+/-- Each reference of `gs` is paired with what it resolved to. -/
+def RefsOk {k : Nat} {G : List Ty} (P : Fin k → List SurfaceTy → Ty → Prop)
+    (gs : List ((Elab.Ref k × Resolved G) × At × List SurfaceTy)) : Prop :=
+  ∀ x ∈ gs, Paired P x.1 x.2.2
 
-theorem lifts_u {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (p : Defs.Prefix d0 d) (es : List (RExpr G0)) :
-    Typed.Expr.mapRefss u (Typed.Expr.mapRefss (Resolved.lift p) es) = Typed.Expr.mapRefss u es :=
-  Typed.Expr.mapRefss_mapRefss _ _ es
+def liftPair {k : Nat} {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (pre : Defs.Prefix d0 d) :
+    Elab.Ref k × Resolved G0 → Elab.Ref k × Resolved G := fun x => (x.1, x.2.lift pre)
+
+section
+variable {k : Nat} {P : Fin k → List SurfaceTy → Ty → Prop}
+
+theorem RefsOk.append {G : List Ty} {a b : List ((Elab.Ref k × Resolved G) × At × List SurfaceTy)} (ha : RefsOk P a)
+    (hb : RefsOk P b) : RefsOk P (a ++ b) := fun x hx => (List.mem_append.1 hx).elim (ha x) (hb x)
+
+theorem RefsOk.lift {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (pre : Defs.Prefix d0 d)
+    {gs : List ((Elab.Ref k × Resolved G0) × At × List SurfaceTy)} (h : RefsOk P gs) :
+    RefsOk P (gs.map fun x => (liftPair pre x.1, x.2)) := fun x hx => by
+  obtain ⟨⟨⟨r, r'⟩, pos, targs⟩, hy, rfl⟩ := List.mem_map.1 hx
+  have := h _ hy
+  cases r <;> cases r' <;> exact this
+
+theorem fst_liftPair {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (pre : Defs.Prefix d0 d) :
+    Prod.fst ∘ (liftPair (k := k) pre) = Prod.fst := rfl
+
+theorem fst_liftPair_comp {α : Type} {G0 G : List Ty} {d0 : Defs G0} {d : Defs G} (pre : Defs.Prefix d0 d)
+    (h : α → Elab.Ref k × Resolved G0) : Prod.fst ∘ (liftPair pre ∘ h) = Prod.fst ∘ h := rfl
+
+end
 
 section Resolve
 variable {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs G0} {k : Nat}
-  (dem : (j : Fin k) → List SurfaceTy → At → (s : LoadState c T g base) → Except LoadError (Grown k s AnyVar))
+  {P : Fin k → List SurfaceTy → Ty → Prop}
+  (dem : (j : Fin k) → (targs : List SurfaceTy) → At → (s : LoadState c T g base) →
+    Except LoadError (Grown k s fun G => {v : AnyVar G // P j targs v.1}))
 
 include dem
 
 mutual
-/-- The body with each global it names elaborated by `dem`, in the order `Typed.Expr.globals` lists them. -/
+/-- The body with each global it names elaborated by `dem`, in the order `Typed.Expr.globals` lists them, each
+reference paired with what it resolved to. -/
 def resolveE (s : LoadState c T g base) (e : Typed.Expr (Elab.Ref k) SurfaceTy) :
-    Except LoadError (Grown k s fun G => {e' : RExpr G // e'.mapRefs u = e.mapRefs u}) :=
+    Except LoadError (Grown k s fun G => {e' : ZExpr k G // e'.mapRefs Prod.fst = e ∧ RefsOk P e'.globals}) :=
   match e with
   | .mk pos node => do
-    let ⟨s', p, f, n, hn⟩ ← resolveN s pos node
-    pure ⟨s', p, f, .mk pos n, by simp only [Typed.Expr.mapRefs, hn]⟩
+    let ⟨s', p, f, n, hn, ho⟩ ← resolveN s pos node
+    pure ⟨s', p, f, .mk pos n, by simp only [Typed.Expr.mapRefs, hn], ho⟩
 def resolveN (s : LoadState c T g base) (pos : At) (n : Typed.Node (Elab.Ref k) SurfaceTy) :
-    Except LoadError (Grown k s fun G => {n' : Typed.Node (Resolved G) SurfaceTy // n'.mapRefs u = n.mapRefs u}) :=
+    Except LoadError (Grown k s fun G => {n' : Typed.Node (Elab.Ref k × Resolved G) SurfaceTy //
+      n'.mapRefs Prod.fst = n ∧ RefsOk P (Typed.Node.globals pos n')}) :=
   match n with
-  | .int t => pure ⟨s, .refl, fun _ he => .inl he, .int t, rfl⟩
-  | .str t => pure ⟨s, .refl, fun _ he => .inl he, .str t, rfl⟩
-  | .var n => pure ⟨s, .refl, fun _ he => .inl he, .var n, rfl⟩
-  | .global (.prim p) targs => pure ⟨s, .refl, fun _ he => .inl he, .global (.prim p) targs, rfl⟩
+  | .int t => pure ⟨s, .refl, fun _ he => .inl he, .int t, rfl, fun _ h => nomatch h⟩
+  | .str t => pure ⟨s, .refl, fun _ he => .inl he, .str t, rfl, fun _ h => nomatch h⟩
+  | .var n => pure ⟨s, .refl, fun _ he => .inl he, .var n, rfl, fun _ h => nomatch h⟩
+  | .global (.prim p) targs => pure ⟨s, .refl, fun _ he => .inl he, .global (.prim p, .prim p) targs, rfl,
+      fun x hx => by simp only [Typed.Node.globals, List.mem_singleton] at hx; subst hx; rfl⟩
   | .global (.global j) targs => do
-    let ⟨s', p, f, v⟩ ← dem j targs pos s
-    pure ⟨s', p, f, .global (.global v) targs, rfl⟩
+    let ⟨s', p, f, v, hv⟩ ← dem j targs pos s
+    pure ⟨s', p, f, .global (.global j, .global v) targs, rfl,
+      fun x hx => by simp only [Typed.Node.globals, List.mem_singleton] at hx; subst hx; exact hv⟩
   | .ctor ty v t args => do
-    let ⟨s', p, f, as, has⟩ ← resolveL s args
-    pure ⟨s', p, f, .ctor ty v t as, by simp only [Typed.Node.mapRefs, has]⟩
+    let ⟨s', p, f, as, has, ho⟩ ← resolveL s args
+    pure ⟨s', p, f, .ctor ty v t as, by simp only [Typed.Node.mapRefs, has], ho⟩
   | .field r l => do
-    let ⟨s', p, f, r', hr⟩ ← resolveE s r
-    pure ⟨s', p, f, .field r' l, by simp only [Typed.Node.mapRefs, hr]⟩
+    let ⟨s', p, f, r', hr, ho⟩ ← resolveE s r
+    pure ⟨s', p, f, .field r' l, by simp only [Typed.Node.mapRefs, hr], ho⟩
   | .index e i => do
-    let ⟨s', p, f, e', he⟩ ← resolveE s e
-    pure ⟨s', p, f, .index e' i, by simp only [Typed.Node.mapRefs, he]⟩
+    let ⟨s', p, f, e', he, ho⟩ ← resolveE s e
+    pure ⟨s', p, f, .index e' i, by simp only [Typed.Node.mapRefs, he], ho⟩
   | .update ty v r fs => do
-    let ⟨s1, p1, f1, r', hr⟩ ← resolveE s r
-    let ⟨s2, p2, f2, fs', hfs⟩ ← resolveO s1 fs
-    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .update ty v (r'.mapRefs (Resolved.lift p2)) fs', by
-      simp only [Typed.Node.mapRefs, lift_u, hr, hfs]⟩
+    let ⟨s1, p1, f1, r', hr, ho1⟩ ← resolveE s r
+    let ⟨s2, p2, f2, fs', hfs, ho2⟩ ← resolveO s1 fs
+    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .update ty v (r'.mapRefs (liftPair p2)) fs', by
+      simp only [Typed.Node.mapRefs, Typed.Expr.mapRefs_mapRefs, fst_liftPair, hr, hfs], by
+      simp only [Typed.Node.globals, Typed.Expr.globals_mapRefs]; exact (ho1.lift p2).append ho2⟩
   | .call f args => do
-    let ⟨s1, p1, f1, f', hf⟩ ← resolveE s f
-    let ⟨s2, p2, f2, as, has⟩ ← resolveL s1 args
-    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .call (f'.mapRefs (Resolved.lift p2)) as, by
-      simp only [Typed.Node.mapRefs, lift_u, hf, has]⟩
+    let ⟨s1, p1, f1, f', hf, ho1⟩ ← resolveE s f
+    let ⟨s2, p2, f2, as, has, ho2⟩ ← resolveL s1 args
+    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .call (f'.mapRefs (liftPair p2)) as, by
+      simp only [Typed.Node.mapRefs, Typed.Expr.mapRefs_mapRefs, fst_liftPair, hf, has], by
+      simp only [Typed.Node.globals, Typed.Expr.globals_mapRefs]; exact (ho1.lift p2).append ho2⟩
   | .lam ps b => do
-    let ⟨s', p, f, b', hb⟩ ← resolveE s b
-    pure ⟨s', p, f, .lam ps b', by simp only [Typed.Node.mapRefs, hb]⟩
+    let ⟨s', p, f, b', hb, ho⟩ ← resolveE s b
+    pure ⟨s', p, f, .lam ps b', by simp only [Typed.Node.mapRefs, hb], ho⟩
   | .block stmts => do
-    let ⟨s', p, f, ss, hss⟩ ← resolveS s stmts
-    pure ⟨s', p, f, .block ss, by simp only [Typed.Node.mapRefs, hss]⟩
+    let ⟨s', p, f, ss, hss, ho⟩ ← resolveS s stmts
+    pure ⟨s', p, f, .block ss, by simp only [Typed.Node.mapRefs, hss], ho⟩
   | .case ss ty cs => do
-    let ⟨s1, p1, f1, ss', hss⟩ ← resolveL s ss
-    let ⟨s2, p2, f2, cs', hcs⟩ ← resolveC s1 cs
-    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .case (Typed.Expr.mapRefss (Resolved.lift p2) ss') ty cs', by
-      simp only [Typed.Node.mapRefs, lifts_u, hss, hcs]⟩
+    let ⟨s1, p1, f1, ss', hss, ho1⟩ ← resolveL s ss
+    let ⟨s2, p2, f2, cs', hcs, ho2⟩ ← resolveC s1 cs
+    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .case (Typed.Expr.mapRefss (liftPair p2) ss') ty cs', by
+      simp only [Typed.Node.mapRefs, Typed.Expr.mapRefss_mapRefss, fst_liftPair, hss, hcs], by
+      simp only [Typed.Node.globals, Typed.Expr.globalss_mapRefs]; exact (ho1.lift p2).append ho2⟩
   | .list t items => do
-    let ⟨s', p, f, is, his⟩ ← resolveL s items
-    pure ⟨s', p, f, .list t is, by simp only [Typed.Node.mapRefs, his]⟩
+    let ⟨s', p, f, is, his, ho⟩ ← resolveL s items
+    pure ⟨s', p, f, .list t is, by simp only [Typed.Node.mapRefs, his], ho⟩
   | .tuple items => do
-    let ⟨s', p, f, is, his⟩ ← resolveL s items
-    pure ⟨s', p, f, .tuple is, by simp only [Typed.Node.mapRefs, his]⟩
+    let ⟨s', p, f, is, his, ho⟩ ← resolveL s items
+    pure ⟨s', p, f, .tuple is, by simp only [Typed.Node.mapRefs, his], ho⟩
   | .bin op l r => do
-    let ⟨s1, p1, f1, l', hl⟩ ← resolveE s l
-    let ⟨s2, p2, f2, r', hr⟩ ← resolveE s1 r
-    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .bin op (l'.mapRefs (Resolved.lift p2)) r', by
-      simp only [Typed.Node.mapRefs, lift_u, hl, hr]⟩
+    let ⟨s1, p1, f1, l', hl, ho1⟩ ← resolveE s l
+    let ⟨s2, p2, f2, r', hr, ho2⟩ ← resolveE s1 r
+    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .bin op (l'.mapRefs (liftPair p2)) r', by
+      simp only [Typed.Node.mapRefs, Typed.Expr.mapRefs_mapRefs, fst_liftPair, hl, hr], by
+      simp only [Typed.Node.globals, Typed.Expr.globals_mapRefs]; exact (ho1.lift p2).append ho2⟩
   | .un op e => do
-    let ⟨s', p, f, e', he⟩ ← resolveE s e
-    pure ⟨s', p, f, .un op e', by simp only [Typed.Node.mapRefs, he]⟩
+    let ⟨s', p, f, e', he, ho⟩ ← resolveE s e
+    pure ⟨s', p, f, .un op e', by simp only [Typed.Node.mapRefs, he], ho⟩
 def resolveL (s : LoadState c T g base) (es : List (Typed.Expr (Elab.Ref k) SurfaceTy)) :
-    Except LoadError (Grown k s fun G => {es' : List (RExpr G) // Typed.Expr.mapRefss u es' = Typed.Expr.mapRefss u es}) :=
+    Except LoadError (Grown k s fun G => {es' : List (ZExpr k G) //
+      Typed.Expr.mapRefss Prod.fst es' = es ∧ RefsOk P (Typed.Expr.globalss es')}) :=
   match es with
-  | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl⟩
+  | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl, fun _ h => nomatch h⟩
   | e :: es => do
-    let ⟨s1, p1, f1, e', he⟩ ← resolveE s e
-    let ⟨s2, p2, f2, es', hes⟩ ← resolveL s1 es
-    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, e'.mapRefs (Resolved.lift p2) :: es', by
-      simp only [Typed.Expr.mapRefss, lift_u, he, hes]⟩
+    let ⟨s1, p1, f1, e', he, ho1⟩ ← resolveE s e
+    let ⟨s2, p2, f2, es', hes, ho2⟩ ← resolveL s1 es
+    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, e'.mapRefs (liftPair p2) :: es', by
+      simp only [Typed.Expr.mapRefss, Typed.Expr.mapRefs_mapRefs, fst_liftPair, he, hes], by
+      simp only [Typed.Expr.globalss, Typed.Expr.globals_mapRefs]; exact (ho1.lift p2).append ho2⟩
 def resolveO (s : LoadState c T g base) (es : List (Option (Typed.Expr (Elab.Ref k) SurfaceTy))) :
-    Except LoadError (Grown k s fun G =>
-      {es' : List (Option (RExpr G)) // Typed.Expr.mapRefOpts u es' = Typed.Expr.mapRefOpts u es}) :=
+    Except LoadError (Grown k s fun G => {es' : List (Option (ZExpr k G)) //
+      Typed.Expr.mapRefOpts Prod.fst es' = es ∧ RefsOk P (Typed.Expr.globalsOpts es')}) :=
   match es with
-  | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl⟩
+  | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl, fun _ h => nomatch h⟩
   | none :: es => do
-    let ⟨s', p, f, es', hes⟩ ← resolveO s es
-    pure ⟨s', p, f, none :: es', by simp only [Typed.Expr.mapRefOpts, hes]⟩
+    let ⟨s', p, f, es', hes, ho⟩ ← resolveO s es
+    pure ⟨s', p, f, none :: es', by simp only [Typed.Expr.mapRefOpts, hes], ho⟩
   | some e :: es => do
-    let ⟨s1, p1, f1, e', he⟩ ← resolveE s e
-    let ⟨s2, p2, f2, es', hes⟩ ← resolveO s1 es
-    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, some (e'.mapRefs (Resolved.lift p2)) :: es', by
-      simp only [Typed.Expr.mapRefOpts, lift_u, he, hes]⟩
+    let ⟨s1, p1, f1, e', he, ho1⟩ ← resolveE s e
+    let ⟨s2, p2, f2, es', hes, ho2⟩ ← resolveO s1 es
+    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, some (e'.mapRefs (liftPair p2)) :: es', by
+      simp only [Typed.Expr.mapRefOpts, Typed.Expr.mapRefs_mapRefs, fst_liftPair, he, hes], by
+      simp only [Typed.Expr.globalsOpts, Typed.Expr.globals_mapRefs]; exact (ho1.lift p2).append ho2⟩
 def resolveS (s : LoadState c T g base) (ss : List (Typed.Stmt (Elab.Ref k) SurfaceTy)) :
-    Except LoadError (Grown k s fun G =>
-      {ss' : List (Typed.Stmt (Resolved G) SurfaceTy) // Typed.Stmt.mapRefss u ss' = Typed.Stmt.mapRefss u ss}) :=
+    Except LoadError (Grown k s fun G => {ss' : List (Typed.Stmt (Elab.Ref k × Resolved G) SurfaceTy) //
+      Typed.Stmt.mapRefss Prod.fst ss' = ss ∧ RefsOk P (Typed.Stmt.globalss ss')}) :=
   match ss with
-  | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl⟩
+  | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl, fun _ h => nomatch h⟩
   | .let_ pos pat v :: ss => do
-    let ⟨s1, p1, f1, v', hv⟩ ← resolveE s v
-    let ⟨s2, p2, f2, ss', hss⟩ ← resolveS s1 ss
-    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .let_ pos pat (v'.mapRefs (Resolved.lift p2)) :: ss', by
-      simp only [Typed.Stmt.mapRefss, lift_u, hv, hss]⟩
+    let ⟨s1, p1, f1, v', hv, ho1⟩ ← resolveE s v
+    let ⟨s2, p2, f2, ss', hss, ho2⟩ ← resolveS s1 ss
+    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .let_ pos pat (v'.mapRefs (liftPair p2)) :: ss', by
+      simp only [Typed.Stmt.mapRefss, Typed.Expr.mapRefs_mapRefs, fst_liftPair, hv, hss], by
+      simp only [Typed.Stmt.globalss, Typed.Expr.globals_mapRefs]; exact (ho1.lift p2).append ho2⟩
   | .expr v :: ss => do
-    let ⟨s1, p1, f1, v', hv⟩ ← resolveE s v
-    let ⟨s2, p2, f2, ss', hss⟩ ← resolveS s1 ss
-    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .expr (v'.mapRefs (Resolved.lift p2)) :: ss', by
-      simp only [Typed.Stmt.mapRefss, lift_u, hv, hss]⟩
+    let ⟨s1, p1, f1, v', hv, ho1⟩ ← resolveE s v
+    let ⟨s2, p2, f2, ss', hss, ho2⟩ ← resolveS s1 ss
+    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .expr (v'.mapRefs (liftPair p2)) :: ss', by
+      simp only [Typed.Stmt.mapRefss, Typed.Expr.mapRefs_mapRefs, fst_liftPair, hv, hss], by
+      simp only [Typed.Stmt.globalss, Typed.Expr.globals_mapRefs]; exact (ho1.lift p2).append ho2⟩
 def resolveC (s : LoadState c T g base) (cs : List (Typed.Clause (Elab.Ref k) SurfaceTy)) :
-    Except LoadError (Grown k s fun G =>
-      {cs' : List (Typed.Clause (Resolved G) SurfaceTy) // Typed.Clause.mapRefss u cs' = Typed.Clause.mapRefss u cs}) :=
+    Except LoadError (Grown k s fun G => {cs' : List (Typed.Clause (Elab.Ref k × Resolved G) SurfaceTy) //
+      Typed.Clause.mapRefss Prod.fst cs' = cs ∧ RefsOk P (Typed.Clause.globalss cs')}) :=
   match cs with
-  | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl⟩
+  | [] => pure ⟨s, .refl, fun _ he => .inl he, [], rfl, fun _ h => nomatch h⟩
   | .mk alts none b :: cs => do
-    let ⟨s1, p1, f1, b', hb⟩ ← resolveE s b
-    let ⟨s2, p2, f2, cs', hcs⟩ ← resolveC s1 cs
-    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .mk alts none (b'.mapRefs (Resolved.lift p2)) :: cs', by
-      simp only [Typed.Clause.mapRefss, lift_u, hb, hcs]⟩
+    let ⟨s1, p1, f1, b', hb, ho1⟩ ← resolveE s b
+    let ⟨s2, p2, f2, cs', hcs, ho2⟩ ← resolveC s1 cs
+    pure ⟨s2, p1.trans p2, fresh_trans f2 f1, .mk alts none (b'.mapRefs (liftPair p2)) :: cs', by
+      simp only [Typed.Clause.mapRefss, Typed.Expr.mapRefs_mapRefs, fst_liftPair, hb, hcs], by
+      simp only [Typed.Clause.globalss, Typed.Expr.globals_mapRefs]; exact (ho1.lift p2).append ho2⟩
   | .mk alts (some g) b :: cs => do
-    let ⟨s1, p1, f1, g', hg⟩ ← resolveE s g
-    let ⟨s2, p2, f2, b', hb⟩ ← resolveE s1 b
-    let ⟨s3, p3, f3, cs', hcs⟩ ← resolveC s2 cs
+    let ⟨s1, p1, f1, g', hg, ho1⟩ ← resolveE s g
+    let ⟨s2, p2, f2, b', hb, ho2⟩ ← resolveE s1 b
+    let ⟨s3, p3, f3, cs', hcs, ho3⟩ ← resolveC s2 cs
     pure ⟨s3, (p1.trans p2).trans p3, fresh_trans f3 (fresh_trans f2 f1),
-      .mk alts (some ((g'.mapRefs (Resolved.lift p2)).mapRefs (Resolved.lift p3)))
-        (b'.mapRefs (Resolved.lift p3)) :: cs', by
-      simp only [Typed.Clause.mapRefss, lift_u, hg, hb, hcs]⟩
+      .mk alts (some ((g'.mapRefs (liftPair p2)).mapRefs (liftPair p3))) (b'.mapRefs (liftPair p3)) :: cs', by
+      simp only [Typed.Clause.mapRefss, Typed.Expr.mapRefs_mapRefs, fst_liftPair_comp, fst_liftPair, hg, hb, hcs], by
+      simp only [Typed.Clause.globalss, Typed.Expr.globals_mapRefs]
+      exact (((ho1.lift p2).lift p3).append (ho2.lift p3)).append ho3⟩
 end
 
 end Resolve
@@ -447,71 +524,129 @@ theorem LoadState.glob_none {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0
 /-- `toTysAt`, which also gives a ground type as loading builds it where the type variables are. -/
 def toTysBuilt {c : LoadContext} {T : List TypeDecl} {g : Bool} {G : List Ty} (cx : ElabContext T g G)
     (hc : g = true → ∀ p ∈ cx.σ, p.2.Built T) (pos : At) : (ss : List SurfaceTy) →
-    E {us : List Ty // us.length = ss.length ∧ ∀ u ∈ us, Ty.OkD T g u ∧ (g = true → u.Built T)}
-  | [] => pure ⟨[], rfl, fun _ h => by cases h⟩
+    E {us : List Ty // (∀ u ∈ us, Ty.OkD T g u ∧ (g = true → u.Built T) ∧ u.keptFree = true) ∧
+      ss.mapM (toTy T cx.σ) = .ok us}
+  | [] => pure ⟨[], (fun _ h => by cases h), rfl⟩
   | s :: ss => do
-    let ⟨u, hu⟩ ← match h : toTy T cx.σ s with
-      | .ok u => pure (⟨u, toTy_closed (cx.table.okD_closed g) cx.σOk s h,
-          fun hg => toTy_closed (built_closed T) (hc hg) s h⟩ : {u : Ty // Ty.OkD T g u ∧ (g = true → u.Built T)})
+    let ⟨u, hu, hs⟩ ← match h : toTy T cx.σ s with
+      | .ok u => pure (⟨u, ⟨toTy_closed (cx.table.okD_closed g) cx.σOk s h,
+          fun hg => toTy_closed (built_closed T) (hc hg) s h, toTy_closed (keptFree_closed T) cx.σFree s h⟩, h⟩ :
+          {u : Ty // (Ty.OkD T g u ∧ (g = true → u.Built T) ∧ u.keptFree = true) ∧ toTy T cx.σ s = .ok u})
       | .error e => fail pos e
-    let ⟨us, hl, hus⟩ ← toTysBuilt (c := c) cx hc pos ss
-    pure ⟨u :: us, by simp [hl], fun x hx => by
+    let ⟨us, hus, hss⟩ ← toTysBuilt (c := c) cx hc pos ss
+    pure ⟨u :: us, fun x hx => by
       rcases List.mem_cons.1 hx with rfl | hx
       · exact hu
-      · exact hus x hx⟩
+      · exact hus x hx, List.mapM_except_cons.2 ⟨u, us, hs, hss, rfl⟩⟩
+
+/-- A reference paired as `demand` pairs it is typed as inference typed it. -/
+theorem paired_typed {k : Nat} {G : List Ty} {T : List TypeDecl} {σ : List (String × Ty)} {sigAt : Fin k → Option Sig}
+    (x : (Elab.Ref k × Resolved G) × At × List SurfaceTy)
+    (h : Paired (fun j targs t => ∀ s, Typed.refO T sigAt (.global j) targs s → Fits T σ t s) x.1 x.2.2) :
+    ∀ s, Typed.refO T sigAt x.1.1 x.2.2 s → Resolved.Typed T σ x.1.2 x.2.2 s := by
+  obtain ⟨⟨r, r'⟩, pos, targs⟩ := x
+  cases r <;> cases r' <;> simp only [Paired] at h
+  · subst h; exact fun s hs => hs
+  · rename_i v; obtain ⟨t, v⟩ := v; exact h
+
+/-- Parameters at the types `toTy` reads fit the scope inference typed the body in. -/
+theorem scFits_written {T : List TypeDecl} {σ : List (String × Ty)} : {ps : List (String × SurfaceTy)} →
+    {tys : List Ty} → {sc : Typed.Sc} → (ps.map (·.2)).mapM (toTy T σ) = .ok tys → Infer.Written sc ps →
+    ScFits T σ ((ps.map (·.1)).zip tys) sc
+  | [], tys, [], h, _ => by simp [pure, Except.pure] at h; subst h; trivial
+  | (n, ty) :: ps, tys, (m, s) :: sc, h, ⟨hnm, hs, hw⟩ => by
+    obtain ⟨u, us, hu, hus, rfl⟩ := List.mapM_except_cons.1 h
+    exact ⟨hnm.symm, by rw [hs (toTy_holeFree ty hu)]; exact Fits.of_toTy hu, scFits_written hus hw⟩
 
 /-- Elaborates the `i`-th global at `args` after every global it names, unless it already is: the state after, and the
-global there. A global names only globals before it, so this ends. -/
+global there, at its signature's type. A global names only globals before it, so this ends. -/
 def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT : TableOk T) (hp : prelude <+: T)
     (c : LoadContext) (hcT : c.types = T) (i : Nat) (hi : i < c.n) (args : List Ty)
-    (hargs : ∀ a ∈ args, Ty.OkD T gr a) (hcanon : gr = true → ∀ a ∈ args, a.Built T)
-    (st : LoadState c T gr base) : Except LoadError (Grown (i + 1) st AnyVar) := do
+    (hargs : ∀ a ∈ args, Ty.OkD T gr a) (hfree : ∀ a ∈ args, a.keptFree = true)
+    (hcanon : gr = true → ∀ a ∈ args, a.Built T)
+    (st : LoadState c T gr base) :
+    Except LoadError (Grown (i + 1) st fun G => {v : AnyVar G // c.TypeAt T i args v.1}) := do
   match hglob : st.glob i args with
-  | some v => return ⟨st, .refl, fun _ h => .inl h, v⟩
+  | some ⟨t, v, ⟨ht⟩⟩ => return ⟨st, .refl, fun _ h => .inl h, ⟨t, v⟩, ht⟩
   | none =>
   let g := c.globals.get i hi
   let σ := g.sig.tvars.zip args
   have hσ : ∀ p ∈ σ, Ty.OkD T gr p.2 := fun p hp => hargs p.2 (List.of_mem_zip hp).2
+  have hσf : ∀ p ∈ σ, p.2.keptFree = true := fun p hp => hfree p.2 (List.of_mem_zip hp).2
   have hσc : gr = true → ∀ p ∈ σ, p.2.Built T := fun hg p hp => hcanon hg p.2 (List.of_mem_zip hp).2
   let name := g.name
   let cxAt (s : LoadState c T gr base) : ElabContext T gr s.G :=
-    { σ, table := hT, prelude := hp, σOk := hσ, globals := s.ok.globals }
+    { σ, table := hT, prelude := hp, σOk := hσ, σFree := hσf, globals := s.ok.globals }
+  let P (j : Fin i) (targs : List SurfaceTy) (t : Ty) : Prop :=
+    ∀ s, Typed.refO T g.sigAt (.global j) targs s → Fits T σ t s
   let dem (j : Fin i) (targs : List SurfaceTy) (pos : At) (s : LoadState c T gr base) :
-      Except LoadError (Grown i s AnyVar) := do
-    let ⟨args', _, hargs'⟩ ← inGlobal c name <| toTysBuilt (c := c) (cxAt s) hσc pos targs
-    let ⟨s', p, f, v⟩ ← demand hT hp c hcT j (Nat.lt_trans j.isLt hi) args' (fun a ha => (hargs' a ha).1)
-      (fun hg a ha => (hargs' a ha).2 hg) s
-    pure ⟨s', p, fun e he => (f e he).imp_right fun h => by have := j.isLt; omega, v⟩
+      Except LoadError (Grown i s fun G => {v : AnyVar G // P j targs v.1}) := do
+    let ⟨args', hargs', hmap⟩ ← inGlobal c name <| toTysBuilt (c := c) (cxAt s) hσc pos targs
+    let ⟨s', p, f, v, hv⟩ ← demand hT hp c hcT j (Nat.lt_trans j.isLt hi) args' (fun a ha => (hargs' a ha).1)
+      (fun a ha => (hargs' a ha).2.2) (fun hg a ha => (hargs' a ha).2.1 hg) s
+    pure ⟨s', p, fun e he => (f e he).imp_right fun h => by have := j.isLt; omega, v, fun s' ⟨sig, hsig, hinst⟩ => by
+      rw [c.aligned i hi j] at hsig
+      cases hsig
+      obtain ⟨_, hty⟩ := hv
+      exact Fits.of_toTy (toTy_instOf hmap _ hinst hty)⟩
   let owner := applied name (args.attach.map fun ⟨a, ha⟩ => showTy T a (hargs a ha).1.1)
   have hown : c.OwnerOf T (i, args) owner := ⟨hi, fun a ha => (hargs a ha).1.1, rfl⟩
-  have hshaped : g.body.Shaped T := hcT ▸ g.shaped
-  let ⟨st', pre, fr, t, body, hbody⟩ ← (match hgb : g.body with
+  have htyped : g.body.Typed T g.sigAt := hcT ▸ g.typed
+  have hsigTy := g.sigTy
+  -- Each reference of the resolved body is typed as inference typed the one it resolved.
+  have transport : ∀ {G : List Ty} (b : ZExpr i G) (sc : Typed.Sc) (t : SurfaceTy), RefsOk P b.globals →
+      Typed.HasTy T (Typed.refO T g.sigAt) sc (b.mapRefs Prod.fst) t →
+      Typed.HasTy T (Resolved.Typed T σ) sc (b.mapRefs Prod.snd) t := fun b sc t hok h =>
+    (Typed.HasTy.mapRefs _ _ sc b t).2 (Typed.HasTy.mono sc b t (fun x hx => paired_typed x (hok x hx))
+      ((Typed.HasTy.mapRefs _ _ sc b t).1 h))
+  let ⟨st', pre, fr, t, body, hbody, hty⟩ ← (match hgb : g.body with
     | .fn params ret b0 => do
-      have hb0 : b0.Shaped T := by rw [hgb] at hshaped; exact hshaped
-      let ⟨st, pre, fr, b, hb⟩ ← resolveE dem st b0
-      have hbs : b.Shaped T := (Typed.Expr.shaped_mapRefs u b).1 (hb ▸ (Typed.Expr.shaped_mapRefs u b0).2 hb0)
+      have hty0 : ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO T g.sigAt) sc b0 t := by
+        rw [hgb] at htyped; exact htyped
+      let ⟨st, pre, fr, b, hb, hok⟩ ← resolveE dem st b0
       let e ← inGlobal c name do
         let cx := cxAt st
-        let ⟨tys, hl, htys⟩ ← toTysAt cx g.pos (params.map (·.2.2))
-        let ⟨rt, hrt⟩ ← toTyAt cx g.pos ret
+        let ⟨tys, hl, htys, hmap⟩ ← toTysAt cx g.pos (params.map (·.2.2))
+        let ⟨rt, hrt, hrtt⟩ ← toTyAt cx g.pos ret
         let pl : Scope := (params.map (·.2.1)).zip tys
         have hl' : tys.length = (params.map (·.2.1)).length := by simpa using hl
         have hpl : ScopeWithin T gr pl := fun u hu => by rw [ctx_zip hl'] at hu; exact htys u hu
-        let ⟨bt, be, hbe⟩ ← elabExpr cx pl hpl b hbs
-        let ⟨be, hbe⟩ ← coerce cx b.pos rt bt hrt be hbe
+        have hinf : Inf cx pl (b.mapRefs Prod.snd) := by
+          obtain ⟨sc, t, hw, h⟩ := hty0
+          rw [← hb] at h
+          have hmap' : ((params.map (·.2)).map (·.2)).mapM (toTy T cx.σ) = .ok tys := by
+            rw [List.map_map]; exact hmap
+          have hf := scFits_written hmap' hw
+          have hf2 : ScopeFits T cx.σ pl sc := by
+            have := hf.fits (ScopeFits.nil (scS := []))
+            rw [List.append_nil, List.append_nil, List.map_map] at this
+            exact this
+          exact ⟨sc, t, hf2, transport b sc t hok h⟩
+        let ⟨bt, be, hbe, _⟩ ← elabExpr cx pl hpl (b.mapRefs Prod.snd) hinf
+        let ⟨be, hbe⟩ ← coerce cx (b.mapRefs Prod.snd).pos rt bt hrt be hbe
         have hc : ctx pl = tys ++ [] := by rw [ctx_zip hl', List.append_nil]
-        pure (⟨.fn tys rt, .lam (hc ▸ be), Ty.okD_fn.2 ⟨htys, hrt⟩, (ExprAt.all_cast hc be).2 hbe⟩ : Out T gr st.G [])
+        pure (⟨.fn tys rt, .lam (hc ▸ be), ⟨Ty.okD_fn.2 ⟨htys, hrt⟩, (ExprAt.all_cast hc be).2 hbe⟩, by
+          rw [hgb] at hsigTy
+          rw [show g.sig.ty = _ from hsigTy, toTy_fn, hmap, hrtt]; rfl⟩ :
+          Out T gr st.G [] fun t => toTy T σ g.sig.ty = .ok t)
       pure ⟨st, pre, fr, e⟩
     | .const s v0 => do
-      have hv0 : v0.Shaped T := by rw [hgb] at hshaped; exact hshaped
-      let ⟨st, pre, fr, v, hv⟩ ← resolveE dem st v0
-      have hvs : v.Shaped T := (Typed.Expr.shaped_mapRefs u v).1 (hv ▸ (Typed.Expr.shaped_mapRefs u v0).2 hv0)
+      have hty0 : ∃ sc t, Infer.Written sc [] ∧ Typed.HasTy T (Typed.refO T g.sigAt) sc v0 t := by
+        rw [hgb] at htyped; exact htyped
+      let ⟨st, pre, fr, v, hv, hok⟩ ← resolveE dem st v0
       let e ← inGlobal c name do
         let cx := cxAt st
-        let ⟨want, hw⟩ ← toTyAt cx g.pos s
-        let ⟨vt, ve, hve⟩ ← elabExpr cx [] (fun _ h => by cases h) v hvs
-        pure (⟨want, ← coerce cx v.pos want vt hw ve hve⟩ : Out T gr st.G [])
-      pure ⟨st, pre, fr, e⟩ : Except LoadError (Grown i st fun G => Out T gr G []))
+        let ⟨want, hw, hwt⟩ ← toTyAt cx g.pos s
+        have hinf : Inf cx [] (v.mapRefs Prod.snd) := by
+          obtain ⟨sc, t, hw, h⟩ := hty0
+          rw [← hv] at h
+          match sc, hw with
+          | [], _ => exact ⟨[], t, ScopeFits.nil, transport v [] t hok h⟩
+        let ⟨vt, ve, hve, _⟩ ← elabExpr cx [] (fun _ h => by cases h) (v.mapRefs Prod.snd) hinf
+        let ⟨ve, hve⟩ ← coerce cx (v.mapRefs Prod.snd).pos want vt hw ve hve
+        pure (⟨want, ve, hve, by rw [hgb] at hsigTy; rw [show g.sig.ty = s from hsigTy]; exact hwt⟩ :
+          Out T gr st.G [] fun t => toTy T σ g.sig.ty = .ok t)
+      pure ⟨st, pre, fr, e⟩ : Except LoadError (Grown i st fun G => Out T gr G [] fun t => toTy T σ g.sig.ty = .ok t))
   have hnew : ∀ e ∈ st'.done, e.1 ≠ (i, args) := fun e he hk =>
     (fr e he).elim (fun h => LoadState.glob_none hglob e h hk) fun h => by rw [hk] at h; exact Nat.lt_irrefl _ h
   let body0 := body
@@ -537,6 +672,10 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
         · have h := st'.doneAt e he
           rw [List.reverse_cons, List.getElem?_append_left (List.getElem?_eq_some_iff.1 h).1]
           exact h,
+      doneTy := fun e he => by
+        rcases List.mem_cons.1 he with rfl | he
+        · exact ⟨hi, hty⟩
+        · exact st'.doneTy e he,
       sitesNodup := fun hg => by
         simp only [Defs.siteNames]
         rw [hsl]
@@ -560,7 +699,7 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
   return ⟨next, pre.trans (.snoc .refl t body), fun e he => by
     rcases List.mem_cons.1 he with rfl | he
     · exact .inr (Nat.lt_succ_self _)
-    · exact (fr e he).imp_right fun h => Nat.lt_succ_of_lt h, t, .here⟩
+    · exact (fr e he).imp_right fun h => Nat.lt_succ_of_lt h, ⟨t, .here⟩, ⟨hi, hty⟩⟩
 termination_by i
 decreasing_by exact j.isLt
 
@@ -712,12 +851,14 @@ theorem nodup_none : {xs : List String} → Elab.nodup xs = none → xs.Nodup
 
 section Build
 variable (T : List TypeDecl) (hT : TableOk T) (σ : List (String × Ty)) (m : Nat)
-  (hσ : ∀ q ∈ σ, q.2.Written T.length m ∧ q.2.effectsOk = true ∧ q.2.adtsOk (labelIn T) = true ∧ q.2.declOk T = true)
+  (hσ : ∀ q ∈ σ, q.2.Written T.length m ∧ q.2.effectsOk = true ∧ q.2.adtsOk (labelIn T) = true ∧ q.2.declOk T = true ∧
+    q.2.surfOk = true)
   (err : String → LoadError)
 
 /-- What the table guarantees a field type a declaration of `m` parameters writes. -/
 abbrev FieldOk (f : Field Ty) : Prop :=
-  f.ty.Written T.length m ∧ f.ty.effectsOk = true ∧ f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true
+  f.ty.Written T.length m ∧ f.ty.effectsOk = true ∧ f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true ∧
+    f.ty.surfOk = true
 
 /-- The fields a variant writes, each with its label and its type read with `σ`. -/
 def buildFields : (fs : List (Option String × Surface.SurfaceTy)) →
@@ -728,7 +869,8 @@ def buildFields : (fs : List (Option String × Surface.SurfaceTy)) →
       | .ok ty => pure (⟨ty, toTy_written hT (fun q hq => (hσ q hq).1) s h,
           toTy_closed hT.effectsOk_closed (fun q hq => (hσ q hq).2.1) s h,
           toTy_closed hT.adts_closed (fun q hq => (hσ q hq).2.2.1) s h,
-          toTy_closed (decl_closed T) (fun q hq => (hσ q hq).2.2.2) s h⟩ : {ty : Ty // FieldOk T m ⟨l, ty⟩})
+          toTy_closed (decl_closed T) (fun q hq => (hσ q hq).2.2.2.1) s h,
+          toTy_closed (surfOk_closed T) (fun q hq => (hσ q hq).2.2.2.2) s h⟩ : {ty : Ty // FieldOk T m ⟨l, ty⟩})
       | .error e => throw (err e)
     let ⟨ys, hl, hys⟩ ← buildFields fs
     pure ⟨⟨l, ty⟩ :: ys, by simp [hl], fun f hf => by
@@ -830,10 +972,10 @@ def appendTypes (err : Surface.TypeDef → String → LoadError) :
       | none => pure (PLift.up (nodup_none h))
     let σ := t.params.zipIdx.map fun (p, k) => (p, Ty.param k)
     have hσ : ∀ q : String × Ty, q ∈ σ → q.2.Written T.length t.params.length ∧ q.2.effectsOk = true ∧
-        q.2.adtsOk (labelIn T) = true ∧ q.2.declOk T = true :=
+        q.2.adtsOk (labelIn T) = true ∧ q.2.declOk T = true ∧ q.2.surfOk = true :=
       fun q hq => by
         obtain ⟨⟨p, k⟩, hk, rfl⟩ := List.mem_map.1 hq
-        exact ⟨⟨rfl, by simpa [Ty.paramsBelow] using (List.mem_zipIdx hk).2.1⟩, rfl, rfl, rfl⟩
+        exact ⟨⟨rfl, by simpa [Ty.paramsBelow] using (List.mem_zipIdx hk).2.1⟩, rfl, rfl, rfl, rfl⟩
     let ⟨vs, hshape, hvs⟩ ← buildVariants T hT σ t.params.length hσ (err t) t.variants
     let d : TypeDecl := { name := t.name, params := t.params, variants := vs }
     have hnames : vs.map (·.name) = t.variants.map (·.1) := by
@@ -854,10 +996,10 @@ def appendTypes (err : Surface.TypeDef → String → LoadError) :
       refine ⟨fun d' hd' => ?_, fun d' hd' => ?_, ?_, ?_, fun d' hd' => ?_⟩
       · intro v hv f hf
         rcases hmem d' hd' with hd' | rfl
-        · obtain ⟨h1, h2, h3, h4, h5⟩ := hT.fields d' hd' v hv f hf
-          exact ⟨Ty.within_mono hlen _ h1, h2, h3, Ty.adtsOk_mono hlab _ h4, Ty.declOk_mono hpre _ h5⟩
-        · obtain ⟨⟨h1, h2⟩, h3, h4, h5⟩ := (hvs v hv).1 f hf
-          exact ⟨Ty.within_mono hlen _ h1, h2, h3, Ty.adtsOk_mono hlab _ h4, Ty.declOk_mono hpre _ h5⟩
+        · obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hT.fields d' hd' v hv f hf
+          exact ⟨Ty.within_mono hlen _ h1, h2, h3, Ty.adtsOk_mono hlab _ h4, Ty.declOk_mono hpre _ h5, h6⟩
+        · obtain ⟨⟨h1, h2⟩, h3, h4, h5, h6⟩ := (hvs v hv).1 f hf
+          exact ⟨Ty.within_mono hlen _ h1, h2, h3, Ty.adtsOk_mono hlab _ h4, Ty.declOk_mono hpre _ h5, h6⟩
       · rcases hmem d' hd' with hd' | rfl
         · exact hT.distinct d' hd'
         · refine ⟨by simpa [d, hnames] using hn, ?_, fun v hv => (hvs v hv).2⟩
@@ -1031,14 +1173,15 @@ def inferStep (fileOf : String → Option String) (T : List TypeDecl) (hT : Tabl
     | .fn params ret body =>
       let sig := fnSig params ret
       acc.push g (some sig) <| match Infer.function (cx sig.tvars) (params.map (·.2)) ret body with
-        | .ok b => .ok ⟨⟨g.name, g.pos, sig, .fn params ret b.body, b.shaped, sigOf acc.prior,
+        | .ok b => .ok ⟨⟨g.name, g.pos, sig, .fn params ret b.body, rfl, b.shaped, sigOf acc.prior,
             ⟨b.scope, b.ty, b.written, b.typed⟩⟩, rfl, rfl, rfl⟩
         | .error f => .error (fail f)
     | .const annotation value =>
       match Infer.constant (cx []) g.pos annotation value with
       | .ok (v, ty) =>
         let sig : Sig := ⟨[], none, ty, fun _ h => nomatch h⟩
-        acc.push g (some sig) (.ok ⟨⟨g.name, g.pos, sig, .const ty v.body, v.shaped, sigOf acc.prior, ⟨v.scope, v.ty, v.written, v.typed⟩⟩,
+        acc.push g (some sig) (.ok ⟨⟨g.name, g.pos, sig, .const ty v.body, rfl, v.shaped, sigOf acc.prior,
+          ⟨v.scope, v.ty, v.written, v.typed⟩⟩,
           rfl, rfl, rfl⟩)
       | .error f => acc.push g none (.error (fail f))
 
@@ -1114,6 +1257,18 @@ theorem inferGlobals_names {fileOf : String → Option String} {T : List TypeDec
       ordered [] _ (fun gs hgs => by cases hgs; rfl)) gs hres
   · cases h
 
+theorem inferGlobals_aligned {fileOf : String → Option String} {T : List TypeDecl} {hT : TableOk T}
+    {hp : prelude.length ≤ T.length} {ordered : List Written} {r : (n : Nat) × Globals T n}
+    (h : inferGlobals fileOf T hT hp ordered = .ok r) : r.2.Aligned := by
+  unfold inferGlobals at h
+  simp only at h
+  split at h
+  · rename_i gs hres
+    simp only [pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    exact (Inferred.aligned _ gs hres).1
+  · cases h
+
 /-- The program the IR holds, its declarations by name: Gleam gives top-level declarations no order, so nothing the
 engine prints or asks depends on the order the source writes them in. -/
 def read (j : Trace.Wire) : Except LoadError Surface.Program :=
@@ -1142,7 +1297,7 @@ def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.
 
 def LoadState.empty {c : LoadContext} {T : List TypeDecl} {g : Bool} : LoadState c T g Defs.nil :=
   { G := [], defs := .nil, pre := .refl, done := [], content := (), names := (), ok := trivial,
-    doneAt := fun _ h => (nomatch h), sitesNodup := fun _ => List.nodup_nil, sitesOwned := fun _ _ h => (nomatch h),
+    doneAt := fun _ h => (nomatch h), doneTy := fun _ h => (nomatch h), sitesNodup := fun _ => List.nodup_nil, sitesOwned := fun _ _ h => (nomatch h),
     doneBuilt := fun _ _ h => (nomatch h) }
 
 /-- Elaborates every global at its own type variables and keeps only the errors, so a global no root reaches is
@@ -1154,6 +1309,7 @@ def checkGlobals (T : List TypeDecl) (hT : TableOk T) (hp : prelude <+: T) (c : 
       let g := c.globals.get i i.isLt
       match demand (gr := false) hT hp c hcT i i.isLt (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k)
         (fun a ha => by obtain ⟨_, -, rfl⟩ := List.mem_map.1 ha; exact ⟨⟨rfl, rfl, rfl, fun h => nomatch h⟩, rfl⟩)
+        (fun a ha => by obtain ⟨_, -, rfl⟩ := List.mem_map.1 ha; rfl)
         (fun h => nomatch h) st with
       | .ok ⟨st', _, _, _⟩ => (st', errors)
       | .error e => (st, if errors.any e.same then errors else errors ++ [e])
@@ -1169,15 +1325,18 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
     | .error e => throw [e]
     | .ok ordered => pure (⟨ordered, order_spec ho⟩ :
         {o : List Written // (o.map (·.name)).Nodup ∧ ∀ x ∈ o, x ∈ written})
-  let ⟨⟨n, globals⟩, hnames⟩ ← match hi : inferGlobals fileOf T hT (by simp [T]) ordered with
+  let ⟨⟨n, globals⟩, hnames, haligned⟩ ← match hi : inferGlobals fileOf T hT (by simp [T]) ordered with
     | .error es => throw es
-    | .ok r => pure (⟨r, inferGlobals_names hi⟩ : {r : (n : Nat) × Globals T n // r.2.names = ordered.map (·.name)})
+    | .ok r => pure (⟨r, inferGlobals_names hi, inferGlobals_aligned hi⟩ :
+        {r : (n : Nat) × Globals T n // r.2.names = ordered.map (·.name) ∧ r.2.Aligned})
   have hn : globals.names.Nodup := by rw [hnames]; exact hord.1
   have hqual : ∀ x ∈ globals.names, qualifiedName x = true := fun x hx => by
     rw [hnames] at hx
     obtain ⟨g, hg, rfl⟩ := List.mem_map.1 hx
     exact hq g (hord.2 g hg)
-  let c : LoadContext := { sources := p.sources, n := n, types := T, globals := globals, names := hn, qualified := hqual }
+  let c : LoadContext :=
+    { sources := p.sources, n := n, types := T, globals := globals, names := hn, qualified := hqual,
+      aligned := globals.aligned_get haligned }
   unless (globals.find root).isSome do throw [⟨none, none, s!"root {root} is not defined", .converterBug⟩]
   checkGlobals T hT (List.prefix_append _ _) c rfl
   return ⟨T, hT, List.prefix_append _ _, c, rfl⟩
@@ -1188,7 +1347,8 @@ def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.
   let root := pr.c.globals.get i i.isLt
   unless root.sig.tvars.isEmpty && root.sig.labels.isSome do
     throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables", .converterBug⟩
-  let ⟨st, _, _, t, v⟩ ← demand pr.table pr.prelude pr.c pr.types i i.isLt [] (fun _ h => by cases h) (fun _ _ h => by cases h) st
+  let ⟨st, _, _, ⟨t, v⟩, _⟩ ← demand pr.table pr.prelude pr.c pr.types i i.isLt [] (fun _ h => by cases h)
+    (fun _ h => by cases h) (fun _ _ h => by cases h) st
   match Ty.same t rootTy with
   | some ⟨h⟩ => pure ⟨st, h ▸ v⟩
   | none =>
@@ -1243,7 +1403,7 @@ def loadModel (j : Trace.Wire) (name : String) :
   let s ← loadSpec j
   let st0 : LoadState s.pr.c s.pr.T true s.st.defs :=
     { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content, names := s.st.names, doneAt := s.st.doneAt,
-      sitesNodup := s.st.sitesNodup, sitesOwned := s.st.sitesOwned, doneBuilt := s.st.doneBuilt,
+      doneTy := s.st.doneTy, sitesNodup := s.st.sitesNodup, sitesOwned := s.st.sitesOwned, doneBuilt := s.st.doneBuilt,
       ok := s.st.ok }
   let ⟨st, m⟩ ← one <| elabRoot s.pr st0
     (s.module ++ "." ++ name) (.fn [] (.dsl .model [])) (by decide)
