@@ -126,10 +126,6 @@ pub fn example(k: Restricted) -> #(String, Int) {
       "pub type S {\n  A(n: Int)\n  B(n: Int)\n}\n\npub fn f(s: S) -> S {\n  case s {\n    A(..) as a -> A(..a, n: 1)\n    _ -> s\n  }\n}",
       8,
     )
-    kind.ConstructorValue -> #(
-      "pub type P {\n  P(a: Int, b: Int)\n}\n\npub fn f() -> P {\n  1 |> P(2)\n}",
-      6,
-    )
     kind.AnnotationNeeded -> #("pub fn f(x) -> Int {\n  1\n}", 1)
     kind.RootSpec -> #(
       "import tazuna\n\npub fn spec(s: tazuna.Spec) -> tazuna.Spec {\n  s\n}",

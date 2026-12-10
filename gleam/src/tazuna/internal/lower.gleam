@@ -14,9 +14,9 @@ import tazuna/internal/ir.{
   type Annotation, type Ty, Con, Expr, Fun, Pat, Tuple, Var,
 }
 import tazuna/internal/kind.{
-  AnnotationNeeded, Assert, BitArray, ConstructorValue, Echo, Float,
-  ForeignFunction, ForeignType, LetAssert, ListPattern, ListSpread,
-  MixedReference, MultiVariantUpdate, Panic, StringPrefixPattern, Todo,
+  AnnotationNeeded, Assert, BitArray, Echo, Float, ForeignFunction, ForeignType,
+  LetAssert, ListPattern, ListSpread, MixedReference, MultiVariantUpdate, Panic,
+  StringPrefixPattern, Todo,
 }
 import tazuna/internal/names.{type Global, InModule, Prelude}
 import tazuna/internal/spec_source.{
@@ -607,7 +607,7 @@ fn expr(cx: Context, e: g.Expression) -> Result(ir.Expr, Finding) {
     }
     g.Call(span, f, args) -> {
       use c <- result.try(callee(cx, f))
-      apply(cx, span, c, args, False)
+      apply(cx, span, c, args)
     }
     g.Case(span, subjects, clauses) -> case_(cx, span, subjects, clauses)
     g.BinaryOperator(span, g.Pipe, l, r) -> pipe(cx, span, l, r)
@@ -874,26 +874,14 @@ fn args(
   })
 }
 
-/// A call written `f(..)`; `through` when a pipe or `use` supplies an
-/// argument, which a constructor does not take.
+/// A call written `f(..)`.
 fn apply(
   cx: Context,
   span: g.Span,
   c: Callee,
   written: List(g.Field(g.Expression)),
-  through: Bool,
 ) -> Result(ir.Expr, Finding) {
   case c {
-    CCtor(_, variant, cspan) if through ->
-      Error(finding(
-        cx.m,
-        ConstructorValue,
-        cspan,
-        variant
-          <> " called through a pipe or use: write "
-          <> variant
-          <> "(..) with every argument",
-      ))
     CCtor(type_, variant, _) -> {
       use xs <- result.map(args(cx, written))
       node(cx, span, ir.Ctor(type_, variant, xs))
@@ -915,7 +903,7 @@ fn pipe(
   use right <- result.map(case r {
     g.Call(cspan, f, written) -> {
       use c <- result.try(callee(cx, f))
-      apply(cx, cspan, c, written, True)
+      apply(cx, cspan, c, written)
     }
     _ -> expr(cx, r)
   })
@@ -972,7 +960,6 @@ fn block(
         function.location,
         c,
         option.unwrap(written, []),
-        True,
       ))
       use #(pats, bound) <- result.try(
         list.try_fold(patterns, #([], []), fn(acc, up) {

@@ -11,6 +11,10 @@ pub type Point {
   Point(x: Int, y: Int)
 }
 
+pub type Boxed {
+  Boxed(n: Int, f: fn(Int) -> Int)
+}
+
 pub type Shape {
   Circle(r: Int)
   Rect(w: Int, h: Int)
@@ -54,6 +58,8 @@ pub fn ints() -> List(#(String, Int)) {
       Point(x: 1, y: 5).y - Point(1, 5).x,
     ),
     #("updated()", updated()),
+    #("piped_constructor()", piped_constructor()),
+    #("used_constructor()", used_constructor()),
     #("#(1, 20, 300).1", #(1, 20, 300).1),
     #("destructured()", destructured()),
     #("classify(0)", classify(0)),
@@ -195,6 +201,20 @@ fn updated() -> Int {
   let p = Point(1, 5)
   let q = Point(..p, x: 10)
   q.x - q.y
+}
+
+fn piped_constructor() -> Int {
+  let p = 5 |> Point(y: 1)
+  let q = 7 |> Point(2)
+  p.x * 1000 + p.y * 100 + q.x * 10 + q.y
+}
+
+fn used_constructor() -> Int {
+  let b = {
+    use x <- Boxed(3)
+    x * 2
+  }
+  b.f(b.n)
 }
 
 fn destructured() -> Int {

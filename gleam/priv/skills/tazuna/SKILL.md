@@ -86,7 +86,6 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.mixedReference` | `specPlace` | Refer to the value or type one way in the module. |
 | `Restricted.multiVariantUpdate` | `specPlace` | Build the variant with its constructor. |
 | `Restricted.variantField` | `specPlace` | Match the variant with `case`, then read the field. |
-| `Restricted.constructorValue` | `specPlace` | Write the constructor applied to every argument. |
 | `Restricted.annotationNeeded` | `specPlace` | Annotate the parameter, return type or constant the message names. |
 | `Restricted.rootSpec` | `specPlace` | Define `pub fn spec() -> tazuna.Spec` in the root module. |
 | `Illegal.wireName` | `specPlace` | Rename one of the two things the message names. |

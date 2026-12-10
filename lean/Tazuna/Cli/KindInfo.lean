@@ -163,8 +163,6 @@ def Restricted.info (k : Restricted) : KindInfo :=
       "Build the variant with its constructor.", docOf% Restricted.multiVariantUpdate)
     | .variantField => ("A field access `.label` reads a label that not every variant has at the same place.",
       "Match the variant with `case`, then read the field.", docOf% Restricted.variantField)
-    | .constructorValue => ("A constructor is called through a pipe or `use`, or used as a function value.",
-      "Write the constructor applied to every argument.", docOf% Restricted.constructorValue)
     | .annotationNeeded => ("A type the spec must write is missing, or a constant's value leaves its type open.",
       "Annotate the parameter, return type or constant the message names.", docOf% Restricted.annotationNeeded)
     | .rootSpec => ("The root module defines no `spec() -> tazuna.Spec`.",

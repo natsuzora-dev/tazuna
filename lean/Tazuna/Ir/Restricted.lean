@@ -73,8 +73,6 @@ inductive Tazuna.Restricted : Type
   | multiVariantUpdate
   /-- A field access `.label` where the label is no field every variant has at the same place. -/
   | variantField
-  /-- A constructor called through a pipe or `use`, or used as a function value. -/
-  | constructorValue
   /-- A type the spec must write: every parameter and the return type of a module function carry their annotation, as
   does a constant whose value leaves its type open, such as `[]`. A constant's type, written or not, has no type
   variable. -/
@@ -92,7 +90,7 @@ def reporter : Restricted → Reporter
   | annotationNeeded => .both
   | unreadSyntax | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
   | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType | shadowedImport
-  | mixedReference | multiVariantUpdate | constructorValue | rootSpec => .launcher
+  | mixedReference | multiVariantUpdate | rootSpec => .launcher
 
 def byEngine (k : Restricted) : Bool := match k.reporter with
   | .launcher => false

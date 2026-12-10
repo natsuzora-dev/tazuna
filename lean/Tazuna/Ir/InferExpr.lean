@@ -95,11 +95,10 @@ def Head.lift {cx : Cx k} {sc : Scope} {a b : St cx.P} (h : Ext a.sub b.sub) (x 
   { x with typed := x.typed.mono h }
 
 /-- What a call's callee is applied as, given how many arguments fill it. -/
-def callHead (cx : Cx k) (sc : Scope) (pos : At) (s : St cx.P) (c : Callee cx sc s) (nargs : Nat) (refused : Bool) :
+def callHead (cx : Cx k) (sc : Scope) (pos : At) (s : St cx.P) (c : Callee cx sc s) (nargs : Nat) :
     IM s (Head cx sc) :=
   match c with
   | .ctor type variant cpos => do
-    if refused then fail cpos s!"{variant} called through a pipe or use: the converter refuses this"
     let ⟨s1, e1, r⟩ ← variantType cx cpos type variant s
     pure ⟨s1, e1, ⟨s!"constructor {variant}", r.fields.map (·.1), r.fields.map (·.2), r.ty, by simp,
       fun as => .mk pos (.ctor type variant r.ty as),
@@ -485,7 +484,7 @@ def inferExpr (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (hint : Option ITy) (h
           (fun _ => trivial) names.zipIdx⟩⟩⟩
     | .ctor type variant (a :: as) =>
       inferApply cx sc hsc pos (.inl (.ctor type variant (a :: as))) s (.ctor type variant pos)
-        (argSlots (a :: as) (by simp; omega)) none false
+        (argSlots (a :: as) (by simp; omega)) none
     | .field record label => do
       let ⟨s1, e1, rr⟩ ← inferExpr cx sc hsc none (fun _ h => nomatch h) s record
       match hp : rr.t.apply s1.sub.pairs with
@@ -566,7 +565,7 @@ def inferExpr (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (hint : Option ITy) (h
       else fail pos s!"record update on {type}, which has several variants"
     | .call f args => do
       let ⟨s1, e1, c⟩ ← inferCallee cx sc hsc s f
-      let ⟨s2, e2, r⟩ ← inferApply cx sc hsc pos (.inl (.call f args)) s1 c (argSlots args (by simp; omega)) none false
+      let ⟨s2, e2, r⟩ ← inferApply cx sc hsc pos (.inl (.call f args)) s1 c (argSlots args (by simp; omega)) none
       pure ⟨s2, e1.trans e2, r⟩
     | .capture label f before after => do
       let h := fresh s
@@ -579,7 +578,7 @@ def inferExpr (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (hint : Option ITy) (h
       let parent : Parent := .inl (.capture label f before after)
       let slots := argSlots before (by simp [parent]; omega) ++
         [{ pos := hp, label, value := .shorthand hp "$" }] ++ argSlots after (by simp [parent]; omega)
-      let ⟨s2, e2, call⟩ ← inferApply cx sc' hsc' pos parent s1 c slots none false
+      let ⟨s2, e2, call⟩ ← inferApply cx sc' hsc' pos parent s1 c slots none
       pure ⟨s2, h.ext.trans (e1.trans e2), ⟨.mk pos (.lam [("$", h.val)] call.x), fnT [h.val] call.t,
         fun s' e => ⟨Sg s'.pairs call.t, by simp, call.typed s' e⟩, ⟨trivial, call.twf, wf_fresh _, trivial⟩,
         ⟨fun p hp => by simp only [List.mem_singleton] at hp; subst hp; exact wf_fresh _, call.xwf⟩⟩⟩
@@ -601,12 +600,16 @@ def inferExpr (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (hint : Option ITy) (h
           | .ctor .. => true
         let slots := argSlots args (by simp; omega)
         if inserted then
-          let ⟨s3, e3, r⟩ ← inferApply cx sc hsc rpos (.inl (.call f args)) s2 c slots (some (lx.lift e2)) false
+          let ⟨s3, e3, r⟩ ← inferApply cx sc hsc rpos (.inl (.call f args)) s2 c slots (some (lx.lift e2))
           pure ⟨s3, e1.trans (e2.trans e3), r⟩
         else
-          let ⟨s3, e3, call⟩ ← inferApply cx sc hsc rpos (.inl (.call f args)) s2 c slots none false
+          let ⟨s3, e3, call⟩ ← inferApply cx sc hsc rpos (.inl (.call f args)) s2 c slots none
           let ⟨s4, e4, r⟩ ← applyTo s3 (e2.trans e3) call
           pure ⟨s4, e1.trans (e2.trans (e3.trans e4)), r⟩
+      | .mk rpos (.ctor type variant (a :: as)) => do
+        let ⟨s2, e2, r⟩ ← inferApply cx sc hsc rpos (.inl (.ctor type variant (a :: as))) s1 (.ctor type variant rpos)
+          (argSlots (a :: as) (by simp; omega)) (some lx)
+        pure ⟨s2, e1.trans e2, r⟩
       | right => do
         let ⟨s2, e2, rx⟩ ← inferExpr cx sc hsc none (fun _ h => nomatch h) s1 right
         let ⟨s3, e3, r⟩ ← applyTo s2 e2 rx
@@ -708,12 +711,12 @@ decreasing_by all_goals (apply Prod.Lex.right; apply Prod.Lex.left; omega)
 /-- A call or constructor of `c` with these slots, each placed at its parameter and checked against it in Gleam's three
 passes. -/
 def inferApply (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (parent : Parent) (s : St cx.P)
-    (c : Callee cx sc s) (slots : List (Placed (Slot parent (ExprRes cx sc s)))) (piped : Option (ExprRes cx sc s))
-    (through : Bool) : IM s (ExprRes cx sc) := do
+    (c : Callee cx sc s) (slots : List (Placed (Slot parent (ExprRes cx sc s)))) (piped : Option (ExprRes cx sc s)) :
+    IM s (ExprRes cx sc) := do
   let first : List (Slot parent (ExprRes cx sc s)) := match piped with
     | some x => [.piped x]
     | none => []
-  let ⟨s1, e1, hd⟩ ← callHead cx sc pos s c (first.length + slots.length) (piped.isSome || through)
+  let ⟨s1, e1, hd⟩ ← callHead cx sc pos s c (first.length + slots.length)
   let (callbacks, written) := slots.partition fun sl => sl.value.pass == .callback
   let ⟨placed, hpl⟩ ← Elab.place pos hd.what hd.labels first written (callbacks.map (·.value)) false
   let items : List (Pos cx sc parent (ExprRes cx sc s) s1) := (placed.zip hd.ps).map fun (sl, want) => ⟨sl, want, none⟩
@@ -875,14 +878,21 @@ def inferBlock (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (s : St cx
     let parent : Parent := .inr (.use p pats (.mk cpos (.call f args)) :: rest)
     let cb : Placed (Slot parent (ExprRes cx sc s1)) := { pos := p, label := none, value := .callback p pats rest (by
       have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
-    let ⟨s2, e2, r⟩ ← inferApply cx sc hsc cpos parent s1 c (argSlots args (by simp [parent]; omega) ++ [cb]) none true
+    let ⟨s2, e2, r⟩ ← inferApply cx sc hsc cpos parent s1 c (argSlots args (by simp [parent]; omega) ++ [cb]) none
     pure ⟨s2, e1.trans e2, ⟨[.expr r.x], r.t, by simp, r.typed, r.twf, ⟨r.xwf, trivial⟩⟩⟩
+  | .use p pats (.mk cpos (.ctor type variant (a :: as))) :: rest => do
+    let parent : Parent := .inr (.use p pats (.mk cpos (.ctor type variant (a :: as))) :: rest)
+    let cb : Placed (Slot parent (ExprRes cx sc s)) := { pos := p, label := none, value := .callback p pats rest (by
+      have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
+    let ⟨s1, e1, r⟩ ← inferApply cx sc hsc cpos parent s (.ctor type variant cpos)
+      (argSlots (a :: as) (by simp [parent]; omega) ++ [cb]) none
+    pure ⟨s1, e1, ⟨[.expr r.x], r.t, by simp, r.typed, r.twf, ⟨r.xwf, trivial⟩⟩⟩
   | .use p pats f :: rest => do
     let ⟨s1, e1, c⟩ ← inferCallee cx sc hsc s f
     let parent : Parent := .inr (.use p pats f :: rest)
     let cb : Placed (Slot parent (ExprRes cx sc s1)) := { pos := p, label := none, value := .callback p pats rest (by
       have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
-    let ⟨s2, e2, r⟩ ← inferApply cx sc hsc p parent s1 c [cb] none true
+    let ⟨s2, e2, r⟩ ← inferApply cx sc hsc p parent s1 c [cb] none
     pure ⟨s2, e1.trans e2, ⟨[.expr r.x], r.t, by simp, r.typed, r.twf, ⟨r.xwf, trivial⟩⟩⟩
 termination_by stmts => (sizeOf stmts + 2, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
