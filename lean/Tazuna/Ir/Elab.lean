@@ -732,7 +732,7 @@ theorem okD_int : Ty.OkD T g .int := ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, rfl�
 theorem okD_str : Ty.OkD T g .str := ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
 theorem okD_bool : Ty.OkD T g .bool := ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
 
-def elabBin {Γ : List Ty} (pos : At) (op : String) (a : Ty) (l : ExprAt At G Γ a) (hl : l.All (Ty.OkD T g)) (b : Ty)
+def elabBin {Γ : List Ty} (pos : At) (op : Surface.Op2) (a : Ty) (l : ExprAt At G Γ a) (hl : l.All (Ty.OkD T g)) (b : Ty)
     (r : ExprAt At G Γ b) (hr : r.All (Ty.OkD T g)) :
     E (Out T g G Γ fun c => ∀ s, Typed.BinTy op s → Fits T cx.σ c s) := do
   let ints (o : BinOp .int .int .int) (hop : ∀ s, Typed.BinTy op s → s = .con "Int" []) :
@@ -751,30 +751,29 @@ def elabBin {Γ : List Ty} (pos : At) (op : String) (a : Ty) (l : ExprAt At G Γ
     let ⟨r', hr'⟩ ← coerce cx pos .bool b okD_bool r hr
     return ⟨.bool, ExprAt.bin o l' r', ⟨okD_bool, hl', hr'⟩, fun s h => hop s h ▸ fits_bool⟩
   match hop : op with
-  | "+" => ints .add fun _ h => by rw [hop] at h; exact h
-  | "-" => ints .sub fun _ h => by rw [hop] at h; exact h
-  | "*" => ints .mul fun _ h => by rw [hop] at h; exact h
-  | "/" => ints .div fun _ h => by rw [hop] at h; exact h
-  | "%" => ints .mod fun _ h => by rw [hop] at h; exact h
-  | "<" => cmp .lt fun _ h => by rw [hop] at h; exact h
-  | "<=" => cmp .le fun _ h => by rw [hop] at h; exact h
-  | ">" => cmp .gt fun _ h => by rw [hop] at h; exact h
-  | ">=" => cmp .ge fun _ h => by rw [hop] at h; exact h
-  | "&&" => logic .and fun _ h => by rw [hop] at h; exact h
-  | "||" => logic .or fun _ h => by rw [hop] at h; exact h
-  | "<>" =>
+  | .add => ints .add fun _ h => by rw [hop] at h; exact h
+  | .sub => ints .sub fun _ h => by rw [hop] at h; exact h
+  | .mul => ints .mul fun _ h => by rw [hop] at h; exact h
+  | .div => ints .div fun _ h => by rw [hop] at h; exact h
+  | .mod => ints .mod fun _ h => by rw [hop] at h; exact h
+  | .lt => cmp .lt fun _ h => by rw [hop] at h; exact h
+  | .le => cmp .le fun _ h => by rw [hop] at h; exact h
+  | .gt => cmp .gt fun _ h => by rw [hop] at h; exact h
+  | .ge => cmp .ge fun _ h => by rw [hop] at h; exact h
+  | .and => logic .and fun _ h => by rw [hop] at h; exact h
+  | .or => logic .or fun _ h => by rw [hop] at h; exact h
+  | .concat =>
     let ⟨l', hl'⟩ ← coerce cx pos .str a okD_str l hl
     let ⟨r', hr'⟩ ← coerce cx pos .str b okD_str r hr
     return ⟨.str, ExprAt.bin .concat l' r', ⟨okD_str, hl', hr'⟩, fun s h => by
       rw [hop] at h; exact (show s = .con "String" [] from h) ▸ fits_str⟩
-  | "==" | "!=" =>
+  | .eq | .ne =>
     if h : a.comparable = true then
       let ⟨r', hr'⟩ ← coerce cx pos a b hl.1 r hr
-      return ⟨.bool, ExprAt.bin (if op == "==" then .eq h else .ne h) l r', ⟨okD_bool, hl, hr'⟩, fun s hs => by
+      return ⟨.bool, ExprAt.bin (if op = .eq then .eq h else .ne h) l r', ⟨okD_bool, hl, hr'⟩, fun s hs => by
         rw [hop] at hs; exact (show s = .con "Bool" [] from hs) ▸ fits_bool⟩
-    else refuse .incomparable pos s!"`{op}` on {showOk T a hl.1}, which holds functions: Gleam compares functions by \
+    else refuse .incomparable pos s!"`{op.text}` on {showOk T a hl.1}, which holds functions: Gleam compares functions by \
       reference, which means nothing in a spec"
-  | _ => fail pos s!"unknown operator {op}"
 
 /-- The function or constant a global name refers to, at these type arguments. -/
 def elabRef (sc : Scope) (pos : At) (targs : List SurfaceTy) : (r : Resolved G) →
@@ -1110,15 +1109,14 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
       have he' : Inf cx sc e := by obtain ⟨scS, s, hf, ⟨a, ha⟩, -⟩ := he; exact ⟨scS, a, hf, ha⟩
       let ⟨t, e, he, _⟩ ← elabExpr sc hsc e he'
       match hop : op with
-      | "!" =>
+      | .not =>
         let ⟨e', he'⟩ ← coerce cx pos .bool t okD_bool e he
         pure ⟨.bool, .not e', ⟨okD_bool, he'⟩, fun _ s _ ⟨_, ho⟩ => by
           rw [hop] at ho; exact (show s = .con "Bool" [] from ho) ▸ fits_bool⟩
-      | "-" =>
+      | .neg =>
         let ⟨e', he'⟩ ← coerce cx pos .int t okD_int e he
         pure ⟨.int, .neg e', ⟨okD_int, he'⟩, fun _ s _ ⟨_, ho⟩ => by
           rw [hop] at ho; exact (show s = .con "Int" [] from ho) ▸ fits_int⟩
-      | _ => fail pos s!"unknown operator {op}"
 termination_by e _ => (sizeOf e, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 

@@ -45,8 +45,8 @@ inductive Node (γ τ : Type) where
   | case (subjects : List (Expr γ τ)) (ty : τ) (clauses : List (Clause γ τ))
   | list (item : τ) (items : List (Expr γ τ))
   | tuple (items : List (Expr γ τ))
-  | bin (op : String) (left right : Expr γ τ)
-  | un (op : String) (arg : Expr γ τ)
+  | bin (op : Surface.Op2) (left right : Expr γ τ)
+  | un (op : Surface.Op1) (arg : Expr γ τ)
 inductive Stmt (γ τ : Type) where
   | let_ (pos : At) (pattern : Pat) (value : Expr γ τ)
   | expr (value : Expr γ τ)

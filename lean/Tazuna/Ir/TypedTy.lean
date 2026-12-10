@@ -107,18 +107,16 @@ def PatsTy : List SurfaceTy → List Pat → Sc → Prop
 end
 
 /-- The type each operator gives. -/
-def BinTy (op : String) (t : SurfaceTy) : Prop :=
+def BinTy (op : Surface.Op2) (t : SurfaceTy) : Prop :=
   match op with
-  | "&&" | "||" | "<" | "<=" | ">" | ">=" | "==" | "!=" => t = .con "Bool" []
-  | "+" | "-" | "*" | "/" | "%" => t = .con "Int" []
-  | "<>" => t = .con "String" []
-  | _ => False
+  | .and | .or | .lt | .le | .gt | .ge | .eq | .ne => t = .con "Bool" []
+  | .add | .sub | .mul | .div | .mod => t = .con "Int" []
+  | .concat => t = .con "String" []
 
-def UnTy (op : String) (t : SurfaceTy) : Prop :=
+def UnTy (op : Surface.Op1) (t : SurfaceTy) : Prop :=
   match op with
-  | "!" => t = .con "Bool" []
-  | "-" => t = .con "Int" []
-  | _ => False
+  | .not => t = .con "Bool" []
+  | .neg => t = .con "Int" []
 
 /-- The type a reference has at its type arguments: a built-in's, or the signature `sigAt` gives the global with its
 type variables replaced. -/

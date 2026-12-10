@@ -53,6 +53,39 @@ def PatArg.label : PatArg → Option String
   | .pattern l _ => l
   | .shorthand _ l => some l
 
+/-- A binary operator. -/
+inductive Op2 where
+  | add | sub | mul | div | mod | lt | le | gt | ge | and | or | concat | eq | ne
+deriving DecidableEq, Repr
+
+/-- The operator as the IR and Gleam write it. -/
+def Op2.text : Op2 → String
+  | .add => "+" | .sub => "-" | .mul => "*" | .div => "/" | .mod => "%" | .lt => "<" | .le => "<=" | .gt => ">"
+  | .ge => ">=" | .and => "&&" | .or => "||" | .concat => "<>" | .eq => "==" | .ne => "!="
+
+def Op2.all : List Op2 := [.add, .sub, .mul, .div, .mod, .lt, .le, .gt, .ge, .and, .or, .concat, .eq, .ne]
+
+def Op2.ofText (s : String) : Option Op2 := Op2.all.find? (·.text == s)
+
+theorem Op2.ofText_text : ∀ o : Op2, Op2.ofText o.text = some o := by
+  intro o; cases o <;> rfl
+
+/-- A unary operator. -/
+inductive Op1 where
+  | not | neg
+deriving DecidableEq, Repr
+
+def Op1.text : Op1 → String
+  | .not => "!" | .neg => "-"
+
+def Op1.ofText : String → Option Op1
+  | "!" => some .not
+  | "-" => some .neg
+  | _ => none
+
+theorem Op1.ofText_text : ∀ o : Op1, Op1.ofText o.text = some o := by
+  intro o; cases o <;> rfl
+
 mutual
 inductive Expr where
   | mk (pos : At) (node : Node)
@@ -73,8 +106,8 @@ inductive Node where
   | case (subjects : List Expr) (clauses : List Clause)
   | list (items : List Expr)
   | tuple (items : List Expr)
-  | bin (op : String) (left right : Expr)
-  | un (op : String) (arg : Expr)
+  | bin (op : Op2) (left right : Expr)
+  | un (op : Op1) (arg : Expr)
 inductive Arg where
   | value (label : Option String) (value : Expr)
   | shorthand (pos : At) (label : String)
@@ -209,9 +242,9 @@ def Expr.toWire : Expr → Wire
         ("subjects", .arr (Expr.toWires ss))]
     | .list items => .obj [("at", pos.toWire), ("items", .arr (Expr.toWires items)), ("op", .str "list")]
     | .tuple items => .obj [("at", pos.toWire), ("items", .arr (Expr.toWires items)), ("op", .str "tuple")]
-    | .bin op l r => .obj [("at", pos.toWire), ("left", l.toWire), ("op", .str "bin"), ("operator", .str op),
+    | .bin op l r => .obj [("at", pos.toWire), ("left", l.toWire), ("op", .str "bin"), ("operator", .str op.text),
         ("right", r.toWire)]
-    | .un op a => .obj [("arg", a.toWire), ("at", pos.toWire), ("op", .str "un"), ("operator", .str op)]
+    | .un op a => .obj [("arg", a.toWire), ("at", pos.toWire), ("op", .str "un"), ("operator", .str op.text)]
 def Expr.toWires : List Expr → List Wire
   | [] => []
   | e :: es => e.toWire :: Expr.toWires es
@@ -360,6 +393,12 @@ def strItem (what : String) (w : Wire) : ReadM String :=
 def strs (j : Wire) (k : String) (what : String) : ReadM (List String) := do
   (← arr j k).mapM fun s => strItem what s.1
 
+def op2 (text : String) : ReadM Op2 :=
+  match Op2.ofText text with | some o => pure o | none => fail s!"unknown operator \"{text}\""
+
+def op1 (text : String) : ReadM Op1 :=
+  match Op1.ofText text with | some o => pure o | none => fail s!"unknown operator \"{text}\""
+
 def readAt (j : Wire) : ReadM At := do
   match (← arr j "at").map (·.1) with
   | [l, c] => match getNat? l, getNat? c with
@@ -483,8 +522,8 @@ def readExpr (j : Wire) : ReadM Expr := do
           (← (← arr j "clauses").mapM fun c => readClause c.1))
       | "list" => pure (.list (← (← arr j "items").mapM fun e => readExpr e.1))
       | "tuple" => pure (.tuple (← (← arr j "items").mapM fun e => readExpr e.1))
-      | "bin" => pure (.bin (← str j "operator") (← readExpr (← get j "left").1) (← readExpr (← get j "right").1))
-      | "un" => pure (.un (← str j "operator") (← readExpr (← get j "arg").1))
+      | "bin" => pure (.bin (← op2 (← str j "operator")) (← readExpr (← get j "left").1) (← readExpr (← get j "right").1))
+      | "un" => pure (.un (← op1 (← str j "operator")) (← readExpr (← get j "arg").1))
       | op => fail s!"unknown expression \"{op}\""
     return .mk pos node
 termination_by (sizeOf j, 0)

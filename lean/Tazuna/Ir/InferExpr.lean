@@ -577,18 +577,17 @@ def inferExpr (cx : Cx k) (sc : Scope) (hint : Option ITy) (s : St) : Surface.Ex
         pure ⟨s4, e1.trans (e2.trans (e3.trans e4)), ⟨.mk pos (.bin op lx.x rx.x), result,
           fun s' e => ⟨⟨_, lx.typed s' (e2.trans (e3.trans (e4.trans e)))⟩, ⟨_, rx.typed s' (e4.trans e)⟩, hb _⟩⟩⟩
       match hop : op with
-      | "&&" | "||" => both boolT boolT fun _ => by rw [hop]; simp [Typed.BinTy, boolT]
-      | "<" | "<=" | ">" | ">=" => both intT boolT fun _ => by rw [hop]; simp [Typed.BinTy, boolT]
-      | "+" | "-" | "*" | "/" | "%" => both intT intT fun _ => by rw [hop]; simp [Typed.BinTy, intT]
-      | "<>" => both strT strT fun _ => by rw [hop]; simp [Typed.BinTy, strT]
-      | "==" | "!=" => do
+      | .and | .or => both boolT boolT fun _ => by rw [hop]; simp [Typed.BinTy, boolT]
+      | .lt | .le | .gt | .ge => both intT boolT fun _ => by rw [hop]; simp [Typed.BinTy, boolT]
+      | .add | .sub | .mul | .div | .mod => both intT intT fun _ => by rw [hop]; simp [Typed.BinTy, intT]
+      | .concat => both strT strT fun _ => by rw [hop]; simp [Typed.BinTy, strT]
+      | .eq | .ne => do
         let ⟨s1, e1, lx⟩ ← inferExpr cx sc none s l
         let ⟨s2, e2, rx⟩ ← inferExpr cx sc (some lx.t) s1 r
         let ⟨s3, e3, _⟩ ← unifyAt r.pos lx.t rx.t s2
         pure ⟨s3, e1.trans (e2.trans e3), ⟨.mk pos (.bin op lx.x rx.x), boolT,
           fun s' e => ⟨⟨_, lx.typed s' (e2.trans (e3.trans e))⟩, ⟨_, rx.typed s' (e3.trans e)⟩, by
             rw [hop]; simp [Typed.BinTy, boolT]⟩⟩⟩
-      | _ => fail pos s!"unknown operator {op}"
     | .un op e => do
       let unary (operand : ITy) (hu : ∀ σ, Typed.UnTy op (Sg σ operand)) : IM s (ExprRes cx sc) := do
         let ⟨s1, e1, x⟩ ← inferExpr cx sc (some operand) s e
@@ -596,9 +595,8 @@ def inferExpr (cx : Cx k) (sc : Scope) (hint : Option ITy) (s : St) : Surface.Ex
         pure ⟨s2, e1.trans e2, ⟨.mk pos (.un op x.x), operand, fun s' e' =>
           ⟨⟨_, x.typed s' (e2.trans e')⟩, hu _⟩⟩⟩
       match hop : op with
-      | "!" => unary boolT fun _ => by rw [hop]; simp [Typed.UnTy, boolT]
-      | "-" => unary intT fun _ => by rw [hop]; simp [Typed.UnTy, intT]
-      | _ => fail pos s!"unknown operator {op}"
+      | .not => unary boolT fun _ => by rw [hop]; simp [Typed.UnTy, boolT]
+      | .neg => unary intT fun _ => by rw [hop]; simp [Typed.UnTy, intT]
 termination_by e => (sizeOf e, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; have := sizeOf_at_pos pos; simp_all; try omega)
 
