@@ -257,12 +257,6 @@ structure ScenarioV (r e c : Ty) where
   name : String
   steps : List (StepV r e c)
 
-inductive DomainV where
-  | ints (xs : List Int)
-  | strings (xs : List Str)
-  | dates (xs : List Int)
-  | outsideIds (count : Int)
-
 inductive Leaf where
   | int | string | date | id
 deriving DecidableEq
@@ -273,30 +267,17 @@ def Leaf.name : Leaf → String
   | .date => "Date"
   | .id => "Id"
 
-def DomainV.leaf : DomainV → Leaf
-  | .ints _ => .int
-  | .strings _ => .string
-  | .dates _ => .date
-  | .outsideIds _ => .id
-
 structure ValuesV where
   records : Ty
   event : Ty
   caller : Ty
   input : DeclaredV records event caller
-  domains : List DomainV
+  ints : List Int
+  strings : List Str
+  dates : List Int
+  outsideIds : Int
 
-def ValuesV.ints (vs : ValuesV) : List Int :=
-  ((vs.domains.flatMap fun | .ints xs => xs | _ => []).mergeSort (· ≤ ·)).eraseDups
-
-def ValuesV.strings (vs : ValuesV) : List Str :=
-  ((vs.domains.flatMap fun | .strings xs => xs | _ => []).mergeSort fun a b => decide (a.1 ≤ b.1)).eraseDups
-
-def ValuesV.dates (vs : ValuesV) : List Int :=
-  ((vs.domains.flatMap fun | .dates xs => xs | _ => []).mergeSort (· ≤ ·)).eraseDups
-
-def ValuesV.outsideIds (vs : ValuesV) : Nat :=
-  (vs.domains.map fun | .outsideIds n => n.toNat | _ => 0).sum
+def ValuesV.outsideIdsNat (vs : ValuesV) : Nat := vs.outsideIds.toNat
 
 structure ExploreV where
   depth : Int
@@ -523,8 +504,8 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .explore, _ => ExploreV
       | .search, _ => Int
       | .values, _ => ValuesV
-      | .domain, _ => DomainV
-      | .budget, _ => BudgetV
+      | .limit, _ => Option Int
+      | .budgets, _ => List BudgetV
       | .bounds, [r] => Int × List (BoundV r)
       | .bound, [r] => BoundV r
       | .collection, [r] => CollectionV r

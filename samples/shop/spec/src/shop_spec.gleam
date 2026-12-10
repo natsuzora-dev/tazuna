@@ -20,9 +20,18 @@ pub fn spec() -> Spec {
 }
 
 pub fn model() -> Model {
-  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
-    orders_service.scope(),
-    inventory_service.scope(),
-    payments_service.scope(),
-  ])
+  tazuna.model(
+    resource_limit: 50_000_000,
+    tries: 100_000,
+    budgets: tazuna.budgets(
+      questions: tazuna.no_limit(),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
+    ),
+    scopes: [
+      orders_service.scope(),
+      inventory_service.scope(),
+      payments_service.scope(),
+    ],
+  )
 }

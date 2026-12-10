@@ -50,9 +50,18 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
-    scope(),
-  ])
+  tazuna.model(
+    resource_limit: 50_000_000,
+    tries: 100_000,
+    budgets: tazuna.budgets(
+      questions: tazuna.no_limit(),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
+    ),
+    scopes: [
+      scope(),
+    ],
+  )
 }
 
 fn service() -> tazuna.Service(Records) {
@@ -310,40 +319,43 @@ fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Response(
 /// An add with an empty title is Invalid on purpose, to show the rule's name
 /// in the answer.
 fn remind_the_open_task() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "remind the open task", steps: [
-    tazuna.step_command(command: add(), caller: User, input: ""),
-    {
-      use milk <- tazuna.step_command_then(
-        command: add(),
-        caller: User,
-        input: "Buy milk",
-      )
-      [
-        {
-          use bank <- tazuna.step_command_then(
-            command: add(),
-            caller: User,
-            input: "Call the bank",
-          )
-          [
-            tazuna.step_command(
-              command: complete(),
+  tazuna.scenario(
+    name: "remind the open task",
+    first: tazuna.step_command(command: add(), caller: User, input: ""),
+    others: [
+      {
+        use milk <- tazuna.step_command_then(
+          command: add(),
+          caller: User,
+          input: "Buy milk",
+        )
+        [
+          {
+            use bank <- tazuna.step_command_then(
+              command: add(),
               caller: User,
-              input: new_task(milk),
-            ),
-            tazuna.step_query(query: open_tasks(), caller: User, input: Nil),
-            tazuna.step_wait(for: time_to_remind()),
-            tazuna.step_timer(machine: reminder(), key: new_task(bank)),
-            tazuna.step_answer_command(
-              command: send(),
-              requester: tazuna.from_reaction(reaction: mail()),
-              with: Ok(Nil),
-            ),
-          ]
-        },
-      ]
-    },
-  ])
+              input: "Call the bank",
+            )
+            [
+              tazuna.step_command(
+                command: complete(),
+                caller: User,
+                input: new_task(milk),
+              ),
+              tazuna.step_query(query: open_tasks(), caller: User, input: Nil),
+              tazuna.step_wait(for: time_to_remind()),
+              tazuna.step_timer(machine: reminder(), key: new_task(bank)),
+              tazuna.step_answer_command(
+                command: send(),
+                requester: tazuna.from_reaction(reaction: mail()),
+                with: Ok(Nil),
+              ),
+            ]
+          },
+        ]
+      },
+    ],
+  )
 }
 
 fn scope() -> tazuna.Scope {
@@ -361,12 +373,20 @@ fn scope() -> tazuna.Scope {
       items_at_most: 2,
       waits: [time_to_remind()],
       values: [
-        tazuna.values(of: tazuna.command_input(add()), try: [
-          tazuna.strings(["Buy milk"]),
-        ]),
-        tazuna.values(of: tazuna.command_input(complete()), try: [
-          tazuna.outside_ids(1),
-        ]),
+        tazuna.values(
+          of: tazuna.command_input(add()),
+          ints: [],
+          strings: ["Buy milk"],
+          dates: [],
+          outside_ids: 0,
+        ),
+        tazuna.values(
+          of: tazuna.command_input(complete()),
+          ints: [],
+          strings: [],
+          dates: [],
+          outside_ids: 1,
+        ),
       ],
     ),
     search: tazuna.search(steps: 3),

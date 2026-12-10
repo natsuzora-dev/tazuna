@@ -207,7 +207,7 @@ def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (own
   let ls := sc.limitsOf kind name
   { ints := fun p => (intSources vs ls p).all (· ≤ ·), strs := fun p => (strSources vs ls p).all strLe,
     dates := fun _ => (dateSources vs).all (· ≤ ·),
-    ids := n.ids sc (vs.toList.map (·.outsideIds)).sum, instants := times, items := sc.scope.itemsAtMost.toNat }
+    ids := n.ids sc (vs.toList.map (·.outsideIdsNat)).sum, instants := times, items := sc.scope.itemsAtMost.toNat }
 
 def requestKindOf : Option Ty → DeclKind
   | some _ => .externalCommand
@@ -315,14 +315,14 @@ def kindValues (sc : Tries) (v : ServiceV) : List (InputKind × List FieldValues
   let rows : List (String × InputKind × List FieldValues × Nat) := (inputTys v).map fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
     (kind.named owner name, k, (fieldsOf roots).filterMap (fieldValues vs (sc.limitsOf kind name)),
-      (vs.toList.map (·.outsideIds)).sum)
+      (vs.toList.map (·.outsideIdsNat)).sum)
   (rows.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
 
 def untried (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Leaf)) :=
   (inputTys v).filterMap fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
     let ls := sc.limitsOf kind name
-    let anon := (vs.toList.map (·.outsideIds)).sum > 0
+    let anon := (vs.toList.map (·.outsideIdsNat)).sum > 0
     match (fieldsOf roots).filterMap fun f => match f, fieldValues vs ls f with
       | (path, _, l), some fv => if fv.empty then some (path, l) else none
       | (path, _, l), none => if anon then none else some (path, l) with

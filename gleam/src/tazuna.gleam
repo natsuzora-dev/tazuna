@@ -77,11 +77,11 @@ pub type Scope
 /// The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.
 pub type Values(records)
 
-/// The values of one leaf type that `explore` tries: Ints, Strings or Dates.
-pub type Domain
+/// At most how much of one measure a run of the model may spend, or no limit.
+pub type Limit
 
-/// At most how much of one measure a run of the model may spend.
-pub type Budget
+/// A model's limit on each measure a run spends.
+pub type Budgets
 
 /// The most items each collection of a service's state and inputs holds in what prove and search consider.
 pub type Bounds(records)
@@ -445,11 +445,11 @@ pub fn subscribe(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds measures of what a run spends, each at most once: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. An empty list sets none. `tries` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Undecided.tryLimit`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.
+/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. `tries` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Undecided.tryLimit`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.
 pub fn model(
   resource_limit _resource_limit: Int,
   tries _tries: Int,
-  budgets _budgets: List(Budget),
+  budgets _budgets: Budgets,
   scopes _scopes: List(Scope),
 ) -> Model {
   panic as "tazuna's built-ins run only in the engine"
@@ -489,10 +489,13 @@ pub fn search(steps _steps: Int) -> Search {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The values `explore` tries for an input of the kind `of` besides its fields' boundaries, one entry per leaf type in `try`: every Int field of the input takes the Ints, every String field the Strings, and every Date field the Dates. A field's boundaries are the values on both sides of each literal the kind's `accepts`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so `try` lists no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. `Explore.coverage` lists every field's values by source under `values`. check refuses a model that leaves a field of an input kind with no value, or an Id field without `outside_ids` (`Illegal.valuesMissing`): explore would try no input of the kind.
+/// The values `explore` tries for an input of the kind `of` besides its fields' boundaries: every Int field of the input takes `ints`, every String field `strings`, and every Date field `dates`. A field's boundaries are the values on both sides of each literal the kind's `accepts`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so the lists hold no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and `outside_ids` others, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`. `Explore.coverage` lists every field's values by source under `values`. check refuses a model that leaves a field of an input kind with no value, or an Id field without `outside_ids` (`Illegal.valuesMissing`): explore would try no input of the kind.
 pub fn values(
   of _of: InputKind(records),
-  try _try: List(Domain),
+  ints _ints: List(Int),
+  strings _strings: List(String),
+  dates _dates: List(Date),
+  outside_ids _outside_ids: Int,
 ) -> Values(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -530,38 +533,22 @@ pub fn external_query_input(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The Ints `values` tries.
-pub fn ints(_values: List(Int)) -> Domain {
+/// A model's budgets, one for each measure a run spends: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps over every service and depth together, where a scope's explore `states` only stops explore in that service; and `transitions`, the transitions `explore` runs and checks over every service together, a transition being one run of a step from a state on an input.
+pub fn budgets(
+  questions _questions: Limit,
+  states _states: Limit,
+  transitions _transitions: Limit,
+) -> Budgets {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The Strings `values` tries.
-pub fn strings(_values: List(String)) -> Domain {
+/// A budget that fails a run spending more than `n` of its measure.
+pub fn at_most(_n: Int) -> Limit {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The Dates `values` tries.
-pub fn dates(_values: List(Date)) -> Domain {
-  panic as "tazuna's built-ins run only in the engine"
-}
-
-/// How many outside ids the spec does not name `values` tries in each Id field, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`.
-pub fn outside_ids(_count: Int) -> Domain {
-  panic as "tazuna's built-ins run only in the engine"
-}
-
-/// A budget: at most this many scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one.
-pub fn questions(at_most _at_most: Int) -> Budget {
-  panic as "tazuna's built-ins run only in the engine"
-}
-
-/// A budget: at most this many states `explore` keeps, over every service and depth together. A run over it fails, where a scope's explore `states` only stops explore in that service.
-pub fn states(at_most _at_most: Int) -> Budget {
-  panic as "tazuna's built-ins run only in the engine"
-}
-
-/// A budget: at most this many transitions `explore` runs and checks, over every service together. A transition is one run of a step from a state on an input.
-pub fn transitions(at_most _at_most: Int) -> Budget {
+/// A budget that sets no limit on its measure.
+pub fn no_limit() -> Limit {
   panic as "tazuna's built-ins run only in the engine"
 }
 
@@ -606,10 +593,11 @@ pub fn response(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A scenario of the service that lists it: its steps, at least one, run from the initial records at time 0, and `test` compares the trace, each step's in line and then its out lines (its answer, the events it applied and the requests it sent), with snapshots/<service>/<name>.jsonl. A step that faults ends the scenario, and `test` prints the fault.
+/// A scenario of the service that lists it: its steps, `first` and then each of `others`, run from the initial records at time 0, and `test` compares the trace, each step's in line and then its out lines (its answer, the events it applied and the requests it sent), with snapshots/<service>/<name>.jsonl. A step that faults ends the scenario, and `test` prints the fault.
 pub fn scenario(
   name _name: String,
-  steps _steps: List(Step(records, event, caller)),
+  first _first: Step(records, event, caller),
+  others _others: List(Step(records, event, caller)),
 ) -> Scenario(records, event, caller) {
   panic as "tazuna's built-ins run only in the engine"
 }

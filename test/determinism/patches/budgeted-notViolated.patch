@@ -1,15 +1,15 @@
 --- m.gleam
 +++ m.gleam
-@@ -24,7 +24,11 @@
-   tazuna.model(
+@@ -25,9 +25,9 @@
      resource_limit: 1700,
      tries: 100_000,
--    budgets: [tazuna.questions(at_most: 100)],
-+    budgets: [
-+      tazuna.questions(at_most: 1_000_000),
-+      tazuna.states(at_most: 1_000_000_000),
-+      tazuna.transitions(at_most: 1_000_000_000),
-+    ],
+     budgets: tazuna.budgets(
+-      questions: tazuna.at_most(100),
+-      states: tazuna.no_limit(),
+-      transitions: tazuna.no_limit(),
++      questions: tazuna.at_most(1_000_000),
++      states: tazuna.at_most(1_000_000_000),
++      transitions: tazuna.at_most(1_000_000_000),
+     ),
      scopes: [
        tazuna.scope(
-         service: counter(),

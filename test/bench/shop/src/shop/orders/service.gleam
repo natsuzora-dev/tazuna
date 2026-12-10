@@ -490,47 +490,54 @@ fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> tazuna.Response(
 }
 
 fn an_order_is_paid() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "an order is paid", steps: [
-    tazuna.step_command(
+  tazuna.scenario(
+    name: "an order is paid",
+    first: tazuna.step_command(
       command: place_order(),
       caller: Customer,
       input: an_order(),
     ),
-    tazuna.step_event(
-      source: catalog.price_changed_events(),
-      value: catalog.PriceChanged(sku: "MUG-01", price: 1800),
-    ),
-    {
-      use placed <- tazuna.step_command_then(
-        command: place_order(),
-        caller: Customer,
-        input: an_order(),
-      )
-      let order = new_order(placed)
-      [
-        tazuna.step_answer_command(
-          command: mailer.send(),
-          requester: tazuna.from_reaction(reaction: follow_up()),
-          with: Ok(Nil),
-        ),
-        tazuna.step_event(
-          source: inventory.reservation_events(),
-          value: inventory.Reserved(order),
-        ),
-        tazuna.step_event(
-          source: payments.payment_outcome_events(),
-          value: payments.ChargeCaptured(order, 3600),
-        ),
-        tazuna.step_query(query: order_status(), caller: Customer, input: order),
-        tazuna.step_wait(for: duration.minutes(30)),
-        tazuna.step_command(
-          command: cancel_order(),
-          caller: Staff,
-          input: order,
-        ),
-      ]
-    },
-  ])
+    others: [
+      tazuna.step_event(
+        source: catalog.price_changed_events(),
+        value: catalog.PriceChanged(sku: "MUG-01", price: 1800),
+      ),
+      {
+        use placed <- tazuna.step_command_then(
+          command: place_order(),
+          caller: Customer,
+          input: an_order(),
+        )
+        let order = new_order(placed)
+        [
+          tazuna.step_answer_command(
+            command: mailer.send(),
+            requester: tazuna.from_reaction(reaction: follow_up()),
+            with: Ok(Nil),
+          ),
+          tazuna.step_event(
+            source: inventory.reservation_events(),
+            value: inventory.Reserved(order),
+          ),
+          tazuna.step_event(
+            source: payments.payment_outcome_events(),
+            value: payments.ChargeCaptured(order, 3600),
+          ),
+          tazuna.step_query(
+            query: order_status(),
+            caller: Customer,
+            input: order,
+          ),
+          tazuna.step_wait(for: duration.minutes(30)),
+          tazuna.step_command(
+            command: cancel_order(),
+            caller: Staff,
+            input: order,
+          ),
+        ]
+      },
+    ],
+  )
 }
 
 fn an_order() -> NewOrder {
@@ -547,19 +554,22 @@ fn mug() -> Line {
 }
 
 fn an_unpaid_order_expires() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "an unpaid order expires", steps: [
-    tazuna.step_event(
+  tazuna.scenario(
+    name: "an unpaid order expires",
+    first: tazuna.step_event(
       source: catalog.price_changed_events(),
       value: catalog.PriceChanged(sku: "MUG-01", price: 1800),
     ),
-    tazuna.step_command(
-      command: place_order(),
-      caller: Customer,
-      input: an_order(),
-    ),
-    tazuna.step_wait(for: duration.minutes(30)),
-    tazuna.step_query(query: open_orders(), caller: Customer, input: "Aiko"),
-  ])
+    others: [
+      tazuna.step_command(
+        command: place_order(),
+        caller: Customer,
+        input: an_order(),
+      ),
+      tazuna.step_wait(for: duration.minutes(30)),
+      tazuna.step_query(query: open_orders(), caller: Customer, input: "Aiko"),
+    ],
+  )
 }
 
 /// How far prove, explore and search look in this service.
@@ -586,46 +596,69 @@ pub fn scope() -> tazuna.Scope {
         // string serves as SKU, customer, email and address, and "" as the
         // missing email and the unnamed customer. A cancellation's reason is given
         // or "".
-        tazuna.values(of: tazuna.command_input(place_order()), try: [
-          tazuna.strings(["", "MUG-01"]),
-        ]),
-        tazuna.values(of: tazuna.query_input(open_orders()), try: [
-          tazuna.strings(["MUG-01"]),
-        ]),
-        tazuna.values(of: tazuna.command_input(cancel_for()), try: [
-          tazuna.strings(["", "cancelled by customer"]),
-        ]),
+        tazuna.values(
+          of: tazuna.command_input(place_order()),
+          ints: [],
+          strings: ["", "MUG-01"],
+          dates: [],
+          outside_ids: 0,
+        ),
+        tazuna.values(
+          of: tazuna.query_input(open_orders()),
+          ints: [],
+          strings: ["MUG-01"],
+          dates: [],
+          outside_ids: 0,
+        ),
+        tazuna.values(
+          of: tazuna.command_input(cancel_for()),
+          ints: [],
+          strings: ["", "cancelled by customer"],
+          dates: [],
+          outside_ids: 0,
+        ),
         tazuna.values(
           of: tazuna.source_input(catalog.price_changed_events()),
-          try: [
-            tazuna.ints([0, 1]),
-            tazuna.strings(["MUG-01"]),
-          ],
+          ints: [0, 1],
+          strings: ["MUG-01"],
+          dates: [],
+          outside_ids: 0,
         ),
         tazuna.values(
           of: tazuna.source_input(inventory.reservation_events()),
-          try: [
-            tazuna.strings(["MUG-01"]),
-            tazuna.outside_ids(1),
-          ],
+          ints: [],
+          strings: ["MUG-01"],
+          dates: [],
+          outside_ids: 1,
         ),
         tazuna.values(
           of: tazuna.source_input(payments.payment_outcome_events()),
-          try: [
-            tazuna.ints([1]),
-            tazuna.strings(["declined"]),
-            tazuna.outside_ids(1),
-          ],
+          ints: [1],
+          strings: ["declined"],
+          dates: [],
+          outside_ids: 1,
         ),
-        tazuna.values(of: tazuna.command_input(cancel_order()), try: [
-          tazuna.outside_ids(1),
-        ]),
-        tazuna.values(of: tazuna.query_input(order_status()), try: [
-          tazuna.outside_ids(1),
-        ]),
-        tazuna.values(of: tazuna.source_input(shipping.delivery_events()), try: [
-          tazuna.outside_ids(1),
-        ]),
+        tazuna.values(
+          of: tazuna.command_input(cancel_order()),
+          ints: [],
+          strings: [],
+          dates: [],
+          outside_ids: 1,
+        ),
+        tazuna.values(
+          of: tazuna.query_input(order_status()),
+          ints: [],
+          strings: [],
+          dates: [],
+          outside_ids: 1,
+        ),
+        tazuna.values(
+          of: tazuna.source_input(shipping.delivery_events()),
+          ints: [],
+          strings: [],
+          dates: [],
+          outside_ids: 1,
+        ),
       ],
     ),
     search: tazuna.search(steps: 4),

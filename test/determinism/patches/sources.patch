@@ -40,27 +40,34 @@
    ])
  }
  
-@@ -159,7 +176,14 @@
-         states: 50,
-         items_at_most: 1,
-         waits: [],
--        values: [],
-+        values: [
-+          tazuna.values(of: tazuna.source_input(ping_count()), try: [
-+            tazuna.ints([7]),
-+          ]),
-+          tazuna.values(of: tazuna.source_input(ping_text()), try: [
-+            tazuna.strings(["x"]),
-+          ]),
-+        ],
+@@ -167,7 +184,22 @@
+           states: 50,
+           items_at_most: 1,
+           waits: [],
+-          values: [],
++          values: [
++            tazuna.values(
++              of: tazuna.source_input(ping_count()),
++              ints: [7],
++              strings: [],
++              dates: [],
++              outside_ids: 0,
++            ),
++            tazuna.values(
++              of: tazuna.source_input(ping_text()),
++              ints: [],
++              strings: ["x"],
++              dates: [],
++              outside_ids: 0,
++            ),
++          ],
+         ),
+         search: tazuna.search(steps: 3),
        ),
-       search: tazuna.search(steps: 3),
-     ),
-@@ -168,4 +192,12 @@
- 
+@@ -178,3 +210,11 @@
  pub type Mail {
    Mail
-+}
+ }
 +
 +pub type East {
 +  East
@@ -68,4 +75,4 @@
 +
 +pub type West {
 +  West
- }
++}

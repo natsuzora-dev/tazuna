@@ -26,5 +26,11 @@ fn restock() -> tazuna.Command(Stock, Event, Nil, Int, Nil, tazuna.OutsideOnly) 
 
 pub fn values() -> tazuna.Values(Orders) {
   // mismatch
-  tazuna.values(of: tazuna.command_input(restock()), try: [])
+  tazuna.values(
+    of: tazuna.command_input(restock()),
+    ints: [],
+    strings: [],
+    dates: [],
+    outside_ids: 0,
+  )
 }

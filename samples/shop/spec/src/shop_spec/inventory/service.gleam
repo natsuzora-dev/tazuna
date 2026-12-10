@@ -53,18 +53,25 @@ pub fn scope() -> Scope {
       values: [
         tazuna.values(
           of: tazuna.command_input(commands.restock_product()),
-          try: [
-            tazuna.strings(["MUG"]),
-          ],
+          ints: [],
+          strings: ["MUG"],
+          dates: [],
+          outside_ids: 0,
         ),
-        tazuna.values(of: tazuna.query_input(queries.stock_level()), try: [
-          tazuna.strings(["", "MUG"]),
-        ]),
-        tazuna.values(of: tazuna.source_input(orders.order_events()), try: [
-          tazuna.ints([0, 1]),
-          tazuna.strings(["", "MUG"]),
-          tazuna.outside_ids(2),
-        ]),
+        tazuna.values(
+          of: tazuna.query_input(queries.stock_level()),
+          ints: [],
+          strings: ["", "MUG"],
+          dates: [],
+          outside_ids: 0,
+        ),
+        tazuna.values(
+          of: tazuna.source_input(orders.order_events()),
+          ints: [0, 1],
+          strings: ["", "MUG"],
+          dates: [],
+          outside_ids: 2,
+        ),
       ],
     ),
     search: tazuna.search(steps: 3),

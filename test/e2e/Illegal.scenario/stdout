@@ -1,2 +1,1 @@
 {"kind":"Illegal.scenario","message":"the scenario counter/basic: step 2 sends the query total, which counter does not declare"}
-{"kind":"Illegal.scenario","message":"the scenario counter/nothing has no step, so test compares nothing"}

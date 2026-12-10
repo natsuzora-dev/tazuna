@@ -78,81 +78,118 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
-    tazuna.scope(
-      service: replies(),
-      bounds: tazuna.bounds(at_most: 1, except: [
-        tazuna.bound(
-          of: tazuna.table_field(fn(records: ReplyRecords) { records.asked }),
-          at_most: 1,
+  tazuna.model(
+    resource_limit: 50_000_000,
+    tries: 100_000,
+    budgets: tazuna.budgets(
+      questions: tazuna.no_limit(),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
+    ),
+    scopes: [
+      tazuna.scope(
+        service: replies(),
+        bounds: tazuna.bounds(at_most: 1, except: [
+          tazuna.bound(
+            of: tazuna.table_field(fn(records: ReplyRecords) { records.asked }),
+            at_most: 1,
+          ),
+        ]),
+        explore: tazuna.explore(
+          depth: 3,
+          states: 100,
+          items_at_most: 1,
+          waits: [duration.milliseconds(5)],
+          values: [
+            tazuna.values(
+              of: tazuna.command_input(ask()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+          ],
         ),
-      ]),
-      explore: tazuna.explore(
-        depth: 3,
-        states: 100,
-        items_at_most: 1,
-        waits: [duration.milliseconds(5)],
-        values: [
-          tazuna.values(of: tazuna.command_input(ask()), try: [tazuna.ints([1])]),
-        ],
+        search: tazuna.search(steps: 3),
       ),
-      search: tazuna.search(steps: 3),
-    ),
-    tazuna.scope(
-      service: counter(),
-      bounds: tazuna.bounds(at_most: 1, except: []),
-      explore: tazuna.explore(
-        depth: 3,
-        states: 100,
-        items_at_most: 1,
-        waits: [duration.milliseconds(5)],
-        values: [
-          tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
-        ],
-      ),
-      search: tazuna.search(steps: 3),
-    ),
-    tazuna.scope(
-      service: alarms(),
-      bounds: tazuna.bounds(at_most: 1, except: [
-        tazuna.bound(
-          of: tazuna.table_field(fn(records: AlarmRecords) { records.opened }),
-          at_most: 1,
+      tazuna.scope(
+        service: counter(),
+        bounds: tazuna.bounds(at_most: 1, except: []),
+        explore: tazuna.explore(
+          depth: 3,
+          states: 100,
+          items_at_most: 1,
+          waits: [duration.milliseconds(5)],
+          values: [
+            tazuna.values(
+              of: tazuna.command_input(add()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+          ],
         ),
-        tazuna.bound(
-          of: tazuna.table_field(fn(records: AlarmRecords) { records.armed }),
-          at_most: 1,
+        search: tazuna.search(steps: 3),
+      ),
+      tazuna.scope(
+        service: alarms(),
+        bounds: tazuna.bounds(at_most: 1, except: [
+          tazuna.bound(
+            of: tazuna.table_field(fn(records: AlarmRecords) { records.opened }),
+            at_most: 1,
+          ),
+          tazuna.bound(
+            of: tazuna.table_field(fn(records: AlarmRecords) { records.armed }),
+            at_most: 1,
+          ),
+        ]),
+        explore: tazuna.explore(
+          depth: 6,
+          states: 1000,
+          items_at_most: 1,
+          waits: [duration.milliseconds(60)],
+          values: [
+            tazuna.values(
+              of: tazuna.command_input(open()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+            tazuna.values(
+              of: tazuna.command_input(arm()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+          ],
         ),
-      ]),
-      explore: tazuna.explore(
-        depth: 6,
-        states: 1000,
-        items_at_most: 1,
-        waits: [duration.milliseconds(60)],
-        values: [
-          tazuna.values(of: tazuna.command_input(open()), try: [
-            tazuna.ints([1]),
-          ]),
-          tazuna.values(of: tazuna.command_input(arm()), try: [tazuna.ints([1])]),
-        ],
+        search: tazuna.search(steps: 5),
       ),
-      search: tazuna.search(steps: 5),
-    ),
-    tazuna.scope(
-      service: ledger(),
-      bounds: tazuna.bounds(at_most: 1, except: []),
-      explore: tazuna.explore(
-        depth: 1,
-        states: 10,
-        items_at_most: 1,
-        waits: [],
-        values: [
-          tazuna.values(of: tazuna.command_input(put()), try: [tazuna.ints([1])]),
-        ],
+      tazuna.scope(
+        service: ledger(),
+        bounds: tazuna.bounds(at_most: 1, except: []),
+        explore: tazuna.explore(
+          depth: 1,
+          states: 10,
+          items_at_most: 1,
+          waits: [],
+          values: [
+            tazuna.values(
+              of: tazuna.command_input(put()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+          ],
+        ),
+        search: tazuna.search(steps: 2),
       ),
-      search: tazuna.search(steps: 2),
-    ),
-  ])
+    ],
+  )
 }
 
 fn counter() -> tazuna.Service(Records) {

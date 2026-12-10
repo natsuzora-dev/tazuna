@@ -199,8 +199,9 @@ fn invariants() -> List(tazuna.Rule(Records)) {
 }
 
 fn basic() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "basic", steps: [
-    {
+  tazuna.scenario(
+    name: "basic",
+    first: {
       use added <- tazuna.step_command_then(
         command: add(),
         caller: User,
@@ -210,31 +211,41 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
         tazuna.step_command(command: tag(), caller: User, input: new_tag(added)),
       ]
     },
-    tazuna.step_command(
-      command: tag(),
-      caller: User,
-      input: tazuna.outside_id("id1"),
-    ),
-    tazuna.step_query(query: total(), caller: User, input: Nil),
-    tazuna.step_command(command: add(), caller: User, input: 0),
-    tazuna.step_command(command: add(), caller: User, input: 1),
-    tazuna.step_wait(for: duration.milliseconds(10)),
-    tazuna.step_timer(machine: watch(), key: 0),
-    tazuna.step_answer_command(
-      command: send(),
-      requester: tazuna.from_machine(machine: watch(), key: 0),
-      with: Ok(Nil),
-    ),
-    tazuna.step_query(query: day(), caller: User, input: from_epoch_day(0)),
-    tazuna.step_query(query: day(), caller: User, input: from_epoch_day(-1)),
-    tazuna.step_query(
-      query: day(),
-      caller: User,
-      input: from_epoch_day(-719_468),
-    ),
-    tazuna.step_query(query: day(), caller: User, input: from_epoch_day(11_016)),
-    tazuna.step_query(query: day(), caller: User, input: from_epoch_day(19_782)),
-  ])
+    others: [
+      tazuna.step_command(
+        command: tag(),
+        caller: User,
+        input: tazuna.outside_id("id1"),
+      ),
+      tazuna.step_query(query: total(), caller: User, input: Nil),
+      tazuna.step_command(command: add(), caller: User, input: 0),
+      tazuna.step_command(command: add(), caller: User, input: 1),
+      tazuna.step_wait(for: duration.milliseconds(10)),
+      tazuna.step_timer(machine: watch(), key: 0),
+      tazuna.step_answer_command(
+        command: send(),
+        requester: tazuna.from_machine(machine: watch(), key: 0),
+        with: Ok(Nil),
+      ),
+      tazuna.step_query(query: day(), caller: User, input: from_epoch_day(0)),
+      tazuna.step_query(query: day(), caller: User, input: from_epoch_day(-1)),
+      tazuna.step_query(
+        query: day(),
+        caller: User,
+        input: from_epoch_day(-719_468),
+      ),
+      tazuna.step_query(
+        query: day(),
+        caller: User,
+        input: from_epoch_day(11_016),
+      ),
+      tazuna.step_query(
+        query: day(),
+        caller: User,
+        input: from_epoch_day(19_782),
+      ),
+    ],
+  )
 }
 
 fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {

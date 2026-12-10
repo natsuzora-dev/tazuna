@@ -107,14 +107,17 @@ fn on_asked() -> tazuna.Reaction(Records, Event) {
 }
 
 fn asking() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "asking", steps: [
-    tazuna.step_command(command: ask(), caller: User, input: Nil),
-    tazuna.step_answer_query(
-      query: lookup(),
-      requester: tazuna.from_reaction(reaction: on_asked()),
-      with: 7,
-    ),
-  ])
+  tazuna.scenario(
+    name: "asking",
+    first: tazuna.step_command(command: ask(), caller: User, input: Nil),
+    others: [
+      tazuna.step_answer_query(
+        query: lookup(),
+        requester: tazuna.from_reaction(reaction: on_asked()),
+        with: 7,
+      ),
+    ],
+  )
 }
 
 pub type Ledger {

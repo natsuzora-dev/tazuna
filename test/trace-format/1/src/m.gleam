@@ -245,36 +245,39 @@ fn invariants() -> List(tazuna.Rule(Records)) {
 }
 
 fn basic() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "basic", steps: [
-    tazuna.step_command(command: add(), caller: User, input: 5),
-    tazuna.step_query(query: total(), caller: User, input: Nil),
-    tazuna.step_command(command: add(), caller: User, input: 0),
-    tazuna.step_command(command: add(), caller: User, input: 100),
-    tazuna.step_command(command: pair(), caller: User, input: Nil),
-    tazuna.step_command(
-      command: note(),
-      caller: User,
-      input: Note(
-        day: date.from_epoch_day(-1),
-        amounts: bag.from_list([2, 1, 2]),
-        names: table.from_list([#("b", True), #("a", False)]),
-        big: 123_456_789_012_345_678_901,
-        text: "für \"q\"",
-        maybe: Some(-3),
-        pair: #(7, "x"),
-        items: [3, 1],
+  tazuna.scenario(
+    name: "basic",
+    first: tazuna.step_command(command: add(), caller: User, input: 5),
+    others: [
+      tazuna.step_query(query: total(), caller: User, input: Nil),
+      tazuna.step_command(command: add(), caller: User, input: 0),
+      tazuna.step_command(command: add(), caller: User, input: 100),
+      tazuna.step_command(command: pair(), caller: User, input: Nil),
+      tazuna.step_command(
+        command: note(),
+        caller: User,
+        input: Note(
+          day: date.from_epoch_day(-1),
+          amounts: bag.from_list([2, 1, 2]),
+          names: table.from_list([#("b", True), #("a", False)]),
+          big: 123_456_789_012_345_678_901,
+          text: "für \"q\"",
+          maybe: Some(-3),
+          pair: #(7, "x"),
+          items: [3, 1],
+        ),
       ),
-    ),
-    tazuna.step_event(source: tick(), value: 42),
-    tazuna.step_command(command: add(), caller: User, input: 1),
-    tazuna.step_wait(for: duration.milliseconds(10)),
-    tazuna.step_timer(machine: watch(), key: 0),
-    tazuna.step_answer_command(
-      command: send(),
-      requester: tazuna.from_machine(machine: watch(), key: 0),
-      with: Ok(Nil),
-    ),
-  ])
+      tazuna.step_event(source: tick(), value: 42),
+      tazuna.step_command(command: add(), caller: User, input: 1),
+      tazuna.step_wait(for: duration.milliseconds(10)),
+      tazuna.step_timer(machine: watch(), key: 0),
+      tazuna.step_answer_command(
+        command: send(),
+        requester: tazuna.from_machine(machine: watch(), key: 0),
+        with: Ok(Nil),
+      ),
+    ],
+  )
 }
 
 fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
@@ -282,30 +285,51 @@ fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
-    tazuna.scope(
-      service: counter(),
-      bounds: tazuna.bounds(at_most: 1, except: []),
-      explore: tazuna.explore(
-        depth: 0,
-        states: 1,
-        items_at_most: 1,
-        waits: [],
-        values: [
-          tazuna.values(of: tazuna.command_input(note()), try: [
-            tazuna.ints([1]),
-            tazuna.strings(["a"]),
-            tazuna.dates([date.from_epoch_day(1)]),
-          ]),
-          tazuna.values(of: tazuna.query_input(is_first()), try: [
-            tazuna.outside_ids(1),
-          ]),
-          tazuna.values(of: tazuna.source_input(tick()), try: [tazuna.ints([1])]),
-        ],
-      ),
-      search: tazuna.search(steps: 1),
+  tazuna.model(
+    resource_limit: 50_000_000,
+    tries: 100_000,
+    budgets: tazuna.budgets(
+      questions: tazuna.no_limit(),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
     ),
-  ])
+    scopes: [
+      tazuna.scope(
+        service: counter(),
+        bounds: tazuna.bounds(at_most: 1, except: []),
+        explore: tazuna.explore(
+          depth: 0,
+          states: 1,
+          items_at_most: 1,
+          waits: [],
+          values: [
+            tazuna.values(
+              of: tazuna.command_input(note()),
+              ints: [1],
+              strings: ["a"],
+              dates: [date.from_epoch_day(1)],
+              outside_ids: 0,
+            ),
+            tazuna.values(
+              of: tazuna.query_input(is_first()),
+              ints: [],
+              strings: [],
+              dates: [],
+              outside_ids: 1,
+            ),
+            tazuna.values(
+              of: tazuna.source_input(tick()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+          ],
+        ),
+        search: tazuna.search(steps: 1),
+      ),
+    ],
+  )
 }
 
 pub type Mail {

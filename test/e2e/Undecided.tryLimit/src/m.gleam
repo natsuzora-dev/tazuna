@@ -91,22 +91,35 @@ fn made() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, tries: 100, budgets: [], scopes: [
-    tazuna.scope(
-      service: pool(),
-      bounds: tazuna.bounds(at_most: 1, except: []),
-      explore: tazuna.explore(
-        depth: 0,
-        states: 1,
-        items_at_most: 1,
-        waits: [],
-        values: [
-          tazuna.values(of: tazuna.query_input(peek()), try: [
-            tazuna.outside_ids(1),
-          ]),
-        ],
-      ),
-      search: tazuna.search(steps: 1),
+  tazuna.model(
+    resource_limit: 50_000_000,
+    tries: 100,
+    budgets: tazuna.budgets(
+      questions: tazuna.no_limit(),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
     ),
-  ])
+    scopes: [
+      tazuna.scope(
+        service: pool(),
+        bounds: tazuna.bounds(at_most: 1, except: []),
+        explore: tazuna.explore(
+          depth: 0,
+          states: 1,
+          items_at_most: 1,
+          waits: [],
+          values: [
+            tazuna.values(
+              of: tazuna.query_input(peek()),
+              ints: [],
+              strings: [],
+              dates: [],
+              outside_ids: 1,
+            ),
+          ],
+        ),
+        search: tazuna.search(steps: 1),
+      ),
+    ],
+  )
 }

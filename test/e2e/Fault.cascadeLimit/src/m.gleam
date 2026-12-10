@@ -168,9 +168,11 @@ fn invariants() -> List(tazuna.Rule(Records)) {
 }
 
 fn basic() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "basic", steps: [
-    tazuna.step_command(command: add(), caller: User, input: 1),
-  ])
+  tazuna.scenario(
+    name: "basic",
+    first: tazuna.step_command(command: add(), caller: User, input: 1),
+    others: [],
+  )
 }
 
 fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {

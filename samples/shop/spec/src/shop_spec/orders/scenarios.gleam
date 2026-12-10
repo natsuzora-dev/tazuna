@@ -15,82 +15,88 @@ import tazuna/bag
 import tazuna/duration
 
 pub fn a_paid_order_is_confirmed() -> Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "a paid order is confirmed", steps: [
-    tazuna.step_command(
+  tazuna.scenario(
+    name: "a paid order is confirmed",
+    first: tazuna.step_command(
       command: commands.set_price(),
       caller: caller.Staff,
       input: commands.NewPrice(sku: "MUG", price: 1200),
     ),
-    {
-      use placed <- tazuna.step_command_then(
-        command: commands.place_order(),
-        caller: caller.Customer,
-        input: commands.NewOrder(
-          email: "ann@example.com",
-          lines: bag.from_list([orders.Line(sku: "MUG", quantity: 2)]),
-        ),
-      )
-      let order = commands.new_order(placed)
-      [
-        tazuna.step_event(
-          source: inventory.stock_events(),
-          value: inventory.StockReserved(order:),
-        ),
-        tazuna.step_event(
-          source: payments.payment_events(),
-          value: payments.PaymentTaken(order:),
-        ),
-        tazuna.step_query(
-          query: queries.order_status(),
+    others: [
+      {
+        use placed <- tazuna.step_command_then(
+          command: commands.place_order(),
           caller: caller.Customer,
-          input: order,
-        ),
-        tazuna.step_answer_command(
-          command: mailer.send(),
-          requester: tazuna.from_reaction(reaction: reactions.checkout()),
-          with: Ok(Nil),
-        ),
-      ]
-    },
-  ])
+          input: commands.NewOrder(
+            email: "ann@example.com",
+            lines: bag.from_list([orders.Line(sku: "MUG", quantity: 2)]),
+          ),
+        )
+        let order = commands.new_order(placed)
+        [
+          tazuna.step_event(
+            source: inventory.stock_events(),
+            value: inventory.StockReserved(order:),
+          ),
+          tazuna.step_event(
+            source: payments.payment_events(),
+            value: payments.PaymentTaken(order:),
+          ),
+          tazuna.step_query(
+            query: queries.order_status(),
+            caller: caller.Customer,
+            input: order,
+          ),
+          tazuna.step_answer_command(
+            command: mailer.send(),
+            requester: tazuna.from_reaction(reaction: reactions.checkout()),
+            with: Ok(Nil),
+          ),
+        ]
+      },
+    ],
+  )
 }
 
 pub fn an_unpaid_order_is_cancelled() -> Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "an unpaid order is cancelled", steps: [
-    tazuna.step_command(
+  tazuna.scenario(
+    name: "an unpaid order is cancelled",
+    first: tazuna.step_command(
       command: commands.set_price(),
       caller: caller.Staff,
       input: commands.NewPrice(sku: "MUG", price: 1200),
     ),
-    {
-      use placed <- tazuna.step_command_then(
-        command: commands.place_order(),
-        caller: caller.Customer,
-        input: commands.NewOrder(
-          email: "ann@example.com",
-          lines: bag.from_list([orders.Line(sku: "MUG", quantity: 1)]),
-        ),
-      )
-      let order = commands.new_order(placed)
-      [
-        tazuna.step_event(
-          source: inventory.stock_events(),
-          value: inventory.StockReserved(order:),
-        ),
-        tazuna.step_wait(for: duration.minutes(14)),
-        tazuna.step_query(
-          query: queries.order_status(),
+    others: [
+      {
+        use placed <- tazuna.step_command_then(
+          command: commands.place_order(),
           caller: caller.Customer,
-          input: order,
-        ),
-        tazuna.step_wait(for: duration.minutes(1)),
-        tazuna.step_timer(machine: machines.payment_deadline(), key: order),
-        tazuna.step_query(
-          query: queries.order_status(),
-          caller: caller.Customer,
-          input: order,
-        ),
-      ]
-    },
-  ])
+          input: commands.NewOrder(
+            email: "ann@example.com",
+            lines: bag.from_list([orders.Line(sku: "MUG", quantity: 1)]),
+          ),
+        )
+        let order = commands.new_order(placed)
+        [
+          tazuna.step_event(
+            source: inventory.stock_events(),
+            value: inventory.StockReserved(order:),
+          ),
+          tazuna.step_wait(for: duration.minutes(14)),
+          tazuna.step_query(
+            query: queries.order_status(),
+            caller: caller.Customer,
+            input: order,
+          ),
+          tazuna.step_wait(for: duration.minutes(1)),
+          tazuna.step_timer(machine: machines.payment_deadline(), key: order),
+          tazuna.step_query(
+            query: queries.order_status(),
+            caller: caller.Customer,
+            input: order,
+          ),
+        ]
+      },
+    ],
+  )
 }

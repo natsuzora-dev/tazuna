@@ -7,7 +7,7 @@
  
  pub type Records {
    Records(total: Int, last: Option(Int))
-@@ -142,16 +143,36 @@
+@@ -142,11 +143,14 @@
  }
  
  pub fn spec() -> tazuna.Spec {
@@ -27,30 +27,40 @@
  }
  
  pub fn model() -> tazuna.Model {
-   tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
-     tazuna.scope(
-+      service: ledger(),
-+      bounds: tazuna.bounds(at_most: 2, except: [
-+        tazuna.bound(
-+          of: tazuna.table_field(fn(b: Books) { b.entries }),
-+          at_most: 2,
+@@ -160,6 +164,31 @@
+     ),
+     scopes: [
+       tazuna.scope(
++        service: ledger(),
++        bounds: tazuna.bounds(at_most: 2, except: [
++          tazuna.bound(
++            of: tazuna.table_field(fn(b: Books) { b.entries }),
++            at_most: 2,
++          ),
++        ]),
++        explore: tazuna.explore(
++          depth: 1,
++          states: 10,
++          items_at_most: 2,
++          waits: [],
++          values: [
++            tazuna.values(
++              of: tazuna.command_input(book()),
++              ints: [1],
++              strings: [],
++              dates: [],
++              outside_ids: 0,
++            ),
++          ],
 +        ),
-+      ]),
-+      explore: tazuna.explore(
-+        depth: 1,
-+        states: 10,
-+        items_at_most: 2,
-+        waits: [],
-+        values: [tazuna.values(of: tazuna.command_input(book()), try: [tazuna.ints([1])])],
++        search: tazuna.search(steps: 2),
 +      ),
-+      search: tazuna.search(steps: 2),
-+    ),
-+    tazuna.scope(
-       service: counter(),
-       bounds: tazuna.bounds(at_most: 1, except: []),
-       explore: tazuna.explore(
-@@ -166,6 +187,82 @@
-   ])
++      tazuna.scope(
+         service: counter(),
+         bounds: tazuna.bounds(at_most: 1, except: []),
+         explore: tazuna.explore(
+@@ -175,6 +204,82 @@
+   )
  }
  
 +/// A second service with types, literals and a request of its own, none of which may reach the counter's lines.

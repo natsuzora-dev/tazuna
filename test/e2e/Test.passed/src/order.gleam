@@ -113,7 +113,9 @@ fn alpha() -> tazuna.Reaction(Records, Event) {
 }
 
 fn starting() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "starting", steps: [
-    tazuna.step_command(command: start(), caller: User, input: Nil),
-  ])
+  tazuna.scenario(
+    name: "starting",
+    first: tazuna.step_command(command: start(), caller: User, input: Nil),
+    others: [],
+  )
 }

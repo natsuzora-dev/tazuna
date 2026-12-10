@@ -155,8 +155,7 @@ inductive Prim where
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe
   | model | scope | bounds | explore | search | values | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
-  | ints | strings | dates | outsideIds
-  | budgetQuestions | budgetStates | budgetTransitions
+  | budgets | atMost | noLimit
   | bound | tableField | bagField | listField | machineInstances | response
   | scenario | stepCommand | stepCommandThen | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId
 deriving Repr, DecidableEq
@@ -432,9 +431,9 @@ def sig : Prim → PrimSig :=
       params := [l "to" (.dsl .source [param 2, b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
   | .model =>
     { name := "model",
-      doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds measures of what a run spends, each at most once: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. An empty list sets none. `tries` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Undecided.tryLimit`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.",
+      doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. `tries` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Undecided.tryLimit`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.",
       tvars := [],
-      params := [l "resource_limit" .int, l "tries" .int, l "budgets" (.list (.dsl .budget [])), l "scopes" (.list (.dsl .scope []))],
+      params := [l "resource_limit" .int, l "tries" .int, l "budgets" (.dsl .budgets []), l "scopes" (.list (.dsl .scope []))],
       ret := .dsl .model [] }
   | .scope =>
     { name := "scope",
@@ -461,9 +460,10 @@ def sig : Prim → PrimSig :=
       tvars := [], params := [l "steps" .int], ret := .dsl .search [] }
   | .values =>
     { name := "values",
-      doc := "The values `explore` tries for an input of the kind `of` besides its fields' boundaries, one entry per leaf type in `try`: every Int field of the input takes the Ints, every String field the Strings, and every Date field the Dates. A field's boundaries are the values on both sides of each literal the kind's `accepts`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so `try` lists no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. `Explore.coverage` lists every field's values by source under `values`. check refuses a model that leaves a field of an input kind with no value, or an Id field without `outside_ids` (`Illegal.valuesMissing`): explore would try no input of the kind.",
+      doc := "The values `explore` tries for an input of the kind `of` besides its fields' boundaries: every Int field of the input takes `ints`, every String field `strings`, and every Date field `dates`. A field's boundaries are the values on both sides of each literal the kind's `accepts`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so the lists hold no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and `outside_ids` others, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`. `Explore.coverage` lists every field's values by source under `values`. check refuses a model that leaves a field of an input kind with no value, or an Id field without `outside_ids` (`Illegal.valuesMissing`): explore would try no input of the kind.",
       tvars := ["records"], dataArgs := true,
-      params := [l "of" (.dsl .inputKind [a]), l "try" (.list (.dsl .domain []))],
+      params := [l "of" (.dsl .inputKind [a]), l "ints" (.list .int), l "strings" (.list .str),
+        l "dates" (.list (.point .day)), l "outside_ids" .int],
       ret := .dsl .values [a] }
   | .commandInput =>
     { name := "command_input", doc := "The input kind of the command, which the scope's service declares.",
@@ -485,17 +485,13 @@ def sig : Prim → PrimSig :=
     { name := "external_query_input", doc := "The input kind of the answers to the external's query, which the scope's service asks; check requires it to.",
       tvars := ["records", "input", "output", "owner"], dataArgs := true,
       params := [p "query" (.dsl .externalQuery [param 3, b, param 2])], ret := .dsl .inputKind [a] }
-  | .ints => ⟨"ints", "The Ints `values` tries.", [], [p "values" (.list .int)], .dsl .domain [], [], false⟩
-  | .strings => ⟨"strings", "The Strings `values` tries.", [], [p "values" (.list .str)], .dsl .domain [], [], false⟩
-  | .dates => ⟨"dates", "The Dates `values` tries.", [], [p "values" (.list (.point .day))], .dsl .domain [], [], false⟩
-  | .outsideIds =>
-    ⟨"outside_ids", "How many outside ids the spec does not name `values` tries in each Id field, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`.", [], [p "count" .int], .dsl .domain [], [], false⟩
-  | .budgetQuestions =>
-    ⟨"questions", "A budget: at most this many scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
-  | .budgetStates =>
-    ⟨"states", "A budget: at most this many states `explore` keeps, over every service and depth together. A run over it fails, where a scope's explore `states` only stops explore in that service.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
-  | .budgetTransitions =>
-    ⟨"transitions", "A budget: at most this many transitions `explore` runs and checks, over every service together. A transition is one run of a step from a state on an input.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
+  | .budgets =>
+    { name := "budgets",
+      doc := "A model's budgets, one for each measure a run spends: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps over every service and depth together, where a scope's explore `states` only stops explore in that service; and `transitions`, the transitions `explore` runs and checks over every service together, a transition being one run of a step from a state on an input.",
+      tvars := [], params := [l "questions" (.dsl .limit []), l "states" (.dsl .limit []), l "transitions" (.dsl .limit [])],
+      ret := .dsl .budgets [] }
+  | .atMost => ⟨"at_most", "A budget that fails a run spending more than `n` of its measure.", [], [p "n" .int], .dsl .limit [], [], false⟩
+  | .noLimit => ⟨"no_limit", "A budget that sets no limit on its measure.", [], [], .dsl .limit [], [], false⟩
   | .bound =>
     { name := "bound",
       doc := "At most `at_most` items in the collection `of` at any time, in place of the `at_most` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.",
@@ -526,9 +522,9 @@ def sig : Prim → PrimSig :=
       ret := .dsl .response [a, b] }
   | .scenario =>
     { name := "scenario",
-      doc := "A scenario of the service that lists it: its steps, at least one, run from the initial records at time 0, and `test` compares the trace, each step's in line and then its out lines (its answer, the events it applied and the requests it sent), with snapshots/<service>/<name>.jsonl. A step that faults ends the scenario, and `test` prints the fault.",
+      doc := "A scenario of the service that lists it: its steps, `first` and then each of `others`, run from the initial records at time 0, and `test` compares the trace, each step's in line and then its out lines (its answer, the events it applied and the requests it sent), with snapshots/<service>/<name>.jsonl. A step that faults ends the scenario, and `test` prints the fault.",
       tvars := ["records", "event", "caller"], dataArgs := true,
-      params := [l "name" .str, l "steps" (.list (.dsl .step [a, b, param 2]))],
+      params := [l "name" .str, l "first" (.dsl .step [a, b, param 2]), l "others" (.list (.dsl .step [a, b, param 2]))],
       ret := .dsl .scenario [a, b, param 2] }
   | .stepCommand =>
     { name := "step_command", doc := "A step: the caller sends the command.",
@@ -638,8 +634,7 @@ def module : Prim → DslModule
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
   | .subscribe | .model | .scope | .bounds | .explore | .search | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
-  | .externalQueryInput | .ints | .strings | .dates | .outsideIds | .budgetQuestions
-  | .budgetStates | .budgetTransitions | .bound | .tableField | .bagField | .listField | .machineInstances | .response | .scenario
+  | .externalQueryInput | .budgets | .atMost | .noLimit | .bound | .tableField | .bagField | .listField | .machineInstances | .response | .scenario
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent
   | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna
 

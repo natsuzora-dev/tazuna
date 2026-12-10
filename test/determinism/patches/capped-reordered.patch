@@ -1,30 +1,43 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,36 +1,124 @@
+@@ -1,36 +1,137 @@
  import gleam/option.{type Option, None, Some}
  import tazuna.{type CommandContext}
  
 -pub type Records {
 -  Records(total: Int, last: Option(Int))
 +pub fn model() -> tazuna.Model {
-+  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
-+    tazuna.scope(
-+      service: counter(),
-+      bounds: tazuna.bounds(at_most: 1, except: []),
-+      explore: tazuna.explore(
-+        depth: 4,
-+        states: 12,
-+        items_at_most: 1,
-+        waits: [],
-+        values: [
-+          tazuna.values(of: tazuna.command_input(add()), try: [
-+            tazuna.ints([1, 2]),
-+          ]),
-+        ],
-+      ),
-+      search: tazuna.search(steps: 3),
++  tazuna.model(
++    resource_limit: 50_000_000,
++    tries: 100_000,
++    budgets: tazuna.budgets(
++      questions: tazuna.no_limit(),
++      states: tazuna.no_limit(),
++      transitions: tazuna.no_limit(),
 +    ),
-+  ])
++    scopes: [
++      tazuna.scope(
++        service: counter(),
++        bounds: tazuna.bounds(at_most: 1, except: []),
++        explore: tazuna.explore(
++          depth: 4,
++          states: 12,
++          items_at_most: 1,
++          waits: [],
++          values: [
++            tazuna.values(
++              of: tazuna.command_input(add()),
++              ints: [1, 2],
++              strings: [],
++              dates: [],
++              outside_ids: 0,
++            ),
++          ],
++        ),
++        search: tazuna.search(steps: 3),
++      ),
++    ],
++  )
  }
  
 -pub type Event {
@@ -143,7 +156,7 @@
  fn add() -> tazuna.Command(
    Records,
    Event,
-@@ -52,124 +140,36 @@
+@@ -52,137 +153,36 @@
    )
  }
  
@@ -263,24 +276,37 @@
  }
  
 -pub fn model() -> tazuna.Model {
--  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
--    tazuna.scope(
--      service: counter(),
--      bounds: tazuna.bounds(at_most: 1, except: []),
--      explore: tazuna.explore(
--        depth: 4,
--        states: 12,
--        items_at_most: 1,
--        waits: [],
--        values: [
--          tazuna.values(of: tazuna.command_input(add()), try: [
--            tazuna.ints([1, 2]),
--          ]),
--        ],
--      ),
--      search: tazuna.search(steps: 3),
+-  tazuna.model(
+-    resource_limit: 50_000_000,
+-    tries: 100_000,
+-    budgets: tazuna.budgets(
+-      questions: tazuna.no_limit(),
+-      states: tazuna.no_limit(),
+-      transitions: tazuna.no_limit(),
 -    ),
--  ])
+-    scopes: [
+-      tazuna.scope(
+-        service: counter(),
+-        bounds: tazuna.bounds(at_most: 1, except: []),
+-        explore: tazuna.explore(
+-          depth: 4,
+-          states: 12,
+-          items_at_most: 1,
+-          waits: [],
+-          values: [
+-            tazuna.values(
+-              of: tazuna.command_input(add()),
+-              ints: [1, 2],
+-              strings: [],
+-              dates: [],
+-              outside_ids: 0,
+-            ),
+-          ],
+-        ),
+-        search: tazuna.search(steps: 3),
+-      ),
+-    ],
+-  )
 -}
 -
  pub type Mail {

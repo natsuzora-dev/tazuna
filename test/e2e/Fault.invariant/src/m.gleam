@@ -50,7 +50,9 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Nil, tazuna.OutsideOnly)
 }
 
 fn basic() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "basic", steps: [
-    tazuna.step_command(command: add(), caller: User, input: 60),
-  ])
+  tazuna.scenario(
+    name: "basic",
+    first: tazuna.step_command(command: add(), caller: User, input: 60),
+    others: [],
+  )
 }

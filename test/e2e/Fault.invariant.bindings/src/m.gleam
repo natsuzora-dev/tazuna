@@ -101,22 +101,35 @@ fn mark() -> tazuna.Command(
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, tries: 100, budgets: [], scopes: [
-    tazuna.scope(
-      service: pool(),
-      bounds: tazuna.bounds(at_most: 10, except: []),
-      explore: tazuna.explore(
-        depth: 7,
-        states: 100_000,
-        items_at_most: 1,
-        waits: [],
-        values: [
-          tazuna.values(of: tazuna.command_input(mark()), try: [
-            tazuna.outside_ids(1),
-          ]),
-        ],
-      ),
-      search: tazuna.search(steps: 7),
+  tazuna.model(
+    resource_limit: 50_000_000,
+    tries: 100,
+    budgets: tazuna.budgets(
+      questions: tazuna.no_limit(),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
     ),
-  ])
+    scopes: [
+      tazuna.scope(
+        service: pool(),
+        bounds: tazuna.bounds(at_most: 10, except: []),
+        explore: tazuna.explore(
+          depth: 7,
+          states: 100_000,
+          items_at_most: 1,
+          waits: [],
+          values: [
+            tazuna.values(
+              of: tazuna.command_input(mark()),
+              ints: [],
+              strings: [],
+              dates: [],
+              outside_ids: 1,
+            ),
+          ],
+        ),
+        search: tazuna.search(steps: 7),
+      ),
+    ],
+  )
 }

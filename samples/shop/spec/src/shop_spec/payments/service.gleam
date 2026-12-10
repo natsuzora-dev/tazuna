@@ -48,17 +48,26 @@ pub fn scope() -> Scope {
       items_at_most: 2,
       waits: [],
       values: [
-        tazuna.values(of: tazuna.query_input(queries.payment_status()), try: [
-          tazuna.outside_ids(1),
-        ]),
-        tazuna.values(of: tazuna.source_input(orders.order_events()), try: [
-          tazuna.ints([0, 1]),
-          tazuna.strings(["MUG"]),
-          tazuna.outside_ids(2),
-        ]),
+        tazuna.values(
+          of: tazuna.query_input(queries.payment_status()),
+          ints: [],
+          strings: [],
+          dates: [],
+          outside_ids: 1,
+        ),
+        tazuna.values(
+          of: tazuna.source_input(orders.order_events()),
+          ints: [0, 1],
+          strings: ["MUG"],
+          dates: [],
+          outside_ids: 2,
+        ),
         tazuna.values(
           of: tazuna.external_command_input(payment_gateway.charge()),
-          try: [tazuna.strings(["", "T-1"])],
+          ints: [],
+          strings: ["", "T-1"],
+          dates: [],
+          outside_ids: 0,
         ),
       ],
     ),

@@ -21,31 +21,46 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
-    tazuna.scope(
-      service: watcher(),
-      bounds: tazuna.bounds(at_most: 1, except: [
-        tazuna.bound(
-          of: tazuna.table_field(fn(records: Records) { records.seen }),
-          at_most: 2,
-        ),
-        tazuna.bound(
-          of: tazuna.table_field(fn(records: Records) { records.last }),
-          at_most: 2,
-        ),
-      ]),
-      explore: tazuna.explore(
-        depth: 0,
-        states: 1,
-        items_at_most: 1,
-        waits: [],
-        values: [
-          tazuna.values(of: tazuna.command_input(see()), try: [tazuna.ints([1])]),
-        ],
-      ),
-      search: tazuna.search(steps: 5),
+  tazuna.model(
+    resource_limit: 50_000_000,
+    tries: 100_000,
+    budgets: tazuna.budgets(
+      questions: tazuna.no_limit(),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
     ),
-  ])
+    scopes: [
+      tazuna.scope(
+        service: watcher(),
+        bounds: tazuna.bounds(at_most: 1, except: [
+          tazuna.bound(
+            of: tazuna.table_field(fn(records: Records) { records.seen }),
+            at_most: 2,
+          ),
+          tazuna.bound(
+            of: tazuna.table_field(fn(records: Records) { records.last }),
+            at_most: 2,
+          ),
+        ]),
+        explore: tazuna.explore(
+          depth: 0,
+          states: 1,
+          items_at_most: 1,
+          waits: [],
+          values: [
+            tazuna.values(
+              of: tazuna.command_input(see()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+          ],
+        ),
+        search: tazuna.search(steps: 5),
+      ),
+    ],
+  )
 }
 
 fn watcher() -> tazuna.Service(Records) {

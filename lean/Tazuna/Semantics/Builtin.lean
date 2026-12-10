@@ -272,7 +272,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     .own (.query q.1.name ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
   | .subscribe, args, _ => fun (name, wrap, ()) =>
     { name, event := (Ty.param 1).inst args, wrap }
-  | .model, _, _ => fun (resourceLimit, tries, budgets, scopes, ()) => { scopes, resourceLimit, tries, budgets }
+  | .model, _, _ => fun (resourceLimit, tries, bs, scopes, ()) => { scopes, resourceLimit, tries, budgets := bs }
   | .scope, args, _ => fun (v, b, ex, steps, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
     let b : Int × List (BoundV ((Ty.param 0).inst args)) := b
@@ -280,11 +280,12 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     { service := v.1.name, records := (Ty.param 0).inst args, atMost := b.1, except := b.2, steps,
       exploreDepth := ex.depth, exploreStates := ex.states, itemsAtMost := ex.itemsAtMost, waits := ex.waits,
       values := ex.values }
-  | .bounds, _, _ => fun (atMost, except, ()) => (atMost, except)
+  | .bounds, _, _ => fun (most, except, ()) => (most, except)
   | .explore, _, _ => fun (depth, states, itemsAtMost, waits, vs, ()) =>
     { depth, states, itemsAtMost, waits, values := vs }
   | .search, _, _ => fun (steps, ()) => steps
-  | .values, _, _ => fun (input, domains, ()) => ⟨_, input.1, input.2.1, input.2.2, domains⟩
+  | .values, _, _ => fun (input, ints, strings, dates, outsideIds, ()) =>
+    ⟨_, input.1, input.2.1, input.2.2, ints, strings, dates, outsideIds⟩
   | .commandInput, args, _ => fun (x, ()) => ⟨(Ty.param 1).inst args, (Ty.param 2).inst args, .command x.1⟩
   | .queryInput, args, _ => fun (x, ()) => ⟨Ty.nil, (Ty.param 1).inst args, .query x.1⟩
   | .sourceInput, args, _ => fun (name, ()) => ⟨Ty.nil, Ty.nil, .source name ((Ty.param 1).inst args)⟩
@@ -292,20 +293,20 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     ⟨Ty.nil, Ty.nil, .externalCommand name ((Ty.param 1).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args)⟩
   | .externalQueryInput, args, _ => fun ((name, holds), ()) =>
     ⟨Ty.nil, Ty.nil, .externalQuery name ((Ty.param 1).inst args) ((Ty.param 2).inst args) holds⟩
-  | .ints, _, _ => fun (xs, ()) => .ints xs
-  | .strings, _, _ => fun (xs, ()) => .strings xs
-  | .dates, _, _ => fun (xs, ()) => .dates xs
-  | .outsideIds, _, _ => fun (n, ()) => .outsideIds n
-  | .budgetQuestions, _, _ => fun (n, ()) => ⟨.questions, n⟩
-  | .budgetStates, _, _ => fun (n, ()) => ⟨.states, n⟩
-  | .budgetTransitions, _, _ => fun (n, ()) => ⟨.transitions, n⟩
-  | .bound, _, _ => fun (of, atMost, ()) => { of, atMost }
+  | .budgets, _, _ => fun (questions, states, transitions, ()) =>
+    let limit (m : Measure) : Option Int → List BudgetV
+      | some n => [⟨m, n⟩]
+      | none => []
+    limit .questions questions ++ limit .states states ++ limit .transitions transitions
+  | .atMost, _, _ => fun (n, ()) => some n
+  | .noLimit, _, _ => fun () => none
+  | .bound, _, _ => fun (of, most, ()) => { of, atMost := most }
   | .tableField, args, _ => fun (field, ()) => .table ((Ty.param 1).inst args) ((Ty.param 2).inst args) field
   | .bagField, args, _ => fun (field, ()) => .bag ((Ty.param 1).inst args) field
   | .listField, args, _ => fun (field, ()) => .list ((Ty.param 1).inst args) field
   | .machineInstances, args, _ => fun (m, ()) => .instances m.1.name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
   | .response, _, _ => fun (name, after, then_, within, deadline, ()) => { name := name.1, after, then_, within, deadline }
-  | .scenario, _, _ => fun (name, steps, ()) => { name := name.1, steps }
+  | .scenario, _, _ => fun (name, first, others, ()) => { name := name.1, steps := first :: others }
   | .stepCommand, args, h => let d := Prim.dataOf h rfl
     fun (c, caller, input, ()) =>
     let c : CommandOf ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)

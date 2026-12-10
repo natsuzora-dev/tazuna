@@ -25,26 +25,44 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
-    tazuna.scope(
-      service: counter(),
-      bounds: tazuna.bounds(at_most: 1, except: []),
-      explore: tazuna.explore(
-        depth: 3,
-        states: 100,
-        items_at_most: 1,
-        waits: [duration.milliseconds(5)],
-        values: [
-          tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
-          tazuna.values(of: tazuna.command_input(schedule()), try: [
-            tazuna.dates([date.from_epoch_day(1)]),
-            tazuna.outside_ids(1),
-          ]),
-        ],
-      ),
-      search: tazuna.search(steps: 3),
+  tazuna.model(
+    resource_limit: 50_000_000,
+    tries: 100_000,
+    budgets: tazuna.budgets(
+      questions: tazuna.no_limit(),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
     ),
-  ])
+    scopes: [
+      tazuna.scope(
+        service: counter(),
+        bounds: tazuna.bounds(at_most: 1, except: []),
+        explore: tazuna.explore(
+          depth: 3,
+          states: 100,
+          items_at_most: 1,
+          waits: [duration.milliseconds(5)],
+          values: [
+            tazuna.values(
+              of: tazuna.command_input(add()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+            tazuna.values(
+              of: tazuna.command_input(schedule()),
+              ints: [],
+              strings: [],
+              dates: [date.from_epoch_day(1)],
+              outside_ids: 1,
+            ),
+          ],
+        ),
+        search: tazuna.search(steps: 3),
+      ),
+    ],
+  )
 }
 
 fn counter() -> tazuna.Service(Records) {

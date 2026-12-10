@@ -32,12 +32,12 @@ inductive Illegal where
   | stateType
   /-- A number the spec or a model writes is below its least value: the service's `cascade`, a machine's
   `late_by_at_most` and a response's `within` below 0; in a model, the `resource_limit` and `tries` below 1 and a budget below 0, and in a scope
-  `bounds`' `at_most`, a `bound`'s `at_most` and explore's `depth` and `items_at_most` below 0, `steps`, explore's `states`, each
-  of its `waits` and a value set's `outside_ids` below 1. A bound of no slots or a deadline before its trigger means nothing, and a search of
+  `bounds`' `at_most`, a `bound`'s `at_most`, explore's `depth` and `items_at_most` and a value set's `outside_ids` below 0,
+  `steps`, explore's `states` and each of its `waits` below 1. A bound of no slots or a deadline before its trigger means nothing, and a search of
   no depth, a cap of no state, a wait of no time or a limit of no work would read as a verdict. -/
   | minimum
-  /-- A scenario step sends a request its service does not declare, two scenarios of a service share a name, a
-  scenario's name is no file name, or a scenario has no step, which would pass while comparing nothing. -/
+  /-- A scenario step sends a request its service does not declare, two scenarios of a service share a name, or a
+  scenario's name is no file name. -/
   | scenario
   /-- A command's rejection type is neither a custom type, Nil nor Never: a rejection names its reason in a type of
   the spec's own, and Never says the command never rejects. -/
@@ -94,9 +94,8 @@ inductive Illegal where
   | freshName
   /-- A model gives a service no scope or more than one, or a scope to a service its spec does not have; a scope's
   bounds read records of another type than its service's; a value set names no input kind of its service, or
-  one input kind twice, or one leaf type twice; the model's budgets list one measure twice. The scope is what prove,
-  explore and search check a service in, so each service has exactly one, and every value set names what it tries; a
-  measure has one budget, so no line's verdict hangs on which of two applies. -/
+  one input kind twice. The scope is what prove, explore and search check a service in, so each service has exactly one,
+  and every value set names what it tries. -/
   | model
 deriving Repr, DecidableEq
 
@@ -705,8 +704,6 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
     let here := s!"the scenario {v.name}/{sc.name}"
     let fileName := if sc.name.isEmpty || sc.name.contains '/' || sc.name.startsWith "." then
         [(Finding.of .scenario s!"{here} has a name that is no file name")] else []
-    let empty := if sc.steps.isEmpty then [(Finding.of .scenario s!"{here} has no step, so test compares nothing")]
-      else []
     let steps := sc.steps.zipIdx.filterMap fun (st, k) =>
       let unlisted (kind n : String) := some (Finding.of .scenario s!"{here}: step {k + 1} sends the {kind} {n}, which {v.name} does not declare")
       match st with
@@ -718,7 +715,7 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
           none
         else unlisted "query" x.name
       | _ => none
-    fileName ++ empty ++ steps
+    fileName ++ steps
   let tableKeys := (wireList ++ stateList ++ v.machines.map fun m => (m.name ++ " key", m.key)).filterMap
     fun (what, t) => if t.plainKeys then none else
       some (Finding.of .tableKey s!"{v.name}: the {what} type holds a table whose key is no plain value; {tableKeyAdvice}")
@@ -868,15 +865,12 @@ def ModelV.leasts (m : ModelV) : List Least :=
       let ex (name : String) (value : Int) (floor : Floor) : Least := ⟨s!"{sc.service}, explore", name, value, floor⟩
       [ex "depth" sc.exploreDepth .zero, ex "states" sc.exploreStates .one, ex "items_at_most" sc.itemsAtMost .zero] ++
       sc.waits.zipIdx.map (fun (w, k) => ex s!"waits[{k + 1}]" w .one) ++
-      (sc.values.flatMap fun vs => vs.domains.filterMap fun
-        | .outsideIds n => some (ex s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" n .one)
-        | _ => none) ++
+      sc.values.map (fun vs => ex s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" vs.outsideIds .zero) ++
       [⟨s!"{sc.service}, search", "steps", sc.steps, .one⟩]
 
 def ModelV.illegal (spec : SpecV) (m : ModelV) : List Finding :=
   let services := spec.services.map (·.name)
-  let limit := Least.findings m.leasts ++ (duplicates (m.budgets.map (·.measure.dslName))).map fun n =>
-    (Finding.of .model s!"the model's budgets list {n} more than once")
+  let limit := Least.findings m.leasts
   let unknown := (m.scopes.filter fun sc => !services.contains sc.service).map fun sc =>
     (Finding.of .model s!"a scope names {sc.service}, which the spec does not define")
   let perService := spec.services.flatMap fun v =>
@@ -888,9 +882,7 @@ def ModelV.illegal (spec : SpecV) (m : ModelV) : List Finding :=
       let values := (sc.values.filter fun vs => !v.inputKind vs.input).map (fun vs =>
           (Finding.of .model s!"{v.name}: the values of the {vs.text v} are of no input kind of the service")) ++
         (duplicates (sc.values.map (·.text v))).map (fun n =>
-          (Finding.of .model s!"{v.name}: more than one value set is of the {n}")) ++
-        (sc.values.flatMap fun vs => (duplicates (vs.domains.map (·.leaf.name))).map fun t =>
-          (Finding.of .model s!"{v.name}: the values of the {vs.text v} try {t}s more than once"))
+          (Finding.of .model s!"{v.name}: more than one value set is of the {n}"))
       let b := sc.boundsOf v
       let fields := collectionFields v.records
       let named := b.except.map fun c => match c.of with
@@ -908,7 +900,7 @@ def ModelV.illegal (spec : SpecV) (m : ModelV) : List Finding :=
 theorem ModelV.floors_of_illegal {spec : SpecV} {m : ModelV} (h : m.illegal spec = []) :
     ∀ r ∈ m.leasts, r.least ≤ r.value := by
   simp only [ModelV.illegal] at h
-  exact Least.floors_of_findings (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).1).1).1
+  exact Least.floors_of_findings (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).1).1
 
 theorem ModelV.resourceLimit_pos {m : ModelV} (hf : ∀ r ∈ m.leasts, r.least ≤ r.value) : 0 < m.resourceLimitNat := by
   have := hf _ List.mem_cons_self

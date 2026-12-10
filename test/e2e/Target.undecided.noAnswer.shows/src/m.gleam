@@ -17,20 +17,29 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 20_000, tries: 100_000, budgets: [], scopes: [
-    tazuna.scope(
-      service: cubes(),
-      bounds: tazuna.bounds(at_most: 1, except: []),
-      explore: tazuna.explore(
-        depth: 0,
-        states: 1,
-        items_at_most: 1,
-        waits: [],
-        values: [],
-      ),
-      search: tazuna.search(steps: 5),
+  tazuna.model(
+    resource_limit: 20_000,
+    tries: 100_000,
+    budgets: tazuna.budgets(
+      questions: tazuna.no_limit(),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
     ),
-  ])
+    scopes: [
+      tazuna.scope(
+        service: cubes(),
+        bounds: tazuna.bounds(at_most: 1, except: []),
+        explore: tazuna.explore(
+          depth: 0,
+          states: 1,
+          items_at_most: 1,
+          waits: [],
+          values: [],
+        ),
+        search: tazuna.search(steps: 5),
+      ),
+    ],
+  )
 }
 
 /// Only a sum of two positive cubes that is a cube passes set's rules, and none is: the solver gives up on whether a

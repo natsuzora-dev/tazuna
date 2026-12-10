@@ -61,7 +61,11 @@ pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 0,
     tries: 0,
-    budgets: [tazuna.questions(at_most: -1)],
+    budgets: tazuna.budgets(
+      questions: tazuna.at_most(-1),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
+    ),
     scopes: [
       tazuna.scope(
         service: counter(),

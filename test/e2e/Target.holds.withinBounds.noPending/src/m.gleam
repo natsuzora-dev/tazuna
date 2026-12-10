@@ -41,42 +41,63 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 50_000_000, tries: 100_000, budgets: [], scopes: [
-    tazuna.scope(
-      service: counter(),
-      bounds: tazuna.bounds(at_most: 0, except: []),
-      explore: tazuna.explore(
-        depth: 0,
-        states: 1,
-        items_at_most: 1,
-        waits: [],
-        values: [],
-      ),
-      search: tazuna.search(steps: 5),
+  tazuna.model(
+    resource_limit: 50_000_000,
+    tries: 100_000,
+    budgets: tazuna.budgets(
+      questions: tazuna.no_limit(),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
     ),
-    tazuna.scope(
-      service: probe(),
-      bounds: tazuna.bounds(at_most: 1, except: []),
-      explore: tazuna.explore(
-        depth: 5,
-        states: 10_000,
-        items_at_most: 1,
-        waits: [],
-        values: [
-          tazuna.values(of: tazuna.command_input(open()), try: [
-            tazuna.ints([1]),
-          ]),
-          tazuna.values(of: tazuna.command_input(mark()), try: [
-            tazuna.ints([1]),
-          ]),
-          tazuna.values(of: tazuna.command_input(check()), try: [
-            tazuna.ints([1]),
-          ]),
-        ],
+    scopes: [
+      tazuna.scope(
+        service: counter(),
+        bounds: tazuna.bounds(at_most: 0, except: []),
+        explore: tazuna.explore(
+          depth: 0,
+          states: 1,
+          items_at_most: 1,
+          waits: [],
+          values: [],
+        ),
+        search: tazuna.search(steps: 5),
       ),
-      search: tazuna.search(steps: 5),
-    ),
-  ])
+      tazuna.scope(
+        service: probe(),
+        bounds: tazuna.bounds(at_most: 1, except: []),
+        explore: tazuna.explore(
+          depth: 5,
+          states: 10_000,
+          items_at_most: 1,
+          waits: [],
+          values: [
+            tazuna.values(
+              of: tazuna.command_input(open()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+            tazuna.values(
+              of: tazuna.command_input(mark()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+            tazuna.values(
+              of: tazuna.command_input(check()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+          ],
+        ),
+        search: tazuna.search(steps: 5),
+      ),
+    ],
+  )
 }
 
 fn counter() -> tazuna.Service(Records) {

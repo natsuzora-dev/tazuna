@@ -144,19 +144,22 @@ fn counter() -> tazuna.Service(Records) {
 }
 
 fn basic() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(name: "basic", steps: [
-    tazuna.step_command(command: add(), caller: User, input: 5),
-    tazuna.step_query(query: total(), caller: User, input: Nil),
-    tazuna.step_command(command: add(), caller: User, input: 0),
-    tazuna.step_command(command: add(), caller: User, input: 1),
-    tazuna.step_wait(for: duration.milliseconds(10)),
-    tazuna.step_timer(machine: watch(), key: 0),
-    tazuna.step_answer_command(
-      command: send(),
-      requester: tazuna.from_machine(machine: watch(), key: 0),
-      with: Ok(Nil),
-    ),
-  ])
+  tazuna.scenario(
+    name: "basic",
+    first: tazuna.step_command(command: add(), caller: User, input: 5),
+    others: [
+      tazuna.step_query(query: total(), caller: User, input: Nil),
+      tazuna.step_command(command: add(), caller: User, input: 0),
+      tazuna.step_command(command: add(), caller: User, input: 1),
+      tazuna.step_wait(for: duration.milliseconds(10)),
+      tazuna.step_timer(machine: watch(), key: 0),
+      tazuna.step_answer_command(
+        command: send(),
+        requester: tazuna.from_machine(machine: watch(), key: 0),
+        with: Ok(Nil),
+      ),
+    ],
+  )
 }
 
 pub fn spec() -> tazuna.Spec {

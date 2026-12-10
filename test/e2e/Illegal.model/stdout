@@ -1,3 +1,2 @@
-{"kind":"Illegal.model","message":"model model(): the model's budgets list states more than once"}
 {"kind":"Illegal.model","message":"model model(): counter has no scope; give it one in the model's scopes"}
 {"kind":"Illegal.model","message":"model model(): tally: the values of the command add are of no input kind of the service"}

@@ -65,24 +65,48 @@ pub fn scope() -> Scope {
       items_at_most: 2,
       waits: [],
       values: [
-        tazuna.values(of: tazuna.command_input(commands.set_price()), try: [
-          tazuna.strings(["MUG"]),
-        ]),
-        tazuna.values(of: tazuna.command_input(commands.place_order()), try: [
-          tazuna.strings(["MUG"]),
-        ]),
-        tazuna.values(of: tazuna.command_input(commands.cancel_order()), try: [
-          tazuna.outside_ids(1),
-        ]),
-        tazuna.values(of: tazuna.query_input(queries.order_status()), try: [
-          tazuna.outside_ids(1),
-        ]),
-        tazuna.values(of: tazuna.source_input(inventory.stock_events()), try: [
-          tazuna.outside_ids(1),
-        ]),
-        tazuna.values(of: tazuna.source_input(payments.payment_events()), try: [
-          tazuna.outside_ids(1),
-        ]),
+        tazuna.values(
+          of: tazuna.command_input(commands.set_price()),
+          ints: [],
+          strings: ["MUG"],
+          dates: [],
+          outside_ids: 0,
+        ),
+        tazuna.values(
+          of: tazuna.command_input(commands.place_order()),
+          ints: [],
+          strings: ["MUG"],
+          dates: [],
+          outside_ids: 0,
+        ),
+        tazuna.values(
+          of: tazuna.command_input(commands.cancel_order()),
+          ints: [],
+          strings: [],
+          dates: [],
+          outside_ids: 1,
+        ),
+        tazuna.values(
+          of: tazuna.query_input(queries.order_status()),
+          ints: [],
+          strings: [],
+          dates: [],
+          outside_ids: 1,
+        ),
+        tazuna.values(
+          of: tazuna.source_input(inventory.stock_events()),
+          ints: [],
+          strings: [],
+          dates: [],
+          outside_ids: 1,
+        ),
+        tazuna.values(
+          of: tazuna.source_input(payments.payment_events()),
+          ints: [],
+          strings: [],
+          dates: [],
+          outside_ids: 1,
+        ),
       ],
     ),
     search: tazuna.search(steps: 3),

@@ -29,39 +29,54 @@ pub fn spec() -> tazuna.Spec {
 }
 
 pub fn model() -> tazuna.Model {
-  tazuna.model(resource_limit: 1, tries: 100_000, budgets: [], scopes: [
-    tazuna.scope(
-      service: cubes(),
-      bounds: tazuna.bounds(at_most: 1, except: []),
-      explore: tazuna.explore(
-        depth: 0,
-        states: 1,
-        items_at_most: 1,
-        waits: [],
-        values: [],
-      ),
-      search: tazuna.search(steps: 5),
+  tazuna.model(
+    resource_limit: 1,
+    tries: 100_000,
+    budgets: tazuna.budgets(
+      questions: tazuna.no_limit(),
+      states: tazuna.no_limit(),
+      transitions: tazuna.no_limit(),
     ),
-    tazuna.scope(
-      service: tasks(),
-      bounds: tazuna.bounds(at_most: 1, except: [
-        tazuna.bound(
-          of: tazuna.table_field(fn(records: Tasks) { records.tasks }),
-          at_most: 2,
+    scopes: [
+      tazuna.scope(
+        service: cubes(),
+        bounds: tazuna.bounds(at_most: 1, except: []),
+        explore: tazuna.explore(
+          depth: 0,
+          states: 1,
+          items_at_most: 1,
+          waits: [],
+          values: [],
         ),
-      ]),
-      explore: tazuna.explore(
-        depth: 0,
-        states: 1,
-        items_at_most: 1,
-        waits: [],
-        values: [
-          tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
-        ],
+        search: tazuna.search(steps: 5),
       ),
-      search: tazuna.search(steps: 5),
-    ),
-  ])
+      tazuna.scope(
+        service: tasks(),
+        bounds: tazuna.bounds(at_most: 1, except: [
+          tazuna.bound(
+            of: tazuna.table_field(fn(records: Tasks) { records.tasks }),
+            at_most: 2,
+          ),
+        ]),
+        explore: tazuna.explore(
+          depth: 0,
+          states: 1,
+          items_at_most: 1,
+          waits: [],
+          values: [
+            tazuna.values(
+              of: tazuna.command_input(add()),
+              ints: [1],
+              strings: [],
+              dates: [],
+              outside_ids: 0,
+            ),
+          ],
+        ),
+        search: tazuna.search(steps: 5),
+      ),
+    ],
+  )
 }
 
 fn cubes() -> tazuna.Service(Records) {

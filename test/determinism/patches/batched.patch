@@ -1,16 +1,20 @@
 --- m.gleam
 +++ m.gleam
-@@ -81,6 +81,9 @@
-               tazuna.ints([1]),
-             ]),
-             tazuna.values(of: tazuna.command_input(check()), try: [
-+              tazuna.ints([1]),
-+            ]),
-+            tazuna.values(of: tazuna.command_input(check_again()), try: [
-               tazuna.ints([1]),
-             ]),
+@@ -92,6 +92,13 @@
+               dates: [],
+               outside_ids: 0,
+             ),
++            tazuna.values(
++              of: tazuna.command_input(check_again()),
++              ints: [1],
++              strings: [],
++              dates: [],
++              outside_ids: 0,
++            ),
            ],
-@@ -190,6 +193,7 @@
+         ),
+         search: tazuna.search(steps: 5),
+@@ -199,6 +206,7 @@
        tazuna.declare_command(open()),
        tazuna.declare_command(mark()),
        tazuna.declare_command(check()),
@@ -18,7 +22,7 @@
      ],
      subscriptions: [],
      machines: [],
-@@ -291,6 +295,51 @@
+@@ -300,6 +308,51 @@
    )
  }
  
