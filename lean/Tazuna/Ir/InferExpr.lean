@@ -1,4 +1,5 @@
 import Tazuna.Ir.Infer
+import Std.Data.String.ToNat
 
 /-! Inference of expressions, blocks and calls, each returning its typing (`Typing`) in every refinement of the
 substitution it ends with. -/
@@ -58,26 +59,19 @@ def holePos (pos : At) (before : List Surface.Arg) : At :=
   | some a => ⟨a.pos.line, a.pos.col + 1⟩
   | none => pos
 
-/-- An argument the elaborator checks against its parameter: typed at some type in every refinement of `s`. -/
-abbrev Arg (cx : Cx k) (sc : Scope) (s : St) :=
-  {x : TE k // Holds s.sub fun σ => ∃ u, Typed.HasTy cx.T (refTy cx) (scS σ sc) (x.map (Sg σ)) u}
+/-- An argument typed at the type `want` of the parameter it fills, in every refinement of `s`. -/
+abbrev Arg (cx : Cx k) (sc : Scope) (s : St) (want : ITy) :=
+  {x : TE k // Holds s.sub fun σ => Typing cx σ sc x want}
 
-def Arg.lift {cx : Cx k} {sc : Scope} {a b : St} (h : Ext a.sub b.sub) (x : Arg cx sc a) : Arg cx sc b :=
+def Arg.lift {cx : Cx k} {sc : Scope} {a b : St} {want : ITy} (h : Ext a.sub b.sub) (x : Arg cx sc a want) :
+    Arg cx sc b want :=
   ⟨x.1, x.2.mono h⟩
-
-def ExprRes.arg {cx : Cx k} {sc : Scope} {s : St} (r : ExprRes cx sc s) : Arg cx sc s :=
-  ⟨r.x, fun s' e => ⟨_, r.typed s' e⟩⟩
-
-theorem allTy_args {cx : Cx k} {sc : Scope} {s : St} : (as : List (Arg cx sc s)) →
-    Holds s.sub fun σ => Typed.AllTy cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) (as.map (·.1)))
-  | [] => fun _ _ => trivial
-  | a :: as => fun s' e => ⟨a.2 s' e, allTy_args as s' e⟩
 
 /-- One parameter of a call: what fills it, the type it wants, and the argument once a pass checked it. -/
 structure Pos (cx : Cx k) (sc : Scope) (parent : Parent) (P : Type) (s : St) where
   slot : Option (Slot parent P)
   want : ITy
-  arg : Option (Arg cx sc s)
+  arg : Option (Arg cx sc s want)
 
 def Pos.lift {cx : Cx k} {sc : Scope} {parent : Parent} {P : Type} {a b : St} (h : Ext a.sub b.sub)
     (p : Pos cx sc parent P a) : Pos cx sc parent P b :=
@@ -91,15 +85,11 @@ structure Head (cx : Cx k) (sc : Scope) (s : St) where
   r : ITy
   len : labels.length = ps.length
   build : List (TE k) → TE k
-  typed : Holds s.sub fun σ => ∀ as : List (TE k), as.length = ps.length →
-    Typed.AllTy cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) as) → Typing cx σ sc (build as) r
+  typed : Holds s.sub fun σ => ∀ as : List (TE k),
+    Typed.HasTys cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) as) (ps.map (Sg σ)) → Typing cx σ sc (build as) r
 
 def Head.lift {cx : Cx k} {sc : Scope} {a b : St} (h : Ext a.sub b.sub) (x : Head cx sc a) : Head cx sc b :=
   { x with typed := x.typed.mono h }
-
-theorem length_maps {γ τ σ : Type} (f : τ → σ) : (es : List (Typed.Expr γ τ)) → (Typed.Expr.maps f es).length = es.length
-  | [] => rfl
-  | _ :: es => by simp [Typed.Expr.maps, length_maps f es]
 
 /-- What a call's callee is applied as, given how many arguments fill it. -/
 def callHead (cx : Cx k) (sc : Scope) (pos : At) (s : St) (c : Callee cx sc s) (nargs : Nat) (refused : Bool) :
@@ -110,8 +100,8 @@ def callHead (cx : Cx k) (sc : Scope) (pos : At) (s : St) (c : Callee cx sc s) (
     let ⟨s1, e1, r⟩ ← variantType cx cpos type variant s
     pure ⟨s1, e1, ⟨s!"constructor {variant}", r.fields.map (·.1), r.fields.map (·.2), r.ty, by simp,
       fun as => .mk pos (.ctor type variant r.ty as),
-      fun s' _ as hl hall => ⟨rfl, ⟨r.targs.map (Sg s'.pairs), r.fields.map fun f => Sg s'.pairs f.2,
-        r.variantOf s'.pairs, by simpa [length_maps] using hl⟩, hall⟩⟩⟩
+      fun s' _ as hall => ⟨rfl, r.targs.map (Sg s'.pairs), r.fields.map fun f => Sg s'.pairs f.2,
+        r.variantOf s'.pairs, by simpa [List.map_map, Function.comp_def] using hall⟩⟩⟩
   | .fn r what labels arity =>
     match hp : r.t.apply s.sub.pairs with
     | .app .fn (rt :: ps) =>
@@ -128,24 +118,24 @@ def callHead (cx : Cx k) (sc : Scope) (pos : At) (s : St) (c : Callee cx sc s) (
             show ls.length = ps.length
             omega),
         fun as => .mk pos (.call r.x as),
-        fun s' e as hl hall => ⟨⟨ps.map (Sg s'.pairs), by
+        fun s' e as hall => ⟨ps.map (Sg s'.pairs), by
           have h1 := r.typed s' e
           have h2 := holds_prune s.sub r.t s' e
           rw [hp] at h2
           simp only [Typing] at h1
           rw [← h2, show ITy.app .fn (rt :: ps) = fnT ps rt from rfl, Sg_fnT] at h1
-          exact h1, by simpa [length_maps] using hl⟩, hall⟩⟩⟩
+          exact h1, hall⟩⟩⟩
     | _ => do
       let f := freshMany nargs s
       let g := fresh f.st
       let ⟨s3, e3, ⟨h⟩⟩ ← unifyAt pos (fnT f.val.1 g.val) r.t g.st
       pure ⟨s3, f.ext.trans (g.ext.trans e3), ⟨what, f.val.1.map fun _ => none, f.val.1, g.val,
         by simp, fun as => .mk pos (.call r.x as),
-        fun s' e as hl hall => ⟨⟨f.val.1.map (Sg s'.pairs), by
+        fun s' e as hall => ⟨f.val.1.map (Sg s'.pairs), by
           have h1 := r.typed s' (f.ext.trans (g.ext.trans (e3.trans e)))
           simp only [Typing] at h1
           rw [← h s' e, Sg_fnT] at h1
-          exact h1, by simpa [length_maps] using hl⟩, hall⟩⟩⟩
+          exact h1, hall⟩⟩⟩
 
 theorem lookup_mid {β : Type} {n : String} {v : β} : (A : List (String × β)) → (B : List (String × β)) →
     n ∉ A.map Prod.fst → (A ++ (n, v) :: B).lookup n = some v
@@ -155,17 +145,6 @@ theorem lookup_mid {β : Type} {n : String} {v : β} : (A : List (String × β))
       simp only [List.map_cons, List.mem_cons, not_or] at h; simpa using h.1
     simp only [List.cons_append, List.lookup, hm]
     exact lookup_mid A B (by simp at h; simpa using h.2)
-
-theorem lookup_isSome {β : Type} {n : String} : {l : List (String × β)} → n ∈ l.map Prod.fst → (l.lookup n).isSome
-  | (m, _) :: l, h => by
-    simp only [List.lookup]
-    split
-    · rfl
-    · rename_i hm
-      simp only [List.map_cons, List.mem_cons] at h
-      rcases h with rfl | h
-      · simp at hm
-      · exact lookup_isSome h
 
 /-- A lambda's parameters: each at its annotation, else at the type the hint gives it, else fresh. -/
 def lamParams (cx : Cx k) (pos : At) (s : St) : List (Surface.Param × Option ITy) → IM s fun _ => List (String × ITy)
@@ -334,31 +313,49 @@ def inferAlts (cx : Cx k) (pos : At) (subjects : List ITy) (s : St) :
       pure ⟨s2, e1.trans e2, ⟨r.ps :: rs.alts, r.bs, fun s' e => ⟨r.typed s' (e2.trans e), hrest s' e⟩⟩⟩
     else fail pos "a clause alternative has a pattern per subject"
 
-theorem allTy_vars {cx : Cx k} {σ : List (Nat × ITy)} {scope : Sc} (pos : At) :
-    (l : List (String × Nat)) → (∀ p ∈ l, p.1 ∈ scope.map Prod.fst) →
-    Typed.AllTy cx.T (refTy cx) scope (Typed.Expr.maps (Sg σ)
-      (l.map fun p => (.mk ⟨pos.line, pos.col + p.2⟩ (.var p.1) : TE k)))
-  | [], _ => trivial
-  | (n, j) :: l, h => by
-    simp only [List.map_cons, Typed.Expr.maps]
-    exact ⟨⟨_, (Option.some_get (lookup_isSome (h (n, j) List.mem_cons_self))).symm⟩,
-      allTy_vars pos l fun p hp => h p (List.mem_cons_of_mem _ hp)⟩
+/-- Variables of distinct names, read where they are bound after `pre`, which binds none of them, have the types they
+are bound at. -/
+theorem hasTys_vars {cx : Cx k} {σ : List (Nat × ITy)} (pos : At) (sc : Sc) : (pre : Sc) → (names : List String) →
+    (tys : List SurfaceTy) → (j : Nat) → names.Nodup → names.length = tys.length →
+    (∀ n ∈ names, n ∉ pre.map Prod.fst) →
+    Typed.HasTys cx.T (refTy cx) (pre ++ names.zip tys ++ sc) (Typed.Expr.maps (Sg σ)
+      ((names.zipIdx j).map fun p => (.mk ⟨pos.line, pos.col + p.2⟩ (.var p.1) : TE k))) tys
+  | _, [], [], _, _, _, _ => trivial
+  | pre, n :: names, t :: tys, j, hn, hl, hpre => by
+    simp only [List.zipIdx_cons, List.map_cons, Typed.Expr.maps]
+    refine ⟨?_, ?_⟩
+    · show (pre ++ (n :: names).zip (t :: tys) ++ sc).lookup n = some t
+      rw [List.zip_cons_cons, List.append_assoc, List.cons_append]
+      exact lookup_mid pre _ (hpre n List.mem_cons_self)
+    · have := hasTys_vars (cx := cx) (σ := σ) pos sc (pre ++ [(n, t)]) names tys (j + 1) (List.nodup_cons.1 hn).2
+        (by simpa using hl) (fun m hm => by
+          simp only [List.map_append, List.map_cons, List.map_nil, List.mem_append, List.mem_singleton, not_or]
+          exact ⟨hpre m (List.mem_cons_of_mem _ hm), fun h => (List.nodup_cons.1 hn).1 (h ▸ hm)⟩)
+      simpa [List.zip_cons_cons] using this
+  | _, [], _ :: _, _, _, hl, _ | _, _ :: _, [], _, _, hl, _ => by simp at hl
 
-theorem optsTy_of {cx : Cx k} {σ : List (Nat × ITy)} {sc : Sc} : {fs : List (Option (TE k))} →
-    (∀ x, some x ∈ fs → ∃ u, Typed.HasTy cx.T (refTy cx) sc (x.map (Sg σ)) u) →
-    Typed.OptsTy cx.T (refTy cx) sc (Typed.Expr.mapOpts (Sg σ) fs)
-  | [], _ => trivial
-  | none :: fs, h => optsTy_of (fs := fs) fun x hx => h x (List.mem_cons_of_mem _ hx)
-  | some y :: fs, h => ⟨h y List.mem_cons_self, optsTy_of (fs := fs) fun x hx => h x (List.mem_cons_of_mem _ hx)⟩
+/-- Fields set or kept, each set one at its field's type. -/
+theorem optsTy_ofFn {cx : Cx k} {σ : List (Nat × ITy)} {sc : Sc} : {n : Nat} → (F : Fin n → Option (TE k)) →
+    (G : Fin n → SurfaceTy) → (∀ i x, F i = some x → Typed.HasTy cx.T (refTy cx) sc (x.map (Sg σ)) (G i)) →
+    Typed.OptsTy cx.T (refTy cx) sc (Typed.Expr.mapOpts (Sg σ) (List.ofFn F)) (List.ofFn G)
+  | 0, _, _, _ => by simp [Typed.Expr.mapOpts, Typed.OptsTy]
+  | _ + 1, F, G, h => by
+    rw [List.ofFn_succ, List.ofFn_succ]
+    have ih := optsTy_ofFn (cx := cx) (σ := σ) (sc := sc) (fun i => F i.succ) (fun i => G i.succ)
+      fun i x hx => h i.succ x hx
+    cases hF : F 0 with
+    | none => simpa [Typed.Expr.mapOpts, Typed.OptsTy] using ih
+    | some x => exact ⟨h 0 x hF, ih⟩
 
-/-- The arguments every pass checked; a parameter no slot fills fails. -/
+/-- The arguments every pass checked, each typed at its parameter's type; a parameter no slot fills fails. -/
 def collectArgs {cx : Cx k} {sc : Scope} {parent : Parent} {P : Type} {s : St} (pos : At) :
-    (items : List (Pos cx sc parent P s)) → Except Failure {args : List (Arg cx sc s) // args.length = items.length}
-  | [] => pure ⟨[], rfl⟩
+    (items : List (Pos cx sc parent P s)) → Except Failure {args : List (TE k) // Holds s.sub fun σ =>
+      Typed.HasTys cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) args) (items.map fun it => Sg σ it.want)}
+  | [] => pure ⟨[], fun _ _ => trivial⟩
   | it :: items => match it.arg with
     | some a => do
       let ⟨as, h⟩ ← collectArgs pos items
-      pure ⟨a :: as, by simp [h]⟩
+      pure ⟨a.1 :: as, fun s' e => ⟨a.2 s' e, h s' e⟩⟩
     | none => fail pos "an argument is missing"
 
 theorem typing_at {cx : Cx k} {σ : List (Nat × ITy)} {sc : Scope} {x : TE k} {a : ITy} {u : SurfaceTy}
@@ -371,11 +368,6 @@ theorem map_pairs_snd (f : ITy → SurfaceTy) : (l : List (String × ITy)) →
   | [] => rfl
   | (_, _) :: l => by simp [map_pairs_snd f l]
 
-theorem map_pairs_fst (f : ITy → SurfaceTy) : (l : List (String × ITy)) →
-    (l.map fun (n, t) => (n, f t)).map Prod.fst = l.map Prod.fst
-  | [] => rfl
-  | (_, _) :: l => by simp [map_pairs_fst f l]
-
 theorem fst_zipIdx {α : Type} : (l : List α) → (n : Nat) → (l.zipIdx n).map Prod.fst = l
   | [], _ => rfl
   | a :: l, n => by simp [List.zipIdx_cons, fst_zipIdx l (n + 1)]
@@ -383,6 +375,14 @@ theorem fst_zipIdx {α : Type} : (l : List α) → (n : Nat) → (l.zipIdx n).ma
 theorem typing_of_eq {cx : Cx k} {σ : List (Nat × ITy)} {sc : Scope} {x : TE k} {a b : ITy}
     (h : Typing cx σ sc x a) (e : Sg σ a = Sg σ b) : Typing cx σ sc x b := by
   simp only [Typing] at h ⊢; rw [← e]; exact h
+
+/-- A field a record update sets: its label, the first field of that label, and the value at that field's type. -/
+abbrev Given (cx : Cx k) (sc : Scope) (fieldTys : List (Option String × ITy)) (s : St) :=
+  String × (j : Fin fieldTys.length) × Arg cx sc s (fieldTys.get j).2
+
+def Given.lift {cx : Cx k} {sc : Scope} {fieldTys : List (Option String × ITy)} {a b : St} (h : Ext a.sub b.sub)
+    (x : Given cx sc fieldTys a) : Given cx sc fieldTys b :=
+  ⟨x.1, x.2.1, x.2.2.lift h⟩
 
 mutual
 def inferExpr (cx : Cx k) (sc : Scope) (hint : Option ITy) (s : St) : Surface.Expr → IM s (ExprRes cx sc)
@@ -403,27 +403,32 @@ def inferExpr (cx : Cx k) (sc : Scope) (hint : Option ITy) (s : St) : Surface.Ex
       let ⟨s1, e1, r⟩ ← variantType cx pos type variant s
       if hf : r.fields = [] then
         pure ⟨s1, e1, ⟨.mk pos (.ctor type variant r.ty []), r.ty, fun s' _ =>
-          ⟨rfl, ⟨_, _, r.variantOf s'.pairs, by simp [hf, Typed.Expr.maps]⟩, trivial⟩⟩⟩
+          ⟨rfl, _, _, r.variantOf s'.pairs, by simp [hf, Typed.Expr.maps, Typed.HasTys]⟩⟩⟩
       else
       let names := r.fields.mapIdx fun k _ => s!"${k}"
       let args : List (TE k) := names.zipIdx.map fun p => .mk ⟨pos.line, pos.col + p.2⟩ (.var p.1)
       have hlen : names.length = r.fields.length := by simp [names]
       have hsnd : (names.zip (r.fields.map (·.2))).map (·.2) = r.fields.map (·.2) := List.map_snd_zip (by simp [hlen])
       have hfst : (names.zip (r.fields.map (·.2))).map (·.1) = names := List.map_fst_zip (by simp [hlen])
+      have hnodup : names.Nodup := by
+        refine List.pairwise_iff_getElem.2 fun i j _ _ hij h => ?_
+        simp only [names, List.getElem_mapIdx] at h
+        have := Nat.repr_injective (show toString i = toString j by simpa using h)
+        omega
       pure ⟨s1, e1, ⟨.mk pos (.lam (names.zip (r.fields.map (·.2))) (.mk pos (.ctor type variant r.ty args))),
         fnT (r.fields.map (·.2)) r.ty, fun s' _ => ⟨Sg s'.pairs r.ty, by
           rw [Sg_fnT]
           congr 1
           have := congrArg (List.map (Sg s'.pairs)) hsnd
           rw [map_pairs_snd, ← this, List.map_map]; rfl, rfl,
-          ⟨r.targs.map (Sg s'.pairs), r.fields.map fun f => Sg s'.pairs f.2, r.variantOf s'.pairs,
-            by simp [args, length_maps, hlen]⟩,
-          allTy_vars pos _ fun p hp => by
-            have hm := List.fst_mem_of_mem_zipIdx hp
-            rw [List.map_append]
-            apply List.mem_append_left
-            rw [map_pairs_fst, hfst]
-            exact hm⟩⟩⟩
+          r.targs.map (Sg s'.pairs), r.fields.map fun f => Sg s'.pairs f.2, r.variantOf s'.pairs, by
+            have := hasTys_vars (cx := cx) (σ := s'.pairs) pos (scS s'.pairs sc) [] names
+              (r.fields.map fun f => Sg s'.pairs f.2) 0 hnodup (by simp [hlen]) (fun _ _ h => by cases h)
+            have hps : (names.zip (r.fields.map (·.2))).map (fun (n, t) => (n, Sg s'.pairs t)) =
+                names.zip (r.fields.map fun f => Sg s'.pairs f.2) := by
+              rw [List.zip_map_right, List.zip_map_right, List.map_map]; rfl
+            rw [List.nil_append, ← hps] at this
+            exact this⟩⟩⟩
     | .ctor type variant (a :: as) =>
       inferApply cx sc pos (.inl (.ctor type variant (a :: as))) s (.ctor type variant pos)
         (argSlots (a :: as) (by simp; omega)) none false
@@ -473,17 +478,23 @@ def inferExpr (cx : Cx k) (sc : Scope) (hint : Option ITy) (s : St) : Surface.Ex
         let ⟨s3, e3, ⟨hu⟩⟩ ← unifyAt record.pos r.ty rr.t s2
         let ⟨s4, e4, given⟩ ← inferUpdate cx sc pos variant r.fields s3 fields
         if let some l := Elab.nodup (given.map (·.1)) then fail pos s!"record update sets {l} twice"
-        let fs := r.fields.map fun (l, _) => l.bind fun l => (given.lookup l).map (·.1)
-        have hopts : Holds s4.sub fun σ => Typed.OptsTy cx.T (refTy cx) (scS σ sc) (Typed.Expr.mapOpts (Sg σ) fs) :=
-          fun s' e => optsTy_of fun x hx => by
-            obtain ⟨⟨l, _⟩, -, hl⟩ := List.mem_map.1 hx
-            obtain ⟨l', -, hl'⟩ := Option.bind_eq_some_iff.1 hl
-            obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.1 hl'
-            exact a.2 s' e
+        let fs := List.ofFn fun i : Fin r.fields.length => (given.find? (·.2.1 == i)).map (·.2.2.1)
+        have hopts : Holds s4.sub fun σ => Typed.OptsTy cx.T (refTy cx) (scS σ sc) (Typed.Expr.mapOpts (Sg σ) fs)
+            (r.fields.map fun f => Sg σ f.2) := fun s' e => by
+          have hof : r.fields.map (fun f => Sg s'.pairs f.2) = List.ofFn fun i : Fin r.fields.length =>
+              Sg s'.pairs (r.fields.get i).2 := by
+            exact List.ext_getElem (by simp) fun i _ _ => by simp
+          show Typed.OptsTy cx.T (refTy cx) (scS s'.pairs sc) (Typed.Expr.mapOpts (Sg s'.pairs) fs)
+            (r.fields.map fun f => Sg s'.pairs f.2)
+          rw [hof]
+          refine optsTy_ofFn _ _ fun i x hx => ?_
+          obtain ⟨⟨l, j, a, ha⟩, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
+          have hi : j = i := by simpa using List.find?_some hy
+          subst hi
+          simpa using ha s' e
         pure ⟨s4, e1.trans (e2.trans (e3.trans e4)), ⟨.mk pos (.update type variant rr.x fs), r.ty, fun s' e =>
-            ⟨⟨r.targs.map (Sg s'.pairs), r.fields.map fun f => Sg s'.pairs f.2, r.recordOf hone s'.pairs,
-              by simp [fs, Typed.Expr.length_mapOpts]⟩,
-              typing_of_eq (rr.typed s' (e3.trans (e4.trans e))) (hu s' (e4.trans e)).symm, hopts s' e⟩⟩⟩
+            ⟨⟨r.targs.map (Sg s'.pairs), r.fields.map fun f => Sg s'.pairs f.2, r.recordOf hone s'.pairs, hopts s' e⟩,
+              typing_of_eq (rr.typed s' (e3.trans (e4.trans e))) (hu s' (e4.trans e)).symm⟩⟩⟩
       else fail pos s!"record update on {type}, which has several variants"
     | .call f args => do
       let ⟨s1, e1, c⟩ ← inferCallee cx sc s f
@@ -508,8 +519,8 @@ def inferExpr (cx : Cx k) (sc : Scope) (hint : Option ITy) (s : St) : Surface.Ex
         let g := fresh s2
         let ⟨s3, e3, ⟨hu⟩⟩ ← unifyAt pos (fnT [lx.t] g.val) x.t g.st
         pure ⟨s3, g.ext.trans e3, ⟨.mk pos (.call x.x [lx.x]), g.val, fun s' e =>
-          ⟨⟨[Sg s'.pairs lx.t], typing_at (x.typed s' (g.ext.trans (e3.trans e))) (by rw [← hu s' e, Sg_fnT]; rfl),
-            rfl⟩, ⟨⟨_, lx.typed s' (e12.trans (g.ext.trans (e3.trans e)))⟩, trivial⟩⟩⟩⟩
+          ⟨[Sg s'.pairs lx.t], typing_at (x.typed s' (g.ext.trans (e3.trans e))) (by rw [← hu s' e, Sg_fnT]; rfl),
+            lx.typed s' (e12.trans (g.ext.trans (e3.trans e))), trivial⟩⟩⟩
       match right with
       | .mk rpos (.call f args) => do
         let ⟨s2, e2, c⟩ ← inferCallee cx sc s1 f
@@ -624,31 +635,37 @@ def inferApply (cx : Cx k) (sc : Scope) (pos : At) (parent : Parent) (s : St) (c
   let (callbacks, written) := slots.partition fun sl => sl.value.pass == .callback
   let ⟨placed, hpl⟩ ← Elab.place pos hd.what hd.labels first written (callbacks.map (·.value)) false
   let items : List (Pos cx sc parent (ExprRes cx sc s) s1) := (placed.zip hd.ps).map fun (sl, want) => ⟨sl, want, none⟩
-  have hitems : items.length = hd.ps.length := by simp [items, hpl, hd.len]
+  have hitems : items.map (·.want) = hd.ps := by
+    simp only [items, List.map_map]
+    exact List.map_snd_zip (by rw [hpl, hd.len]; exact Nat.le_refl _)
   let ⟨s2, e2, ⟨i2, h2⟩⟩ ← checkPass cx sc pos parent s .plain s1 e1 items
   let ⟨s3, e3, ⟨i3, h3⟩⟩ ← checkPass cx sc pos parent s .lambda s2 (e1.trans e2) i2
   let ⟨s4, e4, ⟨i4, h4⟩⟩ ← checkPass cx sc pos parent s .callback s3 (e1.trans (e2.trans e3)) i3
   let ⟨args, hargs⟩ ← collectArgs pos i4
-  have hlen : (args.map (·.1)).length = hd.ps.length := by simp [hargs, h4, h3, h2, hitems]
-  pure ⟨s4, e1.trans (e2.trans (e3.trans e4)), ⟨hd.build (args.map (·.1)), hd.r,
-    fun s' e => hd.typed s' (e2.trans (e3.trans (e4.trans e))) _ hlen (allTy_args args s' e)⟩⟩
+  have hwant : ∀ σ, i4.map (fun it => Sg σ it.want) = hd.ps.map (Sg σ) := fun σ => by
+    rw [← hitems, ← h2, ← h3, ← h4, List.map_map]; rfl
+  pure ⟨s4, e1.trans (e2.trans (e3.trans e4)), ⟨hd.build args, hd.r,
+    fun s' e => hd.typed s' (e2.trans (e3.trans (e4.trans e))) _ (hwant s'.pairs ▸ hargs s' e)⟩⟩
 termination_by (sizeOf parent, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.right; apply Prod.Lex.left; omega)
 
 /-- One of the three passes over a call's parameters: each slot of this pass checked against its parameter's type. -/
 def checkPass (cx : Cx k) (sc : Scope) (pos : At) (parent : Parent) (s0 : St) (pass : Pass) (s : St)
     (e0 : Ext s0.sub s.sub) : (items : List (Pos cx sc parent (ExprRes cx sc s0) s)) →
-    IM s fun s' => {ys : List (Pos cx sc parent (ExprRes cx sc s0) s') // ys.length = items.length}
+    IM s fun s' => {ys : List (Pos cx sc parent (ExprRes cx sc s0) s') // ys.map (·.want) = items.map (·.want)}
   | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], rfl⟩⟩
   | it :: items => do
-    let ⟨s1, e1, new⟩ ← (match it.slot with
+    let ⟨s1, e1, ⟨new, hnew⟩⟩ ← (match it.slot with
       | some sl => if sl.pass == pass then do
           let ⟨s1, e1, a⟩ ← checkSlot cx sc pos parent s0 s e0 sl it.want
-          pure ⟨s1, e1, (⟨it.slot, it.want, some a⟩ : Pos cx sc parent (ExprRes cx sc s0) s1)⟩
-        else pure ⟨s, Unify.Ext.refl _, it⟩
-      | none => fail pos "an argument is missing" : IM s (Pos cx sc parent (ExprRes cx sc s0)))
+          pure ⟨s1, e1, ⟨⟨it.slot, it.want, some a⟩, rfl⟩⟩
+        else pure ⟨s, Unify.Ext.refl _, ⟨it, rfl⟩⟩
+      | none => fail pos "an argument is missing" :
+        IM s fun s' => {p : Pos cx sc parent (ExprRes cx sc s0) s' // p.want = it.want})
     let ⟨s2, e2, ⟨ys, hys⟩⟩ ← checkPass cx sc pos parent s0 pass s1 (e0.trans e1) (items.map (Pos.lift e1))
-    pure ⟨s2, e1.trans e2, ⟨new.lift e2 :: ys, by simp [hys]⟩⟩
+    pure ⟨s2, e1.trans e2, ⟨new.lift e2 :: ys, by
+      simp only [List.map_cons, List.map_map] at hys ⊢
+      rw [hys, ← hnew]; rfl⟩⟩
 termination_by items => (sizeOf parent, 2, items.length)
 decreasing_by
   all_goals first
@@ -656,27 +673,27 @@ decreasing_by
     | (apply Prod.Lex.right; apply Prod.Lex.right; simp)
 
 def checkSlot (cx : Cx k) (sc : Scope) (pos : At) (parent : Parent) (s0 : St) (s : St) (e0 : Ext s0.sub s.sub) :
-    Slot parent (ExprRes cx sc s0) → ITy → IM s (Arg cx sc)
+    Slot parent (ExprRes cx sc s0) → (want : ITy) → IM s fun s' => Arg cx sc s' want
   | .written e _, want => do
     let ⟨s1, e1, r⟩ ← inferExpr cx sc (some want) s e
-    let ⟨s2, e2, _⟩ ← unifyAt e.pos want r.t s1
-    pure ⟨s2, e1.trans e2, (r.lift e2).arg⟩
+    let ⟨s2, e2, ⟨hu⟩⟩ ← unifyAt e.pos want r.t s1
+    pure ⟨s2, e1.trans e2, ⟨r.x, fun s' e => typing_of_eq (r.typed s' (e2.trans e)) (hu s' e).symm⟩⟩
   | .shorthand p l, want => do
     let ⟨t, ht⟩ ← lookupScope sc p l
-    let ⟨s1, e1, _⟩ ← unifyAt p want t s
-    pure ⟨s1, e1, ⟨.mk p (.var l), fun s' _ => ⟨Sg s'.pairs t, by
-      show (scS s'.pairs sc).lookup l = some (Sg s'.pairs t)
-      rw [lookup_scS, ht]; rfl⟩⟩⟩
+    let ⟨s1, e1, ⟨hu⟩⟩ ← unifyAt p want t s
+    pure ⟨s1, e1, ⟨.mk p (.var l), fun s' e => by
+      show (scS s'.pairs sc).lookup l = some (Sg s'.pairs want)
+      rw [lookup_scS, ht, hu s' e]; rfl⟩⟩
   | .piped x, want => do
-    let ⟨s1, e1, _⟩ ← unifyAt pos want x.t s
-    pure ⟨s1, e1, (x.lift (e0.trans e1)).arg⟩
+    let ⟨s1, e1, ⟨hu⟩⟩ ← unifyAt pos want x.t s
+    pure ⟨s1, e1, ⟨x.x, fun s' e => typing_of_eq (x.typed s' (e0.trans (e1.trans e))) (hu s' e).symm⟩⟩
   | .callback p pats rest _, want => useCallback cx sc p pats rest want s
 termination_by _ => (sizeOf parent, 1, 0)
 decreasing_by all_goals (apply Prod.Lex.left; assumption)
 
 /-- `use p <- f(..)` and the statements after it: the callback, a lambda whose body is those statements. -/
 def useCallback (cx : Cx k) (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option SurfaceTy))
-    (rest : List Surface.Stmt) (want : ITy) (s : St) : IM s (Arg cx sc) := do
+    (rest : List Surface.Stmt) (want : ITy) (s : St) : IM s fun s' => Arg cx sc s' want := do
   let ⟨s1, e1, ⟨ps, r, ⟨hw⟩⟩⟩ ← (match hp : want.apply s.sub.pairs with
     | .app .fn (r :: ps) => pure ⟨s, Unify.Ext.refl _, ⟨ps, r, ⟨fun s' e => by
         have h2 := holds_prune s.sub want s' e
@@ -699,7 +716,7 @@ def useCallback (cx : Cx k) (sc : Scope) (pos : At) (pats : List (Surface.Pat ×
         rw [List.map_map]; rfl
       rw [h1, fst_zipIdx, List.map_snd_zip (by omega)]
     pure ⟨s4, e1.trans (e2.trans (e3.trans e4)), ⟨.mk pos (.lam u.params (.mk pos (.block (u.lets ++ rb.ss)))),
-      fun s' e => ⟨Sg s'.pairs want, Sg s'.pairs r, by
+      fun s' e => ⟨Sg s'.pairs r, by
         rw [hw s' (e2.trans (e3.trans (e4.trans e))), Sg_fnT, ← htypes]; simp [List.map_map, Function.comp_def],
         by
           have hb := rb.typed s' (e4.trans e)
@@ -768,26 +785,26 @@ termination_by stmts => (sizeOf stmts + 2, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
 def inferUpdate (cx : Cx k) (sc : Scope) (pos : At) (variant : String) (fieldTys : List (Option String × ITy))
-    (s : St) : List Surface.Arg → IM s fun s' => List (String × Arg cx sc s')
+    (s : St) : List Surface.Arg → IM s fun s' => List (Given cx sc fieldTys s')
   | [] => pure ⟨s, Unify.Ext.refl _, []⟩
   | a :: as => do
-    let ⟨s1, e1, (l, x)⟩ ← (match a with
+    let ⟨s1, e1, x⟩ ← (match a with
       | .value (some l) v => do
-        let some (_, want) := fieldTys.find? (·.1 == some l) | fail pos s!"{variant} has no field labelled {l}"
-        let ⟨s1, e1, r⟩ ← inferExpr cx sc (some want) s v
-        let ⟨s2, e2, _⟩ ← unifyAt v.pos want r.t s1
-        pure ⟨s2, e1.trans e2, (l, (r.lift e2).arg)⟩
+        let some j := fieldTys.findFinIdx? (·.1 == some l) | fail pos s!"{variant} has no field labelled {l}"
+        let ⟨s1, e1, r⟩ ← inferExpr cx sc (some (fieldTys.get j).2) s v
+        let ⟨s2, e2, ⟨hu⟩⟩ ← unifyAt v.pos (fieldTys.get j).2 r.t s1
+        pure ⟨s2, e1.trans e2, ⟨l, j, r.x, fun s' e => typing_of_eq (r.typed s' (e2.trans e)) (hu s' e).symm⟩⟩
       | .shorthand p l => do
-        let some (_, want) := fieldTys.find? (·.1 == some l) | fail pos s!"{variant} has no field labelled {l}"
+        let some j := fieldTys.findFinIdx? (·.1 == some l) | fail pos s!"{variant} has no field labelled {l}"
         let ⟨t, ht⟩ ← lookupScope sc p l
-        let ⟨s1, e1, _⟩ ← unifyAt p want t s
-        pure ⟨s1, e1, (l, ⟨.mk p (.var l), fun s' _ => ⟨Sg s'.pairs t, by
-          show (scS s'.pairs sc).lookup l = some (Sg s'.pairs t)
-          rw [lookup_scS, ht]; rfl⟩⟩)⟩
+        let ⟨s1, e1, ⟨hu⟩⟩ ← unifyAt p (fieldTys.get j).2 t s
+        pure ⟨s1, e1, ⟨l, j, .mk p (.var l), fun s' e => by
+          show (scS s'.pairs sc).lookup l = some (Sg s'.pairs (fieldTys.get j).2)
+          rw [lookup_scS, ht, hu s' e]; rfl⟩⟩
       | .value none v => fail v.pos "a record update field needs a label" :
-      IM s fun s' => String × Arg cx sc s')
+      IM s fun s' => Given cx sc fieldTys s')
     let ⟨s2, e2, rest⟩ ← inferUpdate cx sc pos variant fieldTys s1 as
-    pure ⟨s2, e1.trans e2, (l, x.lift e2) :: rest⟩
+    pure ⟨s2, e1.trans e2, x.lift e2 :: rest⟩
 termination_by as => (sizeOf as, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 

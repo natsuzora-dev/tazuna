@@ -171,12 +171,6 @@ def Clause.globalss {γ τ : Type} : List (Clause γ τ) → List (γ × At × L
   | .mk _ (some g) b :: cs => Expr.globals g ++ Expr.globals b ++ Clause.globalss cs
 end
 
-theorem Expr.length_mapOpts {γ τ σ : Type} (f : τ → σ) :
-    (es : List (Option (Expr γ τ))) → (Expr.mapOpts f es).length = es.length
-  | [] => rfl
-  | none :: es => by simp [Expr.mapOpts, Expr.length_mapOpts f es]
-  | some _ :: es => by simp [Expr.mapOpts, Expr.length_mapOpts f es]
-
 section
 variable {γ δ ε τ : Type} (f : γ → δ) (h : δ → ε)
 

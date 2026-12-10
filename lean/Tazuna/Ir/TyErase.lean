@@ -166,6 +166,24 @@ theorem headFree_inst {args : List Ty} (ha : ∀ a ∈ args, keptFree a = true) 
   | .int | .str | .bool | .point _ | .span | .id | .param _ | .list _ | .bag _ | .table _ _ | .tuple _ | .adt .. | .dsl _ _ =>
     exact headFree_of_keptFree (keptFree_inst ha _ h)
 
+/-- The kind and function of a kept function. -/
+def kept? : Ty → Option (Dsl × Ty)
+  | .dsl k [u] => if k.kept then some (k, u) else none
+  | _ => none
+
+theorem eq_of_kept? {t u : Ty} {k : Dsl} (h : t.kept? = some (k, u)) : t = .dsl k [u] ∧ k.kept = true := by
+  match t with
+  | .dsl k' [u'] =>
+    simp only [kept?] at h
+    split at h
+    · rename_i hk; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact ⟨rfl, hk⟩
+    · cases h
+  | .int | .str | .bool | .point _ | .span | .id | .param _ | .list _ | .bag _ | .table _ _ | .tuple _ | .adt .. | .fn _ _
+  | .dsl _ [] | .dsl _ (_ :: _ :: _) => simp [kept?] at h
+
+theorem kept?_none {t : Ty} (h : t.kept? = none) {k : Dsl} {u : Ty} (hk : k.kept = true) : t ≠ .dsl k [u] := by
+  rintro rfl; simp [kept?, hk] at h
+
 mutual
 /-- Whether the type is one inference can write once erased: every `tazuna` type but a kept one at its arity, and a
 kept function, holding one type, only as a function's parameter. -/

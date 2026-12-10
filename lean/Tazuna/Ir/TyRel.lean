@@ -364,6 +364,77 @@ end Head
 
 end Elab
 
+/-- A parameter type a head holds, seen by inference as a type `toTy` builds, is that type, or a kept function of it. -/
+theorem Ty.slot_of_eraseParam {T : List TypeDecl} {w p : Ty} (hwd : w.declOk T = true) (hwk : w.keptFree = true)
+    (hpd : p.declOk T = true) (hp : p.paramFree = true) (h : Ty.eraseParam w = Ty.eraseParam p) :
+    p = w ∨ ∃ k, k.kept = true ∧ p = .dsl k [w] := by
+  rw [Ty.eraseParam_of_keptFree hwk] at h
+  match p with
+  | .dsl k [u] =>
+    simp only [Ty.paramFree, Ty.eraseParam] at hp h
+    by_cases hk : k.kept = true
+    · simp only [hk, ite_true] at hp h
+      have hud : u.declOk T = true := by simpa [Ty.declOk, Ty.declOks] using hpd
+      exact .inr ⟨k, hk, by rw [Ty.eq_of_erase hud hwd hp hwk h.symm]⟩
+    · simp only [hk, Bool.false_eq_true, ite_false] at hp h
+      exact .inl (Ty.eq_of_erase hpd hwd hp hwk h.symm)
+  | .int | .str | .bool | .point _ | .span | .id | .param _ | .list _ | .bag _ | .table _ _ | .tuple _ | .adt .. | .fn _ _
+  | .dsl _ [] | .dsl _ (_ :: _ :: _) =>
+    simp only [Ty.paramFree, Ty.eraseParam] at hp h
+    exact .inl (Ty.eq_of_erase hpd hwd hp hwk h.symm)
+
+namespace Elab
+variable {T : List TypeDecl} {σ : List (String × Ty)}
+
+/-- A parameter's type `t` fits the type `s` inference gives its argument: `s` reads as `t`, or as the function a kept
+function `t` keeps. -/
+def SlotFits (T : List TypeDecl) (σ : List (String × Ty)) (t : Ty) (s : SurfaceTy) : Prop :=
+  ∃ w, Fits T σ w s ∧ (t = w ∨ ∃ k, k.kept = true ∧ t = .dsl k [w])
+
+def SlotsFit (T : List TypeDecl) (σ : List (String × Ty)) : List Ty → List SurfaceTy → Prop
+  | [], [] => True
+  | t :: ts, s :: ss => SlotFits T σ t s ∧ SlotsFit T σ ts ss
+  | [], _ :: _ | _ :: _, [] => False
+
+theorem Fitss.slots : {ts : List Ty} → {ss : List SurfaceTy} → Fitss T σ ts ss → SlotsFit T σ ts ss
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨h, hs⟩ => ⟨⟨_, h, .inl rfl⟩, Fitss.slots hs⟩
+
+theorem slots_of_eraseParams (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) :
+    {ps : List Ty} → {ss : List SurfaceTy} → {us : List Ty} → ss.mapM (toTy T σ) = .ok us →
+    (∀ p ∈ ps, p.paramFree = true) → (∀ p ∈ ps, p.declOk T = true) →
+    us.map Ty.eraseParam = ps.map Ty.eraseParam → SlotsFit T σ ps ss
+  | [], [], _, _, _, _, _ => trivial
+  | p :: _, _ :: _, _, hus, hf, hd, hp => by
+    obtain ⟨w, ws, hw, hws, rfl⟩ := List.mapM_except_cons.1 hus
+    simp only [List.map_cons, List.cons.injEq] at hp
+    have hc := toTy_clean hσ hw
+    exact ⟨⟨w, hw, Ty.slot_of_eraseParam hc.1 hc.2 (hd p List.mem_cons_self) (hf p List.mem_cons_self) hp.1⟩,
+      slots_of_eraseParams hσ hws (fun q hq => hf q (List.mem_cons_of_mem _ hq))
+        (fun q hq => hd q (List.mem_cons_of_mem _ hq)) hp.2⟩
+  | [], _ :: _, _, hus, _, _, hp => by
+    obtain ⟨w, ws, -, -, rfl⟩ := List.mapM_except_cons.1 hus; simp at hp
+  | _ :: _, [], _, hus, _, _, hp => by
+    simp [pure, Except.pure] at hus; subst hus; simp at hp
+
+/-- The parameters of a head that fits a function type fit inference's. -/
+theorem HeadFits.slots (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {ps : List Ty} {r : Ty}
+    {ss : List SurfaceTy} {s : SurfaceTy} (h : HeadFits T σ (.fn ps r) (.fn ss s)) (hd : (Ty.fn ps r).declOk T = true) :
+    SlotsFit T σ ps ss := by
+  obtain ⟨u, hu, he, hf⟩ := h
+  rw [toTy_fn] at hu
+  obtain ⟨us, hus, hu⟩ := Except.bind_ok.1 hu
+  obtain ⟨ur, -, hu⟩ := Except.bind_ok.1 hu
+  cases hu
+  simp only [Ty.erase, Ty.fn.injEq] at he
+  simp only [Ty.headFree, Bool.and_eq_true, List.all_eq_true] at hf
+  simp only [Ty.declOk, Bool.and_eq_true, Ty.declOks_iff] at hd
+  have hp := he.1
+  rw [Ty.eraseParams_eq, Ty.eraseParams_eq] at hp
+  exact slots_of_eraseParams hσ hus hf.1 hd.1 hp
+
+end Elab
+
 theorem List.mapM_except_ok_of_mem {α β ε : Type} {f : α → Except ε β} : (l : List α) → {ys : List β} →
     l.mapM f = .ok ys → ∀ x ∈ l, ∃ y, f x = .ok y
   | [], _, _, _, hx => by cases hx
