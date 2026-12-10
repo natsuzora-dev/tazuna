@@ -226,8 +226,8 @@ def target (t : Target) (within : Int) : FieldEl n 3 k targetShape :=
   | .response nm => obj% targetShape "response" { response := nm, within := within }
   | .behavior (.accepted c) => obj% targetShape "accepted" { command := c }
   | .behavior (.rejected c v) => obj% targetShape "rejected" { command := c, variant := v }
-  | .behavior (.invalidCaller q) => obj% targetShape "invalidCaller" { request := q }
-  | .behavior (.invalid q r) => obj% targetShape "invalid" { request := q, rule := r }
+  | .behavior (.invalidCallers q) => obj% targetShape "invalidCallers" { request := q }
+  | .behavior (.invalidRules q r) => obj% targetShape "invalidRules" { request := q, rule := r }
   | .behavior (.answered q) => obj% targetShape "answered" { query := q }
   | .behavior (.event v) => obj% targetShape "event" { variant := v }
   | .behavior (.request x nm) => obj% targetShape "request" { external := x, name := nm }

@@ -176,8 +176,8 @@ def _root_.Tazuna.Ir.BehaviorTarget.words : BehaviorTarget → List (List Char)
   | .accepted c => [leadName c, "accepted".toList]
   | .rejected c (some k) => [leadName c, "rejected".toList, escName k]
   | .rejected c none => [leadName c, "rejected".toList]
-  | .invalidCaller q => [leadName q, "invalid".toList, "%28not".toList, "in".toList, "callers%29".toList]
-  | .invalid q r => [leadName q, "invalid".toList, escName r]
+  | .invalidCallers q => [leadName q, "invalidCallers".toList]
+  | .invalidRules q r => [leadName q, "invalidRules".toList, escName r]
   | .answered q => [leadName q, "answered".toList]
   | .event (some k) => ["event".toList, escName k]
   | .event none => ["event".toList]
@@ -217,9 +217,10 @@ theorem _root_.Tazuna.Ir.BehaviorTarget.words_inj {g g' : BehaviorTarget} (h : g
   rcases g' with c' | ⟨c', _ | k'⟩ | q' | ⟨q', r'⟩ | q' | (_ | k') | ⟨x', n'⟩ <;>
   simp (config := {decide := true}) only [BehaviorTarget.words, List.cons.injEq, List.cons_ne_nil, lead, esc, ev, ev',
     dotted, dot (w := "accepted".toList) (by decide), dot (w := "rejected".toList) (by decide),
-    dot (w := "invalid".toList) (by decide), dot (w := "answered".toList) (by decide),
+    dot (w := "invalidCallers".toList) (by decide), dot (w := "invalidRules".toList) (by decide), dot (w := "answered".toList) (by decide),
     dot' (w := "accepted".toList) (by decide), dot' (w := "rejected".toList) (by decide),
-    dot' (w := "answered".toList) (by decide), and_true, and_false,
+    dot' (w := "answered".toList) (by decide), dot' (w := "invalidCallers".toList) (by decide),
+    dot' (w := "invalidRules".toList) (by decide), and_true, and_false,
     false_and, reduceCtorEq] at h ⊢
   all_goals (try simp only [true_and] at h); all_goals (first | (subst h; rfl) | (obtain ⟨rfl, rfl⟩ := h; rfl))
 
@@ -249,7 +250,7 @@ theorem _root_.Tazuna.Ir.BehaviorTarget.words_spaceless (g : BehaviorTarget) : �
   have l := not_mem_leadName
   cases g with
   | rejected c k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e, l]
-  | invalid q r => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
+  | invalidRules q r => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
   | event k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e]
   | _ => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
 
@@ -375,7 +376,7 @@ theorem _root_.Tazuna.Ir.BehaviorTarget.words_slashless (g : BehaviorTarget) : �
   have l := not_mem_leadName_slash
   cases g with
   | rejected c k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e, l]
-  | invalid q r => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
+  | invalidRules q r => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
   | event k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e]
   | _ => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
 
@@ -521,7 +522,8 @@ theorem traceFile_inj {s s' : String} {t t' : TestInput} (h : traceFile s t = tr
 #guard traceFile "s" (.response "late") == "s/properties/response late.jsonl"
 
 #guard traceFile "counter" (.behavior (.accepted "add")) == "counter/add accepted.jsonl"
-#guard traceFile "s" (.behavior (.invalid "q" "(not in callers)")) == "s/q invalid %28not+in+callers%29.jsonl"
+#guard traceFile "s" (.behavior (.invalidRules "q" "(not in callers)")) == "s/q invalidRules %28not+in+callers%29.jsonl"
+#guard traceFile "s" (.behavior (.invalidCallers "q")) == "s/q invalidCallers.jsonl"
 #guard traceFile "s" (.behavior (.answered "open tasks")) == "s/open+tasks answered.jsonl"
 #guard traceFile "s" (.behavior (.answered "a+b")) == "s/a%2Bb answered.jsonl"
 #guard traceFile "s" (.behavior (.accepted "event")) == "s/%65vent accepted.jsonl"

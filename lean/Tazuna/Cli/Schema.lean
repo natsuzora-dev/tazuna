@@ -238,8 +238,8 @@ where
   behavior : BehaviorTarget.Tag → List Slot
     | .accepted => [req .command]
     | .rejected => [req .command, opt .variant "for a rejection of one variant"]
-    | .invalidCaller => [req .request]
-    | .invalid => [req .request, req .rule]
+    | .invalidCallers => [req .request]
+    | .invalidRules => [req .request, req .rule]
     | .answered => [req .query]
     | .event => [opt .variant "for an event of one variant"]
     | .request => [req .external, req .name]
@@ -325,7 +325,7 @@ def LineField.spec : LineField → FieldSpec
   | .step => ⟨"the prove step whose answer the entry gives: prove asks one question per step, coarser than an input kind and splitting answers finer: a command, an answer to an external's request from one requester with one payload, an event of a source, or a clock line, which may fire a machine's timer", stepShape⟩
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
   | .snapshot => ⟨"the snapshot file", .str⟩
-  | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a response (within: its time limit in milliseconds), or a behavior target (accepted, rejected, invalidCaller, invalid, answered, event, request)", targetShape⟩
+  | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a response (within: its time limit in milliseconds), or a behavior target (accepted, rejected, invalidCallers, invalidRules, answered, event, request)", targetShape⟩
   | .id => ⟨"the target's id, <service>/<target>: the path of its test input file under the test input directory without .jsonl (names escaped, words joined by spaces); --only keeps the lines whose id it starts", .str⟩
   | .tag => ⟨"which arm of its object: it names the object's other fields", .str⟩
   | .rule => ⟨"a rule's name", .str⟩

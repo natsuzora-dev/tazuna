@@ -59,14 +59,14 @@ def rules : RuleNames := fun n => if n == "add" then ["small"] else []
 
 def targetTexts : List BehaviorTarget := targets svc rules
 
-#guard targetTexts == [.accepted "add", .rejected "add" none, .invalidCaller "add",
-  .invalid "add" "small", .answered "total", .invalidCaller "total", .event none,
+#guard targetTexts == [.accepted "add", .rejected "add" none, .invalidCallers "add",
+  .invalidRules "add" "small", .answered "total", .invalidCallers "total", .event none,
   .request "mail" "ping"]
 
 def covered (xs : List (Input svc)) (x : Input svc) : Bool :=
   (classes svc x (step svc (after s0 xs) x)).all fun c => targetTexts.contains c
 
-#guard (classes svc (cmd 1 500) (step svc s0 (cmd 1 500))) == [.invalid "add" "small"]
+#guard (classes svc (cmd 1 500) (step svc s0 (cmd 1 500))) == [.invalidRules "add" "small"]
 #guard covered [] (cmd 2 5) && covered [] (cmd 1 0) && covered [] (cmd 1 5)
 #guard (classes svc (ring 10) (step svc (after s0 [cmd 1 5, cmd 1 1]) (ring 10))) ==
   [.request "mail" "ping"]

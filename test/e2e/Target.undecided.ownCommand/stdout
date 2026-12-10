@@ -1,5 +1,5 @@
 {"id":"counter/add accepted","kind":"Target.notFound","looked":[],"scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"command":"add","tag":"accepted"}}
-{"id":"counter/add invalid positive","kind":"Target.notFound","looked":[],"scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"}}
+{"id":"counter/add invalidRules positive","kind":"Target.notFound","looked":[],"scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"request":"add","rule":"positive","tag":"invalidRules"}}
 {"id":"counter/event Added","kind":"Target.notFound","looked":[],"scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"tag":"event","variant":"Added"}}
 {"id":"counter/request mail.send","kind":"Target.notFound","looked":[],"scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"external":"mail","name":"send","tag":"request"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"id":"counter/properties/invariant not+negative","kind":"Target.holds","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"rule":"not negative","tag":"invariant"}}
