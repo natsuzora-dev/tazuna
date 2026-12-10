@@ -119,7 +119,7 @@ theorem NoModel.break_sound {g : FaultTarget} {asks : KindAnswers s.L c.P s.v s.
     (hin : RunIn s.L c.P s.v (c.checked s.v s.mem).callerData (Step.State.init s.v) (ys ++ [x]))
     (firing : List Assumed) (has : ∀ a ∈ breakAssumes firing, a.Holds (Step.State.init s.v) (ys ++ [x])) {f : Fault}
     (hf : (step s.v (run s.v (Step.State.init s.v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false :=
-  breakCert_sound (c.checked s.v s.mem) s.senv hL (c.equivariant s.v s.mem) s.init hkinds nm.ok ht hlen hin
+  breakCert_sound (c.checked s.v s.mem) s.senv hL (c.equivariant s.v s.mem) s.initHolds s.init hkinds nm.ok ht hlen hin
     (fun a ha => has (.run a) (by simp [breakAssumes, ha])) hf
 
 end
