@@ -254,7 +254,7 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo Basis :=
   { means, next, contract
     units := [.specPlace]
     exit := .violation
-    basis := if k = .wireType then .theorems [`Tazuna.Ir.wireTys_wire]
+    basis := if k = .wireType then .theorems [`Tazuna.Ir.Checked.wireTys_wire]
       else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning" []
     slots := if k = .minimum then [req .where, req .number, req .value, req .least] else [req .message] }
 
@@ -733,7 +733,7 @@ def ownInfo : Kind → KindInfo Backing
       contract := "The spec breaks no structure rule; `check` prints one line per service."
       units := [.service]
       exit := .ok
-      basis := .theorems [`Tazuna.Ir.wireTys_wire]
+      basis := .theorems [`Tazuna.Ir.Checked.wireTys_wire]
       slots := [req .service] }
   | fault k => k.info.lift
   | test k => k.info.lift

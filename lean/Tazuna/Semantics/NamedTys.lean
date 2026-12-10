@@ -333,13 +333,13 @@ theorem Defs.owners_within {G : List Ty} (D : Defs G) (ha : ArgsWithin n (D.coll
     subst hx; exact ownerSiteAt_within hh (call_prim_within ha)
   all_goals cases hx
 
-theorem DeclaredV.TysWithin.types {r e c : Ty} {d : DeclaredV r e c} (h : d.TysWithin n) (hr : r.within n = true)
+theorem DeclaredV.TysWithin.types {r e c : Ty} {d : DeclaredV r e c} (h : d.TysWithin (·.within n = true)) (hr : r.within n = true)
     (he : e.within n = true) (hc : c.within n = true) : ∀ t ∈ d.key.types, t.within n = true := by
   cases d <;> simp_all [DeclaredV.key, DeclaredV.types, DeclaredV.TysWithin]
 
 /-- check's findings name only types within the table where the spec's structure and the program's primitives do. -/
 theorem SpecV.named {T : List TypeDecl} {s : SpecV} {handles : List (String × HandleSite)} {sent : ServiceV → List HandleSite}
-    (hs : s.TysWithin T.length) (hh : ∀ g ∈ handles, ∀ t ∈ g.2.types, t.within T.length = true)
+    (hs : s.TysWithin (·.within T.length = true)) (hh : ∀ g ∈ handles, ∀ t ∈ g.2.types, t.within T.length = true)
     (hsent : ∀ v ∈ s.services, ∀ h ∈ sent v, ∀ t ∈ h.types, t.within T.length = true) : s.Named T handles sent := by
   refine ⟨fun v hv => ?_, fun x hx => ?_, hh, hsent⟩
   · have h := (hs.services v hv).decl
