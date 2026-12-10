@@ -158,6 +158,9 @@ def Restricted.info (k : Restricted) : KindInfo Basis :=
     | .keptCapture => ("A function the spec keeps captures a value it cannot keep as data, or is a local function.",
       "Do what the message says, such as define the function at the top level and call it by name.",
       docOf% Restricted.keptCapture)
+    | .keepingBuiltinValue => ("A built-in that keeps a function it is given is named without being called.",
+      "Call the built-in where it is named, with the function it keeps written at the call.",
+      docOf% Restricted.keepingBuiltinValue)
     | .structureValue => ("A structure value, such as a `Service`, stands where data is needed, or a function the spec \
         keeps computes one.",
       "Give built-ins types that hold only data, and build structure values only in the functions that assemble the \

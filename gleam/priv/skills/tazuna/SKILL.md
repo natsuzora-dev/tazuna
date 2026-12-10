@@ -79,6 +79,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.recursiveType` | `specPlace` | Keep the nested values in a table keyed by an id. |
 | `Restricted.incomparable` | `specPlace` | Compare data instead, such as an id the value carries. |
 | `Restricted.keptCapture` | `specPlace` | Do what the message says, such as define the function at the top level and call it by name. |
+| `Restricted.keepingBuiltinValue` | `specPlace` | Call the built-in where it is named, with the function it keeps written at the call. |
 | `Restricted.structureValue` | `specPlace` | Give built-ins types that hold only data, and build structure values only in the functions that assemble the spec. |
 | `Restricted.functionChoice` | `specPlace` | Call each function by name in its own branch, and pick the result instead of the function. |
 | `Restricted.shadowedImport` | `specPlace` | Rename the local value, or drop the unqualified import. |

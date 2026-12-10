@@ -51,6 +51,10 @@ inductive Tazuna.Restricted : Type
   /-- A function the spec keeps (a handler, a rule, an `on_answer`) captures a local that a kept function's values
   cannot hold, a local function or a structure value, or is itself a local function; the message names the fix. -/
   | keptCapture
+  /-- A built-in that keeps a function it is given, such as `tazuna.rule` or `tazuna.command`'s `decide`, named
+  without being called: as a value it is passed, returned or stored, and then the function it is called with is no
+  longer written at the call, where the spec keeps it as data. -/
+  | keepingBuiltinValue
   /-- A structure value (a `Spec`, `Service`, `Command`, `Effect`, ...) where a structure built-in needs data: in a type
   argument of the built-in, such as a command's input type, or in what a function the spec keeps takes or returns; or
   one a function the spec keeps computes, by calling a structure built-in such as `tazuna.bounds` or a function that
@@ -84,7 +88,7 @@ namespace Tazuna.Restricted
 enum_table Restricted
 
 def reporter : Restricted → Reporter
-  | highCodePoint | incomparable | keptCapture | structureValue | functionChoice | variantField => .engine
+  | highCodePoint | incomparable | keptCapture | keepingBuiltinValue | structureValue | functionChoice | variantField => .engine
   | annotationNeeded => .both
   | unreadSyntax | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
   | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType | shadowedImport

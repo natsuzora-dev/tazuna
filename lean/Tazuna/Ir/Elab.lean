@@ -830,6 +830,10 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
         obtain ⟨t, ht⟩ := hf.2 n s hs
         exact Option.isSome_iff_ne_none.1 (lookupVar_isSome sc ht))
     | .global r targs, he => do
+      if let .prim p := r then
+        if !p.ty.keptFree then
+          refuse .keepingBuiltinValue pos s!"{p.global} keeps the function it is given, so it is called where it is \
+            named; here it is a value, and the function it would be called with is not written at the call"
       let ⟨t, e, ok, post⟩ ← elabRef cx sc pos targs r (by obtain ⟨_, s, -, h⟩ := he; exact ⟨s, h⟩)
       pure ⟨t, e, ok, fun _ s _ h => post s h⟩
     | .ctor type variant ty args, he => do
@@ -978,7 +982,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
       have hf : Inf cx sc f := by obtain ⟨scS, s, hsf, ⟨ps, hf, -⟩, -⟩ := he; exact ⟨scS, _, hsf, hf⟩
       have hargs : ∃ scS, ScopeFits T cx.σ sc scS ∧ Typed.AllTy T (Resolved.Typed T cx.σ) scS args := by
         obtain ⟨scS, s, hsf, -, ha⟩ := he; exact ⟨scS, hsf, ha⟩
-      let ⟨ft, fe, hfe, hfp⟩ ← elabExpr sc hsc f hf
+      let ⟨ft, fe, hfe, hfp⟩ ← elabHead sc hsc f hf
       have hsome : ft.fn? ≠ none := by
         obtain ⟨scS, _, hsf, ⟨_, hf', _⟩, _⟩ := he
         obtain ⟨ps, r, rfl, -⟩ := Fits.fn (hfp scS _ hsf hf')
@@ -1106,6 +1110,16 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
           rw [hop] at ho; exact (show s = .con "Int" [] from ho) ▸ fits_int⟩
 termination_by e _ => (sizeOf e, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
+
+/-- A call's head: a reference as `elabRef` reads it, so a built-in that keeps a function it is given may stand
+there, and any other expression as `elabExpr` does. -/
+def elabHead (sc : Scope) (hsc : ScopeWithin T g sc) : (f : RExpr G) → Inf cx sc f → E (Out T g G (ctx sc) (Post cx sc f))
+  | .mk pos (.global r targs), he => do
+    let ⟨t, e, ok, post⟩ ← elabRef cx sc pos targs r (by obtain ⟨_, s, -, h⟩ := he; exact ⟨s, h⟩)
+    pure ⟨t, e, ok, fun _ s _ h => post s h⟩
+  | f, hf => elabExpr sc hsc f hf
+termination_by f _ => (sizeOf f, 1)
+decreasing_by all_goals (apply Prod.Lex.right; omega)
 
 /-- A kept function: `close` builds the closure from the data the function captures, its body the elaborated
 expression with each variable it reads renamed into a scope of only that data. -/
