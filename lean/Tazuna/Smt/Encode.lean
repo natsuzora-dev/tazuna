@@ -1150,9 +1150,9 @@ end
 
 def _root_.Tazuna.Ir.Defs.encode (L : Layout) : {G : List Ty} → Defs G → GlobalEncodings L G
   | [], .nil => ()
-  | _ :: _, .snoc defs t body =>
+  | _ :: _, .snoc defs _ body =>
     let gs := defs.encode L
-    (if t.outsideSteps then .error (.unencodable (.unsortable t)) else Smt.encode L gs body (), gs)
+    (Smt.encode L gs body (), gs)
 
 namespace Layout
 

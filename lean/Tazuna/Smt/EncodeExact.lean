@@ -1260,12 +1260,9 @@ theorem Defs.encode_exact (M : Model) (L : Layout) : {G : List Ty} → (defs : D
     intro t v s c h
     cases v with
     | here =>
-      rw [show Var.here.enc (Defs.encode L (defs.snoc u body)) = (if u.outsideSteps = true then
-          .error (.unencodable (.unsortable u)) else Smt.encode L (defs.encode L) body ()) from rfl] at h
-      split at h
-      · cases h
-      · have he := Smt.encode_exact defs _ _ _ (Defs.encode_exact M L defs) body () () trivial s c h
-        exact ⟨he.1, he.2 () trivial⟩
+      rw [show Var.here.enc (Defs.encode L (defs.snoc u body)) = Smt.encode L (defs.encode L) body () from rfl] at h
+      have he := Smt.encode_exact defs _ _ _ (Defs.encode_exact M L defs) body () () trivial s c h
+      exact ⟨he.1, he.2 () trivial⟩
     | there v => exact Defs.encode_exact M L defs t v s c h
 
 theorem _root_.Tazuna.Ir.Source.code_rel {M : Model} {L : Layout} {Γ : List Ty} {t : Ty} (st : Source Γ t)

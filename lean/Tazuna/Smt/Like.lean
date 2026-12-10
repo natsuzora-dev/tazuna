@@ -689,12 +689,9 @@ section
 variable {L : Layout}
 
 theorem globsLike_encode : {G : List Ty} → (defs : Defs G) → GlobsLike (defs.encode L)
-  | _ :: _, .snoc defs u body, _, .here => by
-    show Fwd _ (if u.outsideSteps = true then .error (.unencodable (.unsortable u)) else encode L (defs.encode L) body ())
-      (if u.outsideSteps = true then .error (.unencodable (.unsortable u)) else encode L (defs.encode L) body ())
-    split
-    · trivial
-    · exact encode_like (globsLike_encode defs) body (show Likes [] () () from trivial)
+  | _ :: _, .snoc defs _ body, _, .here => by
+    show Fwd _ (encode L (defs.encode L) body ()) (encode L (defs.encode L) body ())
+    exact encode_like (globsLike_encode defs) body (show Likes [] () () from trivial)
   | _ :: _, .snoc defs _ _, _, .there v => globsLike_encode defs v
 
 theorem Source.code_like {Γ : List Ty} {t : Ty} (s : Source Γ t) {σ σ' : Codes L Γ} (h : Likes Γ σ σ') :

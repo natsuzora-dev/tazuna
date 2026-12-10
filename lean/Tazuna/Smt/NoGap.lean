@@ -1640,11 +1640,7 @@ theorem Defs.encode_sound (hC : Covers tb L P ds) : {G : List Ty} → (defs : De
   | _ :: _, .snoc defs u0 body, _, _, .here, ht, hs, hh, hw => by
     simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, tysC, sitesC, handlesC, sendsC]
       at ht hs hh hw
-    rw [show Var.here.enc (Defs.encode L (defs.snoc u0 body)) = (if u0.outsideSteps = true then
-        .error (.unencodable (.unsortable u0)) else Smt.encode L (defs.encode L) body ()) from rfl]
-    split
-    · exact ⟨rfl, (ht u0 (List.mem_append_left _ (ExprAt.tys_head body))).within⟩
-    rename_i hm
+    rw [show Var.here.enc (Defs.encode L (defs.snoc u0 body)) = Smt.encode L (defs.encode L) body () from rfl]
     exact Tazuna.Smt.encode_sound defs (defs.encode L) hC body () trivial
       ⟨fun u hu => ht u (List.mem_append_left _ hu),
       fun s h => hs s (List.mem_append_left _ h), fun h hm => hh h (List.mem_append_left _ hm),
