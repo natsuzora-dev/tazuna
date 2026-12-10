@@ -70,7 +70,7 @@ fn tasks() -> tazuna.Service(Records) {
     machines: [tazuna.any_machine(watch())],
     reactions: [],
     invariants: invariants(),
-    responses: [every_task_is_titled()],
+    deadlines: [every_task_is_titled()],
     cascade: 1,
     scenarios: [],
   )
@@ -123,8 +123,8 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   ]
 }
 
-fn every_task_is_titled() -> tazuna.Response(Records, Event) {
-  tazuna.response(
+fn every_task_is_titled() -> tazuna.Deadline(Records, Event) {
+  tazuna.deadline(
     name: "every task is titled",
     after: fn(_event: Event) { True },
     then: fn(_trigger: Event, event: Event) {
@@ -133,7 +133,7 @@ fn every_task_is_titled() -> tazuna.Response(Records, Event) {
       }
     },
     within: duration.milliseconds(0),
-    deadline: fn(_records: Records, _trigger: Event) { None },
+    at: fn(_records: Records, _trigger: Event) { None },
   )
 }
 

@@ -204,13 +204,13 @@ fn counter() -> tazuna.Service(Records) {
     invariants: [
       tazuna.rule("below three", fn(records: Records) { records.total < 3 }),
     ],
-    responses: [
-      tazuna.response(
+    deadlines: [
+      tazuna.deadline(
         name: "acknowledged",
         after: fn(_event: Event) { True },
         then: fn(_t: Event, _event: Event) { False },
         within: duration.milliseconds(1),
-        deadline: fn(_records: Records, _event: Event) { None },
+        at: fn(_records: Records, _event: Event) { None },
       ),
     ],
     cascade: 1,
@@ -260,8 +260,8 @@ fn alarms() -> tazuna.Service(AlarmRecords) {
     machines: [tazuna.any_machine(alarm())],
     reactions: [],
     invariants: [],
-    responses: [
-      tazuna.response(
+    deadlines: [
+      tazuna.deadline(
         name: "nothing answers an arming",
         after: fn(event: AlarmEvent) {
           case event {
@@ -271,7 +271,7 @@ fn alarms() -> tazuna.Service(AlarmRecords) {
         },
         then: fn(_t: AlarmEvent, _event: AlarmEvent) { False },
         within: duration.milliseconds(10),
-        deadline: arming_deadline,
+        at: arming_deadline,
       ),
     ],
     cascade: 1,
@@ -408,7 +408,7 @@ fn ledger() -> tazuna.Service(LedgerRecords) {
     machines: [],
     reactions: [copy()],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 2,
     scenarios: [],
   )
@@ -498,8 +498,8 @@ fn replies() -> tazuna.Service(ReplyRecords) {
     machines: [tazuna.any_machine(replier())],
     reactions: [],
     invariants: [],
-    responses: [
-      tazuna.response(
+    deadlines: [
+      tazuna.deadline(
         name: "an ask is replied to",
         after: fn(event: ReplyEvent) {
           case event {
@@ -514,7 +514,7 @@ fn replies() -> tazuna.Service(ReplyRecords) {
           }
         },
         within: duration.milliseconds(10),
-        deadline: fn(records: ReplyRecords, t: ReplyEvent) {
+        at: fn(records: ReplyRecords, t: ReplyEvent) {
           case t {
             Asked(k) ->
               case table.get(records.asked, k) {

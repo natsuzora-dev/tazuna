@@ -62,7 +62,7 @@ fn tags() -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

@@ -77,7 +77,7 @@ pub fn service() -> tazuna.Service(Records) {
     ],
     reactions: [apologise()],
     invariants: invariants(),
-    responses: [a_booked_parcel_arrives_returns_or_is_late_within_5_days()],
+    deadlines: [a_booked_parcel_arrives_returns_or_is_late_within_5_days()],
     cascade: 2,
     scenarios: [],
   )
@@ -477,11 +477,11 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   ]
 }
 
-fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Response(
+fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Deadline(
   Records,
   Event,
 ) {
-  tazuna.response(
+  tazuna.deadline(
     name: "a booked parcel arrives, returns or is late within 5 days",
     after: fn(event) {
       case event {
@@ -500,7 +500,7 @@ fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Response
       }
     },
     within: duration.hours(5 * 24),
-    deadline: fn(records: Records, trigger) {
+    at: fn(records: Records, trigger) {
       case trigger {
         LabelIssued(order:, tracking:) ->
           case table.get(records.shipments, order) {

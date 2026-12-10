@@ -82,7 +82,7 @@ pub fn service() -> tazuna.Service(Records) {
     machines: [tazuna.any_machine(payment_deadline())],
     reactions: [follow_up()],
     invariants: invariants(),
-    responses: [a_placed_order_is_paid_or_cancelled_within_30_minutes()],
+    deadlines: [a_placed_order_is_paid_or_cancelled_within_30_minutes()],
     cascade: 2,
     scenarios: [an_order_is_paid(), an_unpaid_order_expires()],
   )
@@ -454,11 +454,11 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   ]
 }
 
-fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> tazuna.Response(
+fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> tazuna.Deadline(
   Records,
   Event,
 ) {
-  tazuna.response(
+  tazuna.deadline(
     name: "a placed order is paid or cancelled within 30 minutes",
     after: fn(event) {
       case event {
@@ -475,7 +475,7 @@ fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> tazuna.Response(
       }
     },
     within: duration.minutes(30),
-    deadline: fn(records: Records, trigger) {
+    at: fn(records: Records, trigger) {
       case trigger {
         Placed(order:, ..) ->
           case table.get(records.orders, order) {

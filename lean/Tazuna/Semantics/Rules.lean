@@ -8,14 +8,14 @@ namespace Tazuna.Ir
 
 inductive Illegal where
   /-- Two names a line or a file names things by are one within their scope: the spec's services and externals; a
-  service's commands and queries, its sources, its machines, its reactions, its responses, its scenarios, or the event
+  service's commands and queries, its sources, its machines, its reactions, its deadlines, its scenarios, or the event
   names its subscriptions give on a line; an external's declarations; one owner's rules (the service's invariants, a
   machine's, a command's ensures, a command's or query's accepts); or the labels of `fresh` calls, each written in
   one call. A line names what it asks or reports by these names, so each must pick one. -/
   | duplicateName
   /-- Two names that a trace's or a snapshot's file path holds differ only by ASCII case within one scope: the spec's
   services and externals, an external's declarations, a custom type's variants, a service's commands and queries, its
-  machines, its responses or its scenarios, or one owner's rules. A file system that folds case, as macOS and Windows
+  machines, its deadlines or its scenarios, or one owner's rules. A file system that folds case, as macOS and Windows
   do by default, would hold two files as one. -/
   | caseName
   /-- A name of a service, external, external declaration, variant, command, query or machine is `event`, `then` or
@@ -76,7 +76,7 @@ inductive Illegal where
   no state prove and search speak of is one a run starts from. -/
   | initialBounds
   /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade`, a machine's
-  `late_by_at_most`, a response's `within` and the time a `step_wait` written in a scenario's `first` or `others`
+  `late_by_at_most`, a deadline's `within` and the time a `step_wait` written in a scenario's `first` or `others`
   waits, below 0; in a model, the `resource_limit` and `tries` below 1, a budget below 0, and in a scope `bounds`'
   `at_most`, a `bound`'s `at_most`, explore's `depth` and `items_at_most` and a value set's `outside_ids` below 0, and
   `steps`, explore's `states` and each of its `waits` below 1. A bound of no slots, a deadline before its trigger or a
@@ -140,7 +140,7 @@ inductive NameScope where
   | machines
   /-- A service's reactions. -/
   | reactions
-  /-- A service's responses. -/
+  /-- A service's deadlines. -/
   | deadlines
   /-- A service's scenarios. -/
   | scenarios

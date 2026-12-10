@@ -35,19 +35,19 @@ gleam run -m tazuna -- prove todo_spec
 `prove` checks the spec in the model that `model()` returns.
 `spec()` says what the service means, and the model says how far `prove`, `explore` and `search` look, such as at most two open tasks.
 
-The invariant and the response read `Target.holds`, and the command exits 0.
+The invariant and the deadline read `Target.holds`, and the command exits 0.
 No step breaks its target while the state fits the model's slots, but a step can grow the task table past the two tasks that its `bound` allows, so each line's `assumes` lists `stepsWithinBounds` with the reason `pastBounds`, and its `scope` lists that bound.
 The output kinds read `Target.notFound` with an empty `looked`, as `prove` alone looked for no run.
 
 The reminder runs as a job that a deployment schedules once a minute, so the machine's timer says `firing: tazuna.late_by_at_most(firing_bound())`.
-The response therefore promises 61 minutes, not an hour.
+The deadline therefore promises 61 minutes, not an hour.
 To see why, set `within` to `time_to_remind()` and let `deadline` return `Some(at)`.
-The response then reads `Target.undecided`, and its `open` gives the two clock lines' counterexamples, since a clock line may move time past the hour while the reminder still waits.
+The deadline then reads `Target.undecided`, and its `open` gives the two clock lines' counterexamples, since a clock line may move time past the hour while the reminder still waits.
 
-The run prints one `Target` line per target, with the `scope` and `assumes` its verdict rests on. A response's target carries the time it was checked against, `within`, in milliseconds:
+The run prints one `Target` line per target, with the `scope` and `assumes` its verdict rests on. A deadline's target carries the time it was checked against, `within`, in milliseconds:
 
 ```json
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":60000,"machine":"reminder","tag":"timerLate"},{"checkedBy":"unchecked","tag":"stepsWithinBounds","why":"pastBounds"}],"id":"todo/properties/response an+added+task+is+reminded+or+done+in+time","kind":"Target.holds","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":["tasks"]}]},"model":"model"},"service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response","within":3660000}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":60000,"machine":"reminder","tag":"timerLate"},{"checkedBy":"unchecked","tag":"stepsWithinBounds","why":"pastBounds"}],"id":"todo/properties/deadline an+added+task+is+reminded+or+done+in+time","kind":"Target.holds","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":["tasks"]}]},"model":"model"},"service":"todo","target":{"deadline":"an added task is reminded or done in time","tag":"deadline","within":3660000}}
 ```
 
 ## Test the scenario

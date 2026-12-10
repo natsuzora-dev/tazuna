@@ -44,7 +44,7 @@ fn cells(name: String) -> tazuna.Service(Records) {
     machines: [tazuna.any_machine(watch())],
     reactions: [],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 10,
     scenarios: [],
   )

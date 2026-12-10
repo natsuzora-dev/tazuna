@@ -392,7 +392,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
             | some (f, h) => .met (e.broken h f (List.mem_of_find?_eq_some hm) (by simpa using List.find?_some hm)) h.depth
             | none => .unmet fun p hp => by simpa using List.find?_eq_none.1 hm p hp
           l.later path (·.trace chk) (·.f) looked
-        | .response _, ⟨j, _⟩ =>
+        | .deadline _, ⟨j, _⟩ =>
           let l : TargetLine (Witness v (Violates v.responses[j])) (∀ hit, (j.1, hit) ∉ e.found.responses) :=
             match hm : e.found.responses.lookup j.1 with
             | some h => .met (e.violated (List.getElem?_eq_getElem j.2) h (by

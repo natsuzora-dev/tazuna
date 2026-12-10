@@ -35,7 +35,7 @@ fn pool() -> tazuna.Service(Records) {
         table.count(records.used, where: fn(_id, used) { used }) < 6
       }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

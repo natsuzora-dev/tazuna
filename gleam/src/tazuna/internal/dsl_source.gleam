@@ -101,7 +101,7 @@ pub type Bound(records)
 pub type Collection(records)
 
 /// After one event, another within a time, by a deadline the records keep.
-pub type Response(records, event)
+pub type Deadline(records, event)
 
 /// Steps a service takes from its initial records, compared with a snapshot.
 pub type Scenario(records, event, caller)
@@ -239,7 +239,7 @@ pub fn service(
   machines _machines: List(AnyMachine(records, event)),
   reactions _reactions: List(Reaction(records, event)),
   invariants _invariants: List(Rule(records)),
-  responses _responses: List(Response(records, event)),
+  deadlines _deadlines: List(Deadline(records, event)),
   cascade _cascade: Int,
   scenarios _scenarios: List(Scenario(records, event, caller)),
 ) -> Service(records) {
@@ -332,7 +332,7 @@ pub fn late_by_at_most(bound _bound: Duration) -> Firing {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A machine's timers may fire any time after their deadline: a clock line may move time past a waiting timer's deadline without firing it, so a response or invariant that needs the timer to fire by some time is violated.
+/// A machine's timers may fire any time after their deadline: a clock line may move time past a waiting timer's deadline without firing it, so a deadline or invariant that needs the timer to fire by some time is violated.
 pub fn no_bound() -> Firing {
   panic as \"tazuna's built-ins run only in the engine\"
 }
@@ -590,14 +590,14 @@ pub fn machine_instances(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an answer exactly `within` after the trigger is in time, one a millisecond later is not. A response that does not tie the two ignores `trigger`. `deadline` reads the deadline the records keep for a trigger while it waits for its answer, and none once it waits no more. An event satisfying `then` in the trigger's own step answers it, so a trigger its step answers needs no deadline, and a response always answered so can give none. prove checks each step against it: a trigger the step does not answer has a deadline within `within` after it, a waiting deadline ends or moves later only with its answer, and a clock line passes no waiting deadline. Together these hold the response on runs of any length.
-pub fn response(
+/// After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an answer exactly `within` after the trigger is in time, one a millisecond later is not. A deadline that does not tie the two ignores `trigger`. `at` reads the deadline the records keep for a trigger while it waits for its answer, and none once it waits no more. An event satisfying `then` in the trigger's own step answers it, so a trigger its step answers needs no deadline, and a deadline always answered so can give none. prove checks each step against it: a trigger the step does not answer has a deadline within `within` after it, a waiting deadline ends or moves later only with its answer, and a clock line passes no waiting deadline. Together these hold the deadline on runs of any length.
+pub fn deadline(
   name _name: String,
   after _after: fn(event) -> Bool,
   then _then: fn(event, event) -> Bool,
   within _within: Duration,
-  deadline _deadline: fn(records, event) -> Option(Instant),
-) -> Response(records, event) {
+  at _at: fn(records, event) -> Option(Instant),
+) -> Deadline(records, event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -1299,7 +1299,7 @@ pub const builtins = [
   "tazuna.bag_field",
   "tazuna.list_field",
   "tazuna.machine_instances",
-  "tazuna.response",
+  "tazuna.deadline",
   "tazuna.scenario",
   "tazuna.step_command",
   "tazuna.step_command_then",

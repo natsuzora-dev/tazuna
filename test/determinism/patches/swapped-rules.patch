@@ -8,5 +8,5 @@
        tazuna.rule("b", fn(r: Records) { r.total < 60 }),
 +      tazuna.rule("a", fn(r: Records) { r.total < 50 }),
      ],
-     responses: [],
+     deadlines: [],
      cascade: 1,

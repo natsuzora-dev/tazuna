@@ -42,7 +42,7 @@ This page does not repeat it.
 ## Three stages answer one question per target
 
 Every target asks whether a run from the initial state reaches it.
-A target that a fault breaks, such as an invariant or an `ensures` rule, is a bug where a run reaches it, and so is a response that a run answers late.
+A target that a fault breaks, such as an invariant or an `ensures` rule, is a bug where a run reaches it, and so is a deadline that a run answers late.
 A behavior target, a class of out line, gives a test input where a run reaches it.
 A pair of input kinds that a run takes in a row gives a test input too, but it is no target: `explore` lists it in its coverage.
 A command or query that lists no `Outside` caller has no behavior target: an implementation has no route to it from outside, so a trace that sends it from outside would judge only the adapter that writes the answer.
@@ -65,7 +65,7 @@ The target's kind and that state decide which stage ends it:
 | Target | settled | past the bounds | open |
 | --- | --- | --- | --- |
 | a target a fault breaks | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
-| a response | `prove` | `explore` | `explore` |
+| a deadline | `prove` | `explore` | `explore` |
 | a behavior target | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
 
 A command prints one `Target` line per target a stage judged, after every stage it runs, its `Explore.coverage` lines and its budget lines.
@@ -73,7 +73,7 @@ The line's kind is the answer the stages gave, with the exit code in brackets:
 
 | Target | no run exists, as `prove` showed | a stage found a run | neither |
 | --- | --- | --- | --- |
-| a property: a target a fault breaks, or a response | `Target.holds` (0) | `Target.violated` (1) | `Target.undecided` (2) |
+| a property: a target a fault breaks, or a deadline | `Target.holds` (0) | `Target.violated` (1) | `Target.undecided` (2) |
 | a behavior target | `Target.unreachable` (0) | `Target.reached` (0) | `Target.notFound` (0), or `Target.undecided` (2) where a question has no answer |
 
 A run a later stage found is never hidden.
@@ -221,7 +221,7 @@ These are what 0.7.0 does not check or does not prove, with what is planned for 
 
 - `explore` reads a field's boundaries off the spec's source, from a comparison of the field with a literal: `<`, `<=`, `>`, `>=`, `==`, `!=`, or a literal in a `case` pattern, in a command's or query's `accepts`, a command's `decide`, or a function they call. The literal side is a literal, an expression of literals, a constant, or a call of a function of no arguments that returns one. The field side is the input itself in `accepts`, `ctx.input` in `decide`, a field or tuple item of either, a variable a `let` or a pattern binds to one of those, or a field of a value of a type the spec declares, such as `line.quantity` in `bag.all(input.lines, satisfying: fn(line) { line.quantity >= 1 })`. A function they call compares the field its call passes, so moving a comparison into a helper changes nothing. A field of a declared type takes the boundaries of every comparison of that field, wherever the type sits in the input. A computed value, such as `bag.size(input.lines) >= 1` or `string.length(input.email) >= 3`, a parameter of a function passed as a value, such as the item `bag.all` hands its predicate, unless the comparison reads a field of it, a comparison in a reaction, a machine or a source's events, and a Date or Duration comparison give none, so list such values in `tazuna.values`. Planned: measure which comparisons specs write that the reading misses.
 - Each service is checked alone. A subscribed event may hold any value of its source's type, whatever the publishing service can emit, so a verdict about one service can rest on an event no publisher sends. No line checks that what one service publishes matches what another expects, nor any property that spans services. Planned for 0.8.0: a publisher declares what it emits and tazuna checks that, a subscriber relies only on that declaration, and properties across services are checked under delay, loss and reordering.
-- `explore` covers the times one step can tell apart, not those a later step can. A service that keeps an instant from one step to a later one lists `keptTimes` under the `coverage`'s `uncoveredTimes`, because a later step can need a time that sums several lengths, such as one between two stored deadlines. Every service with a timer or a response keeps one, since its records keep each deadline. Where the coverage lists any `uncoveredTimes`, `explore`'s `looked` entries speak only of the runs it tried, and no line's kind changes. Planned for 0.8.0, in the same design as delay between services: measure what stays uncovered, then choose between longer searches and zones as UPPAAL keeps them.
+- `explore` covers the times one step can tell apart, not those a later step can. A service that keeps an instant from one step to a later one lists `keptTimes` under the `coverage`'s `uncoveredTimes`, because a later step can need a time that sums several lengths, such as one between two stored deadlines. Every service with a timer or a deadline keeps one, since its records keep each deadline. Where the coverage lists any `uncoveredTimes`, `explore`'s `looked` entries speak only of the runs it tried, and no line's kind changes. Planned for 0.8.0, in the same design as delay between services: measure what stays uncovered, then choose between longer searches and zones as UPPAAL keeps them.
 - Which services compare times only with the instants they hold, moved by written lengths, is read off the spec's source. `explore` lists every other use, such as computing a time, under the `coverage`'s `uncoveredTimes`. No theorem yet ties that reading to the step, so the one-step coverage behind `explore`'s `looked` entries rests on it. Planned for 0.8.0 with the zones: a theorem that a step with no listed use acts alike on two times that lie on the same side of every tried instant.
 - `check` validates, rather than derives, a few facts of the program loading builds, such as that no two kept functions share a site. A program that breaks one prints `Internal.error`, a tazuna bug.
 - Ids that cannot be guessed, authentication, and anything else outside the spec's values are the implementation's concern.

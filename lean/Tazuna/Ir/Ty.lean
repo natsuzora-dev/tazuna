@@ -50,7 +50,7 @@ def decl : Dsl → String × List String × String
   | .bounds => ("Bounds", ["records"], "The most items each collection of a service's state and inputs holds in what prove and search consider.")
   | .bound => ("Bound", ["records"], "At most how many items one collection of a service's state holds at any time.")
   | .collection => ("Collection", ["records"], "A collection of a service's state that a bound names: a table, bag or list field of the records, or a machine's table of instances.")
-  | .response => ("Response", ["records", "event"], "After one event, another within a time, by a deadline the records keep.")
+  | .response => ("Deadline", ["records", "event"], "After one event, another within a time, by a deadline the records keep.")
   | .scenario => ("Scenario", ["records", "event", "caller"],
       "Steps a service takes from its initial records, compared with a snapshot.")
   | .step => ("Step", ["records", "event", "caller"], "One step of a scenario.")

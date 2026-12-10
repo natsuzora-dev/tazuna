@@ -3,10 +3,10 @@
 import shop_spec/inventory
 import shop_spec/orders.{type Records}
 import shop_spec/orders/commands
+import shop_spec/orders/deadlines
 import shop_spec/orders/machines
 import shop_spec/orders/queries
 import shop_spec/orders/reactions
-import shop_spec/orders/responses
 import shop_spec/orders/scenarios
 import shop_spec/orders/state
 import shop_spec/payments
@@ -35,8 +35,8 @@ pub fn service() -> Service(Records) {
     machines: [tazuna.any_machine(machines.payment_deadline())],
     reactions: [reactions.checkout()],
     invariants: state.invariants(),
-    responses: [
-      responses.a_placed_order_is_confirmed_or_cancelled_in_time(),
+    deadlines: [
+      deadlines.a_placed_order_is_confirmed_or_cancelled_in_time(),
     ],
     cascade: 1,
     scenarios: [

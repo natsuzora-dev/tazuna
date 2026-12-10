@@ -48,7 +48,7 @@ fn tasks() -> tazuna.Service(Records) {
     invariants: [
       tazuna.rule("at most 2", fn(r: Records) { table.size(r.tasks) <= 2 }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

@@ -78,7 +78,7 @@ fn counter() -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: invariants(),
-    responses: [acknowledged()],
+    deadlines: [acknowledged()],
     cascade: 1,
     scenarios: [],
   )
@@ -145,12 +145,12 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   [tazuna.rule("below three", fn(records: Records) { records.total < 3 })]
 }
 
-fn acknowledged() -> tazuna.Response(Records, Event) {
-  tazuna.response(
+fn acknowledged() -> tazuna.Deadline(Records, Event) {
+  tazuna.deadline(
     name: "acknowledged",
     after: fn(_event: Event) { True },
     then: fn(_t: Event, _event: Event) { False },
     within: duration.milliseconds(1),
-    deadline: fn(_records: Records, _event: Event) { None },
+    at: fn(_records: Records, _event: Event) { None },
   )
 }

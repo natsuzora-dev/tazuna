@@ -33,7 +33,7 @@ fn pool() -> tazuna.Service(Records) {
     invariants: [
       tazuna.rule("not bad", fn(records: Records) { !records.bad }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

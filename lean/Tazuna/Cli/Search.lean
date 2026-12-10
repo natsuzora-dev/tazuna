@@ -355,7 +355,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
                 (fun _ _ ps hj hd => breakCube_encodes ps.2 hj hd) (breakDead g asks)
                 (Built.of (breakTrace (c.checked v sv.mem) g))
               pure (res.map fun res => searched (.brk g asks rfl rfl res) o p e)
-        | ⟨⟨.response _, _⟩, .toSearch _ h _⟩, _ => absurd rfl (Target.route_search h _)
+        | ⟨⟨.deadline _, _⟩, .toSearch _ h _⟩, _ => absurd rfl (Target.route_search h _)
         | t, _ => unchanged t
       batch := (fun xs rs => xs.push ⟨sv, rs⟩) <$> batch <*>
         Batch.all (run.targets.attach.zipIdx.toArray.map fun (⟨t, ht⟩, ti) => job t ht ti)

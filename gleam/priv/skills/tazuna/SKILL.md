@@ -19,7 +19,7 @@ What a construct or a line means is in the docs and in `explain`, so read those 
 1. The types: the records the service keeps, its events, its callers, and each command's input and rejection.
 2. The commands and queries, each with `accepts`, `decide` and `ensures`, then `apply` and the invariants.
 3. The scenarios that show what the service does, one behavior each.
-4. The machines, reactions and responses that the scenarios need.
+4. The machines, reactions and deadlines that the scenarios need.
 5. The model: a scope per service with its bounds, `explore` with its `values`, and `search`.
 
 Run `check` after every edit, and finish each step before you start the next.
@@ -148,7 +148,7 @@ Each entry has a `tag` and a `checkedBy`:
 
 ## Never do these
 
-- Never weaken an invariant, an `ensures` rule, a response or a scenario's expected output to silence a line. If the rule is wrong, say why before you change it.
+- Never weaken an invariant, an `ensures` rule, a deadline or a scenario's expected output to silence a line. If the rule is wrong, say why before you change it.
 - Never delete a scenario or a target to silence a line.
 - Never add an invariant that no run keeps. `test` and `verify` report a broken invariant as a fault, so such an invariant fails there instead.
 - Never run `test --update` before you read every `Test.changed` line.

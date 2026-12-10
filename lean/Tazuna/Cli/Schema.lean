@@ -227,7 +227,7 @@ where
 /-- The arms of a target of each kind, by the tag a line's target carries. -/
 def targetArmsOf : Cli.Target.Tag → List (String × List Slot)
   | .fault => FaultTarget.Tag.all.map fun t => (t.name, fault t)
-  | .response => [(Cli.Target.Tag.response.name, [req .response, req .within])]
+  | .deadline => [(Cli.Target.Tag.deadline.name, [req .deadline, req .within])]
   | .behavior => BehaviorTarget.Tag.all.map fun t => (t.name, behavior t)
 where
   fault : FaultTarget.Tag → List Slot
@@ -290,8 +290,8 @@ def openShape : Shape := .union [
   (Cli.OpenTag.notInductive.ctorName, [req .inputKind, req .step, req .state, req .input, req .outcome,
     ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
       ([.outcome, .fault, .tag], [Ir.Fault.Tag.invariant.name])], none⟩, req .out,
-    opt .trigger "for a response, unless the only part the step breaks is opensLate",
-    opt .breaks "for a response"]),
+    opt .trigger "for a deadline, unless the only part the step breaks is opensLate",
+    opt .breaks "for a deadline"]),
   (Cli.OpenTag.noAnswerAtStep.ctorName, [req .inputKind, req .step, narrowed .cause unknownTags,
     req .resourceLimit]),
   (Cli.OpenTag.noAnswer.ctorName, [narrowed .stage askers, narrowed .cause unknownTags, req .resourceLimit]),
@@ -325,7 +325,7 @@ def LineField.spec : LineField → FieldSpec
   | .step => ⟨"the prove step whose answer the entry gives: prove asks one question per step, coarser than an input kind and splitting answers finer: a command, an answer to an external's request from one requester with one payload, an event of a source, or a clock line, which may fire a machine's timer", stepShape⟩
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
   | .snapshot => ⟨"the snapshot file", .str⟩
-  | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a response (within: its time limit in milliseconds), or a behavior target (accepted, rejected, invalidCallers, invalidRules, answered, event, request)", targetShape⟩
+  | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a deadline (within: its time limit in milliseconds), or a behavior target (accepted, rejected, invalidCallers, invalidRules, answered, event, request)", targetShape⟩
   | .id => ⟨"the target's id, <service>/<target>: the path of its test input file under the test input directory without .jsonl (names escaped, words joined by spaces); --only keeps the lines whose id it starts", .str⟩
   | .tag => ⟨"which arm of its object: it names the object's other fields", .str⟩
   | .rule => ⟨"a rule's name", .str⟩
@@ -338,8 +338,8 @@ def LineField.spec : LineField → FieldSpec
   | .name => ⟨"a name the spec gives: a handle's (a command, a query, an external's request or a source's event), or the name of what the line is about", .str⟩
   | .variant => ⟨"a variant's name", .str⟩
   | .source => ⟨"the service or external that lists an event's source", .str⟩
-  | .response => ⟨"a response's name", .str⟩
-  | .within => ⟨"a response's time limit, in milliseconds", .int⟩
+  | .deadline => ⟨"a deadline's name", .str⟩
+  | .within => ⟨"a deadline's time limit, in milliseconds", .int⟩
   | .payload => ⟨"the literal parts of the payload the kind's send writes, or (_)", .str⟩
   | .digest => ⟨"the start of a digest of the kind's send site, which tells apart two kinds its other fields do not", .str⟩
   | .firstInput => ⟨"a pair's first input kind", inputKindShape⟩
@@ -366,7 +366,7 @@ def LineField.spec : LineField → FieldSpec
   | .lateBy => ⟨"the most milliseconds a machine fires a timer after its deadline", .int⟩
   | .«by» => ⟨"the stage that found the run", .enum [Cli.Stage.explore.ctorName, Cli.Stage.search.ctorName]⟩
   | .why => ⟨"why prove did not show that no step goes past the model's bounds: pastBounds (an input type holds more items than they allow, or the solver found such a step) or noAnswer (the solver gave no answer within its resource limit)", .enum Cli.BoundsGap.ctorNames⟩
-  | .«open» => ⟨"why the stages settled nothing, one entry each: notInductive (a state where every invariant holds and an input whose step breaks the property, which a run may never reach; with the step's state, input, outcome, out lines and, for a response, the trigger and the parts it breaks), noAnswerAtStep (prove's question at an input kind's step has no answer within the resource limit), noAnswer (prove's question about an output kind, or search's question, has no answer within the resource limit) or unread (Lean did not take a solver model, as gap says). A property's entries from prove come one per input kind whose steps prove did not show keep it, in the input kinds' order", .list openShape⟩
+  | .«open» => ⟨"why the stages settled nothing, one entry each: notInductive (a state where every invariant holds and an input whose step breaks the property, which a run may never reach; with the step's state, input, outcome, out lines and, for a deadline, the trigger and the parts it breaks), noAnswerAtStep (prove's question at an input kind's step has no answer within the resource limit), noAnswer (prove's question about an output kind, or search's question, has no answer within the resource limit) or unread (Lean did not take a solver model, as gap says). A property's entries from prove come one per input kind whose steps prove did not show keep it, in the input kinds' order", .list openShape⟩
   | .looked => ⟨"each later stage that looked for a run and found none, with the range it looked in: explore (its caps, items per input and waits, and the assumptions of its runs) or search (the most inputs of a run, and the assumptions of its runs); empty where prove alone ran", .list lookedShape⟩
   | .scope => ⟨"the model the line rests on and the values of it the line reads, as the model writes them", scopeShape⟩
   | .coverage => ⟨"what explore covered of the scope: its depth, why it stopped, what its inputs tried, and the time uses it does not cover", coverageShape⟩
@@ -398,8 +398,8 @@ def LineField.spec : LineField → FieldSpec
   | .outcome => ⟨"how the step ended, as tag (accepted, answered, rejected, invalid, notEnabled, fault) and fields: for invalid and notEnabled, cause; for a fault, fault; for explore and search, the last step of the trace", outcomeShape⟩
   | .fault => ⟨"the fault, as tag (invariant, ensures, cascadeLimit, invalidEffect) and fields: for invariant, rules; for ensures, command and rules; for invalidEffect, request, cause and rules", faultShape⟩
   | .out => ⟨"the out lines of the step", .list .wire⟩
-  | .breaks => ⟨"each part of the response the step breaks: opensLate (a trigger has no deadline within its time), movesLater (an open deadline goes or moves later without its answer) or passes (a clock line passes an open deadline)", .list (.enum (Ir.ResponseV.Part.Tag.all.map (·.name)))⟩
-  | .trigger => ⟨"for a response, the waiting trigger whose deadline the step lets go, moves later or passes", .wire⟩
+  | .breaks => ⟨"each part of the deadline the step breaks: opensLate (a trigger has no deadline within its time), movesLater (an open deadline goes or moves later without its answer) or passes (a clock line passes an open deadline)", .list (.enum (Ir.ResponseV.Part.Tag.all.map (·.name)))⟩
+  | .trigger => ⟨"for a deadline, the waiting trigger whose deadline the step lets go, moves later or passes", .wire⟩
   | .steps => ⟨"the number of inputs of the run found or written", .int⟩
   | .expected => ⟨"the trace lines, as text, the snapshot or the spec has there: for test, the snapshot's line, none where the snapshot has no line there or there is no snapshot", .list .str⟩
   | .actual => ⟨"the trace lines, as text, the run or the trace has there: for test, the run's line, none where the run has no line there", .list .str⟩
@@ -415,7 +415,7 @@ def LineField.spec : LineField → FieldSpec
   | .backedBy => ⟨"the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots", .list .str⟩
   | .reason => ⟨"why the kind names no theorem: what computes what its line says", .str⟩
   | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩
-  | .nameScope => ⟨"what the name is one of: the spec's services and externals, a service's requests, sources, machines, reactions, deadlines (responses), scenarios or event names, an external's declarations, one owner's rules, fresh labels, or a custom type's variants", .enum Ir.NameScope.ctorNames⟩
+  | .nameScope => ⟨"what the name is one of: the spec's services and externals, a service's requests, sources, machines, reactions, deadlines, scenarios or event names, an external's declarations, one owner's rules, fresh labels, or a custom type's variants", .enum Ir.NameScope.ctorNames⟩
   | .other => ⟨"the earlier name that differs from `name` only by ASCII case", .str⟩
   | .customType => ⟨"a custom type's name, with its module", .str⟩
   | .namedBy => ⟨"the call whose name is no string literal", .enum Ir.NamedBy.ctorNames⟩

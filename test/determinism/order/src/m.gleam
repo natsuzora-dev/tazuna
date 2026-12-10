@@ -53,7 +53,7 @@ fn counter() -> tazuna.Service(Records) {
       tazuna.rule("a", fn(r: Records) { r.total < 50 }),
       tazuna.rule("b", fn(r: Records) { r.total < 60 }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

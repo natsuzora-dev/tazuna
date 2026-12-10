@@ -94,7 +94,7 @@ fn cubes() -> tazuna.Service(Records) {
         != records.c * records.c * records.c
       }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )
@@ -141,7 +141,7 @@ fn tasks() -> tazuna.Service(Tasks) {
     machines: [],
     reactions: [],
     invariants: [tazuna.rule("always", fn(_records: Tasks) { True })],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

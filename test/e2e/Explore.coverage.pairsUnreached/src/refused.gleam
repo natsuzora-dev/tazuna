@@ -73,7 +73,7 @@ fn scorer() -> tazuna.Service(Records) {
     machines: [],
     reactions: [lookup()],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 2,
     scenarios: [],
   )

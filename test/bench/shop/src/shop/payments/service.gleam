@@ -72,7 +72,7 @@ pub fn service() -> tazuna.Service(Records) {
     machines: [tazuna.any_machine(gateway_call())],
     reactions: [charge_flow()],
     invariants: invariants(),
-    responses: [screening_ends_within_5_minutes()],
+    deadlines: [screening_ends_within_5_minutes()],
     cascade: 2,
     scenarios: [],
   )
@@ -511,8 +511,8 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   ]
 }
 
-fn screening_ends_within_5_minutes() -> tazuna.Response(Records, Event) {
-  tazuna.response(
+fn screening_ends_within_5_minutes() -> tazuna.Deadline(Records, Event) {
+  tazuna.deadline(
     name: "screening ends within 5 minutes",
     after: fn(event) {
       case event {
@@ -530,7 +530,7 @@ fn screening_ends_within_5_minutes() -> tazuna.Response(Records, Event) {
       }
     },
     within: duration.minutes(5),
-    deadline: fn(records: Records, trigger) {
+    at: fn(records: Records, trigger) {
       case trigger {
         ScreeningStarted(order:) ->
           case table.get(records.payments, order) {

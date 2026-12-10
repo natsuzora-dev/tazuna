@@ -79,7 +79,7 @@ fn service() -> tazuna.Service(Records) {
     machines: [tazuna.any_machine(reminder())],
     reactions: [mail()],
     invariants: invariants(),
-    responses: [an_added_task_is_reminded_or_done_in_time()],
+    deadlines: [an_added_task_is_reminded_or_done_in_time()],
     cascade: 2,
     scenarios: [remind_the_open_task()],
   )
@@ -282,11 +282,11 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   ]
 }
 
-fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Response(
+fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Deadline(
   Records,
   Event,
 ) {
-  tazuna.response(
+  tazuna.deadline(
     name: "an added task is reminded or done in time",
     after: fn(event) {
       case event {
@@ -302,7 +302,7 @@ fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Response(
       }
     },
     within: duration.add(time_to_remind(), firing_bound()),
-    deadline: fn(records: Records, trigger) {
+    at: fn(records: Records, trigger) {
       case trigger {
         Added(task:, ..) ->
           case table.get(records.tasks, task) {

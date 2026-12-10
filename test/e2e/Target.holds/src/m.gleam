@@ -132,13 +132,13 @@ fn counter() -> tazuna.Service(Records) {
     invariants: [
       tazuna.rule("not negative", fn(records: Records) { records.total >= 0 }),
     ],
-    responses: [
-      tazuna.response(
+    deadlines: [
+      tazuna.deadline(
         name: "an add shows its own amount",
         after: fn(_event) { True },
         then: fn(trigger, event) { trigger == event },
         within: duration.milliseconds(0),
-        deadline: fn(_records: Records, _trigger: Event) { None },
+        at: fn(_records: Records, _trigger: Event) { None },
       ),
     ],
     cascade: 1,
@@ -186,7 +186,7 @@ fn calendar_checks() -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )
@@ -284,7 +284,7 @@ fn jobs() -> tazuna.Service(JobRecords) {
     machines: [tazuna.any_machine(runner())],
     reactions: [],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

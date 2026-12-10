@@ -38,7 +38,7 @@ fn asker() -> tazuna.Service(Records) {
     machines: [],
     reactions: [on_asked()],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 3,
     scenarios: [asking()],
   )

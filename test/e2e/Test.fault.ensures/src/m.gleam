@@ -46,7 +46,7 @@ fn counter() -> tazuna.Service(Records) {
     machines: [tazuna.any_machine(watch())],
     reactions: [],
     invariants: invariants(),
-    responses: [],
+    deadlines: [],
     cascade: 3,
     scenarios: [basic()],
   )

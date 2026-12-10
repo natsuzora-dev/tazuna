@@ -49,20 +49,20 @@ fn tasks(name: String) -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: [],
-    responses: [
-      tazuna.response(
+    deadlines: [
+      tazuna.deadline(
         name: "added",
         after: fn(_e: Event) { True },
         then: fn(_trigger: Event, _e: Event) { True },
         within: duration.milliseconds(1),
-        deadline: fn(_r: Records, _trigger: Event) { None },
+        at: fn(_r: Records, _trigger: Event) { None },
       ),
-      tazuna.response(
+      tazuna.deadline(
         name: "added",
         after: fn(_e: Event) { True },
         then: fn(_trigger: Event, _e: Event) { True },
         within: duration.milliseconds(5),
-        deadline: fn(_r: Records, _trigger: Event) { None },
+        at: fn(_r: Records, _trigger: Event) { None },
       ),
     ],
     cascade: 3,

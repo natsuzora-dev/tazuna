@@ -18,7 +18,7 @@ It asks the other services for what it needs by publishing events, and it moves 
 5. Orders confirms a paid order and mails the customer.
 
 An order that is not paid within 15 minutes is cancelled by the timer of the machine `payment deadline`, which may fire up to a minute late.
-So the response promises 16 minutes.
+So the deadline promises 16 minutes.
 The gateway may take the money after the order was cancelled, so payments refunds a late charge too.
 
 `spec/src/shop_spec.gleam` lists the services in `spec()` and their scope in `model()`.
@@ -53,7 +53,7 @@ gleam run -m tazuna -- check shop_spec
 gleam run -m tazuna -- prove shop_spec --jobs 4
 ```
 
-Every invariant and response reads `Target.holds`, with `stepsWithinBounds` in its `assumes`.
+Every invariant and deadline reads `Target.holds`, with `stepsWithinBounds` in its `assumes`.
 They did not at first.
 
 `prove` found a real bug in inventory.
@@ -65,7 +65,7 @@ Orders never sends such a quantity, but inventory must not depend on that, becau
 Two counterexamples showed states that no run reaches, and each led to one more invariant:
 
 - After the fix, the same cancellation broke the invariant from a state that held a negative quantity. `hold stock` no longer makes such a hold, but `prove` checks every state where the invariants hold. The invariant `every held quantity is positive` says so.
-- In orders, a clock line broke the response from a state where the deadline of an open order had already passed. No run reaches that state, because the clock line that fires a passed deadline cancels its order. The machine invariant `a passed deadline has cancelled its order` says so.
+- In orders, a clock line broke the deadline from a state where the deadline of an open order had already passed. No run reaches that state, because the clock line that fires a passed deadline cancels its order. The machine invariant `a passed deadline has cancelled its order` says so.
 
 ## Test the scenarios
 

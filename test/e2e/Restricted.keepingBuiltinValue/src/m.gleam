@@ -58,7 +58,7 @@ fn counter() -> tazuna.Service(Records) {
     invariants: [
       mk(tazuna.rule),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 3,
     scenarios: [],
   )

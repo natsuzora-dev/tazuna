@@ -25,7 +25,7 @@ fn orders() -> tazuna.Service(Orders) {
     machines: [],
     reactions: [],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

@@ -216,14 +216,14 @@ def step (s : InputStep) : FieldEl n 2 k stepShape :=
   | .event o nm => obj% stepShape "event" { source := o, name := nm }
   | .clock m => obj% stepShape "clock" { machine := m }
 
-/-- The target as a line names it; `within` is a response's time limit, which no other target reads. -/
+/-- The target as a line names it; `within` is a deadline's time limit, which no other target reads. -/
 def target (t : Target) (within : Int) : FieldEl n 3 k targetShape :=
   match t with
   | .fault (.invariant m r) => obj% targetShape "invariant" { machine := m, rule := r }
   | .fault (.ensures c r) => obj% targetShape "ensures" { command := c, rule := r }
   | .fault .cascade => obj% targetShape "cascade" {}
   | .fault (.effect c) => obj% targetShape "effect" { request := c }
-  | .response nm => obj% targetShape "response" { response := nm, within := within }
+  | .deadline nm => obj% targetShape "deadline" { deadline := nm, within := within }
   | .behavior (.accepted c) => obj% targetShape "accepted" { command := c }
   | .behavior (.rejected c v) => obj% targetShape "rejected" { command := c, variant := v }
   | .behavior (.invalidCallers q) => obj% targetShape "invalidCallers" { request := q }
@@ -477,8 +477,8 @@ def found (a : Aim) (by_ : Finder) (trace : String) (steps : Nat) (fault : a.tar
   | ⟨service, .fault g, within, id⟩, f => ⟨.violated, line% (.target .violated) by cases g <;> rfl
       { service := service, target := target (.fault g) within, id := id, «by» := by_.name, trace := trace,
         steps := (steps : Int), outcome := outcome (.halted (.fault f)) }⟩
-  | ⟨service, .response n, within, id⟩, () => ⟨.violated, line% (.target .violated) { service := service,
-      target := target (.response n) within, id := id, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
+  | ⟨service, .deadline n, within, id⟩, () => ⟨.violated, line% (.target .violated) { service := service,
+      target := target (.deadline n) within, id := id, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
 
 end Tazuna.LineOf
 

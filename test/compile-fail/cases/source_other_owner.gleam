@@ -29,7 +29,7 @@ pub fn stock() -> tazuna.Service(Stock) {
     machines: [],
     reactions: [],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 0,
     scenarios: [],
   )

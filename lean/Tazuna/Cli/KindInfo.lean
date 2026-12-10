@@ -303,7 +303,7 @@ def TargetKind.info : TargetKind → KindInfo
       contract := "prove showed that no run from the initial state on valid inputs within the scope's written bounds, \
         on which `assumes` holds, breaks the property, at any length: no step of any input kind from a state of the \
         right shape whose invariants hold breaks it, and check keeps the initial state within the bounds and every \
-        invariant. For a response: every step opens each trigger it does not answer with a deadline in time, keeps \
+        invariant. For a deadline: every step opens each trigger it does not answer with a deadline in time, keeps \
         each waiting deadline no later until its answer, and as a clock line passes no waiting deadline. Where \
         `assumes` lists `stepsWithinBounds`, prove did not show that no step goes past the bounds, for the reason \
         `why` gives, and the claim speaks only of runs whose every step stays within them; explore found no run of \
@@ -318,7 +318,7 @@ def TargetKind.info : TargetKind → KindInfo
       next := addScenario
       contract := "A run from the initial state on valid inputs whose steps before the last take place (none ends \
         in fault or notEnabled) and whose last step faults by a fault the property covers, which `outcome` gives; or, for a \
-        response, a run whose clock lines pass no waiting timer and whose steps violate it. Its trace is written at \
+        deadline, a run whose clock lines pass no waiting timer and whose steps violate it. Its trace is written at \
         `trace`: read with the names its lines show, each line before the last takes place, and for a fault the last \
         faults by that fault. Where the last line is a request, verify on the trace gives a fault there unless it \
         runs out of tries. explore finds it among the runs it tries, search among the runs of at most the scope's \

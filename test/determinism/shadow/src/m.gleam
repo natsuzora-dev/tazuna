@@ -50,7 +50,7 @@ fn counter() -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: [tazuna.rule("stays zero", fn(r: Records) { r.total == 0 })],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

@@ -66,7 +66,7 @@
 +    machines: [],
 +    reactions: [notify(), recheck()],
 +    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
-+    responses: [],
++    deadlines: [],
 +    cascade: 8,
 +    scenarios: [],
 +  )
@@ -256,7 +256,7 @@
 -    machines: [],
 -    reactions: [notify(), recheck()],
 -    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
--    responses: [],
+-    deadlines: [],
 -    cascade: 8,
 -    scenarios: [],
 -  )

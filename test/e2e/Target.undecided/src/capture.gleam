@@ -66,7 +66,7 @@ fn lister() -> tazuna.Service(Records) {
         bag.contains(allowed, records.count) || records.count >= 5
       }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

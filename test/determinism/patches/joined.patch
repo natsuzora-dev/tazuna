@@ -98,7 +98,7 @@
 +      tazuna.rule("three", fn(_b: Books) { True }),
 +      tazuna.rule("four", fn(_b: Books) { True }),
 +    ],
-+    responses: [],
++    deadlines: [],
 +    cascade: 2,
 +    scenarios: [],
 +  )

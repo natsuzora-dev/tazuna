@@ -62,7 +62,7 @@ fn mail(name: String) -> tazuna.Service(Records) {
     machines: [],
     reactions: [again()],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 10,
     scenarios: [],
   )

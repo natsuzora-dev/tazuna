@@ -31,7 +31,7 @@ fn counter() -> tazuna.Service(Records) {
     invariants: [
       tazuna.rule("under 50", fn(records: Records) { records.total < 50 }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 3,
     scenarios: [],
   )

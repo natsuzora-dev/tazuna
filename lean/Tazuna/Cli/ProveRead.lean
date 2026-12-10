@@ -43,7 +43,7 @@ def Target.invariantTaken? : Target → Option Assumed
 before use, each machine's timers fire as written, and every invariant the run did not prove holds before the step,
 as a target of its own. -/
 def lineAssumes (firing : List Assumed) (unproved : List Target) : Target → List Assumed
-  | .response _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
+  | .deadline _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
   | g@(.fault _) | g@(.behavior _) =>
     Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
 
@@ -266,7 +266,7 @@ structure RespAsked (resp : ResponseV sv.v.records sv.v.event) where
 /-- Whether prove asks the response's questions at the step: where `--only` keeps the response, as each kind's line
 on it rests on every step's (`RespKindsRead.left`). -/
 def RespAsked.kept (o : Only) {resp : ResponseV sv.v.records sv.v.event} (_ra : RespAsked resp) : Bool :=
-  o.keeps (.response resp.name)
+  o.keeps (.deadline resp.name)
 
 variable (sv) in
 /-- One response's questions at one input kind with their answers, a bound one and a target one, where prove asks
@@ -462,7 +462,7 @@ target. -/
 def Proves : Target → Prop
   | .fault g => ∃ ks, StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     faultVerdict g r.fits (ks.map (·.2)) = .proved
-  | .response n => ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∃ ks rs,
+  | .deadline n => ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∃ ks rs,
     StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     RespStatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded resp rs ∧
     responseVerdict (rs.map (·.2)) r.fits (ks.map (·.2)) = .proved
@@ -473,7 +473,7 @@ within the bounds. -/
 def ProvesWithin : Target → Prop
   | .fault g => ∃ ks fits, StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     faultVerdict g fits (ks.map (·.2)) = .withinBounds
-  | .response n => ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∃ ks rs fits,
+  | .deadline n => ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∃ ks rs fits,
     StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     RespStatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded resp rs ∧
     responseVerdict (rs.map (·.2)) fits (ks.map (·.2)) = .withinBounds
@@ -483,14 +483,14 @@ def ProvesWithin : Target → Prop
 def ShowsDead : Target → Prop
   | .behavior g => g.byQuery r.sv.v = false ∧ g.byOwn r.sv.v = false ∧
     inputsFit r.sv.L r.sv.v = true ∧ ∀ inp ∈ r.Kinds, ShowsLine r.sv.L g r.c.P r.sv.senv r.sv.coded False inp
-  | .fault _ | .response _ => False
+  | .fault _ | .deadline _ => False
 
 /-- The facts that `unshown_within` rests on, for prove's unreachable verdict on the target within the bounds: each
 kind's line wherever the step fits the bounds. -/
 def ShowsDeadWithin : Target → Prop
   | .behavior g => g.byQuery r.sv.v = false ∧ g.byOwn r.sv.v = false ∧
     ∀ F, F → ∀ inp ∈ r.Kinds, ShowsLine r.sv.L g r.c.P r.sv.senv r.sv.coded F inp
-  | .fault _ | .response _ => False
+  | .fault _ | .deadline _ => False
 
 variable {r}
 
@@ -503,9 +503,9 @@ theorem proves_fault {g : FaultTarget} (h : r.Proves (.fault g)) (f : Fault) (hf
   faultVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr r.sv.init hv f hf r.sv.initHolds is
     (lineAssumes_valid has) hib x hxb
 
-theorem proves_response {n : String} (h : r.Proves (.response n)) (firing : List Assumed) (unproved : List Target) :
+theorem proves_response {n : String} (h : r.Proves (.deadline n)) (firing : List Assumed) (unproved : List Target) :
     ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ xs,
-      (∀ a ∈ lineAssumes firing unproved (.response n), a.Holds (Step.State.init r.sv.v) xs) →
+      (∀ a ∈ lineAssumes firing unproved (.deadline n), a.Holds (Step.State.init r.sv.v) xs) →
       (∀ y ∈ xs, r.sv.L.written.input y = true) →
       ¬ resp.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
   let ⟨resp, hm, hn, _, _, hk, hrs, hv⟩ := h
@@ -535,10 +535,10 @@ theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Faul
   faultVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr (.inr hv) f hf r.sv.initHolds is
     (lineAssumes_valid has) x hfit hs hx hxb
 
-theorem within_response {n : String} (h : r.ProvesWithin (.response n)) (firing : List Assumed)
+theorem within_response {n : String} (h : r.ProvesWithin (.deadline n)) (firing : List Assumed)
     (unproved : List Target) :
     ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ xs,
-      (∀ a ∈ lineAssumes firing unproved (.response n), a.Holds (Step.State.init r.sv.v) xs) →
+      (∀ a ∈ lineAssumes firing unproved (.deadline n), a.Holds (Step.State.init r.sv.v) xs) →
       Step.EachStep (RespScope r.sv.L r.c.P r.sv.senv r.sv.coded (r.c.checked r.sv.v r.sv.mem).callerData resp)
         (Step.State.init r.sv.v) xs →
       ¬ resp.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=

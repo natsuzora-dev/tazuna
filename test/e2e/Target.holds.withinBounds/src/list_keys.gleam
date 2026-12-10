@@ -70,7 +70,7 @@ fn watcher() -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: invariants(),
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

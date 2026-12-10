@@ -69,7 +69,7 @@ fn pairs() -> tazuna.Service(Records) {
         table.size(records.small) != 2
       }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

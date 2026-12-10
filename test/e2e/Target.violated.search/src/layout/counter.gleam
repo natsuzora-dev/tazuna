@@ -14,7 +14,7 @@ pub fn service() -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: checks.invariants(),
-    responses: [checks.a_big_add_is_followed_by_a_one()],
+    deadlines: [checks.a_big_add_is_followed_by_a_one()],
     cascade: 1,
     scenarios: [],
   )

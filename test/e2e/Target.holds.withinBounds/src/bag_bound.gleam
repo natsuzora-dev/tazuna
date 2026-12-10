@@ -65,7 +65,7 @@ fn seen() -> tazuna.Service(Records) {
         bag.all(records.seen, satisfying: fn(n) { n > 0 })
       }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

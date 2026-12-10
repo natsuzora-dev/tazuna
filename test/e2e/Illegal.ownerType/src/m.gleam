@@ -100,7 +100,7 @@ fn tasks() -> tazuna.Service(Records) {
     machines: [],
     reactions: [notify()],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 10,
     scenarios: [],
   )

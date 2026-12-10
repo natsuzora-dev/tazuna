@@ -70,7 +70,7 @@ pub fn service() -> tazuna.Service(Records) {
     machines: [tazuna.any_machine(low_stock())],
     reactions: [allocate()],
     invariants: invariants(),
-    responses: [an_arriving_order_is_answered_at_once()],
+    deadlines: [an_arriving_order_is_answered_at_once()],
     cascade: 2,
     scenarios: [restocking_adds_up()],
   )
@@ -393,8 +393,8 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   ]
 }
 
-fn an_arriving_order_is_answered_at_once() -> tazuna.Response(Records, Event) {
-  tazuna.response(
+fn an_arriving_order_is_answered_at_once() -> tazuna.Deadline(Records, Event) {
+  tazuna.deadline(
     name: "an arriving order is answered at once",
     after: fn(event) {
       case event {
@@ -414,7 +414,7 @@ fn an_arriving_order_is_answered_at_once() -> tazuna.Response(Records, Event) {
       }
     },
     within: duration.milliseconds(0),
-    deadline: fn(_records, _trigger) { None },
+    at: fn(_records, _trigger) { None },
   )
 }
 

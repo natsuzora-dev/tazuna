@@ -54,7 +54,7 @@ fn counter() -> tazuna.Service(Records) {
         r.total >= 0 && add() == add()
       }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

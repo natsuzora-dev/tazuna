@@ -7,21 +7,21 @@ open Tazuna.Ir
 /-- A target: a property, which a fault or a late answer breaks, or an output kind, which a run reaches. -/
 inductive Target where
   | fault (g : FaultTarget)
-  | response (name : String)
+  | deadline (name : String)
   | behavior (g : BehaviorTarget)
 deriving DecidableEq, Repr
 
 /-- What a test input file is of: a target, or a pair of input kinds explore reached one right after the other. -/
 inductive TestInput where
   | fault (g : FaultTarget)
-  | response (name : String)
+  | deadline (name : String)
   | behavior (g : BehaviorTarget)
   | pair (first second : InputKind)
 deriving DecidableEq, Repr
 
 def Target.input : Target → TestInput
   | .fault g => .fault g
-  | .response n => .response n
+  | .deadline n => .deadline n
   | .behavior g => .behavior g
 
 inductive InputStep where
@@ -386,11 +386,11 @@ def breakWords : TestInput → List (List Char)
   | .fault (.ensures c r) => ["ensures".toList, escName c, escName r]
   | .fault .cascade => ["cascade".toList, "bound".toList]
   | .fault (.effect c) => ["effect".toList, escName c, "accepted".toList]
-  | .response n => ["response".toList, escName n]
+  | .deadline n => ["deadline".toList, escName n]
   | .behavior _ | .pair .. => []
 
 def TestInput.breakable : TestInput → Bool
-  | .fault _ | .response _ => true
+  | .fault _ | .deadline _ => true
   | .behavior _ | .pair .. => false
 
 theorem breakWords_spaceless (t : TestInput) : ∀ w ∈ breakWords t, ' ' ∉ w ∧ '/' ∉ w := by
@@ -410,7 +410,7 @@ theorem breakWords_inj {t t' : TestInput} (ht : t.breakable = true) (ht' : t'.br
 def TestInput.traceWords : TestInput → List Char × List (List Char)
   | .behavior g => ([], g.words)
   | .fault g => ("properties/".toList, breakWords (.fault g))
-  | .response n => ("properties/".toList, breakWords (.response n))
+  | .deadline n => ("properties/".toList, breakWords (.deadline n))
   | .pair a b => ("pairs/".toList, pairWords a b)
 
 /-- A target's words under the directory its kind of target shares (properties/, pairs/ or none). -/
@@ -519,7 +519,7 @@ theorem traceFile_inj {s s' : String} {t t' : TestInput} (h : traceFile s t = tr
   "s/pairs/command %74hen then clock firing %74hen.jsonl"
 #guard traceFile "counter" (.fault (.invariant none "under 50")) == "counter/properties/invariant under+50.jsonl"
 #guard traceFile "s" (.fault (.ensures "a b" "c")) == "s/properties/ensures a+b c.jsonl"
-#guard traceFile "s" (.response "late") == "s/properties/response late.jsonl"
+#guard traceFile "s" (.deadline "late") == "s/properties/deadline late.jsonl"
 
 #guard traceFile "counter" (.behavior (.accepted "add")) == "counter/add accepted.jsonl"
 #guard traceFile "s" (.behavior (.invalidRules "q" "(not in callers)")) == "s/q invalidRules %28not+in+callers%29.jsonl"

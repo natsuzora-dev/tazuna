@@ -34,7 +34,7 @@ fn orderly() -> tazuna.Service(Records) {
     machines: [],
     reactions: [zeta(), alpha()],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 3,
     scenarios: [starting()],
   )

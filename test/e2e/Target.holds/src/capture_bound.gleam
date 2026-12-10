@@ -67,7 +67,7 @@ fn seen() -> tazuna.Service(Records) {
         bag.size(records.seen) != 3 && bag.size(allowed) == 5
       }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

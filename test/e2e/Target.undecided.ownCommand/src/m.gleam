@@ -115,7 +115,7 @@ fn counter() -> tazuna.Service(Records) {
     invariants: [
       tazuna.rule("not negative", fn(records: Records) { records.total >= 0 }),
     ],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )
@@ -208,7 +208,7 @@ fn probe() -> tazuna.Service(Marks) {
     machines: [],
     reactions: [],
     invariants: [],
-    responses: [],
+    deadlines: [],
     cascade: 1,
     scenarios: [],
   )

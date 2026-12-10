@@ -64,7 +64,7 @@ pub fn service() -> tazuna.Service(Records) {
     machines: [tazuna.any_machine(sale_clock())],
     reactions: [],
     invariants: invariants(),
-    responses: [a_sale_ends_within_a_day()],
+    deadlines: [a_sale_ends_within_a_day()],
     cascade: 1,
     scenarios: [a_sale_runs_for_a_day()],
   )
@@ -418,8 +418,8 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   ]
 }
 
-fn a_sale_ends_within_a_day() -> tazuna.Response(Records, Event) {
-  tazuna.response(
+fn a_sale_ends_within_a_day() -> tazuna.Deadline(Records, Event) {
+  tazuna.deadline(
     name: "a sale ends within a day",
     after: fn(event) {
       case event {
@@ -434,7 +434,7 @@ fn a_sale_ends_within_a_day() -> tazuna.Response(Records, Event) {
       }
     },
     within: duration.hours(24),
-    deadline: fn(records: Records, trigger) {
+    at: fn(records: Records, trigger) {
       case trigger {
         SaleStarted(sku:, ..) ->
           case table.get(records.sales, sku) {

@@ -97,11 +97,11 @@ No real scheduler fires a timer at its deadline, so a machine with timers says h
 `tazuna.late_by_at_most` bounds the delay, as Lamport's "Real Time is Really Simple" bounds `now` and UPPAAL bounds a location with an invariant.
 `tazuna.no_bound` says nothing of when a timer fires, so a promise that needs the timer by some time is violated.
 The bound is part of what the spec means.
-So a response that a timer answers promises its deadline plus the bound, as the todo sample promises 61 minutes for a reminder due after one hour.
+So a deadline that a timer answers promises its time plus the bound, as the todo sample promises 61 minutes for a reminder due after one hour.
 
-A response says that after each event `trigger`, an answering event comes within `within`.
-Its `deadline` reads the deadline the records keep for a waiting trigger, so `prove` checks the response one step at a time, as it checks an invariant.
-Whatever answers a trigger must change what `deadline` reads, so an event that `apply` folds into nothing cannot close a trigger.
+A `deadline` says that after each event `trigger`, an answering event comes within `within`.
+Its `at` reads the deadline the records keep for a waiting trigger, so `prove` checks the deadline one step at a time, as it checks an invariant.
+Whatever answers a trigger must change what `at` reads, so an event that `apply` folds into nothing cannot close a trigger.
 
 ## Meaning and scope live apart
 
@@ -132,7 +132,7 @@ A counterexample to induction is one of two things:
 - A real bug. Fix the behavior.
 - A state no run reaches. State the fact that rules it out as another invariant.
 
-Weakening an invariant or a response until the line goes away hides the bug instead of deciding.
+Weakening an invariant or a deadline until the line goes away hides the bug instead of deciding.
 
 ## Illegal states are unrepresentable
 

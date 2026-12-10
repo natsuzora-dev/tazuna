@@ -3,7 +3,7 @@
 @@ -136,7 +136,7 @@
      reactions: [notify(), recheck()],
      invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
-     responses: [],
+     deadlines: [],
 -    cascade: 4,
 +    cascade: 8,
      scenarios: [],

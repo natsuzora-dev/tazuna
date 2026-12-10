@@ -54,7 +54,7 @@ fn counter() -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: invariants(),
-    responses: [a_big_add_is_followed_by_a_one()],
+    deadlines: [a_big_add_is_followed_by_a_one()],
     cascade: 1,
     scenarios: [],
   )
@@ -94,8 +94,8 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   [tazuna.rule("under 50", fn(records: Records) { records.total < 50 })]
 }
 
-fn a_big_add_is_followed_by_a_one() -> tazuna.Response(Records, Event) {
-  tazuna.response(
+fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(Records, Event) {
+  tazuna.deadline(
     name: "a big add is followed by a one",
     after: fn(event: Event) {
       case event {
@@ -108,6 +108,6 @@ fn a_big_add_is_followed_by_a_one() -> tazuna.Response(Records, Event) {
       }
     },
     within: duration.milliseconds(5),
-    deadline: fn(_records: Records, _trigger: Event) { None },
+    at: fn(_records: Records, _trigger: Event) { None },
   )
 }

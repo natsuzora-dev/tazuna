@@ -281,7 +281,7 @@ def sig : Prim → PrimSig :=
         l "declarations" (.list (.dsl .declared [a, b, param 2])), l "subscriptions" (.list (.dsl .subscription [b])),
         l "machines" (.list (.dsl .anyMachine [a, b])),
         l "reactions" (.list (.dsl .reaction [a, b])), l "invariants" (.list (.dsl .rule [a])),
-        l "responses" (.list (.dsl .response [a, b])), l "cascade" .int,
+        l "deadlines" (.list (.dsl .response [a, b])), l "cascade" .int,
         l "scenarios" (.list (.dsl .scenario [a, b, param 2]))],
       ret := .dsl .service [a] }
   | .anyService =>
@@ -346,7 +346,7 @@ def sig : Prim → PrimSig :=
       tvars := [], params := [l "bound" .span], ret := .dsl .firing [] }
   | .noBound =>
     { name := "no_bound",
-      doc := "A machine's timers may fire any time after their deadline: a clock line may move time past a waiting timer's deadline without firing it, so a response or invariant that needs the timer to fire by some time is violated.",
+      doc := "A machine's timers may fire any time after their deadline: a clock line may move time past a waiting timer's deadline without firing it, so a deadline or invariant that needs the timer to fire by some time is violated.",
       tvars := [], params := [], ret := .dsl .firing [] }
   | .reaction =>
     { name := "reaction", doc := "A reaction: effects for each event, without state of its own. `react` runs once for each event a step applies, and the effects it returns start in list order.",
@@ -514,11 +514,11 @@ def sig : Prim → PrimSig :=
       tvars := ["records", "event", "key", "state"], dataArgs := true,
       params := [p "machine" (.dsl .machine [a, b, param 2, param 3])], ret := .dsl .collection [a] }
   | .response =>
-    { name := "response",
-      doc := "After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an answer exactly `within` after the trigger is in time, one a millisecond later is not. A response that does not tie the two ignores `trigger`. `deadline` reads the deadline the records keep for a trigger while it waits for its answer, and none once it waits no more. An event satisfying `then` in the trigger's own step answers it, so a trigger its step answers needs no deadline, and a response always answered so can give none. prove checks each step against it: a trigger the step does not answer has a deadline within `within` after it, a waiting deadline ends or moves later only with its answer, and a clock line passes no waiting deadline. Together these hold the response on runs of any length.",
+    { name := "deadline",
+      doc := "After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an answer exactly `within` after the trigger is in time, one a millisecond later is not. A deadline that does not tie the two ignores `trigger`. `at` reads the deadline the records keep for a trigger while it waits for its answer, and none once it waits no more. An event satisfying `then` in the trigger's own step answers it, so a trigger its step answers needs no deadline, and a deadline always answered so can give none. prove checks each step against it: a trigger the step does not answer has a deadline within `within` after it, a waiting deadline ends or moves later only with its answer, and a clock line passes no waiting deadline. Together these hold the deadline on runs of any length.",
       tvars := ["records", "event"], dataArgs := true,
       params := [l "name" .str, l "after" (kept (.fn [b] .bool)), l "then" (kept (.fn [b, b] .bool)), l "within" .span,
-        l "deadline" (kept (.fn [a, b] (.option (.point .ms))))],
+        l "at" (kept (.fn [a, b] (.option (.point .ms))))],
       ret := .dsl .response [a, b] }
   | .scenario =>
     { name := "scenario",
