@@ -1,1 +1,0 @@
-{"kind":"Illegal.outsideIdName","message":"an outside_id's name is not a string literal; write the id as tazuna.outside_id(\"name\")"}

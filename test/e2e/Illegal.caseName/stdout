@@ -1,2 +1,2 @@
-{"kind":"Illegal.caseName","message":"counter: the scenario names Basic and basic differ only by case, so a file system that folds case holds their files as one"}
-{"kind":"Illegal.caseName","message":"counter: the invariant names in range and In range differ only by case, so a file system that folds case holds their files as one"}
+{"col":7,"file":"src/m.gleam","kind":"Illegal.caseName","line":59,"name":"basic","nameScope":"scenarios","other":"Basic"}
+{"col":7,"file":"src/m.gleam","kind":"Illegal.caseName","line":54,"name":"In range","nameScope":"rules","other":"in range"}

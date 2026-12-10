@@ -7,107 +7,104 @@ import Tazuna.Ir.TextBy
 namespace Tazuna.Ir
 
 inductive Illegal where
-  /-- Two services or externals share a name, or two commands or queries of one service, or two machines or two
-  reactions of one service, or two entries of one external, or two of a service's subscriptions have one event line
-  name (`ServiceV.eventName`): a line names what it asks or reports by these names, so each must pick one. -/
-  | wireName
-  /-- A handle does not say truly who owns it: an external's owner type is no custom type of the spec's own, or is
-  another external's owner type or a service's records type; a source, external command or external query handle
-  carries another owner type than the service or external that declares a handle of its kind, name and types; or two
-  owners declare one handle. A handle's kind, name and types name it across the whole spec, so two owners' handles
-  differ in one of them. Two services may share a records type: each lists its own commands, queries and sources. -/
-  | owner
+  /-- Two names a line or a file names things by are one within their scope: the spec's services and externals; a
+  service's commands and queries, its sources, its machines, its reactions, its responses, its scenarios, or the event
+  names its subscriptions give on a line; an external's declarations; one owner's rules (the service's invariants, a
+  machine's, a command's ensures, a command's or query's accepts); or the labels of `fresh` calls, each written in
+  one call. A line names what it asks or reports by these names, so each must pick one. -/
+  | duplicateName
+  /-- Two names that a trace's or a snapshot's file path holds differ only by ASCII case within one scope: the spec's
+  services and externals, an external's declarations, a custom type's variants, a service's commands and queries, its
+  machines, its responses or its scenarios, or one owner's rules. A file system that folds case, as macOS and Windows
+  do by default, would hold two files as one. -/
+  | caseName
+  /-- A name of a service, external, external declaration, variant, command, query or machine is `event`, `then` or
+  `and` once case is folded but not as written: trace file names part their names by these words, written in lower
+  case. -/
+  | reservedName
+  /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
+  fields under their labels, so a field labelled so has no place. -/
+  | tagLabel
+  /-- A scenario's name is empty, holds `/` or starts with `.`: it names the scenario's snapshot file. -/
+  | scenarioName
+  /-- A `command`, `query`, `source`, `external_command`, `external_query`, `outside_id` or `fresh` call takes a name
+  that is no string literal: check, prove and explore see which request, id or label a name is without running the
+  spec. An `outside_id` in a scenario's steps, which only `test` runs, may compute its name. -/
+  | nameNotLiteral
+  /-- A source, external command or external query handle carries another owner type than the service or external
+  that declares a handle of its kind, name and types. -/
+  | ownerType
+  /-- An external's owner type is no custom type of the spec's own, or is another external's owner type or a
+  service's records type, so a handle that carries it does not say who owns it. Two services may share a records type:
+  each lists its own commands, queries and sources. -/
+  | ownerDistinct
+  /-- Two services or externals declare a handle of one kind, name and types: those name a handle across the spec. -/
+  | duplicateDeclaration
   /-- A subscription names a source that no service or external lists with that name and event type. -/
   | unknownSource
-  /-- In a model's scope, two `bound`s name one collection, a `table_field`'s, `bag_field`'s or `list_field`'s function
-  is not written `fn(r) { r.field }` for a field of the service's records, or `machine_instances` names a machine the
-  service does not have; or a value the spec writes, such as the initial records or a machine's initial state, holds
-  more items than the scope's bounds give its type, so search has no slots for it; or the initial state is past the
-  written bounds, so no state prove and explore speak of is one a run starts from. -/
-  | bounds
-  /-- A type that crosses the wire holds a function or a fresh-id source. -/
-  | wireType
-  /-- The records type or a machine's state type holds a function or a fresh-id source: the state is durable data, so
-  every value of it can be written down, as a wire value can. -/
-  | stateType
-  /-- A number the spec or a model writes is below its least value: the service's `cascade`, a machine's
-  `late_by_at_most` and a response's `within` below 0; in a model, the `resource_limit` and `tries` below 1 and a budget below 0, and in a scope
-  `bounds`' `at_most`, a `bound`'s `at_most`, explore's `depth` and `items_at_most` and a value set's `outside_ids` below 0,
-  `steps`, explore's `states` and each of its `waits` below 1. A bound of no slots or a deadline before its trigger means nothing, and a search of
-  no depth, a cap of no state, a wait of no time or a limit of no work would read as a verdict. -/
-  | minimum
-  /-- A scenario step sends a request its service does not declare, two scenarios of a service share a name, or a
-  scenario's name is no file name. -/
-  | scenario
-  /-- A command's rejection type is neither a custom type, Nil nor Never: a rejection names its reason in a type of
-  the spec's own, and Never says the command never rejects. -/
-  | rejection
+  /-- The program makes a request it may not make: an external command or query handle that no external declares with
+  its name and types, or a service's send of a command or query that the service does not declare with that name and
+  those types, or whose declaration does not list own among its callers. -/
+  | unknownHandle
+  /-- A step written in a scenario's `first` or `others` names a command, query, machine, source or request its
+  service's spec does not have. A step a `step_command_then` continuation returns is known only when `test` runs it,
+  which reports it as `Test.badStep`. -/
+  | unlistedInput
+  /-- A step written in a scenario's `first` or `others` carries a value of another type than the spec gives what it
+  names. -/
+  | inputType
+  /-- A type that crosses the wire, the records type or a machine's state type holds a function or a fresh-id source:
+  each value of it is data a line or the durable state writes down. -/
+  | notData
+  /-- A table inside the stored state, a type that crosses the wire, a machine's key, or what a kept function that
+  returns data captures, has a key that holds a list, bag, table, function or type parameter: an entry is found by
+  comparing keys, which the solver does only on plain values. -/
+  | tableKey
   /-- A machine's instance key type has no order the solver can encode: the order of the keys decides which instance
   reacts, starts and fires first. A key is an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant
   record of these. -/
   | machineKey
-  /-- The program makes a request it may not make: an external command or query handle that no external declares with
-  its name and types, or a service's send of a command or query that the service does not declare with that name and
-  those types, or whose declaration does not list own among its callers. An effect may request only what an external
-  declares, and a service may send itself only what it declares open to own callers. -/
-  | unknownHandle
-  /-- The program makes a command, query, source, external command or external query handle whose name is no string literal:
-  a wire name is written once where it is defined, so check and prove see which request a handle names. -/
-  | handleName
-  /-- A table inside the stored state, a type that crosses the wire, or what a kept function that returns data
-  (such as an `on_answer`) captures, has a key that holds a list, bag, table, function or type parameter: an entry is
-  found by comparing keys, which the solver does only on plain values. -/
-  | tableKey
-  /-- Two responses of a service share a name: a response line names its target by the response's name. -/
-  | response
-  /-- Two rules of one owner share a name: two of the service's invariants, of a machine's, of a command's ensures,
-  or of a command's or query's accepts. A fault, a refusal and a target name a rule by its owner and its name, so
-  each name must pick one rule. -/
-  | ruleName
-  /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
-  fields under their labels, so a field labelled so has no place. -/
-  | tagLabel
-  /-- Two names that a trace's or a snapshot's file path holds differ only by ASCII case: services and externals, a
-  service's requests, machines, responses or scenarios, one owner's rules, an external's entries, or the variants of
-  a custom type; or a name is `event`, `then` or `and` once case is folded but not as written, so it is not escaped
-  as those words are. A file system that folds case, as macOS and Windows do by default, would hold two files as one. -/
-  | caseName
-  /-- A machine's `instances` gives a key at the initial records: the initial state holds no instance, and an instance
-  starts only when an event is applied, so the key would have no instance until the first event. Starting instances
-  at time 0 would need effects at time 0, before any input. -/
+  /-- A command's or external command's rejection type is neither a custom type, Nil nor Never: a rejection names its
+  reason in a type of the spec's own, and Never says the command never rejects. -/
+  | rejectionType
+  /-- A machine's `instances` gives a key at the initial records: an instance starts only when an event is applied. -/
   | initialInstances
   /-- The initial state breaks an invariant of the service. Every run starts there, so the spec contradicts itself
   before any input, and no verdict on a run would mean anything. -/
   | initialInvariant
-  /-- A model leaves an input kind of a service with a field that explore puts no value in: no boundary the spec
-  writes, no value the model lists for its type, and for an Id field no outside id the model asks for. explore would
-  try no input of the kind, so a run through one, which may reach or break any target, would go untried. -/
+  /-- The initial state, or a list, bag or table the spec writes, holds more items than the model's bounds give it, so
+  no state prove and search speak of is one a run starts from. -/
+  | initialBounds
+  /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade`, a machine's
+  `late_by_at_most`, a response's `within` and the time a `step_wait` written in a scenario's `first` or `others`
+  waits, below 0; in a model, the `resource_limit` and `tries` below 1, a budget below 0, and in a scope `bounds`'
+  `at_most`, a `bound`'s `at_most`, explore's `depth` and `items_at_most` and a value set's `outside_ids` below 0, and
+  `steps`, explore's `states` and each of its `waits` below 1. A bound of no slots, a deadline before its trigger or a
+  wait back in time means nothing, and a search of no depth, a cap of no state, a wait of no time or a limit of no work
+  would read as a verdict. -/
+  | minimum
+  /-- A model gives a service of the spec no scope or more than one, or gives a scope to a service the spec does not
+  have. -/
+  | scopePerService
+  /-- A setting of a scope names what its service does not have: a `bound` reads another records type, a `values`
+  names no input kind of the service, or `machine_instances` names no machine of it. -/
+  | notInService
+  /-- One scope holds two `values` of one input kind or two `bound`s of one collection. -/
+  | duplicateSetting
+  /-- A `table_field`, `bag_field` or `list_field` function is not `fn(r) { r.field }` for a field of the records. -/
+  | boundField
+  /-- A model leaves an input kind of a service with a field that explore puts no value in. -/
   | valuesMissing
-  /-- A spec's `outside_id` takes a name that is no string literal. `explore` tries every outside id the spec names in
-  every Id field, so check must see each name without running the spec; a scenario's steps, which only `test` runs,
-  may compute theirs. -/
-  | outsideIdName
-  /-- A `fresh` call's name is no string literal, or two `fresh` calls write the same name. One name is one id in a
-  run of a command, so a name written in two places, such as in `decide` and again in `ensures` or a scenario, could
-  drift by a typo into a second id that no line reports. Written once, in a function the others call, a typo in the
-  function's name is a Gleam error instead. -/
-  | freshName
-  /-- A model gives a service no scope or more than one, or a scope to a service its spec does not have; a scope's
-  bounds read records of another type than its service's; a value set names no input kind of its service, or
-  one input kind twice. The scope is what prove, explore and search check a service in, so each service has exactly one,
-  and every value set names what it tries. -/
-  | model
 deriving Repr, DecidableEq
 
 namespace Illegal
 
 enum_table Illegal
 
-/-- Whether a line of the kind says what is wrong in its message alone: every kind but those whose lines carry what
-they are about as fields. -/
-def messageOnly : Illegal → Bool
-  | .minimum | .initialInvariant | .valuesMissing => false
-  | _ => true
+/-- Whether the rule is a model's: its line names the model. -/
+def ofModel : Illegal → Bool
+  | .initialBounds | .scopePerService | .notInService | .duplicateSetting | .boundField | .valuesMissing => true
+  | _ => false
 
 end Illegal
 
@@ -121,8 +118,9 @@ def Floor.int : Floor → Int
   | .zero => 0
   | .one => 1
 
+/-- A number the spec or a model writes, with the place that writes it and the name the DSL gives it. -/
 structure Least where
-  place : String
+  place : SpecPlace
   name : String
   value : Int
   floor : Floor
@@ -130,26 +128,173 @@ deriving BEq
 
 def Least.least (r : Least) : Int := r.floor.int
 
+/-- What a name is one of within, for `Illegal.duplicateName` and `Illegal.caseName`. -/
+inductive NameScope where
+  /-- The spec's services and externals. -/
+  | services
+  /-- A service's commands and queries. -/
+  | requests
+  /-- A service's sources. -/
+  | sources
+  /-- A service's machines. -/
+  | machines
+  /-- A service's reactions. -/
+  | reactions
+  /-- A service's responses. -/
+  | deadlines
+  /-- A service's scenarios. -/
+  | scenarios
+  /-- An external's declarations. -/
+  | declarations
+  /-- The names a service's subscriptions give on a line. -/
+  | eventNames
+  /-- One owner's rules: the service's invariants, a machine's, a command's ensures, or a command's or query's
+  accepts. -/
+  | rules
+  /-- The labels of `fresh` calls. -/
+  | freshLabels
+  /-- A custom type's variants. -/
+  | variants
+deriving DecidableEq, Repr
+
+ctor_names NameScope
+
+/-- The call whose name `Illegal.nameNotLiteral` is about. -/
+inductive NamedBy where
+  | command | query | source | externalCommand | externalQuery | outsideId | fresh
+  /-- A handle the encoder meets whose name no literal gives, of no kind check reads. -/
+  | handle
+deriving DecidableEq, Repr
+
+ctor_names NamedBy
+
+/-- What a type is in the spec, for `Illegal.notData` and `Illegal.tableKey`. -/
+inductive TypeRole where
+  | records | state | key | event | caller | input | output | rejection
+  /-- What a kept function that returns data captures. -/
+  | captured
+  /-- An external's declaration: its input, output, rejection or event type. -/
+  | declared
+  /-- A table a kept function builds while it runs. -/
+  | computed
+deriving DecidableEq, Repr
+
+ctor_names TypeRole
+
+/-- A scope's setting, for `Illegal.notInService` and `Illegal.duplicateSetting`. -/
+inductive ScopeSetting where
+  | bound | values | machineInstances
+deriving DecidableEq, Repr
+
+ctor_names ScopeSetting
+
+/-- Why `Illegal.unknownHandle` refuses a request. -/
+inductive HandleCause where
+  /-- Nothing declares it with its name and types. -/
+  | undeclared
+  /-- The service declares the command or query it sends itself, but not open to own callers. -/
+  | notOwn
+deriving DecidableEq, Repr
+
+ctor_names HandleCause
+
+/-- Why `Illegal.scopePerService` refuses a model. -/
+inductive ScopeCause where
+  | none | several | unknown
+deriving DecidableEq, Repr
+
+ctor_names ScopeCause
+
+/-- Why `Illegal.ownerDistinct` refuses an external. -/
+inductive OwnerCause where
+  /-- Its owner type is no custom type of the spec's own. -/
+  | notCustom
+  /-- Another external or a service has its owner type. -/
+  | shared
+deriving DecidableEq, Repr
+
+ctor_names OwnerCause
+
+inductive DeclKind where
+  | command | query | externalCommand | externalQuery | source
+deriving DecidableEq, Repr
+
+ctor_names DeclKind
+
+/-- Where a finding is: a place the elaborated program keeps, or the definition of a global or a type, which check reads
+off the IR by its name. -/
+inductive Where where
+  | place (p : SpecPlace)
+  | global (name : String)
+  | type (name : String)
+deriving BEq
+
+/-- A rule the spec or a model breaks, at the spec place that breaks it, with what the rule's line reports. -/
 inductive Finding where
-  | rule (kind : Illegal) (message : String) (messageOnly : kind.messageOnly = true)
+  | duplicateName (at_ : Where) (within : NameScope) (name : String)
+  | caseName (at_ : Where) (within : NameScope) (name other : String)
+  | reservedName (at_ : Where) (name : String)
+  | tagLabel (at_ : Where) (type variant : String)
+  | scenarioName (at_ : Where) (service scenario : String)
+  | nameNotLiteral (at_ : Where) (of : NamedBy)
+  | ownerType (at_ : Where) (of : DeclKind) (name declaredBy : String)
+  | ownerDistinct (at_ : Where) (external : String) (cause : OwnerCause)
+  | duplicateDeclaration (at_ : Where) (of : DeclKind) (name declaredBy : String)
+  | unknownSource (at_ : Where) (service source : String)
+  | unknownHandle (at_ : Where) (of : DeclKind) (name : String) (cause : HandleCause)
+  | unlistedInput (at_ : Where) (service scenario : String) (step : Nat) (what : Trace.StepHandle) (name : String)
+  | inputType (at_ : Where) (service scenario : String) (step : Nat) (what : Trace.StepHandle) (name : String)
+  | notData (at_ : Where) (role : TypeRole) (name : String)
+  | tableKey (at_ : Where) (role : TypeRole) (name : String)
+  | machineKey (at_ : Where) (service machine : String)
+  | rejectionType (at_ : Where) (of : DeclKind) (name : String)
+  | initialInstances (at_ : Where) (service machine : String)
+  | initialInvariant (at_ : Where) (service : String) (rules : List String)
   | minimum (row : Least)
-  /-- The service's initial state breaks the invariants `rules` names. -/
-  | initialInvariant (service : String) (rules : List String)
+deriving BEq
 
-instance : BEq Finding where
-  beq
-    | .rule k m _, .rule k' m' _ => k == k' && m == m'
-    | .minimum r, .minimum r' => r == r'
-    | .initialInvariant s rs, .initialInvariant s' rs' => s == s' && rs == rs'
-    | _, _ => false
-
-def Finding.of (kind : Illegal) (message : String) (messageOnly : kind.messageOnly = true := by decide) : Finding :=
-  .rule kind message messageOnly
+/-- A rule a model breaks, at the place in the model that breaks it. -/
+inductive ModelFinding where
+  | minimum (row : Least)
+  | scopePerService (at_ : SpecPlace) (service : String) (cause : ScopeCause)
+  | notInService (at_ : SpecPlace) (service : String) (setting : ScopeSetting)
+  | duplicateSetting (at_ : SpecPlace) (service : String) (setting : ScopeSetting)
+  | boundField (at_ : SpecPlace) (service : String)
 
 def Finding.kind : Finding → Illegal
-  | .rule k _ _ => k
-  | .minimum _ => .minimum
+  | .duplicateName .. => .duplicateName
+  | .caseName .. => .caseName
+  | .reservedName .. => .reservedName
+  | .tagLabel .. => .tagLabel
+  | .scenarioName .. => .scenarioName
+  | .nameNotLiteral .. => .nameNotLiteral
+  | .ownerType .. => .ownerType
+  | .ownerDistinct .. => .ownerDistinct
+  | .duplicateDeclaration .. => .duplicateDeclaration
+  | .unknownSource .. => .unknownSource
+  | .unknownHandle .. => .unknownHandle
+  | .unlistedInput .. => .unlistedInput
+  | .inputType .. => .inputType
+  | .notData .. => .notData
+  | .tableKey .. => .tableKey
+  | .machineKey .. => .machineKey
+  | .rejectionType .. => .rejectionType
+  | .initialInstances .. => .initialInstances
   | .initialInvariant .. => .initialInvariant
+  | .minimum _ => .minimum
+
+/-- The items whose key an item before them in the list has: each name written a second time, at its own place. -/
+def laterDups {α : Type} (key : α → String) : List α → List α
+  | [] => []
+  | x :: xs => xs.filter (key · == key x) ++ laterDups key xs
+
+theorem nodup_of_laterDups {α : Type} {key : α → String} : {xs : List α} → laterDups key xs = [] → (xs.map key).Nodup
+  | [], _ => List.nodup_nil
+  | x :: xs, h => by
+    simp only [laterDups, List.append_eq_nil_iff] at h
+    refine List.nodup_cons.2 ⟨fun hm => ?_, nodup_of_laterDups h.2⟩
+    obtain ⟨y, hy, he⟩ := List.mem_map.1 hm
+    exact absurd (List.filter_eq_nil_iff.1 h.1 y hy) (by simp [he])
 
 mutual
 theorem Ty.beq_plain : (t : Ty) → t.plain = true → (x y : t.den0) → ((Ty.semWith Dsl.base t).2 x y = true ↔ x = y)
@@ -209,15 +354,9 @@ theorem Ty.beq_plainFields : (ts : List (Field Ty)) → Ty.plainFields ts = true
       simp [e1.2 rfl, e2.2 rfl]
 end
 
-def duplicates (names : List String) : List String :=
-  (names.filter fun n => names.count n > 1).eraseDups
-
 section
 variable {r e c : Ty}
 
-inductive DeclKind where
-  | command | query | externalCommand | externalQuery | source
-deriving DecidableEq, Repr
 
 def DeclKind.text : DeclKind → String
   | .command => "command"
@@ -407,13 +546,6 @@ def OwnerSite.typed (h : OwnerSite) (o : Ty) : Ty := .dsl h.kind.dsl (o :: h.typ
 /-- Every type an owner site names is within `n`. -/
 def OwnerSite.Within (n : Nat) (h : OwnerSite) : Prop := h.owner.within n = true ∧ ∀ t ∈ h.types, t.within n = true
 
-theorem OwnerSite.typed_within {n : Nat} {h : OwnerSite} (hw : h.Within n) {o : Ty} (ho : o.within n = true) :
-    (h.typed o).within n = true := by
-  simp only [OwnerSite.typed, Ty.within_dsl, List.mem_cons]
-  rintro u (rfl | hu)
-  · exact ho
-  · exact hw.2 u hu
-
 def ownerSiteOf (p : Prim) (ts : List Ty) (name : Option String) : Option OwnerSite :=
   match p, ts with
   | .source, [e, o] => some ⟨.source, name, o, [e]⟩
@@ -524,23 +656,27 @@ def ExprAt.constArg (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G �
 
 def Defs.consts {G : List Ty} (defs : Defs G) : GlobalTable Arg G := defs.table (·.constArg ·)
 
+/-- A built-in the program names, at its place: called with these arguments, or as a value. -/
 inductive PrimUse where
-  | call (p : Prim) (args : List Arg)
-  | value (p : Prim)
+  | call (p : Prim) (args : List Arg) (place : SpecPlace)
+  | value (p : Prim) (place : SpecPlace)
 
 def PrimUse.prim : PrimUse → Prim
-  | .call p _ | .value p => p
+  | .call p .. | .value p _ => p
+
+def PrimUse.place : PrimUse → SpecPlace
+  | .call _ _ pl | .value _ pl => pl
 
 def primUseAt (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) : Option PrimUse :=
   match f with
-  | .prim p _ _ _ => if want p then some (.call p (args.args tbl)) else none
+  | .prim p _ _ pl => if want p then some (.call p (args.args tbl) pl) else none
   | _ => none
 
 mutual
 def ExprAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List PrimUse
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
-  | .prim p _ _ _ => if want p then [.value p] else []
+  | .prim p _ _ pl => if want p then [.value p pl] else []
   | .ctor _ es | .tuple es => ExprsAt.primUses tbl want es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.primUses tbl want e
   | .update e p => ExprAt.primUses tbl want e ++ PatchAt.primUses tbl want p
@@ -576,13 +712,13 @@ def Defs.stepPrimUses (want : Prim → Bool) : {G : List Ty} → Defs G → List
 
 def Defs.outsideNames {G : List Ty} (defs : Defs G) : List (Option Str) :=
   (defs.stepPrimUses (· == .outsideId)).map fun
-    | .call _ (.lit (.str s) :: _) => some s
+    | .call _ (.lit (.str s) :: _) _ => some s
     | _ => none
 
 def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List Finding :=
-  if defs.outsideNames.any (·.isNone) then
-    [(Finding.of .outsideIdName "an outside_id's name is not a string literal; write the id as tazuna.outside_id(\"name\")")]
-  else []
+  (defs.stepPrimUses (· == .outsideId)).filterMap fun
+    | .call _ (.lit (.str _) :: _) _ => none
+    | u => some (.nameNotLiteral (.place u.place) .outsideId)
 
 def Defs.primUsesAll (want : Prim → Bool) : {G : List Ty} → Defs G → List PrimUse
   | [], .nil => []
@@ -590,19 +726,18 @@ def Defs.primUsesAll (want : Prim → Bool) : {G : List Ty} → Defs G → List 
 
 def Defs.freshNames {G : List Ty} (defs : Defs G) : List (Option String) :=
   (defs.primUsesAll (· == .fresh)).map fun
-    | .call _ [_, .lit (.str s)] => some s.1
+    | .call _ [_, .lit (.str s)] _ => some s.1
     | _ => none
 
 def Defs.freshNameRules {G : List Ty} (defs : Defs G) : List Finding :=
-  let names := defs.freshNames
-  (if names.any (·.isNone) then
-    [(Finding.of .freshName "a fresh call's name is not a string literal; write it as tazuna.fresh(source, \"name\")")]
-  else []) ++
-  (duplicates (names.filterMap id)).map fun n =>
-    (Finding.of .freshName s!"the fresh name {n} is written in more than one fresh call; write it once, in a function that decide, ensures and the scenarios call with their source of ids")
-
-def tableKeyAdvice : String :=
-  "the solver finds an entry by comparing keys, so make the key Int, String, Date, Id, or a custom type or tuple of these"
+  let uses := defs.primUsesAll (· == .fresh)
+  let named := uses.filterMap fun
+    | .call _ [_, .lit (.str s)] pl => some (s.1, pl)
+    | _ => none
+  (uses.filterMap fun
+    | .call _ [_, .lit (.str _)] _ => none
+    | u => some (.nameNotLiteral (.place u.place) .fresh)) ++
+  (laterDups (·.1) named).map fun (n, pl) => .duplicateName (.place pl) .freshLabels n
 
 def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV v.event) : String :=
   if (v.subscriptions.filter (·.name == sub.name)).length ≤ 1 then sub.name
@@ -626,19 +761,25 @@ def ServiceV.takesOwn (v : ServiceV) (h : HandleSite) : Bool :=
   | .query (some n) _ _ _ _ k => k != Ty.sendable || v.queries.all fun x => x.name != n || ownIn x.callers
   | .command none .. | .query none .. | .externalCommand .. | .externalQuery .. => true
 
-def Least.findings (rows : List Least) : List Finding :=
-  rows.filterMap fun r => if r.value < r.least then some (.minimum r) else none
+/-- The numbers below their least value. -/
+def Least.below (rows : List Least) : List Least :=
+  rows.filterMap fun r => if r.value < r.least then some r else none
 
-theorem Least.floors_of_findings {rows : List Least} (h : Least.findings rows = []) : ∀ r ∈ rows, r.least ≤ r.value := by
+theorem Least.floors_of_below {rows : List Least} (h : Least.below rows = []) : ∀ r ∈ rows, r.least ≤ r.value := by
   intro r hr
   have := List.filterMap_eq_nil_iff.1 h r hr
   simp only [ite_eq_right_iff, reduceCtorEq, imp_false] at this
   omega
 
 def ServiceV.leasts (v : ServiceV) : List Least :=
-  ⟨v.name, "cascade", v.cascade, .zero⟩ ::
-    (v.machines.filterMap fun m => m.bound.map (⟨s!"{v.name}.{m.name}", "late_by_at_most", ·, .zero⟩)) ++
-    v.responses.map fun r => ⟨s!"{v.name}, response {r.name}", "within", r.within, .zero⟩
+  ⟨v.place, "cascade", v.cascade, .zero⟩ ::
+    (v.machines.filterMap fun m => match m.timers with
+      | some ⟨_, .lateByAtMost b pl⟩ => some ⟨pl, "late_by_at_most", b, .zero⟩
+      | _ => none) ++
+    v.responses.map (fun r => ⟨r.place, "within", r.within, .zero⟩) ++
+    v.scenarios.flatMap fun sc => sc.steps.filterMap fun
+      | .wait ms pl => some ⟨pl, "for", ms, .zero⟩
+      | _ => none
 
 structure ServiceFindings where
   inits : List Finding
@@ -669,58 +810,109 @@ def ServiceV.lineTypes (v : ServiceV) : List (String × Ty) :=
     v.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
     v.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)])
 
+/-- How a step written in a scenario fails to name what its service has, as `stepInput` refuses it in `test`: nothing
+of the name (`unlisted`), or the name with another type (`otherType`), at the step's place. -/
+inductive StepFault where
+  | unlisted (what : Trace.StepHandle) (name : String) (place : SpecPlace)
+  | otherType (what : Trace.StepHandle) (name : String) (place : SpecPlace)
+
+/-- What a step written in a scenario names that its service does not have. It reads only the spec, so check can refuse
+the step before `test` runs it. -/
+def ServiceV.stepFault (v : ServiceV) : StepV v.records v.event v.caller → Option StepFault
+  | .command x _ _ _ pl => match v.commands.find? (·.name == x.name) with
+    | none => some (.unlisted .command x.name pl)
+    | some c => if (Ty.same x.input c.input).isSome then none else some (.otherType .command x.name pl)
+  | .query x _ _ pl => match v.queries.find? (·.name == x.name) with
+    | none => some (.unlisted .query x.name pl)
+    | some q => if (Ty.same x.input q.input).isSome then none else some (.otherType .query x.name pl)
+  | .wait _ _ => none
+  | .timer m _ pl => match v.machines.find? (·.name == m.name) with
+    | none => some (.unlisted .machine m.name pl)
+    | some m' => if (Ty.same m.key m'.key).isSome then none else some (.otherType .machine m.name pl)
+  | .answer name input output rejection requester _ pl =>
+    let named := v.declared.filter fun (_, d) => d.name == name && match d, rejection with
+      | .externalCommand .., some _ | .externalQuery .., none => true
+      | _, _ => false
+    let typed := named.any fun (_, d) => (Ty.sames d.types (input :: output :: rejection.toList)).isSome
+    let byMachine : Option String := match requester with
+      | .machine m _ => if v.machines.any (·.name == m) then none else some m
+      | .reaction _ => none
+    if named.isEmpty then some (.unlisted .request name pl)
+    else if !typed then some (.otherType .request name pl)
+    else byMachine.map (.unlisted .machine · pl)
+  | .event name ⟨ty, _⟩ pl =>
+    let named := v.subscriptions.filter (·.name == name)
+    if named.isEmpty then some (.unlisted .source name pl)
+    else if named.any fun sub => (Ty.same ty sub.event).isSome then none
+    else some (.otherType .source name pl)
+
+/-- A type of the spec at the place that writes it, with what it is and whose it is. -/
+structure TypeAt where
+  ty : Ty
+  place : SpecPlace
+  role : TypeRole
+  name : String
+
+/-- The service's line types (`lineTypes`), each at the place that writes it. -/
+def ServiceV.lineTypesAt (v : ServiceV) : List TypeAt :=
+  [⟨v.caller, v.place, .caller, v.name⟩, ⟨v.event, v.place, .event, v.name⟩] ++
+    v.commands.flatMap (fun c => [⟨c.input, c.place, .input, c.name⟩, ⟨c.rejection, c.place, .rejection, c.name⟩]) ++
+    v.queries.flatMap fun q => [⟨q.input, q.place, .input, q.name⟩, ⟨q.output, q.place, .output, q.name⟩]
+
+theorem ServiceV.lineTypesAt_tys (v : ServiceV) : v.lineTypesAt.map (·.ty) = v.lineTypes.map (·.2) := by
+  simp [ServiceV.lineTypesAt, ServiceV.lineTypes, List.map_flatMap]
+
+def DeclaredV.place {r e c : Ty} : DeclaredV r e c → SpecPlace
+  | .command x => x.place
+  | .query x => x.place
+  | .externalCommand _ _ _ _ pl | .externalQuery _ _ _ _ pl | .source _ _ pl => pl
+
+/-- The event type of each source the service declares, at its declaration. -/
+def ServiceV.sourcesAt (v : ServiceV) : List TypeAt :=
+  v.declarations.filterMap fun d => d.source?.map fun (n, t) => ⟨t, d.place, .event, n⟩
+
+theorem ServiceV.sourcesAt_tys (v : ServiceV) : v.sourcesAt.map (·.ty) = v.sources.map (·.2) := by
+  simp only [ServiceV.sourcesAt, ServiceOf.sources, List.map_filterMap]
+  congr 1; funext d; cases d <;> rfl
+
+def ServiceV.stateTypesAt (v : ServiceV) : List TypeAt :=
+  ⟨v.records, v.place, .records, v.name⟩ :: v.machines.map fun m => ⟨m.state, m.place, .state, m.name⟩
+
 def ServiceV.findings (v : ServiceV) : ServiceFindings :=
-  let requests := v.commands.map (·.name) ++ v.queries.map (·.name)
   let inits := v.machines.filterMap fun m => if (m.instances.fn (v.initial, ())).isEmpty then none else
-    some (Finding.of .initialInstances s!"{v.name}.{m.name}: instances gives keys at the initial records, but no instance runs before the first event; make the initial records give none")
+    some (.initialInstances (.place m.place) v.name m.name)
   let initialInvariants := match Step.broken (rulesAt v.invariants v.initial) with
     | [] => []
-    | rules => [Finding.initialInvariant v.name rules]
-  let wireNames := (duplicates requests ++ duplicates (v.sources.map (·.1))).map (fun n =>
-    (Finding.of .wireName s!"{v.name}.{n} names more than one request or source"))
-  let subscriptionNames := (duplicates v.eventNames).map (fun n =>
-    (Finding.of .wireName s!"{v.name}.{n} names more than one subscription, so an event line could not name its source"))
-  let machineNames := (duplicates (v.machines.map (·.name))).map (fun n =>
-    (Finding.of .wireName s!"{v.name}.{n} names more than one machine, so a clock line could not name its timer"))
-  let reactionNames := (duplicates (v.reactions.map (·.name))).map (fun n =>
-    (Finding.of .wireName s!"{v.name}.{n} names more than one reaction, so a line could not name the one a request waits for"))
-  let wireList := v.lineTypes ++ v.sources.map (fun (n, t) => (n ++ " event", t))
-  let wireTypes := wireList.filterMap
-    fun (what, t) => if t.wire then none else some (Finding.of .wireType s!"{v.name}: the {what} type crosses the wire, so it holds no functions")
-  let stateList := ("records", v.records) :: v.machines.map fun m => (m.name ++ " state", m.state)
-  let stateTypes := stateList.filterMap
-    fun (what, t) => if t.wire then none else some (Finding.of .stateType s!"{v.name}: the {what} type is stored state, so it holds no functions")
+    | rules => [.initialInvariant (.place v.place) v.name rules]
+  let requests := v.commands.map (fun c => (c.name, c.place)) ++ v.queries.map fun q => (q.name, q.place)
+  let sources := v.declarations.filterMap fun d => d.source?.map fun (n, _) => (n, d.place)
+  let wireNames := (laterDups (·.1) requests).map (fun (n, pl) => .duplicateName (.place pl) .requests n) ++
+    (laterDups (·.1) sources).map fun (n, pl) => .duplicateName (.place pl) .sources n
+  let subscriptionNames := (laterDups v.eventName v.subscriptions).map fun sub =>
+    .duplicateName (.place sub.place) .eventNames (v.eventName sub)
+  let machineNames := (laterDups (·.name) v.machines).map fun m => .duplicateName (.place m.place) .machines m.name
+  let reactionNames := (laterDups (·.name) v.reactions).map fun x => .duplicateName (.place x.place) .reactions x.name
+  let wireList := v.lineTypesAt ++ v.sourcesAt
+  let wireTypes := wireList.filterMap fun x => if x.ty.wire then none else some (.notData (.place x.place) x.role x.name)
+  let stateTypes := v.stateTypesAt.filterMap fun x =>
+    if x.ty.wire then none else some (.notData (.place x.place) x.role x.name)
   let unknown := v.subscriptions.filterMap fun sub =>
-    if sub.source.isSome then none
-    else some (Finding.of .unknownSource s!"{v.name} subscribes to the source {sub.name}, which no service or external declares with its event type")
+    if sub.source.isSome then none else some (.unknownSource (.place sub.place) v.name sub.name)
   let rejections := v.commands.filterMap fun c => if c.rejection.rejectable then none else
-    some (Finding.of .rejection s!"{v.name}.{c.name}: the rejection type is no custom type, Nil or Never")
+    some (.rejectionType (.place c.place) .command c.name)
   let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered then none else
-    some (Finding.of .machineKey s!"{v.name}.{m.name}: the instance key type has no canonical order the solver can compare; use Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these")
-  let minimums := Least.findings v.leasts
-  let scenarioNames := (duplicates (v.scenarios.map (·.name))).map fun n =>
-    (Finding.of .scenario s!"{v.name}/{n} names more than one scenario")
+    some (.machineKey (.place m.place) v.name m.name)
+  let minimums := (Least.below v.leasts).map .minimum
+  let scenarioNames := (laterDups (·.name) v.scenarios).map fun sc => .duplicateName (.place sc.place) .scenarios sc.name
   let perScenario := v.scenarios.flatMap fun sc =>
-    let here := s!"the scenario {v.name}/{sc.name}"
     let fileName := if sc.name.isEmpty || sc.name.contains '/' || sc.name.startsWith "." then
-        [(Finding.of .scenario s!"{here} has a name that is no file name")] else []
-    let steps := sc.steps.zipIdx.filterMap fun (st, k) =>
-      let unlisted (kind n : String) := some (Finding.of .scenario s!"{here}: step {k + 1} sends the {kind} {n}, which {v.name} does not declare")
-      match st with
-      | .command x _ _ _ _ =>
-        if v.commands.any fun c => (DeclaredV.command c).wireKey.same (DeclaredV.command x).wireKey then none
-        else unlisted "command" x.name
-      | .query x _ _ _ =>
-        if v.queries.any fun q => (DeclaredV.query (e := v.event) q).wireKey.same (DeclaredV.query (e := v.event) x).wireKey then
-          none
-        else unlisted "query" x.name
-      | _ => none
-    fileName ++ steps
-  let tableKeys := (wireList ++ stateList ++ v.machines.map fun m => (m.name ++ " key", m.key)).filterMap
-    fun (what, t) => if t.plainKeys then none else
-      some (Finding.of .tableKey s!"{v.name}: the {what} type holds a table whose key is no plain value; {tableKeyAdvice}")
-  let responses := (duplicates (v.responses.map (·.name))).map fun n =>
-    (Finding.of .response s!"{v.name}, response {n}: more than one response has this name")
+        [.scenarioName (.place sc.place) v.name sc.name] else []
+    fileName ++ sc.steps.zipIdx.filterMap fun (st, k) => (v.stepFault st).map fun
+      | .unlisted what name pl => .unlistedInput (.place pl) v.name sc.name (k + 1) what name
+      | .otherType what name pl => .inputType (.place pl) v.name sc.name (k + 1) what name
+  let tableKeys := (wireList ++ v.stateTypesAt ++ v.machines.map fun m => (⟨m.key, m.place, .key, m.name⟩ : TypeAt)).filterMap
+    fun x => if x.ty.plainKeys then none else some (.tableKey (.place x.place) x.role x.name)
+  let responses := (laterDups (·.name) v.responses).map fun r => .duplicateName (.place r.place) .deadlines r.name
   { inits, initialInvariants, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums, scenarioNames, perScenario,
     tableKeys, responses }
 
@@ -737,37 +929,15 @@ def ExternalFindings.all (f : ExternalFindings) : List Finding := ExternalFindin
 
 def ExternalV.findings (x : ExternalV) : ExternalFindings :=
   let all := x.declarations
-  let wireNames := (duplicates (all.map (·.name))).map fun n =>
-    (Finding.of .wireName s!"{x.name}.{n} is declared more than once")
+  let wireNames := (laterDups (·.name) all).map fun d => .duplicateName (.place d.place) .declarations d.name
   let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.wire).map fun d =>
-    (Finding.of .wireType s!"{x.name}.{d.name}: its types cross the wire, so they hold no functions")
+    .notData (.place d.place) .declared d.name
   let rejections := all.filterMap fun
-    | .externalCommand n _ _ j _ => if j.rejectable then none else
-      some (Finding.of .rejection s!"{x.name}.{n}: the rejection type is no custom type, Nil or Never")
+    | .externalCommand n _ _ j pl => if j.rejectable then none else some (.rejectionType (.place pl) .externalCommand n)
     | _ => none
   let tableKeys := (all.filter fun d => !d.wireTypes.all Ty.plainKeys).map fun d =>
-    (Finding.of .tableKey s!"{x.name}.{d.name}: its types hold a table whose key is no plain value; {tableKeyAdvice}")
+    .tableKey (.place d.place) .declared d.name
   { wireNames, wireTypes, rejections, tableKeys }
-
-/-- A type as a message names it: a custom type by its name with its module, and its arguments. -/
-def tyIn (T : List TypeDecl) (t : Ty) (h : t.within T.length = true) : String :=
-  (t.textBy fun i => T[i]?.map (·.name)).get
-    (Ty.textBy_isSome (fun i hi => by simp [hi]) (sizeOf t + 1) t (Nat.lt_succ_self _) h)
-
-/-- A handle's types as a message names them, in the order its DSL type takes them, leaving out the owner and reach. -/
-def typesIn (T : List TypeDecl) (ts : List Ty) (h : ∀ t ∈ ts, t.within T.length = true) : String :=
-  ", ".intercalate (ts.attach.map fun ⟨t, ht⟩ => tyIn T t (h t ht))
-
-/-- Every type a finding of `SpecV.findings` names is within the type table: the services' records and declared types,
-the externals' owners and declared types, and the types of each handle the program makes or a service sends. -/
-structure SpecV.Named (T : List TypeDecl) (s : SpecV) (handles : List (String × HandleSite))
-    (sent : ServiceV → List HandleSite) : Prop where
-  services : ∀ v ∈ s.services, v.records.within T.length = true ∧
-    ∀ d ∈ v.declarations, ∀ t ∈ d.key.types, t.within T.length = true
-  externals : ∀ x ∈ s.externals, x.owner.within T.length = true ∧
-    ∀ d ∈ x.declarations, ∀ t ∈ d.key.types, t.within T.length = true
-  handles : ∀ g ∈ handles, ∀ t ∈ g.2.types, t.within T.length = true
-  sent : ∀ v ∈ s.services, ∀ h ∈ sent v, ∀ t ∈ h.types, t.within T.length = true
 
 structure SpecFindings where
   tagLabels : List Finding
@@ -784,54 +954,45 @@ def SpecFindings.rules : List (SpecFindings → List Finding) :=
 
 def SpecFindings.all (f : SpecFindings) : List Finding := SpecFindings.rules.flatMap (· f)
 
-theorem SpecV.Named.entries {T : List TypeDecl} {s : SpecV} {handles : List (String × HandleSite)}
-    {sent : ServiceV → List HandleSite} (hn : s.Named T handles sent) :
-    ∀ e ∈ s.services.flatMap (fun v => v.declarations.map fun d => (v.name, d.key)) ++
-      s.externals.flatMap (fun x => x.declarations.map fun d => (x.name, d.key)),
-    ∀ t ∈ e.2.types, t.within T.length = true := by
-  intro e he
-  simp only [List.mem_append, List.mem_flatMap, List.mem_map] at he
-  rcases he with ⟨v, hv, d, hd, rfl⟩ | ⟨x, hx, d, hd, rfl⟩
-  · exact (hn.services v hv).2 d hd
-  · exact (hn.externals x hx).2 d hd
+def DeclKind.namedBy : DeclKind → NamedBy
+  | .command => .command
+  | .query => .query
+  | .externalCommand => .externalCommand
+  | .externalQuery => .externalQuery
+  | .source => .source
 
 def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List (String × HandleSite)) (P : List AnySite)
-    (sent : ServiceV → List HandleSite) (hn : s.Named T handles sent) : SpecFindings :=
+    (sent : ServiceV → List HandleSite) : SpecFindings :=
   let tagLabels := T.flatMap fun d => d.variants.filterMap fun var =>
-    if var.fields.any (·.label == some "tag") then
-      some (Finding.of .tagLabel s!"{d.name}.{var.name} has a field labelled tag, the key its variant's name sits under on the wire; rename the field")
-    else none
-  let names := s.services.map (·.name) ++ s.externals.map (·.name)
-  let topNames := (duplicates names).map fun n => (Finding.of .wireName s!"{n} names more than one service or external")
-  let entries : List (String × HandleKey) :=
-    s.services.flatMap (fun v => v.declarations.map fun d => (v.name, d.key)) ++
-      s.externals.flatMap fun x => x.declarations.map fun d => (x.name, d.key)
-  let sharedOwners := (entries.attach.zipIdx.filterMap fun (⟨(o, key), he⟩, k) =>
-    match (entries.take k).find? fun (o', key') => o' != o && key.same key' with
-    | some (o', _) => some (Finding.of .owner s!"{o'} and {o} both declare the {key.kind.text} {key.name} with the types {typesIn T key.types (hn.entries _ he)}; a handle's kind, name and types name it across the whole spec, so rename one")
-    | none => none)
+    if var.fields.any (·.label == some "tag") then some (.tagLabel (.type d.name) d.name var.name) else none
+  let tops := s.services.map (fun v => (v.name, v.place)) ++ s.externals.map fun x => (x.name, x.place)
+  let topNames := (laterDups (·.1) tops).map fun (n, pl) => .duplicateName (.place pl) .services n
+  let entries : List (String × HandleKey × SpecPlace) :=
+    s.services.flatMap (fun v => v.declarations.map fun d => (v.name, d.key, d.place)) ++
+      s.externals.flatMap fun x => x.declarations.map fun d => (x.name, d.key, d.place)
+  let sharedOwners := entries.zipIdx.filterMap fun ((o, key, pl), k) =>
+    ((entries.take k).find? fun (o', key', _) => o' != o && key.same key').map fun (o', _) =>
+      .duplicateDeclaration (.place pl) key.kind key.name o'
   let perService := s.services.flatMap fun v => v.findings.all
   let perExternal := s.externals.flatMap (·.findings.all)
-  let unknownHandles := handles.attach.filterMap fun ⟨(g, h), hm⟩ => match h.name with
-    | none => some (Finding.of .handleName s!"{g}: a {h.kind.text} handle's name is no string literal; write it as one, so check can see which request it names")
+  let unknownHandles := handles.attach.filterMap fun ⟨(g, h), _⟩ => match h.name with
+    | none => some (.nameNotLiteral (.global g) h.kind.namedBy)
     | some n =>
       if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d then none
-      else some (Finding.of .unknownHandle s!"{g}: no external declares the {h.kind.text} {n} with the types {typesIn T h.types (hn.handles _ hm)}; add it to an external's declares")
-  let unlistedSends := s.services.attach.flatMap fun ⟨v, hv⟩ => (sent v).attach.filterMap fun ⟨h, hh⟩ => match h.name with
+      else some (.unknownHandle (.global g) h.kind n .undeclared)
+  let unlistedSends := s.services.attach.flatMap fun ⟨v, _⟩ => (sent v).attach.filterMap fun ⟨h, _⟩ => match h.name with
     | some n =>
-      if !v.lists h then
-        some (Finding.of .unknownHandle s!"{v.name} sends the {h.kind.text} {n}, which it does not declare with the types {typesIn T h.types (hn.sent v hv h hh)}; add it to {v.name}'s declares")
-      else if !v.takesOwn h then
-        some (Finding.of .unknownHandle s!"{v.name} sends the {h.kind.text} {n}, whose callers in {v.name}'s declares do not include own; give the declared one own() or outside_and_own()")
+      if !v.lists h then some (.unknownHandle (.place v.place) h.kind n .undeclared)
+      else if !v.takesOwn h then some (.unknownHandle (.place v.place) h.kind n .notOwn)
       else none
     | none => none
   let capturedKeys := (dataSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).plainKeys then none else
-    some (Finding.of .tableKey s!"{site.site.global}: a function a structure value keeps captures a table whose key is no plain value; {tableKeyAdvice}")
+    some (.tableKey (.global site.site.global) .captured site.site.global)
   { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
 def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List (String × HandleSite)) (P : List AnySite)
-    (sent : ServiceV → List HandleSite) (hn : s.Named T handles sent) : List Finding :=
-  (s.findings T handles P sent hn).all.eraseDups
+    (sent : ServiceV → List HandleSite) : List Finding :=
+  (s.findings T handles P sent).all.eraseDups
 
 theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : rules.flatMap (· f) = []) {r : F → List β}
     (hr : r ∈ rules) : r f = [] :=
@@ -854,53 +1015,49 @@ def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
 def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name
 
 def ModelV.leasts (m : ModelV) : List Least :=
-  ⟨"", "resource_limit", m.resourceLimit, .one⟩ :: ⟨"", "tries", m.tries, .one⟩ ::
-    m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, .zero⟩) ++
+  ⟨m.place, "resource_limit", m.resourceLimit, .one⟩ :: ⟨m.place, "tries", m.tries, .one⟩ ::
+    m.budgets.map (fun b => ⟨b.place, b.measure.dslName, b.atMost, .zero⟩) ++
     m.scopes.flatMap fun sc =>
-    let bound (name : String) (value : Int) : Least := ⟨s!"{sc.service}, bounds", name, value, .zero⟩
-    [bound "at_most" sc.atMost] ++
-      sc.except.map (fun c => bound (match c.of.text with
-        | some t => s!"bound of {t} at_most"
-        | none => "bound at_most") c.atMost) ++
-      let ex (name : String) (value : Int) (floor : Floor) : Least := ⟨s!"{sc.service}, explore", name, value, floor⟩
-      [ex "depth" sc.exploreDepth .zero, ex "states" sc.exploreStates .one, ex "items_at_most" sc.itemsAtMost .zero] ++
-      sc.waits.zipIdx.map (fun (w, k) => ex s!"waits[{k + 1}]" w .one) ++
-      sc.values.map (fun vs => ex s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" vs.outsideIds .zero) ++
-      [⟨s!"{sc.service}, search", "steps", sc.steps, .one⟩]
+    [⟨sc.boundsPlace, "at_most", sc.atMost, .zero⟩] ++
+      sc.except.map (fun c => ⟨c.place, "at_most", c.atMost, .zero⟩) ++
+      [⟨sc.explorePlace, "depth", sc.exploreDepth, .zero⟩, ⟨sc.explorePlace, "states", sc.exploreStates, .one⟩,
+        ⟨sc.explorePlace, "items_at_most", sc.itemsAtMost, .zero⟩] ++
+      sc.waits.zipIdx.map (fun (w, k) => ⟨sc.explorePlace, s!"waits[{k + 1}]", w, .one⟩) ++
+      sc.values.map (fun vs => ⟨vs.place, "outside_ids", vs.outsideIds, .zero⟩) ++
+      [⟨sc.searchPlace, "steps", sc.steps, .one⟩]
 
-def ModelV.illegal (spec : SpecV) (m : ModelV) : List Finding :=
+def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
   let services := spec.services.map (·.name)
-  let limit := Least.findings m.leasts
+  let limit := (Least.below m.leasts).map .minimum
   let unknown := (m.scopes.filter fun sc => !services.contains sc.service).map fun sc =>
-    (Finding.of .model s!"a scope names {sc.service}, which the spec does not define")
+    .scopePerService sc.place sc.service .unknown
   let perService := spec.services.flatMap fun v =>
     match m.scopes.filter (·.service == v.name) with
-    | [] => [(Finding.of .model s!"{v.name} has no scope; give it one in the model's scopes")]
+    | [] => [.scopePerService m.place v.name .none]
     | [sc] =>
       let records := if sc.except.isEmpty || (Ty.same sc.records v.records).isSome then [] else
-        [(Finding.of .model s!"{v.name}: the scope's bounds read records of another type than the service's")]
+        [.notInService sc.boundsPlace v.name .bound]
       let values := (sc.values.filter fun vs => !v.inputKind vs.input).map (fun vs =>
-          (Finding.of .model s!"{v.name}: the values of the {vs.text v} are of no input kind of the service")) ++
-        (duplicates (sc.values.map (·.text v))).map (fun n =>
-          (Finding.of .model s!"{v.name}: more than one value set is of the {n}"))
+          .notInService vs.place v.name .values) ++
+        (laterDups (·.text v) sc.values).map fun vs => .duplicateSetting vs.place v.name .values
       let b := sc.boundsOf v
       let fields := collectionFields v.records
       let named := b.except.map fun c => match c.of with
         | .instances m _ _ => if v.machines.any (·.name == m) then c.of.text else none
         | _ => if (c.of.reads.filter fields.contains).isSome then c.of.text else none
-      let boundFindings := (duplicates (named.filterMap id)).map (fun t =>
-          Finding.of .bounds s!"{v.name}: more than one bound names {t}") ++
+      let boundFindings := (laterDups (·.1) ((b.except.zip named).filterMap fun (c, n) => n.map (·, c.place))).map
+          (fun (_, pl) => .duplicateSetting pl v.name .bound) ++
         ((b.except.zip named).filterMap fun (c, n) => if n.isSome then none else some (match c.of with
-          | .instances m _ _ => Finding.of .bounds s!"{v.name}: machine_instances names {m}, which is no machine of the service"
-          | _ => Finding.of .bounds s!"{v.name}: a bound's field function reads no field of the records"))
+          | .instances .. => .notInService c.place v.name .machineInstances
+          | _ => .boundField c.place v.name))
       records ++ values ++ boundFindings
-    | _ => [(Finding.of .model s!"{v.name} has more than one scope")]
+    | _ :: sc :: _ => [.scopePerService sc.place v.name .several]
   limit ++ unknown ++ perService
 
 theorem ModelV.floors_of_illegal {spec : SpecV} {m : ModelV} (h : m.illegal spec = []) :
     ∀ r ∈ m.leasts, r.least ≤ r.value := by
   simp only [ModelV.illegal] at h
-  exact Least.floors_of_findings (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).1).1
+  exact Least.floors_of_below (List.map_eq_nil_iff.1 (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).1).1)
 
 theorem ModelV.resourceLimit_pos {m : ModelV} (hf : ∀ r ∈ m.leasts, r.least ≤ r.value) : 0 < m.resourceLimitNat := by
   have := hf _ List.mem_cons_self
@@ -925,83 +1082,61 @@ theorem ModelV.scopeOf_isSome {spec : SpecV} {m : ModelV} (h : m.illegal spec = 
 def RuleV.names {t : Ty} (rs : List (RuleV t)) : List String := rs.map (·.name.1)
 
 def ServiceV.ruleNameRules (v : ServiceV) : List Finding :=
-  let check {t : Ty} (owner what : String) (rs : List (RuleV t)) : List Finding :=
-    (duplicates (RuleV.names rs)).map fun n => (Finding.of .ruleName s!"{owner}: more than one {what} is named {n}")
-  check v.name "invariant" v.invariants ++
-    v.machines.flatMap (fun m => check s!"{v.name}.{m.name}" "invariant" m.invariants) ++
-    v.commands.flatMap (fun c => check s!"{v.name}.{c.name}" "accepts rule" c.accepts ++
-      check s!"{v.name}.{c.name}" "ensures rule" c.ensures) ++
-    v.queries.flatMap fun q => check s!"{v.name}.{q.name}" "accepts rule" q.accepts
+  let check {t : Ty} (rs : List (RuleV t)) : List Finding :=
+    (laterDups (·.name.1) rs).map fun r => .duplicateName (.place r.place) .rules r.name.1
+  check v.invariants ++ v.machines.flatMap (fun m => check m.invariants) ++
+    v.commands.flatMap (fun c => check c.accepts ++ check c.ensures) ++ v.queries.flatMap fun q => check q.accepts
 
-def caseTwins (names : List String) : List (String × String) :=
-  let ns := names.eraseDups
-  ns.zipIdx.filterMap fun (n, k) => ((ns.take k).find? (·.toLower == n.toLower)).map (·, n)
+/-- Each item whose name differs only by ASCII case from an earlier item's, with that earlier item; an item whose name
+an earlier item has exactly is a duplicate, not a twin. -/
+def caseTwins {α : Type} (name : α → String) (xs : List α) : List (α × α) :=
+  xs.zipIdx.filterMap fun (x, k) =>
+    if (xs.take k).any (name · == name x) then none
+    else ((xs.take k).find? fun y => (name y).toLower == (name x).toLower).map (·, x)
 
 def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List Finding :=
-  let twins (owner what : String) (names : List String) : List Finding :=
-    (caseTwins names).map fun (a, b) => (Finding.of .caseName
-      s!"{owner}: the {what} names {a} and {b} differ only by case, so a file system that folds case holds their files as one")
-  let names := s.services.map (·.name) ++ s.externals.map (·.name) ++
-    s.externals.flatMap (fun x => x.declarations.map (·.name)) ++ T.flatMap (fun d => d.variants.map (·.name)) ++
-    s.services.flatMap fun v => v.commands.map (·.name) ++ v.queries.map (·.name) ++ v.machines.map (·.name)
-  let words := (names.eraseDups.filter fun n => ["event", "then", "and"].any fun w => n != w && n.toLower == w).map
-    fun n => (Finding.of .caseName
-      s!"{n} is a word trace files part their names by once case is folded, so a file system that folds case could read it as that word")
-  words ++ twins "the spec" "service and external" (s.services.map (·.name) ++ s.externals.map (·.name)) ++
-    s.externals.flatMap (fun x => twins x.name "entry" (x.declarations.map (·.name))) ++
-    T.flatMap (fun d => twins d.name "variant" (d.variants.map (·.name))) ++
+  let twins {α : Type} (within : NameScope) (name : α → String) (at_ : α → Where) (xs : List α) : List Finding :=
+    (caseTwins name xs).map fun (y, x) => .caseName (at_ x) within (name x) (name y)
+  let placed (n : String) (pl : SpecPlace) : String × Where := (n, .place pl)
+  let named : List (String × Where) := s.services.map (fun v => placed v.name v.place) ++
+    s.externals.map (fun x => placed x.name x.place) ++
+    s.externals.flatMap (fun x => x.declarations.map fun d => placed d.name d.place) ++
+    T.flatMap (fun d => d.variants.map fun var => (var.name, .type d.name)) ++
+    s.services.flatMap fun v => v.commands.map (fun c => placed c.name c.place) ++
+      v.queries.map (fun q => placed q.name q.place) ++ v.machines.map fun m => placed m.name m.place
+  let reserved := named.filterMap fun (n, w) =>
+    if ["event", "then", "and"].any fun word => n != word && n.toLower == word then some (.reservedName w n) else none
+  let rules {t : Ty} (rs : List (RuleV t)) := twins .rules (·.name.1) (fun r => .place r.place) rs
+  reserved.eraseDups ++
+    twins .services (·.1) (·.2) (s.services.map (fun v => placed v.name v.place) ++ s.externals.map fun x => placed x.name x.place) ++
+    s.externals.flatMap (fun x => twins .declarations (·.name) (fun d => .place d.place) x.declarations) ++
+    T.flatMap (fun d => twins .variants (·.name) (fun _ => .type d.name) d.variants) ++
     s.services.flatMap fun v =>
-      twins v.name "request" (v.commands.map (·.name) ++ v.queries.map (·.name)) ++
-      twins v.name "machine" (v.machines.map (·.name)) ++
-      twins v.name "response" (v.responses.map (·.name)) ++
-      twins v.name "scenario" (v.scenarios.map (·.name)) ++
-      twins v.name "invariant" (RuleV.names v.invariants) ++
-      v.machines.flatMap (fun m => twins s!"{v.name}.{m.name}" "invariant" (RuleV.names m.invariants)) ++
-      v.commands.flatMap (fun c => twins s!"{v.name}.{c.name}" "accepts rule" (RuleV.names c.accepts) ++
-        twins s!"{v.name}.{c.name}" "ensures rule" (RuleV.names c.ensures)) ++
-      v.queries.flatMap fun q => twins s!"{v.name}.{q.name}" "accepts rule" (RuleV.names q.accepts)
+      twins .requests (·.1) (·.2) (v.commands.map (fun c => placed c.name c.place) ++ v.queries.map fun q => placed q.name q.place) ++
+      twins .machines (·.name) (fun m => .place m.place) v.machines ++
+      twins .deadlines (·.name) (fun r => .place r.place) v.responses ++
+      twins .scenarios (·.name) (fun sc => .place sc.place) v.scenarios ++
+      rules v.invariants ++ v.machines.flatMap (fun m => rules m.invariants) ++
+      v.commands.flatMap (fun c => rules c.accepts ++ rules c.ensures) ++ v.queries.flatMap fun q => rules q.accepts
 
 /-- The owner type of each external is a custom type of the spec's own that names no other owner, and every source,
 external command and external query handle carries the owner type of the service or external that declares a handle
 of its kind, name and types. -/
-def SpecV.ownerRules (T : List TypeDecl) (s : SpecV) (sites : List (String × OwnerSite))
-    (hn : ∀ v ∈ s.services, v.records.within T.length = true) (hx : ∀ x ∈ s.externals, x.owner.within T.length = true)
-    (hs : ∀ g ∈ sites, g.2.Within T.length) : List Finding :=
-  let advice := "such as `pub type Gateway { Gateway }`"
-  let notCustom (x : ExternalV) (h : x.owner.within T.length = true) : Finding :=
-    Finding.of .owner s!"{x.name}: the owner type {tyIn T x.owner h} is no custom type of the spec's own; give the external one, {advice}"
-  let custom := s.externals.attach.filterMap fun ⟨x, hm⟩ => match x.owner with
-    | .adt i _ _ => if prelude.length ≤ i then none else some (notCustom x (hx x hm))
-    | _ => some (notCustom x (hx x hm))
+def SpecV.ownerRules (s : SpecV) (sites : List (String × OwnerSite)) : List Finding :=
+  let custom := s.externals.filterMap fun x => match x.owner with
+    | .adt i _ _ => if prelude.length ≤ i then none else some (.ownerDistinct (.place x.place) x.name .notCustom)
+    | _ => some (.ownerDistinct (.place x.place) x.name .notCustom)
   let owners := s.services.map (fun v => (v.name, v.records)) ++ s.externals.map fun x => (x.name, x.owner)
-  let shared := s.externals.attach.zipIdx.filterMap fun (⟨x, hm⟩, k) =>
-    ((owners.take (s.services.length + k)).find? fun (_, t) => (Ty.same t x.owner).isSome).map fun (o, _) =>
-      Finding.of .owner s!"{o} and {x.name} have one owner type {tyIn T x.owner (hx x hm)}, so a handle that carries it does not say which of them owns it; give {x.name} an owner type of its own, {advice}"
+  let shared := s.externals.zipIdx.filterMap fun (x, k) =>
+    ((owners.take (s.services.length + k)).find? fun (_, t) => (Ty.same t x.owner).isSome).map fun _ =>
+      .ownerDistinct (.place x.place) x.name .shared
   let entries : List (String × Ty × HandleKey) :=
     s.services.flatMap (fun v => v.declarations.map fun d => (v.name, v.records, d.key)) ++
       s.externals.flatMap fun x => x.declarations.map fun d => (x.name, x.owner, d.key)
-  have hentries : ∀ e ∈ entries, e.2.1.within T.length = true := by
-    intro e he
-    simp only [entries, List.mem_append, List.mem_flatMap, List.mem_map] at he
-    rcases he with ⟨v, hv, d, -, rfl⟩ | ⟨x, hx', d, -, rfl⟩
-    · exact hn v hv
-    · exact hx x hx'
-  let carried := sites.attach.filterMap fun ⟨(g, h), hm⟩ => match h.name with
-    | none => if h.kind == .source then
-        some (Finding.of .handleName s!"{g}: a source handle's name is no string literal; write it as one, so check can see which source it names")
-      else none
-    | some n => match hf : entries.find? fun (_, _, key) => key.same ⟨h.kind, n, h.types⟩ with
-      | some (o, t, _) => if (Ty.same t h.owner).isSome then none else
-        have ht : t.within T.length = true := hentries _ (List.mem_of_find?_eq_some hf)
-        let made := sites.find? fun (_, h') => h'.kind == h.kind && h'.name == some n && (Ty.same t h'.owner).isSome
-        let take := match made with
-          | some (g', _) => s!"take it from {String.ofList (g'.toList.takeWhile (· != '.'))}, where {o} declares it"
-          | none => s!"take it from where {o} declares it"
-        -- An owner type nothing fixes, as on a handle written inline without an annotation, is inferred as Nil, and
-        -- Nil is no external's owner type (`notCustom`).
-        let has := if (Ty.same h.owner Ty.nil).isSome then "has no owner type"
-          else s!"carries the owner type {tyIn T h.owner (hs _ hm).1}"
-        some (Finding.of .owner s!"{g}: the {h.kind.text} handle {n} {has}, but {o} declares the {h.kind.text} {n} with the owner type {tyIn T t ht}; give the handle the type {tyIn T (h.typed t) (OwnerSite.typed_within (hs _ hm) ht)}, or {take}")
+  let carried := sites.filterMap fun (g, h) => match h.name with
+    | none => if h.kind == .source then some (.nameNotLiteral (.global g) .source) else none
+    | some n => match entries.find? fun (_, _, key) => key.same ⟨h.kind, n, h.types⟩ with
+      | some (o, t, _) => if (Ty.same t h.owner).isSome then none else some (.ownerType (.global g) h.kind n o)
       | none => none
   (custom ++ shared ++ carried).eraseDups
 

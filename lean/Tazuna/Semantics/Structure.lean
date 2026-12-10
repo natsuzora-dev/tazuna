@@ -233,6 +233,7 @@ def CollectionV.ty {r : Ty} : CollectionV r → Ty
 structure BoundV (r : Ty) where
   of : CollectionV r
   atMost : Int
+  place : SpecPlace
 
 structure BoundsV (r : Ty) where
   atMost : Int
@@ -288,6 +289,7 @@ structure ValuesV where
   strings : List Str
   dates : List Int
   outsideIds : Int
+  place : SpecPlace
 
 def ValuesV.outsideIdsNat (vs : ValuesV) : Nat := vs.outsideIds.toNat
 
@@ -297,6 +299,7 @@ structure ExploreV where
   itemsAtMost : Int
   waits : List Int
   values : List ValuesV
+  place : SpecPlace
 
 structure ScopeV where
   service : String
@@ -309,6 +312,11 @@ structure ScopeV where
   waits : List Int
   values : List ValuesV
   steps : Int
+  /-- Where the model writes the scope, its `bounds`, its `explore` and its `search`. -/
+  place : SpecPlace
+  boundsPlace : SpecPlace
+  explorePlace : SpecPlace
+  searchPlace : SpecPlace
 
 structure ServiceOf (Sub : Ty → Type) where
   name : String
@@ -467,12 +475,14 @@ def Measure.dslName : Measure → String
 structure BudgetV where
   measure : Measure
   atMost : Int
+  place : SpecPlace
 
 structure ModelV where
   scopes : List ScopeV
   resourceLimit : Int
   tries : Int
   budgets : List BudgetV
+  place : SpecPlace
 
 def ScopeV.boundsFor (sc : ScopeV) (v : ServiceV) : List (BoundV v.records) :=
   match Ty.same sc.records v.records with
@@ -515,11 +525,11 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .model, _ => ModelV
       | .scope, _ => ScopeV
       | .explore, _ => ExploreV
-      | .search, _ => Int
+      | .search, _ => Int × SpecPlace
       | .values, _ => ValuesV
-      | .limit, _ => Option Int
+      | .limit, _ => Option (Int × SpecPlace)
       | .budgets, _ => List BudgetV
-      | .bounds, [r] => Int × List (BoundV r)
+      | .bounds, [r] => Int × List (BoundV r) × SpecPlace
       | .bound, [r] => BoundV r
       | .collection, [r] => CollectionV r
       | .response, [r, e] => ResponseV r e
@@ -688,3 +698,18 @@ theorem SubscriptionV.event_data {e : Ty} (x : SubscriptionV e) : x.event.isData
 end
 
 end Tazuna.Ir
+
+namespace Tazuna.Trace
+
+/-- The kind of handle a scenario step names: an answer step names a request an external answers. -/
+inductive StepHandle where
+  | command
+  | query
+  | machine
+  | source
+  | request
+deriving DecidableEq, Repr
+
+ctor_names StepHandle
+
+end Tazuna.Trace

@@ -1,3 +1,0 @@
-{"kind":"Illegal.wireName","message":"tasks.add names more than one request or source"}
-{"kind":"Illegal.wireName","message":"tasks.notify names more than one reaction, so a line could not name the one a request waits for"}
-{"kind":"Illegal.wireName","message":"mail.send is declared more than once"}

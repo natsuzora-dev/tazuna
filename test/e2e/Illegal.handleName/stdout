@@ -1,1 +1,0 @@
-{"kind":"Illegal.handleName","message":"m.add: a command handle's name is no string literal; write it as one, so check can see which request it names"}

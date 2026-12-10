@@ -1,0 +1,59 @@
+import tazuna.{type CommandContext}
+
+pub type Records {
+  Records(n: Int)
+}
+
+pub type Event {
+  Then(count: Int)
+}
+
+pub type Caller {
+  User
+}
+
+fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
+  let r = ctx.records
+  case e {
+    Then(_) -> Records(n: r.n + 1)
+  }
+}
+
+fn label() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
+  tazuna.command(
+    name: "label",
+    callers: tazuna.outside(User, []),
+    accepts: [],
+    decide: fn(c: CommandContext(Records, Caller, Int)) {
+      Ok([Then(count: c.input)])
+    },
+    ensures: [],
+  )
+}
+
+fn svc() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "tags",
+    initial: Records(n: 0),
+    apply: apply,
+    declarations: [tazuna.declare_command(label())],
+    subscriptions: [],
+    machines: [],
+    reactions: [],
+    invariants: [],
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+pub fn spec() -> tazuna.Spec {
+  tazuna.spec(services: [tazuna.any_service(svc())], externals: [])
+}

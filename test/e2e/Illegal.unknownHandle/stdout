@@ -1,2 +1,2 @@
-{"kind":"Illegal.unknownHandle","message":"m.ping: no external declares the external command ping with the types Int, Nil, Nil; add it to an external's declares"}
-{"kind":"Illegal.unknownHandle","message":"mail sends the command bump, which it does not declare with the types m.Records, m.Event, m.Caller, Int, tazuna.Never; add it to mail's declares"}
+{"cause":"undeclared","col":1,"file":"src/m.gleam","handleKind":"externalCommand","kind":"Illegal.unknownHandle","line":37,"name":"ping"}
+{"cause":"undeclared","col":3,"file":"src/m.gleam","handleKind":"command","kind":"Illegal.unknownHandle","line":56,"name":"bump"}

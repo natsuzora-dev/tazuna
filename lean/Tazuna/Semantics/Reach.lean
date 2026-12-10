@@ -107,7 +107,7 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .response, [_, _], r => ResponseV.Reach P r
   | .collection, [_], c => (c : CollectionV _).Reach P
   | .bound, [_], x => (x : BoundV _).of.Reach P
-  | .bounds, [_], x => ∀ c ∈ (x : Int × List (BoundV _)).2, c.of.Reach P
+  | .bounds, [_], x => ∀ c ∈ (x : Int × List (BoundV _) × SpecPlace).2.1, c.of.Reach P
   | .scope, _, sc => ∀ x ∈ (sc : ScopeV).except, x.of.Reach P
   | .model, _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.except, x.of.Reach P
   | .machine, [_, _, _, _], m => MachineV.Reach P m.1

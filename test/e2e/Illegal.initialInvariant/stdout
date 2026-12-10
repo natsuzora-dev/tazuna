@@ -1,1 +1,1 @@
-{"kind":"Illegal.initialInvariant","rules":[{"rule":"under 50"}],"service":"counter"}
+{"col":3,"file":"src/m.gleam","kind":"Illegal.initialInvariant","line":48,"rules":[{"rule":"under 50"}],"service":"counter"}

@@ -46,18 +46,6 @@ def version (v : String) : LineOf .engineVersion := line% .engineVersion { versi
 
 def checkPassed (service : String) : LineOf .checkPassed := line% .checkPassed { service := service }
 
-theorem illegal_slots {k : Ir.Illegal} (h : k.messageOnly = true) : (Kind.illegal k).info.slots = [Slot.req .message] := by
-  cases k <;> first | rfl | simp [Ir.Illegal.messageOnly] at h
-
-/-- The line of an Illegal kind that says what is wrong in its message. -/
-def illegal (k : Ir.Illegal) (h : k.messageOnly = true) (message : String) : LineOf (.illegal k) :=
-  cast (congrArg (Universe.SlotsEl _ _ []) (illegal_slots h).symm)
-    (obj% (.obj [Slot.req .message]) { message := message })
-
-def minimum (place number : String) (value least : Int) : LineOf (.illegal .minimum) :=
-  line% (.illegal .minimum) { «where» := place, number := number, value := value, least := least }
-
-
 def engineRestrictedSlots : List Slot := [Slot.opt .file "where the IR names the module's file"] ++ position ++
   [Slot.req .message]
 
@@ -88,9 +76,6 @@ def rulesOf (ns : List String) : FieldEl n 2 k (.list ruleShape) :=
 def invariantRules (bs : List Ir.InvariantRule) : FieldEl n 2 k (.list ruleShape) :=
   (Ir.InvariantRule.set bs).map fun b => obj% ruleShape { rule := b.rule, machine := b.machine }
 
-/-- The line that refuses a spec whose initial state breaks the service's invariants `rules`. -/
-def initialInvariant (service : String) (rules : List String) : LineOf (.illegal .initialInvariant) :=
-  line% (.illegal .initialInvariant) { service := service, rules := rulesOf rules }
 
 def checkedBy (c : CheckedBy) : {t // t ∈ CheckedBy.ctorNames} := ⟨c.ctorName, by cases c <;> decide⟩
 
@@ -159,8 +144,6 @@ def badStep (service scenario : String) (step : Int) : Trace.BadStep → LineOf 
   | .pendingMatches name count => line% (.test .badStep) { service := service, scenario := scenario,
       scenarioStep := step, cause := ⟨Trace.BadStep.Tag.pendingMatches.name, by decide⟩, handle := name,
       count := (count : Int) }
-  | .negativeWait ms => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-      cause := ⟨Trace.BadStep.Tag.negativeWait.name, by decide⟩, ms := ms }
   | .refused w => match w with
     | .unmatched => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
         cause := ⟨Ir.NotEnabled.Tag.unmatched.name, by decide⟩ }
@@ -382,10 +365,16 @@ def coverage (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (
 
 /-- The line that refuses a model leaving the input kind `kind` of `service` with the fields `fields`, each by its path
 and type, that take no value. -/
-def valuesMissing (model service : String) (kind : Ir.InputKind) (fields : List (String × String)) :
+def valuesMissing (at_ : Ir.SpecPlace) (model service : String) (kind : Ir.InputKind) (fields : List (String × String)) :
     LineOf (.illegal .valuesMissing) :=
-  line% (.illegal .valuesMissing) { model := model, service := service, inputKind := inputKind kind,
+  line% (.illegal .valuesMissing) { file := at_.file, line := (at_.line : Int), col := (at_.col : Int), model := model,
+    service := service, inputKind := inputKind kind,
     inputFields := fields.map fun (path, ty) => obj% inputFieldsShape { field := fieldPath path, type := ty } }
+
+/-- The line that refuses an initial state past the scope's written bounds. -/
+def initialBounds (at_ : Ir.SpecPlace) (model service : String) : LineOf (.illegal .initialBounds) :=
+  line% (.illegal .initialBounds) { file := at_.file, line := (at_.line : Int), col := (at_.col : Int), model := model,
+    service := service }
 
 def exploreCoverage {r : Ir.Ty} (service : String) (caps : ExploreCaps) (b : Ir.BoundsV r)
     (cov : FieldEl 4 4 .exploreCoverage coverageShape) (states : List Nat) (transitions : Nat)
@@ -526,13 +515,73 @@ namespace Tazuna
 /-- A line of some kind. -/
 abbrev AnyLine := (kind : Kind) × LineOf kind
 
-/-- A kind whose line, as check prints it for a gap, says what is wrong in its message alone. -/
-inductive MessageKind where
-  | restricted (k : Restricted) (h : k.byEngine = true)
-  | illegal (k : Ir.Illegal) (h : k.messageOnly = true)
 
-def MessageKind.line (message : String) : MessageKind → AnyLine
-  | .restricted k h => ⟨_, LineOf.restricted k h none none message⟩
-  | .illegal k h => ⟨_, LineOf.illegal k h message⟩
+
+/-- The line of a finding of check, at the place `at_` gives its `Where`. -/
+def findingLine (at_ : Ir.Where → Ir.SpecPlace) : Ir.Finding → AnyLine
+  | .duplicateName w within name => let p := at_ w; ⟨.illegal .duplicateName, line% (.illegal .duplicateName) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), nameScope := ⟨within.ctorName, by cases within <;> decide⟩,
+      name := name }⟩
+  | .caseName w within name other => let p := at_ w; ⟨.illegal .caseName, line% (.illegal .caseName) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), nameScope := ⟨within.ctorName, by cases within <;> decide⟩,
+      name := name, other := other }⟩
+  | .reservedName w name => let p := at_ w; ⟨.illegal .reservedName, line% (.illegal .reservedName) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), name := name }⟩
+  | .tagLabel w type variant => let p := at_ w; ⟨.illegal .tagLabel, line% (.illegal .tagLabel) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), customType := type, variant := variant }⟩
+  | .scenarioName w service scenario => let p := at_ w; ⟨.illegal .scenarioName, line% (.illegal .scenarioName) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), service := service, scenario := scenario }⟩
+  | .nameNotLiteral w by_ => let p := at_ w; ⟨.illegal .nameNotLiteral, line% (.illegal .nameNotLiteral) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), namedBy := ⟨by_.ctorName, by cases by_ <;> decide⟩ }⟩
+  | .ownerType w of name declaredBy => let p := at_ w; ⟨.illegal .ownerType, line% (.illegal .ownerType) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name,
+      declaredBy := declaredBy }⟩
+  | .ownerDistinct w external cause => let p := at_ w; ⟨.illegal .ownerDistinct, line% (.illegal .ownerDistinct) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), external := external,
+      cause := ⟨cause.ctorName, by cases cause <;> decide⟩ }⟩
+  | .duplicateDeclaration w of name declaredBy => let p := at_ w; ⟨.illegal .duplicateDeclaration, line% (.illegal .duplicateDeclaration) {
+      file := p.file, line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩,
+      name := name, declaredBy := declaredBy }⟩
+  | .unknownSource w service source => let p := at_ w; ⟨.illegal .unknownSource, line% (.illegal .unknownSource) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), service := service, name := source }⟩
+  | .unknownHandle w of name cause => let p := at_ w; ⟨.illegal .unknownHandle, line% (.illegal .unknownHandle) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name,
+      cause := ⟨cause.ctorName, by cases cause <;> decide⟩ }⟩
+  | .unlistedInput w service scenario step what name => let p := at_ w; ⟨.illegal .unlistedInput, line% (.illegal .unlistedInput) {
+      file := p.file, line := (p.line : Int), col := (p.col : Int), service := service, scenario := scenario,
+      scenarioStep := (step : Int), what := ⟨what.ctorName, by cases what <;> decide⟩, name := name }⟩
+  | .inputType w service scenario step what name => let p := at_ w; ⟨.illegal .inputType, line% (.illegal .inputType) {
+      file := p.file, line := (p.line : Int), col := (p.col : Int), service := service, scenario := scenario,
+      scenarioStep := (step : Int), what := ⟨what.ctorName, by cases what <;> decide⟩, name := name }⟩
+  | .notData w role name => let p := at_ w; ⟨.illegal .notData, line% (.illegal .notData) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), role := ⟨role.ctorName, by cases role <;> decide⟩, name := name }⟩
+  | .tableKey w role name => let p := at_ w; ⟨.illegal .tableKey, line% (.illegal .tableKey) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), role := ⟨role.ctorName, by cases role <;> decide⟩, name := name }⟩
+  | .machineKey w service machine => let p := at_ w; ⟨.illegal .machineKey, line% (.illegal .machineKey) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), service := service, machine := machine }⟩
+  | .rejectionType w of name => let p := at_ w; ⟨.illegal .rejectionType, line% (.illegal .rejectionType) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name }⟩
+  | .initialInstances w service machine => let p := at_ w; ⟨.illegal .initialInstances, line% (.illegal .initialInstances) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), service := service, machine := machine }⟩
+  | .initialInvariant w service rules => let p := at_ w; ⟨.illegal .initialInvariant, line% (.illegal .initialInvariant) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), service := service, rules := LineOf.rulesOf rules }⟩
+  | .minimum r => ⟨.illegal .minimum, line% (.illegal .minimum) { file := r.place.file, line := (r.place.line : Int),
+      col := (r.place.col : Int), number := r.name, value := r.value, least := r.least }⟩
+
+/-- The line of a finding of check in the model `model`. -/
+def modelFindingLine (model : String) : Ir.ModelFinding → AnyLine
+  | .minimum r => ⟨.illegal .minimum, line% (.illegal .minimum) { file := r.place.file, line := (r.place.line : Int),
+      col := (r.place.col : Int), model := some model, number := r.name, value := r.value, least := r.least }⟩
+  | .scopePerService p service cause => ⟨.illegal .scopePerService, line% (.illegal .scopePerService) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), model := model, service := service,
+      cause := ⟨cause.ctorName, by cases cause <;> decide⟩ }⟩
+  | .notInService p service setting => ⟨.illegal .notInService, line% (.illegal .notInService) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), model := model, service := service,
+      setting := ⟨setting.ctorName, by cases setting <;> decide⟩ }⟩
+  | .duplicateSetting p service setting => ⟨.illegal .duplicateSetting, line% (.illegal .duplicateSetting) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), model := model, service := service,
+      setting := ⟨setting.ctorName, by cases setting <;> decide⟩ }⟩
+  | .boundField p service => ⟨.illegal .boundField, line% (.illegal .boundField) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), model := model, service := service }⟩
 
 end Tazuna

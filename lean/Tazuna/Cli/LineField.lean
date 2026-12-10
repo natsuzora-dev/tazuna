@@ -11,14 +11,15 @@ inductive LineField where
   | message | file | line | col | service | scenario | scenarioStep | stage | «by» | step | trace | snapshot
   | target | only | tag | rule | machine | command | query | request | external | requester | name | variant | source | response | within
   | payload | digest | firstInput | secondInput
-  | cause | format | reads | rules | key | jsonType | held | string | fresh | time | now | what | part | handle | count | ms
+  | cause | format | reads | rules | key | jsonType | held | string | fresh | time | now | what | part | handle | count
   | assumes | checkedBy | lateBy | why | «open» | looked
   | scope | model | bounds | atMost | «except» | field | stepsAtMost | resourceLimit | tries | depth | stopped | exploreDepth
   | exploreStates | itemsAtMost | waits | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
   | uncoveredTimes | coverage | pairsReached | pairsUnreached
   | state | input | after | outcome | fault | out | breaks | trigger | steps | expected | actual | gap
   | explained | unit | means | next | contract | exit| basis | backedBy | reason | fields | version
-  | «where» | number | value | least | measure | spent | budget | states | transitions
+  | number | value | least | measure | spent | budget | states | transitions
+  | nameScope | other | customType | namedBy | handleKind | declaredBy | role | setting
 deriving DecidableEq
 
 enum_list LineField

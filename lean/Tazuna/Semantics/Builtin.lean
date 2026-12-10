@@ -272,20 +272,20 @@ def Prim.den : (p : Prim) → (place : SpecPlace) → (args : List Ty) → p.ok 
     .own (.query q.1.name ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
   | .subscribe, pl, args, _ => fun (name, wrap, ()) =>
     { name, event := (Ty.param 1).inst args, wrap, place := pl }
-  | .model, _, _, _ => fun (resourceLimit, tries, bs, scopes, ()) => { scopes, resourceLimit, tries, budgets := bs }
-  | .scope, _, args, _ => fun (v, b, ex, steps, ()) =>
+  | .model, pl, _, _ => fun (resourceLimit, tries, bs, scopes, ()) => { scopes, resourceLimit, tries, budgets := bs, place := pl }
+  | .scope, pl, args, _ => fun (v, b, ex, sr, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
-    let b : Int × List (BoundV ((Ty.param 0).inst args)) := b
+    let b : Int × List (BoundV ((Ty.param 0).inst args)) × SpecPlace := b
     let ex : ExploreV := ex
-    { service := v.1.name, records := (Ty.param 0).inst args, atMost := b.1, except := b.2, steps,
+    { service := v.1.name, records := (Ty.param 0).inst args, atMost := b.1, except := b.2.1, steps := sr.1,
       exploreDepth := ex.depth, exploreStates := ex.states, itemsAtMost := ex.itemsAtMost, waits := ex.waits,
-      values := ex.values }
-  | .bounds, _, _, _ => fun (most, except, ()) => (most, except)
-  | .explore, _, _, _ => fun (depth, states, itemsAtMost, waits, vs, ()) =>
-    { depth, states, itemsAtMost, waits, values := vs }
-  | .search, _, _, _ => fun (steps, ()) => steps
-  | .values, _, _, _ => fun (input, ints, strings, dates, outsideIds, ()) =>
-    ⟨_, input.1, input.2.1, input.2.2, ints, strings, dates, outsideIds⟩
+      values := ex.values, place := pl, boundsPlace := b.2.2, explorePlace := ex.place, searchPlace := sr.2 }
+  | .bounds, pl, _, _ => fun (most, except, ()) => (most, except, pl)
+  | .explore, pl, _, _ => fun (depth, states, itemsAtMost, waits, vs, ()) =>
+    { depth, states, itemsAtMost, waits, values := vs, place := pl }
+  | .search, pl, _, _ => fun (steps, ()) => (steps, pl)
+  | .values, pl, _, _ => fun (input, ints, strings, dates, outsideIds, ()) =>
+    ⟨_, input.1, input.2.1, input.2.2, ints, strings, dates, outsideIds, pl⟩
   | .commandInput, _, args, _ => fun (x, ()) => ⟨(Ty.param 1).inst args, (Ty.param 2).inst args, .command x.1⟩
   | .queryInput, _, args, _ => fun (x, ()) => ⟨Ty.nil, (Ty.param 1).inst args, .query x.1⟩
   | .sourceInput, pl, args, _ => fun (name, ()) => ⟨Ty.nil, Ty.nil, .source name ((Ty.param 1).inst args) pl⟩
@@ -294,13 +294,13 @@ def Prim.den : (p : Prim) → (place : SpecPlace) → (args : List Ty) → p.ok 
   | .externalQueryInput, pl, args, _ => fun ((name, holds), ()) =>
     ⟨Ty.nil, Ty.nil, .externalQuery name ((Ty.param 1).inst args) ((Ty.param 2).inst args) holds pl⟩
   | .budgets, _, _, _ => fun (questions, states, transitions, ()) =>
-    let limit (m : Measure) : Option Int → List BudgetV
-      | some n => [⟨m, n⟩]
+    let limit (m : Measure) : Option (Int × SpecPlace) → List BudgetV
+      | some (n, pl) => [⟨m, n, pl⟩]
       | none => []
     limit .questions questions ++ limit .states states ++ limit .transitions transitions
-  | .atMost, _, _, _ => fun (n, ()) => some n
+  | .atMost, pl, _, _ => fun (n, ()) => some (n, pl)
   | .noLimit, _, _, _ => fun () => none
-  | .bound, _, _, _ => fun (of, most, ()) => { of, atMost := most }
+  | .bound, pl, _, _ => fun (of, most, ()) => { of, atMost := most, place := pl }
   | .tableField, _, args, _ => fun (field, ()) => .table ((Ty.param 1).inst args) ((Ty.param 2).inst args) field
   | .bagField, _, args, _ => fun (field, ()) => .bag ((Ty.param 1).inst args) field
   | .listField, _, args, _ => fun (field, ()) => .list ((Ty.param 1).inst args) field

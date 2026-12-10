@@ -1,1 +1,1 @@
-{"kind":"Illegal.tagLabel","message":"m.Event.Labelled has a field labelled tag, the key its variant's name sits under on the wire; rename the field"}
+{"col":1,"customType":"m.Event","file":"src/m.gleam","kind":"Illegal.tagLabel","line":7,"variant":"Labelled"}

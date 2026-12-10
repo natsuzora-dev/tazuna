@@ -7,8 +7,8 @@ def Defs.namedIds {G : List Ty} (defs : Defs G) : List Str :=
 
 def Defs.spans {G : List Ty} (defs : Defs G) : List Int :=
   (((defs.stepPrimUses fun p => p.spanUnit.isSome || p == .durationAdd).filterMap fun
-    | .call .durationAdd [.span l, .span r] => some (l + r)
-    | .call p (.lit (.int n) :: _) => p.spanUnit.map (n * ·)
+    | .call .durationAdd [.span l, .span r] _ => some (l + r)
+    | .call p (.lit (.int n) :: _) _ => p.spanUnit.map (n * ·)
     | _ => none).mergeSort (· ≤ ·)).eraseDups
 
 inductive TimeUse where
@@ -32,13 +32,13 @@ def Prim.computesTime (p : Prim) : Bool :=
 def TimeUse.ofUses (uses : List PrimUse) : List TimeUse :=
   let has (f : PrimUse → Bool) := uses.any f
   let litAmount : PrimUse → Bool
-    | .call _ (.lit _ :: _) => true
+    | .call _ (.lit _ :: _) _ => true
     | _ => false
   let spanAmount : PrimUse → Bool
-    | .call _ [_, .span _] => true
+    | .call _ [_, .span _] _ => true
     | _ => false
   let fromNow : PrimUse → Bool
-    | .call _ (.now :: _) => true
+    | .call _ (.now :: _) _ => true
     | _ => false
   (if has (fun u => (u.prim.spanUnit.isSome && !litAmount u) || (u.prim == .instantAdd && !spanAmount u))
       then [.durationFromValue] else []) ++

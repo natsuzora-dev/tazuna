@@ -1,0 +1,2 @@
+{"col":14,"file":"src/m.gleam","kind":"Illegal.nameNotLiteral","line":44,"namedBy":"fresh"}
+{"col":11,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":43,"name":"tag","nameScope":"freshLabels"}

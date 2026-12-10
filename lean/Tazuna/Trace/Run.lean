@@ -83,15 +83,6 @@ def Bind.answerWire (ns : Bind) (o : Ty) (ho : o.encodes = true) :
   | some j, hj, .inr (.inl (x, ())) => let (ns, w) := ns.enc (hj j rfl) x; (ns, .error w)
   | none, _, x => let (ns, w) := ns.enc ho x; (ns, .ok w)
 
-/-- The kind of handle a scenario step names. -/
-inductive StepHandle where
-  | command
-  | query
-  | machine
-  | source
-
-ctor_names StepHandle
-
 /-- The kind of handle a trace line names. -/
 inductive LineHandle where
   | machine
@@ -120,7 +111,6 @@ inductive BadStep where
   | unlisted (what : StepHandle) (name : String)
   | otherType (what : StepHandle) (name : String)
   | pendingMatches (name : String) (count : Nat)
-  | negativeWait (ms : Int)
   | refused (why : NotEnabled)
   | unshownId
 
@@ -263,7 +253,7 @@ def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadSte
     let some i := finIdx v.queries fun q => q.name == x.name | throw (.unlisted .query x.name)
     let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.otherType .query x.name)
     pure (.query i caller (h ▸ input))
-  | .wait ms _ => if ms < 0 then throw (.negativeWait ms) else pure (.clock (s.now + ms) none)
+  | .wait ms _ => pure (.clock (s.now + ms) none)
   | .timer m x _ => do
     let some j := finIdx v.machines fun m' => m'.name == m.name | throw (.unlisted .machine m.name)
     let some ⟨h⟩ := Ty.same m.key (v.machines.get j).key | throw (.otherType .machine m.name)

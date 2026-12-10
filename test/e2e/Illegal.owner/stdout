@@ -1,2 +1,0 @@
-{"kind":"Illegal.owner","message":"mail and post both declare the external command send with the types String, Nil, Nil; a handle's kind, name and types name it across the whole spec, so rename one"}
-{"kind":"Illegal.owner","message":"mail and post have one owner type m.Mail, so a handle that carries it does not say which of them owns it; give post an owner type of its own, such as `pub type Gateway { Gateway }`"}

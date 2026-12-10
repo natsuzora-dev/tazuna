@@ -184,77 +184,98 @@ def Restricted.info (k : Restricted) : KindInfo :=
 /-- An Illegal kind's line: its means, next and the rule's own doc comment as its contract, by the rule. -/
 def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
   let (means, next, contract) : String × String × String := match k with
-    | .wireName => ("Two things a line names by name share one, such as two services or two commands of a service.",
-      "Rename one of the two things the message names.", docOf% Ir.Illegal.wireName)
-    | .owner => ("A handle carries another owner type than its declarer's, an external's owner type is no type of its \
-        own, or two owners declare one handle.",
-      "Take the handle from the module that defines it for its owner, give each external a custom type of its own, \
-        and give two owners' handles different names.", docOf% Ir.Illegal.owner)
-    | .unknownSource => ("A subscription names a source that no service or external lists with that name and event \
-        type.",
+    | .duplicateName => ("Two things a line or a file names share one name within `nameScope`, such as two commands of a \
+        service.", "Rename the one at the line's place, or the other one of that name.",
+      docOf% Ir.Illegal.duplicateName)
+    | .caseName => ("Two names a file path holds differ only by ASCII case within `nameScope`.",
+      "Rename one of `name` and `other` so they differ by more than case.", docOf% Ir.Illegal.caseName)
+    | .reservedName => ("A name folds to `event`, `then` or `and` but is not written in lower case.",
+      "Write the name in lower case, or rename it.", docOf% Ir.Illegal.reservedName)
+    | .tagLabel => ("A field of a custom type is labelled `tag`, the key a variant's name takes on the wire.",
+      "Rename the field labelled `tag`.", docOf% Ir.Illegal.tagLabel)
+    | .scenarioName => ("A scenario's name is empty, holds `/` or starts with `.`, so it names no snapshot file.",
+      "Rename the scenario.", docOf% Ir.Illegal.scenarioName)
+    | .nameNotLiteral => ("A name the spec must write as a string literal is computed.",
+      "Write the name as a string literal at the call.", docOf% Ir.Illegal.nameNotLiteral)
+    | .ownerType => ("A handle carries another owner type than the service or external that declares it.",
+      "Give the handle the owner type of `declaredBy`, or take it from the module that declares it.",
+      docOf% Ir.Illegal.ownerType)
+    | .ownerDistinct => ("An external's owner type is no custom type of the spec's own, or is another owner's.",
+      "Give the external a custom type of its own, such as `pub type Gateway { Gateway }`.",
+      docOf% Ir.Illegal.ownerDistinct)
+    | .duplicateDeclaration => ("Two owners declare a handle of one kind, name and types.",
+      "Rename one of the two handles.", docOf% Ir.Illegal.duplicateDeclaration)
+    | .unknownSource => ("A subscription names a source no service or external lists with that name and event type.",
       "Fix the source's name or event type, or list the source where its events come from.",
       docOf% Ir.Illegal.unknownSource)
-    | .bounds => ("A scope's bound repeats a collection, reads it other than by a field, names no machine, or is \
-        smaller than a value the spec writes.",
-      "Fix the bound the message names: one `bound` per collection, read as `fn(r) { r.field }`, at least as large \
-        as what the spec writes.", docOf% Ir.Illegal.bounds)
-    | .wireType => ("A type that crosses the wire holds a function or a fresh-id source.",
-      "Carry data on the wire instead, such as an id.", docOf% Ir.Illegal.wireType)
-    | .stateType => ("The records type or a machine's state type holds a function or a fresh-id source.",
-      "Keep only data in the state, such as an id.", docOf% Ir.Illegal.stateType)
-    | .minimum => ("A number the spec or the model writes is below its least value.",
-      "Set the number at `where` to `least` or more.", docOf% Ir.Illegal.minimum)
-    | .scenario => ("A scenario sends a request its service does not declare, shares its name, has a name that is no \
-        file name, or has no step.", "Fix the scenario the message names.", docOf% Ir.Illegal.scenario)
-    | .rejection => ("A command's rejection type is not a custom type, Nil or Never.",
-      "Name the reasons in a custom type, or write Never for a command that never rejects.",
-      docOf% Ir.Illegal.rejection)
+    | .unknownHandle => ("No external declares the external request with its name and types, or a service sends itself a request it does not declare open to own.",
+      "Declare an external request on an external; declare a request the service sends itself in its declares with own() or outside_and_own().", docOf% Ir.Illegal.unknownHandle)
+    | .unlistedInput => ("A step written in a scenario names a command, query, machine, source or request its service \
+        does not have.", "Name one the service's spec has, or add it to the spec.", docOf% Ir.Illegal.unlistedInput)
+    | .inputType => ("A step written in a scenario carries a value of another type than the spec gives what it names.",
+      "Give the step a value of the type the spec gives it.", docOf% Ir.Illegal.inputType)
+    | .notData => ("A type a line or the state writes down holds a function or a fresh-id source.",
+      "Keep only data in the type, such as an id.", docOf% Ir.Illegal.notData)
+    | .tableKey => ("A table's key holds a list, bag, table, function or type parameter.",
+      "Key the table by plain values, such as an id or a tuple of them.", docOf% Ir.Illegal.tableKey)
     | .machineKey => ("A machine's instance key type has no order the solver can encode.",
       "Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of \
         these.", docOf% Ir.Illegal.machineKey)
-    | .unknownHandle => ("No external declares the external request with its name and types, or a service sends itself a request it does not declare open to own.",
-      "Declare an external request on an external; declare a request the service sends itself in its declares with own() or outside_and_own().", docOf% Ir.Illegal.unknownHandle)
-    | .handleName => ("A handle's name is not a string literal.", "Write the name as a string literal.",
-      docOf% Ir.Illegal.handleName)
-    | .tableKey => ("A table's key holds a list, bag, table, function or type parameter.",
-      "Key the table by plain values, such as an id or a tuple of them.", docOf% Ir.Illegal.tableKey)
-    | .response => ("Two responses of a service share a name.", "Rename one of the two responses.",
-      docOf% Ir.Illegal.response)
-    | .ruleName => ("Two rules of one owner share a name.", "Rename one of the two rules the message names.",
-      docOf% Ir.Illegal.ruleName)
-    | .tagLabel => ("A field of a custom type is labelled `tag`, the key a variant's name takes on the wire.",
-      "Rename the field labelled `tag`.", docOf% Ir.Illegal.tagLabel)
-    | .caseName => ("Two names a file path holds differ only by ASCII case, or a name folds to `event`, `then` or \
-        `and`.", "Rename one of the two names so they differ by more than case.", docOf% Ir.Illegal.caseName)
+    | .rejectionType => ("A command's or external command's rejection type is not a custom type, Nil or Never.",
+      "Name the reasons in a custom type, or write Never for a command that never rejects.",
+      docOf% Ir.Illegal.rejectionType)
     | .initialInstances => ("A machine's `instances` gives a key at the initial records, where no instance can exist \
         yet.", "Make the initial records give the machine no key; an instance starts when an event is applied.",
       docOf% Ir.Illegal.initialInstances)
-    | .outsideIdName => ("A name passed to `outside_id` is not a string literal.", "Write the name as a string literal.",
-      docOf% Ir.Illegal.outsideIdName)
-    | .freshName => ("A `fresh` call's name is not a string literal, or two `fresh` calls write the same name.",
-      "Write each name as a literal once, in a function the other places call.", docOf% Ir.Illegal.freshName)
     | .initialInvariant => ("The initial state breaks an invariant of the service, which `rules` names.",
       "Decide whether the initial records or the invariant is wrong, and fix that one.",
       docOf% Ir.Illegal.initialInvariant)
+    | .initialBounds => ("The initial state, or a value the spec writes, holds more items than the scope's bounds.",
+      "Raise the bound at the line's place, or write a smaller value.", docOf% Ir.Illegal.initialBounds)
+    | .minimum => ("A number the spec or the model writes is below its least value.",
+      "Set `number` at the line's place to `least` or more.", docOf% Ir.Illegal.minimum)
+    | .scopePerService => ("A model gives a service no scope or several, or gives one to a service the spec does not \
+        have.", "Give each service of the spec exactly one scope in the model's scopes.",
+      docOf% Ir.Illegal.scopePerService)
+    | .notInService => ("A setting of a scope names something its service does not have.",
+      "Name an input kind, collection or machine of the scope's service.", docOf% Ir.Illegal.notInService)
+    | .duplicateSetting => ("A scope holds two `values` of one input kind or two `bound`s of one collection.",
+      "Merge the two settings into one.", docOf% Ir.Illegal.duplicateSetting)
+    | .boundField => ("A bound's field function does not read one field of the records as `fn(r) { r.field }`.",
+      "Write the function as `fn(r) { r.field }` for a table, bag or list field of the records.",
+      docOf% Ir.Illegal.boundField)
     | .valuesMissing => ("The model gives the fields `inputFields` of an input kind no value to try.",
       "List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field.",
       docOf% Ir.Illegal.valuesMissing)
-    | .model => ("The model's scopes, value sets or budgets do not match the spec.",
-      "Fix the model as the message says: one scope per service, and each input kind, leaf type and budget listed \
-        once.", docOf% Ir.Illegal.model)
   { means, next, contract
-    units := match k with
-      | .initialInvariant => [.service]
-      | .valuesMissing => [.serviceInputKind]
-      | _ => [.specPlace]
+    units := [.specPlace]
     exit := .violation
-    basis := if k = .wireType then .theorems [`Tazuna.Ir.Checked.wireTys_wire]
+    basis := if k = .notData then .theorems [`Tazuna.Ir.Checked.wireTys_wire]
       else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning" []
     slots := match k with
-      | .minimum => [req .where, req .number, req .value, req .least]
-      | .initialInvariant => [req .service, req .rules]
-      | .valuesMissing => [req .model, req .service, req .inputKind, req .inputFields]
-      | _ => [req .message] }
+      | .duplicateName => [req .file, req .line, req .col, req .nameScope, req .name]
+      | .caseName => [req .file, req .line, req .col, req .nameScope, req .name, req .other]
+      | .reservedName => [req .file, req .line, req .col, req .name]
+      | .tagLabel => [req .file, req .line, req .col, req .customType, req .variant]
+      | .scenarioName => [req .file, req .line, req .col, req .service, req .scenario]
+      | .nameNotLiteral => [req .file, req .line, req .col, req .namedBy]
+      | .ownerType => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]
+      | .ownerDistinct => [req .file, req .line, req .col, req .external, narrowed .cause OwnerCause.ctorNames]
+      | .duplicateDeclaration => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]
+      | .unknownSource => [req .file, req .line, req .col, req .service, req .name]
+      | .unknownHandle => [req .file, req .line, req .col, req .handleKind, req .name, narrowed .cause HandleCause.ctorNames]
+      | .unlistedInput | .inputType => [req .file, req .line, req .col, req .service, req .scenario, req .scenarioStep,
+          ⟨.what, .always, some Trace.StepHandle.ctorNames⟩, req .name]
+      | .notData | .tableKey => [req .file, req .line, req .col, req .role, req .name]
+      | .machineKey | .initialInstances => [req .file, req .line, req .col, req .service, req .machine]
+      | .rejectionType => [req .file, req .line, req .col, req .handleKind, req .name]
+      | .initialInvariant => [req .file, req .line, req .col, req .service, req .rules]
+      | .initialBounds => [req .file, req .line, req .col, req .model, req .service]
+      | .minimum => [req .file, req .line, req .col, opt .model "when the model writes the number", req .number, req .value, req .least]
+      | .scopePerService => [req .file, req .line, req .col, req .model, req .service, narrowed .cause ScopeCause.ctorNames]
+      | .notInService | .duplicateSetting => [req .file, req .line, req .col, req .model, req .service, req .setting]
+      | .boundField => [req .file, req .line, req .col, req .model, req .service]
+      | .valuesMissing => [req .file, req .line, req .col, req .model, req .service, req .inputKind, req .inputFields] }
 
 /-- A fault's line: its means and next, and the fault's own doc comment as its contract, by the fault. -/
 def FaultKind.info (k : FaultKind) : KindInfo :=
@@ -312,9 +333,10 @@ def TestKind.info : TestKind → KindInfo
     let named : List String := [Trace.BadStep.Tag.unlisted.name, Trace.BadStep.Tag.otherType.name]
     { means := "A scenario step cannot run, as `cause` says."
       next := "Fix step `scenarioStep` of the scenario as `cause` says."
-      contract := "A step cannot run: it names what the service does not list, matches no single pending request, \
-        waits a negative time, is an input the state does not enable, such as a timer that is not due, or carries \
-        an id the service made that no out line has shown yet."
+      contract := "A step cannot run: a step a `step_command_then` continuation returns names what the service does \
+        not list or gives it another type, or a step matches no single pending request, is an input the state does \
+        not enable, such as a timer that is not due or a wait back in time, or carries an id the service made that no \
+        out line has shown yet."
       units := [.scenario]
       exit := .violation
       basis := .definitional "Lean runs the scenario's steps, and this one names what the service does not list, is \
@@ -323,8 +345,7 @@ def TestKind.info : TestKind → KindInfo
         ⟨.what, .when [([.cause], named)],
           some Trace.StepHandle.ctorNames⟩,
         onTag .handle [.cause] (named ++ [Trace.BadStep.Tag.pendingMatches.name]),
-        onTag .count [.cause] [Trace.BadStep.Tag.pendingMatches.name],
-        onTag .ms [.cause] [Trace.BadStep.Tag.negativeWait.name]] }
+        onTag .count [.cause] [Trace.BadStep.Tag.pendingMatches.name]] }
 
 def addScenario : String :=
   "Add the run in `trace` as a scenario, then decide whether the behavior or the target is wrong and fix that one."

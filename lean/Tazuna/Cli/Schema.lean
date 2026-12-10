@@ -52,7 +52,6 @@ inductive LineUnit where
   | specPlace
   | service
   | target
-  | serviceInputKind
   | scenario
   | traceFile
   | kind
@@ -65,21 +64,19 @@ ctor_names LineUnit
 /-- What a line about the unit is about, and the fields that name it. -/
 def LineUnit.about : LineUnit → String
   | .run => "the run as a whole, which no field names"
-  | .specPlace => "a place in the spec: a module's `file`, with `line` and `col` where the line has them, or what \
-      `message` or `where` names"
+  | .specPlace => "a place in the spec: a module's `file`, with `line` and `col` where the line has them"
   | .service => "one service, `service`"
   | .target => "one target of a service, `service` and `target`"
-  | .serviceInputKind => "one input kind of a service, `service` and `inputKind`"
   | .scenario => "one scenario of a service, `service` and `scenario`"
   | .traceFile => "one trace file, `trace`"
   | .kind => "one kind of line, `explained`"
 
 /-- The fields that name the unit: a kind about it must have a slot for each, and one it always carries names it. -/
 def LineUnit.keys : LineUnit → List LineField
-  | .run | .specPlace => []
+  | .run => []
+  | .specPlace => [.file, .line, .col]
   | .service => [.service]
   | .target => [.service, .target]
-  | .serviceInputKind => [.service, .inputKind]
   | .scenario => [.service, .scenario]
   | .traceFile => [.trace]
   | .kind => [.explained]
@@ -165,7 +162,8 @@ def traceInvalidTags : List String :=
 
 def causeTags : List String :=
   (inadmissibleTags ++ notEnabledTags ++ differsTags ++ badStepTags ++ traceInvalidTags ++
-    Smt.Unknown.Tag.all.map (·.name)).eraseDups
+    Smt.Unknown.Tag.all.map (·.name) ++ Ir.HandleCause.ctorNames ++ Ir.ScopeCause.ctorNames ++
+    Ir.OwnerCause.ctorNames).eraseDups
 
 /-- The target kinds whose lines name the scope the verdict rests on: all but a run's. -/
 def targetScoped : List Kind := [.target .holds, .target .undecided, .target .unreachable, .target .notFound]
@@ -326,7 +324,7 @@ def LineField.spec : LineField → FieldSpec
   | .request => ⟨"the name of a request: a command or query of the service, or an external's", .str⟩
   | .external => ⟨"an external's name", .str⟩
   | .requester => ⟨"the machine or reaction whose send made the request an answer answers", .str⟩
-  | .name => ⟨"a handle's name: a command, a query, an external's request or a source's event", .str⟩
+  | .name => ⟨"a name the spec gives: a handle's (a command, a query, an external's request or a source's event), or the name of what the line is about", .str⟩
   | .variant => ⟨"a variant's name", .str⟩
   | .source => ⟨"the service or external that lists an event's source", .str⟩
   | .response => ⟨"a response's name", .str⟩
@@ -352,7 +350,6 @@ def LineField.spec : LineField → FieldSpec
   | .part => ⟨"the part of the trace line that does not read as its type: key (a clock line's machine key), caller or input (a request line's), answer (an answer line's value) or event (an event line's value)", .enum Trace.LinePart.ctorNames⟩
   | .handle => ⟨"the name the step or line gives the handle", .str⟩
   | .count => ⟨"how many pending requests an answer step matches", .int⟩
-  | .ms => ⟨"the time a wait step waits, in milliseconds", .int⟩
   | .assumes => ⟨"what the verdict assumes, each with checkedBy, who checks that it holds: verify (verify replaying the implementation's traces), semantics (the spec's own semantics, judged on tazuna's other lines), recorder (nothing tazuna runs: the recorder keeps it by how it records) or unchecked (nothing: the line speaks only of the runs it lets through). Tags: idsShownBeforeUse (ids the service made are used only after an out line showed them; outside ids are unrestricted), stepsTaken (no step of the run faults or is refused), stepsBeforeLastTaken (no step before the last faults or is refused), lastStepTaken (the run's last step neither faults nor is refused), timerLate (machine fires each timer at most lateBy milliseconds after its deadline), timerUnbounded (machine fires each timer at or after its deadline, however late), invariantTaken (an invariant, rule, of the service or of machine, taken as holding before the step, which the run did not prove), inputsOneAtATime (the implementation finishes an input before the trace's next in line), timeOnClockLines (time moves and timers fire only on clock lines, one timer per clock line), stateDurable (the service keeps its state for the whole run, with no restart) and stepsWithinBounds (no step of the run goes past the model's bounds, which prove did not show, as why says). Sorted in that order, then by machine and rule", .list assumedShape⟩
   | .checkedBy => ⟨"who checks that an assumption holds", .enum Cli.CheckedBy.ctorNames⟩
   | .lateBy => ⟨"the most milliseconds a machine fires a timer after its deadline", .int⟩
@@ -408,7 +405,14 @@ def LineField.spec : LineField → FieldSpec
   | .reason => ⟨"why the kind names no theorem: what computes what its line says", .str⟩
   | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩
   | .version => ⟨"the version", .str⟩
-  | .«where» => ⟨"where the number is written: the service, machine or response, the model and the scope's service, or the model alone for its resource limit", .str⟩
+  | .nameScope => ⟨"what the name is one of: the spec's services and externals, a service's requests, sources, machines, reactions, deadlines (responses), scenarios or event names, an external's declarations, one owner's rules, fresh labels, or a custom type's variants", .enum Ir.NameScope.ctorNames⟩
+  | .other => ⟨"the earlier name that differs from `name` only by ASCII case", .str⟩
+  | .customType => ⟨"a custom type's name, with its module", .str⟩
+  | .namedBy => ⟨"the call whose name is no string literal", .enum Ir.NamedBy.ctorNames⟩
+  | .handleKind => ⟨"the kind of handle: command, query, externalCommand, externalQuery or source", .enum Ir.DeclKind.ctorNames⟩
+  | .declaredBy => ⟨"the service or external that declares the handle", .str⟩
+  | .role => ⟨"what the type is in the spec: the records, a machine's state or key, the event, the caller, a request's input, output or rejection, an external's declared types, what a kept function captures, or a table a kept function computes", .enum Ir.TypeRole.ctorNames⟩
+  | .setting => ⟨"the scope's setting: a bound, a values or a machine_instances", .enum Ir.ScopeSetting.ctorNames⟩
   | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]", .str⟩
   | .value => ⟨"the number written, a duration's in milliseconds", .int⟩
   | .least => ⟨"the least value the number may take", .int⟩

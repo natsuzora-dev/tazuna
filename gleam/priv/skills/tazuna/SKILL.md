@@ -88,28 +88,32 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.variantField` | `specPlace` | Match the variant with `case`, then read the field. |
 | `Restricted.annotationNeeded` | `specPlace` | Annotate the parameter, return type or constant the message names. |
 | `Restricted.rootSpec` | `specPlace` | Define `pub fn spec() -> tazuna.Spec` in the root module. |
-| `Illegal.wireName` | `specPlace` | Rename one of the two things the message names. |
-| `Illegal.owner` | `specPlace` | Take the handle from the module that defines it for its owner, give each external a custom type of its own, and give two owners' handles different names. |
-| `Illegal.unknownSource` | `specPlace` | Fix the source's name or event type, or list the source where its events come from. |
-| `Illegal.bounds` | `specPlace` | Fix the bound the message names: one `bound` per collection, read as `fn(r) { r.field }`, at least as large as what the spec writes. |
-| `Illegal.wireType` | `specPlace` | Carry data on the wire instead, such as an id. |
-| `Illegal.stateType` | `specPlace` | Keep only data in the state, such as an id. |
-| `Illegal.minimum` | `specPlace` | Set the number at `where` to `least` or more. |
-| `Illegal.scenario` | `specPlace` | Fix the scenario the message names. |
-| `Illegal.rejection` | `specPlace` | Name the reasons in a custom type, or write Never for a command that never rejects. |
-| `Illegal.machineKey` | `specPlace` | Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of these. |
-| `Illegal.unknownHandle` | `specPlace` | Declare an external request on an external; declare a request the service sends itself in its declares with own() or outside_and_own(). |
-| `Illegal.handleName`, `Illegal.outsideIdName` | `specPlace` | Write the name as a string literal. |
-| `Illegal.tableKey` | `specPlace` | Key the table by plain values, such as an id or a tuple of them. |
-| `Illegal.response` | `specPlace` | Rename one of the two responses. |
-| `Illegal.ruleName` | `specPlace` | Rename one of the two rules the message names. |
+| `Illegal.duplicateName` | `specPlace` | Rename the one at the line's place, or the other one of that name. |
+| `Illegal.caseName` | `specPlace` | Rename one of `name` and `other` so they differ by more than case. |
+| `Illegal.reservedName` | `specPlace` | Write the name in lower case, or rename it. |
 | `Illegal.tagLabel` | `specPlace` | Rename the field labelled `tag`. |
-| `Illegal.caseName` | `specPlace` | Rename one of the two names so they differ by more than case. |
+| `Illegal.scenarioName` | `specPlace` | Rename the scenario. |
+| `Illegal.nameNotLiteral` | `specPlace` | Write the name as a string literal at the call. |
+| `Illegal.ownerType` | `specPlace` | Give the handle the owner type of `declaredBy`, or take it from the module that declares it. |
+| `Illegal.ownerDistinct` | `specPlace` | Give the external a custom type of its own, such as `pub type Gateway { Gateway }`. |
+| `Illegal.duplicateDeclaration` | `specPlace` | Rename one of the two handles. |
+| `Illegal.unknownSource` | `specPlace` | Fix the source's name or event type, or list the source where its events come from. |
+| `Illegal.unknownHandle` | `specPlace` | Declare an external request on an external; declare a request the service sends itself in its declares with own() or outside_and_own(). |
+| `Illegal.unlistedInput` | `specPlace` | Name one the service's spec has, or add it to the spec. |
+| `Illegal.inputType` | `specPlace` | Give the step a value of the type the spec gives it. |
+| `Illegal.notData` | `specPlace` | Keep only data in the type, such as an id. |
+| `Illegal.tableKey` | `specPlace` | Key the table by plain values, such as an id or a tuple of them. |
+| `Illegal.machineKey` | `specPlace` | Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of these. |
+| `Illegal.rejectionType` | `specPlace` | Name the reasons in a custom type, or write Never for a command that never rejects. |
 | `Illegal.initialInstances` | `specPlace` | Make the initial records give the machine no key; an instance starts when an event is applied. |
-| `Illegal.initialInvariant` | `service` | Decide whether the initial records or the invariant is wrong, and fix that one. |
-| `Illegal.valuesMissing` | `serviceInputKind` | List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field. |
-| `Illegal.freshName` | `specPlace` | Write each name as a literal once, in a function the other places call. |
-| `Illegal.model` | `specPlace` | Fix the model as the message says: one scope per service, and each input kind, leaf type and budget listed once. |
+| `Illegal.initialInvariant` | `specPlace` | Decide whether the initial records or the invariant is wrong, and fix that one. |
+| `Illegal.initialBounds` | `specPlace` | Raise the bound at the line's place, or write a smaller value. |
+| `Illegal.minimum` | `specPlace` | Set `number` at the line's place to `least` or more. |
+| `Illegal.scopePerService` | `specPlace` | Give each service of the spec exactly one scope in the model's scopes. |
+| `Illegal.notInService` | `specPlace` | Name an input kind, collection or machine of the scope's service. |
+| `Illegal.duplicateSetting` | `specPlace` | Merge the two settings into one. |
+| `Illegal.boundField` | `specPlace` | Write the function as `fn(r) { r.field }` for a table, bag or list field of the records. |
+| `Illegal.valuesMissing` | `specPlace` | List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field. |
 | `Check.passed` | `service` | Run `test` once the spec has scenarios. |
 | `Fault.invariant` | `scenario`, `traceFile` | Decide whether the step's behavior or the invariant is wrong, and fix that one. Never weaken the invariant only to silence the line. |
 | `Fault.ensures` | `scenario`, `traceFile` | Decide whether the step's behavior or the rule is wrong, and fix that one. Never weaken the rule only to silence the line. |
