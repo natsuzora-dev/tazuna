@@ -49,10 +49,6 @@ def placedMessage (file : Option String) (pos : Option Ir.Surface.At) (message :
   | some f => s!"{f}:{at_}{message}"
   | none => at_ ++ message
 
-/-- The `Engine.version` line of the version `v`, which the engine prints run with no arguments and the launcher
-compares with its own version. -/
-def version (v : String) : LineOf .engineVersion := line% .engineVersion { version := v }
-
 def checkPassed (service : String) : LineOf .checkPassed := line% .checkPassed { service := service }
 
 def engineRestrictedSlots : List Slot := [Slot.opt .file "where the IR names the module's file"] ++ position ++

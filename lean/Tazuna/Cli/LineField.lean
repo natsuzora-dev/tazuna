@@ -17,7 +17,7 @@ inductive LineField where
   | exploreStates | itemsAtMost | waits | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
   | uncoveredTimes | coverage | pairsReached | pairsUnreached
   | state | input | after | outcome | fault | out | breaks | trigger | steps | expected | actual | gap
-  | explained | unit | means | next | contract | exit| basis | backedBy | reason | fields | version
+  | explained | unit | means | next | contract | exit| basis | backedBy | reason | fields
   | number | value | least | measure | spent | budget | states | transitions
   | nameScope | other | customType | namedBy | handleKind | declaredBy | role | setting
 deriving DecidableEq

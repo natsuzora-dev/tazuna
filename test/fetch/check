@@ -132,7 +132,7 @@ cp -R "$launcher" "$dev"
 sed 's/{vsn, "[^"]*"}/{vsn, "0.0.0"}/' "$launcher/erlang/tazuna/ebin/tazuna.app" >"$dev/erlang/tazuna/ebin/tazuna.app"
 prove "$work/user" TAZUNA_ENGINE="$(native "$engine")"
 if [ "$(cat "$work/exit")" != 3 ] ||
-  ! grep -q '^{"kind":"Usage.system","message":".* is not the tazuna-engine 0.0.0 this package runs: .*Engine.version.*"}$' "$work/out"; then
+  ! grep -q '^{"kind":"Usage.system","message":".* is not the tazuna-engine 0.0.0 this package runs: with --version, it exited 0 and printed [0-9.]*"}$' "$work/out"; then
   echo "fetch: this tree's engine was not refused by a launcher of another version:"
   cat "$work/out" "$work/err"
   exit 1
@@ -149,7 +149,7 @@ dev=$launcher
 if [ "$platform" != win32-x64 ]; then
   cat >"$work/aborts" <<END
 #!/bin/sh
-[ \$# != 0 ] || exec "$engine"
+[ "\$*" != --version ] || exec "$engine" --version
 printf '{"kind":'
 kill -ABRT \$\$
 END

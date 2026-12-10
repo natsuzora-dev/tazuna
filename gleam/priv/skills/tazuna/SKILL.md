@@ -131,7 +131,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Target.notFound` | `target` | Nothing, if no run is meant to show it; else fix the behavior, or widen what `looked` names. |
 | `Explore.coverage` | `service` | Nothing, if no run is meant to take an unreached pair; else give explore the `values` that reach it. |
 | `Explain.kind` | `kind` | Nothing. |
-| `Engine.version`, `Budget.within` | `run` | Nothing. |
+| `Budget.within` | `run` | Nothing. |
 | `Budget.over` | `run` | Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you chose. |
 <!-- gen-dsl: end -->
 

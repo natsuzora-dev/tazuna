@@ -20,17 +20,15 @@ pub fn locate(version: String) -> Result(String, String) {
   check_version(path, version)
 }
 
-/// `path` if, run with no arguments, it prints the `Engine.version` line of
-/// `version` and exits 0.
+/// `path` if, run with `--version`, it prints `version` and exits 0.
 fn check_version(path: String, version: String) -> Result(String, String) {
-  let expected = protocol.engine_version_line(version)
   use #(status, out) <- result.try(
-    result.map_error(capture(path), fn(e) {
+    result.map_error(capture(path, [protocol.version_flag]), fn(e) {
       "could not run " <> path <> ": " <> e
     }),
   )
   let printed = string.trim_end(out)
-  use <- bool.guard(status == 0 && printed == expected, Ok(path))
+  use <- bool.guard(status == 0 && printed == version, Ok(path))
   let first = case string.split_once(printed, "\n") {
     Ok(#(first, _)) -> first
     Error(Nil) -> printed
@@ -39,7 +37,9 @@ fn check_version(path: String, version: String) -> Result(String, String) {
     path
     <> " is not the tazuna-engine "
     <> version
-    <> " this package runs: with no arguments, it exited "
+    <> " this package runs: with "
+    <> protocol.version_flag
+    <> ", it exited "
     <> int.to_string(status)
     <> " and printed "
     <> case first {
@@ -196,7 +196,7 @@ fn download(version: String, asset: String) -> Result(BitArray, String) {
 fn getenv(name: String) -> Result(String, Nil)
 
 @external(erlang, "tazuna_launch_ffi", "capture")
-fn capture(path: String) -> Result(#(Int, String), String)
+fn capture(path: String, args: List(String)) -> Result(#(Int, String), String)
 
 /// This package's version, gleam.toml's, which the engine it runs must have.
 pub fn version() -> Result(String, String) {

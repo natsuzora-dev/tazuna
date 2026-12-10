@@ -57,7 +57,6 @@ inductive Tazuna.Kind : Type
   | target (k : Tazuna.TargetKind)
   | exploreCoverage
   | explainKind
-  | engineVersion
   | budgetWithin
   | budgetOver
 deriving DecidableEq
@@ -118,14 +117,13 @@ def name : Kind → String
   | target k => "Target." ++ k.name
   | exploreCoverage => "Explore.coverage"
   | explainKind => "Explain.kind"
-  | engineVersion => "Engine.version"
   | budgetWithin => "Budget.within"
   | budgetOver => "Budget.over"
 
 def all : List Kind :=
   [internalError] ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ TestKind.all.map test ++
     VerifyKind.all.map verify ++ TargetKind.all.map target ++
-    [exploreCoverage, explainKind, engineVersion, budgetWithin, budgetOver]
+    [exploreCoverage, explainKind, budgetWithin, budgetOver]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with

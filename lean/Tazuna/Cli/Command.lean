@@ -79,7 +79,8 @@ inductive Command where
   | verify (root dir : String) (model : Option String) (ir : String)
   | staged (s : Staged) (opts : Options) (ir : String)
   | explain (kind : Option String)
-  /-- The empty command line, which prints the engine's version. -/
+  /-- `--version`, which prints the engine's version as plain text for the launcher to compare with its own: no line
+  of output, since a user never runs the engine. -/
   | version
 
 namespace Command
@@ -142,12 +143,16 @@ where
     | .value _, arg :: rest => some ⟨(arg, rest), Nat.le_succ _⟩
     | .value _, [] => none
 
+/-- The flag that asks the engine for its version. -/
+def versionFlag : String := "--version"
+
 /-- The command a command line names, read once: its name, its words, and its flags up to `--ir <path>`. -/
 def Command.parse : List String → Option Command
-  | [] => some .version
+  | [] => none
   | ["explain"] => some (.explain none)
   | ["explain", kind] => some (.explain (some kind))
   | word :: rest => do
+    if word == versionFlag && rest.isEmpty then return .version
     let w ← words.find? (·.name == word)
     let build ← w.build
     let (f, ir) ← Flags.parse w.flags (rest.drop w.args.length)

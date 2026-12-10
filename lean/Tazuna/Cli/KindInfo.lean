@@ -539,14 +539,6 @@ def ownInfo : Kind → KindInfo
       exit := .ok
       basis := .notAVerdict
       slots := [req .explained, req .unit, req .means, req .next, req .contract, req .exit, req .basis, req .fields] }
-  | engineVersion => {
-      means := "The engine's version, which is the Gleam package's."
-      next := "Nothing."
-      contract := "The engine's version, which is the Gleam package's: `tazuna-engine` with no arguments prints it."
-      units := [.run]
-      exit := .ok
-      basis := .notAVerdict
-      slots := [req .version] }
   | budgetWithin => {
       means := "A measure of the run is within the model's budget for it."
       next := "Nothing."

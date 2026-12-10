@@ -231,13 +231,9 @@ def protocolModule : String :=
   String.join (Cli.rootCommands.map fun c => s!"  {Tazuna.Ir.Literal.printStr c},\n") ++ "]\n\n" ++
   "/// The usage line, which the launcher prints when no command is named.\n" ++
   s!"pub const usage = {Tazuna.Ir.Literal.printStr Cli.usage}\n\n" ++
-  "/// The line the engine of the version `version` prints, run with no\n" ++
-  "/// arguments.\n" ++
-  "pub fn engine_version_line(version: String) -> String {\n" ++
-  (match (Kind.engineVersion.line (LineOf.version "|")).1.print.splitOn "|" with
-    | [before, after] =>
-      s!"  {Tazuna.Ir.Literal.printStr before} <> version <> {Tazuna.Ir.Literal.printStr after}\n"
-    | _ => "") ++ "}\n\n" ++
+  "/// The flag that asks the engine for its version, which it prints as\n" ++
+  "/// plain text.\n" ++
+  s!"pub const version_flag = {Tazuna.Ir.Literal.printStr Cli.versionFlag}\n\n" ++
   "/// The codes the engine exits with: each kind's.\n" ++
   s!"pub const exit_codes = [{", ".intercalate (exitsByCode.map (toString ·.code))}]\n\n" ++
   "/// The longest path each platform opens, counted with the working\n" ++

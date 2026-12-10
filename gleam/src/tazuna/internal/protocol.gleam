@@ -17,11 +17,9 @@ pub const root_commands = [
 pub const usage =
   "usage: check <root> | test <root> [--update] | verify <root> <traces-dir> [--model <name>] | prove <root> [--model <name>] [--only <prefix>] [--jobs <n>] | explore <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] | search <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] | explain [<kind>]"
 
-/// The line the engine of the version `version` prints, run with no
-/// arguments.
-pub fn engine_version_line(version: String) -> String {
-  "{\"kind\":\"Engine.version\",\"version\":\"" <> version <> "\"}"
-}
+/// The flag that asks the engine for its version, which it prints as
+/// plain text.
+pub const version_flag = "--version"
 
 /// The codes the engine exits with: each kind's.
 pub const exit_codes = [0, 1, 2, 3, 4]

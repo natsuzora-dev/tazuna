@@ -1,5 +1,5 @@
 -module(tazuna_launch_ffi).
--export([unicode_stdout/0, argv/0, getenv/1, spawn/2, capture/1, gleam_build/0, exit/1, guard/1, system_name/0, version/0, read_url/1, sha256_hex/1, gunzip/1]).
+-export([unicode_stdout/0, argv/0, getenv/1, spawn/2, capture/2, gleam_build/0, exit/1, guard/1, system_name/0, version/0, read_url/1, sha256_hex/1, gunzip/1]).
 
 %% Every line the launcher prints is UTF-8, whatever the locale: with none set, Erlang's standard output reads text as
 %% Latin-1 and prints each character past it as \x{...}.
@@ -35,9 +35,9 @@ relay({eol, Line}, {Lines, Partial}) ->
     io:put_chars([Partial, Line, $\n]),
     {Lines + 1, []}.
 
-%% Runs Path with no arguments and returns its exit status and what it printed on standard output.
-capture(Path) ->
-    case run(Path, [], [], fun(Data, Out) -> [Out, Data] end, []) of
+%% Runs Path with Args and returns its exit status and what it printed on standard output.
+capture(Path, Args) ->
+    case run(Path, Args, [], fun(Data, Out) -> [Out, Data] end, []) of
         {ok, {Status, Out}} ->
             case unicode:characters_to_binary(Out) of
                 Text when is_binary(Text) -> {ok, {Status, Text}};
