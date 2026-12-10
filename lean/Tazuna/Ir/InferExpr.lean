@@ -569,31 +569,33 @@ def inferExpr (cx : Cx k) (sc : Scope) (hint : Option ITy) (s : St) : Surface.Ex
       pure ⟨s1, e1, ⟨.mk pos (.tuple xs.xs), .app .tuple xs.ts, fun s' e =>
         ⟨xs.ts.map (Sg s'.pairs), by simp, xs.typed s' e⟩⟩⟩
     | .bin op l r => do
-      let both (operand result : ITy) (hb : ∀ σ, Typed.BinTy op (Sg σ result)) : IM s (ExprRes cx sc) := do
+      let both (operand result : ITy) (hb : ∀ σ, Typed.BinTy op (Sg σ operand) (Sg σ result)) :
+          IM s (ExprRes cx sc) := do
         let ⟨s1, e1, lx⟩ ← inferExpr cx sc (some operand) s l
-        let ⟨s2, e2, _⟩ ← unifyAt l.pos operand lx.t s1
+        let ⟨s2, e2, ⟨hl⟩⟩ ← unifyAt l.pos operand lx.t s1
         let ⟨s3, e3, rx⟩ ← inferExpr cx sc (some operand) s2 r
-        let ⟨s4, e4, _⟩ ← unifyAt r.pos operand rx.t s3
+        let ⟨s4, e4, ⟨hr⟩⟩ ← unifyAt r.pos operand rx.t s3
         pure ⟨s4, e1.trans (e2.trans (e3.trans e4)), ⟨.mk pos (.bin op lx.x rx.x), result,
-          fun s' e => ⟨⟨_, lx.typed s' (e2.trans (e3.trans (e4.trans e)))⟩, ⟨_, rx.typed s' (e4.trans e)⟩, hb _⟩⟩⟩
+          fun s' e => ⟨_, typing_at (lx.typed s' (e2.trans (e3.trans (e4.trans e)))) (hl s' (e3.trans (e4.trans e))).symm,
+            typing_at (rx.typed s' (e4.trans e)) (hr s' e).symm, hb _⟩⟩⟩
       match hop : op with
       | .and | .or => both boolT boolT fun _ => by rw [hop]; simp [Typed.BinTy, boolT]
-      | .lt | .le | .gt | .ge => both intT boolT fun _ => by rw [hop]; simp [Typed.BinTy, boolT]
+      | .lt | .le | .gt | .ge => both intT boolT fun _ => by rw [hop]; simp [Typed.BinTy, intT, boolT]
       | .add | .sub | .mul | .div | .mod => both intT intT fun _ => by rw [hop]; simp [Typed.BinTy, intT]
       | .concat => both strT strT fun _ => by rw [hop]; simp [Typed.BinTy, strT]
       | .eq | .ne => do
         let ⟨s1, e1, lx⟩ ← inferExpr cx sc none s l
         let ⟨s2, e2, rx⟩ ← inferExpr cx sc (some lx.t) s1 r
-        let ⟨s3, e3, _⟩ ← unifyAt r.pos lx.t rx.t s2
+        let ⟨s3, e3, ⟨hu⟩⟩ ← unifyAt r.pos lx.t rx.t s2
         pure ⟨s3, e1.trans (e2.trans e3), ⟨.mk pos (.bin op lx.x rx.x), boolT,
-          fun s' e => ⟨⟨_, lx.typed s' (e2.trans (e3.trans e))⟩, ⟨_, rx.typed s' (e3.trans e)⟩, by
+          fun s' e => ⟨_, lx.typed s' (e2.trans (e3.trans e)), typing_at (rx.typed s' (e3.trans e)) (hu s' e).symm, by
             rw [hop]; simp [Typed.BinTy, boolT]⟩⟩⟩
     | .un op e => do
       let unary (operand : ITy) (hu : ∀ σ, Typed.UnTy op (Sg σ operand)) : IM s (ExprRes cx sc) := do
         let ⟨s1, e1, x⟩ ← inferExpr cx sc (some operand) s e
-        let ⟨s2, e2, _⟩ ← unifyAt e.pos operand x.t s1
+        let ⟨s2, e2, ⟨hx⟩⟩ ← unifyAt e.pos operand x.t s1
         pure ⟨s2, e1.trans e2, ⟨.mk pos (.un op x.x), operand, fun s' e' =>
-          ⟨⟨_, x.typed s' (e2.trans e')⟩, hu _⟩⟩⟩
+          ⟨typing_at (x.typed s' (e2.trans e')) (hx s' e').symm, hu _⟩⟩⟩
       match hop : op with
       | .not => unary boolT fun _ => by rw [hop]; simp [Typed.UnTy, boolT]
       | .neg => unary intT fun _ => by rw [hop]; simp [Typed.UnTy, intT]

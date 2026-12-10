@@ -106,13 +106,16 @@ def PatsTy : List SurfaceTy → List Pat → Sc → Prop
   | [], _ :: _, _ | _ :: _, [], _ => False
 end
 
-/-- The type each operator gives. -/
-def BinTy (op : Surface.Op2) (t : SurfaceTy) : Prop :=
+/-- The type each operator takes its operands at, and the type it gives: `==` and `!=` take both at any one type. -/
+def BinTy (op : Surface.Op2) (a t : SurfaceTy) : Prop :=
   match op with
-  | .and | .or | .lt | .le | .gt | .ge | .eq | .ne => t = .con "Bool" []
-  | .add | .sub | .mul | .div | .mod => t = .con "Int" []
-  | .concat => t = .con "String" []
+  | .and | .or => a = .con "Bool" [] ∧ t = .con "Bool" []
+  | .lt | .le | .gt | .ge => a = .con "Int" [] ∧ t = .con "Bool" []
+  | .add | .sub | .mul | .div | .mod => a = .con "Int" [] ∧ t = .con "Int" []
+  | .concat => a = .con "String" [] ∧ t = .con "String" []
+  | .eq | .ne => t = .con "Bool" []
 
+/-- The type each unary operator takes its operand at and gives. -/
 def UnTy (op : Surface.Op1) (t : SurfaceTy) : Prop :=
   match op with
   | .not => t = .con "Bool" []
@@ -154,8 +157,8 @@ def NodeTy : Sc → Node γ SurfaceTy → SurfaceTy → Prop
   | sc, .case ss ty cs, t => t = ty ∧ ∃ ts, HasTys sc ss ts ∧ ClausesTy sc ts ty cs
   | sc, .list item items, t => t = .con "List" [item] ∧ AllTy sc items
   | sc, .tuple items, t => ∃ ts, t = .tuple ts ∧ HasTys sc items ts
-  | sc, .bin op l r, t => (∃ lt, HasTy sc l lt) ∧ (∃ rt, HasTy sc r rt) ∧ BinTy op t
-  | sc, .un op e, t => (∃ a, HasTy sc e a) ∧ UnTy op t
+  | sc, .bin op l r, t => ∃ a, HasTy sc l a ∧ HasTy sc r a ∧ BinTy op a t
+  | sc, .un op e, t => HasTy sc e t ∧ UnTy op t
 def HasTys : Sc → List (Expr γ SurfaceTy) → List SurfaceTy → Prop
   | _, [], [] => True
   | sc, e :: es, t :: ts => HasTy sc e t ∧ HasTys sc es ts
@@ -263,8 +266,8 @@ theorem NodeTy.mapRefs : (sc : Sc) → (n : Node γ SurfaceTy) → (t : SurfaceT
     simp only [Node.mapRefs, NodeTy, HasTys.mapRefs sc ss, ClausesTy.mapRefs sc _ _ cs]
   | sc, .list _ items, t => by simp only [Node.mapRefs, NodeTy, AllTy.mapRefs sc items]
   | sc, .tuple items, t => by simp only [Node.mapRefs, NodeTy, HasTys.mapRefs sc items]
-  | sc, .bin _ l r, t => by simp only [Node.mapRefs, NodeTy, HasTy.mapRefs sc l, HasTy.mapRefs sc r]
-  | sc, .un _ e, t => by simp only [Node.mapRefs, NodeTy, HasTy.mapRefs sc e]
+  | sc, .bin _ l r, t => exists_congr fun a => and_congr (HasTy.mapRefs sc l a) (and_congr (HasTy.mapRefs sc r a) Iff.rfl)
+  | sc, .un _ e, t => and_congr (HasTy.mapRefs sc e t) Iff.rfl
 theorem HasTys.mapRefs : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (ts : List SurfaceTy) →
     HasTys T refTy sc (Expr.mapRefss f es) ts ↔ HasTys T (fun r => refTy (f r)) sc es ts
   | _, [], [] | _, [], _ :: _ | _, _ :: _, [] => Iff.rfl
@@ -343,9 +346,9 @@ theorem NodeTy.mono : (sc : Sc) → (pos : Surface.At) → (n : Node γ SurfaceT
     ⟨ht, ts, HasTys.mono sc ss ts (RefsMono.left hg) hss, ClausesTy.mono sc ts _ cs (RefsMono.right hg) hcs⟩
   | sc, _, .list _ items, _, hg, ⟨ht, hi⟩ => ⟨ht, AllTy.mono sc items hg hi⟩
   | sc, _, .tuple items, _, hg, ⟨ts, ht, hi⟩ => ⟨ts, ht, HasTys.mono sc items ts hg hi⟩
-  | sc, _, .bin _ l r, _, hg, ⟨⟨lt, hl⟩, ⟨rt, hr⟩, ho⟩ =>
-    ⟨⟨lt, HasTy.mono sc l lt (RefsMono.left hg) hl⟩, ⟨rt, HasTy.mono sc r rt (RefsMono.right hg) hr⟩, ho⟩
-  | sc, _, .un _ e, _, hg, ⟨⟨a, ha⟩, ho⟩ => ⟨⟨a, HasTy.mono sc e a hg ha⟩, ho⟩
+  | sc, _, .bin _ l r, _, hg, ⟨a, hl, hr, ho⟩ =>
+    ⟨a, HasTy.mono sc l a (RefsMono.left hg) hl, HasTy.mono sc r a (RefsMono.right hg) hr, ho⟩
+  | sc, _, .un _ e, t, hg, ⟨ha, ho⟩ => ⟨HasTy.mono sc e t hg ha, ho⟩
 theorem HasTys.mono : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (ts : List SurfaceTy) →
     RefsMono refTy refTy' (Expr.globalss es) → HasTys T refTy sc es ts → HasTys T refTy' sc es ts
   | _, [], [], _, h => h

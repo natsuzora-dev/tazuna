@@ -707,45 +707,50 @@ theorem okD_int : Ty.OkD T g .int := ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, rfl�
 theorem okD_str : Ty.OkD T g .str := ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
 theorem okD_bool : Ty.OkD T g .bool := ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
 
+/-- A binary operator on operands that fit the type inference took them at. -/
 def elabBin {Γ : List Ty} (pos : At) (op : Surface.Op2) (a : Ty) (l : ExprAt At G Γ a) (hl : l.All (Ty.OkD T g)) (b : Ty)
-    (r : ExprAt At G Γ b) (hr : r.All (Ty.OkD T g)) :
-    E (Out T g G Γ fun c => ∀ s, Typed.BinTy op s → Fits T cx.σ c s) := do
-  let ints (o : BinOp .int .int .int) (hop : ∀ s, Typed.BinTy op s → s = .con "Int" []) :
-      E (Out T g G Γ fun c => ∀ s, Typed.BinTy op s → Fits T cx.σ c s) := do
-    let ⟨l', hl'⟩ ← coerce cx pos .int a okD_int l hl
-    let ⟨r', hr'⟩ ← coerce cx pos .int b okD_int r hr
-    return ⟨.int, ExprAt.bin o l' r', ⟨okD_int, hl', hr'⟩, fun s h => hop s h ▸ fits_int⟩
-  let cmp (o : BinOp .int .int .bool) (hop : ∀ s, Typed.BinTy op s → s = .con "Bool" []) :
-      E (Out T g G Γ fun c => ∀ s, Typed.BinTy op s → Fits T cx.σ c s) := do
-    let ⟨l', hl'⟩ ← coerce cx pos .int a okD_int l hl
-    let ⟨r', hr'⟩ ← coerce cx pos .int b okD_int r hr
-    return ⟨.bool, ExprAt.bin o l' r', ⟨okD_bool, hl', hr'⟩, fun s h => hop s h ▸ fits_bool⟩
-  let logic (o : BinOp .bool .bool .bool) (hop : ∀ s, Typed.BinTy op s → s = .con "Bool" []) :
-      E (Out T g G Γ fun c => ∀ s, Typed.BinTy op s → Fits T cx.σ c s) := do
-    let ⟨l', hl'⟩ ← coerce cx pos .bool a okD_bool l hl
-    let ⟨r', hr'⟩ ← coerce cx pos .bool b okD_bool r hr
-    return ⟨.bool, ExprAt.bin o l' r', ⟨okD_bool, hl', hr'⟩, fun s h => hop s h ▸ fits_bool⟩
+    (r : ExprAt At G Γ b) (hr : r.All (Ty.OkD T g)) (hab : ∃ aS tS, Fits T cx.σ a aS ∧ Fits T cx.σ b aS ∧ Typed.BinTy op aS tS) :
+    E (Out T g G Γ fun c => ∀ aS s, Typed.BinTy op aS s → Fits T cx.σ c s) := do
+  let ints (o : BinOp .int .int .int) (hop : ∀ aS s, Typed.BinTy op aS s → aS = .con "Int" [] ∧ s = .con "Int" []) :
+      E (Out T g G Γ fun c => ∀ aS s, Typed.BinTy op aS s → Fits T cx.σ c s) :=
+    have ⟨ha, hb⟩ : a = .int ∧ b = .int := by
+      obtain ⟨aS, tS, hfa, hfb, h⟩ := hab; rw [(hop aS tS h).1] at hfa hfb; exact ⟨Fits.int hfa, Fits.int hfb⟩
+    pure ⟨.int, ExprAt.bin o (l.castTy ha) (r.castTy hb), ⟨okD_int, (ExprAt.all_castTy ha l).2 hl,
+      (ExprAt.all_castTy hb r).2 hr⟩, fun aS s h => (hop aS s h).2 ▸ fits_int⟩
+  let cmp (o : BinOp .int .int .bool) (hop : ∀ aS s, Typed.BinTy op aS s → aS = .con "Int" [] ∧ s = .con "Bool" []) :
+      E (Out T g G Γ fun c => ∀ aS s, Typed.BinTy op aS s → Fits T cx.σ c s) :=
+    have ⟨ha, hb⟩ : a = .int ∧ b = .int := by
+      obtain ⟨aS, tS, hfa, hfb, h⟩ := hab; rw [(hop aS tS h).1] at hfa hfb; exact ⟨Fits.int hfa, Fits.int hfb⟩
+    pure ⟨.bool, ExprAt.bin o (l.castTy ha) (r.castTy hb), ⟨okD_bool, (ExprAt.all_castTy ha l).2 hl,
+      (ExprAt.all_castTy hb r).2 hr⟩, fun aS s h => (hop aS s h).2 ▸ fits_bool⟩
+  let logic (o : BinOp .bool .bool .bool) (hop : ∀ aS s, Typed.BinTy op aS s → aS = .con "Bool" [] ∧ s = .con "Bool" []) :
+      E (Out T g G Γ fun c => ∀ aS s, Typed.BinTy op aS s → Fits T cx.σ c s) :=
+    have ⟨ha, hb⟩ : a = .bool ∧ b = .bool := by
+      obtain ⟨aS, tS, hfa, hfb, h⟩ := hab; rw [(hop aS tS h).1] at hfa hfb; exact ⟨Fits.bool hfa, Fits.bool hfb⟩
+    pure ⟨.bool, ExprAt.bin o (l.castTy ha) (r.castTy hb), ⟨okD_bool, (ExprAt.all_castTy ha l).2 hl,
+      (ExprAt.all_castTy hb r).2 hr⟩, fun aS s h => (hop aS s h).2 ▸ fits_bool⟩
   match hop : op with
-  | .add => ints .add fun _ h => by rw [hop] at h; exact h
-  | .sub => ints .sub fun _ h => by rw [hop] at h; exact h
-  | .mul => ints .mul fun _ h => by rw [hop] at h; exact h
-  | .div => ints .div fun _ h => by rw [hop] at h; exact h
-  | .mod => ints .mod fun _ h => by rw [hop] at h; exact h
-  | .lt => cmp .lt fun _ h => by rw [hop] at h; exact h
-  | .le => cmp .le fun _ h => by rw [hop] at h; exact h
-  | .gt => cmp .gt fun _ h => by rw [hop] at h; exact h
-  | .ge => cmp .ge fun _ h => by rw [hop] at h; exact h
-  | .and => logic .and fun _ h => by rw [hop] at h; exact h
-  | .or => logic .or fun _ h => by rw [hop] at h; exact h
+  | .add => ints .add fun _ _ h => by rw [hop] at h; exact h
+  | .sub => ints .sub fun _ _ h => by rw [hop] at h; exact h
+  | .mul => ints .mul fun _ _ h => by rw [hop] at h; exact h
+  | .div => ints .div fun _ _ h => by rw [hop] at h; exact h
+  | .mod => ints .mod fun _ _ h => by rw [hop] at h; exact h
+  | .lt => cmp .lt fun _ _ h => by rw [hop] at h; exact h
+  | .le => cmp .le fun _ _ h => by rw [hop] at h; exact h
+  | .gt => cmp .gt fun _ _ h => by rw [hop] at h; exact h
+  | .ge => cmp .ge fun _ _ h => by rw [hop] at h; exact h
+  | .and => logic .and fun _ _ h => by rw [hop] at h; exact h
+  | .or => logic .or fun _ _ h => by rw [hop] at h; exact h
   | .concat =>
-    let ⟨l', hl'⟩ ← coerce cx pos .str a okD_str l hl
-    let ⟨r', hr'⟩ ← coerce cx pos .str b okD_str r hr
-    return ⟨.str, ExprAt.bin .concat l' r', ⟨okD_str, hl', hr'⟩, fun s h => by
-      rw [hop] at h; exact (show s = .con "String" [] from h) ▸ fits_str⟩
+    have ⟨ha, hb⟩ : a = .str ∧ b = .str := by
+      obtain ⟨aS, tS, hfa, hfb, h⟩ := hab; rw [hop] at h; rw [h.1] at hfa hfb; exact ⟨Fits.str hfa, Fits.str hfb⟩
+    return ⟨.str, ExprAt.bin .concat (l.castTy ha) (r.castTy hb), ⟨okD_str, (ExprAt.all_castTy ha l).2 hl,
+      (ExprAt.all_castTy hb r).2 hr⟩, fun aS s h => by
+      rw [hop] at h; exact (show s = .con "String" [] from h.2) ▸ fits_str⟩
   | .eq | .ne =>
     if h : a.comparable = true then
       let ⟨r', hr'⟩ ← coerce cx pos a b hl.1 r hr
-      return ⟨.bool, ExprAt.bin (if op = .eq then .eq h else .ne h) l r', ⟨okD_bool, hl, hr'⟩, fun s hs => by
+      return ⟨.bool, ExprAt.bin (if op = .eq then .eq h else .ne h) l r', ⟨okD_bool, hl, hr'⟩, fun aS s hs => by
         rw [hop] at hs; exact (show s = .con "Bool" [] from hs) ▸ fits_bool⟩
     else refuse .incomparable pos s!"`{op.text}` on {showOk T a hl.1}, which holds functions: Gleam compares functions by \
       reference, which means nothing in a spec"
@@ -1090,23 +1095,26 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
       pure ⟨.tuple ts, .tuple es, ⟨Ty.okD_tuple.2 (ExprsAt.All.tys hes), hes⟩, fun scS s hf ⟨ss, hs, hss⟩ =>
         hs ▸ fits_tuple (hep scS ss hf hss)⟩
     | .bin op l r, he => do
-      have hl : Inf cx sc l := by obtain ⟨scS, s, hf, ⟨lt, hl⟩, -, -⟩ := he; exact ⟨scS, lt, hf, hl⟩
-      have hr : Inf cx sc r := by obtain ⟨scS, s, hf, -, ⟨rt, hr⟩, -⟩ := he; exact ⟨scS, rt, hf, hr⟩
-      let ⟨lt, le, hle, _⟩ ← elabExpr sc hsc l hl
-      let ⟨rt, re, hre, _⟩ ← elabExpr sc hsc r hr
-      let ⟨t, e, ok, post⟩ ← elabBin cx pos op lt le hle rt re hre
-      pure ⟨t, e, ok, fun _ s _ ⟨_, _, hop⟩ => post s hop⟩
+      have hl : Inf cx sc l := by obtain ⟨scS, s, hf, a, hl, -, -⟩ := he; exact ⟨scS, a, hf, hl⟩
+      have hr : Inf cx sc r := by obtain ⟨scS, s, hf, a, -, hr, -⟩ := he; exact ⟨scS, a, hf, hr⟩
+      let ⟨lt, le, hle, hlp⟩ ← elabExpr sc hsc l hl
+      let ⟨rt, re, hre, hrp⟩ ← elabExpr sc hsc r hr
+      let ⟨t, e, ok, post⟩ ← elabBin cx pos op lt le hle rt re hre (by
+        obtain ⟨scS, s, hf, a, hl, hr, hop⟩ := he; exact ⟨a, s, hlp scS a hf hl, hrp scS a hf hr, hop⟩)
+      pure ⟨t, e, ok, fun _ s _ ⟨a, _, _, hop⟩ => post a s hop⟩
     | .un op e, he => do
-      have he' : Inf cx sc e := by obtain ⟨scS, s, hf, ⟨a, ha⟩, -⟩ := he; exact ⟨scS, a, hf, ha⟩
-      let ⟨t, e, he, _⟩ ← elabExpr sc hsc e he'
+      have he' : Inf cx sc e := by obtain ⟨scS, s, hf, ha, -⟩ := he; exact ⟨scS, s, hf, ha⟩
+      let ⟨t, e, he'', hep⟩ ← elabExpr sc hsc e he'
       match hop : op with
       | .not =>
-        let ⟨e', he'⟩ ← coerce cx pos .bool t okD_bool e he
-        pure ⟨.bool, .not e', ⟨okD_bool, he'⟩, fun _ s _ ⟨_, ho⟩ => by
+        have ht : t = .bool := by
+          obtain ⟨scS, s, hf, ha, ho⟩ := he; rw [hop] at ho; exact Fits.bool ((show s = SurfaceTy.con "Bool" [] from ho) ▸ hep scS s hf ha)
+        pure ⟨.bool, .not (e.castTy ht), ⟨okD_bool, (ExprAt.all_castTy ht e).2 he''⟩, fun _ s _ ⟨_, ho⟩ => by
           rw [hop] at ho; exact (show s = .con "Bool" [] from ho) ▸ fits_bool⟩
       | .neg =>
-        let ⟨e', he'⟩ ← coerce cx pos .int t okD_int e he
-        pure ⟨.int, .neg e', ⟨okD_int, he'⟩, fun _ s _ ⟨_, ho⟩ => by
+        have ht : t = .int := by
+          obtain ⟨scS, s, hf, ha, ho⟩ := he; rw [hop] at ho; exact Fits.int ((show s = SurfaceTy.con "Int" [] from ho) ▸ hep scS s hf ha)
+        pure ⟨.int, .neg (e.castTy ht), ⟨okD_int, (ExprAt.all_castTy ht e).2 he''⟩, fun _ s _ ⟨_, ho⟩ => by
           rw [hop] at ho; exact (show s = .con "Int" [] from ho) ▸ fits_int⟩
 termination_by e _ => (sizeOf e, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
