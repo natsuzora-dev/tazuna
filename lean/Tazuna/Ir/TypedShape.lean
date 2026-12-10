@@ -36,11 +36,6 @@ def Pat.Shapeds : List Pat → Prop
   | p :: ps => Pat.Shaped p ∧ Pat.Shapeds ps
 end
 
-variable {T} in
-theorem Pat.shapeds_iff : {ps : List Pat} → Pat.Shapeds T ps ↔ ∀ p ∈ ps, Pat.Shaped T p
-  | [] => by simp [Pat.Shapeds]
-  | p :: ps => by simp [Pat.Shapeds, Pat.shapeds_iff (ps := ps)]
-
 variable {γ τ : Type}
 
 mutual

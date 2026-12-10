@@ -1,6 +1,6 @@
 import Tazuna.Ir.Elab
 import Tazuna.Ir.Content
-import Tazuna.Ir.Infer
+import Tazuna.Ir.InferExpr
 import Tazuna.Ir.Aliases
 import Tazuna.Ir.ShowInj
 import Tazuna.Ir.SiteList
@@ -31,12 +31,20 @@ def Body.Shaped {k : Nat} (T : List TypeDecl) : Body k → Prop
   | .fn _ _ b => b.Shaped T
   | .const _ v => v.Shaped T
 
+/-- The body's typing as inference settled it, each global it names at the signature `sigAt` gives. -/
+def Body.Typed {k : Nat} (T : List TypeDecl) (sigAt : Fin k → Option Sig) : Body k → Prop
+  | .fn params _ b => ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO T sigAt) sc b t
+  | .const _ v => ∃ sc t, Infer.Written sc [] ∧ Typed.HasTy T (Typed.refO T sigAt) sc v t
+
 structure Global (T : List TypeDecl) (k : Nat) where
   name : String
   pos : At
   sig : Sig
   body : Body k
   shaped : body.Shaped T
+  /-- The signatures inference read the globals before this one at. -/
+  sigAt : Fin k → Option Sig
+  typed : body.Typed T sigAt
 
 /-- The globals in the order inference took them, each after every global it names: the `k`-th names only the `k`
 before it, so following names always ends. -/
@@ -78,6 +86,18 @@ theorem Globals.get_name : {n : Nat} → (gs : Globals T n) → (i : Nat) → (h
       rw [Globals.names, List.getElem?_append_left (by rw [Globals.length_names]; exact hi')]
       exact Globals.get_name gs i hi'
   | _, .nil, _, hi => absurd hi (Nat.not_lt_zero _)
+
+theorem Globals.get_last {k : Nat} (gs : Globals T k) (g : Global T k) (h : k < k + 1) : (gs.snoc g).get k h = g := by
+  simp [Globals.get]
+
+theorem Globals.get_snoc {k : Nat} (gs : Globals T k) (g : Global T k) (i : Nat) (hi : i < k) :
+    (gs.snoc g).get i (by omega) = gs.get i hi := by
+  simp [Globals.get, show i ≠ k by omega]
+
+/-- Each global read the globals before it at their own signatures. -/
+def Globals.Aligned : {n : Nat} → Globals T n → Prop
+  | _, .nil => True
+  | _, .snoc gs g => gs.Aligned ∧ ∀ j : Fin _, g.sigAt j = some (gs.get j j.isLt).sig
 
 end
 
@@ -917,7 +937,8 @@ def writtenOf (fileOf : String → Option String) (p : Surface.Program) :
 
 def fnSig (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) : Sig :=
   let ty := SurfaceTy.fn (params.map (·.2.2)) ret
-  { tvars := tvarsOf [] ty, labels := some (params.map (·.1)), ty }
+  ⟨tvarsOf [] ty, some (params.map (·.1)), ty, fun ls h => by
+    cases h; exact ⟨_, _, rfl, by simp⟩⟩
 
 /-- The signatures of the globals before this one, latest first, by name: the head is at the position the list's tail
 counts. A constant whose value failed has none. -/
@@ -927,21 +948,71 @@ def priorSig : (prior : List (String × Option Sig)) → String → Option (Fin 
     if m == n then s.map fun sig => (⟨rest.length, by simp⟩, sig)
     else (priorSig rest n).map fun (i, sig) => (⟨i, by simp; omega⟩, sig)
 
+/-- The signature of the `j`-th global of `prior`, counted from the oldest. -/
+def sigOf (prior : List (String × Option Sig)) (j : Fin prior.length) : Option Sig :=
+  (prior.reverse[j.val]?).bind (·.2)
+
+theorem priorSig_at : (prior : List (String × Option Sig)) → ∀ n i sig, priorSig prior n = some (i, sig) →
+    sigOf prior i = some sig
+  | [], _, _, _, h => by simp [priorSig] at h
+  | (m, s) :: rest, n, i, sig, h => by
+    unfold priorSig at h
+    split at h
+    · obtain ⟨sig', hs, he⟩ := Option.map_eq_some_iff.1 h
+      cases he
+      simp [sigOf, hs]
+    · obtain ⟨⟨i', sig'⟩, hs, he⟩ := Option.map_eq_some_iff.1 h
+      cases he
+      have := priorSig_at rest n i' sig hs
+      simp only [sigOf] at this ⊢
+      rw [List.reverse_cons, List.getElem?_append_left (by simp)]
+      exact this
+
 /-- The globals inferred so far: the signatures of all of them, latest first, and either every global or the failures
 met. -/
 structure Inferred (T : List TypeDecl) where
   prior : List (String × Option Sig)
   result : Globals T prior.length ⊕ List LoadError
+  /-- Each global inferred read the ones before it at the signatures `prior` holds. -/
+  aligned : ∀ gs, result = .inl gs → gs.Aligned ∧ ∀ j : Fin prior.length, sigOf prior j = some (gs.get j j.isLt).sig
 
 /-- The globals inferred so far, with `g` and its signature and result after them. -/
 def Inferred.push {T : List TypeDecl} (acc : Inferred T) (g : Written) (sig : Option Sig)
-    (r : Except LoadError {x : Global T acc.prior.length // x.name = g.name}) : Inferred T :=
+    (r : Except LoadError {x : Global T acc.prior.length // x.name = g.name ∧ x.sigAt = sigOf acc.prior ∧
+      sig = some x.sig}) : Inferred T :=
   { prior := (g.name, sig) :: acc.prior
     result := match acc.result, r with
       | .inl gs, .ok x => .inl (gs.snoc x.1)
       | .inl _, .error e => .inr [e]
       | .inr es, .ok _ => .inr es
-      | .inr es, .error e => .inr (es ++ [e]) }
+      | .inr es, .error e => .inr (es ++ [e])
+    aligned := by
+      intro gs' h
+      revert h
+      match hres : acc.result, r with
+      | .inl gs, .ok x =>
+        intro h
+        simp only [Sum.inl.injEq] at h
+        subst h
+        obtain ⟨hal, hsig⟩ := acc.aligned gs hres
+        refine ⟨⟨hal, fun j => by rw [x.2.2.1]; exact hsig j⟩, fun j => ?_⟩
+        obtain ⟨jv, hjlt⟩ := j
+        have hjlt' : jv < acc.prior.length + 1 := by simpa using hjlt
+        by_cases hj : jv = acc.prior.length
+        · subst hj
+          simp only [sigOf, List.reverse_cons]
+          rw [List.getElem?_append_right (by simp)]
+          simp only [List.length_reverse, Nat.sub_self, List.getElem?_cons_zero, Option.bind_some]
+          rw [Globals.get_last]
+          exact x.2.2.2
+        · have hj' : jv < acc.prior.length := by omega
+          have := hsig ⟨jv, hj'⟩
+          simp only [sigOf] at this ⊢
+          rw [List.reverse_cons, List.getElem?_append_left (by simp [hj']), this,
+            Globals.get_snoc gs x.1 jv hj']
+      | .inl _, .error _ => intro h; cases h
+      | .inr _, .ok _ => intro h; cases h
+      | .inr _, .error _ => intro h; cases h }
 
 /-- Infers `g` after the globals before it. -/
 def inferStep (fileOf : String → Option String) (T : List TypeDecl) (hT : TableOk T)
@@ -950,43 +1021,53 @@ def inferStep (fileOf : String → Option String) (T : List TypeDecl) (hT : Tabl
   -- A constant that failed has no type, so a global naming it is not inferred: its failure would follow from that one.
   let untyped := acc.prior.filterMap fun (n, s) => if s.isNone then some n else none
   if g.refs.any (untyped.contains ·.1) then
-    { prior := (g.name, none) :: acc.prior, result := .inr (match acc.result with | .inl _ => [] | .inr es => es) }
+    { prior := (g.name, none) :: acc.prior, result := .inr (match acc.result with | .inl _ => [] | .inr es => es),
+      aligned := fun _ h => by cases h }
   else
     let cx (rigid : List String) : Infer.Cx acc.prior.length :=
-      { T, table := hT, prelude := hp, sigs := priorSig acc.prior, rigid }
+      { T, table := hT, prelude := hp, sigs := priorSig acc.prior, sigAt := sigOf acc.prior,
+        sigs_at := priorSig_at acc.prior, rigid }
     match g.source with
     | .fn params ret body =>
       let sig := fnSig params ret
       acc.push g (some sig) <| match Infer.function (cx sig.tvars) (params.map (·.2)) ret body with
-        | .ok b => .ok ⟨{ name := g.name, pos := g.pos, sig, body := .fn params ret b.1, shaped := b.2 }, rfl⟩
+        | .ok b => .ok ⟨⟨g.name, g.pos, sig, .fn params ret b.body, b.shaped, sigOf acc.prior,
+            ⟨b.scope, b.ty, b.written, b.typed⟩⟩, rfl, rfl, rfl⟩
         | .error f => .error (fail f)
     | .const annotation value =>
       match Infer.constant (cx []) g.pos annotation value with
       | .ok (v, ty) =>
-        let sig : Sig := { tvars := [], labels := none, ty }
-        acc.push g (some sig) (.ok ⟨{ name := g.name, pos := g.pos, sig, body := .const ty v.1, shaped := v.2 }, rfl⟩)
+        let sig : Sig := ⟨[], none, ty, fun _ h => nomatch h⟩
+        acc.push g (some sig) (.ok ⟨⟨g.name, g.pos, sig, .const ty v.body, v.shaped, sigOf acc.prior, ⟨v.scope, v.ty, v.written, v.typed⟩⟩,
+          rfl, rfl, rfl⟩)
       | .error f => acc.push g none (.error (fail f))
 
 /-- Every global inferred, each after the globals it names, so that a constant written without a type has the type
 its value has by the time another global names it. -/
 def inferGlobals (fileOf : String → Option String) (T : List TypeDecl) (hT : TableOk T)
     (hp : prelude.length ≤ T.length) (ordered : List Written) : Except (List LoadError) ((n : Nat) × Globals T n) := do
-  let final := ordered.foldl (inferStep fileOf T hT hp) { prior := [], result := .inl .nil }
+  let final := ordered.foldl (inferStep fileOf T hT hp)
+    { prior := [], result := .inl .nil, aligned := fun _ h => by cases h; exact ⟨trivial, fun j => j.elim0⟩ }
   match final.result with
   | .inl gs => return ⟨_, gs⟩
   | .inr errors => throw (errors.mergeSort LoadError.before)
 
 theorem push_names {T : List TypeDecl} {acc : Inferred T} {g : Written} {sig : Option Sig}
-    {r : Except LoadError {x : Global T acc.prior.length // x.name = g.name}} {gs : Globals T (acc.prior.length + 1)}
+    {r : Except LoadError {x : Global T acc.prior.length // x.name = g.name ∧ x.sigAt = sigOf acc.prior ∧
+      sig = some x.sig}} {gs : Globals T (acc.prior.length + 1)}
     (h : (acc.push g sig r).result = .inl gs) : ∃ gs0 : Globals T acc.prior.length, acc.result = .inl gs0 ∧
       gs.names = gs0.names ++ [g.name] := by
   revert h
-  unfold Inferred.push
+  show (match acc.result, r with
+      | .inl gs, .ok x => Sum.inl (gs.snoc x.1)
+      | .inl _, .error e => .inr [e]
+      | .inr es, .ok _ => .inr es
+      | .inr es, .error e => .inr (es ++ [e])) = .inl gs → _
   cases hr : acc.result <;> cases r <;> simp only [reduceCtorEq, false_imp_iff, Sum.inl.injEq]
   rename_i gs0 x
   intro h
   subst h
-  exact ⟨gs0, rfl, by simp [Globals.names, x.2]⟩
+  exact ⟨gs0, rfl, by simp [Globals.names, x.2.1]⟩
 
 theorem inferStep_names {fileOf : String → Option String} {T : List TypeDecl} {hT : TableOk T}
     {hp : prelude.length ≤ T.length} {acc : Inferred T} {g : Written} :

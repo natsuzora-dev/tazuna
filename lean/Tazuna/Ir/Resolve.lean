@@ -71,6 +71,8 @@ structure Sig where
   tvars : List String
   labels : Option (List (Option String))
   ty : SurfaceTy
+  /-- A signature with labels is a function's, with a label per parameter. -/
+  labelsOk : ∀ ls, labels = some ls → ∃ ps r, ty = .fn ps r ∧ ls.length = ps.length
 
 def tvarsOf (acc : List String) : SurfaceTy → List String
   | .var n => if acc.contains n then acc else acc ++ [n]
