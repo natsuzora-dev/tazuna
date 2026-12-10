@@ -90,7 +90,7 @@ none holds the parentheses, commas and spaces those texts are built with. -/
 def qualifiedName (n : String) : Bool :=
   n.toList.contains '.' && n.toList.all fun c => c.isAlphanum || c == '_' || c == '/' || c == '.'
 
-def ownedByTazuna (n : String) : Bool := DslModule.all.any fun m => n.startsWith (m.name ++ ".")
+def ownedByTazuna (n : String) : Bool := DslModule.all.any fun m => (m.name ++ ".").toList.isPrefixOf n.toList
 
 section
 variable (T : List TypeDecl)

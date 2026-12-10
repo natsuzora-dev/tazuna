@@ -434,6 +434,11 @@ abbrev ExprAt.Within {L : Type} {G Γ : List Ty} {t : Ty} (n : Nat) (e : ExprAt 
 
 abbrev Defs.Within {G : List Ty} (n : Nat) (D : Defs G) : Prop := D.All fun u => u.within n = true
 
+/-- The names of the sites every body lists, oldest body first. -/
+def Defs.siteNames : {G : List Ty} → Defs G → List SiteName
+  | _, .nil => []
+  | _, .snoc defs _ body => defs.siteNames ++ body.siteList.map (·.toSiteName)
+
 structure Program (rootTy : Ty) where
   types : List TypeDecl
   globals : List Ty
@@ -446,5 +451,7 @@ structure Program (rootTy : Ty) where
   /-- Every type the bodies name is one the elaborator keeps (`Ty.Ok`), and ground: the root's instance names no type
   parameter. -/
   ok : defs.All (Ty.Ok types true)
+  /-- No two sites share a name. -/
+  sites : defs.siteNames.Nodup
 
 end Tazuna.Ir

@@ -2,6 +2,7 @@ import Tazuna.Cli.Service
 import Tazuna.Ir.Load
 import Tazuna.Ir.SurfaceThm
 import Tazuna.Semantics.Checked
+import Tazuna.Semantics.SitesUnique
 import Tazuna.Semantics.Equivariance
 import Tazuna.Semantics.BehaviorTarget
 import Tazuna.Trace.Line
@@ -217,8 +218,6 @@ theorem boundsFor_reach {P : List AnySite} {sc : ScopeV} {v : ServiceV} (h : ∀
 /-- The lines check prints when it refuses an IR, in order. -/
 abbrev Refusal := List AnyLine
 
-private def engineBug (message : String) : Refusal := [⟨_, LineOf.internalEngine message⟩]
-
 private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
     (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R)
@@ -234,30 +233,28 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
           | some n, "" => s!"model {n}()"
           | some n, at_ => s!"model {n}(): {at_}"
         ⟨_, LineOf.minimum place r.name r.value r.least⟩
-  if hP : Ir.SitesUnique p.defs.sites then
-    have hsw : s.TysWithin (·.within p.types.length = true) := hsQ.mono fun _ h => h.1
-    have hpw := p.tysWithin
-    have hplaced {α : Type} {f : Ir.Collect α} {y : String × α} (hy : y ∈ p.defs.placed f p.names) :
-        y.2 ∈ p.defs.collect f := by
-      rw [← Defs.placed_snd f p.defs p.names]; exact List.mem_map_of_mem hy
-    have hn : s.Named p.types (p.defs.placed handlesC p.names) Ir.ServiceV.sentHandles :=
-      Ir.SpecV.named hsw (fun _ hg => Ir.Defs.handles_within p.defs hpw.args _ (hplaced hg))
-        fun v hv _ hh => Ir.Defs.handles_within p.defs hpw.args _ (Ir.sentHandles_sub (Ir.rootFuns_reach (hreach v hv)) _ hh)
-    let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
-      (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ s.ownerRules p.types (p.defs.placed ownersC p.names)
-        (fun v hv => (hsw.services v hv).decl.records) (fun x hx => (hsw.externals x hx).1)
-        (fun _ hg => Ir.Defs.owners_within p.defs hpw.args _ (hplaced hg))
-    match h : Ir.SpecV.illegal p.types s (p.defs.placed handlesC p.names) p.defs.sites Ir.ServiceV.sentHandles hn, nameFindings,
-        hm : modelFindings with
-    | [], [], [] =>
-      .ok ⟨⟨r, p, s, Ir.check_ok hP hreach hsQ (fun x hx => (p.sitesOk x hx).2.2.2 rfl) h,
-        fun x hx => by
-          have hx : x ∈ (p.defs.placed handlesC p.names).map (·.2) := by rw [Defs.placed_snd]; exact hx
-          obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-          exact Ir.handles_ok h y hy, hself, hsw.services⟩, rfl, rfl, rfl⟩
-    | findings, names, models => .error (report (findings ++ names ++ models))
-  else
-    .error (engineBug "loading named two kept functions by one site")
+  have hP : Ir.SitesUnique p.defs.sites := p.sitesUnique
+  have hsw : s.TysWithin (·.within p.types.length = true) := hsQ.mono fun _ h => h.1
+  have hpw := p.tysWithin
+  have hplaced {α : Type} {f : Ir.Collect α} {y : String × α} (hy : y ∈ p.defs.placed f p.names) :
+      y.2 ∈ p.defs.collect f := by
+    rw [← Defs.placed_snd f p.defs p.names]; exact List.mem_map_of_mem hy
+  have hn : s.Named p.types (p.defs.placed handlesC p.names) Ir.ServiceV.sentHandles :=
+    Ir.SpecV.named hsw (fun _ hg => Ir.Defs.handles_within p.defs hpw.args _ (hplaced hg))
+      fun v hv _ hh => Ir.Defs.handles_within p.defs hpw.args _ (Ir.sentHandles_sub (Ir.rootFuns_reach (hreach v hv)) _ hh)
+  let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
+    (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ s.ownerRules p.types (p.defs.placed ownersC p.names)
+      (fun v hv => (hsw.services v hv).decl.records) (fun x hx => (hsw.externals x hx).1)
+      (fun _ hg => Ir.Defs.owners_within p.defs hpw.args _ (hplaced hg))
+  match h : Ir.SpecV.illegal p.types s (p.defs.placed handlesC p.names) p.defs.sites Ir.ServiceV.sentHandles hn, nameFindings,
+      hm : modelFindings with
+  | [], [], [] =>
+    .ok ⟨⟨r, p, s, Ir.check_ok hP hreach hsQ (fun x hx => (p.sitesOk x hx).2.2.2 rfl) h,
+      fun x hx => by
+        have hx : x ∈ (p.defs.placed handlesC p.names).map (·.2) := by rw [Defs.placed_snd]; exact hx
+        obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
+        exact Ir.handles_ok h y hy, hself, hsw.services⟩, rfl, rfl, rfl⟩
+  | findings, names, models => .error (report (findings ++ names ++ models))
 
 private def specOf (j : Trace.Wire) : Except Refusal Ir.CheckedSpec :=
   match Ir.Load.load j with
