@@ -117,30 +117,13 @@ theorem Aimed.aim_target {v : ServiceV} (a : Aimed v) (only : String) : (a.aim o
 
 def Aimed.ofResponse {v : ServiceV} (j : Fin v.responses.length) : Aimed v := ⟨.response v.responses[j].name, ⟨j, rfl⟩⟩
 
-def lineKey (service : String) (target : Target) : Option String → String
-  | some step => s!"{targetKey service target}/{step}"
-  | none => targetKey service target
-
-def Options.keeps (o : Options) (service : String) (target : Target) (step : Option String) : Bool :=
+def Options.keeps (o : Options) (service : String) (target : Target) : Bool :=
   match o.only with
-  | some p => p.isPrefixOf (lineKey service target step)
+  | some p => p.isPrefixOf (targetKey service target)
   | none => true
 
-/-- What `--only` keeps of the service: a key that is a prefix of a target's key is a prefix of each of its lines'. -/
-def Options.keeping (o : Options) (service : String) : Only :=
-  ⟨o.keeps service, fun t x h => by
-    unfold Options.keeps at h ⊢
-    cases hp : o.only with
-    | none => rfl
-    | some p =>
-      rw [hp] at h
-      simp only [lineKey, String.isPrefixOf, String.startsWith_string_iff] at h ⊢
-      refine h.trans ?_
-      rw [String.toList_append, String.toList_append, List.append_assoc]
-      exact List.prefix_append _ _⟩
-
-/-- Whether `--only` keeps the line on the target `t` at the input kind `K`, whose only field prints this key. -/
-def Only.at (o : Only) (t : Target) (K : InputKind) : Bool := o.keeps t (some K.text)
+/-- What `--only` keeps of the service. -/
+def Options.keeping (o : Options) (service : String) : Only := ⟨o.keeps service⟩
 
 /-- A target of the service `v` that prove judges by input kinds' lines, or a pair of input kinds, which it leaves to
 explore. -/
@@ -308,7 +291,7 @@ def showsOf (sv : CheckedService c) (o : Only) (behaviors : List BehaviorTarget)
   let ⟨xs, h⟩ := asksAll c kas
   behaviors.attach.map fun ⟨g, hg⟩ =>
     if hq : g.byQuery sv.v = false then
-      if o.keeps (.behavior g) none then .asked ⟨g, hq, hown g hg, xs, h.trans hk⟩
+      if o.keeps (.behavior g) then .asked ⟨g, hq, hown g hg, xs, h.trans hk⟩
       else .unasked g
     else .unasked g
 
@@ -551,15 +534,15 @@ theorem takes_asked {K : InputKind} {inp : SymInput r.sv.L r.sv.v (shapes r.sv.v
   rw [Answered.Kinds, ← r.read.inputs] at this
   exact List.mem_map.1 this
 
-/-- Where `--only` keeps the fault target's line at `K` and its answers there are unsat, each step that takes inputs
-of `K` has the target's questions unsat: prove asked each, as it keeps the target at a kind the step takes. -/
-theorem targetUnsat_of {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {g : FaultTarget}
-    (hk : r.o.at (.fault g) K = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) {kr : KindRead r.sv r.o}
+/-- Where `--only` keeps the fault target and its answers at `K` are unsat, each step that takes inputs of `K` has the
+target's questions unsat: prove asked each, as it keeps the target. -/
+theorem targetUnsat_of {K : InputKind} {g : FaultTarget}
+    (hk : r.o.keeps (.fault g) = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) {kr : KindRead r.sv r.o}
     (hkr : kr ∈ r.read.kinds) (he : kr.inp.unsplitKind = some K.unsplit) : kr.targetUnsat g = true := by
   refine List.all_eq_true.2 fun p hp => ?_
   by_cases hg : p.1.target = some g
   · have hkept : kr.kept r.o p.1 = true := by
-      simp only [KindAsked.kept, hg]; exact Bool.or_eq_true_iff.2 (.inr (keepsAt_of (mem_stepKinds.2 ⟨hK, he⟩) hk))
+      simp only [KindAsked.kept, hg]; exact Bool.or_eq_true_iff.2 (.inr hk)
     have hs := kr.status_about hg
     cases ha : kr.about? g p with
     | none =>
@@ -575,11 +558,11 @@ end Answered
 
 /-- The kind's line on the fault target, where `--only` keeps it and each question about the target at each step that
 takes inputs of the kind is unsat: proved where every step stays within the bounds, else within the bounds. -/
-def faultLine (r : Answered) (K : InputKind) (hK : K ∈ inputKinds r.sv.v) (g : FaultTarget)
-    (hk : r.o.at (.fault g) K = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) : KindLine r K (.fault g) :=
+def faultLine (r : Answered) (K : InputKind) (g : FaultTarget)
+    (hk : r.o.keeps (.fault g) = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) : KindLine r K (.fault g) :=
   have unsat {inp} (h : r.Takes K inp) : ∃ kr ∈ r.read.kinds, kr.inp = inp ∧ kr.targetUnsat g = true :=
     let ⟨kr, hkr, e⟩ := Answered.takes_asked h
-    ⟨kr, hkr, e, Answered.targetUnsat_of hK hk hu hkr (e ▸ h.2)⟩
+    ⟨kr, hkr, e, Answered.targetUnsat_of hk hu hkr (e ▸ h.2)⟩
   if hb : r.read.boundsUnsat = true ∧ r.fits = true then
     .proved fun t => ⟨hb.2, r.read.boundLines t hb.1 False, fun _ h =>
       let ⟨kr, hkr, e, hu⟩ := unsat h
@@ -601,8 +584,8 @@ theorem RespRead.status_of {c : CheckedSpec} {sv : CheckedService c} {o : Only} 
 /-- The kind's line on the response, where `--only` keeps it and its target question at each step that takes inputs
 of the kind is unsat: proved where every step stays within the bounds and so does each of these steps tracking the
 trigger, else within them. -/
-def respLine (r : Answered) (K : InputKind) (hK : K ∈ inputKinds r.sv.v) (j : Fin r.sv.v.responses.length)
-    (hk : r.o.at (.response r.sv.v.responses[j].name) K = true) (hu : ∀ a ∈ r.respAnswers K j, a.2.2 = .unsat) :
+def respLine (r : Answered) (K : InputKind) (j : Fin r.sv.v.responses.length)
+    (hk : r.o.keeps (.response r.sv.v.responses[j].name) = true) (hu : ∀ a ∈ r.respAnswers K j, a.2.2 = .unsat) :
     KindLine r K (.response j) :=
   let rk := (r.read.resp j).1
   have hrk : rk ∈ r.read.resps := (r.read.resp j).2.1
@@ -615,7 +598,7 @@ def respLine (r : Answered) (K : InputKind) (hK : K ∈ inputKinds r.sv.v) (j : 
   have target {rr} (hrr : rr ∈ rk.asks) (he : rr.inp.unsplitKind = some K.unsplit) : rr.status.target = .unsat := by
     have hkept : rr.kept r.o = true := by
       simp only [RespAsked.kept, hr]
-      exact keepsAny_of hK hk
+      exact hk
     have hx := Kept.get?_of_true hkept rr.cell
     generalize Kept.get hkept rr.cell = x at hx
     obtain ⟨b, t⟩ := x
@@ -645,26 +628,26 @@ def KindEnd.open? {r : Answered} {K : InputKind} {q : KindQuestion r.sv.v} : Kin
   | .opened o => some o
   | .backed _ => none
 
-/-- The kind's end on a target question, where `--only` keeps the target at the kind. -/
+/-- The kind's end on a target question, where `--only` keeps the target. -/
 def kindEnd (r : Answered) (K : {K // K ∈ inputKinds r.sv.v}) : (q : KindQuestion r.sv.v) → Option (KindEnd r K.1 q)
   | .bounds | .responseBounds _ => none
   | .fault g =>
-    if hk : r.o.at (.fault g) K.1 then
+    if hk : r.o.keeps (.fault g) then
       let as := r.faultAnswers K.1 g
       match hm : firstModel as with
       | some (step, cex) => some (.opened (.notInductive K.1 step cex none none))
       | none => match hd : firstUndecided as with
         | some (step, u) => some (.opened (u.atStep K.1 step))
-        | none => some (.backed (faultLine r K.1 K.2 g hk (unsat_of_none hm hd)))
+        | none => some (.backed (faultLine r K.1 g hk (unsat_of_none hm hd)))
     else none
   | .response j =>
-    if hk : r.o.at (.response r.sv.v.responses[j].name) K.1 then
+    if hk : r.o.keeps (.response r.sv.v.responses[j].name) then
       let as := r.respTargets K.1 j
       match hm : firstModel as with
       | some (step, cex, trigger, bs) => some (.opened (.notInductive K.1 step cex trigger (some bs)))
       | none => match hd : firstUndecided as with
         | some (step, u) => some (.opened (u.atStep K.1 step))
-        | none => some (.backed (respLine r K.1 K.2 j hk fun a ha =>
+        | none => some (.backed (respLine r K.1 j hk fun a ha =>
           unsat_of_none hm hd (a.1, a.2.2) (List.mem_map.2 ⟨a, ha, rfl⟩)))
     else none
 
@@ -931,11 +914,11 @@ theorem of_meeting {g : FaultTarget} {st : Status} (h : st ∈ meetingStatuses g
     simp only [beq_iff_eq] at hg
     exact ⟨kr, hkr, p, hp, by rw [ht, hg], rfl⟩
 
-theorem faultStatus_ne_skipped {g : FaultTarget} (hw : r.o.keeps (.fault g) none = true) :
+theorem faultStatus_ne_skipped {g : FaultTarget} (hw : r.o.keeps (.fault g) = true) :
     r.faultStatus g ≠ .skipped := fun h => by
   obtain ⟨kr, hkr, p, hp, hg, hs⟩ := of_meeting (faultVerdict_skipped h)
   have := Kept.status_skipped hs
-  simp only [KindAsked.kept, hg, keepsAt_whole kr.mem hw, Bool.or_true] at this
+  simp only [KindAsked.kept, hg, hw, Bool.or_true] at this
   cases this
 
 theorem opens_ne_nil_of {q : KindQuestion r.sv.v} {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {e : LineOf.Open}
@@ -943,7 +926,7 @@ theorem opens_ne_nil_of {q : KindQuestion r.sv.v} {K : InputKind} (hK : K ∈ in
   List.ne_nil_of_mem (a := e) (List.mem_filterMap.2 ⟨⟨K, hK⟩, List.mem_attach _ _, by rw [h]; rfl⟩)
 
 /-- A kind whose answers on the fault target hold a model or no answer has an `open` entry. -/
-theorem fault_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {g : FaultTarget} (hk : r.o.at (.fault g) K = true)
+theorem fault_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {g : FaultTarget} (hk : r.o.keeps (.fault g) = true)
     (h : (firstModel (r.faultAnswers K g)).isSome ∨ (firstUndecided (r.faultAnswers K g)).isSome) :
     r.opens (.fault g) ≠ [] := by
   have : ∃ e, kindEnd r ⟨K, hK⟩ (.fault g) = some (.opened e) := by
@@ -959,7 +942,7 @@ theorem fault_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {g : FaultTa
 
 /-- A kind whose answers on the response hold a model or no answer has an `open` entry. -/
 theorem resp_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {j : Fin r.sv.v.responses.length}
-    (hk : r.o.at (.response r.sv.v.responses[j].name) K = true)
+    (hk : r.o.keeps (.response r.sv.v.responses[j].name) = true)
     (h : (firstModel (r.respTargets K j)).isSome ∨ (firstUndecided (r.respTargets K j)).isSome) :
     r.opens (.response j) ≠ [] := by
   have : ∃ e, kindEnd r ⟨K, hK⟩ (.response j) = some (.opened e) := by
@@ -976,7 +959,7 @@ theorem resp_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {j : Fin r.sv
 /-- The fault target's question at some step has the status `st`, a model or no answer, so the target has an
 `open` entry. -/
 theorem fault_opens_of {g : FaultTarget} {st : Status} (hst : st = .sat ∨ st = .undecided)
-    (h : st ∈ meetingStatuses g (r.read.statuses.map (·.2))) (hw : r.o.keeps (.fault g) none = true) :
+    (h : st ∈ meetingStatuses g (r.read.statuses.map (·.2))) (hw : r.o.keeps (.fault g) = true) :
     r.opens (.fault g) ≠ [] := by
   obtain ⟨kr, hkr, p, hp, hg, hs⟩ := of_meeting h
   obtain ⟨K, hK⟩ := stepKinds_listed kr.mem
@@ -988,7 +971,7 @@ theorem fault_opens_of {g : FaultTarget} {st : Status} (hst : st = .sat ∨ st =
     | none => rw [e] at hab; rcases hst with rfl | rfl <;> simp [LineAnswer.status?] at hab
     | some a => rw [e] at hab; exact ⟨a, rfl, hab.symm⟩
   have hmem := mem_faultAnswers hkr he hp ha
-  refine fault_opened hKl (r.o.whole _ _ hw) ?_
+  refine fault_opened hKl hw ?_
   cases a with
   | model x => exact .inl (by obtain ⟨y, hy⟩ := firstModel_some hmem; simp [hy])
   | undecided u => exact .inr (firstUndecided_of hmem)
@@ -998,13 +981,13 @@ theorem respRead_mem {j : Fin r.sv.v.responses.length} {rr : RespRead r.sv r.o (
     (hrr : rr ∈ (r.read.resp j).1.asks) : rr.inp ∈ proveInputs r.sv.v (shapes r.sv.v) r.sv.senv.nT (stateWidth r.sv.v) := by
   rw [← (r.read.resp j).1.inputs]; exact List.mem_map.2 ⟨rr, hrr, rfl⟩
 
-theorem respKept {j : Fin r.sv.v.responses.length} (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true)
+theorem respKept {j : Fin r.sv.v.responses.length} (hw : r.o.keeps (.response r.sv.v.responses[j].name) = true)
     (rr : RespRead r.sv r.o (r.read.resp j).1.resp) : rr.kept r.o = true := by
   simp only [RespAsked.kept, (r.read.resp j).2.2]
-  exact keepsAny_whole hw
+  exact hw
 
 theorem respStatus_ne_skipped {j : Fin r.sv.v.responses.length}
-    (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) : r.respStatus j ≠ .skipped := fun h => by
+    (hw : r.o.keeps (.response r.sv.v.responses[j].name) = true) : r.respStatus j ≠ .skipped := fun h => by
   obtain ⟨st, hst, hs⟩ := responseVerdict_skipped h
   simp only [List.map_map, List.mem_map, Function.comp_def] at hst
   obtain ⟨rr, hrr, rfl⟩ := hst
@@ -1018,7 +1001,7 @@ theorem respStatus_ne_skipped {j : Fin r.sv.v.responses.length}
 `open` entry. -/
 theorem resp_opens_of {j : Fin r.sv.v.responses.length} {st : RespStatus} (hst : st.target = .sat ∨ st.target = .undecided)
     (h : st ∈ (((r.read.resp j).1.asks.map fun rr => (rr.inp, rr.status)).map (·.2)))
-    (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) : r.opens (.response j) ≠ [] := by
+    (hw : r.o.keeps (.response r.sv.v.responses[j].name) = true) : r.opens (.response j) ≠ [] := by
   simp only [List.map_map, List.mem_map, Function.comp_def] at h
   obtain ⟨rr, hrr, rfl⟩ := h
   have hx := Kept.get?_of_true (respKept hw rr) rr.cell
@@ -1028,14 +1011,14 @@ theorem resp_opens_of {j : Fin r.sv.v.responses.length} {st : RespStatus} (hst :
   obtain ⟨K, hK⟩ := stepKinds_listed (respRead_mem hrr)
   obtain ⟨hKl, he⟩ := mem_stepKinds.1 hK
   have hmem : (rr.step, t) ∈ r.respTargets K j := List.mem_map.2 ⟨_, mem_respAnswers hrr he hx, rfl⟩
-  refine resp_opened hKl (r.o.whole _ _ hw) ?_
+  refine resp_opened hKl hw ?_
   cases t with
   | model x => exact .inl (by obtain ⟨y, hy⟩ := firstModel_some hmem; simp [hy])
   | undecided u => exact .inr (firstUndecided_of hmem)
   | unsat => simp [LineAnswer.status] at hst
 
-/-- prove's verdict on a fault target `--only` keeps whole. -/
-def faultEnd (g : FaultTarget) (hw : r.o.keeps (.fault g) none = true) : ProveVerdict (.fault g) :=
+/-- prove's verdict on a fault target `--only` keeps. -/
+def faultEnd (g : FaultTarget) (hw : r.o.keeps (.fault g) = true) : ProveVerdict (.fault g) :=
   match h : r.faultStatus g with
   | .proved => .proved rfl r fun t => ⟨_, r.read.read t, h⟩
   | .withinBounds => .withinBounds rfl r (fun t => ⟨_, _, r.read.read t, h⟩) r.gap
@@ -1043,8 +1026,8 @@ def faultEnd (g : FaultTarget) (hw : r.o.keeps (.fault g) none = true) : ProveVe
   | .undecided => .undecided ⟨r.opens (.fault g), fault_opens_of (.inr rfl) (faultVerdict_undecided h).2 hw⟩
   | .skipped => absurd h (faultStatus_ne_skipped hw)
 
-/-- prove's verdict on a response `--only` keeps whole. -/
-def respEnd (j : Fin r.sv.v.responses.length) (hw : r.o.keeps (.response r.sv.v.responses[j].name) none = true) :
+/-- prove's verdict on a response `--only` keeps. -/
+def respEnd (j : Fin r.sv.v.responses.length) (hw : r.o.keeps (.response r.sv.v.responses[j].name) = true) :
     ProveVerdict (.response r.sv.v.responses[j].name) :=
   match h : r.respStatus j with
   | .proved => .proved rfl r fun t =>
@@ -1081,12 +1064,12 @@ def ServiceItems.unproved (sr : ServiceRead sv sc.o) : List Target :=
 def ServiceItems.otherRun (sr : ServiceRead sv sc.o) (unproved : List Target) : Other sv.v → TargetRun sv.v
   | .fault g =>
     { toAimed := ⟨.fault g, ()⟩,
-      flow := if hw : sc.o.keeps (.fault g) none then
+      flow := if hw : sc.o.keeps (.fault g) then
         Flow.ofEnd <| ProveEnd.of sc.firing unproved <| (Answered.mk sv sc.o sr).faultEnd g hw
       else .omitted }
   | .response j =>
     { toAimed := .ofResponse j,
-      flow := if hw : sc.o.keeps (.response sv.v.responses[j].name) none then
+      flow := if hw : sc.o.keeps (.response sv.v.responses[j].name) then
         Flow.ofEnd <| ProveEnd.of sc.firing unproved <| (Answered.mk sv sc.o sr).respEnd j hw
       else .omitted }
 
@@ -1112,7 +1095,7 @@ def ServiceItems.deadRuns (sr : ServiceRead sv sc.o) (unproved : List Target) : 
             ⟨sh.byQuery, sh.byOwn, fun _ hF => sh.showsLine (t.2.2 _ hmem) rfl (sh.boundFits hF)⟩) r.gap
   sr.behaviors.attach.map fun ⟨d, hd⟩ =>
     { toAimed := ⟨.behavior d.ask.target, ()⟩,
-      flow := if o.keeps (.behavior d.ask.target) none then
+      flow := if o.keeps (.behavior d.ask.target) then
         Flow.ofEnd (ProveEnd.of sc.firing unproved (deadOf d hd)) else .omitted }
 
 end
@@ -1214,14 +1197,14 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let all : List ((sv : CheckedService c) × ServiceItems c sv) :=
     cm.services.map fun sv => ⟨sv, serviceItems c sv (opts.keeping sv.v.name)⟩
-  let judged (s : String) (t : Target) : Bool := opts.keeps s t none
+  let judged (s : String) (t : Target) : Bool := opts.keeps s t
   -- A service `--only` keeps no target of asks nothing: no line of another service rests on its answers.
   -- By its place in the spec, which names its questions in the cache.
   let scopes := all.zipIdx.filter fun (⟨sv, sc⟩, _) => opts.only.isNone || sc.targets.any (judged sv.v.name ·.target)
   if let some kept := opts.only then
     if !all.any fun ⟨sv, sc⟩ => sc.targets.any (judged sv.v.name ·.target) then
       let names := all.flatMap fun ⟨sv, sc⟩ =>
-        sc.targets.map fun t => lineKey sv.v.name t.target none
+        sc.targets.map fun t => targetKey sv.v.name t.target
       let such := match names with
         | n :: _ => s!", such as {n}"
         | [] => ""

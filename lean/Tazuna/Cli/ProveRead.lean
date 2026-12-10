@@ -81,11 +81,9 @@ theorem deadAssumes_run {v : ServiceV} [Runnable v] {firing : List Assumed} {is 
 section
 variable {c : CheckedSpec} (sv : CheckedService c)
 
-/-- What `--only` keeps of one service: a target's line at an input kind, keyed by the kind's text, or the target's
-whole, keyed by none. Keeping a target whole keeps its line at every kind. -/
+/-- What `--only` keeps of one service: the targets whose key starts with its prefix. -/
 structure Only where
-  keeps : Target → Option String → Bool
-  whole : ∀ t x, keeps t none = true → keeps t (some x) = true
+  keeps : Target → Bool
 
 /-- A question's answer as a line reads it, a model showing an `α`. -/
 inductive LineAnswer (α : Type) where
@@ -173,38 +171,11 @@ theorem stepKinds_listed {inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT}
   obtain ⟨K, hK, he⟩ := proveInputs_kinds (c.checked sv.v sv.mem) h
   exact ⟨K, mem_stepKinds.2 ⟨hK, he⟩⟩
 
-/-- Whether `--only` keeps the target's question at a step: where it keeps the target's line at a kind the step
-takes. -/
-def keepsAt (o : Only) (inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) (t : Target) : Bool :=
-  (stepKinds inp).any (o.keeps t <| some ·.text)
-
-variable (sv) in
-/-- Whether `--only` keeps the target's line at some input kind of the service. -/
-def keepsAny (o : Only) (t : Target) : Bool :=
-  (inputKinds sv.v).any (o.keeps t <| some ·.text)
-
-theorem keepsAny_of {o : Only} {t : Target} {K : InputKind} (hK : K ∈ inputKinds sv.v)
-    (h : o.keeps t (some K.text) = true) : keepsAny sv o t = true :=
-  List.any_eq_true.2 ⟨K, hK, h⟩
-
-theorem keepsAny_whole {o : Only} {t : Target} (h : o.keeps t none = true) : keepsAny sv o t = true :=
-  keepsAny_of (clock_mem_inputKinds _) (o.whole _ _ h)
-
-theorem keepsAt_of {o : Only} {inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT} {t : Target} {K : InputKind}
-    (hK : K ∈ stepKinds inp) (h : o.keeps t (some K.text) = true) : keepsAt o inp t = true :=
-  List.any_eq_true.2 ⟨K, hK, h⟩
-
-theorem keepsAt_whole {o : Only} {inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT} {t : Target}
-    (hm : inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) (h : o.keeps t none = true) :
-    keepsAt o inp t = true :=
-  let ⟨_, hK⟩ := stepKinds_listed hm
-  keepsAt_of hK (o.whole _ _ h)
-
 /-- Whether prove asks the question at the step: a bound question and an invariant's always, as every line rests on
 the bounds and on each invariant it did not prove (`lineAssumes`); another target's where `--only` keeps it. -/
-def KindAsked.kept (o : Only) (ka : KindAsked sv) (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) : Bool :=
+def KindAsked.kept (o : Only) (_ka : KindAsked sv) (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) : Bool :=
   match q.target with
-  | some g => (g matches .invariant ..) || keepsAt o ka.inp (.fault g)
+  | some g => (g matches .invariant ..) || o.keeps (.fault g)
   | none => true
 
 abbrev KindAsked.Cell (o : Only) (ka : KindAsked sv) (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) : Type :=
@@ -292,10 +263,10 @@ structure RespAsked (resp : ResponseV sv.v.records sv.v.event) where
   place : String
   qs : {p // ∃ a, stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ respQuestions sv.L sv.senv resp inp a = .ok p}
 
-/-- Whether prove asks the response's questions at the step: where `--only` keeps the response at any kind, as each
-kind's line on it rests on every step's (`RespKindsRead.left`). -/
+/-- Whether prove asks the response's questions at the step: where `--only` keeps the response, as each kind's line
+on it rests on every step's (`RespKindsRead.left`). -/
 def RespAsked.kept (o : Only) {resp : ResponseV sv.v.records sv.v.event} (_ra : RespAsked resp) : Bool :=
-  keepsAny sv o (.response resp.name)
+  o.keeps (.response resp.name)
 
 variable (sv) in
 /-- One response's questions at one input kind with their answers, a bound one and a target one, where prove asks
