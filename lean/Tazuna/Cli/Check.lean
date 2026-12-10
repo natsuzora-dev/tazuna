@@ -131,7 +131,6 @@ def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV) (model : String) (bounds :
   | .builtin _ | .effectClosure | .unsortable _ =>
     ⟨_, LineOf.restricted .structureValue rfl (some at_.file) (some ⟨at_.line, at_.col⟩) message⟩
   | .slots _ => ⟨_, LineOf.initialBounds bounds model v.name⟩
-  | .tableKey _ => findingLine (.tableKey at_ .computed v.name)
 where
   /-- The construct's place, or the service's for a gap in a step's own types. -/
   at_ : SpecPlace := match pl with

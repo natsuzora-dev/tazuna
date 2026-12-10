@@ -981,7 +981,7 @@ theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : Que
 
 
 theorem shapes_wire {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) :
-    sh.input ∈ v.wireTys ∧ sh.output ∈ v.wireTys := by
+    sh.input ∈ v.wireTys ∧ sh.output ∈ v.wireTys ∧ ∀ j ∈ sh.rejection, j ∈ v.wireTys := by
   replace h := allShapes_of_mem h
   simp only [allShapes, List.mem_flatMap] at h
   obtain ⟨⟨ks, snd, sites⟩, -, h⟩ := h
@@ -997,13 +997,14 @@ theorem shapes_wire {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shape
     | externalCommand n i o' j =>
       obtain ⟨⟨aΓ, a⟩, -, hr⟩ := List.mem_filterMap.1 hr
       split at hr
-      · cases hr; exact ⟨hw _ (by simp [DeclaredV.types]), hw _ (by simp [DeclaredV.types])⟩
+      · cases hr; exact ⟨hw _ (by simp [DeclaredV.types]), hw _ (by simp [DeclaredV.types]),
+          fun _ hj => hw _ (by cases hj; simp [DeclaredV.types])⟩
       · cases hr
     | externalQuery n i o' f =>
       obtain ⟨_, -, hr⟩ := List.mem_flatMap.1 hr
       obtain ⟨⟨aΓ, a⟩, -, hr⟩ := List.mem_filterMap.1 hr
       split at hr
-      · cases hr; exact ⟨hw _ (by simp [DeclaredV.types]), hw _ (by simp [DeclaredV.types])⟩
+      · cases hr; exact ⟨hw _ (by simp [DeclaredV.types]), hw _ (by simp [DeclaredV.types]), nofun⟩
       · cases hr
     | command | query | source => simp at hr
   · simp at h
@@ -1063,7 +1064,7 @@ theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {v : ServiceV} (hk :
     Ty.termCoded_of_comparable (comparable_of_embeddable _ hs.2.2.2.2.2.1),
     fun m hm => Ty.termCoded_of_comparable (hk.machinesComparable m hm).1,
     fun x hx => hl (x.name ++ " input") _ ?_, fun q hq => ⟨hl (q.name ++ " input") _ ?_, hl (q.name ++ " output") _ ?_⟩,
-    fun sub hsub => hw _ ?_, fun sh hsh => ⟨hw _ (shapes_wire hsh).1, hw _ (shapes_wire hsh).2⟩⟩
+    fun sub hsub => hw _ ?_, fun sh hsh => ⟨hw _ (shapes_wire hsh).1, hw _ (shapes_wire hsh).2.1⟩⟩
   · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨x, hx, by simp⟩)
   · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩
   · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩

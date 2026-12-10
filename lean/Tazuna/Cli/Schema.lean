@@ -421,7 +421,7 @@ def LineField.spec : LineField → FieldSpec
   | .namedBy => ⟨"the call whose name is no string literal", .enum Ir.NamedBy.ctorNames⟩
   | .handleKind => ⟨"the kind of handle: command, query, externalCommand, externalQuery or source", .enum Ir.DeclKind.ctorNames⟩
   | .declaredBy => ⟨"the service or external that declares the handle", .str⟩
-  | .role => ⟨"what the type is in the spec: the records, a machine's state or key, the event, the caller, a request's input, output or rejection, an external's declared types, what a kept function captures, or a table a kept function computes", .enum Ir.TypeRole.ctorNames⟩
+  | .role => ⟨"what the type is in the spec: the records, a machine's state or key, the event, the caller, a request's input, output or rejection, an external's declared types, or what a kept function captures", .enum Ir.TypeRole.ctorNames⟩
   | .setting => ⟨"the scope's setting: a bound, a values or a machine_instances", .enum Ir.ScopeSetting.ctorNames⟩
   | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]", .str⟩
   | .value => ⟨"the number written, a duration's in milliseconds", .int⟩

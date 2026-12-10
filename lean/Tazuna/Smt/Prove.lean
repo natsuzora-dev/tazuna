@@ -241,10 +241,10 @@ theorem stateWidth_eq (v : ServiceV) : stateWidth v = StateField.all.length + v.
   simp [stateWidth, stateTys]
 
 def lacksData (t : Ty) : EncodeGap :=
-  if !t.embeddable then .unencodable (.unsortable t) else if !t.plainKeys then .unencodable (.tableKey t) else .layout (.type t)
+  if !t.embeddable then .unencodable (.unsortable t) else .layout (.type t)
 
 def lacksDatas (ts : List Ty) : EncodeGap :=
-  match ts.find? fun t => !(t.embeddable && t.plainKeys) with
+  match ts.find? fun t => !t.embeddable with
   | some t => lacksData t
   | none => .layout (.type (.tuple ts))
 

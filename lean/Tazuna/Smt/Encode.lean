@@ -17,7 +17,6 @@ inductive Unencodable where
   | effectClosure
   | unsortable (t : Ty)
   | slots (t : Ty)
-  | tableKey (t : Ty)
 
 inductive LayoutGap where
   | type (t : Ty)

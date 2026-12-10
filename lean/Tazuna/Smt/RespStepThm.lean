@@ -962,7 +962,7 @@ theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV 
   refine sound_bind (Fun.code_ofService c hv _ hreach.after hroot.1) fun ⟨fa, _⟩ ha => ?_
   refine sound_bind (Fun.code_ofService c hv _ hreach.then_ hroot.2.1) fun ⟨fq, _⟩ hq => ?_
   refine sound_bind (Fun.code_ofService c hv _ hreach.deadline hroot.2.2) fun ⟨fd, _⟩ hd => ?_
-  refine sound_bind (sound_lacksData hev fun hh _ _ => atomsT_isSome (W := .wf) _ hh hee (fun _ => hep) _) fun _ _ => ?_
+  refine sound_bind (sound_lacksData hev fun hh _ => atomsT_isSome (W := .wf) _ hh hee (fun _ => hep) _) fun _ _ => ?_
   refine sound_bind (sound_sort? hev) fun _ _ => ?_
   refine sound_bind (kindTimelyT_sound h.machines senv.machines _ inp) fun _ _ => ?_
   refine sound_bind (p := fun _ => True) ?_ fun _ _ => ?_

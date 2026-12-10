@@ -46,8 +46,9 @@ structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   /-- Not a rule of check's: the loader builds every type of a program's values from the type table, and the program
   from ground instances (`loadedTys_of`). -/
   loaded : v.loadedTys = true
-  plainKeys : v.records.plainKeys = true ∧ (∀ m ∈ v.machines, m.state.plainKeys = true) ∧ v.event.plainKeys = true ∧
-    v.caller.plainKeys = true ∧ (pendingEntry (shapes v)).plainKeys = true
+  plainKeys : v.records.plainKeys = true ∧ (∀ m ∈ v.machines, m.state.plainKeys = true) ∧
+    (pendingEntry (shapes v)).plainKeys = true
+  wirePlainKeys : ∀ t ∈ v.wireTys, t.plainKeys = true
   /-- Not a rule of check's either: check's wireType rule leaves no function or fresh-id source on the wire
   (`wireTys_wire`), its tagLabel rule no field keyed `tag`, and loading gives the rest (`wireOk_of`). -/
   wire : v.wireOk = true
@@ -69,7 +70,7 @@ theorem Checked.wireTys_wire {P : List AnySite} {v : ServiceV} (hk : Checked P v
 theorem Checked.stateTysOk {P : List AnySite} {v : ServiceV}
     (hk : Checked P v) : v.stateTysOk = true := by
   have hl := hk.loaded
-  obtain ⟨hr, hm, he, hc, hpk⟩ := hk.plainKeys
+  obtain ⟨hr, hm, hpk⟩ := hk.plainKeys
   simp only [ServiceV.loadedTys, ServiceV.stateTys, List.all_eq_true] at hl
   simp only [ServiceV.stateTysOk, ServiceV.stateTys, List.all_eq_true, Bool.and_eq_true]
   intro t ht
@@ -80,8 +81,8 @@ theorem Checked.stateTysOk {P : List AnySite} {v : ServiceV}
   · simp only [MachineV.table, Ty.plainKeys, Bool.and_eq_true]
     exact ⟨Ty.plain_of_orderable _ (hk.keys m hmm).1, hm m hmm⟩
   · exact hpk
-  · exact he
-  · exact hc
+  · exact hk.wirePlainKeys _ (ServiceV.wire_of_line (what := "event") (by simp [ServiceV.lineTypes]))
+  · exact hk.wirePlainKeys _ (ServiceV.wire_of_line (what := "caller") (by simp [ServiceV.lineTypes]))
 
 theorem stateTysOk_iff {v : ServiceV} : v.stateTysOk = true ↔
     (v.records.embeddable = true ∧ v.records.plainKeys = true) ∧
@@ -159,59 +160,88 @@ theorem external_nil (h : SpecV.illegal D s handles P sent = []) {x : ExternalV}
 
 end
 
-theorem wireTys_wire {D : List (TypeDecl × SpecPlace)} {s : SpecV} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
-    {sent : ServiceV → List HandleSite} (h : SpecV.illegal D s handles P sent = []) :
-    ∀ v ∈ s.services, ∀ t ∈ v.wireTys, t.wire = true := by
-  intro v hv t ht
-  have own : ∀ w ∈ s.services, ∀ t, t ∈ w.lineTypes.map (·.2) ++ w.sources.map (·.2) → t.wire = true :=
+section
+variable {D : List (TypeDecl × SpecPlace)} {s : SpecV} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
+  {sent : ServiceV → List HandleSite}
+
+/-- Each wire type of a service has `p` when `p` holds of each service's line and source types, of each external's
+declared types, and of the service's machine keys: a subscribed event is a source's of a service or an external, and
+what the service may request is an external's. -/
+theorem wireTys_of (p : Ty → Bool) (own : ∀ w ∈ s.services, ∀ x ∈ w.lineTypesAt ++ w.sourcesAt, p x.ty = true)
+    (ext : ∀ x ∈ s.externals, ∀ d ∈ x.declarations, ∀ t ∈ d.wireTypes, p t = true) {v : ServiceV} (hv : v ∈ s.services)
+    (sourced : ∀ sub ∈ v.subscriptions, sub.source.isSome = true) (keys : ∀ m ∈ v.machines, p m.key = true) :
+    ∀ t ∈ v.wireTys, p t = true := by
+  intro t ht
+  have own' : ∀ w ∈ s.services, ∀ t, t ∈ w.lineTypes.map (·.2) ++ w.sources.map (·.2) → p t = true :=
       fun w hw t hp => by
     rw [← ServiceV.lineTypesAt_tys, ← ServiceV.sourcesAt_tys, ← List.map_append] at hp
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hp
-    exact none_of_ite (List.filterMap_eq_nil_iff.1
-      (service_nil h hw (r := ServiceFindings.wireTypes) (by simp [ServiceFindings.rules])) x hx)
+    exact own w hw x hx
   simp only [ServiceV.wireTys, List.mem_append, List.mem_flatMap, List.mem_map] at ht
   rcases ht with (((⟨⟨what, _⟩, hl, rfl⟩ | ⟨sub, hsub, rfl⟩) | ⟨⟨x, d⟩, hd, ht⟩) | ⟨m, hm, rfl⟩)
-  · exact own v hv _ (List.mem_append_left _ (List.mem_map_of_mem hl))
-  ·
-    have hunk := List.filterMap_eq_nil_iff.1
-      (service_nil h hv (r := ServiceFindings.unknown) (by simp [ServiceFindings.rules])) sub hsub
-    obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (none_of_ite hunk)
+  · exact own' v hv _ (List.mem_append_left _ (List.mem_map_of_mem hl))
+  · obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (sourced sub hsub)
     rcases List.mem_append.1 (s.sourced v hv sub hsub o ho) with hm | hm
     · obtain ⟨w, hw, hm⟩ := List.mem_flatMap.1 hm
       obtain ⟨⟨n', u'⟩, hm', he⟩ := List.mem_map.1 hm
       simp only [Prod.mk.injEq] at he
       obtain ⟨-, -, hu⟩ := he
       subst hu
-      exact own w hw _ (List.mem_append_right _ (List.mem_map.2 ⟨(n', sub.event), hm', rfl⟩))
+      exact own' w hw _ (List.mem_append_right _ (List.mem_map.2 ⟨(n', sub.event), hm', rfl⟩))
     · obtain ⟨x, hx, hm⟩ := List.mem_flatMap.1 hm
       obtain ⟨d, hd, hdu⟩ := List.mem_filterMap.1 hm
       cases d with
       | source n' u' _ =>
         simp only [DeclaredV.source?, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hdu
         obtain ⟨-, rfl, rfl⟩ := hdu
-        have hext := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1
-          (external_nil h hx (r := ExternalFindings.wireTypes) (by simp [ExternalFindings.rules]))) _ hd
-        simpa [DeclaredV.wireTypes, DeclaredV.types] using hext
+        exact ext x hx _ hd _ (by simp [DeclaredV.wireTypes, DeclaredV.types])
       | _ => simp [DeclaredV.source?] at hdu
-  ·
-    obtain ⟨y, hy, hm⟩ := List.mem_flatMap.1 ((s.declared v hv).mem_iff.1 hd)
+  · obtain ⟨y, hy, hm⟩ := List.mem_flatMap.1 ((s.declared v hv).mem_iff.1 hd)
     obtain ⟨d', hd', hdd⟩ := List.mem_map.1 hm
     cases hdd
-    have hdecl := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1
-      (external_nil h hy (r := ExternalFindings.wireTypes) (by simp [ExternalFindings.rules]))) _ hd'
-    simp only [Bool.not_eq_true', Bool.not_eq_false, List.all_eq_true] at hdecl
     cases d with
     | externalCommand _ i o j _ =>
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
-      exact hdecl t (by simp [DeclaredV.wireTypes, DeclaredV.types, ht])
+      exact ext y hy _ hd' t (by simp [DeclaredV.wireTypes, DeclaredV.types, ht])
     | externalQuery _ i o _ _ =>
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
-      exact hdecl t (by simp [DeclaredV.wireTypes, DeclaredV.types, ht])
+      exact ext y hy _ hd' t (by simp [DeclaredV.wireTypes, DeclaredV.types, ht])
     | _ => simp at ht
-  ·
-    have hk := none_of_ite (List.filterMap_eq_nil_iff.1
-      (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules])) m hm)
-    exact wire_of_orderable _ (by simp only [Bool.and_eq_true] at hk; exact hk.1)
+  · exact keys m hm
+
+theorem sourced_of (h : SpecV.illegal D s handles P sent = []) {v : ServiceV} (hv : v ∈ s.services) :
+    ∀ sub ∈ v.subscriptions, sub.source.isSome = true := fun sub hsub =>
+  none_of_ite (List.filterMap_eq_nil_iff.1
+    (service_nil h hv (r := ServiceFindings.unknown) (by simp [ServiceFindings.rules])) sub hsub)
+
+theorem wireTys_wire (h : SpecV.illegal D s handles P sent = []) : ∀ v ∈ s.services, ∀ t ∈ v.wireTys, t.wire = true :=
+  fun v hv => wireTys_of Ty.wire
+    (fun w hw x hx => none_of_ite (List.filterMap_eq_nil_iff.1
+      (service_nil h hw (r := ServiceFindings.wireTypes) (by simp [ServiceFindings.rules])) x hx))
+    (fun x hx d hd => by
+      have hext := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1
+        (external_nil h hx (r := ExternalFindings.wireTypes) (by simp [ExternalFindings.rules]))) d hd
+      simpa using hext)
+    hv (sourced_of h hv) fun m hm => by
+      have hk := none_of_ite (List.filterMap_eq_nil_iff.1
+        (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules])) m hm)
+      exact wire_of_orderable _ (by simp only [Bool.and_eq_true] at hk; exact hk.1)
+
+/-- check's tableKeys rule leaves a plain key in every table of a wire type. -/
+theorem wireTys_plainKeys (h : SpecV.illegal D s handles P sent = []) :
+    ∀ v ∈ s.services, ∀ t ∈ v.wireTys, t.plainKeys = true :=
+  fun v hv => wireTys_of Ty.plainKeys
+    (fun w hw x hx => none_of_ite (List.filterMap_eq_nil_iff.1
+      (service_nil h hw (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules])) x
+      (List.mem_append_left _ (List.mem_append_left _ hx))))
+    (fun x hx d hd => by
+      have hext := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1
+        (external_nil h hx (r := ExternalFindings.tableKeys) (by simp [ExternalFindings.rules]))) d hd
+      simpa using hext)
+    hv (sourced_of h hv) fun m hm => none_of_ite (List.filterMap_eq_nil_iff.1
+      (service_nil h hv (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules])) _
+      (List.mem_append_right _ (List.mem_map_of_mem (f := fun m => (⟨m.key, m.place, .key, m.name⟩ : TypeAt)) hm)))
+end
 
 theorem shapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
     {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh.InSites P :=
@@ -416,7 +446,8 @@ theorem check_ok {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {P : Lis
   have hinits := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.inits) (by simp [ServiceFindings.rules]))
   have htables := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules]))
   refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
-    fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_, pendingEntry_plainKeys h hv (hreach v hv)⟩, hok v hv, ?_, ?_, ?_, ?_,
+    fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, pendingEntry_plainKeys h hv (hreach v hv)⟩,
+    wireTys_plainKeys h v hv, hok v hv, ?_, ?_, ?_, ?_,
     fun m hm => ?_, ?_, fun sub hsub => ?_⟩
   · simpa using none_of_ite (hkeys m hm)
   · exact isFn_of_wire _ (none_of_ite (hwire ⟨q.output, q.place, .output, q.name⟩
@@ -434,8 +465,6 @@ theorem check_ok {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {P : Lis
   · exact none_of_ite (htables ⟨m.state, m.place, .state, m.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _
         (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))))
-  · exact none_of_ite (htables ⟨v.event, v.place, .event, v.name⟩ (by simp [ServiceV.lineTypesAt]))
-  · exact none_of_ite (htables ⟨v.caller, v.place, .caller, v.name⟩ (by simp [ServiceV.lineTypesAt]))
   · simpa [List.map_append, List.map_map, Function.comp_def] using
       nodup_of_laterDups (List.map_eq_nil_iff.1 (List.append_eq_nil_iff.1 hnames).1)
   · have hx : ∀ x ∈ s.externals, (x.declarations.map (·.name)).Nodup := fun x hx => nodup_of_laterDups

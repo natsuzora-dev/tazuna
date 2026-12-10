@@ -143,7 +143,6 @@ def _root_.Tazuna.Smt.Unencodable.text (name : Nat → Option String) : Unencoda
   | .effectClosure => pure "a function that returns effects is built as a value, which the solver has no value for"
   | .unsortable t => return s!"a value of {← t.textBy name} holds a structure value or a type variable, which the solver has no value for"
   | .slots t => return s!"a value of {← t.textBy name} the spec writes holds more items than the scope's bounds give"
-  | .tableKey t => return s!"a value of {← t.textBy name} holds a table whose key is no plain value"
 
 theorem _root_.Tazuna.Smt.Unencodable.text_isSome {name : Nat → Option String} {n : Nat}
     (hname : ∀ i, i < n → (name i).isSome = true) {l : Unencodable} (h : l.within n = true) : (l.text name).isSome = true := by

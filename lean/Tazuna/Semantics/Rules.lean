@@ -175,8 +175,6 @@ inductive TypeRole where
   | captured
   /-- An external's declaration: its input, output, rejection or event type. -/
   | declared
-  /-- A table a kept function builds while it runs. -/
-  | computed
 deriving DecidableEq, Repr
 
 ctor_names TypeRole

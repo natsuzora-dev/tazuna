@@ -12,7 +12,7 @@ def EncodeGap.isLayout : EncodeGap → Bool
   | _ => false
 
 def _root_.Tazuna.Smt.Unencodable.within (n : Nat) : Unencodable → Bool
-  | .function t | .equality t | .unsortable t | .slots t | .tableKey t => t.within n
+  | .function t | .equality t | .unsortable t | .slots t => t.within n
   | .dynamicName | .builtin _ | .effectClosure => true
 
 def EncodeGap.within (n : Nat) : EncodeGap → Bool

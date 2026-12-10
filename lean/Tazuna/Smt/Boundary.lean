@@ -45,9 +45,7 @@ theorem sound_sort? {t : Ty} (ha : Avail tb L t) : Sound tb (fun a => L.sort? t 
 theorem within_lacksData {t : Ty} (h : t.within tb = true) : (lacksData t).within tb = true := by
   unfold lacksData; split
   · exact h
-  · split
-    · exact h
-    · rfl
+  · rfl
 
 theorem within_lacksDatas {ts : List Ty} (h : ∀ t ∈ ts, t.within tb = true) : (lacksDatas ts).within tb = true := by
   unfold lacksDatas; split
@@ -55,21 +53,19 @@ theorem within_lacksDatas {ts : List Ty} (h : ∀ t ∈ ts, t.within tb = true) 
   · rfl
 
 theorem sound_lacksData {α : Type} {t : Ty} {o : Option α} (ha : Avail tb L t)
-    (hf : L.Has t → t.embeddable = true → t.plainKeys = true → o.isSome = true) :
+    (hf : L.Has t → t.embeddable = true → o.isSome = true) :
     Sound tb (fun a => o = some a) (need (lacksData t) o) :=
   sound_need (hw := within_lacksData ha.within) fun ho => by
     unfold lacksData
     split
     · rfl
-    · split
-      · rfl
-      · rename_i he hk
-        simp only [Bool.not_eq_true', Bool.not_eq_false] at he hk
-        have := hf (ha (sorted_of_embeddable t (by simpa using he))) (by simpa using he) (by simpa using hk)
-        simp [ho] at this
+    · rename_i he
+      simp only [Bool.not_eq_true', Bool.not_eq_false] at he
+      have := hf (ha (sorted_of_embeddable t he)) he
+      simp [ho] at this
 
 theorem sound_lacksDatas_of {α : Type} {ts : List Ty} {o : Option α} (hw : ∀ t ∈ ts, t.within tb = true)
-    (hf : (∀ t ∈ ts, t.embeddable = true ∧ t.plainKeys = true) → o.isSome = true) :
+    (hf : (∀ t ∈ ts, t.embeddable = true) → o.isSome = true) :
     Sound tb (fun a => o = some a) (need (lacksDatas ts) o) :=
   sound_need (hw := within_lacksDatas hw) fun ho => by
     unfold lacksDatas
@@ -79,24 +75,15 @@ theorem sound_lacksDatas_of {α : Type} {ts : List Ty} {o : Option α} (hw : ∀
       unfold lacksData
       split
       · rfl
-      · split
-        · rfl
-        · rename_i he hk; simp_all
+      · rename_i he; simp_all
     · rename_i hn
-      have := hf fun t ht => by
-        have hb := List.find?_eq_none.1 hn t ht
-        simp only [Bool.and_eq_false_imp, Bool.not_eq_eq_eq_not, Bool.not_true] at hb
-        have he : t.embeddable = true := by
-          cases h : t.embeddable
-          · simp [h] at hb
-          · rfl
-        exact ⟨he, by simpa [he] using hb⟩
+      have := hf fun t ht => by simpa using List.find?_eq_none.1 hn t ht
       simp [ho] at this
 
 theorem sound_lacksDatas {α : Type} {ts : List Ty} {o : Option α} (ha : ∀ t ∈ ts, Avail tb L t)
-    (hf : (∀ t ∈ ts, L.Has t ∧ t.embeddable = true ∧ t.plainKeys = true) → o.isSome = true) :
+    (hf : (∀ t ∈ ts, L.Has t ∧ t.embeddable = true) → o.isSome = true) :
     Sound tb (fun a => o = some a) (need (lacksDatas ts) o) :=
-  sound_lacksDatas_of (fun t ht => (ha t ht).within) fun h => hf fun t ht => ⟨ha t ht (sorted_of_embeddable t (h t ht).1), h t ht⟩
+  sound_lacksDatas_of (fun t ht => (ha t ht).within) fun h => hf fun t ht => ⟨ha t ht (sorted_of_embeddable t (h t ht)), h t ht⟩
 
 end
 
@@ -161,22 +148,68 @@ theorem mem_placeKinds {L : Layout} {v : ServiceV} {shs : List (PendingShape v.e
     · obtain ⟨k, hk, b', rfl⟩ := mem_placeKinds ks (b + w) inp h
       exact ⟨k, by simp [hk], b', rfl⟩
 
+/-- What an input kind's values hold crosses the wire, so check's tableKeys rule leaves a plain key in each of its
+tables. -/
+theorem dataTys_plainKeys {L : Layout} {v : ServiceV} {n : Nat} (hK : ∀ t ∈ v.wireTys, t.plainKeys = true)
+    (inp : SymInput L v (shapes v) n) (hu : ∀ t a b, inp ≠ .unmatched t a b) : ∀ t ∈ inp.dataTys, t.plainKeys = true := by
+  have hline : ∀ what t, (what, t) ∈ v.lineTypes → t.plainKeys = true := fun _ _ h => hK _ (ServiceV.wire_of_line h)
+  have hcaller := hline "caller" v.caller (by simp [ServiceV.lineTypes])
+  intro t ht
+  cases inp with
+  | command i _ _ =>
+    simp [SymInput.dataTys, SymInput.slots] at ht
+    rcases ht with rfl | rfl
+    · exact hcaller
+    · exact hline ((v.commands.get i).name ++ " input") _
+        (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩)))
+  | query i _ _ =>
+    simp [SymInput.dataTys, SymInput.slots] at ht
+    rcases ht with rfl | rfl
+    · exact hcaller
+    · exact hline ((v.queries.get i).name ++ " input") _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩))
+  | answer k _ _ _ =>
+    simp [SymInput.dataTys, SymInput.slots] at ht
+    subst ht
+    obtain ⟨-, ho, hj⟩ := shapes_wire (List.getElem_mem k.2)
+    cases hr : (shapes v)[k].rejection with
+    | none => simpa [answerTy, hr] using hK _ ho
+    | some j =>
+      simp [answerTy, Ty.result, Ty.plainKeys, Ty.plainKeysss, Ty.plainKeyFields, hK _ ho, hK _ (hj j hr)]
+  | unmatched t a b => exact absurd rfl (hu t a b)
+  | event i _ =>
+    simp [SymInput.dataTys, SymInput.slots] at ht
+    subst ht
+    exact hK _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
+      (List.mem_map_of_mem (List.get_mem _ i)))))
+  | clock _ tm =>
+    cases tm with
+    | none => simp [SymInput.dataTys, SymInput.slots] at ht
+    | some p =>
+      obtain ⟨j, _⟩ := p
+      simp [SymInput.dataTys, SymInput.slots] at ht
+      subst ht
+      exact hK _ (List.mem_append_right _ (List.mem_map_of_mem (List.get_mem _ j)))
+
 section
 variable (v : ServiceV) {bnd : BoundsV v.records}
 
+/-- What encoding an input kind needs of its types: the layout holds each, and each data type's tables have plain
+keys. -/
 def KindAvail (tb : Nat) {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v) n) : Prop :=
-  ∀ t ∈ inp.tys, Avail tb (Layout.ofService v bnd) t
+  (∀ t ∈ inp.tys, Avail tb (Layout.ofService v bnd) t) ∧ ∀ t ∈ inp.dataTys, t.plainKeys = true
 
 theorem KindAvail.dataTys {v : ServiceV} {bnd : BoundsV v.records} {n : Nat}
     {inp : SymInput (Layout.ofService v bnd) v (shapes v) n} (ha : KindAvail (bnd := bnd) v tb inp) :
     ∀ t ∈ inp.dataTys, Avail tb (Layout.ofService v bnd) t :=
-  fun _ ht => ha _ (SymInput.mem_tys_of_dataTys ht)
+  fun _ ht => ha.1 _ (SymInput.mem_tys_of_dataTys ht)
 
 variable (hS : ∀ t ∈ stepTys v, t.within tb = true) (hU : ∀ t ∈ useTys v (Layout.kindsOf v), t.within tb = true)
-include hS hU
+  (hK : ∀ t ∈ v.wireTys, t.plainKeys = true)
+include hS hU hK
 
 theorem kindAvail {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v) n) (hu : ∀ t a b, inp ≠ .unmatched t a b) :
     KindAvail (bnd := bnd) v tb inp := by
+  refine ⟨?_, dataTys_plainKeys hK inp hu⟩
   have hcaller := avail_stepTy (bnd := bnd) v hS (t := v.caller) (by simp [stepTys])
   cases inp with
   | command i x y =>
@@ -184,13 +217,13 @@ theorem kindAvail {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v
       simp only [useTys, List.mem_append, List.mem_flatMap, List.mem_cons]
       exact .inl (.inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩)))))
     simp only [List.get_eq_getElem] at hi
-    simp [KindAvail, SymInput.tys, SymInput.slots, hcaller, hi]
+    simp [SymInput.tys, SymInput.slots, hcaller, hi]
   | query i x y =>
     have hi := avail_use (bnd := bnd) v hU (t := (v.queries.get i).input) (by
       simp only [useTys, List.mem_append, List.mem_flatMap, List.mem_cons]
       exact .inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩))))
     simp only [List.get_eq_getElem] at hi
-    simp [KindAvail, SymInput.tys, SymInput.slots, hcaller, hi]
+    simp [SymInput.tys, SymInput.slots, hcaller, hi]
   | answer j k x y =>
     have hi := avail_use (bnd := bnd) v hU (t := answerTy (shapes v)[j].output (shapes v)[j].rejection) (by
       simp only [useTys, List.mem_append, List.mem_map]
@@ -208,7 +241,7 @@ theorem kindAvail {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v
       simp only [useTys, List.mem_append, List.mem_map]
       exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩)))
     simp only [List.get_eq_getElem] at hi
-    simp [KindAvail, SymInput.tys, SymInput.slots, hi]
+    simp [SymInput.tys, SymInput.slots, hi]
   | clock x tm =>
     cases tm with
     | none =>
@@ -235,20 +268,20 @@ theorem unrollKinds_avail {n : Nat} {a : Bool} : ∀ k ∈ unrollKinds v (shapes
   intro k hk b
   replace hk := mem_unrollKinds hk
   rcases hk with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hk) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩)
-  · exact kindAvail v hS hU _ fun _ _ _ h => by cases h
-  · exact kindAvail v hS hU _ fun _ _ _ h => by cases h
+  · exact kindAvail v hS hU hK _ fun _ _ _ h => by cases h
+  · exact kindAvail v hS hU hK _ fun _ _ _ h => by cases h
   · split at hk
     · simp only [List.mem_flatMap, List.mem_map, List.mem_finRange, true_and] at hk
       obtain ⟨j, -, x, rfl⟩ := hk
-      exact kindAvail v hS hU _ fun _ _ _ h => by cases h
+      exact kindAvail v hS hU hK _ fun _ _ _ h => by cases h
     · simp at hk
-  · exact kindAvail v hS hU _ fun _ _ _ h => by cases h
-  · exact kindAvail v hS hU _ fun _ _ _ h => by cases h
-  · exact kindAvail v hS hU _ fun _ _ _ h => by cases h
+  · exact kindAvail v hS hU hK _ fun _ _ _ h => by cases h
+  · exact kindAvail v hS hU hK _ fun _ _ _ h => by cases h
+  · exact kindAvail v hS hU hK _ fun _ _ _ h => by cases h
 
 theorem stepInputs_avail {n b : Nat} : ∀ inp ∈ stepInputs v (shapes v) n b, KindAvail (bnd := bnd) v tb inp := by
   intro inp hinp
-  refine kindAvail v hS hU inp fun t x y h => ?_
+  refine kindAvail v hS hU hK inp fun t x y h => ?_
   subst h
   simp [mem_stepInputs] at hinp
 
@@ -279,7 +312,7 @@ theorem inputWf_isSome (inp : SymInput L v shs n)
 theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : Term .int) (ha : ∀ t ∈ inp.dataTys, Avail tb L t) :
     Sound tb (fun _ => True) (inp.validT L fresh) := by
   have nm := fun t (ht : t ∈ inp.dataTys) x => sound_lacksData (o := atomsT L (.names fresh) t x) (ha t ht)
-    fun hh he _ => atomsT_isSome (W := .names fresh) t hh he nofun x
+    fun hh he => atomsT_isSome (W := .names fresh) t hh he nofun x
   cases inp with
   | command i caller input =>
     exact sound_bind (nm v.caller (by simp [SymInput.dataTys, SymInput.slots]) caller) fun _ _ =>
@@ -287,9 +320,10 @@ theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : Term .int) (ha :
   | query | clock | unmatched => trivial
   | answer k j to value | event i value => exact sound_mono (nm _ (by simp [SymInput.dataTys, SymInput.slots]) value) fun _ _ => trivial
 
-theorem wfIn_sound (inp : SymInput L v shs n) (ha : ∀ t ∈ inp.dataTys, Avail tb L t) :
+theorem wfIn_sound (inp : SymInput L v shs n) (ha : ∀ t ∈ inp.dataTys, Avail tb L t)
+    (hk : ∀ t ∈ inp.dataTys, t.plainKeys = true) :
     Sound tb (fun c => inp.wf L = some c) (need (lacksDatas inp.dataTys) (inp.wf L)) :=
-  sound_lacksDatas ha fun h => inputWf_isSome inp h
+  sound_lacksDatas ha fun h => inputWf_isSome inp fun t ht => ⟨(h t ht).1, (h t ht).2, hk t ht⟩
 
 end
 
@@ -313,7 +347,7 @@ theorem unrollKind_gap (S : SymState (Layout.ofService v bnd) v (shapes v)) (sho
     | error r => simp only [h1, h2] at h; cases h; exact sound_error (validT_sound inp S.fresh ha.dataTys) h2
     | ok valid =>
       cases h3 : need (lacksDatas inp.dataTys) (inp.wf (Layout.ofService v bnd)) with
-      | error r => simp only [h1, h2, h3] at h; cases h; exact sound_error (wfIn_sound inp ha.dataTys) h3
+      | error r => simp only [h1, h2, h3] at h; cases h; exact sound_error (wfIn_sound inp ha.dataTys ha.2) h3
       | ok wf => simp only [h1, h2, h3] at h; cases h
 
 theorem unrollOne_gap (S : SymState (Layout.ofService v bnd) v (shapes v)) (shown : List (Term .bool × Term ((Layout.ofService v bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
@@ -324,7 +358,7 @@ theorem unrollOne_gap (S : SymState (Layout.ofService v bnd) v (shapes v)) (show
   split at hr
   · rename_i x hx; cases hr
     obtain ⟨k, hk, b', rfl⟩ := mem_placeKinds _ _ inp hinp
-    exact unrollKind_gap hv senv S shown _ _ (unrollKinds_avail v (stepTys_within hv) (useTys_within hv) k hk b') hx
+    exact unrollKind_gap hv senv S shown _ _ (unrollKinds_avail v (stepTys_within hv) (useTys_within hv) (c.checked v hv).wirePlainKeys k hk b') hx
   · cases hr
 
 theorem unrollOne_avail (S : SymState (Layout.ofService v bnd) v (shapes v)) (shown : List (Term .bool × Term ((Layout.ofService v bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
@@ -334,7 +368,7 @@ theorem unrollOne_avail (S : SymState (Layout.ofService v bnd) v (shapes v)) (sh
   rcases ht with rfl | ⟨inp, hinp, ht⟩
   · exact avail_int
   · obtain ⟨k, hk, b', rfl⟩ := mem_placeKinds _ _ inp hinp
-    exact unrollKinds_avail v (stepTys_within hv) (useTys_within hv) k hk b' t ht
+    exact (unrollKinds_avail v (stepTys_within hv) (useTys_within hv) (c.checked v hv).wirePlainKeys k hk b').1 t ht
 
 theorem unrollSteps_gap : (S : SymState (Layout.ofService v bnd) v (shapes v)) → (shown : List (Term .bool × Term ((Layout.ofService v bnd).sort .id))) → (i b : Nat) → (fs : List (Option (PickKind v))) →
     (∀ p ∈ (unrollSteps (Layout.ofService v bnd) c.P v senv S shown i b fs).gaps, (p.2.isLayout = false ∧ p.2.within c.T.length = true)) ∧
@@ -401,12 +435,12 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) 
     Sound c.T.length (fun _ => True) (stepAsk (Layout.ofService v bnd) c.P v senv coded inp) := by
   have h := serviceGot_ofService (bnd := bnd) hv
   have chk := c.checked v hv
-  have ha := stepInputs_avail (bnd := bnd) v (stepTys_within hv) (useTys_within hv) inp hinp
+  have ha := stepInputs_avail (bnd := bnd) v (stepTys_within hv) (useTys_within hv) chk.wirePlainKeys inp hinp
   unfold stepAsk
   refine sound_bind (sound_self (encodeStep_ofService hv senv _ inp)) fun t ⟨_, ht⟩ => ?_
   have hfin := serviceCode_sound h
   rw [encodeStep_service ht] at hfin
-  refine sound_bind (wfIn_sound inp ha.dataTys) fun iwf _ => ?_
+  refine sound_bind (wfIn_sound inp ha.dataTys ha.2) fun iwf _ => ?_
   refine sound_bind (shapesT_sound h.sorted v.machines h.machines _ _) fun _ _ => ?_
   refine sound_bind (encodeInvariants_sound hfin.2 (avail_of_got h.records) _) fun ⟨rules, ci⟩ _ => ?_
   refine sound_bind (encodeInstChecks_sound v.machines h.machines senv.machines _ _ _)
@@ -414,7 +448,7 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) 
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_sort? (by
     rcases List.mem_append.1 hty with hty | hty
     · exact stateTys_avail v (stepTys_within hv) ty hty
-    · exact ha ty hty)) fun _ _ => trivial) fun vars _ => trivial
+    · exact ha.1 ty hty)) fun _ _ => trivial) fun vars _ => trivial
 
 end
 
