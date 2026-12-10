@@ -45,11 +45,6 @@ pub fn model() -> tazuna.Model {
       // measured at 0.12 s of wall time each at --jobs 4, so about 1500
       // questions fit. explore and search count prove's questions too.
       tazuna.questions(at_most: 1500),
-      // z3 read a 12 MB script in about 0.9 s, so 512 MiB keeps reading all
-      // scripts near 10 s at --jobs 4.
-      tazuna.script_bytes(at_most: 536_870_912),
-      // At the same rate, 16 MiB keeps reading one script near a second.
-      tazuna.largest_script_bytes(at_most: 16_777_216),
       // A state stays in memory: a one-table service's state was measured at
       // 1.6 KB, and a shop state holds several tables of records, so take 4
       // times that; 150,000 states then keep about 1 GB.
@@ -58,11 +53,6 @@ pub fn model() -> tazuna.Model {
       // to 72,000 transitions a second, so its 90 s is about 6.3 million
       // transitions.
       tazuna.transitions(at_most: 6_300_000),
-      // No question is left unknown. Every undecided line is an
-      // Explore.inconclusive of a service that keeps an instant to a later
-      // step (keptTimes), which no value in the model closes; the bench
-      // measured 270, and any new undecided line goes over.
-      tazuna.undecided(at_most: 270),
     ],
     scopes: [
       catalog_service.scope(),

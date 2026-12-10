@@ -7,12 +7,11 @@ import Std.Sync.Semaphore
 
 namespace Tazuna.Smt
 
+/-- How many scripts the run's questions sent the solver, an answer the cache keeps counted as sent. -/
 structure Tally where
   scripts : Nat := 0
-  bytes : Nat := 0
-  largest : Nat := 0
 
-def Tally.add (a b : Tally) : Tally := ⟨a.scripts + b.scripts, a.bytes + b.bytes, max a.largest b.largest⟩
+def Tally.add (a b : Tally) : Tally := ⟨a.scripts + b.scripts⟩
 
 /-- A z3 executable that passed the hash check: only an official Z3 `z3Version` build of `z3Builds`, whose answers
 every platform checks, runs. `Z3.verified` is its only maker, so a `Solver`, which starts no other executable, asks no
@@ -132,7 +131,7 @@ def modelOf (vs : List (Nat × Val)) : Model :=
     selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0 }
 
 def Solver.runKeyed (s : Solver) (q : Keyed) : IO Answer := do
-  s.count ⟨1, q.utf8Bytes, q.utf8Bytes⟩
+  s.count ⟨1⟩
   let answerFile := (Dir.BuildFile.answer s.z3.digest (.of q.key)).place
   if ← answerFile.path.pathExists then
     return (Answer.parse (← IO.FS.readFile answerFile.path) q.shows).named q.names.back
@@ -191,15 +190,13 @@ def directKey (inputs name : List String) : String := Sha256.hex (frame [frame i
 
 def entryText (q : Keyed) (t : Tally) : String :=
   let nums (ns : List Nat) : String := " ".intercalate (ns.map toString)
-  q.key ++ "\n" ++ nums q.names.back.toList ++ "\n" ++ nums q.shows ++ s!"\n{t.scripts} {t.bytes} {t.largest}"
+  q.key ++ "\n" ++ nums q.names.back.toList ++ "\n" ++ nums q.shows ++ s!"\n{t.scripts}"
 
 def entryOf (text : String) : Option (String × Array Nat × List Nat × Tally) :=
   let nums (line : String) : Option (List Nat) := ((line.splitOn " ").filter (· ≠ "")).mapM String.toNat?
   match text.splitOn "\n" with
   | [key, back, shows, tally] => do
-    match tally.splitOn " " with
-    | [n, b, l] => pure (key, (← nums back).toArray, ← nums shows, ⟨← n.toNat?, ← b.toNat?, ← l.toNat?⟩)
-    | _ => none
+    pure (key, (← nums back).toArray, ← nums shows, ⟨← tally.toNat?⟩)
   | _ => none
 
 def Solver.cached (s : Solver) (direct : String) : IO (Option (Answer × Tally)) := do

@@ -3,7 +3,7 @@
 {"kind":"Illegal.minimum","least":0,"number":"within","value":-1,"where":"tasks, response added"}
 {"kind":"Illegal.minimum","least":1,"number":"resource_limit","value":0,"where":"model model()"}
 {"kind":"Illegal.minimum","least":1,"number":"tries","value":0,"where":"model model()"}
-{"kind":"Illegal.minimum","least":0,"number":"undecided","value":-1,"where":"model model()"}
+{"kind":"Illegal.minimum","least":0,"number":"questions","value":-1,"where":"model model()"}
 {"kind":"Illegal.minimum","least":0,"number":"at_most","value":-1,"where":"model model(): counter, bounds"}
 {"kind":"Illegal.minimum","least":1,"number":"states","value":0,"where":"model model(): counter, explore"}
 {"kind":"Illegal.minimum","least":0,"number":"items_at_most","value":-1,"where":"model model(): counter, explore"}

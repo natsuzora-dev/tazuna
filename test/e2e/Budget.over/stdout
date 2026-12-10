@@ -1,5 +1,4 @@
 {"budget":1,"kind":"Budget.over","measure":"questions","model":"model","spent":8}
-{"budget":0,"kind":"Budget.within","measure":"undecided","model":"model","spent":0}
 {"kind":"Target.notFound","looked":[],"only":"counter/add accepted","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"command":"add","tag":"accepted"}}
 {"kind":"Target.notFound","looked":[],"only":"counter/add invalid positive","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"}}
 {"kind":"Target.notFound","looked":[],"only":"counter/event Added","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"tag":"event","variant":"Added"}}

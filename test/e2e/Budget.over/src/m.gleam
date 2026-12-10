@@ -22,7 +22,6 @@ pub fn model() -> tazuna.Model {
     tries: 100_000,
     budgets: [
       tazuna.questions(at_most: 1),
-      tazuna.undecided(at_most: 0),
     ],
     scopes: [
       tazuna.scope(

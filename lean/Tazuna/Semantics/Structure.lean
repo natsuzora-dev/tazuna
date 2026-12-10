@@ -460,18 +460,15 @@ def SpecV.canon (s : SpecV) : SpecV where
     exact perm_flatMap _ fun x _ => ((List.mergeSort_perm _ _).map _).symm
 
 inductive Measure where
-  | questions | scriptBytes | largestScriptBytes | states | transitions | undecided
+  | questions | states | transitions
 deriving DecidableEq
 
 enum_table Measure
 
 def Measure.dslName : Measure → String
   | .questions => "questions"
-  | .scriptBytes => "script_bytes"
-  | .largestScriptBytes => "largest_script_bytes"
   | .states => "states"
   | .transitions => "transitions"
-  | .undecided => "undecided"
 
 structure BudgetV where
   measure : Measure

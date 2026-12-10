@@ -136,18 +136,15 @@ def targetLines {c : CheckedSpec} (rm : RunModel) (services : List (ServiceRun c
     | f => some (f.result.line (t.aim (targetKey sv.v.name t.target)) (Aimed.aim_target ..) rm.name sv.b
       rm.model.resourceLimit)
 
-def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
-    (undecided : Nat) : CliM Unit := do
+def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent) :
+    CliM Unit := do
   let t ← tally.get
   for measure in Measure.all do
     let some b := m.budgets.find? (·.measure == measure) | continue
     let spent : Option Nat := match measure with
       | .questions => some t.scripts
-      | .scriptBytes => some t.bytes
-      | .largestScriptBytes => some t.largest
       | .states => explored.map (·.states)
       | .transitions => explored.map (·.transitions)
-      | .undecided => some undecided
     let some v := spent | continue
     if (v : Int) ≤ b.atMost then emit (LineOf.budgetWithin name measure v b.atMost)
     else emit (LineOf.budgetOver name measure v b.atMost)
@@ -159,9 +156,8 @@ def startRun (root : String) (opts : Options) (stages : Route) (c : CheckedRoot)
   return some { cm, name, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
 
 def endRun (r : Run) (spent : Option ExploreSpent) (services : List (ServiceRun r.cm.checked)) : CliM Unit := do
-  let lines := targetLines r.rm services
-  printBudgets r.name r.cm.model r.solver.tally spent (lines.countP (·.1 == .target .undecided))
-  for ⟨_, l⟩ in lines do emit l
+  printBudgets r.name r.cm.model r.solver.tally spent
+  for ⟨_, l⟩ in targetLines r.rm services do emit l
 
 /-- Runs the stages up to the command's own, then the budgets and each target's line. -/
 def staged (s : Staged) (opts : Options) (c : CheckedRoot) : CliM Unit := do

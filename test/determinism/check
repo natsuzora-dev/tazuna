@@ -100,12 +100,12 @@ wait "$loader"
 cmp -s "$work/loaded/out.jsonl" "$tests/e2e/Target.undecided.noAnswer/stdout" ||
   { diff "$tests/e2e/Target.undecided.noAnswer/stdout" "$work/loaded/out.jsonl" || true; fail "a question past the resource limit printed other lines on a loaded machine"; }
 same one four "--jobs"
-nonzero one questions scriptBytes largestScriptBytes
+nonzero one questions
 for v in reached notViolated batched; do
   run "$v-one" "budgeted-$v" search m written --jobs 1
   run "$v-four" "budgeted-$v" search m written --jobs 4
   same "$v-one" "$v-four" "--jobs"
-  nonzero "$v-one" questions scriptBytes largestScriptBytes
+  nonzero "$v-one" questions
 done
 nonzero reached-one states transitions
 grep -q '"stepsAtMost":[0-9]*,"tag":"search"' "$work/notViolated-one/out.jsonl" || fail "budgeted-notViolated printed no search looked entry"

@@ -2,7 +2,6 @@
 {"budget":100,"kind":"Budget.within","measure":"questions","model":"model","spent":8}
 {"budget":100,"kind":"Budget.within","measure":"states","model":"model","spent":3}
 {"budget":100,"kind":"Budget.within","measure":"transitions","model":"model","spent":8}
-{"budget":0,"kind":"Budget.within","measure":"undecided","model":"model","spent":0}
 {"by":"explore","kind":"Target.reached","only":"counter/add accepted","service":"counter","steps":1,"target":{"command":"add","tag":"accepted"},"trace":"written/counter/add accepted.jsonl"}
 {"by":"explore","kind":"Target.reached","only":"counter/add invalid positive","service":"counter","steps":1,"target":{"request":"add","rule":"positive","tag":"invalid"},"trace":"written/counter/add invalid positive.jsonl"}
 {"by":"explore","kind":"Target.reached","only":"counter/event Added","service":"counter","steps":1,"target":{"tag":"event","variant":"Added"},"trace":"written/counter/event Added.jsonl"}

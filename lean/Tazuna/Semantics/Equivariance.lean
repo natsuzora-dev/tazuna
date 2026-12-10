@@ -496,7 +496,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     cases haft'; cases hthn'; cases hdl'
     exact ⟨haft, hthn, hdl⟩
   | lateByAtMost | noBound | external | scope | values | ints | strings | dates | outsideIds | budgetQuestions
-  | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided | bounds | bound | tableField | bagField | listField | machineInstances | scenario | stepCommand | stepQuery | stepWait | stepTimer
+  | budgetStates | budgetTransitions | bounds | bound | tableField | bagField | listField | machineInstances | scenario | stepCommand | stepQuery | stepWait | stepTimer
   | stepAnswerCommand | stepAnswerQuery | stepEvent | stepCommandThen => intro _ _ _; trivial
 
 abbrev Ty.relsV (R : ValRen) (ts : List Ty) : Ty.dens ts → Ty.dens ts → Prop := Ty.relsWith Dsl.val (Dsl.relV R) R ts

@@ -445,7 +445,7 @@ pub fn subscribe(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds measures of what a run spends, each at most once: prove, explore and search print one Budget line for each measure they take (`questions`, `script_bytes`, `largest_script_bytes` and `undecided`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. An empty list sets none. `tries` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Undecided.tryLimit`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.
+/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds measures of what a run spends, each at most once: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. An empty list sets none. `tries` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Undecided.tryLimit`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.
 pub fn model(
   resource_limit _resource_limit: Int,
   tries _tries: Int,
@@ -555,16 +555,6 @@ pub fn questions(at_most _at_most: Int) -> Budget {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A budget: at most this many bytes in the scripts `questions` counts, together.
-pub fn script_bytes(at_most _at_most: Int) -> Budget {
-  panic as "tazuna's built-ins run only in the engine"
-}
-
-/// A budget: at most this many bytes in the largest one of the scripts `questions` counts.
-pub fn largest_script_bytes(at_most _at_most: Int) -> Budget {
-  panic as "tazuna's built-ins run only in the engine"
-}
-
 /// A budget: at most this many states `explore` keeps, over every service and depth together. A run over it fails, where a scope's explore `states` only stops explore in that service.
 pub fn states(at_most _at_most: Int) -> Budget {
   panic as "tazuna's built-ins run only in the engine"
@@ -572,11 +562,6 @@ pub fn states(at_most _at_most: Int) -> Budget {
 
 /// A budget: at most this many transitions `explore` runs and checks, over every service together. A transition is one run of a step from a state on an input.
 pub fn transitions(at_most _at_most: Int) -> Budget {
-  panic as "tazuna's built-ins run only in the engine"
-}
-
-/// A budget: at most this many Target.undecided lines in the run: targets the run left with no verdict.
-pub fn undecided(at_most _at_most: Int) -> Budget {
   panic as "tazuna's built-ins run only in the engine"
 }
 
