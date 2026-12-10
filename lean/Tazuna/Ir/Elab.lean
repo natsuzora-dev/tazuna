@@ -1,5 +1,5 @@
 import Tazuna.Ir.Table
-import Tazuna.Ir.ExprWithin
+import Tazuna.Ir.Capture
 import Tazuna.Ir.TyRel
 
 /-! Elaboration of an inferred body into typed terms. Inference (`Infer`) settled every type and Gleam's surface forms,
@@ -258,6 +258,18 @@ theorem ctx_zip {ns : List String} {tys : List Ty} (h : tys.length = ns.length) 
   simp only [ctx]
   exact List.map_snd_zip (by omega)
 
+theorem lookupVar_isSome : (sc : Scope) → {x : String} → {t : Ty} → sc.lookup x = some t → (lookupVar sc x).isSome
+  | [], _, _, h => by cases h
+  | (n, u) :: sc, x, t, h => by
+    unfold lookupVar
+    split
+    · rfl
+    · rename_i hn
+      have hx : (x == n) = false := by
+        simp only [beq_iff_eq] at hn; simp only [beq_eq_false_iff_ne, ne_eq]; exact fun h => hn h.symm
+      simp only [List.lookup, hx] at h
+      simpa using lookupVar_isSome sc h
+
 theorem lookupVar_lookup : (sc : Scope) → {x : String} → {t : Ty} → {v : Var (ctx sc) t} →
     lookupVar sc x = some ⟨t, v⟩ → sc.lookup x = some t
   | [], _, _, _, h => by cases h
@@ -281,9 +293,11 @@ theorem lookupVar_lookup : (sc : Scope) → {x : String} → {t : Ty} → {v : V
 section Fits
 variable {T : List TypeDecl} {σ : List (String × Ty)}
 
-/-- Each variable the scope binds fits the type inference's scope gives the same name. -/
+/-- Each variable the scope binds fits the type inference's scope gives the same name, and the scope binds every
+name inference's does. -/
 def ScopeFits (T : List TypeDecl) (σ : List (String × Ty)) (sc : Scope) (scS : Typed.Sc) : Prop :=
-  ∀ n t tS, sc.lookup n = some t → scS.lookup n = some tS → Fits T σ t tS
+  (∀ n t tS, sc.lookup n = some t → scS.lookup n = some tS → Fits T σ t tS) ∧
+    ∀ n tS, scS.lookup n = some tS → ∃ t, sc.lookup n = some t
 
 /-- The scopes bind the same names in the same order, each type fitting inference's. -/
 def ScFits (T : List TypeDecl) (σ : List (String × Ty)) : Scope → Typed.Sc → Prop
@@ -299,22 +313,30 @@ theorem ScFits.append : {a : Scope} → {aS : Typed.Sc} → {b : Scope} → {bS 
 theorem ScFits.fits : {Δ : Scope} → {ΔS : Typed.Sc} → {sc : Scope} → {scS : Typed.Sc} → ScFits T σ Δ ΔS →
     ScopeFits T σ sc scS → ScopeFits T σ (Δ ++ sc) (ΔS ++ scS)
   | [], [], _, _, _, h => h
-  | (n, t) :: Δ, (m, s) :: ΔS, sc, scS, hd, h => fun x u uS hx hxS => by
+  | (n, t) :: Δ, (m, s) :: ΔS, sc, scS, hd, h => by
     obtain ⟨hnm, hf, hΔ⟩ := hd
     subst hnm
-    by_cases hn : x = n
-    · subst hn
-      simp only [List.cons_append, List.lookup, beq_self_eq_true, Option.some.injEq] at hx hxS
-      subst hx; subst hxS; exact hf
-    · have hn' : (x == n) = false := by simpa using hn
-      simp only [List.cons_append, List.lookup, hn'] at hx hxS
-      exact ScFits.fits hΔ h x u uS hx hxS
+    have ih := ScFits.fits hΔ h
+    refine ⟨fun x u uS hx hxS => ?_, fun x uS hxS => ?_⟩
+    · by_cases hn : x = n
+      · subst hn
+        simp only [List.cons_append, List.lookup, beq_self_eq_true, Option.some.injEq] at hx hxS
+        subst hx; subst hxS; exact hf
+      · have hn' : (x == n) = false := by simpa using hn
+        simp only [List.cons_append, List.lookup, hn'] at hx hxS
+        exact ih.1 x u uS hx hxS
+    · by_cases hn : x = n
+      · subst hn; exact ⟨t, by simp⟩
+      · have hn' : (x == n) = false := by simpa using hn
+        simp only [List.cons_append, List.lookup, hn'] at hxS ⊢
+        exact ih.2 x uS hxS
 
-theorem ScopeFits.nil {scS : Typed.Sc} : ScopeFits T σ [] scS := fun _ _ _ h => by cases h
+theorem ScopeFits.nil : ScopeFits T σ [] [] := ⟨(fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩
 
-/-- A scope whose every binding is the one a fitting scope gives its name fits too. -/
-theorem ScopeFits.sub {sc sc' : Scope} {scS : Typed.Sc} (hsub : ∀ n t, sc'.lookup n = some t → sc.lookup n = some t)
-    (h : ScopeFits T σ sc scS) : ScopeFits T σ sc' scS := fun n t tS ht htS => h n t tS (hsub n t ht) htS
+/-- A scope that gives each name the binding a fitting scope gives it fits too. -/
+theorem ScopeFits.sub {sc sc' : Scope} {scS : Typed.Sc} (hsub : ∀ n, sc'.lookup n = sc.lookup n)
+    (h : ScopeFits T σ sc scS) : ScopeFits T σ sc' scS :=
+  ⟨fun n t tS ht htS => h.1 n t tS (hsub n ▸ ht) htS, fun n tS htS => (hsub n).symm ▸ h.2 n tS htS⟩
 
 /-- Whether the scopes give each name the same type. -/
 def sameBinds (a b : Scope) : Bool :=
@@ -346,7 +368,7 @@ theorem sameBinds_lookup {a b : Scope} (h : sameBinds a b = true) (n : String) :
 
 theorem ScopeFits.same {Δ Δ' sc : Scope} {scS : Typed.Sc} (h : sameBinds Δ' Δ = true)
     (hf : ScopeFits T σ (Δ ++ sc) scS) : ScopeFits T σ (Δ' ++ sc) scS :=
-  ScopeFits.sub (fun n t ht => by rw [List.lookup_append] at ht ⊢; rwa [sameBinds_lookup h n] at ht) hf
+  ScopeFits.sub (fun n => by rw [List.lookup_append, List.lookup_append, sameBinds_lookup h n]) hf
 
 theorem PatsTy.length : {tsS : List SurfaceTy} → {ps : List Typed.Pat} → {Δ : Typed.Sc} → Typed.PatsTy T tsS ps Δ →
     ps.length = tsS.length
@@ -433,24 +455,6 @@ theorem scFits_zip : {ps : List (String × SurfaceTy)} → {tys : List Ty} → (
   | (n, s) :: ps, tys, h => by
     obtain ⟨u, us, hu, hus, rfl⟩ := List.mapM_except_cons.1 h
     exact ⟨rfl, Fits.of_toTy hu, scFits_zip hus⟩
-
-theorem lookup_of_findIdx {β : Type} {n : String} : (l : List (String × β)) → {i : Nat} →
-    l.findIdx? (·.1 == n) = some i → ∀ {x : String × β}, l[i]? = some x → l.lookup n = some x.2
-  | [], _, h, _, _ => by simp at h
-  | (m, b) :: l, i, h, x, hx => by
-    by_cases hm : m = n
-    · subst hm
-      simp only [List.findIdx?_cons, beq_self_eq_true, ite_true, Option.some.injEq] at h
-      subst h
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hx
-      subst hx
-      simp [List.lookup]
-    · have hmn : (m == n) = false := by simpa using hm
-      have hnm : (n == m) = false := by simp only [beq_eq_false_iff_ne, ne_eq]; exact fun h => hm h.symm
-      simp only [List.findIdx?_cons, hmn] at h
-      obtain ⟨j, hj, rfl⟩ := Option.map_eq_some_iff.1 (by simpa using h)
-      simp only [List.lookup, hnm]
-      exact lookup_of_findIdx l hj (by simpa using hx)
 
 /-- A record update's type is its one-variant declaration's. -/
 theorem record_index {type variant : String} {targs fs : List SurfaceTy} {t : SurfaceTy}
@@ -607,35 +611,6 @@ def irrefutable {t : Ty} {Δ : List Ty} (pos : At) (p : Pat t Δ) : E (PLift (Ex
   | some h => pure h
   | none => fail pos "let pattern can fail to match"
 
-mutual
-def usesE {G Γ : List Ty} {t : Ty} (d : Nat) : ExprAt At G Γ t → List Nat
-  | .var v => if d ≤ v.idx then [v.idx - d] else []
-  | .int _ | .str _ | .bool _ | .global _ | .prim .. => []
-  | .ctor _ es | .tuple es => usesEs d es
-  | .field _ _ _ e | .index e _ | .not e | .neg e => usesE d e
-  | .update e p => usesE d e ++ usesP d p
-  | .call f args => usesE d f ++ usesEs d args
-  | @ExprAt.lam _ _ _ ps _ body => usesE (d + ps.length) body
-  | .let_ e body => usesE d e ++ usesE (d + 1) body
-  | .case e cs _ => usesE d e ++ usesC d cs
-  | .list items => usesI d items
-  | .bin _ l r => usesE d l ++ usesE d r
-  | .close _ env _ _ _ _ | .closeEffect _ env _ _ _ _ _ => usesEs d env
-def usesEs {G Γ : List Ty} {ts : List Ty} (d : Nat) : ExprsAt At G Γ ts → List Nat
-  | .nil => []
-  | .cons e es => usesE d e ++ usesEs d es
-def usesI {G Γ : List Ty} {t : Ty} (d : Nat) : ItemsAt At G Γ t → List Nat
-  | .nil => []
-  | .cons e es => usesE d e ++ usesI d es
-def usesP {G Γ : List Ty} {ts : List Ty} (d : Nat) : PatchAt At G Γ ts → List Nat
-  | .nil => []
-  | .keep rest => usesP d rest
-  | .set e rest => usesE d e ++ usesP d rest
-def usesC {G Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (d : Nat) : ClausesAt At G Γ t r sh ne → List Nat
-  | .nil => []
-  | @ClausesAt.cons _ _ _ _ _ _ _ Δ _ body rest => usesE (d + Δ.length) body ++ usesC d rest
-  | @ClausesAt.guarded _ _ _ _ _ _ _ Δ _ g body rest => usesE (d + Δ.length) g ++ usesE (d + Δ.length) body ++ usesC d rest
-end
 
 /-- The captured variables, each read at its place in the scope. -/
 def varsAt {G Γ : List Ty} : (bs : List ((String × Ty) × Nat)) → (∀ b ∈ bs, Γ[b.2]? = some b.1.2) →
@@ -814,19 +789,28 @@ def elabRef (sc : Scope) (pos : At) (targs : List SurfaceTy) : (r : Resolved G) 
           fun _ t ht => by simpa using h2 ⟨t, ht⟩ (List.mem_attach _ _)⟩) h
     else fail pos s!"{p.global} takes {p.sig.tvars.length} type arguments, given {args.length}"
 
-/-- The captured variables, each the first binding of its name: inference read each variable by its first binding, so
-the scope of only these fits wherever the whole scope does. -/
+/-- The variables a kept function's body reads, each with its place in the scope. -/
 def captured (sc : Scope) (used : List Nat) : List ((String × Ty) × Nat) :=
-  sc.zipIdx.filter fun (b, i) => used.contains i && sc.findIdx? (·.1 == b.1) == some i
+  sc.zipIdx.filter fun (_, i) => used.contains i
 
-theorem captured_lookup {sc : Scope} {used : List Nat} {n : String} {t : Ty}
-    (h : ((captured sc used).map (·.1)).lookup n = some t) : sc.lookup n = some t := by
-  obtain ⟨⟨b, i⟩, hb, he⟩ := List.mem_map.1 (mem_of_lookup h)
-  simp only at he
-  subst he
-  obtain ⟨hz, hp⟩ := List.mem_filter.1 hb
-  simp only [Bool.and_eq_true, beq_iff_eq] at hp
-  exact lookup_of_findIdx sc hp.2 (List.mem_zipIdx_iff_getElem?.1 hz)
+/-- A variable the body reads stands in the captured scope at the place `findIdx` gives it. -/
+theorem captured_at {sc : Scope} {used : List Nat} {i : Nat} {t : Ty} (hu : i ∈ used) (hi : (ctx sc)[i]? = some t) :
+    (ctx ((captured sc used).map (·.1)))[(captured sc used).findIdx (·.2 == i)]? = some t := by
+  obtain ⟨b, hb, rfl⟩ : ∃ b, sc[i]? = some b ∧ b.2 = t := by
+    simp only [ctx, List.getElem?_map] at hi
+    cases h : sc[i]? with
+    | none => rw [h] at hi; cases hi
+    | some b => rw [h] at hi; exact ⟨b, rfl, Option.some.inj hi⟩
+  have hmem : (b, i) ∈ captured sc used :=
+    List.mem_filter.2 ⟨List.mem_zipIdx_iff_getElem?.2 hb, by simpa using hu⟩
+  have hlt : (captured sc used).findIdx (·.2 == i) < (captured sc used).length :=
+    List.findIdx_lt_length_of_exists ⟨_, hmem, by simp⟩
+  have hp := List.findIdx_getElem (w := hlt)
+  have hz := (List.mem_filter.1 (List.getElem_mem hlt)).1
+  have he := List.mem_zipIdx_iff_getElem?.1 hz
+  simp only [beq_iff_eq] at hp
+  rw [hp, hb] at he
+  simp [ctx, List.getElem?_map, List.getElem?_eq_getElem hlt, ← Option.some.inj he]
 
 mutual
 def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
@@ -838,10 +822,13 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
     | .str text, _ => do
       let s ← strLit pos text
       pure ⟨.str, .str s, ⟨okD_str, trivial⟩, fun _ _ _ h => (show _ = _ from h) ▸ fits_str⟩
-    | .var n, _ =>
+    | .var n, he =>
       match hl : lookupVar sc n with
-      | some ⟨t, v⟩ => pure ⟨t, .var v, ⟨hsc t v.mem, trivial⟩, fun _ s hf h => hf n t s (lookupVar_lookup sc hl) h⟩
-      | none => fail pos s!"unbound variable {n}"
+      | some ⟨t, v⟩ => pure ⟨t, .var v, ⟨hsc t v.mem, trivial⟩, fun _ s hf h => hf.1 n t s (lookupVar_lookup sc hl) h⟩
+      | none => absurd hl (by
+        obtain ⟨scS, s, hf, hs⟩ := he
+        obtain ⟨t, ht⟩ := hf.2 n s hs
+        exact Option.isSome_iff_ne_none.1 (lookupVar_isSome sc ht))
     | .global r targs, _ => do
       let ⟨t, e, ok, post⟩ ← elabRef cx sc pos targs r
       pure ⟨t, e, ok, fun _ s _ h => post s h⟩
@@ -1120,8 +1107,8 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
 termination_by e _ => (sizeOf e, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-/-- A kept function: `close` builds the closure from the data the function captures, its body elaborated in a scope
-of only that data. -/
+/-- A kept function: `close` builds the closure from the data the function captures, its body the elaborated
+expression with each variable it reads renamed into a scope of only that data. -/
 def elabKept {r : Ty} (sc : Scope) (hsc : ScopeWithin T g sc) (u : Ty) (hu : Ty.OkD T g u) (src : RExpr G)
     (hsrc : Inf cx sc src)
     (close : {Γ' : List Ty} → At → (env : ExprsAt At G (ctx sc) Γ') → env.All (Ty.OkD T g) →
@@ -1130,7 +1117,8 @@ def elabKept {r : Ty} (sc : Scope) (hsc : ScopeWithin T g sc) (u : Ty) (hu : Ty.
     E {e : ExprAt At G (ctx sc) r // e.All (Ty.OkD T g)} := do
   let pos := src.pos
   let ⟨u0, x, hx, _⟩ ← elabExpr sc hsc src hsrc
-  let used := usesE 0 (← coerce cx pos u u0 hu x hx).1
+  let ⟨x, hx⟩ ← coerce cx pos u u0 hu x hx
+  let used := usesE 0 x
   let bs := captured sc used
   let sc' : Scope := bs.map (·.1)
   have hbs' : ∀ b ∈ bs, b.1.2 ∈ ctx sc := fun b hb => by
@@ -1140,11 +1128,9 @@ def elabKept {r : Ty} (sc : Scope) (hsc : ScopeWithin T g sc) (u : Ty) (hu : Ty.
     obtain ⟨b, hb, rfl⟩ := List.mem_map.1 (by simpa [ctx, sc', List.map_map] using ht :
       t ∈ bs.map (·.1.2))
     exact hsc _ (hbs' b hb)
-  have hsrc' : Inf cx sc' src := by
-    obtain ⟨scS, s, hf, h⟩ := hsrc
-    exact ⟨scS, s, ScopeFits.sub (fun _ _ h => captured_lookup h) hf, h⟩
-  let ⟨u1, x1, hx1, _⟩ ← elabExpr sc' hsc' src hsrc'
-  let ⟨body, hbody⟩ ← coerce cx pos u u1 hu x1 hx1
+  let ρ : Ren (ctx sc) (ctx sc') used := fun i _ hi ht => ⟨bs.findIdx (·.2 == i), captured_at hi ht⟩
+  let body := x.restrict ρ [] rfl fun _ h => h
+  have hbody : body.All (Ty.OkD T g) := ExprAt.all_restrict ρ rfl x _ hx
   have hbs : ∀ b ∈ bs, (ctx sc)[b.2]? = some b.1.2
     | (x, i), hb => by
       have := List.mem_zipIdx_iff_getElem?.1 (List.mem_filter.1 hb).1

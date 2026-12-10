@@ -612,7 +612,7 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
             rw [List.map_map]; exact hmap
           have hf := scFits_written hmap' hw
           have hf2 : ScopeFits T cx.σ pl sc := by
-            have := hf.fits (ScopeFits.nil (scS := []))
+            have := hf.fits (ScopeFits.nil (T := T) (σ := cx.σ))
             rw [List.append_nil, List.append_nil, List.map_map] at this
             exact this
           exact ⟨sc, t, hf2, transport b sc t hok h⟩
