@@ -2,12 +2,13 @@ import gleam/bit_array
 import gleam/int
 import gleam/io
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import simplifile
 import tazuna/internal/convert
 import tazuna/internal/dir
 import tazuna/internal/engine
+import tazuna/internal/ir
 import tazuna/internal/kind
 import tazuna/internal/launcher_line
 import tazuna/internal/protocol
@@ -64,13 +65,8 @@ fn convert_and_run(args: List(String), root: String, version: String) -> Int {
   {
     Error(reason) ->
       print(
-        launcher_line.internal_convert(
-          None,
-          None,
-          None,
-          "the converter crashed: " <> reason,
-        ),
-        kind.Internal(kind.Convert),
+        launcher_line.internal(kind.Error, "the converter crashed: " <> reason),
+        kind.Internal(kind.Error),
       )
     Ok(Error(convert.NoRootSpec(message))) -> usage(kind.Arguments, message)
     Ok(Error(convert.Findings(findings))) -> {
@@ -133,7 +129,7 @@ type Ended {
 
 /// The engine's exit status where it printed only whole lines, at least one,
 /// and exited with a code some kind gives. Otherwise it crashed or was killed, such as
-/// by an abort (134) or a segmentation fault (139), and one `Internal.engine`
+/// by an abort (134) or a segmentation fault (139), and one `Internal.error`
 /// line says so, so a run still prints only lines and exits by the worst.
 fn engine_exit(ended: Ended) -> Int {
   let Ended(status, lines, unfinished) = ended
@@ -170,7 +166,7 @@ fn usage(k: kind.Usage, message: String) -> Int {
 }
 
 fn engine_bug(message: String) -> Int {
-  print(launcher_line.internal_engine(message), kind.Internal(kind.Engine))
+  print(launcher_line.internal(kind.Error, message), kind.Internal(kind.Error))
 }
 
 pub fn finding_line(f: Finding) -> String {
@@ -180,7 +176,26 @@ pub fn finding_line(f: Finding) -> String {
     spec_source.Refused(r) ->
       launcher_line.restricted(r, f.file, at_line, at_col, f.message)
     spec_source.ConverterBug ->
-      launcher_line.internal_convert(Some(f.file), at_line, at_col, f.message)
+      launcher_line.internal(
+        kind.Error,
+        placed_message(f.file, f.at, f.message),
+      )
+  }
+}
+
+/// A message that starts with the spec place it is about, as the engine
+/// writes one.
+fn placed_message(file: String, at: Option(ir.At), message: String) -> String {
+  case at {
+    Some(at) ->
+      file
+      <> ":"
+      <> int.to_string(at.line)
+      <> ":"
+      <> int.to_string(at.col)
+      <> ": "
+      <> message
+    None -> file <> ":" <> message
   }
 }
 

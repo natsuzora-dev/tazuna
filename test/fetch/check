@@ -9,7 +9,7 @@
 # the release gone, the cache is enough, and a cached z3 or engine changed after the fetch is refused. A TAZUNA_ENGINE
 # that is no engine, or the engine of another version than the launcher's, is refused, and a launcher that cannot read its
 # own version says so. An engine that aborts in the middle of a line ends in one
-# Internal.engine line instead (not on Windows, which runs no shell script as a program). On Windows the user cache is
+# Internal.error line instead (not on Windows, which runs no shell script as a program). On Windows the user cache is
 # LOCALAPPDATA, and erl runs from its own directory, since a copy of erl.exe elsewhere finds no runtime.
 # Usage: test/fetch/check <engine>
 set -eu
@@ -157,8 +157,8 @@ END
   prove "$work/user" TAZUNA_ENGINE="$work/aborts"
   # One line per run of the case's args.
   if [ "$(cat "$work/exit")" != 4 ] || [ "$(grep -c . "$work/out")" != "$(grep -c . "$root/test/e2e/Target.holds/args")" ] ||
-    grep -qv '^{"kind":"Internal.engine","message":"the engine stopped in the middle of a line, with exit status 134; .*"}$' "$work/out"; then
-    echo "fetch: an engine that aborted did not end in one Internal.engine line:"
+    grep -qv '^{"kind":"Internal.error","message":"the engine stopped in the middle of a line, with exit status 134; .*"}$' "$work/out"; then
+    echo "fetch: an engine that aborted did not end in one Internal.error line:"
     cat "$work/out" "$work/err"
     exit 1
   fi

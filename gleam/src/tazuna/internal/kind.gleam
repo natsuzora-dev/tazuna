@@ -13,8 +13,7 @@ pub type Kind {
 }
 
 pub type Internal {
-  Convert
-  Engine
+  Error
 }
 
 pub type Usage {
@@ -50,8 +49,7 @@ pub type Restricted {
 
 /// Every kind the launcher prints.
 pub const all = [
-  Internal(Convert),
-  Internal(Engine),
+  Internal(Error),
   Usage(Arguments),
   Usage(System),
   Build(Failed),
@@ -102,8 +100,7 @@ pub const restricted = [
 /// The name a line of the kind carries as its `kind`.
 pub fn name(kind: Kind) -> String {
   case kind {
-    Internal(Convert) -> "Internal.convert"
-    Internal(Engine) -> "Internal.engine"
+    Internal(Error) -> "Internal.error"
     Usage(Arguments) -> "Usage.arguments"
     Usage(System) -> "Usage.system"
     Build(Failed) -> "Build.failed"
@@ -145,8 +142,7 @@ pub fn exit_code(kinds: List(Kind)) -> Int {
 /// A line's rank among outcomes, and its exit code.
 fn outcome(kind: Kind) -> #(Int, Int) {
   case kind {
-    Internal(Convert) -> #(4, 4)
-    Internal(Engine) -> #(4, 4)
+    Internal(Error) -> #(4, 4)
     Usage(Arguments) -> #(3, 3)
     Usage(System) -> #(3, 3)
     Build(Failed) -> #(2, 1)

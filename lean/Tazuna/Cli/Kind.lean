@@ -33,12 +33,6 @@ inductive Tazuna.TargetKind : Type
   | notFound
 deriving DecidableEq
 
-inductive Tazuna.InternalKind : Type
-  | invalidIr
-  | convert
-  | engine
-deriving DecidableEq
-
 inductive Tazuna.UsageKind : Type
   | arguments
   | system
@@ -47,7 +41,8 @@ deriving DecidableEq
 /-- A kind of output line. What each kind means, what to do on it, its exit code, its standing, what backs it and
 its fields are its row of `Kind.info`. -/
 inductive Tazuna.Kind : Type
-  | internal (k : Tazuna.InternalKind)
+  /-- tazuna has a bug, or the engine reached a state its proofs or run-time checks rule out. -/
+  | internalError
   | usage (k : Tazuna.UsageKind)
   | buildFailed
   /-- Gleam outside the spec subset, which the launcher reports before Lean sees the spec, or elaboration where meaning
@@ -68,8 +63,6 @@ inductive Tazuna.Kind : Type
 deriving DecidableEq
 
 namespace Tazuna
-
-enum_table InternalKind
 
 enum_table UsageKind
 
@@ -114,7 +107,7 @@ enum_table TargetKind
 namespace Kind
 
 def name : Kind → String
-  | internal k => "Internal." ++ k.name
+  | internalError => "Internal.error"
   | usage k => "Usage." ++ k.name
   | buildFailed => "Build.failed"
   | restricted k => "Restricted." ++ k.name
@@ -130,13 +123,12 @@ def name : Kind → String
   | budgetOver => "Budget.over"
 
 def all : List Kind :=
-  InternalKind.all.map internal ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ TestKind.all.map test ++
+  [internalError] ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ TestKind.all.map test ++
     VerifyKind.all.map verify ++ TargetKind.all.map target ++
     [exploreCoverage, explainKind, engineVersion, budgetWithin, budgetOver]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with
-  | internal k => simp [all, InternalKind.mem_all]
   | usage k => simp [all, UsageKind.mem_all]
   | restricted k => simp [all, Restricted.mem_all]
   | illegal k => simp [all, Ir.Illegal.mem_all]

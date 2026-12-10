@@ -309,7 +309,7 @@ theorem nameSites_siteList {G : List Ty} {t : Ty} (owner : String) (body : ExprA
   rfl
 
 /-- A global's sites' digests and labels, one for each of its closures' sites, and its own content, each reduced with
-`fuel`, or `Internal.engine`'s limit where the reductions nest deeper. -/
+`fuel`, or `Internal.error`'s limit where the reductions nest deeper. -/
 def reduced {R : Type} (fuel : Nat) (owner : String) (older : R → Content.ContentTerm Empty) (raw : Content.ContentTerm R) :
     Except LoadError ({infos : List (SiteName × Content.Info) // ∀ s ∈ raw.closeSites, (infos.lookup s).isSome} ×
       Content.ContentTerm Empty) := do

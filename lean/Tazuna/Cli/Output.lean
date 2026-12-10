@@ -23,7 +23,7 @@ def CliM.exit (c : CliM Unit) : IO Unit := do
   (← IO.getStdout).flush
   IO.Process.exit (← worst.get).code.toUInt8
 
-def internal (message : String) : CliM Unit := emit (LineOf.internalEngine message)
+def internal (message : String) : CliM Unit := emit (LineOf.internalError message)
 
 def stop {α : Type} (message : String) : CliM (Option α) := do
   internal message

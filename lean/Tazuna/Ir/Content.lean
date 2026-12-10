@@ -167,7 +167,7 @@ def depth : Nat := 10000
 computes, not how helpers split it; none where they nest deeper than `fuel`. A spec has no recursion, so
 every term reduces, but higher-order helpers can make the reductions nest without bound in the spec's size. A term
 reduced only part of the way would give the site another digest, which orders sites and tells apart answer kinds, and
-another payload label, so the loader refuses with `Internal.engine` instead. -/
+another payload label, so the loader refuses with `Internal.error` instead. -/
 def reduce (fuel : Nat) : ContentTerm Empty → Option (ContentTerm Empty)
   | .node .call (f :: args) => do
     let args ← args.attach.mapM fun ⟨a, ha⟩ =>

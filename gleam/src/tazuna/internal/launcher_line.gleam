@@ -8,24 +8,9 @@ import gleam/option.{type Option, Some}
 import tazuna/internal/json
 import tazuna/internal/kind
 
-/// A line of `Internal.convert`, with the fields its slots give it.
-pub fn internal_convert(
-  file: Option(String),
-  line: Option(Int),
-  col: Option(Int),
-  message: String,
-) -> String {
-  encode(kind.Internal(kind.Convert), [
-    option.map(file, fn(v) { #("file", json.Str(v)) }),
-    option.map(line, fn(v) { #("line", json.Int(v)) }),
-    option.map(col, fn(v) { #("col", json.Int(v)) }),
-    Some(#("message", json.Str(message))),
-  ])
-}
-
-/// A line of `Internal.engine`, with the fields its slots give it.
-pub fn internal_engine(message: String) -> String {
-  encode(kind.Internal(kind.Engine), [Some(#("message", json.Str(message)))])
+/// A line of a `Internal` kind, with the fields its slots give it.
+pub fn internal(k: kind.Internal, message: String) -> String {
+  encode(kind.Internal(k), [Some(#("message", json.Str(message)))])
 }
 
 /// A line of a `Usage` kind, with the fields its slots give it.

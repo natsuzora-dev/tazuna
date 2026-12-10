@@ -69,7 +69,8 @@ def Solver.drain (s : Solver) : IO Unit := do
   while (← s.running.get) > 0 do
     IO.sleep 5
 
-def overranMessage : String := "a solver question ran past the ten-minute safety net"
+def overranMessage : String :=
+  "a solver question ran past the ten-minute safety net on this machine; lower the model's resource_limit"
 
 /-- z3 runs from beside the engine, where the launcher puts the build it fetched, and from nowhere else, so no PATH
 decides which z3 answers and no message names a directory of the machine. The path is made absolute once, so the file

@@ -37,8 +37,17 @@ def usage : (k : UsageKind) → String → LineOf (.usage k)
   | .arguments, m => line% (.usage .arguments) { message := m }
   | .system, m => line% (.usage .system) { message := m }
 
-/-- The line that says the engine has a bug, as its message says. -/
-def internalEngine (message : String) : LineOf (.internal .engine) := line% (.internal .engine) { message := message }
+/-- The line that says tazuna has a bug, as its message says. -/
+def internalError (message : String) : LineOf .internalError := line% .internalError { message := message }
+
+/-- A message that starts with the spec place it is about, where it has one. -/
+def placedMessage (file : Option String) (pos : Option Ir.Surface.At) (message : String) : String :=
+  let at_ := match pos with
+    | some p => s!"{p.line}:{p.col}: "
+    | none => ""
+  match file with
+  | some f => s!"{f}:{at_}{message}"
+  | none => at_ ++ message
 
 /-- The `Engine.version` line of the version `v`, which the engine prints run with no arguments and the launcher
 compares with its own version. -/
@@ -59,11 +68,6 @@ def restricted (k : Restricted) (h : k.byEngine = true) (file : Option String) (
   cast (congrArg (Universe.SlotsEl _ _ []) (restricted_slots h).symm)
     (obj% (.obj engineRestrictedSlots) { file := file, line := pos.map fun p => (p.line : Int),
       col := pos.map fun p => (p.col : Int), message := message })
-
-def invalidIr (file : Option String) (pos : Option Ir.Surface.At) (message : String) :
-    LineOf (.internal .invalidIr) :=
-  line% (.internal .invalidIr) { file := file, line := pos.map fun p => (p.line : Int),
-    col := pos.map fun p => (p.col : Int), message := message }
 
 open Cli
 

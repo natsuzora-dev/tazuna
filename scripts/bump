@@ -16,10 +16,10 @@ in_place() { f=$1; shift; sed "$@" "$f" >"$f.bump" && mv "$f.bump" "$f"; }
 in_place gleam/gleam.toml -e "s/^version = \"$o\"$/version = \"$new\"/"
 scripts/toolchain generate --write
 in_place test/e2e/Engine.version/stdout -e "s/\"version\":\"$o\"/\"version\":\"$new\"/"
-for f in $(git ls-files 'test/e2e/Internal.invalidIr/*.json'); do
+for f in $(git ls-files 'test/e2e/Internal.error/*.json'); do
   in_place "$f" -e "s/\"tazuna\": *\"$o\"/\"tazuna\": \"$new\"/"
 done
-in_place test/e2e/Internal.invalidIr/stdout -e "s/this engine is tazuna $o's/this engine is tazuna $new's/"
+in_place test/e2e/Internal.error/stdout -e "s/this engine is tazuna $o's/this engine is tazuna $new's/"
 for f in $(git ls-files '*.md' ':!gleam/CHANGELOG.md'); do
   in_place "$f" -e "s|/v$o/|/v$new/|g"
 done

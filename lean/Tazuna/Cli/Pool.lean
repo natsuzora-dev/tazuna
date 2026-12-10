@@ -59,14 +59,14 @@ def Batch.each {α β γ ε : Type} (g : β → γ) (k : α → γ)
       pure ⟨y :: ys, by simp [hy, hys]⟩) <$> f i x <*> Batch.each g k f xs (i + 1)
 
 /-- Runs the batch's jobs on `jobs` workers, and gives what they came to. None where a question ran past the solver's
-safety net: then no job starts after it, and the internal line that says so is printed. -/
+safety net: then no job starts after it, and the `Usage.system` line that says so is printed. -/
 def runAll {α : Type} (solver : Solver) (jobs : { n : Nat // 0 < n }) (b : Batch α) : CliM (Option α) := do
   let t ← b.start ⟨← Std.Semaphore.new jobs.1, solver⟩
   while !(← IO.hasFinished t) && !(← solver.overran.get) do
     IO.sleep 20
   if ← solver.overran.get then
     solver.drain
-    internal overranMessage
+    emit (LineOf.usage .system overranMessage)
     return none
   return some (← IO.ofExcept (← IO.wait t))
 

@@ -28,7 +28,7 @@ pub type Finding {
 pub fn line_kind(k: FindingKind) -> Kind {
   case k {
     Refused(r) -> kind.Restricted(r)
-    ConverterBug -> kind.Internal(kind.Convert)
+    ConverterBug -> kind.Internal(kind.Error)
   }
 }
 

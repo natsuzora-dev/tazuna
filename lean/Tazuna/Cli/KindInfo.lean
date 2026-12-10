@@ -37,43 +37,6 @@ def reportBug : String := "Report a bug in tazuna with the spec that shows it."
 
 def position : List Slot := [opt .line "where the error has a position", opt .col "where the error has a position"]
 
-def InternalKind.info : InternalKind → KindInfo
-  | .invalidIr => {
-      means := "The engine could not load the IR the converter wrote, though the spec breaks no rule: a converter bug."
-      next := reportBug
-      contract := "The IR the launcher handed over does not load, though it breaks no rule of the spec subset: a \
-        converter bug."
-      units := [.specPlace, .run]
-      exit := .internal
-      basis := .notAVerdict
-      slots := [opt .file "where the error is in a module's file"] ++ position ++ [req .message] }
-  | .convert => {
-      means := "The converter could not read a module that `gleam build` accepted: a converter bug."
-      next := reportBug
-      contract := "The converter could not make sense of a module that `gleam build` accepted: a converter bug."
-      units := [.specPlace, .run]
-      exit := .internal
-      basis := .notAVerdict
-      slots := [opt .file "where the error is in a module's file, not a crash"] ++ position ++ [req .message]
-      reporter := .launcher
-      e2e := false }
-  | .engine => {
-      means := "The engine or the launcher crashed, a solver question ran past ten minutes, or the engine reached a \
-        state it rules out, as `message` says."
-      next := reportBug
-      contract := "The engine reached a state its proofs or its run-time checks rule out: the solver printed no \
-        answer (it crashed or ran out of memory) or ran past the safety net of ten minutes per question, a function's \
-        body needs reductions nested deeper than the engine follows to give its sites their digests, or the engine \
-        has a bug. The launcher prints it too, where the engine stopped with no line, in the middle of a \
-        line or with an exit code no kind gives (it crashed or was killed), and where the launcher crashed while \
-        fetching or running it. The message says which."
-      units := [.run]
-      exit := .internal
-      basis := .notAVerdict
-      slots := [req .message]
-      reporter := .both
-      e2e := false }
-
 def UsageKind.info : UsageKind → KindInfo
   | .arguments => {
       means := "The command line does not read as a command, or leaves the command nothing to judge."
@@ -93,7 +56,8 @@ def UsageKind.info : UsageKind → KindInfo
       contract := "The system refused what the command needs: a file or directory to read or write, a program to \
         run (gleam, the engine, z3), or the engine and z3 the launcher fetches on first run from the release of its \
         version (none for the platform, a failed download, or a SHA-256 other than the one the package pins). Or \
-        the engine, `TAZUNA_ENGINE`'s included, is not of the package's version."
+        the engine, `TAZUNA_ENGINE`'s included, is not of the package's version. Or one solver question ran past \
+        ten minutes, which depends on the machine and `--jobs`: lower the model's `resource_limit`."
       units := [.run]
       exit := .usage
       basis := .notAVerdict
@@ -449,7 +413,20 @@ def Basis.reading : Basis → Basis
 namespace Kind
 
 def ownInfo : Kind → KindInfo
-  | internal k => k.info
+  | internalError => {
+      means := "tazuna has a bug: the engine, the converter or the launcher failed, as `message` says."
+      next := reportBug
+      contract := "tazuna has a bug. The converter could not read a module `gleam build` accepted, or wrote IR the \
+        engine could not load though the spec breaks no rule; the engine reached a state its proofs or its \
+        run-time checks rule out, such as a solver that printed no answer, or a function body whose reductions nest \
+        deeper than the engine follows to give its sites their digests; or the engine or the launcher crashed, or \
+        the engine stopped with no line, in the middle of a line or with an exit code no kind gives. `message` says \
+        which, starting with the spec place where there is one."
+      units := [.run]
+      exit := .internal
+      basis := .notAVerdict
+      slots := [req .message]
+      reporter := .both }
   | usage k => k.info
   | buildFailed => {
       means := "`gleam build` rejected the spec's package, and Gleam's errors are on standard error."

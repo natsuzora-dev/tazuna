@@ -55,8 +55,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 <!-- gen-dsl: next per kind -->
 | Kind | About | Next |
 | --- | --- | --- |
-| `Internal.invalidIr`, `Internal.convert` | `specPlace`, `run` | Report a bug in tazuna with the spec that shows it. |
-| `Internal.engine` | `run` | Report a bug in tazuna with the spec that shows it. |
+| `Internal.error` | `run` | Report a bug in tazuna with the spec that shows it. |
 | `Usage.arguments` | `run` | Fix the command line as `message` says. |
 | `Usage.system` | `run` | Fix what `message` names, such as a missing directory or a failed download, and run the command again. |
 | `Build.failed` | `run` | Fix the errors Gleam printed, then run `check` again. |
