@@ -121,7 +121,7 @@ def UnTy (op : Surface.Op1) (t : SurfaceTy) : Prop :=
 /-- The type a reference has at its type arguments: a built-in's, or the signature `sigAt` gives the global with its
 type variables replaced. -/
 def refO {k : Nat} (sigAt : Fin k → Option Elab.Sig) : Elab.Ref k → List SurfaceTy → SurfaceTy → Prop
-  | .prim p, targs, t => surfOf? T targs p.ty = some t
+  | .prim p, targs, t => targs.length = p.sig.tvars.length ∧ surfOf? T targs p.ty = some t
   | .global i, targs, t => ∃ sig, sigAt i = some sig ∧ InstOf (sig.tvars.zip targs) sig.ty t
 
 /-- Each alternative's patterns match the subjects; the body sees what the first binds, as inference reads it. -/

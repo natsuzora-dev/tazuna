@@ -634,7 +634,7 @@ abbrev RExpr (G : List Ty) := Typed.Expr (Resolved G) SurfaceTy
 type it was elaborated at. -/
 def Resolved.Typed (T : List TypeDecl) (σ : List (String × Ty)) {G : List Ty} :
     Resolved G → List SurfaceTy → SurfaceTy → Prop
-  | .prim p, targs, s => Typed.surfOf? T targs p.ty = some s
+  | .prim p, targs, s => targs.length = p.sig.tvars.length ∧ Typed.surfOf? T targs p.ty = some s
   | .global ⟨t, _⟩, _, s => Fits T σ t s
 
 /-- What elaboration reads besides the body: the type variables' types, and that every type it starts from (the
@@ -752,42 +752,42 @@ def elabBin {Γ : List Ty} (pos : At) (op : Surface.Op2) (a : Ty) (l : ExprAt At
 
 /-- The function or constant a global name refers to, at these type arguments. -/
 def elabRef (sc : Scope) (pos : At) (targs : List SurfaceTy) : (r : Resolved G) →
+    (∃ s, Resolved.Typed T cx.σ r targs s) →
     E (Out T g G (ctx sc) fun t => ∀ s, Resolved.Typed T cx.σ r targs s → Fits T cx.σ t s)
-  | .global ⟨t, v⟩ => pure ⟨t, .global v, ⟨cx.globals t v.mem, trivial⟩, fun _ h => h⟩
-  | .prim p => do
-    let ⟨args, _, ha, hargs⟩ ← toTysAt cx pos targs
-    if hl : args.length = p.sig.tvars.length then
-      if h : p.ok args = true then
-        return ⟨_, .prim p args h,
-          ⟨⟨⟨Ty.within_inst (fun a h => (ha a h).1.1) p.ty (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1),
-            Ty.effectsOk_inst (fun a h => (ha a h).1.2.1) p.ty (Prim.ty_ok p).2.2.1,
-            Ty.adtsOk_inst (fun a h => (ha a h).1.2.2.1) p.ty
-              (Ty.adtsOk_mono (fun _ => labelIn_of_prefix cx.prelude) p.ty (Prim.ty_ok p).2.2.2.1),
-            fun hg => Ty.paramsBelow_inst (fun a h => (ha a h).1.2.2.2 hg) p.ty (hl ▸ (Prim.ty_ok p).2.1)⟩,
-            Ty.declOk_inst cx.table.paramsOk (fun a h => (ha a h).2) p.ty
-              (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2.2)⟩, ha⟩,
-          fun s hs => surfFits_lt cx.table cx.σFree hargs rfl _ p.ty (Nat.lt_succ_self _)
-            (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1)
-            (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2.2) (Prim.ty_surfOk p) s hs⟩ else
-      let arg (k : Fin p.sig.tvars.length) : Ty := args[k.val]'(by have := k.isLt; omega)
-      have harg (k : Fin p.sig.tvars.length) : Ty.OkD T g (arg k) := ha _ (List.getElem_mem _)
-      match hk : p.sig.needsEq.find? fun k => !(arg k).comparable with
-      | some k =>
-        refuse .incomparable pos s!"{p.global} compares values of its type {p.sig.tvars[k]}, here \
-          {showOk T (arg k) (harg k)}, which holds functions"
-      | none =>
-      match ht : args.attach.find? (!·.1.isData) with
-      | some ⟨t, htm⟩ =>
-        let named := (p.sig.tvars.zip args).attach.map fun ⟨(v, t), hm⟩ =>
-          s!"{v} = {showOk T t (ha t (List.of_mem_zip hm).2)}"
-        refuse .structureValue pos s!"{p.global} keeps its values as data, but {showOk T t (ha t htm)} holds a \
-          structure value, which has no constant ({", ".intercalate named})"
-      | none =>
-        have h1 := List.find?_eq_none.1 hk
-        have h2 := List.find?_eq_none.1 ht
-        absurd (Prim.ok_iff.2 ⟨hl, fun k hk => by simpa using h1 k hk,
-          fun _ t ht => by simpa using h2 ⟨t, ht⟩ (List.mem_attach _ _)⟩) h
-    else fail pos s!"{p.global} takes {p.sig.tvars.length} type arguments, given {args.length}"
+  | .global ⟨t, v⟩, _ => pure ⟨t, .global v, ⟨cx.globals t v.mem, trivial⟩, fun _ h => h⟩
+  | .prim p, hr => do
+    let ⟨args, hlen, ha, hargs⟩ ← toTysAt cx pos targs
+    have hl : args.length = p.sig.tvars.length := by obtain ⟨_, h, -⟩ := hr; rw [hlen, h]
+    if h : p.ok args = true then
+      return ⟨_, .prim p args h,
+        ⟨⟨⟨Ty.within_inst (fun a h => (ha a h).1.1) p.ty (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1),
+          Ty.effectsOk_inst (fun a h => (ha a h).1.2.1) p.ty (Prim.ty_ok p).2.2.1,
+          Ty.adtsOk_inst (fun a h => (ha a h).1.2.2.1) p.ty
+            (Ty.adtsOk_mono (fun _ => labelIn_of_prefix cx.prelude) p.ty (Prim.ty_ok p).2.2.2.1),
+          fun hg => Ty.paramsBelow_inst (fun a h => (ha a h).1.2.2.2 hg) p.ty (hl ▸ (Prim.ty_ok p).2.1)⟩,
+          Ty.declOk_inst cx.table.paramsOk (fun a h => (ha a h).2) p.ty
+            (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2.2)⟩, ha⟩,
+        fun s hs => surfFits_lt cx.table cx.σFree hargs rfl _ p.ty (Nat.lt_succ_self _)
+          (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1)
+          (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2.2) (Prim.ty_surfOk p) s hs.2⟩ else
+    let arg (k : Fin p.sig.tvars.length) : Ty := args[k.val]'(by have := k.isLt; omega)
+    have harg (k : Fin p.sig.tvars.length) : Ty.OkD T g (arg k) := ha _ (List.getElem_mem _)
+    match hk : p.sig.needsEq.find? fun k => !(arg k).comparable with
+    | some k =>
+      refuse .incomparable pos s!"{p.global} compares values of its type {p.sig.tvars[k]}, here \
+        {showOk T (arg k) (harg k)}, which holds functions"
+    | none =>
+    match ht : args.attach.find? (!·.1.isData) with
+    | some ⟨t, htm⟩ =>
+      let named := (p.sig.tvars.zip args).attach.map fun ⟨(v, t), hm⟩ =>
+        s!"{v} = {showOk T t (ha t (List.of_mem_zip hm).2)}"
+      refuse .structureValue pos s!"{p.global} keeps its values as data, but {showOk T t (ha t htm)} holds a \
+        structure value, which has no constant ({", ".intercalate named})"
+    | none =>
+      have h1 := List.find?_eq_none.1 hk
+      have h2 := List.find?_eq_none.1 ht
+      absurd (Prim.ok_iff.2 ⟨hl, fun k hk => by simpa using h1 k hk,
+        fun _ t ht => by simpa using h2 ⟨t, ht⟩ (List.mem_attach _ _)⟩) h
 
 /-- The variables a kept function's body reads, each with its place in the scope. -/
 def captured (sc : Scope) (used : List Nat) : List ((String × Ty) × Nat) :=
@@ -829,8 +829,8 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
         obtain ⟨scS, s, hf, hs⟩ := he
         obtain ⟨t, ht⟩ := hf.2 n s hs
         exact Option.isSome_iff_ne_none.1 (lookupVar_isSome sc ht))
-    | .global r targs, _ => do
-      let ⟨t, e, ok, post⟩ ← elabRef cx sc pos targs r
+    | .global r targs, he => do
+      let ⟨t, e, ok, post⟩ ← elabRef cx sc pos targs r (by obtain ⟨_, s, -, h⟩ := he; exact ⟨s, h⟩)
       pure ⟨t, e, ok, fun _ s _ h => post s h⟩
     | .ctor type variant ty args, he => do
       let ⟨want, hw, hwt⟩ ← toTyAt cx pos ty

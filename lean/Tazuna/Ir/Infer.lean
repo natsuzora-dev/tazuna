@@ -177,7 +177,7 @@ def globalValue (cx : Cx k) (sc : Scope) (pos : At) (n : String) (s : St) : IM s
     have hw := Ty.within_mono cx.prelude _ (Prim.ty_ok p).1
     have hp : p.ty.paramsBelow f.val.1.length = true := by rw [f.val.2]; exact (Prim.ty_ok p).2.1
     pure ⟨f.st, f.ext, ⟨⟨.mk pos (.global (.prim p) f.val.1), ofTy cx.T f.val.1 p.ty hw hp,
-      fun s' _ => surfOf_ofTy cx.T f.val.1 s'.pairs p.ty hw hp⟩, some p.labels, fun ls hls => by
+      fun s' _ => ⟨by rw [List.length_map, f.val.2], surfOf_ofTy cx.T f.val.1 s'.pairs p.ty hw hp⟩⟩, some p.labels, fun ls hls => by
         cases hls
         refine ⟨_, rfl, ?_⟩
         rw [List.length_cons, length_ofTys, List.length_map, Prim.labels, List.length_map]⟩⟩
