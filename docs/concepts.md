@@ -61,7 +61,7 @@ Lean runs the core and the solver encodes it exactly, so a verdict about it is n
 Everything that arrives from outside the service is the boundary: an external's answer, an event of a subscribed source, and the input of a request.
 tazuna takes each as any value of its type: `prove` and `search` range over every value, and `explore` over the values its lines' `coverage` prints.
 That over-approximates the outside, because a verdict then covers values the outside never sends, and it needs no model of the outside that the spec did not write.
-So a success holds of every outside a real system can have, and a violation may rest on a value no real outside sends. Such a violation is a decision about the spec, like a `Prove.unproved` line: handle the value, or narrow the type that carries it.
+So a success holds of every outside a real system can have, and a violation may rest on a value no real outside sends. Such a violation is a decision about the spec, like a counterexample to induction: handle the value, or narrow the type that carries it.
 Every assumption a verdict rests on beyond the spec and its scope is printed in its `assumes`, so a reader sees the whole of what a verdict claims.
 
 Planned for 0.8.0: the boundary made precise, as one mechanism. A publisher declares what it emits and tazuna checks that declaration, a subscriber relies only on it, and an external's answers get stated properties.
@@ -117,17 +117,17 @@ A model's value set lists only what no rule says, such as a SKU, and each explor
 ## Every verdict states what it rests on
 
 - A verdict prints what it assumes in `assumes`, and the scope it rests on in `scope`.
-- An undecided line says why it has no verdict, such as the solver's reason or the limit a search hit.
-- No counterexample within the bounds is a success, `Prove.withinBounds`, as Alloy reports no counterexample within its scope. Otherwise every spec with a growing table would fail.
-- `explore` and `search` say unreached, never unreachable, of what they did not reach.
+- A `Target.undecided` line says in `open` why it has no verdict, such as a counterexample to induction or the solver's reason.
+- No counterexample within the bounds is a success, `Target.holds` with `stepsWithinBounds` in its `assumes`, as Alloy reports no counterexample within its scope. Otherwise every spec with a growing table would fail.
+- `explore` and `search` say not found, `Target.notFound`, never unreachable, of what they did not reach.
 
 ## A counterexample is a decision about the spec
 
 `prove` checks an invariant by induction.
-It checks that the invariant holds in the initial state, and that each step keeps it from any state within the bounds where every invariant holds.
-Such a state may be one no run reaches, so a step that breaks a target from it is `Prove.unproved`, not a violation.
-Only the initial state or a run from it is a violation, as TLC reports one only with a behavior and Dafny says "might not hold" of a failed one-step proof.
-A `Prove.unproved` line is one of two things:
+`check` refuses a spec whose initial state breaks it, and `prove` checks that each step keeps it from any state within the bounds where every invariant holds.
+Such a state may be one no run reaches, so a step that breaks a target from it is a counterexample to induction, a `notInductive` entry in the `open` of a `Target.undecided` line, not a violation.
+Only a run from the initial state is a violation, as TLC reports one only with a behavior and Dafny says "might not hold" of a failed one-step proof.
+A counterexample to induction is one of two things:
 
 - A real bug. Fix the behavior.
 - A state no run reaches. State the fact that rules it out as another invariant.

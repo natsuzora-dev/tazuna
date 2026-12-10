@@ -88,17 +88,17 @@ subset() {
 }
 
 # --jobs: one solver and four print the same, through prove's counterexamples, search's runs, search's split cubes
-# (Search.notViolated's low resource limit leaves cubes open, so they split), and a run found in a batch of several cubes
+# (Target.undecided.searched's low resource limit leaves cubes open, so they split), and a run found in a batch of several cubes
 # (batched: two commands hit alike, so both cubes of a depth's last step are asked together, and the questions count
 # waits for both). A question past the solver's resource limit is undecided the same way on a loaded machine:
-# Undecided.unknown, proved while the --jobs 4 run loads the machine, prints the e2e case's lines.
+# Target.undecided.noAnswer, proved while the --jobs 4 run loads the machine, prints the e2e case's lines.
 run one budgeted-unproved prove m --jobs 1
 run four budgeted-unproved prove m --jobs 4 &
 loader=$!
-run loaded e2e/Undecided.unknown/src prove m --jobs 4
+run loaded e2e/Target.undecided.noAnswer/src prove m --jobs 4
 wait "$loader"
-cmp -s "$work/loaded/out.jsonl" "$tests/e2e/Undecided.unknown/stdout" ||
-  { diff "$tests/e2e/Undecided.unknown/stdout" "$work/loaded/out.jsonl" || true; fail "a question past the resource limit printed other lines on a loaded machine"; }
+cmp -s "$work/loaded/out.jsonl" "$tests/e2e/Target.undecided.noAnswer/stdout" ||
+  { diff "$tests/e2e/Target.undecided.noAnswer/stdout" "$work/loaded/out.jsonl" || true; fail "a question past the resource limit printed other lines on a loaded machine"; }
 same one four "--jobs"
 nonzero one questions scriptBytes largestScriptBytes
 for v in reached notViolated batched; do
@@ -108,7 +108,7 @@ for v in reached notViolated batched; do
   nonzero "$v-one" questions scriptBytes largestScriptBytes
 done
 nonzero reached-one states transitions
-grep -q '"kind":"Search.notViolated"' "$work/notViolated-one/out.jsonl" || fail "budgeted-notViolated printed no Search.notViolated line"
+grep -q '"stepsAtMost":[0-9]*,"tag":"search"' "$work/notViolated-one/out.jsonl" || fail "budgeted-notViolated printed no search looked entry"
 # A written trace is one verify passes.
 (cd "$work/reached-one" && launch verify m written/counter >verify.jsonl) ||
   { cat "$work/reached-one/verify.jsonl"; fail "verify did not pass the traces search wrote"; }
@@ -131,13 +131,13 @@ keeps() {
     done <"$work/$dir/part"
   done <"$work/$dir/keys"
 }
-run oproved e2e/Prove.proved/src prove m
+run oproved e2e/Target.holds/src prove m
 keeps oproved prove m
-run owithin e2e/Prove.withinBounds/src prove m
+run owithin e2e/Target.holds.withinBounds/src prove m
 keeps owithin prove m
 run oexplore e2e/Explore.coverage/src explore m written
 keeps oexplore explore m written
-run gonly e2e/Search.reached/src search m written --only "counter/add invalid"
+run gonly e2e/Target.reached.search/src search m written --only "counter/add invalid"
 subset gonly reached-one "search --only"
 for f in "$work/gonly/written"/*/*; do
   cmp -s "$f" "$work/reached-one/written/${f#"$work/gonly/written/"}" || fail "search --only wrote $f unlike the full run"
@@ -156,7 +156,9 @@ for v in edited listed typed types-module moved; do same plain "$v" "an edit tha
 for v in edited listed typed types-module; do
   [ "$(scripts plain)" = "$(scripts "$v")" ] || fail "an edit that changes no meaning ($v) changed a script"
 done
-for v in rejecting helper; do grep '"kind":"Target.final"' "$work/$v/out.jsonl" >"$work/$v/targets"; done
+for v in rejecting helper; do
+  sed -n 's/.*"kind":"\(Target\.[A-Za-z]*\)".*"only":"\([^"]*\)".*/\1 \2/p' "$work/$v/out.jsonl" >"$work/$v/targets"
+done
 cmp -s "$work/rejecting/targets" "$work/helper/targets" || fail "moving a decide into a helper changed a target or verdict"
 
 # A service's lines depend on its own code alone (docs/guarantees.md): edits/ with a second service that has its own
@@ -238,20 +240,20 @@ run ba swapped-rules search m written
 for v in ab ba; do sort "$work/$v/out.jsonl" >"$work/$v/sorted"; done
 cmp -s "$work/ab/sorted" "$work/ba/sorted" || fail "listing two rules in the other order changed search's lines"
 diff -r "$work/ab/written" "$work/ba/written" >/dev/null || fail "listing two rules in the other order changed the files"
-grep -q '"kind":"Search.violated".*"target":{"rule":"b","tag":"invariant"}' "$work/ab/out.jsonl" ||
+grep -q '"by":"search".*"kind":"Target.violated".*"target":{"rule":"b","tag":"invariant"}' "$work/ab/out.jsonl" ||
   fail "the run that breaks both rules is not reported as breaking the second"
 
-# A spec split into modules prints as the same spec in one module: Search.violated's m and layout/root.
-run flat e2e/Search.violated/src search m written
-run split e2e/Search.violated/src search layout/root written
+# A spec split into modules prints as the same spec in one module: Target.violated.search's m and layout/root.
+run flat e2e/Target.violated.search/src search m written
+run split e2e/Target.violated.search/src search layout/root written
 same flat split "splitting the spec into modules"
 
-# How search splits its cubes reaches no line: Search.notViolated at its low resource limit, where cubes split, and at
+# How search splits its cubes reaches no line: Target.undecided.searched at its low resource limit, where cubes split, and at
 # the default one, where none does, print the same but their questions count, which the split raises, and write the
 # same.
-run low e2e/Search.notViolated/src search m written
+run low e2e/Target.undecided.searched/src search m written
 run high default-limit search m written
 questions() { sed -n 's/.*"kind":"Budget.within","measure":"questions","model":"model","spent":\([0-9]*\)}$/\1/p' "$work/$1/out.jsonl"; }
-[ "$(questions low)" -gt "$(questions high)" ] || fail "Search.notViolated's low resource limit no longer splits a cube"
+[ "$(questions low)" -gt "$(questions high)" ] || fail "Target.undecided.searched's low resource limit no longer splits a cube"
 for v in low high; do grep -v '"measure":"questions"' "$work/$v/out.jsonl" >"$work/$v/rest"; mv "$work/$v/rest" "$work/$v/out.jsonl"; done
 same low high "the resource limit that splits cubes"

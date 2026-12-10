@@ -1,0 +1,6 @@
+{"kind":"Target.notFound","looked":[],"only":"counter/add accepted","scope":{"bounds":{"atMost":0,"except":[]},"model":"model"},"service":"counter","target":{"command":"add","tag":"accepted"}}
+{"kind":"Target.notFound","looked":[],"only":"counter/add invalid positive","scope":{"bounds":{"atMost":0,"except":[]},"model":"model"},"service":"counter","target":{"request":"add","rule":"positive","tag":"invalid"}}
+{"kind":"Target.notFound","looked":[],"only":"counter/event Added","scope":{"bounds":{"atMost":0,"except":[]},"model":"model"},"service":"counter","target":{"tag":"event","variant":"Added"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.holds","only":"counter/violated/invariant not+negative","scope":{"bounds":{"atMost":0,"except":[]},"model":"model"},"service":"counter","target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.holds","only":"counter/violated/cascade bound","scope":{"bounds":{"atMost":0,"except":[]},"model":"model"},"service":"counter","target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.holds","only":"counter/violated/effect add accepted","scope":{"bounds":{"atMost":0,"except":[]},"model":"model"},"service":"counter","target":{"request":"add","tag":"effect"}}

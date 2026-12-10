@@ -14,37 +14,15 @@ inductive Tazuna.TestKind : Type
   | badStep
 deriving DecidableEq
 
-inductive Tazuna.ProveKind : Type
-  | proved
-  | withinBounds
-  | unproved
+/-- A target's verdict, which the target's one line names: the answer the stages gave to whether a run breaks the
+property or reaches the output kind. -/
+inductive Tazuna.TargetKind : Type
+  | holds
+  | violated
+  | undecided
   | unreachable
-  | unreachableWithinBounds
-  | notUnreachable
-deriving DecidableEq
-
-inductive Tazuna.SearchKind : Type
   | reached
-  | unreached
-  | violated
-  | notViolated
-deriving DecidableEq
-
-inductive Tazuna.ExploreKind : Type
-  | reached
-  | unreached
-  | violated
-  | notViolated
-  | pairReached
-  | pairUnreached
-  | inconclusive
-  | coverage
-deriving DecidableEq
-
-inductive Tazuna.UndecidedKind : Type
-  | unknown
-  | unreadModel
-  | tryLimit
+  | notFound
 deriving DecidableEq
 
 inductive Tazuna.InternalKind : Type
@@ -76,15 +54,15 @@ inductive Tazuna.Kind : Type
   | verifyPassed
   | verifyDiffers
   | traceInvalid
-  | prove (k : Tazuna.ProveKind)
-  | search (k : Tazuna.SearchKind)
-  | explore (k : Tazuna.ExploreKind)
-  | undecided (k : Tazuna.UndecidedKind)
+  /-- verify ran out of the model's tries on a trace. -/
+  | tryLimit
+  /-- A target's one line. -/
+  | target (k : Tazuna.TargetKind)
+  | exploreCoverage
   | explainKind
   | engineVersion
   | budgetWithin
   | budgetOver
-  | targetFinal
 deriving DecidableEq
 
 namespace Tazuna
@@ -133,13 +111,7 @@ ctor_tags Ir.Outcome
 
 enum_table TestKind
 
-enum_table ProveKind
-
-enum_table SearchKind
-
-enum_table ExploreKind
-
-enum_table UndecidedKind
+enum_table TargetKind
 
 namespace Kind
 
@@ -155,20 +127,18 @@ def name : Kind → String
   | verifyPassed => "Verify.passed"
   | verifyDiffers => "Verify.differs"
   | traceInvalid => "Trace.invalid"
-  | prove k => "Prove." ++ k.name
-  | search k => "Search." ++ k.name
-  | explore k => "Explore." ++ k.name
-  | undecided k => "Undecided." ++ k.name
+  | tryLimit => "Undecided.tryLimit"
+  | target k => "Target." ++ k.name
+  | exploreCoverage => "Explore.coverage"
   | explainKind => "Explain.kind"
   | engineVersion => "Engine.version"
   | budgetWithin => "Budget.within"
   | budgetOver => "Budget.over"
-  | targetFinal => "Target.final"
 
 def all : List Kind :=
   InternalKind.all.map internal ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ FaultKind.all.map fault ++ TestKind.all.map test ++
-    [verifyPassed, verifyDiffers, traceInvalid] ++ ProveKind.all.map prove ++
-    SearchKind.all.map search ++ ExploreKind.all.map explore ++ UndecidedKind.all.map undecided ++ [explainKind, engineVersion, budgetWithin, budgetOver, targetFinal]
+    [verifyPassed, verifyDiffers, traceInvalid, tryLimit] ++ TargetKind.all.map target ++
+    [exploreCoverage, explainKind, engineVersion, budgetWithin, budgetOver]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with
@@ -178,63 +148,9 @@ theorem mem_all (k : Kind) : k ∈ all := by
   | illegal k => simp [all, Ir.Illegal.mem_all]
   | fault k => simp [all, FaultKind.mem_all]
   | test k => simp [all, TestKind.mem_all]
-  | prove k => simp [all, ProveKind.mem_all]
-  | search k => simp [all, SearchKind.mem_all]
-  | explore k => simp [all, ExploreKind.mem_all]
-  | undecided k => simp [all, UndecidedKind.mem_all]
+  | target k => simp [all, TargetKind.mem_all]
   | _ => simp [all]
 
 end Kind
-
-/-- The explore kinds a target's verdict can be: every one but `coverage`, which judges no target. -/
-abbrev ExploreVerdict := {k : ExploreKind // k ≠ .coverage}
-
-/-- The undecided kinds a target's verdict can be: every one but verify's `tryLimit`, which judges no target. -/
-abbrev UndecidedVerdict := {k : UndecidedKind // k ≠ .tryLimit}
-
-/-- A target's verdict: the kind of a stage's line that judges the target, or `Explore.inconclusive` where no stage
-did. -/
-inductive Verdict : Type
-  | prove (k : ProveKind)
-  | search (k : SearchKind)
-  | explore (k : ExploreVerdict)
-  | undecided (k : UndecidedVerdict)
-
-def Verdict.kind : Verdict → Kind
-  | .prove k => .prove k
-  | .search k => .search k
-  | .explore k => .explore k.1
-  | .undecided k => .undecided k.1
-
-def Verdict.all : List Verdict :=
-  ProveKind.all.map .prove ++
-    SearchKind.all.map .search ++
-    ExploreKind.all.filterMap (fun k => if h : k ≠ .coverage then some (.explore ⟨k, h⟩) else none) ++
-    UndecidedKind.all.filterMap fun k => if h : k ≠ .tryLimit then some (.undecided ⟨k, h⟩) else none
-
-/-- How far a line settles its target, which decides the line `Target.final` repeats (`Standing.replaces`). -/
-inductive Standing : Type
-  /-- The line holds no verdict: a question has no answer or only a counterexample to induction, prove did not show a
-  behavior target unreachable, or explore covered too little to judge. -/
-  | unsettled
-  /-- The line holds a verdict and no run: a proof, or no run found within a scope. -/
-  | judged
-  /-- The line holds a run from the initial state, the empty one included, that breaks or shows the target. -/
-  | witnessed
-deriving DecidableEq
-
-/-- How far a standing settles a target, none below a verdict below a run. -/
-def Standing.rank : Standing → Nat
-  | .unsettled => 0
-  | .judged => 1
-  | .witnessed => 2
-
-/-- Whether a later line on a target takes the place of the earlier one on the `Target.final` line: only where it
-settles the target further. A line of equal standing does not: a later stage's verdict and an earlier one are
-incomparable, such as prove's within the bounds at every depth and explore's within its depth, and prove's
-counterexample to induction says more than explore's too little covered, so the earlier one stays and no claim a line
-justified is lost. -/
-def Standing.replaces (later earlier : Standing) : Bool :=
-  earlier.rank < later.rank
 
 end Tazuna

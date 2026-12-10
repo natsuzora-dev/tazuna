@@ -261,69 +261,56 @@ inductive Searched {c : CheckedSpec} (s : CheckedService c) where
     {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L c.P s.v s.senv g) (hd : dead = breakDead g asks)
     (r : SearchResult s cube dead (Built (breakTrace (c.checked s.v s.mem) g)))
 
-/-- A target's search line, with what it rests on and the trace of a run it found. -/
-structure SearchLine where
-  target : Target
-  file : String
-  judged : Judged
-  line : LineOf judged.verdict.kind
-  trace : Option TraceFile
+/-- The target a search was of. -/
+def Searched.target {c : CheckedSpec} {s : CheckedService c} : Searched s → Target
+  | .reach g .. => .behavior g
+  | .brk g .. => .fault g
 
-/-- The line of what a target's search came to: its fields come from the search's result, as its theorem reads it. -/
-def Searched.line {c : CheckedSpec} {s : CheckedService c} (rm : RunModel) (dir file : String)
-    (firing : List Assumed) (aimed : Aimed s.v) (res : Searched s) : SearchLine :=
-  let t := aimed.target
-  let a := aimed.aim (targetKey s.v.name t)
-  let written := linePath (System.FilePath.mk dir / file)
-  let unmet (nm : Nat) (as : List Assumed) (e : LineOf.SearchScoped) : SearchLine :=
-    let (l, r) := LineOf.searchUnmet a rm.name s.b nm as e
-    { target := t, file, judged := ⟨.search e.kind', r⟩, line := l, trace := none }
-  let undecided (u : LineOf.Undecided) (reach : Bool) (d : Nat) : SearchLine :=
-    let ⟨k, l, r⟩ := LineOf.undecided rm.name rm.model.resourceLimit u (.search a reach d)
-    { target := t, file, judged := ⟨.undecided k, r⟩, line := l, trace := none }
-  match res with
-    | .reach _ _ (.found d b) =>
-      { target := t, file, judged := ⟨.search .reached, {}⟩, line := LineOf.searchReached a written d,
-        trace := some b.out }
-    | .reach _ _ (.noModel nm) => unmet nm.certs.length (deadAssumes firing) .unreached
-    | .brk _ _ _ _ (.found d b) =>
-      { target := t, file, judged := ⟨.search .violated, {}⟩, line := LineOf.searchBreaks a written d b.out.2,
-        trace := some b.out.1 }
-    | .brk _ _ _ _ (.noModel nm) => unmet nm.certs.length (breakAssumes firing) .notViolated
-    | .reach _ _ (.undecided u d) => undecided u true d
-    | .brk _ _ _ _ (.undecided u d) => undecided u false d
+/-- What a target's search came to, as explore's result is: its fields come from the search's result, as its theorem
+reads it; and the trace of a run it found. -/
+def Searched.later {c : CheckedSpec} {s : CheckedService c} (dir file : String) (firing : List Assumed) :
+    (res : Searched s) → Later res.target × Option TraceFile
+  | .reach _ _ (.found d b) => (.met .search (linePath (System.FilePath.mk dir / file)) d (), some b.out)
+  | .reach _ _ (.noModel nm) => (.looked (.searched nm.certs.length (deadAssumes firing)), none)
+  | .brk _ _ _ _ (.found d b) => (.met .search (linePath (System.FilePath.mk dir / file)) d b.out.2, some b.out.1)
+  | .brk _ _ _ _ (.noModel nm) => (.looked (.searched nm.certs.length (breakAssumes firing)), none)
+  | .reach _ _ (.undecided u _) => (.opened (u.whole .search), none)
+  | .brk _ _ _ _ (.undecided u _) => (.opened (u.whole .search), none)
+
+/-- The test input file of a target search judged, with the trace it found. -/
+abbrev Found := Option (String × Option TraceFile)
 
 def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored r.cm.checked) :
     CliM (Option (List (ServiceRun r.cm.checked))) := do
   let cm := r.cm
   let opts := r.opts
   let c := cm.checked
-  let rm := r.rm
   let gate ← Std.Semaphore.new opts.jobs.1
   let solver := { r.solver with gate := some gate }
   let inputs := p.inputs
   -- Each service's targets as jobs, in their order: a search for each target search judges next, which gives its line
   -- and the target with it, and the target as it is for any other. The job that asks which kinds break no fault target
   -- starts ahead of every target's job.
-  let asked : Batch (Array ((sv : CheckedService c) × Array (Except String (Option SearchLine × TargetRun sv.v)))) :=
+  let asked : Batch (Array ((sv : CheckedService c) × Array (Except String (Found × TargetRun sv.v)))) :=
     ⟨fun pool => do
     let builders ← Std.Semaphore.new opts.jobs.1
-    let mut batch : Batch (Array ((sv : CheckedService c) × Array (Except String (Option SearchLine × TargetRun sv.v)))) :=
+    let mut batch : Batch (Array ((sv : CheckedService c) × Array (Except String (Found × TargetRun sv.v)))) :=
       pure #[]
     for (run, si) in e.services.zipIdx do
       let sv := run.sv
       let v := sv.v
       let L := sv.L
       let taken := run.targets.filter (·.flow matches .toSearch ..)
-      let unchanged (t : TargetRun v) : IO (Except String (Option SearchLine × TargetRun v)) := pure (.ok (none, t))
+      let unchanged (t : TargetRun v) : IO (Except String (Found × TargetRun v)) := pure (.ok (none, t))
       if taken.isEmpty then
         batch := (fun xs rs => xs.push ⟨sv, rs⟩) <$> batch <*> Batch.all (run.targets.toArray.map unchanged)
         continue
       let ds ← newDepths solver sv _ (Nat.le_refl _)
-      let searched (a : Aimed v) (p : ProveEnd a.target) (e : Judged) (res : Searched sv) :
-          Option SearchLine × TargetRun v :=
-        let l := res.line rm dir (traceFile v.name a.target) v.timerAssumptions a
-        (some l, { toAimed := a, flow := .searched p e l.judged })
+      let searched (res : Searched sv) (o : res.target.Objects v) (p : ProveEnd res.target) (e : Later res.target) :
+          Found × TargetRun v :=
+        let file := traceFile v.name res.target
+        let (l, tr) := res.later dir file v.timerAssumptions
+        (some (file, tr), { toAimed := ⟨res.target, o⟩, flow := .searched p e l })
       -- Which kinds' steps break no fault target, asked once for the service's fault targets.
       let anyDead : taken.any (·.target matches .fault _) → Task (Except IO.Error (Except String
           (Option ({xs // kindAsks L c.P v sv.senv sv.coded = some xs} × List Bool)))) ←
@@ -335,11 +322,11 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
               return any.map fun any => some (⟨xs, h⟩, any) : IO _)
           pure fun _ => t
         else pure fun hf' => absurd hf' hf
-      let job (t : TargetRun v) (ht : t ∈ run.targets) (ti : Nat) : IO (Except String (Option SearchLine × TargetRun v)) :=
+      let job (t : TargetRun v) (ht : t ∈ run.targets) (ti : Nat) : IO (Except String (Found × TargetRun v)) :=
         match t, ht with
         | ⟨⟨.behavior g, o⟩, .toSearch p _ e⟩, _ => do
           return (← searchDepths solver sv (Target.behavior g).key builders ds (reachCube L c.P v sv.senv g) (fun _ _ _ hj hd => reachCube_encodes hj hd) (fun _ => false)
-            (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched ⟨.behavior g, o⟩ p e (.reach g rfl res)
+            (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched (.reach g rfl res) o p e
         | ⟨⟨.fault g, o⟩, .toSearch p h' e⟩, ht =>
           let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
             match ← IO.ofExcept (← IO.wait (anyDead (List.any_eq_true.2 ⟨_, List.mem_filter.2 ⟨ht, rfl⟩, rfl⟩))) with
@@ -367,7 +354,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
               let res ← searchDepths solver sv (Target.fault g).key builders ds (breakCube L c.P v sv.senv g)
                 (fun _ _ ps hj hd => breakCube_encodes ps.2 hj hd) (breakDead g asks)
                 (Built.of (breakTrace (c.checked v sv.mem) g))
-              pure (res.map fun res => searched ⟨.fault g, o⟩ p e (.brk g asks rfl rfl res))
+              pure (res.map fun res => searched (.brk g asks rfl rfl res) o p e)
         | ⟨⟨.response _, _⟩, .toSearch _ h _⟩, _ => absurd rfl ((Target.route_search h).1 _)
         | ⟨⟨.pair .., _⟩, .toSearch _ h _⟩, _ => absurd rfl ((Target.route_search h).2 _ _)
         | t, _ => unchanged t
@@ -380,14 +367,13 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
   for ⟨sv, rs⟩ in results do
     let mut targets : Array (TargetRun sv.v) := #[]
     for res in rs do
-      let (l?, t) ← match res with
+      let (found, t) ← match res with
         | .ok r => pure r
         | .error m => return ← stop m
-      if let some l := l? then
-        match l.trace with
-        | some tr => writeTrace dir l.file tr
-        | none => unwriteTrace dir l.file
-        emit l.line
+      if let some (file, tr?) := found then
+        match tr? with
+        | some tr => writeTrace dir file tr
+        | none => unwriteTrace dir file
       targets := targets.push t
     services := services.push ⟨sv, targets.toList⟩
   return some services.toList

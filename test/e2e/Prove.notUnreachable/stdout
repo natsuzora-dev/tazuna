@@ -1,8 +1,0 @@
-{"kind":"Prove.notUnreachable","only":"counter/schedule accepted","service":"counter","target":{"command":"schedule","tag":"accepted"}}
-{"kind":"Prove.notUnreachable","only":"counter/schedule rejected NotAdmin","service":"counter","target":{"command":"schedule","tag":"rejected","variant":"NotAdmin"}}
-{"kind":"Prove.notUnreachable","only":"counter/schedule rejected Late","service":"counter","target":{"command":"schedule","tag":"rejected","variant":"Late"}}
-{"kind":"Prove.notUnreachable","only":"counter/schedule invalid after+the+epoch","service":"counter","target":{"request":"schedule","rule":"after the epoch","tag":"invalid"}}
-{"kind":"Target.final","only":"counter/schedule accepted","service":"counter","target":{"command":"schedule","tag":"accepted"},"verdict":"Prove.notUnreachable"}
-{"kind":"Target.final","only":"counter/schedule rejected NotAdmin","service":"counter","target":{"command":"schedule","tag":"rejected","variant":"NotAdmin"},"verdict":"Prove.notUnreachable"}
-{"kind":"Target.final","only":"counter/schedule rejected Late","service":"counter","target":{"command":"schedule","tag":"rejected","variant":"Late"},"verdict":"Prove.notUnreachable"}
-{"kind":"Target.final","only":"counter/schedule invalid after+the+epoch","service":"counter","target":{"request":"schedule","rule":"after the epoch","tag":"invalid"},"verdict":"Prove.notUnreachable"}

@@ -35,18 +35,19 @@ gleam run -m tazuna -- prove todo_spec
 `prove` checks the spec in the model that `model()` returns.
 `spec()` says what the service means, and the model says how far `prove`, `explore` and `search` look, such as at most two open tasks.
 
-The step lines read `Prove.withinBounds`, and the command exits 0.
-No step breaks its target while the state fits the model's slots, but a step can grow the task table past the two tasks that its `bound` allows, and each line's `scope` lists that bound.
+The invariant and the response read `Target.holds`, and the command exits 0.
+No step breaks its target while the state fits the model's slots, but a step can grow the task table past the two tasks that its `bound` allows, so each line's `assumes` lists `stepsWithinBounds` with the reason `pastBounds`, and its `scope` lists that bound.
+The output kinds read `Target.notFound` with an empty `looked`, as `prove` alone looked for no run.
 
 The reminder runs as a job that a deployment schedules once a minute, so the machine's timer says `firing: tazuna.late_by_at_most(firing_bound())`.
 The response therefore promises 61 minutes, not an hour.
 To see why, set `within` to `time_to_remind()` and let `deadline` return `Some(at)`.
-The two clock lines then read `Prove.unproved`, since a clock line may move time past the hour while the reminder still waits.
+The response then reads `Target.undecided`, and its `open` gives the two clock lines' counterexamples, since a clock line may move time past the hour while the reminder still waits.
 
-The run ends with one `Target.final` line per target, with the `scope` and `assumes` its verdict rests on. A response's target carries the time it was checked against, `within`, in milliseconds:
+The run prints one `Target` line per target, with the `scope` and `assumes` its verdict rests on. A response's target carries the time it was checked against, `within`, in milliseconds:
 
 ```json
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":60000,"machine":"reminder","tag":"timerLate"}],"kind":"Target.final","only":"todo/violated/response an+added+task+is+reminded+or+done+in+time","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":["tasks"]}]},"model":"model"},"service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response","within":3660000},"verdict":"Prove.withinBounds"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":60000,"machine":"reminder","tag":"timerLate"},{"checkedBy":"unchecked","tag":"stepsWithinBounds","why":"pastBounds"}],"kind":"Target.holds","only":"todo/violated/response an+added+task+is+reminded+or+done+in+time","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":["tasks"]}]},"model":"model"},"service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response","within":3660000}}
 ```
 
 ## Test the scenario
@@ -81,18 +82,17 @@ The search stops at the `depth` of `explore`, six inputs:
 ```
 
 `uncoveredTimes` lists `keptTimes`, because the records keep each reminder's time for later steps to compare.
-So where `explore` finds no run, it prints `Explore.inconclusive`, which judges nothing and exits 2, and the target keeps its `prove` verdict.
+So `explore`'s `looked` entries speak only of the runs it tried.
 [Limits](../../docs/guarantees.md#limits) says why.
 
 `explore` writes one trace for each class of output it reaches to `inputs/todo/`:
 
 ```json
-{"kind":"Explore.reached","only":"todo/add accepted","service":"todo","steps":1,"target":{"command":"add","tag":"accepted"},"trace":"inputs/todo/add accepted.jsonl"}
+{"by":"explore","kind":"Target.reached","only":"todo/add accepted","service":"todo","steps":1,"target":{"command":"add","tag":"accepted"},"trace":"inputs/todo/add accepted.jsonl"}
 ```
 
 It also writes, for each pair of input kinds, a run that takes the second right after the first, to `inputs/todo/pairs/`, such as `command complete then clock firing reminder.jsonl`.
-Here `explore` leaves no target for the solver, so `search` prints no `Search` line.
-The `Explore.inconclusive` lines make the command exit 2.
+Here `explore` reaches every output kind, so `search` has nothing left to look for, and the command exits 0.
 
 ## Verify an implementation's log
 
@@ -131,7 +131,7 @@ The traces whose clock line fires the reminder exactly at its deadline fail:
 ## Read a line you do not know
 
 ```sh
-gleam run -m tazuna -- explain Prove.withinBounds
+gleam run -m tazuna -- explain Target.holds
 ```
 
 `explain` prints what a kind of line means, its exit code, its fields, and the theorems behind it.

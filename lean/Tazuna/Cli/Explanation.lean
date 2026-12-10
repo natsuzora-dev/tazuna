@@ -9,11 +9,6 @@ def Basis.names : Basis → List Name
   | .theorems ns | .definitional _ ns => ns
   | .notAVerdict => []
 
-def Backing.names : Backing → List Name
-  | .basis b => b.names
-  | .ofVerdict byVerdict => Verdict.all.flatMap fun v => Cli.Target.Tag.all.flatMap fun t =>
-    ((byVerdict t v).map (·.names)).toList.flatten
-
 namespace Kind
 
 #guard all.all fun k => (Shape.slotProblems k.info.slots).isEmpty
@@ -27,25 +22,15 @@ def bare : List String := all.filterMap fun k =>
   let backsNothing (b : Basis) (exit : Exit) : Bool := match b, exit with
     | .theorems [], _ | .definitional "" _, _ | .notAVerdict, .violation => true
     | _, _ => false
-  let bare := match k.info.basis with
-    | .basis b => backsNothing b k.info.exit
-    | .ofVerdict byVerdict => Verdict.all.any fun v => Cli.Target.Tag.all.any fun t =>
-      (byVerdict t v).any (backsNothing · v.kind.info.exit)
-  if bare then some k.name else none
+  if backsNothing k.info.basis k.info.exit then some k.name else none
 
-/-- What is wrong with `j` as a line: its kind's fields, their shapes and their presence. A `Target.final` line's
-fields are present as on a line of its verdict's kind, whose `scope` and `assumes` it repeats. -/
+/-- What is wrong with `j` as a line: its kind's fields, their shapes and their presence. -/
 def validate (j : Wire) : List String :=
   match strAt j "kind" with
   | none => ["no kind"]
   | some name => match all.find? (·.name == name) with
     | none => [s!"no kind is named {name}"]
-    | some k =>
-      let verdict := (strAt j LineField.verdict.toKey).bind fun v => all.find? (·.name == v)
-      let presence := match k, verdict with
-        | .targetFinal, some v => v
-        | _, _ => k
-      checkSlots presence "" ["kind"] k.info.slots j
+    | some k => checkSlots k "" ["kind"] k.info.slots j
 
 def _root_.Tazuna.Presence.json : Presence → Trace.CanonicalWire
   | .always => .str "always"
@@ -129,37 +114,12 @@ def basis (b : Basis) : FieldEl n 2 k basisShape :=
     { reason := why, backedBy := if ns.isEmpty then none else some (backedBy ns) }
   | .notAVerdict => obj% basisShape "notAVerdict" {}
 
-/-- The tags a line's target carries for a target of the kind. -/
-def targetTagsOf (t : Cli.Target.Tag) : List {s // s ∈ Cli.targetTags} :=
-  (targetArmsOf t).attach.map fun ⟨a, h⟩ =>
-    ⟨a.1, List.mem_map.2 ⟨a, List.mem_flatMap.2 ⟨t, by cases t <;> decide, h⟩, rfl⟩⟩
-
-/-- What backs a `Target.final` line with the verdict, for the target tags, as `byVerdict` gives it. -/
-def backing (v : {v // v ∈ Verdict.all}) (tags : List {s // s ∈ Cli.targetTags}) (b : Basis) :
-    FieldEl n 2 k (.union (Basis.Tag.all.map fun t => (t.name, Slot.req .verdict :: Slot.req .targetTags :: t.slots))) :=
-  let verdict : {s // s ∈ verdictNames} := ⟨v.1.kind.name, List.mem_map_of_mem v.2⟩
-  match b with
-  | .theorems ns => obj% (LineField.spec .byVerdict).shape "theorems"
-    { verdict := verdict, targetTags := tags, backedBy := backedBy ns }
-  | .definitional why ns => obj% (LineField.spec .byVerdict).shape "definitional"
-    { verdict := verdict, targetTags := tags, reason := why,
-      backedBy := if ns.isEmpty then none else some (backedBy ns) }
-  | .notAVerdict => obj% (LineField.spec .byVerdict).shape "notAVerdict" { verdict := verdict, targetTags := tags }
-
-def backingOf (kind : Kind) : FieldEl n 3 k basisShape :=
-  match kind.info.basis with
-  | .basis b => basis b
-  | .ofVerdict byVerdict => obj% basisShape "ofVerdict" { byVerdict := Verdict.all.attach.flatMap fun v =>
-      let backed := Cli.Target.Tag.all.filterMap fun t => (byVerdict t v.1).map (t, ·)
-      (backed.map (·.2)).eraseDups.map fun b =>
-        backing v ((backed.filter (·.2 == b)).flatMap fun (t, _) => targetTagsOf t) b }
-
 /-- The line `explain` prints for the kind. -/
 def explainKind (k : Kind) : LineOf .explainKind :=
   let e := k.info
   line% .explainKind { explained := ⟨k.name, List.mem_map_of_mem (Kind.mem_all k)⟩,
     unit := e.units.map fun u => ⟨u.ctorName, by cases u <;> decide⟩, means := e.means, next := e.next,
-    contract := e.contract, exit := (e.exit.code.toNat : Int), basis := backingOf k,
+    contract := e.contract, exit := (e.exit.code.toNat : Int), basis := basis e.basis,
     fields := Kind.slotsJson e.slots (Slot.nodup_of_wellFormedAfter (Kind.slots_wellFormed k)).1 }
 
 end LineOf

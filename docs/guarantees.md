@@ -5,7 +5,7 @@ This page is that contract: what a run's lines claim together, what they assume,
 A verdict judges the service's own steps exactly and takes what comes from outside the service as any value of its type, as [Concepts](concepts.md) explains. What else it rests on, it prints in `assumes`.
 The build fails when a theorem a kind names is missing, when a proof uses `sorry`, when the kernel, run again on every declaration of tazuna, rejects one or finds one resting on an axiom beyond Lean's standard three, or when the engine links one that is `unsafe`, `implemented_by`, `extern`, opaque (a `partial def`) or an initializer.
 
-What one kind of line claims is in `explain <kind>`: its `contract`, its exit code, and in `basis` what backs it: under `backedBy`, the theorems it rests on, and for `Target.final`, under `byVerdict`, those of each verdict it can carry, per kind of target (`targetTags`).
+What one kind of line claims is in `explain <kind>`: its `contract`, its exit code, and in `basis` what backs it: under `backedBy`, the theorems it rests on.
 This page does not repeat it.
 [Concepts](concepts.md) explains why the rules are what they are, and [Traces](traces.md) how `verify` reads a log.
 
@@ -34,9 +34,8 @@ A kind printed about two kinds of thing lists both, such as a fault from a `test
 | `run` | the run as a whole, which no field names | `Internal.invalidIr`, `Internal.convert`, `Internal.engine`, `Usage.arguments`, `Usage.system`, `Build.failed`, `Engine.version`, `Budget.within`, `Budget.over` |
 | `specPlace` | a place in the spec: a module's `file`, with `line` and `col` where the line has them, or what `message` or `where` names | `Internal.invalidIr`, `Internal.convert`, `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.keepingBuiltinValue`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.shadowedImport`, `Restricted.mixedReference`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.constructorValue`, `Restricted.annotationNeeded`, `Restricted.rootSpec`, `Illegal.wireName`, `Illegal.owner`, `Illegal.unknownSource`, `Illegal.bounds`, `Illegal.wireType`, `Illegal.stateType`, `Illegal.minimum`, `Illegal.scenario`, `Illegal.rejection`, `Illegal.machineKey`, `Illegal.unknownHandle`, `Illegal.handleName`, `Illegal.tableKey`, `Illegal.response`, `Illegal.ruleName`, `Illegal.tagLabel`, `Illegal.caseName`, `Illegal.initialInstances`, `Illegal.outsideIdName`, `Illegal.freshName`, `Illegal.model` |
 | `service` | one service, `service` | `Illegal.initialInvariant`, `Check.passed`, `Explore.coverage` |
-| `target` | one target of a service, `service` and `target` | `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Prove.notUnreachable`, `Search.reached`, `Search.unreached`, `Search.violated`, `Search.notViolated`, `Explore.reached`, `Explore.unreached`, `Explore.violated`, `Explore.notViolated`, `Explore.pairReached`, `Explore.pairUnreached`, `Explore.inconclusive`, `Undecided.unknown`, `Undecided.unreadModel`, `Target.final` |
-| `targetInputKind` | one target at one input kind's step, `service`, `target` and `inputKind` | `Prove.proved`, `Prove.withinBounds`, `Prove.unproved`, `Undecided.unknown`, `Undecided.unreadModel` |
-| `serviceInputKind` | one input kind of a service, `service` and `inputKind`: its step, where the question is whether the step goes past the bounds, or its fields | `Illegal.valuesMissing`, `Undecided.unknown`, `Undecided.unreadModel` |
+| `target` | one target of a service, `service` and `target` | `Target.holds`, `Target.violated`, `Target.undecided`, `Target.unreachable`, `Target.reached`, `Target.notFound` |
+| `serviceInputKind` | one input kind of a service, `service` and `inputKind` | `Illegal.valuesMissing` |
 | `scenario` | one scenario of a service, `service` and `scenario` | `Fault.invariant`, `Fault.ensures`, `Fault.cascadeLimit`, `Fault.invalidEffect`, `Test.passed`, `Test.changed`, `Test.written`, `Test.badStep` |
 | `traceFile` | one trace file, `trace` | `Fault.invariant`, `Fault.ensures`, `Fault.cascadeLimit`, `Fault.invalidEffect`, `Verify.passed`, `Verify.differs`, `Trace.invalid`, `Undecided.tryLimit` |
 | `kind` | one kind of line, `explained` | `Explain.kind` |
@@ -56,13 +55,11 @@ Three stages answer the question, as the TLA+ tools do:
 - `search` by the solver's bounded search over runs within the bounds, as Apalache does.
 
 Each stage takes only the targets the stages before it left open, and each command runs the stages up to its own, as a build tool's phases do.
-So `explore` prints what `prove` prints and then its own lines, and `search` prints what `explore` prints and then its own.
-
 `prove` leaves each target in one of three states:
 
-- settled: its lines end it. The target reads proved, or no step shows a behavior target at any depth.
-- past the bounds: it holds, or no step shows it, only within the bounds. The proof within the bounds stands alone: whether a step stays within them is a question of its own, which only lifts the target to settled. Where that question has no answer, its `Undecided` line keeps the run at exit 2 and the target stays past the bounds.
-- open: a line has a counterexample or no answer. An open behavior target reads `Prove.notUnreachable` where a step's question about it has a model or `prove` asks nothing about it, and an `Undecided` kind where a question has no answer.
+- settled: the target holds, or no step shows a behavior target, at any depth.
+- past the bounds: it holds, or no step shows it, only for runs whose steps stay within the bounds. Whether a step stays within them is a question of its own, which only lifts the target to settled; where it has a model or no answer, the target stays past the bounds.
+- open: a step's question about the target has a counterexample to induction or no answer, or, for a behavior target, a step's question has a model or `prove` asks nothing about it.
 
 The target's kind and that state decide which stage ends it:
 
@@ -73,11 +70,17 @@ The target's kind and that state decide which stage ends it:
 | a behavior target | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
 | a pair of input kinds | | | `explore` |
 
-Each command ends with one `Target.final` line per target a stage judged, with the target's verdict and the `scope` and `assumes` of the line that gave it, as `explain Target.final` says.
-A line holds no verdict (an `Undecided` line, `Prove.unproved`, `Prove.notUnreachable` or `Explore.inconclusive`), a verdict with no run, or a run that breaks or shows the target, in that order, and a later stage's line takes the place of the earlier one only from a higher place in that order.
-At the same place the earlier one stays: two verdicts speak of different runs, such as `Prove.withinBounds` of every depth within the bounds and `Explore.notViolated` of the runs `explore` covered, and `Prove.unproved` carries a counterexample to induction that `Explore.inconclusive` lacks.
-An earlier stage's line stays as what that stage showed, and the exit code reads every line.
-So an open target, other than a behavior target, keeps exit 2 through the `prove` line that left it open, `Prove.unproved` or an `Undecided` line, unless a run breaks it.
+A command prints one `Target` line per target a stage judged, after every stage it runs, its `Explore.coverage` lines and its budget lines.
+The line's kind is the answer the stages gave, with the exit code in brackets:
+
+| Target | no run exists, as `prove` showed | a stage found a run | neither |
+| --- | --- | --- | --- |
+| a property: a target a fault breaks, or a response | `Target.holds` (0) | `Target.violated` (1) | `Target.undecided` (2) |
+| a behavior target or a pair of input kinds | `Target.unreachable` (0) | `Target.reached` (0) | `Target.notFound` (0), or `Target.undecided` (2) where a question has no answer |
+
+A run a later stage found is never hidden.
+A target past the bounds where no later stage finds a run reads `Target.holds` or `Target.unreachable`, and its `assumes` lists `stepsWithinBounds` with `why`; the exit code stays 0.
+`open` says why a target is undecided, one entry per input kind whose steps `prove` did not show keep a property, and `looked` gives where `explore` and `search` looked for a run and found none.
 
 ## Verdicts are scoped to the model
 
@@ -143,7 +146,7 @@ The search stops at `depth` inputs or `states` states, as the scope's `explore` 
 That is the transition-pair criterion of model-based testing (Chow's switch cover, 1978).
 
 `search` unrolls runs one input longer each time, up to `steps` inputs as the scope's `search` sets it, and splits each length into cubes by the input kinds of the last steps.
-A `Search.unreached` or `Search.notViolated` line does not rest on how the search picks and splits its cubes.
+A `search` entry of a target's `looked` does not rest on how the search picks and splits its cubes.
 The search writes a certificate of its cubes, and a small checker in Lean accepts the line only where the cubes cover the length.
 That each cube's unsat answer answers that cube's question rests on the code that hands each answer to its question, which the trusted base lists.
 
@@ -166,13 +169,14 @@ The entries are sorted, so a line depends on no order the run took.
 | `idsShownBeforeUse` | | `verify` | Ids the service made are used only after an out line showed them, and ids from outside are unrestricted. `verify` refuses a fresh id that no earlier out line showed. |
 | `stepsTaken` | | `semantics` | No step of the run faults or is refused. Such a step leaves the state as it was, and a fault is judged on the line of the target it breaks. |
 | `stepsBeforeLastTaken` | | `semantics` | No step before the last faults or is refused, for the same reason. |
-| `lastStepTaken` | | `semantics` | The run's last step neither faults nor is refused. `Explore.pairUnreached` prints it, as explore counts a pair only where the step of its second input takes place. |
+| `lastStepTaken` | | `semantics` | The run's last step neither faults nor is refused. `explore`'s `looked` entry on a pair prints it, as explore counts a pair only where the step of its second input takes place. |
 | `timerLate` | `machine`, `lateBy` | `verify` | The machine fires each timer at most `lateBy` milliseconds after its deadline. A line that judges steps or runs prints one entry per machine with timers, because the verdict holds only for an implementation that keeps the bound. `verify` reports a clock line past it. |
 | `timerUnbounded` | `machine` | `verify` | The machine fires each timer at or after its deadline, however late. `verify` reports a clock line that names a timer not yet due. |
 | `inputsOneAtATime` | | `recorder` | The implementation finishes an input before the trace's next `in` line. No trace can show it ([What a recorder must keep](traces.md#what-a-recorder-must-keep)). |
 | `timeOnClockLines` | | `recorder` | Time moves and timers fire only on clock lines, one timer per clock line. |
 | `stateDurable` | | `recorder` | The service keeps its state for the whole run, with no restart. |
 | `invariantTaken` | `rule`, and `machine` for a machine's | `semantics` | An invariant the line took as holding before the step, which the run did not prove. It is a target, judged on its own line. |
+| `stepsWithinBounds` | `why` | `unchecked` | No step of the run goes past the model's bounds, which `prove` did not show: a step can (`pastBounds`), or the solver gave no answer (`noAnswer`). The line speaks only of runs within the bounds. |
 
 ## tazuna writes only its write targets
 
@@ -218,7 +222,7 @@ These are what 0.7.0 does not check or does not prove, with what is planned for 
 
 - `explore` reads a field's boundaries off the spec's source, from a comparison of the field with a literal: `<`, `<=`, `>`, `>=`, `==`, `!=`, or a literal in a `case` pattern, in a command's or query's `accepts`, a command's `decide`, or a function they call. The literal side is a literal, an expression of literals, a constant, or a call of a function of no arguments that returns one. The field side is the input itself in `accepts`, `ctx.input` in `decide`, a field or tuple item of either, a variable a `let` or a pattern binds to one of those, or a field of a value of a type the spec declares, such as `line.quantity` in `bag.all(input.lines, satisfying: fn(line) { line.quantity >= 1 })`. A function they call compares the field its call passes, so moving a comparison into a helper changes nothing. A field of a declared type takes the boundaries of every comparison of that field, wherever the type sits in the input. A computed value, such as `bag.size(input.lines) >= 1` or `string.length(input.email) >= 3`, a parameter of a function passed as a value, such as the item `bag.all` hands its predicate, unless the comparison reads a field of it, a comparison in a reaction, a machine or a source's events, and a Date or Duration comparison give none, so list such values in `tazuna.values`. Planned: measure which comparisons specs write that the reading misses.
 - Each service is checked alone. A subscribed event may hold any value of its source's type, whatever the publishing service can emit, so a verdict about one service can rest on an event no publisher sends. No line checks that what one service publishes matches what another expects, nor any property that spans services. Planned for 0.8.0: a publisher declares what it emits and tazuna checks that, a subscriber relies only on that declaration, and properties across services are checked under delay, loss and reordering.
-- `explore` covers the times one step can tell apart, not those a later step can. A service that keeps an instant from one step to a later one lists `keptTimes` under the `coverage`'s `uncoveredTimes`, because a later step can need a time that sums several lengths, such as one between two stored deadlines. Every service with a timer or a response keeps one, since its records keep each deadline. Where the scope lists any `uncoveredTimes`, `explore` prints `Explore.inconclusive` for each target it finds no run of, instead of a line that says it found no run. A target a fault breaks and a behavior target that `prove` left open then go on to `search`, which judges them within `steps`. A response and a target that `prove` holds only within the bounds keep `prove`'s verdict where it gave one. A pair of input kinds, which `prove` never judges, ends with `Explore.inconclusive`. Planned for 0.8.0, in the same design as delay between services: measure what stays uncovered, then choose between longer searches and zones as UPPAAL keeps them.
-- Which services compare times only with the instants they hold, moved by written lengths, is read off the spec's source. `explore` lists every other use, such as computing a time, under the `coverage`'s `uncoveredTimes`. No theorem yet ties that reading to the step, so the one-step coverage behind `Explore.unreached`, `Explore.notViolated` and `Explore.pairUnreached` rests on it. Planned for 0.8.0 with the zones: a theorem that a step with no listed use acts alike on two times that lie on the same side of every tried instant.
+- `explore` covers the times one step can tell apart, not those a later step can. A service that keeps an instant from one step to a later one lists `keptTimes` under the `coverage`'s `uncoveredTimes`, because a later step can need a time that sums several lengths, such as one between two stored deadlines. Every service with a timer or a response keeps one, since its records keep each deadline. Where the coverage lists any `uncoveredTimes`, `explore`'s `looked` entries speak only of the runs it tried, and no line's kind changes. Planned for 0.8.0, in the same design as delay between services: measure what stays uncovered, then choose between longer searches and zones as UPPAAL keeps them.
+- Which services compare times only with the instants they hold, moved by written lengths, is read off the spec's source. `explore` lists every other use, such as computing a time, under the `coverage`'s `uncoveredTimes`. No theorem yet ties that reading to the step, so the one-step coverage behind `explore`'s `looked` entries rests on it. Planned for 0.8.0 with the zones: a theorem that a step with no listed use acts alike on two times that lie on the same side of every tried instant.
 - `check` validates, rather than derives, a few facts of the program loading builds, such as that no two kept functions share a site. A program that breaks one prints `Internal.engine`, a tazuna bug.
 - Ids that cannot be guessed, authentication, and anything else outside the spec's values are the implementation's concern.

@@ -343,10 +343,6 @@ def timeUses (v : ServiceV) : List Ir.TimeUse :=
     (if (inputTys v).any (fun (_, _, _, _, tys) => instantsSum (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
     if instantsSum (keptTys v) != .zero then [.keptTimes] else []
 
-/-- Whether explore's search can stand for every run: no time use its tries are not shown to cover. check refuses a
-model that leaves an input kind untried (`Illegal.valuesMissing`). -/
-def judgesUnmet (v : ServiceV) : Bool := (timeUses v).isEmpty
-
 def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection
 
 /-- The clock lines explore tries at `t`: the bare one, and one per due timer, naming its key. A trace can name every

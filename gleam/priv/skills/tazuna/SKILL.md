@@ -123,28 +123,17 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Verify.passed` | `traceFile` | Nothing. |
 | `Verify.differs` | `traceFile` | Decide whether the implementation or the spec is wrong, and fix that one. |
 | `Trace.invalid` | `traceFile` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
-| `Prove.proved` | `targetInputKind` | Nothing. |
-| `Prove.withinBounds` | `targetInputKind` | Nothing, if the bounds in `scope` are large enough for the service; else raise them. |
-| `Prove.unproved` | `targetInputKind` | If a run reaches `state`, fix the behavior; if none does, state why as another invariant. Run `explore` to look for the run. |
-| `Prove.unreachable` | `target` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
-| `Prove.unreachableWithinBounds` | `target` | Nothing, if the branch is meant never to run; else fix the behavior, or raise a bound `scope` names. |
-| `Prove.notUnreachable` | `target` | Nothing; run `explore` to look for a run that shows it. |
-| `Search.reached`, `Explore.reached`, `Explore.pairReached` | `target` | Nothing; `trace` is a test input for an implementation. |
-| `Search.unreached` | `target` | Nothing, if no run is meant to show the target; else fix the behavior, or raise `steps` or the bounds. |
-| `Search.violated`, `Explore.violated` | `target` | Add the run in `trace` as a scenario, then decide whether the behavior or the target is wrong and fix that one. |
-| `Search.notViolated` | `target` | Nothing; for longer runs or larger bounds, decide the prove line that left the target open or raise `steps` or the bounds. |
-| `Explore.unreached` | `target` | Nothing, if no run is meant to show the target; else fix the behavior, or give explore the `values` or `depth` that reach it. |
-| `Explore.notViolated` | `target` | Nothing; for runs explore did not cover, decide the prove line that left the target open or run `search`. |
-| `Explore.pairUnreached` | `target` | Nothing, if the pair cannot happen; else give explore the `values` that reach it. |
-| `Explore.inconclusive` | `target` | Act on `Target.final`. |
-| `Explore.coverage` | `service` | Nothing. |
-| `Undecided.unknown` | `targetInputKind`, `serviceInputKind`, `target` | Narrow the scope or raise `resource_limit`. Change the spec only where it is wrong, never only to decide the line. |
-| `Undecided.unreadModel` | `targetInputKind`, `serviceInputKind`, `target` | Report `gap` as a limit of tazuna. Change the spec only where it is wrong, never only to decide the line. |
 | `Undecided.tryLimit` | `traceFile` | Raise the model's `tries`, or record a shorter trace. |
+| `Target.holds` | `target` | Nothing, if `assumes` lists what you expect; for `stepsWithinBounds`, raise the bounds in `scope` if they are too small. |
+| `Target.violated` | `target` | Add the run in `trace` as a scenario, then decide whether the behavior or the target is wrong and fix that one. |
+| `Target.undecided` | `target` | For each entry of `open`: look for a run, state an invariant, or shrink the bounds or raise `resource_limit`. |
+| `Target.unreachable` | `target` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
+| `Target.reached` | `target` | Nothing; `trace` is a test input for an implementation. |
+| `Target.notFound` | `target` | Nothing, if no run is meant to show it; else fix the behavior, or widen what `looked` names. |
+| `Explore.coverage` | `service` | Nothing. |
 | `Explain.kind` | `kind` | Nothing. |
 | `Engine.version`, `Budget.within` | `run` | Nothing. |
 | `Budget.over` | `run` | Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you chose. |
-| `Target.final` | `target` | Act on the verdict as `explain` says for its kind. |
 <!-- gen-dsl: end -->
 
 ## Read what a verdict assumes

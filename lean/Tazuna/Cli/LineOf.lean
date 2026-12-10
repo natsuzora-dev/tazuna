@@ -169,47 +169,12 @@ theorem LineField.shape_wellFormed (f : LineField) : (LineField.spec f).shape.we
 where
   all : ∀ f ∈ LineField.all, (LineField.spec f).shape.wellFormed = true := by decide
 
-/-- A `Target.final` line: its verdict, and fields whose presence is its verdict's kind's, the verdict field naming
-that kind. -/
-structure LineOf.FinalLine where
-  verdict : Verdict
-  line : (Universe.upTo LineOf.depth).SlotsEl verdict.kind [] Kind.targetFinal.info.slots
-  named : Before.tagAt ((Universe.upTo LineOf.depth).renderSlots verdict.kind [] _ line) [.verdict] =
-    some verdict.kind.name
-
-/-- A line of the kind: exactly the fields its slots give it, each of its shape, present as its kind's presence says,
-which for `Target.final` is its verdict's kind's. -/
-def LineOf : Kind → Type
-  | .targetFinal => LineOf.FinalLine
-  | kind => (Universe.upTo LineOf.depth).SlotsEl kind [] kind.info.slots
-
-/-- The kind that decides which of a line's fields are present, and the fields. -/
-def LineOf.presence : {kind : Kind} → LineOf kind →
-    (p : Kind) × (Universe.upTo LineOf.depth).SlotsEl p [] kind.info.slots
-  | .targetFinal, l => ⟨l.verdict.kind, l.line⟩
-  | .internal k, v => ⟨.internal k, v⟩
-  | .usage k, v => ⟨.usage k, v⟩
-  | .buildFailed, v => ⟨.buildFailed, v⟩
-  | .restricted k, v => ⟨.restricted k, v⟩
-  | .illegal k, v => ⟨.illegal k, v⟩
-  | .checkPassed, v => ⟨.checkPassed, v⟩
-  | .fault k, v => ⟨.fault k, v⟩
-  | .test k, v => ⟨.test k, v⟩
-  | .verifyPassed, v => ⟨.verifyPassed, v⟩
-  | .verifyDiffers, v => ⟨.verifyDiffers, v⟩
-  | .traceInvalid, v => ⟨.traceInvalid, v⟩
-  | .prove k, v => ⟨.prove k, v⟩
-  | .search k, v => ⟨.search k, v⟩
-  | .explore k, v => ⟨.explore k, v⟩
-  | .undecided k, v => ⟨.undecided k, v⟩
-  | .explainKind, v => ⟨.explainKind, v⟩
-  | .engineVersion, v => ⟨.engineVersion, v⟩
-  | .budgetWithin, v => ⟨.budgetWithin, v⟩
-  | .budgetOver, v => ⟨.budgetOver, v⟩
+/-- A line of the kind: exactly the fields its slots give it, each of its shape, present as its kind's presence says. -/
+def LineOf (kind : Kind) : Type := (Universe.upTo LineOf.depth).SlotsEl kind [] kind.info.slots
 
 /-- The line's fields, keyed, in its slots' order. -/
 def LineOf.fields {kind : Kind} (v : LineOf kind) : List (String × Wire) :=
-  Universe.present ((Universe.upTo LineOf.depth).renderSlots v.presence.1 [] kind.info.slots v.presence.2)
+  Universe.present ((Universe.upTo LineOf.depth).renderSlots kind [] kind.info.slots v)
 
 /-- A field's value on an object nested `n + d` deep, for a renderer that serves every depth with room for its shape. -/
 abbrev FieldEl (n d : Nat) (kind : Kind) (s : Shape) : Type := (Universe.upTo (n + d)).El kind none s

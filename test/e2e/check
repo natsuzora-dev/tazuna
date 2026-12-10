@@ -14,8 +14,8 @@
 # programs the engine runs from beside it, such as z3; not on Windows, which runs no shell script as a program.
 # Each test/trace-format/<n> is a case too: traces in format n, frozen once a release holds them, which the engine must
 # verify while it reads format n.
-# The kinds executable checks the goldens themselves: every line names a kind with only the fields explain names, each
-# target ends with one Target.final line, and every kind of output shows in some case.
+# The kinds executable checks the goldens themselves: every line names a kind with only the fields explain names, no
+# target has two Target lines, and every kind of output shows in some case.
 # Usage: test/e2e/check <the kinds executable> <engine> <the Gleam package's build/dev directory>
 set -eu
 cd "$(dirname "$0")"

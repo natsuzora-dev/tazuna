@@ -58,7 +58,7 @@ prove() {
   shift
   dir=$(mktemp -d "$work/spec.XXXXXX")
   cp -R "$work/spec-package/." "$dir/"
-  cp -R "$root/test/e2e/Prove.proved/src" "$dir/"
+  cp -R "$root/test/e2e/Target.holds/src" "$dir/"
   set -- "$@" HOME="$home" PATH="$path"
   if [ "$platform" = win32-x64 ]; then
     mkdir -p "$home"
@@ -71,11 +71,11 @@ prove() {
     # shellcheck disable=SC2046,SC2086 # one -pa directory per package; one word per argument of the run
     (cd "$dir" && env -i "$@" \
       erl -noshell -pa $(printf '%s ' "$dev"/erlang/*/ebin) -eval 'tazuna:main()' -extra $run) >>"$work/out" 2>>"$work/err" </dev/null || code=$?
-  done <"$root/test/e2e/Prove.proved/args"
+  done <"$root/test/e2e/Target.holds/args"
   echo "$code" >"$work/exit"
 }
 expect() {
-  if ! cmp -s "$work/out" "$root/test/e2e/Prove.proved/stdout" || ! cmp -s "$work/exit" "$root/test/e2e/Prove.proved/exit"; then
+  if ! cmp -s "$work/out" "$root/test/e2e/Target.holds/stdout" || ! cmp -s "$work/exit" "$root/test/e2e/Target.holds/exit"; then
     printf 'fetch: %s printed, with exit code %s:\n' "$1" "$(cat "$work/exit")"
     cat "$work/out" "$work/err"
     exit 1
@@ -156,7 +156,7 @@ END
   chmod +x "$work/aborts"
   prove "$work/user" TAZUNA_ENGINE="$work/aborts"
   # One line per run of the case's args.
-  if [ "$(cat "$work/exit")" != 4 ] || [ "$(grep -c . "$work/out")" != "$(grep -c . "$root/test/e2e/Prove.proved/args")" ] ||
+  if [ "$(cat "$work/exit")" != 4 ] || [ "$(grep -c . "$work/out")" != "$(grep -c . "$root/test/e2e/Target.holds/args")" ] ||
     grep -qv '^{"kind":"Internal.engine","message":"the engine stopped in the middle of a line, with exit status 134; .*"}$' "$work/out"; then
     echo "fetch: an engine that aborted did not end in one Internal.engine line:"
     cat "$work/out" "$work/err"

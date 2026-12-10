@@ -13,19 +13,16 @@ def unexplained (text : String) : List String :=
       | none => ""
     (Tazuna.Kind.validate j).map (at_ ++ ·)
 
-def targetsWithoutOneFinal (texts : List String) : List String := Id.run do
+/-- The targets more than one `Target` line names: a run prints one line per target. -/
+def targetsTwice (texts : List String) : List String := Id.run do
   let mut named : Array String := #[]
-  let mut finals : Array String := #[]
   for text in texts do
     let .ok j := Wire.parse text | continue
     let (some kind, some s, some t) := (Tazuna.strAt j "kind", Tazuna.strAt j "service", Tazuna.Ir.Surface.field? j "target")
       | continue
-    let key := s!"service {s}, target {t.print}"
-    if kind == "Target.final" then finals := finals.push key
-    else if kind.startsWith "Explore." || kind.startsWith "Search." then named := named.push key
-  let count (key : String) := (finals.filter (· == key)).size
-  return ((named ++ finals).toList.eraseDups.filter (count · != 1)).map
-    fun key => s!"{key} ends with {count key} Target.final lines, not one"
+    if kind.startsWith "Target." then named := named.push s!"service {s}, target {t.print}"
+  return (named.toList.eraseDups.filter fun key => (named.filter (· == key)).size > 1).map
+    fun key => s!"{key} has more than one Target line"
 
 /-- The kinds the files must show, and what to do where one shows in none: with `--launcher`, every kind the launcher
 prints, which gleam/test/launch_test.gleam writes one line of each. -/
@@ -44,7 +41,7 @@ def main (args : List String) : IO UInt32 := do
     for text in texts do
       if let .ok j := Wire.parse text then
         if let some kind := Tazuna.strAt j "kind" then shown := shown.push kind
-    for problem in texts.flatMap unexplained ++ targetsWithoutOneFinal texts do
+    for problem in texts.flatMap unexplained ++ targetsTwice texts do
       IO.eprintln s!"{file}: {problem}"
       ok := false
   for k in kinds do

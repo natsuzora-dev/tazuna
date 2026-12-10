@@ -5,94 +5,137 @@ namespace Tazuna.Cli
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
-/-- The line a target's `Target.final` repeats, of the target's lines in the order the stages gave them, prove's
-verdict first: each line takes the place of the one kept so far where `Standing.replaces` says so. -/
-def finalLine {α : Type} (verdict : α → Verdict) (lines : List α) : Option α :=
-  lines.foldl (finalLine.keep verdict) none
-where keep (verdict : α → Verdict) : Option α → α → Option α
-  | some e, l => some (if (verdict l).standing.replaces (verdict e).standing then l else e)
-  | none, l => some l
+/-- What the stages answered of a target's question, whether a run breaks the property or reaches the output kind:
+a proof there is none, with the assumptions it rests on; a run, as a later stage found it; or neither, with why the
+stages settled nothing and where they looked. -/
+inductive Result (t : Target) where
+  | proof (assumes : List Assumed)
+  | run (by_ : LineOf.Finder) (trace : String) (steps : Nat) (fault : t.MetFault)
+  | neither (opens : List LineOf.Open) (looked : List LineOf.Looked)
 
-section
-variable {α : Type} {verdict : α → Verdict}
+/-- How far a result settles the target. -/
+inductive Settled where
+  | proof
+  | run
+  /-- Neither; `unanswered` where a question the stages asked has no answer. -/
+  | neither (unanswered : Bool)
 
-theorem finalLine.keep_mem : ∀ (init : Option α) (ls : List α) {x : α},
-    ls.foldl (keep verdict) init = some x → x ∈ ls ∨ init = some x
-  | _, [], _, h => .inr h
-  | init, l :: ls, x, h => by
-    rcases keep_mem (keep verdict init l) ls h with hm | he
-    · exact .inl (List.mem_cons_of_mem _ hm)
-    · cases init with
-      | none =>
-        simp only [keep, Option.some.injEq] at he
-        exact .inl (by simp [← he])
-      | some e =>
-        simp only [keep, Option.some.injEq] at he
-        split at he
-        · exact .inl (by simp [← he])
-        · exact .inr (by rw [he])
+def Result.settled {t : Target} : Result t → Settled
+  | .proof _ => .proof
+  | .run .. => .run
+  | .neither os _ => .neither !os.isEmpty
 
-/-- `Target.final` repeats one of the target's lines, whose own theorem backs it. -/
-theorem finalLine_mem {ls : List α} {x : α} (h : finalLine verdict ls = some x) : x ∈ ls := by
-  rcases finalLine.keep_mem none ls h with hm | he
-  · exact hm
-  · cases he
+/-- The kind of a target's line, by whether the target is a property and how far the stages settled it (5a of the
+spec): a proof is `holds` or `unreachable`, a run `violated` or `reached`, and neither `undecided` for a property or
+where a question has no answer, else `notFound`. -/
+def TargetKind.of (property : Bool) : Settled → TargetKind
+  | .proof => if property then .holds else .unreachable
+  | .run => if property then .violated else .reached
+  | .neither unanswered => if property || unanswered then .undecided else .notFound
 
-theorem finalLine.keep_keeps (e : α) :
-    ∀ ls : List α, (∀ l ∈ ls, (verdict l).standing.rank ≤ (verdict e).standing.rank) →
-      ls.foldl (keep verdict) (some e) = some e
-  | [], _ => rfl
-  | l :: ls, h => by
-    have hr : (verdict l).standing.replaces (verdict e).standing = false := by
-      simp [Standing.replaces, h l (by simp)]
-    simp only [List.foldl_cons, keep, hr, Bool.false_eq_true, ite_false]
-    exact keep_keeps e ls fun l' hl' => h l' (by simp [hl'])
+/-- The first run a later stage found. -/
+def firstRun {t : Target} : List (Later t) → Option (Result t)
+  | [] => none
+  | .met b tr st f :: _ => some (.run b tr st f)
+  | _ :: ls => firstRun ls
 
-/-- A line stays the target's `Target.final` past every later line that settles the target no further: a later line
-of equal standing does not take its place. -/
-theorem finalLine_keeps {e : α} {later : List α}
-    (h : ∀ l ∈ later, (verdict l).standing.rank ≤ (verdict e).standing.rank) :
-    finalLine verdict (e :: later) = some e :=
-  finalLine.keep_keeps e later h
+/-- What explore's and search's results and prove's verdict come to: a run a later stage found, else prove's proof,
+else neither. -/
+def Result.of {t : Target} (later : List (Later t)) : Option (ProveEnd t) → Result t
+  | p =>
+    let opened := later.filterMap (·.opened?)
+    let looked := later.filterMap (·.looked?)
+    match firstRun later with
+    | some r => r
+    | none => match p with
+      | some ⟨.proved .., as⟩ | some ⟨.unreachable .., as⟩ => .proof as
+      | some ⟨.withinBounds _ _ _ gap, as⟩ | some ⟨.unreachableWithinBounds _ _ _ gap, as⟩ =>
+        .proof (as ++ [.stepsWithinBounds gap])
+      | some ⟨.unproved _ os, _⟩ | some ⟨.undecided _ os, _⟩ => .neither (os.1 ++ opened) looked
+      | some ⟨.notUnreachable _, _⟩ | none => .neither opened looked
 
-theorem finalLine.keep_finds : ∀ (init : Option α) (ls : List α),
-    (∃ l ∈ ls, (verdict l).standing = .witnessed) →
-    ∃ x, ls.foldl (keep verdict) init = some x ∧ (verdict x).standing = .witnessed
-  | _, [], ⟨_, h, _⟩ => absurd h (List.not_mem_nil)
-  | init, l :: ls, ⟨w, hw, hs⟩ => by
-    by_cases hl : (verdict l).standing = .witnessed
-    · obtain ⟨x, hk, hx⟩ : ∃ x, keep verdict init l = some x ∧ (verdict x).standing = .witnessed := by
-        cases init with
-        | none => exact ⟨l, rfl, hl⟩
-        | some e =>
-          by_cases he : (verdict e).standing = .witnessed
-          · exact ⟨e, by simp [keep, Standing.replaces, he, hl], he⟩
-          · refine ⟨l, ?_, hl⟩
-            have hr : (verdict l).standing.replaces (verdict e).standing = true := by
-              revert he; rw [hl]; cases (verdict e).standing <;> simp [Standing.replaces, Standing.rank]
-            simp only [keep, hr, ite_true]
-      simp only [List.foldl_cons, hk]
-      refine ⟨x, keep_keeps x ls fun l' _ => ?_, hx⟩
-      rw [hx]; cases (verdict l').standing <;> simp [Standing.rank]
-    · have hm : w ∈ ls := by
-        rcases List.mem_cons.1 hw with rfl | h
-        · exact absurd hs hl
-        · exact h
-      exact keep_finds _ ls ⟨w, hm, hs⟩
+/-- What the stages gave a target come to. -/
+def Flow.result {t : Target} (f : Flow t) : Result t := Result.of f.later f.prove?
 
-/-- Where a line of the target holds a run that breaks or shows it, `Target.final` repeats such a line: no later line
-hides a counterexample or a reached trace. -/
-theorem finalLine_witnessed {ls : List α} (h : ∃ l ∈ ls, (verdict l).standing = .witnessed) :
-    ∃ x, finalLine verdict ls = some x ∧ (verdict x).standing = .witnessed :=
-  finalLine.keep_finds none ls h
+theorem firstRun_met {t : Target} (ls : List (Later t)) (h : ∃ b tr st fl, Later.met b tr st fl ∈ ls) :
+    ∃ b tr st fl, firstRun ls = some (.run b tr st fl) := by
+  induction ls with
+  | nil => obtain ⟨_, _, _, _, h⟩ := h; cases h
+  | cons l ls ih =>
+    cases l with
+    | met b tr st fl => exact ⟨b, tr, st, fl, rfl⟩
+    | looked _ =>
+      obtain ⟨b, tr, st, fl, h⟩ := h
+      simp only [firstRun]; exact ih ⟨b, tr, st, fl, by simpa using h⟩
+    | opened _ =>
+      obtain ⟨b, tr, st, fl, h⟩ := h
+      simp only [firstRun]; exact ih ⟨b, tr, st, fl, by simpa using h⟩
 
-end
+theorem firstRun_none {t : Target} (ls : List (Later t)) (h : ∀ b tr st fl, Later.met b tr st fl ∉ ls) :
+    firstRun ls = none := by
+  induction ls with
+  | nil => rfl
+  | cons l ls ih =>
+    cases l with
+    | met b tr st fl => exact absurd (by simp) (h b tr st fl)
+    | looked _ => simp only [firstRun]; exact ih fun b tr st fl hm => h b tr st fl (by simp [hm])
+    | opened _ => simp only [firstRun]; exact ih fun b tr st fl hm => h b tr st fl (by simp [hm])
 
-def printFinals {c : CheckedSpec} (services : List (ServiceRun c)) : CliM Unit := do
-  for ⟨sv, runs⟩ in services do
-    for t in runs do
-      if let some j := finalLine (·.verdict) t.flow.lines then
-        emit (LineOf.final (t.aim (targetKey sv.v.name t.target)) j.verdict j.rests)
+/-- A run a later stage found of the target is never hidden: the target's line holds a run. -/
+theorem Flow.result_met {t : Target} {f : Flow t} (h : ∃ b tr st fl, Later.met b tr st fl ∈ f.later) :
+    f.result.settled = .run := by
+  obtain ⟨b, tr, st, fl, hr⟩ := firstRun_met _ h
+  unfold Flow.result Result.of
+  rw [hr]
+  rfl
+
+/-- prove's verdict at any depth or within the bounds stays the target's where no later stage found a run: the
+line holds a proof. -/
+theorem Flow.result_proof {t : Target} {f : Flow t} {p : ProveEnd t} (hp : f.prove? = some p)
+    (hv : p.verdict.open = false ∨ p.verdict matches .withinBounds .. ∨ p.verdict matches .unreachableWithinBounds ..)
+    (h : ∀ b tr st fl, Later.met b tr st fl ∉ f.later) : f.result.settled = .proof := by
+  unfold Flow.result Result.of
+  rw [firstRun_none _ h, hp]
+  obtain ⟨v, a⟩ := p
+  cases v <;> first | rfl | (simp [ProveVerdict.open] at hv)
+
+/-- The line of a target with the result `r`, of the kind `TargetKind.of` gives (`Result.line_kind`). -/
+def Result.line {t : Target} {rt : Ty} (a : LineOf.Aim) (ha : a.target = t) (model : String) (b : BoundsV rt)
+    (limit : Int) : Result t → AnyLine
+  | .proof as => if t.breakable then ⟨_, LineOf.holds a model b as⟩ else ⟨_, LineOf.unreachable a model b as⟩
+  | .run by_ trace steps fault => ⟨_, (LineOf.found a by_ trace steps (ha ▸ fault)).2⟩
+  | .neither os ls =>
+    if t.breakable || !os.isEmpty then ⟨_, LineOf.undecided a model b limit os ls⟩
+    else ⟨_, LineOf.notFound a model b ls⟩
+
+theorem found_kind (a : LineOf.Aim) (by_ : LineOf.Finder) (trace : String) (steps : Nat) (fault : a.target.MetFault) :
+    (LineOf.found a by_ trace steps fault).1 = if a.target.breakable then .violated else .reached := by
+  obtain ⟨service, t, within, only⟩ := a
+  cases t <;> rfl
+
+/-- A target's line is of the kind its result and whether it is a property give, as the spec's table of verdicts
+says. -/
+theorem Result.line_kind {t : Target} {rt : Ty} (a : LineOf.Aim) (ha : a.target = t) (model : String) (b : BoundsV rt)
+    (limit : Int) (r : Result t) : (r.line a ha model b limit).1 = .target (TargetKind.of t.breakable r.settled) := by
+  cases r with
+  | proof as =>
+    simp only [Result.line, Result.settled, TargetKind.of]
+    by_cases hc : t.breakable = true <;> simp [hc]
+  | run by_ trace steps fault =>
+    subst ha
+    simp only [Result.line, Result.settled, TargetKind.of, found_kind]
+  | neither os ls =>
+    simp only [Result.line, Result.settled, TargetKind.of]
+    by_cases hc : (t.breakable || !os.isEmpty) = true <;> simp only [hc] <;> rfl
+
+/-- Each target's one line, of every target a stage judged: none for a target `--only` leaves out, or a pair of input
+kinds where explore did not run. -/
+def targetLines {c : CheckedSpec} (rm : RunModel) (services : List (ServiceRun c)) : List AnyLine :=
+  services.flatMap fun ⟨sv, runs⟩ => runs.filterMap fun t =>
+    match t.flow with
+    | .omitted | .toExplore (.pair _) => none
+    | f => some (f.result.line (t.aim (targetKey sv.v.name t.target)) (Aimed.aim_target ..) rm.name sv.b
+      rm.model.resourceLimit)
 
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
     (undecided : Nat) : CliM Unit := do
@@ -116,14 +159,12 @@ def startRun (root : String) (opts : Options) (stages : Route) (c : CheckedRoot)
   let solver ← Solver.find tally
   return some { cm, name, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
 
-def endRun (r : Run) (p : Proven r.cm.checked) (spent : Option ExploreSpent) (services : List (ServiceRun r.cm.checked)) :
-    CliM Unit := do
-  let later := services.flatMap fun run => run.targets.flatMap (·.flow.later)
-  let undecided := p.undecided + later.countP (·.verdict.kind.info.exit matches .undecided)
-  printBudgets r.name r.cm.model r.solver.tally spent undecided
-  printFinals services
+def endRun (r : Run) (spent : Option ExploreSpent) (services : List (ServiceRun r.cm.checked)) : CliM Unit := do
+  let lines := targetLines r.rm services
+  printBudgets r.name r.cm.model r.solver.tally spent (lines.countP (·.1 == .target .undecided))
+  for ⟨_, l⟩ in lines do emit l
 
-/-- Runs the stages up to the command's own, then the budgets and each target's final line. -/
+/-- Runs the stages up to the command's own, then the budgets and each target's line. -/
 def staged (s : Staged) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let some r ← startRun s.root opts s.tag c | return
   let some p ← proveStage r | return
@@ -131,13 +172,13 @@ def staged (s : Staged) (opts : Options) (c : CheckedRoot) : CliM Unit := do
     if opts.only.isNone then (Dir.Tree.testInputs dir).place.clear
     exploreStage r dir p
   match s with
-  | .prove _ => endRun r p none p.services
+  | .prove _ => endRun r none p.services
   | .explore _ dir =>
     let some e ← explored dir | return
-    endRun r p (some e.spent) e.services
+    endRun r (some e.spent) e.services
   | .search _ dir =>
     let some e ← explored dir | return
     let some ss ← searchStage r dir p e | return
-    endRun r p (some e.spent) ss
+    endRun r (some e.spent) ss
 
 end Tazuna.Cli

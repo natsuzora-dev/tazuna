@@ -149,15 +149,15 @@ Prove the invariant:
 gleam run -m tazuna -- prove my_spec
 ```
 
-`prove` checks that the initial records keep the invariant.
-Then it checks that each kind of step, a run of `add` and a clock line, keeps the invariant from any state that keeps it.
-The run ends with one `Target.final` line per target, here the invariant and the cascade bound:
+`prove` checks that each kind of step, a run of `add` and a clock line, keeps the invariant from any state that keeps it; `check` already refused initial records that break it.
+The run ends with one line per target, here the invariant:
 
 ```json
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.final","only":"counter/violated/invariant the+count+is+never+negative","service":"counter","target":{"rule":"the count is never negative","tag":"invariant"},"verdict":"Prove.proved"}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Target.holds","only":"counter/violated/invariant the+count+is+never+negative","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"rule":"the count is never negative","tag":"invariant"}}
 ```
 
-`Prove.proved` says that no run of the counter breaks the invariant, on the assumption its `assumes` lists: ids the service makes are used only after a line has shown them.
+`Target.holds` says that no run of the counter within the model's bounds breaks the invariant, on the assumption its `assumes` lists: ids the service makes are used only after a line has shown them.
+The output kinds, such as `add accepted`, read `Target.notFound`: `prove` alone looks for no run, and `explore` and `search` write runs that reach them.
 <!-- /get-started -->
 
 ## Learn tazuna

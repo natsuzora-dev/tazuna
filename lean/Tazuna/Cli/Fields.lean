@@ -107,6 +107,8 @@ def assumed (a : Assumed) : FieldEl n 2 k assumedShape :=
   | .inputsOneAtATime => obj% assumedShape "inputsOneAtATime" { checkedBy := checkedBy a.checkedBy }
   | .timeOnClockLines => obj% assumedShape "timeOnClockLines" { checkedBy := checkedBy a.checkedBy }
   | .stateDurable => obj% assumedShape "stateDurable" { checkedBy := checkedBy a.checkedBy }
+  | .stepsWithinBounds why => obj% assumedShape "stepsWithinBounds"
+    { why := ⟨why.ctorName, by cases why <;> decide⟩, checkedBy := checkedBy a.checkedBy }
 
 /-- What a verdict assumes, each once, sorted by `Assumed.key`. -/
 def assumes (as : List Assumed) : FieldEl n 2 k (.list assumedShape) :=
@@ -210,8 +212,8 @@ def differsRefused (file : String) (line : Int) : Ir.NotEnabled → LineOf .veri
     | .timerLate => line% .verifyDiffers { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerLate.name, by decide⟩,
         assumes := assumes verifyAssumes }
 
-def tryLimit (file : String) (line : Int) (model : String) (tries : Int) : LineOf (.undecided .tryLimit) :=
-  line% (.undecided .tryLimit) { trace := file, line := line, scope := obj% scopeShape { model := model, tries := tries } }
+def tryLimit (file : String) (line : Int) (model : String) (tries : Int) : LineOf .tryLimit :=
+  line% .tryLimit { trace := file, line := line, scope := obj% scopeShape { model := model, tries := tries } }
 
 def unread (file : String) (line : Int) : Trace.Unread → LineOf .traceInvalid
   | .unlisted what name => line% .traceInvalid { trace := file, line := line,
@@ -338,49 +340,22 @@ structure ExploreCaps where
   itemsAtMost : Int
   waits : List Int
 
-/-- The kinds whose scope names explore's caps. -/
-inductive ExploreScoped where
-  | coverage | unreached | notViolated | pairUnreached | inconclusive
-
-def ExploreScoped.kind : ExploreScoped → Kind
-  | .coverage => .explore .coverage
-  | .unreached => .explore .unreached
-  | .notViolated => .explore .notViolated
-  | .pairUnreached => .explore .pairUnreached
-  | .inconclusive => .explore .inconclusive
-
-def exploreScope {r : Ir.Ty} (caps : ExploreCaps) (b : Ir.BoundsV r) (e : ExploreScoped) :
-    FieldEl n 4 e.kind scopeShape :=
-  obj% scopeShape by cases e <;> rfl { model := caps.model, bounds := bounds b, exploreDepth := caps.exploreDepth,
+def exploreScope {r : Ir.Ty} (caps : ExploreCaps) (b : Ir.BoundsV r) : FieldEl n 4 .exploreCoverage scopeShape :=
+  obj% scopeShape { model := caps.model, bounds := bounds b, exploreDepth := caps.exploreDepth,
     exploreStates := caps.exploreStates, itemsAtMost := caps.itemsAtMost, waits := caps.waits }
 
-/-- The kinds of a verdict within the bounds, whose scope names the written bounds alone. -/
-inductive BoundsScoped where
-  | withinBounds | unreachableWithinBounds
+/-- The target kinds whose lines name the scope. -/
+inductive Scoped where
+  | holds | undecided | unreachable | notFound
 
-def BoundsScoped.kind : BoundsScoped → Kind
-  | .withinBounds => .prove .withinBounds
-  | .unreachableWithinBounds => .prove .unreachableWithinBounds
+def Scoped.kind : Scoped → Kind
+  | .holds => .target .holds
+  | .undecided => .target .undecided
+  | .unreachable => .target .unreachable
+  | .notFound => .target .notFound
 
-def boundsScope {r : Ir.Ty} (model : String) (b : Ir.BoundsV r) (e : BoundsScoped) : FieldEl n 4 e.kind scopeShape :=
+def targetScope {r : Ir.Ty} (model : String) (b : Ir.BoundsV r) (e : Scoped) : FieldEl n 4 e.kind scopeShape :=
   obj% scopeShape by cases e <;> rfl { model := model, bounds := bounds b }
-
-/-- The kinds of search's verdict with no run, whose scope names the steps it searched. -/
-inductive SearchScoped where
-  | unreached | notViolated
-
-def SearchScoped.kind' : SearchScoped → SearchKind
-  | .unreached => .unreached
-  | .notViolated => .notViolated
-
-def SearchScoped.kind (e : SearchScoped) : Kind := .search e.kind'
-
-def searchScope {r : Ir.Ty} (model : String) (b : Ir.BoundsV r) (steps : Int) (e : SearchScoped) :
-    FieldEl n 4 e.kind scopeShape :=
-  obj% scopeShape by cases e <;> rfl { model := model, bounds := bounds b, stepsAtMost := steps }
-
-def unknownScope (model : String) (limit : Int) : FieldEl n 4 (.undecided .unknown) scopeShape :=
-  obj% scopeShape { model := model, resourceLimit := limit }
 
 def stopped (s : Explore.Stopped) : {t // t ∈ Explore.Stopped.Tag.all.map (·.name)} :=
   ⟨s.name, by cases s <;> decide⟩
@@ -413,160 +388,23 @@ def valuesMissing (model service : String) (kind : Ir.InputKind) (fields : List 
   line% (.illegal .valuesMissing) { model := model, service := service, inputKind := inputKind kind,
     inputFields := fields.map fun (path, ty) => obj% inputFieldsShape { field := fieldPath path, type := ty } }
 
-/-- What a target's line rests on, which `Target.final` repeats: its scope and its assumptions, where its kind gives
-them. -/
-structure Rests (k : Kind) where
-  scope : Option ((Universe.upTo LineOf.depth).El k none scopeShape) := none
-  assumes : Option ((Universe.upTo LineOf.depth).El k none (.list assumedShape)) := none
-
-/-- A line and what it rests on, built from the same values. -/
-abbrev Rested (k : Kind) := LineOf k × Rests k
-
 def exploreCoverage {r : Ir.Ty} (service : String) (caps : ExploreCaps) (b : Ir.BoundsV r)
-    (cov : FieldEl 4 4 (.explore .coverage) coverageShape) (states : List Nat) (transitions : Nat) :
-    LineOf (.explore .coverage) :=
-  line% (.explore .coverage) { service := service, scope := exploreScope caps b .coverage, coverage := cov,
+    (cov : FieldEl 4 4 .exploreCoverage coverageShape) (states : List Nat) (transitions : Nat) :
+    LineOf .exploreCoverage :=
+  line% .exploreCoverage { service := service, scope := exploreScope caps b, coverage := cov,
     states := states.map fun (s : Nat) => (s : Int), transitions := (transitions : Int) }
-
-/-- explore's verdict on a target it met no run of: unmet, where its theorem reads the absence, or inconclusive. -/
-inductive ExploreUnmet where
-  | unreached | notViolated | pairUnreached | inconclusive
-
-def ExploreUnmet.kind : ExploreUnmet → ExploreKind
-  | .unreached => .unreached
-  | .notViolated => .notViolated
-  | .pairUnreached => .pairUnreached
-  | .inconclusive => .inconclusive
-
-/-- explore's line on a target it met no run of, with what it rests on. -/
-def exploreUnmet {r : Ir.Ty} (a : Aim) (caps : ExploreCaps) (b : Ir.BoundsV r)
-    (cov : (k : Kind) → FieldEl 4 4 k coverageShape) (as : List Assumed) :
-    ExploreUnmet → (k : ExploreVerdict) × Rested (.explore k.1)
-  | .unreached => ⟨⟨.unreached, by decide⟩, line% (.explore .unreached) { service := a.service,
-      target := target a.target a.within, only := a.only, scope := exploreScope caps b .unreached, coverage := cov _,
-      assumes := assumes as }, { scope := some (exploreScope caps b .unreached), assumes := some (assumes as) }⟩
-  | .notViolated => ⟨⟨.notViolated, by decide⟩, line% (.explore .notViolated) { service := a.service,
-      target := target a.target a.within, only := a.only, scope := exploreScope caps b .notViolated,
-      coverage := cov _, assumes := assumes as },
-      { scope := some (exploreScope caps b .notViolated), assumes := some (assumes as) }⟩
-  | .pairUnreached => ⟨⟨.pairUnreached, by decide⟩, line% (.explore .pairUnreached) { service := a.service,
-      target := target a.target a.within, only := a.only, scope := exploreScope caps b .pairUnreached,
-      coverage := cov _, assumes := assumes as },
-      { scope := some (exploreScope caps b .pairUnreached), assumes := some (assumes as) }⟩
-  | .inconclusive => ⟨⟨.inconclusive, by decide⟩, line% (.explore .inconclusive) { service := a.service,
-      target := target a.target a.within, only := a.only, scope := exploreScope caps b .inconclusive,
-      coverage := cov _ }, { scope := some (exploreScope caps b .inconclusive) }⟩
 
 /-- What a run explore met of the target ends in, as its line reads it: the fault, for a fault target; nothing else. -/
 @[reducible] def _root_.Tazuna.Cli.Target.MetFault : Target → Type
   | .fault _ => Ir.Fault
   | _ => Unit
 
-/-- explore's line on a run it met of the target: the run's trace and its inputs, and for a fault target the fault
-the run ends in. -/
-def exploreMet (a : Aim) (trace : String) (steps : Nat) (fault : a.target.MetFault) :
-    (k : ExploreVerdict) × LineOf (.explore k.1) :=
-  match a, fault with
-  | ⟨service, .behavior g, within, only⟩, () => ⟨⟨.reached, by decide⟩, line% (.explore .reached) { service := service,
-      target := target (.behavior g) within, only := only, trace := trace, steps := (steps : Int) }⟩
-  | ⟨service, .pair x y, within, only⟩, () => ⟨⟨.pairReached, by decide⟩, line% (.explore .pairReached) {
-      service := service, target := target (.pair x y) within, only := only, trace := trace,
-      steps := (steps : Int) }⟩
-  | ⟨service, .fault g, within, only⟩, f => ⟨⟨.violated, by decide⟩, line% (.explore .violated) by cases g <;> rfl
-      { service := service, target := target (.fault g) within, only := only, trace := trace,
-        steps := (steps : Int), outcome := outcome (.halted (.fault f)) }⟩
-  | ⟨service, .response n, within, only⟩, () => ⟨⟨.violated, by decide⟩, line% (.explore .violated) {
-      service := service, target := target (.response n) within, only := only, trace := trace,
-      steps := (steps : Int) }⟩
-
-def searchReached (a : Aim) (trace : String) (steps : Nat) : LineOf (.search .reached) :=
-  line% (.search .reached) { service := a.service, target := target a.target a.within, only := a.only,
-    trace := trace, steps := (steps : Int) }
-
-def searchBreaks (a : Aim) (trace : String) (steps : Nat) (f : Ir.Fault) : LineOf (.search .violated) :=
-  line% (.search .violated) { service := a.service, target := target a.target a.within, only := a.only,
-    trace := trace, steps := (steps : Int), outcome := outcome (.halted (.fault f)) }
-
-def searchUnmet {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (stepsAtMost : Int) (as : List Assumed) :
-    (e : SearchScoped) → Rested e.kind
-  | .unreached => (line% (.search .unreached) { service := a.service, target := target a.target a.within,
-      only := a.only, scope := searchScope model b stepsAtMost .unreached, assumes := assumes as },
-      { scope := some (searchScope model b stepsAtMost .unreached), assumes := some (assumes as) })
-  | .notViolated => (line% (.search .notViolated) { service := a.service, target := target a.target a.within,
-      only := a.only, scope := searchScope model b stepsAtMost .notViolated, assumes := assumes as },
-      { scope := some (searchScope model b stepsAtMost .notViolated), assumes := some (assumes as) })
-
 /-- Why a question has no answer: the solver gave up, or Lean did not take its model. -/
 inductive Undecided where
   | unknown (cause : Smt.Unknown)
   | unreadModel (gap : String)
 
-def Undecided.verdict : Undecided → UndecidedVerdict
-  | .unknown _ => ⟨.unknown, by decide⟩
-  | .unreadModel _ => ⟨.unreadModel, by decide⟩
-
 def unknownCause (c : Smt.Unknown) : {t // t ∈ Smt.Unknown.Tag.all.map (·.name)} := ⟨c.name, by cases c <;> decide⟩
-
-/-- The question an `Undecided` line leaves open, with what names it. -/
-inductive OpenQuestion where
-  /-- prove's question about a step of the input kind: whether it goes past the bounds. -/
-  | bounds (service : String) (kind : Ir.InputKind) (step : InputStep)
-  /-- prove's question about a step of the input kind and a target: whether it breaks the target, or, for
-  `responseBounds`, goes past the bounds tracking the response's trigger. -/
-  | target (a : Aim) (responseBounds : Bool) (kind : Ir.InputKind) (step : InputStep)
-  /-- prove's dead questions of a behavior target. -/
-  | shows (a : Aim)
-  /-- search's question, reach or break, over runs of `steps` inputs. -/
-  | search (a : Aim) (reach : Bool) (steps : Nat)
-
-/-- What an `Undecided` line of the kind rests on: the resource limit of an unknown answer, nothing else. -/
-def undecidedRests (model : String) (limit : Int) : (k : UndecidedVerdict) → Rests (.undecided k.1)
-  | ⟨.unknown, _⟩ => { scope := some (unknownScope model limit) }
-  | ⟨.unreadModel, _⟩ => {}
-  | ⟨.tryLimit, h⟩ => absurd rfl h
-
-/-- The `Undecided` line of the open question, with what it rests on. -/
-def undecided (model : String) (limit : Int) : Undecided → OpenQuestion → (k : UndecidedVerdict) × Rested (.undecided k.1)
-  | .unknown c, .bounds service kind st => ⟨⟨.unknown, by decide⟩, line% (.undecided .unknown) { service := service,
-      stage := ⟨"prove", by decide⟩, question := ⟨"bounds", by decide⟩, step := step st, inputKind := inputKind kind,
-      cause := unknownCause c, scope := unknownScope model limit }, { scope := some (unknownScope model limit) }⟩
-  | .unknown c, .target a false kind st => ⟨⟨.unknown, by decide⟩, line% (.undecided .unknown) { service := a.service,
-      stage := ⟨"prove", by decide⟩, question := ⟨"target", by decide⟩, target := target a.target a.within,
-      only := a.only, step := step st, inputKind := inputKind kind, cause := unknownCause c,
-      scope := unknownScope model limit }, { scope := some (unknownScope model limit) }⟩
-  | .unknown c, .target a true kind st => ⟨⟨.unknown, by decide⟩, line% (.undecided .unknown) { service := a.service,
-      stage := ⟨"prove", by decide⟩, question := ⟨"responseBounds", by decide⟩, target := target a.target a.within,
-      only := a.only, step := step st, inputKind := inputKind kind, cause := unknownCause c,
-      scope := unknownScope model limit }, { scope := some (unknownScope model limit) }⟩
-  | .unknown c, .shows a => ⟨⟨.unknown, by decide⟩, line% (.undecided .unknown) { service := a.service, stage := ⟨"prove", by decide⟩,
-      question := ⟨"shows", by decide⟩, target := target a.target a.within, only := a.only,
-      cause := unknownCause c, scope := unknownScope model limit }, { scope := some (unknownScope model limit) }⟩
-  | .unknown c, .search a true steps => ⟨⟨.unknown, by decide⟩, line% (.undecided .unknown) { service := a.service,
-      stage := ⟨"search", by decide⟩, question := ⟨"reach", by decide⟩, target := target a.target a.within,
-      only := a.only, steps := (steps : Int), cause := unknownCause c, scope := unknownScope model limit },
-      { scope := some (unknownScope model limit) }⟩
-  | .unknown c, .search a false steps => ⟨⟨.unknown, by decide⟩, line% (.undecided .unknown) { service := a.service,
-      stage := ⟨"search", by decide⟩, question := ⟨"break", by decide⟩, target := target a.target a.within,
-      only := a.only, steps := (steps : Int), cause := unknownCause c, scope := unknownScope model limit },
-      { scope := some (unknownScope model limit) }⟩
-  | .unreadModel g, .bounds service kind st => ⟨⟨.unreadModel, by decide⟩, line% (.undecided .unreadModel) { service := service,
-      stage := ⟨"prove", by decide⟩, question := ⟨"bounds", by decide⟩, step := some (step st),
-      inputKind := some (inputKind kind), gap := g }, {}⟩
-  | .unreadModel g, .target a false kind st => ⟨⟨.unreadModel, by decide⟩, line% (.undecided .unreadModel) { service := a.service,
-      stage := ⟨"prove", by decide⟩, question := ⟨"target", by decide⟩, target := target a.target a.within,
-      only := a.only, step := some (step st), inputKind := some (inputKind kind), gap := g }, {}⟩
-  | .unreadModel g, .target a true kind st => ⟨⟨.unreadModel, by decide⟩, line% (.undecided .unreadModel) { service := a.service,
-      stage := ⟨"prove", by decide⟩, question := ⟨"responseBounds", by decide⟩, target := target a.target a.within,
-      only := a.only, step := some (step st), inputKind := some (inputKind kind), gap := g }, {}⟩
-  | .unreadModel g, .shows a => ⟨⟨.unreadModel, by decide⟩, line% (.undecided .unreadModel) { service := a.service,
-      stage := ⟨"prove", by decide⟩, question := ⟨"shows", by decide⟩, target := target a.target a.within,
-      only := a.only, gap := g }, {}⟩
-  | .unreadModel g, .search a true steps => ⟨⟨.unreadModel, by decide⟩, line% (.undecided .unreadModel) { service := a.service,
-      stage := ⟨"search", by decide⟩, question := ⟨"reach", by decide⟩, target := target a.target a.within,
-      only := a.only, steps := (steps : Int), gap := g }, {}⟩
-  | .unreadModel g, .search a false steps => ⟨⟨.unreadModel, by decide⟩, line% (.undecided .unreadModel) { service := a.service,
-      stage := ⟨"search", by decide⟩, question := ⟨"break", by decide⟩, target := target a.target a.within,
-      only := a.only, steps := (steps : Int), gap := g }, {}⟩
 
 /-- A counterexample to induction: the state and input of a step that breaks the target, and how it ends. -/
 structure Cex where
@@ -581,77 +419,103 @@ structure Cex where
 def breakPart (p : Ir.ResponseV.Part) : {t // t ∈ Ir.ResponseV.Part.Tag.all.map (·.name)} :=
   ⟨p.tag.name, by cases p <;> decide⟩
 
-/-- `Prove.unproved` on a target a fault breaks: the counterexample of the input kind `kind`'s step `st`. -/
-def unprovedFault (a : Aim) (g : Ir.FaultTarget) (kind : Ir.InputKind) (st : InputStep) (c : Cex)
-    (as : List Assumed) : Rested (.prove .unproved) :=
-  (unprovedFaultLine a g kind st c as, { assumes := some (assumes as) })
-where
-  unprovedFaultLine (a : Aim) (g : Ir.FaultTarget) (kind : Ir.InputKind) (st : InputStep) (c : Cex)
-      (as : List Assumed) : LineOf (.prove .unproved) :=
+/-- A stage that looked for a run of a target and found none, with the range it looked in. -/
+inductive Looked where
+  | explored (caps : ExploreCaps) (assumes : List Assumed)
+  | searched (stepsAtMost : Nat) (assumes : List Assumed)
+
+def looked (l : Looked) : FieldEl n 3 k lookedShape :=
+  match l with
+  | .explored c as => obj% lookedShape "explore" { exploreDepth := c.exploreDepth, exploreStates := c.exploreStates,
+      itemsAtMost := c.itemsAtMost, waits := c.waits, assumes := assumes as }
+  | .searched m as => obj% lookedShape "search" { stepsAtMost := (m : Int), assumes := assumes as }
+
+/-- The stage whose question has no answer. -/
+inductive Asker where
+  | prove | search
+
+def Asker.name : Asker → {t // t ∈ askers}
+  | .prove => ⟨"prove", by decide⟩
+  | .search => ⟨"search", by decide⟩
+
+/-- Why the stages settled nothing of a target. -/
+inductive Open where
+  /-- A counterexample to induction at the input kind's step `step`, and for a response the trigger whose deadline
+  the step lets go, where it is waiting, and the parts it breaks. -/
+  | notInductive (kind : Ir.InputKind) (step : InputStep) (cex : Cex) (trigger : Option Trace.CanonicalWire)
+    (breaks : Option (List Ir.ResponseV.Part))
+  | noAnswerAtStep (kind : Ir.InputKind) (step : InputStep) (cause : Smt.Unknown)
+  | noAnswer (by_ : Asker) (cause : Smt.Unknown)
+  | unread (by_ : Asker) (at_ : Option (Ir.InputKind × InputStep)) (gap : String)
+
+/-- Why a question at the input kind's step `step` has no answer, as an `open` entry. -/
+def Undecided.atStep (kind : Ir.InputKind) (step : InputStep) : Undecided → Open
+  | .unknown c => .noAnswerAtStep kind step c
+  | .unreadModel g => .unread .prove (some (kind, step)) g
+
+/-- Why the stage's question about the whole target has no answer, as an `open` entry. -/
+def Undecided.whole (by_ : Asker) : Undecided → Open
+  | .unknown c => .noAnswer by_ c
+  | .unreadModel g => .unread by_ none g
+
+def openEntry (limit : Int) (o : Open) : FieldEl n 4 k openShape :=
+  match o with
+  | .notInductive kind st c trigger breaks =>
     match ho : c.outcome.settles with
-    | true => line% (.prove .unproved) by
-        first | (cases g <;> rfl) | (refine (outcome_after _ _ _).trans ?_; simp [ho])
-      { service := a.service, target := target (.fault g) a.within, only := a.only, inputKind := inputKind kind,
-        step := step st, state := c.state, input := c.input, outcome := outcome c.outcome, after := c.after ho,
-        out := c.out, assumes := assumes as }
-    | false => line% (.prove .unproved) by
-        first | (cases g <;> rfl) | (refine (outcome_after _ _ _).trans ?_; simp [ho])
-      { service := a.service, target := target (.fault g) a.within, only := a.only, inputKind := inputKind kind,
-        step := step st, state := c.state, input := c.input, outcome := outcome c.outcome, out := c.out,
-        assumes := assumes as }
+    | true => obj% openShape "notInductive" by (refine (outcome_after _ _ _).trans ?_; simp [ho])
+      { inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
+        after := c.after ho, out := c.out, trigger := trigger, breaks := breaks.map (·.map breakPart) }
+    | false => obj% openShape "notInductive" by (refine (outcome_after _ _ _).trans ?_; simp [ho])
+      { inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
+        out := c.out, trigger := trigger, breaks := breaks.map (·.map breakPart) }
+  | .noAnswerAtStep kind st c => obj% openShape "noAnswerAtStep"
+      { inputKind := inputKind kind, step := step st, cause := ⟨c.name, by cases c <;> decide⟩, resourceLimit := limit }
+  | .noAnswer by_ c => obj% openShape "noAnswer"
+      { stage := by_.name, cause := ⟨c.name, by cases c <;> decide⟩, resourceLimit := limit }
+  | .unread by_ at_ g => obj% openShape "unread"
+      { stage := by_.name, inputKind := at_.map (inputKind ·.1), step := at_.map (step ·.2), gap := g }
 
-/-- `Prove.unproved` on a response: the counterexample, the trigger whose deadline the step lets go where it is
-waiting, and the parts it breaks. -/
-def unprovedResponse (a : Aim) (response : String) (kind : Ir.InputKind) (st : InputStep) (c : Cex)
-    (trigger : Option Trace.CanonicalWire) (breaks : List Ir.ResponseV.Part) (as : List Assumed) :
-    Rested (.prove .unproved) :=
-  (unprovedResponseLine a response kind st c trigger breaks as, { assumes := some (assumes as) })
-where
-  unprovedResponseLine (a : Aim) (response : String) (kind : Ir.InputKind) (st : InputStep) (c : Cex)
-      (trigger : Option Trace.CanonicalWire) (breaks : List Ir.ResponseV.Part) (as : List Assumed) :
-      LineOf (.prove .unproved) :=
-    match ho : c.outcome.settles with
-    | true => line% (.prove .unproved) by (refine (outcome_after _ _ _).trans ?_; simp [ho])
-      { service := a.service, target := target (.response response) a.within, only := a.only,
-        inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
-        after := c.after ho, out := c.out, trigger := trigger, breaks := breaks.map breakPart, assumes := assumes as }
-    | false => line% (.prove .unproved) by (refine (outcome_after _ _ _).trans ?_; simp [ho])
-      { service := a.service, target := target (.response response) a.within, only := a.only,
-        inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
-        out := c.out, trigger := trigger, breaks := breaks.map breakPart, assumes := assumes as }
+/-- The stage that found a run of a target. -/
+inductive Finder where
+  | explore | search
 
-def proved (a : Aim) (kind : Ir.InputKind) (as : List Assumed) : Rested (.prove .proved) :=
-  (line% (.prove .proved) { service := a.service, target := target a.target a.within, only := a.only,
-    inputKind := inputKind kind, assumes := assumes as }, { assumes := some (assumes as) })
+def Finder.name : Finder → {t // t ∈ [Cli.Stage.explore.ctorName, Cli.Stage.search.ctorName]}
+  | .explore => ⟨"explore", by decide⟩
+  | .search => ⟨"search", by decide⟩
 
-def withinBounds {r : Ir.Ty} (a : Aim) (kind : Ir.InputKind) (as : List Assumed) (model : String) (b : Ir.BoundsV r) :
-    Rested (.prove .withinBounds) :=
-  (line% (.prove .withinBounds) { service := a.service, target := target a.target a.within, only := a.only,
-    inputKind := inputKind kind, assumes := assumes as, scope := boundsScope model b .withinBounds },
-    { assumes := some (assumes as), scope := some (boundsScope model b .withinBounds) })
+def holds {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (as : List Assumed) : LineOf (.target .holds) :=
+  line% (.target .holds) { service := a.service, target := target a.target a.within, only := a.only,
+    scope := targetScope model b .holds, assumes := assumes as }
 
-def unreachable (a : Aim) (as : List Assumed) : Rested (.prove .unreachable) :=
-  (line% (.prove .unreachable) { service := a.service, target := target a.target a.within, only := a.only,
-    assumes := assumes as }, { assumes := some (assumes as) })
+def unreachable {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (as : List Assumed) :
+    LineOf (.target .unreachable) :=
+  line% (.target .unreachable) { service := a.service, target := target a.target a.within, only := a.only,
+    scope := targetScope model b .unreachable, assumes := assumes as }
 
-def unreachableWithinBounds {r : Ir.Ty} (a : Aim) (as : List Assumed) (model : String) (b : Ir.BoundsV r) :
-    Rested (.prove .unreachableWithinBounds) :=
-  (line% (.prove .unreachableWithinBounds) { service := a.service, target := target a.target a.within,
-    only := a.only, assumes := assumes as, scope := boundsScope model b .unreachableWithinBounds },
-    { assumes := some (assumes as), scope := some (boundsScope model b .unreachableWithinBounds) })
+def notFound {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (ls : List Looked) :
+    LineOf (.target .notFound) :=
+  line% (.target .notFound) { service := a.service, target := target a.target a.within, only := a.only,
+    scope := targetScope model b .notFound, looked := ls.map looked }
 
-def notUnreachable (a : Aim) : LineOf (.prove .notUnreachable) :=
-  line% (.prove .notUnreachable) { service := a.service, target := target a.target a.within, only := a.only }
+def undecided {r : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV r) (limit : Int) (os : List Open)
+    (ls : List Looked) : LineOf (.target .undecided) :=
+  line% (.target .undecided) { service := a.service, target := target a.target a.within, only := a.only,
+    scope := targetScope model b .undecided, «open» := os.map (openEntry limit), looked := ls.map looked }
 
-theorem _root_.Tazuna.Verdict.mem_all (v : Verdict) : v ∈ Verdict.all := by
-  rcases v with k | k | ⟨k, h⟩ | ⟨k, h⟩ <;>
-    simp_all [Verdict.all, ProveKind.mem_all, SearchKind.mem_all, ExploreKind.mem_all, UndecidedKind.mem_all]
-
-def verdictName (v : Verdict) : {s // s ∈ verdictNames} := ⟨v.kind.name, List.mem_map_of_mem (Verdict.mem_all v)⟩
-
-def final (a : Aim) (v : Verdict) (r : Rests v.kind) : LineOf .targetFinal :=
-  (⟨v, obj% (.obj Kind.targetFinal.info.slots) { service := a.service, target := target a.target a.within,
-    only := a.only, verdict := verdictName v, scope := r.scope, assumes := r.assumes }, rfl⟩ : FinalLine)
+/-- The line of a run a stage found of the target: for a property, which it breaks, with the fault its last step
+ends in for a target a fault breaks; for an output kind, which it reaches. -/
+def found (a : Aim) (by_ : Finder) (trace : String) (steps : Nat) (fault : a.target.MetFault) :
+    (k : TargetKind) × LineOf (.target k) :=
+  match a, fault with
+  | ⟨service, .behavior g, within, only⟩, () => ⟨.reached, line% (.target .reached) { service := service,
+      target := target (.behavior g) within, only := only, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
+  | ⟨service, .pair x y, within, only⟩, () => ⟨.reached, line% (.target .reached) { service := service,
+      target := target (.pair x y) within, only := only, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
+  | ⟨service, .fault g, within, only⟩, f => ⟨.violated, line% (.target .violated) by cases g <;> rfl
+      { service := service, target := target (.fault g) within, only := only, «by» := by_.name, trace := trace,
+        steps := (steps : Int), outcome := outcome (.halted (.fault f)) }⟩
+  | ⟨service, .response n, within, only⟩, () => ⟨.violated, line% (.target .violated) { service := service,
+      target := target (.response n) within, only := only, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
 
 end Tazuna.LineOf
 
@@ -659,14 +523,6 @@ namespace Tazuna
 
 /-- A line of some kind. -/
 abbrev AnyLine := (kind : Kind) × LineOf kind
-
-/-- A line of some kind with what it rests on, built from the same values (`LineOf.Rested`). -/
-abbrev RestedLine := (kind : Kind) × LineOf.Rested kind
-
-def RestedLine.line (l : RestedLine) : AnyLine := ⟨l.1, l.2.1⟩
-
-/-- What the line rests on, with its kind. -/
-def RestedLine.rests (l : RestedLine) : (kind : Kind) × LineOf.Rests kind := ⟨l.1, l.2.2⟩
 
 /-- A kind whose line, as check prints it for a gap, says what is wrong in its message alone. -/
 inductive MessageKind where

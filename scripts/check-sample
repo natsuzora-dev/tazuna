@@ -1,8 +1,7 @@
 #!/bin/sh
 # Runs a sample's README as a user does, in its spec directory, and fails when the spec or its inputs/ have fallen
-# behind: the README's check and test, then its search, which must write inputs/ byte for byte and exit as its
-# Explore.inconclusive lines do, as each sample's README says, for the targets explore leaves inconclusive. search
-# writes where the README's command does, so the trace paths its lines print are the ones the README quotes; the
+# behind: the README's check and test, then its search, which must write inputs/ byte for byte and exit 0, as each
+# sample's README says: every target settled or not found. search writes where the README's command does, so the trace paths its lines print are the ones the README quotes; the
 # directory is restored on exit, so a local run leaves the tree as it was. Each command's lines are kept in
 # <out directory>, as check.jsonl, test.jsonl and search.jsonl.
 # Usage: scripts/check-sample <README> <spec directory> <out directory>
@@ -36,11 +35,7 @@ $check >"$out/check.jsonl" || { cat "$out/check.jsonl"; exit 1; }
 # shellcheck disable=SC2086
 $test >"$out/test.jsonl" || { cat "$out/test.jsonl"; exit 1; }
 mv "$inputs" "$kept/inputs"
-inconclusive=$(gleam run -m tazuna -- explain Explore.inconclusive | sed -n 's/.*"exit":\([0-9]*\).*/\1/p')
-code=0
 # shellcheck disable=SC2086
-$search >"$out/search.jsonl" || code=$?
-[ "$code" = "$inconclusive" ] ||
-  { cat "$out/search.jsonl"; echo "search exited $code, not the $inconclusive of Explore.inconclusive the README says"; exit 1; }
+$search >"$out/search.jsonl" || { cat "$out/search.jsonl"; echo "search exited non-zero, not 0 as the README says"; exit 1; }
 diff -r "$kept/inputs" "$inputs" ||
   { echo "$PWD/$inputs is stale. Run: rm -r $inputs && $search"; exit 1; }

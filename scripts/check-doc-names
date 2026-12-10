@@ -52,7 +52,7 @@ for group in $(grep -ho '`[A-Z][A-Za-z]*\.\*`' $docs | tr -d '`' | sed 's/\.\*$/
 group $group.*"
 done
 
-# A line that states one exit code, as in "`Explore.inconclusive`, which judges nothing and exits 2", states the exit of
+# A line that states one exit code, as in "`Target.undecided`, which exits 2", states the exit of
 # each kind it names.
 codes=$("$1" explain | sed -n 's/.*"exit":\([0-9]*\),"explained":"\([^"]*\)".*/\2 \1/p')
 claims=$(grep -hE 'exits? [0-9]' $docs | grep '`[A-Z][A-Za-z]*\.[A-Za-z]*`' || true)

@@ -630,16 +630,13 @@ theorem Kind.find_name (k : Kind) : Kind.all.find? (·.name == k.name) = some k 
 where
   all : ∀ k ∈ Kind.all, Kind.all.find? (·.name == k.name) = some k := by decide
 
-theorem LineOf.presence_fst {kind : Kind} (v : LineOf kind) (h : kind ≠ .targetFinal) : v.presence.1 = kind := by
-  cases kind <;> first | rfl | exact absurd rfl h
-
 /-- A line's value canonicalises, and the canonical value reads as its kind explains. -/
 theorem LineOf.canon_valid {kind : Kind} (v : LineOf kind) :
     ∃ c, (Wire.obj (("kind", .str kind.name) :: v.fields)).canon = .ok c ∧ Kind.validate c = [] := by
-  obtain ⟨c, hc, hj, hpre, hchk⟩ := obj_ok (Universe.upTo LineOf.depth) v.presence.1
+  obtain ⟨c, hc, -, hpre, hchk⟩ := obj_ok (Universe.upTo LineOf.depth) kind
     (fun s x => good _ _ _ (LineField.shape_wellFormed _) _ x) [("kind", .str kind.name)]
     (by simpa using kind_ne_toKey) (by simp) (by simp; exact ⟨_, rfl⟩) [] (by simp) (by simp [EntriesOk])
-    kind.info.slots (Kind.slots_wellFormed kind) v.presence.2
+    kind.info.slots (Kind.slots_wellFormed kind) v
   refine ⟨c, hc, ?_⟩
   have hkind : strAt c "kind" = some kind.name := by
     have := hpre "kind" kind_ne_toKey
@@ -650,21 +647,7 @@ theorem LineOf.canon_valid {kind : Kind} (v : LineOf kind) :
     · intro h; cases h
     · intro h; cases canon_eq rfl h; rfl
   simp only [Kind.validate, hkind, Kind.find_name, checkSlots]
-  by_cases hk : kind = .targetFinal
-  · subst hk
-    have hj' : Holds c ((Universe.upTo LineOf.depth).renderSlots v.verdict.kind [] Kind.targetFinal.info.slots v.line) :=
-      hj
-    have hv : strAt c LineField.verdict.toKey = some v.verdict.kind.name := by
-      have hf : LineField.verdict ∈ ((Universe.upTo LineOf.depth).renderSlots v.verdict.kind []
-          Kind.targetFinal.info.slots v.line).map (·.1) := by
-        rw [Universe.renderSlots_keys]; decide
-      exact (tagAt_of_holds hj' (fun _ _ => rfl) hf []).trans v.named
-    simp only [hv, Option.bind_some, Kind.find_name]
-    exact hchk _ _ _ _ (by simp) (by simp)
-  · rw [v.presence_fst hk] at hchk
-    split
-    · rename_i h; exact absurd rfl hk
-    · exact hchk _ _ _ _ (by simp) (by simp)
+  exact hchk _ _ _ _ (by simp) (by simp)
 
 /-- A line's value: its kind and its fields, canonical, so the text `Wire.print` writes for it reads back as it. -/
 def Kind.line (kind : Kind) (v : LineOf kind) : Trace.CanonicalWire :=

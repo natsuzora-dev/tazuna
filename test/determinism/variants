@@ -1,11 +1,11 @@
 # Each variant test/determinism/check runs: its name, the source directory under test/ it starts from, and the patches
 # in patches/ applied to that directory's m.gleam in order. A patch that does not apply exactly fails the check, so no
 # variant can silently equal its base.
-budgeted-unproved e2e/Prove.unproved/src budgeted-unproved
-budgeted-reached e2e/Search.reached/src budgeted-reached
-budgeted-batched e2e/Search.reached/src budgeted-reached batched
-budgeted-notViolated e2e/Search.notViolated/src budgeted-notViolated
-default-limit e2e/Search.notViolated/src default-limit
+budgeted-unproved e2e/Target.undecided/src budgeted-unproved
+budgeted-reached e2e/Target.reached.search/src budgeted-reached
+budgeted-batched e2e/Target.reached.search/src budgeted-reached batched
+budgeted-notViolated e2e/Target.undecided.searched/src budgeted-notViolated
+default-limit e2e/Target.undecided.searched/src default-limit
 edited determinism/edits/src edited
 listed determinism/edits/src listed
 typed determinism/edits/src typed
@@ -21,8 +21,8 @@ valued determinism/edits/src valued
 valued-listed determinism/edits/src valued valued-listed
 limited determinism/edits/src limited
 limited-flipped determinism/edits/src limited limited-flipped
-timed e2e/Explore.violated/src timed
-timed-const e2e/Explore.violated/src timed timed-const
+timed e2e/Target.violated/src timed
+timed-const e2e/Target.violated/src timed timed-const
 clauses determinism/edits/src clauses
 clauses-swapped determinism/edits/src clauses clauses-swapped
 capped determinism/edits/src capped
