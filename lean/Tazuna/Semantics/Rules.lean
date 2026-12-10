@@ -810,41 +810,60 @@ def ServiceV.lineTypes (v : ServiceV) : List (String × Ty) :=
     v.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
     v.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)])
 
-/-- How a step written in a scenario fails to name what its service has, as `stepInput` refuses it in `test`: nothing
-of the name (`unlisted`), or the name with another type (`otherType`), at the step's place. -/
-inductive StepFault where
-  | unlisted (what : Trace.StepHandle) (name : String) (place : SpecPlace)
-  | otherType (what : Trace.StepHandle) (name : String) (place : SpecPlace)
+def finIdx {α : Type} (xs : List α) (p : α → Bool) : Option (Fin xs.length) :=
+  (List.finRange xs.length).find? fun i => p (xs.get i)
 
-/-- What a step written in a scenario names that its service does not have. It reads only the spec, so check can refuse
-the step before `test` runs it. -/
-def ServiceV.stepFault (v : ServiceV) : StepV v.records v.event v.caller → Option StepFault
-  | .command x _ _ _ pl => match v.commands.find? (·.name == x.name) with
-    | none => some (.unlisted .command x.name pl)
-    | some c => if (Ty.same x.input c.input).isSome then none else some (.otherType .command x.name pl)
-  | .query x _ _ pl => match v.queries.find? (·.name == x.name) with
-    | none => some (.unlisted .query x.name pl)
-    | some q => if (Ty.same x.input q.input).isSome then none else some (.otherType .query x.name pl)
-  | .wait _ _ => none
-  | .timer m _ pl => match v.machines.find? (·.name == m.name) with
-    | none => some (.unlisted .machine m.name pl)
-    | some m' => if (Ty.same m.key m'.key).isSome then none else some (.otherType .machine m.name pl)
-  | .answer name input output rejection requester _ pl =>
+/-- How a scenario step fails to name what its service has: nothing of the name (`unlisted`), or the name with another
+type (`otherType`). check refuses such a step written in a scenario, and `test` one a `then` function returns. -/
+inductive StepFault where
+  | unlisted (what : Trace.StepHandle) (name : String)
+  | otherType (what : Trace.StepHandle) (name : String)
+
+/-- A scenario step resolved against its service by name and type: the input it is, but for what the state decides,
+the time a wait ends at and the pending request an answer answers. -/
+inductive StepRef (v : ServiceV) where
+  | command (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)
+  | query (i : Fin v.queries.length) (caller : v.caller.den0) (input : (v.queries.get i).input.den0)
+  | wait (ms : Int)
+  | timer (j : Fin v.machines.length) (key : (v.machines.get j).key.den0)
+  | answer (name : String) (input output : Ty) (rejection : Option Ty) (requester : Requester) (value : WireVal)
+  | event (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0)
+
+/-- The step resolved against the service. It reads only the spec, so check refuses a step written in a scenario
+before `test` runs it, and `test` resolves each step it runs by this same function. -/
+def ServiceV.resolveStep (v : ServiceV) : StepV v.records v.event v.caller → Except StepFault (StepRef v)
+  | .command x caller input _ _ => do
+    let some i := finIdx v.commands (·.name == x.name) | throw (.unlisted .command x.name)
+    let some ⟨h⟩ := Ty.same x.input (v.commands.get i).input | throw (.otherType .command x.name)
+    pure (.command i caller (h ▸ input))
+  | .query x caller input _ => do
+    let some i := finIdx v.queries (·.name == x.name) | throw (.unlisted .query x.name)
+    let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.otherType .query x.name)
+    pure (.query i caller (h ▸ input))
+  | .wait ms _ => pure (.wait ms)
+  | .timer m key _ => do
+    let some j := finIdx v.machines (·.name == m.name) | throw (.unlisted .machine m.name)
+    let some ⟨h⟩ := Ty.same m.key (v.machines.get j).key | throw (.otherType .machine m.name)
+    pure (.timer j (h ▸ key))
+  | .answer name input output rejection requester w _ => do
     let named := v.declared.filter fun (_, d) => d.name == name && match d, rejection with
       | .externalCommand .., some _ | .externalQuery .., none => true
       | _, _ => false
-    let typed := named.any fun (_, d) => (Ty.sames d.types (input :: output :: rejection.toList)).isSome
-    let byMachine : Option String := match requester with
-      | .machine m _ => if v.machines.any (·.name == m) then none else some m
-      | .reaction _ => none
-    if named.isEmpty then some (.unlisted .request name pl)
-    else if !typed then some (.otherType .request name pl)
-    else byMachine.map (.unlisted .machine · pl)
-  | .event name ⟨ty, _⟩ pl =>
-    let named := v.subscriptions.filter (·.name == name)
-    if named.isEmpty then some (.unlisted .source name pl)
-    else if named.any fun sub => (Ty.same ty sub.event).isSome then none
-    else some (.otherType .source name pl)
+    if named.isEmpty then throw (.unlisted .request name)
+    unless named.any fun (_, d) => (Ty.sames d.types (input :: output :: rejection.toList)).isSome do
+      throw (.otherType .request name)
+    if let .machine m _ := requester then
+      unless v.machines.any (·.name == m) do throw (.unlisted .machine m)
+    pure (.answer name input output rejection requester w)
+  | .event name ⟨ty, x⟩ _ => do
+    let named := (List.finRange v.subscriptions.length).filter fun i => (v.subscriptions.get i).name == name
+    if named.isEmpty then throw (.unlisted .source name)
+    let some r := named.findSome? fun i => (Ty.same ty (v.subscriptions.get i).event).map fun ⟨h⟩ => .event i (h ▸ x)
+      | throw (.otherType .source name)
+    pure r
+
+def StepV.place {r e c : Ty} : StepV r e c → SpecPlace
+  | .command _ _ _ _ pl | .query _ _ _ pl | .wait _ pl | .timer _ _ pl | .answer _ _ _ _ _ _ pl | .event _ _ pl => pl
 
 /-- A type of the spec at the place that writes it, with what it is and whose it is. -/
 structure TypeAt where
@@ -907,9 +926,10 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
   let perScenario := v.scenarios.flatMap fun sc =>
     let fileName := if sc.name.isEmpty || sc.name.contains '/' || sc.name.startsWith "." then
         [.scenarioName (.place sc.place) v.name sc.name] else []
-    fileName ++ sc.steps.zipIdx.filterMap fun (st, k) => (v.stepFault st).map fun
-      | .unlisted what name pl => .unlistedInput (.place pl) v.name sc.name (k + 1) what name
-      | .otherType what name pl => .inputType (.place pl) v.name sc.name (k + 1) what name
+    fileName ++ sc.steps.zipIdx.filterMap fun (st, k) => match v.resolveStep st with
+      | .error (.unlisted what name) => some (.unlistedInput (.place st.place) v.name sc.name (k + 1) what name)
+      | .error (.otherType what name) => some (.inputType (.place st.place) v.name sc.name (k + 1) what name)
+      | .ok _ => none
   let tableKeys := (wireList ++ v.stateTypesAt ++ v.machines.map fun m => (⟨m.key, m.place, .key, m.name⟩ : TypeAt)).filterMap
     fun x => if x.ty.plainKeys then none else some (.tableKey (.place x.place) x.role x.name)
   let responses := (laterDups (·.name) v.responses).map fun r => .duplicateName (.place r.place) .deadlines r.name

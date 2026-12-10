@@ -122,9 +122,6 @@ def _root_.Tazuna.Ir.Requester.matches : Requester → Requester → Bool
   | .reaction n, .reaction n' => n == n'
   | _, _ => false
 
-def finIdx {α : Type} (xs : List α) (p : α → Bool) : Option (Fin xs.length) :=
-  (List.finRange xs.length).find? fun i => p (xs.get i)
-
 section
 variable (v : ServiceV)
 
@@ -244,21 +241,17 @@ def Run.finish' [Runnable v] (run : Run v) (input : Input v) (inLine : Line) (an
   let o := outLines v run.names input answerTo r hr
   { run with state := r.state, names := o.1, lines := run.lines ++ [inLine] ++ o.2 }
 
-def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadStep (Input v)
-  | .command x caller input _ _ => do
-    let some i := finIdx v.commands fun c => c.name == x.name | throw (.unlisted .command x.name)
-    let some ⟨h⟩ := Ty.same x.input (v.commands.get i).input | throw (.otherType .command x.name)
-    pure (.command i caller (h ▸ input))
-  | .query x caller input _ => do
-    let some i := finIdx v.queries fun q => q.name == x.name | throw (.unlisted .query x.name)
-    let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.otherType .query x.name)
-    pure (.query i caller (h ▸ input))
-  | .wait ms _ => pure (.clock (s.now + ms) none)
-  | .timer m x _ => do
-    let some j := finIdx v.machines fun m' => m'.name == m.name | throw (.unlisted .machine m.name)
-    let some ⟨h⟩ := Ty.same m.key (v.machines.get j).key | throw (.otherType .machine m.name)
-    pure (.clock s.now (some ⟨j, h ▸ x⟩))
-  | .answer name input output rejection snd w _ => do
+/-- The input a scenario step is in the state `s`, by the step's resolution against the service, which check reads
+too (`ServiceV.resolveStep`): the state decides the time a wait ends at and the pending request an answer answers. -/
+def stepInput (s : State v) (st : StepV v.records v.event v.caller) : Except BadStep (Input v) :=
+  match v.resolveStep st with
+  | .error (.unlisted what name) => throw (.unlisted what name)
+  | .error (.otherType what name) => throw (.otherType what name)
+  | .ok (.command i caller input) => pure (.command i caller input)
+  | .ok (.query i caller input) => pure (.query i caller input)
+  | .ok (.wait ms) => pure (.clock (s.now + ms) none)
+  | .ok (.timer j key) => pure (.clock s.now (some ⟨j, key⟩))
+  | .ok (.answer name input output rejection snd w) => do
     let same (a b : Ty) := (Ty.same a b).isSome
     let ps := s.pending.filter fun p =>
       p.request.name == name && same p.request.input input && same p.request.output output &&
@@ -268,13 +261,7 @@ def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadSte
           | _, _ => false) && p.requester.matches snd
     let [p] := ps | throw (.pendingMatches name ps.length)
     pure (.answer p.id w)
-  | .event name ⟨ty, x⟩ _ =>
-    let found := (List.finRange v.subscriptions.length).findSome? fun i =>
-      if (v.subscriptions.get i).name == name then (Ty.same ty (v.subscriptions.get i).event).map fun ⟨h⟩ => .event i (h ▸ x)
-      else none
-    match found with
-    | some inp => pure inp
-    | none => throw (.unlisted .source name)
+  | .ok (.event i x) => pure (.event i x)
 
 inductive ScenarioStop where
   | fault (step : Nat) (f : Fault)
