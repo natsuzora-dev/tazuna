@@ -525,6 +525,22 @@ def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
   | .prim p ts _ _ => handleOf p ts name
   | _ => none
 
+/-- `handleAt`, with the place of the built-in that makes the handle. -/
+def handleAtPlaced {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
+    Option (SpecPlace × HandleSite) :=
+  let name : Option String := match args with
+    | .cons e _ => e.lit?
+    | .nil => none
+  match f with
+  | .prim p ts _ pl => (handleOf p ts name).map (pl, ·)
+  | _ => none
+
+theorem handleAtPlaced_snd {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
+    (handleAtPlaced f args).map (·.2) = handleAt f args := by
+  unfold handleAtPlaced handleAt
+  simp only
+  split <;> simp [Function.comp_def]
+
 /-- A place the program makes a handle that another service may hold, a source or an external's command or query,
 with the owner type it carries and the types that, with its kind and name, name it as `DeclaredV.key` does. -/
 structure OwnerSite where
@@ -562,6 +578,15 @@ def ownerSiteAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps 
   | .prim p ts _ _ => ownerSiteOf p ts name
   | _ => none
 
+/-- `ownerSiteAt`, with the place of the built-in that makes the handle. -/
+def ownerSiteAtPlaced {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
+    Option (SpecPlace × OwnerSite) :=
+  let name : Option String := match args with
+    | .cons e _ => e.lit?
+    | .nil => none
+  match f with
+  | .prim p ts _ pl => (ownerSiteOf p ts name).map (pl, ·)
+  | _ => none
 
 section
 variable {G : List Ty}
@@ -981,7 +1006,7 @@ def DeclKind.namedBy : DeclKind → NamedBy
   | .externalQuery => .externalQuery
   | .source => .source
 
-def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List (String × HandleSite)) (P : List AnySite)
+def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
     (sent : ServiceV → List HandleSite) : SpecFindings :=
   let tagLabels := T.flatMap fun d => d.variants.filterMap fun var =>
     if var.fields.any (·.label == some "tag") then some (.tagLabel (.type d.name) d.name var.name) else none
@@ -995,11 +1020,11 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List (String × Ha
       .duplicateDeclaration (.place pl) key.kind key.name o'
   let perService := s.services.flatMap fun v => v.findings.all
   let perExternal := s.externals.flatMap (·.findings.all)
-  let unknownHandles := handles.attach.filterMap fun ⟨(g, h), _⟩ => match h.name with
-    | none => some (.nameNotLiteral (.global g) h.kind.namedBy)
+  let unknownHandles := handles.attach.filterMap fun ⟨(pl, h), _⟩ => match h.name with
+    | none => some (.nameNotLiteral (.place pl) h.kind.namedBy)
     | some n =>
       if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d then none
-      else some (.unknownHandle (.global g) h.kind n .undeclared)
+      else some (.unknownHandle (.place pl) h.kind n .undeclared)
   let unlistedSends := s.services.attach.flatMap fun ⟨v, _⟩ => (sent v).attach.filterMap fun ⟨h, _⟩ => match h.name with
     | some n =>
       if !v.lists h then some (.unknownHandle (.place v.place) h.kind n .undeclared)
@@ -1010,7 +1035,7 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List (String × Ha
     some (.tableKey (.global site.site.global) .captured site.site.global)
   { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
-def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List (String × HandleSite)) (P : List AnySite)
+def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
     (sent : ServiceV → List HandleSite) : List Finding :=
   (s.findings T handles P sent).all.eraseDups
 
@@ -1142,7 +1167,7 @@ def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List Finding :=
 /-- The owner type of each external is a custom type of the spec's own that names no other owner, and every source,
 external command and external query handle carries the owner type of the service or external that declares a handle
 of its kind, name and types. -/
-def SpecV.ownerRules (s : SpecV) (sites : List (String × OwnerSite)) : List Finding :=
+def SpecV.ownerRules (s : SpecV) (sites : List (SpecPlace × OwnerSite)) : List Finding :=
   let custom := s.externals.filterMap fun x => match x.owner with
     | .adt i _ _ => if prelude.length ≤ i then none else some (.ownerDistinct (.place x.place) x.name .notCustom)
     | _ => some (.ownerDistinct (.place x.place) x.name .notCustom)
@@ -1153,10 +1178,10 @@ def SpecV.ownerRules (s : SpecV) (sites : List (String × OwnerSite)) : List Fin
   let entries : List (String × Ty × HandleKey) :=
     s.services.flatMap (fun v => v.declarations.map fun d => (v.name, v.records, d.key)) ++
       s.externals.flatMap fun x => x.declarations.map fun d => (x.name, x.owner, d.key)
-  let carried := sites.filterMap fun (g, h) => match h.name with
-    | none => if h.kind == .source then some (.nameNotLiteral (.global g) .source) else none
+  let carried := sites.filterMap fun (pl, h) => match h.name with
+    | none => if h.kind == .source then some (.nameNotLiteral (.place pl) .source) else none
     | some n => match entries.find? fun (_, _, key) => key.same ⟨h.kind, n, h.types⟩ with
-      | some (o, t, _) => if (Ty.same t h.owner).isSome then none else some (.ownerType (.global g) h.kind n o)
+      | some (o, t, _) => if (Ty.same t h.owner).isSome then none else some (.ownerType (.place pl) h.kind n o)
       | none => none
   (custom ++ shared ++ carried).eraseDups
 

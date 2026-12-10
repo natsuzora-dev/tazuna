@@ -246,9 +246,9 @@ set_option linter.tazuna.silentDefault false in
 def last (v : ServiceV) [Runnable v] (is : List (Input v)) : String :=
   (((run v (State.init v) is).2.getLast?).map (·.outcome.summary)).getD ""
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, some "ping")]
-#guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ("m.ping", ·)) [] (fun _ => [])) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal prelude (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", .nil, [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ("m.ping", ·)) [] (fun _ => [])) |>.filter
+#guard ((SpecV.illegal prelude (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", .nil, [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
   (·.kind == .unknownHandle)).length == 1
 #guard ((SpecV.illegal prelude (specOf [svc] []) [] [] (fun _ => [.command (some "add") .int .int .int .int .str Ty.sendable])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
@@ -257,11 +257,11 @@ def last (v : ServiceV) [Runnable v] (is : List (Input v)) : String :=
 #guard ((SpecV.illegal prelude (specOf [svc] []) [] [] (fun _ => [.command (some "other") .int .int .int .int .int Ty.sendable])) |>.filter
   (·.kind == .unknownHandle)).length == 1
 #guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str default], default⟩])
-  ((ExprAt.handles (G := []) (Γ := []) (.prim .externalCommand [.str, .int, .str, .nil] rfl default)).map ("m.ping", ·)) [] (fun _ => [])) |>.filter
+  ((ExprAt.handles (G := []) (Γ := []) (.prim .externalCommand [.str, .int, .str, .nil] rfl default)).map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
   (·.kind == .nameNotLiteral)).length == 1
-#guard ((SpecV.illegal prelude (specOf [svc] []) [("m.f", .command none .int .int .int .int .int Ty.sendable), ("m.f", .externalQuery none .int .int)] [] (fun _ => [])) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [(default, .command none .int .int .int .int .int Ty.sendable), (default, .externalQuery none .int .int)] [] (fun _ => [])) |>.filter
   (·.kind == .nameNotLiteral)).length == 2
-#guard ((SpecV.illegal prelude (specOf [svc] []) [("m.f", .command (some "add") .int .int .int .int .int Ty.sendable), ("m.f", .query (some "get") .int .int .int .int Ty.sendable)] [] (fun _ => [])) |>.filter
+#guard ((SpecV.illegal prelude (specOf [svc] []) [(default, .command (some "add") .int .int .int .int .int Ty.sendable), (default, .query (some "get") .int .int .int .int Ty.sendable)] [] (fun _ => [])) |>.filter
   fun f => f.kind == .nameNotLiteral || f.kind == .unknownHandle).isEmpty
 private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestQuery [.int, .str, .int, .nil] rfl default)

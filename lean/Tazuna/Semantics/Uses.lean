@@ -138,6 +138,22 @@ abbrev globalsV : Visit G (AnyVar G) where
     | .global v => [⟨_, v⟩]
     | _ => []
 
+/-- `handlesV`, each handle with the place of the built-in that makes it. -/
+abbrev handlesAtV : Visit G (SpecPlace × HandleSite) where
+  own
+    | .prim p ts _ pl => (handleOf p ts none).toList.map (pl, ·)
+    | .call f args => (handleAtPlaced f args).toList
+    | _ => []
+  head f args := (handleAt f args).isNone
+
+/-- `ownersV`, each handle with the place of the built-in that makes it. -/
+abbrev ownersAtV : Visit G (SpecPlace × OwnerSite) where
+  own
+    | .prim p ts _ pl => (ownerSiteOf p ts none).toList.map (pl, ·)
+    | .call f args => (ownerSiteAtPlaced f args).toList
+    | _ => []
+  head f args := (ownerSiteAt f args).isNone
+
 variable {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
 
 abbrev ExprAt.handles (e : Expr G Γ t) : List HandleSite := e.collect handlesV
@@ -299,16 +315,32 @@ def Defs.collect {α : Type} (f : Collect α) : {G : List Ty} → Defs G → Lis
   | [], .nil => []
   | _ :: _, .snoc defs _ body => defs.collect f ++ f defs body
 
-/-- What `collect` finds, each with the name of the global whose body holds it. -/
-def Defs.placed {α : Type} (f : Collect α) : {G : List Ty} → Defs G → GlobalTable String G → List (String × α)
-  | [], .nil, () => []
-  | _ :: _, .snoc defs _ body, (n, ns) => defs.placed f ns ++ (f defs body).map (n, ·)
+/-- A visitor that finds what another finds, each item mapped by `g`, collects that visitor's items mapped by `g`. -/
+theorem ExprAt.collect_map {G : List Ty} {α β : Type} {v : Visit G α} {w : Visit G β} (g : β → α)
+    (hown : ∀ {Γ : List Ty} {t : Ty} (e : Expr G Γ t), (w.own e).map g = v.own e)
+    (hhead : ∀ {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps), w.head f args = v.head f args)
+    {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : (e.collect w).map g = e.collect v := by
+  revert Γ t e
+  apply ExprAt.rec (motive_1 := fun _ _ e => (e.collect w).map g = e.collect v)
+    (motive_2 := fun _ _ es => (es.collect w).map g = es.collect v)
+    (motive_3 := fun _ _ es => (es.collect w).map g = es.collect v)
+    (motive_4 := fun _ _ p => (p.collect w).map g = p.collect v)
+    (motive_5 := fun _ _ _ _ _ cs => (cs.collect w).map g = cs.collect v)
+  all_goals intros
+  all_goals simp_all only [ExprAt.collect_int, ExprAt.collect_str, ExprAt.collect_bool, ExprAt.collect_var,
+    ExprAt.collect_global, ExprAt.collect_prim, ExprAt.collect_ctor, ExprAt.collect_tuple, ExprAt.collect_field,
+    ExprAt.collect_index, ExprAt.collect_not, ExprAt.collect_neg, ExprAt.collect_lam, ExprAt.collect_update,
+    ExprAt.collect_call, ExprAt.collect_let, ExprAt.collect_bin, ExprAt.collect_case, ExprAt.collect_list,
+    ExprAt.collect_close, ExprAt.collect_closeEffect, ExprsAt.collect_nil, ExprsAt.collect_cons, ItemsAt.collect_nil,
+    ItemsAt.collect_cons, PatchAt.collect_nil, PatchAt.collect_keep, PatchAt.collect_set, ClausesAt.collect_nil,
+    ClausesAt.collect_cons, ClausesAt.collect_guarded, List.map_append, List.map_nil]
+  all_goals (try split) <;> simp_all
 
-theorem Defs.placed_snd {α : Type} (f : Collect α) : {G : List Ty} → (D : Defs G) → (ns : GlobalTable String G) →
-    (D.placed f ns).map (·.2) = D.collect f
-  | [], .nil, () => rfl
-  | _ :: _, .snoc defs _ body, (_, ns) => by
-    simp [Defs.placed, Defs.collect, Defs.placed_snd f defs ns, List.map_map, Function.comp_def]
+theorem Defs.collect_map {α β : Type} {f : Collect α} {f' : Collect β} (g : β → α)
+    (h : ∀ {G Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t), (f' D e).map g = f D e) :
+    {G : List Ty} → (D : Defs G) → (D.collect f').map g = D.collect f
+  | [], .nil => rfl
+  | _ :: _, .snoc defs _ body => by simp [Defs.collect, Defs.collect_map g h defs, h]
 
 def sitesC : Collect AnySite := fun D e => e.sites D
 
@@ -319,6 +351,22 @@ abbrev Defs.sites {G : List Ty} (D : Defs G) : List AnySite := D.collect sitesC
 abbrev Defs.handles {G : List Ty} (D : Defs G) : List HandleSite := D.collect handlesC
 
 def ownersC : Collect OwnerSite := fun _ e => e.collect ownersV
+
+def handlesAtC : Collect (SpecPlace × HandleSite) := fun _ e => e.collect handlesAtV
+
+def ownersAtC : Collect (SpecPlace × OwnerSite) := fun _ e => e.collect ownersAtV
+
+theorem handlesAtV_own {G Γ : List Ty} {t : Ty} (e : Expr G Γ t) :
+    ((handlesAtV (G := G)).own e).map (·.2) = (handlesV (G := G)).own e := by
+  cases e <;> try rfl
+  case prim => simp [List.map_map, Function.comp_def]
+  case call args f =>
+    show ((handleAtPlaced f args).toList).map (·.2) = (handleAt f args).toList
+    rw [← handleAtPlaced_snd]; cases handleAtPlaced f args <;> rfl
+
+theorem Defs.handlesAt_snd {G : List Ty} (D : Defs G) : (D.collect handlesAtC).map (·.2) = D.handles :=
+  Defs.collect_map (f := handlesC) (f' := handlesAtC) (·.2)
+    (fun _ e => ExprAt.collect_map (v := handlesV) (w := handlesAtV) (·.2) handlesAtV_own (fun _ _ => rfl) e) D
 
 structure SendSite where
   handles : Option (List HandleSite)

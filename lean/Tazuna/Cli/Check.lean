@@ -252,13 +252,13 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (whereAt : I
   have hP : Ir.SitesUnique p.defs.sites := p.sitesUnique
   have hsw : s.TysWithin (·.within p.types.length = true) := hsQ.mono fun _ h => h.1
   let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
-    (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ s.ownerRules (p.defs.placed ownersC p.names)
-  match h : Ir.SpecV.illegal p.types s (p.defs.placed handlesC p.names) p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
+    (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ s.ownerRules (p.defs.collect ownersAtC)
+  match h : Ir.SpecV.illegal p.types s (p.defs.collect handlesAtC) p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
       hm : modelFindings with
   | [], [], [] =>
     .ok ⟨⟨r, p, s, Ir.check_ok hP hreach hsQ (fun x hx => (p.sitesOk x hx).2.2.2 rfl) h,
       fun x hx => by
-        have hx : x ∈ (p.defs.placed handlesC p.names).map (·.2) := by rw [Defs.placed_snd]; exact hx
+        have hx : x ∈ (p.defs.collect handlesAtC).map (·.2) := by rw [Defs.handlesAt_snd]; exact hx
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
         exact Ir.handles_ok h y hy, hself, hsw.services⟩, rfl, rfl, rfl⟩
   | findings, names, models =>
