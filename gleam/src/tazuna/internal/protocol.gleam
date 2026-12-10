@@ -13,6 +13,10 @@ pub const root_commands = [
   "search",
 ]
 
+/// The usage line, which the launcher prints when no command is named.
+pub const usage =
+  "usage: check <root> | test <root> [--update] | verify <root> <traces-dir> [--model <name>] | prove <root> [--model <name>] [--only <prefix>] [--jobs <n>] | explore <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] | search <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] | explain [<kind>]"
+
 /// The line the engine of the version `version` prints, run with no
 /// arguments.
 pub fn engine_version_line(version: String) -> String {

@@ -229,6 +229,8 @@ def protocolModule : String :=
   "/// it runs the engine.\n" ++
   "pub const root_commands = [\n" ++
   String.join (Cli.rootCommands.map fun c => s!"  {Tazuna.Ir.Literal.printStr c},\n") ++ "]\n\n" ++
+  "/// The usage line, which the launcher prints when no command is named.\n" ++
+  s!"pub const usage = {Tazuna.Ir.Literal.printStr Cli.usage}\n\n" ++
   "/// The line the engine of the version `version` prints, run with no\n" ++
   "/// arguments.\n" ++
   "pub fn engine_version_line(version: String) -> String {\n" ++

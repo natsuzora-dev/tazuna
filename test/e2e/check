@@ -8,9 +8,9 @@
 # there; a case with old/ starts with it as written/, the traces an earlier run left. A case with outside/ gets it in
 # the package and a symlink to it at the path its link file names, below a write target's root, and the run must leave
 # outside/ as it was: tazuna never follows a link below a root. Not on Windows, where ln -s copies the directory
-# instead of linking it, so there is no link to refuse. A behaviour no spec can reach (a converter or launcher bug) has IR files
-# instead of src/, ir.json among them, and each line of args runs the engine directly in the case's directory, naming
-# its IR with --ir. A case with bin/ runs a copy of the engine in a directory that holds what bin/ holds, as fakes of the
+# instead of linking it, so there is no link to refuse. A behaviour no spec can reach (a converter or launcher bug, or the version line
+# the launcher's check reads) has a file direct, and each line of args runs the engine directly in the case's directory,
+# naming the case's IR files with --ir where it reads one. A case with bin/ runs a copy of the engine in a directory that holds what bin/ holds, as fakes of the
 # programs the engine runs from beside it, such as z3; not on Windows, which runs no shell script as a program.
 # Each test/trace-format/<n> is a case too: traces in format n, frozen once a release holds them, which the engine must
 # verify while it reads format n.
@@ -71,7 +71,7 @@ for dir in */ ../trace-format/*/; do
     cp -R "$case/bin/." "$work/$name.engine/"
     case_engine=$work/$name.engine/$(basename "$engine")
   fi
-  if [ -f "$case/ir.json" ]; then
+  if [ -f "$case/direct" ]; then
     run_case direct
     continue
   fi

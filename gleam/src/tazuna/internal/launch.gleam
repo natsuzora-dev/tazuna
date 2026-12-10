@@ -19,12 +19,15 @@ pub fn main() -> Nil {
 }
 
 /// A command that takes a root module is converted first; the engine owns
-/// every other command line, and its usage errors.
+/// every other command line, and its usage errors. The engine run with no
+/// arguments prints its version for the launcher's check, so the launcher
+/// answers an empty command line itself.
 fn run(args: List(String)) -> Int {
   case engine.version() {
     Error(message) -> usage(kind.System, message)
     Ok(version) ->
       case args {
+        [] -> usage(kind.Arguments, protocol.usage)
         [command, root, ..] ->
           case list.contains(protocol.root_commands, command) {
             True -> check(args, root, version)
