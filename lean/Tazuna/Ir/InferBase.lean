@@ -1,7 +1,8 @@
 import Tazuna.Ir.Resolve
 import Tazuna.Ir.Table
 import Tazuna.Ir.TypedTy
-import Tazuna.Ir.UnifySound
+import Tazuna.Ir.UnifyWf
+import Tazuna.Ir.TyWf
 
 /-! Inference's state and its steps. Each step takes the state and returns the state after with a proof that its
 substitution refines the one before, so what a step proved of the types it settled (`Holds`) still holds after every
@@ -14,19 +15,30 @@ open Elab (E Failure Placed Sig)
 open Unify (ITy Head Subst Ext)
 open Typed (Sc)
 
-structure St where
+/-- How inference may apply each head: a name at as many arguments as it takes as a type, and a type variable only
+if it is one of the function's own. -/
+def Wp (T : List TypeDecl) (rigid : List String) : Head → Nat → Prop
+  | .con n, k => Elab.conArity T n = some k
+  | .var n, _ => n ∈ rigid
+  | .fn, _ | .tuple, _ => True
+
+variable {P : Head → Nat → Prop}
+
+/-- Inference's state: the next fresh variable, and the substitution so far, whose bindings `P` allows. -/
+structure St (P : Head → Nat → Prop) where
   next : Nat
   sub : Subst
+  wf : sub.Wf P
 
-def St.empty : St := ⟨0, Subst.empty⟩
+def St.empty : St P := ⟨0, Subst.empty, Unify.Subst.wf_empty⟩
 
 /-- A step from `s`: the state after, whose substitution refines `s`'s, and a value read in it. -/
-structure Out (s : St) (α : St → Type) where
-  st : St
+structure Out (s : St P) (α : St P → Type) where
+  st : St P
   ext : Ext s.sub st.sub
   val : α st
 
-abbrev IM (s : St) (α : St → Type) := Except Failure (Out s α)
+abbrev IM (s : St P) (α : St P → Type) := Except Failure (Out s α)
 
 def fail {α} (pos : At) (msg : String) : Except Failure α := throw ⟨some pos, msg, .converterBug⟩
 
@@ -111,9 +123,9 @@ theorem Holds.all {s : Subst} (P : List (Nat × ITy) → Prop) (h : ∀ σ, P σ
 theorem holds_prune (s : Subst) (t : ITy) : Holds s fun σ => Sg σ (t.apply s.pairs) = Sg σ t :=
   fun _ e => by simp only [Sg]; rw [e t]
 
-def fresh (s : St) : Out s fun _ => ITy := ⟨{ s with next := s.next + 1 }, Unify.Ext.refl _, .mvar s.next⟩
+def fresh (s : St P) : Out s fun _ => ITy := ⟨{ s with next := s.next + 1 }, Unify.Ext.refl _, .mvar s.next⟩
 
-def freshMany : (n : Nat) → (s : St) → Out s fun _ => {ts : List ITy // ts.length = n}
+def freshMany : (n : Nat) → (s : St P) → Out s fun _ => {ts : List ITy // ts.length = n}
   | 0, s => ⟨s, Unify.Ext.refl _, ⟨[], rfl⟩⟩
   | n + 1, s =>
     let ⟨s1, e1, t⟩ := fresh s
@@ -127,18 +139,19 @@ def showSurface : SurfaceTy → String
   | .var n => n
   | .hole h => h
 
-def shown (s : St) (t : ITy) : String := showSurface (settled (t.apply s.sub.pairs))
+def shown (s : St P) (t : ITy) : String := showSurface (settled (t.apply s.sub.pairs))
 
 /-- `want` and `got` made one type: every refinement settles them alike. -/
-def unifyAt (pos : At) (want got : ITy) (s : St) : IM s fun s' => PLift (Holds s'.sub fun σ => Sg σ want = Sg σ got) :=
+def unifyAt (pos : At) (want got : ITy) (hw : want.Wf P) (hg : got.Wf P) (s : St P) :
+    IM s fun s' => PLift (Holds s'.sub fun σ => Sg σ want = Sg σ got) :=
   match h : Unify.unify s.sub want got with
-  | some s1 => pure ⟨{ s with sub := s1 }, (Unify.unify_sound h).1,
+  | some s1 => pure ⟨⟨s.next, s1, Unify.unify_wf h s.wf hw hg⟩, (Unify.unify_sound h).1,
       ⟨fun _ e => congrArg settled (e.eq (Unify.unify_sound h).2)⟩⟩
   | none => fail pos s!"expected {shown s want}, found {shown s got}"
 
 mutual
 /-- A source type: each type variable as `v` gives it, a fresh variable where `v` gives none, and each hole fresh. -/
-def ofSurface (v : String → Option ITy) : SurfaceTy → (s : St) → Out s fun _ => ITy
+def ofSurface (v : String → Option ITy) : SurfaceTy → (s : St P) → Out s fun _ => ITy
   | .hole _, s => fresh s
   | .var n, s => match v n with
     | some t => ⟨s, Unify.Ext.refl _, t⟩
@@ -149,7 +162,7 @@ def ofSurface (v : String → Option ITy) : SurfaceTy → (s : St) → Out s fun
     let ⟨s2, e2, u⟩ := ofSurface v r s1
     ⟨s2, e1.trans e2, fnT ts u⟩
   | .tuple ts, s => let ⟨s1, e1, us⟩ := ofSurfaces v ts s; ⟨s1, e1, .app .tuple us⟩
-def ofSurfaces (v : String → Option ITy) : List SurfaceTy → (s : St) → Out s fun _ => List ITy
+def ofSurfaces (v : String → Option ITy) : List SurfaceTy → (s : St P) → Out s fun _ => List ITy
   | [], s => ⟨s, Unify.Ext.refl _, []⟩
   | a :: as, s =>
     let ⟨s1, e1, t⟩ := ofSurface v a s
@@ -166,14 +179,14 @@ def checkWritten (T : List TypeDecl) (holes : Bool) (pos : At) (a : SurfaceTy) :
   | none => pure ⟨rfl⟩
 
 /-- A source annotation: a type variable in `rigid` is the function's own; another, and a hole, is fresh. -/
-def annotation (rigidVars : List String) : SurfaceTy → (s : St) → Out s fun _ => ITy :=
+def annotation (rigidVars : List String) : SurfaceTy → (s : St P) → Out s fun _ => ITy :=
   ofSurface fun n => if rigidVars.contains n then some (rigid n) else none
 
 /-- A type the source writes with only the function's own type variables. -/
-def ofRigid : SurfaceTy → (s : St) → Out s fun _ => ITy := ofSurface fun n => some (rigid n)
+def ofRigid : SurfaceTy → (s : St P) → Out s fun _ => ITy := ofSurface fun n => some (rigid n)
 
 /-- A signature's type with its type variables replaced. -/
-def instantiate (by_ : List (String × ITy)) : SurfaceTy → (s : St) → Out s fun _ => ITy :=
+def instantiate (by_ : List (String × ITy)) : SurfaceTy → (s : St P) → Out s fun _ => ITy :=
   ofSurface fun n => some (match by_.lookup n with
     | some t => t
     | none => rigid n)
@@ -186,7 +199,7 @@ theorem lookup_map_snd {β γ : Type} {f : β → γ} {n : String} : (l : List (
     split <;> simp_all [lookup_map_snd l]
 
 mutual
-theorem instantiate_inst (by_ : List (String × ITy)) (σ : List (Nat × ITy)) : (ty : SurfaceTy) → (s : St) →
+theorem instantiate_inst (by_ : List (String × ITy)) (σ : List (Nat × ITy)) : (ty : SurfaceTy) → (s : St P) →
     Typed.InstOf (by_.map fun p => (p.1, Sg σ p.2)) ty (Sg σ (ofSurface (fun n => some (match by_.lookup n with
       | some t => t
       | none => rigid n)) ty s).val)
@@ -203,7 +216,7 @@ theorem instantiate_inst (by_ : List (String × ITy)) (σ : List (Nat × ITy)) :
   | .tuple ts, s => by
     simp only [ofSurface, Typed.InstOf, Sg_tuple]
     exact ⟨_, rfl, instantiates_inst by_ σ ts s⟩
-theorem instantiates_inst (by_ : List (String × ITy)) (σ : List (Nat × ITy)) : (tys : List SurfaceTy) → (s : St) →
+theorem instantiates_inst (by_ : List (String × ITy)) (σ : List (Nat × ITy)) : (tys : List SurfaceTy) → (s : St P) →
     Typed.InstOfs (by_.map fun p => (p.1, Sg σ p.2)) tys ((ofSurfaces (fun n => some (match by_.lookup n with
       | some t => t
       | none => rigid n)) tys s).val.map (Sg σ))
@@ -213,14 +226,14 @@ theorem instantiates_inst (by_ : List (String × ITy)) (σ : List (Nat × ITy)) 
     exact ⟨instantiate_inst by_ σ a s, instantiates_inst by_ σ as _⟩
 end
 
-theorem length_ofSurfaces (v : String → Option ITy) : (tys : List SurfaceTy) → (s : St) →
+theorem length_ofSurfaces (v : String → Option ITy) : (tys : List SurfaceTy) → (s : St P) →
     (ofSurfaces v tys s).val.length = tys.length
   | [], _ => rfl
   | a :: as, s => by simp [ofSurfaces, length_ofSurfaces v as]
 
 mutual
 /-- A source type without holes, read with only the function's own type variables, settles to itself. -/
-theorem settled_ofRigid (σ : List (Nat × ITy)) : (ty : SurfaceTy) → (s : St) → ty.holeFree = true →
+theorem settled_ofRigid (σ : List (Nat × ITy)) : (ty : SurfaceTy) → (s : St P) → ty.holeFree = true →
     Sg σ (ofSurface (fun n => some (rigid n)) ty s).val = ty
   | .hole _, _, h => by simp [SurfaceTy.holeFree] at h
   | .var n, _, _ => by simp [ofSurface]
@@ -234,7 +247,7 @@ theorem settled_ofRigid (σ : List (Nat × ITy)) : (ty : SurfaceTy) → (s : St)
   | .tuple ts, s, h => by
     simp only [ofSurface, Sg_tuple]
     rw [settleds_ofRigid σ ts s (by simpa [SurfaceTy.holeFree] using h)]
-theorem settleds_ofRigid (σ : List (Nat × ITy)) : (tys : List SurfaceTy) → (s : St) →
+theorem settleds_ofRigid (σ : List (Nat × ITy)) : (tys : List SurfaceTy) → (s : St P) →
     SurfaceTy.holeFrees tys = true → (ofSurfaces (fun n => some (rigid n)) tys s).val.map (Sg σ) = tys
   | [], _, _ => rfl
   | a :: as, s, h => by
@@ -242,5 +255,91 @@ theorem settleds_ofRigid (σ : List (Nat × ITy)) : (tys : List SurfaceTy) → (
     simp only [ofSurfaces, List.map_cons]
     rw [settled_ofRigid σ a s h.1, settleds_ofRigid σ as _ h.2]
 end
+
+theorem wf_fresh {Q : Head → Nat → Prop} (s : St P) : (fresh s).val.Wf Q := trivial
+
+theorem wfs_freshMany {Q : Head → Nat → Prop} : (n : Nat) → (s : St P) → ∀ t ∈ (freshMany n s).val.1, t.Wf Q
+  | 0, _ => fun _ h => nomatch h
+  | n + 1, s => fun t ht => by
+    simp only [freshMany, fresh, List.mem_cons] at ht
+    rcases ht with rfl | ht
+    · trivial
+    · exact wfs_freshMany n _ t ht
+
+section Wf
+variable {T : List TypeDecl} {rg : List String}
+
+theorem wf_rigid {n : String} (h : n ∈ rg) : (rigid n).Wf (Wp T rg) := ⟨h, trivial⟩
+
+mutual
+theorem wf_ofSurface {v : String → Option ITy} {V : String → Prop} {holes : Bool}
+    (hv : ∀ n t, V n → v n = some t → t.Wf (Wp T rg)) :
+    (ty : SurfaceTy) → (s : St P) → Elab.WfTy T V holes ty → (ofSurface v ty s).val.Wf (Wp T rg)
+  | .hole _, _, _ => trivial
+  | .var n, s, h => by
+    simp only [ofSurface]
+    split
+    · rename_i t ht; exact hv n t h ht
+    · trivial
+  | .con n args, s, ⟨ha, hs⟩ => ⟨by show _ = _; rw [length_ofSurfaces]; exact ha, wfs_ofSurfaces hv args s hs⟩
+  | .fn ps r, s, ⟨hp, hr⟩ => ⟨trivial, wf_ofSurface hv r _ hr, wfs_ofSurfaces hv ps s hp⟩
+  | .tuple ts, s, h => ⟨trivial, wfs_ofSurfaces hv ts s h⟩
+theorem wfs_ofSurfaces {v : String → Option ITy} {V : String → Prop} {holes : Bool}
+    (hv : ∀ n t, V n → v n = some t → t.Wf (Wp T rg)) :
+    (tys : List SurfaceTy) → (s : St P) → Elab.WfTys T V holes tys → ITy.Wfs (Wp T rg) (ofSurfaces v tys s).val
+  | [], _, _ => trivial
+  | a :: as, s, ⟨h, hs⟩ => ⟨wf_ofSurface hv a s h, wfs_ofSurfaces hv as _ hs⟩
+end
+
+/-- An annotation's type variable is the function's own or fresh. -/
+theorem wf_annotation {V : String → Prop} {holes : Bool} {a : SurfaceTy} (s : St P) (h : Elab.WfTy T V holes a) :
+    (annotation rg a s).val.Wf (Wp T rg) :=
+  wf_ofSurface (fun n t _ hn => by
+    by_cases hc : rg.contains n = true
+    · simp only [hc, ite_true, Option.some.injEq] at hn; subst hn; exact wf_rigid (by simpa using hc)
+    · simp only [hc, Bool.false_eq_true, ite_false, reduceCtorEq] at hn) a s h
+
+theorem wf_ofRigid {holes : Bool} {a : SurfaceTy} (s : St P) (h : Elab.WfTy T (· ∈ rg) holes a) :
+    (ofRigid a s).val.Wf (Wp T rg) :=
+  wf_ofSurface (fun n t hn ht => by simp only [Option.some.injEq] at ht; subst ht; exact wf_rigid hn) a s h
+
+theorem lookup_zip_mem {β : Type} {n : String} : (l : List String) → (m : List β) → n ∈ l → l.length = m.length →
+    ∃ t ∈ m, (l.zip m).lookup n = some t
+  | x :: l, y :: m, hn, hl => by
+    by_cases hx : n = x
+    · subst hx; exact ⟨y, List.mem_cons_self, by simp⟩
+    · obtain ⟨t, ht, he⟩ := lookup_zip_mem l m (by simpa [hx] using hn) (by simpa using hl)
+      exact ⟨t, List.mem_cons_of_mem _ ht, by simp [List.lookup, show (n == x) = false by simpa using hx, he]⟩
+
+/-- A signature's type instantiated at well-formed types, one per type variable. -/
+theorem wf_instantiate {tvars : List String} {ts : List ITy} (hl : tvars.length = ts.length)
+    (hts : ∀ t ∈ ts, t.Wf (Wp T rg)) {holes : Bool} {ty : SurfaceTy} (s : St P)
+    (h : Elab.WfTy T (· ∈ tvars) holes ty) : (instantiate (tvars.zip ts) ty s).val.Wf (Wp T rg) :=
+  wf_ofSurface (fun n t hn ht => by
+    obtain ⟨u, hu, he⟩ := lookup_zip_mem tvars ts hn hl
+    simp only [he, Option.some.injEq] at ht
+    subst ht; exact hts u hu) ty s h
+
+mutual
+/-- A well-formed type settles to a well-formed type without holes: an unbound variable is `Nil`. -/
+theorem settled_wf (hT : TableOk T) : (t : ITy) → t.Wf (Wp T rg) → Elab.WfTy T (· ∈ rg) false (settled t)
+  | .mvar _, _ => ⟨Elab.conArity_nil hT, trivial⟩
+  | .app (.con _) args, ⟨ha, hs⟩ => ⟨by rw [settleds_eq, List.length_map]; exact ha, settleds_wf hT args hs⟩
+  | .app .fn (r :: ps), ⟨_, hr, hs⟩ => ⟨settleds_wf hT ps hs, settled_wf hT r hr⟩
+  | .app .fn [], _ => trivial
+  | .app .tuple ts, ⟨_, hs⟩ => settleds_wf hT ts hs
+  | .app (.var _) _, ⟨hn, _⟩ => hn
+theorem settleds_wf (hT : TableOk T) : (ts : List ITy) → ITy.Wfs (Wp T rg) ts →
+    Elab.WfTys T (· ∈ rg) false (settleds ts)
+  | [], _ => trivial
+  | t :: ts, ⟨h, hs⟩ => ⟨settled_wf hT t h, settleds_wf hT ts hs⟩
+end
+
+/-- A well-formed type settles, under well-formed bindings, to a well-formed type without holes. -/
+theorem wf_Sg (hT : TableOk T) {σ : List (Nat × ITy)} (hσ : ∀ p ∈ σ, p.2.Wf (Wp T rg)) {t : ITy}
+    (ht : t.Wf (Wp T rg)) : Elab.WfTy T (· ∈ rg) false (Sg σ t) :=
+  settled_wf hT _ (Unify.wf_apply hσ t ht)
+
+end Wf
 
 end Tazuna.Ir.Infer

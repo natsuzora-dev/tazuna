@@ -125,7 +125,8 @@ def UnTy (op : Surface.Op1) (t : SurfaceTy) : Prop :=
 type variables replaced. -/
 def refO {k : Nat} (sigAt : Fin k → Option Elab.Sig) : Elab.Ref k → List SurfaceTy → SurfaceTy → Prop
   | .prim p, targs, t => targs.length = p.sig.tvars.length ∧ surfOf? T targs p.ty = some t
-  | .global i, targs, t => ∃ sig, sigAt i = some sig ∧ InstOf (sig.tvars.zip targs) sig.ty t
+  | .global i, targs, t => ∃ sig, sigAt i = some sig ∧ targs.length = sig.tvars.length ∧
+    InstOf (sig.tvars.zip targs) sig.ty t
 
 /-- Each alternative's patterns match the subjects; the body sees what the first binds, as inference reads it. -/
 def AltsTy (ts : List SurfaceTy) : List (List Pat) → Sc → Prop
@@ -379,6 +380,68 @@ theorem ClausesTy.mono : (sc : Sc) → (ts : List SurfaceTy) → (r : SurfaceTy)
 end
 
 end Mono
+
+end Refs
+
+section Refs
+variable {T : List TypeDecl} {γ : Type} {refTy : γ → List SurfaceTy → SurfaceTy → Prop}
+
+/-- Each reference of `gs` has a type at its type arguments. -/
+def RefsTyped (refTy : γ → List SurfaceTy → SurfaceTy → Prop) (gs : List (γ × Surface.At × List SurfaceTy)) : Prop :=
+  ∀ x ∈ gs, ∃ s, refTy x.1 x.2.2 s
+
+theorem RefsTyped.append {a b : List (γ × Surface.At × List SurfaceTy)} (ha : RefsTyped refTy a)
+    (hb : RefsTyped refTy b) : RefsTyped refTy (a ++ b) := fun x hx => (List.mem_append.1 hx).elim (ha x) (hb x)
+
+mutual
+/-- Each reference of a typed expression has a type at its type arguments. -/
+theorem HasTy.refs : (sc : Sc) → (e : Expr γ SurfaceTy) → (t : SurfaceTy) → HasTy T refTy sc e t →
+    RefsTyped refTy e.globals
+  | sc, .mk pos node, t, h => NodeTy.refs sc pos node t h
+theorem NodeTy.refs : (sc : Sc) → (pos : Surface.At) → (n : Node γ SurfaceTy) → (t : SurfaceTy) →
+    NodeTy T refTy sc n t → RefsTyped refTy (Node.globals pos n)
+  | _, _, .int _, _, _ | _, _, .str _, _, _ | _, _, .var _, _, _ => fun _ h => nomatch h
+  | _, _, .global _ _, t, h => fun x hx => by
+    simp only [Node.globals, List.mem_singleton] at hx; subst hx; exact ⟨t, h⟩
+  | sc, _, .ctor _ _ _ args, _, ⟨_, _, fs, _, ha⟩ => HasTys.refs sc args fs ha
+  | sc, _, .field r _, _, ⟨_, _, _, _, _, hr, _⟩ => HasTy.refs sc r _ hr
+  | sc, _, .index e _, _, ⟨_, he, _⟩ => HasTy.refs sc e _ he
+  | sc, _, .update _ _ r fs, t, ⟨⟨_, fields, _, ho⟩, hr⟩ => (HasTy.refs sc r t hr).append (OptsTy.refs sc fs fields ho)
+  | sc, _, .call g args, _, ⟨ps, hf, ha⟩ => (HasTy.refs sc g _ hf).append (HasTys.refs sc args ps ha)
+  | sc, _, .lam ps b, _, ⟨r, _, hb⟩ => HasTy.refs (ps ++ sc) b r hb
+  | sc, _, .block stmts, t, h => StmtsTy.refs sc stmts t h
+  | sc, _, .case ss ty cs, _, ⟨_, ts, hss, hcs⟩ => (HasTys.refs sc ss ts hss).append (ClausesTy.refs sc ts ty cs hcs)
+  | sc, _, .list item items, _, ⟨_, hi⟩ => EachTy.refs sc items item hi
+  | sc, _, .tuple items, _, ⟨ts, _, hi⟩ => HasTys.refs sc items ts hi
+  | sc, _, .bin _ l r, _, ⟨a, hl, hr, _⟩ => (HasTy.refs sc l a hl).append (HasTy.refs sc r a hr)
+  | sc, _, .un _ e, t, ⟨ha, _⟩ => HasTy.refs sc e t ha
+theorem HasTys.refs : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (ts : List SurfaceTy) →
+    HasTys T refTy sc es ts → RefsTyped refTy (Expr.globalss es)
+  | _, [], _, _ => fun _ h => nomatch h
+  | sc, e :: es, t :: ts, h => (HasTy.refs sc e t h.1).append (HasTys.refs sc es ts h.2)
+theorem EachTy.refs : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (t : SurfaceTy) →
+    EachTy T refTy sc es t → RefsTyped refTy (Expr.globalss es)
+  | _, [], _, _ => fun _ h => nomatch h
+  | sc, e :: es, t, ⟨hu, h⟩ => (HasTy.refs sc e t hu).append (EachTy.refs sc es t h)
+theorem OptsTy.refs : (sc : Sc) → (es : List (Option (Expr γ SurfaceTy))) → (ts : List SurfaceTy) →
+    OptsTy T refTy sc es ts → RefsTyped refTy (Expr.globalsOpts es)
+  | _, [], _, _ => fun _ h => nomatch h
+  | sc, none :: es, _ :: ts, h => OptsTy.refs sc es ts h
+  | sc, some e :: es, t :: ts, ⟨hu, h⟩ => (HasTy.refs sc e t hu).append (OptsTy.refs sc es ts h)
+theorem StmtsTy.refs : (sc : Sc) → (ss : List (Stmt γ SurfaceTy)) → (t : SurfaceTy) →
+    StmtsTy T refTy sc ss t → RefsTyped refTy (Stmt.globalss ss)
+  | _, [], _, h => h.elim
+  | sc, [.expr e], t, h => by simpa [Stmt.globalss] using HasTy.refs sc e t h
+  | sc, [.let_ _ _ v], t, ⟨_, hv, _⟩ => by simpa [Stmt.globalss] using HasTy.refs sc v t hv
+  | sc, .expr e :: s :: ss, t, ⟨u, he, hr⟩ => (HasTy.refs sc e u he).append (StmtsTy.refs _ (s :: ss) t hr)
+  | sc, .let_ _ _ v :: s :: ss, t, ⟨u, _, hv, _, hr⟩ => (HasTy.refs sc v u hv).append (StmtsTy.refs _ (s :: ss) t hr)
+theorem ClausesTy.refs : (sc : Sc) → (ts : List SurfaceTy) → (r : SurfaceTy) → (cs : List (Clause γ SurfaceTy)) →
+    ClausesTy T refTy sc ts r cs → RefsTyped refTy (Clause.globalss cs)
+  | _, _, _, [], _ => fun _ h => nomatch h
+  | sc, ts, r, .mk _ none b :: cs, ⟨Δ, _, hb, hcs⟩ => (HasTy.refs (Δ ++ sc) b r hb).append (ClausesTy.refs sc ts r cs hcs)
+  | sc, ts, r, .mk _ (some g) b :: cs, ⟨Δ, _, hgd, hb, hcs⟩ =>
+    ((HasTy.refs (Δ ++ sc) g _ hgd).append (HasTy.refs (Δ ++ sc) b r hb)).append (ClausesTy.refs sc ts r cs hcs)
+end
 
 end Refs
 
