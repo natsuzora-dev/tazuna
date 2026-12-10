@@ -2,6 +2,7 @@ import Tazuna.Ir.Resolve
 import Tazuna.Ir.TextBy
 import Tazuna.Ir.TyEffects
 import Tazuna.Ir.TyAdts
+import Tazuna.Ir.TyDecl
 
 /-! What the type table guarantees the types read from it: each declaration's field types name declared types of the
 table and only the declaration's own parameters, and each built-in's type names prelude types and only its own type
@@ -10,11 +11,12 @@ variables. So a field or built-in type instantiated at as many arguments as ther
 namespace Tazuna.Ir
 
 /-- The declaration's field types name declared types of `T` and only its own parameters, hold no `EffectClosure`
-(`Ty.effectsOk`), and their custom types' variants are told apart (`Ty.adtsOk`). -/
+(`Ty.effectsOk`), their custom types' variants are told apart (`Ty.adtsOk`), and each is its declaration's at its
+arguments (`Ty.declOk`). -/
 def TypeDecl.FieldsOk (T : List TypeDecl) (d : TypeDecl) : Prop :=
   ∀ v ∈ d.variants, ∀ f ∈ v.fields,
     f.ty.within T.length = true ∧ f.ty.paramsBelow d.params.length = true ∧ f.ty.effectsOk = true ∧
-      f.ty.adtsOk (labelIn T) = true
+      f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true
 
 /-- The declaration's variants have distinct names and atoms, and each variant a wire key per field. -/
 def TypeDecl.Distinct (d : TypeDecl) : Prop :=
@@ -35,14 +37,14 @@ structure TableOk (T : List TypeDecl) : Prop where
 theorem prelude_table : TableOk prelude := by
   have h : prelude.all (fun d => d.variants.all fun v => v.fields.all fun f =>
       f.ty.within prelude.length && (f.ty.paramsBelow d.params.length && (f.ty.effectsOk &&
-        f.ty.adtsOk (labelIn prelude)))) = true := by decide
+        (f.ty.adtsOk (labelIn prelude) && f.ty.declOk prelude)))) = true := by decide
   have hd : prelude.all (fun d => decide (d.variants.map (·.name)).Nodup && decide (d.variants.map (atomName ·.name)).Nodup &&
       d.variants.all fun v => decide (labelKeys v.labels).Nodup) = true := by decide
   simp only [List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h hd
   exact ⟨h, fun d hm => ⟨(hd d hm).1.1, (hd d hm).1.2, (hd d hm).2⟩, rfl, by decide, fun d hd => .inl hd⟩
 
 theorem Prim.ty_ok (p : Prim) : p.ty.within prelude.length = true ∧ p.ty.paramsBelow p.sig.tvars.length = true ∧
-    p.ty.effectsOk = true ∧ p.ty.adtsOk (labelIn prelude) = true := by
+    p.ty.effectsOk = true ∧ p.ty.adtsOk (labelIn prelude) = true ∧ p.ty.declOk prelude = true := by
   cases p <;> decide
 
 theorem TypeDecl.accessor_mem {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d.accessor label = some (k, ft)) :
@@ -351,7 +353,7 @@ theorem TableOk.adts_closed {T : List TypeDecl} (hT : TableOk T) : ToTyClosed T 
     refine Ty.adtsOk_adt.2 ⟨hT.altsOk hd args, hw, Ty.adtsOkss_iff.1 (Ty.adtsOkss_inst hw _ (Ty.adtsOkss_iff.2 ?_))⟩
     intro v hv u hu
     obtain ⟨f, hf, rfl⟩ := List.mem_map.1 hu
-    exact (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.2
+    exact (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.2.1
   fn _ _ hp hr := by simp only [Ty.adtsOk, Bool.and_eq_true, Ty.adtsOks_iff]; exact ⟨hp, hr⟩
   tuple _ h := by simpa [Ty.adtsOk] using h
 
@@ -396,5 +398,54 @@ theorem TableOk.ok_closed {T : List TypeDecl} (hT : TableOk T) (g : Bool) : ToTy
     hT.effectsOk_closed.tuple ts fun x hx => (h x hx).2.1,
     hT.adts_closed.tuple ts fun x hx => (h x hx).2.2.1,
     fun hg => (hT.below_closed 0).tuple ts fun x hx => (h x hx).2.2.2 hg⟩
+
+theorem TableOk.paramsOk {T : List TypeDecl} (hT : TableOk T) : Ty.ParamsOk T :=
+  fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.1
+
+theorem TableOk.declFields {T : List TypeDecl} (hT : TableOk T) :
+    ∀ (i : Nat) (d : TypeDecl), T[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.declOk T = true :=
+  fun _ d hd v hv f hf => (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.2.2
+
+theorem opaqueTy_declOk {T : List TypeDecl} {name : String} {args : List Ty} {t : Ty}
+    (h : opaqueTy? name args = some t) (ha : ∀ a ∈ args, a.declOk T = true) : t.declOk T = true := by
+  unfold opaqueTy? at h
+  obtain ⟨o, ho, hm⟩ := Option.bind_eq_some_iff.1 h
+  have hmem := List.mem_of_find?_eq_some ho
+  simp only [opaqueTypes, List.mem_append, List.mem_map, List.mem_filter] at hmem
+  rcases hmem with ⟨x, -, rfl⟩ | ⟨k, -, rfl⟩
+  · cases x <;> simp only [Opaque.type] at hm <;> (try split at hm) <;> simp only [Option.some.injEq, reduceCtorEq] at hm <;> (try subst hm) <;> simp_all [Ty.declOk]
+  · simp only at hm
+    split at hm
+    · cases hm
+      simpa [Ty.declOk] using ha
+    · cases hm
+
+/-- `Ty.declOk` is closed under `toTy`: a declared type it builds has its declaration's variants. -/
+theorem decl_closed (T : List TypeDecl) : ToTyClosed T (·.declOk T = true) where
+  int := rfl
+  str := rfl
+  bool := rfl
+  list _ h := by simpa [Ty.declOk] using h
+  opaqueTy _ _ _ hu hw := opaqueTy_declOk hu hw
+  adt _ _ d _ _ hd hl hw := Ty.declOk_adt.2 ⟨⟨d, hd, hl, rfl⟩, hw⟩
+  fn _ _ hp hr := by simp only [Ty.declOk, Bool.and_eq_true, Ty.declOks_iff]; exact ⟨hp, hr⟩
+  tuple _ h := by simpa [Ty.declOk] using h
+
+/-- What the elaborator keeps of every type it builds: `Ty.Ok`, and each custom type it holds is its declaration's at
+its arguments (`Ty.declOk`). -/
+abbrev Ty.OkD (T : List TypeDecl) (ground : Bool) (t : Ty) : Prop := Ty.Ok T ground t ∧ t.declOk T = true
+
+theorem TableOk.okD_closed {T : List TypeDecl} (hT : TableOk T) (g : Bool) : ToTyClosed T (Ty.OkD T g) where
+  int := ⟨(hT.ok_closed g).int, rfl⟩
+  str := ⟨(hT.ok_closed g).str, rfl⟩
+  bool := ⟨(hT.ok_closed g).bool, rfl⟩
+  list t h := ⟨(hT.ok_closed g).list t h.1, (decl_closed T).list t h.2⟩
+  opaqueTy n a t hu hw := ⟨(hT.ok_closed g).opaqueTy n a t hu fun x hx => (hw x hx).1,
+    (decl_closed T).opaqueTy n a t hu fun x hx => (hw x hx).2⟩
+  adt n i d a hi hd hl hw := ⟨(hT.ok_closed g).adt n i d a hi hd hl fun x hx => (hw x hx).1,
+    (decl_closed T).adt n i d a hi hd hl fun x hx => (hw x hx).2⟩
+  fn ps r hp hr := ⟨(hT.ok_closed g).fn ps r (fun x hx => (hp x hx).1) hr.1,
+    (decl_closed T).fn ps r (fun x hx => (hp x hx).2) hr.2⟩
+  tuple ts h := ⟨(hT.ok_closed g).tuple ts fun x hx => (h x hx).1, (decl_closed T).tuple ts fun x hx => (h x hx).2⟩
 
 end Tazuna.Ir

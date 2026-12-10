@@ -143,8 +143,18 @@ structure Placed (α : Type) where
   label : Option String
   value : α
 
+/-- Each label's argument: the labelled one, else the next of `rest`, else none. -/
+def placeAll {α} (labelled : List (String × Placed α)) :
+    (labels : List (Option String)) → List α → {out : List (Option α) // out.length = labels.length}
+  | [], _ => ⟨[], rfl⟩
+  | l :: ls, rest => match l.bind fun l => labelled.lookup l with
+    | some a => let ⟨o, h⟩ := placeAll labelled ls rest; ⟨some a.value :: o, by simp [h]⟩
+    | none => match rest with
+      | x :: xs => let ⟨o, h⟩ := placeAll labelled ls xs; ⟨some x :: o, by simp [h]⟩
+      | [] => let ⟨o, h⟩ := placeAll labelled ls []; ⟨none :: o, by simp [h]⟩
+
 def place {α} (pos : At) (what : String) (labels : List (Option String)) (first : List α) (args : List (Placed α))
-    (last : List α) (spread : Bool) : E (List (Option α)) := do
+    (last : List α) (spread : Bool) : E {out : List (Option α) // out.length = labels.length} := do
   let positional := args.filter (·.label.isNone)
   let labelled := args.filterMap fun a => a.label.map fun l => (l, a)
   if let some a := (args.dropWhile (·.label.isNone)).find? (·.label.isNone) then
@@ -160,12 +170,6 @@ def place {α} (pos : At) (what : String) (labels : List (Option String)) (first
   let rest := first ++ positional.map (·.value) ++ last
   if rest.length > free.length || (rest.length < free.length && !spread) then
     fail pos s!"{what} takes {labels.length} arguments, given {rest.length + labelled.length}"
-  let (out, _) := labels.foldl (init := ([], rest)) fun (out, rest) l =>
-    match l.bind fun l => labelled.lookup l with
-    | some a => (out ++ [some a.value], rest)
-    | none => match rest with
-      | x :: xs => (out ++ [some x], xs)
-      | [] => (out ++ [none], [])
-  return out
+  return placeAll labelled labels rest
 
 end Tazuna.Ir.Elab
