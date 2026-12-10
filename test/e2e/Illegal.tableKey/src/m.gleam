@@ -26,11 +26,13 @@ fn add() -> tazuna.Command(
   tazuna.Never,
   tazuna.OutsideOnly,
 ) {
+  let seen: Table(List(Int), Int) = table.new()
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(c: CommandContext(Records, Caller, String)) {
+      let _ = seen
       Ok([Added(c.input)])
     },
     ensures: [],

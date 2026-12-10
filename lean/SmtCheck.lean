@@ -360,7 +360,7 @@ def namedHandleE {G : List Ty} (n : Str) (line : Nat) : Expr G [] (.fn [] cmdHan
   .lam (.call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl default)
     (.cons (.str n) (.cons aliceOwnE
       (.cons (.list .nil)
-        (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", ""⟩ .nil rfl rfl rfl
+        (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", "", default⟩ .nil rfl rfl rfl
           (.lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list .nil) .nil)) :
             Expr G [] (.fn [cctxT] (Ty.result (.list .int) .str))))
           (.cons (.list .nil) .nil))))))
@@ -373,7 +373,7 @@ def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
     Expr bothG [Ty.reactionContext recordsT, .int] (.dsl .effect [.int]) :=
   .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl default)
     (.cons (.call (.global h) .nil) (.cons (.int 1)
-      (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, "", ""⟩ .nil rfl rfl rfl (.lam (.list .nil) :
+      (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, "", "", default⟩ .nil rfl rfl rfl (.lam (.list .nil) :
         Expr bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
 
 def bothE : Expr bothG [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl .effect [.int]))) :=
@@ -381,12 +381,12 @@ def bothE : Expr bothG [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl 
 
 def bothSvc : ServiceV :=
   { cascSvc 1 with declarations := [.command { twiceC with name := "dbl" }, .command { twiceC with name := "inc" }],
-                   reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨"m.f33", 1⟩, "", ""⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩, default⟩] }
+                   reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨"m.f33", 1⟩, "", "", default⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩, default⟩] }
 
 def perSendCheck : IO Bool := do
   let owns := (svcLayout bothSvc 2).owns
-  let dbl : OwnKey := .command .int "dbl" .str .int .str ⟨⟨⟨"m.f34", 1⟩, "", ""⟩, []⟩
-  let inc : OwnKey := .command .int "inc" .str .int .str ⟨⟨⟨"m.f35", 1⟩, "", ""⟩, []⟩
+  let dbl : OwnKey := .command .int "dbl" .str .int .str ⟨⟨⟨"m.f34", 1⟩, "", "", default⟩, []⟩
+  let inc : OwnKey := .command .int "inc" .str .int .str ⟨⟨⟨"m.f35", 1⟩, "", "", default⟩, []⟩
   if owns.length == 2 && owns.any (· == dbl) && owns.any (· == inc) then return true
   IO.println s!"smt-check: own kinds per send: {owns.length} kinds, not dbl and inc each at its send's site"
   return false

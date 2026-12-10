@@ -4,6 +4,14 @@ import Tazuna.Ir.TyAdts
 
 namespace Tazuna.Ir
 
+/-- Where the spec writes something: the module's file and the line and column of the code, as the converter gives them.
+A line of check names what it refuses by one. -/
+structure SpecPlace where
+  file : String
+  line : Nat
+  col : Nat
+deriving DecidableEq, Repr, Inhabited
+
 structure SiteName where
   global : String
   ordinal : Nat
@@ -13,6 +21,8 @@ deriving DecidableEq, Repr
 structure SiteId extends SiteName where
   digest : String
   label : String
+  /-- Where the spec writes the function the site keeps. -/
+  place : SpecPlace
 deriving DecidableEq, Repr
 
 inductive Var : List Ty → Ty → Type
@@ -138,14 +148,6 @@ def Exhaustive (t : Ty) (sh : List Shape) : Prop := ∃ fuel, Shape.covers fuel 
 
 def exhaustive? (t : Ty) (sh : List Shape) : Option (PLift (Exhaustive t sh)) :=
   if h : Shape.covers (t.size + 1) (sh.map fun s => [s]) [t] = true then some ⟨⟨_, h⟩⟩ else none
-
-/-- Where the spec writes something: the module's file and the line and column of the code, as the converter gives them.
-A line of check names what it refuses by one. -/
-structure SpecPlace where
-  file : String
-  line : Nat
-  col : Nat
-deriving DecidableEq, Repr, Inhabited
 
 mutual
 inductive ExprAt (L : Type) (G : List Ty) : List Ty → Ty → Type
@@ -457,6 +459,9 @@ structure Program (rootTy : Ty) where
   root : Var globals rootTy
   /-- The type table starts with the prelude. -/
   preludeIn : PreludeIn types.length
+  /-- Each type the spec declares, at the place that declares it: the type table after the prelude. -/
+  declared : List (TypeDecl × SpecPlace)
+  declaredIn : types = prelude ++ declared.map (·.1)
   /-- Every type the bodies name is one the elaborator keeps (`Ty.Ok`), and ground: the root's instance names no type
   parameter. -/
   ok : defs.All (Ty.Ok types true)

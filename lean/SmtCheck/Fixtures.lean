@@ -186,7 +186,7 @@ def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineContext recordsT .int s
     .call (.prim .externalCommand [.int, Ty.nil, Ty.nil, Ty.nil] rfl default) (.cons (.str (str! "send")) .nil)
   let body : Expr [] [.int] answerTyE := .lam (.list (.cons (.var (.there .here)) .nil))
   let clo : Expr [] [Ty.machineContext recordsT .int st] (.dsl .closure [answerTyE]) :=
-    .close ⟨⟨"m.f3", 7⟩, "", ""⟩ (.cons key .nil) rfl rfl rfl body
+    .close ⟨⟨"m.f3", 7⟩, "", "", default⟩ (.cons key .nil) rfl rfl rfl body
   let req : Expr [] [Ty.machineContext recordsT .int st] (.dsl .effect [.int]) :=
     .call (.prim .requestCommand effArgs rfl default) (.cons handle (.cons (.bin .add key (.int 1)) (.cons clo .nil)))
   .lam (.list (.cons req .nil))
@@ -274,13 +274,13 @@ def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str,
   .call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl default)
     (.cons (.str (str! "put")) (.cons aliceOwnE
       (.cons (.list (.cons (.call (.prim .rule [.int] rfl default)
-          (.cons (.str (str! "positive")) (.cons (.close ⟨⟨"m.f20", 1⟩, "", ""⟩ .nil rfl rfl rfl acceptsE) .nil))) .nil))
-        (.cons (.close ⟨⟨"m.f20", 2⟩, "", ""⟩ .nil rfl rfl rfl twiceDecideE)
+          (.cons (.str (str! "positive")) (.cons (.close ⟨⟨"m.f20", 1⟩, "", "", default⟩ .nil rfl rfl rfl acceptsE) .nil))) .nil))
+        (.cons (.close ⟨⟨"m.f20", 2⟩, "", "", default⟩ .nil rfl rfl rfl twiceDecideE)
           (.cons (.list .nil) .nil)))))
 
 def answerFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil))
 
-def answerFive : DataSite [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f22", 1⟩, "", ""⟩, [], .nil, rfl, rfl, answerFiveE⟩, rfl⟩
+def answerFive : DataSite [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f22", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, answerFiveE⟩, rfl⟩
 
 def internalScriptOf (slots : Nat) : Except String Script := do
   let L := svcLayout twiceSvc slots (siteTys answerFive)
@@ -306,7 +306,7 @@ def nextQ : QueryV recordsT .str :=
 
 def answerIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil))
 
-def answerIsEvent : DataSite [] (.fn [.int] (.list .int)) := ⟨⟨⟨⟨"m.f23", 1⟩, "", ""⟩, [], .nil, rfl, rfl, answerIsEventE⟩, rfl⟩
+def answerIsEvent : DataSite [] (.fn [.int] (.list .int)) := ⟨⟨⟨⟨"m.f23", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, answerIsEventE⟩, rfl⟩
 
 def dispSvc : ServiceV := { twiceSvc with name := "o", declarations := [.command twiceC, .query nextQ] }
 
@@ -348,12 +348,12 @@ def cascadeTermsOf (slots fuel : Nat) (effects : List ((L : Layout) → Except E
 
 def onceBodyE : Expr [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list .nil)
 
-def onceSite : DataSite [] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f24", 1⟩, "", ""⟩, [], .nil, rfl, rfl, onceBodyE⟩, rfl⟩
+def onceSite : DataSite [] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f24", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, onceBodyE⟩, rfl⟩
 
 def oncePutE : Expr [] [Ty.reactionContext recordsT, .int] (.dsl .effect [.int]) :=
   let ev : Expr [] [Ty.reactionContext recordsT, .int] .int := .var (.there .here)
   let clo : Expr [] [Ty.reactionContext recordsT, .int] (.dsl .closure [.fn [Ty.result Ty.nil .str] (.list .int)]) :=
-    .close ⟨⟨"m.f24", 1⟩, "", ""⟩ .nil rfl rfl rfl onceBodyE
+    .close ⟨⟨"m.f24", 1⟩, "", "", default⟩ .nil rfl rfl rfl onceBodyE
   .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl default)
     (.cons putHandleE (.cons (.bin .add ev (.int 10)) (.cons clo .nil)))
 
@@ -366,7 +366,7 @@ def cascSvc (cascade : Int) : ServiceV :=
 
 def cascSites : List AnySite := writeSites ++ [onceSite.any]
 
-def onceKey : OwnKey := .command .int "put" .str .int .str ⟨⟨⟨"m.f24", 1⟩, "", ""⟩, []⟩
+def onceKey : OwnKey := .command .int "put" .str .int .str ⟨⟨⟨"m.f24", 1⟩, "", "", default⟩, []⟩
 
 def cascEventTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
   let v := cascSvc cascade
@@ -379,7 +379,7 @@ def tickEffectE : Expr [] [] (.fn [tickContextT] (.list (.dsl .effect [.int]))) 
   let ctx : Expr [] [tickContextT] tickContextT := .var .here
   let key : Expr [] [tickContextT] .int := .field (ft := .int) "key" 1 (by simp) ctx
   let clo : Expr [] [tickContextT] (.dsl .closure [.fn [Ty.result Ty.nil .str] (.list .int)]) :=
-    .close ⟨⟨"m.f24", 1⟩, "", ""⟩ .nil rfl rfl rfl onceBodyE
+    .close ⟨⟨"m.f24", 1⟩, "", "", default⟩ .nil rfl rfl rfl onceBodyE
   let put : Expr [] [tickContextT] (.dsl .effect [.int]) :=
     .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl default)
       (.cons putHandleE (.cons (.bin .add key (.int 10)) (.cons clo .nil)))

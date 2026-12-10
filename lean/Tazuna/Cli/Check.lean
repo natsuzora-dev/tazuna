@@ -126,10 +126,10 @@ def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV) (model : String) (bounds :
     Unencodable → AnyLine
   | .function _ => ⟨_, LineOf.restricted .functionChoice rfl none none message⟩
   | .equality _ => ⟨_, LineOf.restricted .incomparable rfl none none message⟩
-  | .dynamicName => findingLine (fun _ => v.place) (.nameNotLiteral (.place v.place) .handle)
+  | .dynamicName => findingLine (.nameNotLiteral v.place .handle)
   | .builtin _ | .effectClosure | .unsortable _ => ⟨_, LineOf.restricted .structureValue rfl none none message⟩
   | .slots _ => ⟨_, LineOf.initialBounds bounds model v.name⟩
-  | .tableKey _ => findingLine (fun _ => v.place) (.tableKey (.place v.place) .computed v.name)
+  | .tableKey _ => findingLine (.tableKey v.place .computed v.name)
 
 /-- Where a gap is, as a line names it: the input kind's step, the response at it, or search's run from the initial
 state. -/
@@ -221,56 +221,32 @@ theorem boundsFor_reach {P : List AnySite} {sc : ScopeV} {v : ServiceV} (h : ∀
 /-- The lines check prints when it refuses an IR, in order. -/
 abbrev Refusal := List AnyLine
 
-/-- The place a finding's `Where` names: the place itself, or the definition of the global or type of that name in the
-program `prog` the IR holds. Check reads only findings of a program the engine loaded from that IR, so every global and
-type a finding names is defined there; a name with no definition would be an engine bug, and its line names the
-module's file at line 0. -/
-def wherePlace (prog : Ir.Surface.Program) : Ir.Where → Ir.SpecPlace
-  | .place pl => pl
-  | .global g =>
-    let name := String.ofList (g.toList.takeWhile (· != '('))
-    let at_ : Option Ir.Surface.At := match prog.functions.find? (·.name == name) with
-      | some f => some f.pos
-      | none => (prog.constants.find? (·.name == name)).map (·.pos)
-    placed name at_
-  | .type n => placed n ((prog.types.find? (·.name == n)).map (·.pos))
-where
-  placed (name : String) (at_ : Option Ir.Surface.At) : Ir.SpecPlace :=
-    let module := Ir.Load.moduleOf name
-    let file := match prog.sources.lookup module with
-      | some f => f
-      | none => module
-    match at_ with
-    | some a => ⟨file, a.line, a.col⟩
-    | none => ⟨file, 0, 0⟩
-
-private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (whereAt : Ir.Where → Ir.SpecPlace)
+private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV)
     (modelFindings : List Ir.ModelFinding) (model : String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R)
     (hsQ : s.TysWithin (Ty.Ok p.types true)) :
     Except Refusal { c : Ir.CheckedSpec // c.spec = s ∧ c.P = p.defs.sites ∧ modelFindings = [] } :=
   have hP : Ir.SitesUnique p.defs.sites := p.sitesUnique
   have hsw : s.TysWithin (·.within p.types.length = true) := hsQ.mono fun _ h => h.1
-  let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
+  let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.declared ++
     (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ s.ownerRules (p.defs.collect ownersAtC)
-  match h : Ir.SpecV.illegal p.types s (p.defs.collect handlesAtC) p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
+  match h : Ir.SpecV.illegal p.declared s (p.defs.collect handlesAtC) p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
       hm : modelFindings with
   | [], [], [] =>
-    .ok ⟨⟨r, p, s, Ir.check_ok hP hreach hsQ (fun x hx => (p.sitesOk x hx).2.2.2 rfl) h,
+    .ok ⟨⟨r, p, s, Ir.check_ok hP hreach hsQ (fun x hx => (p.sitesOk x hx).2.2.2 rfl) h p.declaredIn,
       fun x hx => by
         have hx : x ∈ (p.defs.collect handlesAtC).map (·.2) := by rw [Defs.handlesAt_snd]; exact hx
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
         exact Ir.handles_ok h y hy, hself, hsw.services⟩, rfl, rfl, rfl⟩
   | findings, names, models =>
-    .error ((findings ++ names).map (findingLine whereAt) ++ models.map (modelFindingLine model))
+    .error ((findings ++ names).map findingLine ++ models.map (modelFindingLine model))
 
 private def specOf (j : Trace.Wire) : Except Refusal Ir.CheckedSpec :=
-  match Ir.Load.load j, Ir.Load.read j with
-  | .error es, _ => .error (es.map invalidIrLine)
-  | .ok _, .error e => .error [invalidIrLine e]
-  | .ok p, .ok prog =>
+  match Ir.Load.load j with
+  | .error es => .error (es.map invalidIrLine)
+  | .ok p =>
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
-    (checkedOf p (p.eval ()).canon (wherePlace prog) [] "" (reach_canon hreach)
+    (checkedOf p (p.eval ()).canon [] "" (reach_canon hreach)
       (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)
       (Ir.SpecV.tysWithin_canon (Ir.Program.tysIn p p.argsOk () trivial))).map (·.1)
 
@@ -292,14 +268,13 @@ structure ModelParts where
 
 /-- check of the model function `name` of the IR `j`. -/
 def checkModel (j : Trace.Wire) (name : String) : Except Refusal ModelParts := do
-  match Ir.Load.loadModel j name, Ir.Load.read j with
-  | .error es, _ => throw (es.map invalidIrLine)
-  | .ok _, .error e => throw [invalidIrLine e]
-  | .ok (_, p), .ok prog =>
+  match Ir.Load.loadModel j name with
+  | .error es => throw (es.map invalidIrLine)
+  | .ok (_, p) =>
     let m : Ir.ModelV := (p.eval ()).2.1
     have hs : Ir.Reach p.defs.sites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
     let s := (p.eval ()).1.canon
-    let ⟨c, hc, hP, hm⟩ ← checkedOf p s (wherePlace prog) (m.illegal s) name (reach_canon hs)
+    let ⟨c, hc, hP, hm⟩ ← checkedOf p s (m.illegal s) name (reach_canon hs)
       (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)
       (Ir.SpecV.tysWithin_canon (Ir.Program.tysIn p p.argsOk () trivial).1)
     have hscope := Ir.ModelV.scopeOf_isSome hm

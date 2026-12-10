@@ -517,53 +517,53 @@ abbrev AnyLine := (kind : Kind) × LineOf kind
 
 
 
-/-- The line of a finding of check, at the place `at_` gives its `Where`. -/
-def findingLine (at_ : Ir.Where → Ir.SpecPlace) : Ir.Finding → AnyLine
-  | .duplicateName w within name => let p := at_ w; ⟨.illegal .duplicateName, line% (.illegal .duplicateName) { file := p.file,
+/-- The line of a finding of check. -/
+def findingLine : Ir.Finding → AnyLine
+  | .duplicateName w within name => let p := w; ⟨.illegal .duplicateName, line% (.illegal .duplicateName) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), nameScope := ⟨within.ctorName, by cases within <;> decide⟩,
       name := name }⟩
-  | .caseName w within name other => let p := at_ w; ⟨.illegal .caseName, line% (.illegal .caseName) { file := p.file,
+  | .caseName w within name other => let p := w; ⟨.illegal .caseName, line% (.illegal .caseName) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), nameScope := ⟨within.ctorName, by cases within <;> decide⟩,
       name := name, other := other }⟩
-  | .reservedName w name => let p := at_ w; ⟨.illegal .reservedName, line% (.illegal .reservedName) { file := p.file,
+  | .reservedName w name => let p := w; ⟨.illegal .reservedName, line% (.illegal .reservedName) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), name := name }⟩
-  | .tagLabel w type variant => let p := at_ w; ⟨.illegal .tagLabel, line% (.illegal .tagLabel) { file := p.file,
+  | .tagLabel w type variant => let p := w; ⟨.illegal .tagLabel, line% (.illegal .tagLabel) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), customType := type, variant := variant }⟩
-  | .scenarioName w service scenario => let p := at_ w; ⟨.illegal .scenarioName, line% (.illegal .scenarioName) { file := p.file,
+  | .scenarioName w service scenario => let p := w; ⟨.illegal .scenarioName, line% (.illegal .scenarioName) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, scenario := scenario }⟩
-  | .nameNotLiteral w by_ => let p := at_ w; ⟨.illegal .nameNotLiteral, line% (.illegal .nameNotLiteral) { file := p.file,
+  | .nameNotLiteral w by_ => let p := w; ⟨.illegal .nameNotLiteral, line% (.illegal .nameNotLiteral) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), namedBy := ⟨by_.ctorName, by cases by_ <;> decide⟩ }⟩
-  | .ownerType w of name declaredBy => let p := at_ w; ⟨.illegal .ownerType, line% (.illegal .ownerType) { file := p.file,
+  | .ownerType w of name declaredBy => let p := w; ⟨.illegal .ownerType, line% (.illegal .ownerType) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name,
       declaredBy := declaredBy }⟩
-  | .ownerDistinct w external cause => let p := at_ w; ⟨.illegal .ownerDistinct, line% (.illegal .ownerDistinct) { file := p.file,
+  | .ownerDistinct w external cause => let p := w; ⟨.illegal .ownerDistinct, line% (.illegal .ownerDistinct) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), external := external,
       cause := ⟨cause.ctorName, by cases cause <;> decide⟩ }⟩
-  | .duplicateDeclaration w of name declaredBy => let p := at_ w; ⟨.illegal .duplicateDeclaration, line% (.illegal .duplicateDeclaration) {
+  | .duplicateDeclaration w of name declaredBy => let p := w; ⟨.illegal .duplicateDeclaration, line% (.illegal .duplicateDeclaration) {
       file := p.file, line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩,
       name := name, declaredBy := declaredBy }⟩
-  | .unknownSource w service source => let p := at_ w; ⟨.illegal .unknownSource, line% (.illegal .unknownSource) { file := p.file,
+  | .unknownSource w service source => let p := w; ⟨.illegal .unknownSource, line% (.illegal .unknownSource) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, name := source }⟩
-  | .unknownHandle w of name cause => let p := at_ w; ⟨.illegal .unknownHandle, line% (.illegal .unknownHandle) { file := p.file,
+  | .unknownHandle w of name cause => let p := w; ⟨.illegal .unknownHandle, line% (.illegal .unknownHandle) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name,
       cause := ⟨cause.ctorName, by cases cause <;> decide⟩ }⟩
-  | .unlistedInput w service scenario step what name => let p := at_ w; ⟨.illegal .unlistedInput, line% (.illegal .unlistedInput) {
+  | .unlistedInput w service scenario step what name => let p := w; ⟨.illegal .unlistedInput, line% (.illegal .unlistedInput) {
       file := p.file, line := (p.line : Int), col := (p.col : Int), service := service, scenario := scenario,
       scenarioStep := (step : Int), what := ⟨what.ctorName, by cases what <;> decide⟩, name := name }⟩
-  | .inputType w service scenario step what name => let p := at_ w; ⟨.illegal .inputType, line% (.illegal .inputType) {
+  | .inputType w service scenario step what name => let p := w; ⟨.illegal .inputType, line% (.illegal .inputType) {
       file := p.file, line := (p.line : Int), col := (p.col : Int), service := service, scenario := scenario,
       scenarioStep := (step : Int), what := ⟨what.ctorName, by cases what <;> decide⟩, name := name }⟩
-  | .notData w role name => let p := at_ w; ⟨.illegal .notData, line% (.illegal .notData) { file := p.file,
+  | .notData w role name => let p := w; ⟨.illegal .notData, line% (.illegal .notData) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), role := ⟨role.ctorName, by cases role <;> decide⟩, name := name }⟩
-  | .tableKey w role name => let p := at_ w; ⟨.illegal .tableKey, line% (.illegal .tableKey) { file := p.file,
+  | .tableKey w role name => let p := w; ⟨.illegal .tableKey, line% (.illegal .tableKey) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), role := ⟨role.ctorName, by cases role <;> decide⟩, name := name }⟩
-  | .machineKey w service machine => let p := at_ w; ⟨.illegal .machineKey, line% (.illegal .machineKey) { file := p.file,
+  | .machineKey w service machine => let p := w; ⟨.illegal .machineKey, line% (.illegal .machineKey) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, machine := machine }⟩
-  | .rejectionType w of name => let p := at_ w; ⟨.illegal .rejectionType, line% (.illegal .rejectionType) { file := p.file,
+  | .rejectionType w of name => let p := w; ⟨.illegal .rejectionType, line% (.illegal .rejectionType) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name }⟩
-  | .initialInstances w service machine => let p := at_ w; ⟨.illegal .initialInstances, line% (.illegal .initialInstances) { file := p.file,
+  | .initialInstances w service machine => let p := w; ⟨.illegal .initialInstances, line% (.illegal .initialInstances) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, machine := machine }⟩
-  | .initialInvariant w service rules => let p := at_ w; ⟨.illegal .initialInvariant, line% (.illegal .initialInvariant) { file := p.file,
+  | .initialInvariant w service rules => let p := w; ⟨.illegal .initialInvariant, line% (.illegal .initialInvariant) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, rules := LineOf.rulesOf rules }⟩
   | .minimum r => ⟨.illegal .minimum, line% (.illegal .minimum) { file := r.place.file, line := (r.place.line : Int),
       col := (r.place.col : Int), number := r.name, value := r.value, least := r.least }⟩

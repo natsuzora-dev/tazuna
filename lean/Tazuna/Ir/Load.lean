@@ -275,6 +275,18 @@ def siteRanks (ps : List At) : List Nat :=
   ((ps.map key).zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
 
 /-- The body with each site named by its owner and its 1-based rank in source order. -/
+theorem lookup_zip_isSome {α β : Type} [BEq α] [LawfulBEq α] : {xs : List α} → {ys : List β} →
+    xs.length = ys.length → {x : α} → x ∈ xs → ((xs.zip ys).lookup x).isSome
+  | [], _, _, _, h => nomatch h
+  | x' :: xs, y :: ys, hl, x, h => by
+    simp only [List.zip_cons_cons, List.lookup]
+    by_cases hx : x = x'
+    · simp [hx]
+    · have : (x == x') = false := by simpa using hx
+      rw [this]
+      exact lookup_zip_isSome (by simpa using hl) ((List.mem_cons.1 h).resolve_left hx)
+  | _ :: _, [], hl, _, _ => nomatch hl
+
 def nameSites {G : List Ty} {t : Ty} (owner : String) (body : ExprAt At G [] t) : ExprAt SiteName G [] t :=
   body.relabelFrom (fun i => ⟨owner, (siteRanks body.siteList).idxOf i + 1⟩) 0
 
@@ -720,9 +732,14 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
   let raw := Content.ofExpr id body
   let older (r : AnyVar st'.G) : Content.ContentTerm Empty := r.2.entry st'.content
   let (⟨infos, hinfos⟩, content) ← reduced Content.depth owner older raw
+  -- `nameSites` names the sites in place, so the `k`-th named site is the `k`-th written one, at its position.
+  let written := body.siteList.zip body0.siteList
+  have hwritten : body.siteList.length = body0.siteList.length := by
+    simp [body, nameSites, ExprAt.siteList_relabelFrom]
   let f := fun s hs =>
     let i := (infos.lookup s).get (hinfos s (Content.closeSites_ofExpr id body s hs))
-    { s with digest := i.digest, label := i.label }
+    let at_ := (written.lookup s).get (lookup_zip_isSome hwritten hs)
+    { s with digest := i.digest, label := i.label, place := ⟨file, at_.line, at_.col⟩ }
   have hbody := ExprAt.all_mapSitesIn body f hbody
   have hsl : (body.mapSitesIn f).siteList.map SiteId.toSiteName = body.siteList :=
     ExprAt.siteList_mapSitesIn _ body f fun _ _ => rfl
@@ -1404,6 +1421,8 @@ structure Prepared where
   prelude : prelude <+: T
   c : LoadContext
   types : c.types = T
+  declared : List (TypeDecl × SpecPlace)
+  declaredIn : T = Ir.prelude ++ declared.map (·.1)
 
 def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.mapError ([·])
 
@@ -1431,6 +1450,12 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
   let fileOf (g : String) := p.sources.lookup (moduleOf g)
   let ⟨user, hT⟩ ← one <| userTypes fileOf p.types p.aliases
   let T := prelude ++ user
+  let placeOf (d : TypeDecl) : Except LoadError SpecPlace := match p.types.find? (·.name == d.name), fileOf d.name with
+    | some t, some file => pure ⟨file, t.pos.line, t.pos.col⟩
+    | _, _ => throw ⟨fileOf d.name, none, s!"{d.name}: the IR names no file for its module", .converterBug⟩
+  let ⟨places, hplaces⟩ ← match hm : user.mapM placeOf with
+    | .error e => throw [e]
+    | .ok places => pure (⟨places, List.mapM_except_length user hm⟩ : {ps : List SpecPlace // ps.length = user.length})
   one <| checkAliases fileOf T p.aliases
   let ⟨written, _, hq⟩ ← one <| writtenOf fileOf p
   let ⟨ordered, hord⟩ ← match ho : order fileOf written with
@@ -1451,7 +1476,8 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
       aligned := globals.aligned_get haligned }
   unless (globals.find root).isSome do throw [⟨none, none, s!"root {root} is not defined", .converterBug⟩]
   checkGlobals T hT (List.prefix_append _ _) c rfl
-  return ⟨T, hT, List.prefix_append _ _, c, rfl⟩
+  return ⟨T, hT, List.prefix_append _ _, c, rfl, user.zip places,
+    by rw [List.map_fst_zip (by omega)]⟩
 
 def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.c pr.T true base) (name : String) (rootTy : Ty)
     (hroot : rootTy.within prelude.length = true) : Except LoadError ((st' : LoadState pr.c pr.T true base) × Var st'.G rootTy) := do
@@ -1475,6 +1501,7 @@ def loadRoot (rootTy : Ty) (p : Surface.Program) (hroot : rootTy.within prelude.
   let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty p.root rootTy hroot
   let prog : Program rootTy :=
     { types := pr.T, globals := st.G, defs := st.defs, names := st.names, root := v, preludeIn := pr.prelude.length_le,
+      declared := pr.declared, declaredIn := pr.declaredIn,
       ok := Defs.all_mono (fun _ h => h.1) _ st.ok, sites := st.sitesNodup rfl }
   return prog
 
@@ -1486,6 +1513,7 @@ structure SpecLoad where
 
 def SpecLoad.program (s : SpecLoad) : Program (.fn [] Ty.spec) :=
   { types := s.pr.T, globals := s.st.G, defs := s.st.defs, names := s.st.names, root := s.root, preludeIn := s.pr.prelude.length_le,
+    declared := s.pr.declared, declaredIn := s.pr.declaredIn,
     ok := Defs.all_mono (fun _ h => h.1) _ s.st.ok, sites := s.st.sitesNodup rfl }
 
 def loadSpec (j : Trace.Wire) : Except (List LoadError) SpecLoad := do
@@ -1507,7 +1535,7 @@ def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : D
     Program modelRoot :=
   { types := p.types, globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m),
     names := ("the spec and its model", names),
-    root := .here, preludeIn := p.preludeIn,
+    root := .here, preludeIn := p.preludeIn, declared := p.declared, declaredIn := p.declaredIn,
     ok := ⟨hd, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, trivial⟩⟩⟩,
     sites := by simpa [Defs.siteNames, pairBody, ExprAt.siteList, ExprsAt.siteList] using hs }
 
