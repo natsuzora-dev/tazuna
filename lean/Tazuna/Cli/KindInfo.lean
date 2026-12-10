@@ -254,17 +254,24 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo Basis :=
     | .initialInvariant => ("The initial state breaks an invariant of the service, which `rules` names.",
       "Decide whether the initial records or the invariant is wrong, and fix that one.",
       docOf% Ir.Illegal.initialInvariant)
+    | .valuesMissing => ("The model gives the fields `inputFields` of an input kind no value to try.",
+      "List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field.",
+      docOf% Ir.Illegal.valuesMissing)
     | .model => ("The model's scopes, value sets or budgets do not match the spec.",
       "Fix the model as the message says: one scope per service, and each input kind, leaf type and budget listed \
         once.", docOf% Ir.Illegal.model)
   { means, next, contract
-    units := if k = .initialInvariant then [.service] else [.specPlace]
+    units := match k with
+      | .initialInvariant => [.service]
+      | .valuesMissing => [.serviceInputKind]
+      | _ => [.specPlace]
     exit := .violation
     basis := if k = .wireType then .theorems [`Tazuna.Ir.Checked.wireTys_wire]
       else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning" []
     slots := match k with
       | .minimum => [req .where, req .number, req .value, req .least]
       | .initialInvariant => [req .service, req .rules]
+      | .valuesMissing => [req .model, req .service, req .inputKind, req .inputFields]
       | _ => [req .message] }
 
 /-- A fault's line: its means and next, and the fault's own doc comment as its contract, by the fault. -/
@@ -502,7 +509,7 @@ def ExploreKind.info : ExploreKind → KindInfo Basis
         at most `depth` inputs, or of any length where it stopped `exhausted`, on the inputs the scope generates, \
         whose states stay within the written bounds and on which its `assumes` hold. Not \"unreachable\": other \
         inputs, a longer run or larger bounds may reach it. Only a service whose coverage lists no `uncoveredTimes` \
-        and no `untried` gets it, as `notViolated` and `pairUnreached`: elsewhere explore prints `inconclusive`."
+        gets it, as `notViolated` and `pairUnreached`: elsewhere explore prints `inconclusive`."
       units := [.target]
       exit := .ok
       standing := some .judged
@@ -568,14 +575,12 @@ def ExploreKind.info : ExploreKind → KindInfo Basis
         `Tazuna.Explore.clockTimes_cover]
       slots := [req .service, req .target, req .only, req .scope, req .coverage, req .assumes] }
   | .inconclusive => {
-      means := "explore judges nothing of the target: `coverage` lists `uncoveredTimes` or `untried`."
-      next := "Give the fields `untried` lists values in the scope's `values`; for `uncoveredTimes`, act on \
-        `Target.final`."
+      means := "explore judges nothing of the target: `coverage` lists `uncoveredTimes`."
+      next := "Act on `Target.final`."
       contract := "explore found no run that reaches or breaks the target, but judges nothing of it: the service \
-        computes with times in ways its tries are not shown to cover (the coverage's `uncoveredTimes`), or an input \
-        field takes no value or no outside id explore tries (the coverage's `untried`), so a run it never tried may \
-        reach or break it. A target the run was asked about is left with no verdict where the model can close the \
-        gap, as with an `Undecided` line: the line keeps the command undecided and counts toward the `undecided` \
+        computes with times in ways its tries are not shown to cover (the coverage's `uncoveredTimes`), so a run it \
+        never tried may reach or break it. A target the run was asked about is left with no verdict, as with an \
+        `Undecided` line: the line keeps the command undecided and counts toward the `undecided` \
         budget. `Target.final` repeats it only where the target had no verdict before it and search does not go on; \
         a pair of input kinds, which no other stage judges, always ends so."
       units := [.target]
@@ -585,7 +590,7 @@ def ExploreKind.info : ExploreKind → KindInfo Basis
       slots := [req .service, req .target, req .only, req .scope, req .coverage] }
   | .coverage => {
       means := "What explore covered of the service, which its other lines rest on."
-      next := "Give the input fields `untried` lists values in the scope's `values`, so explore tries them."
+      next := "Nothing."
       contract := "What explore covered of the service. Every other line explore prints for the service rests on \
         this coverage."
       units := [.service]

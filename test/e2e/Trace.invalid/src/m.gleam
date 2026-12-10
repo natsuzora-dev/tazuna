@@ -200,7 +200,14 @@ pub fn model() -> tazuna.Model {
         states: 1,
         items_at_most: 1,
         waits: [],
-        values: [],
+        values: [
+          tazuna.values(of: tazuna.query_input(find()), try: [
+            tazuna.strings(["a"]),
+          ]),
+          tazuna.values(of: tazuna.query_input(seen()), try: [
+            tazuna.outside_ids(1),
+          ]),
+        ],
       ),
       search: tazuna.search(steps: 1),
     ),

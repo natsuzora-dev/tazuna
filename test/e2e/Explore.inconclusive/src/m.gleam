@@ -28,19 +28,23 @@ pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
     tries: 100_000,
-    budgets: [tazuna.undecided(at_most: 4)],
+    budgets: [tazuna.undecided(at_most: 6)],
     scopes: [
       tazuna.scope(
         service: counter(),
         bounds: tazuna.bounds(at_most: 1, except: []),
         explore: tazuna.explore(
-          depth: 3,
+          depth: 1,
           states: 100,
           items_at_most: 1,
           waits: [duration.milliseconds(5)],
           values: [
             tazuna.values(of: tazuna.command_input(add()), try: [
               tazuna.ints([1]),
+            ]),
+            tazuna.values(of: tazuna.command_input(schedule()), try: [
+              tazuna.dates([date.from_epoch_day(1)]),
+              tazuna.outside_ids(1),
             ]),
           ],
         ),

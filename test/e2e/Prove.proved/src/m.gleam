@@ -76,7 +76,11 @@ pub fn model() -> tazuna.Model {
         states: 1,
         items_at_most: 1,
         waits: [],
-        values: [],
+        values: [
+          tazuna.values(of: tazuna.command_input(queue()), try: [
+            tazuna.ints([1]),
+          ]),
+        ],
       ),
       search: tazuna.search(steps: 1),
     ),
@@ -88,7 +92,11 @@ pub fn model() -> tazuna.Model {
         states: 1,
         items_at_most: 1,
         waits: [],
-        values: [],
+        values: [
+          tazuna.values(of: tazuna.command_input(check()), try: [
+            tazuna.dates([from_epoch_day(1)]),
+          ]),
+        ],
       ),
       search: tazuna.search(steps: 1),
     ),

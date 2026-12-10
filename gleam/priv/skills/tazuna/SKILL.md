@@ -108,6 +108,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.caseName` | `specPlace` | Rename one of the two names so they differ by more than case. |
 | `Illegal.initialInstances` | `specPlace` | Make the initial records give the machine no key; an instance starts when an event is applied. |
 | `Illegal.initialInvariant` | `service` | Decide whether the initial records or the invariant is wrong, and fix that one. |
+| `Illegal.valuesMissing` | `serviceInputKind` | List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field. |
 | `Illegal.freshName` | `specPlace` | Write each name as a literal once, in a function the other places call. |
 | `Illegal.model` | `specPlace` | Fix the model as the message says: one scope per service, and each input kind, leaf type and budget listed once. |
 | `Check.passed` | `service` | Run `test` once the spec has scenarios. |
@@ -135,8 +136,8 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Explore.unreached` | `target` | Nothing, if no run is meant to show the target; else fix the behavior, or give explore the `values` or `depth` that reach it. |
 | `Explore.notViolated` | `target` | Nothing; for runs explore did not cover, decide the prove line that left the target open or run `search`. |
 | `Explore.pairUnreached` | `target` | Nothing, if the pair cannot happen; else give explore the `values` that reach it. |
-| `Explore.inconclusive` | `target` | Give the fields `untried` lists values in the scope's `values`; for `uncoveredTimes`, act on `Target.final`. |
-| `Explore.coverage` | `service` | Give the input fields `untried` lists values in the scope's `values`, so explore tries them. |
+| `Explore.inconclusive` | `target` | Act on `Target.final`. |
+| `Explore.coverage` | `service` | Nothing. |
 | `Undecided.unknown` | `targetInputKind`, `serviceInputKind`, `target` | Narrow the scope or raise `resource_limit`. Change the spec only where it is wrong, never only to decide the line. |
 | `Undecided.unreadModel` | `targetInputKind`, `serviceInputKind`, `target` | Report `gap` as a limit of tazuna. Change the spec only where it is wrong, never only to decide the line. |
 | `Undecided.tryLimit` | `traceFile` | Raise the model's `tries`, or record a shorter trace. |

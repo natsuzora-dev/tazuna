@@ -291,7 +291,17 @@ pub fn model() -> tazuna.Model {
         states: 1,
         items_at_most: 1,
         waits: [],
-        values: [],
+        values: [
+          tazuna.values(of: tazuna.command_input(note()), try: [
+            tazuna.ints([1]),
+            tazuna.strings(["a"]),
+            tazuna.dates([date.from_epoch_day(1)]),
+          ]),
+          tazuna.values(of: tazuna.query_input(is_first()), try: [
+            tazuna.outside_ids(1),
+          ]),
+          tazuna.values(of: tazuna.source_input(tick()), try: [tazuna.ints([1])]),
+        ],
       ),
       search: tazuna.search(steps: 1),
     ),

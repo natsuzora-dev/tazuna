@@ -107,8 +107,8 @@ def LineUnit.about : LineUnit → String
   | .service => "one service, `service`"
   | .target => "one target of a service, `service` and `target`"
   | .targetInputKind => "one target at one input kind's step, `service`, `target` and `inputKind`"
-  | .serviceInputKind => "one input kind's step of a service, `service` and `inputKind`, where the question is whether \
-      the step goes past the bounds"
+  | .serviceInputKind => "one input kind of a service, `service` and `inputKind`: its step, where the question is \
+      whether the step goes past the bounds, or its fields"
   | .scenario => "one scenario of a service, `service` and `scenario`"
   | .traceFile => "one trace file, `trace`"
   | .kind => "one kind of line, `explained`"
@@ -304,10 +304,11 @@ def scopeShape : Shape := .obj [req .model, onKinds .bounds boundsScoped,
   onKinds .exploreDepth exploreScoped, onKinds .exploreStates exploreScoped, onKinds .itemsAtMost exploreScoped,
   onKinds .waits exploreScoped]
 
-def coverageShape : Shape := .obj [req .depth, req .stopped, req .values, req .uncoveredTimes, req .untried]
+def coverageShape : Shape := .obj [req .depth, req .stopped, req .values, req .uncoveredTimes]
 
 def inputFieldsShape : Shape := .list (.obj [req .field, req .type,
-  opt .boundaries "in an entry of values, not of untried", opt .modelValues "in an entry of values, not of untried"])
+  opt .boundaries "on Explore.coverage, not on Illegal.valuesMissing",
+  opt .modelValues "on Explore.coverage, not on Illegal.valuesMissing"])
 
 def kindNames : List String := Kind.all.map (·.name)
 
@@ -373,7 +374,7 @@ def LineField.spec : LineField → FieldSpec
   | .checkedBy => ⟨"who checks that an assumption holds", .enum Cli.CheckedBy.ctorNames⟩
   | .lateBy => ⟨"the most milliseconds a machine fires a timer after its deadline", .int⟩
   | .scope => ⟨"the model the verdict rests on and the values of it the verdict reads, as the model writes them", scopeShape⟩
-  | .coverage => ⟨"what explore covered of the scope: its depth, why it stopped, what its inputs tried and left untried, and the time uses it does not cover", coverageShape⟩
+  | .coverage => ⟨"what explore covered of the scope: its depth, why it stopped, what its inputs tried, and the time uses it does not cover", coverageShape⟩
   | .model => ⟨"the model's name", .str⟩
   | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but keeps no such state, so no run through one is covered)", .obj [req .atMost, req .except]⟩
   | .atMost => ⟨"the most items: of every list, bag and table a state or an input holds, or of what one bound bounds", .int⟩
@@ -390,13 +391,12 @@ def LineField.spec : LineField → FieldSpec
   | .waits => ⟨"the waits explore's inputs try, in milliseconds", .list .int⟩
   | .values => ⟨"what explore's inputs try, per input kind: its fields that try a value and how many outside ids the spec does not name it tries", .list (.obj [req .inputKind, req .inputFields, req .outsideIds])⟩
   | .inputKind => ⟨"an input kind", inputKindShape⟩
-  | .inputFields => ⟨"an input kind's Int, String, Date and Id fields, each with its type and, where it tries values, its boundaries and model values", inputFieldsShape⟩
+  | .inputFields => ⟨"an input kind's Int, String, Date and Id fields, each with its type and, on Explore.coverage, its boundaries and model values", inputFieldsShape⟩
   | .type => ⟨"a field's type", .str⟩
   | .boundaries => ⟨"the values on both sides of each literal the kind's rules compare the field with", .list .wire⟩
   | .modelValues => ⟨"the values of the field's type the model's value set lists", .list .wire⟩
   | .outsideIds => ⟨"how many outside ids the spec does not name the kind tries", .int⟩
   | .uncoveredTimes => ⟨"each way the service computes with times beyond what times_cover and clockTimes_cover cover, one step comparing the time it takes with the state's time and instants moved by at most one written length: durationFromValue (a duration of no literal amount), diff (instant.diff), sum (instant.add on an instant other than a context's now), inputTimes (an input kind that carries more than one instant) and keptTimes (the state can keep an instant to a later step, which compares it with times an earlier step took); where it lists one, explore may not try a time that tells two runs apart, so a target it finds no run of gets Explore.inconclusive", .list (.enum (Ir.TimeUse.Tag.all.map (·.name)))⟩
-  | .untried => ⟨"each input kind with the fields that try no value, an Id field where it tries no such outside id, so explore tries no input of the kind that holds one", .list (.obj [req .inputKind, req .inputFields])⟩
   | .state => ⟨"the state, as wire values", .wire⟩
   | .input => ⟨"the step's input value, as wire values", .wire⟩
   | .after => ⟨"the state the step reaches before its invariant check, which a step reaches exactly when it is accepted or breaks an invariant", .wire⟩

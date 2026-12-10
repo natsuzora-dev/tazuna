@@ -80,7 +80,11 @@ pub fn model() -> tazuna.Model {
         states: 1,
         items_at_most: 3,
         waits: [],
-        values: [],
+        values: [
+          tazuna.values(of: tazuna.command_input(add()), try: [
+            tazuna.strings(["a"]),
+          ]),
+        ],
       ),
       search: tazuna.search(steps: 5),
     ),
@@ -98,7 +102,11 @@ pub fn fine() -> tazuna.Model {
         states: 1,
         items_at_most: 3,
         waits: [],
-        values: [],
+        values: [
+          tazuna.values(of: tazuna.command_input(add()), try: [
+            tazuna.strings(["a"]),
+          ]),
+        ],
       ),
       search: tazuna.search(steps: 1),
     ),

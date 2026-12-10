@@ -36,6 +36,10 @@ pub fn model() -> tazuna.Model {
         waits: [duration.milliseconds(5)],
         values: [
           tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
+          tazuna.values(of: tazuna.command_input(schedule()), try: [
+            tazuna.dates([date.from_epoch_day(1)]),
+            tazuna.outside_ids(1),
+          ]),
         ],
       ),
       search: tazuna.search(steps: 3),

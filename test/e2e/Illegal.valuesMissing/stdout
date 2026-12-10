@@ -1,0 +1,1 @@
+{"inputFields":[{"field":["input"],"type":"Int"}],"inputKind":{"name":"add","tag":"command"},"kind":"Illegal.valuesMissing","model":"model","service":"counter"}

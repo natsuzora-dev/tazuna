@@ -28,7 +28,11 @@ pub fn model() -> tazuna.Model {
         states: 1,
         items_at_most: 1,
         waits: [],
-        values: [],
+        values: [
+          tazuna.values(of: tazuna.command_input(tag()), try: [
+            tazuna.strings(["a"]),
+          ]),
+        ],
       ),
       search: tazuna.search(steps: 3),
     ),

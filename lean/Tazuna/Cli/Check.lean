@@ -298,6 +298,10 @@ def checkModel (j : Trace.Wire) (name : String) : Except Refusal ModelParts := d
     let bounds : ∀ v ∈ c.spec.services, BoundsV v.records := fun v hv => (scope v hv).boundsOf v
     if hg : c.spec.services.attach.all (fun ⟨v, hv⟩ => (gapsAt c hv (bounds v hv)).isEmpty) = true then
       if hi : c.spec.services.attach.all (fun ⟨v, hv⟩ => initFits (Layout.ofService v (bounds v hv)) v) = true then
+        let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
+          (Explore.untried (triesOf c (scope v hv) v) v).map fun (k, fs) =>
+            (⟨_, LineOf.valuesMissing name v.name k (fs.map fun (path, l) => (path, l.name))⟩ : AnyLine)
+        unless missing.isEmpty do throw missing
         return ⟨c, m, scope, Ir.ModelV.floors_of_illegal hm,
           fun v hv => encodes_of_gaps _ _ _ _ _ _ (gapsAt_nil c bounds hg v hv),
           fun v hv => List.all_eq_true.1 hi ⟨v, hv⟩ (List.mem_attach _ _)⟩

@@ -400,15 +400,18 @@ def fieldValues : Explore.FieldValues → FieldEl n 2 k (.obj (Shape.slotsAt inp
   | .dates path s => sources .num path "Date" s
 
 /-- What explore covered of the scope. -/
-def coverage (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (untried : List (Ir.InputKind × List (String × String)))
-    (c : Explore.Coverage) (uses : List Ir.TimeUse) : FieldEl n 4 k coverageShape :=
+def coverage (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (c : Explore.Coverage) (uses : List Ir.TimeUse) : FieldEl n 4 k coverageShape :=
   obj% coverageShape { depth := (c.depth : Int), stopped := stopped c.stopped,
     values := values.map fun (i, fs, ids) => obj% (LineField.spec .values).shape
       { inputKind := inputKind i, inputFields := fs.map fieldValues, outsideIds := (ids : Int) },
-    uncoveredTimes := uses.map timeUse,
-    untried := untried.map fun (i, fs) => obj% (LineField.spec .untried).shape
-      { inputKind := inputKind i, inputFields := fs.map fun (path, ty) => obj% inputFieldsShape
-        { field := fieldPath path, type := ty } } }
+    uncoveredTimes := uses.map timeUse }
+
+/-- The line that refuses a model leaving the input kind `kind` of `service` with the fields `fields`, each by its path
+and type, that take no value. -/
+def valuesMissing (model service : String) (kind : Ir.InputKind) (fields : List (String × String)) :
+    LineOf (.illegal .valuesMissing) :=
+  line% (.illegal .valuesMissing) { model := model, service := service, inputKind := inputKind kind,
+    inputFields := fields.map fun (path, ty) => obj% inputFieldsShape { field := fieldPath path, type := ty } }
 
 /-- What a target's line rests on, which `Target.final` repeats: its scope and its assumptions, where its kind gives
 them. -/

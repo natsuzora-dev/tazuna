@@ -100,7 +100,11 @@ pub fn model() -> tazuna.Model {
         states: 1000,
         items_at_most: 1,
         waits: [],
-        values: [],
+        values: [
+          tazuna.values(of: tazuna.command_input(mark()), try: [
+            tazuna.outside_ids(1),
+          ]),
+        ],
       ),
       search: tazuna.search(steps: 3),
     ),

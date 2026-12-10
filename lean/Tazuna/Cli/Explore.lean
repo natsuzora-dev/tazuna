@@ -294,7 +294,7 @@ def exploreCoverage {k : Kind} (v : ServiceV) (tries : Tries) (c : Coverage) (us
   LineOf.coverage ((kindValues tries v).filterMap fun (i, fs, ids) =>
       let fs := fs.filter (!·.empty)
       if fs.isEmpty && ids == 0 then none else some (i, fs, ids))
-    ((untried tries v).map fun (i, fs) => (i, fs.map fun (path, l) => (path, l.name))) c uses
+    c uses
 
 structure ExploreSpent where
   states : Nat
@@ -319,8 +319,8 @@ inductive TargetLine (Met : Type) (Unmet : Prop) where
 
 /-- The unmet line from the absence its theorem reads, where explore judges the service: else inconclusive, since a run
 explore never tried may reach or break the target. -/
-def TargetLine.unmetOr {v : ServiceV} [Runnable v] {Met : Type} {A : Prop} (e : BfsRun v) (a : A) : TargetLine Met A :=
-  if judgesUnmet e.sc v then .unmet a else .inconclusive
+def TargetLine.unmetOr {Met : Type} {A : Prop} (v : ServiceV) (a : A) : TargetLine Met A :=
+  if judgesUnmet v then .unmet a else .inconclusive
 
 /-- A target's line as explore prints it: a met one's trace, inputs and, for a fault target, the fault its run ends in;
 or the verdict of an unmet or inconclusive one, with an unmet one's assumptions. -/
@@ -360,8 +360,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
       services := services.push ⟨sv, runs⟩
       continue
     let sc := cm.scope v sv.mem
-    let tries : Tries :=
-      { scope := sc, named := c.program.defs.namedIds, spans := c.program.defs.spans, limits := kindLimits v }
+    let tries := triesOf c sc v
     let e : BfsRun v := ⟨sv.L.written, tries, sc.exploreDepthNat, sc.exploreStatesNat, _, rfl,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2,
       IdFacts.of (c.checked v sv.mem) (c.equivariant v sv.mem)⟩
@@ -386,13 +385,13 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
             match hm : e.found.classes.find? (g == ·.1) with
             | some (c, h) => .met (e.reached h c (List.mem_of_find?_eq_some hm) (by simpa using List.find?_some hm))
                 h.depth
-            | none => .unmetOr e fun hit hh => by simpa using List.find?_eq_none.1 hm _ hh
+            | none => .unmetOr v fun hit hh => by simpa using List.find?_eq_none.1 hm _ hh
           l.row .unreached (·.trace chk) (fun _ => ()) v.timerAssumptions
         | .fault g, _ =>
           let l : TargetLine (Broken v g) (∀ p ∈ e.found.faults, g.covers p.1 = false) :=
             match hm : e.found.faults.find? (g.covers ·.1) with
             | some (f, h) => .met (e.broken h f (List.mem_of_find?_eq_some hm) (by simpa using List.find?_some hm)) h.depth
-            | none => .unmetOr e fun p hp => by simpa using List.find?_eq_none.1 hm p hp
+            | none => .unmetOr v fun p hp => by simpa using List.find?_eq_none.1 hm p hp
           l.row .notViolated (·.trace chk) (·.f) v.timerAssumptions
         | .response _, ⟨j, _⟩ =>
           let l : TargetLine (Witness v (Violates v.responses[j])) (∀ hit, (j.1, hit) ∉ e.found.responses) :=
@@ -400,13 +399,13 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
             | some h => .met (e.violated (List.getElem?_eq_getElem j.2) h (by
                 obtain ⟨l₁, l₂, he, -⟩ := List.lookup_eq_some_iff.1 hm
                 rw [he]; simp)) h.depth
-            | none => .unmetOr e fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh
+            | none => .unmetOr v fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh
           l.row .notViolated (·.trace chk) (fun _ => ()) v.timerAssumptions
         | .pair a b, _ =>
           let l : TargetLine (Witness v (TakesPair v c.P e.w a b)) (e.found.pairs.contains (a, b) = false) :=
             match hm : e.found.pairs.get? (a, b) with
             | some (_, _, _) => let m := e.pairReached chk (c.equivariant v sv.mem) hm; .met m m.run.length
-            | none => .unmetOr e (by
+            | none => .unmetOr v (by
                 rw [Std.HashMap.contains_eq_isSome_getElem?, ← Std.HashMap.get?_eq_getElem?, hm]; rfl)
           l.row .pairUnreached (·.trace chk) (fun _ => ()) v.timerAssumptions
       let ⟨line, printed⟩ : (j : Judged) × LineOf j.verdict.kind := match row with

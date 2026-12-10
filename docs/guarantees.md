@@ -36,7 +36,7 @@ A kind printed about two kinds of thing lists both, such as a fault from a `test
 | `service` | one service, `service` | `Illegal.initialInvariant`, `Check.passed`, `Explore.coverage` |
 | `target` | one target of a service, `service` and `target` | `Prove.unreachable`, `Prove.unreachableWithinBounds`, `Prove.notUnreachable`, `Search.reached`, `Search.unreached`, `Search.violated`, `Search.notViolated`, `Explore.reached`, `Explore.unreached`, `Explore.violated`, `Explore.notViolated`, `Explore.pairReached`, `Explore.pairUnreached`, `Explore.inconclusive`, `Undecided.unknown`, `Undecided.unreadModel`, `Target.final` |
 | `targetInputKind` | one target at one input kind's step, `service`, `target` and `inputKind` | `Prove.proved`, `Prove.withinBounds`, `Prove.unproved`, `Undecided.unknown`, `Undecided.unreadModel` |
-| `serviceInputKind` | one input kind's step of a service, `service` and `inputKind`, where the question is whether the step goes past the bounds | `Undecided.unknown`, `Undecided.unreadModel` |
+| `serviceInputKind` | one input kind of a service, `service` and `inputKind`: its step, where the question is whether the step goes past the bounds, or its fields | `Illegal.valuesMissing`, `Undecided.unknown`, `Undecided.unreadModel` |
 | `scenario` | one scenario of a service, `service` and `scenario` | `Fault.invariant`, `Fault.ensures`, `Fault.cascadeLimit`, `Fault.invalidEffect`, `Test.passed`, `Test.changed`, `Test.written`, `Test.badStep` |
 | `traceFile` | one trace file, `trace` | `Fault.invariant`, `Fault.ensures`, `Fault.cascadeLimit`, `Fault.invalidEffect`, `Verify.passed`, `Verify.differs`, `Trace.invalid`, `Undecided.tryLimit` |
 | `kind` | one kind of line, `explained` | `Explain.kind` |
@@ -131,10 +131,8 @@ The list matters for an implementation that does not roll a faulting step back.
 An Int, String or Date field takes its boundaries and the model's values, and every explore line's `coverage` lists each field's values by source under `values`.
 A field's boundaries are the values on both sides of each literal the kind's rules compare it with, such as 10 and 11 for `line.quantity <= 10`, so a limit is written once, in the spec.
 The model's values are those its value set lists for the kind, for every field of their type, such as a SKU or a quantity no rule names.
-A field that takes neither tries no value, so `explore` tries no input that holds it, and the `coverage` lists the field under `untried`.
-A run through such an input may reach or break any target, so wherever `untried` lists a field, `explore` judges no target of the service unreached or not violated and prints `Explore.inconclusive` instead.
-The line exits 2 and counts toward the `undecided` budget, as an `Undecided` line does: the run leaves a target it was asked about with no verdict, and values in the model can close the gap.
 An id field takes the ids the state holds, the outside ids the spec names, and the kind's `outside_ids`.
+A field that takes no value, or an id field without `outside_ids`, would leave `explore` trying no input of the kind, and a run through one may reach or break any target, so `check` refuses such a model with `Illegal.valuesMissing`.
 Wherever a time enters a step, `explore` tries the instants the state holds, each moved by every length of time the spec writes, with the millisecond before and after.
 As far as a step only compares a time with those moved instants, these tries cover every time for one step, as the regions of a timed automaton do (Alur and Dill, 1994).
 A list, bag or table an input holds tries at most `items_at_most` items, which `explore(items_at_most:)` writes apart from the bounds.

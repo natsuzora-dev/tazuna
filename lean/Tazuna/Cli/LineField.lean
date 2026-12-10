@@ -15,7 +15,7 @@ inductive LineField where
   | assumes | checkedBy | lateBy
   | scope | model | bounds | atMost | «except» | field | stepsAtMost | resourceLimit | tries | depth | stopped | exploreDepth
   | exploreStates | itemsAtMost | waits | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
-  | uncoveredTimes | untried | coverage
+  | uncoveredTimes | coverage
   | state | input | after | outcome | fault | out | breaks | trigger | steps | expected | actual | gap
   | explained | unit | means | next | contract | exit| basis | byVerdict | targetTags | backedBy | reason | fields | version
   | «where» | number | value | least | measure | spent | budget | states | transitions | verdict

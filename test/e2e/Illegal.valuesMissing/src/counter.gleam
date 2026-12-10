@@ -1,6 +1,5 @@
 //// The README's counter without its rule that the amount is positive. The amount then has no boundaries and the
-//// scope gives it no values, so explore tries no `add` and lists the field under `untried`: it judges nothing of
-//// the invariant, which a negative amount breaks, and prints Explore.inconclusive rather than Explore.notViolated.
+//// scope gives it no values, so explore would try no `add`, and check refuses the model.
 
 import tazuna.{type CommandContext}
 

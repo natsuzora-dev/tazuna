@@ -41,7 +41,7 @@
 +        states: 10,
 +        items_at_most: 2,
 +        waits: [],
-+        values: [],
++        values: [tazuna.values(of: tazuna.command_input(book()), try: [tazuna.ints([1])])],
 +      ),
 +      search: tazuna.search(steps: 2),
 +    ),

@@ -40,10 +40,27 @@
    ])
  }
  
-@@ -169,3 +186,11 @@
+@@ -159,7 +176,14 @@
+         states: 50,
+         items_at_most: 1,
+         waits: [],
+-        values: [],
++        values: [
++          tazuna.values(of: tazuna.source_input(ping_count()), try: [
++            tazuna.ints([7]),
++          ]),
++          tazuna.values(of: tazuna.source_input(ping_text()), try: [
++            tazuna.strings(["x"]),
++          ]),
++        ],
+       ),
+       search: tazuna.search(steps: 3),
+     ),
+@@ -168,4 +192,12 @@
+ 
  pub type Mail {
    Mail
- }
++}
 +
 +pub type East {
 +  East
@@ -51,4 +68,4 @@
 +
 +pub type West {
 +  West
-+}
+ }

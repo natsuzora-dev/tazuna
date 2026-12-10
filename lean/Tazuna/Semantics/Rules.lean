@@ -79,6 +79,10 @@ inductive Illegal where
   /-- The initial state breaks an invariant of the service. Every run starts there, so the spec contradicts itself
   before any input, and no verdict on a run would mean anything. -/
   | initialInvariant
+  /-- A model leaves an input kind of a service with a field that explore puts no value in: no boundary the spec
+  writes, no value the model lists for its type, and for an Id field no outside id the model asks for. explore would
+  try no input of the kind, so a run through one, which may reach or break any target, would go untried. -/
+  | valuesMissing
   /-- A spec's `outside_id` takes a name that is no string literal. `explore` tries every outside id the spec names in
   every Id field, so check must see each name without running the spec; a scenario's steps, which only `test` runs,
   may compute theirs. -/
@@ -103,7 +107,7 @@ enum_table Illegal
 /-- Whether a line of the kind says what is wrong in its message alone: every kind but those whose lines carry what
 they are about as fields. -/
 def messageOnly : Illegal → Bool
-  | .minimum | .initialInvariant => false
+  | .minimum | .initialInvariant | .valuesMissing => false
   | _ => true
 
 end Illegal
