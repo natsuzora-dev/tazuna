@@ -153,6 +153,7 @@ That each cube's unsat answer answers that cube's question rests on the code tha
 
 A run that reaches a behavior target writes it to `<traces-dir>/<service>/<target>.jsonl`, a run that breaks a property to `<traces-dir>/<service>/properties/<target>.jsonl`, and a run that takes a pair of input kinds to `<traces-dir>/<service>/pairs/<a> then <b>.jsonl`.
 Two targets never share a file.
+Before it writes or deletes anything, a run reads the directory: a missing or empty one it makes its own by writing an empty `.tazuna` in it, one that holds `.tazuna` it takes as its own, and any other it refuses with `Usage.system`, writing and deleting nothing, as a mistyped path may name traces you keep.
 A run with no `--only` first removes every `.jsonl` file under the directory, so the directory then holds exactly the runs its lines name.
 Keep the directory for these traces alone.
 With `--only`, a run removes the file of each target it ran and ended without a run, and of each pair it did not reach in a service it explored, and leaves every other file.
@@ -181,7 +182,7 @@ The entries are sorted, so a line depends on no order the run took.
 
 tazuna creates, overwrites and deletes files only under these roots, its write targets:
 
-- The test input directory that you name to `explore` and `search`, where they write traces and, run without `--only`, first delete the `.jsonl` files.
+- The test input directory that you name to `explore` and `search`, if it is new, empty or holds `.tazuna`, where they write traces and, run without `--only`, first delete the `.jsonl` files.
 - `snapshots/` in the Gleam project, which `test --update` writes.
 - `build/tazuna/` in the Gleam project, where the launcher writes the IR and the engine keeps the answer cache in `prove-cache/` and each script it sends z3 in `scripts/`, deleted once z3 answers.
 - `tazuna/` in the user cache directory, which is `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows, and elsewhere `$XDG_CACHE_HOME`, or `~/.cache` where that is unset. The launcher keeps the engine and z3 it fetched in `<version>/<platform>/` there.

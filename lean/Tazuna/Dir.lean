@@ -246,6 +246,33 @@ def Place.clear (p : Place) : IO Unit := do
   for d in found do
     if d != root && (← d.readDir).isEmpty then IO.FS.removeDir d
 
+/-- The empty file that marks a directory as a test input directory tazuna made, so a run takes it for its own. -/
+def testInputsMarker : String := ".tazuna"
+
+/-- What explore and search may do with the test input directory they are named: make it (missing or empty), or
+take it as theirs (the marker directly in it). -/
+inductive TestInputs where
+  | fresh
+  | marked
+deriving DecidableEq
+
+/-- Reads the test input directory `root` before anything is written or deleted, and refuses one that holds files
+but no marker: it may hold what the user keeps, such as traces a mistyped argument names. -/
+def Tree.testInputsAt (root : System.FilePath) : IO TestInputs := do
+  (Tree.testInputs root).place.guard
+  unless ← root.pathExists do return .fresh
+  unless ← root.isDir do
+    throw (.userError s!"{root} is no directory, so tazuna writes no test input there")
+  if (← root.readDir).isEmpty then return .fresh
+  if let .ok m ← (root / testInputsMarker).symlinkMetadata.toBaseIO then
+    if m.type == .file then return .marked
+  throw (.userError s!"{root} holds files but no {testInputsMarker}, the file tazuna writes in each test input \
+    directory it makes, so tazuna writes and deletes nothing there: name a new or empty directory, or one tazuna made")
+
+/-- Writes the marker into the test input directory `root`, making the directory where it is missing. -/
+def Tree.markTestInputs (root : System.FilePath) : IO Unit :=
+  ((Tree.testInputs root).file [testInputsMarker]).write ""
+
 /-- Starts `cmd` with no input, its standard output piped to the engine and its standard error dropped, so the engine
 hands it no file to write. The engine starts only z3, on a script that names no output file. -/
 def spawn (cmd : String) (args : Array String) :

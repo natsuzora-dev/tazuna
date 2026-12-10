@@ -159,11 +159,16 @@ def endRun (r : Run) (spent : Option ExploreSpent) (services : List (ServiceRun 
   printBudgets r.name r.cm.model r.solver.tally spent
   for ⟨_, l⟩ in targetLines r.rm services do emit l
 
-/-- Runs the stages up to the command's own, then the budgets and each target's line. -/
+/-- Runs the stages up to the command's own, then the budgets and each target's line. explore and search read their
+test input directory before any stage runs, and write its marker or clear it only once their stages start writing. -/
 def staged (s : Staged) (opts : Options) (c : CheckedRoot) : CliM Unit := do
+  let found ← match s with
+    | .explore _ dir | .search _ dir => some <$> Dir.Tree.testInputsAt dir
+    | .prove _ => pure none
   let some r ← startRun s.root opts s.tag c | return
   let some p ← proveStage r | return
   let explored (dir : String) : CliM (Option (Explored r.cm.checked)) := do
+    if found = some .fresh then Dir.Tree.markTestInputs dir
     if opts.only.isNone then (Dir.Tree.testInputs dir).place.clear
     exploreStage r dir p
   match s with

@@ -24,6 +24,7 @@ Before 1.0, a minor version may break the DSL.
 - `check` refuses, before any stage runs, every error in a spec or a model it can see without running it, with one `Illegal.*` kind per rule and no free-text message: each line carries the `file`, `line` and `col` of the spec place and the rule's own fields. Among them are a spec whose initial state breaks an invariant (`Illegal.initialInvariant`), a model that leaves a field of an input kind with no value for `explore` to try (`Illegal.valuesMissing`), and a scenario step written in `first` or `others` that names what its service does not have (`Illegal.unlistedInput`) or carries a value of another type (`Illegal.inputType`).
 - A command that takes a root module first runs `gleam build` on the spec's package. When the build fails, Gleam's errors stay on standard error as Gleam prints them, and the run prints one `Build.failed` line. A root module with no `spec() -> tazuna.Spec`, like a `--model` that names no model, is a `Usage.arguments` line.
 - `explore` and `search` write test inputs that aim at every kind of output the spec can give, and `explore` one for each pair of input kinds it reaches, which its `Explore.coverage` line lists. `verify` compares an implementation's log of those runs with the spec.
+- `explore` and `search` write only into a test input directory that is new, empty, or marked by the `.tazuna` file they write in it, and refuse any other with `Usage.system`, deleting nothing.
 
 #### DSL
 
