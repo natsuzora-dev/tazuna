@@ -155,7 +155,7 @@ def NodeTy : Sc → Node γ SurfaceTy → SurfaceTy → Prop
   | sc, .lam ps b, t => ∃ r, t = .fn (ps.map (·.2)) r ∧ HasTy (ps ++ sc) b r
   | sc, .block stmts, t => StmtsTy sc stmts t
   | sc, .case ss ty cs, t => t = ty ∧ ∃ ts, HasTys sc ss ts ∧ ClausesTy sc ts ty cs
-  | sc, .list item items, t => t = .con "List" [item] ∧ AllTy sc items
+  | sc, .list item items, t => t = .con "List" [item] ∧ EachTy sc items item
   | sc, .tuple items, t => ∃ ts, t = .tuple ts ∧ HasTys sc items ts
   | sc, .bin op l r, t => ∃ a, HasTy sc l a ∧ HasTy sc r a ∧ BinTy op a t
   | sc, .un op e, t => HasTy sc e t ∧ UnTy op t
@@ -166,6 +166,9 @@ def HasTys : Sc → List (Expr γ SurfaceTy) → List SurfaceTy → Prop
 def AllTy : Sc → List (Expr γ SurfaceTy) → Prop
   | _, [] => True
   | sc, e :: es => (∃ u, HasTy sc e u) ∧ AllTy sc es
+def EachTy : Sc → List (Expr γ SurfaceTy) → SurfaceTy → Prop
+  | _, [], _ => True
+  | sc, e :: es, t => HasTy sc e t ∧ EachTy sc es t
 def OptsTy : Sc → List (Option (Expr γ SurfaceTy)) → Prop
   | _, [] => True
   | sc, none :: es => OptsTy sc es
@@ -264,7 +267,7 @@ theorem NodeTy.mapRefs : (sc : Sc) → (n : Node γ SurfaceTy) → (t : SurfaceT
   | sc, .block stmts, t => StmtsTy.mapRefs sc stmts t
   | sc, .case ss _ cs, t => by
     simp only [Node.mapRefs, NodeTy, HasTys.mapRefs sc ss, ClausesTy.mapRefs sc _ _ cs]
-  | sc, .list _ items, t => by simp only [Node.mapRefs, NodeTy, AllTy.mapRefs sc items]
+  | sc, .list item items, t => by simp only [Node.mapRefs, NodeTy, EachTy.mapRefs sc items item]
   | sc, .tuple items, t => by simp only [Node.mapRefs, NodeTy, HasTys.mapRefs sc items]
   | sc, .bin _ l r, t => exists_congr fun a => and_congr (HasTy.mapRefs sc l a) (and_congr (HasTy.mapRefs sc r a) Iff.rfl)
   | sc, .un _ e, t => and_congr (HasTy.mapRefs sc e t) Iff.rfl
@@ -276,6 +279,10 @@ theorem AllTy.mapRefs : (sc : Sc) → (es : List (Expr γ SurfaceTy)) →
     AllTy T refTy sc (Expr.mapRefss f es) ↔ AllTy T (fun r => refTy (f r)) sc es
   | _, [] => Iff.rfl
   | sc, e :: es => and_congr (exists_congr fun u => HasTy.mapRefs sc e u) (AllTy.mapRefs sc es)
+theorem EachTy.mapRefs : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (t : SurfaceTy) →
+    EachTy T refTy sc (Expr.mapRefss f es) t ↔ EachTy T (fun r => refTy (f r)) sc es t
+  | _, [], _ => Iff.rfl
+  | sc, e :: es, t => and_congr (HasTy.mapRefs sc e t) (EachTy.mapRefs sc es t)
 theorem OptsTy.mapRefs : (sc : Sc) → (es : List (Option (Expr γ SurfaceTy))) →
     OptsTy T refTy sc (Expr.mapRefOpts f es) ↔ OptsTy T (fun r => refTy (f r)) sc es
   | _, [] => Iff.rfl
@@ -344,7 +351,7 @@ theorem NodeTy.mono : (sc : Sc) → (pos : Surface.At) → (n : Node γ SurfaceT
   | sc, _, .block stmts, t, hg, h => StmtsTy.mono sc stmts t hg h
   | sc, _, .case ss _ cs, _, hg, ⟨ht, ts, hss, hcs⟩ =>
     ⟨ht, ts, HasTys.mono sc ss ts (RefsMono.left hg) hss, ClausesTy.mono sc ts _ cs (RefsMono.right hg) hcs⟩
-  | sc, _, .list _ items, _, hg, ⟨ht, hi⟩ => ⟨ht, AllTy.mono sc items hg hi⟩
+  | sc, _, .list item items, _, hg, ⟨ht, hi⟩ => ⟨ht, EachTy.mono sc items item hg hi⟩
   | sc, _, .tuple items, _, hg, ⟨ts, ht, hi⟩ => ⟨ts, ht, HasTys.mono sc items ts hg hi⟩
   | sc, _, .bin _ l r, _, hg, ⟨a, hl, hr, ho⟩ =>
     ⟨a, HasTy.mono sc l a (RefsMono.left hg) hl, HasTy.mono sc r a (RefsMono.right hg) hr, ho⟩
@@ -357,6 +364,10 @@ theorem AllTy.mono : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → RefsMono 
     AllTy T refTy sc es → AllTy T refTy' sc es
   | _, [], _, h => h
   | sc, e :: es, hg, ⟨⟨u, hu⟩, h⟩ => ⟨⟨u, HasTy.mono sc e u (RefsMono.left hg) hu⟩, AllTy.mono sc es (RefsMono.right hg) h⟩
+theorem EachTy.mono : (sc : Sc) → (es : List (Expr γ SurfaceTy)) → (t : SurfaceTy) →
+    RefsMono refTy refTy' (Expr.globalss es) → EachTy T refTy sc es t → EachTy T refTy' sc es t
+  | _, [], _, _, h => h
+  | sc, e :: es, t, hg, ⟨hu, h⟩ => ⟨HasTy.mono sc e t (RefsMono.left hg) hu, EachTy.mono sc es t (RefsMono.right hg) h⟩
 theorem OptsTy.mono : (sc : Sc) → (es : List (Option (Expr γ SurfaceTy))) →
     RefsMono refTy refTy' (Expr.globalsOpts es) → OptsTy T refTy sc es → OptsTy T refTy' sc es
   | _, [], _, h => h

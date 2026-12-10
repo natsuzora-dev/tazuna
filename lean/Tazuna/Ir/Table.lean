@@ -13,11 +13,11 @@ namespace Tazuna.Ir
 
 /-- The declaration's field types name declared types of `T` and only its own parameters, hold no `EffectClosure`
 (`Ty.effectsOk`), their custom types' variants are told apart (`Ty.adtsOk`), each is its declaration's at its
-arguments (`Ty.declOk`), and inference can write each (`Ty.surfOk`). -/
+arguments (`Ty.declOk`), inference can write each (`Ty.surfOk`), and none holds a kept function (`Ty.keptFree`). -/
 def TypeDecl.FieldsOk (T : List TypeDecl) (d : TypeDecl) : Prop :=
   ∀ v ∈ d.variants, ∀ f ∈ v.fields,
     f.ty.within T.length = true ∧ f.ty.paramsBelow d.params.length = true ∧ f.ty.effectsOk = true ∧
-      f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true ∧ f.ty.surfOk = true
+      f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true ∧ f.ty.surfOk = true ∧ f.ty.keptFree = true
 
 /-- The declaration's variants have distinct names and atoms, and each variant a wire key per field. -/
 def TypeDecl.Distinct (d : TypeDecl) : Prop :=
@@ -38,7 +38,7 @@ structure TableOk (T : List TypeDecl) : Prop where
 theorem prelude_table : TableOk prelude := by
   have h : prelude.all (fun d => d.variants.all fun v => v.fields.all fun f =>
       f.ty.within prelude.length && (f.ty.paramsBelow d.params.length && (f.ty.effectsOk &&
-        (f.ty.adtsOk (labelIn prelude) && (f.ty.declOk prelude && f.ty.surfOk))))) = true := by decide
+        (f.ty.adtsOk (labelIn prelude) && (f.ty.declOk prelude && (f.ty.surfOk && f.ty.keptFree)))))) = true := by decide
   have hd : prelude.all (fun d => decide (d.variants.map (·.name)).Nodup && decide (d.variants.map (atomName ·.name)).Nodup &&
       d.variants.all fun v => decide (labelKeys v.labels).Nodup) = true := by decide
   simp only [List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h hd

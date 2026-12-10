@@ -380,45 +380,41 @@ theorem Fitss.tuple {ts : List Ty} {ss : List SurfaceTy} (h : Fits T σ (.tuple 
   cases he; exact h
 
 /-- The fields of a variant of a declared type fit what inference writes of them. -/
-theorem fields_fit (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d)
-    {v : Alt Ty} (hv : v ∈ d.variants) {targs : List SurfaceTy} {us as : List Ty}
-    (hus : targs.mapM (toTy T σ) = .ok us) (has : Ty.erases us = Ty.erases as) {fs : List SurfaceTy}
-    (hfs : Typed.surfOfs? T targs v.tys = some fs) : Fitss T σ (Ty.insts as v.tys) fs := by
+theorem fields_fit (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {i : Nat} {d : TypeDecl}
+    (hd : T[i]? = some d) {v : Alt Ty} (hv : v ∈ d.variants) {targs : List SurfaceTy} {as : List Ty}
+    (has : targs.mapM (toTy T σ) = .ok as) {fs : List SurfaceTy} (hfs : Typed.surfOfs? T targs v.tys = some fs) :
+    Fitss T σ (Ty.insts as v.tys) fs := by
   have hf := hT.fields d (List.mem_of_getElem? hd) v hv
-  obtain ⟨us', hus', he⟩ := surfFits_list (fun t ht => by
-    obtain ⟨f, hfm, rfl⟩ := List.mem_map.1 ht
-    obtain ⟨h1, -, -, -, h5, h6⟩ := hf f hfm
-    exact surfFits_lt hT hσ hus has _ _ (Nat.lt_succ_self _) h1 h5 h6) fs hfs
-  exact fitss_of hus' he
+  refine surfFitss_eq hT hσ has (fun t ht => ?_) hfs
+  obtain ⟨f, hfm, rfl⟩ := List.mem_map.1 ht
+  obtain ⟨h1, -, -, -, h5, h6, h7⟩ := hf f hfm
+  exact ⟨h1, h5, h6, h7⟩
 
 /-- A constructor of a declared type that inference typed: the variant is the type's own, and its fields fit what
 inference writes of them. -/
-theorem variant_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : Nat} {as : List Ty} {vs : List (Alt Ty)}
-    (hd : (Ty.adt j as vs).declOk T = true) {type variant : String} {targs fs : List SurfaceTy} {tS : SurfaceTy}
+theorem variant_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {j : Nat}
+    {as : List Ty} {vs : List (Alt Ty)} {type variant : String} {targs fs : List SurfaceTy} {tS : SurfaceTy}
     (hb : type ≠ boolDecl.name) (hf : Fits T σ (.adt j as vs) tS) (hvo : Typed.VariantOf T type variant targs tS fs) :
     ∃ k, vs.findIdx? (·.name == variant) = some k ∧ ∀ hk : k < vs.length, Fitss T σ (vs[k]).tys fs := by
   obtain ⟨d, v, hfd, hv, -, rfl, hfs⟩ := hvo
   obtain ⟨i, hdi, -⟩ := found_index hfd hb
-  obtain ⟨as', vs', us, he, hus, has⟩ := Fits.decl hT hdi hf
+  obtain ⟨us, he, hus⟩ := Fits.decl hT hdi hf
   cases he
-  obtain ⟨⟨d', hd', -, rfl⟩, -⟩ := Ty.declOk_adt.1 hd
-  rw [hdi] at hd'; cases hd'
   obtain ⟨k, hk, htys⟩ := alts_variant hv as
-  exact ⟨k, hk, fun hkl => htys hkl ▸ fields_fit hT hσ hdi (List.mem_of_find?_eq_some hv) hus has hfs⟩
+  exact ⟨k, hk, fun hkl => htys hkl ▸ fields_fit hT hσ hdi (List.mem_of_find?_eq_some hv) hus hfs⟩
 
 /-- The field of a declared type that inference read: the type's declaration has it, at a type that fits. -/
-theorem field_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {j : Nat} {as : List Ty} {vs : List (Alt Ty)}
-    {n : String} {targs : List SurfaceTy} (hf : Fits T σ (.adt j as vs) (.con n targs)) {d : TypeDecl}
-    (hd : T.find? (·.name == n) = some d) : ∃ hj : j < T.length, T[j] = d ∧ ∀ {label k ft s},
+theorem field_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {j : Nat}
+    {as : List Ty} {vs : List (Alt Ty)} {n : String} {targs : List SurfaceTy} (hf : Fits T σ (.adt j as vs) (.con n targs))
+    {d : TypeDecl} (hd : T.find? (·.name == n) = some d) : ∃ hj : j < T.length, T[j] = d ∧ ∀ {label k ft s},
       d.accessor label = some (k, ft) → Typed.surfOf? T targs ft = some s → Fits T σ (Ty.inst as ft) s := by
   obtain ⟨i, hdi, rfl⟩ := find_index hd
-  obtain ⟨as', vs', us, he, hus, has⟩ := Fits.decl hT hdi hf
+  obtain ⟨us, he, hus⟩ := Fits.decl hT hdi hf
   cases he
   refine ⟨(List.getElem?_eq_some_iff.1 hdi).1, (List.getElem?_eq_some_iff.1 hdi).2, fun {label k ft s} hacc hs => ?_⟩
   obtain ⟨v, hv, fd, hfd, rfl⟩ := TypeDecl.accessor_mem hacc
-  obtain ⟨h1, -, -, -, h5, h6⟩ := hT.fields d (List.mem_of_getElem? hdi) v hv fd hfd
-  obtain ⟨u, hu, heq⟩ := surfFits_lt hT hσ hus has _ _ (Nat.lt_succ_self _) h1 h5 h6 s hs
-  exact ⟨u, hu, heq⟩
+  obtain ⟨h1, -, -, -, h5, h6, h7⟩ := hT.fields d (List.mem_of_getElem? hdi) v hv fd hfd
+  exact surfFits_eq hT hσ hus h1 h5 h6 h7 hs
 
 end Fits
 
@@ -431,22 +427,13 @@ theorem fits_bool : Fits T σ .bool (.con "Bool" []) := Fits.of_toTy (toTy.eq_3 
 
 theorem fits_fn {ss : List SurfaceTy} {us : List Ty} (hs : ss.mapM (toTy T σ) = .ok us) {r : Ty} {s : SurfaceTy}
     (hr : Fits T σ r s) : Fits T σ (.fn us r) (.fn ss s) := by
-  obtain ⟨u, hu, he⟩ := hr
-  exact ⟨.fn us u, by rw [toTy_fn, hs, hu]; rfl, by simp [Ty.erase, he]⟩
+  unfold Fits at hr ⊢; rw [toTy_fn, hs, hr]; rfl
 
 theorem fits_list {s : SurfaceTy} {t : Ty} (hs : toTy T σ s = .ok t) : Fits T σ (.list t) (.con "List" [s]) :=
   Fits.of_toTy (by rw [toTy_list, hs]; rfl)
 
-theorem fitss_mapM : {ts : List Ty} → {ss : List SurfaceTy} → Fitss T σ ts ss →
-    ∃ us, ss.mapM (toTy T σ) = .ok us ∧ Ty.erases us = Ty.erases ts
-  | [], [], _ => ⟨[], rfl, rfl⟩
-  | t :: ts, s :: ss, ⟨⟨u, hu, he⟩, h⟩ => by
-    obtain ⟨us, hus, hes⟩ := fitss_mapM h
-    exact ⟨u :: us, List.mapM_except_cons.2 ⟨u, us, hu, hus, rfl⟩, by simp [Ty.erases, he, hes]⟩
-
 theorem fits_tuple {ts : List Ty} {ss : List SurfaceTy} (h : Fitss T σ ts ss) : Fits T σ (.tuple ts) (.tuple ss) := by
-  obtain ⟨us, hus, he⟩ := fitss_mapM h
-  exact ⟨.tuple us, by rw [toTy_tuple, hus]; rfl, by simp [Ty.erase, he]⟩
+  unfold Fits; rw [toTy_tuple, h.mapM]; rfl
 
 /-- Parameters at the types `toTy` reads fit inference's. -/
 theorem scFits_zip : {ps : List (String × SurfaceTy)} → {tys : List Ty} → (ps.map (·.2)).mapM (toTy T σ) = .ok tys →
@@ -468,7 +455,8 @@ theorem record_index {type variant : String} {targs fs : List SurfaceTy} {t : Su
 
 end FitsBuild
 section Patterns
-variable (T : List TypeDecl) (hT : TableOk T) (σ : List (String × Ty)) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {g : Bool}
+variable (T : List TypeDecl) (hT : TableOk T) (σ : List (String × Ty))
+  (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {g : Bool}
 
 /-- The pattern on `t`, the scope it binds, which is within the table where `t` is, and that the scope fits each one
 inference binds with the pattern. -/
@@ -539,15 +527,14 @@ def elabPat (t : Ty) (ht : Ty.OkD T g t) :
     | none => absurd hp fun ⟨tS, Δ, hf, targs, fs, ⟨d, v, hfd, _, _, htS, _⟩, _⟩ => by
       obtain ⟨i, hdi, rfl⟩ := found_index hfd hb
       rw [htS] at hf
-      obtain ⟨as, vs, us, rfl, -⟩ := Fits.decl hT hdi hf
+      obtain ⟨us, rfl, -⟩ := Fits.decl hT hdi hf
       simp [Ty.adt?] at hv
     | some (j, as, vs) =>
       have he := Ty.eq_of_adt? hv
-      have hd : (Ty.adt j as vs).declOk T = true := he ▸ ht.2
       have hfits : ∀ {tS ΔS}, Fits T σ t tS → Typed.PatNodeTy T tS (.ctor type variant args) ΔS →
           ∃ k, vs.findIdx? (·.name == variant) = some k ∧ ∃ fs, Typed.PatsTy T fs args ΔS ∧
             ∀ hk : k < vs.length, Fitss T σ (vs[k]).tys fs := fun {tS ΔS} hf ⟨targs, fs, hvo, hps⟩ => by
-        obtain ⟨k, hk, hfs⟩ := variant_fits hT hσ hd hb (he ▸ hf) hvo
+        obtain ⟨k, hk, hfs⟩ := variant_fits hT hσ hb (he ▸ hf) hvo
         exact ⟨k, hk, fs, hps, hfs⟩
       match hk : vs.findIdx? (·.name == variant) with
       | none => absurd hp fun ⟨tS, Δ, hf, h⟩ => by obtain ⟨k, hk', -⟩ := hfits hf h; rw [hk] at hk'; cases hk'
@@ -648,6 +635,10 @@ structure ElabContext (T : List TypeDecl) (g : Bool) (G : List Ty) where
   σFree : ∀ p ∈ σ, p.2.keptFree = true
   globals : ∀ t ∈ G, Ty.OkD T g t
 
+/-- The type variables' types are their declarations' and hold no kept function, so `toTy` builds such types. -/
+theorem ElabContext.clean {T : List TypeDecl} {g : Bool} {G : List Ty} (cx : ElabContext T g G) :
+    ∀ p ∈ cx.σ, p.2.declOk T = true ∧ p.2.keptFree = true := fun p hp => ⟨(cx.σOk p hp).2, cx.σFree p hp⟩
+
 /-- An expression at some type, built within the type table (`ExprAt.All`), with `Q` of its type. -/
 structure Out (T : List TypeDecl) (g : Bool) (G Γ : List Ty) (Q : Ty → Prop) where
   t : Ty
@@ -679,6 +670,10 @@ def Inf (sc : Scope) (e : RExpr G) : Prop :=
 /-- The type fits each type inference gives the expression in a scope that the elaborator's fits. -/
 def Post (sc : Scope) (e : RExpr G) (t : Ty) : Prop :=
   ∀ scS s, ScopeFits T cx.σ sc scS → Typed.HasTy T (Resolved.Typed T cx.σ) scS e s → Fits T cx.σ t s
+
+/-- The type fits each type inference gives the call's head, as a head's type does (`HeadFits`). -/
+def HeadPost (sc : Scope) (e : RExpr G) (t : Ty) : Prop :=
+  ∀ scS s, ScopeFits T cx.σ sc scS → Typed.HasTy T (Resolved.Typed T cx.σ) scS e s → HeadFits T cx.σ t s
 
 def toTyAt (pos : At) (t : SurfaceTy) : E {u : Ty // Ty.OkD T g u ∧ toTy T cx.σ t = .ok u} :=
   match h : toTy T cx.σ t with
@@ -749,20 +744,24 @@ def elabBin {Γ : List Ty} (pos : At) (op : Surface.Op2) (a : Ty) (l : ExprAt At
       rw [hop] at h; exact (show s = .con "String" [] from h.2) ▸ fits_str⟩
   | .eq | .ne =>
     if h : a.comparable = true then
-      let ⟨r', hr'⟩ ← coerce cx pos a b hl.1 r hr
-      return ⟨.bool, ExprAt.bin (if op = .eq then .eq h else .ne h) l r', ⟨okD_bool, hl, hr'⟩, fun aS s hs => by
+      have hb : b = a := by obtain ⟨aS, -, hfa, hfb, -⟩ := hab; exact hfb.eq hfa
+      return ⟨.bool, ExprAt.bin (if op = .eq then .eq h else .ne h) l (r.castTy hb),
+        ⟨okD_bool, hl, (ExprAt.all_castTy hb r).2 hr⟩, fun aS s hs => by
         rw [hop] at hs; exact (show s = .con "Bool" [] from hs) ▸ fits_bool⟩
     else refuse .incomparable pos s!"`{op.text}` on {showOk T a hl.1}, which holds functions: Gleam compares functions by \
       reference, which means nothing in a spec"
 
-/-- The function or constant a global name refers to, at these type arguments. -/
-def elabRef (sc : Scope) (pos : At) (targs : List SurfaceTy) : (r : Resolved G) →
-    (∃ s, Resolved.Typed T cx.σ r targs s) →
-    E (Out T g G (ctx sc) fun t => ∀ s, Resolved.Typed T cx.σ r targs s → Fits T cx.σ t s)
-  | .global ⟨t, v⟩, _ => pure ⟨t, .global v, ⟨cx.globals t v.mem, trivial⟩, fun _ h => h⟩
-  | .prim p, hr => do
+/-- A built-in at these type arguments: its type is a head's, and holds no kept function where the built-in's
+type holds none. -/
+def elabPrim (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim)
+    (hr : ∃ s, Resolved.Typed T cx.σ (G := G) (.prim p) targs s) :
+    E (Out T g G (ctx sc) fun t => (∀ s, Resolved.Typed T cx.σ (G := G) (.prim p) targs s → HeadFits T cx.σ t s) ∧
+      (p.ty.keptFree = true → t.keptFree = true)) := do
     let ⟨args, hlen, ha, hargs⟩ ← toTysAt cx pos targs
     have hl : args.length = p.sig.tvars.length := by obtain ⟨_, h, -⟩ := hr; rw [hlen, h]
+    have hfree : ∀ a ∈ args, a.keptFree = true := fun a h => by
+      obtain ⟨x, -, hx⟩ := mapM_except_mem targs hargs a h
+      exact toTy_closed (keptFree_closed T) cx.σFree x hx
     if h : p.ok args = true then
       return ⟨_, .prim p args h,
         ⟨⟨⟨Ty.within_inst (fun a h => (ha a h).1.1) p.ty (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1),
@@ -772,9 +771,12 @@ def elabRef (sc : Scope) (pos : At) (targs : List SurfaceTy) : (r : Resolved G) 
           fun hg => Ty.paramsBelow_inst (fun a h => (ha a h).1.2.2.2 hg) p.ty (hl ▸ (Prim.ty_ok p).2.1)⟩,
           Ty.declOk_inst cx.table.paramsOk (fun a h => (ha a h).2) p.ty
             (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2.2)⟩, ha⟩,
-        fun s hs => surfFits_lt cx.table cx.σFree hargs rfl _ p.ty (Nat.lt_succ_self _)
-          (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1)
-          (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2.2) (Prim.ty_surfOk p) s hs.2⟩ else
+        fun s hs => by
+          obtain ⟨u, hu, he⟩ := surfFits_lt cx.table cx.σFree hargs rfl _ p.ty (Nat.lt_succ_self _)
+            (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1)
+            (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2.2) (Prim.ty_surfOk p) s hs.2
+          exact ⟨u, hu, he, Ty.headFree_inst hfree p.ty (Prim.ty_headFree p)⟩,
+        fun hk => Ty.keptFree_inst hfree p.ty hk⟩ else
     let arg (k : Fin p.sig.tvars.length) : Ty := args[k.val]'(by have := k.isLt; omega)
     have harg (k : Fin p.sig.tvars.length) : Ty.OkD T g (arg k) := ha _ (List.getElem_mem _)
     match hk : p.sig.needsEq.find? fun k => !(arg k).comparable with
@@ -834,13 +836,14 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
         obtain ⟨scS, s, hf, hs⟩ := he
         obtain ⟨t, ht⟩ := hf.2 n s hs
         exact Option.isSome_iff_ne_none.1 (lookupVar_isSome sc ht))
-    | .global r targs, he => do
-      if let .prim p := r then
-        if !p.ty.keptFree then
-          refuse .keepingBuiltinValue pos s!"{p.global} keeps the function it is given, so it is called where it is \
-            named; here it is a value, and the function it would be called with is not written at the call"
-      let ⟨t, e, ok, post⟩ ← elabRef cx sc pos targs r (by obtain ⟨_, s, -, h⟩ := he; exact ⟨s, h⟩)
-      pure ⟨t, e, ok, fun _ s _ h => post s h⟩
+    | .global (.global ⟨t, v⟩) _, _ => pure ⟨t, .global v, ⟨cx.globals t v.mem, trivial⟩, fun _ _ _ h => h⟩
+    | .global (.prim p) targs, he => do
+      if hk : p.ty.keptFree = true then
+        let ⟨t, e, ok, post, free⟩ ← elabPrim cx sc pos targs p (by obtain ⟨_, s, -, h⟩ := he; exact ⟨s, h⟩)
+        pure ⟨t, e, ok, fun _ s _ h => (post s h).fits cx.clean ok.1.2 (free hk)⟩
+      else
+        refuse .keepingBuiltinValue pos s!"{p.global} keeps the function it is given, so it is called where it is \
+          named; here it is a value, and the function it would be called with is not written at the call"
     | .ctor type variant ty args, he => do
       let ⟨want, hw, hwt⟩ ← toTyAt cx pos ty
       have hargs : ∃ scS, ScopeFits T cx.σ sc scS ∧ Typed.AllTy T (Resolved.Typed T cx.σ) scS args := by
@@ -868,7 +871,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
         have hfits : ∃ k, vs.findIdx? (·.name == variant) = some k ∧ ∃ fs : List SurfaceTy, args.length = fs.length ∧
             ∀ hk : k < vs.length, Fitss T cx.σ (vs[k]).tys fs := by
           obtain ⟨scS, s, -, -, ⟨targs, fs, hvo, hl⟩, -⟩ := he
-          obtain ⟨k, hk, hfs⟩ := variant_fits cx.table cx.σFree (hwe ▸ hw.2) hb (hwe ▸ Fits.of_toTy hwt) hvo
+          obtain ⟨k, hk, hfs⟩ := variant_fits cx.table cx.clean hb (hwe ▸ Fits.of_toTy hwt) hvo
           exact ⟨k, hk, fs, hl, hfs⟩
         match hk : vs.findIdx? (·.name == variant) with
         | none => absurd hfits fun ⟨_, hk', _⟩ => by rw [hk] at hk'; cases hk'
@@ -887,7 +890,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
       have hsome : rt.adt? ≠ none := by
         obtain ⟨scS, _, hf, _, _, _, _, _, hr', hd, _⟩ := he
         obtain ⟨i, hdi, rfl⟩ := find_index hd
-        obtain ⟨as, vs, us, rfl, -⟩ := Fits.decl cx.table hdi (hrp scS _ hf hr')
+        obtain ⟨us, rfl, -⟩ := Fits.decl cx.table hdi (hrp scS _ hf hr')
         simp [Ty.adt?]
       match hv : rt.adt? with
       | none => absurd hv hsome
@@ -897,7 +900,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
         have hj : j < T.length := (Ty.ok_adt hok.1).1
         have hsome' : (T[j]'hj).accessor label ≠ none := by
           obtain ⟨scS, _, hf, _, _, _, _, _, hr', hd, hacc', _⟩ := he
-          obtain ⟨_, hTj, -⟩ := field_fits cx.table cx.σFree (hre' ▸ hrp scS _ hf hr') hd
+          obtain ⟨_, hTj, -⟩ := field_fits cx.table cx.clean (hre' ▸ hrp scS _ hf hr') hd
           rw [hTj, hacc']; simp
         match hacc : (T[j]'hj).accessor label with
         | none => absurd hacc hsome'
@@ -911,7 +914,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
             exact Ty.okD_mem cx.table hok a ha _ (List.mem_of_getElem? (hk a ha))
           pure ⟨Ty.inst as ft, .field label k hk (re.castTy hre'), ⟨hft, (ExprAt.all_castTy hre' re).2 hre⟩,
             fun scS s hf ⟨_, _, _, _, _, hr', hd, hacc', _, hs⟩ => by
-              obtain ⟨_, hTj, hfit⟩ := field_fits cx.table cx.σFree (hre' ▸ hrp scS _ hf hr') hd
+              obtain ⟨_, hTj, hfit⟩ := field_fits cx.table cx.clean (hre' ▸ hrp scS _ hf hr') hd
               subst hTj
               rw [hacc] at hacc'; cases hacc'
               exact hfit hacc hs⟩
@@ -949,8 +952,8 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
           Typed.surfOfs? T targs v.tys = some fs := by
         obtain ⟨scS, s, hf, ⟨targs, fs, hro, hl⟩, hr', -⟩ := he
         obtain ⟨i, d, v, hdi, hv, rfl, hfs⟩ := record_index hro
-        obtain ⟨as, vs, us, hrt, -, -⟩ := Fits.decl cx.table hdi (hrp scS _ hf hr')
-        exact ⟨i, d, v, as, vs, targs, fs, hdi, hv, hrt, hl, hfs⟩
+        obtain ⟨us, hrt, -⟩ := Fits.decl cx.table hdi (hrp scS _ hf hr')
+        exact ⟨i, d, v, us, _, targs, fs, hdi, hv, hrt, hl, hfs⟩
       have hsome : rt.adt? ≠ none := by
         obtain ⟨_, _, _, _, _, _, _, _, _, hrt, _⟩ := hrec
         rw [hrt]; simp [Ty.adt?]
@@ -990,7 +993,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
       let ⟨ft, fe, hfe, hfp⟩ ← elabHead sc hsc f hf
       have hsome : ft.fn? ≠ none := by
         obtain ⟨scS, _, hsf, ⟨_, hf', _⟩, _⟩ := he
-        obtain ⟨ps, r, rfl, -⟩ := Fits.fn (hfp scS _ hsf hf')
+        obtain ⟨ps, r, rfl, -⟩ := (hfp scS _ hsf hf').fn cx.clean hfe.1.2
         simp [Ty.fn?]
       match hv : ft.fn? with
       | none => absurd hv hsome
@@ -998,7 +1001,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
         have hft := Ty.eq_of_fn? hv
         have hl : args.length = ps.length := by
           obtain ⟨scS, s, hsf, ⟨ps', hf', hl⟩, -⟩ := he
-          obtain ⟨ps'', r', he', hl', -⟩ := Fits.fn (hft ▸ hfp scS _ hsf hf')
+          obtain ⟨ps'', r', he', hl', -⟩ := (hft ▸ hfp scS _ hsf hf').fn cx.clean (hft ▸ hfe.1.2)
           cases he'
           rw [hl, hl']
         have hok : Ty.OkD T g (.fn ps r) := hft ▸ hfe.1
@@ -1006,7 +1009,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
         let ⟨es, hes⟩ ← elabSlots sc hsc pos ps hfo.1 args hargs hl
         pure ⟨r, .call (fe.castTy hft) es, ⟨hfo.2, (ExprAt.all_castTy hft fe).2 hfe, hes⟩,
           fun scS s hsf ⟨⟨ps', hf', _⟩, _⟩ => by
-            obtain ⟨ps'', r', he', -, hr⟩ := Fits.fn (hft ▸ hfp scS _ hsf hf')
+            obtain ⟨ps'', r', he', -, hr⟩ := (hft ▸ hfp scS _ hsf hf').fn cx.clean (hft ▸ hfe.1.2)
             cases he'
             exact hr⟩
     | .lam params body, he => do
@@ -1036,19 +1039,19 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
           match ts, hts with
           | [t0], ⟨h0, _⟩ => exact ⟨scS, t0, hf, h0⟩
         let ⟨st, se, hse, hsp⟩ ← elabExpr sc hsc s hs
-        have hcl : ∃ scS tsS rS, ScopeFits T cx.σ sc scS ∧ Fitss T cx.σ [st] tsS ∧
+        have hcl : ∃ scS tsS rS, ScopeFits T cx.σ sc scS ∧ Fitss T cx.σ [st] tsS ∧ Fits T cx.σ want rS ∧
             Typed.ClausesTy T (Resolved.Typed T cx.σ) scS tsS rS clauses := by
           subst _h
           obtain ⟨scS, _, hf, -, ts, hts, hcs⟩ := he
           match ts, hts with
-          | [t0], ⟨h0, _⟩ => exact ⟨scS, [t0], ty, hf, ⟨hsp scS t0 hf h0, trivial⟩, hcs⟩
+          | [t0], ⟨h0, _⟩ => exact ⟨scS, [t0], ty, hf, ⟨hsp scS t0 hf h0, trivial⟩, hwt, hcs⟩
         let ⟨sh, true, cs, hcs⟩ ← elabClauses sc hsc pos st want hse.1 hw [st] (fun alt halt => match alt with
           | [p] => do
             have hp : ∃ tS Δ, Fits T cx.σ st tS ∧ Typed.PatTy T tS p Δ := by
               obtain ⟨tsS, Δ, hf, h⟩ := halt
               match tsS, hf, h with
               | [tS], hf, ⟨Δ1, _, h1, _, _⟩ => exact ⟨tS, Δ1, hf.1, h1⟩
-            let o ← elabPatTop T cx.table cx.σ cx.σFree pos st hse.1 p hp
+            let o ← elabPatTop T cx.table cx.σ cx.clean pos st hse.1 p hp
             pure ⟨o.Δ, o.pat, o.ok, fun tsS ΔS hf h => by
               match tsS, hf, h with
               | [tS], hf, ⟨Δ1, Δ2, h1, h2, he⟩ =>
@@ -1069,14 +1072,14 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
           obtain ⟨scS, _, hf, -, ts, hts, -⟩ := he; exact ⟨scS, ts, hf, hts⟩
         let ⟨sts, ses, hses, hssp⟩ ← elabExprs sc hsc subjects hss
         have hsts := ExprsAt.All.tys hses
-        have hcl : ∃ scS tsS rS, ScopeFits T cx.σ sc scS ∧ Fitss T cx.σ sts tsS ∧
+        have hcl : ∃ scS tsS rS, ScopeFits T cx.σ sc scS ∧ Fitss T cx.σ sts tsS ∧ Fits T cx.σ want rS ∧
             Typed.ClausesTy T (Resolved.Typed T cx.σ) scS tsS rS clauses := by
-          obtain ⟨scS, _, hf, -, ts, hts, hcs⟩ := he; exact ⟨scS, ts, ty, hf, hssp scS ts hf hts, hcs⟩
+          obtain ⟨scS, _, hf, -, ts, hts, hcs⟩ := he; exact ⟨scS, ts, ty, hf, hssp scS ts hf hts, hwt, hcs⟩
         let ⟨sh, true, cs, hcs⟩ ← elabClauses sc hsc pos (.tuple sts) want (Ty.okD_tuple.2 hsts) hw sts
           (fun alt halt => do
             have hl : alt.length = sts.length := by
               obtain ⟨tsS, Δ, hf, h⟩ := halt; rw [PatsTy.length h, hf.length]
-            let ⟨Δ, ps, hΔ, hfΔ⟩ ← elabPats T cx.table cx.σ cx.σFree sts hsts alt halt hl
+            let ⟨Δ, ps, hΔ, hfΔ⟩ ← elabPats T cx.table cx.σ cx.clean sts hsts alt halt hl
             if let some n := nodup (Δ.map (·.1) |>.filter (· != "")) then fail pos s!"pattern binds {n} twice"
             pure ⟨Δ, .tuple ps, hΔ, hfΔ⟩) clauses hcl
           | fail pos "a case has no clauses"
@@ -1084,8 +1087,9 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
         pure ⟨want, .case (.tuple ses) cs hc, ⟨hw, ⟨Ty.okD_tuple.2 hsts, hses⟩, hcs⟩, hpost⟩
     | .list item items, he => do
       let ⟨t, ht, htt⟩ ← toTyAt cx pos item
-      have hitems : ∃ scS, ScopeFits T cx.σ sc scS ∧ Typed.AllTy T (Resolved.Typed T cx.σ) scS items := by
-        obtain ⟨scS, s, hf, -, ha⟩ := he; exact ⟨scS, hf, ha⟩
+      have hitems : ∃ scS sI, ScopeFits T cx.σ sc scS ∧ Typed.EachTy T (Resolved.Typed T cx.σ) scS items sI ∧
+          Fits T cx.σ t sI := by
+        obtain ⟨scS, s, hf, -, ha⟩ := he; exact ⟨scS, item, hf, ha, htt⟩
       let ⟨xs, hxs⟩ ← elabItems sc hsc t ht items hitems
       pure ⟨.list t, .list xs, ⟨Ty.okD_list.2 ht, hxs⟩, fun _ s _ ⟨hs, _⟩ => hs ▸ fits_list htt⟩
     | .tuple items, he => do
@@ -1119,13 +1123,16 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
 termination_by e _ => (sizeOf e, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-/-- A call's head: a reference as `elabRef` reads it, so a built-in that keeps a function it is given may stand
+/-- A call's head: a built-in as `elabPrim` reads it, so a built-in that keeps a function it is given may stand
 there, and any other expression as `elabExpr` does. -/
-def elabHead (sc : Scope) (hsc : ScopeWithin T g sc) : (f : RExpr G) → Inf cx sc f → E (Out T g G (ctx sc) (Post cx sc f))
-  | .mk pos (.global r targs), he => do
-    let ⟨t, e, ok, post⟩ ← elabRef cx sc pos targs r (by obtain ⟨_, s, -, h⟩ := he; exact ⟨s, h⟩)
+def elabHead (sc : Scope) (hsc : ScopeWithin T g sc) :
+    (f : RExpr G) → Inf cx sc f → E (Out T g G (ctx sc) (HeadPost cx sc f))
+  | .mk pos (.global (.prim p) targs), he => do
+    let ⟨t, e, ok, post, _⟩ ← elabPrim cx sc pos targs p (by obtain ⟨_, s, -, h⟩ := he; exact ⟨s, h⟩)
     pure ⟨t, e, ok, fun _ s _ h => post s h⟩
-  | f, hf => elabExpr sc hsc f hf
+  | f, hf => do
+    let ⟨t, e, ok, post⟩ ← elabExpr sc hsc f hf
+    pure ⟨t, e, ok, fun scS s hs h => (post scS s hs h).head cx.clean⟩
 termination_by f _ => (sizeOf f, 1)
 decreasing_by all_goals (apply Prod.Lex.right; omega)
 
@@ -1262,17 +1269,18 @@ termination_by es _ => (sizeOf es, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
 def elabItems (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t) :
-    (es : List (RExpr G)) → (∃ scS, ScopeFits T cx.σ sc scS ∧ Typed.AllTy T (Resolved.Typed T cx.σ) scS es) →
-      E {xs : ItemsAt At G (ctx sc) t // xs.All (Ty.OkD T g)}
+    (es : List (RExpr G)) → (∃ scS sI, ScopeFits T cx.σ sc scS ∧ Typed.EachTy T (Resolved.Typed T cx.σ) scS es sI ∧
+      Fits T cx.σ t sI) → E {xs : ItemsAt At G (ctx sc) t // xs.All (Ty.OkD T g)}
   | [], _ => pure ⟨.nil, trivial⟩
   | e :: es, hes => do
-    have he : Inf cx sc e := by obtain ⟨scS, hf, ⟨u, hu⟩, -⟩ := hes; exact ⟨scS, u, hf, hu⟩
-    have hrest : ∃ scS, ScopeFits T cx.σ sc scS ∧ Typed.AllTy T (Resolved.Typed T cx.σ) scS es := by
-      obtain ⟨scS, hf, -, h⟩ := hes; exact ⟨scS, hf, h⟩
-    let ⟨u, x, hx, _⟩ ← elabExpr sc hsc e he
-    let ⟨x', hx'⟩ ← coerce cx e.pos t u ht x hx
+    have he : Inf cx sc e := by obtain ⟨scS, sI, hf, ⟨hu, -⟩, -⟩ := hes; exact ⟨scS, sI, hf, hu⟩
+    have hrest : ∃ scS sI, ScopeFits T cx.σ sc scS ∧ Typed.EachTy T (Resolved.Typed T cx.σ) scS es sI ∧
+        Fits T cx.σ t sI := by
+      obtain ⟨scS, sI, hf, ⟨-, h⟩, ht⟩ := hes; exact ⟨scS, sI, hf, h, ht⟩
+    let ⟨u, x, hx, hxp⟩ ← elabExpr sc hsc e he
+    have hu : u = t := by obtain ⟨scS, sI, hf, ⟨h, -⟩, ht⟩ := hes; exact (hxp scS sI hf h).eq ht
     let ⟨xs, hxs⟩ ← elabItems sc hsc t ht es hrest
-    pure ⟨.cons x' xs, hx', hxs⟩
+    pure ⟨.cons (x.castTy hu) xs, (ExprAt.all_castTy hu x).2 hx, hxs⟩
 termination_by es _ => (sizeOf es, 3)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
@@ -1287,7 +1295,7 @@ def elabBlock (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (stmts : List
     let ⟨t, x, hx, hxp⟩ ← elabExpr sc hsc value hv
     have hp : ∃ tS Δ, Fits T cx.σ t tS ∧ Typed.PatTy T tS pat Δ := by
       obtain ⟨scS, s, hf, Δ, hv, hp⟩ := hs; exact ⟨s, Δ, hxp scS s hf hv, hp⟩
-    let o ← elabPatTop T cx.table cx.σ cx.σFree p t hx.1 pat hp
+    let o ← elabPatTop T cx.table cx.σ cx.clean p t hx.1 pat hp
     let _ ← irrefutable p o.pat
     pure ⟨t, x, hx, fun scS s hf ⟨_, hv, _⟩ => hxp scS s hf hv⟩
   | .expr e :: s0 :: rest, hs => do
@@ -1331,7 +1339,7 @@ def elabBlock (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (stmts : List
           subst hp
           exact hbp _ s (ScFits.fits (Δ := [(n, t)]) (ΔS := [(n, u)]) ⟨rfl, hxp scS u hf hv, trivial⟩ hf) hr⟩
     | _ =>
-      let o ← elabPatTop T cx.table cx.σ cx.σFree p t hx.1 pat hp
+      let o ← elabPatTop T cx.table cx.σ cx.clean p t hx.1 pat hp
       let ⟨hc⟩ ← irrefutable p o.pat
       have hrest : ∃ scS s, ScopeFits T cx.σ (o.Δ ++ sc) scS ∧ Typed.StmtsTy T (Resolved.Typed T cx.σ) scS (s0 :: rest) s := by
         match hs with
@@ -1350,25 +1358,25 @@ def elabClauses (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) (st r : Ty) (
     (pat : (alt : List Typed.Pat) → (∃ tsS Δ, Fitss T cx.σ sts tsS ∧ Typed.PatsTy T tsS alt Δ) →
       E (AltOut T cx.σ g st sts alt)) :
     (cs : List (Typed.Clause (Resolved G) SurfaceTy)) →
-    (∃ scS tsS rS, ScopeFits T cx.σ sc scS ∧ Fitss T cx.σ sts tsS ∧
+    (∃ scS tsS rS, ScopeFits T cx.σ sc scS ∧ Fitss T cx.σ sts tsS ∧ Fits T cx.σ r rS ∧
       Typed.ClausesTy T (Resolved.Typed T cx.σ) scS tsS rS cs) →
     E ((sh : List Shape) × (ne : Bool) × {cs : ClausesAt At G (ctx sc) st r sh ne // cs.All (Ty.OkD T g)})
   | [], _ => pure ⟨[], _, .nil, trivial⟩
   | .mk alts guard body :: rest, hcs => do
-    have hrest : ∃ scS tsS rS, ScopeFits T cx.σ sc scS ∧ Fitss T cx.σ sts tsS ∧
+    have hrest : ∃ scS tsS rS, ScopeFits T cx.σ sc scS ∧ Fitss T cx.σ sts tsS ∧ Fits T cx.σ r rS ∧
         Typed.ClausesTy T (Resolved.Typed T cx.σ) scS tsS rS rest := by
-      obtain ⟨scS, tsS, rS, hf, hts, h⟩ := hcs
+      obtain ⟨scS, tsS, rS, hf, hts, hr, h⟩ := hcs
       cases guard with
-      | none => obtain ⟨_, _, _, h⟩ := h; exact ⟨scS, tsS, rS, hf, hts, h⟩
-      | some _ => obtain ⟨_, _, _, _, h⟩ := h; exact ⟨scS, tsS, rS, hf, hts, h⟩
+      | none => obtain ⟨_, _, _, h⟩ := h; exact ⟨scS, tsS, rS, hf, hts, hr, h⟩
+      | some _ => obtain ⟨_, _, _, _, h⟩ := h; exact ⟨scS, tsS, rS, hf, hts, hr, h⟩
     let rest ← elabClauses sc hsc pos st r hst hr sts pat rest hrest
     -- What each alternative binds is typed as the first's: the body is typed in the scope the first binds.
     have hbody : ∀ alt ∈ alts, (∃ tsS Δ, Fitss T cx.σ sts tsS ∧ Typed.PatsTy T tsS alt Δ) ∧
         ∀ alt1 alts', alts = alt1 :: alts' → ∀ (o : AltOut T cx.σ g st sts alt1), ∃ scS' rS,
-          ScopeFits T cx.σ (o.Δ ++ sc) scS' ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS' body rS ∧
+          ScopeFits T cx.σ (o.Δ ++ sc) scS' ∧ Fits T cx.σ r rS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS' body rS ∧
           ∀ g', guard = some g' → Typed.HasTy T (Resolved.Typed T cx.σ) scS' g' (.con "Bool" []) := by
       intro alt halt
-      obtain ⟨scS, tsS, rS, hf, hts, h⟩ := hcs
+      obtain ⟨scS, tsS, rS, hf, hts, hr, h⟩ := hcs
       have hc : ∃ ΔS, Typed.AltsTy T tsS alts ΔS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) (ΔS ++ scS) body rS ∧
           ∀ g', guard = some g' → Typed.HasTy T (Resolved.Typed T cx.σ) (ΔS ++ scS) g' (.con "Bool" []) := by
         cases guard with
@@ -1383,7 +1391,7 @@ def elabClauses (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) (st r : Ty) (
           · exact ⟨tsS, ΔS, hts, ha.1⟩
           · obtain ⟨Δ', h'⟩ := ha.2 alt halt; exact ⟨tsS, Δ', hts, h'⟩
       · subst he
-        exact ⟨ΔS ++ scS, rS, (o.fits tsS ΔS hts ha.1).fits hf, hb, hg⟩
+        exact ⟨ΔS ++ scS, rS, (o.fits tsS ΔS hts ha.1).fits hf, hr, hb, hg⟩
     match halts : alts with
     | [] => fail pos "a clause has no pattern"
     | alt1 :: alts' =>
@@ -1396,23 +1404,26 @@ def elabClauses (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) (st r : Ty) (
         let elabAlt (o : (alt : List Typed.Pat) × AltOut T cx.σ g st sts alt) (ho : o ∈ outs)
             (rest : (sh : List Shape) × (ne : Bool) × {cs : ClausesAt At G (ctx sc) st r sh ne // cs.All (Ty.OkD T g)}) :
             E ((sh : List Shape) × (ne : Bool) × {cs : ClausesAt At G (ctx sc) st r sh ne // cs.All (Ty.OkD T g)}) := do
-          have hf : ∃ scS' rS, ScopeFits T cx.σ (o.2.Δ ++ sc) scS' ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS' body rS ∧
+          have hf : ∃ scS' rS, ScopeFits T cx.σ (o.2.Δ ++ sc) scS' ∧ Fits T cx.σ r rS ∧
+              Typed.HasTy T (Resolved.Typed T cx.σ) scS' body rS ∧
               ∀ g', guard = some g' → Typed.HasTy T (Resolved.Typed T cx.σ) scS' g' (.con "Bool" []) := by
-            obtain ⟨scS', rS, hsf, hb, hg⟩ := hfit
-            exact ⟨scS', rS, ScopeFits.same (List.all_eq_true.1 hsame o ho) hsf, hb, hg⟩
+            obtain ⟨scS', rS, hsf, hr, hb, hg⟩ := hfit
+            exact ⟨scS', rS, ScopeFits.same (List.all_eq_true.1 hsame o ho) hsf, hr, hb, hg⟩
           have hsc' := o.2.ok.append hsc
-          let ⟨bt, be, hbe, _⟩ ← elabExpr (o.2.Δ ++ sc) hsc' body
-            (by obtain ⟨scS', rS, hsf, hb, -⟩ := hf; exact ⟨scS', rS, hsf, hb⟩)
-          let ⟨be, hbe⟩ ← coerce cx body.pos r bt hr be hbe
+          let ⟨bt, be, hbe, hbp⟩ ← elabExpr (o.2.Δ ++ sc) hsc' body
+            (by obtain ⟨scS', rS, hsf, -, hb, -⟩ := hf; exact ⟨scS', rS, hsf, hb⟩)
+          have hbt : bt = r := by obtain ⟨scS', rS, hsf, hr, hb, -⟩ := hf; exact (hbp scS' rS hsf hb).eq hr
+          have hbe := (ExprAt.all_castTy hbt be).2 hbe
+          let be := be.castTy hbt
           have hbe' := (ExprAt.all_cast (ctx_append o.2.Δ sc) be).2 hbe
           let be := ctx_append o.2.Δ sc ▸ be
           match hg : guard with
           | none => pure ⟨_, _, .cons o.2.pat be rest.2.2.1, hbe', rest.2.2.2⟩
           | some g =>
             let ⟨gt, ge, hge, hgp⟩ ← elabExpr (o.2.Δ ++ sc) hsc' g
-              (by obtain ⟨scS', rS, hsf, -, hg'⟩ := hf; exact ⟨scS', _, hsf, hg' g hg⟩)
+              (by obtain ⟨scS', rS, hsf, -, -, hg'⟩ := hf; exact ⟨scS', _, hsf, hg' g hg⟩)
             have hgt : gt = .bool := by
-              obtain ⟨scS', rS, hsf, -, hg'⟩ := hf
+              obtain ⟨scS', rS, hsf, -, -, hg'⟩ := hf
               exact Fits.bool (hgp scS' _ hsf (hg' g hg))
             have hge' := (ExprAt.all_cast (ctx_append o.2.Δ sc) (ge.castTy hgt)).2 ((ExprAt.all_castTy hgt ge).2 hge)
             let ge := ctx_append o.2.Δ sc ▸ ge.castTy hgt

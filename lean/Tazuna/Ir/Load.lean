@@ -26,10 +26,12 @@ inductive Body (k : Nat) where
   | fn (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) (body : Typed.Expr (Elab.Ref k) SurfaceTy)
   | const (ty : SurfaceTy) (value : Typed.Expr (Elab.Ref k) SurfaceTy)
 
-/-- The body's typing as inference settled it, each global it names at the signature `sigAt` gives. -/
+/-- The body's typing as inference settled it, each global it names at the signature `sigAt` gives: a function's at
+its written return type where that has no hole, a constant's at its type. -/
 def Body.Typed {k : Nat} (T : List TypeDecl) (sigAt : Fin k → Option Sig) : Body k → Prop
-  | .fn params _ b => ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO T sigAt) sc b t
-  | .const _ v => ∃ sc t, Infer.Written sc [] ∧ Typed.HasTy T (Typed.refO T sigAt) sc v t
+  | .fn params ret b => ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO T sigAt) sc b t ∧
+    (ret.holeFree = true → t = ret)
+  | .const s v => ∃ sc, Infer.Written sc [] ∧ Typed.HasTy T (Typed.refO T sigAt) sc v s
 
 /-- The signature's type is the one the body is written at. -/
 def Body.SigTy {k : Nat} : Body k → SurfaceTy → Prop
@@ -595,7 +597,8 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
       ((Typed.HasTy.mapRefs _ _ sc b t).1 h))
   let ⟨st', pre, fr, t, body, hbody, hty⟩ ← (match hgb : g.body with
     | .fn params ret b0 => do
-      have hty0 : ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO T g.sigAt) sc b0 t := by
+      have hty0 : ∃ sc t, Infer.Written sc (params.map (·.2)) ∧ Typed.HasTy T (Typed.refO T g.sigAt) sc b0 t ∧
+          (ret.holeFree = true → t = ret) := by
         rw [hgb] at htyped; exact htyped
       let ⟨st, pre, fr, b, hb, hok⟩ ← resolveE dem st b0
       let e ← inGlobal c name do
@@ -605,9 +608,10 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
         let pl : Scope := (params.map (·.2.1)).zip tys
         have hl' : tys.length = (params.map (·.2.1)).length := by simpa using hl
         have hpl : ScopeWithin T gr pl := fun u hu => by rw [ctx_zip hl'] at hu; exact htys u hu
-        have hinf : Inf cx pl (b.mapRefs Prod.snd) := by
-          obtain ⟨sc, t, hw, h⟩ := hty0
-          rw [← hb] at h
+        have hfit : ∃ sc, ScopeFits T cx.σ pl sc ∧
+            Typed.HasTy T (Resolved.Typed T cx.σ) sc (b.mapRefs Prod.snd) ret := by
+          obtain ⟨sc, t, hw, h, hret⟩ := hty0
+          rw [← hb, hret (toTy_holeFree ret hrtt)] at h
           have hmap' : ((params.map (·.2)).map (·.2)).mapM (toTy T cx.σ) = .ok tys := by
             rw [List.map_map]; exact hmap
           have hf := scFits_written hmap' hw
@@ -615,9 +619,12 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
             have := hf.fits (ScopeFits.nil (T := T) (σ := cx.σ))
             rw [List.append_nil, List.append_nil, List.map_map] at this
             exact this
-          exact ⟨sc, t, hf2, transport b sc t hok h⟩
-        let ⟨bt, be, hbe, _⟩ ← elabExpr cx pl hpl (b.mapRefs Prod.snd) hinf
-        let ⟨be, hbe⟩ ← coerce cx (b.mapRefs Prod.snd).pos rt bt hrt be hbe
+          exact ⟨sc, hf2, transport b sc ret hok h⟩
+        let ⟨bt, be, hbe, hbp⟩ ← elabExpr cx pl hpl (b.mapRefs Prod.snd)
+          (by obtain ⟨sc, hf, h⟩ := hfit; exact ⟨sc, ret, hf, h⟩)
+        have hbt : bt = rt := by obtain ⟨sc, hf, h⟩ := hfit; exact (hbp sc ret hf h).eq hrtt
+        have hbe := (ExprAt.all_castTy hbt be).2 hbe
+        let be := be.castTy hbt
         have hc : ctx pl = tys ++ [] := by rw [ctx_zip hl', List.append_nil]
         pure (⟨.fn tys rt, .lam (hc ▸ be), ⟨Ty.okD_fn.2 ⟨htys, hrt⟩, (ExprAt.all_cast hc be).2 hbe⟩, by
           rw [hgb] at hsigTy
@@ -625,19 +632,21 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
           Out T gr st.G [] fun t => toTy T σ g.sig.ty = .ok t)
       pure ⟨st, pre, fr, e⟩
     | .const s v0 => do
-      have hty0 : ∃ sc t, Infer.Written sc [] ∧ Typed.HasTy T (Typed.refO T g.sigAt) sc v0 t := by
+      have hty0 : ∃ sc, Infer.Written sc [] ∧ Typed.HasTy T (Typed.refO T g.sigAt) sc v0 s := by
         rw [hgb] at htyped; exact htyped
       let ⟨st, pre, fr, v, hv, hok⟩ ← resolveE dem st v0
       let e ← inGlobal c name do
         let cx := cxAt st
         let ⟨want, hw, hwt⟩ ← toTyAt cx g.pos s
-        have hinf : Inf cx [] (v.mapRefs Prod.snd) := by
-          obtain ⟨sc, t, hw, h⟩ := hty0
+        have hfit : Typed.HasTy T (Resolved.Typed T cx.σ) [] (v.mapRefs Prod.snd) s := by
+          obtain ⟨sc, hw, h⟩ := hty0
           rw [← hv] at h
           match sc, hw with
-          | [], _ => exact ⟨[], t, ScopeFits.nil, transport v [] t hok h⟩
-        let ⟨vt, ve, hve, _⟩ ← elabExpr cx [] (fun _ h => by cases h) (v.mapRefs Prod.snd) hinf
-        let ⟨ve, hve⟩ ← coerce cx (v.mapRefs Prod.snd).pos want vt hw ve hve
+          | [], _ => exact transport v [] s hok h
+        let ⟨vt, ve, hve, hvp⟩ ← elabExpr cx [] (fun _ h => by cases h) (v.mapRefs Prod.snd) ⟨[], s, ScopeFits.nil, hfit⟩
+        have hvt : vt = want := (hvp [] s ScopeFits.nil hfit).eq hwt
+        have hve := (ExprAt.all_castTy hvt ve).2 hve
+        let ve := ve.castTy hvt
         pure (⟨want, ve, hve, by rw [hgb] at hsigTy; rw [show g.sig.ty = s from hsigTy]; exact hwt⟩ :
           Out T gr st.G [] fun t => toTy T σ g.sig.ty = .ok t)
       pure ⟨st, pre, fr, e⟩ : Except LoadError (Grown i st fun G => Out T gr G [] fun t => toTy T σ g.sig.ty = .ok t))
@@ -846,13 +855,13 @@ theorem nodup_none : {xs : List String} → Elab.nodup xs = none → xs.Nodup
 section Build
 variable (T : List TypeDecl) (hT : TableOk T) (σ : List (String × Ty)) (m : Nat)
   (hσ : ∀ q ∈ σ, q.2.Written T.length m ∧ q.2.effectsOk = true ∧ q.2.adtsOk (labelIn T) = true ∧ q.2.declOk T = true ∧
-    q.2.surfOk = true)
+    q.2.surfOk = true ∧ q.2.keptFree = true)
   (err : String → LoadError)
 
 /-- What the table guarantees a field type a declaration of `m` parameters writes. -/
 abbrev FieldOk (f : Field Ty) : Prop :=
   f.ty.Written T.length m ∧ f.ty.effectsOk = true ∧ f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true ∧
-    f.ty.surfOk = true
+    f.ty.surfOk = true ∧ f.ty.keptFree = true
 
 /-- The fields a variant writes, each with its label and its type read with `σ`. -/
 def buildFields : (fs : List (Option String × Surface.SurfaceTy)) →
@@ -864,7 +873,8 @@ def buildFields : (fs : List (Option String × Surface.SurfaceTy)) →
           toTy_closed hT.effectsOk_closed (fun q hq => (hσ q hq).2.1) s h,
           toTy_closed hT.adts_closed (fun q hq => (hσ q hq).2.2.1) s h,
           toTy_closed (decl_closed T) (fun q hq => (hσ q hq).2.2.2.1) s h,
-          toTy_closed (surfOk_closed T) (fun q hq => (hσ q hq).2.2.2.2) s h⟩ : {ty : Ty // FieldOk T m ⟨l, ty⟩})
+          toTy_closed (surfOk_closed T) (fun q hq => (hσ q hq).2.2.2.2.1) s h,
+          toTy_closed (keptFree_closed T) (fun q hq => (hσ q hq).2.2.2.2.2) s h⟩ : {ty : Ty // FieldOk T m ⟨l, ty⟩})
       | .error e => throw (err e)
     let ⟨ys, hl, hys⟩ ← buildFields fs
     pure ⟨⟨l, ty⟩ :: ys, by simp [hl], fun f hf => by
@@ -966,10 +976,10 @@ def appendTypes (err : Surface.TypeDef → String → LoadError) :
       | none => pure (PLift.up (nodup_none h))
     let σ := t.params.zipIdx.map fun (p, k) => (p, Ty.param k)
     have hσ : ∀ q : String × Ty, q ∈ σ → q.2.Written T.length t.params.length ∧ q.2.effectsOk = true ∧
-        q.2.adtsOk (labelIn T) = true ∧ q.2.declOk T = true ∧ q.2.surfOk = true :=
+        q.2.adtsOk (labelIn T) = true ∧ q.2.declOk T = true ∧ q.2.surfOk = true ∧ q.2.keptFree = true :=
       fun q hq => by
         obtain ⟨⟨p, k⟩, hk, rfl⟩ := List.mem_map.1 hq
-        exact ⟨⟨rfl, by simpa [Ty.paramsBelow] using (List.mem_zipIdx hk).2.1⟩, rfl, rfl, rfl, rfl⟩
+        exact ⟨⟨rfl, by simpa [Ty.paramsBelow] using (List.mem_zipIdx hk).2.1⟩, rfl, rfl, rfl, rfl, rfl⟩
     let ⟨vs, hshape, hvs⟩ ← buildVariants T hT σ t.params.length hσ (err t) t.variants
     let d : TypeDecl := { name := t.name, params := t.params, variants := vs }
     have hnames : vs.map (·.name) = t.variants.map (·.1) := by
@@ -990,10 +1000,10 @@ def appendTypes (err : Surface.TypeDef → String → LoadError) :
       refine ⟨fun d' hd' => ?_, fun d' hd' => ?_, ?_, ?_, fun d' hd' => ?_⟩
       · intro v hv f hf
         rcases hmem d' hd' with hd' | rfl
-        · obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hT.fields d' hd' v hv f hf
-          exact ⟨Ty.within_mono hlen _ h1, h2, h3, Ty.adtsOk_mono hlab _ h4, Ty.declOk_mono hpre _ h5, h6⟩
-        · obtain ⟨⟨h1, h2⟩, h3, h4, h5, h6⟩ := (hvs v hv).1 f hf
-          exact ⟨Ty.within_mono hlen _ h1, h2, h3, Ty.adtsOk_mono hlab _ h4, Ty.declOk_mono hpre _ h5, h6⟩
+        · obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hT.fields d' hd' v hv f hf
+          exact ⟨Ty.within_mono hlen _ h1, h2, h3, Ty.adtsOk_mono hlab _ h4, Ty.declOk_mono hpre _ h5, h6, h7⟩
+        · obtain ⟨⟨h1, h2⟩, h3, h4, h5, h6, h7⟩ := (hvs v hv).1 f hf
+          exact ⟨Ty.within_mono hlen _ h1, h2, h3, Ty.adtsOk_mono hlab _ h4, Ty.declOk_mono hpre _ h5, h6, h7⟩
       · rcases hmem d' hd' with hd' | rfl
         · exact hT.distinct d' hd'
         · refine ⟨by simpa [d, hnames] using hn, ?_, fun v hv => (hvs v hv).2⟩
@@ -1167,15 +1177,15 @@ def inferStep (fileOf : String → Option String) (T : List TypeDecl) (hT : Tabl
     | .fn params ret body =>
       let sig := fnSig params ret
       acc.push g (some sig) <| match Infer.function (cx sig.tvars) (params.map (·.2)) ret body with
-        | .ok b => .ok ⟨⟨g.name, g.pos, sig, .fn params ret b.body, rfl, sigOf acc.prior,
-            ⟨b.scope, b.ty, b.written, b.typed⟩⟩, rfl, rfl, rfl⟩
+        | .ok ⟨b, hb⟩ => .ok ⟨⟨g.name, g.pos, sig, .fn params ret b.body, rfl, sigOf acc.prior,
+            ⟨b.scope, b.ty, b.written, b.typed, hb⟩⟩, rfl, rfl, rfl⟩
         | .error f => .error (fail f)
     | .const annotation value =>
       match Infer.constant (cx []) g.pos annotation value with
-      | .ok (v, ty) =>
-        let sig : Sig := ⟨[], none, ty, fun _ h => nomatch h⟩
-        acc.push g (some sig) (.ok ⟨⟨g.name, g.pos, sig, .const ty v.body, rfl, sigOf acc.prior,
-          ⟨v.scope, v.ty, v.written, v.typed⟩⟩,
+      | .ok v =>
+        let sig : Sig := ⟨[], none, v.ty, fun _ h => nomatch h⟩
+        acc.push g (some sig) (.ok ⟨⟨g.name, g.pos, sig, .const v.ty v.body, rfl, sigOf acc.prior,
+          ⟨v.scope, v.written, v.typed⟩⟩,
           rfl, rfl, rfl⟩)
       | .error f => acc.push g none (.error (fail f))
 

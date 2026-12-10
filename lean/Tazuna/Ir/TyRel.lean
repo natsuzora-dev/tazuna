@@ -2,8 +2,12 @@ import Tazuna.Ir.TypedTy
 import Tazuna.Ir.TyErase
 
 /-! How a type the elaborator builds stands to the settled type inference gave the same node: `Fits T σ t s` says `s`,
-read with the type variables `σ`, is `t` as inference sees it (`Ty.erase`). The elaborator carries it for every node,
-so a node's parts have the shapes their inferred types say, and nothing about them needs checking. -/
+read with the type variables `σ`, is `t`. The elaborator carries it for every node, so a node's parts have the shapes
+their inferred types say, and two nodes inference typed alike have one type: nothing about them needs checking.
+
+Only a call's head may differ: a built-in that keeps a function it is given has a kept function (`Closure`,
+`EffectClosure`) as a parameter where inference sees the function it keeps (`HeadFits`, by `Ty.erase`). `toTy` builds
+no kept function, so equal erasures of types holding none are equal types (`Ty.eq_of_erase`). -/
 
 namespace Tazuna.Ir
 
@@ -64,6 +68,9 @@ end Elab
 
 /-- Inference can write each built-in's type: its kept functions are parameters. -/
 theorem Prim.ty_surfOk (p : Prim) : p.ty.surfOk = true := by cases p <;> decide
+
+/-- A built-in keeps a function only as a parameter: its type is a call's head type. -/
+theorem Prim.ty_headFree (p : Prim) : p.ty.headFree = true := by cases p <;> decide
 
 /-- No opaque type is named as a declaration of a table may be. -/
 theorem opaque_owned : opaqueTypes.all (fun o => Elab.ownedByTazuna o.qualified) = true := by decide
@@ -184,11 +191,77 @@ theorem keptFree_closed (T : List TypeDecl) : ToTyClosed T (·.keptFree = true) 
   fn _ _ hp hr := by simp only [Ty.keptFree, Bool.and_eq_true, Ty.keptFrees_iff]; exact ⟨hp, hr⟩
   tuple _ h := by simpa [Ty.keptFree] using h
 
+namespace Ty
+variable {T : List TypeDecl}
+
+theorem erases_keptFree_params {ps : List Ty} (h : ∀ p ∈ ps, keptFree p = true) : eraseParams ps = erases ps := by
+  rw [eraseParams_eq, erases_eq]
+  exact List.map_congr_left fun p hp => eraseParam_of_keptFree (h p hp)
+
+mutual
+/-- Types that hold no kept function and are their declarations' where they name one are equal where inference sees
+them alike. -/
+theorem eq_of_erase : {t u : Ty} → declOk T t = true → declOk T u = true → keptFree t = true → keptFree u = true →
+    erase t = erase u → t = u
+  | .int, u, _, _, _, _, h | .str, u, _, _, _, _, h | .bool, u, _, _, _, _, h | .span, u, _, _, _, _, h
+  | .id, u, _, _, _, _, h | .param _, u, _, _, _, _, h | .point _, u, _, _, _, _, h => by
+    cases u <;> simp_all [erase]
+  | .list a, u, ht, hu, kt, ku, h => by
+    cases u <;> simp only [erase, reduceCtorEq] at h
+    rename_i b
+    simp only [list.injEq, declOk, keptFree] at h ht hu kt ku
+    rw [eq_of_erase ht hu kt ku h]
+  | .bag a, u, ht, hu, kt, ku, h => by
+    cases u <;> simp only [erase, reduceCtorEq] at h
+    simp only [bag.injEq, declOk, keptFree] at h ht hu kt ku
+    rw [eq_of_erase ht hu kt ku h]
+  | .table a c, u, ht, hu, kt, ku, h => by
+    cases u <;> simp only [erase, reduceCtorEq] at h
+    simp only [table.injEq, declOk, keptFree, Bool.and_eq_true] at h ht hu kt ku
+    rw [eq_of_erase ht.1 hu.1 kt.1 ku.1 h.1, eq_of_erase ht.2 hu.2 kt.2 ku.2 h.2]
+  | .tuple as, u, ht, hu, kt, ku, h => by
+    cases u <;> simp only [erase, reduceCtorEq] at h
+    simp only [tuple.injEq, declOk, keptFree] at h ht hu kt ku
+    rw [erases_eq_of ht hu kt ku h]
+  | .dsl k as, u, ht, hu, kt, ku, h => by
+    cases u <;> simp only [erase, reduceCtorEq] at h
+    simp only [dsl.injEq, declOk, keptFree, Bool.and_eq_true] at h ht hu kt ku
+    rw [h.1, erases_eq_of ht hu kt.2 ku.2 h.2]
+  | .fn ps r, u, ht, hu, kt, ku, h => by
+    cases u <;> simp only [erase, reduceCtorEq] at h
+    simp only [fn.injEq, declOk, keptFree, Bool.and_eq_true] at h ht hu kt ku
+    rw [erases_keptFree_params (keptFrees_iff.1 kt.1), erases_keptFree_params (keptFrees_iff.1 ku.1)] at h
+    rw [erases_eq_of ht.1 hu.1 kt.1 ku.1 h.1, eq_of_erase ht.2 hu.2 kt.2 ku.2 h.2]
+  | .adt i as vs, u, ht, hu, kt, ku, h => by
+    cases u <;> simp only [erase, reduceCtorEq] at h
+    rename_i j bs ws
+    simp only [adt.injEq, keptFree] at h kt ku
+    obtain ⟨rfl, h, -⟩ := h
+    obtain ⟨⟨d, hd, -, rfl⟩, ha⟩ := declOk_adt.1 ht
+    obtain ⟨⟨d', hd', -, rfl⟩, hb⟩ := declOk_adt.1 hu
+    rw [hd] at hd'; cases hd'
+    rw [erases_eq_of (declOks_iff.2 ha) (declOks_iff.2 hb) kt ku h]
+theorem erases_eq_of : {ts us : List Ty} → declOks T ts = true → declOks T us = true → keptFrees ts = true →
+    keptFrees us = true → erases ts = erases us → ts = us
+  | [], [], _, _, _, _, _ => rfl
+  | t :: ts, u :: us, ht, hu, kt, ku, h => by
+    simp only [erases, List.cons.injEq, declOks, keptFrees, Bool.and_eq_true] at h ht hu kt ku
+    rw [eq_of_erase ht.1 hu.1 kt.1 ku.1 h.1, erases_eq_of ht.2 hu.2 kt.2 ku.2 h.2]
+  | [], _ :: _, _, _, _, _, h | _ :: _, [], _, _, _, _, h => by simp [erases] at h
+end
+
+end Ty
+
+/-- `toTy` builds types that are their declarations' and hold no kept function, where the type variables' are such. -/
+theorem toTy_clean {T : List TypeDecl} {σ : List (String × Ty)} (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true)
+    {s : SurfaceTy} {u : Ty} (h : Elab.toTy T σ s = .ok u) : u.declOk T = true ∧ u.keptFree = true :=
+  ⟨toTy_closed (decl_closed T) (fun p hp => (hσ p hp).1) s h, toTy_closed (keptFree_closed T) (fun p hp => (hσ p hp).2) s h⟩
+
 namespace Elab
 
-/-- The settled type `s`, read with the type variables `σ`, is `t` as inference sees it. -/
+/-- The settled type `s`, read with the type variables `σ`, is `t`. -/
 def Fits (T : List TypeDecl) (σ : List (String × Ty)) (t : Ty) (s : SurfaceTy) : Prop :=
-  ∃ u, toTy T σ s = .ok u ∧ u.erase = t.erase
+  toTy T σ s = .ok t
 
 /-- Each type fits the settled type at its place. -/
 def Fitss (T : List TypeDecl) (σ : List (String × Ty)) : List Ty → List SurfaceTy → Prop
@@ -196,24 +269,27 @@ def Fitss (T : List TypeDecl) (σ : List (String × Ty)) : List Ty → List Surf
   | t :: ts, s :: ss => Fits T σ t s ∧ Fitss T σ ts ss
   | [], _ :: _ | _ :: _, [] => False
 
+/-- The settled type `s`, read with the type variables `σ`, is `t` as inference sees it (`Ty.erase`), and `t` holds
+kept functions only as parameters, as a call's head may: a built-in that keeps a function it is given. -/
+def HeadFits (T : List TypeDecl) (σ : List (String × Ty)) (t : Ty) (s : SurfaceTy) : Prop :=
+  ∃ u, toTy T σ s = .ok u ∧ u.erase = t.erase ∧ t.headFree = true
+
 variable {T : List TypeDecl} {σ : List (String × Ty)}
 
-theorem Fits.of_toTy {s : SurfaceTy} {u : Ty} (h : toTy T σ s = .ok u) : Fits T σ u s := ⟨u, h, rfl⟩
+theorem Fits.of_toTy {s : SurfaceTy} {u : Ty} (h : toTy T σ s = .ok u) : Fits T σ u s := h
 
-theorem fitss_of : {ss : List SurfaceTy} → {us ts : List Ty} → ss.mapM (toTy T σ) = .ok us →
-    Ty.erases us = Ty.erases ts → Fitss T σ ts ss
-  | [], us, ts, h, he => by
-    simp [pure, Except.pure] at h; subst h
-    cases ts with
-    | nil => trivial
-    | cons => simp [Ty.erases] at he
-  | s :: ss, us, ts, h, he => by
+theorem Fits.eq {t u : Ty} {s : SurfaceTy} (ht : Fits T σ t s) (hu : Fits T σ u s) : t = u := by
+  unfold Fits at ht hu; rw [ht] at hu; cases hu; rfl
+
+theorem fitss_of : {ss : List SurfaceTy} → {ts : List Ty} → ss.mapM (toTy T σ) = .ok ts → Fitss T σ ts ss
+  | [], ts, h => by simp [pure, Except.pure] at h; subst h; trivial
+  | s :: ss, ts, h => by
     obtain ⟨u, us', hu, hus, rfl⟩ := List.mapM_except_cons.1 h
-    cases ts with
-    | nil => simp [Ty.erases] at he
-    | cons t ts =>
-      simp only [Ty.erases, List.cons.injEq] at he
-      exact ⟨⟨u, hu, he.1⟩, fitss_of hus he.2⟩
+    exact ⟨hu, fitss_of hus⟩
+
+theorem Fitss.mapM : {ts : List Ty} → {ss : List SurfaceTy} → Fitss T σ ts ss → ss.mapM (toTy T σ) = .ok ts
+  | [], [], _ => rfl
+  | _ :: _, _ :: _, ⟨h, hs⟩ => List.mapM_except_cons.2 ⟨_, _, h, Fitss.mapM hs, rfl⟩
 
 theorem Fitss.length : {ts : List Ty} → {ss : List SurfaceTy} → Fitss T σ ts ss → ts.length = ss.length
   | [], [], _ => rfl
@@ -226,52 +302,65 @@ theorem Fitss.get : {ts : List Ty} → {ss : List SurfaceTy} → Fitss T σ ts s
     obtain ⟨hk', e⟩ := Fitss.get h.2 k (by simpa using hk)
     exact ⟨by simpa using hk', by simpa using e⟩
 
+theorem Fitss.eq : {ts us : List Ty} → {ss : List SurfaceTy} → Fitss T σ ts ss → Fitss T σ us ss → ts = us
+  | [], [], [], _, _ => rfl
+  | _ :: _, _ :: _, _ :: _, ⟨h, hs⟩, ⟨h', hs'⟩ => by rw [Fits.eq h h', Fitss.eq hs hs']
+  | [], _ :: _, [], _, h | _ :: _, [], [], h, _ | [], _, _ :: _, h, _ | _ :: _, _, [], h, _ => h.elim
+
 theorem Fits.int {t : Ty} (h : Fits T σ t (.con "Int" [])) : t = .int := by
-  obtain ⟨u, hu, he⟩ := h
-  rw [toTy.eq_1] at hu; cases hu
-  exact Ty.erase_eq_int he.symm
+  unfold Fits at h; rw [toTy.eq_1] at h; cases h; rfl
 
 theorem Fits.str {t : Ty} (h : Fits T σ t (.con "String" [])) : t = .str := by
-  obtain ⟨u, hu, he⟩ := h
-  rw [toTy.eq_2] at hu; cases hu
-  exact Ty.erase_eq_str he.symm
+  unfold Fits at h; rw [toTy.eq_2] at h; cases h; rfl
 
 theorem Fits.bool {t : Ty} (h : Fits T σ t (.con "Bool" [])) : t = .bool := by
-  obtain ⟨u, hu, he⟩ := h
-  rw [toTy.eq_3] at hu; cases hu
-  exact Ty.erase_eq_bool he.symm
+  unfold Fits at h; rw [toTy.eq_3] at h; cases h; rfl
 
-theorem Fits.fn {t : Ty} {ss : List SurfaceTy} {s : SurfaceTy} (h : Fits T σ t (.fn ss s)) :
+theorem Fits.tuple {t : Ty} {ss : List SurfaceTy} (h : Fits T σ t (.tuple ss)) : ∃ ts, t = .tuple ts ∧ Fitss T σ ts ss := by
+  unfold Fits at h
+  rw [toTy_tuple] at h
+  cases hus : ss.mapM (toTy T σ) with
+  | error => rw [hus] at h; cases h
+  | ok us => rw [hus] at h; cases h; exact ⟨us, rfl, fitss_of hus⟩
+
+/-- A type that fits a declared type at some arguments is that type at the types its arguments read as. -/
+theorem Fits.decl (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d) {t : Ty} {ss : List SurfaceTy}
+    (h : Fits T σ t (.con d.name ss)) : ∃ us, t = .adt i us (d.alts us) ∧ ss.mapM (toTy T σ) = .ok us := by
+  obtain ⟨us, hus, -, rfl⟩ := (hT.toTy_decl hd ss).1 h
+  exact ⟨us, rfl, hus⟩
+
+section Head
+variable (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true)
+include hσ
+
+/-- A head that holds no kept function fits as any type does. -/
+theorem HeadFits.fits {t : Ty} {s : SurfaceTy} (h : HeadFits T σ t s) (hd : t.declOk T = true)
+    (hk : t.keptFree = true) : Fits T σ t s := by
+  obtain ⟨u, hu, he, -⟩ := h
+  have hc := toTy_clean hσ hu
+  rw [Ty.eq_of_erase hd hc.1 hk hc.2 he.symm]
+  exact hu
+
+theorem Fits.head {t : Ty} {s : SurfaceTy} (h : Fits T σ t s) : HeadFits T σ t s :=
+  ⟨t, h, rfl, Ty.headFree_of_keptFree (toTy_clean hσ h).2⟩
+
+/-- A function's head fits a function type: it is a function, its result fitting inference's. -/
+theorem HeadFits.fn {t : Ty} {ss : List SurfaceTy} {s : SurfaceTy} (h : HeadFits T σ t (.fn ss s)) (hd : t.declOk T = true) :
     ∃ ps r, t = .fn ps r ∧ ps.length = ss.length ∧ Fits T σ r s := by
-  obtain ⟨u, hu, he⟩ := h
+  obtain ⟨u, hu, he, hf⟩ := h
   rw [toTy_fn] at hu
   obtain ⟨us, hus, hu⟩ := Except.bind_ok.1 hu
   obtain ⟨ur, hur, hu⟩ := Except.bind_ok.1 hu
   cases hu
   obtain ⟨ps, r, rfl, hps, hr⟩ := Ty.erase_eq_fn he.symm
-  refine ⟨ps, r, rfl, ?_, ⟨ur, hur, hr.symm⟩⟩
+  simp only [Ty.headFree, Bool.and_eq_true, Ty.declOk] at hf hd
+  have hc := toTy_clean hσ hur
+  refine ⟨ps, r, rfl, ?_, by rw [Ty.eq_of_erase hd.2 hc.1 hf.2 hc.2 hr]; exact hur⟩
   have := congrArg List.length hps
   simp only [Ty.eraseParams_eq, List.length_map] at this
   rw [this, List.mapM_except_length ss hus]
 
-theorem Fits.tuple {t : Ty} {ss : List SurfaceTy} (h : Fits T σ t (.tuple ss)) : ∃ ts, t = .tuple ts ∧ Fitss T σ ts ss := by
-  obtain ⟨u, hu, he⟩ := h
-  rw [toTy_tuple] at hu
-  cases hus : ss.mapM (toTy T σ) with
-  | error => rw [hus] at hu; cases hu
-  | ok us =>
-    rw [hus] at hu; cases hu
-    obtain ⟨ts, rfl, hts⟩ := Ty.erase_eq_tuple he.symm
-    exact ⟨ts, rfl, fitss_of hus hts.symm⟩
-
-/-- A type that fits a declared type at some arguments is that type, its arguments fitting them. -/
-theorem Fits.decl (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d) {t : Ty} {ss : List SurfaceTy}
-    (h : Fits T σ t (.con d.name ss)) :
-    ∃ as vs us, t = .adt i as vs ∧ ss.mapM (toTy T σ) = .ok us ∧ Ty.erases us = Ty.erases as := by
-  obtain ⟨u, hu, he⟩ := h
-  obtain ⟨us, hus, -, rfl⟩ := (hT.toTy_decl hd ss).1 hu
-  obtain ⟨as, vs, rfl, has⟩ := Ty.erase_eq_adt (by rw [← he]; rfl)
-  exact ⟨as, vs, us, rfl, hus, has.symm⟩
+end Head
 
 end Elab
 
@@ -453,6 +542,31 @@ theorem surfFits_lt (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {
       simp only [hs.1.1, Bool.false_or, Bool.not_eq_true'] at hbk
       refine ⟨.dsl k us, toTy_opaque hbk hus (opaqueTy_dsl hs.1.1 ?_), by simp [Ty.erase, Ty.inst, he]⟩
       rw [List.mapM_except_length ss hus, surfOfs?_length hss, hs.1.2]
+
+/-- `toTy` of what inference writes of a type the table keeps, its parameters at `targs`, is that type at the types
+`targs` read as. -/
+theorem surfFits_eq (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {args : List Ty}
+    (hargs : targs.mapM (toTy T σ) = .ok args) {t : Ty} (hw : t.within T.length = true) (hd : t.declOk T = true)
+    (hs : t.surfOk = true) (hk : t.keptFree = true) {s : SurfaceTy} (h : Typed.surfOf? T targs t = some s) :
+    toTy T σ s = .ok (Ty.inst args t) := by
+  obtain ⟨u, hu, he⟩ := surfFits_lt hT (fun p hp => (hσ p hp).2) hargs rfl _ t (Nat.lt_succ_self _) hw hd hs s h
+  have hc := toTy_clean hσ hu
+  have ha : ∀ a ∈ args, a.declOk T = true ∧ a.keptFree = true := fun a ha => by
+    obtain ⟨x, -, hx⟩ := mapM_except_mem targs hargs a ha
+    exact toTy_clean hσ hx
+  rw [Ty.eq_of_erase (Ty.declOk_inst hT.paramsOk (fun a h => (ha a h).1) t hd) hc.1
+    (Ty.keptFree_inst (fun a h => (ha a h).2) t hk) hc.2 he.symm]
+  exact hu
+
+theorem surfFitss_eq (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {args : List Ty}
+    (hargs : targs.mapM (toTy T σ) = .ok args) : {ts : List Ty} → (∀ t ∈ ts, t.within T.length = true ∧
+      t.declOk T = true ∧ t.surfOk = true ∧ t.keptFree = true) → {ss : List SurfaceTy} →
+    Typed.surfOfs? T targs ts = some ss → Fitss T σ (Ty.insts args ts) ss
+  | [], _, ss, h => by simp [Typed.surfOfs?] at h; subst h; trivial
+  | t :: ts, ht, ss, h => by
+    obtain ⟨s, ss', hs, hss, rfl⟩ := surfOfs?_cons.1 h
+    obtain ⟨h1, h2, h3, h4⟩ := ht t List.mem_cons_self
+    exact ⟨surfFits_eq hT hσ hargs h1 h2 h3 h4 hs, surfFitss_eq hT hσ hargs (fun t' h' => ht t' (List.mem_cons_of_mem _ h')) hss⟩
 
 /-- `toTy` at a name with its arguments, outside the cases it writes itself. -/
 theorem toTy_con' {n : String} {args : List SurfaceTy} (h1 : n = "Int" → args = [] → False)

@@ -560,10 +560,9 @@ def inferExpr (cx : Cx k) (sc : Scope) (hint : Option ITy) (s : St) : Surface.Ex
         fun s' e => ⟨rfl, subs.ts.map (Sg s'.pairs), subs.typed s' (g.ext.trans (e2.trans e)), cs.typed s' e⟩⟩⟩
     | .list items => do
       let g := fresh s
-      let ⟨s1, e1, xs⟩ ← checkItems cx sc g.val g.st items
-      let es : List (TE k) := xs.map (·.1)
+      let ⟨s1, e1, ⟨es, hes⟩⟩ ← checkItems cx sc g.val g.st items
       pure ⟨s1, g.ext.trans e1, ⟨.mk pos (.list g.val es), con "List" [g.val],
-        fun s' e => ⟨by simp, allTy_args xs s' e⟩⟩⟩
+        fun s' e => ⟨by simp, hes s' e⟩⟩⟩
     | .tuple items => do
       let ⟨s1, e1, xs⟩ ← inferExprs cx sc s items
       pure ⟨s1, e1, ⟨.mk pos (.tuple xs.xs), .app .tuple xs.ts, fun s' e =>
@@ -802,13 +801,17 @@ def inferExprs (cx : Cx k) (sc : Scope) (s : St) : List Surface.Expr → IM s (E
 termination_by es => (sizeOf es, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def checkItems (cx : Cx k) (sc : Scope) (t : ITy) (s : St) : List Surface.Expr → IM s fun s' => List (Arg cx sc s')
-  | [] => pure ⟨s, Unify.Ext.refl _, []⟩
+/-- A list's items, each typed at the list's item type `t`. -/
+def checkItems (cx : Cx k) (sc : Scope) (t : ITy) (s : St) : List Surface.Expr →
+    IM s fun s' => {xs : List (TE k) //
+      Holds s'.sub fun σ => Typed.EachTy cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) xs) (Sg σ t)}
+  | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], fun _ _ => trivial⟩⟩
   | e :: es => do
     let ⟨s1, e1, r⟩ ← inferExpr cx sc (some t) s e
-    let ⟨s2, e2, _⟩ ← unifyAt e.pos t r.t s1
-    let ⟨s3, e3, rs⟩ ← checkItems cx sc t s2 es
-    pure ⟨s3, e1.trans (e2.trans e3), (r.lift (e2.trans e3)).arg :: rs⟩
+    let ⟨s2, e2, ⟨hu⟩⟩ ← unifyAt e.pos t r.t s1
+    let ⟨s3, e3, ⟨xs, hxs⟩⟩ ← checkItems cx sc t s2 es
+    pure ⟨s3, e1.trans (e2.trans e3), ⟨r.x :: xs, fun s' e =>
+      ⟨typing_at (r.typed s' (e2.trans (e3.trans e))) (hu s' (e3.trans e)).symm, hxs s' e⟩⟩⟩
 termination_by es => (sizeOf es, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
@@ -875,21 +878,24 @@ structure Settled (cx : Cx k) (params : List (String × SurfaceTy)) where
   ty : SurfaceTy
   typed : Typed.HasTy cx.T (refTy cx) scope body ty
 
-/-- A function's body, its parameters at their written types. -/
+/-- A function's body, its parameters at their written types, typed at its written return type where that has no
+hole. -/
 def function (cx : Cx k) (params : List (String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr) :
-    E (Settled cx params) := do
+    E {st : Settled cx params // ret.holeFree = true → st.ty = ret} := do
   let r0 := rigidScope params St.empty
   let ⟨s2, _, r⟩ ← inferExpr cx r0.val.1 none r0.st body
   let o := ofRigid ret s2
-  let ⟨s3, e3, _⟩ ← unifyAt body.pos o.val r.t o.st
+  let ⟨s3, e3, ⟨hu⟩⟩ ← unifyAt body.pos o.val r.t o.st
   let σ := s3.sub.pairs
-  pure ⟨r.x.map (Sg σ), scS σ r0.val.1, r0.val.2 σ, Sg σ r.t,
-    r.typed s3.sub (o.ext.trans e3)⟩
+  pure ⟨⟨r.x.map (Sg σ), scS σ r0.val.1, r0.val.2 σ, Sg σ r.t, r.typed s3.sub (o.ext.trans e3)⟩, fun h => by
+    show Sg σ r.t = ret
+    rw [← hu s3.sub (Unify.Ext.refl _)]
+    exact settled_ofRigid σ ret s2 h⟩
 
 /-- A constant's value, checked against its annotation, or typed by it when the constant has none: then its type must
 leave nothing open, as a constant's type has no type variable. -/
 def constant (cx : Cx k) (pos : At) (annotation : Option SurfaceTy) (value : Surface.Expr) :
-    E (Settled cx [] × SurfaceTy) := do
+    E (Settled cx []) := do
   let ⟨s1, e1, want⟩ ← (match annotation with
     | some a => let o := ofRigid a St.empty; pure ⟨o.st, o.ext, some o.val⟩
     | none => pure ⟨St.empty, Unify.Ext.refl _, none⟩ : IM St.empty fun _ => Option ITy)
@@ -897,10 +903,9 @@ def constant (cx : Cx k) (pos : At) (annotation : Option SurfaceTy) (value : Sur
   let ⟨s3, e3, _⟩ ← (match want with
     | some w => unifyAt value.pos w r.t s2 >>= fun ⟨s3, e3, _⟩ => pure ⟨s3, e3, ()⟩
     | none => pure ⟨s2, Unify.Ext.refl _, ()⟩ : IM s2 fun _ => Unit)
-  let t := r.t.apply s3.sub.pairs
-  unless (ITy.metas t).isEmpty do refuse .annotationNeeded pos "annotate the constant's type: its value leaves it open"
+  unless (ITy.metas (r.t.apply s3.sub.pairs)).isEmpty do
+    refuse .annotationNeeded pos "annotate the constant's type: its value leaves it open"
   let σ := s3.sub.pairs
-  pure (⟨r.x.map (Sg σ), [], trivial, Sg σ r.t, r.typed s3.sub e3⟩,
-    settled t)
+  pure ⟨r.x.map (Sg σ), [], trivial, Sg σ r.t, r.typed s3.sub e3⟩
 
 end Tazuna.Ir.Infer
