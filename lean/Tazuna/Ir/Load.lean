@@ -98,10 +98,17 @@ structure LoadState (T : List TypeDecl) (g : Bool) {G0 : List Ty} (base : Defs G
   names : GlobalTable String G
   /-- Every type each global's body names is one the elaborator keeps (`Ty.Ok`), ground where `g` holds. -/
   ok : defs.All (Ty.Ok T g)
+  /-- Each global elaborated so far is at its level, counted from the oldest. -/
+  doneAt : ∀ e ∈ done, G.reverse[e.2.1]? = some e.2.2
 
 def LoadState.glob {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs G0} (st : LoadState T g base) (n : Nat) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
-  match st.done.find? fun ((m, a), _) => m == n && (Ty.sames a args).isSome with
-  | some (_, k, t) => (Var.at? st.G (st.G.length - 1 - k) t).map fun v => ⟨t, v⟩
+  match h : st.done.find? fun ((m, a), _) => m == n && (Ty.sames a args).isSome with
+  | some e => some ⟨e.2.2, Var.atIdx st.G (st.G.length - 1 - e.2.1) (by
+      have he := st.doneAt e (List.mem_of_find?_eq_some h)
+      have hk := (List.getElem?_eq_some_iff.1 he).1
+      rw [List.length_reverse] at hk
+      rw [List.getElem?_reverse hk] at he
+      exact he)⟩
   | none => none
 
 structure LoadContext where
@@ -312,6 +319,12 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
   let next : LoadState T gr base :=
     { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
       done := ((i, args), st.G.length, t) :: st.done, content := (content, st.content),
+      doneAt := fun e he => by
+        rcases List.mem_cons.1 he with rfl | he
+        · simp
+        · have h := st.doneAt e he
+          rw [List.reverse_cons, List.getElem?_append_left (List.getElem?_eq_some_iff.1 h).1]
+          exact h,
       names := (owner, st.names), ok := ⟨st.ok, hbody⟩ }
   return ⟨next, .snoc pre t body, t, .here⟩
 termination_by i
@@ -462,7 +475,9 @@ table and only its own declaration's parameters, and each declaration's variants
 def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef) (aliases : List Surface.AliasDef) :
     Except LoadError {user : List TypeDecl // TableOk (prelude ++ user)} := do
   let names := prelude.map (·.name) ++ types.map (·.name) ++ aliases.map (·.name)
-  if let some n := nodup names then throw ⟨none, none, s!"type {n} is declared twice or is built in", .converterBug⟩
+  let ⟨hnames⟩ ← match h : nodup names with
+    | some n => throw ⟨none, none, s!"type {n} is declared twice or is built in", .converterBug⟩
+    | none => pure (PLift.up (nodup_none h))
   let err (t : Surface.TypeDef) (msg : String) : LoadError := ⟨fileOf t.name, some t.pos, s!"{t.name}: {msg}", .converterBug⟩
   let deps (t : Surface.TypeDef) : List String :=
     (t.variants.flatMap fun (_, fs) => fs.flatMap fun (_, s) => namedTypes s).filter fun n => types.any (·.name == n)
@@ -481,9 +496,23 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
   termination_by offPath (types.map (·.name)) path
   decreasing_by exact offPath_lt (named_of_find _hf) (by simpa using _hp)
   let order ← types.foldlM (fun o t => visit [] o t.name) []
+  let ⟨hlean⟩ ← match h : types.find? (fun t => builtinName t.name || ownedByTazuna t.name) with
+    | some t => throw (err t "this type belongs to Lean")
+    | none => pure (PLift.up (List.find?_eq_none.1 h))
+  let ⟨hqual⟩ ← match h : types.find? (!qualifiedName ·.name) with
+    | some t => throw (err t "the name is not a qualified Gleam name")
+    | none => pure (PLift.up (List.find?_eq_none.1 h))
+  have hnamed : ∀ t ∈ types, qualifiedName t.name = true ∧ ownedByTazuna t.name = false ∧ builtinName t.name = false :=
+    fun t ht => by
+      have h1 := hlean t ht
+      have h2 := hqual t ht
+      simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, Bool.not_eq_true'] at h1 h2
+      exact ⟨by simpa using h2, h1.2, h1.1⟩
+  have hnodup : (prelude.map (·.name) ++ types.map (·.name)).Nodup := (List.nodup_append.1 hnames).1
   let shells : List TypeDecl := types.map fun t => { name := t.name, params := t.params, variants := [] }
   have hshells : TableOk (prelude ++ shells) := by
-    refine ⟨fun d hd => ?_, fun d hd => ?_, rfl⟩
+    refine ⟨fun d hd => ?_, fun d hd => ?_, rfl, by simpa [shells, List.map_map, Function.comp_def] using hnodup,
+      fun d hd => ?_⟩
     · rcases List.mem_append.1 hd with hd | hd
       · intro v hv f hf
         obtain ⟨h1, h2, h3, h4⟩ := prelude_table.fields d hd v hv f hf
@@ -495,16 +524,20 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
       · exact prelude_table.distinct d hd
       · obtain ⟨t, -, rfl⟩ := List.mem_map.1 hd
         exact ⟨List.nodup_nil, List.nodup_nil, fun v hv => by cases hv⟩
+    · rcases List.mem_append.1 hd with hd | hd
+      · exact .inl hd
+      · obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hd
+        exact .inr (hnamed t ht)
   have hlabels : LabelsFrom types shells := fun k d hd l hl => by
     simp only [shells, List.getElem?_map, Option.map_eq_some_iff] at hd
     obtain ⟨t, -, he⟩ := hd
     subst he
     simp [labelIn] at hl
-  let ⟨user, hT, _⟩ ← order.foldlM (init := (⟨shells, hshells, hlabels, by simp [shells]⟩ :
-      {user : List TypeDecl // TableOk (prelude ++ user) ∧ LabelsFrom types user ∧ user.length = types.length}))
-    fun ⟨user, hT, hL, hlu⟩ ⟨(t, k), htk⟩ => do
+  let ⟨user, hT, _⟩ ← order.foldlM (init := (⟨shells, hshells, hlabels, by simp [shells, List.map_map, Function.comp_def]⟩ :
+      {user : List TypeDecl // TableOk (prelude ++ user) ∧ LabelsFrom types user ∧ user.map (·.name) = types.map (·.name)}))
+    fun ⟨user, hT, hL, hun⟩ ⟨(t, k), htk⟩ => do
+    have hlu : user.length = types.length := by simpa using congrArg List.length hun
     let T := prelude ++ user
-    if builtinName t.name || ownedByTazuna t.name then throw (err t "this type belongs to Lean")
     if let some p := nodup t.params then throw (err t s!"type parameter {p} is declared twice")
     let ⟨hn⟩ ← match h : nodup (t.variants.map (·.1)) with
       | some v => throw (err t s!"variant {v} is declared twice")
@@ -553,7 +586,16 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
       rw [hset] at hd'; exact List.mem_or_eq_of_mem_set hd'
     have hlen : (prelude ++ user.set k d).length = T.length := by simp [T]
     have hT' : TableOk (prelude ++ user.set k d) := by
-      refine ⟨fun d' hd' => ?_, fun d' hd' => ?_, by rw [List.getElem?_append_left (by decide)]; rfl⟩
+      have hsetn : (prelude ++ user.set k d).map (·.name) = T.map (·.name) := by
+        have hk' : k < user.length := by simp only [T, List.length_append] at hk; omega
+        have hdn : d.name = user[k].name := by
+          have := congrArg (·[k]?) hun
+          simp only [List.getElem?_map, List.getElem?_eq_getElem hk', htk, Option.map_some, Option.some.injEq] at this
+          exact this.symm
+        simp only [T, List.map_append, List.map_set, hdn]
+        rw [show user[k].name = (user.map (·.name))[k]'(by simpa using hk') by simp, List.set_getElem_self]
+      refine ⟨fun d' hd' => ?_, fun d' hd' => ?_, by rw [List.getElem?_append_left (by decide)]; rfl,
+        by rw [hsetn]; exact hT.names, fun d' hd' => ?_⟩
       · intro v hv f hf
         rw [hlen]
         rcases hmem d' hd' with hd' | rfl
@@ -567,6 +609,9 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
           have := congrArg (List.map (atomName ·)) hnames
           simp only [List.map_map, Function.comp_def] at this
           simpa [d, this] using ha
+      · rcases hmem d' hd' with hd' | rfl
+        · exact hT.named d' hd'
+        · exact .inr (hnamed t (List.mem_of_getElem? htk))
     have hL' : LabelsFrom types (user.set k d) := fun k' d' hk' l hl => by
       by_cases hkk : k' = k
       · rw [hkk, List.getElem?_set_self (by simp only [T, List.length_append] at hk; omega)] at hk'
@@ -574,7 +619,14 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
         exact ⟨t, hkk ▸ htk, by rw [← hd]; exact hl⟩
       · rw [List.getElem?_set_ne (Ne.symm hkk)] at hk'
         exact hL k' d' hk' l hl
-    pure ⟨user.set k d, hT', hL', by rw [List.length_set]; exact hlu⟩
+    pure ⟨user.set k d, hT', hL', by
+      have hk' : k < user.length := by simp only [T, List.length_append] at hk; omega
+      have hdn : d.name = user[k].name := by
+        have := congrArg (·[k]?) hun
+        simp only [List.getElem?_map, List.getElem?_eq_getElem hk', htk, Option.map_some, Option.some.injEq] at this
+        exact this.symm
+      rw [List.map_set, hdn, show user[k].name = (user.map (·.name))[k]'(by simpa using hk') by simp,
+        List.set_getElem_self]; exact hun⟩
   return ⟨user, hT⟩
 
 def checkAliases (fileOf : String → Option String) (T : List TypeDecl) (aliases : List Surface.AliasDef) :
@@ -600,6 +652,8 @@ def writtenOf (fileOf : String → Option String) (p : Surface.Program) : Except
       unless (tvarsOf [] t).isEmpty do throw ⟨fileOf c.name, some c.pos, s!"{c.name}: a constant's type has type variables", .converterBug⟩
     pure { name := c.name, pos := c.pos, source := .const c.annotation c.value : Written }
   let all := fns ++ consts
+  if let some g := all.find? (!qualifiedName ·.name) then
+    throw ⟨fileOf g.name, some g.pos, s!"{g.name}: the name is not a qualified Gleam name", .converterBug⟩
   if let some n := nodup (all.map (·.name)) then throw ⟨none, none, s!"global {n} is defined twice", .converterBug⟩
   return all
 
@@ -684,7 +738,8 @@ structure Prepared where
 def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.mapError ([·])
 
 def LoadState.empty {T : List TypeDecl} {g : Bool} : LoadState T g Defs.nil :=
-  { G := [], defs := .nil, pre := .refl, done := [], content := (), names := (), ok := trivial }
+  { G := [], defs := .nil, pre := .refl, done := [], content := (), names := (), ok := trivial,
+    doneAt := fun _ h => by cases h }
 
 /-- Elaborates every global at its own type variables and keeps only the errors, so a global no root reaches is
 checked too; the root's elaboration (`elabRoot`) starts again from the empty state. -/
@@ -771,7 +826,7 @@ def loadModel (j : Trace.Wire) (name : String) :
     Except (List LoadError) (Program (.fn [] Ty.spec) × Program modelRoot) := do
   let s ← loadSpec j
   let st0 : LoadState s.pr.T true s.st.defs :=
-    { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content, names := s.st.names,
+    { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content, names := s.st.names, doneAt := s.st.doneAt,
       ok := s.st.ok }
   let ⟨st, m⟩ ← one <| elabRoot s.pr st0
     (s.module ++ "." ++ name) (.fn [] (.dsl .model [])) (by decide)

@@ -4,3 +4,5 @@
 {"kind":"Internal.invalidIr","message":"the IR is tazuna 0.6.1's, and this engine is tazuna 0.7.0's"}
 {"col":3,"file":"src/m.gleam","kind":"Internal.invalidIr","line":4,"message":"m.item: field item of m.Box: type m.Box takes 1 arguments, given 0"}
 {"col":1,"file":"src/m.gleam","kind":"Internal.invalidIr","line":1,"message":"m.Box: Box has two fields keyed 0 on the wire"}
+{"col":1,"file":"src/m.gleam","kind":"Internal.invalidIr","line":1,"message":"m.Box(Int): the name is not a qualified Gleam name"}
+{"col":1,"file":"src/m.gleam","kind":"Internal.invalidIr","line":1,"message":"m.f(Int): the name is not a qualified Gleam name"}

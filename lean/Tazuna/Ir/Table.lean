@@ -26,6 +26,11 @@ structure TableOk (T : List TypeDecl) : Prop where
   fields : ∀ d ∈ T, d.FieldsOk T
   distinct : ∀ d ∈ T, d.Distinct
   nil : T[0]? = some PreludeTy.nil.decl
+  /-- A type's text names its declaration: the names are distinct, and each but the prelude's is a qualified Gleam
+  name neither built in nor owned by tazuna. -/
+  names : (T.map (·.name)).Nodup
+  named : ∀ d ∈ T, d ∈ prelude ∨
+    (Elab.qualifiedName d.name = true ∧ Elab.ownedByTazuna d.name = false ∧ Elab.builtinName d.name = false)
 
 theorem prelude_table : TableOk prelude := by
   have h : prelude.all (fun d => d.variants.all fun v => v.fields.all fun f =>
@@ -34,7 +39,7 @@ theorem prelude_table : TableOk prelude := by
   have hd : prelude.all (fun d => decide (d.variants.map (·.name)).Nodup && decide (d.variants.map (atomName ·.name)).Nodup &&
       d.variants.all fun v => decide (labelKeys v.labels).Nodup) = true := by decide
   simp only [List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h hd
-  exact ⟨h, fun d hm => ⟨(hd d hm).1.1, (hd d hm).1.2, (hd d hm).2⟩, rfl⟩
+  exact ⟨h, fun d hm => ⟨(hd d hm).1.1, (hd d hm).1.2, (hd d hm).2⟩, rfl, by decide, fun d hd => .inl hd⟩
 
 theorem Prim.ty_ok (p : Prim) : p.ty.within prelude.length = true ∧ p.ty.paramsBelow p.sig.tvars.length = true ∧
     p.ty.effectsOk = true ∧ p.ty.adtsOk (labelIn prelude) = true := by

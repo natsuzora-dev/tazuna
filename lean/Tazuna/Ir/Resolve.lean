@@ -84,6 +84,12 @@ def builtinName (n : String) : Bool := n == "Int" || n == "String" || n == "Bool
 name, `True` first. -/
 def boolDecl : TypeDecl := { name := "Bool", params := [], variants := [⟨"True", []⟩, ⟨"False", []⟩] }
 
+/-- Whether `n` is a name as Gleam qualifies a top-level declaration: a module path, a dot, and the declaration's own
+name, of letters, digits, `_`, `/` and `.` only. A type's text and a site's global are read back by these names, so
+none holds the parentheses, commas and spaces those texts are built with. -/
+def qualifiedName (n : String) : Bool :=
+  n.toList.contains '.' && n.toList.all fun c => c.isAlphanum || c == '_' || c == '/' || c == '.'
+
 def ownedByTazuna (n : String) : Bool := DslModule.all.any fun m => n.startsWith (m.name ++ ".")
 
 section
