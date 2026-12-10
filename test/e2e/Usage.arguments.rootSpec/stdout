@@ -1,0 +1,2 @@
+{"kind":"Usage.arguments","message":"m defines no spec() -> tazuna.Spec, the function the engine evaluates"}
+{"kind":"Usage.arguments","message":"n defines spec with another type; the engine evaluates spec() -> tazuna.Spec"}

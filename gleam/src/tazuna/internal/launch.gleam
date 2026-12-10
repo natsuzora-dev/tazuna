@@ -72,7 +72,8 @@ fn convert_and_run(args: List(String), root: String, version: String) -> Int {
         ),
         kind.Internal(kind.Convert),
       )
-    Ok(Error(findings)) -> {
+    Ok(Error(convert.NoRootSpec(message))) -> usage(kind.Arguments, message)
+    Ok(Error(convert.Findings(findings))) -> {
       list.each(findings, fn(f) { io.println(finding_line(f)) })
       kind.exit_code(
         list.map(findings, fn(f) { spec_source.line_kind(f.kind) }),

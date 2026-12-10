@@ -8,9 +8,7 @@ import gleam/result
 import gleam/string
 import tazuna/internal/ir
 import tazuna/internal/json
-import tazuna/internal/kind.{
-  External, Recursion, RecursiveType, RootSpec, ShadowedImport,
-}
+import tazuna/internal/kind.{External, Recursion, RecursiveType, ShadowedImport}
 import tazuna/internal/lower
 import tazuna/internal/names.{type Imports, InModule}
 import tazuna/internal/print
@@ -23,18 +21,28 @@ pub fn ir_text(p: ir.Program, version: String) -> String {
   json.canonical(ir.to_json(p, version))
 }
 
+/// Why the converter wrote no IR: lines about the spec's code, or a root
+/// module without the function the engine evaluates, which is the command
+/// line's error, as a `--model` naming no model is.
+pub type Refusal {
+  Findings(List(Finding))
+  NoRootSpec(message: String)
+}
+
 pub fn convert(
   read: fn(String) -> Result(Source, Nil),
   root_module: String,
-) -> Result(ir.Program, List(Finding)) {
-  program(read, root_module)
-  |> result.map_error(list.sort(_, by_place))
+) -> Result(ir.Program, Refusal) {
+  case program(read, root_module) {
+    Ok(p) -> root_spec(p.0, p.1, root_module)
+    Error(findings) -> Error(Findings(list.sort(findings, by_place)))
+  }
 }
 
 fn program(
   read: fn(String) -> Result(Source, Nil),
   root_module: String,
-) -> Result(ir.Program, List(Finding)) {
+) -> Result(#(ir.Program, lower.Declarations), List(Finding)) {
   use mods <- result.try(
     spec_source.spec_modules(read, root_module) |> result.map_error(list.wrap),
   )
@@ -50,36 +58,28 @@ fn program(
   ))
   use <- bail(first_reference_cycle(program))
   use <- bail(list.filter_map(mods, round_trip(program, _)))
-  use <- bail(root_findings(program, declared, root_module))
-  Ok(program)
+  Ok(#(program, declared))
 }
 
-fn root_findings(
+fn root_spec(
   p: ir.Program,
   declared: lower.Declarations,
   root_module: String,
-) -> List(Finding) {
-  let path = list.key_find(p.sources, root_module) |> result.unwrap(root_module)
+) -> Result(ir.Program, Refusal) {
   case list.find(p.functions, fn(f) { f.name == p.root }) {
-    Error(Nil) -> [
-      Finding(
-        Refused(RootSpec),
-        path,
-        None,
-        "the root module defines no spec() -> tazuna.Spec",
-      ),
-    ]
+    Error(Nil) ->
+      Error(NoRootSpec(
+        root_module
+        <> " defines no spec() -> tazuna.Spec, the function the engine evaluates",
+      ))
     Ok(f) ->
       case f.params, lower.unalias(declared, f.ret) {
-        [], ir.Con(InModule("tazuna", "Spec"), []) -> []
-        _, _ -> [
-          Finding(
-            Refused(RootSpec),
-            path,
-            Some(f.at),
-            "spec must be spec() -> tazuna.Spec, the function the engine evaluates",
-          ),
-        ]
+        [], ir.Con(InModule("tazuna", "Spec"), []) -> Ok(p)
+        _, _ ->
+          Error(NoRootSpec(
+            root_module
+            <> " defines spec with another type; the engine evaluates spec() -> tazuna.Spec",
+          ))
       }
   }
 }

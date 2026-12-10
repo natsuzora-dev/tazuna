@@ -47,7 +47,6 @@ pub type Restricted {
   MixedReference
   MultiVariantUpdate
   AnnotationNeeded
-  RootSpec
 }
 
 /// Every kind the launcher prints.
@@ -77,7 +76,6 @@ pub const all = [
   Restricted(MixedReference),
   Restricted(MultiVariantUpdate),
   Restricted(AnnotationNeeded),
-  Restricted(RootSpec),
 ]
 
 /// Every Restricted kind the converter reports.
@@ -102,7 +100,6 @@ pub const restricted = [
   MixedReference,
   MultiVariantUpdate,
   AnnotationNeeded,
-  RootSpec,
 ]
 
 /// The name a line of the kind carries as its `kind`.
@@ -133,7 +130,6 @@ pub fn name(kind: Kind) -> String {
     Restricted(MixedReference) -> "Restricted.mixedReference"
     Restricted(MultiVariantUpdate) -> "Restricted.multiVariantUpdate"
     Restricted(AnnotationNeeded) -> "Restricted.annotationNeeded"
-    Restricted(RootSpec) -> "Restricted.rootSpec"
   }
 }
 
@@ -178,6 +174,5 @@ fn outcome(kind: Kind) -> #(Int, Int) {
     Restricted(MixedReference) -> #(2, 1)
     Restricted(MultiVariantUpdate) -> #(2, 1)
     Restricted(AnnotationNeeded) -> #(2, 1)
-    Restricted(RootSpec) -> #(2, 1)
   }
 }

@@ -79,9 +79,9 @@ def UsageKind.info : UsageKind → KindInfo
       means := "The command line does not read as a command, or leaves the command nothing to judge."
       next := "Fix the command line as `message` says."
       contract := "The command line names no command, or its arguments do not read as the command's: a missing \
-        root, an unknown option or kind. Or they leave the command nothing to judge, which would read as a pass: \
-        `test` on a spec with no scenario, `verify` on a directory with no `.jsonl` file, or an `--only` prefix \
-        that keeps no target."
+        root, a root module with no `spec() -> tazuna.Spec`, a `--model` naming no model, an unknown option or \
+        kind. Or they leave the command nothing to judge, which would read as a pass: `test` on a spec with no \
+        scenario, `verify` on a directory with no `.jsonl` file, or an `--only` prefix that keeps no target."
       units := [.run]
       exit := .usage
       basis := .notAVerdict
@@ -165,8 +165,6 @@ def Restricted.info (k : Restricted) : KindInfo :=
       "Match the variant with `case`, then read the field.", docOf% Restricted.variantField)
     | .annotationNeeded => ("A type the spec must write is missing, or a constant's value leaves its type open.",
       "Annotate the parameter, return type or constant the message names.", docOf% Restricted.annotationNeeded)
-    | .rootSpec => ("The root module defines no `spec() -> tazuna.Spec`.",
-      "Define `pub fn spec() -> tazuna.Spec` in the root module.", docOf% Restricted.rootSpec)
   let launcher := "the launcher reads the Gleam source against its table of what the spec subset leaves out"
   { means, next, contract
     units := [.specPlace]

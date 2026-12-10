@@ -87,7 +87,6 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.multiVariantUpdate` | `specPlace` | Build the variant with its constructor. |
 | `Restricted.variantField` | `specPlace` | Match the variant with `case`, then read the field. |
 | `Restricted.annotationNeeded` | `specPlace` | Annotate the parameter, return type or constant the message names. |
-| `Restricted.rootSpec` | `specPlace` | Define `pub fn spec() -> tazuna.Spec` in the root module. |
 | `Illegal.duplicateName` | `specPlace` | Rename the one at the line's place, or the other one of that name. |
 | `Illegal.caseName` | `specPlace` | Rename one of `name` and `other` so they differ by more than case. |
 | `Illegal.reservedName` | `specPlace` | Write the name in lower case, or rename it. |

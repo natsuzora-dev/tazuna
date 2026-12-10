@@ -13,7 +13,24 @@ import tazuna/internal/spec_source.{Source}
 pub fn convert_text(
   text: String,
 ) -> Result(ir.Program, List(spec_source.Finding)) {
-  convert.convert(reading([Source("m", "src/m.gleam", text)]), "m")
+  case convert.convert(reading([Source("m", "src/m.gleam", text)]), "m") {
+    Ok(p) -> Ok(p)
+    Error(convert.Findings(findings)) -> Error(findings)
+    Error(convert.NoRootSpec(message)) -> panic as message
+  }
+}
+
+pub fn a_root_module_without_spec_is_the_command_lines_error_test() {
+  let read = fn(text) { reading([Source("m", "src/m.gleam", text)]) }
+  let assert Error(convert.NoRootSpec(_)) =
+    convert.convert(read("pub fn f() -> Int {\n  1\n}"), "m")
+  let assert Error(convert.NoRootSpec(_)) =
+    convert.convert(
+      read(
+        "import tazuna\n\npub fn spec(s: tazuna.Spec) -> tazuna.Spec {\n  s\n}",
+      ),
+      "m",
+    )
 }
 
 /// Converting the corpus also prints every module back and compares.
@@ -127,10 +144,6 @@ pub fn example(k: Restricted) -> #(String, Int) {
       8,
     )
     kind.AnnotationNeeded -> #("pub fn f(x) -> Int {\n  1\n}", 1)
-    kind.RootSpec -> #(
-      "import tazuna\n\npub fn spec(s: tazuna.Spec) -> tazuna.Spec {\n  s\n}",
-      3,
-    )
   }
 }
 

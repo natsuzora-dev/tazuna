@@ -77,8 +77,6 @@ inductive Tazuna.Restricted : Type
   does a constant whose value leaves its type open, such as `[]`. A constant's type, written or not, has no type
   variable. -/
   | annotationNeeded
-  /-- The root module defines no `spec() -> tazuna.Spec`, or defines `spec` with another type. -/
-  | rootSpec
 deriving DecidableEq
 
 namespace Tazuna.Restricted
@@ -90,7 +88,7 @@ def reporter : Restricted → Reporter
   | annotationNeeded => .both
   | unreadSyntax | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
   | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType | shadowedImport
-  | mixedReference | multiVariantUpdate | rootSpec => .launcher
+  | mixedReference | multiVariantUpdate => .launcher
 
 def byEngine (k : Restricted) : Bool := match k.reporter with
   | .launcher => false
