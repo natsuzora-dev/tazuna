@@ -126,6 +126,27 @@ def conTy (n : String) (args : List Ty) : Except String Ty := do
     throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
   return .adt i args (d.alts args)
 
+/-- How many arguments the name takes as a type, `none` when it names no type: `Int`, `String`, `Bool`, `List`, an opaque
+type, or a declaration of the table. -/
+def conArity (n : String) : Option Nat :=
+  if n == "Int" || n == "String" || n == "Bool" then some 0
+  else if n == "List" then some 1
+  else match opaqueTypes.find? (·.qualified == n) with
+    | some o => some o.params.length
+    | none => (T.find? (·.name == n)).map (·.params.length)
+
+/-- What is wrong with a type the source writes: a name that names no type, or names one at another number of
+arguments, or, where `holes` is false, a hole. -/
+def writtenTyError (holes : Bool) : SurfaceTy → Option String
+  | .con n args => match conArity T n with
+    | none => some s!"unknown type {n}"
+    | some k => if k != args.length then some s!"type {n} takes {k} arguments, given {args.length}"
+      else args.attach.findSome? fun ⟨a, _⟩ => writtenTyError holes a
+  | .fn ps r => (ps.attach.findSome? fun ⟨p, _⟩ => writtenTyError holes p).or (writtenTyError holes r)
+  | .tuple ts => ts.attach.findSome? fun ⟨t, _⟩ => writtenTyError holes t
+  | .var _ => none
+  | .hole h => if holes then none else some s!"a written type has a hole {h}"
+
 def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
   | .con "Int" [] => pure .int
   | .con "String" [] => pure .str

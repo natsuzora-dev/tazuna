@@ -157,6 +157,14 @@ def ofSurfaces (v : String → Option ITy) : List SurfaceTy → (s : St) → Out
     ⟨s2, e1.trans e2, t :: ts⟩
 end
 
+/-- A type the IR writes, read where the IR is: each name names a type at as many arguments as it takes, and a hole
+stands only where `holes` allows one. -/
+def checkWritten (T : List TypeDecl) (holes : Bool) (pos : At) (a : SurfaceTy) :
+    Except Failure (PLift (Elab.writtenTyError T holes a = none)) :=
+  match Elab.writtenTyError T holes a with
+  | some m => fail pos m
+  | none => pure ⟨rfl⟩
+
 /-- A source annotation: a type variable in `rigid` is the function's own; another, and a hole, is fresh. -/
 def annotation (rigidVars : List String) : SurfaceTy → (s : St) → Out s fun _ => ITy :=
   ofSurface fun n => if rigidVars.contains n then some (rigid n) else none

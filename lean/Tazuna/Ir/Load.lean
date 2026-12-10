@@ -1176,7 +1176,7 @@ def inferStep (fileOf : String → Option String) (T : List TypeDecl) (hT : Tabl
     match g.source with
     | .fn params ret body =>
       let sig := fnSig params ret
-      acc.push g (some sig) <| match Infer.function (cx sig.tvars) (params.map (·.2)) ret body with
+      acc.push g (some sig) <| match Infer.function (cx sig.tvars) g.pos (params.map (·.2)) ret body with
         | .ok ⟨b, hb⟩ => .ok ⟨⟨g.name, g.pos, sig, .fn params ret b.body, rfl, sigOf acc.prior,
             ⟨b.scope, b.ty, b.written, b.typed, hb⟩⟩, rfl, rfl, rfl⟩
         | .error f => .error (fail f)

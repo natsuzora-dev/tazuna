@@ -152,6 +152,7 @@ def lamParams (cx : Cx k) (pos : At) (s : St) : List (Surface.Param × Option IT
   | (p, h) :: rest => do
     let ⟨s1, e1, q⟩ ← (match p with
       | .mk n (some a) => do
+        let ⟨_⟩ ← checkWritten cx.T true pos a
         let o := annotation cx.rigid a s
         match h with
         | some h => do
@@ -205,6 +206,7 @@ def useParams (cx : Cx k) (sc : Scope) (pos : At) (s : St) (P : List (String × 
   | (((p, ann), t), j) :: items => do
     let ⟨s1, e1, _⟩ ← (match ann with
       | some a => do
+        let ⟨_⟩ ← checkWritten cx.T true pos a
         let o := annotation cx.rigid a s
         let ⟨s2, e2, _⟩ ← unifyAt pos o.val t o.st
         pure ⟨s2, o.ext.trans e2, ()⟩
@@ -551,6 +553,7 @@ def inferExpr (cx : Cx k) (sc : Scope) (hint : Option ITy) (s : St) : Surface.Ex
       let ⟨s2, e2, rb⟩ ← inferExpr cx (ps ++ sc) none s1 body
       let ⟨s3, e3, _⟩ ← (match ret with
         | some a => do
+          let ⟨_⟩ ← checkWritten cx.T true pos a
           let o := annotation cx.rigid a s2
           let ⟨s3, e3, _⟩ ← unifyAt pos o.val rb.t o.st
           pure ⟨s3, o.ext.trans e3, ()⟩
@@ -747,6 +750,7 @@ def inferBlock (cx : Cx k) (sc : Scope) (pos : At) (s : St) : List Surface.Stmt 
   | .let_ p pat ann value :: rest => do
     let ⟨s1, e1, r⟩ ← (match ann with
       | some a => do
+        let ⟨_⟩ ← checkWritten cx.T true p a
         let o := annotation cx.rigid a s
         let ⟨s2, e2, r⟩ ← inferExpr cx sc (some o.val) o.st value
         let ⟨s3, e3, _⟩ ← unifyAt value.pos o.val r.t s2
@@ -897,8 +901,11 @@ structure Settled (cx : Cx k) (params : List (String × SurfaceTy)) where
 
 /-- A function's body, its parameters at their written types, typed at its written return type where that has no
 hole. -/
-def function (cx : Cx k) (params : List (String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr) :
+def function (cx : Cx k) (pos : At) (params : List (String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr) :
     E {st : Settled cx params // ret.holeFree = true → st.ty = ret} := do
+  for (_, ty) in params do
+    let _ ← checkWritten cx.T false pos ty
+  let ⟨_⟩ ← checkWritten cx.T false pos ret
   let r0 := rigidScope params St.empty
   let ⟨s2, _, r⟩ ← inferExpr cx r0.val.1 none r0.st body
   let o := ofRigid ret s2
@@ -914,7 +921,10 @@ leave nothing open, as a constant's type has no type variable. -/
 def constant (cx : Cx k) (pos : At) (annotation : Option SurfaceTy) (value : Surface.Expr) :
     E (Settled cx []) := do
   let ⟨s1, e1, want⟩ ← (match annotation with
-    | some a => let o := ofRigid a St.empty; pure ⟨o.st, o.ext, some o.val⟩
+    | some a => do
+      let ⟨_⟩ ← checkWritten cx.T false pos a
+      let o := ofRigid a St.empty
+      pure ⟨o.st, o.ext, some o.val⟩
     | none => pure ⟨St.empty, Unify.Ext.refl _, none⟩ : IM St.empty fun _ => Option ITy)
   let ⟨s2, e2, r⟩ ← inferExpr cx [] want s1 value
   let ⟨s3, e3, _⟩ ← (match want with
