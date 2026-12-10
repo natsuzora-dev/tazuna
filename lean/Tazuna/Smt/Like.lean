@@ -585,7 +585,7 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
   | _, _, .neg e, _, _, h => by
     simp only [encode]
     exact fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
-  | _, _, .prim p args hp, _, _, _ => by
+  | _, _, .prim p args hp _, _, _, _ => by
     simp only [encode]
     exact fwd_bind (primCode_like p args hp) fun _ _ hc => fwd_ok hc
   | _, _, .close site env _ _ _ _, _, _, h => by

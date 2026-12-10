@@ -56,7 +56,7 @@ def ExprAt.eval {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → t.den
   | .bin op l r, ρ => op.eval (ExprAt.eval l ρ) (ExprAt.eval r ρ)
   | .not e, ρ => Ty.ofBool (!Ty.toBool (ExprAt.eval e ρ))
   | .neg e, ρ => @Neg.neg Int _ (ExprAt.eval e ρ)
-  | .prim p args h, _ => p.den args h
+  | .prim p args h pl, _ => p.den pl args h
   | .close site env hΓ hF ht body, ρ => show Fun _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (ExprsAt.eval env ρ)⟩, ht⟩
   | .closeEffect site env hΓ hF hps hr body, ρ =>
     show EffectFun _ _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (ExprsAt.eval env ρ)⟩, hps, hr⟩

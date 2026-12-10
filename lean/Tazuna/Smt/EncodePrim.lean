@@ -271,8 +271,8 @@ theorem ownT_ok {key : OwnKey} {it : Term (L.sort key.input)} {ans : List (Σ s,
   refine ⟨d, n, k, da, h1, ?_, tupleD_ok h3, h1, rfl⟩
   rw [List.getElem?_eq_getElem hk, eq_of_beq hsame]
 
-theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
-    (h : primCode L p args hp = .ok s) : Rel M L (p.ty.inst args) (p.den args hp) s := by
+theorem primCode_agrees (p : Prim) (pl : SpecPlace) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
+    (h : primCode L p args hp = .ok s) : Rel M L (p.ty.inst args) (p.den pl args hp) s := by
   cases p
   case length =>
     simp only [primCode] at h; cases h

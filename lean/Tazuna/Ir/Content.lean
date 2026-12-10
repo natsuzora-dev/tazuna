@@ -119,7 +119,7 @@ def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm (AnyVar G)
   | .bin op l r => .node (.bin (Canonical.binOp op "")) [ofExpr l, ofExpr r]
   | .not e => .node .not [ofExpr e]
   | .neg e => .node .neg [ofExpr e]
-  | .prim p args _ => .node (.prim p args) []
+  | .prim p args _ _ => .node (.prim p args) []
   | @ExprAt.close _ _ _ Γ' _ site env _ _ _ body =>
     .close (key site) s!"close{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
   | @ExprAt.closeEffect _ _ _ Γ' _ _ site env _ _ _ _ body =>

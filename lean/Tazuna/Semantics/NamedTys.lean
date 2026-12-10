@@ -267,8 +267,8 @@ theorem Defs.collect_within {β : Type} {C : Collect β} (Q : β → Prop)
     · exact Defs.collect_within Q hC defs (fun u hu => ha u (List.mem_append_left _ hu)) x hx
     · exact hC defs body (fun u hu => ha u (List.mem_append_right _ hu)) x hx
 
-theorem prim_args_within {G Γ : List Ty} {p : Prim} {ts : List Ty} {h : p.ok ts = true}
-    (ha : ArgsWithin n ((ExprAt.prim (G := G) (Γ := Γ) p ts h).collect primArgsV)) : ∀ u ∈ ts, u.within n = true :=
+theorem prim_args_within {G Γ : List Ty} {p : Prim} {ts : List Ty} {h : p.ok ts = true} {pl : SpecPlace}
+    (ha : ArgsWithin n ((ExprAt.prim (G := G) (Γ := Γ) p ts h pl).collect primArgsV)) : ∀ u ∈ ts, u.within n = true :=
   fun u hu => ha u (by simp [hu])
 
 theorem call_prim_within {G Γ ps : List Ty} {r : Ty} {f : Expr G Γ (.fn ps r)} {args : Exprs G Γ ps}
@@ -310,7 +310,7 @@ theorem Defs.handles_within {G : List Ty} (D : Defs G) (ha : ArgsWithin n (D.col
   intro G Γ t D e he
   refine ExprAt.collect_within handlesV _ (fun e ha x hx => ?_) e he
   cases e
-  case prim p ts _ =>
+  case prim p ts _ _ =>
     cases hh : handleOf p ts none <;> simp only [hh, Option.toList, List.mem_singleton, List.not_mem_nil] at hx
     subst hx; exact handleOf_within hh (prim_args_within ha)
   case call as g =>
@@ -325,7 +325,7 @@ theorem Defs.owners_within {G : List Ty} (D : Defs G) (ha : ArgsWithin n (D.coll
   intro G Γ t D e he
   refine ExprAt.collect_within ownersV _ (fun e ha x hx => ?_) e he
   cases e
-  case prim p ts _ =>
+  case prim p ts _ _ =>
     cases hh : ownerSiteOf p ts none <;> simp only [hh, Option.toList, List.mem_singleton, List.not_mem_nil] at hx
     subst hx; exact ownerSiteOf_within hh (prim_args_within ha)
   case call as g =>

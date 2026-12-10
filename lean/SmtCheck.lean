@@ -38,35 +38,35 @@ def circle : E shape := .ctor ⟨1, by decide⟩ (.cons (.int 7) .nil)
 def square : E shape := .ctor ⟨0, by decide⟩ (.cons (.int 3) (.cons (.str (str! "sq")) .nil))
 
 def b3 : E (.bag .int) :=
-  .call (.prim .bagFromList [.int] rfl) (.cons (.list (.cons (.int 1) (.cons (.int 2) (.cons (.int 2) .nil)))) .nil)
+  .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 2) (.cons (.int 2) .nil)))) .nil)
 def bagOp (p : Prim) (r : Ty) (h : p.ok [.int] = true) (hty : p.ty.inst [.int] = .fn [.bag .int, .fn [.int] Ty.bool] r)
     (b : E (.bag .int)) (body : Expr [] [.int] Ty.bool) : E r :=
-  .call (hty ▸ (ExprAt.prim p [.int] h : E (p.ty.inst [.int])) : E (.fn [.bag .int, .fn [.int] Ty.bool] r))
+  .call (hty ▸ (ExprAt.prim p [.int] h default : E (p.ty.inst [.int])) : E (.fn [.bag .int, .fn [.int] Ty.bool] r))
     (.cons b (.cons (ExprAt.lam (ps := [.int]) body) .nil))
 def bagSum (b : E (.bag .int)) (body : Expr [] [.int] .int) : E .int :=
-  .call (.prim .bagSum [.int] rfl) (.cons b (.cons (.lam body) .nil))
+  .call (.prim .bagSum [.int] rfl default) (.cons b (.cons (.lam body) .nil))
 def bagMap (b : E (.bag .int)) (r : Ty) (h : Prim.bagMap.ok [.int, r] = true) (body : Expr [] [.int] r) : E (.bag r) :=
-  .call (.prim .bagMap [.int, r] h) (.cons b (.cons (.lam body) .nil))
+  .call (.prim .bagMap [.int, r] h default) (.cons b (.cons (.lam body) .nil))
 def bagContains (t : Ty) (h : Prim.bagContains.ok [t] = true) (b : E (.bag t)) (x : E t) : E Ty.bool :=
-  .call (.prim .bagContains [t] h) (.cons b (.cons x .nil))
-def bagSize (t : Ty) (h : Prim.bagSize.ok [t] = true) (b : E (.bag t)) : E .int := .call (.prim .bagSize [t] h) (.cons b .nil)
+  .call (.prim .bagContains [t] h default) (.cons b (.cons x .nil))
+def bagSize (t : Ty) (h : Prim.bagSize.ok [t] = true) (b : E (.bag t)) : E .int := .call (.prim .bagSize [t] h default) (.cons b .nil)
 def minBy (b : E (.bag .int)) (body : Expr [] [.int] .int) : E (Ty.result .int Ty.pickError) :=
-  .call (.prim .bagMinBy [.int] rfl) (.cons b (.cons (.lam body) .nil))
+  .call (.prim .bagMinBy [.int] rfl default) (.cons b (.cons (.lam body) .nil))
 def maxBy (b : E (.bag .int)) (body : Expr [] [.int] .int) : E (Ty.result .int Ty.pickError) :=
-  .call (.prim .bagMaxBy [.int] rfl) (.cons b (.cons (.lam body) .nil))
-def b0 : E (.bag .int) := .call (.prim .bagFromList [.int] rfl) (.cons (.list .nil) .nil)
+  .call (.prim .bagMaxBy [.int] rfl default) (.cons b (.cons (.lam body) .nil))
+def b0 : E (.bag .int) := .call (.prim .bagFromList [.int] rfl default) (.cons (.list .nil) .nil)
 def bagOf (xs : List Int) : E (.bag .int) :=
-  .call (.prim .bagFromList [.int] rfl) (.cons (.list (xs.foldr (fun x r => .cons (.int x) r) .nil)) .nil)
+  .call (.prim .bagFromList [.int] rfl default) (.cons (.list (xs.foldr (fun x r => .cons (.int x) r) .nil)) .nil)
 def isTwo : Expr [] [.int] Ty.bool := .bin (.eq rfl) (.var .here) (.int 2)
 def bigger : Expr [] [.int] Ty.bool := .bin .gt (.var .here) (.int 1)
 def t2 : E (.table .int .str) :=
   let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil))
-  .call (.prim .tableFromList [.int, .str] rfl)
+  .call (.prim .tableFromList [.int, .str] rfl default)
     (.cons (.list (.cons (pair 1 (str! "a")) (.cons (pair 1 (str! "c")) .nil))) .nil)
 def tableAnyV (t : E (.table .int .str)) (v : Str) : E Ty.bool :=
-  .call (.prim .tableAny [.int, .str] rfl)
+  .call (.prim .tableAny [.int, .str] rfl default)
     (.cons t (.cons (.lam (.bin (.eq rfl) (.var (.there .here)) (.str v))) .nil))
-def tableSize (t : E (.table .int .str)) : E .int := .call (.prim .tableSize [.int, .str] rfl) (.cons t .nil)
+def tableSize (t : E (.table .int .str)) : E .int := .call (.prim .tableSize [.int, .str] rfl default) (.cons t .nil)
 
 theorem vDigits (n : Nat) : inDomain s!"v{n}" = true := by
   simp only [inDomain, List.all_eq_true, decide_eq_true_eq]
@@ -82,28 +82,28 @@ theorem vDigits (n : Nat) : inDomain s!"v{n}" = true := by
     unfold maxChar; simp at this ⊢; omega
 
 def inserts : Nat → E (.table .int .str)
-  | 0 => .call (.prim .tableNew [.int, .str] rfl) .nil
-  | n + 1 => .call (.prim .tableInsert [.int, .str] rfl)
+  | 0 => .call (.prim .tableNew [.int, .str] rfl default) .nil
+  | n + 1 => .call (.prim .tableInsert [.int, .str] rfl default)
     (.cons (inserts n) (.cons (.int (n % 3)) (.cons (.str ⟨s!"v{n}", vDigits n⟩) .nil)))
 def doubling : Nat → (Γ : List Ty) → Expr [] Γ .int
   | 0, _ => .int 1
   | n + 1, Γ => .let_ (doubling n Γ) (.bin .add (.var .here) (.var .here))
 
-def tableKeys (t : E (.table .int .str)) : E (.bag .int) := .call (.prim .tableKeys [.int, .str] rfl) (.cons t .nil)
-def tableValues (t : E (.table .int .str)) : E (.bag .str) := .call (.prim .tableValues [.int, .str] rfl) (.cons t .nil)
+def tableKeys (t : E (.table .int .str)) : E (.bag .int) := .call (.prim .tableKeys [.int, .str] rfl default) (.cons t .nil)
+def tableValues (t : E (.table .int .str)) : E (.bag .str) := .call (.prim .tableValues [.int, .str] rfl default) (.cons t .nil)
 def tableBang (t : E (.table .int .str)) : E (.table .int .str) :=
-  .call (.prim .tableMap [.int, .str, .str] rfl)
+  .call (.prim .tableMap [.int, .str, .str] rfl default)
     (.cons t (.cons (.lam (.bin .concat (.var (.there .here)) (.str (str! "!")))) .nil))
 def b2 : E (.bag .int) :=
-  .call (.prim .bagFromList [.int] rfl) (.cons (.list (.cons (.int 1) (.cons (.int 5) .nil))) .nil)
+  .call (.prim .bagFromList [.int] rfl default) (.cons (.list (.cons (.int 1) (.cons (.int 5) .nil))) .nil)
 
 def tableOf (kvs : List (Int × Str)) : E (.table .int .str) :=
   let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil))
-  .call (.prim .tableFromList [.int, .str] rfl) (.cons (.list (kvs.foldr (fun (k, v) r => .cons (pair k v) r) .nil)) .nil)
+  .call (.prim .tableFromList [.int, .str] rfl default) (.cons (.list (kvs.foldr (fun (k, v) r => .cons (pair k v) r) .nil)) .nil)
 def tableGet (t : E (.table .int .str)) (k : Int) : E (Ty.result .str Ty.nil) :=
-  .call (.prim .tableGet [.int, .str] rfl) (.cons t (.cons (.int k) .nil))
+  .call (.prim .tableGet [.int, .str] rfl default) (.cons t (.cons (.int k) .nil))
 def refOk (t : E (.table .int .str)) (k : Int) : E (Ty.result .str .str) :=
-  .call (.prim .tableLookup [.int, .str, .str, .str] rfl) (.cons t (.cons (.int k) (.cons (.str (str! "no"))
+  .call (.prim .tableLookup [.int, .str, .str, .str] rfl default) (.cons t (.cons (.int k) (.cons (.str (str! "no"))
     (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .str⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.var .here) .nil))) .nil))))
 
 def twoOrNone (o : E optI) : E (.list .int) :=
@@ -118,7 +118,7 @@ def okList (o : E optI) : E (Ty.result (.list .int) .str) :=
 
 def tableOfCase (o : E optI) : E (.table .int .str) :=
   let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil))
-  .call (.prim .tableFromList [.int, .str] rfl)
+  .call (.prim .tableFromList [.int, .str] rfl default)
     (.cons (.case o
       (.cons (.ctor (vs := [⟨"Some", [⟨none, .int⟩]⟩, ⟨"None", []⟩]) ⟨0, by decide⟩ (.cons .wild .nil))
         (.list (.cons (pair 1 (str! "a")) (.cons (pair 2 (str! "b")) (.cons (pair 1 (str! "c")) .nil))))
@@ -143,15 +143,15 @@ def eqCases : List (String × (t : Ty) × E t) :=
     ("== on tuples holding bags", ⟨Ty.bool, .bin (.eq rfl) (.tuple (.cons b3 (.cons (.int 1) .nil)))
       (.tuple (.cons (bagOf [2, 2, 1]) (.cons (.int 1) .nil)))⟩),
     ("== on bags of bags", ⟨Ty.bool, .bin (.eq rfl)
-      (.call (.prim .bagFromList [.bag .int] rfl) (.cons (.list (.cons b3 (.cons b2 .nil))) .nil))
-      (.call (.prim .bagFromList [.bag .int] rfl) (.cons (.list (.cons b2 (.cons (bagOf [2, 1, 2]) .nil))) .nil))⟩) ]
+      (.call (.prim .bagFromList [.bag .int] rfl default) (.cons (.list (.cons b3 (.cons b2 .nil))) .nil))
+      (.call (.prim .bagFromList [.bag .int] rfl default) (.cons (.list (.cons b2 (.cons (bagOf [2, 1, 2]) .nil))) .nil))⟩) ]
 
 def listCases : List (String × (t : Ty) × E t) :=
   [ ("a list keeps its order", ⟨.list .int, .list (.cons (.int 3) (.cons (.int 1) (.cons (.int 2) .nil)))⟩),
     ("the longer branch of a list case", ⟨.list .int, twoOrNone some5⟩),
     ("the empty branch of a list case", ⟨.list .int, twoOrNone none'⟩),
     ("a list inside a constructor", ⟨Ty.result (.list .int) .str, okList some5⟩),
-    ("a bag from a list case", ⟨.bag .int, .call (.prim .bagFromList [.int] rfl) (.cons (twoOrNone some5) .nil)⟩),
+    ("a bag from a list case", ⟨.bag .int, .call (.prim .bagFromList [.int] rfl default) (.cons (twoOrNone some5) .nil)⟩),
     ("a table from the longer list", ⟨.table .int .str, tableOfCase some5⟩),
     ("a table from the shorter list", ⟨.table .int .str, tableOfCase none'⟩) ]
 
@@ -184,13 +184,13 @@ def cases : List (String × (t : Ty) × E t) :=
       (.cons (.ctor (vs := [⟨"Square", [⟨some "id", .int⟩, ⟨some "label", .str⟩]⟩, ⟨"Circle", [⟨some "id", .int⟩]⟩]) ⟨0, by decide⟩ (.cons .wild (.cons .bind .nil))) (.var .here)
         (.cons (.ctor (vs := [⟨"Square", [⟨some "id", .int⟩, ⟨some "label", .str⟩]⟩, ⟨"Circle", [⟨some "id", .int⟩]⟩]) ⟨1, by decide⟩ (.cons .wild .nil)) (.str (str! "circle")) .nil))
       ⟨10, rfl⟩⟩),
-    ("length counts code points", ⟨.int, .call (.prim .length [] rfl) (.cons (.str (str! "e\u0301😀a")) .nil)⟩),
-    ("require rejects", ⟨Ty.result .int .str, .call (.prim .require [.int, .str] rfl)
+    ("length counts code points", ⟨.int, .call (.prim .length [] rfl default) (.cons (.str (str! "e\u0301😀a")) .nil)⟩),
+    ("require rejects", ⟨Ty.result .int .str, .call (.prim .require [.int, .str] rfl default)
       (.cons (.bin .lt (.int 2) (.int 1)) (.cons (.str (str! "no"))
         (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.int 1) .nil))) .nil)))⟩),
-    ("bag size counts occurrences", ⟨.int, .call (.prim .bagSize [.int] rfl) (.cons b3 .nil)⟩),
+    ("bag size counts occurrences", ⟨.int, .call (.prim .bagSize [.int] rfl default) (.cons b3 .nil)⟩),
     ("bag count", ⟨.int, bagOp .bagCount .int rfl rfl b3 isTwo⟩),
-    ("bag filter", ⟨.int, .call (.prim .bagSize [.int] rfl) (.cons (bagOp .bagFilter (.bag .int) rfl rfl b3 bigger) .nil)⟩),
+    ("bag filter", ⟨.int, .call (.prim .bagSize [.int] rfl default) (.cons (bagOp .bagFilter (.bag .int) rfl rfl b3 bigger) .nil)⟩),
     ("bag any", ⟨Ty.bool, bagOp .bagAny Ty.bool rfl rfl b3 isTwo⟩),
     ("bag sum counts occurrences", ⟨.int, bagSum b3 (.bin .mul (.var .here) (.int 10))⟩),
     ("min by picks the one least key", ⟨Ty.result .int Ty.pickError, minBy b3 (.var .here)⟩),
@@ -200,14 +200,14 @@ def cases : List (String × (t : Ty) × E t) :=
     ("bag map keeps occurrences", ⟨.int, bagSum (bagMap b3 .int rfl (.bin .mul (.var .here) (.int 10))) (.var .here)⟩),
     ("bag map transforms items", ⟨Ty.bool, .bin .and (bagContains .int rfl (bagMap b3 .int rfl (.bin .mul (.var .here) (.int 10))) (.int 20))
       (.not (bagContains .int rfl (bagMap b3 .int rfl (.bin .mul (.var .here) (.int 10))) (.int 2)))⟩),
-    ("bag contains", ⟨Ty.bool, .bin .and (.call (.prim .bagContains [.int] rfl) (.cons b3 (.cons (.int 2) .nil)))
-      (.not (.call (.prim .bagContains [.int] rfl) (.cons b3 (.cons (.int 5) .nil))))⟩),
+    ("bag contains", ⟨Ty.bool, .bin .and (.call (.prim .bagContains [.int] rfl default) (.cons b3 (.cons (.int 2) .nil)))
+      (.not (.call (.prim .bagContains [.int] rfl default) (.cons b3 (.cons (.int 5) .nil))))⟩),
     ("bag all", ⟨Ty.bool, bagOp .bagAll Ty.bool rfl rfl b3 bigger⟩),
     ("table from list replaces a key", ⟨.int, tableSize t2⟩),
     ("table keeps the last value", ⟨Ty.bool, .bin .and (tableAnyV t2 (str! "c")) (.not (tableAnyV t2 (str! "a")))⟩),
-    ("table remove", ⟨.int, tableSize (.call (.prim .tableRemove [.int, .str] rfl) (.cons t2 (.cons (.int 1) .nil)))⟩),
-    ("table insert into new", ⟨.int, tableSize (.call (.prim .tableInsert [.int, .str] rfl)
-      (.cons (.call (.prim .tableNew [.int, .str] rfl) .nil) (.cons (.int 5) (.cons (.str (str! "x")) .nil))))⟩),
+    ("table remove", ⟨.int, tableSize (.call (.prim .tableRemove [.int, .str] rfl default) (.cons t2 (.cons (.int 1) .nil)))⟩),
+    ("table insert into new", ⟨.int, tableSize (.call (.prim .tableInsert [.int, .str] rfl default)
+      (.cons (.call (.prim .tableNew [.int, .str] rfl default) .nil) (.cons (.int 5) (.cons (.str (str! "x")) .nil))))⟩),
     ("table keys", ⟨Ty.bool, .bin .and (bagContains .int rfl (tableKeys t2) (.int 1)) (.bin (.eq rfl) (bagSize .int rfl (tableKeys t2)) (.int 1))⟩),
     ("table values", ⟨Ty.bool, .bin .and (bagContains .str rfl (tableValues t2) (.str (str! "c"))) (.not (bagContains .str rfl (tableValues t2) (.str (str! "a"))))⟩),
     ("table map keeps keys", ⟨Ty.result .str Ty.nil, tableGet (tableBang t2) 1⟩),
@@ -224,7 +224,7 @@ def cases : List (String × (t : Ty) × E t) :=
     ("ref rejects a missing key", ⟨Ty.result .str .str, refOk t2 5⟩),
     ("twelve inserts share their tables", ⟨Ty.bool, tableAnyV (inserts 12) (str! "v11")⟩),
     ("forty lets share their values", ⟨.int, doubling 40 []⟩),
-    ("require passes", ⟨Ty.result .int .str, .call (.prim .require [.int, .str] rfl)
+    ("require passes", ⟨Ty.result .int .str, .call (.prim .require [.int, .str] rfl default)
       (.cons (.bin .lt (.int 1) (.int 2)) (.cons (.str (str! "no"))
         (.cons (.lam (.ctor (vs := [⟨"Ok", [⟨none, .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.int 1) .nil))) .nil)))⟩) ]
 
@@ -242,9 +242,9 @@ def reslotOverflows : List (String × (t : Ty) × E t) :=
   [ ("map past the target's slots", ⟨.int, bagSize Ty.bool rfl (bagMap b3 Ty.bool rfl (.bin .gt (.var .here) (.int 1)))⟩) ]
 
 def overflows : List (String × (t : Ty) × E t) :=
-  [ ("bag insert past the slots", ⟨.int, .call (.prim .bagSize [.int] rfl)
-      (.cons (.call (.prim .bagInsert [.int] rfl) (.cons b3 (.cons (.int 7) .nil))) .nil)⟩),
-    ("table insert past the slots", ⟨.int, tableSize (.call (.prim .tableInsert [.int, .str] rfl)
+  [ ("bag insert past the slots", ⟨.int, .call (.prim .bagSize [.int] rfl default)
+      (.cons (.call (.prim .bagInsert [.int] rfl default) (.cons b3 (.cons (.int 7) .nil))) .nil)⟩),
+    ("table insert past the slots", ⟨.int, tableSize (.call (.prim .tableInsert [.int, .str] rfl default)
       (.cons (tableOf [(1, str! "a")]) (.cons (.int 3) (.cons (.str (str! "d")) .nil))))⟩) ]
 
 ctor_names Term
@@ -335,7 +335,7 @@ def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × 
   | _, _, _ => throw "no sort"
 
 def freshOf (label : Str) : Expr [] [.dsl .fresh []] .id :=
-  .call (.prim .fresh [] rfl) (.cons (.var .here) (.cons (.str label) .nil))
+  .call (.prim .fresh [] rfl default) (.cons (.var .here) (.cons (.str label) .nil))
 
 def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) := do
   let L := Layout.addTys (fun _ => 3) {} [.id]
@@ -357,7 +357,7 @@ def ownKindsCheck : IO Bool := do
 def cmdHandleTy : Ty := .dsl .command [recordsT, .int, .str, .int, .str, Ty.sendable]
 
 def namedHandleE {G : List Ty} (n : Str) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
-  .lam (.call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl)
+  .lam (.call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl default)
     (.cons (.str n) (.cons aliceOwnE
       (.cons (.list .nil)
         (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", ""⟩ .nil rfl rfl rfl
@@ -371,7 +371,7 @@ def bothDefs : Defs bothG := .snoc (.snoc .nil _ (namedHandleE (str! "dbl") 30))
 
 def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
     Expr bothG [Ty.reactionContext recordsT, .int] (.dsl .effect [.int]) :=
-  .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl)
+  .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl default)
     (.cons (.call (.global h) .nil) (.cons (.int 1)
       (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, "", ""⟩ .nil rfl rfl rfl (.lam (.list .nil) :
         Expr bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
@@ -381,7 +381,7 @@ def bothE : Expr bothG [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl 
 
 def bothSvc : ServiceV :=
   { cascSvc 1 with declarations := [.command { twiceC with name := "dbl" }, .command { twiceC with name := "inc" }],
-                   reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨"m.f33", 1⟩, "", ""⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩⟩] }
+                   reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨"m.f33", 1⟩, "", ""⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩, default⟩] }
 
 def perSendCheck : IO Bool := do
   let owns := (svcLayout bothSvc 2).owns

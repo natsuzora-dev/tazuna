@@ -240,9 +240,9 @@ def DeclaredV.kind : DeclaredV r e c → DeclKind
 def DeclaredV.types : DeclaredV r e c → List Ty
   | .command x => [r, e, c, x.input, x.rejection]
   | .query x => [r, c, x.input, x.output]
-  | .externalCommand _ i o j => [i, o, j]
-  | .externalQuery _ i o _ => [i, o]
-  | .source _ t => [t]
+  | .externalCommand _ i o j _ => [i, o, j]
+  | .externalQuery _ i o _ _ => [i, o]
+  | .source _ t _ => [t]
 
 def DeclaredV.wireTypes : DeclaredV r e c → List Ty
   | .command x => [x.input, x.rejection]
@@ -383,7 +383,7 @@ def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
     | .cons e _ => e.lit?
     | .nil => none
   match f with
-  | .prim p ts _ => handleOf p ts name
+  | .prim p ts _ _ => handleOf p ts name
   | _ => none
 
 /-- A place the program makes a handle that another service may hold, a source or an external's command or query,
@@ -427,7 +427,7 @@ def ownerSiteAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps 
     | .cons e _ => e.lit?
     | .nil => none
   match f with
-  | .prim p ts _ => ownerSiteOf p ts name
+  | .prim p ts _ _ => ownerSiteOf p ts name
   | _ => none
 
 
@@ -495,7 +495,7 @@ def ExprAt.spanConst (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G 
   | .call f args => match constOf tbl f args with
     | some (.span ms) => some ms
     | _ => match f, args with
-      | .prim p _ _, args => ExprsAt.primSpan tbl p args
+      | .prim p _ _ _, args => ExprsAt.primSpan tbl p args
       | _, _ => none
   | _ => none
 def ExprsAt.primSpan (tbl : GlobalTable Arg G) (p : Prim) {Γ ps : List Ty} : Exprs G Γ ps → Option Int
@@ -534,13 +534,13 @@ def PrimUse.prim : PrimUse → Prim
 def primUseAt (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) : Option PrimUse :=
   match f with
-  | .prim p _ _ => if want p then some (.call p (args.args tbl)) else none
+  | .prim p _ _ _ => if want p then some (.call p (args.args tbl)) else none
   | _ => none
 
 mutual
 def ExprAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List PrimUse
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
-  | .prim p _ _ => if want p then [.value p] else []
+  | .prim p _ _ _ => if want p then [.value p] else []
   | .ctor _ es | .tuple es => ExprsAt.primUses tbl want es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.primUses tbl want e
   | .update e p => ExprAt.primUses tbl want e ++ PatchAt.primUses tbl want p
@@ -707,10 +707,10 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
     let steps := sc.steps.zipIdx.filterMap fun (st, k) =>
       let unlisted (kind n : String) := some (Finding.of .scenario s!"{here}: step {k + 1} sends the {kind} {n}, which {v.name} does not declare")
       match st with
-      | .command x _ _ _ =>
+      | .command x _ _ _ _ =>
         if v.commands.any fun c => (DeclaredV.command c).wireKey.same (DeclaredV.command x).wireKey then none
         else unlisted "command" x.name
-      | .query x _ _ =>
+      | .query x _ _ _ =>
         if v.queries.any fun q => (DeclaredV.query (e := v.event) q).wireKey.same (DeclaredV.query (e := v.event) x).wireKey then
           none
         else unlisted "query" x.name
@@ -742,7 +742,7 @@ def ExternalV.findings (x : ExternalV) : ExternalFindings :=
   let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.wire).map fun d =>
     (Finding.of .wireType s!"{x.name}.{d.name}: its types cross the wire, so they hold no functions")
   let rejections := all.filterMap fun
-    | .externalCommand n _ _ j => if j.rejectable then none else
+    | .externalCommand n _ _ j _ => if j.rejectable then none else
       some (Finding.of .rejection s!"{x.name}.{n}: the rejection type is no custom type, Nil or Never")
     | _ => none
   let tableKeys := (all.filter fun d => !d.wireTypes.all Ty.plainKeys).map fun d =>
@@ -838,7 +838,7 @@ theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : r
   List.flatMap_eq_nil_iff.1 h r hr
 
 def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
-  | .source n t => v.subscriptions.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
+  | .source n t _ => v.subscriptions.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
   | d@(.command _) | d@(.query _) => v.declarations.any (·.key.same d.key)
   | d => v.declared.any fun (_, d') => d'.key.same d.key
 
@@ -848,7 +848,7 @@ def DeclKind.named (k : DeclKind) : Option String → String → String
 
 def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
   match vs.input with
-  | .source n t => (v.subscriptions.find? fun sub => sub.name == n && (Ty.same sub.event t).isSome).bind (·.source)
+  | .source n t _ => (v.subscriptions.find? fun sub => sub.name == n && (Ty.same sub.event t).isSome).bind (·.source)
   | d => (v.declared.find? fun (_, d') => d'.key.same d.key).map (·.1)
 
 def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name

@@ -22,8 +22,8 @@ events, the inputs, outputs and rejections of what it may request, and its machi
 def _root_.Tazuna.Ir.ServiceV.wireTys (v : ServiceV) : List Ty :=
   v.lineTypes.map (·.2) ++ v.subscriptions.map (·.event) ++
     v.declared.flatMap (fun (_, d) => match d with
-      | .externalCommand _ i o j => [i, o, j]
-      | .externalQuery _ i o _ => [i, o]
+      | .externalCommand _ i o j _ => [i, o, j]
+      | .externalQuery _ i o _ _ => [i, o]
       | _ => []) ++
     v.machines.map (·.key)
 
@@ -197,7 +197,7 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List (String × 
     · obtain ⟨x, hx, hm⟩ := List.mem_flatMap.1 hm
       obtain ⟨d, hd, hdu⟩ := List.mem_filterMap.1 hm
       cases d with
-      | source n' u' =>
+      | source n' u' _ =>
         simp only [DeclaredV.source?, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hdu
         obtain ⟨-, rfl, rfl⟩ := hdu
         have hext := List.filter_eq_nil_iff.1 (List.map_eq_nil_iff.1
@@ -212,10 +212,10 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List (String × 
       (external_nil h hy (r := ExternalFindings.wireTypes) (by simp [ExternalFindings.rules]))) _ hd'
     simp only [Bool.not_eq_true', Bool.not_eq_false, List.all_eq_true] at hdecl
     cases d with
-    | externalCommand _ i o j =>
+    | externalCommand _ i o j _ =>
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
       exact hdecl t (by simp [DeclaredV.wireTypes, DeclaredV.types, ht])
-    | externalQuery _ i o _ =>
+    | externalQuery _ i o _ _ =>
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
       exact hdecl t (by simp [DeclaredV.wireTypes, DeclaredV.types, ht])
     | _ => simp at ht
@@ -304,10 +304,10 @@ theorem wireTys_ok {T : List TypeDecl} {s : SpecV} (hQ : s.TysWithin (Ty.Ok T tr
   · exact hw.decl.subscriptions sub hsub
   · have hdw := DeclaredV.TysWithin.wire (hw.declared _ hd)
     cases d with
-    | externalCommand _ i o j =>
+    | externalCommand _ i o j _ =>
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
       exact hdw t (by simp [DeclaredV.wireTypes, DeclaredV.types, ht])
-    | externalQuery _ i o _ =>
+    | externalQuery _ i o _ _ =>
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
       exact hdw t (by simp [DeclaredV.wireTypes, DeclaredV.types, ht])
     | _ => simp at ht

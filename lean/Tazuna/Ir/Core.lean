@@ -139,6 +139,14 @@ def Exhaustive (t : Ty) (sh : List Shape) : Prop := ∃ fuel, Shape.covers fuel 
 def exhaustive? (t : Ty) (sh : List Shape) : Option (PLift (Exhaustive t sh)) :=
   if h : Shape.covers (t.size + 1) (sh.map fun s => [s]) [t] = true then some ⟨⟨_, h⟩⟩ else none
 
+/-- Where the spec writes something: the module's file and the line and column of the code, as the converter gives them.
+A line of check names what it refuses by one. -/
+structure SpecPlace where
+  file : String
+  line : Nat
+  col : Nat
+deriving DecidableEq, Repr, Inhabited
+
 mutual
 inductive ExprAt (L : Type) (G : List Ty) : List Ty → Ty → Type
   | int {Γ} (n : Int) : ExprAt L G Γ .int
@@ -160,7 +168,8 @@ inductive ExprAt (L : Type) (G : List Ty) : List Ty → Ty → Type
   | bin {Γ a b c} (op : BinOp a b c) (l : ExprAt L G Γ a) (r : ExprAt L G Γ b) : ExprAt L G Γ c
   | not {Γ} (e : ExprAt L G Γ .bool) : ExprAt L G Γ .bool
   | neg {Γ} (e : ExprAt L G Γ .int) : ExprAt L G Γ .int
-  | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok args = true) : ExprAt L G Γ (p.ty.inst args)
+  /-- A built-in, at the place the spec names it: the structure values it builds carry that place. -/
+  | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok args = true) (place : SpecPlace) : ExprAt L G Γ (p.ty.inst args)
   | close {Γ Γ' t} (site : L) (env : ExprsAt L G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
       (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isData = true)
       (body : ExprAt L G Γ' t) : ExprAt L G Γ (.dsl .closure [t])
@@ -232,7 +241,7 @@ def ExprAt.relabelFrom (f : Nat → L') {Γ : List Ty} {t : Ty} (k : Nat) : Expr
   | .bool b => .bool b
   | .var v => .var v
   | .global v => .global v
-  | .prim p args h => .prim p args h
+  | .prim p args h pl => .prim p args h pl
   | .ctor v es => .ctor v (ExprsAt.relabelFrom f k es)
   | .tuple es => .tuple (ExprsAt.relabelFrom f k es)
   | .field l i hk e => .field l i hk (ExprAt.relabelFrom f k e)
@@ -277,7 +286,7 @@ def ExprAt.mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt L G Γ t) → ((s : 
   | .bool b, _ => .bool b
   | .var v, _ => .var v
   | .global v, _ => .global v
-  | .prim p args h, _ => .prim p args h
+  | .prim p args h pl, _ => .prim p args h pl
   | .ctor v es, f => .ctor v (ExprsAt.mapSitesIn es fun s h => f s (by simpa [ExprAt.siteList] using h))
   | .tuple es, f => .tuple (ExprsAt.mapSitesIn es fun s h => f s (by simpa [ExprAt.siteList] using h))
   | .field l k hk e, f => .field l k hk (ExprAt.mapSitesIn e fun s h => f s (by simpa [ExprAt.siteList] using h))
@@ -390,7 +399,7 @@ mutual
 captures. -/
 def ExprAt.Parts {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → Prop
   | .int _ | .str _ | .bool _ | .var _ | .global _ => True
-  | .prim _ args _ => ∀ a ∈ args, P a
+  | .prim _ args _ _ => ∀ a ∈ args, P a
   | .ctor _ es | .tuple es => ExprsAt.All es
   | .field _ _ _ e | .index e _ | .lam e | .not e | .neg e => P e.ty ∧ ExprAt.Parts e
   | .update e p => (P e.ty ∧ ExprAt.Parts e) ∧ PatchAt.All p

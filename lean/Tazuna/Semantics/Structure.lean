@@ -70,6 +70,7 @@ is known once the spec is built. -/
 structure RuleV (t : Ty) where
   name : Str
   holds : Fun (Ty.fn [t] .bool)
+  place : SpecPlace
 
 @[reducible] def answerTy (output : Ty) : Option Ty → Ty
   | some rejection => Ty.result output rejection
@@ -101,6 +102,7 @@ structure CommandV (r e c : Ty) where
   accepts : List (RuleV input)
   decide : Fun (Ty.fn [Ty.commandContext r c input] (Ty.result (.list e) rejection))
   ensures : List (RuleV (Ty.after r c input))
+  place : SpecPlace
 
 structure QueryV (r c : Ty) where
   name : String
@@ -109,6 +111,7 @@ structure QueryV (r c : Ty) where
   callers : List (Ty.origin c).den0
   accepts : List (RuleV input)
   resolve : Fun (Ty.fn [Ty.queryContext r c input] output)
+  place : SpecPlace
 
 /-- Whether the callers include `Own`: the command or query's type is then `Sendable`, the only kind that
 `send_command` and `send_query` take, so an own effect can ask it. -/
@@ -141,7 +144,7 @@ theorem EffectV.own?_eq_some {e : Ty} {x : EffectV e} {o : OwnEffectV e} (h : x.
   | own => cases h; rfl
 
 inductive FiringV where
-  | lateByAtMost (bound : Int)
+  | lateByAtMost (bound : Int) (place : SpecPlace)
   | noBound
 deriving DecidableEq
 
@@ -159,27 +162,29 @@ structure MachineV (r e : Ty) where
   timers : Option (TimersV key state r)
   effect : EffectFun [Ty.machineContext r key state] (.list (.dsl .effect [e]))
   invariants : List (RuleV (Ty.machineContext r key state))
+  place : SpecPlace
 
 def MachineV.bound {r e : Ty} (m : MachineV r e) : Option Int :=
   match m.timers with
-  | some ⟨_, .lateByAtMost b⟩ => some b
+  | some ⟨_, .lateByAtMost b _⟩ => some b
   | _ => none
 
 structure ReactionV (r e : Ty) where
   name : String
   react : EffectFun [Ty.reactionContext r, e] (.list (.dsl .effect [e]))
+  place : SpecPlace
 
 inductive DeclaredV (r e c : Ty) where
   | command (x : CommandV r e c)
   | query (x : QueryV r c)
-  | externalCommand (name : String) (input output rejection : Ty)
-  | externalQuery (name : String) (input output : Ty) (holds : Fun (Ty.fn [input, output] .bool))
-  | source (name : String) (event : Ty)
+  | externalCommand (name : String) (input output rejection : Ty) (place : SpecPlace)
+  | externalQuery (name : String) (input output : Ty) (holds : Fun (Ty.fn [input, output] .bool)) (place : SpecPlace)
+  | source (name : String) (event : Ty) (place : SpecPlace)
 
 def DeclaredV.name {r e c : Ty} : DeclaredV r e c → String
   | .command x => x.name
   | .query x => x.name
-  | .externalCommand n .. | .externalQuery n .. | .source n _ => n
+  | .externalCommand n .. | .externalQuery n .. | .source n .. => n
 
 def byName {α : Type} (name : α → String) (xs : List α) : List α := xs.mergeSort fun a b => decide (name a ≤ name b)
 
@@ -193,20 +198,22 @@ abbrev ExternalDeclaredV := DeclaredV (.dsl .external []) (.dsl .external []) (.
 /-- The declaration as an external's. An external's list takes no command or query: either would need `External` as
 its event, which is no data. -/
 def DeclaredV.external? {r e c : Ty} : DeclaredV r e c → Option ExternalDeclaredV
-  | .externalCommand n i o j => some (.externalCommand n i o j)
-  | .externalQuery n i o holds => some (.externalQuery n i o holds)
-  | .source n t => some (.source n t)
+  | .externalCommand n i o j pl => some (.externalCommand n i o j pl)
+  | .externalQuery n i o holds pl => some (.externalQuery n i o holds pl)
+  | .source n t pl => some (.source n t pl)
   | .command _ | .query _ => none
 
 structure ExternalV where
   name : String
   owner : Ty
   declarations : List ExternalDeclaredV
+  place : SpecPlace
 
 structure SubscriptionDecl (e : Ty) where
   name : String
   event : Ty
   wrap : Fun (Ty.fn [event] e)
+  place : SpecPlace
 
 structure SubscriptionV (e : Ty) extends SubscriptionDecl e where
   source : Option String
@@ -242,20 +249,25 @@ structure ResponseV (r e : Ty) where
   then_ : Fun (Ty.fn [e, e] Ty.bool)
   within : Int
   deadline : Fun (Ty.fn [r, e] (Ty.option (.point .ms)))
+  place : SpecPlace
 
 def ResponseV.withinNat {r e : Ty} (resp : ResponseV r e) : Nat := resp.within.toNat
 
+/-- A scenario's step, at the place the spec writes it. -/
 inductive StepV (r e c : Ty) where
   | command (x : CommandV r e c) (caller : c.den0) (input : x.input.den0) (next : Nat → List (StepV r e c))
-  | query (x : QueryV r c) (caller : c.den0) (input : x.input.den0)
-  | wait (ms : Int)
-  | timer (m : MachineV r e) (key : m.key.den0)
+      (place : SpecPlace)
+  | query (x : QueryV r c) (caller : c.den0) (input : x.input.den0) (place : SpecPlace)
+  | wait (ms : Int) (place : SpecPlace)
+  | timer (m : MachineV r e) (key : m.key.den0) (place : SpecPlace)
   | answer (name : String) (input output : Ty) (rejection : Option Ty) (requester : Requester) (value : WireVal)
-  | event (name : String) (value : WireVal)
+      (place : SpecPlace)
+  | event (name : String) (value : WireVal) (place : SpecPlace)
 
 structure ScenarioV (r e c : Ty) where
   name : String
   steps : List (StepV r e c)
+  place : SpecPlace
 
 inductive Leaf where
   | int | string | date | id
@@ -313,6 +325,7 @@ structure ServiceOf (Sub : Ty → Type) where
   responses : List (ResponseV records event)
   cascade : Int
   scenarios : List (ScenarioV records event caller)
+  place : SpecPlace
 
 abbrev ServiceDecl := ServiceOf SubscriptionDecl
 
@@ -325,7 +338,7 @@ def DeclaredV.query? {r e c : Ty} : DeclaredV r e c → Option (QueryV r c)
   | _ => none
 
 def DeclaredV.source? {r e c : Ty} : DeclaredV r e c → Option (String × Ty)
-  | .source n t => some (n, t)
+  | .source n t _ => some (n, t)
   | _ => none
 
 def ServiceOf.commands {Sub : Ty → Type} (v : ServiceOf Sub) : List (CommandV v.records v.event v.caller) :=

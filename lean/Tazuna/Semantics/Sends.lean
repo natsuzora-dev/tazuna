@@ -174,9 +174,9 @@ theorem Prim.ok_length {p : Prim} {args : List Ty} (h : p.ok args = true) : args
 /-- A primitive's value holds only handles of `H` and sends only `Sendable` handles of `S`, given that a handle it
 makes as a value, with no name, is one of `H` (so none, as `H`'s handles have names) and that a send it is, taken as a
 value, may send any handle of `H`. -/
-theorem Prim.sent (p : Prim) (args : List Ty) (h : p.ok args = true)
+theorem Prim.sent (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args = true)
     (hh : ∀ x ∈ handleOf p args none, x ∈ H ∧ x.name.isSome = true) (hs : p.sends = true → ∀ x ∈ H, x ∈ S) :
-    Sent H S (p.ty.inst args) (p.den args h) := by
+    Sent H S (p.ty.inst args) (p.den pl args h) := by
   have hnone : ∀ x, handleOf p args none = some x → False := fun x hx => by
     have := (hh x hx).2
     unfold handleOf at hx
@@ -333,7 +333,7 @@ theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (arg
     cases hsa
     unfold sendPrim at hsp
     split at hsp
-    · rename_i p ts hp
+    · rename_i p ts hp _
       cases p <;> simp only [Prim.sends, reduceCtorEq] at hsp
       case sendCommand =>
         obtain ⟨a, b, c, d, k, rfl⟩ : ∃ a b c d k, ts = [a, b, c, d, k] := by
@@ -383,7 +383,7 @@ theorem handleCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (a
   unfold handleAt at hha
   simp only at hha
   split at hha
-  · rename_i p ts hp args
+  · rename_i p ts hp _ args
     cases p <;> try (simp [handleOf] at hha; done)
     case externalCommand =>
       obtain ⟨a, b, c, o, rfl⟩ : ∃ a b c o, ts = [a, b, c, o] := by
@@ -518,8 +518,8 @@ theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
       (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy])) ρ hρ
   | .bin op _ _, _, _, _, _, _ => sent_data _ (BinOp.data op) _
   | .not _, _, _, _, _, _ | .neg _, _, _, _, _, _ => trivial
-  | .prim p args h, hh, hs, _, _, _ =>
-    Prim.sent p args h (fun x hx => hh x (by simpa using hx))
+  | .prim p args h pl, hh, hs, _, _, _ =>
+    Prim.sent p pl args h (fun x hx => hh x (by simpa using hx))
       (fun hp x hx => hs ⟨none, none⟩ (by simp [hp]) x (by simpa [SendSite.handlesIn] using hx))
   | .close .., _, _, _, _, _ => by simp [Sent]
   | .closeEffect _ env hΓ _ _ _ body, hh, hs, hgl, ρ, hρ => by

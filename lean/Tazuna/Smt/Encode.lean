@@ -1049,7 +1049,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
   | .neg e, σ => do
     let (x, c) ← encode e σ
     pure (.sub (.int 0) x, c)
-  | .prim p args h, _ => do pure (← primCode L p args h, tt)
+  | .prim p args h _, _ => do pure (← primCode L p args h, tt)
   | @ExprAt.close _ _ _ Γ' _ site env _ _ _ _, σ => do
     let (ss, c) ← encodes env σ
     let ts ← need (.unencodable (.function (.tuple Γ'))) (Codes.sorted? _ ss)

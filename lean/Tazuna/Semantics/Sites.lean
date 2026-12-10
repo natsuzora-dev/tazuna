@@ -109,8 +109,8 @@ def requestShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (si
           some ⟨x, name, i, o, j, ens, aΓ, a, h⟩
         else none
     match d with
-    | .externalCommand n i o j => mk n i o (some j) .command
-    | .externalQuery n i o _ => (sitesOf sites (Ty.fn [i, o] .bool)).flatMap fun s => mk n i o none (.query s)
+    | .externalCommand n i o j _ => mk n i o (some j) .command
+    | .externalQuery n i o _ _ => (sitesOf sites (Ty.fn [i, o] .bool)).flatMap fun s => mk n i o none (.query s)
     | _ => []
 
 def requestShapes (v : ServiceV) (sites : List AnySite) : List (RequestShape v.event) :=
@@ -235,7 +235,7 @@ theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allSh
   · cases h
 
 def ExprAt.scenarioPrim {G Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
-  | .prim p _ _ => p.scenarioPart
+  | .prim p _ _ _ => p.scenarioPart
   | _ => false
 
 end Tazuna.Ir

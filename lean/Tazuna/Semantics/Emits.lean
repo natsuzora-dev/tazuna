@@ -209,7 +209,7 @@ end
 /-- Whether a function is `request_command` or `request_query`: the request's `on_answer` runs in a later step. -/
 def requestPrim {G Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) : Bool :=
   match f with
-  | .prim p _ _ => p == .requestCommand || p == .requestQuery
+  | .prim p _ _ _ => p == .requestCommand || p == .requestQuery
   | _ => false
 
 section
@@ -271,8 +271,8 @@ theorem ok_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).den
   · exact ht e he
   · exact ⟨hk, hv⟩
 
-theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (args : List Ty) (h : p.ok args = true) :
-    Ok i okV (p.ty.inst args) (p.den args h) := by
+theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args = true) :
+    Ok i okV (p.ty.inst args) (p.den pl args h) := by
   have hi := hi.ge
   have hne : ∀ j, j < 16 → ∀ (Q : Prop), j = i → Q := fun j hj Q e => absurd e (by omega)
   cases p
@@ -378,7 +378,7 @@ theorem requestPrim_ok {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (hf
     (ρ : Ty.dens Γ) (xs : Ty.dens ps) : Ok i okV r (f.eval D g ρ xs) := by
   unfold requestPrim at hf
   split at hf
-  · rename_i _ _ q targs hq
+  · rename_i _ _ q targs hq _
     cases q <;> (try (exfalso; revert hf; decide))
     all_goals
       obtain ⟨a, b, c, ⟨⟩⟩ := xs
@@ -434,7 +434,7 @@ theorem ExprAt.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.e
   | .bin op _ _, _, _, _ => ok_free _ op.free _
   | .not _, _, _, _ => ok_free _ rfl _
   | .neg _, _, _, _ => trivial
-  | .prim p args h, _, _, _ => Prim.den_ok hi p args h
+  | .prim p args h pl, _, _, _ => Prim.den_ok hi p pl args h
   | .close site env hΓ hF ht body, hs, ρ, hρ => by
     show Ok i okV _ (ExprAt.eval D D.eval body (Ty.up _ hΓ (Ty.down _ hΓ (ExprsAt.eval D D.eval env ρ))))
     erw [Ty.up_down]

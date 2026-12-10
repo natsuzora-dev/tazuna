@@ -386,8 +386,8 @@ theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {φ : Fi
   have hcs := rels_ofItems (need_ok.1 h3) (toD y) (by rw [SlotItems.denotes_cast]; exact hE y _ he)
   exact (hf (toD y) toF cs hcs (frels_of_notFn (ofItems_notFn (need_ok.1 h3)) _ _ _) v c h1).1
 
-theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
-    (h : primCode L p args hp = .ok s) : FRel M L (p.ty.inst args) (p.den args hp) (p.fits L.count args hp) s := by
+theorem primCode_exact (p : Prim) (pl : SpecPlace) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
+    (h : primCode L p args hp = .ok s) : FRel M L (p.ty.inst args) (p.den pl args hp) (p.fits L.count args hp) s := by
   cases p
   case length =>
     simp only [primCode] at h; cases h
@@ -1019,12 +1019,12 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     have := he.1 hc
     simp only [Rel, RelV, RelWith] at this ⊢
     simp [ExprAt.eval, Term.denote, this, Val.toInt]; omega
-  | .prim p args hp, _, _, _, s, c, h => by
+  | .prim p args hp pl, _, _, _, s, c, h => by
     simp only [encode] at h
     obtain ⟨r, h1, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    exact ⟨fun _ => primCode_agrees p args hp _ h1,
-      fun _ _ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => primCode_exact p args hp _ h1⟩⟩
+    exact ⟨fun _ => primCode_agrees p pl args hp _ h1,
+      fun _ _ => ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => primCode_exact p pl args hp _ h1⟩⟩
   | @ExprAt.close _ _ _ Γ' _ _ env hΓ hF _ _, σ, ρ, hσ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h

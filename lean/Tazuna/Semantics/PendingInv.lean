@@ -36,7 +36,7 @@ theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) 
   simp only [RequestV.declaredBy, Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key] at hpred
   dsimp only at hA hE hin hpred
   cases d with
-  | externalCommand n i o j =>
+  | externalCommand n i o j _ =>
     cases rej with
     | none => simp [DeclaredV.kind] at hpred
     | some j' =>
@@ -50,7 +50,7 @@ theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) 
         let rq : RequestShape v.event := ⟨x, n, i, o, some j, .command, onA.Γ, onA.toDataSite, hf⟩
         have hrq : rq ∈ requestShapes v P := by
           simp only [requestShapes, requestShapesAt, List.mem_flatMap]
-          refine ⟨(x, .externalCommand n i o j), hd, ?_⟩
+          refine ⟨(x, .externalCommand n i o j _), hd, ?_⟩
           simp only [List.mem_filterMap]
           exact ⟨⟨onA.Γ, onA.toDataSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
         have h := atShapes_of hP hv hsd hks hrq id (Ty.up _ (PendingShape.hdata _) (kv, value, (), onA.env, ()))
@@ -59,7 +59,7 @@ theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) 
             ⟨id, sd.requester kv, x, ⟨n, i, o, some j, value, .command, onA⟩⟩ := by
           simp only [PendingShape.pending]; erw [Ty.down_up]; rfl
         exact e ▸ h
-  | externalQuery n i o _ =>
+  | externalQuery n i o _ _ =>
     cases rej with
     | some _ => simp [DeclaredV.kind] at hpred
     | none =>
@@ -74,7 +74,7 @@ theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) 
         let rq : RequestShape v.event := ⟨x, n, i, o, none, .query ⟨f.Γ, f.toDataSite⟩, onA.Γ, onA.toDataSite, hf⟩
         have hrq : rq ∈ requestShapes v P := by
           simp only [requestShapes, requestShapesAt, List.mem_flatMap]
-          refine ⟨(x, .externalQuery n i o _), hd, ?_⟩
+          refine ⟨(x, .externalQuery n i o _ _), hd, ?_⟩
           refine List.mem_flatMap.2 ⟨⟨f.Γ, f.toDataSite⟩, mem_sitesOf_self (hE f rfl), ?_⟩
           simp only [List.mem_filterMap]
           exact ⟨⟨onA.Γ, onA.toDataSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩

@@ -10,9 +10,9 @@ variable (Q : Ty → Prop)
 def DeclaredV.TysWithin {r e c : Ty} : DeclaredV r e c → Prop
   | .command x => Q x.input ∧ Q x.rejection
   | .query x => Q x.input ∧ Q x.output
-  | .externalCommand _ i o j => Q i ∧ Q o ∧ Q j
-  | .externalQuery _ i o _ => Q i ∧ Q o
-  | .source _ t => Q t
+  | .externalCommand _ i o j _ => Q i ∧ Q o ∧ Q j
+  | .externalQuery _ i o _ _ => Q i ∧ Q o
+  | .source _ t _ => Q t
 
 /-- Every type a service's structure names has `Q`: its records, event and caller, its machines' keys and
 states, its declarations' types and its subscriptions' events. -/
@@ -203,8 +203,8 @@ theorem BinOp.tysIn {a b c : Ty} (op : BinOp a b c) (x : c.den) : TysIn Q c x :=
 
 /-- A primitive's value keeps `TysIn` where its type arguments have `Q`: the types a value of a `tazuna` type names
 are its primitive's type arguments, instantiated. -/
-theorem Prim.tysIn (p : Prim) (args : List Ty) (h : p.ok args = true) (ha : ∀ a ∈ args, Q a) :
-    TysIn Q (p.ty.inst args) (p.den args h) := by
+theorem Prim.tysIn (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args = true) (ha : ∀ a ∈ args, Q a) :
+    TysIn Q (p.ty.inst args) (p.den pl args h) := by
   have hl := (Prim.ok_iff.1 h).1
   have hp : ∀ k, k < p.sig.tvars.length → Q ((Ty.param k).inst args) := fun k hk => by
     simp only [Ty.inst, List.getElem?_eq_getElem (hl ▸ hk : k < args.length), Option.getD_some]
@@ -334,7 +334,7 @@ set_option linter.unusedSectionVars false
 /-- The type arguments of each primitive an expression names. -/
 abbrev primArgsV : Visit G Ty where
   own e := match e with
-    | .prim _ args _ => args
+    | .prim _ args _ _ => args
     | _ => []
 
 abbrev ArgsWith (Q : Ty → Prop) (xs : List Ty) : Prop := ∀ u ∈ xs, Q u
@@ -377,7 +377,7 @@ theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ArgsWith Q 
   | .tuple es, ha, ρ, hρ => ExprsAt.tysIn es (fun u hu => ha u (by simp [hu])) ρ hρ
   | .bin op _ _, _, _, _ => BinOp.tysIn op _
   | .not _, _, _, _ | .neg _, _, _, _ => trivial
-  | .prim p args h, ha, _, _ => Prim.tysIn p args h fun u hu => ha u (by simp [hu])
+  | .prim p args h pl, ha, _, _ => Prim.tysIn p pl args h fun u hu => ha u (by simp [hu])
   | .close .., _, _, _ => by simp [TysIn, DslTysWithin]
   | .closeEffect .., _, _, _ => by simp [TysIn, DslTysWithin]
 theorem ExprsAt.tysIn {Γ ts : List Ty} : (es : Exprs G Γ ts) → ArgsWith Q (es.collect primArgsV) →

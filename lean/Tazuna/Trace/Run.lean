@@ -255,20 +255,20 @@ def Run.finish' [Runnable v] (run : Run v) (input : Input v) (inLine : Line) (an
   { run with state := r.state, names := o.1, lines := run.lines ++ [inLine] ++ o.2 }
 
 def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadStep (Input v)
-  | .command x caller input _ => do
+  | .command x caller input _ _ => do
     let some i := finIdx v.commands fun c => c.name == x.name | throw (.unlisted .command x.name)
     let some ⟨h⟩ := Ty.same x.input (v.commands.get i).input | throw (.otherType .command x.name)
     pure (.command i caller (h ▸ input))
-  | .query x caller input => do
+  | .query x caller input _ => do
     let some i := finIdx v.queries fun q => q.name == x.name | throw (.unlisted .query x.name)
     let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.otherType .query x.name)
     pure (.query i caller (h ▸ input))
-  | .wait ms => if ms < 0 then throw (.negativeWait ms) else pure (.clock (s.now + ms) none)
-  | .timer m x => do
+  | .wait ms _ => if ms < 0 then throw (.negativeWait ms) else pure (.clock (s.now + ms) none)
+  | .timer m x _ => do
     let some j := finIdx v.machines fun m' => m'.name == m.name | throw (.unlisted .machine m.name)
     let some ⟨h⟩ := Ty.same m.key (v.machines.get j).key | throw (.otherType .machine m.name)
     pure (.clock s.now (some ⟨j, h ▸ x⟩))
-  | .answer name input output rejection snd w => do
+  | .answer name input output rejection snd w _ => do
     let same (a b : Ty) := (Ty.same a b).isSome
     let ps := s.pending.filter fun p =>
       p.request.name == name && same p.request.input input && same p.request.output output &&
@@ -278,7 +278,7 @@ def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadSte
           | _, _ => false) && p.requester.matches snd
     let [p] := ps | throw (.pendingMatches name ps.length)
     pure (.answer p.id w)
-  | .event name ⟨ty, x⟩ =>
+  | .event name ⟨ty, x⟩ _ =>
     let found := (List.finRange v.subscriptions.length).findSome? fun i =>
       if (v.subscriptions.get i).name == name then (Ty.same ty (v.subscriptions.get i).event).map fun ⟨h⟩ => .event i (h ▸ x)
       else none
@@ -313,7 +313,7 @@ def scenarioFrom [Runnable v] (s : State v) (k : Nat) :
 /-- The inputs a command step's continuation adds, given the fresh-id counter the command read; other steps add none. -/
 def scenarioNext [Runnable v] (s : State v) (k fresh : Nat) :
     StepV v.records v.event v.caller → Except ScenarioStop { r : List (Input v) × Nat // TakenRun s r.1 }
-  | .command _ _ _ next => scenarioFrom s k (next fresh)
+  | .command _ _ _ next _ => scenarioFrom s k (next fresh)
   | _ => pure ⟨([], k), trivial⟩
 end
 

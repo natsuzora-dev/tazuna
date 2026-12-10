@@ -598,8 +598,10 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
   have hconv : ∀ t, WfTy T (· ∈ g.sig.tvars) false t → ∃ u, toTy T σ t = .ok u := fun t ht =>
     toTy_ok (fun n hn => let ⟨u, _, h⟩ := Infer.lookup_zip_mem _ _ hn hlen.symm; ⟨u, h⟩) t ht
   let name := g.name
+  -- The converter writes each module's file beside the program, so a global whose module has none is a converter bug.
+  let some file := c.file name | throw ⟨none, none, s!"{name}: the IR names no file for its module", .converterBug⟩
   let cxAt (s : LoadState c T gr base) : ElabContext T gr s.G :=
-    { σ, table := hT, prelude := hp, σOk := hσ, σFree := hσf, globals := s.ok.globals }
+    { file, σ, table := hT, prelude := hp, σOk := hσ, σFree := hσf, globals := s.ok.globals }
   let P (j : Fin i) (targs : List SurfaceTy) (t : Ty) : Prop :=
     ∀ s, Typed.refO T g.sigAt (.global j) targs s → Fits T σ t s
   let R (j : Fin i) (targs : List SurfaceTy) : Prop :=

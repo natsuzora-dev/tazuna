@@ -120,8 +120,8 @@ theorem ids_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).de
 
 /-- A primitive's value keeps `IdsIn`, given that `I` holds every named id: `outside_id` makes one, and `fresh` needs
 a fresh source, which no value `IdsIn` holds. -/
-theorem Prim.ids (hI : ∀ s, I (.named s)) (p : Prim) (args : List Ty) (h : p.ok args = true) :
-    IdsIn I (p.ty.inst args) (p.den args h) := by
+theorem Prim.ids (hI : ∀ s, I (.named s)) (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args = true) :
+    IdsIn I (p.ty.inst args) (p.den pl args h) := by
   cases p
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.sendable]
   all_goals first
@@ -244,7 +244,7 @@ theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens
   | .tuple es, ρ, hρ => ExprsAt.ids es ρ hρ
   | .bin op _ _, _, _ => BinOp.ids op _
   | .not _, _, _ | .neg _, _, _ => trivial
-  | .prim p args h, _, _ => Prim.ids hI p args h
+  | .prim p args h pl, _, _ => Prim.ids hI p pl args h
   | .close .., _, _ => by simp [IdsIn]
   | .closeEffect .., _, _ => by simp [IdsIn]
 theorem ExprsAt.ids {Γ ts : List Ty} : (es : Exprs G Γ ts) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ →

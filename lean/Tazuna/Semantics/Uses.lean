@@ -49,8 +49,8 @@ macro "collect_eq" : tactic => `(tactic| simp only [ExprAt.collect, ExprAt.parts
 @[simp] theorem ExprAt.collect_bool (b : Bool) : (ExprAt.bool (G := G) (Γ := Γ) b).collect v = v.own (ExprAt.bool (G := G) (Γ := Γ) b) := by collect_eq
 @[simp] theorem ExprAt.collect_var (x : Var Γ t) : (ExprAt.var (G := G) x).collect v = v.own (ExprAt.var (G := G) x) := by collect_eq
 @[simp] theorem ExprAt.collect_global (x : Var G t) : (ExprAt.global (Γ := Γ) x).collect v = v.own (ExprAt.global (Γ := Γ) x) := by collect_eq
-@[simp] theorem ExprAt.collect_prim (p : Prim) (ts : List Ty) (h : p.ok ts = true) :
-    (ExprAt.prim (G := G) (Γ := Γ) p ts h).collect v = v.own (ExprAt.prim (G := G) (Γ := Γ) p ts h) := by collect_eq
+@[simp] theorem ExprAt.collect_prim (p : Prim) (ts : List Ty) (h : p.ok ts = true) (pl : SpecPlace) :
+    (ExprAt.prim (G := G) (Γ := Γ) p ts h pl).collect v = v.own (ExprAt.prim (G := G) (Γ := Γ) p ts h pl) := by collect_eq
 @[simp] theorem ExprAt.collect_ctor {i args} {vs : List (Alt Ty)} (k : Fin vs.length) (es : Exprs G Γ (vs.get k).tys) :
     (ExprAt.ctor (i := i) (args := args) k es).collect v = v.own (ExprAt.ctor (i := i) (args := args) k es) ++ es.collect v := by
   collect_eq
@@ -115,14 +115,14 @@ variable {G : List Ty}
 
 abbrev handlesV : Visit G HandleSite where
   own
-    | .prim p ts _ => (handleOf p ts none).toList
+    | .prim p ts _ _ => (handleOf p ts none).toList
     | .call f args => (handleAt f args).toList
     | _ => []
   head f args := (handleAt f args).isNone
 
 abbrev ownersV : Visit G OwnerSite where
   own
-    | .prim p ts _ => (ownerSiteOf p ts none).toList
+    | .prim p ts _ _ => (ownerSiteOf p ts none).toList
     | .call f args => (ownerSiteAt f args).toList
     | _ => []
   head f args := (ownerSiteAt f args).isNone
@@ -167,7 +167,7 @@ variable {G : List Ty}
 mutual
 def ExprAt.handlesFast {Γ : List Ty} {t : Ty} : Expr G Γ t → List HandleSite
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
-  | .prim p ts _ => (handleOf p ts none).toList
+  | .prim p ts _ _ => (handleOf p ts none).toList
   | .ctor _ es | .tuple es => ExprsAt.handlesFast es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.handlesFast e
   | .update e p => ExprAt.handlesFast e ++ PatchAt.handlesFast p
@@ -348,7 +348,7 @@ def Prim.sends : Prim → Bool
 
 def sendPrim {G Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) : Bool :=
   match f with
-  | .prim p _ _ => p.sends
+  | .prim p _ _ _ => p.sends
   | _ => false
 
 def sendAt {G Γ ps : List Ty} {r : Ty} (D : Defs G) (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
@@ -364,7 +364,7 @@ variable {G : List Ty} {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool
 
 abbrev sendsV (D : Defs G) : Visit G SendSite where
   own
-    | .prim p _ _ => if p.sends then [⟨none, none⟩] else []
+    | .prim p _ _ _ => if p.sends then [⟨none, none⟩] else []
     | .call f args => (sendAt D f args).toList
     | _ => []
   head f _ := !sendPrim f
@@ -379,7 +379,7 @@ variable {G : List Ty}
 mutual
 def ExprAt.sendsFast {Γ : List Ty} {t : Ty} (D : Defs G) : Expr G Γ t → List SendSite
   | .int _ | .str _ | .var _ | .global _ | .bool _ => []
-  | .prim p _ _ => if p.sends then [⟨none, none⟩] else []
+  | .prim p _ _ _ => if p.sends then [⟨none, none⟩] else []
   | .ctor _ es | .tuple es => ExprsAt.sendsFast D es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.sendsFast D e
   | .update e p => ExprAt.sendsFast D e ++ PatchAt.sendsFast D p
@@ -621,23 +621,23 @@ def rootFuns (v : ServiceV) : List AnyClosure :=
 
 def keptFuns : ServiceV → List AnyClosure
   | ⟨⟨_name, _records, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, responses,
-      _cascade, _scenarios⟩, _declared⟩ =>
+      _cascade, _scenarios, _place⟩, _declared⟩ =>
     [apply.any] ++ RuleV.anys invariants ++
-      (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _input, _rejection, _callers, accepts, decide, ensures⟩ : CommandV _records _event _caller) =>
+      (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _input, _rejection, _callers, accepts, decide, ensures, _place⟩ : CommandV _records _event _caller) =>
         RuleV.anys accepts ++ [decide.any] ++ RuleV.anys ensures) ++
-      (declarations.filterMap DeclaredV.query?).flatMap (fun (⟨_name, _input, _output, _callers, accepts, resolve⟩ : QueryV _records _caller) =>
+      (declarations.filterMap DeclaredV.query?).flatMap (fun (⟨_name, _input, _output, _callers, accepts, resolve, _place⟩ : QueryV _records _caller) =>
         RuleV.anys accepts ++ [resolve.any]) ++
-      machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, effect, invariants⟩ :
+      machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, effect, invariants, _place⟩ :
           MachineV _records _event) =>
         [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _firing⟩ : TimersV _ _ _) => due.any) ++
           RuleV.anys invariants ++ [effect.any]) ++
-      reactions.map (fun (⟨_name, react⟩ : ReactionV _records _event) => react.any) ++
-      subscriptions.map (fun (⟨⟨_name, _sourceEvent, wrap⟩, _source⟩ : SubscriptionV _event) => wrap.any) ++
-      responses.flatMap (fun (⟨_name, after, then_, _within, deadline⟩ : ResponseV _records _event) =>
+      reactions.map (fun (⟨_name, react, _place⟩ : ReactionV _records _event) => react.any) ++
+      subscriptions.map (fun (⟨⟨_name, _sourceEvent, wrap, _place⟩, _source⟩ : SubscriptionV _event) => wrap.any) ++
+      responses.flatMap (fun (⟨_name, after, then_, _within, deadline, _place⟩ : ResponseV _records _event) =>
         [after.any, then_.any, deadline.any])
 
 theorem rootFuns_eq (v : ServiceV) : rootFuns v = keptFuns v := by
-  obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v
+  obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v
   rfl
 
 def SendSite.handlesIn (w : SendSite) (H : List HandleSite) : List HandleSite :=

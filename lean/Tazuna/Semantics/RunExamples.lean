@@ -13,12 +13,12 @@ def noDeadline : Fun (Ty.fn [Ty.int, Ty.int] (Ty.option (.point .ms))) :=
 def resp (a b : Int) : ResponseV .int .int :=
   { name := "r", after := .closed (.lam (.bin (.eq rfl) (.var .here) (.int a))),
     then_ := .closed (.lam (.bin (.eq rfl) (.var (.there .here)) (.int b))), within := 10,
-    deadline := noDeadline }
+    deadline := noDeadline, place := default }
 
 def respNext : ResponseV .int .int :=
   { name := "r", after := .closed (.lam (.bin (.eq rfl) (.var .here) (.var .here))),
     then_ := .closed (.lam (.bin (.eq rfl) (.var (.there .here)) (.bin .add (.var .here) (.int 1)))), within := 10,
-    deadline := noDeadline }
+    deadline := noDeadline, place := default }
 
 def at_ (t : Int) (evs : List Int) : Moment .int := ⟨t, evs⟩
 

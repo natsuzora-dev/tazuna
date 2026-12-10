@@ -100,7 +100,7 @@ def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → Fitting
     ((ExprAt.fits e ρ φ).1 ∧ b.1, b.2)
   | @ExprAt.list _ _ _ u items, ρ, φ => (ItemsAt.fits items ρ φ ∧ (ItemsAt.eval D g items ρ).length ≤ S (.list u), ())
   | .bin _ l r, ρ, φ => ((ExprAt.fits l ρ φ).1 ∧ (ExprAt.fits r ρ φ).1, Fitting.dflt _)
-  | .prim p args h, _, _ => (True, p.fits S args h)
+  | .prim p args h _, _, _ => (True, p.fits S args h)
   | .closeEffect .., _, _ => (True, Fitting.dflt _)
 def ExprsAt.fits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Ty.dens Γ → Fittings Γ → Prop × Fittings ts
   | .nil, _, _ => (True, ())

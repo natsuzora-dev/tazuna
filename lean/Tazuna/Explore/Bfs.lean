@@ -331,7 +331,7 @@ def untried (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Lea
 
 def exploreFuns (v : ServiceV) : List AnyClosure :=
   rootFuns { v with responses := [] } ++
-    v.responses.flatMap fun (⟨_name, after, then_, _within, _deadline⟩ : ResponseV v.records v.event) =>
+    v.responses.flatMap fun (⟨_name, after, then_, _within, _deadline, _place⟩ : ResponseV v.records v.event) =>
       [after.any, then_.any]
 
 def keptTys (v : ServiceV) : List Ty :=

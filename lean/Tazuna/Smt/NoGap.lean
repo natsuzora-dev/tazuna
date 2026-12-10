@@ -739,7 +739,7 @@ section
 variable {P : List AnySite} {ds : List (String × ExternalDeclaredV)}
 
 theorem declared_command {n : String} {i o j : Ty} (hd : Declares ds (.externalCommand (some n) i o j)) :
-    ∃ x, (x, DeclaredV.externalCommand n i o j) ∈ ds := by
+    ∃ x pl, (x, DeclaredV.externalCommand n i o j pl) ∈ ds := by
   obtain ⟨n', hn, hany⟩ := hd
   obtain rfl : n = n' := Option.some.inj hn
   obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hany
@@ -749,27 +749,27 @@ theorem declared_command {n : String} {i o j : Ty} (hd : Declares ds (.externalC
   simp only [DeclaredV.name] at hn; subst hn
   simp only [DeclaredV.types, HandleSite.types, List.cons.injEq, and_true] at he
   obtain ⟨rfl, rfl, rfl⟩ := he
-  exact ⟨x, hxd⟩
+  exact ⟨x, _, hxd⟩
 
 theorem declared_query {n : String} {i o : Ty} (hd : Declares ds (.externalQuery (some n) i o)) :
-    ∃ x f, (x, DeclaredV.externalQuery n i o f) ∈ ds := by
+    ∃ x f pl, (x, DeclaredV.externalQuery n i o f pl) ∈ ds := by
   obtain ⟨n', hn, hany⟩ := hd
   obtain rfl : n = n' := Option.some.inj hn
   obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hany
   simp only [HandleSite.declaredBy, HandleKey.same_iff, DeclaredV.key] at hp
   obtain ⟨hk, hn, he⟩ := hp
   cases d <;> simp [DeclaredV.kind, HandleSite.kind] at hk
-  rename_i n0 i' o' f
+  rename_i n0 i' o' f pl
   simp only [DeclaredV.name] at hn; subst hn
   simp only [DeclaredV.types, HandleSite.types, List.cons.injEq, and_true] at he
   obtain ⟨rfl, rfl⟩ := he
-  exact ⟨x, f, hxd⟩
+  exact ⟨x, f, pl, hxd⟩
 
 theorem requestCommand_shape {n : String} {i o j e : Ty} {oa : ClosureCode}
     (hd : Declares ds (.externalCommand (some n) i o j)) (ho : ClosureOk P (.fn [Ty.result o j] (.list e)) oa)
     (hdata : (Ty.tuple [i, .tuple [], .tuple oa.key.Γ]).isData = true) :
     ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, some j, .command, oa.key⟩ := by
-  obtain ⟨x, hx⟩ := declared_command hd
+  obtain ⟨x, _, hx⟩ := declared_command hd
   obtain ⟨⟨site, Γ⟩, env⟩ := oa
   obtain ⟨⟨aΓ, a⟩, hs, hsite, hΓ⟩ := ho
   simp only at hsite hΓ hdata ⊢
@@ -784,7 +784,7 @@ theorem requestQuery_shape {n : String} {i o e : Ty} {ens oa : ClosureCode}
     (hd : Declares ds (.externalQuery (some n) i o)) (hens : ClosureOk P (.fn [i, o] .bool) ens)
     (ho : ClosureOk P (.fn [o] (.list e)) oa) (hdata : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isData = true) :
     ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, none, .query ens.key, oa.key⟩ := by
-  obtain ⟨x, f, hx⟩ := declared_query hd
+  obtain ⟨x, f, _, hx⟩ := declared_query hd
   obtain ⟨⟨site, Γ⟩, env⟩ := oa
   obtain ⟨⟨esite, Γe⟩, eenv⟩ := ens
   obtain ⟨⟨aΓ, a⟩, hs, hsite, hΓ⟩ := ho
@@ -1111,7 +1111,7 @@ theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G)
   unfold handleAt at hh
   simp only at hh
   split at hh
-  · rename_i p ts hp args
+  · rename_i p ts hp _ args
     cases p <;> try (simp [handleOf] at hh; done)
     case externalCommand =>
       obtain ⟨a, b, c, o, rfl⟩ : ∃ a b c o, ts = [a, b, c, o] := by
@@ -1307,7 +1307,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
   obtain ⟨hsp, rfl⟩ := sendAt_prim D hsa
   unfold sendPrim at hsp
   split at hsp
-  · rename_i p ts hp
+  · rename_i p ts hp _
     cases p <;> simp only [Prim.sends, Bool.false_eq_true] at hsp
     case sendCommand =>
       rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
@@ -1523,7 +1523,7 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
     simp only [encode]
     exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => avail_int
-  | _, _, .prim p args hp, _, _, hU => by
+  | _, _, .prim p args hp _, _, _, hU => by
     simp only [encode]
     have hany : p.sends = true → (⟨none, none⟩ : SendSite).Covered L P H := fun hp' =>
       hU.sends _ (by simp [hp'])

@@ -196,8 +196,8 @@ theorem rel0_and_own {c : Ty} : {xs ys : List (Ty.origin c).den0} → Ty.rel0 R 
   | _ :: _, _ :: _, ⟨hd, tl⟩ => ⟨hd, rel0_and_own tl⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
-    Ty.relV R (p.ty.inst args) (p.den args h) (p.den args h) := by
+theorem Prim.den_rel (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args = true) :
+    Ty.relV R (p.ty.inst args) (p.den pl args h) (p.den pl args h) := by
   cases p with
   | length => rintro ⟨s, ⟨⟩⟩ ⟨s', ⟨⟩⟩ ⟨hs, -⟩; exact congrArg (Gleam.length ∘ Subtype.val) hs
   | bagFromList => rintro ⟨xs, ⟨⟩⟩ ⟨ys, ⟨⟩⟩ ⟨hxs, -⟩; exact Multi.of_forall2 hxs
@@ -363,7 +363,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     rintro ⟨n, cl, acc, dec, ens, ⟨⟩⟩ ⟨n', cl', acc', dec', ens', ⟨⟩⟩ ⟨hn, hcl, hacc, hdec, hens, -⟩
     refine ⟨congrArg Subtype.val hn, fun he => ?_⟩
     simp only [Prim.den] at he
-    obtain ⟨-, -, -, hcl', hacc', hdec', hens'⟩ := CommandV.mk.inj (congrArg Subtype.val he)
+    obtain ⟨-, -, -, hcl', hacc', hdec', hens', -⟩ := CommandV.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hdec' hens'
     cases eq_of_heq hacc'; cases eq_of_heq hdec'; cases eq_of_heq hens'
     exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, fun x hx => (forall2_self hacc x hx).2, hdec,
@@ -372,7 +372,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     rintro ⟨n, cl, acc, res, ⟨⟩⟩ ⟨n', cl', acc', res', ⟨⟩⟩ ⟨hn, hcl, hacc, hres, -⟩
     refine ⟨congrArg Subtype.val hn, fun he => ?_⟩
     simp only [Prim.den] at he
-    obtain ⟨-, -, -, hcl', hacc', hres'⟩ := QueryV.mk.inj (congrArg Subtype.val he)
+    obtain ⟨-, -, -, hcl', hacc', hres', -⟩ := QueryV.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hres'
     cases eq_of_heq hacc'; cases eq_of_heq hres'
     exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, fun x hx => (forall2_self hacc x hx).2, hres⟩
@@ -392,7 +392,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
       ⟨hn, hins, hini, hon, htm, heff, hinv, -⟩
     refine ⟨congrArg Subtype.val hn, fun he => ?_⟩
     simp only [Prim.den] at he
-    obtain ⟨-, -, -, hins', hini', hon', htm', heff', hinv'⟩ := MachineV.mk.inj he
+    obtain ⟨-, -, -, hins', hini', hon', htm', heff', hinv', -⟩ := MachineV.mk.inj he
     cases eq_of_heq hins'; cases eq_of_heq hon'; cases eq_of_heq htm'; cases eq_of_heq heff'; cases eq_of_heq hinv'
     have hi := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 3) rfl) hini
     exact ⟨hins, hon, htm rfl, (congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, heff rfl,
@@ -408,7 +408,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     rintro ⟨n, x, ⟨⟩⟩ ⟨n', x', ⟨⟩⟩ ⟨hn, hx, -⟩
     refine ⟨congrArg Subtype.val hn, fun h => ?_⟩
     simp only [Prim.den] at h
-    obtain ⟨-, hx'⟩ := ReactionV.mk.inj h
+    obtain ⟨-, hx', -⟩ := ReactionV.mk.inj h
     exact hx hx'
   | declareCommand =>
     rintro ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩ ⟨hx, -⟩ h
@@ -440,7 +440,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
       ⟨n', ini', app', ds', subs', ms', xs', inv', rsp', bnd', scs', ⟨⟩⟩
       ⟨-, hini, happ, hds, hsubs, hms, hxs, hinv, hrsp, -⟩ h
     dsimp only [Prim.den] at h
-    obtain ⟨-, -, -, -, hini', rfl, rfl, hsubs', rfl, rfl, rfl, rfl, -⟩ := ServiceOf.mk.inj (congrArg Subtype.val h)
+    obtain ⟨-, -, -, -, hini', rfl, rfl, hsubs', rfl, rfl, rfl, rfl, -, -⟩ := ServiceOf.mk.inj (congrArg Subtype.val h)
     clear h
     obtain rfl := eq_of_heq hsubs'
     have hi := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 0) rfl) hini
@@ -451,7 +451,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
   | subscribe =>
     rintro ⟨n, w, ⟨⟩⟩ ⟨n', w', ⟨⟩⟩ ⟨-, hw, -⟩ h
     simp only [Prim.den] at h
-    obtain ⟨-, -, hw'⟩ := SubscriptionDecl.mk.inj h
+    obtain ⟨-, -, hw', -⟩ := SubscriptionDecl.mk.inj h
     cases eq_of_heq hw'
     exact hw
   | externalCommand => rintro ⟨n, _⟩ ⟨n', _⟩ ⟨hn, -⟩; exact congrArg Subtype.val hn
@@ -492,7 +492,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
   | response =>
     rintro ⟨n, aft, thn, w, dl, ⟨⟩⟩ ⟨n', aft', thn', w', dl', ⟨⟩⟩ ⟨-, haft, hthn, -, hdl, -⟩ h
     simp only [Prim.den] at h
-    obtain ⟨-, haft', hthn', -, hdl'⟩ := ResponseV.mk.inj h
+    obtain ⟨-, haft', hthn', -, hdl', -⟩ := ResponseV.mk.inj h
     cases haft'; cases hthn'; cases hdl'
     exact ⟨haft, hthn, hdl⟩
   | lateByAtMost | noBound | external | scope | values | budgets | atMost | noLimit | bounds | bound | tableField | bagField | listField | machineInstances | scenario | stepCommand | stepQuery | stepWait | stepTimer
@@ -659,7 +659,7 @@ theorem ExprAt.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty
     have he : ExprAt.eval D D.eval e _ = ExprAt.eval D D.eval e _ := ExprAt.eval_rel hD e h
     show @Neg.neg Int _ _ = @Neg.neg Int _ _
     rw [he]
-  | .prim p args hp, _, _, _ => Prim.den_rel p args hp
+  | .prim p args hp pl, _, _, _ => Prim.den_rel p pl args hp
   | .close _ env hΓ hF ht body, _, _, h => ⟨_, rfl, Ty.rel0_down hΓ (ExprsAt.eval_rel hD env h)⟩
   | .closeEffect _ env hΓ hF _ _ _, _, _, h => fun he => by
     obtain ⟨-, -, he⟩ := Closure.mk.inj (EffectFun.mk.inj he)

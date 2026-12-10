@@ -633,6 +633,8 @@ def Resolved.Typed (T : List TypeDecl) (σ : List (String × Ty)) {G : List Ty} 
 table's declarations, the type variables', the globals') is within the table, and the type variables' are ones `toTy`
 builds. -/
 structure ElabContext (T : List TypeDecl) (g : Bool) (G : List Ty) where
+  /-- The file of the module whose global is elaborated: the place of each built-in it names. -/
+  file : String
   σ : List (String × Ty)
   table : TableOk T
   prelude : prelude <+: T
@@ -767,7 +769,7 @@ def elabPrim (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim)
       obtain ⟨x, -, hx⟩ := mapM_except_mem targs hargs a h
       exact toTy_closed (keptFree_closed T) cx.σFree x hx
     if h : p.ok args = true then
-      return ⟨_, .prim p args h,
+      return ⟨_, .prim p args h ⟨cx.file, pos.line, pos.col⟩,
         ⟨⟨⟨Ty.within_inst (fun a h => (ha a h).1.1) p.ty (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1),
           Ty.effectsOk_inst (fun a h => (ha a h).1.2.1) p.ty (Prim.ty_ok p).2.2.1,
           Ty.adtsOk_inst (fun a h => (ha a h).1.2.2.1) p.ty

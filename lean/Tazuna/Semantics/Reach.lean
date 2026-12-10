@@ -295,7 +295,7 @@ theorem foldl_inv {α β : Type} (Q : β → Prop) (R : α → Prop) (f : β →
   | a :: xs, b, hx, hb => foldl_inv Q R f hf xs (f b a) (fun a' h => hx a' (List.mem_cons_of_mem _ h))
       (hf b a hb (hx a List.mem_cons_self))
 
-theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P (p.ty.inst args) (p.den args h) := by
+theorem Prim.reach (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args = true) : Reach P (p.ty.inst args) (p.den pl args h) := by
   cases p
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first
@@ -508,7 +508,7 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ 
   | .bin op _ _, _, _, _, _ => reach_data P _ op.data _
   | .not _, _, _, _, _ => reach_data P _ rfl _
   | .neg _, _, _, _, _ => trivial
-  | .prim p args h, _, _, _, _ => Prim.reach P p args h
+  | .prim p args h pl, _, _, _, _ => Prim.reach P p pl args h
   | .close site env hΓ hF ht body, hs, _, _, _ => hs _ List.mem_cons_self
   | .closeEffect _ _ _ _ _ _ body, hs, hu, _, _ =>
     ⟨hs _ List.mem_cons_self, fun s h => by
