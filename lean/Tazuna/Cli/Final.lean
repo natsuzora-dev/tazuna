@@ -51,7 +51,7 @@ def Result.of {t : Target} (later : List (Later t)) : Option (ProveEnd t) → Re
       | some ⟨.proved .., as⟩ | some ⟨.unreachable .., as⟩ => .proof as
       | some ⟨.withinBounds _ _ _ gap, as⟩ | some ⟨.unreachableWithinBounds _ _ _ gap, as⟩ =>
         .proof (as ++ [.stepsWithinBounds gap])
-      | some ⟨.unproved _ os, _⟩ | some ⟨.undecided _ os, _⟩ => .neither (os.1 ++ opened) looked
+      | some ⟨.unproved _ os, _⟩ | some ⟨.undecided os, _⟩ => .neither (os.1 ++ opened) looked
       | some ⟨.notUnreachable _, _⟩ | none => .neither opened looked
 
 /-- What the stages gave a target come to. -/
@@ -128,12 +128,11 @@ theorem Result.line_kind {t : Target} {rt : Ty} (a : LineOf.Aim) (ha : a.target 
     simp only [Result.line, Result.settled, TargetKind.of]
     by_cases hc : (t.breakable || !os.isEmpty) = true <;> simp only [hc] <;> rfl
 
-/-- Each target's one line, of every target a stage judged: none for a target `--only` leaves out, or a pair of input
-kinds where explore did not run. -/
+/-- Each target's one line, of every target `--only` keeps. -/
 def targetLines {c : CheckedSpec} (rm : RunModel) (services : List (ServiceRun c)) : List AnyLine :=
   services.flatMap fun ⟨sv, runs⟩ => runs.filterMap fun t =>
     match t.flow with
-    | .omitted | .toExplore (.pair _) => none
+    | .omitted => none
     | f => some (f.result.line (t.aim (targetKey sv.v.name t.target)) (Aimed.aim_target ..) rm.name sv.b
       rm.model.resourceLimit)
 

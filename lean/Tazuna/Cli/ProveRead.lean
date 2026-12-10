@@ -44,7 +44,7 @@ before use, each machine's timers fire as written, and every invariant the run d
 as a target of its own. -/
 def lineAssumes (firing : List Assumed) (unproved : List Target) : Target → List Assumed
   | .response _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
-  | g@(.fault _) | g@(.behavior _) | g@(.pair ..) =>
+  | g@(.fault _) | g@(.behavior _) =>
     Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
 
 /-- The assumptions a line about runs whose every step takes place prints and its theorem takes: prove's unreachable
@@ -495,7 +495,7 @@ def Proves : Target → Prop
     StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     RespStatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded resp rs ∧
     responseVerdict (rs.map (·.2)) r.fits (ks.map (·.2)) = .proved
-  | .behavior _ | .pair .. => False
+  | .behavior _ => False
 
 /-- The facts that `faultVerdict_within` and `responseVerdict_within` rest on, for prove's verdict on the target
 within the bounds. -/
@@ -506,20 +506,20 @@ def ProvesWithin : Target → Prop
     StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     RespStatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded resp rs ∧
     responseVerdict (rs.map (·.2)) fits (ks.map (·.2)) = .withinBounds
-  | .behavior _ | .pair .. => False
+  | .behavior _ => False
 
 /-- The facts that `unshown_sound` rests on, for prove's unreachable verdict on the target. -/
 def ShowsDead : Target → Prop
   | .behavior g => g.byQuery r.sv.v = false ∧ g.byOwn r.sv.v = false ∧
     inputsFit r.sv.L r.sv.v = true ∧ ∀ inp ∈ r.Kinds, ShowsLine r.sv.L g r.c.P r.sv.senv r.sv.coded False inp
-  | .fault _ | .response _ | .pair .. => False
+  | .fault _ | .response _ => False
 
 /-- The facts that `unshown_within` rests on, for prove's unreachable verdict on the target within the bounds: each
 kind's line wherever the step fits the bounds. -/
 def ShowsDeadWithin : Target → Prop
   | .behavior g => g.byQuery r.sv.v = false ∧ g.byOwn r.sv.v = false ∧
     ∀ F, F → ∀ inp ∈ r.Kinds, ShowsLine r.sv.L g r.c.P r.sv.senv r.sv.coded F inp
-  | .fault _ | .response _ | .pair .. => False
+  | .fault _ | .response _ => False
 
 variable {r}
 

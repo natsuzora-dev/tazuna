@@ -220,7 +220,6 @@ def targetArmsOf : Cli.Target.Tag → List (String × List Slot)
   | .fault => FaultTarget.Tag.all.map fun t => (t.name, fault t)
   | .response => [(Cli.Target.Tag.response.name, [req .response, req .within])]
   | .behavior => BehaviorTarget.Tag.all.map fun t => (t.name, behavior t)
-  | .pair => [(Cli.Target.Tag.pair.name, [req .firstInput, req .secondInput])]
 where
   fault : FaultTarget.Tag → List Slot
     | .invariant => [opt .machine "for an invariant of a machine's instances", req .rule]
@@ -317,7 +316,7 @@ def LineField.spec : LineField → FieldSpec
   | .step => ⟨"the prove step whose answer the entry gives: prove asks one question per step, coarser than an input kind and splitting answers finer: a command, an answer to an external's request from one requester with one payload, an event of a source, or a clock line, which may fire a machine's timer", stepShape⟩
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
   | .snapshot => ⟨"the snapshot file", .str⟩
-  | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a response (within: its time limit in milliseconds), a behavior target (accepted, rejected, invalidCaller, invalid, answered, event, request) or pair (two input kinds)", targetShape⟩
+  | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a response (within: its time limit in milliseconds), or a behavior target (accepted, rejected, invalidCaller, invalid, answered, event, request)", targetShape⟩
   | .only => ⟨"the key --only keeps the line by: <service>/<target>, the target's test input file name without .jsonl (names escaped, words joined by spaces)", .str⟩
   | .tag => ⟨"which arm of its object: it names the object's other fields", .str⟩
   | .rule => ⟨"a rule's name", .str⟩
@@ -334,8 +333,10 @@ def LineField.spec : LineField → FieldSpec
   | .within => ⟨"a response's time limit, in milliseconds", .int⟩
   | .payload => ⟨"the literal parts of the payload the kind's send writes, or (_)", .str⟩
   | .digest => ⟨"the start of a digest of the kind's send site, which tells apart two kinds its other fields do not", .str⟩
-  | .firstInput => ⟨"a pair target's first input kind", inputKindShape⟩
-  | .secondInput => ⟨"a pair target's second input kind", inputKindShape⟩
+  | .firstInput => ⟨"a pair's first input kind", inputKindShape⟩
+  | .secondInput => ⟨"a pair's second input kind", inputKindShape⟩
+  | .pairsReached => ⟨"each pair of input kinds explore reached, in the input kinds' order, first by the first: the run's test input file and its number of inputs", .list (.obj [req .firstInput, req .secondInput, req .trace, req .steps])⟩
+  | .pairsUnreached => ⟨"each pair of input kinds no run explore tried reaches, in the same order", .list (.obj [req .firstInput, req .secondInput])⟩
   | .cause => ⟨"why, as a tag; each kind lists the tags it takes", .enum causeTags⟩
   | .rules => ⟨"every rule broken, each once and in byte order (the order the spec lists them in shows nowhere), each naming the rule and, for an invariant of a machine's instances, the machine", .list ruleShape⟩
   | .format => ⟨"the trace format number the trace's header names", .int⟩
@@ -391,7 +392,7 @@ def LineField.spec : LineField → FieldSpec
   | .out => ⟨"the out lines of the step", .list .wire⟩
   | .breaks => ⟨"each part of the response the step breaks: opensLate (a trigger has no deadline within its time), movesLater (an open deadline goes or moves later without its answer) or passes (a clock line passes an open deadline)", .list (.enum (Ir.ResponseV.Part.Tag.all.map (·.name)))⟩
   | .trigger => ⟨"for a response, the waiting trigger whose deadline the step lets go, moves later or passes", .wire⟩
-  | .steps => ⟨"the number of inputs of the run found", .int⟩
+  | .steps => ⟨"the number of inputs of the run found or written", .int⟩
   | .expected => ⟨"the trace lines, as text, the snapshot or the spec has there: for test, the snapshot's line, none where the snapshot has no line there or there is no snapshot", .list .str⟩
   | .actual => ⟨"the trace lines, as text, the run or the trace has there: for test, the run's line, none where the run has no line there", .list .str⟩
   | .gap => ⟨"why Lean did not take a solver model: Lean cannot read the model, or its evaluation rejects the state and input or the run the model decodes to", .str⟩

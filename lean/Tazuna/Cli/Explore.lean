@@ -153,9 +153,10 @@ theorem respNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {j : N
   obtain ⟨hit, hh⟩ := explore_response_sound chk hv sc depth cap h0 ht hcov hr hviol
   exact h hit hh
 
-/-- What explore's `looked` entry on a pair claims: no run explore covered from the initial state, of the runs it tries on
-which the line's `assumes` hold, takes an input of the pair's first kind, which the service accepts and which changes
-its state (no renaming relates the nodes before and after it), and right after it one of the second kind. -/
+/-- What `Explore.coverage`'s `pairsUnreached` claims of a pair: no run explore covered from the initial state, of
+the runs it tries on which the coverage line's `assumes` hold, takes an input of the pair's first kind, which the
+service accepts and which changes its state (no renaming relates the nodes before and after it), and right after it
+one of the second kind. -/
 theorem pairUnreached_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind}
     (h : e.found.pairs.contains (a, b) = false) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, ∀ n', (move e.w n x).next = some n' →
@@ -260,7 +261,7 @@ theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {re
   obtain ⟨n, hw, hx, -⟩ := bfs_responses e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.violated hr h hm)⟩
 
-/-- What a `Target.reached` line explore found on a pair claims of the pair explore found: explore tried the run's inputs up to the
+/-- What `Explore.coverage`'s `pairsReached` claims of a pair explore reached: explore tried the run's inputs up to the
 pair's first, its trace, read with the names its lines show, replays the run, and its last two steps take the pair,
 the first moving explore to a node that no chain of renamings of ids, wire ids and instants relates to the one before
 (`ChangesNode`). -/
@@ -341,8 +342,9 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
   for ⟨sv, runs⟩ in p.services do
     let v := sv.v
     for pr in runs do
-      if pr.flow matches .settled .. then unwriteTrace dir (traceFile v.name pr.target)
-    if !runs.any (·.flow matches .toExplore _) then
+      if pr.flow matches .settled .. then unwriteTrace dir (traceFile v.name pr.target.input)
+    -- explore covers every service `--only` keeps a target of, for its pairs of input kinds too.
+    if r.opts.only.isSome && runs.all (·.flow matches .omitted) then
       services := services.push ⟨sv, runs⟩
       continue
     let sc := cm.scope v sv.mem
@@ -357,14 +359,25 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
     let caps := exploreCaps name tries
     let chk := c.checked v sv.mem
     let firing := v.timerAssumptions
-    emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov (timeUses v)) cov.levels cov.transitions)
+    let pairs : List (InputKind × InputKind × Option (TraceFile × Nat)) := (inputPairs v).map fun (a, b) =>
+      match hm : e.found.pairs.get? (a, b) with
+      | some (_, _, _) => let m := e.pairReached chk (c.equivariant v sv.mem) hm; (a, b, some (m.trace chk, m.run.length))
+      | none => (a, b, none)
+    let pairPath (a b : InputKind) : String := linePath (System.FilePath.mk dir / traceFile v.name (.pair a b))
+    for (a, b, met) in pairs do
+      match met with
+      | some (tr, _) => writeTrace dir (traceFile v.name (.pair a b)) tr
+      | none => unwriteTrace dir (traceFile v.name (.pair a b))
+    emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov (timeUses v)) cov.levels cov.transitions
+      (pairs.filterMap fun (a, b, met) => met.map fun (_, steps) => (a, b, pairPath a b, steps))
+      (pairs.filterMap fun (a, b, met) => if met.isNone then some (a, b) else none) (exploreAssumes firing true))
     let mut judged : Array (TargetRun v) := #[]
     for pr in runs do
-      let ⟨⟨t, objects⟩, .toExplore prior⟩ := pr
+      let ⟨⟨t, objects⟩, .toExplore p _⟩ := pr
         | do judged := judged.push pr; continue
-      let file := traceFile v.name t
+      let file := traceFile v.name t.input
       let path := linePath (System.FilePath.mk dir / file)
-      let looked (pair : Bool) : LineOf.Looked := .explored caps (exploreAssumes firing pair)
+      let looked : LineOf.Looked := .explored caps (exploreAssumes firing false)
       let (later, met) : Later t × Option TraceFile := match t, objects with
         | .behavior g, _ =>
           let l : TargetLine (Witness v (Reaches v g)) (∀ hit, (g, hit) ∉ e.found.classes) :=
@@ -372,13 +385,13 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
             | some (c, h) => .met (e.reached h c (List.mem_of_find?_eq_some hm) (by simpa using List.find?_some hm))
                 h.depth
             | none => .unmet fun hit hh => by simpa using List.find?_eq_none.1 hm _ hh
-          l.later path (·.trace chk) (fun _ => ()) (looked false)
+          l.later path (·.trace chk) (fun _ => ()) looked
         | .fault g, _ =>
           let l : TargetLine (Broken v g) (∀ p ∈ e.found.faults, g.covers p.1 = false) :=
             match hm : e.found.faults.find? (g.covers ·.1) with
             | some (f, h) => .met (e.broken h f (List.mem_of_find?_eq_some hm) (by simpa using List.find?_some hm)) h.depth
             | none => .unmet fun p hp => by simpa using List.find?_eq_none.1 hm p hp
-          l.later path (·.trace chk) (·.f) (looked false)
+          l.later path (·.trace chk) (·.f) looked
         | .response _, ⟨j, _⟩ =>
           let l : TargetLine (Witness v (Violates v.responses[j])) (∀ hit, (j.1, hit) ∉ e.found.responses) :=
             match hm : e.found.responses.lookup j.1 with
@@ -386,19 +399,11 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
                 obtain ⟨l₁, l₂, he, -⟩ := List.lookup_eq_some_iff.1 hm
                 rw [he]; simp)) h.depth
             | none => .unmet fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh
-          l.later path (·.trace chk) (fun _ => ()) (looked false)
-        | .pair a b, _ =>
-          let l : TargetLine (Witness v (TakesPair v c.P e.w a b)) (e.found.pairs.contains (a, b) = false) :=
-            match hm : e.found.pairs.get? (a, b) with
-            | some (_, _, _) => let m := e.pairReached chk (c.equivariant v sv.mem) hm; .met m m.run.length
-            | none => .unmet (by
-                rw [Std.HashMap.contains_eq_isSome_getElem?, ← Std.HashMap.get?_eq_getElem?, hm]; rfl)
-          l.later path (·.trace chk) (fun _ => ()) (looked true)
+          l.later path (·.trace chk) (fun _ => ()) looked
       -- A run explore met ends the target, and so does the last stage a command runs; else search judges it next.
-      let flow : Flow t := match prior, met, r.stages with
-        | .judged p _, none, .search =>
-          if h : t.route (some p.verdict) = .search then .toSearch p h later else .explored prior later
-        | _, _, _ => .explored prior later
+      let flow : Flow t := match met, r.stages with
+        | none, .search => if h : t.route (some p.verdict) = .search then .toSearch p h later else .explored p later
+        | _, _ => .explored p later
       match met, flow with
       | some tr, _ => writeTrace dir file tr
       | none, .toSearch .. => pure ()

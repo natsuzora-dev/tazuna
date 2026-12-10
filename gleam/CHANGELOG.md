@@ -23,7 +23,7 @@ Before 1.0, a minor version may break the DSL.
 - `check`, `test`, `prove`, `explore`, `search`, `verify` and `explain`. `prove` proves what holds in every state within the model's bounds by induction over one step, `explore` runs a breadth-first search over concrete states, and `search` asks the solver for runs up to a length. Each stage takes only the targets the stages before it left open.
 - `check` refuses, before any stage runs, a spec whose initial state breaks an invariant (`Illegal.initialInvariant`) and a model that leaves a field of an input kind with no value for `explore` to try (`Illegal.valuesMissing`).
 - A command that takes a root module first runs `gleam build` on the spec's package. When the build fails, Gleam's errors stay on standard error as Gleam prints them, and the run prints one `Build.failed` line.
-- `explore` and `search` write test inputs that aim at every kind of output the spec can give, and `verify` compares an implementation's log of those runs with the spec.
+- `explore` and `search` write test inputs that aim at every kind of output the spec can give, and `explore` one for each pair of input kinds it reaches, which its `Explore.coverage` line lists. `verify` compares an implementation's log of those runs with the spec.
 
 #### DSL
 

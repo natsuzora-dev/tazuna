@@ -45,7 +45,8 @@ A kind printed about two kinds of thing lists both, such as a fault from a `test
 
 Every target asks whether a run from the initial state reaches it.
 A target that a fault breaks, such as an invariant or an `ensures` rule, is a bug where a run reaches it, and so is a response that a run answers late.
-A behavior target, a class of out line, gives a test input where a run reaches it, and so does a pair of input kinds that a run takes in a row.
+A behavior target, a class of out line, gives a test input where a run reaches it.
+A pair of input kinds that a run takes in a row gives a test input too, but it is no target: `explore` lists it in its coverage.
 A command or query that lists no `Outside` caller has no behavior target: an implementation has no route to it from outside, so a trace that sends it from outside would judge only the adapter that writes the answer.
 
 Three stages answer the question, as the TLA+ tools do:
@@ -68,7 +69,6 @@ The target's kind and that state decide which stage ends it:
 | a target a fault breaks | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
 | a response | `prove` | `explore` | `explore` |
 | a behavior target | `prove` | `explore` | `explore`, then `search` where `explore` finds no run |
-| a pair of input kinds | | | `explore` |
 
 A command prints one `Target` line per target a stage judged, after every stage it runs, its `Explore.coverage` lines and its budget lines.
 The line's kind is the answer the stages gave, with the exit code in brackets:
@@ -76,7 +76,7 @@ The line's kind is the answer the stages gave, with the exit code in brackets:
 | Target | no run exists, as `prove` showed | a stage found a run | neither |
 | --- | --- | --- | --- |
 | a property: a target a fault breaks, or a response | `Target.holds` (0) | `Target.violated` (1) | `Target.undecided` (2) |
-| a behavior target or a pair of input kinds | `Target.unreachable` (0) | `Target.reached` (0) | `Target.notFound` (0), or `Target.undecided` (2) where a question has no answer |
+| a behavior target | `Target.unreachable` (0) | `Target.reached` (0) | `Target.notFound` (0), or `Target.undecided` (2) where a question has no answer |
 
 A run a later stage found is never hidden.
 A target past the bounds where no later stage finds a run reads `Target.holds` or `Target.unreachable`, and its `assumes` lists `stepsWithinBounds` with `why`; the exit code stays 0.
@@ -142,7 +142,7 @@ A list, bag or table an input holds tries at most `items_at_most` items, which `
 A step into a state past the bounds is checked like any other, but `explore` keeps no such state, so it covers no run through one, as no verdict speaks of such a state.
 Two states that differ only in the numbers of their fresh ids, kept in the same order, or by moving every instant alike, are one state, since no step can tell them apart.
 The search stops at `depth` inputs or `states` states, as the scope's `explore` sets them, never by wall time, and every scoped line names the coverage it reached.
-`explore` also writes a run for each pair of input kinds, one right after the other, so an implementation sees both orders of any two kinds.
+`explore` also writes a run for each pair of input kinds it reaches, one right after the other, so an implementation sees both orders of any two kinds; its `Explore.coverage` line lists those pairs under `pairsReached`, with each run's file, and the others under `pairsUnreached`.
 That is the transition-pair criterion of model-based testing (Chow's switch cover, 1978).
 
 `search` unrolls runs one input longer each time, up to `steps` inputs as the scope's `search` sets it, and splits each length into cubes by the input kinds of the last steps.
@@ -156,7 +156,7 @@ A run that reaches a behavior target writes it to `<traces-dir>/<service>/<targe
 Two targets never share a file.
 A run with no `--only` first removes every `.jsonl` file under the directory, so the directory then holds exactly the runs its lines name.
 Keep the directory for these traces alone.
-With `--only`, a run removes the file of each target it ran and ended without a run, and leaves every other file.
+With `--only`, a run removes the file of each target it ran and ended without a run, and of each pair it did not reach in a service it explored, and leaves every other file.
 
 ## The assumptions a line prints
 
@@ -169,7 +169,7 @@ The entries are sorted, so a line depends on no order the run took.
 | `idsShownBeforeUse` | | `verify` | Ids the service made are used only after an out line showed them, and ids from outside are unrestricted. `verify` refuses a fresh id that no earlier out line showed. |
 | `stepsTaken` | | `semantics` | No step of the run faults or is refused. Such a step leaves the state as it was, and a fault is judged on the line of the target it breaks. |
 | `stepsBeforeLastTaken` | | `semantics` | No step before the last faults or is refused, for the same reason. |
-| `lastStepTaken` | | `semantics` | The run's last step neither faults nor is refused. `explore`'s `looked` entry on a pair prints it, as explore counts a pair only where the step of its second input takes place. |
+| `lastStepTaken` | | `semantics` | The run's last step neither faults nor is refused. `Explore.coverage` prints it for `pairsUnreached`, as explore counts a pair only where the step of its second input takes place. |
 | `timerLate` | `machine`, `lateBy` | `verify` | The machine fires each timer at most `lateBy` milliseconds after its deadline. A line that judges steps or runs prints one entry per machine with timers, because the verdict holds only for an implementation that keeps the bound. `verify` reports a clock line past it. |
 | `timerUnbounded` | `machine` | `verify` | The machine fires each timer at or after its deadline, however late. `verify` reports a clock line that names a timer not yet due. |
 | `inputsOneAtATime` | | `recorder` | The implementation finishes an input before the trace's next `in` line. No trace can show it ([What a recorder must keep](traces.md#what-a-recorder-must-keep)). |

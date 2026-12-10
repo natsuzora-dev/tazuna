@@ -147,18 +147,15 @@ explore. -/
 inductive Other (v : ServiceV) where
   | fault (g : FaultTarget)
   | response (j : Fin v.responses.length)
-  | pair (first second : InputKind)
 
 def Other.aimed {v : ServiceV} : Other v → Aimed v
   | .fault g => ⟨.fault g, ()⟩
   | .response j => .ofResponse j
-  | .pair a b => ⟨.pair a b, ()⟩
 
 /-- The target question each input kind has a line on: a fault or response target's. -/
 def Other.question? {v : ServiceV} : Other v → Option (KindQuestion v)
   | .fault g => some (.fault g)
   | .response j => some (.response j)
-  | .pair .. => none
 
 structure ServiceItems (c : CheckedSpec) (sv : CheckedService c) where
   /-- The fault, response and pair targets; the behavior targets are `asked.behaviors`. -/
@@ -329,10 +326,9 @@ def serviceItems (sv : CheckedService c) (o : Only) : ServiceItems c sv :=
     ka.qs.1.1.foldl (fun acc g => if acc.contains g then acc else acc ++ [g]) acc) []
   let declared := faultTargetsOf v
   let faults := declared ++ named.filter (!declared.contains ·)
-  let others : List (Other v) := faults.map .fault ++ (List.finRange v.responses.length).map .response ++
-    (inputPairs v).map fun (a, b) => .pair a b
+  let others : List (Other v) := faults.map .fault ++ (List.finRange v.responses.length).map .response
   { others, o, asked
-    faults := fun _ hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem (List.mem_append_left _ hg)))
+    faults := fun _ hg => List.mem_append_left _ (List.mem_map_of_mem (List.mem_append_left _ hg))
     firing := v.timerAssumptions }
 end
 
@@ -679,7 +675,7 @@ def Answered.opens (r : Answered) (q : KindQuestion r.sv.v) : List LineOf.Open :
 /-- Whether prove judges the target by input kinds' lines. -/
 def Target.stepped : Target → Bool
   | .fault _ | .response _ => true
-  | .behavior _ | .pair .. => false
+  | .behavior _ => false
 
 /-- A non-empty list of why the stages settled nothing. -/
 abbrev Opens := {os : List LineOf.Open // os ≠ []}
@@ -693,7 +689,7 @@ inductive ProveVerdict (t : Target) where
   | withinBounds (h : t.stepped = true) (r : Answered) (backed : r.Trusted → r.ProvesWithin t) (gap : BoundsGap)
   | unproved (h : t.stepped = true) (opens : Opens)
   /-- A question about `t` has no answer, and none about `t` has a model. -/
-  | undecided (h : (t matches .pair ..) = false) (opens : Opens)
+  | undecided (opens : Opens)
   | unreachable (h : (t matches .behavior _) = true) (r : Answered) (backed : r.Trusted → r.ShowsDead t)
   | unreachableWithinBounds (h : (t matches .behavior _) = true) (r : Answered)
     (backed : r.Trusted → r.ShowsDeadWithin t) (gap : BoundsGap)
@@ -709,13 +705,12 @@ def Target.route : (t : Target) → Option (ProveVerdict t) → Route
   | _, some (.notUnreachable _) => .search
   | .fault _, none | .response _, none => .prove
   | .behavior _, none => .search
-  | .pair .., none => .explore
 where
   /-- Where a target prove leaves open goes on: a run that breaks a fault or reaches a behavior is searched for, and a
-  response's or a pair's verdict is explore's. -/
+  response's verdict is explore's. -/
   searched : Target → Route
     | .fault _ | .behavior _ => .search
-    | .response _ | .pair .. => .explore
+    | .response _ => .explore
 
 /-- Whether prove's verdict leaves the target open: all but a verdict at any depth, within the bounds included, whose
 later lines speak within them too. -/
@@ -730,10 +725,10 @@ theorem Target.route_open {t : Target} {v : Option (ProveVerdict t)} (hs : t.ste
 
 /-- Only a target a fault breaks and a behavior target go on to search. -/
 theorem Target.route_search {t : Target} {v : Option (ProveVerdict t)} (h : t.route v = .search) :
-    (∀ n, t ≠ .response n) ∧ ∀ a b, t ≠ .pair a b := by
+    ∀ n, t ≠ .response n := by
   cases t with
   | fault _ | behavior _ => simp
-  | response _ | pair _ _ =>
+  | response _ =>
     exfalso
     rcases v with _ | p
     · simp [Target.route] at h
@@ -765,12 +760,6 @@ def Later.opened? {t : Target} : Later t → Option LineOf.Open
   | .opened o => some o
   | _ => none
 
-/-- What prove left a target that explore judges: a verdict that does not settle it, or nothing, as prove judges no
-pair. -/
-inductive Prior (t : Target) where
-  | judged (p : ProveEnd t) (h : t.route (some p.verdict) ≠ .prove)
-  | pair (h : (t matches .pair ..) = true)
-
 /-- Where a target is in the stage flow of docs/guarantees.md ("Three stages answer one question per target"): the
 stage that ended it or the one that judges it next, with what the stages before gave it. -/
 inductive Flow (t : Target) where
@@ -778,33 +767,28 @@ inductive Flow (t : Target) where
   | omitted
   /-- prove's verdict settles the target. -/
   | settled (p : ProveEnd t) (h : t.route (some p.verdict) = .prove)
-  /-- explore judges the target next. -/
-  | toExplore (prior : Prior t)
+  /-- explore judges the target next, as prove's verdict does not settle it. -/
+  | toExplore (p : ProveEnd t) (h : t.route (some p.verdict) ≠ .prove)
   /-- explore's result ends the target. -/
-  | explored (prior : Prior t) (e : Later t)
+  | explored (p : ProveEnd t) (e : Later t)
   /-- explore met no run of the target, which search judges next. -/
   | toSearch (p : ProveEnd t) (h : t.route (some p.verdict) = .search) (e : Later t)
   /-- search's result ends the target. -/
   | searched (p : ProveEnd t) (e s : Later t)
 
-def Prior.prove? {t : Target} : Prior t → Option (ProveEnd t)
-  | .judged p _ => some p
-  | .pair _ => none
-
 def Flow.prove? {t : Target} : Flow t → Option (ProveEnd t)
   | .omitted => none
-  | .settled p _ | .toSearch p .. | .searched p .. => some p
-  | .toExplore prior | .explored prior _ => prior.prove?
+  | .settled p _ | .toExplore p _ | .explored p _ | .toSearch p .. | .searched p .. => some p
 
 /-- What explore and search gave the target, in their order. -/
 def Flow.later {t : Target} : Flow t → List (Later t)
-  | .omitted | .settled .. | .toExplore _ => []
+  | .omitted | .settled .. | .toExplore .. => []
   | .explored _ e | .toSearch _ _ e => [e]
   | .searched _ e s => [e, s]
 
 /-- Where prove's verdict on a target `--only` keeps puts it: settled, or on to explore. -/
 def Flow.ofEnd {t : Target} (p : ProveEnd t) : Flow t :=
-  if h : t.route (some p.verdict) = .prove then .settled p h else .toExplore (.judged p h)
+  if h : t.route (some p.verdict) = .prove then .settled p h else .toExplore p h
 
 /-- A target the stages judge, with where it is in their flow. -/
 structure TargetRun (v : ServiceV) extends Aimed v where
@@ -1056,7 +1040,7 @@ def faultEnd (g : FaultTarget) (hw : r.o.keeps (.fault g) none = true) : ProveVe
   | .proved => .proved rfl r fun t => ⟨_, r.read.read t, h⟩
   | .withinBounds => .withinBounds rfl r (fun t => ⟨_, _, r.read.read t, h⟩) r.gap
   | .unproved => .unproved rfl ⟨r.opens (.fault g), fault_opens_of (.inl rfl) (faultVerdict_unproved h) hw⟩
-  | .undecided => .undecided rfl ⟨r.opens (.fault g), fault_opens_of (.inr rfl) (faultVerdict_undecided h).2 hw⟩
+  | .undecided => .undecided ⟨r.opens (.fault g), fault_opens_of (.inr rfl) (faultVerdict_undecided h).2 hw⟩
   | .skipped => absurd h (faultStatus_ne_skipped hw)
 
 /-- prove's verdict on a response `--only` keeps whole. -/
@@ -1072,7 +1056,7 @@ def respEnd (j : Fin r.sv.v.responses.length) (hw : r.o.keeps (.response r.sv.v.
   | .unproved => .unproved rfl ⟨r.opens (.response j), by
     obtain ⟨_, hm, hs⟩ := responseVerdict_unproved h
     exact resp_opens_of (.inl hs) hm hw⟩
-  | .undecided => .undecided rfl ⟨r.opens (.response j), by
+  | .undecided => .undecided ⟨r.opens (.response j), by
     obtain ⟨_, _, hm, hs⟩ := responseVerdict_undecided h
     exact resp_opens_of (.inr hs) hm hw⟩
   | .skipped => absurd h (respStatus_ne_skipped hw)
@@ -1091,10 +1075,9 @@ def ServiceItems.unproved (sr : ServiceRead sv sc.o) : List Target :=
     | .response j =>
       let st := (Answered.mk sv sc.o sr).respStatus j
       st == .proved || st == .withinBounds
-    | .pair .. => false
   sc.asked.behaviors.map (.behavior ·.target) ++ (sc.others.filter (!holds ·)).map (·.aimed.target)
 
-/-- A fault, response or pair target with prove's verdict on it, where `--only` keeps it. -/
+/-- A fault or response target with prove's verdict on it, where `--only` keeps it. -/
 def ServiceItems.otherRun (sr : ServiceRead sv sc.o) (unproved : List Target) : Other sv.v → TargetRun sv.v
   | .fault g =>
     { toAimed := ⟨.fault g, ()⟩,
@@ -1106,8 +1089,6 @@ def ServiceItems.otherRun (sr : ServiceRead sv sc.o) (unproved : List Target) : 
       flow := if hw : sc.o.keeps (.response sv.v.responses[j].name) none then
         Flow.ofEnd <| ProveEnd.of sc.firing unproved <| (Answered.mk sv sc.o sr).respEnd j hw
       else .omitted }
-  | .pair a b =>
-    { toAimed := ⟨.pair a b, ()⟩, flow := if sc.o.keeps (.pair a b) none then .toExplore (.pair rfl) else .omitted }
 
 /-- Each behavior target's verdict: one prove asked nothing about is not shown unreachable; of one it asked about,
 none of its dead questions has a model where one has no answer, which leaves it undecided, or where every one is
@@ -1121,7 +1102,7 @@ def ServiceItems.deadRuns (sr : ServiceRead sv sc.o) (unproved : List Target) : 
       let r : Answered := ⟨sv, o, sr⟩
       match a, hmem with
       | .model _, _ => .notUnreachable rfl
-      | .undecided u, _ => .undecided rfl ⟨[u.whole .prove], by simp⟩
+      | .undecided u, _ => .undecided ⟨[u.whole .prove], by simp⟩
       | .unsat, hmem =>
         if hb : sr.boundsUnsat = true ∧ r.fits = true then
           .unreachable rfl r fun t =>
@@ -1233,17 +1214,14 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let all : List ((sv : CheckedService c) × ServiceItems c sv) :=
     cm.services.map fun sv => ⟨sv, serviceItems c sv (opts.keeping sv.v.name)⟩
-  let judged (s : String) (t : Target) : Bool := match t with
-    | .pair .. => r.stages != .prove && opts.keeps s t none
-    | _ => opts.keeps s t none
+  let judged (s : String) (t : Target) : Bool := opts.keeps s t none
   -- A service `--only` keeps no target of asks nothing: no line of another service rests on its answers.
   -- By its place in the spec, which names its questions in the cache.
   let scopes := all.zipIdx.filter fun (⟨sv, sc⟩, _) => opts.only.isNone || sc.targets.any (judged sv.v.name ·.target)
   if let some kept := opts.only then
     if !all.any fun ⟨sv, sc⟩ => sc.targets.any (judged sv.v.name ·.target) then
       let names := all.flatMap fun ⟨sv, sc⟩ =>
-        ((sc.targets.map (·.target)).filter fun t => match t with | .pair .. => false | _ => true).map fun t =>
-          lineKey sv.v.name t none
+        sc.targets.map fun t => lineKey sv.v.name t.target none
       let such := match names with
         | n :: _ => s!", such as {n}"
         | [] => ""

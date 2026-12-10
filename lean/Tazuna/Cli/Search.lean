@@ -308,7 +308,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
       let ds ← newDepths solver sv _ (Nat.le_refl _)
       let searched (res : Searched sv) (o : res.target.Objects v) (p : ProveEnd res.target) (e : Later res.target) :
           Found × TargetRun v :=
-        let file := traceFile v.name res.target
+        let file := traceFile v.name res.target.input
         let (l, tr) := res.later dir file v.timerAssumptions
         (some (file, tr), { toAimed := ⟨res.target, o⟩, flow := .searched p e l })
       -- Which kinds' steps break no fault target, asked once for the service's fault targets.
@@ -355,8 +355,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
                 (fun _ _ ps hj hd => breakCube_encodes ps.2 hj hd) (breakDead g asks)
                 (Built.of (breakTrace (c.checked v sv.mem) g))
               pure (res.map fun res => searched (.brk g asks rfl rfl res) o p e)
-        | ⟨⟨.response _, _⟩, .toSearch _ h _⟩, _ => absurd rfl ((Target.route_search h).1 _)
-        | ⟨⟨.pair .., _⟩, .toSearch _ h _⟩, _ => absurd rfl ((Target.route_search h).2 _ _)
+        | ⟨⟨.response _, _⟩, .toSearch _ h _⟩, _ => absurd rfl (Target.route_search h _)
         | t, _ => unchanged t
       batch := (fun xs rs => xs.push ⟨sv, rs⟩) <$> batch <*>
         Batch.all (run.targets.attach.zipIdx.toArray.map fun (⟨t, ht⟩, ti) => job t ht ti)

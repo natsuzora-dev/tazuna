@@ -284,7 +284,6 @@ def target (t : Target) (within : Int) : FieldEl n 3 k targetShape :=
   | .behavior (.answered q) => obj% targetShape "answered" { query := q }
   | .behavior (.event v) => obj% targetShape "event" { variant := v }
   | .behavior (.request x nm) => obj% targetShape "request" { external := x, name := nm }
-  | .pair a b => obj% targetShape "pair" { firstInput := inputKind a, secondInput := inputKind b }
 
 /-- How a step ended. -/
 def outcome (o : Ir.Outcome) : FieldEl n 3 k outcomeShape :=
@@ -389,9 +388,14 @@ def valuesMissing (model service : String) (kind : Ir.InputKind) (fields : List 
     inputFields := fields.map fun (path, ty) => obj% inputFieldsShape { field := fieldPath path, type := ty } }
 
 def exploreCoverage {r : Ir.Ty} (service : String) (caps : ExploreCaps) (b : Ir.BoundsV r)
-    (cov : FieldEl 4 4 .exploreCoverage coverageShape) (states : List Nat) (transitions : Nat) :
-    LineOf .exploreCoverage :=
+    (cov : FieldEl 4 4 .exploreCoverage coverageShape) (states : List Nat) (transitions : Nat)
+    (reached : List (Ir.InputKind × Ir.InputKind × String × Nat)) (unreached : List (Ir.InputKind × Ir.InputKind))
+    (as : List Assumed) : LineOf .exploreCoverage :=
   line% .exploreCoverage { service := service, scope := exploreScope caps b, coverage := cov,
+    pairsReached := reached.map fun (a, b, trace, steps) => obj% (LineField.spec .pairsReached).shape
+      { firstInput := inputKind a, secondInput := inputKind b, trace := trace, steps := (steps : Int) },
+    pairsUnreached := unreached.map fun (a, b) => obj% (LineField.spec .pairsUnreached).shape
+      { firstInput := inputKind a, secondInput := inputKind b }, assumes := assumes as,
     states := states.map fun (s : Nat) => (s : Int), transitions := (transitions : Int) }
 
 /-- What a run explore met of the target ends in, as its line reads it: the fault, for a fault target; nothing else. -/
@@ -509,8 +513,6 @@ def found (a : Aim) (by_ : Finder) (trace : String) (steps : Nat) (fault : a.tar
   match a, fault with
   | ⟨service, .behavior g, within, only⟩, () => ⟨.reached, line% (.target .reached) { service := service,
       target := target (.behavior g) within, only := only, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
-  | ⟨service, .pair x y, within, only⟩, () => ⟨.reached, line% (.target .reached) { service := service,
-      target := target (.pair x y) within, only := only, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
   | ⟨service, .fault g, within, only⟩, f => ⟨.violated, line% (.target .violated) by cases g <;> rfl
       { service := service, target := target (.fault g) within, only := only, «by» := by_.name, trace := trace,
         steps := (steps : Int), outcome := outcome (.halted (.fault f)) }⟩

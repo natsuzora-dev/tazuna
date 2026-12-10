@@ -4,15 +4,26 @@ import Tazuna.Semantics.FaultTarget
 namespace Tazuna.Cli
 open Tazuna.Ir
 
+/-- A target: a property, which a fault or a late answer breaks, or an output kind, which a run reaches. -/
 inductive Target where
+  | fault (g : FaultTarget)
+  | response (name : String)
+  | behavior (g : BehaviorTarget)
+deriving DecidableEq, Repr
+
+/-- What a test input file is of: a target, or a pair of input kinds explore reached one right after the other. -/
+inductive TestInput where
   | fault (g : FaultTarget)
   | response (name : String)
   | behavior (g : BehaviorTarget)
   | pair (first second : InputKind)
 deriving DecidableEq, Repr
 
-/-- The step a prove question is about: prove asks per command, answer shape, event source and clock line, not per
-variant. A query writes nothing, so it is no step of prove's. -/
+def Target.input : Target → TestInput
+  | .fault g => .fault g
+  | .response n => .response n
+  | .behavior g => .behavior g
+
 inductive InputStep where
   | command (name : String)
   /-- An answer to the external's request `name`, sent by the requester (a machine or reaction) with the payload's
@@ -368,7 +379,7 @@ theorem _root_.Tazuna.Ir.BehaviorTarget.words_slashless (g : BehaviorTarget) : �
   | event k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e]
   | _ => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
 
-def breakWords : Target → List (List Char)
+def breakWords : TestInput → List (List Char)
   | .fault (.invariant none r) => ["invariant".toList, escName r]
   | .fault (.invariant (some m) r) => ["machine".toList, escName m, "invariant".toList, escName r]
   | .fault (.ensures c r) => ["ensures".toList, escName c, escName r]
@@ -377,41 +388,43 @@ def breakWords : Target → List (List Char)
   | .response n => ["response".toList, escName n]
   | .behavior _ | .pair .. => []
 
-def Target.breakable : Target → Bool
+def TestInput.breakable : TestInput → Bool
   | .fault _ | .response _ => true
   | .behavior _ | .pair .. => false
 
-theorem breakWords_spaceless (t : Target) : ∀ w ∈ breakWords t, ' ' ∉ w ∧ '/' ∉ w := by
+theorem breakWords_spaceless (t : TestInput) : ∀ w ∈ breakWords t, ' ' ∉ w ∧ '/' ∉ w := by
   have e := fun s => And.intro (not_mem_escName s ' ' (by simp)) (not_mem_escName s '/' (by simp))
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | _ <;>
     simp (config := {decide := true}) [breakWords, e]
 
-theorem breakWords_inj {t t' : Target} (ht : t.breakable = true) (ht' : t'.breakable = true)
+theorem breakWords_inj {t t' : TestInput} (ht : t.breakable = true) (ht' : t'.breakable = true)
     (h : breakWords t = breakWords t') : t = t' := by
   have esc : ∀ {a b}, escName a = escName b ↔ a = b := ⟨escName_inj, fun h => h ▸ rfl⟩
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | _ | _ <;>
   rcases t' with ((_ | m') | ⟨c', _⟩ | _ | c') | n' | _ | _ <;>
-  simp (config := {decide := true}) only [Target.breakable, breakWords, List.cons.injEq, esc,
+  simp (config := {decide := true}) only [TestInput.breakable, breakWords, List.cons.injEq, esc,
     and_true, and_false, false_and, reduceCtorEq, Bool.false_eq_true] at h ht ht' ⊢
   all_goals simp_all
 
-def Target.traceWords : Target → List Char × List (List Char)
+def TestInput.traceWords : TestInput → List Char × List (List Char)
   | .behavior g => ([], g.words)
   | .fault g => ("violated/".toList, breakWords (.fault g))
   | .response n => ("violated/".toList, breakWords (.response n))
   | .pair a b => ("pairs/".toList, pairWords a b)
 
 /-- A target's words under the directory its kind of target shares (violated/, pairs/ or none). -/
-def Target.keyChars (t : Target) : List Char := t.traceWords.1 ++ joinWords t.traceWords.2
+def TestInput.keyChars (t : TestInput) : List Char := t.traceWords.1 ++ joinWords t.traceWords.2
 
-/-- A target's key: the service and the target's words, the name of its trace file without `.jsonl`. `--only` keeps
-the lines whose key it starts, and a line names its target by it. -/
-def targetKey (service : String) (t : Target) : String := String.ofList (escName service ++ '/' :: t.keyChars)
+/-- A target's key: the service and the target's words, the name of its test input file without `.jsonl`. `--only`
+keeps the lines whose key it starts, and a line names its target by it. -/
+def targetKey (service : String) (t : Target) : String := String.ofList (escName service ++ '/' :: t.input.keyChars)
 
 /-- A target's words, as `targetKey` writes them after the service. -/
-def Target.key (t : Target) : String := String.ofList t.keyChars
+def Target.key (t : Target) : String := String.ofList t.input.keyChars
 
-def traceFile (service : String) (t : Target) : String :=
+def Target.breakable (t : Target) : Bool := t.input.breakable
+
+def traceFile (service : String) (t : TestInput) : String :=
   String.ofList (escName service ++ '/' :: t.keyChars ++ ".jsonl".toList)
 
 theorem not_mem_joinWords {c : Char} (hc : c ≠ ' ') : {ws : List (List Char)} → (∀ w ∈ ws, c ∉ w) → c ∉ joinWords ws
@@ -421,8 +434,8 @@ theorem not_mem_joinWords {c : Char} (hc : c ≠ ' ') : {ws : List (List Char)} 
     simp only [joinWords, List.mem_append, List.mem_cons, not_or]
     exact ⟨h w (by simp), fun h' => hc h', not_mem_joinWords hc fun u hu => h u (.tail _ hu)⟩
 
-theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = traceFile s' t') : s = s' ∧ t = t' := by
-  unfold traceFile Target.keyChars at h
+theorem traceFile_inj {s s' : String} {t t' : TestInput} (h : traceFile s t = traceFile s' t') : s = s' ∧ t = t' := by
+  unfold traceFile TestInput.keyChars at h
   rcases hw : t.traceWords with ⟨d, ws⟩
   rcases hw' : t'.traceWords with ⟨d', ws'⟩
   rw [hw, hw'] at h
@@ -432,10 +445,10 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
   refine ⟨(escName_inj h1).symm, ?_⟩
   have h2 : d' ++ joinWords ws' = d ++ joinWords ws := by
     simpa only [List.append_assoc] using List.append_cancel_right (by simpa only [List.append_assoc] using h2)
-  have slashless : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) → '/' ∉ joinWords ws := by
+  have slashless : ∀ {u : TestInput} {d ws}, u.traceWords = (d, ws) → '/' ∉ joinWords ws := by
     intro u d ws hu
     refine not_mem_joinWords (by decide) ?_
-    rcases u with g | n | g | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
+    rcases u with g | n | g | ⟨a, b⟩ <;> simp only [TestInput.traceWords, Prod.mk.injEq]
       at hu <;> obtain ⟨rfl, rfl⟩ := hu
     · exact fun w hw => (breakWords_spaceless _ w hw).2
     · exact fun w hw => (breakWords_spaceless _ w hw).2
@@ -447,15 +460,15 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
       · exact p a w hw
       · decide
       · exact p b w hw
-  have nonempty : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) → ws ≠ [] := by
+  have nonempty : ∀ {u : TestInput} {d ws}, u.traceWords = (d, ws) → ws ≠ [] := by
     intro u d ws hu
-    rcases u with ((_ | m) | ⟨c, _⟩ | _ | c) | n | g | ⟨a, b⟩ <;> simp only [Target.traceWords,
+    rcases u with ((_ | m) | ⟨c, _⟩ | _ | c) | n | g | ⟨a, b⟩ <;> simp only [TestInput.traceWords,
       Prod.mk.injEq] at hu <;> obtain ⟨rfl, rfl⟩ := hu <;>
       simp [breakWords, pairWords]
     cases g <;> simp [BehaviorTarget.words] <;> split <;> simp
-  have spaceless : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) → ∀ w ∈ ws, ' ' ∉ w := by
+  have spaceless : ∀ {u : TestInput} {d ws}, u.traceWords = (d, ws) → ∀ w ∈ ws, ' ' ∉ w := by
     intro u d ws hu
-    rcases u with g | n | g | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
+    rcases u with g | n | g | ⟨a, b⟩ <;> simp only [TestInput.traceWords, Prod.mk.injEq]
       at hu <;> obtain ⟨rfl, rfl⟩ := hu
     · exact fun w hw => (breakWords_spaceless _ w hw).1
     · exact fun w hw => (breakWords_spaceless _ w hw).1
@@ -464,10 +477,10 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
   have dirs : d = d' ∧ ws = ws' := by
     have hs := slashless hw
     have hs' := slashless hw'
-    have hd : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) →
+    have hd : ∀ {u : TestInput} {d ws}, u.traceWords = (d, ws) →
         d = [] ∨ d = "violated/".toList ∨ d = "pairs/".toList := by
       intro u d ws hu
-      rcases u with g | n | g | ⟨a, b⟩ <;> simp only [Target.traceWords, Prod.mk.injEq]
+      rcases u with g | n | g | ⟨a, b⟩ <;> simp only [TestInput.traceWords, Prod.mk.injEq]
         at hu <;> obtain ⟨rfl, rfl⟩ := hu <;> simp
     have key : ∀ {d1 d2 : List Char} {j1 j2 : List Char},
         (d1 = [] ∨ d1 = "violated/".toList ∨ d1 = "pairs/".toList) →
@@ -490,7 +503,7 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
     exact ⟨hdd.symm, (joinWords_inj (spaceless hw') (spaceless hw) (nonempty hw') (nonempty hw) hj).symm⟩
   obtain ⟨rfl, rfl⟩ := dirs
   rcases t with g | n | g | ⟨a, b⟩ <;> rcases t' with g' | n' | g' | ⟨a', b'⟩ <;>
-    simp only [Target.traceWords, Prod.mk.injEq] at hw hw' <;>
+    simp only [TestInput.traceWords, Prod.mk.injEq] at hw hw' <;>
     obtain ⟨rfl, rfl⟩ := hw <;> (try obtain ⟨hd, hws⟩ := hw') <;> (try cases hw')
   all_goals first
     | exact breakWords_inj rfl rfl hws.symm
@@ -516,6 +529,6 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
 #guard traceFile "s" (.behavior (.event (some "é"))) == "s/event %C3%A9.jsonl"
 
 #guard targetKey "counter" (.fault (.invariant none "under 50")) ++ ".jsonl" ==
-  traceFile "counter" (.fault (.invariant none "under 50"))
+  traceFile "counter" (Target.fault (.invariant none "under 50")).input
 
 end Tazuna.Cli

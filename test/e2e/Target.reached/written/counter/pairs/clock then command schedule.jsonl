@@ -1,0 +1,7 @@
+{"service":"counter","trace":1}
+{"caller":{"tag":"User"},"id":"1","in":"request","input":1,"name":"add","time":0}
+{"out":"answer","outcome":"accepted","time":0,"to":"1"}
+{"out":"event","time":0,"value":{"amount":1,"tag":"Added"}}
+{"in":"clock","time":1}
+{"caller":{"tag":"User"},"id":"2","in":"request","input":{"at":-10,"by":"0","day":2,"tag":"Booking"},"name":"schedule","time":1}
+{"out":"answer","outcome":"rejected","rejection":{"tag":"NotAdmin"},"time":1,"to":"2"}
