@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(total: Int)
@@ -35,7 +35,9 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
+    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
+      Ok([Added(c.input)])
+    },
     ensures: [
       tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
         after.records.total > after.ctx.records.total
@@ -78,7 +80,7 @@ fn tally_add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(c: CommandContext(Records, Caller, Int)) {
+    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Counted(c.input)])
     },
     ensures: [],

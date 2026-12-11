@@ -1,13 +1,13 @@
-import tazuna.{type CommandContext, type Id}
-import tazuna/table.{type Table}
+import tazuna
+import tazuna/table
 
 pub type Records {
-  Records(used: Table(Id, Bool))
+  Records(used: table.Table(tazuna.Id, Bool))
 }
 
 pub type Event {
-  Made(id: Id)
-  Used(id: Id)
+  Made(id: tazuna.Id)
+  Used(id: tazuna.Id)
 }
 
 pub type Caller {
@@ -59,7 +59,7 @@ fn make() -> tazuna.Command(
     name: "make",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Nil)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Nil)) {
       Ok([
         Made(tazuna.fresh(ctx.fresh, "a")),
         Made(tazuna.fresh(ctx.fresh, "b")),
@@ -81,7 +81,7 @@ fn mark() -> tazuna.Command(
   Records,
   Event,
   Caller,
-  Id,
+  tazuna.Id,
   tazuna.Never,
   tazuna.OutsideOnly,
 ) {
@@ -89,7 +89,7 @@ fn mark() -> tazuna.Command(
     name: "mark",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, tazuna.Id)) {
       case table.get(ctx.records.used, ctx.input) {
         Ok(False) -> Ok([Used(ctx.input)])
         _ -> Ok([])

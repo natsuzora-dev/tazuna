@@ -18,5 +18,5 @@
 +      tazuna.rule("positive", fn(got: Int) { 0 < got }),
 +      tazuna.rule("small", fn(got: Int) { most >= got }),
      ],
-     decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-     ensures: [
+     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
+       Ok([Added(c.input)])

@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(count: Int)
@@ -80,7 +80,9 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(_ctx: CommandContext(Records, Caller, Nil)) { Ok([Added]) },
+    decide: fn(_ctx: tazuna.CommandContext(Records, Caller, Nil)) {
+      Ok([Added])
+    },
     ensures: [],
   )
 }

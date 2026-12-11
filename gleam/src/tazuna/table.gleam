@@ -6,7 +6,7 @@
 //// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`
 //// in lean/. DO NOT EDIT.
 
-import tazuna/bag.{type Bag}
+import tazuna/bag
 
 /// A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function that returns data, such as an on_answer, captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.
 pub type Table(k, v)
@@ -42,12 +42,12 @@ pub fn size(_table: Table(k, v)) -> Int {
 }
 
 /// The keys.
-pub fn keys(_table: Table(k, v)) -> Bag(k) {
+pub fn keys(_table: Table(k, v)) -> bag.Bag(k) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// The values, one occurrence per key.
-pub fn values(_table: Table(k, v)) -> Bag(v) {
+pub fn values(_table: Table(k, v)) -> bag.Bag(v) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

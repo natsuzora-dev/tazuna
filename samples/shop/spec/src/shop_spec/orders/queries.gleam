@@ -1,17 +1,25 @@
 //// Orders' queries.
 
-import gleam/option.{type Option}
-import shop_spec/caller.{type Caller}
-import shop_spec/orders.{type Records, type Status}
-import tazuna.{type Id, type OutsideOnly, type Query, type QueryContext}
+import gleam/option
+import shop_spec/caller
+import shop_spec/orders
+import tazuna
 import tazuna/table
 
-pub fn order_status() -> Query(Records, Caller, Id, Option(Status), OutsideOnly) {
+pub fn order_status() -> tazuna.Query(
+  orders.Records,
+  caller.Caller,
+  tazuna.Id,
+  option.Option(orders.Status),
+  tazuna.OutsideOnly,
+) {
   tazuna.query(
     name: "order status",
     callers: tazuna.outside(caller.Customer, []),
     accepts: [],
-    resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
+    resolve: fn(
+      ctx: tazuna.QueryContext(orders.Records, caller.Caller, tazuna.Id),
+    ) {
       case table.get(ctx.records.orders, ctx.input) {
         Ok(found) -> option.Some(found.status)
         Error(Nil) -> option.None

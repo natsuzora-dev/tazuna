@@ -1,25 +1,33 @@
 //// The events that write orders' records, and the rules the records keep.
 
-import shop_spec/inventory.{type StockEvent}
-import shop_spec/orders.{type Line, type Reason, type Records, type Status}
-import shop_spec/payments.{type PaymentEvent}
-import tazuna.{type ApplyContext, type Id}
-import tazuna/bag.{type Bag}
-import tazuna/duration.{type Duration}
+import shop_spec/inventory
+import shop_spec/orders
+import shop_spec/payments
+import tazuna
+import tazuna/bag
+import tazuna/duration
 import tazuna/instant
 import tazuna/table
 
 pub type Event {
   PriceSet(sku: String, price: Int)
-  OrderPlaced(order: Id, email: String, lines: Bag(Line), total: Int)
-  PaymentRequested(order: Id, amount: Int)
-  OrderConfirmed(order: Id)
-  OrderCancelled(order: Id, reason: Reason)
-  StockNews(news: StockEvent)
-  PaymentNews(news: PaymentEvent)
+  OrderPlaced(
+    order: tazuna.Id,
+    email: String,
+    lines: bag.Bag(orders.Line),
+    total: Int,
+  )
+  PaymentRequested(order: tazuna.Id, amount: Int)
+  OrderConfirmed(order: tazuna.Id)
+  OrderCancelled(order: tazuna.Id, reason: orders.Reason)
+  StockNews(news: inventory.StockEvent)
+  PaymentNews(news: payments.PaymentEvent)
 }
 
-pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
+pub fn apply(
+  ctx: tazuna.ApplyContext(orders.Records),
+  event: Event,
+) -> orders.Records {
   let records = ctx.records
   case event {
     PriceSet(sku:, price:) ->
@@ -51,11 +59,15 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-pub fn time_to_pay() -> Duration {
+pub fn time_to_pay() -> duration.Duration {
   duration.minutes(15)
 }
 
-fn set_status(records: Records, order: Id, status: Status) -> Records {
+fn set_status(
+  records: orders.Records,
+  order: tazuna.Id,
+  status: orders.Status,
+) -> orders.Records {
   case table.get(records.orders, order) {
     Ok(found) ->
       orders.Records(
@@ -70,19 +82,19 @@ fn set_status(records: Records, order: Id, status: Status) -> Records {
   }
 }
 
-pub fn is_open(status: Status) -> Bool {
+pub fn is_open(status: orders.Status) -> Bool {
   case status {
     orders.AwaitingStock | orders.AwaitingPayment -> True
     orders.Confirmed | orders.Cancelled(..) -> False
   }
 }
 
-pub fn invariants() -> List(tazuna.Rule(Records)) {
+pub fn invariants() -> List(tazuna.Rule(orders.Records)) {
   [
-    tazuna.rule("every price is positive", fn(records: Records) {
+    tazuna.rule("every price is positive", fn(records: orders.Records) {
       table.all(records.prices, satisfying: fn(_sku, price) { price > 0 })
     }),
-    tazuna.rule("every total is positive", fn(records: Records) {
+    tazuna.rule("every total is positive", fn(records: orders.Records) {
       table.all(records.orders, satisfying: fn(_order, found) {
         found.total > 0
       })

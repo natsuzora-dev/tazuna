@@ -1,8 +1,8 @@
 import gleam/option
-import tazuna.{type CommandContext}
-import tazuna/date.{type Date}
+import tazuna
+import tazuna/date
 import tazuna/duration
-import tazuna/instant.{type Instant}
+import tazuna/instant
 
 pub type Records {
   Records(total: Int)
@@ -17,7 +17,12 @@ pub type Caller {
 }
 
 pub type Booking {
-  Booking(by: tazuna.Id, day: Date, from: Instant, until: Instant)
+  Booking(
+    by: tazuna.Id,
+    day: date.Date,
+    from: instant.Instant,
+    until: instant.Instant,
+  )
 }
 
 pub fn spec() -> tazuna.Spec {
@@ -101,7 +106,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
     ensures: [
@@ -126,7 +131,7 @@ fn schedule() -> tazuna.Command(
     accepts: [
       tazuna.rule("after the epoch", fn(b: Booking) { days(b.day) > 0 }),
     ],
-    decide: fn(ctx: CommandContext(Records, Caller, Booking)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Booking)) {
       case instant.is_before(ctx.input.from, ctx.input.until) {
         True -> Ok([Added(days(ctx.input.day))])
         False -> Ok([])
@@ -136,7 +141,7 @@ fn schedule() -> tazuna.Command(
   )
 }
 
-fn days(d: Date) -> Int {
+fn days(d: date.Date) -> Int {
   date.days_between(from: date.from_epoch_day(0), to: d)
 }
 

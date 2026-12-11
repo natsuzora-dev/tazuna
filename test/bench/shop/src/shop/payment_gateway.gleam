@@ -1,9 +1,9 @@
-import tazuna.{type Id}
+import tazuna
 
 /// A charge at the payment gateway, in cents; the order is the idempotency
 /// key, so the gateway drops a retried charge it already took.
 pub type Charge {
-  Charge(order: Id, amount: Int, currency: String)
+  Charge(order: tazuna.Id, amount: Int, currency: String)
 }
 
 pub type Receipt {

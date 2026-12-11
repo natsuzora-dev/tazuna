@@ -1,8 +1,8 @@
-import gleam/option.{type Option}
-import tazuna.{type CommandContext}
+import gleam/option
+import tazuna
 
 pub type Records {
-  Records(total: Int, last: Option(Int))
+  Records(total: Int, last: option.Option(Int))
 }
 
 pub type Event {
@@ -43,7 +43,9 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
-    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
+    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
+      Ok([Added(c.input)])
+    },
     ensures: [
       tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
         after.records.total > after.ctx.records.total
@@ -64,7 +66,7 @@ fn audit() -> tazuna.Command(
     name: "audit",
     callers: tazuna.own(),
     accepts: [],
-    decide: fn(c: CommandContext(Records, Caller, Int)) {
+    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Audited(c.input)])
     },
     ensures: [],

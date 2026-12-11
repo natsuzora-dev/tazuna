@@ -4,7 +4,7 @@
 //// value. Asymmetric operands make a swapped argument or a clause taken out of
 //// order show as another value.
 
-import gleam/option.{type Option}
+import gleam/option
 import tazuna
 
 pub type Point {
@@ -272,7 +272,7 @@ fn guarded_field(s: Shape) -> Int {
   }
 }
 
-fn nested_field(o: Option(Shape)) -> Int {
+fn nested_field(o: option.Option(Shape)) -> Int {
   case o {
     option.Some(Rect(..) as r) -> r.w - r.h
     _ -> 0
@@ -353,7 +353,7 @@ fn tupled(t: #(Int, String)) -> Int {
   }
 }
 
-fn optional(o: Option(Int)) -> Int {
+fn optional(o: option.Option(Int)) -> Int {
   case o {
     option.Some(x) if x > 2 -> x
     option.Some(_) -> 0

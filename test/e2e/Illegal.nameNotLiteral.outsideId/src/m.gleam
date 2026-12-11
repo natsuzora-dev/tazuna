@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(total: Int)
@@ -35,7 +35,9 @@ fn add() -> tazuna.Command(
         tazuna.outside_id(name) == tazuna.outside_id("admin")
       }),
     ],
-    decide: fn(_c: CommandContext(Records, Caller, String)) { Ok([Added(1)]) },
+    decide: fn(_c: tazuna.CommandContext(Records, Caller, String)) {
+      Ok([Added(1)])
+    },
     ensures: [],
   )
 }

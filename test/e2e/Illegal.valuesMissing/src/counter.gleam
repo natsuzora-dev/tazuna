@@ -1,7 +1,7 @@
 //// The README's counter without its rule that the amount is positive. The amount then has no boundaries and the
 //// scope gives it no values, so explore would try no `add`, and check refuses the model.
 
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(count: Int)
@@ -80,7 +80,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
     ensures: [],

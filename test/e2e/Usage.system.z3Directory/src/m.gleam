@@ -1,17 +1,21 @@
-import gleam/option.{type Option}
-import tazuna.{type CommandContext, type Id, type QueryContext}
+import gleam/option
+import tazuna
 import tazuna/bag
 import tazuna/duration
-import tazuna/instant.{type Instant}
+import tazuna/instant
 
 pub type Records {
-  Records(total: Int, first: Option(Id), moved_at: Option(Instant))
+  Records(
+    total: Int,
+    first: option.Option(tazuna.Id),
+    moved_at: option.Option(instant.Instant),
+  )
 }
 
 pub type Event {
   Added(amount: Int)
-  Tagged(id: Id)
-  Made(id: Id)
+  Tagged(id: tazuna.Id)
+  Made(id: tazuna.Id)
   Pinged
 }
 
@@ -58,7 +62,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(c: CommandContext(Records, Caller, Int)) {
+    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(c.input < 100, or: TooBig)
       Ok([Added(c.input), Tagged(tazuna.fresh(c.fresh, "tag"))])
     },
@@ -82,7 +86,7 @@ fn pair() -> tazuna.Command(
     name: "pair",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(c: CommandContext(Records, Caller, Nil)) {
+    decide: fn(c: tazuna.CommandContext(Records, Caller, Nil)) {
       Ok([
         Made(tazuna.fresh(c.fresh, "first")),
         Made(tazuna.fresh(c.fresh, "second")),
@@ -92,12 +96,18 @@ fn pair() -> tazuna.Command(
   )
 }
 
-fn is_first() -> tazuna.Query(Records, Caller, Id, Bool, tazuna.OutsideOnly) {
+fn is_first() -> tazuna.Query(
+  Records,
+  Caller,
+  tazuna.Id,
+  Bool,
+  tazuna.OutsideOnly,
+) {
   tazuna.query(
     name: "is_first",
     callers: tazuna.outside(User, []),
     accepts: [],
-    resolve: fn(c: QueryContext(Records, Caller, Id)) {
+    resolve: fn(c: tazuna.QueryContext(Records, Caller, tazuna.Id)) {
       c.records.first == option.Some(c.input)
     },
   )
@@ -108,7 +118,9 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
     name: "total",
     callers: tazuna.outside(User, []),
     accepts: [],
-    resolve: fn(c: QueryContext(Records, Caller, Nil)) { c.records.total },
+    resolve: fn(c: tazuna.QueryContext(Records, Caller, Nil)) {
+      c.records.total
+    },
   )
 }
 

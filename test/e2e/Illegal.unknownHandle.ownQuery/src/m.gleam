@@ -1,4 +1,4 @@
-import tazuna.{type QueryContext}
+import tazuna
 
 pub type Records {
   Records(total: Int)
@@ -35,7 +35,7 @@ fn apply(ctx: tazuna.ApplyContext(Records), _event: Event) -> Records {
   ctx.records
 }
 
-fn resolve(ctx: QueryContext(Records, Caller, Nil)) -> Int {
+fn resolve(ctx: tazuna.QueryContext(Records, Caller, Nil)) -> Int {
   ctx.records.total
 }
 

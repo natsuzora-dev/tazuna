@@ -1,11 +1,11 @@
-import tazuna.{type CommandContext, type Id, type QueryContext}
+import tazuna
 
 pub type Records {
   Records(made: Int)
 }
 
 pub type Event {
-  Made(id: Id)
+  Made(id: tazuna.Id)
 }
 
 pub type Caller {
@@ -53,7 +53,7 @@ fn make() -> tazuna.Command(
     name: "make",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Nil)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Nil)) {
       Ok([
         Made(tazuna.fresh(ctx.fresh, "a")),
         Made(tazuna.fresh(ctx.fresh, "b")),
@@ -71,12 +71,12 @@ fn make() -> tazuna.Command(
   )
 }
 
-fn peek() -> tazuna.Query(Records, Caller, Id, Nil, tazuna.OutsideOnly) {
+fn peek() -> tazuna.Query(Records, Caller, tazuna.Id, Nil, tazuna.OutsideOnly) {
   tazuna.query(
     name: "peek",
     callers: tazuna.outside(User, []),
     accepts: [],
-    resolve: fn(_ctx: QueryContext(Records, Caller, Id)) { Nil },
+    resolve: fn(_ctx: tazuna.QueryContext(Records, Caller, tazuna.Id)) { Nil },
   )
 }
 
@@ -85,7 +85,9 @@ fn made() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
     name: "made",
     callers: tazuna.outside(User, []),
     accepts: [],
-    resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.made },
+    resolve: fn(ctx: tazuna.QueryContext(Records, Caller, Nil)) {
+      ctx.records.made
+    },
   )
 }
 

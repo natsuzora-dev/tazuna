@@ -2,15 +2,15 @@
 
 import shop_spec/orders
 import shop_spec/payment_gateway
-import shop_spec/payments.{type Records}
+import shop_spec/payments
 import shop_spec/payments/commands
 import shop_spec/payments/queries
 import shop_spec/payments/reactions
 import shop_spec/payments/state
-import tazuna.{type Scope, type Service}
+import tazuna
 import tazuna/table
 
-pub fn service() -> Service(Records) {
+pub fn service() -> tazuna.Service(payments.Records) {
   tazuna.service(
     name: "payments",
     initial: payments.Records(payments: table.new()),
@@ -32,12 +32,14 @@ pub fn service() -> Service(Records) {
   )
 }
 
-pub fn scope() -> Scope {
+pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
     bounds: tazuna.bounds(at_most: 2, except: [
       tazuna.bound(
-        of: tazuna.table_field(fn(records: Records) { records.payments }),
+        of: tazuna.table_field(fn(records: payments.Records) {
+          records.payments
+        }),
         at_most: 2,
       ),
     ]),

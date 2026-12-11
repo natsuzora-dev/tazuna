@@ -1,10 +1,10 @@
 //// The command's decide builds a `Bounds`: the solver has no value for a structure value, so check refuses the model.
 
-import tazuna.{type CommandContext}
-import tazuna/table.{type Table}
+import tazuna
+import tazuna/table
 
 pub type Records {
-  Records(seen: Table(Int, Int))
+  Records(seen: table.Table(Int, Int))
 }
 
 pub type Event {
@@ -84,7 +84,7 @@ fn see() -> tazuna.Command(
     name: "see",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       let b = tazuna.bounds(at_most: ctx.input, except: [])
       let _ = b
       Ok([Seen(ctx.input)])

@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -92,6 +92,13 @@
+@@ -96,6 +96,13 @@
                dates: [],
                outside_ids: 0,
              ),
@@ -14,7 +14,7 @@
            ],
          ),
          search: tazuna.search(steps: 5),
-@@ -198,6 +205,7 @@
+@@ -202,6 +209,7 @@
        tazuna.declare_command(open()),
        tazuna.declare_command(mark()),
        tazuna.declare_command(check()),
@@ -22,7 +22,7 @@
      ],
      subscriptions: [],
      machines: [],
-@@ -298,6 +306,51 @@
+@@ -302,6 +310,51 @@
    )
  }
  
@@ -40,7 +40,7 @@
 +    name: "check_again",
 +    callers: tazuna.outside(User, []),
 +    accepts: [],
-+    decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
++    decide: fn(ctx: tazuna.CommandContext(Marks, Caller, Int)) {
 +      case ctx.records.h, ctx.records.at {
 +        option.Some(h), option.Some(at) ->
 +          case

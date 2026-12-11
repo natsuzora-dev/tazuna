@@ -2,32 +2,29 @@
 //// task is added, if it is still open, the service mails a reminder.
 
 import gleam/option
-import tazuna.{
-  type ApplyContext, type CommandContext, type Id, type QueryContext,
-  type TimerContext,
-}
+import tazuna
 import tazuna/duration
-import tazuna/instant.{type Instant}
-import tazuna/table.{type Table}
+import tazuna/instant
+import tazuna/table
 
 pub type Task {
   Task(title: String, reminder: Reminder)
 }
 
 pub type Reminder {
-  Pending(at: Instant)
+  Pending(at: instant.Instant)
   Sent
 }
 
 /// The open tasks. Completing a task removes it.
 pub type Records {
-  Records(tasks: Table(Id, Task))
+  Records(tasks: table.Table(tazuna.Id, Task))
 }
 
 pub type Event {
-  Added(task: Id, title: String)
-  Completed(task: Id)
-  Reminded(task: Id, title: String)
+  Added(task: tazuna.Id, title: String)
+  Completed(task: tazuna.Id)
+  Reminded(task: tazuna.Id, title: String)
 }
 
 pub type Caller {
@@ -84,7 +81,7 @@ fn service() -> tazuna.Service(Records) {
   )
 }
 
-fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
     Added(id, title) ->
@@ -111,7 +108,7 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
 }
 
 /// The task a run of `add` makes, from its source of new ids.
-fn new_task(fresh: tazuna.Fresh) -> Id {
+fn new_task(fresh: tazuna.Fresh) -> tazuna.Id {
   tazuna.fresh(fresh, "task")
 }
 
@@ -153,7 +150,7 @@ fn complete() -> tazuna.Command(
   Records,
   Event,
   Caller,
-  Id,
+  tazuna.Id,
   Rejection,
   tazuna.OutsideOnly,
 ) {
@@ -161,14 +158,14 @@ fn complete() -> tazuna.Command(
     name: "complete",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, tazuna.Id)) {
       use _task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
       Ok([Completed(ctx.input)])
     },
     ensures: [
       tazuna.rule(
         "the task is gone",
-        fn(after: tazuna.After(Records, Caller, Id)) {
+        fn(after: tazuna.After(Records, Caller, tazuna.Id)) {
           table.get(after.records.tasks, after.ctx.input) == Error(Nil)
         },
       ),
@@ -180,7 +177,7 @@ fn remind() -> tazuna.Command(
   Records,
   Event,
   Caller,
-  Id,
+  tazuna.Id,
   Rejection,
   tazuna.Sendable,
 ) {
@@ -188,7 +185,7 @@ fn remind() -> tazuna.Command(
     name: "remind",
     callers: tazuna.own(),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, tazuna.Id)) {
       use task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
       Ok([Reminded(ctx.input, task.title)])
     },
@@ -201,13 +198,13 @@ fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
     name: "open tasks",
     callers: tazuna.outside(User, []),
     accepts: [],
-    resolve: fn(ctx: QueryContext(Records, Caller, Nil)) {
+    resolve: fn(ctx: tazuna.QueryContext(Records, Caller, Nil)) {
       table.size(ctx.records.tasks)
     },
   )
 }
 
-fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
+fn reminder() -> tazuna.Machine(Records, Event, tazuna.Id, Phase) {
   tazuna.machine(
     name: "reminder",
     instances: fn(records: Records) {
@@ -220,7 +217,7 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
     initial: Waiting,
     on: fn(_ctx, _event) { tazuna.Stay },
     timers: tazuna.timers(
-      due: fn(ctx: TimerContext(Records, Id, Phase)) {
+      due: fn(ctx: tazuna.TimerContext(Records, tazuna.Id, Phase)) {
         case ctx.state, table.get(ctx.records.tasks, ctx.key) {
           Waiting, Ok(Task(reminder: Pending(at:), ..)) ->
             option.Some(tazuna.Timer(at:, enter: Due))
@@ -244,7 +241,7 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
     invariants: [
       tazuna.rule(
         "a due reminder went out",
-        fn(ctx: tazuna.MachineContext(Records, Id, Phase)) {
+        fn(ctx: tazuna.MachineContext(Records, tazuna.Id, Phase)) {
           ctx.state == Waiting
         },
       ),

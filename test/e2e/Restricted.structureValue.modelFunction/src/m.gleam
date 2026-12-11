@@ -1,11 +1,11 @@
 //// The command's decide calls a function that returns a `Limit`: the solver has no value for the structure value its
 //// body builds, so check refuses the model at the built-in in that body.
 
-import tazuna.{type CommandContext}
-import tazuna/table.{type Table}
+import tazuna
+import tazuna/table
 
 pub type Records {
-  Records(seen: Table(Int, Int))
+  Records(seen: table.Table(Int, Int))
 }
 
 pub type Event {
@@ -85,7 +85,7 @@ fn see() -> tazuna.Command(
     name: "see",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       let limit = no_limit()
       let _ = limit
       Ok([Seen(ctx.input)])

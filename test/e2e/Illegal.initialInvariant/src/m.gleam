@@ -1,5 +1,5 @@
 import gleam/option
-import tazuna.{type CommandContext}
+import tazuna
 import tazuna/duration
 
 pub type Records {
@@ -78,7 +78,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
     ensures: [

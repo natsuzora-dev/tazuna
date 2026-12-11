@@ -1,13 +1,13 @@
 --- m.gleam
 +++ m.gleam
 @@ -1,5 +1,6 @@
- import gleam/option.{type Option}
- import tazuna.{type CommandContext}
+ import gleam/option
+ import tazuna
 +import tazuna/duration
  
  pub type Records {
-   Records(total: Int, last: Option(Int))
-@@ -165,8 +166,23 @@
+   Records(total: Int, last: option.Option(Int))
+@@ -167,8 +168,23 @@
            depth: 2,
            states: 50,
            items_at_most: 1,

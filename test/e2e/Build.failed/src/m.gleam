@@ -1,11 +1,11 @@
 //// `decide` emits `Seen` with a String where the event holds an Int, which `gleam build` rejects and
 //// `gleam run -m tazuna` does not compile.
 
-import tazuna.{type CommandContext}
-import tazuna/table.{type Table}
+import tazuna
+import tazuna/table
 
 pub type Records {
-  Records(seen: Table(Int, Int))
+  Records(seen: table.Table(Int, Int))
 }
 
 pub type Event {
@@ -85,7 +85,9 @@ fn see() -> tazuna.Command(
     name: "see",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) { Ok([Seen("one")]) },
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
+      Ok([Seen("one")])
+    },
     ensures: [],
   )
 }

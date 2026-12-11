@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(total: Int)
@@ -85,7 +85,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
     ensures: [],
@@ -104,7 +104,7 @@ fn check() -> tazuna.Command(
     name: "check",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Nil)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Nil)) {
       use <- tazuna.require(ctx.records.total >= 0, Negative)
       Ok([])
     },

@@ -1,17 +1,21 @@
-import gleam/option.{type Option}
-import tazuna.{type CommandContext, type Id, type QueryContext}
+import gleam/option
+import tazuna
 import tazuna/bag
 import tazuna/duration
-import tazuna/instant.{type Instant}
+import tazuna/instant
 
 pub type Records {
-  Records(total: Int, first: Option(Id), moved_at: Option(Instant))
+  Records(
+    total: Int,
+    first: option.Option(tazuna.Id),
+    moved_at: option.Option(instant.Instant),
+  )
 }
 
 pub type Event {
   Added(amount: Int)
-  Tagged(id: Id)
-  Made(id: Id)
+  Tagged(id: tazuna.Id)
+  Made(id: tazuna.Id)
   Pinged
 }
 
@@ -86,7 +90,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(ctx.input < 100, or: TooBig)
       Ok([Added(ctx.input), Tagged(tazuna.fresh(ctx.fresh, "tag"))])
     },
@@ -103,7 +107,9 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
     name: "total",
     callers: tazuna.outside(User, []),
     accepts: [],
-    resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.total },
+    resolve: fn(ctx: tazuna.QueryContext(Records, Caller, Nil)) {
+      ctx.records.total
+    },
   )
 }
 
@@ -119,7 +125,7 @@ fn pair() -> tazuna.Command(
     name: "pair",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Nil)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Nil)) {
       Ok([
         Made(tazuna.fresh(ctx.fresh, "first")),
         Made(tazuna.fresh(ctx.fresh, "second")),
@@ -129,12 +135,18 @@ fn pair() -> tazuna.Command(
   )
 }
 
-fn is_first() -> tazuna.Query(Records, Caller, Id, Bool, tazuna.OutsideOnly) {
+fn is_first() -> tazuna.Query(
+  Records,
+  Caller,
+  tazuna.Id,
+  Bool,
+  tazuna.OutsideOnly,
+) {
   tazuna.query(
     name: "is_first",
     callers: tazuna.outside(User, []),
     accepts: [],
-    resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
+    resolve: fn(ctx: tazuna.QueryContext(Records, Caller, tazuna.Id)) {
       ctx.records.first == option.Some(ctx.input)
     },
   )

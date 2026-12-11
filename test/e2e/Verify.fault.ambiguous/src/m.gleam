@@ -1,12 +1,12 @@
-import gleam/option.{type Option}
-import tazuna.{type CommandContext, type Id}
+import gleam/option
+import tazuna
 
 pub type Records {
-  Records(last: Option(Id), bad: Bool)
+  Records(last: option.Option(tazuna.Id), bad: Bool)
 }
 
 pub type Event {
-  Made(id: Id)
+  Made(id: tazuna.Id)
   Bad
 }
 
@@ -57,7 +57,7 @@ fn make() -> tazuna.Command(
     name: "make",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Nil)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Nil)) {
       Ok([
         Made(tazuna.fresh(ctx.fresh, "a")),
         Made(tazuna.fresh(ctx.fresh, "b")),
@@ -71,7 +71,7 @@ fn mark() -> tazuna.Command(
   Records,
   Event,
   Caller,
-  Id,
+  tazuna.Id,
   tazuna.Never,
   tazuna.OutsideOnly,
 ) {
@@ -79,7 +79,7 @@ fn mark() -> tazuna.Command(
     name: "mark",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, tazuna.Id)) {
       case ctx.records.last == option.Some(ctx.input) {
         True -> Ok([Bad])
         False -> Ok([])

@@ -1,9 +1,9 @@
-import tazuna.{type CommandContext}
+import tazuna
 import tazuna/bag
-import tazuna/table.{type Table}
+import tazuna/table
 
 pub type Records {
-  Records(tasks: Table(Int, String), log: List(String))
+  Records(tasks: table.Table(Int, String), log: List(String))
 }
 
 pub type Event {
@@ -31,7 +31,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(c: CommandContext(Records, Caller, String)) {
+    decide: fn(c: tazuna.CommandContext(Records, Caller, String)) {
       Ok([Added(c.input)])
     },
     ensures: [],
@@ -133,12 +133,12 @@ pub fn fine() -> tazuna.Model {
   )
 }
 
-fn task_table(records: Records) -> Table(Int, String) {
+fn task_table(records: Records) -> table.Table(Int, String) {
   records.tasks
 }
 
 /// Not written `fn(r) { r.field }`, so check cannot read which field it names.
-fn first_table(records: Records) -> Table(Int, String) {
+fn first_table(records: Records) -> table.Table(Int, String) {
   case records {
     Records(tasks, ..) -> tasks
   }

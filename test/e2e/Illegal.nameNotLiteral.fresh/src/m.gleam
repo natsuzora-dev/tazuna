@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext, type Id}
+import tazuna
 
 pub type Records {
   Records(total: Int)
@@ -6,7 +6,7 @@ pub type Records {
 
 pub type Event {
   Added(amount: Int)
-  Tagged(id: Id)
+  Tagged(id: tazuna.Id)
 }
 
 pub type Caller {
@@ -33,7 +33,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(c: CommandContext(Records, Caller, String)) {
+    decide: fn(c: tazuna.CommandContext(Records, Caller, String)) {
       Ok([Added(1), Tagged(tazuna.fresh(c.fresh, "tag"))])
     },
     ensures: [

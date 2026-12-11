@@ -64,12 +64,10 @@ inductive Tazuna.Restricted : Type
   `case` or an `if`, or read out of a tuple, a record or a collection. tazuna encodes a function by unfolding its body
   at each call, which needs the function fixed by the code. -/
   | functionChoice
-  /-- An import that names a value (a function, constant or constructor) unqualified, as `import gleam/option.{Some}`:
-  a spec refers to another module's value only qualified, as `option.Some`, so each value has one spelling and no
-  local name can shadow an imported one. Types may be imported unqualified. -/
-  | unqualifiedValue
-  /-- A module's type referred to qualified where the module imports it unqualified. -/
-  | mixedReference
+  /-- An import that names a type or a value unqualified, as `import gleam/option.{type Option, Some}`: a spec refers
+  to another module's name only qualified, as `option.Option(Int)` and `option.Some`, so each name has one spelling
+  and no local name can shadow an imported one. -/
+  | unqualifiedImport
   /-- A record update on a type with several variants, where the code does not show the record's variant: the record
   is no local bound by `as` to a constructor pattern of the variant, matched as a `case` subject by one, or bound by
   `let` to a call of its constructor. -/
@@ -92,8 +90,8 @@ def reporter : Restricted → Reporter
   | multiVariantUpdate => .engine
   | annotationNeeded => .both
   | unreadSyntax | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
-  | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType | unqualifiedValue
-  | mixedReference => .launcher
+  | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType
+  | unqualifiedImport => .launcher
 
 def byEngine (k : Restricted) : Bool := match k.reporter with
   | .launcher => false

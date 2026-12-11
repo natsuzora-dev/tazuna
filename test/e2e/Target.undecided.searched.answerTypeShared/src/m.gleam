@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(total: Int)
@@ -41,7 +41,9 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
-    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
+    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
+      Ok([Added(c.input)])
+    },
     ensures: [],
   )
 }
@@ -58,7 +60,9 @@ fn note() -> tazuna.Command(
     name: "note",
     callers: tazuna.own(),
     accepts: [],
-    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Noted(c.input)]) },
+    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
+      Ok([Noted(c.input)])
+    },
     ensures: [],
   )
 }

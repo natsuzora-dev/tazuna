@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(rank: fn(Int) -> Int)
@@ -29,7 +29,7 @@ fn rank() -> tazuna.Command(
     name: "rank",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([Ranked]) },
+    decide: fn(_c: tazuna.CommandContext(Records, Caller, Int)) { Ok([Ranked]) },
     ensures: [],
   )
 }

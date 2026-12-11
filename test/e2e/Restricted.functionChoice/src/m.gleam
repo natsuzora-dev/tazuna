@@ -1,11 +1,11 @@
 //// The invariant picks a function by a `case` and calls it: the solver has no term for a function chosen by a value,
 //// so check refuses the model.
 
-import tazuna.{type CommandContext}
-import tazuna/table.{type Table}
+import tazuna
+import tazuna/table
 
 pub type Records {
-  Records(seen: Table(Int, Int))
+  Records(seen: table.Table(Int, Int))
 }
 
 pub type Event {
@@ -85,7 +85,7 @@ fn see() -> tazuna.Command(
     name: "see",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Seen(ctx.input)])
     },
     ensures: [],

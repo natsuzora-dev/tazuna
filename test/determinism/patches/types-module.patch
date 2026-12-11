@@ -1,12 +1,12 @@
 --- m.gleam
 +++ m.gleam
 @@ -1,19 +1,7 @@
- import gleam/option.{type Option}
-+import kinds.{type Caller, type Event, type Records}
- import tazuna.{type CommandContext}
+ import gleam/option
++import kinds
+ import tazuna
  
 -pub type Records {
--  Records(total: Int, last: Option(Int))
+-  Records(total: Int, last: option.Option(Int))
 -}
 -
 -pub type Event {
@@ -21,8 +21,15 @@
  /// A declared type with a parameter, which the edits rename.
  pub type Pair(a) {
    Pair(left: a, right: a)
-@@ -26,8 +14,8 @@
- fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
+@@ -23,41 +11,47 @@
+   tazuna.external_command(name: "send")
+ }
+ 
+-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
++fn apply(
++  ctx: tazuna.ApplyContext(kinds.Records),
++  e: kinds.Event,
++) -> kinds.Records {
    let r = ctx.records
    case e {
 -    Added(amount:) -> Records(..r, total: r.total + amount)
@@ -32,32 +39,76 @@
    }
  }
  
-@@ -41,9 +29,11 @@
+ fn add() -> tazuna.Command(
+-  Records,
+-  Event,
+-  Caller,
++  kinds.Records,
++  kinds.Event,
++  kinds.Caller,
+   Int,
+   tazuna.Never,
+   tazuna.OutsideOnly,
  ) {
    tazuna.command(
      name: "add",
 -    callers: tazuna.outside(User, []),
 +    callers: tazuna.outside(kinds.User, []),
      accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
--    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-+    decide: fn(c: CommandContext(Records, Caller, Int)) {
+-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
+-      Ok([Added(c.input)])
++    decide: fn(c: tazuna.CommandContext(kinds.Records, kinds.Caller, Int)) {
 +      Ok([kinds.Added(c.input)])
-+    },
+     },
      ensures: [
-       tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
-         after.records.total > after.ctx.records.total
-@@ -65,7 +55,7 @@
+-      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+-        after.records.total > after.ctx.records.total
+-      }),
++      tazuna.rule(
++        "grows",
++        fn(after: tazuna.After(kinds.Records, kinds.Caller, Int)) {
++          after.records.total > after.ctx.records.total
++        },
++      ),
+     ],
+   )
+ }
+ 
+ fn audit() -> tazuna.Command(
+-  Records,
+-  Event,
+-  Caller,
++  kinds.Records,
++  kinds.Event,
++  kinds.Caller,
+   Int,
+   tazuna.Never,
+   tazuna.Sendable,
+@@ -66,46 +60,46 @@
+     name: "audit",
      callers: tazuna.own(),
      accepts: [],
-     decide: fn(c: CommandContext(Records, Caller, Int)) {
+-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
 -      Ok([Audited(c.input)])
++    decide: fn(c: tazuna.CommandContext(kinds.Records, kinds.Caller, Int)) {
 +      Ok([kinds.Audited(c.input)])
      },
      ensures: [],
    )
-@@ -81,16 +71,16 @@
+ }
+ 
+ /// A generic helper written once and used at two types: each use is its own place.
+-fn audit_noting(got: Int, _note: a) -> tazuna.Effect(Event) {
++fn audit_noting(got: Int, _note: a) -> tazuna.Effect(kinds.Event) {
+   tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
+ }
+ 
+-fn notify() -> tazuna.Reaction(Records, Event) {
++fn notify() -> tazuna.Reaction(kinds.Records, kinds.Event) {
+   tazuna.reaction(
      name: "notify",
-     react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
+-    react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
++    react: fn(_c: tazuna.ReactionContext(kinds.Records), e: kinds.Event) {
        case e {
 -        Added(got) -> [
 +        kinds.Added(got) -> [
@@ -75,9 +126,14 @@
        }
      },
    )
-@@ -101,9 +91,9 @@
+ }
+ 
+-fn recheck() -> tazuna.Reaction(Records, Event) {
++fn recheck() -> tazuna.Reaction(kinds.Records, kinds.Event) {
+   tazuna.reaction(
      name: "recheck",
-     react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
+-    react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
++    react: fn(_c: tazuna.ReactionContext(kinds.Records), e: kinds.Event) {
        case e {
 -        Added(got) -> [
 +        kinds.Added(got) -> [
@@ -87,7 +143,7 @@
            }),
            tazuna.send_command(
              command: audit(),
-@@ -112,7 +102,7 @@
+@@ -114,7 +108,7 @@
            ),
            audit_noting(got, 0),
          ]
@@ -96,8 +152,12 @@
            tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
              []
            }),
-@@ -125,7 +115,7 @@
- fn counter() -> tazuna.Service(Records) {
+@@ -124,10 +118,10 @@
+   )
+ }
+ 
+-fn counter() -> tazuna.Service(Records) {
++fn counter() -> tazuna.Service(kinds.Records) {
    tazuna.service(
      name: "counter",
 -    initial: Records(total: 0, last: option.None),
@@ -105,3 +165,14 @@
      apply: apply,
      declarations: [
        tazuna.declare_command(add()),
+@@ -136,7 +130,9 @@
+     subscriptions: [],
+     machines: [],
+     reactions: [notify(), recheck()],
+-    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
++    invariants: [
++      tazuna.rule("not negative", fn(r: kinds.Records) { r.total >= 0 }),
++    ],
+     deadlines: [],
+     cascade: 4,
+   )

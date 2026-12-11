@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(total: Int)
@@ -42,7 +42,7 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
 }
 
 fn decide(
-  ctx: CommandContext(Records, Caller, Int),
+  ctx: tazuna.CommandContext(Records, Caller, Int),
 ) -> Result(List(Event), Rejection) {
   use <- tazuna.require(ctx.input < 100, or: TooBig)
   Ok([Added(ctx.input)])

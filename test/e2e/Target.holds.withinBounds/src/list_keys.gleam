@@ -1,12 +1,12 @@
 //// The invariant keys a table by lists and looks a list up in a bag, both of which compare lists by Gleam's `==`:
 //// the two equal keys make one entry.
 
-import tazuna.{type CommandContext}
+import tazuna
 import tazuna/bag
-import tazuna/table.{type Table}
+import tazuna/table
 
 pub type Records {
-  Records(seen: Table(Int, Int))
+  Records(seen: table.Table(Int, Int))
 }
 
 pub type Event {
@@ -94,7 +94,7 @@ fn see() -> tazuna.Command(
     name: "see",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Seen(ctx.input)])
     },
     ensures: [],

@@ -9,7 +9,7 @@ import gleam/string
 import tazuna/internal/ir
 import tazuna/internal/json
 import tazuna/internal/kind.{
-  External, Recursion, RecursiveType, UnqualifiedValue,
+  External, Recursion, RecursiveType, UnqualifiedImport,
 }
 import tazuna/internal/lower
 import tazuna/internal/names.{type Imports, InModule}
@@ -137,33 +137,35 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
         False -> Error(Nil)
       }
     })
-  // A spec refers to another module's value only qualified, so each value has
-  // one spelling and no local value can shadow an imported one.
+  // A spec refers to another module's name only qualified, so each name has
+  // one spelling and no local name can shadow an imported one.
   let unqualified =
     list.filter_map(m.ast.imports, fn(d) {
       let imp = d.definition
-      case imp.unqualified_values {
+      let alias = case imp.alias {
+        Some(g.Named(alias)) -> alias
+        _ -> names.last_segment(imp.module)
+      }
+      let named =
+        list.append(
+          list.map(imp.unqualified_types, fn(t) { #("type " <> t.name, t.name) }),
+          list.map(imp.unqualified_values, fn(v) { #(v.name, v.name) }),
+        )
+      case named {
         [] -> Error(Nil)
-        values ->
+        [first, ..] ->
           Ok(finding(
             m,
-            UnqualifiedValue,
+            UnqualifiedImport,
             imp.location,
             "import "
               <> imp.module
               <> " names "
-              <> string.join(list.map(values, fn(v) { v.name }), ", ")
-              <> " unqualified; drop them from the import and write each qualified, as "
-              <> case imp.alias {
-              Some(g.Named(alias)) -> alias
-              _ -> names.last_segment(imp.module)
-            }
+              <> string.join(list.map(named, fn(n) { n.0 }), ", ")
+              <> " unqualified; drop the braces and write each name qualified, as "
+              <> alias
               <> "."
-              <> {
-              list.first(values)
-              |> result.map(fn(v) { v.name })
-              |> result.unwrap("")
-            },
+              <> first.1,
           ))
       }
     })

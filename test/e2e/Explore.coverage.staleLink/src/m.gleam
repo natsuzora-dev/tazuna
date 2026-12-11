@@ -1,8 +1,8 @@
-import tazuna.{type CommandContext}
-import tazuna/bag.{type Bag}
+import tazuna
+import tazuna/bag
 
 pub type Records {
-  Records(total: Int, log: Bag(Int))
+  Records(total: Int, log: bag.Bag(Int))
 }
 
 pub type Event {
@@ -83,7 +83,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside_and_own(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
     ensures: [],

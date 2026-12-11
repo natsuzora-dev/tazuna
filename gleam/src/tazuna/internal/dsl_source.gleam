@@ -14,13 +14,13 @@ pub const modules = [
 //// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`
 //// in lean/. DO NOT EDIT.
 
-import gleam/option.{type Option}
-import tazuna/bag.{type Bag}
-import tazuna/date.{type Date}
-import tazuna/duration.{type Duration}
-import tazuna/instant.{type Instant}
+import gleam/option
+import tazuna/bag
+import tazuna/date
+import tazuna/duration
+import tazuna/instant
 import tazuna/internal/launch
-import tazuna/table.{type Table}
+import tazuna/table
 
 /// `gleam run -m tazuna -- <command> <root> [...]` checks the spec whose
 /// root module is `src/<root>.gleam`.
@@ -133,7 +133,7 @@ pub type CommandContext(records, caller, input) {
     records: records,
     caller: Origin(caller),
     input: input,
-    now: Instant,
+    now: instant.Instant,
     fresh: Fresh,
   )
 }
@@ -145,17 +145,17 @@ pub type Next(state) {
 
 /// A timer an instance waits for: a clock line at or after `at` that names the instance fires it, one timer per clock line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a clock line names its instance.
 pub type Timer(state) {
-  Timer(at: Instant, enter: state)
+  Timer(at: instant.Instant, enter: state)
 }
 
 /// What a machine's functions see of one instance: the records, its key and state, and the time of the step. `on` and `effect` see the records after the event is applied; `invariants` see them once the step's cascade ends.
 pub type MachineContext(records, key, state) {
-  MachineContext(records: records, key: key, state: state, now: Instant)
+  MachineContext(records: records, key: key, state: state, now: instant.Instant)
 }
 
 /// What `react` sees: the records after the event is applied, and the time of the step.
 pub type ReactionContext(records) {
-  ReactionContext(records: records, now: Instant)
+  ReactionContext(records: records, now: instant.Instant)
 }
 
 /// What `resolve` sees: the records, its caller and input, and the time of the step that runs it.
@@ -164,7 +164,7 @@ pub type QueryContext(records, caller, input) {
     records: records,
     caller: Origin(caller),
     input: input,
-    now: Instant,
+    now: instant.Instant,
   )
 }
 
@@ -179,7 +179,7 @@ pub type Origin(caller) {
 
 /// What `apply` sees: the records before the event, and the time of the step that applies it.
 pub type ApplyContext(records) {
-  ApplyContext(records: records, now: Instant)
+  ApplyContext(records: records, now: instant.Instant)
 }
 
 /// What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock.
@@ -287,7 +287,7 @@ pub fn outside_and_own(
 /// A machine: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, firing:)`. Each entry into a state, the start and a timer's firing included, runs `effect` once, and the effects it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in the order of their keys, which decides the order their effects start in; the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.
 pub fn machine(
   name _name: String,
-  instances _instances: fn(records) -> Bag(key),
+  instances _instances: fn(records) -> bag.Bag(key),
   initial _initial: state,
   on _on: fn(MachineContext(records, key, state), event) -> Next(state),
   timers _timers: Timers(records, key, state),
@@ -306,7 +306,7 @@ pub fn any_machine(
 
 /// A machine's instances wait for timers: `due` gives the `Timer` an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.
 pub fn timers(
-  due _due: fn(TimerContext(records, key, state)) -> Option(Timer(state)),
+  due _due: fn(TimerContext(records, key, state)) -> option.Option(Timer(state)),
   firing _firing: Firing,
 ) -> Timers(records, key, state) {
   panic as \"tazuna's built-ins run only in the engine\"
@@ -318,7 +318,7 @@ pub fn no_timers() -> Timers(records, key, state) {
 }
 
 /// A machine's timers each fire at most `bound` after their deadline: no clock line moves time past a waiting timer's deadline plus `bound` without firing it, and a clock line that keeps the time may still fire it. Every verdict of prove, explore and search speaks only of runs that keep the bound, and verify reads a log that breaks it as differing from the spec.
-pub fn late_by_at_most(bound _bound: Duration) -> Firing {
+pub fn late_by_at_most(bound _bound: duration.Duration) -> Firing {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -476,7 +476,7 @@ pub fn explore(
   depth _depth: Int,
   states _states: Int,
   items_at_most _items_at_most: Int,
-  waits _waits: List(Duration),
+  waits _waits: List(duration.Duration),
   values _values: List(Values(records)),
 ) -> Explore(records) {
   panic as \"tazuna's built-ins run only in the engine\"
@@ -492,7 +492,7 @@ pub fn values(
   of _of: InputKind(records),
   ints _ints: List(Int),
   strings _strings: List(String),
-  dates _dates: List(Date),
+  dates _dates: List(date.Date),
   outside_ids _outside_ids: Int,
 ) -> Values(records) {
   panic as \"tazuna's built-ins run only in the engine\"
@@ -559,12 +559,14 @@ pub fn bound(
 }
 
 /// The table field of the records that the function reads, written `fn(r) { r.field }`.
-pub fn table_field(_field: fn(records) -> Table(k, v)) -> Collection(records) {
+pub fn table_field(
+  _field: fn(records) -> table.Table(k, v),
+) -> Collection(records) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The bag field of the records that the function reads, written `fn(r) { r.field }`.
-pub fn bag_field(_field: fn(records) -> Bag(item)) -> Collection(records) {
+pub fn bag_field(_field: fn(records) -> bag.Bag(item)) -> Collection(records) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -585,8 +587,8 @@ pub fn deadline(
   name _name: String,
   after _after: fn(event) -> Bool,
   then _then: fn(event, event) -> Bool,
-  within _within: Duration,
-  at _at: fn(records, event) -> Option(Instant),
+  within _within: duration.Duration,
+  at _at: fn(records, event) -> option.Option(instant.Instant),
 ) -> Deadline(records, event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
@@ -693,7 +695,7 @@ pub fn max_by(_bag: Bag(a), by _by: fn(a) -> Int) -> Result(a, PickError) {
 //// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`
 //// in lean/. DO NOT EDIT.
 
-import tazuna/bag.{type Bag}
+import tazuna/bag
 
 /// A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function that returns data, such as an on_answer, captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.
 pub type Table(k, v)
@@ -729,12 +731,12 @@ pub fn size(_table: Table(k, v)) -> Int {
 }
 
 /// The keys.
-pub fn keys(_table: Table(k, v)) -> Bag(k) {
+pub fn keys(_table: Table(k, v)) -> bag.Bag(k) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The values, one occurrence per key.
-pub fn values(_table: Table(k, v)) -> Bag(v) {
+pub fn values(_table: Table(k, v)) -> bag.Bag(v) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -867,18 +869,18 @@ pub fn add(_left: Duration, _right: Duration) -> Duration {
 //// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`
 //// in lean/. DO NOT EDIT.
 
-import tazuna/duration.{type Duration}
+import tazuna/duration
 
 /// A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration.
 pub type Instant
 
 /// The instant the duration later (earlier when it is negative).
-pub fn add(_instant: Instant, _duration: Duration) -> Instant {
+pub fn add(_instant: Instant, _duration: duration.Duration) -> Instant {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The duration from the first instant to the second: negative when it is earlier.
-pub fn diff(from _from: Instant, to _to: Instant) -> Duration {
+pub fn diff(from _from: Instant, to _to: Instant) -> duration.Duration {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -923,8 +925,8 @@ pub const libraries = [
 //// months. The formulas are Howard Hinnant's days_from_civil and
 //// civil_from_days.
 
-import gleam/option.{type Option}
-import tazuna/date.{type Date}
+import gleam/option
+import tazuna/date
 
 /// A day of the week, Monday first, as ISO 8601 orders them.
 pub type Weekday {
@@ -960,7 +962,7 @@ pub type YearMonthDay {
 /// 1970-01-01, the day dates count from, was a Thursday: index 3 from Monday.
 const epoch_weekday = 3
 
-pub fn weekday(date: Date) -> Weekday {
+pub fn weekday(date: date.Date) -> Weekday {
   case floor_mod(epoch_day(date) + epoch_weekday, 7) {
     0 -> Monday
     1 -> Tuesday
@@ -972,7 +974,7 @@ pub fn weekday(date: Date) -> Weekday {
   }
 }
 
-pub fn year_month_day(date: Date) -> YearMonthDay {
+pub fn year_month_day(date: date.Date) -> YearMonthDay {
   let z = epoch_day(date) + 719_468
   let era = floor_div(z, 146_097)
   let day_of_era = z - era * 146_097
@@ -991,7 +993,7 @@ pub fn year_month_day(date: Date) -> YearMonthDay {
 
 /// The date with this year, month and day, or `None` when the month has no
 /// such day.
-pub fn date(year: Int, month: Month, day: Int) -> Option(Date) {
+pub fn date(year: Int, month: Month, day: Int) -> option.Option(date.Date) {
   case day >= 1 && day <= days_in_month(year, month) {
     True -> option.Some(from_valid(year, month, day))
     False -> option.None
@@ -1017,7 +1019,7 @@ pub fn is_leap_year(year: Int) -> Bool {
 /// The date that many months later (earlier when negative), on the last day of
 /// its month when the month is shorter than the date's day: January 31 plus a
 /// month is the last day of February.
-pub fn add_months_clamped(date: Date, months: Int) -> Date {
+pub fn add_months_clamped(date: date.Date, months: Int) -> date.Date {
   let ymd = year_month_day(date)
   let #(year, month) = shift_month(ymd, months)
   let last = days_in_month(year, month)
@@ -1030,7 +1032,10 @@ pub fn add_months_clamped(date: Date, months: Int) -> Date {
 /// The date that many months later (earlier when negative) on the same day of
 /// the month, or `None` when that month has no such day: January 31 plus a
 /// month is `None`.
-pub fn add_months_exact(start: Date, months: Int) -> Option(Date) {
+pub fn add_months_exact(
+  start: date.Date,
+  months: Int,
+) -> option.Option(date.Date) {
   let ymd = year_month_day(start)
   let #(year, month) = shift_month(ymd, months)
   date(year, month, ymd.day)
@@ -1041,7 +1046,7 @@ fn shift_month(ymd: YearMonthDay, months: Int) -> #(Int, Month) {
   #(floor_div(index, 12), month_of(floor_mod(index, 12) + 1))
 }
 
-fn from_valid(year: Int, month: Month, day: Int) -> Date {
+fn from_valid(year: Int, month: Month, day: Int) -> date.Date {
   let m = number_of(month)
   let #(y, from_march) = case m > 2 {
     True -> #(year, m - 3)
@@ -1055,7 +1060,7 @@ fn from_valid(year: Int, month: Month, day: Int) -> Date {
   date.from_epoch_day(era * 146_097 + day_of_era - 719_468)
 }
 
-fn epoch_day(of: Date) -> Int {
+fn epoch_day(of: date.Date) -> Int {
   date.days_between(from: date.from_epoch_day(0), to: of)
 }
 

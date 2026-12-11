@@ -1,14 +1,14 @@
 //// The scope of orders bounds a table of the stock service's records.
 
 import tazuna
-import tazuna/table.{type Table}
+import tazuna/table
 
 pub type Orders {
-  Orders(open: Table(Int, Int))
+  Orders(open: table.Table(Int, Int))
 }
 
 pub type Stock {
-  Stock(items: Table(Int, Int))
+  Stock(items: table.Table(Int, Int))
 }
 
 pub type Event {

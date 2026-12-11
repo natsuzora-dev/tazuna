@@ -46,7 +46,7 @@ A user adds a positive amount to the counter, so its count is never negative:
 ```gleam
 //// A counter that users raise by a positive amount.
 
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(count: Int)
@@ -125,7 +125,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("the amount is positive", fn(amount) { amount > 0 })],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
     ensures: [],

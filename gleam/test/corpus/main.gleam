@@ -1,11 +1,11 @@
-import corpus/shapes.{type Count, type Shape}
-import gleam/option.{type Option}
+import corpus/shapes
+import gleam/option
 import tazuna
 import tazuna/bag
 import tazuna/calendar
 import tazuna/date
-import tazuna/duration.{type Duration}
-import tazuna/instant.{type Instant}
+import tazuna/duration
+import tazuna/instant
 import tazuna/string
 import tazuna/table
 
@@ -61,7 +61,7 @@ pub fn with_unit(f: fn(Nil) -> Int) -> Int {
 }
 
 pub fn uses() -> Result(Int, String) {
-  use n: Count, _s <- with_callback(3)
+  use n: shapes.Count, _s <- with_callback(3)
   Ok(n + units())
 }
 
@@ -98,7 +98,7 @@ pub fn describe(e: Event) -> String {
   }
 }
 
-pub fn options(o: Option(Int)) -> Option(Int) {
+pub fn options(o: option.Option(Int)) -> option.Option(Int) {
   case o {
     option.Some(x) if x > 0 -> option.Some(x - 1)
     option.Some(_) -> option.None
@@ -106,7 +106,7 @@ pub fn options(o: Option(Int)) -> Option(Int) {
   }
 }
 
-pub fn shapes_use(s: Shape) -> #(Int, String, Int) {
+pub fn shapes_use(s: shapes.Shape) -> #(Int, String, Int) {
   let c = shapes.Circle(name: "c", r: 2)
   let r = shapes.Rect("r", 1, h: 3)
   let total = shapes.area(of: c) + shapes.area(r) + shapes.area(s)
@@ -136,12 +136,12 @@ pub fn bodies() -> fn() -> Int {
   fn() { { 1 } }
 }
 
-pub fn aliases(n: Count) -> shapes.Counts {
-  let pair: shapes.Twice(Count) = #(n, shapes.tally(of: #(n, 1)).total)
+pub fn aliases(n: shapes.Count) -> shapes.Counts {
+  let pair: shapes.Twice(shapes.Count) = #(n, shapes.tally(of: #(n, 1)).total)
   pair
 }
 
-pub fn trailing(n: Count) -> #(Int, Count) {
+pub fn trailing(n: shapes.Count) -> #(Int, shapes.Count) {
   let #(_a, _): shapes.Counts = #(n, n)
 }
 
@@ -162,8 +162,8 @@ pub type Rejection {
 pub fn builtins(
   titles: table.Table(Int, String),
   id: Int,
-  at: Instant,
-) -> Result(#(Int, Instant), Rejection) {
+  at: instant.Instant,
+) -> Result(#(Int, instant.Instant), Rejection) {
   use title <- table.lookup(titles, id, or: Missing)
   use <- tazuna.require(string.length(title) <= 10, or: TooLong)
   let lengths =
@@ -177,7 +177,9 @@ pub fn builtins(
   Ok(#(longest, instant.add(at, duration.milliseconds(longest))))
 }
 
-pub fn captures(ids: bag.Bag(Int)) -> #(bag.Bag(Event), Int, Option(Event)) {
+pub fn captures(
+  ids: bag.Bag(Int),
+) -> #(bag.Bag(Event), Int, option.Option(Event)) {
   let closed = bag.map(ids, with: Closed)
   let opened = bag.map(ids, with: Opened(_, "new"))
   let titled = bag.map(ids, with: Opened(title: "t", id: _))
@@ -186,7 +188,7 @@ pub fn captures(ids: bag.Bag(Int)) -> #(bag.Bag(Event), Int, Option(Event)) {
   #(closed, bag.size(opened) + bag.size(titled) + firsts(1), wrap(Closed(2)))
 }
 
-pub fn rules(wait: Duration) -> List(tazuna.Rule(Int)) {
+pub fn rules(wait: duration.Duration) -> List(tazuna.Rule(Int)) {
   [
     tazuna.rule("positive", fn(n: Int) { n > 0 }),
     tazuna.rule("waits", fn(_n: Int) { wait != duration.milliseconds(0) }),

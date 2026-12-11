@@ -1,15 +1,15 @@
 //// Inventory's reaction: the stock holding that answers each placed order.
 
-import shop_spec/inventory.{type Records}
+import shop_spec/inventory
 import shop_spec/inventory/commands
-import shop_spec/inventory/state.{type Event}
+import shop_spec/inventory/state
 import shop_spec/orders
-import tazuna.{type Reaction, type ReactionContext}
+import tazuna
 
-pub fn stock_holding() -> Reaction(Records, Event) {
+pub fn stock_holding() -> tazuna.Reaction(inventory.Records, state.Event) {
   tazuna.reaction(
     name: "stock holding",
-    react: fn(_ctx: ReactionContext(Records), event) {
+    react: fn(_ctx: tazuna.ReactionContext(inventory.Records), event) {
       case event {
         state.OrderNews(news: orders.OrderOpened(order:, lines:)) -> [
           tazuna.send_command(

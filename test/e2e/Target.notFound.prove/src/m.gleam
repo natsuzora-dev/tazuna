@@ -1,11 +1,11 @@
-import gleam/option.{type Option}
-import tazuna.{type CommandContext}
-import tazuna/date.{type Date}
+import gleam/option
+import tazuna
+import tazuna/date
 import tazuna/duration
-import tazuna/instant.{type Instant}
+import tazuna/instant
 
 pub type Records {
-  Records(total: Int, until: Option(Instant))
+  Records(total: Int, until: option.Option(instant.Instant))
 }
 
 pub type Event {
@@ -17,7 +17,7 @@ pub type Caller {
 }
 
 pub type Booking {
-  Booking(by: tazuna.Id, day: Date, at: Instant)
+  Booking(by: tazuna.Id, day: date.Date, at: instant.Instant)
 }
 
 pub type Refusal {
@@ -123,7 +123,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
     ensures: [
@@ -153,12 +153,12 @@ fn schedule() -> tazuna.Command(
   )
 }
 
-fn days(d: Date) -> Int {
+fn days(d: date.Date) -> Int {
   date.days_between(from: date.from_epoch_day(0), to: d)
 }
 
 fn decide_schedule(
-  ctx: CommandContext(Records, Caller, Booking),
+  ctx: tazuna.CommandContext(Records, Caller, Booking),
 ) -> Result(List(Event), Refusal) {
   case ctx.input.by == tazuna.outside_id("admin"), ctx.records.until {
     False, _ -> Error(NotAdmin)

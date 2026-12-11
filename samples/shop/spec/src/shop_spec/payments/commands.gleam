@@ -1,9 +1,9 @@
 //// Payments' commands, with the inputs they take and the rejections they give.
 
-import shop_spec/caller.{type Caller}
-import shop_spec/payments.{type Records}
-import shop_spec/payments/state.{type Event}
-import tazuna.{type Command, type CommandContext, type Id, type Sendable}
+import shop_spec/caller
+import shop_spec/payments
+import shop_spec/payments/state
+import tazuna
 import tazuna/table
 
 pub type Rejection {
@@ -14,22 +14,28 @@ pub type Rejection {
 }
 
 pub type PaymentRequest {
-  PaymentRequest(order: Id, amount: Int)
+  PaymentRequest(order: tazuna.Id, amount: Int)
 }
 
-pub fn start_charge() -> Command(
-  Records,
-  Event,
-  Caller,
+pub fn start_charge() -> tazuna.Command(
+  payments.Records,
+  state.Event,
+  caller.Caller,
   PaymentRequest,
   Rejection,
-  Sendable,
+  tazuna.Sendable,
 ) {
   tazuna.command(
     name: "start charge",
     callers: tazuna.own(),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, PaymentRequest)) {
+    decide: fn(
+      ctx: tazuna.CommandContext(
+        payments.Records,
+        caller.Caller,
+        PaymentRequest,
+      ),
+    ) {
       let PaymentRequest(order:, amount:) = ctx.input
       use <- tazuna.require(
         table.get(ctx.records.payments, order) == Error(Nil),
@@ -42,19 +48,21 @@ pub fn start_charge() -> Command(
   )
 }
 
-pub fn start_refund() -> Command(
-  Records,
-  Event,
-  Caller,
-  Id,
+pub fn start_refund() -> tazuna.Command(
+  payments.Records,
+  state.Event,
+  caller.Caller,
+  tazuna.Id,
   Rejection,
-  Sendable,
+  tazuna.Sendable,
 ) {
   tazuna.command(
     name: "start refund",
     callers: tazuna.own(),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Id)) {
+    decide: fn(
+      ctx: tazuna.CommandContext(payments.Records, caller.Caller, tazuna.Id),
+    ) {
       use found <- table.lookup(
         ctx.records.payments,
         ctx.input,

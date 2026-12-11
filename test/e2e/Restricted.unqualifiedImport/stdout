@@ -1,0 +1,2 @@
+{"kind":"Restricted.unqualifiedImport","file":"src/m.gleam","line":1,"col":1,"message":"import gleam/option names type Option, Some unqualified; drop the braces and write each name qualified, as option.Option"}
+{"kind":"Restricted.unqualifiedImport","file":"src/m.gleam","line":2,"col":1,"message":"import tazuna names type ApplyContext unqualified; drop the braces and write each name qualified, as tazuna.ApplyContext"}

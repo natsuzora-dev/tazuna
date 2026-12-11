@@ -1,15 +1,15 @@
 //// The inventory service, and the scope prove, explore and search check it in.
 
-import shop_spec/inventory.{type Records}
+import shop_spec/inventory
 import shop_spec/inventory/commands
 import shop_spec/inventory/queries
 import shop_spec/inventory/reactions
 import shop_spec/inventory/state
 import shop_spec/orders
-import tazuna.{type Scope, type Service}
+import tazuna
 import tazuna/table
 
-pub fn service() -> Service(Records) {
+pub fn service() -> tazuna.Service(inventory.Records) {
   tazuna.service(
     name: "inventory",
     initial: inventory.Records(stock: table.new(), holds: table.new()),
@@ -31,16 +31,16 @@ pub fn service() -> Service(Records) {
   )
 }
 
-pub fn scope() -> Scope {
+pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
     bounds: tazuna.bounds(at_most: 2, except: [
       tazuna.bound(
-        of: tazuna.table_field(fn(records: Records) { records.stock }),
+        of: tazuna.table_field(fn(records: inventory.Records) { records.stock }),
         at_most: 2,
       ),
       tazuna.bound(
-        of: tazuna.table_field(fn(records: Records) { records.holds }),
+        of: tazuna.table_field(fn(records: inventory.Records) { records.holds }),
         at_most: 2,
       ),
     ]),

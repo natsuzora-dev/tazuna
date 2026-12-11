@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -45,9 +45,9 @@
+@@ -49,9 +49,9 @@
      resource_limit: 50_000_000,
      tries: 100_000,
      budgets: tazuna.budgets(

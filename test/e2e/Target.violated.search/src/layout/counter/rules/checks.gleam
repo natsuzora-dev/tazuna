@@ -1,13 +1,16 @@
 import gleam/option
-import layout/counter/data/records.{type Event, type Records}
+import layout/counter/data/records
 import tazuna
 import tazuna/duration
 
-pub fn invariants() -> List(tazuna.Rule(Records)) {
-  [tazuna.rule("under 50", fn(records: Records) { records.total < 50 })]
+pub fn invariants() -> List(tazuna.Rule(records.Records)) {
+  [tazuna.rule("under 50", fn(records: records.Records) { records.total < 50 })]
 }
 
-pub fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(Records, Event) {
+pub fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(
+  records.Records,
+  records.Event,
+) {
   tazuna.deadline(
     name: "a big add is followed by a one",
     after: fn(event) {

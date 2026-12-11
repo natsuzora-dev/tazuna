@@ -1,8 +1,8 @@
-import tazuna.{type Id}
+import tazuna
 
 /// A parcel the carrier is asked to collect.
 pub type Parcel {
-  Parcel(order: Id, address: String, items: Int)
+  Parcel(order: tazuna.Id, address: String, items: Int)
 }
 
 pub type Label {

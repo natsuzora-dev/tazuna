@@ -1,18 +1,18 @@
 //// Orders' reaction: the checkout that moves each order on.
 
 import shop_spec/inventory
-import shop_spec/mailer.{type MailKind}
-import shop_spec/orders.{type Records}
+import shop_spec/mailer
+import shop_spec/orders
 import shop_spec/orders/commands
-import shop_spec/orders/state.{type Event}
+import shop_spec/orders/state
 import shop_spec/payments
-import tazuna.{type Effect, type Id, type Reaction, type ReactionContext}
+import tazuna
 import tazuna/table
 
-pub fn checkout() -> Reaction(Records, Event) {
+pub fn checkout() -> tazuna.Reaction(orders.Records, state.Event) {
   tazuna.reaction(
     name: "checkout",
-    react: fn(ctx: ReactionContext(Records), event) {
+    react: fn(ctx: tazuna.ReactionContext(orders.Records), event) {
       case event {
         state.StockNews(news: inventory.StockReserved(order:)) -> [
           tazuna.send_command(
@@ -53,10 +53,10 @@ pub fn checkout() -> Reaction(Records, Event) {
 }
 
 fn mail_about(
-  records: Records,
-  order: Id,
-  about: MailKind,
-) -> List(Effect(Event)) {
+  records: orders.Records,
+  order: tazuna.Id,
+  about: mailer.MailKind,
+) -> List(tazuna.Effect(state.Event)) {
   case table.get(records.orders, order) {
     Ok(found) -> [
       tazuna.request_command(

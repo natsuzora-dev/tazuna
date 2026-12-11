@@ -1,6 +1,6 @@
 //// The mailer: an external that sends the customer a mail.
 
-import tazuna.{type External, type ExternalCommand, type Id}
+import tazuna
 
 pub type Mail {
   Mail(to: String, about: MailKind)
@@ -10,8 +10,8 @@ pub type Mail {
 /// template, so a trace compares only the kind and its values, and new
 /// wording breaks no trace.
 pub type MailKind {
-  OrderConfirmation(order: Id)
-  OrderCancellation(order: Id)
+  OrderConfirmation(order: tazuna.Id)
+  OrderCancellation(order: tazuna.Id)
 }
 
 pub type SendRefusal {
@@ -24,12 +24,12 @@ pub type Mailer {
   Mailer
 }
 
-pub fn external() -> External {
+pub fn external() -> tazuna.External {
   tazuna.external(owner: Mailer, name: "mailer", declarations: [
     tazuna.declare_external_command(send()),
   ])
 }
 
-pub fn send() -> ExternalCommand(Mailer, Mail, Nil, SendRefusal) {
+pub fn send() -> tazuna.ExternalCommand(Mailer, Mail, Nil, SendRefusal) {
   tazuna.external_command(name: "send")
 }

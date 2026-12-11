@@ -15,8 +15,7 @@ import tazuna/internal/ir.{
 }
 import tazuna/internal/kind.{
   AnnotationNeeded, Assert, BitArray, Echo, Float, ForeignFunction, ForeignType,
-  LetAssert, ListPattern, ListSpread, MixedReference, Panic, StringPrefixPattern,
-  Todo,
+  LetAssert, ListPattern, ListSpread, Panic, StringPrefixPattern, Todo,
 }
 import tazuna/internal/names.{type Global, InModule, Prelude}
 import tazuna/internal/spec_source.{
@@ -242,43 +241,25 @@ fn alias_module(m: ModuleInfo, alias: String) -> Result(String, Nil) {
 }
 
 /// The global a reference written `alias.name` or `name` means: an alias
-/// names its module; a bare name is the module's own, else an unqualified
-/// import, else the prelude's.
+/// names its module; a bare name is the module's own, else the prelude's.
 fn reference(
   m: ModuleInfo,
   span: g.Span,
   module: Option(String),
   name: String,
-  unqualified: List(#(String, Global)),
   own: fn(Global) -> Bool,
 ) -> Result(Global, Finding) {
   case module {
     Some(alias) ->
       case alias_module(m, alias) {
         Error(_) -> Error(disagrees(m, span))
-        Ok(module) -> {
-          let global = InModule(module, name)
-          case list.any(unqualified, fn(u) { u.1 == global }) {
-            True ->
-              Error(finding(
-                m,
-                MixedReference,
-                span,
-                alias
-                  <> "."
-                  <> name
-                  <> " is also imported unqualified; write it unqualified",
-              ))
-            False -> Ok(global)
-          }
-        }
+        Ok(module) -> Ok(InModule(module, name))
       }
     None -> {
       let mine = InModule(m.name, name)
-      case own(mine), list.key_find(unqualified, name) {
-        True, _ -> Ok(mine)
-        False, Ok(global) -> Ok(global)
-        False, Error(_) -> Ok(Prelude(name))
+      case own(mine) {
+        True -> Ok(mine)
+        False -> Ok(Prelude(name))
       }
     }
   }
@@ -292,14 +273,7 @@ fn type_global(
   name: String,
 ) -> Result(Global, Finding) {
   let known = set.contains(type_names, _)
-  use global <- result.try(reference(
-    m,
-    span,
-    module,
-    name,
-    m.imports.types,
-    known,
-  ))
+  use global <- result.try(reference(m, span, module, name, known))
   case known(global), global {
     True, _ -> Ok(global)
     False, Prelude("Float") -> Error(finding(m, Float, span, float_message))
@@ -674,7 +648,7 @@ fn value_global(
   let env = cx.env
   let m = cx.m
   use global <- result.try(
-    reference(m, span, module, name, [], dict.has_key(env.globals, _)),
+    reference(m, span, module, name, dict.has_key(env.globals, _)),
   )
   let builtin = list.contains(dsl_source.builtins, names.text(global))
   let in_dsl = list.any(env.dsl_modules, names.in_module(global, _))

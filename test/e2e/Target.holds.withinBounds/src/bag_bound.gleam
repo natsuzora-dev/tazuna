@@ -1,11 +1,11 @@
 //// `see` puts a number in the bag `seen`, which the model bounds apart from the other collections with `bag_field`:
 //// the line names that bound under `except`.
 
-import tazuna.{type CommandContext}
-import tazuna/bag.{type Bag}
+import tazuna
+import tazuna/bag
 
 pub type Records {
-  Records(seen: Bag(Int), tags: Bag(Int))
+  Records(seen: bag.Bag(Int), tags: bag.Bag(Int))
 }
 
 pub type Event {
@@ -88,7 +88,7 @@ fn see() -> tazuna.Command(
     name: "see",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Saw(ctx.input)])
     },
     ensures: [],

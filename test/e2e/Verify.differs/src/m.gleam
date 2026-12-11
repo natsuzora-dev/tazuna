@@ -1,16 +1,16 @@
-import gleam/option.{type Option}
-import tazuna.{type CommandContext, type Id, type QueryContext}
+import gleam/option
+import tazuna
 import tazuna/bag
 import tazuna/duration
-import tazuna/instant.{type Instant}
+import tazuna/instant
 
 pub type Records {
-  Records(total: Int, moved_at: Option(Instant))
+  Records(total: Int, moved_at: option.Option(instant.Instant))
 }
 
 pub type Event {
   Added(amount: Int)
-  Tagged(id: Id)
+  Tagged(id: tazuna.Id)
   Pinged
 }
 
@@ -56,7 +56,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(c: CommandContext(Records, Caller, Int)) {
+    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(c.input < 100, or: TooBig)
       Ok([Added(c.input), Tagged(tazuna.fresh(c.fresh, "tag"))])
     },
@@ -73,7 +73,9 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
     name: "total",
     callers: tazuna.outside(User, []),
     accepts: [],
-    resolve: fn(c: QueryContext(Records, Caller, Nil)) { c.records.total },
+    resolve: fn(c: tazuna.QueryContext(Records, Caller, Nil)) {
+      c.records.total
+    },
   )
 }
 

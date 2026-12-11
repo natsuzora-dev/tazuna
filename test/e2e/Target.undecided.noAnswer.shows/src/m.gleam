@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(a: Int, b: Int, c: Int)
@@ -85,7 +85,7 @@ fn set() -> tazuna.Command(
         x.0 * x.0 * x.0 + x.1 * x.1 * x.1 == x.2 * x.2 * x.2
       }),
     ],
-    decide: fn(ctx: CommandContext(Records, Caller, #(Int, Int, Int))) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, #(Int, Int, Int))) {
       Ok([Set(ctx.input.0, ctx.input.1, ctx.input.2)])
     },
     ensures: [],

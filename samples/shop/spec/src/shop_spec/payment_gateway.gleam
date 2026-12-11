@@ -1,10 +1,10 @@
 //// The payment gateway, an external that charges and refunds customers.
 
-import tazuna.{type External, type ExternalCommand, type Id}
+import tazuna
 
 /// A charge at the gateway, in cents.
 pub type Charge {
-  Charge(order: Id, amount: Int)
+  Charge(order: tazuna.Id, amount: Int)
 }
 
 pub type Receipt {
@@ -30,17 +30,22 @@ pub type Gateway {
   Gateway
 }
 
-pub fn external() -> External {
+pub fn external() -> tazuna.External {
   tazuna.external(owner: Gateway, name: "payment gateway", declarations: [
     tazuna.declare_external_command(charge()),
     tazuna.declare_external_command(refund()),
   ])
 }
 
-pub fn charge() -> ExternalCommand(Gateway, Charge, Receipt, ChargeRefusal) {
+pub fn charge() -> tazuna.ExternalCommand(
+  Gateway,
+  Charge,
+  Receipt,
+  ChargeRefusal,
+) {
   tazuna.external_command(name: "charge")
 }
 
-pub fn refund() -> ExternalCommand(Gateway, Refund, Nil, RefundRefusal) {
+pub fn refund() -> tazuna.ExternalCommand(Gateway, Refund, Nil, RefundRefusal) {
   tazuna.external_command(name: "refund")
 }

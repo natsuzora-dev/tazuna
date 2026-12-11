@@ -1,14 +1,11 @@
 //// Inventory's commands, with the inputs they take and the rejections they give.
 
-import shop_spec/caller.{type Caller}
-import shop_spec/inventory.{type Records}
-import shop_spec/inventory/state.{type Event}
-import shop_spec/orders.{type Line}
-import tazuna.{
-  type Command, type CommandContext, type Id, type Never, type OutsideOnly,
-  type Sendable,
-}
-import tazuna/bag.{type Bag}
+import shop_spec/caller
+import shop_spec/inventory
+import shop_spec/inventory/state
+import shop_spec/orders
+import tazuna
+import tazuna/bag
 import tazuna/table
 
 pub type Rejection {
@@ -21,16 +18,16 @@ pub type Delivery {
 }
 
 pub type Hold {
-  Hold(order: Id, lines: Bag(Line))
+  Hold(order: tazuna.Id, lines: bag.Bag(orders.Line))
 }
 
-pub fn restock_product() -> Command(
-  Records,
-  Event,
-  Caller,
+pub fn restock_product() -> tazuna.Command(
+  inventory.Records,
+  state.Event,
+  caller.Caller,
   Delivery,
-  Never,
-  OutsideOnly,
+  tazuna.Never,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "restock product",
@@ -39,26 +36,30 @@ pub fn restock_product() -> Command(
       tazuna.rule("sku is not empty", fn(input: Delivery) { input.sku != "" }),
       tazuna.rule("units are positive", fn(input: Delivery) { input.units > 0 }),
     ],
-    decide: fn(ctx: CommandContext(Records, Caller, Delivery)) {
+    decide: fn(
+      ctx: tazuna.CommandContext(inventory.Records, caller.Caller, Delivery),
+    ) {
       Ok([state.ProductRestocked(sku: ctx.input.sku, units: ctx.input.units)])
     },
     ensures: [],
   )
 }
 
-pub fn hold_stock() -> Command(
-  Records,
-  Event,
-  Caller,
+pub fn hold_stock() -> tazuna.Command(
+  inventory.Records,
+  state.Event,
+  caller.Caller,
   Hold,
   Rejection,
-  Sendable,
+  tazuna.Sendable,
 ) {
   tazuna.command(
     name: "hold stock",
     callers: tazuna.own(),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Hold)) {
+    decide: fn(
+      ctx: tazuna.CommandContext(inventory.Records, caller.Caller, Hold),
+    ) {
       let Hold(order:, lines:) = ctx.input
       let stock = ctx.records.stock
       use <- tazuna.require(

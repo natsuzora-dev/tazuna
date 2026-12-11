@@ -131,13 +131,9 @@ pub fn example(k: Restricted) -> #(String, Int) {
       "pub type Tree {\n  Leaf\n  Node(Forest)\n}\n\npub type Forest {\n  Forest(trees: List(Tree))\n}",
       1,
     )
-    kind.UnqualifiedValue -> #(
-      "import gleam/option.{type Option, Some}\n\npub fn f() -> Option(Int) {\n  Some(1)\n}",
+    kind.UnqualifiedImport -> #(
+      "import gleam/option.{type Option}\n\npub fn f() -> Option(Int) {\n  option.Some(1)\n}",
       1,
-    )
-    kind.MixedReference -> #(
-      "import gleam/option.{type Option}\n\npub fn f() -> option.Option(Int) {\n  option.Some(1)\n}",
-      3,
     )
     kind.AnnotationNeeded -> #("pub fn f(x) -> Int {\n  1\n}", 1)
   }

@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(n: Int)
@@ -31,7 +31,7 @@ fn label() -> tazuna.Command(
     name: "label",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(c: CommandContext(Records, Caller, Int)) {
+    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Labelled(tag: c.input)])
     },
     ensures: [],

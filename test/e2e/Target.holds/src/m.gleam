@@ -1,10 +1,10 @@
 import gleam/option
-import tazuna.{type CommandContext, type TimerContext}
+import tazuna
 import tazuna/calendar
-import tazuna/date.{type Date}
+import tazuna/date
 import tazuna/duration
-import tazuna/instant.{type Instant}
-import tazuna/table.{type Table}
+import tazuna/instant
+import tazuna/table
 
 pub type Records {
   Records(total: Int)
@@ -19,7 +19,7 @@ pub type Caller {
 }
 
 pub type JobRecords {
-  JobRecords(queued: Table(Int, Instant))
+  JobRecords(queued: table.Table(Int, instant.Instant))
 }
 
 pub type JobEvent {
@@ -162,7 +162,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
     ensures: [
@@ -193,7 +193,7 @@ fn check() -> tazuna.Command(
   Records,
   Event,
   Caller,
-  Date,
+  date.Date,
   tazuna.Never,
   tazuna.OutsideOnly,
 ) {
@@ -201,17 +201,19 @@ fn check() -> tazuna.Command(
     name: "check",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(_ctx: CommandContext(Records, Caller, Date)) { Ok([Added(0)]) },
+    decide: fn(_ctx: tazuna.CommandContext(Records, Caller, date.Date)) {
+      Ok([Added(0)])
+    },
     ensures: [
       tazuna.rule(
         "1970-01-01 is a Thursday",
-        fn(_after: tazuna.After(Records, Caller, Date)) {
+        fn(_after: tazuna.After(Records, Caller, date.Date)) {
           calendar.weekday(date.from_epoch_day(0)) == calendar.Thursday
         },
       ),
       tazuna.rule(
         "the day before is 1969-12-31, a Wednesday",
-        fn(_after: tazuna.After(Records, Caller, Date)) {
+        fn(_after: tazuna.After(Records, Caller, date.Date)) {
           calendar.year_month_day(date.from_epoch_day(-1))
           == calendar.YearMonthDay(1969, calendar.December, 31)
           && calendar.weekday(date.from_epoch_day(-1)) == calendar.Wednesday
@@ -219,48 +221,48 @@ fn check() -> tazuna.Command(
       ),
       tazuna.rule(
         "day -719468 is 0000-03-01",
-        fn(_after: tazuna.After(Records, Caller, Date)) {
+        fn(_after: tazuna.After(Records, Caller, date.Date)) {
           calendar.year_month_day(date.from_epoch_day(-719_468))
           == calendar.YearMonthDay(0, calendar.March, 1)
         },
       ),
       tazuna.rule(
         "2000-02-29 is day 11016",
-        fn(_after: tazuna.After(Records, Caller, Date)) {
+        fn(_after: tazuna.After(Records, Caller, date.Date)) {
           calendar.date(2000, calendar.February, 29)
           == option.Some(date.from_epoch_day(11_016))
         },
       ),
       tazuna.rule(
         "1900-02-29 is no date",
-        fn(_after: tazuna.After(Records, Caller, Date)) {
+        fn(_after: tazuna.After(Records, Caller, date.Date)) {
           calendar.date(1900, calendar.February, 29) == option.None
         },
       ),
       tazuna.rule(
         "2024-01-31 plus a month clamped is 2024-02-29",
-        fn(_after: tazuna.After(Records, Caller, Date)) {
+        fn(_after: tazuna.After(Records, Caller, date.Date)) {
           calendar.add_months_clamped(date.from_epoch_day(19_753), 1)
           == date.from_epoch_day(19_782)
         },
       ),
       tazuna.rule(
         "2024-01-31 plus a month exact is no date",
-        fn(_after: tazuna.After(Records, Caller, Date)) {
+        fn(_after: tazuna.After(Records, Caller, date.Date)) {
           calendar.add_months_exact(date.from_epoch_day(19_753), 1)
           == option.None
         },
       ),
       tazuna.rule(
         "2024-03-31 minus a month clamped is 2024-02-29",
-        fn(_after: tazuna.After(Records, Caller, Date)) {
+        fn(_after: tazuna.After(Records, Caller, date.Date)) {
           calendar.add_months_clamped(date.from_epoch_day(19_813), -1)
           == date.from_epoch_day(19_782)
         },
       ),
       tazuna.rule(
         "a week later is the same weekday",
-        fn(after: tazuna.After(Records, Caller, Date)) {
+        fn(after: tazuna.After(Records, Caller, date.Date)) {
           let d = after.ctx.input
           calendar.weekday(date.add_days(d, 7)) == calendar.weekday(d)
         },
@@ -310,7 +312,7 @@ fn queue() -> tazuna.Command(
     name: "queue",
     callers: tazuna.outside(Scheduler, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(JobRecords, JobCaller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(JobRecords, JobCaller, Int)) {
       case table.size(ctx.records.queued) {
         0 -> Ok([Queued(ctx.input)])
         _ -> Ok([])
@@ -332,7 +334,7 @@ fn run() -> tazuna.Command(
     name: "run",
     callers: tazuna.own(),
     accepts: [],
-    decide: fn(ctx: CommandContext(JobRecords, JobCaller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(JobRecords, JobCaller, Int)) {
       Ok([Ran(ctx.input)])
     },
     ensures: [],
@@ -348,7 +350,7 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
     initial: Due,
     on: fn(_ctx, _event) { tazuna.Stay },
     timers: tazuna.timers(
-      due: fn(ctx: TimerContext(JobRecords, Int, JobPhase)) {
+      due: fn(ctx: tazuna.TimerContext(JobRecords, Int, JobPhase)) {
         case ctx.state, table.get(ctx.records.queued, ctx.key) {
           Due, Ok(at) ->
             option.Some(tazuna.Timer(

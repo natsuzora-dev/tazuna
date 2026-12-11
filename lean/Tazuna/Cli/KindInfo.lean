@@ -115,10 +115,9 @@ def Restricted.info (k : Restricted) : KindInfo :=
         read out of data.",
       "Call each function by name in its own branch, and pick the result instead of the function.",
       docOf% Restricted.functionChoice)
-    | .unqualifiedValue => ("An import names a value unqualified.",
-      "Drop the value from the import and write it qualified, as `option.Some`.", docOf% Restricted.unqualifiedValue)
-    | .mixedReference => ("A module refers to a type qualified where it imports the type unqualified.",
-      "Write the type unqualified, as the import names it.", docOf% Restricted.mixedReference)
+    | .unqualifiedImport => ("An import names a type or a value unqualified.",
+      "Drop the braces from the import and write each name qualified, as `option.Option(Int)` and `option.Some`.",
+      docOf% Restricted.unqualifiedImport)
     | .multiVariantUpdate => ("A record update is on a type with several variants, and the code does not show the \
         record's variant.",
       "Match the record with `case` and `V(..) as x`, then update `x`.", docOf% Restricted.multiVariantUpdate)

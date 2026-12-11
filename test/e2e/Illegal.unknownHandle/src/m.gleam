@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(sent: Int)
@@ -29,7 +29,7 @@ fn bump() -> tazuna.Command(
     name: "bump",
     callers: tazuna.outside_and_own(User, []),
     accepts: [],
-    decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([Sent]) },
+    decide: fn(_c: tazuna.CommandContext(Records, Caller, Int)) { Ok([Sent]) },
     ensures: [],
   )
 }

@@ -6,9 +6,9 @@ import shop_spec/mailer
 import shop_spec/orders/service as orders_service
 import shop_spec/payment_gateway
 import shop_spec/payments/service as payments_service
-import tazuna.{type Model, type Spec}
+import tazuna
 
-pub fn spec() -> Spec {
+pub fn spec() -> tazuna.Spec {
   tazuna.spec(
     services: [
       tazuna.any_service(orders_service.service()),
@@ -19,7 +19,7 @@ pub fn spec() -> Spec {
   )
 }
 
-pub fn model() -> Model {
+pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
     tries: 100_000,

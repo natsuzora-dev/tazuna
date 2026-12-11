@@ -1,9 +1,9 @@
-import tazuna.{type CommandContext}
-import tazuna/table.{type Table}
+import tazuna
+import tazuna/table
 
 /// Two tables of one type with bounds 1 and 3: the small one's bound is checked as written, not widened to 3.
 pub type Records {
-  Records(small: Table(Int, Int), big: Table(Int, Int))
+  Records(small: table.Table(Int, Int), big: table.Table(Int, Int))
 }
 
 pub type Event {
@@ -93,17 +93,17 @@ fn drop() -> tazuna.Command(
     name: "drop",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Dropped(ctx.input)])
     },
     ensures: [],
   )
 }
 
-fn small_table(records: Records) -> Table(Int, Int) {
+fn small_table(records: Records) -> table.Table(Int, Int) {
   records.small
 }
 
-fn big_table(records: Records) -> Table(Int, Int) {
+fn big_table(records: Records) -> table.Table(Int, Int) {
   records.big
 }

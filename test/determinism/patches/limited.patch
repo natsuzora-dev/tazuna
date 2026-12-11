@@ -9,6 +9,6 @@
 +      tazuna.rule("positive", fn(got: Int) { got > 0 }),
 +      tazuna.rule("small", fn(got: Int) { got <= 3 }),
 +    ],
-     decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-     ensures: [
-       tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
+       Ok([Added(c.input)])
+     },

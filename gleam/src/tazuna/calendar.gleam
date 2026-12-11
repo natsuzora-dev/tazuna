@@ -3,8 +3,8 @@
 //// months. The formulas are Howard Hinnant's days_from_civil and
 //// civil_from_days.
 
-import gleam/option.{type Option}
-import tazuna/date.{type Date}
+import gleam/option
+import tazuna/date
 
 /// A day of the week, Monday first, as ISO 8601 orders them.
 pub type Weekday {
@@ -40,7 +40,7 @@ pub type YearMonthDay {
 /// 1970-01-01, the day dates count from, was a Thursday: index 3 from Monday.
 const epoch_weekday = 3
 
-pub fn weekday(date: Date) -> Weekday {
+pub fn weekday(date: date.Date) -> Weekday {
   case floor_mod(epoch_day(date) + epoch_weekday, 7) {
     0 -> Monday
     1 -> Tuesday
@@ -52,7 +52,7 @@ pub fn weekday(date: Date) -> Weekday {
   }
 }
 
-pub fn year_month_day(date: Date) -> YearMonthDay {
+pub fn year_month_day(date: date.Date) -> YearMonthDay {
   let z = epoch_day(date) + 719_468
   let era = floor_div(z, 146_097)
   let day_of_era = z - era * 146_097
@@ -71,7 +71,7 @@ pub fn year_month_day(date: Date) -> YearMonthDay {
 
 /// The date with this year, month and day, or `None` when the month has no
 /// such day.
-pub fn date(year: Int, month: Month, day: Int) -> Option(Date) {
+pub fn date(year: Int, month: Month, day: Int) -> option.Option(date.Date) {
   case day >= 1 && day <= days_in_month(year, month) {
     True -> option.Some(from_valid(year, month, day))
     False -> option.None
@@ -97,7 +97,7 @@ pub fn is_leap_year(year: Int) -> Bool {
 /// The date that many months later (earlier when negative), on the last day of
 /// its month when the month is shorter than the date's day: January 31 plus a
 /// month is the last day of February.
-pub fn add_months_clamped(date: Date, months: Int) -> Date {
+pub fn add_months_clamped(date: date.Date, months: Int) -> date.Date {
   let ymd = year_month_day(date)
   let #(year, month) = shift_month(ymd, months)
   let last = days_in_month(year, month)
@@ -110,7 +110,10 @@ pub fn add_months_clamped(date: Date, months: Int) -> Date {
 /// The date that many months later (earlier when negative) on the same day of
 /// the month, or `None` when that month has no such day: January 31 plus a
 /// month is `None`.
-pub fn add_months_exact(start: Date, months: Int) -> Option(Date) {
+pub fn add_months_exact(
+  start: date.Date,
+  months: Int,
+) -> option.Option(date.Date) {
   let ymd = year_month_day(start)
   let #(year, month) = shift_month(ymd, months)
   date(year, month, ymd.day)
@@ -121,7 +124,7 @@ fn shift_month(ymd: YearMonthDay, months: Int) -> #(Int, Month) {
   #(floor_div(index, 12), month_of(floor_mod(index, 12) + 1))
 }
 
-fn from_valid(year: Int, month: Month, day: Int) -> Date {
+fn from_valid(year: Int, month: Month, day: Int) -> date.Date {
   let m = number_of(month)
   let #(y, from_march) = case m > 2 {
     True -> #(year, m - 3)
@@ -135,7 +138,7 @@ fn from_valid(year: Int, month: Month, day: Int) -> Date {
   date.from_epoch_day(era * 146_097 + day_of_era - 719_468)
 }
 
-fn epoch_day(of: Date) -> Int {
+fn epoch_day(of: date.Date) -> Int {
   date.days_between(from: date.from_epoch_day(0), to: of)
 }
 

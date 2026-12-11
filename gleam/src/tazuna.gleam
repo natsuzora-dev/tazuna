@@ -6,13 +6,13 @@
 //// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`
 //// in lean/. DO NOT EDIT.
 
-import gleam/option.{type Option}
-import tazuna/bag.{type Bag}
-import tazuna/date.{type Date}
-import tazuna/duration.{type Duration}
-import tazuna/instant.{type Instant}
+import gleam/option
+import tazuna/bag
+import tazuna/date
+import tazuna/duration
+import tazuna/instant
 import tazuna/internal/launch
-import tazuna/table.{type Table}
+import tazuna/table
 
 /// `gleam run -m tazuna -- <command> <root> [...]` checks the spec whose
 /// root module is `src/<root>.gleam`.
@@ -125,7 +125,7 @@ pub type CommandContext(records, caller, input) {
     records: records,
     caller: Origin(caller),
     input: input,
-    now: Instant,
+    now: instant.Instant,
     fresh: Fresh,
   )
 }
@@ -137,17 +137,17 @@ pub type Next(state) {
 
 /// A timer an instance waits for: a clock line at or after `at` that names the instance fires it, one timer per clock line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a clock line names its instance.
 pub type Timer(state) {
-  Timer(at: Instant, enter: state)
+  Timer(at: instant.Instant, enter: state)
 }
 
 /// What a machine's functions see of one instance: the records, its key and state, and the time of the step. `on` and `effect` see the records after the event is applied; `invariants` see them once the step's cascade ends.
 pub type MachineContext(records, key, state) {
-  MachineContext(records: records, key: key, state: state, now: Instant)
+  MachineContext(records: records, key: key, state: state, now: instant.Instant)
 }
 
 /// What `react` sees: the records after the event is applied, and the time of the step.
 pub type ReactionContext(records) {
-  ReactionContext(records: records, now: Instant)
+  ReactionContext(records: records, now: instant.Instant)
 }
 
 /// What `resolve` sees: the records, its caller and input, and the time of the step that runs it.
@@ -156,7 +156,7 @@ pub type QueryContext(records, caller, input) {
     records: records,
     caller: Origin(caller),
     input: input,
-    now: Instant,
+    now: instant.Instant,
   )
 }
 
@@ -171,7 +171,7 @@ pub type Origin(caller) {
 
 /// What `apply` sees: the records before the event, and the time of the step that applies it.
 pub type ApplyContext(records) {
-  ApplyContext(records: records, now: Instant)
+  ApplyContext(records: records, now: instant.Instant)
 }
 
 /// What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock.
@@ -279,7 +279,7 @@ pub fn outside_and_own(
 /// A machine: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, firing:)`. Each entry into a state, the start and a timer's firing included, runs `effect` once, and the effects it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in the order of their keys, which decides the order their effects start in; the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.
 pub fn machine(
   name _name: String,
-  instances _instances: fn(records) -> Bag(key),
+  instances _instances: fn(records) -> bag.Bag(key),
   initial _initial: state,
   on _on: fn(MachineContext(records, key, state), event) -> Next(state),
   timers _timers: Timers(records, key, state),
@@ -298,7 +298,7 @@ pub fn any_machine(
 
 /// A machine's instances wait for timers: `due` gives the `Timer` an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.
 pub fn timers(
-  due _due: fn(TimerContext(records, key, state)) -> Option(Timer(state)),
+  due _due: fn(TimerContext(records, key, state)) -> option.Option(Timer(state)),
   firing _firing: Firing,
 ) -> Timers(records, key, state) {
   panic as "tazuna's built-ins run only in the engine"
@@ -310,7 +310,7 @@ pub fn no_timers() -> Timers(records, key, state) {
 }
 
 /// A machine's timers each fire at most `bound` after their deadline: no clock line moves time past a waiting timer's deadline plus `bound` without firing it, and a clock line that keeps the time may still fire it. Every verdict of prove, explore and search speaks only of runs that keep the bound, and verify reads a log that breaks it as differing from the spec.
-pub fn late_by_at_most(bound _bound: Duration) -> Firing {
+pub fn late_by_at_most(bound _bound: duration.Duration) -> Firing {
   panic as "tazuna's built-ins run only in the engine"
 }
 
@@ -468,7 +468,7 @@ pub fn explore(
   depth _depth: Int,
   states _states: Int,
   items_at_most _items_at_most: Int,
-  waits _waits: List(Duration),
+  waits _waits: List(duration.Duration),
   values _values: List(Values(records)),
 ) -> Explore(records) {
   panic as "tazuna's built-ins run only in the engine"
@@ -484,7 +484,7 @@ pub fn values(
   of _of: InputKind(records),
   ints _ints: List(Int),
   strings _strings: List(String),
-  dates _dates: List(Date),
+  dates _dates: List(date.Date),
   outside_ids _outside_ids: Int,
 ) -> Values(records) {
   panic as "tazuna's built-ins run only in the engine"
@@ -551,12 +551,14 @@ pub fn bound(
 }
 
 /// The table field of the records that the function reads, written `fn(r) { r.field }`.
-pub fn table_field(_field: fn(records) -> Table(k, v)) -> Collection(records) {
+pub fn table_field(
+  _field: fn(records) -> table.Table(k, v),
+) -> Collection(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// The bag field of the records that the function reads, written `fn(r) { r.field }`.
-pub fn bag_field(_field: fn(records) -> Bag(item)) -> Collection(records) {
+pub fn bag_field(_field: fn(records) -> bag.Bag(item)) -> Collection(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
@@ -577,8 +579,8 @@ pub fn deadline(
   name _name: String,
   after _after: fn(event) -> Bool,
   then _then: fn(event, event) -> Bool,
-  within _within: Duration,
-  at _at: fn(records, event) -> Option(Instant),
+  within _within: duration.Duration,
+  at _at: fn(records, event) -> option.Option(instant.Instant),
 ) -> Deadline(records, event) {
   panic as "tazuna's built-ins run only in the engine"
 }

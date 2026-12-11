@@ -18,20 +18,20 @@ def Tazuna.Ir.DslModule.doc : DslModule → String
 
 def Tazuna.Ir.DslModule.head : DslModule → String
   | .tazuna =>
-      "import gleam/option.{type Option}\n" ++
-      "import tazuna/bag.{type Bag}\n" ++
-      "import tazuna/date.{type Date}\n" ++
-      "import tazuna/duration.{type Duration}\n" ++
-      "import tazuna/instant.{type Instant}\n" ++
+      "import gleam/option\n" ++
+      "import tazuna/bag\n" ++
+      "import tazuna/date\n" ++
+      "import tazuna/duration\n" ++
+      "import tazuna/instant\n" ++
       "import tazuna/internal/launch\n" ++
-      "import tazuna/table.{type Table}\n\n" ++
+      "import tazuna/table\n\n" ++
       "/// `gleam run -m tazuna -- <command> <root> [...]` checks the spec whose\n" ++
       "/// root module is `src/<root>.gleam`.\n" ++
       "pub fn main() -> Nil {\n" ++
       "  launch.main()\n" ++
       "}\n\n"
-  | .table => "import tazuna/bag.{type Bag}\n\n"
-  | .instant => "import tazuna/duration.{type Duration}\n\n"
+  | .table => "import tazuna/bag\n\n"
+  | .instant => "import tazuna/duration\n\n"
   | .bag | .date | .duration | .string => ""
 
 def moduleHead (m : DslModule) : String :=
@@ -43,19 +43,28 @@ def moduleHead (m : DslModule) : String :=
   "//// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`\n" ++
   "//// in lean/. DO NOT EDIT.\n\n" ++ m.head
 
-/-- A type as Gleam writes it. Fails on a declaration past the prelude or a parameter past `tvars`, which
-`Prim.ty_ok` proves no built-in's type has. -/
-def gleamTy (tvars : List String) (t : Ty) : Except String String :=
+/-- A type's name as module `m` writes it: bare when it is the prelude's or `m`'s own, else qualified by the last
+segment of its module, as a spec writes every imported name. -/
+def gleamName (m : DslModule) (n : String) : String :=
+  match n.splitOn "." with
+  | [module, name] =>
+    if module == m.name then name
+    else String.ofList (module.toList.reverse.takeWhile (· != '/')).reverse ++ "." ++ name
+  | _ => n
+
+/-- A type as Gleam writes it in module `m`. Fails on a declaration past the prelude or a parameter past `tvars`,
+which `Prim.ty_ok` proves no built-in's type has. -/
+def gleamTy (m : DslModule) (tvars : List String) (t : Ty) : Except String String :=
   match t with
-  | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy tvars t
+  | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy m tvars t
   | t => match _h : t.head with
-    | .named n args => return applied (shortName n) (← args.attach.mapM fun ⟨u, _⟩ => gleamTy tvars u)
+    | .named n args => return applied (gleamName m n) (← args.attach.mapM fun ⟨u, _⟩ => gleamTy m tvars u)
     | .decl i args => do
       let some d := prelude[i]? | throw s!"gen-dsl writes no Gleam name for type {i}, which is past the prelude"
-      return applied (shortName d.name) (← args.attach.mapM fun ⟨u, _⟩ => gleamTy tvars u)
-    | .tuple ts => return "#(" ++ ", ".intercalate (← ts.attach.mapM fun ⟨u, _⟩ => gleamTy tvars u) ++ ")"
-    | .fn ps r => return "fn(" ++ ", ".intercalate (← ps.attach.mapM fun ⟨u, _⟩ => gleamTy tvars u) ++ ") -> " ++
-        (← gleamTy tvars r)
+      return applied (gleamName m d.name) (← args.attach.mapM fun ⟨u, _⟩ => gleamTy m tvars u)
+    | .tuple ts => return "#(" ++ ", ".intercalate (← ts.attach.mapM fun ⟨u, _⟩ => gleamTy m tvars u) ++ ")"
+    | .fn ps r => return "fn(" ++ ", ".intercalate (← ps.attach.mapM fun ⟨u, _⟩ => gleamTy m tvars u) ++ ") -> " ++
+        (← gleamTy m tvars r)
     | .param k => match tvars[k]? with
       | some v => pure v
       | none => throw s!"gen-dsl writes no Gleam name for type parameter {k}, past {tvars}"
@@ -72,8 +81,9 @@ set_option linter.tazuna.silentDefault false in
 def gleamFn (p : Prim) : Except String String := do
   let s := p.sig
   let params ← s.params.mapM fun q =>
-    return (q.label.map (· ++ " ")).getD "" ++ "_" ++ q.name ++ ": " ++ (← gleamTy s.tvars q.ty)
-  return docLines s.doc ++ s!"pub fn {s.name}(" ++ ", ".intercalate params ++ s!") -> {← gleamTy s.tvars s.ret} \{" ++
+    return (q.label.map (· ++ " ")).getD "" ++ "_" ++ q.name ++ ": " ++ (← gleamTy p.module s.tvars q.ty)
+  let ret ← gleamTy p.module s.tvars s.ret
+  return docLines s.doc ++ s!"pub fn {s.name}(" ++ ", ".intercalate params ++ s!") -> {ret} \{" ++
     "\n  panic as \"tazuna's built-ins run only in the engine\"\n}\n"
 
 -- A field without a label prints no label, and a type without a doc prints no doc line.
@@ -86,7 +96,7 @@ def gleamSection (m : DslModule) : Except String String := do
     let n := shortName d.name
     let variant (v : Alt Ty) : Except String String := do
       if v.fields.isEmpty then return s!"  {v.name}\n"
-      let fs ← v.fields.mapM fun f => return (f.label.map (· ++ ": ")).getD "" ++ (← gleamTy d.params f.ty)
+      let fs ← v.fields.mapM fun f => return (f.label.map (· ++ ": ")).getD "" ++ (← gleamTy m d.params f.ty)
       return s!"  {v.name}(" ++ ", ".intercalate fs ++ ")\n"
     let doc := (p.doc.map docLines).getD ""
     if d.variants.isEmpty then return doc ++ s!"pub type {n}{typeParams d.params}\n"

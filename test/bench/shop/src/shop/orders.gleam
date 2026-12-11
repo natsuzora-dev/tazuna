@@ -3,11 +3,11 @@
 //// `order cancelled` with the events they carry. `orders/service.gleam`
 //// defines the service.
 
-import shop/shared.{type Line}
-import tazuna.{type Id, type Source}
-import tazuna/bag.{type Bag}
-import tazuna/instant.{type Instant}
-import tazuna/table.{type Table}
+import shop/shared
+import tazuna
+import tazuna/bag
+import tazuna/instant
+import tazuna/table
 
 pub type Status {
   AwaitingStock
@@ -23,34 +23,37 @@ pub type Order {
     customer: String,
     email: String,
     address: String,
-    lines: Bag(Line),
+    lines: bag.Bag(shared.Line),
     total: Int,
     status: Status,
-    pay_by: Instant,
+    pay_by: instant.Instant,
   )
 }
 
 /// Orders by id, and the catalog's current price per SKU in cents.
 pub type Records {
-  Records(orders: Table(Id, Order), prices: Table(String, Int))
+  Records(
+    orders: table.Table(tazuna.Id, Order),
+    prices: table.Table(String, Int),
+  )
 }
 
-pub fn order_placed_events() -> Source(Records, OrderPlaced) {
+pub fn order_placed_events() -> tazuna.Source(Records, OrderPlaced) {
   tazuna.source(name: "order placed")
 }
 
-pub fn order_cancelled_events() -> Source(Records, OrderCancelled) {
+pub fn order_cancelled_events() -> tazuna.Source(Records, OrderCancelled) {
   tazuna.source(name: "order cancelled")
 }
 
 /// An order was placed.
 pub type OrderPlaced {
   OrderPlaced(
-    order: Id,
+    order: tazuna.Id,
     customer: String,
     email: String,
     address: String,
-    lines: Bag(Line),
+    lines: bag.Bag(shared.Line),
     total: Int,
   )
 }
@@ -58,5 +61,5 @@ pub type OrderPlaced {
 /// An order was cancelled, by the customer or because it was never paid or
 /// never reserved.
 pub type OrderCancelled {
-  OrderCancelled(order: Id, reason: String)
+  OrderCancelled(order: tazuna.Id, reason: String)
 }

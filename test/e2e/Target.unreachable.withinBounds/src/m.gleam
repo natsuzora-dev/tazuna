@@ -1,8 +1,8 @@
-import tazuna.{type CommandContext}
-import tazuna/bag.{type Bag}
+import tazuna
+import tazuna/bag
 
 pub type Records {
-  Records(tags: Bag(String))
+  Records(tags: bag.Bag(String))
 }
 
 pub type Event {
@@ -87,7 +87,7 @@ fn tag() -> tazuna.Command(
     name: "tag",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, String)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, String)) {
       case bag.size(ctx.records.tags) >= 2 {
         True -> Ok([Crowded])
         False -> Ok([Tagged(ctx.input)])

@@ -3,10 +3,10 @@
 //// with the events it carries. `payments/service.gleam` defines the
 //// service.
 
-import gleam/option.{type Option}
-import tazuna.{type Id, type Source}
-import tazuna/instant.{type Instant}
-import tazuna/table.{type Table}
+import gleam/option
+import tazuna
+import tazuna/instant
+import tazuna/table
 
 pub type PayState {
   Awaiting
@@ -24,22 +24,22 @@ pub type Payment {
     customer: String,
     amount: Int,
     state: PayState,
-    transaction: Option(String),
-    call_by: Instant,
+    transaction: option.Option(String),
+    call_by: instant.Instant,
   )
 }
 
 pub type Records {
-  Records(payments: Table(Id, Payment))
+  Records(payments: table.Table(tazuna.Id, Payment))
 }
 
-pub fn payment_outcome_events() -> Source(Records, PaymentOutcome) {
+pub fn payment_outcome_events() -> tazuna.Source(Records, PaymentOutcome) {
   tazuna.source(name: "payment outcome")
 }
 
 /// The outcome of charging an order.
 pub type PaymentOutcome {
-  ChargeCaptured(order: Id, amount: Int)
-  ChargeDeclined(order: Id, reason: String)
-  ChargeRefunded(order: Id, amount: Int)
+  ChargeCaptured(order: tazuna.Id, amount: Int)
+  ChargeDeclined(order: tazuna.Id, reason: String)
+  ChargeRefunded(order: tazuna.Id, amount: Int)
 }

@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 import tazuna/bag
 
 pub type Records {
@@ -89,7 +89,7 @@ fn see() -> tazuna.Command(
     name: "see",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Seen(ctx.input)])
     },
     ensures: [],

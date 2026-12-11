@@ -33,57 +33,36 @@ pub fn in_module(global: Global, module: String) -> Bool {
   }
 }
 
+/// A module's imports: each alias and the module it names. A spec imports no
+/// name unqualified, so a module's name for another's is `alias.name` alone.
 pub type Imports {
-  Imports(
-    module: String,
-    aliases: List(#(String, String)),
-    types: List(#(String, Global)),
-  )
+  Imports(module: String, aliases: List(#(String, String)))
 }
 
 pub fn imports(module: String, defs: List(g.Definition(g.Import))) -> Imports {
-  list.fold(defs, Imports(module, [], []), fn(acc, d) {
-    let imp = d.definition
-    let alias = case imp.alias {
-      Some(g.Named(a)) -> [#(a, imp.module)]
-      Some(g.Discarded(_)) -> []
-      None -> [#(last_segment(imp.module), imp.module)]
-    }
-    let unqualified = fn(us: List(g.UnqualifiedImport)) {
-      list.map(us, fn(u) {
-        #(option.unwrap(u.alias, u.name), InModule(imp.module, u.name))
-      })
-    }
-    Imports(
-      module:,
-      aliases: list.append(acc.aliases, alias),
-      types: list.append(acc.types, unqualified(imp.unqualified_types)),
-    )
-  })
+  Imports(
+    module:,
+    aliases: list.filter_map(defs, fn(d) {
+      let imp = d.definition
+      case imp.alias {
+        Some(g.Named(a)) -> Ok(#(a, imp.module))
+        Some(g.Discarded(_)) -> Error(Nil)
+        None -> Ok(#(last_segment(imp.module), imp.module))
+      }
+    }),
+  )
 }
 
 pub fn last_segment(module: String) -> String {
   string.split(module, "/") |> list.last |> result.unwrap(module)
 }
 
-pub fn spell_value(imports: Imports, target: Global) -> Result(String, Nil) {
-  spell(imports, [], target)
-}
-
-pub fn spell_type(imports: Imports, target: Global) -> Result(String, Nil) {
-  spell(imports, imports.types, target)
-}
-
-fn spell(
-  imports: Imports,
-  unqualified: List(#(String, Global)),
-  target: Global,
-) -> Result(String, Nil) {
-  case target, list.find(unqualified, fn(u) { u.1 == target }) {
-    InModule(module, name), _ if module == imports.module -> Ok(name)
-    _, Ok(#(local, _)) -> Ok(local)
-    Prelude(name), Error(_) -> Ok(name)
-    InModule(module, name), Error(_) ->
+/// The name as the importing module writes it.
+pub fn spell(imports: Imports, target: Global) -> Result(String, Nil) {
+  case target {
+    Prelude(name) -> Ok(name)
+    InModule(module, name) if module == imports.module -> Ok(name)
+    InModule(module, name) ->
       list.find(imports.aliases, fn(a) { a.1 == module })
       |> result.map(fn(a) { a.0 <> "." <> name })
   }

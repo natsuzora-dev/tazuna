@@ -2,16 +2,16 @@
 
 import shop_spec/orders
 import shop_spec/payment_gateway
-import shop_spec/payments.{type Records}
+import shop_spec/payments
 import shop_spec/payments/commands
-import shop_spec/payments/state.{type Event}
-import tazuna.{type Effect, type Id, type Reaction, type ReactionContext}
+import shop_spec/payments/state
+import tazuna
 import tazuna/table
 
-pub fn payment_processing() -> Reaction(Records, Event) {
+pub fn payment_processing() -> tazuna.Reaction(payments.Records, state.Event) {
   tazuna.reaction(
     name: "payment processing",
-    react: fn(ctx: ReactionContext(Records), event) {
+    react: fn(ctx: tazuna.ReactionContext(payments.Records), event) {
       case event {
         state.OrderNews(news: orders.PaymentDue(order:, amount:)) -> [
           tazuna.send_command(
@@ -56,7 +56,10 @@ pub fn payment_processing() -> Reaction(Records, Event) {
   )
 }
 
-fn refund_if_cancelled(records: Records, order: Id) -> List(Effect(Event)) {
+fn refund_if_cancelled(
+  records: payments.Records,
+  order: tazuna.Id,
+) -> List(tazuna.Effect(state.Event)) {
   case table.get(records.payments, order) {
     Ok(payments.Payment(status: payments.Captured(..), cancelled: True, ..)) -> [
       tazuna.send_command(

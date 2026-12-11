@@ -1,9 +1,9 @@
-import tazuna.{type CommandContext}
-import tazuna/bag.{type Bag}
+import tazuna
+import tazuna/bag
 
 /// A captured bag of five gives `Bag(Int)` five slots; the records' bag is still checked within its bound of 1.
 pub type Records {
-  Records(seen: Bag(Int))
+  Records(seen: bag.Bag(Int))
 }
 
 pub type Event {
@@ -91,7 +91,7 @@ fn drop() -> tazuna.Command(
     name: "drop",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Dropped(ctx.input)])
     },
     ensures: [],

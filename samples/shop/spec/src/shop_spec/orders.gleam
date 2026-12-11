@@ -4,10 +4,10 @@
 //// type names orders as the owner of its source, and the source `order` with
 //// the events it carries. `orders/service.gleam` defines the service.
 
-import tazuna.{type Id, type Source}
-import tazuna/bag.{type Bag}
-import tazuna/instant.{type Instant}
-import tazuna/table.{type Table}
+import tazuna
+import tazuna/bag
+import tazuna/instant
+import tazuna/table
 
 pub type Status {
   AwaitingStock
@@ -32,33 +32,36 @@ pub type ShopReason {
 pub type Order {
   Order(
     email: String,
-    lines: Bag(Line),
+    lines: bag.Bag(Line),
     total: Int,
     status: Status,
-    pay_by: Instant,
+    pay_by: instant.Instant,
   )
 }
 
 /// Orders by id, and the price of each product in cents by SKU.
 pub type Records {
-  Records(orders: Table(Id, Order), prices: Table(String, Int))
+  Records(
+    orders: table.Table(tazuna.Id, Order),
+    prices: table.Table(String, Int),
+  )
 }
 
 pub type Line {
   Line(sku: String, quantity: Int)
 }
 
-pub fn order_events() -> Source(Records, OrderEvent) {
+pub fn order_events() -> tazuna.Source(Records, OrderEvent) {
   tazuna.source(name: "order")
 }
 
 pub type OrderEvent {
   /// Hold these lines for the order.
-  OrderOpened(order: Id, lines: Bag(Line))
+  OrderOpened(order: tazuna.Id, lines: bag.Bag(Line))
   /// The stock is held; charge the customer this many cents.
-  PaymentDue(order: Id, amount: Int)
+  PaymentDue(order: tazuna.Id, amount: Int)
   /// The order is paid, so its held stock is sold.
-  OrderPaid(order: Id)
+  OrderPaid(order: tazuna.Id)
   /// The order will not go ahead: release its stock and return its money.
-  OrderWithdrawn(order: Id)
+  OrderWithdrawn(order: tazuna.Id)
 }

@@ -159,12 +159,12 @@ fn commas(items: List(String)) -> String {
 }
 
 fn value(p: Printer, global: Global) -> String {
-  names.spell_value(p.imports, global)
+  names.spell(p.imports, global)
   |> result.unwrap("?" <> names.text(global))
 }
 
 fn type_name(p: Printer, global: Global) -> String {
-  names.spell_type(p.imports, global)
+  names.spell(p.imports, global)
   |> result.unwrap("?" <> names.text(global))
 }
 

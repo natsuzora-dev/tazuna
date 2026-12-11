@@ -1,7 +1,7 @@
 //// The orders service, and the scope prove, explore and search check it in.
 
 import shop_spec/inventory
-import shop_spec/orders.{type Records}
+import shop_spec/orders
 import shop_spec/orders/commands
 import shop_spec/orders/deadlines
 import shop_spec/orders/machines
@@ -9,10 +9,10 @@ import shop_spec/orders/queries
 import shop_spec/orders/reactions
 import shop_spec/orders/state
 import shop_spec/payments
-import tazuna.{type Scope, type Service}
+import tazuna
 import tazuna/table
 
-pub fn service() -> Service(Records) {
+pub fn service() -> tazuna.Service(orders.Records) {
   tazuna.service(
     name: "orders",
     initial: orders.Records(orders: table.new(), prices: table.new()),
@@ -41,16 +41,16 @@ pub fn service() -> Service(Records) {
   )
 }
 
-pub fn scope() -> Scope {
+pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
     bounds: tazuna.bounds(at_most: 2, except: [
       tazuna.bound(
-        of: tazuna.table_field(fn(records: Records) { records.orders }),
+        of: tazuna.table_field(fn(records: orders.Records) { records.orders }),
         at_most: 3,
       ),
       tazuna.bound(
-        of: tazuna.table_field(fn(records: Records) { records.prices }),
+        of: tazuna.table_field(fn(records: orders.Records) { records.prices }),
         at_most: 2,
       ),
     ]),

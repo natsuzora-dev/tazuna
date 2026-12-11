@@ -4,8 +4,8 @@
 //// type names payments as the owner of its source, and the source `payment`
 //// with the events it carries. `payments/service.gleam` defines the service.
 
-import tazuna.{type Id, type Source}
-import tazuna/table.{type Table}
+import tazuna
+import tazuna/table
 
 pub type Status {
   Charging
@@ -24,14 +24,14 @@ pub type Payment {
 }
 
 pub type Records {
-  Records(payments: Table(Id, Payment))
+  Records(payments: table.Table(tazuna.Id, Payment))
 }
 
-pub fn payment_events() -> Source(Records, PaymentEvent) {
+pub fn payment_events() -> tazuna.Source(Records, PaymentEvent) {
   tazuna.source(name: "payment")
 }
 
 pub type PaymentEvent {
-  PaymentTaken(order: Id)
-  PaymentFailed(order: Id)
+  PaymentTaken(order: tazuna.Id)
+  PaymentFailed(order: tazuna.Id)
 }

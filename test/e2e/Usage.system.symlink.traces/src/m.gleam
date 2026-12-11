@@ -1,4 +1,4 @@
-import tazuna.{type CommandContext}
+import tazuna
 
 pub type Records {
   Records(total: Int)
@@ -96,7 +96,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       case ctx.input > 1000 {
         True -> Error(TooBig)
         False -> Ok([Added(ctx.input)])
@@ -118,7 +118,9 @@ fn drop() -> tazuna.Command(
     name: "drop",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(_ctx: CommandContext(Records, Caller, Int)) { Error(TooBig) },
+    decide: fn(_ctx: tazuna.CommandContext(Records, Caller, Int)) {
+      Error(TooBig)
+    },
     ensures: [],
   )
 }

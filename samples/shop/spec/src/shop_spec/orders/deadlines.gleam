@@ -1,17 +1,17 @@
 //// Orders' deadline: every placed order is confirmed or cancelled in time.
 
 import gleam/option
-import shop_spec/orders.{type Records}
+import shop_spec/orders
 import shop_spec/orders/machines
-import shop_spec/orders/state.{type Event}
-import tazuna.{type Deadline}
+import shop_spec/orders/state
+import tazuna
 import tazuna/duration
 import tazuna/instant
 import tazuna/table
 
-pub fn a_placed_order_is_confirmed_or_cancelled_in_time() -> Deadline(
-  Records,
-  Event,
+pub fn a_placed_order_is_confirmed_or_cancelled_in_time() -> tazuna.Deadline(
+  orders.Records,
+  state.Event,
 ) {
   tazuna.deadline(
     name: "a placed order is confirmed or cancelled in time",
@@ -31,7 +31,7 @@ pub fn a_placed_order_is_confirmed_or_cancelled_in_time() -> Deadline(
       }
     },
     within: duration.add(state.time_to_pay(), machines.firing_bound()),
-    at: fn(records: Records, trigger) {
+    at: fn(records: orders.Records, trigger) {
       case trigger {
         state.OrderPlaced(order:, ..) ->
           case table.get(records.orders, order) {

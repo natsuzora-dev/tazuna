@@ -1,5 +1,5 @@
-import tazuna.{type CommandContext}
-import tazuna/table.{type Table}
+import tazuna
+import tazuna/table
 
 pub type Records {
   Records(a: Int, b: Int, c: Int)
@@ -14,7 +14,7 @@ pub type Caller {
 }
 
 pub type Tasks {
-  Tasks(tasks: Table(Int, String))
+  Tasks(tasks: table.Table(Int, String))
 }
 
 pub type TaskEvent {
@@ -121,7 +121,7 @@ fn set() -> tazuna.Command(
         x.0 > 0 && x.1 > 0 && x.2 > 0
       }),
     ],
-    decide: fn(ctx: CommandContext(Records, Caller, #(Int, Int, Int))) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, #(Int, Int, Int))) {
       Ok([Set(ctx.input.0, ctx.input.1, ctx.input.2)])
     },
     ensures: [],
@@ -163,7 +163,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Tasks, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Tasks, Caller, Int)) {
       Ok([Added(ctx.input, "task")])
     },
     ensures: [],

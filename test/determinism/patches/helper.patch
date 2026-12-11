@@ -1,18 +1,16 @@
 --- m.gleam
 +++ m.gleam
-@@ -48,10 +48,7 @@
-     name: "add",
+@@ -49,8 +49,7 @@
      callers: tazuna.outside(User, []),
      accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
--    decide: fn(c: CommandContext(Records, Caller, Int)) {
+     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
 -      use <- tazuna.require(c.input < 1000, or: TooLarge)
 -      Ok([Added(c.input)])
--    },
-+    decide: fn(c: CommandContext(Records, Caller, Int)) { add_within(c.input) },
++      add_within(c.input)
+     },
      ensures: [
        tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
-         after.records.total > after.ctx.records.total
-@@ -60,6 +57,11 @@
+@@ -60,6 +59,11 @@
    )
  }
  

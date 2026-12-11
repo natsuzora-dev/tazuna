@@ -1,10 +1,10 @@
 import gleam/option
-import tazuna.{type CommandContext}
+import tazuna
 import tazuna/duration
-import tazuna/table.{type Table}
+import tazuna/table
 
 pub type Records {
-  Records(tasks: Table(Int, String))
+  Records(tasks: table.Table(Int, String))
 }
 
 pub type Event {
@@ -94,7 +94,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input, "task")])
     },
     ensures: [],
@@ -136,6 +136,6 @@ fn every_task_is_titled() -> tazuna.Deadline(Records, Event) {
   )
 }
 
-fn task_table(records: Records) -> Table(Int, String) {
+fn task_table(records: Records) -> table.Table(Int, String) {
   records.tasks
 }

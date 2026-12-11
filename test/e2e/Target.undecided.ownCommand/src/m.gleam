@@ -1,7 +1,7 @@
-import gleam/option.{type Option}
-import tazuna.{type CommandContext}
+import gleam/option
+import tazuna
 import tazuna/duration
-import tazuna/instant.{type Instant}
+import tazuna/instant
 
 pub type Records {
   Records(total: Int)
@@ -16,12 +16,16 @@ pub type Caller {
 }
 
 pub type Marks {
-  Marks(h: Option(Instant), at: Option(Instant), hit: Bool)
+  Marks(
+    h: option.Option(instant.Instant),
+    at: option.Option(instant.Instant),
+    hit: Bool,
+  )
 }
 
 pub type MarkEvent {
-  Opened(h: Instant)
-  Marked(at: Instant)
+  Opened(h: instant.Instant)
+  Marked(at: instant.Instant)
   Hit
 }
 
@@ -139,7 +143,7 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
     ensures: [
@@ -162,7 +166,7 @@ fn audit() -> tazuna.Command(
     name: "audit",
     callers: tazuna.own(),
     accepts: [],
-    decide: fn(_ctx: CommandContext(Records, Caller, Int)) { Ok([]) },
+    decide: fn(_ctx: tazuna.CommandContext(Records, Caller, Int)) { Ok([]) },
     ensures: [
       tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
         after.records.total > after.ctx.records.total
@@ -233,7 +237,7 @@ fn open() -> tazuna.Command(
     name: "open",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Marks, Caller, Int)) {
       Ok([Opened(instant.add(ctx.now, duration.milliseconds(1000)))])
     },
     ensures: [],
@@ -252,7 +256,7 @@ fn mark() -> tazuna.Command(
     name: "mark",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Marks, Caller, Int)) {
       Ok([Marked(instant.add(ctx.now, duration.milliseconds(50)))])
     },
     ensures: [],
@@ -271,7 +275,7 @@ fn check() -> tazuna.Command(
     name: "check",
     callers: tazuna.outside(User, []),
     accepts: [],
-    decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
+    decide: fn(ctx: tazuna.CommandContext(Marks, Caller, Int)) {
       case ctx.records.h, ctx.records.at {
         option.Some(h), option.Some(at) ->
           case
