@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,187 +1,187 @@
+@@ -1,185 +1,185 @@
  import gleam/option
  import tazuna
  
@@ -45,7 +45,7 @@
 -  Audited(amount: Int)
 +pub fn spec() -> tazuna.Spec {
 +  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
-+    tazuna.external(owner: Mail, name: "mail", declarations: [
++    tazuna.external(name: "mail", declarations: [
 +      tazuna.declare_external_command(send()),
 +    ]),
 +  ])
@@ -100,7 +100,7 @@
 +  )
  }
  
--fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, tazuna.Never) {
+-fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
 -  tazuna.external_command(name: "send")
 +fn notify() -> tazuna.Reaction(Records, Event) {
 +  tazuna.reaction(
@@ -222,7 +222,7 @@
 -      }
 -    },
 -  )
-+fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, tazuna.Never) {
++fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
 +  tazuna.external_command(name: "send")
  }
  
@@ -277,7 +277,7 @@
  
 -pub fn spec() -> tazuna.Spec {
 -  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
--    tazuna.external(owner: Mail, name: "mail", declarations: [
+-    tazuna.external(name: "mail", declarations: [
 -      tazuna.declare_external_command(send()),
 -    ]),
 -  ])
@@ -321,5 +321,3 @@
 +pub type Records {
 +  Records(total: Int, last: option.Option(Int))
  }
- 
- pub type Mail {

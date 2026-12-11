@@ -152,7 +152,7 @@ def doorM : MachineV recordsT .int :=
     timers := some ⟨.closed (.lam (.ctor (vs := [⟨"Some", [⟨none, Ty.timer .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil default)), .lateByAtMost 0 default⟩, effect := .closed (.lam (.list .nil default)),
     invariants := [], place := default }
 
-def effArgs : List Ty := [.int, .int, Ty.nil, Ty.nil, Ty.nil]
+def effArgs : List Ty := [.int, .int, Ty.nil, Ty.nil]
 def answerTyE : Ty := .fn [Ty.result Ty.nil Ty.nil] (.list .int)
 
 abbrev instT : Ty := .point .ms
@@ -182,8 +182,8 @@ def reactM : MachineV recordsT .int :=
 def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineContext recordsT .int st] (.list (.dsl .effect [.int]))) :=
   let ctx : Expr [] [Ty.machineContext recordsT .int st] (Ty.machineContext recordsT .int st) := .var .here
   let key : Expr [] [Ty.machineContext recordsT .int st] .int := .field (ft := .int) "key" 1 (by simp) ctx default
-  let handle : Expr [] [Ty.machineContext recordsT .int st] (.dsl .externalCommand [Ty.nil, .int, Ty.nil, Ty.nil]) :=
-    .call (.prim .externalCommand [.int, Ty.nil, Ty.nil, Ty.nil] rfl ⟨default, str! "send"⟩) .nil
+  let handle : Expr [] [Ty.machineContext recordsT .int st] (.dsl .externalCommand [.int, Ty.nil, Ty.nil]) :=
+    .call (.prim .externalCommand [.int, Ty.nil, Ty.nil] rfl ⟨default, str! "send"⟩) .nil
   let body : Expr [] [.int] answerTyE := .lam (.list (.cons (.var (.there .here)) .nil) default)
   let clo : Expr [] [Ty.machineContext recordsT .int st] (.dsl .closure [answerTyE]) :=
     .close ⟨⟨"m.f3", 7⟩, "", "", default⟩ (.cons key .nil) rfl rfl rfl body

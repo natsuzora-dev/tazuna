@@ -245,8 +245,8 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .lateByAtMost, ⟨pl, _⟩, _, _ => fun (late, ()) => .lateByAtMost late pl
   | .noBound, _, _, _ => fun () => .noBound
   | .reaction, ⟨pl, _⟩, _, _ => fun (name, react, ()) => { name := name.1, react, place := pl }
-  | .external, ⟨pl, _⟩, args, _ => fun (_, name, declarations, ()) =>
-    ⟨name.1, (Ty.param 0).inst args, declarations.filterMap DeclaredV.external?, pl⟩
+  | .external, ⟨pl, _⟩, _, _ => fun (name, declarations, ()) =>
+    ⟨name.1, declarations.filterMap DeclaredV.external?, pl⟩
   | .externalCommand, ⟨_, name⟩, _, _ => fun () => name.1
   | .externalQuery, ⟨_, name⟩, _, _ => fun (ensures, ()) => (name.1, ensures)
   | .source, _, _, _ => fun (name, ()) => name.1

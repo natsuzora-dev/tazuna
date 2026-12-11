@@ -25,8 +25,8 @@ def Sent : (t : Ty) → t.den → Prop
   | .fn ps r, f => ∀ xs, Sents ps xs → Sent r (f xs)
   | .dsl .command [r, e, c, i, j, k], x => .command (x : CommandOf r e c i j).1.name r e c i j k ∈ H
   | .dsl .query [r, c, i, o, k], x => .query (x : QueryOf r c i o).1.name r c i o k ∈ H
-  | .dsl .externalCommand [_, i, o, j], x => .externalCommand (x : String) i o j ∈ H
-  | .dsl .externalQuery [_, i, o], x => .externalQuery (x : String × Fun (Ty.fn [i, o] .bool)).1 i o ∈ H
+  | .dsl .externalCommand [i, o, j], x => .externalCommand (x : String) i o j ∈ H
+  | .dsl .externalQuery [i, o], x => .externalQuery (x : String × Fun (Ty.fn [i, o] .bool)).1 i o ∈ H
   | .dsl .effect [e], x => match (x : EffectV e) with
     | .request r => r.handle ∈ H
     | .own (.command n c i j _ _) => ∃ rr, .command n rr e c i j Ty.sendable ∈ S
@@ -189,10 +189,10 @@ theorem Prim.sent (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = t
     | [a, b, c, d, w], _ => intro _ _; exact hh _ rfl
   case externalCommand =>
     match args, Prim.ok_length h with
-    | [a, b, c, o], _ => intro _ _; exact hh _ rfl
+    | [a, b, c], _ => intro _ _; exact hh _ rfl
   case externalQuery =>
     match args, Prim.ok_length h with
-    | [a, b, o], _ => intro _ _; exact hh _ rfl
+    | [a, b], _ => intro _ _; exact hh _ rfl
   case bagFromList => exact fun ⟨xs, ()⟩ hx => hx.1
   case bagInsert =>
     rintro ⟨xs, x, ⟨⟩⟩ ⟨hb, hx, -⟩ y hy
@@ -370,14 +370,14 @@ theorem handleCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (a
   · rename_i p ts hp pl args
     cases p <;> try (simp [handleOf] at hha; done)
     case externalCommand =>
-      obtain ⟨a, b, c, o, rfl⟩ : ∃ a b c o, ts = [a, b, c, o] := by
-        match ts, Prim.ok_length hp with | [a, b, c, o], _ => exact ⟨a, b, c, o, rfl⟩
+      obtain ⟨a, b, c, rfl⟩ : ∃ a b c, ts = [a, b, c] := by
+        match ts, Prim.ok_length hp with | [a, b, c], _ => exact ⟨a, b, c, rfl⟩
       simp only [handleOf, Option.some.injEq] at hha
       subst hha
       simpa [ExprAt.eval, Prim.den, Prim.sig, Ty.inst, Ty.insts, Ty.instss, List.map, Sent] using hh
     case externalQuery =>
-      obtain ⟨a, b, o, rfl⟩ : ∃ a b o, ts = [a, b, o] := by
-        match ts, Prim.ok_length hp with | [a, b, o], _ => exact ⟨a, b, o, rfl⟩
+      obtain ⟨a, b, rfl⟩ : ∃ a b, ts = [a, b] := by
+        match ts, Prim.ok_length hp with | [a, b], _ => exact ⟨a, b, rfl⟩
       simp only [handleOf, Option.some.injEq] at hha
       subst hha
       simp only [ExprAt.eval, Prim.den]

@@ -12,14 +12,14 @@
  
  pub fn spec() -> tazuna.Spec {
 -  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
--    tazuna.external(owner: Mail, name: "mail", declarations: [
+-    tazuna.external(name: "mail", declarations: [
 -      tazuna.declare_external_command(send()),
 -    ]),
 -  ])
 +  tazuna.spec(
 +    services: [tazuna.any_service(counter()), tazuna.any_service(ledger())],
 +    externals: [
-+      tazuna.external(owner: Mail, name: "mail", declarations: [
++      tazuna.external(name: "mail", declarations: [
 +        tazuna.declare_external_command(send()),
 +      ]),
 +    ],
@@ -59,10 +59,11 @@
          service: counter(),
          bounds: tazuna.bounds(at_most: 1, except: []),
          explore: tazuna.explore(
-@@ -176,6 +205,81 @@
+@@ -175,3 +204,78 @@
+     ],
    )
  }
- 
++
 +/// A second service with types, literals and a request of its own, none of which may reach the counter's lines.
 +pub type Books {
 +  Books(entries: table.Table(Int, String), notes: List(String))
@@ -137,7 +138,3 @@
 +    },
 +  )
 +}
-+
- pub type Mail {
-   Mail
- }

@@ -35,7 +35,7 @@ pub type Phase {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(counter())], externals: [
-    tazuna.external(owner: Mail, name: "mail", declarations: [
+    tazuna.external(name: "mail", declarations: [
       tazuna.declare_external_command(send()),
     ]),
   ])
@@ -206,7 +206,7 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   [tazuna.rule("under 50", fn(records: Records) { records.total < 50 })]
 }
 
-fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, tazuna.Never) {
+fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
   tazuna.external_command(name: "send")
 }
 
@@ -242,8 +242,4 @@ pub fn model() -> tazuna.Model {
       ),
     ],
   )
-}
-
-pub type Mail {
-  Mail
 }

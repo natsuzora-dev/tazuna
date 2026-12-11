@@ -25,17 +25,10 @@ inductive Illegal where
   /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
   fields under their labels, so a field labelled so has no place. -/
   | tagLabel
-  /-- A `command`, `query`, `source`, `external_command`, `external_query`, `outside_id` or `fresh` call takes a name
+  /-- A `command`, `query`, `external_command`, `external_query`, `outside_id` or `fresh` call takes a name
   that is no string literal: check, prove and explore see which request, id or label a name is without running the
   spec. -/
   | nameNotLiteral
-  /-- A source, external command or external query handle carries another owner type than the service or external
-  that declares a handle of its kind, name and types. -/
-  | ownerType
-  /-- An external's owner type is no custom type of the spec's own, or is another external's owner type or a
-  service's records type, so a handle that carries it does not say who owns it. Two services may share a records type:
-  each lists its own commands, queries and sources. -/
-  | ownerDistinct
   /-- Two services or externals declare a handle of one kind, name and types: those name a handle across the spec. -/
   | duplicateDeclaration
   /-- A subscription names a source that no service or external lists with that name and event type. -/
@@ -149,7 +142,7 @@ ctor_names NameScope
 
 /-- The call whose name `Illegal.nameNotLiteral` is about. -/
 inductive NamedBy where
-  | command | query | source | externalCommand | externalQuery | outsideId | fresh
+  | command | query | externalCommand | externalQuery | outsideId | fresh
 deriving DecidableEq, Repr
 
 /-- The call a built-in named by a literal is. -/
@@ -197,15 +190,6 @@ deriving DecidableEq, Repr
 
 ctor_names ScopeCause
 
-/-- Why `Illegal.ownerDistinct` refuses an external. -/
-inductive OwnerCause where
-  /-- Its owner type is no custom type of the spec's own. -/
-  | notCustom
-  /-- Another external or a service has its owner type. -/
-  | shared
-deriving DecidableEq, Repr
-
-ctor_names OwnerCause
 
 inductive DeclKind where
   | command | query | externalCommand | externalQuery | source
@@ -220,8 +204,6 @@ inductive Finding where
   | reservedName (at_ : SpecPlace) (name : String)
   | tagLabel (at_ : SpecPlace) (type variant : String)
   | nameNotLiteral (at_ : SpecPlace) (of : NamedBy)
-  | ownerType (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
-  | ownerDistinct (at_ : SpecPlace) (external : String) (cause : OwnerCause)
   | duplicateDeclaration (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
   | unknownSource (at_ : SpecPlace) (service source : String)
   | unknownHandle (at_ : SpecPlace) (of : DeclKind) (name : String) (cause : HandleCause)
@@ -248,8 +230,6 @@ def Finding.kind : Finding → Illegal
   | .reservedName .. => .reservedName
   | .tagLabel .. => .tagLabel
   | .nameNotLiteral .. => .nameNotLiteral
-  | .ownerType .. => .ownerType
-  | .ownerDistinct .. => .ownerDistinct
   | .duplicateDeclaration .. => .duplicateDeclaration
   | .unknownSource .. => .unknownSource
   | .unknownHandle .. => .unknownHandle
@@ -487,8 +467,8 @@ def _root_.Tazuna.Ir.ExprAt.lit? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Opt
 
 /-- The handle a built-in makes, named by the literal it holds. -/
 def handleOf : (p : Prim) → List Ty → p.Lit → Option HandleSite
-  | .externalCommand, [i, o, j, _], n => some (.externalCommand n.1 i o j)
-  | .externalQuery, [i, o, _], n => some (.externalQuery n.1 i o)
+  | .externalCommand, [i, o, j], n => some (.externalCommand n.1 i o j)
+  | .externalQuery, [i, o], n => some (.externalQuery n.1 i o)
   | .command, [r, e, c, i, j, k], n => some (.command n.1 r e c i j k)
   | .query, [r, c, i, o, k], n => some (.query n.1 r c i o k)
   | _, _, _ => none
@@ -509,53 +489,6 @@ theorem handleAtPlaced_snd {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G 
     (handleAtPlaced f args).map (·.2) = handleAt f args := by
   unfold handleAtPlaced handleAt
   split <;> simp [Function.comp_def]
-
-/-- A place the program makes a handle that another service may hold, a source or an external's command or query,
-with the owner type it carries and the types that, with its kind and name, name it as `DeclaredV.key` does. -/
-structure OwnerSite where
-  kind : DeclKind
-  name : Option String
-  owner : Ty
-  types : List Ty
-
-def DeclKind.dsl : DeclKind → Dsl
-  | .command => .command
-  | .query => .query
-  | .externalCommand => .externalCommand
-  | .externalQuery => .externalQuery
-  | .source => .source
-
-/-- The handle's type with another owner type, as a user writes it. -/
-def OwnerSite.typed (h : OwnerSite) (o : Ty) : Ty := .dsl h.kind.dsl (o :: h.types)
-
-/-- Every type an owner site names is within `n`. -/
-def OwnerSite.Within (n : Nat) (h : OwnerSite) : Prop := h.owner.within n = true ∧ ∀ t ∈ h.types, t.within n = true
-
-def ownerSiteOf (p : Prim) (ts : List Ty) (name : Option String) : Option OwnerSite :=
-  match p, ts with
-  | .source, [e, o] => some ⟨.source, name, o, [e]⟩
-  | .externalCommand, [i, out, j, o] => some ⟨.externalCommand, name, o, [i, out, j]⟩
-  | .externalQuery, [i, out, o] => some ⟨.externalQuery, name, o, [i, out]⟩
-  | _, _ => none
-
-def ownerSiteAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
-    Option OwnerSite :=
-  let name : Option String := match args with
-    | .cons e _ => e.lit?
-    | .nil => none
-  match f with
-  | .prim p ts _ pl => ownerSiteOf p ts (p.litText? pl.lit <|> name)
-  | _ => none
-
-/-- `ownerSiteAt`, with the place of the built-in that makes the handle. -/
-def ownerSiteAtPlaced {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
-    Option (SpecPlace × OwnerSite) :=
-  let name : Option String := match args with
-    | .cons e _ => e.lit?
-    | .nil => none
-  match f with
-  | .prim p ts _ pl => (ownerSiteOf p ts (p.litText? pl.lit <|> name)).map (pl.place, ·)
-  | _ => none
 
 section
 variable {G : List Ty}
@@ -903,13 +836,6 @@ def SpecFindings.rules : List (SpecFindings → List Finding) :=
 
 def SpecFindings.all (f : SpecFindings) : List Finding := SpecFindings.rules.flatMap (· f)
 
-def DeclKind.namedBy : DeclKind → NamedBy
-  | .command => .command
-  | .query => .query
-  | .externalCommand => .externalCommand
-  | .externalQuery => .externalQuery
-  | .source => .source
-
 def SpecV.findings (declared : List (TypeDecl × SpecPlace)) (s : SpecV) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
     (sent : ServiceV → List HandleSite) : SpecFindings :=
   let tagLabels := declared.flatMap fun (d, pl) => d.variants.filterMap fun var =>
@@ -1062,26 +988,5 @@ def SpecV.caseNameRules (declared : List (TypeDecl × SpecPlace)) (s : SpecV) : 
       twins .deadlines (·.name) (·.place) v.responses ++
       rules v.invariants ++ v.machines.flatMap (fun m => rules m.invariants) ++
       v.commands.flatMap (fun c => rules c.accepts ++ rules c.ensures) ++ v.queries.flatMap fun q => rules q.accepts
-
-/-- The owner type of each external is a custom type of the spec's own that names no other owner, and every source,
-external command and external query handle carries the owner type of the service or external that declares a handle
-of its kind, name and types. -/
-def SpecV.ownerRules (s : SpecV) (sites : List (SpecPlace × OwnerSite)) : List Finding :=
-  let custom := s.externals.filterMap fun x => match x.owner with
-    | .adt i _ _ => if prelude.length ≤ i then none else some (.ownerDistinct x.place x.name .notCustom)
-    | _ => some (.ownerDistinct x.place x.name .notCustom)
-  let owners := s.services.map (fun v => (v.name, v.records)) ++ s.externals.map fun x => (x.name, x.owner)
-  let shared := s.externals.zipIdx.filterMap fun (x, k) =>
-    ((owners.take (s.services.length + k)).find? fun (_, t) => (Ty.same t x.owner).isSome).map fun _ =>
-      .ownerDistinct x.place x.name .shared
-  let entries : List (String × Ty × HandleKey) :=
-    s.services.flatMap (fun v => v.declarations.map fun d => (v.name, v.records, d.key)) ++
-      s.externals.flatMap fun x => x.declarations.map fun d => (x.name, x.owner, d.key)
-  let carried := sites.filterMap fun (pl, h) => match h.name with
-    | none => if h.kind == .source then some (.nameNotLiteral pl .source) else none
-    | some n => match entries.find? fun (_, _, key) => key.same ⟨h.kind, n, h.types⟩ with
-      | some (o, t, _) => if (Ty.same t h.owner).isSome then none else some (.ownerType pl h.kind n o)
-      | none => none
-  (custom ++ shared ++ carried).eraseDups
 
 end Tazuna.Ir

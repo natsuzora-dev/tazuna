@@ -120,13 +120,6 @@ abbrev handlesV : Visit G HandleSite where
     | _ => []
   head f args := (handleAt f args).isNone
 
-abbrev ownersV : Visit G OwnerSite where
-  own
-    | .prim p ts _ pl => (ownerSiteOf p ts (p.litText? pl.lit)).toList
-    | .call f args => (ownerSiteAt f args).toList
-    | _ => []
-  head f args := (ownerSiteAt f args).isNone
-
 abbrev sitesV (D : Defs G) : Visit G AnySite where
   own
     | @ExprAt.close _ _ _ Γ' t' site _ hΓ hF _ body => [⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩]
@@ -145,14 +138,6 @@ abbrev handlesAtV : Visit G (SpecPlace × HandleSite) where
     | .call f args => (handleAtPlaced f args).toList
     | _ => []
   head f args := (handleAt f args).isNone
-
-/-- `ownersV`, each handle with the place of the built-in that makes it. -/
-abbrev ownersAtV : Visit G (SpecPlace × OwnerSite) where
-  own
-    | .prim p ts _ pl => (ownerSiteOf p ts (p.litText? pl.lit)).toList.map (pl.place, ·)
-    | .call f args => (ownerSiteAtPlaced f args).toList
-    | _ => []
-  head f args := (ownerSiteAt f args).isNone
 
 variable {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
 
@@ -350,11 +335,7 @@ abbrev Defs.sites {G : List Ty} (D : Defs G) : List AnySite := D.collect sitesC
 
 abbrev Defs.handles {G : List Ty} (D : Defs G) : List HandleSite := D.collect handlesC
 
-def ownersC : Collect OwnerSite := fun _ e => e.collect ownersV
-
 def handlesAtC : Collect (SpecPlace × HandleSite) := fun _ e => e.collect handlesAtV
-
-def ownersAtC : Collect (SpecPlace × OwnerSite) := fun _ e => e.collect ownersAtV
 
 theorem handlesAtV_own {G Γ : List Ty} {t : Ty} (e : Expr G Γ t) :
     ((handlesAtV (G := G)).own e).map (·.2) = (handlesV (G := G)).own e := by

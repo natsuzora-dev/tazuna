@@ -31,7 +31,7 @@ structure ServiceV.TysWithin (v : ServiceV) : Prop where
   decl : ServiceOf.TysWithin Q (·.toSubscriptionDecl) v.toServiceOf
   declared : ∀ x ∈ v.declared, x.2.TysWithin Q
 
-def ExternalV.TysWithin (x : ExternalV) : Prop := Q x.owner ∧ ∀ d ∈ x.declarations, d.TysWithin Q
+def ExternalV.TysWithin (x : ExternalV) : Prop := ∀ d ∈ x.declarations, d.TysWithin Q
 
 structure SpecV.TysWithin (s : SpecV) : Prop where
   services : ∀ v ∈ s.services, v.TysWithin Q
@@ -306,8 +306,8 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
   case declareExternalQuery => intro _ _; exact ⟨hp 0 (by decide), hp 1 (by decide)⟩
   case subscribe => intro _ _; exact hp 1 (by decide)
   case external =>
-    rintro ⟨_, name, ds, ⟨⟩⟩ ⟨-, -, hd, -⟩
-    refine ⟨hp 0 (by decide), fun d hdm => ?_⟩
+    rintro ⟨name, ds, ⟨⟩⟩ ⟨-, hd, -⟩
+    intro d hdm
     obtain ⟨d', hd', he⟩ := List.mem_filterMap.1 hdm
     have := hd d' hd'
     cases d' <;> simp only [DeclaredV.external?, Option.some.injEq, reduceCtorEq] at he <;> subst he <;> exact this
@@ -324,7 +324,7 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
       exact h.subscriptions y hy
     · obtain ⟨e, he, hd⟩ := List.mem_flatMap.1 hx'
       obtain ⟨d, hd', rfl⟩ := List.mem_map.1 hd
-      exact (hx e he).2 d hd'
+      exact hx e he d hd'
 
 section
 variable {G : List Ty} (D : Defs G) (hg : ∀ {t : Ty} (y : Var G t), TysIn Q t (y.get D.eval))
@@ -474,14 +474,14 @@ theorem SpecV.TysWithin.mono {Q' : Ty → Prop} (hQ : ∀ t, Q t → Q' t) {s : 
   have hd : ∀ {r e c : Ty} (d : DeclaredV r e c), d.TysWithin Q → d.TysWithin Q' := fun d h => by
     cases d <;> simp_all [DeclaredV.TysWithin]
   exact ⟨fun v hv => (h.services v hv).mono hQ,
-    fun x hx => ⟨hQ _ (h.externals x hx).1, fun d hm => hd d ((h.externals x hx).2 d hm)⟩⟩
+    fun x hx d hm => hd d (h.externals x hx d hm)⟩
 
 theorem SpecV.tysWithin_canon {s : SpecV} (h : s.TysWithin Q) : s.canon.TysWithin Q := by
   refine ⟨fun v hv => ?_, fun x hx => ?_⟩
   · obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (mem_byName.1 hv)
     exact ServiceV.tysWithin_canon (h.services w hw)
   · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 (mem_byName.1 hx)
-    exact ⟨(h.externals y hy).1, fun d hd => (h.externals y hy).2 d (mem_byNameThen.1 hd)⟩
+    exact fun d hd => h.externals y hy d (mem_byNameThen.1 hd)
 
 section
 variable {G : List Ty} {P : Ty → Prop} {α : Type} (v : Visit G α) (Q : α → Prop)

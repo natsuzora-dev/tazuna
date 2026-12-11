@@ -625,9 +625,9 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .timers, [_, _, _], x, y => TimersV.Rel R x y
   | .reaction, [_, _], x, y => x.name = y.name ∧ (x = y → ReactionV.Self R x)
   | .response, [_, _], x, y => x = y → x.Self R
-  | .externalCommand, [_, _, _, _], x, y => x = y
-  | .externalQuery, [_, _, _], x, y => x.1 = y.1 ∧ Fun.Rel R x.2 y.2
-  | .source, [_, _], x, y => x = y
+  | .externalCommand, [_, _, _], x, y => x = y
+  | .externalQuery, [_, _], x, y => x.1 = y.1 ∧ Fun.Rel R x.2 y.2
+  | .source, [_], x, y => x = y
   | .callers, [c, _], x, y => Ty.rel0 R (.list (Ty.origin c)) x y
   | .rule, [_], x, y => x.name = y.name ∧ Fun.Rel R x.holds y.holds
   | _, _, _, _ => True

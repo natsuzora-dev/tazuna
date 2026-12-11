@@ -38,7 +38,7 @@ fn add() -> tazuna.Command(
 }
 
 /// The clock's ticks carry the time; the subscription below reads them as text.
-fn tick() -> tazuna.Source(Clock, Int) {
+fn tick() -> tazuna.Source(Int) {
   tazuna.source(name: "tick")
 }
 
@@ -63,12 +63,8 @@ fn tasks(name: String) -> tazuna.Service(Records) {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(tasks("tasks"))], externals: [
-    tazuna.external(owner: Clock, name: "clock", declarations: [
+    tazuna.external(name: "clock", declarations: [
       tazuna.declare_source(tick()),
     ]),
   ])
-}
-
-pub type Clock {
-  Clock
 }

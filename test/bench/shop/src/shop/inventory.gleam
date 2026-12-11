@@ -1,6 +1,6 @@
-//// What other services see of inventory: its records, whose type names
-//// inventory as the owner of its source, and the source `reservation` with
-//// the events it carries. `inventory/service.gleam` defines the service.
+//// What other services see of inventory: its records, and the source
+//// `reservation` with the events it carries. `inventory/service.gleam`
+//// defines the service.
 
 import shop/shared
 import tazuna
@@ -15,7 +15,7 @@ pub type Records {
   )
 }
 
-pub fn reservation_events() -> tazuna.Source(Records, Reservation) {
+pub fn reservation_events() -> tazuna.Source(Reservation) {
   tazuna.source(name: "reservation")
 }
 

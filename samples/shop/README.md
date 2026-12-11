@@ -26,7 +26,6 @@ Each service is a module in `spec/src/shop_spec/`, such as `orders.gleam`, whose
 That module holds what other services see: the records, the source and the events the source carries, so a subscriber imports it alone and writes `orders.order_events()` and `orders.OrderOpened`.
 A service records its own events, which carry more, under other names, so orders records `OrderPlaced` and publishes `OrderOpened`.
 The service's other parts are in the directory of the same name, the service itself in `orders/service.gleam`.
-An external names its owner with a type of its own, such as `Gateway` in `payment_gateway.gleam`.
 
 ## Before you start
 

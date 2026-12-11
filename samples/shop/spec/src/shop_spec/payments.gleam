@@ -1,8 +1,8 @@
 //// Payments: charges customers at the payment gateway, and refunds them.
 ////
-//// This module holds what other services see of payments: its records, whose
-//// type names payments as the owner of its source, and the source `payment`
-//// with the events it carries. `payments/service.gleam` defines the service.
+//// This module holds what other services see of payments: its records, and
+//// the source `payment` with the events it carries. `payments/service.gleam`
+//// defines the service.
 
 import tazuna
 import tazuna/table
@@ -27,7 +27,7 @@ pub type Records {
   Records(payments: table.Table(tazuna.Id, Payment))
 }
 
-pub fn payment_events() -> tazuna.Source(Records, PaymentEvent) {
+pub fn payment_events() -> tazuna.Source(PaymentEvent) {
   tazuna.source(name: "payment")
 }
 

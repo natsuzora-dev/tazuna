@@ -1,7 +1,6 @@
-//// What other services see of orders: its records, whose type names orders
-//// as the owner of its sources, and the sources `order placed` and
-//// `order cancelled` with the events they carry. `orders/service.gleam`
-//// defines the service.
+//// What other services see of orders: its records, and the sources `order
+//// placed` and `order cancelled` with the events they carry.
+//// `orders/service.gleam` defines the service.
 
 import shop/shared
 import tazuna
@@ -38,11 +37,11 @@ pub type Records {
   )
 }
 
-pub fn order_placed_events() -> tazuna.Source(Records, OrderPlaced) {
+pub fn order_placed_events() -> tazuna.Source(OrderPlaced) {
   tazuna.source(name: "order placed")
 }
 
-pub fn order_cancelled_events() -> tazuna.Source(Records, OrderCancelled) {
+pub fn order_cancelled_events() -> tazuna.Source(OrderCancelled) {
   tazuna.source(name: "order cancelled")
 }
 

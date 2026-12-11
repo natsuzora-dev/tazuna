@@ -22,20 +22,16 @@ pub type Scan {
 }
 
 pub fn external() -> tazuna.External {
-  tazuna.external(owner: Carrier, name: "carrier", declarations: [
+  tazuna.external(name: "carrier", declarations: [
     tazuna.declare_external_command(book()),
     tazuna.declare_source(scan_events()),
   ])
 }
 
-pub fn book() -> tazuna.ExternalCommand(Carrier, Parcel, Label, BookingRefused) {
+pub fn book() -> tazuna.ExternalCommand(Parcel, Label, BookingRefused) {
   tazuna.external_command(name: "book")
 }
 
-pub fn scan_events() -> tazuna.Source(Carrier, Scan) {
+pub fn scan_events() -> tazuna.Source(Scan) {
   tazuna.source(name: "scan")
-}
-
-pub type Carrier {
-  Carrier
 }

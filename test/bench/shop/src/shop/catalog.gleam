@@ -1,6 +1,6 @@
-//// What other services see of the catalog: its records, whose type names
-//// the catalog as the owner of its source, and the source `price changed`
-//// with the events it carries. `catalog/service.gleam` defines the service.
+//// What other services see of the catalog: its records, and the source `price
+//// changed` with the events it carries. `catalog/service.gleam` defines the
+//// service.
 
 import tazuna
 import tazuna/instant
@@ -23,7 +23,7 @@ pub type Records {
   )
 }
 
-pub fn price_changed_events() -> tazuna.Source(Records, PriceChanged) {
+pub fn price_changed_events() -> tazuna.Source(PriceChanged) {
   tazuna.source(name: "price changed")
 }
 

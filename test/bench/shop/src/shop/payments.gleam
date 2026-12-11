@@ -1,6 +1,5 @@
-//// What other services see of payments: its records, whose type names
-//// payments as the owner of its source, and the source `payment outcome`
-//// with the events it carries. `payments/service.gleam` defines the
+//// What other services see of payments: its records, and the source `payment
+//// outcome` with the events it carries. `payments/service.gleam` defines the
 //// service.
 
 import gleam/option
@@ -33,7 +32,7 @@ pub type Records {
   Records(payments: table.Table(tazuna.Id, Payment))
 }
 
-pub fn payment_outcome_events() -> tazuna.Source(Records, PaymentOutcome) {
+pub fn payment_outcome_events() -> tazuna.Source(PaymentOutcome) {
   tazuna.source(name: "payment outcome")
 }
 

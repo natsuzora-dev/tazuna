@@ -13,12 +13,8 @@ pub type Caller {
   User
 }
 
-pub type Mail {
-  Mail
-}
-
 /// Never rejects, as `note` never does, so an answer to either has one type.
-fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, tazuna.Never) {
+fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
   tazuna.external_command(name: "send")
 }
 
@@ -112,7 +108,7 @@ fn counter() -> tazuna.Service(Records) {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(counter())], externals: [
-    tazuna.external(owner: Mail, name: "mail", declarations: [
+    tazuna.external(name: "mail", declarations: [
       tazuna.declare_external_command(send()),
     ]),
   ])

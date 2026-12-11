@@ -16,7 +16,7 @@ pub type Caller {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(scorer())], externals: [
-    tazuna.external(owner: Bureau, name: "bureau", declarations: [
+    tazuna.external(name: "bureau", declarations: [
       tazuna.declare_external_query(score()),
     ]),
   ])
@@ -104,7 +104,7 @@ fn ask() -> tazuna.Command(
   )
 }
 
-fn score() -> tazuna.ExternalQuery(Bureau, Int, Int) {
+fn score() -> tazuna.ExternalQuery(Int, Int) {
   tazuna.external_query(name: "score", ensures: fn(_amount: Int, s: Int) {
     s <= 100
   })
@@ -121,8 +121,4 @@ fn lookup() -> tazuna.Reaction(Records, Event) {
       Scored(_) -> []
     }
   })
-}
-
-pub type Bureau {
-  Bureau
 }

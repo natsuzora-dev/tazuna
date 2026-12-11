@@ -4,11 +4,11 @@
    tazuna.external_command(name: "send")
  }
  
-+fn ping_count() -> tazuna.Source(East, Int) {
++fn ping_count() -> tazuna.Source(Int) {
 +  tazuna.source(name: "ping")
 +}
 +
-+fn ping_text() -> tazuna.Source(West, String) {
++fn ping_text() -> tazuna.Source(String) {
 +  tazuna.source(name: "ping")
 +}
 +
@@ -28,13 +28,13 @@
      reactions: [notify(), recheck()],
      invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
 @@ -147,6 +158,12 @@
-     tazuna.external(owner: Mail, name: "mail", declarations: [
+     tazuna.external(name: "mail", declarations: [
        tazuna.declare_external_command(send()),
      ]),
-+    tazuna.external(owner: East, name: "east", declarations: [
++    tazuna.external(name: "east", declarations: [
 +      tazuna.declare_source(ping_count()),
 +    ]),
-+    tazuna.external(owner: West, name: "west", declarations: [
++    tazuna.external(name: "west", declarations: [
 +      tazuna.declare_source(ping_text()),
 +    ]),
    ])
@@ -64,15 +64,3 @@
          ),
          search: tazuna.search(steps: 3),
        ),
-@@ -179,3 +211,11 @@
- pub type Mail {
-   Mail
- }
-+
-+pub type East {
-+  East
-+}
-+
-+pub type West {
-+  West
-+}

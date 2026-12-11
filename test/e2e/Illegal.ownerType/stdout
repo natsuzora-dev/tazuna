@@ -1,5 +1,0 @@
-{"cause":"notCustom","col":5,"external":"post","file":"src/m.gleam","kind":"Illegal.ownerDistinct","line":116}
-{"col":3,"declaredBy":"clock","file":"src/m.gleam","handleKind":"source","kind":"Illegal.ownerType","line":49,"name":"tick"}
-{"col":3,"declaredBy":"drum","file":"src/m.gleam","handleKind":"source","kind":"Illegal.ownerType","line":58,"name":"beat"}
-{"col":3,"declaredBy":"mail","file":"src/m.gleam","handleKind":"externalCommand","kind":"Illegal.ownerType","line":71,"name":"send"}
-{"col":28,"declaredBy":"bell","file":"src/m.gleam","handleKind":"source","kind":"Illegal.ownerType","line":98,"name":"chime"}

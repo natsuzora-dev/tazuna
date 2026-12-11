@@ -205,7 +205,6 @@ def DeclaredV.external? {r e c : Ty} : DeclaredV r e c → Option ExternalDeclar
 
 structure ExternalV where
   name : String
-  owner : Ty
   declarations : List ExternalDeclaredV
   place : SpecPlace
 
@@ -496,10 +495,10 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .timers, [r, k, s] => Option (TimersV k s r)
       | .reaction, [r, e] => ReactionV r e
       | .external, _ => ExternalV
-      | .externalCommand, [_, _, _, _] => String
-      | .externalQuery, [_, i, o] => String × Fun (Ty.fn [i, o] .bool)
+      | .externalCommand, [_, _, _] => String
+      | .externalQuery, [i, o] => String × Fun (Ty.fn [i, o] .bool)
       | .rule, [t] => RuleV t
-      | .source, [_, _] => String
+      | .source, [_] => String
       | .declared, [r, e, c] => DeclaredV r e c
       | .inputKind, [r] => (e : Ty) × (c : Ty) × DeclaredV r e c
       | .effect, [e] => EffectV e

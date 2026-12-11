@@ -1,4 +1,4 @@
-//// An external lists a command whose records, event and caller are all the external's owner type.
+//// An external lists a command: an external's list takes only what carries `External`.
 
 import tazuna
 
@@ -25,7 +25,6 @@ fn reset() -> tazuna.Command(
 
 pub fn gateway() -> tazuna.External {
   tazuna.external(
-    owner: Gateway,
     name: "gateway",
     // mismatch
     declarations: [tazuna.declare_command(reset())],

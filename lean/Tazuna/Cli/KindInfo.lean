@@ -152,12 +152,6 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       "Rename the field labelled `tag`.", docOf% Ir.Illegal.tagLabel)
     | .nameNotLiteral => ("A name the spec must write as a string literal is computed.",
       "Write the name as a string literal at the call.", docOf% Ir.Illegal.nameNotLiteral)
-    | .ownerType => ("A handle carries another owner type than the service or external that declares it.",
-      "Give the handle the owner type of `declaredBy`, or take it from the module that declares it.",
-      docOf% Ir.Illegal.ownerType)
-    | .ownerDistinct => ("An external's owner type is no custom type of the spec's own, or is another owner's.",
-      "Give the external a custom type of its own, such as `pub type Gateway { Gateway }`.",
-      docOf% Ir.Illegal.ownerDistinct)
     | .duplicateDeclaration => ("Two owners declare a handle of one kind, name and types.",
       "Rename one of the two handles.", docOf% Ir.Illegal.duplicateDeclaration)
     | .unknownSource => ("A subscription names a source no service or external lists with that name and event type.",
@@ -208,8 +202,6 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       | .reservedName => [req .file, req .line, req .col, req .name]
       | .tagLabel => [req .file, req .line, req .col, req .customType, req .variant]
       | .nameNotLiteral => [req .file, req .line, req .col, req .namedBy]
-      | .ownerType => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]
-      | .ownerDistinct => [req .file, req .line, req .col, req .external, narrowed .cause OwnerCause.ctorNames]
       | .duplicateDeclaration => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]
       | .unknownSource => [req .file, req .line, req .col, req .service, req .name]
       | .unknownHandle => [req .file, req .line, req .col, req .handleKind, req .name, narrowed .cause HandleCause.ctorNames]

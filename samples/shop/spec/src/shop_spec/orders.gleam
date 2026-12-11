@@ -1,8 +1,8 @@
 //// Orders: staff set prices, and customers place and cancel orders.
 ////
-//// This module holds what other services see of orders: its records, whose
-//// type names orders as the owner of its source, and the source `order` with
-//// the events it carries. `orders/service.gleam` defines the service.
+//// This module holds what other services see of orders: its records, and the
+//// source `order` with the events it carries. `orders/service.gleam` defines
+//// the service.
 
 import tazuna
 import tazuna/bag
@@ -51,7 +51,7 @@ pub type Line {
   Line(sku: String, quantity: Int)
 }
 
-pub fn order_events() -> tazuna.Source(Records, OrderEvent) {
+pub fn order_events() -> tazuna.Source(OrderEvent) {
   tazuna.source(name: "order")
 }
 

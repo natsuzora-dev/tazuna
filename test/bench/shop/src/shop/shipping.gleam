@@ -1,6 +1,6 @@
-//// What other services see of shipping: its records, whose type names
-//// shipping as the owner of its source, and the source `delivery` with the
-//// events it carries. `shipping/service.gleam` defines the service.
+//// What other services see of shipping: its records, and the source
+//// `delivery` with the events it carries. `shipping/service.gleam` defines
+//// the service.
 
 import gleam/option
 import tazuna
@@ -34,7 +34,7 @@ pub type Records {
   Records(shipments: table.Table(tazuna.Id, Shipment))
 }
 
-pub fn delivery_events() -> tazuna.Source(Records, Delivery) {
+pub fn delivery_events() -> tazuna.Source(Delivery) {
   tazuna.source(name: "delivery")
 }
 

@@ -30,14 +30,11 @@ def decl : Dsl → String × List String × String
       "How late a machine's timer may fire after its deadline: a bound the spec states, or none.")
   | .reaction => ("Reaction", ["records", "event"], "Effects for each event, without state of its own.")
   | .external => ("External", [], "A service outside the spec, known by what it accepts and sends.")
-  | .externalCommand => ("ExternalCommand", ["owner", "input", "output", "rejection"],
-      "A command an external accepts. `owner` is the external's owner type, so only that external's list takes it.")
-  | .externalQuery => ("ExternalQuery", ["owner", "input", "output"],
-      "A query an external answers. `owner` is the external's owner type, so only that external's list takes it.")
-  | .source => ("Source", ["owner", "event"],
-      "Events of one name that a service or an external sends. `owner` is the service's records type or the external's owner type, so only that owner's list takes it.")
-  | .declared => ("Declared", ["owner", "event", "caller"],
-      "A command, query or source as its owner lists it. A service's carry its records, event and caller; an external's carry its owner type and `External` twice, so no list takes another owner's.")
+  | .externalCommand => ("ExternalCommand", ["input", "output", "rejection"], "A command an external accepts.")
+  | .externalQuery => ("ExternalQuery", ["input", "output"], "A query an external answers.")
+  | .source => ("Source", ["event"], "Events of one name that a service or an external sends.")
+  | .declared => ("Declared", ["records", "event", "caller"],
+      "A command, query or source as its owner lists it: the service or external whose list holds it owns it. A service's carry its records, event and caller; an external's carry `External` three times, so neither list takes the other's.")
   | .effect => ("Effect", ["event"],
       "A request to an external or to a command or query of the same service; its answer becomes events. A request to an external goes out at once; an own command or query waits its turn in the step's cascade.")
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")

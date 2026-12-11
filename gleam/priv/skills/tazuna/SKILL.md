@@ -90,8 +90,6 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.reservedName` | `specPlace` | Write the name in lower case, or rename it. |
 | `Illegal.tagLabel` | `specPlace` | Rename the field labelled `tag`. |
 | `Illegal.nameNotLiteral` | `specPlace` | Write the name as a string literal at the call. |
-| `Illegal.ownerType` | `specPlace` | Give the handle the owner type of `declaredBy`, or take it from the module that declares it. |
-| `Illegal.ownerDistinct` | `specPlace` | Give the external a custom type of its own, such as `pub type Gateway { Gateway }`. |
 | `Illegal.duplicateDeclaration` | `specPlace` | Rename one of the two handles. |
 | `Illegal.unknownSource` | `specPlace` | Fix the source's name or event type, or list the source where its events come from. |
 | `Illegal.unknownHandle` | `specPlace` | Declare an external request on an external; declare a request the service sends itself in its declares with own() or outside_and_own(). |

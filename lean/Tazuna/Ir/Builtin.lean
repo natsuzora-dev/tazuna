@@ -353,25 +353,23 @@ def sig : Prim → PrimSig :=
       params := [l "name" .str, l "react" (keptEffects (.fn [.reactionContext a, b] (.list (.dsl .effect [b]))))],
       ret := .dsl .reaction [a, b] }
   | .external =>
-    { name := "external",
-      doc := "An external service: the commands, queries and sources it declares. `owner` is a value of the external's owner type, a custom type of the spec's own that is no other external's owner type and no service's records type, such as `pub type Gateway { Gateway }`. Each of its handles carries that type, so its list takes no other owner's.",
-      tvars := ["owner"], dataArgs := true,
-      params := [l "owner" a, l "name" .str, l "declarations" (.list (.dsl .declared [a, outside, outside]))],
+    { name := "external", doc := "An external service: the commands, queries and sources it declares.", tvars := [],
+      params := [l "name" .str, l "declarations" (.list (.dsl .declared [outside, outside, outside]))],
       ret := .dsl .external [] }
   | .externalCommand =>
-    { name := "external_command", doc := "A command of an external, named by a string literal. The external whose owner type it carries lists it; check requires one to, and refuses the handle where an external of another owner type lists a command of its name and types.",
-      tvars := ["input", "output", "rejection", "owner"], dataArgs := true,
-      params := [l "name" .str], ret := .dsl .externalCommand [param 3, a, b, param 2] }
+    { name := "external_command", doc := "A command of an external, named by a string literal. The external that lists it owns it; check requires one to, and refuses two externals that list a command of its name and types.",
+      tvars := ["input", "output", "rejection"], dataArgs := true,
+      params := [l "name" .str], ret := .dsl .externalCommand [a, b, param 2] }
   | .externalQuery =>
     { name := "external_query",
-      doc := "A query of an external, named by a string literal; `ensures` says what its answers satisfy, as a function of the input and the answer. The external whose owner type it carries lists it; check requires one to, and refuses the handle where an external of another owner type lists a query of its name and types.",
-      tvars := ["input", "output", "owner"], dataArgs := true,
+      doc := "A query of an external, named by a string literal; `ensures` says what its answers satisfy, as a function of the input and the answer. The external that lists it owns it; check requires one to, and refuses two externals that list a query of its name and types.",
+      tvars := ["input", "output"], dataArgs := true,
       params := [l "name" .str, l "ensures" (kept (.fn [a, b] .bool))],
-      ret := .dsl .externalQuery [param 2, a, b] }
+      ret := .dsl .externalQuery [a, b] }
   | .source =>
-    { name := "source", doc := "Events named by the string literal `name`, of the service or external that declares the source, whose owner type it carries: a service's records type or an external's owner type. check refuses the handle where a service or external of another owner type declares a source of its name and event type. Define a service's source in the module that defines its records, beside the event types the source carries, and the service's own event type, which wraps the events it subscribes to, and `apply` in another module: a subscriber then imports only that module, and services that subscribe to each other import no cycle. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.",
-      tvars := ["event", "owner"], dataArgs := true,
-      params := [l "name" .str], ret := .dsl .source [b, a] }
+    { name := "source", doc := "Events named `name`, of the service or external that declares the source; check refuses two that declare a source of its name and event type. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.",
+      tvars := ["event"], dataArgs := true,
+      params := [l "name" .str], ret := .dsl .source [a] }
   | .declareCommand =>
     { name := "declare_command", doc := "The command, for the declarations of the service that owns it. A value set names it with `command_input`.",
       tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true,
@@ -384,31 +382,31 @@ def sig : Prim → PrimSig :=
       ret := .dsl .declared [a, b, param 2] }
   | .declareSource =>
     { name := "declare_source", doc := "The source, for the declarations of the service or external that owns it. A value set of a subscriber names it with `source_input`.",
-      tvars := ["owner", "event", "caller", "source"],
-      params := [p "source" (.dsl .source [a, param 3])],
+      tvars := ["records", "event", "caller", "source"],
+      params := [p "source" (.dsl .source [param 3])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareExternalCommand =>
     { name := "declare_external_command", doc := "The command, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_command_input`.",
-      tvars := ["input", "output", "rejection", "owner"], dataArgs := true,
-      params := [p "command" (.dsl .externalCommand [param 3, a, b, param 2])],
-      ret := .dsl .declared [param 3, outside, outside] }
+      tvars := ["input", "output", "rejection"], dataArgs := true,
+      params := [p "command" (.dsl .externalCommand [a, b, param 2])],
+      ret := .dsl .declared [outside, outside, outside] }
   | .declareExternalQuery =>
     { name := "declare_external_query", doc := "The query, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_query_input`.",
-      tvars := ["input", "output", "owner"], dataArgs := true,
-      params := [p "query" (.dsl .externalQuery [param 2, a, b])],
-      ret := .dsl .declared [param 2, outside, outside] }
+      tvars := ["input", "output"], dataArgs := true,
+      params := [p "query" (.dsl .externalQuery [a, b])],
+      ret := .dsl .declared [outside, outside, outside] }
   | .requestCommand =>
     { name := "request_command",
       doc := "An effect: the request to an external's command, and the events its answer becomes. The request waits as pending until an answer names it, at any later step, in any order among the pending requests, or never; the answer's step applies the events `on_answer` gives, and their cascade follows.",
-      tvars := ["event", "input", "output", "rejection", "owner"], dataArgs := true,
-      params := [l "command" (.dsl .externalCommand [param 4, b, param 2, param 3]), l "input" b,
+      tvars := ["event", "input", "output", "rejection"], dataArgs := true,
+      params := [l "command" (.dsl .externalCommand [b, param 2, param 3]), l "input" b,
         l "on_answer" (kept (.fn [.result (param 2) (param 3)] (.list a)))],
       ret := .dsl .effect [a] }
   | .requestQuery =>
     { name := "request_query",
       doc := "An effect: the request to an external's query, and the events its answer becomes. It waits for its answer as `request_command`'s does. An answer that breaks the query's `ensures` is notEnabled (answerBreaks), and the request stays pending.",
-      tvars := ["event", "input", "output", "owner"], dataArgs := true,
-      params := [l "query" (.dsl .externalQuery [param 3, b, param 2]), l "input" b,
+      tvars := ["event", "input", "output"], dataArgs := true,
+      params := [l "query" (.dsl .externalQuery [b, param 2]), l "input" b,
         l "on_answer" (kept (.fn [param 2] (.list a)))],
       ret := .dsl .effect [a] }
   | .sendCommand =>
@@ -426,8 +424,8 @@ def sig : Prim → PrimSig :=
       ret := .dsl .effect [b] }
   | .subscribe =>
     { name := "subscribe", doc := "Receives the events of another service's or an external's source as this service's events. tazuna checks each service alone, so an event may hold any value of the source's type: nothing ties it to what the source's owner does.",
-      tvars := ["event", "source", "owner"], dataArgs := true,
-      params := [l "to" (.dsl .source [param 2, b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
+      tvars := ["event", "source"], dataArgs := true,
+      params := [l "to" (.dsl .source [b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
   | .model =>
     { name := "model",
       doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, search and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `transitions`) that has an `at_most` budget, none for a `no_limit()` one, and a measure over its budget fails the run. `tries` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.",
@@ -474,16 +472,16 @@ def sig : Prim → PrimSig :=
       params := [p "query" (.dsl .query [a, b, param 2, param 3, param 4])], ret := .dsl .inputKind [a] }
   | .sourceInput =>
     { name := "source_input", doc := "The input kind of the events of the source, which the scope's service subscribes to; check requires it to.",
-      tvars := ["records", "event", "owner"], dataArgs := true,
-      params := [p "source" (.dsl .source [param 2, b])], ret := .dsl .inputKind [a] }
+      tvars := ["records", "event"], dataArgs := true,
+      params := [p "source" (.dsl .source [b])], ret := .dsl .inputKind [a] }
   | .externalCommandInput =>
     { name := "external_command_input", doc := "The input kind of the answers to the external's command, which the scope's service asks; check requires it to.",
-      tvars := ["records", "input", "output", "rejection", "owner"], dataArgs := true,
-      params := [p "command" (.dsl .externalCommand [param 4, b, param 2, param 3])], ret := .dsl .inputKind [a] }
+      tvars := ["records", "input", "output", "rejection"], dataArgs := true,
+      params := [p "command" (.dsl .externalCommand [b, param 2, param 3])], ret := .dsl .inputKind [a] }
   | .externalQueryInput =>
     { name := "external_query_input", doc := "The input kind of the answers to the external's query, which the scope's service asks; check requires it to.",
-      tvars := ["records", "input", "output", "owner"], dataArgs := true,
-      params := [p "query" (.dsl .externalQuery [param 3, b, param 2])], ret := .dsl .inputKind [a] }
+      tvars := ["records", "input", "output"], dataArgs := true,
+      params := [p "query" (.dsl .externalQuery [b, param 2])], ret := .dsl .inputKind [a] }
   | .budgets =>
     { name := "budgets",
       doc := "A model's budgets, one for each measure a run spends: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps over every service and depth together, where a scope's explore `states` only stops explore in that service; and `transitions`, the transitions `explore` runs and checks over every service together, a transition being one run of a step from a state on an input.",
