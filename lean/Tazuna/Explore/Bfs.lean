@@ -34,10 +34,11 @@ structure Tries where
   spans : List Int
   limits : List (DeclKind × String × List (Place × Limit))
 
-/-- The value set the scope gives a kind. A kind without one gives no values of its own and tries no anonymous outside
-id, as `tazuna.values` says, so a reader takes its values through `Option.toList`. -/
-def valuesOf (v : ServiceV) (sc : ScopeV) (kind : DeclKind) (owner : Option String) (name : String) : Option ValuesV :=
-  sc.values.find? fun vs => vs.input.kind == kind && vs.owner v == owner && vs.input.name == name
+/-- The values the scope gives a kind: those its `values_for` writes, or else the scope's. -/
+def valuesOf (v : ServiceV) (sc : ScopeV) (kind : DeclKind) (owner : Option String) (name : String) : ValuesV :=
+  match sc.valuesExcept.find? fun vs => vs.input.kind == kind && vs.owner v == owner && vs.input.name == name with
+  | some vs => vs.values
+  | none => sc.values
 
 def IdV.isNamed : IdV → Bool
   | .named _ => true
@@ -193,13 +194,13 @@ def Tries.limitsOf (sc : Tries) (kind : DeclKind) (name : String) : List (Place 
   | some (_, _, ls) => ls
   | none => []
 
-def intSources (vs : Option ValuesV) (ls : List (Place × Limit)) (p : Place) : Sources Int :=
-  Sources.of (· ≤ ·) ((ls.filter (·.1 == p)).flatMap (·.2.ints)) (vs.toList.flatMap (·.ints))
+def intSources (vs : ValuesV) (ls : List (Place × Limit)) (p : Place) : Sources Int :=
+  Sources.of (· ≤ ·) ((ls.filter (·.1 == p)).flatMap (·.2.ints)) vs.ints
 
-def strSources (vs : Option ValuesV) (ls : List (Place × Limit)) (p : Place) : Sources Str :=
-  Sources.of strLe ((ls.filter (·.1 == p)).flatMap (·.2.strs)) (vs.toList.flatMap (·.strings))
+def strSources (vs : ValuesV) (ls : List (Place × Limit)) (p : Place) : Sources Str :=
+  Sources.of strLe ((ls.filter (·.1 == p)).flatMap (·.2.strs)) vs.strings
 
-def dateSources (vs : Option ValuesV) : Sources Int := Sources.of (· ≤ ·) [] (vs.toList.flatMap (·.dates))
+def dateSources (vs : ValuesV) : Sources Int := Sources.of (· ≤ ·) [] vs.dates
 
 def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (owner : Option String) (name : String) :
     Domain :=
@@ -207,7 +208,7 @@ def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (own
   let ls := sc.limitsOf kind name
   { ints := fun p => (intSources vs ls p).all (· ≤ ·), strs := fun p => (strSources vs ls p).all strLe,
     dates := fun _ => (dateSources vs).all (· ≤ ·),
-    ids := n.ids sc (vs.toList.map (·.outsideIdsNat)).sum, instants := times, items := sc.scope.atMost.toNat }
+    ids := n.ids sc vs.outsideIdsNat, instants := times, items := sc.scope.atMost.toNat }
 
 def requestKindOf : Option Ty → DeclKind
   | some _ => .externalCommand
@@ -300,7 +301,7 @@ inductive FieldValues where
   | strs (path : String) (s : Sources Str)
   | dates (path : String) (s : Sources Int)
 
-def fieldValues (vs : Option ValuesV) (ls : List (Place × Limit)) : String × Place × Leaf →
+def fieldValues (vs : ValuesV) (ls : List (Place × Limit)) : String × Place × Leaf →
     Option FieldValues
   | (path, p, .int) => some (.ints path (intSources vs ls p))
   | (path, p, .string) => some (.strs path (strSources vs ls p))
@@ -314,15 +315,16 @@ def FieldValues.empty : FieldValues → Bool
 def kindValues (sc : Tries) (v : ServiceV) : List (InputKind × List FieldValues × Nat) :=
   let rows : List (String × InputKind × List FieldValues × Nat) := (inputTys v).map fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
-    (kind.named owner name, k, (fieldsOf roots).filterMap (fieldValues vs (sc.limitsOf kind name)),
-      (vs.toList.map (·.outsideIdsNat)).sum)
+    let fields := fieldsOf roots
+    let ids := if fields.any (fun f => match f.2.2 with | .id => true | _ => false) then vs.outsideIdsNat else 0
+    (kind.named owner name, k, fields.filterMap (fieldValues vs (sc.limitsOf kind name)), ids)
   (rows.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
 
 def untried (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Leaf)) :=
   (inputTys v).filterMap fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
     let ls := sc.limitsOf kind name
-    let anon := (vs.toList.map (·.outsideIdsNat)).sum > 0
+    let anon := vs.outsideIdsNat > 0
     match (fieldsOf roots).filterMap fun f => match f, fieldValues vs ls f with
       | (path, _, l), some fv => if fv.empty then some (path, l) else none
       | (path, _, l), none => if anon then none else some (path, l) with

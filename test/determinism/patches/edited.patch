@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,184 +1,189 @@
+@@ -1,190 +1,195 @@
 +// A comment that changes no meaning.
 +
 +import gleam/int
@@ -26,7 +26,13 @@
 +          max_depth: 2,
 +          max_states: 50,
 +          advances: [],
-+          values: [],
++          values: tazuna.values(
++            ints: [],
++            strings: [],
++            dates: [],
++            outside_ids: 0,
++          ),
++          except: [],
 +        ),
 +        search: tazuna.search(max_steps: 3),
 +      ),
@@ -315,7 +321,13 @@
 -          max_depth: 2,
 -          max_states: 50,
 -          advances: [],
--          values: [],
+-          values: tazuna.values(
+-            ints: [],
+-            strings: [],
+-            dates: [],
+-            outside_ids: 0,
+-          ),
+-          except: [],
 -        ),
 -        search: tazuna.search(max_steps: 3),
 -      ),

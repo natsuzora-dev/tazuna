@@ -127,8 +127,8 @@ The list matters for an implementation that does not roll a faulting step back.
 `explore` searches the states the service reaches, breadth first, on the inputs the scope generates.
 An Int, String or Date field takes its boundaries and the model's values, and every explore line's `coverage` lists each field's values, by where each comes from, under `values`.
 A field's boundaries are the values on both sides of each literal the kind's rules compare it with, such as 10 and 11 for `line.quantity <= 10`, so a limit is written once, in the spec.
-The model's values are those its value set lists for the kind, for every field of their type, such as a SKU or a quantity no rule names.
-An id field takes the ids the state holds, the outside ids the spec names, and the kind's `outside_ids`.
+The model's values are those the scope's `values` list, or the kind's `values_for` in their place, for every field of their type, such as a SKU or a quantity no rule names.
+An id field takes the ids the state holds, the outside ids the spec names, and as many others as the values' `outside_ids` says.
 A field that takes no value, or an id field without `outside_ids`, would leave `explore` trying no input of the kind, and a run through one may reach or break any target, so `check` refuses such a model with `Illegal.valuesMissing`.
 Wherever a time enters a step, `explore` tries the instants the state holds, each moved by every length of time the spec writes, with the millisecond before and after.
 As far as a step only compares a time with those moved instants, these tries cover every time for one step, as the regions of a timed automaton do (Alur and Dill, 1994).

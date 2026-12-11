@@ -35,34 +35,26 @@ pub fn service() -> tazuna.Service(payments.Data) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    bounds: tazuna.bounds(max_items: 2, except: [
-      tazuna.bound(of: fn(data: payments.Data) { data.payments }, max_items: 2),
-    ]),
+    bounds: tazuna.bounds(max_items: 2, except: []),
     explore: tazuna.explore(
       max_depth: 6,
       max_states: 10_000,
       advances: [],
-      values: [
-        tazuna.values(
-          of: tazuna.query_input(queries.payment_status()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
-        ),
-        tazuna.values(
-          of: tazuna.topic_input(orders.order_events()),
-          ints: [0, 1],
-          strings: ["MUG"],
-          dates: [],
-          outside_ids: 2,
-        ),
-        tazuna.values(
+      values: tazuna.values(
+        ints: [0, 1],
+        strings: ["MUG"],
+        dates: [],
+        outside_ids: 2,
+      ),
+      except: [
+        tazuna.values_for(
           of: tazuna.external_command_input(payment_gateway.charge()),
-          ints: [],
-          strings: ["", "T-1"],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [],
+            strings: ["", "T-1"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
       ],
     ),

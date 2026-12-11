@@ -442,51 +442,57 @@ pub fn scope() -> tazuna.Scope {
       max_depth: 6,
       max_states: 3000,
       advances: [],
-      values: [
-        // A restock's units take the values around the rule's limits, and 4 and 5,
-        // as stock is low below 5; stock is never negative, so an order's lines,
-        // and a reservation's, try -1, 0 and 1 units.
-        tazuna.values(
-          of: tazuna.command_input(restock()),
-          ints: [4, 5],
-          strings: ["", "MUG-01"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        tazuna.values(
+      values: tazuna.values(
+        ints: [4, 5],
+        strings: ["", "MUG-01"],
+        dates: [],
+        outside_ids: 0,
+      ),
+      except: [
+        tazuna.values_for(
           of: tazuna.command_input(reserve()),
-          ints: [-1, 0, 1],
-          strings: ["MUG-01"],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [-1, 0, 1],
+            strings: ["MUG-01"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.query_input(stock_level()),
-          ints: [],
-          strings: ["MUG-01"],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [],
+            strings: ["MUG-01"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.topic_input(orders.order_placed_events()),
-          ints: [-1, 0, 1],
-          strings: ["MUG-01"],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [-1, 0, 1],
+            strings: ["MUG-01"],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.topic_input(orders.order_cancelled_events()),
-          ints: [],
-          strings: ["cancelled by customer"],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [],
+            strings: ["cancelled by customer"],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.command_input(pick()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [],
+            strings: [],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
       ],
     ),

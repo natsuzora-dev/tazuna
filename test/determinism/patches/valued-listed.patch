@@ -1,26 +1,34 @@
 --- m.gleam
 +++ m.gleam
-@@ -175,18 +175,18 @@
+@@ -175,7 +175,7 @@
          explore: tazuna.explore(
            max_depth: 2,
            max_states: 50,
 -          advances: [duration.milliseconds(5), duration.milliseconds(7)],
 +          advances: [duration.milliseconds(7), duration.milliseconds(5)],
-           values: [
-             tazuna.values(
+           values: tazuna.values(
+             ints: [],
+             strings: [],
+@@ -184,18 +184,18 @@
+           ),
+           except: [
+             tazuna.values_for(
 -              of: tazuna.command_input(add()),
--              ints: [1, 2, 3],
 +              of: tazuna.external_command_input(send()),
-+              ints: [4],
-               strings: [],
-               dates: [],
-               outside_ids: 0,
+               values: tazuna.values(
+-                ints: [1, 2, 3],
++                ints: [4],
+                 strings: [],
+                 dates: [],
+                 outside_ids: 0,
+               ),
              ),
-             tazuna.values(
+             tazuna.values_for(
 -              of: tazuna.external_command_input(send()),
--              ints: [4],
 +              of: tazuna.command_input(add()),
-+              ints: [3, 2, 1, 2],
-               strings: [],
-               dates: [],
-               outside_ids: 0,
+               values: tazuna.values(
+-                ints: [4],
++                ints: [3, 2, 1, 2],
+                 strings: [],
+                 dates: [],
+                 outside_ids: 0,

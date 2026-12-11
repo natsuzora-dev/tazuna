@@ -1098,7 +1098,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
   | .spec, _, _, hw | .service, _, _, hw | .anyService, _, _, hw | .machine, _, _, hw | .anyMachine, _, _, hw | .timers, _, _, hw | .noTimers, _, _, hw | .lateByAtMost, _, _, hw
   | .unbounded, _, _, hw | .reaction, _, _, hw
   | .external, _, _, hw | .source, _, _, hw | .declareCommand, _, _, hw | .declareQuery, _, _, hw | .declareTopic, _, _, hw | .declareExternalCommand, _, _, hw
-  | .declareExternalQuery, _, _, hw | .subscribe, _, _, hw | .model, _, _, hw | .scope, _, _, hw | .bounds, _, _, hw | .values, _, _, hw | .explore, _, _, hw | .search, _, _, hw
+  | .declareExternalQuery, _, _, hw | .subscribe, _, _, hw | .model, _, _, hw | .scope, _, _, hw | .bounds, _, _, hw | .values, _, _, hw | .valuesFor, _, _, hw | .explore, _, _, hw | .search, _, _, hw
   | .commandInput, _, _, hw | .queryInput, _, _, hw | .topicInput, _, _, hw | .externalCommandInput, _, _, hw | .externalQueryInput, _, _, hw | .budgets, _, _, hw | .bound, _, _, hw | .instancesBound, _, _, hw | .response, _, _, hw => exact ⟨rfl, rfl⟩
   | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => intro _ _ _; trivial
   | .rule, _, _, hw => intro _ _ _; exact ⟨by prim_within, fun _ => trivial⟩

@@ -46,56 +46,18 @@ pub fn scope() -> tazuna.Scope {
     service: service(),
     bounds: tazuna.bounds(max_items: 2, except: [
       tazuna.bound(of: fn(data: orders.Data) { data.orders }, max_items: 3),
-      tazuna.bound(of: fn(data: orders.Data) { data.prices }, max_items: 2),
     ]),
     explore: tazuna.explore(
       max_depth: 6,
       max_states: 20_000,
       advances: [],
-      values: [
-        tazuna.values(
-          of: tazuna.command_input(commands.set_price()),
-          ints: [],
-          strings: ["MUG"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        tazuna.values(
-          of: tazuna.command_input(commands.place_order()),
-          ints: [],
-          strings: ["MUG"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        tazuna.values(
-          of: tazuna.command_input(commands.cancel_order()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
-        ),
-        tazuna.values(
-          of: tazuna.query_input(queries.order_status()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
-        ),
-        tazuna.values(
-          of: tazuna.topic_input(inventory.stock_events()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
-        ),
-        tazuna.values(
-          of: tazuna.topic_input(payments.payment_events()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
-        ),
-      ],
+      values: tazuna.values(
+        ints: [],
+        strings: ["MUG"],
+        dates: [],
+        outside_ids: 1,
+      ),
+      except: [],
     ),
     search: tazuna.search(max_steps: 3),
   )

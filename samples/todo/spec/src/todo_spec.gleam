@@ -304,29 +304,18 @@ fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Deadline(Data, Event) {
 fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    bounds: tazuna.bounds(max_items: 2, except: [
-      tazuna.bound(of: fn(data: Data) { data.tasks }, max_items: 2),
-    ]),
+    bounds: tazuna.bounds(max_items: 2, except: []),
     explore: tazuna.explore(
       max_depth: 7,
       max_states: 10_000,
       advances: [time_to_remind()],
-      values: [
-        tazuna.values(
-          of: tazuna.command_input(add()),
-          ints: [],
-          strings: ["Buy milk"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        tazuna.values(
-          of: tazuna.command_input(complete()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
-        ),
-      ],
+      values: tazuna.values(
+        ints: [],
+        strings: ["Buy milk"],
+        dates: [],
+        outside_ids: 1,
+      ),
+      except: [],
     ),
     search: tazuna.search(max_steps: 3),
   )

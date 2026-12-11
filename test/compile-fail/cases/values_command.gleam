@@ -1,4 +1,4 @@
-//// A value set of the orders service's scope names a command of the stock service.
+//// A `values_for` of the orders service's scope names a command of the stock service.
 
 import tazuna
 
@@ -23,13 +23,10 @@ fn restock() -> tazuna.Command(Stock, Event, Nil, Int, Nil, tazuna.OutsideOnly) 
   )
 }
 
-pub fn values() -> tazuna.Values(Orders) {
+pub fn values() -> tazuna.ValuesFor(Orders) {
   // mismatch
-  tazuna.values(
+  tazuna.values_for(
     of: tazuna.command_input(restock()),
-    ints: [],
-    strings: [],
-    dates: [],
-    outside_ids: 0,
+    values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 0),
   )
 }

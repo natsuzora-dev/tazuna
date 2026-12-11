@@ -77,7 +77,18 @@ pub fn model() -> tazuna.Model {
       tazuna.scope(
         service: counter(),
         bounds: tazuna.bounds(max_items: 1, except: []),
-        explore: tazuna.explore(max_depth: 3, max_states: 100, advances: [], values: []),
+        explore: tazuna.explore(
+          max_depth: 3,
+          max_states: 100,
+          advances: [],
+          values: tazuna.values(
+            ints: [],
+            strings: [],
+            dates: [],
+            outside_ids: 0,
+          ),
+          except: [],
+        ),
         search: tazuna.search(max_steps: 3),
       ),
     ],

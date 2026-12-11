@@ -565,64 +565,61 @@ pub fn scope() -> tazuna.Scope {
       max_depth: 6,
       max_states: 800,
       advances: [],
-      values: [
-        // Every parcel holds an item and has an address: 0 and 1 units, "" and an
-        // address. Scans try the label's tracking number and another.
-        tazuna.values(
+      values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 1),
+      except: [
+        tazuna.values_for(
           of: tazuna.topic_input(orders.order_placed_events()),
-          ints: [0, 1],
-          strings: ["", "1 Chome"],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [0, 1],
+            strings: ["", "1 Chome"],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.topic_input(payments.payment_outcome_events()),
-          ints: [1],
-          strings: ["declined"],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [1],
+            strings: ["declined"],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.topic_input(orders.order_cancelled_events()),
-          ints: [],
-          strings: ["cancelled by customer"],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [],
+            strings: ["cancelled by customer"],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.topic_input(carrier.scan_events()),
-          ints: [],
-          strings: ["TRK-1", "TRK-2"],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [],
+            strings: ["TRK-1", "TRK-2"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.external_command_input(carrier.book()),
-          ints: [],
-          strings: ["TRK-1"],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [],
+            strings: ["TRK-1"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.command_input(change_address()),
-          ints: [],
-          strings: ["2 Chome"],
-          dates: [],
-          outside_ids: 1,
-        ),
-        tazuna.values(
-          of: tazuna.command_input(rebook()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
-        ),
-        tazuna.values(
-          of: tazuna.query_input(tracking()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [],
+            strings: ["2 Chome"],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
       ],
     ),

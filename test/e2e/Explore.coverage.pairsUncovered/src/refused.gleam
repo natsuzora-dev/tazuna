@@ -40,20 +40,21 @@ pub fn model() -> tazuna.Model {
           max_depth: 2,
           max_states: 100,
           advances: [duration.milliseconds(5)],
-          values: [
-            tazuna.values(
-              of: tazuna.command_input(ask()),
-              ints: [1],
-              strings: [],
-              dates: [],
-              outside_ids: 0,
-            ),
-            tazuna.values(
+          values: tazuna.values(
+            ints: [1],
+            strings: [],
+            dates: [],
+            outside_ids: 0,
+          ),
+          except: [
+            tazuna.values_for(
               of: tazuna.external_query_input(score()),
-              ints: [1000],
-              strings: [],
-              dates: [],
-              outside_ids: 0,
+              values: tazuna.values(
+                ints: [1000],
+                strings: [],
+                dates: [],
+                outside_ids: 0,
+              ),
             ),
           ],
         ),

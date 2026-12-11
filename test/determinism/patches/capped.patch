@@ -9,7 +9,7 @@
    )
  }
  
-@@ -172,10 +172,18 @@
+@@ -172,11 +172,11 @@
          service: counter(),
          bounds: tazuna.bounds(max_items: 1, except: []),
          explore: tazuna.explore(
@@ -18,16 +18,9 @@
 +          max_depth: 4,
 +          max_states: 12,
            advances: [],
--          values: [],
-+          values: [
-+            tazuna.values(
-+              of: tazuna.command_input(add()),
-+              ints: [1, 2],
-+              strings: [],
-+              dates: [],
-+              outside_ids: 0,
-+            ),
-+          ],
-         ),
-         search: tazuna.search(max_steps: 3),
-       ),
+           values: tazuna.values(
+-            ints: [],
++            ints: [1, 2],
+             strings: [],
+             dates: [],
+             outside_ids: 0,

@@ -366,12 +366,12 @@ def LineField.spec : LineField → FieldSpec
   | .maxDepth => ⟨"the most inputs of a run explore tries, the model's explore `max_depth`", .int⟩
   | .maxStates => ⟨"the most states explore keeps, the model's explore `max_states`", .int⟩
   | .advances => ⟨"the lengths of time explore's clock lines advance by, in milliseconds, the model's explore `advances`", .list .int⟩
-  | .values => ⟨"what explore's inputs try, per input kind: its fields that try a value and how many outside ids the spec does not name it tries", .list (.obj [req .inputKind, req .inputFields, req .outsideIds])⟩
+  | .values => ⟨"what explore's inputs try, per input kind: its fields that try a value and how many outside ids the spec does not name its Id fields try, 0 for a kind without one", .list (.obj [req .inputKind, req .inputFields, req .outsideIds])⟩
   | .inputKind => ⟨"an input kind", inputKindShape⟩
   | .inputFields => ⟨"an input kind's Int, String, Date and Id fields, each with its type and, on Explore.coverage, its boundaries and model values", inputFieldsShape⟩
   | .type => ⟨"a field's type", .str⟩
   | .boundaries => ⟨"the values on both sides of each literal the kind's rules compare the field with", .list .wire⟩
-  | .modelValues => ⟨"the values of the field's type the model's value set lists", .list .wire⟩
+  | .modelValues => ⟨"the values of the field's type the model's `values` list for the kind", .list .wire⟩
   | .outsideIds => ⟨"how many outside ids the spec does not name the kind tries", .int⟩
   | .uncoveredTimes => ⟨"each way the service computes with times beyond what times_cover and clockTimes_cover cover, one step comparing the time it takes with the state's time and instants moved by at most one written length: durationFromValue (a duration of no literal amount), diff (instant.diff), sum (instant.add on an instant other than a context's now), inputTimes (an input kind that carries more than one instant) and keptTimes (the state can keep an instant to a later step, which compares it with times an earlier step took); where it lists one, explore may not try a time that tells two runs apart, and its looked entries speak only of the runs it tried", .list (.enum (Ir.TimeUse.Tag.all.map (·.name)))⟩
   | .state => ⟨"the state, as wire values: its data, machines (each machine's instances), pending requests, now, and the counters fresh and nextId", .wire⟩
@@ -403,7 +403,7 @@ def LineField.spec : LineField → FieldSpec
   | .handleKind => ⟨"the kind of handle: command, query, externalCommand, externalQuery or topic", .enum Ir.DeclKind.ctorNames⟩
   | .declaredBy => ⟨"the service or external that declares the handle", .str⟩
   | .role => ⟨"what the type is in the spec: the data, a machine's state or key, the event, the caller, a request's payload, result or rejection, an external's declared types, or what a kept function captures", .enum Ir.TypeRole.ctorNames⟩
-  | .setting => ⟨"the scope's setting: a bound, a values or an instances_bound", .enum Ir.ScopeSetting.ctorNames⟩
+  | .setting => ⟨"the scope's setting: a bound, a values_for or an instances_bound", .enum Ir.ScopeSetting.ctorNames⟩
   | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as advances[2]", .str⟩
   | .value => ⟨"the number written, a duration's in milliseconds", .int⟩
   | .least => ⟨"the least value the number may take", .int⟩

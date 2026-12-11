@@ -34,37 +34,18 @@ pub fn service() -> tazuna.Service(inventory.Data) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    bounds: tazuna.bounds(max_items: 2, except: [
-      tazuna.bound(of: fn(data: inventory.Data) { data.stock }, max_items: 2),
-      tazuna.bound(of: fn(data: inventory.Data) { data.holds }, max_items: 2),
-    ]),
+    bounds: tazuna.bounds(max_items: 2, except: []),
     explore: tazuna.explore(
       max_depth: 6,
       max_states: 10_000,
       advances: [],
-      values: [
-        tazuna.values(
-          of: tazuna.command_input(commands.restock_product()),
-          ints: [],
-          strings: ["MUG"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        tazuna.values(
-          of: tazuna.query_input(queries.stock_level()),
-          ints: [],
-          strings: ["", "MUG"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        tazuna.values(
-          of: tazuna.topic_input(orders.order_events()),
-          ints: [0, 1],
-          strings: ["", "MUG"],
-          dates: [],
-          outside_ids: 2,
-        ),
-      ],
+      values: tazuna.values(
+        ints: [0, 1],
+        strings: ["", "MUG"],
+        dates: [],
+        outside_ids: 2,
+      ),
+      except: [],
     ),
     search: tazuna.search(max_steps: 3),
   )

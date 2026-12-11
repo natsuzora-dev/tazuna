@@ -263,27 +263,30 @@ pub fn model() -> tazuna.Model {
           max_depth: 0,
           max_states: 1,
           advances: [],
-          values: [
-            tazuna.values(
-              of: tazuna.command_input(note()),
-              ints: [1],
-              strings: ["a"],
-              dates: [date.from_epoch_day(1)],
-              outside_ids: 0,
-            ),
-            tazuna.values(
+          values: tazuna.values(
+            ints: [1],
+            strings: ["a"],
+            dates: [date.from_epoch_day(1)],
+            outside_ids: 0,
+          ),
+          except: [
+            tazuna.values_for(
               of: tazuna.query_input(is_first()),
-              ints: [],
-              strings: [],
-              dates: [],
-              outside_ids: 1,
+              values: tazuna.values(
+                ints: [],
+                strings: [],
+                dates: [],
+                outside_ids: 1,
+              ),
             ),
-            tazuna.values(
+            tazuna.values_for(
               of: tazuna.topic_input(tick()),
-              ints: [1],
-              strings: [],
-              dates: [],
-              outside_ids: 0,
+              values: tazuna.values(
+                ints: [1],
+                strings: [],
+                dates: [],
+                outside_ids: 0,
+              ),
             ),
           ],
         ),

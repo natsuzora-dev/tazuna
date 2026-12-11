@@ -33,25 +33,26 @@
    ])
  }
  
-@@ -175,7 +186,22 @@
-           max_depth: 2,
+@@ -176,12 +187,22 @@
            max_states: 50,
            advances: [],
--          values: [],
-+          values: [
-+            tazuna.values(
-+              of: tazuna.topic_input(east.ping()),
-+              ints: [7],
-+              strings: [],
-+              dates: [],
-+              outside_ids: 0,
-+            ),
-+            tazuna.values(
+           values: tazuna.values(
+-            ints: [],
++            ints: [7],
+             strings: [],
+             dates: [],
+             outside_ids: 0,
+           ),
+-          except: [],
++          except: [
++            tazuna.values_for(
 +              of: tazuna.topic_input(west.ping()),
-+              ints: [],
-+              strings: ["x"],
-+              dates: [],
-+              outside_ids: 0,
++              values: tazuna.values(
++                ints: [],
++                strings: ["x"],
++                dates: [],
++                outside_ids: 0,
++              ),
 +            ),
 +          ],
          ),

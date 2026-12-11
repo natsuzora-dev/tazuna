@@ -462,52 +462,21 @@ pub fn scope() -> tazuna.Scope {
       max_depth: 6,
       max_states: 10_000,
       advances: [],
-      values: [
-        // Prices and a sale's percent take the values around the rules' limits.
-        // "" is a SKU too short and a missing name, and two SKUs let two sales
-        // end together.
-        tazuna.values(
+      values: tazuna.values(
+        ints: [],
+        strings: ["MUG-01", "TEA-02"],
+        dates: [],
+        outside_ids: 0,
+      ),
+      except: [
+        tazuna.values_for(
           of: tazuna.command_input(add_product()),
-          ints: [],
-          strings: ["", "MUG-01", "TEA-02"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        tazuna.values(
-          of: tazuna.command_input(change_price()),
-          ints: [],
-          strings: ["MUG-01", "TEA-02"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        tazuna.values(
-          of: tazuna.command_input(retire_product()),
-          ints: [],
-          strings: ["MUG-01", "TEA-02"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        tazuna.values(
-          of: tazuna.command_input(start_sale()),
-          ints: [],
-          strings: ["MUG-01", "TEA-02"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        tazuna.values(
-          of: tazuna.query_input(price_of()),
-          ints: [],
-          strings: ["MUG-01", "TEA-02"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        // The sale clock alone ends a sale; from outside the call is refused.
-        tazuna.values(
-          of: tazuna.command_input(end_sale()),
-          ints: [],
-          strings: ["MUG-01", "TEA-02"],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [],
+            strings: ["", "MUG-01", "TEA-02"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
       ],
     ),

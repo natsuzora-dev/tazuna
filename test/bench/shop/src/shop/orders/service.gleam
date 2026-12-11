@@ -520,73 +520,61 @@ pub fn scope() -> tazuna.Scope {
       max_depth: 6,
       max_states: 1000,
       advances: [],
-      values: [
-        // A line's units and price take the values around the rules' limits. One
-        // string serves as SKU, customer, email and address, and "" as the
-        // missing email and the unnamed customer. A cancellation's reason is given
-        // or "".
-        tazuna.values(
+      values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 1),
+      except: [
+        tazuna.values_for(
           of: tazuna.command_input(place_order()),
-          ints: [],
-          strings: ["", "MUG-01"],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [],
+            strings: ["", "MUG-01"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.query_input(open_orders()),
-          ints: [],
-          strings: ["MUG-01"],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [],
+            strings: ["MUG-01"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.command_input(cancel_for()),
-          ints: [],
-          strings: ["", "cancelled by customer"],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [],
+            strings: ["", "cancelled by customer"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.topic_input(catalog.price_changed_events()),
-          ints: [0, 1],
-          strings: ["MUG-01"],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [0, 1],
+            strings: ["MUG-01"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.topic_input(inventory.reservation_events()),
-          ints: [],
-          strings: ["MUG-01"],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [],
+            strings: ["MUG-01"],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.topic_input(payments.payment_outcome_events()),
-          ints: [1],
-          strings: ["declined"],
-          dates: [],
-          outside_ids: 1,
-        ),
-        tazuna.values(
-          of: tazuna.command_input(cancel_order()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
-        ),
-        tazuna.values(
-          of: tazuna.query_input(order_status()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
-        ),
-        tazuna.values(
-          of: tazuna.topic_input(shipping.delivery_events()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [1],
+            strings: ["declined"],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
       ],
     ),

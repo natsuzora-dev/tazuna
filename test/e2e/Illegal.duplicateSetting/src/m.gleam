@@ -78,13 +78,30 @@ pub fn model() -> tazuna.Model {
           max_depth: 0,
           max_states: 1,
           advances: [],
-          values: [
-            tazuna.values(
+          values: tazuna.values(
+            ints: [],
+            strings: ["a"],
+            dates: [],
+            outside_ids: 0,
+          ),
+          except: [
+            tazuna.values_for(
               of: tazuna.command_input(add()),
-              ints: [],
-              strings: ["a"],
-              dates: [],
-              outside_ids: 0,
+              values: tazuna.values(
+                ints: [],
+                strings: ["b"],
+                dates: [],
+                outside_ids: 0,
+              ),
+            ),
+            tazuna.values_for(
+              of: tazuna.command_input(add()),
+              values: tazuna.values(
+                ints: [],
+                strings: ["b"],
+                dates: [],
+                outside_ids: 0,
+              ),
             ),
           ],
         ),
@@ -112,15 +129,13 @@ pub fn fine() -> tazuna.Model {
           max_depth: 0,
           max_states: 1,
           advances: [],
-          values: [
-            tazuna.values(
-              of: tazuna.command_input(add()),
-              ints: [],
-              strings: ["a"],
-              dates: [],
-              outside_ids: 0,
-            ),
-          ],
+          values: tazuna.values(
+            ints: [],
+            strings: ["a"],
+            dates: [],
+            outside_ids: 0,
+          ),
+          except: [],
         ),
         search: tazuna.search(max_steps: 1),
       ),

@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,192 +1,192 @@
+@@ -1,190 +1,190 @@
  import gleam/option
  import tazuna
  
@@ -23,15 +23,13 @@
 +          max_depth: 4,
 +          max_states: 12,
 +          advances: [],
-+          values: [
-+            tazuna.values(
-+              of: tazuna.command_input(add()),
-+              ints: [1, 2],
-+              strings: [],
-+              dates: [],
-+              outside_ids: 0,
-+            ),
-+          ],
++          values: tazuna.values(
++            ints: [1, 2],
++            strings: [],
++            dates: [],
++            outside_ids: 0,
++          ),
++          except: [],
 +        ),
 +        search: tazuna.search(max_steps: 3),
 +      ),
@@ -268,15 +266,13 @@
 -          max_depth: 4,
 -          max_states: 12,
 -          advances: [],
--          values: [
--            tazuna.values(
--              of: tazuna.command_input(add()),
--              ints: [1, 2],
--              strings: [],
--              dates: [],
--              outside_ids: 0,
--            ),
--          ],
+-          values: tazuna.values(
+-            ints: [1, 2],
+-            strings: [],
+-            dates: [],
+-            outside_ids: 0,
+-          ),
+-          except: [],
 -        ),
 -        search: tazuna.search(max_steps: 3),
 -      ),

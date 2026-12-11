@@ -79,7 +79,7 @@ So a spec cannot read an order it does not own:
 
 - A `Bag` is a multiset and offers no order to read. `bag.min_by` and `bag.max_by` return `Error(Tie)` instead of picking one of two equal items.
 - The out lines of one input and the pending requests are multisets, and ids compare up to renaming.
-- The order in which a spec lists declarations, services or externals, or a model lists advances, value sets or the values of one, means nothing. Reordering such a list changes no output.
+- The order in which a spec lists declarations, services or externals, or a model lists advances, `values_for` entries or the values of one, means nothing. Reordering such a list changes no output.
 - A timer line fires one timer, the one it names, so timers due at one instant fire on separate lines in the order the log writes, as TLA+ makes each timer's firing its own action.
 
 A step runs its own commands and queries first in, first out, as an Erlang process reads its mailbox.
@@ -113,7 +113,7 @@ No other flag changes the scope. `--only` leaves questions out.
 
 A model never repeats what the spec says.
 `explore` takes the values on both sides of each limit a rule writes, such as 10 and 11 for `quantity <= 10`, from the rule itself, so changing the limit changes what it tries with no second copy to forget.
-A model's value set lists only what no rule says, such as a SKU, and each explore line prints every field's values with where they came from.
+A model's `values` list only what no rule says, such as a SKU, and each explore line prints every field's values with where they came from.
 
 ## Every verdict states what it rests on
 
@@ -138,7 +138,7 @@ Weakening an invariant or a deadline until the line goes away hides the bug inst
 ## Illegal states are unrepresentable
 
 Types and structure come first, then proof, then tests.
-Gleam's types say what they can: a `Machine` carries its key and state types and a `Service` its data type, so a scope whose bounds or value sets name another service's data or commands does not compile, and a model writes each budget and each leaf type's values once, by label.
+Gleam's types say what they can: a `Machine` carries its key and state types and a `Service` its data type, so a scope whose bounds or `values_for` entries name another service's data or commands does not compile, and a model writes each budget and each leaf type's values once, by label.
 `check` turns what Gleam's types cannot say into `Illegal.*` lines, one kind per rule, each at the spec place that breaks it.
 
 tazuna applies the same rule to itself.

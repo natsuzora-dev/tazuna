@@ -27,7 +27,7 @@
  }
  
  pub fn model() -> tazuna.Model {
-@@ -169,6 +173,27 @@
+@@ -169,6 +173,25 @@
      ),
      scopes: [
        tazuna.scope(
@@ -39,15 +39,13 @@
 +          max_depth: 1,
 +          max_states: 10,
 +          advances: [],
-+          values: [
-+            tazuna.values(
-+              of: tazuna.command_input(book()),
-+              ints: [1],
-+              strings: [],
-+              dates: [],
-+              outside_ids: 0,
-+            ),
-+          ],
++          values: tazuna.values(
++            ints: [1],
++            strings: [],
++            dates: [],
++            outside_ids: 0,
++          ),
++          except: [],
 +        ),
 +        search: tazuna.search(max_steps: 2),
 +      ),
@@ -55,7 +53,7 @@
          service: counter(),
          bounds: tazuna.bounds(max_items: 1, except: []),
          explore: tazuna.explore(
-@@ -182,3 +207,79 @@
+@@ -188,3 +211,79 @@
      ],
    )
  }

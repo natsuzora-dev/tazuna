@@ -1,20 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -94,6 +94,13 @@
-               dates: [],
-               outside_ids: 0,
-             ),
-+            tazuna.values(
-+              of: tazuna.command_input(check_again()),
-+              ints: [1],
-+              strings: [],
-+              dates: [],
-+              outside_ids: 0,
-+            ),
-           ],
-         ),
-         search: tazuna.search(max_steps: 5),
-@@ -198,6 +205,7 @@
+@@ -188,6 +188,7 @@
        tazuna.declare_command(open()),
        tazuna.declare_command(mark()),
        tazuna.declare_command(check()),
@@ -22,10 +8,13 @@
      ],
      subscriptions: [],
      machines: [],
-@@ -254,6 +262,50 @@
+@@ -285,6 +286,50 @@
+   )
  }
  
- fn check() -> tazuna.Command(
++/// A second command that hits as `check` does, so the cubes of a depth whose last step hits hold two that need the
++/// solver, asked in one batch.
++fn check_again() -> tazuna.Command(
 +  Marks,
 +  MarkEvent,
 +  Caller,
@@ -67,9 +56,6 @@
 +  )
 +}
 +
-+/// A second command that hits as `check` does, so the cubes of a depth whose last step hits hold two that need the
-+/// solver, asked in one batch.
-+fn check_again() -> tazuna.Command(
-   Marks,
-   MarkEvent,
-   Caller,
+ fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
+   tazuna.external_command()
+ }

@@ -285,13 +285,13 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     { service := v.1.name, records := (Ty.param 0).inst args, atMost := b.1, except := b.2.1.filterMap Sum.getRight?,
       notCollections := b.2.1.filterMap Sum.getLeft?, steps := sr.1,
       exploreDepth := ex.depth, exploreStates := ex.states, waits := ex.waits,
-      values := ex.values, place := pl, boundsPlace := b.2.2, explorePlace := ex.place, searchPlace := sr.2 }
+      values := ex.values, valuesExcept := ex.valuesExcept, place := pl, boundsPlace := b.2.2, explorePlace := ex.place, searchPlace := sr.2 }
   | .bounds, ⟨pl, _⟩, _, _ => fun (most, except, ()) => (most, except, pl)
-  | .explore, ⟨pl, _⟩, _, _ => fun (depth, states, waits, vs, ()) =>
-    { depth, states, waits, values := vs, place := pl }
+  | .explore, ⟨pl, _⟩, _, _ => fun (depth, states, waits, vs, except, ()) =>
+    { depth, states, waits, values := vs, valuesExcept := except, place := pl }
   | .search, ⟨pl, _⟩, _, _ => fun (steps, ()) => (steps, pl)
-  | .values, ⟨pl, _⟩, _, _ => fun (input, ints, strings, dates, outsideIds, ()) =>
-    ⟨_, input.1, input.2.1, input.2.2, ints, strings, dates, outsideIds, pl⟩
+  | .values, ⟨pl, _⟩, _, _ => fun (ints, strings, dates, outsideIds, ()) => ⟨ints, strings, dates, outsideIds, pl⟩
+  | .valuesFor, ⟨pl, _⟩, _, _ => fun (input, vs, ()) => ⟨_, input.1, input.2.1, input.2.2, vs, pl⟩
   | .commandInput, _, args, _ => fun (x, ()) => ⟨(Ty.param 1).inst args, (Ty.param 2).inst args, .command x.1⟩
   | .queryInput, _, args, _ => fun (x, ()) => ⟨Ty.nil, (Ty.param 1).inst args, .query x.1⟩
   | .topicInput, ⟨pl, _⟩, args, _ => fun (name, ()) => ⟨Ty.nil, Ty.nil, .source name ((Ty.param 1).inst args) pl⟩

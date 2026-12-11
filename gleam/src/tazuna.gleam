@@ -73,8 +73,11 @@ pub type Model
 /// How far prove, explore and search look in one service: the bounds of its collections, what explore covers, and how far search runs.
 pub type Scope
 
-/// The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.
-pub type Values(data)
+/// The values `explore` tries for an input's fields besides their boundaries, by leaf type.
+pub type Values
+
+/// The values `explore` tries for one input kind of a service, in place of the scope's.
+pub type ValuesFor(data)
 
 /// A model's limit on each measure a run spends.
 pub type Budgets
@@ -100,10 +103,10 @@ pub type AnyMachine(data, event)
 /// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.
 pub type Timers(data, key, state)
 
-/// A kind of input a service takes, as a value set names it: a command or query of its own, a topic it subscribes to, or an external command or query whose responses it receives.
+/// A kind of input a service takes, as `values_for` names it: a command or query of its own, a topic it subscribes to, or an external command or query whose responses it receives.
 pub type InputKind(data)
 
-/// What `explore` covers in one service: its caps, the advances of the clock it tries and the values of each input kind.
+/// What `explore` covers in one service: its caps, the advances of the clock it tries and the values of its inputs' fields.
 pub type Explore(data)
 
 /// What `search` covers in one service: the most inputs of a run it unrolls.
@@ -343,33 +346,33 @@ pub fn topic() -> Topic(event) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The command, for the declarations of the service that owns it. A value set names it with `command_input`.
+/// The command, for the declarations of the service that owns it. A `values_for` names it with `command_input`.
 pub fn declare_command(
   _command: Command(data, event, caller, payload, rejection, own),
 ) -> Declared(data, event, caller) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The query, for the declarations of the service that owns it. A value set names it with `query_input`.
+/// The query, for the declarations of the service that owns it. A `values_for` names it with `query_input`.
 pub fn declare_query(
   _query: Query(data, caller, payload, result, own),
 ) -> Declared(data, event, caller) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The topic, for the declarations of the service or external that owns it. A value set of a subscriber names it with `topic_input`.
+/// The topic, for the declarations of the service or external that owns it. A `values_for` of a subscriber names it with `topic_input`.
 pub fn declare_topic(_topic: Topic(topic)) -> Declared(data, event, caller) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The command, for the declarations of the external that owns it. A value set of a service that requests it names it with `external_command_input`.
+/// The command, for the declarations of the external that owns it. A `values_for` of a service that requests it names it with `external_command_input`.
 pub fn declare_external_command(
   _command: ExternalCommand(payload, result, rejection),
 ) -> Declared(External, External, External) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The query, for the declarations of the external that owns it. A value set of a service that requests it names it with `external_query_input`.
+/// The query, for the declarations of the external that owns it. A `values_for` of a service that requests it names it with `external_query_input`.
 pub fn declare_external_query(
   _query: ExternalQuery(payload, result),
 ) -> Declared(External, External, External) {
@@ -448,12 +451,13 @@ pub fn bounds(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// What `explore` covers in a scope's service. It stops after `max_depth` inputs or once it keeps `max_states` states; neither fails the run, and each explore line's coverage says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' due times included, each moved forward and back by each duration the spec writes and each of `advances`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `advances`, with the millisecond before and after, naming no timer or each timer due then; so `advances` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most the `max_items` of the scope's `bounds`, and an input kind's Int, String, Date and Id fields take the values `values` says.
+/// What `explore` covers in a scope's service. It stops after `max_depth` inputs or once it keeps `max_states` states; neither fails the run, and each explore line's coverage says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' due times included, each moved forward and back by each duration the spec writes and each of `advances`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `advances`, with the millisecond before and after, naming no timer or each timer due then; so `advances` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most the `max_items` of the scope's `bounds`, and an input's Int, String, Date and Id fields take the values `values` says, except an input of a kind one of `except` names (`values_for`).
 pub fn explore(
   max_depth _max_depth: Int,
   max_states _max_states: Int,
   advances _advances: List(duration.Duration),
-  values _values: List(Values(data)),
+  values _values: Values,
+  except _except: List(ValuesFor(data)),
 ) -> Explore(data) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -463,14 +467,21 @@ pub fn search(max_steps _max_steps: Int) -> Search {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// The values `explore` tries for an input of the kind `of` besides its fields' boundaries: every Int field of the input takes `ints`, every String field `strings`, and every Date field `dates`. A field's boundaries are the values on both sides of each literal the kind's `validates`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so the lists hold no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and `outside_ids` others, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`. `Explore.coverage` lists every field's values, by where each comes from, under `values`. check refuses a model that leaves a field of an input kind with no value, or an Id field without `outside_ids` (`Illegal.valuesMissing`): explore would try no input of the kind.
+/// The values `explore` tries for an input besides its fields' boundaries: every Int field of the input takes `ints`, every String field `strings`, and every Date field `dates`. A field's boundaries are the values on both sides of each literal the kind's `validates`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so the lists hold no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and `outside_ids` others, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`. `Explore.coverage` lists every field's values, by where each comes from, under `values`. check refuses a model that leaves a field of an input kind with no value, or an Id field without `outside_ids` (`Illegal.valuesMissing`): explore would try no input of the kind.
 pub fn values(
-  of _of: InputKind(data),
   ints _ints: List(Int),
   strings _strings: List(String),
   dates _dates: List(date.Date),
   outside_ids _outside_ids: Int,
-) -> Values(data) {
+) -> Values {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// The values `explore` tries for an input of the kind `of`, in place of the `values` of the scope's `explore`: the kind takes `values` whole and nothing of the scope's.
+pub fn values_for(
+  of _of: InputKind(data),
+  values _values: Values,
+) -> ValuesFor(data) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

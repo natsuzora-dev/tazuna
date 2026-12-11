@@ -293,10 +293,6 @@ def Leaf.name : Leaf → String
   | .id => "Id"
 
 structure ValuesV where
-  records : Ty
-  event : Ty
-  caller : Ty
-  input : DeclaredV records event caller
   ints : List Int
   strings : List Str
   dates : List Int
@@ -305,11 +301,21 @@ structure ValuesV where
 
 def ValuesV.outsideIdsNat (vs : ValuesV) : Nat := vs.outsideIds.toNat
 
+/-- The values one input kind takes in place of its scope's. -/
+structure ValuesForV where
+  records : Ty
+  event : Ty
+  caller : Ty
+  input : DeclaredV records event caller
+  values : ValuesV
+  place : SpecPlace
+
 structure ExploreV where
   depth : Int
   states : Int
   waits : List Int
-  values : List ValuesV
+  values : ValuesV
+  valuesExcept : List ValuesForV
   place : SpecPlace
 
 structure ScopeV where
@@ -322,7 +328,8 @@ structure ScopeV where
   exploreDepth : Int
   exploreStates : Int
   waits : List Int
-  values : List ValuesV
+  values : ValuesV
+  valuesExcept : List ValuesForV
   steps : Int
   /-- Where the model writes the scope, its `bounds`, its `explore` and its `search`. -/
   place : SpecPlace
@@ -537,6 +544,7 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .explore, _ => ExploreV
       | .search, _ => Int × SpecPlace
       | .values, _ => ValuesV
+      | .valuesFor, _ => ValuesForV
       | .budgets, _ => List BudgetV
       | .bounds, [r] => Int × List (SpecPlace ⊕ BoundV r) × SpecPlace
       | .bound, [r] => SpecPlace ⊕ BoundV r

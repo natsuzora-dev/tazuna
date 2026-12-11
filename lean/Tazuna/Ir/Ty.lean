@@ -6,7 +6,7 @@ namespace Tazuna.Ir
 inductive Dsl where
   | spec | service | command | query | callers | machine | lateness | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
-  | model | scope | values | budgets | bounds | bound | response | fresh | closure | effectClosure
+  | model | scope | values | valuesFor | budgets | bounds | bound | response | fresh | closure | effectClosure
   | anyService | anyMachine | timers | inputKind | explore | search | rule
 deriving Repr, DecidableEq, Inhabited
 
@@ -41,7 +41,8 @@ def decl : Dsl → String × List String × String
   | .model => ("Model", [],
       "The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
   | .scope => ("Scope", [], "How far prove, explore and search look in one service: the bounds of its collections, what explore covers, and how far search runs.")
-  | .values => ("Values", ["data"], "The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.")
+  | .values => ("Values", [], "The values `explore` tries for an input's fields besides their boundaries, by leaf type.")
+  | .valuesFor => ("ValuesFor", ["data"], "The values `explore` tries for one input kind of a service, in place of the scope's.")
   | .budgets => ("Budgets", [], "A model's limit on each measure a run spends.")
   | .bounds => ("Bounds", ["data"], "The most items each collection of a service's state and inputs holds in what prove and search consider.")
   | .bound => ("Bound", ["data"], "At most how many items one collection of a service's state holds at any time: a table, bag or list field of the data (`bound`) or a machine's table of instances (`instances_bound`).")
@@ -57,12 +58,12 @@ def decl : Dsl → String × List String × String
       "A machine with its key and state types erased, so that a service lists machines of different keys and states: `any_machine` makes one.")
   | .timers => ("Timers", ["data", "key", "state"],
       "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
-  | .explore => ("Explore", ["data"], "What `explore` covers in one service: its caps, the advances of the clock it tries and the values of each input kind.")
+  | .explore => ("Explore", ["data"], "What `explore` covers in one service: its caps, the advances of the clock it tries and the values of its inputs' fields.")
   | .search => ("Search", [], "What `search` covers in one service: the most inputs of a run it unrolls.")
   | .rule => ("Rule", ["subject"],
       "A named rule: `rule(name, holds)` makes one, and it holds of a subject where `holds` gives True.")
   | .inputKind => ("InputKind", ["data"],
-      "A kind of input a service takes, as a value set names it: a command or query of its own, a topic it subscribes to, or an external command or query whose responses it receives.")
+      "A kind of input a service takes, as `values_for` names it: a command or query of its own, a topic it subscribes to, or an external command or query whose responses it receives.")
 
 def name (k : Dsl) : String := (decl k).1
 

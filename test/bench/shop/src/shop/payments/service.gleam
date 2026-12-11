@@ -611,71 +611,61 @@ pub fn scope() -> tazuna.Scope {
       max_depth: 6,
       max_states: 10_000,
       advances: [],
-      values: [
-        // Every amount is positive, a score up to 80 lets the charge go ahead, and
-        // the gateway scores 0 to 100.
-        tazuna.values(
+      values: tazuna.values(ints: [], strings: [], dates: [], outside_ids: 1),
+      except: [
+        tazuna.values_for(
           of: tazuna.topic_input(orders.order_placed_events()),
-          ints: [0, 1],
-          strings: ["MUG-01"],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [0, 1],
+            strings: ["MUG-01"],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.topic_input(inventory.reservation_events()),
-          ints: [],
-          strings: ["MUG-01"],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [],
+            strings: ["MUG-01"],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.topic_input(orders.order_cancelled_events()),
-          ints: [],
-          strings: ["cancelled by customer"],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [],
+            strings: ["cancelled by customer"],
+            dates: [],
+            outside_ids: 1,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.external_query_input(payment_gateway.risk_score()),
-          ints: [0, 80, 81, 100],
-          strings: [],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [0, 80, 81, 100],
+            strings: [],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.external_command_input(payment_gateway.charge()),
-          ints: [],
-          strings: ["TX-1"],
-          dates: [],
-          outside_ids: 0,
+          values: tazuna.values(
+            ints: [],
+            strings: ["TX-1"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
-        tazuna.values(
+        tazuna.values_for(
           of: tazuna.external_command_input(payment_gateway.refund()),
-          ints: [],
-          strings: ["declined"],
-          dates: [],
-          outside_ids: 0,
-        ),
-        tazuna.values(
-          of: tazuna.command_input(refund_payment()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
-        ),
-        tazuna.values(
-          of: tazuna.command_input(retry_payment()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
-        ),
-        tazuna.values(
-          of: tazuna.query_input(payment_state()),
-          ints: [],
-          strings: [],
-          dates: [],
-          outside_ids: 1,
+          values: tazuna.values(
+            ints: [],
+            strings: ["declined"],
+            dates: [],
+            outside_ids: 0,
+          ),
         ),
       ],
     ),

@@ -71,10 +71,10 @@ inductive Illegal where
   /-- A model gives a service of the spec no scope or more than one, or gives a scope to a service the spec does not
   have. -/
   | scopePerService
-  /-- A setting of a scope names what its service does not have: a `bound` reads another data type, a `values`
+  /-- A setting of a scope names what its service does not have: a `bound` reads another data type, a `values_for`
   names no input kind of the service, or an `instances_bound` names no machine of it. -/
   | notInService
-  /-- One scope holds two `values` of one input kind or two `bound`s of one collection. -/
+  /-- One scope holds two `values_for` of one input kind or two bounds of one collection. -/
   | duplicateSetting
   /-- A `bound`'s function is not `fn(d) { d.field }` for a field of the data, or the field is no table, bag or list. -/
   | boundField
@@ -150,7 +150,7 @@ ctor_names TypeRole
 
 /-- A scope's setting, for `Illegal.notInService` and `Illegal.duplicateSetting`. -/
 inductive ScopeSetting where
-  | bound | values | instancesBound
+  | bound | valuesFor | instancesBound
 deriving DecidableEq, Repr
 
 ctor_names ScopeSetting
@@ -851,12 +851,12 @@ def DeclKind.named (k : DeclKind) : Option String → String → String
   | some o, n => s!"{k.text} {o}.{n}"
   | none, n => s!"{k.text} {n}"
 
-def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
+def ValuesForV.owner (v : ServiceV) (vs : ValuesForV) : Option String :=
   match vs.input with
   | .source n t _ => (v.subscriptions.find? fun sub => sub.handle == n && (Ty.same sub.event t).isSome).bind (·.source)
   | d => (v.declared.find? fun (_, d') => d'.key.same d.key).map (·.1)
 
-def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name
+def ValuesForV.text (v : ServiceV) (vs : ValuesForV) : String := vs.input.kind.named (vs.owner v) vs.input.name
 
 def ModelV.leasts (m : ModelV) : List Least :=
   ⟨m.place, "resource_limit", m.resourceLimit, .one⟩ :: ⟨m.place, "try_limit", m.tries, .one⟩ ::
@@ -866,7 +866,7 @@ def ModelV.leasts (m : ModelV) : List Least :=
       sc.except.map (fun c => ⟨c.place, "max_items", c.atMost, .zero⟩) ++
       [⟨sc.explorePlace, "max_depth", sc.exploreDepth, .zero⟩, ⟨sc.explorePlace, "max_states", sc.exploreStates, .one⟩] ++
       sc.waits.zipIdx.map (fun (w, k) => ⟨sc.explorePlace, s!"advances[{k + 1}]", w, .one⟩) ++
-      sc.values.map (fun vs => ⟨vs.place, "outside_ids", vs.outsideIds, .zero⟩) ++
+      (sc.values :: sc.valuesExcept.map (·.values)).map (fun vs => ⟨vs.place, "outside_ids", vs.outsideIds, .zero⟩) ++
       [⟨sc.searchPlace, "max_steps", sc.steps, .one⟩]
 
 def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
@@ -880,9 +880,9 @@ def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
     | [sc] =>
       let records := if sc.except.isEmpty || (Ty.same sc.records v.records).isSome then [] else
         [.notInService sc.boundsPlace v.name .bound]
-      let values := (sc.values.filter fun vs => !v.inputKind vs.input).map (fun vs =>
-          .notInService vs.place v.name .values) ++
-        (laterDups (·.text v) sc.values).map fun vs => .duplicateSetting vs.place v.name .values
+      let values := (sc.valuesExcept.filter fun vs => !v.inputKind vs.input).map (fun vs =>
+          .notInService vs.place v.name .valuesFor) ++
+        (laterDups (·.text v) sc.valuesExcept).map fun vs => .duplicateSetting vs.place v.name .valuesFor
       let b := sc.boundsOf v
       let fields := collectionFields v.records
       let named := b.except.map fun c => match c.of with

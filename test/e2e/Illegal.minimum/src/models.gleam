@@ -75,7 +75,23 @@ pub fn model() -> tazuna.Model {
           max_depth: 1,
           max_states: 0,
           advances: [duration.milliseconds(5), duration.milliseconds(0)],
-          values: [],
+          values: tazuna.values(
+            ints: [],
+            strings: [],
+            dates: [],
+            outside_ids: -1,
+          ),
+          except: [
+            tazuna.values_for(
+              of: tazuna.command_input(add()),
+              values: tazuna.values(
+                ints: [1],
+                strings: [],
+                dates: [],
+                outside_ids: -2,
+              ),
+            ),
+          ],
         ),
         search: tazuna.search(max_steps: 0),
       ),

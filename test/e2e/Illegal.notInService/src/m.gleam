@@ -38,6 +38,25 @@ fn add() -> tazuna.Command(
   )
 }
 
+/// A command no service of the spec declares.
+fn stray() -> tazuna.Command(
+  Data,
+  Event,
+  Caller,
+  String,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
+  tazuna.command(
+    callers: tazuna.outside(User, []),
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, String)) {
+      Ok([Added(c.payload)])
+    },
+    ensures: [],
+  )
+}
+
 fn tasks(name: String) -> tazuna.Service(Data) {
   tazuna.service(
     name: name,
@@ -78,13 +97,21 @@ pub fn model() -> tazuna.Model {
           max_depth: 0,
           max_states: 1,
           advances: [],
-          values: [
-            tazuna.values(
-              of: tazuna.command_input(add()),
-              ints: [],
-              strings: ["a"],
-              dates: [],
-              outside_ids: 0,
+          values: tazuna.values(
+            ints: [],
+            strings: ["a"],
+            dates: [],
+            outside_ids: 0,
+          ),
+          except: [
+            tazuna.values_for(
+              of: tazuna.command_input(stray()),
+              values: tazuna.values(
+                ints: [],
+                strings: ["b"],
+                dates: [],
+                outside_ids: 0,
+              ),
             ),
           ],
         ),
@@ -112,15 +139,13 @@ pub fn fine() -> tazuna.Model {
           max_depth: 0,
           max_states: 1,
           advances: [],
-          values: [
-            tazuna.values(
-              of: tazuna.command_input(add()),
-              ints: [],
-              strings: ["a"],
-              dates: [],
-              outside_ids: 0,
-            ),
-          ],
+          values: tazuna.values(
+            ints: [],
+            strings: ["a"],
+            dates: [],
+            outside_ids: 0,
+          ),
+          except: [],
         ),
         search: tazuna.search(max_steps: 1),
       ),

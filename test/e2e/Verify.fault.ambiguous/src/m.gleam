@@ -104,15 +104,13 @@ pub fn model() -> tazuna.Model {
           max_depth: 3,
           max_states: 1000,
           advances: [],
-          values: [
-            tazuna.values(
-              of: tazuna.command_input(mark()),
-              ints: [],
-              strings: [],
-              dates: [],
-              outside_ids: 1,
-            ),
-          ],
+          values: tazuna.values(
+            ints: [],
+            strings: [],
+            dates: [],
+            outside_ids: 1,
+          ),
+          except: [],
         ),
         search: tazuna.search(max_steps: 3),
       ),
