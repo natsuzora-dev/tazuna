@@ -224,8 +224,8 @@ def Place.remove (p : Place) : IO Unit := do
   p.guard
   if (← p.path.symlinkMetadata.toBaseIO) matches .ok _ then IO.FS.removeFile p.path
 
-/-- Removes the `.jsonl` files under `p` and the directories that leaves empty. A symbolic link below it is an entry of
-its own and never followed, as `rm -r` does. -/
+/-- Removes the `.jsonl` entries under `p` and the directories that leaves empty. A symbolic link below it is an entry
+of its own and never followed, as `rm -r` does: one named `.jsonl` is removed, the link and not what it names. -/
 def Place.clear (p : Place) : IO Unit := do
   p.guard
   let root := p.path
@@ -242,7 +242,7 @@ def Place.clear (p : Place) : IO Unit := do
       for e in ← d.readDir do
         let type := (← e.path.symlinkMetadata).type
         if type == .dir then todo := e.path :: todo
-        else if type != .symlink && e.path.extension == some "jsonl" then IO.FS.removeFile e.path
+        else if e.path.extension == some "jsonl" then IO.FS.removeFile e.path
   for d in found do
     if d != root && (← d.readDir).isEmpty then IO.FS.removeDir d
 
