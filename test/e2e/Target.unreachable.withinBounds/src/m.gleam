@@ -1,3 +1,4 @@
+import gleam/option
 import tazuna
 import tazuna/bag
 
@@ -23,9 +24,9 @@ pub fn model() -> tazuna.Model {
     resource_limit: 50_000_000,
     try_limit: 100_000,
     budgets: tazuna.budgets(
-      questions: tazuna.no_limit(),
-      states: tazuna.no_limit(),
-      steps_run: tazuna.no_limit(),
+      questions: option.None,
+      states: option.None,
+      steps_run: option.None,
     ),
     scopes: [
       tazuna.scope(

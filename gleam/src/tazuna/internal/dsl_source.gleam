@@ -85,9 +85,6 @@ pub type Scope
 /// The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.
 pub type Values(data)
 
-/// At most how much of one measure a run of the model may spend, or no limit.
-pub type Limit
-
 /// A model's limit on each measure a run spends.
 pub type Budgets
 
@@ -435,7 +432,7 @@ pub fn subscribe(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, search and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `steps_run`) that has an `at_most` budget, none for a `no_limit()` one, and a measure over its budget fails the run. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.
+/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, search and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `steps_run`) whose budget is `Some`, none for a `None` one, and a measure over its budget fails the run. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.
 pub fn model(
   resource_limit _resource_limit: Int,
   try_limit _try_limit: Int,
@@ -523,22 +520,12 @@ pub fn external_query_input(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A model's budgets, one for each measure a run spends: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps over every service and depth together, where a scope's explore `max_states` only stops explore in that service; and `steps_run`, the steps `explore` runs and checks over every service together, one for each run of a step from a state on an input.
+/// A model's budgets, one for each measure a run spends, each `Some(n)`, which fails a run spending more than `n` of the measure, or `None`, which sets no limit: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps over every service and depth together, where a scope's explore `max_states` only stops explore in that service; and `steps_run`, the steps `explore` runs and checks over every service together, one for each run of a step from a state on an input.
 pub fn budgets(
-  questions _questions: Limit,
-  states _states: Limit,
-  steps_run _steps_run: Limit,
+  questions _questions: option.Option(Int),
+  states _states: option.Option(Int),
+  steps_run _steps_run: option.Option(Int),
 ) -> Budgets {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// A budget that fails a run spending more than `n` of its measure.
-pub fn at_most(_n: Int) -> Limit {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// A budget that sets no limit on its measure: the run prints no Budget line for it.
-pub fn no_limit() -> Limit {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -1186,8 +1173,6 @@ pub const builtins = [
   "tazuna.external_command_input",
   "tazuna.external_query_input",
   "tazuna.budgets",
-  "tazuna.at_most",
-  "tazuna.no_limit",
   "tazuna.bound",
   "tazuna.table_field",
   "tazuna.bag_field",

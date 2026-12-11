@@ -528,7 +528,6 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .explore, _ => ExploreV
       | .search, _ => Int × SpecPlace
       | .values, _ => ValuesV
-      | .limit, _ => Option (Int × SpecPlace)
       | .budgets, _ => List BudgetV
       | .bounds, [r] => Int × List (BoundV r) × SpecPlace
       | .bound, [r] => BoundV r

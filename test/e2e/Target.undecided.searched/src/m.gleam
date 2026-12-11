@@ -1,3 +1,4 @@
+import gleam/option
 import tazuna
 
 pub type Data {
@@ -25,9 +26,9 @@ pub fn model() -> tazuna.Model {
     resource_limit: 1700,
     try_limit: 100_000,
     budgets: tazuna.budgets(
-      questions: tazuna.at_most(100),
-      states: tazuna.no_limit(),
-      steps_run: tazuna.no_limit(),
+      questions: option.Some(100),
+      states: option.None,
+      steps_run: option.None,
     ),
     scopes: [
       tazuna.scope(

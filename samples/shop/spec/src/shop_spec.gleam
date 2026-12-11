@@ -1,6 +1,7 @@
 //// A small online shop: orders runs the checkout, inventory holds stock,
 //// and payments charges customers at the payment gateway.
 
+import gleam/option
 import shop_spec/inventory/service as inventory_service
 import shop_spec/mailer
 import shop_spec/orders/service as orders_service
@@ -24,9 +25,9 @@ pub fn model() -> tazuna.Model {
     resource_limit: 50_000_000,
     try_limit: 100_000,
     budgets: tazuna.budgets(
-      questions: tazuna.no_limit(),
-      states: tazuna.no_limit(),
-      steps_run: tazuna.no_limit(),
+      questions: option.None,
+      states: option.None,
+      steps_run: option.None,
     ),
     scopes: [
       orders_service.scope(),

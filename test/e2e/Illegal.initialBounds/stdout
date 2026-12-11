@@ -1,2 +1,2 @@
-{"col":17,"file":"src/m.gleam","kind":"Illegal.initialBounds","line":35,"model":"model","service":"watcher"}
-{"col":17,"file":"src/written.gleam","kind":"Illegal.initialBounds","line":36,"model":"model","service":"seeded"}
+{"col":17,"file":"src/m.gleam","kind":"Illegal.initialBounds","line":36,"model":"model","service":"watcher"}
+{"col":17,"file":"src/written.gleam","kind":"Illegal.initialBounds","line":37,"model":"model","service":"seeded"}

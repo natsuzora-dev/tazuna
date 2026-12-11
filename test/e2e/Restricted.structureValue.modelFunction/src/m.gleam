@@ -1,6 +1,7 @@
-//// The command's decide calls a function that returns a `Limit`: the solver has no value for the structure value its
+//// The command's decide calls a function that returns a `Search`: the solver has no value for the structure value its
 //// body builds, so check refuses the model at the built-in in that body.
 
+import gleam/option
 import tazuna
 import tazuna/table
 
@@ -25,9 +26,9 @@ pub fn model() -> tazuna.Model {
     resource_limit: 50_000_000,
     try_limit: 100_000,
     budgets: tazuna.budgets(
-      questions: tazuna.no_limit(),
-      states: tazuna.no_limit(),
-      steps_run: tazuna.no_limit(),
+      questions: option.None,
+      states: option.None,
+      steps_run: option.None,
     ),
     scopes: [
       tazuna.scope(
@@ -85,8 +86,8 @@ fn see() -> tazuna.Command(
     callers: tazuna.outside(User, []),
     validates: [],
     decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
-      let limit = no_limit()
-      let _ = limit
+      let search = search()
+      let _ = search
       Ok([Seen(ctx.payload)])
     },
     ensures: [],
@@ -99,6 +100,6 @@ fn invariants() -> List(tazuna.Rule(Data)) {
   ]
 }
 
-fn no_limit() -> tazuna.Limit {
-  tazuna.no_limit()
+fn search() -> tazuna.Search {
+  tazuna.search(max_steps: 1)
 }

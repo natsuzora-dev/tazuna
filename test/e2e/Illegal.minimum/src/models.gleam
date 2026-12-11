@@ -1,3 +1,4 @@
+import gleam/option
 import tazuna
 import tazuna/duration
 
@@ -62,9 +63,9 @@ pub fn model() -> tazuna.Model {
     resource_limit: 0,
     try_limit: 0,
     budgets: tazuna.budgets(
-      questions: tazuna.at_most(-1),
-      states: tazuna.no_limit(),
-      steps_run: tazuna.no_limit(),
+      questions: option.Some(-1),
+      states: option.None,
+      steps_run: option.None,
     ),
     scopes: [
       tazuna.scope(

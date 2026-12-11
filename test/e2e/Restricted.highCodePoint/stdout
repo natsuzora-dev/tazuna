@@ -1,2 +1,2 @@
-{"col":3,"file":"src/m.gleam","kind":"Restricted.highCodePoint","line":45,"message":"m.greeting: the String literal \"\\u{30000}\" holds a code point above U+2FFFF, where SMT-LIB strings stop"}
-{"col":3,"file":"src/m.gleam","kind":"Restricted.highCodePoint","line":49,"message":"m.farewell: the String literal \"\\u{30001}\" holds a code point above U+2FFFF, where SMT-LIB strings stop"}
+{"col":3,"file":"src/m.gleam","kind":"Restricted.highCodePoint","line":46,"message":"m.greeting: the String literal \"\\u{30000}\" holds a code point above U+2FFFF, where SMT-LIB strings stop"}
+{"col":3,"file":"src/m.gleam","kind":"Restricted.highCodePoint","line":50,"message":"m.farewell: the String literal \"\\u{30001}\" holds a code point above U+2FFFF, where SMT-LIB strings stop"}

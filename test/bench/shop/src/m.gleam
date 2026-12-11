@@ -1,5 +1,6 @@
 //// An online shop of five services and the three externals they call.
 
+import gleam/option
 import shop/carrier
 import shop/catalog/service as catalog_service
 import shop/inventory/service as inventory_service
@@ -43,14 +44,14 @@ pub fn model() -> tazuna.Model {
       // 120 s of prove at --jobs 4 is 480 solver-seconds, and questions were
       // measured at 0.12 s of wall time each at --jobs 4, so about 1500
       // questions fit. explore and search count prove's questions too.
-      questions: tazuna.at_most(1500),
+      questions: option.Some(1500),
       // A state stays in memory: a one-table service's state was measured at
       // 1.6 KB, and a shop state holds several tables of data, so take 4
       // times that; 150,000 states then keep about 1 GB.
-      states: tazuna.at_most(150_000),
+      states: option.Some(150_000),
       // explore runs one service after another on one core, measured at 70,000
       // to 72,000 steps a second, so its 90 s is about 6.3 million steps.
-      steps_run: tazuna.at_most(6_300_000),
+      steps_run: option.Some(6_300_000),
     ),
     scopes: [
       catalog_service.scope(),

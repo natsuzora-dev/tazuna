@@ -8,13 +8,12 @@ set -eu
 model=$1
 out=$2
 status=0
-measures=$(grep -o '[a-z_]*: tazuna\.at_most(' "$model" | sed 's/: tazuna\.at_most(//' | sort -u)
+measures=$(grep -o -E '(questions|states|steps_run): option\.Some\(' "$model" | sed 's/: option\.Some(//' | sort -u)
 [ -n "$measures" ] || { echo "check-budgets: $model budgets no measure"; exit 1; }
 for measure in $measures; do
   case $measure in
     questions) ;;
     states | steps_run) [ "${3:-}" = explored ] || continue ;;
-    *) echo "check-budgets: $model budgets $measure, which no Budget line names"; exit 1 ;;
   esac
   [ "$measure" != steps_run ] || measure=stepsRun
   grep -q "\"kind\":\"Budget\.[a-z]*\",\"measure\":\"$measure\"" "$out" ||

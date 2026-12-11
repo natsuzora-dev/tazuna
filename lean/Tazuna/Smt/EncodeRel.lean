@@ -130,7 +130,6 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a 
   | .model, a, x, s => RelV L (.dsl .model a) x (Term.denote M s)
   | .scope, a, x, s => RelV L (.dsl .scope a) x (Term.denote M s)
   | .values, a, x, s => RelV L (.dsl .values a) x (Term.denote M s)
-  | .limit, a, x, s => RelV L (.dsl .limit a) x (Term.denote M s)
   | .budgets, a, x, s => RelV L (.dsl .budgets a) x (Term.denote M s)
   | .bound, a, x, s => RelV L (.dsl .bound a) x (Term.denote M s)
   | .collection, a, x, s => RelV L (.dsl .collection a) x (Term.denote M s)

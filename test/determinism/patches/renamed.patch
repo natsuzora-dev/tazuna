@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -13,9 +13,9 @@
+@@ -14,9 +14,9 @@
  }
  
  /// The total the event leaves.

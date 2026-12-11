@@ -155,7 +155,7 @@ inductive Prim where
   | declareCommand | declareQuery | declareTopic | declareExternalCommand | declareExternalQuery
   | requestExternalCommand | requestExternalQuery | requestCommand | requestQuery | subscribe
   | model | scope | bounds | explore | search | values | commandInput | queryInput | topicInput | externalCommandInput | externalQueryInput
-  | budgets | atMost | noLimit
+  | budgets
   | bound | tableField | bagField | listField | machineInstances | response
   | fresh | outsideId
 deriving Repr, DecidableEq
@@ -428,7 +428,7 @@ def sig : Prim → PrimSig :=
       params := [l "to" (.dsl .source [b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
   | .model =>
     { name := "model",
-      doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, search and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `steps_run`) that has an `at_most` budget, none for a `no_limit()` one, and a measure over its budget fails the run. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.",
+      doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, search and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `steps_run`) whose budget is `Some`, none for a `None` one, and a measure over its budget fails the run. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.",
       tvars := [],
       params := [l "resource_limit" .int, l "try_limit" .int, l "budgets" (.dsl .budgets []), l "scopes" (.list (.dsl .scope []))],
       ret := .dsl .model [] }
@@ -484,11 +484,9 @@ def sig : Prim → PrimSig :=
       params := [p "query" (.dsl .externalQuery [b, param 2])], ret := .dsl .inputKind [a] }
   | .budgets =>
     { name := "budgets",
-      doc := "A model's budgets, one for each measure a run spends: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps over every service and depth together, where a scope's explore `max_states` only stops explore in that service; and `steps_run`, the steps `explore` runs and checks over every service together, one for each run of a step from a state on an input.",
-      tvars := [], params := [l "questions" (.dsl .limit []), l "states" (.dsl .limit []), l "steps_run" (.dsl .limit [])],
+      doc := "A model's budgets, one for each measure a run spends, each `Some(n)`, which fails a run spending more than `n` of the measure, or `None`, which sets no limit: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps over every service and depth together, where a scope's explore `max_states` only stops explore in that service; and `steps_run`, the steps `explore` runs and checks over every service together, one for each run of a step from a state on an input.",
+      tvars := [], params := [l "questions" (Ty.option .int), l "states" (Ty.option .int), l "steps_run" (Ty.option .int)],
       ret := .dsl .budgets [] }
-  | .atMost => ⟨"at_most", "A budget that fails a run spending more than `n` of its measure.", [], [p "n" .int], .dsl .limit [], [], false⟩
-  | .noLimit => ⟨"no_limit", "A budget that sets no limit on its measure: the run prints no Budget line for it.", [], [], .dsl .limit [], [], false⟩
   | .bound =>
     { name := "bound",
       doc := "At most `max_items` items in the collection `of` at any time, in place of the `max_items` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `validates`, `decide` or `invariants`.",
@@ -608,7 +606,7 @@ def module : Prim → DslModule
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareTopic
   | .declareExternalCommand | .declareExternalQuery | .requestExternalCommand | .requestExternalQuery | .requestCommand | .requestQuery
   | .subscribe | .model | .scope | .bounds | .explore | .search | .values | .commandInput | .queryInput | .topicInput | .externalCommandInput
-  | .externalQueryInput | .budgets | .atMost | .noLimit | .bound | .tableField | .bagField | .listField | .machineInstances | .response
+  | .externalQueryInput | .budgets | .bound | .tableField | .bagField | .listField | .machineInstances | .response
   | .fresh | .outsideId => .tazuna
 
 
