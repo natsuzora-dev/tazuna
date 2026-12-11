@@ -8,7 +8,6 @@ namespace Tazuna.Cli
 /-- Runs a command; one that reads a spec reads the IR at `ir`, which the launcher passes it, and no other. -/
 def Command.run : Command → Option String → CliM Unit
   | .check root, some ir => CheckedRoot.run root ir Tazuna.Cli.check
-  | .test root update, some ir => CheckedRoot.run root ir (Tazuna.Cli.test root update)
   | .verify root dir model, some ir => CheckedRoot.run root ir (Tazuna.Cli.verify root dir model)
   | .staged s opts, some ir => CheckedRoot.run s.root ir (Tazuna.Cli.staged s opts)
   | .explain kind, none => Tazuna.Cli.explain kind

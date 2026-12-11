@@ -50,22 +50,6 @@ The run prints one `Target` line per target, with the `scope` and `assumes` its 
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":60000,"machine":"reminder","tag":"timerLate"},{"checkedBy":"unchecked","tag":"stepsWithinBounds","why":"pastBounds"}],"id":"todo/properties/deadline an+added+task+is+reminded+or+done+in+time","kind":"Target.holds","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":["tasks"]}]},"model":"model"},"service":"todo","target":{"deadline":"an added task is reminded or done in time","tag":"deadline","within":3660000}}
 ```
 
-## Test the scenario
-
-```sh
-gleam run -m tazuna -- test todo_spec --update
-gleam run -m tazuna -- test todo_spec
-```
-
-The scenario `remind the open task` adds a task with an empty title, adds two tasks, completes one, asks `open tasks`, waits an hour, fires the reminder of the task that is still open, and answers the mailer.
-`test --update` writes its trace to `snapshots/todo/remind the open task.jsonl`, and later runs compare the trace with that snapshot:
-
-```json
-{"kind":"Test.passed","scenario":"remind the open task","service":"todo"}
-```
-
-[Traces](../../docs/traces.md) shows the snapshot line by line.
-
 ## Write inputs for an implementation
 
 ```sh
@@ -99,11 +83,10 @@ Here `explore` reaches every output kind, so `search` has nothing left to look f
 `web/todo.mjs` is the service as an implementation writes it, with its own names for tasks (`task-1`) and mail requests (`mail-1`).
 `web/replay.mjs` feeds the `in` lines of each trace under a directory to the implementation and writes the implementation's own trace.
 
-1. Replay the inputs and the snapshot:
+1. Replay the inputs:
 
    ```sh
    node ../web/replay.mjs inputs/todo traces
-   node ../web/replay.mjs snapshots/todo traces
    ```
 
 2. Compare the traces with the spec:
@@ -115,7 +98,7 @@ Here `explore` reaches every output kind, so `search` has nothing left to look f
    Every trace passes:
 
    ```json
-   {"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"traces/remind the open task.jsonl"}
+   {"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"traces/add accepted.jsonl"}
    ```
 
 <!-- scripts/check-breaks applies the break's patch and holds the text between these comments to what verify prints. -->
@@ -124,7 +107,7 @@ To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/tod
 The traces whose clock line fires the reminder exactly at its deadline fail:
 
 ```json
-{"actual":[],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":3600000,\"value\":{\"tag\":\"Reminded\",\"task\":{\"fresh\":\"task-2\"},\"title\":\"Call the bank\"}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"input\":{\"subject\":\"Call the bank\",\"tag\":\"Mail\"},\"name\":\"send\",\"out\":\"request\",\"time\":3600000}"],"kind":"Verify.differs","line":16,"trace":"traces/remind the open task.jsonl"}
+{"actual":[],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":3600000,\"value\":{\"tag\":\"Reminded\",\"task\":{\"fresh\":\"task-1\"},\"title\":\"Buy milk\"}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"input\":{\"subject\":\"Buy milk\",\"tag\":\"Mail\"},\"name\":\"send\",\"out\":\"request\",\"time\":3600000}"],"kind":"Verify.differs","line":5,"trace":"traces/request mailer.send.jsonl"}
 ```
 <!-- /break -->
 

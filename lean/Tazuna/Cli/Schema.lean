@@ -52,7 +52,6 @@ inductive LineUnit where
   | specPlace
   | service
   | target
-  | scenario
   | traceFile
   | kind
 deriving DecidableEq
@@ -66,7 +65,6 @@ def Prefix.unit : Prefix → LineUnit
   | .build | .budget | .usage | .internal => .run
   | .restricted | .illegal => .specPlace
   | .check | .explore => .service
-  | .test => .scenario
   | .verify => .traceFile
   | .target => .target
   | .explain => .kind
@@ -79,7 +77,6 @@ def LineUnit.about : LineUnit → String
   | .specPlace => "a place in the spec: a module's `file`, `line` and `col`"
   | .service => "one service, `service`"
   | .target => "one target of a service, `service` and `target`"
-  | .scenario => "one scenario of a service, `service` and `scenario`"
   | .traceFile => "one trace file, `trace`"
   | .kind => "one kind of line, `explained`"
 
@@ -89,15 +86,11 @@ def LineUnit.keys : LineUnit → List LineField
   | .specPlace => [.file, .line, .col]
   | .service => [.service]
   | .target => [.service, .target]
-  | .scenario => [.service, .scenario]
   | .traceFile => [.trace]
   | .kind => [.explained]
 
 ctor_tags Trace.LineError
 ctor_tags Trace.Unread
-ctor_tags Trace.BadStep
-
-ctor_tags Trace.Refusal
 ctor_tags Smt.Unknown
 ctor_tags Explore.Stopped
 ctor_tags Ir.TimeUse
@@ -160,11 +153,6 @@ def inadmissibleTags : List String := Inadmissible.Tag.all.map (·.name)
 
 def notEnabledTags : List String := NotEnabled.Tag.all.map (·.name)
 
-def badStepTags : List String :=
-  BadStep.Tag.all.flatMap fun
-    | .notEnabled => Refusal.Tag.all.map (·.name)
-    | t => [t.name]
-
 def windowTag : String := "window"
 
 def differsTags : List String := windowTag :: notEnabledTags
@@ -175,7 +163,7 @@ def traceInvalidTags : List String :=
     | t => [t.name]
 
 def causeTags : List String :=
-  (inadmissibleTags ++ notEnabledTags ++ differsTags ++ badStepTags ++ traceInvalidTags ++
+  (inadmissibleTags ++ notEnabledTags ++ differsTags ++ traceInvalidTags ++
     Smt.Unknown.Tag.all.map (·.name) ++ Ir.HandleCause.ctorNames ++ Ir.ScopeCause.ctorNames ++
     Ir.OwnerCause.ctorNames).eraseDups
 
@@ -318,15 +306,12 @@ def basisShape : Shape := .union (Basis.Tag.all.map fun t => (t.name, t.slots))
 def LineField.spec : LineField → FieldSpec
   | .message => ⟨"what is wrong, in words", .str⟩
   | .file => ⟨"the source file", .str⟩
-  | .line => ⟨"the line number in the file, the trace or the snapshot, from 1", .int⟩
+  | .line => ⟨"the line number in the file or the trace, from 1", .int⟩
   | .col => ⟨"the column, from 1", .int⟩
   | .service => ⟨"the service", .str⟩
-  | .scenario => ⟨"the scenario", .str⟩
-  | .scenarioStep => ⟨"the scenario's step, from 1", .int⟩
   | .stage => ⟨"the stage whose question has no answer: prove or search", .enum Cli.Stage.ctorNames⟩
   | .step => ⟨"the prove step whose answer the entry gives: prove asks one question per step, coarser than an input kind and splitting answers finer: a command, an answer to an external's request from one requester with one payload, an event of a source, or a clock line, which may fire a machine's timer", stepShape⟩
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
-  | .snapshot => ⟨"the snapshot file", .str⟩
   | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a deadline (within: its time limit in milliseconds), or a behavior target (accepted, rejected, invalidCallers, invalidRules, answered, event, request)", targetShape⟩
   | .id => ⟨"the target's id, <service>/<target>: the path of its test input file under the test input directory without .jsonl (names escaped, words joined by spaces); --only keeps the lines whose id it starts", .str⟩
   | .tag => ⟨"which arm of its object: it names the object's other fields", .str⟩
@@ -359,10 +344,9 @@ def LineField.spec : LineField → FieldSpec
   | .fresh => ⟨"the name of a fresh id, {\"fresh\": name}, that the line holds and no out line before it showed", .str⟩
   | .time => ⟨"the time the line names", .int⟩
   | .now => ⟨"the time the trace's clock lines brought", .int⟩
-  | .what => ⟨"the kind of handle a step or line names that the service does not list or gives another type: command, query, machine, source (an event's) or request (a request line's command or query)", .enum (Trace.StepHandle.ctorNames ++ Trace.LineHandle.ctorNames).eraseDups⟩
+  | .what => ⟨"the kind of handle a trace line names that the service does not list or gives another type: machine, source (an event's) or request (a request line's command or query)", .enum Trace.LineHandle.ctorNames⟩
   | .part => ⟨"the part of the trace line that does not read as its type: key (a clock line's machine key), caller or input (a request line's), answer (an answer line's value) or event (an event line's value)", .enum Trace.LinePart.ctorNames⟩
-  | .handle => ⟨"the name the step or line gives the handle", .str⟩
-  | .count => ⟨"how many pending requests an answer step matches", .int⟩
+  | .handle => ⟨"the name the line gives the handle", .str⟩
   | .assumes => ⟨"what the verdict assumes, each with checkedBy, who checks that it holds: verify (verify replaying the implementation's traces), semantics (the spec's own semantics, judged on tazuna's other lines), recorder (nothing tazuna runs: the recorder keeps it by how it records) or unchecked (nothing: the line speaks only of the runs it lets through). Tags: idsShownBeforeUse (ids the service made are used only after an out line showed them; outside ids are unrestricted), stepsTaken (no step of the run ends in fault or notEnabled), stepsBeforeLastTaken (no step before the last ends in fault or notEnabled), lastStepTaken (the run's last step ends in neither fault nor notEnabled), timerLate (machine fires each timer at most lateBy milliseconds after its deadline), timerUnbounded (machine fires each timer at or after its deadline, however late), invariantTaken (an invariant, rule, of the service or of machine, taken as holding before the step, which the run did not prove), inputsOneAtATime (the implementation finishes an input before the trace's next in line), timeOnClockLines (time moves and timers fire only on clock lines, one timer per clock line), stateDurable (the service keeps its state for the whole run, with no restart) and stepsWithinBounds (no step of the run goes past the model's bounds, which prove did not show, as why says). Sorted in that order, then by machine and rule", .list assumedShape⟩
   | .checkedBy => ⟨"who checks that an assumption holds", .enum Cli.CheckedBy.ctorNames⟩
   | .lateBy => ⟨"the most milliseconds a machine fires a timer after its deadline", .int⟩
@@ -403,8 +387,8 @@ def LineField.spec : LineField → FieldSpec
   | .breaks => ⟨"each part of the deadline the step breaks: opensLate (a trigger has no deadline within its time), movesLater (an open deadline goes or moves later without its answer) or passes (a clock line passes an open deadline)", .list (.enum (Ir.ResponseV.Part.Tag.all.map (·.name)))⟩
   | .trigger => ⟨"for a deadline, the waiting trigger whose deadline the step lets go, moves later or passes", .wire⟩
   | .steps => ⟨"the number of inputs of the run found or written", .int⟩
-  | .expected => ⟨"the trace lines, as text, the snapshot or the spec has there: for test, the snapshot's line, none where the snapshot has no line there or there is no snapshot", .list .str⟩
-  | .actual => ⟨"the trace lines, as text, the run or the trace has there: for test, the run's line, none where the run has no line there", .list .str⟩
+  | .expected => ⟨"the trace lines, as text, the spec has there", .list .str⟩
+  | .actual => ⟨"the trace lines, as text, the trace has there", .list .str⟩
   | .gap => ⟨"why Lean did not take a solver model: Lean cannot read the model, or its evaluation rejects the state and input or the run the model decodes to", .str⟩
   | .explained => ⟨"the kind explained", .enum kindNames⟩
   | .unit => ⟨"what one line of the kind is about, which its prefix names: " ++
@@ -417,7 +401,7 @@ def LineField.spec : LineField → FieldSpec
   | .backedBy => ⟨"the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots", .list .str⟩
   | .reason => ⟨"why the kind names no theorem: what computes what its line says", .str⟩
   | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩
-  | .nameScope => ⟨"what the name is one of: the spec's services and externals, a service's requests, sources, machines, reactions, deadlines, scenarios or event names, an external's declarations, one owner's rules, fresh labels, or a custom type's variants", .enum Ir.NameScope.ctorNames⟩
+  | .nameScope => ⟨"what the name is one of: the spec's services and externals, a service's requests, sources, machines, reactions, deadlines or event names, an external's declarations, one owner's rules, fresh labels, or a custom type's variants", .enum Ir.NameScope.ctorNames⟩
   | .other => ⟨"the earlier name that differs from `name` only by ASCII case", .str⟩
   | .customType => ⟨"a custom type's name, with its module", .str⟩
   | .namedBy => ⟨"the call whose name is no string literal", .enum Ir.NamedBy.ctorNames⟩

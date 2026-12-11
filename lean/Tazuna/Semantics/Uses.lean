@@ -668,7 +668,7 @@ def rootFuns (v : ServiceV) : List AnyClosure :=
 
 def keptFuns : ServiceV → List AnyClosure
   | ⟨⟨_name, _records, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, responses,
-      _cascade, _scenarios, _place⟩, _declared⟩ =>
+      _cascade, _place⟩, _declared⟩ =>
     [apply.any] ++ RuleV.anys invariants ++
       (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _input, _rejection, _callers, accepts, decide, ensures, _place⟩ : CommandV _records _event _caller) =>
         RuleV.anys accepts ++ [decide.any] ++ RuleV.anys ensures) ++

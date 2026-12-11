@@ -96,7 +96,6 @@ fn cubes() -> tazuna.Service(Records) {
     ],
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 
@@ -143,7 +142,6 @@ fn tasks() -> tazuna.Service(Tasks) {
     invariants: [tazuna.rule("always", fn(_records: Tasks) { True })],
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 

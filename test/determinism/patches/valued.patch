@@ -7,7 +7,7 @@
  
  pub type Records {
    Records(total: Int, last: Option(Int))
-@@ -166,8 +167,23 @@
+@@ -165,8 +166,23 @@
            depth: 2,
            states: 50,
            items_at_most: 1,

@@ -72,7 +72,6 @@ pub fn service() -> tazuna.Service(Records) {
     invariants: invariants(),
     deadlines: [an_arriving_order_is_answered_at_once()],
     cascade: 2,
-    scenarios: [restocking_adds_up()],
   )
 }
 
@@ -415,29 +414,6 @@ fn an_arriving_order_is_answered_at_once() -> tazuna.Deadline(Records, Event) {
     },
     within: duration.milliseconds(0),
     at: fn(_records, _trigger) { None },
-  )
-}
-
-fn restocking_adds_up() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(
-    name: "restocking adds up",
-    first: tazuna.step_command(
-      command: restock(),
-      caller: Staff,
-      input: Restock(sku: "MUG-01", quantity: 3),
-    ),
-    others: [
-      tazuna.step_command(
-        command: restock(),
-        caller: Warehouse,
-        input: Restock(sku: "MUG-01", quantity: 4),
-      ),
-      tazuna.step_query(
-        query: stock_level(),
-        caller: Warehouse,
-        input: "MUG-01",
-      ),
-    ],
   )
 }
 

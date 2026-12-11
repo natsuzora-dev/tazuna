@@ -137,7 +137,7 @@ Weakening an invariant or a deadline until the line goes away hides the bug inst
 ## Illegal states are unrepresentable
 
 Types and structure come first, then proof, then tests.
-Gleam's types say what they can: a `Machine` carries its key and state types and a `Service` its records type, so a scenario's `step_timer` with a key of another type, or a scope whose bounds or value sets name another service's records or commands, does not compile; a scenario has a `first` step, and a model writes each budget and each leaf type's values once, by label.
+Gleam's types say what they can: a `Machine` carries its key and state types and a `Service` its records type, so a scope whose bounds or value sets name another service's records or commands does not compile, and a model writes each budget and each leaf type's values once, by label.
 `check` turns what Gleam's types cannot say into `Illegal.*` lines, one kind per rule, each at the spec place that breaks it.
 
 tazuna applies the same rule to itself.

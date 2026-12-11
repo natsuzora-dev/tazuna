@@ -1,5 +1,4 @@
 prove m --jobs 0
-test m
 verify m src --model model
 verify m traces
 prove m --model model --only zzz

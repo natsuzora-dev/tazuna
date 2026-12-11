@@ -41,8 +41,8 @@ def UsageKind.info : UsageKind → KindInfo
         number of arguments, an option the command does not take, an option given twice or with no value, or an \
         unknown kind, all found before anything is built, so the line judges no spec; or a root module that is \
         not there or has no `spec() -> tazuna.Spec`, or a `--model` naming no model. Or they leave the command \
-        nothing to judge, which would read as a pass: `test` on a spec with no scenario, `verify` on a traces \
-        directory that is not there or holds no `.jsonl` file, or an `--only` prefix that keeps no target."
+        nothing to judge, which would read as a pass: `verify` on a traces directory that is not there or holds no \
+        `.jsonl` file, or an `--only` prefix that keeps no target."
       exit := .usage
       basis := .notAVerdict
       slots := [req .message]
@@ -151,8 +151,6 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       "Write the name in lower case, or rename it.", docOf% Ir.Illegal.reservedName)
     | .tagLabel => ("A field of a custom type is labelled `tag`, the key a variant's name takes on the wire.",
       "Rename the field labelled `tag`.", docOf% Ir.Illegal.tagLabel)
-    | .scenarioName => ("A scenario's name is empty, holds `/` or starts with `.`, so it names no snapshot file.",
-      "Rename the scenario.", docOf% Ir.Illegal.scenarioName)
     | .nameNotLiteral => ("A name the spec must write as a string literal is computed.",
       "Write the name as a string literal at the call.", docOf% Ir.Illegal.nameNotLiteral)
     | .ownerType => ("A handle carries another owner type than the service or external that declares it.",
@@ -168,10 +166,6 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       docOf% Ir.Illegal.unknownSource)
     | .unknownHandle => ("No external declares the external request with its name and types, or a service sends itself a request it does not declare open to own.",
       "Declare an external request on an external; declare a request the service sends itself in its declares with own() or outside_and_own().", docOf% Ir.Illegal.unknownHandle)
-    | .unlistedInput => ("A step written in a scenario names a command, query, machine, source or request its service \
-        does not have.", "Name one the service's spec has, or add it to the spec.", docOf% Ir.Illegal.unlistedInput)
-    | .inputType => ("A step written in a scenario carries a value of another type than the spec gives what it names.",
-      "Give the step a value of the type the spec gives it.", docOf% Ir.Illegal.inputType)
     | .notData => ("A type a line or the state writes down holds a function or a fresh-id source.",
       "Keep only data in the type, such as an id.", docOf% Ir.Illegal.notData)
     | .tableKey => ("A table's key holds a list, bag, table, function or type parameter.",
@@ -214,15 +208,12 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       | .caseName => [req .file, req .line, req .col, req .nameScope, req .name, req .other]
       | .reservedName => [req .file, req .line, req .col, req .name]
       | .tagLabel => [req .file, req .line, req .col, req .customType, req .variant]
-      | .scenarioName => [req .file, req .line, req .col, req .service, req .scenario]
       | .nameNotLiteral => [req .file, req .line, req .col, req .namedBy]
       | .ownerType => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]
       | .ownerDistinct => [req .file, req .line, req .col, req .external, narrowed .cause OwnerCause.ctorNames]
       | .duplicateDeclaration => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]
       | .unknownSource => [req .file, req .line, req .col, req .service, req .name]
       | .unknownHandle => [req .file, req .line, req .col, req .handleKind, req .name, narrowed .cause HandleCause.ctorNames]
-      | .unlistedInput | .inputType => [req .file, req .line, req .col, req .service, req .scenario, req .scenarioStep,
-          ⟨.what, .always, some Trace.StepHandle.ctorNames⟩, req .name]
       | .notData | .tableKey => [req .file, req .line, req .col, req .role, req .name]
       | .machineKey | .initialInstances => [req .file, req .line, req .col, req .service, req .machine]
       | .rejectionType => [req .file, req .line, req .col, req .handleKind, req .name]
@@ -239,60 +230,6 @@ def faultContract : String :=
   "The step ends in the fault `fault` gives. invariant: " ++ docOf% Ir.Fault.invariant ++ " ensures: " ++
     docOf% Ir.Fault.ensures ++ " cascadeLimit: " ++ docOf% Ir.Fault.cascadeLimit ++ " invalidEffect: " ++
     docOf% Ir.Fault.invalidEffect
-
-def TestKind.info : TestKind → KindInfo
-  | .passed => {
-      means := "The scenario's trace equals its snapshot."
-      next := "Nothing."
-      contract := "The trace equals the snapshot, and verify passes it."
-      exit := .ok
-      basis := .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.Line.parse_print,
-        `Tazuna.Trace.dec_parse_print_enc, `Tazuna.Cli.scenarioTrace_reads, `Tazuna.Trace.replayAt_iff]
-      slots := [req .service, req .scenario] }
-  | .changed => {
-      means := "The scenario's trace differs from its snapshot at `line`, or the scenario has no snapshot."
-      next := "Compare `expected` with `actual`. Run `test --update` only when every change is intended; else fix the \
-        spec."
-      contract := "The trace differs from the snapshot, or there is no snapshot."
-      exit := .violation
-      basis := .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.Line.parse_print]
-      slots := [req .service, req .scenario, req .snapshot, req .line, req .expected, req .actual] }
-  | .written => {
-      means := "`test --update` wrote the scenario's snapshot."
-      next := "Read the snapshot, and keep it only if it shows what you meant."
-      contract := "`test --update` wrote the snapshot, a trace verify passes."
-      exit := .ok
-      basis := .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.Line.parse_print,
-        `Tazuna.Trace.dec_parse_print_enc, `Tazuna.Cli.scenarioTrace_reads, `Tazuna.Trace.replayAt_iff]
-      slots := [req .service, req .scenario, req .snapshot] }
-  | .fault => {
-      means := "A step of the scenario faulted, as `fault` says."
-      next := "Decide whether the step's behavior or the property `fault` names is wrong, and fix that one. Never \
-        weaken the property only to silence the line."
-      contract := faultContract
-      exit := .violation
-      basis := .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every \
-        rule the step broke" []
-      slots := [req .service, req .scenario, req .scenarioStep, req .fault] }
-  | .badStep =>
-    let named : List String := [Trace.BadStep.Tag.unlisted.name, Trace.BadStep.Tag.otherType.name]
-    { means := "A scenario step cannot run, as `cause` says."
-      next := "Fix step `scenarioStep` of the scenario as `cause` says."
-      contract := "The first step in step order that cannot run: a step a `step_command_then` continuation returns \
-        names what the service does not list or gives it another type, or a step matches no single pending request, \
-        is an input the state does not enable, such as a timer that is not due or a wait back in time, or carries an \
-        id the service made that no out line has shown yet. A fault or a bad step after it is not reported."
-      exit := .violation
-      basis := .definitional "Lean runs the scenario's steps, and this one names what the service does not list, is \
-        an input the state does not enable, or carries an id no out line showed (`Trace.BadStep`)" []
-      slots := [req .service, req .scenario, req .scenarioStep, narrowed .cause badStepTags,
-        ⟨.what, .when [([.cause], named)],
-          some Trace.StepHandle.ctorNames⟩,
-        onTag .handle [.cause] (named ++ [Trace.BadStep.Tag.pendingMatches.name]),
-        onTag .count [.cause] [Trace.BadStep.Tag.pendingMatches.name]] }
-
-def addScenario : String :=
-  "Add the run in `trace` as a scenario, then decide whether the behavior or the target is wrong and fix that one."
 
 def TargetKind.info : TargetKind → KindInfo
   | .holds => {
@@ -314,7 +251,7 @@ def TargetKind.info : TargetKind → KindInfo
       slots := [req .service, req .target, req .id, req .scope, req .assumes] }
   | .violated => {
       means := "A run from the initial state breaks the property, and the stage `by` names wrote it to `trace`."
-      next := addScenario
+      next := "Read the run in `trace`, then decide whether the behavior or the property is wrong and fix that one."
       contract := "A run from the initial state on valid inputs whose steps before the last take place (none ends \
         in fault or notEnabled) and whose last step faults by a fault the property covers, which `outcome` gives; or, for a \
         deadline, a run whose clock lines pass no waiting timer and whose steps violate it. Its trace is written at \
@@ -422,12 +359,11 @@ def ownInfo : Kind → KindInfo
   | illegal k => k.info
   | checkPassed => {
       means := "The service breaks no structure rule."
-      next := "Run `test` once the spec has scenarios."
+      next := "Run `prove` on the spec."
       contract := "The spec breaks no structure rule; `check` prints one line per service."
       exit := .ok
       basis := .theorems [`Tazuna.Ir.Checked.wireTys_wire]
       slots := [req .service] }
-  | test k => k.info
   | verify .passed => {
       means := "Every out line of the trace equals the spec's."
       next := "Nothing."

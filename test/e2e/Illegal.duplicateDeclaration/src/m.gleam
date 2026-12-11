@@ -55,7 +55,6 @@ fn tasks(name: String) -> tazuna.Service(Records) {
     invariants: [],
     deadlines: [],
     cascade: 10,
-    scenarios: [],
   )
 }
 

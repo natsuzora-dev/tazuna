@@ -14,7 +14,6 @@ tazuna writes test inputs that aim at every kind of output the spec can give, an
 | Command | Reports |
 | --- | --- |
 | `check` | the structure of the spec |
-| `test` | each scenario's run against its snapshot |
 | `prove` | what holds in every state within the model's bounds, by induction over one step |
 | `explore` | runs that break what `prove` left open, by a breadth-first search, and test inputs for an implementation |
 | `search` | the same for what `explore` left open, by the solver's search over runs up to a length |
@@ -111,7 +110,6 @@ fn counter() -> tazuna.Service(Records) {
     ],
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 

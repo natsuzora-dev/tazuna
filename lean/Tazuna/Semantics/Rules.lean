@@ -8,14 +8,14 @@ namespace Tazuna.Ir
 
 inductive Illegal where
   /-- Two names a line or a file names things by are one within their scope: the spec's services and externals; a
-  service's commands and queries, its sources, its machines, its reactions, its deadlines, its scenarios, or the event
+  service's commands and queries, its sources, its machines, its reactions, its deadlines, or the event
   names its subscriptions give on a line; an external's declarations; one owner's rules (the service's invariants, a
   machine's, a command's ensures, a command's or query's accepts); or the labels of `fresh` calls, each written in
   one call. A line names what it asks or reports by these names, so each must pick one. -/
   | duplicateName
-  /-- Two names that a trace's or a snapshot's file path holds differ only by ASCII case within one scope: the spec's
-  services and externals, an external's declarations, a custom type's variants, a service's commands and queries, its
-  machines, its deadlines or its scenarios, or one owner's rules. A file system that folds case, as macOS and Windows
+  /-- Two names that a trace's file path holds differ only by ASCII case within one scope: the spec's services and
+  externals, an external's declarations, a custom type's variants, a service's commands and queries, its machines or
+  its deadlines, or one owner's rules. A file system that folds case, as macOS and Windows
   do by default, would hold two files as one. -/
   | caseName
   /-- A name of a service, external, external declaration, variant, command, query or machine is `event`, `then` or
@@ -25,11 +25,9 @@ inductive Illegal where
   /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
   fields under their labels, so a field labelled so has no place. -/
   | tagLabel
-  /-- A scenario's name is empty, holds `/` or starts with `.`: it names the scenario's snapshot file. -/
-  | scenarioName
   /-- A `command`, `query`, `source`, `external_command`, `external_query`, `outside_id` or `fresh` call takes a name
   that is no string literal: check, prove and explore see which request, id or label a name is without running the
-  spec. An `outside_id` in a scenario's steps, which only `test` runs, may compute its name. -/
+  spec. -/
   | nameNotLiteral
   /-- A source, external command or external query handle carries another owner type than the service or external
   that declares a handle of its kind, name and types. -/
@@ -46,13 +44,6 @@ inductive Illegal where
   its name and types, or a service's send of a command or query that the service does not declare with that name and
   those types, or whose declaration does not list own among its callers. -/
   | unknownHandle
-  /-- A step written in a scenario's `first` or `others` names a command, query, machine, source or request its
-  service's spec does not have. A step a `step_command_then` continuation returns is known only when `test` runs it,
-  which reports it as `Test.badStep`. -/
-  | unlistedInput
-  /-- A step written in a scenario's `first` or `others` carries a value of another type than the spec gives what it
-  names. -/
-  | inputType
   /-- A type that crosses the wire, the records type or a machine's state type holds a function or a fresh-id source:
   each value of it is data a line or the durable state writes down. -/
   | notData
@@ -76,8 +67,7 @@ inductive Illegal where
   no state prove and search speak of is one a run starts from. -/
   | initialBounds
   /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade`, a machine's
-  `late_by_at_most`, a deadline's `within` and the time a `step_wait` written in a scenario's `first` or `others`
-  waits, below 0; in a model, the `resource_limit` and `tries` below 1, a budget below 0, and in a scope `bounds`'
+  `late_by_at_most` and a deadline's `within` below 0; in a model, the `resource_limit` and `tries` below 1, a budget below 0, and in a scope `bounds`'
   `at_most`, a `bound`'s `at_most`, explore's `depth` and `items_at_most` and a value set's `outside_ids` below 0, and
   `steps`, explore's `states` and each of its `waits` below 1. A bound of no slots, a deadline before its trigger or a
   wait back in time means nothing, and a search of no depth, a cap of no state, a wait of no time or a limit of no work
@@ -142,8 +132,6 @@ inductive NameScope where
   | reactions
   /-- A service's deadlines. -/
   | deadlines
-  /-- A service's scenarios. -/
-  | scenarios
   /-- An external's declarations. -/
   | declarations
   /-- The names a service's subscriptions give on a line. -/
@@ -231,15 +219,12 @@ inductive Finding where
   | caseName (at_ : SpecPlace) (within : NameScope) (name other : String)
   | reservedName (at_ : SpecPlace) (name : String)
   | tagLabel (at_ : SpecPlace) (type variant : String)
-  | scenarioName (at_ : SpecPlace) (service scenario : String)
   | nameNotLiteral (at_ : SpecPlace) (of : NamedBy)
   | ownerType (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
   | ownerDistinct (at_ : SpecPlace) (external : String) (cause : OwnerCause)
   | duplicateDeclaration (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
   | unknownSource (at_ : SpecPlace) (service source : String)
   | unknownHandle (at_ : SpecPlace) (of : DeclKind) (name : String) (cause : HandleCause)
-  | unlistedInput (at_ : SpecPlace) (service scenario : String) (step : Nat) (what : Trace.StepHandle) (name : String)
-  | inputType (at_ : SpecPlace) (service scenario : String) (step : Nat) (what : Trace.StepHandle) (name : String)
   | notData (at_ : SpecPlace) (role : TypeRole) (name : String)
   | tableKey (at_ : SpecPlace) (role : TypeRole) (name : String)
   | machineKey (at_ : SpecPlace) (service machine : String)
@@ -262,15 +247,12 @@ def Finding.kind : Finding → Illegal
   | .caseName .. => .caseName
   | .reservedName .. => .reservedName
   | .tagLabel .. => .tagLabel
-  | .scenarioName .. => .scenarioName
   | .nameNotLiteral .. => .nameNotLiteral
   | .ownerType .. => .ownerType
   | .ownerDistinct .. => .ownerDistinct
   | .duplicateDeclaration .. => .duplicateDeclaration
   | .unknownSource .. => .unknownSource
   | .unknownHandle .. => .unknownHandle
-  | .unlistedInput .. => .unlistedInput
-  | .inputType .. => .inputType
   | .notData .. => .notData
   | .tableKey .. => .tableKey
   | .machineKey .. => .machineKey
@@ -720,7 +702,7 @@ end
 
 def Defs.stepPrimUses (want : Prim → Bool) : {G : List Ty} → Defs G → List PrimUse
   | [], .nil => []
-  | _ :: _, .snoc defs t body => defs.stepPrimUses want ++ if t.outsideSteps then [] else body.primUses defs.consts want
+  | _ :: _, .snoc defs t body => defs.stepPrimUses want ++ if t.ofModel then [] else body.primUses defs.consts want
 
 def Defs.outsideNames {G : List Ty} (defs : Defs G) : List (Option Str) :=
   (defs.stepPrimUses (· == .outsideId)).map fun
@@ -788,10 +770,7 @@ def ServiceV.leasts (v : ServiceV) : List Least :=
     (v.machines.filterMap fun m => match m.timers with
       | some ⟨_, .lateByAtMost b pl⟩ => some ⟨pl, "late_by_at_most", b, .zero⟩
       | _ => none) ++
-    v.responses.map (fun r => ⟨r.place, "within", r.within, .zero⟩) ++
-    v.scenarios.flatMap fun sc => sc.steps.filterMap fun
-      | .wait ms pl => some ⟨pl, "for", ms, .zero⟩
-      | _ => none
+    v.responses.map fun r => ⟨r.place, "within", r.within, .zero⟩
 
 structure ServiceFindings where
   inits : List Finding
@@ -806,14 +785,12 @@ structure ServiceFindings where
   rejections : List Finding
   keys : List Finding
   minimums : List Finding
-  scenarioNames : List Finding
-  perScenario : List Finding
   tableKeys : List Finding
   responses : List Finding
 
 def ServiceFindings.rules : List (ServiceFindings → List Finding) :=
   [inits, initialInvariants, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections,
-    keys, minimums, scenarioNames, perScenario, tableKeys, responses]
+    keys, minimums, tableKeys, responses]
 
 def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.rules.flatMap (· f)
 
@@ -824,58 +801,6 @@ def ServiceV.lineTypes (v : ServiceV) : List (String × Ty) :=
 
 def finIdx {α : Type} (xs : List α) (p : α → Bool) : Option (Fin xs.length) :=
   (List.finRange xs.length).find? fun i => p (xs.get i)
-
-/-- How a scenario step fails to name what its service has: nothing of the name (`unlisted`), or the name with another
-type (`otherType`). check refuses such a step written in a scenario, and `test` one a `then` function returns. -/
-inductive StepFault where
-  | unlisted (what : Trace.StepHandle) (name : String)
-  | otherType (what : Trace.StepHandle) (name : String)
-
-/-- A scenario step resolved against its service by name and type: the input it is, but for what the state decides,
-the time a wait ends at and the pending request an answer answers. -/
-inductive StepRef (v : ServiceV) where
-  | command (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)
-  | query (i : Fin v.queries.length) (caller : v.caller.den0) (input : (v.queries.get i).input.den0)
-  | wait (ms : Int)
-  | timer (j : Fin v.machines.length) (key : (v.machines.get j).key.den0)
-  | answer (name : String) (input output : Ty) (rejection : Option Ty) (requester : Requester) (value : WireVal)
-  | event (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0)
-
-/-- The step resolved against the service. It reads only the spec, so check refuses a step written in a scenario
-before `test` runs it, and `test` resolves each step it runs by this same function. -/
-def ServiceV.resolveStep (v : ServiceV) : StepV v.records v.event v.caller → Except StepFault (StepRef v)
-  | .command x caller input _ _ => do
-    let some i := finIdx v.commands (·.name == x.name) | throw (.unlisted .command x.name)
-    let some ⟨h⟩ := Ty.same x.input (v.commands.get i).input | throw (.otherType .command x.name)
-    pure (.command i caller (h ▸ input))
-  | .query x caller input _ => do
-    let some i := finIdx v.queries (·.name == x.name) | throw (.unlisted .query x.name)
-    let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.otherType .query x.name)
-    pure (.query i caller (h ▸ input))
-  | .wait ms _ => pure (.wait ms)
-  | .timer m key _ => do
-    let some j := finIdx v.machines (·.name == m.name) | throw (.unlisted .machine m.name)
-    let some ⟨h⟩ := Ty.same m.key (v.machines.get j).key | throw (.otherType .machine m.name)
-    pure (.timer j (h ▸ key))
-  | .answer name input output rejection requester w _ => do
-    let named := v.declared.filter fun (_, d) => d.name == name && match d, rejection with
-      | .externalCommand .., some _ | .externalQuery .., none => true
-      | _, _ => false
-    if named.isEmpty then throw (.unlisted .request name)
-    unless named.any fun (_, d) => (Ty.sames d.types (input :: output :: rejection.toList)).isSome do
-      throw (.otherType .request name)
-    if let .machine m _ := requester then
-      unless v.machines.any (·.name == m) do throw (.unlisted .machine m)
-    pure (.answer name input output rejection requester w)
-  | .event name ⟨ty, x⟩ _ => do
-    let named := (List.finRange v.subscriptions.length).filter fun i => (v.subscriptions.get i).name == name
-    if named.isEmpty then throw (.unlisted .source name)
-    let some r := named.findSome? fun i => (Ty.same ty (v.subscriptions.get i).event).map fun ⟨h⟩ => .event i (h ▸ x)
-      | throw (.otherType .source name)
-    pure r
-
-def StepV.place {r e c : Ty} : StepV r e c → SpecPlace
-  | .command _ _ _ _ pl | .query _ _ _ pl | .wait _ pl | .timer _ _ pl | .answer _ _ _ _ _ _ pl | .event _ _ pl => pl
 
 /-- A type of the spec at the place that writes it, with what it is and whose it is. -/
 structure TypeAt where
@@ -934,18 +859,10 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
   let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered then none else
     some (.machineKey m.place v.name m.name)
   let minimums := (Least.below v.leasts).map .minimum
-  let scenarioNames := (laterDups (·.name) v.scenarios).map fun sc => .duplicateName sc.place .scenarios sc.name
-  let perScenario := v.scenarios.flatMap fun sc =>
-    let fileName := if sc.name.isEmpty || sc.name.contains '/' || sc.name.startsWith "." then
-        [.scenarioName sc.place v.name sc.name] else []
-    fileName ++ sc.steps.zipIdx.filterMap fun (st, k) => match v.resolveStep st with
-      | .error (.unlisted what name) => some (.unlistedInput st.place v.name sc.name (k + 1) what name)
-      | .error (.otherType what name) => some (.inputType st.place v.name sc.name (k + 1) what name)
-      | .ok _ => none
   let tableKeys := (wireList ++ v.stateTypesAt ++ v.machines.map fun m => (⟨m.key, m.place, .key, m.name⟩ : TypeAt)).filterMap
     fun x => if x.ty.plainKeys then none else some (.tableKey x.place x.role x.name)
   let responses := (laterDups (·.name) v.responses).map fun r => .duplicateName r.place .deadlines r.name
-  { inits, initialInvariants, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums, scenarioNames, perScenario,
+  { inits, initialInvariants, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums,
     tableKeys, responses }
 
 structure ExternalFindings where
@@ -1143,7 +1060,6 @@ def SpecV.caseNameRules (declared : List (TypeDecl × SpecPlace)) (s : SpecV) : 
       twins .requests (·.1) (·.2) (v.commands.map (fun c => placed c.name c.place) ++ v.queries.map fun q => placed q.name q.place) ++
       twins .machines (·.name) (·.place) v.machines ++
       twins .deadlines (·.name) (·.place) v.responses ++
-      twins .scenarios (·.name) (·.place) v.scenarios ++
       rules v.invariants ++ v.machines.flatMap (fun m => rules m.invariants) ++
       v.commands.flatMap (fun c => rules c.accepts ++ rules c.ensures) ++ v.queries.flatMap fun q => rules q.accepts
 

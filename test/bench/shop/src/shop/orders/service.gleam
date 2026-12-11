@@ -84,7 +84,6 @@ pub fn service() -> tazuna.Service(Records) {
     invariants: invariants(),
     deadlines: [a_placed_order_is_paid_or_cancelled_within_30_minutes()],
     cascade: 2,
-    scenarios: [an_order_is_paid(), an_unpaid_order_expires()],
   )
 }
 
@@ -489,57 +488,6 @@ fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> tazuna.Deadline(
   )
 }
 
-fn an_order_is_paid() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(
-    name: "an order is paid",
-    first: tazuna.step_command(
-      command: place_order(),
-      caller: Customer,
-      input: an_order(),
-    ),
-    others: [
-      tazuna.step_event(
-        source: catalog.price_changed_events(),
-        value: catalog.PriceChanged(sku: "MUG-01", price: 1800),
-      ),
-      {
-        use placed <- tazuna.step_command_then(
-          command: place_order(),
-          caller: Customer,
-          input: an_order(),
-        )
-        let order = new_order(placed)
-        [
-          tazuna.step_answer_command(
-            command: mailer.send(),
-            requester: tazuna.from_reaction(reaction: follow_up()),
-            with: Ok(Nil),
-          ),
-          tazuna.step_event(
-            source: inventory.reservation_events(),
-            value: inventory.Reserved(order),
-          ),
-          tazuna.step_event(
-            source: payments.payment_outcome_events(),
-            value: payments.ChargeCaptured(order, 3600),
-          ),
-          tazuna.step_query(
-            query: order_status(),
-            caller: Customer,
-            input: order,
-          ),
-          tazuna.step_wait(for: duration.minutes(30)),
-          tazuna.step_command(
-            command: cancel_order(),
-            caller: Staff,
-            input: order,
-          ),
-        ]
-      },
-    ],
-  )
-}
-
 fn an_order() -> NewOrder {
   NewOrder(
     customer: "Aiko",
@@ -551,25 +499,6 @@ fn an_order() -> NewOrder {
 
 fn mug() -> Line {
   shared.Line(sku: "MUG-01", quantity: 2, unit_price: 1800)
-}
-
-fn an_unpaid_order_expires() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(
-    name: "an unpaid order expires",
-    first: tazuna.step_event(
-      source: catalog.price_changed_events(),
-      value: catalog.PriceChanged(sku: "MUG-01", price: 1800),
-    ),
-    others: [
-      tazuna.step_command(
-        command: place_order(),
-        caller: Customer,
-        input: an_order(),
-      ),
-      tazuna.step_wait(for: duration.minutes(30)),
-      tazuna.step_query(query: open_orders(), caller: Customer, input: "Aiko"),
-    ],
-  )
 }
 
 /// How far prove, explore and search look in this service.

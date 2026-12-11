@@ -190,7 +190,7 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .externalQuery => .nameEnsures
   | .spec | .service | .machine | .reaction | .external | .source | .declared | .effect | .subscription | .firing
   | .anyService | .anyMachine | .timers | .model | .scope | .values | .limit | .budgets | .bounds | .bound | .collection | .response
-  | .scenario | .step | .requester | .fresh | .effectClosure | .inputKind | .explore | .search | .rule => .term
+  | .fresh | .effectClosure | .inputKind | .explore | .search | .rule => .term
 
 abbrev DslCode (L : Layout) (k : Dsl) (a : List Ty) : Type := k.coding.Code (L.sort (.dsl k a))
 
@@ -987,9 +987,7 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : 
   | p@.declareExternalCommand, _, _, _ | p@.declareExternalQuery, _, _, _ | p@.subscribe, _, _, _ | p@.model, _, _, _
   | p@.scope, _, _, _ | p@.explore, _, _, _ | p@.search, _, _, _ | p@.values, _, _, _ | p@.commandInput, _, _, _ | p@.queryInput, _, _, _ | p@.sourceInput, _, _, _
   | p@.externalCommandInput, _, _, _ | p@.externalQueryInput, _, _, _ | p@.budgets, _, _, _ | p@.atMost, _, _, _ | p@.noLimit, _, _, _
-  | p@.bounds, _, _, _ | p@.bound, _, _, _ | p@.tableField, _, _, _ | p@.bagField, _, _, _ | p@.listField, _, _, _ | p@.machineInstances, _, _, _ | p@.response, _, _, _ | p@.scenario, _, _, _ | p@.stepCommand, _, _, _ | p@.stepQuery, _, _, _ | p@.stepWait, _, _, _
-  | p@.stepTimer, _, _, _ | p@.stepAnswerCommand, _, _, _ | p@.stepAnswerQuery, _, _, _ | p@.stepEvent, _, _, _
-  | p@.fromMachine, _, _, _ | p@.fromReaction, _, _, _ | p@.stepCommandThen, _, _, _
+  | p@.bounds, _, _, _ | p@.bound, _, _, _ | p@.tableField, _, _, _ | p@.bagField, _, _, _ | p@.listField, _, _, _ | p@.machineInstances, _, _, _ | p@.response, _, _, _
     => .error (.unencodable (.builtin p.sig.name))
 
 variable {G : List Ty} (gs : GlobalEncodings L G)
@@ -1225,7 +1223,7 @@ def ExprAt.lits {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Ty × Nat)
   | .ctor _ es _ | .tuple es _ => ExprsAt.lits es
   | .field _ _ _ e _ | .index e _ _ | .lam e | .not e | .neg e => ExprAt.lits e
   | .update e p _ => ExprAt.lits e ++ PatchAt.lits p
-  | .call f args => if f.scenarioPrim then [] else ExprAt.lits f ++ ExprsAt.lits args
+  | .call f args => ExprAt.lits f ++ ExprsAt.lits args
   | .let_ e body | .bin _ e body _ => ExprAt.lits e ++ ExprAt.lits body
   | .case e cs _ _ => ExprAt.lits e ++ ClausesAt.lits cs
   | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.lits env ++ ExprAt.lits body

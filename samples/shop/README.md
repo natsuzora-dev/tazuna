@@ -67,20 +67,6 @@ Two counterexamples showed states that no run reaches, and each led to one more 
 - After the fix, the same cancellation broke the invariant from a state that held a negative quantity. `hold stock` no longer makes such a hold, but `prove` checks every state where the invariants hold. The invariant `every held quantity is positive` says so.
 - In orders, a clock line broke the deadline from a state where the deadline of an open order had already passed. No run reaches that state, because the clock line that fires a passed deadline cancels its order. The machine invariant `a passed deadline has cancelled its order` says so.
 
-## Test the scenarios
-
-```sh
-gleam run -m tazuna -- test shop_spec --update
-gleam run -m tazuna -- test shop_spec
-```
-
-Orders has two scenarios, `a paid order is confirmed` and `an unpaid order is cancelled`.
-`test --update` writes their traces to `snapshots/orders/`, and later runs compare with them:
-
-```json
-{"kind":"Test.passed","scenario":"an unpaid order is cancelled","service":"orders"}
-```
-
 ## Write inputs for an implementation
 
 ```sh
@@ -115,7 +101,7 @@ npm run e2e
 npm run verify:e2e
 ```
 
-`npm run verify` feeds the `in` lines of each trace in `spec/inputs/` and `spec/snapshots/` to the service the trace names, records what the service does, and runs `verify` on the recorded traces.
+`npm run verify` feeds the `in` lines of each trace in `spec/inputs/` to the service the trace names, records what the service does, and runs `verify` on the recorded traces.
 `npm run e2e` runs the Playwright tests through the browser and records one trace per service for each test, and `npm run verify:e2e` verifies those traces.
 Every trace passes:
 

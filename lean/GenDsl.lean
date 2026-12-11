@@ -8,7 +8,7 @@ open Tazuna Tazuna.Ir
 def Tazuna.Ir.DslModule.path (m : DslModule) : String := m.name ++ ".gleam"
 
 def Tazuna.Ir.DslModule.doc : DslModule → String
-  | .tazuna => "The tazuna DSL: a spec's services, the externals they talk to, and their scenarios. The repository's docs/concepts.md explains the model a spec describes, such as steps, the cascade and clock lines; docs/guarantees.md says what a verdict claims; and `explain <kind>` says what one kind of output line means."
+  | .tazuna => "The tazuna DSL: a spec's services and the externals they talk to. The repository's docs/concepts.md explains the model a spec describes, such as steps, the cascade and clock lines; docs/guarantees.md says what a verdict claims; and `explain <kind>` says what one kind of output line means."
   | .bag => "Bags: multisets, whose items have no order."
   | .table => "Tables: finite maps from keys to values."
   | .date => "Dates: days numbered from 1970-01-01. `tazuna/calendar` reads them."

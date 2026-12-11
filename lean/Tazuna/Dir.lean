@@ -14,18 +14,17 @@ the same line:
   longer one before the file system sees it or a directory is created for it, as no other check does, and the
   launcher, which writes the IR below `build/tazuna`, applies the same limits and line from the constants gen-dsl
   writes from these. Below `build/tazuna` the names have fixed shapes (`BuildFile`), so its paths are at most
-  `buildLongest` characters below the root; below a test input directory or `snapshots` the spec names the files.
+  `buildLongest` characters below the root; below a test input directory the spec names the files.
 - No name is created twice, by this process or another: on Windows a deleted file keeps its name while any process
   still holds it open, as a virus scanner may a file just written, and creating a file of that name then fails as
   permission denied. Each file tazuna writes is first created under a fresh random name (`claim`). -/
 
 namespace Tazuna.Dir
 
-/-- A tree of files the spec names: the traces explore and search write, and the snapshots test keeps. -/
+/-- A tree of files the spec names: the traces explore and search write. -/
 inductive Tree where
   /-- The test input directory the command names. -/
   | testInputs (root : System.FilePath)
-  | snapshots
 
 /-- Where the engine may create, overwrite and delete files. The working directory is the Gleam project's. -/
 inductive Target where
@@ -35,7 +34,6 @@ inductive Target where
 
 def Target.root : Target → System.FilePath
   | .tree (.testInputs root) => root
-  | .tree .snapshots => "snapshots"
   | .build => "build/tazuna"
 
 /-- A file or directory under a write target: the target and the names from its root down. Made only here, so a place
@@ -129,8 +127,8 @@ def fileName? (n : String) : Bool :=
   !n.isEmpty && n != "." && n != ".." && !n.contains '/' && !n.contains '\\'
 
 #guard (BuildFile.answer (.of "") (.of "")).names.all fileName?
-#guard !(Tree.snapshots.at "a/../../x").names.all fileName?
-#guard !(Tree.snapshots.at "s//x.jsonl").names.all fileName?
+#guard !((Tree.testInputs "t").at "a/../../x").names.all fileName?
+#guard !((Tree.testInputs "t").at "s//x.jsonl").names.all fileName?
 
 /-- A path's length as the platform counts it: UTF-16 units on Windows, bytes elsewhere. -/
 def units (s : String) : Nat :=

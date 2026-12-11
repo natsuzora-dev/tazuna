@@ -79,7 +79,6 @@ fn counter() -> tazuna.Service(Records) {
     invariants: invariants(),
     deadlines: [],
     cascade: 3,
-    scenarios: [basic()],
   )
 }
 
@@ -242,42 +241,6 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
 
 fn invariants() -> List(tazuna.Rule(Records)) {
   [tazuna.rule("under 50", fn(records: Records) { records.total < 50 })]
-}
-
-fn basic() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(
-    name: "basic",
-    first: tazuna.step_command(command: add(), caller: User, input: 5),
-    others: [
-      tazuna.step_query(query: total(), caller: User, input: Nil),
-      tazuna.step_command(command: add(), caller: User, input: 0),
-      tazuna.step_command(command: add(), caller: User, input: 100),
-      tazuna.step_command(command: pair(), caller: User, input: Nil),
-      tazuna.step_command(
-        command: note(),
-        caller: User,
-        input: Note(
-          day: date.from_epoch_day(-1),
-          amounts: bag.from_list([2, 1, 2]),
-          names: table.from_list([#("b", True), #("a", False)]),
-          big: 123_456_789_012_345_678_901,
-          text: "für \"q\"",
-          maybe: Some(-3),
-          pair: #(7, "x"),
-          items: [3, 1],
-        ),
-      ),
-      tazuna.step_event(source: tick(), value: 42),
-      tazuna.step_command(command: add(), caller: User, input: 1),
-      tazuna.step_wait(for: duration.milliseconds(10)),
-      tazuna.step_timer(machine: watch(), key: 0),
-      tazuna.step_answer_command(
-        command: send(),
-        requester: tazuna.from_machine(machine: watch(), key: 0),
-        with: Ok(Nil),
-      ),
-    ],
-  )
 }
 
 fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {

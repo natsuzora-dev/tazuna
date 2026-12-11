@@ -81,7 +81,6 @@ fn service() -> tazuna.Service(Records) {
     invariants: invariants(),
     deadlines: [an_added_task_is_reminded_or_done_in_time()],
     cascade: 2,
-    scenarios: [remind_the_open_task()],
   )
 }
 
@@ -313,48 +312,6 @@ fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Deadline(
         _ -> None
       }
     },
-  )
-}
-
-/// An add with an empty title is Invalid on purpose, to show the rule's name
-/// in the answer.
-fn remind_the_open_task() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(
-    name: "remind the open task",
-    first: tazuna.step_command(command: add(), caller: User, input: ""),
-    others: [
-      {
-        use milk <- tazuna.step_command_then(
-          command: add(),
-          caller: User,
-          input: "Buy milk",
-        )
-        [
-          {
-            use bank <- tazuna.step_command_then(
-              command: add(),
-              caller: User,
-              input: "Call the bank",
-            )
-            [
-              tazuna.step_command(
-                command: complete(),
-                caller: User,
-                input: new_task(milk),
-              ),
-              tazuna.step_query(query: open_tasks(), caller: User, input: Nil),
-              tazuna.step_wait(for: time_to_remind()),
-              tazuna.step_timer(machine: reminder(), key: new_task(bank)),
-              tazuna.step_answer_command(
-                command: send(),
-                requester: tazuna.from_reaction(reaction: mail()),
-                with: Ok(Nil),
-              ),
-            ]
-          },
-        ]
-      },
-    ],
   )
 }
 

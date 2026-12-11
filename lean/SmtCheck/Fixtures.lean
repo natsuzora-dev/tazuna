@@ -82,7 +82,7 @@ def querySvc : ServiceV :=
   { name := "s", records := recordsT, event := .int, caller := .str, initial := Builtin.tableEmpty,
     apply := .closed (.lam (recsE (.var .here))), subscriptions := [], declarations := [.query getQ],
     machines := [], reactions := [], invariants := [], responses := [], cascade := 0,
-    scenarios := [], declared := [], place := default }
+    declared := [], place := default }
 
 def evT : Ty := .tuple [.int, .int]
 
@@ -104,7 +104,7 @@ def eventSvc : ServiceV :=
     subscriptions := [⟨⟨"set", evT, .closed wrapE, default⟩, some "x"⟩], declarations := [],
     machines := [], reactions := [],
     invariants := invariantsR, responses := [], cascade := 0,
-    scenarios := [], declared := [], place := default }
+    declared := [], place := default }
 
 def eventI : Fin eventSvc.subscriptions.length := ⟨0, by decide⟩
 

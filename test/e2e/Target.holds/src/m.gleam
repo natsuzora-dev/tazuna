@@ -142,7 +142,6 @@ fn counter() -> tazuna.Service(Records) {
       ),
     ],
     cascade: 1,
-    scenarios: [],
   )
 }
 
@@ -188,7 +187,6 @@ fn calendar_checks() -> tazuna.Service(Records) {
     invariants: [],
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 
@@ -286,7 +284,6 @@ fn jobs() -> tazuna.Service(JobRecords) {
     invariants: [],
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 

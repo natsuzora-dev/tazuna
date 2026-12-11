@@ -58,7 +58,7 @@ inductive Tazuna.Restricted : Type
   /-- A structure value (a `Spec`, `Service`, `Command`, `Effect`, ...) where a structure built-in needs data: in a type
   argument of the built-in, such as a command's input type, or in what a function the spec keeps takes or returns; or
   one a function the spec keeps computes, by calling a structure built-in such as `tazuna.bounds` or a function that
-  returns a model or a scenario. A structure value holds functions, so it has no constant. -/
+  returns a model. A structure value holds functions, so it has no constant. -/
   | structureValue
   /-- A function value that depends on the state or the input, where the solver needs a term: a function picked by a
   `case` or an `if`, or read out of a tuple, a record or a collection. tazuna encodes a function by unfolding its body

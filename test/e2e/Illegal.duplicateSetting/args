@@ -1,3 +1,2 @@
 check m
-test m
 prove m --model fine

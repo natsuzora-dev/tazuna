@@ -7,7 +7,7 @@
  
  pub type Records {
    Records(total: Int, last: Option(Int))
-@@ -142,11 +143,14 @@
+@@ -141,11 +142,14 @@
  }
  
  pub fn spec() -> tazuna.Spec {
@@ -27,7 +27,7 @@
  }
  
  pub fn model() -> tazuna.Model {
-@@ -160,6 +164,31 @@
+@@ -159,6 +163,31 @@
      ),
      scopes: [
        tazuna.scope(
@@ -59,7 +59,7 @@
          service: counter(),
          bounds: tazuna.bounds(at_most: 1, except: []),
          explore: tazuna.explore(
-@@ -175,6 +204,82 @@
+@@ -174,6 +203,81 @@
    )
  }
  
@@ -100,7 +100,6 @@
 +    ],
 +    deadlines: [],
 +    cascade: 2,
-+    scenarios: [],
 +  )
 +}
 +

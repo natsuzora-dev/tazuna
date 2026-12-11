@@ -477,26 +477,14 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     show EffectV.Rel R (.own (.query c.1.name _ _ _ _ _)) (.own (.query c'.1.name _ _ _ _ _))
     rw [hc]
     exact .own (.query _ _ _ _ (Ty.rel0_down _ hx) hf)
-  | fromMachine =>
-    rintro ⟨m, k, ⟨⟩⟩ ⟨m', k', ⟨⟩⟩ ⟨hm, hk, -⟩
-    have hm : m.1.name = m'.1.name := hm.1
-    show Requester.Rel R (.machine m.1.name _) (.machine m'.1.name _)
-    rw [hm]
-    exact .machine _ (.mk (Ty.rel0_down _ hk))
-  | fromReaction =>
-    rintro ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩ ⟨hx, -⟩
-    have hx : x.name = x'.name := hx.1
-    show Requester.Rel R (.reaction x.name) (.reaction x'.name)
-    rw [hx]
-    exact .reaction _
   | response =>
     rintro ⟨n, aft, thn, w, dl, ⟨⟩⟩ ⟨n', aft', thn', w', dl', ⟨⟩⟩ ⟨-, haft, hthn, -, hdl, -⟩ h
     simp only [Prim.den] at h
     obtain ⟨-, haft', hthn', -, hdl', -⟩ := ResponseV.mk.inj h
     cases haft'; cases hthn'; cases hdl'
     exact ⟨haft, hthn, hdl⟩
-  | lateByAtMost | noBound | external | scope | values | budgets | atMost | noLimit | bounds | bound | tableField | bagField | listField | machineInstances | scenario | stepCommand | stepQuery | stepWait | stepTimer
-  | stepAnswerCommand | stepAnswerQuery | stepEvent | stepCommandThen => intro _ _ _; trivial
+  | lateByAtMost | noBound | external | scope | values | budgets | atMost | noLimit | bounds | bound | tableField | bagField | listField | machineInstances
+    => intro _ _ _; trivial
 
 abbrev Ty.relsV (R : ValRen) (ts : List Ty) : Ty.dens ts → Ty.dens ts → Prop := Ty.relsWith Dsl.val (Dsl.relV R) R ts
 

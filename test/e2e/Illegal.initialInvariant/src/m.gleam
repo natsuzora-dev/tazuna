@@ -56,7 +56,6 @@ fn counter() -> tazuna.Service(Records) {
     invariants: invariants(),
     deadlines: [a_big_add_is_followed_by_a_one()],
     cascade: 1,
-    scenarios: [],
   )
 }
 

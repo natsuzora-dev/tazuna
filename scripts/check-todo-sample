@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the todo sample's README as a user does and fails when its spec, its inputs/ or a line its docs quote has fallen
-# behind: check, test and search (scripts/check-sample), the replay and verify, and the README's break, which verify
+# behind: check and search (scripts/check-sample), the replay and verify, and the README's break, which verify
 # must fail as the README says. Each command it runs is a line of the README's sh blocks. Each command's lines are kept
 # in <out directory>.
 # Usage: scripts/check-todo-sample <out directory>
@@ -20,4 +20,4 @@ steps=$(printf '%s\n' "$commands" | grep -e '^node ../web/replay.mjs ' -e '^glea
 sh -ec "$steps" >"$out/verify.jsonl" || { cat "$out/verify.jsonl"; exit 1; }
 "$root/scripts/check-breaks" ../README.md "$out" sh -ec "$steps"
 "$root/scripts/check-quotes" ../README.md "$out"/*.jsonl
-"$root/scripts/check-quotes" "$root/docs/traces.md" "snapshots/todo/remind the open task.jsonl"
+"$root/scripts/check-quotes" "$root/docs/traces.md" "inputs/todo/pairs/command complete then answer mailer.send Ok.jsonl"

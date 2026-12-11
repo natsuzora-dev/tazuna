@@ -69,7 +69,6 @@ fn counter() -> tazuna.Service(Records) {
     ],
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 

@@ -513,18 +513,18 @@ def scratchCheck : IO Bool := inTempDir fun _ => do
 name, and one whose name or path fits none is refused as too long on every platform, naming the file, before the file
 system sees it or a directory is created for it. -/
 def writeCheck : IO Bool := inTempDir fun _ => do
-  let fits := Dir.Tree.snapshots.file [String.ofList (List.replicate 250 'a')]
+  let fits := (Dir.Tree.testInputs "inputs").file [String.ofList (List.replicate 250 'a')]
   try fits.write "x"; unless (← IO.FS.readFile fits.path) == "x" do return false
   catch e => IO.println s!"smt-check: writing a file named by 250 characters failed: {e}"; return false
   let d := String.ofList (List.replicate 250 'd')
   let deep := List.replicate 17 d ++ ["x.jsonl"]
   for (what, names) in [("256 characters", [String.ofList (List.replicate 256 'a')]),
       ("100 あ, 300 bytes", [String.ofList (List.replicate 100 'あ')]), ("a path past every platform's limit", deep)] do
-    try (Dir.Tree.snapshots.file names).write "x"; IO.println s!"smt-check: a file named by {what} was written"; return false
+    try ((Dir.Tree.testInputs "inputs").file names).write "x"; IO.println s!"smt-check: a file named by {what} was written"; return false
     catch e =>
-      unless toString e == Dir.pathTooLong ("/".intercalate ("snapshots" :: names)) do
+      unless toString e == Dir.pathTooLong ("/".intercalate ("inputs" :: names)) do
         IO.println s!"smt-check: a file named by {what} failed otherwise than as too long, naming it: {e}"; return false
-  if ← ("snapshots" / d : System.FilePath).pathExists then
+  if ← ("inputs" / d : System.FilePath).pathExists then
     IO.println "smt-check: a path too long to write had its directories created"; return false
   return true
 

@@ -72,7 +72,6 @@ fn tasks() -> tazuna.Service(Records) {
     invariants: invariants(),
     deadlines: [every_task_is_titled()],
     cascade: 1,
-    scenarios: [],
   )
 }
 

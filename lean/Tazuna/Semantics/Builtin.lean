@@ -199,7 +199,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     ⟨services.map (·.resolve declared (sourceOwner sources)), externals, resolve_sourced services externals declared,
       by simp [ServiceDecl.resolve, declared]⟩
   | .service, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
-    fun (name, initial, apply, declarations, subscriptions, machines, reactions, invariants, responses, cascade, scenarios, ()) =>
+    fun (name, initial, apply, declarations, subscriptions, machines, reactions, invariants, responses, cascade, ()) =>
     let R := (Ty.param 0).inst args
     let E := (Ty.param 1).inst args
     let C := (Ty.param 2).inst args
@@ -208,7 +208,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
       { name := name.1, records := R, event := E, caller := C,
         initial := Prim.dn d (.param 0) rfl initial, apply,
         declarations, subscriptions, machines, reactions,
-        invariants, responses, cascade, scenarios, place := pl }
+        invariants, responses, cascade, place := pl }
     Subtype.mk (p := fun (v : ServiceDecl) => v.records = R) v rfl
   | .anyService, _, _, _ => fun (v, ()) => v.1
   | .command, ⟨pl, name⟩, args, _ =>
@@ -306,47 +306,6 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .listField, _, args, _ => fun (field, ()) => .list ((Ty.param 1).inst args) field
   | .machineInstances, _, args, _ => fun (m, ()) => .instances m.1.name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
   | .response, ⟨pl, _⟩, _, _ => fun (name, after, then_, within, deadline, ()) => { name := name.1, after, then_, within, deadline, place := pl }
-  | .scenario, ⟨pl, _⟩, _, _ => fun (name, first, others, ()) => { name := name.1, steps := first :: others, place := pl }
-  | .stepCommand, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
-    fun (c, caller, input, ()) =>
-    let c : CommandOf ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
-      ((Ty.param 3).inst args) ((Ty.param 4).inst args) := c
-    .command c.1 (Prim.dn d (.param 2) rfl caller) (cast (congrArg Ty.den0 c.2.1.symm) (Prim.dn d (.param 3) rfl input))
-      (fun _ => []) pl
-  | .stepCommandThen, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
-    fun (c, caller, input, next, ()) =>
-    let c : CommandOf ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
-      ((Ty.param 3).inst args) ((Ty.param 4).inst args) := c
-    .command c.1 (Prim.dn d (.param 2) rfl caller) (cast (congrArg Ty.den0 c.2.1.symm) (Prim.dn d (.param 3) rfl input))
-      (fun n => next (n, ())) pl
-  | .stepQuery, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
-    fun (q, caller, input, ()) =>
-    let q : QueryOf ((Ty.param 0).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args)
-      ((Ty.param 4).inst args) := q
-    .query q.1 (Prim.dn d (.param 2) rfl caller) (cast (congrArg Ty.den0 q.2.1.symm) (Prim.dn d (.param 3) rfl input)) pl
-  | .stepWait, ⟨pl, _⟩, _, _ => fun (ms, ()) => .wait ms pl
-  | .stepTimer, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
-    fun (m, key, ()) =>
-    let m : { m : MachineV ((Ty.param 0).inst args) ((Ty.param 1).inst args) //
-      m.key = (Ty.param 3).inst args ∧ m.state = (Ty.param 4).inst args } := m
-    .timer m.1 (cast (congrArg Ty.den0 m.2.1.symm) (Prim.dn d (.param 3) rfl key)) pl
-  | .stepAnswerCommand, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
-    fun (name, requester, value, ()) =>
-    .answer name ((Ty.param 3).inst args) ((Ty.param 4).inst args) (some ((Ty.param 5).inst args)) requester
-      ⟨_, Prim.dn d (.result (.param 4) (.param 5)) rfl value⟩ pl
-  | .stepAnswerQuery, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
-    fun ((name, _), requester, value, ()) =>
-    .answer name ((Ty.param 3).inst args) ((Ty.param 4).inst args) none requester ⟨_, Prim.dn d (.param 4) rfl value⟩ pl
-  | .stepEvent, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
-    fun (name, value, ()) => .event name ⟨(Ty.param 3).inst args, Prim.dn d (.param 3) rfl value⟩ pl
-  | .fromMachine, _, args, h => let d := Prim.dataOf h rfl
-    fun (m, key, ()) =>
-    let m : { m : MachineV ((Ty.param 0).inst args) ((Ty.param 1).inst args) //
-      m.key = (Ty.param 2).inst args ∧ m.state = (Ty.param 3).inst args } := m
-    .machine m.1.name ⟨(Ty.param 2).inst args, Prim.dn d (.param 2) rfl key⟩
-  | .fromReaction, _, args, _ => fun (x, ()) =>
-    let x : ReactionV ((Ty.param 0).inst args) ((Ty.param 1).inst args) := x
-    .reaction x.name
   | .fresh, _, _, _ => fun (step, label, ()) => IdV.fresh step label
   | .outsideId, _, _, _ => fun (name, ()) => IdV.named name
   | .tableLookup, _, args, _ => fun (t, k, rejection, next, ()) => match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with

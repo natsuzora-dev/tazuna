@@ -28,7 +28,7 @@ def listBeq {α : Type} (f : α → α → Bool) : List α → List α → Bool
   | _, _ => false
 
 /-- An id: one a step made fresh, by the step's counter and the label the spec gave, or one from outside the service,
-which a trace and a scenario know by its name. The two never meet, so no fresh id equals an outside one. -/
+which a trace knows by its name. The two never meet, so no fresh id equals an outside one. -/
 inductive IdV where
   | fresh (step : Nat) (label : Str)
   | named (name : Str)

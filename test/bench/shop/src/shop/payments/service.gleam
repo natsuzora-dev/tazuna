@@ -74,7 +74,6 @@ pub fn service() -> tazuna.Service(Records) {
     invariants: invariants(),
     deadlines: [screening_ends_within_5_minutes()],
     cascade: 2,
-    scenarios: [],
   )
 }
 

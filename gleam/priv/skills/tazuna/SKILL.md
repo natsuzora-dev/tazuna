@@ -18,8 +18,8 @@ What a construct or a line means is in the docs and in `explain`, so read those 
 
 1. The types: the records the service keeps, its events, its callers, and each command's input and rejection.
 2. The commands and queries, each with `accepts`, `decide` and `ensures`, then `apply` and the invariants.
-3. The scenarios that show what the service does, one behavior each.
-4. The machines, reactions and deadlines that the scenarios need.
+3. Example traces that show what the service does, one behavior each: the in lines and the out lines the spec must give, written as [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/traces.md) says, in a directory such as `examples/`.
+4. The machines, reactions and deadlines that the examples need.
 5. The model: a scope per service with its bounds, `explore` with its `values`, and `search`.
 
 Run `check` after every edit, and finish each step before you start the next.
@@ -36,9 +36,9 @@ Every command prints JSON lines and exits with the code of its worst line.
 Run the next command only when the one before it exits 0 or 2.
 
 1. `gleam run -m tazuna -- check <root>` after every edit.
-2. `gleam run -m tazuna -- test <root>` after a scenario or a step it runs changes.
-   A new scenario has no snapshot, so it prints `Test.changed`.
-3. `gleam run -m tazuna -- prove <root>` once `test` passes.
+2. `gleam run -m tazuna -- verify <root> examples` after an example or the spec changes.
+   `Verify.differs` shows the lines the spec gives beside the example's.
+3. `gleam run -m tazuna -- prove <root>` once the examples pass.
 4. `gleam run -m tazuna -- explore <root> <traces-dir>` when `prove` leaves a target open, and to write test inputs for an implementation.
 5. `gleam run -m tazuna -- search <root> <traces-dir>` when `explore` leaves a target open.
 6. `gleam run -m tazuna -- verify <root> <traces-dir>` once an implementation has replayed the inputs and written its own traces.
@@ -90,15 +90,12 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.caseName` | `specPlace` | Rename one of `name` and `other` so they differ by more than case. |
 | `Illegal.reservedName` | `specPlace` | Write the name in lower case, or rename it. |
 | `Illegal.tagLabel` | `specPlace` | Rename the field labelled `tag`. |
-| `Illegal.scenarioName` | `specPlace` | Rename the scenario. |
 | `Illegal.nameNotLiteral` | `specPlace` | Write the name as a string literal at the call. |
 | `Illegal.ownerType` | `specPlace` | Give the handle the owner type of `declaredBy`, or take it from the module that declares it. |
 | `Illegal.ownerDistinct` | `specPlace` | Give the external a custom type of its own, such as `pub type Gateway { Gateway }`. |
 | `Illegal.duplicateDeclaration` | `specPlace` | Rename one of the two handles. |
 | `Illegal.unknownSource` | `specPlace` | Fix the source's name or event type, or list the source where its events come from. |
 | `Illegal.unknownHandle` | `specPlace` | Declare an external request on an external; declare a request the service sends itself in its declares with own() or outside_and_own(). |
-| `Illegal.unlistedInput` | `specPlace` | Name one the service's spec has, or add it to the spec. |
-| `Illegal.inputType` | `specPlace` | Give the step a value of the type the spec gives it. |
 | `Illegal.notData` | `specPlace` | Keep only data in the type, such as an id. |
 | `Illegal.tableKey` | `specPlace` | Key the table by plain values, such as an id or a tuple of them. |
 | `Illegal.machineKey` | `specPlace` | Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of these. |
@@ -112,19 +109,14 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.duplicateSetting` | `specPlace` | Merge the two settings into one. |
 | `Illegal.boundField` | `specPlace` | Write the function as `fn(r) { r.field }` for a table, bag or list field of the records. |
 | `Illegal.valuesMissing` | `specPlace` | List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field. |
-| `Check.passed` | `service` | Run `test` once the spec has scenarios. |
-| `Test.passed` | `scenario` | Nothing. |
-| `Test.changed` | `scenario` | Compare `expected` with `actual`. Run `test --update` only when every change is intended; else fix the spec. |
-| `Test.written` | `scenario` | Read the snapshot, and keep it only if it shows what you meant. |
-| `Test.badStep` | `scenario` | Fix step `scenarioStep` of the scenario as `cause` says. |
-| `Test.fault` | `scenario` | Decide whether the step's behavior or the property `fault` names is wrong, and fix that one. Never weaken the property only to silence the line. |
+| `Check.passed` | `service` | Run `prove` on the spec. |
 | `Verify.passed` | `traceFile` | Nothing. |
 | `Verify.differs` | `traceFile` | Decide whether the implementation or the spec is wrong, and fix that one. |
 | `Verify.fault` | `traceFile` | Decide whether the implementation, the step's behavior in the spec or the property `fault` names is wrong, and fix that one. |
 | `Verify.invalid` | `traceFile` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
 | `Verify.undecided` | `traceFile` | Raise the model's `tries`, or record a shorter trace. |
 | `Target.holds` | `target` | Nothing, if `assumes` lists what you expect; for `stepsWithinBounds`, raise the bounds in `scope` if they are too small. |
-| `Target.violated` | `target` | Add the run in `trace` as a scenario, then decide whether the behavior or the target is wrong and fix that one. |
+| `Target.violated` | `target` | Read the run in `trace`, then decide whether the behavior or the property is wrong and fix that one. |
 | `Target.undecided` | `target` | For each entry of `open`: look for a run, state an invariant, or shrink the bounds or raise `resource_limit`. |
 | `Target.unreachable` | `target` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
 | `Target.reached` | `target` | Nothing; `trace` is a test input for an implementation. |
@@ -148,7 +140,6 @@ Each entry has a `tag` and a `checkedBy`:
 
 ## Never do these
 
-- Never weaken an invariant, an `ensures` rule, a deadline or a scenario's expected output to silence a line. If the rule is wrong, say why before you change it.
-- Never delete a scenario or a target to silence a line.
-- Never add an invariant that no run keeps. `test` and `verify` report a broken invariant as a fault, so such an invariant fails there instead.
-- Never run `test --update` before you read every `Test.changed` line.
+- Never weaken an invariant, an `ensures` rule, a deadline or an example's out lines to silence a line. If the rule is wrong, say why before you change it.
+- Never delete an example or a target to silence a line.
+- Never add an invariant that no run keeps. `verify` reports a broken invariant as a fault, so such an invariant fails there instead.

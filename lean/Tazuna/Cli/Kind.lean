@@ -3,15 +3,6 @@ import Tazuna.Enum
 import Tazuna.Ir.Restricted
 import Tazuna.Cli.LineField
 
-inductive Tazuna.TestKind : Type
-  | passed
-  | changed
-  | written
-  | badStep
-  /-- A step of the scenario faulted. -/
-  | fault
-deriving DecidableEq
-
 inductive Tazuna.VerifyKind : Type
   | passed
   | differs
@@ -51,7 +42,6 @@ inductive Tazuna.Kind : Type
   /-- The spec's structure breaks a rule. -/
   | illegal (k : Tazuna.Ir.Illegal)
   | checkPassed
-  | test (k : Tazuna.TestKind)
   | verify (k : Tazuna.VerifyKind)
   /-- A target's one line. -/
   | target (k : Tazuna.TargetKind)
@@ -65,7 +55,7 @@ namespace Tazuna
 
 /-- What a line is about, the first part of its kind's name. -/
 inductive Prefix : Type
-  | build | restricted | illegal | check | explore | test | verify | target | budget | usage | internal | explain
+  | build | restricted | illegal | check | explore | verify | target | budget | usage | internal | explain
 deriving DecidableEq
 
 def Prefix.name : Prefix → String
@@ -74,7 +64,6 @@ def Prefix.name : Prefix → String
   | .illegal => "Illegal"
   | .check => "Check"
   | .explore => "Explore"
-  | .test => "Test"
   | .verify => "Verify"
   | .target => "Target"
   | .budget => "Budget"
@@ -116,8 +105,6 @@ ctor_tags Ir.Halt
 
 ctor_tags Ir.Outcome
 
-enum_table TestKind
-
 enum_table VerifyKind
 
 enum_table TargetKind
@@ -132,7 +119,6 @@ def «prefix» : Kind → Prefix
   | restricted _ => .restricted
   | illegal _ => .illegal
   | checkPassed => .check
-  | test _ => .test
   | verify _ => .verify
   | target _ => .target
   | exploreCoverage => .explore
@@ -147,7 +133,6 @@ def suffix : Kind → String
   | restricted k => k.name
   | illegal k => k.name
   | checkPassed => "passed"
-  | test k => k.name
   | verify k => k.name
   | target k => k.name
   | exploreCoverage => "coverage"
@@ -158,7 +143,7 @@ def suffix : Kind → String
 def name (k : Kind) : String := k.prefix.name ++ "." ++ k.suffix
 
 def all : List Kind :=
-  [internalError] ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ TestKind.all.map test ++
+  [internalError] ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++
     VerifyKind.all.map verify ++ TargetKind.all.map target ++
     [exploreCoverage, explainKind, budgetWithin, budgetOver]
 
@@ -167,7 +152,6 @@ theorem mem_all (k : Kind) : k ∈ all := by
   | usage k => simp [all, UsageKind.mem_all]
   | restricted k => simp [all, Restricted.mem_all]
   | illegal k => simp [all, Ir.Illegal.mem_all]
-  | test k => simp [all, TestKind.mem_all]
   | verify k => simp [all, VerifyKind.mem_all]
   | target k => simp [all, TargetKind.mem_all]
   | _ => simp [all]

@@ -79,7 +79,6 @@ pub fn service() -> tazuna.Service(Records) {
     invariants: invariants(),
     deadlines: [a_booked_parcel_arrives_returns_or_is_late_within_5_days()],
     cascade: 2,
-    scenarios: [],
   )
 }
 

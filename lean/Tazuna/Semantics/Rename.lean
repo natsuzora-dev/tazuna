@@ -613,7 +613,6 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .effect, [_], x, y => EffectV.Rel R x y
   | .closure, [_], f, g => Fun.Rel R f g
   | .effectClosure, [.fn _ _], f, g => f = g → Ty.rel0 R (.tuple f.Γ) f.env f.env
-  | .requester, _, x, y => Requester.Rel R x y
   | .subscription, [_], x, y => x = y → Fun.Rel R x.wrap x.wrap
   | .spec, _, s, s' => s = s' → ∀ v ∈ (s : SpecV).services, v.Self R
   | .service, [_], v, w => v = w → v.1.Self R

@@ -6,7 +6,7 @@ namespace Tazuna.Ir
 inductive Dsl where
   | spec | service | command | query | callers | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
-  | model | scope | values | limit | budgets | bounds | bound | collection | response | scenario | step | requester | fresh | closure | effectClosure
+  | model | scope | values | limit | budgets | bounds | bound | collection | response | fresh | closure | effectClosure
   | anyService | anyMachine | timers | inputKind | explore | search | rule
 deriving Repr, DecidableEq, Inhabited
 
@@ -17,7 +17,7 @@ namespace Dsl
 def decl : Dsl → String × List String × String
   | .spec => ("Spec", [], "The services a spec defines and the externals they talk to.")
   | .service => ("Service", ["records"],
-      "A service: its records, the events that write them, what it reacts to, and its scenarios.")
+      "A service: its records, the events that write them, and what it reacts to.")
   | .command => ("Command", ["records", "event", "caller", "input", "rejection", "reach"],
       "A request that may write records through events. `reach` is `Sendable` when the service may send it itself, else `OutsideOnly`.")
   | .query => ("Query", ["records", "caller", "input", "output", "reach"],
@@ -51,10 +51,6 @@ def decl : Dsl → String × List String × String
   | .bound => ("Bound", ["records"], "At most how many items one collection of a service's state holds at any time.")
   | .collection => ("Collection", ["records"], "A collection of a service's state that a bound names: a table, bag or list field of the records, or a machine's table of instances.")
   | .response => ("Deadline", ["records", "event"], "After one event, another within a time, by a deadline the records keep.")
-  | .scenario => ("Scenario", ["records", "event", "caller"],
-      "Steps a service takes from its initial records, compared with a snapshot.")
-  | .step => ("Step", ["records", "event", "caller"], "One step of a scenario.")
-  | .requester => ("Requester", [], "What sent a request to an external: a machine instance or a reaction.")
   | .fresh => ("Fresh", [], "Where a command's new ids come from.")
   | .closure => ("Closure", ["function"],
       "A function a structure value keeps: Gleam writes it as the function type; Lean keeps its source.")
@@ -397,13 +393,6 @@ def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel
   | .dsl k _ => k == .model || k == .scope || k == .values || k == .limit || k == .budgets
   | _ => false
-
-def Ty.ofScenario : Ty → Bool
-  | .fn _ r | .list r => r.ofScenario
-  | .dsl k _ => k == .scenario || k == .step || k == .requester
-  | _ => false
-
-def Ty.outsideSteps (t : Ty) : Bool := t.ofModel || t.ofScenario
 
 mutual
 def Ty.isData : Ty → Bool

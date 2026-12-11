@@ -1,32 +1,24 @@
 # Traces
 
 A trace is a log of one run of one service, as JSON lines.
-`test` writes a scenario's trace as its snapshot, `explore` and `search` write traces as test inputs, and `verify` reads an implementation's traces.
+`explore` and `search` write traces as test inputs, `verify` reads an implementation's traces, and a trace you write by hand is an example of what the service must do, which `verify` checks against the spec.
 This page is the format an implementation's recorder writes and the way `verify` compares it with the spec.
 
 ## A trace is a header, then in and out lines
 
-This is the snapshot of the todo sample's scenario, `samples/todo/spec/snapshots/todo/remind the open task.jsonl`:
+This is a test input of the todo sample, `samples/todo/spec/inputs/todo/pairs/command complete then answer mailer.send Ok.jsonl`:
 
 ```json
 {"service":"todo","trace":1}
-{"caller":{"tag":"User"},"id":"1","in":"request","input":"","name":"add","time":0}
-{"cause":"rules","out":"answer","outcome":"invalid","rules":["title is not empty"],"time":0,"to":"1"}
-{"caller":{"tag":"User"},"id":"2","in":"request","input":"Buy milk","name":"add","time":0}
-{"out":"answer","outcome":"accepted","time":0,"to":"2"}
+{"caller":{"tag":"User"},"id":"1","in":"request","input":"Buy milk","name":"add","time":0}
+{"out":"answer","outcome":"accepted","time":0,"to":"1"}
 {"out":"event","time":0,"value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
-{"caller":{"tag":"User"},"id":"3","in":"request","input":"Call the bank","name":"add","time":0}
-{"out":"answer","outcome":"accepted","time":0,"to":"3"}
-{"out":"event","time":0,"value":{"tag":"Added","task":{"fresh":"id2"},"title":"Call the bank"}}
-{"caller":{"tag":"User"},"id":"4","in":"request","input":{"fresh":"id1"},"name":"complete","time":0}
-{"out":"answer","outcome":"accepted","time":0,"to":"4"}
-{"out":"event","time":0,"value":{"tag":"Completed","task":{"fresh":"id1"}}}
-{"caller":{"tag":"User"},"id":"5","in":"request","input":null,"name":"open tasks","time":0}
-{"out":"answer","outcome":"answered","output":1,"time":0,"to":"5"}
-{"in":"clock","time":3600000}
-{"in":"clock","key":{"fresh":"id2"},"machine":"reminder","time":3600000}
-{"out":"event","time":3600000,"value":{"tag":"Reminded","task":{"fresh":"id2"},"title":"Call the bank"}}
-{"external":"mailer","id":"r1","input":{"subject":"Call the bank","tag":"Mail"},"name":"send","out":"request","time":3600000}
+{"in":"clock","key":{"fresh":"id1"},"machine":"reminder","time":3600000}
+{"out":"event","time":3600000,"value":{"tag":"Reminded","task":{"fresh":"id1"},"title":"Buy milk"}}
+{"external":"mailer","id":"r1","input":{"subject":"Buy milk","tag":"Mail"},"name":"send","out":"request","time":3600000}
+{"caller":{"tag":"User"},"id":"2","in":"request","input":{"fresh":"id1"},"name":"complete","time":3600000}
+{"out":"answer","outcome":"accepted","time":3600000,"to":"2"}
+{"out":"event","time":3600000,"value":{"tag":"Completed","task":{"fresh":"id1"}}}
 {"in":"answer","ok":null,"time":3600000,"to":"r1"}
 ```
 

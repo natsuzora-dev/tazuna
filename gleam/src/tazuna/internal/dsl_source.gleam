@@ -6,7 +6,7 @@ pub const modules = [
   #(
     "tazuna",
     "tazuna.gleam",
-    "//// The tazuna DSL: a spec's services, the externals they talk to, and their scenarios. The repository's docs/concepts.md explains the model a spec describes, such as steps, the cascade and clock lines; docs/guarantees.md says what a verdict claims; and `explain <kind>` says what one kind of output line means.
+    "//// The tazuna DSL: a spec's services and the externals they talk to. The repository's docs/concepts.md explains the model a spec describes, such as steps, the cascade and clock lines; docs/guarantees.md says what a verdict claims; and `explain <kind>` says what one kind of output line means.
 ////
 //// Lean gives a spec its meaning, so the bodies here only let a spec
 //// compile; Gleam never runs them.
@@ -34,7 +34,7 @@ pub type Id
 /// The services a spec defines and the externals they talk to.
 pub type Spec
 
-/// A service: its records, the events that write them, what it reacts to, and its scenarios.
+/// A service: its records, the events that write them, and what it reacts to.
 pub type Service(records)
 
 /// A request that may write records through events. `reach` is `Sendable` when the service may send it itself, else `OutsideOnly`.
@@ -102,15 +102,6 @@ pub type Collection(records)
 
 /// After one event, another within a time, by a deadline the records keep.
 pub type Deadline(records, event)
-
-/// Steps a service takes from its initial records, compared with a snapshot.
-pub type Scenario(records, event, caller)
-
-/// One step of a scenario.
-pub type Step(records, event, caller)
-
-/// What sent a request to an external: a machine instance or a reaction.
-pub type Requester
 
 /// Where a command's new ids come from.
 pub type Fresh
@@ -229,7 +220,7 @@ pub fn spec(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and its scenarios run from `initial` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with the fault `cascadeLimit`. Own commands and queries run first in, first out: one that an event starts waits behind every one already started. The effects of one event start in the order `machines` lists the machines, each machine's instances in the order of their keys, and then in the order `reactions` lists the reactions, so reordering either list can change an outcome. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with the fault `invariant`. A step that faults leaves the state as it was.
+/// A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and every run starts from `initial` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with the fault `cascadeLimit`. Own commands and queries run first in, first out: one that an event starts waits behind every one already started. The effects of one event start in the order `machines` lists the machines, each machine's instances in the order of their keys, and then in the order `reactions` lists the reactions, so reordering either list can change an outcome. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with the fault `invariant`. A step that faults leaves the state as it was.
 pub fn service(
   name _name: String,
   initial _initial: records,
@@ -241,7 +232,6 @@ pub fn service(
   invariants _invariants: List(Rule(records)),
   deadlines _deadlines: List(Deadline(records, event)),
   cascade _cascade: Int,
-  scenarios _scenarios: List(Scenario(records, event, caller)),
 ) -> Service(records) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
@@ -601,103 +591,12 @@ pub fn deadline(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A scenario of the service that lists it: its steps, `first` and then each of `others`, run from the initial records at time 0, and `test` compares the trace, each step's in line and then its out lines (its answer, the events it applied and the requests it sent), with snapshots/<service>/<name>.jsonl. A step that faults ends the scenario, and `test` prints the fault.
-pub fn scenario(
-  name _name: String,
-  first _first: Step(records, event, caller),
-  others _others: List(Step(records, event, caller)),
-) -> Scenario(records, event, caller) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// A step: the caller sends the command.
-pub fn step_command(
-  command _command: Command(records, event, caller, input, rejection, reach),
-  caller _caller: caller,
-  input _input: input,
-) -> Step(records, event, caller) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, label)` is the id the command made with `fresh(ctx.fresh, label)`; written with `use`, the source is a variable gleam checks.
-pub fn step_command_then(
-  command _command: Command(records, event, caller, input, rejection, reach),
-  caller _caller: caller,
-  input _input: input,
-  then _then: fn(Fresh) -> List(Step(records, event, caller)),
-) -> Step(records, event, caller) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// A step: the caller sends the query. The scenario states no expected answer: `test` checks the answer as a line of the trace it compares with the snapshot.
-pub fn step_query(
-  query _query: Query(records, caller, input, output, reach),
-  caller _caller: caller,
-  input _input: input,
-) -> Step(records, event, caller) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// A step: time moves on by the duration. No timer fires: `step_timer` fires one. A wait past a waiting timer's deadline plus its machine's `late_by_at_most` bound: `test` reports the step as `Test.badStep`.
-pub fn step_wait(for _duration: Duration) -> Step(records, event, caller) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// A step: a clock line at the scenario's time fires the timer of the machine's instance whose key is `key`. A timer not due then: `test` reports the step as `Test.badStep`.
-pub fn step_timer(
-  machine _machine: Machine(records, event, key, state),
-  key _key: key,
-) -> Step(records, event, caller) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// A step: the external answers the one pending request to `command` that `requester` sent. Where no pending request or more than one matches, `test` reports the step as `Test.badStep`.
-pub fn step_answer_command(
-  command _command: ExternalCommand(owner, input, output, rejection),
-  requester _requester: Requester,
-  with _with: Result(output, rejection),
-) -> Step(records, event, caller) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// A step: the external answers the one pending request to `query` that `requester` sent, matched as `step_answer_command` matches.
-pub fn step_answer_query(
-  query _query: ExternalQuery(owner, input, output),
-  requester _requester: Requester,
-  with _with: output,
-) -> Step(records, event, caller) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// A step: the service receives an event of a source it subscribes to.
-pub fn step_event(
-  source _source: Source(owner, source),
-  value _value: source,
-) -> Step(records, event, caller) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// The instance of the machine whose key is `key`, as the requester of a request its `effect` sent to an external.
-pub fn from_machine(
-  machine _machine: Machine(records, event, key, state),
-  key _key: key,
-) -> Requester {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// The reaction, as the requester of a request its `react` sent to an external.
-pub fn from_reaction(
-  reaction _reaction: Reaction(records, event),
-) -> Requester {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// The new id that `label` names in this run of the command, such as `fresh(ctx.fresh, \"order\")`: ids from different runs of commands, own ones included, or from different labels differ, and one label is one id however often the run writes it. check requires each label to be a string literal written in one `fresh` call: a spec that needs the id in several places, such as `decide`, `ensures` and a scenario, calls one function that holds that call.
+/// The new id that `label` names in this run of the command, such as `fresh(ctx.fresh, \"order\")`: ids from different runs of commands, own ones included, or from different labels differ, and one label is one id however often the run writes it. check requires each label to be a string literal written in one `fresh` call: a spec that needs the id in several places, such as `decide` and `ensures`, calls one function that holds that call.
 pub fn fresh(_source: Fresh, _label: String) -> Id {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The id from outside the service named `name`, as a trace writes it: one name is one id, and no id a step makes fresh is one. A scenario step names with it an id a caller or another service brings.
+/// The id from outside the service named `name`, as a trace writes it: one name is one id, and no id a step makes fresh is one.
 pub fn outside_id(_name: String) -> Id {
   panic as \"tazuna's built-ins run only in the engine\"
 }
@@ -1300,17 +1199,6 @@ pub const builtins = [
   "tazuna.list_field",
   "tazuna.machine_instances",
   "tazuna.deadline",
-  "tazuna.scenario",
-  "tazuna.step_command",
-  "tazuna.step_command_then",
-  "tazuna.step_query",
-  "tazuna.step_wait",
-  "tazuna.step_timer",
-  "tazuna.step_answer_command",
-  "tazuna.step_answer_query",
-  "tazuna.step_event",
-  "tazuna.from_machine",
-  "tazuna.from_reaction",
   "tazuna.fresh",
   "tazuna.outside_id",
 ]

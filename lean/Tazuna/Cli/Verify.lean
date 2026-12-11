@@ -1,4 +1,4 @@
-import Tazuna.Cli.Test
+import Tazuna.Cli.Check
 
 namespace Tazuna.Cli
 

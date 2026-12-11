@@ -66,7 +66,6 @@ fn tasks(name: String) -> tazuna.Service(Records) {
       ),
     ],
     cascade: 3,
-    scenarios: [],
   )
 }
 

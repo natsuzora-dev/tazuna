@@ -214,7 +214,6 @@ fn counter() -> tazuna.Service(Records) {
       ),
     ],
     cascade: 1,
-    scenarios: [],
   )
 }
 
@@ -275,7 +274,6 @@ fn alarms() -> tazuna.Service(AlarmRecords) {
       ),
     ],
     cascade: 1,
-    scenarios: [],
   )
 }
 
@@ -410,7 +408,6 @@ fn ledger() -> tazuna.Service(LedgerRecords) {
     invariants: [],
     deadlines: [],
     cascade: 2,
-    scenarios: [],
   )
 }
 
@@ -527,7 +524,6 @@ fn replies() -> tazuna.Service(ReplyRecords) {
       ),
     ],
     cascade: 1,
-    scenarios: [],
   )
 }
 

@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,36 +1,137 @@
+@@ -1,36 +1,136 @@
  import gleam/option.{type Option, None, Some}
  import tazuna.{type CommandContext}
  
@@ -68,7 +68,6 @@
 +    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
 +    deadlines: [],
 +    cascade: 8,
-+    scenarios: [],
 +  )
  }
  
@@ -156,7 +155,7 @@
  fn add() -> tazuna.Command(
    Records,
    Event,
-@@ -52,137 +153,36 @@
+@@ -52,136 +152,36 @@
    )
  }
  
@@ -258,7 +257,6 @@
 -    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
 -    deadlines: [],
 -    cascade: 8,
--    scenarios: [],
 -  )
 +pub type Event {
 +  Added(amount: Int)

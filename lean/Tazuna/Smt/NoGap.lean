@@ -1099,10 +1099,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
   | .noBound, _, _, hw | .reaction, _, _, hw
   | .external, _, _, hw | .source, _, _, hw | .declareCommand, _, _, hw | .declareQuery, _, _, hw | .declareSource, _, _, hw | .declareExternalCommand, _, _, hw
   | .declareExternalQuery, _, _, hw | .subscribe, _, _, hw | .model, _, _, hw | .scope, _, _, hw | .bounds, _, _, hw | .values, _, _, hw | .explore, _, _, hw | .search, _, _, hw
-  | .commandInput, _, _, hw | .queryInput, _, _, hw | .sourceInput, _, _, hw | .externalCommandInput, _, _, hw | .externalQueryInput, _, _, hw | .budgets, _, _, hw | .atMost, _, _, hw | .noLimit, _, _, hw | .bound, _, _, hw | .tableField, _, _, hw | .bagField, _, _, hw | .listField, _, _, hw | .machineInstances, _, _, hw | .response, _, _, hw
-  | .scenario, _, _, hw | .stepCommand, _, _, hw | .stepQuery, _, _, hw | .stepWait, _, _, hw | .stepTimer, _, _, hw | .stepAnswerCommand, _, _, hw
-  | .stepAnswerQuery, _, _, hw | .stepEvent, _, _, hw | .fromMachine, _, _, hw | .fromReaction, _, _, hw
-  | .stepCommandThen, _, _, _ => exact ⟨rfl, rfl⟩
+  | .commandInput, _, _, hw | .queryInput, _, _, hw | .sourceInput, _, _, hw | .externalCommandInput, _, _, hw | .externalQueryInput, _, _, hw | .budgets, _, _, hw | .atMost, _, _, hw | .noLimit, _, _, hw | .bound, _, _, hw | .tableField, _, _, hw | .bagField, _, _, hw | .listField, _, _, hw | .machineInstances, _, _, hw | .response, _, _, hw => exact ⟨rfl, rfl⟩
   | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => intro _ _ _; trivial
   | .rule, _, _, hw => intro _ _ _; exact ⟨by prim_within, fun _ => trivial⟩
 

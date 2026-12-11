@@ -157,7 +157,7 @@ inductive Prim where
   | model | scope | bounds | explore | search | values | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
   | budgets | atMost | noLimit
   | bound | tableField | bagField | listField | machineInstances | response
-  | scenario | stepCommand | stepCommandThen | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId
+  | fresh | outsideId
 deriving Repr, DecidableEq
 
 enum_list Prim
@@ -275,14 +275,13 @@ def sig : Prim → PrimSig :=
       ret := .dsl .spec [] }
   | .service =>
     { name := "service",
-      doc := "A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and its scenarios run from `initial` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with the fault `cascadeLimit`. Own commands and queries run first in, first out: one that an event starts waits behind every one already started. The effects of one event start in the order `machines` lists the machines, each machine's instances in the order of their keys, and then in the order `reactions` lists the reactions, so reordering either list can change an outcome. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with the fault `invariant`. A step that faults leaves the state as it was.",
+      doc := "A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and every run starts from `initial` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with the fault `cascadeLimit`. Own commands and queries run first in, first out: one that an event starts waits behind every one already started. The effects of one event start in the order `machines` lists the machines, each machine's instances in the order of their keys, and then in the order `reactions` lists the reactions, so reordering either list can change an outcome. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with the fault `invariant`. A step that faults leaves the state as it was.",
       tvars := ["records", "event", "caller"], dataArgs := true, needsEq := [2],
       params := [l "name" .str, l "initial" a, l "apply" (kept (.fn [.applyContext a, b] a)),
         l "declarations" (.list (.dsl .declared [a, b, param 2])), l "subscriptions" (.list (.dsl .subscription [b])),
         l "machines" (.list (.dsl .anyMachine [a, b])),
         l "reactions" (.list (.dsl .reaction [a, b])), l "invariants" (.list (.dsl .rule [a])),
-        l "deadlines" (.list (.dsl .response [a, b])), l "cascade" .int,
-        l "scenarios" (.list (.dsl .scenario [a, b, param 2]))],
+        l "deadlines" (.list (.dsl .response [a, b])), l "cascade" .int],
       ret := .dsl .service [a] }
   | .anyService =>
     { name := "any_service",
@@ -520,72 +519,12 @@ def sig : Prim → PrimSig :=
       params := [l "name" .str, l "after" (kept (.fn [b] .bool)), l "then" (kept (.fn [b, b] .bool)), l "within" .span,
         l "at" (kept (.fn [a, b] (.option (.point .ms))))],
       ret := .dsl .response [a, b] }
-  | .scenario =>
-    { name := "scenario",
-      doc := "A scenario of the service that lists it: its steps, `first` and then each of `others`, run from the initial records at time 0, and `test` compares the trace, each step's in line and then its out lines (its answer, the events it applied and the requests it sent), with snapshots/<service>/<name>.jsonl. A step that faults ends the scenario, and `test` prints the fault.",
-      tvars := ["records", "event", "caller"], dataArgs := true,
-      params := [l "name" .str, l "first" (.dsl .step [a, b, param 2]), l "others" (.list (.dsl .step [a, b, param 2]))],
-      ret := .dsl .scenario [a, b, param 2] }
-  | .stepCommand =>
-    { name := "step_command", doc := "A step: the caller sends the command.",
-      tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true,
-      params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4, param 5]), l "caller" (param 2),
-        l "input" (param 3)],
-      ret := .dsl .step [a, b, param 2] }
-  | .stepCommandThen =>
-    { name := "step_command_then",
-      doc := "A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, label)` is the id the command made with `fresh(ctx.fresh, label)`; written with `use`, the source is a variable gleam checks.",
-      tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true,
-      params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4, param 5]), l "caller" (param 2),
-        l "input" (param 3), l "then" (.fn [.dsl .fresh []] (.list (.dsl .step [a, b, param 2])))],
-      ret := .dsl .step [a, b, param 2] }
-  | .stepQuery =>
-    { name := "step_query", doc := "A step: the caller sends the query. The scenario states no expected answer: `test` checks the answer as a line of the trace it compares with the snapshot.",
-      tvars := ["records", "event", "caller", "input", "output", "reach"], dataArgs := true,
-      params := [l "query" (.dsl .query [a, param 2, param 3, param 4, param 5]), l "caller" (param 2), l "input" (param 3)],
-      ret := .dsl .step [a, b, param 2] }
-  | .stepWait =>
-    { name := "step_wait", doc := "A step: time moves on by the duration. No timer fires: `step_timer` fires one. A wait past a waiting timer's deadline plus its machine's `late_by_at_most` bound: `test` reports the step as `Test.badStep`.",
-      tvars := ["records", "event", "caller"], dataArgs := true,
-      params := [⟨some "for", "duration", .span⟩], ret := .dsl .step [a, b, param 2] }
-  | .stepTimer =>
-    { name := "step_timer",
-      doc := "A step: a clock line at the scenario's time fires the timer of the machine's instance whose key is `key`. A timer not due then: `test` reports the step as `Test.badStep`.",
-      tvars := ["records", "event", "caller", "key", "state"], dataArgs := true,
-      params := [l "machine" (.dsl .machine [a, b, param 3, param 4]), l "key" (param 3)], ret := .dsl .step [a, b, param 2] }
-  | .stepAnswerCommand =>
-    { name := "step_answer_command",
-      doc := "A step: the external answers the one pending request to `command` that `requester` sent. Where no pending request or more than one matches, `test` reports the step as `Test.badStep`.",
-      tvars := ["records", "event", "caller", "input", "output", "rejection", "owner"], dataArgs := true,
-      params := [l "command" (.dsl .externalCommand [param 6, param 3, param 4, param 5]), l "requester" (.dsl .requester []),
-        l "with" (.result (param 4) (param 5))],
-      ret := .dsl .step [a, b, param 2] }
-  | .stepAnswerQuery =>
-    { name := "step_answer_query",
-      doc := "A step: the external answers the one pending request to `query` that `requester` sent, matched as `step_answer_command` matches.",
-      tvars := ["records", "event", "caller", "input", "output", "owner"], dataArgs := true,
-      params := [l "query" (.dsl .externalQuery [param 5, param 3, param 4]), l "requester" (.dsl .requester []),
-        l "with" (param 4)],
-      ret := .dsl .step [a, b, param 2] }
-  | .stepEvent =>
-    { name := "step_event", doc := "A step: the service receives an event of a source it subscribes to.",
-      tvars := ["records", "event", "caller", "source", "owner"], dataArgs := true,
-      params := [l "source" (.dsl .source [param 4, param 3]), l "value" (param 3)],
-      ret := .dsl .step [a, b, param 2] }
-  | .fromMachine =>
-    { name := "from_machine", doc := "The instance of the machine whose key is `key`, as the requester of a request its `effect` sent to an external.",
-      tvars := ["records", "event", "key", "state"], dataArgs := true,
-      params := [l "machine" (.dsl .machine [a, b, param 2, param 3]), l "key" (param 2)], ret := .dsl .requester [] }
-  | .fromReaction =>
-    { name := "from_reaction", doc := "The reaction, as the requester of a request its `react` sent to an external.",
-      tvars := ["records", "event"], dataArgs := true,
-      params := [l "reaction" (.dsl .reaction [a, b])], ret := .dsl .requester [] }
   | .fresh =>
-    { name := "fresh", doc := "The new id that `label` names in this run of the command, such as `fresh(ctx.fresh, \"order\")`: ids from different runs of commands, own ones included, or from different labels differ, and one label is one id however often the run writes it. check requires each label to be a string literal written in one `fresh` call: a spec that needs the id in several places, such as `decide`, `ensures` and a scenario, calls one function that holds that call.",
+    { name := "fresh", doc := "The new id that `label` names in this run of the command, such as `fresh(ctx.fresh, \"order\")`: ids from different runs of commands, own ones included, or from different labels differ, and one label is one id however often the run writes it. check requires each label to be a string literal written in one `fresh` call: a spec that needs the id in several places, such as `decide` and `ensures`, calls one function that holds that call.",
       tvars := [], params := [p "source" (.dsl .fresh []), p "label" .str], ret := .id }
   | .outsideId =>
     { name := "outside_id",
-      doc := "The id from outside the service named `name`, as a trace writes it: one name is one id, and no id a step makes fresh is one. A scenario step names with it an id a caller or another service brings.",
+      doc := "The id from outside the service named `name`, as a trace writes it: one name is one id, and no id a step makes fresh is one.",
       tvars := [], params := [p "name" .str], ret := .id }
 
 
@@ -673,11 +612,8 @@ def module : Prim → DslModule
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
   | .subscribe | .model | .scope | .bounds | .explore | .search | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
-  | .externalQueryInput | .budgets | .atMost | .noLimit | .bound | .tableField | .bagField | .listField | .machineInstances | .response | .scenario
-  | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent
-  | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna
-
-def scenarioPart (p : Prim) : Bool := p.sig.ret.ofScenario
+  | .externalQueryInput | .budgets | .atMost | .noLimit | .bound | .tableField | .bagField | .listField | .machineInstances | .response
+  | .fresh | .outsideId => .tazuna
 
 
 def global (p : Prim) : String := p.module.name ++ "." ++ p.sig.name

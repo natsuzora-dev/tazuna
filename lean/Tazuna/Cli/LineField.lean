@@ -8,10 +8,10 @@ open Trace (Wire)
 /-- A field of an output line, top-level or nested in one of its objects. The constructor's name is the key, so no two
 fields share a key, and `LineField.spec` gives each one meaning and one shape. -/
 inductive LineField where
-  | message | file | line | col | service | scenario | scenarioStep | stage | «by» | step | trace | snapshot
+  | message | file | line | col | service | stage | «by» | step | trace
   | target | id | tag | rule | machine | command | query | request | external | requester | name | variant | source | deadline | within
   | payload | digest | firstInput | secondInput
-  | cause | format | reads | rules | key | jsonType | held | string | fresh | time | now | what | part | handle | count
+  | cause | format | reads | rules | key | jsonType | held | string | fresh | time | now | what | part | handle
   | assumes | checkedBy | lateBy | why | «open» | looked
   | scope | model | bounds | atMost | «except» | field | stepsAtMost | resourceLimit | tries | depth | stopped | exploreDepth
   | exploreStates | itemsAtMost | waits | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds

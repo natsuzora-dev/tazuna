@@ -7,7 +7,6 @@ import shop_spec/orders/deadlines
 import shop_spec/orders/machines
 import shop_spec/orders/queries
 import shop_spec/orders/reactions
-import shop_spec/orders/scenarios
 import shop_spec/orders/state
 import shop_spec/payments
 import tazuna.{type Scope, type Service}
@@ -39,10 +38,6 @@ pub fn service() -> Service(Records) {
       deadlines.a_placed_order_is_confirmed_or_cancelled_in_time(),
     ],
     cascade: 1,
-    scenarios: [
-      scenarios.a_paid_order_is_confirmed(),
-      scenarios.an_unpaid_order_is_cancelled(),
-    ],
   )
 }
 

@@ -153,7 +153,6 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.break_trace,
     ``Tazuna.Cli.BfsRun.reached_trace, ``Tazuna.Cli.BfsRun.broken_trace, ``Tazuna.Cli.BfsRun.violated_trace,
     ``Tazuna.Cli.BfsRun.pairReached_trace,
-    ``Tazuna.Cli.scenarioTrace_reads,
     ``Tazuna.Cli.BfsRun.unreached_sound, ``Tazuna.Cli.BfsRun.notBroken_sound,
     ``Tazuna.Cli.BfsRun.respNotViolated_sound,
     ``Tazuna.Explore.times_cover, ``Tazuna.Explore.clockTimes_cover,

@@ -75,7 +75,6 @@ fn scorer() -> tazuna.Service(Records) {
     invariants: [],
     deadlines: [],
     cascade: 2,
-    scenarios: [],
   )
 }
 

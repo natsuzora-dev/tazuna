@@ -31,6 +31,5 @@ pub fn stock() -> tazuna.Service(Stock) {
     invariants: [],
     deadlines: [],
     cascade: 0,
-    scenarios: [],
   )
 }

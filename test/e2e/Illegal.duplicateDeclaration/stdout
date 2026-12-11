@@ -1,2 +1,2 @@
-{"col":7,"declaredBy":"mail","file":"src/m.gleam","handleKind":"externalCommand","kind":"Illegal.duplicateDeclaration","line":68,"name":"send"}
-{"cause":"shared","col":5,"external":"post","file":"src/m.gleam","kind":"Illegal.ownerDistinct","line":67}
+{"col":7,"declaredBy":"mail","file":"src/m.gleam","handleKind":"externalCommand","kind":"Illegal.duplicateDeclaration","line":67,"name":"send"}
+{"cause":"shared","col":5,"external":"post","file":"src/m.gleam","kind":"Illegal.ownerDistinct","line":66}

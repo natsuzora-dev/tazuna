@@ -135,9 +135,6 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a 
   | .bound, a, x, s => RelV L (.dsl .bound a) x (Term.denote M s)
   | .collection, a, x, s => RelV L (.dsl .collection a) x (Term.denote M s)
   | .response, a, x, s => RelV L (.dsl .response a) x (Term.denote M s)
-  | .scenario, a, x, s => RelV L (.dsl .scenario a) x (Term.denote M s)
-  | .step, a, x, s => RelV L (.dsl .step a) x (Term.denote M s)
-  | .requester, a, x, s => RelV L (.dsl .requester a) x (Term.denote M s)
   | .fresh, a, x, s => RelV L (.dsl .fresh a) x (Term.denote M s)
   | .effectClosure, a, x, s => RelV L (.dsl .effectClosure a) x (Term.denote M s)
   | _, _, _, _ => False
@@ -222,7 +219,6 @@ theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
   | .dsl .external _, _, _, _, hv | .dsl .externalCommand _, _, _, _, hv | .dsl .externalQuery _, _, _, _, hv
   | .dsl .source _, _, _, _, hv | .dsl .declared _, _, _, _, hv | .dsl .inputKind _, _, _, _, hv | .dsl .explore _, _, _, _, hv | .dsl .search _, _, _, _, hv | .dsl .subscription _, _, _, _, hv
   | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .bound _, _, _, _, hv | .dsl .collection _, _, _, _, hv | .dsl .response _, _, _, _, hv
-  | .dsl .scenario _, _, _, _, hv | .dsl .step _, _, _, _, hv | .dsl .requester _, _, _, _, hv
   | .dsl .closure _, _, _, _, hv => by simp [RelV, RelWith, RelDsl.val] at hv
 termination_by t => sizeOf t
 theorem relVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y : (Ty.semsWith Dsl.base ts).1) →

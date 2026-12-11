@@ -78,13 +78,6 @@ fn tasks(name: String) -> tazuna.Service(Records) {
       ),
     ],
     cascade: -1,
-    scenarios: [
-      tazuna.scenario(
-        name: "back",
-        first: tazuna.step_wait(for: duration.milliseconds(-1)),
-        others: [],
-      ),
-    ],
   )
 }
 

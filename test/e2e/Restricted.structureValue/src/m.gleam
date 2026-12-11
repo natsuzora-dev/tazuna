@@ -56,7 +56,6 @@ fn other() -> tazuna.Service(Records) {
     invariants: [],
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 
@@ -87,7 +86,6 @@ fn counter() -> tazuna.Service(Records) {
     invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 

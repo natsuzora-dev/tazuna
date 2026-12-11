@@ -254,22 +254,6 @@ structure ResponseV (r e : Ty) where
 
 def ResponseV.withinNat {r e : Ty} (resp : ResponseV r e) : Nat := resp.within.toNat
 
-/-- A scenario's step, at the place the spec writes it. -/
-inductive StepV (r e c : Ty) where
-  | command (x : CommandV r e c) (caller : c.den0) (input : x.input.den0) (next : Nat → List (StepV r e c))
-      (place : SpecPlace)
-  | query (x : QueryV r c) (caller : c.den0) (input : x.input.den0) (place : SpecPlace)
-  | wait (ms : Int) (place : SpecPlace)
-  | timer (m : MachineV r e) (key : m.key.den0) (place : SpecPlace)
-  | answer (name : String) (input output : Ty) (rejection : Option Ty) (requester : Requester) (value : WireVal)
-      (place : SpecPlace)
-  | event (name : String) (value : WireVal) (place : SpecPlace)
-
-structure ScenarioV (r e c : Ty) where
-  name : String
-  steps : List (StepV r e c)
-  place : SpecPlace
-
 inductive Leaf where
   | int | string | date | id
 deriving DecidableEq
@@ -332,7 +316,6 @@ structure ServiceOf (Sub : Ty → Type) where
   invariants : List (RuleV records)
   responses : List (ResponseV records event)
   cascade : Int
-  scenarios : List (ScenarioV records event caller)
   place : SpecPlace
 
 abbrev ServiceDecl := ServiceOf SubscriptionDecl
@@ -407,8 +390,7 @@ def DeclaredV.rank {r e c : Ty} : DeclaredV r e c → Nat
 def ServiceOf.canon {Sub : Ty → Type} (subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)) (v : ServiceOf Sub) :
     ServiceOf Sub :=
   { v with subscriptions := subs v.subscriptions, declarations := byNameThen (·.name) (·.rank) v.declarations,
-           responses := byName (·.name) v.responses,
-           scenarios := byName (·.name) v.scenarios }
+           responses := byName (·.name) v.responses }
 
 def ServiceV.canon (v : ServiceV) : ServiceV :=
   { v with toServiceOf := v.toServiceOf.canon (byNameThen (·.name) (·.source)),
@@ -533,9 +515,6 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .bound, [r] => BoundV r
       | .collection, [r] => CollectionV r
       | .response, [r, e] => ResponseV r e
-      | .scenario, [r, e, c] => ScenarioV r e c
-      | .step, [r, e, c] => StepV r e c
-      | .requester, _ => Requester
       | .closure, [t] => Fun t
       | .effectClosure, [.fn ps r] => EffectFun ps r
       | _, _ => Unit
@@ -699,17 +678,3 @@ end
 
 end Tazuna.Ir
 
-namespace Tazuna.Trace
-
-/-- The kind of handle a scenario step names: an answer step names a request an external answers. -/
-inductive StepHandle where
-  | command
-  | query
-  | machine
-  | source
-  | request
-deriving DecidableEq, Repr
-
-ctor_names StepHandle
-
-end Tazuna.Trace

@@ -28,7 +28,6 @@ pub fn service() -> Service(Records) {
     invariants: state.invariants(),
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 

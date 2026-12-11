@@ -234,8 +234,4 @@ theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allSh
     · cases hrq
   · cases h
 
-def ExprAt.scenarioPrim {G Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
-  | .prim p _ _ _ => p.scenarioPart
-  | _ => false
-
 end Tazuna.Ir

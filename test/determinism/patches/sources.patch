@@ -27,7 +27,7 @@
      machines: [],
      reactions: [notify(), recheck()],
      invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
-@@ -146,6 +157,12 @@
+@@ -145,6 +156,12 @@
      tazuna.external(owner: Mail, name: "mail", declarations: [
        tazuna.declare_external_command(send()),
      ]),
@@ -40,7 +40,7 @@
    ])
  }
  
-@@ -167,7 +184,22 @@
+@@ -166,7 +183,22 @@
            states: 50,
            items_at_most: 1,
            waits: [],
@@ -64,7 +64,7 @@
          ),
          search: tazuna.search(steps: 3),
        ),
-@@ -178,3 +210,11 @@
+@@ -177,3 +209,11 @@
  pub type Mail {
    Mail
  }

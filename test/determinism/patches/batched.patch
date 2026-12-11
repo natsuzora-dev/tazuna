@@ -14,7 +14,7 @@
            ],
          ),
          search: tazuna.search(steps: 5),
-@@ -199,6 +206,7 @@
+@@ -198,6 +205,7 @@
        tazuna.declare_command(open()),
        tazuna.declare_command(mark()),
        tazuna.declare_command(check()),
@@ -22,7 +22,7 @@
      ],
      subscriptions: [],
      machines: [],
-@@ -300,6 +308,51 @@
+@@ -298,6 +306,51 @@
    )
  }
  

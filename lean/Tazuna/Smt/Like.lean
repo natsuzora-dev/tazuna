@@ -397,10 +397,7 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
   | .noBound, _, _, _ | .reaction, _, _, _
   | .external, _, _, _ | .source, _, _, _ | .declareCommand, _, _, _ | .declareQuery, _, _, _ | .declareSource, _, _, _ | .declareExternalCommand, _, _, _
   | .declareExternalQuery, _, _, _ | .subscribe, _, _, _ | .model, _, _, _ | .scope, _, _, _ | .bounds, _, _, _ | .values, _, _, _ | .explore, _, _, _ | .search, _, _, _
-  | .commandInput, _, _, _ | .queryInput, _, _, _ | .sourceInput, _, _, _ | .externalCommandInput, _, _, _ | .externalQueryInput, _, _, _ | .budgets, _, _, _ | .atMost, _, _, _ | .noLimit, _, _, _ | .bound, _, _, _ | .tableField, _, _, _ | .bagField, _, _, _ | .listField, _, _, _ | .machineInstances, _, _, _ | .response, _, _, _
-  | .scenario, _, _, _ | .stepCommand, _, _, _ | .stepQuery, _, _, _ | .stepWait, _, _, _ | .stepTimer, _, _, _ | .stepAnswerCommand, _, _, _
-  | .stepAnswerQuery, _, _, _ | .stepEvent, _, _, _ | .fromMachine, _, _, _ | .fromReaction, _, _, _
-  | .stepCommandThen, _, _, _ => trivial
+  | .commandInput, _, _, _ | .queryInput, _, _, _ | .sourceInput, _, _, _ | .externalCommandInput, _, _, _ | .externalQueryInput, _, _, _ | .budgets, _, _, _ | .atMost, _, _, _ | .noLimit, _, _, _ | .bound, _, _, _ | .tableField, _, _, _ | .bagField, _, _, _ | .listField, _, _, _ | .machineInstances, _, _, _ | .response, _, _, _ => trivial
 
 end
 

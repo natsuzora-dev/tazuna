@@ -98,43 +98,11 @@ def assumes (as : List Assumed) : FieldEl n 2 k (.list assumedShape) :=
   let _ : ∀ {α β : Type} [Ord α] [Ord β], Ord (α × β) := lexOrd
   ((as.mergeSort fun a b => compare a.key b.key != .gt).eraseDups).map assumed
 
-def badStep (service scenario : String) (step : Int) : Trace.BadStep → LineOf (.test .badStep)
-  | .unlisted what name => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-      cause := ⟨Trace.BadStep.Tag.unlisted.name, by decide⟩, what := ⟨what.ctorName, by cases what <;> decide⟩, handle := name }
-  | .otherType what name => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-      cause := ⟨Trace.BadStep.Tag.otherType.name, by decide⟩, what := ⟨what.ctorName, by cases what <;> decide⟩, handle := name }
-  | .pendingMatches name count => line% (.test .badStep) { service := service, scenario := scenario,
-      scenarioStep := step, cause := ⟨Trace.BadStep.Tag.pendingMatches.name, by decide⟩, handle := name,
-      count := (count : Int) }
-  | .notEnabled w => match w with
-    | .answerBreaks => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-        cause := ⟨Trace.Refusal.Tag.answerBreaks.name, by decide⟩ }
-    | .clockBackwards => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-        cause := ⟨Trace.Refusal.Tag.clockBackwards.name, by decide⟩ }
-    | .timerNotDue => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-        cause := ⟨Trace.Refusal.Tag.timerNotDue.name, by decide⟩ }
-    | .timerLate => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-        cause := ⟨Trace.Refusal.Tag.timerLate.name, by decide⟩ }
-  | .unshownId => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-      cause := ⟨Trace.BadStep.Tag.unshownId.name, by decide⟩ }
-
 def budgetWithin (model : String) (m : Ir.Measure) (spent budget : Int) : LineOf .budgetWithin :=
   line% .budgetWithin { model := model, measure := ⟨m.name, by cases m <;> decide⟩, spent := spent, budget := budget }
 
 def budgetOver (model : String) (m : Ir.Measure) (spent budget : Int) : LineOf .budgetOver :=
   line% .budgetOver { model := model, measure := ⟨m.name, by cases m <;> decide⟩, spent := spent, budget := budget }
-
-def testPassed (service scenario : String) : LineOf (.test .passed) :=
-  line% (.test .passed) { service := service, scenario := scenario }
-
-def testWritten (service scenario snapshot : String) : LineOf (.test .written) :=
-  line% (.test .written) { service := service, scenario := scenario, snapshot := snapshot }
-
-/-- Where the run's trace and the snapshot first differ: line `line`, each side's line there if it has one. -/
-def testChanged (service scenario snapshot : String) (line : Int) (expected actual : Option String) :
-    LineOf (.test .changed) :=
-  line% (.test .changed) { service := service, scenario := scenario, snapshot := snapshot, line := line,
-    expected := expected.toList, actual := actual.toList }
 
 def verifyPassed (file : String) : LineOf (.verify .passed) :=
   line% (.verify .passed) { trace := file, assumes := assumes verifyAssumes }
@@ -246,9 +214,6 @@ def outcome (o : Ir.Outcome) : FieldEl n 4 k outcomeShape :=
   | .halted (.invalid (.rules rs)) => obj% outcomeShape "invalid" { cause := ⟨"rules", by decide⟩, rules := rulesOf rs }
   | .halted (.notEnabled w) => obj% outcomeShape "notEnabled" { cause := ⟨w.tag.name, by cases w <;> decide⟩ }
   | .halted (.fault f) => obj% outcomeShape "fault" { fault := fault f }
-
-def testFault (service scenario : String) (step : Int) (f : Ir.Fault) : LineOf (.test .fault) :=
-  line% (.test .fault) { service := service, scenario := scenario, scenarioStep := step, fault := fault f }
 
 def verifyFault (file : String) (line : Int) (f : Ir.Fault) : LineOf (.verify .fault) :=
   line% (.verify .fault) { trace := file, line := line, fault := fault f }
@@ -497,8 +462,6 @@ def findingLine : Ir.Finding → AnyLine
       line := (p.line : Int), col := (p.col : Int), name := name }⟩
   | .tagLabel w type variant => let p := w; ⟨.illegal .tagLabel, line% (.illegal .tagLabel) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), customType := type, variant := variant }⟩
-  | .scenarioName w service scenario => let p := w; ⟨.illegal .scenarioName, line% (.illegal .scenarioName) { file := p.file,
-      line := (p.line : Int), col := (p.col : Int), service := service, scenario := scenario }⟩
   | .nameNotLiteral w by_ => let p := w; ⟨.illegal .nameNotLiteral, line% (.illegal .nameNotLiteral) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), namedBy := ⟨by_.ctorName, by cases by_ <;> decide⟩ }⟩
   | .ownerType w of name declaredBy => let p := w; ⟨.illegal .ownerType, line% (.illegal .ownerType) { file := p.file,
@@ -515,12 +478,6 @@ def findingLine : Ir.Finding → AnyLine
   | .unknownHandle w of name cause => let p := w; ⟨.illegal .unknownHandle, line% (.illegal .unknownHandle) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name,
       cause := ⟨cause.ctorName, by cases cause <;> decide⟩ }⟩
-  | .unlistedInput w service scenario step what name => let p := w; ⟨.illegal .unlistedInput, line% (.illegal .unlistedInput) {
-      file := p.file, line := (p.line : Int), col := (p.col : Int), service := service, scenario := scenario,
-      scenarioStep := (step : Int), what := ⟨what.ctorName, by cases what <;> decide⟩, name := name }⟩
-  | .inputType w service scenario step what name => let p := w; ⟨.illegal .inputType, line% (.illegal .inputType) {
-      file := p.file, line := (p.line : Int), col := (p.col : Int), service := service, scenario := scenario,
-      scenarioStep := (step : Int), what := ⟨what.ctorName, by cases what <;> decide⟩, name := name }⟩
   | .notData w role name => let p := w; ⟨.illegal .notData, line% (.illegal .notData) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), role := ⟨role.ctorName, by cases role <;> decide⟩, name := name }⟩
   | .tableKey w role name => let p := w; ⟨.illegal .tableKey, line% (.illegal .tableKey) { file := p.file,

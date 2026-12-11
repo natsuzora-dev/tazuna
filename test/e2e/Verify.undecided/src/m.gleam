@@ -32,7 +32,6 @@ fn pool() -> tazuna.Service(Records) {
     invariants: [],
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 

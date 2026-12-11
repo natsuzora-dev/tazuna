@@ -117,7 +117,6 @@ fn counter() -> tazuna.Service(Records) {
     ],
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 
@@ -206,7 +205,6 @@ fn probe() -> tazuna.Service(Marks) {
     invariants: [],
     deadlines: [],
     cascade: 1,
-    scenarios: [],
   )
 }
 

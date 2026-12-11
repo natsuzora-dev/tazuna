@@ -66,7 +66,6 @@ pub fn service() -> tazuna.Service(Records) {
     invariants: invariants(),
     deadlines: [a_sale_ends_within_a_day()],
     cascade: 1,
-    scenarios: [a_sale_runs_for_a_day()],
   )
 }
 
@@ -444,32 +443,6 @@ fn a_sale_ends_within_a_day() -> tazuna.Deadline(Records, Event) {
         _ -> None
       }
     },
-  )
-}
-
-fn a_sale_runs_for_a_day() -> tazuna.Scenario(Records, Event, Caller) {
-  tazuna.scenario(
-    name: "a sale runs for a day",
-    first: tazuna.step_command(
-      command: add_product(),
-      caller: Staff,
-      input: NewProduct(sku: "MUG-01", name: "Stoneware mug", price: 1800),
-    ),
-    others: [
-      tazuna.step_command(
-        command: start_sale(),
-        caller: Staff,
-        input: SaleStart(sku: "MUG-01", percent: 25),
-      ),
-      tazuna.step_query(query: price_of(), caller: Customer, input: "MUG-01"),
-      tazuna.step_command(
-        command: retire_product(),
-        caller: Staff,
-        input: "MUG-01",
-      ),
-      tazuna.step_wait(for: duration.hours(24)),
-      tazuna.step_query(query: price_of(), caller: Customer, input: "MUG-01"),
-    ],
   )
 }
 

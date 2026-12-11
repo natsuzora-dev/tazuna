@@ -2,9 +2,8 @@ import Tazuna.Enum
 
 namespace Tazuna.Cli
 
-/-- A flag a command takes, written `--` and its name. -/
+/-- A flag a command takes, written `--` and its name, then its value. -/
 inductive Flag where
-  | update
   | model
   | only
   | jobs
@@ -12,27 +11,15 @@ deriving DecidableEq
 
 ctor_names Flag
 
-/-- What a flag takes after it: nothing, or a value the usage line names. -/
-inductive Takes where
-  | nothing
-  | value (name : String)
-
-@[reducible] def Takes.Arg : Takes → Type
-  | .nothing => Unit
-  | .value _ => String
-
-def Flag.takes : Flag → Takes
-  | .update => .nothing
-  | .model => .value "<name>"
-  | .only => .value "<prefix>"
-  | .jobs => .value "<n>"
+/-- The flag's value, as the usage line names it. -/
+def Flag.value : Flag → String
+  | .model => "<name>"
+  | .only => "<prefix>"
+  | .jobs => "<n>"
 
 def Flag.spelling (f : Flag) : String := "--" ++ f.ctorName
 
-def Flag.usage (f : Flag) : String :=
-  "[" ++ " ".intercalate (f.spelling :: match f.takes with
-    | .nothing => []
-    | .value name => [name]) ++ "]"
+def Flag.usage (f : Flag) : String := "[" ++ f.spelling ++ " " ++ f.value ++ "]"
 
 /-- What prove, explore and search are run with. -/
 structure Options where
@@ -41,17 +28,11 @@ structure Options where
   /-- The solver questions run at once; 0 would run none, so it is positive. -/
   jobs : { n : Nat // 0 < n } := ⟨4, by decide⟩
 
-/-- The flags a command line gave, each at most once. -/
-structure Flags where
-  update : Bool := false
-  opts : Options := {}
-
-/-- The flags with `flag` given with what it takes; none for a `--jobs` that is no positive number. -/
-def Flags.set (f : Flags) : (flag : Flag) → flag.takes.Arg → Option Flags
-  | .update, () => some { f with update := true }
-  | .model, m => some { f with opts.model := some m }
-  | .only, p => some { f with opts.only := some p }
-  | .jobs, n => n.toNat?.bind fun j => if h : 0 < j then some { f with opts.jobs := ⟨j, h⟩ } else none
+/-- The options with `flag` given `value`; none for a `--jobs` that is no positive number. -/
+def Options.set (o : Options) : (flag : Flag) → (value : String) → Option Options
+  | .model, m => some { o with model := some m }
+  | .only, p => some { o with only := some p }
+  | .jobs, n => n.toNat?.bind fun j => if h : 0 < j then some { o with jobs := ⟨j, h⟩ } else none
 
 /-- A command that runs the stages up to its own: the spec's root module, and for explore and search the directory
 they write their traces in. -/
@@ -75,7 +56,6 @@ def Staged.root : Staged → String
 that module to the IR before the engine runs the command. -/
 inductive Command where
   | check (root : String)
-  | test (root : String) (update : Bool)
   | verify (root dir : String) (model : Option String)
   | staged (s : Staged) (opts : Options)
   | explain (kind : Option String)
@@ -86,7 +66,7 @@ end Command
 
 /-- The root module a command reads; none for `explain`, which reads no spec. -/
 def Command.root : Command → Option String
-  | .check root | .test root _ | .verify root _ _ => some root
+  | .check root | .verify root _ _ => some root
   | .staged s _ => some s.root
   | .explain _ => none
 
@@ -96,21 +76,20 @@ structure Word where
   args : List String
   flags : List Flag
   /-- The command a line of the word makes of its words and flags; none for `explain`, whose `<kind>` may be left out. -/
-  build : Option (Vector String args.length → Flags → Command)
+  build : Option (Vector String args.length → Options → Command)
 
 /-- The words that name the command: one for each, and a staged command's per route. -/
 def Command.Tag.words (t : Command.Tag) : List Word :=
   match t with
   | .check => [reads ["<root>"] [] fun a _ => .check a[0]]
-  | .test => [reads ["<root>"] [.update] fun a f => .test a[0] f.update]
-  | .verify => [reads ["<root>", "<traces-dir>"] [.model] fun a f => .verify a[0] a[1] f.opts.model]
+  | .verify => [reads ["<root>", "<traces-dir>"] [.model] fun a o => .verify a[0] a[1] o.model]
   | .staged => Staged.Tag.all.map fun r => match r with
-    | .prove => ⟨r.name, ["<root>"], stageFlags, some fun a f => .staged (.prove a[0]) f.opts⟩
-    | .explore => ⟨r.name, ["<root>", "<traces-dir>"], stageFlags, some fun a f => .staged (.explore a[0] a[1]) f.opts⟩
-    | .search => ⟨r.name, ["<root>", "<traces-dir>"], stageFlags, some fun a f => .staged (.search a[0] a[1]) f.opts⟩
+    | .prove => ⟨r.name, ["<root>"], stageFlags, some fun a o => .staged (.prove a[0]) o⟩
+    | .explore => ⟨r.name, ["<root>", "<traces-dir>"], stageFlags, some fun a o => .staged (.explore a[0] a[1]) o⟩
+    | .search => ⟨r.name, ["<root>", "<traces-dir>"], stageFlags, some fun a o => .staged (.search a[0] a[1]) o⟩
   | .explain => [⟨t.name, ["[<kind>]"], [], none⟩]
 where
-  reads (args : List String) (flags : List Flag) (build : Vector String args.length → Flags → Command) : Word :=
+  reads (args : List String) (flags : List Flag) (build : Vector String args.length → Options → Command) : Word :=
     ⟨t.name, args, flags, some build⟩
   stageFlags : List Flag := [.model, .only, .jobs]
 
@@ -123,25 +102,17 @@ def usage : String :=
 /-- A word that reads as a flag: an argument never starts so, so `prove --jobs` lacks its root. -/
 def isFlag (word : String) : Bool := word.startsWith "--"
 
-/-- The flags of `allowed` the words give, each once, with what each takes. -/
-def Flags.parse (allowed : List Flag) : List String → Option Flags :=
+/-- The options the words give: flags of `allowed`, each once and followed by its value. -/
+def Options.parse (allowed : List Flag) : List String → Option Options :=
   go {} []
 where
-  go (f : Flags) (seen : List Flag) (words : List String) : Option Flags :=
-    match words with
-    | word :: rest => do
+  go (o : Options) (seen : List Flag) : List String → Option Options
+    | word :: value :: rest => do
       let flag ← allowed.find? (·.spelling == word)
       if seen.contains flag then none
-      let ⟨(arg, rest'), _h⟩ ← take flag.takes rest
-      go (← f.set flag arg) (flag :: seen) rest'
-    | [] => some f
-  termination_by words.length
-  decreasing_by simp only [List.length_cons] at *; omega
-  /-- What a flag takes, read off the words after it, with the words left. -/
-  take : (t : Takes) → (words : List String) → Option {p : t.Arg × List String // p.2.length ≤ words.length}
-    | .nothing, rest => some ⟨((), rest), Nat.le_refl _⟩
-    | .value _, arg :: rest => some ⟨(arg, rest), Nat.le_succ _⟩
-    | .value _, [] => none
+      go (← o.set flag value) (flag :: seen) rest
+    | [_] => none
+    | [] => some o
 
 /-- The command a whole command line names: its name, its arguments and its flags, each flag once. The launcher asks
 for it before it builds or converts anything, and the engine reads the same line with it again, so the two never
@@ -155,9 +126,9 @@ def Command.parse : List String → Option Command
     let build ← w.build
     let args := rest.take w.args.length
     if args.any isFlag then none
-    let f ← Flags.parse w.flags (rest.drop w.args.length)
+    let o ← Options.parse w.flags (rest.drop w.args.length)
     if h : args.length = w.args.length then
-      some (build ⟨args.toArray, by simpa using h⟩ f)
+      some (build ⟨args.toArray, by simpa using h⟩ o)
     else none
 
 /-- The flag that asks the engine for its version, which it prints as plain text for the launcher to compare with its

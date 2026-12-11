@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,36 +1,142 @@
+@@ -1,36 +1,141 @@
 +// A comment that changes no meaning.
 +
 +import gleam/int
@@ -63,7 +63,6 @@
 +    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
 +    deadlines: [],
 +    cascade: 4,
-+    scenarios: [],
 +  )
  }
  
@@ -161,7 +160,7 @@
  fn add() -> tazuna.Command(
    Records,
    Event,
-@@ -42,7 +148,7 @@
+@@ -42,7 +147,7 @@
    tazuna.command(
      name: "add",
      callers: tazuna.outside(User, []),
@@ -170,7 +169,7 @@
      decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
      ensures: [
        tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
-@@ -52,129 +158,36 @@
+@@ -52,128 +157,36 @@
    )
  }
  
@@ -272,7 +271,6 @@
 -    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
 -    deadlines: [],
 -    cascade: 4,
--    scenarios: [],
 -  )
 +pub type Event {
 +  Added(amount: Int)

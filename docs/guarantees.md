@@ -31,10 +31,9 @@ This page does not repeat it.
 | `unit` | A line is about | Kinds |
 | --- | --- | --- |
 | `run` | the run as a whole, which no field names | `Internal.error`, `Usage.arguments`, `Usage.system`, `Build.failed`, `Budget.within`, `Budget.over` |
-| `specPlace` | a place in the spec: a module's `file`, `line` and `col` | `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.keepingBuiltinValue`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.shadowedImport`, `Restricted.mixedReference`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.annotationNeeded`, `Illegal.duplicateName`, `Illegal.caseName`, `Illegal.reservedName`, `Illegal.tagLabel`, `Illegal.scenarioName`, `Illegal.nameNotLiteral`, `Illegal.ownerType`, `Illegal.ownerDistinct`, `Illegal.duplicateDeclaration`, `Illegal.unknownSource`, `Illegal.unknownHandle`, `Illegal.unlistedInput`, `Illegal.inputType`, `Illegal.notData`, `Illegal.tableKey`, `Illegal.machineKey`, `Illegal.rejectionType`, `Illegal.initialInstances`, `Illegal.initialInvariant`, `Illegal.initialBounds`, `Illegal.minimum`, `Illegal.scopePerService`, `Illegal.notInService`, `Illegal.duplicateSetting`, `Illegal.boundField`, `Illegal.valuesMissing` |
+| `specPlace` | a place in the spec: a module's `file`, `line` and `col` | `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.keepingBuiltinValue`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.shadowedImport`, `Restricted.mixedReference`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.annotationNeeded`, `Illegal.duplicateName`, `Illegal.caseName`, `Illegal.reservedName`, `Illegal.tagLabel`, `Illegal.nameNotLiteral`, `Illegal.ownerType`, `Illegal.ownerDistinct`, `Illegal.duplicateDeclaration`, `Illegal.unknownSource`, `Illegal.unknownHandle`, `Illegal.notData`, `Illegal.tableKey`, `Illegal.machineKey`, `Illegal.rejectionType`, `Illegal.initialInstances`, `Illegal.initialInvariant`, `Illegal.initialBounds`, `Illegal.minimum`, `Illegal.scopePerService`, `Illegal.notInService`, `Illegal.duplicateSetting`, `Illegal.boundField`, `Illegal.valuesMissing` |
 | `service` | one service, `service` | `Check.passed`, `Explore.coverage` |
 | `target` | one target of a service, `service` and `target` | `Target.holds`, `Target.violated`, `Target.undecided`, `Target.unreachable`, `Target.reached`, `Target.notFound` |
-| `scenario` | one scenario of a service, `service` and `scenario` | `Test.passed`, `Test.changed`, `Test.written`, `Test.badStep`, `Test.fault` |
 | `traceFile` | one trace file, `trace` | `Verify.passed`, `Verify.differs`, `Verify.fault`, `Verify.invalid`, `Verify.undecided` |
 | `kind` | one kind of line, `explained` | `Explain.kind` |
 <!-- gen-dsl: end -->
@@ -117,9 +116,6 @@ A solver still running after ten minutes on one question ends the run in a `Usag
 `check` loads the IR and evaluates `spec()`.
 Every command but `explain` runs `check` first and stops at a finding.
 
-`test` runs each scenario from the service's `initial` records at time 0 and compares its trace with `snapshots/<service>/<scenario>.jsonl` line by line as text.
-A snapshot that `test` wrote or passed is one `verify` passes, unless `verify` runs out of the model's `tries`.
-
 `prove` prints, for each target, one line per input kind whose inputs can break it.
 The solver answers one question per step: per command, answer shape (one requester's request with one payload), event source and clock line, not per variant.
 A step's question asks for a state where every invariant holds and an input whose step breaks the target.
@@ -182,7 +178,6 @@ The entries are sorted, so a line depends on no order the run took.
 tazuna creates, overwrites and deletes files only under these roots, its write targets:
 
 - The test input directory that you name to `explore` and `search`, if it is new, empty or holds `.tazuna`, where they write traces and, run without `--only`, first delete the `.jsonl` files, and any symbolic link named `.jsonl`, which is removed itself and not followed.
-- `snapshots/` in the Gleam project, which `test --update` writes.
 - `build/tazuna/` in the Gleam project, where the launcher writes the IR and the engine keeps the answer cache in `prove-cache/` and each script it sends z3 in `scripts/`, deleted once z3 answers.
 - `tazuna/` in the user cache directory, which is `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows, and elsewhere `$XDG_CACHE_HOME`, or `~/.cache` where that is unset. The launcher keeps the engine and z3 it fetched in `<version>/<platform>/` there.
 
