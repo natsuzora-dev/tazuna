@@ -10,8 +10,8 @@ open Step
 section
 variable {v : ServiceV}
 
-theorem ownCommand_isSome {n : String} {i j : Ty}
-    (h : ∃ x ∈ v.commands, x.name = n ∧ x.input = i ∧ x.rejection = j) :
+theorem ownCommand_isSome {n : HandleName} {i j : Ty}
+    (h : ∃ x ∈ v.commands, x.handle = n ∧ x.input = i ∧ x.rejection = j) :
     (Step.ownCommand (v := v) n i j).isSome = true := by
   obtain ⟨x, hx, rfl, rfl, rfl⟩ := h
   unfold Step.ownCommand
@@ -21,8 +21,8 @@ theorem ownCommand_isSome {n : String} {i j : Ty}
   obtain ⟨⟨hj'⟩, e2⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.rejection)
   simp only [beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
 
-theorem ownQuery_isSome {n : String} {i o : Ty}
-    (h : ∃ x ∈ v.queries, x.name = n ∧ x.input = i ∧ x.output = o) :
+theorem ownQuery_isSome {n : HandleName} {i o : Ty}
+    (h : ∃ x ∈ v.queries, x.handle = n ∧ x.input = i ∧ x.output = o) :
     (Step.ownQuery (v := v) n i o).isSome = true := by
   obtain ⟨x, hx, rfl, rfl, rfl⟩ := h
   unfold Step.ownQuery
@@ -234,8 +234,8 @@ theorem effOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (eff :
   cases eff with
   | request r =>
     have hd := hH _ h
-    have hext : r.handle.kind.isExternal = true := by
-      cases hr : r.rejection <;> simp [RequestV.handle, hr, HandleSite.kind, DeclKind.isExternal]
+    have hext : r.site.kind.isExternal = true := by
+      cases hr : r.rejection <;> simp [RequestV.site, hr, HandleSite.kind, DeclKind.isExternal]
     simp only [HandleSite.Named, hext] at hd
     simp only [Bool.not_true, Bool.false_or, List.all_eq_true] at hd
     obtain ⟨xd, hxd, hb⟩ := List.any_eq_true.1 (hd v hv)
@@ -243,7 +243,7 @@ theorem effOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (eff :
     refine ⟨xd, hxd, ?_⟩
     obtain ⟨_, d⟩ := xd
     cases hr : r.rejection <;>
-      simp_all [RequestV.handle, HandleSite.name, HandleSite.declaredBy, HandleSite.kind, HandleSite.types,
+      simp_all [RequestV.site, HandleSite.handle, HandleSite.declaredBy, HandleSite.kind, HandleSite.types,
         requestDeclaredBy]
   | own o =>
     cases o with

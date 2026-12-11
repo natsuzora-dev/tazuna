@@ -15,9 +15,9 @@ inductive Cause where
   does not. -/
   | restricted (k : Restricted) (byEngine : k.byEngine = true)
   | converterBug
-  /-- A built-in named by a string literal (`Prim.literalName`) is written where no literal names it: check's rule
-  `Illegal.nameNotLiteral`, found here since the core program holds the name on the built-in. -/
-  | nameNotLiteral (at_ : SpecPlace) (p : Prim) (h : p.literalName = true)
+  /-- A built-in that makes a handle (`Prim.makesHandle`) is written where no function names the handle: check's rule
+  `Illegal.handleNotFunction`, found here since the core program holds the name on the built-in. -/
+  | handleNotFunction (at_ : SpecPlace) (p : Prim) (h : p.makesHandle = true)
   /-- The engine reached a limit of its own, which neither the spec nor the converter breaks. -/
   | engineLimit
 deriving Inhabited

@@ -93,7 +93,7 @@ def ensuresKey (σ : Nat → Nat) (δ : Int) {i o : Ty} : {j : Option Ty} → En
   | _, .query f => funKey σ δ f
 
 def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pending e) : ErlangTerm :=
-  .tuple [.int (ω p.id), requesterKey σ δ p.requester, .bin p.external, .bin p.request.name,
+  .tuple [.int (ω p.id), requesterKey σ δ p.requester, .bin p.external, .bin p.request.handle.module, .bin p.request.handle.name,
     .tuple [tyKey p.request.input, tyKey p.request.output, .list (p.request.rejection.toList.map tyKey)],
     Ty.canonBy σ δ p.request.input p.request.value, ensuresKey σ δ p.request.ensures,
     funKey σ δ p.request.onAnswer]

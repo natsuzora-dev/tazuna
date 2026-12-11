@@ -25,5 +25,5 @@ pub fn external() -> tazuna.External {
 }
 
 pub fn send() -> tazuna.ExternalCommand(Mail, Nil, SendRefusal) {
-  tazuna.external_command(name: "send")
+  tazuna.external_command()
 }

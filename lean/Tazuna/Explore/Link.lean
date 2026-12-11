@@ -103,11 +103,11 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
     {p q : Pending e} (hp : PendingKeyable P p) (hq : PendingKeyable P q) (hx : ∀ c ∈ pendingLeaves ctrLeaf p, A c)
     (hy : ∀ c ∈ pendingLeaves ctrLeaf q, B c) (hpw : W p.id) (hqw : W' q.id)
     (h : pendingKey σ ω δ p = pendingKey σ' ω' δ' q) : Pending.Rel R p q := by
-  obtain ⟨id, snd, ext, name, input, output, rej, value, ens, onA⟩ := p
-  obtain ⟨id', snd', ext', name', input', output', rej', value', ens', onA'⟩ := q
+  obtain ⟨id, snd, ext, ⟨md, name⟩, input, output, rej, value, ens, onA⟩ := p
+  obtain ⟨id', snd', ext', ⟨md', name'⟩, input', output', rej', value', ens', onA'⟩ := q
   simp only [pendingKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, ErlangTerm.bin.injEq,
     ErlangTerm.list.injEq, and_true] at h
-  obtain ⟨hid, hsnd, rfl, rfl, ⟨hin, hout, hrej⟩, hval, hens, hon⟩ := h
+  obtain ⟨hid, hsnd, rfl, rfl, rfl, ⟨hin, hout, hrej⟩, hval, hens, hon⟩ := h
   obtain rfl := tyKey_inj _ _ hin
   obtain rfl := tyKey_inj _ _ hout
   have hopt : ∀ a b : Option Ty, a.toList.map tyKey = b.toList.map tyKey → a = b := by

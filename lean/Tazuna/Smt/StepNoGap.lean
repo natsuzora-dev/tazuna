@@ -859,7 +859,7 @@ theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : RequestShape v.event
         simp only [EffectKey.owner, Step.requestOwner] at hown
         rw [Option.map_eq_none_iff, List.find?_eq_none] at hown
         exact absurd (hown _ hd0) (by simp [RequestShape.key, Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind,
-          DeclaredV.name, DeclaredV.types])
+          DeclaredV.handle, DeclaredV.types])
       | some x1 => exact ⟨x1, rfl⟩
     · cases hrs
   | externalQuery n i o f =>
@@ -872,7 +872,7 @@ theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : RequestShape v.event
         simp only [EffectKey.owner, Step.requestOwner] at hown
         rw [Option.map_eq_none_iff, List.find?_eq_none] at hown
         exact absurd (hown _ hd0) (by simp [RequestShape.key, Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind,
-          DeclaredV.name, DeclaredV.types])
+          DeclaredV.handle, DeclaredV.types])
       | some x1 => exact ⟨x1, rfl⟩
     · cases hrs
   | command _ | query _ | source _ _ => simp at hrs
@@ -1170,7 +1170,7 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (hev
     · rename_i hn; exact absurd hn (siteFor_of_mem (sitesOf_mono hsub hs'))
   · cases hk
 
-theorem ownKey_rejection {e : Ty} {n : String} {cc i j : Ty} {a : SiteKey}
+theorem ownKey_rejection {e : Ty} {n : HandleName} {cc i j : Ty} {a : SiteKey}
     (hk : OwnKey.command e n cc i j a ∈ (Layout.kindsOf v).owns) : ∃ x ∈ v.commands, j = x.rejection := by
   have chk := c.checked v hv
   simp only [Layout.kindsOf] at hk
@@ -1555,9 +1555,9 @@ theorem serviceEnv_ofService :
   obtain ⟨ns, hns⟩ := Found.all_of (L := Layout.ofService v bnd) (t := fun sh => .tuple sh.ensuresΓ) (xs := shapes v)
     fun _ hsh => has_find_tuple (answerOk_ofService hv hsh).ensuresΓ.1
   obtain ⟨dts, hdts⟩ := datatypes_ofService v (bnd := bnd)
-  obtain ⟨ow, how⟩ := needAll_of (g := fun key : EffectKey => .layout (.effectKind key.name))
+  obtain ⟨ow, how⟩ := needAll_of (g := fun key : EffectKey => .layout (.effectKind key.name.name))
     (f := fun key : EffectKey => key.owner v.declared) (ownersOk_ofService v (bnd := bnd))
-  obtain ⟨sh, hsh⟩ := needAll_of (g := fun key : OwnKey => .layout (.effectKind key.name)) (f := ownShape v c.P)
+  obtain ⟨sh, hsh⟩ := needAll_of (g := fun key : OwnKey => .layout (.effectKind key.name.name)) (f := ownShape v c.P)
     (xs := (Layout.ofService v bnd).ownsOf v.event) fun key hk => by
       have hkK : key ∈ (Layout.kindsOf v).owns := by
         rw [← (allSorted_ofService v).2.2]; exact (List.mem_filter.1 hk).1

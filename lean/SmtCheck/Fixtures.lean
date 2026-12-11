@@ -14,6 +14,9 @@ open Tazuna Tazuna.Ir Tazuna.Smt
 -- Here, not where the types are: a derived Repr of a nested type is a partial def, which the engine may not link.
 deriving instance Repr for Ty, Val, Answer, Unencodable, LayoutGap, EncodeGap
 
+/-- A fixture's handle, named by a string. -/
+instance : Coe String HandleName := ⟨fun s => ⟨"m", s⟩⟩
+
 abbrev E (t : Ty) := Expr [] [] t
 
 def recsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r := .field (ft := r) "records" 0 (by simp) x default
@@ -75,7 +78,7 @@ def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
       (.cons (.field (ft := .int) "input" 2 (by simp) (.var .here) default) .nil)))
 
 def getQ : QueryV recordsT .str :=
-  { name := "get", input := .int, output := Ty.result .int Ty.nil, callers := [Step.outside (c := .str) (str! "alice"), Step.own],
+  { handle := "get", input := .int, output := Ty.result .int Ty.nil, callers := [Step.outside (c := .str) (str! "alice"), Step.own],
     accepts := acceptsR, resolve := .closed resolveE, place := default }
 
 def querySvc : ServiceV :=
@@ -183,7 +186,7 @@ def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineContext recordsT .int s
   let ctx : Expr [] [Ty.machineContext recordsT .int st] (Ty.machineContext recordsT .int st) := .var .here
   let key : Expr [] [Ty.machineContext recordsT .int st] .int := .field (ft := .int) "key" 1 (by simp) ctx default
   let handle : Expr [] [Ty.machineContext recordsT .int st] (.dsl .externalCommand [.int, Ty.nil, Ty.nil]) :=
-    .call (.prim .externalCommand [.int, Ty.nil, Ty.nil] rfl ⟨default, str! "send"⟩) .nil
+    .call (.prim .externalCommand [.int, Ty.nil, Ty.nil] rfl ⟨default, ⟨"m", "send"⟩⟩) .nil
   let body : Expr [] [.int] answerTyE := .lam (.list (.cons (.var (.there .here)) .nil) default)
   let clo : Expr [] [Ty.machineContext recordsT .int st] (.dsl .closure [answerTyE]) :=
     .close ⟨⟨"m.f3", 7⟩, "", "", default⟩ (.cons key .nil) rfl rfl rfl body
@@ -256,7 +259,7 @@ def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
   .lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list (.cons inputOf (.cons inputOf .nil)) default) .nil) default)
 
 def twiceC : CommandV recordsT .int .str :=
-  { name := "twice", input := .int, rejection := .str, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := acceptsR,
+  { handle := "twice", input := .int, rejection := .str, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := acceptsR,
     decide := .closed twiceDecideE, ensures := [], place := default }
 
 def twiceSvc : ServiceV := { writeSvc with name := "t", declarations := [.command twiceC] }
@@ -271,7 +274,7 @@ def answerMScriptOf (slots : Nat) : Except String Script :=
   boundScript (svcLayout writeSvc slots) writeSites writeSvc (answerAt 0 0 (.int 2) (stateWidth writeSvc))
 
 def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str, .int, .str, Ty.sendable]) :=
-  .call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl ⟨default, str! "put"⟩)
+  .call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl ⟨default, ⟨"m", "put"⟩⟩)
     (.cons aliceOwnE
       (.cons (.list (.cons (.call (.prim .rule [.int] rfl default)
           (.cons (.str (str! "positive")) (.cons (.close ⟨⟨"m.f20", 1⟩, "", "", default⟩ .nil rfl rfl rfl acceptsE) .nil))) .nil) default)
@@ -301,7 +304,7 @@ def nextResolveE : E (.fn [qctxT] .int) :=
   .lam (.bin .add (.field (ft := .int) "input" 2 (by simp) (.var .here) default) (.int 1) default)
 
 def nextQ : QueryV recordsT .str :=
-  { name := "next", input := .int, output := .int, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := acceptsR,
+  { handle := "next", input := .int, output := .int, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := acceptsR,
     resolve := .closed nextResolveE, place := default }
 
 def answerIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil) default)
@@ -361,7 +364,7 @@ def onceE : Expr [] [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl .ef
   .lam (boolCase (.bin .lt (.var (.there .here)) (.int 5) default) (.list (.cons oncePutE .nil) default) (.list .nil default))
 
 def cascSvc (cascade : Int) : ServiceV :=
-  { writeSvc with name := "c", declarations := [.command { twiceC with name := "put" }], reactions := [⟨"once", .closed onceE, default⟩],
+  { writeSvc with name := "c", declarations := [.command { twiceC with handle := "put" }], reactions := [⟨"once", .closed onceE, default⟩],
                   cascade := cascade }
 
 def cascSites : List AnySite := writeSites ++ [onceSite.any]

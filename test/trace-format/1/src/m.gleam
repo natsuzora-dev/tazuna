@@ -117,7 +117,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
@@ -133,7 +132,7 @@ fn add() -> tazuna.Command(
 }
 
 fn tick() -> tazuna.Source(Int) {
-  tazuna.source(name: "tick")
+  tazuna.source()
 }
 
 fn note() -> tazuna.Command(
@@ -145,7 +144,6 @@ fn note() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "note",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, Note)) {
@@ -157,7 +155,6 @@ fn note() -> tazuna.Command(
 
 fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
-    name: "total",
     callers: tazuna.outside(User, []),
     accepts: [],
     resolve: fn(ctx: tazuna.QueryContext(Records, Caller, Nil)) {
@@ -175,7 +172,6 @@ fn pair() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "pair",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, Nil)) {
@@ -196,7 +192,6 @@ fn is_first() -> tazuna.Query(
   tazuna.OutsideOnly,
 ) {
   tazuna.query(
-    name: "is_first",
     callers: tazuna.outside(User, []),
     accepts: [],
     resolve: fn(ctx: tazuna.QueryContext(Records, Caller, tazuna.Id)) {
@@ -260,7 +255,7 @@ fn invariants() -> List(tazuna.Rule(Records)) {
 }
 
 fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
-  tazuna.external_command(name: "send")
+  tazuna.external_command()
 }
 
 pub fn model() -> tazuna.Model {

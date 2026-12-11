@@ -1,1 +1,1 @@
-{"col":7,"declaredBy":"mail","file":"src/m.gleam","handleKind":"externalCommand","kind":"Illegal.duplicateDeclaration","line":67,"name":"send"}
+{"col":7,"declaredBy":"mail","file":"src/m.gleam","handleKind":"externalCommand","kind":"Illegal.duplicateDeclaration","line":66,"name":"send"}

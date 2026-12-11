@@ -68,7 +68,7 @@ def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
   ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelDatas L f.Γ f.env vals
 
 def EffectKey.Holds {e : Ty} (key : EffectKey) (r : RequestV e) (vals : List Val) : Prop :=
-  r.name = key.name ∧ r.input = key.input ∧ r.output = key.output ∧
+  r.handle = key.name ∧ r.input = key.input ∧ r.output = key.output ∧
     r.rejection = key.rejection ∧ r.onAnswer.source.site = key.answer.site ∧ r.onAnswer.Γ = key.answer.Γ ∧
     ∃ vi ve va, vals = [vi, ve, va] ∧ RelData L r.input r.value vi ∧ CapRel L r.onAnswer va ∧
     match r.ensures.get?, key.ensures.get? with
@@ -111,8 +111,8 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a 
   | .closure, [_], f, c => ClosureRel M L f c
   | .externalCommand, [_, _, _], n, c => n = c
   | .externalQuery, [_, _], (n, f), (c, cc) => n = c ∧ ClosureRel M L f cc
-  | .command, [_, _, _, _, _, _], x, c => x.1.name = c
-  | .query, [_, _, _, _, _], x, c => x.1.name = c
+  | .command, [_, _, _, _, _, _], x, c => x.1.handle = c
+  | .query, [_, _, _, _, _], x, c => x.1.handle = c
   | .callers, _, _, _ => True
   | .rule, a, x, s => RelV L (.dsl .rule a) x (Term.denote M s)
   | .spec, a, x, s => RelV L (.dsl .spec a) x (Term.denote M s)

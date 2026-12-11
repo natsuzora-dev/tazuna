@@ -32,7 +32,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
@@ -77,7 +76,6 @@ fn tally_add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {

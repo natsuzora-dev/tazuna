@@ -32,7 +32,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
@@ -68,12 +67,9 @@ fn probe() -> tazuna.Query(
   Int,
   tazuna.OutsideOnly,
 ) {
-  tazuna.query(
-    name: "probe",
-    callers: tazuna.outside(User, []),
-    accepts: [],
-    resolve: fn(_c) { 1 },
-  )
+  tazuna.query(callers: tazuna.outside(User, []), accepts: [], resolve: fn(_c) {
+    1
+  })
 }
 
 fn counter() -> tazuna.Service(Records) {

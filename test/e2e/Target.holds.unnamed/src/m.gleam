@@ -71,7 +71,6 @@ fn add() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside_and_own(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {

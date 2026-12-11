@@ -199,7 +199,6 @@ pub fn start_screening() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "start screening",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(
@@ -245,7 +244,6 @@ pub fn retry_payment() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "retry payment",
     callers: tazuna.outside(shared.Staff, []),
     accepts: [],
     decide: fn(
@@ -280,7 +278,6 @@ pub fn refund_payment() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "refund payment",
     callers: tazuna.outside(shared.Staff, []),
     accepts: [],
     decide: fn(
@@ -316,7 +313,6 @@ pub fn withdraw() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "withdraw",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(
@@ -361,7 +357,6 @@ pub fn give_up() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "give up",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(
@@ -391,7 +386,6 @@ pub fn payment_state() -> tazuna.Query(
   tazuna.OutsideOnly,
 ) {
   tazuna.query(
-    name: "payment state",
     callers: tazuna.outside(shared.Staff, []),
     accepts: [],
     resolve: fn(ctx) { state_of(ctx.records, ctx.input) },

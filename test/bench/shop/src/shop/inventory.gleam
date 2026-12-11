@@ -16,7 +16,7 @@ pub type Records {
 }
 
 pub fn reservation_events() -> tazuna.Source(Reservation) {
-  tazuna.source(name: "reservation")
+  tazuna.source()
 }
 
 /// The outcome of reserving an order's lines: all of them, or none and the

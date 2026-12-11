@@ -10,7 +10,6 @@ pub fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(records.User, []),
     accepts: [tazuna.rule("positive", fn(amount) { amount > 0 })],
     decide: fn(ctx: tazuna.CommandContext(records.Records, records.Caller, Int)) {

@@ -265,19 +265,19 @@ def invariants (s : State v) : List InvariantRule :=
 theorem invariants_init (h : broken (rulesAt v.invariants v.initial) = []) : invariants (State.init v) = [] := by
   simp [invariants, State.init, h]
 
-def requestDeclaredBy (name : String) (input output : Ty) (rejection : Option Ty) (xd : String × ExternalDeclaredV) :
+def requestDeclaredBy (name : HandleName) (input output : Ty) (rejection : Option Ty) (xd : String × ExternalDeclaredV) :
     Bool :=
   xd.2.key.same ⟨if rejection.isSome then .externalCommand else .externalQuery, name, [input, output] ++ rejection.toList⟩
 
-def requestOwner (name : String) (input output : Ty) (rejection : Option Ty) (ds : List (String × ExternalDeclaredV)) :
+def requestOwner (name : HandleName) (input output : Ty) (rejection : Option Ty) (ds : List (String × ExternalDeclaredV)) :
     Option String :=
   (ds.find? (requestDeclaredBy name input output rejection)).map (·.1)
 
 abbrev _root_.Tazuna.Ir.RequestV.declaredBy {e : Ty} (r : RequestV e) : String × ExternalDeclaredV → Bool :=
-  requestDeclaredBy r.name r.input r.output r.rejection
+  requestDeclaredBy r.handle r.input r.output r.rejection
 
 abbrev _root_.Tazuna.Ir.RequestV.ownerIn {e : Ty} (r : RequestV e) : List (String × ExternalDeclaredV) → Option String :=
-  requestOwner r.name r.input r.output r.rejection
+  requestOwner r.handle r.input r.output r.rejection
 
 def _root_.Tazuna.Ir.EffectV.isRequest {e : Ty} : EffectV e → Bool
   | .request _ => true
@@ -363,17 +363,17 @@ def fire (s : State v) : Option (TimerRef v) → Option (State v × List (Reques
   | none => some (s, [])
   | some t => (fireAt s.records s.now t.machine t.key s.machines).map fun x => ({ s with machines := x.1 }, x.2)
 
-def ownCommand (name : String) (i j : Ty) :
+def ownCommand (name : HandleName) (i j : Ty) :
     Option ((x : CommandV v.records v.event v.caller) ×' (x ∈ v.commands ∧ i = x.input ∧ j = x.rejection)) :=
-  v.commands.attach.findSome? fun ⟨x, hx⟩ => if x.name == name then
+  v.commands.attach.findSome? fun ⟨x, hx⟩ => if x.handle == name then
     match Ty.same i x.input, Ty.same j x.rejection with
     | some ⟨hi⟩, some ⟨hj⟩ => some ⟨x, hx, hi, hj⟩
     | _, _ => none
   else none
 
-def ownQuery (name : String) (i o : Ty) :
+def ownQuery (name : HandleName) (i o : Ty) :
     Option ((x : QueryV v.records v.caller) ×' (x ∈ v.queries ∧ i = x.input ∧ o = x.output)) :=
-  v.queries.attach.findSome? fun ⟨x, hx⟩ => if x.name == name then
+  v.queries.attach.findSome? fun ⟨x, hx⟩ => if x.handle == name then
     match Ty.same i x.input, Ty.same o x.output with
     | some ⟨hi⟩, some ⟨ho⟩ => some ⟨x, hx, hi, ho⟩
     | _, _ => none
@@ -383,9 +383,9 @@ def ownQuery (name : String) (i o : Ty) :
 one of that name takes `Own`. -/
 def _root_.Tazuna.Ir.OwnOk (v : ServiceV) : OwnEffectV v.event → Prop
   | .command n c i j _ _ => (Ty.same c v.caller).isSome ∧ (ownCommand (v := v) n i j).isSome ∧
-      ∀ x ∈ v.commands, x.name = n → ownIn x.callers = true
+      ∀ x ∈ v.commands, x.handle = n → ownIn x.callers = true
   | .query n c i o _ _ => (Ty.same c v.caller).isSome ∧ (ownQuery (v := v) n i o).isSome ∧
-      ∀ x ∈ v.queries, x.name = n → ownIn x.callers = true
+      ∀ x ∈ v.queries, x.handle = n → ownIn x.callers = true
 
 /-- An own effect the service runs (`OwnOk`), as its queue holds it. -/
 abbrev _root_.Tazuna.Ir.OwnSend (v : ServiceV) := { o : OwnEffectV v.event // OwnOk v o }
@@ -818,7 +818,7 @@ theorem step_keeps (P : State v → Prop) {s : State v} {x : Input v} (hs : P s)
   exact step_cases (motive := fun r => P r.state) (fun _ _ => hb) (fun a h => hfin _ a hb h)
 
 omit [Runnable v] in
-theorem ownCommand_name {n : String} {i j : Ty} {y} (h : Step.ownCommand (v := v) n i j = some y) : y.1.name = n := by
+theorem ownCommand_name {n : HandleName} {i j : Ty} {y} (h : Step.ownCommand (v := v) n i j = some y) : y.1.handle = n := by
   unfold Step.ownCommand at h
   obtain ⟨⟨x, hx⟩, -, hy⟩ := List.exists_of_findSome?_eq_some h
   simp only at hy
@@ -829,7 +829,7 @@ theorem ownCommand_name {n : String} {i j : Ty} {y} (h : Step.ownCommand (v := v
   · cases hy
 
 omit [Runnable v] in
-theorem ownQuery_name {n : String} {i o : Ty} {y} (h : Step.ownQuery (v := v) n i o = some y) : y.1.name = n := by
+theorem ownQuery_name {n : HandleName} {i o : Ty} {y} (h : Step.ownQuery (v := v) n i o = some y) : y.1.handle = n := by
   unfold Step.ownQuery at h
   obtain ⟨⟨x, hx⟩, -, hy⟩ := List.exists_of_findSome?_eq_some h
   simp only at hy

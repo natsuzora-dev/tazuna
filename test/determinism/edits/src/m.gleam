@@ -20,7 +20,7 @@ pub type Pair(a) {
 }
 
 fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
-  tazuna.external_command(name: "send")
+  tazuna.external_command()
 }
 
 fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
@@ -40,7 +40,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
@@ -63,7 +62,6 @@ fn audit() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "audit",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {

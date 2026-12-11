@@ -40,21 +40,11 @@ fn resolve(ctx: tazuna.QueryContext(Records, Caller, Nil)) -> Int {
 }
 
 fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
-  tazuna.query(
-    name: "total",
-    callers: tazuna.outside(User, []),
-    accepts: [],
-    resolve: resolve,
-  )
+  tazuna.query(callers: tazuna.outside(User, []), accepts: [], resolve: resolve)
 }
 
 fn total_own() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.Sendable) {
-  tazuna.query(
-    name: "total",
-    callers: tazuna.own(),
-    accepts: [],
-    resolve: resolve,
-  )
+  tazuna.query(callers: tazuna.own(), accepts: [], resolve: resolve)
 }
 
 fn again() -> tazuna.Reaction(Records, Event) {

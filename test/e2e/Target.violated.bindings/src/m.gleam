@@ -56,7 +56,6 @@ fn make() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "make",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, Nil)) {
@@ -86,7 +85,6 @@ fn mark() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "mark",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, tazuna.Id)) {

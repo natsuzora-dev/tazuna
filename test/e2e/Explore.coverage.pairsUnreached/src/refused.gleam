@@ -94,7 +94,6 @@ fn ask() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "ask",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
@@ -105,9 +104,7 @@ fn ask() -> tazuna.Command(
 }
 
 fn score() -> tazuna.ExternalQuery(Int, Int) {
-  tazuna.external_query(name: "score", ensures: fn(_amount: Int, s: Int) {
-    s <= 100
-  })
+  tazuna.external_query(ensures: fn(_amount: Int, s: Int) { s <= 100 })
 }
 
 fn lookup() -> tazuna.Reaction(Records, Event) {

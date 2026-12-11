@@ -85,7 +85,6 @@ fn see() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "see",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {

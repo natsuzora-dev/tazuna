@@ -235,7 +235,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
@@ -309,7 +308,6 @@ fn open() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "open",
     callers: tazuna.outside(Opener, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(AlarmRecords, AlarmCaller, Int)) {
@@ -333,7 +331,6 @@ fn arm() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "arm",
     callers: tazuna.outside(Opener, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(AlarmRecords, AlarmCaller, Int)) {
@@ -433,7 +430,6 @@ fn put() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "put",
     callers: tazuna.outside(Clerk, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(LedgerRecords, LedgerCaller, Int)) {
@@ -452,7 +448,6 @@ fn write() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "write",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(LedgerRecords, LedgerCaller, Int)) {
@@ -550,7 +545,6 @@ fn ask() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "ask",
     callers: tazuna.outside(Asker, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(ReplyRecords, ReplyCaller, Int)) {
@@ -572,7 +566,6 @@ fn reply() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "reply",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(ReplyRecords, ReplyCaller, Int)) {

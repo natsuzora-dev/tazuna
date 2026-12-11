@@ -26,7 +26,6 @@ fn rank() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "rank",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(_c: tazuna.CommandContext(Records, Caller, Int)) { Ok([Ranked]) },

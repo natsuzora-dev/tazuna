@@ -227,7 +227,6 @@ pub fn change_address() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "change address",
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
     accepts: [
       tazuna.rule("address is given", fn(input: AddressChange) {
@@ -272,7 +271,6 @@ pub fn rebook() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "rebook",
     callers: tazuna.outside(shared.Staff, []),
     accepts: [],
     decide: fn(
@@ -317,7 +315,6 @@ pub fn report_late() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "report late",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(
@@ -343,7 +340,6 @@ pub fn tracking() -> tazuna.Query(
   tazuna.OutsideOnly,
 ) {
   tazuna.query(
-    name: "tracking",
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
     accepts: [],
     resolve: fn(

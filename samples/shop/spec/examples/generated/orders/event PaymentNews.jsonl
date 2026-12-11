@@ -1,2 +1,2 @@
 {"service":"orders","trace":1}
-{"in":"event","name":"payment","time":0,"value":{"order":"0","tag":"PaymentTaken"}}
+{"in":"event","name":"payment_events","time":0,"value":{"order":"0","tag":"PaymentTaken"}}

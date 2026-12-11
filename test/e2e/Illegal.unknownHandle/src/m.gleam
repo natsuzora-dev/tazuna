@@ -26,7 +26,6 @@ fn bump() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "bump",
     callers: tazuna.outside_and_own(User, []),
     accepts: [],
     decide: fn(_c: tazuna.CommandContext(Records, Caller, Int)) { Ok([Sent]) },
@@ -35,7 +34,7 @@ fn bump() -> tazuna.Command(
 }
 
 fn ping() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
-  tazuna.external_command(name: "ping")
+  tazuna.external_command()
 }
 
 fn again() -> tazuna.Reaction(Records, Event) {

@@ -45,7 +45,7 @@ def Ensures.fn {i o : Ty} : {j : Option Ty} → (k : Ensures (fun t => (Γ : Lis
 
 structure RequestShape (e : Ty) where
   external : String
-  name : String
+  handle : HandleName
   input : Ty
   output : Ty
   rejection : Option Ty
@@ -53,6 +53,8 @@ structure RequestShape (e : Ty) where
   answerΓ : List Ty
   onAnswer : DataSite answerΓ (Ty.fn [answerTy output rejection] (.list e))
   hfields : (Ty.tuple [input, .tuple ensures.capturedΓ, .tuple answerΓ]).isData = true
+
+abbrev RequestShape.name {e : Ty} (sh : RequestShape e) : String := sh.handle.name
 
 theorem RequestShape.answer_data {e : Ty} (sh : RequestShape e) : (answerTy sh.output sh.rejection).isData = true := by
   have h := sh.onAnswer.ht
@@ -92,7 +94,7 @@ theorem PendingShape.hdata {e : Ty} (sh : PendingShape e) : (Ty.tuple sh.fields)
 def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens sh.fields) : Step.Pending e :=
   let y := Ty.down (.tuple sh.fields) sh.hdata x
   ⟨id, sh.requester.requester y.1, sh.external,
-    { name := sh.name, input := sh.input, output := sh.output, rejection := sh.rejection, value := y.2.1,
+    { handle := sh.handle, input := sh.input, output := sh.output, rejection := sh.rejection, value := y.2.1,
       ensures := sh.ensures.fn y.2.2.1, onAnswer := sh.onAnswer.fn y.2.2.2.1 }⟩
 
 
@@ -102,7 +104,7 @@ def requesterShapes (v : ServiceV) : List ((ks : List Ty) × RequesterShape ks �
 
 def requestShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (sites : List AnySite) : List (RequestShape e) :=
   declared.flatMap fun (x, d) =>
-    let mk (name : String) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) :
+    let mk (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) :
         List (RequestShape e) :=
       (sitesOf sites (Ty.fn [answerTy o j] (.list e))).filterMap fun ⟨aΓ, a⟩ =>
         if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isData = true then
@@ -128,7 +130,7 @@ def RequesterShape.key : {ks : List Ty} → RequesterShape ks → String × Opti
 structure ShapeKey where
   requester : String × Option Ty
   external : String
-  name : String
+  name : HandleName
   input : Ty
   output : Ty
   rejection : Option Ty
@@ -137,7 +139,7 @@ structure ShapeKey where
 deriving DecidableEq
 
 def PendingShape.key {e : Ty} (sh : PendingShape e) : ShapeKey :=
-  ⟨sh.requester.key, sh.external, sh.name, sh.input, sh.output, sh.rejection,
+  ⟨sh.requester.key, sh.external, sh.handle, sh.input, sh.output, sh.rejection,
     sh.ensures.get?.map (fun s => (s.2.site, s.1)), (sh.onAnswer.site, sh.answerΓ)⟩
 
 def shapes (v : ServiceV) : List (PendingShape v.event) :=
@@ -207,7 +209,7 @@ theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allSh
     obtain ⟨rq, hrq, rfl⟩ := h
     simp only [requestShapes, requestShapesAt, List.mem_flatMap] at hrq
     obtain ⟨⟨x, d⟩, hd, hrq⟩ := hrq
-    have hmk : ∀ (name : String) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j),
+    have hmk : ∀ (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j),
         (∀ s ∈ ens.get?, s.2.any ∈ S) → ∀ rq' ∈ ((sitesOf S (Ty.fn [answerTy o j] (.list v.event))).filterMap
           fun (⟨aΓ, a⟩ : (Γ : List Ty) × DataSite Γ _) =>
           if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isData = true then

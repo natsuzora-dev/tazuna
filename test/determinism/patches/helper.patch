@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -49,8 +49,7 @@
+@@ -48,8 +48,7 @@
      callers: tazuna.outside(User, []),
      accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
      decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
@@ -10,7 +10,7 @@
      },
      ensures: [
        tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
-@@ -60,6 +59,11 @@
+@@ -59,6 +58,11 @@
    )
  }
  

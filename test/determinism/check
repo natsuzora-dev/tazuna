@@ -189,8 +189,8 @@ done
 for owner in east west; do
   grep -q "\"inputKind\":{\"name\":\"ping\",\"source\":\"$owner\",\"tag\":\"event\"" "$work/sources/out.jsonl" || fail "the sources case printed no line for $owner's ping"
 done
-# A value set is of one owner's source, told by its event type, so each owner's ping takes its own: explore on the
-# sources case lists each owner's value set.
+# A value set is of one owner's source, told by the function that defines it, so each owner's ping takes its own:
+# explore on the sources case lists each owner's value set.
 run sources-values sources explore m --model model
 for owner in east west; do
   grep -q "\"inputKind\":{\"name\":\"ping\",\"source\":\"$owner\",\"tag\":\"event\"}" "$work/sources-values/out.jsonl" ||

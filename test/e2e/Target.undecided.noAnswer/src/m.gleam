@@ -114,7 +114,6 @@ fn set() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "set",
     callers: tazuna.outside(User, []),
     accepts: [
       tazuna.rule("positive", fn(x: #(Int, Int, Int)) {
@@ -160,7 +159,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(Tasks, Caller, Int)) {

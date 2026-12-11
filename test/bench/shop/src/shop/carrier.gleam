@@ -29,9 +29,9 @@ pub fn external() -> tazuna.External {
 }
 
 pub fn book() -> tazuna.ExternalCommand(Parcel, Label, BookingRefused) {
-  tazuna.external_command(name: "book")
+  tazuna.external_command()
 }
 
 pub fn scan_events() -> tazuna.Source(Scan) {
-  tazuna.source(name: "scan")
+  tazuna.source()
 }

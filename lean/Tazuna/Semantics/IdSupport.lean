@@ -123,7 +123,7 @@ a fresh source, which no value `IdsIn` holds. -/
 theorem Prim.ids (hI : ∀ s, I (.named s)) (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) :
     IdsIn I (p.ty.inst args) (p.den pl args h) := by
   cases p
-  all_goals simp only [Prim.ty, Prim.coreParams, Prim.literalName, Prim.sig, List.tail_cons, List.map, Ty.inst, Ty.insts, Ty.sendable]
+  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.sendable]
   all_goals first
     | (intro _ _; simp [IdsIn]; done)
     | skip

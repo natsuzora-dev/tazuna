@@ -320,13 +320,13 @@ theorem runOwn_fresh [Runnable v] {a b : Acc v} {e : OwnSend v} (h : runOwn a e 
     · cases h
     · cases h; exact applyEvents_fresh _ _
 
-theorem OwnEffectV.rel_command_inv {P : ValRen} {e : Ty} {n : String} {c i j : Ty} {x x' : i.den0}
+theorem OwnEffectV.rel_command_inv {P : ValRen} {e : Ty} {n : HandleName} {c i j : Ty} {x x' : i.den0}
     {f f' : Fun (Ty.fn [Ty.result Ty.nil j] (.list e))}
     (h : OwnEffectV.Rel P (.command n c i j x f) (.command n c i j x' f')) :
     Ty.rel0 P i x x' ∧ Fun.Rel P f f' := by
   cases h; exact ⟨‹_›, ‹_›⟩
 
-theorem OwnEffectV.rel_query_inv {P : ValRen} {e : Ty} {n : String} {c i o : Ty} {x x' : i.den0}
+theorem OwnEffectV.rel_query_inv {P : ValRen} {e : Ty} {n : HandleName} {c i o : Ty} {x x' : i.den0}
     {f f' : Fun (Ty.fn [o] (.list e))}
     (h : OwnEffectV.Rel P (.query n c i o x f) (.query n c i o x' f')) :
     Ty.rel0 P i x x' ∧ Fun.Rel P f f' := by

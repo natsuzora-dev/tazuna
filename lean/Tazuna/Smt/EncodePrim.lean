@@ -837,7 +837,7 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
   case sendCommand =>
     simp only [primCode] at h; cases h
     intro ⟨cmd, x, f, ()⟩ ⟨sn, sx, cf, ()⟩ ⟨hn, hx, hf, _⟩ r c hr _
-    change cmd.1.name = sn at hn
+    change cmd.1.handle = sn at hn
     change ClosureRel M L f cf at hf
     dsimp only at hr
     obtain ⟨it, h1, hr⟩ := bind_ok.1 hr
@@ -853,7 +853,7 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
   case sendQuery =>
     simp only [primCode] at h; cases h
     intro ⟨qry, x, f, ()⟩ ⟨sn, sx, cf, ()⟩ ⟨hn, hx, hf, _⟩ r c hr _
-    change qry.1.name = sn at hn
+    change qry.1.handle = sn at hn
     change ClosureRel M L f cf at hf
     dsimp only at hr
     obtain ⟨it, h1, hr⟩ := bind_ok.1 hr

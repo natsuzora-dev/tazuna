@@ -121,10 +121,10 @@ def Ty.toOption {t : Ty} : (Ty.option t).den → Option t.den
   | .inl (x, ()) => Option.some x
   | .inr _ => Option.none
 
-def sourceOwner (sources : List (String × String × Ty)) (name : String) (t : Ty) : Option String :=
+def sourceOwner (sources : List (String × HandleName × Ty)) (name : HandleName) (t : Ty) : Option String :=
   (sources.find? fun (_, n, u) => n == name && (Ty.same t u).isSome).map (·.1)
 
-theorem sourceOwner_mem {sources : List (String × String × Ty)} {name : String} {t : Ty} {o : String}
+theorem sourceOwner_mem {sources : List (String × HandleName × Ty)} {name : HandleName} {t : Ty} {o : String}
     (h : o ∈ sourceOwner sources name t) : (o, name, t) ∈ sources := by
   simp only [sourceOwner, Option.mem_def, Option.map_eq_some_iff] at h
   obtain ⟨⟨o', n, u⟩, hf, rfl⟩ := h
@@ -139,7 +139,7 @@ theorem resolve_sourced (services : List ServiceDecl) (externals : List External
     let sources := services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
     let vs := services.map (·.resolve declared (sourceOwner sources))
     ∀ v ∈ vs, ∀ sub ∈ v.subscriptions, ∀ o ∈ sub.source,
-      (o, sub.name, sub.event) ∈ vs.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries) := by
+      (o, sub.handle, sub.event) ∈ vs.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries) := by
   intro sources vs v hv sub hsub o ho
   have hvs : vs.flatMap (·.sourceEntries) = services.flatMap (·.sourceEntries) := by
     simp only [vs, List.flatMap_map]; rfl
@@ -214,12 +214,12 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .command, ⟨pl, name⟩, args, _ =>
     fun (callers, accepts, decide, ensures, ()) =>
     Subtype.mk (p := fun (x : CommandV _ _ _) => x.input = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
-    { name := name.1, input := (Ty.param 3).inst args, rejection := (Ty.param 4).inst args,
+    { handle := name, input := (Ty.param 3).inst args, rejection := (Ty.param 4).inst args,
       callers, accepts, decide, ensures, place := pl } ⟨rfl, rfl⟩
   | .query, ⟨pl, name⟩, args, _ =>
     fun (callers, accepts, resolve, ()) =>
     Subtype.mk (p := fun (x : QueryV _ _) => x.input = (Ty.param 2).inst args ∧ x.output = (Ty.param 3).inst args)
-    { name := name.1, input := (Ty.param 2).inst args, output := (Ty.param 3).inst args,
+    { handle := name, input := (Ty.param 2).inst args, output := (Ty.param 3).inst args,
       callers, accepts, resolve, place := pl } ⟨rfl, rfl⟩
   | .outside, _, _, h => let d := Prim.dataOf h rfl
     fun (first, others, ()) => (Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others).map fun c => .inl (c, ())
@@ -247,31 +247,31 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .reaction, ⟨pl, _⟩, _, _ => fun (name, react, ()) => { name := name.1, react, place := pl }
   | .external, ⟨pl, _⟩, _, _ => fun (name, declarations, ()) =>
     ⟨name.1, declarations.filterMap DeclaredV.external?, pl⟩
-  | .externalCommand, ⟨_, name⟩, _, _ => fun () => name.1
-  | .externalQuery, ⟨_, name⟩, _, _ => fun (ensures, ()) => (name.1, ensures)
-  | .source, _, _, _ => fun (name, ()) => name.1
+  | .externalCommand, ⟨_, name⟩, _, _ => fun () => name
+  | .externalQuery, ⟨_, name⟩, _, _ => fun (ensures, ()) => (name, ensures)
+  | .source, ⟨_, name⟩, _, _ => fun () => name
   | .requestCommand, _, args, h => let d := Prim.dataOf h rfl
     fun (name, input, onAnswer, ()) => .request
-    { name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args,
+    { handle := name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args,
       rejection := some ((Ty.param 3).inst args), value := Prim.dn d (.param 1) rfl input, ensures := .command,
       onAnswer }
   | .requestQuery, _, args, h => let d := Prim.dataOf h rfl
     fun ((name, ensures), input, onAnswer, ()) =>
     .request
-    { name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args, rejection := none,
+    { handle := name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args, rejection := none,
       value := Prim.dn d (.param 1) rfl input, ensures := .query ensures, onAnswer }
   | .sendCommand, _, args, h => let d := Prim.dataOf h rfl
     fun (c, input, onAnswer, ()) =>
     let c : CommandOf ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
       ((Ty.param 3).inst args) ((Ty.param 4).inst args) := c
-    .own (.command c.1.name ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
+    .own (.command c.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
   | .sendQuery, _, args, h => let d := Prim.dataOf h rfl
     fun (q, input, onAnswer, ()) =>
     let q : QueryOf ((Ty.param 0).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) := q
-    .own (.query q.1.name ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
+    .own (.query q.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
   | .subscribe, ⟨pl, _⟩, args, _ => fun (name, wrap, ()) =>
-    { name, event := (Ty.param 1).inst args, wrap, place := pl }
+    { handle := name, event := (Ty.param 1).inst args, wrap, place := pl }
   | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tries, bs, scopes, ()) => { scopes, resourceLimit, tries, budgets := bs, place := pl }
   | .scope, ⟨pl, _⟩, args, _ => fun (v, b, ex, sr, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v

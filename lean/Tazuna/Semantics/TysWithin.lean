@@ -210,7 +210,7 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     simp only [Ty.inst, List.getElem?_eq_getElem (hl ▸ hk : k < args.length), Option.getD_some]
     exact ha _ (List.getElem_mem _)
   cases p
-  all_goals simp only [Prim.ty, Prim.coreParams, Prim.literalName, Prim.sig, List.tail_cons, List.map, Ty.inst, Ty.insts, Ty.sendable]
+  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.sendable]
   all_goals first
     | exact fun _ _ => tysIn_data Q _ rfl _
     | (intro _ _; simp [TysIn, DslTysWithin]; done)

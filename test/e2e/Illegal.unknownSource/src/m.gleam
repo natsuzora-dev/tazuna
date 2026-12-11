@@ -27,7 +27,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(c: tazuna.CommandContext(Records, Caller, String)) {
@@ -37,9 +36,14 @@ fn add() -> tazuna.Command(
   )
 }
 
-/// The clock's ticks carry the time; the subscription below reads them as text.
+/// The clock's ticks, which the clock lists.
 fn tick() -> tazuna.Source(Int) {
-  tazuna.source(name: "tick")
+  tazuna.source()
+}
+
+/// Ticks as text, which nothing lists: the subscription below names them.
+fn tick_text() -> tazuna.Source(String) {
+  tazuna.source()
 }
 
 fn tasks(name: String) -> tazuna.Service(Records) {
@@ -49,9 +53,7 @@ fn tasks(name: String) -> tazuna.Service(Records) {
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [
-      tazuna.subscribe(to: tazuna.source(name: "tick"), wrap: fn(t: String) {
-        Added(t)
-      }),
+      tazuna.subscribe(to: tick_text(), wrap: fn(t: String) { Added(t) }),
     ],
     machines: [],
     reactions: [],

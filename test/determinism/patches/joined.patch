@@ -7,7 +7,7 @@
  
  pub type Records {
    Records(total: Int, last: option.Option(Int))
-@@ -143,11 +144,14 @@
+@@ -141,11 +142,14 @@
  }
  
  pub fn spec() -> tazuna.Spec {
@@ -27,7 +27,7 @@
  }
  
  pub fn model() -> tazuna.Model {
-@@ -161,6 +165,31 @@
+@@ -159,6 +163,31 @@
      ),
      scopes: [
        tazuna.scope(
@@ -59,7 +59,7 @@
          service: counter(),
          bounds: tazuna.bounds(at_most: 1, except: []),
          explore: tazuna.explore(
-@@ -175,3 +204,78 @@
+@@ -173,3 +202,77 @@
      ],
    )
  }
@@ -113,7 +113,6 @@
 +  tazuna.OutsideOnly,
 +) {
 +  tazuna.command(
-+    name: "book",
 +    callers: tazuna.outside(User, []),
 +    accepts: [],
 +    decide: fn(c: tazuna.CommandContext(Books, Caller, Int)) {

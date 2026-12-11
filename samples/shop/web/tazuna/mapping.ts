@@ -172,7 +172,7 @@ const aboutOrder = (tag: string): InboundEntry<{ orderId: string }> => ({
   fromSpec: (value) => ({ orderId: specOrderFields.parse(value).order }),
 });
 
-const ordersInbound = inbound<OrdersEvent>("order", {
+const ordersInbound = inbound<OrdersEvent>("order_events", {
   "order.placed": {
     tag: "OrderOpened",
     toSpec: ({ orderId, lines }, id) => ({ order: id(orderId), lines: lines.map(line) }),
@@ -251,7 +251,7 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
     requests: [
       {
         kind: "command",
-        name: "set price",
+        name: "set_price",
         route: { method: "POST", path: "/prices" },
         input: ({ body }) => ({ tag: "NewPrice", ...newPriceFields.parse(body) }),
         request: (input) => ({ body: newPriceFields.parse(input) }),
@@ -262,7 +262,7 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
       },
       {
         kind: "command",
-        name: "place order",
+        name: "place_order",
         route: { method: "POST", path: "/orders" },
         unparsed: (body) => !newOrder.pick({ email: true }).safeParse(body).success,
         input: ({ body }) => {
@@ -281,13 +281,13 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
       },
       {
         kind: "command",
-        name: "cancel order",
+        name: "cancel_order",
         ...byId("POST", "/orders/:id/cancel"),
         rejections: { order_not_found: "NoSuchOrder", order_not_open: "NotOpen" },
       },
       {
         kind: "query",
-        name: "order status",
+        name: "order_status",
         ...byId("GET", "/orders/:id"),
         output: (status: number, body: Json) => (status === 404 ? none : some(orderStatus(body))),
       },
@@ -317,11 +317,11 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
       { "order.placed": ({ orderId }) => [orderId] },
     ),
     inbound: [
-      ...inbound<InventoryEvent>("stock", {
+      ...inbound<InventoryEvent>("stock_events", {
         "stock.reserved": aboutOrder("StockReserved"),
         "stock.reservation_failed": aboutOrder("StockShort"),
       }),
-      ...inbound<PaymentsEvent>("payment", {
+      ...inbound<PaymentsEvent>("payment_events", {
         "payment.captured": aboutOrder("PaymentTaken"),
         "payment.declined": aboutOrder("PaymentFailed"),
       }),
@@ -335,7 +335,7 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
     requests: [
       {
         kind: "command",
-        name: "restock product",
+        name: "restock_product",
         route: { method: "POST", path: "/deliveries" },
         input: ({ body }) => ({ tag: "Delivery", ...deliveryFields.parse(body) }),
         request: (input) => ({ body: deliveryFields.parse(input) }),
@@ -346,7 +346,7 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
       },
       {
         kind: "query",
-        name: "stock level",
+        name: "stock_level",
         route: { method: "GET", path: "/stock" },
         input: ({ query }) => query.get("sku") ?? "",
         request: (input) => ({ query: { sku: z.string().parse(input) } }),
@@ -366,7 +366,7 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
     requests: [
       {
         kind: "query",
-        name: "payment status",
+        name: "payment_status",
         ...byId("GET", "/payments/:id"),
         output: (status: number, body: Json) => (status === 404 ? none : some(paymentStatus(body))),
       },

@@ -12,7 +12,7 @@
  /// A declared type with a parameter, which the edits rename.
  pub type Pair(a) {
    Pair(left: a, right: a)
-@@ -36,7 +41,7 @@
+@@ -36,13 +41,14 @@
    Event,
    Caller,
    Int,
@@ -21,7 +21,6 @@
    tazuna.OutsideOnly,
  ) {
    tazuna.command(
-@@ -44,6 +49,7 @@
      callers: tazuna.outside(User, []),
      accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
      decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {

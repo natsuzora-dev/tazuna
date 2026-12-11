@@ -1,12 +1,12 @@
 --- m.gleam
 +++ m.gleam
-@@ -142,8 +142,8 @@
+@@ -134,8 +134,8 @@
        tazuna.declare_command(audit()),
      ],
      subscriptions: [
--      tazuna.subscribe(to: ping_count(), wrap: fn(n: Int) { Added(n) }),
-       tazuna.subscribe(to: ping_text(), wrap: fn(_t: String) { Audited(0) }),
-+      tazuna.subscribe(to: ping_count(), wrap: fn(n: Int) { Added(n) }),
+-      tazuna.subscribe(to: east.ping(), wrap: fn(n: Int) { Added(n) }),
+       tazuna.subscribe(to: west.ping(), wrap: fn(_t: String) { Audited(0) }),
++      tazuna.subscribe(to: east.ping(), wrap: fn(n: Int) { Added(n) }),
      ],
      machines: [],
      reactions: [notify(), recheck()],

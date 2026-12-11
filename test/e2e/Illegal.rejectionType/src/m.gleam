@@ -14,7 +14,7 @@ pub type Caller {
 }
 
 fn send() -> tazuna.ExternalCommand(String, Nil, String) {
-  tazuna.external_command(name: "send")
+  tazuna.external_command()
 }
 
 fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
@@ -31,7 +31,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(c: tazuna.CommandContext(Records, Caller, String)) {

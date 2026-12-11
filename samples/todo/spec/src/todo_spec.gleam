@@ -125,7 +125,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [
       tazuna.rule("title is not empty", fn(title: String) { title != "" }),
@@ -155,7 +154,6 @@ fn complete() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "complete",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, tazuna.Id)) {
@@ -182,7 +180,6 @@ fn remind() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "remind",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, tazuna.Id)) {
@@ -195,7 +192,6 @@ fn remind() -> tazuna.Command(
 
 fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
-    name: "open tasks",
     callers: tazuna.outside(User, []),
     accepts: [],
     resolve: fn(ctx: tazuna.QueryContext(Records, Caller, Nil)) {
@@ -362,5 +358,5 @@ fn mailer() -> tazuna.External {
 }
 
 fn send() -> tazuna.ExternalCommand(Mail, Nil, Bounced) {
-  tazuna.external_command(name: "send")
+  tazuna.external_command()
 }

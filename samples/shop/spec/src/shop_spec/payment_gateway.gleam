@@ -32,9 +32,9 @@ pub fn external() -> tazuna.External {
 }
 
 pub fn charge() -> tazuna.ExternalCommand(Charge, Receipt, ChargeRefusal) {
-  tazuna.external_command(name: "charge")
+  tazuna.external_command()
 }
 
 pub fn refund() -> tazuna.ExternalCommand(Refund, Nil, RefundRefusal) {
-  tazuna.external_command(name: "refund")
+  tazuna.external_command()
 }

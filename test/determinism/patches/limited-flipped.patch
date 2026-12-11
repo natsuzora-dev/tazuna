@@ -9,8 +9,8 @@
  fn add() -> tazuna.Command(
    Records,
    Event,
-@@ -43,8 +45,8 @@
-     name: "add",
+@@ -42,8 +44,8 @@
+   tazuna.command(
      callers: tazuna.outside(User, []),
      accepts: [
 -      tazuna.rule("positive", fn(got: Int) { got > 0 }),

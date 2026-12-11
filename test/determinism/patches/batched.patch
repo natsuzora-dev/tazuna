@@ -14,7 +14,7 @@
            ],
          ),
          search: tazuna.search(steps: 5),
-@@ -202,6 +209,7 @@
+@@ -200,6 +207,7 @@
        tazuna.declare_command(open()),
        tazuna.declare_command(mark()),
        tazuna.declare_command(check()),
@@ -22,13 +22,10 @@
      ],
      subscriptions: [],
      machines: [],
-@@ -302,6 +310,51 @@
-   )
+@@ -256,6 +264,50 @@
  }
  
-+/// A second command that hits as `check` does, so the cubes of a depth whose last step hits hold two that need the
-+/// solver, asked in one batch.
-+fn check_again() -> tazuna.Command(
+ fn check() -> tazuna.Command(
 +  Marks,
 +  MarkEvent,
 +  Caller,
@@ -37,7 +34,6 @@
 +  tazuna.OutsideOnly,
 +) {
 +  tazuna.command(
-+    name: "check_again",
 +    callers: tazuna.outside(User, []),
 +    accepts: [],
 +    decide: fn(ctx: tazuna.CommandContext(Marks, Caller, Int)) {
@@ -71,6 +67,9 @@
 +  )
 +}
 +
- fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
-   tazuna.external_command(name: "send")
- }
++/// A second command that hits as `check` does, so the cubes of a depth whose last step hits hold two that need the
++/// solver, asked in one batch.
++fn check_again() -> tazuna.Command(
+   Marks,
+   MarkEvent,
+   Caller,

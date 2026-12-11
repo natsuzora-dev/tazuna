@@ -38,7 +38,6 @@ pub fn set_price() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "set price",
     callers: tazuna.outside(caller.Staff, []),
     accepts: [
       tazuna.rule("sku is not empty", fn(input: NewPrice) { input.sku != "" }),
@@ -62,7 +61,6 @@ pub fn place_order() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "place order",
     callers: tazuna.outside(caller.Customer, []),
     accepts: [
       tazuna.rule("an order has a line", fn(input: NewOrder) {
@@ -111,7 +109,7 @@ pub fn place_order() -> tazuna.Command(
   )
 }
 
-/// The order a run of `place order` makes, from its source of new ids.
+/// The order a run of `place_order` makes, from its source of new ids.
 pub fn new_order(fresh: tazuna.Fresh) -> tazuna.Id {
   tazuna.fresh(fresh, "order")
 }
@@ -132,7 +130,6 @@ pub fn cancel_order() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "cancel order",
     callers: tazuna.outside(caller.Customer, []),
     accepts: [],
     decide: fn(
@@ -155,7 +152,6 @@ pub fn request_payment() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "request payment",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(
@@ -181,7 +177,6 @@ pub fn confirm_order() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "confirm order",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(
@@ -207,7 +202,6 @@ pub fn cancel_order_for_reason() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "cancel order for reason",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(

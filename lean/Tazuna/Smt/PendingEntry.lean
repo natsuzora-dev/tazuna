@@ -117,7 +117,7 @@ theorem requesterSame_eq : {ks ks' : List Ty} → (a : RequesterShape ks) → (b
 def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List Ty) × RequesterShape ks) (key : EffectKey)
     (x : String) : Bool :=
   requesterSame sh.requester snd.2 &&
-  sh.external == x && sh.name == key.name && (Ty.same sh.input key.input).isSome &&
+  sh.external == x && sh.handle == key.name && (Ty.same sh.input key.input).isSome &&
   (Ty.same sh.output key.output).isSome && sh.rejection == key.rejection &&
   (match sh.ensures.get?, key.ensures.get? with
     | none, none => true
@@ -227,7 +227,7 @@ abbrev Owners (e : Ty) (ds : List (String × ExternalDeclaredV)) : Type :=
 
 variable (L) in
 def Owners.of (e : Ty) (ds : List (String × ExternalDeclaredV)) : Except EncodeGap (Owners L e ds) :=
-  needAll (fun key => .layout (.effectKind key.name)) (fun key => key.owner ds) (L.effectsOf e)
+  needAll (fun key => .layout (.effectKind key.name.name)) (fun key => key.owner ds) (L.effectsOf e)
 
 def shapeIdxs (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds)
     (snd : (ks : List Ty) × RequesterShape ks) : List (Option Nat) :=

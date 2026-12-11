@@ -14,6 +14,9 @@ end Tazuna.Ir
 
 namespace Tazuna.Ir.StepExamples
 
+/-- An example's handle, named by a string. -/
+local instance : Coe String HandleName := ⟨fun s => ⟨"examples", s⟩⟩
+
 open Step
 
 private def I (x : Int) : Int := x
@@ -55,7 +58,7 @@ private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr [] [] t) (ht : 
 
 def pingE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestCommand [.int, .str, .int, .str] rfl default)
-    (.cons (.call (.prim .externalCommand [.str, .int, .str] rfl ⟨default, str! "ping"⟩) .nil)
+    (.cons (.call (.prim .externalCommand [.str, .int, .str] rfl ⟨default, ⟨"examples", "ping"⟩⟩) .nil)
       (.cons (.str (str! "hi"))
         (.cons (keptE 1 (.lam (.case (.var .here)
           (.cons (.ctor (vs := [⟨"Ok", [⟨none, .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons .wild .nil)) (.list (.cons (.int 1) .nil) default)
@@ -93,7 +96,7 @@ private def addEnsures : Expr [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) :=
     (.field (ft := .int) "records" 1 (by simp) (.var .here) default) default)
 
 def add : CommandV .int .int .int :=
-  { name := "add", input := .int, rejection := .str, callers := [Step.outside (c := .int) (1 : Int), Step.own],
+  { handle := "add", input := .int, rejection := .str, callers := [Step.outside (c := .int) (1 : Int), Step.own],
     accepts := [{ name := str! "small", holds := .closed addAccepts, place := default }], decide := .closed addDecide,
     ensures := [{ name := str! "grows", holds := .closed addEnsures, place := default }], place := default }
 
@@ -102,19 +105,19 @@ private def ruleListE {Γ : List Ty} {t : Ty} (n : String) (holds : Expr [] Γ (
   .list (.cons (.call (.prim .rule [t] hp default) (.cons (.str ⟨n, h⟩) (.cons holds .nil))) .nil) default
 
 private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .int, .str, Ty.sendable]) :=
-  .call (.prim .command [.int, .int, .int, .int, .str, Ty.sendable] rfl ⟨default, str! "add"⟩)
+  .call (.prim .command [.int, .int, .int, .int, .str, Ty.sendable] rfl ⟨default, ⟨"examples", "add"⟩⟩)
     (.cons (.call (.prim .outsideAndOwn [.int] rfl default) (.cons (.int 1) (.cons (.list .nil default) .nil)))
       (.cons (ruleListE "small" (keptE 2 addAccepts)) (.cons (keptE 3 addDecide)
         (.cons (ruleListE "grows" (keptE 4 addEnsures)) .nil))))
 
 def total : QueryV .int .int :=
-  { name := "total", input := .int, output := .int, callers := [Step.outside (c := .int) (1 : Int)], accepts := [],
+  { handle := "total", input := .int, output := .int, callers := [Step.outside (c := .int) (1 : Int)], accepts := [],
     resolve := .closed (.lam (queryRecordsE (.var .here))), place := default }
 
 def svc : ServiceV :=
   { name := "sum", records := .int, event := .int, caller := .int, initial := (0 : Int),
     apply := .closed (.lam (.bin .add (applyRecordsE (.var .here)) (.var (.there .here)) default)),
-    subscriptions := [{ source := some "peer", name := "moved", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
+    subscriptions := [{ source := some "peer", handle := "moved", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
     declarations := [.command add, .query total],
     machines := [watch], reactions := [],
     invariants := [ruleV "under 50" (.bin .lt (.var .here) (.int 50) default)], responses := [],
@@ -260,7 +263,7 @@ def last (v : ServiceV) [Runnable v] (is : List (Input v)) : String :=
   fun f => f.kind == .nameNotLiteral || f.kind == .unknownHandle).isEmpty
 private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestQuery [.int, .str, .int] rfl default)
-    (.cons (.call (.prim .externalQuery [.str, .int] rfl ⟨default, str! "rate"⟩)
+    (.cons (.call (.prim .externalQuery [.str, .int] rfl ⟨default, ⟨"examples", "rate"⟩⟩)
         (.cons (keptE 6 (.lam (.bin .lt (.int 0) (.var (.there .here)) default))) .nil))
       (.cons (.str (str! "eur")) (.cons (keptE 7 (.lam (.list (.cons (.var .here) .nil) default))) .nil)))
 def asking : ServiceV :=
@@ -294,7 +297,7 @@ def specWith (xs : List ExternalV) : SpecV := Prim.spec.den default [] rfl (([sv
 
 private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestQuery [.int, .int, .int] rfl default)
-    (.cons (.call (.prim .externalQuery [.int, .int] rfl ⟨default, str! "ping"⟩) (.cons (keptE 8 (.lam (.bin .lt (.int 0) (.int 1) default))) .nil))
+    (.cons (.call (.prim .externalQuery [.int, .int] rfl ⟨default, ⟨"examples", "ping"⟩⟩) (.cons (keptE 8 (.lam (.bin .lt (.int 0) (.int 1) default))) .nil))
       (.cons key (.cons (keptE 9 (.lam (.list .nil default))) .nil)))
 def perKey : MachineV (.bag .int) .int :=
   { name := "perKey", key := .int, state := .int, instances := .closed (.lam (.var .here)), initial := (0 : Int),
@@ -303,7 +306,7 @@ def perKey : MachineV (.bag .int) .int :=
 def keyed : ServiceV :=
   { name := "keyed", records := .bag .int, event := .int, caller := .int, initial := ([] : List Int),
     apply := .closed (.lam (applyRecordsE (.var .here))),
-    subscriptions := [{ source := some "p", name := "e", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
+    subscriptions := [{ source := some "p", handle := "e", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
     declarations := [], machines := [perKey], reactions := [],
     invariants := [], responses := [],
     cascade := 2, place := default,

@@ -152,13 +152,16 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       "Rename the field labelled `tag`.", docOf% Ir.Illegal.tagLabel)
     | .nameNotLiteral => ("A name the spec must write as a string literal is computed.",
       "Write the name as a string literal at the call.", docOf% Ir.Illegal.nameNotLiteral)
-    | .duplicateDeclaration => ("Two owners declare a handle of one kind, name and types.",
-      "Rename one of the two handles.", docOf% Ir.Illegal.duplicateDeclaration)
-    | .unknownSource => ("A subscription names a source no service or external lists with that name and event type.",
-      "Fix the source's name or event type, or list the source where its events come from.",
+    | .handleNotFunction => ("A handle is made somewhere other than as the whole body of a function without parameters.",
+      "Define a function without parameters whose whole body is the call, and call that function where the handle is used.",
+      docOf% Ir.Illegal.handleNotFunction)
+    | .duplicateDeclaration => ("Two services or externals list one handle.",
+      "List the handle in the one that owns it, and define another handle for the other.", docOf% Ir.Illegal.duplicateDeclaration)
+    | .unknownSource => ("A subscription names a source no service or external lists.",
+      "List the source where its events come from, or subscribe to the one that is listed.",
       docOf% Ir.Illegal.unknownSource)
-    | .unknownHandle => ("No external declares the external request with its name and types, or a service sends itself a request it does not declare open to own.",
-      "Declare an external request on an external; declare a request the service sends itself in its declares with own() or outside_and_own().", docOf% Ir.Illegal.unknownHandle)
+    | .unknownHandle => ("No external lists the external command or query a request names, or a service sends itself one it does not list as open to own.",
+      "List an external command or query on its external; list what the service sends itself in its declarations, with own() or outside_and_own() as callers.", docOf% Ir.Illegal.unknownHandle)
     | .notData => ("A type a line or the state writes down holds a function or a fresh-id source.",
       "Keep only data in the type, such as an id.", docOf% Ir.Illegal.notData)
     | .tableKey => ("A table's key holds a list, bag, table, function or type parameter.",
@@ -202,6 +205,7 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       | .reservedName => [req .file, req .line, req .col, req .name]
       | .tagLabel => [req .file, req .line, req .col, req .customType, req .variant]
       | .nameNotLiteral => [req .file, req .line, req .col, req .namedBy]
+      | .handleNotFunction => [req .file, req .line, req .col, req .handleKind]
       | .duplicateDeclaration => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]
       | .unknownSource => [req .file, req .line, req .col, req .service, req .name]
       | .unknownHandle => [req .file, req .line, req .col, req .handleKind, req .name, narrowed .cause HandleCause.ctorNames]

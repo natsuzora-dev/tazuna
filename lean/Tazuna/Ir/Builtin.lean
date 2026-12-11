@@ -290,16 +290,16 @@ def sig : Prim → PrimSig :=
       params := [p "service" (.dsl .service [a])], ret := .dsl .anyService [] }
   | .command =>
     { name := "command",
-      doc := "A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with the fault `invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with the fault `ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`. The service that lists it owns it.",
+      doc := "A command. The call is the whole body of a function without parameters, and that function is the command: its name is the command's name, as `fn add()` defines the command `add`. An origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with the fault `invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with the fault `ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`. The service that lists it owns it.",
       tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true, needsEq := [2],
-      params := [l "name" .str, l "callers" (.dsl .callers [param 2, param 5]), l "accepts" (.list (.dsl .rule [param 3])),
+      params := [l "callers" (.dsl .callers [param 2, param 5]), l "accepts" (.list (.dsl .rule [param 3])),
         l "decide" (kept (.fn [.commandContext a (param 2) (param 3)] (.result (.list b) (param 4)))),
         l "ensures" (.list (.dsl .rule [.after a (param 2) (param 3)]))],
       ret := .dsl .command [a, b, param 2, param 3, param 4, param 5] }
   | .query =>
-    { name := "query", doc := "A query, named by a string literal: it answers from the records, writes nothing and makes no ids, so `resolve` sees no source of fresh ids. `callers` works as a command's does, with `send_query`. The service that lists it owns it.",
+    { name := "query", doc := "A query, named by the function whose whole body the call is, as a command is: it answers from the records, writes nothing and makes no ids, so `resolve` sees no source of fresh ids. `callers` works as a command's does, with `send_query`. The service that lists it owns it.",
       tvars := ["records", "caller", "input", "output", "reach"], dataArgs := true, needsEq := [1],
-      params := [l "name" .str, l "callers" (.dsl .callers [b, param 4]), l "accepts" (.list (.dsl .rule [param 2])),
+      params := [l "callers" (.dsl .callers [b, param 4]), l "accepts" (.list (.dsl .rule [param 2])),
         l "resolve" (kept (.fn [.queryContext a b (param 2)] (param 3)))],
       ret := .dsl .query [a, b, param 2, param 3, param 4] }
   | .outside =>
@@ -357,19 +357,19 @@ def sig : Prim → PrimSig :=
       params := [l "name" .str, l "declarations" (.list (.dsl .declared [outside, outside, outside]))],
       ret := .dsl .external [] }
   | .externalCommand =>
-    { name := "external_command", doc := "A command of an external, named by a string literal. The external that lists it owns it; check requires one to, and refuses two externals that list a command of its name and types.",
+    { name := "external_command", doc := "A command of an external, named by the function whose whole body the call is, as a command is. The external that lists it owns it; check requires one to, and refuses two that list it.",
       tvars := ["input", "output", "rejection"], dataArgs := true,
-      params := [l "name" .str], ret := .dsl .externalCommand [a, b, param 2] }
+      params := [], ret := .dsl .externalCommand [a, b, param 2] }
   | .externalQuery =>
     { name := "external_query",
-      doc := "A query of an external, named by a string literal; `ensures` says what its answers satisfy, as a function of the input and the answer. The external that lists it owns it; check requires one to, and refuses two externals that list a query of its name and types.",
+      doc := "A query of an external, named by the function whose whole body the call is, as a command is; `ensures` says what its answers satisfy, as a function of the input and the answer. The external that lists it owns it; check requires one to, and refuses two that list it.",
       tvars := ["input", "output"], dataArgs := true,
-      params := [l "name" .str, l "ensures" (kept (.fn [a, b] .bool))],
+      params := [l "ensures" (kept (.fn [a, b] .bool))],
       ret := .dsl .externalQuery [a, b] }
   | .source =>
-    { name := "source", doc := "Events named `name`, of the service or external that declares the source; check refuses two that declare a source of its name and event type. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.",
+    { name := "source", doc := "Events of the service or external that declares the source, named by the function whose whole body the call is, as a command is; check refuses two that declare it. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.",
       tvars := ["event"], dataArgs := true,
-      params := [l "name" .str], ret := .dsl .source [a] }
+      params := [], ret := .dsl .source [a] }
   | .declareCommand =>
     { name := "declare_command", doc := "The command, for the declarations of the service that owns it. A value set names it with `command_input`.",
       tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true,
@@ -526,46 +526,44 @@ def sig : Prim → PrimSig :=
       tvars := [], params := [p "name" .str], ret := .id }
 
 
-/-- Whether the built-in's first parameter is a name the spec writes as a string literal, which the core program holds
-on the built-in (`Lit`) rather than passing it: the encoder keys a handle by its name, so no other name can reach it. -/
-def literalName : Prim → Bool
-  | .command | .query | .externalCommand | .externalQuery => true
+end Prim
+
+/-- The function that defines a handle: its module, and its name, which is the handle's name. -/
+structure HandleName where
+  «module» : String
+  name : String
+deriving DecidableEq, Repr, Inhabited
+
+namespace Prim
+
+/-- Whether the built-in makes a handle: a command, a query, a source, or an external's command or query. The function
+whose whole body it is names the handle, and the core program holds that name on the built-in (`Lit`). -/
+def makesHandle : Prim → Bool
+  | .command | .query | .externalCommand | .externalQuery | .source => true
   | _ => false
 
-/-- What the core program holds on the built-in besides its place: the name, for a built-in named by a literal. -/
+/-- What the core program holds on the built-in besides its place: the name, for a built-in that makes a handle. -/
 @[reducible] def Lit : Prim → Type
-  | .command | .query | .externalCommand | .externalQuery => Str
+  | .command | .query | .externalCommand | .externalQuery | .source => HandleName
   | _ => Unit
 
 instance : (p : Prim) → Inhabited p.Lit := by intro p; cases p <;> exact ⟨default⟩
 
-/-- The name as text, for a built-in named by a literal. -/
+/-- The handle's name as text, with its module, for a built-in that makes one. -/
 def litText? : (p : Prim) → p.Lit → Option String
-  | .command, n | .query, n | .externalCommand, n | .externalQuery, n => some n.1
+  | .command, n | .query, n | .externalCommand, n | .externalQuery, n | .source, n => some (n.module ++ "." ++ n.name)
   | _, _ => none
 
-/-- The name a built-in named by a literal holds. -/
-def litOf : (p : Prim) → p.literalName = true → Str → p.Lit := by
-  intro p h n; cases p <;> first | exact n | simp [literalName] at h
+/-- The name a built-in that makes a handle holds. -/
+def litOf : (p : Prim) → p.makesHandle = true → HandleName → p.Lit := by
+  intro p h n; cases p <;> first | exact n | simp [makesHandle] at h
 
 /-- A built-in that holds no name. -/
-def noLit : (p : Prim) → p.literalName = false → p.Lit := by
-  intro p h; cases p <;> first | exact () | simp [literalName] at h
+def noLit : (p : Prim) → p.makesHandle = false → p.Lit := by
+  intro p h; cases p <;> first | exact () | simp [makesHandle] at h
 
-/-- The parameters the core program passes: a literal name is held on the built-in instead. -/
-def coreParams (p : Prim) : List PrimParam :=
-  match p.literalName with
-  | true => p.sig.params.tail
-  | false => p.sig.params
-
-/-- The type of the built-in in the core program. -/
-def ty (p : Prim) : Ty := .fn (p.coreParams.map (·.ty)) p.sig.ret
-
-/-- The type the spec writes the built-in at, a literal name included. -/
-def surfaceTy (p : Prim) : Ty := .fn (p.sig.params.map (·.ty)) p.sig.ret
-
-theorem surfaceTy_eq {p : Prim} (h : p.literalName = false) : p.surfaceTy = p.ty := by
-  simp [surfaceTy, ty, coreParams, h]
+/-- The type of the built-in. -/
+def ty (p : Prim) : Ty := .fn (p.sig.params.map (·.ty)) p.sig.ret
 
 def labels (p : Prim) : List (Option String) := p.sig.params.map (·.label)
 

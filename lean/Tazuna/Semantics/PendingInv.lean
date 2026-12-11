@@ -40,7 +40,7 @@ theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) 
     cases rej with
     | none => simp [DeclaredV.kind] at hpred
     | some j' =>
-      simp only [DeclaredV.name, DeclaredV.types, Option.toList_some, List.cons_append, List.nil_append,
+      simp only [DeclaredV.types, Option.toList_some, List.cons_append, List.nil_append,
         List.cons.injEq, and_true] at hpred
       obtain ⟨-, rfl, rfl, rfl, rfl⟩ := hpred
       cases ens with
@@ -63,7 +63,7 @@ theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) 
     cases rej with
     | some _ => simp [DeclaredV.kind] at hpred
     | none =>
-      simp only [DeclaredV.name, DeclaredV.types, Option.toList_none, List.append_nil, List.cons.injEq,
+      simp only [DeclaredV.types, Option.toList_none, List.append_nil, List.cons.injEq,
         and_true] at hpred
       obtain ⟨-, rfl, rfl, rfl⟩ := hpred
       cases ens with

@@ -1,8 +1,8 @@
 --- m.gleam
 +++ m.gleam
-@@ -42,7 +42,10 @@
+@@ -41,7 +41,10 @@
+ ) {
    tazuna.command(
-     name: "add",
      callers: tazuna.outside(User, []),
 -    accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
 +    accepts: [

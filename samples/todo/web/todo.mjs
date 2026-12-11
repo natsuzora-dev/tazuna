@@ -38,7 +38,7 @@ export function createTodo(record) {
           if (!tasks.delete(input)) return answer(to, rejected("NoSuchTask"));
           answer(to, { outcome: "accepted" });
           return event({ tag: "Completed", task: input });
-        case "open tasks":
+        case "open_tasks":
           return answer(to, { outcome: "answered", output: tasks.size });
         default:
           throw new Error(`no route for ${name}`);

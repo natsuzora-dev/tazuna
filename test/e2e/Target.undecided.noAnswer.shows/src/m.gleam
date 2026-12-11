@@ -75,7 +75,6 @@ fn set() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "set",
     callers: tazuna.outside(User, []),
     accepts: [
       tazuna.rule("positive", fn(x: #(Int, Int, Int)) {

@@ -35,7 +35,7 @@ pub type Records {
 }
 
 pub fn delivery_events() -> tazuna.Source(Delivery) {
-  tazuna.source(name: "delivery")
+  tazuna.source()
 }
 
 /// How a parcel's journey ended.

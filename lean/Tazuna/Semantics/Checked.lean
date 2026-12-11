@@ -109,7 +109,7 @@ theorem Checked.machinesComparable {P : List AnySite} {v : ServiceV}
   exact comparable_of_embeddable _ hm'.2
 
 def _root_.Tazuna.Ir.HandleSite.Named (s : SpecV) (h : HandleSite) : Prop :=
-  (!h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy h.name d) = true
+  (!h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy h.handle d) = true
 
 /-- A spec that passed check: its program, whose root is `spec()` or a model function, the spec it gives (a model's
 spec, whose scope stays beside it), and what check established of each of its services and of each handle the program
@@ -497,7 +497,7 @@ theorem handles_ok {D : List (TypeDecl × SpecPlace)} {s : SpecV} {handles : Lis
     ∀ y ∈ handles, y.2.Named s := by
   intro ⟨g, x⟩ hx
   have hu := List.filterMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.unknownHandles) (by simp [SpecFindings.rules])) ⟨(g, x), hx⟩ (List.mem_attach _ _)
-  cases hb : (!x.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => x.declaredBy x.name d)
+  cases hb : (!x.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => x.declaredBy x.handle d)
   · simp only [hb] at hu; cases hu
   · exact hb
 

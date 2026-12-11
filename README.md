@@ -122,7 +122,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("the amount is positive", fn(amount) { amount > 0 })],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
@@ -133,7 +132,7 @@ fn add() -> tazuna.Command(
 }
 ```
 
-`spec()` says what the service means: its records, the event `Added` that changes them, the command `add` that a `User` sends, and the invariant `the count is never negative`.
+`spec()` says what the service means: its records, the event `Added` that changes them, the command `add` that a `User` sends, named by the function that defines it, and the invariant `the count is never negative`.
 `model()` says how far `prove`, `explore`, `search` and `verify` look.
 
 Check the structure of the spec:

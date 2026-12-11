@@ -203,40 +203,35 @@ pub fn library() -> Bool {
 /// source as an argument does.
 pub fn kept_fills(
   n: Int,
-) -> #(
-  tazuna.Query(Int, Nil, Int, Int, tazuna.OutsideOnly),
-  tazuna.Query(Int, Nil, Int, Int, tazuna.OutsideOnly),
-) {
+) -> #(tazuna.Reaction(Int, Int), tazuna.Reaction(Int, Int)) {
   let piped =
-    fn(c: tazuna.QueryContext(Int, Nil, Int)) { c.input + n }
-    |> tazuna.query(
-      name: "piped",
-      callers: tazuna.outside(Nil, []),
-      accepts: [],
-    )
+    fn(_ctx: tazuna.ReactionContext(Int), event: Int) {
+      case event > n {
+        True -> []
+        False -> []
+      }
+    }
+    |> tazuna.reaction(name: "piped")
   let used = {
-    use c <- tazuna.query(
-      name: "used",
-      callers: tazuna.outside(Nil, []),
-      accepts: [],
-    )
-    c.input + n
+    use _ctx, event <- tazuna.reaction(name: "used")
+    case event > n {
+      True -> []
+      False -> []
+    }
   }
   #(piped, used)
 }
 
 /// Each alternative elaborates the clause's body, so the kept function is
 /// written twice and each copy is a site of its own.
-pub fn kept_alternatives(
-  e: Event,
-) -> tazuna.Query(Int, Nil, Int, Int, tazuna.OutsideOnly) {
+pub fn kept_alternatives(e: Event) -> tazuna.Reaction(Int, Int) {
   case e {
     Opened(id: n, ..) | Closed(id: n) ->
-      tazuna.query(
-        name: "q",
-        callers: tazuna.outside(Nil, []),
-        accepts: [],
-        resolve: fn(c) { c.input + n },
-      )
+      tazuna.reaction(name: "r", react: fn(_ctx, event) {
+        case event > n {
+          True -> []
+          False -> []
+        }
+      })
   }
 }

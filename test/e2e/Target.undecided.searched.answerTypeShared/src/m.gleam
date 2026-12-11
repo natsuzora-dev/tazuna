@@ -15,7 +15,7 @@ pub type Caller {
 
 /// Never rejects, as `note` never does, so an answer to either has one type.
 fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
-  tazuna.external_command(name: "send")
+  tazuna.external_command()
 }
 
 fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
@@ -34,7 +34,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
@@ -53,7 +52,6 @@ fn note() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "note",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {

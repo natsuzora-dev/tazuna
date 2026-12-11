@@ -297,7 +297,7 @@ theorem foldl_inv {α β : Type} (Q : β → Prop) (R : α → Prop) (f : β →
 
 theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) : Reach P (p.ty.inst args) (p.den pl args h) := by
   cases p
-  all_goals simp only [Prim.ty, Prim.coreParams, Prim.literalName, Prim.sig, List.tail_cons, List.map, Ty.inst, Ty.insts]
+  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first
     | exact reach_fn_data P rfl _
     | (simp only [Reach, DslReach, DeclaredV.Reach]; intro _ _; trivial)

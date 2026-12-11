@@ -114,7 +114,7 @@ def ServiceEnv.of (L : Layout) (P : List AnySite) (v : ServiceV) (tys : TermTys 
   let ns ← Found.all L (fun sh => .tuple sh.ensuresΓ) shs
   match hd : L.datatypes? with
   | some dts => pure ⟨s, tys, ms, o, es, cs, afs, rs, qs, os, as, ns, dts, hd, ← Owners.of L v.event v.declared,
-    ← needAll (fun key : OwnKey => .layout (.effectKind key.name)) (ownShape v P) (L.ownsOf v.event)⟩
+    ← needAll (fun key : OwnKey => .layout (.effectKind key.name.name)) (ownShape v P) (L.ownsOf v.event)⟩
   | none => .error (.layout (.type v.records))
 
 def ServiceEnv.own {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} (senv : ServiceEnv L P v shs)

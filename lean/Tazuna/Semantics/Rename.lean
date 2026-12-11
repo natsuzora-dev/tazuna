@@ -517,7 +517,7 @@ inductive Ensures.Rel (R : ValRen) {i o : Ty} : {j : Option Ty} → Ensures Fun 
   | query {f g : Fun (Ty.fn [i, o] .bool)} : Fun.Rel R f g → Ensures.Rel R (.query f) (.query g)
 
 inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV e → RequestV e → Prop
-  | mk (name : String) (input output : Ty) (rejection : Option Ty) {value value' : input.den0}
+  | mk (name : HandleName) (input output : Ty) (rejection : Option Ty) {value value' : input.den0}
       {holds holds' : Ensures Fun input output rejection}
       {onAnswer onAnswer' : Fun (Ty.fn [answerTy output rejection] (.list e))} :
       Ty.rel0 R input value value' → Ensures.Rel R holds holds' → Fun.Rel R onAnswer onAnswer' →
@@ -525,12 +525,12 @@ inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV e → RequestV e → Pro
         ⟨name, input, output, rejection, value', holds', onAnswer'⟩
 
 inductive OwnEffectV.Rel (R : ValRen) {e : Ty} : OwnEffectV e → OwnEffectV e → Prop
-  | command (name : String) (c input rejection : Ty) {value value' : input.den0}
+  | command (name : HandleName) (c input rejection : Ty) {value value' : input.den0}
       {onAnswer onAnswer' : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e))} :
       Ty.rel0 R input value value' → Fun.Rel R onAnswer onAnswer' →
       OwnEffectV.Rel R (.command name c input rejection value onAnswer)
         (.command name c input rejection value' onAnswer')
-  | query (name : String) (c input output : Ty) {value value' : input.den0}
+  | query (name : HandleName) (c input output : Ty) {value value' : input.den0}
       {onAnswer onAnswer' : Fun (Ty.fn [output] (.list e))} :
       Ty.rel0 R input value value' → Fun.Rel R onAnswer onAnswer' →
       OwnEffectV.Rel R (.query name c input output value onAnswer) (.query name c input output value' onAnswer')
@@ -618,8 +618,8 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .service, [_], v, w => v = w → v.1.Self R
   | .anyService, _, v, w => v = w → ServiceDecl.Self R v
   | .declared, [_, _, _], d, d' => d = d' → DeclaredV.Self R d
-  | .command, [_, _, _, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)
-  | .query, [_, _, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)
+  | .command, [_, _, _, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
+  | .query, [_, _, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
   | .machine, [_, _, _, _], x, y => x.1.name = y.1.name ∧ (x.1 = y.1 → x.1.Self R)
   | .anyMachine, [_, _], x, y => x.name = y.name ∧ (x = y → x.Self R)
   | .timers, [_, _, _], x, y => TimersV.Rel R x y

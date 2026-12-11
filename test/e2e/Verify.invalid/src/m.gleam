@@ -29,7 +29,7 @@ pub type Phase {
 }
 
 fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
-  tazuna.external_command(name: "send")
+  tazuna.external_command()
 }
 
 fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
@@ -53,7 +53,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
@@ -70,7 +69,6 @@ fn add() -> tazuna.Command(
 
 fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
-    name: "total",
     callers: tazuna.outside(User, []),
     accepts: [],
     resolve: fn(c: tazuna.QueryContext(Records, Caller, Nil)) {
@@ -81,7 +79,6 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
 
 fn find() -> tazuna.Query(Records, Caller, String, Int, tazuna.OutsideOnly) {
   tazuna.query(
-    name: "find",
     callers: tazuna.outside(User, []),
     accepts: [],
     resolve: fn(c: tazuna.QueryContext(Records, Caller, String)) {
@@ -92,7 +89,6 @@ fn find() -> tazuna.Query(Records, Caller, String, Int, tazuna.OutsideOnly) {
 
 fn seen() -> tazuna.Query(Records, Caller, tazuna.Id, Int, tazuna.OutsideOnly) {
   tazuna.query(
-    name: "seen",
     callers: tazuna.outside(User, []),
     accepts: [],
     resolve: fn(c: tazuna.QueryContext(Records, Caller, tazuna.Id)) {

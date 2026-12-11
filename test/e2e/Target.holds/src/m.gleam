@@ -159,7 +159,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
@@ -198,7 +197,6 @@ fn check() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "check",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(_ctx: tazuna.CommandContext(Records, Caller, date.Date)) {
@@ -309,7 +307,6 @@ fn queue() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "queue",
     callers: tazuna.outside(Scheduler, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(JobRecords, JobCaller, Int)) {
@@ -331,7 +328,6 @@ fn run() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "run",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(JobRecords, JobCaller, Int)) {

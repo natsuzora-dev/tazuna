@@ -26,17 +26,24 @@ fn add() -> tazuna.Command(
   tazuna.Never,
   tazuna.OutsideOnly,
 ) {
-  let seen: table.Table(List(Int), Int) = table.new()
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
-    accepts: [],
+    accepts: unseen(table.new()),
     decide: fn(c: tazuna.CommandContext(Records, Caller, String)) {
-      let _ = seen
       Ok([Added(c.input)])
     },
     ensures: [],
   )
+}
+
+/// A rule whose function captures a table keyed by lists.
+fn unseen(seen: table.Table(List(Int), Int)) -> List(tazuna.Rule(String)) {
+  [
+    tazuna.rule("unseen", fn(_title: String) {
+      let _ = seen
+      True
+    }),
+  ]
 }
 
 fn tasks(name: String) -> tazuna.Service(Records) {

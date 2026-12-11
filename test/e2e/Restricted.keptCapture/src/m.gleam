@@ -31,11 +31,9 @@ fn add() -> tazuna.Command(
   tazuna.Never,
   tazuna.OutsideOnly,
 ) {
-  let Box(f:) = Box(f: fn(x) { x })
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("positive", fn(n: Int) { Box(f:).f(n) > 0 })],
+    accepts: positive(),
     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
       Ok([Added(c.input)])
     },
@@ -45,6 +43,12 @@ fn add() -> tazuna.Command(
       }),
     ],
   )
+}
+
+/// A rule whose function captures a function.
+fn positive() -> List(tazuna.Rule(Int)) {
+  let Box(f:) = Box(f: fn(x) { x })
+  [tazuna.rule("positive", fn(n: Int) { Box(f:).f(n) > 0 })]
 }
 
 fn counter() -> tazuna.Service(Records) {

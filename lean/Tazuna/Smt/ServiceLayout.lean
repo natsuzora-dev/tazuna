@@ -19,7 +19,7 @@ def _root_.Tazuna.Ir.Ensures.key {i o : Ty} : {j : Option Ty} →
   | _, .query s => .query ⟨s.2.site, s.1⟩
 
 def _root_.Tazuna.Ir.RequestShape.key {e : Ty} (sh : RequestShape e) : EffectKey :=
-  ⟨e, sh.name, sh.input, sh.output, sh.rejection, sh.ensures.key, ⟨sh.onAnswer.site, sh.answerΓ⟩⟩
+  ⟨e, sh.handle, sh.input, sh.output, sh.rejection, sh.ensures.key, ⟨sh.onAnswer.site, sh.answerΓ⟩⟩
 
 def ownKeys (es : List Ty) (P : List AnySite) (h : HandleSite) : List OwnKey :=
   match h with
@@ -78,15 +78,19 @@ def _root_.Tazuna.Ir.Ensures.order {i o : Ty} : {j : Option Ty} → Ensures (fun
   | _, .command => "-"
   | _, .query s => s.order
 
+/-- A handle's name as an order key: its name first, so handles order as their names do. -/
+def _root_.Tazuna.Ir.HandleName.order (n : HandleName) : String :=
+  s!"{n.name.length}:{n.name} {n.module.length}:{n.module}"
+
 def _root_.Tazuna.Smt.EffectKey.order (k : EffectKey) : String :=
-  s!"{k.name.length}:{k.name} " ++ Canonical.ty k.event.unindexed (Canonical.ty k.input.unindexed
+  s!"{k.name.order} " ++ Canonical.ty k.event.unindexed (Canonical.ty k.input.unindexed
     (Canonical.ty k.output.unindexed (Canonical.tys (k.rejection.toList.map Ty.unindexed) ""))) ++
     k.ensures.order ++ " " ++ k.answer.order
 
 def _root_.Tazuna.Ir.OwnKey.order : OwnKey → String
   | .command e n c i j a =>
-    s!"command {n.length}:{n} " ++ Canonical.tys ([e, c, i, j].map Ty.unindexed) "" ++ a.order
-  | .query e n c i o a => s!"query {n.length}:{n} " ++ Canonical.tys ([e, c, i, o].map Ty.unindexed) "" ++ a.order
+    s!"command {n.order} " ++ Canonical.tys ([e, c, i, j].map Ty.unindexed) "" ++ a.order
+  | .query e n c i o a => s!"query {n.order} " ++ Canonical.tys ([e, c, i, o].map Ty.unindexed) "" ++ a.order
 
 def Layout.kindsOf (v : ServiceV) : Layout :=
   { effects := byName EffectKey.order (dedupBy (· == ·) (((eventTys v).flatMap fun e =>

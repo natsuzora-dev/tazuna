@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,185 +1,185 @@
+@@ -1,183 +1,183 @@
  import gleam/option
  import tazuna
  
@@ -101,7 +101,7 @@
  }
  
 -fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
--  tazuna.external_command(name: "send")
+-  tazuna.external_command()
 +fn notify() -> tazuna.Reaction(Records, Event) {
 +  tazuna.reaction(
 +    name: "notify",
@@ -144,10 +144,8 @@
 +  tazuna.Sendable,
  ) {
    tazuna.command(
--    name: "add",
 -    callers: tazuna.outside(User, []),
 -    accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
-+    name: "audit",
 +    callers: tazuna.own(),
 +    accepts: [],
      decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
@@ -174,10 +172,8 @@
 +  tazuna.OutsideOnly,
  ) {
    tazuna.command(
--    name: "audit",
 -    callers: tazuna.own(),
 -    accepts: [],
-+    name: "add",
 +    callers: tazuna.outside(User, []),
 +    accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
      decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
@@ -223,7 +219,7 @@
 -    },
 -  )
 +fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
-+  tazuna.external_command(name: "send")
++  tazuna.external_command()
  }
  
 -fn recheck() -> tazuna.Reaction(Records, Event) {

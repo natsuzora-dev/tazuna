@@ -233,9 +233,8 @@ pub fn any_service(_service: Service(records)) -> AnyService {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with the fault `invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with the fault `ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`. The service that lists it owns it.
+/// A command. The call is the whole body of a function without parameters, and that function is the command: its name is the command's name, as `fn add()` defines the command `add`. An origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with the fault `invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with the fault `ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`. The service that lists it owns it.
 pub fn command(
-  name _name: String,
   callers _callers: Callers(caller, reach),
   accepts _accepts: List(Rule(input)),
   decide _decide: fn(CommandContext(records, caller, input)) ->
@@ -245,9 +244,8 @@ pub fn command(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A query, named by a string literal: it answers from the records, writes nothing and makes no ids, so `resolve` sees no source of fresh ids. `callers` works as a command's does, with `send_query`. The service that lists it owns it.
+/// A query, named by the function whose whole body the call is, as a command is: it answers from the records, writes nothing and makes no ids, so `resolve` sees no source of fresh ids. `callers` works as a command's does, with `send_query`. The service that lists it owns it.
 pub fn query(
-  name _name: String,
   callers _callers: Callers(caller, reach),
   accepts _accepts: List(Rule(input)),
   resolve _resolve: fn(QueryContext(records, caller, input)) -> output,
@@ -335,23 +333,20 @@ pub fn external(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A command of an external, named by a string literal. The external that lists it owns it; check requires one to, and refuses two externals that list a command of its name and types.
-pub fn external_command(
-  name _name: String,
-) -> ExternalCommand(input, output, rejection) {
+/// A command of an external, named by the function whose whole body the call is, as a command is. The external that lists it owns it; check requires one to, and refuses two that list it.
+pub fn external_command() -> ExternalCommand(input, output, rejection) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A query of an external, named by a string literal; `ensures` says what its answers satisfy, as a function of the input and the answer. The external that lists it owns it; check requires one to, and refuses two externals that list a query of its name and types.
+/// A query of an external, named by the function whose whole body the call is, as a command is; `ensures` says what its answers satisfy, as a function of the input and the answer. The external that lists it owns it; check requires one to, and refuses two that list it.
 pub fn external_query(
-  name _name: String,
   ensures _ensures: fn(input, output) -> Bool,
 ) -> ExternalQuery(input, output) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// Events named `name`, of the service or external that declares the source; check refuses two that declare a source of its name and event type. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.
-pub fn source(name _name: String) -> Source(event) {
+/// Events of the service or external that declares the source, named by the function whose whole body the call is, as a command is; check refuses two that declare it. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.
+pub fn source() -> Source(event) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

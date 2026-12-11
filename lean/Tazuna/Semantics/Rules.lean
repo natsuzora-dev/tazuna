@@ -25,17 +25,21 @@ inductive Illegal where
   /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
   fields under their labels, so a field labelled so has no place. -/
   | tagLabel
-  /-- A `command`, `query`, `external_command`, `external_query`, `outside_id` or `fresh` call takes a name
-  that is no string literal: check, prove and explore see which request, id or label a name is without running the
-  spec. -/
+  /-- An `outside_id` or `fresh` call takes a name that is no string literal: check, prove and explore see which id or
+  label a name is without running the spec. -/
   | nameNotLiteral
-  /-- Two services or externals declare a handle of one kind, name and types: those name a handle across the spec. -/
+  /-- A `command`, `query`, `source`, `external_command` or `external_query` call is not the whole body of a function
+  without parameters. Such a function is the handle: its name is the handle's name, so the spec names each handle
+  once, where it defines it. -/
+  | handleNotFunction
+  /-- Two services or externals list one handle. A handle belongs to the one that lists it, and a request or a
+  subscription that names the handle goes to that one. -/
   | duplicateDeclaration
-  /-- A subscription names a source that no service or external lists with that name and event type. -/
+  /-- A subscription names a source that no service or external lists. -/
   | unknownSource
-  /-- The program makes a request it may not make: an external command or query handle that no external declares with
-  its name and types, or a service's send of a command or query that the service does not declare with that name and
-  those types, or whose declaration does not list own among its callers. -/
+  /-- The program makes a request it may not make: an external command or query that no external lists, or a
+  service's send of a command or query that the service does not list, or whose declaration does not list own among
+  its callers. -/
   | unknownHandle
   /-- A type that crosses the wire, the records type or a machine's state type holds a function or a fresh-id source:
   each value of it is data a line or the durable state writes down. -/
@@ -142,16 +146,8 @@ ctor_names NameScope
 
 /-- The call whose name `Illegal.nameNotLiteral` is about. -/
 inductive NamedBy where
-  | command | query | externalCommand | externalQuery | outsideId | fresh
+  | outsideId | fresh
 deriving DecidableEq, Repr
-
-/-- The call a built-in named by a literal is. -/
-def _root_.Tazuna.Ir.Prim.namedBy (p : Prim) (h : p.literalName = true) : NamedBy := by
-  cases p <;> simp [Prim.literalName] at h
-  · exact .command
-  · exact .query
-  · exact .externalCommand
-  · exact .externalQuery
 
 ctor_names NamedBy
 
@@ -197,6 +193,15 @@ deriving DecidableEq, Repr
 
 ctor_names DeclKind
 
+/-- The kind of handle a built-in makes. -/
+def _root_.Tazuna.Ir.Prim.handleKind (p : Prim) (h : p.makesHandle = true) : DeclKind := by
+  cases p <;> simp [Prim.makesHandle] at h
+  · exact .command
+  · exact .query
+  · exact .externalCommand
+  · exact .externalQuery
+  · exact .source
+
 /-- A rule the spec or a model breaks, at the spec place that breaks it, with what the rule's line reports. -/
 inductive Finding where
   | duplicateName (at_ : SpecPlace) (within : NameScope) (name : String)
@@ -204,6 +209,7 @@ inductive Finding where
   | reservedName (at_ : SpecPlace) (name : String)
   | tagLabel (at_ : SpecPlace) (type variant : String)
   | nameNotLiteral (at_ : SpecPlace) (of : NamedBy)
+  | handleNotFunction (at_ : SpecPlace) (of : DeclKind)
   | duplicateDeclaration (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
   | unknownSource (at_ : SpecPlace) (service source : String)
   | unknownHandle (at_ : SpecPlace) (of : DeclKind) (name : String) (cause : HandleCause)
@@ -230,6 +236,7 @@ def Finding.kind : Finding → Illegal
   | .reservedName .. => .reservedName
   | .tagLabel .. => .tagLabel
   | .nameNotLiteral .. => .nameNotLiteral
+  | .handleNotFunction .. => .handleNotFunction
   | .duplicateDeclaration .. => .duplicateDeclaration
   | .unknownSource .. => .unknownSource
   | .unknownHandle .. => .unknownHandle
@@ -348,7 +355,7 @@ def DeclaredV.wireTypes : DeclaredV r e c → List Ty
 
 structure HandleKey where
   kind : DeclKind
-  name : String
+  name : HandleName
   types : List Ty
 
 def HandleKey.same (a b : HandleKey) : Bool :=
@@ -364,9 +371,9 @@ theorem HandleKey.same_iff {a b : HandleKey} :
   · rintro ⟨hk, hn, ht⟩
     exact ⟨⟨hk, hn⟩, ht ▸ Ty_sames_self _⟩
 
-def DeclaredV.key (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.name, d.types⟩
+def DeclaredV.key (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.handle, d.types⟩
 
-def DeclaredV.wireKey (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.name, d.wireTypes⟩
+def DeclaredV.wireKey (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.handle, d.wireTypes⟩
 
 end
 
@@ -415,10 +422,10 @@ def CollectionV.text {r : Ty} : CollectionV r → Option String
 
 inductive HandleSite where
   /-- `reach` is `Sendable` or `OutsideOnly`: whether the type says the service may send it itself. -/
-  | command (name : String) (records event caller input rejection reach : Ty)
-  | query (name : String) (records caller input output reach : Ty)
-  | externalCommand (name : String) (input output rejection : Ty)
-  | externalQuery (name : String) (input output : Ty)
+  | command (handle : HandleName) (records event caller input rejection reach : Ty)
+  | query (handle : HandleName) (records caller input output reach : Ty)
+  | externalCommand (handle : HandleName) (input output rejection : Ty)
+  | externalQuery (handle : HandleName) (input output : Ty)
 
 namespace HandleSite
 
@@ -428,8 +435,10 @@ def kind : HandleSite → DeclKind
   | .externalCommand .. => .externalCommand
   | .externalQuery .. => .externalQuery
 
-def name : HandleSite → String
+def handle : HandleSite → HandleName
   | .command n .. | .query n .. | .externalCommand n .. | .externalQuery n .. => n
+
+abbrev name (h : HandleSite) : String := h.handle.name
 
 def types : HandleSite → List Ty
   | .command _ r e c i j _ => [r, e, c, i, j]
@@ -442,35 +451,31 @@ def wireTypes : HandleSite → List Ty
   | .query _ _ _ i o _ => [i, o]
   | h => h.types
 
-def declaredBy {r e c : Ty} (h : HandleSite) (n : String) (d : DeclaredV r e c) : Bool :=
+def declaredBy {r e c : Ty} (h : HandleSite) (n : HandleName) (d : DeclaredV r e c) : Bool :=
   d.key.same ⟨h.kind, n, h.types⟩
 
 def names {r e c : Ty} (h : HandleSite) (d : DeclaredV r e c) : Bool :=
-  d.wireKey.same ⟨h.kind, h.name, h.wireTypes⟩
+  d.wireKey.same ⟨h.kind, h.handle, h.wireTypes⟩
 
-theorem names_command {n : String} {r e c i j k r' e' c' : Ty} {x : CommandV r' e' c'} :
+theorem names_command {n : HandleName} {r e c i j k r' e' c' : Ty} {x : CommandV r' e' c'} :
     (HandleSite.command n r e c i j k).names (.command x) = true ↔
-      x.name = n ∧ x.input = i ∧ x.rejection = j := by
-  simp [names, HandleSite.name, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
-    DeclaredV.name, DeclaredV.wireTypes, HandleSite.wireTypes]
+      x.handle = n ∧ x.input = i ∧ x.rejection = j := by
+  simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
+    DeclaredV.handle, DeclaredV.wireTypes, HandleSite.wireTypes]
 
-theorem names_query {n : String} {r c i o k r' e' c' : Ty} {x : QueryV r' c'} :
-    (HandleSite.query n r c i o k).names (.query (e := e') x) = true ↔ x.name = n ∧ x.input = i ∧ x.output = o := by
-  simp [names, HandleSite.name, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
-    DeclaredV.name, DeclaredV.wireTypes, HandleSite.wireTypes]
+theorem names_query {n : HandleName} {r c i o k r' e' c' : Ty} {x : QueryV r' c'} :
+    (HandleSite.query n r c i o k).names (.query (e := e') x) = true ↔ x.handle = n ∧ x.input = i ∧ x.output = o := by
+  simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
+    DeclaredV.handle, DeclaredV.wireTypes, HandleSite.wireTypes]
 
 end HandleSite
 
-def _root_.Tazuna.Ir.ExprAt.lit? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
-  | .str s => some s
-  | _ => none
-
-/-- The handle a built-in makes, named by the literal it holds. -/
+/-- The handle a built-in makes, named by the function it is the body of. -/
 def handleOf : (p : Prim) → List Ty → p.Lit → Option HandleSite
-  | .externalCommand, [i, o, j], n => some (.externalCommand n.1 i o j)
-  | .externalQuery, [i, o], n => some (.externalQuery n.1 i o)
-  | .command, [r, e, c, i, j, k], n => some (.command n.1 r e c i j k)
-  | .query, [r, c, i, o, k], n => some (.query n.1 r c i o k)
+  | .externalCommand, [i, o, j], n => some (.externalCommand n i o j)
+  | .externalQuery, [i, o], n => some (.externalQuery n i o)
+  | .command, [r, e, c, i, j, k], n => some (.command n r e c i j k)
+  | .query, [r, c, i, o, k], n => some (.query n r c i o k)
   | _, _, _ => none
 
 def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (_args : Exprs G Γ ps) : Option HandleSite :=
@@ -684,8 +689,8 @@ def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
 `Own` among its callers. A handle of another reach asks nothing. -/
 def ServiceV.takesOwn (v : ServiceV) (h : HandleSite) : Bool :=
   match h with
-  | .command n _ _ _ _ _ k => k != Ty.sendable || v.commands.all fun x => x.name != n || ownIn x.callers
-  | .query n _ _ _ _ k => k != Ty.sendable || v.queries.all fun x => x.name != n || ownIn x.callers
+  | .command n _ _ _ _ _ k => k != Ty.sendable || v.commands.all fun x => x.handle != n || ownIn x.callers
+  | .query n _ _ _ _ k => k != Ty.sendable || v.queries.all fun x => x.handle != n || ownIn x.callers
   | .externalCommand .. | .externalQuery .. => true
 
 /-- The numbers below their least value. -/
@@ -758,7 +763,7 @@ def DeclaredV.place {r e c : Ty} : DeclaredV r e c → SpecPlace
 
 /-- The event type of each source the service declares, at its declaration. -/
 def ServiceV.sourcesAt (v : ServiceV) : List TypeAt :=
-  v.declarations.filterMap fun d => d.source?.map fun (n, t) => ⟨t, d.place, .event, n⟩
+  v.declarations.filterMap fun d => d.source?.map fun (n, t) => ⟨t, d.place, .event, n.name⟩
 
 theorem ServiceV.sourcesAt_tys (v : ServiceV) : v.sourcesAt.map (·.ty) = v.sources.map (·.2) := by
   simp only [ServiceV.sourcesAt, ServiceOf.sources, List.map_filterMap]
@@ -774,7 +779,7 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
     | [] => []
     | rules => [.initialInvariant v.place v.name rules]
   let requests := v.commands.map (fun c => (c.name, c.place)) ++ v.queries.map fun q => (q.name, q.place)
-  let sources := v.declarations.filterMap fun d => d.source?.map fun (n, _) => (n, d.place)
+  let sources := v.declarations.filterMap fun d => d.source?.map fun (n, _) => (n.name, d.place)
   let wireNames := (laterDups (·.1) requests).map (fun (n, pl) => .duplicateName pl .requests n) ++
     (laterDups (·.1) sources).map fun (n, pl) => .duplicateName pl .sources n
   let subscriptionNames := (laterDups v.eventName v.subscriptions).map fun sub =>
@@ -815,7 +820,7 @@ def ExternalV.findings (x : ExternalV) : ExternalFindings :=
   let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.wire).map fun d =>
     .notData d.place .declared d.name
   let rejections := all.filterMap fun
-    | .externalCommand n _ _ j pl => if j.rejectable then none else some (.rejectionType pl .externalCommand n)
+    | .externalCommand n _ _ j pl => if j.rejectable then none else some (.rejectionType pl .externalCommand n.name)
     | _ => none
   let tableKeys := (all.filter fun d => !d.wireTypes.all Ty.plainKeys).map fun d =>
     .tableKey d.place .declared d.name
@@ -847,11 +852,11 @@ def SpecV.findings (declared : List (TypeDecl × SpecPlace)) (s : SpecV) (handle
       s.externals.flatMap fun x => x.declarations.map fun d => (x.name, d.key, d.place)
   let sharedOwners := entries.zipIdx.filterMap fun ((o, key, pl), k) =>
     ((entries.take k).find? fun (o', key', _) => o' != o && key.same key').map fun (o', _) =>
-      .duplicateDeclaration pl key.kind key.name o'
+      .duplicateDeclaration pl key.kind key.name.name o'
   let perService := s.services.flatMap fun v => v.findings.all
   let perExternal := s.externals.flatMap (·.findings.all)
   let unknownHandles := handles.attach.filterMap fun ⟨(pl, h), _⟩ =>
-    if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy h.name d then none
+    if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy h.handle d then none
     else some (.unknownHandle pl h.kind h.name .undeclared)
   let unlistedSends := s.services.attach.flatMap fun ⟨v, _⟩ => (sent v).attach.filterMap fun ⟨h, _⟩ =>
     if !v.lists h then some (.unknownHandle v.place h.kind h.name .undeclared)
@@ -870,7 +875,7 @@ theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : r
   List.flatMap_eq_nil_iff.1 h r hr
 
 def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
-  | .source n t _ => v.subscriptions.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
+  | .source n t _ => v.subscriptions.any fun sub => sub.handle == n && (Ty.same sub.event t).isSome
   | d@(.command _) | d@(.query _) => v.declarations.any (·.key.same d.key)
   | d => v.declared.any fun (_, d') => d'.key.same d.key
 
@@ -880,7 +885,7 @@ def DeclKind.named (k : DeclKind) : Option String → String → String
 
 def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
   match vs.input with
-  | .source n t _ => (v.subscriptions.find? fun sub => sub.name == n && (Ty.same sub.event t).isSome).bind (·.source)
+  | .source n t _ => (v.subscriptions.find? fun sub => sub.handle == n && (Ty.same sub.event t).isSome).bind (·.source)
   | d => (v.declared.find? fun (_, d') => d'.key.same d.key).map (·.1)
 
 def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name

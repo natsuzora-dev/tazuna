@@ -134,7 +134,6 @@ pub fn add_product() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add product",
     callers: tazuna.outside(shared.Staff, []),
     accepts: [
       tazuna.rule("sku has 3 to 12 characters", fn(input: NewProduct) {
@@ -183,7 +182,6 @@ pub fn change_price() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "change price",
     callers: tazuna.outside(shared.Staff, []),
     accepts: [
       tazuna.rule("price is positive", fn(input: PriceChange) {
@@ -224,7 +222,6 @@ pub fn retire_product() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "retire product",
     callers: tazuna.outside(shared.Staff, []),
     accepts: [],
     decide: fn(
@@ -265,7 +262,6 @@ pub fn start_sale() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "start sale",
     callers: tazuna.outside(shared.Staff, []),
     accepts: [
       tazuna.rule("between 1 and 90 percent off", fn(input: SaleStart) {
@@ -310,7 +306,6 @@ pub fn end_sale() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "end sale",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(
@@ -339,7 +334,6 @@ pub fn price_of() -> tazuna.Query(
   tazuna.OutsideOnly,
 ) {
   tazuna.query(
-    name: "price of",
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
     accepts: [],
     resolve: fn(

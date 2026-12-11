@@ -33,15 +33,15 @@ pub fn external() -> tazuna.External {
 }
 
 pub fn charge() -> tazuna.ExternalCommand(Charge, Receipt, ChargeRefused) {
-  tazuna.external_command(name: "charge")
+  tazuna.external_command()
 }
 
 pub fn refund() -> tazuna.ExternalCommand(Refund, Nil, ChargeRefused) {
-  tazuna.external_command(name: "refund")
+  tazuna.external_command()
 }
 
 pub fn risk_score() -> tazuna.ExternalQuery(RiskQuestion, Int) {
-  tazuna.external_query(name: "risk score", ensures: fn(_question, score) {
+  tazuna.external_query(ensures: fn(_question, score) {
     score >= 0 && score <= 100
   })
 }

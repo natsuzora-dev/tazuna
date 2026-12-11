@@ -346,7 +346,7 @@ def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) :=
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"
 
-def unsentSvc : ServiceV := { cascSvc 1 with declarations := [.command { twiceC with name := "put" }, .command twiceC] }
+def unsentSvc : ServiceV := { cascSvc 1 with declarations := [.command { twiceC with handle := "put" }, .command twiceC] }
 
 def ownKindsCheck : IO Bool := do
   let owns := (svcLayout unsentSvc 2).owns
@@ -356,7 +356,7 @@ def ownKindsCheck : IO Bool := do
 
 def cmdHandleTy : Ty := .dsl .command [recordsT, .int, .str, .int, .str, Ty.sendable]
 
-def namedHandleE {G : List Ty} (n : Str) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
+def namedHandleE {G : List Ty} (n : HandleName) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
   .lam (.call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl ⟨default, n⟩)
     (.cons aliceOwnE
       (.cons (.list .nil default)
@@ -367,7 +367,7 @@ def namedHandleE {G : List Ty} (n : Str) (line : Nat) : Expr G [] (.fn [] cmdHan
 
 abbrev bothG : List Ty := [.fn [] cmdHandleTy, .fn [] cmdHandleTy]
 
-def bothDefs : Defs bothG := .snoc (.snoc .nil _ (namedHandleE (str! "dbl") 30)) _ (namedHandleE (str! "inc") 31)
+def bothDefs : Defs bothG := .snoc (.snoc .nil _ (namedHandleE "dbl" 30)) _ (namedHandleE "inc" 31)
 
 def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
     Expr bothG [Ty.reactionContext recordsT, .int] (.dsl .effect [.int]) :=
@@ -380,7 +380,7 @@ def bothE : Expr bothG [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl 
   .lam (.list (.cons (sendFromE (.there .here) 34) (.cons (sendFromE .here 35) .nil)) default)
 
 def bothSvc : ServiceV :=
-  { cascSvc 1 with declarations := [.command { twiceC with name := "dbl" }, .command { twiceC with name := "inc" }],
+  { cascSvc 1 with declarations := [.command { twiceC with handle := "dbl" }, .command { twiceC with handle := "inc" }],
                    reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨"m.f33", 1⟩, "", "", default⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩, default⟩] }
 
 def perSendCheck : IO Bool := do

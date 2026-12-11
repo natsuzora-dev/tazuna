@@ -33,7 +33,7 @@ pub type Records {
 }
 
 pub fn payment_outcome_events() -> tazuna.Source(PaymentOutcome) {
-  tazuna.source(name: "payment outcome")
+  tazuna.source()
 }
 
 /// The outcome of charging an order.

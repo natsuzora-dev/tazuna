@@ -38,11 +38,11 @@ pub type Records {
 }
 
 pub fn order_placed_events() -> tazuna.Source(OrderPlaced) {
-  tazuna.source(name: "order placed")
+  tazuna.source()
 }
 
 pub fn order_cancelled_events() -> tazuna.Source(OrderCancelled) {
-  tazuna.source(name: "order cancelled")
+  tazuna.source()
 }
 
 /// An order was placed.

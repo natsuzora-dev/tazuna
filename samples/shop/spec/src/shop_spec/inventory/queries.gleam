@@ -13,7 +13,6 @@ pub fn stock_level() -> tazuna.Query(
   tazuna.OutsideOnly,
 ) {
   tazuna.query(
-    name: "stock level",
     callers: tazuna.outside(caller.Customer, [caller.Staff]),
     accepts: [],
     resolve: fn(

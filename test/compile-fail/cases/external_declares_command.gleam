@@ -15,7 +15,6 @@ fn reset() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "reset",
     callers: tazuna.outside(Gateway, []),
     accepts: [],
     decide: fn(_ctx) { Ok([]) },

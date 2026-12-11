@@ -456,7 +456,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     exact hw
   | externalCommand => rintro _ _ _; rfl
   | externalQuery => rintro ⟨f, _⟩ ⟨f', _⟩ ⟨hf, -⟩; exact ⟨rfl, hf⟩
-  | source => rintro ⟨n, _⟩ ⟨n', _⟩ ⟨hn, -⟩; exact congrArg Subtype.val hn
+  | source => rintro _ _ _; rfl
   | requestCommand =>
     rintro ⟨n, x, f, ⟨⟩⟩ ⟨n', x', f', ⟨⟩⟩ ⟨hn, hx, hf, -⟩
     obtain rfl : n = n' := hn
@@ -467,14 +467,14 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     exact .request (.mk _ _ _ _ (Ty.rel0_down _ hx) (.query he) hf)
   | sendCommand =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
-    have hc : c.1.name = c'.1.name := hc.1
-    show EffectV.Rel R (.own (.command c.1.name _ _ _ _ _)) (.own (.command c'.1.name _ _ _ _ _))
+    have hc : c.1.handle = c'.1.handle := hc.1
+    show EffectV.Rel R (.own (.command c.1.handle _ _ _ _ _)) (.own (.command c'.1.handle _ _ _ _ _))
     rw [hc]
     exact .own (.command _ _ _ _ (Ty.rel0_down _ hx) hf)
   | sendQuery =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
-    have hc : c.1.name = c'.1.name := hc.1
-    show EffectV.Rel R (.own (.query c.1.name _ _ _ _ _)) (.own (.query c'.1.name _ _ _ _ _))
+    have hc : c.1.handle = c'.1.handle := hc.1
+    show EffectV.Rel R (.own (.query c.1.handle _ _ _ _ _)) (.own (.query c'.1.handle _ _ _ _ _))
     rw [hc]
     exact .own (.query _ _ _ _ (Ty.rel0_down _ hx) hf)
   | response =>

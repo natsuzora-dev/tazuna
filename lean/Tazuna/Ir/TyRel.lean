@@ -69,8 +69,6 @@ end Elab
 /-- Inference can write each built-in's type: its kept functions are parameters. -/
 theorem Prim.ty_surfOk (p : Prim) : p.ty.surfOk = true := by cases p <;> decide
 
-theorem Prim.surfaceTy_surfOk (p : Prim) : p.surfaceTy.surfOk = true := by cases p <;> decide
-
 /-- A built-in keeps a function only as a parameter: its type is a call's head type. -/
 theorem Prim.ty_headFree (p : Prim) : p.ty.headFree = true := by cases p <;> decide
 

@@ -30,7 +30,6 @@ pub fn restock_product() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "restock product",
     callers: tazuna.outside(caller.Staff, []),
     accepts: [
       tazuna.rule("sku is not empty", fn(input: Delivery) { input.sku != "" }),
@@ -54,7 +53,6 @@ pub fn hold_stock() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "hold stock",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(

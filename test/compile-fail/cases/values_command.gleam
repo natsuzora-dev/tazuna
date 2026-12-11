@@ -16,7 +16,6 @@ pub type Event {
 
 fn restock() -> tazuna.Command(Stock, Event, Nil, Int, Nil, tazuna.OutsideOnly) {
   tazuna.command(
-    name: "restock",
     callers: tazuna.outside(Nil, []),
     accepts: [],
     decide: fn(_ctx) { Ok([]) },

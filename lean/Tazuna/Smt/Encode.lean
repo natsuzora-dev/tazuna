@@ -49,7 +49,7 @@ instance {i o : Ty} {j : Option Ty} : DecidableEq (Ensures (fun _ => SiteKey) i 
 
 structure EffectKey where
   event : Ty
-  name : String
+  name : HandleName
   input : Ty
   output : Ty
   rejection : Option Ty
@@ -180,8 +180,8 @@ inductive DslCoding where
 
 @[reducible] def DslCoding.Code (s : SmtSort) : DslCoding → Type
   | .closure => ClosureCode
-  | .name => String
-  | .nameEnsures => String × ClosureCode
+  | .name => HandleName
+  | .nameEnsures => HandleName × ClosureCode
   | .term => Term s
 
 def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
@@ -770,7 +770,7 @@ def pickCode (lt : Term .int → Term .int → Term .bool) (a : Ty) (b : Term (L
 def effectT (key : EffectKey) (input : Term (L.sort key.input)) (ens answer : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
-  let k ← need (lacksKind key.name key.fields) ((L.effectsOf key.event).findIdx? (· == key))
+  let k ← need (lacksKind key.name.name key.fields) ((L.effectsOf key.event).findIdx? (· == key))
   let de ← tupleD L key.ensures.keyΓ
   let da ← tupleD L key.answer.Γ
   pure (F.term (.ctor F.d k [⟨_, input⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 answer⟩]))
@@ -778,7 +778,7 @@ def effectT (key : EffectKey) (input : Term (L.sort key.input)) (ens answer : Li
 def ownT (key : OwnKey) (input : Term (L.sort key.input)) (answer : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
-  let k ← need (lacksKind key.name key.fields) ((L.ownsOf key.event).findIdx? (· == key))
+  let k ← need (lacksKind key.name.name key.fields) ((L.ownsOf key.event).findIdx? (· == key))
   let da ← tupleD L key.answer.Γ
   pure (F.term (.ctor F.d ((L.effectsOf key.event).length + k) [⟨_, input⟩, ⟨_, .ctor da 0 answer⟩]))
 
@@ -955,8 +955,8 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : 
   | .outsideId, _, _, _ => .ok fun (name, ()) => do
     let F ← Found.of L .id
     pure (F.term (.ctor F.d 1 [⟨_, name⟩]), tt)
-  | .externalCommand, n, _, _ => .ok fun () => .ok (n.1, tt)
-  | .externalQuery, n, _, _ => .ok fun (ens, ()) => .ok ((n.1, ens), tt)
+  | .externalCommand, n, _, _ => .ok fun () => .ok (n, tt)
+  | .externalQuery, n, _, _ => .ok fun (ens, ()) => .ok ((n, ens), tt)
   | .requestCommand, _, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.sortedE _ input
     let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args,
@@ -967,10 +967,10 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : 
     let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args, none,
       .query ens.key, oa.key⟩
     pure (← effectT L key it ens.env oa.env, tt)
-  | .command, n, _, _ => .ok fun (_, _, _, _, ()) => .ok (n.1, tt)
-  | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => .ok fun _ => .ok ("", tt)
+  | .command, n, _, _ => .ok fun (_, _, _, _, ()) => .ok (n, tt)
+  | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => .ok fun _ => .ok ((⟨"", ""⟩ : HandleName), tt)
   | .rule, _, _, _ => .ok fun _ => .ok (tt, tt)
-  | .query, n, _, _ => .ok fun (_, _, _, ()) => .ok (n.1, tt)
+  | .query, n, _, _ => .ok fun (_, _, _, ()) => .ok (n, tt)
   | .sendCommand, _, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.sortedE _ input
     let key : OwnKey := .command ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)

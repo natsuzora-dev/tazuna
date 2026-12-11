@@ -1,0 +1,4 @@
+{"service":"inventory","trace":1}
+{"in":"event","name":"order_events","time":0,"value":{"lines":[],"order":"0","tag":"OrderOpened"}}
+{"out":"event","time":0,"value":{"lines":[],"order":"0","tag":"StockHeld"}}
+{"in":"event","name":"order_events","time":0,"value":{"order":"0","tag":"OrderWithdrawn"}}

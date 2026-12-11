@@ -24,7 +24,7 @@ pub type Records {
 }
 
 pub fn price_changed_events() -> tazuna.Source(PriceChanged) {
-  tazuna.source(name: "price changed")
+  tazuna.source()
 }
 
 /// A product's new price.

@@ -26,7 +26,6 @@ pub fn start_charge() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "start charge",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(
@@ -57,7 +56,6 @@ pub fn start_refund() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "start refund",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(

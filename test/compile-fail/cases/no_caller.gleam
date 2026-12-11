@@ -25,7 +25,6 @@ pub fn bump() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "bump",
     callers: callers(),
     accepts: [],
     decide: fn(_ctx) { Ok([Bumped]) },

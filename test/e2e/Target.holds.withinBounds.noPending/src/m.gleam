@@ -140,7 +140,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
@@ -163,7 +162,6 @@ fn audit() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "audit",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(_ctx: tazuna.CommandContext(Records, Caller, Int)) { Ok([]) },
@@ -230,7 +228,6 @@ fn open() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "open",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(Marks, Caller, Int)) {
@@ -249,7 +246,6 @@ fn mark() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "mark",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(Marks, Caller, Int)) {
@@ -268,7 +264,6 @@ fn check() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "check",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(ctx: tazuna.CommandContext(Marks, Caller, Int)) {
@@ -303,5 +298,5 @@ fn check() -> tazuna.Command(
 }
 
 fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
-  tazuna.external_command(name: "send")
+  tazuna.external_command()
 }

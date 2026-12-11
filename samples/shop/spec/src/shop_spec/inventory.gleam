@@ -1,8 +1,8 @@
 //// Inventory: staff restock products, and inventory holds stock for orders.
 ////
 //// This module holds what other services see of inventory: its records, and
-//// the source `stock` with the events it carries. `inventory/service.gleam`
-//// defines the service.
+//// the source `stock_events` with the events it carries.
+//// `inventory/service.gleam` defines the service.
 
 import shop_spec/orders
 import tazuna
@@ -18,7 +18,7 @@ pub type Records {
 }
 
 pub fn stock_events() -> tazuna.Source(StockEvent) {
-  tazuna.source(name: "stock")
+  tazuna.source()
 }
 
 pub type StockEvent {

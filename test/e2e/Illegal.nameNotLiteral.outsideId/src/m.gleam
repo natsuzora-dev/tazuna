@@ -28,7 +28,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [
       tazuna.rule("by the admin", fn(name: String) {

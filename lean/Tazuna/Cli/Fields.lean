@@ -464,6 +464,8 @@ def findingLine : Ir.Finding → AnyLine
       line := (p.line : Int), col := (p.col : Int), customType := type, variant := variant }⟩
   | .nameNotLiteral w by_ => let p := w; ⟨.illegal .nameNotLiteral, line% (.illegal .nameNotLiteral) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), namedBy := ⟨by_.ctorName, by cases by_ <;> decide⟩ }⟩
+  | .handleNotFunction w of => let p := w; ⟨.illegal .handleNotFunction, line% (.illegal .handleNotFunction) {
+      file := p.file, line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩ }⟩
   | .duplicateDeclaration w of name declaredBy => let p := w; ⟨.illegal .duplicateDeclaration, line% (.illegal .duplicateDeclaration) {
       file := p.file, line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩,
       name := name, declaredBy := declaredBy }⟩

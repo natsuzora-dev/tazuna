@@ -1,60 +1,53 @@
 --- m.gleam
 +++ m.gleam
-@@ -23,6 +23,14 @@
-   tazuna.external_command(name: "send")
- }
+@@ -1,5 +1,7 @@
++import east
+ import gleam/option
+ import tazuna
++import west
  
-+fn ping_count() -> tazuna.Source(Int) {
-+  tazuna.source(name: "ping")
-+}
-+
-+fn ping_text() -> tazuna.Source(String) {
-+  tazuna.source(name: "ping")
-+}
-+
- fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-   let r = ctx.records
-   case e {
-@@ -133,7 +141,10 @@
+ pub type Records {
+   Records(total: Int, last: option.Option(Int))
+@@ -131,7 +133,10 @@
        tazuna.declare_command(add()),
        tazuna.declare_command(audit()),
      ],
 -    subscriptions: [],
 +    subscriptions: [
-+      tazuna.subscribe(to: ping_count(), wrap: fn(n: Int) { Added(n) }),
-+      tazuna.subscribe(to: ping_text(), wrap: fn(_t: String) { Audited(0) }),
++      tazuna.subscribe(to: east.ping(), wrap: fn(n: Int) { Added(n) }),
++      tazuna.subscribe(to: west.ping(), wrap: fn(_t: String) { Audited(0) }),
 +    ],
      machines: [],
      reactions: [notify(), recheck()],
      invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
-@@ -147,6 +158,12 @@
+@@ -145,6 +150,12 @@
      tazuna.external(name: "mail", declarations: [
        tazuna.declare_external_command(send()),
      ]),
 +    tazuna.external(name: "east", declarations: [
-+      tazuna.declare_source(ping_count()),
++      tazuna.declare_source(east.ping()),
 +    ]),
 +    tazuna.external(name: "west", declarations: [
-+      tazuna.declare_source(ping_text()),
++      tazuna.declare_source(west.ping()),
 +    ]),
    ])
  }
  
-@@ -168,7 +185,22 @@
+@@ -166,7 +177,22 @@
            states: 50,
            items_at_most: 1,
            waits: [],
 -          values: [],
 +          values: [
 +            tazuna.values(
-+              of: tazuna.source_input(ping_count()),
++              of: tazuna.source_input(east.ping()),
 +              ints: [7],
 +              strings: [],
 +              dates: [],
 +              outside_ids: 0,
 +            ),
 +            tazuna.values(
-+              of: tazuna.source_input(ping_text()),
++              of: tazuna.source_input(west.ping()),
 +              ints: [],
 +              strings: ["x"],
 +              dates: [],

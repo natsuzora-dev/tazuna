@@ -4,10 +4,10 @@ import Tazuna.Semantics.Uses
 namespace Tazuna.Ir
 
 /-- The handle a request names: an external command's when it has a rejection, else an external query's. -/
-def RequestV.handle {e : Ty} (r : RequestV e) : HandleSite :=
+def RequestV.site {e : Ty} (r : RequestV e) : HandleSite :=
   match r.rejection with
-  | some j => .externalCommand r.name r.input r.output j
-  | none => .externalQuery r.name r.input r.output
+  | some j => .externalCommand r.handle r.input r.output j
+  | none => .externalQuery r.handle r.input r.output
 
 section
 variable (H S : List HandleSite)
@@ -23,12 +23,12 @@ def Sent : (t : Ty) → t.den → Prop
   | .tuple ts, x => Sents ts x
   | .adt _ _ vs, x => SentAlts vs x
   | .fn ps r, f => ∀ xs, Sents ps xs → Sent r (f xs)
-  | .dsl .command [r, e, c, i, j, k], x => .command (x : CommandOf r e c i j).1.name r e c i j k ∈ H
-  | .dsl .query [r, c, i, o, k], x => .query (x : QueryOf r c i o).1.name r c i o k ∈ H
-  | .dsl .externalCommand [i, o, j], x => .externalCommand (x : String) i o j ∈ H
-  | .dsl .externalQuery [i, o], x => .externalQuery (x : String × Fun (Ty.fn [i, o] .bool)).1 i o ∈ H
+  | .dsl .command [r, e, c, i, j, k], x => .command (x : CommandOf r e c i j).1.handle r e c i j k ∈ H
+  | .dsl .query [r, c, i, o, k], x => .query (x : QueryOf r c i o).1.handle r c i o k ∈ H
+  | .dsl .externalCommand [i, o, j], x => .externalCommand (x : HandleName) i o j ∈ H
+  | .dsl .externalQuery [i, o], x => .externalQuery (x : HandleName × Fun (Ty.fn [i, o] .bool)).1 i o ∈ H
   | .dsl .effect [e], x => match (x : EffectV e) with
-    | .request r => r.handle ∈ H
+    | .request r => r.site ∈ H
     | .own (.command n c i j _ _) => ∃ rr, .command n rr e c i j Ty.sendable ∈ S
     | .own (.query n c i o _ _) => ∃ rr, .query n rr c i o Ty.sendable ∈ S
   | .dsl .effectClosure [.fn ps r], f =>
@@ -177,7 +177,7 @@ theorem Prim.sent (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = t
     (hh : ∀ x ∈ handleOf p args pl.lit, x ∈ H) (hs : p.sends = true → ∀ x ∈ H, x ∈ S) :
     Sent H S (p.ty.inst args) (p.den pl args h) := by
   cases p
-  all_goals simp only [Prim.ty, Prim.coreParams, Prim.literalName, Prim.sig, List.tail_cons, List.map, Ty.inst, Ty.insts, Ty.sendable]
+  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.sendable]
   all_goals first
     | (intro _ _; simp [Sent]; done)
     | skip

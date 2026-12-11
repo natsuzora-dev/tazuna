@@ -22,7 +22,7 @@ def invalidIrLine (e : Ir.Elab.LoadError) : AnyLine :=
     | file, pos => ⟨_, LineOf.internalError (LineOf.placedMessage file pos
         s!"a {k.name} refusal the IR gives no place for: {e.message}")⟩
   | .converterBug => ⟨_, LineOf.internalError (LineOf.placedMessage e.file e.pos e.message)⟩
-  | .nameNotLiteral at_ p h => findingLine (.nameNotLiteral at_ (p.namedBy h))
+  | .handleNotFunction at_ p h => findingLine (.handleNotFunction at_ (p.handleKind h))
   | .engineLimit => ⟨_, LineOf.internalError e.message⟩
 
 -- A body whose reductions nest two deep, past a fuel of one, ends the load in `Internal.error`, as one nested past

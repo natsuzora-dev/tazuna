@@ -147,7 +147,6 @@ pub fn restock() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "restock",
     callers: tazuna.outside(shared.Staff, [shared.Warehouse]),
     accepts: [
       tazuna.rule("sku is given", fn(input: Restock) { input.sku != "" }),
@@ -179,7 +178,6 @@ pub fn reserve() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "reserve",
     callers: tazuna.own(),
     accepts: [
       tazuna.rule("at least one line", fn(input: ReserveRequest) {
@@ -236,7 +234,6 @@ pub fn release() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "release",
     callers: tazuna.own(),
     accepts: [],
     decide: fn(
@@ -270,7 +267,6 @@ pub fn pick() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "pick",
     callers: tazuna.outside(shared.Warehouse, []),
     accepts: [],
     decide: fn(
@@ -302,7 +298,6 @@ pub fn stock_level() -> tazuna.Query(
   tazuna.OutsideOnly,
 ) {
   tazuna.query(
-    name: "stock level",
     callers: tazuna.outside(shared.Staff, [shared.Warehouse]),
     accepts: [],
     resolve: fn(

@@ -108,7 +108,7 @@ variable (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × Extern
 def ClosureOk (t : Ty) (c : ClosureCode) : Prop := ∃ s ∈ sitesOf P t, s.2.site = c.key.site ∧ s.1 = c.key.Γ
 
 def Declares (h : HandleSite) : Prop :=
-  ds.any (fun xd => h.declaredBy h.name xd.2) = true
+  ds.any (fun xd => h.declaredBy h.handle xd.2) = true
 
 def DslOk : (k : Dsl) → (a : List Ty) → DslCode L k a → Prop
   | .closure, [t], c => ClosureOk P t c
@@ -706,7 +706,7 @@ theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term (L.s
   unfold effectT
   refine sound_bind (foundOf_sound hL he fun h => h.2) fun _ hd => ?_
   refine sound_bind (sound_need (fun hn => ?_) (within_lacksKind hw)) fun k hk' => ?_
-  · cases hg : (lacksKind key.name key.fields).isLayout with
+  · cases hg : (lacksKind key.name.name key.fields).isLayout with
     | false => rfl
     | true =>
       obtain ⟨h1, h2⟩ := lacksKind_gap hg
@@ -730,7 +730,7 @@ theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term (L.sort ke
   unfold ownT
   refine sound_bind (foundOf_sound hL he fun h => h.2) fun _ hd => ?_
   refine sound_bind (sound_need (fun hn => ?_) (within_lacksKind hw)) fun k hk' => ?_
-  · cases hg : (lacksKind key.name key.fields).isLayout with
+  · cases hg : (lacksKind key.name.name key.fields).isLayout with
     | false => rfl
     | true =>
       obtain ⟨h1, h2⟩ := lacksKind_gap hg
@@ -752,30 +752,30 @@ end
 section
 variable {P : List AnySite} {ds : List (String × ExternalDeclaredV)}
 
-theorem declared_command {n : String} {i o j : Ty} (hd : Declares ds (.externalCommand n i o j)) :
+theorem declared_command {n : HandleName} {i o j : Ty} (hd : Declares ds (.externalCommand n i o j)) :
     ∃ x pl, (x, DeclaredV.externalCommand n i o j pl) ∈ ds := by
   obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hd
   simp only [HandleSite.declaredBy, HandleKey.same_iff, DeclaredV.key] at hp
   obtain ⟨hk, hn, he⟩ := hp
   cases d <;> simp [DeclaredV.kind, HandleSite.kind] at hk
-  simp only [DeclaredV.name] at hn; subst hn
+  simp only [DeclaredV.handle] at hn; subst hn
   simp only [DeclaredV.types, HandleSite.types, List.cons.injEq, and_true] at he
   obtain ⟨rfl, rfl, rfl⟩ := he
   exact ⟨x, _, hxd⟩
 
-theorem declared_query {n : String} {i o : Ty} (hd : Declares ds (.externalQuery n i o)) :
+theorem declared_query {n : HandleName} {i o : Ty} (hd : Declares ds (.externalQuery n i o)) :
     ∃ x f pl, (x, DeclaredV.externalQuery n i o f pl) ∈ ds := by
   obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hd
   simp only [HandleSite.declaredBy, HandleKey.same_iff, DeclaredV.key] at hp
   obtain ⟨hk, hn, he⟩ := hp
   cases d <;> simp [DeclaredV.kind, HandleSite.kind] at hk
   rename_i n0 i' o' f pl
-  simp only [DeclaredV.name] at hn; subst hn
+  simp only [DeclaredV.handle] at hn; subst hn
   simp only [DeclaredV.types, HandleSite.types, List.cons.injEq, and_true] at he
   obtain ⟨rfl, rfl⟩ := he
   exact ⟨x, f, pl, hxd⟩
 
-theorem requestCommand_shape {n : String} {i o j e : Ty} {oa : ClosureCode}
+theorem requestCommand_shape {n : HandleName} {i o j e : Ty} {oa : ClosureCode}
     (hd : Declares ds (.externalCommand n i o j)) (ho : ClosureOk P (.fn [Ty.result o j] (.list e)) oa)
     (hdata : (Ty.tuple [i, .tuple [], .tuple oa.key.Γ]).isData = true) :
     ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, some j, .command, oa.key⟩ := by
@@ -790,7 +790,7 @@ theorem requestCommand_shape {n : String} {i o j e : Ty} {oa : ClosureCode}
   simp only [List.mem_filterMap]
   exact ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hdata]⟩
 
-theorem requestQuery_shape {n : String} {i o e : Ty} {ens oa : ClosureCode}
+theorem requestQuery_shape {n : HandleName} {i o e : Ty} {ens oa : ClosureCode}
     (hd : Declares ds (.externalQuery n i o)) (hens : ClosureOk P (.fn [i, o] .bool) ens)
     (ho : ClosureOk P (.fn [o] (.list e)) oa) (hdata : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isData = true) :
     ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, none, .query ens.key, oa.key⟩ := by
@@ -872,7 +872,7 @@ set_option hygiene false in
 /-- Closes `t.within tb = true` for a type built from a primitive's type arguments, from `hw`, the primitive's own
 type being within `tb`. -/
 macro "prim_within" : tactic => `(tactic| (
-  simp only [Prim.ty, Prim.coreParams, Prim.literalName, Prim.sig, List.tail_cons, List.map, Ty.inst, Ty.insts, Ty.instss, Ty.instFields, Ty.within_fn, Ty.within_table,
+  simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.instss, Ty.instFields, Ty.within_fn, Ty.within_table,
     Ty.within_bag, Ty.within_list, Ty.within_dsl, Ty.within_tuple, Ty.within_adt, Ty.result, Ty.nil, Ty.option, Ty.pickError,
     List.mem_cons, List.not_mem_nil, forall_eq_or_imp, or_false, forall_eq, Alt.tys, List.map_cons, List.map_nil,
     implies_true, and_true, true_and, Unencodable.within, EncodeGap.within] at hw ⊢

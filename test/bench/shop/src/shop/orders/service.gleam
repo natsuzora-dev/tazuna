@@ -171,7 +171,6 @@ pub fn place_order() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "place order",
     callers: tazuna.outside(shared.Customer, []),
     accepts: [
       tazuna.rule("customer is named", fn(input: NewOrder) {
@@ -242,7 +241,6 @@ pub fn cancel_order() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "cancel order",
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
     accepts: [],
     decide: fn(
@@ -289,7 +287,6 @@ pub fn cancel_for() -> tazuna.Command(
   tazuna.Sendable,
 ) {
   tazuna.command(
-    name: "cancel for",
     callers: tazuna.own(),
     accepts: [
       tazuna.rule("a reason is given", fn(input: Cancellation) {
@@ -319,7 +316,6 @@ pub fn order_status() -> tazuna.Query(
   tazuna.OutsideOnly,
 ) {
   tazuna.query(
-    name: "order status",
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
     accepts: [],
     resolve: fn(
@@ -342,7 +338,6 @@ pub fn open_orders() -> tazuna.Query(
   tazuna.OutsideOnly,
 ) {
   tazuna.query(
-    name: "open orders",
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
     accepts: [
       tazuna.rule("customer is named", fn(customer: String) { customer != "" }),

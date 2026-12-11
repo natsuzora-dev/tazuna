@@ -149,7 +149,7 @@ def Exhaustive (t : Ty) (sh : List Shape) : Prop := ∃ fuel, Shape.covers fuel 
 def exhaustive? (t : Ty) (sh : List Shape) : Option (PLift (Exhaustive t sh)) :=
   if h : Shape.covers (t.size + 1) (sh.map fun s => [s]) [t] = true then some ⟨⟨_, h⟩⟩ else none
 
-/-- What the spec writes at a built-in: its place, and the name it gives a built-in named by a literal. -/
+/-- What the spec writes at a built-in: its place, and the name its function gives a built-in that makes a handle. -/
 structure PrimAt (p : Prim) where
   place : SpecPlace
   lit : p.Lit

@@ -56,14 +56,14 @@ Every invariant and deadline reads `Target.holds`, with `stepsWithinBounds` in i
 They did not at first.
 
 `prove` found a real bug in inventory.
-`hold stock` took the quantities in `OrderOpened` on trust.
+`hold_stock` took the quantities in `OrderOpened` on trust.
 A hold for a negative quantity adds stock instead of taking it, another order can then hold that stock, and cancelling the first order takes stock below zero, which breaks `no stock level is negative`.
 Orders never sends such a quantity, but inventory must not depend on that, because an event from another service is an input like any other.
-`hold stock` now rejects an order with a quantity that is not positive.
+`hold_stock` now rejects an order with a quantity that is not positive.
 
 Two counterexamples showed states that no run reaches, and each led to one more invariant:
 
-- After the fix, the same cancellation broke the invariant from a state that held a negative quantity. `hold stock` no longer makes such a hold, but `prove` checks every state where the invariants hold. The invariant `every held quantity is positive` says so.
+- After the fix, the same cancellation broke the invariant from a state that held a negative quantity. `hold_stock` no longer makes such a hold, but `prove` checks every state where the invariants hold. The invariant `every held quantity is positive` says so.
 - In orders, a clock line broke the deadline from a state where the deadline of an open order had already passed. No run reaches that state, because the clock line that fires a passed deadline cancels its order. The machine invariant `a passed deadline has cancelled its order` says so.
 
 ## Write inputs for an implementation
@@ -73,13 +73,13 @@ gleam run -m tazuna -- search shop_spec --model model --jobs 4
 ```
 
 For a number or a string, `explore` tries the values on both sides of each limit a rule writes, and the values `model()` lists for what no rule names.
-For `place order`, a line's quantity takes 0, 1, 10 and 11 from the rule `each quantity is 1 to 10`, and `model()` adds only the string `"MUG"`, for the SKU and the email.
+For `place_order`, a line's quantity takes 0, 1, 10 and 11 from the rule `each quantity is 1 to 10`, and `model()` adds only the string `"MUG"`, for the SKU and the email.
 Orders stops at its cap of 20,000 states during depth 6, since every payment deadline adds the times `explore` tries.
 
 `explore` reaches every class of output and writes one trace for each to `examples/generated/`.
 For example, `examples/generated/payments/event RefundCompleted.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
 It also writes a run for each pair of input kinds to `examples/generated/<service>/pairs/`.
-`examples/generated/payments/pairs/event orders.order OrderWithdrawn then answer payment+gateway.charge Ok.jsonl` cancels an order while its charge is at the gateway, and then the gateway takes the money.
+`examples/generated/payments/pairs/event orders.order_events OrderWithdrawn then answer payment+gateway.charge Ok.jsonl` cancels an order while its charge is at the gateway, and then the gateway takes the money.
 
 Some pairs are listed under the coverage's `pairsUnreached`, each for a reason in the spec or the model.
 Inventory and payments hold no instant, so a clock line never changes their state, and a pair's first input must change it.
@@ -116,14 +116,14 @@ To see one, replace `return refundIfCancelled(...)` in the `charge.succeeded` ca
 Three pair traces fail, among them the one that cancels first, because the spec refunds that charge in the same step:
 
 ```json
-{"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"amount\":1,\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?r1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":1767225600000}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/examples/generated/payments/pairs/event orders.order OrderWithdrawn then answer payment+gateway.charge Ok.jsonl"}
+{"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"amount\":1,\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?r1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":1767225600000}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/examples/generated/payments/pairs/event orders.order_events OrderWithdrawn then answer payment+gateway.charge Ok.jsonl"}
 ```
 <!-- /break -->
 
 <!-- break web/last-units.patch -->
 Pairs order inputs, not values.
 Change `units <= have` to `units < have` in `web/src/server/inventory/inventory.ts`, so the last units on the shelf are never held.
-Only `examples/generated/inventory/pairs/command restock+product then event orders.order OrderOpened.jsonl` fails. It restocks one mug and then holds it.
+Only `examples/generated/inventory/pairs/command restock_product then event orders.order_events OrderOpened.jsonl` fails. It restocks one mug and then holds it.
 That trace finds the bug only because a restock tries 1 unit, from the rule `units are positive`, and an order's quantity tries 1, which `model()` lists for the order events.
 So pick the values no rule names with care, write end-to-end tests for the runs your users depend on, and verify their traces too.
 <!-- /break -->

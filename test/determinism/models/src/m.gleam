@@ -28,7 +28,6 @@ fn add() -> tazuna.Command(
   tazuna.OutsideOnly,
 ) {
   tazuna.command(
-    name: "add",
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {

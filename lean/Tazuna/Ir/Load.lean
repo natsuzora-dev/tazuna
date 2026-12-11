@@ -126,6 +126,9 @@ end
 
 def moduleOf (name : String) : String := ".".intercalate (name.splitOn ".").dropLast
 
+/-- The name a function gives the handle it defines: the function's module, and its own name. -/
+def handleName? (name : String) : Option HandleName := (name.splitOn ".").getLast?.map (⟨moduleOf name, ·⟩)
+
 abbrev Ref := String × At
 
 mutual
@@ -689,7 +692,8 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
             rw [List.append_nil, List.append_nil, List.map_map] at this
             exact this
           exact ⟨sc, hf2, transport b sc ret hok h⟩
-        let ⟨bt, be, hbe, hbp⟩ ← elabExpr cx pl hpl (b.mapRefs Prod.snd)
+        let handle : Option HandleName := if params.isEmpty then handleName? name else none
+        let ⟨bt, be, hbe, hbp⟩ ← elabBody cx handle pl hpl (b.mapRefs Prod.snd)
           ⟨convs hb hw0.2, by obtain ⟨sc, hf, h⟩ := hfit; exact ⟨sc, ret, hf, h⟩⟩
         have hbt : bt = rt := by obtain ⟨sc, hf, h⟩ := hfit; exact (hbp sc ret hf h).eq hrtt
         have hbe := (ExprAt.all_castTy hbt be).2 hbe

@@ -21,8 +21,8 @@
  /// A declared type with a parameter, which the edits rename.
  pub type Pair(a) {
    Pair(left: a, right: a)
-@@ -23,41 +11,47 @@
-   tazuna.external_command(name: "send")
+@@ -23,40 +11,46 @@
+   tazuna.external_command()
  }
  
 -fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
@@ -51,7 +51,6 @@
    tazuna.OutsideOnly,
  ) {
    tazuna.command(
-     name: "add",
 -    callers: tazuna.outside(User, []),
 +    callers: tazuna.outside(kinds.User, []),
      accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
@@ -84,8 +83,8 @@
    Int,
    tazuna.Never,
    tazuna.Sendable,
-@@ -66,46 +60,46 @@
-     name: "audit",
+@@ -64,46 +58,46 @@
+   tazuna.command(
      callers: tazuna.own(),
      accepts: [],
 -    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
@@ -143,7 +142,7 @@
            }),
            tazuna.send_command(
              command: audit(),
-@@ -114,7 +108,7 @@
+@@ -112,7 +106,7 @@
            ),
            audit_noting(got, 0),
          ]
@@ -152,7 +151,7 @@
            tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
              []
            }),
-@@ -124,10 +118,10 @@
+@@ -122,10 +116,10 @@
    )
  }
  
@@ -165,7 +164,7 @@
      apply: apply,
      declarations: [
        tazuna.declare_command(add()),
-@@ -136,7 +130,9 @@
+@@ -134,7 +128,9 @@
      subscriptions: [],
      machines: [],
      reactions: [notify(), recheck()],
