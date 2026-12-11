@@ -267,6 +267,14 @@ inductive ScenarioStop where
   | fault (step : Nat) (f : Fault)
   | badStep (step : Nat) (why : BadStep)
 
+/-- Where a scenario stopped, with the inputs of the steps before it and of the stopping step itself where it has one,
+so an unshown id among them, which no step can process, is reported first. -/
+structure Stopped where
+  stop : ScenarioStop
+  inputs : List (Input v)
+
+def Stopped.after (xs : List (Input v)) (e : Stopped v) : Stopped v := { e with inputs := xs ++ e.inputs }
+
 theorem TakenRun.append [Runnable v] : ∀ (s : State v) (xs ys : List (Input v)), TakenRun s xs → TakenRun (run v s xs).1 ys →
     TakenRun s (xs ++ ys)
   | _, [], _, _, h => h
@@ -274,28 +282,28 @@ theorem TakenRun.append [Runnable v] : ∀ (s : State v) (xs ys : List (Input v)
 
 mutual
 def scenarioFrom [Runnable v] (s : State v) (k : Nat) :
-    List (StepV v.records v.event v.caller) → Except ScenarioStop { r : List (Input v) × Nat // TakenRun s r.1 }
+    List (StepV v.records v.event v.caller) → Except (Stopped v) { r : List (Input v) × Nat // TakenRun s r.1 }
   | [] => pure ⟨([], k), trivial⟩
   | st :: rest => do
-    let x ← (stepInput v s st).mapError (.badStep (k + 1))
+    let x ← (stepInput v s st).mapError fun w => ⟨.badStep (k + 1) w, []⟩
     let r := step v s x
     match hr : r.outcome with
-    | .halted (.fault f) => throw (.fault (k + 1) f)
-    | .halted (.notEnabled w) => throw (.badStep (k + 1) (.notEnabled w))
+    | .halted (.fault f) => throw ⟨.fault (k + 1) f, [x]⟩
+    | .halted (.notEnabled w) => throw ⟨.badStep (k + 1) (.notEnabled w), [x]⟩
     | .accepted | .halted (.answered _) | .halted (.rejected _) | .halted (.invalid _) =>
       have hx : r.outcome.taken = true := by rw [hr]; rfl
-      let ⟨(ys, k1), hys⟩ ← scenarioNext r.state (k + 1) s.fresh st
-      let ⟨(zs, k2), hzs⟩ ← scenarioFrom (run v r.state ys).1 k1 rest
+      let ⟨(ys, k1), hys⟩ ← (scenarioNext r.state (k + 1) s.fresh st).mapError (Stopped.after v [x])
+      let ⟨(zs, k2), hzs⟩ ← (scenarioFrom (run v r.state ys).1 k1 rest).mapError (Stopped.after v (x :: ys))
       pure ⟨(x :: (ys ++ zs), k2), ⟨hx, TakenRun.append v _ ys zs hys hzs⟩⟩
 /-- The inputs a command step's continuation adds, given the fresh-id counter the command read; other steps add none. -/
 def scenarioNext [Runnable v] (s : State v) (k fresh : Nat) :
-    StepV v.records v.event v.caller → Except ScenarioStop { r : List (Input v) × Nat // TakenRun s r.1 }
+    StepV v.records v.event v.caller → Except (Stopped v) { r : List (Input v) × Nat // TakenRun s r.1 }
   | .command _ _ _ next _ => scenarioFrom s k (next fresh)
   | _ => pure ⟨([], k), trivial⟩
 end
 
 def scenarioInputs [Runnable v] (steps : List (StepV v.records v.event v.caller)) :
-    Except ScenarioStop { xs : List (Input v) // TakenRun (State.init v) xs } :=
+    Except (Stopped v) { xs : List (Input v) // TakenRun (State.init v) xs } :=
   (scenarioFrom v (State.init v) 0 steps).map fun ⟨(xs, _), h⟩ => ⟨xs, h⟩
 
 end

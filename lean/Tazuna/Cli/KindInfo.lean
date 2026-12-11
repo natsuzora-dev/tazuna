@@ -281,10 +281,10 @@ def TestKind.info : TestKind → KindInfo
     let named : List String := [Trace.BadStep.Tag.unlisted.name, Trace.BadStep.Tag.otherType.name]
     { means := "A scenario step cannot run, as `cause` says."
       next := "Fix step `scenarioStep` of the scenario as `cause` says."
-      contract := "A step cannot run: a step a `step_command_then` continuation returns names what the service does \
-        not list or gives it another type, or a step matches no single pending request, is an input the state does \
-        not enable, such as a timer that is not due or a wait back in time, or carries an id the service made that no \
-        out line has shown yet."
+      contract := "The first step in step order that cannot run: a step a `step_command_then` continuation returns \
+        names what the service does not list or gives it another type, or a step matches no single pending request, \
+        is an input the state does not enable, such as a timer that is not due or a wait back in time, or carries an \
+        id the service made that no out line has shown yet. A fault or a bad step after it is not reported."
       exit := .violation
       basis := .definitional "Lean runs the scenario's steps, and this one names what the service does not list, is \
         an input the state does not enable, or carries an id no out line showed (`Trace.BadStep`)" []

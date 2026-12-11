@@ -35,22 +35,25 @@ theorem knownRun_of_firstUnshown [Runnable v] : (seen : List IdV) → (s : State
       cases i <;> first | rfl | exact hx _ hi
     · cases h
 
+/-- The scenario's trace, or where it stops first in step order: an unshown id, which no step can process, comes before
+whatever a later step, or its own step, stops on. -/
 def scenarioTrace [Runnable v] (chk : Ir.Checked P v) (steps : List (StepV v.records v.event v.caller)) :
-    Except ScenarioStop TraceFile := do
-  let ⟨xs, hnf⟩ ← scenarioInputs v steps
-  match firstUnshown [] (State.init v) xs 1 with
-  | some k => throw (.badStep k .unshownId)
-  | none => pure (traceOf chk xs hnf)
+    Except ScenarioStop TraceFile :=
+  match scenarioInputs v steps with
+  | .error e => throw (match firstUnshown [] (State.init v) e.inputs 1 with
+    | some k => .badStep k .unshownId
+    | none => e.stop)
+  | .ok ⟨xs, hnf⟩ =>
+    match firstUnshown [] (State.init v) xs 1 with
+    | some k => throw (.badStep k .unshownId)
+    | none => pure (traceOf chk xs hnf)
 
 theorem scenarioTrace_reads [Runnable v] {chk : Ir.Checked P v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
     {tr : TraceFile} (h : scenarioTrace chk steps = .ok tr) : Reads v { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold scenarioTrace at h
-  simp only [bind, Except.bind] at h
   split at h
   · cases h
-  · rename_i r _
-    obtain ⟨xs, hnf⟩ := r
-    dsimp only at h
+  · rename_i xs hnf _
     split at h
     · cases h
     · rename_i hk
