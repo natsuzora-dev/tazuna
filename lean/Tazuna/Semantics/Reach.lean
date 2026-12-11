@@ -63,10 +63,10 @@ structure MachineV.Reach {r e : Ty} (m : MachineV r e) : Prop where
 
 def ReactionV.Reach {r e : Ty} (x : ReactionV r e) : Prop := x.react.Reach P
 
-structure ResponseV.Reach {r e : Ty} (x : ResponseV r e) : Prop where
+structure DeadlineV.Reach {r e : Ty} (x : DeadlineV r e) : Prop where
   after : x.after.asSite ∈ P
   then_ : x.then_.asSite ∈ P
-  deadline : x.deadline.asSite ∈ P
+  at_ : x.at_.asSite ∈ P
 
 structure ServiceOf.Reach {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) :
     Prop where
@@ -77,7 +77,7 @@ structure ServiceOf.Reach {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → Sub
   commands : ∀ x ∈ v.commands, x.Reach P
   queries : ∀ x ∈ v.queries, x.Reach P
   subscriptions : ∀ x ∈ v.subscriptions, (sub x).wrap.asSite ∈ P
-  responses : ∀ r ∈ v.responses, r.Reach P
+  deadlines : ∀ r ∈ v.deadlines, r.Reach P
 
 abbrev ServiceDecl.Reach (v : ServiceDecl) : Prop := ServiceOf.Reach P (fun s => s) v
 
@@ -110,7 +110,7 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .query, [_, _, _, _, _], x => QueryV.Reach P x.1
   | .declared, [_, _, _], d => DeclaredV.Reach P d
   | .subscription, [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
-  | .response, [_, _], r => ResponseV.Reach P r
+  | .deadline, [_, _], r => DeadlineV.Reach P r
   | .bound, [_], x => ∀ c ∈ (x : SpecPlace ⊕ BoundV _).getRight?, c.of.Reach P
   | .bounds, [_], x => ∀ c ∈ (x : Int × List (SpecPlace ⊕ BoundV _) × SpecPlace).2.1.filterMap Sum.getRight?, c.of.Reach P
   | .scope, _, sc => ∀ x ∈ (sc : ScopeV).except, x.of.Reach P
@@ -395,8 +395,8 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
   case reaction =>
     rintro ⟨name, react, ⟨⟩⟩ ⟨-, hr, -⟩
     exact hr
-  case response =>
-    rintro ⟨name, after, then_, within, deadline, ⟨⟩⟩ ⟨-, ha, ht, -, hd, -⟩
+  case deadline =>
+    rintro ⟨name, after, then_, within, at_, ⟨⟩⟩ ⟨-, ha, ht, -, hd, -⟩
     exact ⟨ha, ht, hd⟩
   case bound =>
     rintro ⟨f, atMost, ⟨⟩⟩ ⟨hf, -⟩
@@ -431,7 +431,7 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     rintro ⟨name, wrap, ⟨⟩⟩ ⟨-, hw, -⟩
     exact hw
   case service =>
-    rintro ⟨name, initial, apply, decl, subs, ms, xs, inv, resp, bnds, scs, ⟨⟩⟩ ⟨-, -, ha, hd, hs, hm, hx, hi, hr, hb, -⟩
+    rintro ⟨name, initial, apply, decl, subs, ms, xs, inv, deadline, bnds, scs, ⟨⟩⟩ ⟨-, -, ha, hd, hs, hm, hx, hi, hr, hb, -⟩
     refine ⟨hm, hx, ha, hi, fun x hx' => ?_, fun x hx' => ?_, hs, hr⟩
     · obtain ⟨d, hdm, hdx⟩ := List.mem_filterMap.1 hx'
       match d, hdx, hd d hdm with
@@ -443,7 +443,7 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     rintro ⟨services, externals, ⟨⟩⟩ ⟨hs, -, -⟩ v hv
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
     have h : ServiceDecl.Reach P w := hs w hw
-    refine ⟨h.machines, h.reactions, h.apply, h.invariants, h.commands, h.queries, fun x hx => ?_, h.responses⟩
+    refine ⟨h.machines, h.reactions, h.apply, h.invariants, h.commands, h.queries, fun x hx => ?_, h.deadlines⟩
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     exact h.subscriptions y hy
   case externalQuery =>

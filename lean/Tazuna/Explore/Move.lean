@@ -440,7 +440,7 @@ theorem held_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) :
   refine ((stateLeaves_rel instantLeaf_rel h.state).append (Multi.of_forall2
     (timers_rel h.state.1 ho.equi.machines h.state.2.1))).append (Multi.of_forall2
     (bounds_rel h.state.1 ho.equi.machines h.state.2.1)) |>.append (Multi.of_forall2 ?_)
-  refine forall2_flatMap2 (fun x y hxy => ?_) (forall2_zip_same v.responses h.watch)
+  refine forall2_flatMap2 (fun x y hxy => ?_) (forall2_zip_same v.deadlines h.watch)
   obtain ⟨hr, htrs⟩ := hxy
   rw [hr]
   exact forall2_map2 (fun e e' he => point_add he.2 _) htrs
@@ -710,18 +710,18 @@ theorem classes_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now
 
 abbrev TrigRel (R : ValRen) (a b : v.event.den0 × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
 
-theorem watchStep_rel (ho : Ordered v) {resp : ResponseV v.records v.event} (hresp : resp ∈ v.responses)
+theorem watchStep_rel (ho : Ordered v) {deadline : DeadlineV v.records v.event} (hdeadline : deadline ∈ v.deadlines)
     {m m' : Moment v.event} (ht : R.ctr.point .ms m.time m'.time) (hev : Forall2 (Ty.rel0 R.ctr v.event) m.events m'.events)
     {trs trs' : List (v.event.den0 × Int)} (htrs : Forall2 (TrigRel R.ctr) trs trs') :
-    (watchStep resp m trs).1 = (watchStep resp m' trs').1 ∧
-      Forall2 (TrigRel R.ctr) (watchStep resp m trs).2 (watchStep resp m' trs').2 := by
-  have hself := (ho.equi.self R.ctr).responses resp hresp
-  have hans : ∀ a a', Ty.rel0 R.ctr v.event a a' → resp.answers a m = resp.answers a' m' := fun a a' ha =>
+    (watchStep deadline m trs).1 = (watchStep deadline m' trs').1 ∧
+      Forall2 (TrigRel R.ctr) (watchStep deadline m trs).2 (watchStep deadline m' trs').2 := by
+  have hself := (ho.equi.self R.ctr).deadlines deadline hdeadline
+  have hans : ∀ a a', Ty.rel0 R.ctr v.event a a' → deadline.meets a m = deadline.meets a' m' := fun a a' ha =>
     forall2_any (fun e e' he => toBool_rel (hself.then_.fn (a, e, ()) (a', e', ()) ⟨ha, he, trivial⟩)) hev
-  have hop : ∀ a a', Ty.rel0 R.ctr v.event a a' → resp.opens a = resp.opens a' := fun a a' ha =>
+  have hop : ∀ a a', Ty.rel0 R.ctr v.event a a' → deadline.opens a = deadline.opens a' := fun a a' ha =>
     toBool_rel (hself.after.fn (a, ()) (a', ()) ⟨ha, trivial⟩)
-  have hlate : ∀ a b : v.event.den0 × Int, TrigRel R.ctr a b → decide (m.time > a.2 + (resp.withinNat : Int)) =
-      decide (m'.time > b.2 + (resp.withinNat : Int)) := fun a b hab => by
+  have hlate : ∀ a b : v.event.den0 × Int, TrigRel R.ctr a b → decide (m.time > a.2 + (deadline.withinNat : Int)) =
+      decide (m'.time > b.2 + (deadline.withinNat : Int)) := fun a b hab => by
     have e1 := ValRen.point_ms_eq ht
     have e2 := ValRen.point_ms_eq hab.2
     rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
@@ -748,15 +748,15 @@ theorem watchNext_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) {r r' 
     (watchNext a r).1 = (watchNext b r').1 ∧ WatchRel R.ctr (watchNext a r).2 (watchNext b r').2 := by
   unfold watchNext
   have hsteps : Forall2 (fun p q => p.1 = q.1 ∧ Forall2 (TrigRel R.ctr) p.2 q.2)
-      ((v.responses.zip a.watch).map fun (resp, trs) => watchStep resp r.moment trs)
-      ((v.responses.zip b.watch).map fun (resp, trs) => watchStep resp r'.moment trs) :=
+      ((v.deadlines.zip a.watch).map fun (deadline, trs) => watchStep deadline r.moment trs)
+      ((v.deadlines.zip b.watch).map fun (deadline, trs) => watchStep deadline r'.moment trs) :=
     forall2_map_mem (fun p hp q hpq => by
-      obtain ⟨resp, trs⟩ := p; obtain ⟨resp', trs'⟩ := q
+      obtain ⟨deadline, trs⟩ := p; obtain ⟨deadline', trs'⟩ := q
       obtain ⟨hr1, hr2⟩ := hpq
       simp only at hr1 hr2 ⊢
       subst hr1
       exact watchStep_rel ho (List.of_mem_zip hp).1 hr.1.2.2.2.1 hr.2.2.1 hr2)
-      (forall2_zip_same v.responses h.watch)
+      (forall2_zip_same v.deadlines h.watch)
   exact ⟨zipIdx_filter_eq (fun _ _ h => h.1) 0 hsteps, forall2_map2 (fun _ _ h => h.2) hsteps⟩
 
 theorem writtenIds_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now now' x x') {r r' : Result v} (hr : ResultRen R r r') :

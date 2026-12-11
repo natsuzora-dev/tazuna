@@ -570,10 +570,10 @@ structure MachineV.Self (m : MachineV r e) : Prop where
 
 def ReactionV.Self (x : ReactionV r e) : Prop := Ty.rel0 R (.tuple x.react.Γ) x.react.env x.react.env
 
-structure ResponseV.Self (x : ResponseV r e) : Prop where
+structure DeadlineV.Self (x : DeadlineV r e) : Prop where
   after : Fun.Rel R x.after x.after
   then_ : Fun.Rel R x.then_ x.then_
-  deadline : Fun.Rel R x.deadline x.deadline
+  at_ : Fun.Rel R x.at_ x.at_
 
 /-- A command's or query's parts each relate to themselves. An external's declarations ask nothing, an external query's
 `holds` included: no step runs a declaration's `holds`. The `holds` a step reads is a pending request's, which the
@@ -593,7 +593,7 @@ structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → Subs
   queries : ∀ x ∈ v.queries, x.Self R
   machines : ∀ m ∈ v.machines, m.Self R
   reactions : ∀ x ∈ v.reactions, x.Self R
-  responses : ∀ x ∈ v.responses, x.Self R
+  deadlines : ∀ x ∈ v.deadlines, x.Self R
   invariants : RuleV.Self R v.invariants
 
 abbrev ServiceDecl.Self (v : ServiceDecl) : Prop := ServiceOf.Self R (fun s => s) v
@@ -624,7 +624,7 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .anyMachine, [_, _], x, y => x.name = y.name ∧ (x = y → x.Self R)
   | .timers, [_, _, _], x, y => TimersV.Rel R x y
   | .reaction, [_, _], x, y => x.name = y.name ∧ (x = y → ReactionV.Self R x)
-  | .response, [_, _], x, y => x = y → x.Self R
+  | .deadline, [_, _], x, y => x = y → x.Self R
   | .externalCommand, [_, _, _], x, y => x = y
   | .externalQuery, [_, _], x, y => x.1 = y.1 ∧ Fun.Rel R x.2 y.2
   | .source, [_], x, y => x = y

@@ -1,7 +1,7 @@
 import Tazuna.Smt.SearchGoal
 import Tazuna.Smt.Reached
 import Tazuna.Smt.Boundary
-import Tazuna.Semantics.Response
+import Tazuna.Semantics.Deadline
 
 
 namespace Tazuna.Smt
@@ -85,7 +85,7 @@ def lateOpenAt {shs : List (PendingShape v.event)} (tys : TermTys v) (O : Found 
   let (has, dl, cd) ← deadlineT L tys O fd records ev
   pure (andT o (andT (.not an) (.not (andT has (.le dl (.add now (.int within)))))), andT co (andT can cd))
 
-def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat}
+def deadlineGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat}
     (S : SymState L v (shapes v)) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind)
     (tr : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .bool × Term .bool) := do
   match out.finish? with
@@ -112,17 +112,17 @@ def trigVar {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (inp : Sy
 def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term .bool) : TypedScript :=
   { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf] }
 
-def respQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
+def deadlineQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (deadline : DeadlineV v.records v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do
-  let (fa, ca) ← resp.after.code L
-  let (fq, cq) ← resp.then_.code L
-  let (fd, cd) ← resp.deadline.code L
+  let (fa, ca) ← deadline.after.code L
+  let (fq, cq) ← deadline.then_.code L
+  let (fd, cd) ← deadline.at_.code L
   let tr : Term (L.sort v.event) := .var (trigVar inp)
   let twf ← need (lacksData v.event) (atomsT L .wf v.event tr)
   let srt ← need (lacks v.event) (L.sort? v.event)
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let tm ← kindTimelyT L senv.machines S inp
-  let (gOpen, gKeep, c) ← respGoalT L fa fq fd (resp.withinNat : Int) senv.tys senv.optMs S inp a.t.out tr
+  let (gOpen, gKeep, c) ← deadlineGoalT L fa fq fd (deadline.withinNat : Int) senv.tys senv.optMs S inp a.t.out tr
   let fits ← instFitsT L senv.tys.records v.machines S.records
   let codes := andT ca (andT cq cd)
   pure ((a.ask (andT tm (.or (.not codes) (andT (acceptedT a.t.out) (.not c))))).addVar v.event srt twf,

@@ -678,7 +678,7 @@ def ServiceV.leasts (v : ServiceV) : List Least :=
     (v.machines.filterMap fun m => match m.timers with
       | some ⟨_, .lateByAtMost b pl⟩ => some ⟨pl, "late_by_at_most", b, .zero⟩
       | _ => none) ++
-    v.responses.map fun r => ⟨r.place, "within", r.within, .zero⟩
+    v.deadlines.map fun r => ⟨r.place, "within", r.within, .zero⟩
 
 structure ServiceFindings where
   inits : List Finding
@@ -747,7 +747,7 @@ machines, its topics, its reactions and its deadlines. -/
 def ServiceV.declaredNames (v : ServiceV) : List (String × SpecPlace) :=
   v.requestNames ++ (v.machines.map (fun m => (m.name, m.place)) ++
     ((v.declarations.filterMap fun d => d.source?.map fun (n, _) => (n.name, d.place)) ++
-      v.reactions.map (fun x => (x.name, x.place)) ++ v.responses.map fun r => (r.name, r.place)))
+      v.reactions.map (fun x => (x.name, x.place)) ++ v.deadlines.map fun r => (r.name, r.place)))
 
 def ServiceV.findings (v : ServiceV) : ServiceFindings :=
   let inits := v.machines.filterMap fun m => if (m.instances.fn (v.initial, ())).isEmpty then none else
@@ -953,7 +953,7 @@ def SpecV.givenNames (s : SpecV) : List (String × SpecPlace) :=
   let rules {t : Ty} (rs : List (RuleV t)) : List (String × SpecPlace) := rs.map fun r => (r.name.1, r.place)
   s.services.flatMap (fun v =>
     (v.name, v.place) :: v.machines.map (fun m => (m.name, m.place)) ++ v.reactions.map (fun x => (x.name, x.place)) ++
-      v.responses.map (fun r => (r.name, r.place)) ++
+      v.deadlines.map (fun r => (r.name, r.place)) ++
       rules v.invariants ++ v.machines.flatMap (fun m => rules m.invariants) ++
       v.commands.flatMap (fun c => rules c.accepts ++ rules c.ensures) ++ v.queries.flatMap fun q => rules q.accepts) ++
     s.externals.map fun x => (x.name, x.place)

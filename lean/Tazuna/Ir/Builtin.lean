@@ -156,7 +156,7 @@ inductive Prim where
   | requestExternalCommand | requestExternalQuery | requestCommand | requestQuery | subscribe
   | model | scope | bounds | explore | search | values | valuesFor | commandInput | queryInput | topicInput | externalCommandInput | externalQueryInput
   | budgets
-  | bound | instancesBound | response
+  | bound | instancesBound | deadline
   | fresh | outsideId
 deriving Repr, DecidableEq
 
@@ -281,7 +281,7 @@ def sig : Prim → PrimSig :=
         l "declarations" (.list (.dsl .declared [a, b, param 2])), l "subscriptions" (.list (.dsl .subscription [b])),
         l "machines" (.list (.dsl .anyMachine [a, b])),
         l "reactions" (.list (.dsl .reaction [a, b])), l "invariants" (.list (.dsl .rule [a])),
-        l "deadlines" (.list (.dsl .response [a, b])), l "cascade_limit" .int],
+        l "deadlines" (.list (.dsl .deadline [a, b])), l "cascade_limit" .int],
       ret := .dsl .service [a] }
   | .anyService =>
     { name := "any_service",
@@ -502,13 +502,13 @@ def sig : Prim → PrimSig :=
       doc := "At most `max_items` instances at any time in the table of instances of the machine `of`, one per key its `instances` gives, in place of the `max_items` of the scope's `bounds`, as `bound` is for a field of the data; check requires the scope's service to have the machine.",
       tvars := ["data", "event", "key", "state"], dataArgs := true,
       params := [l "of" (.dsl .machine [a, b, param 2, param 3]), l "max_items" .int], ret := .dsl .bound [a] }
-  | .response =>
+  | .deadline =>
     { name := "deadline",
       doc := "After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an event exactly `within` after the trigger is in time, one a millisecond later is not. A deadline that does not tie the two ignores `trigger`. `at` reads the deadline the data keeps for a trigger while it waits for its event, and none once it waits no more. An event satisfying `then` in the trigger's own step meets it, so a trigger its step meets needs no deadline, and a deadline always met so can give none. prove checks each step against it: a trigger the step does not meet has a deadline within `within` after it, a waiting deadline ends or moves later only when its event comes, and a clock line passes no waiting deadline. Together these hold the deadline on runs of any length.",
       tvars := ["data", "event"], dataArgs := true,
       params := [l "name" .str, l "after" (kept (.fn [b] .bool)), l "then" (kept (.fn [b, b] .bool)), l "within" .span,
         l "at" (kept (.fn [a, b] (.option (.point .ms))))],
-      ret := .dsl .response [a, b] }
+      ret := .dsl .deadline [a, b] }
   | .fresh =>
     { name := "fresh", doc := "The new id that `label` names in this run of the command, such as `fresh(ctx.fresh, \"order\")`: ids from different runs of commands, own ones included, or from different labels differ, and one label is one id however often the run writes it. check requires each label to be a string literal written in one `fresh` call: a spec that needs the id in several places, such as `decide` and `ensures`, calls one function that holds that call.",
       tvars := [], params := [p "fresh" (.dsl .fresh []), p "label" .str], ret := .id }
@@ -600,7 +600,7 @@ def module : Prim → DslModule
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareTopic
   | .declareExternalCommand | .declareExternalQuery | .requestExternalCommand | .requestExternalQuery | .requestCommand | .requestQuery
   | .subscribe | .model | .scope | .bounds | .explore | .search | .values | .valuesFor | .commandInput | .queryInput | .topicInput | .externalCommandInput
-  | .externalQueryInput | .budgets | .bound | .instancesBound | .response
+  | .externalQueryInput | .budgets | .bound | .instancesBound | .deadline
   | .fresh | .outsideId => .tazuna
 
 

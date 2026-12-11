@@ -31,9 +31,9 @@ theorem Witness.trace_reads {Claim : List (Input v) → Prop} (chk : Ir.Checked 
 def Reaches (v : ServiceV) [Runnable v] (g : BehaviorTarget) (xs : List (Input v)) : Prop :=
   ∃ ys x, xs = ys ++ [x] ∧ Smt.Hits v g x (step v (run v (State.init v) ys).1 x)
 
-/-- The run violates the response. -/
-def Violates (resp : ResponseV v.records v.event) (xs : List (Input v)) : Prop :=
-  resp.Violated ((run v (State.init v) xs).2.map Result.moment)
+/-- The run violates the deadline. -/
+def Violates (deadline : DeadlineV v.records v.event) (xs : List (Input v)) : Prop :=
+  deadline.Violated ((run v (State.init v) xs).2.map Result.moment)
 
 /-- The run's last two steps take an input of the first kind, which the service accepts and which changes explore's
 node (no chain of renamings relates the nodes before and after it), and then one of the second. -/
@@ -140,17 +140,17 @@ theorem notBroken_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTa
   obtain ⟨hit, hh⟩ := (explore_sound chk hv sc depth cap hr (hcov.imp_left fun h => by omega) hx).2 f hf
   exact h _ hh
 
-/-- What explore's `looked` entry on a response claims: no run explore covered from the initial state, of the
-runs it tries on which the line's `assumes` hold, violates the response. -/
-theorem respNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat}
-    {resp : ResponseV v.records v.event} (hr : v.responses[j]? = some resp)
-    (h : ∀ hit, (j, hit) ∉ e.found.responses) (firing : List Assumed) :
+/-- What explore's `looked` entry on a deadline claims: no run explore covered from the initial state, of the
+runs it tries on which the line's `assumes` hold, violates the deadline. -/
+theorem deadlineNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat}
+    {deadline : DeadlineV v.records v.event} (hr : v.deadlines[j]? = some deadline)
+    (h : ∀ hit, (j, hit) ∉ e.found.deadlines) (firing : List Assumed) :
     ∀ xs n, Tried e.w e.sc (Node.init v) xs n → e.Covers xs.length →
       (∀ a ∈ exploreAssumes firing false, a.Holds (State.init v) xs) →
-      ¬ resp.Violated ((run v (State.init v) xs).2.map Result.moment) := by
+      ¬ deadline.Violated ((run v (State.init v) xs).2.map Result.moment) := by
   obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
   intro xs n ht hcov _ hviol
-  obtain ⟨hit, hh⟩ := explore_response_sound chk hv sc depth cap h0 ht hcov hr hviol
+  obtain ⟨hit, hh⟩ := explore_deadline_sound chk hv sc depth cap h0 ht hcov hr hviol
   exact h hit hh
 
 /-- What `Explore.coverage`'s `pairsUncovered` claims of a pair: no run explore covered from the initial state, of
@@ -208,18 +208,18 @@ def broken {g : FaultTarget} (h : Hit v) (f : Fault) (hm : (f, h) ∈ e.found.fa
     rw [← hw.state]; exact hf
   covers := hc
 
-/-- The run of a hit explore broke a response by. -/
-def violated {j : Nat} {resp : ResponseV v.records v.event} (hr : v.responses[j]? = some resp) (h : Hit v)
-    (hm : (j, h) ∈ e.found.responses) : Witness v (Violates resp) where
+/-- The run of a hit explore broke a deadline by. -/
+def violated {j : Nat} {deadline : DeadlineV v.records v.event} (hr : v.deadlines[j]? = some deadline) (h : Hit v)
+    (hm : (j, h) ∈ e.found.deadlines) : Witness v (Violates deadline) where
   run := h.run
   taken := by
-    obtain ⟨n, hw, -, hj⟩ := bfs_responses e.facts e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, -, hj⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact hw.taken_snoc (hw.broken hr hj).2
   known := by
-    obtain ⟨n, hw, hx, -⟩ := bfs_responses e.facts e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, hx, -⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact hw.known_snoc hx
   claim := by
-    obtain ⟨n, hw, -, hj⟩ := bfs_responses e.facts e.depth e.cap _ (e.eq ▸ hm)
+    obtain ⟨n, hw, -, hj⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact (hw.broken hr hj).1
 
 /-- The run of a pair explore found. -/
@@ -251,14 +251,14 @@ theorem broken_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTarge
   obtain ⟨n, hw, hx, -⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Broken.trace_reads chk hv (e.broken h f hm hc)⟩
 
-/-- What a `Target.violated` line explore found on a response claims of the run explore found breaking it: explore tried the run's
-inputs, its trace, read with the names its lines show, replays the run, and the run violates the response. -/
-theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {resp : ResponseV v.records v.event}
-    (hr : v.responses[j]? = some resp) {h : Hit v} (hm : (j, h) ∈ e.found.responses) :
+/-- What a `Target.violated` line explore found on a deadline claims of the run explore found breaking it: explore tried the run's
+inputs, its trace, read with the names its lines show, replays the run, and the run violates the deadline. -/
+theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {deadline : DeadlineV v.records v.event}
+    (hr : v.deadlines[j]? = some deadline) {h : Hit v} (hm : (j, h) ∈ e.found.deadlines) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
       Reads v (State.init v) {}
-        ((e.violated hr h hm).trace chk).numbered ∧ Violates resp h.run := by
-  obtain ⟨n, hw, hx, -⟩ := bfs_responses e.facts e.depth e.cap _ (e.eq ▸ hm)
+        ((e.violated hr h hm).trace chk).numbered ∧ Violates deadline h.run := by
+  obtain ⟨n, hw, hx, -⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.violated hr h hm)⟩
 
 /-- What `Explore.coverage`'s `pairsCovered` claims of a pair explore covered: explore tried the run's inputs up to the
@@ -396,8 +396,8 @@ def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.
             | none => .unmet fun p hp => by simpa using List.find?_eq_none.1 hm p hp
           l.later path (·.trace chk) (·.f) looked
         | .deadline _, ⟨j, _⟩ =>
-          let l : TargetLine (Witness v (Violates v.responses[j])) (∀ hit, (j.1, hit) ∉ e.found.responses) :=
-            match hm : e.found.responses.lookup j.1 with
+          let l : TargetLine (Witness v (Violates v.deadlines[j])) (∀ hit, (j.1, hit) ∉ e.found.deadlines) :=
+            match hm : e.found.deadlines.lookup j.1 with
             | some h => .met (e.violated (List.getElem?_eq_getElem j.2) h (by
                 obtain ⟨l₁, l₂, he, -⟩ := List.lookup_eq_some_iff.1 hm
                 rw [he]; simp)) h.depth

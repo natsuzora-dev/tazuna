@@ -67,7 +67,7 @@ end Valid
 structure Recorded [Runnable v] (w : Written) (st : BfsState v) (n : Node v) (x : Input v) : Prop where
   classes : ∀ c ∈ classes v x (move w n x).result, st.classes.has c = true
   faults : ∀ f, (move w n x).result.outcome = .halted (.fault f) → st.faults.has f = true
-  responses : ∀ j ∈ (move w n x).broken, st.responses.has j = true
+  deadlines : ∀ j ∈ (move w n x).broken, st.deadlines.has j = true
   pairIn : ∀ a n', inputKind v n.state x = some a → (move w n x).result.outcome = .accepted →
     (move w n x).next = some n' → n'.key ≠ n.key → ∃ e ∈ kindsAt st.pairIn n'.key, e.1 = a
   pairOut : ∀ b, inputKind v n.state x = some b → (move w n x).result.outcome.taken = true →
@@ -76,7 +76,7 @@ structure Recorded [Runnable v] (w : Written) (st : BfsState v) (n : Node v) (x 
 structure Extends (st st' : BfsState v) : Prop where
   classes : ∀ c, st.classes.has c = true → st'.classes.has c = true
   faults : ∀ f, st.faults.has f = true → st'.faults.has f = true
-  responses : ∀ j, st.responses.has j = true → st'.responses.has j = true
+  deadlines : ∀ j, st.deadlines.has j = true → st'.deadlines.has j = true
   seen : ∀ key, st.seen.contains key = true → st'.seen.contains key = true
   size : st.nodes.size ≤ st'.nodes.size
   nodes : ∀ i (h : i < st.nodes.size), st'.nodes[i]'(Nat.lt_of_lt_of_le h size) = st.nodes[i]
@@ -90,7 +90,7 @@ theorem Extends.refl (st : BfsState v) : Extends st st :=
 
 theorem Extends.trans {st st' st'' : BfsState v} (h : Extends st st') (h' : Extends st' st'') : Extends st st'' :=
   ⟨fun c hc => h'.classes c (h.classes c hc), fun f hf => h'.faults f (h.faults f hf),
-    fun j hj => h'.responses j (h.responses j hj), fun k hk => h'.seen k (h.seen k hk), Nat.le_trans h.size h'.size,
+    fun j hj => h'.deadlines j (h.deadlines j hj), fun k hk => h'.seen k (h.seen k hk), Nat.le_trans h.size h'.size,
     fun i hi => (h'.nodes i (Nat.lt_of_lt_of_le hi h.size)).trans (h.nodes i hi),
     fun k e he => h'.pairIn k e (h.pairIn k e he), fun k b hb => h'.pairOut k b (h.pairOut k b hb),
     h'.full ∘ h.full⟩
@@ -98,7 +98,7 @@ theorem Extends.trans {st st' st'' : BfsState v} (h : Extends st st') (h' : Exte
 theorem Recorded.mono [Runnable v] {st st' : BfsState v} (h : Extends st st') {n : Node v} {x : Input v} (hr : Recorded w st n x) :
     Recorded w st' n x :=
   ⟨fun c hc => h.classes c (hr.classes c hc), fun f hf => h.faults f (hr.faults f hf),
-    fun j hj => h.responses j (hr.responses j hj),
+    fun j hj => h.deadlines j (hr.deadlines j hj),
     fun a n' hk ha hn hne => (hr.pairIn a n' hk ha hn hne).imp fun e he => ⟨h.pairIn _ e he.1, he.2⟩,
     fun b hk hf => h.pairOut _ b (hr.pairOut b hk hf)⟩
 
@@ -231,7 +231,7 @@ theorem visit_spec [Runnable v] (hg : Good w sc st) (hn : ∃ k, Reach w sc k n)
   obtain ⟨p1, p2, p3, p4⟩ := visit_pairs (w := w) (cap := cap) (k := k) (i := i) (n := n) (st := st) (x := x)
   obtain ⟨kk, hkk⟩ := hn
   have hc := foldl_addHit ⟨k + 1, ps, x⟩ (classes v x (move w n x).result) st.classes
-  have hr := foldl_addHit ⟨k + 1, ps, x⟩ (move w n x).broken st.responses
+  have hr := foldl_addHit ⟨k + 1, ps, x⟩ (move w n x).broken st.deadlines
   have hf : (∀ f, st.faults.has f = true → (match (move w n x).result.outcome with
         | .halted (.fault f) => addHit ⟨k + 1, ps, x⟩ st.faults f
         | _ => st.faults).has f = true) ∧
@@ -611,7 +611,7 @@ theorem bfs_covers [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv : 
       Covers P w sc st (bfs v w sc depth cap).coverage.depth (bfs v w sc depth cap).coverage.stopped ∧
       (bfs v w sc depth cap).classes = st.classes.toList ∧
       (bfs v w sc depth cap).faults = st.faults.toList ∧
-      (bfs v w sc depth cap).responses = st.responses.toList.mergeSort (fun a b => a.1 ≤ b.1) ∧
+      (bfs v w sc depth cap).deadlines = st.deadlines.toList.mergeSort (fun a b => a.1 ≤ b.1) ∧
       (bfs v w sc depth cap).pairs = kindPairs st := by
   have hl := levels_spec_init (P := P) (w := w) chk hv (sc := sc) depth cap h0
   unfold bfs
@@ -628,7 +628,7 @@ theorem explore_covers [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (h
     {x : Input v} (hx : x ∈ inputsOf sc m) :
     (∀ c ∈ classes v x (move w m x).result, ∃ h, (c, h) ∈ (bfs v w sc depth cap).classes) ∧
       (∀ f, (move w m x).result.outcome = .halted (.fault f) → ∃ h, (f, h) ∈ (bfs v w sc depth cap).faults) ∧
-      (∀ r ∈ (move w m x).broken, ∃ h, (r, h) ∈ (bfs v w sc depth cap).responses) := by
+      (∀ r ∈ (move w m x).broken, ∃ h, (r, h) ∈ (bfs v w sc depth cap).deadlines) := by
   have ho : Ordered v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
   obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -⟩ := bfs_covers (P := P) chk hv sc depth cap hm.initWithin
   rw [hcl, hf, hrs]
@@ -638,7 +638,7 @@ theorem explore_covers [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (h
   refine ⟨fun c hc => ?_, fun f hf => ?_, fun r hr' => ?_⟩
   · exact Hits.has_iff.1 (hr.classes c (e1 ▸ hc))
   · exact Hits.has_iff.1 (hr.faults f ((e2 f).1 hf))
-  · obtain ⟨h, hh⟩ := Hits.has_iff.1 (hr.responses r (e3 ▸ hr'))
+  · obtain ⟨h, hh⟩ := Hits.has_iff.1 (hr.deadlines r (e3 ▸ hr'))
     exact ⟨h, (List.mergeSort_perm _ _).symm.subset hh⟩
 
 theorem explore_sound [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant)
@@ -652,14 +652,14 @@ theorem explore_sound [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv
   ⟨h.1, h.2.1⟩
 
 section Watch
-variable (resp : ResponseV v.records v.event)
+variable (deadline : DeadlineV v.records v.event)
 
 def watchBreaks : List (v.event.den0 × Int) → List (Moment v.event) → Bool
   | _, [] => false
-  | trs, m :: ms => (watchStep resp m trs).1 || watchBreaks (watchStep resp m trs).2 ms
+  | trs, m :: ms => (watchStep deadline m trs).1 || watchBreaks (watchStep deadline m trs).2 ms
 
 theorem watchBreaks_mono : (ms : List (Moment v.event)) → (trs trs' : List (v.event.den0 × Int)) →
-    (∀ p ∈ trs, p ∈ trs') → watchBreaks resp trs ms = true → watchBreaks resp trs' ms = true
+    (∀ p ∈ trs, p ∈ trs') → watchBreaks deadline trs ms = true → watchBreaks deadline trs' ms = true
   | [], _, _, _, h => h
   | m :: ms, trs, trs', hsub, h => by
     unfold watchBreaks at h ⊢
@@ -675,22 +675,22 @@ theorem watchBreaks_mono : (ms : List (Moment v.event)) → (trs trs' : List (v.
       exact hp.imp_left fun hp => ⟨hsub p hp.1, hp.2⟩
 
 def LateFrom (trs : List (v.event.den0 × Int)) (ms : List (Moment v.event)) : Prop :=
-  ∃ p ∈ trs, ∃ j, ∃ hj : j < ms.length, ms[j].time > p.2 + (resp.withinNat : Int) ∧
-    ∀ l (hl : l < j), resp.answers p.1 ms[l] = false
+  ∃ p ∈ trs, ∃ j, ∃ hj : j < ms.length, ms[j].time > p.2 + (deadline.withinNat : Int) ∧
+    ∀ l (hl : l < j), deadline.meets p.1 ms[l] = false
 
 theorem watchBreaks_of : (ms : List (Moment v.event)) → (trs : List (v.event.den0 × Int)) →
-    resp.Violated ms ∨ LateFrom resp trs ms → watchBreaks resp trs ms = true
+    deadline.Violated ms ∨ LateFrom deadline trs ms → watchBreaks deadline trs ms = true
   | [], _, h => by
     rcases h with ⟨_, _, _, _, hj, _⟩ | ⟨_, _, _, hj, _⟩ <;> simp at hj
   | m :: ms, trs, h => by
     unfold watchBreaks
-    by_cases hl : (watchStep resp m trs).1 = true
+    by_cases hl : (watchStep deadline m trs).1 = true
     · simp [hl]
     · simp only [hl, Bool.false_or]
       refine watchBreaks_of ms _ ?_
-      have hnl : ∀ p ∈ trs, decide (m.time > p.2 + (resp.withinNat : Int)) = false := by
+      have hnl : ∀ p ∈ trs, decide (m.time > p.2 + (deadline.withinNat : Int)) = false := by
         intro p hp
-        cases hc : decide (m.time > p.2 + (resp.withinNat : Int))
+        cases hc : decide (m.time > p.2 + (deadline.withinNat : Int))
         · rfl
         · exact absurd (by simp only [watchStep, List.any_eq_true]; exact ⟨p, hp, hc⟩) hl
       rcases h with ⟨i, j, trig, hij, hj, hev, hop, ht, hans⟩ | ⟨p, hp, j, hj, ht, hans⟩
@@ -699,7 +699,7 @@ theorem watchBreaks_of : (ms : List (Moment v.event)) → (trs : List (v.event.d
           obtain ⟨j', rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
           refine .inr ⟨(trig, m.time), ?_, j', by simpa using hj, by simpa using ht,
             fun l hl' => by simpa using hans (l + 1) (by omega) (by omega)⟩
-          have ha0 : resp.answers trig m = false := hans 0 (Nat.le_refl _) hij
+          have ha0 : deadline.meets trig m = false := hans 0 (Nat.le_refl _) hij
           simp only [watchStep, List.mem_append, List.mem_map, List.mem_filter]
           exact .inr ⟨trig, ⟨by simpa using hev, by simp [hop, ha0]⟩, rfl⟩
         | succ i =>
@@ -710,7 +710,7 @@ theorem watchBreaks_of : (ms : List (Moment v.event)) → (trs : List (v.event.d
         | zero => exact absurd (by simpa using ht) (by simpa using hnl p hp)
         | succ j' =>
           refine .inr ⟨p, ?_, j', by simpa using hj, by simpa using ht, fun l hl' => by simpa using hans (l + 1) (by omega)⟩
-          have ha0 : resp.answers p.1 m = false := hans 0 (by omega)
+          have ha0 : deadline.meets p.1 m = false := hans 0 (by omega)
           simp only [watchStep, List.mem_append, List.mem_filter]
           exact .inl ⟨hp, by simp [hnl p hp, ha0]⟩
 
@@ -739,26 +739,26 @@ theorem Tried.state [Runnable v] {n n' : Node v} {xs : List (Input v)} (h : Trie
   | cons _ hm _ ih => rw [ih, move_next_state hm]; simp [run]
 
 theorem tried_breaks [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant)
-    (sc : Tries) (depth cap : Nat) {resp : ResponseV v.records v.event} {r : Nat}
-    (hr : v.responses[r]? = some resp) : {n n' : Node v} → {xs : List (Input v)} → Tried w sc n xs n' → {k : Nat} →
+    (sc : Tries) (depth cap : Nat) {deadline : DeadlineV v.records v.event} {r : Nat}
+    (hr : v.deadlines[r]? = some deadline) : {n n' : Node v} → {xs : List (Input v)} → Tried w sc n xs n' → {k : Nat} →
     Reach w sc k n → (k + xs.length ≤ (bfs v w sc depth cap).coverage.depth ∨
       (bfs v w sc depth cap).coverage.stopped = .exhausted) →
-    n.watch.length = v.responses.length → {trs : List (v.event.den0 × Int)} → n.watch[r]? = some trs →
-    watchBreaks resp trs ((run v n.state xs).2.map Result.moment) = true →
-    ∃ h, (r, h) ∈ (bfs v w sc depth cap).responses
+    n.watch.length = v.deadlines.length → {trs : List (v.event.den0 × Int)} → n.watch[r]? = some trs →
+    watchBreaks deadline trs ((run v n.state xs).2.map Result.moment) = true →
+    ∃ h, (r, h) ∈ (bfs v w sc depth cap).deadlines
   | _, _, [], .nil _, _, _, _, _, _, _, hb => by simp [run, watchBreaks] at hb
   | n, _, x :: xs, .cons hx hn hp, k, hk, hcov, hlen, trs, htrs, hb => by
-    have hsteps : ((v.responses.zip n.watch).map fun (resp, trs) =>
-        watchStep resp (step v n.state x).moment trs)[r]? = some (watchStep resp (step v n.state x).moment trs) := by
+    have hsteps : ((v.deadlines.zip n.watch).map fun (deadline, trs) =>
+        watchStep deadline (step v n.state x).moment trs)[r]? = some (watchStep deadline (step v n.state x).moment trs) := by
       simp only [List.getElem?_map]
-      rw [(List.getElem?_zip_eq_some (z := (resp, trs))).2 ⟨hr, htrs⟩]
+      rw [(List.getElem?_zip_eq_some (z := (deadline, trs))).2 ⟨hr, htrs⟩]
       rfl
     simp only [run, List.map_cons, watchBreaks, Bool.or_eq_true] at hb
     rcases hb with hb | hb
     · have hbr : r ∈ (move w n x).broken := by
         show r ∈ (watchNext n (step v n.state x)).1
         simp only [watchNext, List.mem_map, List.mem_filter]
-        refine ⟨((watchStep resp (step v n.state x).moment trs), r), ?_, rfl⟩
+        refine ⟨((watchStep deadline (step v n.state x).moment trs), r), ?_, rfl⟩
         refine ⟨List.mem_iff_getElem?.2 ⟨r, ?_⟩, hb⟩
         rw [List.getElem?_zipIdx, hsteps]
         simp
@@ -775,7 +775,7 @@ theorem tried_breaks [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv 
         rw [hs] at hb
         refine tried_breaks chk hv sc depth cap hr hp (.step hk hx hn)
           (hcov.imp_left fun h => by simp only [List.length_cons] at h; omega) hlen htrs
-          (watchBreaks_mono resp _ _ _ (fun p hp => ?_) hb)
+          (watchBreaks_mono deadline _ _ _ (fun p hp => ?_) hb)
         simp only [watchStep, hev, Result.moment, List.filter_nil, List.map_nil, List.append_nil,
           List.mem_filter] at hp
         exact hp.1
@@ -789,14 +789,14 @@ theorem tried_breaks [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv 
         simp only [watchNext, List.getElem?_map, hsteps]
         rfl
 
-theorem explore_response_sound [Runnable v] {P : List AnySite} (chk : Ir.Checked P v)
+theorem explore_deadline_sound [Runnable v] {P : List AnySite} (chk : Ir.Checked P v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) (h0 : w.state (State.init v) = true) {xs : List (Input v)}
     {n : Node v} (hp : Tried w sc (Node.init v) xs n) (hcov : xs.length ≤ (bfs v w sc depth cap).coverage.depth ∨ (bfs v w sc depth cap).coverage.stopped = .exhausted)
-    {r : Nat} {resp : ResponseV v.records v.event}
-    (hr : v.responses[r]? = some resp) (hviol : resp.Violated ((run v (State.init v) xs).2.map Result.moment)) :
-    ∃ h, (r, h) ∈ (bfs v w sc depth cap).responses :=
+    {r : Nat} {deadline : DeadlineV v.records v.event}
+    (hr : v.deadlines[r]? = some deadline) (hviol : deadline.Violated ((run v (State.init v) xs).2.map Result.moment)) :
+    ∃ h, (r, h) ∈ (bfs v w sc depth cap).deadlines :=
   tried_breaks chk hv sc depth cap hr hp (.init h0) (by simpa using hcov) (by simp [Node.init])
-    (by simp [Node.init, List.getElem?_map, hr]) (watchBreaks_of resp _ [] (.inl hviol))
+    (by simp [Node.init, List.getElem?_map, hr]) (watchBreaks_of deadline _ [] (.inl hviol))
 
 end Sim
 

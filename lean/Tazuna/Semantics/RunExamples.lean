@@ -1,5 +1,5 @@
 import Tazuna.Semantics.StepExamples
-import Tazuna.Semantics.Response
+import Tazuna.Semantics.Deadline
 import Tazuna.Semantics.Run
 import Tazuna.Semantics.BehaviorTarget
 
@@ -10,32 +10,32 @@ open StepExamples
 def noDeadline : Fun (Ty.fn [Ty.int, Ty.int] (Ty.option (.point .ms))) :=
   .closed (.lam (.ctor (vs := [⟨"Some", [⟨none, .point .ms⟩]⟩, ⟨"None", []⟩]) ⟨1, by simp⟩ .nil default))
 
-def resp (a b : Int) : ResponseV .int .int :=
+def deadline (a b : Int) : DeadlineV .int .int :=
   { name := "r", after := .closed (.lam (.bin (.eq rfl) (.var .here) (.int a) default)),
     then_ := .closed (.lam (.bin (.eq rfl) (.var (.there .here)) (.int b) default)), within := 10,
-    deadline := noDeadline, place := default }
+    at_ := noDeadline, place := default }
 
-def respNext : ResponseV .int .int :=
+def deadlineNext : DeadlineV .int .int :=
   { name := "r", after := .closed (.lam (.bin (.eq rfl) (.var .here) (.var .here) default)),
     then_ := .closed (.lam (.bin (.eq rfl) (.var (.there .here)) (.bin .add (.var .here) (.int 1) default) default)), within := 10,
-    deadline := noDeadline, place := default }
+    at_ := noDeadline, place := default }
 
 def at_ (t : Int) (evs : List Int) : Moment .int := ⟨t, evs⟩
 
-#guard !(resp 1 2).violated [at_ 0 [2, 1], at_ 50 []]
-#guard !(resp 1 2).violated [at_ 0 [1], at_ 10 []]
-#guard (resp 1 2).violated [at_ 0 [1], at_ 11 []]
-#guard !(resp 1 2).violated [at_ 0 [1], at_ 5 [2], at_ 20 []]
-#guard (resp 1 2).violated [at_ 0 [1], at_ 20 [2]]
-#guard !(resp 1 2).violated [at_ 0 [1], at_ 3 []]
-#guard (resp 1 2).violated [at_ 0 [1], at_ 5 [2], at_ 6 [1], at_ 17 []]
-#guard !respNext.violated [at_ 0 [1], at_ 5 [2], at_ 15 [3]]
-#guard respNext.violated [at_ 0 [1], at_ 5 [2], at_ 16 []]
-#guard respNext.violated [at_ 0 [1, 5], at_ 5 [2], at_ 11 []]
-#guard !respNext.violated [at_ 0 [1, 5], at_ 5 [2, 6], at_ 11 []]
+#guard !(deadline 1 2).violated [at_ 0 [2, 1], at_ 50 []]
+#guard !(deadline 1 2).violated [at_ 0 [1], at_ 10 []]
+#guard (deadline 1 2).violated [at_ 0 [1], at_ 11 []]
+#guard !(deadline 1 2).violated [at_ 0 [1], at_ 5 [2], at_ 20 []]
+#guard (deadline 1 2).violated [at_ 0 [1], at_ 20 [2]]
+#guard !(deadline 1 2).violated [at_ 0 [1], at_ 3 []]
+#guard (deadline 1 2).violated [at_ 0 [1], at_ 5 [2], at_ 6 [1], at_ 17 []]
+#guard !deadlineNext.violated [at_ 0 [1], at_ 5 [2], at_ 15 [3]]
+#guard deadlineNext.violated [at_ 0 [1], at_ 5 [2], at_ 16 []]
+#guard deadlineNext.violated [at_ 0 [1, 5], at_ 5 [2], at_ 11 []]
+#guard !deadlineNext.violated [at_ 0 [1, 5], at_ 5 [2, 6], at_ 11 []]
 
-#guard (resp 5 99).violatedBy s0 [cmd 1 5, .clock 11]
-#guard !(resp 5 99).violatedBy s0 [cmd 1 5, .clock 10]
+#guard (deadline 5 99).violatedBy s0 [cmd 1 5, .clock 11]
+#guard !(deadline 5 99).violatedBy s0 [cmd 1 5, .clock 10]
 #guard Step.timely (after s0 [cmd 1 5, cmd 1 1]) 12
 #guard !Step.timely (after s0 [cmd 1 5, cmd 1 1]) 13
 def overdue : State svc := { after s0 [cmd 1 5, cmd 1 1] with now := 20 }

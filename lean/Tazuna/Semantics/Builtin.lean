@@ -199,7 +199,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     ⟨services.map (·.resolve declared (sourceOwner sources)), externals, resolve_sourced services externals declared,
       by simp [ServiceDecl.resolve, declared]⟩
   | .service, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
-    fun (name, initial, apply, declarations, subscriptions, machines, reactions, invariants, responses, cascade, ()) =>
+    fun (name, initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines, cascade, ()) =>
     let R := (Ty.param 0).inst args
     let E := (Ty.param 1).inst args
     let C := (Ty.param 2).inst args
@@ -208,7 +208,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
       { name := name.1, records := R, event := E, caller := C,
         initial := Prim.dn d (.param 0) rfl initial, apply,
         declarations, subscriptions, machines, reactions,
-        invariants, responses, cascade, place := pl }
+        invariants, deadlines, cascade, place := pl }
     Subtype.mk (p := fun (v : ServiceDecl) => v.records = R) v rfl
   | .anyService, _, _, _ => fun (v, ()) => v.1
   | .command, ⟨pl, name⟩, args, _ =>
@@ -305,7 +305,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .bound, ⟨pl, _⟩, args, _ => fun (field, most, ()) => BoundV.ofField most pl ((Ty.param 1).inst args) field
   | .instancesBound, ⟨pl, _⟩, args, _ => fun (m, most, ()) =>
     .inr { of := .instances m.1.name ((Ty.param 2).inst args) ((Ty.param 3).inst args), maxItems := most, place := pl }
-  | .response, ⟨pl, _⟩, _, _ => fun (name, after, then_, within, deadline, ()) => { name := name.1, after, then_, within, deadline, place := pl }
+  | .deadline, ⟨pl, _⟩, _, _ => fun (name, after, then_, within, at_, ()) => { name := name.1, after, then_, within, at_, place := pl }
   | .fresh, _, _, _ => fun (step, label, ()) => IdV.fresh step label
   | .outsideId, _, _, _ => fun (name, ()) => IdV.named name
   | .tableLookup, _, args, _ => fun (t, k, rejection, next, ()) => match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with

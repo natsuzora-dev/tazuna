@@ -122,7 +122,7 @@ def svc : ServiceV :=
     subscriptions := [{ source := some "peer", handle := "moved", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
     declarations := [.command add, .query total],
     machines := [watch], reactions := [],
-    invariants := [ruleV "under 50" (.bin .lt (.var .here) (.int 50) default)], responses := [],
+    invariants := [ruleV "under 50" (.bin .lt (.var .here) (.int 50) default)], deadlines := [],
     cascade := 2, place := default,
     declared := [("mail", .externalCommand "ping" .str .int .str default)] }
 
@@ -309,7 +309,7 @@ def keyed : ServiceV :=
     apply := .closed (.lam (applyRecordsE (.var .here))),
     subscriptions := [{ source := some "p", handle := "e", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
     declarations := [], machines := [perKey], reactions := [],
-    invariants := [], responses := [],
+    invariants := [], deadlines := [],
     cascade := 2, place := default,
     declared := [("x", .externalQuery "ping" .int .int (.closed (.lam (.bin .lt (.int 0) (.int 1) default))) default)] }
 instance runnable_keyed : Runnable keyed := Runnable.of_effects (by

@@ -1,16 +1,16 @@
 import Tazuna.Smt.FaultVerdict
-import Tazuna.Smt.RespStepThm
+import Tazuna.Smt.DeadlineStepThm
 
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-structure RespStatus where
+structure DeadlineStatus where
   bound : Status
   target : Status
 deriving DecidableEq, Repr
 
-inductive ResponseVerdict where
+inductive DeadlineVerdict where
   | proved
   | withinBounds
   | unproved
@@ -18,7 +18,7 @@ inductive ResponseVerdict where
   | skipped
 deriving DecidableEq, Repr
 
-def responseVerdict (rs : List RespStatus) (fits : Bool) (ks : List KindStatus) : ResponseVerdict :=
+def deadlineVerdict (rs : List DeadlineStatus) (fits : Bool) (ks : List KindStatus) : DeadlineVerdict :=
   if rs.any (·.target == .sat) then .unproved
   else if rs.any (·.target == .undecided) then .undecided
   else if rs.any (·.target == .skipped) then .skipped
@@ -27,23 +27,23 @@ def responseVerdict (rs : List RespStatus) (fits : Bool) (ks : List KindStatus) 
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
-  {resp : ResponseV v.records v.event} {coded : StateCoded L v}
+  {deadline : DeadlineV v.records v.event} {coded : StateCoded L v}
 
-def RespStatus.Reads (L : Layout) (P : List AnySite) (senv : ServiceEnv L P v (shapes v))
+def DeadlineStatus.Reads (L : Layout) (P : List AnySite) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v)
-    (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) senv.nT) (r : RespStatus) : Prop :=
-  (r.target = .unsat → RespLine L P senv coded resp inp) ∧
-    (r.bound = .unsat → RespBoundUnsat L P senv coded resp inp)
+    (deadline : DeadlineV v.records v.event) (inp : SymInput L v (shapes v) senv.nT) (r : DeadlineStatus) : Prop :=
+  (r.target = .unsat → DeadlineLine L P senv coded deadline inp) ∧
+    (r.bound = .unsat → DeadlineBoundUnsat L P senv coded deadline inp)
 
-def RespStatusesRead (L : Layout) (P : List AnySite) (v : ServiceV)
-    (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (resp : ResponseV v.records v.event)
-    (rs : List (SymInput L v (shapes v) senv.nT × RespStatus)) : Prop :=
-  rs.map (·.1) = proveInputs v (shapes v) senv.nT (stateWidth v) ∧ ∀ p ∈ rs, p.2.Reads L P senv coded resp p.1
+def DeadlineStatusesRead (L : Layout) (P : List AnySite) (v : ServiceV)
+    (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (deadline : DeadlineV v.records v.event)
+    (rs : List (SymInput L v (shapes v) senv.nT × DeadlineStatus)) : Prop :=
+  rs.map (·.1) = proveInputs v (shapes v) senv.nT (stateWidth v) ∧ ∀ p ∈ rs, p.2.Reads L P senv coded deadline p.1
 
-theorem responseVerdict_open {rs : List RespStatus} {fits : Bool} {ks : List KindStatus}
-    (h : responseVerdict rs fits ks = .proved ∨ responseVerdict rs fits ks = .withinBounds) :
+theorem deadlineVerdict_open {rs : List DeadlineStatus} {fits : Bool} {ks : List KindStatus}
+    (h : deadlineVerdict rs fits ks = .proved ∨ deadlineVerdict rs fits ks = .withinBounds) :
     ∀ r ∈ rs, r.target = .unsat := by
-  unfold responseVerdict at h
+  unfold deadlineVerdict at h
   split at h
   · simp at h
   split at h
@@ -58,25 +58,25 @@ theorem responseVerdict_open {rs : List RespStatus} {fits : Bool} {ks : List Kin
   have h3 := hskip r hr
   cases ht : r.target <;> simp_all
 
-theorem responseVerdict_lines {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool}
-    {ks : List KindStatus} (hr : RespStatusesRead L P v senv coded resp rs)
-    (h : responseVerdict (rs.map (·.2)) fits ks = .proved ∨ responseVerdict (rs.map (·.2)) fits ks = .withinBounds) :
-    ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L P senv coded resp inp := by
-  have hall := responseVerdict_open h
+theorem deadlineVerdict_lines {rs : List (SymInput L v (shapes v) senv.nT × DeadlineStatus)} {fits : Bool}
+    {ks : List KindStatus} (hr : DeadlineStatusesRead L P v senv coded deadline rs)
+    (h : deadlineVerdict (rs.map (·.2)) fits ks = .proved ∨ deadlineVerdict (rs.map (·.2)) fits ks = .withinBounds) :
+    ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), DeadlineLine L P senv coded deadline inp := by
+  have hall := deadlineVerdict_open h
   intro inp hinp
   rw [← hr.1] at hinp
   obtain ⟨⟨inp', r⟩, hp, rfl⟩ := List.mem_map.1 hinp
   exact (hr.2 _ hp).1 (hall r (List.mem_map_of_mem hp))
 
-theorem responseVerdict_proved_lines {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool}
+theorem deadlineVerdict_proved_lines {rs : List (SymInput L v (shapes v) senv.nT × DeadlineStatus)} {fits : Bool}
     {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)} (hk : StatusesRead L P v senv coded ks)
-    (hr : RespStatusesRead L P v senv coded resp rs) (h : responseVerdict (rs.map (·.2)) fits (ks.map
+    (hr : DeadlineStatusesRead L P v senv coded deadline rs) (h : deadlineVerdict (rs.map (·.2)) fits (ks.map
     (·.2)) = .proved) :
     fits = true ∧ (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp) ∧
-      ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L P senv coded resp inp := by
+      ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), DeadlineBoundUnsat L P senv coded deadline inp := by
   have hb : fits = true ∧ (ks.map (·.2)).all (·.bound == .unsat) = true ∧
       (rs.map (·.2)).all (·.bound == .unsat) = true := by
-    unfold responseVerdict at h
+    unfold deadlineVerdict at h
     split at h
     · cases h
     split at h
@@ -98,26 +98,26 @@ theorem responseVerdict_proved_lines {rs : List (SymInput L v (shapes v) senv.nT
     have hbu : r.bound = .unsat := by simpa using List.all_eq_true.1 hb.2.2 _ (List.mem_map_of_mem (f := (·.2)) hp)
     exact (hr.2 _ hp).2 hbu
 
-theorem responseVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
-    {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)}
+theorem deadlineVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivariant) {deadline : DeadlineV v.records v.event}
+    {rs : List (SymInput L v (shapes v) senv.nT × DeadlineStatus)}
     {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)} (hk : StatusesRead L P v senv coded ks)
-    (hr : RespStatusesRead L P v senv coded resp rs)
-    (h0 : initFits L v = true) (h : responseVerdict (rs.map (·.2)) (inputsFit L v) (ks.map (·.2)) = .proved)
+    (hr : DeadlineStatusesRead L P v senv coded deadline rs)
+    (h0 : initFits L v = true) (h : deadlineVerdict (rs.map (·.2)) (inputsFit L v) (ks.map (·.2)) = .proved)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) xs) (hib : ∀ y ∈ xs, L.written.input y = true) :
-    ¬ resp.Violated ((run v (Step.State.init v) xs).2.map Result.moment) := by
-  obtain ⟨hfits, hb, hrb⟩ := responseVerdict_proved_lines hk hr h
-  exact response_holds chk he senv (responseVerdict_lines hr (.inl h)) hrb hb hinit h0 hfits xs hvalid hib
+    ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Result.moment) := by
+  obtain ⟨hfits, hb, hrb⟩ := deadlineVerdict_proved_lines hk hr h
+  exact deadline_holds chk he senv (deadlineVerdict_lines hr (.inl h)) hrb hb hinit h0 hfits xs hvalid hib
 
-theorem responseVerdict_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
-    {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool} {ks : List KindStatus}
-    (hr : RespStatusesRead L P v senv coded resp rs)
-    (h : responseVerdict (rs.map (·.2)) fits ks = .proved ∨ responseVerdict (rs.map (·.2)) fits ks = .withinBounds)
+theorem deadlineVerdict_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) {deadline : DeadlineV v.records v.event}
+    {rs : List (SymInput L v (shapes v) senv.nT × DeadlineStatus)} {fits : Bool} {ks : List KindStatus}
+    (hr : DeadlineStatusesRead L P v senv coded deadline rs)
+    (h : deadlineVerdict (rs.map (·.2)) fits ks = .proved ∨ deadlineVerdict (rs.map (·.2)) fits ks = .withinBounds)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) xs)
-    (hscope : Step.EachStep (RespScope L P senv coded chk.callerData resp) (Step.State.init v) xs) :
-    ¬ resp.Violated ((run v (Step.State.init v) xs).2.map Result.moment) :=
-  response_scoped chk he senv (responseVerdict_lines hr h) hinit xs hvalid hscope
+    (hscope : Step.EachStep (DeadlineScope L P senv coded chk.callerData deadline) (Step.State.init v) xs) :
+    ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Result.moment) :=
+  deadline_scoped chk he senv (deadlineVerdict_lines hr h) hinit xs hvalid hscope
 
 end
 

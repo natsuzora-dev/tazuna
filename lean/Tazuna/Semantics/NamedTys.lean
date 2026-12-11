@@ -23,8 +23,8 @@ theorem rootFuns_reach {P : List AnySite} {v : ServiceV} (hr : v.Reach P) : ∀ 
   · exact (hr.machines m hm).effect.site
   · exact (hr.reactions x hx).site
   · exact (hr.subscriptions x hx)
-  · exact (hr.responses x hx).after
-  · exact (hr.responses x hx).then_
-  · exact (hr.responses x hx).deadline
+  · exact (hr.deadlines x hx).after
+  · exact (hr.deadlines x hx).then_
+  · exact (hr.deadlines x hx).at_
 
 end Tazuna.Ir

@@ -241,8 +241,8 @@ def TargetKind.info : TargetKind → KindInfo
         `cause` gives, and the claim speaks only of runs whose every step stays within them; explore found no run of \
         those it tried that breaks it."
       exit := .ok
-      basis := .theorems [`Tazuna.Cli.Answered.proves_fault, `Tazuna.Cli.Answered.proves_response,
-        `Tazuna.Cli.Answered.within_fault, `Tazuna.Cli.Answered.within_response, `Tazuna.Smt.inputKinds_covered,
+      basis := .theorems [`Tazuna.Cli.Answered.proves_fault, `Tazuna.Cli.Answered.proves_deadline,
+        `Tazuna.Cli.Answered.within_fault, `Tazuna.Cli.Answered.within_deadline, `Tazuna.Smt.inputKinds_covered,
         `Tazuna.Cli.Flow.result_proof, `Tazuna.Cli.Result.line_kind]
       slots := [req .service, req .target, req .id, req .scope, req .assumes] }
   | .violated => {
@@ -274,10 +274,10 @@ def TargetKind.info : TargetKind → KindInfo
         of `looked` claims what `Target.notFound` says of it. Change the spec only where it is wrong, never only to \
         settle the line."
       exit := .undecided
-      basis := .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti,
+      basis := .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.deadline_cti,
         `Tazuna.Cli.Answered.faultLine_proved, `Tazuna.Cli.Answered.faultLine_within,
-        `Tazuna.Cli.Answered.respLine_proved, `Tazuna.Cli.Answered.respLine_within,
-        `Tazuna.Cli.BfsRun.notBroken_sound, `Tazuna.Cli.BfsRun.respNotViolated_sound,
+        `Tazuna.Cli.Answered.deadlineLine_proved, `Tazuna.Cli.Answered.deadlineLine_within,
+        `Tazuna.Cli.BfsRun.notBroken_sound, `Tazuna.Cli.BfsRun.deadlineNotViolated_sound,
         `Tazuna.Cli.NoModel.break_sound, `Tazuna.Cli.BfsRun.unreached_sound, `Tazuna.Cli.NoModel.reach_sound,
         `Tazuna.Cli.Target.route_open, `Tazuna.Cli.Result.line_kind]
       slots := [req .service, req .target, req .id, req .scope, req .«open», req .looked] }

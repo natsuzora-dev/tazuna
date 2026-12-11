@@ -312,7 +312,7 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     have := hd d' hd'
     cases d' <;> simp only [DeclaredV.external?, Option.some.injEq, reduceCtorEq] at he <;> subst he <;> exact this
   case service =>
-    rintro ⟨name, initial, apply, decl, subs, ms, xs, inv, resp, bnds, scs, ⟨⟩⟩ ⟨-, -, -, hd, hs, hm, -⟩
+    rintro ⟨name, initial, apply, decl, subs, ms, xs, inv, deadline, bnds, scs, ⟨⟩⟩ ⟨-, -, -, hd, hs, hm, -⟩
     exact ⟨hp 0 (by decide), hp 1 (by decide), hp 2 (by decide), hm, hd, hs⟩
   case spec =>
     rintro ⟨services, externals, ⟨⟩⟩ ⟨hs, hx, -⟩

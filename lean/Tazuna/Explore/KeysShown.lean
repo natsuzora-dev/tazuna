@@ -179,7 +179,7 @@ theorem srcLeaf_rel {R : ValRen} : ∀ t x y, Ty.rel0 R t x y → Multi R.rel (s
   | .dsl .source _, _, _, _ | .dsl .declared _, _, _, _ | .dsl .effect _, _, _, _ | .dsl .subscription _, _, _, _
   | .dsl .model _, _, _, _ | .dsl .scope _, _, _, _ | .dsl .values _, _, _, _ | .dsl .valuesFor _, _, _, _
   | .dsl .budgets _, _, _, _ | .dsl .bounds _, _, _, _ | .dsl .bound _, _, _, _
-  | .dsl .response _, _, _, _
+  | .dsl .deadline _, _, _, _
   | .dsl .closure _, _, _, _ | .dsl .effectClosure _, _, _, _ | .dsl .anyService _, _, _, _
   | .dsl .anyMachine _, _, _, _ | .dsl .timers _, _, _, _ | .dsl .inputKind _, _, _, _ | .dsl .explore _, _, _, _
   | .dsl .search _, _, _, _ | .dsl .rule _, _, _, _ => Multi.nil

@@ -429,7 +429,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     intro v hv
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
     have hs : ServiceDecl.Self R w := forall2_self hvs w hw rfl
-    refine ⟨hs.initial, hs.apply, fun s hs' => ?_, hs.commands, hs.queries, hs.machines, hs.reactions, hs.responses,
+    refine ⟨hs.initial, hs.apply, fun s hs' => ?_, hs.commands, hs.queries, hs.machines, hs.reactions, hs.deadlines,
       hs.invariants⟩
     obtain ⟨s0, hs0, rfl⟩ := List.mem_map.1 hs'
     exact hs.subscriptions s0 hs0
@@ -477,10 +477,10 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     show EffectV.Rel R (.own (.query c.1.handle _ _ _ _ _)) (.own (.query c'.1.handle _ _ _ _ _))
     rw [hc]
     exact .own (.query _ _ _ _ (Ty.rel0_down _ hx) hf)
-  | response =>
+  | deadline =>
     rintro ⟨n, aft, thn, w, dl, ⟨⟩⟩ ⟨n', aft', thn', w', dl', ⟨⟩⟩ ⟨-, haft, hthn, -, hdl, -⟩ h
     simp only [Prim.den] at h
-    obtain ⟨-, haft', hthn', -, hdl', -⟩ := ResponseV.mk.inj h
+    obtain ⟨-, haft', hthn', -, hdl', -⟩ := DeadlineV.mk.inj h
     cases haft'; cases hthn'; cases hdl'
     exact ⟨haft, hthn, hdl⟩
   | lateByAtMost | unbounded | external | scope | values | budgets | bounds | bound | instancesBound

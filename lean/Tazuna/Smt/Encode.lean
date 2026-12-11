@@ -189,7 +189,7 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .externalCommand | .command | .query | .callers => .name
   | .externalQuery => .nameEnsures
   | .spec | .service | .machine | .reaction | .external | .source | .declared | .effect | .subscription | .lateness
-  | .anyService | .anyMachine | .timers | .model | .scope | .values | .valuesFor | .budgets | .bounds | .bound | .response
+  | .anyService | .anyMachine | .timers | .model | .scope | .values | .valuesFor | .budgets | .bounds | .bound | .deadline
   | .fresh | .effectClosure | .inputKind | .explore | .search | .rule => .term
 
 abbrev DslCode (L : Layout) (k : Dsl) (a : List Ty) : Type := k.coding.Code (L.sort (.dsl k a))
@@ -987,7 +987,7 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : 
   | p@.declareExternalCommand, _, _, _ | p@.declareExternalQuery, _, _, _ | p@.subscribe, _, _, _ | p@.model, _, _, _
   | p@.scope, _, _, _ | p@.explore, _, _, _ | p@.search, _, _, _ | p@.values, _, _, _ | p@.valuesFor, _, _, _ | p@.commandInput, _, _, _ | p@.queryInput, _, _, _ | p@.topicInput, _, _, _
   | p@.externalCommandInput, _, _, _ | p@.externalQueryInput, _, _, _ | p@.budgets, _, _, _
-  | p@.bounds, _, _, _ | p@.bound, _, _, _ | p@.instancesBound, _, _, _ | p@.response, _, _, _
+  | p@.bounds, _, _, _ | p@.bound, _, _, _ | p@.instancesBound, _, _, _ | p@.deadline, _, _, _
     => .error (.unencodable (.builtin p.sig.name))
 
 variable {G : List Ty} (gs : GlobalEncodings L G)

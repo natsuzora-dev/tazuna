@@ -101,7 +101,7 @@ theorem reach_canon {P : List Ir.AnySite} {s : Ir.SpecV}
   exact ⟨fun m hm => h.machines m hm, fun x hx => h.reactions x hx, h.apply,
     h.invariants, fun x hx => h.commands x (Ir.ServiceOf.mem_commands_canon.1 hx),
     fun x hx => h.queries x (Ir.ServiceOf.mem_queries_canon.1 hx),
-    fun x hx => h.subscriptions x (Ir.mem_byNameThen.1 hx), fun r hr => h.responses r (Ir.mem_byName.1 hr)⟩
+    fun x hx => h.subscriptions x (Ir.mem_byNameThen.1 hx), fun r hr => h.deadlines r (Ir.mem_byName.1 hr)⟩
 
 theorem self_canon {s : Ir.SpecV} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : ∀ R, ∀ v ∈ s.canon.services, v.Self R := by
   intro R v hv
@@ -109,7 +109,7 @@ theorem self_canon {s : Ir.SpecV} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : 
   have h := h R w hw
   exact ⟨h.initial, h.apply, fun x hx => h.subscriptions x (Ir.mem_byNameThen.1 hx), fun x hx => h.commands x (Ir.ServiceOf.mem_commands_canon.1 hx),
     fun x hx => h.queries x (Ir.ServiceOf.mem_queries_canon.1 hx), fun m hm => h.machines m hm,
-    fun x hx => h.reactions x hx, fun x hx => h.responses x (Ir.mem_byName.1 hx), h.invariants⟩
+    fun x hx => h.reactions x hx, fun x hx => h.deadlines x (Ir.mem_byName.1 hx), h.invariants⟩
 
 
 open Trace (Wire)
@@ -142,12 +142,12 @@ where
     | some p => p
     | none => v.place
 
-/-- Where a gap is, as a line names it: the input kind's step, the response at it, or search's run from the initial
+/-- Where a gap is, as a line names it: the input kind's step, the deadline at it, or search's run from the initial
 state. -/
 def gapPlace (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) {L : Layout} {n : Nat} :
     GapAt L v n → String
   | .step inp | .run (some inp) => inp.text (answerStep (shapes v)) src
-  | .response r inp => s!"response {r} at {inp.text (answerStep (shapes v)) src}"
+  | .deadline r inp => s!"response {r} at {inp.text (answerStep (shapes v)) src}"
   | .run none => "the initial state"
 where
   src (i : Fin v.subscriptions.length) : String :=
@@ -167,9 +167,9 @@ theorem gapsAt_reported (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.serv
       rw [List.mem_singleton] at hk; subst hk
       exact sound_error (stepAsk_ofService hv _ inp hinp) hr
     · split at hk
-      · obtain ⟨resp, hresp, hq⟩ := List.mem_filterMap.1 hk
+      · obtain ⟨deadline, hdeadline, hq⟩ := List.mem_filterMap.1 hk
         split at hq
-        · rename_i r hr; cases hq; exact sound_error (respQuestions_ofService c hv hresp _ inp _) hr
+        · rename_i r hr; cases hq; exact sound_error (deadlineQuestions_ofService c hv hdeadline _ inp _) hr
         · cases hq
       · cases hk
   · unfold runGaps at hr

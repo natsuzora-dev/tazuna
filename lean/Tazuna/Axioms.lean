@@ -21,7 +21,7 @@ import Tazuna.Semantics.Settle
 import Tazuna.Semantics.TargetsCover
 import Tazuna.Semantics.StepReorder
 import Tazuna.Semantics.StepSame
-import Tazuna.Smt.ResponseVerdict
+import Tazuna.Smt.DeadlineVerdict
 import Tazuna.Smt.Sorts
 import Tazuna.Smt.DecodeTotal
 import Tazuna.Smt.UnrollSorts
@@ -143,23 +143,23 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.Answered.proves_fault,
     ``Tazuna.Cli.Answered.dead_within, ``Tazuna.Cli.Answered.dead_sound,
     ``Tazuna.Smt.cti_sound,
-    ``Tazuna.Smt.resp_cti,
+    ``Tazuna.Smt.deadline_cti,
     ``Tazuna.Smt.TypedScript.exact_text, ``Tazuna.Smt.TypedScript.abs_text, ``Tazuna.Smt.whole_exact_text,
     ``Tazuna.Smt.whole_abs_text,
-    ``Tazuna.Smt.questions_sorts, ``Tazuna.Smt.resp_sorts, ``Tazuna.Smt.cube_sorts,
-    ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.resp_decode,
+    ``Tazuna.Smt.questions_sorts, ``Tazuna.Smt.deadline_sorts, ``Tazuna.Smt.cube_sorts,
+    ``Tazuna.Smt.questions_decode, ``Tazuna.Smt.deadline_decode,
     ``Tazuna.Cli.reach_trace,
     ``Tazuna.Cli.NoModel.reach_sound,
     ``Tazuna.Cli.break_trace,
     ``Tazuna.Cli.BfsRun.reached_trace, ``Tazuna.Cli.BfsRun.broken_trace, ``Tazuna.Cli.BfsRun.violated_trace,
     ``Tazuna.Cli.BfsRun.pairCovered_trace,
     ``Tazuna.Cli.BfsRun.unreached_sound, ``Tazuna.Cli.BfsRun.notBroken_sound,
-    ``Tazuna.Cli.BfsRun.respNotViolated_sound,
+    ``Tazuna.Cli.BfsRun.deadlineNotViolated_sound,
     ``Tazuna.Explore.times_cover, ``Tazuna.Explore.clockTimes_cover,
     ``Tazuna.Cli.BfsRun.pairUncovered_sound,
     ``Tazuna.Cli.NoModel.break_sound, ``Tazuna.Cli.Target.route_open,
-    ``Tazuna.Cli.Answered.respLine_within, ``Tazuna.Cli.Answered.respLine_proved,
-    ``Tazuna.Cli.Answered.within_response, ``Tazuna.Cli.Answered.proves_response, ``Tazuna.Ir.Checked.wireTys_wire,
+    ``Tazuna.Cli.Answered.deadlineLine_within, ``Tazuna.Cli.Answered.deadlineLine_proved,
+    ``Tazuna.Cli.Answered.within_deadline, ``Tazuna.Cli.Answered.proves_deadline, ``Tazuna.Ir.Checked.wireTys_wire,
     ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Trace.Wire.print_inj, ``Tazuna.Kind.line_print] ++
     -- Every tazuna `csimp` lemma: compiled code runs its fast side, so the theorems about the slow side are about what
     -- runs only through it.

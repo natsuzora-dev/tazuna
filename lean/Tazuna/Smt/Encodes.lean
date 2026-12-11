@@ -1,17 +1,17 @@
 import Tazuna.Smt.Boundary
-import Tazuna.Smt.RespStepThm
+import Tazuna.Smt.DeadlineStepThm
 import Tazuna.Smt.Cube
 
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- Where an encoding that prove or search builds has no terms: an input kind's step, a response's questions at an
+/-- Where an encoding that prove or search builds has no terms: an input kind's step, a deadline's questions at an
 input kind, or search's run of the scope's steps (at an input kind, or from the
 initial state). -/
 inductive GapAt (L : Layout) (v : ServiceV) (n : Nat) where
   | step (inp : SymInput L v (shapes v) n)
-  | response (resp : String) (inp : SymInput L v (shapes v) n)
+  | deadline (deadline : String) (inp : SymInput L v (shapes v) n)
   | run (inp : Option (SymInput L v (shapes v) n))
 
 section
@@ -19,12 +19,12 @@ variable (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v
   (steps : Nat)
 
 /-- Every encoding of the service that prove and search build has terms: each input kind's step (prove's questions,
-and search's dead kinds), each response's questions at each kind prove asks, and search's run of `steps` steps, which holds every shorter run (`Encodes.runAt`) and every cube of
+and search's dead kinds), each deadline's questions at each kind prove asks, and search's run of `steps` steps, which holds every shorter run (`Encodes.runAt`) and every cube of
 one (`extendBase_gaps`, `breakAfter_gaps`). -/
 structure Encodes : Prop where
   asks : ∀ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a
-  resps : ∀ resp ∈ v.responses, ∀ inp ∈ proveInputs (L := L) v (shapes v) senv.nT (stateWidth v), ∀ a,
-    stepAsk L P v senv coded inp = .ok a → ∃ p, respQuestions L senv resp inp a = .ok p
+  deadlines : ∀ deadline ∈ v.deadlines, ∀ inp ∈ proveInputs (L := L) v (shapes v) senv.nT (stateWidth v), ∀ a,
+    stepAsk L P v senv coded inp = .ok a → ∃ p, deadlineQuestions L senv deadline inp a = .ok p
   run : ∃ B, unrollBase L P v senv (List.replicate steps none) = .ok B ∧ B.gaps = []
 
 def kindGaps (inp : SymInput L v (shapes v) senv.nT) : List (GapAt L v senv.nT × EncodeGap) :=
@@ -32,8 +32,8 @@ def kindGaps (inp : SymInput L v (shapes v) senv.nT) : List (GapAt L v senv.nT �
   | .error r => [(.step inp, r)]
   | .ok a =>
     if inp.atFirst then
-      v.responses.filterMap fun resp => match respQuestions L senv resp inp a with
-        | .error r => some (.response resp.name inp, r)
+      v.deadlines.filterMap fun deadline => match deadlineQuestions L senv deadline inp a with
+        | .error r => some (.deadline deadline.name inp, r)
         | .ok _ => none
     else []
 
@@ -51,7 +51,7 @@ def gaps : List (GapAt L v senv.nT × EncodeGap) :=
 theorem encodes_of_gaps (h : gaps L P v senv coded steps = []) : Encodes L P v senv coded steps := by
   simp only [gaps, List.append_eq_nil_iff, List.flatMap_eq_nil_iff] at h
   obtain ⟨hk, hr⟩ := h
-  refine ⟨fun inp hinp => ?_, fun resp hresp inp hinp a ha => ?_, ?_⟩
+  refine ⟨fun inp hinp => ?_, fun deadline hdeadline inp hinp a ha => ?_, ?_⟩
   · have := hk inp hinp
     unfold kindGaps at this
     split at this
@@ -61,7 +61,7 @@ theorem encodes_of_gaps (h : gaps L P v senv coded steps = []) : Encodes L P v s
     unfold kindGaps at this
     rw [ha] at this
     simp only [(Bool.and_eq_true_iff.1 (List.mem_filter.1 hinp).2).1, ite_true, List.filterMap_eq_nil_iff] at this
-    have := this resp hresp
+    have := this deadline hdeadline
     split at this
     · cases this
     · exact ⟨_, by assumption⟩

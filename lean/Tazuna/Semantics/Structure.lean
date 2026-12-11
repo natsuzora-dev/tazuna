@@ -272,15 +272,15 @@ def BoundV.maxItemsNat {r : Ty} (c : BoundV r) : Nat := c.maxItems.toNat
 def BoundsV.maxItemsNat {r : Ty} (b : BoundsV r) : Nat := b.maxItems.toNat
 def BoundsV.maxStepsNat {r : Ty} (b : BoundsV r) : Nat := b.maxSteps.toNat
 
-structure ResponseV (r e : Ty) where
+structure DeadlineV (r e : Ty) where
   name : String
   after : Fun (Ty.fn [e] Ty.bool)
   then_ : Fun (Ty.fn [e, e] Ty.bool)
   within : Int
-  deadline : Fun (Ty.fn [r, e] (Ty.option (.point .ms)))
+  at_ : Fun (Ty.fn [r, e] (Ty.option (.point .ms)))
   place : SpecPlace
 
-def ResponseV.withinNat {r e : Ty} (resp : ResponseV r e) : Nat := resp.within.toNat
+def DeadlineV.withinNat {r e : Ty} (deadline : DeadlineV r e) : Nat := deadline.within.toNat
 
 inductive Leaf where
   | int | string | date | id
@@ -349,7 +349,7 @@ structure ServiceOf (Sub : Ty → Type) where
   machines : List (MachineV records event)
   reactions : List (ReactionV records event)
   invariants : List (RuleV records)
-  responses : List (ResponseV records event)
+  deadlines : List (DeadlineV records event)
   cascade : Int
   place : SpecPlace
 
@@ -425,7 +425,7 @@ def DeclaredV.rank {r e c : Ty} : DeclaredV r e c → Nat
 def ServiceOf.canon {Sub : Ty → Type} (subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)) (v : ServiceOf Sub) :
     ServiceOf Sub :=
   { v with subscriptions := subs v.subscriptions, declarations := byNameThen (·.name) (·.rank) v.declarations,
-           responses := byName (·.name) v.responses }
+           deadlines := byName (·.name) v.deadlines }
 
 def ServiceV.canon (v : ServiceV) : ServiceV :=
   { v with toServiceOf := v.toServiceOf.canon (byNameThen (·.name) (·.source)),
@@ -548,7 +548,7 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .budgets, _ => List BudgetV
       | .bounds, [r] => Int × List (SpecPlace ⊕ BoundV r) × SpecPlace
       | .bound, [r] => SpecPlace ⊕ BoundV r
-      | .response, [r, e] => ResponseV r e
+      | .deadline, [r, e] => DeadlineV r e
       | .closure, [t] => Fun t
       | .effectClosure, [.fn ps r] => EffectFun ps r
       | _, _ => Unit

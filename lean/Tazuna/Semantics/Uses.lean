@@ -645,10 +645,10 @@ def rootFuns (v : ServiceV) : List AnyClosure :=
     v.machines.flatMap (fun m =>
       [m.instances.any, m.on.any] ++ m.timers.toList.map (·.due.any) ++ RuleV.anys m.invariants ++ [m.effect.any]) ++
     v.reactions.map (·.react.any) ++ v.subscriptions.map (·.wrap.any) ++
-    v.responses.flatMap (fun r => [r.after.any, r.then_.any, r.deadline.any])
+    v.deadlines.flatMap (fun r => [r.after.any, r.then_.any, r.at_.any])
 
 def keptFuns : ServiceV → List AnyClosure
-  | ⟨⟨_name, _records, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, responses,
+  | ⟨⟨_name, _records, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines,
       _cascade, _place⟩, _declared⟩ =>
     [apply.any] ++ RuleV.anys invariants ++
       (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _input, _rejection, _reach, _callers, _own, accepts, decide, ensures, _place⟩ : CommandV _records _event _caller) =>
@@ -661,8 +661,8 @@ def keptFuns : ServiceV → List AnyClosure
           RuleV.anys invariants ++ [effect.any]) ++
       reactions.map (fun (⟨_name, react, _place⟩ : ReactionV _records _event) => react.any) ++
       subscriptions.map (fun (⟨⟨_name, _sourceEvent, wrap, _place⟩, _source⟩ : SubscriptionV _event) => wrap.any) ++
-      responses.flatMap (fun (⟨_name, after, then_, _within, deadline, _place⟩ : ResponseV _records _event) =>
-        [after.any, then_.any, deadline.any])
+      deadlines.flatMap (fun (⟨_name, after, then_, _within, at_, _place⟩ : DeadlineV _records _event) =>
+        [after.any, then_.any, at_.any])
 
 theorem rootFuns_eq (v : ServiceV) : rootFuns v = keptFuns v := by
   obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v

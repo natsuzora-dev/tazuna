@@ -247,7 +247,7 @@ theorem outcome_after (k : Kind) (o : Ir.Outcome) (rest : Before) :
 structure Aim where
   service : String
   target : Target
-  /-- The response's time limit, for a response target; no other target reads it. -/
+  /-- The deadline's time limit, for a deadline target; no other target reads it. -/
   within : Int
   id : String
 
@@ -345,7 +345,7 @@ structure Cex where
   after : outcome.settles = true → Trace.CanonicalWire
   out : List Trace.CanonicalWire
 
-def breakPart (p : Ir.ResponseV.Part) : {t // t ∈ Ir.ResponseV.Part.Tag.all.map (·.name)} :=
+def breakPart (p : Ir.DeadlineV.Part) : {t // t ∈ Ir.DeadlineV.Part.Tag.all.map (·.name)} :=
   ⟨p.tag.name, by cases p <;> decide⟩
 
 /-- A stage that looked for a run of a target and found none, with the range it looked in. -/
@@ -369,10 +369,10 @@ def Asker.name : Asker → {t // t ∈ askers}
 
 /-- Why the stages settled nothing of a target. -/
 inductive Open where
-  /-- A counterexample to induction at the input kind's step `step`, and for a response the trigger whose deadline
+  /-- A counterexample to induction at the input kind's step `step`, and for a deadline the trigger whose deadline
   the step lets go, where it is waiting, and the parts it breaks. -/
   | notInductive (kind : Ir.InputKind) (step : InputStep) (cex : Cex) (trigger : Option Trace.CanonicalWire)
-    (breaks : Option (List Ir.ResponseV.Part))
+    (breaks : Option (List Ir.DeadlineV.Part))
   | noAnswerAtStep (kind : Ir.InputKind) (step : InputStep) (cause : Smt.Unknown)
   | noAnswer (by_ : Asker) (cause : Smt.Unknown)
   | unread (by_ : Asker) (at_ : Option (Ir.InputKind × InputStep)) (gap : String)

@@ -5,7 +5,7 @@ import Tazuna.Smt.Cti
 import Tazuna.Smt.InternalDispatch
 import Tazuna.Smt.Names
 import Tazuna.Semantics.Settle
-import Tazuna.Smt.ResponseVerdict
+import Tazuna.Smt.DeadlineVerdict
 import Tazuna.Smt.Dead
 import Tazuna.Smt.Cube
 
@@ -134,9 +134,9 @@ abbrev StepShown : Option FaultTarget → Type
   | some _ => LineOf.Cex
   | none => Unit
 
-/-- What a model of a response's target question shows: the step's counterexample, the trigger whose deadline the
+/-- What a model of a deadline's target question shows: the step's counterexample, the trigger whose deadline the
 step lets go where it is waiting, and the parts it breaks. -/
-abbrev RespShown : Type := LineOf.Cex × Option Trace.CanonicalWire × List ResponseV.Part
+abbrev DeadlineShown : Type := LineOf.Cex × Option Trace.CanonicalWire × List DeadlineV.Part
 
 /-- Whether prove asks a solver the question: not one about a target whose goal is false, which is unsat as asked. -/
 def solverAsks {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} (q : Question L v shs n) :
@@ -254,65 +254,65 @@ theorem KindRead.faultLine {kr : KindRead sv o} (ht : kr.Trusted) {g : FaultTarg
 
 end
 
-/-- One response's questions at one input kind. -/
-structure RespAsked (resp : ResponseV sv.v.records sv.v.event) where
+/-- One deadline's questions at one input kind. -/
+structure DeadlineAsked (deadline : DeadlineV sv.v.records sv.v.event) where
   inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT
   /-- The step's place among `proveInputs`. -/
   index : Nat
   step : InputStep
   place : String
-  qs : {p // ∃ a, stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ respQuestions sv.L sv.senv resp inp a = .ok p}
+  qs : {p // ∃ a, stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ deadlineQuestions sv.L sv.senv deadline inp a = .ok p}
 
-/-- Whether prove asks the response's questions at the step: where `--only` keeps the response, as each kind's line
-on it rests on every step's (`RespKindsRead.left`). -/
-def RespAsked.kept (o : Only) {resp : ResponseV sv.v.records sv.v.event} (_ra : RespAsked resp) : Bool :=
-  o.keeps (.deadline resp.name)
+/-- Whether prove asks the deadline's questions at the step: where `--only` keeps the deadline, as each kind's line
+on it rests on every step's (`DeadlineKindsRead.left`). -/
+def DeadlineAsked.kept (o : Only) {deadline : DeadlineV sv.v.records sv.v.event} (_ra : DeadlineAsked deadline) : Bool :=
+  o.keeps (.deadline deadline.name)
 
 variable (sv) in
-/-- One response's questions at one input kind with their answers, a bound one and a target one, where prove asks
+/-- One deadline's questions at one input kind with their answers, a bound one and a target one, where prove asks
 them. -/
-structure RespRead (o : Only) (resp : ResponseV sv.v.records sv.v.event) extends RespAsked resp where
-  cell : Kept (toRespAsked.kept o) (LineAnswer Unit × LineAnswer RespShown)
+structure DeadlineRead (o : Only) (deadline : DeadlineV sv.v.records sv.v.event) extends DeadlineAsked deadline where
+  cell : Kept (toDeadlineAsked.kept o) (LineAnswer Unit × LineAnswer DeadlineShown)
 
 section
 variable {o : Only}
 
-def RespRead.status {resp : ResponseV sv.v.records sv.v.event} (rr : RespRead sv o resp) : RespStatus :=
+def DeadlineRead.status {deadline : DeadlineV sv.v.records sv.v.event} (rr : DeadlineRead sv o deadline) : DeadlineStatus :=
   match Kept.get? rr.cell with
   | some (b, t) => ⟨b.status, t.status⟩
   | none => ⟨.skipped, .skipped⟩
 
-def RespRead.Trusted {resp : ResponseV sv.v.records sv.v.event} (rr : RespRead sv o resp) : Prop :=
+def DeadlineRead.Trusted {deadline : DeadlineV sv.v.records sv.v.event} (rr : DeadlineRead sv o deadline) : Prop :=
   (rr.status.bound = .unsat → Unsat sv.L rr.qs.1.1) ∧ (rr.status.target = .unsat → Unsat sv.L rr.qs.1.2)
 
-theorem RespRead.reads {resp : ResponseV sv.v.records sv.v.event} {rr : RespRead sv o resp} (ht : rr.Trusted) :
-    rr.status.Reads sv.L c.P sv.senv sv.coded resp rr.inp := by
-  unfold RespRead.Trusted at ht
+theorem DeadlineRead.reads {deadline : DeadlineV sv.v.records sv.v.event} {rr : DeadlineRead sv o deadline} (ht : rr.Trusted) :
+    rr.status.Reads sv.L c.P sv.senv sv.coded deadline rr.inp := by
+  unfold DeadlineRead.Trusted at ht
   rcases e : rr.qs with ⟨⟨bq, tq⟩, a, ha, hq⟩
   rw [e] at ht
   exact ⟨fun h => ⟨a, bq, tq, ha, hq, ht.2 h⟩, fun h => ⟨a, bq, tq, ha, hq, ht.1 h⟩⟩
 
-theorem respStatusesRead {resp : ResponseV sv.v.records sv.v.event} {rrs : List (RespRead sv o resp)}
+theorem deadlineStatusesRead {deadline : DeadlineV sv.v.records sv.v.event} {rrs : List (DeadlineRead sv o deadline)}
     (hk : rrs.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v))
     (ht : ∀ rr ∈ rrs, rr.Trusted) :
-    RespStatusesRead sv.L c.P sv.v sv.senv sv.coded resp (rrs.map fun rr => (rr.inp, rr.status)) := by
+    DeadlineStatusesRead sv.L c.P sv.v sv.senv sv.coded deadline (rrs.map fun rr => (rr.inp, rr.status)) := by
   refine ⟨by rw [List.map_map]; exact hk, fun p hp => ?_⟩
   obtain ⟨rr, hrr, rfl⟩ := List.mem_map.1 hp
-  exact RespRead.reads (ht rr hrr)
+  exact DeadlineRead.reads (ht rr hrr)
 
 end
 
-/-- One response's questions at every input kind, in the kinds' order. -/
-structure RespKinds (sv : CheckedService c) where
-  resp : ResponseV sv.v.records sv.v.event
-  asks : List (RespAsked resp)
+/-- One deadline's questions at every input kind, in the kinds' order. -/
+structure DeadlineKinds (sv : CheckedService c) where
+  deadline : DeadlineV sv.v.records sv.v.event
+  asks : List (DeadlineAsked deadline)
   inputs : asks.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
 
 variable (sv) in
-/-- One response's questions at every input kind with their answers, in the kinds' order. -/
-structure RespKindsRead (o : Only) where
-  resp : ResponseV sv.v.records sv.v.event
-  asks : List (RespRead sv o resp)
+/-- One deadline's questions at every input kind with their answers, in the kinds' order. -/
+structure DeadlineKindsRead (o : Only) where
+  deadline : DeadlineV sv.v.records sv.v.event
+  asks : List (DeadlineRead sv o deadline)
   inputs : asks.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
 
 /-- One behavior target's dead questions, one per input kind in the kinds' order. A dead question rests on every
@@ -375,9 +375,9 @@ structure BehaviorRead where
 structure ServiceAsked (sv : CheckedService c) where
   kinds : List (KindAsked sv)
   inputs : kinds.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
-  resps : List (RespKinds sv)
-  /-- One response's questions per response, in the responses' order. -/
-  resps_resp : resps.map (·.resp) = sv.v.responses
+  deadlines : List (DeadlineKinds sv)
+  /-- One deadline's questions per deadline, in the deadlines' order. -/
+  deadlines_deadline : deadlines.map (·.deadline) = sv.v.deadlines
   /-- Each behavior target of the service, with its dead questions where prove asks them. -/
   behaviors : List (BehaviorAsked sv)
 
@@ -387,25 +387,25 @@ line both read. -/
 structure ServiceRead (o : Only) where
   kinds : List (KindRead sv o)
   inputs : kinds.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
-  resps : List (RespKindsRead sv o)
-  /-- One response's questions per response, in the responses' order. -/
-  resps_resp : resps.map (·.resp) = sv.v.responses
+  deadlines : List (DeadlineKindsRead sv o)
+  /-- One deadline's questions per deadline, in the deadlines' order. -/
+  deadlines_deadline : deadlines.map (·.deadline) = sv.v.deadlines
   behaviors : List (BehaviorRead sv)
 
 section
 variable {o : Only}
 
-/-- The questions about the service's response at `j`. -/
-def ServiceRead.resp (sr : ServiceRead sv o) (j : Fin sv.v.responses.length) :
-    {rk : RespKindsRead sv o // rk ∈ sr.resps ∧ rk.resp = sv.v.responses[j]} :=
-  have hl : sr.resps.length = sv.v.responses.length := by simpa using congrArg List.length sr.resps_resp
-  ⟨sr.resps[j.1]'(by rw [hl]; exact j.2), List.getElem_mem _, by
-    have := List.getElem_of_eq sr.resps_resp (i := j.1) (by simp [hl]); simpa using this⟩
+/-- The questions about the service's deadline at `j`. -/
+def ServiceRead.deadline (sr : ServiceRead sv o) (j : Fin sv.v.deadlines.length) :
+    {rk : DeadlineKindsRead sv o // rk ∈ sr.deadlines ∧ rk.deadline = sv.v.deadlines[j]} :=
+  have hl : sr.deadlines.length = sv.v.deadlines.length := by simpa using congrArg List.length sr.deadlines_deadline
+  ⟨sr.deadlines[j.1]'(by rw [hl]; exact j.2), List.getElem_mem _, by
+    have := List.getElem_of_eq sr.deadlines_deadline (i := j.1) (by simp [hl]); simpa using this⟩
 
 /-- The answers read for the service's questions are Z3's: each unsat one a solver gave means its question's script
 has no model. -/
 def ServiceRead.Trusted (sr : ServiceRead sv o) : Prop :=
-  (∀ kr ∈ sr.kinds, kr.Trusted) ∧ (∀ rk ∈ sr.resps, ∀ rr ∈ rk.asks, rr.Trusted) ∧
+  (∀ kr ∈ sr.kinds, kr.Trusted) ∧ (∀ rk ∈ sr.deadlines, ∀ rr ∈ rk.asks, rr.Trusted) ∧
     ∀ b ∈ sr.behaviors, match b with
       | ⟨.asked sh, a⟩ => sh.Trusted a
       | ⟨.unasked _, _⟩ => True
@@ -432,9 +432,9 @@ theorem ServiceRead.boundLines {sr : ServiceRead sv o} (ht : sr.Trusted) (hb : s
   have := List.all_eq_true.1 hb kr hkr
   exact KindRead.boundLine (ht.1 kr hkr) (by simpa using this) F
 
-theorem RespKindsRead.read {sr : ServiceRead sv o} (ht : sr.Trusted) {rk : RespKindsRead sv o} (hrk : rk ∈ sr.resps) :
-    RespStatusesRead sv.L c.P sv.v sv.senv sv.coded rk.resp (rk.asks.map fun rr => (rr.inp, rr.status)) :=
-  respStatusesRead rk.inputs (ht.2.1 rk hrk)
+theorem DeadlineKindsRead.read {sr : ServiceRead sv o} (ht : sr.Trusted) {rk : DeadlineKindsRead sv o} (hrk : rk ∈ sr.deadlines) :
+    DeadlineStatusesRead sv.L c.P sv.v sv.senv sv.coded rk.deadline (rk.asks.map fun rr => (rr.inp, rr.status)) :=
+  deadlineStatusesRead rk.inputs (ht.2.1 rk hrk)
 
 end
 
@@ -457,26 +457,26 @@ abbrev fits : Bool := inputsFit r.sv.L r.sv.v
 abbrev Kinds : List (SymInput r.sv.L r.sv.v (shapes r.sv.v) r.sv.senv.nT) :=
   proveInputs r.sv.v (shapes r.sv.v) r.sv.senv.nT (stateWidth r.sv.v)
 
-/-- The facts that `faultVerdict_proved` and `responseVerdict_proved` rest on, for prove's proved verdict on the
+/-- The facts that `faultVerdict_proved` and `deadlineVerdict_proved` rest on, for prove's proved verdict on the
 target. -/
 def Proves : Target → Prop
   | .fault g => ∃ ks, StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     faultVerdict g r.fits (ks.map (·.2)) = .proved
-  | .deadline n => ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∃ ks rs,
+  | .deadline n => ∃ deadline ∈ r.sv.v.deadlines, deadline.name = n ∧ ∃ ks rs,
     StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
-    RespStatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded resp rs ∧
-    responseVerdict (rs.map (·.2)) r.fits (ks.map (·.2)) = .proved
+    DeadlineStatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded deadline rs ∧
+    deadlineVerdict (rs.map (·.2)) r.fits (ks.map (·.2)) = .proved
   | .behavior _ => False
 
-/-- The facts that `faultVerdict_within` and `responseVerdict_within` rest on, for prove's verdict on the target
+/-- The facts that `faultVerdict_within` and `deadlineVerdict_within` rest on, for prove's verdict on the target
 within the bounds. -/
 def ProvesWithin : Target → Prop
   | .fault g => ∃ ks fits, StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
     faultVerdict g fits (ks.map (·.2)) = .withinBounds
-  | .deadline n => ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∃ ks rs fits,
+  | .deadline n => ∃ deadline ∈ r.sv.v.deadlines, deadline.name = n ∧ ∃ ks rs fits,
     StatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded ks ∧
-    RespStatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded resp rs ∧
-    responseVerdict (rs.map (·.2)) fits (ks.map (·.2)) = .withinBounds
+    DeadlineStatusesRead r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded deadline rs ∧
+    deadlineVerdict (rs.map (·.2)) fits (ks.map (·.2)) = .withinBounds
   | .behavior _ => False
 
 /-- The facts that `unshown_sound` rests on, for prove's unreachable verdict on the target. -/
@@ -503,14 +503,14 @@ theorem proves_fault {g : FaultTarget} (h : r.Proves (.fault g)) (f : Fault) (hf
   faultVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr r.sv.init hv f hf r.sv.initHolds is
     (lineAssumes_valid has) hib x hxb
 
-theorem proves_response {n : String} (h : r.Proves (.deadline n)) (firing : List Assumed) (unproved : List Target) :
-    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ xs,
+theorem proves_deadline {n : String} (h : r.Proves (.deadline n)) (firing : List Assumed) (unproved : List Target) :
+    ∃ deadline ∈ r.sv.v.deadlines, deadline.name = n ∧ ∀ xs,
       (∀ a ∈ lineAssumes firing unproved (.deadline n), a.Holds (Step.State.init r.sv.v) xs) →
       (∀ y ∈ xs, r.sv.L.written.input y = true) →
-      ¬ resp.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
-  let ⟨resp, hm, hn, _, _, hk, hrs, hv⟩ := h
-  ⟨resp, hm, hn, fun xs has hib =>
-    responseVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hk hrs r.sv.init hv r.sv.initHolds xs
+      ¬ deadline.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
+  let ⟨deadline, hm, hn, _, _, hk, hrs, hv⟩ := h
+  ⟨deadline, hm, hn, fun xs has hib =>
+    deadlineVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hk hrs r.sv.init hv r.sv.initHolds xs
       (lineAssumes_valid has) hib⟩
 
 theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing : List Assumed)
@@ -535,16 +535,16 @@ theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Faul
   faultVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr (.inr hv) f hf r.sv.initHolds is
     (lineAssumes_valid has) x hfit hs hx hxb
 
-theorem within_response {n : String} (h : r.ProvesWithin (.deadline n)) (firing : List Assumed)
+theorem within_deadline {n : String} (h : r.ProvesWithin (.deadline n)) (firing : List Assumed)
     (unproved : List Target) :
-    ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ ∀ xs,
+    ∃ deadline ∈ r.sv.v.deadlines, deadline.name = n ∧ ∀ xs,
       (∀ a ∈ lineAssumes firing unproved (.deadline n), a.Holds (Step.State.init r.sv.v) xs) →
-      Step.EachStep (RespScope r.sv.L r.c.P r.sv.senv r.sv.coded (r.c.checked r.sv.v r.sv.mem).callerData resp)
+      Step.EachStep (DeadlineScope r.sv.L r.c.P r.sv.senv r.sv.coded (r.c.checked r.sv.v r.sv.mem).callerData deadline)
         (Step.State.init r.sv.v) xs →
-      ¬ resp.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
-  let ⟨resp, hm, hn, _, _, _, _, hrs, hv⟩ := h
-  ⟨resp, hm, hn, fun xs has hscope =>
-    responseVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hrs (.inr hv) r.sv.initHolds xs
+      ¬ deadline.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
+  let ⟨deadline, hm, hn, _, _, _, _, hrs, hv⟩ := h
+  ⟨deadline, hm, hn, fun xs has hscope =>
+    deadlineVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hrs (.inr hv) r.sv.initHolds xs
       (lineAssumes_valid has) hscope⟩
 
 theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (firing : List Assumed)

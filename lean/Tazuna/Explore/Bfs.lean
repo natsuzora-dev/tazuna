@@ -4,7 +4,7 @@ import Tazuna.Explore.Boundary
 import Tazuna.Explore.Times
 import Tazuna.Ir.Literal
 import Tazuna.Semantics.InputKind
-import Tazuna.Semantics.Response
+import Tazuna.Semantics.Deadline
 import Tazuna.Trace.Run
 
 namespace Tazuna.Explore
@@ -18,7 +18,7 @@ structure Node (v : ServiceV) where
   shown : List IdV
   watch : List (List (v.event.den0 × Int))
 
-def Node.init (v : ServiceV) : Node v := ⟨State.init v, [], v.responses.map fun _ => []⟩
+def Node.init (v : ServiceV) : Node v := ⟨State.init v, [], v.deadlines.map fun _ => []⟩
 
 def IdV.le : IdV → IdV → Bool
   | .fresh c i, .fresh c' i' => c < c' || (c == c' && decide (i.1 ≤ i'.1))
@@ -61,7 +61,7 @@ def Node.held (n : Node v) : List Int :=
   let bounds := s.machines.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
     | some b => insts.1.filterMap fun i => (timerOf s.records i).map (·.1 + b)
     | none => []
-  let dues := (v.responses.zip n.watch).flatMap fun (resp, trs) => trs.map fun (_, t) => t + (resp.withinNat : Int)
+  let dues := (v.deadlines.zip n.watch).flatMap fun (deadline, trs) => trs.map fun (_, t) => t + (deadline.withinNat : Int)
   stateLeaves instantLeaf s ++ timers ++ bounds ++ dues
 
 def spread (spans refs : List Int) : List Int := refs ++ refs.flatMap fun r => spans.flatMap fun d => [r + d, r - d]
@@ -332,13 +332,13 @@ def untried (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Lea
     | ms => some (k, ms)
 
 def exploreFuns (v : ServiceV) : List AnyClosure :=
-  rootFuns { v with responses := [] } ++
-    v.responses.flatMap fun (⟨_name, after, then_, _within, _deadline, _place⟩ : ResponseV v.records v.event) =>
+  rootFuns { v with deadlines := [] } ++
+    v.deadlines.flatMap fun (⟨_name, after, then_, _within, _at, _place⟩ : DeadlineV v.records v.event) =>
       [after.any, then_.any]
 
 def keptTys (v : ServiceV) : List Ty :=
   v.records :: pendingEntry (shapes v) :: v.machines.flatMap (fun m => [m.key, m.state]) ++
-    if v.responses.isEmpty then [] else [v.event]
+    if v.deadlines.isEmpty then [] else [v.event]
 
 def timeUses (v : ServiceV) : List Ir.TimeUse :=
   TimeUse.ofUses ((exploreFuns v).flatMap fun r => r.2.uses fun D e => e.primUses D.consts Prim.computesTime) ++
@@ -375,11 +375,11 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
 section
 variable (w : Written)
 
-def watchStep (resp : ResponseV v.records v.event) (m : Moment v.event) (trs : List (v.event.den0 × Int)) :
+def watchStep (deadline : DeadlineV v.records v.event) (m : Moment v.event) (trs : List (v.event.den0 × Int)) :
     Bool × List (v.event.den0 × Int) :=
-  let late := trs.any fun (_, t) => decide (m.time > t + (resp.withinNat : Int))
-  let kept := trs.filter fun (ev, t) => !decide (m.time > t + (resp.withinNat : Int)) && !resp.answers ev m
-  let opened := (m.events.filter fun ev => resp.opens ev && !resp.answers ev m).map (·, m.time)
+  let late := trs.any fun (_, t) => decide (m.time > t + (deadline.withinNat : Int))
+  let kept := trs.filter fun (ev, t) => !decide (m.time > t + (deadline.withinNat : Int)) && !deadline.meets ev m
+  let opened := (m.events.filter fun ev => deadline.opens ev && !deadline.meets ev m).map (·, m.time)
   (late, kept ++ opened)
 
 structure Move (v : ServiceV) where
@@ -388,7 +388,7 @@ structure Move (v : ServiceV) where
   next : Option (Node v)
 
 def watchNext (n : Node v) (r : Result v) : List Nat × List (List (v.event.den0 × Int)) :=
-  let steps := (v.responses.zip n.watch).map fun (resp, trs) => watchStep resp r.moment trs
+  let steps := (v.deadlines.zip n.watch).map fun (deadline, trs) => watchStep deadline r.moment trs
   ((steps.zipIdx.filter (·.1.1)).map (·.2), steps.map (·.2))
 
 /-- The fresh ids the trace has shown and the state still holds after the step: those of the lines it writes. -/
@@ -465,7 +465,7 @@ structure Coverage where
 structure Found (v : ServiceV) where
   classes : List (BehaviorTarget × Hit v)
   faults : List (Fault × Hit v)
-  responses : List (Nat × Hit v)
+  deadlines : List (Nat × Hit v)
   pairs : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v)
   coverage : Coverage
 
@@ -480,7 +480,7 @@ structure BfsState (v : ServiceV) where
   seen : Std.HashSet ErlangTerm
   classes : Hits BehaviorTarget v
   faults : Hits Fault v
-  responses : Hits Nat v
+  deadlines : Hits Nat v
   full : Bool
   stepsRun : Nat
   pairIn : Std.HashMap ErlangTerm (List (InputKind × Nat × List (Input v) × Input v))
@@ -514,7 +514,7 @@ def visit [Runnable v] (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : 
     faults := match mv.result.outcome with
       | .halted (.fault f) => addHit hit st.faults f
       | _ => st.faults
-    responses := mv.broken.foldl (addHit hit) st.responses,
+    deadlines := mv.broken.foldl (addHit hit) st.deadlines,
     full := kept.2.2,
     stepsRun := st.stepsRun + 1
     pairIn := match kind, mv.result.outcome, next with
@@ -556,7 +556,7 @@ termination_by depth - k
 /-- The search's start: the initial state alone, which check keeps within the written bounds. -/
 def BfsState.init (v : ServiceV) : BfsState v :=
   { nodes := #[(Node.init v, [])], seen := ({} : Std.HashSet ErlangTerm).insert (Node.init v).key, classes := #[],
-    faults := #[], responses := #[], full := false, stepsRun := 0, pairIn := {},
+    faults := #[], deadlines := #[], full := false, stepsRun := 0, pairIn := {},
     pairOut := {} }
 
 def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v) :=
@@ -574,7 +574,7 @@ def bfs (v : ServiceV) [Runnable v] (w : Written) (sc : Tries) (depth cap : Nat)
   let ⟨st, sizes, covered, stopped⟩ := levels w sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]
   { classes := st.classes.toList
     faults := st.faults.toList
-    responses := st.responses.toList.mergeSort fun a b => a.1 ≤ b.1
+    deadlines := st.deadlines.toList.mergeSort fun a b => a.1 ≤ b.1
     pairs := kindPairs st
     coverage := { depth := covered, stopped, levels := sizes.toList, stepsRun := st.stepsRun } }
 

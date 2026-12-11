@@ -192,18 +192,18 @@ end Ids
 
 section Walks
 
-/-- A trigger a node watches for a response, and the moments of the run that reached it: the run opened the trigger at
-one of its steps and never answered it since, and the node's clock has not passed its deadline. -/
-structure Opened (resp : ResponseV v.records v.event) (now : Int) (p : v.event.den0 × Int)
+/-- A trigger a node watches for a deadline, and the moments of the run that reached it: the run opened the trigger at
+one of its steps and never met it since, and the node's clock has not passed its deadline. -/
+structure Opened (deadline : DeadlineV v.records v.event) (now : Int) (p : v.event.den0 × Int)
     (ms : List (Moment v.event)) : Prop where
-  due : ¬ now > p.2 + (resp.withinNat : Int)
-  opened : ∃ i, ∃ hi : i < ms.length, p.1 ∈ ms[i].events ∧ resp.opens p.1 = true ∧ ms[i].time = p.2 ∧
-    ∀ l (hl : l < ms.length), i ≤ l → resp.answers p.1 ms[l] = false
+  due : ¬ now > p.2 + (deadline.withinNat : Int)
+  opened : ∃ i, ∃ hi : i < ms.length, p.1 ∈ ms[i].events ∧ deadline.opens p.1 = true ∧ ms[i].time = p.2 ∧
+    ∀ l (hl : l < ms.length), i ≤ l → deadline.meets p.1 ms[l] = false
 
 /-- Every trigger a node watches was opened by the run whose moments are `ms`. -/
 def Watching (n : Node v) (ms : List (Moment v.event)) : Prop :=
-  n.watch.length = v.responses.length ∧ ∀ (j : Nat) resp trs, v.responses[j]? = some resp → n.watch[j]? = some trs →
-    ∀ p ∈ trs, Opened resp n.state.now p ms
+  n.watch.length = v.deadlines.length ∧ ∀ (j : Nat) deadline trs, v.deadlines[j]? = some deadline → n.watch[j]? = some trs →
+    ∀ p ∈ trs, Opened deadline n.state.now p ms
 
 /-- What explore's search knows of the run `ys` that reached a node `n` it keeps: `n` is the run's node, every step
 takes place, every input names only ids an earlier line of the run's trace wrote, `n` offers fresh ids only of those,
@@ -219,7 +219,7 @@ structure Walk [Runnable v] (w : Written) (sc : Tries) (ys : List (Input v)) (n 
 
 theorem Walk.init [Runnable v] (hf : IdFacts v) : Walk w sc [] (Node.init v) :=
   ⟨.nil _, trivial, rfl, fun _ h => (nomatch h), ⟨by simp [Node.init],
-    fun j resp trs _ htrs p hp => by simp [Node.init] at htrs; obtain ⟨-, rfl⟩ := htrs; cases hp⟩,
+    fun j deadline trs _ htrs p hp => by simp [Node.init] at htrs; obtain ⟨-, rfl⟩ := htrs; cases hp⟩,
     stateIds_init hf fun _ => .inl rfl⟩
 
 theorem Walk.state [Runnable v] {ys : List (Input v)} {n : Node v} (h : Walk w sc ys n) : n.state = (run v (State.init v) ys).1 :=
@@ -280,11 +280,11 @@ theorem getElem_append_last {α : Type} (l : List α) (a : α) {i : Nat} (h : i 
     (l ++ [a])[i] = a := by
   subst hi; simp
 
-theorem watch_next_get {n : Node v} {r : Result v} {j : Nat} {resp : ResponseV v.records v.event}
-    {trs' : List (v.event.den0 × Int)} (hr : v.responses[j]? = some resp) (htrs' : (watchNext n r).2[j]? = some trs') :
-    ∃ trs, n.watch[j]? = some trs ∧ trs' = (watchStep resp r.moment trs).2 := by
+theorem watch_next_get {n : Node v} {r : Result v} {j : Nat} {deadline : DeadlineV v.records v.event}
+    {trs' : List (v.event.den0 × Int)} (hr : v.deadlines[j]? = some deadline) (htrs' : (watchNext n r).2[j]? = some trs') :
+    ∃ trs, n.watch[j]? = some trs ∧ trs' = (watchStep deadline r.moment trs).2 := by
   simp only [watchNext, List.getElem?_map] at htrs'
-  cases hz : (v.responses.zip n.watch)[j]? with
+  cases hz : (v.deadlines.zip n.watch)[j]? with
   | none => simp [hz] at htrs'
   | some q =>
     obtain ⟨hq1, hq2⟩ := List.getElem?_zip_eq_some.1 hz
@@ -307,13 +307,13 @@ theorem Walk.snoc [Runnable v] (hf : IdFacts v) {ys : List (Input v)} {n n' : No
   · rw [run_results_snoc, ← hs, List.map_append, List.map_singleton]
     subst hn'
     obtain ⟨hlen, hw⟩ := h.watch
-    refine ⟨by simp [watchNext, hlen], fun j resp trs' hr htrs' p hp => ?_⟩
+    refine ⟨by simp [watchNext, hlen], fun j deadline trs' hr htrs' p hp => ?_⟩
     obtain ⟨trs, htrs, rfl⟩ := watch_next_get hr htrs'
     simp only [watchStep, List.mem_append, List.mem_filter, List.mem_map] at hp
     have hmt : (step v n.state x).moment.time = (step v n.state x).state.now := rfl
     rcases hp with ⟨hp, hlate⟩ | ⟨ev, ⟨hev, hop⟩, rfl⟩
     · simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hlate
-      obtain ⟨-, ⟨i, hi, he, ho, ht, ha⟩⟩ := hw j resp trs hr htrs p hp
+      obtain ⟨-, ⟨i, hi, he, ho, ht, ha⟩⟩ := hw j deadline trs hr htrs p hp
       refine ⟨by rw [← hmt]; exact hlate.1, i, by simp only [List.length_append, List.length_singleton]; omega, ?_⟩
       rw [List.getElem_append_left hi]
       refine ⟨he, ho, ht, fun l hl hil => ?_⟩
@@ -343,29 +343,29 @@ theorem Walk.snoc [Runnable v] (hf : IdFacts v) {ys : List (Input v)} {n n' : No
         simp only [Result.writtenIds, List.mem_append]
         exact .inl (.inr (List.mem_flatMap.2 ⟨ev, hev, (idsOf_perm _ _).mem_iff.2 hl⟩))
 
-/-- A response a step breaks at a node explore reached: the run and the step violate it, and the step takes place, as
+/-- A deadline a step breaks at a node explore reached: the run and the step violate it, and the step takes place, as
 a step that does not keeps the clock where every trigger the node watches is still due. -/
 theorem Walk.broken [Runnable v] {ys : List (Input v)} {n : Node v} {x : Input v} (h : Walk w sc ys n) {j : Nat}
-    {resp : ResponseV v.records v.event} (hr : v.responses[j]? = some resp) (hj : j ∈ (move w n x).broken) :
-    resp.Violated ((run v (State.init v) (ys ++ [x])).2.map Result.moment) ∧
+    {deadline : DeadlineV v.records v.event} (hr : v.deadlines[j]? = some deadline) (hj : j ∈ (move w n x).broken) :
+    deadline.Violated ((run v (State.init v) (ys ++ [x])).2.map Result.moment) ∧
       (step v n.state x).outcome.taken = true := by
   have hs := h.state
   obtain ⟨hlen, hw⟩ := h.watch
   obtain ⟨trs, htrs⟩ : ∃ trs, n.watch[j]? = some trs := by
-    have : j < v.responses.length := (List.getElem?_eq_some_iff.1 hr).1
+    have : j < v.deadlines.length := (List.getElem?_eq_some_iff.1 hr).1
     exact ⟨n.watch[j], List.getElem?_eq_getElem (by omega)⟩
-  have hlate : (watchStep resp (step v n.state x).moment trs).1 = true := by
+  have hlate : (watchStep deadline (step v n.state x).moment trs).1 = true := by
     change j ∈ (watchNext n (step v n.state x)).1 at hj
     simp only [watchNext, List.mem_map, List.mem_filter] at hj
     obtain ⟨⟨st, j'⟩, ⟨hmem, hl⟩, rfl⟩ := hj
-    have hz : (v.responses.zip n.watch)[j']? = some (resp, trs) := List.getElem?_zip_eq_some.2 ⟨hr, htrs⟩
+    have hz : (v.deadlines.zip n.watch)[j']? = some (deadline, trs) := List.getElem?_zip_eq_some.2 ⟨hr, htrs⟩
     rw [List.mem_zipIdx_iff_getElem?, List.getElem?_map, hz] at hmem
     simp only [Option.map_some, Option.some.injEq] at hmem
     rw [← hmem] at hl
     exact hl
   simp only [watchStep, List.any_eq_true, decide_eq_true_eq] at hlate
   obtain ⟨p, hp, hpl⟩ := hlate
-  obtain ⟨hdue, i, hi, he, ho, ht, ha⟩ := hw j resp trs hr htrs p hp
+  obtain ⟨hdue, i, hi, he, ho, ht, ha⟩ := hw j deadline trs hr htrs p hp
   have htk : (step v n.state x).outcome.taken = true := by
     cases htk : (step v n.state x).outcome.taken
     · obtain ⟨hst, -⟩ := step_untaken htk
@@ -409,7 +409,7 @@ structure Witnessed [Runnable v] (w : Written) (sc : Tries) (st : BfsState v) : 
     st.seen.contains (st.nodes[i]).1.key = true
   classes : ∀ p ∈ st.classes.toList, HitAt w sc p.2 fun n x => p.1 ∈ classes v x (step v n.state x)
   faults : ∀ p ∈ st.faults.toList, HitAt w sc p.2 fun n x => (step v n.state x).outcome = .halted (.fault p.1)
-  responses : ∀ p ∈ st.responses.toList, HitAt w sc p.2 fun n x => p.1 ∈ (move w n x).broken
+  deadlines : ∀ p ∈ st.deadlines.toList, HitAt w sc p.2 fun n x => p.1 ∈ (move w n x).broken
   pairIn : ∀ key e, e ∈ kindsAt st.pairIn key → PairIn w sc key e
   pairOut : ∀ key b, b ∈ kindsAt st.pairOut key → PairOut (v := v) w sc key b
 
@@ -492,7 +492,7 @@ theorem visit_witnessed [Runnable v] (hf : IdFacts v) {cap k i : Nat} {ps : List
       · exact hhit _ hf
     · exact hst.faults p hp
   · rcases mem_foldl_addHit _ _ hp with hp | ⟨hp, he⟩
-    · exact hst.responses p hp
+    · exact hst.deadlines p hp
     · rw [he]; exact hhit _ hp
   · dsimp only at he
     split at he
@@ -583,10 +583,10 @@ theorem bfs_faults [Runnable v] (hf : IdFacts v) (depth cap : Nat) :
     ∀ p ∈ (bfs v w sc depth cap).faults, HitAt w sc p.2 fun n x => (step v n.state x).outcome = .halted (.fault p.1) :=
   (bfs_witnessed hf depth cap).faults
 
-/-- Every response explore found broken is broken by its hit's last step. -/
-theorem bfs_responses [Runnable v] (hf : IdFacts v) (depth cap : Nat) :
-    ∀ p ∈ (bfs v w sc depth cap).responses, HitAt w sc p.2 fun n x => p.1 ∈ (move w n x).broken :=
-  fun p hp => (bfs_witnessed hf depth cap).responses p (List.mem_mergeSort.1 hp)
+/-- Every deadline explore found broken is broken by its hit's last step. -/
+theorem bfs_deadlines [Runnable v] (hf : IdFacts v) (depth cap : Nat) :
+    ∀ p ∈ (bfs v w sc depth cap).deadlines, HitAt w sc p.2 fun n x => p.1 ∈ (move w n x).broken :=
+  fun p hp => (bfs_witnessed hf depth cap).deadlines p (List.mem_mergeSort.1 hp)
 
 theorem kindPairs_get (st : BfsState v) {ab : InputKind × InputKind} {val : Nat × List (Input v) × Input v}
     (h : (kindPairs st).get? ab = some val) :
@@ -650,7 +650,7 @@ end Witnessed
 section PairRuns
 
 /-- `x` moves explore from the node the run `ys` reaches to one no chain of renamings of ids, wire ids and time relates
-to it: the step changes the state, the ids the trace has shown, or the triggers a response watches. -/
+to it: the step changes the state, the ids the trace has shown, or the triggers a deadline watches. -/
 def ChangesNode [Runnable v] (P : List AnySite) (w : Written) (ys : List (Input v)) (x : Input v) : Prop :=
   ∃ n n', ys.foldlM (fun n z => (move w n z).next) (Node.init v) = some n ∧ (move w n x).next = some n' ∧ ¬ Sim P n n'
 
