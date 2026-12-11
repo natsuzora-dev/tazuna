@@ -1,1 +1,1 @@
-explore m written --model model --only counter/properties/deadline
+explore m --model model --only counter/properties/deadline

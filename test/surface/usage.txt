@@ -1,1 +1,1 @@
-usage: check <root> | verify <root> <traces-dir> --model <name> | prove <root> --model <name> [--only <prefix>] [--jobs <n>] | explore <root> <traces-dir> --model <name> [--only <prefix>] [--jobs <n>] | search <root> <traces-dir> --model <name> [--only <prefix>] [--jobs <n>] | explain [<kind>]
+usage: check <root> | verify <root> <traces-dir> --model <name> | prove <root> --model <name> [--only <prefix>] [--jobs <n>] | explore <root> --model <name> [--only <prefix>] [--jobs <n>] | search <root> --model <name> [--only <prefix>] [--jobs <n>] | explain [<kind>]

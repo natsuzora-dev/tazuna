@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs search on a bench spec as a user runs it and keeps its answers in <out directory>: stdout in search.jsonl, the
-# exit code in exit, and the written traces in traces/. After the answers are kept, the script fails (exit 1) when
+# exit code in exit, and the written traces in generated/. After the answers are kept, the script fails (exit 1) when
 # search exits 3 or 4 (it did not run as asked, or hit an engine bug), so a run that judged nothing cannot pass, and
 # as test/bench/check-budgets fails. With --against, it also fails unless the answers are byte for byte those kept in
 # <answers directory>, as another platform's run kept them: a line depends on no platform.
@@ -22,11 +22,11 @@ trap 'rm -rf "$work"' EXIT
 cp -R "$here/$1/src" "$work/"
 code=0
 (cd "$work" && TAZUNA_ENGINE="$engine" erl -noshell -pa "$repo"/gleam/build/dev/erlang/*/ebin -eval 'tazuna:main()' \
-  -extra search m traces --model model --jobs 4 >search.jsonl) || code=$?
+  -extra search m --model model --jobs 4 >search.jsonl) || code=$?
 [ -s "$work/search.jsonl" ] || { echo "search-answers: search printed nothing (exit $code)"; exit 1; }
 mkdir -p "$out"
 echo "$code" >"$out/exit"
-cp -R "$work/search.jsonl" "$work/traces" "$out/"
+cp -R "$work/search.jsonl" "$work/examples/generated" "$out/"
 case $code in 3 | 4)
   cat "$work/search.jsonl"
   echo "search-answers: search exited $code"

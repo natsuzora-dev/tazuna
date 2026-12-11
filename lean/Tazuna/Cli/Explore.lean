@@ -304,11 +304,14 @@ structure Explored (c : CheckedSpec) where
   services : List (ServiceRun c)
   spent : ExploreSpent
 
-def writeTrace (dir file : String) (tr : TraceFile) : IO Unit :=
-  ((Dir.Tree.testInputs dir).at file).write (String.join (tr.wires.map (·.print ++ "\n")))
+def writeTrace (file : String) (tr : TraceFile) : IO Unit :=
+  (Dir.generatedAt file).write (String.join (tr.wires.map (·.print ++ "\n")))
 
-def unwriteTrace (dir file : String) : IO Unit :=
-  ((Dir.Tree.testInputs dir).at file).remove
+def unwriteTrace (file : String) : IO Unit :=
+  (Dir.generatedAt file).remove
+
+/-- The path a line prints for the trace `file` below `examples/generated`. -/
+def tracePath (file : String) : String := linePath (Dir.Target.generated.root / file)
 
 /-- What explore found of a target: a run its trace theorem reads, or none, with the facts its theorem turns into a
 claim about every run explore covered. -/
@@ -332,7 +335,7 @@ theorem explored_faults_targeted {c : CheckedSpec} (p : Proven c) {sr : ServiceR
   obtain ⟨n, -, -, hf⟩ := bfs_faults e.facts _ _ q hq
   exact p.faults sr hsr a (faultTargets_cover_runnable n.state _ _ hf a ha)
 
-def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
+def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
   let cm := r.cm
   let name := r.name
   let c := cm.checked
@@ -342,7 +345,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
   for ⟨sv, runs⟩ in p.services do
     let v := sv.v
     for pr in runs do
-      if pr.flow matches .settled .. then unwriteTrace dir (traceFile v.name pr.target.input)
+      if pr.flow matches .settled .. then unwriteTrace (traceFile v.name pr.target.input)
     -- explore covers every service `--only` keeps a target of, for its pairs of input kinds too.
     if r.opts.only.isSome && runs.all (·.flow matches .omitted) then
       services := services.push ⟨sv, runs⟩
@@ -363,11 +366,11 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
       match hm : e.found.pairs.get? (a, b) with
       | some (_, _, _) => let m := e.pairReached chk (c.equivariant v sv.mem) hm; (a, b, some (m.trace chk, m.run.length))
       | none => (a, b, none)
-    let pairPath (a b : InputKind) : String := linePath (System.FilePath.mk dir / traceFile v.name (.pair a b))
+    let pairPath (a b : InputKind) : String := tracePath (traceFile v.name (.pair a b))
     for (a, b, met) in pairs do
       match met with
-      | some (tr, _) => writeTrace dir (traceFile v.name (.pair a b)) tr
-      | none => unwriteTrace dir (traceFile v.name (.pair a b))
+      | some (tr, _) => writeTrace (traceFile v.name (.pair a b)) tr
+      | none => unwriteTrace (traceFile v.name (.pair a b))
     emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov (timeUses v)) cov.levels cov.transitions
       (pairs.filterMap fun (a, b, met) => met.map fun (_, steps) => (a, b, pairPath a b, steps))
       (pairs.filterMap fun (a, b, met) => if met.isNone then some (a, b) else none) (exploreAssumes firing true))
@@ -376,7 +379,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
       let ⟨⟨t, objects⟩, .toExplore p _⟩ := pr
         | do judged := judged.push pr; continue
       let file := traceFile v.name t.input
-      let path := linePath (System.FilePath.mk dir / file)
+      let path := tracePath file
       let looked : LineOf.Looked := .explored caps (exploreAssumes firing false)
       let (later, met) : Later t × Option TraceFile := match t, objects with
         | .behavior g, _ =>
@@ -405,9 +408,9 @@ def exploreStage (r : Run) (dir : String) (p : Proven r.cm.checked) : CliM (Opti
         | none, .search => if h : t.route (some p.verdict) = .search then .toSearch p h later else .explored p later
         | _, _ => .explored p later
       match met, flow with
-      | some tr, _ => writeTrace dir file tr
+      | some tr, _ => writeTrace file tr
       | none, .toSearch .. => pure ()
-      | none, _ => unwriteTrace dir file
+      | none, _ => unwriteTrace file
       judged := judged.push ⟨⟨t, objects⟩, flow⟩
     services := services.push ⟨sv, judged.toList⟩
   return some { services := services.toList, spent := ⟨states, transitions⟩ }

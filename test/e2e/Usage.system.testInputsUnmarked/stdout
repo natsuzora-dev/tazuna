@@ -1,1 +1,0 @@
-{"kind":"Usage.system","message":"written holds files but no .tazuna, the file tazuna writes in each test input directory it makes, so tazuna writes and deletes nothing there: name a new or empty directory, or one tazuna made"}

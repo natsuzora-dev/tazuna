@@ -268,11 +268,11 @@ def Searched.target {c : CheckedSpec} {s : CheckedService c} : Searched s → Ta
 
 /-- What a target's search came to, as explore's result is: its fields come from the search's result, as its theorem
 reads it; and the trace of a run it found. -/
-def Searched.later {c : CheckedSpec} {s : CheckedService c} (dir file : String) (firing : List Assumed) :
+def Searched.later {c : CheckedSpec} {s : CheckedService c} (file : String) (firing : List Assumed) :
     (res : Searched s) → Later res.target × Option TraceFile
-  | .reach _ _ (.found d b) => (.met .search (linePath (System.FilePath.mk dir / file)) d (), some b.out)
+  | .reach _ _ (.found d b) => (.met .search (tracePath file) d (), some b.out)
   | .reach _ _ (.noModel nm) => (.looked (.searched nm.certs.length (deadAssumes firing)), none)
-  | .brk _ _ _ _ (.found d b) => (.met .search (linePath (System.FilePath.mk dir / file)) d b.out.2, some b.out.1)
+  | .brk _ _ _ _ (.found d b) => (.met .search (tracePath file) d b.out.2, some b.out.1)
   | .brk _ _ _ _ (.noModel nm) => (.looked (.searched nm.certs.length (breakAssumes firing)), none)
   | .reach _ _ (.undecided u _) => (.opened (u.whole .search), none)
   | .brk _ _ _ _ (.undecided u _) => (.opened (u.whole .search), none)
@@ -280,7 +280,7 @@ def Searched.later {c : CheckedSpec} {s : CheckedService c} (dir file : String) 
 /-- The test input file of a target search judged, with the trace it found. -/
 abbrev Found := Option (String × Option TraceFile)
 
-def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored r.cm.checked) :
+def searchStage (r : Run) (p : Proven r.cm.checked) (e : Explored r.cm.checked) :
     CliM (Option (List (ServiceRun r.cm.checked))) := do
   let cm := r.cm
   let opts := r.opts
@@ -309,7 +309,7 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
       let searched (res : Searched sv) (o : res.target.Objects v) (p : ProveEnd res.target) (e : Later res.target) :
           Found × TargetRun v :=
         let file := traceFile v.name res.target.input
-        let (l, tr) := res.later dir file v.timerAssumptions
+        let (l, tr) := res.later file v.timerAssumptions
         (some (file, tr), { toAimed := ⟨res.target, o⟩, flow := .searched p e l })
       -- Which kinds' steps break no fault target, asked once for the service's fault targets.
       let anyDead : taken.any (·.target matches .fault _) → Task (Except IO.Error (Except String
@@ -371,8 +371,8 @@ def searchStage (r : Run) (dir : String) (p : Proven r.cm.checked) (e : Explored
         | .error m => return ← stop m
       if let some (file, tr?) := found then
         match tr? with
-        | some tr => writeTrace dir file tr
-        | none => unwriteTrace dir file
+        | some tr => writeTrace file tr
+        | none => unwriteTrace file
       targets := targets.push t
     services := services.push ⟨sv, targets.toList⟩
   return some services.toList

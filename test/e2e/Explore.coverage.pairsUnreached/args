@@ -1,2 +1,2 @@
-explore m written --model model
-explore refused written --model model
+explore m --model model
+explore refused --model model

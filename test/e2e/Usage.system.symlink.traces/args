@@ -1,3 +1,3 @@
-explore m written --model model --only outside/event
-explore m written --model model --only outside/add
-explore m written --model model --only outside/drop
+explore m --model model --only outside/event
+explore m --model model --only outside/add
+explore m --model model --only outside/drop

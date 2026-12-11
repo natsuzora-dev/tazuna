@@ -70,17 +70,17 @@ Two counterexamples showed states that no run reaches, and each led to one more 
 ## Write inputs for an implementation
 
 ```sh
-gleam run -m tazuna -- search shop_spec inputs --model model --jobs 4
+gleam run -m tazuna -- search shop_spec --model model --jobs 4
 ```
 
 For a number or a string, `explore` tries the values on both sides of each limit a rule writes, and the values `model()` lists for what no rule names.
 For `place order`, a line's quantity takes 0, 1, 10 and 11 from the rule `each quantity is 1 to 10`, and `model()` adds only the string `"MUG"`, for the SKU and the email.
 Orders stops at its cap of 20,000 states during depth 6, since every payment deadline adds the times `explore` tries.
 
-`explore` reaches every class of output and writes one trace for each to `inputs/`.
-For example, `inputs/payments/event RefundCompleted.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
-It also writes a run for each pair of input kinds to `inputs/<service>/pairs/`.
-`inputs/payments/pairs/event orders.order OrderWithdrawn then answer payment+gateway.charge Ok.jsonl` cancels an order while its charge is at the gateway, and then the gateway takes the money.
+`explore` reaches every class of output and writes one trace for each to `examples/generated/`.
+For example, `examples/generated/payments/event RefundCompleted.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
+It also writes a run for each pair of input kinds to `examples/generated/<service>/pairs/`.
+`examples/generated/payments/pairs/event orders.order OrderWithdrawn then answer payment+gateway.charge Ok.jsonl` cancels an order while its charge is at the gateway, and then the gateway takes the money.
 
 Some pairs are listed under the coverage's `pairsUnreached`, each for a reason in the spec or the model.
 Inventory and payments hold no instant, so a clock line never changes their state, and a pair's first input must change it.
@@ -101,7 +101,7 @@ npm run e2e
 npm run verify:e2e
 ```
 
-`npm run verify` feeds the `in` lines of each trace in `spec/inputs/` to the service the trace names, records what the service does, and runs `verify` on the recorded traces.
+`npm run verify` feeds the `in` lines of each trace in `spec/examples/generated/` to the service the trace names, records what the service does, and runs `verify` on the recorded traces.
 `npm run e2e` runs the Playwright tests through the browser and records one trace per service for each test, and `npm run verify:e2e` verifies those traces.
 Every trace passes:
 
@@ -113,7 +113,7 @@ Every trace passes:
 <!-- break web/kept-charge.patch -->
 The pair traces check runs that one trace per class leaves out.
 To see one, replace `return refundIfCancelled(...)` in the `charge.succeeded` case of `web/src/server/payments/payments.ts` with `return;`, so a charge taken after the cancellation is kept.
-`inputs/payments/event RefundCompleted.jsonl` still passes, since it refunds a charge the gateway took before the cancellation.
+`examples/generated/payments/event RefundCompleted.jsonl` still passes, since it refunds a charge the gateway took before the cancellation.
 Three pair traces fail, among them the one that cancels first, because the spec refunds that charge in the same step:
 
 ```json
@@ -124,7 +124,7 @@ Three pair traces fail, among them the one that cancels first, because the spec 
 <!-- break web/last-units.patch -->
 Pairs order inputs, not values.
 Change `units <= have` to `units < have` in `web/src/server/inventory/inventory.ts`, so the last units on the shelf are never held.
-Only `inputs/inventory/pairs/command restock+product then event orders.order OrderOpened.jsonl` fails. It restocks one mug and then holds it.
+Only `examples/generated/inventory/pairs/command restock+product then event orders.order OrderOpened.jsonl` fails. It restocks one mug and then holds it.
 That trace finds the bug only because a restock tries 1 unit, from the rule `units are positive`, and an order's quantity tries 1, which `model()` lists for the order events.
 So pick the values no rule names with care, write end-to-end tests for the runs your users depend on, and verify their traces too.
 <!-- /break -->

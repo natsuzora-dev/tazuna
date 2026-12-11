@@ -14,26 +14,23 @@ the same line:
   longer one before the file system sees it or a directory is created for it, as no other check does, and the
   launcher, which writes the IR below `build/tazuna`, applies the same limits and line from the constants gen-dsl
   writes from these. Below `build/tazuna` the names have fixed shapes (`BuildFile`), so its paths are at most
-  `buildLongest` characters below the root; below a test input directory the spec names the files.
+  `buildLongest` characters below the root; below `examples/generated` the spec names the files.
 - No name is created twice, by this process or another: on Windows a deleted file keeps its name while any process
   still holds it open, as a virus scanner may a file just written, and creating a file of that name then fails as
   permission denied. Each file tazuna writes is first created under a fresh random name (`claim`). -/
 
 namespace Tazuna.Dir
 
-/-- A tree of files the spec names: the traces explore and search write. -/
-inductive Tree where
-  /-- The test input directory the command names. -/
-  | testInputs (root : System.FilePath)
-
 /-- Where the engine may create, overwrite and delete files. The working directory is the Gleam project's. -/
 inductive Target where
-  | tree (t : Tree)
+  /-- `examples/generated` in the Gleam project, which holds the traces explore and search write, the spec naming
+  the files, and nothing else: tazuna owns all of it. -/
+  | generated
   /-- `build/tazuna` in the Gleam project, which holds the answer cache and the scripts z3 reads. -/
   | build
 
 def Target.root : Target → System.FilePath
-  | .tree (.testInputs root) => root
+  | .generated => "examples/generated"
   | .build => "build/tazuna"
 
 /-- A file or directory under a write target: the target and the names from its root down. Made only here, so a place
@@ -45,14 +42,14 @@ structure Place where
 
 def Place.path (p : Place) : System.FilePath := p.names.foldl (fun at_ (n : String) => at_ / n) p.target.root
 
-/-- The tree's root. -/
-def Tree.place (t : Tree) : Place := ⟨.tree t, []⟩
+/-- `examples/generated` itself. -/
+def generated : Place := ⟨.generated, []⟩
 
-/-- The file `names` names, from the tree's root down. -/
-def Tree.file (t : Tree) (names : List String) : Place := ⟨.tree t, names⟩
+/-- The file `names` names below `examples/generated`. -/
+def generatedFile (names : List String) : Place := ⟨.generated, names⟩
 
-/-- The place `rel` names below the tree's root, its names parted by `/`. -/
-def Tree.at (t : Tree) (rel : String) : Place := t.file (rel.splitOn "/")
+/-- The place `rel` names below `examples/generated`, its names parted by `/`. -/
+def generatedAt (rel : String) : Place := generatedFile (rel.splitOn "/")
 
 /-- A content digest as a file name: 32 hex digits, 128 bits, enough to keep apart every content a cache holds. Its
 fixed length bounds the paths below `build/tazuna`. -/
@@ -127,8 +124,8 @@ def fileName? (n : String) : Bool :=
   !n.isEmpty && n != "." && n != ".." && !n.contains '/' && !n.contains '\\'
 
 #guard (BuildFile.answer (.of "") (.of "")).names.all fileName?
-#guard !((Tree.testInputs "t").at "a/../../x").names.all fileName?
-#guard !((Tree.testInputs "t").at "s//x.jsonl").names.all fileName?
+#guard !(generatedAt "a/../../x").names.all fileName?
+#guard !(generatedAt "s//x.jsonl").names.all fileName?
 
 /-- A path's length as the platform counts it: UTF-16 units on Windows, bytes elsewhere. -/
 def units (s : String) : Nat :=
@@ -222,8 +219,8 @@ def Place.remove (p : Place) : IO Unit := do
   p.guard
   if (← p.path.symlinkMetadata.toBaseIO) matches .ok _ then IO.FS.removeFile p.path
 
-/-- Removes the `.jsonl` entries under `p` and the directories that leaves empty. A symbolic link below it is an entry
-of its own and never followed, as `rm -r` does: one named `.jsonl` is removed, the link and not what it names. -/
+/-- Removes every entry under the directory `p`, keeping `p` itself. A symbolic link below it is an entry of its own
+and never followed, as `rm -r` does: the link is removed, and not what it names. -/
 def Place.clear (p : Place) : IO Unit := do
   p.guard
   let root := p.path
@@ -240,36 +237,9 @@ def Place.clear (p : Place) : IO Unit := do
       for e in ← d.readDir do
         let type := (← e.path.symlinkMetadata).type
         if type == .dir then todo := e.path :: todo
-        else if e.path.extension == some "jsonl" then IO.FS.removeFile e.path
+        else IO.FS.removeFile e.path
   for d in found do
-    if d != root && (← d.readDir).isEmpty then IO.FS.removeDir d
-
-/-- The empty file that marks a directory as a test input directory tazuna made, so a run takes it for its own. -/
-def testInputsMarker : String := ".tazuna"
-
-/-- What explore and search may do with the test input directory they are named: make it (missing or empty), or
-take it as theirs (the marker directly in it). -/
-inductive TestInputs where
-  | fresh
-  | marked
-deriving DecidableEq
-
-/-- Reads the test input directory `root` before anything is written or deleted, and refuses one that holds files
-but no marker: it may hold what the user keeps, such as traces a mistyped argument names. -/
-def Tree.testInputsAt (root : System.FilePath) : IO TestInputs := do
-  (Tree.testInputs root).place.guard
-  unless ← root.pathExists do return .fresh
-  unless ← root.isDir do
-    throw (.userError s!"{root} is no directory, so tazuna writes no test input there")
-  if (← root.readDir).isEmpty then return .fresh
-  if let .ok m ← (root / testInputsMarker).symlinkMetadata.toBaseIO then
-    if m.type == .file then return .marked
-  throw (.userError s!"{root} holds files but no {testInputsMarker}, the file tazuna writes in each test input \
-    directory it makes, so tazuna writes and deletes nothing there: name a new or empty directory, or one tazuna made")
-
-/-- Writes the marker into the test input directory `root`, making the directory where it is missing. -/
-def Tree.markTestInputs (root : System.FilePath) : IO Unit :=
-  ((Tree.testInputs root).file [testInputsMarker]).write ""
+    if d != root then IO.FS.removeDir d
 
 /-- Starts `cmd` with no input, its standard output piped to the engine and its standard error dropped, so the engine
 hands it no file to write. The engine starts only z3, on a script that names no output file. -/

@@ -45,12 +45,12 @@ def Given.set (g : Given) : (flag : Flag) → (value : String) → Option Given
   | .only, p => some { g with opts.only := some p }
   | .jobs, n => n.toNat?.bind fun j => if h : 0 < j then some { g with opts.jobs := ⟨j, h⟩ } else none
 
-/-- A command that runs the stages up to its own: the spec's root module, and for explore and search the directory
-they write their traces in. -/
+/-- A command that runs the stages up to its own, on the spec's root module. explore and search write their traces in
+`examples/generated`, which no argument names. -/
 inductive Staged where
   | prove (root : String)
-  | explore (root dir : String)
-  | search (root dir : String)
+  | explore (root : String)
+  | search (root : String)
 
 -- In the type's own namespace, so the instance it derives is named apart from other modules' tags.
 namespace Staged
@@ -61,7 +61,7 @@ end Staged
 abbrev Route := Staged.Tag
 
 def Staged.root : Staged → String
-  | .prove root | .explore root _ | .search root _ => root
+  | .prove root | .explore root | .search root => root
 
 /-- What a command line asks for. A command that reads a spec takes the spec's root module first; the launcher converts
 that module to the IR before the engine runs the command. -/
@@ -97,8 +97,8 @@ def Command.Tag.words (t : Command.Tag) : List Word :=
   | .verify => [reads ["<root>", "<traces-dir>"] [.model] fun a g => (.verify a[0] a[1] ·) <$> g.model]
   | .staged => Staged.Tag.all.map fun r => match r with
     | .prove => staged r ["<root>"] fun a => .prove a[0]
-    | .explore => staged r ["<root>", "<traces-dir>"] fun a => .explore a[0] a[1]
-    | .search => staged r ["<root>", "<traces-dir>"] fun a => .search a[0] a[1]
+    | .explore => staged r ["<root>"] fun a => .explore a[0]
+    | .search => staged r ["<root>"] fun a => .search a[0]
   | .explain => [⟨t.name, ["[<kind>]"], [], none⟩]
 where
   reads (args : List String) (flags : List Flag) (build : Vector String args.length → Given → Option Command) : Word :=

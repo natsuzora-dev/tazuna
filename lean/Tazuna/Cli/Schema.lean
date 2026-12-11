@@ -311,9 +311,9 @@ def LineField.spec : LineField → FieldSpec
   | .service => ⟨"the service", .str⟩
   | .stage => ⟨"the stage whose question has no answer: prove or search", .enum Cli.Stage.ctorNames⟩
   | .step => ⟨"the prove step whose answer the entry gives: prove asks one question per step, coarser than an input kind and splitting answers finer: a command, an answer to an external's request from one requester with one payload, an event of a source, or a clock line, which may fire a machine's timer", stepShape⟩
-  | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
+  | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under examples/generated", .str⟩
   | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a deadline (within: its time limit in milliseconds), or a behavior target (accepted, rejected, invalidCallers, invalidRules, answered, event, request)", targetShape⟩
-  | .id => ⟨"the target's id, <service>/<target>: the path of its test input file under the test input directory without .jsonl (names escaped, words joined by spaces); --only keeps the lines whose id it starts", .str⟩
+  | .id => ⟨"the target's id, <service>/<target>: the path of its test input file under examples/generated without .jsonl (names escaped, words joined by spaces); --only keeps the lines whose id it starts", .str⟩
   | .tag => ⟨"which arm of its object: it names the object's other fields", .str⟩
   | .rule => ⟨"a rule's name", .str⟩
   | .machine => ⟨"a machine's name", .str⟩

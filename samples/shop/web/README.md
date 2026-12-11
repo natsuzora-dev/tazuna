@@ -34,7 +34,7 @@ For development, run `npm run dev:api` and `npm run dev` side by side. Vite serv
 - `tazuna/recorded-shop.ts` builds the services on in-memory databases with a recorder each.
 - `tazuna/replay.ts` feeds the spec's traces to one service at a time and writes the service's own trace. `e2e/server.ts` gives every Playwright test a shop of its own and records it, one trace per service.
 
-`npm run verify` replays `../spec/inputs` into `traces/` and verifies them.
+`npm run verify` replays `../spec/examples/generated` into `traces/` and verifies them.
 After `npm run e2e`, `npm run verify:e2e` verifies the traces in `e2e-traces/`.
 
 The recorder relies on these facts about the app:

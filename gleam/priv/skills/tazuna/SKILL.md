@@ -18,7 +18,7 @@ What a construct or a line means is in the docs and in `explain`, so read those 
 
 1. The types: the records the service keeps, its events, its callers, and each command's input and rejection.
 2. The commands and queries, each with `accepts`, `decide` and `ensures`, then `apply` and the invariants.
-3. Example traces that show what the service does, one behavior each: the in lines and the out lines the spec must give, written as [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/traces.md) says, in a directory such as `examples/`.
+3. Example traces that show what the service does, one behavior each: the in lines and the out lines the spec must give, written as [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/traces.md) says, in `examples/` beside the `examples/generated/` that tazuna owns.
 4. The machines, reactions and deadlines that the examples need.
 5. The model: a scope per service with its bounds, `explore` with its `values`, and `search`.
 
@@ -39,8 +39,8 @@ Run the next command only when the one before it exits 0 or 2.
 2. `gleam run -m tazuna -- verify <root> examples --model <model>` after an example or the spec changes.
    `Verify.differs` shows the lines the spec gives beside the example's.
 3. `gleam run -m tazuna -- prove <root> --model <model>` once the examples pass.
-4. `gleam run -m tazuna -- explore <root> <traces-dir> --model <model>` when `prove` leaves a target open, and to write test inputs for an implementation.
-5. `gleam run -m tazuna -- search <root> <traces-dir> --model <model>` when `explore` leaves a target open.
+4. `gleam run -m tazuna -- explore <root> --model <model>` when `prove` leaves a target open, and to write test inputs for an implementation into `examples/generated/`.
+5. `gleam run -m tazuna -- search <root> --model <model>` when `explore` leaves a target open.
 6. `gleam run -m tazuna -- verify <root> <traces-dir> --model <model>` once an implementation has replayed the inputs and written its own traces.
 
 `explore` and `search` run the stages before them, so run only the last one you need.

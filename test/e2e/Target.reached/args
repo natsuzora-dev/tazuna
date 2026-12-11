@@ -1,1 +1,1 @@
-explore m written --model model --only counter/schedule
+explore m --model model --only counter/schedule

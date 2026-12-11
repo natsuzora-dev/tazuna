@@ -144,13 +144,13 @@ A `search` entry of a target's `looked` does not rest on how the search picks an
 The search writes a certificate of its cubes, and a small checker in Lean accepts the line only where the cubes cover the length.
 That each cube's unsat answer answers that cube's question rests on the code that hands each answer to its question, which the trusted base lists.
 
-## explore and search own their directory
+## explore and search own examples/generated
 
-A run that reaches a behavior target writes it to `<traces-dir>/<service>/<target>.jsonl`, a run that breaks a property to `<traces-dir>/<service>/properties/<target>.jsonl`, and a run that takes a pair of input kinds to `<traces-dir>/<service>/pairs/<a> then <b>.jsonl`.
+`explore` and `search` write their traces in `examples/generated/` of the Gleam project, which no argument names.
+A run that reaches a behavior target writes it to `examples/generated/<service>/<target>.jsonl`, a run that breaks a property to `examples/generated/<service>/properties/<target>.jsonl`, and a run that takes a pair of input kinds to `examples/generated/<service>/pairs/<a> then <b>.jsonl`.
 Two targets never share a file.
-Before it writes or deletes anything, a run reads the directory: a missing or empty one it makes its own by writing an empty `.tazuna` in it, one that holds `.tazuna` it takes as its own, and any other it refuses with `Usage.system`, writing and deleting nothing, as a mistyped path may name traces you keep.
-A run with no `--only` first removes every `.jsonl` file under the directory, so the directory then holds exactly the runs its lines name.
-Keep the directory for these traces alone.
+tazuna owns the whole directory: a run with no `--only` first removes everything under it, so it then holds exactly the runs its lines name.
+Keep traces you write by hand beside it in `examples/`, never in it.
 With `--only`, a run removes the file of each target it ran and ended without a run, and of each pair it did not reach in a service it explored, and leaves every other file.
 
 ## The assumptions a line prints
@@ -177,11 +177,11 @@ The entries are sorted, so a line depends on no order the run took.
 
 tazuna creates, overwrites and deletes files only under these roots, its write targets:
 
-- The test input directory that you name to `explore` and `search`, if it is new, empty or holds `.tazuna`, where they write traces and, run without `--only`, first delete the `.jsonl` files, and any symbolic link named `.jsonl`, which is removed itself and not followed.
+- `examples/generated/` in the Gleam project, where `explore` and `search` write traces and, run without `--only`, first delete everything, a symbolic link removed itself and not followed.
 - `build/tazuna/` in the Gleam project, where the launcher writes the IR and the engine keeps the answer cache in `prove-cache/` and each script it sends z3 in `scripts/`, deleted once z3 answers.
 - `tazuna/` in the user cache directory, which is `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows, and elsewhere `$XDG_CACHE_HOME`, or `~/.cache` where that is unset. The launcher keeps the engine and z3 it fetched in `<version>/<platform>/` there.
 
-tazuna follows a root that is a symbolic link, as `gleam build` follows a linked `build/` and cargo a linked `target/`: you named the root, or made the link, so its writes go where you chose.
+tazuna follows a root that is a symbolic link, as `gleam build` follows a linked `build/` and cargo a linked `target/`: you made the link, so its writes go where you chose.
 Below a root, tazuna follows no symbolic link: a run that would create, overwrite or delete a file through one stops with a `Usage.system` line.
 
 Two programs that tazuna starts write files of their own.

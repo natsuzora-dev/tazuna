@@ -7,4 +7,4 @@ set -eu
 for f in exit search.jsonl; do
   cmp "$1/$f" "$2/$f" || { echo "same-answers: $f differs between $1 and $2"; exit 1; }
 done
-diff -r "$1/traces" "$2/traces" || { echo "same-answers: the traces differ between $1 and $2"; exit 1; }
+diff -r "$1/generated" "$2/generated" || { echo "same-answers: the traces differ between $1 and $2"; exit 1; }

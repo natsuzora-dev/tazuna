@@ -4,8 +4,8 @@
 # the arguments in its args file, must print the case's stdout and exit with the code in its exit file. An argument
 # that holds a space, as an --only key does, is quoted with ". Each line of args is one run in that copy, as a
 # behaviour one root module cannot show alone needs: stdout holds the runs' lines in order, and exit is the last run's
-# code. A case with written/ must leave a directory written/ equal to it, as explore and search write their traces
-# there; a case with old/ starts with it as written/, the traces an earlier run left. A case with outside/ gets it in
+# code. A case with written/ must leave examples/generated/ equal to it, where explore and search write their traces;
+# a case with old/ starts with it as examples/generated/, the traces an earlier run left. A case with outside/ gets it in
 # the package and a symlink to it at the path its link file names, below a write target's root, and the run must leave
 # outside/ as it was: tazuna never follows a link below a root. Not on Windows, where ln -s copies the directory
 # instead of linking it, so there is no link to refuse. A behaviour no spec can reach (a converter or launcher bug, or the version line
@@ -80,7 +80,7 @@ for dir in */ ../trace-format/*/; do
   for part in src traces; do
     if [ -d "$case/$part" ]; then cp -R "$case/$part" "$work/$name/"; fi
   done
-  if [ -d "$case/old" ]; then cp -R "$case/old" "$work/$name/written"; fi
+  if [ -d "$case/old" ]; then mkdir -p "$work/$name/examples" && cp -R "$case/old" "$work/$name/examples/generated"; fi
   if [ -d "$case/outside" ]; then
     cp -R "$case/outside" "$work/$name/"
     link=$work/$name/$(cat "$case/link")
@@ -94,7 +94,7 @@ for dir in */ ../trace-format/*/; do
     rm -f "$link"
   fi
   if [ -d "$case/written" ]; then
-    diff -r "$case/written" "$work/$name/written" >/dev/null ||
+    diff -r "$case/written" "$work/$name/examples/generated" >/dev/null ||
       { echo "e2e: $case wrote other files than $case/written"; status=1; }
   fi
 done

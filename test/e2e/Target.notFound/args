@@ -1,1 +1,1 @@
-explore explore_bound written --model model --only tags/event
+explore explore_bound --model model --only tags/event
