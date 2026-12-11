@@ -67,6 +67,8 @@ def testScenario (c : CheckedRoot) (v : ServiceV) [Runnable v] (hv : v ∈ c.che
   match scenarioTrace (c.checked.checked v hv) sc.steps with
   | .error (.fault k f) => emit (LineOf.testFault v.name sc.name k f)
   | .error (.badStep k w) => emit (LineOf.badStep v.name sc.name k w)
+  | .error (.unmatched k) => internal s!"step {k} of scenario {sc.name} of {v.name}: the semantics found no pending \
+      request for an answer the step matched to exactly one"
   | .ok tr =>
     let lines := tr.wires.map Wire.print
     let snapshot := Dir.Tree.snapshots.file [v.name, sc.name ++ ".jsonl"]

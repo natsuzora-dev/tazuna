@@ -107,11 +107,27 @@ inductive LinePart where
 
 ctor_names LinePart
 
+/-- Why a step a scenario names is not enabled: the semantics' reasons but `unmatched`, since a scenario names the
+request each answer answers, so an answer no pending request matches is `pendingMatches`. -/
+inductive Refusal where
+  | answerBreaks
+  | clockBackwards
+  | timerNotDue
+  | timerLate
+
+/-- The scenario's reason for the semantics' one; none for `unmatched`. -/
+def _root_.Tazuna.Ir.NotEnabled.refusal : NotEnabled → Option Refusal
+  | .unmatched => none
+  | .answerBreaks => some .answerBreaks
+  | .clockBackwards => some .clockBackwards
+  | .timerNotDue => some .timerNotDue
+  | .timerLate => some .timerLate
+
 inductive BadStep where
   | unlisted (what : StepHandle) (name : String)
   | otherType (what : StepHandle) (name : String)
   | pendingMatches (name : String) (count : Nat)
-  | notEnabled (why : NotEnabled)
+  | notEnabled (why : Refusal)
   | unshownId
 
 def _root_.Tazuna.Ir.Requester.matches : Requester → Requester → Bool
@@ -266,6 +282,8 @@ def stepInput (s : State v) (st : StepV v.records v.event v.caller) : Except Bad
 inductive ScenarioStop where
   | fault (step : Nat) (f : Fault)
   | badStep (step : Nat) (why : BadStep)
+  /-- The semantics found no pending request for an answer the step matched to exactly one: a bug in tazuna. -/
+  | unmatched (step : Nat)
 
 /-- Where a scenario stopped, with the inputs of the steps before it and of the stopping step itself where it has one,
 so an unshown id among them, which no step can process, is reported first. -/
@@ -289,7 +307,9 @@ def scenarioFrom [Runnable v] (s : State v) (k : Nat) :
     let r := step v s x
     match hr : r.outcome with
     | .halted (.fault f) => throw ⟨.fault (k + 1) f, [x]⟩
-    | .halted (.notEnabled w) => throw ⟨.badStep (k + 1) (.notEnabled w), [x]⟩
+    | .halted (.notEnabled w) => throw ⟨match w.refusal with
+      | some r => .badStep (k + 1) (.notEnabled r)
+      | none => .unmatched (k + 1), [x]⟩
     | .accepted | .halted (.answered _) | .halted (.rejected _) | .halted (.invalid _) =>
       have hx : r.outcome.taken = true := by rw [hr]; rfl
       let ⟨(ys, k1), hys⟩ ← (scenarioNext r.state (k + 1) s.fresh st).mapError (Stopped.after v [x])

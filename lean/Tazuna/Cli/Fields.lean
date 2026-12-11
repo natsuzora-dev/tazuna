@@ -109,16 +109,14 @@ def badStep (service scenario : String) (step : Int) : Trace.BadStep → LineOf 
       scenarioStep := step, cause := ⟨Trace.BadStep.Tag.pendingMatches.name, by decide⟩, handle := name,
       count := (count : Int) }
   | .notEnabled w => match w with
-    | .unmatched => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-        cause := ⟨Ir.NotEnabled.Tag.unmatched.name, by decide⟩ }
     | .answerBreaks => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-        cause := ⟨Ir.NotEnabled.Tag.answerBreaks.name, by decide⟩ }
+        cause := ⟨Trace.Refusal.Tag.answerBreaks.name, by decide⟩ }
     | .clockBackwards => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-        cause := ⟨Ir.NotEnabled.Tag.clockBackwards.name, by decide⟩ }
+        cause := ⟨Trace.Refusal.Tag.clockBackwards.name, by decide⟩ }
     | .timerNotDue => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-        cause := ⟨Ir.NotEnabled.Tag.timerNotDue.name, by decide⟩ }
+        cause := ⟨Trace.Refusal.Tag.timerNotDue.name, by decide⟩ }
     | .timerLate => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
-        cause := ⟨Ir.NotEnabled.Tag.timerLate.name, by decide⟩ }
+        cause := ⟨Trace.Refusal.Tag.timerLate.name, by decide⟩ }
   | .unshownId => line% (.test .badStep) { service := service, scenario := scenario, scenarioStep := step,
       cause := ⟨Trace.BadStep.Tag.unshownId.name, by decide⟩ }
 

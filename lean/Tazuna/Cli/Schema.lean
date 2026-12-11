@@ -96,6 +96,8 @@ def LineUnit.keys : LineUnit → List LineField
 ctor_tags Trace.LineError
 ctor_tags Trace.Unread
 ctor_tags Trace.BadStep
+
+ctor_tags Trace.Refusal
 ctor_tags Smt.Unknown
 ctor_tags Explore.Stopped
 ctor_tags Ir.TimeUse
@@ -160,7 +162,7 @@ def notEnabledTags : List String := NotEnabled.Tag.all.map (·.name)
 
 def badStepTags : List String :=
   BadStep.Tag.all.flatMap fun
-    | .notEnabled => notEnabledTags
+    | .notEnabled => Refusal.Tag.all.map (·.name)
     | t => [t.name]
 
 def windowTag : String := "window"
