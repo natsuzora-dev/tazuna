@@ -17,7 +17,7 @@ structure SiteName where
   ordinal : Nat
 deriving DecidableEq, Repr
 
-/-- `label` shows the literals of a send's payload on the site that handles its answer, and is empty on other sites. -/
+/-- `label` shows the literals of a send's payload on the site that handles its response, and is empty on other sites. -/
 structure SiteId extends SiteName where
   digest : String
   label : String

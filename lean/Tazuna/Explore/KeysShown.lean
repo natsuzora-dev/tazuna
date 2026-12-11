@@ -488,7 +488,7 @@ theorem AccIds.execCommand [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named 
 theorem AccIds.runOwn [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {e0 : List v.event.den0}
     {a b : Acc v} (ha : AccIds I e0 a) {eff : OwnSend v} (h : runOwn a eff = .ok b) : AccIds I e0 b := by
   obtain ⟨eff, ho⟩ := eff
-  rcases runOwn_cases h with ⟨x, -, -, name, value, onAnswer, -, hr⟩ | ⟨x, -, name, value, onAnswer, -, hr⟩
+  rcases runOwn_cases h with ⟨x, -, -, name, value, onResponse, -, hr⟩ | ⟨x, -, name, value, onResponse, -, hr⟩
   · unfold Step.runCommand at hr
     split at hr
     · cases hr
@@ -550,7 +550,7 @@ theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : S
     have ha := (AccIds.init s hs).execCommand hf hI hst.2
     exact hfin [] a ha rfl (fun _ => rfl) _ hhalt
   | query => exact hst.elim
-  | answer to w =>
+  | response to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨p, e, -, -, rfl⟩ := hst
     have h0 : StateIds I (s.filterPending (·.id != to)) := hs.congr rfl rfl

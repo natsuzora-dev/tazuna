@@ -69,20 +69,20 @@ def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
 
 def EffectKey.Holds {e : Ty} (key : EffectKey) (r : RequestV e) (vals : List Val) : Prop :=
   r.handle = key.name ∧ r.input = key.input ∧ r.output = key.output ∧
-    r.rejection = key.rejection ∧ r.onAnswer.source.site = key.answer.site ∧ r.onAnswer.Γ = key.answer.Γ ∧
-    ∃ vi ve va, vals = [vi, ve, va] ∧ RelData L r.input r.value vi ∧ CapRel L r.onAnswer va ∧
+    r.rejection = key.rejection ∧ r.onResponse.source.site = key.response.site ∧ r.onResponse.Γ = key.response.Γ ∧
+    ∃ vi ve va, vals = [vi, ve, va] ∧ RelData L r.input r.value vi ∧ CapRel L r.onResponse va ∧
     match r.ensures.get?, key.ensures.get? with
     | none, none => ∃ d n, L.find? (.tuple []) = some (d, n) ∧ ve = .ctor d 0 []
     | some f, some sk => f.source.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
     | _, _ => False
 
 def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnEffectV e → List Val → Prop
-  | .command _ name c i j a, .command name' c' i' j' value onAnswer, vals =>
-      name' = name ∧ c' = c ∧ i' = i ∧ j' = j ∧ onAnswer.source.site = a.site ∧ onAnswer.Γ = a.Γ ∧
-      ∃ vi va, vals = [vi, va] ∧ RelData L i' value vi ∧ CapRel L onAnswer va
-  | .query _ name c i o a, .query name' c' i' o' value onAnswer, vals =>
-      name' = name ∧ c' = c ∧ i' = i ∧ o' = o ∧ onAnswer.source.site = a.site ∧ onAnswer.Γ = a.Γ ∧
-      ∃ vi va, vals = [vi, va] ∧ RelData L i' value vi ∧ CapRel L onAnswer va
+  | .command _ name c i j a, .command name' c' i' j' value onResponse, vals =>
+      name' = name ∧ c' = c ∧ i' = i ∧ j' = j ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
+      ∃ vi va, vals = [vi, va] ∧ RelData L i' value vi ∧ CapRel L onResponse va
+  | .query _ name c i o a, .query name' c' i' o' value onResponse, vals =>
+      name' = name ∧ c' = c ∧ i' = i ∧ o' = o ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
+      ∃ vi va, vals = [vi, va] ∧ RelData L i' value vi ∧ CapRel L onResponse va
   | _, _, _ => False
 
 def EffectRel {e : Ty} (eff : EffectV e) (v : Val) : Prop :=

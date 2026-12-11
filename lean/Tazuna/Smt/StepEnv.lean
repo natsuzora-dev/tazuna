@@ -92,7 +92,7 @@ structure ServiceEnv (L : Layout) (P : List AnySite) (v : ServiceV) (shs : List 
   commandResults : ∀ x ∈ v.commands, Found L (Ty.result (.list v.event) x.rejection)
   queryContexts : ∀ q ∈ v.queries, Found L (Ty.queryContext v.records v.caller q.input)
   ownTys : ∀ t ∈ (L.ownsOf v.event).flatMap OwnKey.stepTys, Found L t
-  answerΓs : ∀ sh ∈ shs, Found L (.tuple sh.answerΓ)
+  responseΓs : ∀ sh ∈ shs, Found L (.tuple sh.responseΓ)
   ensuresΓs : ∀ sh ∈ shs, Found L (.tuple sh.ensuresΓ)
   datatypes : List Datatype
   hdatatypes : L.datatypes? = some datatypes
@@ -110,7 +110,7 @@ def ServiceEnv.of (L : Layout) (P : List AnySite) (v : ServiceV) (tys : TermTys 
   let rs ← Found.all L (fun x => Ty.result (.list v.event) x.rejection) v.commands
   let qs ← Found.all L (fun q => Ty.queryContext v.records v.caller q.input) v.queries
   let os ← Found.all L id ((L.ownsOf v.event).flatMap OwnKey.stepTys)
-  let as ← Found.all L (fun sh => .tuple sh.answerΓ) shs
+  let as ← Found.all L (fun sh => .tuple sh.responseΓ) shs
   let ns ← Found.all L (fun sh => .tuple sh.ensuresΓ) shs
   match hd : L.datatypes? with
   | some dts => pure ⟨s, tys, ms, o, es, cs, afs, rs, qs, os, as, ns, dts, hd, ← Owners.of L v.event v.declared,

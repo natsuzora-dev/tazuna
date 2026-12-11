@@ -62,10 +62,10 @@ def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List (Te
   let some dts := L.datatypes? | throw "no datatypes"
   pure { datatypes := dts, vars, asserts := wf :: below :: asserts }
 
-def answerAt {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to : Term .int) (valueVar : Nat) (slots : Nat) :
+def responseAt {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to : Term .int) (valueVar : Nat) (slots : Nat) :
     Except String (SymInput L v shs slots) :=
   if hk : k < shs.length then
-    if hj : j < slots then pure (.answer ⟨k, hk⟩ ⟨j, hj⟩ to (.var valueVar)) else throw s!"no pending slot {j}"
+    if hj : j < slots then pure (.response ⟨k, hk⟩ ⟨j, hj⟩ to (.var valueVar)) else throw s!"no pending slot {j}"
   else throw s!"no pending shape {k}"
 
 def acceptsE : E (.fn [.int] .bool) := .lam (.bin .gt (.var .here) (.int 0) default)
@@ -157,7 +157,7 @@ def doorM : MachineV recordsT .int :=
     invariants := [], place := default }
 
 def effArgs : List Ty := [.int, .int, Ty.nil, Ty.nil]
-def answerTyE : Ty := .fn [Ty.result Ty.nil Ty.nil] (.list .int)
+def responseTyE : Ty := .fn [Ty.result Ty.nil Ty.nil] (.list .int)
 
 abbrev instT : Ty := .point .ms
 
@@ -188,8 +188,8 @@ def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineContext recordsT .int s
   let key : Expr [] [Ty.machineContext recordsT .int st] .int := .field (ft := .int) "key" 1 (by simp) ctx default
   let handle : Expr [] [Ty.machineContext recordsT .int st] (.dsl .externalCommand [.int, Ty.nil, Ty.nil]) :=
     .call (.prim .externalCommand [.int, Ty.nil, Ty.nil] rfl ⟨default, ⟨"m", "send"⟩⟩) .nil
-  let body : Expr [] [.int] answerTyE := .lam (.list (.cons (.var (.there .here)) .nil) default)
-  let clo : Expr [] [Ty.machineContext recordsT .int st] (.dsl .closure [answerTyE]) :=
+  let body : Expr [] [.int] responseTyE := .lam (.list (.cons (.var (.there .here)) .nil) default)
+  let clo : Expr [] [Ty.machineContext recordsT .int st] (.dsl .closure [responseTyE]) :=
     .close ⟨⟨"m.f3", 7⟩, "", "", default⟩ (.cons key .nil) rfl rfl rfl body
   let req : Expr [] [Ty.machineContext recordsT .int st] (.dsl .effect [.int]) :=
     .call (.prim .requestExternalCommand effArgs rfl default) (.cons handle (.cons (.bin .add key (.int 1) default) (.cons clo .nil)))
@@ -272,8 +272,8 @@ def twiceScriptOf (slots : Nat) : Except String Script :=
   let w := stateWidth twiceSvc
   boundScript (svcLayout twiceSvc slots) writeSites twiceSvc fun _ => pure (.command ⟨0, by decide⟩ (.var w) (.var (w + 1)))
 
-def answerMScriptOf (slots : Nat) : Except String Script :=
-  boundScript (svcLayout writeSvc slots) writeSites writeSvc (answerAt 0 0 (.int 2) (stateWidth writeSvc))
+def responseMScriptOf (slots : Nat) : Except String Script :=
+  boundScript (svcLayout writeSvc slots) writeSites writeSvc (responseAt 0 0 (.int 2) (stateWidth writeSvc))
 
 def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str, .int, .str, Ty.ownAllowed]) :=
   .call (.prim .command [recordsT, .int, .str, .int, .str, Ty.ownAllowed] rfl ⟨default, ⟨"m", "put"⟩⟩)
@@ -283,22 +283,22 @@ def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str,
         (.cons (.close ⟨⟨"m.f20", 2⟩, "", "", default⟩ .nil rfl rfl rfl twiceDecideE)
           (.cons (.list .nil default) .nil))))
 
-def answerFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil) default)
+def responseFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil) default)
 
-def answerFive : DataSite [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f22", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, answerFiveE⟩, rfl⟩
+def responseFive : DataSite [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f22", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, responseFiveE⟩, rfl⟩
 
 def internalScriptOf (slots : Nat) : Except String Script := do
-  let L := svcLayout twiceSvc slots (siteTys answerFive)
+  let L := svcLayout twiceSvc slots (siteTys responseFive)
   let S := SymState.vars (L := L) (shs := twiceShapes) 0
   let (cc, cx) ← enc (CommandCode.of L twiceC)
   let (apply, ca) ← enc (twiceSvc.apply.code L)
   let some ks := callerTerms L rfl twiceC.callers | throw "no caller terms"
-  let senv ← enc (ServiceEnv.of L [answerFive.any] twiceSvc (← termTysOf twiceSvc).down twiceShapes)
+  let senv ← enc (ServiceEnv.of L [responseFive.any] twiceSvc (← termTysOf twiceSvc).down twiceShapes)
   let five := Code.ofSorted (L := L) .int (.int 5)
   let N ← enc (Found.of L Ty.nil)
   let R ← enc (Found.of L (Ty.result Ty.nil twiceC.rejection))
   let (_, cond) ← enc (encodeOwnCommand L twiceSvc twiceShapes senv twiceC
-    (List.mem_filterMap.2 ⟨.command twiceC, List.mem_singleton_self _, rfl⟩) cc N R answerFive (five, ()) apply
+    (List.mem_filterMap.2 ⟨.command twiceC, List.mem_singleton_self _, rfl⟩) cc N R responseFive (five, ()) apply
     ks S.records S.now S.fresh S.nextId (.int 0) (ownOriginT L senv.origin) (.var (stateWidth twiceSvc)) S.machines)
   overState L twiceSvc [.int] [cx, ca, cond]
 
@@ -310,20 +310,20 @@ def nextQ : QueryV recordsT .str :=
     callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, accepts := acceptsR,
     resolve := .closed nextResolveE, place := default }
 
-def answerIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil) default)
+def responseIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil) default)
 
-def answerIsEvent : DataSite [] (.fn [.int] (.list .int)) := ⟨⟨⟨⟨"m.f23", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, answerIsEventE⟩, rfl⟩
+def responseIsEvent : DataSite [] (.fn [.int] (.list .int)) := ⟨⟨⟨⟨"m.f23", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, responseIsEventE⟩, rfl⟩
 
 def dispSvc : ServiceV := { twiceSvc with name := "o", declarations := [.command twiceC, .query nextQ] }
 
 def dispShapes : List (PendingShape dispSvc.event) := shapes dispSvc
 
-def dispSites : List AnySite := writeSites ++ [answerFive.any, answerIsEvent.any]
+def dispSites : List AnySite := writeSites ++ [responseFive.any, responseIsEvent.any]
 
-def twiceKey : OwnKey := .command .int "twice" .str .int .str ⟨answerFive.site, [.int]⟩
-def nextKey : OwnKey := .query .int "next" .str .int .int ⟨answerIsEvent.site, []⟩
+def twiceKey : OwnKey := .command .int "twice" .str .int .str ⟨responseFive.site, [.int]⟩
+def nextKey : OwnKey := .query .int "next" .str .int .int ⟨responseIsEvent.site, []⟩
 def dispLayoutOf (slots : Nat) : Layout :=
-  let L := svcLayout dispSvc slots (siteTys answerFive ++ siteTys answerIsEvent ++
+  let L := svcLayout dispSvc slots (siteTys responseFive ++ siteTys responseIsEvent ++
     [Ty.nil, Ty.result Ty.nil .str, .tuple [.int], .tuple []])
   Layout.addTys (fun _ => slots) { L with owns := L.owns ++ [twiceKey, nextKey] } []
 

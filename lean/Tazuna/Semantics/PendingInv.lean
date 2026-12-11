@@ -254,8 +254,8 @@ theorem execCommand_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : 
 
 theorem runCommand_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
     (x : CommandV v.records v.event v.caller) (input : x.input.den0)
-    (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) {a' : Acc v}
-    (h : runCommand a x input onAnswer = .ok a') : PendingInv P a'.state := by
+    (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) {a' : Acc v}
+    (h : runCommand a x input onResponse = .ok a') : PendingInv P a'.state := by
   simp only [runCommand, bind, Except.bind] at h
   split at h
   · cases h
@@ -269,8 +269,8 @@ theorem runCommand_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : A
 
 theorem runQuery_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
     (x : QueryV v.records v.caller) (input : x.input.den0)
-    (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) {a' : Acc v}
-    (h : runQuery a x input onAnswer = .ok a') : PendingInv P a'.state := by
+    (onResponse : Fun (Ty.fn [x.output] (.list v.event))) {a' : Acc v}
+    (h : runQuery a x input onResponse = .ok a') : PendingInv P a'.state := by
   simp only [runQuery] at h
   split at h
   · cases h
@@ -324,9 +324,9 @@ theorem applyEvents_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (ev
 
 theorem runOwn_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
     (hq : QueueOk P a) (eff : OwnSend v) {a' : Acc v} (h : runOwn a eff = .ok a') : QueueOk P a' := by
-  have hcmd : ∀ (x : CommandV v.records v.event v.caller) input onAnswer,
-      runCommand a x input onAnswer = .ok a' → QueueOk P a' := by
-    intro x input onAnswer h
+  have hcmd : ∀ (x : CommandV v.records v.event v.caller) input onResponse,
+      runCommand a x input onResponse = .ok a' → QueueOk P a' := by
+    intro x input onResponse h
     simp only [runCommand, bind, Except.bind] at h
     split at h
     · cases h
@@ -343,9 +343,9 @@ theorem runOwn_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc
       split at h
       · cases h; obtain ⟨h1, h2⟩ := hq1 _ (.inl rfl); exact applyEvents_queue hP hv _ _ h1 h2
       · cases h; obtain ⟨h1, h2⟩ := hq1 _ (.inr ⟨_, rfl⟩); exact applyEvents_queue hP hv _ _ h1 h2
-  have hqry : ∀ (x : QueryV v.records v.caller) input onAnswer,
-      runQuery a x input onAnswer = .ok a' → QueueOk P a' := by
-    intro x input onAnswer h
+  have hqry : ∀ (x : QueryV v.records v.caller) input onResponse,
+      runQuery a x input onResponse = .ok a' → QueueOk P a' := by
+    intro x input onResponse h
     simp only [runQuery] at h
     split at h
     · cases h
@@ -384,7 +384,7 @@ theorem Step.begins_stepInv {P : List AnySite} {v : ServiceV} [Runnable v]
   cases x with
   | query => exact hi.elim
   | command i caller input => exact execCommand_inv hP hv _ hs _ _ _ hi.2 a (.inl rfl)
-  | answer to w =>
+  | response to w =>
     obtain ⟨_, value⟩ := w
     obtain ⟨p, _, -, -, happ⟩ := hi
     rw [← happ]

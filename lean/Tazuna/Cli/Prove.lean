@@ -72,7 +72,7 @@ def inputWire {v : ServiceV} : Input v → Show CanonicalWire
     let q := v.queries.get i
     pure (CanonicalWire.obj [("query", .str q.name), ("caller", ← wireOf v.caller caller),
       ("payload", ← wireOf q.input input)] (by simp))
-  | .answer to ⟨t, value⟩ => do pure (CanonicalWire.obj [("response", .num to), ("value", ← wireOf t value)] (by simp))
+  | .response to ⟨t, value⟩ => do pure (CanonicalWire.obj [("response", .num to), ("value", ← wireOf t value)] (by simp))
   | .event i value => do
     let x := v.subscriptions.get i
     pure (CanonicalWire.obj [("event", .str x.name), ("value", ← wireOf x.event value)] (by simp))
@@ -246,8 +246,8 @@ theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ 
 /-- Each prove step and its fault questions, in the steps' order. -/
 def kindsOf (sv : CheckedService c) : List (KindAsked sv) :=
   (proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)).attach.mapIdx fun k ⟨inp, hinp⟩ =>
-    let step := (inp.step? (answerStep (shapes sv.v)) sv.source).get (step?_of_proveInputs hinp)
-    { inp, mem := hinp, index := k, step, place := inp.place (answerStep (shapes sv.v)) sv.source,
+    let step := (inp.step? (responseStep (shapes sv.v)) sv.source).get (step?_of_proveInputs hinp)
+    { inp, mem := hinp, index := k, step, place := inp.place (responseStep (shapes sv.v)) sv.source,
       ask := okOf _ (sv.encodes.asks inp (proveInputs_sub hinp)),
       qs := okOf _ (let ⟨_, ha⟩ := sv.encodes.asks inp (proveInputs_sub hinp); ⟨_, by unfold questions; rw [ha]; rfl⟩) }
 
@@ -282,7 +282,7 @@ def asksAll {sv : CheckedService c} (kas : List (KindAsked sv)) :
     {xs : List (StepAsked c sv) // xs.map (·.1) = kas.map (·.inp)} :=
   ⟨kas.map fun ka => ⟨ka.inp, ka.place, ka.ask⟩, by simp⟩
 
-/-- Each behavior target with its dead questions, but a query's target's, which only a query's answer shows. No target is an own-only command's caller refusal (`byOwn_of_targets`). -/
+/-- Each behavior target with its dead questions, but a query's target's, which only a query's response shows. No target is an own-only command's caller refusal (`byOwn_of_targets`). -/
 def showsOf (sv : CheckedService c) (o : Only) (behaviors : List BehaviorTarget)
     (hown : ∀ g ∈ behaviors, g.byOwn sv.v = false) (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) :
@@ -315,7 +315,7 @@ def serviceItems (sv : CheckedService c) (o : Only) : ServiceItems c sv :=
 end
 
 /-- The prove steps that take inputs of the kind `K`: those whose `unsplitKind` is `K`'s, so each variant's line rests
-on every step of the command, query, answer or event. -/
+on every step of the command, query, response or event. -/
 abbrev Answered.Takes (r : Answered) (K : InputKind) (inp : SymInput r.sv.L r.sv.v (shapes r.sv.v) r.sv.senv.nT) :
     Prop :=
   inp ∈ r.Kinds ∧ inp.unsplitKind = some K.unsplit

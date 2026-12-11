@@ -84,7 +84,7 @@ def unreadable (b : Bind) (t : Ty) (w : Wire) (part : LinePart) (name : String) 
     | true, some s => .unread (.unshownId s)
     | _, _ => .unread (.notType part name)
 
-def decResponse (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (answerTy o rj).den0
+def decResponse (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (responseTy o rj).den0
   | some _, .ok w => (dec b.ids.keyOf o w).map fun x => .inl (x, ())
   | some j, .error w => (dec b.ids.keyOf j w).map fun x => .inr (.inl (x, ()))
   | none, .ok w => dec b.ids.keyOf o w
@@ -113,7 +113,7 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
     | none => .error (.notEnabled .unmatched)
     | some p =>
       match decResponse b p.request.output p.request.rejection res with
-      | some x => .ok (.answer id ⟨_, x⟩, none)
+      | some x => .ok (.response id ⟨_, x⟩, none)
       | none =>
         let t := match p.request.rejection, res with
           | some j, .error _ => j
@@ -266,8 +266,8 @@ decreasing_by
   · exact Prod.Lex.right _ (Prod.Lex.right _ (Candidates.narrow_lt (Candidates.window_decide _h nm nm.2)))
 end
 
-/-- The number of the trace's last line when it is a request: a step that takes place answers it, and no line after
-shows the answer, so no binding reads the trace. -/
+/-- The number of the trace's last line when it is a request: a step that takes place responds to it, and no line after
+shows the response, so no binding reads the trace. -/
 def unresponded (lines : List (Nat × Line)) : Option Nat :=
   match lines.getLast? with
   | some (n, .request ..) => some n

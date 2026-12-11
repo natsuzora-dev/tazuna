@@ -93,15 +93,15 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     (hc : v.caller.isData = true) {inp : SymInput L v shs n} (hin : ∀ t ∈ inp.tys, t.isData = true) {c : Term .bool}
     (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (x.2.denote M)) inp.tys inp.terms) :
     ∃ x, inp.decode M L hc = some x := by
-  have answer : ∀ {t : Ty} {to : Term .int} {value : Term (L.sort t)}, t.isData = true → (atomsT L .wf t value).map (andT (.le (.int 0) to)) = some c →
-      Sorted L .int (to.denote M) → Sorted L t (value.denote M) → ∃ x : Input v, decodeAnswer M L t to value = some x := by
+  have response : ∀ {t : Ty} {to : Term .int} {value : Term (L.sort t)}, t.isData = true → (atomsT L .wf t value).map (andT (.le (.int 0) to)) = some c →
+      Sorted L .int (to.denote M) → Sorted L t (value.denote M) → ∃ x : Input v, decodeResponse M L t to value = some x := by
     intro t to value ht hw hto hv
     obtain ⟨cv, hcv, rfl⟩ := map_some.1 hw
     rw [holds_andT] at hH
     obtain ⟨y, hy⟩ := decode_of_wf hcv hv hH.2
     obtain ⟨k, hk⟩ := hto
     have h0 : 0 ≤ k := by simpa [Holds, Term.denote, hk, Val.toBool, Val.toInt] using hH.1
-    exact Option.isSome_iff_exists.1 (by simp [decodeAnswer, ht, natOf, hk, h0, hy])
+    exact Option.isSome_iff_exists.1 (by simp [decodeResponse, ht, natOf, hk, h0, hy])
   cases inp with
   | command i caller input | query i caller input =>
     obtain ⟨c1, hc1, hw⟩ := bind_some.1 hw
@@ -111,8 +111,8 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     obtain ⟨y2, h2⟩ := decode_of_wf hc2 hs.2.1 hH.2
     simp only [List.get_eq_getElem] at h2
     exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h1, h2])
-  | answer k j to value => exact answer (hin _ (by simp [SymInput.tys, SymInput.slots])) hw hs.1 hs.2.1
-  | unmatched t to value => exact answer (hin _ (by simp [SymInput.tys, SymInput.slots])) hw hs.1 hs.2.1
+  | response k j to value => exact response (hin _ (by simp [SymInput.tys, SymInput.slots])) hw hs.1 hs.2.1
+  | unmatched t to value => exact response (hin _ (by simp [SymInput.tys, SymInput.slots])) hw hs.1 hs.2.1
   | event i value =>
     obtain ⟨y, h⟩ := decode_of_wf hw hs.1 hH
     simp only [List.get_eq_getElem] at h

@@ -26,7 +26,7 @@ def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput L v (shapes v) n) 
       guardIds (andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))) (o.finish.shownT L (shapes v))
   | .query i _ _, .query o =>
     guardIds (o.admitted) (idsT L (v.queries.get i).output o.output)
-  | .answer .., .answer o => guardIds o.holds (o.finish.shownT L (shapes v))
+  | .response .., .response o => guardIds o.holds (o.finish.shownT L (shapes v))
   | .unmatched .., .unmatched _ => []
   | .event .., .event o => o.shownT L (shapes v)
   | .clock .., .clock o | .timer .., .clock o => guardIds o.taken (o.finish.shownT L (shapes v))
@@ -81,7 +81,7 @@ theorem pending_ids {sh : PendingShape e} (id : Nat) (fx : Ty.dens sh.fields) (i
   have hin : sh.input.isData = true := by
     simp only [RequestShape.fields, Ty.isData, Ty.isDatas, Bool.and_eq_true] at hr; exact hr.1
   show i ∈ Ir.idsOf sh.input (Ty.down (.tuple (.tuple sh.ks :: sh.input :: [.tuple sh.ensuresΓ,
-    .tuple sh.answerΓ])) sh.hdata fx).2.1 ↔ _
+    .tuple sh.responseΓ])) sh.hdata fx).2.1 ↔ _
   rw [down_snd_fst sh.hdata hin fx]
   exact idsOf_down hin _ i
 
@@ -285,13 +285,13 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isData 
         simp only [List.flatMap_nil, List.append_nil]
         exact (idsOf_up _ _ y i).symm
       | _ => simp [QueryOut.Rel] at hrel
-  | answer k j to value =>
-    simp only [SymInput.decode, decodeAnswer] at hdec
+  | response k j to value =>
+    simp only [SymInput.decode, decodeResponse] at hdec
     split at hdec
     · obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
       obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-      cases o with | answer ao => ?_
-      simp only [StepOut.Rel, AnswerOut.Rel] at hrel
+      cases o with | response ao => ?_
+      simp only [StepOut.Rel, ResponseOut.Rel] at hrel
       simp only [StepOut.shownT]
       split at hrel
       · rename_i hb
@@ -301,7 +301,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isData 
         exact (neg _ hb _).congr (by simp [Result.shownIds])
     · cases hdec
   | unmatched t to value =>
-    simp only [SymInput.decode, decodeAnswer] at hdec
+    simp only [SymInput.decode, decodeResponse] at hdec
     split at hdec
     · obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
       obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec

@@ -69,8 +69,8 @@ theorem execCommand_from [Runnable v] (a : Step.Acc v) (x : CommandV v.records v
   · exact errFrom_ok _
 
 theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : QueryV v.records v.caller)
-    (input : x.input.den0) (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) :
-    ErrFrom v (Step.runQuery a x input onAnswer) := by
+    (input : x.input.den0) (onResponse : Fun (Ty.fn [x.output] (.list v.event))) :
+    ErrFrom v (Step.runQuery a x input onResponse) := by
   unfold Step.runQuery
   split
   · intro f hf; cases hf; exact effect_from _ _
@@ -79,7 +79,7 @@ theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : QueryV v.records v.call
 theorem runOwn_from [Runnable v] (a : Step.Acc v) (eff : OwnSend v) : ErrFrom v (Step.runOwn a eff) := by
   obtain ⟨eff, he⟩ := eff
   cases eff with
-  | command name c i j value onAnswer =>
+  | command name c i j value onResponse =>
     dsimp only [Step.runOwn]
     generalize (Step.ownCommand (v := v) name i j).get he.2.1 = y
     obtain ⟨x, hmem, hi, hj⟩ := y
@@ -91,7 +91,7 @@ theorem runOwn_from [Runnable v] (a : Step.Acc v) (eff : OwnSend v) : ErrFrom v 
     cases r with
     | accepted a' => exact errFrom_ok _
     | rejected a' j' => exact errFrom_ok _
-  | query name c i o value onAnswer =>
+  | query name c i o value onResponse =>
     dsimp only [Step.runOwn]
     generalize (Step.ownQuery (v := v) name i o).get he.2.1 = y
     obtain ⟨x, -, hi, ho⟩ := y
@@ -148,7 +148,7 @@ theorem step_from [Runnable v] (s : State v) (x : Input v) :
       obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f', rfl, -, he⟩ := h <;> cases hf
       exact execCommand_from _ _ (List.get_mem _ _) _ _ f he
     | query => obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := h <;> cases hf
-    | answer to w =>
+    | response to w =>
       obtain ⟨t, value⟩ := w
       obtain ⟨rfl, -⟩ | ⟨p, e, rs, -, -, -, rfl⟩ := h <;> cases hf
     | event => exact h.elim

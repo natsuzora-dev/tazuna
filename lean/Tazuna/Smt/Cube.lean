@@ -233,8 +233,8 @@ theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M
   cases inp with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command h; rfl
   | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query h; rfl
-  | answer => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer h; rfl
-  | unmatched => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer h; rfl
+  | response => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response h; rfl
+  | unmatched => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response h; rfl
   | event => obtain ⟨_, rfl, -⟩ := decode_event h; rfl
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock h; rfl
   | timer j k => obtain ⟨t, rfl, hj, -⟩ := decode_timer h; subst hj; rfl

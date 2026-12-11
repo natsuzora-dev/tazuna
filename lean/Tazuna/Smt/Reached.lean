@@ -159,7 +159,7 @@ theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v s
 theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {k : StepKind} {out : StepOut L v shs k} {s : State v}
     {x : Input v} {r : Result v} (h : out.Rel M L shs s x r) (hs : Within L shs s) : Within L shs r.state := by
   have hf : ∀ k, Within L shs ({ s with fresh := k } : State v) := fun _ => within_congr hs rfl rfl rfl
-  cases out <;> cases x <;> simp only [StepOut.Rel, CommandOut.Rel, AnswerOut.Rel, ClockOut.Rel] at h
+  cases out <;> cases x <;> simp only [StepOut.Rel, CommandOut.Rel, ResponseOut.Rel, ClockOut.Rel] at h
   · split at h
     · split at h
       · subst h; exact hf _
@@ -204,7 +204,7 @@ theorem pending_shape {shs : List (PendingShape v.event)} {s : State v} (hW : Wi
 end
 
 def inputTys (v : ServiceV) : List Ty :=
-  v.caller :: v.commands.map (·.input) ++ (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++
+  v.caller :: v.commands.map (·.input) ++ (shapes v).map (fun sh => responseTy sh.output sh.rejection) ++
     v.subscriptions.map (·.event) ++ v.machines.map (·.key)
 
 def collAtLeast (L : Layout) (u : Ty) (items : List Ty) : Option Nat → Bool
@@ -385,19 +385,19 @@ theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L v = true)
       (v.commands.get i).input_data input hxb.2)
     simp only [inputVals, hc, Option.bind_some, hw, Option.map_some, Option.isSome_some]
   | query => left; rfl
-  | answer to a =>
+  | response to a =>
     obtain ⟨t, value⟩ := a
     cases hf : s.pending.find? (·.id == to) with
     | none => exact .inr (Step.step_unmatched fun p h => by rw [hf] at h; cases h)
     | some p =>
-      cases hsame : Ty.same t (answerTy p.request.output p.request.rejection) with
+      cases hsame : Ty.same t (responseTy p.request.output p.request.rejection) with
       | none => exact .inr (Step.step_unmatched fun p' h => by rw [hf] at h; cases h; exact hsame)
       | some e =>
         obtain ⟨he⟩ := e
         left
         obtain ⟨sh, hsh, ho, hr⟩ := pending_shape hW (List.mem_of_find?_eq_some hf)
         subst he
-        have ht : answerTy p.request.output p.request.rejection ∈ inputTys v := by
+        have ht : responseTy p.request.output p.request.rejection ∈ inputTys v := by
           rw [ho, hr]
           exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hsh)))
         obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ ht (hall _ ht).1 value hxb)

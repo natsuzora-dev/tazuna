@@ -30,13 +30,13 @@ def _root_.Tazuna.Ir.Input.Valid (s : State v) : Input v → Prop
   | .command i caller input => ∀ P : PartialBijection, P.Fixes s.fresh →
       Ty.rel0 P v.caller caller caller ∧ Ty.rel0 P (v.commands.get i).input input input
   | .query .. => True
-  | .answer _ ⟨t, value⟩ => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value
+  | .response _ ⟨t, value⟩ => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value
   | .event i value => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscriptions.get i).event value value
   | .clock _ | .timer _ => True
 
-theorem RequestV.Rel.onAnswer_self {R : ValRen} {e : Ty} {x : RequestV e} (h : RequestV.Rel R x x) :
-    Fun.Rel R x.onAnswer x.onAnswer := by
-  obtain ⟨name, input, output, rejection, value, holds, onAnswer⟩ := x
+theorem RequestV.Rel.onResponse_self {R : ValRen} {e : Ty} {x : RequestV e} (h : RequestV.Rel R x x) :
+    Fun.Rel R x.onResponse x.onResponse := by
+  obtain ⟨name, input, output, rejection, value, holds, onResponse⟩ := x
   cases h; assumption
 
 theorem command_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
@@ -68,20 +68,20 @@ theorem command_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : Stat
       rw [BelowCounter, hfr]; exact applyEvents_self hv _ evs _ ha1 hevs
   · cases h
 
-theorem answer_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
+theorem response_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
     {p : Pending v.event} (hp : p ∈ s.pending) (to : Nat) {t : Ty} {value : t.den0}
     (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value)
-    (h : t = answerTy p.request.output p.request.rejection) {a : Acc v}
+    (h : t = responseTy p.request.output p.request.rejection) {a : Acc v}
     (happ : applyEvents { state := s.filterPending (·.id != to) }
-      (p.request.onAnswer.fn (h ▸ value, ())) = a) : BelowCounter a := by
+      (p.request.onResponse.fn (h ▸ value, ())) = a) : BelowCounter a := by
   subst h happ
   let s' : State v := s.filterPending (·.id != to)
   have hs' : StateBelowCounter s' := hs.sub rfl rfl (fun q hq => (List.mem_filter.1 hq).1) (Nat.le_refl _)
   have ha0 : Below Acc.Self s.fresh ({ state := s' } : Acc v) := fun P hP =>
     (hs' P hP).acc
-  have hevs : ∀ ev ∈ (show List v.event.den0 from p.request.onAnswer.fn (value, ())), ∀ P : PartialBijection, P.Fixes s.fresh →
+  have hevs : ∀ ev ∈ (show List v.event.den0 from p.request.onResponse.fn (value, ())), ∀ P : PartialBijection, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP =>
-    forall2_self ((RequestV.Rel.onAnswer_self ((hs P hP).2.2 p hp).2.2.2).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩)
+    forall2_self ((RequestV.Rel.onResponse_self ((hs P hP).2.2 p hp).2.2.2).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩)
       ev hev
   erw [BelowCounter, applyEvents_fresh]; exact applyEvents_self hv _ _ _ ha0 hevs
 
@@ -249,10 +249,10 @@ theorem begins_supp [Runnable v] (hv : v.Equivariant) {s : State v}
   | command i caller input =>
     exact command_begin hv hs (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) hi.2
   | query => exact hi.elim
-  | answer to w =>
+  | response to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨p, e, hp, -, happ⟩ := hi
-    exact answer_begin hv hs (List.mem_of_find?_eq_some hp) to hx e happ
+    exact response_begin hv hs (List.mem_of_find?_eq_some hp) to hx e happ
   | event i value => exact event_begin hv hs i hx hi
   | clock advance => obtain ⟨s', effs, -, hf, rfl⟩ := hi; exact clock_begin hv hs _ hf _
   | timer t => obtain ⟨s', effs, -, hf, rfl⟩ := hi; exact clock_begin hv hs _ hf _

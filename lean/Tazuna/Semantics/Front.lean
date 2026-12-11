@@ -6,10 +6,10 @@ namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV}
 
-/-- The pending requests with the one an answer names first, the others in their order. Any other input leaves them
+/-- The pending requests with the one a response names first, the others in their order. Any other input leaves them
 as they are. -/
 def _root_.Tazuna.Ir.State.frontPending (s : State v) : Input v → List (Pending v.event)
-  | .answer to _ => match s.pending.find? (·.id == to) with
+  | .response to _ => match s.pending.find? (·.id == to) with
     | some p => p :: s.pending.filter (·.id != to)
     | none => s.pending
   | _ => s.pending
@@ -52,19 +52,19 @@ theorem front_mem {s : State v} {x : Input v} {q : Pending v.event} (h : q ∈ (
   frontPending_mem h
 
 theorem front_find {s : State v} {to : Nat} {a} {p : Pending v.event} (hf : s.pending.find? (·.id == to) = some p) :
-    (s.front (.answer to a)).pending.find? (·.id == to) = some p ∧
-      (s.front (.answer to a)).pending.filter (·.id != to) = s.pending.filter (·.id != to) := by
+    (s.front (.response to a)).pending.find? (·.id == to) = some p ∧
+      (s.front (.response to a)).pending.filter (·.id != to) = s.pending.filter (·.id != to) := by
   have hpid : p.id = to := by simpa using List.find?_some hf
   simp only [State.front, State.frontPending, hf, List.find?_cons, hpid, beq_self_eq_true, List.filter_cons, bne_self_eq_false,
     Bool.false_eq_true, ↓reduceIte, List.filter_filter, Bool.and_self, true_and]
 
 theorem front_none {s : State v} {to : Nat} {a} (hf : s.pending.find? (·.id == to) = none) :
-    s.front (.answer to a) = s := by
+    s.front (.response to a) = s := by
   simp [State.front, State.frontPending, hf]
 
 theorem front_front (s : State v) (x : Input v) : (s.front x).front x = s.front x := by
   cases x with
-  | answer to a =>
+  | response to a =>
     cases hf : s.pending.find? (·.id == to) with
     | none => rw [front_none hf, front_none hf]
     | some p =>
@@ -89,14 +89,14 @@ theorem step_front [Runnable v] (s : State v) (x : Input v) :
       ((step v (s.front x) x).state = (step v s x).state ∨
         (step v (s.front x) x).state = s.front x ∧ (step v s x).state = s) := by
   cases x with
-  | answer to a =>
+  | response to a =>
     obtain ⟨t, value⟩ := a
     cases hf : s.pending.find? (·.id == to) with
     | none => rw [front_none hf]; simp
     | some p =>
       obtain ⟨hf', hfl⟩ := front_find (a := ⟨t, value⟩) hf
-      have hs : (s.front (.answer to ⟨t, value⟩)).filterPending (·.id != to) = s.filterPending (·.id != to) := by
-        obtain ⟨hr, hm, hn, hfr, hni⟩ := front_fields s (.answer to ⟨t, value⟩)
+      have hs : (s.front (.response to ⟨t, value⟩)).filterPending (·.id != to) = s.filterPending (·.id != to) := by
+        obtain ⟨hr, hm, hn, hfr, hni⟩ := front_fields s (.response to ⟨t, value⟩)
         simp only [State.filterPending, hfl, hr, hm, hn, hfr, hni]
       simp only [step, Step.begin, hf, hf', hs]
       split
@@ -119,14 +119,14 @@ theorem step_front_state [Runnable v] (s : State v) (x : Input v) :
 
 theorem begins_front [Runnable v] {s : State v} {x : Input v} : begins (s.front x) x = begins s x := by
   cases x with
-  | answer to w =>
+  | response to w =>
     obtain ⟨t, value⟩ := w
     cases hf : s.pending.find? (·.id == to) with
     | none => rw [front_none hf]
     | some p =>
       obtain ⟨hf', hfl⟩ := front_find (a := ⟨t, value⟩) hf
-      have hs : (s.front (.answer to ⟨t, value⟩)).filterPending (·.id != to) = s.filterPending (·.id != to) := by
-        obtain ⟨hr, hm, hn, hfr, hni⟩ := front_fields s (.answer to ⟨t, value⟩)
+      have hs : (s.front (.response to ⟨t, value⟩)).filterPending (·.id != to) = s.filterPending (·.id != to) := by
+        obtain ⟨hr, hm, hn, hfr, hni⟩ := front_fields s (.response to ⟨t, value⟩)
         simp only [State.filterPending, hfl, hr, hm, hn, hfr, hni]
       simp only [begins, begin, hf, hf', hs]
   | _ => rfl

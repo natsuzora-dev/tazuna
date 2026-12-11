@@ -167,8 +167,8 @@ def embedState {shs : List (PendingShape v.event)} (s : State v) (pv : PendingVa
 inductive SymInput (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) (slots : Nat) where
   | command (i : Fin v.commands.length) (caller : Term (L.sort v.caller)) (input : Term (L.sort (v.commands.get i).input))
   | query (i : Fin v.queries.length) (caller : Term (L.sort v.caller)) (input : Term (L.sort (v.queries.get i).input))
-  | answer (k : Fin shs.length) (j : Fin slots) (to : Term .int)
-      (value : Term (L.sort (answerTy shs[k].output shs[k].rejection)))
+  | response (k : Fin shs.length) (j : Fin slots) (to : Term .int)
+      (value : Term (L.sort (responseTy shs[k].output shs[k].rejection)))
   | unmatched (t : Ty) (to : Term .int) (value : Term (L.sort t))
   | event (i : Fin v.subscriptions.length) (value : Term (L.sort (v.subscriptions.get i).event))
   | clock (advance : Term .int)
@@ -177,7 +177,7 @@ inductive SymInput (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event
 inductive StepKind where
   | command (rejection : Ty)
   | query (output : Ty)
-  | answer
+  | response
   | unmatched
   | event
   | clock
@@ -185,20 +185,20 @@ inductive StepKind where
 def SymInput.stepKind {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {slots : Nat} : SymInput L v shs slots → StepKind
   | .command i .. => .command (v.commands.get i).rejection
   | .query i .. => .query (v.queries.get i).output
-  | .answer .. => .answer
+  | .response .. => .response
   | .unmatched .. => .unmatched
   | .event .. => .event
   | .clock .. | .timer .. => .clock
 
-def decodeAnswer (t : Ty) (to : Term .int) (value : Term (L.sort t)) : Option (Input v) :=
+def decodeResponse (t : Ty) (to : Term .int) (value : Term (L.sort t)) : Option (Input v) :=
   if h : t.isData = true then
-    (natOf (to.denote M)).bind fun n => (decodeV L t (value.denote M)).map fun x => .answer n ⟨t, Ty.down _ h x⟩
+    (natOf (to.denote M)).bind fun n => (decodeV L t (value.denote M)).map fun x => .response n ⟨t, Ty.down _ h x⟩
   else none
 
 def SymInput.decode {shs : List (PendingShape v.event)} {n : Nat} (hc : v.caller.isData = true) :
     SymInput L v shs n → Option (Input v)
-  | .answer k _ to value => decodeAnswer M L (answerTy shs[k].output shs[k].rejection) to value
-  | .unmatched t to value => decodeAnswer M L t to value
+  | .response k _ to value => decodeResponse M L (responseTy shs[k].output shs[k].rejection) to value
+  | .unmatched t to value => decodeResponse M L t to value
   | .command i caller input =>
     (decodeV L v.caller (caller.denote M)).bind fun c =>
     (decodeV L _ (input.denote M)).map fun x => .command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).input_data x)
@@ -215,7 +215,7 @@ end
 inductive PickKind (v : ServiceV) where
   | command (i : Fin v.commands.length)
   | query (i : Fin v.queries.length)
-  | answer
+  | response
   | event (i : Fin v.subscriptions.length)
   | clock
   | timer (j : Fin v.machines.length)
@@ -227,7 +227,7 @@ variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Na
 def SymInput.kind : SymInput L v shs n → PickKind v
   | .command i _ _ => .command i
   | .query i _ _ => .query i
-  | .answer .. | .unmatched .. => .answer
+  | .response .. | .unmatched .. => .response
   | .event i _ => .event i
   | .clock _ => .clock
   | .timer j _ => .timer j
@@ -235,7 +235,7 @@ def SymInput.kind : SymInput L v shs n → PickKind v
 def _root_.Tazuna.Ir.Input.kind : Input v → PickKind v
   | .command i _ _ => .command i
   | .query i _ _ => .query i
-  | .answer .. => .answer
+  | .response .. => .response
   | .event i _ => .event i
   | .clock _ => .clock
   | .timer t => .timer t.machine
@@ -516,10 +516,10 @@ theorem decode_timer {shs : List (PendingShape v.event)} {n : Nat} {hc : v.calle
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, rfl, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
-theorem decode_answer {t : Ty} {toT : Term .int} {valT : Term (L.sort t)} {x : Input v} (h : decodeAnswer M L t toT valT = some x) :
-    ∃ (ht : t.isData = true) (to : Nat) (value : t.den0), x = .answer to ⟨t, value⟩ ∧
+theorem decode_response {t : Ty} {toT : Term .int} {valT : Term (L.sort t)} {x : Input v} (h : decodeResponse M L t toT valT = some x) :
+    ∃ (ht : t.isData = true) (to : Nat) (value : t.den0), x = .response to ⟨t, value⟩ ∧
       toT.denote M = .int (Int.ofNat to) ∧ RelV L t (Ty.up _ ht value) (valT.denote M) := by
-  unfold decodeAnswer at h
+  unfold decodeResponse at h
   split at h
   · rename_i ht
     obtain ⟨n, h1, h⟩ := bind_some.1 h
@@ -535,7 +535,7 @@ variable (L : Layout) {v : ServiceV}
 def SymInput.wf {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Option (Term .bool)
   | .command i caller input => (atomsT L .wf v.caller caller).bind fun c => (atomsT L .wf (v.commands.get i).input input).map (andT c)
   | .query i caller input => (atomsT L .wf v.caller caller).bind fun c => (atomsT L .wf (v.queries.get i).input input).map (andT c)
-  | .answer k _ to value => (atomsT L .wf (answerTy shs[k].output shs[k].rejection) value).map (andT (.le (.int 0) to))
+  | .response k _ to value => (atomsT L .wf (responseTy shs[k].output shs[k].rejection) value).map (andT (.le (.int 0) to))
   | .unmatched t to value => (atomsT L .wf t value).map (andT (.le (.int 0) to))
   | .event i value => atomsT L .wf (v.subscriptions.get i).event value
   | .clock advance => some (.le (.int 0) advance)
@@ -553,10 +553,10 @@ theorem wfT_of_decodeV {t : Ty} {x : Term (L.sort t)} {c : Term .bool} {y : t.de
 theorem natOf_holds {to : Term .int} {k : Nat} (h : natOf (to.denote M) = some k) : Holds M (.le (.int 0) to) := by
   simp [Holds, Term.denote, natOf_eq h, Val.toBool, Val.toInt]
 
-theorem answer_wf_of_decode {t : Ty} {to : Term .int} {value : Term (L.sort t)} {c : Term .bool} {x : Input v} (hc : (atomsT L .wf t value).map (andT (.le (.int 0) to)) = some c)
-    (h : decodeAnswer M L t to value = some x) : Holds M c := by
+theorem response_wf_of_decode {t : Ty} {to : Term .int} {value : Term (L.sort t)} {c : Term .bool} {x : Input v} (hc : (atomsT L .wf t value).map (andT (.le (.int 0) to)) = some c)
+    (h : decodeResponse M L t to value = some x) : Holds M c := by
   obtain ⟨cv, hcv, rfl⟩ := map_some.1 hc
-  unfold decodeAnswer at h
+  unfold decodeResponse at h
   split at h
   · obtain ⟨k, h1, h⟩ := bind_some.1 h
     obtain ⟨y, h2, -⟩ := map_some.1 h
@@ -573,8 +573,8 @@ theorem SymInput.wf_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc 
     obtain ⟨y1, h1, h⟩ := bind_some.1 h
     obtain ⟨y2, h2, -⟩ := map_some.1 h
     exact (holds_andT _ _).2 ⟨wfT_of_decodeV hc1 h1, wfT_of_decodeV hc2 h2⟩
-  | answer k j to value => exact answer_wf_of_decode hw h
-  | unmatched t to value => exact answer_wf_of_decode hw h
+  | response k j to value => exact response_wf_of_decode hw h
+  | unmatched t to value => exact response_wf_of_decode hw h
   | event i value =>
     obtain ⟨y, h1, -⟩ := map_some.1 h
     exact wfT_of_decodeV hw h1

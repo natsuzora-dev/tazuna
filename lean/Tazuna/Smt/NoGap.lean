@@ -698,11 +698,11 @@ theorem mem_of_findIdx {α : Type} {p : α → Bool} {xs : List α} {k : Nat} (h
   have : (xs.findIdx? p).isSome = true := by simp [h]
   simpa [List.findIdx?_isSome, List.any_eq_true] using this
 
-theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term (L.sort key.input)) (ens answer : List (Σ s, Term s))
+theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term (L.sort key.input)) (ens response : List (Σ s, Term s))
     (he : Avail tb L (.dsl .effect [key.event]))
     (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.effects)
     (hw : (Ty.tuple key.fields).within tb = true) :
-    Sound tb (fun _ => True) (effectT L key input ens answer) := by
+    Sound tb (fun _ => True) (effectT L key input ens response) := by
   unfold effectT
   refine sound_bind (foundOf_sound hL he fun h => h.2) fun _ hd => ?_
   refine sound_bind (sound_need (fun hn => ?_) (within_lacksKind hw)) fun k hk' => ?_
@@ -722,11 +722,11 @@ theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term (L.s
     obtain ⟨da, hda⟩ := tupleD_of_find hf.2.2.1.2
     simp only [hde, hda]; trivial
 
-theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term (L.sort key.input)) (answer : List (Σ s, Term s))
+theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term (L.sort key.input)) (response : List (Σ s, Term s))
     (he : Avail tb L (.dsl .effect [key.event]))
     (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.owns)
     (hw : (Ty.tuple key.fields).within tb = true) :
-    Sound tb (fun _ => True) (ownT L key input answer) := by
+    Sound tb (fun _ => True) (ownT L key input response) := by
   unfold ownT
   refine sound_bind (foundOf_sound hL he fun h => h.2) fun _ hd => ?_
   refine sound_bind (sound_need (fun hn => ?_) (within_lacksKind hw)) fun k hk' => ?_
@@ -742,7 +742,7 @@ theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term (L.sort ke
     obtain rfl := eq_of_beq hxs
     have hf : Layout.HasWiths L (fun _ _ => True) x.fields :=
       hd.1.1 _ (List.mem_append_right _ (List.mem_map_of_mem hx))
-    have ha : (L.find? (.tuple x.answer.Γ)).isSome = true := by
+    have ha : (L.find? (.tuple x.response.Γ)).isSome = true := by
       cases x <;> exact hf.2.1.2
     obtain ⟨da, hda⟩ := tupleD_of_find ha
     simp only [hda]; trivial

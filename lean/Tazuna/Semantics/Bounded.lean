@@ -85,7 +85,7 @@ def Written.state (w : Written) {v : ServiceV} (s : State v) : Bool :=
 
 def Written.input (w : Written) {v : ServiceV} : Input v → Bool
   | .command _ caller input | .query _ caller input => Ty.atMost w.atMost _ caller && Ty.atMost w.atMost _ input
-  | .answer _ ⟨t, value⟩ => Ty.atMost w.atMost t value
+  | .response _ ⟨t, value⟩ => Ty.atMost w.atMost t value
   | .event _ value => Ty.atMost w.atMost _ value
   | .clock _ => true
   | .timer t => Ty.atMost w.atMost _ t.key

@@ -19,7 +19,7 @@ def _root_.Tazuna.Ir.Ensures.key {i o : Ty} : {j : Option Ty} →
   | _, .query s => .query ⟨s.2.site, s.1⟩
 
 def _root_.Tazuna.Ir.RequestShape.key {e : Ty} (sh : RequestShape e) : EffectKey :=
-  ⟨e, sh.handle, sh.input, sh.output, sh.rejection, sh.ensures.key, ⟨sh.onAnswer.site, sh.answerΓ⟩⟩
+  ⟨e, sh.handle, sh.input, sh.output, sh.rejection, sh.ensures.key, ⟨sh.onResponse.site, sh.responseΓ⟩⟩
 
 def ownKeys (es : List Ty) (P : List AnySite) (h : HandleSite) : List OwnKey :=
   match h with
@@ -85,7 +85,7 @@ def _root_.Tazuna.Ir.HandleName.order (n : HandleName) : String :=
 def _root_.Tazuna.Smt.EffectKey.order (k : EffectKey) : String :=
   s!"{k.name.order} " ++ Canonical.ty k.event.unindexed (Canonical.ty k.input.unindexed
     (Canonical.ty k.output.unindexed (Canonical.tys (k.rejection.toList.map Ty.unindexed) ""))) ++
-    k.ensures.order ++ " " ++ k.answer.order
+    k.ensures.order ++ " " ++ k.response.order
 
 def _root_.Tazuna.Ir.OwnKey.order : OwnKey → String
   | .command e n c i j a =>
@@ -110,7 +110,7 @@ def useTys (v : ServiceV) (K : Layout) : List Ty :=
       Ty.after v.records v.caller x.input]) ++
     v.queries.flatMap (fun q => [Ty.queryContext v.records v.caller q.input, q.output, q.input]) ++
     v.subscriptions.map (·.event) ++
-    (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++
+    (shapes v).map (fun sh => responseTy sh.output sh.rejection) ++
     K.owns.flatMap OwnKey.stepTys
 
 mutual
@@ -134,7 +134,7 @@ end
 
 def heldTys (v : ServiceV) : List Ty :=
   v.records :: v.caller :: v.commands.map (·.input) ++ v.queries.map (·.input) ++
-    (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++ v.subscriptions.map (·.event) ++
+    (shapes v).map (fun sh => responseTy sh.output sh.rejection) ++ v.subscriptions.map (·.event) ++
     v.machines.flatMap fun m => [m.key, m.state]
 
 def _root_.Tazuna.Ir.ServiceV.holds (v : ServiceV) (t : Ty) : Bool :=

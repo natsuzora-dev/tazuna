@@ -5,18 +5,18 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- The input kinds a step of an unrolled run can take, in selector order, each with how many constants its terms take
-and its terms from a given constant on. A query writes nothing, but answers; an answer that matches no request is
+and its terms from a given constant on. A query writes nothing, but responds; a response that matches no request is
 notEnabled, so it is no kind. -/
-def unrollKinds {L : Layout} (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) (answers : Bool) :
+def unrollKinds {L : Layout} (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) (responses : Bool) :
     List (Nat × (Nat → SymInput L v shs n)) :=
-  (PickKind.all v).flatMap fun k => (k.inputs shs n answers).map fun f => ((f 0).tys.length, f)
+  (PickKind.all v).flatMap fun k => (k.inputs shs n responses).map fun f => ((f 0).tys.length, f)
 
 theorem mem_unrollKinds {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {ans : Bool}
     {p : Nat × (Nat → SymInput L v shs n)} (hp : p ∈ unrollKinds (L := L) v shs n ans) :
     ((((∃ i, i ∈ List.finRange v.commands.length ∧ (2, fun b => .command i (.var b) (.var (b + 1))) = p) ∨
           ∃ i, i ∈ List.finRange v.queries.length ∧ (2, fun b => .query i (.var b) (.var (b + 1))) = p) ∨
         p ∈ (if ans then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
-          (2, fun b => .answer k j (.var b) (.var (b + 1))) else [])) ∨
+          (2, fun b => .response k j (.var b) (.var (b + 1))) else [])) ∨
         ∃ i, i ∈ List.finRange v.subscriptions.length ∧ (1, fun b => .event i (.var b)) = p) ∨
       p = (1, fun b => .clock (.var b)) ∨
         ∃ j, j ∈ v.timed ∧ (1, fun b => .timer j (.var b)) = p := by
@@ -75,7 +75,7 @@ def FinishOut.ok {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)}
 /-- What a step of the kind does to the state `S`, read off its terms: whether it takes place (ends in neither fault nor
 notEnabled, `Outcome.taken`), and the state after it where it does. Where the step reaches its end the state is the
 end's; elsewhere it is Invalid, rejected (a command's still takes a counter), notEnabled or a query, and the state stays. An
-answer that breaks its query's ensures and a clock line the state does not enable are notEnabled, so no run takes them. -/
+response that breaks its query's ensures and a clock line the state does not enable are notEnabled, so no run takes them. -/
 def StepOut.after {L : Layout} {v : ServiceV} {n : Nat} (S : SymState L v (shapes v)) :
     (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → Term .bool × SymState L v (shapes v)
   | .command .., .command o =>
@@ -84,7 +84,7 @@ def StepOut.after {L : Layout} {v : ServiceV} {n : Nat} (S : SymState L v (shape
     (andT (.or (.not admitted) (allT (o.decided.ensures.map (·.2)))) (.or (.not reached) o.finish.ok),
       SymState.ite reached (o.finish.state S.now) { S with fresh := .add S.fresh (.int 1) })
   | .query .., .query _ => (tt, S)
-  | .answer .., .answer o => (andT o.holds o.finish.ok, o.finish.state S.now)
+  | .response .., .response o => (andT o.holds o.finish.ok, o.finish.state S.now)
   | .unmatched .., .unmatched _ => (.bool false, S)
   | .event .., .event o => (o.ok, o.state S.now)
   | .clock advance, .clock o => (andT o.taken o.finish.ok, o.finish.state (.share (.add S.now advance)))
@@ -100,8 +100,8 @@ def SymInput.validT (fresh : Term .int) : SymInput L v (shapes v) n → Except E
     let x ← need (lacksData (v.commands.get i).input) (atomsT L (.names fresh) (v.commands.get i).input input)
     pure (andT c x)
   | .query .. | .clock .. | .timer .. | .unmatched .. => pure tt
-  | .answer k _ _ value =>
-    let t := answerTy (shapes v)[k].output (shapes v)[k].rejection
+  | .response k _ _ value =>
+    let t := responseTy (shapes v)[k].output (shapes v)[k].rejection
     need (lacksData t) (atomsT L (.names fresh) t value)
   | .event i value => need (lacksData (v.subscriptions.get i).event) (atomsT L (.names fresh) (v.subscriptions.get i).event value)
 
@@ -110,7 +110,7 @@ holds (`Input.Shown`). -/
 def SymInput.knownT (shown : List (Term .bool × Term (L.sort .id))) : SymInput L v (shapes v) n → Term .bool
   | .command i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.commands.get i).input input)
   | .query i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.queries.get i).input input)
-  | .answer k _ _ value => Smt.knownT L shown (answerTy (shapes v)[k].output (shapes v)[k].rejection) value
+  | .response k _ _ value => Smt.knownT L shown (responseTy (shapes v)[k].output (shapes v)[k].rejection) value
   | .event i value => Smt.knownT L shown (v.subscriptions.get i).event value
   | .timer j k => Smt.knownT L shown (v.machines.get j).key k
   | .clock _ | .unmatched .. => tt
@@ -135,7 +135,7 @@ structure UnrollStep (L : Layout) (v : ServiceV) (n : Nat) where
   shows : List (Term .bool × Term (L.sort .id))
 
 /-- Whether the selector `sel` takes the kind: it names the kind's input kind and the model is in the case the kind's
-terms ask about (for an answer, that its slot holds the request). -/
+terms ask about (for a response, that its slot holds the request). -/
 def selectsT {L : Layout} {v : ServiceV} {n : Nat} (sel : Term .int) (k : KindStep L v n) : Term .bool :=
   andT (.eq sel (.int k.1.kind.pick)) k.2.out.case
 
@@ -240,7 +240,7 @@ def unrollKind (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (show
 /-- One step of an unrolled run, step `i` (from 0) from `S` after steps whose out lines show `shown`, with its selector
 at the constant `b`, then its kinds' inputs: the types of its constants, its assertions (each kind's, whose step meets
 `goal`, then that one kind is taken), the step, the kinds' encoding gaps, and the constant after its last. The state after is the taken kind's (`S`
-where none is, which the last assertion rules out), and so are the ids it shows. Answers are no kind of the first
+where none is, which the last assertion rules out), and so are the ids it shows. Responses are no kind of the first
 step, since no request waits in the initial state. A step whose pick `p` is fixed encodes only the kinds of that
 pick, with every kind's constants still declared, so its constants are the same whatever the pick. -/
 def unrollOne (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat)

@@ -478,11 +478,11 @@ end Nodes
 section Inputs
 variable {T : List TypeDecl} {v : ServiceV} {R : Renaming}
 
-theorem answerTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable = true)
-    (hj : ∀ j, rj = some j → j.comparable = true) : (answerTy o rj).comparable = true := by
+theorem responseTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable = true)
+    (hj : ∀ j, rj = some j → j.comparable = true) : (responseTy o rj).comparable = true := by
   cases rj with
   | none => exact ho
-  | some j => simp [answerTy, Ty.result, Ty.comparable, Ty.comparabless, Ty.comparableFields, ho, hj j rfl]
+  | some j => simp [responseTy, Ty.result, Ty.comparable, Ty.comparabless, Ty.comparableFields, ho, hj j rfl]
 
 theorem machinesGet_ren {r e : Ty} {R : ValRen} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
     Machines.Renaming R l l' → (j : Fin ms.length) → Instances.Renaming R (l.get j) (l'.get j)
@@ -550,8 +550,8 @@ theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v)
     cases hext
     cases hreq with
     | mk name input output rejection hval hholds hon =>
-      exact forall2_map2 (fun x x' hx => Input.Renaming.answer hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ _ name.name) _ _
-        (answerTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)))
+      exact forall2_map2 (fun x x' hx => Input.Renaming.response hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ _ name.name) _ _
+        (responseTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)))
   · refine forall2_flatMap_same _ fun i _ => ?_
     have hd := domainOf_rel hmo h sc hts .topic (v.subscriptions.get i).source (v.subscriptions.get i).name
     exact forall2_map2 (fun x x' hx => Input.Renaming.event i hx) (cands_rel hd _ _ (hw _ (Trace.subscribe_wire i)))
@@ -680,7 +680,7 @@ theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (
   | event i hx => simp only [inputKind, kindVariant, variantOf_rel hx]
   | clock _ => rfl
   | timer htm => cases htm; rfl
-  | @answer to to' w w' hto hw =>
+  | @response to to' w w' hto hw =>
     have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PartialBijection.rel_beq h.1 hto) hs.2.2.1
     cases hw with
     | mk hxy =>
@@ -704,9 +704,9 @@ theorem classes_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now
   rcases r.outcome with _ | (_ | _ | _ | _ | _) <;>
     rcases r'.outcome with _ | (_ | _ | _ | _ | _) <;> intro ho <;> cases ho <;> cases hx <;> try rfl
   all_goals first
-    | (simp only [answerClasses]; done)
+    | (simp only [responseClasses]; done)
     | (cases ‹Inadmissible› <;> rfl)
-    | (rename_i h _ _ _ _ _ _ _; simp only [answerClasses, variantOf_rel h])
+    | (rename_i h _ _ _ _ _ _ _; simp only [responseClasses, variantOf_rel h])
 
 abbrev TrigRel (R : ValRen) (a b : v.event.den0 × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
 

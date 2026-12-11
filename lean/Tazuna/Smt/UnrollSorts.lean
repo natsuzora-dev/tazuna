@@ -42,7 +42,7 @@ theorem unrollKinds_data (hc : v.caller.isData = true) {ans : Bool} {p : Nat × 
       simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
       rintro t (rfl | rfl)
       · rfl
-      · exact shs[k].answer_data
+      · exact shs[k].response_data
     · cases hp
   · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro t rfl; exact SubscriptionV.event_data _

@@ -60,7 +60,7 @@ def requestHitT (L : Layout) (v : ServiceV) (news : List (PendingSlot L (shapes 
 section
 variable (L : Layout) {P : List AnySite} {v : ServiceV} (g : BehaviorTarget)
 
-def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput L v shs n) → StepOut L v shs inp.stepKind → Term .bool
+def responseHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput L v shs n) → StepOut L v shs inp.stepKind → Term .bool
   | .command i _ _, .command o =>
     let x := v.commands.get i
     let admitted := o.admitted
@@ -91,7 +91,7 @@ def kindHitT {n : Nat} (inp : SymInput L v (shapes v) n) (out : StepOut L v (sha
   match g with
   | .event V => endHitT out fun fo => eventsHitT L v fo.events V
   | .request e n => endHitT out fun fo => requestHitT L v fo.news e n
-  | _ => answerHitT L g inp out
+  | _ => responseHitT L g inp out
 
 def searchGoal {n : Nat} (sts : List (UnrollStep L v n)) : Term .bool :=
   match sts.getLast? with
@@ -145,15 +145,15 @@ theorem invalidT_holds {callerOk : Term .bool} {rules : List (String × Term .bo
     (hr : r ∈ brokenIn M rules) : Holds M (invalidT callerOk rules r) :=
   (holds_andT _ _).2 ⟨hc, (brokenT_of_mem hr).2⟩
 
-def AnswerHits (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Result v) : Prop :=
-  ∃ c ∈ answerClasses v x r.outcome, g = c
+def ResponseHits (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Result v) : Prop :=
+  ∃ c ∈ responseClasses v x r.outcome, g = c
 
 def Hits (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Result v) : Prop :=
   ∃ c ∈ classes v x r, g = c
 
-theorem hits_answer {g : BehaviorTarget} (hev : ∀ V, g ≠ .event V) (hrq : ∀ e n, g ≠ .request e n)
-    {x : Input v} {r : Result v} : Hits v g x r ↔ AnswerHits v g x r := by
-  simp only [Hits, AnswerHits, classes, List.mem_append, List.mem_map]
+theorem hits_response {g : BehaviorTarget} (hev : ∀ V, g ≠ .event V) (hrq : ∀ e n, g ≠ .request e n)
+    {x : Input v} {r : Result v} : Hits v g x r ↔ ResponseHits v g x r := by
+  simp only [Hits, ResponseHits, classes, List.mem_append, List.mem_map]
   refine ⟨fun ⟨c, hc, hcov⟩ => ?_, fun ⟨c, hc, hcov⟩ => ⟨c, .inl (.inl hc), hcov⟩⟩
   rcases hc with (hc | ⟨ev, -, rfl⟩) | ⟨o, -, rfl⟩
   · exact ⟨c, hc, hcov⟩
@@ -167,7 +167,7 @@ theorem hits_event {V : Option String} {x : Input v} {r : Result v} :
   simp only [Hits, classes, List.mem_append, List.mem_map]
   constructor
   · rintro ⟨c, (hc | ⟨ev, hev, rfl⟩) | ⟨o, -, rfl⟩, hcov⟩
-    · cases x <;> rcases hr : r.outcome with _ | _ | _ | (_ | _) | _ | _ <;> simp [answerClasses, hr] at hc <;>
+    · cases x <;> rcases hr : r.outcome with _ | _ | _ | (_ | _) | _ | _ <;> simp [responseClasses, hr] at hc <;>
         first | (subst hc; simp at hcov) | (obtain ⟨_, -, rfl⟩ := hc; simp at hcov)
     · exact ⟨ev, hev, (by simpa using hcov : V = _).symm⟩
     · simp at hcov
@@ -179,7 +179,7 @@ theorem hits_request {e n : String} {x : Input v} {r : Result v} :
   simp only [Hits, classes, List.mem_append, List.mem_map]
   constructor
   · rintro ⟨c, (hc | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩, hcov⟩
-    · cases x <;> rcases hr : r.outcome with _ | _ | _ | (_ | _) | _ | _ <;> simp [answerClasses, hr] at hc <;>
+    · cases x <;> rcases hr : r.outcome with _ | _ | _ | (_ | _) | _ | _ <;> simp [responseClasses, hr] at hc <;>
         first | (subst hc; simp at hcov) | (obtain ⟨_, -, rfl⟩ := hc; simp at hcov)
     · simp at hcov
     · cases hcov
@@ -197,11 +197,11 @@ theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut L v
     · subst hm; exact absurd rfl (hno _)
     · obtain ⟨_, h⟩ := hm; rw [h.result]; rfl
 
-theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = true}
+theorem responseHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
-    (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : AnswerHits v g x (step v s x)) :
-    Holds M (answerHitT L g inp out) := by
+    (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : ResponseHits v g x (step v s x)) :
+    Holds M (responseHitT L g inp out) := by
   obtain ⟨c, hcm, hcov⟩ := hhit
   generalize step v s x = r at hrel hno hcm
   cases inp with
@@ -210,14 +210,14 @@ theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.cal
     cases out with
     | command o =>
       simp only [StepOut.Rel, CommandOut.Rel] at hrel
-      simp only [answerHitT]
+      simp only [responseHitT]
       split at hrel
       · rename_i hcall
         have hcall' : Holds M o.callerOk := hcall
         split at hrel
         · rename_i m ms hr
           subst hrel
-          simp only [answerClasses, List.mem_map] at hcm
+          simp only [responseClasses, List.mem_map] at hcm
           obtain ⟨r', hr', rfl⟩ := hcm
           rw [hcov]
           simp only [beq_self_eq_true, ite_true]
@@ -230,7 +230,7 @@ theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.cal
             · subst hrel; exact absurd rfl (hno _)
             · rename_i he
               rw [finished_outcome hrel hno] at hcm
-              simp only [answerClasses, List.mem_singleton] at hcm
+              simp only [responseClasses, List.mem_singleton] at hcm
               subst hcm
               cases hcov
               simp only [beq_self_eq_true, ite_true, holds_andT]
@@ -238,7 +238,7 @@ theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.cal
           · rename_i hok
             obtain ⟨-, j, hj, hjr⟩ := hrel
             rw [hj] at hcm
-            simp only [answerClasses, List.mem_singleton] at hcm
+            simp only [responseClasses, List.mem_singleton] at hcm
             subst hcm
             cases hcov
             simp only [beq_self_eq_true, ite_true, holds_andT, holds_not]
@@ -246,7 +246,7 @@ theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.cal
       · rename_i hcall
         have hcall' : ¬ Holds M o.callerOk := hcall
         subst hrel
-        simp only [answerClasses, List.mem_singleton] at hcm
+        simp only [responseClasses, List.mem_singleton] at hcm
         subst hcm
         rw [hcov]
         simp only [beq_self_eq_true, ite_true]
@@ -256,7 +256,7 @@ theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.cal
     cases out with
     | query o =>
       obtain ⟨-, hq⟩ := hrel
-      simp only [answerHitT]
+      simp only [responseHitT]
       cases hro : r.outcome with
       | accepted => rw [hro] at hq; exact hq.elim
       | halted o =>
@@ -270,14 +270,14 @@ theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.cal
             · cases hq
             · rename_i m ms hb
               cases hq
-              simp only [answerClasses, List.mem_map] at hcm
+              simp only [responseClasses, List.mem_map] at hcm
               obtain ⟨r', hr', rfl⟩ := hcm
               rw [hcov]
               simp only [beq_self_eq_true, ite_true]
               exact invalidT_holds hcall (by rw [hb]; exact hr')
           · rename_i hcall
             cases hq
-            simp only [answerClasses, List.mem_singleton] at hcm
+            simp only [responseClasses, List.mem_singleton] at hcm
             subst hcm
             rw [hcov]
             simp only [beq_self_eq_true, ite_true]
@@ -286,7 +286,7 @@ theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.cal
           rw [hro] at hq hcm
           obtain ⟨t, y⟩ := w
           obtain ⟨hnone, -⟩ := hq
-          simp only [answerClasses, List.mem_singleton] at hcm
+          simp only [responseClasses, List.mem_singleton] at hcm
           subst hcm
           cases hcov
           simp only [beq_self_eq_true, ite_true, holds_andT]
@@ -298,21 +298,21 @@ theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.cal
             · cases hnone
           · cases hnone
         | _ => rw [hro] at hq; exact hq.elim
-  | answer k j to w =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
-    simp [answerClasses] at hcm
+  | response k j to w =>
+    obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
+    simp [responseClasses] at hcm
   | unmatched t to w =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
-    simp [answerClasses] at hcm
+    obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
+    simp [responseClasses] at hcm
   | event i w =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
-    simp [answerClasses] at hcm
+    simp [responseClasses] at hcm
   | clock w =>
     obtain ⟨_, rfl, -⟩ := decode_clock hx
-    simp [answerClasses] at hcm
+    simp [responseClasses] at hcm
   | timer j k =>
     obtain ⟨_, rfl, -⟩ := decode_timer hx
-    simp [answerClasses] at hcm
+    simp [responseClasses] at hcm
 
 theorem anySlots_holds {ss : List SmtSort} {α : Type} {E : α → List Val → Prop} (Q : SlotItems ss → Term .bool) {y : α}
     (hq : ∀ xs : SlotItems ss, E y (SlotItems.denotes M xs) → Holds M (Q xs)) :
@@ -370,18 +370,18 @@ theorem rel_finished [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp :
     cases out
     simp only [StepOut.finish?] at hfo
     cases hfo
-  | answer k j to w =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
+  | response k j to w =>
+    obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
     cases out with
-    | answer o =>
+    | response o =>
       simp only [StepOut.finish?, Option.some.injEq] at hfo
       subst hfo
       simp only [StepOut.reached] at hre
       have hre' : (o.holds.denote M).toBool = true := hre
-      simp only [StepOut.Rel, AnswerOut.Rel, hre', ite_true] at hrel
+      simp only [StepOut.Rel, ResponseOut.Rel, hre', ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
   | unmatched t to w =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
+    obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
     cases out with
     | unmatched _ => simp only [StepOut.finish?] at hfo; cases hfo
   | event i w =>
@@ -454,16 +454,16 @@ theorem rel_end [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymI
       obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
       cases out with
       | query o => obtain ⟨-, hq⟩ := hrel; rw [hacc] at hq; exact hq.elim
-    | answer k j to w =>
-      obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
+    | response k j to w =>
+      obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
       cases out with
-      | answer o =>
-        simp only [StepOut.Rel, AnswerOut.Rel] at hrel
+      | response o =>
+        simp only [StepOut.Rel, ResponseOut.Rel] at hrel
         split at hrel
         · rename_i hr; exact ⟨_, rfl, hr⟩
         · subst hrel; cases hacc
     | unmatched t to w =>
-      obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
+      obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
       cases out with
       | unmatched _ => simp only [StepOut.Rel] at hrel; subst hrel; cases hacc
     | event i w =>
@@ -583,7 +583,7 @@ theorem kindHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat}
     simp only [kindHitT, endHitT, hfo]
     exact (holds_andT _ _).2 ⟨hre, requestHitT_holds hN hW hpm⟩
   | accepted _ | rejected _ _ | invalidCallers _ | invalidRules _ _ | resolved _ =>
-    exact answerHitT_holds hx hrel hno ((hits_answer (fun _ h => by cases h) (fun _ _ h => by cases h)).1 hhit)
+    exact responseHitT_holds hx hrel hno ((hits_response (fun _ h => by cases h) (fun _ _ h => by cases h)).1 hhit)
 
 end
 

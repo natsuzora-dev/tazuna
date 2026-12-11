@@ -74,7 +74,7 @@ theorem execCommand_error [Runnable v] {a : Acc v} {x : CommandV v.records v.eve
   · intro h; cases h
 
 theorem runCommand_error [Runnable v] {a : Acc v} {x : CommandV v.records v.event v.caller}
-    {input : x.input.den0} {onAnswer} {f : Fault} (h : runCommand a x input onAnswer = .error f) :
+    {input : x.input.den0} {onResponse} {f : Fault} (h : runCommand a x input onResponse = .error f) :
     f.isInvariant = false := by
   simp only [runCommand, bind, Except.bind] at h
   split at h
@@ -84,7 +84,7 @@ theorem runCommand_error [Runnable v] {a : Acc v} {x : CommandV v.records v.even
     · split at h <;> cases h
 
 theorem runQuery_error [Runnable v] {a : Acc v} {x : QueryV v.records v.caller}
-    {input : x.input.den0} {onAnswer} {f : Fault} (h : runQuery a x input onAnswer = .error f) :
+    {input : x.input.den0} {onResponse} {f : Fault} (h : runQuery a x input onResponse = .error f) :
     f.isInvariant = false := by
   simp only [runQuery] at h
   split at h
@@ -95,14 +95,14 @@ theorem runOwn_error [Runnable v] {a : Acc v} {eff : OwnSend v} {f : Fault} (h :
     f.isInvariant = false := by
   obtain ⟨eff, he⟩ := eff
   cases eff with
-  | command name c i j value onAnswer =>
+  | command name c i j value onResponse =>
     revert h
     dsimp only [runOwn]
     generalize (ownCommand (v := v) name i j).get he.2.1 = y
     obtain ⟨x, hmem, hi, hj⟩ := y
     subst hi hj
     exact runCommand_error
-  | query name c i o value onAnswer =>
+  | query name c i o value onResponse =>
     revert h
     dsimp only [runOwn]
     generalize (ownQuery (v := v) name i o).get he.2.1 = y
@@ -127,7 +127,7 @@ theorem begin_error [Runnable v] {s : State v} {x : Input v} {f : Fault}
   cases x with
   | command => rcases hi with ⟨_, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, h, -, he⟩ <;> cases h; exact execCommand_error he
   | query => rcases hi with ⟨_, h, _⟩ | ⟨_, h, _⟩ <;> cases h
-  | answer _ w =>
+  | response _ w =>
     obtain ⟨_, _⟩ := w
     rcases hi with ⟨h, _⟩ | ⟨_, _, _, _, h⟩ <;> cases h
   | event => exact hi.elim

@@ -36,7 +36,7 @@ structure PendingKeyable (P : List AnySite) {e : Ty} (p : Pending e) : Prop wher
   requester : ∀ n t k, p.requester = .machine n ⟨t, k⟩ → t.comparable = true
   input : p.request.input.comparable = true
   ensures : ∀ f ∈ p.request.ensures.get?, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable = true
-  onAnswer : p.request.onAnswer.asSite ∈ P ∧ (Ty.tuple p.request.onAnswer.Γ).comparable = true
+  onResponse : p.request.onResponse.asSite ∈ P ∧ (Ty.tuple p.request.onResponse.Γ).comparable = true
 
 theorem embeddables_of_mem : {vs : List (Alt Ty)} → Ty.embeddabless vs = true → ∀ a ∈ vs, Ty.embeddableFields a.fields = true
   | _ :: vs, h, fs, hm => by
@@ -129,7 +129,7 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
         simp only [ensuresKey] at hens
         exact .query (funKey_read hP hR hsh (hp.ensures f rfl).1 (hq.ensures g rfl).1 (hp.ensures f rfl).2
           (fun c h => hx c (.inl (.inr ⟨f, by simp [Ensures.get?], h⟩))) (fun c h => hy c (.inl (.inr ⟨g, by simp [Ensures.get?], h⟩))) hens)
-  · exact funKey_read hP hR hsh hp.onAnswer.1 hq.onAnswer.1 hp.onAnswer.2 (fun c h => hx c (.inr h))
+  · exact funKey_read hP hR hsh hp.onResponse.1 hq.onResponse.1 hp.onResponse.2 (fun c h => hx c (.inr h))
       (fun c h => hy c (.inr h)) hon
 
 theorem machines_read {r e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')

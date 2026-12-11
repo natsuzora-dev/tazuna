@@ -92,7 +92,7 @@ def Head.tag : Head → String
   | .clause pat => s!"clause {pat}"
   | .guarded pat => s!"guarded {pat}"
 
-def awaitsAnswer : Prim → Bool
+def awaitsResponse : Prim → Bool
   | .requestCommand | .requestQuery | .requestExternalCommand | .requestExternalQuery => true
   | _ => false
 
@@ -166,7 +166,7 @@ def depth : Nat := 10000
 /-- The term with every call of a lambda on all its arguments reduced, so a site's digest and label read what the site
 computes, not how helpers split it; none where they nest deeper than `fuel`. A spec has no recursion, so
 every term reduces, but higher-order helpers can make the reductions nest without bound in the spec's size. A term
-reduced only part of the way would give the site another digest, which orders sites and tells apart answer kinds, and
+reduced only part of the way would give the site another digest, which orders sites and tells apart response kinds, and
 another payload label, so the loader refuses with `Internal.error` instead. -/
 def reduce (fuel : Nat) : ContentTerm Empty → Option (ContentTerm Empty)
   | .node .call (f :: args) => do
@@ -228,7 +228,7 @@ structure Info where
 
 def collect {R : Type} : ContentTerm R → List (SiteName × String × ContentTerm R × Option (ContentTerm R × List (ContentTerm R)))
   | .node .call (.node (.prim p _ _) [] :: kids) =>
-    let here := if awaitsAnswer p then
+    let here := if awaitsResponse p then
       match kids with
       | [_, payload, .close s caps env body] => [(s, caps, body, some (payload, env))]
       | _ => []
@@ -277,7 +277,7 @@ theorem collect_closeSites {R : Type} : (t : ContentTerm R) → ∀ s ∈ t.clos
       · have below' : x ∈ kids'.flatMap collect := List.mem_flatMap.2 ⟨k, hk, hx⟩
         rw [collect.eq_def]
         dsimp only
-        generalize (if awaitsAnswer p then _ else []) = here
+        generalize (if awaitsResponse p then _ else []) = here
         cases hb : here.any (·.1 == x.1) with
         | true =>
           obtain ⟨y, hy, ey⟩ := List.any_eq_true.1 hb

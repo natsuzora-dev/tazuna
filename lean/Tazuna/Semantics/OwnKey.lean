@@ -12,8 +12,8 @@ input, its rejection (a command) or output (a query), and the site of its `on_re
 An effect of the kind is coded by its variant of the effect datatype, after the request kinds' variants; its fields
 are the input and the values the site captured (the origin is always `Own`). -/
 inductive OwnKey where
-  | command (event : Ty) (name : HandleName) (caller input rejection : Ty) (answer : SiteKey)
-  | query (event : Ty) (name : HandleName) (caller input output : Ty) (answer : SiteKey)
+  | command (event : Ty) (name : HandleName) (caller input rejection : Ty) (response : SiteKey)
+  | query (event : Ty) (name : HandleName) (caller input output : Ty) (response : SiteKey)
 deriving DecidableEq
 
 def OwnKey.event : OwnKey → Ty
@@ -22,7 +22,7 @@ def OwnKey.event : OwnKey → Ty
 def OwnKey.name : OwnKey → HandleName
   | .command _ n .. | .query _ n .. => n
 
-def OwnKey.answer : OwnKey → SiteKey
+def OwnKey.response : OwnKey → SiteKey
   | .command _ _ _ _ _ a | .query _ _ _ _ _ a => a
 
 def OwnKey.fields : OwnKey → List Ty

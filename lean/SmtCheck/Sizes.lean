@@ -31,7 +31,7 @@ def sizeRows : List (String × (Nat → Except String Script)) :=
   [("event", writeScript),
    ("event list", eventsScript),
    ("command", twiceScriptOf),
-   ("answer", answerMScriptOf),
+   ("response", responseMScriptOf),
    ("clock", clockFireScript),
    ("own command step", internalScriptOf),
    ("own effect step (2 kinds)", fun k => dispScriptOf k twice),

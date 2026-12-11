@@ -37,12 +37,12 @@ theorem run_results_snoc [Runnable v] (x : Input v) : (s : State v) → (xs : Li
   | _, [] => rfl
   | s, y :: ys => by simp [run, run_results_snoc x _ ys]
 
-/-- A step that shows a class takes place: a step that does not shows no event, sends nothing and gets no answer. -/
+/-- A step that shows a class takes place: a step that does not shows no event, sends nothing and gets no response. -/
 theorem classes_taken [Runnable v] {s : State v} {x : Input v} {c : BehaviorTarget} (h : c ∈ classes v x (step v s x)) :
     (step v s x).outcome.taken = true := by
   cases ht : (step v s x).outcome.taken
   · obtain ⟨-, hev, hout⟩ := step_untaken ht
-    have ha : answerClasses v x (step v s x).outcome = [] := by
+    have ha : responseClasses v x (step v s x).outcome = [] := by
       revert ht
       cases (step v s x).outcome with
       | accepted => nofun

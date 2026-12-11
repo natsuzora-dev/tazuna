@@ -119,7 +119,7 @@ theorem validT_like {n : Nat} (inp : SymInput L v (shapes v) n) (f f' : Term .in
     obtain ⟨x', hx'⟩ := at_ok _ _ _ (need_ok.1 hx)
     rw [hc', hx']
     exact ⟨_, rfl⟩
-  case answer k j to value =>
+  case response k j to value =>
     simp only [SymInput.validT] at h ⊢
     obtain ⟨c', hc'⟩ := at_ok _ _ _ (need_ok.1 h)
     rw [hc']

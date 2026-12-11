@@ -33,7 +33,7 @@ variable (i : Nat) (okV : Nat → Prop)
 mutual
 /-- Every value of the type declaration `i` that the value holds, or that a function returns at arguments for which
 this holds, is built with a constructor `okV` allows. A kept function is read by its meaning; an effect by the events
-its `on_response` returns at any answer of a type that cannot hold such a value. A request's `on_response` runs only in a
+its `on_response` returns at any response of a type that cannot hold such a value. A request's `on_response` runs only in a
 later step, so a request is not read. -/
 def Ok : (t : Ty) → t.den → Prop
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
@@ -702,11 +702,11 @@ theorem execCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a
 
 theorem runCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : CommandV v.records v.event v.caller)
     (hx : x ∈ v.commands) (hd : ∀ k ∈ x.decide.evs i, okV k)
-    (input : x.input.den0) (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
-    (hoa : ∀ y, ∀ z ∈ Ty.listItems (onAnswer.eval y), Ok i okV v.event z) {a' : Acc v}
-    (h : runCommand a x input onAnswer = .ok a') : AccOk i okV b a' := by
+    (input : x.input.den0) (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
+    (hoa : ∀ y, ∀ z ∈ Ty.listItems (onResponse.eval y), Ok i okV v.event z) {a' : Acc v}
+    (h : runCommand a x input onResponse = .ok a') : AccOk i okV b a' := by
   have hps : (Ty.tuple [Ty.result Ty.nil x.rejection]).isData = true := by
-    have := onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+    have := onResponse.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
   simp only [runCommand, bind, Except.bind] at h
   split at h
   · cases h
@@ -715,20 +715,20 @@ theorem runCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a)
   · rename_i r hr
     have hi1 := execCommand_ok hi hq hc a ha x hx hd own input hr
     split at h
-    · cases h; exact applyEvents_ok hi hq hc _ (fn_events onAnswer hps _ (hoa _)) _ (hi1 _ (.inl rfl))
-    · cases h; exact applyEvents_ok hi hq hc _ (fn_events onAnswer hps _ (hoa _)) _ (hi1 _ (.inr ⟨_, rfl⟩))
+    · cases h; exact applyEvents_ok hi hq hc _ (fn_events onResponse hps _ (hoa _)) _ (hi1 _ (.inl rfl))
+    · cases h; exact applyEvents_ok hi hq hc _ (fn_events onResponse hps _ (hoa _)) _ (hi1 _ (.inr ⟨_, rfl⟩))
 
 theorem runQuery_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : QueryV v.records v.caller)
-    (input : x.input.den0) (onAnswer : Fun (Ty.fn [x.output] (.list v.event)))
-    (hoa : ∀ y, ∀ z ∈ Ty.listItems (onAnswer.eval y), Ok i okV v.event z) {a' : Acc v}
-    (h : runQuery a x input onAnswer = .ok a') : AccOk i okV b a' := by
+    (input : x.input.den0) (onResponse : Fun (Ty.fn [x.output] (.list v.event)))
+    (hoa : ∀ y, ∀ z ∈ Ty.listItems (onResponse.eval y), Ok i okV v.event z) {a' : Acc v}
+    (h : runQuery a x input onResponse = .ok a') : AccOk i okV b a' := by
   have hps : (Ty.tuple [x.output]).isData = true := by
-    have := onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+    have := onResponse.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
   simp only [runQuery] at h
   split at h
   · cases h
   · cases h
-    refine applyEvents_ok hi hq hc _ (fn_events onAnswer hps _ (hoa _)) _ ?_
+    refine applyEvents_ok hi hq hc _ (fn_events onResponse hps _ (hoa _)) _ ?_
     exact ⟨ha.events, ha.own, ha.out⟩
 
 end
@@ -741,7 +741,7 @@ theorem runOwn_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (ef
     (he : EffectOk i okV (EffectV.own eff.1)) {a' : Acc v} (h : runOwn a eff = .ok a') : AccOk i okV b a' := by
   obtain ⟨eff, _⟩ := eff
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, hown, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  rcases h with ⟨x, hmem, hown, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
   · have hrej := (hq.commands x hmem).2.1
     refine runCommand_ok hi hq hc a ha x hmem (fun k hk => hc k ?_) _ _ (he hrej) h
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap, List.mem_filter]
@@ -773,7 +773,7 @@ def EntryOk (P : List AnySite) (i : Nat) (okV : Nat → Prop) : Input v → Prop
   | .command k _ _ =>
     hasOutside (v.commands.get k).callers = false ∨ ∀ n ∈ (v.commands.get k).decide.evs i, okV n
   | .query .. => True
-  | .answer _ ⟨t, _⟩ => t.mentions i = false ∧ ∀ s ∈ sitesOf P (.fn [t] (.list v.event)),
+  | .response _ ⟨t, _⟩ => t.mentions i = false ∧ ∀ s ∈ sitesOf P (.fn [t] (.list v.event)),
       (Ty.tuple s.1).mentions i = false ∧ ∀ n ∈ s.2.body.evs i (s.2.defs.evs i), okV n
   | .event k _ => ∀ n ∈ (v.subscriptions.get k).wrap.evs i, okV n
   | .clock _ | .timer _ => True
@@ -803,7 +803,7 @@ theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k 
       cases hca.1
     · exact fin _ _ (execCommand_ok hi hq hc _ (accOk_start true s) _ hmem hx _ _ hca.2 _ (.inl rfl))
   | query => exact hca.elim
-  | answer to w =>
+  | response to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨p, h, hp, -, rfl⟩ := hca
     refine fin _ _ ?_
@@ -812,9 +812,9 @@ theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k 
     subst h
     obtain ⟨ht, hsites⟩ := hx
     obtain ⟨hΓ, hev⟩ := hsites _ hsite
-    have hps : (Ty.tuple [answerTy p.request.output p.request.rejection]).isData = true := by
-      have := p.request.onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
-    have hf := p.request.onAnswer.ok_eval (okV := okV) hi hev (oks_free _ hΓ _)
+    have hps : (Ty.tuple [responseTy p.request.output p.request.rejection]).isData = true := by
+      have := p.request.onResponse.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+    have hf := p.request.onResponse.ok_eval (okV := okV) hi hev (oks_free _ hΓ _)
     exact applyEvents_ok hi hq hc _ (fn_events _ hps _ (hf _ (oks_free _ (by
       simp only [Ty.mentionsL, ht]; rfl) _))) _ (accOk_start true _)
   | event k value =>
@@ -1339,13 +1339,13 @@ theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (eff : OwnSend
     (he : EffectOk i okV (EffectV.own eff.1)) {a' : Acc v} (h : runOwn a eff = .ok a') : QueueOk P' a' := by
   obtain ⟨eff, _⟩ := eff
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, hown, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  rcases h with ⟨x, hmem, hown, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
   · have hrej := (hq.commands x hmem).2.1
     have hd : ∀ k ∈ x.decide.evs i, okV k := fun k hk => hc k (by
       simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap, List.mem_filter]
       exact .inr ⟨x, ⟨hmem, hown⟩, hk⟩)
     have hps : (Ty.tuple [Ty.result Ty.nil x.rejection]).isData = true := by
-      have := onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+      have := onResponse.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     simp only [runCommand, bind, Except.bind] at h
     split at h
     · cases h
@@ -1358,7 +1358,7 @@ theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (eff : OwnSend
       · cases h
         exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he hrej _)) _ (hl _ (.inr ⟨_, rfl⟩))
   · have hps : (Ty.tuple [x.output]).isData = true := by
-      have := onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+      have := onResponse.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     simp only [runQuery] at h
     split at h
     · cases h

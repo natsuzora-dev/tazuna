@@ -92,7 +92,7 @@ theorem step_outcome_tys [Runnable v] (s : State v) (x : Input v) :
     obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := hk
     · exact ⟨nofun, nofun⟩
     · exact ⟨fun w h => by cases h; exact hq i, nofun⟩
-  | answer to w =>
+  | response to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨rfl, -⟩ | ⟨p, e, rs, -, -, -, rfl⟩ := hk <;> exact ⟨nofun, nofun⟩
   | event => exact hk.elim
@@ -141,11 +141,11 @@ def Run.inLine [Runnable v] (chk : Ir.Checked P v) (run : Run v) (hinv : Pending
     (x : Input v) → (step v run.state x).outcome ≠ .halted (.notEnabled .unmatched) → InLine
   | .command i caller input, _ => request (v.commands.get i).name caller ⟨_, input⟩ (command_wire i)
   | .query i caller input, _ => request (v.queries.get i).name caller ⟨_, input⟩ (query_wire i)
-  | .answer to ⟨ty, value⟩, hm =>
+  | .response to ⟨ty, value⟩, hm =>
     match hp : run.state.pending.find? (·.id == to) with
     | none => (hm (by rw [step_unmatched fun p h => by rw [hp] at h; cases h])).elim
     | some p =>
-      match hty : Ty.same ty (answerTy p.request.output p.request.rejection) with
+      match hty : Ty.same ty (responseTy p.request.output p.request.rejection) with
       | none => (hm (by rw [step_unmatched fun p' h => by rw [hp] at h; cases h; exact hty])).elim
       | some ⟨h⟩ =>
         have hs := atShapes_tys (hinv.shaped p (List.mem_of_find?_eq_some hp))

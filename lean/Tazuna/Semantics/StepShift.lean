@@ -524,8 +524,8 @@ inductive Input.Renaming (R : Renaming) (now now' : Int) : Input v → Input v �
   | query (i : Fin v.queries.length) {c c' : v.caller.den0} {x x' : (v.queries.get i).input.den0} :
       Ty.rel0 R.ctr v.caller c c' → Ty.rel0 R.ctr _ x x' →
       Input.Renaming R now now' (.query i c x) (.query i c' x')
-  | answer {to to' : Nat} {w w' : WireVal} : R.wire.rel to to' → WireVal.Rel R.ctr w w' →
-      Input.Renaming R now now' (.answer to w) (.answer to' w')
+  | response {to to' : Nat} {w w' : WireVal} : R.wire.rel to to' → WireVal.Rel R.ctr w w' →
+      Input.Renaming R now now' (.response to w) (.response to' w')
   | event (i : Fin v.subscriptions.length) {x x' : (v.subscriptions.get i).event.den0} :
       Ty.rel0 R.ctr _ x x' → Input.Renaming R now now' (.event i x) (.event i x')
   | clock {n n' : Nat} : R.ctr.point .ms (now + n) (now' + n') → Input.Renaming R now now' (.clock n) (.clock n')
@@ -564,10 +564,10 @@ theorem haltState_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (
     exact ⟨hrec, hmach, hpend, hnow, from_succ hfr, hn⟩
   | _ => exact hs
 
-theorem answer_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {to to' : Nat}
+theorem response_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {to to' : Nat}
     (hto : R.wire.rel to to') {t : Ty} {x x' : t.den0}
     (hx : Ty.rel0 R.ctr t x x') :
-    BegunRen R (begin s (.answer to ⟨t, x⟩)) (begin s' (.answer to' ⟨t, x'⟩)) := by
+    BegunRen R (begin s (.response to ⟨t, x⟩)) (begin s' (.response to' ⟨t, x'⟩)) := by
   have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PartialBijection.rel_beq h.1 hto) hs.2.2.1
   simp only [begin]
   revert hf
@@ -581,22 +581,22 @@ theorem answer_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : Stat
     obtain ⟨pid', psnd', pext', preq'⟩ := p'
     obtain ⟨-, -, -, hrq⟩ := hp
     cases hrq with
-    | @mk name input output rejection value value' holds holds' onAnswer onAnswer' hval hholds hon =>
+    | @mk name input output rejection value value' holds holds' onResponse onResponse' hval hholds hon =>
       dsimp only
-      cases Ty.same t (answerTy output rejection) with
+      cases Ty.same t (responseTy output rejection) with
       | none => rfl
       | some e =>
         obtain ⟨e⟩ := e
         subst e
         dsimp only
-        have hb : RequestV.holds ⟨name, input, output, rejection, value, holds, onAnswer⟩ x =
-            RequestV.holds ⟨name, input, output, rejection, value', holds', onAnswer'⟩ x' := by
+        have hb : RequestV.holds ⟨name, input, output, rejection, value, holds, onResponse⟩ x =
+            RequestV.holds ⟨name, input, output, rejection, value', holds', onResponse'⟩ x' := by
           unfold RequestV.holds
           cases hholds with
           | command => rfl
           | query hh => exact toBool_rel (hh.fn (value, x, ()) (value', x', ()) ⟨hval, hx, trivial⟩)
         rw [hb]
-        cases RequestV.holds ⟨name, input, output, rejection, value', holds', onAnswer'⟩ x' with
+        cases RequestV.holds ⟨name, input, output, rejection, value', holds', onResponse'⟩ x' with
         | false => rfl
         | true =>
           obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
@@ -635,9 +635,9 @@ theorem begin_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State
     match y, y', he with
     | .error _, .error _, h => exact h
     | .ok _, .ok _, h => exact .mk h
-  | answer hto hw =>
+  | response hto hw =>
     cases hw with
-    | mk hx => exact answer_ren ho hmo hs hto hx
+    | mk hx => exact response_ren ho hmo hs hto hx
   | @event i y y' hx =>
     obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
     simp only [begin]

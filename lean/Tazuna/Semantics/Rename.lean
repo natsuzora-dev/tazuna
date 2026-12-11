@@ -519,21 +519,21 @@ inductive Ensures.Rel (R : ValRen) {i o : Ty} : {j : Option Ty} → Ensures Fun 
 inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV e → RequestV e → Prop
   | mk (name : HandleName) (input output : Ty) (rejection : Option Ty) {value value' : input.den0}
       {holds holds' : Ensures Fun input output rejection}
-      {onAnswer onAnswer' : Fun (Ty.fn [answerTy output rejection] (.list e))} :
-      Ty.rel0 R input value value' → Ensures.Rel R holds holds' → Fun.Rel R onAnswer onAnswer' →
-      RequestV.Rel R ⟨name, input, output, rejection, value, holds, onAnswer⟩
-        ⟨name, input, output, rejection, value', holds', onAnswer'⟩
+      {onResponse onResponse' : Fun (Ty.fn [responseTy output rejection] (.list e))} :
+      Ty.rel0 R input value value' → Ensures.Rel R holds holds' → Fun.Rel R onResponse onResponse' →
+      RequestV.Rel R ⟨name, input, output, rejection, value, holds, onResponse⟩
+        ⟨name, input, output, rejection, value', holds', onResponse'⟩
 
 inductive OwnEffectV.Rel (R : ValRen) {e : Ty} : OwnEffectV e → OwnEffectV e → Prop
   | command (name : HandleName) (c input rejection : Ty) {value value' : input.den0}
-      {onAnswer onAnswer' : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e))} :
-      Ty.rel0 R input value value' → Fun.Rel R onAnswer onAnswer' →
-      OwnEffectV.Rel R (.command name c input rejection value onAnswer)
-        (.command name c input rejection value' onAnswer')
+      {onResponse onResponse' : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e))} :
+      Ty.rel0 R input value value' → Fun.Rel R onResponse onResponse' →
+      OwnEffectV.Rel R (.command name c input rejection value onResponse)
+        (.command name c input rejection value' onResponse')
   | query (name : HandleName) (c input output : Ty) {value value' : input.den0}
-      {onAnswer onAnswer' : Fun (Ty.fn [output] (.list e))} :
-      Ty.rel0 R input value value' → Fun.Rel R onAnswer onAnswer' →
-      OwnEffectV.Rel R (.query name c input output value onAnswer) (.query name c input output value' onAnswer')
+      {onResponse onResponse' : Fun (Ty.fn [output] (.list e))} :
+      Ty.rel0 R input value value' → Fun.Rel R onResponse onResponse' →
+      OwnEffectV.Rel R (.query name c input output value onResponse) (.query name c input output value' onResponse')
 
 inductive EffectV.Rel (R : ValRen) {e : Ty} : EffectV e → EffectV e → Prop
   | request {x y : RequestV e} : RequestV.Rel R x y → EffectV.Rel R (.request x) (.request y)

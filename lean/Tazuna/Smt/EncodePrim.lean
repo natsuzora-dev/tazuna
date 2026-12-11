@@ -244,7 +244,7 @@ theorem effectT_ok {key : EffectKey} {it : Term (L.sort key.input)} {ens ans : L
     (h : effectT L key it ens ans = .ok t) :
     ∃ d n k de da, L.find? (.dsl .effect [key.event]) = some (d, n) ∧ (L.effectsOf key.event)[k]? = some key ∧
       (∃ m, L.find? (.tuple key.ensures.keyΓ) = some (de, m)) ∧
-      (∃ m, L.find? (.tuple key.answer.Γ) = some (da, m)) ∧ ∃ h : L.find? (.dsl .effect [key.event]) = some (d, n),
+      (∃ m, L.find? (.tuple key.response.Γ) = some (da, m)) ∧ ∃ h : L.find? (.dsl .effect [key.event]) = some (d, n),
       t = Term.ofFound h (.ctor d k [⟨_, it⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 ans⟩]) := by
   simp only [effectT] at h
   obtain ⟨⟨d, n, h1⟩, -, h⟩ := bind_ok.1 h
@@ -259,7 +259,7 @@ theorem effectT_ok {key : EffectKey} {it : Term (L.sort key.input)} {ens ans : L
 theorem ownT_ok {key : OwnKey} {it : Term (L.sort key.input)} {ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .effect [key.event]))}
     (h : ownT L key it ans = .ok t) :
     ∃ d n k da, L.find? (.dsl .effect [key.event]) = some (d, n) ∧ (L.ownsOf key.event)[k]? = some key ∧
-      (∃ m, L.find? (.tuple key.answer.Γ) = some (da, m)) ∧
+      (∃ m, L.find? (.tuple key.response.Γ) = some (da, m)) ∧
       ∃ h : L.find? (.dsl .effect [key.event]) = some (d, n),
       t = Term.ofFound h (.ctor d ((L.effectsOf key.event).length + k) [⟨_, it⟩, ⟨_, .ctor da 0 ans⟩]) := by
   simp only [ownT] at h

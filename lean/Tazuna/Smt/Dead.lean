@@ -56,7 +56,7 @@ theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery v = fals
   simp only [classes, hs, List.map_nil, List.append_nil] at hcl
   rcases Step.done_inv hb with ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩
   · cases w <;>
-    · simp only [answerClasses, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at hcl
+    · simp only [responseClasses, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at hcl
       first
       | (subst hcl
          cases g <;> simp_all [BehaviorTarget.byQuery]
@@ -65,7 +65,7 @@ theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery v = fals
          cases hcov
          simp [BehaviorTarget.byQuery] at hg
          exact hg _ (List.get_mem _ _) rfl)
-  · simp only [answerClasses, List.mem_cons, List.not_mem_nil, or_false] at hcl
+  · simp only [responseClasses, List.mem_cons, List.not_mem_nil, or_false] at hcl
     subst hcl
     cases g <;> simp_all [BehaviorTarget.byQuery]
 
@@ -209,10 +209,10 @@ theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv :
   · obtain ⟨i, c, y, rfl⟩ := hq
     exact query_unshown hg _ i c y
   · obtain ⟨w, hf⟩ := hf
-    rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, answerClasses] at hc
+    rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
   · rw [step_command_own _ _ _ _ ho]
     rintro ⟨cl, hcl, rfl⟩
-    simp only [classes, answerClasses, List.map_nil, List.append_nil, List.mem_singleton] at hcl
+    simp only [classes, responseClasses, List.map_nil, List.append_nil, List.mem_singleton] at hcl
     subst hcl
     simp only [BehaviorTarget.byOwn, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hown
     exact hown _ (List.get_mem _ _) ⟨rfl, ho⟩
@@ -245,7 +245,7 @@ theorem unshown_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (sen
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
   rcases inputs_fit chk hin hW x hxb with hx | hu
   · exact unshown_at chk he senv hg hown hinit is hvalid x False.elim hl hW hx hxb hno
-  · rw [hu]; rintro ⟨c, hc, -⟩; simp [classes, answerClasses] at hc
+  · rw [hu]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
 
 end
 

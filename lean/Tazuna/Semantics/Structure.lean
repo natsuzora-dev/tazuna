@@ -72,7 +72,7 @@ structure RuleV (t : Ty) where
   holds : Fun (Ty.fn [t] .bool)
   place : SpecPlace
 
-@[reducible] def answerTy (output : Ty) : Option Ty → Ty
+@[reducible] def responseTy (output : Ty) : Option Ty → Ty
   | some rejection => Ty.result output rejection
   | none => output
 
@@ -81,7 +81,7 @@ inductive Ensures (F : Ty → Type) (input output : Ty) : Option Ty → Type whe
   | query (f : F (Ty.fn [input, output] .bool)) : Ensures F input output none
 
 def Ensures.get? {F : Ty → Type} {i o : Ty} : {j : Option Ty} → Ensures F i o j →
-    Option (F (Ty.fn [i, answerTy o j] .bool))
+    Option (F (Ty.fn [i, responseTy o j] .bool))
   | _, .command => none
   | _, .query f => some f
 
@@ -92,7 +92,7 @@ structure RequestV (e : Ty) where
   rejection : Option Ty
   value : input.den0
   ensures : Ensures Fun input output rejection
-  onAnswer : Fun (Ty.fn [answerTy output rejection] (.list e))
+  onResponse : Fun (Ty.fn [responseTy output rejection] (.list e))
 
 /-- Whether the callers include `Own`. -/
 def ownIn {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
@@ -142,9 +142,9 @@ abbrev QueryOf (r c i o : Ty) := { x : QueryV r c // x.input = i ∧ x.output = 
 
 inductive OwnEffectV (e : Ty) where
   | command (handle : HandleName) (c input rejection : Ty) (value : input.den0)
-      (onAnswer : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e)))
+      (onResponse : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e)))
   | query (handle : HandleName) (c input output : Ty) (value : input.den0)
-      (onAnswer : Fun (Ty.fn [output] (.list e)))
+      (onResponse : Fun (Ty.fn [output] (.list e)))
 
 inductive EffectV (e : Ty) where
   | request (x : RequestV e)

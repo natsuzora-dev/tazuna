@@ -353,7 +353,7 @@ theorem ShowsAsked.boundFits (sh : ShowsAsked sv) {F : Prop} (hF : F) :
 /-- A behavior target of the service with its dead questions, where prove asks them. -/
 inductive BehaviorAsked (sv : CheckedService c) where
   | asked (sh : ShowsAsked sv)
-  /-- prove asks nothing about the target: a query's, which only a query's answer shows, or one `--only` leaves out. -/
+  /-- prove asks nothing about the target: a query's, which only a query's response shows, or one `--only` leaves out. -/
   | unasked (g : BehaviorTarget)
 
 def BehaviorAsked.target : BehaviorAsked sv → BehaviorTarget

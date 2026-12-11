@@ -185,7 +185,7 @@ theorem ty_same_iff (a b : Ty) : (Ty.same a b).isSome = true ↔ a = b :=
   ⟨eq_of_same, fun h => h ▸ Ty_same_self a⟩
 
 theorem requestShapesAt_site {ds : List (String × ExternalDeclaredV)} {e : Ty} {P : List AnySite} {sh : RequestShape e}
-    (h : sh ∈ requestShapesAt ds e P) : sh.onAnswer.any ∈ P := by
+    (h : sh ∈ requestShapesAt ds e P) : sh.onResponse.any ∈ P := by
   simp only [requestShapesAt, List.mem_flatMap] at h
   obtain ⟨⟨x, d⟩, -, hd⟩ := h
   cases d with

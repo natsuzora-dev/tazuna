@@ -34,7 +34,7 @@ deriving DecidableEq
 def SymInput.slots : SymInput L v shs n → List (Ty × SlotRole)
   | .command i .. => [(v.caller, .data), ((v.commands.get i).input, .data)]
   | .query i .. => [(v.caller, .data), ((v.queries.get i).input, .data)]
-  | .answer k .. => [(.int, .int), (answerTy shs[k].output shs[k].rejection, .data)]
+  | .response k .. => [(.int, .int), (responseTy shs[k].output shs[k].rejection, .data)]
   | .unmatched t .. => [(.int, .int), (t, .data)]
   | .event i _ => [((v.subscriptions.get i).event, .data)]
   | .clock _ => [(.int, .int)]
@@ -50,31 +50,31 @@ theorem SymInput.mem_tys_of_dataTys {inp : SymInput L v shs n} {t : Ty} (h : t �
 
 def SymInput.terms : SymInput L v shs n → List (Σ s, Term s)
   | .command _ caller input | .query _ caller input => [⟨_, caller⟩, ⟨_, input⟩]
-  | .answer _ _ to value | .unmatched _ to value => [⟨_, to⟩, ⟨_, value⟩]
+  | .response _ _ to value | .unmatched _ to value => [⟨_, to⟩, ⟨_, value⟩]
   | .event _ value => [⟨_, value⟩]
   | .clock advance => [⟨_, advance⟩]
   | .timer _ k => [⟨_, k⟩]
 
 def PickKind.all (v : ServiceV) : List (PickKind v) :=
-  (List.finRange _).map .command ++ (List.finRange _).map .query ++ [.answer] ++ (List.finRange _).map .event ++
+  (List.finRange _).map .command ++ (List.finRange _).map .query ++ [.response] ++ (List.finRange _).map .event ++
     .clock :: (List.finRange _).map .timer
 
 theorem PickKind.mem_all {v : ServiceV} (k : PickKind v) : k ∈ PickKind.all v := by
   cases k <;> simp [PickKind.all]
 
-def PickKind.inputs {L : Layout} {v : ServiceV} (shs : List (PendingShape v.event)) (n : Nat) (answers : Bool) :
+def PickKind.inputs {L : Layout} {v : ServiceV} (shs : List (PendingShape v.event)) (n : Nat) (responses : Bool) :
     PickKind v → List (Nat → SymInput L v shs n)
   | .command i => [fun b => .command i (.var b) (.var (b + 1))]
   | .query i => [fun b => .query i (.var b) (.var (b + 1))]
-  | .answer => if answers then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
-      fun b => .answer k j (.var b) (.var (b + 1)) else []
+  | .response => if responses then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
+      fun b => .response k j (.var b) (.var (b + 1)) else []
   | .event i => [fun b => .event i (.var b)]
   | .clock => [fun b => .clock (.var b)]
   | .timer j => if (v.machines.get j).timers.isSome then [fun b => .timer j (.var b)] else []
 
 def PickKind.writes {v : ServiceV} : PickKind v → Bool
   | .query _ => false
-  | .command _ | .answer | .event _ | .clock | .timer _ => true
+  | .command _ | .response | .event _ | .clock | .timer _ => true
 
 def stepInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput L v shs n) :=
   ((PickKind.all v).filter PickKind.writes).flatMap fun k => (k.inputs shs n true).map (· b)
@@ -82,7 +82,7 @@ def stepInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : 
 theorem mem_stepInputs {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat} {inp : SymInput L v shs n} :
     inp ∈ stepInputs v shs n b ↔
       (((∃ i, i ∈ List.finRange v.commands.length ∧ .command i (.var b) (.var (b + 1)) = inp) ∨
-          ∃ k, k ∈ List.finRange shs.length ∧ ∃ j, j ∈ List.finRange n ∧ .answer k j (.var b) (.var (b + 1)) = inp) ∨
+          ∃ k, k ∈ List.finRange shs.length ∧ ∃ j, j ∈ List.finRange n ∧ .response k j (.var b) (.var (b + 1)) = inp) ∨
         ∃ i, i ∈ List.finRange v.subscriptions.length ∧ .event i (.var b) = inp) ∨
         inp = .clock (.var b) ∨ ∃ j, j ∈ v.timed ∧ .timer j (.var b) = inp := by
   have mem (k : PickKind v) (f : Nat → SymInput L v shs n) (hw : k.writes = true) (hf : f ∈ k.inputs shs n true) :
@@ -100,23 +100,23 @@ theorem mem_stepInputs {v : ServiceV} {shs : List (PendingShape v.event)} {n b :
     · obtain ⟨ht, rfl⟩ := hf; exact .inr (.inr ⟨_, ht, rfl⟩)
   · rintro (((⟨i, -, rfl⟩ | ⟨k, -, j, -, rfl⟩) | ⟨i, -, rfl⟩) | rfl | ⟨j, hj, rfl⟩)
     · exact mem (.command i) (fun b => .command i (.var b) (.var (b + 1))) rfl (List.mem_singleton_self _)
-    · exact mem .answer (fun b => .answer k j (.var b) (.var (b + 1))) rfl
+    · exact mem .response (fun b => .response k j (.var b) (.var (b + 1))) rfl
         (List.mem_flatMap.2 ⟨k, List.mem_finRange k, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩)
     · exact mem (.event i) (fun b => .event i (.var b)) rfl (List.mem_singleton_self _)
     · exact mem .clock (fun b => .clock (.var b)) rfl (List.mem_singleton_self _)
     · exact mem (.timer j) (fun b => .timer j (.var b)) rfl (by simp only [PickKind.inputs, (List.mem_filter.1 hj).2, ite_true, List.mem_singleton])
 
 def SymInput.atFirst : SymInput L v shs n → Bool
-  | .answer _ j _ _ => j.1 == 0
+  | .response _ j _ _ => j.1 == 0
   | .command .. | .query .. | .unmatched .. | .event .. | .clock .. | .timer .. => true
 
 /-- Whether an outside caller can send the step's inputs, as `Input.Routed` says of an input: not those of a command no
 outside caller is listed for, which `step_command_own` settles without a question. -/
 def SymInput.routed : SymInput L v shs n → Bool
   | .command i .. => hasOutside (v.commands.get i).callers
-  | .query .. | .answer .. | .unmatched .. | .event .. | .clock .. | .timer .. => true
+  | .query .. | .response .. | .unmatched .. | .event .. | .clock .. | .timer .. => true
 
-/-- The steps prove asks about: one per input an outside caller can send, an answer's at the first pending slot. -/
+/-- The steps prove asks about: one per input an outside caller can send, a response's at the first pending slot. -/
 def proveInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput L v shs n) :=
   (stepInputs v shs n b).filter fun inp => inp.atFirst && inp.routed
 
@@ -128,7 +128,7 @@ end
 
 def StepOut.reached {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → Term .bool
   | .command o => o.admittedAnd (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))
-  | .answer o => o.holds
+  | .response o => o.holds
   | .clock o => o.taken
   | _ => tt
 
@@ -138,7 +138,7 @@ abbrev AdmitOut.ensuresBroken {L : Layout} {v : ServiceV} {shs : List (PendingSh
 
 def StepOut.finish? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → Option (FinishOut L v shs)
   | .command o => some o.finish
-  | .answer o => some o.finish
+  | .response o => some o.finish
   | .event o => some o
   | .clock o => some o.finish
   | _ => none

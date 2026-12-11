@@ -185,10 +185,10 @@ def ring : Input svc := .timer ⟨⟨0, by decide⟩, (0 : Int)⟩
 #guard (step svc (after s0 [cmd 1 5, cmd 1 1, wait 10]) ring).out.map (·.name) == ["ping"]
 #guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) ring == "notEnabled timerNotDue"
 #guard (after s0 [wait 5, wait 4]).now == 9
-#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) ==
+#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.response 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) ==
   "accepted"
-#guard summary s0 (.answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) == "notEnabled unmatched"
-#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.answer 0 ⟨.int, (0 : Int)⟩) == "notEnabled unmatched"
+#guard summary s0 (.response 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) == "notEnabled unmatched"
+#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.response 0 ⟨.int, (0 : Int)⟩) == "notEnabled unmatched"
 private def sendE {Γ : List Ty} (n : Int) : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestCommand [.int, .int, .int, .int, .str] rfl default)
     (.cons addE (.cons (.int n) (.cons (keptE 5 (.lam (.list .nil default))) .nil)))
@@ -287,8 +287,8 @@ instance runnable_asking : Runnable asking := Runnable.of_effects (by
 def askingUntil : List (Input asking) :=
   [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
     .clock 10, .timer ⟨⟨0, by decide⟩, (0 : Int)⟩]
-#guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩]) == "notEnabled responseBreaks"
-#guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩, .answer 0 ⟨.int, (3 : Int)⟩]) == "accepted"
+#guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩]) == "notEnabled responseBreaks"
+#guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩, .response 0 ⟨.int, (3 : Int)⟩]) == "accepted"
 def specWith (xs : List ExternalV) : SpecV := Prim.spec.den default [] rfl (([svc.decl] : List ServiceDecl), xs, ())
 #guard ((specWith [⟨"text", [.source "moved" .str default], default⟩, ⟨"clock", [.source "moved" .int default], default⟩]).services.map fun v =>
   v.subscriptions.map (·.source)) == [[some "clock"]]

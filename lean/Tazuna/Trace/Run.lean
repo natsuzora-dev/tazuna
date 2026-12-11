@@ -78,7 +78,7 @@ theorem Bind.enc_wire (ns : Bind) {t : Ty} (he : t.encodes = true) (x : t.den0) 
   ⟨rfl, (Option.some_get _).symm⟩
 
 def Bind.responseWire (ns : Bind) (o : Ty) (ho : o.encodes = true) :
-    (rj : Option Ty) → (∀ j, rj = some j → j.encodes = true) → (answerTy o rj).den0 → Bind × Except Wire Wire
+    (rj : Option Ty) → (∀ j, rj = some j → j.encodes = true) → (responseTy o rj).den0 → Bind × Except Wire Wire
   | some _, _, .inl (x, ()) => let (ns, w) := ns.enc ho x; (ns, .ok w)
   | some j, hj, .inr (.inl (x, ())) => let (ns, w) := ns.enc (hj j rfl) x; (ns, .error w)
   | none, _, x => let (ns, w) := ns.enc ho x; (ns, .ok w)
@@ -138,7 +138,7 @@ def responseLine (ns : Bind) (to : String) : (o : Outcome) → o.Writes → Bind
 
 def _root_.Tazuna.Ir.Input.wraps {v : ServiceV} : Input v → Bool
   | .event .. => true
-  | .command .. | .query .. | .answer .. | .clock .. | .timer .. => false
+  | .command .. | .query .. | .response .. | .clock .. | .timer .. => false
 
 def _root_.Tazuna.Ir.Input.shownEvents {v : ServiceV} (x : Input v) (evs : List v.event.den0) : List v.event.den0 :=
   if x.wraps then evs.drop 1 else evs

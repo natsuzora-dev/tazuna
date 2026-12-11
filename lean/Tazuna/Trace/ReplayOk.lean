@@ -872,33 +872,33 @@ theorem inv_out [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) {s : Stat
     exact this.1
 
 theorem responseWire_names (ns : Bind) (o : Ty) (he : o.encodes = true) : (rj : Option Ty) →
-    (hj : ∀ j, rj = some j → j.encodes = true) → (x : (answerTy o rj).den0) →
-    (ns.responseWire o he rj hj x).1 = ns.bind (idsOf (answerTy o rj) x)
-  | some _, _, .inl (x, ()) => by simp [Bind.responseWire, Bind.enc, answerTy, Ty.result, idsOf, idsOfAlts, idsOfFields]
-  | some _, _, .inr (.inl (x, ())) => by simp [Bind.responseWire, Bind.enc, answerTy, Ty.result, idsOf, idsOfAlts, idsOfFields]
-  | none, _, x => by simp [Bind.responseWire, Bind.enc, answerTy]
+    (hj : ∀ j, rj = some j → j.encodes = true) → (x : (responseTy o rj).den0) →
+    (ns.responseWire o he rj hj x).1 = ns.bind (idsOf (responseTy o rj) x)
+  | some _, _, .inl (x, ()) => by simp [Bind.responseWire, Bind.enc, responseTy, Ty.result, idsOf, idsOfAlts, idsOfFields]
+  | some _, _, .inr (.inl (x, ())) => by simp [Bind.responseWire, Bind.enc, responseTy, Ty.result, idsOf, idsOfAlts, idsOfFields]
+  | none, _, x => by simp [Bind.responseWire, Bind.enc, responseTy]
 
 theorem responseWire_dec {ns : Bind} {lookup : String → Option IdV} {o : Ty} (ho : o.ordered = true)
     (hoc : o.comparable = true) (he : o.encodes = true) : (rj : Option Ty) →
     (∀ j, rj = some j → j.ordered = true ∧ j.comparable = true) → (hj : ∀ j, rj = some j → j.encodes = true) →
-    (x : (answerTy o rj).den0) →
+    (x : (responseTy o rj).den0) →
     (∀ a b s, (ns.responseWire o he rj hj x).1.idName (.fresh a b) = some s → lookup s = some (.fresh a b)) →
     ∃ x', (∀ b : Bind, b.ids.keyOf = lookup → decResponse b o rj (ns.responseWire o he rj hj x).2 = some x') ∧
-      Ty.Same (answerTy o rj) x x' ∧
-      ∀ a b, IdV.fresh a b ∈ idsOf (answerTy o rj) x ↔ IdV.fresh a b ∈ idsOf (answerTy o rj) x'
+      Ty.Same (responseTy o rj) x x' ∧
+      ∀ a b, IdV.fresh a b ∈ idsOf (responseTy o rj) x ↔ IdV.fresh a b ∈ idsOf (responseTy o rj) x'
   | some j, hjo, hj, .inl (x, ()), hid => by
     have hw := (Bind.enc_wire ns he x).2
     simp only [Bind.responseWire] at hid ⊢
     obtain ⟨y, hy, hs⟩ := dec_same ho hoc hid hw
     refine ⟨.inl (y, ()), fun b hb => by simp only [decResponse, hb, hy]; rfl, ⟨hs, trivial⟩, fun a' b' => ?_⟩
-    simp only [answerTy, Ty.result, idsOf, idsOfAlts, idsOfFields, List.append_nil]
+    simp only [responseTy, Ty.result, idsOf, idsOfAlts, idsOfFields, List.append_nil]
     exact ids_iff hw hs a' b'
   | some j, hjo, hj, .inr (.inl (x, ())), hid => by
     have hw := (Bind.enc_wire ns (hj j rfl) x).2
     simp only [Bind.responseWire] at hid ⊢
     obtain ⟨y, hy, hs⟩ := dec_same (hjo j rfl).1 (hjo j rfl).2 hid hw
     refine ⟨.inr (.inl (y, ())), fun b hb => by simp only [decResponse, hb, hy]; rfl, ⟨hs, trivial⟩, fun a' b' => ?_⟩
-    simp only [answerTy, Ty.result, idsOf, idsOfAlts, idsOfFields, List.append_nil]
+    simp only [responseTy, Ty.result, idsOf, idsOfAlts, idsOfFields, List.append_nil]
     exact ids_iff hw hs a' b'
   | none, _, _, x, hid => by
     have hw := (Bind.enc_wire ns he x).2
@@ -915,7 +915,7 @@ theorem noResponse [Runnable v] (s : State v) (x : Input v) (hc : ∀ i c y, x �
   cases x with
   | command i c y => exact absurd rfl (hc i c y)
   | query i c y => exact absurd rfl (hq i c y)
-  | answer to w =>
+  | response to w =>
     obtain ⟨t, value⟩ := w
     refine step_cases (fun r hb => ?_) fun _ _ =>
       ⟨fun w h => absurd h (finish_responds).1, fun w h => absurd h (finish_responds).2⟩
@@ -1003,7 +1003,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
       simp [readIn, hdc, hfin, hnc, hdi]; rfl
     · simp only [Input.ids, List.mem_append]
       rw [ids_iff hc hsc a' b', ids_iff hi hsi a' b']
-  | answer to wv =>
+  | response to wv =>
     obtain ⟨ty, value⟩ := wv
     simp only [Run.inLine] at hw
     split at hw
@@ -1025,7 +1025,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
       (fun j hj => wire_encodes chk (hsj j hj)) value with ⟨ns1, a⟩
     simp only [ha, InLine.mk.injEq] at hw
     obtain ⟨rfl, rfl, -, rfl⟩ := hw
-    have hn1 : w.names.bind (Input.ids (Input.answer (v := v) to ⟨_, value⟩)) = ns1 := by
+    have hn1 : w.names.bind (Input.ids (Input.response (v := v) to ⟨_, value⟩)) = ns1 := by
       have := responseWire_names w.names p.request.output (wire_encodes chk hso) p.request.rejection
         (fun j hj => wire_encodes chk (hsj j hj)) value
       rw [ha] at this
@@ -1050,8 +1050,8 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
       obtain ⟨pid', psnd', pext', ⟨n', i', o', rj', val', hold', onA'⟩⟩ := p'
       simp only at hout hrej
       subst hout hrej
-      refine ⟨.answer to ⟨_, x'⟩, hn1.symm, rfl,
-        ?_, .answer rfl (.mk hsx), fun _ => noResponse w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
+      refine ⟨.response to ⟨_, x'⟩, hn1.symm, rfl,
+        ?_, .response rfl (.mk hsx), fun _ => noResponse w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
         fun a' b' => hids a' b'⟩
       have hwire : w.names.wires.keyOf wn = some to := hpid ▸ hg.one.wires.keyOf_of_mem hwn
       simp [readIn, hwire, hq, hdec _ rfl]

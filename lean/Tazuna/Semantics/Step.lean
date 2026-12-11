@@ -89,7 +89,7 @@ abbrev TimerRef (v : ServiceV) := TimerAt v.machines
 inductive Input (v : ServiceV) where
   | command (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)
   | query (i : Fin v.queries.length) (caller : v.caller.den0) (input : (v.queries.get i).input.den0)
-  | answer (to : Nat) (value : WireVal)
+  | response (to : Nat) (value : WireVal)
   | event (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0)
   /-- Time moves on by `advance` milliseconds, and no timer fires. -/
   | clock (advance : Nat)
@@ -348,7 +348,7 @@ def timely (s : State v) (time : Int) : Bool :=
 
 def timelyAt (s : State v) : Input v → Bool
   | .clock advance => timely s (s.now + advance)
-  | .command .. | .query .. | .answer .. | .event .. | .timer _ => true
+  | .command .. | .query .. | .response .. | .event .. | .timer _ => true
 
 /-- No timer waits past its bound at the time the state is at: a timer line is never late. -/
 theorem timely_now (s : State v) : timely s s.now = true := by
@@ -513,30 +513,30 @@ def execQuery (s : State v) (x : QueryV v.records v.caller) (caller : (Ty.origin
 
 /-- Runs the service's own command: `OwnOk` says it takes `Own`, so its rules alone judge the input. -/
 def runCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (input : x.input.den0)
-    (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Except Fault (Acc v) :=
+    (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Except Fault (Acc v) :=
   match rulesBroken x.accepts input with
   | some rs => .error (.invalidOwnRequest x.name rs)
   | none => do
     match ← execCommand a x own input with
-    | .accepted a => .ok (applyEvents a (onAnswer.fn (okNil, ())))
-    | .rejected a j => .ok (applyEvents a (onAnswer.fn (.inr (.inl (j, ())), ())))
+    | .accepted a => .ok (applyEvents a (onResponse.fn (okNil, ())))
+    | .rejected a j => .ok (applyEvents a (onResponse.fn (.inr (.inl (j, ())), ())))
 
 /-- Runs the service's own query, judged by its rules alone as `runCommand` is. -/
 def runQuery [Runnable v] (a : Acc v) (x : QueryV v.records v.caller) (input : x.input.den0)
-    (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) : Except Fault (Acc v) :=
+    (onResponse : Fun (Ty.fn [x.output] (.list v.event))) : Except Fault (Acc v) :=
   match rulesBroken x.accepts input with
   | some rs => .error (.invalidOwnRequest x.name rs)
   | none => .ok (applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } }
-      (onAnswer.fn (x.resolve.fn (queryContext a.state a.state.records own input, ()), ())))
+      (onResponse.fn (x.resolve.fn (queryContext a.state a.state.records own input, ()), ())))
 
 /-- Runs an own effect on the command or query it names, which `OwnOk` says the service has. -/
 def runOwn [Runnable v] (a : Acc v) : OwnSend v → Except Fault (Acc v)
-  | ⟨.command name _ i j value onAnswer, h⟩ =>
+  | ⟨.command name _ i j value onResponse, h⟩ =>
     match (ownCommand (v := v) name i j).get h.2.1 with
-    | ⟨x, _, hi, hj⟩ => runCommand a x (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
-  | ⟨.query name _ i o value onAnswer, h⟩ =>
+    | ⟨x, _, hi, hj⟩ => runCommand a x (cast (congrArg Ty.den0 hi) value) (hj ▸ onResponse)
+  | ⟨.query name _ i o value onResponse, h⟩ =>
     match (ownQuery (v := v) name i o).get h.2.1 with
-    | ⟨x, _, hi, ho⟩ => runQuery a x (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
+    | ⟨x, _, hi, ho⟩ => runQuery a x (cast (congrArg Ty.den0 hi) value) (ho ▸ onResponse)
 
 /-- Own effects run first in, first out: the queue's head runs first, and an own effect's events start their effects
 behind every one already waiting (`start`). -/
@@ -602,15 +602,15 @@ def begin [Runnable v] (s : State v) : Input v → Begun v
     match execQuery s q (outside caller) input with
     | .error w => .done (.invalid w)
     | .ok o => .done (.resolved ⟨q.output, o⟩)
-  | .answer to ⟨t, value⟩ =>
+  | .response to ⟨t, value⟩ =>
     match s.pending.find? (·.id == to) with
     | none => .done (.notEnabled .unmatched)
-    | some p => match Ty.same t (answerTy p.request.output p.request.rejection) with
+    | some p => match Ty.same t (responseTy p.request.output p.request.rejection) with
       | none => .done (.notEnabled .unmatched)
       | some ⟨h⟩ =>
         if p.request.holds (h ▸ value) then
           let s' := s.filterPending (·.id != to)
-          .cascade (applyEvents { state := s' } (p.request.onAnswer.fn (h ▸ value, ())))
+          .cascade (applyEvents { state := s' } (p.request.onResponse.fn (h ▸ value, ())))
         else .done (.notEnabled .responseBreaks)
   | .event i value => .cascade (applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())])
   | .clock advance => tick s (s.now + advance) none
@@ -702,10 +702,10 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done 
         (∃ w, h = .invalid w ∧ execQuery s (v.queries.get i) (outside caller) input = .error w) ∨
         ∃ o, h = .resolved ⟨(v.queries.get i).output, o⟩ ∧
           execQuery s (v.queries.get i) (outside caller) input = .ok o
-    | .answer to ⟨t, value⟩ =>
+    | .response to ⟨t, value⟩ =>
         (h = .notEnabled .unmatched ∧ ∀ p, s.pending.find? (·.id == to) = some p →
-          Ty.same t (answerTy p.request.output p.request.rejection) = none) ∨
-        ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
+          Ty.same t (responseTy p.request.output p.request.rejection) = none) ∨
+        ∃ p : Pending v.event, ∃ e : t = responseTy p.request.output p.request.rejection,
           s.pending.find? (·.id == to) = some p ∧ p.request.holds (e ▸ value) = false ∧
           h = .notEnabled .responseBreaks
     | .event .. => False
@@ -725,7 +725,7 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done 
     split at hb <;> cases hb <;> rename_i he
     · exact .inl ⟨_, rfl, he⟩
     · exact .inr ⟨_, rfl, he⟩
-  | answer to w =>
+  | response to w =>
     obtain ⟨t, value⟩ := w
     simp only [begin] at hb
     split at hb
@@ -746,10 +746,10 @@ def Starts [Runnable v] (s : State v) : Input v → Acc v → Prop
       admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = none ∧
       execCommand { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted a)
   | .query .., _ => False
-  | .answer to ⟨t, value⟩, a => ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
+  | .response to ⟨t, value⟩, a => ∃ p : Pending v.event, ∃ e : t = responseTy p.request.output p.request.rejection,
       s.pending.find? (·.id == to) = some p ∧ p.request.holds (e ▸ value) = true ∧
       applyEvents { state := s.filterPending (·.id != to) }
-        (p.request.onAnswer.fn (e ▸ value, ())) = a
+        (p.request.onResponse.fn (e ▸ value, ())) = a
   | .event i value, a => applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = a
   | .clock advance, a => TickStarts s (s.now + advance) none a
   | .timer t, a => TickStarts s s.now (some t) a
@@ -764,7 +764,7 @@ theorem cascade_inv {s : State v} {x : Input v} {a : Acc v}
     · rename_i hadm
       split at h <;> cases h; rename_i he; exact ⟨hadm, he⟩
   | query i caller input => simp only [begin] at h; split at h <;> cases h
-  | answer to w =>
+  | response to w =>
     obtain ⟨t, value⟩ := w
     simp only [begin] at h
     split at h
@@ -806,8 +806,8 @@ theorem query_done (s : State v) (i : Fin v.queries.length) (caller : v.caller.d
   exact ⟨h, hb, step_done hb⟩
 
 theorem step_unmatched {s : State v} {to : Nat} {t : Ty} {value : t.den0}
-    (h : ∀ p, s.pending.find? (·.id == to) = some p → Ty.same t (answerTy p.request.output p.request.rejection) = none) :
-    step v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
+    (h : ∀ p, s.pending.find? (·.id == to) = some p → Ty.same t (responseTy p.request.output p.request.rejection) = none) :
+    step v s (.response to ⟨t, value⟩) = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
   cases hf : s.pending.find? (·.id == to) with
   | none => simp only [step, begin, hf, Begun.finish_done, haltState]
   | some p => simp only [step, begin, hf, h p hf, Begun.finish_done, haltState]
@@ -872,12 +872,12 @@ theorem ownQuery_name {n : HandleName} {i o : Ty} {y} (h : Step.ownQuery (v := v
   · cases hy
 
 theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} {ho : OwnOk v eff} (h : runOwn a ⟨eff, ho⟩ = .ok b) :
-    (∃ x ∈ v.commands, ownIn x.callers = true ∧ ∃ name value onAnswer,
-      eff = .command name v.caller x.input x.rejection value onAnswer ∧ runCommand a x value onAnswer = .ok b) ∨
-    ∃ x ∈ v.queries, ∃ name value onAnswer, eff = .query name v.caller x.input x.output value onAnswer ∧
-      runQuery a x value onAnswer = .ok b := by
+    (∃ x ∈ v.commands, ownIn x.callers = true ∧ ∃ name value onResponse,
+      eff = .command name v.caller x.input x.rejection value onResponse ∧ runCommand a x value onResponse = .ok b) ∨
+    ∃ x ∈ v.queries, ∃ name value onResponse, eff = .query name v.caller x.input x.output value onResponse ∧
+      runQuery a x value onResponse = .ok b := by
   cases eff with
-  | command name c i j value onAnswer =>
+  | command name c i j value onResponse =>
     revert h
     dsimp only [runOwn]
     obtain ⟨⟨hcp⟩, -⟩ := Option.isSome_iff_exists.1 ho.1
@@ -887,8 +887,8 @@ theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} {ho : OwnOk v eff}
     rw [Option.get_of_eq_some ho.2.1 ey]
     obtain ⟨x, hmem, hi, hj⟩ := y
     subst hi hj
-    exact fun h => .inl ⟨x, hmem, hown, name, value, onAnswer, rfl, h⟩
-  | query name c i o value onAnswer =>
+    exact fun h => .inl ⟨x, hmem, hown, name, value, onResponse, rfl, h⟩
+  | query name c i o value onResponse =>
     revert h
     dsimp only [runOwn]
     have hx := ho.2.1
@@ -897,7 +897,7 @@ theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} {ho : OwnOk v eff}
     generalize (ownQuery (v := v) name i o).get hx = y
     obtain ⟨x, hmem, hi, hoo⟩ := y
     subst hi hoo
-    exact fun h => .inr ⟨x, hmem, name, value, onAnswer, rfl, h⟩
+    exact fun h => .inr ⟨x, hmem, name, value, onResponse, rfl, h⟩
 
 end Step
 

@@ -30,7 +30,7 @@ abbrev TakenRun [Runnable v] : State v → List (Input v) → Prop := EachStep f
 def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
   | .command i caller input => Ir.idsOf v.caller caller ++ Ir.idsOf (v.commands.get i).input input
   | .query i caller input => Ir.idsOf v.caller caller ++ Ir.idsOf (v.queries.get i).input input
-  | .answer _ ⟨t, value⟩ => Ir.idsOf t value
+  | .response _ ⟨t, value⟩ => Ir.idsOf t value
   | .event i value => Ir.idsOf (v.subscriptions.get i).event value
   | .clock _ => []
   | .timer t => Ir.idsOf _ t.key

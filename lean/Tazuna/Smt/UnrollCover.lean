@@ -7,21 +7,21 @@ open Tazuna.Ir
 section
 variable {v : ServiceV}
 
-/-- Whether the kind is the input's: the same command, query or subscription, a clock line, or an answer at a shape
-whose answers have the answer's type. -/
+/-- Whether the kind is the input's: the same command, query or subscription, a clock line, or a response at a shape
+whose responses have the response's type. -/
 def SymInput.isOf {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (x : Input v) : SymInput L v shs n → Bool
   | .command i _ _ => match x with | .command i' _ _ => i == i' | _ => false
   | .query i _ _ => match x with | .query i' _ _ => i == i' | _ => false
-  | .answer k _ _ _ => match x with | .answer _ ⟨t, _⟩ => (Ty.same (answerTy shs[k].output shs[k].rejection) t).isSome | _ => false
+  | .response k _ _ _ => match x with | .response _ ⟨t, _⟩ => (Ty.same (responseTy shs[k].output shs[k].rejection) t).isSome | _ => false
   | .unmatched .. => false
   | .event i _ => match x with | .event i' _ => i == i' | _ => false
   | .clock _ => match x with | .clock _ => true | _ => false
   | .timer j _ => match x with | .timer t => j == t.machine | _ => false
 
 theorem SymInput.isOf_of_kind {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} {x : Input v} {inp : SymInput L v shs n}
-    (h : x.kind = inp.kind) (ha : inp.kind ≠ .answer) : inp.isOf x = true := by
+    (h : x.kind = inp.kind) (ha : inp.kind ≠ .response) : inp.isOf x = true := by
   cases inp with
-  | answer | unmatched => simp [SymInput.kind] at ha
+  | response | unmatched => simp [SymInput.kind] at ha
   | clock _ =>
     cases x with
     | clock _ => rfl
@@ -46,14 +46,14 @@ noncomputable def someVal (t : Ty) : Val :=
   open Classical in if h : ∃ w, Sorted L t w then intoSort L t h.choose else .bool false
 
 /-- The values a kind's constants take in the model of a run whose step takes the input `x`: the input's where the
-kind is the input's and they fit; for another answer kind, the answer's wire id and some value; else some value of each sort. -/
+kind is the input's and they fit; for another response kind, the response's wire id and some value; else some value of each sort. -/
 noncomputable def kindVals (hc : v.caller.isData = true) {n : Nat} (x : Input v) (inp : SymInput L v (shapes v) n) :
     List Val :=
   match inp.isOf x, unrollVals L hc x with
   | true, some vs => vs
   | _, _ =>
     match inp, x with
-    | .answer .., .answer to _ => .int (Int.ofNat to) :: (inp.tys.drop 1).map (someVal L)
+    | .response .., .response to _ => .int (Int.ofNat to) :: (inp.tys.drop 1).map (someVal L)
     | _, _ => inp.tys.map (someVal L)
 
 end
@@ -144,12 +144,12 @@ end
 section
 variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
-theorem answer_found [Runnable v] {s : State v} {to : Nat} {t : Ty} {value : t.den0}
-    (hno : (step v s (.answer to ⟨t, value⟩)).outcome ≠ .halted (.notEnabled .unmatched)) :
-    ∃ p, s.pending.find? (·.id == to) = some p ∧ t = answerTy p.request.output p.request.rejection := by
+theorem response_found [Runnable v] {s : State v} {to : Nat} {t : Ty} {value : t.den0}
+    (hno : (step v s (.response to ⟨t, value⟩)).outcome ≠ .halted (.notEnabled .unmatched)) :
+    ∃ p, s.pending.find? (·.id == to) = some p ∧ t = responseTy p.request.output p.request.rejection := by
   refine Classical.byContradiction fun hn => hno ?_
   rw [Step.step_unmatched fun p hf => ?_]
-  cases hsame : Ty.same t (answerTy p.request.output p.request.rejection) with
+  cases hsame : Ty.same t (responseTy p.request.output p.request.rejection) with
   | none => rfl
   | some e => exact absurd ⟨p, hf, e.down⟩ hn
 
@@ -165,12 +165,12 @@ theorem kindVals_of {n : Nat} {x : Input v} {inp : SymInput L v (shapes v) n} {v
     (hv : unrollVals L hc x = some vs) : kindVals L hc x inp = vs := by
   simp [kindVals, hi, hv]
 
-theorem kindVals_answer {n : Nat} {k : Fin (shapes v).length} {j : Fin n} {toT : Term .int} {valT : Term (L.sort _)} {to : Nat} {w : WireVal}
-    (hv : (unrollVals L hc (.answer to w)).isSome = true) :
-    (kindVals L hc (.answer to w) (.answer k j toT valT))[0]? = some (.int (Int.ofNat to)) := by
+theorem kindVals_response {n : Nat} {k : Fin (shapes v).length} {j : Fin n} {toT : Term .int} {valT : Term (L.sort _)} {to : Nat} {w : WireVal}
+    (hv : (unrollVals L hc (.response to w)).isSome = true) :
+    (kindVals L hc (.response to w) (.response k j toT valT))[0]? = some (.int (Int.ofNat to)) := by
   obtain ⟨vs, hvs⟩ := Option.isSome_iff_exists.1 hv
   obtain ⟨t, value⟩ := w
-  cases hi : (SymInput.answer (v := v) (shs := shapes v) k j toT valT).isOf (.answer to ⟨t, value⟩)
+  cases hi : (SymInput.response (v := v) (shs := shapes v) k j toT valT).isOf (.response to ⟨t, value⟩)
   · simp [kindVals, hi]
   · rw [kindVals_of hc hi hvs]
     simp only [unrollVals, inputVals] at hvs
@@ -202,15 +202,15 @@ theorem isOf_of_picks [Runnable v] {ans : Bool} {p : Nat × (Nat → SymInput L 
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, -, j, -, rfl⟩ := hp
       cases x with
-      | answer to w =>
+      | response to w =>
         obtain ⟨ty, value⟩ := w
-        rw [encodeStep_answer_case ht] at hcase
-        have hk0 := kindVals_answer (k := k) (j := j) (toT := .var c) (valT := .var (c + 1)) hc hv
+        rw [encodeStep_response_case ht] at hcase
+        have hk0 := kindVals_response (k := k) (j := j) (toT := .var c) (valT := .var (c + 1)) hc hv
         have h0 := hvars 0 (List.getElem?_eq_some_iff.1 hk0).1
         simp only at h0
         rw [(List.getElem?_eq_some_iff.1 hk0).2, Nat.add_zero] at h0
         obtain ⟨p', hf, hout, hrej⟩ := hit_find s (to := to) hR.pending (by simp [Term.denote, h0]) senv.toStepEnv k j hcase
-        obtain ⟨p'', hf', hty⟩ := answer_found hno
+        obtain ⟨p'', hf', hty⟩ := response_found hno
         rw [hf] at hf'
         cases hf'
         simp only [SymInput.isOf]
@@ -263,7 +263,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, -, j, -, rfl⟩ := hp
       cases x with
-      | answer to w =>
+      | response to w =>
         obtain ⟨t, value⟩ := w
         simp only [SymInput.isOf] at hi
         have heq := eq_of_same hi
@@ -275,7 +275,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
           have h0 := hvars 0 (by simp)
           have h1 := hvars 1 (by simp)
           simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-          simp [SymInput.decode, Term.denote, decodeAnswer, h0, h1, natOf]
+          simp [SymInput.decode, Term.denote, decodeResponse, h0, h1, natOf]
           exact ⟨htd, _, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
         · cases hv
       | _ => simp [SymInput.isOf] at hi
@@ -352,7 +352,7 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
       · simp only [List.mem_flatMap, List.mem_map] at hp
         obtain ⟨k, -, j, -, rfl⟩ := hp
         cases x with
-        | answer to w =>
+        | response to w =>
           obtain ⟨t, value⟩ := w
           simp only [SymInput.isOf] at hi
           have heq := eq_of_same hi
@@ -432,7 +432,7 @@ theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, -, j, -, rfl⟩ := hp
       cases x with
-      | answer to w =>
+      | response to w =>
         obtain ⟨t, value⟩ := w
         simp only [SymInput.isOf] at hi
         have heq := eq_of_same hi
@@ -507,7 +507,7 @@ theorem known_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, -, j, -, rfl⟩ := hp
       cases x with
-      | answer to w =>
+      | response to w =>
         obtain ⟨t, value⟩ := w
         simp only [SymInput.isOf] at hi
         have heq := eq_of_same hi
@@ -675,7 +675,7 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v
       simp [Val.beq]
   have hfound : ∃ inp ∈ inps, inp.kind = x.kind ∧ ∀ t, encodeStep L P v senv S inp = .ok t →
       Holds M (selectsT (.var b) ⟨inp, t⟩) := by
-    have hone : ∀ inp : SymInput L v (shapes v) senv.nT, inp.kind = x.kind → (∀ k j to w, inp ≠ .answer k j to w) →
+    have hone : ∀ inp : SymInput L v (shapes v) senv.nT, inp.kind = x.kind → (∀ k j to w, inp ≠ .response k j to w) →
         (∀ ty to w, inp ≠ .unmatched ty to w) → ∀ t, encodeStep L P v senv S inp = .ok t →
         Holds M (selectsT (.var b) ⟨inp, t⟩) := fun inp he ha hu t ht => by
       rw [selectsT, holds_andT, encodeStep_case_tt ht ha hu]
@@ -701,27 +701,27 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v
       obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.timer t.machine)
         (f := fun b => .timer t.machine (.var b)) (by simp only [PickKind.inputs, htm, ite_true, List.mem_singleton]))
       exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
-    | answer to w =>
+    | response to w =>
       obtain ⟨ty, value⟩ := w
-      obtain ⟨p0, hf, hty⟩ := answer_found (hnu _)
+      obtain ⟨p0, hf, hty⟩ := response_found (hnu _)
       have hi0 : (i != 0) = true := by
         cases i with
         | zero => rw [h0 rfl] at hf; cases hf
         | succ => rfl
-      obtain ⟨k, j, ⟨fx, rfl⟩, hhit⟩ := answer_hit s to (toT := .int (Int.ofNat to)) hR.pending (by simp [Term.denote])
+      obtain ⟨k, j, ⟨fx, rfl⟩, hhit⟩ := response_hit s to (toT := .int (Int.ofNat to)) hR.pending (by simp [Term.denote])
         senv.toStepEnv hf
-      have htk : answerTy (shapes v)[k].output (shapes v)[k].rejection = ty := hty.symm
+      have htk : responseTy (shapes v)[k].output (shapes v)[k].rejection = ty := hty.symm
       have htd : ty.isData = true := by
         simp only [unrollVals, inputVals] at hvs
         split at hvs
         · assumption
         · cases hvs
-      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of .answer (f := fun b => .answer k j (.var b) (.var (b + 1)))
+      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of .response (f := fun b => .response k j (.var b) (.var (b + 1)))
         (by simp only [PickKind.inputs, hi0, ite_true]
             exact List.mem_flatMap.2 ⟨k, List.mem_finRange k, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩))
       refine ⟨_, hc', rfl, fun t ht => ?_⟩
       obtain ⟨p', hp', c', heq, hv, -⟩ := hplaced _ hc'
-      have heq' : SymInput.answer k j (.var c) (.var (c + 1)) = p'.2 c' := heq
+      have heq' : SymInput.response k j (.var c) (.var (c + 1)) = p'.2 c' := heq
       have hcc : c = c' := by
         have hl := (hterms p' hp' c').1
         have ht' := (hterms p' hp' c').2
@@ -730,11 +730,11 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v
         rw [← hl] at ht'
         simpa [SymInput.terms, Term.varNum?, List.range_succ] using ht'
       subst hcc
-      have hk0 := kindVals_answer (k := k) (j := j) (toT := .var c) (valT := .var (c + 1)) hc hvs
+      have hk0 := kindVals_response (k := k) (j := j) (toT := .var c) (valT := .var (c + 1)) hc hvs
       rw [heq'] at hk0
       have h0' := hv 0 (List.getElem?_eq_some_iff.1 hk0).1
       rw [(List.getElem?_eq_some_iff.1 hk0).2, Nat.add_zero] at h0'
-      rw [selectsT, holds_andT, encodeStep_answer_case ht]
+      rw [selectsT, holds_andT, encodeStep_response_case ht]
       refine ⟨hpickEq _ rfl, ?_⟩
       simpa [Holds, Found.view, Term.denote, h0'] using hhit
   obtain ⟨inp0, hi0, hpe0, hpk0⟩ := hfound

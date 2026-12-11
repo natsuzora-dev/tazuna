@@ -112,11 +112,11 @@ theorem fwd_encodeAdmit {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded =
   unfold encodeAdmit
   exact fwd_bind_same fun _ => fwd_bind (fwd_rulesApply like_ofSorted ha) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
-theorem fwd_encodeOnAnswer {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e])
+theorem fwd_encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e])
     (site : DataSite Γ (Ty.fn [t] (.list e))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ') {ans ans' : Code L t}
     (ha : Like t ans ans') :
-    Fwd (fun a b => a.1.length = b.1.length) (encodeOnAnswer L EL site σ ans) (encodeOnAnswer L EL site σ' ans') := by
-  unfold encodeOnAnswer
+    Fwd (fun a b => a.1.length = b.1.length) (encodeOnResponse L EL site σ ans) (encodeOnResponse L EL site σ' ans') := by
+  unfold encodeOnResponse
   exact fwd_bind (Source.code_like site.toSource hσ) fun ⟨_, _⟩ ⟨_, _⟩ hoa =>
     fwd_bind (hoa _ _ ⟨ha, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok (slotsOf_length _ _ _ _ _ _)
 
@@ -289,7 +289,7 @@ theorem fwd_encodeOwnCommand (shs : List (PendingShape v.event)) (senv : Service
   refine fwd_bind (fwd_encodeAdmit _ _ hcc.accepts _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeDecide shs senv x hx hcc happ trivial now now' records records' xs xs' n n' q q')
     fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-  refine fwd_bind (fwd_encodeOnAnswer _ site hσ trivial) fun ⟨_, _, _⟩ ⟨_, _, _⟩ hev => ?_
+  refine fwd_bind (fwd_encodeOnResponse _ site hσ trivial) fun ⟨_, _, _⟩ ⟨_, _, _⟩ hev => ?_
   exact fwd_bind (fwd_encodeEvents shs senv happ _ _ _ _ hev _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeOwnQuery (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
@@ -307,7 +307,7 @@ theorem fwd_encodeOwnQuery (shs : List (PendingShape v.event)) (senv : ServiceEn
   unfold encodeOwnQuery
   refine fwd_bind (fwd_encodeAdmit _ _ hqc.1 _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (hqc.2 _ _ ⟨trivial, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ hout => ?_
-  refine fwd_bind (fwd_encodeOnAnswer _ site hσ hout) fun ⟨_, _, _⟩ ⟨_, _, _⟩ hev => ?_
+  refine fwd_bind (fwd_encodeOnResponse _ site hσ hout) fun ⟨_, _, _⟩ ⟨_, _, _⟩ hev => ?_
   exact fwd_bind (fwd_encodeEvents shs senv happ _ _ _ _ hev _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeOwnKind (P : List AnySite) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs) (nR : Nat)
@@ -456,7 +456,7 @@ theorem fwd_encodeQuery {c : Ty} (O : Found L (Ty.origin c)) (q : QueryV v.recor
 
 theorem fwd_ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.input.termCoded = true)
     (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry entry' : Term (.dt de))
-    {vc vc' : Code L (answerTy sh.output sh.rejection)} (hvc : Like _ vc vc') :
+    {vc vc' : Code L (responseTy sh.output sh.rejection)} (hvc : Like _ vc vc') :
     Fwd (fun _ _ => True) (ensuresTerm L sh hi E de k entry vc) (ensuresTerm L sh hi E de k entry' vc') := by
   unfold ensuresTerm
   split
@@ -464,15 +464,15 @@ theorem fwd_ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.input.termCoded 
   · exact fwd_bind (Source.code_like _ (likes_tupleCodes _ _ _ _ _ _ _)) fun ⟨_, _⟩ ⟨_, _⟩ ho =>
       fwd_bind (ho _ _ ⟨like_ofSorted, hvc, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
-theorem fwd_encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat)
+theorem fwd_encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat)
     (sh : PendingShape v.event) (hm : sh ∈ shs) (hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true)
     (senv : ServiceEnv L P v shs) (j : Fin senv.nT) {fin : ServiceCode L v}
     (hfin : Like _ fin.apply fin.apply ∧ RulesLike fin.invariants) {S S' : SymState L v shs}
-    (to : Term .int) (value : Term (L.sort (answerTy sh.output sh.rejection))) :
-    Fwd (fun _ _ => True) (encodeAnswer L P live shs k sh hm hsh senv j fin S to value)
-      (encodeAnswer L P live shs k sh hm hsh senv j fin S' to value) := by
-  unfold encodeAnswer
-  refine fwd_bind (fwd_encodeOnAnswer _ _ (likes_tupleCodes _ _ _ _ _ _ _) like_ofSorted)
+    (to : Term .int) (value : Term (L.sort (responseTy sh.output sh.rejection))) :
+    Fwd (fun _ _ => True) (encodeResponse L P live shs k sh hm hsh senv j fin S to value)
+      (encodeResponse L P live shs k sh hm hsh senv j fin S' to value) := by
+  unfold encodeResponse
+  refine fwd_bind (fwd_encodeOnResponse _ _ (likes_tupleCodes _ _ _ _ _ _ _) like_ofSorted)
     fun ⟨_, _, _⟩ ⟨_, _, _⟩ hev => ?_
   refine fwd_bind (fwd_ensuresTerm _ _ _ _ _ _ _ like_ofSorted) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeEvents shs senv hfin.1 _ _ _ _ hev _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
@@ -588,8 +588,8 @@ theorem encodeStep_like (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) 
     refine fwd_bind_eq fun ⟨_, _⟩ hqe => ?_
     exact fwd_bind (fwd_encodeQuery _ _ _ _ (queryEnv_like hqe) S S' caller input) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_ok trivial
-  | answer k j to value =>
-    exact fwd_bind (fwd_encodeAnswer P _ _ _ _ _ _ senv j hf to value) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+  | response k j to value =>
+    exact fwd_bind (fwd_encodeResponse P _ _ _ _ _ _ senv j hf to value) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind_same fun _ => fwd_ok trivial
   | unmatched t to value => exact fwd_ok trivial
   | event i value =>

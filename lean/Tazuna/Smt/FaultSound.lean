@@ -210,18 +210,18 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
       rw [ho] at hq
       cases hq
     | _ => cases hrel
-  | answer ao =>
+  | response ao =>
     cases x with
-    | answer to value =>
-      simp only [StepOut.Rel, AnswerOut.Rel] at hrel
+    | response to value =>
+      simp only [StepOut.Rel, ResponseOut.Rel] at hrel
       split at hrel
       · rename_i hh
-        exact breaks_of_finished (o := StepOut.answer ao) rfl hh hrel ho
+        exact breaks_of_finished (o := StepOut.response ao) rfl hh hrel ho
       · subst hrel; cases ho
     | _ => cases hrel
   | unmatched u =>
     cases x with
-    | answer to value => simp only [StepOut.Rel] at hrel; subst hrel; cases ho
+    | response to value => simp only [StepOut.Rel] at hrel; subst hrel; cases ho
     | _ => cases hrel
   | event eo =>
     cases x with
@@ -263,8 +263,8 @@ theorem command?_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
     obtain ⟨_, _, h, -, -⟩ := decode_command hx
     cases h; rfl
   | query i' sc si => obtain ⟨_, _, h, -, -⟩ := decode_query hx; cases h
-  | answer k j to w => obtain ⟨_, _, _, h, -, -⟩ := decode_answer hx; cases h
-  | unmatched t to w => obtain ⟨_, _, _, h, -, -⟩ := decode_answer hx; cases h
+  | response k j to w => obtain ⟨_, _, _, h, -, -⟩ := decode_response hx; cases h
+  | unmatched t to w => obtain ⟨_, _, _, h, -, -⟩ := decode_response hx; cases h
   | event i' sv => obtain ⟨_, h, -⟩ := decode_event hx; cases h
   | clock => obtain ⟨_, h, -⟩ := decode_clock hx; cases h
   | timer => obtain ⟨_, h, -⟩ := decode_timer hx; cases h
@@ -289,7 +289,7 @@ theorem codesFit_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
   cases inp with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; exact h
   | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query hx; exact h
-  | answer => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer hx; exact h
+  | response => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response hx; exact h
   | unmatched => trivial
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact h
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact h
@@ -303,7 +303,7 @@ theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L P v (shapes v)) 
   cases inp with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; exact hs.2 h
   | query => exact hs.2 trivial
-  | answer => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer hx; exact hs.2 h
+  | response => obtain ⟨_, _, _, rfl, -, -⟩ := decode_response hx; exact hs.2 h
   | unmatched => exact hs.2 trivial
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact hs.2 h
   | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact hs.2 h

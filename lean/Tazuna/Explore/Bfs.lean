@@ -292,7 +292,7 @@ def inputTys (v : ServiceV) : List (DeclKind × Option String × String × Input
       (.query, none, q.name, .query q.name none, [(.caller, v.caller), (.input, q.input)])) ++
     dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1 && a.2.2.1 == b.2.2.1) ((shapes v).map fun sh =>
       (requestKindOf sh.rejection, some sh.external, sh.name, .response sh.external sh.name none,
-        [(.input, answerTy sh.output sh.rejection)])) ++
+        [(.input, responseTy sh.output sh.rejection)])) ++
     v.subscriptions.filterMap fun sb =>
       sb.source.map fun o => (.topic, some o, sb.name, .event o sb.name none, [(.input, sb.event)])
 
@@ -362,14 +362,14 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   let queries := (List.finRange v.queries.length).flatMap fun i =>
     let d := domainOf sc n ts .query none (v.queries.get i).name
     (cands d .caller v.caller).flatMap fun c => (cands d .input (v.queries.get i).input).map (.query i c ·)
-  let answers := s.pending.flatMap fun p =>
-    let t := answerTy p.request.output p.request.rejection
+  let responses := s.pending.flatMap fun p =>
+    let t := responseTy p.request.output p.request.rejection
     (cands (domainOf sc n ts (requestKind p.request) (some p.external) p.request.name) .input t).map fun x =>
-      .answer p.id ⟨t, x⟩
+      .response p.id ⟨t, x⟩
   let events := (List.finRange v.subscriptions.length).flatMap fun i =>
     (cands (domainOf sc n ts .topic (v.subscriptions.get i).source (v.subscriptions.get i).name) .input
       (v.subscriptions.get i).event).map (.event i ·)
-  commands ++ queries ++ answers ++ events ++
+  commands ++ queries ++ responses ++ events ++
     (n.clockTimes sc).map (fun t => .clock (t - s.now).toNat) ++ timerLines n
 
 section

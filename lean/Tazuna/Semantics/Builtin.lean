@@ -256,25 +256,25 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .externalQuery, ⟨_, name⟩, _, _ => fun (ensures, ()) => (name, ensures)
   | .source, ⟨_, name⟩, _, _ => fun () => name
   | .requestExternalCommand, _, args, h => let d := Prim.dataOf h rfl
-    fun (name, input, onAnswer, ()) => .request
+    fun (name, input, onResponse, ()) => .request
     { handle := name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args,
       rejection := some ((Ty.param 3).inst args), value := Prim.dn d (.param 1) rfl input, ensures := .command,
-      onAnswer }
+      onResponse }
   | .requestExternalQuery, _, args, h => let d := Prim.dataOf h rfl
-    fun ((name, ensures), input, onAnswer, ()) =>
+    fun ((name, ensures), input, onResponse, ()) =>
     .request
     { handle := name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args, rejection := none,
-      value := Prim.dn d (.param 1) rfl input, ensures := .query ensures, onAnswer }
+      value := Prim.dn d (.param 1) rfl input, ensures := .query ensures, onResponse }
   | .requestCommand, _, args, h => let d := Prim.dataOf h rfl
-    fun (c, input, onAnswer, ()) =>
+    fun (c, input, onResponse, ()) =>
     let c : CommandOf ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
       ((Ty.param 3).inst args) ((Ty.param 4).inst args) := c
-    .own (.command c.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
+    .own (.command c.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onResponse)
   | .requestQuery, _, args, h => let d := Prim.dataOf h rfl
-    fun (q, input, onAnswer, ()) =>
+    fun (q, input, onResponse, ()) =>
     let q : QueryOf ((Ty.param 0).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) := q
-    .own (.query q.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
+    .own (.query q.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onResponse)
   | .subscribe, ⟨pl, _⟩, args, _ => fun (name, wrap, ()) =>
     { handle := name, event := (Ty.param 1).inst args, wrap, place := pl }
   | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, place := pl }

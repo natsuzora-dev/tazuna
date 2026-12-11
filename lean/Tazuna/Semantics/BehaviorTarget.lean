@@ -118,15 +118,15 @@ inductive BehaviorTarget where
   | request (external name : String)
 deriving DecidableEq, Repr, Hashable
 
-/-- The rule names a command's or query's answers can name, by its name. -/
+/-- The rule names a command's or query's responses can name, by its name. -/
 abbrev RuleNames := String → List String
 
 section
 variable (v : ServiceV)
 
-/-- The class of the answer to a command or query with the outcome; none for a fault, which a log never shows, nor
-for other inputs, which get no answer line. -/
-def answerClasses : Input v → Outcome → List BehaviorTarget
+/-- The class of the response to a command or query with the outcome; none for a fault, which a log never shows, nor
+for other inputs, which get no response line. -/
+def responseClasses : Input v → Outcome → List BehaviorTarget
   | .command i .., .accepted => [.accepted (v.commands.get i).name]
   | .command i .., .halted (.rejected w) => [.rejected (v.commands.get i).name (variantOf w.1 w.2)]
   | .command i .., .halted (.invalid .callers) => [.invalidCallers (v.commands.get i).name]
@@ -137,7 +137,7 @@ def answerClasses : Input v → Outcome → List BehaviorTarget
   | _, _ => []
 
 def classes (x : Input v) (r : Result v) : List BehaviorTarget :=
-  answerClasses v x r.outcome ++ r.events.map (fun ev => .event (variantOf v.event ev)) ++
+  responseClasses v x r.outcome ++ r.events.map (fun ev => .event (variantOf v.event ev)) ++
     r.out.map fun o => .request o.external o.name
 
 /-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`, where some
@@ -152,7 +152,7 @@ def invalidTargets (rules : RuleNames) (request : String) (c : Ty) (callers : Li
 /-- Every target of the service, in a fixed order: per command its accepted target and a rejected target per
 constructor of its rejection type when an outside caller is listed, and its invalid targets; per query
 its resolved target likewise, and its invalid targets; an event per constructor; a request per external command or
-query some requester can send (`shapes`), once however many requesters can. Targets are answers to request lines, so a
+query some requester can send (`shapes`), once however many requesters can. Targets are responses to request lines, so a
 request only the service sends has none. -/
 def targets (rules : RuleNames) : List BehaviorTarget :=
   (v.commands.flatMap fun x =>
@@ -287,7 +287,7 @@ theorem step_sent [Runnable v] (s : State v) (x : Input v) :
   | command i caller input =>
     exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _) ((execCommand_sent _ _ _ _ (h0 s)).1 a hc.2)
   | query => exact hc.elim
-  | answer to w =>
+  | response to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨p, e, -, -, rfl⟩ := hc
     exact finish_sent _ _ (by rw [hp]; exact List.filter_sublist) (applyEvents_sent _ _ (h0 _))
@@ -441,7 +441,7 @@ an input of another kind. -/
 def _root_.Tazuna.Ir.Input.Routed {v : ServiceV} : Input v → Bool
   | .command i .. => hasOutside (v.commands.get i).callers
   | .query i .. => hasOutside (v.queries.get i).callers
-  | .answer .. | .event .. | .clock .. | .timer .. => true
+  | .response .. | .event .. | .clock .. | .timer .. => true
 
 theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
     (hP : SitesUnique P) (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.PendingInv P s)
@@ -464,7 +464,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
       cases ho : (step v s (.command i caller input)).outcome with
       | accepted =>
         rw [ho] at hc
-        simp only [answerClasses, List.mem_singleton] at hc
+        simp only [responseClasses, List.mem_singleton] at hc
         subst hc
         have hO := hout fun rs h => by rw [ho] at h; cases h
         refine inCmd _ (List.mem_append_left _ ?_)
@@ -473,7 +473,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
         cases h with
         | rejected w =>
           rw [ho] at hc
-          simp only [answerClasses, List.mem_singleton] at hc
+          simp only [responseClasses, List.mem_singleton] at hc
           subst hc
           have hO := hout fun rs h => by rw [ho] at h; cases h
           obtain ⟨cx, j, rfl, hd⟩ := hrej w ho
@@ -485,15 +485,15 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
           have had := hinv w ho
           cases w with
           | callers =>
-            simp only [answerClasses, List.mem_singleton] at hc
+            simp only [responseClasses, List.mem_singleton] at hc
             subst hc
             exact inCmd _ (List.mem_append_right _ (invalidCaller_covered (rules := rules) hx (admit_callers had)))
           | rules rs =>
-            simp only [answerClasses] at hc
+            simp only [responseClasses] at hc
             obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
             obtain ⟨hany, rfl⟩ := admit_rules had
             exact inCmd _ (List.mem_append_right _ (invalidRule_covered hany (hr.1 i input n hn)))
-        | resolved _ | notEnabled _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
+        | resolved _ | notEnabled _ | fault _ => rw [ho] at hc; simp [responseClasses] at hc
     | query i caller input =>
       have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [BehaviorTarget.resolved (v.queries.get i).name]
           else []) ++ invalidTargets rules (v.queries.get i).name v.caller (v.queries.get i).callers →
@@ -501,12 +501,12 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
         List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
       cases ho : (step v s (.query i caller input)).outcome with
-      | accepted => rw [ho] at hc; simp [answerClasses] at hc
+      | accepted => rw [ho] at hc; simp [responseClasses] at hc
       | halted h =>
         cases h with
         | resolved _ =>
           rw [ho] at hc
-          simp only [answerClasses, List.mem_singleton] at hc
+          simp only [responseClasses, List.mem_singleton] at hc
           subst hc
           have hO := hasOutside_of_any
             (step_query_admitted s i caller input fun w h => by rw [ho] at h; cases h)
@@ -517,16 +517,16 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
           have had := step_query_outcome s i caller input w ho
           cases w with
           | callers =>
-            simp only [answerClasses, List.mem_singleton] at hc
+            simp only [responseClasses, List.mem_singleton] at hc
             subst hc
             exact inQ _ (List.mem_append_right _ (invalidCaller_covered (rules := rules) hx (admit_callers had)))
           | rules rs =>
-            simp only [answerClasses] at hc
+            simp only [responseClasses] at hc
             obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
             obtain ⟨hany, rfl⟩ := admit_rules had
             exact inQ _ (List.mem_append_right _ (invalidRule_covered hany (hr.2 i input n hn)))
-        | rejected _ | notEnabled _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
-    | answer _ _ | event _ _ | clock _ | timer _ => simp [answerClasses] at hc
+        | rejected _ | notEnabled _ | fault _ => rw [ho] at hc; simp [responseClasses] at hc
+    | response _ _ | event _ _ | clock _ | timer _ => simp [responseClasses] at hc
   · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, variantOf_mem _ ev, rfl⟩))
   · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait s x o ho
     obtain ⟨y, hy⟩ := (step_inv hP hv s hs x).shaped p hp
@@ -538,12 +538,12 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
     exact List.mem_append_right _ ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨sh, hsh, rfl⟩))
 
 /-- Whether only a command no outside caller is listed for shows the target's class: its refusal of the caller, the one
-answer such a command has as an input. -/
+response such a command has as an input. -/
 def BehaviorTarget.byOwn (v : ServiceV) : BehaviorTarget → Bool
   | .invalidCallers c => v.commands.any fun x => x.name == c && !hasOutside x.callers
   | _ => false
 
-/-- Whether only a query's answer shows the target's class. -/
+/-- Whether only a query's response shows the target's class. -/
 def BehaviorTarget.byQuery (v : ServiceV) : BehaviorTarget → Bool
   | .resolved _ => true
   | .invalidCallers c | .invalidRules c _ => v.queries.any (·.name == c)

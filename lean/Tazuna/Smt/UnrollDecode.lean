@@ -72,8 +72,8 @@ theorem input_shown (hL : SortedLayout L) {hc : v.caller.isData = true} {n : Nat
     rcases List.mem_append.1 hi with hi | hi
     · exact known_ids hs hc hK1 hcd i hi
     · exact known_ids hs _ hK2 hxd i hi
-  | answer k j to value =>
-    simp only [SymInput.decode, decodeAnswer] at hdec
+  | response k j to value =>
+    simp only [SymInput.decode, decodeResponse] at hdec
     split at hdec
     · rename_i htd
       obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
@@ -294,12 +294,12 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isData = true} {
       rw [hrel.1]
       exact hR
   | unmatched t to value => exact absurd rfl (hnu t to value)
-  | answer k j to value =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
+  | response k j to value =>
+    obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
     cases out with
-    | answer o =>
+    | response o =>
       generalize step v s _ = r at hrel ⊢
-      simp only [StepOut.Rel, AnswerOut.Rel] at hrel
+      simp only [StepOut.Rel, ResponseOut.Rel] at hrel
       simp only [StepOut.after, holds_andT]
       split at hrel
       · rename_i hr
@@ -380,7 +380,7 @@ theorem after_rel [Runnable v] {n : Nat} {hc : v.caller.isData = true} {S : SymS
       simp [StepOut.after, Holds, Term.denote, Val.toBool]
     refine ⟨⟨fun h => (hf h).elim, fun ht => ?_⟩, fun h => (hf h).elim⟩
     cases x with
-    | answer => simp only [StepOut.Rel] at hrel; rw [hrel] at ht; cases ht
+    | response => simp only [StepOut.Rel] at hrel; rw [hrel] at ht; cases ht
     | _ => simp only [StepOut.Rel] at hrel
   · exact after_rel_matched hR hx hrel fun ty a b h => hu ⟨ty, a, b, h⟩
 

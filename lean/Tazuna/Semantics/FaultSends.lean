@@ -90,8 +90,8 @@ theorem execCommand_runs (a : Acc v) (x : CommandV v.records v.event v.caller) (
 
 theorem runCommand_runs (a : Acc v) {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands)
     (ho : ownIn x.callers = true) (input : x.input.den0)
-    (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
-    ErrsIn v (runCommand a x input onAnswer) := by
+    (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
+    ErrsIn v (runCommand a x input onResponse) := by
   unfold runCommand
   split
   · intro f hf; cases hf; exact effAtoms_effect (effect_command hx ho)
@@ -102,7 +102,7 @@ theorem runCommand_runs (a : Acc v) {x : CommandV v.records v.event v.caller} (h
 
 theorem runQuery_runs (a : Acc v) {x : QueryV v.records v.caller} (hx : x ∈ v.queries)
     (ho : ownIn x.callers = true) (input : x.input.den0)
-    (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) : ErrsIn v (runQuery a x input onAnswer) := by
+    (onResponse : Fun (Ty.fn [x.output] (.list v.event))) : ErrsIn v (runQuery a x input onResponse) := by
   unfold runQuery
   split
   · intro f hf; cases hf; exact effAtoms_effect (effect_query hx ho)
@@ -111,7 +111,7 @@ theorem runQuery_runs (a : Acc v) {x : QueryV v.records v.caller} (hx : x ∈ v.
 theorem runOwn_runs (a : Acc v) (eff : OwnSend v) : ErrsIn v (runOwn a eff) := by
   obtain ⟨eff, he⟩ := eff
   cases eff with
-  | command name c i j value onAnswer =>
+  | command name c i j value onResponse =>
     obtain ⟨y, ey⟩ := Option.isSome_iff_exists.1 he.2.1
     have hn := ownCommand_name ey
     have hy := Option.get_of_eq_some he.2.1 ey
@@ -121,7 +121,7 @@ theorem runOwn_runs (a : Acc v) (eff : OwnSend v) : ErrsIn v (runOwn a eff) := b
     obtain ⟨x, hmem, hi, hj⟩ := y
     subst hi hj
     exact runCommand_runs a hmem (hown x hmem hn) _ _
-  | query name c i o value onAnswer =>
+  | query name c i o value onResponse =>
     obtain ⟨y, ey⟩ := Option.isSome_iff_exists.1 he.2.1
     have hn := ownQuery_name ey
     have hy := Option.get_of_eq_some he.2.1 ey
@@ -166,7 +166,7 @@ theorem step_effAtoms (s : State v) (x : Input v) :
     obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f', rfl, -, he⟩ := h <;> cases hf
     exact execCommand_runs _ _ _ _ f he
   | query => obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := h <;> cases hf
-  | answer to w =>
+  | response to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨rfl, -⟩ | ⟨p, e, rs, -, -, -, rfl⟩ := h <;> cases hf
   | event => exact h.elim
@@ -248,7 +248,7 @@ theorem effOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (eff :
         requestDeclaredBy]
   | own o =>
     cases o with
-    | command n c i j value onAnswer =>
+    | command n c i j value onResponse =>
       obtain ⟨rr, hm⟩ := h
       have hl := chk.sends _ hm
       simp only [ServiceV.lists, Bool.and_eq_true, List.any_eq_true] at hl
@@ -257,7 +257,7 @@ theorem effOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (eff :
       refine ⟨hc, ownCommand_isSome ⟨x, hx, rfl, rfl, rfl⟩, fun y hy hyn => ?_⟩
       obtain rfl : y = x := nodup_map_inj (List.nodup_append.1 chk.requests).1 hy hx (congrArg (·.name) hyn)
       exact y.own hk
-    | query n c i o value onAnswer =>
+    | query n c i o value onResponse =>
       obtain ⟨rr, hm⟩ := h
       have hl := chk.sends _ hm
       simp only [ServiceV.lists, Bool.and_eq_true, List.any_eq_true] at hl

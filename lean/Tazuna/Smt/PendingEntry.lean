@@ -123,7 +123,7 @@ def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List T
     | none, none => true
     | some ⟨_, s⟩, some k => siteMatch s k
     | _, _ => false) &&
-  siteMatch sh.onAnswer key.answer
+  siteMatch sh.onResponse key.response
 
 abbrev _root_.Tazuna.Smt.EffectKey.owner (key : EffectKey) : List (String × ExternalDeclaredV) → Option String :=
   Step.requestOwner key.name key.input key.output key.rejection
@@ -244,7 +244,7 @@ variable (L) in
 def entryAt (dE dP dk : Nat) (keyT : List (Σ s, Term s)) (eff : Term (.dt dE)) (key : EffectKey) (i j : Nat) :
     Term (.dt dP) :=
   .ctor dP j [⟨_, .ctor dk 0 keyT⟩, ⟨L.sort key.input, .sel dE i 0 eff⟩, ⟨L.sort (.tuple key.ensures.keyΓ), .sel dE i 1 eff⟩,
-    ⟨L.sort (.tuple key.answer.Γ), .sel dE i 2 eff⟩]
+    ⟨L.sort (.tuple key.response.Γ), .sel dE i 2 eff⟩]
 
 variable (L) in
 def entryT (dE dP dk : Nat) (dflt : Term (.dt dP)) (keyT : List (Σ s, Term s)) (eff : Term (.dt dE)) :

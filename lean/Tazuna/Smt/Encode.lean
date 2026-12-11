@@ -54,7 +54,7 @@ structure EffectKey where
   output : Ty
   rejection : Option Ty
   ensures : Ensures (fun _ => SiteKey) input output rejection
-  answer : SiteKey
+  response : SiteKey
 deriving DecidableEq
 
 def _root_.Tazuna.Ir.Ensures.keyΓ {i o : Ty} : {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → List Ty
@@ -62,7 +62,7 @@ def _root_.Tazuna.Ir.Ensures.keyΓ {i o : Ty} : {j : Option Ty} → Ensures (fun
   | _, .query s => s.Γ
 
 def EffectKey.fields (k : EffectKey) : List Ty :=
-  [k.input, .tuple k.ensures.keyΓ, .tuple k.answer.Γ]
+  [k.input, .tuple k.ensures.keyΓ, .tuple k.response.Γ]
 
 def _root_.Tazuna.Ir.OwnKey.stepTys : OwnKey → List Ty
   | .command _ _ _ _ j a => [Ty.nil, Ty.result Ty.nil j, .tuple a.Γ]
@@ -767,20 +767,20 @@ def pickCode (lt : Term .int → Term .int → Term .bool) (a : Ty) (b : Term (L
   let empty ← ctorOf L (Ty.result a Ty.pickError) 1 [⟨_, ← ctorOf L Ty.pickError 0 []⟩]
   pure (.ite (anySlotT S ws) found (.ite (anySlotT S (S.map fun _ => .bool true)) tie empty), guardsT S (R.map (·.2)))
 
-def effectT (key : EffectKey) (input : Term (L.sort key.input)) (ens answer : List (Σ s, Term s)) :
+def effectT (key : EffectKey) (input : Term (L.sort key.input)) (ens response : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
   let k ← need (lacksKind key.name.name key.fields) ((L.effectsOf key.event).findIdx? (· == key))
   let de ← tupleD L key.ensures.keyΓ
-  let da ← tupleD L key.answer.Γ
-  pure (F.term (.ctor F.d k [⟨_, input⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 answer⟩]))
+  let da ← tupleD L key.response.Γ
+  pure (F.term (.ctor F.d k [⟨_, input⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 response⟩]))
 
-def ownT (key : OwnKey) (input : Term (L.sort key.input)) (answer : List (Σ s, Term s)) :
+def ownT (key : OwnKey) (input : Term (L.sort key.input)) (response : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
   let k ← need (lacksKind key.name.name key.fields) ((L.ownsOf key.event).findIdx? (· == key))
-  let da ← tupleD L key.answer.Γ
-  pure (F.term (.ctor F.d ((L.effectsOf key.event).length + k) [⟨_, input⟩, ⟨_, .ctor da 0 answer⟩]))
+  let da ← tupleD L key.response.Γ
+  pure (F.term (.ctor F.d ((L.effectsOf key.event).length + k) [⟨_, input⟩, ⟨_, .ctor da 0 response⟩]))
 
 def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
   match p, lit, args, h with

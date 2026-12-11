@@ -3,7 +3,7 @@ import Tazuna.Wire.Thm
 
 namespace Tazuna.Trace
 
-/-- How the service answers a request, as an `out` response line writes it. -/
+/-- How the service responds to a request, as an `out` response line writes it. -/
 inductive Response where
   | accepted
   | resolved (result : Wire)

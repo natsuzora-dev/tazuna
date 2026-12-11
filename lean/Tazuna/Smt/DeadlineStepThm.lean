@@ -169,11 +169,11 @@ theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState L v (shapes 
   | event i a =>
     obtain ⟨_, rfl, -⟩ := decode_event hx; cases pure_ok.1 henc
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
-  | answer k j to w =>
-    obtain ⟨_, _, _, rfl, -⟩ := decode_answer hx; cases pure_ok.1 henc
+  | response k j to w =>
+    obtain ⟨_, _, _, rfl, -⟩ := decode_response hx; cases pure_ok.1 henc
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
   | unmatched t' to w =>
-    obtain ⟨_, _, _, rfl, -⟩ := decode_answer hx; cases pure_ok.1 henc
+    obtain ⟨_, _, _, rfl, -⟩ := decode_response hx; cases pure_ok.1 henc
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
 
 section
@@ -226,7 +226,7 @@ theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × 
     (hm : ∀ m ∈ v.machines, MachineGot tb L m ∧ MachineCodes tb L P ds H m) (mes : PerMachine (MachineEnv L) v.machines)
     (S : SymState L v (shapes v)) : (inp : SymInput L v (shapes v) n) → Sound tb (fun _ => True) (kindTimelyT L mes S inp)
   | .clock _ => sound_bind (timersAll_sound _ hm mes _ _) fun _ _ => trivial
-  | .command .. | .query .. | .answer .. | .unmatched .. | .event .. | .timer .. => trivial
+  | .command .. | .query .. | .response .. | .unmatched .. | .event .. | .timer .. => trivial
 
 
 section
@@ -323,16 +323,16 @@ theorem rel_leaf {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (sh
     | query o =>
       obtain ⟨h, hq⟩ := hrel
       exact .inl ⟨by rw [h], by rw [h], fun hacc => by rw [hacc] at hq; exact hq.elim⟩
-  | answer k j to w =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
+  | response k j to w =>
+    obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
     cases out with
-    | answer o =>
-      simp only [StepOut.Rel, AnswerOut.Rel] at hrel
+    | response o =>
+      simp only [StepOut.Rel, ResponseOut.Rel] at hrel
       split at hrel
       · rename_i hr; exact .inr ⟨_, rfl, hr, _, _, by rfl, by rfl, by exact hR.now, hrel⟩
       · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
   | unmatched t to w =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
+    obtain ⟨-, to, value, rfl, -, -⟩ := decode_response hx
     cases out with
     | unmatched _ => simp only [StepOut.Rel] at hrel; subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
   | event i w =>

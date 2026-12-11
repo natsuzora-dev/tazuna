@@ -29,10 +29,10 @@ structure EffectFun.Reach {ps : List Ty} {r : Ty} (f : EffectFun ps r) : Prop wh
 /-- An own effect's `on_response` is a record of `P`, and its input is comparable, so the order terms that tell two
 queues apart read it whole. -/
 def OwnEffectV.Reach {e : Ty} : OwnEffectV e → Prop
-  | .command _ _ input _ _ onAnswer | .query _ _ input _ _ onAnswer => onAnswer.asSite ∈ P ∧ input.comparable = true
+  | .command _ _ input _ _ onResponse | .query _ _ input _ _ onResponse => onResponse.asSite ∈ P ∧ input.comparable = true
 
 def EffectV.Reach {e : Ty} : EffectV e → Prop
-  | .request r => r.onAnswer.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.input.isData = true
+  | .request r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.input.isData = true
   | .own o => o.Reach P
 
 /-- Each rule's function is a record of `P`. -/

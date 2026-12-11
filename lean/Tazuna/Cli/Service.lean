@@ -62,13 +62,13 @@ def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
   | _, .reaction r => r
 
-/-- The step a symbolic input is, with `an` naming each answer shape and `src` each subscription's source: none for a
-query or an unmatched answer, which prove never asks about (`step?_of_proveInputs`). -/
+/-- The step a symbolic input is, with `an` naming each response shape and `src` each subscription's source: none for a
+query or an unmatched response, which prove never asks about (`step?_of_proveInputs`). -/
 def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String) :
     SymInput L v shs n → Option InputStep
   | .command i .. => some (.command (v.commands.get i).name)
   | .query .. | .unmatched .. => none
-  | .answer k .. => some (an k)
+  | .response k .. => some (an k)
   | .event i _ => some (.event (src i) (v.subscriptions.get i).name)
   | .clock _ => some .clock
   | .timer j _ => some (.timer (v.machines.get j).name)
@@ -89,7 +89,7 @@ theorem step?_of_proveInputs {L : Layout} {an : Fin shs.length → InputStep} {s
 def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String)
     (inp : SymInput L v shs n) : String :=
   match inp with
-  | .answer k j .. => s!"{inp.text an src} {(k : Nat)} {(j : Nat)}"
+  | .response k j .. => s!"{inp.text an src} {(k : Nat)} {(j : Nat)}"
   | .command .. | .query .. | .unmatched .. | .event .. | .clock .. | .timer .. => inp.text an src
 
 end
@@ -100,11 +100,11 @@ def abbrevDigest (d : String) (others : List String) : String :=
   let shared (o : String) : Nat := ((d.toList.zip o.toList).takeWhile fun (a, b) => a == b).length
   String.ofList (d.toList.take (others.foldl (fun n o => max n (shared o + 1)) 4))
 
-def answerStep {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
+def responseStep {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
     InputStep :=
   let base (sh : PendingShape e) : String × String × String × String :=
-    (sh.external, sh.name, requesterText sh.requester, sh.onAnswer.site.label)
-  let dig (sh : PendingShape e) : String := sh.onAnswer.site.digest
+    (sh.external, sh.name, requesterText sh.requester, sh.onResponse.site.label)
+  let dig (sh : PendingShape e) : String := sh.onResponse.site.digest
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   let (x, n, r, p) := base shs[k]
   .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))

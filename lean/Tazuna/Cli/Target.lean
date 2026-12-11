@@ -4,7 +4,7 @@ import Tazuna.Semantics.FaultTarget
 namespace Tazuna.Cli
 open Tazuna.Ir
 
-/-- A target: a property, which a fault or a late answer breaks, or an output kind, which a run reaches. -/
+/-- A target: a property, which a fault or a late event breaks, or an output kind, which a run reaches. -/
 inductive Target where
   | fault (g : FaultTarget)
   | deadline (name : String)
@@ -26,8 +26,8 @@ def Target.input : Target → TestInput
 
 inductive InputStep where
   | command (name : String)
-  /-- An answer to the external's request `name`, sent by the requester (a machine or reaction) with the payload's
-  literal parts, and the start of its send site's digest where another answer kind agrees on all of those. -/
+  /-- A response to the external's request `name`, sent by the requester (a machine or reaction) with the payload's
+  literal parts, and the start of its send site's digest where another response kind agrees on all of those. -/
   | response (external name requester payload : String) (digest : Option String)
   | event (source : String) (name : String)
   | clock

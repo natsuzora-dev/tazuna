@@ -824,7 +824,7 @@ theorem getLast?_dropWhile {α : Type} {p : α → Bool} {y : α} (hy : p y = fa
     · exact getLast?_dropWhile hy L
     · simp [List.getLast?_cons]
 
-/-- No binding reads a trace whose last line is a request: its step answers, and no line shows the answer. -/
+/-- No binding reads a trace whose last line is a request: its step responds, and no line shows the response. -/
 theorem Reads.responded [Runnable v] {s : State v} {b : Bind} {lines : List (Nat × Line)} (h : Reads v s b lines) :
     unresponded lines = none := by
   induction h with

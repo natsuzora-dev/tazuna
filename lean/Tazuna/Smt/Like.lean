@@ -280,13 +280,13 @@ theorem fwd_lookupCode (k v : Ty) {t t' : Term (L.sort (.table k v))} {key key' 
   unfold lookupCode
   exact fwd_bind_same fun ⟨_, n, dt⟩ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 
-theorem fwd_effectT (key : EffectKey) (input input' : Term (L.sort key.input)) (ens ens' answer answer' : List (Σ s, Term s)) :
-    Fwd (fun _ _ => True) (effectT L key input ens answer) (effectT L key input' ens' answer') := by
+theorem fwd_effectT (key : EffectKey) (input input' : Term (L.sort key.input)) (ens ens' response response' : List (Σ s, Term s)) :
+    Fwd (fun _ _ => True) (effectT L key input ens response) (effectT L key input' ens' response') := by
   unfold effectT
   exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 
-theorem fwd_ownT (key : OwnKey) (input input' : Term (L.sort key.input)) (answer answer' : List (Σ s, Term s)) :
-    Fwd (fun _ _ => True) (ownT L key input answer) (ownT L key input' answer') := by
+theorem fwd_ownT (key : OwnKey) (input input' : Term (L.sort key.input)) (response response' : List (Σ s, Term s)) :
+    Fwd (fun _ _ => True) (ownT L key input response) (ownT L key input' response') := by
   unfold ownT
   exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 

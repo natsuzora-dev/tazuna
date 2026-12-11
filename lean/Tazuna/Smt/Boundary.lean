@@ -167,14 +167,14 @@ theorem dataTys_plainKeys {L : Layout} {v : ServiceV} {n : Nat} (hK : ∀ t ∈ 
     rcases ht with rfl | rfl
     · exact hcaller
     · exact hline ((v.queries.get i).name ++ " input") _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩))
-  | answer k _ _ _ =>
+  | response k _ _ _ =>
     simp [SymInput.dataTys, SymInput.slots] at ht
     subst ht
     obtain ⟨-, ho, hj⟩ := shapes_wire (List.getElem_mem k.2)
     cases hr : (shapes v)[k].rejection with
-    | none => simpa [answerTy, hr] using hK _ ho
+    | none => simpa [responseTy, hr] using hK _ ho
     | some j =>
-      simp [answerTy, Ty.result, Ty.plainKeys, Ty.plainKeysss, Ty.plainKeyFields, hK _ ho, hK _ (hj j hr)]
+      simp [responseTy, Ty.result, Ty.plainKeys, Ty.plainKeysss, Ty.plainKeyFields, hK _ ho, hK _ (hj j hr)]
   | unmatched t a b => exact absurd rfl (hu t a b)
   | event i _ =>
     simp [SymInput.dataTys, SymInput.slots] at ht
@@ -221,11 +221,11 @@ theorem kindAvail {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v
       exact .inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩))))
     simp only [List.get_eq_getElem] at hi
     simp [SymInput.tys, SymInput.slots, hcaller, hi]
-  | answer j k x y =>
-    have hi := avail_use (bnd := bnd) v hU (t := answerTy (shapes v)[j].output (shapes v)[j].rejection) (by
+  | response j k x y =>
+    have hi := avail_use (bnd := bnd) v hU (t := responseTy (shapes v)[j].output (shapes v)[j].rejection) (by
       simp only [useTys, List.mem_append, List.mem_map]
       exact .inl (.inr ⟨_, List.getElem_mem _, rfl⟩))
-    have hi' : Avail tb (Layout.ofService v bnd) (answerTy (shapes v)[j.1].output (shapes v)[j.1].rejection) := hi
+    have hi' : Avail tb (Layout.ofService v bnd) (responseTy (shapes v)[j.1].output (shapes v)[j.1].rejection) := hi
     intro t ht
     simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil,
       or_false] at ht
@@ -293,7 +293,7 @@ theorem inputWf_isSome (inp : SymInput L v shs n)
     obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (w v.caller (by simp [SymInput.dataTys, SymInput.slots]) caller)
     obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (w (v.queries.get i).input (by simp [SymInput.dataTys, SymInput.slots]) input)
     simp only [List.get_eq_getElem] at h2; simp [SymInput.wf, h1, h2]
-  | answer k j to value | unmatched t to value | event i value =>
+  | response k j to value | unmatched t to value | event i value =>
     simp only [SymInput.wf, Option.isSome_map]; exact w _ (by simp [SymInput.dataTys, SymInput.slots]) value
   | clock advance => rfl
   | timer j k => exact w _ (by simp [SymInput.dataTys, SymInput.slots]) k
@@ -307,7 +307,7 @@ theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : Term .int) (ha :
     exact sound_bind (nm v.caller (by simp [SymInput.dataTys, SymInput.slots]) caller) fun _ _ =>
       sound_bind (nm (v.commands.get i).input (by simp [SymInput.dataTys, SymInput.slots]) input) fun _ _ => trivial
   | query | clock | timer | unmatched => trivial
-  | answer k j to value | event i value => exact sound_mono (nm _ (by simp [SymInput.dataTys, SymInput.slots]) value) fun _ _ => trivial
+  | response k j to value | event i value => exact sound_mono (nm _ (by simp [SymInput.dataTys, SymInput.slots]) value) fun _ _ => trivial
 
 theorem wfIn_sound (inp : SymInput L v shs n) (ha : ∀ t ∈ inp.dataTys, Avail tb L t)
     (hk : ∀ t ∈ inp.dataTys, t.plainKeys = true) :

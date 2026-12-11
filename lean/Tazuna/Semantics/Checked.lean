@@ -285,7 +285,7 @@ theorem pendingEntry_plainKeys {D : List (TypeDecl × SpecPlace)} {s : SpecV} {h
     rcases sh.ensures.capturedΓ_cases with he | ⟨es, hes, he⟩
     · rw [he]; rfl
     · rw [he]; exact hcap ⟨es.1, _, es.2⟩ (mem_dataSites.2 (hin.2 es hes))
-  have hans := hcap ⟨sh.answerΓ, _, sh.onAnswer⟩ (mem_dataSites.2 hin.1)
+  have hans := hcap ⟨sh.responseΓ, _, sh.onResponse⟩ (mem_dataSites.2 hin.1)
   simp only [PendingShape.fields, RequestShape.fields, Ty.plainKeyss, Bool.and_eq_true]
   exact ⟨hk, hdecl xd hxd _ hi, hens, hans, trivial⟩
 

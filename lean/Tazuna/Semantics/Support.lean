@@ -313,7 +313,7 @@ theorem runOwn_fresh [Runnable v] {a b : Acc v} {e : OwnSend v} (h : runOwn a e 
     b.state.fresh = a.state.fresh + 1 := by
   obtain ⟨e, _⟩ := e
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, -, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  rcases h with ⟨x, hmem, -, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
   · exact runCommand_fresh h
   · unfold runQuery at h
     split at h
@@ -339,7 +339,7 @@ theorem runOwn_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
   intro b h
   obtain ⟨e, _⟩ := e
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, -, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  rcases h with ⟨x, hmem, -, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
   · exact runCommand_self hv ha hmem
       (fun P hP => (OwnEffectV.rel_command_inv (he P hP)).1) (fun P hP => (OwnEffectV.rel_command_inv (he P hP)).2) b h
   · exact runQuery_self hv ha hmem

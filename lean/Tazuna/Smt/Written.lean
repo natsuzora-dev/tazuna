@@ -107,7 +107,7 @@ def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInp
       (capT L L.written.atMost (v.commands.get i).input input)
   | .query i caller input => andT (capT L L.written.atMost v.caller caller)
       (capT L L.written.atMost (v.queries.get i).input input)
-  | .answer k _ _ value => capT L L.written.atMost (answerTy shs[k].output shs[k].rejection) value
+  | .response k _ _ value => capT L L.written.atMost (responseTy shs[k].output shs[k].rejection) value
   | .unmatched t _ value => capT L L.written.atMost t value
   | .event i value => capT L L.written.atMost (v.subscriptions.get i).event value
   | .clock _ => tt
@@ -416,12 +416,12 @@ theorem inputT_iff {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} 
     obtain ⟨c, y, rfl, h1, h2⟩ := decode_query h
     rw [inputT, holds_andT, capT_iff _ _ _ _ (relV_up _ _ _ _ h1), capT_iff _ _ _ _ (relV_up _ _ _ _ h2)]
     simp [Written.input]
-  | answer k j to value =>
-    obtain ⟨ht, _, y, rfl, -, h1⟩ := decode_answer h
+  | response k j to value =>
+    obtain ⟨ht, _, y, rfl, -, h1⟩ := decode_response h
     rw [inputT, capT_iff _ _ _ _ (relV_up _ ht _ _ h1)]
     rfl
   | unmatched t to value =>
-    obtain ⟨ht, _, y, rfl, -, h1⟩ := decode_answer h
+    obtain ⟨ht, _, y, rfl, -, h1⟩ := decode_response h
     rw [inputT, capT_iff _ _ _ _ (relV_up _ ht _ _ h1)]
     rfl
   | event i sv =>

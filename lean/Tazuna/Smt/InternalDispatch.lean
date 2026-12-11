@@ -83,10 +83,10 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 eff) 0
     let (o, c) ← encodeOwnQuery L v shs senv x hx qc site σ apply ks records now n q ot (.sel senv.dE (nR + j) 0 eff) xs
-    pure ⟨⟨.query x.name o, ⟨o.inadmissible, o.answered, .add fresh (.int 1)⟩⟩,
+    pure ⟨⟨.query x.name o, ⟨o.inadmissible, o.responded, .add fresh (.int 1)⟩⟩,
       c⟩
 
-def ownLive (live : Option (List SiteId)) (key : OwnKey) : Bool := live.all fun l => l.contains key.answer.site
+def ownLive (live : Option (List SiteId)) (key : OwnKey) : Bool := live.all fun l => l.contains key.response.site
 
 def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs)
@@ -125,12 +125,12 @@ def ownQueryFits (S : Ty → Nat) (s : State v) (x : QueryV v.records v.caller)
 /-- What an own effect's run reads fits the layout's bounds: the command or query it runs, as `Step.runOwn` reads it
 off the effect's `OwnOk`. -/
 def ownFits (S : Ty → Nat) (s : State v) : OwnSend v → Prop
-  | ⟨.command name _ i j value onAnswer, h⟩ =>
+  | ⟨.command name _ i j value onResponse, h⟩ =>
     match (Step.ownCommand (v := v) name i j).get h.2.1 with
-    | ⟨x, _, hi, hj⟩ => ownCommandFits S s x (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
-  | ⟨.query name _ i o value onAnswer, h⟩ =>
+    | ⟨x, _, hi, hj⟩ => ownCommandFits S s x (cast (congrArg Ty.den0 hi) value) (hj ▸ onResponse)
+  | ⟨.query name _ i o value onResponse, h⟩ =>
     match (Step.ownQuery (v := v) name i o).get h.2.1 with
-    | ⟨x, _, hi, ho⟩ => ownQueryFits S s x (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
+    | ⟨x, _, hi, ho⟩ => ownQueryFits S s x (cast (congrArg Ty.den0 hi) value) (ho ▸ onResponse)
 
 end
 
@@ -202,7 +202,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   | command e name c0 i jj a0 =>
     cases x with
     | query => exact hkey.elim
-    | command name' c' i' j' value onAnswer =>
+    | command name' c' i' j' value onResponse =>
     obtain ⟨rfl, rfl, rfl, rfl, hsite, hΓ, vi, va, rfl, hvi, hva⟩ := hkey
     obtain ⟨⟨hc⟩, ehc⟩ := Option.isSome_iff_exists.1 hxok.1
     obtain ⟨xx, exx⟩ := Option.isSome_iff_exists.1 hxok.2.1
@@ -225,7 +225,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     cases pure_ok.1 henc
     have hd := CommandV.data x
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
-    obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onAnswer
+    obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onResponse
     dsimp only at hsite hΓ
     obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ s hreach.1 hsP (hsite.trans hss.symm)
     dsimp only at e hA
@@ -270,7 +270,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   | query e name c0 i o a0 =>
     cases x with
     | command => exact hkey.elim
-    | query name' c' i' j' value onAnswer =>
+    | query name' c' i' j' value onResponse =>
     obtain ⟨rfl, rfl, rfl, rfl, hsite, hΓ, vi, va, rfl, hvi, hva⟩ := hkey
     obtain ⟨⟨hc⟩, ehc⟩ := Option.isSome_iff_exists.1 hxok.1
     obtain ⟨xx, exx⟩ := Option.isSome_iff_exists.1 hxok.2.1
@@ -293,7 +293,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     cases pure_ok.1 henc
     have hd := QueryV.data x
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
-    obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onAnswer
+    obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onResponse
     dsimp only at hsite hΓ
     obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ s hreach.1 hsP (hsite.trans hss.symm)
     dsimp only at e hA
@@ -554,7 +554,7 @@ theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       simp only [Option.all_some, List.contains_iff_mem]
       generalize x.1 = y at hkey hs
       cases key <;> cases y <;> simp only [OwnKey.Holds] at hkey <;>
-        first | exact hkey.elim | (obtain ⟨-, -, -, -, hsite, -⟩ := hkey; simpa [OwnKey.answer, OwnEffectV.site, hsite] using hs)
+        first | exact hkey.elim | (obtain ⟨-, -, -, -, hsite, -⟩ := hkey; simpa [OwnKey.response, OwnEffectV.site, hsite] using hs)
   obtain ⟨kk, hkk, hR⟩ := forall2_getElem? hF hzk
   obtain ⟨⟨⟨ko, st⟩, c⟩, hkind, hR⟩ := bind_ok.1 hR
   cases pure_ok.1 hR
