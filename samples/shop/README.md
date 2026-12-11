@@ -106,7 +106,7 @@ npm run verify:e2e
 Every trace passes:
 
 ```json
-{"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"../web/traces/inputs/payments/event RefundCompleted.jsonl"}
+{"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"../web/traces/examples/generated/payments/event RefundCompleted.jsonl"}
 ```
 
 <!-- scripts/check-breaks applies each break's patch in CI and holds the text between these comments to what verify prints. -->
@@ -117,7 +117,7 @@ To see one, replace `return refundIfCancelled(...)` in the `charge.succeeded` ca
 Three pair traces fail, among them the one that cancels first, because the spec refunds that charge in the same step:
 
 ```json
-{"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"amount\":1,\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?r1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":1767225600000}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/inputs/payments/pairs/event orders.order OrderWithdrawn then answer payment+gateway.charge Ok.jsonl"}
+{"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"amount\":1,\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment gateway\",\"id\":\"?r1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":1767225600000}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/examples/generated/payments/pairs/event orders.order OrderWithdrawn then answer payment+gateway.charge Ok.jsonl"}
 ```
 <!-- /break -->
 
