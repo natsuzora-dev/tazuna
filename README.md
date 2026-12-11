@@ -46,6 +46,7 @@ A user adds a positive amount to the counter, so its count is never negative:
 ```gleam
 //// A counter that users raise by a positive amount.
 
+import gleam/option
 import tazuna
 
 pub type Data {
