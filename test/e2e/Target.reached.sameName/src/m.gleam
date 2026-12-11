@@ -134,5 +134,5 @@ fn notify() -> tazuna.Reaction(Data, Event) {
 }
 
 fn invariants() -> List(tazuna.Rule(Data)) {
-  [tazuna.rule("not negative", fn(data: Data) { data.count >= 0 })]
+  [tazuna.rule("not_negative", fn(data: Data) { data.count >= 0 })]
 }

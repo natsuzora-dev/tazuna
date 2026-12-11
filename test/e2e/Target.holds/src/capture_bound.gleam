@@ -63,7 +63,7 @@ fn seen() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("never three", fn(data: Data) {
+      tazuna.rule("never_three", fn(data: Data) {
         bag.size(data.seen) != 3 && bag.size(allowed) == 5
       }),
     ],

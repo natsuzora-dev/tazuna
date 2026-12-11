@@ -123,12 +123,12 @@ fn add() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [
-      tazuna.rule("title is not empty", fn(title: String) { title != "" }),
+      tazuna.rule("title_is_not_empty", fn(title: String) { title != "" }),
     ],
     decide: fn(ctx) { Ok([Added(new_task(ctx.fresh), ctx.payload)]) },
     ensures: [
       tazuna.rule(
-        "the new task is open",
+        "the_new_task_is_open",
         fn(after: tazuna.After(Data, Caller, String)) {
           table.get(after.data.tasks, new_task(after.ctx.fresh))
           == Ok(Task(
@@ -158,7 +158,7 @@ fn complete() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "the task is gone",
+        "the_task_is_gone",
         fn(after: tazuna.After(Data, Caller, tazuna.Id)) {
           table.get(after.data.tasks, after.ctx.payload) == Error(Nil)
         },
@@ -232,7 +232,7 @@ fn reminder() -> tazuna.Machine(Data, Event, tazuna.Id, Phase) {
     },
     invariants: [
       tazuna.rule(
-        "a due reminder went out",
+        "a_due_reminder_went_out",
         fn(ctx: tazuna.MachineContext(Data, tazuna.Id, Phase)) {
           ctx.state == Waiting
         },
@@ -264,7 +264,7 @@ fn mail() -> tazuna.Reaction(Data, Event) {
 
 fn invariants() -> List(tazuna.Rule(Data)) {
   [
-    tazuna.rule("no title is empty", fn(data: Data) {
+    tazuna.rule("no_title_is_empty", fn(data: Data) {
       table.all(data.tasks, satisfying: fn(_id, task) { task.title != "" })
     }),
   ]
@@ -272,7 +272,7 @@ fn invariants() -> List(tazuna.Rule(Data)) {
 
 fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
-    name: "an added task is reminded or done in time",
+    name: "an_added_task_is_reminded_or_done_in_time",
     after: fn(event) {
       case event {
         Added(..) -> True

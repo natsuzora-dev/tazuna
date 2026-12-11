@@ -84,10 +84,10 @@ pub fn is_open(status: orders.Status) -> Bool {
 
 pub fn invariants() -> List(tazuna.Rule(orders.Data)) {
   [
-    tazuna.rule("every price is positive", fn(data: orders.Data) {
+    tazuna.rule("every_price_is_positive", fn(data: orders.Data) {
       table.all(data.prices, satisfying: fn(_sku, price) { price > 0 })
     }),
-    tazuna.rule("every total is positive", fn(data: orders.Data) {
+    tazuna.rule("every_total_is_positive", fn(data: orders.Data) {
       table.all(data.orders, satisfying: fn(_order, found) { found.total > 0 })
     }),
   ]

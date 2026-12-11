@@ -345,7 +345,7 @@ def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.
   for ⟨sv, runs⟩ in p.services do
     let v := sv.v
     for pr in runs do
-      if pr.flow matches .settled .. then unwriteTrace (traceFile v.name pr.target.input)
+      if pr.flow matches .settled .. then unwriteTrace (traceFile v pr.target.input)
     -- explore covers every service `--only` keeps a target of, for its pairs of input kinds too.
     if r.opts.only.isSome && runs.all (·.flow matches .omitted) then
       services := services.push ⟨sv, runs⟩
@@ -366,11 +366,11 @@ def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.
       match hm : e.found.pairs.get? (a, b) with
       | some (_, _, _) => let m := e.pairReached chk (c.equivariant v sv.mem) hm; (a, b, some (m.trace chk, m.run.length))
       | none => (a, b, none)
-    let pairPath (a b : InputKind) : String := tracePath (traceFile v.name (.pair a b))
+    let pairPath (a b : InputKind) : String := tracePath (traceFile v (.pair a b))
     for (a, b, met) in pairs do
       match met with
-      | some (tr, _) => writeTrace (traceFile v.name (.pair a b)) tr
-      | none => unwriteTrace (traceFile v.name (.pair a b))
+      | some (tr, _) => writeTrace (traceFile v (.pair a b)) tr
+      | none => unwriteTrace (traceFile v (.pair a b))
     emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov (timeUses v)) cov.levels cov.transitions
       (pairs.filterMap fun (a, b, met) => met.map fun (_, steps) => (a, b, pairPath a b, steps))
       (pairs.filterMap fun (a, b, met) => if met.isNone then some (a, b) else none) (exploreAssumes firing true))
@@ -378,7 +378,7 @@ def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.
     for pr in runs do
       let ⟨⟨t, objects⟩, .toExplore p _⟩ := pr
         | do judged := judged.push pr; continue
-      let file := traceFile v.name t.input
+      let file := traceFile v t.input
       let path := tracePath file
       let looked : LineOf.Looked := .explored caps (exploreAssumes firing false)
       let (later, met) : Later t × Option TraceFile := match t, objects with

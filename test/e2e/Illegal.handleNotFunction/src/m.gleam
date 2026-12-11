@@ -25,7 +25,7 @@ fn add(
 ) -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never, tazuna.OutsideOnly) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    validates: [tazuna.rule("at least", fn(n: Int) { n >= least })],
+    validates: [tazuna.rule("at_least", fn(n: Int) { n >= least })],
     decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
       Ok([Added(c.payload)])
     },

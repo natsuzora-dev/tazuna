@@ -101,7 +101,7 @@ async function replay(lines: Line[], service: ServiceName): Promise<Recorder> {
       case "answer": {
         const to = ownNames(before, recorder.lines).get(line.to) ?? line.to;
         const request = before.find((out) => "out" in out && out.out === "request" && out.id === line.to);
-        if (request && "external" in request && request.external === "payment gateway") {
+        if (request && "external" in request && request.external === "payment_gateway") {
           await postWebhook(shop.app, gatewayWebhook(request.name, line, to), webhookSecret);
         } else {
           const { time: _, ...answer } = line;

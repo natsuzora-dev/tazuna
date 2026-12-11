@@ -87,5 +87,5 @@ fn add() -> tazuna.Command(
 }
 
 fn invariants() -> List(tazuna.Rule(Data)) {
-  [tazuna.rule("not negative", fn(data: Data) { data.total >= 0 })]
+  [tazuna.rule("not_negative", fn(data: Data) { data.total >= 0 })]
 }

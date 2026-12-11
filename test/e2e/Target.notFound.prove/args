@@ -1,1 +1,1 @@
-prove m --model model --only counter/schedule
+prove m --model model --only counter/outputs/command.schedule

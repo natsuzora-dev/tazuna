@@ -127,7 +127,7 @@ fn schedule() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [
-      tazuna.rule("after the epoch", fn(b: Booking) { days(b.day) > 0 }),
+      tazuna.rule("after_the_epoch", fn(b: Booking) { days(b.day) > 0 }),
     ],
     decide: fn(ctx: tazuna.CommandContext(Data, Caller, Booking)) {
       case instant.is_before(ctx.payload.from, ctx.payload.until) {
@@ -144,7 +144,7 @@ fn days(d: date.Date) -> Int {
 }
 
 fn invariants() -> List(tazuna.Rule(Data)) {
-  [tazuna.rule("below three", fn(data: Data) { data.total < 3 })]
+  [tazuna.rule("below_three", fn(data: Data) { data.total < 3 })]
 }
 
 fn acknowledged() -> tazuna.Deadline(Data, Event) {

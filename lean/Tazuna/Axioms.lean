@@ -129,7 +129,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.StepExamples.runnable_asking, ``Tazuna.Ir.StepExamples.runnable_keyed,
     ``Tazuna.Ir.RunExamples.runnable_lax,
     ``Tazuna.Ir.targets_cover, ``Tazuna.Ir.exhaustive?_none,
-    ``Tazuna.Cli.traceFile_inj,
+    ``Tazuna.Cli.traceFile_inj, ``Tazuna.Cli.plain_of_nameOk,
     ``Tazuna.Cli.Flow.result_met, ``Tazuna.Cli.Flow.result_proof, ``Tazuna.Cli.Result.line_kind,
     ``Tazuna.Ir.rootFuns_eq,
     ``Tazuna.Smt.decode_run,

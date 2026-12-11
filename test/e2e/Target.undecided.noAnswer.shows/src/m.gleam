@@ -80,7 +80,7 @@ fn set() -> tazuna.Command(
       tazuna.rule("positive", fn(x: #(Int, Int, Int)) {
         x.0 > 0 && x.1 > 0 && x.2 > 0
       }),
-      tazuna.rule("cube sum", fn(x: #(Int, Int, Int)) {
+      tazuna.rule("cube_sum", fn(x: #(Int, Int, Int)) {
         x.0 * x.0 * x.0 + x.1 * x.1 * x.1 == x.2 * x.2 * x.2
       }),
     ],

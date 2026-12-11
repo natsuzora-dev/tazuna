@@ -89,12 +89,12 @@ fn add() -> tazuna.Command(
 }
 
 fn invariants() -> List(tazuna.Rule(Data)) {
-  [tazuna.rule("under 50", fn(data: Data) { data.total < 50 })]
+  [tazuna.rule("under_50", fn(data: Data) { data.total < 50 })]
 }
 
 fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
-    name: "a big add is followed by a one",
+    name: "a_big_add_is_followed_by_a_one",
     after: fn(event: Event) {
       case event {
         Added(n) -> n > 10

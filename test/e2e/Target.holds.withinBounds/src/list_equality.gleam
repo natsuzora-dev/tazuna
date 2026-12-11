@@ -109,6 +109,6 @@ fn see() -> tazuna.Command(
 
 fn invariants() -> List(tazuna.Rule(Data)) {
   [
-    tazuna.rule("in step", fn(data: Data) { [data.seen] == [data.last] }),
+    tazuna.rule("in_step", fn(data: Data) { [data.seen] == [data.last] }),
   ]
 }

@@ -96,7 +96,7 @@ fn add() -> tazuna.Command(
 }
 
 fn invariants() -> List(tazuna.Rule(Data)) {
-  [tazuna.rule("not seven", fn(data: Data) { data.total != 7 })]
+  [tazuna.rule("not_seven", fn(data: Data) { data.total != 7 })]
 }
 
 fn acknowledged() -> tazuna.Deadline(Data, Event) {

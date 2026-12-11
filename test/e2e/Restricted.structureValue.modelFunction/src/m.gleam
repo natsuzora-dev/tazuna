@@ -95,7 +95,7 @@ fn see() -> tazuna.Command(
 
 fn invariants() -> List(tazuna.Rule(Data)) {
   [
-    tazuna.rule("in step", fn(data: Data) { table.size(data.seen) >= 0 }),
+    tazuna.rule("in_step", fn(data: Data) { table.size(data.seen) >= 0 }),
   ]
 }
 

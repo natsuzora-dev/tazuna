@@ -133,7 +133,7 @@ def targetLines {c : CheckedSpec} (rm : RunModel) (services : List (ServiceRun c
   services.flatMap fun ⟨sv, runs⟩ => runs.filterMap fun t =>
     match t.flow with
     | .omitted => none
-    | f => some (f.result.line (t.aim (targetKey sv.v.name t.target)) (Aimed.aim_target ..) rm.name sv.b
+    | f => some (f.result.line (t.aim (targetKey sv.v t.target)) (Aimed.aim_target ..) rm.name sv.b
       rm.model.resourceLimit)
 
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent) :

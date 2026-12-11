@@ -117,13 +117,13 @@ theorem Aimed.aim_target {v : ServiceV} (a : Aimed v) (id : String) : (a.aim id)
 
 def Aimed.ofResponse {v : ServiceV} (j : Fin v.responses.length) : Aimed v := ⟨.deadline v.responses[j].name, ⟨j, rfl⟩⟩
 
-def Options.keeps (o : Options) (service : String) (target : Target) : Bool :=
+def Options.keeps (o : Options) (service : ServiceV) (target : Target) : Bool :=
   match o.only with
   | some p => p.isPrefixOf (targetKey service target)
   | none => true
 
 /-- What `--only` keeps of the service. -/
-def Options.keeping (o : Options) (service : String) : Only := ⟨o.keeps service⟩
+def Options.keeping (o : Options) (service : ServiceV) : Only := ⟨o.keeps service⟩
 
 /-- A target of the service `v` that prove judges by input kinds' lines, or a pair of input kinds, which it leaves to
 explore. -/
@@ -1196,15 +1196,15 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
   let c := cm.checked
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let all : List ((sv : CheckedService c) × ServiceItems c sv) :=
-    cm.services.map fun sv => ⟨sv, serviceItems c sv (opts.keeping sv.v.name)⟩
-  let judged (s : String) (t : Target) : Bool := opts.keeps s t
+    cm.services.map fun sv => ⟨sv, serviceItems c sv (opts.keeping sv.v)⟩
+  let judged (s : ServiceV) (t : Target) : Bool := opts.keeps s t
   -- A service `--only` keeps no target of asks nothing: no line of another service rests on its answers.
   -- By its place in the spec, which names its questions in the cache.
-  let scopes := all.zipIdx.filter fun (⟨sv, sc⟩, _) => opts.only.isNone || sc.targets.any (judged sv.v.name ·.target)
+  let scopes := all.zipIdx.filter fun (⟨sv, sc⟩, _) => opts.only.isNone || sc.targets.any (judged sv.v ·.target)
   if let some kept := opts.only then
-    if !all.any fun ⟨sv, sc⟩ => sc.targets.any (judged sv.v.name ·.target) then
+    if !all.any fun ⟨sv, sc⟩ => sc.targets.any (judged sv.v ·.target) then
       let names := all.flatMap fun ⟨sv, sc⟩ =>
-        sc.targets.map fun t => targetKey sv.v.name t.target
+        sc.targets.map fun t => targetKey sv.v t.target
       let such := match names with
         | n :: _ => s!", such as {n}"
         | [] => ""

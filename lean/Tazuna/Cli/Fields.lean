@@ -455,10 +455,9 @@ def findingLine : Ir.Finding → AnyLine
   | .duplicateName w within name => let p := w; ⟨.illegal .duplicateName, line% (.illegal .duplicateName) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), nameScope := ⟨within.ctorName, by cases within <;> decide⟩,
       name := name }⟩
-  | .caseName w within name other => let p := w; ⟨.illegal .caseName, line% (.illegal .caseName) { file := p.file,
-      line := (p.line : Int), col := (p.col : Int), nameScope := ⟨within.ctorName, by cases within <;> decide⟩,
-      name := name, other := other }⟩
-  | .reservedName w name => let p := w; ⟨.illegal .reservedName, line% (.illegal .reservedName) { file := p.file,
+  | .caseName w name other => let p := w; ⟨.illegal .caseName, line% (.illegal .caseName) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), name := name, other := other }⟩
+  | .nameCharacters w name => let p := w; ⟨.illegal .nameCharacters, line% (.illegal .nameCharacters) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), name := name }⟩
   | .tagLabel w type variant => let p := w; ⟨.illegal .tagLabel, line% (.illegal .tagLabel) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), customType := type, variant := variant }⟩

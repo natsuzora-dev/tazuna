@@ -40,10 +40,10 @@ pub fn set_price() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(caller.Staff, []),
     validates: [
-      tazuna.rule("sku is not empty", fn(payload: NewPrice) {
+      tazuna.rule("sku_is_not_empty", fn(payload: NewPrice) {
         payload.sku != ""
       }),
-      tazuna.rule("price is positive", fn(payload: NewPrice) {
+      tazuna.rule("price_is_positive", fn(payload: NewPrice) {
         payload.price > 0
       }),
     ],
@@ -65,10 +65,10 @@ pub fn place_order() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(caller.Customer, []),
     validates: [
-      tazuna.rule("an order has a line", fn(payload: NewOrder) {
+      tazuna.rule("an_order_has_a_line", fn(payload: NewOrder) {
         bag.size(payload.lines) >= 1
       }),
-      tazuna.rule("each quantity is 1 to 10", fn(payload: NewOrder) {
+      tazuna.rule("each_quantity_is_1_to_10", fn(payload: NewOrder) {
         bag.all(payload.lines, satisfying: fn(line) {
           line.quantity >= 1 && line.quantity <= 10
         })
@@ -97,7 +97,7 @@ pub fn place_order() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "the new order waits for stock",
+        "the_new_order_waits_for_stock",
         fn(after: tazuna.After(orders.Data, caller.Caller, NewOrder)) {
           case table.get(after.data.orders, new_order(after.ctx.fresh)) {
             Ok(found) -> found.status == orders.AwaitingStock

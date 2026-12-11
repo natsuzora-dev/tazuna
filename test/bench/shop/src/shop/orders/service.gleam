@@ -167,24 +167,24 @@ pub fn place_order() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(shared.Customer, []),
     validates: [
-      tazuna.rule("customer is named", fn(payload: NewOrder) {
+      tazuna.rule("customer_is_named", fn(payload: NewOrder) {
         payload.customer != ""
       }),
-      tazuna.rule("email is given", fn(payload: NewOrder) {
+      tazuna.rule("email_is_given", fn(payload: NewOrder) {
         string.length(payload.email) >= 3
       }),
-      tazuna.rule("address is given", fn(payload: NewOrder) {
+      tazuna.rule("address_is_given", fn(payload: NewOrder) {
         payload.address != ""
       }),
-      tazuna.rule("at least one line", fn(payload: NewOrder) {
+      tazuna.rule("at_least_one_line", fn(payload: NewOrder) {
         bag.size(payload.lines) >= 1
       }),
-      tazuna.rule("1 to 10 of each product", fn(payload: NewOrder) {
+      tazuna.rule("each_product_is_1_to_10", fn(payload: NewOrder) {
         bag.all(payload.lines, satisfying: fn(line) {
           line.quantity >= 1 && line.quantity <= 10
         })
       }),
-      tazuna.rule("prices are positive", fn(payload: NewOrder) {
+      tazuna.rule("prices_are_positive", fn(payload: NewOrder) {
         bag.all(payload.lines, satisfying: fn(line) { line.unit_price > 0 })
       }),
     ],
@@ -208,7 +208,7 @@ pub fn place_order() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "the order waits for stock",
+        "the_order_waits_for_stock",
         fn(after: tazuna.After(orders.Data, shared.Caller, NewOrder)) {
           case table.get(after.data.orders, new_order(after.ctx.fresh)) {
             Ok(order) -> order.status == orders.AwaitingStock
@@ -248,7 +248,7 @@ pub fn cancel_order() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "the order is cancelled",
+        "the_order_is_cancelled",
         fn(after: tazuna.After(orders.Data, shared.Caller, tazuna.Id)) {
           case table.get(after.data.orders, after.ctx.payload) {
             Ok(order) -> order.status == orders.Cancelled
@@ -281,7 +281,7 @@ pub fn cancel_for() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.own(),
     validates: [
-      tazuna.rule("a reason is given", fn(payload: Cancellation) {
+      tazuna.rule("a_reason_is_given", fn(payload: Cancellation) {
         payload.reason != ""
       }),
     ],
@@ -330,7 +330,7 @@ pub fn open_orders() -> tazuna.Query(
   tazuna.query(
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
     validates: [
-      tazuna.rule("customer is named", fn(customer: String) { customer != "" }),
+      tazuna.rule("customer_is_named", fn(customer: String) { customer != "" }),
     ],
     resolve: fn(ctx: tazuna.QueryContext(orders.Data, shared.Caller, String)) {
       table.count(ctx.data.orders, where: fn(_id, order) {
@@ -344,7 +344,7 @@ pub fn open_orders() -> tazuna.Query(
 /// the order is cancelled.
 fn payment_deadline() -> tazuna.Machine(orders.Data, Event, tazuna.Id, Deadline) {
   tazuna.machine(
-    name: "payment deadline",
+    name: "payment_deadline",
     instances: fn(data: orders.Data) {
       table.keys(
         table.filter(data.orders, keeping: fn(_id, order) { open(order.status) }),
@@ -376,7 +376,7 @@ fn payment_deadline() -> tazuna.Machine(orders.Data, Event, tazuna.Id, Deadline)
     },
     invariants: [
       tazuna.rule(
-        "an expired order is already cancelled",
+        "an_expired_order_is_already_cancelled",
         fn(ctx: tazuna.MachineContext(orders.Data, tazuna.Id, Deadline)) {
           ctx.state == Open
         },
@@ -388,7 +388,7 @@ fn payment_deadline() -> tazuna.Machine(orders.Data, Event, tazuna.Id, Deadline)
 /// Mails the customer about their order, and cancels an order whose stock or
 /// payment failed.
 fn follow_up() -> tazuna.Reaction(orders.Data, Event) {
-  tazuna.reaction(name: "follow up", react: fn(ctx, event) {
+  tazuna.reaction(name: "follow_up", react: fn(ctx, event) {
     case event {
       Placed(order:, ..) -> mail_for(ctx.data, order, "received")
       Dropped(order:, ..) -> mail_for(ctx.data, order, "cancelled")
@@ -439,20 +439,20 @@ fn mail_for(
 
 fn invariants() -> List(tazuna.Rule(orders.Data)) {
   [
-    tazuna.rule("every order has a line", fn(data: orders.Data) {
+    tazuna.rule("every_order_has_a_line", fn(data: orders.Data) {
       table.all(data.orders, satisfying: fn(_id, order) {
         bag.size(order.lines) >= 1
       })
     }),
-    tazuna.rule("every total is the sum of its lines", fn(data: orders.Data) {
+    tazuna.rule("every_total_is_the_sum_of_its_lines", fn(data: orders.Data) {
       table.all(data.orders, satisfying: fn(_id, order) {
         order.total == bag.sum(order.lines, of: line_total)
       })
     }),
-    tazuna.rule("every total is positive", fn(data: orders.Data) {
+    tazuna.rule("every_total_is_positive", fn(data: orders.Data) {
       table.all(data.orders, satisfying: fn(_id, order) { order.total > 0 })
     }),
-    tazuna.rule("every known price is positive", fn(data: orders.Data) {
+    tazuna.rule("every_known_price_is_positive", fn(data: orders.Data) {
       table.all(data.prices, satisfying: fn(_sku, price) { price > 0 })
     }),
   ]
@@ -463,7 +463,7 @@ fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> tazuna.Deadline(
   Event,
 ) {
   tazuna.deadline(
-    name: "a placed order is paid or cancelled within 30 minutes",
+    name: "a_placed_order_is_paid_or_cancelled_within_30_minutes",
     after: fn(event) {
       case event {
         Placed(..) -> True

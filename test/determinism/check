@@ -137,9 +137,9 @@ run owithin e2e/Target.holds.withinBounds/src prove m --model model
 keeps owithin prove m --model model
 run oexplore e2e/Explore.coverage/src explore m --model model
 keeps oexplore explore m --model model
-run gonly e2e/Target.reached.search/src search m --model model --only "counter/add invalid"
+run gonly e2e/Target.reached.search/src search m --model model --only counter/outputs/command.add/invalid
 subset gonly reached-one "search --only"
-for f in "$work/gonly/examples/generated"/*/*; do
+for f in $(find "$work/gonly/examples/generated" -type f); do
   cmp -s "$f" "$work/reached-one/examples/generated/${f#"$work/gonly/examples/generated/"}" || fail "search --only wrote $f unlike the full run"
 done
 

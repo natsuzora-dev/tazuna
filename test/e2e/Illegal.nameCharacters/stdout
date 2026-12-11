@@ -1,0 +1,7 @@
+{"col":3,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":63,"name":"Tags"}
+{"col":3,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":51,"name":"watch/all"}
+{"col":17,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":70,"name":""}
+{"col":7,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":73,"name":"tagged-in-time"}
+{"col":18,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":71,"name":"n.is_not_negative"}
+{"col":17,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":42,"name":"1_or_more"}
+{"col":18,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":44,"name":"new tag"}

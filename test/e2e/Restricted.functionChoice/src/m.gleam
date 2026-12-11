@@ -93,7 +93,7 @@ fn see() -> tazuna.Command(
 
 fn invariants() -> List(tazuna.Rule(Data)) {
   [
-    tazuna.rule("in step", fn(data: Data) {
+    tazuna.rule("in_step", fn(data: Data) {
       let step = case table.size(data.seen) > 1 {
         True -> fn(n: Int) { n + 1 }
         False -> fn(n: Int) { n }

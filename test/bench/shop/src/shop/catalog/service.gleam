@@ -132,13 +132,13 @@ pub fn add_product() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(shared.Staff, []),
     validates: [
-      tazuna.rule("sku has 3 to 12 characters", fn(payload: NewProduct) {
+      tazuna.rule("sku_has_3_to_12_characters", fn(payload: NewProduct) {
         valid_sku(payload.sku)
       }),
-      tazuna.rule("name is not empty", fn(payload: NewProduct) {
+      tazuna.rule("name_is_not_empty", fn(payload: NewProduct) {
         payload.name != ""
       }),
-      tazuna.rule("price is positive", fn(payload: NewProduct) {
+      tazuna.rule("price_is_positive", fn(payload: NewProduct) {
         payload.price > 0
       }),
     ],
@@ -153,7 +153,7 @@ pub fn add_product() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "the product is on sale at its price",
+        "the_product_is_on_sale_at_its_price",
         fn(after: tazuna.After(catalog.Data, shared.Caller, NewProduct)) {
           table.get(after.data.products, after.ctx.payload.sku)
           == Ok(catalog.Product(
@@ -182,7 +182,7 @@ pub fn change_price() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(shared.Staff, []),
     validates: [
-      tazuna.rule("price is positive", fn(payload: PriceChange) {
+      tazuna.rule("price_is_positive", fn(payload: PriceChange) {
         payload.price > 0
       }),
     ],
@@ -199,7 +199,7 @@ pub fn change_price() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "the new price holds",
+        "the_new_price_holds",
         fn(after: tazuna.After(catalog.Data, shared.Caller, PriceChange)) {
           case table.get(after.data.products, after.ctx.payload.sku) {
             Ok(product) -> product.price == after.ctx.payload.price
@@ -237,7 +237,7 @@ pub fn retire_product() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "the product is no longer sold",
+        "the_product_is_no_longer_sold",
         fn(after: tazuna.After(catalog.Data, shared.Caller, String)) {
           case table.get(after.data.products, after.ctx.payload) {
             Ok(product) -> !product.active
@@ -260,7 +260,7 @@ pub fn start_sale() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(shared.Staff, []),
     validates: [
-      tazuna.rule("between 1 and 90 percent off", fn(payload: SaleStart) {
+      tazuna.rule("between_1_and_90_percent_off", fn(payload: SaleStart) {
         payload.percent >= 1 && payload.percent <= 90
       }),
     ],
@@ -281,7 +281,7 @@ pub fn start_sale() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "the sale runs",
+        "the_sale_runs",
         fn(after: tazuna.After(catalog.Data, shared.Caller, SaleStart)) {
           case table.get(after.data.sales, after.ctx.payload.sku) {
             Ok(sale) -> sale.percent == after.ctx.payload.percent
@@ -310,7 +310,7 @@ pub fn end_sale() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "the sale is over",
+        "the_sale_is_over",
         fn(after: tazuna.After(catalog.Data, shared.Caller, String)) {
           table.get(after.data.sales, after.ctx.payload) == Error(Nil)
         },
@@ -347,7 +347,7 @@ pub fn price_of() -> tazuna.Query(
 /// Each sale runs until it ends, a day after it starts, then ends itself.
 fn sale_clock() -> tazuna.Machine(catalog.Data, Event, String, SalePhase) {
   tazuna.machine(
-    name: "sale clock",
+    name: "sale_clock",
     instances: fn(data: catalog.Data) { table.keys(data.sales) },
     initial: Running,
     on: fn(_ctx, _event) { tazuna.Stay },
@@ -375,13 +375,13 @@ fn sale_clock() -> tazuna.Machine(catalog.Data, Event, String, SalePhase) {
     },
     invariants: [
       tazuna.rule(
-        "an ended sale is already gone",
+        "an_ended_sale_is_already_gone",
         fn(ctx: tazuna.MachineContext(catalog.Data, String, SalePhase)) {
           ctx.state == Running
         },
       ),
       tazuna.rule(
-        "a running sale's product is sold",
+        "a_running_sales_product_is_sold",
         fn(ctx: tazuna.MachineContext(catalog.Data, String, SalePhase)) {
           case table.get(ctx.data.products, ctx.key) {
             Ok(product) -> product.active
@@ -395,22 +395,22 @@ fn sale_clock() -> tazuna.Machine(catalog.Data, Event, String, SalePhase) {
 
 fn invariants() -> List(tazuna.Rule(catalog.Data)) {
   [
-    tazuna.rule("every price is positive", fn(data: catalog.Data) {
+    tazuna.rule("every_price_is_positive", fn(data: catalog.Data) {
       table.all(data.products, satisfying: fn(_sku, product) {
         product.price > 0
       })
     }),
-    tazuna.rule("every product has a name", fn(data: catalog.Data) {
+    tazuna.rule("every_product_has_a_name", fn(data: catalog.Data) {
       table.all(data.products, satisfying: fn(_sku, product) {
         product.name != ""
       })
     }),
-    tazuna.rule("every sale is 1 to 90 percent off", fn(data: catalog.Data) {
+    tazuna.rule("every_sale_is_1_to_90_percent_off", fn(data: catalog.Data) {
       table.all(data.sales, satisfying: fn(_sku, sale) {
         sale.percent >= 1 && sale.percent <= 90
       })
     }),
-    tazuna.rule("every sale is of a product sold", fn(data: catalog.Data) {
+    tazuna.rule("every_sale_is_of_a_product_sold", fn(data: catalog.Data) {
       table.all(data.sales, satisfying: fn(sku, _sale) {
         case table.get(data.products, sku) {
           Ok(product) -> product.active
@@ -423,7 +423,7 @@ fn invariants() -> List(tazuna.Rule(catalog.Data)) {
 
 fn a_sale_ends_within_a_day() -> tazuna.Deadline(catalog.Data, Event) {
   tazuna.deadline(
-    name: "a sale ends within a day",
+    name: "a_sale_ends_within_a_day",
     after: fn(event) {
       case event {
         SaleStarted(..) -> True

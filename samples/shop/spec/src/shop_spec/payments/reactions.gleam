@@ -10,7 +10,7 @@ import tazuna/table
 
 pub fn payment_processing() -> tazuna.Reaction(payments.Data, state.Event) {
   tazuna.reaction(
-    name: "payment processing",
+    name: "payment_processing",
     react: fn(ctx: tazuna.ReactionContext(payments.Data), event) {
       case event {
         state.OrderNews(news: orders.PaymentDue(order:, amount:)) -> [

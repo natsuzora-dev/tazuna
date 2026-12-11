@@ -239,7 +239,8 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV)
     Except Refusal { c : Ir.CheckedSpec // c.spec = s ∧ c.P = p.defs.sites ∧ modelFindings = [] } :=
   have hP : Ir.SitesUnique p.defs.sites := p.sitesUnique
   have hsw : s.TysWithin (·.within p.types.length = true) := hsQ.mono fun _ h => h.1
-  let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.declared ++
+  let nameFindings := s.services.flatMap (·.ruleNameRules) ++ Ir.caseNameRules p.declared ++
+    Ir.nameCharacterRules (s.givenNames ++ p.defs.freshLabels) ++
     (p.defs.outsideNameRules ++ p.defs.freshNameRules)
   match h : Ir.SpecV.illegal p.declared s (p.defs.collect handlesAtC) p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
       hm : modelFindings with

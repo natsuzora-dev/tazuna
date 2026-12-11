@@ -1,2 +1,2 @@
 {"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"kind":"Verify.passed","trace":"traces/answered.jsonl"}
-{"fault":{"rules":[{"rule":"not bad"}],"tag":"invariant"},"kind":"Verify.fault","line":6,"trace":"traces/unanswered.jsonl"}
+{"fault":{"rules":[{"rule":"not_bad"}],"tag":"invariant"},"kind":"Verify.fault","line":6,"trace":"traces/unanswered.jsonl"}

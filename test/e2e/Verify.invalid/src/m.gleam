@@ -157,7 +157,7 @@ fn counter() -> tazuna.Service(Data) {
     subscriptions: [],
     machines: [tazuna.any_machine(watch())],
     reactions: [],
-    invariants: [tazuna.rule("under 50", fn(r: Data) { r.total < 50 })],
+    invariants: [tazuna.rule("under_50", fn(r: Data) { r.total < 50 })],
     deadlines: [],
     cascade_limit: 3,
   )

@@ -51,8 +51,8 @@ fn counter() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("in range", fn(r: Data) { r.total >= 0 }),
-      tazuna.rule("in range", fn(r: Data) { r.total < 100 }),
+      tazuna.rule("in_range", fn(r: Data) { r.total >= 0 }),
+      tazuna.rule("in_range", fn(r: Data) { r.total < 100 }),
     ],
     deadlines: [],
     cascade_limit: 1,

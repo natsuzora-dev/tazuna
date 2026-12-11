@@ -6,7 +6,7 @@ This page is the format an implementation's recorder writes and the way `verify`
 
 ## A trace is a header, then in and out lines
 
-This is a test input of the todo sample, `samples/todo/spec/examples/generated/todo/pairs/command complete then answer mailer.send Ok.jsonl`:
+This is a test input of the todo sample, `samples/todo/spec/examples/generated/todo/pairs/command.complete/answer.mailer.send.Ok.jsonl`:
 
 ```json
 {"service":"todo","trace":1}

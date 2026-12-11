@@ -20,7 +20,7 @@ pub fn payment_deadline() -> tazuna.Machine(
   Phase,
 ) {
   tazuna.machine(
-    name: "payment deadline",
+    name: "payment_deadline",
     instances: fn(data: orders.Data) {
       table.keys(
         table.filter(data.orders, keeping: fn(_order, found) {
@@ -59,7 +59,7 @@ pub fn payment_deadline() -> tazuna.Machine(
     },
     invariants: [
       tazuna.rule(
-        "a passed deadline has cancelled its order",
+        "a_passed_deadline_has_cancelled_its_order",
         fn(ctx: tazuna.MachineContext(orders.Data, tazuna.Id, Phase)) {
           ctx.state == Running
         },

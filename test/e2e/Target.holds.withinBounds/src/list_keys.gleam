@@ -102,7 +102,7 @@ fn see() -> tazuna.Command(
 
 fn invariants() -> List(tazuna.Rule(Data)) {
   [
-    tazuna.rule("in step", fn(data: Data) {
+    tazuna.rule("in_step", fn(data: Data) {
       let n = table.size(data.seen)
       let by_pair = table.from_list([#([1, n], 1), #([1, n], 2)])
       let pairs = bag.from_list([[1, n]])

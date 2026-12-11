@@ -30,7 +30,7 @@ fn add() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [
-      tazuna.rule("by the admin", fn(name: String) {
+      tazuna.rule("by_the_admin", fn(name: String) {
         tazuna.outside_id(name) == tazuna.outside_id("admin")
       }),
     ],
@@ -51,11 +51,11 @@ fn counter() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("not negative", fn(r: Data) {
+      tazuna.rule("not_negative", fn(r: Data) {
         let total = r.total
         total >= 0
       }),
-      tazuna.rule("under 100", fn(r: Data) {
+      tazuna.rule("under_100", fn(r: Data) {
         let total = r.total
         total < 100
       }),

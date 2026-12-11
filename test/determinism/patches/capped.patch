@@ -2,7 +2,7 @@
 +++ m.gleam
 @@ -146,7 +146,7 @@
      reactions: [notify(), recheck()],
-     invariants: [tazuna.rule("not negative", fn(r: Data) { r.total >= 0 })],
+     invariants: [tazuna.rule("not_negative", fn(r: Data) { r.total >= 0 })],
      deadlines: [],
 -    cascade_limit: 4,
 +    cascade_limit: 8,

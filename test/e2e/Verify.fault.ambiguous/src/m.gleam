@@ -31,7 +31,7 @@ fn pool() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("not bad", fn(data: Data) { !data.bad }),
+      tazuna.rule("not_bad", fn(data: Data) { !data.bad }),
     ],
     deadlines: [],
     cascade_limit: 1,

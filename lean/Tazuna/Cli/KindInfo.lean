@@ -144,10 +144,11 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
     | .duplicateName => ("Two things a line or a file names share one name within `nameScope`, such as two commands of a \
         service.", "Rename the one at the line's place, or the other one of that name.",
       docOf% Ir.Illegal.duplicateName)
-    | .caseName => ("Two names a file path holds differ only by ASCII case within `nameScope`.",
+    | .caseName => ("Two variants of one custom type differ only by ASCII case.",
       "Rename one of `name` and `other` so they differ by more than case.", docOf% Ir.Illegal.caseName)
-    | .reservedName => ("A name folds to `event`, `then` or `and` but is not written in lower case.",
-      "Write the name in lower case, or rename it.", docOf% Ir.Illegal.reservedName)
+    | .nameCharacters => ("A name the spec gives holds a character an id cannot: it is not a lower-case letter \
+        followed by lower-case letters, digits and `_`.",
+      "Write `name` in snake case, such as `no_empty_title`.", docOf% Ir.Illegal.nameCharacters)
     | .tagLabel => ("A field of a custom type is labelled `tag`, the key a variant's name takes on the wire.",
       "Rename the field labelled `tag`.", docOf% Ir.Illegal.tagLabel)
     | .nameNotLiteral => ("A name the spec must write as a string literal is computed.",
@@ -201,8 +202,8 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning" []
     slots := match k with
       | .duplicateName => [req .file, req .line, req .col, req .nameScope, req .name]
-      | .caseName => [req .file, req .line, req .col, req .nameScope, req .name, req .other]
-      | .reservedName => [req .file, req .line, req .col, req .name]
+      | .caseName => [req .file, req .line, req .col, req .name, req .other]
+      | .nameCharacters => [req .file, req .line, req .col, req .name]
       | .tagLabel => [req .file, req .line, req .col, req .customType, req .variant]
       | .nameNotLiteral => [req .file, req .line, req .col, req .namedBy]
       | .handleNotFunction => [req .file, req .line, req .col, req .handleKind]

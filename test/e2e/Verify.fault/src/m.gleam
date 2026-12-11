@@ -31,7 +31,7 @@ fn pool() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("fewer than 6 used", fn(data: Data) {
+      tazuna.rule("fewer_than_6_used", fn(data: Data) {
         table.count(data.used, where: fn(_id, used) { used }) < 6
       }),
     ],

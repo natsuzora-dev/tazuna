@@ -1,1 +1,1 @@
-prove m --model model --only "counter/properties/effect add accepted"
+prove m --model model --only counter/properties/effect.add

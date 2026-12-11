@@ -4,7 +4,7 @@ import tazuna
 import tazuna/duration
 
 pub fn invariants() -> List(tazuna.Rule(data.Data)) {
-  [tazuna.rule("under 50", fn(data: data.Data) { data.total < 50 })]
+  [tazuna.rule("under_50", fn(data: data.Data) { data.total < 50 })]
 }
 
 pub fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(
@@ -12,7 +12,7 @@ pub fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(
   data.Event,
 ) {
   tazuna.deadline(
-    name: "a big add is followed by a one",
+    name: "a_big_add_is_followed_by_a_one",
     after: fn(event) {
       case event {
         data.Added(amount) -> amount > 10

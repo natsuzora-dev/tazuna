@@ -89,7 +89,7 @@ fn cubes() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("no cube sum", fn(data: Data) {
+      tazuna.rule("no_cube_sum", fn(data: Data) {
         data.a * data.a * data.a + data.b * data.b * data.b
         != data.c * data.c * data.c
       }),

@@ -19,7 +19,7 @@
 +    ],
      machines: [],
      reactions: [notify(), recheck()],
-     invariants: [tazuna.rule("not negative", fn(r: Data) { r.total >= 0 })],
+     invariants: [tazuna.rule("not_negative", fn(r: Data) { r.total >= 0 })],
 @@ -155,6 +160,12 @@
      tazuna.external(name: "mail", declarations: [
        tazuna.declare_external_command(send()),

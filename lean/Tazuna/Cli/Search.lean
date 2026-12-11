@@ -308,7 +308,7 @@ def searchStage (r : Run) (p : Proven r.cm.checked) (e : Explored r.cm.checked) 
       let ds ← newDepths solver sv _ (Nat.le_refl _)
       let searched (res : Searched sv) (o : res.target.Objects v) (p : ProveEnd res.target) (e : Later res.target) :
           Found × TargetRun v :=
-        let file := traceFile v.name res.target.input
+        let file := traceFile v res.target.input
         let (l, tr) := res.later file v.timerAssumptions
         (some (file, tr), { toAimed := ⟨res.target, o⟩, flow := .searched p e l })
       -- Which kinds' steps break no fault target, asked once for the service's fault targets.
@@ -325,7 +325,7 @@ def searchStage (r : Run) (p : Proven r.cm.checked) (e : Explored r.cm.checked) 
       let job (t : TargetRun v) (ht : t ∈ run.targets) (ti : Nat) : IO (Except String (Found × TargetRun v)) :=
         match t, ht with
         | ⟨⟨.behavior g, o⟩, .toSearch p _ e⟩, _ => do
-          return (← searchDepths solver sv (Target.behavior g).key builders ds (reachCube L c.P v sv.senv g) (fun _ _ _ hj hd => reachCube_encodes hj hd) (fun _ => false)
+          return (← searchDepths solver sv ((Target.behavior g).key v) builders ds (reachCube L c.P v sv.senv g) (fun _ _ _ hj hd => reachCube_encodes hj hd) (fun _ => false)
             (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched (.reach g rfl res) o p e
         | ⟨⟨.fault g, o⟩, .toSearch p h' e⟩, ht =>
           let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
@@ -351,7 +351,7 @@ def searchStage (r : Run) (p : Proven r.cm.checked) (e : Explored r.cm.checked) 
             match ← asks with
             | .error m => pure (.error m)
             | .ok asks =>
-              let res ← searchDepths solver sv (Target.fault g).key builders ds (breakCube L c.P v sv.senv g)
+              let res ← searchDepths solver sv ((Target.fault g).key v) builders ds (breakCube L c.P v sv.senv g)
                 (fun _ _ ps hj hd => breakCube_encodes ps.2 hj hd) (breakDead g asks)
                 (Built.of (breakTrace (c.checked v sv.mem) g))
               pure (res.map fun res => searched (.brk g asks rfl rfl res) o p e)

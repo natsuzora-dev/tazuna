@@ -1,3 +1,3 @@
-explore m --model model --only outside/event
-explore m --model model --only outside/add
-explore m --model model --only outside/drop
+explore m --model model --only outside/outputs/event
+explore m --model model --only outside/outputs/command.add
+explore m --model model --only outside/outputs/command.drop

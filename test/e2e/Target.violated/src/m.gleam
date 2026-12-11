@@ -205,7 +205,7 @@ fn counter() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("below three", fn(data: Data) { data.total < 3 }),
+      tazuna.rule("below_three", fn(data: Data) { data.total < 3 }),
     ],
     deadlines: [
       tazuna.deadline(
@@ -263,7 +263,7 @@ fn alarms() -> tazuna.Service(AlarmRecords) {
     invariants: [],
     deadlines: [
       tazuna.deadline(
-        name: "nothing answers an arming",
+        name: "nothing_answers_an_arming",
         after: fn(event: AlarmEvent) {
           case event {
             Armed(_) -> True
@@ -495,7 +495,7 @@ fn replies() -> tazuna.Service(ReplyRecords) {
     invariants: [],
     deadlines: [
       tazuna.deadline(
-        name: "an ask is replied to",
+        name: "an_ask_is_replied_to",
         after: fn(event: ReplyEvent) {
           case event {
             Asked(_) -> True

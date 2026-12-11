@@ -32,10 +32,10 @@ pub fn restock_product() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(caller.Staff, []),
     validates: [
-      tazuna.rule("sku is not empty", fn(payload: Delivery) {
+      tazuna.rule("sku_is_not_empty", fn(payload: Delivery) {
         payload.sku != ""
       }),
-      tazuna.rule("units are positive", fn(payload: Delivery) {
+      tazuna.rule("units_are_positive", fn(payload: Delivery) {
         payload.units > 0
       }),
     ],

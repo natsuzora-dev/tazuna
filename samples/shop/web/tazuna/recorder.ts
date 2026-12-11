@@ -184,7 +184,7 @@ export function recordMailer(mailer: Mailer, recorder: Recorder): Mailer {
 
 export function recordGateway(gateway: PaymentGateway, recorder: Recorder): PaymentGateway {
   const out = (name: string, id: string, input: Json) =>
-    recorder.write({ out: "request", external: "payment gateway", name, id, input });
+    recorder.write({ out: "request", external: "payment_gateway", name, id, input });
   return {
     createCharge(request) {
       out("charge", request.reference, { tag: "Charge", order: recorder.id(request.orderId), amount: request.amount });

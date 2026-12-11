@@ -187,7 +187,7 @@ fn watch() -> tazuna.Machine(Data, Event, Int, Phase) {
 }
 
 fn invariants() -> List(tazuna.Rule(Data)) {
-  [tazuna.rule("under 50", fn(data: Data) { data.total < 50 })]
+  [tazuna.rule("under_50", fn(data: Data) { data.total < 50 })]
 }
 
 fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {

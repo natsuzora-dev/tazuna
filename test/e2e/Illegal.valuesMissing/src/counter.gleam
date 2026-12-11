@@ -59,7 +59,7 @@ fn counter() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("the count is never negative", fn(data: Data) {
+      tazuna.rule("the_count_is_never_negative", fn(data: Data) {
         data.count >= 0
       }),
     ],

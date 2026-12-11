@@ -6,6 +6,7 @@ pub type Data {
 
 pub type Event {
   Added(amount: Int)
+  ADDED(amount: Int)
 }
 
 pub type Caller {
@@ -15,7 +16,7 @@ pub type Caller {
 fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   let r = ctx.data
   case e {
-    Added(n) -> Data(total: r.total + n)
+    Added(n) | ADDED(n) -> Data(total: r.total + n)
   }
 }
 
@@ -51,8 +52,8 @@ fn counter() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("in range", fn(r: Data) { r.total >= 0 }),
-      tazuna.rule("In range", fn(r: Data) { r.total < 100 }),
+      tazuna.rule("not_negative", fn(r: Data) { r.total >= 0 }),
+      tazuna.rule("below_100", fn(r: Data) { r.total < 100 }),
     ],
     deadlines: [],
     cascade_limit: 1,

@@ -128,11 +128,11 @@ fn counter() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("not negative", fn(data: Data) { data.total >= 0 }),
+      tazuna.rule("not_negative", fn(data: Data) { data.total >= 0 }),
     ],
     deadlines: [
       tazuna.deadline(
-        name: "an add shows its own amount",
+        name: "an_add_shows_its_own_amount",
         after: fn(_event) { True },
         then: fn(trigger, event) { trigger == event },
         within: duration.milliseconds(0),
@@ -165,9 +165,12 @@ fn add() -> tazuna.Command(
       Ok([Added(ctx.payload)])
     },
     ensures: [
-      tazuna.rule("grows ≥ 1", fn(after: tazuna.After(Data, Caller, Int)) {
-        after.data.total > after.ctx.data.total
-      }),
+      tazuna.rule(
+        "grows_by_1_or_more",
+        fn(after: tazuna.After(Data, Caller, Int)) {
+          after.data.total > after.ctx.data.total
+        },
+      ),
     ],
   )
 }
@@ -204,13 +207,13 @@ fn check() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "1970-01-01 is a Thursday",
+        "thursday_1970_01_01",
         fn(_after: tazuna.After(Data, Caller, date.Date)) {
           calendar.weekday(date.from_epoch_day(0)) == calendar.Thursday
         },
       ),
       tazuna.rule(
-        "the day before is 1969-12-31, a Wednesday",
+        "the_day_before_is_1969_12_31_a_wednesday",
         fn(_after: tazuna.After(Data, Caller, date.Date)) {
           calendar.year_month_day(date.from_epoch_day(-1))
           == calendar.YearMonthDay(1969, calendar.December, 31)
@@ -218,48 +221,48 @@ fn check() -> tazuna.Command(
         },
       ),
       tazuna.rule(
-        "day -719468 is 0000-03-01",
+        "day_minus_719468_is_0000_03_01",
         fn(_after: tazuna.After(Data, Caller, date.Date)) {
           calendar.year_month_day(date.from_epoch_day(-719_468))
           == calendar.YearMonthDay(0, calendar.March, 1)
         },
       ),
       tazuna.rule(
-        "2000-02-29 is day 11016",
+        "day_11016_is_2000_02_29",
         fn(_after: tazuna.After(Data, Caller, date.Date)) {
           calendar.date(2000, calendar.February, 29)
           == option.Some(date.from_epoch_day(11_016))
         },
       ),
       tazuna.rule(
-        "1900-02-29 is no date",
+        "no_date_1900_02_29",
         fn(_after: tazuna.After(Data, Caller, date.Date)) {
           calendar.date(1900, calendar.February, 29) == option.None
         },
       ),
       tazuna.rule(
-        "2024-01-31 plus a month clamped is 2024-02-29",
+        "clamped_month_after_2024_01_31_is_2024_02_29",
         fn(_after: tazuna.After(Data, Caller, date.Date)) {
           calendar.add_months_clamped(date.from_epoch_day(19_753), 1)
           == date.from_epoch_day(19_782)
         },
       ),
       tazuna.rule(
-        "2024-01-31 plus a month exact is no date",
+        "exact_month_after_2024_01_31_is_no_date",
         fn(_after: tazuna.After(Data, Caller, date.Date)) {
           calendar.add_months_exact(date.from_epoch_day(19_753), 1)
           == option.None
         },
       ),
       tazuna.rule(
-        "2024-03-31 minus a month clamped is 2024-02-29",
+        "clamped_month_before_2024_03_31_is_2024_02_29",
         fn(_after: tazuna.After(Data, Caller, date.Date)) {
           calendar.add_months_clamped(date.from_epoch_day(19_813), -1)
           == date.from_epoch_day(19_782)
         },
       ),
       tazuna.rule(
-        "a week later is the same weekday",
+        "a_week_later_is_the_same_weekday",
         fn(after: tazuna.After(Data, Caller, date.Date)) {
           let d = after.ctx.payload
           calendar.weekday(date.add_days(d, 7)) == calendar.weekday(d)
@@ -371,7 +374,7 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
     },
     invariants: [
       tazuna.rule(
-        "a due job waits at most 15 ms",
+        "a_due_job_waits_at_most_15_ms",
         fn(ctx: tazuna.MachineContext(JobRecords, Int, JobPhase)) {
           case ctx.state, table.get(ctx.data.queued, ctx.key) {
             Due, Ok(at) ->

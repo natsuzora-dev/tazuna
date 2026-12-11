@@ -25,7 +25,7 @@ pub type RiskQuestion {
 }
 
 pub fn external() -> tazuna.External {
-  tazuna.external(name: "payment gateway", declarations: [
+  tazuna.external(name: "payment_gateway", declarations: [
     tazuna.declare_external_command(charge()),
     tazuna.declare_external_command(refund()),
     tazuna.declare_external_query(risk_score()),

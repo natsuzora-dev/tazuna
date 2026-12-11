@@ -65,7 +65,7 @@ fn pairs() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("never two small", fn(data: Data) {
+      tazuna.rule("never_two_small", fn(data: Data) {
         table.size(data.small) != 2
       }),
     ],

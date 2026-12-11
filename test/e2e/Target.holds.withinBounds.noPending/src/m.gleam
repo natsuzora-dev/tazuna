@@ -117,7 +117,7 @@ fn counter() -> tazuna.Service(Data) {
     machines: [],
     reactions: [notify()],
     invariants: [
-      tazuna.rule("not negative", fn(data: Data) { data.total >= 0 }),
+      tazuna.rule("not_negative", fn(data: Data) { data.total >= 0 }),
     ],
     deadlines: [],
     cascade_limit: 1,

@@ -13,15 +13,13 @@ inductive Illegal where
   machine's, a command's ensures, a command's or query's accepts); or the labels of `fresh` calls, each written in
   one call. A line names what it asks or reports by these names, so each must pick one. -/
   | duplicateName
-  /-- Two names that a trace's file path holds differ only by ASCII case within one scope: the spec's services and
-  externals, an external's declarations, a custom type's variants, a service's commands and queries, its machines or
-  its deadlines, or one owner's rules. A file system that folds case, as macOS and Windows
-  do by default, would hold two files as one. -/
+  /-- Two variants of one custom type differ only by ASCII case. A trace's file path holds a variant's name, and a
+  file system that folds case, as macOS and Windows do by default, would hold two files as one. -/
   | caseName
-  /-- A name of a service, external, external declaration, variant, command, query or machine is `event`, `then` or
-  `and` once case is folded but not as written: trace file names part their names by these words, written in lower
-  case. -/
-  | reservedName
+  /-- A name the spec gives is not a lower-case ASCII letter followed by lower-case ASCII letters, digits and `_`: a
+  service's, an external's, a machine's, a reaction's, a deadline's or a rule's name, or a `fresh` label. A target's
+  id and its file path hold these names as written, parted by `.` and `/`. -/
+  | nameCharacters
   /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
   fields under their labels, so a field labelled so has no place. -/
   | tagLabel
@@ -194,8 +192,8 @@ def _root_.Tazuna.Ir.Prim.handleKind (p : Prim) (h : p.makesHandle = true) : Dec
 /-- A rule the spec or a model breaks, at the spec place that breaks it, with what the rule's line reports. -/
 inductive Finding where
   | duplicateName (at_ : SpecPlace) (within : NameScope) (name : String)
-  | caseName (at_ : SpecPlace) (within : NameScope) (name other : String)
-  | reservedName (at_ : SpecPlace) (name : String)
+  | caseName (at_ : SpecPlace) (name other : String)
+  | nameCharacters (at_ : SpecPlace) (name : String)
   | tagLabel (at_ : SpecPlace) (type variant : String)
   | nameNotLiteral (at_ : SpecPlace) (of : NamedBy)
   | handleNotFunction (at_ : SpecPlace) (of : DeclKind)
@@ -222,7 +220,7 @@ inductive ModelFinding where
 def Finding.kind : Finding → Illegal
   | .duplicateName .. => .duplicateName
   | .caseName .. => .caseName
-  | .reservedName .. => .reservedName
+  | .nameCharacters .. => .nameCharacters
   | .tagLabel .. => .tagLabel
   | .nameNotLiteral .. => .nameNotLiteral
   | .handleNotFunction .. => .handleNotFunction
@@ -956,28 +954,33 @@ def caseTwins {α : Type} (name : α → String) (xs : List α) : List (α × α
     if (xs.take k).any (name · == name x) then none
     else ((xs.take k).find? fun y => (name y).toLower == (name x).toLower).map (·, x)
 
-def SpecV.caseNameRules (declared : List (TypeDecl × SpecPlace)) (s : SpecV) : List Finding :=
-  let twins {α : Type} (within : NameScope) (name : α → String) (at_ : α → SpecPlace) (xs : List α) : List Finding :=
-    (caseTwins name xs).map fun (y, x) => .caseName (at_ x) within (name x) (name y)
-  let placed (n : String) (pl : SpecPlace) : String × SpecPlace := (n, pl)
-  let named : List (String × SpecPlace) := s.services.map (fun v => placed v.name v.place) ++
-    s.externals.map (fun x => placed x.name x.place) ++
-    s.externals.flatMap (fun x => x.declarations.map fun d => placed d.name d.place) ++
-    declared.flatMap (fun (d, pl) => d.variants.map fun var => (var.name, pl)) ++
-    s.services.flatMap fun v => v.commands.map (fun c => placed c.name c.place) ++
-      v.queries.map (fun q => placed q.name q.place) ++ v.machines.map fun m => placed m.name m.place
-  let reserved := named.filterMap fun (n, w) =>
-    if ["event", "then", "and"].any fun word => n != word && n.toLower == word then some (.reservedName w n) else none
-  let rules {t : Ty} (rs : List (RuleV t)) := twins .rules (·.name.1) (·.place) rs
-  reserved.eraseDups ++
-    twins .services (·.1) (·.2) (s.services.map (fun v => placed v.name v.place) ++ s.externals.map fun x => placed x.name x.place) ++
-    s.externals.flatMap (fun x => twins .declarations (·.name) (·.place) x.declarations) ++
-    declared.flatMap (fun (d, pl) => twins .variants (·.name) (fun _ => pl) d.variants) ++
-    s.services.flatMap fun v =>
-      twins .requests (·.1) (·.2) (v.commands.map (fun c => placed c.name c.place) ++ v.queries.map fun q => placed q.name q.place) ++
-      twins .machines (·.name) (·.place) v.machines ++
-      twins .deadlines (·.name) (·.place) v.responses ++
+def caseNameRules (declared : List (TypeDecl × SpecPlace)) : List Finding :=
+  declared.flatMap fun (d, pl) => (caseTwins (·.name) d.variants).map fun (y, x) => .caseName pl x.name y.name
+
+/-- Whether a name is one an id holds as written: a lower-case ASCII letter, then lower-case ASCII letters, digits
+and `_`. -/
+def nameOk (s : String) : Bool :=
+  match s.toList with
+  | c :: cs => c.isLower && cs.all fun c => c.isLower || c.isDigit || c == '_'
+  | [] => false
+
+/-- Every name the spec gives as a string, at the place that gives it; a handle's name is its function's. -/
+def SpecV.givenNames (s : SpecV) : List (String × SpecPlace) :=
+  let rules {t : Ty} (rs : List (RuleV t)) : List (String × SpecPlace) := rs.map fun r => (r.name.1, r.place)
+  s.services.flatMap (fun v =>
+    (v.name, v.place) :: v.machines.map (fun m => (m.name, m.place)) ++ v.reactions.map (fun x => (x.name, x.place)) ++
+      v.responses.map (fun r => (r.name, r.place)) ++
       rules v.invariants ++ v.machines.flatMap (fun m => rules m.invariants) ++
-      v.commands.flatMap (fun c => rules c.accepts ++ rules c.ensures) ++ v.queries.flatMap fun q => rules q.accepts
+      v.commands.flatMap (fun c => rules c.accepts ++ rules c.ensures) ++ v.queries.flatMap fun q => rules q.accepts) ++
+    s.externals.map fun x => (x.name, x.place)
+
+def nameCharacterRules (names : List (String × SpecPlace)) : List Finding :=
+  names.filterMap fun (n, pl) => if nameOk n then none else some (.nameCharacters pl n)
+
+/-- The labels of the program's `fresh` calls that are string literals, each at its call. -/
+def Defs.freshLabels {G : List Ty} (defs : Defs G) : List (String × SpecPlace) :=
+  (defs.primUsesAll (· == .fresh)).filterMap fun
+    | .call _ [_, .lit (.str s)] pl => some (s.1, pl)
+    | _ => none
 
 end Tazuna.Ir

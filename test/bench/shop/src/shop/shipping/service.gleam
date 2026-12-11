@@ -224,7 +224,7 @@ pub fn change_address() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
     validates: [
-      tazuna.rule("address is given", fn(payload: AddressChange) {
+      tazuna.rule("address_is_given", fn(payload: AddressChange) {
         payload.address != ""
       }),
     ],
@@ -244,7 +244,7 @@ pub fn change_address() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "the parcel goes to the new address",
+        "the_parcel_goes_to_the_new_address",
         fn(after: tazuna.After(shipping.Data, shared.Caller, AddressChange)) {
           case table.get(after.data.shipments, after.ctx.payload.order) {
             Ok(shipment) -> shipment.address == after.ctx.payload.address
@@ -281,7 +281,7 @@ pub fn rebook() -> tazuna.Command(
     },
     ensures: [
       tazuna.rule(
-        "the parcel is booked again",
+        "the_parcel_is_booked_again",
         fn(after: tazuna.After(shipping.Data, shared.Caller, tazuna.Id)) {
           state_of(after.data, after.ctx.payload)
           == option.Some(shipping.Booking)
@@ -397,7 +397,7 @@ fn booking() -> tazuna.Machine(shipping.Data, Event, tazuna.Id, Booking) {
 /// booking, it is late.
 fn delivery_watch() -> tazuna.Machine(shipping.Data, Event, tazuna.Id, Transit) {
   tazuna.machine(
-    name: "delivery watch",
+    name: "delivery_watch",
     instances: fn(data: shipping.Data) {
       table.keys(
         table.filter(data.shipments, keeping: fn(_order, shipment) {
@@ -431,7 +431,7 @@ fn delivery_watch() -> tazuna.Machine(shipping.Data, Event, tazuna.Id, Transit) 
     },
     invariants: [
       tazuna.rule(
-        "a parcel on its way has a tracking number",
+        "a_parcel_on_its_way_has_a_tracking_number",
         fn(ctx: tazuna.MachineContext(shipping.Data, tazuna.Id, Transit)) {
           case table.get(ctx.data.shipments, ctx.key) {
             Ok(shipment) -> shipment.tracking != option.None
@@ -440,7 +440,7 @@ fn delivery_watch() -> tazuna.Machine(shipping.Data, Event, tazuna.Id, Transit) 
         },
       ),
       tazuna.rule(
-        "a late parcel is reported",
+        "a_late_parcel_is_reported",
         fn(ctx: tazuna.MachineContext(shipping.Data, tazuna.Id, Transit)) {
           case ctx.state, table.get(ctx.data.shipments, ctx.key) {
             Late, Ok(shipment) -> shipment.reported_late
@@ -483,18 +483,18 @@ fn apologise() -> tazuna.Reaction(shipping.Data, Event) {
 
 fn invariants() -> List(tazuna.Rule(shipping.Data)) {
   [
-    tazuna.rule("every parcel has an address", fn(data: shipping.Data) {
+    tazuna.rule("every_parcel_has_an_address", fn(data: shipping.Data) {
       table.all(data.shipments, satisfying: fn(_order, shipment) {
         shipment.address != ""
       })
     }),
-    tazuna.rule("every parcel holds an item", fn(data: shipping.Data) {
+    tazuna.rule("every_parcel_holds_an_item", fn(data: shipping.Data) {
       table.all(data.shipments, satisfying: fn(_order, shipment) {
         shipment.items >= 1
       })
     }),
     tazuna.rule(
-      "a booked parcel has a tracking number",
+      "a_booked_parcel_has_a_tracking_number",
       fn(data: shipping.Data) {
         table.all(data.shipments, satisfying: fn(_order, shipment) {
           case shipment.state {
@@ -515,7 +515,7 @@ fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Deadline
   Event,
 ) {
   tazuna.deadline(
-    name: "a booked parcel arrives, returns or is late within 5 days",
+    name: "a_booked_parcel_arrives_returns_or_is_late_within_5_days",
     after: fn(event) {
       case event {
         LabelIssued(..) -> True

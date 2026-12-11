@@ -36,7 +36,7 @@ fn add() -> tazuna.Command(
       Ok([Added(1), Tagged(tazuna.fresh(c.fresh, "tag"))])
     },
     ensures: [
-      tazuna.rule("tags differ", fn(after: tazuna.After(Data, Caller, String)) {
+      tazuna.rule("tags_differ", fn(after: tazuna.After(Data, Caller, String)) {
         tazuna.fresh(after.ctx.fresh, "tag")
         != tazuna.fresh(after.ctx.fresh, after.ctx.payload)
       }),
@@ -54,11 +54,11 @@ fn counter() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("not negative", fn(r: Data) {
+      tazuna.rule("not_negative", fn(r: Data) {
         let total = r.total
         total >= 0
       }),
-      tazuna.rule("under 100", fn(r: Data) {
+      tazuna.rule("under_100", fn(r: Data) {
         let total = r.total
         total < 100
       }),

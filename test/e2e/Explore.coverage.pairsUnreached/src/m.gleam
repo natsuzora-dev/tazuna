@@ -96,7 +96,7 @@ fn add() -> tazuna.Command(
 }
 
 fn invariants() -> List(tazuna.Rule(Data)) {
-  [tazuna.rule("below three", fn(data: Data) { data.total < 3 })]
+  [tazuna.rule("below_three", fn(data: Data) { data.total < 3 })]
 }
 
 fn acknowledged() -> tazuna.Deadline(Data, Event) {

@@ -104,7 +104,7 @@ fn counter() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("the count is never negative", fn(data: Data) {
+      tazuna.rule("the_count_is_never_negative", fn(data: Data) {
         data.count >= 0
       }),
     ],
@@ -124,7 +124,7 @@ fn add() -> tazuna.Command(
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [
-      tazuna.rule("the amount is positive", fn(amount) { amount > 0 }),
+      tazuna.rule("the_amount_is_positive", fn(amount) { amount > 0 }),
     ],
     decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
       Ok([Added(ctx.payload)])
@@ -134,7 +134,7 @@ fn add() -> tazuna.Command(
 }
 ```
 
-`spec()` says what the service means: its data, the event `Added` that changes it, the command `add` that a `User` sends, named by the function that defines it, and the invariant `the count is never negative`.
+`spec()` says what the service means: its data, the event `Added` that changes it, the command `add` that a `User` sends, named by the function that defines it, and the invariant `the_count_is_never_negative`.
 `model()` says how far `prove`, `explore`, `search` and `verify` look.
 
 Check the structure of the spec:
@@ -161,11 +161,11 @@ gleam run -m tazuna -- prove my_spec --model model
 The run ends with one line per target, here the invariant:
 
 ```json
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"id":"counter/properties/invariant the+count+is+never+negative","kind":"Target.holds","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"rule":"the count is never negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"id":"counter/properties/invariant.the_count_is_never_negative","kind":"Target.holds","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","target":{"rule":"the_count_is_never_negative","tag":"invariant"}}
 ```
 
 `Target.holds` says that no run of the counter within the model's bounds breaks the invariant, on the assumption its `assumes` lists: ids the service makes are used only after a line has shown them.
-The output kinds, such as `add accepted`, read `Target.notFound`: `prove` alone looks for no run, and `explore` and `search` write runs that reach them.
+The output kinds, such as `counter/outputs/command.add/accepted`, read `Target.notFound`: `prove` alone looks for no run, and `explore` and `search` write runs that reach them.
 <!-- /get-started -->
 
 ## Learn tazuna

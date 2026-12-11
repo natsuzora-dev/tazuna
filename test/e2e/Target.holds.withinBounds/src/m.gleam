@@ -115,13 +115,13 @@ fn watch() -> tazuna.Machine(Data, Event, Int, Watch) {
 
 fn invariants() -> List(tazuna.Rule(Data)) {
   [
-    tazuna.rule("at most 2", fn(data: Data) { table.size(data.tasks) <= 2 }),
+    tazuna.rule("at_most_2", fn(data: Data) { table.size(data.tasks) <= 2 }),
   ]
 }
 
 fn every_task_is_titled() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
-    name: "every task is titled",
+    name: "every_task_is_titled",
     after: fn(_event: Event) { True },
     then: fn(_trigger: Event, event: Event) {
       case event {

@@ -1,1 +1,1 @@
-{"fault":{"rules":[{"rule":"fewer than 6 used"}],"tag":"invariant"},"kind":"Verify.fault","line":29,"trace":"traces/violated.jsonl"}
+{"fault":{"rules":[{"rule":"fewer_than_6_used"}],"tag":"invariant"},"kind":"Verify.fault","line":29,"trace":"traces/violated.jsonl"}

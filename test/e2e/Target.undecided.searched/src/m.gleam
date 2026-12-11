@@ -85,5 +85,5 @@ fn add() -> tazuna.Command(
 }
 
 fn invariants() -> List(tazuna.Rule(Data)) {
-  [tazuna.rule("not seven", fn(data: Data) { data.count != 7 })]
+  [tazuna.rule("not_seven", fn(data: Data) { data.count != 7 })]
 }

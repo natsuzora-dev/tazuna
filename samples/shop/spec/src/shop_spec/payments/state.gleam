@@ -71,12 +71,12 @@ fn update(
 
 pub fn invariants() -> List(tazuna.Rule(payments.Data)) {
   [
-    tazuna.rule("every amount is positive", fn(data: payments.Data) {
+    tazuna.rule("every_amount_is_positive", fn(data: payments.Data) {
       table.all(data.payments, satisfying: fn(_order, found) {
         found.amount > 0
       })
     }),
-    tazuna.rule("no cancelled order keeps its money", fn(data: payments.Data) {
+    tazuna.rule("no_cancelled_order_keeps_its_money", fn(data: payments.Data) {
       table.all(data.payments, satisfying: fn(_order, found) {
         case found {
           payments.Payment(status: payments.Captured(..), cancelled: True, ..) ->

@@ -256,8 +256,8 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         input: ({ body }) => ({ tag: "NewPrice", ...newPriceFields.parse(body) }),
         request: (input) => ({ body: newPriceFields.parse(input) }),
         rules: [
-          [/^sku$/, "sku is not empty"],
-          [/^price$/, "price is positive"],
+          [/^sku$/, "sku_is_not_empty"],
+          [/^price$/, "price_is_positive"],
         ],
       },
       {
@@ -274,8 +274,8 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
           return { body: { email: address(email), lines } };
         },
         rules: [
-          [/^lines$/, "an order has a line"],
-          [/^lines\.\d+\.quantity$/, "each quantity is 1 to 10"],
+          [/^lines$/, "an_order_has_a_line"],
+          [/^lines\.\d+\.quantity$/, "each_quantity_is_1_to_10"],
         ],
         rejections: { unknown_product: "NoSuchProduct" },
       },
@@ -327,7 +327,7 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
       }),
     ],
     timers: {
-      payment_deadline: { machine: "payment deadline", key: (orderId, id) => id(orderId) },
+      payment_deadline: { machine: "payment_deadline", key: (orderId, id) => id(orderId) },
     } satisfies Record<OrdersTimer, Timer>,
   },
 
@@ -340,8 +340,8 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         input: ({ body }) => ({ tag: "Delivery", ...deliveryFields.parse(body) }),
         request: (input) => ({ body: deliveryFields.parse(input) }),
         rules: [
-          [/^sku$/, "sku is not empty"],
-          [/^units$/, "units are positive"],
+          [/^sku$/, "sku_is_not_empty"],
+          [/^units$/, "units_are_positive"],
         ],
       },
       {

@@ -47,7 +47,7 @@ fn tasks() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("at most 2", fn(r: Data) { table.size(r.tasks) <= 2 }),
+      tazuna.rule("at_most_2", fn(r: Data) { table.size(r.tasks) <= 2 }),
     ],
     deadlines: [],
     cascade_limit: 1,

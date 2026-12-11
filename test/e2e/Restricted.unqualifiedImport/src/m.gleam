@@ -31,7 +31,7 @@ fn counter() -> tazuna.Service(Data) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("under 50", fn(data: Data) { data.total < 50 }),
+      tazuna.rule("under_50", fn(data: Data) { data.total < 50 }),
     ],
     deadlines: [],
     cascade_limit: 3,

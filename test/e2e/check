@@ -1,10 +1,9 @@
 #!/bin/sh
 # The end-to-end cases, each a directory named by the behaviour it shows. Each runs as a user would: the launcher, run
 # in a spec package (test/spec-package's) holding a copy of the case's src/ (and traces/, when the case has it) with
-# the arguments in its args file, must print the case's stdout and exit with the code in its exit file. An argument
-# that holds a space, as an --only key does, is quoted with ". Each line of args is one run in that copy, as a
-# behaviour one root module cannot show alone needs: stdout holds the runs' lines in order, and exit is the last run's
-# code. A case with written/ must leave examples/generated/ equal to it, where explore and search write their traces;
+# the arguments in its args file, must print the case's stdout and exit with the code in its exit file. Each line of
+# args is one run in that copy, as a behaviour one root module cannot show alone needs: stdout holds the runs' lines
+# in order, and exit is the last run's code. A case with written/ must leave examples/generated/ equal to it, where explore and search write their traces;
 # a case with old/ starts with it as examples/generated/, the traces an earlier run left. A case with outside/ gets it in
 # the package and a symlink to it at the path its link file names, below a write target's root, and the run must leave
 # outside/ as it was: tazuna never follows a link below a root. Not on Windows, where ln -s copies the directory
@@ -35,8 +34,8 @@ run_case() {
   while IFS= read -r run || [ -n "$run" ]; do
     code=0
     set -f
-    # Safe: args holds no character the shell expands, so eval only splits the words and removes the quotes.
-    eval "set -- $run"
+    # shellcheck disable=SC2086 # args holds no character the shell expands, so this only splits the words
+    set -- $run
     set +f
     lines=$("$runner" "$@") || code=$?
     out=${out:+$out
@@ -55,8 +54,8 @@ status=0
 for dir in */ ../trace-format/*/; do
   case=${dir%/}
   name=$(printf '%s' "$case" | tr / -)
-  if grep -q '[^A-Za-z0-9./_ "-]' "$case/args"; then
-    echo "e2e: $case/args has a character other than letters, digits, '.', '/', '_', '-', '\"' and spaces."
+  if grep -q '[^A-Za-z0-9./_ -]' "$case/args"; then
+    echo "e2e: $case/args has a character other than letters, digits, '.', '/', '_', '-' and spaces."
     status=1
     continue
   fi

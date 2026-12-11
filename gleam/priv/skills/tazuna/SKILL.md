@@ -87,7 +87,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.annotationNeeded` | `specPlace` | Annotate the parameter, return type or constant the message names. |
 | `Illegal.duplicateName` | `specPlace` | Rename the one at the line's place, or the other one of that name. |
 | `Illegal.caseName` | `specPlace` | Rename one of `name` and `other` so they differ by more than case. |
-| `Illegal.reservedName` | `specPlace` | Write the name in lower case, or rename it. |
+| `Illegal.nameCharacters` | `specPlace` | Write `name` in snake case, such as `no_empty_title`. |
 | `Illegal.tagLabel` | `specPlace` | Rename the field labelled `tag`. |
 | `Illegal.nameNotLiteral` | `specPlace` | Write the name as a string literal at the call. |
 | `Illegal.handleNotFunction` | `specPlace` | Define a function without parameters whose whole body is the call, and call that function where the handle is used. |

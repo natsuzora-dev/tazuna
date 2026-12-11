@@ -74,17 +74,17 @@ pub fn wanted(lines: bag.Bag(orders.Line), sku: String) -> Int {
 
 pub fn invariants() -> List(tazuna.Rule(inventory.Data)) {
   [
-    tazuna.rule("no stock level is negative", fn(data: inventory.Data) {
+    tazuna.rule("no_stock_level_is_negative", fn(data: inventory.Data) {
       table.all(data.stock, satisfying: fn(_sku, units) { units >= 0 })
     }),
-    tazuna.rule("every held SKU has a stock level", fn(data: inventory.Data) {
+    tazuna.rule("every_held_sku_has_a_stock_level", fn(data: inventory.Data) {
       table.all(data.holds, satisfying: fn(_order, found) {
         bag.all(found, satisfying: fn(line) {
           table.get(data.stock, line.sku) != Error(Nil)
         })
       })
     }),
-    tazuna.rule("every held quantity is positive", fn(data: inventory.Data) {
+    tazuna.rule("every_held_quantity_is_positive", fn(data: inventory.Data) {
       table.all(data.holds, satisfying: fn(_order, found) {
         bag.all(found, satisfying: fn(line) { line.quantity > 0 })
       })
