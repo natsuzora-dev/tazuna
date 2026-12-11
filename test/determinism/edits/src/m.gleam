@@ -19,11 +19,7 @@ pub type Pair(a) {
   Pair(left: a, right: a)
 }
 
-pub type Bounced {
-  Bounced
-}
-
-fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Bounced) {
+fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, tazuna.Never) {
   tazuna.external_command(name: "send")
 }
 

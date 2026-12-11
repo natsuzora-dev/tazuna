@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -27,6 +27,14 @@
+@@ -23,6 +23,14 @@
    tazuna.external_command(name: "send")
  }
  
@@ -15,7 +15,7 @@
  fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
    let r = ctx.records
    case e {
-@@ -135,7 +143,10 @@
+@@ -131,7 +139,10 @@
        tazuna.declare_command(add()),
        tazuna.declare_command(audit()),
      ],
@@ -27,7 +27,7 @@
      machines: [],
      reactions: [notify(), recheck()],
      invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
-@@ -149,6 +160,12 @@
+@@ -145,6 +156,12 @@
      tazuna.external(owner: Mail, name: "mail", declarations: [
        tazuna.declare_external_command(send()),
      ]),
@@ -40,7 +40,7 @@
    ])
  }
  
-@@ -170,7 +187,22 @@
+@@ -166,7 +183,22 @@
            states: 50,
            items_at_most: 1,
            waits: [],
@@ -64,7 +64,7 @@
          ),
          search: tazuna.search(steps: 3),
        ),
-@@ -181,3 +213,11 @@
+@@ -177,3 +209,11 @@
  pub type Mail {
    Mail
  }

@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -80,15 +80,15 @@
+@@ -76,15 +76,15 @@
    tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
  }
  
