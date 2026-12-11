@@ -91,7 +91,7 @@ cached=${cached}tazuna/$("$root/scripts/toolchain" version)/$platform
 mv "$release/tazuna-engine-$platform.gz" "$work/good.gz"
 gzip -1 -c "$z3" >"$release/tazuna-engine-$platform.gz"
 prove "$work/user"
-if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message":".*this package pins"}$' "$work/out" ||
+if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"System.error","message":".*this package pins"}$' "$work/out" ||
   [ -e "$work/user/$cached/tazuna-engine$exe" ]; then
   echo "fetch: an engine other than the pinned one was not refused, or was cached:"
   cat "$work/out" "$work/err"
@@ -106,7 +106,7 @@ expect "a run with the release gone"
 cp "$work/user/$cached/z3$exe" "$work/z3.kept"
 printf x >>"$work/user/$cached/z3$exe"
 prove "$work/user"
-if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message":"the z3 beside the engine is not an official .*: where tazuna fetched the engine, delete tazuna/<version>/<platform>/ .*"}$' "$work/out"; then
+if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"System.error","message":"the z3 beside the engine is not an official .*: where tazuna fetched the engine, delete tazuna/<version>/<platform>/ .*"}$' "$work/out"; then
   echo "fetch: a cached z3 changed after the fetch was not refused:"
   cat "$work/out" "$work/err"
   exit 1
@@ -114,14 +114,14 @@ fi
 mv "$work/z3.kept" "$work/user/$cached/z3$exe"
 printf x >>"$work/user/$cached/tazuna-engine$exe"
 prove "$work/user"
-if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message":".*this package pins; delete it, .*"}$' "$work/out"; then
+if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"System.error","message":".*this package pins; delete it, .*"}$' "$work/out"; then
   echo "fetch: a cached engine changed after the fetch was not refused:"
   cat "$work/out" "$work/err"
   exit 1
 fi
 prove "$work/user" TAZUNA_ENGINE="$(native "$z3")"
 if [ "$(cat "$work/exit")" != 3 ] ||
-  ! grep -q '^{"kind":"Usage.system","message":".* is not the tazuna-engine [^ ]* this package runs: .*"}$' "$work/out"; then
+  ! grep -q '^{"kind":"System.error","message":".* is not the tazuna-engine [^ ]* this package runs: .*"}$' "$work/out"; then
   echo "fetch: a TAZUNA_ENGINE of no engine of this version was not refused:"
   cat "$work/out" "$work/err"
   exit 1
@@ -132,7 +132,7 @@ cp -R "$launcher" "$dev"
 sed 's/{vsn, "[^"]*"}/{vsn, "0.0.0"}/' "$launcher/erlang/tazuna/ebin/tazuna.app" >"$dev/erlang/tazuna/ebin/tazuna.app"
 prove "$work/user" TAZUNA_ENGINE="$(native "$engine")"
 if [ "$(cat "$work/exit")" != 3 ] ||
-  ! grep -q '^{"kind":"Usage.system","message":".* is not the tazuna-engine 0.0.0 this package runs: with --version, it exited 0 and printed [0-9.]*"}$' "$work/out"; then
+  ! grep -q '^{"kind":"System.error","message":".* is not the tazuna-engine 0.0.0 this package runs: with --version, it exited 0 and printed [0-9.]*"}$' "$work/out"; then
   echo "fetch: this tree's engine was not refused by a launcher of another version:"
   cat "$work/out" "$work/err"
   exit 1
@@ -140,7 +140,7 @@ fi
 rm "$dev/erlang/tazuna/ebin/tazuna.app"
 prove "$work/user"
 if [ "$(cat "$work/exit")" != 3 ] ||
-  ! grep -q '^{"kind":"Usage.system","message":"could not read this package.s version from its application file: .*"}$' "$work/out"; then
+  ! grep -q '^{"kind":"System.error","message":"could not read this package.s version from its application file: .*"}$' "$work/out"; then
   echo "fetch: a launcher with no application file did not say so:"
   cat "$work/out" "$work/err"
   exit 1

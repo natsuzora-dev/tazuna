@@ -8,7 +8,8 @@ inductive Tazuna.VerifyKind : Type
   | differs
   /-- A line of the trace faulted. -/
   | fault
-  | invalid
+  /-- A line of the trace cannot be read. -/
+  | malformed
   /-- verify ran out of the model's tries on the trace. -/
   | undecided
 deriving DecidableEq
@@ -24,17 +25,14 @@ inductive Tazuna.TargetKind : Type
   | notFound
 deriving DecidableEq
 
-inductive Tazuna.UsageKind : Type
-  | arguments
-  | system
-deriving DecidableEq
-
 /-- A kind of output line. What each kind means, what to do on it, its exit code, its standing, what backs it and
 its fields are its row of `Kind.info`. -/
 inductive Tazuna.Kind : Type
   /-- tazuna has a bug, or the engine reached a state its proofs or run-time checks rule out. -/
   | internalError
-  | usage (k : Tazuna.UsageKind)
+  | usageArguments
+  /-- The system refused what the command needs: a file, a program or a download. -/
+  | systemError
   | buildFailed
   /-- Gleam outside the spec subset, which the launcher reports before Lean sees the spec, or elaboration where meaning
   decides it. -/
@@ -55,7 +53,7 @@ namespace Tazuna
 
 /-- What a line is about, the first part of its kind's name. -/
 inductive Prefix : Type
-  | build | restricted | illegal | check | explore | verify | target | budget | usage | internal | explain
+  | build | restricted | illegal | check | explore | verify | target | budget | usage | system | internal | explain
 deriving DecidableEq
 
 def Prefix.name : Prefix → String
@@ -68,19 +66,18 @@ def Prefix.name : Prefix → String
   | .target => "Target"
   | .budget => "Budget"
   | .usage => "Usage"
+  | .system => "System"
   | .internal => "Internal"
   | .explain => "Explain"
 
-enum_table UsageKind
-
 /-- How a run ends, from the best exit to the worst: a run exits with the worst of its lines' exits. -/
 inductive Exit : Type
-  | ok | undecided | violation | usage | internal
+  | ok | undecided | failure | usage | internal
 deriving DecidableEq
 
 def Exit.code : Exit → UInt32
   | .ok => 0
-  | .violation => 1
+  | .failure => 1
   | .undecided => 2
   | .usage => 3
   | .internal => 4
@@ -90,8 +87,8 @@ def Exit.max (a b : Exit) : Exit := if a.ctorIdx < b.ctorIdx then b else a
 /-- What a run's exit code tells its reader. -/
 def Exit.meaning : Exit → String
   | .ok => "ok: every line is a success."
-  | .violation => "violation: a line is a violation."
-  | .undecided => "undecided: a line is not settled and none is a violation."
+  | .failure => "failure: a line is a failure."
+  | .undecided => "undecided: a line is not settled and none is a failure."
   | .usage => "usage: the command did not run as asked, or it had nothing to judge. The spec is not judged."
   | .internal => "internal: tazuna has a bug. A spec that reaches it has found one: report it."
 
@@ -114,7 +111,8 @@ namespace Kind
 /-- What a line of the kind is about, which its name starts with. -/
 def «prefix» : Kind → Prefix
   | internalError => .internal
-  | usage _ => .usage
+  | usageArguments => .usage
+  | systemError => .system
   | buildFailed => .build
   | restricted _ => .restricted
   | illegal _ => .illegal
@@ -128,7 +126,8 @@ def «prefix» : Kind → Prefix
 /-- What the line says of the thing its prefix names. -/
 def suffix : Kind → String
   | internalError => "error"
-  | usage k => k.name
+  | usageArguments => "arguments"
+  | systemError => "error"
   | buildFailed => "failed"
   | restricted k => k.name
   | illegal k => k.name
@@ -143,13 +142,12 @@ def suffix : Kind → String
 def name (k : Kind) : String := k.prefix.name ++ "." ++ k.suffix
 
 def all : List Kind :=
-  [internalError] ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++
+  [internalError, usageArguments, systemError, buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++
     VerifyKind.all.map verify ++ TargetKind.all.map target ++
     [exploreCoverage, explainKind, budgetWithin, budgetOver]
 
 theorem mem_all (k : Kind) : k ∈ all := by
   cases k with
-  | usage k => simp [all, UsageKind.mem_all]
   | restricted k => simp [all, Restricted.mem_all]
   | illegal k => simp [all, Ir.Illegal.mem_all]
   | verify k => simp [all, VerifyKind.mem_all]

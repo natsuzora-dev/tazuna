@@ -17,8 +17,8 @@ This page does not repeat it.
 | Code | Meaning |
 | --- | --- |
 | 0 | ok: every line is a success. |
-| 1 | violation: a line is a violation. |
-| 2 | undecided: a line is not settled and none is a violation. |
+| 1 | failure: a line is a failure. |
+| 2 | undecided: a line is not settled and none is a failure. |
 | 3 | usage: the command did not run as asked, or it had nothing to judge. The spec is not judged. |
 | 4 | internal: tazuna has a bug. A spec that reaches it has found one: report it. |
 <!-- gen-dsl: end -->
@@ -30,11 +30,11 @@ This page does not repeat it.
 <!-- gen-dsl: line units -->
 | `unit` | A line is about | Kinds |
 | --- | --- | --- |
-| `run` | the run as a whole, which no field names | `Internal.error`, `Usage.arguments`, `Usage.system`, `Build.failed`, `Budget.within`, `Budget.over` |
-| `specPlace` | a place in the spec: a module's `file`, `line` and `col` | `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.keepingBuiltinValue`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.unqualifiedImport`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.annotationNeeded`, `Illegal.duplicateName`, `Illegal.caseName`, `Illegal.nameCharacters`, `Illegal.tagLabel`, `Illegal.nameNotLiteral`, `Illegal.handleNotFunction`, `Illegal.duplicateDeclaration`, `Illegal.unknownTopic`, `Illegal.unknownHandle`, `Illegal.notData`, `Illegal.tableKey`, `Illegal.machineKey`, `Illegal.rejectionType`, `Illegal.initialInstances`, `Illegal.initialInvariant`, `Illegal.initialBounds`, `Illegal.minimum`, `Illegal.scopePerService`, `Illegal.notInService`, `Illegal.duplicateSetting`, `Illegal.boundField`, `Illegal.valuesMissing` |
+| `run` | the run as a whole, which no field names | `Internal.error`, `Usage.arguments`, `System.error`, `Build.failed`, `Budget.within`, `Budget.over` |
+| `specPlace` | a place in the spec: a module's `file`, `line` and `col` | `Restricted.unreadSyntax`, `Restricted.float`, `Restricted.highCodePoint`, `Restricted.bitArray`, `Restricted.panic`, `Restricted.todo`, `Restricted.echo`, `Restricted.letAssert`, `Restricted.assert`, `Restricted.listSpread`, `Restricted.listPattern`, `Restricted.stringPrefixPattern`, `Restricted.external`, `Restricted.foreignFunction`, `Restricted.foreignType`, `Restricted.recursion`, `Restricted.recursiveType`, `Restricted.incomparable`, `Restricted.keptCapture`, `Restricted.keepingBuiltinValue`, `Restricted.structureValue`, `Restricted.functionChoice`, `Restricted.unqualifiedImport`, `Restricted.multiVariantUpdate`, `Restricted.variantField`, `Restricted.annotationNeeded`, `Illegal.duplicateName`, `Illegal.caseName`, `Illegal.nameCharacters`, `Illegal.tagLabel`, `Illegal.nameNotLiteral`, `Illegal.handleNotFunction`, `Illegal.duplicateDeclaration`, `Illegal.unknownTopic`, `Illegal.unknownHandle`, `Illegal.notPlain`, `Illegal.tableKey`, `Illegal.machineKey`, `Illegal.rejectionType`, `Illegal.initialInstances`, `Illegal.initialInvariant`, `Illegal.initialBounds`, `Illegal.minimum`, `Illegal.scopePerService`, `Illegal.notInService`, `Illegal.duplicateSetting`, `Illegal.boundField`, `Illegal.valuesMissing` |
 | `service` | one service, `service` | `Check.passed`, `Explore.coverage` |
 | `target` | one target of a service, `service` and `target` | `Target.holds`, `Target.violated`, `Target.undecided`, `Target.unreachable`, `Target.reached`, `Target.notFound` |
-| `traceFile` | one trace file, `trace` | `Verify.passed`, `Verify.differs`, `Verify.fault`, `Verify.invalid`, `Verify.undecided` |
+| `traceFile` | one trace file, `trace` | `Verify.passed`, `Verify.differs`, `Verify.fault`, `Verify.malformed`, `Verify.undecided` |
 | `kind` | one kind of line, `explained` | `Explain.kind` |
 <!-- gen-dsl: end -->
 
@@ -109,7 +109,7 @@ A line about a service depends on that service, the externals it calls and its s
 It names a declared type without its module, adding `~` and a short digest of the type's content only where another type of the service has the same name, so moving a type to another module changes no line.
 
 No flag bounds a run's wall clock, since which targets finish in time would depend on the machine.
-A solver still running after ten minutes on one question ends the run in a `Usage.system` line, so no run hangs and no verdict rests on wall time; a lower `resource_limit` in the model keeps questions within it.
+A solver still running after ten minutes on one question ends the run in a `System.error` line, so no run hangs and no verdict rests on wall time; a lower `resource_limit` in the model keeps questions within it.
 
 ## What each stage adds
 
@@ -183,7 +183,7 @@ tazuna creates, overwrites and deletes files only under these roots, its write t
 - `tazuna/` in the user cache directory, which is `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows, and elsewhere `$XDG_CACHE_HOME`, or `~/.cache` where that is unset. The launcher keeps the engine and z3 it fetched in `<version>/<platform>/` there.
 
 tazuna follows a root that is a symbolic link, as `gleam build` follows a linked `build/` and cargo a linked `target/`: you made the link, so its writes go where you chose.
-Below a root, tazuna follows no symbolic link: a run that would create, overwrite or delete a file through one stops with a `Usage.system` line.
+Below a root, tazuna follows no symbolic link: a run that would create, overwrite or delete a file through one stops with a `System.error` line.
 
 Two programs that tazuna starts write files of their own.
 `gleam build`, which the launcher runs on the spec's package first, writes `build/` as Gleam's build always does.
@@ -198,7 +198,7 @@ Everything between them is proved or checked.
 - Gleam on Erlang's meaning of the Gleam a spec writes, as the converter maps each construct to the IR and Lean defines it. Gleam has no formal semantics to prove Lean's against, so each push compares the two on the cases of `gleam/dev/corpus/meaning.gleam`, computed on BEAM and in the engine: Int `/` and `%` at negative and zero divisors, big Ints, `<>`, string escapes, comparisons, `&&`, `||`, `==` on records, lists, tuples and strings, `case` with guards, alternatives and `as`, pipes, captures, `use`, record updates and closures. A value or construct no case covers is trusted. Int `/` truncates toward zero, `%` takes the dividend's sign, and both give 0 for a divisor of 0: the Gleam language tour does not state these, so Lean follows what Gleam on Erlang does.
 - glance. The converter parses each module with it. On every conversion, the converter prints the IR back as Gleam and compares what glance reads from that text with what it read from the source.
 - The converter's IR writer, which puts each part of the program under the key Lean reads with the same meaning. The round trip through glance checks the converter's program against the source, and on every run the engine refuses an IR text that is not, byte for byte, the text Lean's proved printer writes for the program it reads, so what you trust is the step between them: a field swapped between two keys of the same shape would pass both. The meaning corpus tests that step on each push for every construct it uses.
-- The launcher's JSON writer, which writes the lines the launcher prints itself (`Usage.*`, `Build.failed`, `Internal.error` and the converter's findings) in Gleam rather than through Lean's proved printer, though their kind names and keys come from Gleam files gen-dsl generates from Lean's table: on each push, one line of every such kind, built as the launcher builds it, passes the check the engine makes of its own lines.
+- The launcher's JSON writer, which writes the lines the launcher prints itself (`Usage.arguments`, `System.error`, `Build.failed`, `Internal.error` and the converter's findings) in Gleam rather than through Lean's proved printer, though their kind names and keys come from Gleam files gen-dsl generates from Lean's table: on each push, one line of every such kind, built as the launcher builds it, passes the check the engine makes of its own lines.
 - The Lean kernel checks every proof, and the Lean compiler and its library (`Init`, `Std` and `Lean`), with the native code it runs in place of some of its definitions, build the engine.
 - The code that runs the solver jobs and hands each answer to its question, as TLAPS trusts its proof manager to send every obligation.
 - The script printer, which writes a question as SMT-LIB text: its declarations, the numbers it gives datatypes in order of first use, the sorts of its `define-fun` lines, and the names it reads back from an answer. The theorems speak of the script as a Lean value and prove the text of its terms. `smt-check` tests the printer by having Z3 read every kind of script.

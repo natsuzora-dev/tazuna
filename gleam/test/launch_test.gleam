@@ -16,6 +16,7 @@ pub fn each_launcher_kind_writes_a_line_test() {
       case k {
         kind.Internal(i) -> launcher_line.internal(i, "a message")
         kind.Usage(u) -> launcher_line.usage(u, "a message")
+        kind.System(s) -> launcher_line.system(s, "a message")
         kind.Build(b) -> launcher_line.build(b)
         kind.Restricted(r) -> {
           let assert Error([finding]) = convert_text(example(r).0)

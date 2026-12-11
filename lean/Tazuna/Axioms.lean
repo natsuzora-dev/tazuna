@@ -180,7 +180,7 @@ elab "#check_tazuna_reach" : command => do
     | .ok b => pure b
     | .error e => throwError "could not read which kinds explain backs with nothing: {e}"
   unless bare.isEmpty do
-    throwError "these kinds name no theorem and no reason, or judge nothing while exiting as a violation: {bare}"
+    throwError "these kinds name no theorem and no reason, or judge nothing while exiting as a failure: {bare}"
   let mut used : NameSet := {}
   let mut usedByOther : NameSet := {}
   let mut todo := roots

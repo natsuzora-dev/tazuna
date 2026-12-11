@@ -15,7 +15,7 @@ def Command.run : Command → Option String → CliM Unit
 
 /-- The line a command line no command takes prints. -/
 def badLine (args : List String) : CliM Unit :=
-  emit (LineOf.usage .arguments (match args with
+  emit (LineOf.usageArguments (match args with
     | word :: _ =>
       if words.any (·.name == word) then usage
       else s!"no command is named {word}; {usage}"

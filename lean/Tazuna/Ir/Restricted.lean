@@ -53,10 +53,10 @@ inductive Tazuna.Restricted : Type
   | keptCapture
   /-- A built-in that keeps a function it is given, such as `tazuna.rule` or `tazuna.command`'s `decide`, named
   without being called: as a value it is passed, returned or stored, and then the function it is called with is no
-  longer written at the call, where the spec keeps it as data. -/
+  longer written at the call, where tazuna reads it. -/
   | keepingBuiltinValue
-  /-- A structure value (a `Spec`, `Service`, `Command`, `Effect`, ...) where a structure built-in needs data: in a type
-  argument of the built-in, such as a command's input type, or in what a function the spec keeps takes or returns; or
+  /-- A structure value (a `Spec`, `Service`, `Command`, `Request`, ...) where a structure built-in needs a plain value:
+  in a type argument of the built-in, such as a command's payload type, or in what a function the spec keeps takes or returns; or
   one a function the spec keeps computes, by calling a structure built-in such as `tazuna.bounds` or a function that
   returns a model. A structure value holds functions, so it has no constant. -/
   | structureValue

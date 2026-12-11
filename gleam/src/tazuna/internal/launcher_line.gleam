@@ -18,6 +18,11 @@ pub fn usage(k: kind.Usage, message: String) -> String {
   encode(kind.Usage(k), [Some(#("message", json.Str(message)))])
 }
 
+/// A line of a `System` kind, with the fields its slots give it.
+pub fn system(k: kind.System, message: String) -> String {
+  encode(kind.System(k), [Some(#("message", json.Str(message)))])
+}
+
 /// A line of a `Build` kind, with the fields its slots give it.
 pub fn build(k: kind.Build) -> String {
   encode(kind.Build(k), [])

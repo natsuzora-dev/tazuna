@@ -26,11 +26,11 @@ def verify (root dir name : String) (checked : CheckedRoot) : CliM Unit := do
   let some cm ← checked.model root name | return
   let c := cm.checked
   unless ← System.FilePath.isDir dir do
-    return ← emit (LineOf.usage .arguments s!"there is no directory {dir}, so verify has no trace to compare")
+    return ← emit (LineOf.usageArguments s!"there is no directory {dir}, so verify has no trace to compare")
   let files := (← System.FilePath.walkDir dir).toList.filter (·.extension == some "jsonl") |>.mergeSort
     fun a b => linePath a ≤ linePath b
   if files.isEmpty then
-    return ← emit (LineOf.usage .arguments s!"{dir} holds no .jsonl file, so verify has no trace to compare")
+    return ← emit (LineOf.usageArguments s!"{dir} holds no .jsonl file, so verify has no trace to compare")
   for file in files do
     let at_ := linePath file
     let text ← IO.FS.readFile file

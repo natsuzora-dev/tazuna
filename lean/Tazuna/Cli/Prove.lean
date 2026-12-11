@@ -1207,7 +1207,7 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
       let such := match names with
         | n :: _ => s!", such as {n}"
         | [] => ""
-      emit (LineOf.usage .arguments s!"--only {kept} keeps no target, so the run would judge \
+      emit (LineOf.usageArguments s!"--only {kept} keeps no target, so the run would judge \
         nothing: a key reads as <service>/<target>, as a line's `id` prints it{such}")
       return none
   let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex (programKey r.ir).1.toUTF8, r.name]

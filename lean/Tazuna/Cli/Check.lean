@@ -377,7 +377,7 @@ def CheckedRoot.model (c : CheckedRoot) (root name : String) : CliM (Option Chec
     let models := match c.models with
       | [] => "it defines none"
       | ms => "its models: " ++ ", ".intercalate (ms.map Prod.fst)
-    emit (LineOf.usage .arguments s!"{root} defines no model function {name}() -> tazuna.Model; {models}")
+    emit (LineOf.usageArguments s!"{root} defines no model function {name}() -> tazuna.Model; {models}")
     return none
 
 def check (c : CheckedRoot) : CliM Unit :=

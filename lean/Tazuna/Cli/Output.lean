@@ -19,7 +19,7 @@ def emit {kind : Kind} (line : LineOf kind) : CliM Unit := do
 def CliM.exit (c : CliM Unit) : IO Unit := do
   let worst ← IO.mkRef Exit.ok
   try c.run worst
-  catch e => (emit (LineOf.usage .system (toString e))).run worst
+  catch e => (emit (LineOf.systemError (toString e))).run worst
   (← IO.getStdout).flush
   IO.Process.exit (← worst.get).code.toUInt8
 

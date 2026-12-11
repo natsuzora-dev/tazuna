@@ -8,17 +8,21 @@ import gleam/list
 pub type Kind {
   Internal(Internal)
   Usage(Usage)
+  System(System)
   Build(Build)
   Restricted(Restricted)
 }
 
 pub type Internal {
-  Error
+  InternalError
 }
 
 pub type Usage {
   Arguments
-  System
+}
+
+pub type System {
+  SystemError
 }
 
 pub type Build {
@@ -48,9 +52,9 @@ pub type Restricted {
 
 /// Every kind the launcher prints.
 pub const all = [
-  Internal(Error),
+  Internal(InternalError),
   Usage(Arguments),
-  Usage(System),
+  System(SystemError),
   Build(Failed),
   Restricted(UnreadSyntax),
   Restricted(Float),
@@ -97,9 +101,9 @@ pub const restricted = [
 /// The name a line of the kind carries as its `kind`.
 pub fn name(kind: Kind) -> String {
   case kind {
-    Internal(Error) -> "Internal.error"
+    Internal(InternalError) -> "Internal.error"
     Usage(Arguments) -> "Usage.arguments"
-    Usage(System) -> "Usage.system"
+    System(SystemError) -> "System.error"
     Build(Failed) -> "Build.failed"
     Restricted(UnreadSyntax) -> "Restricted.unreadSyntax"
     Restricted(Float) -> "Restricted.float"
@@ -138,9 +142,9 @@ pub fn exit_code(kinds: List(Kind)) -> Int {
 /// A line's rank among outcomes, and its exit code.
 fn outcome(kind: Kind) -> #(Int, Int) {
   case kind {
-    Internal(Error) -> #(4, 4)
+    Internal(InternalError) -> #(4, 4)
     Usage(Arguments) -> #(3, 3)
-    Usage(System) -> #(3, 3)
+    System(SystemError) -> #(3, 3)
     Build(Failed) -> #(2, 1)
     Restricted(UnreadSyntax) -> #(2, 1)
     Restricted(Float) -> #(2, 1)

@@ -40,11 +40,11 @@ inductive Illegal where
   service's request of a command or query of its own that the service does not list. -/
   | unknownHandle
   /-- A type that crosses the wire, the data type or a machine's state type holds a function or a `Fresh`:
-  each value of it is data a line or the durable state writes down. -/
-  | notData
+  each value of it is a plain value, which a line or the durable state writes down. -/
+  | notPlain
   /-- A table inside the stored state, a type that crosses the wire, a machine's key, or what a kept function that
-  returns data captures, has a key that holds a list, bag, table, function or type parameter: an entry is found by
-  comparing keys, which the solver does only on plain values. -/
+  returns a plain value captures, has a key that holds a list, bag, table, function or type parameter: an entry is
+  found by comparing keys, which the solver does only on keys that hold none of these. -/
   | tableKey
   /-- A machine's instance key type has no order the solver can encode: the order of the keys decides which instance
   reacts, starts and fires first. A key is an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant
@@ -137,10 +137,10 @@ deriving DecidableEq, Repr
 
 ctor_names NamedBy
 
-/-- What a type is in the spec, for `Illegal.notData` and `Illegal.tableKey`. -/
+/-- What a type is in the spec, for `Illegal.notPlain` and `Illegal.tableKey`. -/
 inductive TypeRole where
   | data | state | key | event | caller | payload | result | rejection
-  /-- What a kept function that returns data captures. -/
+  /-- What a kept function that returns a plain value captures. -/
   | captured
   /-- An external's declaration: its payload, result, rejection or event type. -/
   | declared
@@ -189,7 +189,7 @@ inductive Finding where
   | duplicateDeclaration (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
   | unknownTopic (at_ : SpecPlace) (service source : String)
   | unknownHandle (at_ : SpecPlace) (of : DeclKind) (name : String)
-  | notData (at_ : SpecPlace) (role : TypeRole) (name : String)
+  | notPlain (at_ : SpecPlace) (role : TypeRole) (name : String)
   | tableKey (at_ : SpecPlace) (role : TypeRole) (name : String)
   | machineKey (at_ : SpecPlace) (service machine : String)
   | rejectionType (at_ : SpecPlace) (of : DeclKind) (name : String)
@@ -216,7 +216,7 @@ def Finding.kind : Finding → Illegal
   | .duplicateDeclaration .. => .duplicateDeclaration
   | .unknownTopic .. => .unknownTopic
   | .unknownHandle .. => .unknownHandle
-  | .notData .. => .notData
+  | .notPlain .. => .notPlain
   | .tableKey .. => .tableKey
   | .machineKey .. => .machineKey
   | .rejectionType .. => .rejectionType
@@ -759,9 +759,9 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
   let subscriptionNames := (laterDups v.eventName v.subscriptions).map fun sub =>
     .duplicateName sub.place .service (v.eventName sub)
   let wireList := v.lineTypesAt ++ v.sourcesAt
-  let wireTypes := wireList.filterMap fun x => if x.ty.wire then none else some (.notData x.place x.role x.name)
+  let wireTypes := wireList.filterMap fun x => if x.ty.wire then none else some (.notPlain x.place x.role x.name)
   let stateTypes := v.stateTypesAt.filterMap fun x =>
-    if x.ty.wire then none else some (.notData x.place x.role x.name)
+    if x.ty.wire then none else some (.notPlain x.place x.role x.name)
   let unknown := v.subscriptions.filterMap fun sub =>
     if sub.source.isSome then none else some (.unknownTopic sub.place v.name sub.name)
   let rejections := v.commands.filterMap fun c => if c.rejection.rejectable then none else
@@ -788,7 +788,7 @@ def ExternalV.findings (x : ExternalV) : ExternalFindings :=
   let all := x.declarations
   let wireNames := (laterDups (·.name) all).map fun d => .duplicateName d.place .external d.name
   let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.wire).map fun d =>
-    .notData d.place .declared d.name
+    .notPlain d.place .declared d.name
   let rejections := all.filterMap fun
     | .externalCommand n _ _ j pl => if j.rejectable then none else some (.rejectionType pl .externalCommand n.name)
     | _ => none

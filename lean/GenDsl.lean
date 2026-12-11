@@ -133,10 +133,12 @@ def launcherGroups : List (String × List Tazuna.Kind) :=
   let group (k : Tazuna.Kind) : String := (k.name.takeWhile (· != '.')).toString
   (printed.map group).eraseDups.map fun g => (g, printed.filter (group · == g))
 
+/-- The kind's variant in the launcher's Gleam: its suffix, after its prefix where another kind the launcher prints
+has the same suffix, as `Internal.error` and `System.error` do, since one Gleam module names a variant once. -/
 def launcherVariant (k : Tazuna.Kind) : String :=
-  match k.name.splitOn "." with
-  | [_, n] => n.capitalize
-  | _ => k.name
+  let printed := Tazuna.Kind.all.filter (·.info.reporter != .engine)
+  if (printed.filter (·.suffix == k.suffix)).length > 1 then k.prefix.name ++ k.suffix.capitalize
+  else k.suffix.capitalize
 
 def kindModule : String :=
   let group (g : String × List Tazuna.Kind) : String :=
@@ -285,13 +287,14 @@ def lineRow (l : Trace.Line) : String :=
     s!"| {", ".intercalate tags} | {", ".intercalate keys} |\n"
   | _ => ""
 
-/-- The doc with `body` between the marker `<!-- gen-dsl: <marker> -->` and the next `<!-- gen-dsl: end -->`. -/
+/-- The doc with `body` between the marker `<!-- gen-dsl: <marker> -->` and the next `<!-- gen-dsl: end -->`; a doc
+holds an end marker per table, so those after the next one stay where they are. -/
 def between (marker body doc : String) : String :=
   let start := s!"<!-- gen-dsl: {marker} -->\n"
   let stop := "<!-- gen-dsl: end -->\n"
   match doc.splitOn start with
   | [before, rest] => match rest.splitOn stop with
-    | [_, after] => before ++ start ++ body ++ stop ++ after
+    | _ :: after@(_ :: _) => before ++ start ++ body ++ stop ++ stop.intercalate after
     | _ => doc
   | _ => doc
 

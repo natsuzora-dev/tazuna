@@ -44,7 +44,7 @@ Before 1.0, a minor version may break the DSL.
 
 #### Output
 
-- Every command prints JSON lines, one finding per line, each with a `kind`, and exits with the code of its worst line: 0 ok, 1 violation, 2 undecided, 3 usage, 4 internal.
+- Every command prints JSON lines, one finding per line, each with a `kind`, and exits with the code of its worst line: 0 ok, 1 failure, 2 undecided, 3 usage, 4 internal.
 - `explain <kind>` prints what a kind of line means in a sentence or two (`means`), what to do next on one (`next`), exactly what it claims (`contract`), its exit code, each field a line of it can carry with its shape and when it is present, and in `basis` what backs it: under `backedBy`, the Lean theorems it rests on.
 - Each target a stage judged gets one line, after every stage, whose kind is its verdict: `Target.holds`, `Target.violated` or `Target.undecided` for a property, `Target.unreachable`, `Target.reached` or `Target.notFound` for an output kind. Its fields say what the verdict rests on: `scope` and `assumes`, the run's `trace`, in `open` why nothing settled it, and in `looked` where `explore` and `search` found no run.
 - A proof that holds only while every step stays within the bounds lists `stepsWithinBounds` in `assumes`, and its line exits 0.

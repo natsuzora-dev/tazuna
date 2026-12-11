@@ -20,7 +20,7 @@ def backing : List Name := all.flatMap (·.info.basis.names)
 
 def bare : List String := all.filterMap fun k =>
   let backsNothing (b : Basis) (exit : Exit) : Bool := match b, exit with
-    | .theorems [], _ | .definitional "" _, _ | .notAVerdict, .violation => true
+    | .theorems [], _ | .definitional "" _, _ | .notAVerdict, .failure => true
     | _, _ => false
   if backsNothing k.info.basis k.info.exit then some k.name else none
 

@@ -57,12 +57,12 @@ A line's `kind` says what happened, and the table below says what to do next.
 | --- | --- | --- |
 | `Internal.error` | `run` | Report a bug in tazuna with the spec that shows it. |
 | `Usage.arguments` | `run` | Fix the command line as `message` says. |
-| `Usage.system` | `run` | Fix what `message` names, such as a missing directory or a failed download, and run the command again. |
+| `System.error` | `run` | Fix what `message` names, such as a missing directory or a failed download, and run the command again. |
 | `Build.failed` | `run` | Fix the errors Gleam printed, then run `check` again. |
 | `Restricted.unreadSyntax` | `specPlace` | Write that code another way, as older Gleam writes it. |
 | `Restricted.float` | `specPlace` | Count in Int, such as cents or milliseconds. |
 | `Restricted.highCodePoint` | `specPlace` | Keep the literal's code points at or below U+2FFFF. |
-| `Restricted.bitArray` | `specPlace` | Hold the data as an Int, a String or a custom type. |
+| `Restricted.bitArray` | `specPlace` | Hold the value as an Int, a String or a custom type. |
 | `Restricted.panic` | `specPlace` | Name the failure as a rejection of the command. |
 | `Restricted.todo` | `specPlace` | Finish the function. |
 | `Restricted.echo` | `specPlace` | Remove the `echo`. |
@@ -76,10 +76,10 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.foreignType` | `specPlace` | Define the type in `src/`. |
 | `Restricted.recursion` | `specPlace` | Compute over a bag or a table with the functions of `tazuna/bag` and `tazuna/table`, such as `bag.sum`, instead. |
 | `Restricted.recursiveType` | `specPlace` | Keep the nested values in a table keyed by an id. |
-| `Restricted.incomparable` | `specPlace` | Compare data instead, such as an id the value carries. |
+| `Restricted.incomparable` | `specPlace` | Compare plain values instead, such as an id the value carries. |
 | `Restricted.keptCapture` | `specPlace` | Do what the message says, such as define the function at the top level and call it by name. |
 | `Restricted.keepingBuiltinValue` | `specPlace` | Call the built-in where it is named, with the function it keeps written at the call. |
-| `Restricted.structureValue` | `specPlace` | Give built-ins types that hold only data, and build structure values only in the functions that assemble the spec. |
+| `Restricted.structureValue` | `specPlace` | Give built-ins types that hold only plain values, and build structure values only in the functions that assemble the spec. |
 | `Restricted.functionChoice` | `specPlace` | Call each function by name in its own branch, and pick the result instead of the function. |
 | `Restricted.unqualifiedImport` | `specPlace` | Drop the braces from the import and write each name qualified, as `option.Option(Int)` and `option.Some`. |
 | `Restricted.multiVariantUpdate` | `specPlace` | Match the record with `case` and `V(..) as x`, then update `x`. |
@@ -94,8 +94,8 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.duplicateDeclaration` | `specPlace` | List the handle in the one that owns it, and define another handle for the other. |
 | `Illegal.unknownTopic` | `specPlace` | List the topic where its events come from, or subscribe to the one that is listed. |
 | `Illegal.unknownHandle` | `specPlace` | List an external command or query on its external; list what the service requests of itself in its declarations. |
-| `Illegal.notData` | `specPlace` | Keep only data in the type, such as an id. |
-| `Illegal.tableKey` | `specPlace` | Key the table by plain values, such as an id or a tuple of them. |
+| `Illegal.notPlain` | `specPlace` | Keep only plain values in the type, such as an id. |
+| `Illegal.tableKey` | `specPlace` | Key the table by values that hold none of these, such as an id or a tuple of ids. |
 | `Illegal.machineKey` | `specPlace` | Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of these. |
 | `Illegal.rejectionType` | `specPlace` | Name the reasons in a custom type, or write Never for a command that never rejects. |
 | `Illegal.initialInstances` | `specPlace` | Make the initial data give the machine no key; an instance starts when an event is applied. |
@@ -111,7 +111,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Verify.passed` | `traceFile` | Nothing. |
 | `Verify.differs` | `traceFile` | Decide whether the implementation or the spec is wrong, and fix that one. |
 | `Verify.fault` | `traceFile` | Decide whether the implementation, the step's behavior in the spec or the property `cause` names is wrong, and fix that one. |
-| `Verify.invalid` | `traceFile` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
+| `Verify.malformed` | `traceFile` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
 | `Verify.undecided` | `traceFile` | Raise the model's `try_limit`, or record a shorter trace. |
 | `Target.holds` | `target` | Nothing, if `assumes` lists what you expect; for `stepsWithinBounds`, raise the bounds in `scope` if they are too small. |
 | `Target.violated` | `target` | Read the run in `trace`, then decide whether the behavior or the property is wrong and fix that one. |

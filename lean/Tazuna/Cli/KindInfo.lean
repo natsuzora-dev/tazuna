@@ -33,32 +33,32 @@ open Slot
 
 def reportBug : String := "Report a bug in tazuna with the spec that shows it."
 
-def UsageKind.info : UsageKind → KindInfo
-  | .arguments => {
-      means := "The command line does not read as a command, or leaves the command nothing to judge."
-      next := "Fix the command line as `message` says."
-      contract := "The command line names no command, or its words do not read as the command's: a wrong \
-        number of arguments, an option the command does not take, an option given twice or with no value, no \
-        `--model` where the command needs one, or an unknown kind, all found before anything is built, so the line judges no spec; or a root module that is \
-        not there or has no `spec() -> tazuna.Spec`, or a `--model` naming no model. Or they leave the command \
-        nothing to judge, which would read as a pass: `verify` on a traces directory that is not there or holds no \
-        `.jsonl` file, or an `--only` prefix that keeps no target."
-      exit := .usage
-      basis := .notAVerdict
-      slots := [req .message]
-      reporter := .both }
-  | .system => {
-      means := "The system refused a file, a program or a download the command needs."
-      next := "Fix what `message` names, such as a missing directory or a failed download, and run the command again."
-      contract := "The system refused what the command needs: a file or directory to read or write, a program to \
-        run (gleam, the engine, z3), or the engine and z3 the launcher fetches on first run from the release of its \
-        version (none for the platform, a failed download, or a SHA-256 other than the one the package pins). Or \
-        the engine, `TAZUNA_ENGINE`'s included, is not of the package's version. Or one solver question ran past \
-        ten minutes, which depends on the machine and `--jobs`: lower the model's `resource_limit`."
-      exit := .usage
-      basis := .notAVerdict
-      slots := [req .message]
-      reporter := .both }
+def usageArgumentsInfo : KindInfo := {
+  means := "The command line does not read as a command, or leaves the command nothing to judge."
+  next := "Fix the command line as `message` says."
+  contract := "The command line names no command, or its words do not read as the command's: a wrong \
+    number of arguments, an option the command does not take, an option given twice or with no value, no \
+    `--model` where the command needs one, or an unknown kind, all found before anything is built, so the line judges no spec; or a root module that is \
+    not there or has no `spec() -> tazuna.Spec`, or a `--model` naming no model. Or they leave the command \
+    nothing to judge, which would read as a pass: `verify` on a traces directory that is not there or holds no \
+    `.jsonl` file, or an `--only` prefix that keeps no target."
+  exit := .usage
+  basis := .notAVerdict
+  slots := [req .message]
+  reporter := .both }
+
+def systemErrorInfo : KindInfo := {
+  means := "The system refused a file, a program or a download the command needs."
+  next := "Fix what `message` names, such as a missing directory or a failed download, and run the command again."
+  contract := "The system refused what the command needs: a file or directory to read or write, a program to \
+    run (gleam, the engine, z3), or the engine and z3 the launcher fetches on first run from the release of its \
+    version (none for the platform, a failed download, or a SHA-256 other than the one the package pins). Or \
+    the engine, `TAZUNA_ENGINE`'s included, is not of the package's version. Or one solver question ran past \
+    ten minutes, which depends on the machine and `--jobs`: lower the model's `resource_limit`."
+  exit := .usage
+  basis := .notAVerdict
+  slots := [req .message]
+  reporter := .both }
 
 /-- A Restricted kind's line: its means, next and the rule's own doc comment as its contract, by the rule. -/
 def Restricted.info (k : Restricted) : KindInfo :=
@@ -69,7 +69,7 @@ def Restricted.info (k : Restricted) : KindInfo :=
     | .highCodePoint => ("A String literal holds a code point above U+2FFFF.",
       "Keep the literal's code points at or below U+2FFFF.", docOf% Restricted.highCodePoint)
     | .bitArray => ("The spec uses a bit array, as a value or a pattern.",
-      "Hold the data as an Int, a String or a custom type.", docOf% Restricted.bitArray)
+      "Hold the value as an Int, a String or a custom type.", docOf% Restricted.bitArray)
     | .panic => ("The spec calls `panic`.", "Name the failure as a rejection of the command.", docOf% Restricted.panic)
     | .todo => ("The spec holds `todo` or a function with an empty body.", "Finish the function.",
       docOf% Restricted.todo)
@@ -100,19 +100,19 @@ def Restricted.info (k : Restricted) : KindInfo :=
     | .recursiveType => ("A type or a type alias holds itself, directly or through others.",
       "Keep the nested values in a table keyed by an id.", docOf% Restricted.recursiveType)
     | .incomparable => ("The spec compares values of a type that holds functions.",
-      "Compare data instead, such as an id the value carries.", docOf% Restricted.incomparable)
-    | .keptCapture => ("A function the spec keeps captures a value it cannot keep as data, or is a local function.",
+      "Compare plain values instead, such as an id the value carries.", docOf% Restricted.incomparable)
+    | .keptCapture => ("A function the spec keeps captures a value it cannot hold, or is a local function.",
       "Do what the message says, such as define the function at the top level and call it by name.",
       docOf% Restricted.keptCapture)
     | .keepingBuiltinValue => ("A built-in that keeps a function it is given is named without being called.",
       "Call the built-in where it is named, with the function it keeps written at the call.",
       docOf% Restricted.keepingBuiltinValue)
-    | .structureValue => ("A structure value, such as a `Service`, stands where data is needed, or a function the spec \
-        keeps computes one.",
-      "Give built-ins types that hold only data, and build structure values only in the functions that assemble the \
+    | .structureValue => ("A structure value, such as a `Service`, stands where a plain value is needed, or a function the \
+        spec keeps computes one.",
+      "Give built-ins types that hold only plain values, and build structure values only in the functions that assemble the \
         spec.", docOf% Restricted.structureValue)
     | .functionChoice => ("A function value depends on the state or the input: a `case` or an `if` picks it, or it is \
-        read out of data.",
+        read out of a value.",
       "Call each function by name in its own branch, and pick the result instead of the function.",
       docOf% Restricted.functionChoice)
     | .unqualifiedImport => ("An import names a type or a value unqualified.",
@@ -128,7 +128,7 @@ def Restricted.info (k : Restricted) : KindInfo :=
       "Annotate the parameter, return type or constant the message names.", docOf% Restricted.annotationNeeded)
   let launcher := "the launcher reads the Gleam source against its table of what the spec subset leaves out"
   { means, next, contract
-    exit := .violation
+    exit := .failure
     basis := .definitional (match k.reporter with
       | .engine => "elaboration refuses the program where it gives the spec no meaning, and check refuses a model \
           where an encoding prove or search builds has no terms (`Tazuna.Smt.encodes_of_gaps`)"
@@ -163,10 +163,10 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       docOf% Ir.Illegal.unknownTopic)
     | .unknownHandle => ("No external lists the external command or query a request names, or a service requests of itself one it does not list.",
       "List an external command or query on its external; list what the service requests of itself in its declarations.", docOf% Ir.Illegal.unknownHandle)
-    | .notData => ("A type a line or the state writes down holds a function or a fresh-id source.",
-      "Keep only data in the type, such as an id.", docOf% Ir.Illegal.notData)
+    | .notPlain => ("A type a line or the state writes down holds a function or a `Fresh`.",
+      "Keep only plain values in the type, such as an id.", docOf% Ir.Illegal.notPlain)
     | .tableKey => ("A table's key holds a list, bag, table, function or type parameter.",
-      "Key the table by plain values, such as an id or a tuple of them.", docOf% Ir.Illegal.tableKey)
+      "Key the table by values that hold none of these, such as an id or a tuple of ids.", docOf% Ir.Illegal.tableKey)
     | .machineKey => ("A machine's instance key type has no order the solver can encode.",
       "Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of \
         these.", docOf% Ir.Illegal.machineKey)
@@ -197,8 +197,8 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       "List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field.",
       docOf% Ir.Illegal.valuesMissing)
   { means, next, contract
-    exit := .violation
-    basis := if k = .notData then .theorems [`Tazuna.Ir.Checked.wireTys_wire]
+    exit := .failure
+    basis := if k = .notPlain then .theorems [`Tazuna.Ir.Checked.wireTys_wire]
       else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning" []
     slots := match k with
       | .duplicateName => [req .file, req .line, req .col, req .nameScope, req .name]
@@ -210,7 +210,7 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       | .duplicateDeclaration => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]
       | .unknownTopic => [req .file, req .line, req .col, req .service, req .name]
       | .unknownHandle => [req .file, req .line, req .col, req .handleKind, req .name]
-      | .notData | .tableKey => [req .file, req .line, req .col, req .role, req .name]
+      | .notPlain | .tableKey => [req .file, req .line, req .col, req .role, req .name]
       | .machineKey | .initialInstances => [req .file, req .line, req .col, req .service, req .machine]
       | .rejectionType => [req .file, req .line, req .col, req .handleKind, req .name]
       | .initialInvariant => [req .file, req .line, req .col, req .service, req .rules]
@@ -255,7 +255,7 @@ def TargetKind.info : TargetKind → KindInfo
         faults by that fault. Where the last line is a request, verify on the trace gives a fault there unless it \
         runs out of tries. explore finds it among the runs it tries, search among the runs of at most the scope's \
         steps; no later line hides it."
-      exit := .violation
+      exit := .failure
       basis := .theorems [`Tazuna.Cli.BfsRun.broken_trace, `Tazuna.Cli.BfsRun.violated_trace, `Tazuna.Cli.break_trace,
         `Tazuna.Cli.traceFile_inj, `Tazuna.Trace.replayAt_of_faultReads, `Tazuna.Cli.Flow.result_met,
         `Tazuna.Cli.Result.line_kind]
@@ -286,7 +286,7 @@ def TargetKind.info : TargetKind → KindInfo
       next := "Nothing, if the branch is meant never to run; else fix the behavior that should show it."
       contract := "prove showed that no step of any input kind from a state of the right shape whose invariants hold \
         shows the output kind unless it faults: no run on valid inputs within the scope's written bounds that faults \
-        nowhere ever shows it, at any length. A fact about the spec, not a violation: a defensive branch may be \
+        nowhere ever shows it, at any length. A fact about the spec, not a failure: a defensive branch may be \
         meant never to run. Where `assumes` lists `stepsWithinBounds`, the claim speaks only of runs whose every \
         step stays within the bounds, so raising a bound can make the output kind reachable."
       exit := .ok
@@ -341,13 +341,14 @@ def ownInfo : Kind → KindInfo
       basis := .notAVerdict
       slots := [req .message]
       reporter := .both }
-  | usage k => k.info
+  | usageArguments => usageArgumentsInfo
+  | systemError => systemErrorInfo
   | buildFailed => {
       means := "`gleam build` rejected the spec's package, and Gleam's errors are on standard error."
       next := "Fix the errors Gleam printed, then run `check` again."
       contract := "`gleam build` rejected the spec's package, which the launcher builds before it reads the spec: \
         Gleam's errors are on standard error, as Gleam prints them, and tazuna judged nothing."
-      exit := .violation
+      exit := .failure
       basis := .definitional "Gleam's compiler, which tazuna trusts with Gleam's rules, exited with an error" []
       slots := []
       reporter := .launcher }
@@ -372,7 +373,7 @@ def ownInfo : Kind → KindInfo
       next := "Decide whether the implementation or the spec is wrong, and fix that one."
       contract := "The trace is not consistent with the spec: a window differs from the spec's out lines, or an in \
         line is one the state does not enable, which the spec refuses."
-      exit := .violation
+      exit := .failure
       basis := .theorems [`Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .line, narrowed .cause differsTags, onTag .expected [.cause] [windowTag],
         onTag .actual [.cause] [windowTag], req .assumes] }
@@ -381,12 +382,12 @@ def ownInfo : Kind → KindInfo
       next := "Decide whether the implementation, the step's behavior in the spec or the property `cause` names is \
         wrong, and fix that one."
       contract := faultContract ++ " Under a binding of the trace's names, the lines before it read as the spec's."
-      exit := .violation
+      exit := .failure
       basis := .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every \
         rule the step broke, under a binding of the trace's names the lines before the step read"
         [`Tazuna.Trace.replayAt_fault]
       slots := [req .trace, req .line] ++ faultSlots }
-  | verify .invalid =>
+  | verify .malformed =>
     let lineKey := ([.missingKey, .keyType, .unknownTag, .extraKey] : List Trace.LineError.Tag).map (·.name)
     { means := "Line `line` of the trace cannot be read, as `cause` says."
       next := "Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a \
@@ -394,9 +395,9 @@ def ownInfo : Kind → KindInfo
       contract := "A trace line cannot be read: it is no JSON, has other keys than its kind, names what the service \
         does not list, or holds a value not of its type or a fresh id no out line before it showed. A trace with no \
         line after its header is one too, as it gives verify nothing to compare."
-      exit := .violation
+      exit := .failure
       basis := .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff]
-      slots := [req .trace, req .line, narrowed .cause traceInvalidTags,
+      slots := [req .trace, req .line, narrowed .cause malformedTags,
         ⟨.what, .when [([.cause], [Trace.Unread.Tag.unlisted.name])],
           some ([Trace.LineHandle.machine, .request, .topic].map (·.ctorName))⟩,
         onTag .part [.cause] [Trace.Unread.Tag.notType.name],
@@ -455,7 +456,7 @@ def ownInfo : Kind → KindInfo
       next := "Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you \
         chose."
       contract := "A measure of the run is over the model's budget for it, so the run fails."
-      exit := .violation
+      exit := .failure
       basis := .definitional "the line compares the run's measure with the model's budget" []
       slots := [req .model, req .measure, req .spent, req .budget] }
 

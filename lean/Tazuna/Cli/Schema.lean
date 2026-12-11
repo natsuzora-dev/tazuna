@@ -62,7 +62,7 @@ ctor_names LineUnit
 
 /-- What a line with the prefix is about: a prefix names one unit, so a kind's name says its unit. -/
 def Prefix.unit : Prefix → LineUnit
-  | .build | .budget | .usage | .internal => .run
+  | .build | .budget | .usage | .system | .internal => .run
   | .restricted | .illegal => .specPlace
   | .check | .explore => .service
   | .verify => .traceFile
@@ -157,7 +157,7 @@ def windowTag : String := "window"
 
 def differsTags : List String := windowTag :: notEnabledTags
 
-def traceInvalidTags : List String :=
+def malformedTags : List String :=
   Unread.Tag.all.map (·.name) ++ Cli.TraceFileError.Tag.all.flatMap fun
     | .notTraceLine => LineError.Tag.all.map (·.name)
     | t => [t.name]
@@ -165,7 +165,7 @@ def traceInvalidTags : List String :=
 def faultTags : List String := Ir.Fault.Tag.all.map (·.name)
 
 def causeTags : List String :=
-  (inadmissibleTags ++ notEnabledTags ++ faultTags ++ differsTags ++ traceInvalidTags ++
+  (inadmissibleTags ++ notEnabledTags ++ faultTags ++ differsTags ++ malformedTags ++
     Smt.Unknown.Tag.all.map (·.name) ++ Ir.ScopeCause.ctorNames ++ Cli.BoundsGap.ctorNames).eraseDups
 
 /-- The target kinds whose lines name the scope the verdict rests on: all but a run's. -/
@@ -327,8 +327,8 @@ def LineField.spec : LineField → FieldSpec
   | .variant => ⟨"a variant's name", .str⟩
   | .deadline => ⟨"a deadline's name", .str⟩
   | .within => ⟨"a deadline's time limit, in milliseconds", .int⟩
-  | .payload => ⟨"the literal parts of the payload the kind's send writes, or (_)", .str⟩
-  | .digest => ⟨"the start of a digest of the kind's send site, which tells apart two kinds its other fields do not", .str⟩
+  | .payload => ⟨"the literal parts of the payload the kind's request writes, or (_)", .str⟩
+  | .digest => ⟨"the start of a digest of where the spec writes the kind's request, which tells apart two kinds its other fields do not", .str⟩
   | .firstInput => ⟨"a pair's first input kind", inputKindShape⟩
   | .secondInput => ⟨"a pair's second input kind", inputKindShape⟩
   | .pairsCovered => ⟨"each pair of input kinds explore covered, in the input kinds' order, first by the first: the run's test input file and its number of inputs", .list (.obj [req .firstInput, req .secondInput, req .trace, req .steps])⟩

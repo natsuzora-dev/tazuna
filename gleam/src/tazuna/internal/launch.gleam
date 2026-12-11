@@ -25,14 +25,14 @@ pub fn main() -> Nil {
 /// and its usage errors, itself.
 fn run(args: List(String)) -> Int {
   case engine.version() {
-    Error(message) -> usage(kind.System, message)
+    Error(message) -> system(message)
     Ok(version) ->
       case guard(fn() { engine.locate(version) }) {
         Error(reason) -> launcher_crash(reason)
-        Ok(Error(message)) -> usage(kind.System, message)
+        Ok(Error(message)) -> system(message)
         Ok(Ok(path)) ->
           case engine.root(path, args) {
-            Error(message) -> usage(kind.System, message)
+            Error(message) -> system(message)
             Ok(Some(root)) -> check(path, version, args, root)
             Ok(None) -> run_engine(path, args)
           }
@@ -55,8 +55,7 @@ fn check(
         Ok(0) -> convert_and_run(engine, version, args, root)
         Ok(_) ->
           print(launcher_line.build(kind.Failed), kind.Build(kind.Failed))
-        Error(message) ->
-          usage(kind.System, "could not run gleam build: " <> message)
+        Error(message) -> system("could not run gleam build: " <> message)
       }
     _ -> usage(kind.Arguments, "There is no root module " <> path <> ".")
   }
@@ -76,8 +75,11 @@ fn convert_and_run(
   {
     Error(reason) ->
       print(
-        launcher_line.internal(kind.Error, "the converter crashed: " <> reason),
-        kind.Internal(kind.Error),
+        launcher_line.internal(
+          kind.InternalError,
+          "the converter crashed: " <> reason,
+        ),
+        kind.Internal(kind.InternalError),
       )
     Ok(Error(convert.NoRootSpec(message))) -> usage(kind.Arguments, message)
     Ok(Error(convert.Findings(findings))) -> {
@@ -102,7 +104,7 @@ fn convert_and_run(
             dir.path(dir.Build, names),
             ..args
           ])
-        Error(message) -> usage(kind.System, message)
+        Error(message) -> system(message)
       }
     }
   }
@@ -118,8 +120,7 @@ fn source(module: String) -> Result(Source, Nil) {
 fn run_engine(path: String, args: List(String)) -> Int {
   case guard(fn() { spawn(path, args) }) {
     Error(reason) -> launcher_crash(reason)
-    Ok(Error(message)) ->
-      usage(kind.System, "could not run " <> path <> ": " <> message)
+    Ok(Error(message)) -> system("could not run " <> path <> ": " <> message)
     Ok(Ok(ended)) -> engine_exit(ended)
   }
 }
@@ -175,8 +176,18 @@ fn usage(k: kind.Usage, message: String) -> Int {
   print(launcher_line.usage(k, message), kind.Usage(k))
 }
 
+fn system(message: String) -> Int {
+  print(
+    launcher_line.system(kind.SystemError, message),
+    kind.System(kind.SystemError),
+  )
+}
+
 fn engine_bug(message: String) -> Int {
-  print(launcher_line.internal(kind.Error, message), kind.Internal(kind.Error))
+  print(
+    launcher_line.internal(kind.InternalError, message),
+    kind.Internal(kind.InternalError),
+  )
 }
 
 pub fn finding_line(f: Finding) -> String {
@@ -184,7 +195,10 @@ pub fn finding_line(f: Finding) -> String {
     spec_source.Refused(r, at) ->
       launcher_line.restricted(r, f.file, at.line, at.col, f.message)
     spec_source.ConverterBug(at) ->
-      launcher_line.internal(kind.Error, placed_message(f.file, at, f.message))
+      launcher_line.internal(
+        kind.InternalError,
+        placed_message(f.file, at, f.message),
+      )
   }
 }
 

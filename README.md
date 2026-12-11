@@ -188,11 +188,11 @@ It does not check that what one service publishes matches what another service e
 The package version covers everything you write against or read from tazuna: the DSL, the commands and flags, the kinds of output line and their fields, the exit codes and the `--only` keys.
 Before 1.0, a minor version may break any of them, and a patch version breaks none.
 The launcher, the engine and the IR between them are one release: the launcher runs only an engine that prints its version, and the engine reads only an IR its launcher stamped with that version.
-The engine runs only the z3 beside it, and only an official build of the Z3 release it was checked with, whose SHA-256 it holds; it refuses any other with a `Usage.system` line.
+The engine runs only the z3 beside it, and only an official build of the Z3 release it was checked with, whose SHA-256 it holds; it refuses any other with a `System.error` line.
 
 A trace has its own format number, the `format` key of its header, because recorders and committed traces outlive a release.
 The number moves only when a trace in the format would read differently, so every trace an earlier release with the same number wrote or verified still verifies.
-A trace whose header names another number gets `Verify.invalid` with cause `otherFormat`.
+A trace whose header names another number gets `Verify.malformed` with cause `otherFormat`.
 
 The answer cache has no version: each answer is keyed by the engine, the Z3 build and the question, so another release's answers are never found.
 0.7.0 rebuilds tazuna on Gleam and Lean.

@@ -60,8 +60,8 @@ A timer line fires the timer of the instance its `machine` and `key` name, at th
 | `"out":"request"` | `external`, `id`, `name`, `payload` |
 <!-- gen-dsl: end -->
 
-`verify` reads any other key, or a key that holds another JSON type, as `Verify.invalid`, never as absent.
-A negative `advance` and an empty line are `Verify.invalid` too: no line moves time back, and none is skipped.
+`verify` reads any other key, or a key that holds another JSON type, as `Verify.malformed`, never as absent.
+A negative `advance` and an empty line are `Verify.malformed` too: no line moves time back, and none is skipped.
 
 ## An id says where it comes from
 
@@ -82,8 +82,8 @@ Where the names bind more than one way, `verify` passes the trace if one binding
 A trace whose last line is a request with no response after it, as `explore` and `search` write for a fault at a request, cannot pass, so the first binding that faults at that request decides it.
 
 An `in` line the state does not enable, such as a response to no pending request or a timer line whose timer is not due, is `Verify.differs`, since the implementation did what the spec refuses.
-`Verify.invalid` is for a line that cannot be read, such as a name the service does not list or a fresh id no `out` line showed yet, and for a trace with no line after its header, which compares nothing.
-A header's `format` is the number of the format the trace is in, 1 for the format this page describes. A trace whose header names another number gets `Verify.invalid` with cause `otherFormat`, which names both numbers.
+`Verify.malformed` is for a line that cannot be read, such as a name the service does not list or a fresh id no `out` line showed yet, and for a trace with no line after its header, which compares nothing.
+A header's `format` is the number of the format the trace is in, 1 for the format this page describes. A trace whose header names another number gets `Verify.malformed` with cause `otherFormat`, which names both numbers.
 
 ## What a recorder must keep
 
