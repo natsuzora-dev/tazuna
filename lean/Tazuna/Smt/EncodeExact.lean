@@ -392,8 +392,8 @@ theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {φ : Fi
   have hcs := rels_ofItems (need_ok.1 h3) (toD y) (by rw [SlotItems.denotes_cast]; exact hE y _ he)
   exact (hf (toD y) toF cs hcs (frels_of_notFn (ofItems_notFn (need_ok.1 h3)) _ _ _) v c h1).1
 
-theorem primCode_exact (p : Prim) (pl : SpecPlace) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
-    (h : primCode L p args hp = .ok s) : FRel M L (p.ty.inst args) (p.den pl args hp) (p.fits L.count args hp) s := by
+theorem primCode_exact (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
+    (h : primCode L p pl.lit args hp = .ok s) : FRel M L (p.ty.inst args) (p.den pl args hp) (p.fits L.count args hp) s := by
   cases p
   case length =>
     simp only [primCode] at h; cases h
@@ -664,22 +664,10 @@ theorem primCode_exact (p : Prim) (pl : SpecPlace) (args : List Ty) (hp : p.ok a
     rw [collD_count h1]
   case externalCommand =>
     simp only [primCode] at h; cases h
-    refine frel_tt rfl fun ss s c hr => ?_
-    obtain ⟨x, _⟩ := ss
-    dsimp only at hr
-    split at hr
-    split at hr
-    · simp only [Except.ok.injEq] at hr; exact (congrArg Prod.snd hr).symm
-    · cases hr
+    exact frel_tt rfl fun ss s c hr => by cases hr; rfl
   case externalQuery =>
     simp only [primCode] at h; cases h
-    refine frel_tt rfl fun ss s c hr => ?_
-    obtain ⟨x, f, _⟩ := ss
-    dsimp only at hr
-    split at hr
-    split at hr
-    · simp only [Except.ok.injEq] at hr; exact (congrArg Prod.snd hr).symm
-    · cases hr
+    exact frel_tt rfl fun ss s c hr => by cases hr; rfl
   case requestCommand | requestQuery =>
     simp only [primCode] at h; cases h
     refine frel_tt rfl fun ss s c hr => ?_
@@ -690,25 +678,13 @@ theorem primCode_exact (p : Prim) (pl : SpecPlace) (args : List Ty) (hp : p.ok a
     cases e; rfl
   case command =>
     simp only [primCode] at h; cases h
-    refine frel_tt rfl fun ss s c hr => ?_
-    obtain ⟨x, _, _, _, _, _⟩ := ss
-    dsimp only at hr
-    split at hr
-    split at hr
-    · simp only [Except.ok.injEq] at hr; exact (congrArg Prod.snd hr).symm
-    · cases hr
+    exact frel_tt rfl fun ss s c hr => by cases hr; rfl
   case outside | own | outsideAndOwn | rule =>
     simp only [primCode] at h; cases h
     exact frel_tt rfl fun ss s c hr => by cases hr; rfl
   case query =>
     simp only [primCode] at h; cases h
-    refine frel_tt rfl fun ss s c hr => ?_
-    obtain ⟨x, _, _, _, _⟩ := ss
-    dsimp only at hr
-    split at hr
-    split at hr
-    · simp only [Except.ok.injEq] at hr; exact (congrArg Prod.snd hr).symm
-    · cases hr
+    exact frel_tt rfl fun ss s c hr => by cases hr; rfl
   case sendCommand | sendQuery =>
     simp only [primCode] at h; cases h
     refine frel_tt rfl fun ss s c hr => ?_

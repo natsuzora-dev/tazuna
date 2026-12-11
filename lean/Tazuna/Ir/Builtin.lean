@@ -589,7 +589,46 @@ def sig : Prim → PrimSig :=
       tvars := [], params := [p "name" .str], ret := .id }
 
 
-def ty (p : Prim) : Ty := .fn (p.sig.params.map (·.ty)) p.sig.ret
+/-- Whether the built-in's first parameter is a name the spec writes as a string literal, which the core program holds
+on the built-in (`Lit`) rather than passing it: the encoder keys a handle by its name, so no other name can reach it. -/
+def literalName : Prim → Bool
+  | .command | .query | .externalCommand | .externalQuery => true
+  | _ => false
+
+/-- What the core program holds on the built-in besides its place: the name, for a built-in named by a literal. -/
+@[reducible] def Lit : Prim → Type
+  | .command | .query | .externalCommand | .externalQuery => Str
+  | _ => Unit
+
+instance : (p : Prim) → Inhabited p.Lit := by intro p; cases p <;> exact ⟨default⟩
+
+/-- The name as text, for a built-in named by a literal. -/
+def litText? : (p : Prim) → p.Lit → Option String
+  | .command, n | .query, n | .externalCommand, n | .externalQuery, n => some n.1
+  | _, _ => none
+
+/-- The name a built-in named by a literal holds. -/
+def litOf : (p : Prim) → p.literalName = true → Str → p.Lit := by
+  intro p h n; cases p <;> first | exact n | simp [literalName] at h
+
+/-- A built-in that holds no name. -/
+def noLit : (p : Prim) → p.literalName = false → p.Lit := by
+  intro p h; cases p <;> first | exact () | simp [literalName] at h
+
+/-- The parameters the core program passes: a literal name is held on the built-in instead. -/
+def coreParams (p : Prim) : List PrimParam :=
+  match p.literalName with
+  | true => p.sig.params.tail
+  | false => p.sig.params
+
+/-- The type of the built-in in the core program. -/
+def ty (p : Prim) : Ty := .fn (p.coreParams.map (·.ty)) p.sig.ret
+
+/-- The type the spec writes the built-in at, a literal name included. -/
+def surfaceTy (p : Prim) : Ty := .fn (p.sig.params.map (·.ty)) p.sig.ret
+
+theorem surfaceTy_eq {p : Prim} (h : p.literalName = false) : p.surfaceTy = p.ty := by
+  simp [surfaceTy, ty, coreParams, h]
 
 def labels (p : Prim) : List (Option String) := p.sig.params.map (·.label)
 

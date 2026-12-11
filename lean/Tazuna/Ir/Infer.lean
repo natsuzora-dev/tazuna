@@ -303,12 +303,13 @@ structure GlobalRes (cx : Cx k) (sc : Scope) (s : St cx.P) where
 def globalValue (cx : Cx k) (sc : Scope) (pos : At) (n : String) (s : St cx.P) : IM s (GlobalRes cx sc) :=
   if let some p := Prim.byName? n then
     let f := freshMany p.sig.tvars.length s
-    have hw := Ty.within_mono cx.prelude.length_le _ (Prim.ty_ok p).1
-    have hp : p.ty.paramsBelow f.val.1.length = true := by rw [f.val.2]; exact (Prim.ty_ok p).2.1
-    pure ⟨f.st, f.ext, ⟨⟨.mk pos (.global (.prim p) f.val.1), ofTy cx.T f.val.1 p.ty hw hp,
-      fun s' _ => ⟨by rw [List.length_map, f.val.2], surfOf_ofTy cx.T f.val.1 s'.pairs p.ty hw hp⟩,
-      wf_ofTy cx.table (wfs_freshMany _ s) p.ty hw hp (Ty.declOk_mono cx.prelude p.ty (Prim.ty_ok p).2.2.2.2)
-        (Prim.ty_surfOk p), wfs_freshMany _ s⟩, some p.labels, fun ls hls => by
+    have hw := Ty.within_mono cx.prelude.length_le _ (Prim.surfaceTy_ok p).1
+    have hp : p.surfaceTy.paramsBelow f.val.1.length = true := by rw [f.val.2]; exact (Prim.surfaceTy_ok p).2.1
+    pure ⟨f.st, f.ext, ⟨⟨.mk pos (.global (.prim p) f.val.1), ofTy cx.T f.val.1 p.surfaceTy hw hp,
+      fun s' _ => ⟨by rw [List.length_map, f.val.2], surfOf_ofTy cx.T f.val.1 s'.pairs p.surfaceTy hw hp⟩,
+      wf_ofTy cx.table (wfs_freshMany _ s) p.surfaceTy hw hp
+        (Ty.declOk_mono cx.prelude p.surfaceTy (Prim.surfaceTy_ok p).2.2) (Prim.surfaceTy_surfOk p),
+        wfs_freshMany _ s⟩, some p.labels, fun ls hls => by
         cases hls
         refine ⟨_, rfl, ?_⟩
         rw [List.length_cons, length_ofTys, List.length_map, Prim.labels, List.length_map]⟩⟩

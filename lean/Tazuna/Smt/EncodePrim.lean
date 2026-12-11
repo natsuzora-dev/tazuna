@@ -271,8 +271,8 @@ theorem ownT_ok {key : OwnKey} {it : Term (L.sort key.input)} {ans : List (Σ s,
   refine ⟨d, n, k, da, h1, ?_, tupleD_ok h3, h1, rfl⟩
   rw [List.getElem?_eq_getElem hk, eq_of_beq hsame]
 
-theorem primCode_agrees (p : Prim) (pl : SpecPlace) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
-    (h : primCode L p args hp = .ok s) : Rel M L (p.ty.inst args) (p.den pl args hp) s := by
+theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
+    (h : primCode L p pl.lit args hp = .ok s) : Rel M L (p.ty.inst args) (p.den pl args hp) s := by
   cases p
   case length =>
     simp only [primCode] at h; cases h
@@ -782,14 +782,8 @@ theorem primCode_agrees (p : Prim) (pl : SpecPlace) (args : List Ty) (hp : p.ok 
     simp only [hn, idVal]
   case externalCommand =>
     simp only [primCode] at h; cases h
-    intro ⟨x, ()⟩ ⟨sx, ()⟩ ⟨hx, _⟩ r c hr _
-    change RelV L .str x (Term.denote M sx) at hx
-    dsimp only at hr
-    split at hr
-    · cases hr
-      simp only [RelV, RelWith] at hx
-      cases Val.str.inj hx; rfl
-    · cases hr
+    intro _ _ _ r c hr _
+    cases hr; rfl
   case requestCommand =>
     simp only [primCode] at h; cases h
     intro ⟨nm, x, f, ()⟩ ⟨sn, sx, cf, ()⟩ ⟨hn, hx, hf, _⟩ r c hr _
@@ -825,24 +819,12 @@ theorem primCode_agrees (p : Prim) (pl : SpecPlace) (args : List Ty) (hp : p.ok 
     · exact ⟨hg.1, hg.2.1, de, m, _, hg.2.1 ▸ hde, rfl, by rw [Term.denotes_eq_map]; exact hg.2.2⟩
   case externalQuery =>
     simp only [primCode] at h; cases h
-    intro ⟨x, f, ()⟩ ⟨sx, cf, ()⟩ ⟨hx, hf, _⟩ r c hr _
-    change RelV L .str x (Term.denote M sx) at hx
-    dsimp only at hr
-    split at hr
-    · cases hr
-      simp only [RelV, RelWith] at hx
-      cases Val.str.inj hx; exact ⟨rfl, hf⟩
-    · cases hr
+    intro ⟨f, ()⟩ ⟨cf, ()⟩ ⟨hf, _⟩ r c hr _
+    cases hr; exact ⟨rfl, hf⟩
   case command =>
     simp only [primCode] at h; cases h
-    intro ⟨x, _, _, _, _, ()⟩ ⟨sx, _, _, _, _, ()⟩ ⟨hx, _⟩ r c hr _
-    change RelV L .str x (Term.denote M sx) at hx
-    dsimp only at hr
-    split at hr
-    · cases hr
-      simp only [RelV, RelWith] at hx
-      cases Val.str.inj hx; rfl
-    · cases hr
+    intro _ _ _ r c hr _
+    cases hr; rfl
   case outside | own | outsideAndOwn | rule =>
     simp only [primCode] at h; cases h
     intro _ _ _ r c hr _
@@ -850,14 +832,8 @@ theorem primCode_agrees (p : Prim) (pl : SpecPlace) (args : List Ty) (hp : p.ok 
     trivial
   case query =>
     simp only [primCode] at h; cases h
-    intro ⟨x, _, _, _, ()⟩ ⟨sx, _, _, _, ()⟩ ⟨hx, _⟩ r c hr _
-    change RelV L .str x (Term.denote M sx) at hx
-    dsimp only at hr
-    split at hr
-    · cases hr
-      simp only [RelV, RelWith] at hx
-      cases Val.str.inj hx; rfl
-    · cases hr
+    intro _ _ _ r c hr _
+    cases hr; rfl
   case sendCommand =>
     simp only [primCode] at h; cases h
     intro ⟨cmd, x, f, ()⟩ ⟨sn, sx, cf, ()⟩ ⟨hn, hx, hf, _⟩ r c hr _

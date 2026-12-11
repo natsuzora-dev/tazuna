@@ -55,7 +55,7 @@ private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr [] [] t) (ht : 
 
 def pingE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestCommand [.int, .str, .int, .str, .nil] rfl default)
-    (.cons (.call (.prim .externalCommand [.str, .int, .str, .nil] rfl default) (.cons (.str (str! "ping")) .nil))
+    (.cons (.call (.prim .externalCommand [.str, .int, .str, .nil] rfl ⟨default, str! "ping"⟩) .nil)
       (.cons (.str (str! "hi"))
         (.cons (keptE 1 (.lam (.case (.var .here)
           (.cons (.ctor (vs := [⟨"Ok", [⟨none, .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons .wild .nil)) (.list (.cons (.int 1) .nil) default)
@@ -102,10 +102,10 @@ private def ruleListE {Γ : List Ty} {t : Ty} (n : String) (holds : Expr [] Γ (
   .list (.cons (.call (.prim .rule [t] hp default) (.cons (.str ⟨n, h⟩) (.cons holds .nil))) .nil) default
 
 private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .int, .str, Ty.sendable]) :=
-  .call (.prim .command [.int, .int, .int, .int, .str, Ty.sendable] rfl default)
-    (.cons (.str (str! "add")) (.cons (.call (.prim .outsideAndOwn [.int] rfl default) (.cons (.int 1) (.cons (.list .nil default) .nil)))
+  .call (.prim .command [.int, .int, .int, .int, .str, Ty.sendable] rfl ⟨default, str! "add"⟩)
+    (.cons (.call (.prim .outsideAndOwn [.int] rfl default) (.cons (.int 1) (.cons (.list .nil default) .nil)))
       (.cons (ruleListE "small" (keptE 2 addAccepts)) (.cons (keptE 3 addDecide)
-        (.cons (ruleListE "grows" (keptE 4 addEnsures)) .nil)))))
+        (.cons (ruleListE "grows" (keptE 4 addEnsures)) .nil))))
 
 def total : QueryV .int .int :=
   { name := "total", input := .int, output := .int, callers := [Step.outside (c := .int) (1 : Int)], accepts := [],
@@ -245,28 +245,23 @@ def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
 set_option linter.tazuna.silentDefault false in
 def last (v : ServiceV) [Runnable v] (is : List (Input v)) : String :=
   (((run v (State.init v) is).2.getLast?).map (·.outcome.summary)).getD ""
-#guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, some "ping")]
+#guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
 #guard ((SpecV.illegal [] (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
 #guard ((SpecV.illegal [] (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", .nil, [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.command (some "add") .int .int .int .int .str Ty.sendable])) |>.filter
+#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.command "add" .int .int .int .int .str Ty.sendable])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.query (some "total") .int .int .int .int Ty.sendable])) |>.filter
+#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.query "total" .int .int .int .int Ty.sendable])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.command (some "other") .int .int .int .int .int Ty.sendable])) |>.filter
+#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.command "other" .int .int .int .int .int Ty.sendable])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal [] (specOf [svc] [⟨"mail", .nil, [.externalCommand "ping" .str .int .str default], default⟩])
-  ((ExprAt.handles (G := []) (Γ := []) (.prim .externalCommand [.str, .int, .str, .nil] rfl default)).map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
-  (·.kind == .nameNotLiteral)).length == 1
-#guard ((SpecV.illegal [] (specOf [svc] []) [(default, .command none .int .int .int .int .int Ty.sendable), (default, .externalQuery none .int .int)] [] (fun _ => [])) |>.filter
-  (·.kind == .nameNotLiteral)).length == 2
-#guard ((SpecV.illegal [] (specOf [svc] []) [(default, .command (some "add") .int .int .int .int .int Ty.sendable), (default, .query (some "get") .int .int .int .int Ty.sendable)] [] (fun _ => [])) |>.filter
+#guard ((SpecV.illegal [] (specOf [svc] []) [(default, .command "add" .int .int .int .int .int Ty.sendable), (default, .query "get" .int .int .int .int Ty.sendable)] [] (fun _ => [])) |>.filter
   fun f => f.kind == .nameNotLiteral || f.kind == .unknownHandle).isEmpty
 private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestQuery [.int, .str, .int, .nil] rfl default)
-    (.cons (.call (.prim .externalQuery [.str, .int, .nil] rfl default)
-        (.cons (.str (str! "rate")) (.cons (keptE 6 (.lam (.bin .lt (.int 0) (.var (.there .here)) default))) .nil)))
+    (.cons (.call (.prim .externalQuery [.str, .int, .nil] rfl ⟨default, str! "rate"⟩)
+        (.cons (keptE 6 (.lam (.bin .lt (.int 0) (.var (.there .here)) default))) .nil))
       (.cons (.str (str! "eur")) (.cons (keptE 7 (.lam (.list (.cons (.var .here) .nil) default))) .nil)))
 def asking : ServiceV :=
   { svc with machines := [{ watch with effect := .closed (.lam
@@ -299,7 +294,7 @@ def specWith (xs : List ExternalV) : SpecV := Prim.spec.den default [] rfl (([sv
 
 private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestQuery [.int, .int, .int, .nil] rfl default)
-    (.cons (.call (.prim .externalQuery [.int, .int, .nil] rfl default) (.cons (.str (str! "ping")) (.cons (keptE 8 (.lam (.bin .lt (.int 0) (.int 1) default))) .nil)))
+    (.cons (.call (.prim .externalQuery [.int, .int, .nil] rfl ⟨default, str! "ping"⟩) (.cons (keptE 8 (.lam (.bin .lt (.int 0) (.int 1) default))) .nil))
       (.cons key (.cons (keptE 9 (.lam (.list .nil default))) .nil)))
 def perKey : MachineV (.bag .int) .int :=
   { name := "perKey", key := .int, state := .int, instances := .closed (.lam (.var .here)), initial := (0 : Int),

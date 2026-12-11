@@ -271,12 +271,12 @@ theorem ok_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).den
   · exact ht e he
   · exact ⟨hk, hv⟩
 
-theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args = true) :
+theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) :
     Ok i okV (p.ty.inst args) (p.den pl args h) := by
   have hi := hi.ge
   have hne : ∀ j, j < 16 → ∀ (Q : Prop), j = i → Q := fun j hj Q e => absurd e (by omega)
   cases p
-  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
+  all_goals simp only [Prim.ty, Prim.coreParams, Prim.literalName, Prim.sig, List.tail_cons, List.map, Ty.inst, Ty.insts]
   all_goals first
     | exact fun _ _ => ok_free _ (by simp [Ty.mentions, Ty.mentionsL]; omega) _
     | (simp only [Ok]; intro _ _; trivial)

@@ -233,10 +233,10 @@ theorem effOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (eff :
     (h : Sent H v.sentHandles (.dsl .effect [v.event]) eff) : EffOk v eff := by
   cases eff with
   | request r =>
-    obtain ⟨n, hn, hd⟩ := hH _ h
+    have hd := hH _ h
     have hext : r.handle.kind.isExternal = true := by
       cases hr : r.rejection <;> simp [RequestV.handle, hr, HandleSite.kind, DeclKind.isExternal]
-    rw [hext] at hd
+    simp only [HandleSite.Named, hext] at hd
     simp only [Bool.not_true, Bool.false_or, List.all_eq_true] at hd
     obtain ⟨xd, hxd, hb⟩ := List.any_eq_true.1 (hd v hv)
     simp only [EffOk, RequestV.ownerIn, requestOwner, Option.isSome_map, List.find?_isSome]
@@ -268,11 +268,10 @@ theorem effOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (eff :
         bne_iff_ne, ne_eq] at ho
       exact (ho y hy).resolve_left (by simp [hyn])
 
-include hnamed in
-/-- A root function's value holds only the spec's named handles it uses and sends only what the service sends. -/
+/-- A root function's value holds only the handles it uses and sends only what the service sends. -/
 theorem root_sent {r : AnyClosure} (hr : r ∈ rootFuns v) : Sent (r.2.uses handlesC) v.sentHandles r.1 r.2.eval :=
-  Closure.sent r.2 (fun x hx => ⟨hx, by obtain ⟨n, hn, -⟩ := hnamed r hr x hx; simp [hn]⟩)
-    (fun w hw x hx => List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, List.mem_append_left _ hw, hx⟩⟩)
+  Closure.sent r.2 (fun _ hx => hx)
+    (fun w hw _ hx => List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, List.mem_append_left _ hw, hx⟩⟩)
 
 include chk hv hnamed
 
@@ -282,7 +281,7 @@ theorem machine_effOk {m : MachineV v.records v.event} (hm : m ∈ v.machines) (
   have hr : m.effect.any ∈ rootFuns v :=
     List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr
       (List.mem_flatMap.2 ⟨m, hm, by simp⟩))))))))
-  have hs := root_sent hnamed hr (Ty.up _ m.effect.hps (.inl (records, key, st, now, ()), ()))
+  have hs := root_sent hr (Ty.up _ m.effect.hps (.inl (records, key, st, now, ()), ()))
     (sents_data _ (by simpa [Ty.isData] using m.effect.hps) _)
   exact effOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) eff (hs eff heff)
 
@@ -291,7 +290,7 @@ theorem reaction_effOk {x : ReactionV v.records v.event} (hx : x ∈ v.reactions
   intro eff heff
   have hr : x.react.any ∈ rootFuns v :=
     List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2 ⟨x, hx, rfl⟩))))))
-  have hs := root_sent hnamed hr (Ty.up _ x.react.hps (.inl (records, now, ()), ev, ()))
+  have hs := root_sent hr (Ty.up _ x.react.hps (.inl (records, now, ()), ev, ()))
     (sents_data _ (by simpa [Ty.isData] using x.react.hps) _)
   exact effOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) eff (hs eff heff)
 

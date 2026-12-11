@@ -12,7 +12,6 @@ open Tazuna.Ir
 inductive Unencodable where
   | function (t : Ty)
   | equality (t : Ty)
-  | dynamicName
   | builtin (name : String)
   | effectClosure
   | unsortable (t : Ty)
@@ -783,93 +782,93 @@ def ownT (key : OwnKey) (input : Term (L.sort key.input)) (answer : List (Σ s, 
   let da ← tupleD L key.answer.Γ
   pure (F.term (.ctor F.d ((L.effectsOf key.event).length + k) [⟨_, input⟩, ⟨_, .ctor da 0 answer⟩]))
 
-def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
-  match p, args, h with
-  | .length, _, _ => .ok fun (s, ()) => .ok (Term.len s, tt)
-  | .dateFromEpochDay, _, _ => .ok fun (n, ()) => .ok (n, tt)
-  | .dateAddDays, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
-  | .dateDaysBetween, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
-  | .durationMilliseconds, _, _ => .ok fun (n, ()) => .ok (n, tt)
-  | .durationSeconds, _, _ => .ok fun (n, ()) => .ok (n.scale 1000, tt)
-  | .durationMinutes, _, _ => .ok fun (n, ()) => .ok (n.scale 60000, tt)
-  | .durationHours, _, _ => .ok fun (n, ()) => .ok (n.scale 3600000, tt)
-  | .durationAdd, _, _ => .ok fun (a, b, ()) => .ok (.add a b, tt)
-  | .instantAdd, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
-  | .instantDiff, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
-  | .instantIsBefore, _, _ => .ok fun (a, b, ()) => .ok (Term.lt a b, tt)
-  | .instantIsAfter, _, _ => .ok fun (a, b, ()) => .ok (Term.lt b a, tt)
-  | .require, args, _ => .ok fun (holds, rej, next, ()) => do
+def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
+  match p, lit, args, h with
+  | .length, _, _, _ => .ok fun (s, ()) => .ok (Term.len s, tt)
+  | .dateFromEpochDay, _, _, _ => .ok fun (n, ()) => .ok (n, tt)
+  | .dateAddDays, _, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
+  | .dateDaysBetween, _, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
+  | .durationMilliseconds, _, _, _ => .ok fun (n, ()) => .ok (n, tt)
+  | .durationSeconds, _, _, _ => .ok fun (n, ()) => .ok (n.scale 1000, tt)
+  | .durationMinutes, _, _, _ => .ok fun (n, ()) => .ok (n.scale 60000, tt)
+  | .durationHours, _, _, _ => .ok fun (n, ()) => .ok (n.scale 3600000, tt)
+  | .durationAdd, _, _, _ => .ok fun (a, b, ()) => .ok (.add a b, tt)
+  | .instantAdd, _, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
+  | .instantDiff, _, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
+  | .instantIsBefore, _, _, _ => .ok fun (a, b, ()) => .ok (Term.lt a b, tt)
+  | .instantIsAfter, _, _, _ => .ok fun (a, b, ()) => .ok (Term.lt b a, tt)
+  | .require, _, args, _ => .ok fun (holds, rej, next, ()) => do
     let (v, c) ← next ()
     let r ← Code.sortedE _ rej
     let a := (Ty.param 0).inst args
     let e := (Ty.param 1).inst args
     let err ← ctorOf L (Ty.result a e) 1 [⟨_, r⟩]
     pure (.ite holds v err, .ite holds c tt)
-  | .bagSize, args, _ => .ok fun (b, ()) => do
+  | .bagSize, _, args, _ => .ok fun (b, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     pure (sizeT (slotsOf (L.dtOf (.bag ((Ty.param 0).inst args))) dt n [L.sort ((Ty.param 0).inst args)] b), tt)
-  | .bagFilter, args, _ => .ok fun (b, f, ()) => do
+  | .bagFilter, _, args, _ => .ok fun (b, f, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf (L.dtOf (.bag ((Ty.param 0).inst args))) dt n [L.sort ((Ty.param 0).inst args)] b
     let R ← slotTerms f S
     pure (slotsTerm (L.dtOf (.bag ((Ty.param 0).inst args))) dt (filterSlots S (R.map (·.1))), guardsT S (R.map (·.2)))
-  | .bagCount, args, _ => .ok fun (b, f, ()) => do
+  | .bagCount, _, args, _ => .ok fun (b, f, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf (L.dtOf (.bag ((Ty.param 0).inst args))) dt n [L.sort ((Ty.param 0).inst args)] b
     let R ← slotTerms f S
     pure (countT S (R.map (·.1)), guardsT S (R.map (·.2)))
-  | .bagSum, args, _ => .ok fun (b, f, ()) => do
+  | .bagSum, _, args, _ => .ok fun (b, f, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf (L.dtOf (.bag ((Ty.param 0).inst args))) dt n [L.sort ((Ty.param 0).inst args)] b
     let R ← slotTerms f S
     pure (sumSlotT S (R.map (·.1)), guardsT S (R.map (·.2)))
-  | .bagMap, args, _ => .ok fun (b, f, ()) => do
+  | .bagMap, _, args, _ => .ok fun (b, f, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf (L.dtOf (.bag ((Ty.param 0).inst args))) dt n [L.sort ((Ty.param 0).inst args)] b
     let R ← slotTerms f S
     let (r, c) ← collOf L (.bag ((Ty.param 1).inst args)) [(Ty.param 1).inst args]
       (mapSlots (ss' := [L.sort ((Ty.param 1).inst args)]) (fun _ q => (q, ())) S (R.map (·.1)))
     pure (r, andT (guardsT S (R.map (·.2))) c)
-  | .bagAny, args, _ => .ok fun (b, f, ()) => do
+  | .bagAny, _, args, _ => .ok fun (b, f, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf (L.dtOf (.bag ((Ty.param 0).inst args))) dt n [L.sort ((Ty.param 0).inst args)] b
     let R ← slotTerms f S
     pure (anySlotT S (R.map (·.1)), guardsT S (R.map (·.2)))
-  | .bagAll, args, _ => .ok fun (b, f, ()) => do
+  | .bagAll, _, args, _ => .ok fun (b, f, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf (L.dtOf (.bag ((Ty.param 0).inst args))) dt n [L.sort ((Ty.param 0).inst args)] b
     let R ← slotTerms f S
     pure (allSlotT S (R.map (·.1)), guardsT S (R.map (·.2)))
-  | .bagInsert, args, _ => .ok fun (b, x, ()) => do
+  | .bagInsert, _, args, _ => .ok fun (b, x, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let xt ← Code.sortedE _ x
     let (S', p) := insertSlots (xt, ()) (.bool true) (slotsOf (L.dtOf (.bag ((Ty.param 0).inst args))) dt n [L.sort ((Ty.param 0).inst args)] b)
     pure (slotsTerm (L.dtOf (.bag ((Ty.param 0).inst args))) dt S', .not p)
-  | .bagContains, args, _ => .ok fun (b, x, ()) => do
+  | .bagContains, _, args, _ => .ok fun (b, x, ()) => do
     let a := (Ty.param 0).inst args
     let (d, n, dt) ← collD L (.bag a) [a]
     let eq ← eqFn L a
     let xt ← Code.sortedE _ x
     let S := slotsOf (L.dtOf (.bag a)) dt n [L.sort ((Ty.param 0).inst args)] b
     pure (anySlotT S (hitQs eq xt S), tt)
-  | .bagMinBy, args, _ => .ok fun (b, f, ()) => pickCode L (fun k k' => .lt k k') ((Ty.param 0).inst args) b f
-  | .bagMaxBy, args, _ => .ok fun (b, f, ()) => pickCode L (fun k k' => .lt k' k) ((Ty.param 0).inst args) b f
-  | .tableNew, args, _ => .ok fun () => do
+  | .bagMinBy, _, args, _ => .ok fun (b, f, ()) => pickCode L (fun k k' => .lt k k') ((Ty.param 0).inst args) b f
+  | .bagMaxBy, _, args, _ => .ok fun (b, f, ()) => pickCode L (fun k k' => .lt k' k) ((Ty.param 0).inst args) b f
+  | .tableNew, _, args, _ => .ok fun () => do
     let k := (Ty.param 0).inst args
     let v := (Ty.param 1).inst args
     let (d, n, dt) ← collD L (.table k v) [k, v]
     pure (slotsTerm (L.dtOf (.table k v)) dt (← emptySlots L [k, v] n), tt)
-  | .tableSize, args, _ => .ok fun (t, ()) => do
+  | .tableSize, _, args, _ => .ok fun (t, ()) => do
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
     pure (sizeT (slotsOf (L.dtOf (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t), tt)
-  | .tableFilter, args, _ => .ok fun (t, f, ()) => do
+  | .tableFilter, _, args, _ => .ok fun (t, f, ()) => do
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
     let S := slotsOf (L.dtOf (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t
     let R ← slotTerms f S
     pure (slotsTerm (L.dtOf (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) dt (filterSlots S (R.map (·.1))), guardsT S (R.map (·.2)))
-  | .tableMap, args, _ => .ok fun (t, f, ()) => do
+  | .tableMap, _, args, _ => .ok fun (t, f, ()) => do
     let k := (Ty.param 0).inst args
     let (d, n, dt) ← collD L (.table k ((Ty.param 1).inst args)) [k, (Ty.param 1).inst args]
     let S := slotsOf (L.dtOf (.table k ((Ty.param 1).inst args))) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t
@@ -877,42 +876,42 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let (r, c) ← collOf L (.table k ((Ty.param 2).inst args)) [k, (Ty.param 2).inst args]
       (mapSlots (ss := [L.sort k, L.sort ((Ty.param 1).inst args)]) (ss' := [L.sort k, L.sort ((Ty.param 2).inst args)]) (fun (x, _) q => (x, q, ())) S (R.map (·.1)))
     pure (r, andT (guardsT S (R.map (·.2))) c)
-  | .tableKeys, args, _ => .ok fun (t, ()) => do
+  | .tableKeys, _, args, _ => .ok fun (t, ()) => do
     let k := (Ty.param 0).inst args
     let (d, n, dt) ← collD L (.table k ((Ty.param 1).inst args)) [k, (Ty.param 1).inst args]
     let S := slotsOf (L.dtOf (.table k ((Ty.param 1).inst args))) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t
     collOf L (.bag k) [k] (mapSlots (ss := [L.sort k, L.sort ((Ty.param 1).inst args)]) (ss' := [L.sort k]) (fun (x, _) _ => (x, ())) S (S.map fun _ => Term.bool true))
-  | .tableValues, args, _ => .ok fun (t, ()) => do
+  | .tableValues, _, args, _ => .ok fun (t, ()) => do
     let v := (Ty.param 1).inst args
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) v) [(Ty.param 0).inst args, v]
     let S := slotsOf (L.dtOf (.table ((Ty.param 0).inst args) v)) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t
     collOf L (.bag v) [v] (mapSlots (ss := [L.sort ((Ty.param 0).inst args), L.sort v]) (ss' := [L.sort v]) (fun (_, y, _) _ => (y, ())) S (S.map fun _ => Term.bool true))
-  | .tableCount, args, _ => .ok fun (t, f, ()) => do
+  | .tableCount, _, args, _ => .ok fun (t, f, ()) => do
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
     let S := slotsOf (L.dtOf (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t
     let R ← slotTerms f S
     pure (countT S (R.map (·.1)), guardsT S (R.map (·.2)))
-  | .tableAny, args, _ => .ok fun (t, f, ()) => do
+  | .tableAny, _, args, _ => .ok fun (t, f, ()) => do
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
     let S := slotsOf (L.dtOf (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t
     let R ← slotTerms f S
     pure (anySlotT S (R.map (·.1)), guardsT S (R.map (·.2)))
-  | .tableAll, args, _ => .ok fun (t, f, ()) => do
+  | .tableAll, _, args, _ => .ok fun (t, f, ()) => do
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
     let S := slotsOf (L.dtOf (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t
     let R ← slotTerms f S
     pure (allSlotT S (R.map (·.1)), guardsT S (R.map (·.2)))
-  | .tableRemove, args, _ => .ok fun (t, key, ()) => do
+  | .tableRemove, _, args, _ => .ok fun (t, key, ()) => do
     let k := (Ty.param 0).inst args
     let (d, n, dt) ← collD L (.table k ((Ty.param 1).inst args)) [k, (Ty.param 1).inst args]
     let eq ← eqFn L k
     let kt ← Code.sortedE _ key
     let S := slotsOf (L.dtOf (.table k ((Ty.param 1).inst args))) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t
     pure (slotsTerm (L.dtOf (.table k ((Ty.param 1).inst args))) dt (filterSlots S (keepQs eq kt S)), tt)
-  | .tableInsert, args, _ => .ok fun (t, key, val, ()) => do
+  | .tableInsert, _, args, _ => .ok fun (t, key, val, ()) => do
     let k := (Ty.param 0).inst args
     let v := (Ty.param 1).inst args
     let (d, n, dt) ← collD L (.table k v) [k, v]
@@ -921,11 +920,11 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let vt ← Code.sortedE _ val
     let (S', c) := putSlots eq (slotsOf (L.dtOf (.table k v)) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t) kt vt
     pure (slotsTerm (L.dtOf (.table k v)) dt S', c)
-  | .bagFromList, args, _ => .ok fun (items, ()) => do
+  | .bagFromList, _, args, _ => .ok fun (items, ()) => do
     let a := (Ty.param 0).inst args
     let (dl, nl, dt) ← collD L (.list a) [a]
     collOf L (.bag a) [a] (slotsOf (L.dtOf (.list a)) dt nl [L.sort a] items)
-  | .tableFromList, args, _ => .ok fun (pairs, ()) => do
+  | .tableFromList, _, args, _ => .ok fun (pairs, ()) => do
     let k := (Ty.param 0).inst args
     let v := (Ty.param 1).inst args
     let (d, n, dt) ← collD L (.table k v) [k, v]
@@ -934,14 +933,14 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let dp ← tupleD L [k, v]
     let (S, c) := putFrom eq d dt dp (← emptySlots L [k, v] n) (slotsOf (L.dtOf (.list (.tuple [k, v]))) dtl nl [.dt dp] pairs)
     pure (slotsTerm (L.dtOf (.table k v)) dt S, c)
-  | .tableGet, args, _ => .ok fun (t, key, ()) => do
+  | .tableGet, _, args, _ => .ok fun (t, key, ()) => do
     let v := (Ty.param 1).inst args
     let kt ← Code.sortedE _ key
     let (hit, found) ← lookupCode L ((Ty.param 0).inst args) v t kt
     let ok ← ctorOf L (Ty.result v Ty.nil) 0 [⟨_, found⟩]
     let nil ← ctorOf L Ty.nil 0 []
     pure (.ite hit ok (← ctorOf L (Ty.result v Ty.nil) 1 [⟨_, nil⟩]), tt)
-  | .tableLookup, args, _ => .ok fun (t, key, rej, next, ()) => do
+  | .tableLookup, _, args, _ => .ok fun (t, key, rej, next, ()) => do
     let kt ← Code.sortedE _ key
     let (hit, found) ← lookupCode L ((Ty.param 0).inst args) ((Ty.param 1).inst args) t kt
     let fc ← need (.unencodable (.function ((Ty.param 1).inst args))) (Code.ofSorted? ((Ty.param 1).inst args) found)
@@ -950,55 +949,47 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let a := (Ty.param 2).inst args
     let e := (Ty.param 3).inst args
     pure (.ite hit r (← ctorOf L (Ty.result a e) 1 [⟨_, rt⟩]), .ite hit c tt)
-  | .fresh, _, _ => .ok fun (step, label, ()) => do
+  | .fresh, _, _, _ => .ok fun (step, label, ()) => do
     let F ← Found.of L .id
     pure (F.term (.ctor F.d 0 [⟨_, step⟩, ⟨_, label⟩]), tt)
-  | .outsideId, _, _ => .ok fun (name, ()) => do
+  | .outsideId, _, _, _ => .ok fun (name, ()) => do
     let F ← Found.of L .id
     pure (F.term (.ctor F.d 1 [⟨_, name⟩]), tt)
-  | .externalCommand, _, _ => .ok fun (name, ()) => match name with
-    | .str n => .ok (n.1, tt)
-    | _ => .error (.unencodable .dynamicName)
-  | .externalQuery, _, _ => .ok fun (name, ens, ()) => match name with
-    | .str n => .ok ((n.1, ens), tt)
-    | _ => .error (.unencodable .dynamicName)
-  | .requestCommand, args, _ => .ok fun (name, input, oa, ()) => do
+  | .externalCommand, n, _, _ => .ok fun () => .ok (n.1, tt)
+  | .externalQuery, n, _, _ => .ok fun (ens, ()) => .ok ((n.1, ens), tt)
+  | .requestCommand, _, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.sortedE _ input
     let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args,
       some ((Ty.param 3).inst args), .command, oa.key⟩
     pure (← effectT L key it [] oa.env, tt)
-  | .requestQuery, args, _ => .ok fun ((name, ens), input, oa, ()) => do
+  | .requestQuery, _, args, _ => .ok fun ((name, ens), input, oa, ()) => do
     let it ← Code.sortedE _ input
     let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args, none,
       .query ens.key, oa.key⟩
     pure (← effectT L key it ens.env oa.env, tt)
-  | .command, _, _ => .ok fun (name, _, _, _, _, ()) => match name with
-    | .str n => .ok (n.1, tt)
-    | _ => .error (.unencodable .dynamicName)
-  | .outside, _, _ | .own, _, _ | .outsideAndOwn, _, _ => .ok fun _ => .ok ("", tt)
-  | .rule, _, _ => .ok fun _ => .ok (tt, tt)
-  | .query, _, _ => .ok fun (name, _, _, _, ()) => match name with
-    | .str n => .ok (n.1, tt)
-    | _ => .error (.unencodable .dynamicName)
-  | .sendCommand, args, _ => .ok fun (name, input, oa, ()) => do
+  | .command, n, _, _ => .ok fun (_, _, _, _, ()) => .ok (n.1, tt)
+  | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => .ok fun _ => .ok ("", tt)
+  | .rule, _, _, _ => .ok fun _ => .ok (tt, tt)
+  | .query, n, _, _ => .ok fun (_, _, _, ()) => .ok (n.1, tt)
+  | .sendCommand, _, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.sortedE _ input
     let key : OwnKey := .command ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
-  | .sendQuery, args, _ => .ok fun (name, input, oa, ()) => do
+  | .sendQuery, _, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.sortedE _ input
     let key : OwnKey := .query ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
-  | p@.spec, _, _ | p@.service, _, _ | p@.anyService, _, _ | p@.machine, _, _ | p@.anyMachine, _, _ | p@.timers, _, _
-  | p@.noTimers, _, _ | p@.lateByAtMost, _, _ | p@.noBound, _, _ | p@.reaction, _, _ | p@.external, _, _
-  | p@.source, _, _ | p@.declareCommand, _, _ | p@.declareQuery, _, _ | p@.declareSource, _, _
-  | p@.declareExternalCommand, _, _ | p@.declareExternalQuery, _, _ | p@.subscribe, _, _ | p@.model, _, _
-  | p@.scope, _, _ | p@.explore, _, _ | p@.search, _, _ | p@.values, _, _ | p@.commandInput, _, _ | p@.queryInput, _, _ | p@.sourceInput, _, _
-  | p@.externalCommandInput, _, _ | p@.externalQueryInput, _, _ | p@.budgets, _, _ | p@.atMost, _, _ | p@.noLimit, _, _
-  | p@.bounds, _, _ | p@.bound, _, _ | p@.tableField, _, _ | p@.bagField, _, _ | p@.listField, _, _ | p@.machineInstances, _, _ | p@.response, _, _ | p@.scenario, _, _ | p@.stepCommand, _, _ | p@.stepQuery, _, _ | p@.stepWait, _, _
-  | p@.stepTimer, _, _ | p@.stepAnswerCommand, _, _ | p@.stepAnswerQuery, _, _ | p@.stepEvent, _, _
-  | p@.fromMachine, _, _ | p@.fromReaction, _, _ | p@.stepCommandThen, _, _
+  | p@.spec, _, _, _ | p@.service, _, _, _ | p@.anyService, _, _, _ | p@.machine, _, _, _ | p@.anyMachine, _, _, _ | p@.timers, _, _, _
+  | p@.noTimers, _, _, _ | p@.lateByAtMost, _, _, _ | p@.noBound, _, _, _ | p@.reaction, _, _, _ | p@.external, _, _, _
+  | p@.source, _, _, _ | p@.declareCommand, _, _, _ | p@.declareQuery, _, _, _ | p@.declareSource, _, _, _
+  | p@.declareExternalCommand, _, _, _ | p@.declareExternalQuery, _, _, _ | p@.subscribe, _, _, _ | p@.model, _, _, _
+  | p@.scope, _, _, _ | p@.explore, _, _, _ | p@.search, _, _, _ | p@.values, _, _, _ | p@.commandInput, _, _, _ | p@.queryInput, _, _, _ | p@.sourceInput, _, _, _
+  | p@.externalCommandInput, _, _, _ | p@.externalQueryInput, _, _, _ | p@.budgets, _, _, _ | p@.atMost, _, _, _ | p@.noLimit, _, _, _
+  | p@.bounds, _, _, _ | p@.bound, _, _, _ | p@.tableField, _, _, _ | p@.bagField, _, _, _ | p@.listField, _, _, _ | p@.machineInstances, _, _, _ | p@.response, _, _, _ | p@.scenario, _, _, _ | p@.stepCommand, _, _, _ | p@.stepQuery, _, _, _ | p@.stepWait, _, _, _
+  | p@.stepTimer, _, _, _ | p@.stepAnswerCommand, _, _, _ | p@.stepAnswerQuery, _, _, _ | p@.stepEvent, _, _, _
+  | p@.fromMachine, _, _, _ | p@.fromReaction, _, _, _ | p@.stepCommandThen, _, _, _
     => .error (.unencodable (.builtin p.sig.name))
 
 variable {G : List Ty} (gs : GlobalEncodings L G)
@@ -1066,7 +1057,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
   | .neg e, σ => do
     let (x, c) ← encode e σ
     pure (.sub (.int 0) x, c)
-  | .prim p args h pl, _ => placed pl do pure (Code.placed pl _ (← primCode L p args h), tt)
+  | .prim p args h pl, _ => placed pl.place do pure (Code.placed pl.place _ (← primCode L p pl.lit args h), tt)
   | @ExprAt.close _ _ _ Γ' _ site env _ _ _ _, σ => placed site.place do
     let (ss, c) ← encodes env σ
     let ts ← need (.unencodable (.function (.tuple Γ'))) (Codes.sorted? _ ss)

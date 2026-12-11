@@ -196,7 +196,7 @@ theorem rel0_and_own {c : Ty} : {xs ys : List (Ty.origin c).den0} → Ty.rel0 R 
   | _ :: _, _ :: _, ⟨hd, tl⟩ => ⟨hd, rel0_and_own tl⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-theorem Prim.den_rel (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args = true) :
+theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) :
     Ty.relV R (p.ty.inst args) (p.den pl args h) (p.den pl args h) := by
   cases p with
   | length => rintro ⟨s, ⟨⟩⟩ ⟨s', ⟨⟩⟩ ⟨hs, -⟩; exact congrArg (Gleam.length ∘ Subtype.val) hs
@@ -360,8 +360,8 @@ theorem Prim.den_rel (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args
     rintro ⟨n, f, ⟨⟩⟩ ⟨n', f', ⟨⟩⟩ ⟨hn, hf, -⟩
     exact ⟨hn, hf⟩
   | command =>
-    rintro ⟨n, cl, acc, dec, ens, ⟨⟩⟩ ⟨n', cl', acc', dec', ens', ⟨⟩⟩ ⟨hn, hcl, hacc, hdec, hens, -⟩
-    refine ⟨congrArg Subtype.val hn, fun he => ?_⟩
+    rintro ⟨cl, acc, dec, ens, ⟨⟩⟩ ⟨cl', acc', dec', ens', ⟨⟩⟩ ⟨hcl, hacc, hdec, hens, -⟩
+    refine ⟨rfl, fun he => ?_⟩
     simp only [Prim.den] at he
     obtain ⟨-, -, -, hcl', hacc', hdec', hens', -⟩ := CommandV.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hdec' hens'
@@ -369,8 +369,8 @@ theorem Prim.den_rel (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args
     exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, fun x hx => (forall2_self hacc x hx).2, hdec,
       fun x hx => (forall2_self hens x hx).2⟩
   | query =>
-    rintro ⟨n, cl, acc, res, ⟨⟩⟩ ⟨n', cl', acc', res', ⟨⟩⟩ ⟨hn, hcl, hacc, hres, -⟩
-    refine ⟨congrArg Subtype.val hn, fun he => ?_⟩
+    rintro ⟨cl, acc, res, ⟨⟩⟩ ⟨cl', acc', res', ⟨⟩⟩ ⟨hcl, hacc, hres, -⟩
+    refine ⟨rfl, fun he => ?_⟩
     simp only [Prim.den] at he
     obtain ⟨-, -, -, hcl', hacc', hres', -⟩ := QueryV.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hres'
@@ -454,8 +454,8 @@ theorem Prim.den_rel (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args
     obtain ⟨-, -, hw', -⟩ := SubscriptionDecl.mk.inj h
     cases eq_of_heq hw'
     exact hw
-  | externalCommand => rintro ⟨n, _⟩ ⟨n', _⟩ ⟨hn, -⟩; exact congrArg Subtype.val hn
-  | externalQuery => rintro ⟨n, f, _⟩ ⟨n', f', _⟩ ⟨hn, hf, -⟩; exact ⟨congrArg Subtype.val hn, hf⟩
+  | externalCommand => rintro _ _ _; rfl
+  | externalQuery => rintro ⟨f, _⟩ ⟨f', _⟩ ⟨hf, -⟩; exact ⟨rfl, hf⟩
   | source => rintro ⟨n, _⟩ ⟨n', _⟩ ⟨hn, -⟩; exact congrArg Subtype.val hn
   | requestCommand =>
     rintro ⟨n, x, f, ⟨⟩⟩ ⟨n', x', f', ⟨⟩⟩ ⟨hn, hx, hf, -⟩

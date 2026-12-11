@@ -295,9 +295,9 @@ theorem foldl_inv {α β : Type} (Q : β → Prop) (R : α → Prop) (f : β →
   | a :: xs, b, hx, hb => foldl_inv Q R f hf xs (f b a) (fun a' h => hx a' (List.mem_cons_of_mem _ h))
       (hf b a hb (hx a List.mem_cons_self))
 
-theorem Prim.reach (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args = true) : Reach P (p.ty.inst args) (p.den pl args h) := by
+theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) : Reach P (p.ty.inst args) (p.den pl args h) := by
   cases p
-  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
+  all_goals simp only [Prim.ty, Prim.coreParams, Prim.literalName, Prim.sig, List.tail_cons, List.map, Ty.inst, Ty.insts]
   all_goals first
     | exact reach_fn_data P rfl _
     | (simp only [Reach, DslReach, DeclaredV.Reach]; intro _ _; trivial)
@@ -412,10 +412,10 @@ theorem Prim.reach (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args =
     rintro ⟨name, holds, ⟨⟩⟩ ⟨-, hh, -⟩
     exact hh
   case command =>
-    rintro ⟨name, callers, accepts, decide, ensures, ⟨⟩⟩ ⟨-, -, ha, hd, he, -⟩
+    rintro ⟨callers, accepts, decide, ensures, ⟨⟩⟩ ⟨-, ha, hd, he, -⟩
     exact ⟨ha, hd, he⟩
   case query =>
-    rintro ⟨name, callers, accepts, resolve, ⟨⟩⟩ ⟨-, -, ha, hr, -⟩
+    rintro ⟨callers, accepts, resolve, ⟨⟩⟩ ⟨-, ha, hr, -⟩
     exact ⟨ha, hr⟩
   case declareCommand | declareQuery =>
     rintro ⟨x, ⟨⟩⟩ ⟨hx, -⟩
@@ -440,7 +440,7 @@ theorem Prim.reach (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args =
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     exact h.subscriptions y hy
   case externalQuery =>
-    rintro ⟨name, ens, ⟨⟩⟩ ⟨-, he, -⟩
+    rintro ⟨ens, ⟨⟩⟩ ⟨he, -⟩
     exact he
   case requestCommand =>
     rintro ⟨name, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩

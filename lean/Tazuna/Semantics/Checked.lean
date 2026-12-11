@@ -109,7 +109,7 @@ theorem Checked.machinesComparable {P : List AnySite} {v : ServiceV}
   exact comparable_of_embeddable _ hm'.2
 
 def _root_.Tazuna.Ir.HandleSite.Named (s : SpecV) (h : HandleSite) : Prop :=
-  ∃ n, h.name = some n ∧ (!h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d) = true
+  (!h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy h.name d) = true
 
 /-- A spec that passed check: its program, whose root is `spec()` or a model function, the spec it gives (a model's
 spec, whose scope stays beside it), and what check established of each of its services and of each handle the program
@@ -456,11 +456,7 @@ theorem check_ok {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {P : Lis
   · exact none_of_ite (hstate ⟨m.state, m.place, .state, m.name⟩ (List.mem_cons_of_mem _
       (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))
   · have hu := hsent x hx
-    cases hn : x.name with
-    | none => cases x <;> simp only [HandleSite.name] at hn <;> subst hn <;> simp [ServiceV.lists, ServiceV.takesOwn]
-    | some n =>
-      simp only [hn] at hu
-      cases hb : v.lists x <;> cases ho : v.takesOwn x <;> simp_all
+    cases hb : v.lists x <;> cases ho : v.takesOwn x <;> simp_all
   · exact none_of_ite (htables ⟨v.records, v.place, .records, v.name⟩ (by simp [ServiceV.stateTypesAt]))
   · exact none_of_ite (htables ⟨m.state, m.place, .state, m.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _
@@ -501,14 +497,9 @@ theorem handles_ok {D : List (TypeDecl × SpecPlace)} {s : SpecV} {handles : Lis
     ∀ y ∈ handles, y.2.Named s := by
   intro ⟨g, x⟩ hx
   have hu := List.filterMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.unknownHandles) (by simp [SpecFindings.rules])) ⟨(g, x), hx⟩ (List.mem_attach _ _)
-  cases hn : x.name with
-  | none => simp [hn] at hu
-  | some n =>
-    refine ⟨n, hn, ?_⟩
-    simp only [hn] at hu
-    cases hb : (!x.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => x.declaredBy n d)
-    · simp only [hb] at hu; cases hu
-    · rfl
+  cases hb : (!x.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => x.declaredBy x.name d)
+  · simp only [hb] at hu; cases hu
+  · exact hb
 
 theorem Checked.callerData {P : List AnySite} {v : ServiceV}
     (chk : Checked P v) : v.caller.isData = true :=

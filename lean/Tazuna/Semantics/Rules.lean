@@ -162,9 +162,15 @@ ctor_names NameScope
 /-- The call whose name `Illegal.nameNotLiteral` is about. -/
 inductive NamedBy where
   | command | query | source | externalCommand | externalQuery | outsideId | fresh
-  /-- A handle the encoder meets whose name no literal gives, of no kind check reads. -/
-  | handle
 deriving DecidableEq, Repr
+
+/-- The call a built-in named by a literal is. -/
+def _root_.Tazuna.Ir.Prim.namedBy (p : Prim) (h : p.literalName = true) : NamedBy := by
+  cases p <;> simp [Prim.literalName] at h
+  · exact .command
+  · exact .query
+  · exact .externalCommand
+  · exact .externalQuery
 
 ctor_names NamedBy
 
@@ -447,10 +453,10 @@ def CollectionV.text {r : Ty} : CollectionV r → Option String
 
 inductive HandleSite where
   /-- `reach` is `Sendable` or `OutsideOnly`: whether the type says the service may send it itself. -/
-  | command (name : Option String) (records event caller input rejection reach : Ty)
-  | query (name : Option String) (records caller input output reach : Ty)
-  | externalCommand (name : Option String) (input output rejection : Ty)
-  | externalQuery (name : Option String) (input output : Ty)
+  | command (name : String) (records event caller input rejection reach : Ty)
+  | query (name : String) (records caller input output reach : Ty)
+  | externalCommand (name : String) (input output rejection : Ty)
+  | externalQuery (name : String) (input output : Ty)
 
 namespace HandleSite
 
@@ -460,7 +466,7 @@ def kind : HandleSite → DeclKind
   | .externalCommand .. => .externalCommand
   | .externalQuery .. => .externalQuery
 
-def name : HandleSite → Option String
+def name : HandleSite → String
   | .command n .. | .query n .. | .externalCommand n .. | .externalQuery n .. => n
 
 def types : HandleSite → List Ty
@@ -478,18 +484,16 @@ def declaredBy {r e c : Ty} (h : HandleSite) (n : String) (d : DeclaredV r e c) 
   d.key.same ⟨h.kind, n, h.types⟩
 
 def names {r e c : Ty} (h : HandleSite) (d : DeclaredV r e c) : Bool :=
-  match h.name with
-  | some n => d.wireKey.same ⟨h.kind, n, h.wireTypes⟩
-  | none => false
+  d.wireKey.same ⟨h.kind, h.name, h.wireTypes⟩
 
 theorem names_command {n : String} {r e c i j k r' e' c' : Ty} {x : CommandV r' e' c'} :
-    (HandleSite.command (some n) r e c i j k).names (.command x) = true ↔
+    (HandleSite.command n r e c i j k).names (.command x) = true ↔
       x.name = n ∧ x.input = i ∧ x.rejection = j := by
   simp [names, HandleSite.name, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
     DeclaredV.name, DeclaredV.wireTypes, HandleSite.wireTypes]
 
 theorem names_query {n : String} {r c i o k r' e' c' : Ty} {x : QueryV r' c'} :
-    (HandleSite.query (some n) r c i o k).names (.query (e := e') x) = true ↔ x.name = n ∧ x.input = i ∧ x.output = o := by
+    (HandleSite.query n r c i o k).names (.query (e := e') x) = true ↔ x.name = n ∧ x.input = i ∧ x.output = o := by
   simp [names, HandleSite.name, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
     DeclaredV.name, DeclaredV.wireTypes, HandleSite.wireTypes]
 
@@ -499,36 +503,29 @@ def _root_.Tazuna.Ir.ExprAt.lit? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Opt
   | .str s => some s
   | _ => none
 
-def handleOf (p : Prim) (ts : List Ty) (name : Option String) : Option HandleSite :=
-  match p, ts with
-  | .externalCommand, [i, o, j, _] => some (.externalCommand name i o j)
-  | .externalQuery, [i, o, _] => some (.externalQuery name i o)
-  | .command, [r, e, c, i, j, k] => some (.command name r e c i j k)
-  | .query, [r, c, i, o, k] => some (.query name r c i o k)
-  | _, _ => none
+/-- The handle a built-in makes, named by the literal it holds. -/
+def handleOf : (p : Prim) → List Ty → p.Lit → Option HandleSite
+  | .externalCommand, [i, o, j, _], n => some (.externalCommand n.1 i o j)
+  | .externalQuery, [i, o, _], n => some (.externalQuery n.1 i o)
+  | .command, [r, e, c, i, j, k], n => some (.command n.1 r e c i j k)
+  | .query, [r, c, i, o, k], n => some (.query n.1 r c i o k)
+  | _, _, _ => none
 
-def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option HandleSite :=
-  let name : Option String := match args with
-    | .cons e _ => e.lit?
-    | .nil => none
+def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (_args : Exprs G Γ ps) : Option HandleSite :=
   match f with
-  | .prim p ts _ _ => handleOf p ts name
+  | .prim p ts _ pl => handleOf p ts pl.lit
   | _ => none
 
 /-- `handleAt`, with the place of the built-in that makes the handle. -/
-def handleAtPlaced {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
+def handleAtPlaced {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (_args : Exprs G Γ ps) :
     Option (SpecPlace × HandleSite) :=
-  let name : Option String := match args with
-    | .cons e _ => e.lit?
-    | .nil => none
   match f with
-  | .prim p ts _ pl => (handleOf p ts name).map (pl, ·)
+  | .prim p ts _ pl => (handleOf p ts pl.lit).map (pl.place, ·)
   | _ => none
 
 theorem handleAtPlaced_snd {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
     (handleAtPlaced f args).map (·.2) = handleAt f args := by
   unfold handleAtPlaced handleAt
-  simp only
   split <;> simp [Function.comp_def]
 
 /-- A place the program makes a handle that another service may hold, a source or an external's command or query,
@@ -565,7 +562,7 @@ def ownerSiteAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps 
     | .cons e _ => e.lit?
     | .nil => none
   match f with
-  | .prim p ts _ _ => ownerSiteOf p ts name
+  | .prim p ts _ pl => ownerSiteOf p ts (p.litText? pl.lit <|> name)
   | _ => none
 
 /-- `ownerSiteAt`, with the place of the built-in that makes the handle. -/
@@ -575,7 +572,7 @@ def ownerSiteAtPlaced {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.
     | .cons e _ => e.lit?
     | .nil => none
   match f with
-  | .prim p ts _ pl => (ownerSiteOf p ts name).map (pl, ·)
+  | .prim p ts _ pl => (ownerSiteOf p ts (p.litText? pl.lit <|> name)).map (pl.place, ·)
   | _ => none
 
 section
@@ -685,13 +682,13 @@ def PrimUse.place : PrimUse → SpecPlace
 def primUseAt (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) : Option PrimUse :=
   match f with
-  | .prim p _ _ pl => if want p then some (.call p (args.args tbl) pl) else none
+  | .prim p _ _ pl => if want p then some (.call p (args.args tbl) pl.place) else none
   | _ => none
 
 mutual
 def ExprAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List PrimUse
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
-  | .prim p _ _ pl => if want p then [.value p pl] else []
+  | .prim p _ _ pl => if want p then [.value p pl.place] else []
   | .ctor _ es _ | .tuple es _ => ExprsAt.primUses tbl want es
   | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.primUses tbl want e
   | .update e p _ => ExprAt.primUses tbl want e ++ PatchAt.primUses tbl want p
@@ -764,17 +761,17 @@ def ServiceV.eventNames (v : ServiceV) : List String := v.subscriptions.map v.ev
 
 def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   match h with
-  | .command (some _) _ _ c _ _ _ => (Ty.same c v.caller).isSome && v.commands.any fun x => h.names (.command x)
-  | .query (some _) _ c _ _ _ => (Ty.same c v.caller).isSome && v.queries.any fun x => h.names (.query (e := v.event) x)
-  | .command none .. | .query none .. | .externalCommand .. | .externalQuery .. => true
+  | .command _ _ _ c _ _ _ => (Ty.same c v.caller).isSome && v.commands.any fun x => h.names (.command x)
+  | .query _ _ c _ _ _ => (Ty.same c v.caller).isSome && v.queries.any fun x => h.names (.query (e := v.event) x)
+  | .externalCommand .. | .externalQuery .. => true
 
 /-- Whether the service lets itself send what a `Sendable` handle names: every command or query of that name has
-`Own` among its callers. A handle of another reach, or of no name, asks nothing. -/
+`Own` among its callers. A handle of another reach asks nothing. -/
 def ServiceV.takesOwn (v : ServiceV) (h : HandleSite) : Bool :=
   match h with
-  | .command (some n) _ _ _ _ _ k => k != Ty.sendable || v.commands.all fun x => x.name != n || ownIn x.callers
-  | .query (some n) _ _ _ _ k => k != Ty.sendable || v.queries.all fun x => x.name != n || ownIn x.callers
-  | .command none .. | .query none .. | .externalCommand .. | .externalQuery .. => true
+  | .command n _ _ _ _ _ k => k != Ty.sendable || v.commands.all fun x => x.name != n || ownIn x.callers
+  | .query n _ _ _ _ k => k != Ty.sendable || v.queries.all fun x => x.name != n || ownIn x.callers
+  | .externalCommand .. | .externalQuery .. => true
 
 /-- The numbers below their least value. -/
 def Least.below (rows : List Least) : List Least :=
@@ -1010,17 +1007,13 @@ def SpecV.findings (declared : List (TypeDecl × SpecPlace)) (s : SpecV) (handle
       .duplicateDeclaration pl key.kind key.name o'
   let perService := s.services.flatMap fun v => v.findings.all
   let perExternal := s.externals.flatMap (·.findings.all)
-  let unknownHandles := handles.attach.filterMap fun ⟨(pl, h), _⟩ => match h.name with
-    | none => some (.nameNotLiteral pl h.kind.namedBy)
-    | some n =>
-      if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d then none
-      else some (.unknownHandle pl h.kind n .undeclared)
-  let unlistedSends := s.services.attach.flatMap fun ⟨v, _⟩ => (sent v).attach.filterMap fun ⟨h, _⟩ => match h.name with
-    | some n =>
-      if !v.lists h then some (.unknownHandle v.place h.kind n .undeclared)
-      else if !v.takesOwn h then some (.unknownHandle v.place h.kind n .notOwn)
-      else none
-    | none => none
+  let unknownHandles := handles.attach.filterMap fun ⟨(pl, h), _⟩ =>
+    if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy h.name d then none
+    else some (.unknownHandle pl h.kind h.name .undeclared)
+  let unlistedSends := s.services.attach.flatMap fun ⟨v, _⟩ => (sent v).attach.filterMap fun ⟨h, _⟩ =>
+    if !v.lists h then some (.unknownHandle v.place h.kind h.name .undeclared)
+    else if !v.takesOwn h then some (.unknownHandle v.place h.kind h.name .notOwn)
+    else none
   let capturedKeys := (dataSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).plainKeys then none else
     some (.tableKey site.site.place .captured site.site.global)
   { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }

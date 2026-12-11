@@ -17,6 +17,7 @@ def invalidIrLine (e : Ir.Elab.LoadError) : AnyLine :=
   match e.cause with
   | .restricted k h => ⟨_, LineOf.restricted k h e.file e.pos e.message⟩
   | .converterBug => ⟨_, LineOf.internalError (LineOf.placedMessage e.file e.pos e.message)⟩
+  | .nameNotLiteral at_ p h => findingLine (.nameNotLiteral at_ (p.namedBy h))
   | .engineLimit => ⟨_, LineOf.internalError e.message⟩
 
 -- A body whose reductions nest two deep, past a fuel of one, ends the load in `Internal.error`, as one nested past
@@ -127,7 +128,6 @@ def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV) (model : String) (bounds :
     (message : String) : Unencodable → AnyLine
   | .function _ => ⟨_, LineOf.restricted .functionChoice rfl (some at_.file) (some ⟨at_.line, at_.col⟩) message⟩
   | .equality _ => ⟨_, LineOf.restricted .incomparable rfl (some at_.file) (some ⟨at_.line, at_.col⟩) message⟩
-  | .dynamicName => findingLine (.nameNotLiteral at_ .handle)
   | .builtin _ | .effectClosure | .unsortable _ =>
     ⟨_, LineOf.restricted .structureValue rfl (some at_.file) (some ⟨at_.line, at_.col⟩) message⟩
   | .slots _ => ⟨_, LineOf.initialBounds bounds model v.name⟩

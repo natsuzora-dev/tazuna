@@ -318,11 +318,9 @@ theorem sends_covered (v : ServiceV) {bnd : BoundsV v.records} {r : AnyClosure} 
 
 theorem handleOk_of_named {s : SpecV} {v : ServiceV} (hv : v ∈ s.services) {H : List HandleSite} {h : HandleSite}
     (hm : h ∈ H) (hn : h.Named s) : HandleOk v.declared H h := by
-  obtain ⟨n, hname, hd⟩ := hn
-  refine ⟨hm, by simp [hname], fun hx => ⟨n, hname, ?_⟩⟩
-  simp only [hx, Bool.not_true, Bool.false_or, List.all_eq_true] at hd
-  have := hd v hv
-  simpa using this
+  refine ⟨hm, fun hx => ?_⟩
+  simp only [HandleSite.Named, hx, Bool.not_true, Bool.false_or, List.all_eq_true] at hn
+  simpa [Declares] using hn v hv
 
 
 end Tazuna.Smt

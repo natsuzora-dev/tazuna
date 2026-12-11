@@ -203,14 +203,14 @@ theorem BinOp.tysIn {a b c : Ty} (op : BinOp a b c) (x : c.den) : TysIn Q c x :=
 
 /-- A primitive's value keeps `TysIn` where its type arguments have `Q`: the types a value of a `tazuna` type names
 are its primitive's type arguments, instantiated. -/
-theorem Prim.tysIn (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args = true) (ha : ∀ a ∈ args, Q a) :
+theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) (ha : ∀ a ∈ args, Q a) :
     TysIn Q (p.ty.inst args) (p.den pl args h) := by
   have hl := (Prim.ok_iff.1 h).1
   have hp : ∀ k, k < p.sig.tvars.length → Q ((Ty.param k).inst args) := fun k hk => by
     simp only [Ty.inst, List.getElem?_eq_getElem (hl ▸ hk : k < args.length), Option.getD_some]
     exact ha _ (List.getElem_mem _)
   cases p
-  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.sendable]
+  all_goals simp only [Prim.ty, Prim.coreParams, Prim.literalName, Prim.sig, List.tail_cons, List.map, Ty.inst, Ty.insts, Ty.sendable]
   all_goals first
     | exact fun _ _ => tysIn_data Q _ rfl _
     | (intro _ _; simp [TysIn, DslTysWithin]; done)

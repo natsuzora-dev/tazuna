@@ -149,6 +149,13 @@ def Exhaustive (t : Ty) (sh : List Shape) : Prop := ∃ fuel, Shape.covers fuel 
 def exhaustive? (t : Ty) (sh : List Shape) : Option (PLift (Exhaustive t sh)) :=
   if h : Shape.covers (t.size + 1) (sh.map fun s => [s]) [t] = true then some ⟨⟨_, h⟩⟩ else none
 
+/-- What the spec writes at a built-in: its place, and the name it gives a built-in named by a literal. -/
+structure PrimAt (p : Prim) where
+  place : SpecPlace
+  lit : p.Lit
+
+instance {p : Prim} : Inhabited (PrimAt p) := ⟨⟨default, default⟩⟩
+
 mutual
 /-- A construct the solver may have no terms for carries the place the spec writes it, which check's line names. -/
 inductive ExprAt (L : Type) (G : List Ty) : List Ty → Ty → Type
@@ -175,7 +182,7 @@ inductive ExprAt (L : Type) (G : List Ty) : List Ty → Ty → Type
   | not {Γ} (e : ExprAt L G Γ .bool) : ExprAt L G Γ .bool
   | neg {Γ} (e : ExprAt L G Γ .int) : ExprAt L G Γ .int
   /-- A built-in, at the place the spec names it: the structure values it builds carry that place. -/
-  | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok args = true) (place : SpecPlace) : ExprAt L G Γ (p.ty.inst args)
+  | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok args = true) (place : PrimAt p) : ExprAt L G Γ (p.ty.inst args)
   | close {Γ Γ' t} (site : L) (env : ExprsAt L G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
       (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isData = true)
       (body : ExprAt L G Γ' t) : ExprAt L G Γ (.dsl .closure [t])

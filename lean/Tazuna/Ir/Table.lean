@@ -48,6 +48,10 @@ theorem Prim.ty_ok (p : Prim) : p.ty.within prelude.length = true ∧ p.ty.param
     p.ty.effectsOk = true ∧ p.ty.adtsOk (labelIn prelude) = true ∧ p.ty.declOk prelude = true := by
   cases p <;> decide
 
+theorem Prim.surfaceTy_ok (p : Prim) : p.surfaceTy.within prelude.length = true ∧
+    p.surfaceTy.paramsBelow p.sig.tvars.length = true ∧ p.surfaceTy.declOk prelude = true := by
+  cases p <;> decide
+
 theorem TypeDecl.accessor_mem {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d.accessor label = some (k, ft)) :
     ∃ v ∈ d.variants, ∃ f ∈ v.fields, f.ty = ft := by
   unfold TypeDecl.accessor at h

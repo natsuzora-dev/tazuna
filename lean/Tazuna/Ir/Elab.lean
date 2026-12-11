@@ -626,7 +626,7 @@ abbrev RExpr (G : List Ty) := Typed.Expr (Resolved G) SurfaceTy
 type it was elaborated at. -/
 def Resolved.Typed (T : List TypeDecl) (σ : List (String × Ty)) {G : List Ty} :
     Resolved G → List SurfaceTy → SurfaceTy → Prop
-  | .prim p, targs, s => targs.length = p.sig.tvars.length ∧ Typed.surfOf? T targs p.ty = some s
+  | .prim p, targs, s => targs.length = p.sig.tvars.length ∧ Typed.surfOf? T targs p.surfaceTy = some s
   | .global ⟨t, _⟩, _, s => Fits T σ t s
 
 /-- What elaboration reads besides the body: the type variables' types, and that every type it starts from (the
@@ -760,11 +760,15 @@ def elabBin {Γ : List Ty} (pos : At) (op : Surface.Op2) (a : Ty) (l : ExprAt At
     else refuse .incomparable pos s!"`{op.text}` on {showOk T a hl.1}, which holds functions: Gleam compares functions by \
       reference, which means nothing in a spec"
 
-/-- A built-in at these type arguments: its type is a head's, and holds no kept function where the built-in's
-type holds none. -/
-def elabPrim (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim)
-    (hr : ∃ s, Resolved.Typed T cx.σ (G := G) (.prim p) targs s) (hc : ∀ t ∈ targs, Conv cx t) :
-    E (Out T g G (ctx sc) fun t => (∀ s, Resolved.Typed T cx.σ (G := G) (.prim p) targs s → HeadFits T cx.σ t s) ∧
+/-- How inference types the built-in without the literal name it holds: its core type at the type arguments. -/
+abbrev CoreTyped (p : Prim) (targs : List SurfaceTy) (s : SurfaceTy) : Prop :=
+  targs.length = p.sig.tvars.length ∧ Typed.surfOf? T targs p.ty = some s
+
+/-- A built-in at these type arguments, holding `lit`: its type is a head's, and holds no kept function where the
+built-in's type holds none. -/
+def elabPrim (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit : p.Lit)
+    (hr : ∃ s, CoreTyped (T := T) p targs s) (hc : ∀ t ∈ targs, Conv cx t) :
+    E (Out T g G (ctx sc) fun t => (∀ s, CoreTyped (T := T) p targs s → HeadFits T cx.σ t s) ∧
       (p.ty.keptFree = true → t.keptFree = true)) := do
     let ⟨args, hlen, ha, hargs⟩ := toTysAt cx targs hc
     have hl : args.length = p.sig.tvars.length := by obtain ⟨_, h, -⟩ := hr; rw [hlen, h]
@@ -772,7 +776,7 @@ def elabPrim (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim)
       obtain ⟨x, -, hx⟩ := mapM_except_mem targs hargs a h
       exact toTy_closed (keptFree_closed T) cx.σFree x hx
     if h : p.ok args = true then
-      return ⟨_, .prim p args h (placeAt cx pos),
+      return ⟨_, .prim p args h ⟨placeAt cx pos, lit⟩,
         ⟨⟨⟨Ty.within_inst (fun a h => (ha a h).1.1) p.ty (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1),
           Ty.effectsOk_inst (fun a h => (ha a h).1.2.1) p.ty (Prim.ty_ok p).2.2.1,
           Ty.adtsOk_inst (fun a h => (ha a h).1.2.2.1) p.ty
@@ -805,6 +809,111 @@ def elabPrim (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim)
       absurd (Prim.ok_iff.2 ⟨hl, fun k hk => by simpa using h1 k hk,
         fun _ t ht => by simpa using h2 ⟨t, ht⟩ (List.mem_attach _ _)⟩) h
 
+/-- A built-in written where no literal name follows it: refused when it takes one, else `elabPrim`'s. -/
+def elabUnnamed (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim)
+    (hr : ∃ s, Resolved.Typed T cx.σ (G := G) (.prim p) targs s) (hc : ∀ t ∈ targs, Conv cx t) :
+    E (Out T g G (ctx sc) fun t => (∀ s, Resolved.Typed T cx.σ (G := G) (.prim p) targs s → HeadFits T cx.σ t s) ∧
+      (p.ty.keptFree = true → t.keptFree = true)) :=
+  match hlit : p.literalName with
+  | true => throw ⟨some pos, s!"{p.global} takes its name as a string literal, written at the call", .nameNotLiteral (placeAt cx pos) p hlit⟩
+  | false => do
+    have he := Prim.surfaceTy_eq hlit
+    let ⟨t, e, ok, post, free⟩ ← elabPrim cx sc pos targs p (p.noLit hlit)
+      (by obtain ⟨s, h1, h2⟩ := hr; exact ⟨s, h1, he ▸ h2⟩) hc
+    pure ⟨t, e, ok, fun s hs => post s ⟨hs.1, he ▸ hs.2⟩, free⟩
+
+/-- Inference typed a built-in named by a literal at its type with the name first: the core type without it. -/
+theorem coreTyped_of_literal {p : Prim} (hlit : p.literalName = true) {targs : List SurfaceTy} {ps : List SurfaceTy}
+    {s : SurfaceTy} (h : Resolved.Typed T cx.σ (G := G) (.prim p) targs (.fn ps s)) :
+    ∃ ps', ps = .con "String" [] :: ps' ∧ CoreTyped (T := T) p targs (.fn ps' s) := by
+  obtain ⟨hl, h⟩ := h
+  have hs : ∃ qs r, p.ty = .fn qs r ∧ p.surfaceTy = .fn (.str :: qs) r := by
+    cases p <;> simp [Prim.literalName] at hlit <;> exact ⟨_, _, rfl, rfl⟩
+  obtain ⟨qs, r, hty, hsty⟩ := hs
+  rw [hsty] at h
+  simp only [Typed.surfOf?, Typed.surfOfs?, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+    Option.some.injEq] at h
+  obtain ⟨ss, ⟨x, hx, xs, hxs, rfl⟩, rs, hrs, he⟩ := h
+  cases he
+  cases hx
+  refine ⟨xs, rfl, hl, ?_⟩
+  rw [hty]
+  simp [Typed.surfOf?, hxs, hrs]
+
+/-- The built-in named by a literal that a call's head names, when a string literal is its first argument: the head's
+place, the built-in, its type arguments, the literal's place and text, and the other arguments. -/
+def namedCall? {G : List Ty} : RExpr G → List (RExpr G) → Option (At × Prim × List SurfaceTy × At × String × List (RExpr G))
+  | .mk fpos (.global (.prim p) targs), .mk apos (.str text) :: rest =>
+    if p.literalName then some ⟨fpos, p, targs, apos, text, rest⟩ else none
+  | _, _ => none
+
+theorem namedCall?_eq {G : List Ty} {f : RExpr G} {args : List (RExpr G)} {fpos apos : At} {p : Prim}
+    {targs : List SurfaceTy} {text : String} {rest : List (RExpr G)}
+    (h : namedCall? f args = some ⟨fpos, p, targs, apos, text, rest⟩) :
+    f = .mk fpos (.global (.prim p) targs) ∧ args = .mk apos (.str text) :: rest ∧ p.literalName = true ∧
+      sizeOf rest < sizeOf args := by
+  unfold namedCall? at h
+  split at h
+  · split at h
+    · cases h; refine ⟨rfl, rfl, by assumption, by simp; omega⟩
+    · cases h
+  · cases h
+
+theorem sizeOf_call_lt {G : List Ty} {pos : At} {f : RExpr G} {args : List (RExpr G)} :
+    sizeOf f + sizeOf args + 1 < sizeOf (Typed.Expr.mk pos (.call f args)) := by
+  simp; omega
+
+section Named
+variable {sc : Scope} {pos fpos apos : At} {f : RExpr G} {args rest : List (RExpr G)} {p : Prim}
+  {targs : List SurfaceTy} {text : String}
+
+theorem named_targs (hf : f = .mk fpos (.global (.prim p) targs)) (h : (Typed.Expr.mk pos (.call f args)).AllTys (Conv cx)) :
+    ∀ t ∈ targs, Conv cx t := by
+  subst hf; exact h.call.1.global
+
+theorem named_rest (hf : f = .mk fpos (.global (.prim p) targs)) (ha : args = .mk apos (.str text) :: rest)
+    (h : (Typed.Expr.mk pos (.call f args)).AllTys (Conv cx)) : Typed.Expr.AllTyss (Conv cx) rest := by
+  subst hf ha; exact h.call.2.2
+
+theorem named_core (hf : f = .mk fpos (.global (.prim p) targs)) (ha : args = .mk apos (.str text) :: rest)
+    (hlit : p.literalName = true) (he : InfTy cx sc (.mk pos (.call f args))) : ∃ s, CoreTyped (T := T) p targs s := by
+  subst hf ha
+  obtain ⟨scS, s, hsf, ps, hf, -⟩ := he
+  obtain ⟨_, -, h⟩ := coreTyped_of_literal cx hlit hf
+  exact ⟨_, h⟩
+
+theorem named_fn {ft : Ty} (hf : f = .mk fpos (.global (.prim p) targs)) (ha : args = .mk apos (.str text) :: rest)
+    (hlit : p.literalName = true) (he : InfTy cx sc (.mk pos (.call f args)))
+    (hfp : ∀ s, CoreTyped (T := T) p targs s → HeadFits T cx.σ ft s) (hd : ft.declOk T = true) : ft.fn? ≠ none := by
+  subst hf ha
+  obtain ⟨scS, s, hsf, ps, hf, -⟩ := he
+  obtain ⟨_, -, h⟩ := coreTyped_of_literal cx hlit hf
+  obtain ⟨ps, r, rfl, -⟩ := (hfp _ h).fn cx.clean hd
+  simp [Ty.fn?]
+
+theorem named_args {ft : Ty} {ps : List Ty} {r : Ty} (hf : f = .mk fpos (.global (.prim p) targs))
+    (ha : args = .mk apos (.str text) :: rest) (hlit : p.literalName = true) (he : InfTy cx sc (.mk pos (.call f args)))
+    (hfp : ∀ s, CoreTyped (T := T) p targs s → HeadFits T cx.σ ft s) (hft : ft = .fn ps r)
+    (hd : (Ty.fn ps r).declOk T = true) :
+    ∃ scS ss, ScopeFits T cx.σ sc scS ∧ Typed.HasTys T (Resolved.Typed T cx.σ) scS rest ss ∧ SlotsFit T cx.σ ps ss := by
+  subst hf ha
+  obtain ⟨scS, s, hsf, ps', hf, ha⟩ := he
+  obtain ⟨ps'', rfl, h⟩ := coreTyped_of_literal cx hlit hf
+  exact ⟨scS, ps'', hsf, ha.2, (hft ▸ hfp _ h).slots cx.clean hd⟩
+
+theorem named_post {ft : Ty} {ps : List Ty} {r : Ty} (hf : f = .mk fpos (.global (.prim p) targs))
+    (hlit : p.literalName = true) (hfp : ∀ s, CoreTyped (T := T) p targs s → HeadFits T cx.σ ft s)
+    (hft : ft = .fn ps r) (hd : (Ty.fn ps r).declOk T = true) : Post cx sc (.mk pos (.call f args)) r := by
+  subst hf
+  intro scS s hsf hty
+  obtain ⟨ps', hf', _⟩ := hty
+  obtain ⟨_, -, h⟩ := coreTyped_of_literal cx hlit hf'
+  obtain ⟨ps'', r', he', -, hr⟩ := (hft ▸ hfp _ h).fn cx.clean hd
+  cases he'
+  exact hr
+
+end Named
+
 /-- The variables a kept function's body reads, each with its place in the scope. -/
 def captured (sc : Scope) (used : List Nat) : List ((String × Ty) × Nat) :=
   sc.zipIdx.filter fun (_, i) => used.contains i
@@ -828,6 +937,9 @@ theorem captured_at {sc : Scope} {used : List Nat} {i : Nat} {t : Ty} (hu : i �
   rw [hp, hb] at he
   simp [ctx, List.getElem?_map, List.getElem?_eq_getElem hlt, ← Option.some.inj he]
 
+-- The block's well-founded recursion, equations and compilation outgrow the default budget once a call of a built-in
+-- named by a literal has its own path (`elabNamed`).
+set_option maxHeartbeats 400000 in
 mutual
 def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
     (e : RExpr G) → Inf cx sc e → E (Out T g G (ctx sc) (Post cx sc e))
@@ -848,7 +960,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
     | .global (.global ⟨t, v⟩) _, _, _ => pure ⟨t, .global v, ⟨cx.globals t v.mem, trivial⟩, fun _ _ _ h => h⟩
     | .global (.prim p) targs, he, hc => do
       if hk : p.ty.keptFree = true then
-        let ⟨t, e, ok, post, free⟩ ← elabPrim cx sc pos targs p (by obtain ⟨_, s, -, h⟩ := he; exact ⟨s, h⟩)
+        let ⟨t, e, ok, post, free⟩ ← elabUnnamed cx sc pos targs p (by obtain ⟨_, s, -, h⟩ := he; exact ⟨s, h⟩)
           hc.global
         pure ⟨t, e, ok, fun _ s _ h => (post s h).fits cx.clean ok.1.2 (free hk)⟩
       else
@@ -995,29 +1107,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
             fun scS s hf ⟨_, hr'⟩ => hrp scS s hf hr'⟩
         | [] => absurd hone fun ⟨_, he1, _⟩ => by rw [hvs] at he1; cases he1
         | _ :: _ :: _ => absurd hone fun ⟨_, he1, _⟩ => by rw [hvs] at he1; cases he1
-    | .call f args, he, hc => do
-      have hf : InfTy cx sc f := by obtain ⟨scS, s, hsf, ps, hf, -⟩ := he; exact ⟨scS, _, hsf, hf⟩
-      let ⟨ft, fe, hfe, hfp⟩ ← elabHead sc hsc f ⟨hc.call.1, hf⟩
-      have hsome : ft.fn? ≠ none := by
-        obtain ⟨scS, _, hsf, _, hf', _⟩ := he
-        obtain ⟨ps, r, rfl, -⟩ := (hfp scS _ hsf hf').fn cx.clean hfe.1.2
-        simp [Ty.fn?]
-      match hv : ft.fn? with
-      | none => absurd hv hsome
-      | some (ps, r) =>
-        have hft := Ty.eq_of_fn? hv
-        have hok : Ty.OkD T g (.fn ps r) := hft ▸ hfe.1
-        have hargs : ∃ scS ss, ScopeFits T cx.σ sc scS ∧ Typed.HasTys T (Resolved.Typed T cx.σ) scS args ss ∧
-            SlotsFit T cx.σ ps ss := by
-          obtain ⟨scS, s, hsf, ps', hf', ha⟩ := he
-          exact ⟨scS, ps', hsf, ha, (hft ▸ hfp scS _ hsf hf').slots cx.clean hok.2⟩
-        have hfo := Ty.okD_fn.1 hok
-        let ⟨es, hes⟩ ← elabSlots sc hsc pos ps hfo.1 args ⟨hc.call.2, hargs⟩
-        pure ⟨r, .call (fe.castTy hft) es, ⟨hfo.2, (ExprAt.all_castTy hft fe).2 hfe, hes⟩,
-          fun scS s hsf ⟨ps', hf', _⟩ => by
-            obtain ⟨ps'', r', he', -, hr⟩ := (hft ▸ hfp scS _ hsf hf').fn cx.clean (hft ▸ hfe.1.2)
-            cases he'
-            exact hr⟩
+    | .call f args, he, hc => elabCall sc hsc pos f args ⟨hc, he⟩
     | .lam params body, he, hc => do
       let ⟨tys, hl, htys, hmap⟩ := toTysAt cx (params.map (·.2)) fun t ht => by
         obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ht; exact hc.lam.1 p hp
@@ -1128,14 +1218,76 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
         pure ⟨.int, .neg (e.castTy ht), ⟨okD_int, (ExprAt.all_castTy ht e).2 he''⟩, fun _ s _ ⟨_, ho⟩ => by
           rw [hop] at ho; exact (show s = .con "Int" [] from ho) ▸ fits_int⟩
 termination_by e _ => (sizeOf e, 0)
-decreasing_by all_goals (apply Prod.Lex.left; subst_vars; simp; try omega)
+decreasing_by
+  all_goals first
+    | (apply Prod.Lex.left; subst_vars; exact sizeOf_call_lt)
+    | (apply Prod.Lex.left; subst_vars; simp; try omega)
+
+/-- A call. A built-in named by a literal takes the literal that follows it as the name it holds, and the rest as
+its arguments (`elabNamed`). -/
+def elabCall (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) (f : RExpr G) (args : List (RExpr G))
+    (h : Inf cx sc (.mk pos (.call f args))) : E (Out T g G (ctx sc) (Post cx sc (.mk pos (.call f args)))) :=
+  match hn : namedCall? f args with
+  | some ⟨fpos, p, targs, apos, text, rest⟩ =>
+    have hs : sizeOf rest < sizeOf args := (namedCall?_eq hn).2.2.2
+    elabNamed sc hsc pos f args fpos p targs apos text rest (namedCall?_eq hn).1 (namedCall?_eq hn).2.1
+      (namedCall?_eq hn).2.2.1 h
+  | none => do
+        have hc := h.1
+        have he := h.2
+        have hf : InfTy cx sc f := by obtain ⟨scS, s, hsf, ps, hf, -⟩ := he; exact ⟨scS, _, hsf, hf⟩
+        let ⟨ft, fe, hfe, hfp⟩ ← elabHead sc hsc f ⟨hc.call.1, hf⟩
+        have hsome : ft.fn? ≠ none := by
+          obtain ⟨scS, _, hsf, _, hf', _⟩ := he
+          obtain ⟨ps, r, rfl, -⟩ := (hfp scS _ hsf hf').fn cx.clean hfe.1.2
+          simp [Ty.fn?]
+        match hv : ft.fn? with
+        | none => absurd hv hsome
+        | some (ps, r) =>
+          have hft := Ty.eq_of_fn? hv
+          have hok : Ty.OkD T g (.fn ps r) := hft ▸ hfe.1
+          have hargs : ∃ scS ss, ScopeFits T cx.σ sc scS ∧ Typed.HasTys T (Resolved.Typed T cx.σ) scS args ss ∧
+              SlotsFit T cx.σ ps ss := by
+            obtain ⟨scS, s, hsf, ps', hf', ha⟩ := he
+            exact ⟨scS, ps', hsf, ha, (hft ▸ hfp scS _ hsf hf').slots cx.clean hok.2⟩
+          have hfo := Ty.okD_fn.1 hok
+          let ⟨es, hes⟩ ← elabSlots sc hsc pos ps hfo.1 args ⟨hc.call.2, hargs⟩
+          pure ⟨r, .call (fe.castTy hft) es, ⟨hfo.2, (ExprAt.all_castTy hft fe).2 hfe, hes⟩,
+            fun scS s hsf ⟨ps', hf', _⟩ => by
+              obtain ⟨ps'', r', he', -, hr⟩ := (hft ▸ hfp scS _ hsf hf').fn cx.clean (hft ▸ hfe.1.2)
+              cases he'
+              exact hr⟩
+termination_by (sizeOf f + sizeOf args + 1, 1)
+decreasing_by all_goals (apply Prod.Lex.left; omega)
+
+/-- A call of a built-in named by the literal `text`: the built-in holds the name, and takes `rest`. -/
+def elabNamed (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) (f : RExpr G) (args : List (RExpr G)) (fpos : At)
+    (p : Prim) (targs : List SurfaceTy) (apos : At) (text : String) (rest : List (RExpr G))
+    (hf : f = .mk fpos (.global (.prim p) targs)) (ha : args = .mk apos (.str text) :: rest) (hlit : p.literalName = true)
+    (h : Inf cx sc (.mk pos (.call f args))) : E (Out T g G (ctx sc) (Post cx sc (.mk pos (.call f args)))) := do
+      let lit ← strLit apos text
+      let ⟨ft, fe, hfe, hfp, _⟩ ← elabPrim cx sc fpos targs p (p.litOf hlit lit) (named_core cx hf ha hlit h.2)
+        (named_targs cx hf h.1)
+      match hv : ft.fn? with
+      | none => absurd hv (named_fn cx hf ha hlit h.2 hfp hfe.1.2)
+      | some (ps, r) =>
+        have hft := Ty.eq_of_fn? hv
+        have hok : Ty.OkD T g (.fn ps r) := hft ▸ hfe.1
+        have hfo := Ty.okD_fn.1 hok
+        let ⟨es, hes⟩ ← elabSlots sc hsc pos ps hfo.1 rest
+          ⟨named_rest cx hf ha h.1, named_args cx hf ha hlit h.2 hfp hft hok.2⟩
+        pure ⟨r, .call (fe.castTy hft) es, ⟨hfo.2, (ExprAt.all_castTy hft fe).2 hfe, hes⟩,
+          named_post cx hf hlit hfp hft (hft ▸ hfe.1.2)⟩
+termination_by (sizeOf rest, 4)
+decreasing_by all_goals (apply Prod.Lex.right; omega)
+
 
 /-- A call's head: a built-in as `elabPrim` reads it, so a built-in that keeps a function it is given may stand
 there, and any other expression as `elabExpr` does. -/
 def elabHead (sc : Scope) (hsc : ScopeWithin T g sc) :
     (f : RExpr G) → Inf cx sc f → E (Out T g G (ctx sc) (HeadPost cx sc f))
   | .mk pos (.global (.prim p) targs), he => do
-    let ⟨t, e, ok, post, _⟩ ← elabPrim cx sc pos targs p (by obtain ⟨_, s, -, h⟩ := he.2; exact ⟨s, h⟩) he.1.global
+    let ⟨t, e, ok, post, _⟩ ← elabUnnamed cx sc pos targs p (by obtain ⟨_, s, -, h⟩ := he.2; exact ⟨s, h⟩) he.1.global
     pure ⟨t, e, ok, fun _ s _ h => post s h⟩
   | f, hf => do
     let ⟨t, e, ok, post⟩ ← elabExpr sc hsc f hf

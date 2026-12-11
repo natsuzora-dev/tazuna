@@ -20,7 +20,7 @@ inductive Head where
   | bin (op : String)
   | not
   | neg
-  | prim (p : Prim) (args : List Ty)
+  | prim (p : Prim) (args : List Ty) (name : Option String)
   | keep
   | set
   | clause (pat : String)
@@ -86,7 +86,7 @@ def Head.tag : Head → String
   | .bin op => s!"bin {op}"
   | .not => "not"
   | .neg => "neg"
-  | .prim p args => s!"prim {reprStr p}{String.join (args.map (" " ++ tyText ·))}"
+  | .prim p args name => s!"prim {reprStr p}{String.join (args.map (" " ++ tyText ·))}{match name with | some n => " " ++ reprStr n | none => ""}"
   | .keep => "keep"
   | .set => "set"
   | .clause pat => s!"clause {pat}"
@@ -119,7 +119,7 @@ def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm (AnyVar G)
   | .bin op l r _ => .node (.bin (Canonical.binOp op "")) [ofExpr l, ofExpr r]
   | .not e => .node .not [ofExpr e]
   | .neg e => .node .neg [ofExpr e]
-  | .prim p args _ _ => .node (.prim p args) []
+  | .prim p args _ pl => .node (.prim p args (p.litText? pl.lit)) []
   | @ExprAt.close _ _ _ Γ' _ site env _ _ _ body =>
     .close (key site) s!"close{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
   | @ExprAt.closeEffect _ _ _ Γ' _ _ site env _ _ _ _ body =>
@@ -227,7 +227,7 @@ structure Info where
   digest : String
 
 def collect {R : Type} : ContentTerm R → List (SiteName × String × ContentTerm R × Option (ContentTerm R × List (ContentTerm R)))
-  | .node .call (.node (.prim p _) [] :: kids) =>
+  | .node .call (.node (.prim p _ _) [] :: kids) =>
     let here := if awaitsAnswer p then
       match kids with
       | [_, payload, .close s caps env body] => [(s, caps, body, some (payload, env))]
@@ -269,8 +269,8 @@ theorem collect_closeSites {R : Type} : (t : ContentTerm R) → ∀ s ∈ t.clos
     have := List.sizeOf_lt_of_mem hk
     obtain ⟨x, hx, e⟩ := collect_closeSites k s hs
     have below : x ∈ kids.flatMap collect := List.mem_flatMap.2 ⟨k, hk, hx⟩
-    by_cases hcp : ∃ p args kids', h = .call ∧ kids = .node (.prim p args) [] :: kids'
-    · obtain ⟨p, args, kids', rfl, rfl⟩ := hcp
+    by_cases hcp : ∃ p args n kids', h = .call ∧ kids = .node (.prim p args n) [] :: kids'
+    · obtain ⟨p, args, n, kids', rfl, rfl⟩ := hcp
       simp only [List.mem_cons] at hk
       rcases hk with rfl | hk
       · simp [ContentTerm.closeSites] at hs
@@ -289,9 +289,9 @@ theorem collect_closeSites {R : Type} : (t : ContentTerm R) → ∀ s ∈ t.clos
     · have hc : collect (.node h kids) = kids.flatMap collect := by
         rw [collect.eq_def]
         split
-        · rename_i p _ kids' heq
+        · rename_i p _ _ kids' heq
           simp only [ContentTerm.node.injEq] at heq
-          exact absurd ⟨p, _, kids', heq.1, heq.2⟩ hcp
+          exact absurd ⟨p, _, _, kids', heq.1, heq.2⟩ hcp
         · rename_i heq
           simp only [ContentTerm.node.injEq] at heq
           rw [heq.2]

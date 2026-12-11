@@ -13,7 +13,7 @@ def EncodeGap.isLayout : EncodeGap → Bool
 
 def _root_.Tazuna.Smt.Unencodable.within (n : Nat) : Unencodable → Bool
   | .function t | .equality t | .unsortable t | .slots t => t.within n
-  | .dynamicName | .builtin _ | .effectClosure => true
+  | .builtin _ | .effectClosure => true
 
 def EncodeGap.within (n : Nat) : EncodeGap → Bool
   | .unencodable l _ => l.within n
@@ -108,18 +108,18 @@ variable (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × Extern
 def ClosureOk (t : Ty) (c : ClosureCode) : Prop := ∃ s ∈ sitesOf P t, s.2.site = c.key.site ∧ s.1 = c.key.Γ
 
 def Declares (h : HandleSite) : Prop :=
-  ∃ n, h.name = some n ∧ ds.any (fun xd => h.declaredBy n xd.2) = true
+  ds.any (fun xd => h.declaredBy h.name xd.2) = true
 
 def DslOk : (k : Dsl) → (a : List Ty) → DslCode L k a → Prop
   | .closure, [t], c => ClosureOk P t c
   | .closure, _, _ => True
-  | .externalCommand, [_, i, o, j], n => Declares ds (.externalCommand (some n) i o j)
+  | .externalCommand, [_, i, o, j], n => Declares ds (.externalCommand n i o j)
   | .externalCommand, _, _ => True
-  | .externalQuery, [_, i, o], (n, c) => Declares ds (.externalQuery (some n) i o) ∧ ClosureOk P (.fn [i, o] .bool) c
+  | .externalQuery, [_, i, o], (n, c) => Declares ds (.externalQuery n i o) ∧ ClosureOk P (.fn [i, o] .bool) c
   | .externalQuery, _, _ => True
-  | .command, [r, e, c, i, j, k], n => .command (some n) r e c i j k ∈ H
+  | .command, [r, e, c, i, j, k], n => .command n r e c i j k ∈ H
   | .command, _, _ => True
-  | .query, [r, c, i, o, k], n => .query (some n) r c i o k ∈ H
+  | .query, [r, c, i, o, k], n => .query n r c i o k ∈ H
   | .query, _, _ => True
   | .callers, _, _ => True
   | k, a, _ => Avail tb L (.dsl k a)
@@ -640,10 +640,10 @@ structure Covers (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String �
     (Ty.tuple sh.key.fields).isData = true → sh.key ∈ L.effects
 
 def _root_.Tazuna.Ir.SendSite.Covered (L : Layout) (P : List AnySite) (H : List HandleSite) (w : SendSite) : Prop :=
-  (∀ n r e c i j k, HandleSite.command (some n) r e c i j k ∈ w.handlesIn H →
+  (∀ n r e c i j k, HandleSite.command n r e c i j k ∈ w.handlesIn H →
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [Ty.result Ty.nil j] (.list e)), Ty.sorteds [i, .tuple s.1] = true →
       (Ty.tuple [i, .tuple s.1]).isData = true → OwnKey.command e n c i j ⟨s.2.site, s.1⟩ ∈ L.owns) ∧
-  (∀ n r e c i o k, HandleSite.query (some n) r c i o k ∈ w.handlesIn H →
+  (∀ n r e c i o k, HandleSite.query n r c i o k ∈ w.handlesIn H →
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [o] (.list e)), Ty.sorteds [i, .tuple s.1] = true →
       (Ty.tuple [i, .tuple s.1]).isData = true → OwnKey.query e n c i o ⟨s.2.site, s.1⟩ ∈ L.owns)
 
@@ -752,11 +752,9 @@ end
 section
 variable {P : List AnySite} {ds : List (String × ExternalDeclaredV)}
 
-theorem declared_command {n : String} {i o j : Ty} (hd : Declares ds (.externalCommand (some n) i o j)) :
+theorem declared_command {n : String} {i o j : Ty} (hd : Declares ds (.externalCommand n i o j)) :
     ∃ x pl, (x, DeclaredV.externalCommand n i o j pl) ∈ ds := by
-  obtain ⟨n', hn, hany⟩ := hd
-  obtain rfl : n = n' := Option.some.inj hn
-  obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hany
+  obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hd
   simp only [HandleSite.declaredBy, HandleKey.same_iff, DeclaredV.key] at hp
   obtain ⟨hk, hn, he⟩ := hp
   cases d <;> simp [DeclaredV.kind, HandleSite.kind] at hk
@@ -765,11 +763,9 @@ theorem declared_command {n : String} {i o j : Ty} (hd : Declares ds (.externalC
   obtain ⟨rfl, rfl, rfl⟩ := he
   exact ⟨x, _, hxd⟩
 
-theorem declared_query {n : String} {i o : Ty} (hd : Declares ds (.externalQuery (some n) i o)) :
+theorem declared_query {n : String} {i o : Ty} (hd : Declares ds (.externalQuery n i o)) :
     ∃ x f pl, (x, DeclaredV.externalQuery n i o f pl) ∈ ds := by
-  obtain ⟨n', hn, hany⟩ := hd
-  obtain rfl : n = n' := Option.some.inj hn
-  obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hany
+  obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hd
   simp only [HandleSite.declaredBy, HandleKey.same_iff, DeclaredV.key] at hp
   obtain ⟨hk, hn, he⟩ := hp
   cases d <;> simp [DeclaredV.kind, HandleSite.kind] at hk
@@ -780,7 +776,7 @@ theorem declared_query {n : String} {i o : Ty} (hd : Declares ds (.externalQuery
   exact ⟨x, f, pl, hxd⟩
 
 theorem requestCommand_shape {n : String} {i o j e : Ty} {oa : ClosureCode}
-    (hd : Declares ds (.externalCommand (some n) i o j)) (ho : ClosureOk P (.fn [Ty.result o j] (.list e)) oa)
+    (hd : Declares ds (.externalCommand n i o j)) (ho : ClosureOk P (.fn [Ty.result o j] (.list e)) oa)
     (hdata : (Ty.tuple [i, .tuple [], .tuple oa.key.Γ]).isData = true) :
     ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, some j, .command, oa.key⟩ := by
   obtain ⟨x, _, hx⟩ := declared_command hd
@@ -795,7 +791,7 @@ theorem requestCommand_shape {n : String} {i o j e : Ty} {oa : ClosureCode}
   exact ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hdata]⟩
 
 theorem requestQuery_shape {n : String} {i o e : Ty} {ens oa : ClosureCode}
-    (hd : Declares ds (.externalQuery (some n) i o)) (hens : ClosureOk P (.fn [i, o] .bool) ens)
+    (hd : Declares ds (.externalQuery n i o)) (hens : ClosureOk P (.fn [i, o] .bool) ens)
     (ho : ClosureOk P (.fn [o] (.list e)) oa) (hdata : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isData = true) :
     ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, none, .query ens.key, oa.key⟩ := by
   obtain ⟨x, f, _, hx⟩ := declared_query hd
@@ -876,16 +872,19 @@ set_option hygiene false in
 /-- Closes `t.within tb = true` for a type built from a primitive's type arguments, from `hw`, the primitive's own
 type being within `tb`. -/
 macro "prim_within" : tactic => `(tactic| (
-  simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.instss, Ty.instFields, Ty.within_fn, Ty.within_table,
+  simp only [Prim.ty, Prim.coreParams, Prim.literalName, Prim.sig, List.tail_cons, List.map, Ty.inst, Ty.insts, Ty.instss, Ty.instFields, Ty.within_fn, Ty.within_table,
     Ty.within_bag, Ty.within_list, Ty.within_dsl, Ty.within_tuple, Ty.within_adt, Ty.result, Ty.nil, Ty.option, Ty.pickError,
     List.mem_cons, List.not_mem_nil, forall_eq_or_imp, or_false, forall_eq, Alt.tys, List.map_cons, List.map_nil,
     implies_true, and_true, true_and, Unencodable.within, EncodeGap.within] at hw ⊢
   simp_all))
 
-theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (args : List Ty) (h : p.ok args = true)
-    (hp : handleOf p args none = none) (hany : p.sends = true → (⟨none, none⟩ : SendSite).Covered L P H)
+def HandleOk (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (h : HandleSite) : Prop :=
+  h ∈ H ∧ (h.kind.isExternal = true → Declares ds h)
+
+theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true)
+    (hp : ∀ x ∈ handleOf p args lit, HandleOk ds H x) (hany : p.sends = true → (⟨none, none⟩ : SendSite).Covered L P H)
     (hw : (p.ty.inst args).within tb = true) :
-    Sound tb (fun c => CodeOk tb L P ds H (p.ty.inst args) c) (primCode L p args h) := by
+    Sound tb (fun c => CodeOk tb L P ds H (p.ty.inst args) c) (primCode L p lit args h) := by
   have hL := hC.sorted
   match p, args, h, hw with
   | .length, _, _, _ => intro _ _ _; exact avail_int
@@ -1032,10 +1031,12 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (args : List Ty) (h : 
   | .outsideId, _, _, _ =>
     intro ⟨nm, ()⟩ _ hr
     exact sound_bind (foundOf_sound hL hr fun h => h) fun _ _ => hr
-  | .externalCommand, args, h, _ => match args, ok_length h with | [_, _, _, _], _ => simp [handleOf] at hp
-  | .externalQuery, args, h, _ => match args, ok_length h with | [_, _, _], _ => simp [handleOf] at hp
-  | .command, args, h, _ => match args, ok_length h with | [_, _, _, _, _, _], _ => simp [handleOf] at hp
-  | .query, args, h, _ => match args, ok_length h with | [_, _, _, _, _], _ => simp [handleOf] at hp
+  | .externalCommand, args, h, _ => match args, ok_length h with
+    | [_, _, _, _], _ => intro _ _ _; exact (hp _ rfl).2 rfl
+  | .externalQuery, args, h, _ => match args, ok_length h with
+    | [_, _, _], _ => intro ⟨_, ()⟩ ⟨he, _⟩ _; exact ⟨(hp _ rfl).2 rfl, he⟩
+  | .command, args, h, _ => match args, ok_length h with | [_, _, _, _, _, _], _ => intro _ _ _; exact (hp _ rfl).1
+  | .query, args, h, _ => match args, ok_length h with | [_, _, _, _, _], _ => intro _ _ _; exact (hp _ rfl).1
   | .requestCommand, args, _, hw =>
     intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
     have hi : ((Ty.param 1).inst args).within tb = true := by prim_within
@@ -1110,73 +1111,44 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-def HandleOk (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (h : HandleSite) : Prop :=
-  h ∈ H ∧ h.name.isSome = true ∧ (h.kind.isExternal = true → Declares ds h)
-
-theorem lit?_eq {G Γ : List Ty} {t : Ty} {e : Expr G Γ t} {n : String} (h : e.lit? = some n) :
-    ∃ (ht : t = .str) (s : Str), s.1 = n ∧ ht ▸ e = .str s := by
-  cases e <;> simp [ExprAt.lit?] at h
-  subst h; exact ⟨rfl, _, rfl, rfl⟩
-
 theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G) (σ : Codes L Γ) (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) {h : HandleSite} (hh : handleAt f args = some h) (hok : HandleOk ds H h)
     (hargs : Sound tb (fun p => CodesOk tb L P ds H ps p.1) (encodes L gs args σ)) :
     Sound tb (fun p => CodeOk tb L P ds H r p.1) (encode L gs (.call f args) σ) := by
   unfold handleAt at hh
-  simp only at hh
   split at hh
-  · rename_i p ts hp _ args
+  · rename_i p ts hp pl args
     cases p <;> try (simp [handleOf] at hh; done)
     case externalCommand =>
       obtain ⟨a, b, c, o, rfl⟩ : ∃ a b c o, ts = [a, b, c, o] := by
         match ts, ok_length hp with | [a, b, c, o], _ => exact ⟨a, b, c, o, rfl⟩
-      rcases args with _ | ⟨e, rest⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
-      obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 hok.2.1
-      obtain ⟨ht, n, rfl, he⟩ := lit?_eq hn
-      have he' : e = .str n := he
-      subst he'
-      simp only [encode, encodes] at hargs ⊢
-      simp only [primCode, bind, Except.bind, pure, Except.pure] at hargs ⊢
-      revert hargs
-      generalize encodes L gs rest σ = X
-      intro hargs
-      cases X with
-      | error => exact hargs
-      | ok v => exact hok.2.2 rfl
+      cases args
+      simp only [encode, encodes, primCode, bind, Except.bind, pure, Except.pure] at hargs ⊢
+      exact hok.2 rfl
     case externalQuery =>
       obtain ⟨a, b, o, rfl⟩ : ∃ a b o, ts = [a, b, o] := by
         match ts, ok_length hp with | [a, b, o], _ => exact ⟨a, b, o, rfl⟩
-      rcases args with _ | ⟨e, rest⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
-      obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 hok.2.1
-      obtain ⟨ht, n, rfl, he⟩ := lit?_eq hn
-      have he' : e = .str n := he
-      subst he'
-      simp only [encode, encodes] at hargs ⊢
+      simp only [encode] at hargs ⊢
       simp only [primCode, bind, Except.bind, pure, Except.pure] at hargs ⊢
       revert hargs
-      generalize encodes L gs rest σ = X
+      generalize encodes L gs args σ = X
       intro hargs
       cases X with
       | error => exact hargs
-      | ok v => exact ⟨hok.2.2 rfl, hargs.2.1⟩
+      | ok v => exact ⟨hok.2 rfl, hargs.1⟩
     case command =>
       obtain ⟨a, b, c, d, k, w, rfl⟩ : ∃ a b c d k w, ts = [a, b, c, d, k, w] := by
         match ts, ok_length hp with | [a, b, c, d, k, w], _ => exact ⟨a, b, c, d, k, w, rfl⟩
-      rcases args with _ | ⟨e, rest⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
-      obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 hok.2.1
-      obtain ⟨ht, n, rfl, he⟩ := lit?_eq hn
-      have he' : e = .str n := he
-      subst he'
-      simp only [encode, encodes] at hargs ⊢
+      simp only [encode] at hargs ⊢
       simp only [primCode, bind, Except.bind, pure, Except.pure] at hargs ⊢
       revert hargs
-      generalize encodes L gs rest σ = X
+      generalize encodes L gs args σ = X
       intro hargs
       cases X with
       | error => exact hargs
@@ -1184,17 +1156,12 @@ theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G)
     case query =>
       obtain ⟨a, b, c, d, w, rfl⟩ : ∃ a b c d w, ts = [a, b, c, d, w] := by
         match ts, ok_length hp with | [a, b, c, d, w], _ => exact ⟨a, b, c, d, w, rfl⟩
-      rcases args with _ | ⟨e, rest⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
-      obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 hok.2.1
-      obtain ⟨ht, n, rfl, he⟩ := lit?_eq hn
-      have he' : e = .str n := he
-      subst he'
-      simp only [encode, encodes] at hargs ⊢
+      simp only [encode] at hargs ⊢
       simp only [primCode, bind, Except.bind, pure, Except.pure] at hargs ⊢
       revert hargs
-      generalize encodes L gs rest σ = X
+      generalize encodes L gs args σ = X
       intro hargs
       cases X with
       | error => exact hargs
@@ -1231,10 +1198,6 @@ theorem codeOk_ite {r : Ty} {m : Term .bool} {a b c : Code L r} (h : Code.ite? r
     | some y =>
       simp only [hx, hy, Option.bind_some] at h
       exact codeOk_ofSorted? h (avail_of_sorted? hx ha)
-
-theorem handleOf_name {p : Prim} {ts : List Ty} {h : HandleSite} (hh : handleOf p ts none = some h) : h.name = none := by
-  unfold handleOf at hh
-  split at hh <;> simp only [Option.some.injEq, reduceCtorEq] at hh <;> subst hh <;> rfl
 
 variable {G : List Ty} (D : Defs G) (gs : GlobalEncodings L G)
 
@@ -1545,18 +1508,13 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
     simp only [encode]
     exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => avail_int
-  | _, _, .prim p args hp _, _, _, hU => by
+  | _, _, .prim p args hp pl, _, _, hU => by
     simp only [encode]
     refine sound_placed ?_
     have hany : p.sends = true → (⟨none, none⟩ : SendSite).Covered L P H := fun hp' =>
       hU.sends _ (by simp [hp'])
-    have hnone : handleOf p args none = none := by
-      cases hx : handleOf p args none with
-      | none => rfl
-      | some x =>
-        have := (hU.handles x (by simp [hx])).2.1
-        simp [handleOf_name hx] at this
-    exact sound_bind (primCode_sound hC p args hp hnone hany hU.own.within) fun _ hc => codeOk_placed hc
+    exact sound_bind (primCode_sound hC p pl.lit args hp (fun x hx => hU.handles x (by simp_all)) hany hU.own.within)
+      fun _ hc => codeOk_placed hc
   | _, _, @ExprAt.close _ _ _ Γ' t' site env hΓ' hF ht' body, σ, hσ, hU => by
     simp only [encode]
     refine sound_placed ?_

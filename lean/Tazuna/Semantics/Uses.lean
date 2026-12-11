@@ -49,7 +49,7 @@ macro "collect_eq" : tactic => `(tactic| simp only [ExprAt.collect, ExprAt.parts
 @[simp] theorem ExprAt.collect_bool (b : Bool) : (ExprAt.bool (G := G) (Γ := Γ) b).collect v = v.own (ExprAt.bool (G := G) (Γ := Γ) b) := by collect_eq
 @[simp] theorem ExprAt.collect_var (x : Var Γ t) : (ExprAt.var (G := G) x).collect v = v.own (ExprAt.var (G := G) x) := by collect_eq
 @[simp] theorem ExprAt.collect_global (x : Var G t) : (ExprAt.global (Γ := Γ) x).collect v = v.own (ExprAt.global (Γ := Γ) x) := by collect_eq
-@[simp] theorem ExprAt.collect_prim (p : Prim) (ts : List Ty) (h : p.ok ts = true) (pl : SpecPlace) :
+@[simp] theorem ExprAt.collect_prim (p : Prim) (ts : List Ty) (h : p.ok ts = true) (pl : PrimAt p) :
     (ExprAt.prim (G := G) (Γ := Γ) p ts h pl).collect v = v.own (ExprAt.prim (G := G) (Γ := Γ) p ts h pl) := by collect_eq
 @[simp] theorem ExprAt.collect_ctor {i args} {vs : List (Alt Ty)} (k : Fin vs.length) (es : Exprs G Γ (vs.get k).tys) (pl : SpecPlace) :
     (ExprAt.ctor (i := i) (args := args) k es pl).collect v = v.own (ExprAt.ctor (i := i) (args := args) k es pl) ++ es.collect v := by
@@ -115,14 +115,14 @@ variable {G : List Ty}
 
 abbrev handlesV : Visit G HandleSite where
   own
-    | .prim p ts _ _ => (handleOf p ts none).toList
+    | .prim p ts _ pl => (handleOf p ts pl.lit).toList
     | .call f args => (handleAt f args).toList
     | _ => []
   head f args := (handleAt f args).isNone
 
 abbrev ownersV : Visit G OwnerSite where
   own
-    | .prim p ts _ _ => (ownerSiteOf p ts none).toList
+    | .prim p ts _ pl => (ownerSiteOf p ts (p.litText? pl.lit)).toList
     | .call f args => (ownerSiteAt f args).toList
     | _ => []
   head f args := (ownerSiteAt f args).isNone
@@ -141,7 +141,7 @@ abbrev globalsV : Visit G (AnyVar G) where
 /-- `handlesV`, each handle with the place of the built-in that makes it. -/
 abbrev handlesAtV : Visit G (SpecPlace × HandleSite) where
   own
-    | .prim p ts _ pl => (handleOf p ts none).toList.map (pl, ·)
+    | .prim p ts _ pl => (handleOf p ts pl.lit).toList.map (pl.place, ·)
     | .call f args => (handleAtPlaced f args).toList
     | _ => []
   head f args := (handleAt f args).isNone
@@ -149,7 +149,7 @@ abbrev handlesAtV : Visit G (SpecPlace × HandleSite) where
 /-- `ownersV`, each handle with the place of the built-in that makes it. -/
 abbrev ownersAtV : Visit G (SpecPlace × OwnerSite) where
   own
-    | .prim p ts _ pl => (ownerSiteOf p ts none).toList.map (pl, ·)
+    | .prim p ts _ pl => (ownerSiteOf p ts (p.litText? pl.lit)).toList.map (pl.place, ·)
     | .call f args => (ownerSiteAtPlaced f args).toList
     | _ => []
   head f args := (ownerSiteAt f args).isNone
@@ -183,7 +183,7 @@ variable {G : List Ty}
 mutual
 def ExprAt.handlesFast {Γ : List Ty} {t : Ty} : Expr G Γ t → List HandleSite
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
-  | .prim p ts _ _ => (handleOf p ts none).toList
+  | .prim p ts _ pl => (handleOf p ts pl.lit).toList
   | .ctor _ es _ | .tuple es _ => ExprsAt.handlesFast es
   | .field _ _ _ e _ | .index e _ _ | .not e | .neg e | .lam e => ExprAt.handlesFast e
   | .update e p _ => ExprAt.handlesFast e ++ PatchAt.handlesFast p
@@ -487,7 +487,6 @@ variable {G : List Ty}
 theorem sites_of_handleAt {Γ ps : List Ty} {r : Ty} (D : Defs G) {f : Expr G Γ (.fn ps r)} {args : Exprs G Γ ps}
     {h : HandleSite} (hh : handleAt f args = some h) : ExprAt.sites D f = [] := by
   unfold handleAt at hh
-  simp only at hh
   split at hh
   · rfl
   · simp at hh

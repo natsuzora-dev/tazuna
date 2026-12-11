@@ -120,10 +120,10 @@ theorem ids_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).de
 
 /-- A primitive's value keeps `IdsIn`, given that `I` holds every named id: `outside_id` makes one, and `fresh` needs
 a fresh source, which no value `IdsIn` holds. -/
-theorem Prim.ids (hI : ∀ s, I (.named s)) (p : Prim) (pl : SpecPlace) (args : List Ty) (h : p.ok args = true) :
+theorem Prim.ids (hI : ∀ s, I (.named s)) (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) :
     IdsIn I (p.ty.inst args) (p.den pl args h) := by
   cases p
-  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.sendable]
+  all_goals simp only [Prim.ty, Prim.coreParams, Prim.literalName, Prim.sig, List.tail_cons, List.map, Ty.inst, Ty.insts, Ty.sendable]
   all_goals first
     | (intro _ _; simp [IdsIn]; done)
     | skip

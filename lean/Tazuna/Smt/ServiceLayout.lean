@@ -23,9 +23,9 @@ def _root_.Tazuna.Ir.RequestShape.key {e : Ty} (sh : RequestShape e) : EffectKey
 
 def ownKeys (es : List Ty) (P : List AnySite) (h : HandleSite) : List OwnKey :=
   match h with
-  | .command (some n) _ e c i j _ =>
+  | .command n _ e c i j _ =>
     (sitesOf P (Ty.fn [Ty.result Ty.nil j] (.list e))).map fun s => .command e n c i j ⟨s.2.site, s.1⟩
-  | .query (some n) _ c i o _ => es.flatMap fun e =>
+  | .query n _ c i o _ => es.flatMap fun e =>
     (sitesOf P (Ty.fn [o] (.list e))).map fun s => .query e n c i o ⟨s.2.site, s.1⟩
   | _ => []
 

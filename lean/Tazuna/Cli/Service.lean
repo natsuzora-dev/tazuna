@@ -138,7 +138,6 @@ end
 def _root_.Tazuna.Smt.Unencodable.text (name : Nat → Option String) : Unencodable → Option String
   | .function t => return s!"a function of type {← t.textBy name} is picked by a value or read out of data, where the solver needs the code to fix it"
   | .equality t => return s!"`==` on {← t.textBy name}, which holds functions or a type variable"
-  | .dynamicName => pure "a handle, command or query is named by a value that is no literal"
   | .builtin n => pure s!"the built-in {n} builds a structure value, which the solver has no value for"
   | .effectClosure => pure "a function that returns effects is built as a value, which the solver has no value for"
   | .unsortable t => return s!"a value of {← t.textBy name} holds a structure value or a type variable, which the solver has no value for"

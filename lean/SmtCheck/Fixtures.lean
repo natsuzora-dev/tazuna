@@ -183,7 +183,7 @@ def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineContext recordsT .int s
   let ctx : Expr [] [Ty.machineContext recordsT .int st] (Ty.machineContext recordsT .int st) := .var .here
   let key : Expr [] [Ty.machineContext recordsT .int st] .int := .field (ft := .int) "key" 1 (by simp) ctx default
   let handle : Expr [] [Ty.machineContext recordsT .int st] (.dsl .externalCommand [Ty.nil, .int, Ty.nil, Ty.nil]) :=
-    .call (.prim .externalCommand [.int, Ty.nil, Ty.nil, Ty.nil] rfl default) (.cons (.str (str! "send")) .nil)
+    .call (.prim .externalCommand [.int, Ty.nil, Ty.nil, Ty.nil] rfl ⟨default, str! "send"⟩) .nil
   let body : Expr [] [.int] answerTyE := .lam (.list (.cons (.var (.there .here)) .nil) default)
   let clo : Expr [] [Ty.machineContext recordsT .int st] (.dsl .closure [answerTyE]) :=
     .close ⟨⟨"m.f3", 7⟩, "", "", default⟩ (.cons key .nil) rfl rfl rfl body
@@ -271,12 +271,12 @@ def answerMScriptOf (slots : Nat) : Except String Script :=
   boundScript (svcLayout writeSvc slots) writeSites writeSvc (answerAt 0 0 (.int 2) (stateWidth writeSvc))
 
 def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str, .int, .str, Ty.sendable]) :=
-  .call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl default)
-    (.cons (.str (str! "put")) (.cons aliceOwnE
+  .call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl ⟨default, str! "put"⟩)
+    (.cons aliceOwnE
       (.cons (.list (.cons (.call (.prim .rule [.int] rfl default)
           (.cons (.str (str! "positive")) (.cons (.close ⟨⟨"m.f20", 1⟩, "", "", default⟩ .nil rfl rfl rfl acceptsE) .nil))) .nil) default)
         (.cons (.close ⟨⟨"m.f20", 2⟩, "", "", default⟩ .nil rfl rfl rfl twiceDecideE)
-          (.cons (.list .nil default) .nil)))))
+          (.cons (.list .nil default) .nil))))
 
 def answerFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil) default)
 

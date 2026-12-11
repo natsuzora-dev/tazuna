@@ -357,13 +357,13 @@ def ownKindsCheck : IO Bool := do
 def cmdHandleTy : Ty := .dsl .command [recordsT, .int, .str, .int, .str, Ty.sendable]
 
 def namedHandleE {G : List Ty} (n : Str) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
-  .lam (.call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl default)
-    (.cons (.str n) (.cons aliceOwnE
+  .lam (.call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl ⟨default, n⟩)
+    (.cons aliceOwnE
       (.cons (.list .nil default)
         (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", "", default⟩ .nil rfl rfl rfl
           (.lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list .nil default) .nil) default) :
             Expr G [] (.fn [cctxT] (Ty.result (.list .int) .str))))
-          (.cons (.list .nil default) .nil))))))
+          (.cons (.list .nil default) .nil)))))
 
 abbrev bothG : List Ty := [.fn [] cmdHandleTy, .fn [] cmdHandleTy]
 

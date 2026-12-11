@@ -375,91 +375,70 @@ theorem fwd_pickCode (lt : Term .int → Term .int → Term .bool) (a : Ty) {b b
   refine fwd_bind_same fun _ => ?_
   repeat (first | exact fwd_ok trivial | refine fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => ?_)
 
-theorem eq_str_of_like {n : Str} {x : Term .str} (h : TermLike (.str n) x) : x = .str n := by
-  have := h n rfl
-  cases x <;> simp_all [Term.strLit?]
-
-theorem primCode_like (p : Prim) (args : List Ty) (h : p.ok args = true) :
-    Fwd (Like (p.ty.inst args)) (primCode L p args h) (primCode L p args h) := by
-  match p, args, h with
-  | .length, _, _ | .dateFromEpochDay, _, _ | .dateAddDays, _, _ | .dateDaysBetween, _, _
-  | .durationMilliseconds, _, _ | .durationSeconds, _, _ | .durationMinutes, _, _ | .durationHours, _, _
-  | .durationAdd, _, _ | .instantAdd, _, _ | .instantDiff, _, _ | .instantIsBefore, _, _ | .instantIsAfter, _, _ =>
+theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) :
+    Fwd (Like (p.ty.inst args)) (primCode L p lit args h) (primCode L p lit args h) := by
+  match p, lit, args, h with
+  | .length, _, _, _ | .dateFromEpochDay, _, _, _ | .dateAddDays, _, _, _ | .dateDaysBetween, _, _, _
+  | .durationMilliseconds, _, _, _ | .durationSeconds, _, _, _ | .durationMinutes, _, _, _ | .durationHours, _, _, _
+  | .durationAdd, _, _, _ | .instantAdd, _, _, _ | .instantDiff, _, _, _ | .instantIsBefore, _, _, _ | .instantIsAfter, _, _, _ =>
     exact fwd_ok fun _ _ _ => fwd_ok trivial
-  | .require, args, _ =>
+  | .require, _, args, _ =>
     refine fwd_ok fun ⟨_, rej, next, ()⟩ ⟨_, rej', next', ()⟩ ⟨_, hr, hn, _⟩ => ?_
     exact fwd_bind (hn () () trivial) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind (fwd_sortedE hr) fun _ _ _ =>
       fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => fwd_ok trivial
-  | .bagSize, args, _ =>
+  | .bagSize, _, args, _ =>
     exact fwd_ok fun _ _ _ => fwd_bind_same fun ⟨_, _, _⟩ => fwd_ok trivial
-  | .bagFilter, args, _ | .bagCount, args, _ | .bagSum, args, _ | .bagAny, args, _ | .bagAll, args, _
-  | .tableFilter, args, _ | .tableCount, args, _ | .tableAny, args, _ | .tableAll, args, _ =>
+  | .bagFilter, _, args, _ | .bagCount, _, args, _ | .bagSum, _, args, _ | .bagAny, _, args, _ | .bagAll, _, args, _
+  | .tableFilter, _, args, _ | .tableCount, _, args, _ | .tableAny, _, args, _ | .tableAll, _, args, _ =>
     refine fwd_ok fun ⟨_, f, ()⟩ ⟨_, g, ()⟩ ⟨_, hf, _⟩ => ?_
     exact fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind (fwd_slotTerms hf (slotsLike_slotsOf _ _ _ _ _ _) rfl) fun _ _ _ =>
       fwd_ok trivial
-  | .bagMap, args, _ | .tableMap, args, _ =>
+  | .bagMap, _, args, _ | .tableMap, _, args, _ =>
     refine fwd_ok fun ⟨_, f, ()⟩ ⟨_, g, ()⟩ ⟨_, hf, _⟩ => ?_
     exact fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind (fwd_slotTerms hf (slotsLike_slotsOf _ _ _ _ _ _) rfl) fun _ _ _ =>
       fwd_bind (fwd_collOf _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
-  | .bagInsert, args, _ =>
+  | .bagInsert, _, args, _ =>
     refine fwd_ok fun ⟨_, x, ()⟩ ⟨_, x', ()⟩ ⟨_, hx, _⟩ => ?_
     exact fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind (fwd_sortedE hx) fun _ _ _ => fwd_ok trivial
-  | .bagContains, args, _ =>
+  | .bagContains, _, args, _ =>
     refine fwd_ok fun ⟨_, x, ()⟩ ⟨_, x', ()⟩ ⟨_, hx, _⟩ => ?_
     exact fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind_same fun _ => fwd_bind (fwd_sortedE hx) fun _ _ _ => fwd_ok trivial
-  | .bagMinBy, args, _ | .bagMaxBy, args, _ =>
+  | .bagMinBy, _, args, _ | .bagMaxBy, _, args, _ =>
     refine fwd_ok fun ⟨_, f, ()⟩ ⟨_, g, ()⟩ ⟨_, hf, _⟩ => ?_
     exact fwd_mono (fwd_pickCode _ _ hf) fun _ _ _ => trivial
-  | .tableNew, args, _ =>
+  | .tableNew, _, args, _ =>
     exact fwd_ok fun _ _ _ => fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind_same fun _ => fwd_ok trivial
-  | .tableSize, args, _ =>
+  | .tableSize, _, args, _ =>
     exact fwd_ok fun _ _ _ => fwd_bind_same fun ⟨_, _, _⟩ => fwd_ok trivial
-  | .tableKeys, args, _ | .tableValues, args, _ =>
+  | .tableKeys, _, args, _ | .tableValues, _, args, _ =>
     exact fwd_ok fun _ _ _ => fwd_bind_same fun ⟨_, _, _⟩ => fwd_mono (fwd_collOf _ _ _ _ _) fun _ _ _ => trivial
-  | .tableRemove, args, _ =>
+  | .tableRemove, _, args, _ =>
     refine fwd_ok fun ⟨_, x, ()⟩ ⟨_, x', ()⟩ ⟨_, hx, _⟩ => ?_
     exact fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind_same fun _ => fwd_bind (fwd_sortedE hx) fun _ _ _ => fwd_ok trivial
-  | .tableInsert, args, _ =>
+  | .tableInsert, _, args, _ =>
     refine fwd_ok fun ⟨_, x, y, ()⟩ ⟨_, x', y', ()⟩ ⟨_, hx, hy, _⟩ => ?_
     exact fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind_same fun _ => fwd_bind (fwd_sortedE hx) fun _ _ _ =>
       fwd_bind (fwd_sortedE hy) fun _ _ _ => fwd_ok trivial
-  | .bagFromList, args, _ =>
+  | .bagFromList, _, args, _ =>
     exact fwd_ok fun _ _ _ => fwd_bind_same fun ⟨_, _, _⟩ => fwd_mono (fwd_collOf _ _ _ _ _) fun _ _ _ => trivial
-  | .tableFromList, args, _ =>
+  | .tableFromList, _, args, _ =>
     exact fwd_ok fun _ _ _ => fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind_same fun ⟨_, _, _⟩ => fwd_bind_same fun _ =>
       fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
-  | .tableGet, args, _ =>
+  | .tableGet, _, args, _ =>
     refine fwd_ok fun ⟨_, x, ()⟩ ⟨_, x', ()⟩ ⟨_, hx, _⟩ => ?_
     refine fwd_bind (fwd_sortedE hx) fun _ _ _ => fwd_bind (fwd_lookupCode _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
     repeat (first | exact fwd_ok trivial | refine fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => ?_)
-  | .tableLookup, args, _ =>
+  | .tableLookup, _, args, _ =>
     refine fwd_ok fun ⟨_, x, rej, next, ()⟩ ⟨_, x', rej', next', ()⟩ ⟨_, hx, hr, hn, _⟩ => ?_
     refine fwd_bind (fwd_sortedE hx) fun _ _ _ => fwd_bind (fwd_lookupCode _ _) fun ⟨_, _⟩ ⟨_, _⟩ hf => ?_
     refine fwd_bind (fwd_ofSorted hf) fun _ _ hfc => fwd_bind (hn _ _ ⟨hfc, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
     refine fwd_bind (fwd_sortedE hr) fun _ _ _ => ?_
     repeat (first | exact fwd_ok trivial | refine fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => ?_)
-  | .fresh, _, _ | .outsideId, _, _ =>
+  | .fresh, _, _, _ | .outsideId, _, _, _ =>
     exact fwd_ok fun _ _ _ => fwd_bind_same fun _ => fwd_ok trivial
-  | .externalCommand, args, _ | .command, args, _ =>
-    refine fwd_ok fun nm nm' hn => ?_
-    obtain ⟨n, _⟩ := nm
-    obtain ⟨n', _⟩ := nm'
-    cases n with
-    | str s => cases eq_str_of_like hn.1; exact fwd_ok rfl
-    | _ => trivial
-  | .query, args, _ =>
-    refine fwd_ok fun nm nm' hn => ?_
-    obtain ⟨n, _⟩ := nm
-    obtain ⟨n', _⟩ := nm'
-    cases n with
-    | str s => cases eq_str_of_like hn.1; exact fwd_ok rfl
-    | _ => trivial
-  | .externalQuery, args, _ =>
-    refine fwd_ok fun ⟨n, ens, ()⟩ ⟨n', ens', ()⟩ ⟨hn, he, _⟩ => ?_
-    cases n with
-    | str s => cases eq_str_of_like hn; exact fwd_ok ⟨rfl, he⟩
-    | _ => trivial
-  | .requestCommand, args, _ =>
+  | .externalCommand, _, _, _ | .command, _, _, _ | .query, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok rfl
+  | .externalQuery, _, _, _ => exact fwd_ok fun ⟨_, ()⟩ ⟨_, ()⟩ ⟨he, _⟩ => fwd_ok ⟨rfl, he⟩
+  | .requestCommand, _, args, _ =>
     refine fwd_ok fun ⟨name, input, oa, ()⟩ ⟨name', input', oa', ()⟩ ⟨hn, hi, ho, _⟩ => ?_
     change name = name' at hn
     obtain ⟨k, _⟩ := oa
@@ -468,7 +447,7 @@ theorem primCode_like (p : Prim) (args : List Ty) (h : p.ok args = true) :
     subst hn ho
     refine fwd_bind (fwd_sortedE hi) fun _ _ _ => ?_
     exact fwd_bind (fwd_effectT _ _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
-  | .requestQuery, args, _ =>
+  | .requestQuery, _, args, _ =>
     refine fwd_ok fun ⟨⟨name, ens⟩, input, oa, ()⟩ ⟨⟨name', ens'⟩, input', oa', ()⟩ ⟨⟨hn, he⟩, hi, ho, _⟩ => ?_
     change name = name' at hn
     obtain ⟨k, _⟩ := oa
@@ -480,7 +459,7 @@ theorem primCode_like (p : Prim) (args : List Ty) (h : p.ok args = true) :
     subst hn ho he
     refine fwd_bind (fwd_sortedE hi) fun _ _ _ => ?_
     exact fwd_bind (fwd_effectT _ _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
-  | .sendCommand, args, _ | .sendQuery, args, _ =>
+  | .sendCommand, _, args, _ | .sendQuery, _, args, _ =>
     refine fwd_ok fun ⟨name, input, oa, ()⟩ ⟨name', input', oa', ()⟩ ⟨hn, hi, ho, _⟩ => ?_
     change name = name' at hn
     obtain ⟨k, _⟩ := oa
@@ -489,16 +468,16 @@ theorem primCode_like (p : Prim) (args : List Ty) (h : p.ok args = true) :
     subst hn ho
     refine fwd_bind (fwd_sortedE hi) fun _ _ _ => ?_
     exact fwd_bind (fwd_ownT _ _ _ _ _) fun _ _ _ => fwd_ok trivial
-  | .outside, _, _ | .own, _, _ | .outsideAndOwn, _, _ => exact fwd_ok fun _ _ _ => fwd_ok rfl
-  | .rule, _, _ => exact fwd_ok fun _ _ _ => fwd_ok trivial
-  | .spec, _, _ | .service, _, _ | .anyService, _, _ | .machine, _, _ | .anyMachine, _, _ | .timers, _, _ | .noTimers, _, _ | .lateByAtMost, _, _
-  | .noBound, _, _ | .reaction, _, _
-  | .external, _, _ | .source, _, _ | .declareCommand, _, _ | .declareQuery, _, _ | .declareSource, _, _ | .declareExternalCommand, _, _
-  | .declareExternalQuery, _, _ | .subscribe, _, _ | .model, _, _ | .scope, _, _ | .bounds, _, _ | .values, _, _ | .explore, _, _ | .search, _, _
-  | .commandInput, _, _ | .queryInput, _, _ | .sourceInput, _, _ | .externalCommandInput, _, _ | .externalQueryInput, _, _ | .budgets, _, _ | .atMost, _, _ | .noLimit, _, _ | .bound, _, _ | .tableField, _, _ | .bagField, _, _ | .listField, _, _ | .machineInstances, _, _ | .response, _, _
-  | .scenario, _, _ | .stepCommand, _, _ | .stepQuery, _, _ | .stepWait, _, _ | .stepTimer, _, _ | .stepAnswerCommand, _, _
-  | .stepAnswerQuery, _, _ | .stepEvent, _, _ | .fromMachine, _, _ | .fromReaction, _, _
-  | .stepCommandThen, _, _ => trivial
+  | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok rfl
+  | .rule, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok trivial
+  | .spec, _, _, _ | .service, _, _, _ | .anyService, _, _, _ | .machine, _, _, _ | .anyMachine, _, _, _ | .timers, _, _, _ | .noTimers, _, _, _ | .lateByAtMost, _, _, _
+  | .noBound, _, _, _ | .reaction, _, _, _
+  | .external, _, _, _ | .source, _, _, _ | .declareCommand, _, _, _ | .declareQuery, _, _, _ | .declareSource, _, _, _ | .declareExternalCommand, _, _, _
+  | .declareExternalQuery, _, _, _ | .subscribe, _, _, _ | .model, _, _, _ | .scope, _, _, _ | .bounds, _, _, _ | .values, _, _, _ | .explore, _, _, _ | .search, _, _, _
+  | .commandInput, _, _, _ | .queryInput, _, _, _ | .sourceInput, _, _, _ | .externalCommandInput, _, _, _ | .externalQueryInput, _, _, _ | .budgets, _, _, _ | .atMost, _, _, _ | .noLimit, _, _, _ | .bound, _, _, _ | .tableField, _, _, _ | .bagField, _, _, _ | .listField, _, _, _ | .machineInstances, _, _, _ | .response, _, _, _
+  | .scenario, _, _, _ | .stepCommand, _, _, _ | .stepQuery, _, _, _ | .stepWait, _, _, _ | .stepTimer, _, _, _ | .stepAnswerCommand, _, _, _
+  | .stepAnswerQuery, _, _, _ | .stepEvent, _, _, _ | .fromMachine, _, _, _ | .fromReaction, _, _, _
+  | .stepCommandThen, _, _, _ => trivial
 
 end
 
@@ -604,10 +583,10 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
   | _, _, .neg e, _, _, h => by
     simp only [encode]
     exact fwd_bind (encode_like hg e h) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
-  | _, _, .prim p args hp _, _, _, _ => by
+  | _, _, .prim p args hp pl, _, _, _ => by
     simp only [encode]
     refine fwd_placed ?_
-    exact fwd_bind (primCode_like p args hp) fun _ _ hc => fwd_ok (like_placed hc)
+    exact fwd_bind (primCode_like p pl.lit args hp) fun _ _ hc => fwd_ok (like_placed hc)
   | _, _, .close site env _ _ _ _, _, _, h => by
     simp only [encode]
     refine fwd_placed ?_
