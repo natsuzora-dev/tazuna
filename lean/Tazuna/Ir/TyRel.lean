@@ -6,7 +6,7 @@ read with the type variables `σ`, is `t`. The elaborator carries it for every n
 their inferred types say, and two nodes inference typed alike have one type: nothing about them needs checking.
 
 Only a call's head may differ: a built-in that keeps a function it is given has a kept function (`Closure`,
-`EffectClosure`) as a parameter where inference sees the function it keeps (`HeadFits`, by `Ty.erase`). `toTy` builds
+`RequestClosure`) as a parameter where inference sees the function it keeps (`HeadFits`, by `Ty.erase`). `toTy` builds
 no kept function, so equal erasures of types holding none are equal types (`Ty.eq_of_erase`). -/
 
 namespace Tazuna.Ir

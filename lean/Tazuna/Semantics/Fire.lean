@@ -6,7 +6,7 @@ namespace Step
 
 variable {r e : Ty}
 
-def fired (m : MachineV r e) (records : r.den0) (now : Int) (i : Instance m) : Instance m × List (Requester × EffectV e) :=
+def fired (m : MachineV r e) (records : r.den0) (now : Int) (i : Instance m) : Instance m × List (Requester × RequestV e) :=
   match timerOf records i with
   | some (_, target) => enter m records now i.key target
   | none => (i, [])
@@ -36,7 +36,7 @@ theorem fireKey_cons_hit {m : MachineV r e} {records : r.den0} {now : Int} {k : 
   | some p => obtain ⟨d, tg⟩ := p; simp +contextual
 
 theorem fireKey_some {m : MachineV r e} {records : r.den0} {now : Int} {k : m.key.den0} :
-    {insts : List (Instance m)} → {x : List (Instance m) × List (Requester × EffectV e)} →
+    {insts : List (Instance m)} → {x : List (Instance m) × List (Requester × RequestV e)} →
     fireKey m records now k insts = some x →
     x.1.map (·.key) = insts.map (·.key) ∧ (∃ k st, x.2 = (enter m records now k st).2) ∧
       ∀ i ∈ x.1, i ∈ insts ∨ ∃ j ∈ insts, i = (fired m records now j).1
@@ -124,7 +124,7 @@ end
 /-- A machine's part of a timer line's firing, given the key the line names of it, if any: the instance of that key
 fires (`fireKey`), and a machine the line does not name stays. -/
 def fireOne (m : MachineV r e) (records : r.den0) (now : Int) :
-    Option m.key.den0 → Instances m → Option (Instances m × List (Requester × EffectV e))
+    Option m.key.den0 → Instances m → Option (Instances m × List (Requester × RequestV e))
   | none, insts => some (insts, [])
   | some k, insts => fireIn m records now k insts
 
@@ -136,7 +136,7 @@ theorem fireIn_val (m : MachineV r e) (records : r.den0) (now : Int) (k : m.key.
   rfl
 
 theorem fireIn_some {m : MachineV r e} {records : r.den0} {now : Int} {k : m.key.den0} {insts : Instances m}
-    {x : Instances m × List (Requester × EffectV e)} (h : fireIn m records now k insts = some x) :
+    {x : Instances m × List (Requester × RequestV e)} (h : fireIn m records now k insts = some x) :
     fireKey m records now k insts.1 = some (x.1.1, x.2) := by
   rw [← fireIn_val, h]; rfl
 
@@ -148,7 +148,7 @@ def TimerAt.split {m : MachineV r e} {ms : List (MachineV r e)} :
 
 /-- A clock step's firing on the machines alone: none fires where it names no timer. -/
 def fireOpt (records : r.den0) (now : Int) {ms : List (MachineV r e)} :
-    Option (TimerAt ms) → Machines ms → Option (Machines ms × List (Requester × EffectV e))
+    Option (TimerAt ms) → Machines ms → Option (Machines ms × List (Requester × RequestV e))
   | none, sms => some (sms, [])
   | some t, sms => fireAt records now t.machine t.key sms
 
@@ -200,7 +200,7 @@ theorem fireOne_eq (m : MachineV r e) (ho : m.key.ordered = true) (records : r.d
     exact fireKey_eq m ho records now k insts.1 hu
 
 theorem fireAt_some (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (j : Fin ms.length) →
-    (k : (ms.get j).key.den0) → (sms : Machines ms) → {x : Machines ms × List (Requester × EffectV e)} →
+    (k : (ms.get j).key.den0) → (sms : Machines ms) → {x : Machines ms × List (Requester × RequestV e)} →
     fireAt records now j k sms = some x →
     (∀ sm' ∈ x.1.toSigma, ∃ sm ∈ sms.toSigma, sm' = sm ∨ ∃ k y, fireIn sm.1 records now k sm.2 = some y ∧
       sm' = ⟨sm.1, y.1⟩) ∧ ∃ sm ∈ sms.toSigma, ∃ k st, x.2 = (enter sm.1 records now k st).2
@@ -261,13 +261,13 @@ def lates (records : r.den0) (machines : List (MachineState r e)) (time : Int) :
     | none => []
 
 theorem fire_state {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {s' : State v}
-    {effs : List (Requester × EffectV v.event)} (h : fire s t = some (s', effs)) : s' = { s with machines := s'.machines } := by
+    {reqs : List (Requester × RequestV v.event)} (h : fire s t = some (s', reqs)) : s' = { s with machines := s'.machines } := by
   rw [fire_eq] at h
   obtain ⟨x, -, he⟩ := Option.map_eq_some_iff.1 h
   cases he
   rfl
 
-theorem mem_fire_effs {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {r : State v × List (Requester × EffectV v.event)}
+theorem mem_fire_effs {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {r : State v × List (Requester × RequestV v.event)}
     (h : fire s t = some r) :
       r.2 = [] ∨ ∃ sm ∈ s.machines.toSigma, ∃ k st, r.2 = (enter sm.1 s.records s.now k st).2 := by
   match t, h with
@@ -276,7 +276,7 @@ theorem mem_fire_effs {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {r 
     obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 h
     exact .inr (fireAt_some s.records s.now _ _ s.machines hx).2
 
-theorem mem_fire_eff {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {r : State v × List (Requester × EffectV v.event)}
+theorem mem_fire_eff {v : ServiceV} {s : State v} {t : Option (TimerRef v)} {r : State v × List (Requester × RequestV v.event)}
     (h : fire s t = some r) : ∀ x ∈ r.2, ∃ sm ∈ s.machines.toSigma, ∃ k st, x ∈ (enter sm.1 s.records s.now k st).2 := by
   intro x hx
   rcases mem_fire_effs h with h0 | ⟨sm, hsm, k, st, he⟩

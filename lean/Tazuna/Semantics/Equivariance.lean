@@ -388,7 +388,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
       ⟨Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 0) rfl) hx,
         Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.param 0)) rfl) hxs⟩)
   | machine =>
-    rintro ⟨n, ins, ini, on, tm, eff, inv, ⟨⟩⟩ ⟨n', ins', ini', on', tm', eff', inv', ⟨⟩⟩
+    rintro ⟨n, ins, ini, on, tm, req, inv, ⟨⟩⟩ ⟨n', ins', ini', on', tm', req', inv', ⟨⟩⟩
       ⟨hn, hins, hini, hon, htm, heff, hinv, -⟩
     refine ⟨congrArg Subtype.val hn, fun he => ?_⟩
     simp only [Prim.den] at he
@@ -460,21 +460,21 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
   | requestExternalCommand =>
     rintro ⟨n, x, f, ⟨⟩⟩ ⟨n', x', f', ⟨⟩⟩ ⟨hn, hx, hf, -⟩
     obtain rfl : n = n' := hn
-    exact .request (.mk _ _ _ _ (Ty.rel0_down _ hx) .command hf)
+    exact .external (.mk _ _ _ _ (Ty.rel0_down _ hx) .command hf)
   | requestExternalQuery =>
     rintro ⟨⟨n, e⟩, x, f, ⟨⟩⟩ ⟨⟨n', e'⟩, x', f', ⟨⟩⟩ ⟨⟨hn, he⟩, hx, hf, -⟩
     obtain rfl : n = n' := hn
-    exact .request (.mk _ _ _ _ (Ty.rel0_down _ hx) (.query he) hf)
+    exact .external (.mk _ _ _ _ (Ty.rel0_down _ hx) (.query he) hf)
   | requestCommand =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
     have hc : c.1.handle = c'.1.handle := hc.1
-    show EffectV.Rel R (.own (.command c.1.handle _ _ _ _ _)) (.own (.command c'.1.handle _ _ _ _ _))
+    show RequestV.Rel R (.own (.command c.1.handle _ _ _ _ _)) (.own (.command c'.1.handle _ _ _ _ _))
     rw [hc]
     exact .own (.command _ _ _ _ (Ty.rel0_down _ hx) hf)
   | requestQuery =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
     have hc : c.1.handle = c'.1.handle := hc.1
-    show EffectV.Rel R (.own (.query c.1.handle _ _ _ _ _)) (.own (.query c'.1.handle _ _ _ _ _))
+    show RequestV.Rel R (.own (.query c.1.handle _ _ _ _ _)) (.own (.query c'.1.handle _ _ _ _ _))
     rw [hc]
     exact .own (.query _ _ _ _ (Ty.rel0_down _ hx) hf)
   | deadline =>
@@ -649,8 +649,8 @@ theorem ExprAt.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty
     rw [he]
   | .prim p args hp pl, _, _, _ => Prim.den_rel p pl args hp
   | .close _ env hΓ hF ht body, _, _, h => ⟨_, rfl, Ty.rel0_down hΓ (ExprsAt.eval_rel hD env h)⟩
-  | .closeEffect _ env hΓ hF _ _ _, _, _, h => fun he => by
-    obtain ⟨-, -, he⟩ := Closure.mk.inj (EffectFun.mk.inj he)
+  | .closeRequest _ env hΓ hF _ _ _, _, _, h => fun he => by
+    obtain ⟨-, -, he⟩ := Closure.mk.inj (RequestFun.mk.inj he)
     have hr := Ty.rel0_down hΓ (ExprsAt.eval_rel hD env h)
     rw [← eq_of_heq he] at hr
     exact hr
@@ -711,7 +711,7 @@ theorem Defs.eval_rel : {G : List Ty} → (D : Defs G) → Ty.relsV R G D.eval D
   | [], .nil => trivial
   | _ :: _, .snoc defs _ body => ⟨ExprAt.eval_rel defs (Defs.eval_rel defs) body trivial, Defs.eval_rel defs⟩
 
-theorem EffectFun.apply_rel {ps : List Ty} {r : Ty} (f : EffectFun ps r) (h : Ty.rel0 R (.tuple f.Γ) f.env f.env)
+theorem RequestFun.apply_rel {ps : List Ty} {r : Ty} (f : RequestFun ps r) (h : Ty.rel0 R (.tuple f.Γ) f.env f.env)
     {xs ys : (Ty.tuple ps).den0} (hxy : Ty.rel0 R (.tuple ps) xs ys) : Ty.relV R r (f.apply xs) (f.apply ys) :=
   ExprAt.eval_rel f.source.defs (Defs.eval_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env f.env).2 h) _ _
     ((Ty.relsV_up ps f.hps xs ys).2 hxy)

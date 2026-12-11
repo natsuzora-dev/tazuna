@@ -120,17 +120,17 @@ termination_by ts => sizeOf ts
 end
 
 theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t : Ty} (hs : (L.sort? t).isSome = true)
-    (ht : t.isData = true ∨ ∃ e, t = .dsl .effect [e]) :
+    (ht : t.isData = true ∨ ∃ e, t = .dsl .request [e]) :
     ∃ w, VarSorted L t w ∧ ∀ dts' σ, L.datatypes? = some dts' → L.sort? t = some σ → Val.InSort dts' σ w := by
   rcases ht with ht | ⟨e, rfl⟩
   · obtain ⟨w, hw⟩ := sorted_exists hd t hs ht
     exact ⟨intoSort L t w, varSorted_of_sorted (intoSort_sorted t w hw), intoSort_inTypeSort t w ht⟩
   obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
   have hdt := datatype_of_find hd hf
-  have hsrt : ∀ σ, L.sort? (.dsl .effect [e]) = some σ → σ = .dt d := fun σ h => by
+  have hsrt : ∀ σ, L.sort? (.dsl .request [e]) = some σ → σ = .dt d := fun σ h => by
     obtain ⟨d', n', hf', rfl⟩ := sort?_dt h (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     rw [hf] at hf'; cases hf'; rfl
-  cases hfs : L.effectFields e with
+  cases hfs : L.requestFields e with
   | nil =>
     refine ⟨.ctor d 0 [], ⟨d, n, 0, [], hf, rfl, .inr ⟨hfs, rfl, rfl⟩⟩, fun dts' σ hd' hσ => ?_⟩
     rw [hsrt σ hσ]
@@ -140,7 +140,7 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
   | cons fs rest =>
     simp only [Layout.datatype?, hfs, Option.pure_def, Option.bind_eq_bind, List.mapM_cons] at hdt
     have hsrts := (mapM_isSome_iff _ _).1 (Option.isSome_of_isSome_bind (Option.isSome_of_isSome_bind hdt))
-    have hdata := (effectFields_sorted hL (e := e) (fs := fs) (by rw [hfs]; simp)).2
+    have hdata := (requestFields_sorted hL (e := e) (fs := fs) (by rw [hfs]; simp)).2
     have hdatas : Ty.isDatas fs = true := by simpa [Ty.isData] using hdata
     obtain ⟨ws, hws⟩ := sortedVs_exists hd fs hsrts hdatas
     refine ⟨.ctor d 0 (intoSorts L fs ws), ⟨d, n, 0, _, hf, rfl, .inl ⟨fs, by simp [hfs], intoSorts_sorted fs ws hws⟩⟩,
@@ -156,7 +156,7 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
     exact inSort_ctor hD2 rfl (intoSorts_inSorts hd' fs hdatas ws ss hss)
 
 theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {tys : List Ty} {vars : List SmtSort}
-    (hv : tys.mapM L.sort? = some vars) (ht : ∀ t ∈ tys, t.isData = true ∨ ∃ e, t = .dsl .effect [e]) :
+    (hv : tys.mapM L.sort? = some vars) (ht : ∀ t ∈ tys, t.isData = true ∨ ∃ e, t = .dsl .request [e]) :
     SortsInhabited L tys := by
   have hs := (mapM_isSome_iff L.sort? tys).1 (by simp [hv])
   have hw : ∀ n (h : n < tys.length), ∃ w, VarSorted L tys[n] w ∧

@@ -1017,7 +1017,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     refine ⟨fun hc => ?_, fun φ hφ => ⟨(he.2 φ hφ).1, fun _ => trivial⟩⟩
     have hv := rels_sorted (need_ok.1 h2) _ (he.1 hc)
     exact ⟨rfl, rfl, relVs_up Γ' hΓ _ _ (by erw [Ty.up_down]; exact hv)⟩
-  | .closeEffect .., _, _, _, _, _, h => by simp only [encode] at h; cases h
+  | .closeRequest .., _, _, _, _, _, h => by simp only [encode] at h; cases h
 theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
     Rels M L Γ ρ σ → (ss : Codes L ts) → (c : Term .bool) → encodes L gs es σ = .ok (ss, c) →
     (Holds M c → Rels M L ts (ExprsAt.eval D g es ρ) ss) ∧ ∀ φ : Fittings Γ, FRels M L Γ ρ φ σ →
@@ -1264,7 +1264,7 @@ def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : F
     (xs : (Ty.tuple ps).den0) : Prop :=
   ((f.fits S).2 (Ty.up _ f.args_data xs) (Fittings.dflt ps)).1
 
-def _root_.Tazuna.Ir.EffectFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : EffectFun ps r)
+def _root_.Tazuna.Ir.RequestFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : RequestFun ps r)
     (xs : (Ty.tuple ps).den0) : Prop :=
   ((f.fits S).2 (Ty.up _ f.hps xs) (Fittings.dflt ps)).1
 
@@ -1285,7 +1285,7 @@ theorem _root_.Tazuna.Ir.Fun.code_fn {t : Ty} (f : Fun t) {s : Code L t} {c : Te
     (h : f.code L = .ok (s, c)) (hc : Holds M c) : Smt.Rel M L t (Ty.up t f.ht f.fn) s := by
   rw [Fun.fn, Ty.up_down]; exact f.code_rel h hc
 
-theorem _root_.Tazuna.Ir.EffectFun.code_apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) {s : Code L (.fn ps r)}
+theorem _root_.Tazuna.Ir.RequestFun.code_apply {ps : List Ty} {r : Ty} (f : RequestFun ps r) {s : Code L (.fn ps r)}
     {c : Term .bool} (h : f.code L = .ok (s, c)) (hc : Holds M c) (xs : (Ty.tuple ps).den0) (cs : Codes L ps)
     (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) (hc' : Holds M c') :
     Smt.Rel M L r (f.apply xs) o :=
@@ -1305,7 +1305,7 @@ theorem _root_.Tazuna.Ir.DataSite.app_exact {Γ ps : List Ty} {r : Ty} (st : Dat
     {c' : Term .bool} (ho : s cs = .ok (o, c')) : Holds M c' ↔ (st.fn env).appFits L.count xs :=
   ((st.code_exact hσ hΓf h).2 hc _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
-theorem _root_.Tazuna.Ir.EffectFun.app_exact {ps : List Ty} {r : Ty} (f : EffectFun ps r) {s : Code L (.fn ps r)}
+theorem _root_.Tazuna.Ir.RequestFun.app_exact {ps : List Ty} {r : Ty} (f : RequestFun ps r) {s : Code L (.fn ps r)}
     {c : Term .bool} (h : f.code L = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false) (xs : (Ty.tuple ps).den0)
     (cs : Codes L ps) (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) :
     Holds M c' ↔ f.appFits L.count xs := by

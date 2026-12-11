@@ -14,7 +14,7 @@ theorem ensuresFn_mem {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : 
 
 theorem shape_reach {P : List AnySite} (hv : v.Reach P) {sh : PendingShape v.event}
     (h : sh ∈ shapes v) (id : Nat)
-    (fx : Ty.dens sh.fields) : (EffectV.request (sh.pending id fx).request).Reach P := by
+    (fx : Ty.dens sh.fields) : (RequestV.external (sh.pending id fx).request).Reach P := by
   have hin := shapes_inSites hv h
   have hd := sh.hfields
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at hd
@@ -24,7 +24,7 @@ theorem shape_reach {P : List AnySite} (hv : v.Reach P) {sh : PendingShape v.eve
   exact hin.2 s hs
 
 theorem pendingOf_reach {P : List AnySite} (hv : v.Reach P) : (shs : List (PendingShape v.event)) → (∀ sh ∈ shs, sh ∈ shapes v) →
-    (id : Nat) → (x : Ty.alts (shs.map PendingShape.alt)) → (EffectV.request (pendingOf shs id x).request).Reach P
+    (id : Nat) → (x : Ty.alts (shs.map PendingShape.alt)) → (RequestV.external (pendingOf shs id x).request).Reach P
   | sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
   | _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
 

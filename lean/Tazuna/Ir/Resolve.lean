@@ -105,7 +105,7 @@ def typeIndex (name : String) : Option Nat := T.findIdx? (·.name == name)
 /-- The text of a type within the table, each declared type by its name. -/
 def showTy (t : Ty) (h : t.within T.length = true) : String :=
   match t, h with
-  | .dsl .closure [u], h | .dsl .effectClosure [u], h => showTy u (Ty.within_dsl.1 h u (by simp))
+  | .dsl .closure [u], h | .dsl .requestClosure [u], h => showTy u (Ty.within_dsl.1 h u (by simp))
   | t, h => match hh : t.head with
     | .named n args => applied n (args.attach.map fun ⟨u, hu⟩ => showTy u (within_head h u (by rw [hh]; exact hu)))
     | .decl i args => applied (T[i]'(decl_lt hh h)).name

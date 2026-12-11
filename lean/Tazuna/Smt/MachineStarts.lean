@@ -5,8 +5,8 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 def startItems {L : Layout} {r e : Ty} {m : MachineV r e} (dt n : Nat) (s : StartSlot L m) :
-    List (Slot [L.sort (.dsl .effect [e])]) :=
-  (slotsOf (L.dtOf (.list (.dsl .effect [e]))) dt n [L.sort (.dsl .effect [e])] s.effects).map fun (f, xs) => (Term.share (.and s.flag f), xs)
+    List (Slot [L.sort (.dsl .request [e])]) :=
+  (slotsOf (L.dtOf (.list (.dsl .request [e]))) dt n [L.sort (.dsl .request [e])] s.requests).map fun (f, xs) => (Term.share (.and s.flag f), xs)
 
 def rankBase {L : Layout} {r e : Ty} {m : MachineV r e}
     (ord : Term (L.sort m.key) → Term (L.sort m.key) → Term .bool × Term .bool) (n : Term .int)
@@ -70,10 +70,10 @@ theorem gated_on {ss : List SmtSort} {g : Term .bool} (hg : g.denote M = .bool t
   | (_, _) :: _, (_, _) :: _, ⟨hf, hx, h⟩ =>
     ⟨by simp [Term.denote_share, Term.denote, hg, hf, Val.toBool], hx, gated_on hg h⟩
 
-theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (d, nl, dt))
-    {m : MachineV r e} (w : StartSlot L m) {b : Bool} (hf : w.flag.denote M = .bool b) {xs : List (EffectV e)}
-    (hx : b = true → RelV L (.list (.dsl .effect [e])) xs (w.effects.denote M)) :
-    ∃ sv, SlotsDen M (startItems dt nl w) sv ∧ Holds2 (EBag L (.dsl .effect [e])) (if b then xs else []) sv := by
+theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .request [e])) [.dsl .request [e]] = .ok (d, nl, dt))
+    {m : MachineV r e} (w : StartSlot L m) {b : Bool} (hf : w.flag.denote M = .bool b) {xs : List (RequestV e)}
+    (hx : b = true → RelV L (.list (.dsl .request [e])) xs (w.requests.denote M)) :
+    ∃ sv, SlotsDen M (startItems dt nl w) sv ∧ Holds2 (EBag L (.dsl .request [e])) (if b then xs else []) sv := by
   cases b with
   | false =>
     refine ⟨_, gated_off hf _, ?_⟩
@@ -84,29 +84,29 @@ theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e]))
     obtain ⟨d', n', dt', sv, hc', hl, hv, hw, hh⟩ := hx rfl
     rw [collD_coll hc] at hc'; cases hc'
     obtain rfl := collD_dtOf hc
-    have hS := slotsOf_den _ dt [L.sort (.dsl .effect [e])] w.effects sv hv hw
+    have hS := slotsOf_den _ dt [L.sort (.dsl .request [e])] w.requests sv hv hw
     rw [hl] at hS
     exact ⟨sv, gated_on hf hS, hh⟩
 
-abbrev sentList (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e)) (a : α) :
-    List (Requester × EffectV e) :=
+abbrev sentList (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV e)) (a : α) :
+    List (Requester × RequestV e) :=
   (F a).map (.machine m.name ⟨m.key, κ a⟩, ·)
 
-theorem machineStep_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts : Step.Instances m)
+theorem machineStep_requests (m : MachineV r e) (hpl : m.key.plain = true) (insts : Step.Instances m)
     (recs : r.den0) (tnow : Int) (ev : e.den0) :
     (Step.machineStep recs tnow ev m insts).2 =
       (Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))).flatMap
         fun k => (startedOf m insts.1 recs tnow ev k).map (.machine m.name ⟨m.key, k⟩, ·) := by
   simp only [Step.machineStep, List.flatMap_map]
-  congr 1; funext k; rw [reactKey_effects m hpl]
+  congr 1; funext k; rw [reactKey_requests m hpl]
 
 def CountOk (M : Model) (L : Layout) (m : MachineV r e) {α : Type} (κ : α → m.key.den0)
-    (F : α → List (EffectV e)) (W : α → Nat) (w : StartSlot L m) (c : Term .int) : Prop :=
+    (F : α → List (RequestV e)) (W : α → Nat) (w : StartSlot L m) (c : Term .int) : Prop :=
   (w.flag.denote M = .bool false → c.denote M = .int 0) ∧
-    ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a ([w.key.denote M, w.effects.denote M]) →
+    ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a ([w.key.denote M, w.requests.denote M]) →
       c.denote M = .int (W a)
 
-theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e))
+theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV e))
     (W : α → Nat) (cnt : StartSlot L m → Term .int) :
     (ws : List (StartSlot L m)) → (sv : List (Bool × List Val)) → (E : List α) →
     SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
@@ -127,12 +127,12 @@ theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : �
       | a :: E, ⟨ha, hE⟩ =>
         have ih := count_sum m κ F W cnt ws sv E hS hE hc'
         simp only [List.map_cons, sumT, Term.denote, (hc w List.mem_cons_self).2 a hf
-          (by rw [show [w.key.denote M, w.effects.denote M] = vs from hvs]; exact ha), ih,
+          (by rw [show [w.key.denote M, w.requests.denote M] = vs from hvs]; exact ha), ih,
           Val.toInt, List.sum_cons]
         simp
   | [], _ :: _, _, h, _, _ | _ :: _, [], _, h, _, _ => h.elim
 
-theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e))
+theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV e))
     (W : α → Nat) (cnt : StartSlot L m → Term .int)
     {ord : Term (L.sort m.key) → Term (L.sort m.key) → Term .bool × Term .bool} (hord : ordOf? L m.key = some ord)
     {key0 : Term (L.sort m.key)} {k0 : m.key.den0} (hk0 : RelV L m.key (Ty.up _ m.key_data k0) (key0.denote M)) :
@@ -158,8 +158,8 @@ theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α
       match E, hE with
       | a :: E, ⟨ha, hE⟩ =>
         have ih := rank_sum m κ F W cnt hord hk0 ws sv E hS hE hc'
-        have hw : EList (L := L) m κ F a ([w.key.denote M, w.effects.denote M]) := by
-          rw [show [w.key.denote M, w.effects.denote M] = vs from hvs]; exact ha
+        have hw : EList (L := L) m κ F a ([w.key.denote M, w.requests.denote M]) := by
+          rw [show [w.key.denote M, w.requests.denote M] = vs from hvs]; exact ha
         have hca := (hc w List.mem_cons_self).2 a hf hw
         obtain ⟨zk, z, hz, hk, -⟩ := hw
         simp only [List.cons.injEq, and_true] at hz

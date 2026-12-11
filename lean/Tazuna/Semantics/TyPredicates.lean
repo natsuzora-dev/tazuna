@@ -178,7 +178,7 @@ def Ty.sorted : Ty → Bool
   | .tuple ts => Ty.sorteds ts
   | .adt _ _ vs => Ty.sortedss vs
   | .table k v => Ty.sorted k && Ty.sorted v
-  | .dsl .effect [e] => Ty.sorted e
+  | .dsl .request [e] => Ty.sorted e
   | .dsl k _ => k == .fresh || k == .rule
 def Ty.sorteds : List Ty → Bool
   | [] => true

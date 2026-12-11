@@ -8,7 +8,7 @@ open Tazuna.Ir
 namespace Layout
 
 structure Le (L L' : Layout) : Prop where
-  effects : L'.effects = L.effects
+  externals : L'.externals = L.externals
   owns : L'.owns = L.owns
   types : ∃ more, L'.types = L.types ++ more
 
@@ -26,8 +26,8 @@ theorem find?_le {L L' : Layout} (h : Le L L') {t : Ty} {x : Nat × Nat} (hx : L
   obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hx
   simp [hy]
 
-theorem effectFields_le {L L' : Layout} (h : Le L L') (e : Ty) : L'.effectFields e = L.effectFields e := by
-  simp [effectFields, effectsOf, ownsOf, h.effects, h.owns]
+theorem requestFields_le {L L' : Layout} (h : Le L L') (e : Ty) : L'.requestFields e = L.requestFields e := by
+  simp [requestFields, externalsOf, ownsOf, h.externals, h.owns]
 
 theorem push_le (L : Layout) (t : Ty) (n : Nat) : Le L (L.push t n) := by
   unfold push
@@ -77,7 +77,7 @@ theorem HasWithFields_iff : (fs : List (Field Ty)) → (HasWithFields L D fs ↔
 end
 
 def HasDsl (L : Layout) : Dsl → List Ty → Prop
-  | .effect, [e] => (∀ fs ∈ L.effectFields e, HasWiths L (fun _ _ => True) fs) ∧ (L.find? (.dsl .effect [e])).isSome
+  | .request, [e] => (∀ fs ∈ L.requestFields e, HasWiths L (fun _ _ => True) fs) ∧ (L.find? (.dsl .request [e])).isSome
   | _, _ => True
 
 abbrev Has (L : Layout) (t : Ty) : Prop := HasWith L (HasDsl L) t
@@ -110,7 +110,7 @@ end
 end
 
 instance decHasDsl (L : Layout) : (k : Dsl) → (a : List Ty) → Decidable (HasDsl L k a)
-  | .effect, [e] => by unfold HasDsl; infer_instance
+  | .request, [e] => by unfold HasDsl; infer_instance
   | k, a => by unfold HasDsl; split <;> infer_instance
 
 mutual
@@ -151,7 +151,7 @@ theorem HasDsl.mono {L L' : Layout} (h : Le L L') (k : Dsl) (a : List Ty) (hk : 
   split at hk
   · obtain ⟨hs, hf⟩ := hk
     obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hf
-    exact ⟨by rw [effectFields_le h]; exact fun fs hfs => HasWiths.mono h (fun _ _ _ => trivial) fs (hs fs hfs),
+    exact ⟨by rw [requestFields_le h]; exact fun fs hfs => HasWiths.mono h (fun _ _ _ => trivial) fs (hs fs hfs),
       by simp [find?_le h hx]⟩
   · trivial
 
@@ -257,12 +257,12 @@ theorem fold_has (slots : Ty → Nat) : (fss : List (List Ty)) → (L : Layout) 
           (fun _ _ _ => trivial) L fs')
     · exact fold_has slots fss _ fs' h
 
-theorem addEffect_le (slots : Ty → Nat) (L : Layout) (e : Ty) : Le L (addEffect slots L e) :=
+theorem addRequest_le (slots : Ty → Nat) (L : Layout) (e : Ty) : Le L (addRequest slots L e) :=
   (fold_le slots _ L).trans (push_le _ _ _)
 
-theorem addEffect_has (slots : Ty → Nat) (L : Layout) (e : Ty) : HasDsl (addEffect slots L e) .effect [e] := by
+theorem addRequest_has (slots : Ty → Nat) (L : Layout) (e : Ty) : HasDsl (addRequest slots L e) .request [e] := by
   refine ⟨?_, find?_push _ _ _⟩
-  rw [effectFields_le (addEffect_le slots L e)]
+  rw [requestFields_le (addRequest_le slots L e)]
   exact fun fs h =>
     HasWiths.mono (push_le _ _ _) (fun _ _ _ => trivial) fs (fold_has slots _ L fs h)
 
@@ -271,11 +271,11 @@ theorem addTys_has (slots : Ty → Nat) (L : Layout) (ts : List Ty) : HasWiths (
   refine addTysWith_has (D := HasDsl) ?_ (fun _ _ h => HasDsl.mono h) ?_ L ts
   · intro L k a
     split
-    · exact addEffect_le _ L _
+    · exact addRequest_le _ L _
     · exact Le.refl L
   · intro L k a
     split
-    · exact addEffect_has _ L _
+    · exact addRequest_has _ L _
     · unfold HasDsl; split <;> simp_all
 
 end Layout

@@ -21,7 +21,7 @@ def DatatypeCondition (L : Layout) : Ty → Prop
   | .id => True
   | .bag t | .list t => (L.sort? (.tuple [Ty.bool, t])).isSome = true
   | .table k w => (L.sort? (.tuple [Ty.bool, k, w])).isSome = true
-  | .dsl .effect [e] => ∀ fs ∈ L.effectFields e, ∀ u ∈ fs, (L.sort? u).isSome = true
+  | .dsl .request [e] => ∀ fs ∈ L.requestFields e, ∀ u ∈ fs, (L.sort? u).isSome = true
   | _ => False
 
 theorem mapM_mapM_isSome {α β : Type} (f : α → Option β) (vs : List (List α)) :
@@ -52,7 +52,7 @@ theorem datatype_isSome_iff (L : Layout) (t : Ty) (n : Nat) : (L.datatype? (t, n
       simp only [datatype?, DatatypeCondition]
       split
       · rename_i h; simp [h]
-      · rw [← mapM_mapM_isSome]; cases (L.effectFields e).mapM (fun fs : List Ty => fs.mapM L.sort?) <;> simp
+      · rw [← mapM_mapM_isSome]; cases (L.requestFields e).mapM (fun fs : List Ty => fs.mapM L.sort?) <;> simp
     | [] | _ :: _ :: _ => simp [datatype?, DatatypeCondition]
   | int | span | str | bool | point _ | fn | param => simp [datatype?, DatatypeCondition]
 
@@ -61,8 +61,8 @@ theorem datatypeCondition_le {L L' : Layout} (h : Le L L') : (t : Ty) → L.Data
   | .adt _ _ _, c => fun fs hfs u hu => sort?_isSome_le h u (c fs hfs u hu)
   | .id, c => c
   | .bag _, c | .list _, c | .table _ _, c => sort?_isSome_le h _ c
-  | .dsl .effect [e], c => by
-    simp only [DatatypeCondition, effectFields_le h] at c ⊢; exact fun fs hfs u hu => sort?_isSome_le h u (c fs hfs u hu)
+  | .dsl .request [e], c => by
+    simp only [DatatypeCondition, requestFields_le h] at c ⊢; exact fun fs hfs u hu => sort?_isSome_le h u (c fs hfs u hu)
   | .int, c | .str, c | .point _, c | .fn _ _, c | .param _, c | .span, c => c.elim
   | .dsl .fresh _, c => c.elim
 
@@ -92,7 +92,7 @@ section
 variable {slots : Ty → Nat} {dsl : Layout → Dsl → List Ty → Layout} (ok : Ty → Prop)
 
 theorem addTyWith_sort?
-    (hdsl : ∀ L e, ok (.dsl .effect [e]) → ((dsl L .effect [e]).find? (.dsl .effect [e])).isSome = true) (L : Layout) (t : Ty) (hok : ok t) (ht : t.sorted = true) :
+    (hdsl : ∀ L e, ok (.dsl .request [e]) → ((dsl L .request [e]).find? (.dsl .request [e])).isSome = true) (L : Layout) (t : Ty) (hok : ok t) (ht : t.sorted = true) :
     ((addTyWith slots dsl L t).sort? t).isSome = true := by
   cases t with
   | tuple | adt _ _ _ | id | list | bag | table => exact sort?_of_find _ ht (find?_push _ _ _)
@@ -100,7 +100,7 @@ theorem addTyWith_sort?
     cases k <;> try (simp [Ty.sorted] at ht; done)
     case fresh => rfl
     case rule => rfl
-    case effect =>
+    case request =>
       match a with
       | [e] => exact sort?_of_find _ ht (hdsl L e hok)
       | [] | _ :: _ :: _ => simp [Ty.sorted] at ht
@@ -108,7 +108,7 @@ theorem addTyWith_sort?
   | fn | param => simp [Ty.sorted] at ht
 
 theorem addTysWith_sort? (hd : ∀ L k a, Le L (dsl L k a))
-    (hdsl : ∀ L e, ok (.dsl .effect [e]) → ((dsl L .effect [e]).find? (.dsl .effect [e])).isSome = true) : (L : Layout) → (ts : List Ty) → ∀ t ∈ ts, ok t → t.sorted = true →
+    (hdsl : ∀ L e, ok (.dsl .request [e]) → ((dsl L .request [e]).find? (.dsl .request [e])).isSome = true) : (L : Layout) → (ts : List Ty) → ∀ t ∈ ts, ok t → t.sorted = true →
     ((addTysWith slots dsl L ts).sort? t).isSome = true
   | _, [], _, h, _, _ => nomatch h
   | L, u :: us, t, hm, hok, ht => by
@@ -117,7 +117,7 @@ theorem addTysWith_sort? (hd : ∀ L k a, Le L (dsl L k a))
     · exact addTysWith_sort? hd hdsl _ us t hm hok ht
 
 theorem addTyssWith_sort? (hd : ∀ L k a, Le L (dsl L k a))
-    (hdsl : ∀ L e, ok (.dsl .effect [e]) → ((dsl L .effect [e]).find? (.dsl .effect [e])).isSome = true) : (L : Layout) → (vs : List (Alt Ty)) → ∀ fs ∈ vs, ∀ t ∈ fs.tys, ok t → t.sorted = true →
+    (hdsl : ∀ L e, ok (.dsl .request [e]) → ((dsl L .request [e]).find? (.dsl .request [e])).isSome = true) : (L : Layout) → (vs : List (Alt Ty)) → ∀ fs ∈ vs, ∀ t ∈ fs.tys, ok t → t.sorted = true →
     ((addTyssWith slots dsl L vs).sort? t).isSome = true
   | _, [], _, h, _, _, _, _ => nomatch h
   | L, gs :: vs, fs, hm, t, ht, hok, hs => by
@@ -147,7 +147,7 @@ theorem sorted_slot2 {k w : Ty} (hk : k.sorted = true) (hw : w.sorted = true) :
   simp [Ty.sorted, Ty.sorteds, hk, hw]
 
 variable (hc : OkClosed ok) (hd : ∀ L k a, Le L (dsl L k a))
-  (hdsl : ∀ L e, ok (.dsl .effect [e]) → ((dsl L .effect [e]).find? (.dsl .effect [e])).isSome = true)
+  (hdsl : ∀ L e, ok (.dsl .request [e]) → ((dsl L .request [e]).find? (.dsl .request [e])).isSome = true)
   (K : Layout) (hds : ∀ L k a, Le K L → DatatypesOk L → ok (.dsl k a) → (Ty.dsl k a).sortable = true → DatatypesOk (dsl L k a))
 include hc hd hdsl hds
 
@@ -262,30 +262,30 @@ theorem fold_sort? (slots : Ty → Nat) : (fss : List (List Ty)) → (L : Layout
         (fun _ _ he => by simp [Ty.isData] at he) L fs t ht hd hs)
     · exact fold_sort? slots fss _ fs hm t ht hd hs
 
-theorem addEffect_dts (slots : Ty → Nat) (L : Layout) (e : Ty) (h : DatatypesOk L)
-    (hk : ∀ fs ∈ L.effectFields e, ∀ t ∈ fs, t.isData = true ∧ t.sorted = true) : DatatypesOk (addEffect slots L e) := by
+theorem addRequest_dts (slots : Ty → Nat) (L : Layout) (e : Ty) (h : DatatypesOk L)
+    (hk : ∀ fs ∈ L.requestFields e, ∀ t ∈ fs, t.isData = true ∧ t.sorted = true) : DatatypesOk (addRequest slots L e) := by
   refine datatypesOk_push (fold_dts slots _ hk L h) _ _ ?_
-  have hf := effectFields_le (addEffect_le slots L e) e
-  unfold addEffect at hf
+  have hf := requestFields_le (addRequest_le slots L e) e
+  unfold addRequest at hf
   show ∀ fs ∈ _, _
   rw [hf]
   exact fun fs hfs u hu => sort?_isSome_le (push_le _ _ _) u
     (fold_sort? slots _ L fs hfs u hu (hk fs hfs u hu).1 (hk fs hfs u hu).2)
 
 theorem addTys_dts (slots : Ty → Nat) (L : Layout) (hL : L.types = [])
-    (hk : ∀ e, ∀ fs ∈ L.effectFields e, ∀ t ∈ fs, t.isData = true ∧ t.sorted = true) (ts : List Ty)
+    (hk : ∀ e, ∀ fs ∈ L.requestFields e, ∀ t ∈ fs, t.isData = true ∧ t.sorted = true) (ts : List Ty)
     (hts : ∀ t ∈ ts, t.sortable = true) : DatatypesOk (addTys slots L ts) := by
   unfold addTys
   refine addTysWith_dts (fun _ => True) okClosed_true ?_ ?_ L ?_ L (Le.refl L) (fun p hp => by simp [hL] at hp) ts
     fun t ht => ⟨trivial, hts t ht⟩
   · intro L' k a
     split
-    · rename_i e; exact addEffect_le _ L' e
+    · rename_i e; exact addRequest_le _ L' e
     · exact Le.refl L'
   · intro L' e _; exact find?_push _ _ _
   · intro L' k a hK h' _ _
     split
-    · exact addEffect_dts _ L' _ h' (by rw [effectFields_le hK]; exact hk _)
+    · exact addRequest_dts _ L' _ h' (by rw [requestFields_le hK]; exact hk _)
     · exact h'
 
 end Layout
@@ -294,7 +294,7 @@ theorem datatypes_ofService (v : ServiceV) {bnd : BoundsV v.records} : ∃ dts, 
   obtain ⟨hK, hO⟩ := kindsOf_fields v
   have h := Layout.addTys_dts (stepSlots v bnd (reachLits v) (reachCaps v))
     { Layout.kindsOf v with written := bnd.written } rfl (fun e fs hfs t ht => by
-      simp only [Layout.effectFields, Layout.effectsOf, Layout.ownsOf, List.mem_append, List.mem_map,
+      simp only [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, List.mem_append, List.mem_map,
         List.mem_filter] at hfs
       have hdata : ∀ {fs : List Ty}, Ty.sorteds fs = true ∧ (Ty.tuple fs).isData = true → t ∈ fs →
           t.isData = true ∧ t.sorted = true := fun hf ht' =>

@@ -187,7 +187,7 @@ def sig : Prim → PrimSig :=
   let p (n : String) (t : Ty) : PrimParam := ⟨none, n, t⟩
   let l (lab : String) (t : Ty) : PrimParam := ⟨some lab, lab, t⟩
   let kept (t : Ty) : Ty := .dsl .closure [t]
-  let keptEffects (t : Ty) : Ty := .dsl .effectClosure [t]
+  let keptRequests (t : Ty) : Ty := .dsl .requestClosure [t]
   let outside : Ty := .dsl .external []
   fun
   | .length => ⟨"length", "The number of code points, where `gleam/string.length` counts graphemes.", [], [p "string" .str], .int, [], false⟩
@@ -320,7 +320,7 @@ def sig : Prim → PrimSig :=
       params := [l "name" .str, l "instances" (kept (.fn [a] (.bag (param 2)))), l "initial" (param 3),
         l "on" (kept (.fn [.machineContext a (param 2) (param 3), b] (.next (param 3)))),
         l "timers" (.dsl .timers [a, param 2, param 3]),
-        l "entry" (keptEffects (.fn [.machineContext a (param 2) (param 3)] (.list (.dsl .effect [b])))),
+        l "entry" (keptRequests (.fn [.machineContext a (param 2) (param 3)] (.list (.dsl .request [b])))),
         l "invariants" (.list (.dsl .rule [.machineContext a (param 2) (param 3)]))],
       ret := .dsl .machine [a, b, param 2, param 3] }
   | .anyMachine =>
@@ -350,7 +350,7 @@ def sig : Prim → PrimSig :=
   | .reaction =>
     { name := "reaction", doc := "A reaction: requests for each event, without state of its own. `react` runs once for each event a step applies, and the requests it returns start in list order.",
       tvars := ["data", "event"], dataArgs := true,
-      params := [l "name" .str, l "react" (keptEffects (.fn [.reactionContext a, b] (.list (.dsl .effect [b]))))],
+      params := [l "name" .str, l "react" (keptRequests (.fn [.reactionContext a, b] (.list (.dsl .request [b]))))],
       ret := .dsl .reaction [a, b] }
   | .external =>
     { name := "external", doc := "An external service: the commands, queries and topics it declares.", tvars := [],
@@ -401,27 +401,27 @@ def sig : Prim → PrimSig :=
       tvars := ["event", "payload", "result", "rejection"], dataArgs := true,
       params := [l "command" (.dsl .externalCommand [b, param 2, param 3]), l "payload" b,
         l "on_response" (kept (.fn [.result (param 2) (param 3)] (.list a)))],
-      ret := .dsl .effect [a] }
+      ret := .dsl .request [a] }
   | .requestExternalQuery =>
     { name := "request_external_query",
       doc := "A request to an external's query, and the events its response becomes. It waits for its response as `request_external_command`'s does. A response that breaks the query's `ensures` is notEnabled (responseBreaks), and the request stays pending.",
       tvars := ["event", "payload", "result"], dataArgs := true,
       params := [l "query" (.dsl .externalQuery [b, param 2]), l "payload" b,
         l "on_response" (kept (.fn [param 2] (.list a)))],
-      ret := .dsl .effect [a] }
+      ret := .dsl .request [a] }
   | .requestCommand =>
     { name := "request_command",
       doc := "A request to the service's own command: the service runs it within the same step, as `Own`, as one of the step's cascade; `on_response` gets Ok(Nil) once the command's events are applied, or its rejection, and the step applies the events it gives.",
       tvars := ["data", "event", "caller", "payload", "rejection"], dataArgs := true, needsEq := [3],
       params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4, Ty.ownAllowed]),
         l "payload" (param 3), l "on_response" (kept (.fn [.result Ty.nil (param 4)] (.list b)))],
-      ret := .dsl .effect [b] }
+      ret := .dsl .request [b] }
   | .requestQuery =>
     { name := "request_query", doc := "A request to the service's own query: the service runs it within the same step, as `Own`, as one of the step's cascade, and applies the events `on_response` makes of the result.",
       tvars := ["data", "event", "caller", "payload", "result"], dataArgs := true, needsEq := [3],
       params := [l "query" (.dsl .query [a, param 2, param 3, param 4, Ty.ownAllowed]),
         l "payload" (param 3), l "on_response" (kept (.fn [param 4] (.list b)))],
-      ret := .dsl .effect [b] }
+      ret := .dsl .request [b] }
   | .subscribe =>
     { name := "subscribe", doc := "Receives the events of another service's or an external's topic as this service's events. tazuna checks each service alone, so an event may hold any value of the topic's type: nothing ties it to what the topic's owner does.",
       tvars := ["event", "topic"], dataArgs := true,

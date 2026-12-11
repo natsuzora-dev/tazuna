@@ -42,7 +42,7 @@ structure MachineEnv (L : Layout) {r e : Ty} (m : MachineV r e) where
   timerOption : Found L (Ty.option (Ty.timer m.state))
   timer : Found L (Ty.timer m.state)
   keyTuple : Found L (.tuple [m.key])
-  effects : FoundColl L (.list (.dsl .effect [e])) [.dsl .effect [e]]
+  requests : FoundColl L (.list (.dsl .request [e])) [.dsl .request [e]]
   key : m.key.termCoded = true
 
 def MachineEnv.of (L : Layout) {r e : Ty} (m : MachineV r e) (hk : m.key.termCoded = true) :
@@ -55,9 +55,9 @@ def MachineEnv.of (L : Layout) {r e : Ty} (m : MachineV r e) (hk : m.key.termCod
   let timerOption ← Found.of L (Ty.option (Ty.timer m.state))
   let timer ← Found.of L (Ty.timer m.state)
   let keyTuple ← Found.of L (.tuple [m.key])
-  let effects ← FoundColl.of L (.list (.dsl .effect [e])) [.dsl .effect [e]]
+  let requests ← FoundColl.of L (.list (.dsl .request [e])) [.dsl .request [e]]
   if hslots : instances.n ≤ table.n then
-    pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, effects, hk⟩
+    pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, requests, hk⟩
   else .error (.layout (.instanceSlots m.table))
 
 section
@@ -90,12 +90,12 @@ variable {L} in
 structure ReactCode (L : Layout) (m : MachineV r e) where
   instances : Code L (Ty.fn [r] (.bag m.key))
   on : Code L (Ty.fn [Ty.machineContext r m.key m.state, e] (Ty.next m.state))
-  effect : Code L (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e])))
+  entry : Code L (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .request [e])))
 
 def ReactCode.of (m : MachineV r e) : Except EncodeGap (ReactCode L m × Term .bool) := do
   let (i, c1) ← m.instances.code L
   let (o, c2) ← m.on.code L
-  let (x, c3) ← m.effect.code L
+  let (x, c3) ← m.entry.code L
   pure (⟨i, o, x⟩, andT c1 (andT c2 c3))
 
 def firstSlots (t : Ty) (ht : t.termCoded = true) :
@@ -114,9 +114,9 @@ def hitAt (m : MachineV r e) (hk : m.key.termCoded = true) (kc : Code L m.key) :
 
 def reactAt (m : MachineV r e) (hk : m.key.termCoded = true) (rc : ReactCode L m) (N : Found L (Ty.next m.state))
     (So : List (InstanceSlot L m)) (init dflt : Term (L.sort m.state))
-    (nilT : Term (L.sort (.list (.dsl .effect [e])))) (records : Term (L.sort r)) (now : Term .int) (evc : Code L e) :
+    (nilT : Term (L.sort (.list (.dsl .request [e])))) (records : Term (L.sort r)) (now : Term .int) (evc : Code L e) :
     Slot [L.sort m.key] × Term .bool →
-      Except EncodeGap ((InstanceSlot L m × Term (L.sort (.list (.dsl .effect [e])))) × Term .bool)
+      Except EncodeGap ((InstanceSlot L m × Term (L.sort (.list (.dsl .request [e])))) × Term .bool)
   | ((f, key, ()), first) => do
     let kc := Code.ofSorted m.key key hk
     let hits ← So.mapM (hitAt L m hk kc)
@@ -128,18 +128,18 @@ def reactAt (m : MachineV r e) (hk : m.key.termCoded = true) (rc : ReactCode L m
     let st := Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init
     let nctx ← instContextT L m key st records now
     let entered := Term.or (.not found) (.is N.d 1 ot)
-    let (x, c2) ← rc.effect (nctx, ())
+    let (x, c2) ← rc.entry (nctx, ())
     pure ((⟨first, key, st⟩, Term.share (.ite entered x nilT)),
       Term.ite f (andT (.ite found c1 tt) (.ite entered c2 tt)) tt)
 
 structure StartSlot (L : Layout) {r e : Ty} (m : MachineV r e) where
   flag : Term .bool
   key : Term (L.sort m.key)
-  effects : Term (L.sort (.list (.dsl .effect [e])))
+  requests : Term (L.sort (.list (.dsl .request [e])))
 
 def StartSlot.slot {L : Layout} {r e : Ty} {m : MachineV r e} (s : StartSlot L m) :
-    Slot [L.sort m.key, L.sort (.list (.dsl .effect [e]))] :=
-  (s.flag, s.key, s.effects, ())
+    Slot [L.sort m.key, L.sort (.list (.dsl .request [e]))] :=
+  (s.flag, s.key, s.requests, ())
 
 structure ReactOut (L : Layout) (m : MachineV r e) where
   table : Term (L.sort m.table)
@@ -148,7 +148,7 @@ structure ReactOut (L : Layout) (m : MachineV r e) where
 def encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m : MachineV r e) (me : MachineEnv L m)
     (rc : ReactCode L m) (tbl : Term (L.sort m.table)) (records : Term (L.sort r)) (now : Term .int) (ev : Term (L.sort e)) :
     Except EncodeGap (ReactOut L m × Term .bool) := do
-  let (nilT, _) ← listOf L (.dsl .effect [e]) []
+  let (nilT, _) ← listOf L (.dsl .request [e]) []
   let rcd := Code.ofSorted r records hr
   let evc := Code.ofSorted e ev he
   let (bag, c0) ← rc.instances (rcd, ())

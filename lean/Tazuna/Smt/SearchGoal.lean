@@ -512,18 +512,18 @@ theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut L v 
 
 theorem finished_out {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
     {r : Result v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
-    ∃ ps effs, r.out = a.out ++ ps.map Step.Pending.line ∧ NewsRel M L shs v.declared fo.news effs a.state.nextId ∧
-      Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) ps := by
+    ∃ ps reqs, r.out = a.out ++ ps.map Step.Pending.line ∧ NewsRel M L shs v.declared fo.news reqs a.state.nextId ∧
+      Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) ps := by
   obtain ⟨-, hm⟩ := hf
   split at hm
   · subst hm; exact absurd rfl (hno _)
   · split at hm
     · subst hm; exact absurd rfl (hno _)
     · obtain ⟨e, h⟩ := hm
-      obtain ⟨effs, hN, hW⟩ := h.news
-      exact ⟨e.written, effs, by rw [h.result]; rfl, hN, hW⟩
+      obtain ⟨reqs, hN, hW⟩ := h.news
+      exact ⟨e.written, reqs, by rw [h.result]; rfl, hN, hW⟩
 
-theorem writes_det {ds : List (String × ExternalDeclaredV)} {e : Ty} {x : (Requester × EffectV e) × Nat} {p q : Step.Pending e}
+theorem writes_det {ds : List (String × ExternalDeclaredV)} {e : Ty} {x : (Requester × RequestV e) × Nat} {p q : Step.Pending e}
     (hp : Step.Writes ds x p) (hq : Step.Writes ds x q) : p = q := by
   have := writes_unique (xs := [x]) (ps := [p]) (qs := [q]) ⟨hp, trivial⟩ ⟨hq, trivial⟩
   simpa using this
@@ -536,9 +536,9 @@ theorem entry_shape {z : (Ty.dsl .fresh []).den × (pendingEntry (shapes v)).den
   obtain ⟨j, sh, fx, vals, hj, hzv, -, hpo⟩ := relAlts_pending (L := L) z.1 (shapes v) 0 z.2 zv hra
   exact ⟨d, n, j, sh, fx, vals, hf, hj, by simpa using hzv, hpo⟩
 
-theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {effs : List (Requester × EffectV v.event)} {n0 : Nat}
-    {ps : List (Step.Pending v.event)} (hN : NewsRel M L (shapes v) v.declared news effs n0)
-    (hW : Forall2 (Step.Writes v.declared) (effs.zipIdx n0) ps) {p : Step.Pending v.event} (hpm : p ∈ ps) :
+theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {reqs : List (Requester × RequestV v.event)} {n0 : Nat}
+    {ps : List (Step.Pending v.event)} (hN : NewsRel M L (shapes v) v.declared news reqs n0)
+    (hW : Forall2 (Step.Writes v.declared) (reqs.zipIdx n0) ps) {p : Step.Pending v.event} (hpm : p ∈ ps) :
     Holds M (requestHitT L v news p.external p.request.name) := by
   obtain ⟨sv, zs, hS, -, h2, xs, hp, hq⟩ := hN
   obtain ⟨x, hx, hwx⟩ := forall2_mem_right hW p hpm
@@ -577,7 +577,7 @@ theorem kindHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat}
     obtain ⟨o, ho, rfl, rfl⟩ := hits_request.1 hhit
     obtain ⟨fo, hfo, hre⟩ := (rel_end hx hrel hno).2 (.inr (List.ne_nil_of_mem ho))
     obtain ⟨s0, a, -, hao, hf⟩ := (rel_end hx hrel hno).1 fo hfo hre
-    obtain ⟨ps, effs, hout, hN, hW⟩ := finished_out hf hno
+    obtain ⟨ps, reqs, hout, hN, hW⟩ := finished_out hf hno
     rw [hout, hao, List.nil_append] at ho
     obtain ⟨p, hpm, rfl⟩ := List.mem_map.1 ho
     simp only [kindHitT, endHitT, hfo]

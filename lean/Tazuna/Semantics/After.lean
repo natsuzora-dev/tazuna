@@ -91,10 +91,10 @@ theorem runQuery_error [Runnable v] {a : Acc v} {x : QueryV v.records v.caller}
   · cases h; rfl
   · cases h
 
-theorem runOwn_error [Runnable v] {a : Acc v} {eff : OwnSend v} {f : Fault} (h : runOwn a eff = .error f) :
+theorem runOwn_error [Runnable v] {a : Acc v} {req : OwnSend v} {f : Fault} (h : runOwn a req = .error f) :
     f.isInvariant = false := by
-  obtain ⟨eff, he⟩ := eff
-  cases eff with
+  obtain ⟨req, he⟩ := req
+  cases req with
   | command name c i j value onResponse =>
     revert h
     dsimp only [runOwn]

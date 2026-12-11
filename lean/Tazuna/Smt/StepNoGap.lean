@@ -154,7 +154,7 @@ structure MachineGot (tb : Nat) (L : Layout) (m : MachineV r e) : Prop where
   slots : ∀ x y, L.find? (.bag m.key) = some x → L.find? m.table = some y → x.2 ≤ y.2
   records : Avail tb L r
   event : Avail tb L e
-  effect : Got tb L (.list (.dsl .effect [e]))
+  request : Got tb L (.list (.dsl .request [e]))
   keyTuple : Got tb L (.tuple [m.key])
 
 structure MachineCodes (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
@@ -162,7 +162,7 @@ structure MachineCodes (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (St
   instances : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.instances.code L)
   on : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.on.code L)
   timer : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.timerCode L)
-  effect : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.effect.code L)
+  entry : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (m.entry.code L)
   invariants : Sound tb (fun p => RulesOk tb L P ds H p.1) (RuleV.codes L m.invariants)
 
 theorem has_find {i : Nat} {a : List Ty} {vs : List (Alt Ty)} (h : L.Has (.adt i a vs)) :
@@ -193,7 +193,7 @@ theorem env (hL : SortedLayout L) (hk : m.key.termCoded = true) : ∃ me, Machin
   obtain ⟨⟨dtm, ntm⟩, htm⟩ : ∃ x, L.find? (Ty.timer m.state) = some x :=
     Option.isSome_iff_exists.1 (has_find h.timerOne.1)
   obtain ⟨⟨dk, nk⟩, hk⟩ := Option.isSome_iff_exists.1 (has_find_tuple h.keyTuple.1)
-  obtain ⟨⟨dL, nL, dtL⟩, hLc⟩ := collD_of_has_list h.effect.1
+  obtain ⟨⟨dL, nL, dtL⟩, hLc⟩ := collD_of_has_list h.request.1
   have hsl : nb ≤ n := h.slots _ _ hbf (collD_ok hT).1
   simp only [MachineEnv.of, FoundColl.of_eq hT, Found.of_eq hn, FoundColl.of_eq hb, FoundDefault.of_eq hsd,
     FoundDefault.of_eq hkd, Found.of_eq hto, Found.of_eq htm, Found.of_eq hk, FoundColl.of_eq hLc,
@@ -228,10 +228,10 @@ theorem encodeInstInvariants_sound {m : MachineV r e}
 
 theorem reactCode_sound {m : MachineV r e} (hc : MachineCodes tb L P ds H m) :
     Sound tb (fun p => CodeOk tb L P ds H _ p.1.instances ∧ CodeOk tb L P ds H _ p.1.on ∧
-      CodeOk tb L P ds H _ p.1.effect) (ReactCode.of L m) := by
+      CodeOk tb L P ds H _ p.1.entry) (ReactCode.of L m) := by
   unfold ReactCode.of
   exact sound_bind hc.instances fun _ h1 => sound_bind hc.on fun _ h2 =>
-    sound_bind hc.effect fun _ h4 => ⟨h1, h2, h4⟩
+    sound_bind hc.entry fun _ h4 => ⟨h1, h2, h4⟩
 
 theorem firstSlots_sound (hL : SortedLayout L) {t : Ty} (ht : Avail tb L t) (htc : t.termCoded = true) :
     (prev S : List (Slot [L.sort t])) → Sound tb (fun _ => True) (firstSlots L t htc prev S)
@@ -244,9 +244,9 @@ theorem firstSlots_sound (hL : SortedLayout L) {t : Ty} (ht : Avail tb L t) (htc
       fun _ _ => trivial
 
 theorem reactAt_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot tb L m) {rc : ReactCode L m}
-    (hon : CodeOk tb L P ds H _ rc.on) (hfx : CodeOk tb L P ds H _ rc.effect)
+    (hon : CodeOk tb L P ds H _ rc.on) (hfx : CodeOk tb L P ds H _ rc.entry)
     (N : Found L (Ty.next m.state)) (So : List (InstanceSlot L m)) (init dflt : Term (L.sort m.state))
-    (nilT : Term (L.sort (.list (.dsl .effect [e])))) (records : Term (L.sort r)) (now : Term .int) (evc : Code L e)
+    (nilT : Term (L.sort (.list (.dsl .request [e])))) (records : Term (L.sort r)) (now : Term .int) (evc : Code L e)
     (hevc : CodeOk tb L P ds H e evc) (x : Slot [L.sort m.key] × Term .bool) {hk : m.key.termCoded = true} :
     Sound tb (fun _ => True) (reactAt L m hk rc N So init dflt nilT records now evc x) := by
   obtain ⟨⟨f, key, ⟨⟩⟩, first⟩ := x
@@ -258,16 +258,16 @@ theorem reactAt_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot t
   refine sound_bind (instContextT_sound h _ _ _ _) fun _ _ => ?_
   refine sound_bind (apply_sound hon ⟨h.context, hevc, trivial⟩ (avail_of_got h.next)) fun _ _ => ?_
   refine sound_bind (instContextT_sound h _ _ _ _) fun _ _ => ?_
-  refine sound_bind (apply_sound hfx ⟨h.context, trivial⟩ (avail_of_got h.effect)) fun _ _ => ?_
+  refine sound_bind (apply_sound hfx ⟨h.context, trivial⟩ (avail_of_got h.request)) fun _ _ => ?_
   exact trivial
 
 theorem encodeReact_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot tb L m) (me : MachineEnv L m)
     {rc : ReactCode L m} (hin : CodeOk tb L P ds H _ rc.instances) (hon : CodeOk tb L P ds H _ rc.on)
-    (hfx : CodeOk tb L P ds H _ rc.effect) (tbl : Term (L.sort m.table)) (records : Term (L.sort r)) (now : Term .int) (ev : Term (L.sort e)) {hrT : r.termCoded = true}
+    (hfx : CodeOk tb L P ds H _ rc.entry) (tbl : Term (L.sort m.table)) (records : Term (L.sort r)) (now : Term .int) (ev : Term (L.sort e)) {hrT : r.termCoded = true}
     {heT : e.termCoded = true} :
     Sound tb (fun _ => True) (encodeReact L hrT heT m me rc tbl records now ev) := by
   unfold encodeReact
-  refine sound_bind (listOf_sound hL [] (avail_of_got h.effect)) fun _ _ => ?_
+  refine sound_bind (listOf_sound hL [] (avail_of_got h.request)) fun _ _ => ?_
   refine sound_bind (apply_sound hin ⟨ofSorted_ok (P := P) (ds := ds) (H := H) h.records, trivial⟩ (avail_of_got h.bag)) fun _ _ => ?_
   refine sound_bind (sound_need_unencodable h.entry.within) fun _ _ => ?_
   refine sound_bind (firstSlots_sound hL (avail_of_got h.key) me.key _ _) fun _ _ => ?_
@@ -332,7 +332,7 @@ structure ReactionOk (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (Stri
     (shs : List (PendingShape e)) (x : ReactionV r e) : Prop where
   code : Sound tb (fun p => CodeOk tb L P ds H _ p.1) (x.react.code L)
   context : Avail tb L (Ty.reactionContext r)
-  effects : Got tb L (.list (.dsl .effect [e]))
+  requests : Got tb L (.list (.dsl .request [e]))
 
 theorem reactionSlots_sound {shs : List (PendingShape e)} {ds' : List (String × ExternalDeclaredV)} (os : Owners L e ds')
     (senv : StepEnv L shs) (nl dt dU : Nat) {cx : Code L (Ty.reactionContext r)} {evc : Code L e}
@@ -344,7 +344,7 @@ theorem reactionSlots_sound {shs : List (PendingShape e)} {ds' : List (String ×
     have hx := h x (by simp)
     simp only [reactionSlots]
     refine sound_bind hx.code fun _ hrc => ?_
-    refine sound_bind (apply_sound hrc ⟨hcx, hevc, trivial⟩ (avail_of_got hx.effects)) fun _ _ => ?_
+    refine sound_bind (apply_sound hrc ⟨hcx, hevc, trivial⟩ (avail_of_got hx.requests)) fun _ _ => ?_
     exact sound_bind (reactionSlots_sound os senv nl dt dU hcx hevc xs (fun y hy => h y (by simp [hy])) _ _)
       fun _ _ => trivial
 
@@ -359,7 +359,7 @@ theorem encodeReactions_sound (hL : SortedLayout L) {shs : List (PendingShape e)
     have hx := h x (by simp)
     simp only [encodeReactions]
     refine sound_bind (ctorOf_sound hx.context _ _) fun _ _ => ?_
-    refine sound_bind (collD_sound hL (avail_of_got hx.effects) fun g => ⟨g.2.2, g.2.1⟩) fun _ _ => ?_
+    refine sound_bind (collD_sound hL (avail_of_got hx.requests) fun g => ⟨g.2.2, g.2.1⟩) fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hu) has_find_tuple) fun _ _ => ?_
     exact reactionSlots_sound os senv _ _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) hx.context) (ofSorted_ok (P := P) (ds := ds) (H := H) hev) (x :: xs) h _ _
 
@@ -526,9 +526,9 @@ theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot
 
 theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot tb L P ds H v shs)
     (senv : ServiceEnv L P v shs) (nR : Nat) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
-    (happ : CodeOk tb L P ds H _ apply) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (eff : Term (.dt senv.dE)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines)
+    (happ : CodeOk tb L P ds H _ apply) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (req : Term (.dt senv.dE)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines)
     (j : Nat) {key : OwnKey} (hk : key ∈ L.ownsOf v.event) :
-    Sound tb (fun _ => True) (encodeOwnKind L P v shs senv nR apply records now fresh n q eff xs j key hk) := by
+    Sound tb (fun _ => True) (encodeOwnKind L P v shs senv nR apply records now fresh n q req xs j key hk) := by
   have hL := h.sorted
   have ho := h.owns key hk
   unfold OwnOk at ho
@@ -570,8 +570,8 @@ theorem sitesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot tb L P 
 
 theorem encodeOwnStep_sound {shs : List (PendingShape v.event)} (h : ServiceGot tb L P ds H v shs)
     (senv : ServiceEnv L P v shs) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : CodeOk tb L P ds H _ apply)
-    (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (eff : Term (L.sort (.dsl .effect [v.event]))) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
-    Sound tb (fun _ => True) (encodeOwnStep L P live v shs senv apply records now fresh n q eff xs) := by
+    (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (req : Term (L.sort (.dsl .request [v.event]))) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
+    Sound tb (fun _ => True) (encodeOwnStep L P live v shs senv apply records now fresh n q req xs) := by
   unfold encodeOwnStep
   refine sound_bind (sound_mapM _ fun k _ => ?_) fun _ _ => trivial
   exact sound_bind (encodeOwnKind_sound h senv _ happ _ _ _ _ _ _ _ _ (List.getElem_mem k.2)) fun _ _ => trivial
@@ -585,7 +585,7 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 
 theorem encodeSettle_sound {shs : List (PendingShape v.event)} (h : ServiceGot tb L P ds H v shs)
     (senv : ServiceEnv L P v shs) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : CodeOk tb L P ds H _ apply)
-    (dflt : Term (L.sort (.dsl .effect [v.event]))) (now : Term .int) : (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) →
+    (dflt : Term (L.sort (.dsl .request [v.event]))) (now : Term .int) : (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) →
     Sound tb (fun _ => True) (encodeSettle L P live v shs senv apply dflt now fuel k S t)
   | 0, _, _, _ => trivial
   | f + 1, k, S, t => by
@@ -673,7 +673,7 @@ theorem ensuresTerm_sound {e : Ty}
   · rename_i Γ es hes
     have hg : Got tb L (.tuple Γ) := by
       have h := ha.ensuresΓ
-      rwa [RequestShape.ensuresΓ, Ensures.capturedΓ_of_get? hes] at h
+      rwa [ExternalShape.ensuresΓ, Ensures.capturedΓ_of_get? hes] at h
     refine sound_bind (ha.ensures ⟨Γ, es⟩ (by simp [hes]) _ (capturedCodes_ok hg _ _ _ _)) fun _ hoe => ?_
     exact sound_bind (apply_sound hoe ⟨ofSorted_ok (P := P) (ds := ds) (H := H) ha.input, hvc, trivial⟩ avail_bool) fun _ _ => trivial
 
@@ -706,12 +706,12 @@ theorem encodeTimers_sound {m : MachineV r e} (h : MachineGot tb L m) (me : Mach
   exact trivial
 
 theorem encodeFire_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot tb L m) (me : MachineEnv L m)
-    {fx : Code L (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e])))} (hfx : CodeOk tb L P ds H _ fx)
+    {fx : Code L (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .request [e])))} (hfx : CodeOk tb L P ds H _ fx)
     (St : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) (kc? : Option (Code L m.key)) (records : Term (L.sort r))
     (now : Term .int) :
     Sound tb (fun _ => True) (encodeFire L m me fx St kc? records now) := by
   unfold encodeFire
-  refine sound_bind (listOf_sound hL [] (avail_of_got h.effect)) fun _ _ => ?_
+  refine sound_bind (listOf_sound hL [] (avail_of_got h.request)) fun _ _ => ?_
   refine sound_bind (sound_mapM _ fun ⟨⟨f, key, entry⟩, tm⟩ _ => ?_) fun _ _ => trivial
   simp only [fireAt]
   refine sound_bind (p := fun _ => True) ?_ fun _ _ => ?_
@@ -722,7 +722,7 @@ theorem encodeFire_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGo
       exact sound_bind (eqCode_sound hL _ _
         (ofSorted_ok (P := P) (ds := ds) (H := H) (avail_of_got h.key)) h.key.within) fun _ _ => trivial
   refine sound_bind (instContextT_sound h _ _ _ _) fun _ _ => ?_
-  refine sound_bind (apply_sound hfx ⟨h.context, trivial⟩ (avail_of_got h.effect)) fun _ _ => ?_
+  refine sound_bind (apply_sound hfx ⟨h.context, trivial⟩ (avail_of_got h.request)) fun _ _ => ?_
   exact trivial
 
 theorem timersAll_sound :
@@ -746,7 +746,7 @@ theorem encodeFires_sound (hL : SortedLayout L) :
   | m :: ms, h, .cons me mes, .cons tms tmss, tm, records, now => by
     have hm := h m (by simp)
     simp only [encodeFires]
-    refine sound_bind hm.2.effect fun _ hfx => ?_
+    refine sound_bind hm.2.entry fun _ hfx => ?_
     exact sound_bind (encodeFire_sound hL hm.1 me hfx _ _ _ _) fun _ _ =>
       sound_bind (encodeFires_sound hL ms (fun m' hm' => h m' (by simp [hm'])) mes tmss _ _ _) fun _ _ => trivial
 
@@ -836,7 +836,7 @@ theorem avail_stepTy (hw : ∀ t ∈ stepTys v, t.within tb = true) {t : Ty} (ht
 theorem got_of_avail {L : Layout} {t : Ty} (h : Avail tb L t) (hs : t.sorted = true) : Got tb L t := ⟨h hs, hs, h.within⟩
 
 theorem count_ofService {t : Ty} {x : Nat × Nat} (h : (Layout.ofService v bnd).find? t = some x) :
-    x.2 = Layout.effectSlots (stepSlots v bnd (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
+    x.2 = Layout.requestSlots (stepSlots v bnd (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
   have := ofService_count v bnd (t := t) (by simp [h])
   simpa [Layout.count, h] using this
 
@@ -844,9 +844,9 @@ end
 
 
 
-theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : RequestShape v.event}
-    (hrs : rs ∈ requestShapesAt v.declared v.event P) : ∃ x, rs.key.owner v.declared = some x := by
-  simp only [requestShapesAt, List.mem_flatMap] at hrs
+theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : ExternalShape v.event}
+    (hrs : rs ∈ externalShapesAt v.declared v.event P) : ∃ x, rs.key.owner v.declared = some x := by
+  simp only [externalShapesAt, List.mem_flatMap] at hrs
   obtain ⟨⟨x0, d0⟩, hd0, hrs⟩ := hrs
   cases d0 with
   | externalCommand n i o j =>
@@ -854,11 +854,11 @@ theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : RequestShape v.event
     obtain ⟨⟨aΓ, a⟩, -, hrs⟩ := hrs
     split at hrs
     · obtain rfl := Option.some.inj hrs
-      cases hown : (RequestShape.key _ : EffectKey).owner v.declared with
+      cases hown : (ExternalShape.key _ : ExternalKey).owner v.declared with
       | none =>
-        simp only [EffectKey.owner, Step.requestOwner] at hown
+        simp only [ExternalKey.owner, Step.requestOwner] at hown
         rw [Option.map_eq_none_iff, List.find?_eq_none] at hown
-        exact absurd (hown _ hd0) (by simp [RequestShape.key, Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind,
+        exact absurd (hown _ hd0) (by simp [ExternalShape.key, Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind,
           DeclaredV.handle, DeclaredV.types])
       | some x1 => exact ⟨x1, rfl⟩
     · cases hrs
@@ -867,20 +867,20 @@ theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : RequestShape v.event
     obtain ⟨⟨aΓ, a⟩, -, hrs⟩ := List.mem_filterMap.1 hrs
     split at hrs
     · obtain rfl := Option.some.inj hrs
-      cases hown : (RequestShape.key _ : EffectKey).owner v.declared with
+      cases hown : (ExternalShape.key _ : ExternalKey).owner v.declared with
       | none =>
-        simp only [EffectKey.owner, Step.requestOwner] at hown
+        simp only [ExternalKey.owner, Step.requestOwner] at hown
         rw [Option.map_eq_none_iff, List.find?_eq_none] at hown
-        exact absurd (hown _ hd0) (by simp [RequestShape.key, Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind,
+        exact absurd (hown _ hd0) (by simp [ExternalShape.key, Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind,
           DeclaredV.handle, DeclaredV.types])
       | some x1 => exact ⟨x1, rfl⟩
     · cases hrs
   | command _ | query _ | source _ _ => simp at hrs
 
 theorem ownersOk_ofService (v : ServiceV) {bnd : BoundsV v.records} :
-    ∀ key ∈ (Layout.ofService v bnd).effectsOf v.event, (key.owner v.declared).isSome = true := by
+    ∀ key ∈ (Layout.ofService v bnd).externalsOf v.event, (key.owner v.declared).isSome = true := by
   intro key hk
-  simp only [Layout.effectsOf, List.mem_filter] at hk
+  simp only [Layout.externalsOf, List.mem_filter] at hk
   obtain ⟨hk, hev⟩ := hk
   rw [(allSorted_ofService v).2.1] at hk
   simp only [Layout.kindsOf] at hk
@@ -987,7 +987,7 @@ theorem shapes_wire {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shape
   obtain ⟨⟨ks, snd, sites⟩, -, h⟩ := h
   split at h
   · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 h
-    simp only [requestShapes, requestShapesAt, List.mem_flatMap] at hr
+    simp only [externalShapes, externalShapesAt, List.mem_flatMap] at hr
     obtain ⟨⟨o, d⟩, hd, hr⟩ := hr
     have hw : ∀ t ∈ d.types, t ∈ v.wireTys := fun t ht => by
       simp only [ServiceV.wireTys]
@@ -1218,7 +1218,7 @@ theorem shape_within {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
   have hin := shapes_inSites (c.checked v hv).reach hsh
   obtain ⟨⟨ks, snd, S⟩, hS, hks, -, xd, hxd, hinp⟩ := shapes_from (allShapes_of_mem hsh)
   refine ⟨fun t ht => ?_, ?_⟩
-  · simp only [PendingShape.fields, RequestShape.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
+  · simp only [PendingShape.fields, ExternalShape.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl | rfl | rfl
     · rw [hks]
       simp only [requesterShapes, List.mem_append, List.mem_map] at hS
@@ -1227,8 +1227,8 @@ theorem shape_within {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
       · simp
     · exact (hw.declared xd hxd).wire _ hinp
     · rcases sh.ensures.capturedΓ_cases with he | ⟨s, hs, he⟩
-      · simp [RequestShape.ensuresΓ, he]
-      · simp only [RequestShape.ensuresΓ]; rw [he]; exact c.tys.sites _ (hin.2 s hs)
+      · simp [ExternalShape.ensuresΓ, he]
+      · simp only [ExternalShape.ensuresΓ]; rw [he]; exact c.tys.sites _ (hin.2 s hs)
     · exact c.tys.sites _ hin.1
   · have := site_within c hin.1 _ (List.mem_append_right _ (List.mem_append_left _ (ExprAt.tys_head _)))
     exact (Ty.within_fn.1 this).1 _ (by simp)
@@ -1317,13 +1317,13 @@ theorem machineGot_ofService {m : MachineV v.records v.event} (hm : m ∈ v.mach
       (by simp [Ty.option, Ty.timer, Ty.sorted, Ty.sortedss, Ty.sortedFields, hst]),
     got_of_avail (avail_use v (useTys_within hv) (hu _ (by simp))) (by simp [Ty.sorted, hkey]), (chk.keys m hm).1, ?_,
     avail_stepTy v (stepTys_within hv) (by simp [stepTys]), avail_stepTy v (stepTys_within hv) (by simp [stepTys]),
-    got_of_avail (avail_stepTy v (stepTys_within hv) (effects_mem_stepTys hm)) (by simp [Ty.sorted, sorted_of_embeddable _ hee]),
+    got_of_avail (avail_stepTy v (stepTys_within hv) (requests_mem_stepTys hm)) (by simp [Ty.sorted, sorted_of_embeddable _ hee]),
     got_of_avail (avail_stepTy v (stepTys_within hv) (keyTuple_mem_stepTys hm)) (by simp [Ty.sorted, Ty.sorteds, hkey])⟩
   intro x y hx hy
   rw [count_ofService v hx, count_ofService v hy]
   have hany : v.machines.any (fun m' => (Ty.same m'.table m.table).isSome) = true :=
     List.any_eq_true.2 ⟨m, hm, Ty_same_self _⟩
-  simp only [Layout.effectSlots, MachineV.table]
+  simp only [Layout.requestSlots, MachineV.table]
   exact stepSlots_instances v bnd (reachLits v) (reachCaps v) hany
 
 
@@ -1461,7 +1461,7 @@ theorem responseOk_ofService {sh : PendingShape v.event} (hsh : sh ∈ shapes v)
   obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hsh
   have hf := got_adt (entry_ofService (bnd := bnd) hv) ⟨k, by simpa using hk⟩
   simp only [List.get_eq_getElem, List.getElem_map, PendingShape.alt, Fields.positional, List.map_cons,
-    List.map_nil, PendingShape.fields, RequestShape.fields] at hf
+    List.map_nil, PendingShape.fields, ExternalShape.fields] at hf
   have hin := shapes_inSites (c.checked v hv).reach hsh
   obtain ⟨r, hr, hr1⟩ := shapes_root hsh
   exact ⟨hf _ (by simp), hf _ (by simp), avail_of_got (hf _ (by simp)),
@@ -1505,8 +1505,8 @@ theorem serviceGot_ofService :
     have hm' := root_machine hm
     exact ⟨machineGot_ofService hv hm, Fun.code_ofService c hv _ hr.instances hm'.1,
       Fun.code_ofService c hv _ hr.on hm'.2.1, timerCode_ofService hv hm,
-      Closure.code_ofService c hv _ hr.effect.site hm'.2.2.2.2 rfl, ruleCodes_sound fun r h => Fun.code_ofService c hv _ (hr.invariants r h) (hm'.2.2.2.1 r h)⟩
-  · have hu : ∀ t ∈ [Ty.reactionContext v.records, .list (.dsl .effect [v.event])],
+      Closure.code_ofService c hv _ hr.entry.site hm'.2.2.2.2 rfl, ruleCodes_sound fun r h => Fun.code_ofService c hv _ (hr.invariants r h) (hm'.2.2.2.1 r h)⟩
+  · have hu : ∀ t ∈ [Ty.reactionContext v.records, .list (.dsl .request [v.event])],
         t ∈ useTys v (Layout.kindsOf v) := fun t ht => by
       simp only [useTys, List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))))
@@ -1557,9 +1557,9 @@ theorem serviceEnv_ofService :
   obtain ⟨ns, hns⟩ := Found.all_of (L := Layout.ofService v bnd) (t := fun sh => .tuple sh.ensuresΓ) (xs := shapes v)
     fun _ hsh => has_find_tuple (responseOk_ofService hv hsh).ensuresΓ.1
   obtain ⟨dts, hdts⟩ := datatypes_ofService v (bnd := bnd)
-  obtain ⟨ow, how⟩ := needAll_of (g := fun key : EffectKey => .layout (.effectKind key.name.name))
-    (f := fun key : EffectKey => key.owner v.declared) (ownersOk_ofService v (bnd := bnd))
-  obtain ⟨sh, hsh⟩ := needAll_of (g := fun key : OwnKey => .layout (.effectKind key.name.name)) (f := ownShape v c.P)
+  obtain ⟨ow, how⟩ := needAll_of (g := fun key : ExternalKey => .layout (.externalKind key.name.name))
+    (f := fun key : ExternalKey => key.owner v.declared) (ownersOk_ofService v (bnd := bnd))
+  obtain ⟨sh, hsh⟩ := needAll_of (g := fun key : OwnKey => .layout (.externalKind key.name.name)) (f := ownShape v c.P)
     (xs := (Layout.ofService v bnd).ownsOf v.event) fun key hk => by
       have hkK : key ∈ (Layout.kindsOf v).owns := by
         rw [← (allSorted_ofService v).2.2]; exact (List.mem_filter.1 hk).1
@@ -1571,7 +1571,7 @@ theorem serviceEnv_ofService :
     · rename_i hd'; cases hdts.symm.trans hd'; simp only [Owners.of, how, hsh]
     · rename_i hd'; simp [hdts] at hd'⟩
 
-theorem effectKey_within {k : EffectKey} (hk : k ∈ (Layout.kindsOf v).effects) :
+theorem externalKey_within {k : ExternalKey} (hk : k ∈ (Layout.kindsOf v).externals) :
     ∀ t ∈ k.fields, t.within c.T.length = true := by
   have hw := c.within v hv
   have hS : ∀ s ∈ reachSites v, s ∈ c.P := fun s hs => by
@@ -1582,7 +1582,7 @@ theorem effectKey_within {k : EffectKey} (hk : k ∈ (Layout.kindsOf v).effects)
   rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
   obtain ⟨e, -, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨sh, hsh, rfl⟩ := List.mem_map.1 hk
-  simp only [requestShapesAt, List.mem_flatMap] at hsh
+  simp only [externalShapesAt, List.mem_flatMap] at hsh
   obtain ⟨⟨x, d⟩, hd, hsh⟩ := hsh
   have hdw := hw.declared _ hd
   cases d with
@@ -1591,7 +1591,7 @@ theorem effectKey_within {k : EffectKey} (hk : k ∈ (Layout.kindsOf v).effects)
     split at hs
     · cases hs
       intro t ht
-      simp only [EffectKey.fields, RequestShape.key, Ensures.key, Ensures.keyΓ, List.mem_cons, List.not_mem_nil,
+      simp only [ExternalKey.fields, ExternalShape.key, Ensures.key, Ensures.keyΓ, List.mem_cons, List.not_mem_nil,
         or_false] at ht
       rcases ht with rfl | rfl | rfl
       · exact hdw.1
@@ -1604,7 +1604,7 @@ theorem effectKey_within {k : EffectKey} (hk : k ∈ (Layout.kindsOf v).effects)
     split at hq
     · cases hq
       intro t ht
-      simp only [EffectKey.fields, RequestShape.key, Ensures.key, Ensures.keyΓ, List.mem_cons, List.not_mem_nil,
+      simp only [ExternalKey.fields, ExternalShape.key, Ensures.key, Ensures.keyΓ, List.mem_cons, List.not_mem_nil,
         or_false] at ht
       rcases ht with rfl | rfl | rfl
       · exact hdw.1
@@ -1654,10 +1654,10 @@ theorem layout_within (hb : ∀ x ∈ bnd.except, x.of.Reach c.P) :
   refine (Layout.allWithin_addTys (tb := c.T.length) (stepSlots v bnd (reachLits v) (reachCaps v))
     { Layout.kindsOf v with written := bnd.written } ⟨by simp [Layout.kindsOf], rfl, rfl⟩ ?_ _ ?_).1
   · intro e fs hfs t ht
-    simp only [Layout.effectFields, List.mem_append, List.mem_map, Layout.effectsOf, Layout.ownsOf, List.mem_filter]
+    simp only [Layout.requestFields, List.mem_append, List.mem_map, Layout.externalsOf, Layout.ownsOf, List.mem_filter]
       at hfs
     rcases hfs with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
-    · exact effectKey_within hv hk t ht
+    · exact externalKey_within hv hk t ht
     · cases k <;> simp only [OwnKey.fields, List.mem_cons, List.not_mem_nil, or_false] at ht <;> rcases ht with rfl | rfl
       all_goals first | exact ownKey_input hv hk | exact ownKey_response hv hk
   · intro t ht

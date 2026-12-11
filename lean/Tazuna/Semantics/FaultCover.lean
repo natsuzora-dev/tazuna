@@ -43,7 +43,7 @@ theorem errFrom_bind {α β : Type} {x : Except Fault α} {k : α → Except Fau
     rw [hxe] at hf
     exact hk a hxe f hf
 
-theorem effect_from (n : String) (rs : List String) : FaultFrom v (.invalidOwnRequest n rs) := by
+theorem ownRequest_from (n : String) (rs : List String) : FaultFrom v (.invalidOwnRequest n rs) := by
   intro a ha
   simp only [Fault.atoms, List.mem_singleton] at ha
   subst ha
@@ -73,12 +73,12 @@ theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : QueryV v.records v.call
     ErrFrom v (Step.runQuery a x input onResponse) := by
   unfold Step.runQuery
   split
-  · intro f hf; cases hf; exact effect_from _ _
+  · intro f hf; cases hf; exact ownRequest_from _ _
   · exact errFrom_ok _
 
-theorem runOwn_from [Runnable v] (a : Step.Acc v) (eff : OwnSend v) : ErrFrom v (Step.runOwn a eff) := by
-  obtain ⟨eff, he⟩ := eff
-  cases eff with
+theorem runOwn_from [Runnable v] (a : Step.Acc v) (req : OwnSend v) : ErrFrom v (Step.runOwn a req) := by
+  obtain ⟨req, he⟩ := req
+  cases req with
   | command name c i j value onResponse =>
     dsimp only [Step.runOwn]
     generalize (Step.ownCommand (v := v) name i j).get he.2.1 = y
@@ -86,7 +86,7 @@ theorem runOwn_from [Runnable v] (a : Step.Acc v) (eff : OwnSend v) : ErrFrom v 
     subst hi hj
     unfold Step.runCommand
     split
-    · intro f hf; cases hf; exact effect_from _ _
+    · intro f hf; cases hf; exact ownRequest_from _ _
     refine errFrom_bind (execCommand_from _ _ hmem _ _) fun r _ => ?_
     cases r with
     | accepted a' => exact errFrom_ok _

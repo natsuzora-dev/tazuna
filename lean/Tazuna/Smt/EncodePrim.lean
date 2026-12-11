@@ -240,13 +240,13 @@ theorem Ty.eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
 theorem Ty.eq_of_sames {a b : List Ty} (h : (Ty.sames a b).isSome = true) : a = b := by
   obtain ⟨⟨e⟩, _⟩ := Option.isSome_iff_exists.1 h; exact e
 
-theorem effectT_ok {key : EffectKey} {it : Term (L.sort key.input)} {ens ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .effect [key.event]))}
-    (h : effectT L key it ens ans = .ok t) :
-    ∃ d n k de da, L.find? (.dsl .effect [key.event]) = some (d, n) ∧ (L.effectsOf key.event)[k]? = some key ∧
+theorem externalT_ok {key : ExternalKey} {it : Term (L.sort key.input)} {ens ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .request [key.event]))}
+    (h : externalT L key it ens ans = .ok t) :
+    ∃ d n k de da, L.find? (.dsl .request [key.event]) = some (d, n) ∧ (L.externalsOf key.event)[k]? = some key ∧
       (∃ m, L.find? (.tuple key.ensures.keyΓ) = some (de, m)) ∧
-      (∃ m, L.find? (.tuple key.response.Γ) = some (da, m)) ∧ ∃ h : L.find? (.dsl .effect [key.event]) = some (d, n),
+      (∃ m, L.find? (.tuple key.response.Γ) = some (da, m)) ∧ ∃ h : L.find? (.dsl .request [key.event]) = some (d, n),
       t = Term.ofFound h (.ctor d k [⟨_, it⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 ans⟩]) := by
-  simp only [effectT] at h
+  simp only [externalT] at h
   obtain ⟨⟨d, n, h1⟩, -, h⟩ := bind_ok.1 h
   obtain ⟨k, h2, h⟩ := bind_ok.1 h
   obtain ⟨de, h3, h⟩ := bind_ok.1 h
@@ -256,12 +256,12 @@ theorem effectT_ok {key : EffectKey} {it : Term (L.sort key.input)} {ens ans : L
   refine ⟨d, n, k, de, da, h1, ?_, tupleD_ok h3, tupleD_ok h4, h1, rfl⟩
   rw [List.getElem?_eq_getElem hk, eq_of_beq hsame]
 
-theorem ownT_ok {key : OwnKey} {it : Term (L.sort key.input)} {ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .effect [key.event]))}
+theorem ownT_ok {key : OwnKey} {it : Term (L.sort key.input)} {ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .request [key.event]))}
     (h : ownT L key it ans = .ok t) :
-    ∃ d n k da, L.find? (.dsl .effect [key.event]) = some (d, n) ∧ (L.ownsOf key.event)[k]? = some key ∧
+    ∃ d n k da, L.find? (.dsl .request [key.event]) = some (d, n) ∧ (L.ownsOf key.event)[k]? = some key ∧
       (∃ m, L.find? (.tuple key.response.Γ) = some (da, m)) ∧
-      ∃ h : L.find? (.dsl .effect [key.event]) = some (d, n),
-      t = Term.ofFound h (.ctor d ((L.effectsOf key.event).length + k) [⟨_, it⟩, ⟨_, .ctor da 0 ans⟩]) := by
+      ∃ h : L.find? (.dsl .request [key.event]) = some (d, n),
+      t = Term.ofFound h (.ctor d ((L.externalsOf key.event).length + k) [⟨_, it⟩, ⟨_, .ctor da 0 ans⟩]) := by
   simp only [ownT] at h
   obtain ⟨⟨d, n, h1⟩, -, h⟩ := bind_ok.1 h
   obtain ⟨k, h2, h⟩ := bind_ok.1 h
@@ -793,7 +793,7 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     obtain ⟨it, h1, hr⟩ := bind_ok.1 hr
     obtain ⟨t, h2, e⟩ := map_ok.1 hr
     cases e
-    obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, -, rfl⟩ := effectT_ok h2
+    obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, -, rfl⟩ := externalT_ok h2
     have hd0 := Prim.dataOf hp rfl
     have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
     refine ⟨d, n, hd, k, _, _, hk, (by erw [Term.ofFound, Term.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
@@ -809,7 +809,7 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     obtain ⟨it, h1, hr⟩ := bind_ok.1 hr
     obtain ⟨t, h2, e⟩ := map_ok.1 hr
     cases e
-    obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, -, rfl⟩ := effectT_ok h2
+    obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, -, rfl⟩ := externalT_ok h2
     have hd0 := Prim.dataOf hp rfl
     have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
     refine ⟨d, n, hd, k, _, _, hk, (by erw [Term.ofFound, Term.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩

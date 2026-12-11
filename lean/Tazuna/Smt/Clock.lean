@@ -258,20 +258,20 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
     (senv : StepEnv L shs) :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) →
-    (effss : PerMachine (fun _ => List (Requester × EffectV v.event)) ms) → StartsRel M L true ms sts effss →
-    (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
+    (reqss : PerMachine (fun _ => List (Requester × RequestV v.event)) ms) → StartsRel M L true ms sts reqss →
+    (∀ x ∈ reqss.toList.flatten, x.2.Reach P) → (∀ x ∈ reqss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {nid q : Term .int} → {n0 q0 : Nat} → nid.denote M = .int n0 → q.denote M = .int q0 →
     {news : List (PendingSlot L shs)} → {cnt : Term .int} → {owns : List (OwnSlot L v.event)} → {ocnt : Term .int} →
     roundStarts L shs os senv ms mes sts nid q = ⟨news, cnt, owns, ocnt⟩ →
-    cnt.denote M = .int (Step.reqsOf effss.toList.flatten).length ∧
-      NewsRel M L shs ds news (Step.reqsOf effss.toList.flatten) n0 ∧
-      ocnt.denote M = .int (Step.queuedOf effss.toList.flatten).length ∧
-      OwnRel M L owns (Step.queuedOf effss.toList.flatten) q0
+    cnt.denote M = .int (Step.externalRequests reqss.toList.flatten).length ∧
+      NewsRel M L shs ds news (Step.externalRequests reqss.toList.flatten) n0 ∧
+      ocnt.denote M = .int (Step.queuedOf reqss.toList.flatten).length ∧
+      OwnRel M L owns (Step.queuedOf reqss.toList.flatten) q0
   | [], .nil, .nil, .nil, _, _, _, _, _, _, _, _, _, news, cnt, owns, ocnt, henc => by
     simp only [roundStarts, RoundStarts.mk.injEq] at henc
     obtain ⟨rfl, rfl, rfl, rfl⟩ := henc
     exact ⟨rfl, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩, rfl, ownRel_nil _⟩
-  | m :: ms, .cons me mes, .cons st sts, .cons effs effss, ⟨hst, hrest⟩, hreach, hshaped, nid, q, n0, q0, hn, hq, news,
+  | m :: ms, .cons me mes, .cons st sts, .cons reqs reqss, ⟨hst, hrest⟩, hreach, hshaped, nid, q, n0, q0, hn, hq, news,
     cnt, owns, ocnt, henc => by
     simp only [roundStarts] at henc
     generalize h3 : roundStarts L shs os senv ms mes sts _ _ = R at henc
@@ -287,39 +287,39 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
     obtain ⟨hnews, hown⟩ := slots_parts hP hshs senv m rfl me κ F (fun _ => nid) (fun _ => q) (fun _ => n0) (fun _ => q0)
       st svX E hX hh hsent fun _ _ _ _ _ => ⟨hn, hq⟩
     have hone' := hone rfl
-    have hpR : (E.flatMap fun a => (Step.reqsOf (sentList m κ F a)).zipIdx n0).Perm
-        ((Step.reqsOf (items.flatMap (sentList m κ F))).zipIdx n0) := by
-      rw [reqsOf_flatMap, zipIdx_once _ items (hone'.imp fun h => h.imp (fun h => by simp [sentList, h])
+    have hpR : (E.flatMap fun a => (Step.externalRequests (sentList m κ F a)).zipIdx n0).Perm
+        ((Step.externalRequests (items.flatMap (sentList m κ F))).zipIdx n0) := by
+      rw [externalRequests_flatMap, zipIdx_once _ items (hone'.imp fun h => h.imp (fun h => by simp [sentList, h])
         (fun h => by simp [sentList, h])) n0]
       exact List.Perm.flatMap_right _ hEp
-    have hpO : (E.flatMap fun a => ((Step.queuedOf (sentList m κ F a)).map EffectV.own).zipIdx q0).Perm
-        (((Step.queuedOf (items.flatMap (sentList m κ F))).map EffectV.own).zipIdx q0) := by
+    have hpO : (E.flatMap fun a => ((Step.queuedOf (sentList m κ F a)).map RequestV.own).zipIdx q0).Perm
+        (((Step.queuedOf (items.flatMap (sentList m κ F))).map RequestV.own).zipIdx q0) := by
       rw [queuedOf_flatMap, zipIdx_once _ items (hone'.imp fun h => h.imp (fun h => by simp [sentList, h])
         (fun h => by simp [sentList, h])) q0]
       exact List.Perm.flatMap_right _ hEp
     have hN := newsAt_perm hnews hpR
     have hO := ownAt_perm hown hpO
     obtain ⟨hsumR, hsumO⟩ := counts_den senv m me κ F hX hh
-    have hlenR : (E.map fun a => (Step.reqsOf (sentList m κ F a)).length).sum =
-        (Step.reqsOf (items.flatMap (sentList m κ F))).length := by
-      rw [(hEp.map _).sum_nat, reqsOf_flatMap, length_flatMap']
+    have hlenR : (E.map fun a => (Step.externalRequests (sentList m κ F a)).length).sum =
+        (Step.externalRequests (items.flatMap (sentList m κ F))).length := by
+      rw [(hEp.map _).sum_nat, externalRequests_flatMap, length_flatMap']
     have hlenO : (E.map fun a => (Step.queuedOf (sentList m κ F a)).length).sum =
         (Step.queuedOf (items.flatMap (sentList m κ F))).length := by
-      rw [(hEp.map _).sum_nat, ← List.length_map (f := EffectV.own), queuedOf_flatMap, length_flatMap']
+      rw [(hEp.map _).sum_nat, ← List.length_map (f := RequestV.own), queuedOf_flatMap, length_flatMap']
       simp
     rw [hlenR] at hsumR; rw [hlenO] at hsumO
     have hn' : (Term.share (.add nid (reqCount L me st))).denote M =
-        .int ((n0 + (Step.reqsOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
+        .int ((n0 + (Step.externalRequests (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
       simp only [Term.denote_share, Term.denote, hn, hsumR, Val.toInt]; push_cast; rfl
     have hq' : (Term.share (.add q (ownCount L me st))).denote M =
         .int ((q0 + (Step.queuedOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
       simp only [Term.denote_share, Term.denote, hq, hsumO, Val.toInt]; push_cast; rfl
-    obtain ⟨hk, hnews2, hko, hown2⟩ := roundStarts_rel hP hshs os senv ms mes sts effss hrest
+    obtain ⟨hk, hnews2, hko, hown2⟩ := roundStarts_rel hP hshs os senv ms mes sts reqss hrest
       (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h])) hn' hq' h3
-    have hfl : ∀ effs effs' : List (Requester × EffectV v.event),
-        Step.reqsOf (effs ++ effs') = Step.reqsOf effs ++ Step.reqsOf effs' ∧
-        Step.queuedOf (effs ++ effs') = Step.queuedOf effs ++ Step.queuedOf effs' := fun _ _ => by
-      simp [Step.reqsOf, Step.queuedOf, List.filter_append, List.filterMap_append]
+    have hfl : ∀ reqs reqs' : List (Requester × RequestV v.event),
+        Step.externalRequests (reqs ++ reqs') = Step.externalRequests reqs ++ Step.externalRequests reqs' ∧
+        Step.queuedOf (reqs ++ reqs') = Step.queuedOf reqs ++ Step.queuedOf reqs' := fun _ _ => by
+      simp [Step.externalRequests, Step.queuedOf, List.filter_append, List.filterMap_append]
     try rw [PerMachine.toList_cons, List.flatten_cons]
     rw [(hfl _ _).1, (hfl _ _).2]
     refine ⟨?_, newsRel_append hN hnews2, ?_, ownRel_append hO hown2⟩
@@ -344,7 +344,7 @@ def encodeFires : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms �
     (now : Term .int) → Except EncodeGap (PerMachine (FireOut L) ms × Term .bool)
   | [], .nil, .nil, _, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons St tmss, tm, records, now => do
-    let (fx, c1) ← m.effect.code L
+    let (fx, c1) ← m.entry.code L
     let (o, c) ← encodeFire L m me fx St ((splitTerm tm).1.map (Code.ofSorted m.key · me.key)) records now
     let (os, cs) ← encodeFires ms mes tmss (splitTerm tm).2 records now
     pure (.cons o os, andT c1 (andT c cs))
@@ -382,23 +382,23 @@ section
 variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int)
-    {s' : State v} {effs : List (Requester × EffectV v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
+    {s' : State v} {reqs : List (Requester × RequestV v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
     {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {nextId queued : Term .int} {news : List (PendingSlot L shs)}
     {owns : List (OwnSlot L v.event)} {records : Term (L.sort v.records)} {fresh : Term .int}
     (hrec : RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M))
     (hfresh : fresh.denote M = .int (Int.ofNat s.fresh)) (hms : MachinesRel M L v.machines tables s'.machines)
-    (hn : nextId.denote M = .int ((s.nextId + (Step.reqsOf effs).length : Nat) : Int))
-    (hnews : NewsRel M L shs v.declared news (Step.reqsOf effs) s.nextId)
-    (hq : queued.denote M = .int ((0 + (Step.queuedOf effs).length : Nat) : Int))
-    (hown : OwnRel M L owns (Step.queuedOf effs) 0) (hok : ∀ x ∈ effs, EffOk v x.2) :
+    (hn : nextId.denote M = .int ((s.nextId + (Step.externalRequests reqs).length : Nat) : Int))
+    (hnews : NewsRel M L shs v.declared news (Step.externalRequests reqs) s.nextId)
+    (hq : queued.denote M = .int ((0 + (Step.queuedOf reqs).length : Nat) : Int))
+    (hown : OwnRel M L owns (Step.queuedOf reqs) 0) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
     AccRel M L shs { state := { s with now := time } } ⟨records, tables, nextId, news, owns, queued, []⟩
       fresh 0
-      (.ok (Step.start { state := s' } effs hok)) := by
-  refine ⟨s.records, s'.machines, s.fresh, [], Step.reqsOf effs, Step.queuedOk effs hok, fun ps hps => ?_, hrec, hms,
-    hfresh, hn, hnews, by rw [← Step.queuedOk_val effs hok, List.length_map] at hq; simpa using hq,
+      (.ok (Step.start { state := s' } reqs hok)) := by
+  refine ⟨s.records, s'.machines, s.fresh, [], Step.externalRequests reqs, Step.queuedOk reqs hok, fun ps hps => ?_, hrec, hms,
+    hfresh, hn, hnews, by rw [← Step.queuedOk_val reqs hok, List.length_map] at hq; simpa using hq,
     by rw [Step.queuedOk_val]; simpa using hown, eventsRel_nil⟩
   have hn' : s'.nextId = s.nextId := by rw [hs']
-  rw [Step.start_requests _ effs hok ps (by rw [hn']; exact hps)]
+  rw [Step.start_requests _ reqs hok ps (by rw [hn']; exact hps)]
   have hl := forall2_zipIdx_length _ _ hps
   obtain ⟨_, _, _, _, _, _, _⟩ := s'
   simp only [State.mk.injEq, true_and] at hs'
@@ -412,9 +412,9 @@ variable (S : Ty → Nat) {r e : Ty}
 
 def firesFit (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Option (TimerAt ms) → Step.Machines ms → Prop
   | _, _, .nil => True
-  | m :: _, t, .cons insts rest => (m.effect.fits S).1 ∧
+  | m :: _, t, .cons insts rest => (m.entry.fits S).1 ∧
       (∀ i ∈ insts.1, Step.firesOpt m recs now (Step.TimerAt.split t).1 i = true → ∀ dl tg,
-        Step.timerOf recs i = some (dl, tg) → m.effect.appFits S (.inl (recs, i.key, tg, now, ()), ())) ∧
+        Step.timerOf recs i = some (dl, tg) → m.entry.appFits S (.inl (recs, i.key, tg, now, ()), ())) ∧
       firesFit recs now (Step.TimerAt.split t).2 rest
 
 def clockFit {v : ServiceV} (s : State v) (t : Option (TimerRef v)) : Prop :=
@@ -445,8 +445,8 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records : Term (L.sor
     (Holds M c → ∃ fb, (foundT ms os tm).denote M = .bool fb ∧
       match Step.fireOpt recs tnow t sms with
       | none => fb = false
-      | some (sms', effs) => fb = true ∧ MachinesRel M L ms (os.map (·.table)) sms' ∧
-          ∃ effss, StartsRel M L true ms (os.map (·.starts)) effss ∧ effss.toList.flatten = effs)
+      | some (sms', reqs) => fb = true ∧ MachinesRel M L ms (os.map (·.table)) sms' ∧
+          ∃ reqss, StartsRel M L true ms (os.map (·.starts)) reqss ∧ reqss.toList.flatten = reqs)
   | [], .nil, .nil, .nil, _, _, .nil, _, _, none, _, os, c, henc => by
     simp only [encodeFires, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
@@ -473,7 +473,7 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records : Term (L.sor
       | none => trivial
       | some hr => exact (rel_ofSorted _).2 hr
     refine ⟨?_, fun hc => ?_⟩
-    · have e1 := (m.effect.code_exact (M := M) h2).1
+    · have e1 := (m.entry.code_exact (M := M) h2).1
       rw [holds_andT, holds_andT, e1, IH.1]
       constructor
       · rintro ⟨p1, p2, p3⟩
@@ -504,10 +504,10 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records : Term (L.sor
         cases Step.fireOpt recs tnow (Step.TimerAt.split t).2 sms with
         | none => intro hm'; simpa using hm'
         | some p =>
-          obtain ⟨sms', effs⟩ := p
-          rintro ⟨rfl, hrel, effss, hst, hfl⟩
+          obtain ⟨sms', reqs⟩ := p
+          rintro ⟨rfl, hrel, reqss, hst, hfl⟩
           refine ⟨rfl, ⟨⟨tbl', ht', ?_⟩, hrel⟩, .cons ((instancesOf m tbl).flatMap (sentList m Step.Instance.key
-            fun i => firedList m recs tnow (Step.firesOpt m recs tnow k? i) i)) effss,
+            fun i => firedList m recs tnow (Step.firesOpt m recs tnow k? i) i)) reqss,
             ⟨⟨_, Step.Instance.key, _, E, _, svX, hX, hhX, hEp,
             instancesOk_lt (insts := instancesIn m tbl) m ho (instancesOf_ok m tbl),
             fun _ => fired_once m ho recs tnow k? (instancesIn m tbl), rfl⟩, hst⟩, ?_⟩
@@ -535,11 +535,11 @@ theorem clock_parts {P : List AnySite} (chk : Checked P v)
     ∃ fb, (foundT v.machines os tm).denote M = .bool fb ∧
       match Step.fire { s with now := time } t with
       | none => fb = false
-      | some (s', effs) => fb = true ∧
+      | some (s', reqs) => fb = true ∧
           (∀ hok, AccRel M L shs { state := { s with now := time } }
             ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
-            S.fresh 0 (.ok (Step.start { state := s' } effs hok))) ∧
-          Step.PendingInv P s' ∧ Step.EffectsReach P effs ∧ Step.EffectsFrom v effs := by
+            S.fresh 0 (.ok (Step.start { state := s' } reqs hok))) ∧
+          Step.PendingInv P s' ∧ Step.RequestsReach P reqs ∧ Step.RequestsFrom v reqs := by
   have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
   have ET := timersAll_encode s.records hR.records v.machines senv.machines S.machines s.machines hR.machines h0
   obtain ⟨fb, hfb, hm⟩ := (fires_encode s.records time hR.records hst v.machines senv.machines S.machines s.machines
@@ -553,19 +553,19 @@ theorem clock_parts {P : List AnySite} (chk : Checked P v)
   cases hsel : Step.fireOpt s.records time t s.machines with
   | none => intro hm; exact hm
   | some p =>
-    obtain ⟨sms', effs⟩ := p
-    rintro ⟨rfl, hrel, effss, hst', hfl⟩
-    have hf : Step.fire { s with now := time } t = some ({ s with now := time, machines := sms' }, effs) := by
+    obtain ⟨sms', reqs⟩ := p
+    rintro ⟨rfl, hrel, reqss, hst', hfl⟩
+    have hf : Step.fire { s with now := time } t = some ({ s with now := time, machines := sms' }, reqs) := by
       rw [hfire, hsel]; rfl
     have hinv0 : Step.PendingInv P ({ s with now := time } : State v) := hinv.congr rfl
     obtain ⟨hinv', hreach, hfrom⟩ := Step.fire_inv chk.machines _ hinv0 t hf
-    obtain ⟨hcnt, hnews, hcntO, hown⟩ := roundStarts_rel chk.sites hshs senv.owners senv.toStepEnv v.machines senv.machines _ effss
+    obtain ⟨hcnt, hnews, hcntO, hown⟩ := roundStarts_rel chk.sites hshs senv.owners senv.toStepEnv v.machines senv.machines _ reqss
       hst' (fun x hx => hreach x (hfl ▸ hx)) (fun x hx => hshp x (hfrom x (hfl ▸ hx))) hR.nextId (q0 := 0) rfl h2
     rw [hfl] at hcnt hnews hcntO hown
     have hnid : (Term.share (.add S.nextId n)).denote M =
-        .int ((s.nextId + (Step.reqsOf effs).length : Nat) : Int) := by
+        .int ((s.nextId + (Step.externalRequests reqs).length : Nat) : Int) := by
       simp only [Term.denote_share, Term.denote, hR.nextId, hcnt, Val.toInt]; push_cast; rfl
-    have hq : (Term.share no).denote M = .int ((0 + (Step.queuedOf effs).length : Nat) : Int) := by
+    have hq : (Term.share no).denote M = .int ((0 + (Step.queuedOf reqs).length : Nat) : Int) := by
       simp only [Term.denote_share, hcntO]; simp
     exact ⟨rfl, fun hok => fired_done (shs := shs) s time rfl hR.records hR.fresh hrel hnid hnews hq hown hok, hinv', hreach,
       hfrom⟩
@@ -588,18 +588,18 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
-    (hJ : ∀ s' effs hok, Step.fire { s with now := time } t = some (s', effs) → J (Step.start { state := s' } effs hok))
+    (hJ : ∀ s' reqs hok, Step.fire { s with now := time } t = some (s', reqs) → J (Step.start { state := s' } reqs hok))
     (henc : encodeClock L P live v shs senv fin S st tm = .ok ⟨o, cond⟩)
     (hcfx : SitesFit L P v) :
     let r := (Step.tick s time t).finish s
     (Holds M cond ↔
       clockFit L.count { s with now := time } t ∧
-      ∀ s' effs, Step.fire { s with now := time } t = some (s', effs) →
-        ∀ hok, finishFits L.count L.written shs (Step.start { state := s' } effs hok)) ∧
+      ∀ s' reqs, Step.fire { s with now := time } t = some (s', reqs) →
+        ∀ hok, finishFits L.count L.written shs (Step.start { state := s' } reqs hok)) ∧
     (Holds M cond → o.Rel M L shs s time r) ∧
-    (Holds M cond → ∀ s' effs,
-      Step.fire { s with now := time } t = some (s', effs) →
-      ∀ hok, QueueCoded L (Step.start { state := s' } effs hok)) := by
+    (Holds M cond → ∀ s' reqs,
+      Step.fire { s with now := time } t = some (s', reqs) →
+      ∀ hok, QueueCoded L (Step.start { state := s' } reqs hok)) := by
   intro r
   obtain ⟨apply, ca, inv, ci'⟩ := fin
   obtain ⟨happ, hci⟩ := ServiceCode.of_ok hfin
@@ -617,29 +617,29 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   have ET := timersAll_encode s.records hR.records v.machines senv.machines S.machines s.machines hR.machines h0
   let s0 : State v := { s with now := time }
   have hinv0 : Step.PendingInv P s0 := hinv.congr rfl
-  have fin : ∀ s' effs hok, Step.fire s0 t = some (s', effs) → Step.PendingInv P s' → Step.EffectsReach P effs →
-      Step.EffectsFrom v effs →
+  have fin : ∀ s' reqs hok, Step.fire s0 t = some (s', reqs) → Step.PendingInv P s' → Step.RequestsReach P reqs →
+      Step.RequestsFrom v reqs →
       AccRel M L shs { state := s0 }
         ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
-        S.fresh 0 (.ok (Step.start { state := s' } effs hok)) → _ := fun s' effs hok hfire hinv' hreach hfrom hdone =>
+        S.fresh 0 (.ok (Step.start { state := s' } reqs hok)) → _ := fun s' reqs hok hfire hinv' hreach hfrom hdone =>
     finish_encode chk hshs hshp happ hca hci hcinv senv s { state := s0 } rfl hst hR.pending hdone
-      ⟨Step.start_inv chk.sites chk.reach { state := s' } effs hok hinv' hreach hfrom,
-        Step.start_queue { state := s' } effs hok (by simp [Step.QueueOk]) hreach⟩ J hJl hJr
-      (hJ s' effs hok hfire) h3 hcfx
-  refine ⟨?_, fun hc => ?_, fun hc s' effs hfire hok => ?_⟩
+      ⟨Step.start_inv chk.sites chk.reach { state := s' } reqs hok hinv' hreach hfrom,
+        Step.start_queue { state := s' } reqs hok (by simp [Step.QueueOk]) hreach⟩ J hJl hJr
+      (hJ s' reqs hok hfire) h3 hcfx
+  refine ⟨?_, fun hc => ?_, fun hc s' reqs hfire hok => ?_⟩
   · rw [holds_andT, ET.1, holds_andT]
     unfold clockFit
     constructor
     · rintro ⟨htf, hcf, hrest⟩
       have FE := fires_encode s.records time hR.records hst v.machines senv.machines S.machines s.machines hR.machines
         hord (ET.2 (ET.1.2 htf)) htm h1
-      refine ⟨⟨htf, FE.1.1 hcf⟩, fun s' effs hfire hok => ?_⟩
+      refine ⟨⟨htf, FE.1.1 hcf⟩, fun s' reqs hfire hok => ?_⟩
       obtain ⟨fb, hfb, hm⟩ := clock_parts chk hshs hshp s hinv time t hR hst htm senv h0 h1 h2 (ET.1.2 htf) hcf
       rw [hfire] at hm
       obtain ⟨rfl, hdone, hinv', hreach, hfrom⟩ := hm
       rw [holds_ite, hfb] at hrest
       simp only [toBool_bool, ite_true] at hrest
-      exact ((fin s' effs hok hfire hinv' hreach hfrom (hdone hok)).1).1 hrest
+      exact ((fin s' reqs hok hfire hinv' hreach hfrom (hdone hok)).1).1 hrest
     · rintro ⟨⟨htf, hff⟩, hfit⟩
       have FE := fires_encode s.records time hR.records hst v.machines senv.machines S.machines s.machines hR.machines
         hord (ET.2 (ET.1.2 htf)) htm h1
@@ -651,11 +651,11 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       cases hfire : Step.fire { s with now := time } t with
       | none => intro hm; subst hm; simp only [toBool_bool, Bool.false_eq_true, ite_false]; exact holds_tt
       | some p =>
-        obtain ⟨s', effs⟩ := p
+        obtain ⟨s', reqs⟩ := p
         rintro ⟨rfl, hdone, hinv', hreach, hfrom⟩
         simp only [toBool_bool, ite_true]
-        exact ((fin s' effs (Runnable.fire _ _ _ hfire) hfire hinv' hreach hfrom (hdone _)).1).2
-          (hfit s' effs hfire _)
+        exact ((fin s' reqs (Runnable.fire _ _ _ hfire) hfire hinv' hreach hfrom (hdone _)).1).2
+          (hfit s' reqs hfire _)
   · simp only [ClockOut.Rel]
     obtain ⟨hct, hc'⟩ := (holds_andT _ _).1 hc
     obtain ⟨hcf, hrest⟩ := (holds_andT _ _).1 hc'
@@ -678,12 +678,12 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       intro hm; subst hm
       simp only [toBool_bool, Bool.false_eq_true, ite_false, r, Step.tick_notDue htl hfire, Step.Begun.finish_done]
     | some p =>
-      obtain ⟨s', effs⟩ := p
+      obtain ⟨s', reqs⟩ := p
       rintro ⟨rfl, hdone, hinv', hreach, hfrom⟩
       simp only [toBool_bool, ite_true]
       rw [holds_ite, hfb] at hrest
       simp only [toBool_bool, ite_true] at hrest
-      have hr : r = Step.finish s (Step.start { state := s' } effs (Runnable.fire _ _ _ hfire)) := by
+      have hr : r = Step.finish s (Step.start { state := s' } reqs (Runnable.fire _ _ _ hfire)) := by
         simp only [r, Step.tick, htl, ite_true]
         split
         · rename_i h'; rw [h'] at hfire; cases hfire
@@ -692,7 +692,7 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
           cases hfire
           rfl
       rw [hr]
-      exact (fin s' effs _ hfire hinv' hreach hfrom (hdone _)).2 hrest
+      exact (fin s' reqs _ hfire hinv' hreach hfrom (hdone _)).2 hrest
   · obtain ⟨hct, hc'⟩ := (holds_andT _ _).1 hc
     obtain ⟨hcf, -⟩ := (holds_andT _ _).1 hc'
     obtain ⟨fb, -, hm⟩ := clock_parts chk hshs hshp s hinv time t hR hst htm senv h0 h1 h2 hct hcf

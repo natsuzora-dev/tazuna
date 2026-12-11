@@ -133,7 +133,7 @@ def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV) (model : String) (bounds :
     (message : String) : Unencodable → AnyLine
   | .function _ => ⟨_, LineOf.restricted .functionChoice at_.file ⟨at_.line, at_.col⟩ message⟩
   | .equality _ => ⟨_, LineOf.restricted .incomparable at_.file ⟨at_.line, at_.col⟩ message⟩
-  | .builtin _ | .effectClosure | .unsortable _ =>
+  | .builtin _ | .requestClosure | .unsortable _ =>
     ⟨_, LineOf.restricted .structureValue at_.file ⟨at_.line, at_.col⟩ message⟩
   | .slots _ => ⟨_, LineOf.initialBounds bounds model v.name⟩
 where

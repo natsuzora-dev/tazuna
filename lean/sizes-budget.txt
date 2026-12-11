@@ -4,7 +4,7 @@ command: 2946/8627/29253/107569
 response: 1729/4839/16040/58370
 clock: 2365/5827/16756/54622
 own command step: 2639/7249/23608/84914
-own effect step (2 kinds): 3677/10100/32834/117895
+own request step (2 kinds): 3677/10100/32834/117895
 cascade of 2: 10528/30618/102526/373277
 cascade at 3 slots (bound, not slots): 19251/45566/99809/214664
 event with a cascade of 1: 8144/23090/76446/277015

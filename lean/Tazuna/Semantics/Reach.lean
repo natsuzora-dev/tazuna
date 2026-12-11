@@ -22,17 +22,17 @@ theorem site_eq {P : List AnySite} (hP : SitesUnique P) {a b : AnySite} (ha : a 
 section
 variable (P : List AnySite)
 
-structure EffectFun.Reach {ps : List Ty} {r : Ty} (f : EffectFun ps r) : Prop where
+structure RequestFun.Reach {ps : List Ty} {r : Ty} (f : RequestFun ps r) : Prop where
   site : f.asSite ∈ P
   used : ∀ s ∈ f.uses sitesC, s ∈ P
 
-/-- An own effect's `on_response` is a record of `P`, and its input is comparable, so the order terms that tell two
+/-- An own request's `on_response` is a record of `P`, and its input is comparable, so the order terms that tell two
 queues apart read it whole. -/
-def OwnEffectV.Reach {e : Ty} : OwnEffectV e → Prop
+def OwnRequestV.Reach {e : Ty} : OwnRequestV e → Prop
   | .command _ _ input _ _ onResponse | .query _ _ input _ _ onResponse => onResponse.asSite ∈ P ∧ input.comparable = true
 
-def EffectV.Reach {e : Ty} : EffectV e → Prop
-  | .request r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.input.isData = true
+def RequestV.Reach {e : Ty} : RequestV e → Prop
+  | .external r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.input.isData = true
   | .own o => o.Reach P
 
 /-- Each rule's function is a record of `P`. -/
@@ -55,7 +55,7 @@ def DeclaredV.Reach {r e c : Ty} : DeclaredV r e c → Prop
 def TimersV.Reach {k s r : Ty} (x : Option (TimersV k s r)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
 
 structure MachineV.Reach {r e : Ty} (m : MachineV r e) : Prop where
-  effect : m.effect.Reach P
+  entry : m.entry.Reach P
   instances : m.instances.asSite ∈ P
   on : m.on.asSite ∈ P
   timer : TimersV.Reach P m.timers
@@ -104,8 +104,8 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .closure, [t], f => (f : Fun t).asSite ∈ P
   | .externalQuery, [_, _], x => x.2.asSite ∈ P
   | .rule, [_], x => (x : RuleV _).holds.asSite ∈ P
-  | .effect, [_], x => EffectV.Reach P x
-  | .effectClosure, [.fn _ _], f => EffectFun.Reach P f
+  | .request, [_], x => RequestV.Reach P x
+  | .requestClosure, [.fn _ _], f => RequestFun.Reach P f
   | .command, [_, _, _, _, _, _], x => CommandV.Reach P x.1
   | .query, [_, _, _, _, _], x => QueryV.Reach P x.1
   | .declared, [_, _, _], d => DeclaredV.Reach P d
@@ -383,7 +383,7 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
     | none => exact ⟨hr, trivial⟩
   case machine =>
-    rintro ⟨name, inst, init, on, tm, eff, inv, ⟨⟩⟩ ⟨-, hi, -, ho, ht, he, hv, -⟩
+    rintro ⟨name, inst, init, on, tm, req, inv, ⟨⟩⟩ ⟨-, hi, -, ho, ht, he, hv, -⟩
     exact ⟨he, hi, ho, ht, hv⟩
   case timers =>
     rintro ⟨f, fir, ⟨⟩⟩ ⟨hf, -, -⟩ t ht
@@ -517,7 +517,7 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ 
   | .neg _, _, _, _, _ => trivial
   | .prim p args h pl, _, _, _, _ => Prim.reach P p pl args h
   | .close site env hΓ hF ht body, hs, _, _, _ => hs _ List.mem_cons_self
-  | .closeEffect _ _ _ _ _ _ body, hs, hu, _, _ =>
+  | .closeRequest _ _ _ _ _ _ body, hs, hu, _, _ =>
     ⟨hs _ List.mem_cons_self, fun s h => by
       simp only [Closure.uses, ExprAt.uses, ExprAt.usesWith, List.mem_append, List.mem_flatMap] at h
       rcases h with h | ⟨i, hi, h⟩
@@ -582,20 +582,20 @@ theorem Defs.reach : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G 
 theorem Program.reach {t : Ty} (p : Program t) : Reach p.defs.sites t p.eval :=
   Defs.reach _ p.defs p.root fun s h => Defs.uses_sub sitesC p.defs _ s h
 
-theorem EffectFun.reach_apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) (hu : ∀ s ∈ f.uses sitesC, s ∈ P)
+theorem RequestFun.reach_apply {ps : List Ty} {r : Ty} (f : RequestFun ps r) (hu : ∀ s ∈ f.uses sitesC, s ∈ P)
     (xs : (Ty.tuple ps).den0) : Tazuna.Ir.Reach P r (f.apply xs) := by
   simp only [Closure.uses, ExprAt.uses, ExprAt.usesWith, sitesC] at hu
   exact ExprAt.reach P f.source.defs f.source.defs.eval (fun v h => Defs.reach P f.source.defs v h)
     f.source.body (sub_l hu) (fun i hi s h => sub_r hu s (List.mem_flatMap.2 ⟨i, hi, h⟩)) _
     (reach_data P (.tuple f.Γ) f.source.hΓ _) _ (reach_data P (.tuple ps) f.hps _)
 
-theorem MachineV.reach_effectAt {r e : Ty} (m : MachineV r e) (hm : ∀ s ∈ m.effect.uses sitesC, s ∈ P) (key : m.key.den0)
-    (st : m.state.den0) (records : r.den0) (now : Int) : ∀ eff ∈ m.effectAt key st records now, eff.Reach P :=
-  EffectFun.reach_apply P m.effect hm (.inl (records, key, st, now, ()), ())
+theorem MachineV.reach_entryAt {r e : Ty} (m : MachineV r e) (hm : ∀ s ∈ m.entry.uses sitesC, s ∈ P) (key : m.key.den0)
+    (st : m.state.den0) (records : r.den0) (now : Int) : ∀ req ∈ m.entryAt key st records now, req.Reach P :=
+  RequestFun.reach_apply P m.entry hm (.inl (records, key, st, now, ()), ())
 
-theorem ReactionV.reach_effectsAt {r e : Ty} (x : ReactionV r e) (hx : ∀ s ∈ x.react.uses sitesC, s ∈ P) (ev : e.den0) (records : r.den0)
-    (now : Int) : ∀ eff ∈ x.effectsAt ev records now, eff.Reach P :=
-  EffectFun.reach_apply P x.react hx ((.inl (records, now, ()), ev, ()))
+theorem ReactionV.reach_requestsAt {r e : Ty} (x : ReactionV r e) (hx : ∀ s ∈ x.react.uses sitesC, s ∈ P) (ev : e.den0) (records : r.den0)
+    (now : Int) : ∀ req ∈ x.requestsAt ev records now, req.Reach P :=
+  RequestFun.reach_apply P x.react hx ((.inl (records, now, ()), ev, ()))
 
 end
 
@@ -615,7 +615,7 @@ theorem allShapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
   have hSP : ∀ s ∈ S, s ∈ P := by
     simp only [requesterShapes, List.mem_append, List.mem_map] at hS
     rcases hS with ⟨m, hm, he⟩ | ⟨x, hx, he⟩ <;> cases he
-    · exact (hv.machines m hm).effect.used
+    · exact (hv.machines m hm).entry.used
     · exact (hv.reactions x hx).used
   exact ⟨hSP _ hin.1, fun s hs => hSP _ (hin.2 s hs)⟩
 

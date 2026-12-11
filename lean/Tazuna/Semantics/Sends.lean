@@ -4,7 +4,7 @@ import Tazuna.Semantics.Uses
 namespace Tazuna.Ir
 
 /-- The handle a request names: an external command's when it has a rejection, else an external query's. -/
-def RequestV.site {e : Ty} (r : RequestV e) : HandleSite :=
+def ExternalRequestV.site {e : Ty} (r : ExternalRequestV e) : HandleSite :=
   match r.rejection with
   | some j => .externalCommand r.handle r.input r.output j
   | none => .externalQuery r.handle r.input r.output
@@ -14,7 +14,7 @@ variable (H S : List HandleSite)
 
 mutual
 /-- Every handle the value holds, or a function returns at arguments for which this holds, is one of `H`, and every own
-effect it holds sends a `OwnAllowed` handle of `S`. A kept function returns data, which holds neither. -/
+request it holds sends a `OwnAllowed` handle of `S`. A kept function returns data, which holds neither. -/
 def Sent : (t : Ty) → t.den → Prop
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, Sent t x
@@ -27,12 +27,12 @@ def Sent : (t : Ty) → t.den → Prop
   | .dsl .query [r, c, i, o, k], x => .query (x : QueryOf r c i o).1.handle r c i o k ∈ H
   | .dsl .externalCommand [i, o, j], x => .externalCommand (x : HandleName) i o j ∈ H
   | .dsl .externalQuery [i, o], x => .externalQuery (x : HandleName × Fun (Ty.fn [i, o] .bool)).1 i o ∈ H
-  | .dsl .effect [e], x => match (x : EffectV e) with
-    | .request r => r.site ∈ H
+  | .dsl .request [e], x => match (x : RequestV e) with
+    | .external r => r.site ∈ H
     | .own (.command n c i j _ _) => ∃ rr, .command n rr e c i j Ty.ownAllowed ∈ S
     | .own (.query n c i o _ _) => ∃ rr, .query n rr c i o Ty.ownAllowed ∈ S
-  | .dsl .effectClosure [.fn ps r], f =>
-    ∀ xs, Sents ps xs → Sent r (Closure.eval (EffectFun.toClosure (ps := ps) (r := r) f) xs)
+  | .dsl .requestClosure [.fn ps r], f =>
+    ∀ xs, Sents ps xs → Sent r (Closure.eval (RequestFun.toClosure (ps := ps) (r := r) f) xs)
   | .dsl _ _, _ => True
 def Sents : (ts : List Ty) → Ty.dens ts → Prop
   | [], _ => True
@@ -488,7 +488,7 @@ theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
     Prim.sent p pl args h (fun x hx => hh x (by simpa using hx))
       (fun hp x hx => hs ⟨none, none⟩ (by simp [hp]) x (by simpa [SendSite.handlesIn] using hx))
   | .close .., _, _, _, _, _ => by simp [Sent]
-  | .closeEffect _ env hΓ _ _ _ body, hh, hs, hgl, ρ, hρ => by
+  | .closeRequest _ env hΓ _ _ _ body, hh, hs, hgl, ρ, hρ => by
     intro xs hxs
     show Sent H S _ (ExprAt.eval D D.eval body (Ty.up _ hΓ (Ty.down _ hΓ (ExprsAt.eval D D.eval env ρ))) xs)
     erw [Ty.up_down]

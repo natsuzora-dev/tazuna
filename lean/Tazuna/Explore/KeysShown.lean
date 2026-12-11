@@ -176,11 +176,11 @@ theorem srcLeaf_rel {R : ValRen} : ∀ t x y, Ty.rel0 R t x y → Multi R.rel (s
   | .dsl .spec _, _, _, _ | .dsl .service _, _, _, _ | .dsl .command _, _, _, _ | .dsl .query _, _, _, _
   | .dsl .callers _, _, _, _ | .dsl .machine _, _, _, _ | .dsl .lateness _, _, _, _ | .dsl .reaction _, _, _, _
   | .dsl .external _, _, _, _ | .dsl .externalCommand _, _, _, _ | .dsl .externalQuery _, _, _, _
-  | .dsl .source _, _, _, _ | .dsl .declared _, _, _, _ | .dsl .effect _, _, _, _ | .dsl .subscription _, _, _, _
+  | .dsl .source _, _, _, _ | .dsl .declared _, _, _, _ | .dsl .request _, _, _, _ | .dsl .subscription _, _, _, _
   | .dsl .model _, _, _, _ | .dsl .scope _, _, _, _ | .dsl .values _, _, _, _ | .dsl .valuesFor _, _, _, _
   | .dsl .budgets _, _, _, _ | .dsl .bounds _, _, _, _ | .dsl .bound _, _, _, _
   | .dsl .deadline _, _, _, _
-  | .dsl .closure _, _, _, _ | .dsl .effectClosure _, _, _, _ | .dsl .anyService _, _, _, _
+  | .dsl .closure _, _, _, _ | .dsl .requestClosure _, _, _, _ | .dsl .anyService _, _, _, _
   | .dsl .anyMachine _, _, _, _ | .dsl .timers _, _, _, _ | .dsl .inputKind _, _, _, _ | .dsl .explore _, _, _, _
   | .dsl .search _, _, _, _ | .dsl .rule _, _, _, _ => Multi.nil
 
@@ -407,7 +407,7 @@ theorem keys_of_map {r e : Ty} {m : MachineV r e} {P : m.key.den0 → Prop} {l l
   exact he ▸ hk i' hi'
 
 theorem fireAt_keys {r e : Ty} {records : r.den0} {now : Int} : {ms : List (MachineV r e)} → (j : Fin ms.length) →
-    (k : (ms.get j).key.den0) → (l : Machines ms) → {x : Machines ms × List (Requester × EffectV e)} →
+    (k : (ms.get j).key.den0) → (l : Machines ms) → {x : Machines ms × List (Requester × RequestV e)} →
     fireAt records now j k l = some x → KeysIn I l → KeysIn I x.1
   | _ :: _, ⟨0, _⟩, k, .cons insts rest, x, h, hk => by
     simp only [fireAt, fireIn, Option.map_eq_some_iff] at h
@@ -419,7 +419,7 @@ theorem fireAt_keys {r e : Ty} {records : r.den0} {now : Int} : {ms : List (Mach
     obtain ⟨y, hy, rfl⟩ := h
     exact ⟨hk.1, fireAt_keys ⟨j, Nat.lt_of_succ_lt_succ hj⟩ k rest hy hk.2⟩
 
-theorem fire_ids {s : State v} {t : Option (TimerRef v)} {x : State v × List (Requester × EffectV v.event)}
+theorem fire_ids {s : State v} {t : Option (TimerRef v)} {x : State v × List (Requester × RequestV v.event)}
     (h : fire s t = some x) (hs : StateIds I s) : StateIds I x.1 := by
   cases t with
   | none => cases h; exact hs
@@ -428,25 +428,25 @@ theorem fire_ids {s : State v} {t : Option (TimerRef v)} {x : State v × List (R
     obtain ⟨y, hy, rfl⟩ := h
     exact ⟨hs.records, hs.sources, fireAt_keys t.machine t.key s.machines hy hs.keys⟩
 
-theorem start_keeps (a : Acc v) : (effs : List (Requester × EffectV v.event)) → (h : ∀ x ∈ effs, EffOk v x.2) →
-    (start a effs h).state.records = a.state.records ∧ (start a effs h).state.machines = a.state.machines ∧
-      (start a effs h).events = a.events
+theorem start_keeps (a : Acc v) : (reqs : List (Requester × RequestV v.event)) → (h : ∀ x ∈ reqs, ReqOk v x.2) →
+    (start a reqs h).state.records = a.state.records ∧ (start a reqs h).state.machines = a.state.machines ∧
+      (start a reqs h).events = a.events
   | [], _ => ⟨rfl, rfl, rfl⟩
-  | (snd, .request r) :: effs, h => by
+  | (snd, .external r) :: reqs, h => by
     simp only [start]
-    exact start_keeps _ effs _
-  | (_, .own o) :: effs, h => by
+    exact start_keeps _ reqs _
+  | (_, .own o) :: reqs, h => by
     simp only [start]
-    exact start_keeps _ effs _
+    exact start_keeps _ reqs _
 
 /-- The step in progress keeps the events it began with first, and its records and machines' keys hold only ids of
 `I` or of the events applied after those. -/
 def AccIds (I : IdV → Prop) (e0 : List v.event.den0) (a : Acc v) : Prop :=
   ∃ rest, a.events = e0 ++ rest ∧ StateIds (fun i => I i ∨ i ∈ rest.flatMap (leavesIn idLeaf v.event)) a.state
 
-theorem AccIds.start {e0 : List v.event.den0} {a : Acc v} (ha : AccIds I e0 a) (effs : List (Requester × EffectV v.event))
-    (h : ∀ x ∈ effs, EffOk v x.2) : AccIds I e0 (start a effs h) := by
-  obtain ⟨hr, hm, he⟩ := start_keeps a effs h
+theorem AccIds.start {e0 : List v.event.den0} {a : Acc v} (ha : AccIds I e0 a) (reqs : List (Requester × RequestV v.event))
+    (h : ∀ x ∈ reqs, ReqOk v x.2) : AccIds I e0 (start a reqs h) := by
+  obtain ⟨hr, hm, he⟩ := start_keeps a reqs h
   obtain ⟨rest, hre, hs⟩ := ha
   exact ⟨rest, he.trans hre, hs.congr hr hm⟩
 
@@ -486,8 +486,8 @@ theorem AccIds.execCommand [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named 
   · cases h; exact ha.fresh
 
 theorem AccIds.runOwn [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {e0 : List v.event.den0}
-    {a b : Acc v} (ha : AccIds I e0 a) {eff : OwnSend v} (h : runOwn a eff = .ok b) : AccIds I e0 b := by
-  obtain ⟨eff, ho⟩ := eff
+    {a b : Acc v} (ha : AccIds I e0 a) {req : OwnSend v} (h : runOwn a req = .ok b) : AccIds I e0 b := by
+  obtain ⟨req, ho⟩ := req
   rcases runOwn_cases h with ⟨x, -, -, name, value, onResponse, -, hr⟩ | ⟨x, -, name, value, onResponse, -, hr⟩
   · unfold Step.runCommand at hr
     split at hr
@@ -567,11 +567,11 @@ theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : S
       exact react_ids hf (fun s => .inl (hI s)) (hs.mono fun _ h => .inl h) fun i hi => .inl (hw.1 i hi)
     exact hfin _ a ha rfl (fun _ => rfl) _ hhalt
   | clock advance =>
-    obtain ⟨s', effs, -, hfire, rfl⟩ := hst
+    obtain ⟨s', reqs, -, hfire, rfl⟩ := hst
     have h0 : StateIds I { s with now := s.now + advance } := hs.congr rfl rfl
     exact hfin [] _ ((AccIds.init s' (fire_ids hfire h0)).start _ _) rfl (fun _ => rfl) _ hhalt
   | timer t =>
-    obtain ⟨s', effs, -, hfire, rfl⟩ := hst
+    obtain ⟨s', reqs, -, hfire, rfl⟩ := hst
     exact hfin [] _ ((AccIds.init s' (fire_ids hfire hs)).start _ _) rfl (fun _ => rfl) _ hhalt
 
 theorem KeysIn.mono_on {J K : IdV → Prop} {r e : Ty} :

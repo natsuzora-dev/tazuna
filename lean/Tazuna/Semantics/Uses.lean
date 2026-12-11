@@ -19,7 +19,7 @@ def ExprAt.parts {Γ : List Ty} {t : Ty} : Expr G Γ t → List α
   | .let_ x body | .bin _ x body _ => v.own x ++ ExprAt.parts x ++ (v.own body ++ ExprAt.parts body)
   | .case x cs _ _ => v.own x ++ ExprAt.parts x ++ ClausesAt.collect cs
   | .list items _ => ItemsAt.collect items
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.collect env ++ (v.own body ++ ExprAt.parts body)
+  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.collect env ++ (v.own body ++ ExprAt.parts body)
 def ExprsAt.collect {Γ ts : List Ty} : Exprs G Γ ts → List α
   | .nil => []
   | .cons e es => v.own e ++ ExprAt.parts e ++ ExprsAt.collect es
@@ -85,11 +85,11 @@ macro "collect_eq" : tactic => `(tactic| simp only [ExprAt.collect, ExprAt.parts
     (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isData = true) (body : Expr G Γ' t) :
     (ExprAt.close site env hΓ hF ht body).collect v =
       v.own (ExprAt.close site env hΓ hF ht body) ++ env.collect v ++ body.collect v := by collect_eq
-@[simp] theorem ExprAt.collect_closeEffect {Γ' ps} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
+@[simp] theorem ExprAt.collect_closeRequest {Γ' ps} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
     (hF : (Ty.tuple Γ').holdsFn = false) (hps : (Ty.tuple ps).isData = true) (hr : r.isData = false)
     (body : Expr G Γ' (.fn ps r)) :
-    (ExprAt.closeEffect site env hΓ hF hps hr body).collect v =
-      v.own (ExprAt.closeEffect site env hΓ hF hps hr body) ++ env.collect v ++ body.collect v := by collect_eq
+    (ExprAt.closeRequest site env hΓ hF hps hr body).collect v =
+      v.own (ExprAt.closeRequest site env hΓ hF hps hr body) ++ env.collect v ++ body.collect v := by collect_eq
 @[simp] theorem ExprsAt.collect_nil : (ExprsAt.nil (G := G) (Γ := Γ)).collect v = [] := rfl
 @[simp] theorem ExprsAt.collect_cons (e : Expr G Γ t) (es : Exprs G Γ ts) :
     (ExprsAt.cons e es).collect v = e.collect v ++ es.collect v := rfl
@@ -123,7 +123,7 @@ abbrev handlesV : Visit G HandleSite where
 abbrev sitesV (D : Defs G) : Visit G AnySite where
   own
     | @ExprAt.close _ _ _ Γ' t' site _ hΓ hF _ body => [⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩]
-    | @ExprAt.closeEffect _ _ _ Γ' ps r site _ hΓ hF _ _ body => [⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩]
+    | @ExprAt.closeRequest _ _ _ Γ' ps r site _ hΓ hF _ _ body => [⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩]
     | _ => []
 
 abbrev globalsV : Visit G (AnyVar G) where
@@ -178,7 +178,7 @@ def ExprAt.handlesFast {Γ : List Ty} {t : Ty} : Expr G Γ t → List HandleSite
   | .let_ e body | .bin _ e body _ => ExprAt.handlesFast e ++ ExprAt.handlesFast body
   | .case e cs _ _ => ExprAt.handlesFast e ++ ClausesAt.handlesFast cs
   | .list items _ => ItemsAt.handlesFast items
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.handlesFast env ++ ExprAt.handlesFast body
+  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.handlesFast env ++ ExprAt.handlesFast body
 def ExprsAt.handlesFast {Γ ts : List Ty} : Exprs G Γ ts → List HandleSite
   | .nil => []
   | .cons e es => ExprAt.handlesFast e ++ ExprsAt.handlesFast es
@@ -215,7 +215,7 @@ def ExprAt.sitesFast {Γ : List Ty} {t : Ty} (D : Defs G) : Expr G Γ t → List
   | .list items _ => ItemsAt.sitesFast D items
   | @ExprAt.close _ _ _ Γ' t' site env hΓ hF _ body =>
     ⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩ :: ExprsAt.sitesFast D env ++ ExprAt.sitesFast D body
-  | @ExprAt.closeEffect _ _ _ Γ' ps r site env hΓ hF _ _ body =>
+  | @ExprAt.closeRequest _ _ _ Γ' ps r site env hΓ hF _ _ body =>
     ⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩ :: ExprsAt.sitesFast D env ++ ExprAt.sitesFast D body
 def ExprsAt.sitesFast {Γ ts : List Ty} (D : Defs G) : Exprs G Γ ts → List AnySite
   | .nil => []
@@ -253,7 +253,7 @@ def ExprAt.globalsFast {Γ : List Ty} {t : Ty} : Expr G Γ t → List (AnyVar G)
   | .let_ e body | .bin _ e body _ => ExprAt.globalsFast e ++ ExprAt.globalsFast body
   | .case e cs _ _ => ExprAt.globalsFast e ++ ClausesAt.globalsFast cs
   | .list items _ => ItemsAt.globalsFast items
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.globalsFast env ++ ExprAt.globalsFast body
+  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.globalsFast env ++ ExprAt.globalsFast body
 def ExprsAt.globalsFast {Γ ts : List Ty} : Exprs G Γ ts → List (AnyVar G)
   | .nil => []
   | .cons e es => ExprAt.globalsFast e ++ ExprsAt.globalsFast es
@@ -316,7 +316,7 @@ theorem ExprAt.collect_map {G : List Ty} {α β : Type} {v : Visit G α} {w : Vi
     ExprAt.collect_global, ExprAt.collect_prim, ExprAt.collect_ctor, ExprAt.collect_tuple, ExprAt.collect_field,
     ExprAt.collect_index, ExprAt.collect_not, ExprAt.collect_neg, ExprAt.collect_lam, ExprAt.collect_update,
     ExprAt.collect_call, ExprAt.collect_let, ExprAt.collect_bin, ExprAt.collect_case, ExprAt.collect_list,
-    ExprAt.collect_close, ExprAt.collect_closeEffect, ExprsAt.collect_nil, ExprsAt.collect_cons, ItemsAt.collect_nil,
+    ExprAt.collect_close, ExprAt.collect_closeRequest, ExprsAt.collect_nil, ExprsAt.collect_cons, ItemsAt.collect_nil,
     ItemsAt.collect_cons, PatchAt.collect_nil, PatchAt.collect_keep, PatchAt.collect_set, ClausesAt.collect_nil,
     ClausesAt.collect_cons, ClausesAt.collect_guarded, List.map_append, List.map_nil]
   all_goals (try split) <;> simp_all
@@ -418,7 +418,7 @@ def ExprAt.sendsFast {Γ : List Ty} {t : Ty} (D : Defs G) : Expr G Γ t → List
   | .let_ e body | .bin _ e body _ => ExprAt.sendsFast D e ++ ExprAt.sendsFast D body
   | .case e cs _ _ => ExprAt.sendsFast D e ++ ClausesAt.sendsFast D cs
   | .list items _ => ItemsAt.sendsFast D items
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.sendsFast D env ++ ExprAt.sendsFast D body
+  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.sendsFast D env ++ ExprAt.sendsFast D body
 def ExprsAt.sendsFast {Γ ts : List Ty} (D : Defs G) : Exprs G Γ ts → List SendSite
   | .nil => []
   | .cons e es => ExprAt.sendsFast D e ++ ExprsAt.sendsFast D es
@@ -522,8 +522,8 @@ theorem ExprAt.inside (hV : Visit.Deep V D) : {Γ : List Ty} → {t : Ty} → (e
       · rw [hV f args hh] at h; cases h
       · exact (ExprAt.inside hV f s h).mono fun y hy => by simp [hh, hy]
     · exact (ExprsAt.inside hV args s h).mono fun y hy => by simp [hy]
-  | _, _, .close _ env _ _ _ body, s, h | _, _, .closeEffect _ env _ _ _ _ body, s, h => by
-    simp only [ExprAt.collect_close, ExprAt.collect_closeEffect, sitesV, List.mem_append, List.mem_singleton] at h
+  | _, _, .close _ env _ _ _ body, s, h | _, _, .closeRequest _ env _ _ _ _ body, s, h => by
+    simp only [ExprAt.collect_close, ExprAt.collect_closeRequest, sitesV, List.mem_append, List.mem_singleton] at h
     rcases h with (rfl | h) | h
     · exact ⟨_, _, _, _, _, _, rfl, fun y hy => by simp [hy]⟩
     · exact (ExprsAt.inside hV env s h).mono fun y hy => by simp [hy]
@@ -643,7 +643,7 @@ def rootFuns (v : ServiceV) : List AnyClosure :=
     v.commands.flatMap (fun x => RuleV.anys x.accepts ++ [x.decide.any] ++ RuleV.anys x.ensures) ++
     v.queries.flatMap (fun q => RuleV.anys q.accepts ++ [q.resolve.any]) ++
     v.machines.flatMap (fun m =>
-      [m.instances.any, m.on.any] ++ m.timers.toList.map (·.due.any) ++ RuleV.anys m.invariants ++ [m.effect.any]) ++
+      [m.instances.any, m.on.any] ++ m.timers.toList.map (·.due.any) ++ RuleV.anys m.invariants ++ [m.entry.any]) ++
     v.reactions.map (·.react.any) ++ v.subscriptions.map (·.wrap.any) ++
     v.deadlines.flatMap (fun r => [r.after.any, r.then_.any, r.at_.any])
 
@@ -655,10 +655,10 @@ def keptFuns : ServiceV → List AnyClosure
         RuleV.anys accepts ++ [decide.any] ++ RuleV.anys ensures) ++
       (declarations.filterMap DeclaredV.query?).flatMap (fun (⟨_name, _input, _output, _reach, _callers, _own, accepts, resolve, _place⟩ : QueryV _records _caller) =>
         RuleV.anys accepts ++ [resolve.any]) ++
-      machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, effect, invariants, _place⟩ :
+      machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, entry, invariants, _place⟩ :
           MachineV _records _event) =>
         [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _lateness⟩ : TimersV _ _ _) => due.any) ++
-          RuleV.anys invariants ++ [effect.any]) ++
+          RuleV.anys invariants ++ [entry.any]) ++
       reactions.map (fun (⟨_name, react, _place⟩ : ReactionV _records _event) => react.any) ++
       subscriptions.map (fun (⟨⟨_name, _sourceEvent, wrap, _place⟩, _source⟩ : SubscriptionV _event) => wrap.any) ++
       deadlines.flatMap (fun (⟨_name, after, then_, _within, at_, _place⟩ : DeadlineV _records _event) =>
@@ -711,7 +711,7 @@ def ExprAt.tysFast {Γ : List Ty} {t : Ty} : Expr G Γ t → List Ty
   | .tuple es _ => t :: ExprsAt.tysFast es
   | .bin _ l r _ => t :: ExprAt.tysFast l ++ ExprAt.tysFast r
   | .not e | .neg e => t :: ExprAt.tysFast e
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => t :: ExprsAt.tysFast env ++ ExprAt.tysFast body
+  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => t :: ExprsAt.tysFast env ++ ExprAt.tysFast body
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => [t]
 def ExprsAt.tysFast {Γ ts : List Ty} : Exprs G Γ ts → List Ty
   | .nil => []

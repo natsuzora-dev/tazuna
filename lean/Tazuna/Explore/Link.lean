@@ -74,7 +74,7 @@ theorem keyable {P : List AnySite} (chk : Ir.Checked P v)
   rw [e] at hreach ⊢
   obtain ⟨hon, hens, -⟩ := hreach
   have hc := Ir.comparableFields_of_embeddableFields _ (embeddables_of_mem hemb _ (List.mem_map_of_mem hsh))
-  simp only [PendingShape.alt, Fields.positional, List.map_cons, PendingShape.fields, RequestShape.fields, Ty.comparableFields, Bool.and_eq_true] at hc
+  simp only [PendingShape.alt, Fields.positional, List.map_cons, PendingShape.fields, ExternalShape.fields, Ty.comparableFields, Bool.and_eq_true] at hc
   obtain ⟨hks, hin, hens', hans, -⟩ := hc
   exact ⟨fun n t k hk => requesterShape_comparable sh.requester _ hks hk, hin,
     fun f hf => ⟨hens f hf, ensuresFn_comparable sh.ensures _ hens' f hf⟩, ⟨hon, hans⟩⟩

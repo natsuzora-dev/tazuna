@@ -246,7 +246,7 @@ theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens
   | .not _, _, _ | .neg _, _, _ => trivial
   | .prim p args h pl, _, _ => Prim.ids hI p pl args h
   | .close .., _, _ => by simp [IdsIn]
-  | .closeEffect .., _, _ => by simp [IdsIn]
+  | .closeRequest .., _, _ => by simp [IdsIn]
 theorem ExprsAt.ids {Γ ts : List Ty} : (es : Exprs G Γ ts) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ →
     IdsIns I ts (ExprsAt.eval D D.eval es ρ)
   | .nil, _, _ => trivial

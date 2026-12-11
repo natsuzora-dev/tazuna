@@ -27,7 +27,7 @@ theorem sort?_of_has : (t : Ty) → L.Has t → t.sorted = true → (L.sort? t).
     cases k <;> try (simp [Ty.sorted] at hs; done)
     case fresh => rfl
     case rule => rfl
-    case effect =>
+    case request =>
       match a, hh with
       | [e], hh => exact Layout.sort?_of_find _ hs hh.2
       | [], _ | _ :: _ :: _, _ => simp [Ty.sorted] at hs

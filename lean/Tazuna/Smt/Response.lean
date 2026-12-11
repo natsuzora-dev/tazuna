@@ -362,7 +362,7 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   replace hd3 : (Ty.tuple sh.responseΓ).isData = true := hd3
   have hdown : Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ()) =
       (Ty.down _ hd0 f0, Ty.down _ hd1 f1, Ty.down _ hd2 f2, Ty.down _ hd3 f3, ()) := by
-    simp only [PendingShape.fields, RequestShape.fields]
+    simp only [PendingShape.fields, ExternalShape.fields]
     have e2 : (Ty.tuple [Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isData = true := by
       simp only [Ty.isData, Ty.isDatas] at hd2 hd3 ⊢; simp [hd2, hd3]
     have e1 : (Ty.tuple [sh.input, Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isData = true := by
@@ -390,7 +390,7 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   have hValR : (sh.pending to (f0, f1, f2, f3, ())).request.value = Ty.down _ hd1 f1 := hY1
   have hholds : (sh.pending to (f0, f1, f2, f3, ())).request.holds value =
       (ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) := by
-    simp only [RequestV.holds, hEns, hValR]
+    simp only [ExternalRequestV.holds, hEns, hValR]
     exact rfl
   have hens : (Holds M c3 ↔ ensuresFits L.count ((sh.ensures.fn (Ty.down _ hd2 f2)).get?) (Ty.down _ hd1 f1) value) ∧
       (Holds M c3 → (holds.denote M).toBool = ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) := by

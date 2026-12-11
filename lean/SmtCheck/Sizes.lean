@@ -26,7 +26,7 @@ def unrolledSum (d : Nat) : Except String Script := do
   pure u.script
 
 def sizeRows : List (String × (Nat → Except String Script)) :=
-  let twice (L : Layout) : Except EncodeGap (Term (L.sort (.dsl .effect [dispSvc.event]))) := ownT L twiceKey (.int 3) [⟨.int, .int 5⟩]
+  let twice (L : Layout) : Except EncodeGap (Term (L.sort (.dsl .request [dispSvc.event]))) := ownT L twiceKey (.int 3) [⟨.int, .int 5⟩]
   let queue := [twice, fun L => ownT L nextKey (.int 3) []]
   [("event", writeScript),
    ("event list", eventsScript),
@@ -34,7 +34,7 @@ def sizeRows : List (String × (Nat → Except String Script)) :=
    ("response", responseMScriptOf),
    ("clock", clockFireScript),
    ("own command step", internalScriptOf),
-   ("own effect step (2 kinds)", fun k => dispScriptOf k twice),
+   ("own request step (2 kinds)", fun k => dispScriptOf k twice),
    ("cascade of 2", fun k => cascadeTermsOf k 2 queue),
    ("cascade at 3 slots (bound, not slots)", fun k => cascadeTermsOf 3 k queue),
    ("event with a cascade of 1", cascEventTermsOf 1),

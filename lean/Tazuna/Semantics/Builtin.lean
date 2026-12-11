@@ -240,10 +240,10 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .declareExternalQuery, ⟨pl, _⟩, args, _ => fun ((name, holds), ()) =>
     .externalQuery name ((Ty.param 0).inst args) ((Ty.param 1).inst args) holds pl
   | .machine, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
-    fun (name, instances, initial, on, tm, effect, invariants, ()) =>
+    fun (name, instances, initial, on, tm, entry, invariants, ()) =>
     Subtype.mk (p := fun (m : MachineV _ _) => m.key = (Ty.param 2).inst args ∧ m.state = (Ty.param 3).inst args)
     { name := name.1, key := (Ty.param 2).inst args, state := (Ty.param 3).inst args,
-      instances, initial := Prim.dn d (.param 3) rfl initial, on, timers := tm, effect, invariants, place := pl } ⟨rfl, rfl⟩
+      instances, initial := Prim.dn d (.param 3) rfl initial, on, timers := tm, entry, invariants, place := pl } ⟨rfl, rfl⟩
   | .timers, _, _, _ => fun (due, lateness, ()) => some ⟨due, lateness⟩
   | .noTimers, _, _, _ => fun () => none
   | .anyMachine, _, _, _ => fun (m, ()) => m.1
@@ -256,13 +256,13 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .externalQuery, ⟨_, name⟩, _, _ => fun (ensures, ()) => (name, ensures)
   | .source, ⟨_, name⟩, _, _ => fun () => name
   | .requestExternalCommand, _, args, h => let d := Prim.dataOf h rfl
-    fun (name, input, onResponse, ()) => .request
+    fun (name, input, onResponse, ()) => .external
     { handle := name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args,
       rejection := some ((Ty.param 3).inst args), value := Prim.dn d (.param 1) rfl input, ensures := .command,
       onResponse }
   | .requestExternalQuery, _, args, h => let d := Prim.dataOf h rfl
     fun ((name, ensures), input, onResponse, ()) =>
-    .request
+    .external
     { handle := name, input := (Ty.param 1).inst args, output := (Ty.param 2).inst args, rejection := none,
       value := Prim.dn d (.param 1) rfl input, ensures := .query ensures, onResponse }
   | .requestCommand, _, args, h => let d := Prim.dataOf h rfl

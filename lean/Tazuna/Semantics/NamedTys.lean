@@ -20,7 +20,7 @@ theorem rootFuns_reach {P : List AnySite} {v : ServiceV} (hr : v.Reach P) : ∀ 
   · exact (hr.machines m hm).on
   · exact ((hr.machines m hm).timer t (Option.mem_toList.1 ht))
   · exact ((hr.machines m hm).invariants ru hru)
-  · exact (hr.machines m hm).effect.site
+  · exact (hr.machines m hm).entry.site
   · exact (hr.reactions x hx).site
   · exact (hr.subscriptions x hx)
   · exact (hr.deadlines x hx).after

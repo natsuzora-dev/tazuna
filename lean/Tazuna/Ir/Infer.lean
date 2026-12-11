@@ -33,7 +33,7 @@ def ofTy (T : List TypeDecl) (args : List ITy) : (t : Ty) → t.within T.length 
     con (T[i]'(Ty.within_adt.1 hw).1).name (ofTys T args as (Ty.within_adt.1 hw).2.1
       (by simp only [Ty.paramsBelow, Bool.and_eq_true] at hp; exact Ty.paramsBelows_iff.1 hp.1))
   | .dsl .closure [u], hw, hp => ofTy T args u (Ty.within_dsl.1 hw u (by simp)) (by simpa [Ty.paramsBelow] using hp)
-  | .dsl .effectClosure [u], hw, hp =>
+  | .dsl .requestClosure [u], hw, hp =>
     ofTy T args u (Ty.within_dsl.1 hw u (by simp)) (by simpa [Ty.paramsBelow] using hp)
   | .dsl k as, hw, hp => con (DslModule.tazuna.name ++ "." ++ k.name) (ofTys T args as (Ty.within_dsl.1 hw)
       (by simpa [Ty.paramsBelow] using hp))
@@ -84,16 +84,16 @@ theorem surfOf_ofTy (T : List TypeDecl) (args : List ITy) (σ : List (Nat × ITy
     simp [surfOf?, ofTy, List.getElem?_eq_getElem (Ty.within_adt.1 hw).1, h]
   | .dsl .closure [u], hw, hp => by
     simp only [surfOf?, ofTy]; exact surfOf_ofTy T args σ u _ _
-  | .dsl .effectClosure [u], hw, hp => by
+  | .dsl .requestClosure [u], hw, hp => by
     simp only [surfOf?, ofTy]; exact surfOf_ofTy T args σ u _ _
-  | .dsl .closure [], hw, hp | .dsl .effectClosure [], hw, hp => by simp [surfOf?, ofTy, surfOfs?, ofTys]
-  | .dsl .closure (a :: b :: as), hw, hp | .dsl .effectClosure (a :: b :: as), hw, hp => by
+  | .dsl .closure [], hw, hp | .dsl .requestClosure [], hw, hp => by simp [surfOf?, ofTy, surfOfs?, ofTys]
+  | .dsl .closure (a :: b :: as), hw, hp | .dsl .requestClosure (a :: b :: as), hw, hp => by
     have h := surfOfs_ofTys T args σ (a :: b :: as) (Ty.within_dsl.1 hw) (by simpa [Ty.paramsBelow] using hp)
     simp only [surfOf?, ofTy]; rw [h]; simp
   | .dsl .spec as, hw, hp | .dsl .service as, hw, hp | .dsl .command as, hw, hp | .dsl .query as, hw, hp
   | .dsl .callers as, hw, hp | .dsl .machine as, hw, hp | .dsl .lateness as, hw, hp | .dsl .reaction as, hw, hp
   | .dsl .external as, hw, hp | .dsl .externalCommand as, hw, hp | .dsl .externalQuery as, hw, hp
-  | .dsl .source as, hw, hp | .dsl .declared as, hw, hp | .dsl .effect as, hw, hp | .dsl .subscription as, hw, hp
+  | .dsl .source as, hw, hp | .dsl .declared as, hw, hp | .dsl .request as, hw, hp | .dsl .subscription as, hw, hp
   | .dsl .model as, hw, hp | .dsl .scope as, hw, hp | .dsl .values as, hw, hp | .dsl .valuesFor as, hw, hp
   | .dsl .budgets as, hw, hp | .dsl .bounds as, hw, hp | .dsl .bound as, hw, hp
   | .dsl .deadline as, hw, hp
@@ -170,11 +170,11 @@ theorem wf_ofTy {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : 
     have hTi : T[i] = d := by rw [List.getElem?_eq_getElem hi] at hdi; exact Option.some.inj hdi
     exact wf_con (by rw [length_ofTys, hTi, hl]; exact Elab.conArity_decl hT (hTi ▸ List.getElem?_eq_getElem hi))
       (wf_ofTys hT ha as _ _ hds (by simpa [Ty.surfOk] using hs))
-  | .dsl .closure _, _, _, _, hs | .dsl .effectClosure _, _, _, _, hs => by simp [Ty.surfOk, Dsl.kept] at hs
+  | .dsl .closure _, _, _, _, hs | .dsl .requestClosure _, _, _, _, hs => by simp [Ty.surfOk, Dsl.kept] at hs
   | .dsl .spec as, hw, hp, hd, hs | .dsl .service as, hw, hp, hd, hs | .dsl .command as, hw, hp, hd, hs | .dsl .query as, hw, hp, hd, hs
   | .dsl .callers as, hw, hp, hd, hs | .dsl .machine as, hw, hp, hd, hs | .dsl .lateness as, hw, hp, hd, hs | .dsl .reaction as, hw, hp, hd, hs
   | .dsl .external as, hw, hp, hd, hs | .dsl .externalCommand as, hw, hp, hd, hs | .dsl .externalQuery as, hw, hp, hd, hs
-  | .dsl .source as, hw, hp, hd, hs | .dsl .declared as, hw, hp, hd, hs | .dsl .effect as, hw, hp, hd, hs | .dsl .subscription as, hw, hp, hd, hs
+  | .dsl .source as, hw, hp, hd, hs | .dsl .declared as, hw, hp, hd, hs | .dsl .request as, hw, hp, hd, hs | .dsl .subscription as, hw, hp, hd, hs
   | .dsl .model as, hw, hp, hd, hs | .dsl .scope as, hw, hp, hd, hs | .dsl .values as, hw, hp, hd, hs | .dsl .valuesFor as, hw, hp, hd, hs
   | .dsl .budgets as, hw, hp, hd, hs | .dsl .bounds as, hw, hp, hd, hs | .dsl .bound as, hw, hp, hd, hs
   | .dsl .deadline as, hw, hp, hd, hs

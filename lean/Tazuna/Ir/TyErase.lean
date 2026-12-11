@@ -1,6 +1,6 @@
 import Tazuna.Ir.Ty
 
-/-! A type as inference sees it. Inference types a kept function a built-in takes (`Closure`, `EffectClosure`) as the
+/-! A type as inference sees it. Inference types a kept function a built-in takes (`Closure`, `RequestClosure`) as the
 function it keeps, and a custom type by its declaration and arguments, so `erase` drops both. A kept function stays
 where it is anywhere but as a function's parameter: inference never sees one there, so a type whose erasure is one
 inference wrote holds kept functions only as parameters. -/

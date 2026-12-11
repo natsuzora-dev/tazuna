@@ -906,7 +906,7 @@ theorem responseWire_dec {ns : Bind} {lookup : String → Option IdV} {o : Ty} (
     obtain ⟨y, hy, hs⟩ := dec_same ho hoc hid hw
     exact ⟨y, fun b hb => by simp only [decResponse, hb, hy], hs, ids_iff hw hs⟩
 
-theorem request_types {R : ValRen} {e : Ty} {a b : RequestV e} (h : RequestV.Rel R a b) :
+theorem request_types {R : ValRen} {e : Ty} {a b : ExternalRequestV e} (h : ExternalRequestV.Rel R a b) :
     b.output = a.output ∧ b.rejection = a.rejection := by
   cases h; exact ⟨rfl, rfl⟩
 

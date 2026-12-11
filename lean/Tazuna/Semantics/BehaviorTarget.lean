@@ -198,14 +198,14 @@ def Sent (base : List (Pending v.event)) (outs : List OutLine) (a : Acc v) : Pro
   ∃ ps, a.state.pending = base ++ ps ∧ a.out = outs ++ ps.map Pending.line
 
 theorem start_sent {base : List (Pending v.event)} {outs : List OutLine} :
-    (effs : List (Requester × EffectV v.event)) → (hok : ∀ x ∈ effs, EffOk v x.2) → (a : Acc v) → Sent base outs a →
-    Sent base outs (start a effs hok)
+    (reqs : List (Requester × RequestV v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) → (a : Acc v) → Sent base outs a →
+    Sent base outs (start a reqs hok)
   | [], _, _, h => h
-  | (snd, .request r) :: effs, hok, a, h => start_sent effs _ _ (by
+  | (snd, .external r) :: reqs, hok, a, h => start_sent reqs _ _ (by
       obtain ⟨ps, hp, hout⟩ := h
       exact ⟨ps ++ [⟨a.state.nextId, snd, (r.ownerIn v.declared).get (hok _ List.mem_cons_self), r⟩],
         by simp [Acc.request, hp], by simp [Acc.request, hout, Pending.line]⟩)
-  | (_, .own _) :: effs, _, _, h => start_sent effs _ _ h
+  | (_, .own _) :: reqs, _, _, h => start_sent reqs _ _ h
 
 theorem applyEvents_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} : (evs : List v.event.den0) →
     (a : Acc v) → Sent base outs a → Sent base outs (applyEvents a evs)
@@ -272,7 +272,7 @@ theorem finish_sent [Runnable v] (s0 : State v) (r : Acc v) {base : List (Pendin
         (fun a e rest _ h b hb => runOwn_sent { a with own := rest } e h b hb) _ r hr a h
       exact ⟨base, ps, h0, h1, h2⟩
 
-theorem fire_pending (s : State v) (t : Option (TimerRef v)) : ∀ s' effs, fire s t = some (s', effs) →
+theorem fire_pending (s : State v) (t : Option (TimerRef v)) : ∀ s' reqs, fire s t = some (s', reqs) →
     s'.pending = s.pending := fun _ _ h => by rw [fire_state h]
 
 theorem step_sent [Runnable v] (s : State v) (x : Input v) :
@@ -295,13 +295,13 @@ theorem step_sent [Runnable v] (s : State v) (x : Input v) :
     obtain rfl := hc
     exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _) (applyEvents_sent _ _ (h0 _))
   | clock advance =>
-    obtain ⟨s', effs, -, hf, rfl⟩ := hc
+    obtain ⟨s', reqs, -, hf, rfl⟩ := hc
     exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _)
-      (start_sent _ _ _ (by have := h0 s'; rwa [fire_pending _ _ s' effs hf] at this))
+      (start_sent _ _ _ (by have := h0 s'; rwa [fire_pending _ _ s' reqs hf] at this))
   | timer t =>
-    obtain ⟨s', effs, -, hf, rfl⟩ := hc
+    obtain ⟨s', reqs, -, hf, rfl⟩ := hc
     exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _)
-      (start_sent _ _ _ (by have := h0 s'; rwa [fire_pending _ _ s' effs hf] at this))
+      (start_sent _ _ _ (by have := h0 s'; rwa [fire_pending _ _ s' reqs hf] at this))
 
 theorem step_outsWait [Runnable v] (s : State v) (x : Input v) :
     ∀ l ∈ (step v s x).out, ∃ p ∈ (step v s x).state.pending, l = p.line := by

@@ -43,7 +43,7 @@ def Ensures.fn {i o : Ty} : {j : Option Ty} → (k : Ensures (fun t => (Γ : Lis
   | _, .command, _ => .command
   | _, .query ⟨_, s⟩, env => .query (s.fn env)
 
-structure RequestShape (e : Ty) where
+structure ExternalShape (e : Ty) where
   external : String
   handle : HandleName
   input : Ty
@@ -54,9 +54,9 @@ structure RequestShape (e : Ty) where
   onResponse : DataSite responseΓ (Ty.fn [responseTy output rejection] (.list e))
   hfields : (Ty.tuple [input, .tuple ensures.capturedΓ, .tuple responseΓ]).isData = true
 
-abbrev RequestShape.name {e : Ty} (sh : RequestShape e) : String := sh.handle.name
+abbrev ExternalShape.name {e : Ty} (sh : ExternalShape e) : String := sh.handle.name
 
-theorem RequestShape.response_data {e : Ty} (sh : RequestShape e) : (responseTy sh.output sh.rejection).isData = true := by
+theorem ExternalShape.response_data {e : Ty} (sh : ExternalShape e) : (responseTy sh.output sh.rejection).isData = true := by
   have h := sh.onResponse.ht
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
   exact h.1.1
@@ -73,22 +73,22 @@ theorem Ensures.capturedΓ_of_get? {i o : Ty} {j : Option Ty} {k : Ensures (fun 
   | command => cases h
   | query f => cases h; rfl
 
-abbrev RequestShape.ensuresΓ {e : Ty} (sh : RequestShape e) : List Ty := sh.ensures.capturedΓ
+abbrev ExternalShape.ensuresΓ {e : Ty} (sh : ExternalShape e) : List Ty := sh.ensures.capturedΓ
 
-def RequestShape.fields {e : Ty} (sh : RequestShape e) : List Ty := [sh.input, .tuple sh.ensuresΓ, .tuple sh.responseΓ]
+def ExternalShape.fields {e : Ty} (sh : ExternalShape e) : List Ty := [sh.input, .tuple sh.ensuresΓ, .tuple sh.responseΓ]
 
-structure PendingShape (e : Ty) extends RequestShape e where
+structure PendingShape (e : Ty) extends ExternalShape e where
   ks : List Ty
   requester : RequesterShape ks
   hks : (Ty.tuple ks).isData = true
 
-def PendingShape.fields {e : Ty} (sh : PendingShape e) : List Ty := .tuple sh.ks :: sh.toRequestShape.fields
+def PendingShape.fields {e : Ty} (sh : PendingShape e) : List Ty := .tuple sh.ks :: sh.toExternalShape.fields
 
 def PendingShape.alt {e : Ty} (sh : PendingShape e) : Alt Ty := ⟨sh.name, Fields.positional sh.fields⟩
 
 theorem PendingShape.hdata {e : Ty} (sh : PendingShape e) : (Ty.tuple sh.fields).isData = true := by
   have h1 := sh.hks; have h2 := sh.hfields
-  simp only [PendingShape.fields, RequestShape.fields, Ty.isData, Ty.isDatas, Bool.and_eq_true] at h1 h2 ⊢
+  simp only [PendingShape.fields, ExternalShape.fields, Ty.isData, Ty.isDatas, Bool.and_eq_true] at h1 h2 ⊢
   exact ⟨h1, h2⟩
 
 def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens sh.fields) : Step.Pending e :=
@@ -99,13 +99,13 @@ def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens 
 
 
 def requesterShapes (v : ServiceV) : List ((ks : List Ty) × RequesterShape ks × List AnySite) :=
-  v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.effect.uses sitesC⟩) ++
+  v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.entry.uses sitesC⟩) ++
     v.reactions.map fun x => ⟨[], .reaction x.name, x.react.uses sitesC⟩
 
-def requestShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (sites : List AnySite) : List (RequestShape e) :=
+def externalShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (sites : List AnySite) : List (ExternalShape e) :=
   declared.flatMap fun (x, d) =>
     let mk (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) :
-        List (RequestShape e) :=
+        List (ExternalShape e) :=
       (sitesOf sites (Ty.fn [responseTy o j] (.list e))).filterMap fun ⟨aΓ, a⟩ =>
         if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isData = true then
           some ⟨x, name, i, o, j, ens, aΓ, a, h⟩
@@ -115,12 +115,12 @@ def requestShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (si
     | .externalQuery n i o _ _ => (sitesOf sites (Ty.fn [i, o] .bool)).flatMap fun s => mk n i o none (.query s)
     | _ => []
 
-def requestShapes (v : ServiceV) (sites : List AnySite) : List (RequestShape v.event) :=
-  requestShapesAt v.declared v.event sites
+def externalShapes (v : ServiceV) (sites : List AnySite) : List (ExternalShape v.event) :=
+  externalShapesAt v.declared v.event sites
 
 def allShapes (v : ServiceV) : List (PendingShape v.event) :=
   (requesterShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
-    if h : (Ty.tuple ks).isData = true then (requestShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
+    if h : (Ty.tuple ks).isData = true then (externalShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
     else []
 
 def RequesterShape.key : {ks : List Ty} → RequesterShape ks → String × Option Ty
@@ -207,13 +207,13 @@ theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allSh
   split at h
   · simp only [List.mem_map] at h
     obtain ⟨rq, hrq, rfl⟩ := h
-    simp only [requestShapes, requestShapesAt, List.mem_flatMap] at hrq
+    simp only [externalShapes, externalShapesAt, List.mem_flatMap] at hrq
     obtain ⟨⟨x, d⟩, hd, hrq⟩ := hrq
     have hmk : ∀ (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j),
         (∀ s ∈ ens.get?, s.2.any ∈ S) → ∀ rq' ∈ ((sitesOf S (Ty.fn [responseTy o j] (.list v.event))).filterMap
           fun (⟨aΓ, a⟩ : (Γ : List Ty) × DataSite Γ _) =>
           if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isData = true then
-            some (⟨x, name, i, o, j, ens, aΓ, a, h⟩ : RequestShape v.event) else none),
+            some (⟨x, name, i, o, j, ens, aΓ, a, h⟩ : ExternalShape v.event) else none),
         rq'.input = i ∧ (rq'.onResponse.any : AnySite) ∈ S ∧
           ∀ s ∈ rq'.ensures.get?, s.2.any ∈ S := by
       intro name i o j ens hens rq' hrq'

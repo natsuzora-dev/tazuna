@@ -82,7 +82,7 @@ theorem queryCode_like {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {k : Ter
 
 theorem reactCode_like {r e : Ty} {m : MachineV r e} {rc : ReactCode L m} {k : Term .bool}
     (h : ReactCode.of L m = .ok (rc, k)) :
-    Like _ rc.instances rc.instances ∧ Like _ rc.on rc.on ∧ Like _ rc.effect rc.effect := by
+    Like _ rc.instances rc.instances ∧ Like _ rc.on rc.on ∧ Like _ rc.entry rc.entry := by
   simp only [ReactCode.of] at h
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨o, c2⟩, h2, h⟩ := bind_ok.1 h
@@ -148,9 +148,9 @@ theorem fwd_firstSlots (t : Ty) (ht : t.termCoded = true) : (S S' : List (Slot [
         fwd_ok (by simp [hl])
 
 theorem fwd_reactAt (m : MachineV r e) (hk : m.key.termCoded = true) {rc : ReactCode L m}
-    (hon : Like _ rc.on rc.on) (hfx : Like _ rc.effect rc.effect) (N : Found L (Ty.next m.state))
+    (hon : Like _ rc.on rc.on) (hfx : Like _ rc.entry rc.entry) (N : Found L (Ty.next m.state))
     {So So' : List (InstanceSlot L m)} (hSo : So.length = So'.length) (init dflt : Term (L.sort m.state))
-    (nilT : Term (L.sort (.list (.dsl .effect [e])))) {records records' : Term (L.sort r)} {now now' : Term .int}
+    (nilT : Term (L.sort (.list (.dsl .request [e])))) {records records' : Term (L.sort r)} {now now' : Term .int}
     {evc evc' : Code L e} (hev : Like e evc evc') (p p' : Slot [L.sort m.key] × Term .bool) :
     Fwd (fun _ _ => True) (reactAt L m hk rc N So init dflt nilT records now evc p)
       (reactAt L m hk rc N So' init dflt nilT records' now' evc' p') := by
@@ -164,7 +164,7 @@ theorem fwd_reactAt (m : MachineV r e) (hk : m.key.termCoded = true) {rc : React
     fwd_ok trivial
 
 theorem fwd_encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m : MachineV r e) (me : MachineEnv L m)
-    {rc : ReactCode L m} (hrc : Like _ rc.instances rc.instances ∧ Like _ rc.on rc.on ∧ Like _ rc.effect rc.effect)
+    {rc : ReactCode L m} (hrc : Like _ rc.instances rc.instances ∧ Like _ rc.on rc.on ∧ Like _ rc.entry rc.entry)
     (tbl tbl' : Term (L.sort m.table)) (records records' : Term (L.sort r))
     (now now' : Term .int) (ev ev' : Term (L.sort e)) :
     Fwd (fun _ _ => True) (encodeReact L hr he m me rc tbl records now ev)
@@ -313,11 +313,11 @@ theorem fwd_encodeOwnQuery (shs : List (PendingShape v.event)) (senv : ServiceEn
 theorem fwd_encodeOwnKind (P : List AnySite) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs) (nR : Nat)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : Like _ apply apply)
     (records records' : Term (L.sort v.records))
-    (now now' fresh fresh' n n' q q' : Term .int) (eff eff' : Term (.dt senv.dE))
+    (now now' fresh fresh' n n' q q' : Term .int) (req req' : Term (.dt senv.dE))
     (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines) (j : Nat) (key : OwnKey)
     (hk : key ∈ L.ownsOf v.event) :
-    Fwd (fun _ _ => True) (encodeOwnKind L P v shs senv nR apply records now fresh n q eff xs j key hk)
-      (encodeOwnKind L P v shs senv nR apply records' now' fresh' n' q' eff' xs' j key hk) := by
+    Fwd (fun _ _ => True) (encodeOwnKind L P v shs senv nR apply records now fresh n q req xs j key hk)
+      (encodeOwnKind L P v shs senv nR apply records' now' fresh' n' q' req' xs' j key hk) := by
   unfold encodeOwnKind
   generalize (senv.owns key hk).1 = sh
   cases sh with
@@ -336,10 +336,10 @@ theorem fwd_encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (shs 
     (senv : ServiceEnv L P v shs)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : Like _ apply apply)
     (records records' : Term (L.sort v.records))
-    (now now' fresh fresh' n n' q q' : Term .int) (eff eff' : Term (L.sort (.dsl .effect [v.event])))
+    (now now' fresh fresh' n n' q q' : Term .int) (req req' : Term (L.sort (.dsl .request [v.event])))
     (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
-    Fwd (fun _ _ => True) (encodeOwnStep L P live v shs senv apply records now fresh n q eff xs)
-      (encodeOwnStep L P live v shs senv apply records' now' fresh' n' q' eff' xs') := by
+    Fwd (fun _ _ => True) (encodeOwnStep L P live v shs senv apply records now fresh n q req xs)
+      (encodeOwnStep L P live v shs senv apply records' now' fresh' n' q' req' xs') := by
   unfold encodeOwnStep
   refine fwd_bind (fwd_mapM (R := Eq) (R' := fun _ _ => True) (fun k k' hk => ?_) (forall2_refl (fun _ => rfl) _))
     fun _ _ _ => fwd_ok trivial
@@ -350,7 +350,7 @@ theorem fwd_encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (shs 
 theorem fwd_encodeSettle (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : Like _ apply apply)
-    (dflt : Term (L.sort (.dsl .effect [v.event]))) (now now' : Term .int) :
+    (dflt : Term (L.sort (.dsl .request [v.event]))) (now now' : Term .int) :
     (fuel k : Nat) → (S S' : List (OwnSlot L v.event)) → (t t' : StepTerms L v shs) →
     Fwd (fun _ _ => True)
       (encodeSettle L P live v shs senv apply dflt now fuel k S t)

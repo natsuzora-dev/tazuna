@@ -139,8 +139,8 @@ theorem requesterLeaves_multi {a b : Requester} (h : Requester.Rel R a b) :
 
 theorem pendingLeaves_multi {R : Renaming} {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
     Multi R.ctr.rel (pendingLeaves ctrLeaf p) (pendingLeaves ctrLeaf q) := by
-  obtain ⟨id, snd, ext, req⟩ := p
-  obtain ⟨id', snd', ext', req'⟩ := q
+  obtain ⟨id, snd, ext, xr⟩ := p
+  obtain ⟨id', snd', ext', xr'⟩ := q
   obtain ⟨-, hsnd, -, hreq⟩ := h
   cases hreq with
   | mk name input output rej hval hens hon =>
@@ -240,8 +240,8 @@ theorem funKey_write {σ σ' : Nat → Nat} {δ δ' : Int} (hR : ∀ c c', R.ctr
 theorem pendingKey_write {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} (hR : ∀ c c', R.ctr.rel c c' → σ c = σ' c')
     (hW : ∀ w w', R.wire.rel w w' → ω w = ω' w') (hsh : R.ctr.shift = δ - δ') {e : Ty} {p q : Pending e}
     (h : Pending.Rel R p q) : pendingKey σ ω δ p = pendingKey σ' ω' δ' q := by
-  obtain ⟨id, snd, ext, req⟩ := p
-  obtain ⟨id', snd', ext', req'⟩ := q
+  obtain ⟨id, snd, ext, xr⟩ := p
+  obtain ⟨id', snd', ext', xr'⟩ := q
   obtain ⟨hid, hsnd, rfl, hreq⟩ := h
   cases hreq with
   | mk name input output rej hval hens hon =>

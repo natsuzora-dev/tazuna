@@ -85,8 +85,8 @@ def codesFit {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} : SymInp
 /-- What a clock step to `time` that fires `t`'s timer computes fits the solver's sorts. -/
 def tickFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) (time : Int) (t : Option (TimerRef v)) : Prop :=
   clockFit S { s with now := time } t ∧
-    ∀ s' effs, Step.fire { s with now := time } t = some (s', effs) →
-      ∀ hok, finishFits S w shs (Step.start { state := s' } effs hok)
+    ∀ s' reqs, Step.fire { s with now := time } t = some (s', reqs) →
+      ∀ hok, finishFits S w shs (Step.start { state := s' } reqs hok)
 
 def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : Input v → Prop
   | .command i caller input =>
@@ -240,8 +240,8 @@ theorem step_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checke
       hfin hcodes hR hst (tm := none) trivial senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h)
       (fun _ _ hok hf => liveJ_clock chk.reach rfl _ _ hf hok) hcl ((sitesT_exact hsit).1 hcs)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
-    obtain ⟨s', effs, -, hf, rfl⟩ := Step.begins_inv hb
-    exact ex.2.2 hcond s' effs hf _
+    obtain ⟨s', reqs, -, hf, rfl⟩ := Step.begins_inv hb
+    exact ex.2.2 hcond s' reqs hf _
   | timer j k =>
     obtain ⟨tm, rfl, htm⟩ := decode_timer hx
     obtain ⟨⟨o, c⟩, hcl, henc⟩ := bind_ok.1 henc
@@ -252,8 +252,8 @@ theorem step_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checke
       hfin hcodes hR hR.now htm senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h)
       (fun _ _ hok hf => liveJ_clock chk.reach rfl _ _ hf hok) hcl ((sitesT_exact hsit).1 hcs)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
-    obtain ⟨s', effs, -, hf, rfl⟩ := Step.begins_inv hb
-    exact ex.2.2 hcond s' effs hf _
+    obtain ⟨s', reqs, -, hf, rfl⟩ := Step.begins_inv hb
+    exact ex.2.2 hcond s' reqs hf _
 
 end
 

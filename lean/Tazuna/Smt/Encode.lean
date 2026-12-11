@@ -13,13 +13,13 @@ inductive Unencodable where
   | function (t : Ty)
   | equality (t : Ty)
   | builtin (name : String)
-  | effectClosure
+  | requestClosure
   | unsortable (t : Ty)
   | slots (t : Ty)
 
 inductive LayoutGap where
   | type (t : Ty)
-  | effectKind (name : String)
+  | externalKind (name : String)
   | instanceSlots (t : Ty)
 
 inductive EncodeGap where
@@ -47,7 +47,7 @@ instance {i o : Ty} {j : Option Ty} : DecidableEq (Ensures (fun _ => SiteKey) i 
   | .command, .command => isTrue rfl
   | .query a, .query b => if h : a = b then isTrue (h ▸ rfl) else isFalse fun e => by cases e; exact h rfl
 
-structure EffectKey where
+structure ExternalKey where
   event : Ty
   name : HandleName
   input : Ty
@@ -61,7 +61,7 @@ def _root_.Tazuna.Ir.Ensures.keyΓ {i o : Ty} : {j : Option Ty} → Ensures (fun
   | _, .command => []
   | _, .query s => s.Γ
 
-def EffectKey.fields (k : EffectKey) : List Ty :=
+def ExternalKey.fields (k : ExternalKey) : List Ty :=
   [k.input, .tuple k.ensures.keyΓ, .tuple k.response.Γ]
 
 def _root_.Tazuna.Ir.OwnKey.stepTys : OwnKey → List Ty
@@ -70,16 +70,16 @@ def _root_.Tazuna.Ir.OwnKey.stepTys : OwnKey → List Ty
 
 structure Layout where
   types : List (Ty × Nat) := []
-  effects : List EffectKey := []
+  externals : List ExternalKey := []
   owns : List OwnKey := []
   written : Written := {}
 
-def Layout.effectsOf (L : Layout) (e : Ty) : List EffectKey := L.effects.filter fun k => (Ty.same k.event e).isSome
+def Layout.externalsOf (L : Layout) (e : Ty) : List ExternalKey := L.externals.filter fun k => (Ty.same k.event e).isSome
 
 def Layout.ownsOf (L : Layout) (e : Ty) : List OwnKey := L.owns.filter fun k => (Ty.same k.event e).isSome
 
-def Layout.effectFields (L : Layout) (e : Ty) : List (List Ty) :=
-  (L.effectsOf e).map (·.fields) ++ (L.ownsOf e).map (·.fields)
+def Layout.requestFields (L : Layout) (e : Ty) : List (List Ty) :=
+  (L.externalsOf e).map (·.fields) ++ (L.ownsOf e).map (·.fields)
 
 def Layout.findFrom (t : Ty) : List (Ty × Nat) → Nat → Option (Nat × Nat)
   | [], _ => none
@@ -188,9 +188,9 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .closure => .closure
   | .externalCommand | .command | .query | .callers => .name
   | .externalQuery => .nameEnsures
-  | .spec | .service | .machine | .reaction | .external | .source | .declared | .effect | .subscription | .lateness
+  | .spec | .service | .machine | .reaction | .external | .source | .declared | .request | .subscription | .lateness
   | .anyService | .anyMachine | .timers | .model | .scope | .values | .valuesFor | .budgets | .bounds | .bound | .deadline
-  | .fresh | .effectClosure | .inputKind | .explore | .search | .rule => .term
+  | .fresh | .requestClosure | .inputKind | .explore | .search | .rule => .term
 
 abbrev DslCode (L : Layout) (k : Dsl) (a : List Ty) : Type := k.coding.Code (L.sort (.dsl k a))
 
@@ -366,14 +366,14 @@ def lacks (t : Ty) : EncodeGap := if t.sorted then .layout (.type t) else .unenc
 
 def lacksKind (name : String) (fields : List Ty) : EncodeGap :=
   if !(Ty.tuple fields).isData then .unencodable (.function (.tuple fields))
-  else if Ty.sorteds fields then .layout (.effectKind name) else .unencodable (.unsortable (.tuple fields))
+  else if Ty.sorteds fields then .layout (.externalKind name) else .unencodable (.unsortable (.tuple fields))
 
 section
 variable (L : Layout)
 
 structure SortedLayout : Prop where
   types : ∀ p ∈ L.types, p.1.sorted = true
-  effects : ∀ k ∈ L.effects, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true
+  externals : ∀ k ∈ L.externals, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true
   owns : ∀ k ∈ L.owns, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true
 
 end
@@ -534,15 +534,15 @@ def freshDefault : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k 
   | .rule, _ => some (.bool false)
   | _, _ => none
 
-def effectDefault (e : Ty) : Option (Term (L.sort (.dsl .effect [e]))) := do
-  let _ ← L.find? (.dsl .effect [e])
-  match (L.effectFields e).head? with
-  | none => pure (.ctor (L.dtOf (.dsl .effect [e])) 0 [])
-  | some fs => pure (.ctor (L.dtOf (.dsl .effect [e])) 0 (← defaultsWith L (freshDefault L) fs))
+def requestDefault (e : Ty) : Option (Term (L.sort (.dsl .request [e]))) := do
+  let _ ← L.find? (.dsl .request [e])
+  match (L.requestFields e).head? with
+  | none => pure (.ctor (L.dtOf (.dsl .request [e])) 0 [])
+  | some fs => pure (.ctor (L.dtOf (.dsl .request [e])) 0 (← defaultsWith L (freshDefault L) fs))
 
 def defaultT : (t : Ty) → Option (Term (L.sort t)) :=
   defaultWith L fun
-    | .effect, [e] => effectDefault L e
+    | .request, [e] => requestDefault L e
     | .fresh, _ => some (.int 0)
     | .rule, _ => some (.bool false)
     | _, _ => none
@@ -767,20 +767,20 @@ def pickCode (lt : Term .int → Term .int → Term .bool) (a : Ty) (b : Term (L
   let empty ← ctorOf L (Ty.result a Ty.pickError) 1 [⟨_, ← ctorOf L Ty.pickError 0 []⟩]
   pure (.ite (anySlotT S ws) found (.ite (anySlotT S (S.map fun _ => .bool true)) tie empty), guardsT S (R.map (·.2)))
 
-def effectT (key : EffectKey) (input : Term (L.sort key.input)) (ens response : List (Σ s, Term s)) :
-    Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
-  let F ← Found.of L (.dsl .effect [key.event])
-  let k ← need (lacksKind key.name.name key.fields) ((L.effectsOf key.event).findIdx? (· == key))
+def externalT (key : ExternalKey) (input : Term (L.sort key.input)) (ens response : List (Σ s, Term s)) :
+    Except EncodeGap (Term (L.sort (.dsl .request [key.event]))) := do
+  let F ← Found.of L (.dsl .request [key.event])
+  let k ← need (lacksKind key.name.name key.fields) ((L.externalsOf key.event).findIdx? (· == key))
   let de ← tupleD L key.ensures.keyΓ
   let da ← tupleD L key.response.Γ
   pure (F.term (.ctor F.d k [⟨_, input⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 response⟩]))
 
 def ownT (key : OwnKey) (input : Term (L.sort key.input)) (response : List (Σ s, Term s)) :
-    Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
-  let F ← Found.of L (.dsl .effect [key.event])
+    Except EncodeGap (Term (L.sort (.dsl .request [key.event]))) := do
+  let F ← Found.of L (.dsl .request [key.event])
   let k ← need (lacksKind key.name.name key.fields) ((L.ownsOf key.event).findIdx? (· == key))
   let da ← tupleD L key.response.Γ
-  pure (F.term (.ctor F.d ((L.effectsOf key.event).length + k) [⟨_, input⟩, ⟨_, .ctor da 0 response⟩]))
+  pure (F.term (.ctor F.d ((L.externalsOf key.event).length + k) [⟨_, input⟩, ⟨_, .ctor da 0 response⟩]))
 
 def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
   match p, lit, args, h with
@@ -959,14 +959,14 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : 
   | .externalQuery, n, _, _ => .ok fun (ens, ()) => .ok ((n, ens), tt)
   | .requestExternalCommand, _, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.sortedE _ input
-    let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args,
+    let key : ExternalKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args,
       some ((Ty.param 3).inst args), .command, oa.key⟩
-    pure (← effectT L key it [] oa.env, tt)
+    pure (← externalT L key it [] oa.env, tt)
   | .requestExternalQuery, _, args, _ => .ok fun ((name, ens), input, oa, ()) => do
     let it ← Code.sortedE _ input
-    let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args, none,
+    let key : ExternalKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args, none,
       .query ens.key, oa.key⟩
-    pure (← effectT L key it ens.env oa.env, tt)
+    pure (← externalT L key it ens.env oa.env, tt)
   | .command, n, _, _ => .ok fun (_, _, _, _, ()) => .ok (n, tt)
   | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => .ok fun _ => .ok ((⟨"", ""⟩ : HandleName), tt)
   | .rule, _, _, _ => .ok fun _ => .ok (tt, tt)
@@ -1060,7 +1060,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
     let (ss, c) ← encodes env σ
     let ts ← need (.unencodable (.function (.tuple Γ'))) (Codes.sorted? _ ss)
     pure (⟨⟨site, Γ'⟩, ts⟩, c)
-  | .closeEffect site .., _ => .error (.unencodable .effectClosure (some site.place))
+  | .closeRequest site .., _ => .error (.unencodable .requestClosure (some site.place))
 def encodes {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Codes L Γ → Enc (Codes L ts)
   | .nil, _ => .ok ((), tt)
   | .cons e es, σ => do
@@ -1177,16 +1177,16 @@ theorem addFieldsWith_eq : (L : Layout) → (fs : List (Field Ty)) → addFields
   | _, [] => rfl
   | L, ⟨_, t⟩ :: fs => addFieldsWith_eq (addTyWith slots dsl L t) fs
 
-def addEffect (L : Layout) (e : Ty) : Layout :=
-  ((L.effectFields e).foldl (fun L fs => addTysWith slots (fun L _ _ => L) L fs) L).push (.dsl .effect [e])
+def addRequest (L : Layout) (e : Ty) : Layout :=
+  ((L.requestFields e).foldl (fun L fs => addTysWith slots (fun L _ _ => L) L fs) L).push (.dsl .request [e])
 
-def effectSlots (L : Layout) : Ty → Nat
-  | .list (.dsl .effect [e]) => if (L.effectFields e).isEmpty then 0 else slots (.list (.dsl .effect [e]))
+def requestSlots (L : Layout) : Ty → Nat
+  | .list (.dsl .request [e]) => if (L.requestFields e).isEmpty then 0 else slots (.list (.dsl .request [e]))
   | t => slots t
 
 def addTys (L : Layout) (ts : List Ty) : Layout :=
-  addTysWith (effectSlots slots L) (fun L k a => match k, a with
-    | .effect, [e] => addEffect (effectSlots slots L) L e | _, _ => L) L ts
+  addTysWith (requestSlots slots L) (fun L k a => match k, a with
+    | .request, [e] => addRequest (requestSlots slots L) L e | _, _ => L) L ts
 
 end
 
@@ -1198,13 +1198,13 @@ def sort? (L : Layout) (t : Ty) : Option SmtSort :=
 def datatype? (L : Layout) : Ty × Nat → Option Datatype
   | (.tuple ts, _) => do pure ⟨[← ts.mapM L.sort?]⟩
   -- A datatype needs a constructor (SMT-LIB declares none without one), so a type without variants gets one that codes
-  -- no value; so does the effect datatype with no kind.
+  -- no value; so does the request datatype with no kind.
   | (.adt _ _ [], _) => some ⟨[[]]⟩
   | (.adt _ _ vs, _) => do pure ⟨← vs.mapM (·.tys.mapM L.sort?)⟩
   | (.id, _) => some ⟨[[.int, .str], [.str]]⟩
   | (.bag t, n) | (.list t, n) => do pure ⟨[List.replicate n (← L.sort? (.tuple [Ty.bool, t]))]⟩
   | (.table k v, n) => do pure ⟨[List.replicate n (← L.sort? (.tuple [Ty.bool, k, v]))]⟩
-  | (.dsl .effect [e], _) => match L.effectFields e with
+  | (.dsl .request [e], _) => match L.requestFields e with
     | [] => some ⟨[[]]⟩
     | fss => do pure ⟨← fss.mapM (·.mapM L.sort?)⟩
   | _ => none
@@ -1226,7 +1226,7 @@ def ExprAt.lits {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Ty × Nat)
   | .call f args => ExprAt.lits f ++ ExprsAt.lits args
   | .let_ e body | .bin _ e body _ => ExprAt.lits e ++ ExprAt.lits body
   | .case e cs _ _ => ExprAt.lits e ++ ClausesAt.lits cs
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.lits env ++ ExprAt.lits body
+  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.lits env ++ ExprAt.lits body
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
 def ExprsAt.lits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List (Ty × Nat)
   | .nil => []

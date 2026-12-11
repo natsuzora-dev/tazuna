@@ -516,31 +516,31 @@ inductive Ensures.Rel (R : ValRen) {i o : Ty} : {j : Option Ty} → Ensures Fun 
   | command {rejection : Ty} : Ensures.Rel R (.command (rejection := rejection)) .command
   | query {f g : Fun (Ty.fn [i, o] .bool)} : Fun.Rel R f g → Ensures.Rel R (.query f) (.query g)
 
-inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV e → RequestV e → Prop
+inductive ExternalRequestV.Rel (R : ValRen) {e : Ty} : ExternalRequestV e → ExternalRequestV e → Prop
   | mk (name : HandleName) (input output : Ty) (rejection : Option Ty) {value value' : input.den0}
       {holds holds' : Ensures Fun input output rejection}
       {onResponse onResponse' : Fun (Ty.fn [responseTy output rejection] (.list e))} :
       Ty.rel0 R input value value' → Ensures.Rel R holds holds' → Fun.Rel R onResponse onResponse' →
-      RequestV.Rel R ⟨name, input, output, rejection, value, holds, onResponse⟩
+      ExternalRequestV.Rel R ⟨name, input, output, rejection, value, holds, onResponse⟩
         ⟨name, input, output, rejection, value', holds', onResponse'⟩
 
-inductive OwnEffectV.Rel (R : ValRen) {e : Ty} : OwnEffectV e → OwnEffectV e → Prop
+inductive OwnRequestV.Rel (R : ValRen) {e : Ty} : OwnRequestV e → OwnRequestV e → Prop
   | command (name : HandleName) (c input rejection : Ty) {value value' : input.den0}
       {onResponse onResponse' : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e))} :
       Ty.rel0 R input value value' → Fun.Rel R onResponse onResponse' →
-      OwnEffectV.Rel R (.command name c input rejection value onResponse)
+      OwnRequestV.Rel R (.command name c input rejection value onResponse)
         (.command name c input rejection value' onResponse')
   | query (name : HandleName) (c input output : Ty) {value value' : input.den0}
       {onResponse onResponse' : Fun (Ty.fn [output] (.list e))} :
       Ty.rel0 R input value value' → Fun.Rel R onResponse onResponse' →
-      OwnEffectV.Rel R (.query name c input output value onResponse) (.query name c input output value' onResponse')
+      OwnRequestV.Rel R (.query name c input output value onResponse) (.query name c input output value' onResponse')
 
-inductive EffectV.Rel (R : ValRen) {e : Ty} : EffectV e → EffectV e → Prop
-  | request {x y : RequestV e} : RequestV.Rel R x y → EffectV.Rel R (.request x) (.request y)
-  | own {x y : OwnEffectV e} : OwnEffectV.Rel R x y → EffectV.Rel R (.own x) (.own y)
+inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV e → RequestV e → Prop
+  | external {x y : ExternalRequestV e} : ExternalRequestV.Rel R x y → RequestV.Rel R (.external x) (.external y)
+  | own {x y : OwnRequestV e} : OwnRequestV.Rel R x y → RequestV.Rel R (.own x) (.own y)
 
-theorem OwnEffectV.rel_iff {R : ValRen} {e : Ty} {x y : OwnEffectV e} :
-    OwnEffectV.Rel R x y ↔ EffectV.Rel R (.own x) (.own y) :=
+theorem OwnRequestV.rel_iff {R : ValRen} {e : Ty} {x y : OwnRequestV e} :
+    OwnRequestV.Rel R x y ↔ RequestV.Rel R (.own x) (.own y) :=
   ⟨.own, fun h => by cases h; assumption⟩
 
 section Self
@@ -565,7 +565,7 @@ structure MachineV.Self (m : MachineV r e) : Prop where
   on : Fun.Rel R m.on m.on
   timer : ∀ t ∈ m.timers, Fun.Rel R t.due t.due
   initial : Ty.rel0 R m.state m.initial m.initial
-  effect : Ty.rel0 R (.tuple m.effect.Γ) m.effect.env m.effect.env
+  entry : Ty.rel0 R (.tuple m.entry.Γ) m.entry.env m.entry.env
   invariants : RuleV.Self R m.invariants
 
 def ReactionV.Self (x : ReactionV r e) : Prop := Ty.rel0 R (.tuple x.react.Γ) x.react.env x.react.env
@@ -578,8 +578,8 @@ structure DeadlineV.Self (x : DeadlineV r e) : Prop where
 /-- A command's or query's parts each relate to themselves. An external's declarations ask nothing, an external query's
 `holds` included: no step runs a declaration's `holds`. The `holds` a step reads is a pending request's, which the
 request took from the query's handle value, and `Dsl.relV` relates that value's `holds` (its `.externalQuery` case),
-which `RequestV.Rel` then keeps related in the pending entry. A declaration itself is read only for its name, owner and
-types (`Declares`, `RequestV.ownerIn_rel`). -/
+which `ExternalRequestV.Rel` then keeps related in the pending entry. A declaration itself is read only for its name, owner and
+types (`Declares`, `ExternalRequestV.ownerIn_rel`). -/
 def DeclaredV.Self {r e c : Ty} : DeclaredV r e c → Prop
   | .command x => x.Self R
   | .query x => x.Self R
@@ -610,9 +610,9 @@ which is all a closed program's spec gives, since evaluating it relates it to it
 from hold no name a step makes, so they relate trivially. -/
 def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → (Dsl.val k a).1 → Prop
   | .fresh, _, x, y => R.rel x y
-  | .effect, [_], x, y => EffectV.Rel R x y
+  | .request, [_], x, y => RequestV.Rel R x y
   | .closure, [_], f, g => Fun.Rel R f g
-  | .effectClosure, [.fn _ _], f, g => f = g → Ty.rel0 R (.tuple f.Γ) f.env f.env
+  | .requestClosure, [.fn _ _], f, g => f = g → Ty.rel0 R (.tuple f.Γ) f.env f.env
   | .subscription, [_], x, y => x = y → Fun.Rel R x.wrap x.wrap
   | .spec, _, s, s' => s = s' → ∀ v ∈ (s : SpecV).services, v.Self R
   | .service, [_], v, w => v = w → v.1.Self R

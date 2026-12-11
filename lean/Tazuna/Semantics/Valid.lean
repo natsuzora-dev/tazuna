@@ -34,7 +34,7 @@ def _root_.Tazuna.Ir.Input.Valid (s : State v) : Input v → Prop
   | .event i value => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscriptions.get i).event value value
   | .clock _ | .timer _ => True
 
-theorem RequestV.Rel.onResponse_self {R : ValRen} {e : Ty} {x : RequestV e} (h : RequestV.Rel R x x) :
+theorem ExternalRequestV.Rel.onResponse_self {R : ValRen} {e : Ty} {x : ExternalRequestV e} (h : ExternalRequestV.Rel R x x) :
     Fun.Rel R x.onResponse x.onResponse := by
   obtain ⟨name, input, output, rejection, value, holds, onResponse⟩ := x
   cases h; assumption
@@ -81,7 +81,7 @@ theorem response_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : Sta
     (hs' P hP).acc
   have hevs : ∀ ev ∈ (show List v.event.den0 from p.request.onResponse.fn (value, ())), ∀ P : PartialBijection, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP =>
-    forall2_self ((RequestV.Rel.onResponse_self ((hs P hP).2.2 p hp).2.2.2).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩)
+    forall2_self ((ExternalRequestV.Rel.onResponse_self ((hs P hP).2.2 p hp).2.2.2).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩)
       ev hev
   erw [BelowCounter, applyEvents_fresh]; exact applyEvents_self hv _ _ _ ha0 hevs
 
@@ -186,9 +186,9 @@ theorem fireAt_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes
 theorem fire_self {v : ServiceV} (hms : ∀ m ∈ v.machines, m.Equivariant ∧ m.state.comparable = true) (t : Option (TimerRef v))
     (s : State v) (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.records s.records s.records)
     (hl : ∀ P : PartialBijection, P.Fixes n → Machines.Rel P s.machines s.machines) {s' : State v}
-    {effs : List (Requester × EffectV v.event)} (h : fire s t = some (s', effs)) :
+    {reqs : List (Requester × RequestV v.event)} (h : fire s t = some (s', reqs)) :
     (∀ P : PartialBijection, P.Fixes n → Machines.Rel P s'.machines s'.machines) ∧
-      (∀ x ∈ effs, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x) ∧ s'.records = s.records ∧ s'.pending = s.pending ∧
+      (∀ x ∈ reqs, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x) ∧ s'.records = s.records ∧ s'.pending = s.pending ∧
       s'.fresh = s.fresh ∧ s'.nextId = s.nextId := by
   cases t with
   | none =>
@@ -204,8 +204,8 @@ end Fire
 
 theorem clock_begin (hv : v.Equivariant) {s : State v}
     (hs : StateBelowCounter s) (time : Int) {t : Option (TimerRef v)} {s' : State v}
-    {effs : List (Requester × EffectV v.event)} (hf : fire { s with now := time } t = some (s', effs))
-    (hok : ∀ x ∈ effs, EffOk v x.2) : BelowCounter (start { state := s' } effs hok) := by
+    {reqs : List (Requester × RequestV v.event)} (hf : fire { s with now := time } t = some (s', reqs))
+    (hok : ∀ x ∈ reqs, ReqOk v x.2) : BelowCounter (start { state := s' } reqs hok) := by
   obtain ⟨hm', he, hr, hp, hfr, hn⟩ := fire_self (n := s.fresh) (fun m hm => ⟨hv.machines m hm, hv.states m hm⟩) t
     { s with now := time } (fun P hP => (hs P hP).1) (fun P hP => (hs P hP).2.1) hf
   rw [BelowCounter, start_fresh]
@@ -254,8 +254,8 @@ theorem begins_supp [Runnable v] (hv : v.Equivariant) {s : State v}
     obtain ⟨p, e, hp, -, happ⟩ := hi
     exact response_begin hv hs (List.mem_of_find?_eq_some hp) to hx e happ
   | event i value => exact event_begin hv hs i hx hi
-  | clock advance => obtain ⟨s', effs, -, hf, rfl⟩ := hi; exact clock_begin hv hs _ hf _
-  | timer t => obtain ⟨s', effs, -, hf, rfl⟩ := hi; exact clock_begin hv hs _ hf _
+  | clock advance => obtain ⟨s', reqs, -, hf, rfl⟩ := hi; exact clock_begin hv hs _ hf _
+  | timer t => obtain ⟨s', reqs, -, hf, rfl⟩ := hi; exact clock_begin hv hs _ hf _
 
 
 theorem step_supp [Runnable v] (hv : v.Equivariant) {s : State v}

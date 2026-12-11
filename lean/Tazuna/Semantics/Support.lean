@@ -89,29 +89,29 @@ variable {v : ServiceV} (T : List TypeDecl)
 structure Acc.Self (P : ValRen) (a : Acc v) : Prop where
   rel : Acc.Rel ⟨P, PartialBijection.refl⟩ a a
   pending : ∀ p ∈ a.state.pending, Pending.Rel ⟨P, PartialBijection.refl⟩ p p
-  own : ∀ x ∈ a.own, OwnEffectV.Rel P x.1 x.1
+  own : ∀ x ∈ a.own, OwnRequestV.Rel P x.1 x.1
 
-theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {effs : List (Requester × EffectV v.event)}
-    (he : ∀ x ∈ effs, Started.Rel P x x) (hok : ∀ x ∈ effs, EffOk v x.2) : Acc.Self P (start a effs hok) := by
-  obtain ⟨ps, hps⟩ := writes_of_declared v.declared (reqsOf effs) a.state.nextId fun x hx => by
+theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {reqs : List (Requester × RequestV v.event)}
+    (he : ∀ x ∈ reqs, Started.Rel P x x) (hok : ∀ x ∈ reqs, ReqOk v x.2) : Acc.Self P (start a reqs hok) := by
+  obtain ⟨ps, hps⟩ := writes_of_declared v.declared (externalRequests reqs) a.state.nextId fun x hx => by
     obtain ⟨hm, hr⟩ := List.mem_filter.1 hx
-    obtain ⟨snd, eff⟩ := x
-    cases eff with
-    | request r => exact ⟨r, rfl, hok _ hm⟩
-    | own => simp [EffectV.isRequest] at hr
-  rw [start_requests a effs hok ps hps]
+    obtain ⟨snd, req⟩ := x
+    cases req with
+    | external r => exact ⟨r, rfl, hok _ hm⟩
+    | own => simp [RequestV.isExternal] at hr
+  rw [start_requests a reqs hok ps hps]
   have hnew : ∀ p ∈ ps, Pending.Rel ⟨P, PartialBijection.refl⟩ p p := by
     intro p hp
     obtain ⟨x, hx, r, o, hr, -, rfl⟩ := forall2_mem_right hps p hp
     obtain ⟨hs, hrr⟩ := he x.1 (List.mem_filter.1 (List.fst_mem_of_mem_zipIdx hx)).1
     rw [hr] at hrr
     cases hrr with
-    | request hrr => exact ⟨rfl, hs, rfl, hrr⟩
+    | external hrr => exact ⟨rfl, hs, rfl, hrr⟩
   obtain ⟨⟨⟨hrec, hmach, hpend, hnow⟩, hev, hout, hown⟩, hpi, hoi⟩ := ha
-  have hqi : ∀ x ∈ queuedOk effs hok, OwnEffectV.Rel P x.1 x.1 := fun x hx => by
-    have hx' : x.1 ∈ queuedOf effs := queuedOk_val effs hok ▸ List.mem_map_of_mem hx
+  have hqi : ∀ x ∈ queuedOk reqs hok, OwnRequestV.Rel P x.1 x.1 := fun x hx => by
+    have hx' : x.1 ∈ queuedOf reqs := queuedOk_val reqs hok ▸ List.mem_map_of_mem hx
     obtain ⟨y, hy, hyx⟩ := List.mem_filterMap.1 hx'
-    exact OwnEffectV.rel_iff.2 (EffectV.own?_eq_some hyx ▸ (he y hy).2)
+    exact OwnRequestV.rel_iff.2 (RequestV.own?_eq_some hyx ▸ (he y hy).2)
   refine ⟨⟨⟨hrec, hmach, hpend.append (Multi.of_forall2 (forall2_refl_of hnew)), hnow⟩,
     hev, hout.append (Multi.of_forall2 (forall2_refl_of fun o ho => by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ho; exact Pending.rel_line (hnew p hp))),
@@ -168,11 +168,11 @@ theorem react_self (hv : v.Equivariant) {s : State v}
   · exact reactMachines_self hrec s.now hev hv.machines s.machines
       (fun P hP => (hs P hP).2) x hx P hP
   · simp only [List.mem_flatMap, List.mem_map] at hx
-    obtain ⟨y, hy, eff, he, rfl⟩ := hx
-    have hl := EffectFun.apply_rel y.react ((hv.self P).reactions y hy)
+    obtain ⟨y, hy, req, he, rfl⟩ := hx
+    have hl := RequestFun.apply_rel y.react ((hv.self P).reactions y hy)
       (xs := (.inl (v.apply.fn (.inl (s.records, s.now, ()), ev, ()), s.now, ()), ev, ()))
       (ys := (.inl (v.apply.fn (.inl (s.records, s.now, ()), ev, ()), s.now, ()), ev, ())) ⟨⟨hrec P hP, PartialBijection.point_of_eq rfl, trivial⟩, hev P hP, trivial⟩
-    exact ⟨.reaction _, forall2_self hl eff he⟩
+    exact ⟨.reaction _, forall2_self hl req he⟩
 
 theorem applyEvents_self [Runnable v] (hv : v.Equivariant) (n : Nat) :
     (evs : List v.event.den0) → (a : Acc v) → Below Acc.Self n a →
@@ -272,11 +272,11 @@ theorem runQuery_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
     cases h
     exact applyEvents_self hv _ _ { a with state := { a.state with fresh := a.state.fresh + 1 } } (below_fresh ha) hans
 
-theorem start_fresh : (effs : List (Requester × EffectV v.event)) → (hok : ∀ x ∈ effs, EffOk v x.2) → (a : Acc v) →
-    (start a effs hok).state.fresh = a.state.fresh
+theorem start_fresh : (reqs : List (Requester × RequestV v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) → (a : Acc v) →
+    (start a reqs hok).state.fresh = a.state.fresh
   | [], _, _ => rfl
-  | (_, .request _) :: effs, _, a => start_fresh effs _ (a.request _ _ _)
-  | (_, .own _) :: effs, _, _ => start_fresh effs _ _
+  | (_, .external _) :: reqs, _, a => start_fresh reqs _ (a.request _ _ _)
+  | (_, .own _) :: reqs, _, _ => start_fresh reqs _ _
 
 theorem applyEvents_fresh [Runnable v] : (evs : List v.event.den0) → (a : Acc v) →
     (applyEvents a evs).state.fresh = a.state.fresh
@@ -320,37 +320,37 @@ theorem runOwn_fresh [Runnable v] {a b : Acc v} {e : OwnSend v} (h : runOwn a e 
     · cases h
     · cases h; exact applyEvents_fresh _ _
 
-theorem OwnEffectV.rel_command_inv {P : ValRen} {e : Ty} {n : HandleName} {c i j : Ty} {x x' : i.den0}
+theorem OwnRequestV.rel_command_inv {P : ValRen} {e : Ty} {n : HandleName} {c i j : Ty} {x x' : i.den0}
     {f f' : Fun (Ty.fn [Ty.result Ty.nil j] (.list e))}
-    (h : OwnEffectV.Rel P (.command n c i j x f) (.command n c i j x' f')) :
+    (h : OwnRequestV.Rel P (.command n c i j x f) (.command n c i j x' f')) :
     Ty.rel0 P i x x' ∧ Fun.Rel P f f' := by
   cases h; exact ⟨‹_›, ‹_›⟩
 
-theorem OwnEffectV.rel_query_inv {P : ValRen} {e : Ty} {n : HandleName} {c i o : Ty} {x x' : i.den0}
+theorem OwnRequestV.rel_query_inv {P : ValRen} {e : Ty} {n : HandleName} {c i o : Ty} {x x' : i.den0}
     {f f' : Fun (Ty.fn [o] (.list e))}
-    (h : OwnEffectV.Rel P (.query n c i o x f) (.query n c i o x' f')) :
+    (h : OwnRequestV.Rel P (.query n c i o x f) (.query n c i o x' f')) :
     Ty.rel0 P i x x' ∧ Fun.Rel P f f' := by
   cases h; exact ⟨‹_›, ‹_›⟩
 
 theorem runOwn_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
     (ha : Below Acc.Self (a.state.fresh + 1) a) {e : OwnSend v}
-    (he : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → OwnEffectV.Rel P e.1 e.1) :
+    (he : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → OwnRequestV.Rel P e.1 e.1) :
     ∀ b, runOwn a e = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
   intro b h
   obtain ⟨e, _⟩ := e
   replace h := runOwn_cases h
   rcases h with ⟨x, hmem, -, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
   · exact runCommand_self hv ha hmem
-      (fun P hP => (OwnEffectV.rel_command_inv (he P hP)).1) (fun P hP => (OwnEffectV.rel_command_inv (he P hP)).2) b h
+      (fun P hP => (OwnRequestV.rel_command_inv (he P hP)).1) (fun P hP => (OwnRequestV.rel_command_inv (he P hP)).2) b h
   · exact runQuery_self hv ha hmem
-      (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).1) (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).2) b h
+      (fun P hP => (OwnRequestV.rel_query_inv (he P hP)).1) (fun P hP => (OwnRequestV.rel_query_inv (he P hP)).2) b h
 
 abbrev BelowCounter (a : Acc v) : Prop := Below Acc.Self a.state.fresh a
 
-theorem runOwn_below [Runnable v] (hv : v.Equivariant) {a : Acc v} {eff : OwnSend v} {rest : List (OwnSend v)}
-    (hown : a.own = eff :: rest) (ha : BelowCounter a) {b : Acc v} (hb : runOwn { a with own := rest } eff = .ok b) :
+theorem runOwn_below [Runnable v] (hv : v.Equivariant) {a : Acc v} {req : OwnSend v} {rest : List (OwnSend v)}
+    (hown : a.own = req :: rest) (ha : BelowCounter a) {b : Acc v} (hb : runOwn { a with own := rest } req = .ok b) :
     BelowCounter b := by
-  have hmem : eff ∈ a.own := hown ▸ List.mem_cons_self
+  have hmem : req ∈ a.own := hown ▸ List.mem_cons_self
   have ha' : Below Acc.Self (a.state.fresh + 1) { a with own := rest } :=
     Below.mono (fun P hP => (ha P hP).sub_own fun x hx => hown ▸ List.mem_cons_of_mem _ hx) (Nat.le_succ _)
   have hs := runOwn_self hv (a := { a with own := rest }) ha'

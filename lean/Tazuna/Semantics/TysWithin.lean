@@ -379,7 +379,7 @@ theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ArgsWith Q 
   | .not _, _, _, _ | .neg _, _, _, _ => trivial
   | .prim p args h pl, ha, _, _ => Prim.tysIn p pl args h fun u hu => ha u (by simp [hu])
   | .close .., _, _, _ => by simp [TysIn, DslTysWithin]
-  | .closeEffect .., _, _, _ => by simp [TysIn, DslTysWithin]
+  | .closeRequest .., _, _, _ => by simp [TysIn, DslTysWithin]
 theorem ExprsAt.tysIn {Γ ts : List Ty} : (es : Exprs G Γ ts) → ArgsWith Q (es.collect primArgsV) →
     (ρ : Ty.dens Γ) → TysIns Q Γ ρ → TysIns Q ts (ExprsAt.eval D D.eval es ρ)
   | .nil, _, _, _ => trivial
@@ -526,7 +526,7 @@ theorem ExprAt.parts_within {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → e.Pa
     · exact ExprAt.parts_within e h.1.2 x hx
     · exact ClausesAt.collect_within cs h.2 x hx
   | .list items _, h, x, hx => ItemsAt.collect_within items h x (by simpa [ExprAt.parts] using hx)
-  | .close _ env _ _ _ b, h, x, hx | .closeEffect _ env _ _ _ _ b, h, x, hx => by
+  | .close _ env _ _ _ b, h, x, hx | .closeRequest _ env _ _ _ _ b, h, x, hx => by
     simp only [ExprAt.parts, List.mem_append] at hx
     rcases hx with hx | hx | hx
     · exact ExprsAt.collect_within env h.2.1 x hx

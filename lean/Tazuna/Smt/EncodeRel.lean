@@ -67,7 +67,7 @@ abbrev RelDataAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (Ty.semAlt
 def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
   ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelDatas L f.Γ f.env vals
 
-def EffectKey.Holds {e : Ty} (key : EffectKey) (r : RequestV e) (vals : List Val) : Prop :=
+def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV e) (vals : List Val) : Prop :=
   r.handle = key.name ∧ r.input = key.input ∧ r.output = key.output ∧
     r.rejection = key.rejection ∧ r.onResponse.source.site = key.response.site ∧ r.onResponse.Γ = key.response.Γ ∧
     ∃ vi ve va, vals = [vi, ve, va] ∧ RelData L r.input r.value vi ∧ CapRel L r.onResponse va ∧
@@ -76,7 +76,7 @@ def EffectKey.Holds {e : Ty} (key : EffectKey) (r : RequestV e) (vals : List Val
     | some f, some sk => f.source.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
     | _, _ => False
 
-def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnEffectV e → List Val → Prop
+def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnRequestV e → List Val → Prop
   | .command _ name c i j a, .command name' c' i' j' value onResponse, vals =>
       name' = name ∧ c' = c ∧ i' = i ∧ j' = j ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelData L i' value vi ∧ CapRel L onResponse va
@@ -85,16 +85,16 @@ def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnEffectV e → List Va
       ∃ vi va, vals = [vi, va] ∧ RelData L i' value vi ∧ CapRel L onResponse va
   | _, _, _ => False
 
-def EffectRel {e : Ty} (eff : EffectV e) (v : Val) : Prop :=
-  ∃ d n, L.find? (.dsl .effect [e]) = some (d, n) ∧
-    match eff with
-    | .request r => ∃ k key vals, (L.effectsOf e)[k]? = some key ∧ v = .ctor d k vals ∧ key.Holds L r vals
-    | .own o => ∃ k key vals, (L.ownsOf e)[k]? = some key ∧ v = .ctor d ((L.effectsOf e).length + k) vals ∧
+def RequestRel {e : Ty} (req : RequestV e) (v : Val) : Prop :=
+  ∃ d n, L.find? (.dsl .request [e]) = some (d, n) ∧
+    match req with
+    | .external r => ∃ k key vals, (L.externalsOf e)[k]? = some key ∧ v = .ctor d k vals ∧ key.Holds L r vals
+    | .own o => ∃ k key vals, (L.ownsOf e)[k]? = some key ∧ v = .ctor d ((L.externalsOf e).length + k) vals ∧
         key.Holds L o vals
 
 def RelDsl.val : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → Val → Prop
   | .fresh, _, x, v => v = .int (Int.ofNat x)
-  | .effect, [_], x, v => EffectRel L x v
+  | .request, [_], x, v => RequestRel L x v
   | .rule, _, _, _ => True
   | _, _, _, _ => False
 
@@ -125,7 +125,7 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a 
   | .inputKind, a, x, s => RelV L (.dsl .inputKind a) x (Term.denote M s)
   | .explore, a, x, s => RelV L (.dsl .explore a) x (Term.denote M s)
   | .search, a, x, s => RelV L (.dsl .search a) x (Term.denote M s)
-  | .effect, a, x, s => RelV L (.dsl .effect a) x (Term.denote M s)
+  | .request, a, x, s => RelV L (.dsl .request a) x (Term.denote M s)
   | .subscription, a, x, s => RelV L (.dsl .subscription a) x (Term.denote M s)
   | .model, a, x, s => RelV L (.dsl .model a) x (Term.denote M s)
   | .scope, a, x, s => RelV L (.dsl .scope a) x (Term.denote M s)
@@ -135,7 +135,7 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a 
   | .bound, a, x, s => RelV L (.dsl .bound a) x (Term.denote M s)
   | .deadline, a, x, s => RelV L (.dsl .deadline a) x (Term.denote M s)
   | .fresh, a, x, s => RelV L (.dsl .fresh a) x (Term.denote M s)
-  | .effectClosure, a, x, s => RelV L (.dsl .effectClosure a) x (Term.denote M s)
+  | .requestClosure, a, x, s => RelV L (.dsl .requestClosure a) x (Term.denote M s)
   | _, _, _, _ => False
 
 mutual
@@ -212,7 +212,7 @@ theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
         relV_up k hk _ zk (by show RelV L k (Ty.up k hk (Ty.down k hk e.1)) zk; rw [Ty.up_down]; exact h1),
         relV_up w hw _ zv (by show RelV L w (Ty.up w hw (Ty.down w hw e.2)) zv; rw [Ty.up_down]; exact h2)⟩) hh
   | .fn .., _, _, _, hv | .param _, _, _, _, hv => hv.elim
-  | .dsl .effect _, h, _, _, _ => by simp [Ty.isData] at h
+  | .dsl .request _, h, _, _, _ => by simp [Ty.isData] at h
   | .dsl .spec _, _, _, _, hv | .dsl .service _, _, _, _, hv | .dsl .command _, _, _, _, hv
   | .dsl .query _, _, _, _, hv | .dsl .machine _, _, _, _, hv | .dsl .reaction _, _, _, _, hv
   | .dsl .external _, _, _, _, hv | .dsl .externalCommand _, _, _, _, hv | .dsl .externalQuery _, _, _, _, hv

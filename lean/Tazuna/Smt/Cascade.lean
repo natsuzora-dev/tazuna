@@ -20,7 +20,7 @@ section
 variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
 def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt : Term (L.sort (.dsl .effect [v.event]))) (now : Term .int) :
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt : Term (L.sort (.dsl .request [v.event]))) (now : Term .int) :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → Except EncodeGap (Encoded (SettleOut L v shs))
   | 0, k, S, t =>
     pure ⟨⟨[], .and (.not t.fault) (queueAt dflt S k).1, ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩⟩,
@@ -56,7 +56,7 @@ theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : Term .bool}
   simp only [SettleOut.fault?, List.find?_cons, h]
 
 theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs}
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} :
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
     {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     o.terms.fault.denote M = .bool true
@@ -81,10 +81,10 @@ def settleFits [Runnable v] (S : Ty → Nat) : Nat → Nat → Step.Acc v → Pr
   | 0, _, _ => True
   | f + 1, k, a => match a.own[k]? with
     | none => True
-    | some eff => ownFits S a.state eff ∧ ∀ a', Step.runOwn a eff = .ok a' → settleFits S f (k + 1) a'
+    | some req => ownFits S a.state req ∧ ∀ a', Step.runOwn a req = .ok a' → settleFits S f (k + 1) a'
 
 theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs}
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} :
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
     {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     Holds M c
@@ -108,7 +108,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
-    (senv : ServiceEnv L P v shs) {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} (J : Step.Acc v → Prop)
+    (senv : ServiceEnv L P v shs) {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → (a : Step.Acc v) → Step.PendingInv P a.state →
@@ -307,8 +307,8 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
         cases rest.fault? M with
         | some f'' => exact id
         | none =>
-          rintro ⟨recs1, ms1, fr1, evs1, effs1, os1, hr1, s1, s2, s3, s4, s5, s6, s7, s8⟩
-          refine ⟨recs1, ms1, fr1, evs1, effs1, os1, hr1, s1, s2, s3, s4, ?_, s6, ?_, ?_⟩
+          rintro ⟨recs1, ms1, fr1, evs1, reqs1, os1, hr1, s1, s2, s3, s4, s5, s6, s7, s8⟩
+          refine ⟨recs1, ms1, fr1, evs1, reqs1, os1, hr1, s1, s2, s3, s4, ?_, s6, ?_, ?_⟩
           · have h0 := newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := v.declared) hact'
               (S := o1.terms.done.news) a.state.nextId) (newsRel_nil (L := L) (M := M))
             exact newsRel_append h0 s5

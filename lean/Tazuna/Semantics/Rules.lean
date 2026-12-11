@@ -601,7 +601,7 @@ def ExprAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List 
   | .let_ e body | .bin _ e body _ => ExprAt.primUses tbl want e ++ ExprAt.primUses tbl want body
   | .case e cs _ _ => ExprAt.primUses tbl want e ++ ClausesAt.primUses tbl want cs
   | .list items _ => ItemsAt.primUses tbl want items
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.primUses tbl want env ++ ExprAt.primUses tbl want body
+  | .close _ env _ _ _ body | .closeRequest _ env _ _ _ _ body => ExprsAt.primUses tbl want env ++ ExprAt.primUses tbl want body
 def ExprsAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List PrimUse
   | .nil => []
   | .cons e es => ExprAt.primUses tbl want e ++ ExprsAt.primUses tbl want es

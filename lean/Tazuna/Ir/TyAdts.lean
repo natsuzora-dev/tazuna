@@ -1,5 +1,5 @@
 import Tazuna.Ir.TyWithin
-import Tazuna.Ir.TyEffects
+import Tazuna.Ir.TyRequests
 
 /-! What the variants of every custom type a program's types hold keep from the declarations: the loader checks each
 declaration's variant names, atoms and field labels, and instantiation keeps them, so a value's wire form and canonical
@@ -179,10 +179,10 @@ theorem labelIn_of_prefix {T T' : List TypeDecl} (h : T <+: T') {l : String} (hl
   obtain ⟨d, hd, hv⟩ := List.any_eq_true.1 hl
   exact List.any_eq_true.2 ⟨d, h.subset hd, hv⟩
 
-/-- What the elaborator keeps of every type it builds: it is within the type table, each `EffectClosure` in it keeps
-a function that returns effects, its custom types' variants are told apart (`Ty.adtsOk`), and, where `ground` holds, it
+/-- What the elaborator keeps of every type it builds: it is within the type table, each `RequestClosure` in it keeps
+a function that returns requests, its custom types' variants are told apart (`Ty.adtsOk`), and, where `ground` holds, it
 has no type parameter. -/
 abbrev Ty.Ok (T : List TypeDecl) (ground : Bool) (t : Ty) : Prop :=
-  t.within T.length = true ∧ t.effectsOk = true ∧ t.adtsOk (labelIn T) = true ∧ (ground = true → t.paramsBelow 0 = true)
+  t.within T.length = true ∧ t.requestsOk = true ∧ t.adtsOk (labelIn T) = true ∧ (ground = true → t.paramsBelow 0 = true)
 
 end Tazuna.Ir

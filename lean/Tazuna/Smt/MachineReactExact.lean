@@ -40,16 +40,16 @@ theorem reactExact_of (m : MachineV r e) (he : e.isFn = false) {rc : ReactCode L
     rcases ht with rfl | rfl
     · rfl
     · exact he
-  · exact m.effect.app_exact g4 hc4 hctx _ _ (ctx_rels m hcx _) h
+  · exact m.entry.app_exact g4 hc4 hctx _ _ (ctx_rels m hcx _) h
 
 theorem reactCode_exact (m : MachineV r e) {rc : ReactCode L m} {crc : Term .bool} (hrc : ReactCode.of L m = .ok (rc, crc)) :
-    Holds M crc ↔ (m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.effect.fits L.count).1 := by
+    Holds M crc ↔ (m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.entry.fits L.count).1 := by
   obtain ⟨⟨ic, c1⟩, g1, hrc⟩ := bind_ok.1 hrc
   obtain ⟨⟨oc, c2⟩, g2, hrc⟩ := bind_ok.1 hrc
   obtain ⟨⟨xc, c4⟩, g4, hrc⟩ := bind_ok.1 hrc
   cases pure_ok.1 hrc
   rw [holds_andT, holds_andT, (m.instances.code_exact (M := M) g1).1, (m.on.code_exact (M := M) g2).1,
-    (m.effect.code_exact (M := M) g4).1]
+    (m.entry.code_exact (M := M) g4).1]
 
 theorem firstSlots_length (t : Ty) (ht : t.termCoded = true) :
     (prev S : List (Slot [L.sort t])) → (fs : List (Term .bool)) → firstSlots L t ht prev S = .ok fs →
@@ -84,9 +84,9 @@ theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → 
 
 theorem reactAt_cond (m : MachineV r e) {rc : ReactCode L m} {N : Found L (Ty.next m.state)}
     {So : List (InstanceSlot L m)} {init dflt : Term (L.sort m.state)}
-    {nilT : Term (L.sort (.list (.dsl .effect [e])))} {records : Term (L.sort r)} {now : Term .int} {evc : Code L e} {f first : Term .bool}
+    {nilT : Term (L.sort (.list (.dsl .request [e])))} {records : Term (L.sort r)} {now : Term .int} {evc : Code L e} {f first : Term .bool}
     {kt : Term (L.sort m.key)} {sl : InstanceSlot L m}
-    {fx : Term (L.sort (.list (.dsl .effect [e])))} {cj : Term .bool} {hkT : m.key.termCoded = true}
+    {fx : Term (L.sort (.list (.dsl .request [e])))} {cj : Term .bool} {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc N So init dflt nilT records now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :
     ∃ X, cj = .ite f X tt := by
   repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
@@ -165,7 +165,7 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
     · obtain ⟨zk, hzk, hzr⟩ := hey
       have hzr' : RelV L m.key (Ty.up _ hkd (Ty.down _ hkd y)) zk := by rw [Ty.up_down]; exact hzr
       exact (react_at m hpl _ hon recs tnow ev hrec hnow hevc tbl hS hp hh me.next
-        (initial_rel m (need_ok.1 h9)) me.stateDefault.term (effect_codeRel m g4 hc4) (nil_rel h3') hf hzk
+        (initial_rel m (need_ok.1 h9)) me.stateDefault.term (entry_codeRel m g4 hc4) (nil_rel h3') hf hzk
         (Ty.down _ hkd y) hzr' hg).2 hx
 
 end

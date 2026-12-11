@@ -30,7 +30,7 @@ def usesE {Γ : List Ty} {t : Ty} (d : Nat) : ExprAt L G Γ t → List Nat
   | .case e cs _ _ => usesE d e ++ usesC d cs
   | .list items _ => usesI d items
   | .bin _ l r _ => usesE d l ++ usesE d r
-  | .close _ env _ _ _ _ | .closeEffect _ env _ _ _ _ _ => usesEs d env
+  | .close _ env _ _ _ _ | .closeRequest _ env _ _ _ _ _ => usesEs d env
 def usesEs {Γ : List Ty} {ts : List Ty} (d : Nat) : ExprsAt L G Γ ts → List Nat
   | .nil => []
   | .cons e es => usesE d e ++ usesEs d es
@@ -106,8 +106,8 @@ def ExprAt.restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ = pre ++ �
       (ExprAt.restrict pre hΔ r fun i h => hu i (by simp [usesE, h])) pl
   | .close site env hΓ hF ht body, hu =>
     .close site (ExprsAt.restrict pre hΔ env (by simpa [usesE] using hu)) hΓ hF ht body
-  | .closeEffect site env hΓ hF hps hr body, hu =>
-    .closeEffect site (ExprsAt.restrict pre hΔ env (by simpa [usesE] using hu)) hΓ hF hps hr body
+  | .closeRequest site env hΓ hF hps hr body, hu =>
+    .closeRequest site (ExprsAt.restrict pre hΔ env (by simpa [usesE] using hu)) hΓ hF hps hr body
 def ExprsAt.restrict (pre : List Ty) {Δ : List Ty} {ts : List Ty} (hΔ : Δ = pre ++ Γ) :
     (es : ExprsAt L G Δ ts) → (∀ i ∈ usesEs pre.length es, i ∈ U) → ExprsAt L G (pre ++ Γ') ts
   | .nil, _ => .nil
@@ -166,7 +166,7 @@ theorem ExprAt.parts_restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ 
     ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, ⟨h.2.1, ExprAt.parts_restrict pre hΔ b _ h.2.2⟩⟩
   | .case e cs _ _, _, h => ⟨⟨h.1.1, ExprAt.parts_restrict pre hΔ e _ h.1.2⟩, ClausesAt.all_restrict pre hΔ cs _ h.2⟩
   | .list items _, _, h => ItemsAt.all_restrict pre hΔ items _ h
-  | .close _ env _ _ _ _, _, h | .closeEffect _ env _ _ _ _ _, _, h =>
+  | .close _ env _ _ _ _, _, h | .closeRequest _ env _ _ _ _ _, _, h =>
     ⟨h.1, ExprsAt.all_restrict pre hΔ env _ h.2.1, h.2.2⟩
 theorem ExprsAt.all_restrict (pre : List Ty) {Δ : List Ty} {ts : List Ty} (hΔ : Δ = pre ++ Γ) :
     (es : ExprsAt L G Δ ts) → (hu : ∀ i ∈ usesEs pre.length es, i ∈ U) → es.All P → (es.restrict ρ pre hΔ hu).All P

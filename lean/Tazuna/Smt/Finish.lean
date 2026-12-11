@@ -105,7 +105,7 @@ structure EndVals (v : ServiceV) where
   written : List (Step.Pending v.event)
 
 def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
-    (hw : ∃ effs : List (Requester × EffectV v.event), Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written) :
+    (hw : ∃ reqs : List (Requester × RequestV v.event), Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written) :
     Result v :=
   ⟨{ a.state with records := e.records, machines := e.machines, fresh := e.fresh, pending := a.state.pending ++ e.written,
                   nextId := a.state.nextId + e.written.length,
@@ -117,7 +117,7 @@ def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
 
 structure Ended (M : Model) (L : Layout) (shs : List (PendingShape v.event)) (fo : FinishOut L v shs)
     (a : Step.Acc v) (r : Result v) (e : EndVals v) : Prop where
-  written : ∃ effs : List (Requester × EffectV v.event), Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
+  written : ∃ reqs : List (Requester × RequestV v.event), Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written
   result : r = e.result a written
   records : RelV L v.records (Ty.up _ v.records_data e.records) (fo.settle.terms.done.records.denote M)
   machines : MachinesRel M L v.machines fo.settle.terms.done.tables e.machines
@@ -125,8 +125,8 @@ structure Ended (M : Model) (L : Layout) (shs : List (PendingShape v.event)) (fo
   nextId : fo.settle.terms.done.nextId.denote M = .int ((a.state.nextId + e.written.length : Nat) : Int)
   pending : PendingRel L shs (fo.pending.denote M) (a.state.pending ++ e.written)
   events : EventsRel M L fo.events e.events
-  news : ∃ effs, NewsRel M L shs v.declared fo.news effs a.state.nextId ∧
-    Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
+  news : ∃ reqs, NewsRel M L shs v.declared fo.news reqs a.state.nextId ∧
+    Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written
   fits : instFitsAt L.count v.machines e.records
   bounded : (L.written.records v.records e.records && L.written.instances v.machines e.machines) = true
 
@@ -167,7 +167,7 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     (hcx : SitesFit L P v) :
     (Holds M c ↔ finishFits L.count L.written shs r) ∧
     (Holds M c → Finished M L shs fo s0 a (Step.finish s0 r)) := by
-  obtain ⟨recs1, ms1, fr1, evs1, effs1, os1, hr1, e1, e2, e3, e4, e5, e6, e7, e8⟩ := hdone
+  obtain ⟨recs1, ms1, fr1, evs1, reqs1, os1, hr1, e1, e2, e3, e4, e5, e6, e7, e8⟩ := hdone
   obtain ⟨ps1, hps1⟩ := newsRel_writes e5
   have hl1 := forall2_zipIdx_length _ _ hps1
   have hra := Except.ok.inj (hr1 ps1 hps1)
@@ -228,10 +228,10 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
         have hFf : so.faultT.denote M = .bool false := by rw [hF, hfo]; rfl
         rw [holds_ite, hFf]
         simp only [toBool_bool, Bool.false_eq_true, ite_false]
-        obtain ⟨recs2, ms2, fr2, evs2, effs2, os2, hr2, f1, f2, f3, f4, f5, -, -⟩ := hm
+        obtain ⟨recs2, ms2, fr2, evs2, reqs2, os2, hr2, f1, f2, f3, f4, f5, -, -⟩ := hm
         obtain ⟨ps2, hps2⟩ := newsRel_writes f5
         have hl2 := forall2_zipIdx_length _ _ hps2
-        have hnews : NewsRel M L shs v.declared (o.news ++ so.terms.done.news) (effs1 ++ effs2) a.state.nextId :=
+        have hnews : NewsRel M L shs v.declared (o.news ++ so.terms.done.news) (reqs1 ++ reqs2) a.state.nextId :=
           newsRel_append e5 (by simpa [hl1] using f5)
         obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := hnews
         have ep := pending_exact hpend hS hw hh hp hq hpe
@@ -271,7 +271,7 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
       rfl
     | none =>
       intro hm
-      obtain ⟨recs2, ms2, fr2, evs2, effs2, os2, hr2, f1, f2, f3, f4, f5, -, -, f8⟩ := hm
+      obtain ⟨recs2, ms2, fr2, evs2, reqs2, os2, hr2, f1, f2, f3, f4, f5, -, -, f8⟩ := hm
       obtain ⟨ps2, hps2⟩ := newsRel_writes f5
       have hl2 := forall2_zipIdx_length _ _ hps2
       rw [hr2 ps2 hps2]
@@ -284,7 +284,7 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
         simp only [toBool_bool, Bool.false_eq_true, ite_false] at this
         rw [holds_andT, holds_andT, holds_andT, holds_andT] at this
         exact this
-      have hnews : NewsRel M L shs v.declared (o.news ++ so.terms.done.news) (effs1 ++ effs2) a.state.nextId :=
+      have hnews : NewsRel M L shs v.declared (o.news ++ so.terms.done.news) (reqs1 ++ reqs2) a.state.nextId :=
         newsRel_append e5 (by simpa [hl1] using f5)
       have hnews' := hnews
       obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := hnews

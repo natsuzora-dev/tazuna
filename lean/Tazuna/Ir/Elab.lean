@@ -8,7 +8,7 @@ so each node here elaborates from its parts:
 - `let p = e` followed by the rest of the block matches `e` against `p`, which must match every value. A block that ends
   with `let p = e` has the value of `e`.
 - `case a, b { p, q | r, s -> .. }` matches the tuple `#(a, b)`; each alternative is its own clause.
-- An argument whose parameter is a kept function (`Closure`, `EffectClosure`) becomes a closure over the data it
+- An argument whose parameter is a kept function (`Closure`, `RequestClosure`) becomes a closure over the data it
   captures. -/
 
 namespace Tazuna.Ir.Elab
@@ -21,7 +21,7 @@ section
 variable {T : List TypeDecl} {g : Bool}
 
 theorem _root_.Tazuna.Ir.Ty.ok_tuple {ts : List Ty} : Ty.Ok T g (.tuple ts) ↔ ∀ u ∈ ts, Ty.Ok T g u := by
-  simp only [Ty.Ok, Ty.within_tuple, Ty.effectsOk, Ty.effectsOks_iff, Ty.adtsOk, Ty.adtsOks_iff, Ty.paramsBelow,
+  simp only [Ty.Ok, Ty.within_tuple, Ty.requestsOk, Ty.requestsOks_iff, Ty.adtsOk, Ty.adtsOks_iff, Ty.paramsBelow,
     Ty.paramsBelows_iff]
   exact ⟨fun h u hu => ⟨h.1 u hu, h.2.1 u hu, h.2.2.1 u hu, fun hg => h.2.2.2 hg u hu⟩,
     fun h => ⟨fun u hu => (h u hu).1, fun u hu => (h u hu).2.1, fun u hu => (h u hu).2.2.1,
@@ -29,7 +29,7 @@ theorem _root_.Tazuna.Ir.Ty.ok_tuple {ts : List Ty} : Ty.Ok T g (.tuple ts) ↔ 
 
 theorem _root_.Tazuna.Ir.Ty.ok_fn {ps : List Ty} {r : Ty} :
     Ty.Ok T g (.fn ps r) ↔ (∀ u ∈ ps, Ty.Ok T g u) ∧ Ty.Ok T g r := by
-  simp only [Ty.Ok, Ty.within_fn, Ty.effectsOk, Bool.and_eq_true, Ty.effectsOks_iff, Ty.adtsOk, Ty.adtsOks_iff,
+  simp only [Ty.Ok, Ty.within_fn, Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff, Ty.adtsOk, Ty.adtsOks_iff,
     Ty.paramsBelow, Ty.paramsBelows_iff]
   exact ⟨fun h => ⟨fun u hu => ⟨h.1.1 u hu, h.2.1.1 u hu, h.2.2.1.1 u hu, fun hg => (h.2.2.2 hg).1 u hu⟩,
       h.1.2, h.2.1.2, h.2.2.1.2, fun hg => (h.2.2.2 hg).2⟩,
@@ -37,14 +37,14 @@ theorem _root_.Tazuna.Ir.Ty.ok_fn {ps : List Ty} {r : Ty} :
       ⟨fun u hu => (h.1 u hu).2.2.1, h.2.2.2.1⟩, fun hg => ⟨fun u hu => (h.1 u hu).2.2.2 hg, h.2.2.2.2 hg⟩⟩⟩
 
 theorem _root_.Tazuna.Ir.Ty.ok_list {t : Ty} : Ty.Ok T g (.list t) ↔ Ty.Ok T g t := by
-  simp [Ty.Ok, Ty.effectsOk, Ty.adtsOk, Ty.paramsBelow]
+  simp [Ty.Ok, Ty.requestsOk, Ty.adtsOk, Ty.paramsBelow]
 
 theorem _root_.Tazuna.Ir.Ty.ok_adt {i : Nat} {ts : List Ty} {vs : List (Alt Ty)} (h : Ty.Ok T g (.adt i ts vs)) :
     i < T.length ∧ (∀ u ∈ ts, Ty.Ok T g u) ∧ ∀ a ∈ vs, ∀ u ∈ a.tys, Ty.Ok T g u := by
   have hw := Ty.within_adt.1 h.1
   have he := h.2.1
   have ha := Ty.adtsOk_adt.1 h.2.2.1
-  simp only [Ty.effectsOk, Bool.and_eq_true, Ty.effectsOks_iff, Ty.effectsOkss_iff] at he
+  simp only [Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff, Ty.requestsOkss_iff] at he
   have hp : g = true → (∀ u ∈ ts, u.paramsBelow 0 = true) ∧ ∀ a ∈ vs, ∀ u ∈ a.tys, u.paramsBelow 0 = true := fun hg => by
     have := h.2.2.2 hg
     simp only [Ty.paramsBelow, Bool.and_eq_true, Ty.paramsBelows_iff, Ty.paramsBelowss_iff] at this
@@ -56,24 +56,24 @@ theorem _root_.Tazuna.Ir.Ty.ok_dsl {k : Dsl} {ts : List Ty} (h : Ty.Ok T g (.dsl
   have hw := Ty.within_dsl.1 h.1
   have he := h.2.1
   have ha := h.2.2.1
-  simp only [Ty.effectsOk, Bool.and_eq_true, Ty.effectsOks_iff] at he
+  simp only [Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff] at he
   simp only [Ty.adtsOk, Ty.adtsOks_iff] at ha
   exact fun u hu => ⟨hw u hu, he.2 u hu, ha u hu, fun hg => by
     have := h.2.2.2 hg
     simp only [Ty.paramsBelow, Ty.paramsBelows_iff] at this
     exact this u hu⟩
 
-theorem _root_.Tazuna.Ir.Ty.effect_result {ps : List Ty} {r : Ty} (h : Ty.Ok T g (.dsl .effectClosure [.fn ps r])) :
+theorem _root_.Tazuna.Ir.Ty.requestClosure_result {ps : List Ty} {r : Ty} (h : Ty.Ok T g (.dsl .requestClosure [.fn ps r])) :
     r.isData = false := by
   have he := h.2.1
-  simp only [Ty.effectsOk, Bool.and_eq_true, Bool.or_eq_true] at he
-  exact Ty.isData_of_neverData (by simpa [Ty.effectArgs] using he.1)
+  simp only [Ty.requestsOk, Bool.and_eq_true, Bool.or_eq_true] at he
+  exact Ty.isData_of_neverData (by simpa [Ty.requestArgs] using he.1)
 
 
-theorem _root_.Tazuna.Ir.Ty.effect_fn {u : Ty} (h : Ty.Ok T g (.dsl .effectClosure [u])) : u.fn?.isSome = true := by
+theorem _root_.Tazuna.Ir.Ty.requestClosure_fn {u : Ty} (h : Ty.Ok T g (.dsl .requestClosure [u])) : u.fn?.isSome = true := by
   have he := h.2.1
-  simp only [Ty.effectsOk, Bool.and_eq_true, Bool.or_eq_true] at he
-  cases u <;> simp_all [Ty.effectArgs, Ty.fn?]
+  simp only [Ty.requestsOk, Bool.and_eq_true, Bool.or_eq_true] at he
+  cases u <;> simp_all [Ty.requestArgs, Ty.fn?]
 
 theorem _root_.Tazuna.Ir.Ty.okD_tuple {ts : List Ty} : Ty.OkD T g (.tuple ts) ↔ ∀ u ∈ ts, Ty.OkD T g u := by
   simp only [Ty.OkD, Ty.ok_tuple, Ty.declOk, Ty.declOks_iff]
@@ -778,7 +778,7 @@ def elabPrim (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit : 
     if h : p.ok args = true then
       return ⟨_, .prim p args h ⟨placeAt cx pos, lit⟩,
         ⟨⟨⟨Ty.within_inst (fun a h => (ha a h).1.1) p.ty (Ty.within_mono cx.prelude.length_le p.ty (Prim.ty_ok p).1),
-          Ty.effectsOk_inst (fun a h => (ha a h).1.2.1) p.ty (Prim.ty_ok p).2.2.1,
+          Ty.requestsOk_inst (fun a h => (ha a h).1.2.1) p.ty (Prim.ty_ok p).2.2.1,
           Ty.adtsOk_inst (fun a h => (ha a h).1.2.2.1) p.ty
             (Ty.adtsOk_mono (fun _ => labelIn_of_prefix cx.prelude) p.ty (Prim.ty_ok p).2.2.2.1),
           fun hg => Ty.paramsBelow_inst (fun a h => (ha a h).1.2.2.2 hg) p.ty (hl ▸ (Prim.ty_ok p).2.1)⟩,
@@ -1243,22 +1243,22 @@ def elabSlot (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t
             (ExprAt.all_castTy htk.symm _).2 ⟨ht', hΓw, henv, hbody⟩⟩
         else refuse .structureValue pos s!"a function the spec keeps has the type {showOk T u hu}, which holds a \
           structure value, and a structure value has no constant"
-    else if he : k = .effectClosure then
-      have htk : t = .dsl .effectClosure [u] := he ▸ htk
+    else if he : k = .requestClosure then
+      have htk : t = .dsl .requestClosure [u] := he ▸ htk
       match hf : u.fn? with
       | some (ps, r) =>
         have hfn := Ty.eq_of_fn? hf
-        have htk : t = .dsl .effectClosure [.fn ps r] := hfn ▸ htk
-        have ht' : Ty.OkD T g (.dsl .effectClosure [.fn ps r]) := htk ▸ ht
+        have htk : t = .dsl .requestClosure [.fn ps r] := hfn ▸ htk
+        have ht' : Ty.OkD T g (.dsl .requestClosure [.fn ps r]) := htk ▸ ht
         have hu : Ty.OkD T g (Ty.fn ps r) := Ty.okD_dsl ht' _ List.mem_cons_self
         elabKept sc hsc (.fn ps r) src ⟨hsrcc, hfn ▸ hsrc'⟩ fun site env henv hΓw hΓ hF body hbody =>
           if hps : (Ty.tuple ps).isData = true then
-            pure ⟨ExprAt.castTy htk.symm (.closeEffect site env hΓ hF hps (Ty.effect_result ht'.1) body),
+            pure ⟨ExprAt.castTy htk.symm (.closeRequest site env hΓ hF hps (Ty.requestClosure_result ht'.1) body),
               (ExprAt.all_castTy htk.symm _).2 ⟨ht', hΓw, henv, hbody⟩⟩
           else refuse .structureValue pos s!"a function the spec keeps takes \
             {showOk T (.tuple ps) (Ty.okD_tuple.2 (Ty.okD_fn.1 hu).1)}, which holds a structure value, and a \
             structure value has no constant"
-      | none => absurd hf fun h => by have := Ty.effect_fn (htk ▸ ht).1; rw [h] at this; cases this
+      | none => absurd hf fun h => by have := Ty.requestClosure_fn (htk ▸ ht).1; rw [h] at this; cases this
     else ((Dsl.kept_cases hkk).elim hc he).elim
   | none => do
     let ⟨u, x, hx, hxp⟩ ← elabExpr sc hsc src ⟨hsrcc, by obtain ⟨scS, s, hf, h, -⟩ := hsrc; exact ⟨scS, s, hf, h⟩⟩

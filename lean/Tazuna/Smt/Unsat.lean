@@ -7,12 +7,12 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-def EffectSorted (L : Layout) (e : Ty) (w : Val) : Prop :=
-  ∃ d n k vals, L.find? (.dsl .effect [e]) = some (d, n) ∧ w = .ctor d k vals ∧
-    ((∃ fs, (L.effectFields e)[k]? = some fs ∧ SortedVs L fs vals) ∨ (L.effectFields e = [] ∧ k = 0 ∧ vals = []))
+def RequestSorted (L : Layout) (e : Ty) (w : Val) : Prop :=
+  ∃ d n k vals, L.find? (.dsl .request [e]) = some (d, n) ∧ w = .ctor d k vals ∧
+    ((∃ fs, (L.requestFields e)[k]? = some fs ∧ SortedVs L fs vals) ∨ (L.requestFields e = [] ∧ k = 0 ∧ vals = []))
 
 def VarSorted (L : Layout) : Ty → Val → Prop
-  | .dsl .effect [e], w => EffectSorted L e w
+  | .dsl .request [e], w => RequestSorted L e w
   | t, w => Sorted L t w
 
 theorem varSorted_of_sorted {L : Layout} {t : Ty} {w : Val} (h : Sorted L t w) : VarSorted L t w := by

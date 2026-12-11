@@ -63,7 +63,7 @@ theorem ExprAt.parts_relabelFrom {Γ : List Ty} {t : Ty} (k : Nat) :
     ⟨⟨h.1.1, ExprAt.parts_relabelFrom k e h.1.2⟩, ⟨h.2.1, ExprAt.parts_relabelFrom _ b h.2.2⟩⟩
   | .case e cs _ _, h => ⟨⟨h.1.1, ExprAt.parts_relabelFrom k e h.1.2⟩, ClausesAt.all_relabelFrom _ cs h.2⟩
   | .list items _, h => ItemsAt.all_relabelFrom k items h
-  | .close _ env _ _ _ b, h | .closeEffect _ env _ _ _ _ b, h =>
+  | .close _ env _ _ _ b, h | .closeRequest _ env _ _ _ _ b, h =>
     ⟨h.1, ExprsAt.all_relabelFrom _ env h.2.1, ⟨h.2.2.1, ExprAt.parts_relabelFrom _ b h.2.2.2⟩⟩
 theorem ExprsAt.all_relabelFrom {Γ ts : List Ty} (k : Nat) :
     (es : ExprsAt L G Γ ts) → es.All P → (es.relabelFrom f k).All P
@@ -110,7 +110,7 @@ theorem ExprAt.parts_mapSitesIn {Γ : List Ty} {t : Ty} :
     ⟨⟨h.1.1, ExprAt.parts_mapSitesIn e _ h.1.2⟩, ⟨h.2.1, ExprAt.parts_mapSitesIn b _ h.2.2⟩⟩
   | .case e cs _ _, _, h => ⟨⟨h.1.1, ExprAt.parts_mapSitesIn e _ h.1.2⟩, ClausesAt.all_mapSitesIn cs _ h.2⟩
   | .list items _, _, h => ItemsAt.all_mapSitesIn items _ h
-  | .close _ env _ _ _ b, _, h | .closeEffect _ env _ _ _ _ b, _, h =>
+  | .close _ env _ _ _ b, _, h | .closeRequest _ env _ _ _ _ b, _, h =>
     ⟨h.1, ExprsAt.all_mapSitesIn env _ h.2.1, ⟨h.2.2.1, ExprAt.parts_mapSitesIn b _ h.2.2.2⟩⟩
 theorem ExprsAt.all_mapSitesIn {Γ ts : List Ty} :
     (es : ExprsAt L G Γ ts) → (f : (s : L) → s ∈ es.siteList → L') → es.All P → (es.mapSitesIn f).All P
@@ -158,7 +158,7 @@ theorem ExprAt.parts_mono {Γ : List Ty} {t : Ty} : (e : ExprAt L G Γ t) → e.
     ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono e h.1.2⟩, ⟨hPQ _ h.2.1, ExprAt.parts_mono b h.2.2⟩⟩
   | .case e cs _ _, h => ⟨⟨hPQ _ h.1.1, ExprAt.parts_mono e h.1.2⟩, ClausesAt.all_mono cs h.2⟩
   | .list items _, h => ItemsAt.all_mono items h
-  | .close _ env _ _ _ b, h | .closeEffect _ env _ _ _ _ b, h =>
+  | .close _ env _ _ _ b, h | .closeRequest _ env _ _ _ _ b, h =>
     ⟨hPQ _ h.1, ExprsAt.all_mono env h.2.1, ⟨hPQ _ h.2.2.1, ExprAt.parts_mono b h.2.2.2⟩⟩
 theorem ExprsAt.all_mono {Γ ts : List Ty} : (es : ExprsAt L G Γ ts) → es.All P → es.All Q
   | .nil, h => h

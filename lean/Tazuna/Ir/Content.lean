@@ -122,7 +122,7 @@ def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm (AnyVar G)
   | .prim p args _ pl => .node (.prim p args (p.litText? pl.lit)) []
   | @ExprAt.close _ _ _ Γ' _ site env _ _ _ body =>
     .close (key site) s!"close{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
-  | @ExprAt.closeEffect _ _ _ Γ' _ _ site env _ _ _ _ body =>
+  | @ExprAt.closeRequest _ _ _ Γ' _ _ site env _ _ _ _ body =>
     .close (key site) s!"closeEffect{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
 def ofExprs {Γ ts : List Ty} : ExprsAt L G Γ ts → List (ContentTerm (AnyVar G))
   | .nil => []
@@ -357,7 +357,7 @@ theorem closeSites_ofExpr {Γ : List Ty} {t : Ty} :
       obtain ⟨a, ha, hs⟩ := this
       simp only [ofExpr, ContentTerm.closeSites, List.flatMap_cons, List.mem_append, List.mem_flatMap]
       exact Or.inr ⟨a, ha, hs⟩
-  | .close _ env _ _ _ b, s, h | .closeEffect _ env _ _ _ _ b, s, h => by
+  | .close _ env _ _ _ b, s, h | .closeRequest _ env _ _ _ _ b, s, h => by
     simp only [ExprAt.siteList, List.mem_cons, List.mem_append] at h
     rcases h with rfl | h | h
     · simp [ofExpr, ContentTerm.closeSites]

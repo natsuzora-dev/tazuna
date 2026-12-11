@@ -180,11 +180,11 @@ def Machines.Rel (R : ValRen) : {ms : List (MachineV r e)} → Machines ms → M
   | _, .nil, .nil => True
   | _, .cons l rest, .cons l' rest' => Instances.Rel R l l' ∧ Machines.Rel R rest rest'
 
-def Started.Rel (R : ValRen) (x y : Requester × EffectV e) : Prop := Requester.Rel R x.1 y.1 ∧ EffectV.Rel R x.2 y.2
+def Started.Rel (R : ValRen) (x y : Requester × RequestV e) : Prop := Requester.Rel R x.1 y.1 ∧ RequestV.Rel R x.2 y.2
 
 def Pending.Rel (R : Renaming) (p q : Pending e) : Prop :=
   R.wire.rel p.id q.id ∧ Requester.Rel R.ctr p.requester q.requester ∧ p.external = q.external ∧
-    RequestV.Rel R.ctr p.request q.request
+    ExternalRequestV.Rel R.ctr p.request q.request
 
 end Rel
 
@@ -199,14 +199,14 @@ def StateRel (R : Renaming) (s s' : State v) : Prop :=
 
 def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
   StateRel R a.state a'.state ∧ Multi (Ty.rel0 R.ctr v.event) a.events a'.events ∧ Multi (OutLine.Rel R) a.out a'.out ∧
-    Multi (fun x y : OwnSend v => OwnEffectV.Rel R.ctr x.1 y.1) a.own a'.own
+    Multi (fun x y : OwnSend v => OwnRequestV.Rel R.ctr x.1 y.1) a.own a'.own
 
 def _root_.Tazuna.Ir.PartialBijection.Extends (W W' : PartialBijection) (N N' : Nat) : Prop := ∀ {i j}, i < N → j < N' → W.rel i j → W'.rel i j
 
-theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : (l : List (Requester × EffectV e)) → (N : Nat) →
-    (∀ x ∈ l, ∃ r, x.2 = .request r ∧ (r.ownerIn ds).isSome) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
+theorem writes_of_declared (ds : List (String × ExternalDeclaredV)) {e : Ty} : (l : List (Requester × RequestV e)) → (N : Nat) →
+    (∀ x ∈ l, ∃ r, x.2 = .external r ∧ (r.ownerIn ds).isSome) → ∃ ps, Forall2 (Writes ds) (l.zipIdx N) ps
   | [], _, _ => ⟨[], trivial⟩
-  | (snd, eff) :: l, N, h => by
+  | (snd, req) :: l, N, h => by
     obtain ⟨ps, hps⟩ := writes_of_declared ds l (N + 1) fun x hx => h x (List.mem_cons_of_mem _ hx)
     obtain ⟨r, he, ho⟩ := h _ List.mem_cons_self
     obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 ho
@@ -287,10 +287,10 @@ structure _root_.Tazuna.Ir.MachineV.Equivariant (m : MachineV r e) : Prop where
   key : m.key.comparable = true
   self : ∀ R, m.Self R
 
-theorem _root_.Tazuna.Ir.MachineV.Equivariant.effect {m : MachineV r e} (hm : m.Equivariant) (R : ValRen) {xs ys}
+theorem _root_.Tazuna.Ir.MachineV.Equivariant.entry {m : MachineV r e} (hm : m.Equivariant) (R : ValRen) {xs ys}
     (h : Ty.rel0 R (.tuple [Ty.machineContext r m.key m.state]) xs ys) :
-    Ty.relV R (.list (.dsl .effect [e])) (m.effect.apply xs) (m.effect.apply ys) :=
-  EffectFun.apply_rel m.effect (hm.self R).effect h
+    Ty.relV R (.list (.dsl .request [e])) (m.entry.apply xs) (m.entry.apply ys) :=
+  RequestFun.apply_rel m.entry (hm.self R).entry h
 
 theorem toBool_rel {a b : Ty.bool.den0} (h : Ty.rel0 R Ty.bool a b) : Ty.toBool a = Ty.toBool b := h
 
@@ -342,7 +342,7 @@ theorem enter_rel {m : MachineV r e} (hm : m.Equivariant) {records records' : r.
   have hctx : Ty.rel0 R (.tuple [Ty.machineContext r m.key m.state]) (.inl (records, k, st, now, ()), ())
       (.inl (records', k', st', now', ()), ()) := ⟨⟨hrec, hk, hst, hnow, trivial⟩, trivial⟩
   refine ⟨⟨hk, hst⟩, ?_⟩
-  exact forall2_map2 (fun _ _ h => ⟨.machine _ (.mk hk), h⟩) (hm.effect R hctx)
+  exact forall2_map2 (fun _ _ h => ⟨.machine _ (.mk hk), h⟩) (hm.entry R hctx)
 
 theorem find_rel {m : MachineV r e} (hm : m.Equivariant) {l l' : Instances m} (hl : Instances.Rel R l l')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
@@ -361,7 +361,7 @@ theorem find_rel {m : MachineV r e} (hm : m.Equivariant) {l l' : Instances m} (h
   exact pairwise_eq_of hdz ha hb (fun h => by rw [h] at hab; cases hab)
     (fun h => by rw [Ty.deq0_symm hm.key hab] at h; cases h)
 
-def Reacted.Rel (R : ValRen) {m : MachineV r e} (p q : Instance m × List (Requester × EffectV e)) : Prop :=
+def Reacted.Rel (R : ValRen) {m : MachineV r e} (p q : Instance m × List (Requester × RequestV e)) : Prop :=
   Instance.Rel R p.1 q.1 ∧ Forall2 (Started.Rel R) p.2 q.2
 
 theorem reactKey_of_find {m : MachineV r e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
@@ -454,10 +454,10 @@ theorem react_rel (hv : v.Equivariant) {R : Renaming} {s s' : State v} (hs : Sta
   dsimp only
   refine ⟨⟨hrec', hm.1, hpend, hnow⟩, hm.2.append (Multi.of_forall2 ?_)⟩
   have hx : ∀ x ∈ v.reactions, Forall2 (Started.Rel R.ctr)
-      ((x.effectsAt ev (v.apply.fn (.inl (s.records, s.now, ()), ev, ())) s.now).map (.reaction x.name, ·))
-      ((x.effectsAt ev' (v.apply.fn (.inl (s'.records, s'.now, ()), ev', ())) s'.now).map (.reaction x.name, ·)) :=
+      ((x.requestsAt ev (v.apply.fn (.inl (s.records, s.now, ()), ev, ())) s.now).map (.reaction x.name, ·))
+      ((x.requestsAt ev' (v.apply.fn (.inl (s'.records, s'.now, ()), ev', ())) s'.now).map (.reaction x.name, ·)) :=
     fun x hx => forall2_map2 (fun _ _ h => ⟨.reaction x.name, h⟩)
-      (EffectFun.apply_rel x.react ((hv.self R.ctr).reactions x hx) ⟨⟨hrec', hnow, trivial⟩, hev, trivial⟩)
+      (RequestFun.apply_rel x.react ((hv.self R.ctr).reactions x hx) ⟨⟨hrec', hnow, trivial⟩, hev, trivial⟩)
   clear hm hpend
   revert hx
   induction v.reactions with
@@ -494,9 +494,9 @@ theorem runOwn_lift [Runnable v] {P : ValRen} {a a' : Acc v} {Q : Except Fault (
     (hqry : ∀ x ∈ v.queries, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
       ∀ f f' : Fun (Ty.fn [x.output] (.list v.event)), Fun.Rel P f f' →
       Q (runQuery a x i f) (runQuery a' x i' f'))
-    {eff eff' : OwnSend v} (he : OwnEffectV.Rel P eff.1 eff'.1) : Q (runOwn a eff) (runOwn a' eff') := by
-  obtain ⟨eff, h⟩ := eff
-  obtain ⟨eff', h'⟩ := eff'
+    {req req' : OwnSend v} (he : OwnRequestV.Rel P req.1 req'.1) : Q (runOwn a req) (runOwn a' req') := by
+  obtain ⟨req, h⟩ := req
+  obtain ⟨req', h'⟩ := req'
   cases he with
   | command name c i j hval hf =>
     dsimp only [runOwn]
@@ -527,7 +527,7 @@ theorem Requester.Rel.inv {R : ValRen} {x y : Requester} (h : Requester.Rel R x 
   | machine _ h => exact .machine _ (WireVal.Rel.inv h)
   | reaction _ => exact .reaction _
 
-theorem RequestV.Rel.inv {R : ValRen} {e : Ty} {x y : RequestV e} (h : RequestV.Rel R x y) : RequestV.Rel R.inv y x := by
+theorem ExternalRequestV.Rel.inv {R : ValRen} {e : Ty} {x y : ExternalRequestV e} (h : ExternalRequestV.Rel R x y) : ExternalRequestV.Rel R.inv y x := by
   cases h with
   | mk _ _ _ _ hv hh ho =>
     refine .mk _ _ _ _ (Ty.rel0_inv.1 hv) ?_ (Fun.Rel.inv ho)

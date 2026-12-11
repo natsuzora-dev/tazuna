@@ -51,7 +51,7 @@ theorem mem_flatMap_of_forall2 {α β γ : Type} {R : α → β → Prop} {g : �
       · exact .inl ((hu _ _ _ hr h1).1 hc)
       · exact .inr ⟨a', ha', b', hr, hc⟩
 
-theorem writes_one {ds : List (String × ExternalDeclaredV)} {x : (Requester × EffectV e) × Nat} {p p' : Step.Pending e}
+theorem writes_one {ds : List (String × ExternalDeclaredV)} {x : (Requester × RequestV e) × Nat} {p p' : Step.Pending e}
     (h : Step.Writes ds x p) (h' : Step.Writes ds x p') : p = p' := by
   obtain ⟨r, o, h1, h2, rfl⟩ := h
   obtain ⟨r', o', h1', h2', rfl⟩ := h'
@@ -77,9 +77,9 @@ theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)
 
 theorem pending_ids {sh : PendingShape e} (id : Nat) (fx : Ty.dens sh.fields) (i : IdV) :
     i ∈ Ir.idsOf (sh.pending id fx).request.input (sh.pending id fx).request.value ↔ i ∈ idsV sh.input fx.2.1 := by
-  have hr : (Ty.tuple sh.toRequestShape.fields).isData = true := sh.hfields
+  have hr : (Ty.tuple sh.toExternalShape.fields).isData = true := sh.hfields
   have hin : sh.input.isData = true := by
-    simp only [RequestShape.fields, Ty.isData, Ty.isDatas, Bool.and_eq_true] at hr; exact hr.1
+    simp only [ExternalShape.fields, Ty.isData, Ty.isDatas, Bool.and_eq_true] at hr; exact hr.1
   show i ∈ Ir.idsOf sh.input (Ty.down (.tuple (.tuple sh.ks :: sh.input :: [.tuple sh.ensuresΓ,
     .tuple sh.responseΓ])) sh.hdata fx).2.1 ↔ _
   rw [down_snd_fst sh.hdata hin fx]
@@ -116,8 +116,8 @@ where
       simpa [entryIds] using h
 
 theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)}
-    {news : List (PendingSlot L shs)} {effs : List (Requester × EffectV e)} {n0 : Nat} {written : List (Step.Pending e)}
-    (hn : NewsRel M L shs ds news effs n0) (hw : Forall2 (Step.Writes ds) (effs.zipIdx n0) written) :
+    {news : List (PendingSlot L shs)} {reqs : List (Requester × RequestV e)} {n0 : Nat} {written : List (Step.Pending e)}
+    (hn : NewsRel M L shs ds news reqs n0) (hw : Forall2 (Step.Writes ds) (reqs.zipIdx n0) written) :
     IdsExact M L (newsIdsT L shs news) (linesIds written) := by
   obtain ⟨sv, zs, hS, -, hh, xs, hp, hq⟩ := hn
   let f := fun z : (Ty.dsl .fresh []).den × (pendingEntry shs).den =>
@@ -150,7 +150,7 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
         match h : occupied sv, hh with
         | o :: os, ⟨⟨zk, zv, _, _, dP, nP, hf', _⟩, _⟩ => exact absurd (hf.symm.trans hf') (by simp)
   refine hex.congr fun i => ?_
-  have hu : ∀ (x : (Requester × EffectV e) × Nat) (p p' : Step.Pending e), Step.Writes ds x p → Step.Writes ds x p' →
+  have hu : ∀ (x : (Requester × RequestV e) × Nat) (p p' : Step.Pending e), Step.Writes ds x p → Step.Writes ds x p' →
       (i ∈ Ir.idsOf p.request.input p.request.value ↔ i ∈ Ir.idsOf p'.request.input p'.request.value) :=
     fun x p p' h h' => by rw [writes_one h h']
   rw [mem_flatMap_of_forall2 (R := fun x z => Step.Writes ds x (pendingOf shs z.1 z.2))
@@ -186,7 +186,7 @@ theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
   · split at hF
     · subst hF; exact absurd rfl (hnf _)
     · obtain ⟨e, hE⟩ := hF
-      obtain ⟨effs, hn, hw⟩ := hE.news
+      obtain ⟨reqs, hn, hw⟩ := hE.news
       rw [hE.result]
       refine ((events_exact hE.events).append (news_exact hn hw)).congr fun i => ?_
       simp [Result.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]

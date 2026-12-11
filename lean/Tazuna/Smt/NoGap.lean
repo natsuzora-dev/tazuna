@@ -13,7 +13,7 @@ def EncodeGap.isLayout : EncodeGap → Bool
 
 def _root_.Tazuna.Smt.Unencodable.within (n : Nat) : Unencodable → Bool
   | .function t | .equality t | .unsortable t | .slots t => t.within n
-  | .builtin _ | .effectClosure => true
+  | .builtin _ | .requestClosure => true
 
 def EncodeGap.within (n : Nat) : EncodeGap → Bool
   | .unencodable l _ => l.within n
@@ -286,11 +286,11 @@ end
 section
 variable {L : Layout}
 
-theorem effectFields_sorted (hL : SortedLayout L) {e : Ty} {fs : List Ty} (h : fs ∈ L.effectFields e) :
+theorem requestFields_sorted (hL : SortedLayout L) {e : Ty} {fs : List Ty} (h : fs ∈ L.requestFields e) :
     Ty.sorteds fs = true ∧ (Ty.tuple fs).isData = true := by
-  simp only [Layout.effectFields, Layout.effectsOf, Layout.ownsOf, List.mem_append, List.mem_map, List.mem_filter] at h
+  simp only [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, List.mem_append, List.mem_map, List.mem_filter] at h
   rcases h with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
-  · exact hL.effects k hk
+  · exact hL.externals k hk
   · exact hL.owns k hk
 
 theorem sorted_dsl_data {k : Dsl} {a : List Ty} (h : (Ty.dsl k a).isData = true) : k = .fresh := by
@@ -302,15 +302,15 @@ theorem defaultT_isSome (hL : SortedLayout L) {t : Ty} (h : L.Has t) (hs : t.sor
   cases k <;> try (simp [Ty.sorted] at hks; done)
   case fresh => rfl
   case rule => rfl
-  case effect =>
+  case request =>
     match a, hks, hD with
     | [e], _, ⟨hfs, hf⟩ =>
       obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-      simp only [effectDefault, hd]
-      cases hh : (L.effectFields e).head? with
+      simp only [requestDefault, hd]
+      cases hh : (L.requestFields e).head? with
       | none => rfl
       | some fs =>
-        obtain ⟨hso, hda⟩ := effectFields_sorted hL (List.mem_of_mem_head? hh)
+        obtain ⟨hso, hda⟩ := requestFields_sorted hL (List.mem_of_mem_head? hh)
         have hd' := defaultsWith_isSome (D := fun _ _ => True) (fx := false)
           (dsl := freshDefault L) (fun k a _ hx _ => by
             obtain rfl := sorted_dsl_data (hx rfl); rfl) fs (hfs fs (List.mem_of_mem_head? hh)) hso
@@ -636,8 +636,8 @@ structure Covers (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String �
   sorted : SortedLayout L
   /-- Each function of `P` captures values of types within `tb`. -/
   sites : ∀ s ∈ P, (Ty.tuple s.1).within tb = true
-  requests : ∀ e, ∀ sh ∈ requestShapesAt ds e P, Ty.sorteds sh.key.fields = true →
-    (Ty.tuple sh.key.fields).isData = true → sh.key ∈ L.effects
+  requests : ∀ e, ∀ sh ∈ externalShapesAt ds e P, Ty.sorteds sh.key.fields = true →
+    (Ty.tuple sh.key.fields).isData = true → sh.key ∈ L.externals
 
 def _root_.Tazuna.Ir.SendSite.Covered (L : Layout) (P : List AnySite) (H : List HandleSite) (w : SendSite) : Prop :=
   (∀ n r e c i j k, HandleSite.command n r e c i j k ∈ w.handlesIn H →
@@ -698,20 +698,20 @@ theorem mem_of_findIdx {α : Type} {p : α → Bool} {xs : List α} {k : Nat} (h
   have : (xs.findIdx? p).isSome = true := by simp [h]
   simpa [List.findIdx?_isSome, List.any_eq_true] using this
 
-theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term (L.sort key.input)) (ens response : List (Σ s, Term s))
-    (he : Avail tb L (.dsl .effect [key.event]))
-    (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.effects)
+theorem externalT_sound (hL : SortedLayout L) (key : ExternalKey) (input : Term (L.sort key.input)) (ens response : List (Σ s, Term s))
+    (he : Avail tb L (.dsl .request [key.event]))
+    (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.externals)
     (hw : (Ty.tuple key.fields).within tb = true) :
-    Sound tb (fun _ => True) (effectT L key input ens response) := by
-  unfold effectT
+    Sound tb (fun _ => True) (externalT L key input ens response) := by
+  unfold externalT
   refine sound_bind (foundOf_sound hL he fun h => h.2) fun _ hd => ?_
   refine sound_bind (sound_need (fun hn => ?_) (within_lacksKind hw)) fun k hk' => ?_
   · cases hg : (lacksKind key.name.name key.fields).isLayout with
     | false => rfl
     | true =>
       obtain ⟨h1, h2⟩ := lacksKind_gap hg
-      have hm : key ∈ L.effectsOf key.event := List.mem_filter.2 ⟨hk h1 h2, by simp [Ty_same_self]⟩
-      have : ((L.effectsOf key.event).findIdx? (· == key)).isSome = true := by
+      have hm : key ∈ L.externalsOf key.event := List.mem_filter.2 ⟨hk h1 h2, by simp [Ty_same_self]⟩
+      have : ((L.externalsOf key.event).findIdx? (· == key)).isSome = true := by
         simpa [List.findIdx?_isSome, List.any_eq_true] using hm
       simp [hn] at this
   · obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hk'
@@ -723,7 +723,7 @@ theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term (L.s
     simp only [hde, hda]; trivial
 
 theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term (L.sort key.input)) (response : List (Σ s, Term s))
-    (he : Avail tb L (.dsl .effect [key.event]))
+    (he : Avail tb L (.dsl .request [key.event]))
     (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.owns)
     (hw : (Ty.tuple key.fields).within tb = true) :
     Sound tb (fun _ => True) (ownT L key input response) := by
@@ -778,14 +778,14 @@ theorem declared_query {n : HandleName} {i o : Ty} (hd : Declares ds (.externalQ
 theorem requestExternalCommand_shape {n : HandleName} {i o j e : Ty} {oa : ClosureCode}
     (hd : Declares ds (.externalCommand n i o j)) (ho : ClosureOk P (.fn [Ty.result o j] (.list e)) oa)
     (hdata : (Ty.tuple [i, .tuple [], .tuple oa.key.Γ]).isData = true) :
-    ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, some j, .command, oa.key⟩ := by
+    ∃ sh ∈ externalShapesAt ds e P, sh.key = ⟨e, n, i, o, some j, .command, oa.key⟩ := by
   obtain ⟨x, _, hx⟩ := declared_command hd
   obtain ⟨⟨site, Γ⟩, env⟩ := oa
   obtain ⟨⟨aΓ, a⟩, hs, hsite, hΓ⟩ := ho
   simp only at hsite hΓ hdata ⊢
   subst hsite hΓ
   refine ⟨⟨x, n, i, o, some j, .command, aΓ, a, hdata⟩, ?_, rfl⟩
-  simp only [requestShapesAt, List.mem_flatMap]
+  simp only [externalShapesAt, List.mem_flatMap]
   refine ⟨_, hx, ?_⟩
   simp only [List.mem_filterMap]
   exact ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hdata]⟩
@@ -793,7 +793,7 @@ theorem requestExternalCommand_shape {n : HandleName} {i o j e : Ty} {oa : Closu
 theorem requestExternalQuery_shape {n : HandleName} {i o e : Ty} {ens oa : ClosureCode}
     (hd : Declares ds (.externalQuery n i o)) (hens : ClosureOk P (.fn [i, o] .bool) ens)
     (ho : ClosureOk P (.fn [o] (.list e)) oa) (hdata : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isData = true) :
-    ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, none, .query ens.key, oa.key⟩ := by
+    ∃ sh ∈ externalShapesAt ds e P, sh.key = ⟨e, n, i, o, none, .query ens.key, oa.key⟩ := by
   obtain ⟨x, f, _, hx⟩ := declared_query hd
   obtain ⟨⟨site, Γ⟩, env⟩ := oa
   obtain ⟨⟨esite, Γe⟩, eenv⟩ := ens
@@ -802,7 +802,7 @@ theorem requestExternalQuery_shape {n : HandleName} {i o e : Ty} {ens oa : Closu
   simp only at hsite hΓ hdata hesite heΓ ⊢
   subst hsite hΓ hesite heΓ
   refine ⟨⟨x, n, i, o, none, .query ⟨eΓ, es⟩, aΓ, a, hdata⟩, ?_, rfl⟩
-  simp only [requestShapesAt, List.mem_flatMap]
+  simp only [externalShapesAt, List.mem_flatMap]
   refine ⟨_, hx, ?_⟩
   exact List.mem_flatMap.2 ⟨⟨eΓ, es⟩, hes, List.mem_filterMap.2 ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hdata]⟩⟩
 
@@ -1040,10 +1040,10 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
   | .requestExternalCommand, args, _, hw =>
     intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
     have hi : ((Ty.param 1).inst args).within tb = true := by prim_within
-    refine sound_bind (sound_sortedE hi) fun it _ => sound_bind (effectT_sound hL _ _ [] oa.env hr (fun hs hd => ?_)
+    refine sound_bind (sound_sortedE hi) fun it _ => sound_bind (externalT_sound hL _ _ [] oa.env hr (fun hs hd => ?_)
       (Ty.within_tuple.2 fun t ht => ?_)) fun _ _ => hr
     rotate_left
-    · simp only [EffectKey.fields, Ensures.keyΓ, List.mem_cons, List.not_mem_nil, or_false] at ht
+    · simp only [ExternalKey.fields, Ensures.keyΓ, List.mem_cons, List.not_mem_nil, or_false] at ht
       rcases ht with rfl | rfl | rfl
       · exact hi
       · rfl
@@ -1055,9 +1055,9 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
     intro ⟨⟨name, ens⟩, input, oa, ()⟩ ⟨⟨hn, he⟩, _, ho, _⟩ hr
     have hi : ((Ty.param 1).inst args).within tb = true := by prim_within
     refine sound_bind (sound_sortedE hi) fun it _ =>
-      sound_bind (effectT_sound hL _ _ ens.env oa.env hr (fun hs hd => ?_) (Ty.within_tuple.2 fun t ht => ?_)) fun _ _ => hr
+      sound_bind (externalT_sound hL _ _ ens.env oa.env hr (fun hs hd => ?_) (Ty.within_tuple.2 fun t ht => ?_)) fun _ _ => hr
     rotate_left
-    · simp only [EffectKey.fields, Ensures.keyΓ, List.mem_cons, List.not_mem_nil, or_false] at ht
+    · simp only [ExternalKey.fields, Ensures.keyΓ, List.mem_cons, List.not_mem_nil, or_false] at ht
       rcases ht with rfl | rfl | rfl
       · exact hi
       · exact closure_within hC he
@@ -1519,7 +1519,7 @@ theorem encode_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {t : Ty} → (
       fun _ _ => sound_bind (sound_need_unencodable (Ty.within_tuple.2 fun u hu =>
         (hU.tys u (by simp [ExprsAt.mem_tys env u hu])).within)) fun _ _ => ?_
     exact ⟨⟨_, ⟨⟨site, G, D, hΓ', hF, body⟩, ht'⟩⟩, mem_sitesOf.2 (hU.sites _ (by simp)), rfl, rfl⟩
-  | _, _, .closeEffect .., _, _, _ => ⟨rfl, rfl⟩
+  | _, _, .closeRequest .., _, _, _ => ⟨rfl, rfl⟩
 theorem encodes_sound (hC : Covers tb L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → (σ : Codes L Γ) →
     CodesOk tb L P ds H Γ σ → NodesOk tb L P ds H D gs (ExprsAt.collect · es) → Sound tb (fun p => CodesOk tb L P ds H ts p.1) (encodes L gs es σ)
   | _, _, .nil, _, _, _ => trivial

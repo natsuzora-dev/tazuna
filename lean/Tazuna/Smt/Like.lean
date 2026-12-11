@@ -280,9 +280,9 @@ theorem fwd_lookupCode (k v : Ty) {t t' : Term (L.sort (.table k v))} {key key' 
   unfold lookupCode
   exact fwd_bind_same fun ⟨_, n, dt⟩ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 
-theorem fwd_effectT (key : EffectKey) (input input' : Term (L.sort key.input)) (ens ens' response response' : List (Σ s, Term s)) :
-    Fwd (fun _ _ => True) (effectT L key input ens response) (effectT L key input' ens' response') := by
-  unfold effectT
+theorem fwd_externalT (key : ExternalKey) (input input' : Term (L.sort key.input)) (ens ens' response response' : List (Σ s, Term s)) :
+    Fwd (fun _ _ => True) (externalT L key input ens response) (externalT L key input' ens' response') := by
+  unfold externalT
   exact fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_bind_same fun _ => fwd_ok trivial
 
 theorem fwd_ownT (key : OwnKey) (input input' : Term (L.sort key.input)) (response response' : List (Σ s, Term s)) :
@@ -369,7 +369,7 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
     change k = k' at ho
     subst hn ho
     refine fwd_bind fwd_sortedE fun _ _ _ => ?_
-    exact fwd_bind (fwd_effectT _ _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
+    exact fwd_bind (fwd_externalT _ _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
   | .requestExternalQuery, _, args, _ =>
     refine fwd_ok fun ⟨⟨name, ens⟩, input, oa, ()⟩ ⟨⟨name', ens'⟩, input', oa', ()⟩ ⟨⟨hn, he⟩, hi, ho, _⟩ => ?_
     change name = name' at hn
@@ -381,7 +381,7 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
     change ke = ke' at he
     subst hn ho he
     refine fwd_bind fwd_sortedE fun _ _ _ => ?_
-    exact fwd_bind (fwd_effectT _ _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
+    exact fwd_bind (fwd_externalT _ _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
   | .requestCommand, _, args, _ | .requestQuery, _, args, _ =>
     refine fwd_ok fun ⟨name, input, oa, ()⟩ ⟨name', input', oa', ()⟩ ⟨hn, hi, ho, _⟩ => ?_
     change name = name' at hn
@@ -512,7 +512,7 @@ theorem encode_like (hg : GlobsLike gs) : {Γ : List Ty} → {t : Ty} → (e : E
     refine fwd_placed ?_
     exact fwd_bind (encodes_like hg env h) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_bind fwd_codesSorted fun _ _ _ =>
       fwd_ok rfl
-  | _, _, .closeEffect .., _, _, _ => trivial
+  | _, _, .closeRequest .., _, _, _ => trivial
 theorem encodes_like (hg : GlobsLike gs) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → {σ σ' : Codes L Γ} →
     Likes Γ σ σ' → Fwd (fun a b => Likes ts a.1 b.1) (encodes L gs es σ) (encodes L gs es σ')
   | _, _, .nil, _, _, _ => fwd_ok trivial

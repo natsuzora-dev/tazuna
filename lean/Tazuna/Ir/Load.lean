@@ -936,13 +936,13 @@ theorem nodup_none : {xs : List String} → Elab.nodup xs = none → xs.Nodup
 
 section Build
 variable (T : List TypeDecl) (hT : TableOk T) (σ : List (String × Ty)) (m : Nat)
-  (hσ : ∀ q ∈ σ, q.2.Written T.length m ∧ q.2.effectsOk = true ∧ q.2.adtsOk (labelIn T) = true ∧ q.2.declOk T = true ∧
+  (hσ : ∀ q ∈ σ, q.2.Written T.length m ∧ q.2.requestsOk = true ∧ q.2.adtsOk (labelIn T) = true ∧ q.2.declOk T = true ∧
     q.2.surfOk = true ∧ q.2.keptFree = true)
   (err : String → LoadError)
 
 /-- What the table guarantees a field type a declaration of `m` parameters writes. -/
 abbrev FieldOk (f : Field Ty) : Prop :=
-  f.ty.Written T.length m ∧ f.ty.effectsOk = true ∧ f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true ∧
+  f.ty.Written T.length m ∧ f.ty.requestsOk = true ∧ f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true ∧
     f.ty.surfOk = true ∧ f.ty.keptFree = true
 
 /-- The fields a variant writes, each with its label and its type read with `σ`. -/
@@ -952,7 +952,7 @@ def buildFields : (fs : List (Option String × Surface.SurfaceTy)) →
   | (l, s) :: fs => do
     let ⟨ty, hty⟩ ← match h : toTy T σ s with
       | .ok ty => pure (⟨ty, toTy_written hT (fun q hq => (hσ q hq).1) s h,
-          toTy_closed hT.effectsOk_closed (fun q hq => (hσ q hq).2.1) s h,
+          toTy_closed hT.requestsOk_closed (fun q hq => (hσ q hq).2.1) s h,
           toTy_closed hT.adts_closed (fun q hq => (hσ q hq).2.2.1) s h,
           toTy_closed (decl_closed T) (fun q hq => (hσ q hq).2.2.2.1) s h,
           toTy_closed (surfOk_closed T) (fun q hq => (hσ q hq).2.2.2.2.1) s h,
@@ -1057,7 +1057,7 @@ def appendTypes (err : Surface.TypeDef → String → LoadError) :
       | some a => throw (err t s!"two variants have the Erlang atom {a}")
       | none => pure (PLift.up (nodup_none h))
     let σ := t.params.zipIdx.map fun (p, k) => (p, Ty.param k)
-    have hσ : ∀ q : String × Ty, q ∈ σ → q.2.Written T.length t.params.length ∧ q.2.effectsOk = true ∧
+    have hσ : ∀ q : String × Ty, q ∈ σ → q.2.Written T.length t.params.length ∧ q.2.requestsOk = true ∧
         q.2.adtsOk (labelIn T) = true ∧ q.2.declOk T = true ∧ q.2.surfOk = true ∧ q.2.keptFree = true :=
       fun q hq => by
         obtain ⟨⟨p, k⟩, hk, rfl⟩ := List.mem_map.1 hq

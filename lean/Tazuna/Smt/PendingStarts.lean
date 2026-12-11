@@ -11,7 +11,7 @@ section
 variable {T : List TypeDecl} {v : ServiceV}
 
 abbrev startedBy (s : State v) (records : v.records.den0) (ev : v.event.den0) :
-    List (Requester × EffectV v.event) :=
+    List (Requester × RequestV v.event) :=
   s.machines.toSigma.flatMap fun sm => (Step.machineStep records s.now ev sm.1 sm.2).2
 
 end
@@ -51,29 +51,29 @@ theorem pendingSlot_at (L : Layout) {e : Ty} (shs : List (PendingShape e)) {d dt
 section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
-def pendingSlot (shs : List (PendingShape e)) (dE dP dk : Nat) (hE : L.dtOf (.dsl .effect [e]) = dE)
+def pendingSlot (shs : List (PendingShape e)) (dE dP dk : Nat) (hE : L.dtOf (.dsl .request [e]) = dE)
     (hP : L.dtOf (pendingEntry shs) = dP) (dflt : Term (L.sort (pendingEntry shs))) (js : List (Option Nat))
-    (keyT : List (Σ s, Term s)) (f : Term .bool) (id : Term .int) (eff : Term (L.sort (.dsl .effect [e]))) :
+    (keyT : List (Σ s, Term s)) (f : Term .bool) (id : Term .int) (req : Term (L.sort (.dsl .request [e]))) :
     PendingSlot L shs :=
   ⟨f, Term.share id, (Term.share (entryT L dE dP dk (dflt.cast (by subst hP; rfl)) keyT
-    ((Term.share eff).cast (by subst hE; rfl)) 0 ((L.effectsOf e).zip js))).cast (by subst hP; rfl)⟩
+    ((Term.share req).cast (by subst hE; rfl)) 0 ((L.externalsOf e).zip js))).cast (by subst hP; rfl)⟩
 
-def requestSlots (shs : List (PendingShape e)) (dE dP dk : Nat) (hE : L.dtOf (.dsl .effect [e]) = dE)
+def externalSlots (shs : List (PendingShape e)) (dE dP dk : Nat) (hE : L.dtOf (.dsl .request [e]) = dE)
     (hP : L.dtOf (pendingEntry shs) = dP) (dflt : Term (L.sort (pendingEntry shs))) (js : List (Option Nat))
-    (keyT : List (Σ s, Term s)) : List (Slot [L.sort (.dsl .effect [e])]) → Term .int → List (PendingSlot L shs) × Term .int
+    (keyT : List (Σ s, Term s)) : List (Slot [L.sort (.dsl .request [e])]) → Term .int → List (PendingSlot L shs) × Term .int
   | [], n => ([], n)
   | (f, x, ()) :: S, n =>
-    let rest := requestSlots shs dE dP dk hE hP dflt js keyT S (Term.share (.add n (.ite f (.int 1) (.int 0))))
+    let rest := externalSlots shs dE dP dk hE hP dflt js keyT S (Term.share (.add n (.ite f (.int 1) (.int 0))))
     (pendingSlot L shs dE dP dk hE hP dflt js keyT f n x :: rest.1, rest.2)
 
 abbrev startSplit {m : MachineV r e} (me : MachineEnv L m)
-    (s : StartSlot L m) : List (Slot [L.sort (.dsl .effect [e])]) × List (Slot [L.sort (.dsl .effect [e])]) :=
+    (s : StartSlot L m) : List (Slot [L.sort (.dsl .request [e])]) × List (Slot [L.sort (.dsl .request [e])]) :=
   splitItems L e
-    (startItems me.effects.dt me.effects.n s)
+    (startItems me.requests.dt me.requests.n s)
 
 def startParts {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
     (js : List (Option Nat)) (nb qb : StartSlot L m → Term .int) (st : List (StartSlot L m)) : List (PendingSlot L shs) × List (OwnSlot L e) :=
-  (st.flatMap fun s => (requestSlots L shs senv.dE senv.dP me.keyTuple.d (Layout.dtOf_eq senv.hE) (Layout.dtOf_eq senv.hPE) senv.pdflt js
+  (st.flatMap fun s => (externalSlots L shs senv.dE senv.dP me.keyTuple.d (Layout.dtOf_eq senv.hE) (Layout.dtOf_eq senv.hPE) senv.pdflt js
     [⟨_, Term.share s.key⟩] (startSplit L me s).1 (nb s)).1,
     st.flatMap fun s => (ownSlots (startSplit L me s).2 (qb s)).1)
 
@@ -110,7 +110,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
-def WritesEntry (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (x : (Requester × EffectV e) × Nat)
+def WritesEntry (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (x : (Requester × RequestV e) × Nat)
     (y : (Ty.dsl .fresh []).den × (pendingEntry shs).den) : Prop :=
   y.1 = x.2 ∧ Step.Writes ds x (pendingOf shs y.1 y.2)
 
@@ -126,16 +126,16 @@ theorem holds2_append {α : Type} {E : α → List Val → Prop} {ys zs : List �
   exact forall2_append h1 h2
 
 def NewsAt (M : Model) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
-    (news : List (PendingSlot L shs)) (xs : List ((Requester × EffectV e) × Nat)) : Prop :=
+    (news : List (PendingSlot L shs)) (xs : List ((Requester × RequestV e) × Nat)) : Prop :=
   ∃ sv zs, SlotsDen M (news.map PendingSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv ∧
     ∃ ys, ys.Perm xs ∧ Forall2 (WritesEntry shs ds) ys zs
 
 abbrev NewsRel (M : Model) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
-    (news : List (PendingSlot L shs)) (effs : List (Requester × EffectV e)) (n0 : Nat) : Prop :=
-  NewsAt M L shs ds news (effs.zipIdx n0)
+    (news : List (PendingSlot L shs)) (reqs : List (Requester × RequestV e)) (n0 : Nat) : Prop :=
+  NewsAt M L shs ds news (reqs.zipIdx n0)
 
 theorem newsAt_append {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {S S' : List (PendingSlot L shs)}
-    {xs xs' : List ((Requester × EffectV e) × Nat)} (h : NewsAt M L shs ds S xs) (h' : NewsAt M L shs ds S' xs') :
+    {xs xs' : List ((Requester × RequestV e) × Nat)} (h : NewsAt M L shs ds S xs) (h' : NewsAt M L shs ds S' xs') :
     NewsAt M L shs ds (S ++ S') (xs ++ xs') := by
   obtain ⟨sv, zs, hS, hw, hh, ys, hp, hq⟩ := h
   obtain ⟨sv', zs', hS', hw', hh', ys', hp', hq'⟩ := h'
@@ -146,34 +146,34 @@ theorem newsAt_append {shs : List (PendingShape e)} {ds : List (String × Extern
   · exact hw' p hp
 
 theorem newsAt_perm {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {S : List (PendingSlot L shs)}
-    {xs xs' : List ((Requester × EffectV e) × Nat)} (h : NewsAt M L shs ds S xs) (hp : xs.Perm xs') :
+    {xs xs' : List ((Requester × RequestV e) × Nat)} (h : NewsAt M L shs ds S xs) (hp : xs.Perm xs') :
     NewsAt M L shs ds S xs' := by
   obtain ⟨sv, zs, hS, hw, hh, ys, hy, hq⟩ := h
   exact ⟨sv, zs, hS, hw, hh, ys, hy.trans hp, hq⟩
 
 theorem newsRel_append {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {S S' : List (PendingSlot L shs)}
-    {effs effs' : List (Requester × EffectV e)} {n0 : Nat} (h : NewsRel M L shs ds S effs n0)
-    (h' : NewsRel M L shs ds S' effs' (n0 + effs.length)) : NewsRel M L shs ds (S ++ S') (effs ++ effs') n0 := by
+    {reqs reqs' : List (Requester × RequestV e)} {n0 : Nat} (h : NewsRel M L shs ds S reqs n0)
+    (h' : NewsRel M L shs ds S' reqs' (n0 + reqs.length)) : NewsRel M L shs ds (S ++ S') (reqs ++ reqs') n0 := by
   unfold NewsRel; rw [List.zipIdx_append]; exact newsAt_append h h'
 
-theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : RequesterShape ks) (snd : Requester)
+theorem externalSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : RequesterShape ks) (snd : Requester)
     {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     {os : Owners L e ds} {js : List (Option Nat)} (hjs : shapeIdxs shs os ⟨ks, sd⟩ = js)
-    {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
+    {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (dflt : Term (L.sort (pendingEntry shs))) (keyT : List (Σ s, Term s)) :
-    (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) → (effs : List (EffectV e)) →
-    SlotsDen M S sv → Holds2 (EBag L (.dsl .effect [e])) effs sv → (∀ x ∈ effs, x.Reach P) →
-    (∀ x ∈ effs, ShapedFrom shs ds snd x) → (∀ x ∈ effs, x.isRequest = true) →
-    (effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelData L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M)))) →
+    (S : List (Slot [L.sort (.dsl .request [e])])) → (sv : List (Bool × List Val)) → (reqs : List (RequestV e)) →
+    SlotsDen M S sv → Holds2 (EBag L (.dsl .request [e])) reqs sv → (∀ x ∈ reqs, x.Reach P) →
+    (∀ x ∈ reqs, ShapedFrom shs ds snd x) → (∀ x ∈ reqs, x.isExternal = true) →
+    (reqs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelData L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M)))) →
     {n : Term .int} → {n0 : Nat} →
     n.denote M = .int n0 →
-    (requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S n).2.denote M = .int ((n0 + effs.length : Nat) : Int) ∧
-      NewsRel M L shs ds (requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S n).1 (effs.map (snd, ·)) n0
-  | [], [], effs, _, hh, _, _, _, _, n, n0, hn => by
-    cases effs with
-    | nil => exact ⟨by simpa [requestSlots] using hn, [], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
+    (externalSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S n).2.denote M = .int ((n0 + reqs.length : Nat) : Int) ∧
+      NewsRel M L shs ds (externalSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S n).1 (reqs.map (snd, ·)) n0
+  | [], [], reqs, _, hh, _, _, _, _, n, n0, hn => by
+    cases reqs with
+    | nil => exact ⟨by simpa [externalSlots] using hn, [], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
     | cons _ _ => exact hh.elim
-  | (f, t, ()) :: S, (b, vs) :: sv, effs, ⟨hf, hx, hS⟩, hh, hr, hat, hrq, hK, n, n0, hn => by
+  | (f, t, ()) :: S, (b, vs) :: sv, reqs, ⟨hf, hx, hS⟩, hh, hr, hat, hrq, hK, n, n0, hn => by
     have hl : (SlotItems.denotes M (pendingSlot L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT f n t).slot.2).length = 2 := by
       simp [pendingSlot, PendingSlot.slot, SlotItems.denotes]
     cases b with
@@ -181,28 +181,28 @@ theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} 
       have hn' : (Term.share (.add n (.ite f (.int 1) (.int 0)))).denote M = .int n0 := by
         simp [Term.denote_share, Term.denote, hn, hf, Val.toInt, Val.toBool]
       obtain ⟨h1, sv', zs, hS', hw, hh', xs', hp, hq⟩ :=
-        requestSlots_rel hP sd snd hshs hjs hE hPE dflt keyT S sv effs hS (by simpa [Holds2, occupied] using hh) hr hat hrq
+        externalSlots_rel hP sd snd hshs hjs hE hPE dflt keyT S sv reqs hS (by simpa [Holds2, occupied] using hh) hr hat hrq
           hK hn'
       refine ⟨h1, (false, _) :: sv', zs, ⟨hf, rfl, hS'⟩, ?_, by simpa [Holds2, occupied] using hh', xs', hp, hq⟩
       simp only [List.mem_cons, forall_eq_or_imp]
       exact ⟨hl, hw⟩
     | true =>
-      match effs, hh with
-      | x :: effs, ⟨⟨z, hz, hxz⟩, hh⟩ =>
+      match reqs, hh with
+      | x :: reqs, ⟨⟨z, hz, hxz⟩, hh⟩ =>
         have hn' : (Term.share (.add n (.ite f (.int 1) (.int 0)))).denote M = .int ((n0 + 1 : Nat) : Int) := by
           simp [Term.denote_share, Term.denote, hn, hf, Val.toInt, Val.toBool]
         obtain ⟨h1, sv', zs, hS', hw, hh', xs', hp, hq⟩ :=
-          requestSlots_rel hP sd snd hshs hjs hE hPE dflt keyT S sv effs hS hh (fun y hy => hr y (by simp [hy]))
+          externalSlots_rel hP sd snd hshs hjs hE hPE dflt keyT S sv reqs hS hh (fun y hy => hr y (by simp [hy]))
             (fun y hy => hat y (by simp [hy])) (fun y hy => hrq y (by simp [hy])) (fun _ => hK (by simp)) hn'
         rw [hz] at hx
         have ht : t.denote M = z := by simpa [Term.denotes] using hx
         obtain ⟨kv, rfl, hkv⟩ := hK (by simp)
-        obtain ⟨req, o, rfl, ho, y, hyrel, hpend⟩ := entry_rel (M := M) hP sd hshs hjs hE hPE kv hkv
-          (hr x (by simp)) (hat x (by simp)) (hrq x (by simp)) (effT := (Term.share t).cast (by rw [← Layout.dtOf_eq hE]))
+        obtain ⟨xr, o, rfl, ho, y, hyrel, hpend⟩ := entry_rel (M := M) hP sd hshs hjs hE hPE kv hkv
+          (hr x (by simp)) (hat x (by simp)) (hrq x (by simp)) (reqT := (Term.share t).cast (by rw [← Layout.dtOf_eq hE]))
           (by rw [Term.denote_cast, Term.denote_share, ht]; exact hxz) n0 (dflt.cast (by rw [← Layout.dtOf_eq hPE]; rfl))
-        refine ⟨by show (requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S _).2.denote M = _; rw [h1]; simp; omega, (true, _) :: sv',
+        refine ⟨by show (externalSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S _).2.denote M = _; rw [h1]; simp; omega, (true, _) :: sv',
           ((n0 : Nat), y) :: zs, ⟨hf, rfl, hS'⟩, ?_, ⟨⟨_, _, rfl, by simp only [pendingSlot, Term.denote_share]; exact hn, ?_⟩, hh'⟩,
-          ((sd.requester kv, .request req), n0) :: xs', ?_, ⟨⟨rfl, req, o, rfl, ho, hpend⟩, hq⟩⟩
+          ((sd.requester kv, .external xr), n0) :: xs', ?_, ⟨⟨rfl, xr, o, rfl, ho, hpend⟩, hq⟩⟩
         · simp only [List.mem_cons, forall_eq_or_imp]
           exact ⟨hl, hw⟩
         · simp only [pendingSlot, Term.denote_share, Term.denote_cast]
@@ -222,23 +222,23 @@ theorem free_of_nil {α : Type} {E : α → List Val → Prop} : {sv : List (Boo
       · rfl
       · exact free_of_nil (by simpa [Holds2, occupied] using h) p hp
 
-theorem requestSlots_free {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} (dE dP dk : Nat)
-    (hE : L.dtOf (.dsl .effect [e]) = dE) (hP : L.dtOf (pendingEntry shs) = dP) (dflt : Term (L.sort (pendingEntry shs)))
+theorem externalSlots_free {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} (dE dP dk : Nat)
+    (hE : L.dtOf (.dsl .request [e]) = dE) (hP : L.dtOf (pendingEntry shs) = dP) (dflt : Term (L.sort (pendingEntry shs)))
     (js : List (Option Nat)) (keyT : List (Σ s, Term s)) :
-    (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
-    (∀ p ∈ sv, p.1 = false) → (n : Term .int) → NewsAt M L shs ds (requestSlots L shs dE dP dk hE hP dflt js keyT S n).1 []
+    (S : List (Slot [L.sort (.dsl .request [e])])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
+    (∀ p ∈ sv, p.1 = false) → (n : Term .int) → NewsAt M L shs ds (externalSlots L shs dE dP dk hE hP dflt js keyT S n).1 []
   | [], [], _, _, _ => ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
   | (f, t, ()) :: S, (b, vs) :: sv, ⟨hf, _, hS⟩, hfree, n => by
     obtain rfl : b = false := hfree _ List.mem_cons_self
     obtain ⟨sv', zs, hS', hw, hh, ys, hp, hq⟩ :=
-      requestSlots_free dE dP dk hE hP dflt js keyT S sv hS (fun p hp => hfree p (List.mem_cons_of_mem _ hp))
+      externalSlots_free dE dP dk hE hP dflt js keyT S sv hS (fun p hp => hfree p (List.mem_cons_of_mem _ hp))
         (Term.share (.add n (.ite f (.int 1) (.int 0))))
     refine ⟨(false, _) :: sv', zs, ⟨hf, rfl, hS'⟩, ?_, by simpa [Holds2, occupied] using hh, ys, hp, hq⟩
     simp only [List.mem_cons, forall_eq_or_imp]
     exact ⟨by simp [pendingSlot, SlotItems.denotes], hw⟩
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
-theorem ownSlots_free : (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
+theorem ownSlots_free : (S : List (Slot [L.sort (.dsl .request [e])])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (∀ p ∈ sv, p.1 = false) → (q : Term .int) → OwnAt (e := e) M L (ownSlots S q).1 []
   | [], [], _, _, _ => ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], by simp⟩
   | (f, t, ()) :: S, (b, vs) :: sv, ⟨hf, _, hS⟩, hfree, q => by
@@ -250,92 +250,92 @@ theorem ownSlots_free : (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : 
     exact ⟨rfl, hw⟩
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
-theorem split_view {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
-    {LS : List (Slot [L.sort (.dsl .effect [e])])}
-    {sv : List (Bool × List Val)} {effs : List (EffectV e)} (hS : SlotsDen M LS sv)
-    (hh : Holds2 (EBag L (.dsl .effect [e])) effs sv) :
+theorem split_view {dE nE : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
+    {LS : List (Slot [L.sort (.dsl .request [e])])}
+    {sv : List (Bool × List Val)} {reqs : List (RequestV e)} (hS : SlotsDen M LS sv)
+    (hh : Holds2 (EBag L (.dsl .request [e])) reqs sv) :
     let SP := splitItems L e LS
-    ∃ sv1 sv2, SlotsDen M SP.1 sv1 ∧ Holds2 (EBag L (.dsl .effect [e])) (effs.filter (·.isRequest) : List (EffectV e)) sv1 ∧
-      SlotsDen M SP.2 sv2 ∧ Holds2 (EBag L (.dsl .effect [e])) (effs.filter (!·.isRequest) : List (EffectV e)) sv2 := by
+    ∃ sv1 sv2, SlotsDen M SP.1 sv1 ∧ Holds2 (EBag L (.dsl .request [e])) (reqs.filter (·.isExternal) : List (RequestV e)) sv1 ∧
+      SlotsDen M SP.2 sv2 ∧ Holds2 (EBag L (.dsl .request [e])) (reqs.filter (!·.isExternal) : List (RequestV e)) sv2 := by
   intro SP
   by_cases ho : (L.ownsOf e).isEmpty
-  · have hall : ∀ x ∈ effs, x.isRequest = true := by
+  · have hall : ∀ x ∈ reqs, x.isExternal = true := by
       intro x hx
       obtain ⟨vs, -, z, -, hz⟩ := forall2_mem_left hh _ hx
-      exact request_of_rel (List.isEmpty_iff.1 ho) hz
-    have h1 : effs.filter (·.isRequest) = effs := List.filter_eq_self.2 hall
-    have h2 : effs.filter (!·.isRequest) = [] := List.filter_eq_nil_iff.2 fun x hx => by simp [hall x hx]
+      exact external_of_rel (List.isEmpty_iff.1 ho) hz
+    have h1 : reqs.filter (·.isExternal) = reqs := List.filter_eq_self.2 hall
+    have h2 : reqs.filter (!·.isExternal) = [] := List.filter_eq_nil_iff.2 fun x hx => by simp [hall x hx]
     simp only [SP, splitItems, ho, ↓reduceIte]
-    exact ⟨sv, [], hS, (congrArg (fun l : List (EffectV e) => Holds2 (EBag L (.dsl .effect [e])) l sv) h1).mpr hh,
-      trivial, (congrArg (fun l : List (EffectV e) => Holds2 (EBag L (.dsl .effect [e])) l []) h2).mpr trivial⟩
+    exact ⟨sv, [], hS, (congrArg (fun l : List (RequestV e) => Holds2 (EBag L (.dsl .request [e])) l sv) h1).mpr hh,
+      trivial, (congrArg (fun l : List (RequestV e) => Holds2 (EBag L (.dsl .request [e])) l []) h2).mpr trivial⟩
   · simp only [SP, splitItems, ho, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨sv1, hS1, hh1⟩ := gateOwn_rel (M := M) hE false LS sv effs hS hh
-    obtain ⟨sv2, hS2, hh2⟩ := gateOwn_rel (M := M) hE true LS sv effs hS hh
-    have e1 : (effs.filter fun x => false == !x.isRequest) = effs.filter (·.isRequest) := by
-      congr 1; funext x; cases x.isRequest <;> rfl
-    have e2 : (effs.filter fun x => true == !x.isRequest) = effs.filter (!·.isRequest) := by
-      congr 1; funext x; cases x.isRequest <;> rfl
-    exact ⟨sv1, sv2, hS1, (congrArg (fun l : List (EffectV e) => Holds2 (EBag L (.dsl .effect [e])) l sv1) e1).mp hh1,
-      hS2, (congrArg (fun l : List (EffectV e) => Holds2 (EBag L (.dsl .effect [e])) l sv2) e2).mp hh2⟩
+    obtain ⟨sv1, hS1, hh1⟩ := gateOwn_rel (M := M) hE false LS sv reqs hS hh
+    obtain ⟨sv2, hS2, hh2⟩ := gateOwn_rel (M := M) hE true LS sv reqs hS hh
+    have e1 : (reqs.filter fun x => false == !x.isExternal) = reqs.filter (·.isExternal) := by
+      congr 1; funext x; cases x.isExternal <;> rfl
+    have e2 : (reqs.filter fun x => true == !x.isExternal) = reqs.filter (!·.isExternal) := by
+      congr 1; funext x; cases x.isExternal <;> rfl
+    exact ⟨sv1, sv2, hS1, (congrArg (fun l : List (RequestV e) => Holds2 (EBag L (.dsl .request [e])) l sv1) e1).mp hh1,
+      hS2, (congrArg (fun l : List (RequestV e) => Holds2 (EBag L (.dsl .request [e])) l sv2) e2).mp hh2⟩
 
 theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : RequesterShape ks) (snd : Requester)
     {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     {os : Owners L e ds} {js : List (Option Nat)} (hjs : shapeIdxs shs os ⟨ks, sd⟩ = js)
-    {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
+    {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (dflt : Term (L.sort (pendingEntry shs))) (keyT : List (Σ s, Term s))
-    {LS : List (Slot [L.sort (.dsl .effect [e])])} {sv : List (Bool × List Val)} {effs : List (EffectV e)}
+    {LS : List (Slot [L.sort (.dsl .request [e])])} {sv : List (Bool × List Val)} {reqs : List (RequestV e)}
     (hS : SlotsDen M LS sv)
-    (hh : Holds2 (EBag L (.dsl .effect [e])) effs sv) (hr : ∀ x ∈ effs, x.Reach P)
-    (hat : ∀ x ∈ effs, ShapedFrom shs ds snd x)
-    (hK : effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelData L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M))))
+    (hh : Holds2 (EBag L (.dsl .request [e])) reqs sv) (hr : ∀ x ∈ reqs, x.Reach P)
+    (hat : ∀ x ∈ reqs, ShapedFrom shs ds snd x)
+    (hK : reqs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelData L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M))))
     {n q : Term .int} {n0 q0 : Nat} (hn : n.denote M = .int n0) (hq : q.denote M = .int q0) :
     let SP := splitItems L e LS
-    let R := requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT SP.1 n
+    let R := externalSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT SP.1 n
     let O := ownSlots SP.2 q
-    let effs' := effs.map (snd, ·)
-    R.2.denote M = .int ((n0 + (Step.reqsOf effs').length : Nat) : Int) ∧ NewsRel M L shs ds R.1 (Step.reqsOf effs') n0 ∧
-      O.2.denote M = .int ((q0 + (Step.queuedOf effs').length : Nat) : Int) ∧ OwnRel M L O.1 (Step.queuedOf effs') q0 := by
-  intro SP R O effs'
-  have hreq : Step.reqsOf effs' = (effs.filter (·.isRequest)).map (snd, ·) := by
-    simp only [Step.reqsOf, effs', List.filter_map]; rfl
-  have hqd : (Step.queuedOf effs').map EffectV.own = effs.filter (!·.isRequest) := by
-    rw [Step.queuedOf_effect]
-    simp only [effs', List.filter_map, List.map_map]
+    let reqs' := reqs.map (snd, ·)
+    R.2.denote M = .int ((n0 + (Step.externalRequests reqs').length : Nat) : Int) ∧ NewsRel M L shs ds R.1 (Step.externalRequests reqs') n0 ∧
+      O.2.denote M = .int ((q0 + (Step.queuedOf reqs').length : Nat) : Int) ∧ OwnRel M L O.1 (Step.queuedOf reqs') q0 := by
+  intro SP R O reqs'
+  have hreq : Step.externalRequests reqs' = (reqs.filter (·.isExternal)).map (snd, ·) := by
+    simp only [Step.externalRequests, reqs', List.filter_map]; rfl
+  have hqd : (Step.queuedOf reqs').map RequestV.own = reqs.filter (!·.isExternal) := by
+    rw [Step.queuedOf_request]
+    simp only [reqs', List.filter_map, List.map_map]
     exact List.map_id'' (fun _ => rfl) _
   obtain ⟨sv1, sv2, hS1, hh1, hS2, hh2⟩ := split_view hE hS hh
   rw [hreq]
-  obtain ⟨r1, r2⟩ := requestSlots_rel hP sd snd hshs hjs hE hPE dflt keyT _ sv1 _ hS1 hh1
+  obtain ⟨r1, r2⟩ := externalSlots_rel hP sd snd hshs hjs hE hPE dflt keyT _ sv1 _ hS1 hh1
     (fun x hx => hr x (List.mem_filter.1 hx).1) (fun x hx => hat x (List.mem_filter.1 hx).1)
     (fun x hx => (List.mem_filter.1 hx).2) (fun h => hK fun he => h (by simp [he])) hn
   obtain ⟨o1, o2⟩ := ownSlots_rel _ sv2 _ hS2
-    ((congrArg (fun l : List (EffectV e) => Holds2 (EBag L (.dsl .effect [e])) l sv2) hqd).mpr hh2) hq
+    ((congrArg (fun l : List (RequestV e) => Holds2 (EBag L (.dsl .request [e])) l sv2) hqd).mpr hh2) hq
   exact ⟨by simpa using r1, r2, o1, o2⟩
 
 theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : MachineV r e) (me : MachineEnv L m)
     {α : Type}
-    (κ : α → m.key.den0) (F : α → List (EffectV e)) (w : StartSlot L m) :
-    CountOk M L m κ F (fun a => (Step.reqsOf (sentList m κ F a)).length) w (Term.share (sizeT (startSplit L me w).1)) ∧
+    (κ : α → m.key.den0) (F : α → List (RequestV e)) (w : StartSlot L m) :
+    CountOk M L m κ F (fun a => (Step.externalRequests (sentList m κ F a)).length) w (Term.share (sizeT (startSplit L me w).1)) ∧
       CountOk M L m κ F (fun a => (Step.queuedOf (sentList m κ F a)).length) w
         (Term.share (sizeT (startSplit L me w).2)) := by
-  have hsz : ∀ {b : Bool} (hf : w.flag.denote M = .bool b) {xs : List (EffectV e)},
-      (b = true → RelV L (.list (.dsl .effect [e])) xs (w.effects.denote M)) →
-      (sizeT (startSplit L me w).1).share.denote M = .int ((if b then xs else []).filter (·.isRequest)).length ∧
-      (sizeT (startSplit L me w).2).share.denote M = .int ((if b then xs else []).filter (!·.isRequest)).length :=
+  have hsz : ∀ {b : Bool} (hf : w.flag.denote M = .bool b) {xs : List (RequestV e)},
+      (b = true → RelV L (.list (.dsl .request [e])) xs (w.requests.denote M)) →
+      (sizeT (startSplit L me w).1).share.denote M = .int ((if b then xs else []).filter (·.isExternal)).length ∧
+      (sizeT (startSplit L me w).2).share.denote M = .int ((if b then xs else []).filter (!·.isExternal)).length :=
     fun hf _ hx => by
-      obtain ⟨sv, hS, hh⟩ := startItems_view me.effects.h w hf hx
+      obtain ⟨sv, hS, hh⟩ := startItems_view me.requests.h w hf hx
       obtain ⟨sv1, sv2, hS1, hh1, hS2, hh2⟩ := split_view senv.hE hS hh
       rw [Term.denote_share, Term.denote_share, sizeT_den hS1, sizeT_den hS2, ← holds2_length hh1,
         ← holds2_length hh2]
       exact ⟨rfl, rfl⟩
-  have hreq : ∀ a, (Step.reqsOf (sentList m κ F a)).length = ((F a : List (EffectV e)).filter (·.isRequest)).length :=
-    fun a => by rw [Step.reqsOf, sentList, List.filter_map, List.length_map]; rfl
-  have hqd : ∀ a, (Step.queuedOf (sentList m κ F a)).length = ((F a : List (EffectV e)).filter (!·.isRequest)).length :=
+  have hreq : ∀ a, (Step.externalRequests (sentList m κ F a)).length = ((F a : List (RequestV e)).filter (·.isExternal)).length :=
+    fun a => by rw [Step.externalRequests, sentList, List.filter_map, List.length_map]; rfl
+  have hqd : ∀ a, (Step.queuedOf (sentList m κ F a)).length = ((F a : List (RequestV e)).filter (!·.isExternal)).length :=
     fun a => by rw [Step.length_queuedOf, sentList, List.filter_map, List.length_map]; rfl
   refine ⟨⟨fun hf => ?_, fun a hf ha => ?_⟩, ⟨fun hf => ?_, fun a hf ha => ?_⟩⟩
   · simpa using (hsz hf (xs := []) fun h => nomatch h).1
   · obtain ⟨zk, z, hz, -, hl⟩ := ha
     simp only [List.cons.injEq, and_true] at hz
-    show _ = Val.int ((Step.reqsOf (sentList m κ F a)).length : Int)
+    show _ = Val.int ((Step.externalRequests (sentList m κ F a)).length : Int)
     rw [hreq]; simpa using (hsz hf (xs := F a) fun _ => hz.2 ▸ hl).1
   · simpa using (hsz hf (xs := []) fun h => nomatch h).2
   · obtain ⟨zk, z, hz, -, hl⟩ := ha
@@ -344,17 +344,17 @@ theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : M
     rw [hqd]; simpa using (hsz hf (xs := F a) fun _ => hz.2 ▸ hl).2
 
 def StartSlots (M : Model) (L : Layout) (once : Bool) (m : MachineV r e) (starts : List (StartSlot L m))
-    (effs : List (Requester × EffectV e)) : Prop :=
-  ∃ (α : Type) (κ : α → m.key.den0) (F : α → List (EffectV e)) (E items : List α)
+    (reqs : List (Requester × RequestV e)) : Prop :=
+  ∃ (α : Type) (κ : α → m.key.den0) (F : α → List (RequestV e)) (E items : List α)
     (svX : List (Bool × List Val)), SlotsDen M (starts.map StartSlot.slot) svX ∧
     Holds2 (EList (L := L) m κ F) E svX ∧ E.Perm items ∧ items.Pairwise (fun a b => Ty.cmp m.key (κ a) (κ b) = .lt) ∧
-    (once = true → items.Pairwise fun a b => F a = [] ∨ F b = []) ∧ effs = items.flatMap (sentList m κ F)
+    (once = true → items.Pairwise fun a b => F a = [] ∨ F b = []) ∧ reqs = items.flatMap (sentList m κ F)
 
 def StartsRel (M : Model) (L : Layout) (once : Bool) :
     (ms : List (MachineV r e)) → PerMachine (fun m => List (StartSlot L m)) ms →
-    PerMachine (fun _ => List (Requester × EffectV e)) ms → Prop
+    PerMachine (fun _ => List (Requester × RequestV e)) ms → Prop
   | [], .nil, .nil => True
-  | m :: ms, .cons st sts, .cons effs effss => StartSlots M L once m st effs ∧ StartsRel M L once ms sts effss
+  | m :: ms, .cons st sts, .cons reqs reqss => StartSlots M L once m st reqs ∧ StartsRel M L once ms sts reqss
 
 theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev : v.event.den0) {records : Term (L.sort v.records)} {now : Term .int} {evT : Term (L.sort v.event)}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
@@ -364,8 +364,8 @@ theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev 
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
     {c : Term .bool} → MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered = true) →
     encodeMachines L hrT heT ms mes xs records now evT = .ok (outs, c) → Holds M c →
-    ∃ effss, StartsRel M L false ms (outs.map (·.starts)) effss ∧
-      effss.toList.flatten = (sms.toSigma.map fun sm => (Step.machineStep recs tnow ev sm.1 sm.2).2).flatten
+    ∃ reqss, StartsRel M L false ms (outs.map (·.starts)) reqss ∧
+      reqss.toList.flatten = (sms.toSigma.map fun sm => (Step.machineStep recs tnow ev sm.1 sm.2).2).flatten
   | [], .nil, .nil, .nil, outs, c, _, _, henc, _ => by
     simp only [encodeMachines, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, -⟩ := henc
@@ -378,31 +378,31 @@ theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev 
     obtain ⟨ho, hko⟩ := hor m (by simp)
     subst hsm
     obtain ⟨svX, E, hX, hh, hEp⟩ := machine_starts m ho recs tnow ev hrec hnow hevT tbl htbl h1 hc1
-    obtain ⟨effss, hst, hfl⟩ :=
+    obtain ⟨reqss, hst, hfl⟩ :=
       machines_starts recs tnow ev hrec hnow hevT ms mes xs sms as hrest (fun m' hm => hor m' (by simp [hm])) h2 hc2
-    refine ⟨.cons (Step.machineStep recs tnow ev m (instancesIn m tbl)).2 effss, ⟨⟨m.key.den0, id,
+    refine ⟨.cons (Step.machineStep recs tnow ev m (instancesIn m tbl)).2 reqss, ⟨⟨m.key.den0, id,
       startedOf m (instancesOf m tbl) recs tnow ev, E, _, svX, hX, hh, hEp,
       sortBy_dedup_lt hko (m.instances.fn (recs, ())), (fun h => by cases h),
-      machineStep_effects m (Ty.plain_of_orderable _ ho) (instancesIn m tbl) recs tnow ev⟩, hst⟩, ?_⟩
+      machineStep_requests m (Ty.plain_of_orderable _ ho) (instancesIn m tbl) recs tnow ev⟩, hst⟩, ?_⟩
     simp [hfl]
 
 section
 variable {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P)
   {ds : List (String × ExternalDeclaredV)} (senv : StepEnv L shs) (m : MachineV r e) {os : Owners L e ds} {js : List (Option Nat)}
   (hjs : shapeIdxs shs os ⟨[m.key], .machine m.name m.key⟩ = js) (me : MachineEnv L m)
-  {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e))
+  {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV e))
 include hP hshs hjs
 
 theorem slots_parts (nb qb : StartSlot L m → Term .int) (na qa : α → Nat) :
     (ws : List (StartSlot L m)) → (svX : List (Bool × List Val)) → (E : List α) → SlotsDen M (ws.map StartSlot.slot) svX →
     Holds2 (EList (L := L) m κ F) E svX →
     (∀ a ∈ E, ∀ x ∈ F a, x.Reach P ∧ ShapedFrom shs ds (.machine m.name ⟨m.key, κ a⟩) x) →
-    (∀ w ∈ ws, ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a ([w.key.denote M, w.effects.denote M]) →
+    (∀ w ∈ ws, ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a ([w.key.denote M, w.requests.denote M]) →
       (nb w).denote M = .int (na a) ∧ (qb w).denote M = .int (qa a)) →
     NewsAt M L shs ds (startParts L senv me js nb qb ws).1
-        (E.flatMap fun a => (Step.reqsOf (sentList m κ F a)).zipIdx (na a)) ∧
+        (E.flatMap fun a => (Step.externalRequests (sentList m κ F a)).zipIdx (na a)) ∧
       OwnAt M L (startParts L senv me js nb qb ws).2
-        (E.flatMap fun a => ((Step.queuedOf (sentList m κ F a)).map EffectV.own).zipIdx (qa a))
+        (E.flatMap fun a => ((Step.queuedOf (sentList m κ F a)).map RequestV.own).zipIdx (qa a))
   | [], [], E, _, hE, _, _ => by
     cases E with
     | nil => exact ⟨⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩,
@@ -413,21 +413,21 @@ theorem slots_parts (nb qb : StartSlot L m → Term .int) (na qa : α → Nat) :
     | false =>
       have ih := slots_parts nb qb na qa ws svX E hX (by simpa [Holds2, occupied] using hE) hreach
         (fun w' hw' => hb w' (List.mem_cons_of_mem _ hw'))
-      obtain ⟨sv, hS, hh⟩ := startItems_view (xs := []) me.effects.h w hf (fun h => nomatch h)
+      obtain ⟨sv, hS, hh⟩ := startItems_view (xs := []) me.requests.h w hf (fun h => nomatch h)
       obtain ⟨sv1, sv2, hS1, hh1, hS2, hh2⟩ := split_view senv.hE hS hh
-      exact ⟨newsAt_append (requestSlots_free senv.dE senv.dP me.keyTuple.d _ _ senv.pdflt js _ _ sv1 hS1 (free_of_nil hh1) _) ih.1,
+      exact ⟨newsAt_append (externalSlots_free senv.dE senv.dP me.keyTuple.d _ _ senv.pdflt js _ _ sv1 hS1 (free_of_nil hh1) _) ih.1,
         ownAt_append (ownSlots_free _ sv2 hS2 (free_of_nil hh2) _) ih.2⟩
     | true =>
       match E, hE with
       | a :: E, ⟨ha, hE⟩ =>
         have ih := slots_parts nb qb na qa ws svX E hX hE (fun a' ha' => hreach a' (List.mem_cons_of_mem _ ha'))
           (fun w' hw' => hb w' (List.mem_cons_of_mem _ hw'))
-        have hw : EList (L := L) m κ F a ([w.key.denote M, w.effects.denote M]) := by
-          rw [show [w.key.denote M, w.effects.denote M] = vs from hvs]; exact ha
+        have hw : EList (L := L) m κ F a ([w.key.denote M, w.requests.denote M]) := by
+          rw [show [w.key.denote M, w.requests.denote M] = vs from hvs]; exact ha
         obtain ⟨hn, hq⟩ := hb w List.mem_cons_self a hf hw
         obtain ⟨zk, z, hz, hk, hl⟩ := hw
         simp only [List.cons.injEq, and_true] at hz
-        obtain ⟨sv, hS, hh⟩ := startItems_view me.effects.h w hf (xs := F a) (fun _ => hz.2 ▸ hl)
+        obtain ⟨sv, hS, hh⟩ := startItems_view me.requests.h w hf (xs := F a) (fun _ => hz.2 ▸ hl)
         simp only at hh
         obtain ⟨-, hnews, -, hown⟩ := list_parts hP (.machine m.name m.key) (.machine m.name ⟨m.key, κ a⟩) hshs hjs
           senv.hE senv.hPE senv.pdflt [⟨_, Term.share w.key⟩] hS hh (fun x hx => (hreach a List.mem_cons_self x hx).1)
@@ -448,9 +448,9 @@ theorem sumT_zero : (ts : List (Term .int)) → (∀ t ∈ ts, t.denote M = .int
 
 theorem counts_den {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : MachineV r e) (me : MachineEnv L m)
     {α : Type}
-    (κ : α → m.key.den0) (F : α → List (EffectV e)) {st : List (StartSlot L m)} {svX : List (Bool × List Val)} {E : List α}
+    (κ : α → m.key.den0) (F : α → List (RequestV e)) {st : List (StartSlot L m)} {svX : List (Bool × List Val)} {E : List α}
     (hX : SlotsDen M (st.map StartSlot.slot) svX) (hh : Holds2 (EList (L := L) m κ F) E svX) :
-    (reqCount L me st).denote M = .int (E.map fun a => (Step.reqsOf (sentList m κ F a)).length).sum ∧
+    (reqCount L me st).denote M = .int (E.map fun a => (Step.externalRequests (sentList m κ F a)).length).sum ∧
       (ownCount L me st).denote M = .int (E.map fun a => (Step.queuedOf (sentList m κ F a)).length).sum := by
   have hR := count_sum m κ F _ _ st svX E hX hh fun w _ => (start_counts senv m me κ F w).1
   have hO := count_sum m κ F _ _ st svX E hX hh fun w _ => (start_counts senv m me κ F w).2
@@ -477,12 +477,12 @@ theorem ranked_perm (m : MachineV r e) {α β : Type} (κ : α → m.key.den0) {
   simp only [hr]
   exact List.Perm.flatMap_right _ hEp
 
-theorem reqsOf_flatMap {α : Type} (G : α → List (Requester × EffectV e)) (l : List α) :
-    Step.reqsOf (l.flatMap G) = l.flatMap fun a => Step.reqsOf (G a) := by
-  simp [Step.reqsOf, List.filter_flatMap]
+theorem externalRequests_flatMap {α : Type} (G : α → List (Requester × RequestV e)) (l : List α) :
+    Step.externalRequests (l.flatMap G) = l.flatMap fun a => Step.externalRequests (G a) := by
+  simp [Step.externalRequests, List.filter_flatMap]
 
-theorem queuedOf_flatMap {α : Type} (G : α → List (Requester × EffectV e)) (l : List α) :
-    (Step.queuedOf (l.flatMap G)).map EffectV.own = l.flatMap fun a => (Step.queuedOf (G a)).map EffectV.own := by
+theorem queuedOf_flatMap {α : Type} (G : α → List (Requester × RequestV e)) (l : List α) :
+    (Step.queuedOf (l.flatMap G)).map RequestV.own = l.flatMap fun a => (Step.queuedOf (G a)).map RequestV.own := by
   simp only [Step.queuedOf, List.filterMap_flatMap, List.map_flatMap]
 
 theorem length_flatMap' {α β : Type} (H : α → List β) (l : List α) : (l.flatMap H).length = (l.map fun a => (H a).length).sum := by
@@ -494,29 +494,29 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds)
     (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) → (sts : PerMachine (fun m => List (StartSlot L m)) ms) →
-    (effss : PerMachine (fun _ => List (Requester × EffectV e)) ms) → StartsRel M L false ms sts effss →
-    (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
+    (reqss : PerMachine (fun _ => List (Requester × RequestV e)) ms) → StartsRel M L false ms sts reqss →
+    (∀ x ∈ reqss.toList.flatten, x.2.Reach P) → (∀ x ∈ reqss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {n q : Term .int} → {n0 q0 : Nat} → n.denote M = .int n0 → q.denote M = .int q0 →
     {news : List (PendingSlot L shs)} → {n' : Term .int} → {owns : List (OwnSlot L e)} → {q' : Term .int} →
     encodeStarts L shs os senv ms mes sts n q = .ok (news, n', owns, q') →
-    n'.denote M = .int ((n0 + (Step.reqsOf effss.toList.flatten).length : Nat) : Int) ∧
-      NewsRel M L shs ds news (Step.reqsOf effss.toList.flatten) n0 ∧
-      q'.denote M = .int ((q0 + (Step.queuedOf effss.toList.flatten).length : Nat) : Int) ∧
-      OwnRel M L owns (Step.queuedOf effss.toList.flatten) q0
+    n'.denote M = .int ((n0 + (Step.externalRequests reqss.toList.flatten).length : Nat) : Int) ∧
+      NewsRel M L shs ds news (Step.externalRequests reqss.toList.flatten) n0 ∧
+      q'.denote M = .int ((q0 + (Step.queuedOf reqss.toList.flatten).length : Nat) : Int) ∧
+      OwnRel M L owns (Step.queuedOf reqss.toList.flatten) q0
   | [], .nil, .nil, .nil, _, _, _, n, q, n0, q0, hn, hq, news, n', owns, q', henc => by
     simp only [encodeStarts, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl, rfl, rfl⟩ := henc
     exact ⟨by simpa using hn, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩,
       by simpa using hq, ownRel_nil q0⟩
-  | m :: ms, .cons me mes, .cons st sts, .cons effs effss, ⟨hst, hrest⟩, hreach, hshaped, n, q, n0, q0, hn, hq, news, n',
+  | m :: ms, .cons me mes, .cons st sts, .cons reqs reqss, ⟨hst, hrest⟩, hreach, hshaped, n, q, n0, q0, hn, hq, news, n',
     owns, q', henc => by
     obtain ⟨ord, hord, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, n'', orest, q''⟩, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     replace hord := need_ok.1 hord
     obtain ⟨α, κ, F, E, items, svX, hX, hh, hEp, hks, -, rfl⟩ := hst
-    let H : α → List (Requester × EffectV e) := fun a => Step.reqsOf (sentList m κ F a)
-    let Q : α → List (EffectV e) := fun a => (Step.queuedOf (sentList m κ F a)).map EffectV.own
+    let H : α → List (Requester × RequestV e) := fun a => Step.externalRequests (sentList m κ F a)
+    let Q : α → List (RequestV e) := fun a => (Step.queuedOf (sentList m κ F a)).map RequestV.own
     let cR : StartSlot L m → Term .int := fun w => Term.share (sizeT (startSplit L me w).1)
     let cO : StartSlot L m → Term .int := fun w => Term.share (sizeT (startSplit L me w).2)
     have hcR : ∀ w ∈ st, CountOk M L m κ F (fun a => (H a).length) w (cR w) :=
@@ -532,7 +532,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
         hshaped _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem)⟩
     let rk : (α → Nat) → α → Nat := fun W a =>
       (E.map fun b => if Ty.cmp m.key (κ b) (κ a) = .lt then W b else 0).sum
-    have hbase : ∀ w ∈ st, ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a ([w.key.denote M, w.effects.denote M]) →
+    have hbase : ∀ w ∈ st, ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a ([w.key.denote M, w.requests.denote M]) →
         (rankBase ord n (st.map fun s => (s, cR s)) w).denote M = .int (n0 + rk (fun a => (H a).length) a : Nat) ∧
         (rankBase ord q (st.map fun s => (s, cO s)) w).denote M = .int (q0 + rk (fun a => (Q a).length) a : Nat) := by
       intro w _ a _ ha
@@ -546,18 +546,18 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     obtain ⟨hnews, hown⟩ := slots_parts hP hshs senv m rfl me κ F _ _ _ _ st svX E hX hh hsent hbase
     have hN := newsAt_perm hnews (ranked_perm m κ hEp hks H n0)
     have hO := ownAt_perm hown (ranked_perm m κ hEp hks Q q0)
-    rw [← reqsOf_flatMap] at hN
+    rw [← externalRequests_flatMap] at hN
     rw [← queuedOf_flatMap] at hO
     obtain ⟨hsumR, hsumO⟩ := counts_den senv m me κ F hX hh
-    have hlenR : (E.map fun a => (Step.reqsOf (sentList m κ F a)).length).sum =
-        (Step.reqsOf (items.flatMap (sentList m κ F))).length := by
-      rw [(hEp.map _).sum_nat, reqsOf_flatMap, length_flatMap']
+    have hlenR : (E.map fun a => (Step.externalRequests (sentList m κ F a)).length).sum =
+        (Step.externalRequests (items.flatMap (sentList m κ F))).length := by
+      rw [(hEp.map _).sum_nat, externalRequests_flatMap, length_flatMap']
     have hlenO : (E.map fun a => (Step.queuedOf (sentList m κ F a)).length).sum =
         (Step.queuedOf (items.flatMap (sentList m κ F))).length := by
-      rw [(hEp.map _).sum_nat, ← List.length_map (f := EffectV.own), queuedOf_flatMap, length_flatMap']
+      rw [(hEp.map _).sum_nat, ← List.length_map (f := RequestV.own), queuedOf_flatMap, length_flatMap']
       simp
     have hn' : (Term.add n (reqCount L me st)).denote M =
-        .int ((n0 + (Step.reqsOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
+        .int ((n0 + (Step.externalRequests (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
       simp only [Term.denote, hn, hsumR, hlenR, Val.toInt]; push_cast; rfl
     have hq1 : (if (L.ownsOf e).isEmpty then q else Term.add q (ownCount L me st)).denote M =
         .int ((q0 + (Step.queuedOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
@@ -570,12 +570,12 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
         rw [h0]; simpa using hq
       · simp only [Term.denote, hq, hsumO, Val.toInt]; push_cast; rfl
     obtain ⟨hn2, hnews2, hq2, ho2⟩ :=
-      starts_rel hP hshs os senv ms mes sts effss hrest (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h]))
+      starts_rel hP hshs os senv ms mes sts reqss hrest (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h]))
         hn' hq1 h4
-    have hfl : ∀ effs effs' : List (Requester × EffectV e),
-        Step.reqsOf (effs ++ effs') = Step.reqsOf effs ++ Step.reqsOf effs' ∧
-        Step.queuedOf (effs ++ effs') = Step.queuedOf effs ++ Step.queuedOf effs' := fun _ _ => by
-      simp [Step.reqsOf, Step.queuedOf, List.filter_append, List.filterMap_append]
+    have hfl : ∀ reqs reqs' : List (Requester × RequestV e),
+        Step.externalRequests (reqs ++ reqs') = Step.externalRequests reqs ++ Step.externalRequests reqs' ∧
+        Step.queuedOf (reqs ++ reqs') = Step.queuedOf reqs ++ Step.queuedOf reqs' := fun _ _ => by
+      simp [Step.externalRequests, Step.queuedOf, List.filter_append, List.filterMap_append]
     try rw [PerMachine.toList_cons, List.flatten_cons]
     rw [(hfl _ _).1, (hfl _ _).2]
     refine ⟨?_, newsRel_append hN hnews2, ?_, ownRel_append hO ho2⟩
@@ -594,12 +594,12 @@ theorem zipIdx_snd {α : Type} : (l : List α) → (n : Nat) → (l.zipIdx n).ma
 theorem pending_rel {v : ServiceV} {shs : List (PendingShape v.event)} {ds : List (String × ExternalDeclaredV)}
     {pending : Term (L.sort (pendingTable shs))} {ps0 : List (Step.Pending v.event)} (hpend : PendingRel L shs (pending.denote M) ps0)
     {n0 : Nat} (hbelow : ∀ p ∈ ps0, p.id < n0) (hnd : (ps0.map (·.id)).Nodup)
-    {effs : List (Requester × EffectV v.event)} {news : List (PendingSlot L shs)} {sv : List (Bool × List Val)}
+    {reqs : List (Requester × RequestV v.event)} {news : List (PendingSlot L shs)} {sv : List (Bool × List Val)}
     {zs : List ((Ty.dsl .fresh []).den × (pendingEntry shs).den)} (hS : SlotsDen M (news.map PendingSlot.slot) sv)
     (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv)
-    {xs : List ((Requester × EffectV v.event) × Nat)} (hxs : xs.Perm (effs.zipIdx n0)) (hq : Forall2 (WritesEntry shs ds) xs zs)
+    {xs : List ((Requester × RequestV v.event) × Nat)} (hxs : xs.Perm (reqs.zipIdx n0)) (hq : Forall2 (WritesEntry shs ds) xs zs)
     {pT : Term (L.sort (pendingTable shs))} {c : Term .bool} (henc : encodePending L shs pending news = .ok (pT, c)) (hc : Holds M c) :
-    ∃ ps, Forall2 (Step.Writes ds) (effs.zipIdx n0) ps ∧
+    ∃ ps, Forall2 (Step.Writes ds) (reqs.zipIdx n0) ps ∧
       PendingRel L shs (pT.denote M) (ps0 ++ ps) := by
   obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -621,7 +621,7 @@ theorem pending_rel {v : ServiceV} {shs : List (PendingShape v.event)} {ds : Lis
       pendingOf shs y.1 y.2) = key := funext fun y => pendingOf_id _ _ _
     rw [this]
     exact hp0.map _
-  have hnew : (zs.map key).Perm (List.range' n0 effs.length) := by
+  have hnew : (zs.map key).Perm (List.range' n0 reqs.length) := by
     rw [hkeysNew, ← zipIdx_snd]
     exact hxs.map _
   have hkeys : (zs'.map key).Nodup := by
@@ -656,13 +656,13 @@ variable {L : Layout} {M : Model}
 
 theorem pending_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     {pending : Term (L.sort (pendingTable shs))} {ps0 : List (Step.Pending v.event)} (hpend : PendingRel L shs (pending.denote M) ps0)
-    {effs : List (Requester × EffectV v.event)} {news : List (PendingSlot L shs)} {sv : List (Bool × List Val)}
+    {reqs : List (Requester × RequestV v.event)} {news : List (PendingSlot L shs)} {sv : List (Bool × List Val)}
     {zs : List ((Ty.dsl .fresh []).den × (pendingEntry shs).den)} (hS : SlotsDen M (news.map PendingSlot.slot) sv)
     (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv)
-    {xs : List ((Requester × EffectV v.event) × Nat)} {n0 : Nat} (hxs : xs.Perm (effs.zipIdx n0))
+    {xs : List ((Requester × RequestV v.event) × Nat)} {n0 : Nat} (hxs : xs.Perm (reqs.zipIdx n0))
     {ds : List (String × ExternalDeclaredV)} (hq : Forall2 (WritesEntry shs ds) xs zs)
     {pT : Term (L.sort (pendingTable shs))} {c : Term .bool} (henc : encodePending L shs pending news = .ok (pT, c)) :
-    Holds M c ↔ ps0.length + effs.length ≤ L.count (pendingTable shs) := by
+    Holds M c ↔ ps0.length + reqs.length ≤ L.count (pendingTable shs) := by
   obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   obtain ⟨tbl, ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩, hlist⟩ := hpend

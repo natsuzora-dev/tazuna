@@ -61,7 +61,7 @@ section
 variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
 def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs) (nR : Nat)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (eff : Term (.dt senv.dE)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines)
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (req : Term (.dt senv.dE)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines)
     (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep L v shs)) := do
   match (senv.owns key hk).1 with
   | .command x hx Γ site htys =>
@@ -69,9 +69,9 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot := ownOriginT L senv.origin
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
-    let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 eff) 0
+    let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
     let (o, c) ← encodeOwnCommand L v shs senv x hx cc (senv.own hk (by simp [htys]))
-      (senv.own hk (by simp [htys])) site σ apply ks records now fresh n q ot (.sel senv.dE (nR + j) 0 eff) xs
+      (senv.own hk (by simp [htys])) site σ apply ks records now fresh n q ot (.sel senv.dE (nR + j) 0 req) xs
     let fault : Term .bool := .or (.not o.callerOk)
       (.or (.not (allT (o.rules.map (·.2)))) (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))
     pure ⟨⟨.command x.name o,
@@ -81,8 +81,8 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot := ownOriginT L senv.origin
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
-    let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 eff) 0
-    let (o, c) ← encodeOwnQuery L v shs senv x hx qc site σ apply ks records now n q ot (.sel senv.dE (nR + j) 0 eff) xs
+    let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
+    let (o, c) ← encodeOwnQuery L v shs senv x hx qc site σ apply ks records now n q ot (.sel senv.dE (nR + j) 0 req) xs
     pure ⟨⟨.query x.name o, ⟨o.inadmissible, o.responded, .add fresh (.int 1)⟩⟩,
       c⟩
 
@@ -90,13 +90,13 @@ def ownLive (live : Option (List SiteId)) (key : OwnKey) : Bool := live.all fun 
 
 def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (eff : Term (L.sort (.dsl .effect [v.event]))) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (req : Term (L.sort (.dsl .request [v.event]))) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
     Except EncodeGap (Encoded (OwnStepOut L v shs)) := do
-  let nR := (L.effectsOf v.event).length
-  let eff := Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ eff)
+  let nR := (L.externalsOf v.event).length
+  let req := Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req)
   let ks ← (List.finRange (L.ownsOf v.event).length).mapM fun (k : Fin _) => do
-    pure (ownLive live (L.ownsOf v.event)[k], Term.share (.is senv.dE (nR + k) eff),
-      ← encodeOwnKind L P v shs senv nR apply records now fresh n q eff xs k (L.ownsOf v.event)[k] (List.getElem_mem k.2))
+    pure (ownLive live (L.ownsOf v.event)[k], Term.share (.is senv.dE (nR + k) req),
+      ← encodeOwnKind L P v shs senv nR apply records now fresh n q req xs k (L.ownsOf v.event)[k] (List.getElem_mem k.2))
   let ls := (ks.filter (·.1)).map (·.2)
   let base : StepTerms L v shs := ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩
   pure ⟨⟨ls.map fun k => (k.1, k.2.out.kind), ls.foldr (fun k t => pickTerms k.1 k.2.out.terms t) base⟩,
@@ -122,8 +122,8 @@ def ownQueryFits (S : Ty → Nat) (s : State v) (x : QueryV v.records v.caller)
       x.resolve.appFits S (ctx, ()) ∧ (oa.fits S).1 ∧ oa.appFits S ⟨x.resolve.fn (ctx, ()), ()⟩ ∧
         eventsFit S s (oa.fn ⟨x.resolve.fn (ctx, ()), ()⟩))
 
-/-- What an own effect's run reads fits the layout's bounds: the command or query it runs, as `Step.runOwn` reads it
-off the effect's `OwnOk`. -/
+/-- What an own request's run reads fits the layout's bounds: the command or query it runs, as `Step.runOwn` reads it
+off the request's `OwnOk`. -/
 def ownFits (S : Ty → Nat) (s : State v) : OwnSend v → Prop
   | ⟨.command name _ i j value onResponse, h⟩ =>
     match (Step.ownCommand (v := v) name i j).get h.2.1 with
@@ -174,15 +174,15 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L P v shs)
-    {records : Term (L.sort v.records)} {now : Term .int} {fresh n q : Term .int} {eff : Term (.dt senv.dE)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
+    {records : Term (L.sort v.records)} {now : Term .int} {fresh n q : Term .int} {req : Term (.dt senv.dE)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
     (hms : MachinesRel M L v.machines xs a.state.machines)
     {j : Nat} {key : OwnKey} (x : OwnSend v) (hreach : x.1.Reach P) {vals : List Val}
-    (heff : eff.denote M = .ctor senv.dE ((L.effectsOf v.event).length + j) vals) (hkey : key.Holds L x.1 vals)
+    (heff : req.denote M = .ctor senv.dE ((L.externalsOf v.event).length + j) vals) (hkey : key.Holds L x.1 vals)
     {ko : OwnKindOut L v shs} {st : StepTerms L v shs} {c : Term .bool} {hk : key ∈ L.ownsOf v.event}
-    (henc : encodeOwnKind L P v shs senv (L.effectsOf v.event).length apply records now fresh n q eff xs j key hk =
+    (henc : encodeOwnKind L P v shs senv (L.externalsOf v.event).length apply records now fresh n q req xs j key hk =
       .ok ⟨⟨ko, st⟩, c⟩)
     (hfit : ownCodesFit L.count (ownShape v P key)) :
     (Holds M c ↔ ownFits L.count a.state x) ∧
@@ -191,7 +191,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       | some f => Step.runOwn a x = .error f
       | none => AccRel M L shs a st.done st.fresh q0 (Step.runOwn a x)) := by
   have hsel : ∀ {s : SmtSort} i {w}, vals[i]? = some w →
-      (Term.sel (s := s) senv.dE ((L.effectsOf v.event).length + j) i eff).denote M = w :=
+      (Term.sel (s := s) senv.dE ((L.externalsOf v.event).length + j) i req).denote M = w :=
     fun i _ hw => sel_ctorT i heff hw
   unfold encodeOwnKind at henc
   have hsh := (senv.owns key hk).2
@@ -232,13 +232,13 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
-    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.effectsOf v.event).length + j) 1 eff) 0) :=
+    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.externalsOf v.event).length + j) 1 req) 0) :=
       tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relDatas_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
-        ((Term.sel (s := L.sort x.input) senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
-      show RelV _ _ _ ((Term.sel senv.dE _ 0 eff).denote M)
+        ((Term.sel (s := L.sort x.input) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
+      show RelV _ _ _ ((Term.sel senv.dE _ 0 req).denote M)
       rw [hsel 0 rfl]; exact relData_up _ _ _ _ hvi
     have E := ownCommand_encode chk hshs hshp a x hown value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
       (notFn_of_holdsFns s.hF) hks' senv hrec hnow hfresh hn hq hms hsc hsi hoe
@@ -300,13 +300,13 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
-    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.effectsOf v.event).length + j) 1 eff) 0) :=
+    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.externalsOf v.event).length + j) 1 req) 0) :=
       tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relDatas_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
-        ((Term.sel (s := L.sort x.input) senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
-      show RelV _ _ _ ((Term.sel senv.dE _ 0 eff).denote M)
+        ((Term.sel (s := L.sort x.input) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
+      show RelV _ _ _ ((Term.sel senv.dE _ 0 req).denote M)
       rw [hsel 0 rfl]; exact relData_up _ _ _ _ hvi
     have E := ownQuery_encode chk hshs hshp a x hown value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
       (notFn_of_holdsFns s.hF) (chk.outputs x hmem) hks' senv
@@ -340,9 +340,9 @@ structure Agrees (M : Model) (L : Layout) (e : Ty) {shs : List (PendingShape v.e
   records : a.done.records.denote M = b.done.records.denote M
   nextId : a.done.nextId.denote M = b.done.nextId.denote M
   queued : a.done.queued.denote M = b.done.queued.denote M
-  news : ∀ ds effs n0, NewsRel M L shs ds b.done.news effs n0 →
-    NewsRel M L shs ds a.done.news effs n0
-  owns : ∀ (os : List (OwnEffectV v.event)) q0, OwnRel M L b.done.owns os q0 → OwnRel M L a.done.owns os q0
+  news : ∀ ds reqs n0, NewsRel M L shs ds b.done.news reqs n0 →
+    NewsRel M L shs ds a.done.news reqs n0
+  owns : ∀ (os : List (OwnRequestV v.event)) q0, OwnRel M L b.done.owns os q0 → OwnRel M L a.done.owns os q0
   events : ∀ evs : List v.event.den0, EventsRel M L b.done.events evs → EventsRel M L a.done.events evs
 
 theorem AccRel.congr {shs : List (PendingShape v.event)} {a b : StepTerms L v shs} (hab : Agrees M L v.event a b)
@@ -350,8 +350,8 @@ theorem AccRel.congr {shs : List (PendingShape v.event)} {a b : StepTerms L v sh
     {acc : Step.Acc v} {q0 : Nat}
     {r : Except Fault (Step.Acc v)} (h : AccRel M L shs acc b.done b.fresh q0 r) :
     AccRel M L shs acc a.done a.fresh q0 r := by
-  obtain ⟨recs, ms, fr, evs, effs, os, hr, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
-  exact ⟨recs, ms, fr, evs, effs, os, hr, hab.records ▸ h1, machinesRel_congr _ _ _ _ ht.symm h2, hab.fresh ▸ h3,
+  obtain ⟨recs, ms, fr, evs, reqs, os, hr, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
+  exact ⟨recs, ms, fr, evs, reqs, os, hr, hab.records ▸ h1, machinesRel_congr _ _ _ _ ht.symm h2, hab.fresh ▸ h3,
     hab.nextId ▸ h4, hab.news _ _ _ h5, hab.queued ▸ h6, hab.owns _ _ h7, hab.events _ h8⟩
 
 theorem pick_tables {r e : Ty} {c : Term .bool} {bc : Bool} (hc : c.denote M = .bool bc) : {ms : List (MachineV r e)} →
@@ -372,9 +372,9 @@ theorem AccRel.pick {shs : List (PendingShape v.event)} {c : Term .bool} (hc : c
     (hb : b.done.news = [] ∧ b.done.owns = [] ∧ b.done.events = []) 
     {acc : Step.Acc v} {q0 : Nat} {r : Except Fault (Step.Acc v)} (h : AccRel M L shs acc o.done o.fresh q0 r) :
     AccRel M L shs acc (pickTerms c o b).done (pickTerms c o b).fresh q0 r := by
-  obtain ⟨recs, ms, fr, evs, effs, os, hr, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
+  obtain ⟨recs, ms, fr, evs, reqs, os, hr, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
   have hp {σ : SmtSort} (x y : Term σ) : (Term.share (.ite c x y)).denote M = x.denote M := by simp [Term.denote, hc, toBool_bool]
-  refine ⟨recs, ms, fr, evs, effs, os, hr, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨recs, ms, fr, evs, reqs, os, hr, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     simp only [pickTerms, hb.1, hb.2.1, hb.2.2, hp]
   · exact h1
   · exact machinesRel_congr _ _ _ _ (pick_tables hc _ _).symm h2
@@ -394,7 +394,7 @@ theorem fold_none {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms
       t.done.queued.denote M = base.done.queued.denote M ∧
       (tableTerms t.done.tables).map (·.2.denote M) = (tableTerms base.done.tables).map (·.2.denote M) ∧
       (∀ ds n0, NewsRel M L shs ds t.done.news [] n0) ∧
-      (∀ q0, OwnRel M L t.done.owns ([] : List (OwnEffectV v.event)) q0) ∧
+      (∀ q0, OwnRel M L t.done.owns ([] : List (OwnRequestV v.event)) q0) ∧
         EventsRel M L t.done.events ([] : List v.event.den0)
   | [], _ => by
     simp only [List.foldr_nil, hb]
@@ -433,9 +433,9 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
       simp [Term.denote, hc, toBool_bool]
     refine ⟨⟨by simp only [List.foldr_cons, pickTerms, hpick], by simp only [List.foldr_cons, pickTerms, hpick],
       by simp only [List.foldr_cons, pickTerms, hpick], by simp only [List.foldr_cons, pickTerms, hpick],
-      by simp only [List.foldr_cons, pickTerms, hpick], fun ds effs n0 h => ?_, fun os q0 h => ?_,
+      by simp only [List.foldr_cons, pickTerms, hpick], fun ds reqs n0 h => ?_, fun os q0 h => ?_,
       fun evs h => ?_⟩, ?_⟩
-    · have := newsRel_append (newsRel_gate (L := L) hc h) (i7 ds (n0 + effs.length))
+    · have := newsRel_append (newsRel_gate (L := L) hc h) (i7 ds (n0 + reqs.length))
       rw [List.append_nil] at this
       exact this
     · have := ownRel_append (ownRel_gate (L := L) hc h) (i8 (q0 + os.length))
@@ -455,9 +455,9 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
     have hpick : ∀ {σ : SmtSort} (x y : Term σ), (Term.share (.ite c' x y)).denote M = y.denote M := fun x y => by
       simp [Term.denote, hc, toBool_bool]
     refine ⟨⟨(by simp only [List.foldr_cons, pickTerms, hpick]; exact h1.fault), (by simp only [List.foldr_cons, pickTerms, hpick]; exact h1.fresh), (by simp only [List.foldr_cons, pickTerms, hpick]; exact h1.records),
-      (by simp only [List.foldr_cons, pickTerms, hpick]; exact h1.nextId), (by simp only [List.foldr_cons, pickTerms, hpick]; exact h1.queued), fun ds effs n0 h => ?_, fun os q0 h => ?_,
+      (by simp only [List.foldr_cons, pickTerms, hpick]; exact h1.nextId), (by simp only [List.foldr_cons, pickTerms, hpick]; exact h1.queued), fun ds reqs n0 h => ?_, fun os q0 h => ?_,
       fun evs h => ?_⟩, ?_⟩
-    · exact newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := ds) hc n0) (h1.news ds effs n0 h)
+    · exact newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := ds) hc n0) (h1.news ds reqs n0 h)
     · exact ownRel_append (ownRel_gate_false (L := L) (e := v.event) hc q0) (h1.owns os q0 h)
     · exact eventsRel_append (eventsRel_gate_false hc _) (h1.events evs h)
     · show (tableTerms (PerMachine.zipWith (fun x y => Term.share (.ite c' x y)) a.done.tables
@@ -519,15 +519,15 @@ theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L P v shs)
-    {records : Term (L.sort v.records)} {now : Term .int} {fresh n q : Term .int} {eff : Term (L.sort (.dsl .effect [v.event]))} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
+    {records : Term (L.sort v.records)} {now : Term .int} {fresh n q : Term .int} {req : Term (L.sort (.dsl .request [v.event]))} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
     (hms : MachinesRel M L v.machines xs a.state.machines)
-    (x : OwnSend v) (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x.1) (eff.denote M)) (hreach : x.1.Reach P)
+    (x : OwnSend v) (hx : RelV L (.dsl .request [v.event]) (RequestV.own x.1) (req.denote M)) (hreach : x.1.Reach P)
     {live : Option (List SiteId)} (hlive : ∀ l, live = some l → x.1.site ∈ l)
     {o : OwnStepOut L v shs} {cond : Term .bool}
-    (henc : encodeOwnStep L P live v shs senv apply records now fresh n q eff xs = .ok ⟨o, cond⟩)
+    (henc : encodeOwnStep L P live v shs senv apply records now fresh n q req xs = .ok ⟨o, cond⟩)
     (hfit : ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) :
     (Holds M cond ↔ ownFits L.count a.state x) ∧
     (Holds M cond → o.terms.fault.denote M = .bool (o.fault? M).isSome ∧
@@ -536,12 +536,12 @@ theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     | none => AccRel M L shs a o.terms.done o.terms.fresh q0 (Step.runOwn a x)) := by
   obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have hx' : EffectRel L (EffectV.own x.1) (eff.denote M) := hx
+  have hx' : RequestRel L (RequestV.own x.1) (req.denote M) := hx
   obtain ⟨d, nn, hd, hx'⟩ := hx'
   cases (Prod.mk.inj (Option.some.inj (senv.hE.symm.trans hd))).1
   obtain ⟨k, key, vals, hk, heff, hkey⟩ := hx'
   have hF := mapM_ok _ _ _ hks
-  have heff' : (Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ eff)).denote M = .ctor senv.dE ((L.effectsOf v.event).length + k) vals := by
+  have heff' : (Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req)).denote M = .ctor senv.dE ((L.externalsOf v.event).length + k) vals := by
     erw [Term.denote_share, Found.denote_view]; exact heff
   obtain ⟨hlt, hkk'⟩ := List.getElem?_eq_some_iff.1 hk
   have hzk : (List.finRange (L.ownsOf v.event).length)[k]? = some ⟨k, hlt⟩ := by simp [hlt]
@@ -554,11 +554,11 @@ theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       simp only [Option.all_some, List.contains_iff_mem]
       generalize x.1 = y at hkey hs
       cases key <;> cases y <;> simp only [OwnKey.Holds] at hkey <;>
-        first | exact hkey.elim | (obtain ⟨-, -, -, -, hsite, -⟩ := hkey; simpa [OwnKey.response, OwnEffectV.site, hsite] using hs)
+        first | exact hkey.elim | (obtain ⟨-, -, -, -, hsite, -⟩ := hkey; simpa [OwnKey.response, OwnRequestV.site, hsite] using hs)
   obtain ⟨kk, hkk, hR⟩ := forall2_getElem? hF hzk
   obtain ⟨⟨⟨ko, st⟩, c⟩, hkind, hR⟩ := bind_ok.1 hR
   cases pure_ok.1 hR
-  replace hkind : encodeOwnKind L P v shs senv (L.effectsOf v.event).length apply records now fresh n q (Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ eff))
+  replace hkind : encodeOwnKind L P v shs senv (L.externalsOf v.event).length apply records now fresh n q (Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req))
       xs k key (List.mem_of_getElem? hk) = .ok ⟨⟨ko, st⟩, c⟩ := by
     subst hkk'; exact hkind
   have htests : ∀ (i : Nat) (y : Bool × Term .bool × Encoded (OwnKindStep L v shs)), ks[i]? = some y →
@@ -608,7 +608,7 @@ theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     obtain ⟨hfault, hrun⟩ := (ownKind_encode chk hshs hshp a happ hca senv hrec hnow hfresh hn hq
       hms x hreach heff' hkey hkind hcxk).2 hck
     obtain ⟨hag, htab⟩ := fold_hit (e := v.event) (M := M) (L := L) ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩ ⟨rfl, rfl, rfl⟩
-      (ls.map fun k => (k.1, k.2.out.terms)) m (c := Term.share (.is senv.dE ((L.effectsOf v.event).length + k) (Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ eff))))
+      (ls.map fun k => (k.1, k.2.out.terms)) m (c := Term.share (.is senv.dE ((L.externalsOf v.event).length + k) (Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req))))
       (st := st) (by simp [hlm])
       (fun i y hy => by
         rw [List.getElem?_map] at hy
@@ -620,7 +620,7 @@ theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
         ko.fault? M := by
       unfold OwnStepOut.fault?
       rw [find_hit (k := m) (ls.map fun k => (k.1, k.2.out.kind))
-        (y := (Term.share (.is senv.dE ((L.effectsOf v.event).length + k) (Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ eff))), ko)) (by simp [hlm])
+        (y := (Term.share (.is senv.dE ((L.externalsOf v.event).length + k) (Term.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ req))), ko)) (by simp [hlm])
         (fun i y hy => by
           rw [List.getElem?_map] at hy
           obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.1 hy

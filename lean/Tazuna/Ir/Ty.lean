@@ -5,8 +5,8 @@ namespace Tazuna.Ir
 
 inductive Dsl where
   | spec | service | command | query | callers | machine | lateness | reaction | external
-  | externalCommand | externalQuery | source | declared | effect | subscription
-  | model | scope | values | valuesFor | budgets | bounds | bound | deadline | fresh | closure | effectClosure
+  | externalCommand | externalQuery | source | declared | request | subscription
+  | model | scope | values | valuesFor | budgets | bounds | bound | deadline | fresh | closure | requestClosure
   | anyService | anyMachine | timers | inputKind | explore | search | rule
 deriving Repr, DecidableEq, Inhabited
 
@@ -35,7 +35,7 @@ def decl : Dsl → String × List String × String
   | .source => ("Topic", ["event"], "Events of one name that a service or an external sends.")
   | .declared => ("Declared", ["data", "event", "caller"],
       "A command, query or topic as its owner lists it: the service or external whose list holds it owns it. A service's carry its data, event and caller; an external's carry `External` three times, so neither list takes the other's.")
-  | .effect => ("Request", ["event"],
+  | .request => ("Request", ["event"],
       "A request to an external or to a command or query of the same service; its response becomes events. A request to an external goes out at once; an own command or query waits its turn in the step's cascade.")
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
   | .model => ("Model", [],
@@ -50,7 +50,7 @@ def decl : Dsl → String × List String × String
   | .fresh => ("Fresh", [], "Where a command's new ids come from.")
   | .closure => ("Closure", ["function"],
       "A function a structure value keeps: Gleam writes it as the function type; Lean keeps its source.")
-  | .effectClosure => ("EffectClosure", ["function"],
+  | .requestClosure => ("RequestClosure", ["function"],
       "A function a structure value keeps that takes data and returns requests: Gleam writes it as the function type; Lean keeps its source.")
   | .anyService => ("AnyService", [],
       "A service with its data type erased, so that a spec lists services of different data types: `any_service` makes one.")
@@ -68,10 +68,10 @@ def decl : Dsl → String × List String × String
 def name (k : Dsl) : String := (decl k).1
 
 def kept : Dsl → Bool
-  | .closure | .effectClosure => true
+  | .closure | .requestClosure => true
   | _ => false
 
-theorem kept_cases {k : Dsl} (h : k.kept = true) : k = .closure ∨ k = .effectClosure := by
+theorem kept_cases {k : Dsl} (h : k.kept = true) : k = .closure ∨ k = .requestClosure := by
   cases k <;> simp_all [kept]
 
 end Dsl

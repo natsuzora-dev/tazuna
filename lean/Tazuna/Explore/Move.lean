@@ -118,8 +118,8 @@ theorem machineLeaves_rel {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Ma
 
 theorem pendingLeaves_rel {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
     Multi Q (pendingLeaves leaf p) (pendingLeaves leaf q) := by
-  obtain ⟨id, snd, ext, req⟩ := p
-  obtain ⟨id', snd', ext', req'⟩ := q
+  obtain ⟨id, snd, ext, xr⟩ := p
+  obtain ⟨id', snd', ext', xr'⟩ := q
   obtain ⟨-, hs, -, hr⟩ := h
   have hfun : ∀ {t : Ty} {f g : Fun t}, Fun.Rel R.ctr f g → Multi Q (funLeaves leaf f) (funLeaves leaf g) := by
     intro t f g hf
@@ -544,8 +544,8 @@ theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v)
       (cands_rel hd _ _ (hw _ (Trace.query_wire i)))) (cands_rel hd _ _ hcaller)
   · refine forall2_flatMap_mem (fun p hp q hpq => ?_) h.state.2.2.1
     have htys := Trace.atShapes_tys (ha.shaped p hp)
-    obtain ⟨id, snd, ext, req⟩ := p
-    obtain ⟨id', snd', ext', req'⟩ := q
+    obtain ⟨id, snd, ext, xr⟩ := p
+    obtain ⟨id', snd', ext', xr'⟩ := q
     obtain ⟨hid, -, hext, hreq⟩ := hpq
     cases hext
     cases hreq with
@@ -669,7 +669,7 @@ theorem variantOf_rel {P : ValRen} : {t : Ty} → {x y : t.den0} → Ty.rel0 P t
   | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .span, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => rfl
   | .bool, _, _, h => by obtain rfl : _ = _ := h; rfl
 
-theorem _root_.Tazuna.Ir.RequestV.Rel.name_eq {P : ValRen} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel P r r') : r.name = r'.name := by
+theorem _root_.Tazuna.Ir.ExternalRequestV.Rel.name_eq {P : ValRen} {e : Ty} {r r' : ExternalRequestV e} (h : ExternalRequestV.Rel P r r') : r.name = r'.name := by
   cases h; rfl
 
 theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R s.now s'.now x x') :

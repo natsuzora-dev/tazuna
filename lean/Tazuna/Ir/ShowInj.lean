@@ -213,7 +213,7 @@ theorem shows_attach {T : List TypeDecl} (args : List Ty) (f : ∀ u ∈ args, u
 
 /-- What a type's text is, by its head, for a type that is no kept function. -/
 theorem showTy_shape {T : List TypeDecl} {t : Ty} (h : t.within T.length = true)
-    (hk : ∀ u, t ≠ .dsl .closure [u] ∧ t ≠ .dsl .effectClosure [u]) :
+    (hk : ∀ u, t ≠ .dsl .closure [u] ∧ t ≠ .dsl .requestClosure [u]) :
     (∃ n args strs, t.head = .named n args ∧ ShowsAll T args strs ∧ Elab.showTy T t h = applied n strs) ∨
     (∃ i args strs, ∃ hi : i < T.length, t.head = .decl i args ∧ ShowsAll T args strs ∧
       Elab.showTy T t h = applied T[i].name strs) ∨
@@ -275,7 +275,7 @@ theorem Ty.built_parts {T : List TypeDecl} : {t : Ty} → t.Built T → ∀ u �
     · exact Ty.builts_iff.1 h.1 u hu
 
 theorem Ty.built_notKept {T : List TypeDecl} {t : Ty} (h : t.Built T) :
-    ∀ u, t ≠ .dsl .closure [u] ∧ t ≠ .dsl .effectClosure [u] := by
+    ∀ u, t ≠ .dsl .closure [u] ∧ t ≠ .dsl .requestClosure [u] := by
   intro u
   constructor <;> rintro rfl <;> simp [Ty.Built, Dsl.kept] at h
 

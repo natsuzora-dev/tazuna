@@ -55,7 +55,7 @@ def gleamName (m : DslModule) (n : String) : String :=
 which `Prim.ty_ok` proves no built-in's type has. -/
 def gleamTy (m : DslModule) (tvars : List String) (t : Ty) : Except String String :=
   match t with
-  | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy m tvars t
+  | .dsl .closure [t] | .dsl .requestClosure [t] => gleamTy m tvars t
   | t => match _h : t.head with
     | .named n args => return applied (gleamName m n) (← args.attach.mapM fun ⟨u, _⟩ => gleamTy m tvars u)
     | .decl i args => do

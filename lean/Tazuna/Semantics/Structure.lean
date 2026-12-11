@@ -22,7 +22,7 @@ structure Closure (t : Ty) where
 structure Fun (t : Ty) extends Closure t where
   ht : t.isData = true
 
-structure EffectFun (ps : List Ty) (r : Ty) extends Closure (.fn ps r) where
+structure RequestFun (ps : List Ty) (r : Ty) extends Closure (.fn ps r) where
   hps : (Ty.tuple ps).isData = true
   hr : r.isData = false
 
@@ -85,7 +85,7 @@ def Ensures.get? {F : Ty → Type} {i o : Ty} : {j : Option Ty} → Ensures F i 
   | _, .command => none
   | _, .query f => some f
 
-structure RequestV (e : Ty) where
+structure ExternalRequestV (e : Ty) where
   handle : HandleName
   input : Ty
   output : Ty
@@ -130,7 +130,7 @@ structure QueryV (r c : Ty) where
   place : SpecPlace
 
 /-- The handle's name, as a trace writes it: its function's, without the module. -/
-abbrev RequestV.name {e : Ty} (x : RequestV e) : String := x.handle.name
+abbrev ExternalRequestV.name {e : Ty} (x : ExternalRequestV e) : String := x.handle.name
 
 abbrev CommandV.name {r e c : Ty} (x : CommandV r e c) : String := x.handle.name
 
@@ -140,23 +140,23 @@ abbrev CommandOf (r e c i j : Ty) := { x : CommandV r e c // x.input = i ∧ x.r
 
 abbrev QueryOf (r c i o : Ty) := { x : QueryV r c // x.input = i ∧ x.output = o }
 
-inductive OwnEffectV (e : Ty) where
+inductive OwnRequestV (e : Ty) where
   | command (handle : HandleName) (c input rejection : Ty) (value : input.den0)
       (onResponse : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e)))
   | query (handle : HandleName) (c input output : Ty) (value : input.den0)
       (onResponse : Fun (Ty.fn [output] (.list e)))
 
-inductive EffectV (e : Ty) where
-  | request (x : RequestV e)
-  | own (x : OwnEffectV e)
+inductive RequestV (e : Ty) where
+  | external (x : ExternalRequestV e)
+  | own (x : OwnRequestV e)
 
-def EffectV.own? {e : Ty} : EffectV e → Option (OwnEffectV e)
-  | .request _ => none
+def RequestV.own? {e : Ty} : RequestV e → Option (OwnRequestV e)
+  | .external _ => none
   | .own o => some o
 
-theorem EffectV.own?_eq_some {e : Ty} {x : EffectV e} {o : OwnEffectV e} (h : x.own? = some o) : .own o = x := by
+theorem RequestV.own?_eq_some {e : Ty} {x : RequestV e} {o : OwnRequestV e} (h : x.own? = some o) : .own o = x := by
   cases x with
-  | request => cases h
+  | external => cases h
   | own => cases h; rfl
 
 inductive LatenessV where
@@ -176,7 +176,7 @@ structure MachineV (r e : Ty) where
   initial : state.den0
   on : Fun (Ty.fn [Ty.machineContext r key state, e] (Ty.next state))
   timers : Option (TimersV key state r)
-  effect : EffectFun [Ty.machineContext r key state] (.list (.dsl .effect [e]))
+  entry : RequestFun [Ty.machineContext r key state] (.list (.dsl .request [e]))
   invariants : List (RuleV (Ty.machineContext r key state))
   place : SpecPlace
 
@@ -187,7 +187,7 @@ def MachineV.bound {r e : Ty} (m : MachineV r e) : Option Int :=
 
 structure ReactionV (r e : Ty) where
   name : String
-  react : EffectFun [Ty.reactionContext r, e] (.list (.dsl .effect [e]))
+  react : RequestFun [Ty.reactionContext r, e] (.list (.dsl .request [e]))
   place : SpecPlace
 
 inductive DeclaredV (r e c : Ty) where
@@ -537,7 +537,7 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .source, [_] => HandleName
       | .declared, [r, e, c] => DeclaredV r e c
       | .inputKind, [r] => (e : Ty) × (c : Ty) × DeclaredV r e c
-      | .effect, [e] => EffectV e
+      | .request, [e] => RequestV e
       | .subscription, [e] => SubscriptionDecl e
       | .model, _ => ModelV
       | .scope, _ => ScopeV
@@ -550,7 +550,7 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .bound, [r] => SpecPlace ⊕ BoundV r
       | .deadline, [r, e] => DeadlineV r e
       | .closure, [t] => Fun t
-      | .effectClosure, [.fn ps r] => EffectFun ps r
+      | .requestClosure, [.fn ps r] => RequestFun ps r
       | _, _ => Unit
     ⟨carrier, fun _ _ => false⟩
 

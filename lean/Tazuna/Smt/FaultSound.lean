@@ -23,7 +23,7 @@ theorem BreaksAll.mono {f : Fault} {gs gs' : List FaultTarget} {br br' : FaultTa
   obtain ⟨g, hmem, hm, hb⟩ := h a ha
   exact ⟨g, (hg g hmem hb).1, hm, (hg g hmem hb).2⟩
 
-theorem breaksAll_effect {name : String} {rs : List String} {gs : List FaultTarget} {br : FaultTarget → Prop}
+theorem breaksAll_ownRequest {name : String} {rs : List String} {gs : List FaultTarget} {br : FaultTarget → Prop}
     (hmem : .ownRequest name ∈ gs) (hb : br (.ownRequest name)) : BreaksAll (.invalidOwnRequest name rs) gs br := by
   intro a ha
   simp only [Fault.atoms, List.mem_singleton] at ha
@@ -37,7 +37,7 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
     split at h
     · rename_i n ns hl
       cases h
-      refine breaksAll_effect (by simp [OwnKindOut.targets]) ?_
+      refine breaksAll_ownRequest (by simp [OwnKindOut.targets]) ?_
       simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not, holds_allT_rules, hl]
       exact .inr (by simp)
     · rename_i hl
@@ -57,7 +57,7 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
     split at h
     · rename_i n ns hl
       cases h
-      refine breaksAll_effect (by simp [OwnKindOut.targets]) ?_
+      refine breaksAll_ownRequest (by simp [OwnKindOut.targets]) ?_
       simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not, holds_allT_rules, hl]
       exact .inr (by simp)
     · cases h

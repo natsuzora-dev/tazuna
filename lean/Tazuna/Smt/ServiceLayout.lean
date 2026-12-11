@@ -18,7 +18,7 @@ def _root_.Tazuna.Ir.Ensures.key {i o : Ty} : {j : Option Ty} →
   | _, .command => .command
   | _, .query s => .query ⟨s.2.site, s.1⟩
 
-def _root_.Tazuna.Ir.RequestShape.key {e : Ty} (sh : RequestShape e) : EffectKey :=
+def _root_.Tazuna.Ir.ExternalShape.key {e : Ty} (sh : ExternalShape e) : ExternalKey :=
   ⟨e, sh.handle, sh.input, sh.output, sh.rejection, sh.ensures.key, ⟨sh.onResponse.site, sh.responseΓ⟩⟩
 
 def ownKeys (es : List Ty) (P : List AnySite) (h : HandleSite) : List OwnKey :=
@@ -30,9 +30,9 @@ def ownKeys (es : List Ty) (P : List AnySite) (h : HandleSite) : List OwnKey :=
   | _ => []
 
 def stepTys (v : ServiceV) : List Ty :=
-  [v.records, v.event, v.caller, Ty.origin v.caller, .dsl .effect [v.event], pendingTable (shapes v), .tuple []] ++
+  [v.records, v.event, v.caller, Ty.origin v.caller, .dsl .request [v.event], pendingTable (shapes v), .tuple []] ++
     v.machines.map (·.table) ++ v.machines.map (fun m => .tuple [m.key]) ++
-    v.machines.map (fun _ => .list (.dsl .effect [v.event]))
+    v.machines.map (fun _ => .list (.dsl .request [v.event]))
 
 theorem table_mem_stepTys {v : ServiceV} {m : MachineV v.records v.event} (hm : m ∈ v.machines) : m.table ∈ stepTys v :=
   List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hm)))
@@ -41,9 +41,9 @@ theorem keyTuple_mem_stepTys {v : ServiceV} {m : MachineV v.records v.event} (hm
     .tuple [m.key] ∈ stepTys v :=
   List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem (f := fun m => Ty.tuple [m.key]) hm))
 
-theorem effects_mem_stepTys {v : ServiceV} {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
-    .list (.dsl .effect [v.event]) ∈ stepTys v :=
-  List.mem_append_right _ (List.mem_map_of_mem (f := fun _ => Ty.list (.dsl .effect [v.event])) hm)
+theorem requests_mem_stepTys {v : ServiceV} {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
+    .list (.dsl .request [v.event]) ∈ stepTys v :=
+  List.mem_append_right _ (List.mem_map_of_mem (f := fun _ => Ty.list (.dsl .request [v.event])) hm)
 
 -- `reachSites`, `reachTys` and `reachLits` are irreducible: elaborating a type that holds the layout
 @[irreducible] def reachSites (v : ServiceV) : List AnySite := (rootFuns v).flatMap (·.2.uses sitesC)
@@ -82,7 +82,7 @@ def _root_.Tazuna.Ir.Ensures.order {i o : Ty} : {j : Option Ty} → Ensures (fun
 def _root_.Tazuna.Ir.HandleName.order (n : HandleName) : String :=
   s!"{n.name.length}:{n.name} {n.module.length}:{n.module}"
 
-def _root_.Tazuna.Smt.EffectKey.order (k : EffectKey) : String :=
+def _root_.Tazuna.Smt.ExternalKey.order (k : ExternalKey) : String :=
   s!"{k.name.order} " ++ Canonical.ty k.event.unindexed (Canonical.ty k.input.unindexed
     (Canonical.ty k.output.unindexed (Canonical.tys (k.rejection.toList.map Ty.unindexed) ""))) ++
     k.ensures.order ++ " " ++ k.response.order
@@ -93,8 +93,8 @@ def _root_.Tazuna.Ir.OwnKey.order : OwnKey → String
   | .query e n c i o a => s!"query {n.order} " ++ Canonical.tys ([e, c, i, o].map Ty.unindexed) "" ++ a.order
 
 def Layout.kindsOf (v : ServiceV) : Layout :=
-  { effects := byName EffectKey.order (dedupBy (· == ·) (((eventTys v).flatMap fun e =>
-      (requestShapesAt v.declared e (reachSites v)).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)),
+  { externals := byName ExternalKey.order (dedupBy (· == ·) (((eventTys v).flatMap fun e =>
+      (externalShapesAt v.declared e (reachSites v)).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)),
     owns := byName OwnKey.order (dedupBy (· == ·) (((rootFuns v).flatMap fun r =>
         let ss := r.2.uses sitesC
         let hs := r.2.uses handlesC
@@ -103,7 +103,7 @@ def Layout.kindsOf (v : ServiceV) : Layout :=
 
 def useTys (v : ServiceV) (K : Layout) : List Ty :=
   [.list v.event, Ty.applyContext v.records, Ty.option (.point .ms)] ++
-    v.reactions.flatMap (fun _ => [Ty.reactionContext v.records, .list (.dsl .effect [v.event])]) ++
+    v.reactions.flatMap (fun _ => [Ty.reactionContext v.records, .list (.dsl .request [v.event])]) ++
     v.machines.flatMap (fun m => [Ty.machineContext v.records m.key m.state, Ty.next m.state, Ty.option (Ty.timer m.state),
       .bag m.key, Ty.timerContext v.records m.key m.state]) ++
     v.commands.flatMap (fun x => [Ty.commandContext v.records v.caller x.input, Ty.result (.list v.event) x.rejection, x.input,
@@ -178,7 +178,7 @@ theorem collD_of_has_table {L : Layout} {k w : Ty} (h : L.Has (.table k w)) : �
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
   exact ⟨(d, n, dt), by simp [collD, Layout.coll?_of hd hdt, need]⟩
 
-def Slotted (S : Ty → Nat) (K L : Layout) : Prop := (∀ p ∈ L.types, p.2 = S p.1) ∧ L.effects = K.effects ∧ L.owns = K.owns
+def Slotted (S : Ty → Nat) (K L : Layout) : Prop := (∀ p ∈ L.types, p.2 = S p.1) ∧ L.externals = K.externals ∧ L.owns = K.owns
 
 def NoSlots (S : Ty → Nat) : Prop := ∀ t, (∀ u, t ≠ .bag u) → (∀ u, t ≠ .list u) → (∀ k w, t ≠ .table k w) → S t = 0
 
@@ -232,25 +232,25 @@ theorem slotted_fold {S : Ty → Nat} {K : Layout} (hS : NoSlots S) : (fss : Lis
   | [], _, h => h
   | fs :: fss, L, h => slotted_fold hS fss _ (slotted_addTysWith hS (fun _ _ _ h => h) L h fs)
 
-theorem effectSlots_kinds (S : Ty → Nat) {K L : Layout} (he : L.effects = K.effects) (ho : L.owns = K.owns) :
-    Layout.effectSlots S L = Layout.effectSlots S K := by
-  have : L.effectFields = K.effectFields := by
-    funext e; simp [Layout.effectFields, Layout.effectsOf, Layout.ownsOf, he, ho]
+theorem requestSlots_kinds (S : Ty → Nat) {K L : Layout} (he : L.externals = K.externals) (ho : L.owns = K.owns) :
+    Layout.requestSlots S L = Layout.requestSlots S K := by
+  have : L.requestFields = K.requestFields := by
+    funext e; simp [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, he, ho]
   funext t
-  unfold Layout.effectSlots
+  unfold Layout.requestSlots
   split <;> simp [this]
 
-theorem slotted_addTys {S : Ty → Nat} {L : Layout} (hS : NoSlots (Layout.effectSlots S L))
-    (h : Slotted (Layout.effectSlots S L) L L) (ts : List Ty) :
-    Slotted (Layout.effectSlots S L) L (Layout.addTys S L ts) := by
+theorem slotted_addTys {S : Ty → Nat} {L : Layout} (hS : NoSlots (Layout.requestSlots S L))
+    (h : Slotted (Layout.requestSlots S L) L L) (ts : List Ty) :
+    Slotted (Layout.requestSlots S L) L (Layout.addTys S L ts) := by
   unfold Layout.addTys
   refine slotted_addTysWith hS ?_ L h ts
   intro L' k a h'
   split
   · rename_i e
-    show Slotted _ _ (Layout.addEffect (Layout.effectSlots S L') L' e)
-    rw [effectSlots_kinds S h'.2.1 h'.2.2]
-    exact slotted_push (slotted_fold hS _ _ h') _ _ (hS (.dsl .effect [e]) (by simp) (by simp) (by simp)).symm
+    show Slotted _ _ (Layout.addRequest (Layout.requestSlots S L') L' e)
+    rw [requestSlots_kinds S h'.2.1 h'.2.2]
+    exact slotted_push (slotted_fold hS _ _ h') _ _ (hS (.dsl .request [e]) (by simp) (by simp) (by simp)).symm
   · exact h'
 
 theorem count_of_slotted {S : Ty → Nat} {K L : Layout} (h : Slotted S K L) {t : Ty} (hf : (L.find? t).isSome = true) :
@@ -277,15 +277,15 @@ theorem stepSlots_plain (v : ServiceV) (b : BoundsV v.records) (lits caps : List
 theorem ofService_count (v : ServiceV) (b : BoundsV v.records) {t : Ty}
     (hf : ((Layout.ofService v b).find? t).isSome = true) :
     (Layout.ofService v b).count t =
-      Layout.effectSlots (stepSlots v b (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
-  have hS : NoSlots (Layout.effectSlots (stepSlots v b (reachLits v) (reachCaps v))
+      Layout.requestSlots (stepSlots v b (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
+  have hS : NoSlots (Layout.requestSlots (stepSlots v b (reachLits v) (reachCaps v))
       { Layout.kindsOf v with written := b.written }) := by
     intro t hb hl ht
     cases t with
     | bag u => exact absurd rfl (hb u)
     | list u => exact absurd rfl (hl u)
     | table k w => exact absurd rfl (ht k w)
-    | _ => simp [Layout.effectSlots, stepSlots_plain v b (reachLits v) (reachCaps v) ht hl hb]
+    | _ => simp [Layout.requestSlots, stepSlots_plain v b (reachLits v) (reachCaps v) ht hl hb]
   exact count_of_slotted (slotted_addTys hS (And.intro (fun p hp => nomatch hp) ⟨rfl, rfl⟩) _) hf
 
 theorem stepSlots_cap_ge (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) (t : Ty) :
@@ -296,7 +296,7 @@ theorem caps_le_ofService (v : ServiceV) (b : BoundsV v.records) (u : Ty) (hd : 
     (hf : ((Layout.ofService v b).find? u).isSome = true) :
     longestCap (reachCaps v) u ≤ (Layout.ofService v b).count u := by
   rw [ofService_count v b hf]
-  unfold Layout.effectSlots
+  unfold Layout.requestSlots
   split
   · simp [Ty.isData] at hd
   · exact stepSlots_cap_ge v b _ _ u

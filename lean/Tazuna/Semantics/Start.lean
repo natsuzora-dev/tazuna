@@ -9,8 +9,8 @@ variable {v : ServiceV}
 
 def Pending.line {e : Ty} (p : Pending e) : OutLine := ⟨p.id, p.external, p.request.name, ⟨p.request.input, p.request.value⟩⟩
 
-def Writes (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : (Requester × EffectV e) × Nat) (p : Pending e) : Prop :=
-  ∃ r o, x.1.2 = .request r ∧ r.ownerIn ds = some o ∧ p = ⟨x.2, x.1.1, o, r⟩
+def Writes (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : (Requester × RequestV e) × Nat) (p : Pending e) : Prop :=
+  ∃ r o, x.1.2 = .external r ∧ r.ownerIn ds = some o ∧ p = ⟨x.2, x.1.1, o, r⟩
 
 theorem lt_of_append {α : Type} {f : α → Nat} {l l' : List α} {m n : Nat} (h : ∀ x ∈ l, f x < m) (hn : m ≤ n)
     (h' : ∀ x ∈ l', f x < n) : ∀ x ∈ l ++ l', f x < n := fun x hx =>
@@ -29,7 +29,7 @@ def Acc.wrote (a : Acc v) (ps : List (Pending v.event)) (n : Nat) (hn : a.state.
     out_lt := lt_of_append a.out_lt hn (lines_lt hps) }
 
 theorem writes_lt {ds : List (String × ExternalDeclaredV)} {e : Ty} :
-    {xs : List (Requester × EffectV e)} → {k : Nat} → {ps : List (Pending e)} →
+    {xs : List (Requester × RequestV e)} → {k : Nat} → {ps : List (Pending e)} →
     Tazuna.Ir.Forall2 (Writes ds) (xs.zipIdx k) ps → ∀ p ∈ ps, p.id < k + xs.length
   | [], _, [], _ => by simp
   | x :: xs, k, q :: ps, ⟨⟨_, _, _, _, hq⟩, hs⟩ => by
@@ -41,7 +41,7 @@ theorem writes_lt {ds : List (String × ExternalDeclaredV)} {e : Ty} :
   | _ :: _, _, [], h => h.elim
 
 theorem writes_ge {ds : List (String × ExternalDeclaredV)} {e : Ty} :
-    {xs : List (Requester × EffectV e)} → {k : Nat} → {ps : List (Pending e)} →
+    {xs : List (Requester × RequestV e)} → {k : Nat} → {ps : List (Pending e)} →
     Tazuna.Ir.Forall2 (Writes ds) (xs.zipIdx k) ps → ∀ p ∈ ps, k ≤ p.id
   | [], _, [], _ => by simp
   | x :: xs, k, q :: ps, ⟨⟨_, _, _, _, hq⟩, hs⟩ => by
@@ -53,7 +53,7 @@ theorem writes_ge {ds : List (String × ExternalDeclaredV)} {e : Ty} :
   | _ :: _, _, [], h => h.elim
 
 theorem writes_nodup {ds : List (String × ExternalDeclaredV)} {e : Ty} :
-    {xs : List (Requester × EffectV e)} → {k : Nat} → {ps : List (Pending e)} →
+    {xs : List (Requester × RequestV e)} → {k : Nat} → {ps : List (Pending e)} →
     Tazuna.Ir.Forall2 (Writes ds) (xs.zipIdx k) ps → (ps.map (·.id)).Nodup
   | [], _, [], _ => by simp
   | x :: xs, k, q :: ps, ⟨⟨_, _, _, _, hq⟩, hs⟩ => by
@@ -64,7 +64,7 @@ theorem writes_nodup {ds : List (String × ExternalDeclaredV)} {e : Ty} :
   | [], _, _ :: _, h => h.elim
   | _ :: _, _, [], h => h.elim
 
-theorem writes_lt_length {ds : List (String × ExternalDeclaredV)} {e : Ty} {xs : List (Requester × EffectV e)}
+theorem writes_lt_length {ds : List (String × ExternalDeclaredV)} {e : Ty} {xs : List (Requester × RequestV e)}
     {k : Nat} {ps : List (Pending e)} (h : Tazuna.Ir.Forall2 (Writes ds) (xs.zipIdx k) ps) :
     ∀ p ∈ ps, p.id < k + ps.length := by
   have := Tazuna.Ir.forall2_length h
@@ -73,83 +73,83 @@ theorem writes_lt_length {ds : List (String × ExternalDeclaredV)} {e : Ty} {xs 
 
 def Acc.queued (a : Acc v) (os : List (OwnSend v)) : Acc v := { a with own := a.own ++ os }
 
-abbrev reqsOf {e : Ty} (effs : List (Requester × EffectV e)) : List (Requester × EffectV e) := effs.filter (·.2.isRequest)
+abbrev externalRequests {e : Ty} (reqs : List (Requester × RequestV e)) : List (Requester × RequestV e) := reqs.filter (·.2.isExternal)
 
-abbrev queuedOf {e : Ty} (effs : List (Requester × EffectV e)) : List (OwnEffectV e) :=
-  effs.filterMap (·.2.own?)
+abbrev queuedOf {e : Ty} (reqs : List (Requester × RequestV e)) : List (OwnRequestV e) :=
+  reqs.filterMap (·.2.own?)
 
-theorem queuedOf_effect {e : Ty} : (effs : List (Requester × EffectV e)) →
-    (queuedOf effs).map EffectV.own = (effs.filter (!·.2.isRequest)).map (·.2)
+theorem queuedOf_request {e : Ty} : (reqs : List (Requester × RequestV e)) →
+    (queuedOf reqs).map RequestV.own = (reqs.filter (!·.2.isExternal)).map (·.2)
   | [] => rfl
-  | (_, .request _) :: effs => by simpa [queuedOf, EffectV.own?, EffectV.isRequest] using queuedOf_effect effs
-  | (_, .own _) :: effs => by
-    simp only [queuedOf, List.filterMap_cons, EffectV.own?, List.map_cons, List.filter_cons,
-      EffectV.isRequest, Bool.not_false, ↓reduceIte]
-    exact congrArg _ (queuedOf_effect effs)
+  | (_, .external _) :: reqs => by simpa [queuedOf, RequestV.own?, RequestV.isExternal] using queuedOf_request reqs
+  | (_, .own _) :: reqs => by
+    simp only [queuedOf, List.filterMap_cons, RequestV.own?, List.map_cons, List.filter_cons,
+      RequestV.isExternal, Bool.not_false, ↓reduceIte]
+    exact congrArg _ (queuedOf_request reqs)
 
-theorem length_queuedOf {e : Ty} (effs : List (Requester × EffectV e)) :
-    (queuedOf effs).length = (effs.filter (!·.2.isRequest)).length := by
-  simpa using congrArg List.length (queuedOf_effect effs)
+theorem length_queuedOf {e : Ty} (reqs : List (Requester × RequestV e)) :
+    (queuedOf reqs).length = (reqs.filter (!·.2.isExternal)).length := by
+  simpa using congrArg List.length (queuedOf_request reqs)
 
-/-- The own effects among `effs`, each with the proof that the service runs it. -/
-def queuedOk : (effs : List (Requester × EffectV v.event)) → (∀ x ∈ effs, EffOk v x.2) → List (OwnSend v)
+/-- The own requests among `reqs`, each with the proof that the service runs it. -/
+def queuedOk : (reqs : List (Requester × RequestV v.event)) → (∀ x ∈ reqs, ReqOk v x.2) → List (OwnSend v)
   | [], _ => []
-  | (_, .request _) :: effs, h => queuedOk effs fun y hy => h y (List.mem_cons_of_mem _ hy)
-  | (snd, .own o) :: effs, h =>
-    ⟨o, h (snd, .own o) List.mem_cons_self⟩ :: queuedOk effs fun y hy => h y (List.mem_cons_of_mem _ hy)
+  | (_, .external _) :: reqs, h => queuedOk reqs fun y hy => h y (List.mem_cons_of_mem _ hy)
+  | (snd, .own o) :: reqs, h =>
+    ⟨o, h (snd, .own o) List.mem_cons_self⟩ :: queuedOk reqs fun y hy => h y (List.mem_cons_of_mem _ hy)
 
-theorem queuedOk_append : (l1 l2 : List (Requester × EffectV v.event)) → (h : ∀ x ∈ l1 ++ l2, EffOk v x.2) →
+theorem queuedOk_append : (l1 l2 : List (Requester × RequestV v.event)) → (h : ∀ x ∈ l1 ++ l2, ReqOk v x.2) →
     queuedOk (l1 ++ l2) h = queuedOk l1 (fun x hx => h x (List.mem_append_left _ hx)) ++
       queuedOk l2 (fun x hx => h x (List.mem_append_right _ hx))
   | [], _, _ => rfl
-  | (_, .request _) :: l1, l2, _ => queuedOk_append l1 l2 _
+  | (_, .external _) :: l1, l2, _ => queuedOk_append l1 l2 _
   | (_, .own _) :: l1, l2, _ => congrArg _ (queuedOk_append l1 l2 _)
 
-theorem queuedOk_val : (effs : List (Requester × EffectV v.event)) → (h : ∀ x ∈ effs, EffOk v x.2) →
-    (queuedOk effs h).map (·.1) = queuedOf effs
+theorem queuedOk_val : (reqs : List (Requester × RequestV v.event)) → (h : ∀ x ∈ reqs, ReqOk v x.2) →
+    (queuedOk reqs h).map (·.1) = queuedOf reqs
   | [], _ => rfl
-  | (_, .request _) :: effs, _ => queuedOk_val effs _
-  | (_, .own _) :: effs, _ => congrArg _ (queuedOk_val effs _)
+  | (_, .external _) :: reqs, _ => queuedOk_val reqs _
+  | (_, .own _) :: reqs, _ => congrArg _ (queuedOk_val reqs _)
 
-theorem start_requests (a : Acc v) : (effs : List (Requester × EffectV v.event)) → (h : ∀ x ∈ effs, EffOk v x.2) →
+theorem start_requests (a : Acc v) : (reqs : List (Requester × RequestV v.event)) → (h : ∀ x ∈ reqs, ReqOk v x.2) →
     (ps : List (Pending v.event)) →
-    (hs : Tazuna.Ir.Forall2 (Writes v.declared) ((reqsOf effs).zipIdx a.state.nextId) ps) →
-    start a effs h = (a.wrote ps (a.state.nextId + (reqsOf effs).length) (Nat.le_add_right _ _)
-      (writes_lt hs) (writes_ge hs) (writes_nodup hs)).queued (queuedOk effs h)
+    (hs : Tazuna.Ir.Forall2 (Writes v.declared) ((externalRequests reqs).zipIdx a.state.nextId) ps) →
+    start a reqs h = (a.wrote ps (a.state.nextId + (externalRequests reqs).length) (Nat.le_add_right _ _)
+      (writes_lt hs) (writes_ge hs) (writes_nodup hs)).queued (queuedOk reqs h)
   | [], _, [], _ => by
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
     simp [start, Acc.wrote, Acc.queued, queuedOk]
-  | (snd, .request r) :: effs, h, p :: ps, ⟨⟨r', o, he, ho, hp⟩, hs⟩ => by
+  | (snd, .external r) :: reqs, h, p :: ps, ⟨⟨r', o, he, ho, hp⟩, hs⟩ => by
     simp only at he hp
     cases he
     subst hp
-    have h1 : start a ((snd, .request r) :: effs) h =
+    have h1 : start a ((snd, .external r) :: reqs) h =
         start (a.wrote [⟨a.state.nextId, snd, o, r⟩] (a.state.nextId + 1) (Nat.le_succ _) (by simp) (by simp) (by simp))
-          effs fun y hy => h y (List.mem_cons_of_mem _ hy) := by
+          reqs fun y hy => h y (List.mem_cons_of_mem _ hy) := by
       obtain rfl := (Option.get_of_eq_some (h _ List.mem_cons_self) ho).symm
       rfl
-    rw [h1, start_requests _ effs _ ps hs]
-    have hl : (reqsOf ((snd, EffectV.request r) :: effs)).length = (reqsOf effs).length + 1 := by
-      simp [reqsOf, EffectV.isRequest]
-    have hq : queuedOk ((snd, EffectV.request r) :: effs) h = queuedOk effs fun y hy => h y (List.mem_cons_of_mem _ hy) :=
+    rw [h1, start_requests _ reqs _ ps hs]
+    have hl : (externalRequests ((snd, RequestV.external r) :: reqs)).length = (externalRequests reqs).length + 1 := by
+      simp [externalRequests, RequestV.isExternal]
+    have hq : queuedOk ((snd, RequestV.external r) :: reqs) h = queuedOk reqs fun y hy => h y (List.mem_cons_of_mem _ hy) :=
       rfl
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
     simp only [hl, hq, Acc.wrote, Acc.queued, List.append_assoc, List.cons_append, List.nil_append, List.map_cons,
       Pending.line]
     congr 2
     omega
-  | (snd, .own o) :: effs, h, ps, hs => by
-    have h1 : start a ((snd, .own o) :: effs) h =
-        start (a.queued [⟨o, h _ List.mem_cons_self⟩]) effs fun y hy => h y (List.mem_cons_of_mem _ hy) := rfl
-    have hr : reqsOf ((snd, EffectV.own o) :: effs) = reqsOf effs := rfl
-    have hq : queuedOk ((snd, EffectV.own o) :: effs) h =
-        ⟨o, h _ List.mem_cons_self⟩ :: queuedOk effs fun y hy => h y (List.mem_cons_of_mem _ hy) := rfl
+  | (snd, .own o) :: reqs, h, ps, hs => by
+    have h1 : start a ((snd, .own o) :: reqs) h =
+        start (a.queued [⟨o, h _ List.mem_cons_self⟩]) reqs fun y hy => h y (List.mem_cons_of_mem _ hy) := rfl
+    have hr : externalRequests ((snd, RequestV.own o) :: reqs) = externalRequests reqs := rfl
+    have hq : queuedOk ((snd, RequestV.own o) :: reqs) h =
+        ⟨o, h _ List.mem_cons_self⟩ :: queuedOk reqs fun y hy => h y (List.mem_cons_of_mem _ hy) := rfl
     rw [hr] at hs
-    rw [h1, start_requests (a.queued _) effs _ ps hs]
+    rw [h1, start_requests (a.queued _) reqs _ ps hs]
     obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
     simp [Acc.wrote, Acc.queued, hr, hq]
   | [], _, _ :: _, h => h.elim
-  | (_, .request _) :: _, _, [], h => h.elim
+  | (_, .external _) :: _, _, [], h => h.elim
 
 end Step
 

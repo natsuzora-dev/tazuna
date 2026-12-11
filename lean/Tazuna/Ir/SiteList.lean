@@ -51,7 +51,7 @@ theorem ExprAt.siteList_mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt L G Γ 
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn e _ fun _ _ => hf _ _) (ExprAt.siteList_mapSitesIn b _ fun _ _ => hf _ _))
   | .case e cs _ _, _, hf =>
     (List.map_append ..).trans (congr_append (ExprAt.siteList_mapSitesIn e _ fun _ _ => hf _ _) (ClausesAt.siteList_mapSitesIn cs _ fun _ _ => hf _ _))
-  | .close _ env _ _ _ b, _, hf | .closeEffect _ env _ _ _ _ b, _, hf =>
+  | .close _ env _ _ _ b, _, hf | .closeRequest _ env _ _ _ _ b, _, hf =>
     (List.map_cons ..).trans (congr_cons (hf _ _) ((List.map_append ..).trans (congr_append
       (ExprsAt.siteList_mapSitesIn env _ fun _ _ => hf _ _) (ExprAt.siteList_mapSitesIn b _ fun _ _ => hf _ _))))
 theorem ExprsAt.siteList_mapSitesIn {Γ ts : List Ty} : (es : ExprsAt L G Γ ts) →

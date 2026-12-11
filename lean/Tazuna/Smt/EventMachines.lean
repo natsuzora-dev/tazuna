@@ -42,8 +42,8 @@ end
 section
 variable {T : List TypeDecl} {v : ServiceV}
 
-abbrev reactedBy (s : State v) (records : v.records.den0) (ev : v.event.den0) : List (Requester × EffectV v.event) :=
-  v.reactions.flatMap fun x => (x.effectsAt ev records s.now).map (.reaction x.name, ·)
+abbrev reactedBy (s : State v) (records : v.records.den0) (ev : v.event.den0) : List (Requester × RequestV v.event) :=
+  v.reactions.flatMap fun x => (x.requestsAt ev records s.now).map (.reaction x.name, ·)
 
 theorem react_eq (s : State v) (ev : v.event.den0) :
     Step.react s ev =
@@ -169,7 +169,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 def machineFits (S : Ty → Nat) (sm : Step.MachineState r e) (recs : r.den0) (tnow : Int) (ev : e.den0) : Prop :=
-  ((sm.1.instances.fits S).1 ∧ (sm.1.on.fits S).1 ∧ (sm.1.effect.fits S).1) ∧
+  ((sm.1.instances.fits S).1 ∧ (sm.1.on.fits S).1 ∧ (sm.1.entry.fits S).1) ∧
     (sm.1.instances.appFits S (recs, ()) ∧ allFit (sm.1.instances.fn (recs, ())) (keyFits S sm.1 sm.2.1 recs tnow ev))
 
 theorem machine_encode (m : MachineV r e) (hor : m.key.orderable = true)

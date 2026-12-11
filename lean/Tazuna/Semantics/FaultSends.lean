@@ -32,38 +32,38 @@ theorem ownQuery_isSome {n : HandleName} {i o : Ty}
   obtain ⟨⟨ho'⟩, e2⟩ := Option.isSome_iff_exists.1 (Ty_same_self x.output)
   simp only [beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
 
-/-- The effect targets a fault breaks are the service's. -/
-def EffAtomsIn (v : ServiceV) (f : Fault) : Prop :=
+/-- The own request targets a fault breaks are the service's. -/
+def ReqAtomsIn (v : ServiceV) (f : Fault) : Prop :=
   ∀ n, FaultTarget.ownRequest n ∈ f.atoms → FaultTarget.ownRequest n ∈ faultTargetsOf v
 
-/-- A part of a step that ends, when it faults, with a fault breaking only effect targets the service has. -/
-def ErrsIn (v : ServiceV) {α : Type} (e : Except Fault α) : Prop := ∀ f, e = .error f → EffAtomsIn v f
+/-- A part of a step that ends, when it faults, with a fault breaking only own request targets the service has. -/
+def ErrsIn (v : ServiceV) {α : Type} (e : Except Fault α) : Prop := ∀ f, e = .error f → ReqAtomsIn v f
 
-theorem effAtoms_ensures (c : String) (rs : List String) : EffAtomsIn v (.ensures c rs) := by
+theorem reqAtoms_ensures (c : String) (rs : List String) : ReqAtomsIn v (.ensures c rs) := by
   intro n hn
   simp [Fault.atoms] at hn
 
-theorem effAtoms_invariant (bs : List InvariantRule) : EffAtomsIn v (.invariant bs) := by
+theorem reqAtoms_invariant (bs : List InvariantRule) : ReqAtomsIn v (.invariant bs) := by
   intro n hn
   simp [Fault.atoms] at hn
 
-theorem effAtoms_cascade : EffAtomsIn v .cascadeLimit := by
+theorem reqAtoms_cascade : ReqAtomsIn v .cascadeLimit := by
   intro n hn
   simp [Fault.atoms] at hn
 
-theorem effAtoms_effect {n : String} {rs : List String} (h : FaultTarget.ownRequest n ∈ faultTargetsOf v) :
-    EffAtomsIn v (.invalidOwnRequest n rs) := by
+theorem reqAtoms_ownRequest {n : String} {rs : List String} (h : FaultTarget.ownRequest n ∈ faultTargetsOf v) :
+    ReqAtomsIn v (.invalidOwnRequest n rs) := by
   intro m hm
   simp only [Fault.atoms, List.mem_singleton, FaultTarget.ownRequest.injEq] at hm
   exact hm ▸ h
 
-theorem effect_command {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) (ho : ownIn x.callers = true) :
+theorem ownRequest_command {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) (ho : ownIn x.callers = true) :
     FaultTarget.ownRequest x.name ∈ faultTargetsOf v :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (by
     simp only [List.mem_append, List.mem_filterMap]
     exact .inl (.inr ⟨x, hx, by simp [ho]⟩))
 
-theorem effect_query {x : QueryV v.records v.caller} (hx : x ∈ v.queries) (ho : ownIn x.callers = true) :
+theorem ownRequest_query {x : QueryV v.records v.caller} (hx : x ∈ v.queries) (ho : ownIn x.callers = true) :
     FaultTarget.ownRequest x.name ∈ faultTargetsOf v :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (by
     simp only [List.mem_append, List.mem_filterMap]
@@ -84,7 +84,7 @@ theorem execCommand_runs (a : Acc v) (x : CommandV v.records v.event v.caller) (
   dsimp only at hf
   split at hf
   · split at hf
-    · cases hf; exact effAtoms_ensures _ _
+    · cases hf; exact reqAtoms_ensures _ _
     · cases hf
   · cases hf
 
@@ -94,7 +94,7 @@ theorem runCommand_runs (a : Acc v) {x : CommandV v.records v.event v.caller} (h
     ErrsIn v (runCommand a x input onResponse) := by
   unfold runCommand
   split
-  · intro f hf; cases hf; exact effAtoms_effect (effect_command hx ho)
+  · intro f hf; cases hf; exact reqAtoms_ownRequest (ownRequest_command hx ho)
   refine errsIn_bind (execCommand_runs a x own input) fun r => ?_
   cases r with
   | accepted => intro f hf; cases hf
@@ -105,12 +105,12 @@ theorem runQuery_runs (a : Acc v) {x : QueryV v.records v.caller} (hx : x ∈ v.
     (onResponse : Fun (Ty.fn [x.output] (.list v.event))) : ErrsIn v (runQuery a x input onResponse) := by
   unfold runQuery
   split
-  · intro f hf; cases hf; exact effAtoms_effect (effect_query hx ho)
+  · intro f hf; cases hf; exact reqAtoms_ownRequest (ownRequest_query hx ho)
   · intro f hf; cases hf
 
-theorem runOwn_runs (a : Acc v) (eff : OwnSend v) : ErrsIn v (runOwn a eff) := by
-  obtain ⟨eff, he⟩ := eff
-  cases eff with
+theorem runOwn_runs (a : Acc v) (req : OwnSend v) : ErrsIn v (runOwn a req) := by
+  obtain ⟨req, he⟩ := req
+  cases req with
   | command name c i j value onResponse =>
     obtain ⟨y, ey⟩ := Option.isSome_iff_exists.1 he.2.1
     have hn := ownCommand_name ey
@@ -137,11 +137,11 @@ theorem settle_runs : (fuel : Nat) → (a : Acc v) → ErrsIn v (settle fuel a)
     rw [settle.eq_def]
     split
     · intro f hf; cases hf
-    · intro f hf; cases hf; exact effAtoms_cascade
+    · intro f hf; cases hf; exact reqAtoms_cascade
     · exact errsIn_bind (runOwn_runs _ _) fun b => settle_runs _ b
 
 theorem finish_runs (s0 : State v) (a : Acc v) :
-    ∀ f, (finish s0 a).outcome = .halted (.fault f) → EffAtomsIn v f := by
+    ∀ f, (finish s0 a).outcome = .halted (.fault f) → ReqAtomsIn v f := by
   intro f hf
   unfold finish ended at hf
   cases hse : settle v.cascadeNat a with
@@ -153,12 +153,12 @@ theorem finish_runs (s0 : State v) (a : Acc v) :
     rw [hse] at hf
     simp only at hf
     split at hf
-    · cases hf; exact effAtoms_invariant _
+    · cases hf; exact reqAtoms_invariant _
     · cases hf
 
-/-- Every effect target a step's fault breaks is the service's. -/
+/-- Every own request target a step's fault breaks is the service's. -/
 theorem step_effAtoms (s : State v) (x : Input v) :
-    ∀ f, (step v s x).outcome = .halted (.fault f) → EffAtomsIn v f := by
+    ∀ f, (step v s x).outcome = .halted (.fault f) → ReqAtomsIn v f := by
   refine Step.step_cases (fun r hb f hf => ?_) (fun a _ => finish_runs _ a)
   have h := Step.done_inv hb
   cases x with
@@ -172,7 +172,7 @@ theorem step_effAtoms (s : State v) (x : Input v) :
   | event => exact h.elim
   | clock | timer => obtain ⟨-, rfl⟩ | ⟨-, -, rfl⟩ := h <;> cases hf
 
-/-- Every target a step's fault breaks is one of `faultTargetsOf`: the effects the service's reactions, machines and
+/-- Every target a step's fault breaks is one of `faultTargetsOf`: the requests the service's reactions, machines and
 timers start are ones it starts (`Runnable`). -/
 theorem faultTargets_cover_runnable (s : State v) (x : Input v) (f : Fault)
     (hf : (step v s x).outcome = .halted (.fault f)) : ∀ a ∈ f.atoms, a ∈ faultTargetsOf v := by
@@ -185,20 +185,20 @@ end
 
 section
 variable {v : ServiceV}
-  (hm : ∀ m ∈ v.machines, ∀ key st records now, ∀ eff ∈ m.effectAt key st records now, EffOk v eff)
-  (hr : ∀ x ∈ v.reactions, ∀ ev records now, ∀ eff ∈ x.effectsAt ev records now, EffOk v eff)
+  (hm : ∀ m ∈ v.machines, ∀ key st records now, ∀ req ∈ m.entryAt key st records now, ReqOk v req)
+  (hr : ∀ x ∈ v.reactions, ∀ ev records now, ∀ req ∈ x.requestsAt ev records now, ReqOk v req)
 
 include hm in
 theorem enter_effOk {m : MachineV v.records v.event} (hmv : m ∈ v.machines) (records : v.records.den0) (now : Int)
-    (key : m.key.den0) (st : m.state.den0) : ∀ x ∈ (enter m records now key st).2, EffOk v x.2 := by
+    (key : m.key.den0) (st : m.state.den0) : ∀ x ∈ (enter m records now key st).2, ReqOk v x.2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
-  obtain ⟨eff, heff, rfl⟩ := hx
-  exact hm m hmv key st records now eff heff
+  obtain ⟨req, heff, rfl⟩ := hx
+  exact hm m hmv key st records now req heff
 
 include hm hr in
-/-- A service whose machines' and reactions' effect functions give only effects it starts is `Runnable`. -/
-theorem Runnable.of_effects : Runnable v := by
+/-- A service whose machines' and reactions' request functions give only requests it starts is `Runnable`. -/
+theorem Runnable.of_requests : Runnable v := by
   refine ⟨fun st ev => ?_, fun st t r h x hx => ?_⟩
   · let records := v.apply.fn (.inl (st.records, st.now, ()), ev, ())
     have hms := mem_reactMachines_effs records st.now ev st.machines
@@ -215,8 +215,8 @@ theorem Runnable.of_effects : Runnable v := by
         · intro h; cases h
       · exact enter_effOk hm (PerMachine.fst_mem hsm) _ _ _ _ x
     · simp only [List.mem_flatMap, List.mem_map] at h
-      obtain ⟨y, hy, eff, heff, rfl⟩ := h
-      exact hr y hy ev records st.now eff heff
+      obtain ⟨y, hy, req, heff, rfl⟩ := h
+      exact hr y hy ev records st.now req heff
   · obtain ⟨ms, hms, k, s', hx⟩ := mem_fire_eff h x hx
     exact enter_effOk hm (PerMachine.fst_mem hms) _ _ _ _ x hx
 
@@ -227,24 +227,24 @@ variable {s : SpecV} {P : List AnySite} {v : ServiceV} (chk : Checked P v) (hv :
   (hnamed : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.uses handlesC, h.Named s)
 
 include chk hv in
-/-- An effect whose handles are named handles of the spec and whose own effects send handles the service sends is one
+/-- A request whose handles are named handles of the spec and whose own requests send handles the service sends is one
 the service starts: check lists what it sends, a `OwnAllowed` one admits the service (`CommandV.own`), and check
 declares what it requests. -/
-theorem effOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (eff : EffectV v.event)
-    (h : Sent H v.sentHandles (.dsl .effect [v.event]) eff) : EffOk v eff := by
-  cases eff with
-  | request r =>
+theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req : RequestV v.event)
+    (h : Sent H v.sentHandles (.dsl .request [v.event]) req) : ReqOk v req := by
+  cases req with
+  | external r =>
     have hd := hH _ h
     have hext : r.site.kind.isExternal = true := by
-      cases hr : r.rejection <;> simp [RequestV.site, hr, HandleSite.kind, DeclKind.isExternal]
+      cases hr : r.rejection <;> simp [ExternalRequestV.site, hr, HandleSite.kind, DeclKind.isExternal]
     simp only [HandleSite.Named, hext] at hd
     simp only [Bool.not_true, Bool.false_or, List.all_eq_true] at hd
     obtain ⟨xd, hxd, hb⟩ := List.any_eq_true.1 (hd v hv)
-    simp only [EffOk, RequestV.ownerIn, requestOwner, Option.isSome_map, List.find?_isSome]
+    simp only [ReqOk, ExternalRequestV.ownerIn, requestOwner, Option.isSome_map, List.find?_isSome]
     refine ⟨xd, hxd, ?_⟩
     obtain ⟨_, d⟩ := xd
     cases hr : r.rejection <;>
-      simp_all [RequestV.site, HandleSite.handle, HandleSite.declaredBy, HandleSite.kind, HandleSite.types,
+      simp_all [ExternalRequestV.site, HandleSite.handle, HandleSite.declaredBy, HandleSite.kind, HandleSite.types,
         requestDeclaredBy]
   | own o =>
     cases o with
@@ -275,28 +275,28 @@ theorem root_sent {r : AnyClosure} (hr : r ∈ rootFuns v) : Sent (r.2.uses hand
 include chk hv hnamed
 
 theorem machine_effOk {m : MachineV v.records v.event} (hm : m ∈ v.machines) (key : m.key.den0) (st : m.state.den0)
-    (records : v.records.den0) (now : Int) : ∀ eff ∈ m.effectAt key st records now, EffOk v eff := by
-  intro eff heff
-  have hr : m.effect.any ∈ rootFuns v :=
+    (records : v.records.den0) (now : Int) : ∀ req ∈ m.entryAt key st records now, ReqOk v req := by
+  intro req heff
+  have hr : m.entry.any ∈ rootFuns v :=
     List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr
       (List.mem_flatMap.2 ⟨m, hm, by simp⟩))))))))
-  have hs := root_sent hr (Ty.up _ m.effect.hps (.inl (records, key, st, now, ()), ()))
-    (sents_data _ (by simpa [Ty.isData] using m.effect.hps) _)
-  exact effOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) eff (hs eff heff)
+  have hs := root_sent hr (Ty.up _ m.entry.hps (.inl (records, key, st, now, ()), ()))
+    (sents_data _ (by simpa [Ty.isData] using m.entry.hps) _)
+  exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (hs req heff)
 
 theorem reaction_effOk {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
-    (records : v.records.den0) (now : Int) : ∀ eff ∈ x.effectsAt ev records now, EffOk v eff := by
-  intro eff heff
+    (records : v.records.den0) (now : Int) : ∀ req ∈ x.requestsAt ev records now, ReqOk v req := by
+  intro req heff
   have hr : x.react.any ∈ rootFuns v :=
     List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2 ⟨x, hx, rfl⟩))))))
   have hs := root_sent hr (Ty.up _ x.react.hps (.inl (records, now, ()), ev, ()))
     (sents_data _ (by simpa [Ty.isData] using x.react.hps) _)
-  exact effOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) eff (hs eff heff)
+  exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (hs req heff)
 
-/-- Check proves a service it passes `Runnable`: an effect's handle is one its functions write (`Sent`), which check
+/-- Check proves a service it passes `Runnable`: a request's handle is one its functions write (`Sent`), which check
 lists or declares. -/
 theorem runnable_of_checked : Runnable v :=
-  Runnable.of_effects (fun _ hm => machine_effOk chk hv hnamed hm) (fun _ hx => reaction_effOk chk hv hnamed hx)
+  Runnable.of_requests (fun _ hm => machine_effOk chk hv hnamed hm) (fun _ hx => reaction_effOk chk hv hnamed hx)
 
 end
 

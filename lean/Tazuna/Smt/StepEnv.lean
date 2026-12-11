@@ -7,7 +7,7 @@ open Tazuna.Ir
 structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   dE : Nat
   nE : Nat
-  hE : L.find? (.dsl .effect [e]) = some (dE, nE)
+  hE : L.find? (.dsl .request [e]) = some (dE, nE)
   dP : Nat
   nP : Nat
   hPE : L.find? (pendingEntry shs) = some (dP, nP)
@@ -15,22 +15,22 @@ structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   nT : Nat
   dtT : Nat
   hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs] = .ok (dT, nT, dtT)
-  dflt : Term (L.sort (.dsl .effect [e]))
-  hdflt : effectDefault L e = some dflt
+  dflt : Term (L.sort (.dsl .request [e]))
+  hdflt : requestDefault L e = some dflt
   pdflt : Term (L.sort (pendingEntry shs))
   hpdflt : defaultT L (pendingEntry shs) = some pdflt
   optMs : Found L (Ty.option (.point .ms))
 
 def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except EncodeGap (StepEnv L shs) :=
-  match hE : L.find? (.dsl .effect [e]), hPE : L.find? (pendingEntry shs),
-    hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs], hdflt : effectDefault L e,
+  match hE : L.find? (.dsl .request [e]), hPE : L.find? (pendingEntry shs),
+    hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs], hdflt : requestDefault L e,
     hpdflt : defaultT L (pendingEntry shs) with
   | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT), some dflt, some pdflt => do
     pure ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt, hdflt, pdflt, hpdflt, ← Found.of L (Ty.option (.point .ms))⟩
-  | none, _, _, _, _ => .error (lacks (.dsl .effect [e]))
+  | none, _, _, _, _ => .error (lacks (.dsl .request [e]))
   | _, none, _, _, _ => .error (lacks (pendingEntry shs))
   | _, _, .error r, _, _ => .error r
-  | _, _, _, none, _ => .error (lacks (.dsl .effect [e]))
+  | _, _, _, none, _ => .error (lacks (.dsl .request [e]))
   | _, _, _, _, none => .error (lacks (pendingEntry shs))
 
 def machineEnvs (L : Layout) {r e : Ty} : (ms : List (MachineV r e)) → (∀ m ∈ ms, m.key.termCoded = true) →
@@ -114,7 +114,7 @@ def ServiceEnv.of (L : Layout) (P : List AnySite) (v : ServiceV) (tys : TermTys 
   let ns ← Found.all L (fun sh => .tuple sh.ensuresΓ) shs
   match hd : L.datatypes? with
   | some dts => pure ⟨s, tys, ms, o, es, cs, afs, rs, qs, os, as, ns, dts, hd, ← Owners.of L v.event v.declared,
-    ← needAll (fun key : OwnKey => .layout (.effectKind key.name.name)) (ownShape v P) (L.ownsOf v.event)⟩
+    ← needAll (fun key : OwnKey => .layout (.externalKind key.name.name)) (ownShape v P) (L.ownsOf v.event)⟩
   | none => .error (.layout (.type v.records))
 
 def ServiceEnv.own {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} (senv : ServiceEnv L P v shs)

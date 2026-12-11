@@ -286,7 +286,7 @@ theorem pendingEntry_plainKeys {D : List (TypeDecl × SpecPlace)} {s : SpecV} {h
     · rw [he]; rfl
     · rw [he]; exact hcap ⟨es.1, _, es.2⟩ (mem_dataSites.2 (hin.2 es hes))
   have hans := hcap ⟨sh.responseΓ, _, sh.onResponse⟩ (mem_dataSites.2 hin.1)
-  simp only [PendingShape.fields, RequestShape.fields, Ty.plainKeyss, Bool.and_eq_true]
+  simp only [PendingShape.fields, ExternalShape.fields, Ty.plainKeyss, Bool.and_eq_true]
   exact ⟨hk, hdecl xd hxd _ hi, hens, hans, trivial⟩
 
 theorem tag_free {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {s : SpecV} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
@@ -374,7 +374,7 @@ theorem pendingEntry_embeddable {T : List TypeDecl} {D : List (TypeDecl × SpecP
     have hin := shapes_inSites hreach hsh
     have hsite : ∀ x ∈ P, (Ty.tuple x.Γ).holdsFn = false ∧ (Ty.tuple x.Γ).paramsBelow 0 = true :=
       fun x hx => ⟨x.source.hF, hsites x hx⟩
-    simp only [PendingShape.fields, RequestShape.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
+    simp only [PendingShape.fields, ExternalShape.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl | rfl | rfl
     · rw [hks]
       simp only [requesterShapes, List.mem_append, List.mem_map] at hS

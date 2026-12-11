@@ -36,7 +36,7 @@ def surfOf? (T : List TypeDecl) (args : List SurfaceTy) : Ty → Option SurfaceT
     let d ← T[i]?
     return .con d.name (← surfOfs? T args as)
   | .dsl .closure [u] => surfOf? T args u
-  | .dsl .effectClosure [u] => surfOf? T args u
+  | .dsl .requestClosure [u] => surfOf? T args u
   | .dsl k as => return .con (DslModule.tazuna.name ++ "." ++ k.name) (← surfOfs? T args as)
   | .bag a => return .con Opaque.bag.type.qualified [← surfOf? T args a]
   | .table k v => return .con Opaque.table.type.qualified [← surfOf? T args k, ← surfOf? T args v]

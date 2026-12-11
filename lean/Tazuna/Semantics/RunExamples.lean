@@ -44,13 +44,13 @@ def overdue : State svc := { after s0 [cmd 1 5, cmd 1 1] with now := 20 }
 #guard summary overdue (wait 1) == "notEnabled timerLate"
 #guard summary (after overdue [ring]) (wait 10) == "accepted"
 def lax : ServiceV := { svc with machines := [{ watch with timers := watch.timers.map ({ · with lateness := .unbounded }) }] }
-instance runnable_lax : Runnable lax := Runnable.of_effects (by
-    intro m hm key st records now eff heff
+instance runnable_lax : Runnable lax := Runnable.of_requests (by
+    intro m hm key st records now req heff
     obtain rfl := List.mem_singleton.1 hm
     exact watch_ok rfl (fun _ => by
-      simp [pingE, ExprAt.eval, ExprsAt.eval, Prim.den, EffOk, RequestV.ownerIn, Step.requestOwner,
+      simp [pingE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, ExternalRequestV.ownerIn, Step.requestOwner,
         Step.requestDeclaredBy, lax, svc]
-      rfl) key st records now eff heff)
+      rfl) key st records now req heff)
   (by intro x hx; cases hx)
 #guard StepExamples.last lax [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
   .clock 100] == "accepted"

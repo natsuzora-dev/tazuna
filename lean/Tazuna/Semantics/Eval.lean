@@ -58,8 +58,8 @@ def ExprAt.eval {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → t.den
   | .neg e, ρ => @Neg.neg Int _ (ExprAt.eval e ρ)
   | .prim p args h pl, _ => p.den pl args h
   | .close site env hΓ hF ht body, ρ => show Fun _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (ExprsAt.eval env ρ)⟩, ht⟩
-  | .closeEffect site env hΓ hF hps hr body, ρ =>
-    show EffectFun _ _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (ExprsAt.eval env ρ)⟩, hps, hr⟩
+  | .closeRequest site env hΓ hF hps hr body, ρ =>
+    show RequestFun _ _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (ExprsAt.eval env ρ)⟩, hps, hr⟩
 def ExprsAt.eval {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Ty.dens Γ → Ty.dens ts
   | .nil, _ => ()
   | .cons e es, ρ => (ExprAt.eval e ρ, ExprsAt.eval es ρ)
@@ -98,14 +98,14 @@ def Closure.eval {t : Ty} (f : Closure t) : t.den :=
 
 def Fun.fn {t : Ty} (f : Fun t) : t.den0 := Ty.down t f.ht f.eval
 
-def EffectFun.apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) (xs : (Ty.tuple ps).den0) : r.den :=
+def RequestFun.apply {ps : List Ty} {r : Ty} (f : RequestFun ps r) (xs : (Ty.tuple ps).den0) : r.den :=
   f.eval (Ty.up _ f.hps xs)
 
-def MachineV.effectAt {r e : Ty} (m : MachineV r e) (key : m.key.den0) (st : m.state.den0) (records : r.den0)
-    (now : Int) : List (EffectV e) :=
-  m.effect.apply (.inl (records, key, st, now, ()), ())
+def MachineV.entryAt {r e : Ty} (m : MachineV r e) (key : m.key.den0) (st : m.state.den0) (records : r.den0)
+    (now : Int) : List (RequestV e) :=
+  m.entry.apply (.inl (records, key, st, now, ()), ())
 
-def ReactionV.effectsAt {r e : Ty} (x : ReactionV r e) (ev : e.den0) (records : r.den0) (now : Int) : List (EffectV e) :=
+def ReactionV.requestsAt {r e : Ty} (x : ReactionV r e) (ev : e.den0) (records : r.den0) (now : Int) : List (RequestV e) :=
   x.react.apply (.inl (records, now, ()), ev, ())
 
 /-- Whether a query's `ensures` holds at the input `x` and the response `y`; a command's responses always keep it. -/
@@ -113,7 +113,7 @@ def ensuresHolds {i a : Ty} : Option (Fun (Ty.fn [i, a] .bool)) → i.den0 → a
   | some f, x, y => Ty.toBool (f.fn (x, y, ()))
   | none, _, _ => true
 
-def RequestV.holds {e : Ty} (r : RequestV e) (response : (responseTy r.output r.rejection).den0) : Bool :=
+def ExternalRequestV.holds {e : Ty} (r : ExternalRequestV e) (response : (responseTy r.output r.rejection).den0) : Bool :=
   ensuresHolds r.ensures.get? r.value response
 
 /-- Each rule's name and whether it holds of `x`, in the order the spec lists them. -/

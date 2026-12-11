@@ -186,10 +186,10 @@ inductive ExprAt (L : Type) (G : List Ty) : List Ty → Ty → Type
   | close {Γ Γ' t} (site : L) (env : ExprsAt L G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
       (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isData = true)
       (body : ExprAt L G Γ' t) : ExprAt L G Γ (.dsl .closure [t])
-  | closeEffect {Γ Γ' ps r} (site : L) (env : ExprsAt L G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
+  | closeRequest {Γ Γ' ps r} (site : L) (env : ExprsAt L G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
       (hF : (Ty.tuple Γ').holdsFn = false)
       (hps : (Ty.tuple ps).isData = true) (hr : r.isData = false) (body : ExprAt L G Γ' (.fn ps r)) :
-      ExprAt L G Γ (.dsl .effectClosure [.fn ps r])
+      ExprAt L G Γ (.dsl .requestClosure [.fn ps r])
 inductive ExprsAt (L : Type) (G : List Ty) : List Ty → List Ty → Type
   | nil {Γ} : ExprsAt L G Γ []
   | cons {Γ t ts} (e : ExprAt L G Γ t) (es : ExprsAt L G Γ ts) : ExprsAt L G Γ (t :: ts)
@@ -229,7 +229,7 @@ def ExprAt.siteList {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → List L
   | .let_ e b | .bin _ e b _ => ExprAt.siteList e ++ ExprAt.siteList b
   | .case e cs _ _ => ExprAt.siteList e ++ ClausesAt.siteList cs
   | .list items _ => ItemsAt.siteList items
-  | .close s env _ _ _ b | .closeEffect s env _ _ _ _ b => s :: (ExprsAt.siteList env ++ ExprAt.siteList b)
+  | .close s env _ _ _ b | .closeRequest s env _ _ _ _ b => s :: (ExprsAt.siteList env ++ ExprAt.siteList b)
 def ExprsAt.siteList {Γ ts : List Ty} : ExprsAt L G Γ ts → List L
   | .nil => []
   | .cons e es => ExprAt.siteList e ++ ExprsAt.siteList es
@@ -270,8 +270,8 @@ def ExprAt.relabelFrom (f : Nat → L') {Γ : List Ty} {t : Ty} (k : Nat) : Expr
   | .list items pl => .list (ItemsAt.relabelFrom f k items) pl
   | .close _ env hΓ hF ht b =>
     .close (f k) (ExprsAt.relabelFrom f (k + 1) env) hΓ hF ht (ExprAt.relabelFrom f (k + 1 + env.siteList.length) b)
-  | .closeEffect _ env hΓ hF hps hr b =>
-    .closeEffect (f k) (ExprsAt.relabelFrom f (k + 1) env) hΓ hF hps hr
+  | .closeRequest _ env hΓ hF hps hr b =>
+    .closeRequest (f k) (ExprsAt.relabelFrom f (k + 1) env) hΓ hF hps hr
       (ExprAt.relabelFrom f (k + 1 + env.siteList.length) b)
 def ExprsAt.relabelFrom (f : Nat → L') {Γ ts : List Ty} (k : Nat) : ExprsAt L G Γ ts → ExprsAt L' G Γ ts
   | .nil => .nil
@@ -321,7 +321,7 @@ def ExprAt.mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt L G Γ t) → ((s : 
   | .close s env hΓ hF ht b, f => .close (f s (by simp [ExprAt.siteList]))
       (ExprsAt.mapSitesIn env fun s' h => f s' (by simp [ExprAt.siteList, h])) hΓ hF ht
       (ExprAt.mapSitesIn b fun s' h => f s' (by simp [ExprAt.siteList, h]))
-  | .closeEffect s env hΓ hF hps hr b, f => .closeEffect (f s (by simp [ExprAt.siteList]))
+  | .closeRequest s env hΓ hF hps hr b, f => .closeRequest (f s (by simp [ExprAt.siteList]))
       (ExprsAt.mapSitesIn env fun s' h => f s' (by simp [ExprAt.siteList, h])) hΓ hF hps hr
       (ExprAt.mapSitesIn b fun s' h => f s' (by simp [ExprAt.siteList, h]))
 def ExprsAt.mapSitesIn {Γ ts : List Ty} : (es : ExprsAt L G Γ ts) → ((s : L) → s ∈ es.siteList → L') →
@@ -420,7 +420,7 @@ def ExprAt.Parts {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → Prop
   | .let_ e b | .bin _ e b _ => (P e.ty ∧ ExprAt.Parts e) ∧ (P b.ty ∧ ExprAt.Parts b)
   | .case e cs _ _ => (P e.ty ∧ ExprAt.Parts e) ∧ ClausesAt.All cs
   | .list items _ => ItemsAt.All items
-  | @ExprAt.close _ _ _ Γ' _ _ env _ _ _ b | @ExprAt.closeEffect _ _ _ Γ' _ _ _ env _ _ _ _ b =>
+  | @ExprAt.close _ _ _ Γ' _ _ env _ _ _ b | @ExprAt.closeRequest _ _ _ Γ' _ _ _ env _ _ _ _ b =>
     P (Ty.tuple Γ') ∧ ExprsAt.All env ∧ (P b.ty ∧ ExprAt.Parts b)
 def ExprsAt.All {Γ ts : List Ty} : ExprsAt L G Γ ts → Prop
   | .nil => True

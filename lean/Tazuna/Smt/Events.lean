@@ -99,8 +99,8 @@ theorem gatePending_true {shs : List (PendingShape e)} {f : Term .bool} (hf : f.
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
 theorem newsRel_gate {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {f : Term .bool}
-    (hf : f.denote M = .bool true) {S : List (PendingSlot L shs)} {effs : List (Requester × EffectV e)} {n0 : Nat}
-    (h : NewsRel M L shs ds S effs n0) : NewsRel M L shs ds (gatePending f S) effs n0 := by
+    (hf : f.denote M = .bool true) {S : List (PendingSlot L shs)} {reqs : List (Requester × RequestV e)} {n0 : Nat}
+    (h : NewsRel M L shs ds S reqs n0) : NewsRel M L shs ds (gatePending f S) reqs n0 := by
   obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := h
   exact ⟨sv, zs, gatePending_true hf hS, hw, hh, xs, hp, hq⟩
 
@@ -121,13 +121,13 @@ theorem newsRel_gate_false {shs : List (PendingShape e)} {ds : List (String × E
   obtain ⟨sl, -, rfl⟩ := List.mem_map.1 hp
   simp
 
-theorem ownRel_gate {f : Term .bool} (hf : f.denote M = .bool true) {S : List (OwnSlot L e)} {os : List (OwnEffectV e)}
+theorem ownRel_gate {f : Term .bool} (hf : f.denote M = .bool true) {S : List (OwnSlot L e)} {os : List (OwnRequestV e)}
     {q0 : Nat} (h : OwnRel M L S os q0) : OwnRel M L (gateOwns f S) os q0 := by
   obtain ⟨sv, zs, hS, hw, hh, hp⟩ := h
   exact ⟨sv, zs, gateOwns_true hf hS, hw, hh, hp⟩
 
 theorem ownRel_gate_false {f : Term .bool} (hf : f.denote M = .bool false) {S : List (OwnSlot L e)}
-    (q0 : Nat) : OwnRel M L (gateOwns f S) ([] : List (OwnEffectV e)) q0 := by
+    (q0 : Nat) : OwnRel M L (gateOwns f S) ([] : List (OwnRequestV e)) q0 := by
   have hS : SlotsDen M ((gateOwns f S).map OwnSlot.slot) (S.map fun s => (false, SlotItems.denotes M s.slot.2)) := by
     induction S with
     | nil => trivial
@@ -207,8 +207,8 @@ theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     (∀ {n0 q0 : Nat}, n.denote M = .int n0 → q.denote M = .int q0 → Holds M c →
       RelV L v.records (Ty.up _ v.records_data (Step.reactAll s evs).1.records) (o.records.denote M) ∧
       MachinesRel M L v.machines o.tables (Step.reactAll s evs).1.machines ∧
-      o.nextId.denote M = .int ((n0 + (Step.reqsOf (Step.reactAll s evs).2).length : Nat) : Int) ∧
-      NewsRel M L shs v.declared o.news (Step.reqsOf (Step.reactAll s evs).2) n0 ∧
+      o.nextId.denote M = .int ((n0 + (Step.externalRequests (Step.reactAll s evs).2).length : Nat) : Int) ∧
+      NewsRel M L shs v.declared o.news (Step.externalRequests (Step.reactAll s evs).2) n0 ∧
       o.queued.denote M = .int ((q0 + (Step.queuedOf (Step.reactAll s evs).2).length : Nat) : Int) ∧
       OwnRel M L o.owns (Step.queuedOf (Step.reactAll s evs).2) q0)
   | [], [], _, evs, hev, s, _, records, hrec, xs, hms, n, q, o, c, henc => by
@@ -286,7 +286,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
           have e3 : ∀ hca : Holds M ca, (Holds M cr ↔ ∀ x ∈ v.reactions, (x.react.fits L.count).1 ∧
               x.react.appFits L.count (.inl (recs', s.now, ()), ev, ())) :=
             fun hca => (reactions_encode chk.sites hshs senv.owners senv.toStepEnv recs' s.now ev v.records_data v.event_data
-              (hrt hca) hnow hevT v.reactions chk.reactions (fun x hx eff he => hshp _ (Step.reaction_from hx he)) h7).1
+              (hrt hca) hnow hevT v.reactions chk.reactions (fun x hx req he => hshp _ (Step.reaction_from hx he)) h7).1
           have e4 : ∀ (hca : Holds M ca) (hcm : Holds M cm), (Holds M c' ↔ eventsFit L.count (Step.react s ev).1 evs) :=
             fun hca hcm => by
               have hrel := (machines_encode recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines
@@ -308,9 +308,9 @@ theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
             have hcm := (e2 hca).2 p1
             exact ⟨⟨hca, hcm, (e3 hca).2 p2⟩, (e4 hca hcm).2 p3⟩
     · obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
-      have hfl : ∀ a b : List (Requester × EffectV v.event), Step.reqsOf (a ++ b) = Step.reqsOf a ++ Step.reqsOf b ∧
+      have hfl : ∀ a b : List (Requester × RequestV v.event), Step.externalRequests (a ++ b) = Step.externalRequests a ++ Step.externalRequests b ∧
           Step.queuedOf (a ++ b) = Step.queuedOf a ++ Step.queuedOf b := fun _ _ => by
-        simp [Step.reqsOf, Step.queuedOf, List.filter_append, List.filterMap_append]
+        simp [Step.externalRequests, Step.queuedOf, List.filter_append, List.filterMap_append]
       cases b with
       | false =>
         have hrec' : RelV L v.records (Ty.up _ v.records_data s.records)
@@ -346,40 +346,40 @@ theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
             rw [Term.denote_share]; exact (rel_sorted? h4 _).1 hr'
           have hrel := (machines_encode recs' s.now ev hrt hnow hevT v.machines senv.machines xs s.machines outs hms
             (fun m hm => (chk.keys m hm).1) h5).2 hcm
-          obtain ⟨effss, hstarts, hfls⟩ := machines_starts recs' s.now ev hrt hnow hevT v.machines senv.machines xs
+          obtain ⟨reqss, hstarts, hfls⟩ := machines_starts recs' s.now ev hrt hnow hevT v.machines senv.machines xs
             s.machines outs hms chk.keys h5 hcm
-          have hreach : ∀ x ∈ effss.toList.flatten, x.2.Reach P := by
+          have hreach : ∀ x ∈ reqss.toList.flatten, x.2.Reach P := by
             intro x hx
             rw [hfls] at hx
-            obtain ⟨effs, he, hx⟩ := List.mem_flatten.1 hx
+            obtain ⟨reqs, he, hx⟩ := List.mem_flatten.1 hx
             obtain ⟨sm, hsm, rfl⟩ := List.mem_map.1 he
             exact Step.machineStep_reach recs' s.now ev sm.1 sm.2 (chk.machines _ (PerMachine.fst_mem hsm)) x hx
-          have hshaped : ∀ x ∈ effss.toList.flatten, ShapedFrom shs v.declared x.1 x.2 := by
+          have hshaped : ∀ x ∈ reqss.toList.flatten, ShapedFrom shs v.declared x.1 x.2 := by
             intro x hx
             rw [hfls] at hx
-            obtain ⟨effs, he, hx⟩ := List.mem_flatten.1 hx
+            obtain ⟨reqs, he, hx⟩ := List.mem_flatten.1 hx
             obtain ⟨sm, hsm, rfl⟩ := List.mem_map.1 he
             exact hshp x (Step.machineStep_from recs' s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x hx)
           obtain ⟨hnT, hnews1, hqT, hown1⟩ := starts_rel chk.sites hshs senv.owners senv.toStepEnv v.machines senv.machines _ _ hstarts hreach hshaped hn hq
             h6
           rw [hfls] at hnT hnews1 hqT hown1
-          have hnews1' : NewsRel M L shs v.declared news (Step.reqsOf (startedBy s recs' ev)) n0 := hnews1
+          have hnews1' : NewsRel M L shs v.declared news (Step.externalRequests (startedBy s recs' ev)) n0 := hnews1
           have hown1' : OwnRel M L oS (Step.queuedOf (startedBy s recs' ev)) q0 := hown1
           obtain ⟨hnR, hnews2, hqR, hown2⟩ := (reactions_encode chk.sites hshs senv.owners senv.toStepEnv recs' s.now ev
             v.records_data v.event_data hrt hnow hevT v.reactions chk.reactions
-            (fun x hx eff he => hshp _ (Step.reaction_from hx he)) h7).2 hnT hqT hcr
+            (fun x hx req he => hshp _ (Step.reaction_from hx he)) h7).2 hnT hqT hcr
           have hrec' : RelV L v.records (Ty.up _ v.records_data recs')
               ((Term.share (.ite f rtT.share recordsT)).denote M) := by
             simpa [Term.denote, hf, Val.toBool] using hrt
           have hms' := machinesRel_pick hf v.machines (outs.map (·.table)) xs _
             (by simpa using hrel)
-          have e1 : (Step.reqsOf (startedBy s recs' ev)).length =
-              (Step.reqsOf (s.machines.toSigma.map fun sm => (Step.machineStep recs' s.now ev sm.1 sm.2).2).flatten).length := rfl
+          have e1 : (Step.externalRequests (startedBy s recs' ev)).length =
+              (Step.externalRequests (s.machines.toSigma.map fun sm => (Step.machineStep recs' s.now ev sm.1 sm.2).2).flatten).length := rfl
           have e2 : (Step.queuedOf (startedBy s recs' ev)).length =
               (Step.queuedOf (s.machines.toSigma.map fun sm => (Step.machineStep recs' s.now ev sm.1 sm.2).2).flatten).length := rfl
-          have e3 : reactedBy s recs' ev = reactionEffects v.reactions ev recs' s.now := rfl
+          have e3 : reactedBy s recs' ev = reactionRequests v.reactions ev recs' s.now := rfl
           have hn' : (Term.share (.ite f nR nI)).denote M =
-              .int ((n0 + (Step.reqsOf (startedBy s recs' ev ++ reactedBy s recs' ev)).length : Nat) : Int) := by
+              .int ((n0 + (Step.externalRequests (startedBy s recs' ev ++ reactedBy s recs' ev)).length : Nat) : Int) := by
             simp only [Term.denote_share, Term.denote, hf, Val.toBool, ite_true, hnR, (hfl _ _).1, List.length_append, e3]
             congr 2
             omega

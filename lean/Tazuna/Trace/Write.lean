@@ -34,7 +34,7 @@ theorem atShapes_declared {p : Step.Pending v.event} (h : AtShapes (shapes v) p)
   obtain ⟨⟨ks, snd, sites⟩, -, hsh⟩ := hsh
   split at hsh
   · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hsh
-    simp only [requestShapes, requestShapesAt, List.mem_flatMap] at hr
+    simp only [externalShapes, externalShapesAt, List.mem_flatMap] at hr
     obtain ⟨⟨o, d⟩, hd, hr⟩ := hr
     cases d with
     | externalCommand n i o' j =>

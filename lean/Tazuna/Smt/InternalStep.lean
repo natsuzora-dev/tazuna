@@ -298,7 +298,7 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       obtain ⟨events, ⟨⟩⟩ := pr
       rintro ⟨hokt, hbe, hacc, hrecs, -⟩
       simp only [hokt, hbe]
-      obtain ⟨recs1, ms1, fr1, evs1, effs1, os1, hr1, -, -, -, -, e5, -, -⟩ := id hacc
+      obtain ⟨recs1, ms1, fr1, evs1, reqs1, os1, hr1, -, -, -, -, e5, -, -⟩ := id hacc
       obtain ⟨ps1, hps1⟩ := newsRel_writes e5
       have happly := Except.ok.inj (hr1 ps1 hps1)
       have hrs := happly ▸ hrecs

@@ -136,7 +136,7 @@ def ExprAt.limits (tbl : GlobalTable Arg G) (sums : GlobalTable (List (Src × Li
   | .let_ e body => ExprAt.limits tbl sums env e ++ ExprAt.limits tbl sums (show GlobalTable _ (_ :: _) from (e.src env, env)) body
   | .case e cs _ _ => ExprAt.limits tbl sums env e ++ ClausesAt.limits tbl sums env (e.src env) cs
   | .list items _ => ItemsAt.limits tbl sums env items
-  | .close (Γ' := Γ') _ cenv _ _ _ body | .closeEffect (Γ' := Γ') _ cenv _ _ _ _ body =>
+  | .close (Γ' := Γ') _ cenv _ _ _ body | .closeRequest (Γ' := Γ') _ cenv _ _ _ _ body =>
     ExprsAt.limits tbl sums env cenv ++ ExprAt.limits tbl sums (noSrcs Γ') body
   | .global v => placesOnly (v.entry sums)
   | .int _ | .str _ | .bool _ | .var _ | .prim .. => []

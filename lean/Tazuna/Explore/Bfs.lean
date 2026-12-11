@@ -345,7 +345,7 @@ def timeUses (v : ServiceV) : List Ir.TimeUse :=
     (if (inputTys v).any (fun (_, _, _, _, tys) => instantsSum (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
     if instantsSum (keptTys v) != .zero then [.keptTimes] else []
 
-def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection
+def requestKind {e : Ty} (r : ExternalRequestV e) : DeclKind := requestKindOf r.rejection
 
 /-- The timer lines explore tries: one per timer due at the node's time, naming its key. A trace can name every key
 of a node explore reaches (`Walk.ids`). -/

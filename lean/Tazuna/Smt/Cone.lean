@@ -5,7 +5,7 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-def _root_.Tazuna.Ir.OwnEffectV.site {e : Ty} : OwnEffectV e → SiteId
+def _root_.Tazuna.Ir.OwnRequestV.site {e : Ty} : OwnRequestV e → SiteId
   | .command _ _ _ _ _ f => f.source.site
   | .query _ _ _ _ _ f => f.source.site
 
@@ -185,14 +185,14 @@ theorem liveJ_apply [Runnable v] (hv : v.Reach P) {inp : SymInput L v shs n} (s 
       (hok i ns hi hns) _ (fun _ h => by cases h)⟩
 
 theorem liveJ_clock (hv : v.Reach P) {inp : SymInput L v shs n} (hcl : inp.isClock = true) (s : State v)
-    (t : Option (TimerRef v)) {s' : State v} {effs : List (Requester × EffectV v.event)}
-    (hf : Step.fire s t = some (s', effs)) (hok : ∀ x ∈ effs, EffOk v x.2) :
-    inp.LiveJ P (Step.start { state := s' } effs hok) := by
+    (t : Option (TimerRef v)) {s' : State v} {reqs : List (Requester × RequestV v.event)}
+    (hf : Step.fire s t = some (s', reqs)) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
+    inp.LiveJ P (Step.start { state := s' } reqs hok) := by
   intro i ns hi hns
   rw [hcl]
   obtain ⟨hq, hc⟩ := evs_quiet hns
   have hUser := (eventDecl_some hi).1
-  exact ⟨Step.start_ok _ effs _ (Step.accOk_start false s') (Step.fire_ok hUser hq hc _ _ hf) (fun h => by cases h),
+  exact ⟨Step.start_ok _ reqs _ (Step.accOk_start false s') (Step.fire_ok hUser hq hc _ _ hf) (fun h => by cases h),
     Step.start_queue _ _ _ (fun _ h => by cases h)
       (Step.fire_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) rfl _ _ hf)⟩
 
