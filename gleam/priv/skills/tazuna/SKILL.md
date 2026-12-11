@@ -92,27 +92,27 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.nameNotLiteral` | `specPlace` | Write the name as a string literal at the call. |
 | `Illegal.handleNotFunction` | `specPlace` | Define a function without parameters whose whole body is the call, and call that function where the handle is used. |
 | `Illegal.duplicateDeclaration` | `specPlace` | List the handle in the one that owns it, and define another handle for the other. |
-| `Illegal.unknownSource` | `specPlace` | List the source where its events come from, or subscribe to the one that is listed. |
-| `Illegal.unknownHandle` | `specPlace` | List an external command or query on its external; list what the service sends itself in its declarations. |
+| `Illegal.unknownTopic` | `specPlace` | List the topic where its events come from, or subscribe to the one that is listed. |
+| `Illegal.unknownHandle` | `specPlace` | List an external command or query on its external; list what the service requests of itself in its declarations. |
 | `Illegal.notData` | `specPlace` | Keep only data in the type, such as an id. |
 | `Illegal.tableKey` | `specPlace` | Key the table by plain values, such as an id or a tuple of them. |
 | `Illegal.machineKey` | `specPlace` | Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of these. |
 | `Illegal.rejectionType` | `specPlace` | Name the reasons in a custom type, or write Never for a command that never rejects. |
-| `Illegal.initialInstances` | `specPlace` | Make the initial records give the machine no key; an instance starts when an event is applied. |
-| `Illegal.initialInvariant` | `specPlace` | Decide whether the initial records or the invariant is wrong, and fix that one. |
+| `Illegal.initialInstances` | `specPlace` | Make the initial data give the machine no key; an instance starts when an event is applied. |
+| `Illegal.initialInvariant` | `specPlace` | Decide whether the initial data or the invariant is wrong, and fix that one. |
 | `Illegal.initialBounds` | `specPlace` | Raise the bound at the line's place, or write a smaller value. |
 | `Illegal.minimum` | `specPlace` | Set `number` at the line's place to `least` or more. |
 | `Illegal.scopePerService` | `specPlace` | Give each service of the spec exactly one scope in the model's scopes. |
 | `Illegal.notInService` | `specPlace` | Name an input kind, collection or machine of the scope's service. |
 | `Illegal.duplicateSetting` | `specPlace` | Merge the two settings into one. |
-| `Illegal.boundField` | `specPlace` | Write the function as `fn(r) { r.field }` for a table, bag or list field of the records. |
+| `Illegal.boundField` | `specPlace` | Write the function as `fn(r) { r.field }` for a table, bag or list field of the data. |
 | `Illegal.valuesMissing` | `specPlace` | List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field. |
 | `Check.passed` | `service` | Run `prove` on the spec. |
 | `Verify.passed` | `traceFile` | Nothing. |
 | `Verify.differs` | `traceFile` | Decide whether the implementation or the spec is wrong, and fix that one. |
 | `Verify.fault` | `traceFile` | Decide whether the implementation, the step's behavior in the spec or the property `fault` names is wrong, and fix that one. |
 | `Verify.invalid` | `traceFile` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
-| `Verify.undecided` | `traceFile` | Raise the model's `tries`, or record a shorter trace. |
+| `Verify.undecided` | `traceFile` | Raise the model's `try_limit`, or record a shorter trace. |
 | `Target.holds` | `target` | Nothing, if `assumes` lists what you expect; for `stepsWithinBounds`, raise the bounds in `scope` if they are too small. |
 | `Target.violated` | `target` | Read the run in `trace`, then decide whether the behavior or the property is wrong and fix that one. |
 | `Target.undecided` | `target` | For each entry of `open`: look for a run, state an invariant, or shrink the bounds or raise `resource_limit`. |

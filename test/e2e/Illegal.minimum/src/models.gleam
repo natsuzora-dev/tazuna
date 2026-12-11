@@ -1,8 +1,8 @@
 import tazuna
 import tazuna/duration
 
-pub type Records {
-  Records(total: Int)
+pub type Data {
+  Data(total: Int)
 }
 
 pub type Event {
@@ -13,15 +13,15 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
+  let r = ctx.data
   case e {
-    Added(n) -> Records(total: r.total + n)
+    Added(n) -> Data(total: r.total + n)
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -30,18 +30,18 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(c.input)])
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(c.payload)])
     },
     ensures: [],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0),
+    initial: Data(total: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
@@ -49,7 +49,7 @@ fn counter() -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
@@ -60,7 +60,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 0,
-    tries: 0,
+    try_limit: 0,
     budgets: tazuna.budgets(
       questions: tazuna.at_most(-1),
       states: tazuna.no_limit(),
@@ -69,15 +69,15 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: -1, except: []),
+        bounds: tazuna.bounds(max_items: -1, except: []),
         explore: tazuna.explore(
-          depth: 1,
-          states: 0,
+          max_depth: 1,
+          max_states: 0,
           items_at_most: -1,
-          waits: [duration.milliseconds(5), duration.milliseconds(0)],
+          advances: [duration.milliseconds(5), duration.milliseconds(0)],
           values: [],
         ),
-        search: tazuna.search(steps: 0),
+        search: tazuna.search(max_steps: 0),
       ),
     ],
   )

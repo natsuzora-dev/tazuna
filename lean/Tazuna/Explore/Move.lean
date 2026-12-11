@@ -540,7 +540,7 @@ theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v)
       exact forall2_map2 (fun x x' hx => Input.Renaming.answer hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ _ name.name) _ _
         (answerTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)))
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc hts .source (v.subscriptions.get i).source (v.subscriptions.get i).name
+    have hd := domainOf_rel hmo h sc hts .topic (v.subscriptions.get i).source (v.subscriptions.get i).name
     exact forall2_map2 (fun x x' hx => Input.Renaming.event i hx) (cands_rel hd _ _ (hw _ (Trace.subscribe_wire i)))
 
 end Inputs

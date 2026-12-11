@@ -1,7 +1,7 @@
 import tazuna
 
-pub type Records {
-  Records(n: Int)
+pub type Data {
+  Data(n: Int)
 }
 
 pub type Event {
@@ -12,15 +12,15 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
+  let r = ctx.data
   case e {
-    Then(_) -> Records(n: r.n + 1)
+    Then(_) -> Data(n: r.n + 1)
   }
 }
 
 fn label() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -29,18 +29,18 @@ fn label() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Then(count: c.input)])
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Then(count: c.payload)])
     },
     ensures: [],
   )
 }
 
-fn svc() -> tazuna.Service(Records) {
+fn svc() -> tazuna.Service(Data) {
   tazuna.service(
     name: "tags",
-    initial: Records(n: 0),
+    initial: Data(n: 0),
     apply: apply,
     declarations: [tazuna.declare_command(label())],
     subscriptions: [],
@@ -48,7 +48,7 @@ fn svc() -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 

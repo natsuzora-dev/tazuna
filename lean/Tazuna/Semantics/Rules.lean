@@ -28,19 +28,19 @@ inductive Illegal where
   /-- An `outside_id` or `fresh` call takes a name that is no string literal: check, prove and explore see which id or
   label a name is without running the spec. -/
   | nameNotLiteral
-  /-- A `command`, `query`, `source`, `external_command` or `external_query` call is not the whole body of a function
+  /-- A `command`, `query`, `topic`, `external_command` or `external_query` call is not the whole body of a function
   without parameters. Such a function is the handle: its name is the handle's name, so the spec names each handle
   once, where it defines it. -/
   | handleNotFunction
   /-- Two services or externals list one handle. A handle belongs to the one that lists it, and a request or a
   subscription that names the handle goes to that one. -/
   | duplicateDeclaration
-  /-- A subscription names a source that no service or external lists. -/
-  | unknownSource
+  /-- A subscription names a topic that no service or external lists. -/
+  | unknownTopic
   /-- The program makes a request it may not make: an external command or query that no external lists, or a
-  service's send of a command or query that the service does not list. -/
+  service's request of a command or query of its own that the service does not list. -/
   | unknownHandle
-  /-- A type that crosses the wire, the records type or a machine's state type holds a function or a fresh-id source:
+  /-- A type that crosses the wire, the data type or a machine's state type holds a function or a `Fresh`:
   each value of it is data a line or the durable state writes down. -/
   | notData
   /-- A table inside the stored state, a type that crosses the wire, a machine's key, or what a kept function that
@@ -54,7 +54,7 @@ inductive Illegal where
   /-- A command's or external command's rejection type is neither a custom type nor Never: a rejection names its
   reason in a type of the spec's own, and Never says the command never rejects. -/
   | rejectionType
-  /-- A machine's `instances` gives a key at the initial records: an instance starts only when an event is applied. -/
+  /-- A machine's `instances` gives a key at the initial data: an instance starts only when an event is applied. -/
   | initialInstances
   /-- The initial state breaks an invariant of the service. Every run starts there, so the spec contradicts itself
   before any input, and no verdict on a run would mean anything. -/
@@ -62,22 +62,22 @@ inductive Illegal where
   /-- The initial state, or a list, bag or table the spec writes, holds more items than the model's bounds give it, so
   no state prove and search speak of is one a run starts from. -/
   | initialBounds
-  /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade`, a machine's
-  `late_by_at_most` and a deadline's `within` below 0; in a model, the `resource_limit` and `tries` below 1, a budget below 0, and in a scope `bounds`'
-  `at_most`, a `bound`'s `at_most`, explore's `depth` and `items_at_most` and a value set's `outside_ids` below 0, and
-  `steps`, explore's `states` and each of its `waits` below 1. A bound of no slots, a deadline before its trigger or a
-  wait back in time means nothing, and a search of no depth, a cap of no state, a wait of no time or a limit of no work
+  /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade_limit`, a machine's
+  `late_by_at_most` and a deadline's `within` below 0; in a model, the `resource_limit` and `try_limit` below 1, a budget below 0, and in a scope `bounds`'
+  `max_items`, a `bound`'s `max_items`, explore's `max_depth` and `items_at_most` and a value set's `outside_ids` below 0, and
+  `max_steps`, explore's `max_states` and each of its `advances` below 1. A bound of no slots, a deadline before its trigger or an
+  advance back in time means nothing, and a search of no depth, a cap of no state, an advance of no time or a limit of no work
   would read as a verdict. -/
   | minimum
   /-- A model gives a service of the spec no scope or more than one, or gives a scope to a service the spec does not
   have. -/
   | scopePerService
-  /-- A setting of a scope names what its service does not have: a `bound` reads another records type, a `values`
+  /-- A setting of a scope names what its service does not have: a `bound` reads another data type, a `values`
   names no input kind of the service, or `machine_instances` names no machine of it. -/
   | notInService
   /-- One scope holds two `values` of one input kind or two `bound`s of one collection. -/
   | duplicateSetting
-  /-- A `table_field`, `bag_field` or `list_field` function is not `fn(r) { r.field }` for a field of the records. -/
+  /-- A `table_field`, `bag_field` or `list_field` function is not `fn(r) { r.field }` for a field of the data. -/
   | boundField
   /-- A model leaves an input kind of a service with a field that explore puts no value in. -/
   | valuesMissing
@@ -152,10 +152,10 @@ ctor_names NamedBy
 
 /-- What a type is in the spec, for `Illegal.notData` and `Illegal.tableKey`. -/
 inductive TypeRole where
-  | records | state | key | event | caller | input | output | rejection
+  | data | state | key | event | caller | payload | result | rejection
   /-- What a kept function that returns data captures. -/
   | captured
-  /-- An external's declaration: its input, output, rejection or event type. -/
+  /-- An external's declaration: its payload, result, rejection or event type. -/
   | declared
 deriving DecidableEq, Repr
 
@@ -177,7 +177,7 @@ ctor_names ScopeCause
 
 
 inductive DeclKind where
-  | command | query | externalCommand | externalQuery | source
+  | command | query | externalCommand | externalQuery | topic
 deriving DecidableEq, Repr
 
 ctor_names DeclKind
@@ -189,7 +189,7 @@ def _root_.Tazuna.Ir.Prim.handleKind (p : Prim) (h : p.makesHandle = true) : Dec
   · exact .query
   · exact .externalCommand
   · exact .externalQuery
-  · exact .source
+  · exact .topic
 
 /-- A rule the spec or a model breaks, at the spec place that breaks it, with what the rule's line reports. -/
 inductive Finding where
@@ -200,7 +200,7 @@ inductive Finding where
   | nameNotLiteral (at_ : SpecPlace) (of : NamedBy)
   | handleNotFunction (at_ : SpecPlace) (of : DeclKind)
   | duplicateDeclaration (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
-  | unknownSource (at_ : SpecPlace) (service source : String)
+  | unknownTopic (at_ : SpecPlace) (service source : String)
   | unknownHandle (at_ : SpecPlace) (of : DeclKind) (name : String)
   | notData (at_ : SpecPlace) (role : TypeRole) (name : String)
   | tableKey (at_ : SpecPlace) (role : TypeRole) (name : String)
@@ -227,7 +227,7 @@ def Finding.kind : Finding → Illegal
   | .nameNotLiteral .. => .nameNotLiteral
   | .handleNotFunction .. => .handleNotFunction
   | .duplicateDeclaration .. => .duplicateDeclaration
-  | .unknownSource .. => .unknownSource
+  | .unknownTopic .. => .unknownTopic
   | .unknownHandle .. => .unknownHandle
   | .notData .. => .notData
   | .tableKey .. => .tableKey
@@ -317,18 +317,18 @@ def DeclKind.text : DeclKind → String
   | .query => "query"
   | .externalCommand => "external command"
   | .externalQuery => "external query"
-  | .source => "source"
+  | .topic => "topic"
 
 def DeclKind.isExternal : DeclKind → Bool
   | .externalCommand | .externalQuery => true
-  | .command | .query | .source => false
+  | .command | .query | .topic => false
 
 def DeclaredV.kind : DeclaredV r e c → DeclKind
   | .command .. => .command
   | .query .. => .query
   | .externalCommand .. => .externalCommand
   | .externalQuery .. => .externalQuery
-  | .source .. => .source
+  | .source .. => .topic
 
 def DeclaredV.types : DeclaredV r e c → List Ty
   | .command x => [r, e, c, x.input, x.rejection]
@@ -362,7 +362,7 @@ theorem HandleKey.same_iff {a b : HandleKey} :
 
 def DeclaredV.key (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.handle, d.types⟩
 
-/-- What a sent handle is found by (`HandleSite.names`): with the reach, so a `Sendable` handle finds a command or
+/-- What a sent handle is found by (`HandleSite.names`): with the reach, so a `OwnAllowed` handle finds a command or
 query that admits the service (`CommandV.own`). -/
 def DeclaredV.wireKey (d : DeclaredV r e c) : HandleKey :=
   ⟨d.kind, d.handle, match d with
@@ -416,7 +416,7 @@ def CollectionV.text {r : Ty} : CollectionV r → Option String
   | c => c.reads.map (s!"the field {·}")
 
 inductive HandleSite where
-  /-- `reach` is `Sendable` or `OutsideOnly`: whether the type says the service may send it itself. -/
+  /-- `reach` is `OwnAllowed` or `OutsideOnly`: whether the type says the service may send it itself. -/
   | command (handle : HandleName) (records event caller input rejection reach : Ty)
   | query (handle : HandleName) (records caller input output reach : Ty)
   | externalCommand (handle : HandleName) (input output rejection : Ty)
@@ -692,7 +692,7 @@ theorem Least.floors_of_below {rows : List Least} (h : Least.below rows = []) : 
   omega
 
 def ServiceV.leasts (v : ServiceV) : List Least :=
-  ⟨v.place, "cascade", v.cascade, .zero⟩ ::
+  ⟨v.place, "cascade_limit", v.cascade, .zero⟩ ::
     (v.machines.filterMap fun m => match m.timers with
       | some ⟨_, .lateByAtMost b pl⟩ => some ⟨pl, "late_by_at_most", b, .zero⟩
       | _ => none) ++
@@ -738,8 +738,8 @@ structure TypeAt where
 /-- The service's line types (`lineTypes`), each at the place that writes it. -/
 def ServiceV.lineTypesAt (v : ServiceV) : List TypeAt :=
   [⟨v.caller, v.place, .caller, v.name⟩, ⟨v.event, v.place, .event, v.name⟩] ++
-    v.commands.flatMap (fun c => [⟨c.input, c.place, .input, c.name⟩, ⟨c.rejection, c.place, .rejection, c.name⟩]) ++
-    v.queries.flatMap fun q => [⟨q.input, q.place, .input, q.name⟩, ⟨q.output, q.place, .output, q.name⟩]
+    v.commands.flatMap (fun c => [⟨c.input, c.place, .payload, c.name⟩, ⟨c.rejection, c.place, .rejection, c.name⟩]) ++
+    v.queries.flatMap fun q => [⟨q.input, q.place, .payload, q.name⟩, ⟨q.output, q.place, .result, q.name⟩]
 
 theorem ServiceV.lineTypesAt_tys (v : ServiceV) : v.lineTypesAt.map (·.ty) = v.lineTypes.map (·.2) := by
   simp [ServiceV.lineTypesAt, ServiceV.lineTypes, List.map_flatMap]
@@ -758,7 +758,7 @@ theorem ServiceV.sourcesAt_tys (v : ServiceV) : v.sourcesAt.map (·.ty) = v.sour
   congr 1; funext d; cases d <;> rfl
 
 def ServiceV.stateTypesAt (v : ServiceV) : List TypeAt :=
-  ⟨v.records, v.place, .records, v.name⟩ :: v.machines.map fun m => ⟨m.state, m.place, .state, m.name⟩
+  ⟨v.records, v.place, .data, v.name⟩ :: v.machines.map fun m => ⟨m.state, m.place, .state, m.name⟩
 
 def ServiceV.findings (v : ServiceV) : ServiceFindings :=
   let inits := v.machines.filterMap fun m => if (m.instances.fn (v.initial, ())).isEmpty then none else
@@ -779,7 +779,7 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
   let stateTypes := v.stateTypesAt.filterMap fun x =>
     if x.ty.wire then none else some (.notData x.place x.role x.name)
   let unknown := v.subscriptions.filterMap fun sub =>
-    if sub.source.isSome then none else some (.unknownSource sub.place v.name sub.name)
+    if sub.source.isSome then none else some (.unknownTopic sub.place v.name sub.name)
   let rejections := v.commands.filterMap fun c => if c.rejection.rejectable then none else
     some (.rejectionType c.place .command c.name)
   let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered then none else
@@ -877,16 +877,16 @@ def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
 def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name
 
 def ModelV.leasts (m : ModelV) : List Least :=
-  ⟨m.place, "resource_limit", m.resourceLimit, .one⟩ :: ⟨m.place, "tries", m.tries, .one⟩ ::
+  ⟨m.place, "resource_limit", m.resourceLimit, .one⟩ :: ⟨m.place, "try_limit", m.tries, .one⟩ ::
     m.budgets.map (fun b => ⟨b.place, b.measure.dslName, b.atMost, .zero⟩) ++
     m.scopes.flatMap fun sc =>
-    [⟨sc.boundsPlace, "at_most", sc.atMost, .zero⟩] ++
-      sc.except.map (fun c => ⟨c.place, "at_most", c.atMost, .zero⟩) ++
-      [⟨sc.explorePlace, "depth", sc.exploreDepth, .zero⟩, ⟨sc.explorePlace, "states", sc.exploreStates, .one⟩,
+    [⟨sc.boundsPlace, "max_items", sc.atMost, .zero⟩] ++
+      sc.except.map (fun c => ⟨c.place, "max_items", c.atMost, .zero⟩) ++
+      [⟨sc.explorePlace, "max_depth", sc.exploreDepth, .zero⟩, ⟨sc.explorePlace, "max_states", sc.exploreStates, .one⟩,
         ⟨sc.explorePlace, "items_at_most", sc.itemsAtMost, .zero⟩] ++
       sc.waits.zipIdx.map (fun (w, k) => ⟨sc.explorePlace, s!"waits[{k + 1}]", w, .one⟩) ++
       sc.values.map (fun vs => ⟨vs.place, "outside_ids", vs.outsideIds, .zero⟩) ++
-      [⟨sc.searchPlace, "steps", sc.steps, .one⟩]
+      [⟨sc.searchPlace, "max_steps", sc.steps, .one⟩]
 
 def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
   let services := spec.services.map (·.name)

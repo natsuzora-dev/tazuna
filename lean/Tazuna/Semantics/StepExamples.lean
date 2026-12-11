@@ -24,13 +24,13 @@ private def ruleV {t : Ty} (n : String) (body : Expr [] [t] Ty.bool) (h : inDoma
     (ht : (Ty.fn [t] Ty.bool).isData = true := by rfl) : RuleV t :=
   { name := ⟨n, h⟩, holds := .closed (.lam body) ht, place := default }
 private def recordsE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
-  .field (ft := .int) "records" 0 (by simp) x default
+  .field (ft := .int) "data" 0 (by simp) x default
 private def inputE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
-  .field (ft := .int) "input" 2 (by simp) x default
+  .field (ft := .int) "payload" 2 (by simp) x default
 private def applyRecordsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r :=
-  .field (ft := r) "records" 0 (by simp) x default
+  .field (ft := r) "data" 0 (by simp) x default
 private def queryRecordsE {Γ : List Ty} (x : Expr [] Γ (Ty.queryContext .int .int .int)) : Expr [] Γ .int :=
-  .field (ft := .int) "records" 0 (by simp) x default
+  .field (ft := .int) "data" 0 (by simp) x default
 
 private def iteE {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr [] Γ r) : Expr [] Γ r :=
   .case c (.cons (.bool true) a (.cons (.bool false) b .nil))
@@ -57,7 +57,7 @@ private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr [] [] t) (ht : 
   .close ⟨⟨"examples", n⟩, "", "", default⟩ .nil rfl rfl ht body
 
 def pingE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
-  .call (.prim .requestCommand [.int, .str, .int, .str] rfl default)
+  .call (.prim .requestExternalCommand [.int, .str, .int, .str] rfl default)
     (.cons (.call (.prim .externalCommand [.str, .int, .str] rfl ⟨default, ⟨"examples", "ping"⟩⟩) .nil)
       (.cons (.str (str! "hi"))
         (.cons (keptE 1 (.lam (.case (.var .here)
@@ -93,10 +93,10 @@ private def addDecide : Expr [] [] (Ty.fn [Ty.commandContext .int .int .int] (Ty
         (.cons (.list (.cons (inputE (.var .here)) .nil) default) .nil) default)) .nil))))
 private def addEnsures : Expr [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) :=
   .lam (.bin .le (recordsE (.field (ft := Ty.commandContext .int .int .int) "ctx" 0 (by simp) (.var .here) default))
-    (.field (ft := .int) "records" 1 (by simp) (.var .here) default) default)
+    (.field (ft := .int) "data" 1 (by simp) (.var .here) default) default)
 
 def add : CommandV .int .int .int :=
-  { handle := "add", input := .int, rejection := .str, reach := Ty.sendable,
+  { handle := "add", input := .int, rejection := .str, reach := Ty.ownAllowed,
     callers := [Step.outside (c := .int) (1 : Int), Step.own], own := fun _ => rfl,
     accepts := [{ name := str! "small", holds := .closed addAccepts, place := default }], decide := .closed addDecide,
     ensures := [{ name := str! "grows", holds := .closed addEnsures, place := default }], place := default }
@@ -105,8 +105,8 @@ private def ruleListE {Γ : List Ty} {t : Ty} (n : String) (holds : Expr [] Γ (
     (h : inDomain n = true := by decide) (hp : Prim.rule.ok [t] = true := by rfl) : Expr [] Γ (.list (.dsl .rule [t])) :=
   .list (.cons (.call (.prim .rule [t] hp default) (.cons (.str ⟨n, h⟩) (.cons holds .nil))) .nil) default
 
-private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .int, .str, Ty.sendable]) :=
-  .call (.prim .command [.int, .int, .int, .int, .str, Ty.sendable] rfl ⟨default, ⟨"examples", "add"⟩⟩)
+private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .int, .str, Ty.ownAllowed]) :=
+  .call (.prim .command [.int, .int, .int, .int, .str, Ty.ownAllowed] rfl ⟨default, ⟨"examples", "add"⟩⟩)
     (.cons (.call (.prim .outsideAndOwn [.int] rfl default) (.cons (.int 1) (.cons (.list .nil default) .nil)))
       (.cons (ruleListE "small" (keptE 2 addAccepts)) (.cons (keptE 3 addDecide)
         (.cons (ruleListE "grows" (keptE 4 addEnsures)) .nil))))
@@ -191,7 +191,7 @@ def ring (t : Int) : Input svc := .clock t (some ⟨⟨0, by decide⟩, (0 : Int
 #guard summary s0 (.answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) == "notEnabled unmatched"
 #guard summary (after s0 [cmd 1 5, cmd 1 1, ring 10]) (.answer 0 ⟨.int, (0 : Int)⟩) == "notEnabled unmatched"
 private def sendE {Γ : List Ty} (n : Int) : Expr [] Γ (.dsl .effect [.int]) :=
-  .call (.prim .sendCommand [.int, .int, .int, .int, .str] rfl default)
+  .call (.prim .requestCommand [.int, .int, .int, .int, .str] rfl default)
     (.cons addE (.cons (.int n) (.cons (keptE 5 (.lam (.list .nil default))) .nil)))
 def again : ReactionV .int .int :=
   { name := "again", react := .closed (.lam
@@ -255,16 +255,16 @@ def last (v : ServiceV) [Runnable v] (is : List (Input v)) : String :=
   (·.kind == .unknownHandle)).isEmpty
 #guard ((SpecV.illegal [] (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.command "add" .int .int .int .int .str Ty.sendable])) |>.filter
+#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.command "add" .int .int .int .int .str Ty.ownAllowed])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.query "total" .int .int .int .int Ty.sendable])) |>.filter
+#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.query "total" .int .int .int .int Ty.ownAllowed])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.command "other" .int .int .int .int .int Ty.sendable])) |>.filter
+#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.command "other" .int .int .int .int .int Ty.ownAllowed])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal [] (specOf [svc] []) [(default, .command "add" .int .int .int .int .int Ty.sendable), (default, .query "get" .int .int .int .int Ty.sendable)] [] (fun _ => [])) |>.filter
+#guard ((SpecV.illegal [] (specOf [svc] []) [(default, .command "add" .int .int .int .int .int Ty.ownAllowed), (default, .query "get" .int .int .int .int Ty.ownAllowed)] [] (fun _ => [])) |>.filter
   fun f => f.kind == .nameNotLiteral || f.kind == .unknownHandle).isEmpty
 private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
-  .call (.prim .requestQuery [.int, .str, .int] rfl default)
+  .call (.prim .requestExternalQuery [.int, .str, .int] rfl default)
     (.cons (.call (.prim .externalQuery [.str, .int] rfl ⟨default, ⟨"examples", "rate"⟩⟩)
         (.cons (keptE 6 (.lam (.bin .lt (.int 0) (.var (.there .here)) default))) .nil))
       (.cons (.str (str! "eur")) (.cons (keptE 7 (.lam (.list (.cons (.var .here) .nil) default))) .nil)))
@@ -294,11 +294,11 @@ def specWith (xs : List ExternalV) : SpecV := Prim.spec.den default [] rfl (([sv
 #guard ((specWith [⟨"text", [.source "moved" .str default], default⟩, ⟨"clock", [.source "moved" .int default], default⟩]).services.map fun v =>
   v.subscriptions.map (·.source)) == [[some "clock"]]
 #guard ((specWith [⟨"text", [.source "moved" .str default], default⟩]).services.map fun v => v.subscriptions.map (·.source)) == [[none]]
-#guard ((SpecV.illegal [] (specWith [⟨"text", [.source "moved" .str default], default⟩]) [] [] (fun _ => [])) |>.filter (·.kind == .unknownSource)).length == 1
+#guard ((SpecV.illegal [] (specWith [⟨"text", [.source "moved" .str default], default⟩]) [] [] (fun _ => [])) |>.filter (·.kind == .unknownTopic)).length == 1
 #guard (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
 private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .effect [.int]) :=
-  .call (.prim .requestQuery [.int, .int, .int] rfl default)
+  .call (.prim .requestExternalQuery [.int, .int, .int] rfl default)
     (.cons (.call (.prim .externalQuery [.int, .int] rfl ⟨default, ⟨"examples", "ping"⟩⟩) (.cons (keptE 8 (.lam (.bin .lt (.int 0) (.int 1) default))) .nil))
       (.cons key (.cons (keptE 9 (.lam (.list .nil default))) .nil)))
 def perKey : MachineV (.bag .int) .int :=

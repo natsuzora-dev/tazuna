@@ -372,7 +372,7 @@ def ExprsAt.closeSiteAt? {G Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts →
   | _, .cons _ es, k + 1 => es.closeSiteAt? k
 
 def Prim.sends : Prim → Bool
-  | .sendCommand | .sendQuery => true
+  | .requestCommand | .requestQuery => true
   | _ => false
 
 def sendPrim {G Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) : Bool :=
@@ -657,7 +657,7 @@ def keptFuns : ServiceV → List AnyClosure
         RuleV.anys accepts ++ [resolve.any]) ++
       machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, effect, invariants, _place⟩ :
           MachineV _records _event) =>
-        [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _firing⟩ : TimersV _ _ _) => due.any) ++
+        [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _lateness⟩ : TimersV _ _ _) => due.any) ++
           RuleV.anys invariants ++ [effect.any]) ++
       reactions.map (fun (⟨_name, react, _place⟩ : ReactionV _records _event) => react.any) ++
       subscriptions.map (fun (⟨⟨_name, _sourceEvent, wrap, _place⟩, _source⟩ : SubscriptionV _event) => wrap.any) ++

@@ -2,8 +2,8 @@ import gleam/option
 import tazuna
 import tazuna/duration
 
-pub type Records {
-  Records(total: Int)
+pub type Data {
+  Data(total: Int)
 }
 
 pub type Event {
@@ -21,7 +21,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -30,24 +30,24 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [],
         ),
-        search: tazuna.search(steps: 5),
+        search: tazuna.search(max_steps: 5),
       ),
     ],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0),
+    initial: Data(total: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
@@ -55,19 +55,19 @@ fn counter() -> tazuna.Service(Records) {
     reactions: [],
     invariants: invariants(),
     deadlines: [a_big_add_is_followed_by_a_one()],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
-  let records = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
+  let data = ctx.data
   case event {
-    Added(n) -> Records(total: records.total + n)
+    Added(n) -> Data(total: data.total + n)
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -76,23 +76,23 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(ctx.input)])
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(ctx.payload)])
     },
     ensures: [
-      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
-        after.records.total > after.ctx.records.total
+      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
+        after.data.total > after.ctx.data.total
       }),
     ],
   )
 }
 
-fn invariants() -> List(tazuna.Rule(Records)) {
-  [tazuna.rule("under 50", fn(records: Records) { records.total < 50 })]
+fn invariants() -> List(tazuna.Rule(Data)) {
+  [tazuna.rule("under 50", fn(data: Data) { data.total < 50 })]
 }
 
-fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(Records, Event) {
+fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
     name: "a big add is followed by a one",
     after: fn(event: Event) {
@@ -106,6 +106,6 @@ fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(Records, Event) {
       }
     },
     within: duration.milliseconds(5),
-    at: fn(_records: Records, _trigger: Event) { option.None },
+    at: fn(_data: Data, _trigger: Event) { option.None },
   )
 }

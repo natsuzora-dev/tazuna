@@ -1,4 +1,4 @@
-//// What other services see of payments: its records, and the source `payment
+//// What other services see of payments: its data, and the source `payment
 //// outcome` with the events it carries. `payments/service.gleam` defines the
 //// service.
 
@@ -28,12 +28,12 @@ pub type Payment {
   )
 }
 
-pub type Records {
-  Records(payments: table.Table(tazuna.Id, Payment))
+pub type Data {
+  Data(payments: table.Table(tazuna.Id, Payment))
 }
 
-pub fn payment_outcome_events() -> tazuna.Source(PaymentOutcome) {
-  tazuna.source()
+pub fn payment_outcome_events() -> tazuna.Topic(PaymentOutcome) {
+  tazuna.topic()
 }
 
 /// The outcome of charging an order.

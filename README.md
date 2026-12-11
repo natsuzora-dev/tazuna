@@ -3,7 +3,7 @@
 # tazuna
 
 tazuna checks a spec of a service against itself and against the service's implementation.
-You write the spec in Gleam: the commands and queries a service takes, the events that change its records, its timers, and the invariants and deadlines it promises.
+You write the spec in Gleam: the commands and queries a service takes, the events that change its data, its timers, and the invariants and deadlines it promises.
 Lean 4 defines what a spec means, the Z3 solver proves what holds, and `explain` names the Lean theorems behind each kind of verdict.
 
 The same spec is the test oracle for the implementation.
@@ -48,8 +48,8 @@ A user adds a positive amount to the counter, so its count is never negative:
 
 import tazuna
 
-pub type Records {
-  Records(count: Int)
+pub type Data {
+  Data(count: Int)
 }
 
 pub type Event {
@@ -67,7 +67,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -76,27 +76,27 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 3,
-          states: 100,
+          max_depth: 3,
+          max_states: 100,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
     ],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(count: 0),
-    apply: fn(ctx: tazuna.ApplyContext(Records), event) {
+    initial: Data(count: 0),
+    apply: fn(ctx: tazuna.ApplyContext(Data), event) {
       case event {
-        Added(amount) -> Records(count: ctx.records.count + amount)
+        Added(amount) -> Data(count: ctx.data.count + amount)
       }
     },
     declarations: [tazuna.declare_command(add())],
@@ -104,17 +104,17 @@ fn counter() -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("the count is never negative", fn(records: Records) {
-        records.count >= 0
+      tazuna.rule("the count is never negative", fn(data: Data) {
+        data.count >= 0
       }),
     ],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -123,16 +123,18 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("the amount is positive", fn(amount) { amount > 0 })],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(ctx.input)])
+    validates: [
+      tazuna.rule("the amount is positive", fn(amount) { amount > 0 }),
+    ],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(ctx.payload)])
     },
     ensures: [],
   )
 }
 ```
 
-`spec()` says what the service means: its records, the event `Added` that changes them, the command `add` that a `User` sends, named by the function that defines it, and the invariant `the count is never negative`.
+`spec()` says what the service means: its data, the event `Added` that changes it, the command `add` that a `User` sends, named by the function that defines it, and the invariant `the count is never negative`.
 `model()` says how far `prove`, `explore`, `search` and `verify` look.
 
 Check the structure of the spec:
@@ -155,7 +157,7 @@ Prove the invariant:
 gleam run -m tazuna -- prove my_spec --model model
 ```
 
-`prove` checks that each kind of step, a run of `add` and a clock line, keeps the invariant from any state that keeps it; `check` already refused initial records that break it.
+`prove` checks that each kind of step, a run of `add` and a clock line, keeps the invariant from any state that keeps it; `check` already refused initial data that breaks it.
 The run ends with one line per target, here the invariant:
 
 ```json

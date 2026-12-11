@@ -5,19 +5,16 @@ import kinds
 import tazuna
 import west
 
-fn apply(
-  ctx: tazuna.ApplyContext(kinds.Records),
-  e: kinds.Event,
-) -> kinds.Records {
+fn apply(ctx: tazuna.ApplyContext(kinds.Data), e: kinds.Event) -> kinds.Data {
   case e {
-    kinds.Added(n) -> kinds.Records(total: ctx.records.total + n)
+    kinds.Added(n) -> kinds.Data(total: ctx.data.total + n)
   }
 }
 
-fn counter() -> tazuna.Service(kinds.Records) {
+fn counter() -> tazuna.Service(kinds.Data) {
   tazuna.service(
     name: "counter",
-    initial: kinds.Records(total: 0),
+    initial: kinds.Data(total: 0),
     apply: apply,
     declarations: [
       tazuna.declare_command(east.add()),
@@ -28,7 +25,7 @@ fn counter() -> tazuna.Service(kinds.Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 3,
+    cascade_limit: 3,
   )
 }
 

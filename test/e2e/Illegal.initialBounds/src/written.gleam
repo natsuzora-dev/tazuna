@@ -1,11 +1,11 @@
-//// The initial records hold two tags, past the bounds' `at_most` 1, though the bound of 3 on `others` gives the bag
+//// The initial data hold two tags, past the bounds' `at_most` 1, though the bound of 3 on `others` gives the bag
 //// type slots for them. No state prove and explore speak of is one a run starts from, so check refuses the model.
 
 import tazuna
 import tazuna/bag
 
-pub type Records {
-  Records(tags: bag.Bag(String), others: bag.Bag(String))
+pub type Data {
+  Data(tags: bag.Bag(String), others: bag.Bag(String))
 }
 
 pub type Event {
@@ -24,7 +24,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -33,17 +33,17 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: seeded(),
-        bounds: tazuna.bounds(at_most: 1, except: [
+        bounds: tazuna.bounds(max_items: 1, except: [
           tazuna.bound(
-            of: tazuna.bag_field(fn(records: Records) { records.others }),
-            at_most: 3,
+            of: tazuna.bag_field(fn(data: Data) { data.others }),
+            max_items: 3,
           ),
         ]),
         explore: tazuna.explore(
-          depth: 3,
-          states: 100,
+          max_depth: 3,
+          max_states: 100,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(tag()),
@@ -54,16 +54,16 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
     ],
   )
 }
 
-fn seeded() -> tazuna.Service(Records) {
+fn seeded() -> tazuna.Service(Data) {
   tazuna.service(
     name: "seeded",
-    initial: Records(tags: bag.from_list(["x", "y"]), others: bag.from_list([])),
+    initial: Data(tags: bag.from_list(["x", "y"]), others: bag.from_list([])),
     apply: apply,
     declarations: [tazuna.declare_command(tag())],
     subscriptions: [],
@@ -71,20 +71,20 @@ fn seeded() -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
-  let records = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
+  let data = ctx.data
   case event {
-    Tagged(t) -> Records(..records, tags: bag.insert(records.tags, t))
-    Crowded -> records
+    Tagged(t) -> Data(..data, tags: bag.insert(data.tags, t))
+    Crowded -> data
   }
 }
 
 fn tag() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   String,
@@ -93,11 +93,11 @@ fn tag() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, String)) {
-      case bag.size(ctx.records.tags) >= 2 {
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, String)) {
+      case bag.size(ctx.data.tags) >= 2 {
         True -> Ok([Crowded])
-        False -> Ok([Tagged(ctx.input)])
+        False -> Ok([Tagged(ctx.payload)])
       }
     },
     ensures: [],

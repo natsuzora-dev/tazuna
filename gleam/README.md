@@ -3,7 +3,7 @@
 # tazuna
 
 tazuna checks a spec of a service against itself and against the service's implementation.
-You write the spec in Gleam: the commands and queries a service takes, the events that change its records, its timers, and the invariants and deadlines it promises.
+You write the spec in Gleam: the commands and queries a service takes, the events that change its data, its timers, and the invariants and deadlines it promises.
 Lean 4 defines what a spec means, and the Z3 solver proves what holds.
 The same spec is the test oracle for the implementation: `verify` compares the implementation's log with what the spec says.
 

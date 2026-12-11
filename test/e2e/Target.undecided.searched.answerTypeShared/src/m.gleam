@@ -1,7 +1,7 @@
 import tazuna
 
-pub type Records {
-  Records(total: Int)
+pub type Data {
+  Data(total: Int)
 }
 
 pub type Event {
@@ -18,15 +18,15 @@ fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
   tazuna.external_command()
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   case e {
-    Added(amount:) -> Records(total: ctx.records.total + amount)
-    Noted(_) -> ctx.records
+    Added(amount:) -> Data(total: ctx.data.total + amount)
+    Noted(_) -> ctx.data
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -35,49 +35,53 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(c.input)])
+    validates: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(c.payload)])
     },
     ensures: [],
   )
 }
 
 fn note() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
   tazuna.Never,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Noted(c.input)])
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Noted(c.payload)])
     },
     ensures: [],
   )
 }
 
 /// The answer to `send` adds again, so each answer starts the reaction's sends anew.
-fn notify() -> tazuna.Reaction(Records, Event) {
+fn notify() -> tazuna.Reaction(Data, Event) {
   tazuna.reaction(
     name: "notify",
-    react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
+    react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
       case e {
         Added(got) -> [
-          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
-            [Added(got)]
-          }),
-          tazuna.send_command(command: note(), input: got, on_answer: fn(_a) {
-            []
-          }),
-          tazuna.send_command(
+          tazuna.request_external_command(
+            command: send(),
+            payload: got,
+            on_response: fn(_a) { [Added(got)] },
+          ),
+          tazuna.request_command(
             command: note(),
-            input: got + 1,
-            on_answer: fn(_a) { [] },
+            payload: got,
+            on_response: fn(_a) { [] },
+          ),
+          tazuna.request_command(
+            command: note(),
+            payload: got + 1,
+            on_response: fn(_a) { [] },
           ),
         ]
         Noted(_) -> []
@@ -86,10 +90,10 @@ fn notify() -> tazuna.Reaction(Records, Event) {
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0),
+    initial: Data(total: 0),
     apply: apply,
     declarations: [
       tazuna.declare_command(add()),
@@ -98,9 +102,9 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [notify()],
-    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
+    invariants: [tazuna.rule("not negative", fn(r: Data) { r.total >= 0 })],
     deadlines: [],
-    cascade: 4,
+    cascade_limit: 4,
   )
 }
 
@@ -115,7 +119,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -124,15 +128,15 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 1,
-          states: 50,
+          max_depth: 1,
+          max_states: 50,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [],
         ),
-        search: tazuna.search(steps: 2),
+        search: tazuna.search(max_steps: 2),
       ),
     ],
   )

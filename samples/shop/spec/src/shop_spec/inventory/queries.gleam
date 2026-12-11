@@ -6,7 +6,7 @@ import shop_spec/inventory/state
 import tazuna
 
 pub fn stock_level() -> tazuna.Query(
-  inventory.Records,
+  inventory.Data,
   caller.Caller,
   String,
   Int,
@@ -14,11 +14,9 @@ pub fn stock_level() -> tazuna.Query(
 ) {
   tazuna.query(
     callers: tazuna.outside(caller.Customer, [caller.Staff]),
-    accepts: [],
-    resolve: fn(
-      ctx: tazuna.QueryContext(inventory.Records, caller.Caller, String),
-    ) {
-      state.units_of(ctx.records.stock, ctx.input)
+    validates: [],
+    resolve: fn(ctx: tazuna.QueryContext(inventory.Data, caller.Caller, String)) {
+      state.units_of(ctx.data.stock, ctx.payload)
     },
   )
 }

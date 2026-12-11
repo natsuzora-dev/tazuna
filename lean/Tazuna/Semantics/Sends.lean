@@ -14,7 +14,7 @@ variable (H S : List HandleSite)
 
 mutual
 /-- Every handle the value holds, or a function returns at arguments for which this holds, is one of `H`, and every own
-effect it holds sends a `Sendable` handle of `S`. A kept function returns data, which holds neither. -/
+effect it holds sends a `OwnAllowed` handle of `S`. A kept function returns data, which holds neither. -/
 def Sent : (t : Ty) → t.den → Prop
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, Sent t x
@@ -29,8 +29,8 @@ def Sent : (t : Ty) → t.den → Prop
   | .dsl .externalQuery [i, o], x => .externalQuery (x : HandleName × Fun (Ty.fn [i, o] .bool)).1 i o ∈ H
   | .dsl .effect [e], x => match (x : EffectV e) with
     | .request r => r.site ∈ H
-    | .own (.command n c i j _ _) => ∃ rr, .command n rr e c i j Ty.sendable ∈ S
-    | .own (.query n c i o _ _) => ∃ rr, .query n rr c i o Ty.sendable ∈ S
+    | .own (.command n c i j _ _) => ∃ rr, .command n rr e c i j Ty.ownAllowed ∈ S
+    | .own (.query n c i o _ _) => ∃ rr, .query n rr c i o Ty.ownAllowed ∈ S
   | .dsl .effectClosure [.fn ps r], f =>
     ∀ xs, Sents ps xs → Sent r (Closure.eval (EffectFun.toClosure (ps := ps) (r := r) f) xs)
   | .dsl _ _, _ => True
@@ -171,13 +171,13 @@ theorem sent_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).d
 theorem Prim.ok_length {p : Prim} {args : List Ty} (h : p.ok args = true) : args.length = p.sig.tvars.length :=
   (Prim.ok_iff.1 h).1
 
-/-- A primitive's value holds only handles of `H` and sends only `Sendable` handles of `S`, given that the handle it
+/-- A primitive's value holds only handles of `H` and sends only `OwnAllowed` handles of `S`, given that the handle it
 makes is one of `H` and that a send it is, taken as a value, may send any handle of `H`. -/
 theorem Prim.sent (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true)
     (hh : ∀ x ∈ handleOf p args pl.lit, x ∈ H) (hs : p.sends = true → ∀ x ∈ H, x ∈ S) :
     Sent H S (p.ty.inst args) (p.den pl args h) := by
   cases p
-  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.sendable]
+  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.ownAllowed]
   all_goals first
     | (intro _ _; simp [Sent]; done)
     | skip
@@ -268,16 +268,16 @@ theorem Prim.sent (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = t
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
     | none => exact ⟨hr, trivial⟩
+  case requestExternalCommand =>
+    rintro ⟨n, input, oa, ⟨⟩⟩ ⟨hn, -, -, -⟩
+    exact hn
+  case requestExternalQuery =>
+    rintro ⟨n, input, oa, ⟨⟩⟩ ⟨hn, -, -, -⟩
+    exact hn
   case requestCommand =>
-    rintro ⟨n, input, oa, ⟨⟩⟩ ⟨hn, -, -, -⟩
-    exact hn
-  case requestQuery =>
-    rintro ⟨n, input, oa, ⟨⟩⟩ ⟨hn, -, -, -⟩
-    exact hn
-  case sendCommand =>
     rintro ⟨c, input, oa, ⟨⟩⟩ ⟨hc, -, -, -⟩
     exact ⟨_, hs rfl _ hc⟩
-  case sendQuery =>
+  case requestQuery =>
     rintro ⟨q, input, oa, ⟨⟩⟩ ⟨hq, -, -, -⟩
     exact ⟨_, hs rfl _ hq⟩
 
@@ -326,37 +326,37 @@ theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (arg
     split at hsp
     · rename_i p ts hp _
       cases p <;> simp only [Prim.sends, reduceCtorEq] at hsp
-      case sendCommand =>
+      case requestCommand =>
         obtain ⟨a, b, c, d, k, rfl⟩ : ∃ a b c d k, ts = [a, b, c, d, k] := by
           match ts, Prim.ok_length hp with | [a, b, c, d, k], _ => exact ⟨a, b, c, d, k, rfl⟩
         rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
         simp only [ExprsAt.globalCallAt?, SendSite.handlesIn] at hglob hw
         have h1 : Sent H S _ (ExprAt.eval D D.eval n ρ) := hargs.1
         simp only [ExprAt.eval, ExprsAt.eval, Prim.den, Prim.sig, Ty.inst, Ty.insts, Ty.instss, List.map, Sent,
-          List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, Ty.sendable] at h1 ⊢
+          List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, Ty.ownAllowed] at h1 ⊢
         refine ⟨a, hw _ ?_⟩
         cases hgc : n.globalCall? with
         | none => simpa [hgc, Ty.instss] using h1
         | some y =>
           have h2 := globalCall_sent D hg n hgc (hglob y hgc) ρ
           simp only [Ty.inst, Ty.insts, Ty.instss, Sent, List.getElem?_cons_succ,
-            List.getElem?_cons_zero, Option.getD_some, Ty.sendable] at h2
+            List.getElem?_cons_zero, Option.getD_some, Ty.ownAllowed] at h2
           simpa [hgc, Ty.instss] using h2
-      case sendQuery =>
+      case requestQuery =>
         obtain ⟨a, b, c, d, k, rfl⟩ : ∃ a b c d k, ts = [a, b, c, d, k] := by
           match ts, Prim.ok_length hp with | [a, b, c, d, k], _ => exact ⟨a, b, c, d, k, rfl⟩
         rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
         simp only [ExprsAt.globalCallAt?, SendSite.handlesIn] at hglob hw
         have h1 : Sent H S _ (ExprAt.eval D D.eval n ρ) := hargs.1
         simp only [ExprAt.eval, ExprsAt.eval, Prim.den, Prim.sig, Ty.inst, Ty.insts, Ty.instss, List.map, Sent,
-          List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, Ty.sendable] at h1 ⊢
+          List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, Ty.ownAllowed] at h1 ⊢
         refine ⟨a, hw _ ?_⟩
         cases hgc : n.globalCall? with
         | none => simpa [hgc, Ty.instss] using h1
         | some y =>
           have h2 := globalCall_sent D hg n hgc (hglob y hgc) ρ
           simp only [Ty.inst, Ty.insts, Ty.instss, Sent, List.getElem?_cons_succ,
-            List.getElem?_cons_zero, Option.getD_some, Ty.sendable] at h2
+            List.getElem?_cons_zero, Option.getD_some, Ty.ownAllowed] at h2
           simpa [hgc, Ty.instss] using h2
     · cases hsp
   · cases hsa

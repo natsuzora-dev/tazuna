@@ -4,8 +4,8 @@
 import tazuna
 import tazuna/bag
 
-pub type Records {
-  Records(seen: bag.Bag(Int), tags: bag.Bag(Int))
+pub type Data {
+  Data(seen: bag.Bag(Int), tags: bag.Bag(Int))
 }
 
 pub type Event {
@@ -23,7 +23,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -32,52 +32,52 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: seen(),
-        bounds: tazuna.bounds(at_most: 1, except: [
+        bounds: tazuna.bounds(max_items: 1, except: [
           tazuna.bound(
-            of: tazuna.bag_field(fn(records: Records) { records.seen }),
-            at_most: 2,
+            of: tazuna.bag_field(fn(data: Data) { data.seen }),
+            max_items: 2,
           ),
         ]),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [],
         ),
-        search: tazuna.search(steps: 1),
+        search: tazuna.search(max_steps: 1),
       ),
     ],
   )
 }
 
-fn seen() -> tazuna.Service(Records) {
+fn seen() -> tazuna.Service(Data) {
   tazuna.service(
     name: "seen",
-    initial: Records(seen: bag.from_list([]), tags: bag.from_list([])),
+    initial: Data(seen: bag.from_list([]), tags: bag.from_list([])),
     apply: apply,
     declarations: [tazuna.declare_command(see())],
     subscriptions: [],
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("positive", fn(records: Records) {
-        bag.all(records.seen, satisfying: fn(n) { n > 0 })
+      tazuna.rule("positive", fn(data: Data) {
+        bag.all(data.seen, satisfying: fn(n) { n > 0 })
       }),
     ],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
-    Saw(n) -> Records(..ctx.records, seen: bag.insert(ctx.records.seen, n))
+    Saw(n) -> Data(..ctx.data, seen: bag.insert(ctx.data.seen, n))
   }
 }
 
 fn see() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -86,9 +86,9 @@ fn see() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Saw(ctx.input)])
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Saw(ctx.payload)])
     },
     ensures: [],
   )

@@ -188,7 +188,7 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .closure => .closure
   | .externalCommand | .command | .query | .callers => .name
   | .externalQuery => .nameEnsures
-  | .spec | .service | .machine | .reaction | .external | .source | .declared | .effect | .subscription | .firing
+  | .spec | .service | .machine | .reaction | .external | .source | .declared | .effect | .subscription | .lateness
   | .anyService | .anyMachine | .timers | .model | .scope | .values | .limit | .budgets | .bounds | .bound | .collection | .response
   | .fresh | .effectClosure | .inputKind | .explore | .search | .rule => .term
 
@@ -957,12 +957,12 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : 
     pure (F.term (.ctor F.d 1 [⟨_, name⟩]), tt)
   | .externalCommand, n, _, _ => .ok fun () => .ok (n, tt)
   | .externalQuery, n, _, _ => .ok fun (ens, ()) => .ok ((n, ens), tt)
-  | .requestCommand, _, args, _ => .ok fun (name, input, oa, ()) => do
+  | .requestExternalCommand, _, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.sortedE _ input
     let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args,
       some ((Ty.param 3).inst args), .command, oa.key⟩
     pure (← effectT L key it [] oa.env, tt)
-  | .requestQuery, _, args, _ => .ok fun ((name, ens), input, oa, ()) => do
+  | .requestExternalQuery, _, args, _ => .ok fun ((name, ens), input, oa, ()) => do
     let it ← Code.sortedE _ input
     let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args, none,
       .query ens.key, oa.key⟩
@@ -971,21 +971,21 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : 
   | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => .ok fun _ => .ok ((⟨"", ""⟩ : HandleName), tt)
   | .rule, _, _, _ => .ok fun _ => .ok (tt, tt)
   | .query, n, _, _ => .ok fun (_, _, _, ()) => .ok (n, tt)
-  | .sendCommand, _, args, _ => .ok fun (name, input, oa, ()) => do
+  | .requestCommand, _, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.sortedE _ input
     let key : OwnKey := .command ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
-  | .sendQuery, _, args, _ => .ok fun (name, input, oa, ()) => do
+  | .requestQuery, _, args, _ => .ok fun (name, input, oa, ()) => do
     let it ← Code.sortedE _ input
     let key : OwnKey := .query ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
   | p@.spec, _, _, _ | p@.service, _, _, _ | p@.anyService, _, _, _ | p@.machine, _, _, _ | p@.anyMachine, _, _, _ | p@.timers, _, _, _
-  | p@.noTimers, _, _, _ | p@.lateByAtMost, _, _, _ | p@.noBound, _, _, _ | p@.reaction, _, _, _ | p@.external, _, _, _
-  | p@.source, _, _, _ | p@.declareCommand, _, _, _ | p@.declareQuery, _, _, _ | p@.declareSource, _, _, _
+  | p@.noTimers, _, _, _ | p@.lateByAtMost, _, _, _ | p@.unbounded, _, _, _ | p@.reaction, _, _, _ | p@.external, _, _, _
+  | p@.source, _, _, _ | p@.declareCommand, _, _, _ | p@.declareQuery, _, _, _ | p@.declareTopic, _, _, _
   | p@.declareExternalCommand, _, _, _ | p@.declareExternalQuery, _, _, _ | p@.subscribe, _, _, _ | p@.model, _, _, _
-  | p@.scope, _, _, _ | p@.explore, _, _, _ | p@.search, _, _, _ | p@.values, _, _, _ | p@.commandInput, _, _, _ | p@.queryInput, _, _, _ | p@.sourceInput, _, _, _
+  | p@.scope, _, _, _ | p@.explore, _, _, _ | p@.search, _, _, _ | p@.values, _, _, _ | p@.commandInput, _, _, _ | p@.queryInput, _, _, _ | p@.topicInput, _, _, _
   | p@.externalCommandInput, _, _, _ | p@.externalQueryInput, _, _, _ | p@.budgets, _, _, _ | p@.atMost, _, _, _ | p@.noLimit, _, _, _
   | p@.bounds, _, _, _ | p@.bound, _, _, _ | p@.tableField, _, _, _ | p@.bagField, _, _, _ | p@.listField, _, _, _ | p@.machineInstances, _, _, _ | p@.response, _, _, _
     => .error (.unencodable (.builtin p.sig.name))

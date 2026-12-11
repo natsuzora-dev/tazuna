@@ -1,7 +1,7 @@
 import tazuna
 
-pub type Records {
-  Records(made: Int)
+pub type Data {
+  Data(made: Int)
 }
 
 pub type Event {
@@ -16,10 +16,10 @@ pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(pool())], externals: [])
 }
 
-fn pool() -> tazuna.Service(Records) {
+fn pool() -> tazuna.Service(Data) {
   tazuna.service(
     name: "pool",
-    initial: Records(made: 0),
+    initial: Data(made: 0),
     apply: apply,
     declarations: [
       tazuna.declare_command(make()),
@@ -31,18 +31,18 @@ fn pool() -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
-    Made(_) -> Records(made: ctx.records.made + 1)
+    Made(_) -> Data(made: ctx.data.made + 1)
   }
 }
 
 fn make() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Nil,
@@ -51,8 +51,8 @@ fn make() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Nil)) {
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Nil)) {
       Ok([
         Made(tazuna.fresh(ctx.fresh, "a")),
         Made(tazuna.fresh(ctx.fresh, "b")),
@@ -70,28 +70,26 @@ fn make() -> tazuna.Command(
   )
 }
 
-fn peek() -> tazuna.Query(Records, Caller, tazuna.Id, Nil, tazuna.OutsideOnly) {
+fn peek() -> tazuna.Query(Data, Caller, tazuna.Id, Nil, tazuna.OutsideOnly) {
   tazuna.query(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    resolve: fn(_ctx: tazuna.QueryContext(Records, Caller, tazuna.Id)) { Nil },
+    validates: [],
+    resolve: fn(_ctx: tazuna.QueryContext(Data, Caller, tazuna.Id)) { Nil },
   )
 }
 
-fn made() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
+fn made() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    resolve: fn(ctx: tazuna.QueryContext(Records, Caller, Nil)) {
-      ctx.records.made
-    },
+    validates: [],
+    resolve: fn(ctx: tazuna.QueryContext(Data, Caller, Nil)) { ctx.data.made },
   )
 }
 
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100,
+    try_limit: 100,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -100,12 +98,12 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: pool(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.query_input(peek()),
@@ -116,7 +114,7 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 1),
+        search: tazuna.search(max_steps: 1),
       ),
     ],
   )

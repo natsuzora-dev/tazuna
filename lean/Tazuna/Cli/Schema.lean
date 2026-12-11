@@ -343,7 +343,7 @@ def LineField.spec : LineField → FieldSpec
   | .fresh => ⟨"the name of a fresh id, {\"fresh\": name}, that the line holds and no out line before it showed", .str⟩
   | .time => ⟨"the time the line names", .int⟩
   | .now => ⟨"the time the trace's clock lines brought", .int⟩
-  | .what => ⟨"the kind of handle a trace line names that the service does not list or gives another type: machine, source (an event's) or request (a request line's command or query)", .enum Trace.LineHandle.ctorNames⟩
+  | .what => ⟨"the kind of handle a trace line names that the service does not list or gives another type: machine, topic (an event's) or request (a request line's command or query)", .enum Trace.LineHandle.ctorNames⟩
   | .part => ⟨"the part of the trace line that does not read as its type: key (a clock line's machine key), caller or input (a request line's), answer (an answer line's value) or event (an event line's value)", .enum Trace.LinePart.ctorNames⟩
   | .handle => ⟨"the name the line gives the handle", .str⟩
   | .assumes => ⟨"what the verdict assumes, each with checkedBy, who checks that it holds: verify (verify replaying the implementation's traces), semantics (the spec's own semantics, judged on tazuna's other lines), recorder (nothing tazuna runs: the recorder keeps it by how it records) or unchecked (nothing: the line speaks only of the runs it lets through). Tags: idsShownBeforeUse (ids the service made are used only after an out line showed them; outside ids are unrestricted), stepsTaken (no step of the run ends in fault or notEnabled), stepsBeforeLastTaken (no step before the last ends in fault or notEnabled), lastStepTaken (the run's last step ends in neither fault nor notEnabled), timerLate (machine fires each timer at most lateBy milliseconds after its deadline), timerUnbounded (machine fires each timer at or after its deadline, however late), invariantTaken (an invariant, rule, of the service or of machine, taken as holding before the step, which the run did not prove), inputsOneAtATime (the implementation finishes an input before the trace's next in line), timeOnClockLines (time moves and timers fire only on clock lines, one timer per clock line), stateDurable (the service keeps its state for the whole run, with no restart) and stepsWithinBounds (no step of the run goes past the model's bounds, which prove did not show, as why says). Sorted in that order, then by machine and rule", .list assumedShape⟩
@@ -404,9 +404,9 @@ def LineField.spec : LineField → FieldSpec
   | .other => ⟨"the earlier name that differs from `name` only by ASCII case", .str⟩
   | .customType => ⟨"a custom type's name, with its module", .str⟩
   | .namedBy => ⟨"the call whose name is no string literal", .enum Ir.NamedBy.ctorNames⟩
-  | .handleKind => ⟨"the kind of handle: command, query, externalCommand, externalQuery or source", .enum Ir.DeclKind.ctorNames⟩
+  | .handleKind => ⟨"the kind of handle: command, query, externalCommand, externalQuery or topic", .enum Ir.DeclKind.ctorNames⟩
   | .declaredBy => ⟨"the service or external that declares the handle", .str⟩
-  | .role => ⟨"what the type is in the spec: the records, a machine's state or key, the event, the caller, a request's input, output or rejection, an external's declared types, or what a kept function captures", .enum Ir.TypeRole.ctorNames⟩
+  | .role => ⟨"what the type is in the spec: the data, a machine's state or key, the event, the caller, a request's payload, result or rejection, an external's declared types, or what a kept function captures", .enum Ir.TypeRole.ctorNames⟩
   | .setting => ⟨"the scope's setting: a bound, a values or a machine_instances", .enum Ir.ScopeSetting.ctorNames⟩
   | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]", .str⟩
   | .value => ⟨"the number written, a duration's in milliseconds", .int⟩

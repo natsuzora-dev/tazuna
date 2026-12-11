@@ -3,6 +3,6 @@
 
 import tazuna
 
-pub fn ping() -> tazuna.Source(String) {
-  tazuna.source()
+pub fn ping() -> tazuna.Topic(String) {
+  tazuna.topic()
 }

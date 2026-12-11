@@ -33,7 +33,7 @@ variable (i : Nat) (okV : Nat → Prop)
 mutual
 /-- Every value of the type declaration `i` that the value holds, or that a function returns at arguments for which
 this holds, is built with a constructor `okV` allows. A kept function is read by its meaning; an effect by the events
-its `on_answer` returns at any answer of a type that cannot hold such a value. A request's `on_answer` runs only in a
+its `on_response` returns at any answer of a type that cannot hold such a value. A request's `on_response` runs only in a
 later step, so a request is not read. -/
 def Ok : (t : Ty) → t.den → Prop
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
@@ -206,10 +206,10 @@ end
 
 end
 
-/-- Whether a function is `request_command` or `request_query`: the request's `on_answer` runs in a later step. -/
+/-- Whether a function is `request_external_command` or `request_external_query`: the request's `on_response` runs in a later step. -/
 def requestPrim {G Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) : Bool :=
   match f with
-  | .prim p _ _ _ => p == .requestCommand || p == .requestQuery
+  | .prim p _ _ _ => p == .requestExternalCommand || p == .requestExternalQuery
   | _ => false
 
 section
@@ -358,13 +358,13 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
     | none => exact ⟨hne 1 (by omega) _, hr, trivial⟩
-  case sendCommand =>
+  case requestCommand =>
     rintro ⟨c, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     intro hj y z hz
     have hm : Ty.mentionsL i [Ty.result Ty.nil ((Ty.param 4).inst args)] = false := by
       simp only [Ty.mentionsL, Ty.mentions, Ty.result, Ty.nil, Ty.mentionsLL, Ty.mentionsFields, hj]; simp; omega
     exact ho y (oks_free _ hm y) z hz
-  case sendQuery =>
+  case requestQuery =>
     rintro ⟨q, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     intro hj y z hz
     have hm : Ty.mentionsL i [(Ty.param 4).inst args] = false := by simp only [Ty.mentionsL, hj]; rfl

@@ -1,8 +1,8 @@
 import gleam/option
 import tazuna
 
-pub type Records {
-  Records(last: option.Option(tazuna.Id), bad: Bool)
+pub type Data {
+  Data(last: option.Option(tazuna.Id), bad: Bool)
 }
 
 pub type Event {
@@ -18,10 +18,10 @@ pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(pool())], externals: [])
 }
 
-fn pool() -> tazuna.Service(Records) {
+fn pool() -> tazuna.Service(Data) {
   tazuna.service(
     name: "pool",
-    initial: Records(last: option.None, bad: False),
+    initial: Data(last: option.None, bad: False),
     apply: apply,
     declarations: [
       tazuna.declare_command(make()),
@@ -31,22 +31,22 @@ fn pool() -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("not bad", fn(records: Records) { !records.bad }),
+      tazuna.rule("not bad", fn(data: Data) { !data.bad }),
     ],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
-    Made(id) -> Records(..ctx.records, last: option.Some(id))
-    Bad -> Records(..ctx.records, bad: True)
+    Made(id) -> Data(..ctx.data, last: option.Some(id))
+    Bad -> Data(..ctx.data, bad: True)
   }
 }
 
 fn make() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Nil,
@@ -55,8 +55,8 @@ fn make() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Nil)) {
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Nil)) {
       Ok([
         Made(tazuna.fresh(ctx.fresh, "a")),
         Made(tazuna.fresh(ctx.fresh, "b")),
@@ -67,7 +67,7 @@ fn make() -> tazuna.Command(
 }
 
 fn mark() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   tazuna.Id,
@@ -76,9 +76,9 @@ fn mark() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, tazuna.Id)) {
-      case ctx.records.last == option.Some(ctx.input) {
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, tazuna.Id)) {
+      case ctx.data.last == option.Some(ctx.payload) {
         True -> Ok([Bad])
         False -> Ok([])
       }
@@ -90,7 +90,7 @@ fn mark() -> tazuna.Command(
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100,
+    try_limit: 100,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -99,12 +99,12 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: pool(),
-        bounds: tazuna.bounds(at_most: 3, except: []),
+        bounds: tazuna.bounds(max_items: 3, except: []),
         explore: tazuna.explore(
-          depth: 3,
-          states: 1000,
+          max_depth: 3,
+          max_states: 1000,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(mark()),
@@ -115,7 +115,7 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
     ],
   )

@@ -1,8 +1,8 @@
 import tazuna
 import tazuna/table
 
-pub type Records {
-  Records(a: Int, b: Int, c: Int)
+pub type Data {
+  Data(a: Int, b: Int, c: Int)
 }
 
 pub type Event {
@@ -31,7 +31,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 1,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -40,29 +40,29 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: cubes(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [],
         ),
-        search: tazuna.search(steps: 5),
+        search: tazuna.search(max_steps: 5),
       ),
       tazuna.scope(
         service: tasks(),
-        bounds: tazuna.bounds(at_most: 1, except: [
+        bounds: tazuna.bounds(max_items: 1, except: [
           tazuna.bound(
-            of: tazuna.table_field(fn(records: Tasks) { records.tasks }),
-            at_most: 2,
+            of: tazuna.table_field(fn(data: Tasks) { data.tasks }),
+            max_items: 2,
           ),
         ]),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(add()),
@@ -73,40 +73,40 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 5),
+        search: tazuna.search(max_steps: 5),
       ),
     ],
   )
 }
 
-fn cubes() -> tazuna.Service(Records) {
+fn cubes() -> tazuna.Service(Data) {
   tazuna.service(
     name: "cubes",
-    initial: Records(a: 1, b: 1, c: 1),
+    initial: Data(a: 1, b: 1, c: 1),
     apply: apply,
     declarations: [tazuna.declare_command(set())],
     subscriptions: [],
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("no cube sum", fn(records: Records) {
-        records.a * records.a * records.a + records.b * records.b * records.b
-        != records.c * records.c * records.c
+      tazuna.rule("no cube sum", fn(data: Data) {
+        data.a * data.a * data.a + data.b * data.b * data.b
+        != data.c * data.c * data.c
       }),
     ],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(_ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(_ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
-    Set(answer, b, ctx) -> Records(a: answer, b: b, c: ctx)
+    Set(answer, b, ctx) -> Data(a: answer, b: b, c: ctx)
   }
 }
 
 fn set() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   #(Int, Int, Int),
@@ -115,13 +115,13 @@ fn set() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [
+    validates: [
       tazuna.rule("positive", fn(x: #(Int, Int, Int)) {
         x.0 > 0 && x.1 > 0 && x.2 > 0
       }),
     ],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, #(Int, Int, Int))) {
-      Ok([Set(ctx.input.0, ctx.input.1, ctx.input.2)])
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, #(Int, Int, Int))) {
+      Ok([Set(ctx.payload.0, ctx.payload.1, ctx.payload.2)])
     },
     ensures: [],
   )
@@ -138,15 +138,15 @@ fn tasks() -> tazuna.Service(Tasks) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: [tazuna.rule("always", fn(_records: Tasks) { True })],
+    invariants: [tazuna.rule("always", fn(_data: Tasks) { True })],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
 fn apply_task(ctx: tazuna.ApplyContext(Tasks), event: TaskEvent) -> Tasks {
   case event {
-    Added(k, t) -> Tasks(tasks: table.insert(ctx.records.tasks, k, t))
+    Added(k, t) -> Tasks(tasks: table.insert(ctx.data.tasks, k, t))
   }
 }
 
@@ -160,9 +160,9 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
+    validates: [],
     decide: fn(ctx: tazuna.CommandContext(Tasks, Caller, Int)) {
-      Ok([Added(ctx.input, "task")])
+      Ok([Added(ctx.payload, "task")])
     },
     ensures: [],
   )

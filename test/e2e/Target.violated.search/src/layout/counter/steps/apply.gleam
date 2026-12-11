@@ -1,11 +1,11 @@
-import layout/counter/data/records
+import layout/counter/data/data
 import tazuna
 
 pub fn apply(
-  ctx: tazuna.ApplyContext(records.Records),
-  event: records.Event,
-) -> records.Records {
+  ctx: tazuna.ApplyContext(data.Data),
+  event: data.Event,
+) -> data.Data {
   case event {
-    records.Added(amount) -> records.Records(total: ctx.records.total + amount)
+    data.Added(amount) -> data.Data(total: ctx.data.total + amount)
   }
 }

@@ -19,9 +19,9 @@ instance : Coe String HandleName := ⟨fun s => ⟨"m", s⟩⟩
 
 abbrev E (t : Ty) := Expr [] [] t
 
-def recsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r := .field (ft := r) "records" 0 (by simp) x default
+def recsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r := .field (ft := r) "data" 0 (by simp) x default
 
-def aliceOwnE {G Γ : List Ty} : Expr G Γ (.dsl .callers [.str, Ty.sendable]) :=
+def aliceOwnE {G Γ : List Ty} : Expr G Γ (.dsl .callers [.str, Ty.ownAllowed]) :=
   .call (.prim .outsideAndOwn [.str] rfl default) (.cons (.str (str! "alice")) (.cons (.list .nil default) .nil))
 
 def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
@@ -74,11 +74,11 @@ def acceptsR : List (RuleV .int) := [{ name := str! "positive", holds := .closed
 
 def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
   .lam (.call (.prim .tableGet [.int, .int] rfl default)
-    (.cons (.field (ft := recordsT) "records" 0 (by simp) (.var .here) default)
-      (.cons (.field (ft := .int) "input" 2 (by simp) (.var .here) default) .nil)))
+    (.cons (.field (ft := recordsT) "data" 0 (by simp) (.var .here) default)
+      (.cons (.field (ft := .int) "payload" 2 (by simp) (.var .here) default) .nil)))
 
 def getQ : QueryV recordsT .str :=
-  { handle := "get", input := .int, output := Ty.result .int Ty.nil, reach := Ty.sendable,
+  { handle := "get", input := .int, output := Ty.result .int Ty.nil, reach := Ty.ownAllowed,
     callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl,
     accepts := acceptsR, resolve := .closed resolveE, place := default }
 
@@ -138,7 +138,7 @@ def evMI : Fin evMSvc.subscriptions.length := ⟨0, by decide⟩
 
 def cctxT : Ty := Ty.commandContext recordsT .str .int
 
-def inputOf : Expr [] [cctxT] .int := .field (ft := .int) "input" 2 (by simp) (.var .here) default
+def inputOf : Expr [] [cctxT] .int := .field (ft := .int) "payload" 2 (by simp) (.var .here) default
 
 def boolCase {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (yes no : Expr [] Γ r) : Expr [] Γ r :=
   .case c (.cons (.bool true) yes
@@ -192,7 +192,7 @@ def startEffectOf (st : Ty) : Expr [] [] (.fn [Ty.machineContext recordsT .int s
   let clo : Expr [] [Ty.machineContext recordsT .int st] (.dsl .closure [answerTyE]) :=
     .close ⟨⟨"m.f3", 7⟩, "", "", default⟩ (.cons key .nil) rfl rfl rfl body
   let req : Expr [] [Ty.machineContext recordsT .int st] (.dsl .effect [.int]) :=
-    .call (.prim .requestCommand effArgs rfl default) (.cons handle (.cons (.bin .add key (.int 1) default) (.cons clo .nil)))
+    .call (.prim .requestExternalCommand effArgs rfl default) (.cons handle (.cons (.bin .add key (.int 1) default) (.cons clo .nil)))
   .lam (.list (.cons req .nil) default)
 
 def startEffectE : Expr [] [] (.fn [invContextT] (.list (.dsl .effect [.int]))) := startEffectOf .int
@@ -260,7 +260,7 @@ def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
   .lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list (.cons inputOf (.cons inputOf .nil)) default) .nil) default)
 
 def twiceC : CommandV recordsT .int .str :=
-  { handle := "twice", input := .int, rejection := .str, reach := Ty.sendable,
+  { handle := "twice", input := .int, rejection := .str, reach := Ty.ownAllowed,
     callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, accepts := acceptsR,
     decide := .closed twiceDecideE, ensures := [], place := default }
 
@@ -275,8 +275,8 @@ def twiceScriptOf (slots : Nat) : Except String Script :=
 def answerMScriptOf (slots : Nat) : Except String Script :=
   boundScript (svcLayout writeSvc slots) writeSites writeSvc (answerAt 0 0 (.int 2) (stateWidth writeSvc))
 
-def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str, .int, .str, Ty.sendable]) :=
-  .call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl ⟨default, ⟨"m", "put"⟩⟩)
+def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str, .int, .str, Ty.ownAllowed]) :=
+  .call (.prim .command [recordsT, .int, .str, .int, .str, Ty.ownAllowed] rfl ⟨default, ⟨"m", "put"⟩⟩)
     (.cons aliceOwnE
       (.cons (.list (.cons (.call (.prim .rule [.int] rfl default)
           (.cons (.str (str! "positive")) (.cons (.close ⟨⟨"m.f20", 1⟩, "", "", default⟩ .nil rfl rfl rfl acceptsE) .nil))) .nil) default)
@@ -303,10 +303,10 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   overState L twiceSvc [.int] [cx, ca, cond]
 
 def nextResolveE : E (.fn [qctxT] .int) :=
-  .lam (.bin .add (.field (ft := .int) "input" 2 (by simp) (.var .here) default) (.int 1) default)
+  .lam (.bin .add (.field (ft := .int) "payload" 2 (by simp) (.var .here) default) (.int 1) default)
 
 def nextQ : QueryV recordsT .str :=
-  { handle := "next", input := .int, output := .int, reach := Ty.sendable,
+  { handle := "next", input := .int, output := .int, reach := Ty.ownAllowed,
     callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, accepts := acceptsR,
     resolve := .closed nextResolveE, place := default }
 
@@ -360,7 +360,7 @@ def oncePutE : Expr [] [Ty.reactionContext recordsT, .int] (.dsl .effect [.int])
   let ev : Expr [] [Ty.reactionContext recordsT, .int] .int := .var (.there .here)
   let clo : Expr [] [Ty.reactionContext recordsT, .int] (.dsl .closure [.fn [Ty.result Ty.nil .str] (.list .int)]) :=
     .close ⟨⟨"m.f24", 1⟩, "", "", default⟩ .nil rfl rfl rfl onceBodyE
-  .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl default)
+  .call (.prim .requestCommand [recordsT, .int, .str, .int, .str] rfl default)
     (.cons putHandleE (.cons (.bin .add ev (.int 10) default) (.cons clo .nil)))
 
 def onceE : Expr [] [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl .effect [.int]))) :=
@@ -387,7 +387,7 @@ def tickEffectE : Expr [] [] (.fn [tickContextT] (.list (.dsl .effect [.int]))) 
   let clo : Expr [] [tickContextT] (.dsl .closure [.fn [Ty.result Ty.nil .str] (.list .int)]) :=
     .close ⟨⟨"m.f24", 1⟩, "", "", default⟩ .nil rfl rfl rfl onceBodyE
   let put : Expr [] [tickContextT] (.dsl .effect [.int]) :=
-    .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl default)
+    .call (.prim .requestCommand [recordsT, .int, .str, .int, .str] rfl default)
       (.cons putHandleE (.cons (.bin .add key (.int 10) default) (.cons clo .nil)))
   .lam (boolCase (.bin .lt key (.int 10) default) (.list (.cons put .nil) default) (.list .nil default))
 

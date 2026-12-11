@@ -8,7 +8,7 @@
 
 import tazuna/bag
 
-/// A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function that returns data, such as an on_answer, captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.
+/// A finite map from keys to values; at most one value per key. A table in the data, a machine state, a type that crosses the wire or what a kept function that returns data, such as an on_response, captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.
 pub type Table(k, v)
 
 /// The table without keys.

@@ -23,7 +23,7 @@ The gateway may take the money after the order was cancelled, so payments refund
 
 `spec/src/shop_spec.gleam` lists the services in `spec()` and their scope in `model()`.
 Each service is a module in `spec/src/shop_spec/`, such as `orders.gleam`, whose module doc says what it does.
-That module holds what other services see: the records, the source and the events the source carries, so a subscriber imports it alone and writes `orders.order_events()` and `orders.OrderOpened`.
+That module holds what other services see: the data, the topic and the events the topic carries, so a subscriber imports it alone and writes `orders.order_events()` and `orders.OrderOpened`.
 A service records its own events, which carry more, under other names, so orders records `OrderPlaced` and publishes `OrderOpened`.
 The service's other parts are in the directory of the same name, the service itself in `orders/service.gleam`.
 
@@ -44,7 +44,7 @@ gleam run -m tazuna -- check shop_spec
 {"kind":"Check.passed","service":"payments"}
 ```
 
-`prove` checks states with as many entries per table as the model allows: `bounds`' `at_most` bounds every table, and its `except` gives a table its own.
+`prove` checks states with as many entries per table as the model allows: `bounds`' `max_items` bounds every table, and its `except` gives a table its own.
 
 ## Prove what holds
 

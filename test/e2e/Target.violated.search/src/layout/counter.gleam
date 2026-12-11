@@ -1,13 +1,13 @@
-import layout/counter/data/records
+import layout/counter/data/data
 import layout/counter/rules/checks
 import layout/counter/steps/add
 import layout/counter/steps/apply
 import tazuna
 
-pub fn service() -> tazuna.Service(records.Records) {
+pub fn service() -> tazuna.Service(data.Data) {
   tazuna.service(
     name: "counter",
-    initial: records.Records(total: 0),
+    initial: data.Data(total: 0),
     apply: apply.apply,
     declarations: [tazuna.declare_command(add.add())],
     subscriptions: [],
@@ -15,21 +15,21 @@ pub fn service() -> tazuna.Service(records.Records) {
     reactions: [],
     invariants: checks.invariants(),
     deadlines: [checks.a_big_add_is_followed_by_a_one()],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    bounds: tazuna.bounds(at_most: 1, except: []),
+    bounds: tazuna.bounds(max_items: 1, except: []),
     explore: tazuna.explore(
-      depth: 0,
-      states: 1,
+      max_depth: 0,
+      max_states: 1,
       items_at_most: 1,
-      waits: [],
+      advances: [],
       values: [],
     ),
-    search: tazuna.search(steps: 5),
+    search: tazuna.search(max_steps: 5),
   )
 }

@@ -4,8 +4,8 @@ import tazuna/bag
 import tazuna/duration
 import tazuna/instant
 
-pub type Records {
-  Records(
+pub type Data {
+  Data(
     total: Int,
     first: option.Option(tazuna.Id),
     moved_at: option.Option(instant.Instant),
@@ -37,21 +37,21 @@ fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
   tazuna.external_command()
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
+  let r = ctx.data
   case e, r.first {
     Added(n), _ ->
-      Records(..r, total: r.total + n, moved_at: case r.total {
+      Data(..r, total: r.total + n, moved_at: case r.total {
         0 -> option.Some(ctx.now)
         _ -> r.moved_at
       })
-    Made(id), option.None -> Records(..r, first: option.Some(id))
+    Made(id), option.None -> Data(..r, first: option.Some(id))
     Made(_), option.Some(_) | Tagged(_), _ | Pinged, _ -> r
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -60,21 +60,21 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-      use <- tazuna.require(c.input < 100, or: TooBig)
-      Ok([Added(c.input), Tagged(tazuna.fresh(c.fresh, "tag"))])
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+      use <- tazuna.require(c.payload < 100, or: TooBig)
+      Ok([Added(c.payload), Tagged(tazuna.fresh(c.fresh, "tag"))])
     },
     ensures: [
-      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
-        after.records.total > after.ctx.records.total
+      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
+        after.data.total > after.ctx.data.total
       }),
     ],
   )
 }
 
 fn pair() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Nil,
@@ -83,8 +83,8 @@ fn pair() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, Nil)) {
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Nil)) {
       Ok([
         Made(tazuna.fresh(c.fresh, "first")),
         Made(tazuna.fresh(c.fresh, "second")),
@@ -94,51 +94,43 @@ fn pair() -> tazuna.Command(
   )
 }
 
-fn is_first() -> tazuna.Query(
-  Records,
-  Caller,
-  tazuna.Id,
-  Bool,
-  tazuna.OutsideOnly,
-) {
+fn is_first() -> tazuna.Query(Data, Caller, tazuna.Id, Bool, tazuna.OutsideOnly) {
   tazuna.query(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    resolve: fn(c: tazuna.QueryContext(Records, Caller, tazuna.Id)) {
-      c.records.first == option.Some(c.input)
+    validates: [],
+    resolve: fn(c: tazuna.QueryContext(Data, Caller, tazuna.Id)) {
+      c.data.first == option.Some(c.payload)
     },
   )
 }
 
-fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
+fn total() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    resolve: fn(c: tazuna.QueryContext(Records, Caller, Nil)) {
-      c.records.total
-    },
+    validates: [],
+    resolve: fn(c: tazuna.QueryContext(Data, Caller, Nil)) { c.data.total },
   )
 }
 
-fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
+fn watch() -> tazuna.Machine(Data, Event, Int, Phase) {
   tazuna.machine(
     name: "watch",
-    instances: fn(r: Records) {
+    instances: fn(r: Data) {
       case r.total > 0 {
         True -> bag.from_list([0])
         False -> bag.from_list([])
       }
     },
     initial: Idle,
-    on: fn(c: tazuna.MachineContext(Records, Int, Phase), e: Event) {
+    on: fn(c: tazuna.MachineContext(Data, Int, Phase), e: Event) {
       case c.state, e {
         Idle, Added(_) -> tazuna.Enter(Waiting)
         _, _ -> tazuna.Stay
       }
     },
     timers: tazuna.timers(
-      due: fn(c: tazuna.TimerContext(Records, Int, Phase)) {
-        case c.state, c.records.moved_at {
+      due: fn(c: tazuna.TimerContext(Data, Int, Phase)) {
+        case c.state, c.data.moved_at {
           Waiting, option.Some(moved_at) ->
             option.Some(tazuna.Timer(
               at: instant.add(moved_at, duration.milliseconds(10)),
@@ -147,15 +139,15 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
           _, _ -> option.None
         }
       },
-      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+      lateness: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(c: tazuna.MachineContext(Records, Int, Phase)) {
+    entry: fn(c: tazuna.MachineContext(Data, Int, Phase)) {
       case c.state {
         Pinging -> [
-          tazuna.request_command(
+          tazuna.request_external_command(
             command: send(),
-            input: c.records.total,
-            on_answer: fn(a) {
+            payload: c.data.total,
+            on_response: fn(a) {
               case a {
                 Ok(Nil) -> [Pinged]
                 Error(_) -> []
@@ -170,10 +162,10 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0, first: option.None, moved_at: option.None),
+    initial: Data(total: 0, first: option.None, moved_at: option.None),
     apply: apply,
     declarations: [
       tazuna.declare_command(add()),
@@ -184,9 +176,9 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [tazuna.any_machine(watch())],
     reactions: [],
-    invariants: [tazuna.rule("under 50", fn(r: Records) { r.total < 50 })],
+    invariants: [tazuna.rule("under 50", fn(r: Data) { r.total < 50 })],
     deadlines: [],
-    cascade: 3,
+    cascade_limit: 3,
   )
 }
 
@@ -201,7 +193,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -210,12 +202,12 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.query_input(is_first()),
@@ -226,7 +218,7 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 1),
+        search: tazuna.search(max_steps: 1),
       ),
     ],
   )

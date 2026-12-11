@@ -86,7 +86,7 @@ def Bind.answerWire (ns : Bind) (o : Ty) (ho : o.encodes = true) :
 /-- The kind of handle a trace line names. -/
 inductive LineHandle where
   | machine
-  | source
+  | topic
   /-- A command or query of the service, as a trace's request line names it. -/
   | request
 

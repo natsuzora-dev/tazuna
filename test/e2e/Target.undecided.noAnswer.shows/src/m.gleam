@@ -1,7 +1,7 @@
 import tazuna
 
-pub type Records {
-  Records(a: Int, b: Int, c: Int)
+pub type Data {
+  Data(a: Int, b: Int, c: Int)
 }
 
 pub type Event {
@@ -19,7 +19,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 20_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -28,15 +28,15 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: cubes(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [],
         ),
-        search: tazuna.search(steps: 5),
+        search: tazuna.search(max_steps: 5),
       ),
     ],
   )
@@ -45,10 +45,10 @@ pub fn model() -> tazuna.Model {
 /// Only a sum of two positive cubes that is a cube passes set's rules, and none is: the solver gives up on whether a
 /// step is accepted or refused by the cube sum rule, so those targets are undecided, while a step refused as not
 /// positive has a model.
-fn cubes() -> tazuna.Service(Records) {
+fn cubes() -> tazuna.Service(Data) {
   tazuna.service(
     name: "cubes",
-    initial: Records(a: 1, b: 1, c: 1),
+    initial: Data(a: 1, b: 1, c: 1),
     apply: apply,
     declarations: [tazuna.declare_command(set())],
     subscriptions: [],
@@ -56,18 +56,18 @@ fn cubes() -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(_ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(_ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
-    Set(a, b, c) -> Records(a: a, b: b, c: c)
+    Set(a, b, c) -> Data(a: a, b: b, c: c)
   }
 }
 
 fn set() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   #(Int, Int, Int),
@@ -76,7 +76,7 @@ fn set() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [
+    validates: [
       tazuna.rule("positive", fn(x: #(Int, Int, Int)) {
         x.0 > 0 && x.1 > 0 && x.2 > 0
       }),
@@ -84,8 +84,8 @@ fn set() -> tazuna.Command(
         x.0 * x.0 * x.0 + x.1 * x.1 * x.1 == x.2 * x.2 * x.2
       }),
     ],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, #(Int, Int, Int))) {
-      Ok([Set(ctx.input.0, ctx.input.1, ctx.input.2)])
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, #(Int, Int, Int))) {
+      Ok([Set(ctx.payload.0, ctx.payload.1, ctx.payload.2)])
     },
     ensures: [],
   )

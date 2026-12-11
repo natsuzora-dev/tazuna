@@ -1,8 +1,8 @@
 import tazuna
 import tazuna/table
 
-pub type Records {
-  Records(tasks: table.Table(Int, String))
+pub type Data {
+  Data(tasks: table.Table(Int, String))
 }
 
 pub type Event {
@@ -13,14 +13,14 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   case e {
-    Added(k) -> Records(tasks: table.insert(ctx.records.tasks, k, "task"))
+    Added(k) -> Data(tasks: table.insert(ctx.data.tasks, k, "task"))
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -29,28 +29,28 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(c.input)])
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(c.payload)])
     },
     ensures: [],
   )
 }
 
-fn tasks() -> tazuna.Service(Records) {
+fn tasks() -> tazuna.Service(Data) {
   tazuna.service(
     name: "tasks",
-    initial: Records(tasks: table.new()),
+    initial: Data(tasks: table.new()),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("at most 2", fn(r: Records) { table.size(r.tasks) <= 2 }),
+      tazuna.rule("at most 2", fn(r: Data) { table.size(r.tasks) <= 2 }),
     ],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
@@ -61,17 +61,17 @@ pub fn spec() -> tazuna.Spec {
 fn scope(slots: Int) -> tazuna.Scope {
   tazuna.scope(
     service: tasks(),
-    bounds: tazuna.bounds(at_most: 1, except: [
+    bounds: tazuna.bounds(max_items: 1, except: [
       tazuna.bound(
-        of: tazuna.table_field(fn(r: Records) { r.tasks }),
-        at_most: slots,
+        of: tazuna.table_field(fn(r: Data) { r.tasks }),
+        max_items: slots,
       ),
     ]),
     explore: tazuna.explore(
-      depth: 0,
-      states: 1,
+      max_depth: 0,
+      max_states: 1,
       items_at_most: 1,
-      waits: [],
+      advances: [],
       values: [
         tazuna.values(
           of: tazuna.command_input(add()),
@@ -82,7 +82,7 @@ fn scope(slots: Int) -> tazuna.Scope {
         ),
       ],
     ),
-    search: tazuna.search(steps: 3),
+    search: tazuna.search(max_steps: 3),
   )
 }
 
@@ -90,7 +90,7 @@ fn scope(slots: Int) -> tazuna.Scope {
 pub fn two() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -106,7 +106,7 @@ pub fn two() -> tazuna.Model {
 pub fn three() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),

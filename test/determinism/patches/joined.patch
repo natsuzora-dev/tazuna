@@ -5,9 +5,9 @@
  import tazuna
 +import tazuna/table
  
- pub type Records {
-   Records(total: Int, last: option.Option(Int))
-@@ -141,11 +142,14 @@
+ pub type Data {
+   Data(total: Int, last: option.Option(Int))
+@@ -151,11 +152,14 @@
  }
  
  pub fn spec() -> tazuna.Spec {
@@ -27,22 +27,22 @@
  }
  
  pub fn model() -> tazuna.Model {
-@@ -159,6 +163,31 @@
+@@ -169,6 +173,31 @@
      ),
      scopes: [
        tazuna.scope(
 +        service: ledger(),
-+        bounds: tazuna.bounds(at_most: 2, except: [
++        bounds: tazuna.bounds(max_items: 2, except: [
 +          tazuna.bound(
 +            of: tazuna.table_field(fn(b: Books) { b.entries }),
-+            at_most: 2,
++            max_items: 2,
 +          ),
 +        ]),
 +        explore: tazuna.explore(
-+          depth: 1,
-+          states: 10,
++          max_depth: 1,
++          max_states: 10,
 +          items_at_most: 2,
-+          waits: [],
++          advances: [],
 +          values: [
 +            tazuna.values(
 +              of: tazuna.command_input(book()),
@@ -53,13 +53,13 @@
 +            ),
 +          ],
 +        ),
-+        search: tazuna.search(steps: 2),
++        search: tazuna.search(max_steps: 2),
 +      ),
 +      tazuna.scope(
          service: counter(),
-         bounds: tazuna.bounds(at_most: 1, except: []),
+         bounds: tazuna.bounds(max_items: 1, except: []),
          explore: tazuna.explore(
-@@ -173,3 +202,77 @@
+@@ -183,3 +212,79 @@
      ],
    )
  }
@@ -81,12 +81,12 @@
 +    apply: fn(ctx: tazuna.ApplyContext(Books), e: Booking) {
 +      case e {
 +        Booked(k, t) ->
-+          Books(entries: table.insert(ctx.records.entries, k, t), notes: [
++          Books(entries: table.insert(ctx.data.entries, k, t), notes: [
 +            "a",
 +            "b",
 +            "c",
 +          ])
-+        Sent(_) -> ctx.records
++        Sent(_) -> ctx.data
 +      }
 +    },
 +    declarations: [tazuna.declare_command(book())],
@@ -100,7 +100,7 @@
 +      tazuna.rule("four", fn(_b: Books) { True }),
 +    ],
 +    deadlines: [],
-+    cascade: 2,
++    cascade_limit: 2,
 +  )
 +}
 +
@@ -114,9 +114,9 @@
 +) {
 +  tazuna.command(
 +    callers: tazuna.outside(User, []),
-+    accepts: [],
++    validates: [],
 +    decide: fn(c: tazuna.CommandContext(Books, Caller, Int)) {
-+      Ok([Booked(c.input, "x")])
++      Ok([Booked(c.payload, "x")])
 +    },
 +    ensures: [],
 +  )
@@ -128,9 +128,11 @@
 +    react: fn(_c: tazuna.ReactionContext(Books), e: Booking) {
 +      case e {
 +        Booked(k, _) -> [
-+          tazuna.request_command(command: send(), input: k, on_answer: fn(_a) {
-+            [Sent(k)]
-+          }),
++          tazuna.request_external_command(
++            command: send(),
++            payload: k,
++            on_response: fn(_a) { [Sent(k)] },
++          ),
 +        ]
 +        Sent(_) -> []
 +      }

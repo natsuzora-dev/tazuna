@@ -2,8 +2,8 @@ import gleam/option
 import tazuna
 import tazuna/bag
 
-pub type Records {
-  Records(open: List(List(Int)))
+pub type Data {
+  Data(open: List(List(Int)))
 }
 
 pub type Event {
@@ -14,30 +14,30 @@ pub type Phase {
   Idle
 }
 
-fn apply(_ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
+fn apply(_ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   case e {
-    Opened(at) -> Records(open: at)
+    Opened(at) -> Data(open: at)
   }
 }
 
-fn watch() -> tazuna.Machine(Records, Event, List(Int), Phase) {
+fn watch() -> tazuna.Machine(Data, Event, List(Int), Phase) {
   tazuna.machine(
     name: "watch",
-    instances: fn(r: Records) { bag.from_list(r.open) },
+    instances: fn(r: Data) { bag.from_list(r.open) },
     initial: Idle,
-    on: fn(_c: tazuna.MachineContext(Records, List(Int), Phase), _e: Event) {
+    on: fn(_c: tazuna.MachineContext(Data, List(Int), Phase), _e: Event) {
       tazuna.Stay
     },
     timers: tazuna.no_timers(),
-    effect: fn(_c: tazuna.MachineContext(Records, List(Int), Phase)) { [] },
+    entry: fn(_c: tazuna.MachineContext(Data, List(Int), Phase)) { [] },
     invariants: [],
   )
 }
 
-fn cells(name: String) -> tazuna.Service(Records) {
+fn cells(name: String) -> tazuna.Service(Data) {
   tazuna.service(
     name: name,
-    initial: Records(open: []),
+    initial: Data(open: []),
     apply: apply,
     declarations: [],
     subscriptions: [],
@@ -45,7 +45,7 @@ fn cells(name: String) -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 10,
+    cascade_limit: 10,
   )
 }
 

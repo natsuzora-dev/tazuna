@@ -1,4 +1,4 @@
-//// What other services see of shipping: its records, and the source
+//// What other services see of shipping: its data, and the source
 //// `delivery` with the events it carries. `shipping/service.gleam` defines
 //// the service.
 
@@ -30,12 +30,12 @@ pub type Shipment {
   )
 }
 
-pub type Records {
-  Records(shipments: table.Table(tazuna.Id, Shipment))
+pub type Data {
+  Data(shipments: table.Table(tazuna.Id, Shipment))
 }
 
-pub fn delivery_events() -> tazuna.Source(Delivery) {
-  tazuna.source()
+pub fn delivery_events() -> tazuna.Topic(Delivery) {
+  tazuna.topic()
 }
 
 /// How a parcel's journey ended.

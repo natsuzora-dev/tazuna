@@ -37,7 +37,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     // Each budget was fixed before its first measurement from the reference wall
     // times in ../wall-times.
     budgets: tazuna.budgets(
@@ -46,7 +46,7 @@ pub fn model() -> tazuna.Model {
       // questions fit. explore and search count prove's questions too.
       questions: tazuna.at_most(1500),
       // A state stays in memory: a one-table service's state was measured at
-      // 1.6 KB, and a shop state holds several tables of records, so take 4
+      // 1.6 KB, and a shop state holds several tables of data, so take 4
       // times that; 150,000 states then keep about 1 GB.
       states: tazuna.at_most(150_000),
       // explore runs one service after another on one core, measured at 70,000

@@ -7,7 +7,7 @@ import tazuna
 import tazuna/table
 
 pub fn order_status() -> tazuna.Query(
-  orders.Records,
+  orders.Data,
   caller.Caller,
   tazuna.Id,
   option.Option(orders.Status),
@@ -15,11 +15,9 @@ pub fn order_status() -> tazuna.Query(
 ) {
   tazuna.query(
     callers: tazuna.outside(caller.Customer, []),
-    accepts: [],
-    resolve: fn(
-      ctx: tazuna.QueryContext(orders.Records, caller.Caller, tazuna.Id),
-    ) {
-      case table.get(ctx.records.orders, ctx.input) {
+    validates: [],
+    resolve: fn(ctx: tazuna.QueryContext(orders.Data, caller.Caller, tazuna.Id)) {
+      case table.get(ctx.data.orders, ctx.payload) {
         Ok(found) -> option.Some(found.status)
         Error(Nil) -> option.None
       }

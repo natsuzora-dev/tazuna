@@ -1,11 +1,11 @@
-//// The initial records hold three entries where the scope's bound gives the table two: search has no slots for the
+//// The initial data hold three entries where the scope's bound gives the table two: search has no slots for the
 //// initial state, so check refuses the model.
 
 import tazuna
 import tazuna/table
 
-pub type Records {
-  Records(seen: table.Table(Int, Int))
+pub type Data {
+  Data(seen: table.Table(Int, Int))
 }
 
 pub type Event {
@@ -23,7 +23,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -32,29 +32,29 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: watcher(),
-        bounds: tazuna.bounds(at_most: 1, except: [
+        bounds: tazuna.bounds(max_items: 1, except: [
           tazuna.bound(
-            of: tazuna.table_field(fn(records: Records) { records.seen }),
-            at_most: 2,
+            of: tazuna.table_field(fn(data: Data) { data.seen }),
+            max_items: 2,
           ),
         ]),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [],
         ),
-        search: tazuna.search(steps: 5),
+        search: tazuna.search(max_steps: 5),
       ),
     ],
   )
 }
 
-fn watcher() -> tazuna.Service(Records) {
+fn watcher() -> tazuna.Service(Data) {
   tazuna.service(
     name: "watcher",
-    initial: Records(
+    initial: Data(
       seen: table.new()
       |> table.insert(1, 1)
       |> table.insert(2, 2)
@@ -67,19 +67,19 @@ fn watcher() -> tazuna.Service(Records) {
     reactions: [],
     invariants: invariants(),
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
-  let records = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
+  let data = ctx.data
   case event {
-    Seen(n) -> Records(seen: table.insert(records.seen, n, n))
+    Seen(n) -> Data(seen: table.insert(data.seen, n, n))
   }
 }
 
 fn see() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -88,18 +88,16 @@ fn see() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Seen(ctx.input)])
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Seen(ctx.payload)])
     },
     ensures: [],
   )
 }
 
-fn invariants() -> List(tazuna.Rule(Records)) {
+fn invariants() -> List(tazuna.Rule(Data)) {
   [
-    tazuna.rule("in step", fn(records: Records) {
-      table.size(records.seen) >= 0
-    }),
+    tazuna.rule("in step", fn(data: Data) { table.size(data.seen) >= 0 }),
   ]
 }

@@ -668,7 +668,7 @@ theorem primCode_exact (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok ar
   case externalQuery =>
     simp only [primCode] at h; cases h
     exact frel_tt rfl fun ss s c hr => by cases hr; rfl
-  case requestCommand | requestQuery =>
+  case requestExternalCommand | requestExternalQuery =>
     simp only [primCode] at h; cases h
     refine frel_tt rfl fun ss s c hr => ?_
     obtain ⟨_, _, _, _⟩ := ss
@@ -685,7 +685,7 @@ theorem primCode_exact (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok ar
   case query =>
     simp only [primCode] at h; cases h
     exact frel_tt rfl fun ss s c hr => by cases hr; rfl
-  case sendCommand | sendQuery =>
+  case requestCommand | requestQuery =>
     simp only [primCode] at h; cases h
     refine frel_tt rfl fun ss s c hr => ?_
     obtain ⟨_, _, _, _⟩ := ss

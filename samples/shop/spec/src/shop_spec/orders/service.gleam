@@ -12,10 +12,10 @@ import shop_spec/payments
 import tazuna
 import tazuna/table
 
-pub fn service() -> tazuna.Service(orders.Records) {
+pub fn service() -> tazuna.Service(orders.Data) {
   tazuna.service(
     name: "orders",
-    initial: orders.Records(orders: table.new(), prices: table.new()),
+    initial: orders.Data(orders: table.new(), prices: table.new()),
     apply: state.apply,
     declarations: [
       tazuna.declare_command(commands.set_price()),
@@ -25,7 +25,7 @@ pub fn service() -> tazuna.Service(orders.Records) {
       tazuna.declare_command(commands.confirm_order()),
       tazuna.declare_command(commands.cancel_order_for_reason()),
       tazuna.declare_query(queries.order_status()),
-      tazuna.declare_source(orders.order_events()),
+      tazuna.declare_topic(orders.order_events()),
     ],
     subscriptions: [
       tazuna.subscribe(to: inventory.stock_events(), wrap: state.StockNews),
@@ -37,28 +37,28 @@ pub fn service() -> tazuna.Service(orders.Records) {
     deadlines: [
       deadlines.a_placed_order_is_confirmed_or_cancelled_in_time(),
     ],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    bounds: tazuna.bounds(at_most: 2, except: [
+    bounds: tazuna.bounds(max_items: 2, except: [
       tazuna.bound(
-        of: tazuna.table_field(fn(records: orders.Records) { records.orders }),
-        at_most: 3,
+        of: tazuna.table_field(fn(data: orders.Data) { data.orders }),
+        max_items: 3,
       ),
       tazuna.bound(
-        of: tazuna.table_field(fn(records: orders.Records) { records.prices }),
-        at_most: 2,
+        of: tazuna.table_field(fn(data: orders.Data) { data.prices }),
+        max_items: 2,
       ),
     ]),
     explore: tazuna.explore(
-      depth: 6,
-      states: 20_000,
+      max_depth: 6,
+      max_states: 20_000,
       items_at_most: 2,
-      waits: [],
+      advances: [],
       values: [
         tazuna.values(
           of: tazuna.command_input(commands.set_price()),
@@ -89,14 +89,14 @@ pub fn scope() -> tazuna.Scope {
           outside_ids: 1,
         ),
         tazuna.values(
-          of: tazuna.source_input(inventory.stock_events()),
+          of: tazuna.topic_input(inventory.stock_events()),
           ints: [],
           strings: [],
           dates: [],
           outside_ids: 1,
         ),
         tazuna.values(
-          of: tazuna.source_input(payments.payment_events()),
+          of: tazuna.topic_input(payments.payment_events()),
           ints: [],
           strings: [],
           dates: [],
@@ -104,6 +104,6 @@ pub fn scope() -> tazuna.Scope {
         ),
       ],
     ),
-    search: tazuna.search(steps: 3),
+    search: tazuna.search(max_steps: 3),
   )
 }

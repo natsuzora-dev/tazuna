@@ -157,11 +157,11 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       docOf% Ir.Illegal.handleNotFunction)
     | .duplicateDeclaration => ("Two services or externals list one handle.",
       "List the handle in the one that owns it, and define another handle for the other.", docOf% Ir.Illegal.duplicateDeclaration)
-    | .unknownSource => ("A subscription names a source no service or external lists.",
-      "List the source where its events come from, or subscribe to the one that is listed.",
-      docOf% Ir.Illegal.unknownSource)
-    | .unknownHandle => ("No external lists the external command or query a request names, or a service sends itself one it does not list as open to own.",
-      "List an external command or query on its external; list what the service sends itself in its declarations.", docOf% Ir.Illegal.unknownHandle)
+    | .unknownTopic => ("A subscription names a topic no service or external lists.",
+      "List the topic where its events come from, or subscribe to the one that is listed.",
+      docOf% Ir.Illegal.unknownTopic)
+    | .unknownHandle => ("No external lists the external command or query a request names, or a service requests of itself one it does not list.",
+      "List an external command or query on its external; list what the service requests of itself in its declarations.", docOf% Ir.Illegal.unknownHandle)
     | .notData => ("A type a line or the state writes down holds a function or a fresh-id source.",
       "Keep only data in the type, such as an id.", docOf% Ir.Illegal.notData)
     | .tableKey => ("A table's key holds a list, bag, table, function or type parameter.",
@@ -172,11 +172,11 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
     | .rejectionType => ("A command's or external command's rejection type is neither a custom type nor Never.",
       "Name the reasons in a custom type, or write Never for a command that never rejects.",
       docOf% Ir.Illegal.rejectionType)
-    | .initialInstances => ("A machine's `instances` gives a key at the initial records, where no instance can exist \
-        yet.", "Make the initial records give the machine no key; an instance starts when an event is applied.",
+    | .initialInstances => ("A machine's `instances` gives a key at the initial data, where no instance can exist \
+        yet.", "Make the initial data give the machine no key; an instance starts when an event is applied.",
       docOf% Ir.Illegal.initialInstances)
     | .initialInvariant => ("The initial state breaks an invariant of the service, which `rules` names.",
-      "Decide whether the initial records or the invariant is wrong, and fix that one.",
+      "Decide whether the initial data or the invariant is wrong, and fix that one.",
       docOf% Ir.Illegal.initialInvariant)
     | .initialBounds => ("The initial state, or a value the spec writes, holds more items than the scope's bounds.",
       "Raise the bound at the line's place, or write a smaller value.", docOf% Ir.Illegal.initialBounds)
@@ -189,8 +189,8 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       "Name an input kind, collection or machine of the scope's service.", docOf% Ir.Illegal.notInService)
     | .duplicateSetting => ("A scope holds two `values` of one input kind or two `bound`s of one collection.",
       "Merge the two settings into one.", docOf% Ir.Illegal.duplicateSetting)
-    | .boundField => ("A bound's field function does not read one field of the records as `fn(r) { r.field }`.",
-      "Write the function as `fn(r) { r.field }` for a table, bag or list field of the records.",
+    | .boundField => ("A bound's field function does not read one field of the data as `fn(r) { r.field }`.",
+      "Write the function as `fn(r) { r.field }` for a table, bag or list field of the data.",
       docOf% Ir.Illegal.boundField)
     | .valuesMissing => ("The model gives the fields `inputFields` of an input kind no value to try.",
       "List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field.",
@@ -207,7 +207,7 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       | .nameNotLiteral => [req .file, req .line, req .col, req .namedBy]
       | .handleNotFunction => [req .file, req .line, req .col, req .handleKind]
       | .duplicateDeclaration => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]
-      | .unknownSource => [req .file, req .line, req .col, req .service, req .name]
+      | .unknownTopic => [req .file, req .line, req .col, req .service, req .name]
       | .unknownHandle => [req .file, req .line, req .col, req .handleKind, req .name]
       | .notData | .tableKey => [req .file, req .line, req .col, req .role, req .name]
       | .machineKey | .initialInstances => [req .file, req .line, req .col, req .service, req .machine]
@@ -398,7 +398,7 @@ def ownInfo : Kind → KindInfo
       basis := .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .line, narrowed .cause traceInvalidTags,
         ⟨.what, .when [([.cause], [Trace.Unread.Tag.unlisted.name])],
-          some ([Trace.LineHandle.machine, .request, .source].map (·.ctorName))⟩,
+          some ([Trace.LineHandle.machine, .request, .topic].map (·.ctorName))⟩,
         onTag .part [.cause] [Trace.Unread.Tag.notType.name],
         onTag .handle [.cause] [Trace.Unread.Tag.unlisted.name, Trace.Unread.Tag.notType.name],
         onTag .string [.cause] [Trace.Unread.Tag.wideString.name], onTag .fresh [.cause] [Trace.Unread.Tag.unshownId.name],
@@ -410,9 +410,9 @@ def ownInfo : Kind → KindInfo
         onTag .jsonType [.cause] [Trace.LineError.Tag.keyType.name],
         onTag .held [.cause] [Trace.LineError.Tag.unknownTag.name]] }
   | verify .undecided => {
-      means := "verify used up the model's `tries` before it bound the trace's names to the spec's ids."
-      next := "Raise the model's `tries`, or record a shorter trace."
-      contract := "verify made as many tries as the model's `tries` allows on the trace to bind its names to the \
+      means := "verify used up the model's `try_limit` before it bound the trace's names to the spec's ids."
+      next := "Raise the model's `try_limit`, or record a shorter trace."
+      contract := "verify made as many tries as the model's `try_limit` allows on the trace to bind its names to the \
         spec's ids, and no binding read every window, or, where the last line is a request, faulted there."
       exit := .undecided
       basis := .theorems [`Tazuna.Trace.replayAt_iff]

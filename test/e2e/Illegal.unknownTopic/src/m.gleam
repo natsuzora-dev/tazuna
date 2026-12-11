@@ -1,8 +1,8 @@
 import tazuna
 import tazuna/table
 
-pub type Records {
-  Records(tasks: table.Table(Int, String))
+pub type Data {
+  Data(tasks: table.Table(Int, String))
 }
 
 pub type Event {
@@ -13,13 +13,13 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
-  let r = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), _e: Event) -> Data {
+  let r = ctx.data
   r
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   String,
@@ -28,28 +28,28 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, String)) {
-      Ok([Added(c.input)])
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, String)) {
+      Ok([Added(c.payload)])
     },
     ensures: [],
   )
 }
 
 /// The clock's ticks, which the clock lists.
-fn tick() -> tazuna.Source(Int) {
-  tazuna.source()
+fn tick() -> tazuna.Topic(Int) {
+  tazuna.topic()
 }
 
 /// Ticks as text, which nothing lists: the subscription below names them.
-fn tick_text() -> tazuna.Source(String) {
-  tazuna.source()
+fn tick_text() -> tazuna.Topic(String) {
+  tazuna.topic()
 }
 
-fn tasks(name: String) -> tazuna.Service(Records) {
+fn tasks(name: String) -> tazuna.Service(Data) {
   tazuna.service(
     name: name,
-    initial: Records(tasks: table.new()),
+    initial: Data(tasks: table.new()),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [
@@ -59,14 +59,14 @@ fn tasks(name: String) -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 10,
+    cascade_limit: 10,
   )
 }
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(tasks("tasks"))], externals: [
     tazuna.external(name: "clock", declarations: [
-      tazuna.declare_source(tick()),
+      tazuna.declare_topic(tick()),
     ]),
   ])
 }

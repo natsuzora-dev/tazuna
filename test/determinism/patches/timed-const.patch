@@ -13,7 +13,7 @@
    ctx: tazuna.ApplyContext(AlarmRecords),
 @@ -297,7 +295,7 @@
          armed: table.insert(
-           records.armed,
+           data.armed,
            k,
 -          instant.add(ctx.now, duration.milliseconds(arming())),
 +          instant.add(ctx.now, duration.milliseconds(arming)),

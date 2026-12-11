@@ -7,16 +7,16 @@
 +const most: Int = 3
 +
  fn add() -> tazuna.Command(
-   Records,
+   Data,
    Event,
 @@ -42,8 +44,8 @@
    tazuna.command(
      callers: tazuna.outside(User, []),
-     accepts: [
+     validates: [
 -      tazuna.rule("positive", fn(got: Int) { got > 0 }),
 -      tazuna.rule("small", fn(got: Int) { got <= 3 }),
 +      tazuna.rule("positive", fn(got: Int) { 0 < got }),
 +      tazuna.rule("small", fn(got: Int) { most >= got }),
      ],
-     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-       Ok([Added(c.input)])
+     decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+       Ok([Added(c.payload)])

@@ -775,7 +775,7 @@ theorem declared_query {n : HandleName} {i o : Ty} (hd : Declares ds (.externalQ
   obtain ⟨rfl, rfl⟩ := he
   exact ⟨x, f, pl, hxd⟩
 
-theorem requestCommand_shape {n : HandleName} {i o j e : Ty} {oa : ClosureCode}
+theorem requestExternalCommand_shape {n : HandleName} {i o j e : Ty} {oa : ClosureCode}
     (hd : Declares ds (.externalCommand n i o j)) (ho : ClosureOk P (.fn [Ty.result o j] (.list e)) oa)
     (hdata : (Ty.tuple [i, .tuple [], .tuple oa.key.Γ]).isData = true) :
     ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, some j, .command, oa.key⟩ := by
@@ -790,7 +790,7 @@ theorem requestCommand_shape {n : HandleName} {i o j e : Ty} {oa : ClosureCode}
   simp only [List.mem_filterMap]
   exact ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hdata]⟩
 
-theorem requestQuery_shape {n : HandleName} {i o e : Ty} {ens oa : ClosureCode}
+theorem requestExternalQuery_shape {n : HandleName} {i o e : Ty} {ens oa : ClosureCode}
     (hd : Declares ds (.externalQuery n i o)) (hens : ClosureOk P (.fn [i, o] .bool) ens)
     (ho : ClosureOk P (.fn [o] (.list e)) oa) (hdata : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isData = true) :
     ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, none, .query ens.key, oa.key⟩ := by
@@ -1037,7 +1037,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
     | [_, _], _ => intro ⟨_, ()⟩ ⟨he, _⟩ _; exact ⟨(hp _ rfl).2 rfl, he⟩
   | .command, args, h, _ => match args, ok_length h with | [_, _, _, _, _, _], _ => intro _ _ _; exact (hp _ rfl).1
   | .query, args, h, _ => match args, ok_length h with | [_, _, _, _, _], _ => intro _ _ _; exact (hp _ rfl).1
-  | .requestCommand, args, _, hw =>
+  | .requestExternalCommand, args, _, hw =>
     intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
     have hi : ((Ty.param 1).inst args).within tb = true := by prim_within
     refine sound_bind (sound_sortedE hi) fun it _ => sound_bind (effectT_sound hL _ _ [] oa.env hr (fun hs hd => ?_)
@@ -1048,10 +1048,10 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
       · exact hi
       · rfl
       · exact closure_within hC ho
-    obtain ⟨sh, hsh, hk⟩ := requestCommand_shape hn ho hd
+    obtain ⟨sh, hsh, hk⟩ := requestExternalCommand_shape hn ho hd
     rw [← hk] at hs hd ⊢
     exact hC.requests _ sh hsh hs hd
-  | .requestQuery, args, _, hw =>
+  | .requestExternalQuery, args, _, hw =>
     intro ⟨⟨name, ens⟩, input, oa, ()⟩ ⟨⟨hn, he⟩, _, ho, _⟩ hr
     have hi : ((Ty.param 1).inst args).within tb = true := by prim_within
     refine sound_bind (sound_sortedE hi) fun it _ =>
@@ -1062,10 +1062,10 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
       · exact hi
       · exact closure_within hC he
       · exact closure_within hC ho
-    obtain ⟨sh, hsh, hk⟩ := requestQuery_shape hn he ho hd
+    obtain ⟨sh, hsh, hk⟩ := requestExternalQuery_shape hn he ho hd
     rw [← hk] at hs hd ⊢
     exact hC.requests _ sh hsh hs hd
-  | .sendCommand, args, _, hw =>
+  | .requestCommand, args, _, hw =>
     intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
     have hi : ((Ty.param 3).inst args).within tb = true := by prim_within
     refine sound_bind (sound_sortedE hi) fun _ _ =>
@@ -1080,7 +1080,7 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
     simp only at hsite hΓ hs hd ⊢
     subst hsite hΓ
     exact (hany rfl).1 name _ _ _ _ _ _ hn s hs' hs hd
-  | .sendQuery, args, _, hw =>
+  | .requestQuery, args, _, hw =>
     intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
     have hi : ((Ty.param 3).inst args).within tb = true := by prim_within
     refine sound_bind (sound_sortedE hi) fun _ _ =>
@@ -1096,10 +1096,10 @@ theorem primCode_sound (hC : Covers tb L P ds) (p : Prim) (lit : p.Lit) (args : 
     subst hsite hΓ
     exact (hany rfl).2 name _ _ _ _ _ _ hn s hs' hs hd
   | .spec, _, _, hw | .service, _, _, hw | .anyService, _, _, hw | .machine, _, _, hw | .anyMachine, _, _, hw | .timers, _, _, hw | .noTimers, _, _, hw | .lateByAtMost, _, _, hw
-  | .noBound, _, _, hw | .reaction, _, _, hw
-  | .external, _, _, hw | .source, _, _, hw | .declareCommand, _, _, hw | .declareQuery, _, _, hw | .declareSource, _, _, hw | .declareExternalCommand, _, _, hw
+  | .unbounded, _, _, hw | .reaction, _, _, hw
+  | .external, _, _, hw | .source, _, _, hw | .declareCommand, _, _, hw | .declareQuery, _, _, hw | .declareTopic, _, _, hw | .declareExternalCommand, _, _, hw
   | .declareExternalQuery, _, _, hw | .subscribe, _, _, hw | .model, _, _, hw | .scope, _, _, hw | .bounds, _, _, hw | .values, _, _, hw | .explore, _, _, hw | .search, _, _, hw
-  | .commandInput, _, _, hw | .queryInput, _, _, hw | .sourceInput, _, _, hw | .externalCommandInput, _, _, hw | .externalQueryInput, _, _, hw | .budgets, _, _, hw | .atMost, _, _, hw | .noLimit, _, _, hw | .bound, _, _, hw | .tableField, _, _, hw | .bagField, _, _, hw | .listField, _, _, hw | .machineInstances, _, _, hw | .response, _, _, hw => exact ⟨rfl, rfl⟩
+  | .commandInput, _, _, hw | .queryInput, _, _, hw | .topicInput, _, _, hw | .externalCommandInput, _, _, hw | .externalQueryInput, _, _, hw | .budgets, _, _, hw | .atMost, _, _, hw | .noLimit, _, _, hw | .bound, _, _, hw | .tableField, _, _, hw | .bagField, _, _, hw | .listField, _, _, hw | .machineInstances, _, _, hw | .response, _, _, hw => exact ⟨rfl, rfl⟩
   | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => intro _ _ _; trivial
   | .rule, _, _, hw => intro _ _ _; exact ⟨by prim_within, fun _ => trivial⟩
 
@@ -1283,7 +1283,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
   split at hsp
   · rename_i p ts hp _
     cases p <;> simp only [Prim.sends, Bool.false_eq_true] at hsp
-    case sendCommand =>
+    case requestCommand =>
       rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
       simp only [ExprsAt.globalCallAt?, ExprsAt.closeSiteAt?] at hw
       simp only [encode, primCode]
@@ -1309,7 +1309,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
           refine sitesOf_filter hs' sid (hsite.trans ?_)
           rw [hoa]
           exact closeSite_code gs σ oa hcs ao ho_eq
-      refine sound_bind (p := fun x => CodeOk tb L P ds H (Ty.inst ts Prim.sendCommand.sig.ret) x.1) (sound_placed <| sound_bind (sound_sortedE hiw) fun _ _ =>
+      refine sound_bind (p := fun x => CodeOk tb L P ds H (Ty.inst ts Prim.requestCommand.sig.ret) x.1) (sound_placed <| sound_bind (sound_sortedE hiw) fun _ _ =>
         sound_bind (ownT_sound hL _ _ oaC.env hr (fun hs hd => ?_)
           (Ty.within_tuple.2 fun t ht => by
             simp only [OwnKey.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
@@ -1320,7 +1320,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
       obtain ⟨⟨site, Γ⟩, env⟩ := oaC
       simp only at hsite hΓ hs hd ⊢
       subst hsite hΓ
-      refine hw.1 name ((Ty.param 0).inst ts) _ _ _ _ Ty.sendable ?_ s hsIn hs hd
+      refine hw.1 name ((Ty.param 0).inst ts) _ _ _ _ Ty.ownAllowed ?_ s hsIn hs hd
       cases hgc : n.globalCall? with
       | none => simp only [SendSite.handlesIn, Option.map_none]; exact hn
       | some k =>
@@ -1330,7 +1330,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
         simp only [SendSite.handlesIn, Option.map_some]
         rw [hname]
         exact h1
-    case sendQuery =>
+    case requestQuery =>
       rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
       simp only [ExprsAt.globalCallAt?, ExprsAt.closeSiteAt?] at hw
       simp only [encode, primCode]
@@ -1356,7 +1356,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
           refine sitesOf_filter hs' sid (hsite.trans ?_)
           rw [hoa]
           exact closeSite_code gs σ oa hcs ao ho_eq
-      refine sound_bind (p := fun x => CodeOk tb L P ds H (Ty.inst ts Prim.sendQuery.sig.ret) x.1) (sound_placed <| sound_bind (sound_sortedE hiw) fun _ _ =>
+      refine sound_bind (p := fun x => CodeOk tb L P ds H (Ty.inst ts Prim.requestQuery.sig.ret) x.1) (sound_placed <| sound_bind (sound_sortedE hiw) fun _ _ =>
         sound_bind (ownT_sound hL _ _ oaC.env hr (fun hs hd => ?_)
           (Ty.within_tuple.2 fun t ht => by
             simp only [OwnKey.fields, List.mem_cons, List.not_mem_nil, or_false] at ht
@@ -1367,7 +1367,7 @@ theorem sendCall_sound (hC : Covers tb L P ds) {Γ ps : List Ty} {r : Ty} (σ : 
       obtain ⟨⟨site, Γ⟩, env⟩ := oaC
       simp only at hsite hΓ hs hd ⊢
       subst hsite hΓ
-      refine hw.2 name ((Ty.param 0).inst ts) _ _ _ _ Ty.sendable ?_ s hsIn hs hd
+      refine hw.2 name ((Ty.param 0).inst ts) _ _ _ _ Ty.ownAllowed ?_ s hsIn hs hd
       cases hgc : n.globalCall? with
       | none => simp only [SendSite.handlesIn, Option.map_none]; exact hn
       | some k =>

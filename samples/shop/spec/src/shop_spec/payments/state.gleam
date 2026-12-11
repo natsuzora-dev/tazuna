@@ -1,4 +1,4 @@
-//// The events that write payments' records, and the rules the records keep.
+//// The events that write payments' data, and the rules the data keep.
 
 import shop_spec/orders
 import shop_spec/payments
@@ -16,25 +16,25 @@ pub type Event {
 }
 
 pub fn apply(
-  ctx: tazuna.ApplyContext(payments.Records),
+  ctx: tazuna.ApplyContext(payments.Data),
   event: Event,
-) -> payments.Records {
-  let records = ctx.records
+) -> payments.Data {
+  let data = ctx.data
   case event {
     ChargeStarted(order:, amount:) ->
-      payments.Records(payments: table.insert(
-        records.payments,
+      payments.Data(payments: table.insert(
+        data.payments,
         order,
         payments.Payment(amount:, status: payments.Charging, cancelled: False),
       ))
     ChargeCaptured(order:, transaction:) ->
-      set_status(records, order, payments.Captured(transaction:))
-    ChargeDeclined(order:) -> set_status(records, order, payments.Declined)
+      set_status(data, order, payments.Captured(transaction:))
+    ChargeDeclined(order:) -> set_status(data, order, payments.Declined)
     RefundStarted(order:, transaction:, ..) ->
-      set_status(records, order, payments.Refunding(transaction:))
-    RefundCompleted(order:) -> set_status(records, order, payments.Refunded)
+      set_status(data, order, payments.Refunding(transaction:))
+    RefundCompleted(order:) -> set_status(data, order, payments.Refunded)
     RefundRefused(order:) ->
-      update(records, order, fn(payment) {
+      update(data, order, fn(payment) {
         case payment.status {
           payments.Refunding(transaction:) ->
             payments.Payment(..payment, status: payments.Refused(transaction:))
@@ -42,55 +42,48 @@ pub fn apply(
         }
       })
     OrderNews(news: orders.OrderWithdrawn(order:)) ->
-      update(records, order, fn(payment) {
+      update(data, order, fn(payment) {
         payments.Payment(..payment, cancelled: True)
       })
-    OrderNews(..) -> records
+    OrderNews(..) -> data
   }
 }
 
 fn set_status(
-  records: payments.Records,
+  data: payments.Data,
   order: tazuna.Id,
   status: payments.Status,
-) -> payments.Records {
-  update(records, order, fn(payment) { payments.Payment(..payment, status:) })
+) -> payments.Data {
+  update(data, order, fn(payment) { payments.Payment(..payment, status:) })
 }
 
 fn update(
-  records: payments.Records,
+  data: payments.Data,
   order: tazuna.Id,
   change: fn(payments.Payment) -> payments.Payment,
-) -> payments.Records {
-  case table.get(records.payments, order) {
+) -> payments.Data {
+  case table.get(data.payments, order) {
     Ok(found) ->
-      payments.Records(payments: table.insert(
-        records.payments,
-        order,
-        change(found),
-      ))
-    Error(Nil) -> records
+      payments.Data(payments: table.insert(data.payments, order, change(found)))
+    Error(Nil) -> data
   }
 }
 
-pub fn invariants() -> List(tazuna.Rule(payments.Records)) {
+pub fn invariants() -> List(tazuna.Rule(payments.Data)) {
   [
-    tazuna.rule("every amount is positive", fn(records: payments.Records) {
-      table.all(records.payments, satisfying: fn(_order, found) {
+    tazuna.rule("every amount is positive", fn(data: payments.Data) {
+      table.all(data.payments, satisfying: fn(_order, found) {
         found.amount > 0
       })
     }),
-    tazuna.rule(
-      "no cancelled order keeps its money",
-      fn(records: payments.Records) {
-        table.all(records.payments, satisfying: fn(_order, found) {
-          case found {
-            payments.Payment(status: payments.Captured(..), cancelled: True, ..) ->
-              False
-            _ -> True
-          }
-        })
-      },
-    ),
+    tazuna.rule("no cancelled order keeps its money", fn(data: payments.Data) {
+      table.all(data.payments, satisfying: fn(_order, found) {
+        case found {
+          payments.Payment(status: payments.Captured(..), cancelled: True, ..) ->
+            False
+          _ -> True
+        }
+      })
+    }),
   ]
 }

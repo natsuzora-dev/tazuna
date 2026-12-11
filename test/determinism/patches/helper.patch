@@ -2,14 +2,14 @@
 +++ m.gleam
 @@ -48,8 +48,7 @@
      callers: tazuna.outside(User, []),
-     accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
-     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
--      use <- tazuna.require(c.input < 1000, or: TooLarge)
--      Ok([Added(c.input)])
-+      add_within(c.input)
+     validates: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
+     decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+-      use <- tazuna.require(c.payload < 1000, or: TooLarge)
+-      Ok([Added(c.payload)])
++      add_within(c.payload)
      },
      ensures: [
-       tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+       tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
 @@ -59,6 +58,11 @@
    )
  }
@@ -20,5 +20,5 @@
 +}
 +
  fn audit() -> tazuna.Command(
-   Records,
+   Data,
    Event,

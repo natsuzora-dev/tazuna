@@ -3,8 +3,8 @@
 
 import tazuna
 
-pub type Records {
-  Records(count: Int)
+pub type Data {
+  Data(count: Int)
 }
 
 pub type Event {
@@ -22,7 +22,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -31,27 +31,27 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 3,
-          states: 100,
+          max_depth: 3,
+          max_states: 100,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
     ],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(count: 0),
-    apply: fn(ctx: tazuna.ApplyContext(Records), event) {
+    initial: Data(count: 0),
+    apply: fn(ctx: tazuna.ApplyContext(Data), event) {
       case event {
-        Added(amount) -> Records(count: ctx.records.count + amount)
+        Added(amount) -> Data(count: ctx.data.count + amount)
       }
     },
     declarations: [tazuna.declare_command(add())],
@@ -59,17 +59,17 @@ fn counter() -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("the count is never negative", fn(records: Records) {
-        records.count >= 0
+      tazuna.rule("the count is never negative", fn(data: Data) {
+        data.count >= 0
       }),
     ],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -78,9 +78,9 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(ctx.input)])
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(ctx.payload)])
     },
     ensures: [],
   )

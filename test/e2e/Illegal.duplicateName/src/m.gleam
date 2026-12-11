@@ -1,8 +1,8 @@
 import tazuna
 import tazuna/table
 
-pub type Records {
-  Records(tasks: table.Table(Int, String))
+pub type Data {
+  Data(tasks: table.Table(Int, String))
 }
 
 pub type Event {
@@ -17,13 +17,13 @@ fn send() -> tazuna.ExternalCommand(String, Nil, tazuna.Never) {
   tazuna.external_command()
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
-  let r = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), _e: Event) -> Data {
+  let r = ctx.data
   r
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   String,
@@ -32,26 +32,26 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, String)) {
-      Ok([Added(c.input)])
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, String)) {
+      Ok([Added(c.payload)])
     },
     ensures: [],
   )
 }
 
-fn notify() -> tazuna.Reaction(Records, Event) {
+fn notify() -> tazuna.Reaction(Data, Event) {
   tazuna.reaction(name: "notify", react: fn(_c, _e) { [] })
 }
 
-fn notify_again() -> tazuna.Reaction(Records, Event) {
+fn notify_again() -> tazuna.Reaction(Data, Event) {
   tazuna.reaction(name: "notify", react: fn(_c, _e) { [] })
 }
 
-fn tasks(name: String) -> tazuna.Service(Records) {
+fn tasks(name: String) -> tazuna.Service(Data) {
   tazuna.service(
     name: name,
-    initial: Records(tasks: table.new()),
+    initial: Data(tasks: table.new()),
     apply: apply,
     declarations: [
       tazuna.declare_command(add()),
@@ -62,7 +62,7 @@ fn tasks(name: String) -> tazuna.Service(Records) {
     reactions: [notify(), notify_again()],
     invariants: [],
     deadlines: [],
-    cascade: 10,
+    cascade_limit: 10,
   )
 }
 

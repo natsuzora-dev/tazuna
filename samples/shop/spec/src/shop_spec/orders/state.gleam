@@ -1,4 +1,4 @@
-//// The events that write orders' records, and the rules the records keep.
+//// The events that write orders' data, and the rules the data keep.
 
 import shop_spec/inventory
 import shop_spec/orders
@@ -25,21 +25,18 @@ pub type Event {
 }
 
 pub fn apply(
-  ctx: tazuna.ApplyContext(orders.Records),
+  ctx: tazuna.ApplyContext(orders.Data),
   event: Event,
-) -> orders.Records {
-  let records = ctx.records
+) -> orders.Data {
+  let data = ctx.data
   case event {
     PriceSet(sku:, price:) ->
-      orders.Records(
-        ..records,
-        prices: table.insert(records.prices, sku, price),
-      )
+      orders.Data(..data, prices: table.insert(data.prices, sku, price))
     OrderPlaced(order:, email:, lines:, total:) ->
-      orders.Records(
-        ..records,
+      orders.Data(
+        ..data,
         orders: table.insert(
-          records.orders,
+          data.orders,
           order,
           orders.Order(
             email:,
@@ -51,11 +48,11 @@ pub fn apply(
         ),
       )
     PaymentRequested(order:, ..) ->
-      set_status(records, order, orders.AwaitingPayment)
-    OrderConfirmed(order:) -> set_status(records, order, orders.Confirmed)
+      set_status(data, order, orders.AwaitingPayment)
+    OrderConfirmed(order:) -> set_status(data, order, orders.Confirmed)
     OrderCancelled(order:, reason:) ->
-      set_status(records, order, orders.Cancelled(reason:))
-    StockNews(..) | PaymentNews(..) -> records
+      set_status(data, order, orders.Cancelled(reason:))
+    StockNews(..) | PaymentNews(..) -> data
   }
 }
 
@@ -64,21 +61,17 @@ pub fn time_to_pay() -> duration.Duration {
 }
 
 fn set_status(
-  records: orders.Records,
+  data: orders.Data,
   order: tazuna.Id,
   status: orders.Status,
-) -> orders.Records {
-  case table.get(records.orders, order) {
+) -> orders.Data {
+  case table.get(data.orders, order) {
     Ok(found) ->
-      orders.Records(
-        ..records,
-        orders: table.insert(
-          records.orders,
-          order,
-          orders.Order(..found, status:),
-        ),
+      orders.Data(
+        ..data,
+        orders: table.insert(data.orders, order, orders.Order(..found, status:)),
       )
-    Error(Nil) -> records
+    Error(Nil) -> data
   }
 }
 
@@ -89,15 +82,13 @@ pub fn is_open(status: orders.Status) -> Bool {
   }
 }
 
-pub fn invariants() -> List(tazuna.Rule(orders.Records)) {
+pub fn invariants() -> List(tazuna.Rule(orders.Data)) {
   [
-    tazuna.rule("every price is positive", fn(records: orders.Records) {
-      table.all(records.prices, satisfying: fn(_sku, price) { price > 0 })
+    tazuna.rule("every price is positive", fn(data: orders.Data) {
+      table.all(data.prices, satisfying: fn(_sku, price) { price > 0 })
     }),
-    tazuna.rule("every total is positive", fn(records: orders.Records) {
-      table.all(records.orders, satisfying: fn(_order, found) {
-        found.total > 0
-      })
+    tazuna.rule("every total is positive", fn(data: orders.Data) {
+      table.all(data.orders, satisfying: fn(_order, found) { found.total > 0 })
     }),
   ]
 }

@@ -1,7 +1,7 @@
 import tazuna
 
-pub type Records {
-  Records(total: Int)
+pub type Data {
+  Data(total: Int)
 }
 
 pub type Event {
@@ -16,15 +16,15 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
+  let r = ctx.data
   case e {
-    Added(n) -> Records(total: r.total + n)
+    Added(n) -> Data(total: r.total + n)
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -33,42 +33,42 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(c.input)])
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(c.payload)])
     },
     ensures: [
-      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
-        after.records.total > after.ctx.records.total
+      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
+        after.data.total > after.ctx.data.total
       }),
     ],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0),
+    initial: Data(total: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
+    invariants: [tazuna.rule("not negative", fn(r: Data) { r.total >= 0 })],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn tally_apply(ctx: tazuna.ApplyContext(Records), e: Tallied) -> Records {
-  let r = ctx.records
+fn tally_apply(ctx: tazuna.ApplyContext(Data), e: Tallied) -> Data {
+  let r = ctx.data
   case e {
-    Counted(n) -> Records(total: r.total + n)
+    Counted(n) -> Data(total: r.total + n)
   }
 }
 
 fn tally_add() -> tazuna.Command(
-  Records,
+  Data,
   Tallied,
   Caller,
   Int,
@@ -77,18 +77,18 @@ fn tally_add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Counted(c.input)])
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Counted(c.payload)])
     },
     ensures: [],
   )
 }
 
-fn tally() -> tazuna.Service(Records) {
+fn tally() -> tazuna.Service(Data) {
   tazuna.service(
     name: "tally",
-    initial: Records(total: 0),
+    initial: Data(total: 0),
     apply: tally_apply,
     declarations: [tazuna.declare_command(tally_add())],
     subscriptions: [],
@@ -96,7 +96,7 @@ fn tally() -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
@@ -110,7 +110,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -119,12 +119,12 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: tally(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(add()),
@@ -135,7 +135,7 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 1),
+        search: tazuna.search(max_steps: 1),
       ),
     ],
   )

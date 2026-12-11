@@ -3,30 +3,30 @@
 
 import tazuna
 
-pub type Records {
-  Records(count: Int)
+pub type Data {
+  Data(count: Int)
 }
 
 pub type Event {
   Bumped
 }
 
-fn bump() -> tazuna.Command(Records, Event, Nil, Nil, Nil, tazuna.OutsideOnly) {
+fn bump() -> tazuna.Command(Data, Event, Nil, Nil, Nil, tazuna.OutsideOnly) {
   tazuna.command(
     callers: tazuna.outside(Nil, []),
-    accepts: [],
+    validates: [],
     decide: fn(_ctx) { Ok([Bumped]) },
     ensures: [],
   )
 }
 
 fn send(
-  command: tazuna.Command(Records, Event, Nil, Nil, Nil, reach),
-) -> tazuna.Effect(Event) {
+  command: tazuna.Command(Data, Event, Nil, Nil, Nil, own),
+) -> tazuna.Request(Event) {
   // mismatch
-  tazuna.send_command(command:, input: Nil, on_answer: fn(_a) { [] })
+  tazuna.request_command(command:, payload: Nil, on_response: fn(_a) { [] })
 }
 
-pub fn again() -> tazuna.Reaction(Records, Event) {
+pub fn again() -> tazuna.Reaction(Data, Event) {
   tazuna.reaction(name: "again", react: fn(_ctx, _e) { [send(bump())] })
 }

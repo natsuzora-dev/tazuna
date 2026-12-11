@@ -34,44 +34,44 @@ pub type Id
 /// The services a spec defines and the externals they talk to.
 pub type Spec
 
-/// A service: its records, the events that write them, and what it reacts to.
-pub type Service(records)
+/// A service: its data, the events that write it, and what it reacts to.
+pub type Service(data)
 
-/// A request that may write records through events. `reach` is `Sendable` when the service may send it itself, else `OutsideOnly`.
-pub type Command(records, event, caller, input, rejection, reach)
+/// A request that may write the data through events. `own` is `OwnAllowed` when the service may request it itself, else `OutsideOnly`.
+pub type Command(data, event, caller, payload, rejection, own)
 
-/// A request that answers from the records and writes nothing. `reach` is `Sendable` when the service may send it itself, else `OutsideOnly`.
-pub type Query(records, caller, input, output, reach)
+/// A request that returns a result from the data and writes nothing. `own` is `OwnAllowed` when the service may request it itself, else `OutsideOnly`.
+pub type Query(data, caller, payload, result, own)
 
-/// Who may run a command or query: `outside`, `own` or `outside_and_own` makes one, and `reach` says whether `Own` is among them.
-pub type Callers(caller, reach)
+/// Who may run a command or query: `outside`, `own` or `outside_and_own` makes one, and `own` says whether `Own` is among them.
+pub type Callers(caller, own)
 
 /// State kept per instance; an instance lives while its key is among the machine's instances.
-pub type Machine(records, event, key, state)
+pub type Machine(data, event, key, state)
 
-/// How late a machine's timer may fire after its deadline: a bound the spec states, or none.
-pub type Firing
+/// How late a machine's timer may fire after its due time: a bound the spec states, or none.
+pub type Lateness
 
-/// Effects for each event, without state of its own.
-pub type Reaction(records, event)
+/// Requests for each event, without state of its own.
+pub type Reaction(data, event)
 
 /// A service outside the spec, known by what it accepts and sends.
 pub type External
 
 /// A command an external accepts.
-pub type ExternalCommand(input, output, rejection)
+pub type ExternalCommand(payload, result, rejection)
 
-/// A query an external answers.
-pub type ExternalQuery(input, output)
+/// A query an external resolves.
+pub type ExternalQuery(payload, result)
 
 /// Events of one name that a service or an external sends.
-pub type Source(event)
+pub type Topic(event)
 
-/// A command, query or source as its owner lists it: the service or external whose list holds it owns it. A service's carry its records, event and caller; an external's carry `External` three times, so neither list takes the other's.
-pub type Declared(records, event, caller)
+/// A command, query or topic as its owner lists it: the service or external whose list holds it owns it. A service's carry its data, event and caller; an external's carry `External` three times, so neither list takes the other's.
+pub type Declared(data, event, caller)
 
-/// A request to an external or to a command or query of the same service; its answer becomes events. A request to an external goes out at once; an own command or query waits its turn in the step's cascade.
-pub type Effect(event)
+/// A request to an external or to a command or query of the same service; its response becomes events. A request to an external goes out at once; an own command or query waits its turn in the step's cascade.
+pub type Request(event)
 
 /// Another service's event, received as one of this service's.
 pub type Subscription(event)
@@ -83,7 +83,7 @@ pub type Model
 pub type Scope
 
 /// The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.
-pub type Values(records)
+pub type Values(data)
 
 /// At most how much of one measure a run of the model may spend, or no limit.
 pub type Limit
@@ -92,34 +92,34 @@ pub type Limit
 pub type Budgets
 
 /// The most items each collection of a service's state and inputs holds in what prove and search consider.
-pub type Bounds(records)
+pub type Bounds(data)
 
 /// At most how many items one collection of a service's state holds at any time.
-pub type Bound(records)
+pub type Bound(data)
 
-/// A collection of a service's state that a bound names: a table, bag or list field of the records, or a machine's table of instances.
-pub type Collection(records)
+/// A collection of a service's state that a bound names: a table, bag or list field of the data, or a machine's table of instances.
+pub type Collection(data)
 
-/// After one event, another within a time, by a deadline the records keep.
-pub type Deadline(records, event)
+/// After one event, another within a time, by a deadline the data keeps.
+pub type Deadline(data, event)
 
 /// Where a command's new ids come from.
 pub type Fresh
 
-/// A service with its records type erased, so that a spec lists services of different records: `any_service` makes one.
+/// A service with its data type erased, so that a spec lists services of different data types: `any_service` makes one.
 pub type AnyService
 
 /// A machine with its key and state types erased, so that a service lists machines of different keys and states: `any_machine` makes one.
-pub type AnyMachine(records, event)
+pub type AnyMachine(data, event)
 
 /// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.
-pub type Timers(records, key, state)
+pub type Timers(data, key, state)
 
-/// A kind of input a service takes, as a value set names it: a command or query of its own, a source it subscribes to, or an external command or query whose answers it receives.
-pub type InputKind(records)
+/// A kind of input a service takes, as a value set names it: a command or query of its own, a topic it subscribes to, or an external command or query whose responses it receives.
+pub type InputKind(data)
 
-/// What `explore` covers in one service: its caps, the most items of an input's collections, the waits it tries and the values of each input kind.
-pub type Explore(records)
+/// What `explore` covers in one service: its caps, the most items of an input's collections, the advances of the clock it tries and the values of each input kind.
+pub type Explore(data)
 
 /// What `search` covers in one service: the most inputs of a run it unrolls.
 pub type Search
@@ -127,12 +127,12 @@ pub type Search
 /// A named rule: `rule(name, holds)` makes one, and it holds of a subject where `holds` gives True.
 pub type Rule(subject)
 
-/// What `decide` and `ensures` see: the records before the command's events, its caller and input, the time of the step that runs it, own commands included, and the source of the ids it makes fresh.
-pub type CommandContext(records, caller, input) {
+/// What `decide` and `ensures` see: the data before the command's events, its caller and payload, the time of the step that runs it, own commands included, and where the ids it makes fresh come from.
+pub type CommandContext(data, caller, payload) {
   CommandContext(
-    records: records,
-    caller: Origin(caller),
-    input: input,
+    data: data,
+    caller: Caller(caller),
+    payload: payload,
     now: instant.Instant,
     fresh: Fresh,
   )
@@ -148,22 +148,22 @@ pub type Timer(state) {
   Timer(at: instant.Instant, enter: state)
 }
 
-/// What a machine's functions see of one instance: the records, its key and state, and the time of the step. `on` and `effect` see the records after the event is applied; `invariants` see them once the step's cascade ends.
-pub type MachineContext(records, key, state) {
-  MachineContext(records: records, key: key, state: state, now: instant.Instant)
+/// What a machine's functions see of one instance: the data, its key and state, and the time of the step. `on` and `entry` see the data after the event is applied; `invariants` see it once the step's cascade ends.
+pub type MachineContext(data, key, state) {
+  MachineContext(data: data, key: key, state: state, now: instant.Instant)
 }
 
-/// What `react` sees: the records after the event is applied, and the time of the step.
-pub type ReactionContext(records) {
-  ReactionContext(records: records, now: instant.Instant)
+/// What `react` sees: the data after the event is applied, and the time of the step.
+pub type ReactionContext(data) {
+  ReactionContext(data: data, now: instant.Instant)
 }
 
-/// What `resolve` sees: the records, its caller and input, and the time of the step that runs it.
-pub type QueryContext(records, caller, input) {
+/// What `resolve` sees: the data, its caller and payload, and the time of the step that runs it.
+pub type QueryContext(data, caller, payload) {
   QueryContext(
-    records: records,
-    caller: Origin(caller),
-    input: input,
+    data: data,
+    caller: Caller(caller),
+    payload: payload,
     now: instant.Instant,
   )
 }
@@ -171,31 +171,31 @@ pub type QueryContext(records, caller, input) {
 /// A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach.
 pub type Never
 
-/// Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. `ctx.caller` is the one that ran.
-pub type Origin(caller) {
-  Outside(caller)
+/// Who runs a command or query: `Outside(outside)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `request_command` or `request_query`. `ctx.caller` is the one that ran.
+pub type Caller(outside) {
+  Outside(outside)
   Own
 }
 
-/// What `apply` sees: the records before the event, and the time of the step that applies it.
-pub type ApplyContext(records) {
-  ApplyContext(records: records, now: instant.Instant)
+/// What `apply` sees: the data before the event, and the time of the step that applies it.
+pub type ApplyContext(data) {
+  ApplyContext(data: data, now: instant.Instant)
 }
 
-/// What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock.
-pub type TimerContext(records, key, state) {
-  TimerContext(records: records, key: key, state: state)
+/// What `due` sees of one instance: its key and state and the data, but no time, so a timer it gives cannot move on with the clock.
+pub type TimerContext(data, key, state) {
+  TimerContext(data: data, key: key, state: state)
 }
 
-/// The `reach` of a command or query whose callers include `Own`: only such a one goes to `send_command` or `send_query`.
-pub type Sendable
+/// The `own` of a command or query whose callers include `Own`: only such a one goes to `request_command` or `request_query`.
+pub type OwnAllowed
 
-/// The `reach` of a command or query only outside callers may send: `send_command` and `send_query` take no such one.
+/// The `own` of a command or query only outside callers may request: `request_command` and `request_query` take no such one.
 pub type OutsideOnly
 
-/// What a command's `ensures` rules see: the command's context, and the records right after its events are applied.
-pub type After(records, caller, input) {
-  After(ctx: CommandContext(records, caller, input), records: records)
+/// What a command's `ensures` rules see: the command's context, and the data right after its events are applied.
+pub type After(data, caller, payload) {
+  After(ctx: CommandContext(data, caller, payload), data: data)
 }
 
 /// `use <- tazuna.require(holds, or: rejection)`: the rest of the block when it holds, else the rejection.
@@ -220,44 +220,44 @@ pub fn spec(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and every run starts from `initial` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with the fault `cascadeLimit`. Own commands and queries run first in, first out: one that an event starts waits behind every one already started. The effects of one event start in the order `machines` lists the machines, each machine's instances in the order of their keys, and then in the order `reactions` lists the reactions, so reordering either list can change an outcome. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with the fault `invariant`. A step that faults leaves the state as it was.
+/// A service. `apply` folds an event into the data: events are the only writes, so a time the data keeps, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and topics it declares, and every run starts from `initial` at time 0. `cascade_limit` is the most own commands and queries one step may run, each started by a `request_command` or `request_query` request, the same limit for every input; a step that runs more faults with the fault `cascadeLimit`. Own commands and queries run first in, first out: one that an event starts waits behind every one already started. The requests of one event start in the order `machines` lists the machines, each machine's instances in the order of their keys, and then in the order `reactions` lists the reactions, so reordering either list can change an outcome. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with the fault `invariant`. A step that faults leaves the state as it was.
 pub fn service(
   name _name: String,
-  initial _initial: records,
-  apply _apply: fn(ApplyContext(records), event) -> records,
-  declarations _declarations: List(Declared(records, event, caller)),
+  initial _initial: data,
+  apply _apply: fn(ApplyContext(data), event) -> data,
+  declarations _declarations: List(Declared(data, event, caller)),
   subscriptions _subscriptions: List(Subscription(event)),
-  machines _machines: List(AnyMachine(records, event)),
-  reactions _reactions: List(Reaction(records, event)),
-  invariants _invariants: List(Rule(records)),
-  deadlines _deadlines: List(Deadline(records, event)),
-  cascade _cascade: Int,
-) -> Service(records) {
+  machines _machines: List(AnyMachine(data, event)),
+  reactions _reactions: List(Reaction(data, event)),
+  invariants _invariants: List(Rule(data)),
+  deadlines _deadlines: List(Deadline(data, event)),
+  cascade_limit _cascade_limit: Int,
+) -> Service(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The service with its records type erased, for a spec's list of services, whose records differ.
-pub fn any_service(_service: Service(records)) -> AnyService {
+/// The service with its data type erased, for a spec's list of services, whose data types differ.
+pub fn any_service(_service: Service(data)) -> AnyService {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A command. The call is the whole body of a function without parameters, and that function is the command: its name is the command's name, as `fn add()` defines the command `add`. An origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with the fault `invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with the fault `ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`. The service that lists it owns it.
+/// A command. The call is the whole body of a function without parameters, and that function is the command: its name is the command's name, as `fn add()` defines the command `add`. A caller `callers` does not list or a payload breaking `validates` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets a response that says why and changes nothing; an Invalid own command faults the step with the fault `invalidEffect`. `ensures` is checked only when `decide` accepts, on the data right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with the fault `ensures`. `callers` names the outside callers that may request it and whether the service requests it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `request_command`. The service that lists it owns it.
 pub fn command(
-  callers _callers: Callers(caller, reach),
-  accepts _accepts: List(Rule(input)),
-  decide _decide: fn(CommandContext(records, caller, input)) ->
+  callers _callers: Callers(caller, own),
+  validates _validates: List(Rule(payload)),
+  decide _decide: fn(CommandContext(data, caller, payload)) ->
     Result(List(event), rejection),
-  ensures _ensures: List(Rule(After(records, caller, input))),
-) -> Command(records, event, caller, input, rejection, reach) {
+  ensures _ensures: List(Rule(After(data, caller, payload))),
+) -> Command(data, event, caller, payload, rejection, own) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A query, named by the function whose whole body the call is, as a command is: it answers from the records, writes nothing and makes no ids, so `resolve` sees no source of fresh ids. `callers` works as a command's does, with `send_query`. The service that lists it owns it.
+/// A query, named by the function whose whole body the call is, as a command is: it returns a result from the data, writes nothing and makes no ids, so `resolve` gets nothing to make fresh ids from. `callers` works as a command's does, with `request_query`. The service that lists it owns it.
 pub fn query(
-  callers _callers: Callers(caller, reach),
-  accepts _accepts: List(Rule(input)),
-  resolve _resolve: fn(QueryContext(records, caller, input)) -> output,
-) -> Query(records, caller, input, output, reach) {
+  callers _callers: Callers(caller, own),
+  validates _validates: List(Rule(payload)),
+  resolve _resolve: fn(QueryContext(data, caller, payload)) -> result,
+) -> Query(data, caller, payload, result, own) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -269,8 +269,8 @@ pub fn outside(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// Callers: `Own` alone, so only the service's own `send_command` or `send_query` runs it.
-pub fn own() -> Callers(caller, Sendable) {
+/// Callers: `Own` alone, so only the service's own `request_command` or `request_query` runs it.
+pub fn own() -> Callers(caller, OwnAllowed) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -278,62 +278,62 @@ pub fn own() -> Callers(caller, Sendable) {
 pub fn outside_and_own(
   _first: caller,
   _others: List(caller),
-) -> Callers(caller, Sendable) {
+) -> Callers(caller, OwnAllowed) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A machine: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, firing:)`. Each entry into a state, the start and a timer's firing included, runs `effect` once, and the effects it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in the order of their keys, which decides the order their effects start in; the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.
+/// A machine: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, lateness:)`. Each entry into a state, the start and a timer's firing included, runs `entry` once, and the requests it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in the order of their keys, which decides the order their requests start in; the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.
 pub fn machine(
   name _name: String,
-  instances _instances: fn(records) -> bag.Bag(key),
+  instances _instances: fn(data) -> bag.Bag(key),
   initial _initial: state,
-  on _on: fn(MachineContext(records, key, state), event) -> Next(state),
-  timers _timers: Timers(records, key, state),
-  effect _effect: fn(MachineContext(records, key, state)) -> List(Effect(event)),
-  invariants _invariants: List(Rule(MachineContext(records, key, state))),
-) -> Machine(records, event, key, state) {
+  on _on: fn(MachineContext(data, key, state), event) -> Next(state),
+  timers _timers: Timers(data, key, state),
+  entry _entry: fn(MachineContext(data, key, state)) -> List(Request(event)),
+  invariants _invariants: List(Rule(MachineContext(data, key, state))),
+) -> Machine(data, event, key, state) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The machine with its key and state types erased, for a service's list of machines, whose keys and states differ.
 pub fn any_machine(
-  _machine: Machine(records, event, key, state),
-) -> AnyMachine(records, event) {
+  _machine: Machine(data, event, key, state),
+) -> AnyMachine(data, event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A machine's instances wait for timers: `due` gives the `Timer` an instance waits for, read off its state and the records, and `firing` states how late after its deadline the timer fires (`late_by_at_most` or `no_bound`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a deadline is a time the records keep, which `apply` writes.
+/// A machine's instances wait for timers: `due` gives the `Timer` an instance waits for, read off its state and the data, and `lateness` states how late after its due time the timer fires (`late_by_at_most` or `unbounded`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a due time is a time the data keeps, which `apply` writes.
 pub fn timers(
-  due _due: fn(TimerContext(records, key, state)) -> option.Option(Timer(state)),
-  firing _firing: Firing,
-) -> Timers(records, key, state) {
+  due _due: fn(TimerContext(data, key, state)) -> option.Option(Timer(state)),
+  lateness _lateness: Lateness,
+) -> Timers(data, key, state) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A machine's instances wait for no timer, so no clock line names them and the machine states no firing bound.
-pub fn no_timers() -> Timers(records, key, state) {
+/// A machine's instances wait for no timer, so no clock line names them and the machine states no lateness.
+pub fn no_timers() -> Timers(data, key, state) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A machine's timers each fire at most `bound` after their deadline: no clock line moves time past a waiting timer's deadline plus `bound` without firing it, and a clock line that keeps the time may still fire it. Every verdict of prove, explore and search speaks only of runs that keep the bound, and verify reads a log that breaks it as differing from the spec.
-pub fn late_by_at_most(bound _bound: duration.Duration) -> Firing {
+/// A machine's timers each fire at most `bound` after their due time: no clock line moves time past a waiting timer's due time plus `bound` without firing it, and a clock line that keeps the time may still fire it. Every verdict of prove, explore and search speaks only of runs that keep the bound, and verify reads a log that breaks it as differing from the spec.
+pub fn late_by_at_most(bound _bound: duration.Duration) -> Lateness {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A machine's timers may fire any time after their deadline: a clock line may move time past a waiting timer's deadline without firing it, so a deadline or invariant that needs the timer to fire by some time is violated.
-pub fn no_bound() -> Firing {
+/// A machine's timers may fire any time after their due time: a clock line may move time past a waiting timer's due time without firing it, so a deadline or invariant that needs the timer to fire by some time is violated.
+pub fn unbounded() -> Lateness {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A reaction: effects for each event, without state of its own. `react` runs once for each event a step applies, and the effects it returns start in list order.
+/// A reaction: requests for each event, without state of its own. `react` runs once for each event a step applies, and the requests it returns start in list order.
 pub fn reaction(
   name _name: String,
-  react _react: fn(ReactionContext(records), event) -> List(Effect(event)),
-) -> Reaction(records, event) {
+  react _react: fn(ReactionContext(data), event) -> List(Request(event)),
+) -> Reaction(data, event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// An external service: the commands, queries and sources it declares.
+/// An external service: the commands, queries and topics it declares.
 pub fn external(
   name _name: String,
   declarations _declarations: List(Declared(External, External, External)),
@@ -342,105 +342,103 @@ pub fn external(
 }
 
 /// A command of an external, named by the function whose whole body the call is, as a command is. The external that lists it owns it; check requires one to, and refuses two that list it.
-pub fn external_command() -> ExternalCommand(input, output, rejection) {
+pub fn external_command() -> ExternalCommand(payload, result, rejection) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A query of an external, named by the function whose whole body the call is, as a command is; `ensures` says what its answers satisfy, as a function of the input and the answer. The external that lists it owns it; check requires one to, and refuses two that list it.
+/// A query of an external, named by the function whose whole body the call is, as a command is; `ensures` says what its results satisfy, as a function of the payload and the result. The external that lists it owns it; check requires one to, and refuses two that list it.
 pub fn external_query(
-  ensures _ensures: fn(input, output) -> Bool,
-) -> ExternalQuery(input, output) {
+  ensures _ensures: fn(payload, result) -> Bool,
+) -> ExternalQuery(payload, result) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// Events of the service or external that declares the source, named by the function whose whole body the call is, as a command is; check refuses two that declare it. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.
-pub fn source() -> Source(event) {
+/// Events of the service or external that declares the topic, named by the function whose whole body the call is, as a command is; check refuses two that declare it. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.
+pub fn topic() -> Topic(event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The command, for the declarations of the service that owns it. A value set names it with `command_input`.
 pub fn declare_command(
-  _command: Command(records, event, caller, input, rejection, reach),
-) -> Declared(records, event, caller) {
+  _command: Command(data, event, caller, payload, rejection, own),
+) -> Declared(data, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The query, for the declarations of the service that owns it. A value set names it with `query_input`.
 pub fn declare_query(
-  _query: Query(records, caller, input, output, reach),
-) -> Declared(records, event, caller) {
+  _query: Query(data, caller, payload, result, own),
+) -> Declared(data, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The source, for the declarations of the service or external that owns it. A value set of a subscriber names it with `source_input`.
-pub fn declare_source(
-  _source: Source(source),
-) -> Declared(records, event, caller) {
+/// The topic, for the declarations of the service or external that owns it. A value set of a subscriber names it with `topic_input`.
+pub fn declare_topic(_topic: Topic(topic)) -> Declared(data, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The command, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_command_input`.
+/// The command, for the declarations of the external that owns it. A value set of a service that requests it names it with `external_command_input`.
 pub fn declare_external_command(
-  _command: ExternalCommand(input, output, rejection),
+  _command: ExternalCommand(payload, result, rejection),
 ) -> Declared(External, External, External) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The query, for the declarations of the external that owns it. A value set of a service that asks it names it with `external_query_input`.
+/// The query, for the declarations of the external that owns it. A value set of a service that requests it names it with `external_query_input`.
 pub fn declare_external_query(
-  _query: ExternalQuery(input, output),
+  _query: ExternalQuery(payload, result),
 ) -> Declared(External, External, External) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// An effect: the request to an external's command, and the events its answer becomes. The request waits as pending until an answer names it, at any later step, in any order among the pending requests, or never; the answer's step applies the events `on_answer` gives, and their cascade follows.
+/// A request to an external's command, and the events its response becomes. The request waits as pending until a response names it, at any later step, in any order among the pending requests, or never; the response's step applies the events `on_response` gives, and their cascade follows.
+pub fn request_external_command(
+  command _command: ExternalCommand(payload, result, rejection),
+  payload _payload: payload,
+  on_response _on_response: fn(Result(result, rejection)) -> List(event),
+) -> Request(event) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// A request to an external's query, and the events its response becomes. It waits for its response as `request_external_command`'s does. A response that breaks the query's `ensures` is notEnabled (answerBreaks), and the request stays pending.
+pub fn request_external_query(
+  query _query: ExternalQuery(payload, result),
+  payload _payload: payload,
+  on_response _on_response: fn(result) -> List(event),
+) -> Request(event) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// A request to the service's own command: the service runs it within the same step, as `Own`, as one of the step's cascade; `on_response` gets Ok(Nil) once the command's events are applied, or its rejection, and the step applies the events it gives.
 pub fn request_command(
-  command _command: ExternalCommand(input, output, rejection),
-  input _input: input,
-  on_answer _on_answer: fn(Result(output, rejection)) -> List(event),
-) -> Effect(event) {
+  command _command: Command(data, event, caller, payload, rejection, OwnAllowed),
+  payload _payload: payload,
+  on_response _on_response: fn(Result(Nil, rejection)) -> List(event),
+) -> Request(event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// An effect: the request to an external's query, and the events its answer becomes. It waits for its answer as `request_command`'s does. An answer that breaks the query's `ensures` is notEnabled (answerBreaks), and the request stays pending.
+/// A request to the service's own query: the service runs it within the same step, as `Own`, as one of the step's cascade, and applies the events `on_response` makes of the result.
 pub fn request_query(
-  query _query: ExternalQuery(input, output),
-  input _input: input,
-  on_answer _on_answer: fn(output) -> List(event),
-) -> Effect(event) {
+  query _query: Query(data, caller, payload, result, OwnAllowed),
+  payload _payload: payload,
+  on_response _on_response: fn(result) -> List(event),
+) -> Request(event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// An effect: the service runs its own command within the same step, as `Own`, as one of the step's cascade; `on_answer` gets Ok(Nil) once the command's events are applied, or its rejection, and the step applies the events it gives.
-pub fn send_command(
-  command _command: Command(records, event, caller, input, rejection, Sendable),
-  input _input: input,
-  on_answer _on_answer: fn(Result(Nil, rejection)) -> List(event),
-) -> Effect(event) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// An effect: the service runs its own query within the same step, as `Own`, as one of the step's cascade, and applies the events `on_answer` makes of the answer.
-pub fn send_query(
-  query _query: Query(records, caller, input, output, Sendable),
-  input _input: input,
-  on_answer _on_answer: fn(output) -> List(event),
-) -> Effect(event) {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
-/// Receives the events of another service's or an external's source as this service's events. tazuna checks each service alone, so an event may hold any value of the source's type: nothing ties it to what the source's owner does.
+/// Receives the events of another service's or an external's topic as this service's events. tazuna checks each service alone, so an event may hold any value of the topic's type: nothing ties it to what the topic's owner does.
 pub fn subscribe(
-  to _to: Source(source),
-  wrap _wrap: fn(source) -> event,
+  to _to: Topic(topic),
+  wrap _wrap: fn(topic) -> event,
 ) -> Subscription(event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, search and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `transitions`) that has an `at_most` budget, none for a `no_limit()` one, and a measure over its budget fails the run. `tries` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.
+/// A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, search and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `transitions`) that has an `at_most` budget, none for a `no_limit()` one, and a measure over its budget fails the run. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.
 pub fn model(
   resource_limit _resource_limit: Int,
-  tries _tries: Int,
+  try_limit _try_limit: Int,
   budgets _budgets: Budgets,
   scopes _scopes: List(Scope),
 ) -> Model {
@@ -449,83 +447,83 @@ pub fn model(
 
 /// How far prove, explore and search look in `service`: the most items of each collection they consider (`bounds`), what `explore` covers (`explore`), and how far `search` runs (`search`).
 pub fn scope(
-  service _service: Service(records),
-  bounds _bounds: Bounds(records),
-  explore _explore: Explore(records),
+  service _service: Service(data),
+  bounds _bounds: Bounds(data),
+  explore _explore: Explore(data),
   search _search: Search,
 ) -> Scope {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The most items of each collection in a scope's service that prove and search consider: `at_most` items in every bag, list and table of the records, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`). A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but keeps no such state.
+/// The most items of each collection in a scope's service that prove and search consider: `max_items` items in every bag, list and table of the data, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`). A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but keeps no such state.
 pub fn bounds(
-  at_most _at_most: Int,
-  except _except: List(Bound(records)),
-) -> Bounds(records) {
+  max_items _max_items: Int,
+  except _except: List(Bound(data)),
+) -> Bounds(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// What `explore` covers in a scope's service. It stops after `depth` inputs or once it keeps `states` states; neither fails the run, and each explore line's coverage says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' deadlines included, each moved forward and back by each duration the spec writes and each of `waits`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `waits`, with the millisecond before and after, naming no timer or each timer due then; so `waits` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most `items_at_most` items, and an input kind's Int, String, Date and Id fields take the values `values` says.
+/// What `explore` covers in a scope's service. It stops after `max_depth` inputs or once it keeps `max_states` states; neither fails the run, and each explore line's coverage says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' due times included, each moved forward and back by each duration the spec writes and each of `advances`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `advances`, with the millisecond before and after, naming no timer or each timer due then; so `advances` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most `items_at_most` items, and an input kind's Int, String, Date and Id fields take the values `values` says.
 pub fn explore(
-  depth _depth: Int,
-  states _states: Int,
+  max_depth _max_depth: Int,
+  max_states _max_states: Int,
   items_at_most _items_at_most: Int,
-  waits _waits: List(duration.Duration),
-  values _values: List(Values(records)),
-) -> Explore(records) {
+  advances _advances: List(duration.Duration),
+  values _values: List(Values(data)),
+) -> Explore(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// What `search` covers in a scope's service: it unrolls runs of up to `steps` inputs, at least 1.
-pub fn search(steps _steps: Int) -> Search {
+/// What `search` covers in a scope's service: it unrolls runs of up to `max_steps` inputs, at least 1.
+pub fn search(max_steps _max_steps: Int) -> Search {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The values `explore` tries for an input of the kind `of` besides its fields' boundaries: every Int field of the input takes `ints`, every String field `strings`, and every Date field `dates`. A field's boundaries are the values on both sides of each literal the kind's `accepts`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so the lists hold no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and `outside_ids` others, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`. `Explore.coverage` lists every field's values by source under `values`. check refuses a model that leaves a field of an input kind with no value, or an Id field without `outside_ids` (`Illegal.valuesMissing`): explore would try no input of the kind.
+/// The values `explore` tries for an input of the kind `of` besides its fields' boundaries: every Int field of the input takes `ints`, every String field `strings`, and every Date field `dates`. A field's boundaries are the values on both sides of each literal the kind's `validates`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so the lists hold no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and `outside_ids` others, the same ones from every state: explore names them `0`, `1`, and so on, skipping the names the spec gives `outside_id`. `Explore.coverage` lists every field's values by source under `values`. check refuses a model that leaves a field of an input kind with no value, or an Id field without `outside_ids` (`Illegal.valuesMissing`): explore would try no input of the kind.
 pub fn values(
-  of _of: InputKind(records),
+  of _of: InputKind(data),
   ints _ints: List(Int),
   strings _strings: List(String),
   dates _dates: List(date.Date),
   outside_ids _outside_ids: Int,
-) -> Values(records) {
+) -> Values(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The input kind of the command, which the scope's service declares.
 pub fn command_input(
-  _command: Command(records, event, caller, input, rejection, reach),
-) -> InputKind(records) {
+  _command: Command(data, event, caller, payload, rejection, own),
+) -> InputKind(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The input kind of the query, which the scope's service declares.
 pub fn query_input(
-  _query: Query(records, caller, input, output, reach),
-) -> InputKind(records) {
+  _query: Query(data, caller, payload, result, own),
+) -> InputKind(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The input kind of the events of the source, which the scope's service subscribes to; check requires it to.
-pub fn source_input(_source: Source(event)) -> InputKind(records) {
+/// The input kind of the events of the topic, which the scope's service subscribes to; check requires it to.
+pub fn topic_input(_topic: Topic(event)) -> InputKind(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The input kind of the answers to the external's command, which the scope's service asks; check requires it to.
+/// The input kind of the responses to the external's command, which the scope's service requests; check requires it to.
 pub fn external_command_input(
-  _command: ExternalCommand(input, output, rejection),
-) -> InputKind(records) {
+  _command: ExternalCommand(payload, result, rejection),
+) -> InputKind(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The input kind of the answers to the external's query, which the scope's service asks; check requires it to.
+/// The input kind of the responses to the external's query, which the scope's service requests; check requires it to.
 pub fn external_query_input(
-  _query: ExternalQuery(input, output),
-) -> InputKind(records) {
+  _query: ExternalQuery(payload, result),
+) -> InputKind(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A model's budgets, one for each measure a run spends: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps over every service and depth together, where a scope's explore `states` only stops explore in that service; and `transitions`, the transitions `explore` runs and checks over every service together, a transition being one run of a step from a state on an input.
+/// A model's budgets, one for each measure a run spends: `questions`, the scripts the run's questions send the solver, prove's included where explore and search run it first, each answer the answer cache keeps counted as sent, so the count is the same from an empty cache and a full one; `states`, the states `explore` keeps over every service and depth together, where a scope's explore `max_states` only stops explore in that service; and `transitions`, the transitions `explore` runs and checks over every service together, a transition being one run of a step from a state on an input.
 pub fn budgets(
   questions _questions: Limit,
   states _states: Limit,
@@ -544,51 +542,49 @@ pub fn no_limit() -> Limit {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// At most `at_most` items in the collection `of` at any time, in place of the `at_most` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.
+/// At most `max_items` items in the collection `of` at any time, in place of the `max_items` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `validates`, `decide` or `invariants`.
 pub fn bound(
-  of _of: Collection(records),
-  at_most _at_most: Int,
-) -> Bound(records) {
+  of _of: Collection(data),
+  max_items _max_items: Int,
+) -> Bound(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The table field of the records that the function reads, written `fn(r) { r.field }`.
-pub fn table_field(
-  _field: fn(records) -> table.Table(k, v),
-) -> Collection(records) {
+/// The table field of the data that the function reads, written `fn(r) { r.field }`.
+pub fn table_field(_field: fn(data) -> table.Table(k, v)) -> Collection(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The bag field of the records that the function reads, written `fn(r) { r.field }`.
-pub fn bag_field(_field: fn(records) -> bag.Bag(item)) -> Collection(records) {
+/// The bag field of the data that the function reads, written `fn(r) { r.field }`.
+pub fn bag_field(_field: fn(data) -> bag.Bag(item)) -> Collection(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The list field of the records that the function reads, written `fn(r) { r.field }`.
-pub fn list_field(_field: fn(records) -> List(item)) -> Collection(records) {
+/// The list field of the data that the function reads, written `fn(r) { r.field }`.
+pub fn list_field(_field: fn(data) -> List(item)) -> Collection(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The machine's table of instances, one per key its `instances` gives; check requires the scope's service to have the machine.
 pub fn machine_instances(
-  _machine: Machine(records, event, key, state),
-) -> Collection(records) {
+  _machine: Machine(data, event, key, state),
+) -> Collection(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an answer exactly `within` after the trigger is in time, one a millisecond later is not. A deadline that does not tie the two ignores `trigger`. `at` reads the deadline the records keep for a trigger while it waits for its answer, and none once it waits no more. An event satisfying `then` in the trigger's own step answers it, so a trigger its step answers needs no deadline, and a deadline always answered so can give none. prove checks each step against it: a trigger the step does not answer has a deadline within `within` after it, a waiting deadline ends or moves later only with its answer, and a clock line passes no waiting deadline. Together these hold the deadline on runs of any length.
+/// After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an event exactly `within` after the trigger is in time, one a millisecond later is not. A deadline that does not tie the two ignores `trigger`. `at` reads the deadline the data keeps for a trigger while it waits for its event, and none once it waits no more. An event satisfying `then` in the trigger's own step meets it, so a trigger its step meets needs no deadline, and a deadline always met so can give none. prove checks each step against it: a trigger the step does not meet has a deadline within `within` after it, a waiting deadline ends or moves later only when its event comes, and a clock line passes no waiting deadline. Together these hold the deadline on runs of any length.
 pub fn deadline(
   name _name: String,
   after _after: fn(event) -> Bool,
   then _then: fn(event, event) -> Bool,
   within _within: duration.Duration,
-  at _at: fn(records, event) -> option.Option(instant.Instant),
-) -> Deadline(records, event) {
+  at _at: fn(data, event) -> option.Option(instant.Instant),
+) -> Deadline(data, event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The new id that `label` names in this run of the command, such as `fresh(ctx.fresh, \"order\")`: ids from different runs of commands, own ones included, or from different labels differ, and one label is one id however often the run writes it. check requires each label to be a string literal written in one `fresh` call: a spec that needs the id in several places, such as `decide` and `ensures`, calls one function that holds that call.
-pub fn fresh(_source: Fresh, _label: String) -> Id {
+pub fn fresh(_fresh: Fresh, _label: String) -> Id {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -691,7 +687,7 @@ pub fn max_by(_bag: Bag(a), by _by: fn(a) -> Int) -> Result(a, PickError) {
 
 import tazuna/bag
 
-/// A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function that returns data, such as an on_answer, captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.
+/// A finite map from keys to values; at most one value per key. A table in the data, a machine state, a type that crosses the wire or what a kept function that returns data, such as an on_response, captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.
 pub type Table(k, v)
 
 /// The table without keys.
@@ -1162,21 +1158,21 @@ pub const builtins = [
   "tazuna.timers",
   "tazuna.no_timers",
   "tazuna.late_by_at_most",
-  "tazuna.no_bound",
+  "tazuna.unbounded",
   "tazuna.reaction",
   "tazuna.external",
   "tazuna.external_command",
   "tazuna.external_query",
-  "tazuna.source",
+  "tazuna.topic",
   "tazuna.declare_command",
   "tazuna.declare_query",
-  "tazuna.declare_source",
+  "tazuna.declare_topic",
   "tazuna.declare_external_command",
   "tazuna.declare_external_query",
+  "tazuna.request_external_command",
+  "tazuna.request_external_query",
   "tazuna.request_command",
   "tazuna.request_query",
-  "tazuna.send_command",
-  "tazuna.send_query",
   "tazuna.subscribe",
   "tazuna.model",
   "tazuna.scope",
@@ -1186,7 +1182,7 @@ pub const builtins = [
   "tazuna.values",
   "tazuna.command_input",
   "tazuna.query_input",
-  "tazuna.source_input",
+  "tazuna.topic_input",
   "tazuna.external_command_input",
   "tazuna.external_query_input",
   "tazuna.budgets",

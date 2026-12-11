@@ -124,7 +124,7 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
         .error (unreadable b t (match res with | .ok w | .error w => w) .answer (p.external ++ "." ++ p.request.name))
   | .event t name w => do
     if t != s.now then throw (.unread (.time t s.now))
-    let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.unread <| .unlisted .source name)
+    let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.unread <| .unlisted .topic name)
     match dec b.ids.keyOf (v.subscriptions.get k).event w with
     | some x => .ok (.event k x, none)
     | none => .error (unreadable b (v.subscriptions.get k).event w .event name)

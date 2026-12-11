@@ -24,7 +24,7 @@ pub type Scan {
 pub fn external() -> tazuna.External {
   tazuna.external(name: "carrier", declarations: [
     tazuna.declare_external_command(book()),
-    tazuna.declare_source(scan_events()),
+    tazuna.declare_topic(scan_events()),
   ])
 }
 
@@ -32,6 +32,6 @@ pub fn book() -> tazuna.ExternalCommand(Parcel, Label, BookingRefused) {
   tazuna.external_command()
 }
 
-pub fn scan_events() -> tazuna.Source(Scan) {
-  tazuna.source()
+pub fn scan_events() -> tazuna.Topic(Scan) {
+  tazuna.topic()
 }

@@ -210,7 +210,7 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     simp only [Ty.inst, List.getElem?_eq_getElem (hl ▸ hk : k < args.length), Option.getD_some]
     exact ha _ (List.getElem_mem _)
   cases p
-  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.sendable]
+  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.ownAllowed]
   all_goals first
     | exact fun _ _ => tysIn_data Q _ rfl _
     | (intro _ _; simp [TysIn, DslTysWithin]; done)
@@ -301,7 +301,7 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
   case declareQuery =>
     rintro ⟨x, ⟨⟩⟩ -
     exact ⟨x.2.1 ▸ hp 3 (by decide), x.2.2 ▸ hp 4 (by decide)⟩
-  case declareSource => intro _ _; exact hp 3 (by decide)
+  case declareTopic => intro _ _; exact hp 3 (by decide)
   case declareExternalCommand => intro _ _; exact ⟨hp 0 (by decide), hp 1 (by decide), hp 2 (by decide)⟩
   case declareExternalQuery => intro _ _; exact ⟨hp 0 (by decide), hp 1 (by decide)⟩
   case subscribe => intro _ _; exact hp 1 (by decide)

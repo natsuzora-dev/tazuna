@@ -17,8 +17,8 @@ pub type Reminder {
 }
 
 /// The open tasks. Completing a task removes it.
-pub type Records {
-  Records(tasks: table.Table(tazuna.Id, Task))
+pub type Data {
+  Data(tasks: table.Table(tazuna.Id, Task))
 }
 
 pub type Event {
@@ -49,7 +49,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -61,10 +61,10 @@ pub fn model() -> tazuna.Model {
   )
 }
 
-fn service() -> tazuna.Service(Records) {
+fn service() -> tazuna.Service(Data) {
   tazuna.service(
     name: "todo",
-    initial: Records(tasks: table.new()),
+    initial: Data(tasks: table.new()),
     apply: apply,
     declarations: [
       tazuna.declare_command(add()),
@@ -77,32 +77,28 @@ fn service() -> tazuna.Service(Records) {
     reactions: [mail()],
     invariants: invariants(),
     deadlines: [an_added_task_is_reminded_or_done_in_time()],
-    cascade: 2,
+    cascade_limit: 2,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
-  let records = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
+  let data = ctx.data
   case event {
     Added(id, title) ->
-      Records(tasks: table.insert(
-        records.tasks,
+      Data(tasks: table.insert(
+        data.tasks,
         id,
         Task(
           title: title,
           reminder: Pending(at: instant.add(ctx.now, time_to_remind())),
         ),
       ))
-    Completed(id) -> Records(tasks: table.delete(records.tasks, id))
+    Completed(id) -> Data(tasks: table.delete(data.tasks, id))
     Reminded(id, _title) ->
-      case table.get(records.tasks, id) {
+      case table.get(data.tasks, id) {
         Ok(task) ->
-          Records(tasks: table.insert(
-            records.tasks,
-            id,
-            Task(..task, reminder: Sent),
-          ))
-        Error(Nil) -> records
+          Data(tasks: table.insert(data.tasks, id, Task(..task, reminder: Sent)))
+        Error(Nil) -> data
       }
   }
 }
@@ -117,7 +113,7 @@ fn time_to_remind() -> duration.Duration {
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   String,
@@ -126,17 +122,17 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [
+    validates: [
       tazuna.rule("title is not empty", fn(title: String) { title != "" }),
     ],
-    decide: fn(ctx) { Ok([Added(new_task(ctx.fresh), ctx.input)]) },
+    decide: fn(ctx) { Ok([Added(new_task(ctx.fresh), ctx.payload)]) },
     ensures: [
       tazuna.rule(
         "the new task is open",
-        fn(after: tazuna.After(Records, Caller, String)) {
-          table.get(after.records.tasks, new_task(after.ctx.fresh))
+        fn(after: tazuna.After(Data, Caller, String)) {
+          table.get(after.data.tasks, new_task(after.ctx.fresh))
           == Ok(Task(
-            title: after.ctx.input,
+            title: after.ctx.payload,
             reminder: Pending(at: instant.add(after.ctx.now, time_to_remind())),
           ))
         },
@@ -146,7 +142,7 @@ fn add() -> tazuna.Command(
 }
 
 fn complete() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   tazuna.Id,
@@ -155,16 +151,16 @@ fn complete() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, tazuna.Id)) {
-      use _task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
-      Ok([Completed(ctx.input)])
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, tazuna.Id)) {
+      use _task <- table.lookup(ctx.data.tasks, ctx.payload, or: NoSuchTask)
+      Ok([Completed(ctx.payload)])
     },
     ensures: [
       tazuna.rule(
         "the task is gone",
-        fn(after: tazuna.After(Records, Caller, tazuna.Id)) {
-          table.get(after.records.tasks, after.ctx.input) == Error(Nil)
+        fn(after: tazuna.After(Data, Caller, tazuna.Id)) {
+          table.get(after.data.tasks, after.ctx.payload) == Error(Nil)
         },
       ),
     ],
@@ -172,40 +168,40 @@ fn complete() -> tazuna.Command(
 }
 
 fn remind() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   tazuna.Id,
   Rejection,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, tazuna.Id)) {
-      use task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
-      Ok([Reminded(ctx.input, task.title)])
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, tazuna.Id)) {
+      use task <- table.lookup(ctx.data.tasks, ctx.payload, or: NoSuchTask)
+      Ok([Reminded(ctx.payload, task.title)])
     },
     ensures: [],
   )
 }
 
-fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
+fn open_tasks() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    resolve: fn(ctx: tazuna.QueryContext(Records, Caller, Nil)) {
-      table.size(ctx.records.tasks)
+    validates: [],
+    resolve: fn(ctx: tazuna.QueryContext(Data, Caller, Nil)) {
+      table.size(ctx.data.tasks)
     },
   )
 }
 
-fn reminder() -> tazuna.Machine(Records, Event, tazuna.Id, Phase) {
+fn reminder() -> tazuna.Machine(Data, Event, tazuna.Id, Phase) {
   tazuna.machine(
     name: "reminder",
-    instances: fn(records: Records) {
+    instances: fn(data: Data) {
       table.keys(
-        table.filter(records.tasks, keeping: fn(_id, task) {
+        table.filter(data.tasks, keeping: fn(_id, task) {
           task.reminder != Sent
         }),
       )
@@ -213,23 +209,23 @@ fn reminder() -> tazuna.Machine(Records, Event, tazuna.Id, Phase) {
     initial: Waiting,
     on: fn(_ctx, _event) { tazuna.Stay },
     timers: tazuna.timers(
-      due: fn(ctx: tazuna.TimerContext(Records, tazuna.Id, Phase)) {
-        case ctx.state, table.get(ctx.records.tasks, ctx.key) {
+      due: fn(ctx: tazuna.TimerContext(Data, tazuna.Id, Phase)) {
+        case ctx.state, table.get(ctx.data.tasks, ctx.key) {
           Waiting, Ok(Task(reminder: Pending(at:), ..)) ->
             option.Some(tazuna.Timer(at:, enter: Due))
           _, _ -> option.None
         }
       },
-      firing: tazuna.late_by_at_most(firing_bound()),
+      lateness: tazuna.late_by_at_most(lateness_bound()),
     ),
-    effect: fn(ctx) {
+    entry: fn(ctx) {
       case ctx.state {
         Waiting -> []
         Due -> [
-          tazuna.send_command(
+          tazuna.request_command(
             command: remind(),
-            input: ctx.key,
-            on_answer: fn(_answer) { [] },
+            payload: ctx.key,
+            on_response: fn(_response) { [] },
           ),
         ]
       }
@@ -237,7 +233,7 @@ fn reminder() -> tazuna.Machine(Records, Event, tazuna.Id, Phase) {
     invariants: [
       tazuna.rule(
         "a due reminder went out",
-        fn(ctx: tazuna.MachineContext(Records, tazuna.Id, Phase)) {
+        fn(ctx: tazuna.MachineContext(Data, tazuna.Id, Phase)) {
           ctx.state == Waiting
         },
       ),
@@ -247,18 +243,18 @@ fn reminder() -> tazuna.Machine(Records, Event, tazuna.Id, Phase) {
 
 /// A reminder job runs once a minute, so a reminder goes out at most a minute
 /// after its time.
-fn firing_bound() -> duration.Duration {
+fn lateness_bound() -> duration.Duration {
   duration.minutes(1)
 }
 
-fn mail() -> tazuna.Reaction(Records, Event) {
+fn mail() -> tazuna.Reaction(Data, Event) {
   tazuna.reaction(name: "mail", react: fn(_ctx, event) {
     case event {
       Reminded(_id, title) -> [
-        tazuna.request_command(
+        tazuna.request_external_command(
           command: send(),
-          input: Mail(subject: title),
-          on_answer: fn(_answer) { [] },
+          payload: Mail(subject: title),
+          on_response: fn(_response) { [] },
         ),
       ]
       _ -> []
@@ -266,18 +262,15 @@ fn mail() -> tazuna.Reaction(Records, Event) {
   })
 }
 
-fn invariants() -> List(tazuna.Rule(Records)) {
+fn invariants() -> List(tazuna.Rule(Data)) {
   [
-    tazuna.rule("no title is empty", fn(records: Records) {
-      table.all(records.tasks, satisfying: fn(_id, task) { task.title != "" })
+    tazuna.rule("no title is empty", fn(data: Data) {
+      table.all(data.tasks, satisfying: fn(_id, task) { task.title != "" })
     }),
   ]
 }
 
-fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Deadline(
-  Records,
-  Event,
-) {
+fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
     name: "an added task is reminded or done in time",
     after: fn(event) {
@@ -293,13 +286,13 @@ fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Deadline(
         _, _ -> False
       }
     },
-    within: duration.add(time_to_remind(), firing_bound()),
-    at: fn(records: Records, trigger) {
+    within: duration.add(time_to_remind(), lateness_bound()),
+    at: fn(data: Data, trigger) {
       case trigger {
         Added(task:, ..) ->
-          case table.get(records.tasks, task) {
+          case table.get(data.tasks, task) {
             Ok(Task(reminder: Pending(at:), ..)) ->
-              option.Some(instant.add(at, firing_bound()))
+              option.Some(instant.add(at, lateness_bound()))
             Ok(Task(reminder: Sent, ..)) | Error(Nil) -> option.None
           }
         _ -> option.None
@@ -311,17 +304,17 @@ fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Deadline(
 fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    bounds: tazuna.bounds(at_most: 2, except: [
+    bounds: tazuna.bounds(max_items: 2, except: [
       tazuna.bound(
-        of: tazuna.table_field(fn(records: Records) { records.tasks }),
-        at_most: 2,
+        of: tazuna.table_field(fn(data: Data) { data.tasks }),
+        max_items: 2,
       ),
     ]),
     explore: tazuna.explore(
-      depth: 6,
-      states: 10_000,
+      max_depth: 6,
+      max_states: 10_000,
       items_at_most: 2,
-      waits: [time_to_remind()],
+      advances: [time_to_remind()],
       values: [
         tazuna.values(
           of: tazuna.command_input(add()),
@@ -339,7 +332,7 @@ fn scope() -> tazuna.Scope {
         ),
       ],
     ),
-    search: tazuna.search(steps: 3),
+    search: tazuna.search(max_steps: 3),
   )
 }
 

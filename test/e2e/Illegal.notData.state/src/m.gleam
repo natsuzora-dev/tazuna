@@ -1,7 +1,7 @@
 import tazuna
 
-pub type Records {
-  Records(rank: fn(Int) -> Int)
+pub type Data {
+  Data(rank: fn(Int) -> Int)
 }
 
 pub type Event {
@@ -12,13 +12,13 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
-  let r = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), _e: Event) -> Data {
+  let r = ctx.data
   r
 }
 
 fn rank() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -27,16 +27,16 @@ fn rank() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(_c: tazuna.CommandContext(Records, Caller, Int)) { Ok([Ranked]) },
+    validates: [],
+    decide: fn(_c: tazuna.CommandContext(Data, Caller, Int)) { Ok([Ranked]) },
     ensures: [],
   )
 }
 
-fn tasks(name: String) -> tazuna.Service(Records) {
+fn tasks(name: String) -> tazuna.Service(Data) {
   tazuna.service(
     name: name,
-    initial: Records(rank: fn(n: Int) { n }),
+    initial: Data(rank: fn(n: Int) { n }),
     apply: apply,
     declarations: [tazuna.declare_command(rank())],
     subscriptions: [],
@@ -44,7 +44,7 @@ fn tasks(name: String) -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 10,
+    cascade_limit: 10,
   )
 }
 

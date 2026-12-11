@@ -1,22 +1,26 @@
 --- m.gleam
 +++ m.gleam
-@@ -76,15 +76,15 @@
-   tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
- }
- 
--fn ask_audited(got: Int) -> tazuna.Effect(Event) {
-+fn ask_added(got: Int) -> tazuna.Effect(Event) {
-   tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
--    [Audited(got)]
-+    [Added(got)]
+@@ -78,19 +78,19 @@
    })
  }
  
--fn ask_added(got: Int) -> tazuna.Effect(Event) {
-+fn ask_audited(got: Int) -> tazuna.Effect(Event) {
-   tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
--    [Added(got)]
-+    [Audited(got)]
-   })
+-fn ask_audited(got: Int) -> tazuna.Request(Event) {
++fn ask_added(got: Int) -> tazuna.Request(Event) {
+   tazuna.request_external_command(
+     command: send(),
+     payload: got,
+-    on_response: fn(_a) { [Audited(got)] },
++    on_response: fn(_a) { [Added(got)] },
+   )
+ }
+ 
+-fn ask_added(got: Int) -> tazuna.Request(Event) {
++fn ask_audited(got: Int) -> tazuna.Request(Event) {
+   tazuna.request_external_command(
+     command: send(),
+     payload: got,
+-    on_response: fn(_a) { [Added(got)] },
++    on_response: fn(_a) { [Audited(got)] },
+   )
  }
  

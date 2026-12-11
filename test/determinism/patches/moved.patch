@@ -1,55 +1,59 @@
 --- m.gleam
 +++ m.gleam
 @@ -26,8 +26,8 @@
- fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-   let r = ctx.records
+ fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
+   let r = ctx.data
    case e {
--    Added(amount:) -> Records(..r, total: r.total + amount)
-     Audited(got) -> Records(..r, last: option.Some(got))
-+    Added(amount:) -> Records(..r, total: r.total + amount)
+-    Added(amount:) -> Data(..r, total: r.total + amount)
+     Audited(got) -> Data(..r, last: option.Some(got))
++    Added(amount:) -> Data(..r, total: r.total + amount)
    }
  }
  
-@@ -76,6 +76,10 @@
-   tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
+@@ -78,6 +78,10 @@
+   })
  }
  
 +fn audited(x: Int) -> List(Event) {
 +  [Audited(x)]
 +}
 +
- fn notify() -> tazuna.Reaction(Records, Event) {
+ fn notify() -> tazuna.Reaction(Data, Event) {
    tazuna.reaction(
      name: "notify",
-@@ -83,7 +87,7 @@
-       case e {
-         Added(got) -> [
-           tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
--            [Audited(got)]
-+            audited(got)
-           }),
-           tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
-             []
-@@ -101,6 +105,11 @@
+@@ -87,7 +91,7 @@
+           tazuna.request_external_command(
+             command: send(),
+             payload: got,
+-            on_response: fn(_a) { [Audited(got)] },
++            on_response: fn(_a) { audited(got) },
+           ),
+           tazuna.request_command(
+             command: audit(),
+@@ -107,6 +111,13 @@
      name: "recheck",
-     react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
+     react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
        case e {
 +        Audited(got) -> [
-+          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
-+            []
-+          }),
++          tazuna.request_external_command(
++            command: send(),
++            payload: got,
++            on_response: fn(_a) { [] },
++          ),
 +        ]
          Added(got) -> [
-           tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
-             [Audited(got)]
-@@ -112,11 +121,6 @@
+           tazuna.request_command(
+             command: audit(),
+@@ -120,13 +131,6 @@
            ),
            audit_noting(got, 0),
          ]
 -        Audited(got) -> [
--          tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
--            []
--          }),
+-          tazuna.request_external_command(
+-            command: send(),
+-            payload: got,
+-            on_response: fn(_a) { [] },
+-          ),
 -        ]
        }
      },

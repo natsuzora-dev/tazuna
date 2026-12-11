@@ -6,6 +6,6 @@
    tazuna.model(
 -    resource_limit: 1700,
 +    resource_limit: 50_000_000,
-     tries: 100_000,
+     try_limit: 100_000,
      budgets: tazuna.budgets(
        questions: tazuna.at_most(100),

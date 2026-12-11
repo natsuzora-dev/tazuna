@@ -1,7 +1,7 @@
 import tazuna
 
-pub type Records {
-  Records(total: Int)
+pub type Data {
+  Data(total: Int)
 }
 
 pub type Event {
@@ -12,15 +12,15 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
+  let r = ctx.data
   case e {
-    Added(n) -> Records(total: r.total + n)
+    Added(n) -> Data(total: r.total + n)
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -29,30 +29,30 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(c.input)])
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(c.payload)])
     },
     ensures: [],
   )
 }
 
 /// No handle: a statement comes before the call, so the call is not the whole body.
-fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
+fn total() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
   let bonus = 1
   tazuna.query(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    resolve: fn(ctx: tazuna.QueryContext(Records, Caller, Nil)) {
-      ctx.records.total + bonus
+    validates: [],
+    resolve: fn(ctx: tazuna.QueryContext(Data, Caller, Nil)) {
+      ctx.data.total + bonus
     },
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0),
+    initial: Data(total: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add()), tazuna.declare_query(total())],
     subscriptions: [],
@@ -60,7 +60,7 @@ fn counter() -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 3,
+    cascade_limit: 3,
   )
 }
 

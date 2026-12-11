@@ -9,43 +9,46 @@ import shop_spec/payments
 import tazuna
 import tazuna/table
 
-pub fn checkout() -> tazuna.Reaction(orders.Records, state.Event) {
+pub fn checkout() -> tazuna.Reaction(orders.Data, state.Event) {
   tazuna.reaction(
     name: "checkout",
-    react: fn(ctx: tazuna.ReactionContext(orders.Records), event) {
+    react: fn(ctx: tazuna.ReactionContext(orders.Data), event) {
       case event {
         state.StockNews(news: inventory.StockReserved(order:)) -> [
-          tazuna.send_command(
+          tazuna.request_command(
             command: commands.request_payment(),
-            input: order,
-            on_answer: fn(_answer) { [] },
+            payload: order,
+            on_response: fn(_response) { [] },
           ),
         ]
         state.StockNews(news: inventory.StockShort(order:)) -> [
-          tazuna.send_command(
+          tazuna.request_command(
             command: commands.cancel_order_for_reason(),
-            input: commands.Cancellation(order:, reason: orders.NoStock),
-            on_answer: fn(_answer) { [] },
+            payload: commands.Cancellation(order:, reason: orders.NoStock),
+            on_response: fn(_response) { [] },
           ),
         ]
         state.PaymentNews(news: payments.PaymentTaken(order:)) -> [
-          tazuna.send_command(
+          tazuna.request_command(
             command: commands.confirm_order(),
-            input: order,
-            on_answer: fn(_answer) { [] },
+            payload: order,
+            on_response: fn(_response) { [] },
           ),
         ]
         state.PaymentNews(news: payments.PaymentFailed(order:)) -> [
-          tazuna.send_command(
+          tazuna.request_command(
             command: commands.cancel_order_for_reason(),
-            input: commands.Cancellation(order:, reason: orders.PaymentDeclined),
-            on_answer: fn(_answer) { [] },
+            payload: commands.Cancellation(
+              order:,
+              reason: orders.PaymentDeclined,
+            ),
+            on_response: fn(_response) { [] },
           ),
         ]
         state.OrderConfirmed(order:) ->
-          mail_about(ctx.records, order, mailer.OrderConfirmation(order:))
+          mail_about(ctx.data, order, mailer.OrderConfirmation(order:))
         state.OrderCancelled(order:, ..) ->
-          mail_about(ctx.records, order, mailer.OrderCancellation(order:))
+          mail_about(ctx.data, order, mailer.OrderCancellation(order:))
         _ -> []
       }
     },
@@ -53,16 +56,16 @@ pub fn checkout() -> tazuna.Reaction(orders.Records, state.Event) {
 }
 
 fn mail_about(
-  records: orders.Records,
+  data: orders.Data,
   order: tazuna.Id,
   about: mailer.MailKind,
-) -> List(tazuna.Effect(state.Event)) {
-  case table.get(records.orders, order) {
+) -> List(tazuna.Request(state.Event)) {
+  case table.get(data.orders, order) {
     Ok(found) -> [
-      tazuna.request_command(
+      tazuna.request_external_command(
         command: mailer.send(),
-        input: mailer.Mail(to: found.email, about:),
-        on_answer: fn(_answer) { [] },
+        payload: mailer.Mail(to: found.email, about:),
+        on_response: fn(_response) { [] },
       ),
     ]
     Error(Nil) -> []

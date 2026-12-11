@@ -8,7 +8,7 @@ structure SiteKey where
 deriving DecidableEq
 
 /-- One kind of effect that runs a command or query of the service's own: its name, the types of its caller and
-input, its rejection (a command) or output (a query), and the site of its `on_answer`, from the event type `event`.
+input, its rejection (a command) or output (a query), and the site of its `on_response`, from the event type `event`.
 An effect of the kind is coded by its variant of the effect datatype, after the request kinds' variants; its fields
 are the input and the values the site captured (the origin is always `Own`). -/
 inductive OwnKey where

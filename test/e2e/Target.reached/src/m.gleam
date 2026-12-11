@@ -4,8 +4,8 @@ import tazuna/date
 import tazuna/duration
 import tazuna/instant
 
-pub type Records {
-  Records(total: Int, until: option.Option(instant.Instant))
+pub type Data {
+  Data(total: Int, until: option.Option(instant.Instant))
 }
 
 pub type Event {
@@ -33,7 +33,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -42,12 +42,12 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 3,
-          states: 100,
+          max_depth: 3,
+          max_states: 100,
           items_at_most: 1,
-          waits: [duration.milliseconds(5)],
+          advances: [duration.milliseconds(5)],
           values: [
             tazuna.values(
               of: tazuna.command_input(add()),
@@ -65,16 +65,16 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
     ],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0, until: option.None),
+    initial: Data(total: 0, until: option.None),
     apply: apply,
     declarations: [
       tazuna.declare_command(add()),
@@ -85,15 +85,15 @@ fn counter() -> tazuna.Service(Records) {
     reactions: [],
     invariants: invariants(),
     deadlines: [acknowledged()],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
     Added(n) ->
-      Records(
-        total: ctx.records.total + n,
+      Data(
+        total: ctx.data.total + n,
         until: option.Some(instant.add(ctx.now, open_for())),
       )
   }
@@ -112,7 +112,7 @@ fn half_open_milliseconds() -> Int {
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -121,20 +121,20 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(ctx.input)])
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(ctx.payload)])
     },
     ensures: [
-      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
-        after.records.total > after.ctx.records.total
+      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
+        after.data.total > after.ctx.data.total
       }),
     ],
   )
 }
 
 fn schedule() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Booking,
@@ -143,7 +143,7 @@ fn schedule() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [
+    validates: [
       tazuna.rule("after the epoch", fn(b: Booking) { days(b.day) > 0 }),
     ],
     decide: decide_schedule,
@@ -156,29 +156,29 @@ fn days(d: date.Date) -> Int {
 }
 
 fn decide_schedule(
-  ctx: tazuna.CommandContext(Records, Caller, Booking),
+  ctx: tazuna.CommandContext(Data, Caller, Booking),
 ) -> Result(List(Event), Refusal) {
-  case ctx.input.by == tazuna.outside_id("admin"), ctx.records.until {
+  case ctx.payload.by == tazuna.outside_id("admin"), ctx.data.until {
     False, _ -> Error(NotAdmin)
     True, option.Some(until) ->
-      case instant.is_after(ctx.input.at, until) {
+      case instant.is_after(ctx.payload.at, until) {
         True -> Error(Late)
-        False -> Ok([Added(days(ctx.input.day))])
+        False -> Ok([Added(days(ctx.payload.day))])
       }
-    True, option.None -> Ok([Added(days(ctx.input.day))])
+    True, option.None -> Ok([Added(days(ctx.payload.day))])
   }
 }
 
-fn invariants() -> List(tazuna.Rule(Records)) {
-  [tazuna.rule("below three", fn(records: Records) { records.total < 3 })]
+fn invariants() -> List(tazuna.Rule(Data)) {
+  [tazuna.rule("below three", fn(data: Data) { data.total < 3 })]
 }
 
-fn acknowledged() -> tazuna.Deadline(Records, Event) {
+fn acknowledged() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
     name: "acknowledged",
     after: fn(_event: Event) { True },
     then: fn(_t: Event, _event: Event) { False },
     within: duration.milliseconds(1),
-    at: fn(_records: Records, _event: Event) { option.None },
+    at: fn(_data: Data, _event: Event) { option.None },
   )
 }

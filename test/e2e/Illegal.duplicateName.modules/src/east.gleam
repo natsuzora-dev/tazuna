@@ -4,7 +4,7 @@ import kinds
 import tazuna
 
 pub fn add() -> tazuna.Command(
-  kinds.Records,
+  kinds.Data,
   kinds.Event,
   kinds.Caller,
   Int,
@@ -13,9 +13,9 @@ pub fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(kinds.User, []),
-    accepts: [],
-    decide: fn(c: tazuna.CommandContext(kinds.Records, kinds.Caller, Int)) {
-      Ok([kinds.Added(c.input)])
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(kinds.Data, kinds.Caller, Int)) {
+      Ok([kinds.Added(c.payload)])
     },
     ensures: [],
   )

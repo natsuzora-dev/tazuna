@@ -6,9 +6,9 @@
  import tazuna
 +import west
  
- pub type Records {
-   Records(total: Int, last: option.Option(Int))
-@@ -131,7 +133,10 @@
+ pub type Data {
+   Data(total: Int, last: option.Option(Int))
+@@ -141,7 +143,10 @@
        tazuna.declare_command(add()),
        tazuna.declare_command(audit()),
      ],
@@ -19,35 +19,35 @@
 +    ],
      machines: [],
      reactions: [notify(), recheck()],
-     invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
-@@ -145,6 +150,12 @@
+     invariants: [tazuna.rule("not negative", fn(r: Data) { r.total >= 0 })],
+@@ -155,6 +160,12 @@
      tazuna.external(name: "mail", declarations: [
        tazuna.declare_external_command(send()),
      ]),
 +    tazuna.external(name: "east", declarations: [
-+      tazuna.declare_source(east.ping()),
++      tazuna.declare_topic(east.ping()),
 +    ]),
 +    tazuna.external(name: "west", declarations: [
-+      tazuna.declare_source(west.ping()),
++      tazuna.declare_topic(west.ping()),
 +    ]),
    ])
  }
  
-@@ -166,7 +177,22 @@
-           states: 50,
+@@ -176,7 +187,22 @@
+           max_states: 50,
            items_at_most: 1,
-           waits: [],
+           advances: [],
 -          values: [],
 +          values: [
 +            tazuna.values(
-+              of: tazuna.source_input(east.ping()),
++              of: tazuna.topic_input(east.ping()),
 +              ints: [7],
 +              strings: [],
 +              dates: [],
 +              outside_ids: 0,
 +            ),
 +            tazuna.values(
-+              of: tazuna.source_input(west.ping()),
++              of: tazuna.topic_input(west.ping()),
 +              ints: [],
 +              strings: ["x"],
 +              dates: [],
@@ -55,5 +55,5 @@
 +            ),
 +          ],
          ),
-         search: tazuna.search(steps: 3),
+         search: tazuna.search(max_steps: 3),
        ),

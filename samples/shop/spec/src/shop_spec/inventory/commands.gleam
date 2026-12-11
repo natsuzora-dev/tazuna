@@ -22,7 +22,7 @@ pub type Hold {
 }
 
 pub fn restock_product() -> tazuna.Command(
-  inventory.Records,
+  inventory.Data,
   state.Event,
   caller.Caller,
   Delivery,
@@ -31,37 +31,41 @@ pub fn restock_product() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(caller.Staff, []),
-    accepts: [
-      tazuna.rule("sku is not empty", fn(input: Delivery) { input.sku != "" }),
-      tazuna.rule("units are positive", fn(input: Delivery) { input.units > 0 }),
+    validates: [
+      tazuna.rule("sku is not empty", fn(payload: Delivery) {
+        payload.sku != ""
+      }),
+      tazuna.rule("units are positive", fn(payload: Delivery) {
+        payload.units > 0
+      }),
     ],
     decide: fn(
-      ctx: tazuna.CommandContext(inventory.Records, caller.Caller, Delivery),
+      ctx: tazuna.CommandContext(inventory.Data, caller.Caller, Delivery),
     ) {
-      Ok([state.ProductRestocked(sku: ctx.input.sku, units: ctx.input.units)])
+      Ok([
+        state.ProductRestocked(sku: ctx.payload.sku, units: ctx.payload.units),
+      ])
     },
     ensures: [],
   )
 }
 
 pub fn hold_stock() -> tazuna.Command(
-  inventory.Records,
+  inventory.Data,
   state.Event,
   caller.Caller,
   Hold,
   Rejection,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(inventory.Records, caller.Caller, Hold),
-    ) {
-      let Hold(order:, lines:) = ctx.input
-      let stock = ctx.records.stock
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(inventory.Data, caller.Caller, Hold)) {
+      let Hold(order:, lines:) = ctx.payload
+      let stock = ctx.data.stock
       use <- tazuna.require(
-        table.get(ctx.records.holds, order) == Error(Nil),
+        table.get(ctx.data.holds, order) == Error(Nil),
         or: AlreadyHeld,
       )
       use <- tazuna.require(

@@ -100,9 +100,9 @@ def ownIn {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
     | .inr _ => true
     | .inl _ => false
 
-/-- What a `Callers(caller, reach)` holds: the callers, and that `Own` is among them when `reach` is `Sendable`, the
-only reach that `send_command` and `send_query` take. So what a machine or reaction sends admits the service. -/
-abbrev CallersV (c reach : Ty) := { callers : List (Ty.origin c).den0 // reach = Ty.sendable → ownIn callers = true }
+/-- What a `Callers(caller, reach)` holds: the callers, and that `Own` is among them when `reach` is `OwnAllowed`, the
+only reach that `request_command` and `request_query` take. So what a machine or reaction sends admits the service. -/
+abbrev CallersV (c reach : Ty) := { callers : List (Ty.origin c).den0 // reach = Ty.ownAllowed → ownIn callers = true }
 
 structure CommandV (r e c : Ty) where
   handle : HandleName
@@ -110,8 +110,8 @@ structure CommandV (r e c : Ty) where
   rejection : Ty
   reach : Ty
   callers : List (Ty.origin c).den0
-  /-- A `Sendable` one admits the service (`CallersV`). -/
-  own : reach = Ty.sendable → ownIn callers = true
+  /-- A `OwnAllowed` one admits the service (`CallersV`). -/
+  own : reach = Ty.ownAllowed → ownIn callers = true
   accepts : List (RuleV input)
   decide : Fun (Ty.fn [Ty.commandContext r c input] (Ty.result (.list e) rejection))
   ensures : List (RuleV (Ty.after r c input))
@@ -123,8 +123,8 @@ structure QueryV (r c : Ty) where
   output : Ty
   reach : Ty
   callers : List (Ty.origin c).den0
-  /-- A `Sendable` one admits the service (`CallersV`). -/
-  own : reach = Ty.sendable → ownIn callers = true
+  /-- A `OwnAllowed` one admits the service (`CallersV`). -/
+  own : reach = Ty.ownAllowed → ownIn callers = true
   accepts : List (RuleV input)
   resolve : Fun (Ty.fn [Ty.queryContext r c input] output)
   place : SpecPlace
@@ -159,14 +159,14 @@ theorem EffectV.own?_eq_some {e : Ty} {x : EffectV e} {o : OwnEffectV e} (h : x.
   | request => cases h
   | own => cases h; rfl
 
-inductive FiringV where
+inductive LatenessV where
   | lateByAtMost (bound : Int) (place : SpecPlace)
-  | noBound
+  | unbounded
 deriving DecidableEq
 
 structure TimersV (key state r : Ty) where
   due : Fun (Ty.fn [Ty.timerContext r key state] (Ty.option (Ty.timer state)))
-  firing : FiringV
+  lateness : LatenessV
 
 structure MachineV (r e : Ty) where
   name : String
@@ -511,7 +511,7 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .callers, [c, k] => CallersV c k
       | .machine, [r, e, k, s] => { m : MachineV r e // m.key = k ∧ m.state = s }
       | .anyMachine, [r, e] => MachineV r e
-      | .firing, _ => FiringV
+      | .lateness, _ => LatenessV
       | .timers, [r, k, s] => Option (TimersV k s r)
       | .reaction, [r, e] => ReactionV r e
       | .external, _ => ExternalV

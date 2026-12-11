@@ -14,48 +14,45 @@ pub type Phase {
 }
 
 pub fn payment_deadline() -> tazuna.Machine(
-  orders.Records,
+  orders.Data,
   state.Event,
   tazuna.Id,
   Phase,
 ) {
   tazuna.machine(
     name: "payment deadline",
-    instances: fn(records: orders.Records) {
+    instances: fn(data: orders.Data) {
       table.keys(
-        table.filter(records.orders, keeping: fn(_order, found) {
+        table.filter(data.orders, keeping: fn(_order, found) {
           state.is_open(found.status)
         }),
       )
     },
     initial: Running,
-    on: fn(
-      _ctx: tazuna.MachineContext(orders.Records, tazuna.Id, Phase),
-      _event,
-    ) {
+    on: fn(_ctx: tazuna.MachineContext(orders.Data, tazuna.Id, Phase), _event) {
       tazuna.Stay
     },
     timers: tazuna.timers(
-      due: fn(ctx: tazuna.TimerContext(orders.Records, tazuna.Id, Phase)) {
-        case ctx.state, table.get(ctx.records.orders, ctx.key) {
+      due: fn(ctx: tazuna.TimerContext(orders.Data, tazuna.Id, Phase)) {
+        case ctx.state, table.get(ctx.data.orders, ctx.key) {
           Running, Ok(found) ->
             option.Some(tazuna.Timer(at: found.pay_by, enter: Passed))
           _, _ -> option.None
         }
       },
-      firing: tazuna.late_by_at_most(firing_bound()),
+      lateness: tazuna.late_by_at_most(lateness_bound()),
     ),
-    effect: fn(ctx: tazuna.MachineContext(orders.Records, tazuna.Id, Phase)) {
+    entry: fn(ctx: tazuna.MachineContext(orders.Data, tazuna.Id, Phase)) {
       case ctx.state {
         Running -> []
         Passed -> [
-          tazuna.send_command(
+          tazuna.request_command(
             command: commands.cancel_order_for_reason(),
-            input: commands.Cancellation(
+            payload: commands.Cancellation(
               order: ctx.key,
               reason: orders.NotPaidInTime,
             ),
-            on_answer: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
         ]
       }
@@ -63,7 +60,7 @@ pub fn payment_deadline() -> tazuna.Machine(
     invariants: [
       tazuna.rule(
         "a passed deadline has cancelled its order",
-        fn(ctx: tazuna.MachineContext(orders.Records, tazuna.Id, Phase)) {
+        fn(ctx: tazuna.MachineContext(orders.Data, tazuna.Id, Phase)) {
           ctx.state == Running
         },
       ),
@@ -71,6 +68,6 @@ pub fn payment_deadline() -> tazuna.Machine(
   )
 }
 
-pub fn firing_bound() -> duration.Duration {
+pub fn lateness_bound() -> duration.Duration {
   duration.minutes(1)
 }

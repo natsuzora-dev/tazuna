@@ -4,8 +4,8 @@
 
 import tazuna
 
-pub type Records {
-  Records(count: Int)
+pub type Data {
+  Data(count: Int)
 }
 
 pub type Event {
@@ -17,7 +17,7 @@ pub type Caller {
 }
 
 pub fn bump() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Nil,
@@ -26,7 +26,7 @@ pub fn bump() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: callers(),
-    accepts: [],
+    validates: [],
     decide: fn(_ctx) { Ok([Bumped]) },
     ensures: [],
   )

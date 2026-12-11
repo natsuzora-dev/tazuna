@@ -1,8 +1,8 @@
 import tazuna
 import tazuna/table
 
-pub type Records {
-  Records(used: table.Table(tazuna.Id, Bool))
+pub type Data {
+  Data(used: table.Table(tazuna.Id, Bool))
 }
 
 pub type Event {
@@ -18,10 +18,10 @@ pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(pool())], externals: [])
 }
 
-fn pool() -> tazuna.Service(Records) {
+fn pool() -> tazuna.Service(Data) {
   tazuna.service(
     name: "pool",
-    initial: Records(used: table.new()),
+    initial: Data(used: table.new()),
     apply: apply,
     declarations: [
       tazuna.declare_command(make()),
@@ -31,24 +31,24 @@ fn pool() -> tazuna.Service(Records) {
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("fewer than 6 used", fn(records: Records) {
-        table.count(records.used, where: fn(_id, used) { used }) < 6
+      tazuna.rule("fewer than 6 used", fn(data: Data) {
+        table.count(data.used, where: fn(_id, used) { used }) < 6
       }),
     ],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
-    Made(id) -> Records(used: table.insert(ctx.records.used, id, False))
-    Used(id) -> Records(used: table.insert(ctx.records.used, id, True))
+    Made(id) -> Data(used: table.insert(ctx.data.used, id, False))
+    Used(id) -> Data(used: table.insert(ctx.data.used, id, True))
   }
 }
 
 fn make() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Nil,
@@ -57,8 +57,8 @@ fn make() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Nil)) {
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Nil)) {
       Ok([
         Made(tazuna.fresh(ctx.fresh, "a")),
         Made(tazuna.fresh(ctx.fresh, "b")),
@@ -77,7 +77,7 @@ fn make() -> tazuna.Command(
 }
 
 fn mark() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   tazuna.Id,
@@ -86,10 +86,10 @@ fn mark() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, tazuna.Id)) {
-      case table.get(ctx.records.used, ctx.input) {
-        Ok(False) -> Ok([Used(ctx.input)])
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, tazuna.Id)) {
+      case table.get(ctx.data.used, ctx.payload) {
+        Ok(False) -> Ok([Used(ctx.payload)])
         _ -> Ok([])
       }
     },
@@ -100,7 +100,7 @@ fn mark() -> tazuna.Command(
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100,
+    try_limit: 100,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -109,12 +109,12 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: pool(),
-        bounds: tazuna.bounds(at_most: 10, except: []),
+        bounds: tazuna.bounds(max_items: 10, except: []),
         explore: tazuna.explore(
-          depth: 7,
-          states: 100_000,
+          max_depth: 7,
+          max_states: 100_000,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(mark()),
@@ -125,7 +125,7 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 7),
+        search: tazuna.search(max_steps: 7),
       ),
     ],
   )

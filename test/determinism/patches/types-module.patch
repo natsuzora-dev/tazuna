@@ -5,8 +5,8 @@
 +import kinds
  import tazuna
  
--pub type Records {
--  Records(total: Int, last: option.Option(Int))
+-pub type Data {
+-  Data(total: Int, last: option.Option(Int))
 -}
 -
 -pub type Event {
@@ -21,29 +21,26 @@
  /// A declared type with a parameter, which the edits rename.
  pub type Pair(a) {
    Pair(left: a, right: a)
-@@ -23,40 +11,46 @@
+@@ -23,40 +11,43 @@
    tazuna.external_command()
  }
  
--fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-+fn apply(
-+  ctx: tazuna.ApplyContext(kinds.Records),
-+  e: kinds.Event,
-+) -> kinds.Records {
-   let r = ctx.records
+-fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
++fn apply(ctx: tazuna.ApplyContext(kinds.Data), e: kinds.Event) -> kinds.Data {
+   let r = ctx.data
    case e {
--    Added(amount:) -> Records(..r, total: r.total + amount)
--    Audited(got) -> Records(..r, last: option.Some(got))
-+    kinds.Added(amount:) -> kinds.Records(..r, total: r.total + amount)
-+    kinds.Audited(got) -> kinds.Records(..r, last: option.Some(got))
+-    Added(amount:) -> Data(..r, total: r.total + amount)
+-    Audited(got) -> Data(..r, last: option.Some(got))
++    kinds.Added(amount:) -> kinds.Data(..r, total: r.total + amount)
++    kinds.Audited(got) -> kinds.Data(..r, last: option.Some(got))
    }
  }
  
  fn add() -> tazuna.Command(
--  Records,
+-  Data,
 -  Event,
 -  Caller,
-+  kinds.Records,
++  kinds.Data,
 +  kinds.Event,
 +  kinds.Caller,
    Int,
@@ -53,20 +50,20 @@
    tazuna.command(
 -    callers: tazuna.outside(User, []),
 +    callers: tazuna.outside(kinds.User, []),
-     accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
--    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
--      Ok([Added(c.input)])
-+    decide: fn(c: tazuna.CommandContext(kinds.Records, kinds.Caller, Int)) {
-+      Ok([kinds.Added(c.input)])
+     validates: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
+-    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+-      Ok([Added(c.payload)])
++    decide: fn(c: tazuna.CommandContext(kinds.Data, kinds.Caller, Int)) {
++      Ok([kinds.Added(c.payload)])
      },
      ensures: [
--      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
--        after.records.total > after.ctx.records.total
+-      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
+-        after.data.total > after.ctx.data.total
 -      }),
 +      tazuna.rule(
 +        "grows",
-+        fn(after: tazuna.After(kinds.Records, kinds.Caller, Int)) {
-+          after.records.total > after.ctx.records.total
++        fn(after: tazuna.After(kinds.Data, kinds.Caller, Int)) {
++          after.data.total > after.ctx.data.total
 +        },
 +      ),
      ],
@@ -74,50 +71,55 @@
  }
  
  fn audit() -> tazuna.Command(
--  Records,
+-  Data,
 -  Event,
 -  Caller,
-+  kinds.Records,
++  kinds.Data,
 +  kinds.Event,
 +  kinds.Caller,
    Int,
    tazuna.Never,
-   tazuna.Sendable,
-@@ -64,46 +58,46 @@
+   tazuna.OwnAllowed,
+@@ -64,30 +55,30 @@
    tazuna.command(
      callers: tazuna.own(),
-     accepts: [],
--    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
--      Ok([Audited(c.input)])
-+    decide: fn(c: tazuna.CommandContext(kinds.Records, kinds.Caller, Int)) {
-+      Ok([kinds.Audited(c.input)])
+     validates: [],
+-    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+-      Ok([Audited(c.payload)])
++    decide: fn(c: tazuna.CommandContext(kinds.Data, kinds.Caller, Int)) {
++      Ok([kinds.Audited(c.payload)])
      },
      ensures: [],
    )
  }
  
  /// A generic helper written once and used at two types: each use is its own place.
--fn audit_noting(got: Int, _note: a) -> tazuna.Effect(Event) {
-+fn audit_noting(got: Int, _note: a) -> tazuna.Effect(kinds.Event) {
-   tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
+-fn audit_noting(got: Int, _note: a) -> tazuna.Request(Event) {
++fn audit_noting(got: Int, _note: a) -> tazuna.Request(kinds.Event) {
+   tazuna.request_command(command: audit(), payload: got, on_response: fn(_a) {
+     []
+   })
  }
  
--fn notify() -> tazuna.Reaction(Records, Event) {
-+fn notify() -> tazuna.Reaction(kinds.Records, kinds.Event) {
+-fn notify() -> tazuna.Reaction(Data, Event) {
++fn notify() -> tazuna.Reaction(kinds.Data, kinds.Event) {
    tazuna.reaction(
      name: "notify",
--    react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
-+    react: fn(_c: tazuna.ReactionContext(kinds.Records), e: kinds.Event) {
+-    react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
++    react: fn(_c: tazuna.ReactionContext(kinds.Data), e: kinds.Event) {
        case e {
 -        Added(got) -> [
 +        kinds.Added(got) -> [
-           tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
--            [Audited(got)]
-+            [kinds.Audited(got)]
-           }),
-           tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
-             []
-           }),
+           tazuna.request_external_command(
+             command: send(),
+             payload: got,
+-            on_response: fn(_a) { [Audited(got)] },
++            on_response: fn(_a) { [kinds.Audited(got)] },
+           ),
+           tazuna.request_command(
+             command: audit(),
+@@ -96,22 +87,22 @@
+           ),
            audit_noting(got, Nil),
          ]
 -        Audited(_) -> []
@@ -127,51 +129,53 @@
    )
  }
  
--fn recheck() -> tazuna.Reaction(Records, Event) {
-+fn recheck() -> tazuna.Reaction(kinds.Records, kinds.Event) {
+-fn recheck() -> tazuna.Reaction(Data, Event) {
++fn recheck() -> tazuna.Reaction(kinds.Data, kinds.Event) {
    tazuna.reaction(
      name: "recheck",
--    react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
-+    react: fn(_c: tazuna.ReactionContext(kinds.Records), e: kinds.Event) {
+-    react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
++    react: fn(_c: tazuna.ReactionContext(kinds.Data), e: kinds.Event) {
        case e {
 -        Added(got) -> [
 +        kinds.Added(got) -> [
-           tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
--            [Audited(got)]
-+            [kinds.Audited(got)]
-           }),
-           tazuna.send_command(
+           tazuna.request_command(
              command: audit(),
-@@ -112,7 +106,7 @@
+             payload: got,
+-            on_response: fn(_a) { [Audited(got)] },
++            on_response: fn(_a) { [kinds.Audited(got)] },
+           ),
+           tazuna.request_command(
+             command: audit(),
+@@ -120,7 +111,7 @@
            ),
            audit_noting(got, 0),
          ]
 -        Audited(got) -> [
 +        kinds.Audited(got) -> [
-           tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
-             []
-           }),
-@@ -122,10 +116,10 @@
+           tazuna.request_external_command(
+             command: send(),
+             payload: got,
+@@ -132,10 +123,10 @@
    )
  }
  
--fn counter() -> tazuna.Service(Records) {
-+fn counter() -> tazuna.Service(kinds.Records) {
+-fn counter() -> tazuna.Service(Data) {
++fn counter() -> tazuna.Service(kinds.Data) {
    tazuna.service(
      name: "counter",
--    initial: Records(total: 0, last: option.None),
-+    initial: kinds.Records(total: 0, last: option.None),
+-    initial: Data(total: 0, last: option.None),
++    initial: kinds.Data(total: 0, last: option.None),
      apply: apply,
      declarations: [
        tazuna.declare_command(add()),
-@@ -134,7 +128,9 @@
+@@ -144,7 +135,9 @@
      subscriptions: [],
      machines: [],
      reactions: [notify(), recheck()],
--    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
+-    invariants: [tazuna.rule("not negative", fn(r: Data) { r.total >= 0 })],
 +    invariants: [
-+      tazuna.rule("not negative", fn(r: kinds.Records) { r.total >= 0 }),
++      tazuna.rule("not negative", fn(r: kinds.Data) { r.total >= 0 }),
 +    ],
      deadlines: [],
-     cascade: 4,
+     cascade_limit: 4,
    )

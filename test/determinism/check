@@ -147,7 +147,7 @@ done
 # added, the declarations in reverse order and locals, labels, type variables and a helper renamed (edited), lists
 # in the other order (listed), an unused local of a type nothing else has (typed), and the types moved to another
 # module (types-module) ask the same scripts, and only their direct keys may differ, as a key hashes the IR as the
-# converter printed it. Case clauses in the other order and a helper extracted from an `on_answer` (moved) may
+# converter printed it. Case clauses in the other order and a helper extracted from an `on_response` (moved) may
 # change the scripts. A `decide` moved into a helper (helper, from rejecting) names the same targets with the same
 # verdicts, though its counterexamples may differ.
 run plain determinism/edits/src search m --model model

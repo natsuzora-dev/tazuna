@@ -784,7 +784,7 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     simp only [primCode] at h; cases h
     intro _ _ _ r c hr _
     cases hr; rfl
-  case requestCommand =>
+  case requestExternalCommand =>
     simp only [primCode] at h; cases h
     intro ⟨nm, x, f, ()⟩ ⟨sn, sx, cf, ()⟩ ⟨hn, hx, hf, _⟩ r c hr _
     change nm = sn at hn
@@ -801,7 +801,7 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [Term.denotes_eq_map]; exact hf.2.2⟩
     · exact ⟨de, m, hde, rfl⟩
-  case requestQuery =>
+  case requestExternalQuery =>
     simp only [primCode] at h; cases h
     intro ⟨⟨nm, g⟩, x, f, ()⟩ ⟨⟨sn, cg⟩, sx, cf, ()⟩ ⟨⟨hn, hg⟩, hx, hf, _⟩ r c hr _
     change ClosureRel M L f cf at hf
@@ -834,7 +834,7 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     simp only [primCode] at h; cases h
     intro _ _ _ r c hr _
     cases hr; rfl
-  case sendCommand =>
+  case requestCommand =>
     simp only [primCode] at h; cases h
     intro ⟨cmd, x, f, ()⟩ ⟨sn, sx, cf, ()⟩ ⟨hn, hx, hf, _⟩ r c hr _
     change cmd.1.handle = sn at hn
@@ -850,7 +850,7 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     · have hdi := Ty.isData_inst hd0 (.param 3) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [Term.denotes_eq_map]; exact hf.2.2⟩
-  case sendQuery =>
+  case requestQuery =>
     simp only [primCode] at h; cases h
     intro ⟨qry, x, f, ()⟩ ⟨sn, sx, cf, ()⟩ ⟨hn, hx, hf, _⟩ r c hr _
     change qry.1.handle = sn at hn

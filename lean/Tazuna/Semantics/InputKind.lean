@@ -52,7 +52,7 @@ def answerKindVariants (output : Ty) (rejection : Option Ty) : List (Option Stri
 variable (v : ServiceV)
 
 /-- The kind of the input at the state; none for an answer that names no pending request, which the step refuses as
-unmatched, and for an event of a source no service or external lists, which check refuses (`Illegal.unknownSource`). -/
+unmatched, and for an event of a source no service or external lists, which check refuses (`Illegal.unknownTopic`). -/
 def inputKind (s : State v) : Input v → Option InputKind
   | .command i _ x => some (.command (v.commands.get i).name (kindVariant _ x))
   | .query i _ x => some (.query (v.queries.get i).name (kindVariant _ x))

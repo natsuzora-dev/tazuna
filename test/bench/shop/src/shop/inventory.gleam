@@ -1,4 +1,4 @@
-//// What other services see of inventory: its records, and the source
+//// What other services see of inventory: its data, and the source
 //// `reservation` with the events it carries. `inventory/service.gleam`
 //// defines the service.
 
@@ -8,15 +8,15 @@ import tazuna/bag
 import tazuna/table
 
 /// Units on hand per SKU, and the lines each order holds.
-pub type Records {
-  Records(
+pub type Data {
+  Data(
     stock: table.Table(String, Int),
     reservations: table.Table(tazuna.Id, bag.Bag(shared.Line)),
   )
 }
 
-pub fn reservation_events() -> tazuna.Source(Reservation) {
-  tazuna.source()
+pub fn reservation_events() -> tazuna.Topic(Reservation) {
+  tazuna.topic()
 }
 
 /// The outcome of reserving an order's lines: all of them, or none and the

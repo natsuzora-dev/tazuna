@@ -4,7 +4,7 @@ import Tazuna.Enum
 namespace Tazuna.Ir
 
 inductive Dsl where
-  | spec | service | command | query | callers | machine | firing | reaction | external
+  | spec | service | command | query | callers | machine | lateness | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
   | model | scope | values | limit | budgets | bounds | bound | collection | response | fresh | closure | effectClosure
   | anyService | anyMachine | timers | inputKind | explore | search | rule
@@ -16,55 +16,55 @@ namespace Dsl
 
 def decl : Dsl → String × List String × String
   | .spec => ("Spec", [], "The services a spec defines and the externals they talk to.")
-  | .service => ("Service", ["records"],
-      "A service: its records, the events that write them, and what it reacts to.")
-  | .command => ("Command", ["records", "event", "caller", "input", "rejection", "reach"],
-      "A request that may write records through events. `reach` is `Sendable` when the service may send it itself, else `OutsideOnly`.")
-  | .query => ("Query", ["records", "caller", "input", "output", "reach"],
-      "A request that answers from the records and writes nothing. `reach` is `Sendable` when the service may send it itself, else `OutsideOnly`.")
-  | .callers => ("Callers", ["caller", "reach"],
-      "Who may run a command or query: `outside`, `own` or `outside_and_own` makes one, and `reach` says whether `Own` is among them.")
-  | .machine => ("Machine", ["records", "event", "key", "state"],
+  | .service => ("Service", ["data"],
+      "A service: its data, the events that write it, and what it reacts to.")
+  | .command => ("Command", ["data", "event", "caller", "payload", "rejection", "own"],
+      "A request that may write the data through events. `own` is `OwnAllowed` when the service may request it itself, else `OutsideOnly`.")
+  | .query => ("Query", ["data", "caller", "payload", "result", "own"],
+      "A request that returns a result from the data and writes nothing. `own` is `OwnAllowed` when the service may request it itself, else `OutsideOnly`.")
+  | .callers => ("Callers", ["caller", "own"],
+      "Who may run a command or query: `outside`, `own` or `outside_and_own` makes one, and `own` says whether `Own` is among them.")
+  | .machine => ("Machine", ["data", "event", "key", "state"],
       "State kept per instance; an instance lives while its key is among the machine's instances.")
-  | .firing => ("Firing", [],
-      "How late a machine's timer may fire after its deadline: a bound the spec states, or none.")
-  | .reaction => ("Reaction", ["records", "event"], "Effects for each event, without state of its own.")
+  | .lateness => ("Lateness", [],
+      "How late a machine's timer may fire after its due time: a bound the spec states, or none.")
+  | .reaction => ("Reaction", ["data", "event"], "Requests for each event, without state of its own.")
   | .external => ("External", [], "A service outside the spec, known by what it accepts and sends.")
-  | .externalCommand => ("ExternalCommand", ["input", "output", "rejection"], "A command an external accepts.")
-  | .externalQuery => ("ExternalQuery", ["input", "output"], "A query an external answers.")
-  | .source => ("Source", ["event"], "Events of one name that a service or an external sends.")
-  | .declared => ("Declared", ["records", "event", "caller"],
-      "A command, query or source as its owner lists it: the service or external whose list holds it owns it. A service's carry its records, event and caller; an external's carry `External` three times, so neither list takes the other's.")
-  | .effect => ("Effect", ["event"],
-      "A request to an external or to a command or query of the same service; its answer becomes events. A request to an external goes out at once; an own command or query waits its turn in the step's cascade.")
+  | .externalCommand => ("ExternalCommand", ["payload", "result", "rejection"], "A command an external accepts.")
+  | .externalQuery => ("ExternalQuery", ["payload", "result"], "A query an external resolves.")
+  | .source => ("Topic", ["event"], "Events of one name that a service or an external sends.")
+  | .declared => ("Declared", ["data", "event", "caller"],
+      "A command, query or topic as its owner lists it: the service or external whose list holds it owns it. A service's carry its data, event and caller; an external's carry `External` three times, so neither list takes the other's.")
+  | .effect => ("Request", ["event"],
+      "A request to an external or to a command or query of the same service; its response becomes events. A request to an external goes out at once; an own command or query waits its turn in the step's cascade.")
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
   | .model => ("Model", [],
       "The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
   | .scope => ("Scope", [], "How far prove, explore and search look in one service: the bounds of its collections, what explore covers, and how far search runs.")
-  | .values => ("Values", ["records"], "The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.")
+  | .values => ("Values", ["data"], "The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.")
   | .limit => ("Limit", [], "At most how much of one measure a run of the model may spend, or no limit.")
   | .budgets => ("Budgets", [], "A model's limit on each measure a run spends.")
-  | .bounds => ("Bounds", ["records"], "The most items each collection of a service's state and inputs holds in what prove and search consider.")
-  | .bound => ("Bound", ["records"], "At most how many items one collection of a service's state holds at any time.")
-  | .collection => ("Collection", ["records"], "A collection of a service's state that a bound names: a table, bag or list field of the records, or a machine's table of instances.")
-  | .response => ("Deadline", ["records", "event"], "After one event, another within a time, by a deadline the records keep.")
+  | .bounds => ("Bounds", ["data"], "The most items each collection of a service's state and inputs holds in what prove and search consider.")
+  | .bound => ("Bound", ["data"], "At most how many items one collection of a service's state holds at any time.")
+  | .collection => ("Collection", ["data"], "A collection of a service's state that a bound names: a table, bag or list field of the data, or a machine's table of instances.")
+  | .response => ("Deadline", ["data", "event"], "After one event, another within a time, by a deadline the data keeps.")
   | .fresh => ("Fresh", [], "Where a command's new ids come from.")
   | .closure => ("Closure", ["function"],
       "A function a structure value keeps: Gleam writes it as the function type; Lean keeps its source.")
   | .effectClosure => ("EffectClosure", ["function"],
-      "A function a structure value keeps that takes data and returns effects: Gleam writes it as the function type; Lean keeps its source.")
+      "A function a structure value keeps that takes data and returns requests: Gleam writes it as the function type; Lean keeps its source.")
   | .anyService => ("AnyService", [],
-      "A service with its records type erased, so that a spec lists services of different records: `any_service` makes one.")
-  | .anyMachine => ("AnyMachine", ["records", "event"],
+      "A service with its data type erased, so that a spec lists services of different data types: `any_service` makes one.")
+  | .anyMachine => ("AnyMachine", ["data", "event"],
       "A machine with its key and state types erased, so that a service lists machines of different keys and states: `any_machine` makes one.")
-  | .timers => ("Timers", ["records", "key", "state"],
+  | .timers => ("Timers", ["data", "key", "state"],
       "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
-  | .explore => ("Explore", ["records"], "What `explore` covers in one service: its caps, the most items of an input's collections, the waits it tries and the values of each input kind.")
+  | .explore => ("Explore", ["data"], "What `explore` covers in one service: its caps, the most items of an input's collections, the advances of the clock it tries and the values of each input kind.")
   | .search => ("Search", [], "What `search` covers in one service: the most inputs of a run it unrolls.")
   | .rule => ("Rule", ["subject"],
       "A named rule: `rule(name, holds)` makes one, and it holds of a subject where `holds` gives True.")
-  | .inputKind => ("InputKind", ["records"],
-      "A kind of input a service takes, as a value set names it: a command or query of its own, a source it subscribes to, or an external command or query whose answers it receives.")
+  | .inputKind => ("InputKind", ["data"],
+      "A kind of input a service takes, as a value set names it: a command or query of its own, a topic it subscribes to, or an external command or query whose responses it receives.")
 
 def name (k : Dsl) : String := (decl k).1
 
@@ -287,28 +287,28 @@ def Ty.option (a : Ty) : Ty := .adt 2 [a] [⟨"Some", [⟨none, a⟩]⟩, ⟨"No
 def Ty.boolAlts : List (Alt Ty) := [⟨"True", []⟩, ⟨"False", []⟩]
 def Ty.origin (c : Ty) : Ty := .adt 11 [c] [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]
 def Ty.commandContext (r c i : Ty) : Ty := .adt 4 [r, c, i]
-  [⟨"CommandContext", [⟨some "records", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "input", i⟩,
+  [⟨"CommandContext", [⟨some "data", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩,
     ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]
 def Ty.next (s : Ty) : Ty := .adt 5 [s] [⟨"Stay", []⟩, ⟨"Enter", [⟨none, s⟩]⟩]
 def Ty.timer (s : Ty) : Ty := .adt 6 [s] [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", s⟩]⟩]
 def Ty.machineContext (r k s : Ty) : Ty := .adt 7 [r, k, s]
-  [⟨"MachineContext", [⟨some "records", r⟩, ⟨some "key", k⟩, ⟨some "state", s⟩, ⟨some "now", .point .ms⟩]⟩]
-def Ty.reactionContext (r : Ty) : Ty := .adt 8 [r] [⟨"ReactionContext", [⟨some "records", r⟩, ⟨some "now", .point .ms⟩]⟩]
+  [⟨"MachineContext", [⟨some "data", r⟩, ⟨some "key", k⟩, ⟨some "state", s⟩, ⟨some "now", .point .ms⟩]⟩]
+def Ty.reactionContext (r : Ty) : Ty := .adt 8 [r] [⟨"ReactionContext", [⟨some "data", r⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.queryContext (r c i : Ty) : Ty := .adt 9 [r, c, i]
-  [⟨"QueryContext", [⟨some "records", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "input", i⟩, ⟨some "now", .point .ms⟩]⟩]
-def Ty.applyContext (r : Ty) : Ty := .adt 12 [r] [⟨"ApplyContext", [⟨some "records", r⟩, ⟨some "now", .point .ms⟩]⟩]
+  [⟨"QueryContext", [⟨some "data", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]
+def Ty.applyContext (r : Ty) : Ty := .adt 12 [r] [⟨"ApplyContext", [⟨some "data", r⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.timerContext (r k s : Ty) : Ty := .adt 13 [r, k, s]
-  [⟨"TimerContext", [⟨some "records", r⟩, ⟨some "key", k⟩, ⟨some "state", s⟩]⟩]
+  [⟨"TimerContext", [⟨some "data", r⟩, ⟨some "key", k⟩, ⟨some "state", s⟩]⟩]
 def Ty.never : Ty := .adt 10 [] []
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
-def Ty.sendable : Ty := .adt 15 [] []
+def Ty.ownAllowed : Ty := .adt 15 [] []
 def Ty.outsideOnly : Ty := .adt 16 [] []
 def Ty.after (r c i : Ty) : Ty := .adt 17 [r, c, i]
-  [⟨"After", [⟨some "ctx", Ty.commandContext r c i⟩, ⟨some "records", r⟩]⟩]
+  [⟨"After", [⟨some "ctx", Ty.commandContext r c i⟩, ⟨some "data", r⟩]⟩]
 
 inductive PreludeTy where
   | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext
-  | pendingEntry | sendable | outsideOnly | after
+  | pendingEntry | ownAllowed | outsideOnly | after
 deriving Repr, DecidableEq
 
 enum_list PreludeTy
@@ -327,48 +327,48 @@ def decl : PreludeTy → TypeDecl
   | .pickError =>
     { name := "tazuna/bag.PickError", params := [], variants := [⟨"Empty", []⟩, ⟨"Tie", []⟩] }
   | .commandContext =>
-    { name := "tazuna.CommandContext", params := ["records", "caller", "input"],
-        variants := [⟨"CommandContext", [⟨some "records", .param 0⟩, ⟨some "caller", Ty.origin (.param 1)⟩,
-          ⟨some "input", .param 2⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩] }
+    { name := "tazuna.CommandContext", params := ["data", "caller", "payload"],
+        variants := [⟨"CommandContext", [⟨some "data", .param 0⟩, ⟨some "caller", Ty.origin (.param 1)⟩,
+          ⟨some "payload", .param 2⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩] }
   | .next =>
     { name := "tazuna.Next", params := ["state"], variants := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .param 0⟩]⟩] }
   | .timer =>
     { name := "tazuna.Timer", params := ["state"],
         variants := [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", .param 0⟩]⟩] }
   | .machineContext =>
-    { name := "tazuna.MachineContext", params := ["records", "key", "state"],
-        variants := [⟨"MachineContext", [⟨some "records", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩,
+    { name := "tazuna.MachineContext", params := ["data", "key", "state"],
+        variants := [⟨"MachineContext", [⟨some "data", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩,
           ⟨some "now", .point .ms⟩]⟩] }
   | .reactionContext =>
-    { name := "tazuna.ReactionContext", params := ["records"],
-        variants := [⟨"ReactionContext", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
+    { name := "tazuna.ReactionContext", params := ["data"],
+        variants := [⟨"ReactionContext", [⟨some "data", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .queryContext =>
-    { name := "tazuna.QueryContext", params := ["records", "caller", "input"],
-        variants := [⟨"QueryContext", [⟨some "records", .param 0⟩, ⟨some "caller", Ty.origin (.param 1)⟩,
-          ⟨some "input", .param 2⟩, ⟨some "now", .point .ms⟩]⟩] }
+    { name := "tazuna.QueryContext", params := ["data", "caller", "payload"],
+        variants := [⟨"QueryContext", [⟨some "data", .param 0⟩, ⟨some "caller", Ty.origin (.param 1)⟩,
+          ⟨some "payload", .param 2⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .never =>
     { name := "tazuna.Never", params := [], variants := [] }
   | .origin =>
-    { name := "tazuna.Origin", params := ["caller"],
+    { name := "tazuna.Caller", params := ["outside"],
         variants := [⟨"Outside", [⟨none, .param 0⟩]⟩, ⟨"Own", []⟩] }
   | .applyContext =>
-    { name := "tazuna.ApplyContext", params := ["records"],
-        variants := [⟨"ApplyContext", [⟨some "records", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
+    { name := "tazuna.ApplyContext", params := ["data"],
+        variants := [⟨"ApplyContext", [⟨some "data", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .timerContext =>
-    { name := "tazuna.TimerContext", params := ["records", "key", "state"],
-        variants := [⟨"TimerContext", [⟨some "records", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩]⟩] }
+    { name := "tazuna.TimerContext", params := ["data", "key", "state"],
+        variants := [⟨"TimerContext", [⟨some "data", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩]⟩] }
   -- A service's pending requests: each `Ty.adt` of it carries its variants, one per request shape. No module exports
   -- it, so no spec names it.
   | .pendingEntry =>
     { name := "tazuna/internal.PendingEntry", params := [], variants := [] }
-  | .sendable =>
-    { name := "tazuna.Sendable", params := [], variants := [] }
+  | .ownAllowed =>
+    { name := "tazuna.OwnAllowed", params := [], variants := [] }
   | .outsideOnly =>
     { name := "tazuna.OutsideOnly", params := [], variants := [] }
   | .after =>
-    { name := "tazuna.After", params := ["records", "caller", "input"],
+    { name := "tazuna.After", params := ["data", "caller", "payload"],
         variants := [⟨"After", [⟨some "ctx", Ty.commandContext (.param 0) (.param 1) (.param 2)⟩,
-          ⟨some "records", .param 0⟩]⟩] }
+          ⟨some "data", .param 0⟩]⟩] }
 
 def index (p : PreludeTy) : Nat := p.ctorIdx
 
@@ -447,7 +447,7 @@ example : Ty.ofPrelude .never [] = Ty.never := rfl
 example (c : Ty) : Ty.ofPrelude .origin [c] = Ty.origin c := rfl
 example (r : Ty) : Ty.ofPrelude .applyContext [r] = Ty.applyContext r := rfl
 example (k s r : Ty) : Ty.ofPrelude .timerContext [r, k, s] = Ty.timerContext r k s := rfl
-example : Ty.ofPrelude .sendable [] = Ty.sendable := rfl
+example : Ty.ofPrelude .ownAllowed [] = Ty.ownAllowed := rfl
 example : Ty.ofPrelude .outsideOnly [] = Ty.outsideOnly := rfl
 example (r c i : Ty) : Ty.ofPrelude .after [r, c, i] = Ty.after r c i := rfl
 

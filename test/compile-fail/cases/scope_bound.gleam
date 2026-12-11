@@ -1,4 +1,4 @@
-//// The scope of orders bounds a table of the stock service's records.
+//// The scope of orders bounds a table of the stock service's data.
 
 import tazuna
 import tazuna/table
@@ -19,14 +19,14 @@ fn orders() -> tazuna.Service(Orders) {
   tazuna.service(
     name: "orders",
     initial: Orders(open: table.new()),
-    apply: fn(ctx: tazuna.ApplyContext(Orders), _e: Event) { ctx.records },
+    apply: fn(ctx: tazuna.ApplyContext(Orders), _e: Event) { ctx.data },
     declarations: [],
     subscriptions: [],
     machines: [],
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
@@ -34,16 +34,19 @@ pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: orders(),
     // mismatch
-    bounds: tazuna.bounds(at_most: 1, except: [
-      tazuna.bound(of: tazuna.table_field(fn(s: Stock) { s.items }), at_most: 2),
+    bounds: tazuna.bounds(max_items: 1, except: [
+      tazuna.bound(
+        of: tazuna.table_field(fn(s: Stock) { s.items }),
+        max_items: 2,
+      ),
     ]),
     explore: tazuna.explore(
-      depth: 1,
-      states: 10,
+      max_depth: 1,
+      max_states: 10,
       items_at_most: 1,
-      waits: [],
+      advances: [],
       values: [],
     ),
-    search: tazuna.search(steps: 1),
+    search: tazuna.search(max_steps: 1),
   )
 }

@@ -1,7 +1,7 @@
 import tazuna
 
-pub type Records {
-  Records(total: Int)
+pub type Data {
+  Data(total: Int)
 }
 
 pub type Event {
@@ -13,16 +13,16 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
+  let r = ctx.data
   case e {
-    Added(n) -> Records(total: r.total + n)
+    Added(n) -> Data(total: r.total + n)
     Tagged(_) -> r
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   String,
@@ -31,43 +31,40 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, String)) {
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, String)) {
       Ok([Added(1), Tagged(tazuna.fresh(c.fresh, "tag"))])
     },
     ensures: [
-      tazuna.rule(
-        "tags differ",
-        fn(after: tazuna.After(Records, Caller, String)) {
-          tazuna.fresh(after.ctx.fresh, "tag")
-          != tazuna.fresh(after.ctx.fresh, after.ctx.input)
-        },
-      ),
+      tazuna.rule("tags differ", fn(after: tazuna.After(Data, Caller, String)) {
+        tazuna.fresh(after.ctx.fresh, "tag")
+        != tazuna.fresh(after.ctx.fresh, after.ctx.payload)
+      }),
     ],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0),
+    initial: Data(total: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("not negative", fn(r: Records) {
+      tazuna.rule("not negative", fn(r: Data) {
         let total = r.total
         total >= 0
       }),
-      tazuna.rule("under 100", fn(r: Records) {
+      tazuna.rule("under 100", fn(r: Data) {
         let total = r.total
         total < 100
       }),
     ],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
@@ -78,7 +75,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -87,15 +84,15 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [],
         ),
-        search: tazuna.search(steps: 5),
+        search: tazuna.search(max_steps: 5),
       ),
     ],
   )

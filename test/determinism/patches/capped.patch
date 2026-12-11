@@ -1,24 +1,24 @@
 --- m.gleam
 +++ m.gleam
-@@ -136,7 +136,7 @@
+@@ -146,7 +146,7 @@
      reactions: [notify(), recheck()],
-     invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
+     invariants: [tazuna.rule("not negative", fn(r: Data) { r.total >= 0 })],
      deadlines: [],
--    cascade: 4,
-+    cascade: 8,
+-    cascade_limit: 4,
++    cascade_limit: 8,
    )
  }
  
-@@ -162,11 +162,19 @@
+@@ -172,11 +172,19 @@
          service: counter(),
-         bounds: tazuna.bounds(at_most: 1, except: []),
+         bounds: tazuna.bounds(max_items: 1, except: []),
          explore: tazuna.explore(
--          depth: 2,
--          states: 50,
-+          depth: 4,
-+          states: 12,
+-          max_depth: 2,
+-          max_states: 50,
++          max_depth: 4,
++          max_states: 12,
            items_at_most: 1,
-           waits: [],
+           advances: [],
 -          values: [],
 +          values: [
 +            tazuna.values(
@@ -30,5 +30,5 @@
 +            ),
 +          ],
          ),
-         search: tazuna.search(steps: 3),
+         search: tazuna.search(max_steps: 3),
        ),

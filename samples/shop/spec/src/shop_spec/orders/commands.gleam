@@ -30,7 +30,7 @@ pub type Cancellation {
 }
 
 pub fn set_price() -> tazuna.Command(
-  orders.Records,
+  orders.Data,
   state.Event,
   caller.Caller,
   NewPrice,
@@ -39,21 +39,23 @@ pub fn set_price() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(caller.Staff, []),
-    accepts: [
-      tazuna.rule("sku is not empty", fn(input: NewPrice) { input.sku != "" }),
-      tazuna.rule("price is positive", fn(input: NewPrice) { input.price > 0 }),
+    validates: [
+      tazuna.rule("sku is not empty", fn(payload: NewPrice) {
+        payload.sku != ""
+      }),
+      tazuna.rule("price is positive", fn(payload: NewPrice) {
+        payload.price > 0
+      }),
     ],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Records, caller.Caller, NewPrice),
-    ) {
-      Ok([state.PriceSet(sku: ctx.input.sku, price: ctx.input.price)])
+    decide: fn(ctx: tazuna.CommandContext(orders.Data, caller.Caller, NewPrice)) {
+      Ok([state.PriceSet(sku: ctx.payload.sku, price: ctx.payload.price)])
     },
     ensures: [],
   )
 }
 
 pub fn place_order() -> tazuna.Command(
-  orders.Records,
+  orders.Data,
   state.Event,
   caller.Caller,
   NewOrder,
@@ -62,35 +64,33 @@ pub fn place_order() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(caller.Customer, []),
-    accepts: [
-      tazuna.rule("an order has a line", fn(input: NewOrder) {
-        bag.size(input.lines) >= 1
+    validates: [
+      tazuna.rule("an order has a line", fn(payload: NewOrder) {
+        bag.size(payload.lines) >= 1
       }),
-      tazuna.rule("each quantity is 1 to 10", fn(input: NewOrder) {
-        bag.all(input.lines, satisfying: fn(line) {
+      tazuna.rule("each quantity is 1 to 10", fn(payload: NewOrder) {
+        bag.all(payload.lines, satisfying: fn(line) {
           line.quantity >= 1 && line.quantity <= 10
         })
       }),
     ],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Records, caller.Caller, NewOrder),
-    ) {
-      let prices = ctx.records.prices
+    decide: fn(ctx: tazuna.CommandContext(orders.Data, caller.Caller, NewOrder)) {
+      let prices = ctx.data.prices
       use <- tazuna.require(
-        bag.all(ctx.input.lines, satisfying: fn(line) {
+        bag.all(ctx.payload.lines, satisfying: fn(line) {
           table.get(prices, line.sku) != Error(Nil)
         }),
         or: NoSuchProduct,
       )
       let total =
-        bag.sum(ctx.input.lines, of: fn(line) {
+        bag.sum(ctx.payload.lines, of: fn(line) {
           line.quantity * price_of(prices, line.sku)
         })
       Ok([
         state.OrderPlaced(
           order: new_order(ctx.fresh),
-          email: ctx.input.email,
-          lines: ctx.input.lines,
+          email: ctx.payload.email,
+          lines: ctx.payload.lines,
           total:,
         ),
       ])
@@ -98,8 +98,8 @@ pub fn place_order() -> tazuna.Command(
     ensures: [
       tazuna.rule(
         "the new order waits for stock",
-        fn(after: tazuna.After(orders.Records, caller.Caller, NewOrder)) {
-          case table.get(after.records.orders, new_order(after.ctx.fresh)) {
+        fn(after: tazuna.After(orders.Data, caller.Caller, NewOrder)) {
+          case table.get(after.data.orders, new_order(after.ctx.fresh)) {
             Ok(found) -> found.status == orders.AwaitingStock
             Error(Nil) -> False
           }
@@ -122,7 +122,7 @@ fn price_of(prices: table.Table(String, Int), sku: String) -> Int {
 }
 
 pub fn cancel_order() -> tazuna.Command(
-  orders.Records,
+  orders.Data,
   state.Event,
   caller.Caller,
   tazuna.Id,
@@ -131,89 +131,89 @@ pub fn cancel_order() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(caller.Customer, []),
-    accepts: [],
+    validates: [],
     decide: fn(
-      ctx: tazuna.CommandContext(orders.Records, caller.Caller, tazuna.Id),
+      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
     ) {
-      use found <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
+      use found <- table.lookup(ctx.data.orders, ctx.payload, or: NoSuchOrder)
       use <- tazuna.require(state.is_open(found.status), or: NotOpen)
-      Ok([state.OrderCancelled(order: ctx.input, reason: orders.ByCustomer)])
+      Ok([state.OrderCancelled(order: ctx.payload, reason: orders.ByCustomer)])
     },
     ensures: [],
   )
 }
 
 pub fn request_payment() -> tazuna.Command(
-  orders.Records,
+  orders.Data,
   state.Event,
   caller.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [],
+    validates: [],
     decide: fn(
-      ctx: tazuna.CommandContext(orders.Records, caller.Caller, tazuna.Id),
+      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
     ) {
-      use found <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
+      use found <- table.lookup(ctx.data.orders, ctx.payload, or: NoSuchOrder)
       use <- tazuna.require(
         found.status == orders.AwaitingStock,
         or: NotAwaitingStock,
       )
-      Ok([state.PaymentRequested(order: ctx.input, amount: found.total)])
+      Ok([state.PaymentRequested(order: ctx.payload, amount: found.total)])
     },
     ensures: [],
   )
 }
 
 pub fn confirm_order() -> tazuna.Command(
-  orders.Records,
+  orders.Data,
   state.Event,
   caller.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [],
+    validates: [],
     decide: fn(
-      ctx: tazuna.CommandContext(orders.Records, caller.Caller, tazuna.Id),
+      ctx: tazuna.CommandContext(orders.Data, caller.Caller, tazuna.Id),
     ) {
-      use found <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
+      use found <- table.lookup(ctx.data.orders, ctx.payload, or: NoSuchOrder)
       use <- tazuna.require(
         found.status == orders.AwaitingPayment,
         or: NotAwaitingPayment,
       )
-      Ok([state.OrderConfirmed(order: ctx.input)])
+      Ok([state.OrderConfirmed(order: ctx.payload)])
     },
     ensures: [],
   )
 }
 
 pub fn cancel_order_for_reason() -> tazuna.Command(
-  orders.Records,
+  orders.Data,
   state.Event,
   caller.Caller,
   Cancellation,
   Rejection,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [],
+    validates: [],
     decide: fn(
-      ctx: tazuna.CommandContext(orders.Records, caller.Caller, Cancellation),
+      ctx: tazuna.CommandContext(orders.Data, caller.Caller, Cancellation),
     ) {
-      let order = ctx.input.order
-      use found <- table.lookup(ctx.records.orders, order, or: NoSuchOrder)
+      let order = ctx.payload.order
+      use found <- table.lookup(ctx.data.orders, order, or: NoSuchOrder)
       use <- tazuna.require(state.is_open(found.status), or: NotOpen)
       Ok([
         state.OrderCancelled(
           order:,
-          reason: orders.ByShop(reason: ctx.input.reason),
+          reason: orders.ByShop(reason: ctx.payload.reason),
         ),
       ])
     },

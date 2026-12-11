@@ -7,7 +7,7 @@ import tazuna
 import tazuna/table
 
 pub fn payment_status() -> tazuna.Query(
-  payments.Records,
+  payments.Data,
   caller.Caller,
   tazuna.Id,
   option.Option(payments.Status),
@@ -15,11 +15,11 @@ pub fn payment_status() -> tazuna.Query(
 ) {
   tazuna.query(
     callers: tazuna.outside(caller.Staff, []),
-    accepts: [],
+    validates: [],
     resolve: fn(
-      ctx: tazuna.QueryContext(payments.Records, caller.Caller, tazuna.Id),
+      ctx: tazuna.QueryContext(payments.Data, caller.Caller, tazuna.Id),
     ) {
-      case table.get(ctx.records.payments, ctx.input) {
+      case table.get(ctx.data.payments, ctx.payload) {
         Ok(found) -> option.Some(found.status)
         Error(Nil) -> option.None
       }

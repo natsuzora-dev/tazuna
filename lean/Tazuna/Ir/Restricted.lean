@@ -48,7 +48,7 @@ inductive Tazuna.Restricted : Type
   built-in that compares values of such a type, such as a table's keys: Gleam compares functions by reference, which
   means nothing in a spec. -/
   | incomparable
-  /-- A function the spec keeps (a handler, a rule, an `on_answer`) captures a local that a kept function's values
+  /-- A function the spec keeps (a handler, a rule, an `on_response`) captures a local that a kept function's values
   cannot hold, a local function or a structure value, or is itself a local function; the message names the fix. -/
   | keptCapture
   /-- A built-in that keeps a function it is given, such as `tazuna.rule` or `tazuna.command`'s `decide`, named

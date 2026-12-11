@@ -1,7 +1,7 @@
 //// Payments: charges customers at the payment gateway, and refunds them.
 ////
-//// This module holds what other services see of payments: its records, and
-//// the source `payment_events` with the events it carries.
+//// This module holds what other services see of payments: its data, and
+//// the topic `payment_events` with the events it carries.
 //// `payments/service.gleam` defines the service.
 
 import tazuna
@@ -23,12 +23,12 @@ pub type Payment {
   Payment(amount: Int, status: Status, cancelled: Bool)
 }
 
-pub type Records {
-  Records(payments: table.Table(tazuna.Id, Payment))
+pub type Data {
+  Data(payments: table.Table(tazuna.Id, Payment))
 }
 
-pub fn payment_events() -> tazuna.Source(PaymentEvent) {
-  tazuna.source()
+pub fn payment_events() -> tazuna.Topic(PaymentEvent) {
+  tazuna.topic()
 }
 
 pub type PaymentEvent {

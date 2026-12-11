@@ -166,7 +166,7 @@ theorem ctx_rel (m : MachineV r e) {key : Term (L.sort m.key)} {st : Term (L.sor
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {cx : Code L (Ty.machineContext r m.key m.state)} (h : instContextT L m key st records now = .ok cx) :
     Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k, sv, tnow, ()))) cx := by
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"MachineContext", [⟨some "records", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩ _ _ h
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"MachineContext", [⟨some "data", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩ _ _ h
     (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data sv, tnow, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hk, _, _, rfl, hs, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
@@ -174,9 +174,9 @@ theorem ctx_rel (m : MachineV r e) {key : Term (L.sort m.key)} {st : Term (L.sor
 
 theorem up_tctx (m : MachineV r e) (k : m.key.den0) (st : m.state.den0) (recs : r.den0) :
     Ty.up _ m.tctx_data (.inl (recs, k, st, ()) : (Ty.timerContext r m.key m.state).den0) =
-      Alts.inj (vs := [⟨"TimerContext", [⟨some "records", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩]⟩]) ⟨0, by simp⟩
+      Alts.inj (vs := [⟨"TimerContext", [⟨some "data", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩]⟩]) ⟨0, by simp⟩
         (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data st, ()) := by
-  refine (Ty.up_inl 13 [r, m.key, m.state] [⟨some "records", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩] []
+  refine (Ty.up_inl 13 [r, m.key, m.state] [⟨some "data", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩] []
     m.tctx_data (by simp [Ty.isData, Ty.isDatas, m.key_data, m.state_data, m.records_data]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1
@@ -192,7 +192,7 @@ theorem tctx_rel (m : MachineV r e) {key : Term (L.sort m.key)} {st : Term (L.so
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
     {cx : Code L (Ty.timerContext r m.key m.state)} (h : timerContextT L m key st records = .ok cx) :
     Smt.Rel M L _ (Ty.up _ m.tctx_data (.inl (recs, k, sv, ()))) cx := by
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"TimerContext", [⟨some "records", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩]⟩]) ⟨0, by simp⟩ _ _ h
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"TimerContext", [⟨some "data", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩]⟩]) ⟨0, by simp⟩ _ _ h
     (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data sv, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hk, _, _, rfl, hs, rfl⟩
   rw [← up_tctx m] at hctx

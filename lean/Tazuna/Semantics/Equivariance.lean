@@ -418,8 +418,8 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     rintro ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩ ⟨hx, -⟩ h
     simp only [Prim.den] at h
     exact hx.2 (Subtype.ext (DeclaredV.query.inj h))
-  | declareSource | declareExternalCommand | declareExternalQuery => intro _ _ _ _; trivial
-  | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput => intro _ _ _; trivial
+  | declareTopic | declareExternalCommand | declareExternalQuery => intro _ _ _ _; trivial
+  | commandInput | queryInput | topicInput | externalCommandInput | externalQueryInput => intro _ _ _; trivial
   | model | explore | search => intro _ _ _; trivial
   | spec =>
     rintro ⟨vs, xs, ⟨⟩⟩ ⟨vs', xs', ⟨⟩⟩ ⟨hvs, -, -⟩ h
@@ -457,21 +457,21 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
   | externalCommand => rintro _ _ _; rfl
   | externalQuery => rintro ⟨f, _⟩ ⟨f', _⟩ ⟨hf, -⟩; exact ⟨rfl, hf⟩
   | source => rintro _ _ _; rfl
-  | requestCommand =>
+  | requestExternalCommand =>
     rintro ⟨n, x, f, ⟨⟩⟩ ⟨n', x', f', ⟨⟩⟩ ⟨hn, hx, hf, -⟩
     obtain rfl : n = n' := hn
     exact .request (.mk _ _ _ _ (Ty.rel0_down _ hx) .command hf)
-  | requestQuery =>
+  | requestExternalQuery =>
     rintro ⟨⟨n, e⟩, x, f, ⟨⟩⟩ ⟨⟨n', e'⟩, x', f', ⟨⟩⟩ ⟨⟨hn, he⟩, hx, hf, -⟩
     obtain rfl : n = n' := hn
     exact .request (.mk _ _ _ _ (Ty.rel0_down _ hx) (.query he) hf)
-  | sendCommand =>
+  | requestCommand =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
     have hc : c.1.handle = c'.1.handle := hc.1
     show EffectV.Rel R (.own (.command c.1.handle _ _ _ _ _)) (.own (.command c'.1.handle _ _ _ _ _))
     rw [hc]
     exact .own (.command _ _ _ _ (Ty.rel0_down _ hx) hf)
-  | sendQuery =>
+  | requestQuery =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
     have hc : c.1.handle = c'.1.handle := hc.1
     show EffectV.Rel R (.own (.query c.1.handle _ _ _ _ _)) (.own (.query c'.1.handle _ _ _ _ _))
@@ -483,7 +483,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     obtain ⟨-, haft', hthn', -, hdl', -⟩ := ResponseV.mk.inj h
     cases haft'; cases hthn'; cases hdl'
     exact ⟨haft, hthn, hdl⟩
-  | lateByAtMost | noBound | external | scope | values | budgets | atMost | noLimit | bounds | bound | tableField | bagField | listField | machineInstances
+  | lateByAtMost | unbounded | external | scope | values | budgets | atMost | noLimit | bounds | bound | tableField | bagField | listField | machineInstances
     => intro _ _ _; trivial
 
 abbrev Ty.relsV (R : ValRen) (ts : List Ty) : Ty.dens ts → Ty.dens ts → Prop := Ty.relsWith Dsl.val (Dsl.relV R) R ts

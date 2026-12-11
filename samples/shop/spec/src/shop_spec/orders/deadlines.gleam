@@ -10,7 +10,7 @@ import tazuna/instant
 import tazuna/table
 
 pub fn a_placed_order_is_confirmed_or_cancelled_in_time() -> tazuna.Deadline(
-  orders.Records,
+  orders.Data,
   state.Event,
 ) {
   tazuna.deadline(
@@ -30,15 +30,18 @@ pub fn a_placed_order_is_confirmed_or_cancelled_in_time() -> tazuna.Deadline(
         _, _ -> False
       }
     },
-    within: duration.add(state.time_to_pay(), machines.firing_bound()),
-    at: fn(records: orders.Records, trigger) {
+    within: duration.add(state.time_to_pay(), machines.lateness_bound()),
+    at: fn(data: orders.Data, trigger) {
       case trigger {
         state.OrderPlaced(order:, ..) ->
-          case table.get(records.orders, order) {
+          case table.get(data.orders, order) {
             Ok(found) ->
               case state.is_open(found.status) {
                 True ->
-                  option.Some(instant.add(found.pay_by, machines.firing_bound()))
+                  option.Some(instant.add(
+                    found.pay_by,
+                    machines.lateness_bound(),
+                  ))
                 False -> option.None
               }
             Error(Nil) -> option.None

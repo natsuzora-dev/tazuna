@@ -1,4 +1,4 @@
-//// What other services see of the catalog: its records, and the source `price
+//// What other services see of the catalog: its data, and the source `price
 //// changed` with the events it carries. `catalog/service.gleam` defines the
 //// service.
 
@@ -16,15 +16,12 @@ pub type Sale {
 }
 
 /// Products by SKU, and the sales by SKU.
-pub type Records {
-  Records(
-    products: table.Table(String, Product),
-    sales: table.Table(String, Sale),
-  )
+pub type Data {
+  Data(products: table.Table(String, Product), sales: table.Table(String, Sale))
 }
 
-pub fn price_changed_events() -> tazuna.Source(PriceChanged) {
-  tazuna.source()
+pub fn price_changed_events() -> tazuna.Topic(PriceChanged) {
+  tazuna.topic()
 }
 
 /// A product's new price.

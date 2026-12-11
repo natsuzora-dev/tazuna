@@ -76,8 +76,8 @@ the trace alone. -/
 def verifyAssumes : List Assumed := [.inputsOneAtATime, .timeOnClockLines, .stateDurable]
 
 def _root_.Tazuna.Ir.ServiceV.timerAssumptions (v : ServiceV) : List Assumed :=
-  v.machines.filterMap fun m => m.timers.map fun t => match t.firing with
+  v.machines.filterMap fun m => m.timers.map fun t => match t.lateness with
     | .lateByAtMost b _ => .timerLate m.name b
-    | .noBound => .timerUnbounded m.name
+    | .unbounded => .timerUnbounded m.name
 
 end Tazuna.Cli

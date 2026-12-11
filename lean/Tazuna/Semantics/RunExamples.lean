@@ -43,7 +43,7 @@ def overdue : State svc := { after s0 [cmd 1 5, cmd 1 1] with now := 20 }
 #guard summary overdue (ring 20) == "accepted"
 #guard summary overdue (wait 21) == "notEnabled timerLate"
 #guard summary (after overdue [ring 20]) (wait 30) == "accepted"
-def lax : ServiceV := { svc with machines := [{ watch with timers := watch.timers.map ({ · with firing := .noBound }) }] }
+def lax : ServiceV := { svc with machines := [{ watch with timers := watch.timers.map ({ · with lateness := .unbounded }) }] }
 instance runnable_lax : Runnable lax := Runnable.of_effects (by
     intro m hm key st records now eff heff
     obtain rfl := List.mem_singleton.1 hm

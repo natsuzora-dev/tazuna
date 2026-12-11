@@ -93,7 +93,7 @@ def Head.tag : Head → String
   | .guarded pat => s!"guarded {pat}"
 
 def awaitsAnswer : Prim → Bool
-  | .sendCommand | .sendQuery | .requestCommand | .requestQuery => true
+  | .requestCommand | .requestQuery | .requestExternalCommand | .requestExternalQuery => true
   | _ => false
 
 section

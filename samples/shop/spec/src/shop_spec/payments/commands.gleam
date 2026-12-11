@@ -18,26 +18,22 @@ pub type PaymentRequest {
 }
 
 pub fn start_charge() -> tazuna.Command(
-  payments.Records,
+  payments.Data,
   state.Event,
   caller.Caller,
   PaymentRequest,
   Rejection,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [],
+    validates: [],
     decide: fn(
-      ctx: tazuna.CommandContext(
-        payments.Records,
-        caller.Caller,
-        PaymentRequest,
-      ),
+      ctx: tazuna.CommandContext(payments.Data, caller.Caller, PaymentRequest),
     ) {
-      let PaymentRequest(order:, amount:) = ctx.input
+      let PaymentRequest(order:, amount:) = ctx.payload
       use <- tazuna.require(
-        table.get(ctx.records.payments, order) == Error(Nil),
+        table.get(ctx.data.payments, order) == Error(Nil),
         or: AlreadyCharged,
       )
       use <- tazuna.require(amount > 0, or: AmountNotPositive)
@@ -48,29 +44,29 @@ pub fn start_charge() -> tazuna.Command(
 }
 
 pub fn start_refund() -> tazuna.Command(
-  payments.Records,
+  payments.Data,
   state.Event,
   caller.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [],
+    validates: [],
     decide: fn(
-      ctx: tazuna.CommandContext(payments.Records, caller.Caller, tazuna.Id),
+      ctx: tazuna.CommandContext(payments.Data, caller.Caller, tazuna.Id),
     ) {
       use found <- table.lookup(
-        ctx.records.payments,
-        ctx.input,
+        ctx.data.payments,
+        ctx.payload,
         or: NoSuchPayment,
       )
       case found.status {
         payments.Captured(transaction:) ->
           Ok([
             state.RefundStarted(
-              order: ctx.input,
+              order: ctx.payload,
               transaction:,
               amount: found.amount,
             ),

@@ -4,8 +4,8 @@ import tazuna/duration
 import tazuna/instant
 import tazuna/table
 
-pub type Records {
-  Records(total: Int)
+pub type Data {
+  Data(total: Int)
 }
 
 pub type Event {
@@ -83,7 +83,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -92,17 +92,17 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: replies(),
-        bounds: tazuna.bounds(at_most: 1, except: [
+        bounds: tazuna.bounds(max_items: 1, except: [
           tazuna.bound(
-            of: tazuna.table_field(fn(records: ReplyRecords) { records.asked }),
-            at_most: 1,
+            of: tazuna.table_field(fn(data: ReplyRecords) { data.asked }),
+            max_items: 1,
           ),
         ]),
         explore: tazuna.explore(
-          depth: 3,
-          states: 100,
+          max_depth: 3,
+          max_states: 100,
           items_at_most: 1,
-          waits: [duration.milliseconds(5)],
+          advances: [duration.milliseconds(5)],
           values: [
             tazuna.values(
               of: tazuna.command_input(ask()),
@@ -113,16 +113,16 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 3,
-          states: 100,
+          max_depth: 3,
+          max_states: 100,
           items_at_most: 1,
-          waits: [duration.milliseconds(5)],
+          advances: [duration.milliseconds(5)],
           values: [
             tazuna.values(
               of: tazuna.command_input(add()),
@@ -133,25 +133,25 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
       tazuna.scope(
         service: alarms(),
-        bounds: tazuna.bounds(at_most: 1, except: [
+        bounds: tazuna.bounds(max_items: 1, except: [
           tazuna.bound(
-            of: tazuna.table_field(fn(records: AlarmRecords) { records.opened }),
-            at_most: 1,
+            of: tazuna.table_field(fn(data: AlarmRecords) { data.opened }),
+            max_items: 1,
           ),
           tazuna.bound(
-            of: tazuna.table_field(fn(records: AlarmRecords) { records.armed }),
-            at_most: 1,
+            of: tazuna.table_field(fn(data: AlarmRecords) { data.armed }),
+            max_items: 1,
           ),
         ]),
         explore: tazuna.explore(
-          depth: 6,
-          states: 1000,
+          max_depth: 6,
+          max_states: 1000,
           items_at_most: 1,
-          waits: [duration.milliseconds(60)],
+          advances: [duration.milliseconds(60)],
           values: [
             tazuna.values(
               of: tazuna.command_input(open()),
@@ -169,16 +169,16 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 5),
+        search: tazuna.search(max_steps: 5),
       ),
       tazuna.scope(
         service: ledger(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 1,
-          states: 10,
+          max_depth: 1,
+          max_states: 10,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(put()),
@@ -189,23 +189,23 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 2),
+        search: tazuna.search(max_steps: 2),
       ),
     ],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0),
+    initial: Data(total: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("below three", fn(records: Records) { records.total < 3 }),
+      tazuna.rule("below three", fn(data: Data) { data.total < 3 }),
     ],
     deadlines: [
       tazuna.deadline(
@@ -213,21 +213,21 @@ fn counter() -> tazuna.Service(Records) {
         after: fn(_event: Event) { True },
         then: fn(_t: Event, _event: Event) { False },
         within: duration.milliseconds(1),
-        at: fn(_records: Records, _event: Event) { option.None },
+        at: fn(_data: Data, _event: Event) { option.None },
       ),
     ],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
-    Added(n) -> Records(total: ctx.records.total + n)
+    Added(n) -> Data(total: ctx.data.total + n)
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -236,13 +236,13 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(ctx.input)])
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(ctx.payload)])
     },
     ensures: [
-      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
-        after.records.total > after.ctx.records.total
+      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
+        after.data.total > after.ctx.data.total
       }),
     ],
   )
@@ -275,7 +275,7 @@ fn alarms() -> tazuna.Service(AlarmRecords) {
         at: arming_deadline,
       ),
     ],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
@@ -283,15 +283,15 @@ fn alarm_apply(
   ctx: tazuna.ApplyContext(AlarmRecords),
   event: AlarmEvent,
 ) -> AlarmRecords {
-  let records = ctx.records
+  let data = ctx.data
   case event {
     Opened(k) ->
-      AlarmRecords(..records, opened: table.insert(records.opened, k, ctx.now))
+      AlarmRecords(..data, opened: table.insert(data.opened, k, ctx.now))
     Armed(k) ->
       AlarmRecords(
-        ..records,
+        ..data,
         armed: table.insert(
-          records.armed,
+          data.armed,
           k,
           instant.add(ctx.now, duration.milliseconds(10)),
         ),
@@ -309,11 +309,11 @@ fn open() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(Opener, []),
-    accepts: [],
+    validates: [],
     decide: fn(ctx: tazuna.CommandContext(AlarmRecords, AlarmCaller, Int)) {
-      case table.get(ctx.records.opened, ctx.input) {
+      case table.get(ctx.data.opened, ctx.payload) {
         Ok(_) -> Ok([])
-        Error(Nil) -> Ok([Opened(ctx.input)])
+        Error(Nil) -> Ok([Opened(ctx.payload)])
       }
     },
     ensures: [],
@@ -332,11 +332,11 @@ fn arm() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(Opener, []),
-    accepts: [],
+    validates: [],
     decide: fn(ctx: tazuna.CommandContext(AlarmRecords, AlarmCaller, Int)) {
       case
-        table.get(ctx.records.opened, ctx.input),
-        table.get(ctx.records.armed, ctx.input)
+        table.get(ctx.data.opened, ctx.payload),
+        table.get(ctx.data.armed, ctx.payload)
       {
         Ok(at), Error(Nil) ->
           case
@@ -345,7 +345,7 @@ fn arm() -> tazuna.Command(
               instant.add(at, duration.milliseconds(50)),
             )
           {
-            True -> Ok([Armed(ctx.input)])
+            True -> Ok([Armed(ctx.payload)])
             False -> Ok([])
           }
         _, _ -> Ok([])
@@ -358,12 +358,12 @@ fn arm() -> tazuna.Command(
 fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
   tazuna.machine(
     name: "alarm",
-    instances: fn(records: AlarmRecords) { table.keys(records.armed) },
+    instances: fn(data: AlarmRecords) { table.keys(data.armed) },
     initial: Waiting,
     on: fn(_ctx, _event) { tazuna.Stay },
     timers: tazuna.timers(
       due: fn(ctx: tazuna.TimerContext(AlarmRecords, Int, Phase)) {
-        case ctx.state, table.get(ctx.records.opened, ctx.key) {
+        case ctx.state, table.get(ctx.data.opened, ctx.key) {
           Waiting, Ok(at) ->
             option.Some(tazuna.Timer(
               at: instant.add(at, duration.milliseconds(50)),
@@ -372,20 +372,20 @@ fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
           _, _ -> option.None
         }
       },
-      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
+      lateness: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
-    effect: fn(_ctx) { [] },
+    entry: fn(_ctx) { [] },
     invariants: [],
   )
 }
 
 fn arming_deadline(
-  records: AlarmRecords,
+  data: AlarmRecords,
   trigger: AlarmEvent,
 ) -> option.Option(instant.Instant) {
   case trigger {
     Armed(k) ->
-      case table.get(records.armed, k) {
+      case table.get(data.armed, k) {
         Ok(at) -> option.Some(at)
         Error(Nil) -> option.None
       }
@@ -407,7 +407,7 @@ fn ledger() -> tazuna.Service(LedgerRecords) {
     reactions: [copy()],
     invariants: [],
     deadlines: [],
-    cascade: 2,
+    cascade_limit: 2,
   )
 }
 
@@ -431,9 +431,9 @@ fn put() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(Clerk, []),
-    accepts: [],
+    validates: [],
     decide: fn(ctx: tazuna.CommandContext(LedgerRecords, LedgerCaller, Int)) {
-      Ok([Put(ctx.input)])
+      Ok([Put(ctx.payload)])
     },
     ensures: [],
   )
@@ -445,13 +445,13 @@ fn write() -> tazuna.Command(
   LedgerCaller,
   Int,
   tazuna.Never,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [],
+    validates: [],
     decide: fn(ctx: tazuna.CommandContext(LedgerRecords, LedgerCaller, Int)) {
-      Ok([Written(ctx.input)])
+      Ok([Written(ctx.payload)])
     },
     ensures: [],
   )
@@ -463,15 +463,15 @@ fn copy() -> tazuna.Reaction(LedgerRecords, LedgerEvent) {
     react: fn(_ctx: tazuna.ReactionContext(LedgerRecords), event: LedgerEvent) {
       case event {
         Put(n) -> [
-          tazuna.send_command(
+          tazuna.request_command(
             command: write(),
-            input: n,
-            on_answer: fn(_answer) { [] },
+            payload: n,
+            on_response: fn(_answer) { [] },
           ),
-          tazuna.send_command(
+          tazuna.request_command(
             command: write(),
-            input: n + 1,
-            on_answer: fn(_answer) { [] },
+            payload: n + 1,
+            on_response: fn(_answer) { [] },
           ),
         ]
         Written(_) -> []
@@ -509,10 +509,10 @@ fn replies() -> tazuna.Service(ReplyRecords) {
           }
         },
         within: duration.milliseconds(10),
-        at: fn(records: ReplyRecords, t: ReplyEvent) {
+        at: fn(data: ReplyRecords, t: ReplyEvent) {
           case t {
             Asked(k) ->
-              case table.get(records.asked, k) {
+              case table.get(data.asked, k) {
                 Ok(at) ->
                   option.Some(instant.add(at, duration.milliseconds(10)))
                 Error(Nil) -> option.None
@@ -522,7 +522,7 @@ fn replies() -> tazuna.Service(ReplyRecords) {
         },
       ),
     ],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
@@ -531,8 +531,8 @@ fn reply_apply(
   event: ReplyEvent,
 ) -> ReplyRecords {
   case event {
-    Asked(k) -> ReplyRecords(asked: table.insert(ctx.records.asked, k, ctx.now))
-    Replied(k) -> ReplyRecords(asked: table.delete(ctx.records.asked, k))
+    Asked(k) -> ReplyRecords(asked: table.insert(ctx.data.asked, k, ctx.now))
+    Replied(k) -> ReplyRecords(asked: table.delete(ctx.data.asked, k))
   }
 }
 
@@ -546,11 +546,11 @@ fn ask() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(Asker, []),
-    accepts: [],
+    validates: [],
     decide: fn(ctx: tazuna.CommandContext(ReplyRecords, ReplyCaller, Int)) {
-      case table.get(ctx.records.asked, ctx.input) {
+      case table.get(ctx.data.asked, ctx.payload) {
         Ok(_) -> Ok([])
-        Error(Nil) -> Ok([Asked(ctx.input)])
+        Error(Nil) -> Ok([Asked(ctx.payload)])
       }
     },
     ensures: [],
@@ -563,13 +563,13 @@ fn reply() -> tazuna.Command(
   ReplyCaller,
   Int,
   tazuna.Never,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [],
+    validates: [],
     decide: fn(ctx: tazuna.CommandContext(ReplyRecords, ReplyCaller, Int)) {
-      Ok([Replied(ctx.input)])
+      Ok([Replied(ctx.payload)])
     },
     ensures: [],
   )
@@ -580,12 +580,12 @@ fn reply() -> tazuna.Command(
 fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
   tazuna.machine(
     name: "replier",
-    instances: fn(records: ReplyRecords) { table.keys(records.asked) },
+    instances: fn(data: ReplyRecords) { table.keys(data.asked) },
     initial: Pending,
     on: fn(_ctx, _event) { tazuna.Stay },
     timers: tazuna.timers(
       due: fn(ctx: tazuna.TimerContext(ReplyRecords, Int, Reply)) {
-        case ctx.state, table.get(ctx.records.asked, ctx.key) {
+        case ctx.state, table.get(ctx.data.asked, ctx.key) {
           Pending, Ok(at) ->
             option.Some(tazuna.Timer(
               at: instant.add(at, duration.milliseconds(10)),
@@ -594,15 +594,15 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
           _, _ -> option.None
         }
       },
-      firing: tazuna.no_bound(),
+      lateness: tazuna.unbounded(),
     ),
-    effect: fn(ctx: tazuna.MachineContext(ReplyRecords, Int, Reply)) {
+    entry: fn(ctx: tazuna.MachineContext(ReplyRecords, Int, Reply)) {
       case ctx.state {
         Replying -> [
-          tazuna.send_command(
+          tazuna.request_command(
             command: reply(),
-            input: ctx.key,
-            on_answer: fn(_answer) { [] },
+            payload: ctx.key,
+            on_response: fn(_answer) { [] },
           ),
         ]
         Pending -> []

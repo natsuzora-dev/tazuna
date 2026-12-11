@@ -2,8 +2,8 @@ import tazuna
 import tazuna/table
 
 /// Two tables of one type with bounds 1 and 3: the small one's bound is checked as written, not widened to 3.
-pub type Records {
-  Records(small: table.Table(Int, Int), big: table.Table(Int, Int))
+pub type Data {
+  Data(small: table.Table(Int, Int), big: table.Table(Int, Int))
 }
 
 pub type Event {
@@ -21,7 +21,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -30,15 +30,15 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: pairs(),
-        bounds: tazuna.bounds(at_most: 1, except: [
-          tazuna.bound(of: tazuna.table_field(small_table), at_most: 1),
-          tazuna.bound(of: tazuna.table_field(big_table), at_most: 3),
+        bounds: tazuna.bounds(max_items: 1, except: [
+          tazuna.bound(of: tazuna.table_field(small_table), max_items: 1),
+          tazuna.bound(of: tazuna.table_field(big_table), max_items: 3),
         ]),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(drop()),
@@ -49,40 +49,39 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
     ],
   )
 }
 
-fn pairs() -> tazuna.Service(Records) {
+fn pairs() -> tazuna.Service(Data) {
   tazuna.service(
     name: "pairs",
-    initial: Records(small: table.new(), big: table.new()),
+    initial: Data(small: table.new(), big: table.new()),
     apply: apply,
     declarations: [tazuna.declare_command(drop())],
     subscriptions: [],
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("never two small", fn(records: Records) {
-        table.size(records.small) != 2
+      tazuna.rule("never two small", fn(data: Data) {
+        table.size(data.small) != 2
       }),
     ],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
-    Dropped(k) ->
-      Records(..ctx.records, small: table.delete(ctx.records.small, k))
+    Dropped(k) -> Data(..ctx.data, small: table.delete(ctx.data.small, k))
   }
 }
 
 fn drop() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -91,18 +90,18 @@ fn drop() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Dropped(ctx.input)])
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Dropped(ctx.payload)])
     },
     ensures: [],
   )
 }
 
-fn small_table(records: Records) -> table.Table(Int, Int) {
-  records.small
+fn small_table(data: Data) -> table.Table(Int, Int) {
+  data.small
 }
 
-fn big_table(records: Records) -> table.Table(Int, Int) {
-  records.big
+fn big_table(data: Data) -> table.Table(Int, Int) {
+  data.big
 }

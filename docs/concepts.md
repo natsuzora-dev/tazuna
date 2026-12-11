@@ -9,20 +9,20 @@ The doc comments of `tazuna` and its modules say what each DSL function does.
 A spec is a list of services and the externals they talk to.
 An external is a service outside the spec, known only by the commands, queries and events it declares.
 
-A service keeps records, and events are the only writes. `apply` folds each event into the records.
+A service keeps data, and events are the only writes. `apply` folds each event into the data.
 It takes four kinds of input, one per step:
 
 - a request for one of its commands or queries, from a caller,
 - an answer to a request it sent an external,
-- an event of a source it subscribes to,
+- an event of a topic it subscribes to,
 - a clock line, which moves time and may fire one timer.
 
 Each step gives one outcome: accepted, answered, rejected, invalid, notEnabled, or fault.
 Invalid and notEnabled both leave the state as it was, and they differ in who is wrong.
-An invalid request is one the service answers on the wire: `callers` does not list its origin, or its input breaks an `accepts` rule.
+An invalid request is one the service answers on the wire: `callers` does not list its caller, or its payload breaks a `validates` rule.
 A notEnabled input is one the state does not enable, such as an answer to no pending request or a clock line that moves time back.
 No correct outside sends a notEnabled input, so `verify` reads one in a log as a difference from the spec.
-A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade` allows, or an own effect that its target does not accept.
+A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade_limit` allows, or an own request that its target does not accept.
 
 Inside a step, the cascade runs to completion.
 Each event is applied, then every machine instance and reaction reacts to it.
@@ -55,10 +55,10 @@ The knowledge a spec needs comes in three kinds, and each has one place:
 
 ## A step is judged exactly, and what comes from outside is any value
 
-What decides a step's outcome is the core: the records, the rules, the time and the order of effects.
+What decides a step's outcome is the core: the data, the rules, the time and the order of requests.
 Lean runs the core and the solver encodes it exactly, so a verdict about it is neither sampled nor approximate.
 
-Everything that arrives from outside the service is the boundary: an external's answer, an event of a subscribed source, and the input of a request.
+Everything that arrives from outside the service is the boundary: an external's answer, an event of a subscribed topic, and the payload of a request.
 tazuna takes each as any value of its type: `prove` and `search` range over every value, and `explore` over the values its lines' `coverage` prints.
 That over-approximates the outside, because a verdict then covers values the outside never sends, and it needs no model of the outside that the spec did not write.
 So a success holds of every outside a real system can have, and a violation may rest on a value no real outside sends. Such a violation is a decision about the spec, like a counterexample to induction: handle the value, or narrow the type that carries it.
@@ -78,29 +78,29 @@ So a spec cannot read an order it does not own:
 
 - A `Bag` is a multiset and offers no order to read. `bag.min_by` and `bag.max_by` return `Error(Tie)` instead of picking one of two equal items.
 - The out lines of one input and the pending requests are multisets, and ids compare up to renaming.
-- The order in which a spec lists declarations, services or externals, or a model lists waits, value sets or the values of one, means nothing. Reordering such a list changes no output.
+- The order in which a spec lists declarations, services or externals, or a model lists advances, value sets or the values of one, means nothing. Reordering such a list changes no output.
 - A clock line fires one timer, the one it names, so timers due at one instant fire on separate clock lines in the order the log writes, as TLA+ makes each timer's firing its own action.
 
 A step runs its own commands and queries first in, first out, as an Erlang process reads its mailbox.
-An event starts the effects of the machines in the order `machines` lists them, each machine's instances in the order of their keys, and then those of the reactions in the order `reactions` lists them.
-An effect that a running own command starts waits behind every effect already waiting.
+An event starts the requests of the machines in the order `machines` lists them, each machine's instances in the order of their keys, and then those of the reactions in the order `reactions` lists them.
+A request that a running own command starts waits behind every request already waiting.
 So the spec writes this order too, and reordering `machines` or `reactions` can change an outcome.
 Work whose order nobody owns is an external's: its answers arrive in any order among the pending requests.
 
-## A deadline is a value the records keep
+## A deadline is a value the data keeps
 
-A machine instance waits for a timer that `due` reads off its state and the records, and `due` sees no time.
-So a deadline is an instant written into the records by `apply`, from `ctx.now`, and a timer whose time has passed stays due until a clock line names it.
+A machine instance waits for a timer that `due` reads off its state and the data, and `due` sees no time.
+So a deadline is an instant written into the data by `apply`, from `ctx.now`, and a timer whose time has passed stays due until a clock line names it.
 A spec cannot write an instant, only move and compare one, so moving every instant by the same amount changes no outcome.
 
-No real scheduler fires a timer at its deadline, so a machine with timers says how late they fire, and `firing` has no default.
+No real scheduler fires a timer at its due time, so a machine with timers says how late they fire, and `lateness` has no default.
 `tazuna.late_by_at_most` bounds the delay, as Lamport's "Real Time is Really Simple" bounds `now` and UPPAAL bounds a location with an invariant.
-`tazuna.no_bound` says nothing of when a timer fires, so a promise that needs the timer by some time is violated.
+`tazuna.unbounded` says nothing of when a timer fires, so a promise that needs the timer by some time is violated.
 The bound is part of what the spec means.
 So a deadline that a timer answers promises its time plus the bound, as the todo sample promises 61 minutes for a reminder due after one hour.
 
 A `deadline` says that after each event `trigger`, an answering event comes within `within`.
-Its `at` reads the deadline the records keep for a waiting trigger, so `prove` checks the deadline one step at a time, as it checks an invariant.
+Its `at` reads the deadline the data keeps for a waiting trigger, so `prove` checks the deadline one step at a time, as it checks an invariant.
 Whatever answers a trigger must change what `at` reads, so an event that `apply` folds into nothing cannot close a trigger.
 
 ## Meaning and scope live apart
@@ -137,7 +137,7 @@ Weakening an invariant or a deadline until the line goes away hides the bug inst
 ## Illegal states are unrepresentable
 
 Types and structure come first, then proof, then tests.
-Gleam's types say what they can: a `Machine` carries its key and state types and a `Service` its records type, so a scope whose bounds or value sets name another service's records or commands does not compile, and a model writes each budget and each leaf type's values once, by label.
+Gleam's types say what they can: a `Machine` carries its key and state types and a `Service` its data type, so a scope whose bounds or value sets name another service's data or commands does not compile, and a model writes each budget and each leaf type's values once, by label.
 `check` turns what Gleam's types cannot say into `Illegal.*` lines, one kind per rule, each at the spec place that breaks it.
 
 tazuna applies the same rule to itself.

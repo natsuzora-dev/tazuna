@@ -1,11 +1,11 @@
 --- m.gleam
 +++ m.gleam
-@@ -166,18 +166,18 @@
-           depth: 2,
-           states: 50,
+@@ -176,18 +176,18 @@
+           max_depth: 2,
+           max_states: 50,
            items_at_most: 1,
--          waits: [duration.milliseconds(5), duration.milliseconds(7)],
-+          waits: [duration.milliseconds(7), duration.milliseconds(5)],
+-          advances: [duration.milliseconds(5), duration.milliseconds(7)],
++          advances: [duration.milliseconds(7), duration.milliseconds(5)],
            values: [
              tazuna.values(
 -              of: tazuna.command_input(add()),

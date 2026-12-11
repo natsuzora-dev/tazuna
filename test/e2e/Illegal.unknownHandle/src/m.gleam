@@ -1,16 +1,16 @@
 import tazuna
 
-pub type Records {
-  Records(sent: Int)
+pub type Data {
+  Data(sent: Int)
 }
 
 pub type Event {
   Sent
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
-  let r = ctx.records
-  Records(sent: r.sent + 1)
+fn apply(ctx: tazuna.ApplyContext(Data), _e: Event) -> Data {
+  let r = ctx.data
+  Data(sent: r.sent + 1)
 }
 
 pub type Caller {
@@ -18,17 +18,17 @@ pub type Caller {
 }
 
 fn bump() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
   tazuna.Never,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.outside_and_own(User, []),
-    accepts: [],
-    decide: fn(_c: tazuna.CommandContext(Records, Caller, Int)) { Ok([Sent]) },
+    validates: [],
+    decide: fn(_c: tazuna.CommandContext(Data, Caller, Int)) { Ok([Sent]) },
     ensures: [],
   )
 }
@@ -37,24 +37,28 @@ fn ping() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
   tazuna.external_command()
 }
 
-fn again() -> tazuna.Reaction(Records, Event) {
+fn again() -> tazuna.Reaction(Data, Event) {
   tazuna.reaction(
     name: "again",
-    react: fn(_c: tazuna.ReactionContext(Records), _e: Event) {
+    react: fn(_c: tazuna.ReactionContext(Data), _e: Event) {
       [
-        tazuna.request_command(command: ping(), input: 1, on_answer: fn(_a) {
+        tazuna.request_external_command(
+          command: ping(),
+          payload: 1,
+          on_response: fn(_a) { [] },
+        ),
+        tazuna.request_command(command: bump(), payload: 1, on_response: fn(_a) {
           []
         }),
-        tazuna.send_command(command: bump(), input: 1, on_answer: fn(_a) { [] }),
       ]
     },
   )
 }
 
-fn mail(name: String) -> tazuna.Service(Records) {
+fn mail(name: String) -> tazuna.Service(Data) {
   tazuna.service(
     name: name,
-    initial: Records(sent: 0),
+    initial: Data(sent: 0),
     apply: apply,
     declarations: [],
     subscriptions: [],
@@ -62,7 +66,7 @@ fn mail(name: String) -> tazuna.Service(Records) {
     reactions: [again()],
     invariants: [],
     deadlines: [],
-    cascade: 10,
+    cascade_limit: 10,
   )
 }
 

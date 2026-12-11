@@ -1,7 +1,7 @@
 import tazuna
 
-pub type Records {
-  Records(count: Int)
+pub type Data {
+  Data(count: Int)
 }
 
 pub type Event {
@@ -23,7 +23,7 @@ pub fn model() -> tazuna.Model {
   // and compares the two.
   tazuna.model(
     resource_limit: 1700,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.at_most(100),
       states: tazuna.no_limit(),
@@ -32,24 +32,24 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
     ],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(count: 0),
+    initial: Data(count: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
@@ -57,19 +57,19 @@ fn counter() -> tazuna.Service(Records) {
     reactions: [],
     invariants: invariants(),
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
-  let records = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
+  let data = ctx.data
   case event {
-    Added -> Records(count: records.count + 1)
+    Added -> Data(count: data.count + 1)
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Nil,
@@ -78,14 +78,12 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(_ctx: tazuna.CommandContext(Records, Caller, Nil)) {
-      Ok([Added])
-    },
+    validates: [],
+    decide: fn(_ctx: tazuna.CommandContext(Data, Caller, Nil)) { Ok([Added]) },
     ensures: [],
   )
 }
 
-fn invariants() -> List(tazuna.Rule(Records)) {
-  [tazuna.rule("not seven", fn(records: Records) { records.count != 7 })]
+fn invariants() -> List(tazuna.Rule(Data)) {
+  [tazuna.rule("not seven", fn(data: Data) { data.count != 7 })]
 }

@@ -228,7 +228,7 @@ variable {s : SpecV} {P : List AnySite} {v : ServiceV} (chk : Checked P v) (hv :
 
 include chk hv in
 /-- An effect whose handles are named handles of the spec and whose own effects send handles the service sends is one
-the service starts: check lists what it sends, a `Sendable` one admits the service (`CommandV.own`), and check
+the service starts: check lists what it sends, a `OwnAllowed` one admits the service (`CommandV.own`), and check
 declares what it requests. -/
 theorem effOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (eff : EffectV v.event)
     (h : Sent H v.sentHandles (.dsl .effect [v.event]) eff) : EffOk v eff := by

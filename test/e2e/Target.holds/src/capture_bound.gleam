@@ -1,9 +1,9 @@
 import tazuna
 import tazuna/bag
 
-/// A captured bag of five gives `Bag(Int)` five slots; the records' bag is still checked within its bound of 1.
-pub type Records {
-  Records(seen: bag.Bag(Int))
+/// A captured bag of five gives `Bag(Int)` five slots; the data' bag is still checked within its bound of 1.
+pub type Data {
+  Data(seen: bag.Bag(Int))
 }
 
 pub type Event {
@@ -21,7 +21,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -30,12 +30,12 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: seen(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(drop()),
@@ -46,41 +46,41 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
     ],
   )
 }
 
-fn seen() -> tazuna.Service(Records) {
+fn seen() -> tazuna.Service(Data) {
   let allowed = bag.from_list([0, 1, 2, 3, 4])
   tazuna.service(
     name: "seen",
-    initial: Records(seen: bag.from_list([])),
+    initial: Data(seen: bag.from_list([])),
     apply: apply,
     declarations: [tazuna.declare_command(drop())],
     subscriptions: [],
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("never three", fn(records: Records) {
-        bag.size(records.seen) != 3 && bag.size(allowed) == 5
+      tazuna.rule("never three", fn(data: Data) {
+        bag.size(data.seen) != 3 && bag.size(allowed) == 5
       }),
     ],
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
     Dropped(n) ->
-      Records(seen: bag.filter(ctx.records.seen, keeping: fn(x) { x != n }))
+      Data(seen: bag.filter(ctx.data.seen, keeping: fn(x) { x != n }))
   }
 }
 
 fn drop() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -89,9 +89,9 @@ fn drop() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Dropped(ctx.input)])
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Dropped(ctx.payload)])
     },
     ensures: [],
   )

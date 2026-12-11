@@ -4,9 +4,9 @@
      machines: [],
      reactions: [],
      invariants: [
--      tazuna.rule("a", fn(r: Records) { r.total < 50 }),
-       tazuna.rule("b", fn(r: Records) { r.total < 60 }),
-+      tazuna.rule("a", fn(r: Records) { r.total < 50 }),
+-      tazuna.rule("a", fn(r: Data) { r.total < 50 }),
+       tazuna.rule("b", fn(r: Data) { r.total < 60 }),
++      tazuna.rule("a", fn(r: Data) { r.total < 50 }),
      ],
      deadlines: [],
-     cascade: 1,
+     cascade_limit: 1,

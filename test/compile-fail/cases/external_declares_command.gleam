@@ -16,7 +16,7 @@ fn reset() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(Gateway, []),
-    accepts: [],
+    validates: [],
     decide: fn(_ctx) { Ok([]) },
     ensures: [],
   )

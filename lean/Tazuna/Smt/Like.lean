@@ -361,7 +361,7 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
     exact fwd_ok fun _ _ _ => fwd_bind_same fun _ => fwd_ok trivial
   | .externalCommand, _, _, _ | .command, _, _, _ | .query, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok rfl
   | .externalQuery, _, _, _ => exact fwd_ok fun ⟨_, ()⟩ ⟨_, ()⟩ ⟨he, _⟩ => fwd_ok ⟨rfl, he⟩
-  | .requestCommand, _, args, _ =>
+  | .requestExternalCommand, _, args, _ =>
     refine fwd_ok fun ⟨name, input, oa, ()⟩ ⟨name', input', oa', ()⟩ ⟨hn, hi, ho, _⟩ => ?_
     change name = name' at hn
     obtain ⟨k, _⟩ := oa
@@ -370,7 +370,7 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
     subst hn ho
     refine fwd_bind fwd_sortedE fun _ _ _ => ?_
     exact fwd_bind (fwd_effectT _ _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
-  | .requestQuery, _, args, _ =>
+  | .requestExternalQuery, _, args, _ =>
     refine fwd_ok fun ⟨⟨name, ens⟩, input, oa, ()⟩ ⟨⟨name', ens'⟩, input', oa', ()⟩ ⟨⟨hn, he⟩, hi, ho, _⟩ => ?_
     change name = name' at hn
     obtain ⟨k, _⟩ := oa
@@ -382,7 +382,7 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
     subst hn ho he
     refine fwd_bind fwd_sortedE fun _ _ _ => ?_
     exact fwd_bind (fwd_effectT _ _ _ _ _ _ _) fun _ _ _ => fwd_ok trivial
-  | .sendCommand, _, args, _ | .sendQuery, _, args, _ =>
+  | .requestCommand, _, args, _ | .requestQuery, _, args, _ =>
     refine fwd_ok fun ⟨name, input, oa, ()⟩ ⟨name', input', oa', ()⟩ ⟨hn, hi, ho, _⟩ => ?_
     change name = name' at hn
     obtain ⟨k, _⟩ := oa
@@ -394,10 +394,10 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
   | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok rfl
   | .rule, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok trivial
   | .spec, _, _, _ | .service, _, _, _ | .anyService, _, _, _ | .machine, _, _, _ | .anyMachine, _, _, _ | .timers, _, _, _ | .noTimers, _, _, _ | .lateByAtMost, _, _, _
-  | .noBound, _, _, _ | .reaction, _, _, _
-  | .external, _, _, _ | .source, _, _, _ | .declareCommand, _, _, _ | .declareQuery, _, _, _ | .declareSource, _, _, _ | .declareExternalCommand, _, _, _
+  | .unbounded, _, _, _ | .reaction, _, _, _
+  | .external, _, _, _ | .source, _, _, _ | .declareCommand, _, _, _ | .declareQuery, _, _, _ | .declareTopic, _, _, _ | .declareExternalCommand, _, _, _
   | .declareExternalQuery, _, _, _ | .subscribe, _, _, _ | .model, _, _, _ | .scope, _, _, _ | .bounds, _, _, _ | .values, _, _, _ | .explore, _, _, _ | .search, _, _, _
-  | .commandInput, _, _, _ | .queryInput, _, _, _ | .sourceInput, _, _, _ | .externalCommandInput, _, _, _ | .externalQueryInput, _, _, _ | .budgets, _, _, _ | .atMost, _, _, _ | .noLimit, _, _, _ | .bound, _, _, _ | .tableField, _, _, _ | .bagField, _, _, _ | .listField, _, _, _ | .machineInstances, _, _, _ | .response, _, _, _ => trivial
+  | .commandInput, _, _, _ | .queryInput, _, _, _ | .topicInput, _, _, _ | .externalCommandInput, _, _, _ | .externalQueryInput, _, _, _ | .budgets, _, _, _ | .atMost, _, _, _ | .noLimit, _, _, _ | .bound, _, _, _ | .tableField, _, _, _ | .bagField, _, _, _ | .listField, _, _, _ | .machineInstances, _, _, _ | .response, _, _, _ => trivial
 
 end
 

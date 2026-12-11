@@ -1,4 +1,4 @@
-//// What other services see of orders: its records, and the sources `order
+//// What other services see of orders: its data, and the sources `order
 //// placed` and `order cancelled` with the events they carry.
 //// `orders/service.gleam` defines the service.
 
@@ -30,19 +30,16 @@ pub type Order {
 }
 
 /// Orders by id, and the catalog's current price per SKU in cents.
-pub type Records {
-  Records(
-    orders: table.Table(tazuna.Id, Order),
-    prices: table.Table(String, Int),
-  )
+pub type Data {
+  Data(orders: table.Table(tazuna.Id, Order), prices: table.Table(String, Int))
 }
 
-pub fn order_placed_events() -> tazuna.Source(OrderPlaced) {
-  tazuna.source()
+pub fn order_placed_events() -> tazuna.Topic(OrderPlaced) {
+  tazuna.topic()
 }
 
-pub fn order_cancelled_events() -> tazuna.Source(OrderCancelled) {
-  tazuna.source()
+pub fn order_cancelled_events() -> tazuna.Topic(OrderCancelled) {
+  tazuna.topic()
 }
 
 /// An order was placed.

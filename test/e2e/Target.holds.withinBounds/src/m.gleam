@@ -3,8 +3,8 @@ import tazuna
 import tazuna/duration
 import tazuna/table
 
-pub type Records {
-  Records(tasks: table.Table(Int, String))
+pub type Data {
+  Data(tasks: table.Table(Int, String))
 }
 
 pub type Event {
@@ -26,7 +26,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -35,15 +35,15 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: tasks(),
-        bounds: tazuna.bounds(at_most: 1, except: [
-          tazuna.bound(of: tazuna.table_field(task_table), at_most: 2),
-          tazuna.bound(of: tazuna.machine_instances(watch()), at_most: 2),
+        bounds: tazuna.bounds(max_items: 1, except: [
+          tazuna.bound(of: tazuna.table_field(task_table), max_items: 2),
+          tazuna.bound(of: tazuna.machine_instances(watch()), max_items: 2),
         ]),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(add()),
@@ -54,16 +54,16 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 5),
+        search: tazuna.search(max_steps: 5),
       ),
     ],
   )
 }
 
-fn tasks() -> tazuna.Service(Records) {
+fn tasks() -> tazuna.Service(Data) {
   tazuna.service(
     name: "tasks",
-    initial: Records(tasks: table.new()),
+    initial: Data(tasks: table.new()),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
@@ -71,19 +71,19 @@ fn tasks() -> tazuna.Service(Records) {
     reactions: [],
     invariants: invariants(),
     deadlines: [every_task_is_titled()],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
-  let records = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
+  let data = ctx.data
   case event {
-    Added(k, t) -> Records(tasks: table.insert(records.tasks, k, t))
+    Added(k, t) -> Data(tasks: table.insert(data.tasks, k, t))
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -92,36 +92,34 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(ctx.input, "task")])
+    validates: [],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(ctx.payload, "task")])
     },
     ensures: [],
   )
 }
 
 /// Its table of instances has no create, so the bounds name it by the machine.
-fn watch() -> tazuna.Machine(Records, Event, Int, Watch) {
+fn watch() -> tazuna.Machine(Data, Event, Int, Watch) {
   tazuna.machine(
     name: "watch",
-    instances: fn(records: Records) { table.keys(records.tasks) },
+    instances: fn(data: Data) { table.keys(data.tasks) },
     initial: Watching,
     on: fn(_ctx, _event) { tazuna.Stay },
     timers: tazuna.no_timers(),
-    effect: fn(_ctx) { [] },
+    entry: fn(_ctx) { [] },
     invariants: [],
   )
 }
 
-fn invariants() -> List(tazuna.Rule(Records)) {
+fn invariants() -> List(tazuna.Rule(Data)) {
   [
-    tazuna.rule("at most 2", fn(records: Records) {
-      table.size(records.tasks) <= 2
-    }),
+    tazuna.rule("at most 2", fn(data: Data) { table.size(data.tasks) <= 2 }),
   ]
 }
 
-fn every_task_is_titled() -> tazuna.Deadline(Records, Event) {
+fn every_task_is_titled() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
     name: "every task is titled",
     after: fn(_event: Event) { True },
@@ -131,10 +129,10 @@ fn every_task_is_titled() -> tazuna.Deadline(Records, Event) {
       }
     },
     within: duration.milliseconds(0),
-    at: fn(_records: Records, _trigger: Event) { option.None },
+    at: fn(_data: Data, _trigger: Event) { option.None },
   )
 }
 
-fn task_table(records: Records) -> table.Table(Int, String) {
-  records.tasks
+fn task_table(data: Data) -> table.Table(Int, String) {
+  data.tasks
 }

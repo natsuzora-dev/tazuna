@@ -1,7 +1,7 @@
 import tazuna
 
-pub type Records {
-  Records(total: Int)
+pub type Data {
+  Data(total: Int)
 }
 
 pub type Event {
@@ -12,38 +12,31 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
-  let r = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
+  let r = ctx.data
   case e {
-    Added(n) -> Records(total: r.total + n)
+    Added(n) -> Data(total: r.total + n)
   }
 }
 
 /// No handle: the function takes a parameter, so its name is not one command's.
 fn add(
   least: Int,
-) -> tazuna.Command(
-  Records,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+) -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never, tazuna.OutsideOnly) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("at least", fn(n: Int) { n >= least })],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(c.input)])
+    validates: [tazuna.rule("at least", fn(n: Int) { n >= least })],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(c.payload)])
     },
     ensures: [],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0),
+    initial: Data(total: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add(1))],
     subscriptions: [],
@@ -51,7 +44,7 @@ fn counter() -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 3,
+    cascade_limit: 3,
   )
 }
 

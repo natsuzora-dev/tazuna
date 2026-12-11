@@ -1,7 +1,7 @@
 //// Orders: staff set prices, and customers place and cancel orders.
 ////
-//// This module holds what other services see of orders: its records, and the
-//// source `order_events` with the events it carries. `orders/service.gleam`
+//// This module holds what other services see of orders: its data, and the
+//// topic `order_events` with the events it carries. `orders/service.gleam`
 //// defines the service.
 
 import tazuna
@@ -40,19 +40,16 @@ pub type Order {
 }
 
 /// Orders by id, and the price of each product in cents by SKU.
-pub type Records {
-  Records(
-    orders: table.Table(tazuna.Id, Order),
-    prices: table.Table(String, Int),
-  )
+pub type Data {
+  Data(orders: table.Table(tazuna.Id, Order), prices: table.Table(String, Int))
 }
 
 pub type Line {
   Line(sku: String, quantity: Int)
 }
 
-pub fn order_events() -> tazuna.Source(OrderEvent) {
-  tazuna.source()
+pub fn order_events() -> tazuna.Topic(OrderEvent) {
+  tazuna.topic()
 }
 
 pub type OrderEvent {

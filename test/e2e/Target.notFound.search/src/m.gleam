@@ -1,7 +1,7 @@
 import tazuna
 
-pub type Records {
-  Records(count: Int)
+pub type Data {
+  Data(count: Int)
 }
 
 pub type Event {
@@ -32,7 +32,7 @@ pub fn model() -> tazuna.Model {
   // makes, and prints the same lines otherwise.
   tazuna.model(
     resource_limit: 12_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.at_most(100),
       states: tazuna.no_limit(),
@@ -41,24 +41,24 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
     ],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(count: 0),
+    initial: Data(count: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
@@ -66,19 +66,19 @@ fn counter() -> tazuna.Service(Records) {
     reactions: [notify()],
     invariants: invariants(),
     deadlines: [],
-    cascade: 1,
+    cascade_limit: 1,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
-  let records = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
+  let data = ctx.data
   case event {
-    Added(_) -> Records(count: records.count + 1)
+    Added(_) -> Data(count: data.count + 1)
   }
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -87,29 +87,29 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      use <- tazuna.require(ctx.records.count < 4, Full)
-      Ok([Added(ctx.input)])
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      use <- tazuna.require(ctx.data.count < 4, Full)
+      Ok([Added(ctx.payload)])
     },
     ensures: [
-      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
-        after.records.count > after.ctx.records.count
+      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
+        after.data.count > after.ctx.data.count
       }),
     ],
   )
 }
 
-fn notify() -> tazuna.Reaction(Records, Event) {
+fn notify() -> tazuna.Reaction(Data, Event) {
   tazuna.reaction(
     name: "notify",
-    react: fn(_ctx: tazuna.ReactionContext(Records), event: Event) {
+    react: fn(_ctx: tazuna.ReactionContext(Data), event: Event) {
       case event {
         Added(n) -> [
-          tazuna.request_command(
+          tazuna.request_external_command(
             command: send(),
-            input: n,
-            on_answer: fn(_answer) { [] },
+            payload: n,
+            on_response: fn(_answer) { [] },
           ),
         ]
       }
@@ -117,8 +117,8 @@ fn notify() -> tazuna.Reaction(Records, Event) {
   )
 }
 
-fn invariants() -> List(tazuna.Rule(Records)) {
-  [tazuna.rule("not negative", fn(records: Records) { records.count >= 0 })]
+fn invariants() -> List(tazuna.Rule(Data)) {
+  [tazuna.rule("not negative", fn(data: Data) { data.count >= 0 })]
 }
 
 fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {

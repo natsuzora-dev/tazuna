@@ -5,15 +5,15 @@
  import tazuna
 +import tazuna/duration
  
- pub type Records {
-   Records(total: Int, last: option.Option(Int))
-@@ -165,8 +166,23 @@
-           depth: 2,
-           states: 50,
+ pub type Data {
+   Data(total: Int, last: option.Option(Int))
+@@ -175,8 +176,23 @@
+           max_depth: 2,
+           max_states: 50,
            items_at_most: 1,
--          waits: [],
+-          advances: [],
 -          values: [],
-+          waits: [duration.milliseconds(5), duration.milliseconds(7)],
++          advances: [duration.milliseconds(5), duration.milliseconds(7)],
 +          values: [
 +            tazuna.values(
 +              of: tazuna.command_input(add()),
@@ -31,5 +31,5 @@
 +            ),
 +          ],
          ),
-         search: tazuna.search(steps: 3),
+         search: tazuna.search(max_steps: 3),
        ),

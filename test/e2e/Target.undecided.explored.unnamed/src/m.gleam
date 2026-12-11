@@ -1,8 +1,8 @@
 import tazuna
 import tazuna/bag
 
-pub type Records {
-  Records(total: Int, log: bag.Bag(Int))
+pub type Data {
+  Data(total: Int, log: bag.Bag(Int))
 }
 
 pub type Event {
@@ -20,7 +20,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -29,12 +29,12 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        bounds: tazuna.bounds(at_most: 0, except: []),
+        bounds: tazuna.bounds(max_items: 0, except: []),
         explore: tazuna.explore(
-          depth: 2,
-          states: 100,
+          max_depth: 2,
+          max_states: 100,
           items_at_most: 1,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(add()),
@@ -45,45 +45,45 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 1),
+        search: tazuna.search(max_steps: 1),
       ),
     ],
   )
 }
 
-fn counter() -> tazuna.Service(Records) {
+fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0, log: bag.from_list([])),
-    apply: fn(ctx: tazuna.ApplyContext(Records), event: Event) {
+    initial: Data(total: 0, log: bag.from_list([])),
+    apply: fn(ctx: tazuna.ApplyContext(Data), event: Event) {
       let Added(n) = event
-      Records(total: ctx.records.total + n, log: bag.insert(ctx.records.log, n))
+      Data(total: ctx.data.total + n, log: bag.insert(ctx.data.log, n))
     },
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
     machines: [],
     reactions: [],
     invariants: [
-      tazuna.rule("not negative", fn(records: Records) { records.total >= 0 }),
+      tazuna.rule("not negative", fn(data: Data) { data.total >= 0 }),
     ],
     deadlines: [],
-    cascade: 3,
+    cascade_limit: 3,
   )
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
   tazuna.Never,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.outside_and_own(User, []),
-    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Added(ctx.input)])
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Added(ctx.payload)])
     },
     ensures: [],
   )

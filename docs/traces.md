@@ -24,9 +24,9 @@ This is a test input of the todo sample, `samples/todo/spec/examples/generated/t
 
 The header names the service.
 Each later line is an input of the service (`in`) or an output (`out`), with the service's time in milliseconds.
-The inputs are requests, answers to the service's requests, events of subscribed sources, and clock lines.
-An event input names its source and carries the event, as in `{"in":"event","name":"order_events","time":0,"value":{"amount":1,"order":"0","tag":"PaymentDue"}}` from the shop sample.
-Where a service subscribes to two sources of one name, which two owners may each define, the line names each as `<owner>.<name>`, such as `orders.order_events`, as `explore` and `search` name an event's kind.
+The inputs are requests, answers to the service's requests, events of subscribed topics, and clock lines.
+An event input names its topic and carries the event, as in `{"in":"event","name":"order_events","time":0,"value":{"amount":1,"order":"0","tag":"PaymentDue"}}` from the shop sample.
+Where a service subscribes to two topics of one name, which two owners may each define, the line names each as `<owner>.<name>`, such as `orders.order_events`, as `explore` and `search` name an event's kind.
 The event the subscription's `wrap` makes of the value follows from the spec and the line, so no line writes it.
 The `out` lines after an event input hold the rest of what the service did about it, such as the events its own commands applied and the requests it sent.
 A clock line moves time to its `time`, and a clock line with `machine` and `key` also fires that instance's timer.

@@ -2,7 +2,7 @@
 +++ m.gleam
 @@ -277,6 +277,10 @@
      ],
-     cascade: 1,
+     cascade_limit: 1,
    )
 +}
 +
@@ -13,7 +13,7 @@
  fn alarm_apply(
 @@ -293,7 +297,7 @@
          armed: table.insert(
-           records.armed,
+           data.armed,
            k,
 -          instant.add(ctx.now, duration.milliseconds(10)),
 +          instant.add(ctx.now, duration.milliseconds(arming())),

@@ -2,8 +2,8 @@
 
 import gleam/option
 
-pub type Records {
-  Records(total: Int, last: option.Option(Int))
+pub type Data {
+  Data(total: Int, last: option.Option(Int))
 }
 
 pub type Event {

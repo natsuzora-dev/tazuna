@@ -4,11 +4,11 @@
  ) {
    tazuna.command(
      callers: tazuna.outside(User, []),
--    accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
-+    accepts: [
+-    validates: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
++    validates: [
 +      tazuna.rule("positive", fn(got: Int) { got > 0 }),
 +      tazuna.rule("small", fn(got: Int) { got <= 3 }),
 +    ],
-     decide: fn(c: tazuna.CommandContext(Records, Caller, Int)) {
-       Ok([Added(c.input)])
+     decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+       Ok([Added(c.payload)])
      },

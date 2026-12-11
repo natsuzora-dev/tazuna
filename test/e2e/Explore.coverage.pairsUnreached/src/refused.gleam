@@ -1,8 +1,8 @@
 import tazuna
 import tazuna/duration
 
-pub type Records {
-  Records(asked: Int, score: Int)
+pub type Data {
+  Data(asked: Int, score: Int)
 }
 
 pub type Event {
@@ -25,7 +25,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -34,12 +34,12 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: scorer(),
-        bounds: tazuna.bounds(at_most: 1, except: []),
+        bounds: tazuna.bounds(max_items: 1, except: []),
         explore: tazuna.explore(
-          depth: 2,
-          states: 100,
+          max_depth: 2,
+          max_states: 100,
           items_at_most: 1,
-          waits: [duration.milliseconds(5)],
+          advances: [duration.milliseconds(5)],
           values: [
             tazuna.values(
               of: tazuna.command_input(ask()),
@@ -57,16 +57,16 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 3),
+        search: tazuna.search(max_steps: 3),
       ),
     ],
   )
 }
 
-fn scorer() -> tazuna.Service(Records) {
+fn scorer() -> tazuna.Service(Data) {
   tazuna.service(
     name: "scorer",
-    initial: Records(asked: 0, score: 0),
+    initial: Data(asked: 0, score: 0),
     apply: apply,
     declarations: [tazuna.declare_command(ask())],
     subscriptions: [],
@@ -74,19 +74,19 @@ fn scorer() -> tazuna.Service(Records) {
     reactions: [lookup()],
     invariants: [],
     deadlines: [],
-    cascade: 2,
+    cascade_limit: 2,
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
+fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   case event {
-    Asked(n) -> Records(..ctx.records, asked: ctx.records.asked + n)
-    Scored(s) -> Records(..ctx.records, score: s)
+    Asked(n) -> Data(..ctx.data, asked: ctx.data.asked + n)
+    Scored(s) -> Data(..ctx.data, score: s)
   }
 }
 
 fn ask() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   Int,
@@ -95,9 +95,9 @@ fn ask() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
-    decide: fn(ctx: tazuna.CommandContext(Records, Caller, Int)) {
-      Ok([Asked(ctx.input)])
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
+      Ok([Asked(ctx.payload)])
     },
     ensures: [],
   )
@@ -107,13 +107,15 @@ fn score() -> tazuna.ExternalQuery(Int, Int) {
   tazuna.external_query(ensures: fn(_amount: Int, s: Int) { s <= 100 })
 }
 
-fn lookup() -> tazuna.Reaction(Records, Event) {
+fn lookup() -> tazuna.Reaction(Data, Event) {
   tazuna.reaction(name: "lookup", react: fn(_ctx, event) {
     case event {
       Asked(n) -> [
-        tazuna.request_query(query: score(), input: n, on_answer: fn(s) {
-          [Scored(s)]
-        }),
+        tazuna.request_external_query(
+          query: score(),
+          payload: n,
+          on_response: fn(s) { [Scored(s)] },
+        ),
       ]
       Scored(_) -> []
     }

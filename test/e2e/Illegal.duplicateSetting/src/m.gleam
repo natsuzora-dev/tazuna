@@ -2,8 +2,8 @@ import tazuna
 import tazuna/bag
 import tazuna/table
 
-pub type Records {
-  Records(tasks: table.Table(Int, String), log: List(String))
+pub type Data {
+  Data(tasks: table.Table(Int, String), log: List(String))
 }
 
 pub type Event {
@@ -14,13 +14,13 @@ pub type Caller {
   User
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
-  let r = ctx.records
+fn apply(ctx: tazuna.ApplyContext(Data), _e: Event) -> Data {
+  let r = ctx.data
   r
 }
 
 fn add() -> tazuna.Command(
-  Records,
+  Data,
   Event,
   Caller,
   String,
@@ -29,18 +29,18 @@ fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    accepts: [],
-    decide: fn(c: tazuna.CommandContext(Records, Caller, String)) {
-      Ok([Added(c.input)])
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, String)) {
+      Ok([Added(c.payload)])
     },
     ensures: [],
   )
 }
 
-fn tasks(name: String) -> tazuna.Service(Records) {
+fn tasks(name: String) -> tazuna.Service(Data) {
   tazuna.service(
     name: name,
-    initial: Records(tasks: table.new(), log: []),
+    initial: Data(tasks: table.new(), log: []),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
@@ -48,7 +48,7 @@ fn tasks(name: String) -> tazuna.Service(Records) {
     reactions: [],
     invariants: [],
     deadlines: [],
-    cascade: 10,
+    cascade_limit: 10,
   )
 }
 
@@ -59,7 +59,7 @@ pub fn spec() -> tazuna.Spec {
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -68,22 +68,22 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: tasks("tasks"),
-        bounds: tazuna.bounds(at_most: 3, except: [
-          tazuna.bound(of: tazuna.table_field(task_table), at_most: 2),
+        bounds: tazuna.bounds(max_items: 3, except: [
+          tazuna.bound(of: tazuna.table_field(task_table), max_items: 2),
           tazuna.bound(
-            of: tazuna.table_field(fn(r: Records) { r.tasks }),
-            at_most: 1,
+            of: tazuna.table_field(fn(r: Data) { r.tasks }),
+            max_items: 1,
           ),
           tazuna.bound(
-            of: tazuna.list_field(fn(r: Records) { r.log }),
-            at_most: 2,
+            of: tazuna.list_field(fn(r: Data) { r.log }),
+            max_items: 2,
           ),
         ]),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 3,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(add()),
@@ -94,7 +94,7 @@ pub fn model() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 5),
+        search: tazuna.search(max_steps: 5),
       ),
     ],
   )
@@ -104,7 +104,7 @@ pub fn model() -> tazuna.Model {
 pub fn fine() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
-    tries: 100_000,
+    try_limit: 100_000,
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
@@ -113,12 +113,12 @@ pub fn fine() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: tasks("tasks"),
-        bounds: tazuna.bounds(at_most: 2, except: []),
+        bounds: tazuna.bounds(max_items: 2, except: []),
         explore: tazuna.explore(
-          depth: 0,
-          states: 1,
+          max_depth: 0,
+          max_states: 1,
           items_at_most: 3,
-          waits: [],
+          advances: [],
           values: [
             tazuna.values(
               of: tazuna.command_input(add()),
@@ -129,32 +129,32 @@ pub fn fine() -> tazuna.Model {
             ),
           ],
         ),
-        search: tazuna.search(steps: 1),
+        search: tazuna.search(max_steps: 1),
       ),
     ],
   )
 }
 
-fn task_table(records: Records) -> table.Table(Int, String) {
-  records.tasks
+fn task_table(data: Data) -> table.Table(Int, String) {
+  data.tasks
 }
 
 /// Not written `fn(r) { r.field }`, so check cannot read which field it names.
-fn first_table(records: Records) -> table.Table(Int, String) {
-  case records {
-    Records(tasks, ..) -> tasks
+fn first_table(data: Data) -> table.Table(Int, String) {
+  case data {
+    Data(tasks, ..) -> tasks
   }
 }
 
 /// A machine of no service of the spec.
-fn elsewhere() -> tazuna.Machine(Records, Event, Int, Nil) {
+fn elsewhere() -> tazuna.Machine(Data, Event, Int, Nil) {
   tazuna.machine(
     name: "elsewhere",
-    instances: fn(_r: Records) { bag.from_list([]) },
+    instances: fn(_r: Data) { bag.from_list([]) },
     initial: Nil,
     on: fn(_ctx, _event) { tazuna.Stay },
     timers: tazuna.no_timers(),
-    effect: fn(_ctx) { [] },
+    entry: fn(_ctx) { [] },
     invariants: [],
   )
 }

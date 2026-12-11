@@ -44,10 +44,10 @@ pub type Level {
 
 const low_mark: Int = 5
 
-pub fn service() -> tazuna.Service(inventory.Records) {
+pub fn service() -> tazuna.Service(inventory.Data) {
   tazuna.service(
     name: "inventory",
-    initial: inventory.Records(stock: table.new(), reservations: table.new()),
+    initial: inventory.Data(stock: table.new(), reservations: table.new()),
     apply: apply,
     declarations: [
       tazuna.declare_command(restock()),
@@ -55,7 +55,7 @@ pub fn service() -> tazuna.Service(inventory.Records) {
       tazuna.declare_command(release()),
       tazuna.declare_command(pick()),
       tazuna.declare_query(stock_level()),
-      tazuna.declare_source(inventory.reservation_events()),
+      tazuna.declare_topic(inventory.reservation_events()),
     ],
     subscriptions: [
       tazuna.subscribe(to: orders.order_placed_events(), wrap: OrderArrived),
@@ -68,45 +68,45 @@ pub fn service() -> tazuna.Service(inventory.Records) {
     reactions: [allocate()],
     invariants: invariants(),
     deadlines: [an_arriving_order_is_answered_at_once()],
-    cascade: 2,
+    cascade_limit: 2,
   )
 }
 
 fn apply(
-  ctx: tazuna.ApplyContext(inventory.Records),
+  ctx: tazuna.ApplyContext(inventory.Data),
   event: Event,
-) -> inventory.Records {
-  let records = ctx.records
+) -> inventory.Data {
+  let data = ctx.data
   case event {
     Restocked(sku, units) ->
-      inventory.Records(
-        ..records,
-        stock: table.insert(records.stock, sku, on_hand(records, sku) + units),
+      inventory.Data(
+        ..data,
+        stock: table.insert(data.stock, sku, on_hand(data, sku) + units),
       )
     StockReserved(order, lines) ->
-      inventory.Records(
-        stock: take(records.stock, lines),
-        reservations: table.insert(records.reservations, order, lines),
+      inventory.Data(
+        stock: take(data.stock, lines),
+        reservations: table.insert(data.reservations, order, lines),
       )
     StockReleased(order, lines) ->
-      inventory.Records(
-        stock: give_back(records.stock, lines),
-        reservations: table.delete(records.reservations, order),
+      inventory.Data(
+        stock: give_back(data.stock, lines),
+        reservations: table.delete(data.reservations, order),
       )
     Picked(order) ->
-      inventory.Records(
-        ..records,
-        reservations: table.delete(records.reservations, order),
+      inventory.Data(
+        ..data,
+        reservations: table.delete(data.reservations, order),
       )
     OrderArrived(..)
     | OrderWithdrawn(..)
     | StockRefused(..)
-    | DuplicateArrival(..) -> records
+    | DuplicateArrival(..) -> data
   }
 }
 
-fn on_hand(records: inventory.Records, sku: String) -> Int {
-  case table.get(records.stock, sku) {
+fn on_hand(data: inventory.Data, sku: String) -> Int {
+  case table.get(data.stock, sku) {
     Ok(units) -> units
     Error(Nil) -> 0
   }
@@ -139,7 +139,7 @@ fn give_back(
 }
 
 pub fn restock() -> tazuna.Command(
-  inventory.Records,
+  inventory.Data,
   Event,
   shared.Caller,
   Restock,
@@ -148,20 +148,20 @@ pub fn restock() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Staff, [shared.Warehouse]),
-    accepts: [
-      tazuna.rule("sku is given", fn(input: Restock) { input.sku != "" }),
-      tazuna.rule("1 to 1000 units", fn(input: Restock) {
-        input.quantity >= 1 && input.quantity <= 1000
+    validates: [
+      tazuna.rule("sku is given", fn(payload: Restock) { payload.sku != "" }),
+      tazuna.rule("1 to 1000 units", fn(payload: Restock) {
+        payload.quantity >= 1 && payload.quantity <= 1000
       }),
     ],
-    decide: fn(ctx) { Ok([Restocked(ctx.input.sku, ctx.input.quantity)]) },
+    decide: fn(ctx) { Ok([Restocked(ctx.payload.sku, ctx.payload.quantity)]) },
     ensures: [
       tazuna.rule(
         "the units are on hand",
-        fn(after: tazuna.After(inventory.Records, shared.Caller, Restock)) {
-          on_hand(after.records, after.ctx.input.sku)
-          == on_hand(after.ctx.records, after.ctx.input.sku)
-          + after.ctx.input.quantity
+        fn(after: tazuna.After(inventory.Data, shared.Caller, Restock)) {
+          on_hand(after.data, after.ctx.payload.sku)
+          == on_hand(after.ctx.data, after.ctx.payload.sku)
+          + after.ctx.payload.quantity
         },
       ),
     ],
@@ -170,43 +170,37 @@ pub fn restock() -> tazuna.Command(
 
 /// Reserves every line of the order, or rejects with the SKUs short of stock.
 pub fn reserve() -> tazuna.Command(
-  inventory.Records,
+  inventory.Data,
   Event,
   shared.Caller,
   ReserveRequest,
   Rejection,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [
-      tazuna.rule("at least one line", fn(input: ReserveRequest) {
-        bag.size(input.lines) >= 1
+    validates: [
+      tazuna.rule("at least one line", fn(payload: ReserveRequest) {
+        bag.size(payload.lines) >= 1
       }),
     ],
     decide: fn(
-      ctx: tazuna.CommandContext(
-        inventory.Records,
-        shared.Caller,
-        ReserveRequest,
-      ),
+      ctx: tazuna.CommandContext(inventory.Data, shared.Caller, ReserveRequest),
     ) {
       use <- tazuna.require(
-        table.get(ctx.records.reservations, ctx.input.order) == Error(Nil),
+        table.get(ctx.data.reservations, ctx.payload.order) == Error(Nil),
         or: AlreadyReserved,
       )
-      let short = missing(ctx.records, ctx.input.lines)
+      let short = missing(ctx.data, ctx.payload.lines)
       use <- tazuna.require(bag.size(short) == 0, or: OutOfStock(short))
-      Ok([StockReserved(ctx.input.order, ctx.input.lines)])
+      Ok([StockReserved(ctx.payload.order, ctx.payload.lines)])
     },
     ensures: [
       tazuna.rule(
         "the order holds its lines",
-        fn(
-          after: tazuna.After(inventory.Records, shared.Caller, ReserveRequest),
-        ) {
-          table.get(after.records.reservations, after.ctx.input.order)
-          == Ok(after.ctx.input.lines)
+        fn(after: tazuna.After(inventory.Data, shared.Caller, ReserveRequest)) {
+          table.get(after.data.reservations, after.ctx.payload.order)
+          == Ok(after.ctx.payload.lines)
         },
       ),
     ],
@@ -214,43 +208,43 @@ pub fn reserve() -> tazuna.Command(
 }
 
 fn missing(
-  records: inventory.Records,
+  data: inventory.Data,
   lines: bag.Bag(shared.Line),
 ) -> bag.Bag(String) {
   bag.map(
     bag.filter(lines, keeping: fn(line) {
-      on_hand(records, line.sku) < wanted(lines, line.sku)
+      on_hand(data, line.sku) < wanted(lines, line.sku)
     }),
     with: fn(line) { line.sku },
   )
 }
 
 pub fn release() -> tazuna.Command(
-  inventory.Records,
+  inventory.Data,
   Event,
   shared.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.Sendable,
+  tazuna.OwnAllowed,
 ) {
   tazuna.command(
     callers: tazuna.own(),
-    accepts: [],
+    validates: [],
     decide: fn(
-      ctx: tazuna.CommandContext(inventory.Records, shared.Caller, tazuna.Id),
+      ctx: tazuna.CommandContext(inventory.Data, shared.Caller, tazuna.Id),
     ) {
       use lines <- table.lookup(
-        ctx.records.reservations,
-        ctx.input,
+        ctx.data.reservations,
+        ctx.payload,
         or: NotReserved,
       )
-      Ok([StockReleased(ctx.input, lines)])
+      Ok([StockReleased(ctx.payload, lines)])
     },
     ensures: [
       tazuna.rule(
         "the reservation is gone",
-        fn(after: tazuna.After(inventory.Records, shared.Caller, tazuna.Id)) {
-          table.get(after.records.reservations, after.ctx.input) == Error(Nil)
+        fn(after: tazuna.After(inventory.Data, shared.Caller, tazuna.Id)) {
+          table.get(after.data.reservations, after.ctx.payload) == Error(Nil)
         },
       ),
     ],
@@ -259,7 +253,7 @@ pub fn release() -> tazuna.Command(
 
 /// The warehouse takes a reserved order off the shelves to pack it.
 pub fn pick() -> tazuna.Command(
-  inventory.Records,
+  inventory.Data,
   Event,
   shared.Caller,
   tazuna.Id,
@@ -268,22 +262,22 @@ pub fn pick() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Warehouse, []),
-    accepts: [],
+    validates: [],
     decide: fn(
-      ctx: tazuna.CommandContext(inventory.Records, shared.Caller, tazuna.Id),
+      ctx: tazuna.CommandContext(inventory.Data, shared.Caller, tazuna.Id),
     ) {
       use _lines <- table.lookup(
-        ctx.records.reservations,
-        ctx.input,
+        ctx.data.reservations,
+        ctx.payload,
         or: NotReserved,
       )
-      Ok([Picked(ctx.input)])
+      Ok([Picked(ctx.payload)])
     },
     ensures: [
       tazuna.rule(
         "the order no longer holds stock",
-        fn(after: tazuna.After(inventory.Records, shared.Caller, tazuna.Id)) {
-          table.get(after.records.reservations, after.ctx.input) == Error(Nil)
+        fn(after: tazuna.After(inventory.Data, shared.Caller, tazuna.Id)) {
+          table.get(after.data.reservations, after.ctx.payload) == Error(Nil)
         },
       ),
     ],
@@ -291,7 +285,7 @@ pub fn pick() -> tazuna.Command(
 }
 
 pub fn stock_level() -> tazuna.Query(
-  inventory.Records,
+  inventory.Data,
   shared.Caller,
   String,
   option.Option(Int),
@@ -299,11 +293,9 @@ pub fn stock_level() -> tazuna.Query(
 ) {
   tazuna.query(
     callers: tazuna.outside(shared.Staff, [shared.Warehouse]),
-    accepts: [],
-    resolve: fn(
-      ctx: tazuna.QueryContext(inventory.Records, shared.Caller, String),
-    ) {
-      case table.get(ctx.records.stock, ctx.input) {
+    validates: [],
+    resolve: fn(ctx: tazuna.QueryContext(inventory.Data, shared.Caller, String)) {
+      case table.get(ctx.data.stock, ctx.payload) {
         Ok(units) -> option.Some(units)
         Error(Nil) -> option.None
       }
@@ -313,13 +305,13 @@ pub fn stock_level() -> tazuna.Query(
 
 /// One instance per SKU stocked: staff are mailed when it drops under the
 /// low mark.
-fn low_stock() -> tazuna.Machine(inventory.Records, Event, String, Level) {
+fn low_stock() -> tazuna.Machine(inventory.Data, Event, String, Level) {
   tazuna.machine(
     name: "low stock",
-    instances: fn(records: inventory.Records) { table.keys(records.stock) },
+    instances: fn(data: inventory.Data) { table.keys(data.stock) },
     initial: Plenty,
     on: fn(ctx, _event) {
-      let low = on_hand(ctx.records, ctx.key) < low_mark
+      let low = on_hand(ctx.data, ctx.key) < low_mark
       case ctx.state, low {
         Plenty, True -> tazuna.Enter(Low)
         Low, False -> tazuna.Enter(Plenty)
@@ -327,18 +319,18 @@ fn low_stock() -> tazuna.Machine(inventory.Records, Event, String, Level) {
       }
     },
     timers: tazuna.no_timers(),
-    effect: fn(ctx) {
+    entry: fn(ctx) {
       case ctx.state {
         Plenty -> []
         Low -> [
-          tazuna.request_command(
+          tazuna.request_external_command(
             command: mailer.send(),
-            input: mailer.Mail(
+            payload: mailer.Mail(
               to: "stock@shop.example",
               subject: "Low stock: " <> ctx.key,
               body: "Reorder " <> ctx.key <> " soon.",
             ),
-            on_answer: fn(_answer) { [] },
+            on_response: fn(_answer) { [] },
           ),
         ]
       }
@@ -346,9 +338,9 @@ fn low_stock() -> tazuna.Machine(inventory.Records, Event, String, Level) {
     invariants: [
       tazuna.rule(
         "low means under the mark",
-        fn(ctx: tazuna.MachineContext(inventory.Records, String, Level)) {
+        fn(ctx: tazuna.MachineContext(inventory.Data, String, Level)) {
           case ctx.state {
-            Low -> on_hand(ctx.records, ctx.key) < low_mark
+            Low -> on_hand(ctx.data, ctx.key) < low_mark
             Plenty -> True
           }
         },
@@ -358,16 +350,16 @@ fn low_stock() -> tazuna.Machine(inventory.Records, Event, String, Level) {
 }
 
 /// Reserves each arriving order and releases each withdrawn one.
-fn allocate() -> tazuna.Reaction(inventory.Records, Event) {
+fn allocate() -> tazuna.Reaction(inventory.Data, Event) {
   tazuna.reaction(
     name: "allocate",
-    react: fn(ctx: tazuna.ReactionContext(inventory.Records), event) {
+    react: fn(ctx: tazuna.ReactionContext(inventory.Data), event) {
       case event {
         OrderArrived(placed) -> [
-          tazuna.send_command(
+          tazuna.request_command(
             command: reserve(),
-            input: ReserveRequest(order: placed.order, lines: placed.lines),
-            on_answer: fn(answer) {
+            payload: ReserveRequest(order: placed.order, lines: placed.lines),
+            on_response: fn(answer) {
               case answer {
                 Ok(Nil) -> []
                 Error(OutOfStock(short)) -> [StockRefused(placed.order, short)]
@@ -378,12 +370,12 @@ fn allocate() -> tazuna.Reaction(inventory.Records, Event) {
           ),
         ]
         OrderWithdrawn(cancelled) ->
-          case table.get(ctx.records.reservations, cancelled.order) {
+          case table.get(ctx.data.reservations, cancelled.order) {
             Ok(_lines) -> [
-              tazuna.send_command(
+              tazuna.request_command(
                 command: release(),
-                input: cancelled.order,
-                on_answer: fn(_answer) { [] },
+                payload: cancelled.order,
+                on_response: fn(_answer) { [] },
               ),
             ]
             Error(Nil) -> []
@@ -394,24 +386,21 @@ fn allocate() -> tazuna.Reaction(inventory.Records, Event) {
   )
 }
 
-fn invariants() -> List(tazuna.Rule(inventory.Records)) {
+fn invariants() -> List(tazuna.Rule(inventory.Data)) {
   [
-    tazuna.rule("stock is never negative", fn(records: inventory.Records) {
-      table.all(records.stock, satisfying: fn(_sku, units) { units >= 0 })
+    tazuna.rule("stock is never negative", fn(data: inventory.Data) {
+      table.all(data.stock, satisfying: fn(_sku, units) { units >= 0 })
     }),
-    tazuna.rule(
-      "every reservation holds a line",
-      fn(records: inventory.Records) {
-        table.all(records.reservations, satisfying: fn(_order, lines) {
-          bag.size(lines) >= 1
-        })
-      },
-    ),
+    tazuna.rule("every reservation holds a line", fn(data: inventory.Data) {
+      table.all(data.reservations, satisfying: fn(_order, lines) {
+        bag.size(lines) >= 1
+      })
+    }),
   ]
 }
 
 fn an_arriving_order_is_answered_at_once() -> tazuna.Deadline(
-  inventory.Records,
+  inventory.Data,
   Event,
 ) {
   tazuna.deadline(
@@ -434,7 +423,7 @@ fn an_arriving_order_is_answered_at_once() -> tazuna.Deadline(
       }
     },
     within: duration.milliseconds(0),
-    at: fn(_records, _trigger) { option.None },
+    at: fn(_data, _trigger) { option.None },
   )
 }
 
@@ -442,23 +431,21 @@ fn an_arriving_order_is_answered_at_once() -> tazuna.Deadline(
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    bounds: tazuna.bounds(at_most: 2, except: [
+    bounds: tazuna.bounds(max_items: 2, except: [
       tazuna.bound(
-        of: tazuna.table_field(fn(records: inventory.Records) { records.stock }),
-        at_most: 3,
+        of: tazuna.table_field(fn(data: inventory.Data) { data.stock }),
+        max_items: 3,
       ),
       tazuna.bound(
-        of: tazuna.table_field(fn(records: inventory.Records) {
-          records.reservations
-        }),
-        at_most: 3,
+        of: tazuna.table_field(fn(data: inventory.Data) { data.reservations }),
+        max_items: 3,
       ),
     ]),
     explore: tazuna.explore(
-      depth: 6,
-      states: 3000,
+      max_depth: 6,
+      max_states: 3000,
       items_at_most: 2,
-      waits: [],
+      advances: [],
       values: [
         // A restock's units take the values around the rule's limits, and 4 and 5,
         // as stock is low below 5; stock is never negative, so an order's lines,
@@ -485,14 +472,14 @@ pub fn scope() -> tazuna.Scope {
           outside_ids: 0,
         ),
         tazuna.values(
-          of: tazuna.source_input(orders.order_placed_events()),
+          of: tazuna.topic_input(orders.order_placed_events()),
           ints: [-1, 0, 1],
           strings: ["MUG-01"],
           dates: [],
           outside_ids: 1,
         ),
         tazuna.values(
-          of: tazuna.source_input(orders.order_cancelled_events()),
+          of: tazuna.topic_input(orders.order_cancelled_events()),
           ints: [],
           strings: ["cancelled by customer"],
           dates: [],
@@ -507,6 +494,6 @@ pub fn scope() -> tazuna.Scope {
         ),
       ],
     ),
-    search: tazuna.search(steps: 4),
+    search: tazuna.search(max_steps: 4),
   )
 }

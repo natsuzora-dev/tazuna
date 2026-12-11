@@ -417,7 +417,7 @@ theorem loadedTys_of {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {s :
   simp only [ServiceV.loadedTys, ServiceV.stateTys, List.all_eq_true, List.mem_cons, List.mem_append, List.mem_map,
     List.not_mem_nil, or_false]
   rintro t ((rfl | ⟨m, hm, rfl⟩) | rfl | rfl | rfl)
-  · exact Ty.embeddable_of_wire (none_of_ite (hstate ⟨v.records, v.place, .records, v.name⟩ (by simp [ServiceV.stateTypesAt]))) (hw.decl.records.2.2.2 rfl)
+  · exact Ty.embeddable_of_wire (none_of_ite (hstate ⟨v.records, v.place, .data, v.name⟩ (by simp [ServiceV.stateTypesAt]))) (hw.decl.records.2.2.2 rfl)
   · have hk := none_of_ite (hkeys m hm)
     simp only [Bool.and_eq_true] at hk
     simp only [MachineV.table, Ty.embeddable_table, Bool.and_eq_true]
@@ -450,14 +450,14 @@ theorem check_ok {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {P : Lis
     wireTys_plainKeys h v hv, hok v hv, ?_, ?_, ?_, ?_,
     fun m hm => ?_, ?_, fun sub hsub => ?_⟩
   · simpa using none_of_ite (hkeys m hm)
-  · exact isFn_of_wire _ (none_of_ite (hwire ⟨q.output, q.place, .output, q.name⟩
+  · exact isFn_of_wire _ (none_of_ite (hwire ⟨q.output, q.place, .result, q.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))
-  · exact none_of_ite (hstate ⟨v.records, v.place, .records, v.name⟩ (by simp [ServiceV.stateTypesAt]))
+  · exact none_of_ite (hstate ⟨v.records, v.place, .data, v.name⟩ (by simp [ServiceV.stateTypesAt]))
   · exact none_of_ite (hstate ⟨m.state, m.place, .state, m.name⟩ (List.mem_cons_of_mem _
       (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))
   · have hu := hsent x hx
     cases hb : v.lists x <;> simp_all
-  · exact none_of_ite (htables ⟨v.records, v.place, .records, v.name⟩ (by simp [ServiceV.stateTypesAt]))
+  · exact none_of_ite (htables ⟨v.records, v.place, .data, v.name⟩ (by simp [ServiceV.stateTypesAt]))
   · exact none_of_ite (htables ⟨m.state, m.place, .state, m.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _
         (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))))
