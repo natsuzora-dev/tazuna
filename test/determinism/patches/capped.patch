@@ -9,7 +9,7 @@
    )
  }
  
-@@ -172,11 +172,19 @@
+@@ -172,10 +172,18 @@
          service: counter(),
          bounds: tazuna.bounds(max_items: 1, except: []),
          explore: tazuna.explore(
@@ -17,7 +17,6 @@
 -          max_states: 50,
 +          max_depth: 4,
 +          max_states: 12,
-           items_at_most: 1,
            advances: [],
 -          values: [],
 +          values: [

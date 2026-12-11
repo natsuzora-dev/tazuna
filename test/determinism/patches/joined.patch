@@ -27,21 +27,17 @@
  }
  
  pub fn model() -> tazuna.Model {
-@@ -169,6 +173,31 @@
+@@ -169,6 +173,27 @@
      ),
      scopes: [
        tazuna.scope(
 +        service: ledger(),
 +        bounds: tazuna.bounds(max_items: 2, except: [
-+          tazuna.bound(
-+            of: tazuna.table_field(fn(b: Books) { b.entries }),
-+            max_items: 2,
-+          ),
++          tazuna.bound(of: fn(b: Books) { b.entries }, max_items: 2),
 +        ]),
 +        explore: tazuna.explore(
 +          max_depth: 1,
 +          max_states: 10,
-+          items_at_most: 2,
 +          advances: [],
 +          values: [
 +            tazuna.values(
@@ -59,7 +55,7 @@
          service: counter(),
          bounds: tazuna.bounds(max_items: 1, except: []),
          explore: tazuna.explore(
-@@ -183,3 +212,79 @@
+@@ -182,3 +207,79 @@
      ],
    )
  }

@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,185 +1,190 @@
+@@ -1,184 +1,189 @@
 +// A comment that changes no meaning.
 +
 +import gleam/int
@@ -25,7 +25,6 @@
 +        explore: tazuna.explore(
 +          max_depth: 2,
 +          max_states: 50,
-+          items_at_most: 1,
 +          advances: [],
 +          values: [],
 +        ),
@@ -315,7 +314,6 @@
 -        explore: tazuna.explore(
 -          max_depth: 2,
 -          max_states: 50,
--          items_at_most: 1,
 -          advances: [],
 -          values: [],
 -        ),

@@ -35,15 +35,11 @@ pub fn model() -> tazuna.Model {
       tazuna.scope(
         service: seeded(),
         bounds: tazuna.bounds(max_items: 1, except: [
-          tazuna.bound(
-            of: tazuna.bag_field(fn(data: Data) { data.others }),
-            max_items: 3,
-          ),
+          tazuna.bound(of: fn(data: Data) { data.others }, max_items: 3),
         ]),
         explore: tazuna.explore(
           max_depth: 3,
           max_states: 100,
-          items_at_most: 1,
           advances: [],
           values: [
             tazuna.values(

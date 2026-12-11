@@ -7,10 +7,10 @@
  
  pub type Data {
    Data(total: Int, last: option.Option(Int))
-@@ -175,8 +176,23 @@
+@@ -174,8 +175,23 @@
+         explore: tazuna.explore(
            max_depth: 2,
            max_states: 50,
-           items_at_most: 1,
 -          advances: [],
 -          values: [],
 +          advances: [duration.milliseconds(5), duration.milliseconds(7)],

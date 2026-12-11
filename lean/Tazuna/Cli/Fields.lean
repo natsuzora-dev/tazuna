@@ -256,12 +256,11 @@ structure ExploreCaps where
   model : String
   maxDepth : Int
   maxStates : Int
-  itemsAtMost : Int
   advances : List Int
 
 def exploreScope {r : Ir.Ty} (caps : ExploreCaps) (b : Ir.BoundsV r) : FieldEl n 4 .exploreCoverage scopeShape :=
   obj% scopeShape { model := caps.model, bounds := bounds b, maxDepth := caps.maxDepth,
-    maxStates := caps.maxStates, itemsAtMost := caps.itemsAtMost, advances := caps.advances }
+    maxStates := caps.maxStates, advances := caps.advances }
 
 /-- The target kinds whose lines name the scope. -/
 inductive Scoped where
@@ -357,7 +356,7 @@ inductive Looked where
 def looked (l : Looked) : FieldEl n 3 k lookedShape :=
   match l with
   | .explored c as => obj% lookedShape "explore" { maxDepth := c.maxDepth, maxStates := c.maxStates,
-      itemsAtMost := c.itemsAtMost, advances := c.advances, assumes := assumes as }
+      advances := c.advances, assumes := assumes as }
   | .searched m as => obj% lookedShape "search" { maxSteps := (m : Int), assumes := assumes as }
 
 /-- The stage whose question has no answer. -/

@@ -207,7 +207,7 @@ def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (own
   let ls := sc.limitsOf kind name
   { ints := fun p => (intSources vs ls p).all (· ≤ ·), strs := fun p => (strSources vs ls p).all strLe,
     dates := fun _ => (dateSources vs).all (· ≤ ·),
-    ids := n.ids sc (vs.toList.map (·.outsideIdsNat)).sum, instants := times, items := sc.scope.itemsAtMost.toNat }
+    ids := n.ids sc (vs.toList.map (·.outsideIdsNat)).sum, instants := times, items := sc.scope.atMost.toNat }
 
 def requestKindOf : Option Ty → DeclKind
   | some _ => .externalCommand

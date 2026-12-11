@@ -1,4 +1,4 @@
-//// `see` puts a number in the bag `seen`, which the model bounds apart from the other collections with `bag_field`:
+//// `see` puts a number in the bag `seen`, which the model bounds apart from the other collections with a `bound`:
 //// the line names that bound under `except`.
 
 import gleam/option
@@ -34,15 +34,11 @@ pub fn model() -> tazuna.Model {
       tazuna.scope(
         service: seen(),
         bounds: tazuna.bounds(max_items: 1, except: [
-          tazuna.bound(
-            of: tazuna.bag_field(fn(data: Data) { data.seen }),
-            max_items: 2,
-          ),
+          tazuna.bound(of: fn(data: Data) { data.seen }, max_items: 2),
         ]),
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 1,
           advances: [],
           values: [],
         ),

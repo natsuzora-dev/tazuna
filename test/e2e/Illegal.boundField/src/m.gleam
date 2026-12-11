@@ -4,7 +4,7 @@ import tazuna/bag
 import tazuna/table
 
 pub type Data {
-  Data(tasks: table.Table(Int, String), log: List(String))
+  Data(tasks: table.Table(Int, String), log: List(String), count: Int)
 }
 
 pub type Event {
@@ -41,7 +41,7 @@ fn add() -> tazuna.Command(
 fn tasks(name: String) -> tazuna.Service(Data) {
   tazuna.service(
     name: name,
-    initial: Data(tasks: table.new(), log: []),
+    initial: Data(tasks: table.new(), log: [], count: 0),
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
@@ -70,17 +70,14 @@ pub fn model() -> tazuna.Model {
       tazuna.scope(
         service: tasks("tasks"),
         bounds: tazuna.bounds(max_items: 3, except: [
-          tazuna.bound(of: tazuna.table_field(task_table), max_items: 2),
-          tazuna.bound(of: tazuna.table_field(first_table), max_items: 1),
-          tazuna.bound(
-            of: tazuna.list_field(fn(r: Data) { r.log }),
-            max_items: 2,
-          ),
+          tazuna.bound(of: task_table, max_items: 2),
+          tazuna.bound(of: first_table, max_items: 1),
+          tazuna.bound(of: task_count, max_items: 1),
+          tazuna.bound(of: fn(r: Data) { r.log }, max_items: 2),
         ]),
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 3,
           advances: [],
           values: [
             tazuna.values(
@@ -115,7 +112,6 @@ pub fn fine() -> tazuna.Model {
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 3,
           advances: [],
           values: [
             tazuna.values(
@@ -137,7 +133,12 @@ fn task_table(data: Data) -> table.Table(Int, String) {
   data.tasks
 }
 
-/// Not written `fn(r) { r.field }`, so check cannot read which field it names.
+/// Reads a field, but one that is no table, bag or list.
+fn task_count(data: Data) -> Int {
+  data.count
+}
+
+/// Not written `fn(d) { d.field }`, so check cannot read which field it names.
 fn first_table(data: Data) -> table.Table(Int, String) {
   case data {
     Data(tasks, ..) -> tasks

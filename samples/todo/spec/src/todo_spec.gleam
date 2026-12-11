@@ -305,15 +305,11 @@ fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
     bounds: tazuna.bounds(max_items: 2, except: [
-      tazuna.bound(
-        of: tazuna.table_field(fn(data: Data) { data.tasks }),
-        max_items: 2,
-      ),
+      tazuna.bound(of: fn(data: Data) { data.tasks }, max_items: 2),
     ]),
     explore: tazuna.explore(
       max_depth: 7,
       max_states: 10_000,
-      items_at_most: 2,
       advances: [time_to_remind()],
       values: [
         tazuna.values(

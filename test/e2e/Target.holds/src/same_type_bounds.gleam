@@ -32,13 +32,12 @@ pub fn model() -> tazuna.Model {
       tazuna.scope(
         service: pairs(),
         bounds: tazuna.bounds(max_items: 1, except: [
-          tazuna.bound(of: tazuna.table_field(small_table), max_items: 1),
-          tazuna.bound(of: tazuna.table_field(big_table), max_items: 3),
+          tazuna.bound(of: small_table, max_items: 1),
+          tazuna.bound(of: big_table, max_items: 3),
         ]),
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 1,
           advances: [],
           values: [
             tazuna.values(

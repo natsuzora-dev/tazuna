@@ -36,13 +36,12 @@ pub fn model() -> tazuna.Model {
       tazuna.scope(
         service: tasks(),
         bounds: tazuna.bounds(max_items: 1, except: [
-          tazuna.bound(of: tazuna.table_field(task_table), max_items: 2),
-          tazuna.bound(of: tazuna.machine_instances(watch()), max_items: 2),
+          tazuna.bound(of: task_table, max_items: 2),
+          tazuna.instances_bound(of: watch(), max_items: 2),
         ]),
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 1,
           advances: [],
           values: [
             tazuna.values(

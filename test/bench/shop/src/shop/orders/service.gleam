@@ -513,19 +513,12 @@ pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
     bounds: tazuna.bounds(max_items: 2, except: [
-      tazuna.bound(
-        of: tazuna.table_field(fn(data: orders.Data) { data.orders }),
-        max_items: 3,
-      ),
-      tazuna.bound(
-        of: tazuna.table_field(fn(data: orders.Data) { data.prices }),
-        max_items: 3,
-      ),
+      tazuna.bound(of: fn(data: orders.Data) { data.orders }, max_items: 3),
+      tazuna.bound(of: fn(data: orders.Data) { data.prices }, max_items: 3),
     ]),
     explore: tazuna.explore(
       max_depth: 6,
       max_states: 1000,
-      items_at_most: 2,
       advances: [],
       values: [
         // A line's units and price take the values around the rules' limits. One

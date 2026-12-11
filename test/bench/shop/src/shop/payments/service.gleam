@@ -605,15 +605,11 @@ pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
     bounds: tazuna.bounds(max_items: 2, except: [
-      tazuna.bound(
-        of: tazuna.table_field(fn(data: payments.Data) { data.payments }),
-        max_items: 3,
-      ),
+      tazuna.bound(of: fn(data: payments.Data) { data.payments }, max_items: 3),
     ]),
     explore: tazuna.explore(
       max_depth: 6,
       max_states: 10_000,
-      items_at_most: 2,
       advances: [],
       values: [
         // Every amount is positive, a score up to 80 lets the charge go ahead, and

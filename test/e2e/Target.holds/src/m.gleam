@@ -63,7 +63,6 @@ pub fn model() -> tazuna.Model {
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 1,
           advances: [],
           values: [],
         ),
@@ -72,15 +71,11 @@ pub fn model() -> tazuna.Model {
       tazuna.scope(
         service: jobs(),
         bounds: tazuna.bounds(max_items: 1, except: [
-          tazuna.bound(
-            of: tazuna.table_field(fn(data: JobRecords) { data.queued }),
-            max_items: 1,
-          ),
+          tazuna.bound(of: fn(data: JobRecords) { data.queued }, max_items: 1),
         ]),
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 1,
           advances: [],
           values: [
             tazuna.values(
@@ -100,7 +95,6 @@ pub fn model() -> tazuna.Model {
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 1,
           advances: [],
           values: [
             tazuna.values(

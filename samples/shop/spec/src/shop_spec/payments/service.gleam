@@ -36,15 +36,11 @@ pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
     bounds: tazuna.bounds(max_items: 2, except: [
-      tazuna.bound(
-        of: tazuna.table_field(fn(data: payments.Data) { data.payments }),
-        max_items: 2,
-      ),
+      tazuna.bound(of: fn(data: payments.Data) { data.payments }, max_items: 2),
     ]),
     explore: tazuna.explore(
       max_depth: 6,
       max_states: 10_000,
-      items_at_most: 2,
       advances: [],
       values: [
         tazuna.values(

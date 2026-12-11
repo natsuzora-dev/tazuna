@@ -174,7 +174,6 @@ pub fn model() -> tazuna.Model {
         explore: tazuna.explore(
           max_depth: 2,
           max_states: 50,
-          items_at_most: 1,
           advances: [],
           values: [],
         ),

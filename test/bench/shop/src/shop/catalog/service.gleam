@@ -455,19 +455,12 @@ pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
     bounds: tazuna.bounds(max_items: 2, except: [
-      tazuna.bound(
-        of: tazuna.table_field(fn(data: catalog.Data) { data.products }),
-        max_items: 3,
-      ),
-      tazuna.bound(
-        of: tazuna.table_field(fn(data: catalog.Data) { data.sales }),
-        max_items: 2,
-      ),
+      tazuna.bound(of: fn(data: catalog.Data) { data.products }, max_items: 3),
+      tazuna.bound(of: fn(data: catalog.Data) { data.sales }, max_items: 2),
     ]),
     explore: tazuna.explore(
       max_depth: 6,
       max_states: 10_000,
-      items_at_most: 2,
       advances: [],
       values: [
         // Prices and a sale's percent take the values around the rules' limits.

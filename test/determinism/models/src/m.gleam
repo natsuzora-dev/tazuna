@@ -63,26 +63,17 @@ fn scope(slots: Int) -> tazuna.Scope {
   tazuna.scope(
     service: tasks(),
     bounds: tazuna.bounds(max_items: 1, except: [
-      tazuna.bound(
-        of: tazuna.table_field(fn(r: Data) { r.tasks }),
-        max_items: slots,
+      tazuna.bound(of: fn(r: Data) { r.tasks }, max_items: slots),
+    ]),
+    explore: tazuna.explore(max_depth: 0, max_states: 1, advances: [], values: [
+      tazuna.values(
+        of: tazuna.command_input(add()),
+        ints: [1],
+        strings: [],
+        dates: [],
+        outside_ids: 0,
       ),
     ]),
-    explore: tazuna.explore(
-      max_depth: 0,
-      max_states: 1,
-      items_at_most: 1,
-      advances: [],
-      values: [
-        tazuna.values(
-          of: tazuna.command_input(add()),
-          ints: [1],
-          strings: [],
-          dates: [],
-          outside_ids: 0,
-        ),
-      ],
-    ),
     search: tazuna.search(max_steps: 3),
   )
 }

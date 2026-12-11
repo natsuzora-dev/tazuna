@@ -286,7 +286,7 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
 def exploreCaps (name : String) (tries : Tries) : LineOf.ExploreCaps :=
   let sc := tries.scope
-  { model := name, maxDepth := sc.exploreDepth, maxStates := sc.exploreStates, itemsAtMost := sc.itemsAtMost,
+  { model := name, maxDepth := sc.exploreDepth, maxStates := sc.exploreStates,
     advances := (sc.waits.mergeSort (· ≤ ·)).eraseDups }
 
 def exploreCoverage {k : Kind} (v : ServiceV) (tries : Tries) (c : Coverage) (uses : List TimeUse) :

@@ -63,7 +63,7 @@ inductive Illegal where
   | initialBounds
   /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade_limit`, a machine's
   `late_by_at_most` and a deadline's `within` below 0; in a model, the `resource_limit` and `try_limit` below 1, a budget below 0, and in a scope `bounds`'
-  `max_items`, a `bound`'s `max_items`, explore's `max_depth` and `items_at_most` and a value set's `outside_ids` below 0, and
+  `max_items`, a `bound`'s `max_items`, explore's `max_depth` and a value set's `outside_ids` below 0, and
   `max_steps`, explore's `max_states` and each of its `advances` below 1. A bound of no slots, a deadline before its trigger or an
   advance back in time means nothing, and a search of no depth, a cap of no state, an advance of no time or a limit of no work
   would read as a verdict. -/
@@ -72,11 +72,11 @@ inductive Illegal where
   have. -/
   | scopePerService
   /-- A setting of a scope names what its service does not have: a `bound` reads another data type, a `values`
-  names no input kind of the service, or `machine_instances` names no machine of it. -/
+  names no input kind of the service, or an `instances_bound` names no machine of it. -/
   | notInService
   /-- One scope holds two `values` of one input kind or two `bound`s of one collection. -/
   | duplicateSetting
-  /-- A `table_field`, `bag_field` or `list_field` function is not `fn(r) { r.field }` for a field of the data. -/
+  /-- A `bound`'s function is not `fn(d) { d.field }` for a field of the data, or the field is no table, bag or list. -/
   | boundField
   /-- A model leaves an input kind of a service with a field that explore puts no value in. -/
   | valuesMissing
@@ -150,7 +150,7 @@ ctor_names TypeRole
 
 /-- A scope's setting, for `Illegal.notInService` and `Illegal.duplicateSetting`. -/
 inductive ScopeSetting where
-  | bound | values | machineInstances
+  | bound | values | instancesBound
 deriving DecidableEq, Repr
 
 ctor_names ScopeSetting
@@ -864,8 +864,7 @@ def ModelV.leasts (m : ModelV) : List Least :=
     m.scopes.flatMap fun sc =>
     [⟨sc.boundsPlace, "max_items", sc.atMost, .zero⟩] ++
       sc.except.map (fun c => ⟨c.place, "max_items", c.atMost, .zero⟩) ++
-      [⟨sc.explorePlace, "max_depth", sc.exploreDepth, .zero⟩, ⟨sc.explorePlace, "max_states", sc.exploreStates, .one⟩,
-        ⟨sc.explorePlace, "items_at_most", sc.itemsAtMost, .zero⟩] ++
+      [⟨sc.explorePlace, "max_depth", sc.exploreDepth, .zero⟩, ⟨sc.explorePlace, "max_states", sc.exploreStates, .one⟩] ++
       sc.waits.zipIdx.map (fun (w, k) => ⟨sc.explorePlace, s!"advances[{k + 1}]", w, .one⟩) ++
       sc.values.map (fun vs => ⟨vs.place, "outside_ids", vs.outsideIds, .zero⟩) ++
       [⟨sc.searchPlace, "max_steps", sc.steps, .one⟩]
@@ -892,8 +891,9 @@ def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
       let boundFindings := (laterDups (·.1) ((b.except.zip named).filterMap fun (c, n) => n.map (·, c.place))).map
           (fun (_, pl) => .duplicateSetting pl v.name .bound) ++
         ((b.except.zip named).filterMap fun (c, n) => if n.isSome then none else some (match c.of with
-          | .instances .. => .notInService c.place v.name .machineInstances
-          | _ => .boundField c.place v.name))
+          | .instances .. => .notInService c.place v.name .instancesBound
+          | _ => .boundField c.place v.name)) ++
+        sc.notCollections.map (.boundField · v.name)
       records ++ values ++ boundFindings
     | _ :: sc :: _ => [.scopePerService sc.place v.name .several]
   limit ++ unknown ++ perService

@@ -105,7 +105,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.scopePerService` | `specPlace` | Give each service of the spec exactly one scope in the model's scopes. |
 | `Illegal.notInService` | `specPlace` | Name an input kind, collection or machine of the scope's service. |
 | `Illegal.duplicateSetting` | `specPlace` | Merge the two settings into one. |
-| `Illegal.boundField` | `specPlace` | Write the function as `fn(r) { r.field }` for a table, bag or list field of the data. |
+| `Illegal.boundField` | `specPlace` | Write the function as `fn(d) { d.field }` for a table, bag or list field of the data. |
 | `Illegal.valuesMissing` | `specPlace` | List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field. |
 | `Check.passed` | `service` | Run `prove` on the spec. |
 | `Verify.passed` | `traceFile` | Nothing. |

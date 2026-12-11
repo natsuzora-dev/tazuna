@@ -95,7 +95,7 @@ theorem surfOf_ofTy (T : List TypeDecl) (args : List ITy) (σ : List (Nat × ITy
   | .dsl .external as, hw, hp | .dsl .externalCommand as, hw, hp | .dsl .externalQuery as, hw, hp
   | .dsl .source as, hw, hp | .dsl .declared as, hw, hp | .dsl .effect as, hw, hp | .dsl .subscription as, hw, hp
   | .dsl .model as, hw, hp | .dsl .scope as, hw, hp | .dsl .values as, hw, hp
-  | .dsl .budgets as, hw, hp | .dsl .bounds as, hw, hp | .dsl .bound as, hw, hp | .dsl .collection as, hw, hp
+  | .dsl .budgets as, hw, hp | .dsl .bounds as, hw, hp | .dsl .bound as, hw, hp
   | .dsl .response as, hw, hp
   | .dsl .fresh as, hw, hp | .dsl .anyService as, hw, hp | .dsl .anyMachine as, hw, hp | .dsl .timers as, hw, hp
   | .dsl .inputKind as, hw, hp | .dsl .explore as, hw, hp | .dsl .search as, hw, hp | .dsl .rule as, hw, hp => by
@@ -176,7 +176,7 @@ theorem wf_ofTy {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : 
   | .dsl .external as, hw, hp, hd, hs | .dsl .externalCommand as, hw, hp, hd, hs | .dsl .externalQuery as, hw, hp, hd, hs
   | .dsl .source as, hw, hp, hd, hs | .dsl .declared as, hw, hp, hd, hs | .dsl .effect as, hw, hp, hd, hs | .dsl .subscription as, hw, hp, hd, hs
   | .dsl .model as, hw, hp, hd, hs | .dsl .scope as, hw, hp, hd, hs | .dsl .values as, hw, hp, hd, hs
-  | .dsl .budgets as, hw, hp, hd, hs | .dsl .bounds as, hw, hp, hd, hs | .dsl .bound as, hw, hp, hd, hs | .dsl .collection as, hw, hp, hd, hs
+  | .dsl .budgets as, hw, hp, hd, hs | .dsl .bounds as, hw, hp, hd, hs | .dsl .bound as, hw, hp, hd, hs
   | .dsl .response as, hw, hp, hd, hs
   | .dsl .fresh as, hw, hp, hd, hs | .dsl .anyService as, hw, hp, hd, hs | .dsl .anyMachine as, hw, hp, hd, hs | .dsl .timers as, hw, hp, hd, hs
   | .dsl .inputKind as, hw, hp, hd, hs | .dsl .explore as, hw, hp, hd, hs | .dsl .search as, hw, hp, hd, hs | .dsl .rule as, hw, hp, hd, hs => by

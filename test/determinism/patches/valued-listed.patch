@@ -1,9 +1,9 @@
 --- m.gleam
 +++ m.gleam
-@@ -176,18 +176,18 @@
+@@ -175,18 +175,18 @@
+         explore: tazuna.explore(
            max_depth: 2,
            max_states: 50,
-           items_at_most: 1,
 -          advances: [duration.milliseconds(5), duration.milliseconds(7)],
 +          advances: [duration.milliseconds(7), duration.milliseconds(5)],
            values: [

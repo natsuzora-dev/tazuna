@@ -253,11 +253,11 @@ def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
 
 def scopeShape : Shape := .obj [req .model, onKinds .bounds (targetScoped ++ [.exploreCoverage]),
   onKinds .tryLimit [.verify .undecided], onKinds .maxDepth [.exploreCoverage], onKinds .maxStates [.exploreCoverage],
-  onKinds .itemsAtMost [.exploreCoverage], onKinds .advances [.exploreCoverage]]
+  onKinds .advances [.exploreCoverage]]
 
 /-- A stage that looked for a run and found none, with the range it looked in. -/
 def lookedShape : Shape := .union [
-  (Cli.Stage.explore.ctorName, [req .maxDepth, req .maxStates, req .itemsAtMost, req .advances, req .assumes]),
+  (Cli.Stage.explore.ctorName, [req .maxDepth, req .maxStates, req .advances, req .assumes]),
   (Cli.Stage.search.ctorName, [req .maxSteps, req .assumes])]
 
 /-- Why a target has no verdict. -/
@@ -365,7 +365,6 @@ def LineField.spec : LineField → FieldSpec
   | .stopped => ⟨"why explore stopped: exhausted, every state the inputs reach was seen (then runs of the scope's inputs of any length are covered), or the cap that stopped it, maxStates, a level hit explore's `max_states` before its `max_depth`, or maxDepth, it reached explore's `max_depth` with states left", .enum (Explore.Stopped.Tag.all.map (·.name))⟩
   | .maxDepth => ⟨"the most inputs of a run explore tries, the model's explore `max_depth`", .int⟩
   | .maxStates => ⟨"the most states explore keeps, the model's explore `max_states`", .int⟩
-  | .itemsAtMost => ⟨"the most items of a list, bag or table explore's inputs hold", .int⟩
   | .advances => ⟨"the lengths of time explore's clock lines advance by, in milliseconds, the model's explore `advances`", .list .int⟩
   | .values => ⟨"what explore's inputs try, per input kind: its fields that try a value and how many outside ids the spec does not name it tries", .list (.obj [req .inputKind, req .inputFields, req .outsideIds])⟩
   | .inputKind => ⟨"an input kind", inputKindShape⟩
@@ -404,7 +403,7 @@ def LineField.spec : LineField → FieldSpec
   | .handleKind => ⟨"the kind of handle: command, query, externalCommand, externalQuery or topic", .enum Ir.DeclKind.ctorNames⟩
   | .declaredBy => ⟨"the service or external that declares the handle", .str⟩
   | .role => ⟨"what the type is in the spec: the data, a machine's state or key, the event, the caller, a request's payload, result or rejection, an external's declared types, or what a kept function captures", .enum Ir.TypeRole.ctorNames⟩
-  | .setting => ⟨"the scope's setting: a bound, a values or a machine_instances", .enum Ir.ScopeSetting.ctorNames⟩
+  | .setting => ⟨"the scope's setting: a bound, a values or an instances_bound", .enum Ir.ScopeSetting.ctorNames⟩
   | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as advances[2]", .str⟩
   | .value => ⟨"the number written, a duration's in milliseconds", .int⟩
   | .least => ⟨"the least value the number may take", .int⟩

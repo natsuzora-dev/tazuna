@@ -280,14 +280,15 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tries, bs, scopes, ()) => { scopes, resourceLimit, tries, budgets := bs, place := pl }
   | .scope, ⟨pl, _⟩, args, _ => fun (v, b, ex, sr, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
-    let b : Int × List (BoundV ((Ty.param 0).inst args)) × SpecPlace := b
+    let b : Int × List (SpecPlace ⊕ BoundV ((Ty.param 0).inst args)) × SpecPlace := b
     let ex : ExploreV := ex
-    { service := v.1.name, records := (Ty.param 0).inst args, atMost := b.1, except := b.2.1, steps := sr.1,
-      exploreDepth := ex.depth, exploreStates := ex.states, itemsAtMost := ex.itemsAtMost, waits := ex.waits,
+    { service := v.1.name, records := (Ty.param 0).inst args, atMost := b.1, except := b.2.1.filterMap Sum.getRight?,
+      notCollections := b.2.1.filterMap Sum.getLeft?, steps := sr.1,
+      exploreDepth := ex.depth, exploreStates := ex.states, waits := ex.waits,
       values := ex.values, place := pl, boundsPlace := b.2.2, explorePlace := ex.place, searchPlace := sr.2 }
   | .bounds, ⟨pl, _⟩, _, _ => fun (most, except, ()) => (most, except, pl)
-  | .explore, ⟨pl, _⟩, _, _ => fun (depth, states, itemsAtMost, waits, vs, ()) =>
-    { depth, states, itemsAtMost, waits, values := vs, place := pl }
+  | .explore, ⟨pl, _⟩, _, _ => fun (depth, states, waits, vs, ()) =>
+    { depth, states, waits, values := vs, place := pl }
   | .search, ⟨pl, _⟩, _, _ => fun (steps, ()) => (steps, pl)
   | .values, ⟨pl, _⟩, _, _ => fun (input, ints, strings, dates, outsideIds, ()) =>
     ⟨_, input.1, input.2.1, input.2.2, ints, strings, dates, outsideIds, pl⟩
@@ -301,11 +302,9 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .budgets, ⟨pl, _⟩, _, _ => fun (questions, states, stepsRun, ()) =>
     let limit (m : Measure) (n : (Ty.option .int).den) : List BudgetV := (Ty.toOption n).toList.map (⟨m, ·, pl⟩)
     limit .questions questions ++ limit .states states ++ limit .stepsRun stepsRun
-  | .bound, ⟨pl, _⟩, _, _ => fun (of, most, ()) => { of, atMost := most, place := pl }
-  | .tableField, _, args, _ => fun (field, ()) => .table ((Ty.param 1).inst args) ((Ty.param 2).inst args) field
-  | .bagField, _, args, _ => fun (field, ()) => .bag ((Ty.param 1).inst args) field
-  | .listField, _, args, _ => fun (field, ()) => .list ((Ty.param 1).inst args) field
-  | .machineInstances, _, args, _ => fun (m, ()) => .instances m.1.name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
+  | .bound, ⟨pl, _⟩, args, _ => fun (field, most, ()) => BoundV.ofField most pl ((Ty.param 1).inst args) field
+  | .instancesBound, ⟨pl, _⟩, args, _ => fun (m, most, ()) =>
+    .inr { of := .instances m.1.name ((Ty.param 2).inst args) ((Ty.param 3).inst args), atMost := most, place := pl }
   | .response, ⟨pl, _⟩, _, _ => fun (name, after, then_, within, deadline, ()) => { name := name.1, after, then_, within, deadline, place := pl }
   | .fresh, _, _, _ => fun (step, label, ()) => IdV.fresh step label
   | .outsideId, _, _, _ => fun (name, ()) => IdV.named name

@@ -156,7 +156,7 @@ inductive Prim where
   | requestExternalCommand | requestExternalQuery | requestCommand | requestQuery | subscribe
   | model | scope | bounds | explore | search | values | commandInput | queryInput | topicInput | externalCommandInput | externalQueryInput
   | budgets
-  | bound | tableField | bagField | listField | machineInstances | response
+  | bound | instancesBound | response
   | fresh | outsideId
 deriving Repr, DecidableEq
 
@@ -441,15 +441,15 @@ def sig : Prim → PrimSig :=
       ret := .dsl .scope [] }
   | .bounds =>
     { name := "bounds",
-      doc := "The most items of each collection in a scope's service that prove and search consider: `max_items` items in every bag, list and table of the data, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`). A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but keeps no such state.",
+      doc := "The most items of each collection in a scope's service that prove and search consider: `max_items` items in every bag, list and table of the data, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`, `instances_bound`). The inputs `explore` tries hold at most `max_items` items in each list, bag and table too. A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but keeps no such state.",
       tvars := ["data"], dataArgs := true,
       params := [l "max_items" .int, l "except" (.list (.dsl .bound [a]))],
       ret := .dsl .bounds [a] }
   | .explore =>
     { name := "explore",
-      doc := "What `explore` covers in a scope's service. It stops after `max_depth` inputs or once it keeps `max_states` states; neither fails the run, and each explore line's coverage says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' due times included, each moved forward and back by each duration the spec writes and each of `advances`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `advances`, with the millisecond before and after, naming no timer or each timer due then; so `advances` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most `items_at_most` items, and an input kind's Int, String, Date and Id fields take the values `values` says.",
+      doc := "What `explore` covers in a scope's service. It stops after `max_depth` inputs or once it keeps `max_states` states; neither fails the run, and each explore line's coverage says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' due times included, each moved forward and back by each duration the spec writes and each of `advances`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `advances`, with the millisecond before and after, naming no timer or each timer due then; so `advances` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most the `max_items` of the scope's `bounds`, and an input kind's Int, String, Date and Id fields take the values `values` says.",
       tvars := ["data"], dataArgs := true,
-      params := [l "max_depth" .int, l "max_states" .int, l "items_at_most" .int, l "advances" (.list .span),
+      params := [l "max_depth" .int, l "max_states" .int, l "advances" (.list .span),
         l "values" (.list (.dsl .values [a]))],
       ret := .dsl .explore [a] }
   | .search =>
@@ -489,25 +489,14 @@ def sig : Prim → PrimSig :=
       ret := .dsl .budgets [] }
   | .bound =>
     { name := "bound",
-      doc := "At most `max_items` items in the collection `of` at any time, in place of the `max_items` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `validates`, `decide` or `invariants`.",
-      tvars := ["data"], dataArgs := true,
-      params := [l "of" (.dsl .collection [a]), l "max_items" .int], ret := .dsl .bound [a] }
-  | .tableField =>
-    { name := "table_field", doc := "The table field of the data that the function reads, written `fn(r) { r.field }`.",
-      tvars := ["data", "k", "v"], dataArgs := true,
-      params := [p "field" (kept (.fn [a] (.table b (param 2))))], ret := .dsl .collection [a] }
-  | .bagField =>
-    { name := "bag_field", doc := "The bag field of the data that the function reads, written `fn(r) { r.field }`.",
-      tvars := ["data", "item"], dataArgs := true,
-      params := [p "field" (kept (.fn [a] (.bag b)))], ret := .dsl .collection [a] }
-  | .listField =>
-    { name := "list_field", doc := "The list field of the data that the function reads, written `fn(r) { r.field }`.",
-      tvars := ["data", "item"], dataArgs := true,
-      params := [p "field" (kept (.fn [a] (.list b)))], ret := .dsl .collection [a] }
-  | .machineInstances =>
-    { name := "machine_instances", doc := "The machine's table of instances, one per key its `instances` gives; check requires the scope's service to have the machine.",
+      doc := "At most `max_items` items at any time in the table, bag or list field of the data that `of` reads, written `fn(d: Data) { d.field }`, in place of the `max_items` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `validates`, `decide` or `invariants`. check refuses a function of another form and a field that is no table, bag or list (`Illegal.boundField`).",
+      tvars := ["data", "collection"], dataArgs := true,
+      params := [l "of" (kept (.fn [a] b)), l "max_items" .int], ret := .dsl .bound [a] }
+  | .instancesBound =>
+    { name := "instances_bound",
+      doc := "At most `max_items` instances at any time in the table of instances of the machine `of`, one per key its `instances` gives, in place of the `max_items` of the scope's `bounds`, as `bound` is for a field of the data; check requires the scope's service to have the machine.",
       tvars := ["data", "event", "key", "state"], dataArgs := true,
-      params := [p "machine" (.dsl .machine [a, b, param 2, param 3])], ret := .dsl .collection [a] }
+      params := [l "of" (.dsl .machine [a, b, param 2, param 3]), l "max_items" .int], ret := .dsl .bound [a] }
   | .response =>
     { name := "deadline",
       doc := "After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an event exactly `within` after the trigger is in time, one a millisecond later is not. A deadline that does not tie the two ignores `trigger`. `at` reads the deadline the data keeps for a trigger while it waits for its event, and none once it waits no more. An event satisfying `then` in the trigger's own step meets it, so a trigger its step meets needs no deadline, and a deadline always met so can give none. prove checks each step against it: a trigger the step does not meet has a deadline within `within` after it, a waiting deadline ends or moves later only when its event comes, and a clock line passes no waiting deadline. Together these hold the deadline on runs of any length.",
@@ -606,7 +595,7 @@ def module : Prim → DslModule
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareTopic
   | .declareExternalCommand | .declareExternalQuery | .requestExternalCommand | .requestExternalQuery | .requestCommand | .requestQuery
   | .subscribe | .model | .scope | .bounds | .explore | .search | .values | .commandInput | .queryInput | .topicInput | .externalCommandInput
-  | .externalQueryInput | .budgets | .bound | .tableField | .bagField | .listField | .machineInstances | .response
+  | .externalQueryInput | .budgets | .bound | .instancesBound | .response
   | .fresh | .outsideId => .tazuna
 
 

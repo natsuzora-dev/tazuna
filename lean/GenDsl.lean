@@ -23,8 +23,7 @@ def Tazuna.Ir.DslModule.head : DslModule → String
       "import tazuna/date\n" ++
       "import tazuna/duration\n" ++
       "import tazuna/instant\n" ++
-      "import tazuna/internal/launch\n" ++
-      "import tazuna/table\n\n" ++
+      "import tazuna/internal/launch\n\n" ++
       "/// `gleam run -m tazuna -- <command> <root> [...]` checks the spec whose\n" ++
       "/// root module is `src/<root>.gleam`.\n" ++
       "pub fn main() -> Nil {\n" ++

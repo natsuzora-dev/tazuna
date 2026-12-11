@@ -45,7 +45,6 @@ pub fn model() -> tazuna.Model {
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 1,
           advances: [],
           values: [],
         ),
@@ -54,15 +53,11 @@ pub fn model() -> tazuna.Model {
       tazuna.scope(
         service: tasks(),
         bounds: tazuna.bounds(max_items: 1, except: [
-          tazuna.bound(
-            of: tazuna.table_field(fn(data: Tasks) { data.tasks }),
-            max_items: 2,
-          ),
+          tazuna.bound(of: fn(data: Tasks) { data.tasks }, max_items: 2),
         ]),
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 1,
           advances: [],
           values: [
             tazuna.values(

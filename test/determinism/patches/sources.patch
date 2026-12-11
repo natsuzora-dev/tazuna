@@ -33,9 +33,9 @@
    ])
  }
  
-@@ -176,7 +187,22 @@
+@@ -175,7 +186,22 @@
+           max_depth: 2,
            max_states: 50,
-           items_at_most: 1,
            advances: [],
 -          values: [],
 +          values: [

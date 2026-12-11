@@ -93,15 +93,11 @@ pub fn model() -> tazuna.Model {
       tazuna.scope(
         service: replies(),
         bounds: tazuna.bounds(max_items: 1, except: [
-          tazuna.bound(
-            of: tazuna.table_field(fn(data: ReplyRecords) { data.asked }),
-            max_items: 1,
-          ),
+          tazuna.bound(of: fn(data: ReplyRecords) { data.asked }, max_items: 1),
         ]),
         explore: tazuna.explore(
           max_depth: 3,
           max_states: 100,
-          items_at_most: 1,
           advances: [duration.milliseconds(5)],
           values: [
             tazuna.values(
@@ -121,7 +117,6 @@ pub fn model() -> tazuna.Model {
         explore: tazuna.explore(
           max_depth: 3,
           max_states: 100,
-          items_at_most: 1,
           advances: [duration.milliseconds(5)],
           values: [
             tazuna.values(
@@ -138,19 +133,12 @@ pub fn model() -> tazuna.Model {
       tazuna.scope(
         service: alarms(),
         bounds: tazuna.bounds(max_items: 1, except: [
-          tazuna.bound(
-            of: tazuna.table_field(fn(data: AlarmRecords) { data.opened }),
-            max_items: 1,
-          ),
-          tazuna.bound(
-            of: tazuna.table_field(fn(data: AlarmRecords) { data.armed }),
-            max_items: 1,
-          ),
+          tazuna.bound(of: fn(data: AlarmRecords) { data.opened }, max_items: 1),
+          tazuna.bound(of: fn(data: AlarmRecords) { data.armed }, max_items: 1),
         ]),
         explore: tazuna.explore(
           max_depth: 6,
           max_states: 1000,
-          items_at_most: 1,
           advances: [duration.milliseconds(60)],
           values: [
             tazuna.values(
@@ -177,7 +165,6 @@ pub fn model() -> tazuna.Model {
         explore: tazuna.explore(
           max_depth: 1,
           max_states: 10,
-          items_at_most: 1,
           advances: [],
           values: [
             tazuna.values(

@@ -483,7 +483,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     obtain ⟨-, haft', hthn', -, hdl', -⟩ := ResponseV.mk.inj h
     cases haft'; cases hthn'; cases hdl'
     exact ⟨haft, hthn, hdl⟩
-  | lateByAtMost | unbounded | external | scope | values | budgets | bounds | bound | tableField | bagField | listField | machineInstances
+  | lateByAtMost | unbounded | external | scope | values | budgets | bounds | bound | instancesBound
     => intro _ _ _; trivial
 
 abbrev Ty.relsV (R : ValRen) (ts : List Ty) : Ty.dens ts → Ty.dens ts → Prop := Ty.relsWith Dsl.val (Dsl.relV R) R ts

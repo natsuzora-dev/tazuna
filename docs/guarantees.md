@@ -132,7 +132,7 @@ An id field takes the ids the state holds, the outside ids the spec names, and t
 A field that takes no value, or an id field without `outside_ids`, would leave `explore` trying no input of the kind, and a run through one may reach or break any target, so `check` refuses such a model with `Illegal.valuesMissing`.
 Wherever a time enters a step, `explore` tries the instants the state holds, each moved by every length of time the spec writes, with the millisecond before and after.
 As far as a step only compares a time with those moved instants, these tries cover every time for one step, as the regions of a timed automaton do (Alur and Dill, 1994).
-A list, bag or table an input holds tries at most `items_at_most` items, which `explore(items_at_most:)` writes apart from the bounds.
+A list, bag or table an input holds tries at most the `max_items` of the scope's `bounds`.
 A step into a state past the bounds is checked like any other, but `explore` keeps no such state, so it covers no run through one, as no verdict speaks of such a state.
 Two states that differ only in the numbers of their fresh ids, kept in the same order, or by moving every instant alike, are one state, since no step can tell them apart.
 The search stops at `max_depth` inputs or `max_states` states, as the scope's `explore` sets them, never by wall time, and every scoped line names the coverage it reached.

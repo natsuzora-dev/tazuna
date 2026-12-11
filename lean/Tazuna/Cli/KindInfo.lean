@@ -190,8 +190,8 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       "Name an input kind, collection or machine of the scope's service.", docOf% Ir.Illegal.notInService)
     | .duplicateSetting => ("A scope holds two `values` of one input kind or two `bound`s of one collection.",
       "Merge the two settings into one.", docOf% Ir.Illegal.duplicateSetting)
-    | .boundField => ("A bound's field function does not read one field of the data as `fn(r) { r.field }`.",
-      "Write the function as `fn(r) { r.field }` for a table, bag or list field of the data.",
+    | .boundField => ("A bound's function does not read one table, bag or list field of the data as `fn(d) { d.field }`.",
+      "Write the function as `fn(d) { d.field }` for a table, bag or list field of the data.",
       docOf% Ir.Illegal.boundField)
     | .valuesMissing => ("The model gives the fields `inputFields` of an input kind no value to try.",
       "List values of the fields' types in the scope's `values` for the kind, or `outside_ids` for an Id field.",

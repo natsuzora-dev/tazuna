@@ -70,20 +70,13 @@ pub fn model() -> tazuna.Model {
       tazuna.scope(
         service: tasks("tasks"),
         bounds: tazuna.bounds(max_items: 3, except: [
-          tazuna.bound(of: tazuna.table_field(task_table), max_items: 2),
-          tazuna.bound(
-            of: tazuna.table_field(fn(r: Data) { r.tasks }),
-            max_items: 1,
-          ),
-          tazuna.bound(
-            of: tazuna.list_field(fn(r: Data) { r.log }),
-            max_items: 2,
-          ),
+          tazuna.bound(of: task_table, max_items: 2),
+          tazuna.bound(of: fn(r: Data) { r.tasks }, max_items: 1),
+          tazuna.bound(of: fn(r: Data) { r.log }, max_items: 2),
         ]),
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 3,
           advances: [],
           values: [
             tazuna.values(
@@ -118,7 +111,6 @@ pub fn fine() -> tazuna.Model {
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,
-          items_at_most: 3,
           advances: [],
           values: [
             tazuna.values(

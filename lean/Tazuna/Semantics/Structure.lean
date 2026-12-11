@@ -259,6 +259,15 @@ structure BoundsV (r : Ty) where
   except : List (BoundV r)
   steps : Int
 
+/-- The bound `bound(of:, max_items:)` writes: of the field `of` reads where its type is a table, bag or list, and
+otherwise only the place, for `Illegal.boundField`. -/
+def BoundV.ofField {r : Ty} (most : Int) (place : SpecPlace) : (c : Ty) → Fun (Ty.fn [r] c) → SpecPlace ⊕ BoundV r
+  | .table k v, f => .inr { of := .table k v f, atMost := most, place }
+  | .bag a, f => .inr { of := .bag a f, atMost := most, place }
+  | .list a, f => .inr { of := .list a f, atMost := most, place }
+  | .int, _ | .str, _ | .bool, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _ | .point _, _ | .span, _ | .id, _
+  | .dsl .., _ => .inl place
+
 def BoundV.atMostNat {r : Ty} (c : BoundV r) : Nat := c.atMost.toNat
 def BoundsV.atMostNat {r : Ty} (b : BoundsV r) : Nat := b.atMost.toNat
 def BoundsV.stepsNat {r : Ty} (b : BoundsV r) : Nat := b.steps.toNat
@@ -299,7 +308,6 @@ def ValuesV.outsideIdsNat (vs : ValuesV) : Nat := vs.outsideIds.toNat
 structure ExploreV where
   depth : Int
   states : Int
-  itemsAtMost : Int
   waits : List Int
   values : List ValuesV
   place : SpecPlace
@@ -309,9 +317,10 @@ structure ScopeV where
   records : Ty
   atMost : Int
   except : List (BoundV records)
+  /-- Where a `bound` reads what is no table, bag or list. -/
+  notCollections : List SpecPlace
   exploreDepth : Int
   exploreStates : Int
-  itemsAtMost : Int
   waits : List Int
   values : List ValuesV
   steps : Int
@@ -529,9 +538,8 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .search, _ => Int × SpecPlace
       | .values, _ => ValuesV
       | .budgets, _ => List BudgetV
-      | .bounds, [r] => Int × List (BoundV r) × SpecPlace
-      | .bound, [r] => BoundV r
-      | .collection, [r] => CollectionV r
+      | .bounds, [r] => Int × List (SpecPlace ⊕ BoundV r) × SpecPlace
+      | .bound, [r] => SpecPlace ⊕ BoundV r
       | .response, [r, e] => ResponseV r e
       | .closure, [t] => Fun t
       | .effectClosure, [.fn ps r] => EffectFun ps r

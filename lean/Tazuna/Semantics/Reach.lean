@@ -87,6 +87,12 @@ def CollectionV.Reach {r : Ty} : CollectionV r → Prop
   | .table _ _ f | .bag _ f | .list _ f => f.asSite ∈ P
   | .instances .. => True
 
+theorem BoundV.ofField_reach {r : Ty} {most : Int} {place : SpecPlace} : {c : Ty} → {f : Fun (Ty.fn [r] c)} →
+    f.asSite ∈ P → ∀ b ∈ (BoundV.ofField most place c f).getRight?, b.of.Reach P := by
+  intro c f hf b hb
+  cases c <;> simp only [BoundV.ofField, Sum.getRight?_inl, Sum.getRight?_inr, Option.mem_def, reduceCtorEq,
+    Option.some.injEq] at hb <;> subst hb <;> exact hf
+
 def Ty.listItems {t : Ty} (xs : (Ty.list t).den) : List t.den := xs
 def Ty.bagItems {t : Ty} (xs : (Ty.bag t).den) : List t.den := xs
 
@@ -105,9 +111,8 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .declared, [_, _, _], d => DeclaredV.Reach P d
   | .subscription, [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
   | .response, [_, _], r => ResponseV.Reach P r
-  | .collection, [_], c => (c : CollectionV _).Reach P
-  | .bound, [_], x => (x : BoundV _).of.Reach P
-  | .bounds, [_], x => ∀ c ∈ (x : Int × List (BoundV _) × SpecPlace).2.1, c.of.Reach P
+  | .bound, [_], x => ∀ c ∈ (x : SpecPlace ⊕ BoundV _).getRight?, c.of.Reach P
+  | .bounds, [_], x => ∀ c ∈ (x : Int × List (SpecPlace ⊕ BoundV _) × SpecPlace).2.1.filterMap Sum.getRight?, c.of.Reach P
   | .scope, _, sc => ∀ x ∈ (sc : ScopeV).except, x.of.Reach P
   | .model, _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.except, x.of.Reach P
   | .machine, [_, _, _, _], m => MachineV.Reach P m.1
@@ -394,17 +399,19 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     rintro ⟨name, after, then_, within, deadline, ⟨⟩⟩ ⟨-, ha, ht, -, hd, -⟩
     exact ⟨ha, ht, hd⟩
   case bound =>
-    rintro ⟨c, atMost, ⟨⟩⟩ ⟨hc, -⟩
-    exact hc
-  case tableField | bagField | listField =>
-    rintro ⟨f, ⟨⟩⟩ ⟨hf, -⟩
-    exact hf
+    rintro ⟨f, atMost, ⟨⟩⟩ ⟨hf, -⟩
+    exact BoundV.ofField_reach P hf
+  case instancesBound =>
+    rintro ⟨m, atMost, ⟨⟩⟩ - c hc
+    cases hc
+    trivial
   case scope =>
     rintro ⟨v, b, ex, search, ⟨⟩⟩ ⟨-, hc, -⟩
     exact hc
   case bounds =>
-    rintro ⟨atMost, except, ⟨⟩⟩ ⟨-, hc, -⟩
-    exact hc
+    rintro ⟨atMost, except, ⟨⟩⟩ ⟨-, hc, -⟩ c hm
+    obtain ⟨x, hx, hxc⟩ := List.mem_filterMap.1 hm
+    exact hc x hx c hxc
   case model =>
     rintro ⟨resourceLimit, tries, budgets, scopes, ⟨⟩⟩ ⟨-, -, -, hc, -⟩
     exact hc

@@ -35,15 +35,11 @@ pub fn scope() -> tazuna.Scope {
     service: orders(),
     // mismatch
     bounds: tazuna.bounds(max_items: 1, except: [
-      tazuna.bound(
-        of: tazuna.table_field(fn(s: Stock) { s.items }),
-        max_items: 2,
-      ),
+      tazuna.bound(of: fn(s: Stock) { s.items }, max_items: 2),
     ]),
     explore: tazuna.explore(
       max_depth: 1,
       max_states: 10,
-      items_at_most: 1,
       advances: [],
       values: [],
     ),

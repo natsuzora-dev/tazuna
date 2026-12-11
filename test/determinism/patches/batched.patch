@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -96,6 +96,13 @@
+@@ -94,6 +94,13 @@
                dates: [],
                outside_ids: 0,
              ),
@@ -14,7 +14,7 @@
            ],
          ),
          search: tazuna.search(max_steps: 5),
-@@ -200,6 +207,7 @@
+@@ -198,6 +205,7 @@
        tazuna.declare_command(open()),
        tazuna.declare_command(mark()),
        tazuna.declare_command(check()),
@@ -22,7 +22,7 @@
      ],
      subscriptions: [],
      machines: [],
-@@ -256,6 +264,50 @@
+@@ -254,6 +262,50 @@
  }
  
  fn check() -> tazuna.Command(
