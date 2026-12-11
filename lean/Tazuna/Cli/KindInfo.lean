@@ -43,8 +43,8 @@ def UsageKind.info : UsageKind → KindInfo
         number of arguments, an option the command does not take, an option given twice or with no value, or an \
         unknown kind, all found before anything is built, so the line judges no spec; or a root module that is \
         not there or has no `spec() -> tazuna.Spec`, or a `--model` naming no model. Or they leave the command \
-        nothing to judge, which would read as a pass: `test` on a spec with no scenario, `verify` on a directory \
-        with no `.jsonl` file, or an `--only` prefix that keeps no target."
+        nothing to judge, which would read as a pass: `test` on a spec with no scenario, `verify` on a traces \
+        directory that is not there or holds no `.jsonl` file, or an `--only` prefix that keeps no target."
       exit := .usage
       basis := .notAVerdict
       slots := [req .message]

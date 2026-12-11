@@ -23,6 +23,8 @@ def readTrace (spec : SpecV) (text : String) :
 def verify (root dir : String) (model? : Option String) (checked : CheckedRoot) : CliM Unit := do
   let some (cm, name) ← checked.model root model? | return
   let c := cm.checked
+  unless ← System.FilePath.isDir dir do
+    return ← emit (LineOf.usage .arguments s!"there is no directory {dir}, so verify has no trace to compare")
   let files := (← System.FilePath.walkDir dir).toList.filter (·.extension == some "jsonl") |>.mergeSort
     fun a b => linePath a ≤ linePath b
   if files.isEmpty then
