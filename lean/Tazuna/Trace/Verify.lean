@@ -104,10 +104,10 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
     match finIdx v.commands (·.name == name), finIdx v.queries (·.name == name) with
     | some k, _ => match dec b.ids.keyOf (v.commands.get k).input i with
       | some x => .ok (.command k caller x, some id)
-      | none => .error (unreadable b (v.commands.get k).input i .input name)
+      | none => .error (unreadable b (v.commands.get k).input i .payload name)
     | none, some k => match dec b.ids.keyOf (v.queries.get k).input i with
       | some x => .ok (.query k caller x, some id)
-      | none => .error (unreadable b (v.queries.get k).input i .input name)
+      | none => .error (unreadable b (v.queries.get k).input i .payload name)
     | none, none => .error (.unread <| .unlisted .request name)
   | .answer t to res => do
     if t != s.now then throw (.unread (.time t s.now))
@@ -121,7 +121,7 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
         let t := match p.request.rejection, res with
           | some j, .error _ => j
           | _, _ => p.request.output
-        .error (unreadable b t (match res with | .ok w | .error w => w) .answer (p.external ++ "." ++ p.request.name))
+        .error (unreadable b t (match res with | .ok w | .error w => w) .response (p.external ++ "." ++ p.request.name))
   | .event t name w => do
     if t != s.now then throw (.unread (.time t s.now))
     let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.unread <| .unlisted .topic name)
@@ -152,7 +152,7 @@ def Bind.Writes (b : Bind) (t : Ty) (x : t.den0) (w : Wire) : Prop := ∃ y, dec
 def LineW (b : Bind) (now : Int) : Expect v → Line → Prop
   | .answered to o, .answered t to' a => t = now ∧ to' = to ∧ match o, a with
     | .accepted, .accepted => True
-    | .halted (.answered ⟨ty, x⟩), .answered w | .halted (.rejected ⟨ty, x⟩), .rejected w => b.Writes ty x w
+    | .halted (.resolved ⟨ty, x⟩), .answered w | .halted (.rejected ⟨ty, x⟩), .rejected w => b.Writes ty x w
     | .halted (.invalid w), .invalidCaller => w = .callers
     | .halted (.invalid w), .invalid rs' => ∃ rs, w = .rules rs ∧ rs.Perm rs'
     | _, _ => False

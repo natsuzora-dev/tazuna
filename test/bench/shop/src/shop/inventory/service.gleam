@@ -330,7 +330,7 @@ fn low_stock() -> tazuna.Machine(inventory.Data, Event, String, Level) {
               subject: "Low stock: " <> ctx.key,
               body: "Reorder " <> ctx.key <> " soon.",
             ),
-            on_response: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
         ]
       }
@@ -359,8 +359,8 @@ fn allocate() -> tazuna.Reaction(inventory.Data, Event) {
           tazuna.request_command(
             command: reserve(),
             payload: ReserveRequest(order: placed.order, lines: placed.lines),
-            on_response: fn(answer) {
-              case answer {
+            on_response: fn(response) {
+              case response {
                 Ok(Nil) -> []
                 Error(OutOfStock(short)) -> [StockRefused(placed.order, short)]
                 Error(AlreadyReserved) -> [DuplicateArrival(placed.order)]
@@ -375,7 +375,7 @@ fn allocate() -> tazuna.Reaction(inventory.Data, Event) {
               tazuna.request_command(
                 command: release(),
                 payload: cancelled.order,
-                on_response: fn(_answer) { [] },
+                on_response: fn(_response) { [] },
               ),
             ]
             Error(Nil) -> []

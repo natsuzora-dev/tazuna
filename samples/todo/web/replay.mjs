@@ -43,14 +43,14 @@ for (const file of readdirSync(from, { recursive: true }).filter((name) => name.
     switch (line.in) {
       case "request": {
         const byTask = line.name === "complete";
-        trace.push(byTask ? { ...line, input: ownTraceId(line.input) } : line);
-        todo.request(byTask ? { ...line, input: ownTask(line.input) } : line);
+        trace.push(byTask ? { ...line, payload: ownTraceId(line.payload) } : line);
+        todo.request(byTask ? { ...line, payload: ownTask(line.payload) } : line);
         break;
       }
-      case "answer": {
-        const answer = { ...line, to: ownName(line.to) };
-        trace.push(answer);
-        todo.answer(answer);
+      case "response": {
+        const response = { ...line, to: ownName(line.to) };
+        trace.push(response);
+        todo.response(response);
         break;
       }
       case "clock": {

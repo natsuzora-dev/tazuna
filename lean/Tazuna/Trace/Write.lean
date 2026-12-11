@@ -67,11 +67,11 @@ section
 variable {v : ServiceV}
 
 theorem finish_answers [Runnable v] {s0 : State v} {r : Acc v} {w : WireVal} :
-    (finish s0 r).outcome ≠ .halted (.answered w) ∧ (finish s0 r).outcome ≠ .halted (.rejected w) := by
+    (finish s0 r).outcome ≠ .halted (.resolved w) ∧ (finish s0 r).outcome ≠ .halted (.rejected w) := by
   rcases finish_outcome s0 r with h | ⟨f, h⟩ <;> rw [h] <;> exact ⟨nofun, nofun⟩
 
 theorem step_outcome_tys [Runnable v] (s : State v) (x : Input v) :
-    (∀ w, (step v s x).outcome = .halted (.answered w) → w.1 ∈ v.wireTys) ∧
+    (∀ w, (step v s x).outcome = .halted (.resolved w) → w.1 ∈ v.wireTys) ∧
       (∀ w, (step v s x).outcome = .halted (.rejected w) → w.1 ∈ v.wireTys) := by
   have hc : ∀ i : Fin v.commands.length, (v.commands.get i).rejection ∈ v.wireTys := fun i => by
     exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,

@@ -28,15 +28,15 @@ inductive InputStep where
   | command (name : String)
   /-- An answer to the external's request `name`, sent by the requester (a machine or reaction) with the payload's
   literal parts, and the start of its send site's digest where another answer kind agrees on all of those. -/
-  | answer (external name requester payload : String) (digest : Option String)
+  | response (external name requester payload : String) (digest : Option String)
   | event (source : String) (name : String)
   | clock (machine : Option String)
 deriving DecidableEq, Repr
 
 def InputStep.text : InputStep → String
   | .command n => "command " ++ n
-  | .answer x n r p none => s!"answer {x}.{n} to {r} {p}"
-  | .answer x n r p (some d) => s!"answer {x}.{n} to {r} {p} ~{d}"
+  | .response x n r p none => s!"response {x}.{n} to {r} {p}"
+  | .response x n r p (some d) => s!"response {x}.{n} to {r} {p} ~{d}"
   | .event o n => (InputKind.event o n none).text
   | .clock none => "clock"
   | .clock (some m) => "clock firing " ++ m
@@ -135,7 +135,7 @@ theorem idChars_inj : {ls ls' : List (List (List Char))} → (∀ l ∈ ls, l �
 def _root_.Tazuna.Ir.InputKind.parts : InputKind → List (List Char)
   | .command c k => "command".toList :: c.toList :: variantPart k
   | .query q k => "query".toList :: q.toList :: variantPart k
-  | .answer x n k => "answer".toList :: x.toList :: n.toList :: variantPart k
+  | .response x n k => "response".toList :: x.toList :: n.toList :: variantPart k
   | .event o n k => "event".toList :: o.toList :: n.toList :: variantPart k
   | .clock none => ["clock".toList]
   | .clock (some m) => ["clock".toList, m.toList]
@@ -154,7 +154,7 @@ theorem _root_.Tazuna.Ir.InputKind.parts_inj {a b : InputKind} (h : a.parts = b.
 /-- The names a kind of input holds. -/
 def _root_.Tazuna.Ir.InputKind.names : InputKind → List String
   | .command c k | .query c k => c :: k.toList
-  | .answer x n k | .event x n k => x :: n :: k.toList
+  | .response x n k | .event x n k => x :: n :: k.toList
   | .clock m => m.toList
 
 theorem _root_.Tazuna.Ir.InputKind.parts_plain {a : InputKind} (h : ∀ n ∈ a.names, Plain n.toList) :
@@ -306,7 +306,7 @@ private def noQuery : String → Bool := fun _ => false
 #guard TestInput.file "counter" noQuery (.pair (.clock (some "reminder")) (.command "add" none)) ==
   "counter/pairs/clock.reminder/command.add.jsonl"
 #guard TestInput.file "payments" noQuery (.pair (.event "orders" "order_events" (some "OrderCancelled"))
-    (.answer "payment_gateway" "charge" (some "Ok"))) ==
-  "payments/pairs/event.orders.order_events.OrderCancelled/answer.payment_gateway.charge.Ok.jsonl"
+    (.response "payment_gateway" "charge" (some "Ok"))) ==
+  "payments/pairs/event.orders.order_events.OrderCancelled/response.payment_gateway.charge.Ok.jsonl"
 
 end Tazuna.Cli

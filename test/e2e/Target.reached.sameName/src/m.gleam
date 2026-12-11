@@ -120,12 +120,12 @@ fn notify() -> tazuna.Reaction(Data, Event) {
           tazuna.request_external_command(
             command: east.send(),
             payload: n,
-            on_response: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
           tazuna.request_external_command(
             command: west.send(),
             payload: n,
-            on_response: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
         ]
       }

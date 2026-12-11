@@ -13,20 +13,20 @@ A service keeps data, and events are the only writes. `apply` folds each event i
 It takes four kinds of input, one per step:
 
 - a request for one of its commands or queries, from a caller,
-- an answer to a request it sent an external,
+- a response to a request it sent an external,
 - an event of a topic it subscribes to,
 - a clock line, which moves time and may fire one timer.
 
-Each step gives one outcome: accepted, answered, rejected, invalid, notEnabled, or fault.
+Each step gives one outcome: accepted, resolved, rejected, invalid, notEnabled, or fault.
 Invalid and notEnabled both leave the state as it was, and they differ in who is wrong.
 An invalid request is one the service answers on the wire: `callers` does not list its caller, or its payload breaks a `validates` rule.
-A notEnabled input is one the state does not enable, such as an answer to no pending request or a clock line that moves time back.
+A notEnabled input is one the state does not enable, such as a response to no pending request or a clock line that moves time back.
 No correct outside sends a notEnabled input, so `verify` reads one in a log as a difference from the spec.
 A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade_limit` allows, or an own request that its target does not accept.
 
 Inside a step, the cascade runs to completion.
 Each event is applied, then every machine instance and reaction reacts to it.
-A request to an external goes out at once and waits as a pending request until an answer names it.
+A request to an external goes out at once and waits as a pending request until a response names it.
 A command or query of the service's own waits in a queue and runs as one more internal step.
 
 ## Lean alone gives a spec its meaning
@@ -41,7 +41,7 @@ An `Int` has no bound, division truncates, and `x / 0` is 0.
 
 ## A spec holds only what Lean can run, encode exactly and prove
 
-A spec states what a service does at its boundary: the requests it takes, its answers, the messages it exchanges with other services, and when each happens.
+A spec states what a service does at its boundary: the requests it takes, its responses, the messages it exchanges with other services, and when each happens.
 A construct belongs in a spec only if Lean can run it, encode it exactly as SMT, and prove the encoding.
 `check` reports anything else as a `Restricted.*` line that names the construct, such as a `Float` or a recursive function.
 The rule is about the data, not the subject.
@@ -50,7 +50,7 @@ A lease or lock protocol fits as well as a business rule, but prices computed in
 The knowledge a spec needs comes in three kinds, and each has one place:
 
 - A rule fixed forever, such as calendar arithmetic, is a library written in the spec language. `tazuna/calendar` is one, and a spec runs and proves it as its own code.
-- Data that changes over time, such as a time zone, the holidays, or whether a mailbox exists, is the answer of an external. A value written into the spec would go wrong the day the world changes. So the spec states what the service does with each answer the external can give, and `prove` checks them all. For this reason a spec converts neither between instants and dates nor between time zones.
+- Data that changes over time, such as a time zone, the holidays, or whether a mailbox exists, is the response of an external. A value written into the spec would go wrong the day the world changes. So the spec states what the service does with each response the external can give, and `prove` checks them all. For this reason a spec converts neither between instants and dates nor between time zones.
 - The syntax of an input, such as an email address written as text, is parsed at the app's boundary into a typed command, as an OpenAPI or Zod schema parses a request. A request that does not parse never reaches the service, so the spec sees only parsed values and holds no second copy of the format.
 
 ## A step is judged exactly, and what comes from outside is any value
@@ -58,13 +58,13 @@ The knowledge a spec needs comes in three kinds, and each has one place:
 What decides a step's outcome is the core: the data, the rules, the time and the order of requests.
 Lean runs the core and the solver encodes it exactly, so a verdict about it is neither sampled nor approximate.
 
-Everything that arrives from outside the service is the boundary: an external's answer, an event of a subscribed topic, and the payload of a request.
+Everything that arrives from outside the service is the boundary: an external's response, an event of a subscribed topic, and the payload of a request.
 tazuna takes each as any value of its type: `prove` and `search` range over every value, and `explore` over the values its lines' `coverage` prints.
 That over-approximates the outside, because a verdict then covers values the outside never sends, and it needs no model of the outside that the spec did not write.
 So a success holds of every outside a real system can have, and a violation may rest on a value no real outside sends. Such a violation is a decision about the spec, like a counterexample to induction: handle the value, or narrow the type that carries it.
 Every assumption a verdict rests on beyond the spec and its scope is printed in its `assumes`, so a reader sees the whole of what a verdict claims.
 
-Planned for 0.8.0: the boundary made precise, as one mechanism. A publisher declares what it emits and tazuna checks that declaration, a subscriber relies only on it, and an external's answers get stated properties.
+Planned for 0.8.0: the boundary made precise, as one mechanism. A publisher declares what it emits and tazuna checks that declaration, a subscriber relies only on it, and an external's responses get stated properties.
 
 ## The spec writes every order
 
@@ -85,7 +85,7 @@ A step runs its own commands and queries first in, first out, as an Erlang proce
 An event starts the requests of the machines in the order `machines` lists them, each machine's instances in the order of their keys, and then those of the reactions in the order `reactions` lists them.
 A request that a running own command starts waits behind every request already waiting.
 So the spec writes this order too, and reordering `machines` or `reactions` can change an outcome.
-Work whose order nobody owns is an external's: its answers arrive in any order among the pending requests.
+Work whose order nobody owns is an external's: its responses arrive in any order among the pending requests.
 
 ## A deadline is a value the data keeps
 

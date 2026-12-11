@@ -1,2 +1,2 @@
-{"service":"counter","trace":1}
-{"caller":{"tag":"User"},"id":"1","in":"request","input":{"fresh":"t-1"},"name":"find","time":0}
+{"format":1,"service":"counter"}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"find","payload":{"fresh":"t-1"},"time":0}

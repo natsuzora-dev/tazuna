@@ -466,12 +466,12 @@ fn copy() -> tazuna.Reaction(LedgerRecords, LedgerEvent) {
           tazuna.request_command(
             command: write(),
             payload: n,
-            on_response: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
           tazuna.request_command(
             command: write(),
             payload: n + 1,
-            on_response: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
         ]
         Written(_) -> []
@@ -602,7 +602,7 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
           tazuna.request_command(
             command: reply(),
             payload: ctx.key,
-            on_response: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
         ]
         Pending -> []

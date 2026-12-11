@@ -180,7 +180,7 @@ def faultSlots : Ir.Fault.Tag → List Slot
 def faultShape : Shape := .union (Ir.Fault.Tag.all.map fun k => (k.name, faultSlots k))
 
 def haltSlots : Halt.Tag → List Slot
-  | .answered | .rejected => []
+  | .resolved | .rejected => []
   | .invalid => [narrowed .cause inadmissibleTags, onTag .rules [.cause] [Inadmissible.Tag.rules.name]]
   | .notEnabled => [narrowed .cause notEnabledTags]
   | .fault => [req .fault]
@@ -200,7 +200,7 @@ def inputKindShape : Shape := .union (InputKind.Tag.all.map fun t => (t.name, sl
 where
   slots : InputKind.Tag → List Slot
     | .command | .query => [req .name, variantSlot]
-    | .answer => [req .external, req .name, variantSlot]
+    | .response => [req .external, req .name, variantSlot]
     | .event => [req .source, req .name, variantSlot]
     | .clock => [opt .machine "for a clock line that fires a machine's timer"]
 
@@ -208,8 +208,8 @@ def stepShape : Shape := .union (Cli.InputStep.Tag.all.map fun t => (t.name, slo
 where
   slots : Cli.InputStep.Tag → List Slot
     | .command => [req .name]
-    | .answer => [req .external, req .name, req .requester, req .payload,
-      opt .digest "where another answer kind has the same external, name, requester and payload"]
+    | .response => [req .external, req .name, req .requester, req .payload,
+      opt .digest "where another response kind has the same external, name, requester and payload"]
     | .event => [req .source, req .name]
     | .clock => [opt .machine "for a clock line that fires a machine's timer"]
 
@@ -309,7 +309,7 @@ def LineField.spec : LineField → FieldSpec
   | .col => ⟨"the column, from 1", .int⟩
   | .service => ⟨"the service", .str⟩
   | .stage => ⟨"the stage whose question has no answer: prove or search", .enum Cli.Stage.ctorNames⟩
-  | .step => ⟨"the prove step whose answer the entry gives: prove asks one question per step, coarser than an input kind and splitting answers finer: a command, an answer to an external's request from one requester with one payload, an event of a source, or a clock line, which may fire a machine's timer", stepShape⟩
+  | .step => ⟨"the prove step whose answer the entry gives: prove asks one question per step, coarser than an input kind and splitting responses finer: a command, a response to an external's request from one requester with one payload, an event of a source, or a clock line, which may fire a machine's timer", stepShape⟩
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under examples/generated", .str⟩
   | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a deadline (within: its time limit in milliseconds), or a behavior target (accepted, rejected, invalidCallers, invalidRules, answered, event, request)", targetShape⟩
   | .id => ⟨"the target's id: its service, then `properties` or `outputs`, then what it is of, an owner before what it owns, the levels joined by `/` and each level's kind and names by `.`, such as counter/outputs/command.add/accepted; it is the path of the target's test input file under examples/generated without .jsonl, and --only keeps the lines whose id it starts", .str⟩
@@ -320,7 +320,7 @@ def LineField.spec : LineField → FieldSpec
   | .query => ⟨"a query's name", .str⟩
   | .request => ⟨"the name of a request: a command or query of the service, or an external's", .str⟩
   | .external => ⟨"an external's name", .str⟩
-  | .requester => ⟨"the machine or reaction whose send made the request an answer answers", .str⟩
+  | .requester => ⟨"the machine or reaction that sent the request a response is to", .str⟩
   | .name => ⟨"a name the spec gives: a handle's (a command, a query, an external's request or a source's event), or the name of what the line is about", .str⟩
   | .variant => ⟨"a variant's name", .str⟩
   | .source => ⟨"the service or external that lists an event's source", .str⟩
@@ -344,7 +344,7 @@ def LineField.spec : LineField → FieldSpec
   | .time => ⟨"the time the line names", .int⟩
   | .now => ⟨"the time the trace's clock lines brought", .int⟩
   | .what => ⟨"the kind of handle a trace line names that the service does not list or gives another type: machine, topic (an event's) or request (a request line's command or query)", .enum Trace.LineHandle.ctorNames⟩
-  | .part => ⟨"the part of the trace line that does not read as its type: key (a clock line's machine key), caller or input (a request line's), answer (an answer line's value) or event (an event line's value)", .enum Trace.LinePart.ctorNames⟩
+  | .part => ⟨"the part of the trace line that does not read as its type: key (a clock line's machine key), caller or payload (a request line's), response (a response line's value) or event (an event line's value)", .enum Trace.LinePart.ctorNames⟩
   | .handle => ⟨"the name the line gives the handle", .str⟩
   | .assumes => ⟨"what the verdict assumes, each with checkedBy, who checks that it holds: verify (verify replaying the implementation's traces), semantics (the spec's own semantics, judged on tazuna's other lines), recorder (nothing tazuna runs: the recorder keeps it by how it records) or unchecked (nothing: the line speaks only of the runs it lets through). Tags: idsShownBeforeUse (ids the service made are used only after an out line showed them; outside ids are unrestricted), stepsTaken (no step of the run ends in fault or notEnabled), stepsBeforeLastTaken (no step before the last ends in fault or notEnabled), lastStepTaken (the run's last step ends in neither fault nor notEnabled), timerLate (machine fires each timer at most lateBy milliseconds after its deadline), timerUnbounded (machine fires each timer at or after its deadline, however late), invariantTaken (an invariant, rule, of the service or of machine, taken as holding before the step, which the run did not prove), inputsOneAtATime (the implementation finishes an input before the trace's next in line), timeOnClockLines (time moves and timers fire only on clock lines, one timer per clock line), stateDurable (the service keeps its state for the whole run, with no restart) and stepsWithinBounds (no step of the run goes past the model's bounds, which prove did not show, as why says). Sorted in that order, then by machine and rule", .list assumedShape⟩
   | .checkedBy => ⟨"who checks that an assumption holds", .enum Cli.CheckedBy.ctorNames⟩
@@ -359,7 +359,7 @@ def LineField.spec : LineField → FieldSpec
   | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but keeps no such state, so no run through one is covered)", .obj [req .atMost, req .except]⟩
   | .atMost => ⟨"the most items: of every list, bag and table a state or an input holds, or of what one bound bounds", .int⟩
   | .«except» => ⟨"each bound of the scope in its order, by the field of the records or the machine whose instances it bounds", .list (.obj [opt .field "for a bound on a field of the records", opt .machine "for a bound on a machine's instances", req .atMost])⟩
-  | .field => ⟨"a field, as the names on its path from the records, or from an input's caller or input", .list .str⟩
+  | .field => ⟨"a field, as the names on its path from the records, or from an input's caller or payload", .list .str⟩
   | .stepsAtMost => ⟨"the most inputs of a run search looked in, the model's search steps", .int⟩
   | .resourceLimit => ⟨"the model's resource limit per solver question", .int⟩
   | .tries => ⟨"the most tries verify makes on one trace, the model's tries", .int⟩
@@ -380,7 +380,7 @@ def LineField.spec : LineField → FieldSpec
   | .state => ⟨"the state, as wire values", .wire⟩
   | .input => ⟨"the step's input value, as wire values", .wire⟩
   | .after => ⟨"the state the step reaches before its invariant check, which a step reaches exactly when it is accepted or breaks an invariant", .wire⟩
-  | .outcome => ⟨"how the step ended, as tag (accepted, answered, rejected, invalid, notEnabled, fault) and fields: for invalid and notEnabled, cause; for a fault, fault; for explore and search, the last step of the trace", outcomeShape⟩
+  | .outcome => ⟨"how the step ended, as tag (accepted, resolved, rejected, invalid, notEnabled, fault) and fields: for invalid and notEnabled, cause; for a fault, fault; for explore and search, the last step of the trace", outcomeShape⟩
   | .fault => ⟨"the fault, as tag (invariant, ensures, cascadeLimit, invalidEffect) and fields: for invariant, rules; for ensures, command and rules; for invalidEffect, request, cause and rules", faultShape⟩
   | .out => ⟨"the out lines of the step", .list .wire⟩
   | .breaks => ⟨"each part of the deadline the step breaks: opensLate (a trigger has no deadline within its time), movesLater (an open deadline goes or moves later without its answer) or passes (a clock line passes an open deadline)", .list (.enum (Ir.ResponseV.Part.Tag.all.map (·.name)))⟩

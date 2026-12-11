@@ -19,7 +19,7 @@ abbrev ValidRun [Runnable v] : State v → List (Input v) → Prop := EachStep f
 
 def _root_.Tazuna.Ir.Outcome.taken : Outcome → Bool
   | .halted (.notEnabled _) | .halted (.fault _) => false
-  | .accepted | .halted (.answered _) | .halted (.rejected _) | .halted (.invalid _) => true
+  | .accepted | .halted (.resolved _) | .halted (.rejected _) | .halted (.invalid _) => true
 
 theorem _root_.Tazuna.Ir.Outcome.taken_fault {o : Outcome} (h : o.taken = true) (f : Fault) :
     o ≠ .halted (.fault f) := by
@@ -37,7 +37,7 @@ def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
 
 def _root_.Tazuna.Ir.Result.shownIds (r : Result v) : List IdV :=
   (match r.outcome with
-    | .halted (.answered ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => Ir.idsOf t x
+    | .halted (.resolved ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => Ir.idsOf t x
     | _ => []) ++ r.events.flatMap (Ir.idsOf v.event) ++ r.out.flatMap fun o => Ir.idsOf o.input.1 o.input.2
 
 def _root_.Tazuna.Ir.IdV.Known (seen : List IdV) : IdV → Prop

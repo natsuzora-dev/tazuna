@@ -44,7 +44,7 @@ Every target asks whether a run from the initial state reaches it.
 A target that a fault breaks, such as an invariant or an `ensures` rule, is a bug where a run reaches it, and so is a deadline that a run answers late.
 A behavior target, a class of out line, gives a test input where a run reaches it.
 A pair of input kinds that a run takes in a row gives a test input too, but it is no target: `explore` lists it in its coverage.
-A command or query that lists no `Outside` caller has no behavior target: an implementation has no route to it from outside, so a trace that sends it from outside would judge only the adapter that writes the answer.
+A command or query that lists no `Outside` caller has no behavior target: an implementation has no route to it from outside, so a trace that sends it from outside would judge only the adapter that writes the response.
 
 Three stages answer the question, as the TLA+ tools do:
 
@@ -117,7 +117,7 @@ A solver still running after ten minutes on one question ends the run in a `Usag
 Every command but `explain` runs `check` first and stops at a finding.
 
 `prove` prints, for each target, one line per input kind whose inputs can break it.
-The solver answers one question per step: per command, answer shape (one requester's request with one payload), event source and clock line, not per variant.
+The solver answers one question per step: per command, response shape (one requester's request with one payload), event source and clock line, not per variant.
 A step's question asks for a state where every invariant holds and an input whose step breaks the target.
 An input kind's line takes the weakest answer of the steps that take its inputs, and its `step` names the step whose counterexample it shows or whose question it leaves undecided.
 Its `assumes` lists the invariants it took as holding that this run did not prove.

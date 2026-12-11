@@ -1,6 +1,6 @@
 {"cause":"notJson","kind":"Verify.invalid","line":2,"message":"offset 30: the key time appears twice","trace":"traces/duplicate-key.jsonl"}
 {"cause":"extraKey","key":"extra","kind":"Verify.invalid","line":2,"trace":"traces/extra-key.jsonl"}
-{"cause":"notType","handle":"find","kind":"Verify.invalid","line":2,"part":"input","trace":"traces/fresh-string.jsonl"}
+{"cause":"notType","handle":"find","kind":"Verify.invalid","line":2,"part":"payload","trace":"traces/fresh-string.jsonl"}
 {"cause":"noHeader","kind":"Verify.invalid","line":1,"trace":"traces/header-key.jsonl"}
 {"cause":"headerOnly","kind":"Verify.invalid","line":1,"trace":"traces/header-only.jsonl"}
 {"cause":"keyType","jsonType":"string","key":"machine","kind":"Verify.invalid","line":2,"trace":"traces/key-type.jsonl"}

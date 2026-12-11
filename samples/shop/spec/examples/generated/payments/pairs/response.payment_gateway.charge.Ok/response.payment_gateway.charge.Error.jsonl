@@ -1,0 +1,11 @@
+{"format":1,"service":"payments"}
+{"in":"event","name":"order_events","time":0,"value":{"amount":1,"order":"0","tag":"PaymentDue"}}
+{"out":"event","time":0,"value":{"amount":1,"order":"0","tag":"ChargeStarted"}}
+{"external":"payment_gateway","id":"r1","name":"charge","out":"request","payload":{"amount":1,"order":"0","tag":"Charge"},"time":0}
+{"in":"event","name":"order_events","time":0,"value":{"amount":1,"order":"1","tag":"PaymentDue"}}
+{"out":"event","time":0,"value":{"amount":1,"order":"1","tag":"ChargeStarted"}}
+{"external":"payment_gateway","id":"r2","name":"charge","out":"request","payload":{"amount":1,"order":"1","tag":"Charge"},"time":0}
+{"in":"response","ok":{"tag":"Receipt","transaction":""},"time":0,"to":"r1"}
+{"out":"event","time":0,"value":{"order":"0","tag":"ChargeCaptured","transaction":""}}
+{"error":{"tag":"CardDeclined"},"in":"response","time":0,"to":"r2"}
+{"out":"event","time":0,"value":{"order":"1","tag":"ChargeDeclined"}}

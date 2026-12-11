@@ -267,7 +267,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isData 
           simp only [QueryOut.Rel, AdmitOut.invalid, show (qo.callerOk.denote M).toBool = true from h.1, h.2, ite_true] at hrel
           cases hrel
         exact (neg _ hg _).congr fun i => by simp only [Result.shownIds]; rw [hout, hq1, hq2]; simp
-      | answered w =>
+      | resolved w =>
         obtain ⟨t, y⟩ := w
         obtain ⟨hinv, ht, hy⟩ := hrel
         subst ht

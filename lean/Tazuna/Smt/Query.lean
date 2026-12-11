@@ -101,7 +101,7 @@ end
 
 def QueryOut.Rel (M : Model) (L : Layout) {output : Ty} (hout : output.isData = true) {out : Ty} (o : QueryOut L out) : Outcome → Prop
   | .halted (.invalid w) => o.invalid M = some w
-  | .halted (.answered ⟨t, y⟩) =>
+  | .halted (.resolved ⟨t, y⟩) =>
     o.invalid M = none ∧ ∃ h : t = output, RelV L output (Ty.up _ hout (h ▸ y)) (o.output.denote M)
   | _ => False
 

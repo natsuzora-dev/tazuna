@@ -131,7 +131,7 @@ def answerClasses : Input v → Outcome → List BehaviorTarget
   | .command i .., .halted (.rejected w) => [.rejected (v.commands.get i).name (variantOf w.1 w.2)]
   | .command i .., .halted (.invalid .callers) => [.invalidCallers (v.commands.get i).name]
   | .command i .., .halted (.invalid (.rules rs)) => rs.map (.invalidRules (v.commands.get i).name)
-  | .query i .., .halted (.answered _) => [.answered (v.queries.get i).name]
+  | .query i .., .halted (.resolved _) => [.answered (v.queries.get i).name]
   | .query i .., .halted (.invalid .callers) => [.invalidCallers (v.queries.get i).name]
   | .query i .., .halted (.invalid (.rules rs)) => rs.map (.invalidRules (v.queries.get i).name)
   | _, _ => []
@@ -489,7 +489,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
             obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
             obtain ⟨hany, rfl⟩ := admit_rules had
             exact inCmd _ (List.mem_append_right _ (invalidRule_covered hany (hr.1 i input n hn)))
-        | answered _ | notEnabled _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
+        | resolved _ | notEnabled _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | query i caller input =>
       have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [BehaviorTarget.answered (v.queries.get i).name]
           else []) ++ invalidTargets rules (v.queries.get i).name v.caller (v.queries.get i).callers →
@@ -500,7 +500,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
       | accepted => rw [ho] at hc; simp [answerClasses] at hc
       | halted h =>
         cases h with
-        | answered _ =>
+        | resolved _ =>
           rw [ho] at hc
           simp only [answerClasses, List.mem_singleton] at hc
           subst hc

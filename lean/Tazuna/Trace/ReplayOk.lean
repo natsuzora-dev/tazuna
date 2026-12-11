@@ -542,7 +542,7 @@ theorem sentLine_reads {ns : Bind} (hg : ns.Good) {t : Int} {o o' : OutLine} (ho
   rfl
 
 def outcomeIds : Outcome → List IdV
-  | .halted (.answered ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => idsOf t x
+  | .halted (.resolved ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => idsOf t x
   | .accepted | .halted (.invalid _) | .halted (.notEnabled _) | .halted (.fault _) => []
 
 theorem answerLine_reads {ns : Bind} (hg : ns.Good) {t : Int} {to : String} {o o' : Outcome}
@@ -585,12 +585,12 @@ theorem answerLine_reads {ns : Bind} (hg : ns.Good) {t : Int} {to : String} {o o
           rfl
         rw [e]
         rfl
-  | .halted (.answered ⟨ty, x⟩), .halted (.answered w'), ho =>
+  | .halted (.resolved ⟨ty, x⟩), .halted (.resolved w'), ho =>
     obtain ⟨x', rfl, hs⟩ := wireVal_rel_inv ho
     simp only [answerLine, Prod.mk.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
     obtain ⟨te', tl, h1, h2, h3, h4, h5⟩ := enc_value hg (hwr.answered _ rfl) hs
-    have hb : Expect.body v (.answered to (.halted (.answered ⟨ty, x'⟩))) = some [te'] := by simp [Expect.body, h1]
+    have hb : Expect.body v (.answered to (.halted (.resolved ⟨ty, x'⟩))) = some [te'] := by simp [Expect.body, h1]
     refine ⟨h4.congr fun k => by simp [keys_of hb, Tree.leavess],
       fun β hβ => treeW_of (bl := [tl]) hb rfl (by simp [Line.body, Expect.ty, h2]) ⟨h3 β hβ, trivial⟩, rfl,
       fun k hk => ?_⟩
@@ -658,7 +658,7 @@ theorem _root_.Tazuna.Ir.Input.Renaming.wraps {v : ServiceV} {R : Renaming} {x x
 
 theorem outLines_reads {ns : Bind} (hg : ns.Good) {x x' : Input v} (hx : x.wraps = x'.wraps)
     {answerTo : Option String} {r r' : Result v} (hrs : ResultSame r r')
-    (hans : answerTo = none → (∀ w, r.outcome ≠ .halted (.answered w)) ∧ ∀ w, r.outcome ≠ .halted (.rejected w))
+    (hans : answerTo = none → (∀ w, r.outcome ≠ .halted (.resolved w)) ∧ ∀ w, r.outcome ≠ .halted (.rejected w))
     {hwr : r.Writes answerTo} {ns' : Bind} {outs : List Line} (hw : outLines v ns x answerTo r hwr = (ns', outs)) :
     OutNames ns ns' ((expects v x' answerTo r').flatMap (Expect.keys v r'.state.now)) ∧
       (∀ β, ns'.Fits β → Forall2 (TreeW v β r'.state.now) (expects v x' answerTo r') outs) ∧
@@ -772,7 +772,7 @@ theorem finish'_reads [Runnable v] {run : Run v} (hg : run.names.Good) {input : 
     {answerTo : Option String} {hwr : (step v run.state input).Writes answerTo} {w' : Run v}
     (hw : run.finish' v input inLine answerTo hwr = w')
     {x' : Input v} (hx : input.wraps = x'.wraps) {r' : Result v} (hrs : ResultSame (step v run.state input) r')
-    (hans : answerTo = none → (∀ w, (step v run.state input).outcome ≠ .halted (.answered w)) ∧
+    (hans : answerTo = none → (∀ w, (step v run.state input).outcome ≠ .halted (.resolved w)) ∧
       ∀ w, (step v run.state input).outcome ≠ .halted (.rejected w)) :
     ∃ outs, w'.lines = run.lines ++ [inLine] ++ outs ∧ w'.state = (step v run.state input).state ∧
       w'.requests = run.requests ∧
@@ -912,7 +912,7 @@ theorem request_types {R : ValRen} {e : Ty} {a b : RequestV e} (h : RequestV.Rel
   cases h; exact ⟨rfl, rfl⟩
 
 theorem noAnswer [Runnable v] (s : State v) (x : Input v) (hc : ∀ i c y, x ≠ .command i c y) (hq : ∀ i c y, x ≠ .query i c y) :
-    (∀ w, (step v s x).outcome ≠ .halted (.answered w)) ∧ ∀ w, (step v s x).outcome ≠ .halted (.rejected w) := by
+    (∀ w, (step v s x).outcome ≠ .halted (.resolved w)) ∧ ∀ w, (step v s x).outcome ≠ .halted (.rejected w) := by
   cases x with
   | command i c y => exact absurd rfl (hc i c y)
   | query i c y => exact absurd rfl (hq i c y)
@@ -945,7 +945,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
     {answerTo : Option String} (hw : w.inLine chk hinv x hm = ⟨inLine, ns, req, answerTo⟩) :
     ∃ x', ns = w.names.bind (x.ids) ∧ inLine.isIn = true ∧
       readIn v s w.names inLine = .ok (x', answerTo) ∧ Input.Same x x' ∧
-      (answerTo = none → (∀ w', (step v w.state x).outcome ≠ .halted (.answered w')) ∧
+      (answerTo = none → (∀ w', (step v w.state x).outcome ≠ .halted (.resolved w')) ∧
         ∀ w', (step v w.state x).outcome ≠ .halted (.rejected w')) ∧
       ∀ a b, IdV.fresh a b ∈ x.ids ↔ IdV.fresh a b ∈ x'.ids := by
   have hid := idOf_of_bind hg hk

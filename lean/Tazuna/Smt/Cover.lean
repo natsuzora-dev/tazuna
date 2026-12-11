@@ -372,7 +372,7 @@ an answer that matches no pending request, and for an event of a source no one l
 def SymInput.unsplitKind {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Option InputKind
   | .command i .. => some (.command (v.commands.get i).name none)
   | .query i .. => some (.query (v.queries.get i).name none)
-  | .answer k .. => some (.answer shs[k].external shs[k].name none)
+  | .answer k .. => some (.response shs[k].external shs[k].name none)
   | .unmatched .. => none
   | .event i _ => (v.subscriptions.get i).source.map fun o => .event o (v.subscriptions.get i).name none
   | .clock _ none => some (.clock none)
@@ -417,7 +417,7 @@ theorem ofKind_unsplit {shs : List (PendingShape v.event)} {n b : Nat} {s : Stat
 /-- Every input kind but a query's has a prove step that takes its inputs, where the layout holds a pending request
 (`0 < n`) for an answer's: prove asks no question of a query, whose step changes no state. -/
 theorem inputKinds_covered {n b : Nat} {K : InputKind} (hK : K ∈ inputKinds v) (hq : ∀ q k, K ≠ .query q k)
-    (hn : ∀ x a k, K = .answer x a k → 0 < n) :
+    (hn : ∀ x a k, K = .response x a k → 0 < n) :
     ∃ inp ∈ proveInputs (L := L) v (shapes v) n b, inp.unsplitKind = some K.unsplit := by
   have mem (inp : SymInput L v (shapes v) n) (h : inp ∈ stepInputs v (shapes v) n b) (ha : inp.atFirst = true)
       (hr : inp.routed = true := by rfl) : inp ∈ proveInputs v (shapes v) n b := List.mem_filter.2 ⟨h, by simp [ha, hr]⟩
@@ -475,7 +475,7 @@ theorem proveInputs_kinds (chk : Checked P v) {n b : Nat} {inp : SymInput L v (s
     exact ⟨.command (v.commands.get i).name kv, .inl (.inl (.inl (.inl ⟨v.commands.get i, List.get_mem _ _,
       by simp only [hr, ite_true]; exact List.mem_map.2 ⟨kv, hkv, rfl⟩⟩))), rfl⟩
   · obtain ⟨kv, hkv⟩ := answerKindVariants_ne (shapes v)[k].output (shapes v)[k].rejection
-    exact ⟨.answer (shapes v)[k].external (shapes v)[k].name kv, .inl (.inl (.inr
+    exact ⟨.response (shapes v)[k].external (shapes v)[k].name kv, .inl (.inl (.inr
       ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_flatMap.2 ⟨_, List.getElem_mem _, List.mem_map.2 ⟨kv, hkv, rfl⟩⟩)))), rfl⟩
   · obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (chk.sourced _ (List.get_mem v.subscriptions i))
     obtain ⟨kv, hkv⟩ := kindVariants_ne (v.subscriptions.get i).event

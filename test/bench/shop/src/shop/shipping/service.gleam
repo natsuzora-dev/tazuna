@@ -373,8 +373,8 @@ fn booking() -> tazuna.Machine(shipping.Data, Event, tazuna.Id, Booking) {
               address: shipment.address,
               items: shipment.items,
             ),
-            on_response: fn(answer) {
-              case answer {
+            on_response: fn(response) {
+              case response {
                 Ok(label) -> [LabelIssued(order, label.tracking)]
                 Error(carrier.Unserviceable) -> [
                   BookingFailed(order, "address not served"),
@@ -424,7 +424,7 @@ fn delivery_watch() -> tazuna.Machine(shipping.Data, Event, tazuna.Id, Transit) 
           tazuna.request_command(
             command: report_late(),
             payload: ctx.key,
-            on_response: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
         ]
       }
@@ -470,7 +470,7 @@ fn apologise() -> tazuna.Reaction(shipping.Data, Event) {
                     <> shipment.address
                     <> " is taking longer than planned.",
                 ),
-                on_response: fn(_answer) { [] },
+                on_response: fn(_response) { [] },
               ),
             ]
             Error(Nil) -> []

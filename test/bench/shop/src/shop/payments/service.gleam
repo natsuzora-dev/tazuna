@@ -445,8 +445,8 @@ fn gateway_call() -> tazuna.Machine(payments.Data, Event, tazuna.Id, Call) {
                   amount: payment.amount,
                   currency: "JPY",
                 ),
-                on_response: fn(answer) {
-                  case answer {
+                on_response: fn(response) {
+                  case response {
                     Ok(receipt) -> [
                       ChargeSucceeded(order, receipt.transaction),
                     ]
@@ -469,8 +469,8 @@ fn gateway_call() -> tazuna.Machine(payments.Data, Event, tazuna.Id, Call) {
                       transaction: transaction,
                       amount: payment.amount,
                     ),
-                    on_response: fn(answer) {
-                      case answer {
+                    on_response: fn(response) {
+                      case response {
                         Ok(Nil) -> [RefundSucceeded(order)]
                         Error(_) -> [RefundFailed(order)]
                       }
@@ -485,7 +485,7 @@ fn gateway_call() -> tazuna.Machine(payments.Data, Event, tazuna.Id, Call) {
           tazuna.request_command(
             command: give_up(),
             payload: order,
-            on_response: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
         ]
         _, _ -> []
@@ -524,7 +524,7 @@ fn charge_flow() -> tazuna.Reaction(payments.Data, Event) {
         tazuna.request_command(
           command: start_screening(),
           payload: order,
-          on_response: fn(_answer) { [] },
+          on_response: fn(_response) { [] },
         ),
       ]
       Withdrawn(cancelled) ->
@@ -533,7 +533,7 @@ fn charge_flow() -> tazuna.Reaction(payments.Data, Event) {
             tazuna.request_command(
               command: withdraw(),
               payload: cancelled.order,
-              on_response: fn(_answer) { [] },
+              on_response: fn(_response) { [] },
             ),
           ]
           option.None -> []

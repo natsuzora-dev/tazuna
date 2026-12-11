@@ -50,7 +50,7 @@ Before 1.0, a minor version may break the DSL.
 - A proof that holds only while every step stays within the bounds lists `stepsWithinBounds` in `assumes`, and its line exits 0.
 - A line whose verdict rests on the model names it and prints the scope as written: `bounds` with its `atMost` and `except`, and `Explore.coverage` also `explore`'s caps.
 - Each line that names a target prints `id`, such as `counter/outputs/command.add/accepted`: the path of the target's test input file without `.jsonl`, and the `--only` prefix that keeps the line. An id joins a kind and its names by `.` and its levels by `/`.
-- An answer that breaks its external query's `ensures` ends its step in notEnabled with cause `answerBreaks`, and names no rule.
+- A response that breaks its external query's `ensures` ends its step in notEnabled with cause `responseBreaks`, and names no rule.
 - Each entry of `assumes` is an object with its `tag`, the fields it is about, and `checkedBy`: `verify`, `semantics`, `recorder` or `unchecked`.
 
 ### Known limits

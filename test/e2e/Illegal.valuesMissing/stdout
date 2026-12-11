@@ -1,1 +1,1 @@
-{"col":18,"file":"src/counter.gleam","inputFields":[{"field":["input"],"type":"Int"}],"inputKind":{"name":"add","tag":"command"},"kind":"Illegal.valuesMissing","line":35,"model":"model","service":"counter"}
+{"col":18,"file":"src/counter.gleam","inputFields":[{"field":["payload"],"type":"Int"}],"inputKind":{"name":"add","tag":"command"},"kind":"Illegal.valuesMissing","line":35,"model":"model","service":"counter"}

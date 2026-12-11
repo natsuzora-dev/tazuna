@@ -20,4 +20,4 @@ steps=$(printf '%s\n' "$commands" | grep -e '^node ../web/replay.mjs ' -e '^glea
 sh -ec "$steps" >"$out/verify.jsonl" || { cat "$out/verify.jsonl"; exit 1; }
 "$root/scripts/check-breaks" ../README.md "$out" sh -ec "$steps"
 "$root/scripts/check-quotes" ../README.md "$out"/*.jsonl
-"$root/scripts/check-quotes" "$root/docs/traces.md" "examples/generated/todo/pairs/command.complete/answer.mailer.send.Ok.jsonl"
+"$root/scripts/check-quotes" "$root/docs/traces.md" "examples/generated/todo/pairs/command.complete/response.mailer.send.Ok.jsonl"

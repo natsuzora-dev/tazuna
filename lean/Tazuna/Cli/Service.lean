@@ -80,7 +80,7 @@ def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin shs.length → InputS
   match inp.step? an src, inp with
   | some s, _ => s.text
   | none, .query i .. => (InputKind.query (v.queries.get i).name none).text
-  | none, _ => "unmatched answer"
+  | none, _ => "unmatched response"
 
 theorem step?_of_proveInputs {L : Layout} {an : Fin shs.length → InputStep} {src : Fin v.subscriptions.length → String}
     {b : Nat} {inp : SymInput L v shs n} (h : inp ∈ proveInputs v shs n b) : (inp.step? an src).isSome := by
@@ -107,7 +107,7 @@ def answerStep {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
   let dig (sh : PendingShape e) : String := sh.onAnswer.site.digest
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   let (x, n, r, p) := base shs[k]
-  .answer x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
+  .response x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
 
 /-- A declared type's name in a line: its short name, followed by the shortest prefix of its digest that tells it apart
 where another type in `scope` shares the short name. None where `i` or an index in `scope` is past the type table. -/

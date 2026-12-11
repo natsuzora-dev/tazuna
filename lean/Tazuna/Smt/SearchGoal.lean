@@ -282,7 +282,7 @@ theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.cal
             rw [hcov]
             simp only [beq_self_eq_true, ite_true]
             exact (holds_not _).2 hcall
-        | answered w =>
+        | resolved w =>
           rw [hro] at hq hcm
           obtain ⟨t, y⟩ := w
           obtain ⟨hnone, -⟩ := hq

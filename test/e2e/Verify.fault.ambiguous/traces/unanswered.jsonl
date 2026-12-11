@@ -1,6 +1,6 @@
-{"service":"pool","trace":1}
-{"caller":{"tag":"User"},"id":"1","in":"request","input":null,"name":"make","time":0}
-{"out":"answer","outcome":"accepted","time":0,"to":"1"}
+{"format":1,"service":"pool"}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"make","payload":null,"time":0}
+{"out":"response","outcome":"accepted","time":0,"to":"1"}
 {"out":"event","time":0,"value":{"id":{"fresh":"p"},"tag":"Made"}}
 {"out":"event","time":0,"value":{"id":{"fresh":"q"},"tag":"Made"}}
-{"caller":{"tag":"User"},"id":"2","in":"request","input":{"fresh":"p"},"name":"mark","time":0}
+{"caller":{"tag":"User"},"id":"2","in":"request","name":"mark","payload":{"fresh":"p"},"time":0}

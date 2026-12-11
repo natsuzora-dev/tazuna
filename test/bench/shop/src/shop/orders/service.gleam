@@ -369,7 +369,7 @@ fn payment_deadline() -> tazuna.Machine(orders.Data, Event, tazuna.Id, Deadline)
           tazuna.request_command(
             command: cancel_for(),
             payload: Cancellation(order: ctx.key, reason: "not paid in time"),
-            on_response: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
         ]
       }
@@ -396,7 +396,7 @@ fn follow_up() -> tazuna.Reaction(orders.Data, Event) {
         tazuna.request_command(
           command: cancel_for(),
           payload: Cancellation(order: order, reason: "out of stock"),
-          on_response: fn(_answer) { [] },
+          on_response: fn(_response) { [] },
         ),
       ]
       PaymentNews(payments.ChargeDeclined(order, reason)) -> [
@@ -406,7 +406,7 @@ fn follow_up() -> tazuna.Reaction(orders.Data, Event) {
             order: order,
             reason: "payment declined: " <> reason,
           ),
-          on_response: fn(_answer) { [] },
+          on_response: fn(_response) { [] },
         ),
       ]
       DeliveryNews(shipping.ParcelDelivered(order)) ->
@@ -430,7 +430,7 @@ fn mail_for(
           subject: subject,
           body: "Hello " <> found.customer <> ", your order: " <> subject,
         ),
-        on_response: fn(_answer) { [] },
+        on_response: fn(_response) { [] },
       ),
     ]
     Error(Nil) -> []

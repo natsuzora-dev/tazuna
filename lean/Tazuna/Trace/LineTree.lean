@@ -112,7 +112,7 @@ def expects (x : Input v) (answerTo : Option String) (r : Result v) : List (Expe
 def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → String) : Expect v → Option Line
   | .answered to o => match o with
     | .accepted => some (.answered now to .accepted)
-    | .halted (.answered ⟨t, x⟩) => (enc (some ∘ idName) t x).map fun w => .answered now to (.answered w)
+    | .halted (.resolved ⟨t, x⟩) => (enc (some ∘ idName) t x).map fun w => .answered now to (.answered w)
     | .halted (.rejected ⟨t, x⟩) => (enc (some ∘ idName) t x).map fun w => .answered now to (.rejected w)
     | .halted (.invalid w) => some (.answered now to w.answer)
     | .halted (.notEnabled _) | .halted (.fault _) => none
@@ -120,7 +120,7 @@ def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → Stri
   | .sent id x n ⟨t, i⟩ => (enc (some ∘ idName) t i).map (.sent now (wireName id) x n)
 
 def Expect.held : Expect v → List Key
-  | .answered _ (.halted (.answered ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => freshKeys (idsOf t x)
+  | .answered _ (.halted (.resolved ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => freshKeys (idsOf t x)
   | .answered _ _ => []
   | .applied ev => freshKeys (idsOf v.event ev)
   | .sent id _ _ ⟨t, i⟩ => .wire id :: freshKeys (idsOf t i)
@@ -131,7 +131,7 @@ def Inadmissible.trees {κ : Type} : Inadmissible → List (Tree κ)
 
 def outcomeTag : Outcome → String
   | .accepted => "accepted"
-  | .halted (.answered _) => "answered"
+  | .halted (.resolved _) => "resolved"
   | .halted (.rejected _) => "rejected"
   | .halted (.invalid _) => "invalid"
   | .halted (.notEnabled _) => "notEnabled"
@@ -139,24 +139,24 @@ def outcomeTag : Outcome → String
 
 def answerTag : Answer → String
   | .accepted => "accepted"
-  | .answered _ => "answered"
+  | .answered _ => "resolved"
   | .rejected _ => "rejected"
   | .invalidCaller | .invalid _ => "invalid"
 
 def Expect.head (now : Int) : Expect v → List ErlangTerm
-  | .answered to o => [.atom "answer", .int now, .bin to, .atom (outcomeTag o)]
+  | .answered to o => [.atom "response", .int now, .bin to, .atom (outcomeTag o)]
   | .applied _ => [.atom "event", .int now]
   | .sent _ x n _ => [.atom "request", .int now, .bin x, .bin n]
 
 def Expect.ty : Expect v → Option Ty
-  | .answered _ (.halted (.answered ⟨t, _⟩)) | .answered _ (.halted (.rejected ⟨t, _⟩)) => some t
+  | .answered _ (.halted (.resolved ⟨t, _⟩)) | .answered _ (.halted (.rejected ⟨t, _⟩)) => some t
   | .answered _ _ => none
   | .applied _ => some v.event
   | .sent _ _ _ ⟨t, _⟩ => some t
 
 def Expect.body : Expect v → Option (List (Tree Key))
   | .answered _ .accepted => some []
-  | .answered _ (.halted (.answered ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => (valTree t x).map ([·])
+  | .answered _ (.halted (.resolved ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => (valTree t x).map ([·])
   | .answered _ (.halted (.invalid w)) => some (Inadmissible.trees w)
   | .answered _ (.halted (.notEnabled _)) | .answered _ (.halted (.fault _)) => none
   | .applied ev => (valTree v.event ev).map ([·])
@@ -168,7 +168,7 @@ def Expect.tree (now : Int) (e : Expect v) : Option (Tree Key) :=
 end
 
 def Line.head : Line → Option (List ErlangTerm)
-  | .answered t to a => some [.atom "answer", .int t, .bin to, .atom (answerTag a)]
+  | .answered t to a => some [.atom "response", .int t, .bin to, .atom (answerTag a)]
   | .applied t _ => some [.atom "event", .int t]
   | .sent t _ x n _ => some [.atom "request", .int t, .bin x, .bin n]
   | _ => none

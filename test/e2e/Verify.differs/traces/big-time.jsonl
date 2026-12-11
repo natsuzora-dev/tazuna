@@ -1,6 +1,6 @@
-{"service":"counter","trace":1}
+{"format":1,"service":"counter"}
 {"in":"clock","time":9007199254740993}
-{"caller":{"tag":"User"},"id":"1","in":"request","input":5,"name":"add","time":9007199254740993}
-{"out":"answer","outcome":"accepted","time":9007199254740993,"to":"1"}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":5,"time":9007199254740993}
+{"out":"response","outcome":"accepted","time":9007199254740993,"to":"1"}
 {"out":"event","time":9007199254740992,"value":{"amount":5,"tag":"Added"}}
 {"out":"event","time":9007199254740993,"value":{"id":{"fresh":"id1"},"tag":"Tagged"}}

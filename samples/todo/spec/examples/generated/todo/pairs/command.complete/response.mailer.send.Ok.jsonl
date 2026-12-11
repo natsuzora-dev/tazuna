@@ -1,0 +1,11 @@
+{"format":1,"service":"todo"}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":"Buy milk","time":0}
+{"out":"response","outcome":"accepted","time":0,"to":"1"}
+{"out":"event","time":0,"value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
+{"in":"clock","key":{"fresh":"id1"},"machine":"reminder","time":3600000}
+{"out":"event","time":3600000,"value":{"tag":"Reminded","task":{"fresh":"id1"},"title":"Buy milk"}}
+{"external":"mailer","id":"r1","name":"send","out":"request","payload":{"subject":"Buy milk","tag":"Mail"},"time":3600000}
+{"caller":{"tag":"User"},"id":"2","in":"request","name":"complete","payload":{"fresh":"id1"},"time":3600000}
+{"out":"response","outcome":"accepted","time":3600000,"to":"2"}
+{"out":"event","time":3600000,"value":{"tag":"Completed","task":{"fresh":"id1"}}}
+{"in":"response","ok":null,"time":3600000,"to":"r1"}

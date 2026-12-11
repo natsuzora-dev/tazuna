@@ -29,8 +29,8 @@ For development, run `npm run dev:api` and `npm run dev` side by side. Vite serv
 
 ## Record traces for verify
 
-- `tazuna/mapping.ts` reads each service's boundary in the spec's terms: which route is which command or query, which published event is which spec event, and which webhook answers which request.
-- `tazuna/recorder.ts` records one trace per service. Each input to the service is an `in` line, and its answer, the events it publishes, and the requests it sends out are that input's `out` lines.
+- `tazuna/mapping.ts` reads each service's boundary in the spec's terms: which route is which command or query, which published event is which spec event, and which webhook is the response to which request.
+- `tazuna/recorder.ts` records one trace per service. Each input to the service is an `in` line, and its response, the events it publishes, and the requests it sends out are that input's `out` lines.
 - `tazuna/recorded-shop.ts` builds the services on in-memory databases with a recorder each.
 - `tazuna/replay.ts` feeds the spec's traces to one service at a time and writes the service's own trace. `e2e/server.ts` gives every Playwright test a shop of its own and records it, one trace per service.
 
@@ -44,7 +44,7 @@ The recorder relies on these facts about the app:
 - Reads the spec does not model, such as the price list at `GET /api/orders/prices` and sign-in, are not recorded.
 - A request that fails to parse at the app's boundary, such as an order whose email is not an address, never reaches the service, so the recorder writes no line for it. `unparsed` in `mapping.ts` tells such a request with the app's own schema.
 
-An answer from the mailer has no counterpart in the app, because the shop does not read delivery reports, so the replay writes its line itself.
+A response from the mailer has no counterpart in the app, because the shop does not read delivery reports, so the replay writes its line itself.
 A command only the service runs, such as `hold_stock` or `confirm_order`, has no route, and no spec trace sends one from outside.
 
 The spec takes an order's email as any string, such as `MUG`, that stands for an address the app has parsed.

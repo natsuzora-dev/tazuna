@@ -59,7 +59,7 @@ def stateWire {v : ServiceV} (hm : (v.machines.map (·.name)).Nodup) (s : State 
   let machines ← machinesWire hm s.machines
   let pending ← s.pending.mapM fun p => do
     pure (CanonicalWire.obj [("id", .num p.id), ("external", .str p.external), ("name", .str p.request.name),
-      ("input", ← wireOf p.request.input p.request.value)] (by simp))
+      ("payload", ← wireOf p.request.input p.request.value)] (by simp))
   pure (CanonicalWire.obj [("records", records), ("machines", machines), ("pending", .arr pending),
     ("now", .num s.now), ("fresh", .num s.fresh), ("nextId", .num s.nextId)] (by simp))
 
@@ -67,12 +67,12 @@ def inputWire {v : ServiceV} : Input v → Show CanonicalWire
   | .command i caller input => do
     let x := v.commands.get i
     pure (CanonicalWire.obj [("command", .str x.name), ("caller", ← wireOf v.caller caller),
-      ("input", ← wireOf x.input input)] (by simp))
+      ("payload", ← wireOf x.input input)] (by simp))
   | .query i caller input => do
     let q := v.queries.get i
     pure (CanonicalWire.obj [("query", .str q.name), ("caller", ← wireOf v.caller caller),
-      ("input", ← wireOf q.input input)] (by simp))
-  | .answer to ⟨t, value⟩ => do pure (CanonicalWire.obj [("answer", .num to), ("value", ← wireOf t value)] (by simp))
+      ("payload", ← wireOf q.input input)] (by simp))
+  | .answer to ⟨t, value⟩ => do pure (CanonicalWire.obj [("response", .num to), ("value", ← wireOf t value)] (by simp))
   | .event i value => do
     let x := v.subscriptions.get i
     pure (CanonicalWire.obj [("event", .str x.name), ("value", ← wireOf x.event value)] (by simp))

@@ -114,7 +114,7 @@ def differsWindow (file : String) (line : Int) (expected actual : List Trace.Wir
 def differsNotEnabled (file : String) (line : Int) : Ir.NotEnabled → LineOf (.verify .differs)
     | .unmatched => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.unmatched.name, by decide⟩,
         assumes := assumes verifyAssumes }
-    | .answerBreaks => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.answerBreaks.name, by decide⟩,
+    | .responseBreaks => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.responseBreaks.name, by decide⟩,
         assumes := assumes verifyAssumes }
     | .clockBackwards => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.clockBackwards.name, by decide⟩,
         assumes := assumes verifyAssumes }
@@ -169,14 +169,14 @@ def inputKind (i : Ir.InputKind) : FieldEl n 2 k inputKindShape :=
   match i with
   | .command nm v => obj% inputKindShape "command" { name := nm, variant := v }
   | .query nm v => obj% inputKindShape "query" { name := nm, variant := v }
-  | .answer x nm v => obj% inputKindShape "answer" { external := x, name := nm, variant := v }
+  | .response x nm v => obj% inputKindShape "response" { external := x, name := nm, variant := v }
   | .event o nm v => obj% inputKindShape "event" { source := o, name := nm, variant := v }
   | .clock m => obj% inputKindShape "clock" { machine := m }
 
 def step (s : InputStep) : FieldEl n 2 k stepShape :=
   match s with
   | .command nm => obj% stepShape "command" { name := nm }
-  | .answer x nm r p d => obj% stepShape "answer" { external := x, name := nm, requester := r, payload := p, digest := d }
+  | .response x nm r p d => obj% stepShape "response" { external := x, name := nm, requester := r, payload := p, digest := d }
   | .event o nm => obj% stepShape "event" { source := o, name := nm }
   | .clock m => obj% stepShape "clock" { machine := m }
 
@@ -208,7 +208,7 @@ def fault : Ir.Fault → FieldEl n 3 k faultShape
 def outcome (o : Ir.Outcome) : FieldEl n 4 k outcomeShape :=
   match o with
   | .accepted => obj% outcomeShape "accepted" {}
-  | .halted (.answered _) => obj% outcomeShape "answered" {}
+  | .halted (.resolved _) => obj% outcomeShape "resolved" {}
   | .halted (.rejected _) => obj% outcomeShape "rejected" {}
   | .halted (.invalid .callers) => obj% outcomeShape "invalid" { cause := ⟨"callers", by decide⟩ }
   | .halted (.invalid (.rules rs)) => obj% outcomeShape "invalid" { cause := ⟨"rules", by decide⟩, rules := rulesOf rs }

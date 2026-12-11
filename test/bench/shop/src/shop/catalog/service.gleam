@@ -368,7 +368,7 @@ fn sale_clock() -> tazuna.Machine(catalog.Data, Event, String, SalePhase) {
           tazuna.request_command(
             command: end_sale(),
             payload: ctx.key,
-            on_response: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
         ]
       }

@@ -171,8 +171,8 @@ fn watch() -> tazuna.Machine(Data, Event, Int, Phase) {
           tazuna.request_external_command(
             command: send(),
             payload: ctx.data.total,
-            on_response: fn(answer) {
-              case answer {
+            on_response: fn(response) {
+              case response {
                 Ok(Nil) -> [Pinged]
                 Error(_) -> []
               }

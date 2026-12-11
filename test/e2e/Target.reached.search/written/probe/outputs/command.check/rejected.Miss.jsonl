@@ -1,3 +1,3 @@
-{"service":"probe","trace":1}
-{"caller":{"tag":"User"},"id":"1","in":"request","input":1,"name":"check","time":0}
-{"out":"answer","outcome":"rejected","rejection":{"tag":"Miss"},"time":0,"to":"1"}
+{"format":1,"service":"probe"}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"check","payload":1,"time":0}
+{"out":"response","outcome":"rejected","rejection":{"tag":"Miss"},"time":0,"to":"1"}

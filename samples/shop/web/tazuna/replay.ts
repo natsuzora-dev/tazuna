@@ -80,7 +80,7 @@ async function replay(lines: Line[], service: ServiceName): Promise<Recorder> {
       case "request": {
         const op = mapping.requests.find((request) => request.name === line.name);
         if (!op) throw new Error(`${service} has no request ${line.name}`);
-        const { params = {}, query, body } = op.request(ours(before, line.input));
+        const { params = {}, query, body } = op.request(ours(before, line.payload));
         const path = op.route.path.replace(/:(\w+)/g, (_, name) => encodeURIComponent(params[name] ?? ""));
         const search = query ? `?${new URLSearchParams(query)}` : "";
         const headers: Record<string, string> = { cookie: await signIn(roleOf(line.caller.tag)) };
@@ -98,14 +98,14 @@ async function replay(lines: Line[], service: ServiceName): Promise<Recorder> {
         await target.handle({ id: index, type: inbound.type, payload: inbound.fromSpec(ours(before, line.value)) });
         break;
       }
-      case "answer": {
+      case "response": {
         const to = ownNames(before, recorder.lines).get(line.to) ?? line.to;
         const request = before.find((out) => "out" in out && out.out === "request" && out.id === line.to);
         if (request && "external" in request && request.external === "payment_gateway") {
           await postWebhook(shop.app, gatewayWebhook(request.name, line, to), webhookSecret);
         } else {
-          const { time: _, ...answer } = line;
-          await recorder.input(async () => recorder.write({ ...answer, to }));
+          const { time: _, ...response } = line;
+          await recorder.input(async () => recorder.write({ ...response, to }));
         }
         break;
       }

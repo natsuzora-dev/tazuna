@@ -366,7 +366,7 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
           tazuna.request_command(
             command: run(),
             payload: ctx.key,
-            on_response: fn(_answer) { [] },
+            on_response: fn(_response) { [] },
           ),
         ]
         Due -> []

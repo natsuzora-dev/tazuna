@@ -1,2 +1,2 @@
-{"service":"counter","trace":2}
+{"format":2,"service":"counter"}
 {"in":"clock","time":0}

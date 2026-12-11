@@ -79,7 +79,7 @@ Orders stops at its cap of 20,000 states during depth 6, since every payment dea
 `explore` reaches every class of output and writes one trace for each to `examples/generated/`.
 For example, `examples/generated/payments/outputs/event.RefundCompleted.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
 It also writes a run for each pair of input kinds to `examples/generated/<service>/pairs/`.
-`examples/generated/payments/pairs/event.orders.order_events.OrderWithdrawn/answer.payment_gateway.charge.Ok.jsonl` cancels an order while its charge is at the gateway, and then the gateway takes the money.
+`examples/generated/payments/pairs/event.orders.order_events.OrderWithdrawn/response.payment_gateway.charge.Ok.jsonl` cancels an order while its charge is at the gateway, and then the gateway takes the money.
 
 Some pairs are listed under the coverage's `pairsUnreached`, each for a reason in the spec or the model.
 Inventory and payments hold no instant, so a clock line never changes their state, and a pair's first input must change it.
@@ -116,7 +116,7 @@ To see one, replace `return refundIfCancelled(...)` in the `charge.succeeded` ca
 Three pair traces fail, among them the one that cancels first, because the spec refunds that charge in the same step:
 
 ```json
-{"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"amount\":1,\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment_gateway\",\"id\":\"?r1\",\"input\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"name\":\"refund\",\"out\":\"request\",\"time\":1767225600000}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/examples/generated/payments/pairs/event.orders.order_events.OrderWithdrawn/answer.payment_gateway.charge.Ok.jsonl"}
+{"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"amount\":1,\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment_gateway\",\"id\":\"?r1\",\"name\":\"refund\",\"out\":\"request\",\"payload\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"time\":1767225600000}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/examples/generated/payments/pairs/event.orders.order_events.OrderWithdrawn/response.payment_gateway.charge.Ok.jsonl"}
 ```
 <!-- /break -->
 

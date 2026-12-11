@@ -8,7 +8,7 @@ export function createTodo(record) {
   let mailCount = 0;
 
   const out = (line) => record({ ...line, time: now });
-  const answer = (to, outcome) => out({ out: "answer", to, ...outcome });
+  const respond = (to, outcome) => out({ out: "response", to, ...outcome });
   const event = (value) => out({ out: "event", value });
 
   const remind = (task) => {
@@ -19,27 +19,27 @@ export function createTodo(record) {
       external: "mailer",
       name: "send",
       id: `mail-${++mailCount}`,
-      input: { tag: "Mail", subject: title },
+      payload: { tag: "Mail", subject: title },
     });
   };
 
   return {
-    request({ id: to, name, input, time }) {
+    request({ id: to, name, payload, time }) {
       now = time;
       switch (name) {
         case "add": {
-          if (input === "") return answer(to, { outcome: "invalid", cause: "rules", rules: ["title_is_not_empty"] });
+          if (payload === "") return respond(to, { outcome: "invalid", cause: "rules", rules: ["title_is_not_empty"] });
           const task = `task-${++taskCount}`;
-          tasks.set(task, { title: input, dueAt: now + hour });
-          answer(to, { outcome: "accepted" });
-          return event({ tag: "Added", task, title: input });
+          tasks.set(task, { title: payload, dueAt: now + hour });
+          respond(to, { outcome: "accepted" });
+          return event({ tag: "Added", task, title: payload });
         }
         case "complete":
-          if (!tasks.delete(input)) return answer(to, rejected("NoSuchTask"));
-          answer(to, { outcome: "accepted" });
-          return event({ tag: "Completed", task: input });
+          if (!tasks.delete(payload)) return respond(to, rejected("NoSuchTask"));
+          respond(to, { outcome: "accepted" });
+          return event({ tag: "Completed", task: payload });
         case "open_tasks":
-          return answer(to, { outcome: "answered", output: tasks.size });
+          return respond(to, { outcome: "resolved", result: tasks.size });
         default:
           throw new Error(`no route for ${name}`);
       }
@@ -54,6 +54,6 @@ export function createTodo(record) {
       }
     },
 
-    answer() {},
+    response() {},
   };
 }

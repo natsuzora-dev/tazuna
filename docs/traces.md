@@ -6,25 +6,25 @@ This page is the format an implementation's recorder writes and the way `verify`
 
 ## A trace is a header, then in and out lines
 
-This is a test input of the todo sample, `samples/todo/spec/examples/generated/todo/pairs/command.complete/answer.mailer.send.Ok.jsonl`:
+This is a test input of the todo sample, `samples/todo/spec/examples/generated/todo/pairs/command.complete/response.mailer.send.Ok.jsonl`:
 
 ```json
-{"service":"todo","trace":1}
-{"caller":{"tag":"User"},"id":"1","in":"request","input":"Buy milk","name":"add","time":0}
-{"out":"answer","outcome":"accepted","time":0,"to":"1"}
+{"format":1,"service":"todo"}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":"Buy milk","time":0}
+{"out":"response","outcome":"accepted","time":0,"to":"1"}
 {"out":"event","time":0,"value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
 {"in":"clock","key":{"fresh":"id1"},"machine":"reminder","time":3600000}
 {"out":"event","time":3600000,"value":{"tag":"Reminded","task":{"fresh":"id1"},"title":"Buy milk"}}
-{"external":"mailer","id":"r1","input":{"subject":"Buy milk","tag":"Mail"},"name":"send","out":"request","time":3600000}
-{"caller":{"tag":"User"},"id":"2","in":"request","input":{"fresh":"id1"},"name":"complete","time":3600000}
-{"out":"answer","outcome":"accepted","time":3600000,"to":"2"}
+{"external":"mailer","id":"r1","name":"send","out":"request","payload":{"subject":"Buy milk","tag":"Mail"},"time":3600000}
+{"caller":{"tag":"User"},"id":"2","in":"request","name":"complete","payload":{"fresh":"id1"},"time":3600000}
+{"out":"response","outcome":"accepted","time":3600000,"to":"2"}
 {"out":"event","time":3600000,"value":{"tag":"Completed","task":{"fresh":"id1"}}}
-{"in":"answer","ok":null,"time":3600000,"to":"r1"}
+{"in":"response","ok":null,"time":3600000,"to":"r1"}
 ```
 
 The header names the service.
 Each later line is an input of the service (`in`) or an output (`out`), with the service's time in milliseconds.
-The inputs are requests, answers to the service's requests, events of subscribed topics, and clock lines.
+The inputs are requests, responses to the service's requests, events of subscribed topics, and clock lines.
 An event input names its topic and carries the event, as in `{"in":"event","name":"order_events","time":0,"value":{"amount":1,"order":"0","tag":"PaymentDue"}}` from the shop sample.
 Where a service subscribes to two topics of one name, which two owners may each define, the line names each as `<owner>.<name>`, such as `orders.order_events`, as `explore` and `search` name an event's kind.
 The event the subscription's `wrap` makes of the value follows from the spec and the line, so no line writes it.
@@ -37,24 +37,24 @@ A clock line moves time to its `time`, and a clock line with `machine` and `key`
 - A bag or a table is an array.
 - A date is its day number, negative before day 0, 1970-01-01. It counts days from the instant JavaScript's `Date.now` counts milliseconds from, so a recorder whose clock gives those milliseconds writes `Date.UTC(y, m - 1, d) / 86_400_000` for a day and reads one back with `new Date(day * 86_400_000)`. A line's `time` may start anywhere, because no outcome depends on where time starts, but day 0 is fixed, because a spec names days with `date.from_epoch_day` and `tazuna/calendar` reads their weekdays. A trace writes no calendar label: printing one is the logging adapter's job, so no calendar sits in the trusted base.
 - A number is an integer of any length. It is read and written exactly, also past 2^53, so a JavaScript recorder needs a JSON parser that keeps big integers.
-- Each kind of line has exactly the keys the table below lists, and the header has exactly `service` and `trace`. No object names a key twice.
+- Each kind of line has exactly the keys the table below lists, and the header has exactly `format` and `service`. No object names a key twice.
 
 <!-- gen-dsl: line kinds -->
 | Kind | Other keys |
 | --- | --- |
 | `"in":"clock"` | `time` |
 | `"in":"clock"` | `key`, `machine`, `time` |
-| `"in":"request"` | `caller`, `id`, `input`, `name`, `time` |
-| `"in":"answer"` | `ok`, `time`, `to` |
-| `"in":"answer"` | `error`, `time`, `to` |
+| `"in":"request"` | `caller`, `id`, `name`, `payload`, `time` |
+| `"in":"response"` | `ok`, `time`, `to` |
+| `"in":"response"` | `error`, `time`, `to` |
 | `"in":"event"` | `name`, `time`, `value` |
-| `"out":"answer"`, `"outcome":"accepted"` | `time`, `to` |
-| `"out":"answer"`, `"outcome":"answered"` | `output`, `time`, `to` |
-| `"out":"answer"`, `"outcome":"rejected"` | `rejection`, `time`, `to` |
-| `"out":"answer"`, `"outcome":"invalid"`, `"cause":"callers"` | `time`, `to` |
-| `"out":"answer"`, `"outcome":"invalid"`, `"cause":"rules"` | `rules`, `time`, `to` |
+| `"out":"response"`, `"outcome":"accepted"` | `time`, `to` |
+| `"out":"response"`, `"outcome":"resolved"` | `result`, `time`, `to` |
+| `"out":"response"`, `"outcome":"rejected"` | `rejection`, `time`, `to` |
+| `"out":"response"`, `"outcome":"invalid"`, `"cause":"callers"` | `time`, `to` |
+| `"out":"response"`, `"outcome":"invalid"`, `"cause":"rules"` | `rules`, `time`, `to` |
 | `"out":"event"` | `time`, `value` |
-| `"out":"request"` | `external`, `id`, `input`, `name`, `time` |
+| `"out":"request"` | `external`, `id`, `name`, `payload`, `time` |
 <!-- gen-dsl: end -->
 
 `verify` reads any other key, or a key that holds another JSON type, as `Verify.invalid`, never as absent.
@@ -75,11 +75,11 @@ The `out` lines after an `in` line, up to the next `in` line, form its window.
 One binding, one to one, names the spec's fresh ids and request ids by the trace's names, each from its first appearance on an `out` line.
 An outside id compares as its string and needs no binding.
 Where the names bind more than one way, `verify` passes the trace if one binding reads every window, and otherwise reports the furthest line a binding reaches, a fault there over a difference.
-A trace whose last line is a request with no answer after it, as `explore` and `search` write for a fault at a request, cannot pass, so the first binding that faults at that request decides it.
+A trace whose last line is a request with no response after it, as `explore` and `search` write for a fault at a request, cannot pass, so the first binding that faults at that request decides it.
 
-An `in` line the state does not enable, such as an answer to no pending request or a clock line that names a timer that is not due, is `Verify.differs`, since the implementation did what the spec refuses.
+An `in` line the state does not enable, such as a response to no pending request or a clock line that names a timer that is not due, is `Verify.differs`, since the implementation did what the spec refuses.
 `Verify.invalid` is for a line that cannot be read, such as a name the service does not list or a fresh id no `out` line showed yet, and for a trace with no line after its header, which compares nothing.
-A header's `trace` is the number of the format the trace is in, 1 for the format this page describes. A trace whose header names another number gets `Verify.invalid` with cause `otherFormat`, which names both numbers.
+A header's `format` is the number of the format the trace is in, 1 for the format this page describes. A trace whose header names another number gets `Verify.invalid` with cause `otherFormat`, which names both numbers.
 
 A trace's times carry only their differences.
 `verify` reads a trace from the initial state at the time of its first line, so a recorder writes its own clock's values as they are.

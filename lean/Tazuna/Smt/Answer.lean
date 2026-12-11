@@ -258,7 +258,7 @@ variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : Se
 def AnswerOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (to : Nat) (o : AnswerOut L v shs) (r : Result v) : Prop :=
   if (o.holds.denote M).toBool then Finished M L shs o.finish s { state := s.filterPending (·.id != to) } r
-  else r = ⟨s, .halted (.notEnabled .answerBreaks), [], []⟩
+  else r = ⟨s, .halted (.notEnabled .responseBreaks), [], []⟩
 
 theorem answer_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
@@ -516,7 +516,7 @@ theorem answer_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     have hstep : step v s (.answer to ⟨_, value⟩) = if (sh.pending to (f0, f1, f2, f3, ())).request.holds value then
           Step.finish s (Step.applyEvents { state := s.filterPending (·.id != to) }
             ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ())))
-        else ⟨s, .halted (.notEnabled .answerBreaks), [], []⟩ := by
+        else ⟨s, .halted (.notEnabled .responseBreaks), [], []⟩ := by
       have e : (answerTy sh.output sh.rejection).same
           (answerTy (sh.pending to (f0, f1, f2, f3, ())).request.output (sh.pending to (f0, f1, f2, f3, ())).request.rejection) = some ⟨rfl⟩ :=
         Ty_same_rfl _
@@ -524,7 +524,7 @@ theorem answer_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
           if (sh.pending to (f0, f1, f2, f3, ())).request.holds value then
             .cascade (Step.applyEvents { state := s.filterPending (·.id != to) }
               ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ())))
-          else .done (.notEnabled .answerBreaks) := by
+          else .done (.notEnabled .responseBreaks) := by
         simp only [Step.begin, hfind]
         rw [e]
       show Step.Begun.finish _ _ = _

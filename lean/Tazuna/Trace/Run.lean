@@ -98,10 +98,10 @@ inductive LinePart where
   | key
   /-- A request line's caller. -/
   | caller
-  /-- A request line's input. -/
-  | input
-  /-- An answer line's value. -/
-  | answer
+  /-- A request line's payload. -/
+  | payload
+  /-- A response line's value. -/
+  | response
   /-- An event line's value. -/
   | event
 
@@ -124,12 +124,12 @@ def _root_.Tazuna.Ir.Inadmissible.answer : Inadmissible → Answer
 
 structure _root_.Tazuna.Ir.Outcome.Writes (o : Outcome) : Prop where
   taken : o.taken = true
-  answered : ∀ w, o = .halted (.answered w) → w.1.encodes = true
+  answered : ∀ w, o = .halted (.resolved w) → w.1.encodes = true
   rejected : ∀ w, o = .halted (.rejected w) → w.1.encodes = true
 
 def answerLine (ns : Bind) (t : Int) (to : String) : (o : Outcome) → o.Writes → Bind × Line
   | .accepted, _ => (ns, .answered t to .accepted)
-  | .halted (.answered ⟨_, x⟩), h =>
+  | .halted (.resolved ⟨_, x⟩), h =>
     let (ns, w) := ns.enc (h.answered _ rfl) x; (ns, .answered t to (.answered w))
   | .halted (.rejected ⟨_, x⟩), h =>
     let (ns, w) := ns.enc (h.rejected _ rfl) x; (ns, .answered t to (.rejected w))
@@ -145,7 +145,7 @@ def _root_.Tazuna.Ir.Input.shownEvents {v : ServiceV} (x : Input v) (evs : List 
 
 def _root_.Tazuna.Ir.Result.writtenIds {v : ServiceV} (x : Input v) (r : Result v) : List IdV :=
   (match r.outcome with
-    | .halted (.answered ⟨t, y⟩) | .halted (.rejected ⟨t, y⟩) => Ir.idsOf t y
+    | .halted (.resolved ⟨t, y⟩) | .halted (.rejected ⟨t, y⟩) => Ir.idsOf t y
     | _ => []) ++ (x.shownEvents r.events).flatMap (Ir.idsOf v.event) ++
     r.out.flatMap fun o => Ir.idsOf o.input.1 o.input.2
 
@@ -237,17 +237,17 @@ end
 this format would no longer read as before. -/
 def formatVersion : Nat := 1
 
-def header (service : String) : Wire := .obj [("service", .str service), ("trace", .num formatVersion)]
+def header (service : String) : Wire := .obj [("format", .num formatVersion), ("service", .str service)]
 
 def headerService? : Wire → Option String
-  | .obj kvs => match kvs.lookup "trace", kvs.lookup "service" with
+  | .obj kvs => match kvs.lookup "format", kvs.lookup "service" with
     | some (.num n), some (.str s) => if n = formatVersion ∧ kvs.length = 2 then some s else none
     | _, _ => none
   | _ => none
 
 /-- The number a first line names when it is the header of another trace format. -/
 def otherFormat? : Wire → Option Int
-  | .obj kvs => match kvs.lookup "trace" with
+  | .obj kvs => match kvs.lookup "format" with
     | some (.num n) => if n = formatVersion then none else some n
     | _ => none
   | _ => none

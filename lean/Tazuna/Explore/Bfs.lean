@@ -215,7 +215,7 @@ def requestKindOf : Option Ty → DeclKind
 
 def Place.root : Place → String
   | .caller => "caller"
-  | .input | .field .. => "input"
+  | .input | .field .. => "payload"
 
 mutual
 def leafPaths (path : List String) (p : Place) : Ty → List (List String × Place × Leaf)
@@ -290,7 +290,7 @@ def inputTys (v : ServiceV) : List (DeclKind × Option String × String × Input
     (v.queries.filter (hasOutside ·.callers)).map (fun q =>
       (.query, none, q.name, .query q.name none, [(.caller, v.caller), (.input, q.input)])) ++
     dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1 && a.2.2.1 == b.2.2.1) ((shapes v).map fun sh =>
-      (requestKindOf sh.rejection, some sh.external, sh.name, .answer sh.external sh.name none,
+      (requestKindOf sh.rejection, some sh.external, sh.name, .response sh.external sh.name none,
         [(.input, answerTy sh.output sh.rejection)])) ++
     v.subscriptions.filterMap fun sb =>
       sb.source.map fun o => (.topic, some o, sb.name, .event o sb.name none, [(.input, sb.event)])

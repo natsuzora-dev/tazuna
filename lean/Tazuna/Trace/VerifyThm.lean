@@ -743,7 +743,7 @@ section
 variable (v : ServiceV)
 
 def OutReadable (r : Result v) : Prop :=
-  v.event.comparable = true ∧ (∀ w, r.outcome = .halted (.answered w) → w.1.comparable = true) ∧
+  v.event.comparable = true ∧ (∀ w, r.outcome = .halted (.resolved w) → w.1.comparable = true) ∧
     (∀ w, r.outcome = .halted (.rejected w) → w.1.comparable = true) ∧ (∀ o ∈ r.out, o.input.1.comparable = true) ∧
     ∀ o ∈ r.out, ∀ o' ∈ r.out, o.external = o'.external → o.name = o'.name → o.input.1 = o'.input.1
 

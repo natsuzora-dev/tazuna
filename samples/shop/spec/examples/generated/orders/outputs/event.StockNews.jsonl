@@ -1,2 +1,2 @@
-{"service":"orders","trace":1}
+{"format":1,"service":"orders"}
 {"in":"event","name":"stock_events","time":0,"value":{"order":"0","tag":"StockReserved"}}

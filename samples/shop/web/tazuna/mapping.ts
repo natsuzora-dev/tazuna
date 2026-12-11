@@ -23,7 +23,7 @@ import {
 import type { DomainEvent } from "../src/server/platform/outbox.ts";
 import type { ServiceName } from "../src/server/platform/service.ts";
 import { type Role, roles } from "../src/server/platform/session.ts";
-import type { ExternalAnswer, InLine, Json, Tagged, TraceId, Untimed } from "./trace.ts";
+import type { ExternalResponse, InLine, Json, Tagged, TraceId, Untimed } from "./trace.ts";
 
 export type IdOf = (id: string) => TraceId;
 
@@ -32,10 +32,10 @@ interface Routed {
   name: string;
   /** The app's route under `/api/<service>`. */
   route: { method: "GET" | "POST"; path: string };
-  /** The spec's input, read off an HTTP request. */
-  input(request: { params: Record<string, string | undefined>; query: URLSearchParams; body: Json }, id: IdOf): Json;
-  /** The HTTP request for a spec input. */
-  request(input: Json): { params?: Record<string, string>; query?: Record<string, string>; body?: Json };
+  /** The spec's payload, read off an HTTP request. */
+  payload(request: { params: Record<string, string | undefined>; query: URLSearchParams; body: Json }, id: IdOf): Json;
+  /** The HTTP request for a spec payload. */
+  request(payload: Json): { params?: Record<string, string>; query?: Record<string, string>; body?: Json };
 }
 
 interface CommandOp extends Routed {
@@ -53,8 +53,8 @@ interface CommandOp extends Routed {
 
 interface QueryOp extends Routed {
   kind: "query";
-  /** The answer, read off the response. */
-  output(status: number, body: Json): Json;
+  /** The result, read off the HTTP response. */
+  result(status: number, body: Json): Json;
 }
 
 export type RequestOp = CommandOp | QueryOp;
@@ -237,11 +237,11 @@ function paymentStatus(body: Json): Tagged {
 
 const byId = (method: "GET" | "POST", path: string) => ({
   route: { method, path },
-  input: ({ params }: { params: Record<string, string | undefined> }, id: IdOf) => id(params.id ?? ""),
-  request: (input: Json) => ({ params: { id: z.string().parse(input) } }),
+  payload: ({ params }: { params: Record<string, string | undefined> }, id: IdOf) => id(params.id ?? ""),
+  request: (payload: Json) => ({ params: { id: z.string().parse(payload) } }),
 });
 
-/** The fields an HTTP request and the spec's input share, for each command with a body. */
+/** The fields an HTTP request and the spec's payload share, for each command with a body. */
 const newPriceFields = z.object({ sku: z.string(), price: z.number() });
 const newOrderFields = z.object({ email: z.string(), lines: z.array(lineFields) });
 const deliveryFields = z.object({ sku: z.string(), units: z.number() });
@@ -253,8 +253,8 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         kind: "command",
         name: "set_price",
         route: { method: "POST", path: "/prices" },
-        input: ({ body }) => ({ tag: "NewPrice", ...newPriceFields.parse(body) }),
-        request: (input) => ({ body: newPriceFields.parse(input) }),
+        payload: ({ body }) => ({ tag: "NewPrice", ...newPriceFields.parse(body) }),
+        request: (payload) => ({ body: newPriceFields.parse(payload) }),
         rules: [
           [/^sku$/, "sku_is_not_empty"],
           [/^price$/, "price_is_positive"],
@@ -265,12 +265,12 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         name: "place_order",
         route: { method: "POST", path: "/orders" },
         unparsed: (body) => !newOrder.pick({ email: true }).safeParse(body).success,
-        input: ({ body }) => {
+        payload: ({ body }) => {
           const { email, lines } = newOrderFields.parse(body);
           return { tag: "NewOrder", email: specAddress(email), lines: lines.map(line) };
         },
-        request: (input) => {
-          const { email, lines } = newOrderFields.parse(input);
+        request: (payload) => {
+          const { email, lines } = newOrderFields.parse(payload);
           return { body: { email: address(email), lines } };
         },
         rules: [
@@ -289,7 +289,7 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         kind: "query",
         name: "order_status",
         ...byId("GET", "/orders/:id"),
-        output: (status: number, body: Json) => (status === 404 ? none : some(orderStatus(body))),
+        result: (status: number, body: Json) => (status === 404 ? none : some(orderStatus(body))),
       },
     ],
     publication: publishes<OrdersEvent>(
@@ -337,8 +337,8 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         kind: "command",
         name: "restock_product",
         route: { method: "POST", path: "/deliveries" },
-        input: ({ body }) => ({ tag: "Delivery", ...deliveryFields.parse(body) }),
-        request: (input) => ({ body: deliveryFields.parse(input) }),
+        payload: ({ body }) => ({ tag: "Delivery", ...deliveryFields.parse(body) }),
+        request: (payload) => ({ body: deliveryFields.parse(payload) }),
         rules: [
           [/^sku$/, "sku_is_not_empty"],
           [/^units$/, "units_are_positive"],
@@ -348,9 +348,9 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         kind: "query",
         name: "stock_level",
         route: { method: "GET", path: "/stock" },
-        input: ({ query }) => query.get("sku") ?? "",
-        request: (input) => ({ query: { sku: z.string().parse(input) } }),
-        output: (_status, body) => z.object({ onHand: z.number() }).parse(body).onHand,
+        payload: ({ query }) => query.get("sku") ?? "",
+        request: (payload) => ({ query: { sku: z.string().parse(payload) } }),
+        result: (_status, body) => z.object({ onHand: z.number() }).parse(body).onHand,
       },
     ],
     publication: publishes<InventoryEvent>({
@@ -368,7 +368,7 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         kind: "query",
         name: "payment_status",
         ...byId("GET", "/payments/:id"),
-        output: (status: number, body: Json) => (status === 404 ? none : some(paymentStatus(body))),
+        result: (status: number, body: Json) => (status === 404 ? none : some(paymentStatus(body))),
       },
     ],
     publication: publishes<PaymentsEvent>({
@@ -403,40 +403,40 @@ const failures: Record<FailureCode, string> = {
   refund_window_closed: "RefundWindowClosed",
 };
 
-function failureCode<C extends FailureCode>(answer: { error: Tagged }, codes: readonly C[]): C {
-  const code = codes.find((each) => failures[each] === answer.error.tag);
-  if (!code) throw new Error(`the gateway has no failure code for ${answer.error.tag}`);
+function failureCode<C extends FailureCode>(response: { error: Tagged }, codes: readonly C[]): C {
+  const code = codes.find((each) => failures[each] === response.error.tag);
+  if (!code) throw new Error(`the gateway has no failure code for ${response.error.tag}`);
   return code;
 }
 
-export function gatewayAnswer(event: WebhookEvent): Untimed<Extract<InLine, { in: "answer" }>> {
+export function gatewayResponse(event: WebhookEvent): Untimed<Extract<InLine, { in: "response" }>> {
   const to = event.reference;
   switch (event.type) {
     case "charge.succeeded":
-      return { in: "answer", to, ok: { tag: "Receipt", transaction: event.transaction } };
+      return { in: "response", to, ok: { tag: "Receipt", transaction: event.transaction } };
     case "refund.succeeded":
-      return { in: "answer", to, ok: null };
+      return { in: "response", to, ok: null };
     case "charge.failed":
     case "refund.failed":
-      return { in: "answer", to, error: tag(failures[event.failureCode]) };
+      return { in: "response", to, error: tag(failures[event.failureCode]) };
   }
 }
 
-export function gatewayWebhook(request: string, answer: ExternalAnswer, reference: string): WebhookEvent {
+export function gatewayWebhook(request: string, response: ExternalResponse, reference: string): WebhookEvent {
   const transaction = z.object({ transaction: z.string() });
   switch (request) {
     case "charge":
-      return "ok" in answer
-        ? { type: "charge.succeeded", reference, transaction: transaction.parse(answer.ok).transaction }
+      return "ok" in response
+        ? { type: "charge.succeeded", reference, transaction: transaction.parse(response.ok).transaction }
         : {
             type: "charge.failed",
             reference,
-            failureCode: failureCode(answer, chargeFailures.options),
+            failureCode: failureCode(response, chargeFailures.options),
           };
     case "refund":
-      return "ok" in answer
+      return "ok" in response
         ? { type: "refund.succeeded", reference }
-        : { type: "refund.failed", reference, failureCode: failureCode(answer, refundFailures.options) };
+        : { type: "refund.failed", reference, failureCode: failureCode(response, refundFailures.options) };
     default:
       throw new Error(`the gateway has no request ${request}`);
   }

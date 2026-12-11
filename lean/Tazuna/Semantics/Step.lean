@@ -109,7 +109,7 @@ deriving DecidableEq, Hashable
 
 inductive NotEnabled where
   | unmatched
-  | answerBreaks
+  | responseBreaks
   | clockBackwards
   | timerNotDue
   | timerLate
@@ -129,7 +129,7 @@ inductive Fault where
 deriving DecidableEq, Hashable
 
 inductive Halt where
-  | answered (output : WireVal)
+  | resolved (result : WireVal)
   | rejected (rejection : WireVal)
   | invalid (why : Inadmissible)
   | notEnabled (why : NotEnabled)
@@ -140,11 +140,11 @@ def Inadmissible.summary : Inadmissible → String
   | .rules rs => s!"rules {rs}"
 
 def Halt.summary : Halt → String
-  | .answered _ => "answered"
+  | .resolved _ => "resolved"
   | .rejected _ => "rejected"
   | .invalid w => s!"invalid {w.summary}"
   | .notEnabled .unmatched => "notEnabled unmatched"
-  | .notEnabled .answerBreaks => "notEnabled answerBreaks"
+  | .notEnabled .responseBreaks => "notEnabled responseBreaks"
   | .notEnabled .clockBackwards => "notEnabled clockBackwards"
   | .notEnabled .timerNotDue => "notEnabled timerNotDue"
   | .notEnabled .timerLate => "notEnabled timerLate"
@@ -588,7 +588,7 @@ def begin [Runnable v] (s : State v) : Input v → Begun v
     let q := v.queries.get i
     match execQuery s q (outside caller) input with
     | .error w => .done (.invalid w)
-    | .ok o => .done (.answered ⟨q.output, o⟩)
+    | .ok o => .done (.resolved ⟨q.output, o⟩)
   | .answer to ⟨t, value⟩ =>
     match s.pending.find? (·.id == to) with
     | none => .done (.notEnabled .unmatched)
@@ -598,7 +598,7 @@ def begin [Runnable v] (s : State v) : Input v → Begun v
         if p.request.holds (h ▸ value) then
           let s' := s.filterPending (·.id != to)
           .cascade (applyEvents { state := s' } (p.request.onAnswer.fn (h ▸ value, ())))
-        else .done (.notEnabled .answerBreaks)
+        else .done (.notEnabled .responseBreaks)
   | .event i value => .cascade (applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())])
   | .clock time t =>
     match clockRefusal s time with
@@ -651,14 +651,14 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done 
           execCommand { state := s } (v.commands.get i) (outside caller) input = .error f
     | .query i caller input =>
         (∃ w, h = .invalid w ∧ execQuery s (v.queries.get i) (outside caller) input = .error w) ∨
-        ∃ o, h = .answered ⟨(v.queries.get i).output, o⟩ ∧
+        ∃ o, h = .resolved ⟨(v.queries.get i).output, o⟩ ∧
           execQuery s (v.queries.get i) (outside caller) input = .ok o
     | .answer to ⟨t, value⟩ =>
         (h = .notEnabled .unmatched ∧ ∀ p, s.pending.find? (·.id == to) = some p →
           Ty.same t (answerTy p.request.output p.request.rejection) = none) ∨
         ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
           s.pending.find? (·.id == to) = some p ∧ p.request.holds (e ▸ value) = false ∧
-          h = .notEnabled .answerBreaks
+          h = .notEnabled .responseBreaks
     | .event .. => False
     | .clock time t =>
         (∃ why, clockRefusal s time = some why ∧ h = .notEnabled why) ∨

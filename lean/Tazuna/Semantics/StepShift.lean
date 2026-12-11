@@ -329,7 +329,7 @@ theorem invariants_ren (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') 
   exact congrArg (List.map _ · ++ _) (broken_rulesAt_rel (ho.equi.self R.ctr).invariants hrec)
 
 def Halt.Renaming (R : Renaming) : Halt → Halt → Prop
-  | .answered w, .answered w' => WireVal.Rel R.ctr w w'
+  | .resolved w, .resolved w' => WireVal.Rel R.ctr w w'
   | .rejected w, .rejected w' => WireVal.Rel R.ctr w w'
   | .invalid w, .invalid w' => w = w'
   | .notEnabled w, .notEnabled w' => w = w'

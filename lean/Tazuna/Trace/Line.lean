@@ -32,24 +32,24 @@ def Line.time : Line → Int
 def Line.kvs : Line → List (String × Wire)
   | .clock t none => [("in", .str "clock"), ("time", .num t)]
   | .clock t (some (m, k)) => [("in", .str "clock"), ("key", k), ("machine", .str m), ("time", .num t)]
-  | .request t id n c i => [("caller", c), ("id", .str id), ("in", .str "request"), ("input", i), ("name", .str n),
+  | .request t id n c i => [("caller", c), ("id", .str id), ("in", .str "request"), ("name", .str n), ("payload", i),
       ("time", .num t)]
-  | .answer t to (.ok v) => [("in", .str "answer"), ("ok", v), ("time", .num t), ("to", .str to)]
-  | .answer t to (.error v) => [("error", v), ("in", .str "answer"), ("time", .num t), ("to", .str to)]
+  | .answer t to (.ok v) => [("in", .str "response"), ("ok", v), ("time", .num t), ("to", .str to)]
+  | .answer t to (.error v) => [("error", v), ("in", .str "response"), ("time", .num t), ("to", .str to)]
   | .event t n v => [("in", .str "event"), ("name", .str n), ("time", .num t), ("value", v)]
-  | .answered t to .accepted => [("out", .str "answer"), ("outcome", .str "accepted"), ("time", .num t),
+  | .answered t to .accepted => [("out", .str "response"), ("outcome", .str "accepted"), ("time", .num t),
       ("to", .str to)]
-  | .answered t to (.answered v) => [("out", .str "answer"), ("outcome", .str "answered"), ("output", v),
+  | .answered t to (.answered v) => [("out", .str "response"), ("outcome", .str "resolved"), ("result", v),
       ("time", .num t), ("to", .str to)]
-  | .answered t to (.rejected v) => [("out", .str "answer"), ("outcome", .str "rejected"), ("rejection", v),
+  | .answered t to (.rejected v) => [("out", .str "response"), ("outcome", .str "rejected"), ("rejection", v),
       ("time", .num t), ("to", .str to)]
-  | .answered t to .invalidCaller => [("cause", .str "callers"), ("out", .str "answer"),
+  | .answered t to .invalidCaller => [("cause", .str "callers"), ("out", .str "response"),
       ("outcome", .str "invalid"), ("time", .num t), ("to", .str to)]
-  | .answered t to (.invalid rs) => [("cause", .str "rules"), ("out", .str "answer"),
+  | .answered t to (.invalid rs) => [("cause", .str "rules"), ("out", .str "response"),
       ("outcome", .str "invalid"), ("rules", .arr (rs.map .str)), ("time", .num t), ("to", .str to)]
   | .applied t v => [("out", .str "event"), ("time", .num t), ("value", v)]
-  | .sent t id x n i => [("external", .str x), ("id", .str id), ("input", i), ("name", .str n),
-      ("out", .str "request"), ("time", .num t)]
+  | .sent t id x n i => [("external", .str x), ("id", .str id), ("name", .str n),
+      ("out", .str "request"), ("payload", i), ("time", .num t)]
 
 def Line.toWire (l : Line) : Wire := .obj l.kvs
 
@@ -168,20 +168,20 @@ def Line.read (kvs : List (String × Wire)) : Except LineError Line := do
       | none => pure (.clock (← num kvs "time") none)
       | some _ => pure (.clock (← num kvs "time") (some (← str kvs "machine", ← need kvs "key")))
     | "request" => pure (.request (← num kvs "time") (← str kvs "id") (← str kvs "name") (← need kvs "caller")
-        (← need kvs "input"))
-    | "answer" => match kvs.lookup "ok", kvs.lookup "error" with
+        (← need kvs "payload"))
+    | "response" => match kvs.lookup "ok", kvs.lookup "error" with
       | some v, _ => pure (.answer (← num kvs "time") (← str kvs "to") (.ok v))
       | none, some v => pure (.answer (← num kvs "time") (← str kvs "to") (.error v))
       | none, none => throw (.missingKey "ok")
     | "event" => pure (.event (← num kvs "time") (← str kvs "name") (← need kvs "value"))
     | t => throw (.unknownTag "in" t)
   | none, some _ => match ← str kvs "out" with
-    | "answer" => do
+    | "response" => do
       let t ← num kvs "time"
       let to ← str kvs "to"
       match ← str kvs "outcome" with
       | "accepted" => pure (.answered t to .accepted)
-      | "answered" => pure (.answered t to (.answered (← need kvs "output")))
+      | "resolved" => pure (.answered t to (.answered (← need kvs "result")))
       | "rejected" => pure (.answered t to (.rejected (← need kvs "rejection")))
       | "invalid" => match ← str kvs "cause" with
         | "callers" => pure (.answered t to .invalidCaller)
@@ -190,7 +190,7 @@ def Line.read (kvs : List (String × Wire)) : Except LineError Line := do
       | o => throw (.unknownTag "outcome" o)
     | "event" => pure (.applied (← num kvs "time") (← need kvs "value"))
     | "request" => pure (.sent (← num kvs "time") (← str kvs "id") (← str kvs "external") (← str kvs "name")
-        (← need kvs "input"))
+        (← need kvs "payload"))
     | t => throw (.unknownTag "out" t)
   | none, none => throw (.missingKey "in")
 

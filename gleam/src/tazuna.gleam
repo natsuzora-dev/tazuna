@@ -392,7 +392,7 @@ pub fn request_external_command(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A request to an external's query, and the events its response becomes. It waits for its response as `request_external_command`'s does. A response that breaks the query's `ensures` is notEnabled (answerBreaks), and the request stays pending.
+/// A request to an external's query, and the events its response becomes. It waits for its response as `request_external_command`'s does. A response that breaks the query's `ensures` is notEnabled (responseBreaks), and the request stays pending.
 pub fn request_external_query(
   query _query: ExternalQuery(payload, result),
   payload _payload: payload,

@@ -173,7 +173,7 @@ def ring (t : Int) : Input svc := .clock t (some ⟨⟨0, by decide⟩, (0 : Int
 #guard summary s0 (cmd 1 5) == "accepted"
 #guard summary s0 (cmd 1 60) == "fault invariant [under 50]"
 #guard I (step svc s0 (cmd 1 60)).state.records == 0
-#guard summary (after s0 [cmd 1 5]) (.query ⟨0, by decide⟩ (1 : Int) (0 : Int)) == "answered"
+#guard summary (after s0 [cmd 1 5]) (.query ⟨0, by decide⟩ (1 : Int) (0 : Int)) == "resolved"
 #guard I (after s0 [.event ⟨0, by decide⟩ (7 : Int)]).records == 7
 #guard let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.records i).isSome) == [[false]]
 #guard let s := after s0 [cmd 1 5, cmd 1 1]
@@ -288,7 +288,7 @@ instance runnable_asking : Runnable asking := Runnable.of_effects (by
 def askingUntil : List (Input asking) :=
   [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
     .clock 10 (some ⟨⟨0, by decide⟩, (0 : Int)⟩)]
-#guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩]) == "notEnabled answerBreaks"
+#guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩]) == "notEnabled responseBreaks"
 #guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩, .answer 0 ⟨.int, (3 : Int)⟩]) == "accepted"
 def specWith (xs : List ExternalV) : SpecV := Prim.spec.den default [] rfl (([svc.decl] : List ServiceDecl), xs, ())
 #guard ((specWith [⟨"text", [.source "moved" .str default], default⟩, ⟨"clock", [.source "moved" .int default], default⟩]).services.map fun v =>
