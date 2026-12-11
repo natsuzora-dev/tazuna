@@ -1,4 +1,4 @@
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import tazuna.{type CommandContext, type Id, type QueryContext}
 import tazuna/bag
 import tazuna/duration
@@ -38,11 +38,11 @@ fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   case e, r.first {
     Added(n), _ ->
       Records(..r, total: r.total + n, moved_at: case r.total {
-        0 -> Some(ctx.now)
+        0 -> option.Some(ctx.now)
         _ -> r.moved_at
       })
-    Made(id), None -> Records(..r, first: Some(id))
-    Made(_), Some(_) | Tagged(_), _ | Pinged, _ -> r
+    Made(id), option.None -> Records(..r, first: option.Some(id))
+    Made(_), option.Some(_) | Tagged(_), _ | Pinged, _ -> r
   }
 }
 
@@ -98,7 +98,7 @@ fn is_first() -> tazuna.Query(Records, Caller, Id, Bool, tazuna.OutsideOnly) {
     callers: tazuna.outside(User, []),
     accepts: [],
     resolve: fn(c: QueryContext(Records, Caller, Id)) {
-      c.records.first == Some(c.input)
+      c.records.first == option.Some(c.input)
     },
   )
 }
@@ -131,12 +131,12 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
     timers: tazuna.timers(
       due: fn(c: tazuna.TimerContext(Records, Int, Phase)) {
         case c.state, c.records.moved_at {
-          Waiting, Some(moved_at) ->
-            Some(tazuna.Timer(
+          Waiting, option.Some(moved_at) ->
+            option.Some(tazuna.Timer(
               at: instant.add(moved_at, duration.milliseconds(10)),
               enter: Pinging,
             ))
-          _, _ -> None
+          _, _ -> option.None
         }
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
@@ -165,7 +165,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0, first: None, moved_at: None),
+    initial: Records(total: 0, first: option.None, moved_at: option.None),
     apply: apply,
     declarations: [
       tazuna.declare_command(add()),

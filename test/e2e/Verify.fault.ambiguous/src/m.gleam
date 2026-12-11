@@ -1,4 +1,4 @@
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import tazuna.{type CommandContext, type Id}
 
 pub type Records {
@@ -21,7 +21,7 @@ pub fn spec() -> tazuna.Spec {
 fn pool() -> tazuna.Service(Records) {
   tazuna.service(
     name: "pool",
-    initial: Records(last: None, bad: False),
+    initial: Records(last: option.None, bad: False),
     apply: apply,
     declarations: [
       tazuna.declare_command(make()),
@@ -40,7 +40,7 @@ fn pool() -> tazuna.Service(Records) {
 
 fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   case event {
-    Made(id) -> Records(..ctx.records, last: Some(id))
+    Made(id) -> Records(..ctx.records, last: option.Some(id))
     Bad -> Records(..ctx.records, bad: True)
   }
 }
@@ -80,7 +80,7 @@ fn mark() -> tazuna.Command(
     callers: tazuna.outside(User, []),
     accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
-      case ctx.records.last == Some(ctx.input) {
+      case ctx.records.last == option.Some(ctx.input) {
         True -> Ok([Bad])
         False -> Ok([])
       }

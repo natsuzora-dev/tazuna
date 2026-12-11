@@ -1,4 +1,4 @@
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import tazuna.{type CommandContext, type Id, type QueryContext}
 import tazuna/bag
 import tazuna/duration
@@ -37,7 +37,7 @@ fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   case e {
     Added(n) ->
       Records(total: r.total + n, moved_at: case r.total {
-        0 -> Some(ctx.now)
+        0 -> option.Some(ctx.now)
         _ -> r.moved_at
       })
     Tagged(_) | Pinged -> r
@@ -96,12 +96,12 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
     timers: tazuna.timers(
       due: fn(c: tazuna.TimerContext(Records, Int, Phase)) {
         case c.state, c.records.moved_at {
-          Waiting, Some(moved_at) ->
-            Some(tazuna.Timer(
+          Waiting, option.Some(moved_at) ->
+            option.Some(tazuna.Timer(
               at: instant.add(moved_at, duration.milliseconds(10)),
               enter: Pinging,
             ))
-          _, _ -> None
+          _, _ -> option.None
         }
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
@@ -130,7 +130,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0, moved_at: None),
+    initial: Records(total: 0, moved_at: option.None),
     apply: apply,
     declarations: [tazuna.declare_command(add()), tazuna.declare_query(total())],
     subscriptions: [],

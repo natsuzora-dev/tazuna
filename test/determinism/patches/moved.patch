@@ -5,7 +5,7 @@
    let r = ctx.records
    case e {
 -    Added(amount:) -> Records(..r, total: r.total + amount)
-     Audited(got) -> Records(..r, last: Some(got))
+     Audited(got) -> Records(..r, last: option.Some(got))
 +    Added(amount:) -> Records(..r, total: r.total + amount)
    }
  }

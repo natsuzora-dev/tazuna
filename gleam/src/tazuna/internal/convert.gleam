@@ -8,7 +8,9 @@ import gleam/result
 import gleam/string
 import tazuna/internal/ir
 import tazuna/internal/json
-import tazuna/internal/kind.{External, Recursion, RecursiveType, ShadowedImport}
+import tazuna/internal/kind.{
+  External, Recursion, RecursiveType, UnqualifiedValue,
+}
 import tazuna/internal/lower
 import tazuna/internal/names.{type Imports, InModule}
 import tazuna/internal/print
@@ -135,39 +137,37 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
         False -> Error(Nil)
       }
     })
-  let own_values =
-    list.flatten([
-      list.map(m.ast.functions, fn(d) {
-        #(d.definition.name, d.definition.location)
-      }),
-      list.map(m.ast.constants, fn(d) {
-        #(d.definition.name, d.definition.location)
-      }),
-      list.flat_map(m.ast.custom_types, fn(d) {
-        list.map(d.definition.variants, fn(v) {
-          #(v.name, d.definition.location)
-        })
-      }),
-    ])
-  // Gleam accepts a local value that shadows an unqualified import, with a
-  // warning; a spec gives each name one meaning.
-  let shadowed =
-    list.filter_map(own_values, fn(o) {
-      case list.key_find(m.imports.values, o.0) {
-        Ok(InModule(module, _)) ->
+  // A spec refers to another module's value only qualified, so each value has
+  // one spelling and no local value can shadow an imported one.
+  let unqualified =
+    list.filter_map(m.ast.imports, fn(d) {
+      let imp = d.definition
+      case imp.unqualified_values {
+        [] -> Error(Nil)
+        values ->
           Ok(finding(
             m,
-            ShadowedImport,
-            o.1,
-            o.0
-              <> " is defined here and imported from "
-              <> module
-              <> "; rename one so each name means one thing",
+            UnqualifiedValue,
+            imp.location,
+            "import "
+              <> imp.module
+              <> " names "
+              <> string.join(list.map(values, fn(v) { v.name }), ", ")
+              <> " unqualified; drop them from the import and write each qualified, as "
+              <> case imp.alias {
+              Some(g.Named(alias)) -> alias
+              _ -> names.last_segment(imp.module)
+            }
+              <> "."
+              <> {
+              list.first(values)
+              |> result.map(fn(v) { v.name })
+              |> result.unwrap("")
+            },
           ))
-        _ -> Error(Nil)
       }
     })
-  list.append(externals, shadowed)
+  list.append(externals, unqualified)
 }
 
 fn first_reference_cycle(p: ir.Program) -> List(Finding) {

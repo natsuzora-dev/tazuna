@@ -1,5 +1,5 @@
-import gleam/option.{None}
-import layout/counter/data/records.{type Event, type Records, Added}
+import gleam/option
+import layout/counter/data/records.{type Event, type Records}
 import tazuna
 import tazuna/duration
 
@@ -12,15 +12,15 @@ pub fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(Records, Event) {
     name: "a big add is followed by a one",
     after: fn(event) {
       case event {
-        Added(amount) -> amount > 10
+        records.Added(amount) -> amount > 10
       }
     },
     then: fn(_trigger, event) {
       case event {
-        Added(amount) -> amount == 1
+        records.Added(amount) -> amount == 1
       }
     },
     within: duration.milliseconds(5),
-    at: fn(_records, _trigger) { None },
+    at: fn(_records, _trigger) { option.None },
   )
 }

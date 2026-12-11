@@ -37,13 +37,12 @@ pub type Imports {
   Imports(
     module: String,
     aliases: List(#(String, String)),
-    values: List(#(String, Global)),
     types: List(#(String, Global)),
   )
 }
 
 pub fn imports(module: String, defs: List(g.Definition(g.Import))) -> Imports {
-  list.fold(defs, Imports(module, [], [], []), fn(acc, d) {
+  list.fold(defs, Imports(module, [], []), fn(acc, d) {
     let imp = d.definition
     let alias = case imp.alias {
       Some(g.Named(a)) -> [#(a, imp.module)]
@@ -58,18 +57,17 @@ pub fn imports(module: String, defs: List(g.Definition(g.Import))) -> Imports {
     Imports(
       module:,
       aliases: list.append(acc.aliases, alias),
-      values: list.append(acc.values, unqualified(imp.unqualified_values)),
       types: list.append(acc.types, unqualified(imp.unqualified_types)),
     )
   })
 }
 
-fn last_segment(module: String) -> String {
+pub fn last_segment(module: String) -> String {
   string.split(module, "/") |> list.last |> result.unwrap(module)
 }
 
 pub fn spell_value(imports: Imports, target: Global) -> Result(String, Nil) {
-  spell(imports, imports.values, target)
+  spell(imports, [], target)
 }
 
 pub fn spell_type(imports: Imports, target: Global) -> Result(String, Nil) {

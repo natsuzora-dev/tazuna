@@ -1,4 +1,4 @@
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import tazuna.{type CommandContext}
 import tazuna/duration
 import tazuna/instant.{type Instant}
@@ -196,7 +196,7 @@ fn notify() -> tazuna.Reaction(Records, Event) {
 fn probe() -> tazuna.Service(Marks) {
   tazuna.service(
     name: "probe",
-    initial: Marks(h: None, at: None, hit: False),
+    initial: Marks(h: option.None, at: option.None, hit: False),
     apply: apply_mark,
     declarations: [
       tazuna.declare_command(open()),
@@ -215,8 +215,8 @@ fn probe() -> tazuna.Service(Marks) {
 fn apply_mark(ctx: tazuna.ApplyContext(Marks), event: MarkEvent) -> Marks {
   let records = ctx.records
   case event {
-    Opened(h) -> Marks(..records, h: Some(h))
-    Marked(at) -> Marks(..records, at: Some(at))
+    Opened(h) -> Marks(..records, h: option.Some(h))
+    Marked(at) -> Marks(..records, at: option.Some(at))
     Hit -> Marks(..records, hit: True)
   }
 }
@@ -273,7 +273,7 @@ fn check() -> tazuna.Command(
     accepts: [],
     decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
       case ctx.records.h, ctx.records.at {
-        Some(h), Some(at) ->
+        option.Some(h), option.Some(at) ->
           case
             instant.is_after(
               instant.add(ctx.now, duration.milliseconds(30)),

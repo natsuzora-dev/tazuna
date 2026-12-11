@@ -1,4 +1,4 @@
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import tazuna.{type CommandContext, type TimerContext}
 import tazuna/duration
 import tazuna/instant.{type Instant}
@@ -210,7 +210,7 @@ fn counter() -> tazuna.Service(Records) {
         after: fn(_event: Event) { True },
         then: fn(_t: Event, _event: Event) { False },
         within: duration.milliseconds(1),
-        at: fn(_records: Records, _event: Event) { None },
+        at: fn(_records: Records, _event: Event) { option.None },
       ),
     ],
     cascade: 1,
@@ -365,11 +365,11 @@ fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
       due: fn(ctx: TimerContext(AlarmRecords, Int, Phase)) {
         case ctx.state, table.get(ctx.records.opened, ctx.key) {
           Waiting, Ok(at) ->
-            Some(tazuna.Timer(
+            option.Some(tazuna.Timer(
               at: instant.add(at, duration.milliseconds(50)),
               enter: Rang,
             ))
-          _, _ -> None
+          _, _ -> option.None
         }
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
@@ -386,10 +386,10 @@ fn arming_deadline(
   case trigger {
     Armed(k) ->
       case table.get(records.armed, k) {
-        Ok(at) -> Some(at)
-        Error(Nil) -> None
+        Ok(at) -> option.Some(at)
+        Error(Nil) -> option.None
       }
-    Opened(_) -> None
+    Opened(_) -> option.None
   }
 }
 
@@ -515,10 +515,11 @@ fn replies() -> tazuna.Service(ReplyRecords) {
           case t {
             Asked(k) ->
               case table.get(records.asked, k) {
-                Ok(at) -> Some(instant.add(at, duration.milliseconds(10)))
-                Error(Nil) -> None
+                Ok(at) ->
+                  option.Some(instant.add(at, duration.milliseconds(10)))
+                Error(Nil) -> option.None
               }
-            Replied(_) -> None
+            Replied(_) -> option.None
           }
         },
       ),
@@ -590,11 +591,11 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
       due: fn(ctx: TimerContext(ReplyRecords, Int, Reply)) {
         case ctx.state, table.get(ctx.records.asked, ctx.key) {
           Pending, Ok(at) ->
-            Some(tazuna.Timer(
+            option.Some(tazuna.Timer(
               at: instant.add(at, duration.milliseconds(10)),
               enter: Replying,
             ))
-          _, _ -> None
+          _, _ -> option.None
         }
       },
       firing: tazuna.no_bound(),

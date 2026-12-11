@@ -1,10 +1,7 @@
 //// The events that write orders' records, and the rules the records keep.
 
 import shop_spec/inventory.{type StockEvent}
-import shop_spec/orders.{
-  type Line, type Reason, type Records, type Status, AwaitingPayment,
-  AwaitingStock, Cancelled, Confirmed, Order, Records,
-}
+import shop_spec/orders.{type Line, type Reason, type Records, type Status}
 import shop_spec/payments.{type PaymentEvent}
 import tazuna.{type ApplyContext, type Id}
 import tazuna/bag.{type Bag}
@@ -26,26 +23,30 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
     PriceSet(sku:, price:) ->
-      Records(..records, prices: table.insert(records.prices, sku, price))
+      orders.Records(
+        ..records,
+        prices: table.insert(records.prices, sku, price),
+      )
     OrderPlaced(order:, email:, lines:, total:) ->
-      Records(
+      orders.Records(
         ..records,
         orders: table.insert(
           records.orders,
           order,
-          Order(
+          orders.Order(
             email:,
             lines:,
             total:,
-            status: AwaitingStock,
+            status: orders.AwaitingStock,
             pay_by: instant.add(ctx.now, time_to_pay()),
           ),
         ),
       )
-    PaymentRequested(order:, ..) -> set_status(records, order, AwaitingPayment)
-    OrderConfirmed(order:) -> set_status(records, order, Confirmed)
+    PaymentRequested(order:, ..) ->
+      set_status(records, order, orders.AwaitingPayment)
+    OrderConfirmed(order:) -> set_status(records, order, orders.Confirmed)
     OrderCancelled(order:, reason:) ->
-      set_status(records, order, Cancelled(reason:))
+      set_status(records, order, orders.Cancelled(reason:))
     StockNews(..) | PaymentNews(..) -> records
   }
 }
@@ -57,9 +58,13 @@ pub fn time_to_pay() -> Duration {
 fn set_status(records: Records, order: Id, status: Status) -> Records {
   case table.get(records.orders, order) {
     Ok(found) ->
-      Records(
+      orders.Records(
         ..records,
-        orders: table.insert(records.orders, order, Order(..found, status:)),
+        orders: table.insert(
+          records.orders,
+          order,
+          orders.Order(..found, status:),
+        ),
       )
     Error(Nil) -> records
   }
@@ -67,8 +72,8 @@ fn set_status(records: Records, order: Id, status: Status) -> Records {
 
 pub fn is_open(status: Status) -> Bool {
   case status {
-    AwaitingStock | AwaitingPayment -> True
-    Confirmed | Cancelled(..) -> False
+    orders.AwaitingStock | orders.AwaitingPayment -> True
+    orders.Confirmed | orders.Cancelled(..) -> False
   }
 }
 

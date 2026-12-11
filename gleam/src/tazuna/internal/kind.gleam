@@ -42,7 +42,7 @@ pub type Restricted {
   ForeignType
   Recursion
   RecursiveType
-  ShadowedImport
+  UnqualifiedValue
   MixedReference
   AnnotationNeeded
 }
@@ -69,7 +69,7 @@ pub const all = [
   Restricted(ForeignType),
   Restricted(Recursion),
   Restricted(RecursiveType),
-  Restricted(ShadowedImport),
+  Restricted(UnqualifiedValue),
   Restricted(MixedReference),
   Restricted(AnnotationNeeded),
 ]
@@ -92,7 +92,7 @@ pub const restricted = [
   ForeignType,
   Recursion,
   RecursiveType,
-  ShadowedImport,
+  UnqualifiedValue,
   MixedReference,
   AnnotationNeeded,
 ]
@@ -120,7 +120,7 @@ pub fn name(kind: Kind) -> String {
     Restricted(ForeignType) -> "Restricted.foreignType"
     Restricted(Recursion) -> "Restricted.recursion"
     Restricted(RecursiveType) -> "Restricted.recursiveType"
-    Restricted(ShadowedImport) -> "Restricted.shadowedImport"
+    Restricted(UnqualifiedValue) -> "Restricted.unqualifiedValue"
     Restricted(MixedReference) -> "Restricted.mixedReference"
     Restricted(AnnotationNeeded) -> "Restricted.annotationNeeded"
   }
@@ -162,7 +162,7 @@ fn outcome(kind: Kind) -> #(Int, Int) {
     Restricted(ForeignType) -> #(2, 1)
     Restricted(Recursion) -> #(2, 1)
     Restricted(RecursiveType) -> #(2, 1)
-    Restricted(ShadowedImport) -> #(2, 1)
+    Restricted(UnqualifiedValue) -> #(2, 1)
     Restricted(MixedReference) -> #(2, 1)
     Restricted(AnnotationNeeded) -> #(2, 1)
   }

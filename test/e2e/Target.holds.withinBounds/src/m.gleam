@@ -1,4 +1,4 @@
-import gleam/option.{None}
+import gleam/option
 import tazuna.{type CommandContext}
 import tazuna/duration
 import tazuna/table.{type Table}
@@ -132,7 +132,7 @@ fn every_task_is_titled() -> tazuna.Deadline(Records, Event) {
       }
     },
     within: duration.milliseconds(0),
-    at: fn(_records: Records, _trigger: Event) { None },
+    at: fn(_records: Records, _trigger: Event) { option.None },
   )
 }
 

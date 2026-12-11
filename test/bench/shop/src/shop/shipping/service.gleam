@@ -2,16 +2,13 @@
 //// carrier and follows the carrier's scans. A parcel not delivered five
 //// days after booking is reported late, and the customer hears about it.
 
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import shop/carrier.{type Scan}
 import shop/mailer
 import shop/orders.{type OrderCancelled, type OrderPlaced}
 import shop/payments.{type PaymentOutcome}
-import shop/shared.{type Caller, type Line, Customer, Staff}
-import shop/shipping.{
-  type Records, type ShipState, type Shipment, Booked, Booking, Cancelled,
-  Delivered, OutForDelivery, Pending, Records, Returned, Shipment, Stuck,
-}
+import shop/shared.{type Caller, type Line}
+import shop/shipping.{type Records, type ShipState, type Shipment}
 import tazuna.{
   type ApplyContext, type CommandContext, type Id, type QueryContext,
   type ReactionContext, type TimerContext,
@@ -56,7 +53,7 @@ pub type Transit {
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "shipping",
-    initial: Records(shipments: table.new()),
+    initial: shipping.Records(shipments: table.new()),
     apply: apply,
     declarations: [
       tazuna.declare_command(change_address()),
@@ -89,51 +86,76 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
       case table.get(records.shipments, placed.order) {
         Ok(_) -> records
         Error(Nil) ->
-          Records(shipments: table.insert(
+          shipping.Records(shipments: table.insert(
             records.shipments,
             placed.order,
-            Shipment(
+            shipping.Shipment(
               email: placed.email,
               address: placed.address,
               items: bag.sum(placed.lines, of: quantity),
-              state: Pending,
-              tracking: None,
+              state: shipping.Pending,
+              tracking: option.None,
               late_at: ctx.now,
               reported_late: False,
             ),
           ))
       }
     PaymentNews(payments.ChargeCaptured(order, _amount)) ->
-      change(records, order, fn(state) { state == Pending }, into(Booking))
+      change(
+        records,
+        order,
+        fn(state) { state == shipping.Pending },
+        into(shipping.Booking),
+      )
     PaymentNews(_) -> records
     CalledOff(cancelled) ->
-      change(records, cancelled.order, not_yet_booked, into(Cancelled))
+      change(records, cancelled.order, not_yet_booked, into(shipping.Cancelled))
     Scanned(carrier.OutForDelivery(tracking)) ->
-      scanned(records, tracking, fn(state) { state == Booked }, OutForDelivery)
+      scanned(
+        records,
+        tracking,
+        fn(state) { state == shipping.Booked },
+        shipping.OutForDelivery,
+      )
     Scanned(carrier.DeliveredTo(tracking)) ->
-      scanned(records, tracking, travelling, Delivered)
+      scanned(records, tracking, travelling, shipping.Delivered)
     Scanned(carrier.ReturnedToSender(tracking)) ->
-      scanned(records, tracking, travelling, Returned)
+      scanned(records, tracking, travelling, shipping.Returned)
     LabelIssued(order, tracking) ->
-      change(records, order, fn(state) { state == Booking }, fn(shipment) {
-        Shipment(
-          ..shipment,
-          state: Booked,
-          tracking: Some(tracking),
-          late_at: instant.add(ctx.now, duration.hours(5 * 24)),
-        )
-      })
+      change(
+        records,
+        order,
+        fn(state) { state == shipping.Booking },
+        fn(shipment) {
+          shipping.Shipment(
+            ..shipment,
+            state: shipping.Booked,
+            tracking: option.Some(tracking),
+            late_at: instant.add(ctx.now, duration.hours(5 * 24)),
+          )
+        },
+      )
     BookingFailed(order, _reason) ->
-      change(records, order, fn(state) { state == Booking }, into(Stuck))
+      change(
+        records,
+        order,
+        fn(state) { state == shipping.Booking },
+        into(shipping.Stuck),
+      )
     AddressChanged(order, address) ->
       change(records, order, not_yet_booked, fn(shipment) {
-        Shipment(..shipment, address: address)
+        shipping.Shipment(..shipment, address: address)
       })
     Rebooked(order) ->
-      change(records, order, fn(state) { state == Stuck }, into(Booking))
+      change(
+        records,
+        order,
+        fn(state) { state == shipping.Stuck },
+        into(shipping.Booking),
+      )
     ParcelLate(order) ->
       change(records, order, travelling, fn(shipment) {
-        Shipment(..shipment, reported_late: True)
+        shipping.Shipment(..shipment, reported_late: True)
       })
   }
 }
@@ -152,7 +174,7 @@ fn change(
     Ok(shipment) ->
       case when(shipment.state) {
         True ->
-          Records(shipments: table.insert(
+          shipping.Records(shipments: table.insert(
             records.shipments,
             order,
             to(shipment),
@@ -164,11 +186,13 @@ fn change(
 }
 
 fn into(state: ShipState) -> fn(Shipment) -> Shipment {
-  fn(shipment) { Shipment(..shipment, state: state) }
+  fn(shipment) { shipping.Shipment(..shipment, state: state) }
 }
 
 fn not_yet_booked(state: ShipState) -> Bool {
-  state == Pending || state == Booking || state == Stuck
+  state == shipping.Pending
+  || state == shipping.Booking
+  || state == shipping.Stuck
 }
 
 /// Moves every parcel with the tracking number from one state to another.
@@ -178,10 +202,10 @@ fn scanned(
   from: fn(ShipState) -> Bool,
   to: ShipState,
 ) -> Records {
-  Records(
+  shipping.Records(
     shipments: table.map_values(records.shipments, with: fn(_order, shipment) {
-      case shipment.tracking == Some(tracking) && from(shipment.state) {
-        True -> Shipment(..shipment, state: to)
+      case shipment.tracking == option.Some(tracking) && from(shipment.state) {
+        True -> shipping.Shipment(..shipment, state: to)
         False -> shipment
       }
     }),
@@ -189,7 +213,7 @@ fn scanned(
 }
 
 fn travelling(state: ShipState) -> Bool {
-  state == Booked || state == OutForDelivery
+  state == shipping.Booked || state == shipping.OutForDelivery
 }
 
 pub fn change_address() -> tazuna.Command(
@@ -202,7 +226,7 @@ pub fn change_address() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "change address",
-    callers: tazuna.outside(Customer, [Staff]),
+    callers: tazuna.outside(shared.Customer, [shared.Staff]),
     accepts: [
       tazuna.rule("address is given", fn(input: AddressChange) {
         input.address != ""
@@ -215,7 +239,7 @@ pub fn change_address() -> tazuna.Command(
         or: UnknownShipment,
       )
       use <- tazuna.require(
-        shipment.state == Pending || shipment.state == Stuck,
+        shipment.state == shipping.Pending || shipment.state == shipping.Stuck,
         or: AlreadyBooked,
       )
       Ok([AddressChanged(ctx.input.order, ctx.input.address)])
@@ -245,7 +269,7 @@ pub fn rebook() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "rebook",
-    callers: tazuna.outside(Staff, []),
+    callers: tazuna.outside(shared.Staff, []),
     accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use shipment <- table.lookup(
@@ -253,14 +277,15 @@ pub fn rebook() -> tazuna.Command(
         ctx.input,
         or: UnknownShipment,
       )
-      use <- tazuna.require(shipment.state == Stuck, or: NotStuck)
+      use <- tazuna.require(shipment.state == shipping.Stuck, or: NotStuck)
       Ok([Rebooked(ctx.input)])
     },
     ensures: [
       tazuna.rule(
         "the parcel is booked again",
         fn(after: tazuna.After(Records, Caller, Id)) {
-          state_of(after.records, after.ctx.input) == Some(Booking)
+          state_of(after.records, after.ctx.input)
+          == option.Some(shipping.Booking)
         },
       ),
     ],
@@ -269,8 +294,8 @@ pub fn rebook() -> tazuna.Command(
 
 fn state_of(records: Records, order: Id) -> Option(ShipState) {
   case table.get(records.shipments, order) {
-    Ok(shipment) -> Some(shipment.state)
-    Error(Nil) -> None
+    Ok(shipment) -> option.Some(shipment.state)
+    Error(Nil) -> option.None
   }
 }
 
@@ -308,12 +333,12 @@ pub fn tracking() -> tazuna.Query(
 ) {
   tazuna.query(
     name: "tracking",
-    callers: tazuna.outside(Customer, [Staff]),
+    callers: tazuna.outside(shared.Customer, [shared.Staff]),
     accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.shipments, ctx.input) {
         Ok(shipment) -> shipment.tracking
-        Error(Nil) -> None
+        Error(Nil) -> option.None
       }
     },
   )
@@ -326,7 +351,7 @@ fn booking() -> tazuna.Machine(Records, Event, Id, Booking) {
     instances: fn(records: Records) {
       table.keys(
         table.filter(records.shipments, keeping: fn(_order, shipment) {
-          shipment.state == Booking
+          shipment.state == shipping.Booking
         }),
       )
     },
@@ -382,8 +407,8 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
       due: fn(ctx: TimerContext(Records, Id, Transit)) {
         case ctx.state, table.get(ctx.records.shipments, ctx.key) {
           InTransit, Ok(shipment) ->
-            Some(tazuna.Timer(at: shipment.late_at, enter: Late))
-          _, _ -> None
+            option.Some(tazuna.Timer(at: shipment.late_at, enter: Late))
+          _, _ -> option.None
         }
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
@@ -405,7 +430,7 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
         "a parcel on its way has a tracking number",
         fn(ctx: tazuna.MachineContext(Records, Id, Transit)) {
           case table.get(ctx.records.shipments, ctx.key) {
-            Ok(shipment) -> shipment.tracking != None
+            Ok(shipment) -> shipment.tracking != option.None
             Error(Nil) -> False
           }
         },
@@ -467,8 +492,10 @@ fn invariants() -> List(tazuna.Rule(Records)) {
     tazuna.rule("a booked parcel has a tracking number", fn(records: Records) {
       table.all(records.shipments, satisfying: fn(_order, shipment) {
         case shipment.state {
-          Booked | OutForDelivery | Delivered | Returned ->
-            shipment.tracking != None
+          shipping.Booked
+          | shipping.OutForDelivery
+          | shipping.Delivered
+          | shipping.Returned -> shipment.tracking != option.None
           _ -> True
         }
       })
@@ -506,15 +533,15 @@ fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Deadline
             Ok(shipment) ->
               case
                 travelling(shipment.state)
-                && shipment.tracking == Some(tracking)
+                && shipment.tracking == option.Some(tracking)
                 && !shipment.reported_late
               {
-                True -> Some(shipment.late_at)
-                False -> None
+                True -> option.Some(shipment.late_at)
+                False -> option.None
               }
-            Error(Nil) -> None
+            Error(Nil) -> option.None
           }
-        _ -> None
+        _ -> option.None
       }
     },
   )

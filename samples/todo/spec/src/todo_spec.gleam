@@ -1,7 +1,7 @@
 //// A todo service: users add tasks and complete them, and an hour after a
 //// task is added, if it is still open, the service mails a reminder.
 
-import gleam/option.{None, Some}
+import gleam/option
 import tazuna.{
   type ApplyContext, type CommandContext, type Id, type QueryContext,
   type TimerContext,
@@ -223,8 +223,8 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
       due: fn(ctx: TimerContext(Records, Id, Phase)) {
         case ctx.state, table.get(ctx.records.tasks, ctx.key) {
           Waiting, Ok(Task(reminder: Pending(at:), ..)) ->
-            Some(tazuna.Timer(at:, enter: Due))
-          _, _ -> None
+            option.Some(tazuna.Timer(at:, enter: Due))
+          _, _ -> option.None
         }
       },
       firing: tazuna.late_by_at_most(firing_bound()),
@@ -306,10 +306,10 @@ fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Deadline(
         Added(task:, ..) ->
           case table.get(records.tasks, task) {
             Ok(Task(reminder: Pending(at:), ..)) ->
-              Some(instant.add(at, firing_bound()))
-            Ok(Task(reminder: Sent, ..)) | Error(Nil) -> None
+              option.Some(instant.add(at, firing_bound()))
+            Ok(Task(reminder: Sent, ..)) | Error(Nil) -> option.None
           }
-        _ -> None
+        _ -> option.None
       }
     },
   )

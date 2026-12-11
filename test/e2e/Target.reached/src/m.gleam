@@ -1,4 +1,4 @@
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import tazuna.{type CommandContext}
 import tazuna/date.{type Date}
 import tazuna/duration
@@ -74,7 +74,7 @@ pub fn model() -> tazuna.Model {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0, until: None),
+    initial: Records(total: 0, until: option.None),
     apply: apply,
     declarations: [
       tazuna.declare_command(add()),
@@ -94,7 +94,7 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
     Added(n) ->
       Records(
         total: ctx.records.total + n,
-        until: Some(instant.add(ctx.now, open_for())),
+        until: option.Some(instant.add(ctx.now, open_for())),
       )
   }
 }
@@ -162,12 +162,12 @@ fn decide_schedule(
 ) -> Result(List(Event), Refusal) {
   case ctx.input.by == tazuna.outside_id("admin"), ctx.records.until {
     False, _ -> Error(NotAdmin)
-    True, Some(until) ->
+    True, option.Some(until) ->
       case instant.is_after(ctx.input.at, until) {
         True -> Error(Late)
         False -> Ok([Added(days(ctx.input.day))])
       }
-    True, None -> Ok([Added(days(ctx.input.day))])
+    True, option.None -> Ok([Added(days(ctx.input.day))])
   }
 }
 
@@ -181,6 +181,6 @@ fn acknowledged() -> tazuna.Deadline(Records, Event) {
     after: fn(_event: Event) { True },
     then: fn(_t: Event, _event: Event) { False },
     within: duration.milliseconds(1),
-    at: fn(_records: Records, _event: Event) { None },
+    at: fn(_records: Records, _event: Event) { option.None },
   )
 }

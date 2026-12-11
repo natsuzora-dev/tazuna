@@ -1,4 +1,4 @@
-import gleam/option.{None}
+import gleam/option
 import tazuna.{type CommandContext}
 import tazuna/duration
 import tazuna/table.{type Table}
@@ -55,14 +55,14 @@ fn tasks(name: String) -> tazuna.Service(Records) {
         after: fn(_e: Event) { True },
         then: fn(_trigger: Event, _e: Event) { True },
         within: duration.milliseconds(1),
-        at: fn(_r: Records, _trigger: Event) { None },
+        at: fn(_r: Records, _trigger: Event) { option.None },
       ),
       tazuna.deadline(
         name: "added",
         after: fn(_e: Event) { True },
         then: fn(_trigger: Event, _e: Event) { True },
         within: duration.milliseconds(5),
-        at: fn(_r: Records, _trigger: Event) { None },
+        at: fn(_r: Records, _trigger: Event) { option.None },
       ),
     ],
     cascade: 3,

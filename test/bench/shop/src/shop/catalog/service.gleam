@@ -1,9 +1,9 @@
 //// The catalog: the products the shop sells, their prices, and day-long
 //// sales. Staff edit it; everyone reads prices from it.
 
-import gleam/option.{type Option, None, Some}
-import shop/catalog.{type Records, Product, Records, Sale}
-import shop/shared.{type Caller, Customer, Staff}
+import gleam/option.{type Option}
+import shop/catalog.{type Records}
+import shop/shared.{type Caller}
 import tazuna.{
   type ApplyContext, type CommandContext, type QueryContext, type TimerContext,
 }
@@ -49,7 +49,7 @@ pub type SalePhase {
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "catalog",
-    initial: Records(products: table.new(), sales: table.new()),
+    initial: catalog.Records(products: table.new(), sales: table.new()),
     apply: apply,
     declarations: [
       tazuna.declare_command(add_product()),
@@ -73,23 +73,23 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
     ProductAdded(sku, name, price) ->
-      Records(
+      catalog.Records(
         ..records,
         products: table.insert(
           records.products,
           sku,
-          Product(name: name, price: price, active: True),
+          catalog.Product(name: name, price: price, active: True),
         ),
       )
     PriceSet(sku, price) ->
       case table.get(records.products, sku) {
         Ok(product) ->
-          Records(
+          catalog.Records(
             ..records,
             products: table.insert(
               records.products,
               sku,
-              Product(..product, price: price),
+              catalog.Product(..product, price: price),
             ),
           )
         Error(Nil) -> records
@@ -97,27 +97,30 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
     ProductRetired(sku) ->
       case table.get(records.products, sku) {
         Ok(product) ->
-          Records(
+          catalog.Records(
             ..records,
             products: table.insert(
               records.products,
               sku,
-              Product(..product, active: False),
+              catalog.Product(..product, active: False),
             ),
           )
         Error(Nil) -> records
       }
     SaleStarted(sku, percent) ->
-      Records(
+      catalog.Records(
         ..records,
         sales: table.insert(
           records.sales,
           sku,
-          Sale(percent: percent, ends: instant.add(ctx.now, duration.hours(24))),
+          catalog.Sale(
+            percent: percent,
+            ends: instant.add(ctx.now, duration.hours(24)),
+          ),
         ),
       )
     SaleEnded(sku) ->
-      Records(..records, sales: table.delete(records.sales, sku))
+      catalog.Records(..records, sales: table.delete(records.sales, sku))
   }
 }
 
@@ -131,7 +134,7 @@ pub fn add_product() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add product",
-    callers: tazuna.outside(Staff, []),
+    callers: tazuna.outside(shared.Staff, []),
     accepts: [
       tazuna.rule("sku has 3 to 12 characters", fn(input: NewProduct) {
         valid_sku(input.sku)
@@ -153,7 +156,7 @@ pub fn add_product() -> tazuna.Command(
         "the product is on sale at its price",
         fn(after: tazuna.After(Records, Caller, NewProduct)) {
           table.get(after.records.products, after.ctx.input.sku)
-          == Ok(Product(
+          == Ok(catalog.Product(
             name: after.ctx.input.name,
             price: after.ctx.input.price,
             active: True,
@@ -178,7 +181,7 @@ pub fn change_price() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "change price",
-    callers: tazuna.outside(Staff, []),
+    callers: tazuna.outside(shared.Staff, []),
     accepts: [
       tazuna.rule("price is positive", fn(input: PriceChange) {
         input.price > 0
@@ -217,7 +220,7 @@ pub fn retire_product() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "retire product",
-    callers: tazuna.outside(Staff, []),
+    callers: tazuna.outside(shared.Staff, []),
     accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, String)) {
       use product <- table.lookup(
@@ -256,7 +259,7 @@ pub fn start_sale() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "start sale",
-    callers: tazuna.outside(Staff, []),
+    callers: tazuna.outside(shared.Staff, []),
     accepts: [
       tazuna.rule("between 1 and 90 percent off", fn(input: SaleStart) {
         input.percent >= 1 && input.percent <= 90
@@ -326,16 +329,17 @@ pub fn price_of() -> tazuna.Query(
 ) {
   tazuna.query(
     name: "price of",
-    callers: tazuna.outside(Customer, [Staff]),
+    callers: tazuna.outside(shared.Customer, [shared.Staff]),
     accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       case table.get(ctx.records.products, ctx.input) {
         Ok(product) if product.active ->
           case table.get(ctx.records.sales, ctx.input) {
-            Ok(sale) -> Some(product.price * { 100 - sale.percent } / 100)
-            Error(Nil) -> Some(product.price)
+            Ok(sale) ->
+              option.Some(product.price * { 100 - sale.percent } / 100)
+            Error(Nil) -> option.Some(product.price)
           }
-        _ -> None
+        _ -> option.None
       }
     },
   )
@@ -351,8 +355,9 @@ fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
     timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, String, SalePhase)) {
         case ctx.state, table.get(ctx.records.sales, ctx.key) {
-          Running, Ok(sale) -> Some(tazuna.Timer(at: sale.ends, enter: Over))
-          _, _ -> None
+          Running, Ok(sale) ->
+            option.Some(tazuna.Timer(at: sale.ends, enter: Over))
+          _, _ -> option.None
         }
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
@@ -437,10 +442,10 @@ fn a_sale_ends_within_a_day() -> tazuna.Deadline(Records, Event) {
       case trigger {
         SaleStarted(sku:, ..) ->
           case table.get(records.sales, sku) {
-            Ok(sale) -> Some(sale.ends)
-            Error(Nil) -> None
+            Ok(sale) -> option.Some(sale.ends)
+            Error(Nil) -> option.None
           }
-        _ -> None
+        _ -> option.None
       }
     },
   )

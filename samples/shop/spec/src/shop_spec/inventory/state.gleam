@@ -1,6 +1,6 @@
 //// The events that write inventory's records, and the rules the records keep.
 
-import shop_spec/inventory.{type Records, Records}
+import shop_spec/inventory.{type Records}
 import shop_spec/orders.{type Line, type OrderEvent}
 import tazuna.{type ApplyContext, type Id}
 import tazuna/bag.{type Bag}
@@ -17,7 +17,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
     ProductRestocked(sku:, units:) ->
-      Records(
+      inventory.Records(
         ..records,
         stock: table.insert(
           records.stock,
@@ -26,7 +26,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
         ),
       )
     StockHeld(order:, lines:) ->
-      Records(
+      inventory.Records(
         stock: take_off_shelf(records.stock, lines),
         holds: table.insert(records.holds, order, lines),
       )
@@ -34,14 +34,14 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
     OrderNews(news: orders.OrderWithdrawn(order:)) ->
       case table.get(records.holds, order) {
         Ok(found) ->
-          Records(
+          inventory.Records(
             stock: put_back_on_shelf(records.stock, found),
             holds: table.delete(records.holds, order),
           )
         Error(Nil) -> records
       }
     OrderNews(news: orders.OrderPaid(order:)) ->
-      Records(..records, holds: table.delete(records.holds, order))
+      inventory.Records(..records, holds: table.delete(records.holds, order))
     OrderNews(..) -> records
   }
 }

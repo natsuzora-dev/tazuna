@@ -81,8 +81,8 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.keepingBuiltinValue` | `specPlace` | Call the built-in where it is named, with the function it keeps written at the call. |
 | `Restricted.structureValue` | `specPlace` | Give built-ins types that hold only data, and build structure values only in the functions that assemble the spec. |
 | `Restricted.functionChoice` | `specPlace` | Call each function by name in its own branch, and pick the result instead of the function. |
-| `Restricted.shadowedImport` | `specPlace` | Rename the local value, or drop the unqualified import. |
-| `Restricted.mixedReference` | `specPlace` | Refer to the value or type one way in the module. |
+| `Restricted.unqualifiedValue` | `specPlace` | Drop the value from the import and write it qualified, as `option.Some`. |
+| `Restricted.mixedReference` | `specPlace` | Write the type unqualified, as the import names it. |
 | `Restricted.multiVariantUpdate` | `specPlace` | Match the record with `case` and `V(..) as x`, then update `x`. |
 | `Restricted.variantField` | `specPlace` | Match the value with `case` and `V(..) as x`, then read the field of `x`. |
 | `Restricted.annotationNeeded` | `specPlace` | Annotate the parameter, return type or constant the message names. |

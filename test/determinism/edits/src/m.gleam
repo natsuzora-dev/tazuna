@@ -1,4 +1,4 @@
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import tazuna.{type CommandContext}
 
 pub type Records {
@@ -27,7 +27,7 @@ fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   let r = ctx.records
   case e {
     Added(amount:) -> Records(..r, total: r.total + amount)
-    Audited(got) -> Records(..r, last: Some(got))
+    Audited(got) -> Records(..r, last: option.Some(got))
   }
 }
 
@@ -125,7 +125,7 @@ fn recheck() -> tazuna.Reaction(Records, Event) {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0, last: None),
+    initial: Records(total: 0, last: option.None),
     apply: apply,
     declarations: [
       tazuna.declare_command(add()),

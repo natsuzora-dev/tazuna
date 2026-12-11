@@ -4,7 +4,7 @@
 //// value. Asymmetric operands make a swapped argument or a clause taken out of
 //// order show as another value.
 
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import tazuna
 
 pub type Point {
@@ -66,7 +66,7 @@ pub fn ints() -> List(#(String, Int)) {
     #("guarded_field(Rect(w: 4, h: 9))", guarded_field(Rect(w: 4, h: 9))),
     #(
       "nested_field(Some(Rect(w: 6, h: 1)))",
-      nested_field(Some(Rect(w: 6, h: 1))),
+      nested_field(option.Some(Rect(w: 6, h: 1))),
     ),
     #("let_field(3)", let_field(3)),
     #("shadowed_let_field(3)", shadowed_let_field(3)),
@@ -94,9 +94,9 @@ pub fn ints() -> List(#(String, Int)) {
     #("tupled(#(1, \"a\"))", tupled(#(1, "a"))),
     #("tupled(#(1, \"b\"))", tupled(#(1, "b"))),
     #("tupled(#(2, \"a\"))", tupled(#(2, "a"))),
-    #("optional(Some(3))", optional(Some(3))),
-    #("optional(Some(1))", optional(Some(1))),
-    #("optional(None)", optional(None)),
+    #("optional(Some(3))", optional(option.Some(3))),
+    #("optional(Some(1))", optional(option.Some(1))),
+    #("optional(None)", optional(option.None)),
     #("result(Ok(3))", result(Ok(3))),
     #("result(Error(4))", result(Error(4))),
     #("text(\"a\")", text("a")),
@@ -145,7 +145,7 @@ pub fn bools() -> List(#(String, Bool)) {
     #("[[1], []] == [[1], []]", same([[1], []], [[1], []])),
     #("#(1, \"a\") == #(1, \"a\")", same(#(1, "a"), #(1, "a"))),
     #("\"\\u{E9}\" == \"e\\u{301}\"", same("\u{E9}", "e\u{301}")),
-    #("Some(1) != None", differ(Some(1), None)),
+    #("Some(1) != None", differ(option.Some(1), option.None)),
     #("Ok(1) == Error(1)", same(Ok(1), Error(1))),
   ]
 }
@@ -274,7 +274,7 @@ fn guarded_field(s: Shape) -> Int {
 
 fn nested_field(o: Option(Shape)) -> Int {
   case o {
-    Some(Rect(..) as r) -> r.w - r.h
+    option.Some(Rect(..) as r) -> r.w - r.h
     _ -> 0
   }
 }
@@ -355,9 +355,9 @@ fn tupled(t: #(Int, String)) -> Int {
 
 fn optional(o: Option(Int)) -> Int {
   case o {
-    Some(x) if x > 2 -> x
-    Some(_) -> 0
-    None -> -1
+    option.Some(x) if x > 2 -> x
+    option.Some(_) -> 0
+    option.None -> -1
   }
 }
 

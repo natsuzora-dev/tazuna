@@ -1,4 +1,4 @@
-import gleam/option.{None}
+import gleam/option
 import tazuna.{type CommandContext}
 import tazuna/duration
 import tazuna/table.{type Table}
@@ -50,7 +50,7 @@ fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
     initial: Idle,
     on: fn(_c, _e) { tazuna.Stay },
     timers: tazuna.timers(
-      due: fn(_c: tazuna.TimerContext(Records, Int, Phase)) { None },
+      due: fn(_c: tazuna.TimerContext(Records, Int, Phase)) { option.None },
       firing: tazuna.late_by_at_most(duration.milliseconds(-1)),
     ),
     effect: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
@@ -74,7 +74,7 @@ fn tasks(name: String) -> tazuna.Service(Records) {
         after: fn(_e: Event) { True },
         then: fn(_trigger: Event, _e: Event) { True },
         within: duration.milliseconds(-1),
-        at: fn(_r: Records, _trigger: Event) { None },
+        at: fn(_r: Records, _trigger: Event) { option.None },
       ),
     ],
     cascade: -1,

@@ -1,4 +1,4 @@
-import layout/counter/data/records.{type Records, Records}
+import layout/counter/data/records.{type Records}
 import layout/counter/rules/checks
 import layout/counter/steps/add
 import layout/counter/steps/apply
@@ -7,7 +7,7 @@ import tazuna
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    initial: Records(total: 0),
+    initial: records.Records(total: 0),
     apply: apply.apply,
     declarations: [tazuna.declare_command(add.add())],
     subscriptions: [],

@@ -1,6 +1,4 @@
-import layout/counter/data/records.{
-  type Caller, type Event, type Records, Added, User,
-}
+import layout/counter/data/records.{type Caller, type Event, type Records}
 import tazuna.{type CommandContext}
 
 pub fn add() -> tazuna.Command(
@@ -13,10 +11,10 @@ pub fn add() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "add",
-    callers: tazuna.outside(User, []),
+    callers: tazuna.outside(records.User, []),
     accepts: [tazuna.rule("positive", fn(amount) { amount > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
-      Ok([Added(ctx.input)])
+      Ok([records.Added(ctx.input)])
     },
     ensures: [
       tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {

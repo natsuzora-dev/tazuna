@@ -1,9 +1,7 @@
-import gleam/option.{None, Some}
+import gleam/option
 import tazuna.{type CommandContext, type TimerContext}
-import tazuna/calendar.{
-  December, February, March, Thursday, Wednesday, YearMonthDay,
-}
-import tazuna/date.{type Date, from_epoch_day}
+import tazuna/calendar
+import tazuna/date.{type Date}
 import tazuna/duration
 import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
@@ -109,7 +107,7 @@ pub fn model() -> tazuna.Model {
               of: tazuna.command_input(check()),
               ints: [],
               strings: [],
-              dates: [from_epoch_day(1)],
+              dates: [date.from_epoch_day(1)],
               outside_ids: 0,
             ),
           ],
@@ -138,7 +136,7 @@ fn counter() -> tazuna.Service(Records) {
         after: fn(_event) { True },
         then: fn(trigger, event) { trigger == event },
         within: duration.milliseconds(0),
-        at: fn(_records: Records, _trigger: Event) { None },
+        at: fn(_records: Records, _trigger: Event) { option.None },
       ),
     ],
     cascade: 1,
@@ -208,54 +206,56 @@ fn check() -> tazuna.Command(
       tazuna.rule(
         "1970-01-01 is a Thursday",
         fn(_after: tazuna.After(Records, Caller, Date)) {
-          calendar.weekday(from_epoch_day(0)) == Thursday
+          calendar.weekday(date.from_epoch_day(0)) == calendar.Thursday
         },
       ),
       tazuna.rule(
         "the day before is 1969-12-31, a Wednesday",
         fn(_after: tazuna.After(Records, Caller, Date)) {
-          calendar.year_month_day(from_epoch_day(-1))
-          == YearMonthDay(1969, December, 31)
-          && calendar.weekday(from_epoch_day(-1)) == Wednesday
+          calendar.year_month_day(date.from_epoch_day(-1))
+          == calendar.YearMonthDay(1969, calendar.December, 31)
+          && calendar.weekday(date.from_epoch_day(-1)) == calendar.Wednesday
         },
       ),
       tazuna.rule(
         "day -719468 is 0000-03-01",
         fn(_after: tazuna.After(Records, Caller, Date)) {
-          calendar.year_month_day(from_epoch_day(-719_468))
-          == YearMonthDay(0, March, 1)
+          calendar.year_month_day(date.from_epoch_day(-719_468))
+          == calendar.YearMonthDay(0, calendar.March, 1)
         },
       ),
       tazuna.rule(
         "2000-02-29 is day 11016",
         fn(_after: tazuna.After(Records, Caller, Date)) {
-          calendar.date(2000, February, 29) == Some(from_epoch_day(11_016))
+          calendar.date(2000, calendar.February, 29)
+          == option.Some(date.from_epoch_day(11_016))
         },
       ),
       tazuna.rule(
         "1900-02-29 is no date",
         fn(_after: tazuna.After(Records, Caller, Date)) {
-          calendar.date(1900, February, 29) == None
+          calendar.date(1900, calendar.February, 29) == option.None
         },
       ),
       tazuna.rule(
         "2024-01-31 plus a month clamped is 2024-02-29",
         fn(_after: tazuna.After(Records, Caller, Date)) {
-          calendar.add_months_clamped(from_epoch_day(19_753), 1)
-          == from_epoch_day(19_782)
+          calendar.add_months_clamped(date.from_epoch_day(19_753), 1)
+          == date.from_epoch_day(19_782)
         },
       ),
       tazuna.rule(
         "2024-01-31 plus a month exact is no date",
         fn(_after: tazuna.After(Records, Caller, Date)) {
-          calendar.add_months_exact(from_epoch_day(19_753), 1) == None
+          calendar.add_months_exact(date.from_epoch_day(19_753), 1)
+          == option.None
         },
       ),
       tazuna.rule(
         "2024-03-31 minus a month clamped is 2024-02-29",
         fn(_after: tazuna.After(Records, Caller, Date)) {
-          calendar.add_months_clamped(from_epoch_day(19_813), -1)
-          == from_epoch_day(19_782)
+          calendar.add_months_clamped(date.from_epoch_day(19_813), -1)
+          == date.from_epoch_day(19_782)
         },
       ),
       tazuna.rule(
@@ -351,11 +351,11 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
       due: fn(ctx: TimerContext(JobRecords, Int, JobPhase)) {
         case ctx.state, table.get(ctx.records.queued, ctx.key) {
           Due, Ok(at) ->
-            Some(tazuna.Timer(
+            option.Some(tazuna.Timer(
               at: instant.add(at, duration.milliseconds(10)),
               enter: Running,
             ))
-          _, _ -> None
+          _, _ -> option.None
         }
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(5)),

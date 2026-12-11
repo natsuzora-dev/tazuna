@@ -42,7 +42,7 @@
 +    accepts: [],
 +    decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
 +      case ctx.records.h, ctx.records.at {
-+        Some(h), Some(at) ->
++        option.Some(h), option.Some(at) ->
 +          case
 +            instant.is_after(
 +              instant.add(ctx.now, duration.milliseconds(30)),

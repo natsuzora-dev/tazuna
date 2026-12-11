@@ -1,4 +1,4 @@
-import gleam/option.{None}
+import gleam/option
 import tazuna.{type CommandContext}
 import tazuna/date.{type Date}
 import tazuna/duration
@@ -150,6 +150,6 @@ fn acknowledged() -> tazuna.Deadline(Records, Event) {
     after: fn(_event: Event) { True },
     then: fn(_t: Event, _event: Event) { False },
     within: duration.milliseconds(1),
-    at: fn(_records: Records, _event: Event) { None },
+    at: fn(_records: Records, _event: Event) { option.None },
   )
 }

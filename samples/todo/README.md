@@ -41,7 +41,7 @@ The output kinds read `Target.notFound` with an empty `looked`, as `prove` alone
 
 The reminder runs as a job that a deployment schedules once a minute, so the machine's timer says `firing: tazuna.late_by_at_most(firing_bound())`.
 The deadline therefore promises 61 minutes, not an hour.
-To see why, set `within` to `time_to_remind()` and let `deadline` return `Some(at)`.
+To see why, set `within` to `time_to_remind()` and let `deadline` return `option.Some(at)`.
 The deadline then reads `Target.undecided`, and its `open` gives the two clock lines' counterexamples, since a clock line may move time past the hour while the reminder still waits.
 
 The run prints one `Target` line per target, with the `scope` and `assumes` its verdict rests on. A deadline's target carries the time it was checked against, `within`, in milliseconds:

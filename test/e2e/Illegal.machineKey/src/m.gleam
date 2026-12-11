@@ -1,4 +1,4 @@
-import gleam/option.{None}
+import gleam/option
 import tazuna
 import tazuna/bag
 

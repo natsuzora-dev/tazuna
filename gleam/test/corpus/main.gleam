@@ -1,5 +1,5 @@
-import corpus/shapes.{type Count, type Shape, Circle, Rect}
-import gleam/option.{type Option, None, Some}
+import corpus/shapes.{type Count, type Shape}
+import gleam/option.{type Option}
 import tazuna
 import tazuna/bag
 import tazuna/calendar
@@ -100,15 +100,15 @@ pub fn describe(e: Event) -> String {
 
 pub fn options(o: Option(Int)) -> Option(Int) {
   case o {
-    Some(x) if x > 0 -> Some(x - 1)
-    Some(_) -> None
-    None -> None
+    option.Some(x) if x > 0 -> option.Some(x - 1)
+    option.Some(_) -> option.None
+    option.None -> option.None
   }
 }
 
 pub fn shapes_use(s: Shape) -> #(Int, String, Int) {
-  let c = Circle(name: "c", r: 2)
-  let r = Rect("r", 1, h: 3)
+  let c = shapes.Circle(name: "c", r: 2)
+  let r = shapes.Rect("r", 1, h: 3)
   let total = shapes.area(of: c) + shapes.area(r) + shapes.area(s)
   #(total, shapes.label(s), shapes.unit)
 }
@@ -182,7 +182,7 @@ pub fn captures(ids: bag.Bag(Int)) -> #(bag.Bag(Event), Int, Option(Event)) {
   let opened = bag.map(ids, with: Opened(_, "new"))
   let titled = bag.map(ids, with: Opened(title: "t", id: _))
   let firsts = choose(second: "s", first: _)
-  let wrap = Some
+  let wrap = option.Some
   #(closed, bag.size(opened) + bag.size(titled) + firsts(1), wrap(Closed(2)))
 }
 

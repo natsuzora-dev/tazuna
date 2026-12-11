@@ -674,10 +674,7 @@ fn value_global(
   let env = cx.env
   let m = cx.m
   use global <- result.try(
-    reference(m, span, module, name, m.imports.values, dict.has_key(
-      env.globals,
-      _,
-    )),
+    reference(m, span, module, name, [], dict.has_key(env.globals, _)),
   )
   let builtin = list.contains(dsl_source.builtins, names.text(global))
   let in_dsl = list.any(env.dsl_modules, names.in_module(global, _))

@@ -1,4 +1,4 @@
-import gleam/option.{None}
+import gleam/option
 import tazuna.{type CommandContext}
 import tazuna/duration
 
@@ -107,6 +107,6 @@ fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(Records, Event) {
       }
     },
     within: duration.milliseconds(5),
-    at: fn(_records: Records, _trigger: Event) { None },
+    at: fn(_records: Records, _trigger: Event) { option.None },
   )
 }

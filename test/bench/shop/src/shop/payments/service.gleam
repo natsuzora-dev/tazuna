@@ -3,15 +3,12 @@
 //// cancelled order is voided before the charge or refunded after it. Each
 //// gateway call gives up after two minutes.
 
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option}
 import shop/inventory.{type Reservation}
 import shop/orders.{type OrderCancelled, type OrderPlaced}
 import shop/payment_gateway
-import shop/payments.{
-  type PayState, type Payment, type Records, Awaiting, Captured, Charging,
-  Failed, Payment, Records, Refunded, Refunding, Screening, Voided,
-}
-import shop/shared.{type Caller, Staff}
+import shop/payments.{type PayState, type Payment, type Records}
+import shop/shared.{type Caller}
 import tazuna.{
   type ApplyContext, type CommandContext, type Id, type TimerContext,
 }
@@ -53,7 +50,7 @@ const riskiest: Int = 80
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "payments",
-    initial: Records(payments: table.new()),
+    initial: payments.Records(payments: table.new()),
     apply: apply,
     declarations: [
       tazuna.declare_command(start_screening()),
@@ -85,44 +82,76 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
       case table.get(records.payments, placed.order) {
         Ok(_) -> records
         Error(Nil) ->
-          Records(payments: table.insert(
+          payments.Records(payments: table.insert(
             records.payments,
             placed.order,
-            Payment(
+            payments.Payment(
               customer: placed.customer,
               amount: placed.total,
-              state: Awaiting,
-              transaction: None,
+              state: payments.Awaiting,
+              transaction: option.None,
               call_by: ctx.now,
             ),
           ))
       }
     StockHeld(_) | Withdrawn(_) -> records
     ScreeningStarted(order) ->
-      update(records, order, [Awaiting, Failed], calls(Screening, gives_up))
+      update(
+        records,
+        order,
+        [payments.Awaiting, payments.Failed],
+        calls(payments.Screening, gives_up),
+      )
     RiskScored(order, score) ->
       case score <= riskiest {
-        True -> update(records, order, [Screening], calls(Charging, gives_up))
-        False -> update(records, order, [Screening], moved(Failed))
+        True ->
+          update(
+            records,
+            order,
+            [payments.Screening],
+            calls(payments.Charging, gives_up),
+          )
+        False ->
+          update(records, order, [payments.Screening], moved(payments.Failed))
       }
     ChargeSucceeded(order, transaction) ->
-      update(records, order, [Charging], fn(payment) {
-        Payment(..payment, state: Captured, transaction: Some(transaction))
+      update(records, order, [payments.Charging], fn(payment) {
+        payments.Payment(
+          ..payment,
+          state: payments.Captured,
+          transaction: option.Some(transaction),
+        )
       })
     ChargeFailed(order, _reason) ->
-      update(records, order, [Screening, Charging], moved(Failed))
+      update(
+        records,
+        order,
+        [payments.Screening, payments.Charging],
+        moved(payments.Failed),
+      )
     PaymentVoided(order) ->
       update(
         records,
         order,
-        [Awaiting, Screening, Charging, Failed],
-        moved(Voided),
+        [
+          payments.Awaiting,
+          payments.Screening,
+          payments.Charging,
+          payments.Failed,
+        ],
+        moved(payments.Voided),
       )
     RefundStarted(order) ->
-      update(records, order, [Captured], calls(Refunding, gives_up))
+      update(
+        records,
+        order,
+        [payments.Captured],
+        calls(payments.Refunding, gives_up),
+      )
     RefundSucceeded(order) ->
-      update(records, order, [Refunding], moved(Refunded))
-    RefundFailed(order) -> update(records, order, [Refunding], moved(Captured))
+      update(records, order, [payments.Refunding], moved(payments.Refunded))
+    RefundFailed(order) ->
+      update(records, order, [payments.Refunding], moved(payments.Captured))
   }
 }
 
@@ -136,7 +165,7 @@ fn update(
     Ok(payment) ->
       case bag.contains(bag.from_list(from), payment.state) {
         True ->
-          Records(payments: table.insert(
+          payments.Records(payments: table.insert(
             records.payments,
             order,
             change(payment),
@@ -150,11 +179,11 @@ fn update(
 /// Moves the payment to a state that calls the gateway, which gives up at
 /// `until`.
 fn calls(to: PayState, until: Instant) -> fn(Payment) -> Payment {
-  fn(payment) { Payment(..payment, state: to, call_by: until) }
+  fn(payment) { payments.Payment(..payment, state: to, call_by: until) }
 }
 
 fn moved(to: PayState) -> fn(Payment) -> Payment {
-  fn(payment) { Payment(..payment, state: to) }
+  fn(payment) { payments.Payment(..payment, state: to) }
 }
 
 pub fn start_screening() -> tazuna.Command(
@@ -175,14 +204,15 @@ pub fn start_screening() -> tazuna.Command(
         ctx.input,
         or: UnknownPayment,
       )
-      use <- tazuna.require(payment.state == Awaiting, or: NotAwaiting)
+      use <- tazuna.require(payment.state == payments.Awaiting, or: NotAwaiting)
       Ok([ScreeningStarted(ctx.input)])
     },
     ensures: [
       tazuna.rule(
         "the payment is screened",
         fn(after: tazuna.After(Records, Caller, Id)) {
-          state_of(after.records, after.ctx.input) == Some(Screening)
+          state_of(after.records, after.ctx.input)
+          == option.Some(payments.Screening)
         },
       ),
     ],
@@ -191,8 +221,8 @@ pub fn start_screening() -> tazuna.Command(
 
 fn state_of(records: Records, order: Id) -> Option(PayState) {
   case table.get(records.payments, order) {
-    Ok(payment) -> Some(payment.state)
-    Error(Nil) -> None
+    Ok(payment) -> option.Some(payment.state)
+    Error(Nil) -> option.None
   }
 }
 
@@ -207,7 +237,7 @@ pub fn retry_payment() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "retry payment",
-    callers: tazuna.outside(Staff, []),
+    callers: tazuna.outside(shared.Staff, []),
     accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
@@ -215,14 +245,15 @@ pub fn retry_payment() -> tazuna.Command(
         ctx.input,
         or: UnknownPayment,
       )
-      use <- tazuna.require(payment.state == Failed, or: NotFailed)
+      use <- tazuna.require(payment.state == payments.Failed, or: NotFailed)
       Ok([ScreeningStarted(ctx.input)])
     },
     ensures: [
       tazuna.rule(
         "the payment is screened",
         fn(after: tazuna.After(Records, Caller, Id)) {
-          state_of(after.records, after.ctx.input) == Some(Screening)
+          state_of(after.records, after.ctx.input)
+          == option.Some(payments.Screening)
         },
       ),
     ],
@@ -239,7 +270,7 @@ pub fn refund_payment() -> tazuna.Command(
 ) {
   tazuna.command(
     name: "refund payment",
-    callers: tazuna.outside(Staff, []),
+    callers: tazuna.outside(shared.Staff, []),
     accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
@@ -247,14 +278,15 @@ pub fn refund_payment() -> tazuna.Command(
         ctx.input,
         or: UnknownPayment,
       )
-      use <- tazuna.require(payment.state == Captured, or: NotCaptured)
+      use <- tazuna.require(payment.state == payments.Captured, or: NotCaptured)
       Ok([RefundStarted(ctx.input)])
     },
     ensures: [
       tazuna.rule(
         "the refund runs",
         fn(after: tazuna.After(Records, Caller, Id)) {
-          state_of(after.records, after.ctx.input) == Some(Refunding)
+          state_of(after.records, after.ctx.input)
+          == option.Some(payments.Refunding)
         },
       ),
     ],
@@ -281,18 +313,23 @@ pub fn withdraw() -> tazuna.Command(
         or: UnknownPayment,
       )
       case payment.state {
-        Captured -> Ok([RefundStarted(ctx.input)])
-        Awaiting | Screening | Charging | Failed ->
-          Ok([PaymentVoided(ctx.input)])
-        Voided | Refunding | Refunded -> Error(Settled)
+        payments.Captured -> Ok([RefundStarted(ctx.input)])
+        payments.Awaiting
+        | payments.Screening
+        | payments.Charging
+        | payments.Failed -> Ok([PaymentVoided(ctx.input)])
+        payments.Voided | payments.Refunding | payments.Refunded ->
+          Error(Settled)
       }
     },
     ensures: [
       tazuna.rule(
         "nothing more is charged",
         fn(after: tazuna.After(Records, Caller, Id)) {
-          state_of(after.records, after.ctx.input) == Some(Voided)
-          || state_of(after.records, after.ctx.input) == Some(Refunding)
+          state_of(after.records, after.ctx.input)
+          == option.Some(payments.Voided)
+          || state_of(after.records, after.ctx.input)
+          == option.Some(payments.Refunding)
         },
       ),
     ],
@@ -319,8 +356,9 @@ pub fn give_up() -> tazuna.Command(
         or: UnknownPayment,
       )
       case payment.state {
-        Screening | Charging -> Ok([ChargeFailed(ctx.input, "gateway timeout")])
-        Refunding -> Ok([RefundFailed(ctx.input)])
+        payments.Screening | payments.Charging ->
+          Ok([ChargeFailed(ctx.input, "gateway timeout")])
+        payments.Refunding -> Ok([RefundFailed(ctx.input)])
         _ -> Error(NotCalling)
       }
     },
@@ -337,7 +375,7 @@ pub fn payment_state() -> tazuna.Query(
 ) {
   tazuna.query(
     name: "payment state",
-    callers: tazuna.outside(Staff, []),
+    callers: tazuna.outside(shared.Staff, []),
     accepts: [],
     resolve: fn(ctx) { state_of(ctx.records, ctx.input) },
   )
@@ -367,8 +405,8 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
       due: fn(ctx: TimerContext(Records, Id, Call)) {
         case ctx.state, table.get(ctx.records.payments, ctx.key) {
           Calling, Ok(payment) ->
-            Some(tazuna.Timer(at: payment.call_by, enter: TimedOut))
-          _, _ -> None
+            option.Some(tazuna.Timer(at: payment.call_by, enter: TimedOut))
+          _, _ -> option.None
         }
       },
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
@@ -378,7 +416,7 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
       case ctx.state, table.get(ctx.records.payments, order) {
         Calling, Ok(payment) ->
           case payment.state {
-            Screening -> [
+            payments.Screening -> [
               tazuna.request_query(
                 query: payment_gateway.risk_score(),
                 input: payment_gateway.RiskQuestion(
@@ -388,7 +426,7 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
                 on_answer: fn(score) { [RiskScored(order, score)] },
               ),
             ]
-            Charging -> [
+            payments.Charging -> [
               tazuna.request_command(
                 command: payment_gateway.charge(),
                 input: payment_gateway.Charge(
@@ -411,9 +449,9 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
                 },
               ),
             ]
-            Refunding ->
+            payments.Refunding ->
               case payment.transaction {
-                Some(transaction) -> [
+                option.Some(transaction) -> [
                   tazuna.request_command(
                     command: payment_gateway.refund(),
                     input: payment_gateway.Refund(
@@ -428,7 +466,7 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
                     },
                   ),
                 ]
-                None -> []
+                option.None -> []
               }
             _ -> []
           }
@@ -463,7 +501,9 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
 }
 
 fn calling(state: PayState) -> Bool {
-  state == Screening || state == Charging || state == Refunding
+  state == payments.Screening
+  || state == payments.Charging
+  || state == payments.Refunding
 }
 
 fn charge_flow() -> tazuna.Reaction(Records, Event) {
@@ -478,14 +518,14 @@ fn charge_flow() -> tazuna.Reaction(Records, Event) {
       ]
       Withdrawn(cancelled) ->
         case state_of(ctx.records, cancelled.order) {
-          Some(_) -> [
+          option.Some(_) -> [
             tazuna.send_command(
               command: withdraw(),
               input: cancelled.order,
               on_answer: fn(_answer) { [] },
             ),
           ]
-          None -> []
+          option.None -> []
         }
       _ -> []
     }
@@ -502,7 +542,8 @@ fn invariants() -> List(tazuna.Rule(Records)) {
     tazuna.rule("money taken has a transaction", fn(records: Records) {
       table.all(records.payments, satisfying: fn(_order, payment) {
         case payment.state {
-          Captured | Refunding | Refunded -> payment.transaction != None
+          payments.Captured | payments.Refunding | payments.Refunded ->
+            payment.transaction != option.None
           _ -> True
         }
       })
@@ -535,14 +576,14 @@ fn screening_ends_within_5_minutes() -> tazuna.Deadline(Records, Event) {
           case table.get(records.payments, order) {
             Ok(payment) ->
               case payment.state {
-                Screening ->
-                  Some(instant.add(payment.call_by, duration.minutes(2)))
-                Charging -> Some(payment.call_by)
-                _ -> None
+                payments.Screening ->
+                  option.Some(instant.add(payment.call_by, duration.minutes(2)))
+                payments.Charging -> option.Some(payment.call_by)
+                _ -> option.None
               }
-            Error(Nil) -> None
+            Error(Nil) -> option.None
           }
-        _ -> None
+        _ -> option.None
       }
     },
   )

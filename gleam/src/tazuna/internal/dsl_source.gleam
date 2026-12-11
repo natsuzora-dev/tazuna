@@ -923,8 +923,8 @@ pub const libraries = [
 //// months. The formulas are Howard Hinnant's days_from_civil and
 //// civil_from_days.
 
-import gleam/option.{type Option, None, Some}
-import tazuna/date.{type Date, days_between, from_epoch_day}
+import gleam/option.{type Option}
+import tazuna/date.{type Date}
 
 /// A day of the week, Monday first, as ISO 8601 orders them.
 pub type Weekday {
@@ -993,8 +993,8 @@ pub fn year_month_day(date: Date) -> YearMonthDay {
 /// such day.
 pub fn date(year: Int, month: Month, day: Int) -> Option(Date) {
   case day >= 1 && day <= days_in_month(year, month) {
-    True -> Some(from_valid(year, month, day))
-    False -> None
+    True -> option.Some(from_valid(year, month, day))
+    False -> option.None
   }
 }
 
@@ -1052,11 +1052,11 @@ fn from_valid(year: Int, month: Month, day: Int) -> Date {
   let day_of_year = { 153 * from_march + 2 } / 5 + day - 1
   let day_of_era =
     year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year
-  from_epoch_day(era * 146_097 + day_of_era - 719_468)
+  date.from_epoch_day(era * 146_097 + day_of_era - 719_468)
 }
 
-fn epoch_day(date: Date) -> Int {
-  days_between(from: from_epoch_day(0), to: date)
+fn epoch_day(of: Date) -> Int {
+  date.days_between(from: date.from_epoch_day(0), to: of)
 }
 
 fn number_of(month: Month) -> Int {
