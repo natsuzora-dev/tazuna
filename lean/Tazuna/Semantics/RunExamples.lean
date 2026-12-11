@@ -60,7 +60,7 @@ def rules : RuleNames := fun n => if n == "add" then ["small"] else []
 def targetTexts : List BehaviorTarget := targets svc rules
 
 #guard targetTexts == [.accepted "add", .rejected "add" none, .invalidCallers "add",
-  .invalidRules "add" "small", .answered "total", .invalidCallers "total", .event none,
+  .invalidRules "add" "small", .resolved "total", .invalidCallers "total", .event none,
   .request "mail" "ping"]
 
 def covered (xs : List (Input svc)) (x : Input svc) : Bool :=

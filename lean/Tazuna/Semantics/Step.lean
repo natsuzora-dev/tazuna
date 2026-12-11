@@ -123,11 +123,11 @@ inductive Fault where
   | invariant (broken : List InvariantRule)
   /-- The command's `ensures` rules are broken once its events are applied: every broken rule. -/
   | ensures (command : String) (rules : List String)
-  /-- The step took more internal steps than `cascade`. -/
+  /-- The step took more internal steps than the service's `cascade_limit`. -/
   | cascadeLimit
-  /-- An own effect's input breaks rules of its command's or query's `accepts`: every broken rule. Check passes only
-  own effects whose target takes `Own`, so callers never refuse one. -/
-  | invalidEffect (name : String) (rules : List String)
+  /-- An own request's payload breaks rules of its command's or query's `validates`: every broken rule. Check passes
+  only own requests whose target is `OwnAllowed`, so callers never refuse one. -/
+  | invalidOwnRequest (name : String) (rules : List String)
 deriving DecidableEq, Hashable
 
 inductive Halt where
@@ -152,7 +152,7 @@ def Halt.summary : Halt → String
   | .fault (.invariant bs) => s!"fault invariant {bs.map InvariantRule.text}"
   | .fault (.ensures c ns) => s!"fault ensures {c} {ns}"
   | .fault .cascadeLimit => "fault cascadeLimit"
-  | .fault (.invalidEffect n rs) => s!"fault invalidEffect {n} rules {rs}"
+  | .fault (.invalidOwnRequest n rs) => s!"fault invalidOwnRequest {n} rules {rs}"
 
 inductive Outcome where
   | accepted
@@ -515,7 +515,7 @@ def execQuery (s : State v) (x : QueryV v.records v.caller) (caller : (Ty.origin
 def runCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Except Fault (Acc v) :=
   match rulesBroken x.accepts input with
-  | some rs => .error (.invalidEffect x.name rs)
+  | some rs => .error (.invalidOwnRequest x.name rs)
   | none => do
     match ← execCommand a x own input with
     | .accepted a => .ok (applyEvents a (onAnswer.fn (okNil, ())))
@@ -525,7 +525,7 @@ def runCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller
 def runQuery [Runnable v] (a : Acc v) (x : QueryV v.records v.caller) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) : Except Fault (Acc v) :=
   match rulesBroken x.accepts input with
-  | some rs => .error (.invalidEffect x.name rs)
+  | some rs => .error (.invalidOwnRequest x.name rs)
   | none => .ok (applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } }
       (onAnswer.fn (x.resolve.fn (queryContext a.state a.state.records own input, ()), ())))
 

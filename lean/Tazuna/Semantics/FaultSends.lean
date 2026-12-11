@@ -34,7 +34,7 @@ theorem ownQuery_isSome {n : HandleName} {i o : Ty}
 
 /-- The effect targets a fault breaks are the service's. -/
 def EffAtomsIn (v : ServiceV) (f : Fault) : Prop :=
-  ∀ n, FaultTarget.effect n ∈ f.atoms → FaultTarget.effect n ∈ faultTargetsOf v
+  ∀ n, FaultTarget.ownRequest n ∈ f.atoms → FaultTarget.ownRequest n ∈ faultTargetsOf v
 
 /-- A part of a step that ends, when it faults, with a fault breaking only effect targets the service has. -/
 def ErrsIn (v : ServiceV) {α : Type} (e : Except Fault α) : Prop := ∀ f, e = .error f → EffAtomsIn v f
@@ -51,20 +51,20 @@ theorem effAtoms_cascade : EffAtomsIn v .cascadeLimit := by
   intro n hn
   simp [Fault.atoms] at hn
 
-theorem effAtoms_effect {n : String} {rs : List String} (h : FaultTarget.effect n ∈ faultTargetsOf v) :
-    EffAtomsIn v (.invalidEffect n rs) := by
+theorem effAtoms_effect {n : String} {rs : List String} (h : FaultTarget.ownRequest n ∈ faultTargetsOf v) :
+    EffAtomsIn v (.invalidOwnRequest n rs) := by
   intro m hm
-  simp only [Fault.atoms, List.mem_singleton, FaultTarget.effect.injEq] at hm
+  simp only [Fault.atoms, List.mem_singleton, FaultTarget.ownRequest.injEq] at hm
   exact hm ▸ h
 
 theorem effect_command {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) (ho : ownIn x.callers = true) :
-    FaultTarget.effect x.name ∈ faultTargetsOf v :=
+    FaultTarget.ownRequest x.name ∈ faultTargetsOf v :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (by
     simp only [List.mem_append, List.mem_filterMap]
     exact .inl (.inr ⟨x, hx, by simp [ho]⟩))
 
 theorem effect_query {x : QueryV v.records v.caller} (hx : x ∈ v.queries) (ho : ownIn x.callers = true) :
-    FaultTarget.effect x.name ∈ faultTargetsOf v :=
+    FaultTarget.ownRequest x.name ∈ faultTargetsOf v :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (by
     simp only [List.mem_append, List.mem_filterMap]
     exact .inr ⟨x, hx, by simp [ho]⟩)

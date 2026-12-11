@@ -60,7 +60,7 @@ def stateWire {v : ServiceV} (hm : (v.machines.map (·.name)).Nodup) (s : State 
   let pending ← s.pending.mapM fun p => do
     pure (CanonicalWire.obj [("id", .num p.id), ("external", .str p.external), ("name", .str p.request.name),
       ("payload", ← wireOf p.request.input p.request.value)] (by simp))
-  pure (CanonicalWire.obj [("records", records), ("machines", machines), ("pending", .arr pending),
+  pure (CanonicalWire.obj [("data", records), ("machines", machines), ("pending", .arr pending),
     ("now", .num s.now), ("fresh", .num s.fresh), ("nextId", .num s.nextId)] (by simp))
 
 def inputWire {v : ServiceV} : Input v → Show CanonicalWire

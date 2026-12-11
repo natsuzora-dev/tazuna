@@ -20,7 +20,7 @@ It takes four kinds of input, one per step:
 
 Each step gives one outcome: accepted, resolved, rejected, invalid, notEnabled, or fault.
 Invalid and notEnabled both leave the state as it was, and they differ in who is wrong.
-An invalid request is one the service answers on the wire: `callers` does not list its caller, or its payload breaks a `validates` rule.
+An invalid request is one the service responds to on the wire: `callers` does not list its caller, or its payload breaks a `validates` rule.
 A notEnabled input is one the state does not enable, such as a response to no pending request or a timer line whose timer is not due.
 No correct outside sends a notEnabled input, so `verify` reads one in a log as a difference from the spec.
 A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade_limit` allows, or an own request that its target does not accept.
@@ -98,11 +98,11 @@ No real scheduler fires a timer at its due time, so a machine with timers says h
 `tazuna.late_by_at_most` bounds the delay, as Lamport's "Real Time is Really Simple" bounds `now` and UPPAAL bounds a location with an invariant.
 `tazuna.unbounded` says nothing of when a timer fires, so a promise that needs the timer by some time is violated.
 The bound is part of what the spec means.
-So a deadline that a timer answers promises its time plus the bound, as the todo sample promises 61 minutes for a reminder due after one hour.
+So a deadline that a timer meets promises its time plus the bound, as the todo sample promises 61 minutes for a reminder due after one hour.
 
-A `deadline` says that after each event `trigger`, an answering event comes within `within`.
+A `deadline` says that after each event `trigger`, an event that meets it comes within `within`.
 Its `at` reads the deadline the data keeps for a waiting trigger, so `prove` checks the deadline one step at a time, as it checks an invariant.
-Whatever answers a trigger must change what `at` reads, so an event that `apply` folds into nothing cannot close a trigger.
+Whatever meets a trigger must change what `at` reads, so an event that `apply` folds into nothing cannot close a trigger.
 
 ## Meaning and scope live apart
 

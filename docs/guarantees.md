@@ -41,7 +41,7 @@ This page does not repeat it.
 ## Three stages answer one question per target
 
 Every target asks whether a run from the initial state reaches it.
-A target that a fault breaks, such as an invariant or an `ensures` rule, is a bug where a run reaches it, and so is a deadline that a run answers late.
+A target that a fault breaks, such as an invariant or an `ensures` rule, is a bug where a run reaches it, and so is a deadline that a run meets late.
 A behavior target, a class of out line, gives a test input where a run reaches it.
 A pair of input kinds that a run takes in a row gives a test input too, but it is no target: `explore` lists it in its coverage.
 A command or query that lists no `Outside` caller has no behavior target: an implementation has no route to it from outside, so a trace that sends it from outside would judge only the adapter that writes the response.
@@ -76,7 +76,7 @@ The line's kind is the answer the stages gave, with the exit code in brackets:
 | a behavior target | `Target.unreachable` (0) | `Target.reached` (0) | `Target.notFound` (0), or `Target.undecided` (2) where a question has no answer |
 
 A run a later stage found is never hidden.
-A target past the bounds where no later stage finds a run reads `Target.holds` or `Target.unreachable`, and its `assumes` lists `stepsWithinBounds` with `why`; the exit code stays 0.
+A target past the bounds where no later stage finds a run reads `Target.holds` or `Target.unreachable`, and its `assumes` lists `stepsWithinBounds` with `cause`; the exit code stays 0.
 `open` says why a target is undecided, one entry per input kind whose steps `prove` did not show keep a property, and `looked` gives where `explore` and `search` looked for a run and found none.
 
 ## Verdicts are scoped to the model
@@ -117,7 +117,7 @@ A solver still running after ten minutes on one question ends the run in a `Usag
 Every command but `explain` runs `check` first and stops at a finding.
 
 `prove` prints, for each target, one line per input kind whose inputs can break it.
-The solver answers one question per step: per command, response shape (one requester's request with one payload), event source, clock line and machine's timer, not per variant.
+The solver answers one question per step: per command, response shape (one requester's request with one payload), event topic, clock line and machine's timer, not per variant.
 A step's question asks for a state where every invariant holds and an input whose step breaks the target.
 An input kind's line takes the weakest answer of the steps that take its inputs, and its `step` names the step whose counterexample it shows or whose question it leaves undecided.
 Its `assumes` lists the invariants it took as holding that this run did not prove.
@@ -125,7 +125,7 @@ The semantics discharges them itself, since a step that breaks an invariant faul
 The list matters for an implementation that does not roll a faulting step back.
 
 `explore` searches the states the service reaches, breadth first, on the inputs the scope generates.
-An Int, String or Date field takes its boundaries and the model's values, and every explore line's `coverage` lists each field's values by source under `values`.
+An Int, String or Date field takes its boundaries and the model's values, and every explore line's `coverage` lists each field's values, by where each comes from, under `values`.
 A field's boundaries are the values on both sides of each literal the kind's rules compare it with, such as 10 and 11 for `line.quantity <= 10`, so a limit is written once, in the spec.
 The model's values are those its value set lists for the kind, for every field of their type, such as a SKU or a quantity no rule names.
 An id field takes the ids the state holds, the outside ids the spec names, and the kind's `outside_ids`.
@@ -166,13 +166,13 @@ The entries are sorted, so a line depends on no order the run took.
 | `stepsTaken` | | `semantics` | No step of the run ends in fault or notEnabled. Such a step leaves the state as it was, and a fault is judged on the line of the target it breaks. |
 | `stepsBeforeLastTaken` | | `semantics` | No step before the last ends in fault or notEnabled, for the same reason. |
 | `lastStepTaken` | | `semantics` | The run's last step ends in neither fault nor notEnabled. `Explore.coverage` prints it for `pairsUncovered`, as explore counts a pair only where the step of its second input takes place. |
-| `timerLate` | `machine`, `lateBy` | `verify` | The machine fires each timer at most `lateBy` milliseconds after its deadline. A line that judges steps or runs prints one entry per machine with timers, because the verdict holds only for an implementation that keeps the bound. `verify` reports a clock line past it. |
-| `timerUnbounded` | `machine` | `verify` | The machine fires each timer at or after its deadline, however late. `verify` reports a timer line that names a timer not yet due. |
+| `timerLate` | `machine`, `lateBy` | `verify` | The machine fires each timer at most `lateBy` milliseconds after it is due. A line that judges steps or runs prints one entry per machine with timers, because the verdict holds only for an implementation that keeps the bound. `verify` reports a clock line past it. |
+| `timerUnbounded` | `machine` | `verify` | The machine fires each timer once it is due, however late. `verify` reports a timer line that names a timer not yet due. |
 | `inputsOneAtATime` | | `recorder` | The implementation finishes an input before the trace's next `in` line. No trace can show it ([What a recorder must keep](traces.md#what-a-recorder-must-keep)). |
 | `timeOnClockLines` | | `recorder` | Time moves only on clock lines, and a timer fires only on its timer line. |
 | `stateDurable` | | `recorder` | The service keeps its state for the whole run, with no restart. |
 | `invariantTaken` | `rule`, and `machine` for a machine's | `semantics` | An invariant the line took as holding before the step, which the run did not prove. It is a target, judged on its own line. |
-| `stepsWithinBounds` | `why` | `unchecked` | No step of the run goes past the model's bounds, which `prove` did not show: a step can (`pastBounds`), or the solver gave no answer (`noAnswer`). The line speaks only of runs within the bounds. |
+| `stepsWithinBounds` | `cause` | `unchecked` | No step of the run goes past the model's bounds, which `prove` did not show: a step can (`pastBounds`), or the solver gave no answer (`noAnswer`). The line speaks only of runs within the bounds. |
 
 ## tazuna writes only its write targets
 

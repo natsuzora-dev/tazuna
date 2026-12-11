@@ -238,7 +238,7 @@ instance runnable_loop : Runnable loop := Runnable.of_effects (by
 def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
 #guard I (step loop (State.init loop) (ev 7)).state.records == 9
 #guard ((step loop (State.init loop) (ev 7)).events.map I) == [7, 2]
-#guard (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidEffect add rules [small]"
+#guard (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidOwnRequest add rules [small]"
 #guard (step loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
 /-- An example's spec names only types its checks evaluate to be within the table. -/
 def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=

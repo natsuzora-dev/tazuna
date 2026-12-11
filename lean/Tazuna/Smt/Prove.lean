@@ -161,15 +161,15 @@ section
 variable {L : Layout} {P : List AnySite} {v : ServiceV}
 
 def OwnKindOut.targets {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → List FaultTarget
-  | .command name o => (ruleNames o.decided.ensures).map (.ensures name) ++ [.effect name]
-  | .query name _ => [.effect name]
+  | .command name o => (ruleNames o.decided.ensures).map (.ensures name) ++ [.ownRequest name]
+  | .query name _ => [.ownRequest name]
 
 def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → FaultTarget → Term .bool
   | .command name o, .ensures c rule =>
     if name = c then andT (allT (o.rules.map (·.2))) (andT o.decided.ok (brokenT rule o.decided.ensures))
     else .bool false
-  | .command name o, .effect c => if name = c then o.inadmissible else .bool false
-  | .query name o, .effect c => if name = c then o.inadmissible else .bool false
+  | .command name o, .ownRequest c => if name = c then o.inadmissible else .bool false
+  | .query name o, .ownRequest c => if name = c then o.inadmissible else .bool false
   | _, _ => .bool false
 
 def SettleOut.targets {L : Layout} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : List FaultTarget :=

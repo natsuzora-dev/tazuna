@@ -110,7 +110,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Check.passed` | `service` | Run `prove` on the spec. |
 | `Verify.passed` | `traceFile` | Nothing. |
 | `Verify.differs` | `traceFile` | Decide whether the implementation or the spec is wrong, and fix that one. |
-| `Verify.fault` | `traceFile` | Decide whether the implementation, the step's behavior in the spec or the property `fault` names is wrong, and fix that one. |
+| `Verify.fault` | `traceFile` | Decide whether the implementation, the step's behavior in the spec or the property `cause` names is wrong, and fix that one. |
 | `Verify.invalid` | `traceFile` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
 | `Verify.undecided` | `traceFile` | Raise the model's `try_limit`, or record a shorter trace. |
 | `Target.holds` | `target` | Nothing, if `assumes` lists what you expect; for `stepsWithinBounds`, raise the bounds in `scope` if they are too small. |

@@ -123,7 +123,7 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
             (x.decide.fn (ctx, ())))) ∧
     (Holds M cond →
       match brokenIn M o.rules with
-      | n :: ns => r = .error (.invalidEffect x.name (n :: ns))
+      | n :: ns => r = .error (.invalidOwnRequest x.name (n :: ns))
       | [] =>
         match (o.decided.ok.denote M).toBool, brokenIn M o.decided.ensures with
         | true, n :: ns => r = .error (.ensures x.name (n :: ns))
@@ -356,7 +356,7 @@ theorem ownQuery_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs
         x.resolve.appFits L.count (ctx, ()) ∧ onAnswerFits L.count a.state (site.fn env) (x.resolve.fn (ctx, ())))) ∧
     (Holds M cond →
       match brokenIn M o.rules with
-      | n :: ns => r = .error (.invalidEffect x.name (n :: ns))
+      | n :: ns => r = .error (.invalidOwnRequest x.name (n :: ns))
       | [] => AccRel M L shs a o.answered (.add fresh (.int 1)) q0 r) := by
   intro ctx r
   have hqc' := QueryCode.rel_of hqc hcq

@@ -91,7 +91,7 @@ def assumed (a : Assumed) : FieldEl n 2 k assumedShape :=
   | .timeOnClockLines => obj% assumedShape "timeOnClockLines" { checkedBy := checkedBy a.checkedBy }
   | .stateDurable => obj% assumedShape "stateDurable" { checkedBy := checkedBy a.checkedBy }
   | .stepsWithinBounds why => obj% assumedShape "stepsWithinBounds"
-    { why := ⟨why.ctorName, by cases why <;> decide⟩, checkedBy := checkedBy a.checkedBy }
+    { cause := ⟨why.ctorName, by cases why <;> decide⟩, checkedBy := checkedBy a.checkedBy }
 
 /-- What a verdict assumes, each once, sorted by `Assumed.key`. -/
 def assumes (as : List Assumed) : FieldEl n 2 k (.list assumedShape) :=
@@ -166,7 +166,7 @@ def inputKind (i : Ir.InputKind) : FieldEl n 2 k inputKindShape :=
   | .command nm v => obj% inputKindShape "command" { name := nm, variant := v }
   | .query nm v => obj% inputKindShape "query" { name := nm, variant := v }
   | .response x nm v => obj% inputKindShape "response" { external := x, name := nm, variant := v }
-  | .event o nm v => obj% inputKindShape "event" { source := o, name := nm, variant := v }
+  | .event o nm v => obj% inputKindShape "event" { declaredBy := o, name := nm, variant := v }
   | .clock => obj% inputKindShape "clock" {}
   | .timer m => obj% inputKindShape "timer" { machine := m }
 
@@ -174,7 +174,7 @@ def step (s : InputStep) : FieldEl n 2 k stepShape :=
   match s with
   | .command nm => obj% stepShape "command" { name := nm }
   | .response x nm r p d => obj% stepShape "response" { external := x, name := nm, requester := r, payload := p, digest := d }
-  | .event o nm => obj% stepShape "event" { source := o, name := nm }
+  | .event o nm => obj% stepShape "event" { declaredBy := o, name := nm }
   | .clock => obj% stepShape "clock" {}
   | .timer m => obj% stepShape "timer" { machine := m }
 
@@ -184,23 +184,15 @@ def target (t : Target) (within : Int) : FieldEl n 3 k targetShape :=
   | .fault (.invariant m r) => obj% targetShape "invariant" { machine := m, rule := r }
   | .fault (.ensures c r) => obj% targetShape "ensures" { command := c, rule := r }
   | .fault .cascade => obj% targetShape "cascade" {}
-  | .fault (.effect c) => obj% targetShape "effect" { request := c }
+  | .fault (.ownRequest c) => obj% targetShape "ownRequest" { request := c }
   | .deadline nm => obj% targetShape "deadline" { deadline := nm, within := within }
   | .behavior (.accepted c) => obj% targetShape "accepted" { command := c }
   | .behavior (.rejected c v) => obj% targetShape "rejected" { command := c, variant := v }
   | .behavior (.invalidCallers q) => obj% targetShape "invalidCallers" { request := q }
   | .behavior (.invalidRules q r) => obj% targetShape "invalidRules" { request := q, rule := r }
-  | .behavior (.answered q) => obj% targetShape "answered" { query := q }
+  | .behavior (.resolved q) => obj% targetShape "resolved" { query := q }
   | .behavior (.event v) => obj% targetShape "event" { variant := v }
   | .behavior (.request x nm) => obj% targetShape "request" { external := x, name := nm }
-
-/-- A fault, by its kind. -/
-def fault : Ir.Fault → FieldEl n 3 k faultShape
-  | .invariant bs => obj% faultShape "invariant" { rules := invariantRules bs }
-  | .ensures c rs => obj% faultShape "ensures" { command := c, rules := rulesOf rs }
-  | .cascadeLimit => obj% faultShape "cascadeLimit" {}
-  | .invalidEffect r rs => obj% faultShape "invalidEffect"
-    { request := r, cause := ⟨Ir.Inadmissible.Tag.rules.name, by decide⟩, rules := rulesOf rs }
 
 /-- How a step ended. -/
 def outcome (o : Ir.Outcome) : FieldEl n 4 k outcomeShape :=
@@ -211,10 +203,24 @@ def outcome (o : Ir.Outcome) : FieldEl n 4 k outcomeShape :=
   | .halted (.invalid .callers) => obj% outcomeShape "invalid" { cause := ⟨"callers", by decide⟩ }
   | .halted (.invalid (.rules rs)) => obj% outcomeShape "invalid" { cause := ⟨"rules", by decide⟩, rules := rulesOf rs }
   | .halted (.notEnabled w) => obj% outcomeShape "notEnabled" { cause := ⟨w.tag.name, by cases w <;> decide⟩ }
-  | .halted (.fault f) => obj% outcomeShape "fault" { fault := fault f }
+  | .halted (.fault (.invariant bs)) => obj% outcomeShape "fault"
+      { cause := ⟨Ir.Fault.Tag.invariant.name, by decide⟩, rules := invariantRules bs }
+  | .halted (.fault (.ensures c rs)) => obj% outcomeShape "fault"
+      { cause := ⟨Ir.Fault.Tag.ensures.name, by decide⟩, command := c, rules := rulesOf rs }
+  | .halted (.fault .cascadeLimit) => obj% outcomeShape "fault" { cause := ⟨Ir.Fault.Tag.cascadeLimit.name, by decide⟩ }
+  | .halted (.fault (.invalidOwnRequest r rs)) => obj% outcomeShape "fault"
+      { cause := ⟨Ir.Fault.Tag.invalidOwnRequest.name, by decide⟩, request := r, rules := rulesOf rs }
 
-def verifyFault (file : String) (line : Int) (f : Ir.Fault) : LineOf (.verify .fault) :=
-  line% (.verify .fault) { trace := file, line := line, fault := fault f }
+/-- The line of a fault at a trace's line: the fault as `cause`, with what it names beside, as an outcome gives it. -/
+def verifyFault (file : String) (line : Int) : Ir.Fault → LineOf (.verify .fault)
+  | .invariant bs => line% (.verify .fault) { trace := file, line := line,
+      cause := ⟨Ir.Fault.Tag.invariant.name, by decide⟩, rules := invariantRules bs }
+  | .ensures c rs => line% (.verify .fault) { trace := file, line := line,
+      cause := ⟨Ir.Fault.Tag.ensures.name, by decide⟩, command := c, rules := rulesOf rs }
+  | .cascadeLimit => line% (.verify .fault) { trace := file, line := line,
+      cause := ⟨Ir.Fault.Tag.cascadeLimit.name, by decide⟩ }
+  | .invalidOwnRequest r rs => line% (.verify .fault) { trace := file, line := line,
+      cause := ⟨Ir.Fault.Tag.invalidOwnRequest.name, by decide⟩, request := r, rules := rulesOf rs }
 
 /-- The written bounds a verdict speaks of. -/
 def bounds {r : Ir.Ty} (b : Ir.BoundsV r) : FieldEl n 3 k (LineField.spec .bounds).shape :=
@@ -226,15 +232,14 @@ def bounds {r : Ir.Ty} (b : Ir.BoundsV r) : FieldEl n 3 k (LineField.spec .bound
 theorem outcome_after (k : Kind) (o : Ir.Outcome) (rest : Before) :
     Slot.mode k ((LineField.outcome, some ((Universe.upTo (n + 4)).render k none outcomeShape (outcome o))) :: rest)
       ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
-        ([.outcome, .fault, .tag], [Ir.Fault.Tag.invariant.name])], none⟩ =
+        ([.outcome, .cause], [Ir.Fault.Tag.invariant.name])], none⟩ =
       bif o.settles then .present else .absent := by
   cases o with
   | accepted => rfl
   | halted h => cases h with
-    | fault f => cases f with
-      | invalidEffect r rs => rfl
-      | _ => rfl
+    | fault f => cases f <;> rfl
     | invalid w => cases w <;> rfl
+    | notEnabled w => cases w <;> rfl
     | _ => rfl
 
 /-- A target line's head: its service, its target, and its id, which `--only` keeps it by. -/

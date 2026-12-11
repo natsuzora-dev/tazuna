@@ -47,7 +47,7 @@ The deadline then reads `Target.undecided`, and its `open` gives the clock line'
 The run prints one `Target` line per target, with the `scope` and `assumes` its verdict rests on. A deadline's target carries the time it was checked against, `within`, in milliseconds:
 
 ```json
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":60000,"machine":"reminder","tag":"timerLate"},{"checkedBy":"unchecked","tag":"stepsWithinBounds","why":"pastBounds"}],"id":"todo/properties/deadline.an_added_task_is_reminded_or_done_in_time","kind":"Target.holds","scope":{"bounds":{"except":[{"field":["tasks"],"maxItems":2}],"maxItems":2},"model":"model"},"service":"todo","target":{"deadline":"an_added_task_is_reminded_or_done_in_time","tag":"deadline","within":3660000}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"verify","lateBy":60000,"machine":"reminder","tag":"timerLate"},{"cause":"pastBounds","checkedBy":"unchecked","tag":"stepsWithinBounds"}],"id":"todo/properties/deadline.an_added_task_is_reminded_or_done_in_time","kind":"Target.holds","scope":{"bounds":{"except":[{"field":["tasks"],"maxItems":2}],"maxItems":2},"model":"model"},"service":"todo","target":{"deadline":"an_added_task_is_reminded_or_done_in_time","tag":"deadline","within":3660000}}
 ```
 
 ## Write inputs for an implementation
@@ -103,8 +103,8 @@ Here `explore` reaches every output kind, so `search` has nothing left to look f
 
 <!-- scripts/check-breaks applies the break's patch and holds the text between these comments to what verify prints. -->
 <!-- break web/late-reminder.patch -->
-To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/todo.mjs`, which fires the reminder only after its deadline, and run both steps again.
-The traces whose timer line fires the reminder exactly at its deadline fail:
+To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/todo.mjs`, which fires the reminder only after it is due, and run both steps again.
+The traces whose timer line fires the reminder exactly when it is due fail:
 
 ```json
 {"actual":[],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"tag\":\"Reminded\",\"task\":{\"fresh\":\"task-1\"},\"title\":\"Buy milk\"}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"name\":\"send\",\"out\":\"request\",\"payload\":{\"subject\":\"Buy milk\",\"tag\":\"Mail\"}}"],"kind":"Verify.differs","line":6,"trace":"traces/outputs/request.mailer.send.jsonl"}

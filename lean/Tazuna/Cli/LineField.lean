@@ -9,14 +9,14 @@ open Trace (Wire)
 fields share a key, and `LineField.spec` gives each one meaning and one shape. -/
 inductive LineField where
   | message | file | line | col | service | stage | «by» | step | trace
-  | target | id | tag | rule | machine | command | query | request | external | requester | name | variant | source | deadline | within
+  | target | id | tag | rule | machine | command | query | request | external | requester | name | variant | deadline | within
   | payload | digest | firstInput | secondInput
   | cause | format | reads | rules | key | jsonType | held | string | fresh | what | part | handle
-  | assumes | checkedBy | lateBy | why | «open» | looked
+  | assumes | checkedBy | lateBy | «open» | looked
   | scope | model | bounds | maxItems | «except» | field | maxSteps | resourceLimit | tryLimit | depth | stopped | maxDepth
   | maxStates | itemsAtMost | advances | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
   | uncoveredTimes | coverage | pairsCovered | pairsUncovered
-  | state | input | after | outcome | fault | out | breaks | trigger | steps | expected | actual | gap
+  | state | input | after | outcome | out | breaks | trigger | steps | expected | actual | gap
   | explained | unit | means | next | contract | exit| basis | backedBy | reason | fields
   | number | value | least | measure | spent | budget | states | stepsRun
   | nameScope | other | customType | namedBy | handleKind | declaredBy | role | setting

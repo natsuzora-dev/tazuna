@@ -24,7 +24,7 @@ theorem BreaksAll.mono {f : Fault} {gs gs' : List FaultTarget} {br br' : FaultTa
   exact ⟨g, (hg g hmem hb).1, hm, (hg g hmem hb).2⟩
 
 theorem breaksAll_effect {name : String} {rs : List String} {gs : List FaultTarget} {br : FaultTarget → Prop}
-    (hmem : .effect name ∈ gs) (hb : br (.effect name)) : BreaksAll (.invalidEffect name rs) gs br := by
+    (hmem : .ownRequest name ∈ gs) (hb : br (.ownRequest name)) : BreaksAll (.invalidOwnRequest name rs) gs br := by
   intro a ha
   simp only [Fault.atoms, List.mem_singleton] at ha
   subst ha

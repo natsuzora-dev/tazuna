@@ -177,7 +177,7 @@ def TestInput.levels (isQuery : String → Bool) : TestInput → List (List (Lis
     [["properties".toList], ["machine".toList, m.toList], ["invariant".toList, r.toList]]
   | .fault (.ensures c r) => [["properties".toList], ["command".toList, c.toList], ["ensures".toList, r.toList]]
   | .fault .cascade => [["properties".toList], ["cascade".toList]]
-  | .fault (.effect c) => [["properties".toList], ["effect".toList, c.toList]]
+  | .fault (.ownRequest c) => [["properties".toList], ["ownRequest".toList, c.toList]]
   | .deadline n => [["properties".toList], ["deadline".toList, n.toList]]
   | .behavior (.accepted c) => [["outputs".toList], ["command".toList, c.toList], ["accepted".toList]]
   | .behavior (.rejected c none) => [["outputs".toList], ["command".toList, c.toList], ["rejected".toList]]
@@ -186,7 +186,7 @@ def TestInput.levels (isQuery : String → Bool) : TestInput → List (List (Lis
   | .behavior (.invalidCallers q) => [["outputs".toList], [requestWord isQuery q, q.toList], ["invalidCallers".toList]]
   | .behavior (.invalidRules q r) =>
     [["outputs".toList], [requestWord isQuery q, q.toList], ["invalidRules".toList, r.toList]]
-  | .behavior (.answered q) => [["outputs".toList], ["query".toList, q.toList], ["answered".toList]]
+  | .behavior (.resolved q) => [["outputs".toList], ["query".toList, q.toList], ["resolved".toList]]
   | .behavior (.event none) => [["outputs".toList], ["event".toList]]
   | .behavior (.event (some k)) => [["outputs".toList], ["event".toList, k.toList]]
   | .behavior (.request x n) => [["outputs".toList], ["request".toList, x.toList, n.toList]]
@@ -197,9 +197,9 @@ def TestInput.names : TestInput → List String
   | .fault (.invariant m r) => m.toList ++ [r]
   | .fault (.ensures c r) => [c, r]
   | .fault .cascade => []
-  | .fault (.effect c) => [c]
+  | .fault (.ownRequest c) => [c]
   | .deadline n => [n]
-  | .behavior (.accepted c) | .behavior (.invalidCallers c) | .behavior (.answered c) => [c]
+  | .behavior (.accepted c) | .behavior (.invalidCallers c) | .behavior (.resolved c) => [c]
   | .behavior (.rejected c k) => c :: k.toList
   | .behavior (.invalidRules q r) => [q, r]
   | .behavior (.event k) => k.toList
@@ -301,7 +301,7 @@ private def noQuery : String → Bool := fun _ => false
 #guard TestInput.file "s" (· == "total") (.behavior (.invalidCallers "total")) == "s/outputs/query.total/invalidCallers.jsonl"
 #guard TestInput.file "s" (· == "total") (.behavior (.invalidRules "add" "small")) ==
   "s/outputs/command.add/invalidRules.small.jsonl"
-#guard TestInput.file "s" noQuery (.behavior (.answered "open_tasks")) == "s/outputs/query.open_tasks/answered.jsonl"
+#guard TestInput.file "s" noQuery (.behavior (.resolved "open_tasks")) == "s/outputs/query.open_tasks/resolved.jsonl"
 #guard TestInput.file "counter" noQuery (.behavior (.event (some "Added"))) == "counter/outputs/event.Added.jsonl"
 #guard TestInput.file "s" noQuery (.behavior (.request "mailer" "send")) == "s/outputs/request.mailer.send.jsonl"
 #guard TestInput.file "counter" noQuery (.pair (.command "add" none) .clock) == "counter/pairs/command.add/clock.jsonl"

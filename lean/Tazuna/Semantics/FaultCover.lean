@@ -13,8 +13,8 @@ def faultTargetsOf (v : ServiceV) : List FaultTarget :=
     ((RuleV.names v.invariants).map (.invariant none ·)) ++
     (v.machines.flatMap fun m => (RuleV.names m.invariants).map (.invariant (some m.name) ·)) ++
     (v.commands.flatMap fun c => (RuleV.names c.ensures).map (.ensures c.name ·)) ++ [.cascade] ++
-    (v.commands.filterMap fun c => if ownIn c.callers then some (.effect c.name) else none) ++
-    (v.queries.filterMap fun q => if ownIn q.callers then some (.effect q.name) else none)
+    (v.commands.filterMap fun c => if ownIn c.callers then some (.ownRequest c.name) else none) ++
+    (v.queries.filterMap fun q => if ownIn q.callers then some (.ownRequest q.name) else none)
 
 section
 variable {v : ServiceV}
@@ -23,7 +23,7 @@ def AtomFrom (v : ServiceV) : FaultTarget → Prop
   | .invariant none r => ∃ x, r ∈ broken (rulesAt v.invariants x)
   | .invariant (some m) r => ∃ mm ∈ v.machines, mm.name = m ∧ ∃ x, r ∈ broken (rulesAt mm.invariants x)
   | .ensures c r => ∃ x ∈ v.commands, x.name = c ∧ ∃ y, r ∈ broken (rulesAt x.ensures y)
-  | .cascade | .effect _ => True
+  | .cascade | .ownRequest _ => True
 
 def FaultFrom (v : ServiceV) (f : Fault) : Prop := ∀ a ∈ f.atoms, AtomFrom v a
 
@@ -43,7 +43,7 @@ theorem errFrom_bind {α β : Type} {x : Except Fault α} {k : α → Except Fau
     rw [hxe] at hf
     exact hk a hxe f hf
 
-theorem effect_from (n : String) (rs : List String) : FaultFrom v (.invalidEffect n rs) := by
+theorem effect_from (n : String) (rs : List String) : FaultFrom v (.invalidOwnRequest n rs) := by
   intro a ha
   simp only [Fault.atoms, List.mem_singleton] at ha
   subst ha
@@ -157,14 +157,14 @@ end
 
 theorem faultTargets_cover {v : ServiceV} [Runnable v] (s : State v)
     (x : Input v) (f : Fault) (hf : (step v s x).outcome = .halted (.fault f)) :
-    ∀ a ∈ f.atoms, a ∈ faultTargetsOf v ∨ ∃ n, a = .effect n := by
+    ∀ a ∈ f.atoms, a ∈ faultTargetsOf v ∨ ∃ n, a = .ownRequest n := by
   intro a ha
   have hfrom := step_from s x f hf a ha
   have mem : ∀ g, g ∈ ((RuleV.names v.invariants).map (.invariant none ·)) ++
       (v.machines.flatMap fun m => (RuleV.names m.invariants).map (.invariant (some m.name) ·)) ++
       (v.commands.flatMap fun c => (RuleV.names c.ensures).map (.ensures c.name ·)) ++ [.cascade] ++
-      (v.commands.filterMap fun c => if ownIn c.callers then some (.effect c.name) else none) ++
-      (v.queries.filterMap fun q => if ownIn q.callers then some (.effect q.name) else none) →
+      (v.commands.filterMap fun c => if ownIn c.callers then some (.ownRequest c.name) else none) ++
+      (v.queries.filterMap fun q => if ownIn q.callers then some (.ownRequest q.name) else none) →
       g ∈ faultTargetsOf v := fun g hg => (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
   match a, hfrom with
   | .invariant none r, ⟨y, hy⟩ =>
@@ -184,6 +184,6 @@ theorem faultTargets_cover {v : ServiceV} [Runnable v] (s : State v)
       exact .inl (.inl (.inl (.inr ⟨cx, hcx, List.mem_map_of_mem
         (broken_rulesAt cx.ensures y r hy)⟩)))))
   | .cascade, _ => exact .inl (mem _ (by simp))
-  | .effect n, _ => exact .inr ⟨n, rfl⟩
+  | .ownRequest n, _ => exact .inr ⟨n, rfl⟩
 
 end Tazuna.Ir

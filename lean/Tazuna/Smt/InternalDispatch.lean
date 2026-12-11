@@ -24,14 +24,14 @@ inductive OwnKindOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
 def OwnKindOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : Model) : OwnKindOut L v shs → Option Fault
   | .command name o =>
     match brokenIn M o.rules with
-    | n :: ns => some (.invalidEffect name (n :: ns))
+    | n :: ns => some (.invalidOwnRequest name (n :: ns))
     | [] =>
       match (o.decided.ok.denote M).toBool, brokenIn M o.decided.ensures with
       | true, n :: ns => some (.ensures name (n :: ns))
       | _, _ => none
   | .query name o =>
     match brokenIn M o.rules with
-    | n :: ns => some (.invalidEffect name (n :: ns))
+    | n :: ns => some (.invalidOwnRequest name (n :: ns))
     | [] => none
 
 structure StepTerms (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where

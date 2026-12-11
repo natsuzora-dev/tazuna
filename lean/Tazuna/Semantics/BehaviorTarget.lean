@@ -113,7 +113,7 @@ inductive BehaviorTarget where
   | rejected (command : String) (variant : Option String)
   | invalidCallers (request : String)
   | invalidRules (request : String) (rule : String)
-  | answered (query : String)
+  | resolved (query : String)
   | event (variant : Option String)
   | request (external name : String)
 deriving DecidableEq, Repr, Hashable
@@ -131,7 +131,7 @@ def answerClasses : Input v → Outcome → List BehaviorTarget
   | .command i .., .halted (.rejected w) => [.rejected (v.commands.get i).name (variantOf w.1 w.2)]
   | .command i .., .halted (.invalid .callers) => [.invalidCallers (v.commands.get i).name]
   | .command i .., .halted (.invalid (.rules rs)) => rs.map (.invalidRules (v.commands.get i).name)
-  | .query i .., .halted (.resolved _) => [.answered (v.queries.get i).name]
+  | .query i .., .halted (.resolved _) => [.resolved (v.queries.get i).name]
   | .query i .., .halted (.invalid .callers) => [.invalidCallers (v.queries.get i).name]
   | .query i .., .halted (.invalid (.rules rs)) => rs.map (.invalidRules (v.queries.get i).name)
   | _, _ => []
@@ -151,7 +151,7 @@ def invalidTargets (rules : RuleNames) (request : String) (c : Ty) (callers : Li
 
 /-- Every target of the service, in a fixed order: per command its accepted target and a rejected target per
 constructor of its rejection type when an outside caller is listed, and its invalid targets; per query
-its answered target likewise, and its invalid targets; an event per constructor; a request per external command or
+its resolved target likewise, and its invalid targets; an event per constructor; a request per external command or
 query some requester can send (`shapes`), once however many requesters can. Targets are answers to request lines, so a
 request only the service sends has none. -/
 def targets (rules : RuleNames) : List BehaviorTarget :=
@@ -159,7 +159,7 @@ def targets (rules : RuleNames) : List BehaviorTarget :=
     (if hasOutside x.callers then .accepted x.name :: (variantsOf x.rejection).map (.rejected x.name) else []) ++
       invalidTargets rules x.name v.caller x.callers) ++
   (v.queries.flatMap fun q =>
-    (if hasOutside q.callers then [.answered q.name] else []) ++ invalidTargets rules q.name v.caller q.callers) ++
+    (if hasOutside q.callers then [.resolved q.name] else []) ++ invalidTargets rules q.name v.caller q.callers) ++
   (variantsOf v.event).map .event ++
   dedupBy (· == ·) ((shapes v).map fun sh => .request sh.external sh.name)
 
@@ -495,7 +495,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
             exact inCmd _ (List.mem_append_right _ (invalidRule_covered hany (hr.1 i input n hn)))
         | resolved _ | notEnabled _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | query i caller input =>
-      have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [BehaviorTarget.answered (v.queries.get i).name]
+      have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [BehaviorTarget.resolved (v.queries.get i).name]
           else []) ++ invalidTargets rules (v.queries.get i).name v.caller (v.queries.get i).callers →
           g ∈ targets v rules := fun g hg =>
         List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
@@ -545,7 +545,7 @@ def BehaviorTarget.byOwn (v : ServiceV) : BehaviorTarget → Bool
 
 /-- Whether only a query's answer shows the target's class. -/
 def BehaviorTarget.byQuery (v : ServiceV) : BehaviorTarget → Bool
-  | .answered _ => true
+  | .resolved _ => true
   | .invalidCallers c | .invalidRules c _ => v.queries.any (·.name == c)
   | _ => false
 

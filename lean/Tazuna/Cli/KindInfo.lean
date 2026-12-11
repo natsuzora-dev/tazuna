@@ -223,9 +223,9 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
 
 /-- What a fault line claims: the step ends in its fault, one of these. -/
 def faultContract : String :=
-  "The step ends in the fault `fault` gives. invariant: " ++ docOf% Ir.Fault.invariant ++ " ensures: " ++
-    docOf% Ir.Fault.ensures ++ " cascadeLimit: " ++ docOf% Ir.Fault.cascadeLimit ++ " invalidEffect: " ++
-    docOf% Ir.Fault.invalidEffect
+  "The step ends in the fault `cause` names. invariant: " ++ docOf% Ir.Fault.invariant ++ " ensures: " ++
+    docOf% Ir.Fault.ensures ++ " cascadeLimit: " ++ docOf% Ir.Fault.cascadeLimit ++ " invalidOwnRequest: " ++
+    docOf% Ir.Fault.invalidOwnRequest
 
 def TargetKind.info : TargetKind → KindInfo
   | .holds => {
@@ -235,10 +235,10 @@ def TargetKind.info : TargetKind → KindInfo
       contract := "prove showed that no run from the initial state on valid inputs within the scope's written bounds, \
         on which `assumes` holds, breaks the property, at any length: no step of any input kind from a state of the \
         right shape whose invariants hold breaks it, and check keeps the initial state within the bounds and every \
-        invariant. For a deadline: every step opens each trigger it does not answer with a deadline in time, keeps \
-        each waiting deadline no later until its answer, and as a clock line passes no waiting deadline. Where \
+        invariant. For a deadline: every step gives each trigger it does not meet a deadline in time, keeps \
+        each waiting deadline no later until its event comes, and as a clock line passes no waiting deadline. Where \
         `assumes` lists `stepsWithinBounds`, prove did not show that no step goes past the bounds, for the reason \
-        `why` gives, and the claim speaks only of runs whose every step stays within them; explore found no run of \
+        `cause` gives, and the claim speaks only of runs whose every step stays within them; explore found no run of \
         those it tried that breaks it."
       exit := .ok
       basis := .theorems [`Tazuna.Cli.Answered.proves_fault, `Tazuna.Cli.Answered.proves_response,
@@ -377,15 +377,15 @@ def ownInfo : Kind → KindInfo
       slots := [req .trace, req .line, narrowed .cause differsTags, onTag .expected [.cause] [windowTag],
         onTag .actual [.cause] [windowTag], req .assumes] }
   | verify .fault => {
-      means := "A line of the trace faulted, as `fault` says."
-      next := "Decide whether the implementation, the step's behavior in the spec or the property `fault` names is \
+      means := "A line of the trace faulted, as `cause` says."
+      next := "Decide whether the implementation, the step's behavior in the spec or the property `cause` names is \
         wrong, and fix that one."
       contract := faultContract ++ " Under a binding of the trace's names, the lines before it read as the spec's."
       exit := .violation
       basis := .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every \
         rule the step broke, under a binding of the trace's names the lines before the step read"
         [`Tazuna.Trace.replayAt_fault]
-      slots := [req .trace, req .line, req .fault] }
+      slots := [req .trace, req .line] ++ faultSlots }
   | verify .invalid =>
     let lineKey := ([.missingKey, .keyType, .unknownTag, .extraKey] : List Trace.LineError.Tag).map (·.name)
     { means := "Line `line` of the trace cannot be read, as `cause` says."
