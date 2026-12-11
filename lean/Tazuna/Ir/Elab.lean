@@ -847,21 +847,17 @@ def namedCall? {G : List Ty} : RExpr G → List (RExpr G) → Option (At × Prim
     if p.literalName then some ⟨fpos, p, targs, apos, text, rest⟩ else none
   | _, _ => none
 
-theorem namedCall?_eq {G : List Ty} {f : RExpr G} {args : List (RExpr G)} {fpos apos : At} {p : Prim}
+theorem namedCall?_eq {G : List Ty} {pos : At} {f : RExpr G} {args : List (RExpr G)} {fpos apos : At} {p : Prim}
     {targs : List SurfaceTy} {text : String} {rest : List (RExpr G)}
     (h : namedCall? f args = some ⟨fpos, p, targs, apos, text, rest⟩) :
     f = .mk fpos (.global (.prim p) targs) ∧ args = .mk apos (.str text) :: rest ∧ p.literalName = true ∧
-      sizeOf rest < sizeOf args := by
+      sizeOf rest < sizeOf (Typed.Expr.mk pos (.call f args)) := by
   unfold namedCall? at h
   split at h
   · split at h
     · cases h; refine ⟨rfl, rfl, by assumption, by simp; omega⟩
     · cases h
   · cases h
-
-theorem sizeOf_call_lt {G : List Ty} {pos : At} {f : RExpr G} {args : List (RExpr G)} :
-    sizeOf f + sizeOf args + 1 < sizeOf (Typed.Expr.mk pos (.call f args)) := by
-  simp; omega
 
 section Named
 variable {sc : Scope} {pos fpos apos : At} {f : RExpr G} {args rest : List (RExpr G)} {p : Prim}
@@ -937,9 +933,8 @@ theorem captured_at {sc : Scope} {used : List Nat} {i : Nat} {t : Ty} (hu : i �
   rw [hp, hb] at he
   simp [ctx, List.getElem?_map, List.getElem?_eq_getElem hlt, ← Option.some.inj he]
 
--- The block's well-founded recursion, equations and compilation outgrow the default budget once a call of a built-in
--- named by a literal has its own path (`elabNamed`).
-set_option maxHeartbeats 400000 in
+-- Each function's measure is four times the size of the source it reads plus its rank (elabExpr 0, elabHead and
+-- elabKept 1, elabSlot 2, the list walkers 3): a call reads a smaller source, or the same one at a lower rank.
 mutual
 def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
     (e : RExpr G) → Inf cx sc e → E (Out T g G (ctx sc) (Post cx sc e))
@@ -1107,7 +1102,48 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
             fun scS s hf ⟨_, hr'⟩ => hrp scS s hf hr'⟩
         | [] => absurd hone fun ⟨_, he1, _⟩ => by rw [hvs] at he1; cases he1
         | _ :: _ :: _ => absurd hone fun ⟨_, he1, _⟩ => by rw [hvs] at he1; cases he1
-    | .call f args, he, hc => elabCall sc hsc pos f args ⟨hc, he⟩
+    | .call f args, he, hc =>
+      -- A built-in named by a literal takes the literal that follows it as the name it holds, and the rest as its
+      -- arguments; `hs` is the decrease that elaborating them needs.
+      match hn : namedCall? f args with
+      | some ⟨fpos, p, targs, apos, text, rest⟩ => do
+        have ⟨hf, ha, hlit, hs⟩ := namedCall?_eq (pos := pos) hn
+        let lit ← strLit apos text
+        let ⟨ft, fe, hfe, hfp, _⟩ ← elabPrim cx sc fpos targs p (p.litOf hlit lit) (named_core cx hf ha hlit he)
+          (named_targs cx hf hc)
+        match hv : ft.fn? with
+        | none => absurd hv (named_fn cx hf ha hlit he hfp hfe.1.2)
+        | some (ps, r) =>
+          have hft := Ty.eq_of_fn? hv
+          have hok : Ty.OkD T g (.fn ps r) := hft ▸ hfe.1
+          have hfo := Ty.okD_fn.1 hok
+          let ⟨es, hes⟩ ← elabSlots sc hsc pos ps hfo.1 rest
+            ⟨named_rest cx hf ha hc, named_args cx hf ha hlit he hfp hft hok.2⟩
+          pure ⟨r, .call (fe.castTy hft) es, ⟨hfo.2, (ExprAt.all_castTy hft fe).2 hfe, hes⟩,
+            named_post cx hf hlit hfp hft (hft ▸ hfe.1.2)⟩
+      | none => do
+        have hf : InfTy cx sc f := by obtain ⟨scS, s, hsf, ps, hf, -⟩ := he; exact ⟨scS, _, hsf, hf⟩
+        let ⟨ft, fe, hfe, hfp⟩ ← elabHead sc hsc f ⟨hc.call.1, hf⟩
+        have hsome : ft.fn? ≠ none := by
+          obtain ⟨scS, _, hsf, _, hf', _⟩ := he
+          obtain ⟨ps, r, rfl, -⟩ := (hfp scS _ hsf hf').fn cx.clean hfe.1.2
+          simp [Ty.fn?]
+        match hv : ft.fn? with
+        | none => absurd hv hsome
+        | some (ps, r) =>
+          have hft := Ty.eq_of_fn? hv
+          have hok : Ty.OkD T g (.fn ps r) := hft ▸ hfe.1
+          have hargs : ∃ scS ss, ScopeFits T cx.σ sc scS ∧ Typed.HasTys T (Resolved.Typed T cx.σ) scS args ss ∧
+              SlotsFit T cx.σ ps ss := by
+            obtain ⟨scS, s, hsf, ps', hf', ha⟩ := he
+            exact ⟨scS, ps', hsf, ha, (hft ▸ hfp scS _ hsf hf').slots cx.clean hok.2⟩
+          have hfo := Ty.okD_fn.1 hok
+          let ⟨es, hes⟩ ← elabSlots sc hsc pos ps hfo.1 args ⟨hc.call.2, hargs⟩
+          pure ⟨r, .call (fe.castTy hft) es, ⟨hfo.2, (ExprAt.all_castTy hft fe).2 hfe, hes⟩,
+            fun scS s hsf ⟨ps', hf', _⟩ => by
+              obtain ⟨ps'', r', he', -, hr⟩ := (hft ▸ hfp scS _ hsf hf').fn cx.clean (hft ▸ hfe.1.2)
+              cases he'
+              exact hr⟩
     | .lam params body, he, hc => do
       let ⟨tys, hl, htys, hmap⟩ := toTysAt cx (params.map (·.2)) fun t ht => by
         obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ht; exact hc.lam.1 p hp
@@ -1217,70 +1253,8 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
           obtain ⟨scS, s, hf, ha, ho⟩ := he; rw [hop] at ho; exact Fits.int ((show s = SurfaceTy.con "Int" [] from ho) ▸ hep scS s hf ha)
         pure ⟨.int, .neg (e.castTy ht), ⟨okD_int, (ExprAt.all_castTy ht e).2 he''⟩, fun _ s _ ⟨_, ho⟩ => by
           rw [hop] at ho; exact (show s = .con "Int" [] from ho) ▸ fits_int⟩
-termination_by e _ => (sizeOf e, 0)
-decreasing_by
-  all_goals first
-    | (apply Prod.Lex.left; subst_vars; exact sizeOf_call_lt)
-    | (apply Prod.Lex.left; subst_vars; simp; try omega)
-
-/-- A call. A built-in named by a literal takes the literal that follows it as the name it holds, and the rest as
-its arguments (`elabNamed`). -/
-def elabCall (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) (f : RExpr G) (args : List (RExpr G))
-    (h : Inf cx sc (.mk pos (.call f args))) : E (Out T g G (ctx sc) (Post cx sc (.mk pos (.call f args)))) :=
-  match hn : namedCall? f args with
-  | some ⟨fpos, p, targs, apos, text, rest⟩ =>
-    have hs : sizeOf rest < sizeOf args := (namedCall?_eq hn).2.2.2
-    elabNamed sc hsc pos f args fpos p targs apos text rest (namedCall?_eq hn).1 (namedCall?_eq hn).2.1
-      (namedCall?_eq hn).2.2.1 h
-  | none => do
-        have hc := h.1
-        have he := h.2
-        have hf : InfTy cx sc f := by obtain ⟨scS, s, hsf, ps, hf, -⟩ := he; exact ⟨scS, _, hsf, hf⟩
-        let ⟨ft, fe, hfe, hfp⟩ ← elabHead sc hsc f ⟨hc.call.1, hf⟩
-        have hsome : ft.fn? ≠ none := by
-          obtain ⟨scS, _, hsf, _, hf', _⟩ := he
-          obtain ⟨ps, r, rfl, -⟩ := (hfp scS _ hsf hf').fn cx.clean hfe.1.2
-          simp [Ty.fn?]
-        match hv : ft.fn? with
-        | none => absurd hv hsome
-        | some (ps, r) =>
-          have hft := Ty.eq_of_fn? hv
-          have hok : Ty.OkD T g (.fn ps r) := hft ▸ hfe.1
-          have hargs : ∃ scS ss, ScopeFits T cx.σ sc scS ∧ Typed.HasTys T (Resolved.Typed T cx.σ) scS args ss ∧
-              SlotsFit T cx.σ ps ss := by
-            obtain ⟨scS, s, hsf, ps', hf', ha⟩ := he
-            exact ⟨scS, ps', hsf, ha, (hft ▸ hfp scS _ hsf hf').slots cx.clean hok.2⟩
-          have hfo := Ty.okD_fn.1 hok
-          let ⟨es, hes⟩ ← elabSlots sc hsc pos ps hfo.1 args ⟨hc.call.2, hargs⟩
-          pure ⟨r, .call (fe.castTy hft) es, ⟨hfo.2, (ExprAt.all_castTy hft fe).2 hfe, hes⟩,
-            fun scS s hsf ⟨ps', hf', _⟩ => by
-              obtain ⟨ps'', r', he', -, hr⟩ := (hft ▸ hfp scS _ hsf hf').fn cx.clean (hft ▸ hfe.1.2)
-              cases he'
-              exact hr⟩
-termination_by (sizeOf f + sizeOf args + 1, 1)
-decreasing_by all_goals (apply Prod.Lex.left; omega)
-
-/-- A call of a built-in named by the literal `text`: the built-in holds the name, and takes `rest`. -/
-def elabNamed (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) (f : RExpr G) (args : List (RExpr G)) (fpos : At)
-    (p : Prim) (targs : List SurfaceTy) (apos : At) (text : String) (rest : List (RExpr G))
-    (hf : f = .mk fpos (.global (.prim p) targs)) (ha : args = .mk apos (.str text) :: rest) (hlit : p.literalName = true)
-    (h : Inf cx sc (.mk pos (.call f args))) : E (Out T g G (ctx sc) (Post cx sc (.mk pos (.call f args)))) := do
-      let lit ← strLit apos text
-      let ⟨ft, fe, hfe, hfp, _⟩ ← elabPrim cx sc fpos targs p (p.litOf hlit lit) (named_core cx hf ha hlit h.2)
-        (named_targs cx hf h.1)
-      match hv : ft.fn? with
-      | none => absurd hv (named_fn cx hf ha hlit h.2 hfp hfe.1.2)
-      | some (ps, r) =>
-        have hft := Ty.eq_of_fn? hv
-        have hok : Ty.OkD T g (.fn ps r) := hft ▸ hfe.1
-        have hfo := Ty.okD_fn.1 hok
-        let ⟨es, hes⟩ ← elabSlots sc hsc pos ps hfo.1 rest
-          ⟨named_rest cx hf ha h.1, named_args cx hf ha hlit h.2 hfp hft hok.2⟩
-        pure ⟨r, .call (fe.castTy hft) es, ⟨hfo.2, (ExprAt.all_castTy hft fe).2 hfe, hes⟩,
-          named_post cx hf hlit hfp hft (hft ▸ hfe.1.2)⟩
-termination_by (sizeOf rest, 4)
-decreasing_by all_goals (apply Prod.Lex.right; omega)
-
+termination_by e _ => 4 * sizeOf e
+decreasing_by all_goals first | omega | (subst_vars; simp; omega)
 
 /-- A call's head: a built-in as `elabPrim` reads it, so a built-in that keeps a function it is given may stand
 there, and any other expression as `elabExpr` does. -/
@@ -1292,8 +1266,8 @@ def elabHead (sc : Scope) (hsc : ScopeWithin T g sc) :
   | f, hf => do
     let ⟨t, e, ok, post⟩ ← elabExpr sc hsc f hf
     pure ⟨t, e, ok, fun scS s hs h => (post scS s hs h).head cx.clean⟩
-termination_by f _ => (sizeOf f, 1)
-decreasing_by all_goals (apply Prod.Lex.right; omega)
+termination_by f _ => 4 * sizeOf f + 1
+decreasing_by all_goals omega
 
 /-- A kept function: `close` builds the closure from the data the function captures, its body the elaborated
 expression with each variable it reads renamed into a scope of only that data. -/
@@ -1343,8 +1317,8 @@ def elabKept {r : Ty} (sc : Scope) (hsc : ScopeWithin T g sc) (u : Ty) (src : RE
     let ⟨(n, t), ht⟩ := firstNonData sc' (by simpa [Ty.isData] using hΓ)
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {showOk T t (hsc' t ht)}, a \
       structure value Lean cannot keep as data: capture only the data the function reads"
-termination_by (sizeOf src, 1)
-decreasing_by all_goals (apply Prod.Lex.right; omega)
+termination_by 4 * sizeOf src + 1
+decreasing_by all_goals omega
 
 /-- An argument at its parameter's type `t`: a kept function's becomes a closure over the data it captures. -/
 def elabSlot (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t) (src : RExpr G)
@@ -1394,7 +1368,7 @@ def elabSlot (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t
             {showOk T (.tuple ps) (Ty.okD_tuple.2 (Ty.okD_fn.1 hu).1)}, which holds a structure value, and a \
             structure value has no constant"
       | none => absurd hf fun h => by have := Ty.effect_fn (htk ▸ ht).1; rw [h] at this; cases this
-    else absurd hkk (by cases k <;> simp_all [Dsl.kept])
+    else ((Dsl.kept_cases hkk).elim hc he).elim
   | none => do
     let ⟨u, x, hx, hxp⟩ ← elabExpr sc hsc src ⟨hsrcc, by obtain ⟨scS, s, hf, h, -⟩ := hsrc; exact ⟨scS, s, hf, h⟩⟩
     have hu : u = t := by
@@ -1403,8 +1377,8 @@ def elabSlot (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t
       · exact (hxp scS s hf h).eq hw
       · exact absurd rfl (Ty.kept?_none hk hk')
     pure ⟨x.castTy hu, (ExprAt.all_castTy hu x).2 hx⟩
-termination_by (sizeOf src, 2)
-decreasing_by all_goals (apply Prod.Lex.right; omega)
+termination_by 4 * sizeOf src + 2
+decreasing_by all_goals omega
 
 def elabSlots (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (ts : List Ty) → (∀ u ∈ ts, Ty.OkD T g u) →
     (es : List (RExpr G)) → (Typed.Expr.AllTyss (Conv cx) es ∧ ∃ scS ss, ScopeFits T cx.σ sc scS ∧
@@ -1433,8 +1407,8 @@ def elabSlots (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (ts : List Ty
     match ss, h, hs with
     | [], _, hs => exact hs.elim
     | _ :: _, h, _ => exact h.elim
-termination_by _ _ es _ => (sizeOf es, 3)
-decreasing_by all_goals (apply Prod.Lex.left; subst_vars; simp; try omega)
+termination_by _ _ es _ => 4 * sizeOf es + 3
+decreasing_by all_goals (subst_vars; simp; try omega)
 
 def elabPatch (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (ts : List Ty) → (∀ u ∈ ts, Ty.OkD T g u) →
     (fs : List (Option (RExpr G))) → (Typed.Expr.AllTysOpts (Conv cx) fs ∧ ∃ scS ss, ScopeFits T cx.σ sc scS ∧
@@ -1467,8 +1441,8 @@ def elabPatch (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (ts : List Ty
     rcases ss with _ | ⟨_, _⟩ <;> rcases f with _ | _ <;> simp_all [Typed.OptsTy, SlotsFit]
   | _ :: _, _, [], ⟨_, hfs⟩ => absurd hfs fun ⟨_, ss, _, h, hs⟩ => by
     rcases ss with _ | ⟨_, _⟩ <;> simp_all [Typed.OptsTy, SlotsFit]
-termination_by _ _ fs _ => (sizeOf fs, 3)
-decreasing_by all_goals (apply Prod.Lex.left; subst_vars; simp; try omega)
+termination_by _ _ fs _ => 4 * sizeOf fs + 3
+decreasing_by all_goals (subst_vars; simp; try omega)
 
 def elabExprs (sc : Scope) (hsc : ScopeWithin T g sc) : (es : List (RExpr G)) →
     (Typed.Expr.AllTyss (Conv cx) es ∧ ∃ scS ss, ScopeFits T cx.σ sc scS ∧
@@ -1489,8 +1463,8 @@ def elabExprs (sc : Scope) (hsc : ScopeWithin T g sc) : (es : List (RExpr G)) �
     pure ⟨t :: ts, .cons x xs, ⟨hx, hxs⟩, fun scS ss hf h => by
       match ss, h with
       | s :: ss, ⟨h1, h2⟩ => exact ⟨hxp scS s hf h1, hxsp scS ss hf h2⟩⟩
-termination_by es _ => (sizeOf es, 3)
-decreasing_by all_goals (apply Prod.Lex.left; subst_vars; simp; try omega)
+termination_by es _ => 4 * sizeOf es + 3
+decreasing_by all_goals (subst_vars; simp; try omega)
 
 def elabItems (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t) :
     (es : List (RExpr G)) → (Typed.Expr.AllTyss (Conv cx) es ∧
@@ -1506,8 +1480,8 @@ def elabItems (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g 
     have hu : u = t := by obtain ⟨scS, sI, hf, ⟨h, -⟩, ht⟩ := hes; exact (hxp scS sI hf h).eq ht
     let ⟨xs, hxs⟩ ← elabItems sc hsc t ht es ⟨hc.cons.2, hrest⟩
     pure ⟨.cons (x.castTy hu) xs, (ExprAt.all_castTy hu x).2 hx, hxs⟩
-termination_by es _ => (sizeOf es, 3)
-decreasing_by all_goals (apply Prod.Lex.left; subst_vars; simp; try omega)
+termination_by es _ => 4 * sizeOf es + 3
+decreasing_by all_goals (subst_vars; simp; try omega)
 
 def elabBlock (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (stmts : List (Typed.Stmt (Resolved G) SurfaceTy)) →
     (Typed.Stmt.AllTyss (Conv cx) stmts ∧
@@ -1576,8 +1550,8 @@ def elabBlock (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (stmts : List
         ⟨hbody.1, hx, (ExprAt.all_cast (ctx_append o.Δ sc) body).2 hbody, trivial⟩, fun scS s hf h => by
           match h with
           | ⟨u, Δ, hv, hp, hr⟩ => exact hbp _ s ((o.fits u Δ (hxp scS u hf hv) hp).fits hf) hr⟩
-termination_by stmts _ => (sizeOf stmts, 3)
-decreasing_by all_goals (apply Prod.Lex.left; subst_vars; simp; try omega)
+termination_by stmts _ => 4 * sizeOf stmts + 3
+decreasing_by all_goals (subst_vars; simp; try omega)
 
 def elabClauses (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) (st r : Ty) (hst : Ty.OkD T g st)
     (hr : Ty.OkD T g r) (sts : List Ty)
@@ -1657,8 +1631,8 @@ def elabClauses (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) (st r : Ty) (
             pure ⟨_, _, .guarded o.2.pat ge be rest.2.2.1, hge', hbe', rest.2.2.2⟩
         outs.attach.foldrM (fun ⟨o, ho⟩ r => elabAlt o ho r) rest
       else fail pos "alternatives bind different variables"
-termination_by cs _ => (sizeOf cs, 3)
-decreasing_by all_goals (apply Prod.Lex.left; subst_vars; simp; try omega)
+termination_by cs _ => 4 * sizeOf cs + 3
+decreasing_by all_goals (subst_vars; simp; try omega)
 end
 
 end Exprs

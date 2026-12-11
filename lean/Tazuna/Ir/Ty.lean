@@ -79,6 +79,9 @@ def kept : Dsl → Bool
   | .closure | .effectClosure => true
   | _ => false
 
+theorem kept_cases {k : Dsl} (h : k.kept = true) : k = .closure ∨ k = .effectClosure := by
+  cases k <;> simp_all [kept]
+
 end Dsl
 
 inductive TimeUnit where
