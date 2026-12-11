@@ -1,3 +1,6 @@
-{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":33,"name":"add","nameScope":"requests"}
-{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":48,"name":"notify","nameScope":"reactions"}
-{"col":7,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":73,"name":"send","nameScope":"declarations"}
+{"col":5,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":103,"name":"tasks","nameScope":"spec"}
+{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":40,"name":"add","nameScope":"service"}
+{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":52,"name":"add","nameScope":"service"}
+{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":68,"name":"notify","nameScope":"service"}
+{"col":7,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":85,"name":"notify","nameScope":"service"}
+{"col":7,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":101,"name":"send","nameScope":"external"}

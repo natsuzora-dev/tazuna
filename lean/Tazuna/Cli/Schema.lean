@@ -400,7 +400,7 @@ def LineField.spec : LineField → FieldSpec
   | .backedBy => ⟨"the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots", .list .str⟩
   | .reason => ⟨"why the kind names no theorem: what computes what its line says", .str⟩
   | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩
-  | .nameScope => ⟨"what the name is one of: the spec's services and externals, a service's requests, sources, machines, reactions, deadlines or event names, an external's declarations, one owner's rules, fresh labels, or a custom type's variants", .enum Ir.NameScope.ctorNames⟩
+  | .nameScope => ⟨"what the name is one of within: spec (the spec's services and externals), service (all that one service declares, of any kind, and the topics it subscribes to), external (one external's declarations), ruleList (one list of rules) or command (the labels of the fresh calls one command reaches)", .enum Ir.NameScope.ctorNames⟩
   | .other => ⟨"the earlier name that differs from `name` only by ASCII case", .str⟩
   | .customType => ⟨"a custom type's name, with its module", .str⟩
   | .namedBy => ⟨"the call whose name is no string literal", .enum Ir.NamedBy.ctorNames⟩

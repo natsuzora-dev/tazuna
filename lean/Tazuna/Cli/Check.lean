@@ -229,6 +229,19 @@ theorem boundsFor_reach {P : List AnySite} {sc : ScopeV} {v : ServiceV} (h : ∀
     exact h
   · intro x hx; cases hx
 
+/-- The labels of the `fresh` calls a command reaches from its `decide` and `ensures`, each call once. -/
+def freshLabelsOf {r e c : Ir.Ty} (x : Ir.CommandV r e c) : List (String × SpecPlace) :=
+  ((x.decide.any :: Ir.RuleV.anys x.ensures).flatMap fun f =>
+    (f.2.uses fun D e => e.primUses D.consts (· == .fresh)).filterMap fun
+      | .call _ [_, .lit (.str s)] pl => some (s.1, pl)
+      | _ => none).eraseDups
+
+/-- A command that reaches two `fresh` calls of one label: a label is one id of the command's run, so one call
+writes it. Two commands may each write the label. -/
+def freshLabelRules (s : Ir.SpecV) : List Ir.Finding :=
+  (s.services.flatMap fun v => v.commands.flatMap fun x =>
+    (Ir.laterDups (·.1) (freshLabelsOf x)).map fun (n, pl) => .duplicateName pl .command n).eraseDups
+
 /-- The lines check prints when it refuses an IR, in order. -/
 abbrev Refusal := List AnyLine
 
@@ -241,7 +254,7 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV)
   have hsw : s.TysWithin (·.within p.types.length = true) := hsQ.mono fun _ h => h.1
   let nameFindings := s.services.flatMap (·.ruleNameRules) ++ Ir.caseNameRules p.declared ++
     Ir.nameCharacterRules (s.givenNames ++ p.defs.freshLabels) ++
-    (p.defs.outsideNameRules ++ p.defs.freshNameRules)
+    (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ freshLabelRules s
   match h : Ir.SpecV.illegal p.declared s (p.defs.collect handlesAtC) p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
       hm : modelFindings with
   | [], [], [] =>

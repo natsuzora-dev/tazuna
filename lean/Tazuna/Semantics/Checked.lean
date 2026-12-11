@@ -442,7 +442,9 @@ theorem check_ok {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {P : Lis
   have hkeys := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules]))
   have hstate := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.stateTypes) (by simp [ServiceFindings.rules]))
   have hwire := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.wireTypes) (by simp [ServiceFindings.rules]))
-  have hnames := (service_nil h hv (r := ServiceFindings.wireNames) (by simp [ServiceFindings.rules]))
+  have hnames : (v.declaredNames.map (·.1)).Nodup := nodup_of_laterDups
+    (List.map_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.names) (by simp [ServiceFindings.rules])))
+  simp only [ServiceV.declaredNames, List.map_append] at hnames
   have hinits := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.inits) (by simp [ServiceFindings.rules]))
   have htables := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules]))
   refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
@@ -461,8 +463,7 @@ theorem check_ok {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {P : Lis
   · exact none_of_ite (htables ⟨m.state, m.place, .state, m.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _
         (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))))
-  · simpa [List.map_append, List.map_map, Function.comp_def] using
-      nodup_of_laterDups (List.map_eq_nil_iff.1 (List.append_eq_nil_iff.1 hnames).1)
+  · simpa [ServiceV.requestNames, List.map_append, List.map_map, Function.comp_def] using (List.nodup_append.1 hnames).1
   · have hx : ∀ x ∈ s.externals, (x.declarations.map (·.name)).Nodup := fun x hx => nodup_of_laterDups
       (List.map_eq_nil_iff.1 (external_nil h hx (r := ExternalFindings.wireNames) (by simp [ExternalFindings.rules])))
     have htop0 := nodup_of_laterDups
@@ -479,7 +480,7 @@ theorem check_ok {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {P : Lis
       obtain ⟨_, -, rfl⟩ := hq
       exact hne (Prod.mk.inj hpq).1
   · exact nodup_of_laterDups (List.map_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.subscriptionNames) (by simp [ServiceFindings.rules])))
-  · exact nodup_of_laterDups (List.map_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.machineNames) (by simp [ServiceFindings.rules])))
+  · simpa [List.map_map, Function.comp_def] using (List.nodup_append.1 (List.nodup_append.1 hnames).2.1).1
   · have h := hinits m hm
     cases he : (m.instances.fn (v.initial, ())).isEmpty
     · simp [he] at h

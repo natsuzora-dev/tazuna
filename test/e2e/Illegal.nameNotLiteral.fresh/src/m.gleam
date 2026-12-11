@@ -21,6 +21,24 @@ fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   }
 }
 
+fn retag() -> tazuna.Command(
+  Data,
+  Event,
+  Caller,
+  Nil,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
+  tazuna.command(
+    callers: tazuna.outside(User, []),
+    validates: [],
+    decide: fn(c: tazuna.CommandContext(Data, Caller, Nil)) {
+      Ok([Tagged(tazuna.fresh(c.fresh, "tag"))])
+    },
+    ensures: [],
+  )
+}
+
 fn add() -> tazuna.Command(
   Data,
   Event,
@@ -49,7 +67,10 @@ fn counter() -> tazuna.Service(Data) {
     name: "counter",
     initial: Data(total: 0),
     apply: apply,
-    declarations: [tazuna.declare_command(add())],
+    declarations: [
+      tazuna.declare_command(add()),
+      tazuna.declare_command(retag()),
+    ],
     subscriptions: [],
     machines: [],
     reactions: [],

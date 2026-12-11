@@ -141,8 +141,8 @@ def Restricted.info (k : Restricted) : KindInfo :=
 /-- An Illegal kind's line: its means, next and the rule's own doc comment as its contract, by the rule. -/
 def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
   let (means, next, contract) : String × String × String := match k with
-    | .duplicateName => ("Two things a line or a file names share one name within `nameScope`, such as two commands of a \
-        service.", "Rename the one at the line's place, or the other one of that name.",
+    | .duplicateName => ("Two things a line or a file names share one name within `nameScope`, such as a command and a \
+        machine of one service.", "Rename the one at the line's place, or the other one of that name.",
       docOf% Ir.Illegal.duplicateName)
     | .caseName => ("Two variants of one custom type differ only by ASCII case.",
       "Rename one of `name` and `other` so they differ by more than case.", docOf% Ir.Illegal.caseName)

@@ -7,11 +7,12 @@ import Tazuna.Ir.TextBy
 namespace Tazuna.Ir
 
 inductive Illegal where
-  /-- Two names a line or a file names things by are one within their scope: the spec's services and externals; a
-  service's commands and queries, its sources, its machines, its reactions, its deadlines, or the event
-  names its subscriptions give on a line; an external's declarations; one owner's rules (the service's invariants, a
-  machine's, a command's ensures, a command's or query's accepts); or the labels of `fresh` calls, each written in
-  one call. A line names what it asks or reports by these names, so each must pick one. -/
+  /-- Two names a line or a file names things by are one within their scope: the spec's services and externals; all
+  that one service declares, of any kind (its commands, queries, topics, machines, reactions and deadlines), or one
+  external's declarations; one list of rules (a service's or a machine's invariants, a command's ensures, a
+  command's or query's validates); or the labels of the `fresh` calls one command reaches, each written in one call.
+  A service's subscriptions name each topic once. A line names what it asks or reports by these names, so each must
+  pick one. -/
   | duplicateName
   /-- Two variants of one custom type differ only by ASCII case. A trace's file path holds a variant's name, and a
   file system that folds case, as macOS and Windows do by default, would hold two files as one. -/
@@ -112,31 +113,19 @@ deriving BEq
 
 def Least.least (r : Least) : Int := r.floor.int
 
-/-- What a name is one of within, for `Illegal.duplicateName` and `Illegal.caseName`. -/
+/-- What a name is one of within, for `Illegal.duplicateName`. -/
 inductive NameScope where
-  /-- The spec's services and externals. -/
-  | services
-  /-- A service's commands and queries. -/
-  | requests
-  /-- A service's sources. -/
-  | sources
-  /-- A service's machines. -/
-  | machines
-  /-- A service's reactions. -/
-  | reactions
-  /-- A service's deadlines. -/
-  | deadlines
-  /-- An external's declarations. -/
-  | declarations
-  /-- The names a service's subscriptions give on a line. -/
-  | eventNames
-  /-- One owner's rules: the service's invariants, a machine's, a command's ensures, or a command's or query's
-  accepts. -/
-  | rules
-  /-- The labels of `fresh` calls. -/
-  | freshLabels
-  /-- A custom type's variants. -/
-  | variants
+  /-- The spec: its services and externals. -/
+  | spec
+  /-- One service: all it declares, of any kind, and the topics it subscribes to. -/
+  | service
+  /-- One external: its declarations. -/
+  | external
+  /-- One list of rules: a service's or a machine's invariants, a command's ensures, or a command's or query's
+  validates. -/
+  | ruleList
+  /-- One command: the labels of the `fresh` calls it reaches. -/
+  | command
 deriving DecidableEq, Repr
 
 ctor_names NameScope
@@ -656,14 +645,9 @@ def Defs.freshNames {G : List Ty} (defs : Defs G) : List (Option String) :=
     | _ => none
 
 def Defs.freshNameRules {G : List Ty} (defs : Defs G) : List Finding :=
-  let uses := defs.primUsesAll (· == .fresh)
-  let named := uses.filterMap fun
-    | .call _ [_, .lit (.str s)] pl => some (s.1, pl)
-    | _ => none
-  (uses.filterMap fun
+  (defs.primUsesAll (· == .fresh)).filterMap fun
     | .call _ [_, .lit (.str _)] _ => none
-    | u => some (.nameNotLiteral u.place .fresh)) ++
-  (laterDups (·.1) named).map fun (n, pl) => .duplicateName pl .freshLabels n
+    | u => some (.nameNotLiteral u.place .fresh)
 
 def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV v.event) : String :=
   if (v.subscriptions.filter (·.name == sub.name)).length ≤ 1 then sub.name
@@ -699,10 +683,8 @@ def ServiceV.leasts (v : ServiceV) : List Least :=
 structure ServiceFindings where
   inits : List Finding
   initialInvariants : List Finding
-  wireNames : List Finding
+  names : List Finding
   subscriptionNames : List Finding
-  machineNames : List Finding
-  reactionNames : List Finding
   wireTypes : List Finding
   stateTypes : List Finding
   unknown : List Finding
@@ -710,11 +692,9 @@ structure ServiceFindings where
   keys : List Finding
   minimums : List Finding
   tableKeys : List Finding
-  responses : List Finding
 
 def ServiceFindings.rules : List (ServiceFindings → List Finding) :=
-  [inits, initialInvariants, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections,
-    keys, minimums, tableKeys, responses]
+  [inits, initialInvariants, names, subscriptionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums, tableKeys]
 
 def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.rules.flatMap (· f)
 
@@ -758,20 +738,26 @@ theorem ServiceV.sourcesAt_tys (v : ServiceV) : v.sourcesAt.map (·.ty) = v.sour
 def ServiceV.stateTypesAt (v : ServiceV) : List TypeAt :=
   ⟨v.records, v.place, .data, v.name⟩ :: v.machines.map fun m => ⟨m.state, m.place, .state, m.name⟩
 
+/-- The names of a service's commands and queries, each at its declaration. -/
+def ServiceV.requestNames (v : ServiceV) : List (String × SpecPlace) :=
+  v.commands.map (fun c => (c.name, c.place)) ++ v.queries.map fun q => (q.name, q.place)
+
+/-- Every name a service declares, of any kind, at the place that declares it: its commands and queries, its
+machines, its topics, its reactions and its deadlines. -/
+def ServiceV.declaredNames (v : ServiceV) : List (String × SpecPlace) :=
+  v.requestNames ++ (v.machines.map (fun m => (m.name, m.place)) ++
+    ((v.declarations.filterMap fun d => d.source?.map fun (n, _) => (n.name, d.place)) ++
+      v.reactions.map (fun x => (x.name, x.place)) ++ v.responses.map fun r => (r.name, r.place)))
+
 def ServiceV.findings (v : ServiceV) : ServiceFindings :=
   let inits := v.machines.filterMap fun m => if (m.instances.fn (v.initial, ())).isEmpty then none else
     some (.initialInstances m.place v.name m.name)
   let initialInvariants := match Step.broken (rulesAt v.invariants v.initial) with
     | [] => []
     | rules => [.initialInvariant v.place v.name rules]
-  let requests := v.commands.map (fun c => (c.name, c.place)) ++ v.queries.map fun q => (q.name, q.place)
-  let sources := v.declarations.filterMap fun d => d.source?.map fun (n, _) => (n.name, d.place)
-  let wireNames := (laterDups (·.1) requests).map (fun (n, pl) => .duplicateName pl .requests n) ++
-    (laterDups (·.1) sources).map fun (n, pl) => .duplicateName pl .sources n
+  let names := (laterDups (·.1) v.declaredNames).map fun (n, pl) => .duplicateName pl .service n
   let subscriptionNames := (laterDups v.eventName v.subscriptions).map fun sub =>
-    .duplicateName sub.place .eventNames (v.eventName sub)
-  let machineNames := (laterDups (·.name) v.machines).map fun m => .duplicateName m.place .machines m.name
-  let reactionNames := (laterDups (·.name) v.reactions).map fun x => .duplicateName x.place .reactions x.name
+    .duplicateName sub.place .service (v.eventName sub)
   let wireList := v.lineTypesAt ++ v.sourcesAt
   let wireTypes := wireList.filterMap fun x => if x.ty.wire then none else some (.notData x.place x.role x.name)
   let stateTypes := v.stateTypesAt.filterMap fun x =>
@@ -785,9 +771,7 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
   let minimums := (Least.below v.leasts).map .minimum
   let tableKeys := (wireList ++ v.stateTypesAt ++ v.machines.map fun m => (⟨m.key, m.place, .key, m.name⟩ : TypeAt)).filterMap
     fun x => if x.ty.plainKeys then none else some (.tableKey x.place x.role x.name)
-  let responses := (laterDups (·.name) v.responses).map fun r => .duplicateName r.place .deadlines r.name
-  { inits, initialInvariants, wireNames, subscriptionNames, machineNames, reactionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums,
-    tableKeys, responses }
+  { inits, initialInvariants, names, subscriptionNames, wireTypes, stateTypes, unknown, rejections, keys, minimums, tableKeys }
 
 structure ExternalFindings where
   wireNames : List Finding
@@ -802,7 +786,7 @@ def ExternalFindings.all (f : ExternalFindings) : List Finding := ExternalFindin
 
 def ExternalV.findings (x : ExternalV) : ExternalFindings :=
   let all := x.declarations
-  let wireNames := (laterDups (·.name) all).map fun d => .duplicateName d.place .declarations d.name
+  let wireNames := (laterDups (·.name) all).map fun d => .duplicateName d.place .external d.name
   let wireTypes := (all.filter fun d => !d.wireTypes.all Ty.wire).map fun d =>
     .notData d.place .declared d.name
   let rejections := all.filterMap fun
@@ -832,7 +816,7 @@ def SpecV.findings (declared : List (TypeDecl × SpecPlace)) (s : SpecV) (handle
   let tagLabels := declared.flatMap fun (d, pl) => d.variants.filterMap fun var =>
     if var.fields.any (·.label == some "tag") then some (.tagLabel pl d.name var.name) else none
   let tops := s.services.map (fun v => (v.name, v.place)) ++ s.externals.map fun x => (x.name, x.place)
-  let topNames := (laterDups (·.1) tops).map fun (n, pl) => .duplicateName pl .services n
+  let topNames := (laterDups (·.1) tops).map fun (n, pl) => .duplicateName pl .spec n
   let entries : List (String × HandleKey × SpecPlace) :=
     s.services.flatMap (fun v => v.declarations.map fun d => (v.name, d.key, d.place)) ++
       s.externals.flatMap fun x => x.declarations.map fun d => (x.name, d.key, d.place)
@@ -943,7 +927,7 @@ def RuleV.names {t : Ty} (rs : List (RuleV t)) : List String := rs.map (·.name.
 
 def ServiceV.ruleNameRules (v : ServiceV) : List Finding :=
   let check {t : Ty} (rs : List (RuleV t)) : List Finding :=
-    (laterDups (·.name.1) rs).map fun r => .duplicateName r.place .rules r.name.1
+    (laterDups (·.name.1) rs).map fun r => .duplicateName r.place .ruleList r.name.1
   check v.invariants ++ v.machines.flatMap (fun m => check m.invariants) ++
     v.commands.flatMap (fun c => check c.accepts ++ check c.ensures) ++ v.queries.flatMap fun q => check q.accepts
 
