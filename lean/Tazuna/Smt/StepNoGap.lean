@@ -1131,7 +1131,7 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (hev
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, hw, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, hh, hk⟩ := List.mem_flatMap.1 hk
-  have hl := (chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)).1
+  have hl := chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)
   have hsub : ∀ s ∈ w.sitesIn (r.2.uses sitesC), s ∈ c.P := fun s hs => rootFuns_sub hv r hr _ (sitesIn_sub hs)
   unfold ownKeys at hk
   split at hk
@@ -1143,7 +1143,8 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (hev
     simp only [ServiceV.lists, Bool.and_eq_true] at hl
     obtain ⟨⟨hc⟩, ec⟩ := Option.isSome_iff_exists.1 hl.1
     obtain ⟨x0, hx0, hp⟩ := List.any_eq_true.1 hl.2
-    obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownCommand_isSome ⟨x0, hx0, HandleSite.names_command.1 hp⟩)
+    obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownCommand_isSome
+      ⟨x0, hx0, (HandleSite.names_command.1 hp).1, (HandleSite.names_command.1 hp).2.1, (HandleSite.names_command.1 hp).2.2.1⟩)
     unfold ownShape
     simp only [ec, ex]
     obtain ⟨-, -, hj⟩ := hx
@@ -1160,7 +1161,8 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (hev
     simp only [ServiceV.lists, Bool.and_eq_true] at hl
     obtain ⟨⟨hc⟩, ec⟩ := Option.isSome_iff_exists.1 hl.1
     obtain ⟨x0, hx0, hp⟩ := List.any_eq_true.1 hl.2
-    obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownQuery_isSome ⟨x0, hx0, HandleSite.names_query.1 hp⟩)
+    obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownQuery_isSome
+      ⟨x0, hx0, (HandleSite.names_query.1 hp).1, (HandleSite.names_query.1 hp).2.1, (HandleSite.names_query.1 hp).2.2.1⟩)
     unfold ownShape
     simp only [ec, ex]
     obtain ⟨-, -, ho⟩ := hx
@@ -1178,14 +1180,14 @@ theorem ownKey_rejection {e : Ty} {n : HandleName} {cc i j : Ty} {a : SiteKey}
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, hw, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, hh, hk⟩ := List.mem_flatMap.1 hk
-  have hl := (chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)).1
+  have hl := chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)
   unfold ownKeys at hk
   split at hk
   · obtain ⟨_, -, he⟩ := List.mem_map.1 hk
     cases he
     simp only [ServiceV.lists, Bool.and_eq_true] at hl
     obtain ⟨x, hx, hp⟩ := List.any_eq_true.1 hl.2
-    exact ⟨x, hx, (HandleSite.names_command.1 hp).2.2.symm⟩
+    exact ⟨x, hx, (HandleSite.names_command.1 hp).2.2.1.symm⟩
   · obtain ⟨_, -, hk⟩ := List.mem_flatMap.1 hk
     obtain ⟨_, -, he⟩ := List.mem_map.1 hk
     cases he
@@ -1619,7 +1621,7 @@ theorem ownKey_input {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) : key
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, hw', hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, hh, hk⟩ := List.mem_flatMap.1 hk
-  have hl := (chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw', hh⟩⟩)).1
+  have hl := chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw', hh⟩⟩)
   unfold ownKeys at hk
   split at hk
   · obtain ⟨_, -, rfl⟩ := List.mem_map.1 hk

@@ -161,7 +161,7 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       "List the source where its events come from, or subscribe to the one that is listed.",
       docOf% Ir.Illegal.unknownSource)
     | .unknownHandle => ("No external lists the external command or query a request names, or a service sends itself one it does not list as open to own.",
-      "List an external command or query on its external; list what the service sends itself in its declarations, with own() or outside_and_own() as callers.", docOf% Ir.Illegal.unknownHandle)
+      "List an external command or query on its external; list what the service sends itself in its declarations.", docOf% Ir.Illegal.unknownHandle)
     | .notData => ("A type a line or the state writes down holds a function or a fresh-id source.",
       "Keep only data in the type, such as an id.", docOf% Ir.Illegal.notData)
     | .tableKey => ("A table's key holds a list, bag, table, function or type parameter.",
@@ -208,7 +208,7 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       | .handleNotFunction => [req .file, req .line, req .col, req .handleKind]
       | .duplicateDeclaration => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]
       | .unknownSource => [req .file, req .line, req .col, req .service, req .name]
-      | .unknownHandle => [req .file, req .line, req .col, req .handleKind, req .name, narrowed .cause HandleCause.ctorNames]
+      | .unknownHandle => [req .file, req .line, req .col, req .handleKind, req .name]
       | .notData | .tableKey => [req .file, req .line, req .col, req .role, req .name]
       | .machineKey | .initialInstances => [req .file, req .line, req .col, req .service, req .machine]
       | .rejectionType => [req .file, req .line, req .col, req .handleKind, req .name]

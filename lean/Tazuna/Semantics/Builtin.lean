@@ -215,18 +215,23 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     fun (callers, accepts, decide, ensures, ()) =>
     Subtype.mk (p := fun (x : CommandV _ _ _) => x.input = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
     { handle := name, input := (Ty.param 3).inst args, rejection := (Ty.param 4).inst args,
-      callers, accepts, decide, ensures, place := pl } ⟨rfl, rfl⟩
+      reach := (Ty.param 5).inst args, callers := callers.1, own := callers.2, accepts, decide, ensures, place := pl }
+    ⟨rfl, rfl⟩
   | .query, ⟨pl, name⟩, args, _ =>
     fun (callers, accepts, resolve, ()) =>
     Subtype.mk (p := fun (x : QueryV _ _) => x.input = (Ty.param 2).inst args ∧ x.output = (Ty.param 3).inst args)
     { handle := name, input := (Ty.param 2).inst args, output := (Ty.param 3).inst args,
-      callers, accepts, resolve, place := pl } ⟨rfl, rfl⟩
+      reach := (Ty.param 4).inst args, callers := callers.1, own := callers.2, accepts, resolve, place := pl }
+    ⟨rfl, rfl⟩
   | .outside, _, _, h => let d := Prim.dataOf h rfl
-    fun (first, others, ()) => (Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others).map fun c => .inl (c, ())
-  | .own, _, _, _ => fun () => [.inr (.inl ())]
+    fun (first, others, ()) =>
+      ⟨(Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others).map fun c => .inl (c, ()),
+        fun h => by simp [Ty.inst, Ty.insts, Ty.outsideOnly, Ty.sendable] at h⟩
+  | .own, _, _, _ => fun () => ⟨[.inr (.inl ())], fun _ => rfl⟩
   | .outsideAndOwn, _, _, h => let d := Prim.dataOf h rfl
     fun (first, others, ()) =>
-      (Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others).map (fun c => .inl (c, ())) ++ [.inr (.inl ())]
+      ⟨(Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others).map (fun c => .inl (c, ())) ++ [.inr (.inl ())],
+        fun _ => List.any_eq_true.2 ⟨.inr (.inl ()), List.mem_append_right _ (List.mem_singleton.2 rfl), rfl⟩⟩
   | .declareCommand, _, _, _ => fun (x, ()) => .command x.1
   | .declareQuery, _, _, _ => fun (x, ()) => .query x.1
   | .declareSource, ⟨pl, _⟩, args, _ => fun (name, ()) => .source name ((Ty.param 3).inst args) pl

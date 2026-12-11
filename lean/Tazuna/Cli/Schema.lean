@@ -164,7 +164,7 @@ def traceInvalidTags : List String :=
 
 def causeTags : List String :=
   (inadmissibleTags ++ notEnabledTags ++ differsTags ++ traceInvalidTags ++
-    Smt.Unknown.Tag.all.map (·.name) ++ Ir.HandleCause.ctorNames ++ Ir.ScopeCause.ctorNames).eraseDups
+    Smt.Unknown.Tag.all.map (·.name) ++ Ir.ScopeCause.ctorNames).eraseDups
 
 /-- The target kinds whose lines name the scope the verdict rests on: all but a run's. -/
 def targetScoped : List Kind := [.target .holds, .target .undecided, .target .unreachable, .target .notFound]

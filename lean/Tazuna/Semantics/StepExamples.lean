@@ -96,7 +96,8 @@ private def addEnsures : Expr [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) :=
     (.field (ft := .int) "records" 1 (by simp) (.var .here) default) default)
 
 def add : CommandV .int .int .int :=
-  { handle := "add", input := .int, rejection := .str, callers := [Step.outside (c := .int) (1 : Int), Step.own],
+  { handle := "add", input := .int, rejection := .str, reach := Ty.sendable,
+    callers := [Step.outside (c := .int) (1 : Int), Step.own], own := fun _ => rfl,
     accepts := [{ name := str! "small", holds := .closed addAccepts, place := default }], decide := .closed addDecide,
     ensures := [{ name := str! "grows", holds := .closed addEnsures, place := default }], place := default }
 
@@ -111,7 +112,8 @@ private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .
         (.cons (ruleListE "grows" (keptE 4 addEnsures)) .nil))))
 
 def total : QueryV .int .int :=
-  { handle := "total", input := .int, output := .int, callers := [Step.outside (c := .int) (1 : Int)], accepts := [],
+  { handle := "total", input := .int, output := .int, reach := Ty.outsideOnly,
+    callers := [Step.outside (c := .int) (1 : Int)], own := by decide, accepts := [],
     resolve := .closed (.lam (queryRecordsE (.var .here))), place := default }
 
 def svc : ServiceV :=

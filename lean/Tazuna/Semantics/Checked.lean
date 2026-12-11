@@ -42,7 +42,7 @@ structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   keys : ∀ m ∈ v.machines, m.key.orderable = true ∧ m.key.ordered = true
   outputs : ∀ x ∈ v.queries, x.output.isFn = false
   stored : v.records.wire = true ∧ ∀ m ∈ v.machines, m.state.wire = true
-  sends : ∀ h ∈ v.sentHandles, v.lists h = true ∧ v.takesOwn h = true
+  sends : ∀ h ∈ v.sentHandles, v.lists h = true
   /-- Not a rule of check's: the loader builds every type of a program's values from the type table, and the program
   from ground instances (`loadedTys_of`). -/
   loaded : v.loadedTys = true
@@ -456,7 +456,7 @@ theorem check_ok {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {P : Lis
   · exact none_of_ite (hstate ⟨m.state, m.place, .state, m.name⟩ (List.mem_cons_of_mem _
       (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))
   · have hu := hsent x hx
-    cases hb : v.lists x <;> cases ho : v.takesOwn x <;> simp_all
+    cases hb : v.lists x <;> simp_all
   · exact none_of_ite (htables ⟨v.records, v.place, .records, v.name⟩ (by simp [ServiceV.stateTypesAt]))
   · exact none_of_ite (htables ⟨m.state, m.place, .state, m.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _

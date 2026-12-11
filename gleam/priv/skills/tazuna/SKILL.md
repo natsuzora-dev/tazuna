@@ -93,7 +93,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.handleNotFunction` | `specPlace` | Define a function without parameters whose whole body is the call, and call that function where the handle is used. |
 | `Illegal.duplicateDeclaration` | `specPlace` | List the handle in the one that owns it, and define another handle for the other. |
 | `Illegal.unknownSource` | `specPlace` | List the source where its events come from, or subscribe to the one that is listed. |
-| `Illegal.unknownHandle` | `specPlace` | List an external command or query on its external; list what the service sends itself in its declarations, with own() or outside_and_own() as callers. |
+| `Illegal.unknownHandle` | `specPlace` | List an external command or query on its external; list what the service sends itself in its declarations. |
 | `Illegal.notData` | `specPlace` | Keep only data in the type, such as an id. |
 | `Illegal.tableKey` | `specPlace` | Key the table by plain values, such as an id or a tuple of them. |
 | `Illegal.machineKey` | `specPlace` | Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of these. |

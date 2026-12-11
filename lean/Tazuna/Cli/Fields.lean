@@ -471,9 +471,8 @@ def findingLine : Ir.Finding → AnyLine
       name := name, declaredBy := declaredBy }⟩
   | .unknownSource w service source => let p := w; ⟨.illegal .unknownSource, line% (.illegal .unknownSource) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, name := source }⟩
-  | .unknownHandle w of name cause => let p := w; ⟨.illegal .unknownHandle, line% (.illegal .unknownHandle) { file := p.file,
-      line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name,
-      cause := ⟨cause.ctorName, by cases cause <;> decide⟩ }⟩
+  | .unknownHandle w of name => let p := w; ⟨.illegal .unknownHandle, line% (.illegal .unknownHandle) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name }⟩
   | .notData w role name => let p := w; ⟨.illegal .notData, line% (.illegal .notData) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), role := ⟨role.ctorName, by cases role <;> decide⟩, name := name }⟩
   | .tableKey w role name => let p := w; ⟨.illegal .tableKey, line% (.illegal .tableKey) { file := p.file,

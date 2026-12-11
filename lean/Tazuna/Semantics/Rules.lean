@@ -38,8 +38,7 @@ inductive Illegal where
   /-- A subscription names a source that no service or external lists. -/
   | unknownSource
   /-- The program makes a request it may not make: an external command or query that no external lists, or a
-  service's send of a command or query that the service does not list, or whose declaration does not list own among
-  its callers. -/
+  service's send of a command or query that the service does not list. -/
   | unknownHandle
   /-- A type that crosses the wire, the records type or a machine's state type holds a function or a fresh-id source:
   each value of it is data a line or the durable state writes down. -/
@@ -169,16 +168,6 @@ deriving DecidableEq, Repr
 
 ctor_names ScopeSetting
 
-/-- Why `Illegal.unknownHandle` refuses a request. -/
-inductive HandleCause where
-  /-- Nothing declares it with its name and types. -/
-  | undeclared
-  /-- The service declares the command or query it sends itself, but not open to own callers. -/
-  | notOwn
-deriving DecidableEq, Repr
-
-ctor_names HandleCause
-
 /-- Why `Illegal.scopePerService` refuses a model. -/
 inductive ScopeCause where
   | none | several | unknown
@@ -212,7 +201,7 @@ inductive Finding where
   | handleNotFunction (at_ : SpecPlace) (of : DeclKind)
   | duplicateDeclaration (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
   | unknownSource (at_ : SpecPlace) (service source : String)
-  | unknownHandle (at_ : SpecPlace) (of : DeclKind) (name : String) (cause : HandleCause)
+  | unknownHandle (at_ : SpecPlace) (of : DeclKind) (name : String)
   | notData (at_ : SpecPlace) (role : TypeRole) (name : String)
   | tableKey (at_ : SpecPlace) (role : TypeRole) (name : String)
   | machineKey (at_ : SpecPlace) (service machine : String)
@@ -373,7 +362,13 @@ theorem HandleKey.same_iff {a b : HandleKey} :
 
 def DeclaredV.key (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.handle, d.types⟩
 
-def DeclaredV.wireKey (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.handle, d.wireTypes⟩
+/-- What a sent handle is found by (`HandleSite.names`): with the reach, so a `Sendable` handle finds a command or
+query that admits the service (`CommandV.own`). -/
+def DeclaredV.wireKey (d : DeclaredV r e c) : HandleKey :=
+  ⟨d.kind, d.handle, match d with
+    | .command x => [x.input, x.rejection, x.reach]
+    | .query x => [x.input, x.output, x.reach]
+    | d => d.types⟩
 
 end
 
@@ -447,8 +442,8 @@ def types : HandleSite → List Ty
   | .externalQuery _ i o => [i, o]
 
 def wireTypes : HandleSite → List Ty
-  | .command _ _ _ _ i j _ => [i, j]
-  | .query _ _ _ i o _ => [i, o]
+  | .command _ _ _ _ i j k => [i, j, k]
+  | .query _ _ _ i o k => [i, o, k]
   | h => h.types
 
 def declaredBy {r e c : Ty} (h : HandleSite) (n : HandleName) (d : DeclaredV r e c) : Bool :=
@@ -459,14 +454,15 @@ def names {r e c : Ty} (h : HandleSite) (d : DeclaredV r e c) : Bool :=
 
 theorem names_command {n : HandleName} {r e c i j k r' e' c' : Ty} {x : CommandV r' e' c'} :
     (HandleSite.command n r e c i j k).names (.command x) = true ↔
-      x.handle = n ∧ x.input = i ∧ x.rejection = j := by
+      x.handle = n ∧ x.input = i ∧ x.rejection = j ∧ x.reach = k := by
   simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
-    DeclaredV.handle, DeclaredV.wireTypes, HandleSite.wireTypes]
+    DeclaredV.handle, HandleSite.wireTypes]
 
 theorem names_query {n : HandleName} {r c i o k r' e' c' : Ty} {x : QueryV r' c'} :
-    (HandleSite.query n r c i o k).names (.query (e := e') x) = true ↔ x.handle = n ∧ x.input = i ∧ x.output = o := by
+    (HandleSite.query n r c i o k).names (.query (e := e') x) = true ↔
+      x.handle = n ∧ x.input = i ∧ x.output = o ∧ x.reach = k := by
   simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
-    DeclaredV.handle, DeclaredV.wireTypes, HandleSite.wireTypes]
+    DeclaredV.handle, HandleSite.wireTypes]
 
 end HandleSite
 
@@ -685,14 +681,6 @@ def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   | .query _ _ c _ _ _ => (Ty.same c v.caller).isSome && v.queries.any fun x => h.names (.query (e := v.event) x)
   | .externalCommand .. | .externalQuery .. => true
 
-/-- Whether the service lets itself send what a `Sendable` handle names: every command or query of that name has
-`Own` among its callers. A handle of another reach asks nothing. -/
-def ServiceV.takesOwn (v : ServiceV) (h : HandleSite) : Bool :=
-  match h with
-  | .command n _ _ _ _ _ k => k != Ty.sendable || v.commands.all fun x => x.handle != n || ownIn x.callers
-  | .query n _ _ _ _ k => k != Ty.sendable || v.queries.all fun x => x.handle != n || ownIn x.callers
-  | .externalCommand .. | .externalQuery .. => true
-
 /-- The numbers below their least value. -/
 def Least.below (rows : List Least) : List Least :=
   rows.filterMap fun r => if r.value < r.least then some r else none
@@ -857,11 +845,9 @@ def SpecV.findings (declared : List (TypeDecl × SpecPlace)) (s : SpecV) (handle
   let perExternal := s.externals.flatMap (·.findings.all)
   let unknownHandles := handles.attach.filterMap fun ⟨(pl, h), _⟩ =>
     if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy h.handle d then none
-    else some (.unknownHandle pl h.kind h.name .undeclared)
+    else some (.unknownHandle pl h.kind h.name)
   let unlistedSends := s.services.attach.flatMap fun ⟨v, _⟩ => (sent v).attach.filterMap fun ⟨h, _⟩ =>
-    if !v.lists h then some (.unknownHandle v.place h.kind h.name .undeclared)
-    else if !v.takesOwn h then some (.unknownHandle v.place h.kind h.name .notOwn)
-    else none
+    if v.lists h then none else some (.unknownHandle v.place h.kind h.name)
   let capturedKeys := (dataSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).plainKeys then none else
     some (.tableKey site.site.place .captured site.site.global)
   { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }

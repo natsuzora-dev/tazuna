@@ -78,7 +78,8 @@ def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
       (.cons (.field (ft := .int) "input" 2 (by simp) (.var .here) default) .nil)))
 
 def getQ : QueryV recordsT .str :=
-  { handle := "get", input := .int, output := Ty.result .int Ty.nil, callers := [Step.outside (c := .str) (str! "alice"), Step.own],
+  { handle := "get", input := .int, output := Ty.result .int Ty.nil, reach := Ty.sendable,
+    callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl,
     accepts := acceptsR, resolve := .closed resolveE, place := default }
 
 def querySvc : ServiceV :=
@@ -259,7 +260,8 @@ def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
   .lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list (.cons inputOf (.cons inputOf .nil)) default) .nil) default)
 
 def twiceC : CommandV recordsT .int .str :=
-  { handle := "twice", input := .int, rejection := .str, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := acceptsR,
+  { handle := "twice", input := .int, rejection := .str, reach := Ty.sendable,
+    callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, accepts := acceptsR,
     decide := .closed twiceDecideE, ensures := [], place := default }
 
 def twiceSvc : ServiceV := { writeSvc with name := "t", declarations := [.command twiceC] }
@@ -304,7 +306,8 @@ def nextResolveE : E (.fn [qctxT] .int) :=
   .lam (.bin .add (.field (ft := .int) "input" 2 (by simp) (.var .here) default) (.int 1) default)
 
 def nextQ : QueryV recordsT .str :=
-  { handle := "next", input := .int, output := .int, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := acceptsR,
+  { handle := "next", input := .int, output := .int, reach := Ty.sendable,
+    callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, accepts := acceptsR,
     resolve := .closed nextResolveE, place := default }
 
 def answerIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil) default)

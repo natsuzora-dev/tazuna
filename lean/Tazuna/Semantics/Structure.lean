@@ -94,11 +94,24 @@ structure RequestV (e : Ty) where
   ensures : Ensures Fun input output rejection
   onAnswer : Fun (Ty.fn [answerTy output rejection] (.list e))
 
+/-- Whether the callers include `Own`. -/
+def ownIn {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
+  callers.any fun
+    | .inr _ => true
+    | .inl _ => false
+
+/-- What a `Callers(caller, reach)` holds: the callers, and that `Own` is among them when `reach` is `Sendable`, the
+only reach that `send_command` and `send_query` take. So what a machine or reaction sends admits the service. -/
+abbrev CallersV (c reach : Ty) := { callers : List (Ty.origin c).den0 // reach = Ty.sendable → ownIn callers = true }
+
 structure CommandV (r e c : Ty) where
   handle : HandleName
   input : Ty
   rejection : Ty
+  reach : Ty
   callers : List (Ty.origin c).den0
+  /-- A `Sendable` one admits the service (`CallersV`). -/
+  own : reach = Ty.sendable → ownIn callers = true
   accepts : List (RuleV input)
   decide : Fun (Ty.fn [Ty.commandContext r c input] (Ty.result (.list e) rejection))
   ensures : List (RuleV (Ty.after r c input))
@@ -108,7 +121,10 @@ structure QueryV (r c : Ty) where
   handle : HandleName
   input : Ty
   output : Ty
+  reach : Ty
   callers : List (Ty.origin c).den0
+  /-- A `Sendable` one admits the service (`CallersV`). -/
+  own : reach = Ty.sendable → ownIn callers = true
   accepts : List (RuleV input)
   resolve : Fun (Ty.fn [Ty.queryContext r c input] output)
   place : SpecPlace
@@ -119,13 +135,6 @@ abbrev RequestV.name {e : Ty} (x : RequestV e) : String := x.handle.name
 abbrev CommandV.name {r e c : Ty} (x : CommandV r e c) : String := x.handle.name
 
 abbrev QueryV.name {r c : Ty} (x : QueryV r c) : String := x.handle.name
-
-/-- Whether the callers include `Own`: the command or query's type is then `Sendable`, the only kind that
-`send_command` and `send_query` take, so an own effect can ask it. -/
-def ownIn {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
-  callers.any fun
-    | .inr _ => true
-    | .inl _ => false
 
 abbrev CommandOf (r e c i j : Ty) := { x : CommandV r e c // x.input = i ∧ x.rejection = j }
 
@@ -499,7 +508,7 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .anyService, _ => ServiceDecl
       | .command, [r, e, c, i, j, _] => CommandOf r e c i j
       | .query, [r, c, i, o, _] => QueryOf r c i o
-      | .callers, [c, _] => List (Ty.origin c).den0
+      | .callers, [c, k] => CallersV c k
       | .machine, [r, e, k, s] => { m : MachineV r e // m.key = k ∧ m.state = s }
       | .anyMachine, [r, e] => MachineV r e
       | .firing, _ => FiringV

@@ -228,7 +228,8 @@ variable {s : SpecV} {P : List AnySite} {v : ServiceV} (chk : Checked P v) (hv :
 
 include chk hv in
 /-- An effect whose handles are named handles of the spec and whose own effects send handles the service sends is one
-the service starts: check lists what it sends with `Own` among the callers, and declares what it requests. -/
+the service starts: check lists what it sends, a `Sendable` one admits the service (`CommandV.own`), and check
+declares what it requests. -/
 theorem effOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (eff : EffectV v.event)
     (h : Sent H v.sentHandles (.dsl .effect [v.event]) eff) : EffOk v eff := by
   cases eff with
@@ -249,24 +250,22 @@ theorem effOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (eff :
     cases o with
     | command n c i j value onAnswer =>
       obtain ⟨rr, hm⟩ := h
-      obtain ⟨hl, ho⟩ := chk.sends _ hm
+      have hl := chk.sends _ hm
       simp only [ServiceV.lists, Bool.and_eq_true, List.any_eq_true] at hl
       obtain ⟨hc, x, hx, hnm⟩ := hl
-      obtain ⟨rfl, rfl, rfl⟩ := HandleSite.names_command.1 hnm
+      obtain ⟨rfl, rfl, rfl, hk⟩ := HandleSite.names_command.1 hnm
       refine ⟨hc, ownCommand_isSome ⟨x, hx, rfl, rfl, rfl⟩, fun y hy hyn => ?_⟩
-      simp only [ServiceV.takesOwn, bne_self_eq_false, Bool.false_or, List.all_eq_true, Bool.or_eq_true,
-        bne_iff_ne, ne_eq] at ho
-      exact (ho y hy).resolve_left (by simp [hyn])
+      obtain rfl : y = x := nodup_map_inj (List.nodup_append.1 chk.requests).1 hy hx (congrArg (·.name) hyn)
+      exact y.own hk
     | query n c i o value onAnswer =>
       obtain ⟨rr, hm⟩ := h
-      obtain ⟨hl, ho⟩ := chk.sends _ hm
+      have hl := chk.sends _ hm
       simp only [ServiceV.lists, Bool.and_eq_true, List.any_eq_true] at hl
       obtain ⟨hc, x, hx, hnm⟩ := hl
-      obtain ⟨rfl, rfl, rfl⟩ := HandleSite.names_query.1 hnm
+      obtain ⟨rfl, rfl, rfl, hk⟩ := HandleSite.names_query.1 hnm
       refine ⟨hc, ownQuery_isSome ⟨x, hx, rfl, rfl, rfl⟩, fun y hy hyn => ?_⟩
-      simp only [ServiceV.takesOwn, bne_self_eq_false, Bool.false_or, List.all_eq_true, Bool.or_eq_true,
-        bne_iff_ne, ne_eq] at ho
-      exact (ho y hy).resolve_left (by simp [hyn])
+      obtain rfl : y = x := nodup_map_inj (List.nodup_append.1 chk.requests).2.1 hy hx (congrArg (·.name) hyn)
+      exact y.own hk
 
 /-- A root function's value holds only the handles it uses and sends only what the service sends. -/
 theorem root_sent {r : AnyClosure} (hr : r ∈ rootFuns v) : Sent (r.2.uses handlesC) v.sentHandles r.1 r.2.eval :=
@@ -295,7 +294,7 @@ theorem reaction_effOk {x : ReactionV v.records v.event} (hx : x ∈ v.reactions
   exact effOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) eff (hs eff heff)
 
 /-- Check proves a service it passes `Runnable`: an effect's handle is one its functions write (`Sent`), which check
-lists with `Own` among the callers or declares. -/
+lists or declares. -/
 theorem runnable_of_checked : Runnable v :=
   Runnable.of_effects (fun _ hm => machine_effOk chk hv hnamed hm) (fun _ hx => reaction_effOk chk hv hnamed hx)
 
