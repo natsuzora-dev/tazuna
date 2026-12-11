@@ -322,7 +322,9 @@ termination_by ts => sizeOf ts
 decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
 end
 
-def constFast {s : SmtSort} (t : Term s) : Option Val := (t.constC {}).1
+/-- Equal terms built apart are merged first: the cache finds a merged term by its pointer, and would compare two
+copies as trees, twice as long with each level that holds two. -/
+def constFast {s : SmtSort} (t : Term s) : Option Val := ((ShareCommon.shareCommon' t).constC {}).1
 
 @[csimp] theorem const?_eq_constFast : @Term.const? = @Term.constFast := by
   funext s t

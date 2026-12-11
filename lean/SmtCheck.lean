@@ -391,21 +391,30 @@ def perSendCheck : IO Bool := do
   IO.println s!"smt-check: own kinds per send: {owns.length} kinds, not dbl and inc each at its send's site"
   return false
 
-/-- None where the check did not finish in 30 s: its task still runs, so only exiting the process ends it. -/
+/-- The chain's levels each hold two equal terms built apart. What reads a script's terms once reads them so here
+too: the script's text and abstract variant, and the constant check and a model's value of the assertion as the
+encoder built it. None where the check did not finish in 30 s: its task still runs, so only exiting the process ends
+it. -/
 def reshareCheck (depth : Nat) : IO (Option Bool) := do
   let task := Task.spawn (prio := .dedicated) fun _ =>
-    let s := (reshared depth).shared
-    ((s.written []).defs.entries.size, (s.absWith s.lits).isSome)
+    let built := reshared depth
+    let s := built.shared
+    ((s.written []).defs.entries.size, (s.absWith s.lits).isSome, built.asserts.map (·.isFalse),
+      built.asserts.map (·.denote rowModel) == s.asserts.map (·.denote rowModel))
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do
-    IO.println "smt-check: re-shared chain: did not finish in 30 s (shared copies compared as trees?)"
+    IO.println "smt-check: re-shared chain: did not finish in 30 s (equal terms built apart compared as trees?)"
     return none
-  let (defs, abs) := task.get
+  let (defs, abs, constant, valued) := task.get
   if defs != depth then
     IO.println s!"smt-check: re-shared chain: {defs} definitions, want {depth}"; return some false
   if !abs then
     IO.println "smt-check: re-shared chain: no abstract variant"; return some false
+  if constant != [false] then
+    IO.println "smt-check: re-shared chain: the constant check calls an assertion over a variable false"; return some false
+  if !valued then
+    IO.println "smt-check: re-shared chain: a model's value differs once equal terms are merged"; return some false
   return some true
 
 def layoutCheck (solver : Solver) : IO Bool := do

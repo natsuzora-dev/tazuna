@@ -662,7 +662,9 @@ theorem _root_.Tazuna.Smt.IntArgs.evalsC_ok (M : Model) {n : Nat} : (ts : IntArg
     exact ⟨by first | rfl | trivial, hs.2⟩
 end
 
-def denoteFast (M : Model) {s : SmtSort} (t : Term s) : Val := (t.evalC M {}).1
+/-- Equal terms built apart are merged first: the cache finds a merged term by its pointer, and would compare two
+copies as trees, twice as long with each level that holds two. -/
+def denoteFast (M : Model) {s : SmtSort} (t : Term s) : Val := ((ShareCommon.shareCommon' t).evalC M {}).1
 
 @[csimp] theorem denote_eq_denoteFast : @Term.denote = @Term.denoteFast := by
   funext M s t
