@@ -123,7 +123,7 @@ def senvAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : Bo
 /-- The encodings of `Encodes` of a checked service at the bounds `b` that have no terms. -/
 abbrev gapsAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV v.records) :
     List (GapAt (Layout.ofService v b) v (senvAt c hv b).nT × EncodeGap) :=
-  gaps (Layout.ofService v b) c.P v (senvAt c hv b) (stateCoded_ofService c.program.defs (c.checked v hv)) b.stepsNat
+  gaps (Layout.ofService v b) c.P v (senvAt c hv b) (stateCoded_ofService c.program.defs (c.checked v hv)) b.maxStepsNat
 
 /-- The line check prints for an encoding of the service `v` with no terms: the construct the spec subset leaves out,
 named in `message`, at the place of the construct the encoding meets it in (`pl`; the service's where it meets it in a
@@ -177,7 +177,7 @@ theorem gapsAt_reported (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.serv
     · rename_i r he; rw [List.mem_singleton] at hr; subst hr; exact sound_error (unrollBase_ofService hv _ _) he
     · rename_i B he
       obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hr
-      have h := unrollBase_ofService hv (senvAt c hv b) (List.replicate b.stepsNat none)
+      have h := unrollBase_ofService hv (senvAt c hv b) (List.replicate b.maxStepsNat none)
       rw [he] at h
       exact h q hq
 
@@ -286,7 +286,7 @@ structure ModelParts where
   command meets a construct it cannot encode: check refuses the model otherwise (`encodes_of_gaps`). -/
   encodes : ∀ v (hv : v ∈ checked.spec.services), Encodes (Layout.ofService v ((scope v hv).boundsOf v)) checked.P v
     (senvAt checked hv ((scope v hv).boundsOf v)) (stateCoded_ofService checked.program.defs (checked.checked v hv))
-    ((scope v hv).boundsOf v).stepsNat
+    ((scope v hv).boundsOf v).maxStepsNat
   /-- Each service's initial state is within its scope's written bounds and has an encoding at them: check refuses
   the model otherwise. -/
   inits : ∀ v (hv : v ∈ checked.spec.services), initFits (Layout.ofService v ((scope v hv).boundsOf v)) v = true

@@ -859,15 +859,15 @@ def ValuesForV.owner (v : ServiceV) (vs : ValuesForV) : Option String :=
 def ValuesForV.text (v : ServiceV) (vs : ValuesForV) : String := vs.input.kind.named (vs.owner v) vs.input.name
 
 def ModelV.leasts (m : ModelV) : List Least :=
-  ⟨m.place, "resource_limit", m.resourceLimit, .one⟩ :: ⟨m.place, "try_limit", m.tries, .one⟩ ::
-    m.budgets.map (fun b => ⟨b.place, b.measure.dslName, b.atMost, .zero⟩) ++
+  ⟨m.place, "resource_limit", m.resourceLimit, .one⟩ :: ⟨m.place, "try_limit", m.tryLimit, .one⟩ ::
+    m.budgets.map (fun b => ⟨b.place, b.measure.dslName, b.limit, .zero⟩) ++
     m.scopes.flatMap fun sc =>
-    [⟨sc.boundsPlace, "max_items", sc.atMost, .zero⟩] ++
-      sc.except.map (fun c => ⟨c.place, "max_items", c.atMost, .zero⟩) ++
-      [⟨sc.explorePlace, "max_depth", sc.exploreDepth, .zero⟩, ⟨sc.explorePlace, "max_states", sc.exploreStates, .one⟩] ++
-      sc.waits.zipIdx.map (fun (w, k) => ⟨sc.explorePlace, s!"advances[{k + 1}]", w, .one⟩) ++
+    [⟨sc.boundsPlace, "max_items", sc.maxItems, .zero⟩] ++
+      sc.except.map (fun c => ⟨c.place, "max_items", c.maxItems, .zero⟩) ++
+      [⟨sc.explorePlace, "max_depth", sc.maxDepth, .zero⟩, ⟨sc.explorePlace, "max_states", sc.maxStates, .one⟩] ++
+      sc.advances.zipIdx.map (fun (w, k) => ⟨sc.explorePlace, s!"advances[{k + 1}]", w, .one⟩) ++
       (sc.values :: sc.valuesExcept.map (·.values)).map (fun vs => ⟨vs.place, "outside_ids", vs.outsideIds, .zero⟩) ++
-      [⟨sc.searchPlace, "max_steps", sc.steps, .one⟩]
+      [⟨sc.searchPlace, "max_steps", sc.maxSteps, .one⟩]
 
 def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
   let services := spec.services.map (·.name)

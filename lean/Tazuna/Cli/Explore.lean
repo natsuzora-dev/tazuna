@@ -286,8 +286,8 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
 def exploreCaps (name : String) (tries : Tries) : LineOf.ExploreCaps :=
   let sc := tries.scope
-  { model := name, maxDepth := sc.exploreDepth, maxStates := sc.exploreStates,
-    advances := (sc.waits.mergeSort (· ≤ ·)).eraseDups }
+  { model := name, maxDepth := sc.maxDepth, maxStates := sc.maxStates,
+    advances := (sc.advances.mergeSort (· ≤ ·)).eraseDups }
 
 def exploreCoverage {k : Kind} (v : ServiceV) (tries : Tries) (c : Coverage) (uses : List TimeUse) :
     FieldEl 4 4 k coverageShape :=
@@ -352,7 +352,7 @@ def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.
       continue
     let sc := cm.scope v sv.mem
     let tries := triesOf c sc v
-    let e : BfsRun v := ⟨sv.L.written, tries, sc.exploreDepthNat, sc.exploreStatesNat, _, rfl,
+    let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepthNat, sc.maxStatesNat, _, rfl,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2,
       IdFacts.of (c.checked v sv.mem) (c.equivariant v sv.mem)⟩
     let found := e.found

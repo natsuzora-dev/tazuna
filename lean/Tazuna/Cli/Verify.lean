@@ -38,12 +38,12 @@ def verify (root dir name : String) (checked : CheckedRoot) : CliM Unit := do
     | .error (n, e) => emit (LineOf.traceFileError at_ n e)
     | .ok (⟨v, hv⟩, lines) =>
       have : Runnable v := c.runnable hv
-      match replayAt v cm.model.tries.toNat lines with
+      match replayAt v cm.model.tryLimit.toNat lines with
       | .passed => emit (LineOf.verifyPassed at_)
       | .differs n expected actual => emit (LineOf.differsWindow at_ n expected actual)
       | .notEnabled n w => emit (LineOf.differsNotEnabled at_ n w)
       | .invalid n w => emit (LineOf.unread at_ n w)
       | .fault n f => emit (LineOf.verifyFault at_ n f)
-      | .tryLimit n => emit (LineOf.verifyUndecided at_ n name cm.model.tries)
+      | .tryLimit n => emit (LineOf.verifyUndecided at_ n name cm.model.tryLimit)
 
 end Tazuna.Cli

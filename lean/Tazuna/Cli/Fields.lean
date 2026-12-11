@@ -225,10 +225,10 @@ def verifyFault (file : String) (line : Int) : Ir.Fault → LineOf (.verify .fau
 
 /-- The written bounds a verdict speaks of. -/
 def bounds {r : Ir.Ty} (b : Ir.BoundsV r) : FieldEl n 3 k (LineField.spec .bounds).shape :=
-  obj% (LineField.spec .bounds).shape { maxItems := (b.atMostNat : Int), «except» := b.except.map fun c =>
+  obj% (LineField.spec .bounds).shape { maxItems := (b.maxItemsNat : Int), «except» := b.except.map fun c =>
     match c.of with
-    | .instances m _ _ => obj% (LineField.spec .except).shape { machine := some m, maxItems := (c.atMostNat : Int) }
-    | col => obj% (LineField.spec .except).shape { field := some col.reads.toList, maxItems := (c.atMostNat : Int) } }
+    | .instances m _ _ => obj% (LineField.spec .except).shape { machine := some m, maxItems := (c.maxItemsNat : Int) }
+    | col => obj% (LineField.spec .except).shape { field := some col.reads.toList, maxItems := (c.maxItemsNat : Int) } }
 
 theorem outcome_after (k : Kind) (o : Ir.Outcome) (rest : Before) :
     Slot.mode k ((LineField.outcome, some ((Universe.upTo (n + 4)).render k none outcomeShape (outcome o))) :: rest)

@@ -2,8 +2,8 @@ import Tazuna.Semantics.Step
 
 namespace Tazuna.Ir
 
-/-- The written bounds by position, apart from the types they bound: `bounds`' `at_most` (none: no bound beyond the
-slots, for a layout no scope gave), the `at_most` of each named field of the records by its index, and of each named
+/-- The written bounds by position, apart from the types they bound: `bounds`' `max_items` (none: no bound beyond the
+slots, for a layout no scope gave), the `max_items` of each named field of the records by its index, and of each named
 machine's table of instances by its name. -/
 structure Written where
   atMost : Option Nat := none
@@ -16,10 +16,10 @@ def Written.le : Option Nat → Nat → Bool
   | none, _ => true
 
 def BoundsV.written {r : Ty} (b : BoundsV r) : Written where
-  atMost := some b.atMostNat
-  fields := b.except.filterMap fun c => c.of.field?.map (·, c.atMostNat)
+  atMost := some b.maxItemsNat
+  fields := b.except.filterMap fun c => c.of.field?.map (·, c.maxItemsNat)
   machines := b.except.filterMap fun c => match c.of with
-    | .instances m _ _ => some (m, c.atMostNat)
+    | .instances m _ _ => some (m, c.maxItemsNat)
     | _ => none
 
 mutual

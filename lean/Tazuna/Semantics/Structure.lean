@@ -251,26 +251,26 @@ def CollectionV.ty {r : Ty} : CollectionV r → Ty
 
 structure BoundV (r : Ty) where
   of : CollectionV r
-  atMost : Int
+  maxItems : Int
   place : SpecPlace
 
 structure BoundsV (r : Ty) where
-  atMost : Int
+  maxItems : Int
   except : List (BoundV r)
-  steps : Int
+  maxSteps : Int
 
 /-- The bound `bound(of:, max_items:)` writes: of the field `of` reads where its type is a table, bag or list, and
 otherwise only the place, for `Illegal.boundField`. -/
 def BoundV.ofField {r : Ty} (most : Int) (place : SpecPlace) : (c : Ty) → Fun (Ty.fn [r] c) → SpecPlace ⊕ BoundV r
-  | .table k v, f => .inr { of := .table k v f, atMost := most, place }
-  | .bag a, f => .inr { of := .bag a f, atMost := most, place }
-  | .list a, f => .inr { of := .list a f, atMost := most, place }
+  | .table k v, f => .inr { of := .table k v f, maxItems := most, place }
+  | .bag a, f => .inr { of := .bag a f, maxItems := most, place }
+  | .list a, f => .inr { of := .list a f, maxItems := most, place }
   | .int, _ | .str, _ | .bool, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _ | .point _, _ | .span, _ | .id, _
   | .dsl .., _ => .inl place
 
-def BoundV.atMostNat {r : Ty} (c : BoundV r) : Nat := c.atMost.toNat
-def BoundsV.atMostNat {r : Ty} (b : BoundsV r) : Nat := b.atMost.toNat
-def BoundsV.stepsNat {r : Ty} (b : BoundsV r) : Nat := b.steps.toNat
+def BoundV.maxItemsNat {r : Ty} (c : BoundV r) : Nat := c.maxItems.toNat
+def BoundsV.maxItemsNat {r : Ty} (b : BoundsV r) : Nat := b.maxItems.toNat
+def BoundsV.maxStepsNat {r : Ty} (b : BoundsV r) : Nat := b.maxSteps.toNat
 
 structure ResponseV (r e : Ty) where
   name : String
@@ -311,9 +311,9 @@ structure ValuesForV where
   place : SpecPlace
 
 structure ExploreV where
-  depth : Int
-  states : Int
-  waits : List Int
+  maxDepth : Int
+  maxStates : Int
+  advances : List Int
   values : ValuesV
   valuesExcept : List ValuesForV
   place : SpecPlace
@@ -321,16 +321,16 @@ structure ExploreV where
 structure ScopeV where
   service : String
   records : Ty
-  atMost : Int
+  maxItems : Int
   except : List (BoundV records)
   /-- Where a `bound` reads what is no table, bag or list. -/
   notCollections : List SpecPlace
-  exploreDepth : Int
-  exploreStates : Int
-  waits : List Int
+  maxDepth : Int
+  maxStates : Int
+  advances : List Int
   values : ValuesV
   valuesExcept : List ValuesForV
-  steps : Int
+  maxSteps : Int
   /-- Where the model writes the scope, its `bounds`, its `explore` and its `search`. -/
   place : SpecPlace
   boundsPlace : SpecPlace
@@ -491,13 +491,13 @@ def Measure.dslName : Measure → String
 
 structure BudgetV where
   measure : Measure
-  atMost : Int
+  limit : Int
   place : SpecPlace
 
 structure ModelV where
   scopes : List ScopeV
   resourceLimit : Int
-  tries : Int
+  tryLimit : Int
   budgets : List BudgetV
   place : SpecPlace
 
@@ -507,10 +507,10 @@ def ScopeV.boundsFor (sc : ScopeV) (v : ServiceV) : List (BoundV v.records) :=
   | none => []
 
 def ScopeV.boundsOf (sc : ScopeV) (v : ServiceV) : BoundsV v.records :=
-  { atMost := sc.atMost, except := sc.boundsFor v, steps := sc.steps }
+  { maxItems := sc.maxItems, except := sc.boundsFor v, maxSteps := sc.maxSteps }
 
-def ScopeV.exploreDepthNat (sc : ScopeV) : Nat := sc.exploreDepth.toNat
-def ScopeV.exploreStatesNat (sc : ScopeV) : Nat := sc.exploreStates.toNat
+def ScopeV.maxDepthNat (sc : ScopeV) : Nat := sc.maxDepth.toNat
+def ScopeV.maxStatesNat (sc : ScopeV) : Nat := sc.maxStates.toNat
 def ModelV.resourceLimitNat (m : ModelV) : Nat := m.resourceLimit.toNat
 
 def ModelV.scopeOf (m : ModelV) (v : ServiceV) : Option ScopeV := m.scopes.find? (·.service == v.name)

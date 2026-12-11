@@ -146,8 +146,8 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
       | .states => explored.map (·.states)
       | .stepsRun => explored.map (·.stepsRun)
     let some v := spent | continue
-    if (v : Int) ≤ b.atMost then emit (LineOf.budgetWithin name measure v b.atMost)
-    else emit (LineOf.budgetOver name measure v b.atMost)
+    if (v : Int) ≤ b.limit then emit (LineOf.budgetWithin name measure v b.limit)
+    else emit (LineOf.budgetOver name measure v b.limit)
 
 def startRun (root name : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Run) := do
   let tally ← IO.mkRef ({} : Tally)

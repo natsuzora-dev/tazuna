@@ -148,13 +148,13 @@ theorem around_cover {points : List Int} (hne : points ≠ []) (x : Int) :
     · have : q ≠ x := fun e => hx (e ▸ hq)
       omega
 
-def Tries.lengths (sc : Tries) : List Int := sc.spans ++ sc.scope.waits
+def Tries.lengths (sc : Tries) : List Int := sc.spans ++ sc.scope.advances
 
 def Node.times (sc : Tries) (n : Node v) : List Int := around (spread sc.lengths (n.state.now :: n.held))
 
 def Node.clockTimes (sc : Tries) (n : Node v) : List Int :=
   let now := n.state.now
-  (((around (now :: sc.scope.waits.map (now + ·) ++ spread sc.lengths n.held)).map (max now)).mergeSort
+  (((around (now :: sc.scope.advances.map (now + ·) ++ spread sc.lengths n.held)).map (max now)).mergeSort
     (· ≤ ·)).eraseDups
 
 theorem times_cover (sc : Tries) (n : Node v) (x : Int) :
@@ -162,10 +162,10 @@ theorem times_cover (sc : Tries) (n : Node v) (x : Int) :
   around_cover (by simp [spread]) x
 
 theorem clockTimes_cover (sc : Tries) (n : Node v) {x : Int} (hx : n.state.now ≤ x) :
-    ∃ c ∈ n.clockTimes sc, ∀ q ∈ n.state.now :: sc.scope.waits.map (n.state.now + ·) ++ spread sc.lengths n.held,
+    ∃ c ∈ n.clockTimes sc, ∀ q ∈ n.state.now :: sc.scope.advances.map (n.state.now + ·) ++ spread sc.lengths n.held,
       (x < q ↔ c < q) ∧ (q < x ↔ q < c) := by
   obtain ⟨c, hc, h⟩ := around_cover (List.cons_ne_nil _ _) x
-    (points := n.state.now :: sc.scope.waits.map (n.state.now + ·) ++ spread sc.lengths n.held)
+    (points := n.state.now :: sc.scope.advances.map (n.state.now + ·) ++ spread sc.lengths n.held)
   have hnow := h n.state.now List.mem_cons_self
   have hcn : n.state.now ≤ c := by
     rcases Int.lt_or_eq_of_le hx with hlt | heq
@@ -208,7 +208,7 @@ def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (own
   let ls := sc.limitsOf kind name
   { ints := fun p => (intSources vs ls p).all (· ≤ ·), strs := fun p => (strSources vs ls p).all strLe,
     dates := fun _ => (dateSources vs).all (· ≤ ·),
-    ids := n.ids sc vs.outsideIdsNat, instants := times, items := sc.scope.atMost.toNat }
+    ids := n.ids sc vs.outsideIdsNat, instants := times, items := sc.scope.maxItems.toNat }
 
 def requestKindOf : Option Ty → DeclKind
   | some _ => .externalCommand

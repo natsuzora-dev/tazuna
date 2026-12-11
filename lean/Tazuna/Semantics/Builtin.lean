@@ -277,18 +277,18 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     .own (.query q.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl input) onAnswer)
   | .subscribe, ⟨pl, _⟩, args, _ => fun (name, wrap, ()) =>
     { handle := name, event := (Ty.param 1).inst args, wrap, place := pl }
-  | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tries, bs, scopes, ()) => { scopes, resourceLimit, tries, budgets := bs, place := pl }
+  | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, place := pl }
   | .scope, ⟨pl, _⟩, args, _ => fun (v, b, ex, sr, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
     let b : Int × List (SpecPlace ⊕ BoundV ((Ty.param 0).inst args)) × SpecPlace := b
     let ex : ExploreV := ex
-    { service := v.1.name, records := (Ty.param 0).inst args, atMost := b.1, except := b.2.1.filterMap Sum.getRight?,
-      notCollections := b.2.1.filterMap Sum.getLeft?, steps := sr.1,
-      exploreDepth := ex.depth, exploreStates := ex.states, waits := ex.waits,
+    { service := v.1.name, records := (Ty.param 0).inst args, maxItems := b.1, except := b.2.1.filterMap Sum.getRight?,
+      notCollections := b.2.1.filterMap Sum.getLeft?, maxSteps := sr.1,
+      maxDepth := ex.maxDepth, maxStates := ex.maxStates, advances := ex.advances,
       values := ex.values, valuesExcept := ex.valuesExcept, place := pl, boundsPlace := b.2.2, explorePlace := ex.place, searchPlace := sr.2 }
   | .bounds, ⟨pl, _⟩, _, _ => fun (most, except, ()) => (most, except, pl)
-  | .explore, ⟨pl, _⟩, _, _ => fun (depth, states, waits, vs, except, ()) =>
-    { depth, states, waits, values := vs, valuesExcept := except, place := pl }
+  | .explore, ⟨pl, _⟩, _, _ => fun (maxDepth, maxStates, advances, vs, except, ()) =>
+    { maxDepth, maxStates, advances, values := vs, valuesExcept := except, place := pl }
   | .search, ⟨pl, _⟩, _, _ => fun (steps, ()) => (steps, pl)
   | .values, ⟨pl, _⟩, _, _ => fun (ints, strings, dates, outsideIds, ()) => ⟨ints, strings, dates, outsideIds, pl⟩
   | .valuesFor, ⟨pl, _⟩, _, _ => fun (input, vs, ()) => ⟨_, input.1, input.2.1, input.2.2, vs, pl⟩
@@ -304,7 +304,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     limit .questions questions ++ limit .states states ++ limit .stepsRun stepsRun
   | .bound, ⟨pl, _⟩, args, _ => fun (field, most, ()) => BoundV.ofField most pl ((Ty.param 1).inst args) field
   | .instancesBound, ⟨pl, _⟩, args, _ => fun (m, most, ()) =>
-    .inr { of := .instances m.1.name ((Ty.param 2).inst args) ((Ty.param 3).inst args), atMost := most, place := pl }
+    .inr { of := .instances m.1.name ((Ty.param 2).inst args) ((Ty.param 3).inst args), maxItems := most, place := pl }
   | .response, ⟨pl, _⟩, _, _ => fun (name, after, then_, within, deadline, ()) => { name := name.1, after, then_, within, deadline, place := pl }
   | .fresh, _, _, _ => fun (step, label, ()) => IdV.fresh step label
   | .outsideId, _, _, _ => fun (name, ()) => IdV.named name

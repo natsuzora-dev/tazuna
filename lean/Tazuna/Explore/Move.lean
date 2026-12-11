@@ -468,7 +468,7 @@ theorem clockTimes_rel (ho : Ordered v) (sc : Tries) {a b : Node v} (h : NodeRen
   unfold Node.clockTimes
   refine eraseDups_sort_rel (forall2_map2 (fun x y hxy => ?_) (around_rel (Multi.cons hnow
     ((Multi.of_forall2 (forall2_map2 (fun w w' (e : w = w') => by subst e; exact point_add hnow w)
-      (forall2_refl_of (xs := sc.scope.waits) fun _ _ => rfl))).append (spread_rel _ (held_rel ho h))))))
+      (forall2_refl_of (xs := sc.scope.advances) fun _ _ => rfl))).append (spread_rel _ (held_rel ho h))))))
   have e1 := ValRen.point_ms_eq hnow
   have e2 := ValRen.point_ms_eq hxy
   exact ValRen.point_ms_of (by rw [e1, e2]; omega)

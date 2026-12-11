@@ -312,7 +312,7 @@ theorem stepSlots_instances (v : ServiceV) (b : BoundsV v.records) (lits caps : 
   omega
 
 theorem atMost_le_count (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) {c : BoundV v.records}
-    (hc : c ∈ b.except) : c.atMostNat ≤ stepSlots v b lits caps c.of.ty := by
+    (hc : c ∈ b.except) : c.maxItemsNat ≤ stepSlots v b lits caps c.of.ty := by
   refine Nat.le_trans (atMost_le_slots b c hc) ?_
   have hany : b.except.any (·.bounds c.of.ty) = true := List.any_eq_true.2 ⟨c, hc, by simp [BoundV.bounds, Ty_same_self]⟩
   rcases hty : c.of with ⟨k, w, f⟩ | ⟨a, f⟩ | ⟨a, f⟩ | ⟨m, k, w⟩ <;> rw [hty] at hany <;> simp only [CollectionV.ty] at hany ⊢
