@@ -107,7 +107,7 @@ Whatever answers a trigger must change what `at` reads, so an event that `apply`
 
 `spec()` holds only what the spec means.
 A model function beside it, such as `pub fn model() -> tazuna.Model`, holds the scope that `prove`, `explore` and `search` check it in, and the most a run may spend.
-A root module may define any number of models, as a TLA+ spec has many `.cfg` files and an Alloy module many `run` commands, and `--model <name>` picks one.
+A root module may define any number of models, as a TLA+ spec has many `.cfg` files and an Alloy module many `run` commands, and every run names one with `--model <name>`, even when there is only one.
 No other flag changes the scope. `--only` leaves questions out.
 
 A model never repeats what the spec says.

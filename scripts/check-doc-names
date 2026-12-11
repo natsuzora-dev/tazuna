@@ -22,8 +22,8 @@ for command in $(grep -ho 'gleam run -m tazuna -- [a-z]*' $docs | sed 's/.* //' 
   printf '%s\n' "$usage" | tr '|' '\n' | grep -q "^ *$command " || bad="$bad
 command $command"
 done
-for flag in $(grep -h 'tazuna -- ' $docs | grep -o -- ' --[a-z-]*' | sort -u) $(grep -ho '`--[a-z-]*' $docs | tr -d '`' | sort -u); do
-  case "$usage" in *"[$flag"*) ;; *) bad="$bad
+for flag in $(grep -h 'tazuna -- ' $docs | grep -o -- ' --[a-z][a-z-]*' | sort -u) $(grep -ho '`--[a-z][a-z-]*' $docs | tr -d '`' | sort -u); do
+  case "$usage" in *"[$flag "* | *" $flag "*) ;; *) bad="$bad
 flag $flag" ;; esac
 done
 

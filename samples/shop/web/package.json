@@ -15,8 +15,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "traces": "node tazuna/replay.ts ../spec/inputs traces/inputs",
-    "verify": "npm run traces && cd ../spec && gleam run -m tazuna -- verify shop_spec ../web/traces",
-    "verify:e2e": "cd ../spec && gleam run -m tazuna -- verify shop_spec ../web/e2e-traces",
+    "verify": "npm run traces && cd ../spec && gleam run -m tazuna -- verify shop_spec ../web/traces --model model",
+    "verify:e2e": "cd ../spec && gleam run -m tazuna -- verify shop_spec ../web/e2e-traces --model model",
     "db:generate": "drizzle-kit generate --config drizzle.orders.config.ts && drizzle-kit generate --config drizzle.inventory.config.ts && drizzle-kit generate --config drizzle.payments.config.ts"
   },
   "dependencies": {

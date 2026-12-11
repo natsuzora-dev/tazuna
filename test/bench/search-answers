@@ -22,7 +22,7 @@ trap 'rm -rf "$work"' EXIT
 cp -R "$here/$1/src" "$work/"
 code=0
 (cd "$work" && TAZUNA_ENGINE="$engine" erl -noshell -pa "$repo"/gleam/build/dev/erlang/*/ebin -eval 'tazuna:main()' \
-  -extra search m traces --jobs 4 >search.jsonl) || code=$?
+  -extra search m traces --model model --jobs 4 >search.jsonl) || code=$?
 [ -s "$work/search.jsonl" ] || { echo "search-answers: search printed nothing (exit $code)"; exit 1; }
 mkdir -p "$out"
 echo "$code" >"$out/exit"

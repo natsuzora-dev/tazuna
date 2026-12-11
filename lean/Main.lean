@@ -9,7 +9,7 @@ namespace Tazuna.Cli
 def Command.run : Command → Option String → CliM Unit
   | .check root, some ir => CheckedRoot.run root ir Tazuna.Cli.check
   | .verify root dir model, some ir => CheckedRoot.run root ir (Tazuna.Cli.verify root dir model)
-  | .staged s opts, some ir => CheckedRoot.run s.root ir (Tazuna.Cli.staged s opts)
+  | .staged s model opts, some ir => CheckedRoot.run s.root ir (Tazuna.Cli.staged s model opts)
   | .explain kind, none => Tazuna.Cli.explain kind
   | c, _ => internal s!"the launcher passes {irFlag} <path> to a command that reads a spec, and to no other; it did not for {c.tag.name}"
 

@@ -1,2 +1,2 @@
-prove m
-prove capture
+prove m --model model
+prove capture --model model

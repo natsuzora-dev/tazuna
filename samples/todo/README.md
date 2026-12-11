@@ -29,7 +29,7 @@ gleam run -m tazuna -- check todo_spec
 ## Prove what holds
 
 ```sh
-gleam run -m tazuna -- prove todo_spec
+gleam run -m tazuna -- prove todo_spec --model model
 ```
 
 `prove` checks the spec in the model that `model()` returns.
@@ -53,7 +53,7 @@ The run prints one `Target` line per target, with the `scope` and `assumes` its 
 ## Write inputs for an implementation
 
 ```sh
-gleam run -m tazuna -- search todo_spec inputs
+gleam run -m tazuna -- search todo_spec inputs --model model
 ```
 
 `search` runs `prove`, then `explore`, then its own stage.
@@ -92,7 +92,7 @@ Here `explore` reaches every output kind, so `search` has nothing left to look f
 2. Compare the traces with the spec:
 
    ```sh
-   gleam run -m tazuna -- verify todo_spec traces
+   gleam run -m tazuna -- verify todo_spec traces --model model
    ```
 
    Every trace passes:

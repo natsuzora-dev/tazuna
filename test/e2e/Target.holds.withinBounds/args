@@ -1,4 +1,4 @@
-prove m
-prove list_equality
-prove list_keys
-prove bag_bound
+prove m --model model
+prove list_equality --model model
+prove list_keys --model model
+prove bag_bound --model model

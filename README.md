@@ -153,7 +153,7 @@ On every run, the launcher refuses an engine whose SHA-256 differs from the one 
 Prove the invariant:
 
 ```sh
-gleam run -m tazuna -- prove my_spec
+gleam run -m tazuna -- prove my_spec --model model
 ```
 
 `prove` checks that each kind of step, a run of `add` and a clock line, keeps the invariant from any state that keeps it; `check` already refused initial records that break it.

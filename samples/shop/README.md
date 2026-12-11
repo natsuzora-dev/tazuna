@@ -50,7 +50,7 @@ gleam run -m tazuna -- check shop_spec
 ## Prove what holds
 
 ```sh
-gleam run -m tazuna -- prove shop_spec --jobs 4
+gleam run -m tazuna -- prove shop_spec --model model --jobs 4
 ```
 
 Every invariant and deadline reads `Target.holds`, with `stepsWithinBounds` in its `assumes`.
@@ -70,7 +70,7 @@ Two counterexamples showed states that no run reaches, and each led to one more 
 ## Write inputs for an implementation
 
 ```sh
-gleam run -m tazuna -- search shop_spec inputs --jobs 4
+gleam run -m tazuna -- search shop_spec inputs --model model --jobs 4
 ```
 
 For a number or a string, `explore` tries the values on both sides of each limit a rule writes, and the values `model()` lists for what no rule names.

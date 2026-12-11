@@ -149,9 +149,9 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
     if (v : Int) ≤ b.atMost then emit (LineOf.budgetWithin name measure v b.atMost)
     else emit (LineOf.budgetOver name measure v b.atMost)
 
-def startRun (root : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Run) := do
+def startRun (root name : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Run) := do
   let tally ← IO.mkRef ({} : Tally)
-  let some (cm, name) ← c.model root opts.model | return none
+  let some cm ← c.model root name | return none
   let solver ← Solver.find tally
   return some { cm, name, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
 
@@ -161,11 +161,11 @@ def endRun (r : Run) (spent : Option ExploreSpent) (services : List (ServiceRun 
 
 /-- Runs the stages up to the command's own, then the budgets and each target's line. explore and search read their
 test input directory before any stage runs, and write its marker or clear it only once their stages start writing. -/
-def staged (s : Staged) (opts : Options) (c : CheckedRoot) : CliM Unit := do
+def staged (s : Staged) (model : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
   let found ← match s with
     | .explore _ dir | .search _ dir => some <$> Dir.Tree.testInputsAt dir
     | .prove _ => pure none
-  let some r ← startRun s.root opts s.tag c | return
+  let some r ← startRun s.root model opts s.tag c | return
   let some p ← proveStage r | return
   let explored (dir : String) : CliM (Option (Explored r.cm.checked)) := do
     if found = some .fresh then Dir.Tree.markTestInputs dir

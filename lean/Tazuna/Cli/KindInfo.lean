@@ -38,8 +38,8 @@ def UsageKind.info : UsageKind → KindInfo
       means := "The command line does not read as a command, or leaves the command nothing to judge."
       next := "Fix the command line as `message` says."
       contract := "The command line names no command, or its words do not read as the command's: a wrong \
-        number of arguments, an option the command does not take, an option given twice or with no value, or an \
-        unknown kind, all found before anything is built, so the line judges no spec; or a root module that is \
+        number of arguments, an option the command does not take, an option given twice or with no value, no \
+        `--model` where the command needs one, or an unknown kind, all found before anything is built, so the line judges no spec; or a root module that is \
         not there or has no `spec() -> tazuna.Spec`, or a `--model` naming no model. Or they leave the command \
         nothing to judge, which would read as a pass: `verify` on a traces directory that is not there or holds no \
         `.jsonl` file, or an `--only` prefix that keeps no target."

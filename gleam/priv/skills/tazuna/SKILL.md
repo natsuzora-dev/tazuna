@@ -36,12 +36,12 @@ Every command prints JSON lines and exits with the code of its worst line.
 Run the next command only when the one before it exits 0 or 2.
 
 1. `gleam run -m tazuna -- check <root>` after every edit.
-2. `gleam run -m tazuna -- verify <root> examples` after an example or the spec changes.
+2. `gleam run -m tazuna -- verify <root> examples --model <model>` after an example or the spec changes.
    `Verify.differs` shows the lines the spec gives beside the example's.
-3. `gleam run -m tazuna -- prove <root>` once the examples pass.
-4. `gleam run -m tazuna -- explore <root> <traces-dir>` when `prove` leaves a target open, and to write test inputs for an implementation.
-5. `gleam run -m tazuna -- search <root> <traces-dir>` when `explore` leaves a target open.
-6. `gleam run -m tazuna -- verify <root> <traces-dir>` once an implementation has replayed the inputs and written its own traces.
+3. `gleam run -m tazuna -- prove <root> --model <model>` once the examples pass.
+4. `gleam run -m tazuna -- explore <root> <traces-dir> --model <model>` when `prove` leaves a target open, and to write test inputs for an implementation.
+5. `gleam run -m tazuna -- search <root> <traces-dir> --model <model>` when `explore` leaves a target open.
+6. `gleam run -m tazuna -- verify <root> <traces-dir> --model <model>` once an implementation has replayed the inputs and written its own traces.
 
 `explore` and `search` run the stages before them, so run only the last one you need.
 `--only <prefix>` reruns some targets while you fix one: a line's `id` is the prefix that keeps it. Run once without it before you stop.

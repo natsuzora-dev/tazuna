@@ -1,1 +1,1 @@
-prove m --only counter
+prove m --model model --only counter

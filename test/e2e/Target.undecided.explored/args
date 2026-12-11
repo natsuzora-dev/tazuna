@@ -1,1 +1,1 @@
-explore m written --only counter/properties/invariant
+explore m written --model model --only counter/properties/invariant

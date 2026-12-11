@@ -3,4 +3,4 @@ verify m traces --model a --model a
 prove m --model
 explore m
 prove --jobs 2
-prove m --jobs 0
+prove m --model model --jobs 0

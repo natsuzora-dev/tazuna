@@ -92,25 +92,25 @@ subset() {
 # (batched: two commands hit alike, so both cubes of a depth's last step are asked together, and the questions count
 # waits for both). A question past the solver's resource limit is undecided the same way on a loaded machine:
 # Target.undecided.noAnswer, proved while the --jobs 4 run loads the machine, prints the e2e case's lines.
-run one budgeted-unproved prove m --jobs 1
-run four budgeted-unproved prove m --jobs 4 &
+run one budgeted-unproved prove m --model model --jobs 1
+run four budgeted-unproved prove m --model model --jobs 4 &
 loader=$!
-run loaded e2e/Target.undecided.noAnswer/src prove m --jobs 4
+run loaded e2e/Target.undecided.noAnswer/src prove m --model model --jobs 4
 wait "$loader"
 cmp -s "$work/loaded/out.jsonl" "$tests/e2e/Target.undecided.noAnswer/stdout" ||
   { diff "$tests/e2e/Target.undecided.noAnswer/stdout" "$work/loaded/out.jsonl" || true; fail "a question past the resource limit printed other lines on a loaded machine"; }
 same one four "--jobs"
 nonzero one questions
 for v in reached notViolated batched; do
-  run "$v-one" "budgeted-$v" search m written --jobs 1
-  run "$v-four" "budgeted-$v" search m written --jobs 4
+  run "$v-one" "budgeted-$v" search m written --model model --jobs 1
+  run "$v-four" "budgeted-$v" search m written --model model --jobs 4
   same "$v-one" "$v-four" "--jobs"
   nonzero "$v-one" questions
 done
 nonzero reached-one states transitions
 grep -q '"stepsAtMost":[0-9]*,"tag":"search"' "$work/notViolated-one/out.jsonl" || fail "budgeted-notViolated printed no search looked entry"
 # A written trace is one verify passes.
-(cd "$work/reached-one" && launch verify m written/counter >verify.jsonl) ||
+(cd "$work/reached-one" && launch verify m written/counter --model model >verify.jsonl) ||
   { cat "$work/reached-one/verify.jsonl"; fail "verify did not pass the traces search wrote"; }
 
 # --only: a run prints some of the full run's lines, each the same in every field, wherever a key cuts: at each id a
@@ -131,13 +131,13 @@ keeps() {
     done <"$work/$dir/part"
   done <"$work/$dir/keys"
 }
-run oproved e2e/Target.holds/src prove m
-keeps oproved prove m
-run owithin e2e/Target.holds.withinBounds/src prove m
-keeps owithin prove m
-run oexplore e2e/Explore.coverage/src explore m written
-keeps oexplore explore m written
-run gonly e2e/Target.reached.search/src search m written --only "counter/add invalid"
+run oproved e2e/Target.holds/src prove m --model model
+keeps oproved prove m --model model
+run owithin e2e/Target.holds.withinBounds/src prove m --model model
+keeps owithin prove m --model model
+run oexplore e2e/Explore.coverage/src explore m written --model model
+keeps oexplore explore m written --model model
+run gonly e2e/Target.reached.search/src search m written --model model --only "counter/add invalid"
 subset gonly reached-one "search --only"
 for f in "$work/gonly/written"/*/*; do
   cmp -s "$f" "$work/reached-one/written/${f#"$work/gonly/written/"}" || fail "search --only wrote $f unlike the full run"
@@ -150,8 +150,8 @@ done
 # converter printed it. Case clauses in the other order and a helper extracted from an `on_answer` (moved) may
 # change the scripts. A `decide` moved into a helper (helper, from rejecting) names the same targets with the same
 # verdicts, though its counterexamples may differ.
-run plain determinism/edits/src search m written
-for v in edited listed typed types-module moved rejecting helper; do run "$v" "$v" search m written; done
+run plain determinism/edits/src search m written --model model
+for v in edited listed typed types-module moved rejecting helper; do run "$v" "$v" search m written --model model; done
 for v in edited listed typed types-module moved; do same plain "$v" "an edit that changes no meaning ($v)"; done
 for v in edited listed typed types-module; do
   [ "$(scripts plain)" = "$(scripts "$v")" ] || fail "an edit that changes no meaning ($v) changed a script"
@@ -164,7 +164,7 @@ cmp -s "$work/rejecting/targets" "$work/helper/targets" || fail "moving a decide
 # A service's lines depend on its own code alone (docs/guarantees.md): edits/ with a second service that has its own
 # types, literals and request (joined) prints the counter's lines, writes its files and asks its scripts as edits/
 # alone.
-run joined joined search m written
+run joined joined search m written --model model
 grep -v '"service":"ledger"' "$work/joined/out.jsonl" >"$work/joined/counter" || true
 mv "$work/joined/counter" "$work/joined/out.jsonl"
 rm -rf "$work/joined/written/ledger"
@@ -179,7 +179,7 @@ done <"$work/plain/scripts"
 # only in what they return (tie), two sources of one name from two owners (sources), and two requests of one reaction
 # written in two case clauses (clauses), listed or written in the other order, print, exit and write the same, and the
 # first two ask the same. The sources case names each owner's event apart.
-for v in tie tie-listed sources sources-swapped clauses clauses-swapped; do run "$v" "$v" search m written; done
+for v in tie tie-listed sources sources-swapped clauses clauses-swapped; do run "$v" "$v" search m written --model model; done
 same clauses clauses-swapped "case clauses in the other order"
 for pair in "tie tie-listed" "sources sources-swapped"; do
   set -- $pair
@@ -191,27 +191,27 @@ for owner in east west; do
 done
 # A value set is of one owner's source, told by its event type, so each owner's ping takes its own: explore on the
 # sources case lists each owner's value set.
-run sources-values sources explore m written
+run sources-values sources explore m written --model model
 for owner in east west; do
   grep -q "\"inputKind\":{\"name\":\"ping\",\"source\":\"$owner\",\"tag\":\"event\"}" "$work/sources-values/out.jsonl" ||
     fail "the sources-values case printed no value set of $owner's ping"
 done
 # A model's waits, its value sets and each set's values are sets: written in another order and with a value twice
 # (valued-listed), they print and write the same.
-for v in valued valued-listed; do run "$v" "$v" search m written; done
+for v in valued valued-listed; do run "$v" "$v" search m written --model model; done
 same valued valued-listed "a model's sets in another order"
 # A limit written the other way round and named by a constant gives its field the same boundaries (limited-flipped).
-for v in limited limited-flipped; do run "$v" "$v" explore m written; done
+for v in limited limited-flipped; do run "$v" "$v" explore m written --model model; done
 same limited limited-flipped "a limit written the other way round and named by a constant"
 grep -q '"boundaries":\[0,1,3,4\]' "$work/limited/out.jsonl" || fail "the limited case printed no boundaries of add's input"
 # A duration's amount named by a constant reads as one a function of no arguments returns (timed-const): explore
 # spreads instants by the same lengths and finds the same time uses.
-for v in timed timed-const; do run "$v" "$v" explore m written; done
+for v in timed timed-const; do run "$v" "$v" explore m written --model model; done
 same timed timed-const "a duration's amount named by a constant"
 
 # The order explore keeps states in decides which it keeps at its state cap, so it is the canonical one: capped stops
 # at its cap and prints as itself reordered and with moved's edit.
-for v in capped capped-reordered capped-moved; do run "$v" "$v" explore m written; done
+for v in capped capped-reordered capped-moved; do run "$v" "$v" explore m written --model model; done
 grep -q '"coverage":{[^}]*"stopped":"exploreStates".*"kind":"Explore.coverage"' "$work/capped/out.jsonl" ||
   fail "the capped case's explore no longer stops at its state cap"
 for v in capped-reordered capped-moved; do same capped "$v" "an edit that changes no meaning ($v)"; done
@@ -226,17 +226,17 @@ same mcold mwarm "model three's answers in the cache"
 cp "$work/mcold/out.jsonl" "$work/mcold/first"
 rerun mcold prove m --model two
 cmp -s "$work/mcold/first" "$work/mcold/out.jsonl" || fail "prove printed otherwise from a full cache"
-run scold renamed prove m
-run swarm determinism/shadow/src prove m
+run scold renamed prove m --model model
+run swarm determinism/shadow/src prove m --model model
 rm -r "$work/swarm/src"
 cp -R "$work/variants/renamed/src" "$work/swarm/src"
-rerun swarm prove m
+rerun swarm prove m --model model
 same scold swarm "a helper whose variable means the parameter, in the cache,"
 
 # A verdict does not depend on the order a spec lists its rules in: two invariants one step breaks together, listed in
 # both orders, print the same lines (each rule list sorted, so only the line order may differ) and write the same.
-run ab determinism/order/src search m written
-run ba swapped-rules search m written
+run ab determinism/order/src search m written --model model
+run ba swapped-rules search m written --model model
 for v in ab ba; do sort "$work/$v/out.jsonl" >"$work/$v/sorted"; done
 cmp -s "$work/ab/sorted" "$work/ba/sorted" || fail "listing two rules in the other order changed search's lines"
 diff -r "$work/ab/written" "$work/ba/written" >/dev/null || fail "listing two rules in the other order changed the files"
@@ -244,15 +244,15 @@ grep -q '"by":"search".*"kind":"Target.violated".*"target":{"rule":"b","tag":"in
   fail "the run that breaks both rules is not reported as breaking the second"
 
 # A spec split into modules prints as the same spec in one module: Target.violated.search's m and layout/root.
-run flat e2e/Target.violated.search/src search m written
-run split e2e/Target.violated.search/src search layout/root written
+run flat e2e/Target.violated.search/src search m written --model model
+run split e2e/Target.violated.search/src search layout/root written --model model
 same flat split "splitting the spec into modules"
 
 # How search splits its cubes reaches no line: Target.undecided.searched at its low resource limit, where cubes split, and at
 # the default one, where none does, print the same but their questions count, which the split raises, and write the
 # same.
-run low e2e/Target.undecided.searched/src search m written
-run high default-limit search m written
+run low e2e/Target.undecided.searched/src search m written --model model
+run high default-limit search m written --model model
 questions() { sed -n 's/.*"kind":"Budget.within","measure":"questions","model":"model","spent":\([0-9]*\)}$/\1/p' "$work/$1/out.jsonl"; }
 [ "$(questions low)" -gt "$(questions high)" ] || fail "Target.undecided.searched's low resource limit no longer splits a cube"
 for v in low high; do grep -v '"measure":"questions"' "$work/$v/out.jsonl" >"$work/$v/rest"; mv "$work/$v/rest" "$work/$v/out.jsonl"; done

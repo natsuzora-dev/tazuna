@@ -1,5 +1,7 @@
-prove m --jobs 0
+prove m --model model --jobs 0
 verify m src --model model
-verify m traces
+verify m traces --model model
 prove m --model model --only zzz
 chek m
+prove m
+prove m --model nope

@@ -81,7 +81,7 @@ A target past the bounds where no later stage finds a run reads `Target.holds` o
 
 ## Verdicts are scoped to the model
 
-`prove`, `explore` and `search` check the root module's `spec()` in a model, which `--model <name>` picks.
+`prove`, `explore` and `search` check the root module's `spec()` in the model that `--model <name>` names, which each of them requires.
 The model holds no spec of its own, so every command judges the same `spec()`.
 
 A verdict speaks only of states and inputs within the bounds the scope writes.

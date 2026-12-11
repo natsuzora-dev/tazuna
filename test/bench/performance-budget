@@ -35,13 +35,13 @@ run() {
   esac
 }
 run check check m
-run prove.cold prove m --jobs "$jobs"
+run prove.cold prove m --model model --jobs "$jobs"
 printf 'prove cache: %s answers, %s\n' "$(find "$cache" -name '*.answer' | wc -l | tr -d ' ')" \
   "$(du -sh "$cache" | cut -f1)"
-run prove.cached prove m --jobs "$jobs"
-run explore explore m inputs --jobs "$jobs"
+run prove.cached prove m --model model --jobs "$jobs"
+run explore explore m inputs --model model --jobs "$jobs"
 rm -rf "$cache"
-run search search m inputs --jobs "$jobs"
+run search search m inputs --model model --jobs "$jobs"
 
 over=0
 for name in prove.cold prove.cached explore search; do

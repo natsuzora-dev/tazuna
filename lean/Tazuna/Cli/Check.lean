@@ -355,18 +355,16 @@ def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) :
   | .ok (j, c, models) => command ⟨j, c, models, root, text, h⟩
   | .error lines => lines.forM fun ⟨_, l⟩ => emit l
 
-/-- The model a judging subcommand runs, named by `--model` or the root module's only one. -/
-def CheckedRoot.model (c : CheckedRoot) (root : String) (name? : Option String) : CliM (Option (CheckedModel × String)) := do
-  let usage (message : String) : CliM (Option (CheckedModel × String)) := do
-    emit (LineOf.usage .arguments message)
+/-- The model a judging subcommand runs, the one `--model` names. -/
+def CheckedRoot.model (c : CheckedRoot) (root name : String) : CliM (Option CheckedModel) := do
+  match c.models.lookup name with
+  | some cm => return some cm
+  | none =>
+    let models := match c.models with
+      | [] => "it defines none"
+      | ms => "its models: " ++ ", ".intercalate (ms.map Prod.fst)
+    emit (LineOf.usage .arguments s!"{root} defines no model function {name}() -> tazuna.Model; {models}")
     return none
-  match name?, c.models with
-  | some n, ms => match ms.lookup n with
-    | some cm => return some (cm, n)
-    | none => usage s!"{root} defines no model function {n}() -> tazuna.Model; its models: {", ".intercalate (ms.map (·.1))}"
-  | none, [(n, cm)] => return some (cm, n)
-  | none, [] => usage s!"{root} defines no model: prove, explore and search need a function <name>() -> tazuna.Model"
-  | none, ms => usage s!"{root} defines the models {", ".intercalate (ms.map (·.1))}: name one with --model <name>"
 
 def check (c : CheckedRoot) : CliM Unit :=
   c.checked.spec.services.forM fun v => emit (LineOf.checkPassed v.name)
