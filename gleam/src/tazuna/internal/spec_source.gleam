@@ -1,7 +1,7 @@
 import glance as g
 import gleam/bit_array
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option, Some}
 import gleam/result
 import gleam/string
 import tazuna/internal/dsl_source
@@ -13,22 +13,31 @@ pub type Source {
   Source(module: String, path: String, text: String)
 }
 
-/// What a finding refuses: a construct the spec subset leaves out, or a module
-/// `gleam build` accepted that the converter could not read, a converter bug.
+/// What a finding refuses: a construct the spec subset leaves out, at the
+/// place it is written, or a module `gleam build` accepted that the converter
+/// could not read, a converter bug, at its place where it has one.
 pub type FindingKind {
-  Refused(Restricted)
-  ConverterBug
+  Refused(Restricted, at: ir.At)
+  ConverterBug(at: Option(ir.At))
 }
 
 pub type Finding {
-  Finding(kind: FindingKind, file: String, at: Option(ir.At), message: String)
+  Finding(kind: FindingKind, file: String, message: String)
 }
 
 /// The kind of the line a finding prints.
 pub fn line_kind(k: FindingKind) -> Kind {
   case k {
-    Refused(r) -> kind.Restricted(r)
-    ConverterBug -> kind.Internal(kind.Error)
+    Refused(r, _) -> kind.Restricted(r)
+    ConverterBug(_) -> kind.Internal(kind.Error)
+  }
+}
+
+/// Where in its file a finding is, where it has a place.
+pub fn place(f: Finding) -> Option(ir.At) {
+  case f.kind {
+    Refused(_, at) -> Some(at)
+    ConverterBug(at) -> at
   }
 }
 
@@ -72,16 +81,17 @@ fn load(s: Source) -> Result(ModuleInfo, Finding) {
       ))
     Error(g.UnexpectedEndOfInput) ->
       Error(Finding(
-        Refused(kind.UnreadSyntax),
+        Refused(
+          kind.UnreadSyntax,
+          position(lines, bit_array.byte_size(lines.bits)),
+        ),
         s.path,
-        None,
         unread_syntax <> "the input ends before glance expects it to",
       ))
     Error(g.UnexpectedToken(_, p)) ->
       Error(Finding(
-        Refused(kind.UnreadSyntax),
+        Refused(kind.UnreadSyntax, position(lines, p.byte_offset)),
         s.path,
-        Some(position(lines, p.byte_offset)),
         unread_syntax <> "glance does not expect this token here",
       ))
   }
@@ -166,16 +176,15 @@ pub fn finding(
   span: g.Span,
   message: String,
 ) -> Finding {
-  Finding(Refused(k), m.path, Some(at(m, span)), message)
+  Finding(Refused(k, at(m, span)), m.path, message)
 }
 
 /// `gleam build` accepted the spec before the converter read it, so a name the
 /// converter cannot resolve is a converter bug.
 pub fn disagrees(m: ModuleInfo, span: g.Span) -> Finding {
   Finding(
-    ConverterBug,
+    ConverterBug(Some(at(m, span))),
     m.path,
-    Some(at(m, span)),
     "the converter cannot resolve a name gleam build accepted",
   )
 }

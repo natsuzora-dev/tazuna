@@ -86,7 +86,7 @@ fn root_spec(
 
 fn by_place(a: Finding, b: Finding) -> order.Order {
   use <- order.lazy_break_tie(string.compare(a.file, b.file))
-  case a.at, b.at {
+  case spec_source.place(a), spec_source.place(b) {
     Some(x), Some(y) ->
       order.break_tie(int.compare(x.line, y.line), int.compare(x.col, y.col))
     Some(_), None -> order.Lt
@@ -98,7 +98,7 @@ fn by_place(a: Finding, b: Finding) -> order.Order {
 fn round_trip(p: ir.Program, m: ModuleInfo) -> Result(Finding, Nil) {
   case round_trip_module(p, m.name, m.imports, m.ast) {
     Ok(Nil) -> Error(Nil)
-    Error(message) -> Ok(Finding(ConverterBug, m.path, None, message))
+    Error(message) -> Ok(Finding(ConverterBug(None), m.path, message))
   }
 }
 
@@ -202,9 +202,8 @@ fn first_reference_cycle(p: ir.Program) -> List(Finding) {
       _ -> Error(Nil)
     })
     Finding(
-      Refused(Recursion),
+      Refused(Recursion, at),
       file,
-      Some(at),
       "recursion: "
         <> string.join(list.map(path, names.text), " -> ")
         <> "; Lean evaluates and encodes spec functions by unfolding, so references must not form a cycle",

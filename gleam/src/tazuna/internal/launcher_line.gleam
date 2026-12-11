@@ -27,14 +27,14 @@ pub fn build(k: kind.Build) -> String {
 pub fn restricted(
   k: kind.Restricted,
   file: String,
-  line: Option(Int),
-  col: Option(Int),
+  line: Int,
+  col: Int,
   message: String,
 ) -> String {
   encode(kind.Restricted(k), [
     Some(#("file", json.Str(file))),
-    option.map(line, fn(v) { #("line", json.Int(v)) }),
-    option.map(col, fn(v) { #("col", json.Int(v)) }),
+    Some(#("line", json.Int(line))),
+    Some(#("col", json.Int(col))),
     Some(#("message", json.Str(message))),
   ])
 }

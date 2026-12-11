@@ -1,7 +1,7 @@
 import corpus_ir.{reading, sources as corpus}
 import glance
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
 import gleam/string
 import tazuna/internal/convert
 import tazuna/internal/ir
@@ -149,11 +149,12 @@ pub fn each_restricted_kind_is_found_where_it_is_written_test() {
     let assert Error(findings) = convert_text(text)
     let found =
       list.map(findings, fn(f) {
-        let assert spec_source.Finding(found, "src/m.gleam", option_at, _) = f
-        #(kind.name(spec_source.line_kind(found)), case option_at {
-          Some(at) -> at.line
-          None -> 0
-        })
+        let assert spec_source.Finding(
+          spec_source.Refused(found, at),
+          "src/m.gleam",
+          _,
+        ) = f
+        #(kind.name(kind.Restricted(found)), at.line)
       })
     assert found == [#(kind.name(kind.Restricted(k)), line)]
   })
@@ -162,15 +163,14 @@ pub fn each_restricted_kind_is_found_where_it_is_written_test() {
 pub fn a_constant_whose_written_type_has_a_type_variable_needs_its_type_test() {
   let text = "pub const empty: List(a) = []"
   let assert Error([f]) = convert_text(text)
-  assert f.kind == spec_source.Refused(kind.AnnotationNeeded)
-  assert f.at == Some(ir.At(1, 1))
+  assert f.kind == spec_source.Refused(kind.AnnotationNeeded, ir.At(1, 1))
 }
 
 pub fn findings_print_in_source_order_test() {
   let text =
     "pub fn a() -> Int {\n  panic\n}\n\npub fn b() -> Int {\n  todo\n}\n\npub fn c() -> Int {\n  echo 1\n}"
   let assert Error(findings) = convert_text(text)
-  assert list.map(findings, fn(f) { f.at })
+  assert list.map(findings, spec_source.place)
     == [Some(ir.At(2, 3)), Some(ir.At(6, 3)), Some(ir.At(10, 3))]
 }
 
@@ -184,6 +184,11 @@ pub fn a_finding_is_one_json_line_test() {
 pub fn tazuna_functions_besides_built_ins_are_foreign_test() {
   let text = "import tazuna\n\npub fn f() -> Nil {\n  tazuna.main()\n}"
   let assert Error([f]) = convert_text(text)
-  assert f.kind == spec_source.Refused(kind.ForeignFunction)
-  assert f.at == Some(ir.At(4, 3))
+  assert f.kind == spec_source.Refused(kind.ForeignFunction, ir.At(4, 3))
+}
+
+pub fn input_that_ends_too_soon_is_refused_at_its_end_test() {
+  let text = "pub fn f() -> Int {\n  1"
+  let assert Error([f]) = convert_text(text)
+  assert f.kind == spec_source.Refused(kind.UnreadSyntax, ir.At(2, 4))
 }

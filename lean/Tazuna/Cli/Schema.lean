@@ -76,7 +76,7 @@ def Kind.unit (k : Kind) : LineUnit := k.prefix.unit
 /-- What a line about the unit is about, and the fields that name it. -/
 def LineUnit.about : LineUnit → String
   | .run => "the run as a whole, which no field names"
-  | .specPlace => "a place in the spec: a module's `file`, with `line` and `col` where the line has them"
+  | .specPlace => "a place in the spec: a module's `file`, `line` and `col`"
   | .service => "one service, `service`"
   | .target => "one target of a service, `service` and `target`"
   | .scenario => "one scenario of a service, `service` and `scenario`"

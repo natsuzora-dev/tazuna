@@ -33,8 +33,6 @@ open Slot
 
 def reportBug : String := "Report a bug in tazuna with the spec that shows it."
 
-def position : List Slot := [opt .line "where the error has a position", opt .col "where the error has a position"]
-
 def UsageKind.info : UsageKind → KindInfo
   | .arguments => {
       means := "The command line does not read as a command, or leaves the command nothing to judge."
@@ -137,8 +135,7 @@ def Restricted.info (k : Restricted) : KindInfo :=
           where an encoding prove or search builds has no terms (`Tazuna.Smt.encodes_of_gaps`)"
       | .launcher => launcher
       | .both => launcher ++ ", and inference refuses what needs a type the source leaves open") []
-    slots := [if k.byEngine then opt .file "where the IR names the module's file" else req .file] ++ position ++
-      [req .message]
+    slots := [req .file, req .line, req .col, req .message]
     reporter := k.reporter
     e2e := k.byEngine }
 

@@ -15,7 +15,12 @@ open Trace (Wire)
 one. -/
 def invalidIrLine (e : Ir.Elab.LoadError) : AnyLine :=
   match e.cause with
-  | .restricted k h => ⟨_, LineOf.restricted k h e.file e.pos e.message⟩
+  | .restricted k _ => match e.file, e.pos with
+    | some file, some pos => ⟨_, LineOf.restricted k file pos e.message⟩
+    -- Every refusal is thrown at a position, and the file is the IR's for the global's module, so a missing one is
+    -- an IR the converter wrote wrong.
+    | file, pos => ⟨_, LineOf.internalError (LineOf.placedMessage file pos
+        s!"a {k.name} refusal the IR gives no place for: {e.message}")⟩
   | .converterBug => ⟨_, LineOf.internalError (LineOf.placedMessage e.file e.pos e.message)⟩
   | .nameNotLiteral at_ p h => findingLine (.nameNotLiteral at_ (p.namedBy h))
   | .engineLimit => ⟨_, LineOf.internalError e.message⟩
@@ -126,10 +131,10 @@ step's own types, not in the spec's code), or the rule of the model's bounds (at
 spec's structure that the spec breaks. -/
 def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV) (model : String) (bounds : SpecPlace) (pl : Option SpecPlace)
     (message : String) : Unencodable → AnyLine
-  | .function _ => ⟨_, LineOf.restricted .functionChoice rfl (some at_.file) (some ⟨at_.line, at_.col⟩) message⟩
-  | .equality _ => ⟨_, LineOf.restricted .incomparable rfl (some at_.file) (some ⟨at_.line, at_.col⟩) message⟩
+  | .function _ => ⟨_, LineOf.restricted .functionChoice at_.file ⟨at_.line, at_.col⟩ message⟩
+  | .equality _ => ⟨_, LineOf.restricted .incomparable at_.file ⟨at_.line, at_.col⟩ message⟩
   | .builtin _ | .effectClosure | .unsortable _ =>
-    ⟨_, LineOf.restricted .structureValue rfl (some at_.file) (some ⟨at_.line, at_.col⟩) message⟩
+    ⟨_, LineOf.restricted .structureValue at_.file ⟨at_.line, at_.col⟩ message⟩
   | .slots _ => ⟨_, LineOf.initialBounds bounds model v.name⟩
 where
   /-- The construct's place, or the service's for a gap in a step's own types. -/

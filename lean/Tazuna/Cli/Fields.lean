@@ -51,19 +51,17 @@ def placedMessage (file : Option String) (pos : Option Ir.Surface.At) (message :
 
 def checkPassed (service : String) : LineOf .checkPassed := line% .checkPassed { service := service }
 
-def engineRestrictedSlots : List Slot := [Slot.opt .file "where the IR names the module's file"] ++ position ++
-  [Slot.req .message]
+def restrictedSlots : List Slot := [Slot.req .file, Slot.req .line, Slot.req .col, Slot.req .message]
 
-theorem restricted_slots {k : Restricted} (h : k.byEngine = true) :
-    (Kind.restricted k).info.slots = engineRestrictedSlots := by
-  cases k <;> first | rfl | simp [Restricted.byEngine, Restricted.reporter] at h
+theorem restricted_slots (k : Restricted) : (Kind.restricted k).info.slots = restrictedSlots := by
+  cases k <;> rfl
 
 /-- The line of a Restricted kind the engine reports, at the place the IR names. -/
-def restricted (k : Restricted) (h : k.byEngine = true) (file : Option String) (pos : Option Ir.Surface.At)
+def restricted (k : Restricted) (file : String) (pos : Ir.Surface.At)
     (message : String) : LineOf (.restricted k) :=
-  cast (congrArg (Universe.SlotsEl _ _ []) (restricted_slots h).symm)
-    (obj% (.obj engineRestrictedSlots) { file := file, line := pos.map fun p => (p.line : Int),
-      col := pos.map fun p => (p.col : Int), message := message })
+  cast (congrArg (Universe.SlotsEl _ _ []) (restricted_slots k).symm)
+    (obj% (.obj restrictedSlots) { file := file, line := (pos.line : Int), col := (pos.col : Int),
+      message := message })
 
 open Cli
 

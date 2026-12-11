@@ -180,16 +180,11 @@ fn engine_bug(message: String) -> Int {
 }
 
 pub fn finding_line(f: Finding) -> String {
-  let at_line = option.map(f.at, fn(at) { at.line })
-  let at_col = option.map(f.at, fn(at) { at.col })
   case f.kind {
-    spec_source.Refused(r) ->
-      launcher_line.restricted(r, f.file, at_line, at_col, f.message)
-    spec_source.ConverterBug ->
-      launcher_line.internal(
-        kind.Error,
-        placed_message(f.file, f.at, f.message),
-      )
+    spec_source.Refused(r, at) ->
+      launcher_line.restricted(r, f.file, at.line, at.col, f.message)
+    spec_source.ConverterBug(at) ->
+      launcher_line.internal(kind.Error, placed_message(f.file, at, f.message))
   }
 }
 
