@@ -118,12 +118,12 @@ theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : 
   rw [unrollSteps_tys fs (List.replicate fs.length none) (by simp) _ _ _ _ _ _, hvs]
   exact ⟨_, rfl⟩
 
-/-- A run of `j` steps extended by any picks has no gaps wherever the all-kinds run of as many steps more has none,
-and its last state's records are alike to that run's (`unrollSteps_like`). -/
+/-- A run of `j` steps extended by any picks has no gaps wherever the all-kinds run of as many steps more has none
+(`unrollSteps_like`). -/
 theorem extendBase_gaps {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd B : UnrollBase L v senv.nT}
     (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
     (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) (hg : Bd.gaps = [])
-    (hB : extendBase L P v senv Bj fs = .ok B) : B.gaps = [] ∧ TermLike Bd.last.records B.last.records := by
+    (hB : extendBase L P v senv Bj fs = .ok B) : B.gaps = [] := by
   simp only [unrollBase] at hj hd
   obtain ⟨B0, h0, hj⟩ := bind_ok.1 hj
   obtain ⟨B0', h0', hd⟩ := bind_ok.1 hd
@@ -139,9 +139,8 @@ theorem extendBase_gaps {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd B : U
   cases pure_ok.1 hB
   simp only [← List.replicate_append_replicate, unrollSteps_append, UnrollPart.append, List.append_eq_nil_iff,
     List.nil_append, unrollSteps_length, List.length_replicate, Nat.zero_add] at hg ⊢
-  obtain ⟨h1, h2⟩ := unrollSteps_like fs _ _ (termLike_refl _) _
-    ((unrollSteps L P v senv B0.last [] 0 0 (List.replicate j none)).steps.flatMap (·.shows)) _ _ hg.2
-  exact ⟨⟨hg.1, h1⟩, h2⟩
+  exact ⟨hg.1, unrollSteps_like fs _ _ _
+    ((unrollSteps L P v senv B0.last [] 0 0 (List.replicate j none)).steps.flatMap (·.shows)) _ _ hg.2⟩
 
 theorem unrollBase_steps_length {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) : B.steps.length = fs.length := by

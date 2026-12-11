@@ -131,10 +131,10 @@ theorem validT_like {n : Nat} (inp : SymInput L v (shapes v) n) (f f' : Term .in
     exact ⟨_, rfl⟩
   all_goals exact ⟨_, rfl⟩
 
-/-- An input kind's part of an unrolled step has terms from a state wherever it has them from another whose records
-are alike, whatever the step meets and the ids shown before it. -/
+/-- An input kind's part of an unrolled step has terms from a state wherever it has them from another, whatever the step
+meets and the ids shown before it. -/
 theorem unrollKind_like {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v (shapes v)}
-    (hS : TermLike S.records S'.records) {shown shown' : List (Term .bool × Term (L.sort .id))} {sel sel' : Term .int}
+    {shown shown' : List (Term .bool × Term (L.sort .id))} {sel sel' : Term .int}
     {inp : SymInput L v (shapes v) senv.nT} {x : KindPart L v senv.nT}
     (h : unrollKind L P v senv goal S shown sel inp = .ok x) :
     ∃ y, unrollKind L P v senv goal' S' shown' sel' inp = .ok y := by
@@ -145,7 +145,7 @@ theorem unrollKind_like {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v
   · simp at h
   rcases hw : need (lacksDatas inp.dataTys) (inp.wf L) with _ | wf <;> rw [hw] at h
   · simp at h
-  obtain ⟨t', ht', -⟩ := fwd_ok_of (encodeStep_like P senv hS inp) ht
+  obtain ⟨t', ht', -⟩ := fwd_ok_of (encodeStep_like P senv inp) ht
   obtain ⟨valid', hv'⟩ := validT_like inp S.fresh S'.fresh hv
   rw [ht', hv']
   exact ⟨_, rfl⟩
@@ -158,7 +158,7 @@ variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v
 /-- A step of an unrolled run that fixes a pick has no gaps wherever the step taking every kind at the same position
 has none: each kind's gaps are its input's, not the state's (`encodeStep_like`). -/
 theorem unrollOne_gaps {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v (shapes v)}
-    (hS : TermLike S.records S'.records) {shown shown' : List (Term .bool × Term (L.sort .id))} {i b : Nat}
+    {shown shown' : List (Term .bool × Term (L.sort .id))} {i b : Nat}
     {p : Option (PickKind v)} (h : (unrollOne L P v senv goal S shown i b none).gaps = []) :
     (unrollOne L P v senv goal' S' shown' i b p).gaps = [] := by
   simp only [unrollOne] at h ⊢
@@ -168,43 +168,18 @@ theorem unrollOne_gaps {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v 
   have hl := h _ (List.mem_map_of_mem (List.mem_filter.2 ⟨(List.mem_filter.1 hinp).1, rfl⟩))
   rcases hx : unrollKind L P v senv goal S shown (Term.var b) inp with x | x <;> rw [hx] at hl
   · cases hl
-  obtain ⟨y, hy⟩ := unrollKind_like (goal' := goal') (shown' := shown') (sel' := Term.var b) hS hx
+  obtain ⟨y, hy⟩ := unrollKind_like (goal' := goal') (shown' := shown') (sel' := Term.var b) hx
   rw [hy]
 
-theorem unrollOne_after {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v (shapes v)}
-    (hS : TermLike S.records S'.records) {shown shown' : List (Term .bool × Term (L.sort .id))} {i b : Nat}
-    {p : Option (PickKind v)} (h : (unrollOne L P v senv goal S shown i b none).gaps = []) :
-    TermLike (unrollOne L P v senv goal S shown i b none).step.after.records
-      (unrollOne L P v senv goal' S' shown' i b p).step.after.records := by
-  simp only [unrollOne] at h ⊢
-  generalize (placeKinds (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1)).fst = inps at h ⊢
-  cases inps with
-  | nil => exact termLike_share hS
-  | cons inp0 rest =>
-    apply termLike_of_none
-    have h0 := (List.filterMap_eq_nil_iff.1 h) (unrollKind L P v senv goal S shown (Term.var b) inp0) (by simp)
-    rcases hx : unrollKind L P v senv goal S shown (Term.var b) inp0 with x0 | x0 <;> rw [hx] at h0
-    · cases h0
-    simp only [Option.all, List.filter_cons, ↓reduceIte, List.map_cons, hx, List.filterMap_cons]
-    rfl
-
 theorem unrollSteps_like : (fs : List (Option (PickKind v))) → (S S' : SymState L v (shapes v)) →
-    TermLike S.records S'.records → (shown shown' : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
+    (shown shown' : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
     (unrollSteps L P v senv S shown i b (List.replicate fs.length none)).gaps = [] →
-    (unrollSteps L P v senv S' shown' i b fs).gaps = [] ∧
-      TermLike (unrollSteps L P v senv S shown i b (List.replicate fs.length none)).last.records
-        (unrollSteps L P v senv S' shown' i b fs).last.records
-  | [], _, _, hS, _, _, _, _, _ => ⟨rfl, hS⟩
-  | p :: fs, S, S', hS, shown, shown', i, b, h => by
+    (unrollSteps L P v senv S' shown' i b fs).gaps = []
+  | [], _, _, _, _, _, _, _ => rfl
+  | p :: fs, S, S', shown, shown', i, b, h => by
     simp only [List.length_cons, List.replicate_succ, unrollSteps, List.append_eq_nil_iff] at h ⊢
-    have ho := unrollOne_gaps (goal' := .taken) (shown' := shown') (p := p) hS h.1
-    have ha := unrollOne_after (goal' := .taken) (shown' := shown') (p := p) hS h.1
-    have hn : (unrollOne L P v senv .taken S' shown' i b p).next =
-        (unrollOne L P v senv .taken S shown i b none).next := rfl
-    rw [hn]
-    obtain ⟨h1, h2⟩ := unrollSteps_like fs _ _ ha _ (shown' ++ (unrollOne L P v senv .taken S' shown' i b p).step.shows)
-      (i + 1) _ h.2
-    exact ⟨⟨ho, h1⟩, h2⟩
+    exact ⟨unrollOne_gaps (goal' := .taken) (shown' := shown') (p := p) h.1,
+      unrollSteps_like fs _ _ _ (shown' ++ (unrollOne L P v senv .taken S' shown' i b p).step.shows) (i + 1) _ h.2⟩
 
 end
 

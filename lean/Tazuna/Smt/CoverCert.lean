@@ -300,7 +300,7 @@ theorem breakAfter_gaps {senv : ServiceEnv L P v (shapes v)} {g : FaultTarget} {
     (hB : extendBase L P v senv Bj fs = .ok B) : B.gaps = [] ∧ (breakAfter L P v senv B k g).gaps = [] := by
   rw [List.replicate_succ'] at hd
   obtain ⟨Bm, hBm, hgm, hstep⟩ := unrollBase_snoc hd hg
-  obtain ⟨hBg, hlike⟩ := extendBase_gaps hj hBm hgm hB
+  have hBg := extendBase_gaps hj hBm hgm hB
   have hBu := extendBase_ok hj hB
   have hi : B.steps.length = Bm.steps.length := by
     rw [unrollBase_steps_length hBu, unrollBase_steps_length hBm]; simp
@@ -308,7 +308,7 @@ theorem breakAfter_gaps {senv : ServiceEnv L P v (shapes v)} {g : FaultTarget} {
   refine ⟨hBg, ?_⟩
   unfold breakAfter
   rw [hi, hb]
-  exact unrollOne_gaps hlike hstep
+  exact unrollOne_gaps hstep
 
 theorem reachCube_leaf {senv : ServiceEnv L P v (shapes v)} {g : BehaviorTarget} (d : Nat) (ps : List (PickKind v))
     (hps : ps.length ≤ d)
@@ -320,7 +320,7 @@ theorem reachCube_leaf {senv : ServiceEnv L P v (shapes v)} {g : BehaviorTarget}
   simp only [reachCube, Option.some.injEq] at hC
   obtain ⟨B, hB, hC⟩ := bind_ok.1 hC
   cases pure_ok.1 hC
-  have hr := (extendBase_gaps (fs := ps.map some) Bj.2.1 (by simpa [Nat.sub_add_cancel hps] using Bd.2.1) Bd.2.2 hB).1
+  have hr := (extendBase_gaps (fs := ps.map some) Bj.2.1 (by simpa [Nat.sub_add_cancel hps] using Bd.2.1) Bd.2.2 hB)
   simp only at hq
   unfold reachGoal at hq
   split at hq
