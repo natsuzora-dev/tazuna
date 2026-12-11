@@ -71,70 +71,70 @@ abbrev Route := Staged.Tag
 def Staged.root : Staged → String
   | .prove root | .explore root _ | .search root _ => root
 
-/-- What the engine is asked to do. A command that reads a spec takes the spec's root module first, and the launcher,
-which converts that module to the IR, adds `--ir <path>` last; it hands every other command line on as it is. -/
+/-- What a command line asks for. A command that reads a spec takes the spec's root module first; the launcher converts
+that module to the IR before the engine runs the command. -/
 inductive Command where
-  | check (root ir : String)
-  | test (root : String) (update : Bool) (ir : String)
-  | verify (root dir : String) (model : Option String) (ir : String)
-  | staged (s : Staged) (opts : Options) (ir : String)
+  | check (root : String)
+  | test (root : String) (update : Bool)
+  | verify (root dir : String) (model : Option String)
+  | staged (s : Staged) (opts : Options)
   | explain (kind : Option String)
-  /-- `--version`, which prints the engine's version as plain text for the launcher to compare with its own: no line
-  of output, since a user never runs the engine. -/
-  | version
 
 namespace Command
 ctor_tags Command
 end Command
+
+/-- The root module a command reads; none for `explain`, which reads no spec. -/
+def Command.root : Command → Option String
+  | .check root | .test root _ | .verify root _ _ => some root
+  | .staged s _ => some s.root
+  | .explain _ => none
 
 /-- A command line's first word, the words after it and the flags it takes, as the usage line writes them. -/
 structure Word where
   name : String
   args : List String
   flags : List Flag
-  /-- The command a line of the word makes of its words, flags and `--ir <path>`; none for `explain`, which reads no
-  spec, so the launcher hands its line on as it is. -/
-  build : Option (Vector String args.length → Flags → String → Command)
+  /-- The command a line of the word makes of its words and flags; none for `explain`, whose `<kind>` may be left out. -/
+  build : Option (Vector String args.length → Flags → Command)
 
-/-- The words that name the command: one for each but `version`, the empty line, and a staged command's per route. -/
+/-- The words that name the command: one for each, and a staged command's per route. -/
 def Command.Tag.words (t : Command.Tag) : List Word :=
   match t with
-  | .check => [reads ["<root>"] [] fun a _ ir => .check a[0] ir]
-  | .test => [reads ["<root>"] [.update] fun a f ir => .test a[0] f.update ir]
-  | .verify => [reads ["<root>", "<traces-dir>"] [.model] fun a f ir => .verify a[0] a[1] f.opts.model ir]
+  | .check => [reads ["<root>"] [] fun a _ => .check a[0]]
+  | .test => [reads ["<root>"] [.update] fun a f => .test a[0] f.update]
+  | .verify => [reads ["<root>", "<traces-dir>"] [.model] fun a f => .verify a[0] a[1] f.opts.model]
   | .staged => Staged.Tag.all.map fun r => match r with
-    | .prove => ⟨r.name, ["<root>"], stageFlags, some fun a f ir => .staged (.prove a[0]) f.opts ir⟩
-    | .explore => ⟨r.name, ["<root>", "<traces-dir>"], stageFlags, some fun a f ir => .staged (.explore a[0] a[1]) f.opts ir⟩
-    | .search => ⟨r.name, ["<root>", "<traces-dir>"], stageFlags, some fun a f ir => .staged (.search a[0] a[1]) f.opts ir⟩
+    | .prove => ⟨r.name, ["<root>"], stageFlags, some fun a f => .staged (.prove a[0]) f.opts⟩
+    | .explore => ⟨r.name, ["<root>", "<traces-dir>"], stageFlags, some fun a f => .staged (.explore a[0] a[1]) f.opts⟩
+    | .search => ⟨r.name, ["<root>", "<traces-dir>"], stageFlags, some fun a f => .staged (.search a[0] a[1]) f.opts⟩
   | .explain => [⟨t.name, ["[<kind>]"], [], none⟩]
-  | .version => []
 where
-  reads (args : List String) (flags : List Flag) (build : Vector String args.length → Flags → String → Command) : Word :=
+  reads (args : List String) (flags : List Flag) (build : Vector String args.length → Flags → Command) : Word :=
     ⟨t.name, args, flags, some build⟩
   stageFlags : List Flag := [.model, .only, .jobs]
 
 /-- Every command's words, in the commands' order. -/
 def words : List Word := Command.Tag.all.flatMap (·.words)
 
-/-- The commands that read a spec, whose root module the launcher converts to the IR. -/
-def rootCommands : List String := (words.filter (·.build.isSome)).map (·.name)
-
 def usage : String :=
   "usage: " ++ " | ".intercalate (words.map fun w => " ".intercalate (w.name :: w.args ++ w.flags.map (·.usage)))
 
-/-- The flags of `allowed` the words give, each once, up to `--ir <path>`, which ends the command line. -/
-def Flags.parse (allowed : List Flag) : List String → Option (Flags × String) :=
+/-- A word that reads as a flag: an argument never starts so, so `prove --jobs` lacks its root. -/
+def isFlag (word : String) : Bool := word.startsWith "--"
+
+/-- The flags of `allowed` the words give, each once, with what each takes. -/
+def Flags.parse (allowed : List Flag) : List String → Option Flags :=
   go {} []
 where
-  go (f : Flags) (seen : List Flag) (words : List String) : Option (Flags × String) :=
+  go (f : Flags) (seen : List Flag) (words : List String) : Option Flags :=
     match words with
-    | ["--ir", path] => some (f, path)
     | word :: rest => do
       let flag ← allowed.find? (·.spelling == word)
       if seen.contains flag then none
       let ⟨(arg, rest'), _h⟩ ← take flag.takes rest
       go (← f.set flag arg) (flag :: seen) rest'
-    | [] => none
+    | [] => some f
   termination_by words.length
   decreasing_by simp only [List.length_cons] at *; omega
   /-- What a flag takes, read off the words after it, with the words left. -/
@@ -143,21 +143,33 @@ where
     | .value _, arg :: rest => some ⟨(arg, rest), Nat.le_succ _⟩
     | .value _, [] => none
 
-/-- The flag that asks the engine for its version. -/
-def versionFlag : String := "--version"
-
-/-- The command a command line names, read once: its name, its words, and its flags up to `--ir <path>`. -/
+/-- The command a whole command line names: its name, its arguments and its flags, each flag once. The launcher asks
+for it before it builds or converts anything, and the engine reads the same line with it again, so the two never
+disagree on a line. -/
 def Command.parse : List String → Option Command
   | [] => none
   | ["explain"] => some (.explain none)
   | ["explain", kind] => some (.explain (some kind))
   | word :: rest => do
-    if word == versionFlag && rest.isEmpty then return .version
     let w ← words.find? (·.name == word)
     let build ← w.build
-    let (f, ir) ← Flags.parse w.flags (rest.drop w.args.length)
-    if h : (rest.take w.args.length).length = w.args.length then
-      some (build ⟨(rest.take w.args.length).toArray, by simpa using h⟩ f ir)
+    let args := rest.take w.args.length
+    if args.any isFlag then none
+    let f ← Flags.parse w.flags (rest.drop w.args.length)
+    if h : args.length = w.args.length then
+      some (build ⟨args.toArray, by simpa using h⟩ f)
     else none
+
+/-- The flag that asks the engine for its version, which it prints as plain text for the launcher to compare with its
+own: no line of output, since a user never runs the engine. -/
+def versionFlag : String := "--version"
+
+/-- The flag before a user's command line that asks the engine, before anything is built, for the root module the line
+reads, which it prints as plain text, empty for a line that reads none; or, for a line no command takes, for the line's
+`Usage.arguments` line. -/
+def parseFlag : String := "--parse"
+
+/-- The flag before a command line that reads a spec, with the path of the IR the launcher converted it to. -/
+def irFlag : String := "--ir"
 
 end Tazuna.Cli

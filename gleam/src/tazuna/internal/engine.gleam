@@ -2,6 +2,7 @@ import gleam/bool
 import gleam/int
 import gleam/io
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import simplifile
@@ -18,6 +19,29 @@ pub fn locate(version: String) -> Result(String, String) {
     Error(Nil) -> fetch(dir.system_name(), version)
   })
   check_version(path, version)
+}
+
+/// The root module the command line `args` reads, as the engine at `path`
+/// parses it: none for a line that reads no spec, and for a line no command
+/// takes, whose `Usage.arguments` line the engine prints when run on it.
+pub fn root(
+  path: String,
+  args: List(String),
+) -> Result(Option(String), String) {
+  use #(status, out) <- result.try(
+    result.map_error(capture(path, [protocol.parse_flag, ..args]), fn(e) {
+      "could not run " <> path <> ": " <> e
+    }),
+  )
+  let root = case string.ends_with(out, "\n") {
+    True -> string.drop_end(out, 1)
+    False -> out
+  }
+  Ok(case status, root {
+    0, "" -> None
+    0, _ -> Some(root)
+    _, _ -> None
+  })
 }
 
 /// `path` if, run with `--version`, it prints `version` and exits 0.

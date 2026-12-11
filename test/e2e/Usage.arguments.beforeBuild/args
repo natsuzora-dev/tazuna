@@ -1,0 +1,6 @@
+check m --bogus
+test m --update --update
+prove m --model
+explore m
+prove --jobs 2
+prove m --jobs 0

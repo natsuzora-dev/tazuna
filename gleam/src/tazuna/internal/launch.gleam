@@ -19,34 +19,40 @@ pub fn main() -> Nil {
   exit(run(argv()))
 }
 
-/// A command that takes a root module is converted first; the engine owns
-/// every other command line, and its usage errors. The engine run with no
-/// arguments prints its version for the launcher's check, so the launcher
-/// answers an empty command line itself.
+/// The engine reads the whole command line first, before anything is built,
+/// so a line no command takes judges no spec. A line that reads a spec has
+/// its root module converted next; the engine answers every other line,
+/// and its usage errors, itself.
 fn run(args: List(String)) -> Int {
   case engine.version() {
     Error(message) -> usage(kind.System, message)
     Ok(version) ->
-      case args {
-        [] -> usage(kind.Arguments, protocol.usage)
-        [command, root, ..] ->
-          case list.contains(protocol.root_commands, command) {
-            True -> check(args, root, version)
-            False -> run_engine(args, version)
+      case guard(fn() { engine.locate(version) }) {
+        Error(reason) -> launcher_crash(reason)
+        Ok(Error(message)) -> usage(kind.System, message)
+        Ok(Ok(path)) ->
+          case engine.root(path, args) {
+            Error(message) -> usage(kind.System, message)
+            Ok(Some(root)) -> check(path, version, args, root)
+            Ok(None) -> run_engine(path, args)
           }
-        _ -> run_engine(args, version)
       }
   }
 }
 
-fn check(args: List(String), root: String, version: String) -> Int {
+fn check(
+  engine: String,
+  version: String,
+  args: List(String),
+  root: String,
+) -> Int {
   let path = "src/" <> root <> ".gleam"
   case simplifile.is_file(path) {
     // Gleam owns Gleam's rules, so the converter reads only a package that
     // builds; on a failure, Gleam's errors are the report.
     Ok(True) ->
       case gleam_build() {
-        Ok(0) -> convert_and_run(args, root, version)
+        Ok(0) -> convert_and_run(engine, version, args, root)
         Ok(_) ->
           print(launcher_line.build(kind.Failed), kind.Build(kind.Failed))
         Error(message) ->
@@ -56,7 +62,12 @@ fn check(args: List(String), root: String, version: String) -> Int {
   }
 }
 
-fn convert_and_run(args: List(String), root: String, version: String) -> Int {
+fn convert_and_run(
+  engine: String,
+  version: String,
+  args: List(String),
+  root: String,
+) -> Int {
   case
     guard(fn() {
       convert.convert(source, root)
@@ -86,10 +97,11 @@ fn convert_and_run(args: List(String), root: String, version: String) -> Int {
         )
       {
         Ok(Nil) ->
-          run_engine(
-            list.append(args, ["--ir", dir.path(dir.Build, names)]),
-            version,
-          )
+          run_engine(engine, [
+            protocol.ir_flag,
+            dir.path(dir.Build, names),
+            ..args
+          ])
         Error(message) -> usage(kind.System, message)
       }
     }
@@ -103,21 +115,19 @@ fn source(module: String) -> Result(Source, Nil) {
   |> result.replace_error(Nil)
 }
 
-fn run_engine(args: List(String), version: String) -> Int {
-  let run = fn() {
-    use path <- result.map(engine.locate(version))
-    #(path, spawn(path, args))
-  }
-  case guard(run) {
-    Error(reason) ->
-      engine_bug(
-        "the launcher crashed while fetching or running the engine: " <> reason,
-      )
-    Ok(Error(message)) -> usage(kind.System, message)
-    Ok(Ok(#(path, Error(message)))) ->
+fn run_engine(path: String, args: List(String)) -> Int {
+  case guard(fn() { spawn(path, args) }) {
+    Error(reason) -> launcher_crash(reason)
+    Ok(Error(message)) ->
       usage(kind.System, "could not run " <> path <> ": " <> message)
-    Ok(Ok(#(_, Ok(ended)))) -> engine_exit(ended)
+    Ok(Ok(ended)) -> engine_exit(ended)
   }
+}
+
+fn launcher_crash(reason: String) -> Int {
+  engine_bug(
+    "the launcher crashed while fetching or running the engine: " <> reason,
+  )
 }
 
 /// How the engine's process ended: its exit status, how many whole lines it

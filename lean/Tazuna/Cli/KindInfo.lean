@@ -39,10 +39,12 @@ def UsageKind.info : UsageKind → KindInfo
   | .arguments => {
       means := "The command line does not read as a command, or leaves the command nothing to judge."
       next := "Fix the command line as `message` says."
-      contract := "The command line names no command, or its arguments do not read as the command's: a missing \
-        root, a root module with no `spec() -> tazuna.Spec`, a `--model` naming no model, an unknown option or \
-        kind. Or they leave the command nothing to judge, which would read as a pass: `test` on a spec with no \
-        scenario, `verify` on a directory with no `.jsonl` file, or an `--only` prefix that keeps no target."
+      contract := "The command line names no command, or its words do not read as the command's: a wrong \
+        number of arguments, an option the command does not take, an option given twice or with no value, or an \
+        unknown kind, all found before anything is built, so the line judges no spec; or a root module that is \
+        not there or has no `spec() -> tazuna.Spec`, or a `--model` naming no model. Or they leave the command \
+        nothing to judge, which would read as a pass: `test` on a spec with no scenario, `verify` on a directory \
+        with no `.jsonl` file, or an `--only` prefix that keeps no target."
       exit := .usage
       basis := .notAVerdict
       slots := [req .message]
