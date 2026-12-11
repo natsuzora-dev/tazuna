@@ -6,10 +6,10 @@
      budgets: tazuna.budgets(
 -      questions: tazuna.at_most(100),
 -      states: tazuna.no_limit(),
--      transitions: tazuna.no_limit(),
+-      steps_run: tazuna.no_limit(),
 +      questions: tazuna.at_most(1_000_000),
 +      states: tazuna.at_most(1_000_000_000),
-+      transitions: tazuna.at_most(1_000_000_000),
++      steps_run: tazuna.at_most(1_000_000_000),
      ),
      scopes: [
        tazuna.scope(

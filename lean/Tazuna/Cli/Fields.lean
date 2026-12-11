@@ -121,8 +121,8 @@ def differsNotEnabled (file : String) (line : Int) : Ir.NotEnabled → LineOf (.
     | .timerLate => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerLate.name, by decide⟩,
         assumes := assumes verifyAssumes }
 
-def verifyUndecided (file : String) (line : Int) (model : String) (tries : Int) : LineOf (.verify .undecided) :=
-  line% (.verify .undecided) { trace := file, line := line, scope := obj% scopeShape { model := model, tries := tries } }
+def verifyUndecided (file : String) (line : Int) (model : String) (tryLimit : Int) : LineOf (.verify .undecided) :=
+  line% (.verify .undecided) { trace := file, line := line, scope := obj% scopeShape { model := model, tryLimit := tryLimit } }
 
 def unread (file : String) (line : Int) : Trace.Unread → LineOf (.verify .invalid)
   | .unlisted what name => line% (.verify .invalid) { trace := file, line := line,
@@ -218,10 +218,10 @@ def verifyFault (file : String) (line : Int) (f : Ir.Fault) : LineOf (.verify .f
 
 /-- The written bounds a verdict speaks of. -/
 def bounds {r : Ir.Ty} (b : Ir.BoundsV r) : FieldEl n 3 k (LineField.spec .bounds).shape :=
-  obj% (LineField.spec .bounds).shape { atMost := (b.atMostNat : Int), «except» := b.except.map fun c =>
+  obj% (LineField.spec .bounds).shape { maxItems := (b.atMostNat : Int), «except» := b.except.map fun c =>
     match c.of with
-    | .instances m _ _ => obj% (LineField.spec .except).shape { machine := some m, atMost := (c.atMostNat : Int) }
-    | col => obj% (LineField.spec .except).shape { field := some col.reads.toList, atMost := (c.atMostNat : Int) } }
+    | .instances m _ _ => obj% (LineField.spec .except).shape { machine := some m, maxItems := (c.atMostNat : Int) }
+    | col => obj% (LineField.spec .except).shape { field := some col.reads.toList, maxItems := (c.atMostNat : Int) } }
 
 theorem outcome_after (k : Kind) (o : Ir.Outcome) (rest : Before) :
     Slot.mode k ((LineField.outcome, some ((Universe.upTo (n + 4)).render k none outcomeShape (outcome o))) :: rest)
@@ -248,14 +248,14 @@ structure Aim where
 /-- Explore's caps, which its lines' scope names. -/
 structure ExploreCaps where
   model : String
-  exploreDepth : Int
-  exploreStates : Int
+  maxDepth : Int
+  maxStates : Int
   itemsAtMost : Int
-  waits : List Int
+  advances : List Int
 
 def exploreScope {r : Ir.Ty} (caps : ExploreCaps) (b : Ir.BoundsV r) : FieldEl n 4 .exploreCoverage scopeShape :=
-  obj% scopeShape { model := caps.model, bounds := bounds b, exploreDepth := caps.exploreDepth,
-    exploreStates := caps.exploreStates, itemsAtMost := caps.itemsAtMost, waits := caps.waits }
+  obj% scopeShape { model := caps.model, bounds := bounds b, maxDepth := caps.maxDepth,
+    maxStates := caps.maxStates, itemsAtMost := caps.itemsAtMost, advances := caps.advances }
 
 /-- The target kinds whose lines name the scope. -/
 inductive Scoped where
@@ -308,15 +308,15 @@ def initialBounds (at_ : Ir.SpecPlace) (model service : String) : LineOf (.illeg
     service := service }
 
 def exploreCoverage {r : Ir.Ty} (service : String) (caps : ExploreCaps) (b : Ir.BoundsV r)
-    (cov : FieldEl 4 4 .exploreCoverage coverageShape) (states : List Nat) (transitions : Nat)
-    (reached : List (Ir.InputKind × Ir.InputKind × String × Nat)) (unreached : List (Ir.InputKind × Ir.InputKind))
+    (cov : FieldEl 4 4 .exploreCoverage coverageShape) (states : List Nat) (stepsRun : Nat)
+    (covered : List (Ir.InputKind × Ir.InputKind × String × Nat)) (uncovered : List (Ir.InputKind × Ir.InputKind))
     (as : List Assumed) : LineOf .exploreCoverage :=
   line% .exploreCoverage { service := service, scope := exploreScope caps b, coverage := cov,
-    pairsReached := reached.map fun (a, b, trace, steps) => obj% (LineField.spec .pairsReached).shape
+    pairsCovered := covered.map fun (a, b, trace, steps) => obj% (LineField.spec .pairsCovered).shape
       { firstInput := inputKind a, secondInput := inputKind b, trace := trace, steps := (steps : Int) },
-    pairsUnreached := unreached.map fun (a, b) => obj% (LineField.spec .pairsUnreached).shape
+    pairsUncovered := uncovered.map fun (a, b) => obj% (LineField.spec .pairsUncovered).shape
       { firstInput := inputKind a, secondInput := inputKind b }, assumes := assumes as,
-    states := states.map fun (s : Nat) => (s : Int), transitions := (transitions : Int) }
+    states := states.map fun (s : Nat) => (s : Int), stepsRun := (stepsRun : Int) }
 
 /-- What a run explore met of the target ends in, as its line reads it: the fault, for a fault target; nothing else. -/
 @[reducible] def _root_.Tazuna.Cli.Target.MetFault : Target → Type
@@ -346,13 +346,13 @@ def breakPart (p : Ir.ResponseV.Part) : {t // t ∈ Ir.ResponseV.Part.Tag.all.ma
 /-- A stage that looked for a run of a target and found none, with the range it looked in. -/
 inductive Looked where
   | explored (caps : ExploreCaps) (assumes : List Assumed)
-  | searched (stepsAtMost : Nat) (assumes : List Assumed)
+  | searched (maxSteps : Nat) (assumes : List Assumed)
 
 def looked (l : Looked) : FieldEl n 3 k lookedShape :=
   match l with
-  | .explored c as => obj% lookedShape "explore" { exploreDepth := c.exploreDepth, exploreStates := c.exploreStates,
-      itemsAtMost := c.itemsAtMost, waits := c.waits, assumes := assumes as }
-  | .searched m as => obj% lookedShape "search" { stepsAtMost := (m : Int), assumes := assumes as }
+  | .explored c as => obj% lookedShape "explore" { maxDepth := c.maxDepth, maxStates := c.maxStates,
+      itemsAtMost := c.itemsAtMost, advances := c.advances, assumes := assumes as }
+  | .searched m as => obj% lookedShape "search" { maxSteps := (m : Int), assumes := assumes as }
 
 /-- The stage whose question has no answer. -/
 inductive Asker where

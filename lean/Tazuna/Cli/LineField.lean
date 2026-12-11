@@ -13,12 +13,12 @@ inductive LineField where
   | payload | digest | firstInput | secondInput
   | cause | format | reads | rules | key | jsonType | held | string | fresh | what | part | handle
   | assumes | checkedBy | lateBy | why | «open» | looked
-  | scope | model | bounds | atMost | «except» | field | stepsAtMost | resourceLimit | tries | depth | stopped | exploreDepth
-  | exploreStates | itemsAtMost | waits | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
-  | uncoveredTimes | coverage | pairsReached | pairsUnreached
+  | scope | model | bounds | maxItems | «except» | field | maxSteps | resourceLimit | tryLimit | depth | stopped | maxDepth
+  | maxStates | itemsAtMost | advances | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
+  | uncoveredTimes | coverage | pairsCovered | pairsUncovered
   | state | input | after | outcome | fault | out | breaks | trigger | steps | expected | actual | gap
   | explained | unit | means | next | contract | exit| basis | backedBy | reason | fields
-  | number | value | least | measure | spent | budget | states | transitions
+  | number | value | least | measure | spent | budget | states | stepsRun
   | nameScope | other | customType | namedBy | handleKind | declaredBy | role | setting
 deriving DecidableEq
 

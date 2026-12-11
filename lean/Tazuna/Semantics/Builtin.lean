@@ -298,11 +298,11 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     ⟨Ty.nil, Ty.nil, .externalCommand name ((Ty.param 1).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args) pl⟩
   | .externalQueryInput, ⟨pl, _⟩, args, _ => fun ((name, holds), ()) =>
     ⟨Ty.nil, Ty.nil, .externalQuery name ((Ty.param 1).inst args) ((Ty.param 2).inst args) holds pl⟩
-  | .budgets, _, _, _ => fun (questions, states, transitions, ()) =>
+  | .budgets, _, _, _ => fun (questions, states, stepsRun, ()) =>
     let limit (m : Measure) : Option (Int × SpecPlace) → List BudgetV
       | some (n, pl) => [⟨m, n, pl⟩]
       | none => []
-    limit .questions questions ++ limit .states states ++ limit .transitions transitions
+    limit .questions questions ++ limit .states states ++ limit .stepsRun stepsRun
   | .atMost, ⟨pl, _⟩, _, _ => fun (n, ()) => some (n, pl)
   | .noLimit, _, _, _ => fun () => none
   | .bound, ⟨pl, _⟩, _, _ => fun (of, most, ()) => { of, atMost := most, place := pl }

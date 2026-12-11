@@ -144,7 +144,7 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
     let spent : Option Nat := match measure with
       | .questions => some t.scripts
       | .states => explored.map (·.states)
-      | .transitions => explored.map (·.transitions)
+      | .stepsRun => explored.map (·.stepsRun)
     let some v := spent | continue
     if (v : Int) ≤ b.atMost then emit (LineOf.budgetWithin name measure v b.atMost)
     else emit (LineOf.budgetOver name measure v b.atMost)

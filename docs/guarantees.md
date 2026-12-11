@@ -89,7 +89,7 @@ The scope writes them as `bounds(max_items:, except:)`.
 Each `bound(of:, max_items:)` in `except` bounds the items of the one field or machine's instances it names, and `max_items` bounds every other list, bag and table a state or an input holds, the items of a named collection included.
 The number of pending requests is bounded by `max_items` too.
 A step from a state within the bounds that leaves a state past a bound goes past the bounds.
-Each line whose verdict rests on the bounds names the model and prints them as the scope writes them, under `bounds` with its `atMost` and `except`.
+Each line whose verdict rests on the bounds names the model and prints them as the scope writes them, under `bounds` with its `maxItems` and `except`.
 
 A value a step computes on the way is held in the collection type's slots: the largest bound the scope gives a collection of that type, or the longest list literal in the spec's functions that writes its items, or the longest value of it that a function captures, where one is longer.
 A list type that no state or input holds, such as a list a step builds and folds, gets only its longest literal.
@@ -136,7 +136,7 @@ A list, bag or table an input holds tries at most `items_at_most` items, which `
 A step into a state past the bounds is checked like any other, but `explore` keeps no such state, so it covers no run through one, as no verdict speaks of such a state.
 Two states that differ only in the numbers of their fresh ids, kept in the same order, or by moving every instant alike, are one state, since no step can tell them apart.
 The search stops at `max_depth` inputs or `max_states` states, as the scope's `explore` sets them, never by wall time, and every scoped line names the coverage it reached.
-`explore` also writes a run for each pair of input kinds it reaches, one right after the other, so an implementation sees both orders of any two kinds; its `Explore.coverage` line lists those pairs under `pairsReached`, with each run's file, and the others under `pairsUnreached`.
+`explore` also writes a run for each pair of input kinds it covers, one right after the other, so an implementation sees both orders of any two kinds; its `Explore.coverage` line lists those pairs under `pairsCovered`, with each run's file, and the others under `pairsUncovered`.
 That is the transition-pair criterion of model-based testing (Chow's switch cover, 1978).
 
 `search` unrolls runs one input longer each time, up to `steps` inputs as the scope's `search` sets it, and splits each length into cubes by the input kinds of the last steps.
@@ -165,7 +165,7 @@ The entries are sorted, so a line depends on no order the run took.
 | `idsShownBeforeUse` | | `verify` | Ids the service made are used only after an out line showed them, and ids from outside are unrestricted. `verify` refuses a fresh id that no earlier out line showed. |
 | `stepsTaken` | | `semantics` | No step of the run ends in fault or notEnabled. Such a step leaves the state as it was, and a fault is judged on the line of the target it breaks. |
 | `stepsBeforeLastTaken` | | `semantics` | No step before the last ends in fault or notEnabled, for the same reason. |
-| `lastStepTaken` | | `semantics` | The run's last step ends in neither fault nor notEnabled. `Explore.coverage` prints it for `pairsUnreached`, as explore counts a pair only where the step of its second input takes place. |
+| `lastStepTaken` | | `semantics` | The run's last step ends in neither fault nor notEnabled. `Explore.coverage` prints it for `pairsUncovered`, as explore counts a pair only where the step of its second input takes place. |
 | `timerLate` | `machine`, `lateBy` | `verify` | The machine fires each timer at most `lateBy` milliseconds after its deadline. A line that judges steps or runs prints one entry per machine with timers, because the verdict holds only for an implementation that keeps the bound. `verify` reports a clock line past it. |
 | `timerUnbounded` | `machine` | `verify` | The machine fires each timer at or after its deadline, however late. `verify` reports a timer line that names a timer not yet due. |
 | `inputsOneAtATime` | | `recorder` | The implementation finishes an input before the trace's next `in` line. No trace can show it ([What a recorder must keep](traces.md#what-a-recorder-must-keep)). |

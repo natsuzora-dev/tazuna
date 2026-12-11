@@ -445,20 +445,20 @@ structure Hit (v : ServiceV) where
 
 inductive Stopped where
   | exhausted
-  | exploreStates
-  | exploreDepth
+  | maxStates
+  | maxDepth
   deriving DecidableEq
 
 def Stopped.name : Stopped → String
   | exhausted => "exhausted"
-  | exploreStates => "exploreStates"
-  | exploreDepth => "exploreDepth"
+  | maxStates => "maxStates"
+  | maxDepth => "maxDepth"
 
 structure Coverage where
   depth : Nat
   stopped : Stopped
   levels : List Nat
-  transitions : Nat
+  stepsRun : Nat
 
 structure Found (v : ServiceV) where
   classes : List (BehaviorTarget × Hit v)
@@ -480,7 +480,7 @@ structure BfsState (v : ServiceV) where
   faults : Hits Fault v
   responses : Hits Nat v
   full : Bool
-  transitions : Nat
+  stepsRun : Nat
   pairIn : Std.HashMap ErlangTerm (List (InputKind × Nat × List (Input v) × Input v))
   pairOut : Std.HashMap ErlangTerm (List InputKind)
 
@@ -514,7 +514,7 @@ def visit [Runnable v] (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : 
       | _ => st.faults
     responses := mv.broken.foldl (addHit hit) st.responses,
     full := kept.2.2,
-    transitions := st.transitions + 1
+    stepsRun := st.stepsRun + 1
     pairIn := match kind, mv.result.outcome, next with
       | some a, .accepted, some (_, key) =>
         let es := kindsAt st.pairIn key
@@ -546,15 +546,15 @@ def levels [Runnable v] (w : Written) (sc : Tries) (depth cap k : Nat) (st : Bfs
     else
       let st' := level w sc cap k st lo hi
       let sizes := sizes.push (st'.nodes.size - hi)
-      if st'.full then ⟨st', sizes, k + 1, .exploreStates⟩
+      if st'.full then ⟨st', sizes, k + 1, .maxStates⟩
       else levels w sc depth cap (k + 1) st' hi st'.nodes.size sizes
-  else ⟨st, sizes, k, if lo = hi then .exhausted else .exploreDepth⟩
+  else ⟨st, sizes, k, if lo = hi then .exhausted else .maxDepth⟩
 termination_by depth - k
 
 /-- The search's start: the initial state alone, which check keeps within the written bounds. -/
 def BfsState.init (v : ServiceV) : BfsState v :=
   { nodes := #[(Node.init v, [])], seen := ({} : Std.HashSet ErlangTerm).insert (Node.init v).key, classes := #[],
-    faults := #[], responses := #[], full := false, transitions := 0, pairIn := {},
+    faults := #[], responses := #[], full := false, stepsRun := 0, pairIn := {},
     pairOut := {} }
 
 def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v) :=
@@ -574,6 +574,6 @@ def bfs (v : ServiceV) [Runnable v] (w : Written) (sc : Tries) (depth cap : Nat)
     faults := st.faults.toList
     responses := st.responses.toList.mergeSort fun a b => a.1 ≤ b.1
     pairs := kindPairs st
-    coverage := { depth := covered, stopped, levels := sizes.toList, transitions := st.transitions } }
+    coverage := { depth := covered, stopped, levels := sizes.toList, stepsRun := st.stepsRun } }
 
 end Tazuna.Explore

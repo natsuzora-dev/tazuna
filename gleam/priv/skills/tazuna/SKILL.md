@@ -119,7 +119,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Target.unreachable` | `target` | Nothing, if the branch is meant never to run; else fix the behavior that should show it. |
 | `Target.reached` | `target` | Nothing; `trace` is a test input for an implementation. |
 | `Target.notFound` | `target` | Nothing, if no run is meant to show it; else fix the behavior, or widen what `looked` names. |
-| `Explore.coverage` | `service` | Nothing, if no run is meant to take an unreached pair; else give explore the `values` that reach it. |
+| `Explore.coverage` | `service` | Nothing, if no run is meant to take an uncovered pair; else give explore the `values` that cover it. |
 | `Explain.kind` | `kind` | Nothing. |
 | `Budget.within` | `run` | Nothing. |
 | `Budget.over` | `run` | Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you chose. |

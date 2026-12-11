@@ -93,7 +93,7 @@ structure BfsRun (v : ServiceV) [Runnable v] where
   facts : IdFacts v
 
 /-- The assumptions of the runs explore looked in where it found none, which its theorems take: each machine's timers
-fire as written, and for a pair the run's last step takes place, which `pairUnreached_sound` reads. -/
+fire as written, and for a pair the run's last step takes place, which `pairUncovered_sound` reads. -/
 def exploreAssumes (firing : List Assumed) (pair : Bool) : List Assumed :=
   if pair then .run .lastStepTaken :: firing else firing
 
@@ -153,11 +153,11 @@ theorem respNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {j : N
   obtain ⟨hit, hh⟩ := explore_response_sound chk hv sc depth cap h0 ht hcov hr hviol
   exact h hit hh
 
-/-- What `Explore.coverage`'s `pairsUnreached` claims of a pair: no run explore covered from the initial state, of
+/-- What `Explore.coverage`'s `pairsUncovered` claims of a pair: no run explore covered from the initial state, of
 the runs it tries on which the coverage line's `assumes` hold, takes an input of the pair's first kind, which the
 service accepts and which changes its state (no renaming relates the nodes before and after it), and right after it
 one of the second kind. -/
-theorem pairUnreached_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind}
+theorem pairUncovered_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind}
     (h : e.found.pairs.contains (a, b) = false) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, ∀ n', (move e.w n x).next = some n' →
       ∀ y ∈ inputsOf e.sc n', e.Covers (ys.length + 2) →
@@ -223,7 +223,7 @@ def violated {j : Nat} {resp : ResponseV v.records v.event} (hr : v.responses[j]
     exact (hw.broken hr hj).1
 
 /-- The run of a pair explore found. -/
-def pairReached (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat} {path : List (Input v)}
+def pairCovered (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat} {path : List (Input v)}
     {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) : Witness v (TakesPair v P e.w a b) :=
   let r := Found.pairRun P e.facts e.w e.sc a b path x (bfs_pairs chk hv e.init (e.eq ▸ hm))
   ⟨r.ys ++ [r.x, r.y], r.taken, r.known, r.ys, r.x, r.y, rfl, r.first, r.accepted, r.changes, r.second⟩
@@ -261,17 +261,17 @@ theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {re
   obtain ⟨n, hw, hx, -⟩ := bfs_responses e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.violated hr h hm)⟩
 
-/-- What `Explore.coverage`'s `pairsReached` claims of a pair explore reached: explore tried the run's inputs up to the
+/-- What `Explore.coverage`'s `pairsCovered` claims of a pair explore covered: explore tried the run's inputs up to the
 pair's first, its trace, read with the names its lines show, replays the run, and its last two steps take the pair,
 the first moving explore to a node that no chain of renamings of ids, wire ids and instants relates to the one before
 (`ChangesNode`). -/
-theorem pairReached_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat}
+theorem pairCovered_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat}
     {path : List (Input v)} {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) :
     (∃ n, Tried e.w e.sc (Node.init v) path.reverse n ∧ x ∈ inputsOf e.sc n) ∧
       Reads v (State.init v) {}
-        ((e.pairReached chk hv hm).trace chk).numbered ∧ TakesPair v P e.w a b (e.pairReached chk hv hm).run := by
+        ((e.pairCovered chk hv hm).trace chk).numbered ∧ TakesPair v P e.w a b (e.pairCovered chk hv hm).run := by
   obtain ⟨n, -, hw, hx, -⟩ := bfs_pairs chk hv e.init (e.eq ▸ hm)
-  exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.pairReached chk hv hm)⟩
+  exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.pairCovered chk hv hm)⟩
 
 end
 
@@ -286,8 +286,8 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
 def exploreCaps (name : String) (tries : Tries) : LineOf.ExploreCaps :=
   let sc := tries.scope
-  { model := name, exploreDepth := sc.exploreDepth, exploreStates := sc.exploreStates, itemsAtMost := sc.itemsAtMost,
-    waits := (sc.waits.mergeSort (· ≤ ·)).eraseDups }
+  { model := name, maxDepth := sc.exploreDepth, maxStates := sc.exploreStates, itemsAtMost := sc.itemsAtMost,
+    advances := (sc.waits.mergeSort (· ≤ ·)).eraseDups }
 
 def exploreCoverage {k : Kind} (v : ServiceV) (tries : Tries) (c : Coverage) (uses : List TimeUse) :
     FieldEl 4 4 k coverageShape :=
@@ -298,7 +298,7 @@ def exploreCoverage {k : Kind} (v : ServiceV) (tries : Tries) (c : Coverage) (us
 
 structure ExploreSpent where
   states : Nat
-  transitions : Nat
+  stepsRun : Nat
 
 structure Explored (c : CheckedSpec) where
   services : List (ServiceRun c)
@@ -341,7 +341,7 @@ def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.
   let c := cm.checked
   let mut services : Array (ServiceRun c) := #[]
   let mut states := 0
-  let mut transitions := 0
+  let mut stepsRun := 0
   for ⟨sv, runs⟩ in p.services do
     let v := sv.v
     for pr in runs do
@@ -358,20 +358,20 @@ def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.
     let found := e.found
     let cov := found.coverage
     states := states + cov.levels.sum
-    transitions := transitions + cov.transitions
+    stepsRun := stepsRun + cov.stepsRun
     let caps := exploreCaps name tries
     let chk := c.checked v sv.mem
     let firing := v.timerAssumptions
     let pairs : List (InputKind × InputKind × Option (TraceFile × Nat)) := (inputPairs v).map fun (a, b) =>
       match hm : e.found.pairs.get? (a, b) with
-      | some (_, _, _) => let m := e.pairReached chk (c.equivariant v sv.mem) hm; (a, b, some (m.trace chk, m.run.length))
+      | some (_, _, _) => let m := e.pairCovered chk (c.equivariant v sv.mem) hm; (a, b, some (m.trace chk, m.run.length))
       | none => (a, b, none)
     let pairPath (a b : InputKind) : String := tracePath (traceFile v (.pair a b))
     for (a, b, met) in pairs do
       match met with
       | some (tr, _) => writeTrace (traceFile v (.pair a b)) tr
       | none => unwriteTrace (traceFile v (.pair a b))
-    emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov (timeUses v)) cov.levels cov.transitions
+    emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov (timeUses v)) cov.levels cov.stepsRun
       (pairs.filterMap fun (a, b, met) => met.map fun (_, steps) => (a, b, pairPath a b, steps))
       (pairs.filterMap fun (a, b, met) => if met.isNone then some (a, b) else none) (exploreAssumes firing true))
     let mut judged : Array (TargetRun v) := #[]
@@ -413,6 +413,6 @@ def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.
       | none, _ => unwriteTrace file
       judged := judged.push ⟨⟨t, objects⟩, flow⟩
     services := services.push ⟨sv, judged.toList⟩
-  return some { services := services.toList, spent := ⟨states, transitions⟩ }
+  return some { services := services.toList, spent := ⟨states, stepsRun⟩ }
 
 end Tazuna.Cli

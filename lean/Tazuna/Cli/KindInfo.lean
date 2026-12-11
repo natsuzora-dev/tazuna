@@ -309,7 +309,7 @@ def TargetKind.info : TargetKind → KindInfo
         stage found a run that shows it. An `explore` entry claims that no run explore tried shows it: every run \
         from the initial state of at most the depth `Explore.coverage` gives, or of any length where it stopped \
         exhausted, on the inputs the scope generates, whose states stay within the written bounds and on which its \
-        `assumes` hold. A `search` entry claims that no run of at most `stepsAtMost` inputs within the bounds, on \
+        `assumes` hold. A `search` entry claims that no run of at most `maxSteps` inputs within the bounds, on \
         which its `assumes` hold, shows it. Not unreachable: other inputs, a longer run or larger bounds may show \
         it. With `looked` empty, prove alone ran."
       exit := .ok
@@ -418,22 +418,22 @@ def ownInfo : Kind → KindInfo
       slots := [req .trace, req .line, req .scope] }
   | target k => k.info
   | exploreCoverage => {
-      means := "What explore covered of the service, and the pairs of input kinds it reached and did not."
-      next := "Nothing, if no run is meant to take an unreached pair; else give explore the `values` that reach it."
+      means := "What explore covered of the service, and the pairs of input kinds it covered and did not."
+      next := "Nothing, if no run is meant to take an uncovered pair; else give explore the `values` that cover it."
       contract := "What explore covered of the service: the depth it reached and why it stopped, the values its \
         inputs tried, the time uses its tries do not cover, the states first reached at each depth and the steps \
         it ran. Every `explore` entry of a target's `looked` speaks of the runs this coverage gives. Each pair in \
-        `pairsReached` has a run written to its `trace` whose last two steps take an input of the first kind, \
+        `pairsCovered` has a run written to its `trace` whose last two steps take an input of the first kind, \
         which the service accepts and which changes its state (no renaming of ids and instants relates the states \
         before and after it), and then one of the second, every step taking place, so an implementation sees both \
-        orders of two kinds of input. For each pair in `pairsUnreached`, no run of this coverage within the written \
+        orders of two kinds of input. For each pair in `pairsUncovered`, no run of this coverage within the written \
         bounds, on which `assumes` holds, takes an input of the first kind that the service accepts and that changes \
         its state, and right after it one of the second; not never: other inputs or a longer run may take it."
       exit := .ok
-      basis := .theorems [`Tazuna.Cli.BfsRun.pairReached_trace, `Tazuna.Cli.BfsRun.pairUnreached_sound,
+      basis := .theorems [`Tazuna.Cli.BfsRun.pairCovered_trace, `Tazuna.Cli.BfsRun.pairUncovered_sound,
         `Tazuna.Cli.traceFile_inj, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover]
-      slots := [req .service, req .scope, req .coverage, req .states, req .transitions, req .pairsReached,
-        req .pairsUnreached, req .assumes] }
+      slots := [req .service, req .scope, req .coverage, req .states, req .stepsRun, req .pairsCovered,
+        req .pairsUncovered, req .assumes] }
   | explainKind => {
       means := "What one kind of line means, and what to do on one."
       next := "Nothing."

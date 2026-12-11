@@ -31,9 +31,8 @@ pub fn spec() -> tazuna.Spec {
 /// longest life of a record here (a parcel: ordered, paid, labelled, scanned,
 /// then late). explore tries the values on both sides of each bound a rule
 /// writes, the value sets add the values no rule names, and each service's
-/// state cap is about 1.2 million transitions over the inputs a state tries
-/// with those values, so explore's share of the run is about 6 million
-/// transitions.
+/// state cap is about 1.2 million steps over the inputs a state tries with
+/// those values, so explore's share of the run is about 6 million steps.
 pub fn model() -> tazuna.Model {
   tazuna.model(
     resource_limit: 50_000_000,
@@ -50,9 +49,8 @@ pub fn model() -> tazuna.Model {
       // times that; 150,000 states then keep about 1 GB.
       states: tazuna.at_most(150_000),
       // explore runs one service after another on one core, measured at 70,000
-      // to 72,000 transitions a second, so its 90 s is about 6.3 million
-      // transitions.
-      transitions: tazuna.at_most(6_300_000),
+      // to 72,000 steps a second, so its 90 s is about 6.3 million steps.
+      steps_run: tazuna.at_most(6_300_000),
     ),
     scopes: [
       catalog_service.scope(),

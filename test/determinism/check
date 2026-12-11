@@ -107,8 +107,8 @@ for v in reached notViolated batched; do
   same "$v-one" "$v-four" "--jobs"
   nonzero "$v-one" questions
 done
-nonzero reached-one states transitions
-grep -q '"stepsAtMost":[0-9]*,"tag":"search"' "$work/notViolated-one/out.jsonl" || fail "budgeted-notViolated printed no search looked entry"
+nonzero reached-one states stepsRun
+grep -q '"maxSteps":[0-9]*,"tag":"search"' "$work/notViolated-one/out.jsonl" || fail "budgeted-notViolated printed no search looked entry"
 # A written trace is one verify passes.
 (cd "$work/reached-one" && launch verify m examples/generated/counter --model model >verify.jsonl) ||
   { cat "$work/reached-one/verify.jsonl"; fail "verify did not pass the traces search wrote"; }
@@ -196,7 +196,7 @@ for owner in east west; do
   grep -q "\"inputKind\":{\"name\":\"ping\",\"source\":\"$owner\",\"tag\":\"event\"}" "$work/sources-values/out.jsonl" ||
     fail "the sources-values case printed no value set of $owner's ping"
 done
-# A model's waits, its value sets and each set's values are sets: written in another order and with a value twice
+# A model's advances, its value sets and each set's values are sets: written in another order and with a value twice
 # (valued-listed), they print and write the same.
 for v in valued valued-listed; do run "$v" "$v" search m --model model; done
 same valued valued-listed "a model's sets in another order"
@@ -212,7 +212,7 @@ same timed timed-const "a duration's amount named by a constant"
 # The order explore keeps states in decides which it keeps at its state cap, so it is the canonical one: capped stops
 # at its cap and prints as itself reordered and with moved's edit.
 for v in capped capped-reordered capped-moved; do run "$v" "$v" explore m --model model; done
-grep -q '"coverage":{[^}]*"stopped":"exploreStates".*"kind":"Explore.coverage"' "$work/capped/out.jsonl" ||
+grep -q '"coverage":{[^}]*"stopped":"maxStates".*"kind":"Explore.coverage"' "$work/capped/out.jsonl" ||
   fail "the capped case's explore no longer stops at its state cap"
 for v in capped-reordered capped-moved; do same capped "$v" "an edit that changes no meaning ($v)"; done
 

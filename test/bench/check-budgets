@@ -2,7 +2,8 @@
 # Fails (exit 1) when a run's lines show a measure over its budget, or lack the Budget line of a measure the spec's
 # model budgets, so a run that printed no Budget line, or stopped before them, cannot pass for one within budget.
 # Usage: test/bench/check-budgets <the spec's root module> <the run's stdout> [explored]
-# Without `explored` (a prove run), states and transitions print no line and are not looked for.
+# Without `explored` (a prove run), states and steps_run print no line and are not looked for. A Budget line names its
+# measure in camel case (`stepsRun`), the model's label in snake case.
 set -eu
 model=$1
 out=$2
@@ -12,9 +13,10 @@ measures=$(grep -o '[a-z_]*: tazuna\.at_most(' "$model" | sed 's/: tazuna\.at_mo
 for measure in $measures; do
   case $measure in
     questions) ;;
-    states | transitions) [ "${3:-}" = explored ] || continue ;;
+    states | steps_run) [ "${3:-}" = explored ] || continue ;;
     *) echo "check-budgets: $model budgets $measure, which no Budget line names"; exit 1 ;;
   esac
+  [ "$measure" != steps_run ] || measure=stepsRun
   grep -q "\"kind\":\"Budget\.[a-z]*\",\"measure\":\"$measure\"" "$out" ||
     { echo "check-budgets: $out has no Budget line for $measure"; status=1; }
 done

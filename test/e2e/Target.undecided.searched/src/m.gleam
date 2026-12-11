@@ -27,7 +27,7 @@ pub fn model() -> tazuna.Model {
     budgets: tazuna.budgets(
       questions: tazuna.at_most(100),
       states: tazuna.no_limit(),
-      transitions: tazuna.no_limit(),
+      steps_run: tazuna.no_limit(),
     ),
     scopes: [
       tazuna.scope(

@@ -94,7 +94,7 @@ pub fn two() -> tazuna.Model {
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
-      transitions: tazuna.no_limit(),
+      steps_run: tazuna.no_limit(),
     ),
     scopes: [
       scope(2),
@@ -110,7 +110,7 @@ pub fn three() -> tazuna.Model {
     budgets: tazuna.budgets(
       questions: tazuna.no_limit(),
       states: tazuna.no_limit(),
-      transitions: tazuna.no_limit(),
+      steps_run: tazuna.no_limit(),
     ),
     scopes: [
       scope(3),

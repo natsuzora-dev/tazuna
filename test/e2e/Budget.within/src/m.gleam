@@ -23,7 +23,7 @@ pub fn model() -> tazuna.Model {
     budgets: tazuna.budgets(
       questions: tazuna.at_most(100),
       states: tazuna.at_most(100),
-      transitions: tazuna.at_most(100),
+      steps_run: tazuna.at_most(100),
     ),
     scopes: [
       tazuna.scope(

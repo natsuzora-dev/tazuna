@@ -252,13 +252,13 @@ def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
   | .stepsWithinBounds => [(Cli.Assumed.Tag.stepsWithinBounds.name, [req .why, req .checkedBy])])
 
 def scopeShape : Shape := .obj [req .model, onKinds .bounds (targetScoped ++ [.exploreCoverage]),
-  onKinds .tries [.verify .undecided], onKinds .exploreDepth [.exploreCoverage], onKinds .exploreStates [.exploreCoverage],
-  onKinds .itemsAtMost [.exploreCoverage], onKinds .waits [.exploreCoverage]]
+  onKinds .tryLimit [.verify .undecided], onKinds .maxDepth [.exploreCoverage], onKinds .maxStates [.exploreCoverage],
+  onKinds .itemsAtMost [.exploreCoverage], onKinds .advances [.exploreCoverage]]
 
 /-- A stage that looked for a run and found none, with the range it looked in. -/
 def lookedShape : Shape := .union [
-  (Cli.Stage.explore.ctorName, [req .exploreDepth, req .exploreStates, req .itemsAtMost, req .waits, req .assumes]),
-  (Cli.Stage.search.ctorName, [req .stepsAtMost, req .assumes])]
+  (Cli.Stage.explore.ctorName, [req .maxDepth, req .maxStates, req .itemsAtMost, req .advances, req .assumes]),
+  (Cli.Stage.search.ctorName, [req .maxSteps, req .assumes])]
 
 /-- Why a target has no verdict. -/
 inductive Cli.OpenTag where
@@ -332,8 +332,8 @@ def LineField.spec : LineField → FieldSpec
   | .digest => ⟨"the start of a digest of the kind's send site, which tells apart two kinds its other fields do not", .str⟩
   | .firstInput => ⟨"a pair's first input kind", inputKindShape⟩
   | .secondInput => ⟨"a pair's second input kind", inputKindShape⟩
-  | .pairsReached => ⟨"each pair of input kinds explore reached, in the input kinds' order, first by the first: the run's test input file and its number of inputs", .list (.obj [req .firstInput, req .secondInput, req .trace, req .steps])⟩
-  | .pairsUnreached => ⟨"each pair of input kinds no run explore tried reaches, in the same order", .list (.obj [req .firstInput, req .secondInput])⟩
+  | .pairsCovered => ⟨"each pair of input kinds explore covered, in the input kinds' order, first by the first: the run's test input file and its number of inputs", .list (.obj [req .firstInput, req .secondInput, req .trace, req .steps])⟩
+  | .pairsUncovered => ⟨"each pair of input kinds no run explore tried covers, in the same order", .list (.obj [req .firstInput, req .secondInput])⟩
   | .cause => ⟨"why, as a tag; each kind lists the tags it takes", .enum causeTags⟩
   | .rules => ⟨"every rule broken, each once and in byte order (the order the spec lists them in shows nowhere), each naming the rule and, for an invariant of a machine's instances, the machine", .list ruleShape⟩
   | .format => ⟨"the trace format number the trace's header names", .int⟩
@@ -352,23 +352,23 @@ def LineField.spec : LineField → FieldSpec
   | .«by» => ⟨"the stage that found the run", .enum [Cli.Stage.explore.ctorName, Cli.Stage.search.ctorName]⟩
   | .why => ⟨"why prove did not show that no step goes past the model's bounds: pastBounds (an input type holds more items than they allow, or the solver found such a step) or noAnswer (the solver gave no answer within its resource limit)", .enum Cli.BoundsGap.ctorNames⟩
   | .«open» => ⟨"why the stages settled nothing, one entry each: notInductive (a state where every invariant holds and an input whose step breaks the property, which a run may never reach; with the step's state, input, outcome, out lines and, for a deadline, the trigger and the parts it breaks), noAnswerAtStep (prove's question at an input kind's step has no answer within the resource limit), noAnswer (prove's question about an output kind, or search's question, has no answer within the resource limit) or unread (Lean did not take a solver model, as gap says). A property's entries from prove come one per input kind whose steps prove did not show keep it, in the input kinds' order", .list openShape⟩
-  | .looked => ⟨"each later stage that looked for a run and found none, with the range it looked in: explore (its caps, items per input and waits, and the assumptions of its runs) or search (the most inputs of a run, and the assumptions of its runs); empty where prove alone ran", .list lookedShape⟩
+  | .looked => ⟨"each later stage that looked for a run and found none, with the range it looked in: explore (its caps, items per input and advances, and the assumptions of its runs) or search (the most inputs of a run, and the assumptions of its runs); empty where prove alone ran", .list lookedShape⟩
   | .scope => ⟨"the model the line rests on and the values of it the line reads, as the model writes them", scopeShape⟩
   | .coverage => ⟨"what explore covered of the scope: its depth, why it stopped, what its inputs tried, and the time uses it does not cover", coverageShape⟩
   | .model => ⟨"the model's name", .str⟩
-  | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but keeps no such state, so no run through one is covered)", .obj [req .atMost, req .except]⟩
-  | .atMost => ⟨"the most items: of every list, bag and table a state or an input holds, or of what one bound bounds", .int⟩
-  | .«except» => ⟨"each bound of the scope in its order, by the field of the records or the machine whose instances it bounds", .list (.obj [opt .field "for a bound on a field of the records", opt .machine "for a bound on a machine's instances", req .atMost])⟩
+  | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but keeps no such state, so no run through one is covered)", .obj [req .maxItems, req .except]⟩
+  | .maxItems => ⟨"the most items: of every list, bag and table a state or an input holds, or of what one bound bounds", .int⟩
+  | .«except» => ⟨"each bound of the scope in its order, by the field of the records or the machine whose instances it bounds", .list (.obj [opt .field "for a bound on a field of the records", opt .machine "for a bound on a machine's instances", req .maxItems])⟩
   | .field => ⟨"a field, as the names on its path from the records, or from an input's caller or payload", .list .str⟩
-  | .stepsAtMost => ⟨"the most inputs of a run search looked in, the model's search steps", .int⟩
+  | .maxSteps => ⟨"the most inputs of a run search looked in, the model's search `max_steps`", .int⟩
   | .resourceLimit => ⟨"the model's resource limit per solver question", .int⟩
-  | .tries => ⟨"the most tries verify makes on one trace, the model's tries", .int⟩
+  | .tryLimit => ⟨"the most tries verify makes on one trace, the model's `try_limit`", .int⟩
   | .depth => ⟨"the most inputs of every run explore covered", .int⟩
-  | .stopped => ⟨"why explore stopped: exhausted, every state the inputs reach was seen (then runs of the scope's inputs of any length are covered), or the cap that stopped it, exploreStates, a level hit explore's states before its depth, or exploreDepth, it reached explore's depth with states left", .enum (Explore.Stopped.Tag.all.map (·.name))⟩
-  | .exploreDepth => ⟨"explore's cap on the inputs of a run", .int⟩
-  | .exploreStates => ⟨"explore's cap on the states it keeps", .int⟩
+  | .stopped => ⟨"why explore stopped: exhausted, every state the inputs reach was seen (then runs of the scope's inputs of any length are covered), or the cap that stopped it, maxStates, a level hit explore's `max_states` before its `max_depth`, or maxDepth, it reached explore's `max_depth` with states left", .enum (Explore.Stopped.Tag.all.map (·.name))⟩
+  | .maxDepth => ⟨"the most inputs of a run explore tries, the model's explore `max_depth`", .int⟩
+  | .maxStates => ⟨"the most states explore keeps, the model's explore `max_states`", .int⟩
   | .itemsAtMost => ⟨"the most items of a list, bag or table explore's inputs hold", .int⟩
-  | .waits => ⟨"the waits explore's inputs try, in milliseconds", .list .int⟩
+  | .advances => ⟨"the lengths of time explore's clock lines advance by, in milliseconds, the model's explore `advances`", .list .int⟩
   | .values => ⟨"what explore's inputs try, per input kind: its fields that try a value and how many outside ids the spec does not name it tries", .list (.obj [req .inputKind, req .inputFields, req .outsideIds])⟩
   | .inputKind => ⟨"an input kind", inputKindShape⟩
   | .inputFields => ⟨"an input kind's Int, String, Date and Id fields, each with its type and, on Explore.coverage, its boundaries and model values", inputFieldsShape⟩
@@ -408,14 +408,14 @@ def LineField.spec : LineField → FieldSpec
   | .declaredBy => ⟨"the service or external that declares the handle", .str⟩
   | .role => ⟨"what the type is in the spec: the data, a machine's state or key, the event, the caller, a request's payload, result or rejection, an external's declared types, or what a kept function captures", .enum Ir.TypeRole.ctorNames⟩
   | .setting => ⟨"the scope's setting: a bound, a values or a machine_instances", .enum Ir.ScopeSetting.ctorNames⟩
-  | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]", .str⟩
+  | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as advances[2]", .str⟩
   | .value => ⟨"the number written, a duration's in milliseconds", .int⟩
   | .least => ⟨"the least value the number may take", .int⟩
-  | .measure => ⟨"which measure of the run: questions (the scripts sent to the solver, an answer the cache keeps counted as sent), states (the sum of Explore.coverage's states over every service) or transitions (the sum of its transitions)", .enum (Measure.all.map (·.name))⟩
+  | .measure => ⟨"which measure of the run: questions (the scripts sent to the solver, an answer the cache keeps counted as sent), states (the sum of Explore.coverage's states over every service) or stepsRun (the sum of its stepsRun)", .enum (Measure.all.map (·.name))⟩
   | .spent => ⟨"the run's measure", .int⟩
   | .budget => ⟨"the budget: the most the model allows", .int⟩
   | .states => ⟨"for explore, the states first reached at each depth, from depth 0", .list .int⟩
-  | .transitions => ⟨"for explore, the steps it ran and checked, a step counting once per order of its cascade it ran", .int⟩
+  | .stepsRun => ⟨"for explore, the steps it ran and checked, a step counting once per order of its cascade it ran", .int⟩
 
 namespace Shape
 
