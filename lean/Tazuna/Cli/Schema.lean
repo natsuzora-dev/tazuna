@@ -413,7 +413,7 @@ def LineField.spec : LineField → FieldSpec
   | .next => ⟨"what to do on a line of the kind", .str⟩
   | .contract => ⟨"exactly what a line of the kind claims", .str⟩
   | .exit => ⟨"the exit code a line of the kind gives; a command exits with its worst line's", .int⟩
-  | .basis => ⟨"what backs a line of the kind, as tag and fields: theorems (backedBy), definitional (a Lean definition computes what it says, reason says which, and backedBy, where present, the theorems it rests on besides), notAVerdict (it judges nothing), or ofVerdict (byVerdict: one of the others per verdict and kind of target the line can carry)", basisShape⟩
+  | .basis => ⟨"what backs a line of the kind, as tag and fields: theorems (backedBy), definitional (a Lean definition computes what it says, reason says which, and backedBy, where present, the theorems it rests on besides), or notAVerdict (it judges nothing)", basisShape⟩
   | .backedBy => ⟨"the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots", .list .str⟩
   | .reason => ⟨"why the kind names no theorem: what computes what its line says", .str⟩
   | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩
