@@ -815,7 +815,7 @@ theorem encodeStep_sound (h : ServiceGot tb L P ds H v (shapes v))
     refine sound_bind (h.subscriptions i).2 fun _ hw => ?_
     exact sound_bind (encodeEvent_sound h senv happ hinv hw _ _) fun ⟨_, _⟩ _ =>
       sound_bind (sitesT_sound h senv) fun _ _ => trivial
-  | clock time tm =>
+  | clock | timer =>
     exact sound_bind (encodeClock_sound h senv happ hinv _ _ _) fun ⟨_, _⟩ _ =>
       sound_bind (sitesT_sound h senv) fun _ _ => trivial
 

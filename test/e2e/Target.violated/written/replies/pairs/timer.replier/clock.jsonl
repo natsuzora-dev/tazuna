@@ -1,0 +1,8 @@
+{"format":1,"service":"replies"}
+{"caller":{"tag":"Asker"},"id":"1","in":"request","name":"ask","payload":1}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"key":1,"tag":"Asked"}}
+{"advance":10,"in":"clock"}
+{"in":"timer","key":1,"machine":"replier"}
+{"out":"event","value":{"key":1,"tag":"Replied"}}
+{"advance":0,"in":"clock"}

@@ -562,9 +562,9 @@ variable {L : Layout} {P : List AnySite} {v : ServiceV}
 theorem fwd_encodeClock (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs) {fin : ServiceCode L v}
     (hfin : Like _ fin.apply fin.apply ∧ RulesLike fin.invariants) {S S' : SymState L v shs}
-    (time : Term .int)
+    (time time' : Term .int)
     (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) :
-    Fwd (fun _ _ => True) (encodeClock L P live v shs senv fin S time tm) (encodeClock L P live v shs senv fin S' time tm) := by
+    Fwd (fun _ _ => True) (encodeClock L P live v shs senv fin S time tm) (encodeClock L P live v shs senv fin S' time' tm) := by
   unfold encodeClock
   refine fwd_bind (fwd_timersAll _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ hl => ?_
   refine fwd_bind (fwd_encodeFires _ _ _ _ hl _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
@@ -596,8 +596,11 @@ theorem encodeStep_like (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) 
     refine fwd_bind_same fun ⟨_, _⟩ => ?_
     exact fwd_bind (fwd_encodeEvent P _ _ senv hf _ value) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind_same fun _ => fwd_ok trivial
-  | clock time tm =>
-    exact fwd_bind (fwd_encodeClock P _ _ senv hf time tm) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+  | clock advance =>
+    exact fwd_bind (fwd_encodeClock P _ _ senv hf _ _ none) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
+      fwd_bind_same fun _ => fwd_ok trivial
+  | timer j key =>
+    exact fwd_bind (fwd_encodeClock P _ _ senv hf _ _ (some ⟨j, key⟩)) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
       fwd_bind_same fun _ => fwd_ok trivial
 
 end

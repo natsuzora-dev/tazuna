@@ -50,9 +50,7 @@ theorem unrollKinds_data (hc : v.caller.isData = true) {ans : Bool} {p : Nat × 
     · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
       rintro t rfl; rfl
     · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
-      rintro t (rfl | rfl)
-      · rfl
-      · exact MachineV.key_data _
+      rintro t rfl; exact MachineV.key_data _
 
 theorem placeKinds_at : (ks : List (Nat × (Nat → SymInput L v shs n))) → (b : Nat) →
     (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i))) →

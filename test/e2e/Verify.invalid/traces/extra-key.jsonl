@@ -1,2 +1,2 @@
 {"format":1,"service":"counter"}
-{"extra":1,"in":"clock","time":0}
+{"advance":0,"extra":1,"in":"clock"}

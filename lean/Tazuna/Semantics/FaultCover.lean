@@ -152,7 +152,7 @@ theorem step_from [Runnable v] (s : State v) (x : Input v) :
       obtain ⟨t, value⟩ := w
       obtain ⟨rfl, -⟩ | ⟨p, e, rs, -, -, -, rfl⟩ := h <;> cases hf
     | event => exact h.elim
-    | clock => obtain ⟨why, -, rfl⟩ | ⟨-, -, rfl⟩ := h <;> cases hf
+    | clock | timer => obtain ⟨-, rfl⟩ | ⟨-, -, rfl⟩ := h <;> cases hf
 end
 
 theorem faultTargets_cover {v : ServiceV} [Runnable v] (s : State v)

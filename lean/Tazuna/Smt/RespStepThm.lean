@@ -11,7 +11,7 @@ section
 variable (L : Layout) {P : List AnySite} {v : ServiceV}
 
 def ClockFits (s : State v) : Input v → Prop
-  | .clock _ _ => timersFit L.count s.records s.machines
+  | .clock _ => timersFit L.count s.records s.machines
   | _ => True
 
 end
@@ -145,15 +145,21 @@ theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState L v (shapes 
     {mes : PerMachine (MachineEnv L) v.machines} {t : Term .bool} (henc : kindTimelyT L mes S inp = .ok t) :
     Holds M t ↔ ClockFits L s x ∧ Step.timelyAt s x = true := by
   cases inp with
-  | clock tm timer =>
-    obtain ⟨time, t, rfl, htm, -⟩ := decode_clock hx
+  | clock a =>
+    obtain ⟨k, rfl, ha⟩ := decode_clock hx
     obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
+    have hst : (Term.share (.add S.now a)).denote M = .int (s.now + k) := by
+      simp only [Term.denote_share, Term.denote, hR.now, ha, Val.toInt]; rfl
     have ET := timersAll_encode s.records hR.records v.machines mes S.machines s.machines hR.machines h0
-    show Holds M (andT ct (timelyT S.now tm (lateAll L v.machines mes tmss tm))) ↔
-      timersFit L.count s.records s.machines ∧ Step.timely s time = true
+    show Holds M (andT ct (timelyT S.now (.share (.add S.now a))
+        (lateAll L v.machines mes tmss (.share (.add S.now a))))) ↔
+      timersFit L.count s.records s.machines ∧ Step.timely s (s.now + k) = true
     rw [holds_andT, ET.1]
-    exact and_congr_right fun htf => timelyT_holds hR htm h0 (ET.1.2 htf)
+    exact and_congr_right fun htf => timelyT_holds hR hst h0 (ET.1.2 htf)
+  | timer j key =>
+    obtain ⟨_, rfl, -⟩ := decode_timer hx; cases pure_ok.1 henc
+    exact iff_of_true holds_tt ⟨trivial, rfl⟩
   | command i a b =>
     obtain ⟨_, _, rfl, -⟩ := decode_command hx; cases pure_ok.1 henc
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
@@ -219,8 +225,8 @@ theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × 
     {v : ServiceV} {n : Nat}
     (hm : ∀ m ∈ v.machines, MachineGot tb L m ∧ MachineCodes tb L P ds H m) (mes : PerMachine (MachineEnv L) v.machines)
     (S : SymState L v (shapes v)) : (inp : SymInput L v (shapes v) n) → Sound tb (fun _ => True) (kindTimelyT L mes S inp)
-  | .clock _ _ => sound_bind (timersAll_sound _ hm mes _ _) fun _ _ => trivial
-  | .command .. | .query .. | .answer .. | .unmatched .. | .event .. => trivial
+  | .clock _ => sound_bind (timersAll_sound _ hm mes _ _) fun _ _ => trivial
+  | .command .. | .query .. | .answer .. | .unmatched .. | .event .. | .timer .. => trivial
 
 
 section
@@ -333,21 +339,35 @@ theorem rel_leaf {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (sh
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
     | event o => exact .inr ⟨_, rfl, holds_tt, _, _, by rfl, by rfl, by exact hR.now, hrel⟩
-  | clock w tm =>
-    obtain ⟨time, t, rfl, htm, -⟩ := decode_clock hx
+  | clock w =>
+    obtain ⟨k, rfl, ha⟩ := decode_clock hx
+    have hw : (Term.share (.add (SymState.vars (L := L) (v := v) (shs := shapes v) 0).now w)).denote M =
+        .int (s.now + k) := by
+      simp only [Term.denote_share, Term.denote, hR.now, ha, Val.toInt]; rfl
     cases out with
     | clock o =>
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
       split at hrel
-      · rename_i hfw
+      · rename_i hti
         split at hrel
-        · rename_i hti
-          split at hrel
-          · rename_i hfd
-            refine .inr ⟨_, rfl, ?_, _, _, by rfl, by rfl, by exact htm, hrel⟩
-            simp only [StepOut.reached, ClockOut.taken, holds_andT]
-            exact ⟨hfw, hti, hfd⟩
-          · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
+        · rename_i hfd
+          refine .inr ⟨_, rfl, ?_, _, _, by rfl, by rfl, by exact hw, hrel⟩
+          simp only [StepOut.reached, ClockOut.taken, holds_andT]
+          exact ⟨hti, hfd⟩
+        · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
+      · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
+  | timer j key =>
+    obtain ⟨_, rfl, -⟩ := decode_timer hx
+    cases out with
+    | clock o =>
+      simp only [StepOut.Rel, ClockOut.Rel] at hrel
+      split at hrel
+      · rename_i hti
+        split at hrel
+        · rename_i hfd
+          refine .inr ⟨_, rfl, ?_, _, _, by rfl, by rfl, by exact hR.now, hrel⟩
+          simp only [StepOut.reached, ClockOut.taken, holds_andT]
+          exact ⟨hti, hfd⟩
         · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
       · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
 
@@ -405,14 +425,7 @@ theorem holds_lt_of {a b : Term .int} {x y : Int} (ha : a.denote M = .int x) (hb
 theorem clockFits_of [Runnable v] {s : State v} {x : Input v} (hst : stepFits L.count L.written (shapes v) s x)
     (hacc : (step v s x).outcome = .accepted) : ClockFits L s x := by
   cases x with
-  | clock time t =>
-    have hle : s.now ≤ time := by
-      refine Classical.byContradiction fun hlt => ?_
-      have hcr : Step.clockRefusal s time = some .clockBackwards := by
-        unfold Step.clockRefusal; simp [show time < s.now by omega]
-      rw [Step.step_clockNotEnabled hcr] at hacc
-      cases hacc
-    exact (hst hle).1.1
+  | clock advance => exact hst.1.1
   | _ => trivial
 
 def RespFits [Runnable v] (L : Layout) (resp : ResponseV v.records v.event) (s : State v) (x : Input v)
@@ -614,17 +627,20 @@ theorem step_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (sh
     · simp only [Bool.not_eq_true', decide_eq_false_iff_not] at hb
       apply hb
       cases inp with
-      | clock w tm =>
-        obtain ⟨time, t, rfl, hw, -⟩ := decode_clock hx
+      | clock w =>
+        obtain ⟨k, rfl, ha⟩ := decode_clock hx
+        have hw : (Term.share (.add (SymState.vars (L := L) (v := v) (shs := shapes v) 0).now w)).denote M =
+            .int (s.now + k) := by
+          simp only [Term.denote_share, Term.denote, hR.now, ha, Val.toInt]; rfl
         have hnow := hnow'
         simp only [SymInput.nowAfter] at hnow
         rw [hw] at hnow
         injection hnow with h
         rw [← h]
-        by_cases hkeep : time = s.now
+        by_cases hkeep : s.now + (k : Int) = s.now
         · exact .inr hkeep
         refine .inl (Int.not_lt.1 fun hlt => hnPast ?_)
-        simp only [holds_andT, holds_not, holds_lt_of hdD hw, holds_eq_of hw hR.now]
+        simp only [SymInput.nowAfter, holds_andT, holds_not, holds_lt_of hdD hw, holds_eq_of hw hR.now]
         exact ⟨hhas, hlt, hkeep⟩
       | _ =>
         refine .inr ?_
@@ -1142,9 +1158,12 @@ theorem resp_cti [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shap
         intro hle
         exact hnk ⟨(x3' hc2).1.2 (by simp [hdv']), (holds_le_of ((x3' hc2).2 dv' hdv') hdD).2 hle⟩
     · cases inp with
-      | clock w tm =>
-        obtain ⟨time, t, rfl, hw, -⟩ := decode_clock hx
-        simp only [holds_andT, holds_not, holds_lt_of hdD hw, holds_eq_of hw hR.now] at h
+      | clock w =>
+        obtain ⟨k, rfl, ha⟩ := decode_clock hx
+        have hw : (Term.share (.add (SymState.vars (L := L) (v := v) (shs := shapes v) 0).now w)).denote M =
+            .int (s.now + k) := by
+          simp only [Term.denote_share, Term.denote, hR.now, ha, Val.toInt]; rfl
+        simp only [SymInput.nowAfter, holds_andT, holds_not, holds_lt_of hdD hw, holds_eq_of hw hR.now] at h
         obtain ⟨-, hlt, hne⟩ := h
         have hnow := hnow'
         simp only [SymInput.nowAfter] at hnow

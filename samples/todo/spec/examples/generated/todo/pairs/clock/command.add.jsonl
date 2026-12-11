@@ -1,8 +1,8 @@
 {"format":1,"service":"todo"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":"Buy milk","time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
-{"in":"clock","time":1}
-{"caller":{"tag":"User"},"id":"2","in":"request","name":"add","payload":"Buy milk","time":1}
-{"out":"response","outcome":"accepted","time":1,"to":"2"}
-{"out":"event","time":1,"value":{"tag":"Added","task":{"fresh":"id2"},"title":"Buy milk"}}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":"Buy milk"}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
+{"advance":1,"in":"clock"}
+{"caller":{"tag":"User"},"id":"2","in":"request","name":"add","payload":"Buy milk"}
+{"out":"response","outcome":"accepted","to":"2"}
+{"out":"event","value":{"tag":"Added","task":{"fresh":"id2"},"title":"Buy milk"}}

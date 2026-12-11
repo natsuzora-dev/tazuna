@@ -345,11 +345,11 @@ def timeUses (v : ServiceV) : List Ir.TimeUse :=
 
 def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection
 
-/-- The clock lines explore tries at `t`: the bare one, and one per due timer, naming its key. A trace can name every
-key of a node explore reaches (`Walk.ids`). -/
-def clockLines (n : Node v) (t : Int) : List (Input v) :=
-  .clock t none :: (List.finRange v.machines.length).flatMap fun j =>
-    ((n.state.machines.get j).filter (dueAt n.state.records t)).map fun i => .clock t (some ⟨j, i.key⟩)
+/-- The timer lines explore tries: one per timer due at the node's time, naming its key. A trace can name every key
+of a node explore reaches (`Walk.ids`). -/
+def timerLines (n : Node v) : List (Input v) :=
+  (List.finRange v.machines.length).flatMap fun j =>
+    ((n.state.machines.get j).filter (dueAt n.state.records n.state.now)).map fun i => .timer ⟨j, i.key⟩
 
 def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   let s := n.state
@@ -367,7 +367,8 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   let events := (List.finRange v.subscriptions.length).flatMap fun i =>
     (cands (domainOf sc n ts .topic (v.subscriptions.get i).source (v.subscriptions.get i).name) .input
       (v.subscriptions.get i).event).map (.event i ·)
-  commands ++ queries ++ answers ++ events ++ (n.clockTimes sc).flatMap (clockLines n)
+  commands ++ queries ++ answers ++ events ++
+    (n.clockTimes sc).map (fun t => .clock (t - s.now).toNat) ++ timerLines n
 
 section
 variable (w : Written)

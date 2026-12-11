@@ -175,18 +175,18 @@ theorem inputs_shown {n : Node v} (hn : StateIds (fun i => IdV.isNamed i = true 
     (hx : x ∈ inputsOf sc n) : ∀ i ∈ x.ids, i ∈ n.shown ∨ IdV.isNamed i = true := by
   intro i hi
   simp only [inputsOf, List.mem_append, List.mem_flatMap, List.mem_map] at hx
-  rcases hx with (((⟨j, -, c, hc, inp, hinp, rfl⟩ | ⟨j, -, c, hc, inp, hinp, rfl⟩) | ⟨p, -, y, hy, rfl⟩) |
-    ⟨j, -, y, hy, rfl⟩) | ⟨t, -, hcl⟩
+  rcases hx with ((((⟨j, -, c, hc, inp, hinp, rfl⟩ | ⟨j, -, c, hc, inp, hinp, rfl⟩) | ⟨p, -, y, hy, rfl⟩) |
+    ⟨j, -, y, hy, rfl⟩) | ⟨t, -, rfl⟩) | hcl
   · simp only [Input.ids, List.mem_append] at hi
     exact hi.elim (domainIds_shown hc i) (domainIds_shown hinp i)
   · simp only [Input.ids, List.mem_append] at hi
     exact hi.elim (domainIds_shown hc i) (domainIds_shown hinp i)
   · exact domainIds_shown hy i hi
   · exact domainIds_shown hy i hi
-  · simp only [clockLines, List.mem_cons, List.mem_flatMap, List.mem_map, List.mem_filter] at hcl
-    rcases hcl with rfl | ⟨j, -, inst, ⟨hinst, -⟩, rfl⟩
-    · cases hi
-    · exact (hn.keys.get j inst hinst i ((idsOf_perm _ _).mem_iff.1 hi)).symm
+  · cases hi
+  · simp only [timerLines, List.mem_flatMap, List.mem_map, List.mem_filter] at hcl
+    obtain ⟨j, -, inst, ⟨hinst, -⟩, rfl⟩ := hcl
+    exact (hn.keys.get j inst hinst i ((idsOf_perm _ _).mem_iff.1 hi)).symm
 
 end Ids
 

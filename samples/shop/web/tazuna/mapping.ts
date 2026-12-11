@@ -23,7 +23,7 @@ import {
 import type { DomainEvent } from "../src/server/platform/outbox.ts";
 import type { ServiceName } from "../src/server/platform/service.ts";
 import { type Role, roles } from "../src/server/platform/session.ts";
-import type { ExternalResponse, InLine, Json, Tagged, TraceId, Untimed } from "./trace.ts";
+import type { ExternalResponse, InLine, Json, Tagged, TraceId } from "./trace.ts";
 
 export type IdOf = (id: string) => TraceId;
 
@@ -409,7 +409,7 @@ function failureCode<C extends FailureCode>(response: { error: Tagged }, codes: 
   return code;
 }
 
-export function gatewayResponse(event: WebhookEvent): Untimed<Extract<InLine, { in: "response" }>> {
+export function gatewayResponse(event: WebhookEvent): Extract<InLine, { in: "response" }> {
   const to = event.reference;
   switch (event.type) {
     case "charge.succeeded":

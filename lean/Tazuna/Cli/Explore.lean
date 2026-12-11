@@ -24,7 +24,7 @@ def Witness.trace {Claim : List (Input v) → Prop} (chk : Ir.Checked P v) (m : 
 the run, and the claim holds of the run. -/
 theorem Witness.trace_reads {Claim : List (Input v) → Prop} (chk : Ir.Checked P v) (hv : v.Equivariant)
     (m : Witness v Claim) :
-    Reads v { State.init v with now := origin (m.trace chk).numbered } {} (m.trace chk).numbered ∧ Claim m.run :=
+    Reads v (State.init v) {} (m.trace chk).numbered ∧ Claim m.run :=
   ⟨traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ m.taken m.known, m.claim⟩
 
 /-- The run's last step shows a class the target aims at. -/
@@ -61,7 +61,7 @@ before the last takes place and the last faults by a fault the target covers. -/
 theorem Broken.trace_reads {g : FaultTarget} (chk : Ir.Checked P v) (hv : v.Equivariant) (m : Broken v g) :
     TakenRun (State.init v) m.ys ∧ (step v (run v (State.init v) m.ys).1 m.x).outcome = .halted (.fault m.f) ∧
       g.covers m.f = true ∧
-      FaultReads v m.f { State.init v with now := origin (m.trace chk).numbered } {} (m.trace chk).numbered :=
+      FaultReads v m.f (State.init v) {} (m.trace chk).numbered :=
   ⟨m.taken, m.faults, m.covers, faultTrace_reads chk hv m.known⟩
 
 end
@@ -233,7 +233,7 @@ with the names its lines show, replays the run, and the run's last step shows th
 theorem reached_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g c : BehaviorTarget} {h : Hit v}
     (hm : (c, h) ∈ e.found.classes) (hg : g = c) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
-      Reads v { State.init v with now := origin ((e.reached h c hm hg).trace chk).numbered } {}
+      Reads v (State.init v) {}
         ((e.reached h c hm hg).trace chk).numbered ∧ Reaches v g h.run := by
   obtain ⟨n, hw, hx, -⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.reached h c hm hg)⟩
@@ -246,7 +246,7 @@ theorem broken_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTarge
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
       TakenRun (State.init v) h.path.reverse ∧
       (step v (run v (State.init v) h.path.reverse).1 h.input).outcome = .halted (.fault f) ∧ g.covers f = true ∧
-      FaultReads v f { State.init v with now := origin ((e.broken h f hm hc).trace chk).numbered } {}
+      FaultReads v f (State.init v) {}
         ((e.broken h f hm hc).trace chk).numbered := by
   obtain ⟨n, hw, hx, -⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Broken.trace_reads chk hv (e.broken h f hm hc)⟩
@@ -256,7 +256,7 @@ inputs, its trace, read with the names its lines show, replays the run, and the 
 theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {resp : ResponseV v.records v.event}
     (hr : v.responses[j]? = some resp) {h : Hit v} (hm : (j, h) ∈ e.found.responses) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
-      Reads v { State.init v with now := origin ((e.violated hr h hm).trace chk).numbered } {}
+      Reads v (State.init v) {}
         ((e.violated hr h hm).trace chk).numbered ∧ Violates resp h.run := by
   obtain ⟨n, hw, hx, -⟩ := bfs_responses e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.violated hr h hm)⟩
@@ -268,7 +268,7 @@ the first moving explore to a node that no chain of renamings of ids, wire ids a
 theorem pairReached_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat}
     {path : List (Input v)} {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) :
     (∃ n, Tried e.w e.sc (Node.init v) path.reverse n ∧ x ∈ inputsOf e.sc n) ∧
-      Reads v { State.init v with now := origin ((e.pairReached chk hv hm).trace chk).numbered } {}
+      Reads v (State.init v) {}
         ((e.pairReached chk hv hm).trace chk).numbered ∧ TakesPair v P e.w a b (e.pairReached chk hv hm).run := by
   obtain ⟨n, -, hw, hx, -⟩ := bfs_pairs chk hv e.init (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.pairReached chk hv hm)⟩

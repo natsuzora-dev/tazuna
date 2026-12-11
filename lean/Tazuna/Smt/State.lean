@@ -171,7 +171,8 @@ inductive SymInput (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event
       (value : Term (L.sort (answerTy shs[k].output shs[k].rejection)))
   | unmatched (t : Ty) (to : Term .int) (value : Term (L.sort t))
   | event (i : Fin v.subscriptions.length) (value : Term (L.sort (v.subscriptions.get i).event))
-  | clock (time : Term .int) (timer : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key)))
+  | clock (advance : Term .int)
+  | timer (j : Fin v.machines.length) (key : Term (L.sort (v.machines.get j).key))
 
 inductive StepKind where
   | command (rejection : Ty)
@@ -187,7 +188,7 @@ def SymInput.stepKind {L : Layout} {v : ServiceV} {shs : List (PendingShape v.ev
   | .answer .. => .answer
   | .unmatched .. => .unmatched
   | .event .. => .event
-  | .clock .. => .clock
+  | .clock .. | .timer .. => .clock
 
 def decodeAnswer (t : Ty) (to : Term .int) (value : Term (L.sort t)) : Option (Input v) :=
   if h : t.isData = true then
@@ -205,10 +206,9 @@ def SymInput.decode {shs : List (PendingShape v.event)} {n : Nat} (hc : v.caller
     (decodeV L v.caller (caller.denote M)).bind fun c =>
     (decodeV L _ (input.denote M)).map fun x => .query i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).input_data x)
   | .event i value => (decodeV L _ (value.denote M)).map fun x => .event i (Ty.down _ (v.subscriptions.get i).event_data x)
-  | .clock time none => (intOf (time.denote M)).map (.clock · none)
-  | .clock time (some ⟨j, k⟩) => (intOf (time.denote M)).bind fun t =>
-    (decodeV L (v.machines.get j).key (k.denote M)).map fun x =>
-      .clock t (some ⟨j, Ty.down _ (v.machines.get j).key_data x⟩)
+  | .clock advance => (natOf (advance.denote M)).map .clock
+  | .timer j k => (decodeV L (v.machines.get j).key (k.denote M)).map fun x =>
+      .timer ⟨j, Ty.down _ (v.machines.get j).key_data x⟩
 
 end
 
@@ -229,16 +229,16 @@ def SymInput.kind : SymInput L v shs n → PickKind v
   | .query i _ _ => .query i
   | .answer .. | .unmatched .. => .answer
   | .event i _ => .event i
-  | .clock _ none => .clock
-  | .clock _ (some ⟨j, _⟩) => .timer j
+  | .clock _ => .clock
+  | .timer j _ => .timer j
 
 def _root_.Tazuna.Ir.Input.kind : Input v → PickKind v
   | .command i _ _ => .command i
   | .query i _ _ => .query i
   | .answer .. => .answer
   | .event i _ => .event i
-  | .clock _ none => .clock
-  | .clock _ (some t) => .timer t.machine
+  | .clock _ => .clock
+  | .timer t => .timer t.machine
 
 end
 
@@ -503,19 +503,18 @@ def TimerDen (M : Model) (L : Layout) {r e : Ty} (ms : List (MachineV r e)) :
       RelV L (ms.get t.machine).key (Ty.up _ (ms.get t.machine).key_data t.key) (k.denote M)
   | _, _ => False
 
-theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true} {st : Term .int}
-    {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} {x : Input v}
-    (h : (SymInput.clock (shs := shs) (slots := n) st tm).decode M L hc = some x) :
-    ∃ time t, x = .clock time t ∧ st.denote M = .int time ∧ TimerDen M L v.machines tm t := by
-  cases tm with
-  | none =>
-    obtain ⟨t, h1, rfl⟩ := map_some.1 h
-    exact ⟨t, none, rfl, intOf_eq h1, trivial⟩
-  | some p =>
-    obtain ⟨j, k⟩ := p
-    obtain ⟨t, h1, h⟩ := bind_some.1 h
-    obtain ⟨y, h2, rfl⟩ := map_some.1 h
-    exact ⟨t, _, rfl, intOf_eq h1, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
+theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true} {a : Term .int}
+    {x : Input v} (h : (SymInput.clock (shs := shs) (slots := n) a).decode M L hc = some x) :
+    ∃ advance : Nat, x = .clock advance ∧ a.denote M = .int (Int.ofNat advance) := by
+  obtain ⟨k, h1, rfl⟩ := map_some.1 h
+  exact ⟨k, rfl, natOf_eq h1⟩
+
+theorem decode_timer {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
+    {j : Fin v.machines.length} {k : Term (L.sort (v.machines.get j).key)} {x : Input v}
+    (h : (SymInput.timer (shs := shs) (slots := n) j k).decode M L hc = some x) :
+    ∃ t, x = .timer t ∧ TimerDen M L v.machines (some ⟨j, k⟩) (some t) := by
+  obtain ⟨y, h2, rfl⟩ := map_some.1 h
+  exact ⟨_, rfl, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
 theorem decode_answer {t : Ty} {toT : Term .int} {valT : Term (L.sort t)} {x : Input v} (h : decodeAnswer M L t toT valT = some x) :
     ∃ (ht : t.isData = true) (to : Nat) (value : t.den0), x = .answer to ⟨t, value⟩ ∧
@@ -539,8 +538,8 @@ def SymInput.wf {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs
   | .answer k _ to value => (atomsT L .wf (answerTy shs[k].output shs[k].rejection) value).map (andT (.le (.int 0) to))
   | .unmatched t to value => (atomsT L .wf t value).map (andT (.le (.int 0) to))
   | .event i value => atomsT L .wf (v.subscriptions.get i).event value
-  | .clock _ none => some tt
-  | .clock _ (some ⟨j, k⟩) => atomsT L .wf (v.machines.get j).key k
+  | .clock advance => some (.le (.int 0) advance)
+  | .timer j k => atomsT L .wf (v.machines.get j).key k
 
 end
 
@@ -579,14 +578,13 @@ theorem SymInput.wf_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc 
   | event i value =>
     obtain ⟨y, h1, -⟩ := map_some.1 h
     exact wfT_of_decodeV hw h1
-  | clock time tm =>
-    cases tm with
-    | none => cases hw; exact holds_tt
-    | some p =>
-      obtain ⟨j, k⟩ := p
-      obtain ⟨t, -, h⟩ := bind_some.1 h
-      obtain ⟨y, h2, -⟩ := map_some.1 h
-      exact wfT_of_decodeV hw h2
+  | clock advance =>
+    cases hw
+    obtain ⟨k, h1, -⟩ := map_some.1 h
+    exact natOf_holds h1
+  | timer j k =>
+    obtain ⟨y, h2, -⟩ := map_some.1 h
+    exact wfT_of_decodeV hw h2
 
 end
 

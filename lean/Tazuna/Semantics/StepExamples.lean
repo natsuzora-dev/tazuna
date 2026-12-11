@@ -164,8 +164,8 @@ def s0 : State svc := State.init svc
 def cmd (caller amount : Int) : Input svc := .command ⟨0, by decide⟩ caller amount
 def summary (s : State svc) (i : Input svc) : String := (step svc s i).outcome.summary
 def after (s : State svc) (is : List (Input svc)) : State svc := (run svc s is).1
-def wait (t : Int) : Input svc := .clock t none
-def ring (t : Int) : Input svc := .clock t (some ⟨⟨0, by decide⟩, (0 : Int)⟩)
+def wait (advance : Nat) : Input svc := .clock advance
+def ring : Input svc := .timer ⟨⟨0, by decide⟩, (0 : Int)⟩
 
 #guard summary s0 (cmd 2 5) == "invalid callers"
 #guard summary s0 (cmd 1 500) == "invalid rules [small]"
@@ -178,18 +178,17 @@ def ring (t : Int) : Input svc := .clock t (some ⟨⟨0, by decide⟩, (0 : Int
 #guard let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.records i).isSome) == [[false]]
 #guard let s := after s0 [cmd 1 5, cmd 1 1]
   s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.records i).map (·.1)) == [[some 10]]
-#guard summary (after s0 [cmd 1 5, cmd 1 1]) (ring 9) == "notEnabled timerNotDue"
+#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 9]) ring == "notEnabled timerNotDue"
 #guard (step svc (after s0 [cmd 1 5, cmd 1 1]) (wait 10)).out.length == 0
-#guard (step svc (after s0 [cmd 1 5, cmd 1 1, wait 12]) (ring 12)).out.map (·.name) == ["ping"]
+#guard (step svc (after s0 [cmd 1 5, cmd 1 1, wait 12]) ring).out.map (·.name) == ["ping"]
 #guard summary (after s0 [cmd 1 5, cmd 1 1]) (wait 13) == "notEnabled timerLate"
-#guard summary (after s0 [cmd 1 5, cmd 1 1]) (ring 13) == "notEnabled timerLate"
-#guard (step svc (after s0 [cmd 1 5, cmd 1 1]) (ring 10)).out.map (·.name) == ["ping"]
-#guard summary (after s0 [cmd 1 5, cmd 1 1, ring 10]) (ring 10) == "notEnabled timerNotDue"
-#guard summary (after s0 [wait 5]) (wait 4) == "notEnabled clockBackwards"
-#guard summary (after s0 [cmd 1 5, cmd 1 1, ring 10]) (.answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) ==
+#guard (step svc (after s0 [cmd 1 5, cmd 1 1, wait 10]) ring).out.map (·.name) == ["ping"]
+#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) ring == "notEnabled timerNotDue"
+#guard (after s0 [wait 5, wait 4]).now == 9
+#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) ==
   "accepted"
 #guard summary s0 (.answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) == "notEnabled unmatched"
-#guard summary (after s0 [cmd 1 5, cmd 1 1, ring 10]) (.answer 0 ⟨.int, (0 : Int)⟩) == "notEnabled unmatched"
+#guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.answer 0 ⟨.int, (0 : Int)⟩) == "notEnabled unmatched"
 private def sendE {Γ : List Ty} (n : Int) : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestCommand [.int, .int, .int, .int, .str] rfl default)
     (.cons addE (.cons (.int n) (.cons (keptE 5 (.lam (.list .nil default))) .nil)))
@@ -287,7 +286,7 @@ instance runnable_asking : Runnable asking := Runnable.of_effects (by
   (by intro x hx; cases hx)
 def askingUntil : List (Input asking) :=
   [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
-    .clock 10 (some ⟨⟨0, by decide⟩, (0 : Int)⟩)]
+    .clock 10, .timer ⟨⟨0, by decide⟩, (0 : Int)⟩]
 #guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩]) == "notEnabled responseBreaks"
 #guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩, .answer 0 ⟨.int, (3 : Int)⟩]) == "accepted"
 def specWith (xs : List ExternalV) : SpecV := Prim.spec.den default [] rfl (([svc.decl] : List ServiceDecl), xs, ())

@@ -18,8 +18,8 @@ theorem mem_unrollKinds {L : Layout} {v : ServiceV} {shs : List (PendingShape v.
         p ∈ (if ans then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
           (2, fun b => .answer k j (.var b) (.var (b + 1))) else [])) ∨
         ∃ i, i ∈ List.finRange v.subscriptions.length ∧ (1, fun b => .event i (.var b)) = p) ∨
-      p = (1, fun b => .clock (.var b) none) ∨
-        ∃ j, j ∈ v.timed ∧ (2, fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)) = p := by
+      p = (1, fun b => .clock (.var b)) ∨
+        ∃ j, j ∈ v.timed ∧ (1, fun b => .timer j (.var b)) = p := by
   simp only [unrollKinds, PickKind.all, List.flatMap_append, List.flatMap_map, List.flatMap_cons, List.flatMap_nil,
     List.append_nil, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_cons, PickKind.inputs,
     List.mem_ite_nil_right, List.map_cons, List.map_nil, List.not_mem_nil, or_false, List.mem_finRange, true_and] at hp
@@ -87,7 +87,8 @@ def StepOut.after {L : Layout} {v : ServiceV} {n : Nat} (S : SymState L v (shape
   | .answer .., .answer o => (andT o.holds o.finish.ok, o.finish.state S.now)
   | .unmatched .., .unmatched _ => (.bool false, S)
   | .event .., .event o => (o.ok, o.state S.now)
-  | .clock time _, .clock o => (andT o.taken o.finish.ok, o.finish.state time)
+  | .clock advance, .clock o => (andT o.taken o.finish.ok, o.finish.state (.share (.add S.now advance)))
+  | .timer .., .clock o => (andT o.taken o.finish.ok, o.finish.state S.now)
 
 section
 variable (L : Layout) {P : List AnySite} {v : ServiceV} {n : Nat}
@@ -98,7 +99,7 @@ def SymInput.validT (fresh : Term .int) : SymInput L v (shapes v) n → Except E
     let c ← need (lacksData v.caller) (atomsT L (.names fresh) v.caller caller)
     let x ← need (lacksData (v.commands.get i).input) (atomsT L (.names fresh) (v.commands.get i).input input)
     pure (andT c x)
-  | .query .. | .clock .. | .unmatched .. => pure tt
+  | .query .. | .clock .. | .timer .. | .unmatched .. => pure tt
   | .answer k _ _ value =>
     let t := answerTy (shapes v)[k].output (shapes v)[k].rejection
     need (lacksData t) (atomsT L (.names fresh) t value)
@@ -111,8 +112,8 @@ def SymInput.knownT (shown : List (Term .bool × Term (L.sort .id))) : SymInput 
   | .query i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.queries.get i).input input)
   | .answer k _ _ value => Smt.knownT L shown (answerTy (shapes v)[k].output (shapes v)[k].rejection) value
   | .event i value => Smt.knownT L shown (v.subscriptions.get i).event value
-  | .clock _ (some ⟨j, k⟩) => Smt.knownT L shown (v.machines.get j).key k
-  | .clock _ none | .unmatched .. => tt
+  | .timer j k => Smt.knownT L shown (v.machines.get j).key k
+  | .clock _ | .unmatched .. => tt
 
 end
 

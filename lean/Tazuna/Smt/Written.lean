@@ -110,8 +110,8 @@ def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInp
   | .answer k _ _ value => capT L L.written.atMost (answerTy shs[k].output shs[k].rejection) value
   | .unmatched t _ value => capT L L.written.atMost t value
   | .event i value => capT L L.written.atMost (v.subscriptions.get i).event value
-  | .clock _ none => tt
-  | .clock _ (some ⟨j, k⟩) => capT L L.written.atMost (v.machines.get j).key k
+  | .clock _ => tt
+  | .timer j k => capT L L.written.atMost (v.machines.get j).key k
 
 end
 
@@ -428,21 +428,14 @@ theorem inputT_iff {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} 
     obtain ⟨y, rfl, h1⟩ := decode_event h
     rw [inputT, capT_iff _ _ _ _ (relV_up _ _ _ _ h1)]
     rfl
-  | clock st tm =>
-    obtain ⟨time, t, rfl, -, ht⟩ := decode_clock h
-    cases tm with
-    | none =>
-      cases t with
-      | none => exact iff_of_true holds_tt rfl
-      | some _ => exact ht.elim
-    | some p =>
-      obtain ⟨j, k⟩ := p
-      cases t with
-      | none => exact ht.elim
-      | some t =>
-        obtain ⟨rfl, h1⟩ := ht
-        rw [inputT, capT_iff _ _ _ _ (relV_up _ _ _ _ h1)]
-        rfl
+  | clock a =>
+    obtain ⟨_, rfl, -⟩ := decode_clock h
+    exact iff_of_true holds_tt rfl
+  | timer j k =>
+    obtain ⟨t, rfl, ht⟩ := decode_timer h
+    obtain ⟨rfl, h1⟩ := ht
+    rw [inputT, capT_iff _ _ _ _ (relV_up _ _ _ _ h1)]
+    rfl
 
 end
 

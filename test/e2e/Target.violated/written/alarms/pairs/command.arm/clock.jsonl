@@ -1,9 +1,9 @@
 {"format":1,"service":"alarms"}
-{"caller":{"tag":"Opener"},"id":"1","in":"request","name":"open","payload":1,"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"key":1,"tag":"Opened"}}
-{"in":"clock","time":51}
-{"caller":{"tag":"Opener"},"id":"2","in":"request","name":"arm","payload":1,"time":51}
-{"out":"response","outcome":"accepted","time":51,"to":"2"}
-{"out":"event","time":51,"value":{"key":1,"tag":"Armed"}}
-{"in":"clock","time":51}
+{"caller":{"tag":"Opener"},"id":"1","in":"request","name":"open","payload":1}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"key":1,"tag":"Opened"}}
+{"advance":51,"in":"clock"}
+{"caller":{"tag":"Opener"},"id":"2","in":"request","name":"arm","payload":1}
+{"out":"response","outcome":"accepted","to":"2"}
+{"out":"event","value":{"key":1,"tag":"Armed"}}
+{"advance":0,"in":"clock"}

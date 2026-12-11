@@ -117,17 +117,15 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     obtain ⟨y, h⟩ := decode_of_wf hw hs.1 hH
     simp only [List.get_eq_getElem] at h
     exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h])
-  | clock time tm =>
-    cases tm with
-    | none =>
-      obtain ⟨k, hk⟩ := hs.1
-      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, hk, intOf])
-    | some p =>
-      obtain ⟨j, key⟩ := p
-      obtain ⟨k, hk⟩ := hs.1
-      obtain ⟨y, h⟩ := decode_of_wf hw hs.2.1 hH
-      simp only [List.get_eq_getElem] at h
-      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, hk, intOf, h])
+  | clock advance =>
+    cases hw
+    obtain ⟨k, hk⟩ := hs.1
+    have h0 : 0 ≤ k := by simpa [Holds, Term.denote, hk, Val.toBool, Val.toInt] using hH
+    exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, natOf, hk, h0])
+  | timer j key =>
+    obtain ⟨y, h⟩ := decode_of_wf hw hs.1 hH
+    simp only [List.get_eq_getElem] at h
+    exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h])
 
 end
 

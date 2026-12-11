@@ -32,8 +32,8 @@ def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
   | .query i caller input => Ir.idsOf v.caller caller ++ Ir.idsOf (v.queries.get i).input input
   | .answer _ ⟨t, value⟩ => Ir.idsOf t value
   | .event i value => Ir.idsOf (v.subscriptions.get i).event value
-  | .clock _ none => []
-  | .clock _ (some t) => Ir.idsOf _ t.key
+  | .clock _ => []
+  | .timer t => Ir.idsOf _ t.key
 
 def _root_.Tazuna.Ir.Result.shownIds (r : Result v) : List IdV :=
   (match r.outcome with

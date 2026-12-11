@@ -505,22 +505,35 @@ theorem dueAt_ren {r e : Ty} {R : ValRen} {m : MachineV r e} (hm : m.Equivariant
     obtain ⟨b1, b2⟩ := b
     exact decide_eq_decide.2 (ValRen.point_ms_iff hab.1 hnow).2.1
 
-theorem clockLines_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) {t t' : Int} (ht : R.ctr.point .ms t t') :
-    Forall2 (Input.Renaming R) (clockLines a t) (clockLines b t') := by
-  refine ⟨.clock ht .none, forall2_flatMap_same _ fun j _ => forall2_map2 (fun i i' hi => .clock ht (.some j hi.1))
-    (forall2_filter (fun i i' hi => dueAt_ren (ho.equi.machines _ (List.get_mem _ _)) h.state.1 ht hi)
-      (machinesGet_ren h.state.2.1 j))⟩
+theorem timerLines_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) :
+    Forall2 (Input.Renaming R a.state.now b.state.now) (timerLines a) (timerLines b) :=
+  forall2_flatMap_same _ fun j _ => forall2_map2 (fun _ _ hi => .timer (.some j hi.1))
+    (forall2_filter (fun _ _ hi => dueAt_ren (ho.equi.machines _ (List.get_mem _ _)) h.state.1 h.state.2.2.2.1 hi)
+      (machinesGet_ren h.state.2.1 j))
+
+/-- The times a clock line moves two related states to are related: the advance to a related time, or none where
+that time is behind. -/
+theorem point_advance {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht : R.ctr.point .ms t t') :
+    R.ctr.point .ms (s.now + ((t - s.now).toNat : Nat)) (s'.now + ((t' - s'.now).toNat : Nat)) := by
+  have h := (ValRen.point_ms_iff ht hs.2.2.2.1).2.2
+  by_cases hlt : t < s.now
+  · have hlt' := h.1 hlt
+    rw [show s.now + ((t - s.now).toNat : Nat) = s.now by omega, show s'.now + ((t' - s'.now).toNat : Nat) = s'.now by omega]
+    exact hs.2.2.2.1
+  · have hlt' : ¬ t' < s'.now := fun h' => hlt (h.2 h')
+    rw [show s.now + ((t - s.now).toNat : Nat) = t by omega, show s'.now + ((t' - s'.now).toNat : Nat) = t' by omega]
+    exact ht
 
 theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v)
     (hmo : R.ctr.Mono) (sc : Tries) {a b : Node v} (ha : PendingInv P a.state) (h : NodeRen R a b) :
-    Forall2 (Input.Renaming R) (inputsOf sc a) (inputsOf sc b) := by
+    Forall2 (Input.Renaming R a.state.now b.state.now) (inputsOf sc a) (inputsOf sc b) := by
   have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
   have hcaller := hw _ Trace.caller_wire
   have hts := times_rel ho sc h
   unfold inputsOf
   simp only
-  refine forall2_append (forall2_append (forall2_append (forall2_append ?_ ?_) ?_) ?_)
-    (forall2_flatMap2 (fun _ _ ht => clockLines_rel ho h ht) (clockTimes_rel ho sc h))
+  refine forall2_append (forall2_append (forall2_append (forall2_append (forall2_append ?_ ?_) ?_) ?_)
+    (forall2_map2 (fun _ _ ht => .clock (point_advance h.state ht)) (clockTimes_rel ho sc h))) (timerLines_rel ho h)
   · refine forall2_flatMap_same _ fun i _ => ?_
     have hd := domainOf_rel hmo h sc hts .command none (v.commands.get i).name
     exact forall2_flatMap2 (r := Ty.rel0 R.ctr v.caller) (fun c c' hc => forall2_map2 (fun x x' hx => Input.Renaming.command i hc hx)
@@ -659,13 +672,14 @@ theorem variantOf_rel {P : ValRen} : {t : Ty} → {x y : t.den0} → Ty.rel0 P t
 theorem _root_.Tazuna.Ir.RequestV.Rel.name_eq {P : ValRen} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel P r r') : r.name = r'.name := by
   cases h; rfl
 
-theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x') :
+theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R s.now s'.now x x') :
     inputKind v s x = inputKind v s' x' := by
   cases hx with
   | command i _ hx => simp only [inputKind, kindVariant, variantOf_rel hx]
   | query i _ hx => simp only [inputKind, kindVariant, variantOf_rel hx]
   | event i hx => simp only [inputKind, kindVariant, variantOf_rel hx]
-  | clock _ htm => cases htm <;> rfl
+  | clock _ => rfl
+  | timer htm => cases htm; rfl
   | @answer to to' w w' hto hw =>
     have hf := forall2_find? (p := (·.id == to)) (q := (·.id == to')) (fun _ _ h => PartialBijection.rel_beq h.1 hto) hs.2.2.1
     cases hw with
@@ -678,7 +692,7 @@ theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (
         obtain ⟨-, -, hext, hreq⟩ := hpq
         simp only [Option.map_some, hext, hreq.name_eq, kindVariant, variantOf_rel hxy]
 
-theorem classes_rel {x x' : Input v} (hx : Input.Renaming R x x') {r r' : Result v} (hr : ResultRen R r r') :
+theorem classes_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now now' x x') {r r' : Result v} (hr : ResultRen R r r') :
     classes v x r = classes v x' r' := by
   obtain ⟨-, ho, hev, hout⟩ := hr
   unfold classes
@@ -745,7 +759,7 @@ theorem watchNext_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) {r r' 
       (forall2_zip_same v.responses h.watch)
   exact ⟨zipIdx_filter_eq (fun _ _ h => h.1) 0 hsteps, forall2_map2 (fun _ _ h => h.2) hsteps⟩
 
-theorem writtenIds_rel {x x' : Input v} (hx : Input.Renaming R x x') {r r' : Result v} (hr : ResultRen R r r') :
+theorem writtenIds_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now now' x x') {r r' : Result v} (hr : ResultRen R r r') :
     Multi (IdV.Rel R.ctr) (r.writtenIds x) (r'.writtenIds x') := by
   obtain ⟨-, ho, hev, hout⟩ := hr
   have hw : x.wraps = x'.wraps := by cases hx <;> rfl
@@ -770,14 +784,14 @@ theorem writtenIds_rel {x x' : Input v} (hx : Input.Renaming R x x') {r r' : Res
     cases hw with | mk h => exact idsOf_rel h
 
 theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
-    (hx : Input.Renaming R x x') {r r' : Result v} (hr : ResultRen R r r') :
+    (hx : Input.Renaming R a.state.now b.state.now x x') {r r' : Result v} (hr : ResultRen R r r') :
     Forall2 (IdV.Rel R.ctr) (shownNext a x r) (shownNext b x' r') :=
   sortIds_rel hmo (Multi.filter (fun _ _ hxy => contains_rel (stateLeaves_rel idLeaf_rel hr.1) hxy)
     ((Multi.of_forall2 h.shown).append (Multi.filter (fun x y hxy => by
       rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (writtenIds_rel hx hr))))
 
 theorem move_rel [Runnable v] (w : Written) (ho : Ordered v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
-    (hx : Input.Renaming R x x') :
+    (hx : Input.Renaming R a.state.now b.state.now x x') :
     classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
       (move w a x).broken = (move w b x').broken ∧ Option.Rel (NodeRen R) (move w a x).next (move w b x').next ∧

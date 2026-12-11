@@ -34,15 +34,15 @@ def at_ (t : Int) (evs : List Int) : Moment .int := ⟨t, evs⟩
 #guard respNext.violated [at_ 0 [1, 5], at_ 5 [2], at_ 11 []]
 #guard !respNext.violated [at_ 0 [1, 5], at_ 5 [2, 6], at_ 11 []]
 
-#guard (resp 5 99).violatedBy s0 [cmd 1 5, .clock 11 none]
-#guard !(resp 5 99).violatedBy s0 [cmd 1 5, .clock 10 none]
+#guard (resp 5 99).violatedBy s0 [cmd 1 5, .clock 11]
+#guard !(resp 5 99).violatedBy s0 [cmd 1 5, .clock 10]
 #guard Step.timely (after s0 [cmd 1 5, cmd 1 1]) 12
 #guard !Step.timely (after s0 [cmd 1 5, cmd 1 1]) 13
 def overdue : State svc := { after s0 [cmd 1 5, cmd 1 1] with now := 20 }
-#guard Step.timelyAt overdue (ring 20)
-#guard summary overdue (ring 20) == "accepted"
-#guard summary overdue (wait 21) == "notEnabled timerLate"
-#guard summary (after overdue [ring 20]) (wait 30) == "accepted"
+#guard Step.timelyAt overdue ring
+#guard summary overdue ring == "accepted"
+#guard summary overdue (wait 1) == "notEnabled timerLate"
+#guard summary (after overdue [ring]) (wait 10) == "accepted"
 def lax : ServiceV := { svc with machines := [{ watch with timers := watch.timers.map ({ · with lateness := .unbounded }) }] }
 instance runnable_lax : Runnable lax := Runnable.of_effects (by
     intro m hm key st records now eff heff
@@ -53,7 +53,7 @@ instance runnable_lax : Runnable lax := Runnable.of_effects (by
       rfl) key st records now eff heff)
   (by intro x hx; cases hx)
 #guard StepExamples.last lax [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
-  .clock 100 none] == "accepted"
+  .clock 100] == "accepted"
 
 def rules : RuleNames := fun n => if n == "add" then ["small"] else []
 
@@ -68,7 +68,7 @@ def covered (xs : List (Input svc)) (x : Input svc) : Bool :=
 
 #guard (classes svc (cmd 1 500) (step svc s0 (cmd 1 500))) == [.invalidRules "add" "small"]
 #guard covered [] (cmd 2 5) && covered [] (cmd 1 0) && covered [] (cmd 1 5)
-#guard (classes svc (ring 10) (step svc (after s0 [cmd 1 5, cmd 1 1]) (ring 10))) ==
+#guard (classes svc ring (step svc (after s0 [cmd 1 5, cmd 1 1, wait 10]) ring)) ==
   [.request "mail" "ping"]
 
 end Tazuna.Ir.RunExamples

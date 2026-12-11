@@ -16,13 +16,14 @@ import {
   specMail,
   webhookRoute,
 } from "./mapping.ts";
-import { type Header, type Json, type Line, parseJson, type Response, type Untimed } from "./trace.ts";
+import { type Header, type Json, type Line, parseJson, type Response } from "./trace.ts";
 
 export class Recorder {
   readonly header: Header;
   readonly lines: Line[] = [];
   readonly mapping: ServiceMapping;
   readonly #clock: Clock;
+  #time: number;
   readonly #made = new Set<string>();
   #queue: Promise<unknown> = Promise.resolve();
 
@@ -30,12 +31,20 @@ export class Recorder {
     this.header = { format: 1, service };
     this.mapping = mappings[service];
     this.#clock = clock;
+    this.#time = clock.now();
   }
 
   readonly id: IdOf = (id) => (this.#made.has(id) ? { fresh: id } : id);
 
-  write(line: Untimed<Line>): void {
-    this.lines.push({ ...line, time: this.#clock.now() });
+  write(line: Line): void {
+    this.lines.push(line);
+  }
+
+  /** The time that passed since the last clock line, which is the only line that moves the service's time. */
+  writeClock(): void {
+    const now = this.#clock.now();
+    this.write({ in: "clock", advance: now - this.#time });
+    this.#time = now;
   }
 
   writePublished(event: DomainEvent): void {
@@ -152,14 +161,14 @@ export function recordService(service: Service, recorder: Recorder): Service {
     },
     wake: () =>
       recorder.input(async () => {
-        recorder.write({ in: "clock" });
+        recorder.writeClock();
         return service.wake();
       }),
     run: (job) =>
       recorder.input(async () => {
         const timer = mapping.timers[job.timer];
         if (!timer) throw new Error(`${service.name} ran a ${job.timer} job, which the mapping does not know`);
-        recorder.write({ in: "clock", machine: timer.machine, key: timer.key(job.key, recorder.id) });
+        recorder.write({ in: "timer", machine: timer.machine, key: timer.key(job.key, recorder.id) });
         await service.run(job);
         published();
       }),

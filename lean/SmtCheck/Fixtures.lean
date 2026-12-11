@@ -239,7 +239,7 @@ def dueSites : List AnySite := Tazuna.Ir.ExprAt.sites .nil (startEffectOf dueT)
 
 def clockFireScript (slots : Nat) : Except String Script :=
   let w := stateWidth clockFireSvc
-  boundScript (svcLayout (writeSvcOf dueM) slots) dueSites clockFireSvc fun _ => pure (.clock (.var w) (some ⟨⟨0, by decide⟩, .var (w + 1)⟩))
+  boundScript (svcLayout (writeSvcOf dueM) slots) dueSites clockFireSvc fun _ => pure (.timer ⟨0, by decide⟩ (.var w))
 
 def eventsLayout (slots : Nat) : Layout := svcLayout writeSvc slots [] [(.list .int, slots)]
 
@@ -400,5 +400,5 @@ def tickSites (cascade : Int) : List AnySite := reachSites (tickSvc cascade)
 def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
   let w := stateWidth (tickSvc cascade)
   boundScript (svcLayout (tickSvc cascade) slots) (tickSites cascade) (tickSvc cascade) fun _ =>
-    pure (.clock (.var w) (some ⟨⟨0, Nat.zero_lt_succ _⟩, .var (w + 1)⟩))
+    pure (.timer ⟨0, Nat.zero_lt_succ _⟩ (.var w))
 

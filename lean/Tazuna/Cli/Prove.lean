@@ -76,11 +76,10 @@ def inputWire {v : ServiceV} : Input v → Show CanonicalWire
   | .event i value => do
     let x := v.subscriptions.get i
     pure (CanonicalWire.obj [("event", .str x.name), ("value", ← wireOf x.event value)] (by simp))
-  | .clock time none => pure (CanonicalWire.obj [("clock", .num time)] (by simp))
-  | .clock time (some t) => do
+  | .clock advance => pure (CanonicalWire.obj [("clock", .num advance)] (by simp))
+  | .timer t => do
     let m := v.machines.get t.machine
-    pure (CanonicalWire.obj [("clock", .num time), ("machine", .str m.name), ("key", ← wireOf m.key t.key)]
-      (by simp))
+    pure (CanonicalWire.obj [("timer", .str m.name), ("key", ← wireOf m.key t.key)] (by simp))
 
 /-- A question about one input kind's step of the service `v`: about the step alone, or about one target, a response
 by its place in `v.responses`. -/

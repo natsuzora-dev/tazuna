@@ -1,4 +1,0 @@
-{"format":1,"service":"counter"}
-{"in":"clock","time":10}
-{"in":"clock","time":5}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":1,"time":5}

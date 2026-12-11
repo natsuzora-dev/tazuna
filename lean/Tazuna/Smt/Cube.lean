@@ -236,11 +236,8 @@ theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M
   | answer => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer h; rfl
   | unmatched => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer h; rfl
   | event => obtain ⟨_, rfl, -⟩ := decode_event h; rfl
-  | clock st tm =>
-    obtain ⟨_, t, rfl, -, htm⟩ := decode_clock h
-    match tm, t, htm with
-    | none, none, _ => rfl
-    | some ⟨j, k⟩, some t, ⟨hj, _⟩ => subst hj; rfl
+  | clock => obtain ⟨_, rfl, -⟩ := decode_clock h; rfl
+  | timer j k => obtain ⟨t, rfl, hj, -⟩ := decode_timer h; subst hj; rfl
 
 inductive Cover (v : ServiceV) (d : Nat) (Leaf : List (PickKind v) → Prop) (Dead : PickKind v → Prop) :
     List (PickKind v) → Prop

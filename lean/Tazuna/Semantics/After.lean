@@ -5,7 +5,7 @@ namespace Tazuna.Ir.Step
 variable (T : List TypeDecl) {v : ServiceV}
 
 /-- What a step's events and internal steps leave before the invariant check, or none when the step ends before
-it: Invalid, rejected, a fault, a query, a notEnabled clock line, a timer not due. -/
+it: Invalid, rejected, a fault, a query, a clock line past a timer's bound, a timer not due. -/
 def settled [Runnable v] (s : State v) (x : Input v) : Option (Acc v) :=
   (begins s x).bind fun a => (settle v.cascadeNat a).toOption
 
@@ -131,7 +131,7 @@ theorem begin_error [Runnable v] {s : State v} {x : Input v} {f : Fault}
     obtain ⟨_, _⟩ := w
     rcases hi with ⟨h, _⟩ | ⟨_, _, _, _, h⟩ <;> cases h
   | event => exact hi.elim
-  | clock => rcases hi with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  | clock | timer => rcases hi with ⟨_, h⟩ | ⟨_, _, h⟩ <;> cases h
 
 end Step
 

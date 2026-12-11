@@ -1,7 +1,7 @@
 {"format":1,"service":"pool"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"make","payload":null,"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"id":{"fresh":"p"},"tag":"Made"}}
-{"out":"event","time":0,"value":{"id":{"fresh":"q"},"tag":"Made"}}
-{"caller":{"tag":"User"},"id":"2","in":"request","name":"mark","payload":{"fresh":"p"},"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"2"}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"make","payload":null}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"id":{"fresh":"p"},"tag":"Made"}}
+{"out":"event","value":{"id":{"fresh":"q"},"tag":"Made"}}
+{"caller":{"tag":"User"},"id":"2","in":"request","name":"mark","payload":{"fresh":"p"}}
+{"out":"response","outcome":"accepted","to":"2"}

@@ -54,8 +54,13 @@ for (const file of readdirSync(from, { recursive: true }).filter((name) => name.
         break;
       }
       case "clock": {
-        trace.push(line.machine === undefined ? line : { ...line, key: ownTraceId(line.key) });
-        todo.clock(line.time, line.machine === undefined ? undefined : ownTask(line.key));
+        trace.push(line);
+        todo.clock(line.advance);
+        break;
+      }
+      case "timer": {
+        trace.push({ ...line, key: ownTraceId(line.key) });
+        todo.timer(ownTask(line.key));
         break;
       }
     }

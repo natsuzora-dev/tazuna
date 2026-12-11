@@ -1,28 +1,28 @@
 {"format":1,"service":"counter"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":5,"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"amount":5,"tag":"Added"}}
-{"out":"event","time":0,"value":{"id":{"fresh":"id1"},"tag":"Tagged"}}
-{"caller":{"tag":"User"},"id":"2","in":"request","name":"total","payload":null,"time":0}
-{"out":"response","outcome":"resolved","result":5,"time":0,"to":"2"}
-{"caller":{"tag":"User"},"id":"3","in":"request","name":"add","payload":0,"time":0}
-{"cause":"rules","out":"response","outcome":"invalid","rules":["positive"],"time":0,"to":"3"}
-{"caller":{"tag":"User"},"id":"4","in":"request","name":"add","payload":100,"time":0}
-{"out":"response","outcome":"rejected","rejection":{"tag":"TooBig"},"time":0,"to":"4"}
-{"caller":{"tag":"User"},"id":"5","in":"request","name":"pair","payload":null,"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"5"}
-{"out":"event","time":0,"value":{"id":{"fresh":"id2"},"tag":"Made"}}
-{"out":"event","time":0,"value":{"id":{"fresh":"id3"},"tag":"Made"}}
-{"caller":{"tag":"User"},"id":"6","in":"request","name":"note","payload":{"amounts":[1,2,2],"big":123456789012345678901,"day":-1,"items":[3,1],"maybe":{"0":-3,"tag":"Some"},"names":[["a",false],["b",true]],"pair":[7,"x"],"tag":"Note","text":"für \"q\""},"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"6"}
-{"out":"event","time":0,"value":{"note":{"amounts":[1,2,2],"big":123456789012345678901,"day":-1,"items":[3,1],"maybe":{"0":-3,"tag":"Some"},"names":[["a",false],["b",true]],"pair":[7,"x"],"tag":"Note","text":"für \"q\""},"tag":"Noted"}}
-{"in":"event","name":"tick","time":0,"value":42}
-{"caller":{"tag":"User"},"id":"7","in":"request","name":"add","payload":1,"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"7"}
-{"out":"event","time":0,"value":{"amount":1,"tag":"Added"}}
-{"out":"event","time":0,"value":{"id":{"fresh":"id4"},"tag":"Tagged"}}
-{"in":"clock","time":10}
-{"in":"clock","key":0,"machine":"watch","time":10}
-{"external":"mail","id":"r1","name":"send","out":"request","payload":6,"time":10}
-{"in":"response","ok":null,"time":10,"to":"r1"}
-{"out":"event","time":10,"value":{"tag":"Pinged"}}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":5}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"amount":5,"tag":"Added"}}
+{"out":"event","value":{"id":{"fresh":"id1"},"tag":"Tagged"}}
+{"caller":{"tag":"User"},"id":"2","in":"request","name":"total","payload":null}
+{"out":"response","outcome":"resolved","result":5,"to":"2"}
+{"caller":{"tag":"User"},"id":"3","in":"request","name":"add","payload":0}
+{"cause":"rules","out":"response","outcome":"invalid","rules":["positive"],"to":"3"}
+{"caller":{"tag":"User"},"id":"4","in":"request","name":"add","payload":100}
+{"out":"response","outcome":"rejected","rejection":{"tag":"TooBig"},"to":"4"}
+{"caller":{"tag":"User"},"id":"5","in":"request","name":"pair","payload":null}
+{"out":"response","outcome":"accepted","to":"5"}
+{"out":"event","value":{"id":{"fresh":"id2"},"tag":"Made"}}
+{"out":"event","value":{"id":{"fresh":"id3"},"tag":"Made"}}
+{"caller":{"tag":"User"},"id":"6","in":"request","name":"note","payload":{"amounts":[1,2,2],"big":123456789012345678901,"day":-1,"items":[3,1],"maybe":{"0":-3,"tag":"Some"},"names":[["a",false],["b",true]],"pair":[7,"x"],"tag":"Note","text":"für \"q\""}}
+{"out":"response","outcome":"accepted","to":"6"}
+{"out":"event","value":{"note":{"amounts":[1,2,2],"big":123456789012345678901,"day":-1,"items":[3,1],"maybe":{"0":-3,"tag":"Some"},"names":[["a",false],["b",true]],"pair":[7,"x"],"tag":"Note","text":"für \"q\""},"tag":"Noted"}}
+{"in":"event","name":"tick","value":42}
+{"caller":{"tag":"User"},"id":"7","in":"request","name":"add","payload":1}
+{"out":"response","outcome":"accepted","to":"7"}
+{"out":"event","value":{"amount":1,"tag":"Added"}}
+{"out":"event","value":{"id":{"fresh":"id4"},"tag":"Tagged"}}
+{"advance":10,"in":"clock"}
+{"in":"timer","key":0,"machine":"watch"}
+{"external":"mail","id":"r1","name":"send","out":"request","payload":6}
+{"in":"response","ok":null,"to":"r1"}
+{"out":"event","value":{"tag":"Pinged"}}

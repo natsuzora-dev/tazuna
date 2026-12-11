@@ -15,12 +15,13 @@ It takes four kinds of input, one per step:
 - a request for one of its commands or queries, from a caller,
 - a response to a request it sent an external,
 - an event of a topic it subscribes to,
-- a clock line, which moves time and may fire one timer.
+- a clock line, which moves time on,
+- a timer line, which fires one instance's timer.
 
 Each step gives one outcome: accepted, resolved, rejected, invalid, notEnabled, or fault.
 Invalid and notEnabled both leave the state as it was, and they differ in who is wrong.
 An invalid request is one the service answers on the wire: `callers` does not list its caller, or its payload breaks a `validates` rule.
-A notEnabled input is one the state does not enable, such as a response to no pending request or a clock line that moves time back.
+A notEnabled input is one the state does not enable, such as a response to no pending request or a timer line whose timer is not due.
 No correct outside sends a notEnabled input, so `verify` reads one in a log as a difference from the spec.
 A fault is a bug in the spec, never a rejection: a broken invariant or `ensures` rule, more internal steps than `cascade_limit` allows, or an own request that its target does not accept.
 
@@ -79,7 +80,7 @@ So a spec cannot read an order it does not own:
 - A `Bag` is a multiset and offers no order to read. `bag.min_by` and `bag.max_by` return `Error(Tie)` instead of picking one of two equal items.
 - The out lines of one input and the pending requests are multisets, and ids compare up to renaming.
 - The order in which a spec lists declarations, services or externals, or a model lists advances, value sets or the values of one, means nothing. Reordering such a list changes no output.
-- A clock line fires one timer, the one it names, so timers due at one instant fire on separate clock lines in the order the log writes, as TLA+ makes each timer's firing its own action.
+- A timer line fires one timer, the one it names, so timers due at one instant fire on separate lines in the order the log writes, as TLA+ makes each timer's firing its own action.
 
 A step runs its own commands and queries first in, first out, as an Erlang process reads its mailbox.
 An event starts the requests of the machines in the order `machines` lists them, each machine's instances in the order of their keys, and then those of the reactions in the order `reactions` lists them.
@@ -90,7 +91,7 @@ Work whose order nobody owns is an external's: its responses arrive in any order
 ## A deadline is a value the data keeps
 
 A machine instance waits for a timer that `due` reads off its state and the data, and `due` sees no time.
-So a deadline is an instant written into the data by `apply`, from `ctx.now`, and a timer whose time has passed stays due until a clock line names it.
+So a deadline is an instant written into the data by `apply`, from `ctx.now`, and a timer whose time has passed stays due until a timer line names it.
 A spec cannot write an instant, only move and compare one, so moving every instant by the same amount changes no outcome.
 
 No real scheduler fires a timer at its due time, so a machine with timers says how late they fire, and `lateness` has no default.

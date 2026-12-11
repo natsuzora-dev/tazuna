@@ -376,6 +376,11 @@ theorem Step.begins_stepInv {P : List AnySite} {v : ServiceV} [Runnable v]
     (hP : SitesUnique P) (hv : v.Reach P) {s : State v} (hs : PendingInv P s) {x : Input v} {a : Acc v} (h : begins s x = some a) :
     PendingInv P a.state := by
   have hi := begins_inv h
+  have tick_inv : ∀ time t, TickStarts s time t a → PendingInv P a.state := fun time t hi => by
+    obtain ⟨s', effs, -, hf, h⟩ := hi
+    have hf' := fire_inv hv.1 { s with now := time } (PendingInv.congr hs rfl) t hf
+    rw [← h]
+    exact start_inv hP hv { state := s' } effs _ hf'.1 hf'.2.1 hf'.2.2
   cases x with
   | query => exact hi.elim
   | command i caller input => exact execCommand_inv hP hv _ hs _ _ _ hi.2 a (.inl rfl)
@@ -386,11 +391,8 @@ theorem Step.begins_stepInv {P : List AnySite} {v : ServiceV} [Runnable v]
     refine applyEvents_inv hP hv _ _ ?_
     exact ⟨fun p hp => hs.reach p (List.mem_filter.1 hp).1, fun p hp => hs.shaped p (List.mem_filter.1 hp).1⟩
   | event i value => rw [← hi]; exact applyEvents_inv hP hv _ _ hs
-  | clock time t =>
-    obtain ⟨s', effs, -, hf, h⟩ := hi
-    have hf' := fire_inv hv.1 { s with now := time } (PendingInv.congr hs rfl) t hf
-    rw [← h]
-    exact start_inv hP hv { state := s' } effs _ hf'.1 hf'.2.1 hf'.2.2
+  | clock advance => exact tick_inv _ _ hi
+  | timer t => exact tick_inv _ _ hi
 
 theorem step_inv {P : List AnySite} {v : ServiceV} [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (s : State v)
     (hs : PendingInv P s) (i : Input v) : PendingInv P (step v s i).state :=

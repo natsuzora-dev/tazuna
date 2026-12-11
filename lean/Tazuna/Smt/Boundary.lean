@@ -181,14 +181,11 @@ theorem dataTys_plainKeys {L : Layout} {v : ServiceV} {n : Nat} (hK : ∀ t ∈ 
     subst ht
     exact hK _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
       (List.mem_map_of_mem (List.get_mem _ i)))))
-  | clock _ tm =>
-    cases tm with
-    | none => simp [SymInput.dataTys, SymInput.slots] at ht
-    | some p =>
-      obtain ⟨j, _⟩ := p
-      simp [SymInput.dataTys, SymInput.slots] at ht
-      subst ht
-      exact hK _ (List.mem_append_right _ (List.mem_map_of_mem (List.get_mem _ j)))
+  | clock _ => simp [SymInput.dataTys, SymInput.slots] at ht
+  | timer j _ =>
+    simp [SymInput.dataTys, SymInput.slots] at ht
+    subst ht
+    exact hK _ (List.mem_append_right _ (List.mem_map_of_mem (List.get_mem _ j)))
 
 section
 variable (v : ServiceV) {bnd : BoundsV v.records}
@@ -242,27 +239,21 @@ theorem kindAvail {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v
       exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩)))
     simp only [List.get_eq_getElem] at hi
     simp [SymInput.tys, SymInput.slots, hi]
-  | clock x tm =>
-    cases tm with
-    | none =>
-      intro t ht
-      simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_singleton] at ht
-      subst ht; exact avail_int
-    | some p =>
-      obtain ⟨j, k⟩ := p
-      have ht := avail_stepTy (bnd := bnd) v hS (t := .tuple [(v.machines.get j).key])
-        (keyTuple_mem_stepTys (List.get_mem _ j))
-      have hk : Avail tb (Layout.ofService v bnd) (v.machines.get j).key :=
-        ⟨Ty.within_tuple.1 ht.within _ (List.mem_singleton_self _), fun hs => by
-          have hs' : (Ty.tuple [(v.machines.get j).key]).sorted = true := by
-            simp only [Ty.sorted, Ty.sorteds, Bool.and_true]; exact hs
-          exact (got_tuple ⟨ht hs', hs', ht.within⟩ _ (List.mem_singleton_self _)).1⟩
-      intro t ht
-      simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil,
-        or_false] at ht
-      rcases ht with rfl | rfl
-      · exact avail_int
-      · exact hk
+  | clock x =>
+    intro t ht
+    simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_singleton] at ht
+    subst ht; exact avail_int
+  | timer j k =>
+    have ht := avail_stepTy (bnd := bnd) v hS (t := .tuple [(v.machines.get j).key])
+      (keyTuple_mem_stepTys (List.get_mem _ j))
+    have hk : Avail tb (Layout.ofService v bnd) (v.machines.get j).key :=
+      ⟨Ty.within_tuple.1 ht.within _ (List.mem_singleton_self _), fun hs => by
+        have hs' : (Ty.tuple [(v.machines.get j).key]).sorted = true := by
+          simp only [Ty.sorted, Ty.sorteds, Bool.and_true]; exact hs
+        exact (got_tuple ⟨ht hs', hs', ht.within⟩ _ (List.mem_singleton_self _)).1⟩
+    intro t ht
+    simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_singleton] at ht
+    subst ht; exact hk
 
 theorem unrollKinds_avail {n : Nat} {a : Bool} : ∀ k ∈ unrollKinds v (shapes v) n a, ∀ b, KindAvail (bnd := bnd) v tb (k.2 b) := by
   intro k hk b
@@ -304,10 +295,8 @@ theorem inputWf_isSome (inp : SymInput L v shs n)
     simp only [List.get_eq_getElem] at h2; simp [SymInput.wf, h1, h2]
   | answer k j to value | unmatched t to value | event i value =>
     simp only [SymInput.wf, Option.isSome_map]; exact w _ (by simp [SymInput.dataTys, SymInput.slots]) value
-  | clock time tm =>
-    cases tm with
-    | none => rfl
-    | some p => obtain ⟨j, k⟩ := p; exact w _ (by simp [SymInput.dataTys, SymInput.slots]) k
+  | clock advance => rfl
+  | timer j k => exact w _ (by simp [SymInput.dataTys, SymInput.slots]) k
 
 theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : Term .int) (ha : ∀ t ∈ inp.dataTys, Avail tb L t) :
     Sound tb (fun _ => True) (inp.validT L fresh) := by
@@ -317,7 +306,7 @@ theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : Term .int) (ha :
   | command i caller input =>
     exact sound_bind (nm v.caller (by simp [SymInput.dataTys, SymInput.slots]) caller) fun _ _ =>
       sound_bind (nm (v.commands.get i).input (by simp [SymInput.dataTys, SymInput.slots]) input) fun _ _ => trivial
-  | query | clock | unmatched => trivial
+  | query | clock | timer | unmatched => trivial
   | answer k j to value | event i value => exact sound_mono (nm _ (by simp [SymInput.dataTys, SymInput.slots]) value) fun _ _ => trivial
 
 theorem wfIn_sound (inp : SymInput L v shs n) (ha : ∀ t ∈ inp.dataTys, Avail tb L t)

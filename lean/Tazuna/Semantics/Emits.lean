@@ -776,10 +776,10 @@ def EntryOk (P : List AnySite) (i : Nat) (okV : Nat → Prop) : Input v → Prop
   | .answer _ ⟨t, _⟩ => t.mentions i = false ∧ ∀ s ∈ sitesOf P (.fn [t] (.list v.event)),
       (Ty.tuple s.1).mentions i = false ∧ ∀ n ∈ s.2.body.evs i (s.2.defs.evs i), okV n
   | .event k _ => ∀ n ∈ (v.subscriptions.get k).wrap.evs i, okV n
-  | .clock _ _ => True
+  | .clock _ | .timer _ => True
 
 def _root_.Tazuna.Ir.Input.isClock : Input v → Bool
-  | .clock _ _ => true
+  | .clock _ | .timer _ => true
   | _ => false
 
 theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) {P : List AnySite}
@@ -829,7 +829,11 @@ theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k 
       have := (v.subscriptions.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     erw [Fun.fn_app _ hps he, Ty.up_down]
     exact Closure.ok_eval hi _ hx (oks_free _ hΓ _) _ (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
-  | clock time t =>
+  | clock advance =>
+    obtain ⟨s', effs, -, hr, rfl⟩ := hca
+    exact ⟨(finish_ok hi hq hc (b := false) _ _
+      (start_ok _ effs _ (accOk_start false s') (fire_ok hi hq hc _ _ hr) (fun h => by cases h))).1, fun h' => by cases h'⟩
+  | timer t =>
     obtain ⟨s', effs, -, hr, rfl⟩ := hca
     exact ⟨(finish_ok hi hq hc (b := false) _ _
       (start_ok _ effs _ (accOk_start false s') (fire_ok hi hq hc _ _ hr) (fun h => by cases h))).1, fun h' => by cases h'⟩

@@ -132,7 +132,7 @@ def PreludeTy.doc : PreludeTy → Option String
   | .queryContext => some "What `resolve` sees: the data, its caller and payload, and the time of the step that runs it."
   | .machineContext => some "What a machine's functions see of one instance: the data, its key and state, and the time of the step. `on` and `entry` see the data after the event is applied; `invariants` see it once the step's cascade ends."
   | .reactionContext => some "What `react` sees: the data after the event is applied, and the time of the step."
-  | .timer => some "A timer an instance waits for: a clock line at or after `at` that names the instance fires it, one timer per clock line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a clock line names its instance."
+  | .timer => some "A timer an instance waits for: a timer line at or after `at` that names the instance fires it, one timer per line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a timer line names its instance."
   | .timerContext => some "What `due` sees of one instance: its key and state and the data, but no time, so a timer it gives cannot move on with the clock."
   | .never => some "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach."
   | .ownAllowed => some "The `own` of a command or query whose callers include `Own`: only such a one goes to `request_command` or `request_query`."
@@ -336,16 +336,16 @@ def sig : Prim → PrimSig :=
       ret := .dsl .timers [param 2, a, b] }
   | .noTimers =>
     { name := "no_timers",
-      doc := "A machine's instances wait for no timer, so no clock line names them and the machine states no lateness.",
+      doc := "A machine's instances wait for no timer, so no timer line names them and the machine states no lateness.",
       tvars := ["key", "state", "data"], dataArgs := true,
       params := [], ret := .dsl .timers [param 2, a, b] }
   | .lateByAtMost =>
     { name := "late_by_at_most",
-      doc := "A machine's timers each fire at most `bound` after their due time: no clock line moves time past a waiting timer's due time plus `bound` without firing it, and a clock line that keeps the time may still fire it. Every verdict of prove, explore and search speaks only of runs that keep the bound, and verify reads a log that breaks it as differing from the spec.",
+      doc := "A machine's timers each fire at most `bound` after their due time: no clock line moves time past a waiting timer's due time plus `bound`, so its timer line comes by then. Every verdict of prove, explore and search speaks only of runs that keep the bound, and verify reads a log that breaks it as differing from the spec.",
       tvars := [], params := [l "bound" .span], ret := .dsl .lateness [] }
   | .unbounded =>
     { name := "unbounded",
-      doc := "A machine's timers may fire any time after their due time: a clock line may move time past a waiting timer's due time without firing it, so a deadline or invariant that needs the timer to fire by some time is violated.",
+      doc := "A machine's timers may fire any time after their due time: a clock line may move time any length past a waiting timer's due time, so a deadline or invariant that needs the timer to fire by some time is violated.",
       tvars := [], params := [], ret := .dsl .lateness [] }
   | .reaction =>
     { name := "reaction", doc := "A reaction: requests for each event, without state of its own. `react` runs once for each event a step applies, and the requests it returns start in list order.",

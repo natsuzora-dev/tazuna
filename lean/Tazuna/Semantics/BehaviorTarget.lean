@@ -294,7 +294,11 @@ theorem step_sent [Runnable v] (s : State v) (x : Input v) :
   | event i value =>
     obtain rfl := hc
     exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _) (applyEvents_sent _ _ (h0 _))
-  | clock time t =>
+  | clock advance =>
+    obtain ⟨s', effs, -, hf, rfl⟩ := hc
+    exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _)
+      (start_sent _ _ _ (by have := h0 s'; rwa [fire_pending _ _ s' effs hf] at this))
+  | timer t =>
     obtain ⟨s', effs, -, hf, rfl⟩ := hc
     exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _)
       (start_sent _ _ _ (by have := h0 s'; rwa [fire_pending _ _ s' effs hf] at this))
@@ -437,7 +441,7 @@ an input of another kind. -/
 def _root_.Tazuna.Ir.Input.Routed {v : ServiceV} : Input v → Bool
   | .command i .. => hasOutside (v.commands.get i).callers
   | .query i .. => hasOutside (v.queries.get i).callers
-  | .answer .. | .event .. | .clock .. => true
+  | .answer .. | .event .. | .clock .. | .timer .. => true
 
 theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
     (hP : SitesUnique P) (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.PendingInv P s)
@@ -522,7 +526,7 @@ theorem classes_covered {P : List AnySite} {v : ServiceV} [Runnable v]
             obtain ⟨hany, rfl⟩ := admit_rules had
             exact inQ _ (List.mem_append_right _ (invalidRule_covered hany (hr.2 i input n hn)))
         | rejected _ | notEnabled _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
-    | answer _ _ | event _ _ | clock _ _ => simp [answerClasses] at hc
+    | answer _ _ | event _ _ | clock _ | timer _ => simp [answerClasses] at hc
   · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, variantOf_mem _ ev, rfl⟩))
   · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait s x o ho
     obtain ⟨y, hy⟩ := (step_inv hP hv s hs x).shaped p hp

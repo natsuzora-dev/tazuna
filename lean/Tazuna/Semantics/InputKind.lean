@@ -11,7 +11,9 @@ inductive InputKind where
   /-- An event of the source `name` that `owner` lists, as a trace's event line names it: two owners may list sources
   of one name. -/
   | event (owner : String) (name : String) (variant : Option String)
-  | clock (machine : Option String)
+  | clock
+  /-- The firing of a timer of the machine. -/
+  | timer (machine : String)
 deriving DecidableEq, Repr, Hashable
 
 def InputKind.text : InputKind → String
@@ -19,8 +21,8 @@ def InputKind.text : InputKind → String
   | .query q k => "query " ++ q ++ variantText k
   | .response x n k => "response " ++ x ++ "." ++ n ++ variantText k
   | .event o n k => "event " ++ o ++ "." ++ n ++ variantText k
-  | .clock none => "clock"
-  | .clock (some m) => "clock firing " ++ m
+  | .clock => "clock"
+  | .timer m => "timer " ++ m
 where
   variantText : Option String → String
     | some k => " " ++ k
@@ -33,7 +35,8 @@ def InputKind.unsplit : InputKind → InputKind
   | .query q _ => .query q none
   | .response x n _ => .response x n none
   | .event o n _ => .event o n none
-  | .clock m => .clock m
+  | .clock => .clock
+  | .timer m => .timer m
 
 section
 
@@ -58,13 +61,13 @@ def inputKind (s : State v) : Input v → Option InputKind
   | .query i _ x => some (.query (v.queries.get i).name (kindVariant _ x))
   | .answer to w => (s.pending.find? (·.id == to)).map fun p => .response p.external p.request.name (kindVariant w.1 w.2)
   | .event i x => (v.subscriptions.get i).source.map fun o => .event o (v.subscriptions.get i).name (kindVariant _ x)
-  | .clock _ none => some (.clock none)
-  | .clock _ (some r) => some (.clock (some (v.machines.get r.1).name))
+  | .clock _ => some .clock
+  | .timer r => some (.timer (v.machines.get r.1).name)
 
 /-- Every kind of input a run can take, in a fixed order: each command and query an outside caller may send, per
 constructor of its input; an answer to each external command or query some requester can send, per constructor of the
-answer that has a value; each listed source's events a subscription takes, per constructor; a clock line that names no timer; and one per machine with a timer
-that names it. A command or query that lists no outside caller is no kind: every input of it is Invalid for its caller,
+answer that has a value; each listed source's events a subscription takes, per constructor; a clock line; and a timer line
+per machine with a timer. A command or query that lists no outside caller is no kind: every input of it is Invalid for its caller,
 whatever came before. -/
 def inputKinds : List InputKind :=
   (v.commands.flatMap fun x => if hasOutside x.callers then (kindVariants x.input).map (.command x.name) else []) ++
@@ -72,7 +75,7 @@ def inputKinds : List InputKind :=
   dedupBy (· == ·) ((shapes v).flatMap fun sh =>
     (answerKindVariants sh.output sh.rejection).map (.response sh.external sh.name)) ++
   (v.subscriptions.flatMap fun sb => sb.source.toList.flatMap fun o => (kindVariants sb.event).map (.event o sb.name)) ++
-  .clock none :: v.timed.map fun j => .clock (some (v.machines.get j).name)
+  .clock :: v.timed.map fun j => .timer (v.machines.get j).name
 
 /-- Every pair of kinds explore looks for a run of, in a fixed order: a first kind that can change the state, so not
 a query, then any kind. -/

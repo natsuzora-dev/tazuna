@@ -37,8 +37,8 @@ def SymInput.slots : SymInput L v shs n → List (Ty × SlotRole)
   | .answer k .. => [(.int, .int), (answerTy shs[k].output shs[k].rejection, .data)]
   | .unmatched t .. => [(.int, .int), (t, .data)]
   | .event i _ => [((v.subscriptions.get i).event, .data)]
-  | .clock _ none => [(.int, .int)]
-  | .clock _ (some ⟨j, _⟩) => [(.int, .int), ((v.machines.get j).key, .data)]
+  | .clock _ => [(.int, .int)]
+  | .timer j _ => [((v.machines.get j).key, .data)]
 
 def SymInput.tys (inp : SymInput L v shs n) : List Ty := inp.slots.map (·.1)
 
@@ -52,8 +52,8 @@ def SymInput.terms : SymInput L v shs n → List (Σ s, Term s)
   | .command _ caller input | .query _ caller input => [⟨_, caller⟩, ⟨_, input⟩]
   | .answer _ _ to value | .unmatched _ to value => [⟨_, to⟩, ⟨_, value⟩]
   | .event _ value => [⟨_, value⟩]
-  | .clock time none => [⟨_, time⟩]
-  | .clock time (some ⟨_, k⟩) => [⟨_, time⟩, ⟨_, k⟩]
+  | .clock advance => [⟨_, advance⟩]
+  | .timer _ k => [⟨_, k⟩]
 
 def PickKind.all (v : ServiceV) : List (PickKind v) :=
   (List.finRange _).map .command ++ (List.finRange _).map .query ++ [.answer] ++ (List.finRange _).map .event ++
@@ -69,8 +69,8 @@ def PickKind.inputs {L : Layout} {v : ServiceV} (shs : List (PendingShape v.even
   | .answer => if answers then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
       fun b => .answer k j (.var b) (.var (b + 1)) else []
   | .event i => [fun b => .event i (.var b)]
-  | .clock => [fun b => .clock (.var b) none]
-  | .timer j => if (v.machines.get j).timers.isSome then [fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)] else []
+  | .clock => [fun b => .clock (.var b)]
+  | .timer j => if (v.machines.get j).timers.isSome then [fun b => .timer j (.var b)] else []
 
 def PickKind.writes {v : ServiceV} : PickKind v → Bool
   | .query _ => false
@@ -84,7 +84,7 @@ theorem mem_stepInputs {v : ServiceV} {shs : List (PendingShape v.event)} {n b :
       (((∃ i, i ∈ List.finRange v.commands.length ∧ .command i (.var b) (.var (b + 1)) = inp) ∨
           ∃ k, k ∈ List.finRange shs.length ∧ ∃ j, j ∈ List.finRange n ∧ .answer k j (.var b) (.var (b + 1)) = inp) ∨
         ∃ i, i ∈ List.finRange v.subscriptions.length ∧ .event i (.var b) = inp) ∨
-        inp = .clock (.var b) none ∨ ∃ j, j ∈ v.timed ∧ .clock (.var b) (some ⟨j, .var (b + 1)⟩) = inp := by
+        inp = .clock (.var b) ∨ ∃ j, j ∈ v.timed ∧ .timer j (.var b) = inp := by
   have mem (k : PickKind v) (f : Nat → SymInput L v shs n) (hw : k.writes = true) (hf : f ∈ k.inputs shs n true) :
       f b ∈ stepInputs v shs n b :=
     List.mem_flatMap.2 ⟨k, List.mem_filter.2 ⟨k.mem_all, hw⟩, List.mem_map.2 ⟨f, hf, rfl⟩⟩
@@ -103,18 +103,18 @@ theorem mem_stepInputs {v : ServiceV} {shs : List (PendingShape v.event)} {n b :
     · exact mem .answer (fun b => .answer k j (.var b) (.var (b + 1))) rfl
         (List.mem_flatMap.2 ⟨k, List.mem_finRange k, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩)
     · exact mem (.event i) (fun b => .event i (.var b)) rfl (List.mem_singleton_self _)
-    · exact mem .clock (fun b => .clock (.var b) none) rfl (List.mem_singleton_self _)
-    · exact mem (.timer j) (fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)) rfl (by simp only [PickKind.inputs, (List.mem_filter.1 hj).2, ite_true, List.mem_singleton])
+    · exact mem .clock (fun b => .clock (.var b)) rfl (List.mem_singleton_self _)
+    · exact mem (.timer j) (fun b => .timer j (.var b)) rfl (by simp only [PickKind.inputs, (List.mem_filter.1 hj).2, ite_true, List.mem_singleton])
 
 def SymInput.atFirst : SymInput L v shs n → Bool
   | .answer _ j _ _ => j.1 == 0
-  | .command .. | .query .. | .unmatched .. | .event .. | .clock .. => true
+  | .command .. | .query .. | .unmatched .. | .event .. | .clock .. | .timer .. => true
 
 /-- Whether an outside caller can send the step's inputs, as `Input.Routed` says of an input: not those of a command no
 outside caller is listed for, which `step_command_own` settles without a question. -/
 def SymInput.routed : SymInput L v shs n → Bool
   | .command i .. => hasOutside (v.commands.get i).callers
-  | .query .. | .answer .. | .unmatched .. | .event .. | .clock .. => true
+  | .query .. | .answer .. | .unmatched .. | .event .. | .clock .. | .timer .. => true
 
 /-- The steps prove asks about: one per input an outside caller can send, an answer's at the first pending slot. -/
 def proveInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput L v shs n) :=

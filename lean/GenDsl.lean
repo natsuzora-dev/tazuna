@@ -268,10 +268,10 @@ def protocolModule : String :=
     | _ => "") ++ "}\n"
 
 def lineSamples : List Trace.Line :=
-  [.clock 0 none, .clock 0 (some ("m", .num 0)), .request 0 "r" "n" .null .null, .answer 0 "r" (.ok .null),
-    .answer 0 "r" (.error .null), .event 0 "n" .null, .answered 0 "r" .accepted, .answered 0 "r" (.answered .null),
-    .answered 0 "r" (.rejected .null), .answered 0 "r" .invalidCaller, .answered 0 "r" (.invalid []),
-    .applied 0 .null, .sent 0 "r" "x" "n" .null]
+  [.clock 0, .timer "m" (.num 0), .request "r" "n" .null .null, .response "r" (.ok .null),
+    .response "r" (.error .null), .event "n" .null, .responded "r" .accepted, .responded "r" (.resolved .null),
+    .responded "r" (.rejected .null), .responded "r" .invalidCaller, .responded "r" (.invalid []),
+    .applied .null, .sent "r" "x" "n" .null]
 
 def tagKeys : List String := ["in", "out", "outcome", "cause"]
 

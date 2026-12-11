@@ -32,7 +32,7 @@ def _root_.Tazuna.Ir.Input.Valid (s : State v) : Input v → Prop
   | .query .. => True
   | .answer _ ⟨t, value⟩ => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value
   | .event i value => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscriptions.get i).event value value
-  | .clock _ _ => True
+  | .clock _ | .timer _ => True
 
 theorem RequestV.Rel.onAnswer_self {R : ValRen} {e : Ty} {x : RequestV e} (h : RequestV.Rel R x x) :
     Fun.Rel R x.onAnswer x.onAnswer := by
@@ -229,15 +229,7 @@ theorem finish_supp [Runnable v] (hv : v.Equivariant) {s0 : State v} (hs0 : Stat
 theorem step_untimely [Runnable v] {s : State v} {x : Input v} (h : timelyAt s x = false) :
     ∃ why, step v s x = ⟨s, .halted (.notEnabled why), [], []⟩ := by
   cases x with
-  | clock time t =>
-    simp only [timelyAt] at h
-    have : ∃ why, clockRefusal s time = some why := by
-      unfold clockRefusal
-      split
-      · exact ⟨_, rfl⟩
-      · simp [h]
-    obtain ⟨why, hw⟩ := this
-    exact ⟨why, step_clockNotEnabled hw⟩
+  | clock advance => exact ⟨_, step_timerLate h⟩
   | _ => simp [timelyAt] at h
 
 theorem machines_empty (P : ValRen) : (ms : List (MachineV v.records v.event)) →
@@ -262,9 +254,8 @@ theorem begins_supp [Runnable v] (hv : v.Equivariant) {s : State v}
     obtain ⟨p, e, hp, -, happ⟩ := hi
     exact answer_begin hv hs (List.mem_of_find?_eq_some hp) to hx e happ
   | event i value => exact event_begin hv hs i hx hi
-  | clock time t =>
-    obtain ⟨s', effs, -, hf, rfl⟩ := hi
-    exact clock_begin hv hs time hf _
+  | clock advance => obtain ⟨s', effs, -, hf, rfl⟩ := hi; exact clock_begin hv hs _ hf _
+  | timer t => obtain ⟨s', effs, -, hf, rfl⟩ := hi; exact clock_begin hv hs _ hf _
 
 
 theorem step_supp [Runnable v] (hv : v.Equivariant) {s : State v}

@@ -49,9 +49,9 @@ def ResultShift (d : Int) (r r' : Result v) : Prop :=
 
 abbrev ResultSame (r r' : Result v) : Prop := ResultShift 0 r r'
 
-abbrev Input.Shift (d : Int) : Input v → Input v → Prop := Input.Renaming (Renaming.shifted d)
+abbrev Input.Shift (d now now' : Int) : Input v → Input v → Prop := Input.Renaming (Renaming.shifted d) now now'
 
-abbrev Input.Same : Input v → Input v → Prop := Input.Shift 0
+abbrev Input.Same (now now' : Int) : Input v → Input v → Prop := Input.Shift 0 now now'
 
 theorem StateShift.ren {s s' : State v} (h : StateShift d s s') : StateRen (Renaming.shifted d) s s' := by
   obtain ⟨hrec, hmach, hpend, hnow, hf, hn⟩ := h
@@ -62,11 +62,11 @@ theorem StateRen.shift {s s' : State v} (h : StateRen (Renaming.shifted d) s s')
   exact ⟨hrec, hmach, hpend, hnow, hf 0, hn 0⟩
 
 theorem step_shift [Runnable v] (ho : Ordered v) {s s' : State v} (hs : StateShift d s s') {x x' : Input v}
-    (hx : Input.Shift d x x') : ResultShift d (step v s x) (step v s' x') := by
+    (hx : Input.Shift d s.now s'.now x x') : ResultShift d (step v s x) (step v s' x') := by
   obtain ⟨hst, hout, hev, hol⟩ := step_ren ho (PartialBijection.mono_of_eq ValRen.shifted_rel) hs.ren hx
   exact ⟨hst.shift, hout, hev, hol⟩
 
-theorem step_same [Runnable v] (ho : Ordered v) {s s' : State v} (hs : StateSame s s') {x x' : Input v} (hx : Input.Same x x') :
+theorem step_same [Runnable v] (ho : Ordered v) {s s' : State v} (hs : StateSame s s') {x x' : Input v} (hx : Input.Same s.now s'.now x x') :
     ResultSame (step v s x) (step v s' x') :=
   step_shift ho hs hx
 

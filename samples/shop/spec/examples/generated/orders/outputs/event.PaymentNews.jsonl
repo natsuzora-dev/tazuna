@@ -1,2 +1,2 @@
 {"format":1,"service":"orders"}
-{"in":"event","name":"payment_events","time":0,"value":{"order":"0","tag":"PaymentTaken"}}
+{"in":"event","name":"payment_events","value":{"order":"0","tag":"PaymentTaken"}}

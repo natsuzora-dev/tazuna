@@ -164,9 +164,13 @@ theorem Step.begins_keys {v : ServiceV} [Runnable v] {s : State v} (hs : KeysOk 
     obtain ⟨p, _, -, -, rfl⟩ := hi
     exact applyEvents_keys _ _ hs
   | event i value => rw [← hi]; exact applyEvents_keys _ _ hs
-  | clock time t =>
+  | clock advance =>
     obtain ⟨s', effs, -, hf, rfl⟩ := hi
-    exact (fire_keys { s with now := time } hs t hf).congr (start_machines { state := s' } effs _)
+    exact (fire_keys { s with now := s.now + advance } hs none hf).congr (start_machines { state := s' } effs _)
+      (start_records { state := s' } effs _)
+  | timer t =>
+    obtain ⟨s', effs, -, hf, rfl⟩ := hi
+    exact (fire_keys s hs (some t) hf).congr (start_machines { state := s' } effs _)
       (start_records { state := s' } effs _)
 
 theorem step_keys {v : ServiceV} [Runnable v] (s : State v) (hs : KeysOk s) (i : Input v) :

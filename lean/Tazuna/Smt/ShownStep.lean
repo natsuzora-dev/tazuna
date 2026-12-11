@@ -29,7 +29,7 @@ def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput L v (shapes v) n) 
   | .answer .., .answer o => guardIds o.holds (o.finish.shownT L (shapes v))
   | .unmatched .., .unmatched _ => []
   | .event .., .event o => o.shownT L (shapes v)
-  | .clock .., .clock o => guardIds o.taken (o.finish.shownT L (shapes v))
+  | .clock .., .clock o | .timer .., .clock o => guardIds o.taken (o.finish.shownT L (shapes v))
 
 end
 
@@ -315,30 +315,44 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isData 
     cases o
     simp only [StepOut.Rel] at hrel
     exact finish_exact hrel hnf rfl rfl
-  | clock time tm =>
-    obtain ⟨t', tmr, rfl, -, -⟩ := decode_clock hdec
+  | clock a =>
+    obtain ⟨_, rfl, -⟩ := decode_clock hdec
     cases o
     simp only [StepOut.Rel, ClockOut.Rel] at hrel
     rename_i co
     simp only [StepOut.shownT]
-    have htk : Holds M co.taken ↔ Holds M co.forward ∧ Holds M co.timely ∧ Holds M co.found := by
+    have htk : Holds M co.taken ↔ Holds M co.timely ∧ Holds M co.found := by
       simp only [ClockOut.taken, holds_andT]
     split at hrel
-    · rename_i hf
+    · rename_i hti
       split at hrel
-      · rename_i hti
-        split at hrel
-        · rename_i hfd
-          exact (finish_exact hrel hnf rfl rfl).guard (htk.2 ⟨hf, hti, hfd⟩)
-        · rename_i hfd
-          rw [hrel] at hnf ⊢
-          exact (neg _ (fun h => hfd (htk.1 h).2.2) _).congr (by simp [Result.shownIds])
-      · rename_i hti
+      · rename_i hfd
+        exact (finish_exact hrel hnf rfl rfl).guard (htk.2 ⟨hti, hfd⟩)
+      · rename_i hfd
         rw [hrel] at hnf ⊢
-        exact (neg _ (fun h => hti (htk.1 h).2.1) _).congr (by simp [Result.shownIds])
-    · rename_i hf
+        exact (neg _ (fun h => hfd (htk.1 h).2) _).congr (by simp [Result.shownIds])
+    · rename_i hti
       rw [hrel] at hnf ⊢
-      exact (neg _ (fun h => hf (htk.1 h).1) _).congr (by simp [Result.shownIds])
+      exact (neg _ (fun h => hti (htk.1 h).1) _).congr (by simp [Result.shownIds])
+  | timer j k =>
+    obtain ⟨_, rfl, -⟩ := decode_timer hdec
+    cases o
+    simp only [StepOut.Rel, ClockOut.Rel] at hrel
+    rename_i co
+    simp only [StepOut.shownT]
+    have htk : Holds M co.taken ↔ Holds M co.timely ∧ Holds M co.found := by
+      simp only [ClockOut.taken, holds_andT]
+    split at hrel
+    · rename_i hti
+      split at hrel
+      · rename_i hfd
+        exact (finish_exact hrel hnf rfl rfl).guard (htk.2 ⟨hti, hfd⟩)
+      · rename_i hfd
+        rw [hrel] at hnf ⊢
+        exact (neg _ (fun h => hfd (htk.1 h).2) _).congr (by simp [Result.shownIds])
+    · rename_i hti
+      rw [hrel] at hnf ⊢
+      exact (neg _ (fun h => hti (htk.1 h).1) _).congr (by simp [Result.shownIds])
 
 end
 

@@ -311,7 +311,7 @@ fn scope() -> tazuna.Scope {
       ),
     ]),
     explore: tazuna.explore(
-      max_depth: 6,
+      max_depth: 7,
       max_states: 10_000,
       items_at_most: 2,
       advances: [time_to_remind()],

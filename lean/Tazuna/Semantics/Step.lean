@@ -91,7 +91,10 @@ inductive Input (v : ServiceV) where
   | query (i : Fin v.queries.length) (caller : v.caller.den0) (input : (v.queries.get i).input.den0)
   | answer (to : Nat) (value : WireVal)
   | event (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0)
-  | clock (time : Int) (timer : Option (TimerRef v))
+  /-- Time moves on by `advance` milliseconds, and no timer fires. -/
+  | clock (advance : Nat)
+  /-- The instance's timer fires, at the time the state is at. -/
+  | timer (timer : TimerRef v)
 
 structure InvariantRule where
   machine : Option String
@@ -110,7 +113,6 @@ deriving DecidableEq, Hashable
 inductive NotEnabled where
   | unmatched
   | responseBreaks
-  | clockBackwards
   | timerNotDue
   | timerLate
 deriving DecidableEq, Hashable
@@ -145,7 +147,6 @@ def Halt.summary : Halt → String
   | .invalid w => s!"invalid {w.summary}"
   | .notEnabled .unmatched => "notEnabled unmatched"
   | .notEnabled .responseBreaks => "notEnabled responseBreaks"
-  | .notEnabled .clockBackwards => "notEnabled clockBackwards"
   | .notEnabled .timerNotDue => "notEnabled timerNotDue"
   | .notEnabled .timerLate => "notEnabled timerLate"
   | .fault (.invariant bs) => s!"fault invariant {bs.map InvariantRule.text}"
@@ -346,18 +347,20 @@ def timely (s : State v) (time : Int) : Bool :=
     | none => true
 
 def timelyAt (s : State v) : Input v → Bool
-  | .clock time _ => timely s time
-  | .command .. | .query .. | .answer .. | .event .. => true
+  | .clock advance => timely s (s.now + advance)
+  | .command .. | .query .. | .answer .. | .event .. | .timer _ => true
 
-def clockRefusal (s : State v) (time : Int) : Option NotEnabled :=
-  if time < s.now then some .clockBackwards else if timely s time then none else some .timerLate
-
-theorem clockRefusal_none {s : State v} {time : Int} :
-    clockRefusal s time = none ↔ ¬ time < s.now ∧ timely s time = true := by
-  unfold clockRefusal
-  by_cases h : time < s.now
-  · simp [h]
-  · cases timely s time <;> simp [h]
+/-- No timer waits past its bound at the time the state is at: a timer line is never late. -/
+theorem timely_now (s : State v) : timely s s.now = true := by
+  unfold timely
+  refine List.all_eq_true.2 fun ⟨m, insts⟩ _ => ?_
+  dsimp only
+  split
+  · refine List.all_eq_true.2 fun i _ => ?_
+    split
+    · exact decide_eq_true (.inr rfl)
+    · rfl
+  · rfl
 
 def fire (s : State v) : Option (TimerRef v) → Option (State v × List (Requester × EffectV v.event))
   | none => some (s, [])
@@ -574,6 +577,16 @@ inductive Begun (v : ServiceV) where
   | done (h : Halt)
   | cascade (a : Acc v)
 
+/-- A clock step: time moves to `time`, unless a timer would then wait past its bound, and there `t`'s timer fires,
+where `t` names one. An input is one of its two uses: `clock` moves time and fires none, and `timer` fires one where
+time is. -/
+def tick [Runnable v] (s : State v) (time : Int) (t : Option (TimerRef v)) : Begun v :=
+  if timely s time then
+    match hf : fire { s with now := time } t with
+    | none => .done (.notEnabled .timerNotDue)
+    | some (s', effs) => .cascade (start { state := s' } effs (Runnable.fire _ _ _ hf))
+  else .done (.notEnabled .timerLate)
+
 def begin [Runnable v] (s : State v) : Input v → Begun v
   | .command i caller input =>
     let c := v.commands.get i
@@ -600,13 +613,49 @@ def begin [Runnable v] (s : State v) : Input v → Begun v
           .cascade (applyEvents { state := s' } (p.request.onAnswer.fn (h ▸ value, ())))
         else .done (.notEnabled .responseBreaks)
   | .event i value => .cascade (applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())])
-  | .clock time t =>
-    match clockRefusal s time with
-    | some why => .done (.notEnabled why)
-    | none =>
-    match hf : fire { s with now := time } t with
-    | none => .done (.notEnabled .timerNotDue)
-    | some (s', effs) => .cascade (start { state := s' } effs (Runnable.fire _ _ _ hf))
+  | .clock advance => tick s (s.now + advance) none
+  | .timer t => tick s s.now (some t)
+
+/-- How `tick` ends without a cascade: a timer would wait past its bound, or the timer named is not due. -/
+def TickDone (s : State v) (time : Int) (t : Option (TimerRef v)) (h : Halt) : Prop :=
+  (timely s time = false ∧ h = .notEnabled .timerLate) ∨
+  (timely s time = true ∧ fire { s with now := time } t = none ∧ h = .notEnabled .timerNotDue)
+
+/-- The cascade `tick` starts: the effects of the timer that fired, none where `t` names none. -/
+def TickStarts [Runnable v] (s : State v) (time : Int) (t : Option (TimerRef v)) (a : Acc v) : Prop :=
+  ∃ s' effs, timely s time = true ∧ ∃ hf : fire { s with now := time } t = some (s', effs),
+    start { state := s' } effs (Runnable.fire _ _ _ hf) = a
+
+theorem tick_done [Runnable v] {s : State v} {time : Int} {t : Option (TimerRef v)} {h : Halt}
+    (hb : tick s time t = .done h) : TickDone s time t h := by
+  unfold tick at hb
+  split at hb
+  · rename_i htl
+    split at hb
+    · cases hb; rename_i hf; exact .inr ⟨htl, hf, rfl⟩
+    · cases hb
+  · cases hb; rename_i htl; exact .inl ⟨by simpa using htl, rfl⟩
+
+theorem tick_cascade [Runnable v] {s : State v} {time : Int} {t : Option (TimerRef v)} {a : Acc v}
+    (hb : tick s time t = .cascade a) : TickStarts s time t a := by
+  unfold tick at hb
+  split at hb
+  · rename_i htl
+    split at hb
+    · cases hb
+    · cases hb; rename_i s' effs hf; exact ⟨s', effs, htl, hf, rfl⟩
+  · cases hb
+
+theorem tick_late [Runnable v] {s : State v} {time : Int} (t : Option (TimerRef v)) (h : timely s time = false) :
+    tick s time t = .done (.notEnabled .timerLate) := by
+  simp [tick, h]
+
+theorem tick_notDue [Runnable v] {s : State v} {time : Int} {t : Option (TimerRef v)} (h : timely s time = true)
+    (hf : fire { s with now := time } t = none) : tick s time t = .done (.notEnabled .timerNotDue) := by
+  simp only [tick, h, ite_true]
+  split
+  · rfl
+  · rename_i e; rw [hf] at e; cases e
 
 def Begun.finish [Runnable v] (s0 : State v) : Begun v → Result v
   | .done h => ⟨s0, .halted h, [], []⟩
@@ -660,9 +709,8 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done 
           s.pending.find? (·.id == to) = some p ∧ p.request.holds (e ▸ value) = false ∧
           h = .notEnabled .responseBreaks
     | .event .. => False
-    | .clock time t =>
-        (∃ why, clockRefusal s time = some why ∧ h = .notEnabled why) ∨
-        (clockRefusal s time = none ∧ fire { s with now := time } t = none ∧ h = .notEnabled .timerNotDue) := by
+    | .clock advance => TickDone s (s.now + advance) none h
+    | .timer t => TickDone s s.now (some t) h := by
   cases x with
   | command i caller input =>
     simp only [begin] at hb
@@ -690,14 +738,8 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done 
         · cases hb
         · cases hb; rename_i hbr; exact .inr ⟨p, e, hf, by simpa using hbr, rfl⟩
   | event => simp only [begin] at hb; cases hb
-  | clock time t =>
-    simp only [begin] at hb
-    split at hb
-    · cases hb; rename_i hcr; exact .inl ⟨_, hcr, rfl⟩
-    · rename_i hcr
-      split at hb
-      · cases hb; rename_i hf; exact .inr ⟨hcr, hf, rfl⟩
-      · cases hb
+  | clock advance => exact tick_done hb
+  | timer t => exact tick_done hb
 
 def Starts [Runnable v] (s : State v) : Input v → Acc v → Prop
   | .command i caller input, a =>
@@ -709,8 +751,8 @@ def Starts [Runnable v] (s : State v) : Input v → Acc v → Prop
       applyEvents { state := s.filterPending (·.id != to) }
         (p.request.onAnswer.fn (e ▸ value, ())) = a
   | .event i value, a => applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = a
-  | .clock time t, a => ∃ s' effs, clockRefusal s time = none ∧ ∃ hf : fire { s with now := time } t = some (s', effs),
-      start { state := s' } effs (Runnable.fire _ _ _ hf) = a
+  | .clock advance, a => TickStarts s (s.now + advance) none a
+  | .timer t, a => TickStarts s s.now (some t) a
 
 theorem cascade_inv {s : State v} {x : Input v} {a : Acc v}
     (h : begin s x = .cascade a) : Starts s x a := by
@@ -735,14 +777,8 @@ theorem cascade_inv {s : State v} {x : Input v} {a : Acc v}
         · cases h; rename_i hb; exact ⟨p, e, hf, hb, rfl⟩
         · cases h
   | event => simp only [begin] at h; cases h; rfl
-  | clock time t =>
-    simp only [begin] at h
-    split at h
-    · cases h
-    · rename_i hcr
-      split at h
-      · cases h
-      · cases h; rename_i s' effs hf; exact ⟨s', effs, hcr, hf, rfl⟩
+  | clock advance => exact tick_cascade h
+  | timer t => exact tick_cascade h
 
 abbrev begins (s : State v) (x : Input v) : Option (Acc v) := (begin s x).acc
 
@@ -776,17 +812,13 @@ theorem step_unmatched {s : State v} {to : Nat} {t : Ty} {value : t.den0}
   | none => simp only [step, begin, hf, Begun.finish_done, haltState]
   | some p => simp only [step, begin, hf, h p hf, Begun.finish_done, haltState]
 
-theorem step_clockNotEnabled {s : State v} {time : Int} {t : Option (TimerRef v)} {why : NotEnabled}
-    (h : clockRefusal s time = some why) : step v s (.clock time t) = ⟨s, .halted (.notEnabled why), [], []⟩ := by
-  simp only [step, begin, h, Begun.finish_done, haltState]
+theorem step_timerLate {s : State v} {advance : Nat} (h : timely s (s.now + advance) = false) :
+    step v s (.clock advance) = ⟨s, .halted (.notEnabled .timerLate), [], []⟩ := by
+  simp only [step, begin, tick_late none h, Begun.finish_done, haltState]
 
-theorem step_timerNotDue {s : State v} {time : Int} {t : Option (TimerRef v)} (h : clockRefusal s time = none)
-    (hf : fire { s with now := time } t = none) :
-    step v s (.clock time t) = ⟨s, .halted (.notEnabled .timerNotDue), [], []⟩ := by
-  simp only [step, begin, h, haltState]
-  split
-  · rfl
-  · rename_i e; rw [hf] at e; cases e
+theorem step_timerNotDue {s : State v} {t : TimerRef v} (hf : fire s (some t) = none) :
+    step v s (.timer t) = ⟨s, .halted (.notEnabled .timerNotDue), [], []⟩ := by
+  simp only [step, begin, tick_notDue (timely_now s) hf, Begun.finish_done, haltState]
 
 theorem finish_outcome (s0 : State v) (a : Acc v) :
     (finish s0 a).outcome = .accepted ∨ ∃ f, (finish s0 a).outcome = .halted (.fault f) := by

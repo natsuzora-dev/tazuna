@@ -1,3 +1,3 @@
 {"format":1,"service":"inventory"}
-{"caller":{"tag":"Staff"},"id":"1","in":"request","name":"restock_product","payload":{"sku":"","tag":"Delivery","units":0},"time":0}
-{"cause":"rules","out":"response","outcome":"invalid","rules":["sku_is_not_empty","units_are_positive"],"time":0,"to":"1"}
+{"caller":{"tag":"Staff"},"id":"1","in":"request","name":"restock_product","payload":{"sku":"","tag":"Delivery","units":0}}
+{"cause":"rules","out":"response","outcome":"invalid","rules":["sku_is_not_empty","units_are_positive"],"to":"1"}

@@ -101,27 +101,27 @@ theorem wireTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (v
 variable (v : ServiceV)
 
 inductive Expect where
-  | answered (to : String) (outcome : Outcome)
+  | responded (to : String) (outcome : Outcome)
   | applied (event : v.event.den0)
-  | sent (id : Nat) (external name : String) (input : WireVal)
+  | sent (id : Nat) (external name : String) (payload : WireVal)
 
-def expects (x : Input v) (answerTo : Option String) (r : Result v) : List (Expect v) :=
-  answerTo.toList.map (Expect.answered · r.outcome) ++ (x.shownEvents r.events).map .applied ++
+def expects (x : Input v) (responseTo : Option String) (r : Result v) : List (Expect v) :=
+  responseTo.toList.map (Expect.responded · r.outcome) ++ (x.shownEvents r.events).map .applied ++
     r.out.map fun o => .sent o.id o.external o.name o.input
 
-def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → String) : Expect v → Option Line
-  | .answered to o => match o with
-    | .accepted => some (.answered now to .accepted)
-    | .halted (.resolved ⟨t, x⟩) => (enc (some ∘ idName) t x).map fun w => .answered now to (.answered w)
-    | .halted (.rejected ⟨t, x⟩) => (enc (some ∘ idName) t x).map fun w => .answered now to (.rejected w)
-    | .halted (.invalid w) => some (.answered now to w.answer)
+def Expect.toLine (idName : IdV → String) (wireName : Nat → String) : Expect v → Option Line
+  | .responded to o => match o with
+    | .accepted => some (.responded to .accepted)
+    | .halted (.resolved ⟨t, x⟩) => (enc (some ∘ idName) t x).map fun w => .responded to (.resolved w)
+    | .halted (.rejected ⟨t, x⟩) => (enc (some ∘ idName) t x).map fun w => .responded to (.rejected w)
+    | .halted (.invalid w) => some (.responded to w.response)
     | .halted (.notEnabled _) | .halted (.fault _) => none
-  | .applied ev => (enc (some ∘ idName) v.event ev).map (.applied now)
-  | .sent id x n ⟨t, i⟩ => (enc (some ∘ idName) t i).map (.sent now (wireName id) x n)
+  | .applied ev => (enc (some ∘ idName) v.event ev).map .applied
+  | .sent id x n ⟨t, i⟩ => (enc (some ∘ idName) t i).map (.sent (wireName id) x n)
 
 def Expect.held : Expect v → List Key
-  | .answered _ (.halted (.resolved ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => freshKeys (idsOf t x)
-  | .answered _ _ => []
+  | .responded _ (.halted (.resolved ⟨t, x⟩)) | .responded _ (.halted (.rejected ⟨t, x⟩)) => freshKeys (idsOf t x)
+  | .responded _ _ => []
   | .applied ev => freshKeys (idsOf v.event ev)
   | .sent id _ _ ⟨t, i⟩ => .wire id :: freshKeys (idsOf t i)
 
@@ -137,51 +137,51 @@ def outcomeTag : Outcome → String
   | .halted (.notEnabled _) => "notEnabled"
   | .halted (.fault _) => "fault"
 
-def answerTag : Answer → String
+def responseTag : Response → String
   | .accepted => "accepted"
-  | .answered _ => "resolved"
+  | .resolved _ => "resolved"
   | .rejected _ => "rejected"
   | .invalidCaller | .invalid _ => "invalid"
 
-def Expect.head (now : Int) : Expect v → List ErlangTerm
-  | .answered to o => [.atom "response", .int now, .bin to, .atom (outcomeTag o)]
-  | .applied _ => [.atom "event", .int now]
-  | .sent _ x n _ => [.atom "request", .int now, .bin x, .bin n]
+def Expect.head : Expect v → List ErlangTerm
+  | .responded to o => [.atom "response", .bin to, .atom (outcomeTag o)]
+  | .applied _ => [.atom "event"]
+  | .sent _ x n _ => [.atom "request", .bin x, .bin n]
 
 def Expect.ty : Expect v → Option Ty
-  | .answered _ (.halted (.resolved ⟨t, _⟩)) | .answered _ (.halted (.rejected ⟨t, _⟩)) => some t
-  | .answered _ _ => none
+  | .responded _ (.halted (.resolved ⟨t, _⟩)) | .responded _ (.halted (.rejected ⟨t, _⟩)) => some t
+  | .responded _ _ => none
   | .applied _ => some v.event
   | .sent _ _ _ ⟨t, _⟩ => some t
 
 def Expect.body : Expect v → Option (List (Tree Key))
-  | .answered _ .accepted => some []
-  | .answered _ (.halted (.resolved ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => (valTree t x).map ([·])
-  | .answered _ (.halted (.invalid w)) => some (Inadmissible.trees w)
-  | .answered _ (.halted (.notEnabled _)) | .answered _ (.halted (.fault _)) => none
+  | .responded _ .accepted => some []
+  | .responded _ (.halted (.resolved ⟨t, x⟩)) | .responded _ (.halted (.rejected ⟨t, x⟩)) => (valTree t x).map ([·])
+  | .responded _ (.halted (.invalid w)) => some (Inadmissible.trees w)
+  | .responded _ (.halted (.notEnabled _)) | .responded _ (.halted (.fault _)) => none
   | .applied ev => (valTree v.event ev).map ([·])
   | .sent id _ _ ⟨t, i⟩ => (valTree t i).map fun tr => [.leaf (.wire id), tr]
 
-def Expect.tree (now : Int) (e : Expect v) : Option (Tree Key) :=
-  (e.body v).map fun b => .seq [.seq ((e.head v now).map .atom), .seq b]
+def Expect.tree (e : Expect v) : Option (Tree Key) :=
+  (e.body v).map fun b => .seq [.seq ((e.head v).map .atom), .seq b]
 
 end
 
 def Line.head : Line → Option (List ErlangTerm)
-  | .answered t to a => some [.atom "response", .int t, .bin to, .atom (answerTag a)]
-  | .applied t _ => some [.atom "event", .int t]
-  | .sent t _ x n _ => some [.atom "request", .int t, .bin x, .bin n]
+  | .responded to a => some [.atom "response", .bin to, .atom (responseTag a)]
+  | .applied _ => some [.atom "event"]
+  | .sent _ x n _ => some [.atom "request", .bin x, .bin n]
   | _ => none
 
 section
 
 def Line.body (ty : Option Ty) : Line → Option (List (Tree Name))
-  | .answered _ _ .accepted => some []
-  | .answered _ _ (.answered w) | .answered _ _ (.rejected w) | .applied _ w =>
+  | .responded _ .accepted => some []
+  | .responded _ (.resolved w) | .responded _ (.rejected w) | .applied w =>
     ty.bind fun t => (wireTree t w).map ([·])
-  | .answered _ _ .invalidCaller => some (Inadmissible.trees .callers)
-  | .answered _ _ (.invalid rs) => some (Inadmissible.trees (.rules rs))
-  | .sent _ id _ _ w => ty.bind fun t => (wireTree t w).map fun tr => [.leaf (.wire id), tr]
+  | .responded _ .invalidCaller => some (Inadmissible.trees .callers)
+  | .responded _ (.invalid rs) => some (Inadmissible.trees (.rules rs))
+  | .sent id _ _ w => ty.bind fun t => (wireTree t w).map fun tr => [.leaf (.wire id), tr]
   | _ => none
 
 def lineTree (ty : Option Ty) (l : Line) : Option (Tree Name) := do
@@ -189,8 +189,8 @@ def lineTree (ty : Option Ty) (l : Line) : Option (Tree Name) := do
 
 variable (v : ServiceV)
 
-def TreeW (β : Key → Name) (now : Int) (e : Expect v) (l : Line) : Prop :=
-  ∃ te tl, e.tree v now = some te ∧ lineTree (Expect.ty v e) l = some tl ∧ Tree.Same (te.map β) tl
+def TreeW (β : Key → Name) (e : Expect v) (l : Line) : Prop :=
+  ∃ te tl, e.tree v = some te ∧ lineTree (Expect.ty v e) l = some tl ∧ Tree.Same (te.map β) tl
 
 end
 

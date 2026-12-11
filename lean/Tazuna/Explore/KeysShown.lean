@@ -566,10 +566,13 @@ theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : S
       refine AccIds.start ⟨[], rfl, ?_⟩ _ _
       exact react_ids hf (fun s => .inl (hI s)) (hs.mono fun _ h => .inl h) fun i hi => .inl (hw.1 i hi)
     exact hfin _ a ha rfl (fun _ => rfl) _ hhalt
-  | clock time t =>
+  | clock advance =>
     obtain ⟨s', effs, -, hfire, rfl⟩ := hst
-    have h0 : StateIds I { s with now := time } := hs.congr rfl rfl
+    have h0 : StateIds I { s with now := s.now + advance } := hs.congr rfl rfl
     exact hfin [] _ ((AccIds.init s' (fire_ids hfire h0)).start _ _) rfl (fun _ => rfl) _ hhalt
+  | timer t =>
+    obtain ⟨s', effs, -, hfire, rfl⟩ := hst
+    exact hfin [] _ ((AccIds.init s' (fire_ids hfire hs)).start _ _) rfl (fun _ => rfl) _ hhalt
 
 theorem KeysIn.mono_on {J K : IdV → Prop} {r e : Ty} :
     {ms : List (MachineV r e)} → {l : Machines ms} → KeysIn J l → (∀ i, J i → i ∈ machineLeaves idLeaf l → K i) →

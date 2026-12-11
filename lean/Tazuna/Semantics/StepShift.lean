@@ -515,36 +515,48 @@ theorem timely_rel (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') {t t
               omega
   exact key ho.equi.machines hs.2.1
 
-theorem clockRefusal_rel (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') {t t' : Int}
-    (ht : R.ctr.point .ms t t') : clockRefusal s t = clockRefusal s' t' := by
-  have h := (ValRen.point_ms_iff ht hs.2.2.2.1).2.2
-  unfold clockRefusal
-  rw [timely_rel ho hs ht]
-  by_cases hlt : t < s.now
-  · simp [hlt, h.1 hlt]
-  · have hlt' : ¬ t' < s'.now := fun h' => hlt (h.2 h')
-    simp [hlt, hlt']
-
-inductive Input.Renaming (R : Renaming) : Input v → Input v → Prop
+/-- Inputs of states at `now` and `now'` that the renaming relates. A clock line is related by the time it moves to,
+since a renaming maps instants, not the lengths between them. -/
+inductive Input.Renaming (R : Renaming) (now now' : Int) : Input v → Input v → Prop
   | command (i : Fin v.commands.length) {c c' : v.caller.den0} {x x' : (v.commands.get i).input.den0} :
       Ty.rel0 R.ctr v.caller c c' → Ty.rel0 R.ctr _ x x' →
-      Input.Renaming R (.command i c x) (.command i c' x')
+      Input.Renaming R now now' (.command i c x) (.command i c' x')
   | query (i : Fin v.queries.length) {c c' : v.caller.den0} {x x' : (v.queries.get i).input.den0} :
       Ty.rel0 R.ctr v.caller c c' → Ty.rel0 R.ctr _ x x' →
-      Input.Renaming R (.query i c x) (.query i c' x')
+      Input.Renaming R now now' (.query i c x) (.query i c' x')
   | answer {to to' : Nat} {w w' : WireVal} : R.wire.rel to to' → WireVal.Rel R.ctr w w' →
-      Input.Renaming R (.answer to w) (.answer to' w')
+      Input.Renaming R now now' (.answer to w) (.answer to' w')
   | event (i : Fin v.subscriptions.length) {x x' : (v.subscriptions.get i).event.den0} :
-      Ty.rel0 R.ctr _ x x' → Input.Renaming R (.event i x) (.event i x')
-  | clock {t t' : Int} {tm tm' : Option (TimerRef v)} : R.ctr.point .ms t t' → TimerRen R.ctr tm tm' →
-      Input.Renaming R (.clock t tm) (.clock t' tm')
+      Ty.rel0 R.ctr _ x x' → Input.Renaming R now now' (.event i x) (.event i x')
+  | clock {n n' : Nat} : R.ctr.point .ms (now + n) (now' + n') → Input.Renaming R now now' (.clock n) (.clock n')
+  | timer {t t' : TimerRef v} : TimerRen R.ctr (some t) (some t') → Input.Renaming R now now' (.timer t) (.timer t')
 
 def BegunRen (R : Renaming) : Begun v → Begun v → Prop
   | .done h, .done h' => Halt.Renaming R h h'
   | .cascade a, .cascade a' => AccRen R a a'
   | _, _ => False
 
-theorem haltState_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x') :
+theorem tick_ren [Runnable v] (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') {t t' : Int}
+    (ht : R.ctr.point .ms t t') {tm tm' : Option (TimerRef v)} (htm : TimerRen R.ctr tm tm') :
+    BegunRen R (tick s t tm) (tick s' t' tm') := by
+  simp only [tick]
+  rw [timely_rel ho hs ht]
+  cases timely s' t' with
+  | false => rfl
+  | true =>
+    simp only [ite_true]
+    have hf := fire_ren ho (s := { s with now := t }) (s' := { s' with now := t' })
+      ⟨hs.1, hs.2.1, hs.2.2.1, ht, hs.2.2.2.2⟩ htm
+    split <;> split
+    · rfl
+    · rename_i h1 _ _ h2; rw [h1, h2] at hf; cases hf
+    · rename_i _ _ h1 h2; rw [h1, h2] at hf; cases hf
+    · rename_i _ _ h1 _ _ h2
+      rw [h1, h2] at hf
+      cases hf with
+      | some h => exact start_ren h.2 _ _ (AccRen.ofState h.1)
+
+theorem haltState_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R s.now s'.now x x') :
     StateRen R (haltState s x) (haltState s' x') := by
   cases hx with
   | command =>
@@ -594,7 +606,7 @@ theorem answer_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : Stat
           exact forall2_filter (fun _ _ h => by simp only [bne, PartialBijection.rel_beq h.1 hto]) hpend
 
 theorem begin_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
-    (hx : Input.Renaming R x x') : BegunRen R (begin s x) (begin s' x') := by
+    (hx : Input.Renaming R s.now s'.now x x') : BegunRen R (begin s x) (begin s' x') := by
   cases hx with
   | command i hc hi =>
     obtain ⟨hcl, hacc, -, -⟩ := (ho.equi.self R.ctr).commands _ (List.get_mem v.commands i)
@@ -632,26 +644,11 @@ theorem begin_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State
     exact applyEvents_ren ho hmo (evs := [_]) (evs' := [_])
       ⟨((ho.equi.self R.ctr).subscriptions _ (List.get_mem _ _)).fn (y, ()) (y', ()) ⟨hx, trivial⟩, trivial⟩
       (AccRen.ofState ⟨hrec, hmach, hpend, hnow, hfr, hn⟩)
-  | @clock t t' tm tm' ht htm =>
-    simp only [begin]
-    rw [clockRefusal_rel ho hs ht]
-    cases clockRefusal s' t' with
-    | some _ => rfl
-    | none =>
-      simp only
-      have hf := fire_ren ho (s := { s with now := t }) (s' := { s' with now := t' })
-        ⟨hs.1, hs.2.1, hs.2.2.1, ht, hs.2.2.2.2⟩ htm
-      split <;> split
-      · rfl
-      · rename_i h1 _ _ h2; rw [h1, h2] at hf; cases hf
-      · rename_i _ _ h1 h2; rw [h1, h2] at hf; cases hf
-      · rename_i _ _ h1 _ _ h2
-        rw [h1, h2] at hf
-        cases hf with
-        | some h => exact start_ren h.2 _ _ (AccRen.ofState h.1)
+  | clock ht => exact tick_ren ho hs ht .none
+  | timer htm => exact tick_ren ho hs hs.2.2.2.1 htm
 
 theorem step_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
-    (hx : Input.Renaming R x x') : ResultRen R (step v s x) (step v s' x') := by
+    (hx : Input.Renaming R s.now s'.now x x') : ResultRen R (step v s x) (step v s' x') := by
   have h := begin_ren ho hmo hs hx
   have hb := haltState_ren hs hx
   simp only [step]

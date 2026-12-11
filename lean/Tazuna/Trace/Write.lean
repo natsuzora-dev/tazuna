@@ -66,7 +66,7 @@ end
 section
 variable {v : ServiceV}
 
-theorem finish_answers [Runnable v] {s0 : State v} {r : Acc v} {w : WireVal} :
+theorem finish_responds [Runnable v] {s0 : State v} {r : Acc v} {w : WireVal} :
     (finish s0 r).outcome ≠ .halted (.resolved w) ∧ (finish s0 r).outcome ≠ .halted (.rejected w) := by
   rcases finish_outcome s0 r with h | ⟨f, h⟩ <;> rw [h] <;> exact ⟨nofun, nofun⟩
 
@@ -80,7 +80,7 @@ theorem step_outcome_tys [Runnable v] (s : State v) (x : Input v) :
     exact ServiceV.wire_of_line (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
       List.mem_cons_of_mem _ List.mem_cons_self⟩))
   refine step_cases (fun r hb => ?_) fun _ _ =>
-    ⟨fun w h => absurd h (finish_answers).1, fun w h => absurd h (finish_answers).2⟩
+    ⟨fun w h => absurd h (finish_responds).1, fun w h => absurd h (finish_responds).2⟩
   have hk := done_inv hb
   cases x with
   | command i caller input =>
@@ -96,7 +96,7 @@ theorem step_outcome_tys [Runnable v] (s : State v) (x : Input v) :
     obtain ⟨t, value⟩ := w
     obtain ⟨rfl, -⟩ | ⟨p, e, rs, -, -, -, rfl⟩ := hk <;> exact ⟨nofun, nofun⟩
   | event => exact hk.elim
-  | clock => obtain ⟨why, -, rfl⟩ | ⟨-, -, rfl⟩ := hk <;> exact ⟨nofun, nofun⟩
+  | clock | timer => obtain ⟨-, rfl⟩ | ⟨-, -, rfl⟩ := hk <;> exact ⟨nofun, nofun⟩
 
 end
 
@@ -122,9 +122,9 @@ theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wire
 
 
 theorem step_writes [Runnable v] (chk : Ir.Checked P v) {s : State v} (hinv : PendingInv P s) (x : Input v)
-    (answerTo : Option String) (hx : answerTo.isSome → (step v s x).outcome.taken = true) :
-    (step v s x).Writes answerTo where
-  answer h := ⟨hx h, fun w h => wire_encodes chk ((step_outcome_tys s x).1 w h),
+    (responseTo : Option String) (hx : responseTo.isSome → (step v s x).outcome.taken = true) :
+    (step v s x).Writes responseTo where
+  response h := ⟨hx h, fun w h => wire_encodes chk ((step_outcome_tys s x).1 w h),
     fun w h => wire_encodes chk ((step_outcome_tys s x).2 w h)⟩
   event := wire_encodes chk (ServiceV.wire_of_line (what := "event") (by simp [ServiceV.lineTypes]))
   out o ho := by
@@ -135,7 +135,7 @@ structure InLine where
   line : Line
   names : Bind
   requests : Nat
-  answerTo : Option String
+  responseTo : Option String
 
 def Run.inLine [Runnable v] (chk : Ir.Checked P v) (run : Run v) (hinv : PendingInv P run.state) :
     (x : Input v) → (step v run.state x).outcome ≠ .halted (.notEnabled .unmatched) → InLine
@@ -150,28 +150,28 @@ def Run.inLine [Runnable v] (chk : Ir.Checked P v) (run : Run v) (hinv : Pending
       | some ⟨h⟩ =>
         have hs := atShapes_tys (hinv.shaped p (List.mem_of_find?_eq_some hp))
         let (ns, w) := run.names.wire p.id
-        let (ns, a) := ns.answerWire p.request.output (wire_encodes chk hs.2.1) p.request.rejection
+        let (ns, a) := ns.responseWire p.request.output (wire_encodes chk hs.2.1) p.request.rejection
           (fun j hj => wire_encodes chk (hs.2.2 j hj)) (h ▸ value)
-        ⟨.answer run.state.now w a, ns, run.requests, none⟩
+        ⟨.response w a, ns, run.requests, none⟩
   | .event i value, _ =>
     let sub := v.subscriptions.get i
     let (ns, w) := run.names.enc (wire_encodes chk (subscribe_wire i)) value
-    ⟨.event run.state.now (v.eventName sub) w, ns, run.requests, none⟩
-  | .clock t none, _ => ⟨.clock t none, run.names, run.requests, none⟩
-  | .clock t (some tm), _ =>
+    ⟨.event (v.eventName sub) w, ns, run.requests, none⟩
+  | .clock n, _ => ⟨.clock n, run.names, run.requests, none⟩
+  | .timer tm, _ =>
     let (ns, w) := run.names.enc (wire_encodes chk (key_wire tm.machine)) tm.key
-    ⟨.clock t (some ((v.machines.get tm.machine).name, w)), ns, run.requests, none⟩
+    ⟨.timer (v.machines.get tm.machine).name w, ns, run.requests, none⟩
 where
   request (name : String) (caller : v.caller.den0) (value : WireVal) (hv : value.1 ∈ v.wireTys) : InLine :=
     let id := toString (run.requests + 1)
     let (ns, c) := run.names.enc (wire_encodes chk caller_wire) caller
     let (ns, i) := ns.enc (wire_encodes chk hv) value.2
-    ⟨.request run.state.now id name c i, ns, run.requests + 1, some id⟩
+    ⟨.request id name c i, ns, run.requests + 1, some id⟩
 
 def Run.input [Runnable v] (chk : Ir.Checked P v) (run : Run v) (hinv : PendingInv P run.state) (x : Input v)
     (hx : (step v run.state x).outcome.taken = true) : Run v :=
   let i := run.inLine chk hinv x fun h => by rw [h] at hx; cases hx
-  ({ run with names := i.names, requests := i.requests } : Run v).finish' v x i.line i.answerTo
+  ({ run with names := i.names, requests := i.requests } : Run v).finish' v x i.line i.responseTo
     (step_writes chk hinv x _ fun _ => hx)
 
 def runOf [Runnable v] (chk : Ir.Checked P v) : (w : Run v) → PendingInv P w.state → (xs : List (Input v)) →

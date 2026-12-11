@@ -18,7 +18,7 @@ def _root_.Tazuna.Ir.ServiceV.loadedTys (v : ServiceV) : Bool :=
   v.stateTys.all (·.embeddable)
 
 /-- The types whose values cross the wire into or out of the service: its own lines' (`lineTypes`), its subscriptions'
-events, the inputs, outputs and rejections of what it may request, and its machines' keys, which clock lines name. -/
+events, the inputs, outputs and rejections of what it may request, and its machines' keys, which timer lines name. -/
 def _root_.Tazuna.Ir.ServiceV.wireTys (v : ServiceV) : List Ty :=
   v.lineTypes.map (·.2) ++ v.subscriptions.map (·.event) ++
     v.declared.flatMap (fun (_, d) => match d with

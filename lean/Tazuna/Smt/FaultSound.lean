@@ -229,18 +229,15 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
     | _ => cases hrel
   | clock co =>
     cases x with
-    | clock time t =>
+    | clock _ | timer _ =>
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
       split at hrel
-      · rename_i hfw
+      · rename_i hti
         split at hrel
-        · rename_i hti
-          split at hrel
-          · rename_i hfound
-            refine breaks_of_finished rfl ?_ hrel ho
-            simp only [StepOut.reached, ClockOut.taken]
-            exact (holds_andT _ _).2 ⟨hfw, (holds_andT _ _).2 ⟨hti, by simpa [Holds] using hfound⟩⟩
-          · subst hrel; cases ho
+        · rename_i hfound
+          refine breaks_of_finished rfl ?_ hrel ho
+          simp only [StepOut.reached, ClockOut.taken]
+          exact (holds_andT _ _).2 ⟨hti, by simpa [Holds] using hfound⟩
         · subst hrel; cases ho
       · subst hrel; cases ho
     | _ => cases hrel
@@ -269,7 +266,8 @@ theorem command?_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
   | answer k j to w => obtain ⟨_, _, _, h, -, -⟩ := decode_answer hx; cases h
   | unmatched t to w => obtain ⟨_, _, _, h, -, -⟩ := decode_answer hx; cases h
   | event i' sv => obtain ⟨_, h, -⟩ := decode_event hx; cases h
-  | clock st tm => obtain ⟨_, _, h, -, -⟩ := decode_clock hx; cases h
+  | clock => obtain ⟨_, h, -⟩ := decode_clock hx; cases h
+  | timer => obtain ⟨_, h, -⟩ := decode_timer hx; cases h
 
 end
 
@@ -294,7 +292,8 @@ theorem codesFit_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
   | answer => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer hx; exact h
   | unmatched => trivial
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact h
-  | clock _ tm => obtain ⟨_, tx, rfl, -, -⟩ := decode_clock hx; cases tm <;> cases tx <;> exact h
+  | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact h
+  | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; exact h
 
 theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L P v (shapes v)) {S : SymState L v (shapes v)}
     {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (henc : encodeStep L P v senv S inp = .ok t)
@@ -307,7 +306,8 @@ theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L P v (shapes v)) 
   | answer => obtain ⟨_, _, _, rfl, -, -⟩ := decode_answer hx; exact hs.2 h
   | unmatched => exact hs.2 trivial
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact hs.2 h
-  | clock => obtain ⟨_, _, rfl, -, -⟩ := decode_clock hx; exact hs.2 h
+  | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; exact hs.2 h
+  | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; exact hs.2 h
 
 theorem stepAsk_context {P : List AnySite} (chk : Checked P v)
     (senv : ServiceEnv L P v (shapes v)) {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}

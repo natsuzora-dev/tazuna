@@ -1,6 +1,6 @@
 {"format":1,"service":"ledger"}
-{"caller":{"tag":"Clerk"},"id":"1","in":"request","name":"put","payload":1,"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"amount":1,"tag":"Put"}}
-{"out":"event","time":0,"value":{"amount":1,"tag":"Written"}}
-{"out":"event","time":0,"value":{"amount":2,"tag":"Written"}}
+{"caller":{"tag":"Clerk"},"id":"1","in":"request","name":"put","payload":1}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"amount":1,"tag":"Put"}}
+{"out":"event","value":{"amount":1,"tag":"Written"}}
+{"out":"event","value":{"amount":2,"tag":"Written"}}

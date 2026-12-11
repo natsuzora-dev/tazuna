@@ -58,8 +58,11 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shape
     let (w, cw) ← (v.subscriptions.get i).wrap.code L
     let ⟨o, c⟩ ← encodeEvent L P live v (shapes v) senv fin w S value
     pure ⟨.event o, c, andT cw fin.fits, ← sitesT L P v senv, fin⟩
-  | .clock time tm => do
-    let ⟨o, c⟩ ← encodeClock L P live v (shapes v) senv fin S time tm
+  | .clock advance => do
+    let ⟨o, c⟩ ← encodeClock L P live v (shapes v) senv fin S (.share (.add S.now advance)) none
+    pure ⟨.clock o, c, fin.fits, ← sitesT L P v senv, fin⟩
+  | .timer j key => do
+    let ⟨o, c⟩ ← encodeClock L P live v (shapes v) senv fin S S.now (some ⟨j, key⟩)
     pure ⟨.clock o, c, fin.fits, ← sitesT L P v senv, fin⟩
 
 end
@@ -79,6 +82,12 @@ def codesFit {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} : SymInp
   | .unmatched .. => True
   | inp => kindCodesFit S inp.kind
 
+/-- What a clock step to `time` that fires `t`'s timer computes fits the solver's sorts. -/
+def tickFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) (time : Int) (t : Option (TimerRef v)) : Prop :=
+  clockFit S { s with now := time } t ∧
+    ∀ s' effs, Step.fire { s with now := time } t = some (s', effs) →
+      ∀ hok, finishFits S w shs (Step.start { state := s' } effs hok)
+
 def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : Input v → Prop
   | .command i caller input =>
     let x := v.commands.get i
@@ -93,11 +102,8 @@ def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : In
     let ev := (v.subscriptions.get i).wrap.fn (value, ())
     (v.subscriptions.get i).wrap.appFits S (value, ()) ∧ eventsFit S s [ev] ∧
       finishFits S w shs (Step.applyEvents { state := s } [ev])
-  | .clock time t =>
-    s.now ≤ time →
-      clockFit S { s with now := time } t ∧
-      ∀ s' effs, Step.fire { s with now := time } t = some (s', effs) →
-        ∀ hok, finishFits S w shs (Step.start { state := s' } effs hok)
+  | .clock advance => tickFits S w shs s (s.now + advance) none
+  | .timer t => tickFits S w shs s s.now (some t)
 
 end
 
@@ -111,7 +117,8 @@ def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind}
   | .answer o, .answer to _, r => o.Rel M L shs s to r
   | .unmatched _, .answer .., r => r = ⟨s, .halted (.notEnabled .unmatched), [], []⟩
   | .event o, .event .., r => Finished M L shs o s { state := s } r
-  | .clock o, .clock time _, r => o.Rel M L shs s time r
+  | .clock o, .clock advance, r => o.Rel M L shs s (s.now + advance) r
+  | .clock o, .timer _, r => o.Rel M L shs s s.now r
   | _, _, _ => False
 
 end
@@ -142,7 +149,7 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L P v (s
     obtain ⟨_, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     exact sitesT_exact hsit
-  | answer | clock =>
+  | answer | clock | timer =>
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     obtain ⟨_, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -221,18 +228,32 @@ theorem step_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checke
     refine ⟨by rw [holds_andT, ((v.subscriptions.get i).wrap.code_exact hw).1, serviceCode_exact hfin]; exact Iff.rfl, fun hce hcs _ => ⟨(ex hce ((sitesT_exact hsit).1 hcs)).1, (ex hce ((sitesT_exact hsit).1 hcs)).2.1, fun hcond a hb => ?_⟩⟩
     obtain rfl := Step.begins_inv hb
     exact (ex hce ((sitesT_exact hsit).1 hcs)).2.2 hcond
-  | clock st tm' =>
-    obtain ⟨time, tm, rfl, hst, htm⟩ := decode_clock hx
+  | clock a =>
+    obtain ⟨n, rfl, ha⟩ := decode_clock hx
     obtain ⟨⟨o, c⟩, hcl, henc⟩ := bind_ok.1 henc
     obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    refine ⟨by rcases tm' with _ | ⟨_, _⟩ <;> exact serviceCode_exact hfin, fun hcodes hcs _ => ?_⟩
-    have ex := clock_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv time tm hfin hcodes
-      hR hst htm senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h)
-      (fun _ _ hok hf => liveJ_clock chk.reach _ _ hf hok) hcl ((sitesT_exact hsit).1 hcs)
+    refine ⟨serviceCode_exact hfin, fun hcodes hcs _ => ?_⟩
+    have hst : (Term.share (.add S.now a)).denote M = .int (s.now + n) := by
+      simp only [Term.denote_share, Term.denote, hR.now, ha, Val.toInt]; rfl
+    have ex := clock_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv (s.now + n) none
+      hfin hcodes hR hst (tm := none) trivial senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h)
+      (fun _ _ hok hf => liveJ_clock chk.reach rfl _ _ hf hok) hcl ((sitesT_exact hsit).1 hcs)
     refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
-    obtain ⟨s', effs, hcr, hf, rfl⟩ := Step.begins_inv hb
-    exact ex.2.2 hcond (Step.clockRefusal_none.1 hcr).1 s' effs hf _
+    obtain ⟨s', effs, -, hf, rfl⟩ := Step.begins_inv hb
+    exact ex.2.2 hcond s' effs hf _
+  | timer j k =>
+    obtain ⟨tm, rfl, htm⟩ := decode_timer hx
+    obtain ⟨⟨o, c⟩, hcl, henc⟩ := bind_ok.1 henc
+    obtain ⟨cs, hsit, henc⟩ := bind_ok.1 henc
+    cases pure_ok.1 henc
+    refine ⟨serviceCode_exact hfin, fun hcodes hcs _ => ?_⟩
+    have ex := clock_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv s.now (some tm)
+      hfin hcodes hR hR.now htm senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h)
+      (fun _ _ hok hf => liveJ_clock chk.reach rfl _ _ hf hok) hcl ((sitesT_exact hsit).1 hcs)
+    refine ⟨ex.1, ex.2.1, fun hcond a hb => ?_⟩
+    obtain ⟨s', effs, -, hf, rfl⟩ := Step.begins_inv hb
+    exact ex.2.2 hcond s' effs hf _
 
 end
 

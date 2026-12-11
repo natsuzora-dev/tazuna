@@ -1,6 +1,7 @@
 {"format":1,"service":"replies"}
-{"caller":{"tag":"Asker"},"id":"1","in":"request","name":"ask","payload":1,"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"key":1,"tag":"Asked"}}
-{"in":"clock","key":1,"machine":"replier","time":10}
-{"out":"event","time":10,"value":{"key":1,"tag":"Replied"}}
+{"caller":{"tag":"Asker"},"id":"1","in":"request","name":"ask","payload":1}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"key":1,"tag":"Asked"}}
+{"advance":10,"in":"clock"}
+{"in":"timer","key":1,"machine":"replier"}
+{"out":"event","value":{"key":1,"tag":"Replied"}}

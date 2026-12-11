@@ -19,32 +19,28 @@ const response = z.union([
 ]);
 export type Response = z.infer<typeof response>;
 
-const time = z.number();
-
 const externalResponse = z.union([z.object({ ok: json }), z.object({ error: tagged })]);
 export type ExternalResponse = z.infer<typeof externalResponse>;
 
+/** Only a clock line moves the service's time, by `advance` milliseconds, so no other line holds a time. */
 const inLine = z.union([
-  z.object({ in: z.literal("request"), time, id: z.string(), name: z.string(), caller: tagged, payload: json }),
-  z.object({ in: z.literal("event"), time, name: z.string(), value: tagged }),
-  z.object({ in: z.literal("response"), time, to: z.string() }).and(externalResponse),
-  z.object({ in: z.literal("clock"), time, machine: z.string(), key: json }),
-  z.object({ in: z.literal("clock"), time }),
+  z.object({ in: z.literal("request"), id: z.string(), name: z.string(), caller: tagged, payload: json }),
+  z.object({ in: z.literal("event"), name: z.string(), value: tagged }),
+  z.object({ in: z.literal("response"), to: z.string() }).and(externalResponse),
+  z.object({ in: z.literal("clock"), advance: z.number().int().nonnegative() }),
+  z.object({ in: z.literal("timer"), machine: z.string(), key: json }),
 ]);
 
 const outLine = z.union([
-  z.object({ out: z.literal("response"), time, to: z.string() }).and(response),
-  z.object({ out: z.literal("event"), time, value: tagged }),
-  z.object({ out: z.literal("request"), time, external: z.string(), name: z.string(), id: z.string(), payload: json }),
+  z.object({ out: z.literal("response"), to: z.string() }).and(response),
+  z.object({ out: z.literal("event"), value: tagged }),
+  z.object({ out: z.literal("request"), external: z.string(), name: z.string(), id: z.string(), payload: json }),
 ]);
 
 const line = z.union([inLine, outLine]);
 export type Line = z.infer<typeof line>;
 export type InLine = z.infer<typeof inLine>;
 export type OutLine = z.infer<typeof outLine>;
-
-/** A line as the recorder writes it, before it stamps the line with the clock's time. */
-export type Untimed<L extends Line> = L extends unknown ? Omit<L, "time"> : never;
 
 const header = z.object({ format: z.literal(1), service: z.string() });
 export type Header = z.infer<typeof header>;

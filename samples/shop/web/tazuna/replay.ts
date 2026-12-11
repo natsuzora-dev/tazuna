@@ -73,7 +73,6 @@ async function replay(lines: Line[], service: ServiceName): Promise<Recorder> {
 
   for (const [index, line] of lines.entries()) {
     if (!("in" in line)) continue;
-    clock.set(start + line.time);
     const before = lines.slice(0, index);
     const written = recorder.lines.length;
     switch (line.in) {
@@ -104,16 +103,16 @@ async function replay(lines: Line[], service: ServiceName): Promise<Recorder> {
         if (request && "external" in request && request.external === "payment_gateway") {
           await postWebhook(shop.app, gatewayWebhook(request.name, line, to), webhookSecret);
         } else {
-          const { time: _, ...response } = line;
-          await recorder.input(async () => recorder.write({ ...response, to }));
+          await recorder.input(async () => recorder.write({ ...line, to }));
         }
         break;
       }
       case "clock": {
-        if (!("machine" in line)) {
-          await target.wake();
-          break;
-        }
+        clock.advance(line.advance);
+        await target.wake();
+        break;
+      }
+      case "timer": {
         const timer = Object.entries(mapping.timers).find(([, entry]) => entry.machine === line.machine);
         if (!timer) throw new Error(`${service} has no timer ${line.machine}`);
         await target.run({ timer: timer[0], key: z.string().parse(ours(before, line.key)) });

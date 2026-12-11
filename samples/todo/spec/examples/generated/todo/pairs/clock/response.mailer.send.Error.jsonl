@@ -1,12 +1,13 @@
 {"format":1,"service":"todo"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":"Buy milk","time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
-{"caller":{"tag":"User"},"id":"2","in":"request","name":"add","payload":"Buy milk","time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"2"}
-{"out":"event","time":0,"value":{"tag":"Added","task":{"fresh":"id2"},"title":"Buy milk"}}
-{"in":"clock","key":{"fresh":"id1"},"machine":"reminder","time":3600000}
-{"out":"event","time":3600000,"value":{"tag":"Reminded","task":{"fresh":"id1"},"title":"Buy milk"}}
-{"external":"mailer","id":"r1","name":"send","out":"request","payload":{"subject":"Buy milk","tag":"Mail"},"time":3600000}
-{"in":"clock","time":3600001}
-{"error":{"tag":"Bounced"},"in":"response","time":3600001,"to":"r1"}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":"Buy milk"}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
+{"caller":{"tag":"User"},"id":"2","in":"request","name":"add","payload":"Buy milk"}
+{"out":"response","outcome":"accepted","to":"2"}
+{"out":"event","value":{"tag":"Added","task":{"fresh":"id2"},"title":"Buy milk"}}
+{"advance":3600000,"in":"clock"}
+{"in":"timer","key":{"fresh":"id1"},"machine":"reminder"}
+{"out":"event","value":{"tag":"Reminded","task":{"fresh":"id1"},"title":"Buy milk"}}
+{"external":"mailer","id":"r1","name":"send","out":"request","payload":{"subject":"Buy milk","tag":"Mail"}}
+{"advance":1,"in":"clock"}
+{"error":{"tag":"Bounced"},"in":"response","to":"r1"}

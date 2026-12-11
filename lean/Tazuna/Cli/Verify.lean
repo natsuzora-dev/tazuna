@@ -7,7 +7,9 @@ open Tazuna.Ir Tazuna.Trace
 
 def readTrace (spec : SpecV) (text : String) :
     Except (Nat × TraceFileError) ({ v : ServiceV // v ∈ spec.services } × List (Nat × Line)) := do
-  let raw := (text.splitOn "\n").zipIdx.filterMap fun (l, k) => if l.isEmpty then none else some (k + 1, l)
+  -- The text after the last newline is no line; an empty line anywhere else is one, and it reads as no JSON.
+  let split := text.splitOn "\n"
+  let raw := (if split.getLast? == some "" then split.dropLast else split).zipIdx.map fun (l, k) => (k + 1, l)
   let (n, first) :: rest := raw | throw (1, .empty)
   let some service := (Wire.parse first).toOption.bind headerService? |
     throw (n, ((Wire.parse first).toOption.bind otherFormat?).elim .noHeader .otherFormat)

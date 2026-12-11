@@ -7,14 +7,13 @@ export function createTodo(record) {
   let taskCount = 0;
   let mailCount = 0;
 
-  const out = (line) => record({ ...line, time: now });
-  const respond = (to, outcome) => out({ out: "response", to, ...outcome });
-  const event = (value) => out({ out: "event", value });
+  const respond = (to, outcome) => record({ out: "response", to, ...outcome });
+  const event = (value) => record({ out: "event", value });
 
   const remind = (task) => {
     const { title } = tasks.get(task);
     event({ tag: "Reminded", task, title });
-    out({
+    record({
       out: "request",
       external: "mailer",
       name: "send",
@@ -24,8 +23,7 @@ export function createTodo(record) {
   };
 
   return {
-    request({ id: to, name, payload, time }) {
-      now = time;
+    request({ id: to, name, payload }) {
       switch (name) {
         case "add": {
           if (payload === "") return respond(to, { outcome: "invalid", cause: "rules", rules: ["title_is_not_empty"] });
@@ -45,8 +43,11 @@ export function createTodo(record) {
       }
     },
 
-    clock(time, task) {
-      now = time;
+    clock(advance) {
+      now += advance;
+    },
+
+    timer(task) {
       const state = tasks.get(task);
       if (state?.dueAt !== undefined && state.dueAt <= now) {
         state.dueAt = undefined;

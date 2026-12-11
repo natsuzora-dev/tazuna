@@ -64,7 +64,7 @@ Orders never sends such a quantity, but inventory must not depend on that, becau
 Two counterexamples showed states that no run reaches, and each led to one more invariant:
 
 - After the fix, the same cancellation broke the invariant from a state that held a negative quantity. `hold_stock` no longer makes such a hold, but `prove` checks every state where the invariants hold. The invariant `every_held_quantity_is_positive` says so.
-- In orders, a clock line broke the deadline from a state where the deadline of an open order had already passed. No run reaches that state, because the clock line that fires a passed deadline cancels its order. The machine invariant `a_passed_deadline_has_cancelled_its_order` says so.
+- In orders, a clock line broke the deadline from a state where the deadline of an open order had already passed. No run reaches that state, because the timer line of a passed deadline cancels its order. The machine invariant `a_passed_deadline_has_cancelled_its_order` says so.
 
 ## Write inputs for an implementation
 
@@ -116,7 +116,7 @@ To see one, replace `return refundIfCancelled(...)` in the `charge.succeeded` ca
 Three pair traces fail, among them the one that cancels first, because the spec refunds that charge in the same step:
 
 ```json
-{"actual":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"time\":1767225600000,\"value\":{\"amount\":1,\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment_gateway\",\"id\":\"?r1\",\"name\":\"refund\",\"out\":\"request\",\"payload\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"},\"time\":1767225600000}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/examples/generated/payments/pairs/event.orders.order_events.OrderWithdrawn/response.payment_gateway.charge.Ok.jsonl"}
+{"actual":["{\"out\":\"event\",\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}"],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"order\":\"0\",\"tag\":\"ChargeCaptured\",\"transaction\":\"\"}}","{\"out\":\"event\",\"value\":{\"amount\":1,\"order\":\"0\",\"tag\":\"RefundStarted\",\"transaction\":\"\"}}","{\"external\":\"payment_gateway\",\"id\":\"?r1\",\"name\":\"refund\",\"out\":\"request\",\"payload\":{\"amount\":1,\"tag\":\"Refund\",\"transaction\":\"\"}}"],"kind":"Verify.differs","line":6,"trace":"../web/traces/examples/generated/payments/pairs/event.orders.order_events.OrderWithdrawn/response.payment_gateway.charge.Ok.jsonl"}
 ```
 <!-- /break -->
 

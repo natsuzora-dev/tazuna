@@ -1,6 +1,6 @@
 {"format":1,"service":"orders"}
-{"caller":{"tag":"Staff"},"id":"1","in":"request","name":"set_price","payload":{"price":1,"sku":"MUG","tag":"NewPrice"},"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"price":1,"sku":"MUG","tag":"PriceSet"}}
-{"caller":{"tag":"Customer"},"id":"2","in":"request","name":"set_price","payload":{"price":0,"sku":"","tag":"NewPrice"},"time":0}
-{"cause":"callers","out":"response","outcome":"invalid","time":0,"to":"2"}
+{"caller":{"tag":"Staff"},"id":"1","in":"request","name":"set_price","payload":{"price":1,"sku":"MUG","tag":"NewPrice"}}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"price":1,"sku":"MUG","tag":"PriceSet"}}
+{"caller":{"tag":"Customer"},"id":"2","in":"request","name":"set_price","payload":{"price":0,"sku":"","tag":"NewPrice"}}
+{"cause":"callers","out":"response","outcome":"invalid","to":"2"}

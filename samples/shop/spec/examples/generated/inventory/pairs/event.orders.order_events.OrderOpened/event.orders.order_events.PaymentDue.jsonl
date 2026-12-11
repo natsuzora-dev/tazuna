@@ -1,4 +1,4 @@
 {"format":1,"service":"inventory"}
-{"in":"event","name":"order_events","time":0,"value":{"lines":[],"order":"0","tag":"OrderOpened"}}
-{"out":"event","time":0,"value":{"lines":[],"order":"0","tag":"StockHeld"}}
-{"in":"event","name":"order_events","time":0,"value":{"amount":0,"order":"0","tag":"PaymentDue"}}
+{"in":"event","name":"order_events","value":{"lines":[],"order":"0","tag":"OrderOpened"}}
+{"out":"event","value":{"lines":[],"order":"0","tag":"StockHeld"}}
+{"in":"event","name":"order_events","value":{"amount":0,"order":"0","tag":"PaymentDue"}}

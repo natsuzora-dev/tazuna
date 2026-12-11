@@ -18,7 +18,7 @@ section
 variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 def SymInput.isClock : SymInput L v shs n → Bool
-  | .clock .. => true
+  | .clock .. | .timer .. => true
   | _ => false
 
 def answerEvs (P : List AnySite) (v : ServiceV) (i : Nat) (t : Ty) : Option (List Nat) :=
@@ -32,7 +32,7 @@ def SymInput.evs (P : List AnySite) (i : Nat) : SymInput L v shs n → Option (L
   | .answer k _ _ _ => answerEvs P v i (answerTy shs[k].output shs[k].rejection)
   | .unmatched t _ _ => answerEvs P v i t
   | .event k _ => if v.quiet i then some ((v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i) else none
-  | .clock .. => if v.quiet i then some (v.cascadeEvs i) else none
+  | .clock .. | .timer .. => if v.quiet i then some (v.cascadeEvs i) else none
   | .query .. => none
 
 def SymInput.live (P : List AnySite) (inp : SymInput L v shs n) : Option (List SiteId) :=
@@ -113,12 +113,20 @@ theorem evs_entry {P : List AnySite} {i : Nat} {inp : SymInput L v shs n} {ns : 
       obtain ⟨y, -, rfl⟩ := hx
       exact ⟨quiet_facts hq, fun k hk => List.mem_append_right _ hk, fun k hk => List.mem_append_left _ hk, rfl⟩
     · cases h
-  | clock time tm =>
+  | clock advance =>
     simp only [SymInput.evs] at h
     split at h
     · rename_i hq
       cases h
-      obtain ⟨_, _, rfl, -, -⟩ := decode_clock hx
+      obtain ⟨_, rfl, -⟩ := decode_clock hx
+      exact ⟨quiet_facts hq, fun k hk => hk, trivial, rfl⟩
+    · cases h
+  | timer j key =>
+    simp only [SymInput.evs] at h
+    split at h
+    · rename_i hq
+      cases h
+      obtain ⟨_, rfl, -⟩ := decode_timer hx
       exact ⟨quiet_facts hq, fun k hk => hk, trivial, rfl⟩
     · cases h
   | query => cases h
@@ -176,10 +184,12 @@ theorem liveJ_apply [Runnable v] (hv : v.Reach P) {inp : SymInput L v shs n} (s 
     Step.applyEvents_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) evs
       (hok i ns hi hns) _ (fun _ h => by cases h)⟩
 
-theorem liveJ_clock (hv : v.Reach P) {time : Term .int} {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (s : State v) (t : Option (TimerRef v))
-    {s' : State v} {effs : List (Requester × EffectV v.event)} (hf : Step.fire s t = some (s', effs))
-    (hok : ∀ x ∈ effs, EffOk v x.2) : (SymInput.clock (shs := shs) (slots := n) time tm).LiveJ P (Step.start { state := s' } effs hok) := by
+theorem liveJ_clock (hv : v.Reach P) {inp : SymInput L v shs n} (hcl : inp.isClock = true) (s : State v)
+    (t : Option (TimerRef v)) {s' : State v} {effs : List (Requester × EffectV v.event)}
+    (hf : Step.fire s t = some (s', effs)) (hok : ∀ x ∈ effs, EffOk v x.2) :
+    inp.LiveJ P (Step.start { state := s' } effs hok) := by
   intro i ns hi hns
+  rw [hcl]
   obtain ⟨hq, hc⟩ := evs_quiet hns
   have hUser := (eventDecl_some hi).1
   exact ⟨Step.start_ok _ effs _ (Step.accOk_start false s') (Step.fire_ok hUser hq hc _ _ hf) (fun h => by cases h),

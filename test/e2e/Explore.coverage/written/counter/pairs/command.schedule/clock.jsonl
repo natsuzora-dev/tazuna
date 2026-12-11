@@ -1,5 +1,5 @@
 {"format":1,"service":"counter"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"schedule","payload":{"by":"0","day":1,"from":-6,"tag":"Booking","until":-5},"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"amount":1,"tag":"Added"}}
-{"in":"clock","time":1}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"schedule","payload":{"by":"0","day":1,"from":-6,"tag":"Booking","until":-5}}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"amount":1,"tag":"Added"}}
+{"advance":1,"in":"clock"}

@@ -1,7 +1,7 @@
 {"format":1,"service":"replies"}
-{"caller":{"tag":"Asker"},"id":"1","in":"request","name":"ask","payload":1,"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"key":1,"tag":"Asked"}}
-{"in":"clock","time":1}
-{"caller":{"tag":"Asker"},"id":"2","in":"request","name":"ask","payload":1,"time":1}
-{"out":"response","outcome":"accepted","time":1,"to":"2"}
+{"caller":{"tag":"Asker"},"id":"1","in":"request","name":"ask","payload":1}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"key":1,"tag":"Asked"}}
+{"advance":1,"in":"clock"}
+{"caller":{"tag":"Asker"},"id":"2","in":"request","name":"ask","payload":1}
+{"out":"response","outcome":"accepted","to":"2"}

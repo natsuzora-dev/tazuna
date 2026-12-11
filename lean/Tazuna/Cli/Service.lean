@@ -70,8 +70,8 @@ def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin shs.length → Input
   | .query .. | .unmatched .. => none
   | .answer k .. => some (an k)
   | .event i _ => some (.event (src i) (v.subscriptions.get i).name)
-  | .clock _ none => some (.clock none)
-  | .clock _ (some ⟨j, _⟩) => some (.clock (some (v.machines.get j).name))
+  | .clock _ => some .clock
+  | .timer j _ => some (.timer (v.machines.get j).name)
 
 /-- How a line's text names a symbolic input: by its step, or, for a query, which only search's run takes, by its input
 kind. -/
@@ -90,7 +90,7 @@ def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → Input
     (inp : SymInput L v shs n) : String :=
   match inp with
   | .answer k j .. => s!"{inp.text an src} {(k : Nat)} {(j : Nat)}"
-  | .command .. | .query .. | .unmatched .. | .event .. | .clock .. => inp.text an src
+  | .command .. | .query .. | .unmatched .. | .event .. | .clock .. | .timer .. => inp.text an src
 
 end
 
@@ -170,7 +170,7 @@ def foundTrace {P : List AnySite} {v : ServiceV} [Runnable v]
 
 theorem foundTrace_reads {P : List AnySite} {v : ServiceV} [Runnable v]
     {chk : Ir.Checked P v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
-    (h : foundTrace chk xs = .ok tr) : Reads v { State.init v with now := origin tr.numbered } {} tr.numbered := by
+    (h : foundTrace chk xs = .ok tr) : Reads v (State.init v) {} tr.numbered := by
   unfold foundTrace at h
   split at h
   · rename_i hnf
@@ -205,7 +205,7 @@ def reachTrace [Runnable v] {P : List AnySite} (chk : Checked P v) (xs : List (I
 
 theorem reach_trace [Runnable v] {P : List AnySite} {chk : Checked P v} (hv : v.Equivariant)
     {xs : List (Input v)} {tr : TraceFile} (h : reachTrace v g chk xs = .ok tr) :
-    Reads v { State.init v with now := origin tr.numbered } {} tr.numbered ∧
+    Reads v (State.init v) {} tr.numbered ∧
       ∃ ys x, xs = ys ++ [x] ∧ Hits v g x (step v (run v (State.init v) ys).1 x) := by
   simp only [reachTrace, bind, Except.bind] at h
   split at h
@@ -242,7 +242,7 @@ def faultTrace [Runnable v] (ys : List (Input v)) (x : Input v) (hnf : TakenRun 
 theorem faultTrace_reads [Runnable v] (hv : v.Equivariant) {ys : List (Input v)} {x : Input v} {hnf : TakenRun (State.init v) ys}
     {f : Fault} {ho : (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f)}
     (hkn : knownRun [] (State.init v) (ys ++ [x]) = true) :
-    FaultReads v f { State.init v with now := origin (faultTrace chk ys x hnf ho).numbered } {}
+    FaultReads v f (State.init v) {}
       (faultTrace chk ys x hnf ho).numbered := by
   have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
     ⟨⟨Bind.ok_empty, .nil, .nil, rfl⟩, init_same chk.recordsComparable, init_inv, by simp [State.init], nofun, init_inv⟩
@@ -252,7 +252,7 @@ theorem faultTrace_reads [Runnable v] (hv : v.Equivariant) {ys : List (Input v)}
   simp only [List.nil_append] at hL
   have := hreads 0
   rw [← hL] at this
-  exact faultReads_origin this
+  exact this
 
 variable (g : FaultTarget)
 
@@ -274,7 +274,7 @@ theorem break_trace [Runnable v] (hv : v.Equivariant) {xs : List (Input v)} {tr 
     (h : breakTrace chk g xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun (State.init v) ys ∧
       (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) ∧ g.covers f = true ∧
-      FaultReads v f { State.init v with now := origin tr.numbered } {} tr.numbered := by
+      FaultReads v f (State.init v) {} tr.numbered := by
   unfold breakTrace at h
   split at h
   · cases h

@@ -392,9 +392,8 @@ def ownInfo : Kind → KindInfo
       next := "Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a \
         tazuna that reads `format`."
       contract := "A trace line cannot be read: it is no JSON, has other keys than its kind, names what the service \
-        does not list, holds a value not of its type or a fresh id no out line before it showed, or names another \
-        time than the clock lines brought. A trace with no line after its header is one too, as it gives verify \
-        nothing to compare."
+        does not list, or holds a value not of its type or a fresh id no out line before it showed. A trace with no \
+        line after its header is one too, as it gives verify nothing to compare."
       exit := .violation
       basis := .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .line, narrowed .cause traceInvalidTags,
@@ -403,7 +402,6 @@ def ownInfo : Kind → KindInfo
         onTag .part [.cause] [Trace.Unread.Tag.notType.name],
         onTag .handle [.cause] [Trace.Unread.Tag.unlisted.name, Trace.Unread.Tag.notType.name],
         onTag .string [.cause] [Trace.Unread.Tag.wideString.name], onTag .fresh [.cause] [Trace.Unread.Tag.unshownId.name],
-        onTag .time [.cause] [Trace.Unread.Tag.time.name], onTag .now [.cause] [Trace.Unread.Tag.time.name],
         onTag .service [.cause] [Cli.TraceFileError.Tag.unknownService.name],
         onTag .format [.cause] [Cli.TraceFileError.Tag.otherFormat.name],
         onTag .reads [.cause] [Cli.TraceFileError.Tag.otherFormat.name],

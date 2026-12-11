@@ -116,8 +116,6 @@ def differsNotEnabled (file : String) (line : Int) : Ir.NotEnabled → LineOf (.
         assumes := assumes verifyAssumes }
     | .responseBreaks => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.responseBreaks.name, by decide⟩,
         assumes := assumes verifyAssumes }
-    | .clockBackwards => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.clockBackwards.name, by decide⟩,
-        assumes := assumes verifyAssumes }
     | .timerNotDue => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerNotDue.name, by decide⟩,
         assumes := assumes verifyAssumes }
     | .timerLate => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.timerLate.name, by decide⟩,
@@ -137,8 +135,6 @@ def unread (file : String) (line : Int) : Trace.Unread → LineOf (.verify .inva
       cause := ⟨Trace.Unread.Tag.wideString.name, by decide⟩, string := str }
   | .unshownId name => line% (.verify .invalid) { trace := file, line := line,
       cause := ⟨Trace.Unread.Tag.unshownId.name, by decide⟩, fresh := name }
-  | .time t now => line% (.verify .invalid) { trace := file, line := line,
-      cause := ⟨Trace.Unread.Tag.time.name, by decide⟩, time := t, now := now }
   | .outLine => line% (.verify .invalid) { trace := file, line := line,
       cause := ⟨Trace.Unread.Tag.outLine.name, by decide⟩ }
 
@@ -171,14 +167,16 @@ def inputKind (i : Ir.InputKind) : FieldEl n 2 k inputKindShape :=
   | .query nm v => obj% inputKindShape "query" { name := nm, variant := v }
   | .response x nm v => obj% inputKindShape "response" { external := x, name := nm, variant := v }
   | .event o nm v => obj% inputKindShape "event" { source := o, name := nm, variant := v }
-  | .clock m => obj% inputKindShape "clock" { machine := m }
+  | .clock => obj% inputKindShape "clock" {}
+  | .timer m => obj% inputKindShape "timer" { machine := m }
 
 def step (s : InputStep) : FieldEl n 2 k stepShape :=
   match s with
   | .command nm => obj% stepShape "command" { name := nm }
   | .response x nm r p d => obj% stepShape "response" { external := x, name := nm, requester := r, payload := p, digest := d }
   | .event o nm => obj% stepShape "event" { source := o, name := nm }
-  | .clock m => obj% stepShape "clock" { machine := m }
+  | .clock => obj% stepShape "clock" {}
+  | .timer m => obj% stepShape "timer" { machine := m }
 
 /-- The target as a line names it; `within` is a deadline's time limit, which no other target reads. -/
 def target (t : Target) (within : Int) : FieldEl n 3 k targetShape :=

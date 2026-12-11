@@ -117,7 +117,7 @@ A solver still running after ten minutes on one question ends the run in a `Usag
 Every command but `explain` runs `check` first and stops at a finding.
 
 `prove` prints, for each target, one line per input kind whose inputs can break it.
-The solver answers one question per step: per command, response shape (one requester's request with one payload), event source and clock line, not per variant.
+The solver answers one question per step: per command, response shape (one requester's request with one payload), event source, clock line and machine's timer, not per variant.
 A step's question asks for a state where every invariant holds and an input whose step breaks the target.
 An input kind's line takes the weakest answer of the steps that take its inputs, and its `step` names the step whose counterexample it shows or whose question it leaves undecided.
 Its `assumes` lists the invariants it took as holding that this run did not prove.
@@ -167,9 +167,9 @@ The entries are sorted, so a line depends on no order the run took.
 | `stepsBeforeLastTaken` | | `semantics` | No step before the last ends in fault or notEnabled, for the same reason. |
 | `lastStepTaken` | | `semantics` | The run's last step ends in neither fault nor notEnabled. `Explore.coverage` prints it for `pairsUnreached`, as explore counts a pair only where the step of its second input takes place. |
 | `timerLate` | `machine`, `lateBy` | `verify` | The machine fires each timer at most `lateBy` milliseconds after its deadline. A line that judges steps or runs prints one entry per machine with timers, because the verdict holds only for an implementation that keeps the bound. `verify` reports a clock line past it. |
-| `timerUnbounded` | `machine` | `verify` | The machine fires each timer at or after its deadline, however late. `verify` reports a clock line that names a timer not yet due. |
+| `timerUnbounded` | `machine` | `verify` | The machine fires each timer at or after its deadline, however late. `verify` reports a timer line that names a timer not yet due. |
 | `inputsOneAtATime` | | `recorder` | The implementation finishes an input before the trace's next `in` line. No trace can show it ([What a recorder must keep](traces.md#what-a-recorder-must-keep)). |
-| `timeOnClockLines` | | `recorder` | Time moves and timers fire only on clock lines, one timer per clock line. |
+| `timeOnClockLines` | | `recorder` | Time moves only on clock lines, and a timer fires only on its timer line. |
 | `stateDurable` | | `recorder` | The service keeps its state for the whole run, with no restart. |
 | `invariantTaken` | `rule`, and `machine` for a machine's | `semantics` | An invariant the line took as holding before the step, which the run did not prove. It is a target, judged on its own line. |
 | `stepsWithinBounds` | `why` | `unchecked` | No step of the run goes past the model's bounds, which `prove` did not show: a step can (`pastBounds`), or the solver gave no answer (`noAnswer`). The line speaks only of runs within the bounds. |

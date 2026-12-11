@@ -170,7 +170,7 @@ theorem step_effAtoms (s : State v) (x : Input v) :
     obtain ⟨t, value⟩ := w
     obtain ⟨rfl, -⟩ | ⟨p, e, rs, -, -, -, rfl⟩ := h <;> cases hf
   | event => exact h.elim
-  | clock => obtain ⟨why, -, rfl⟩ | ⟨-, -, rfl⟩ := h <;> cases hf
+  | clock | timer => obtain ⟨-, rfl⟩ | ⟨-, -, rfl⟩ := h <;> cases hf
 
 /-- Every target a step's fault breaks is one of `faultTargetsOf`: the effects the service's reactions, machines and
 timers start are ones it starts (`Runnable`). -/

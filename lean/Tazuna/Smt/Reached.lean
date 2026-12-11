@@ -177,9 +177,12 @@ theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v sh
   · exact within_finished he h hs
   · split at h
     · split at h
-      · split at h
-        · exact within_finished he h (within_congr hs rfl rfl rfl)
-        · subst h; exact hs
+      · exact within_finished he h (within_congr hs rfl rfl rfl)
+      · subst h; exact hs
+    · subst h; exact hs
+  · split at h
+    · split at h
+      · exact within_finished he h hs
       · subst h; exact hs
     · subst h; exact hs
 
@@ -405,15 +408,13 @@ theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L v = true)
       (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩))))
       (v.subscriptions.get i).event_data value hxb)
     simp only [inputVals, hw, Option.map_some, Option.isSome_some]
-  | clock time tm =>
+  | clock advance => left; rfl
+  | timer t =>
     left
-    cases tm with
-    | none => rfl
-    | some t =>
-      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _
-        (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨t.machine, rfl⟩)))
-        (v.machines.get t.machine).key_data t.key hxb)
-      simp only [inputVals, hw, Option.map_some, Option.isSome_some]
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _
+      (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨t.machine, rfl⟩)))
+      (v.machines.get t.machine).key_data t.key hxb)
+    simp only [inputVals, hw, Option.map_some, Option.isSome_some]
 
 theorem within_step [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v))
     (hin : inputsFit L v = true)

@@ -121,7 +121,7 @@ theorem fireKey_eq (m : MachineV r e) (ho : m.key.ordered = true) (records : r.d
 
 end
 
-/-- A machine's part of a clock line's firing, given the key the line names of it, if any: the instance of that key
+/-- A machine's part of a timer line's firing, given the key the line names of it, if any: the instance of that key
 fires (`fireKey`), and a machine the line does not name stays. -/
 def fireOne (m : MachineV r e) (records : r.den0) (now : Int) :
     Option m.key.den0 → Instances m → Option (Instances m × List (Requester × EffectV e))
@@ -146,7 +146,7 @@ def TimerAt.split {m : MachineV r e} {ms : List (MachineV r e)} :
   | some ⟨⟨0, _⟩, k⟩ => (some k, none)
   | some ⟨⟨j + 1, h⟩, k⟩ => (none, some ⟨⟨j, Nat.lt_of_succ_lt_succ h⟩, k⟩)
 
-/-- A clock line's firing on the machines alone: none fires where it names no timer. -/
+/-- A clock step's firing on the machines alone: none fires where it names no timer. -/
 def fireOpt (records : r.den0) (now : Int) {ms : List (MachineV r e)} :
     Option (TimerAt ms) → Machines ms → Option (Machines ms × List (Requester × EffectV e))
   | none, sms => some (sms, [])
@@ -287,12 +287,10 @@ theorem fire_untimed {v : ServiceV} (s : State v) (t : TimerRef v) (hm : (v.mach
     fire s (some t) = Option.none := by
   simp only [fire, fireAt_untimed _ _ t.machine hm, Option.map_none]
 
-theorem step_untimed {v : ServiceV} [Runnable v] (s : State v) (time : Int) (t : TimerRef v)
+theorem step_untimed {v : ServiceV} [Runnable v] (s : State v) (t : TimerRef v)
     (hm : (v.machines.get t.machine).timers = Option.none) :
-    ∃ w, step v s (.clock time (some t)) = ⟨s, .halted (.notEnabled w), [], []⟩ := by
-  cases hcr : clockRefusal s time with
-  | some why => exact ⟨why, step_clockNotEnabled hcr⟩
-  | none => exact ⟨_, step_timerNotDue hcr (fire_untimed _ t hm)⟩
+    step v s (.timer t) = ⟨s, .halted (.notEnabled .timerNotDue), [], []⟩ :=
+  step_timerNotDue (fire_untimed _ t hm)
 
 end Step
 

@@ -135,7 +135,7 @@ pub type Next(state) {
   Enter(state)
 }
 
-/// A timer an instance waits for: a clock line at or after `at` that names the instance fires it, one timer per clock line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a clock line names its instance.
+/// A timer an instance waits for: a timer line at or after `at` that names the instance fires it, one timer per line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a timer line names its instance.
 pub type Timer(state) {
   Timer(at: instant.Instant, enter: state)
 }
@@ -302,17 +302,17 @@ pub fn timers(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A machine's instances wait for no timer, so no clock line names them and the machine states no lateness.
+/// A machine's instances wait for no timer, so no timer line names them and the machine states no lateness.
 pub fn no_timers() -> Timers(data, key, state) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A machine's timers each fire at most `bound` after their due time: no clock line moves time past a waiting timer's due time plus `bound` without firing it, and a clock line that keeps the time may still fire it. Every verdict of prove, explore and search speaks only of runs that keep the bound, and verify reads a log that breaks it as differing from the spec.
+/// A machine's timers each fire at most `bound` after their due time: no clock line moves time past a waiting timer's due time plus `bound`, so its timer line comes by then. Every verdict of prove, explore and search speaks only of runs that keep the bound, and verify reads a log that breaks it as differing from the spec.
 pub fn late_by_at_most(bound _bound: duration.Duration) -> Lateness {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A machine's timers may fire any time after their due time: a clock line may move time past a waiting timer's due time without firing it, so a deadline or invariant that needs the timer to fire by some time is violated.
+/// A machine's timers may fire any time after their due time: a clock line may move time any length past a waiting timer's due time, so a deadline or invariant that needs the timer to fire by some time is violated.
 pub fn unbounded() -> Lateness {
   panic as "tazuna's built-ins run only in the engine"
 }

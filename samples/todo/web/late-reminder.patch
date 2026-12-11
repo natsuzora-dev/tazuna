@@ -1,8 +1,8 @@
 --- a/todo.mjs
 +++ b/todo.mjs
-@@ -48,7 +48,7 @@
-     clock(time, task) {
-       now = time;
+@@ -50,7 +50,7 @@
+ 
+     timer(task) {
        const state = tasks.get(task);
 -      if (state?.dueAt !== undefined && state.dueAt <= now) {
 +      if (state?.dueAt !== undefined && state.dueAt < now) {

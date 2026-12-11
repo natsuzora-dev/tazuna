@@ -1,7 +1,7 @@
 {"format":1,"service":"counter"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":1,"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"amount":1,"tag":"Added"}}
-{"external":"east","id":"r1","name":"send","out":"request","payload":1,"time":0}
-{"external":"west","id":"r2","name":"send","out":"request","payload":1,"time":0}
-{"in":"response","ok":null,"time":0,"to":"r2"}
+{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":1}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"amount":1,"tag":"Added"}}
+{"external":"east","id":"r1","name":"send","out":"request","payload":1}
+{"external":"west","id":"r2","name":"send","out":"request","payload":1}
+{"in":"response","ok":null,"to":"r2"}

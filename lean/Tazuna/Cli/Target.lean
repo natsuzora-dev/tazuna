@@ -30,7 +30,8 @@ inductive InputStep where
   literal parts, and the start of its send site's digest where another answer kind agrees on all of those. -/
   | response (external name requester payload : String) (digest : Option String)
   | event (source : String) (name : String)
-  | clock (machine : Option String)
+  | clock
+  | timer (machine : String)
 deriving DecidableEq, Repr
 
 def InputStep.text : InputStep → String
@@ -38,8 +39,8 @@ def InputStep.text : InputStep → String
   | .response x n r p none => s!"response {x}.{n} to {r} {p}"
   | .response x n r p (some d) => s!"response {x}.{n} to {r} {p} ~{d}"
   | .event o n => (InputKind.event o n none).text
-  | .clock none => "clock"
-  | .clock (some m) => "clock firing " ++ m
+  | .clock => "clock"
+  | .timer m => "timer " ++ m
 
 /-! A target's id is a path: levels joined by `/`, each level a kind and names joined by `.`. A name holds neither
 character (`Illegal.nameCharacters`, and Gleam's syntax for a variant), so the id needs no escaping to name one
@@ -137,16 +138,16 @@ def _root_.Tazuna.Ir.InputKind.parts : InputKind → List (List Char)
   | .query q k => "query".toList :: q.toList :: variantPart k
   | .response x n k => "response".toList :: x.toList :: n.toList :: variantPart k
   | .event o n k => "event".toList :: o.toList :: n.toList :: variantPart k
-  | .clock none => ["clock".toList]
-  | .clock (some m) => ["clock".toList, m.toList]
+  | .clock => ["clock".toList]
+  | .timer m => ["timer".toList, m.toList]
 where
   variantPart : Option String → List (List Char)
     | some k => [k.toList]
     | none => []
 
 theorem _root_.Tazuna.Ir.InputKind.parts_inj {a b : InputKind} (h : a.parts = b.parts) : a = b := by
-  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨o, c, _ | k⟩ | (_ | m) <;>
-  rcases b with ⟨c', _ | k'⟩ | ⟨c', _ | k'⟩ | ⟨x', n', _ | k'⟩ | ⟨o', c', _ | k'⟩ | (_ | m') <;>
+  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨o, c, _ | k⟩ | _ | m <;>
+  rcases b with ⟨c', _ | k'⟩ | ⟨c', _ | k'⟩ | ⟨x', n', _ | k'⟩ | ⟨o', c', _ | k'⟩ | _ | m' <;>
   simp (config := {decide := true}) only [InputKind.parts, InputKind.parts.variantPart, List.cons.injEq,
     List.cons_ne_nil, String.toList_inj, and_true, and_false, false_and, true_and, reduceCtorEq] at h ⊢
   all_goals simp_all
@@ -155,11 +156,12 @@ theorem _root_.Tazuna.Ir.InputKind.parts_inj {a b : InputKind} (h : a.parts = b.
 def _root_.Tazuna.Ir.InputKind.names : InputKind → List String
   | .command c k | .query c k => c :: k.toList
   | .response x n k | .event x n k => x :: n :: k.toList
-  | .clock m => m.toList
+  | .clock => []
+  | .timer m => [m]
 
 theorem _root_.Tazuna.Ir.InputKind.parts_plain {a : InputKind} (h : ∀ n ∈ a.names, Plain n.toList) :
     a.parts ≠ [] ∧ ∀ w ∈ a.parts, Plain w := by
-  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨o, c, _ | k⟩ | (_ | m) <;>
+  rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨o, c, _ | k⟩ | _ | m <;>
   simp only [InputKind.names, Option.toList, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h <;>
   simp_all (config := {decide := true}) [InputKind.parts, InputKind.parts.variantPart] <;> exact h
 
@@ -229,7 +231,7 @@ theorem TestInput.levels_plain {isQuery : String → Bool} {t : TestInput} (h : 
 
 theorem TestInput.levels_inj {k k' : String → Bool} {t t' : TestInput} (h : t.levels k = t'.levels k') : t = t' := by
   have pi : ∀ {a b : InputKind}, a.parts = b.parts ↔ a = b := ⟨InputKind.parts_inj, fun h => h ▸ rfl⟩
-  have hd : ∀ a : InputKind, a.parts ≠ [] := fun a => by cases a <;> simp [InputKind.parts]; split <;> simp
+  have hd : ∀ a : InputKind, a.parts ≠ [] := fun a => by cases a <;> simp [InputKind.parts]
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | (c | ⟨c, _ | k⟩ | q | ⟨q, r⟩ | q | (_ | k) | ⟨x, n⟩) | ⟨a, b⟩ <;>
   rcases t' with ((_ | m') | ⟨c', _⟩ | _ | c') | n' | (c' | ⟨c', _ | k'⟩ | q' | ⟨q', r'⟩ | q' | (_ | k') | ⟨x', n'⟩) | ⟨a', b'⟩ <;>
   simp (config := {decide := true}) only [TestInput.levels, List.cons.injEq, List.cons_ne_nil,
@@ -302,9 +304,9 @@ private def noQuery : String → Bool := fun _ => false
 #guard TestInput.file "s" noQuery (.behavior (.answered "open_tasks")) == "s/outputs/query.open_tasks/answered.jsonl"
 #guard TestInput.file "counter" noQuery (.behavior (.event (some "Added"))) == "counter/outputs/event.Added.jsonl"
 #guard TestInput.file "s" noQuery (.behavior (.request "mailer" "send")) == "s/outputs/request.mailer.send.jsonl"
-#guard TestInput.file "counter" noQuery (.pair (.command "add" none) (.clock none)) == "counter/pairs/command.add/clock.jsonl"
-#guard TestInput.file "counter" noQuery (.pair (.clock (some "reminder")) (.command "add" none)) ==
-  "counter/pairs/clock.reminder/command.add.jsonl"
+#guard TestInput.file "counter" noQuery (.pair (.command "add" none) .clock) == "counter/pairs/command.add/clock.jsonl"
+#guard TestInput.file "counter" noQuery (.pair (.timer "reminder") (.command "add" none)) ==
+  "counter/pairs/timer.reminder/command.add.jsonl"
 #guard TestInput.file "payments" noQuery (.pair (.event "orders" "order_events" (some "OrderCancelled"))
     (.response "payment_gateway" "charge" (some "Ok"))) ==
   "payments/pairs/event.orders.order_events.OrderCancelled/response.payment_gateway.charge.Ok.jsonl"

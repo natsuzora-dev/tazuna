@@ -89,18 +89,14 @@ theorem input_shown (hL : SortedLayout L) {hc : v.caller.isData = true} {n : Nat
     simp only [SymInput.validT] at hvt
     simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, forall_eq] at hsrt
     exact ⟨names_valid hL hn hsrt _ (need_ok.1 hvt) hH hyd, known_ids hs _ hK hyd⟩
-  | clock time tm =>
-    cases tm with
-    | none =>
-      simp only [SymInput.decode] at hdec
-      obtain ⟨t, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
-      exact ⟨trivial, nofun⟩
-    | some p =>
-      obtain ⟨j, k⟩ := p
-      simp only [SymInput.decode] at hdec
-      obtain ⟨t, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
-      obtain ⟨y, hyd, rfl⟩ := Option.map_eq_some_iff.1 hdec
-      exact ⟨trivial, known_ids hs (v.machines.get j).key_data hK hyd⟩
+  | clock a =>
+    simp only [SymInput.decode] at hdec
+    obtain ⟨t, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
+    exact ⟨trivial, nofun⟩
+  | timer j k =>
+    simp only [SymInput.decode] at hdec
+    obtain ⟨y, hyd, rfl⟩ := Option.map_eq_some_iff.1 hdec
+    exact ⟨trivial, known_ids hs (v.machines.get j).key_data hK hyd⟩
 
 theorem holds_share {t : Term .bool} : Holds M t.share ↔ Holds M t := by simp [Holds]
 
@@ -316,37 +312,60 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isData = true} {
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
     | event o => exact finished_after hrel hR.now
-  | clock st tm =>
-    obtain ⟨time, t, rfl, hst, -⟩ := decode_clock hx
+  | clock a =>
+    obtain ⟨n, rfl, ha⟩ := decode_clock hx
+    have hst : (Term.share (.add S.now a)).denote M = .int (s.now + n) := by
+      simp only [Term.denote_share, Term.denote, hR.now, ha, Val.toInt]; rfl
     cases out with
     | clock o =>
       generalize step v s _ = r at hrel ⊢
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
       simp only [StepOut.after, ClockOut.taken, holds_andT]
-      have notEnabled : ∀ w, ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) →
+      have notEnabled : ∀ w, ¬ (Holds M o.timely ∧ Holds M o.found) →
           r = ⟨s, .halted (.notEnabled w), [], []⟩ →
-          ((((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) ↔ r.outcome.taken = true) ∧
-            (((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) →
-              StateRel M L (shapes v) (o.finish.state st) r.state)) := fun _ hn hr => by
+          ((((Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) ↔ r.outcome.taken = true) ∧
+            (((Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) →
+              StateRel M L (shapes v) (o.finish.state (.share (.add S.now a))) r.state)) := fun _ hn hr => by
         subst hr
         exact ⟨⟨fun h => absurd h.1 hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h.1 hn⟩
       split at hrel
-      · rename_i hfw
-        have hfw' : Holds M o.forward := hfw
+      · rename_i hti
+        have hti' : Holds M o.timely := hti
         split at hrel
-        · rename_i hti
-          have hti' : Holds M o.timely := hti
-          split at hrel
-          · rename_i hfd
-            have hfd' : Holds M o.found := hfd
-            have fin := finished_after hrel (now := st) hst
-            exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨⟨hfw', hti', hfd'⟩, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
-          · rename_i hfd
-            exact notEnabled _ (fun h => hfd h.2.2) hrel
-        · rename_i hti
-          exact notEnabled _ (fun h => hti h.2.1) hrel
-      · rename_i hfw
-        exact notEnabled _ (fun h => hfw h.1) hrel
+        · rename_i hfd
+          have hfd' : Holds M o.found := hfd
+          have fin := finished_after hrel (now := (.share (.add S.now a))) hst
+          exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨⟨hti', hfd'⟩, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
+        · rename_i hfd
+          exact notEnabled _ (fun h => hfd h.2) hrel
+      · rename_i hti
+        exact notEnabled _ (fun h => hti h.1) hrel
+  | timer j k =>
+    obtain ⟨t, rfl, -⟩ := decode_timer hx
+    cases out with
+    | clock o =>
+      generalize step v s _ = r at hrel ⊢
+      simp only [StepOut.Rel, ClockOut.Rel] at hrel
+      simp only [StepOut.after, ClockOut.taken, holds_andT]
+      have notEnabled : ∀ w, ¬ (Holds M o.timely ∧ Holds M o.found) →
+          r = ⟨s, .halted (.notEnabled w), [], []⟩ →
+          ((((Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) ↔ r.outcome.taken = true) ∧
+            (((Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) →
+              StateRel M L (shapes v) (o.finish.state S.now) r.state)) := fun _ hn hr => by
+        subst hr
+        exact ⟨⟨fun h => absurd h.1 hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h.1 hn⟩
+      split at hrel
+      · rename_i hti
+        have hti' : Holds M o.timely := hti
+        split at hrel
+        · rename_i hfd
+          have hfd' : Holds M o.found := hfd
+          have fin := finished_after hrel (now := S.now) hR.now
+          exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨⟨hti', hfd'⟩, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
+        · rename_i hfd
+          exact notEnabled _ (fun h => hfd h.2) hrel
+      · rename_i hti
+        exact notEnabled _ (fun h => hti h.1) hrel
 
 
 theorem after_rel [Runnable v] {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}

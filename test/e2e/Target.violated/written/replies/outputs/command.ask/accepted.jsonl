@@ -1,4 +1,4 @@
 {"format":1,"service":"replies"}
-{"caller":{"tag":"Asker"},"id":"1","in":"request","name":"ask","payload":1,"time":0}
-{"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"key":1,"tag":"Asked"}}
+{"caller":{"tag":"Asker"},"id":"1","in":"request","name":"ask","payload":1}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"key":1,"tag":"Asked"}}

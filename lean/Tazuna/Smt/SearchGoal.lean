@@ -307,8 +307,11 @@ theorem answerHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.cal
   | event i w =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     simp [answerClasses] at hcm
-  | clock w tm =>
-    obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
+  | clock w =>
+    obtain ⟨_, rfl, -⟩ := decode_clock hx
+    simp [answerClasses] at hcm
+  | timer j k =>
+    obtain ⟨_, rfl, -⟩ := decode_timer hx
     simp [answerClasses] at hcm
 
 theorem anySlots_holds {ss : List SmtSort} {α : Type} {E : α → List Val → Prop} (Q : SlotItems ss → Term .bool) {y : α}
@@ -388,17 +391,27 @@ theorem rel_finished [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp :
       simp only [StepOut.finish?, Option.some.injEq] at hfo
       subst hfo
       exact ⟨_, _, rfl, rfl, hrel⟩
-  | clock w tm =>
-    obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
+  | clock w =>
+    obtain ⟨_, rfl, -⟩ := decode_clock hx
     cases out with
     | clock o =>
       simp only [StepOut.finish?, Option.some.injEq] at hfo
       subst hfo
       simp only [StepOut.reached, ClockOut.taken, holds_andT] at hre
-      obtain ⟨hfw, hti, hfd⟩ := hre
-      simp only [StepOut.Rel, ClockOut.Rel, show (o.forward.denote M).toBool = true from hfw,
-        show (o.timely.denote M).toBool = true from hti, show (o.found.denote M).toBool = true from hfd,
-        ite_true] at hrel
+      obtain ⟨hti, hfd⟩ := hre
+      simp only [StepOut.Rel, ClockOut.Rel, show (o.timely.denote M).toBool = true from hti,
+        show (o.found.denote M).toBool = true from hfd, ite_true] at hrel
+      exact ⟨_, _, rfl, rfl, hrel⟩
+  | timer j k =>
+    obtain ⟨_, rfl, -⟩ := decode_timer hx
+    cases out with
+    | clock o =>
+      simp only [StepOut.finish?, Option.some.injEq] at hfo
+      subst hfo
+      simp only [StepOut.reached, ClockOut.taken, holds_andT] at hre
+      obtain ⟨hti, hfd⟩ := hre
+      simp only [StepOut.Rel, ClockOut.Rel, show (o.timely.denote M).toBool = true from hti,
+        show (o.found.denote M).toBool = true from hfd, ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
 
 theorem rel_end [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
@@ -457,21 +470,32 @@ theorem rel_end [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymI
       obtain ⟨value, rfl, -⟩ := decode_event hx
       cases out with
       | event o => exact ⟨_, rfl, holds_tt⟩
-    | clock w tm =>
-      obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
+    | clock w =>
+      obtain ⟨_, rfl, -⟩ := decode_clock hx
       cases out with
       | clock o =>
         simp only [StepOut.Rel, ClockOut.Rel] at hrel
         split at hrel
-        · rename_i hfw
+        · rename_i hti
           split at hrel
-          · rename_i hti
-            split at hrel
-            · rename_i hfd
-              refine ⟨_, rfl, ?_⟩
-              simp only [StepOut.reached, ClockOut.taken, holds_andT]
-              exact ⟨hfw, hti, hfd⟩
-            · subst hrel; cases hacc
+          · rename_i hfd
+            refine ⟨_, rfl, ?_⟩
+            simp only [StepOut.reached, ClockOut.taken, holds_andT]
+            exact ⟨hti, hfd⟩
+          · subst hrel; cases hacc
+        · subst hrel; cases hacc
+    | timer j k =>
+      obtain ⟨_, rfl, -⟩ := decode_timer hx
+      cases out with
+      | clock o =>
+        simp only [StepOut.Rel, ClockOut.Rel] at hrel
+        split at hrel
+        · rename_i hti
+          split at hrel
+          · rename_i hfd
+            refine ⟨_, rfl, ?_⟩
+            simp only [StepOut.reached, ClockOut.taken, holds_andT]
+            exact ⟨hti, hfd⟩
           · subst hrel; cases hacc
         · subst hrel; cases hacc
 

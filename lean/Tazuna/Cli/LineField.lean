@@ -11,7 +11,7 @@ inductive LineField where
   | message | file | line | col | service | stage | «by» | step | trace
   | target | id | tag | rule | machine | command | query | request | external | requester | name | variant | source | deadline | within
   | payload | digest | firstInput | secondInput
-  | cause | format | reads | rules | key | jsonType | held | string | fresh | time | now | what | part | handle
+  | cause | format | reads | rules | key | jsonType | held | string | fresh | what | part | handle
   | assumes | checkedBy | lateBy | why | «open» | looked
   | scope | model | bounds | atMost | «except» | field | stepsAtMost | resourceLimit | tries | depth | stopped | exploreDepth
   | exploreStates | itemsAtMost | waits | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds

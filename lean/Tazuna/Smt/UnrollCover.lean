@@ -15,20 +15,24 @@ def SymInput.isOf {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (x 
   | .answer k _ _ _ => match x with | .answer _ ⟨t, _⟩ => (Ty.same (answerTy shs[k].output shs[k].rejection) t).isSome | _ => false
   | .unmatched .. => false
   | .event i _ => match x with | .event i' _ => i == i' | _ => false
-  | .clock _ none => match x with | .clock _ none => true | _ => false
-  | .clock _ (some ⟨j, _⟩) => match x with | .clock _ (some t) => j == t.machine | _ => false
+  | .clock _ => match x with | .clock _ => true | _ => false
+  | .timer j _ => match x with | .timer t => j == t.machine | _ => false
 
 theorem SymInput.isOf_of_kind {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} {x : Input v} {inp : SymInput L v shs n}
     (h : x.kind = inp.kind) (ha : inp.kind ≠ .answer) : inp.isOf x = true := by
   cases inp with
   | answer | unmatched => simp [SymInput.kind] at ha
-  | clock _ tm =>
+  | clock _ =>
     cases x with
-    | clock _ tx => cases tm <;> cases tx <;> simp_all [SymInput.isOf, Input.kind, SymInput.kind]
-    | _ => cases tm <;> simp [Input.kind, SymInput.kind] at h
+    | clock _ => rfl
+    | _ => simp [Input.kind, SymInput.kind] at h
+  | timer j _ =>
+    cases x with
+    | timer t => simp_all [SymInput.isOf, Input.kind, SymInput.kind]
+    | _ => simp [Input.kind, SymInput.kind] at h
   | _ =>
     cases x with
-    | clock _ tx => cases tx <;> simp [Input.kind, SymInput.kind] at h
+    | clock _ | timer _ => simp [Input.kind, SymInput.kind] at h
     | _ => simp_all [SymInput.isOf, Input.kind, SymInput.kind]
 
 variable (L : Layout) {P : List AnySite}
@@ -212,7 +216,7 @@ theorem isOf_of_picks [Runnable v] {ans : Bool} {p : Nat × (Nat → SymInput L 
         simp only [SymInput.isOf]
         rw [hty, hout, hrej]
         exact Ty_same_self _
-      | clock _ tm => cases tm <;> simp [Input.kind, SymInput.kind] at he
+      | clock _ | timer _ => simp [Input.kind, SymInput.kind] at he
       | _ => simp [Input.kind, SymInput.kind] at he
     · cases hp
   · exact SymInput.isOf_of_kind he (by simp [SymInput.kind])
@@ -288,29 +292,22 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
     | _ => simp [SymInput.isOf] at hi
   · rcases hp with rfl | ⟨j, -, rfl⟩
     · cases x with
-      | clock time tm =>
-        cases tm with
-        | none =>
-          cases hv
-          have h0 := hvars 0 (by simp)
-          simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-          simp [SymInput.decode, Term.denote, h0, intOf]
-        | some t => simp [SymInput.isOf] at hi
+      | clock advance =>
+        cases hv
+        have h0 := hvars 0 (by simp)
+        simp only [List.getElem_cons_zero, Nat.add_zero] at h0
+        simp [SymInput.decode, Term.denote, h0, natOf]
       | _ => simp [SymInput.isOf] at hi
     · cases x with
-      | clock time tm =>
-        cases tm with
-        | none => simp [SymInput.isOf] at hi
-        | some t =>
-          simp only [SymInput.isOf, beq_iff_eq] at hi
-          subst hi
-          simp only [unrollVals, inputVals] at hv
-          obtain ⟨w, hw, rfl⟩ := map_some.1 hv
-          have h0 := hvars 0 (by simp)
-          have h1 := hvars 1 (by simp)
-          simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-          simp [SymInput.decode, Term.denote, h0, h1, intOf]
-          exact ⟨_, decode_embed _ _ _ hw, by erw [Ty.down_up]⟩
+      | timer t =>
+        simp only [SymInput.isOf, beq_iff_eq] at hi
+        subst hi
+        simp only [unrollVals, inputVals] at hv
+        obtain ⟨w, hw, rfl⟩ := map_some.1 hv
+        have h0 := hvars 0 (by simp)
+        simp only [List.getElem_cons_zero, Nat.add_zero] at h0
+        simp [SymInput.decode, Term.denote, h0]
+        exact ⟨_, decode_embed _ _ _ hw, by erw [Ty.down_up]⟩
       | _ => simp [SymInput.isOf] at hi
 
 end
@@ -376,21 +373,15 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
       | _ => simp [SymInput.isOf] at hi
     · rcases hp with rfl | ⟨j, -, rfl⟩
       · cases x with
-        | clock time tm =>
-          cases tm with
-          | none => cases hv; exact ⟨fun _ => ⟨⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩⟩, trivial⟩
-          | some t => simp [SymInput.isOf] at hi
+        | clock advance => cases hv; exact ⟨fun _ => ⟨⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩⟩, trivial⟩
         | _ => simp [SymInput.isOf] at hi
       · cases x with
-        | clock time tm =>
-          cases tm with
-          | none => simp [SymInput.isOf] at hi
-          | some t =>
-            simp only [SymInput.isOf, beq_iff_eq] at hi
-            subst hi
-            simp only [unrollVals, inputVals] at hv
-            obtain ⟨w, hw, rfl⟩ := map_some.1 hv
-            exact ⟨fun _ => ⟨⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩⟩, fun _ => ⟨sorted_of_embed hw, embedV_inTypeSort hw⟩, trivial⟩
+        | timer t =>
+          simp only [SymInput.isOf, beq_iff_eq] at hi
+          subst hi
+          simp only [unrollVals, inputVals] at hv
+          obtain ⟨w, hw, rfl⟩ := map_some.1 hv
+          exact ⟨fun _ => ⟨sorted_of_embed hw, embedV_inTypeSort hw⟩, trivial⟩
         | _ => simp [SymInput.isOf] at hi
   · generalize p.2 c = inp
     cases inp <;> cases x <;> first
@@ -543,17 +534,14 @@ theorem known_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (
   · rcases hp with rfl | ⟨j, -, rfl⟩
     · exact holds_tt
     · cases x with
-      | clock time tm =>
-        cases tm with
-        | none => simp [SymInput.isOf] at hi
-        | some t =>
-          simp only [SymInput.isOf, beq_iff_eq] at hi
-          subst hi
-          simp only [unrollVals, inputVals] at hv
-          obtain ⟨w, hw, rfl⟩ := map_some.1 hv
-          have h1 := hvars 1 (by simp)
-          simp only [List.getElem_cons_zero, List.getElem_cons_succ] at h1
-          exact known_holds hs _ hw (by simp [Term.denote, h1]) hk
+      | timer t =>
+        simp only [SymInput.isOf, beq_iff_eq] at hi
+        subst hi
+        simp only [unrollVals, inputVals] at hv
+        obtain ⟨w, hw, rfl⟩ := map_some.1 hv
+        have h0 := hvars 0 (by simp)
+        simp only [List.getElem_cons_zero, Nat.add_zero] at h0
+        exact known_holds hs _ hw (by simp [Term.denote, h0]) hk
       | _ => simp [SymInput.isOf] at hi
 
 end
@@ -702,21 +690,17 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v
     | event i' value =>
       obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.event i') (f := fun b => .event i' (.var b)) (by simp [PickKind.inputs]))
       exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
-    | clock time tm =>
-      cases tm with
-      | none =>
-        obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.clock) (f := fun b => .clock (.var b) none) (by simp [PickKind.inputs]))
-        exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
-      | some t =>
-        have htm : (v.machines.get t.machine).timers.isSome = true := by
-          cases hm : (v.machines.get t.machine).timers with
-          | none =>
-            obtain ⟨w, hst⟩ := Step.step_untimed s time t hm
-            exact absurd (by rw [hst]) (hnu w)
-          | some _ => rfl
-        obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.timer t.machine)
-          (f := fun b => .clock (.var b) (some ⟨t.machine, .var (b + 1)⟩)) (by simp only [PickKind.inputs, htm, ite_true, List.mem_singleton]))
-        exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
+    | clock advance =>
+      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.clock) (f := fun b => .clock (.var b)) (by simp [PickKind.inputs]))
+      exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
+    | timer t =>
+      have htm : (v.machines.get t.machine).timers.isSome = true := by
+        cases hm : (v.machines.get t.machine).timers with
+        | none => exact absurd (by rw [Step.step_untimed s t hm]) (hnu _)
+        | some _ => rfl
+      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.timer t.machine)
+        (f := fun b => .timer t.machine (.var b)) (by simp only [PickKind.inputs, htm, ite_true, List.mem_singleton]))
+      exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
     | answer to w =>
       obtain ⟨ty, value⟩ := w
       obtain ⟨p0, hf, hty⟩ := answer_found (hnu _)
