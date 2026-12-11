@@ -34,7 +34,7 @@ fn bump() -> tazuna.Command(
   )
 }
 
-fn ping() -> tazuna.ExternalCommand(Pinger, Int, Nil, Nil) {
+fn ping() -> tazuna.ExternalCommand(Pinger, Int, Nil, tazuna.Never) {
   tazuna.external_command(name: "ping")
 }
 

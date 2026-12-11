@@ -63,7 +63,14 @@ fn counter() -> tazuna.Service(Records) {
   )
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, Nil, tazuna.Sendable) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "add",
     callers: tazuna.outside_and_own(User, []),

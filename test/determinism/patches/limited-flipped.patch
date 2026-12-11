@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -31,6 +31,8 @@
+@@ -35,6 +35,8 @@
    }
  }
  
@@ -9,7 +9,7 @@
  fn add() -> tazuna.Command(
    Records,
    Event,
-@@ -43,8 +45,8 @@
+@@ -47,8 +49,8 @@
      name: "add",
      callers: tazuna.outside(User, []),
      accepts: [

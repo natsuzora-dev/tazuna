@@ -453,6 +453,14 @@ theorem kindVariants_ne (t : Ty) : ∃ k, k ∈ kindVariants t := by
     | cons k _ => exact ⟨k, List.mem_cons_self⟩
   · exact ⟨none, List.mem_singleton_self _⟩
 
+theorem answerKindVariants_ne (output : Ty) (rejection : Option Ty) : ∃ k, k ∈ answerKindVariants output rejection := by
+  unfold answerKindVariants
+  split
+  · rename_i h
+    obtain rfl : rejection = some Ty.never := by simpa using h
+    exact ⟨some "Ok", by simp [kindVariants, variantsOf, answerTy, Ty.result, variantName]; exact ⟨0, by decide, _, rfl, rfl⟩⟩
+  · exact kindVariants_ne _
+
 /-- Every prove step takes inputs of a listed input kind, so a line per input kind leaves no step's answer out: prove
 asks only about inputs an outside caller can send (`SymInput.routed`), and check lets no subscription go without a
 source. -/
@@ -466,7 +474,7 @@ theorem proveInputs_kinds (chk : Checked P v) {n b : Nat} {inp : SymInput L v (s
     simp only [SymInput.routed] at hr
     exact ⟨.command (v.commands.get i).name kv, .inl (.inl (.inl (.inl ⟨v.commands.get i, List.get_mem _ _,
       by simp only [hr, ite_true]; exact List.mem_map.2 ⟨kv, hkv, rfl⟩⟩))), rfl⟩
-  · obtain ⟨kv, hkv⟩ := kindVariants_ne (answerTy (shapes v)[k].output (shapes v)[k].rejection)
+  · obtain ⟨kv, hkv⟩ := answerKindVariants_ne (shapes v)[k].output (shapes v)[k].rejection
     exact ⟨.answer (shapes v)[k].external (shapes v)[k].name kv, .inl (.inl (.inr
       ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_flatMap.2 ⟨_, List.getElem_mem _, List.mem_map.2 ⟨kv, hkv, rfl⟩⟩)))), rfl⟩
   · obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (chk.sourced _ (List.get_mem v.subscriptions i))

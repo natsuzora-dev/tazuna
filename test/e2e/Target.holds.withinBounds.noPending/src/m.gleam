@@ -298,7 +298,7 @@ fn check() -> tazuna.Command(
   )
 }
 
-fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
+fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, tazuna.Never) {
   tazuna.external_command(name: "send")
 }
 

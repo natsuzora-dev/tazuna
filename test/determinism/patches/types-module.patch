@@ -21,7 +21,7 @@
  /// A declared type with a parameter, which the edits rename.
  pub type Pair(a) {
    Pair(left: a, right: a)
-@@ -26,8 +14,8 @@
+@@ -30,8 +18,8 @@
  fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
    let r = ctx.records
    case e {
@@ -32,7 +32,7 @@
    }
  }
  
-@@ -41,9 +29,11 @@
+@@ -45,9 +33,11 @@
  ) {
    tazuna.command(
      name: "add",
@@ -46,7 +46,7 @@
      ensures: [
        tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
          after.records.total > after.ctx.records.total
-@@ -65,7 +55,7 @@
+@@ -69,7 +59,7 @@
      callers: tazuna.own(),
      accepts: [],
      decide: fn(c: CommandContext(Records, Caller, Int)) {
@@ -55,7 +55,7 @@
      },
      ensures: [],
    )
-@@ -81,16 +71,16 @@
+@@ -85,16 +75,16 @@
      name: "notify",
      react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
        case e {
@@ -75,7 +75,7 @@
        }
      },
    )
-@@ -101,9 +91,9 @@
+@@ -105,9 +95,9 @@
      name: "recheck",
      react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
        case e {
@@ -87,7 +87,7 @@
            }),
            tazuna.send_command(
              command: audit(),
-@@ -112,7 +102,7 @@
+@@ -116,7 +106,7 @@
            ),
            audit_noting(got, 0),
          ]
@@ -96,7 +96,7 @@
            tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
              []
            }),
-@@ -125,7 +115,7 @@
+@@ -129,7 +119,7 @@
  fn counter() -> tazuna.Service(Records) {
    tazuna.service(
      name: "counter",

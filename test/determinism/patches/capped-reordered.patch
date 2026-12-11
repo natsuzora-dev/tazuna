@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,36 +1,136 @@
+@@ -1,38 +1,134 @@
  import gleam/option.{type Option}
  import tazuna.{type CommandContext}
  
@@ -100,8 +100,8 @@
 +  )
  }
  
--fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
--  tazuna.external_command(name: "send")
+-pub type Bounced {
+-  Bounced
 +fn notify() -> tazuna.Reaction(Records, Event) {
 +  tazuna.reaction(
 +    name: "notify",
@@ -122,17 +122,19 @@
 +  )
  }
  
+-fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Bounced) {
+-  tazuna.external_command(name: "send")
++/// A generic helper written once and used at two types: each use is its own place.
++fn audit_noting(got: Int, _note: a) -> tazuna.Effect(Event) {
++  tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
+ }
+ 
 -fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
 -  let r = ctx.records
 -  case e {
 -    Added(amount:) -> Records(..r, total: r.total + amount)
 -    Audited(got) -> Records(..r, last: option.Some(got))
 -  }
-+/// A generic helper written once and used at two types: each use is its own place.
-+fn audit_noting(got: Int, _note: a) -> tazuna.Effect(Event) {
-+  tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
- }
- 
 +fn audit() -> tazuna.Command(
 +  Records,
 +  Event,
@@ -150,12 +152,10 @@
 +    },
 +    ensures: [],
 +  )
-+}
-+
+ }
+ 
  fn add() -> tazuna.Command(
-   Records,
-   Event,
-@@ -52,136 +152,36 @@
+@@ -56,134 +152,38 @@
    )
  }
  
@@ -187,8 +187,8 @@
 -/// A generic helper written once and used at two types: each use is its own place.
 -fn audit_noting(got: Int, _note: a) -> tazuna.Effect(Event) {
 -  tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
-+fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
-+  tazuna.external_command(name: "send")
++pub type Bounced {
++  Bounced
  }
  
 -fn notify() -> tazuna.Reaction(Records, Event) {
@@ -209,9 +209,8 @@
 -      }
 -    },
 -  )
-+/// A declared type with a parameter, which the edits rename.
-+pub type Pair(a) {
-+  Pair(left: a, right: a)
++fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Bounced) {
++  tazuna.external_command(name: "send")
  }
  
 -fn recheck() -> tazuna.Reaction(Records, Event) {
@@ -238,8 +237,9 @@
 -      }
 -    },
 -  )
-+pub type Caller {
-+  User
++/// A declared type with a parameter, which the edits rename.
++pub type Pair(a) {
++  Pair(left: a, right: a)
  }
  
 -fn counter() -> tazuna.Service(Records) {
@@ -258,9 +258,8 @@
 -    deadlines: [],
 -    cascade: 8,
 -  )
-+pub type Event {
-+  Added(amount: Int)
-+  Audited(amount: Int)
++pub type Caller {
++  User
  }
  
 -pub fn spec() -> tazuna.Spec {
@@ -269,8 +268,9 @@
 -      tazuna.declare_external_command(send()),
 -    ]),
 -  ])
-+pub type Records {
-+  Records(total: Int, last: Option(Int))
++pub type Event {
++  Added(amount: Int)
++  Audited(amount: Int)
  }
  
 -pub fn model() -> tazuna.Model {
@@ -305,8 +305,8 @@
 -      ),
 -    ],
 -  )
--}
--
- pub type Mail {
-   Mail
++pub type Records {
++  Records(total: Int, last: Option(Int))
  }
+ 
+ pub type Mail {

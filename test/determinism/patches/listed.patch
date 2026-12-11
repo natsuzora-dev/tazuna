@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -128,8 +128,8 @@
+@@ -132,8 +132,8 @@
      initial: Records(total: 0, last: option.None),
      apply: apply,
      declarations: [

@@ -55,7 +55,7 @@ inductive Illegal where
   reacts, starts and fires first. A key is an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant
   record of these. -/
   | machineKey
-  /-- A command's or external command's rejection type is neither a custom type, Nil nor Never: a rejection names its
+  /-- A command's or external command's rejection type is neither a custom type nor Never: a rejection names its
   reason in a type of the spec's own, and Never says the command never rejects. -/
   | rejectionType
   /-- A machine's `instances` gives a key at the initial records: an instance starts only when an event is applied. -/
@@ -391,7 +391,7 @@ def DeclaredV.wireKey (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.name, d.
 end
 
 def Ty.rejectable : Ty → Bool
-  | .adt i _ _ => i == PreludeTy.nil.index || i == PreludeTy.never.index || decide (UserDecl i)
+  | .adt i _ _ => i == PreludeTy.never.index || decide (UserDecl i)
   | _ => false
 
 def collectionFields : Ty → List String

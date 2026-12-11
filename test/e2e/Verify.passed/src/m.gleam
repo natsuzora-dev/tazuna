@@ -194,7 +194,7 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   [tazuna.rule("under 50", fn(records: Records) { records.total < 50 })]
 }
 
-fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
+fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, tazuna.Never) {
   tazuna.external_command(name: "send")
 }
 

@@ -27,7 +27,7 @@ fn add() -> tazuna.Command(
   Event,
   Caller,
   String,
-  String,
+  Nil,
   tazuna.OutsideOnly,
 ) {
   tazuna.command(

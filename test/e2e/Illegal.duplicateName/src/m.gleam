@@ -13,7 +13,7 @@ pub type Caller {
   User
 }
 
-fn send() -> tazuna.ExternalCommand(Mail, String, Nil, Nil) {
+fn send() -> tazuna.ExternalCommand(Mail, String, Nil, tazuna.Never) {
   tazuna.external_command(name: "send")
 }
 

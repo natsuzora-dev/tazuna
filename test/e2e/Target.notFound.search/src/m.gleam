@@ -122,7 +122,7 @@ fn invariants() -> List(tazuna.Rule(Records)) {
   [tazuna.rule("not negative", fn(records: Records) { records.count >= 0 })]
 }
 
-fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, Nil) {
+fn send() -> tazuna.ExternalCommand(Mail, Int, Nil, tazuna.Never) {
   tazuna.external_command(name: "send")
 }
 

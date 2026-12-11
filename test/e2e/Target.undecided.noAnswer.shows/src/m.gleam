@@ -71,7 +71,7 @@ fn set() -> tazuna.Command(
   Event,
   Caller,
   #(Int, Int, Int),
-  Nil,
+  tazuna.Never,
   tazuna.OutsideOnly,
 ) {
   tazuna.command(

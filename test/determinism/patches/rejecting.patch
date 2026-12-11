@@ -12,7 +12,7 @@
  /// A declared type with a parameter, which the edits rename.
  pub type Pair(a) {
    Pair(left: a, right: a)
-@@ -36,14 +41,17 @@
+@@ -40,14 +45,17 @@
    Event,
    Caller,
    Int,

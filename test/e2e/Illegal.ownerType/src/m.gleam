@@ -62,12 +62,12 @@ fn chime() -> tazuna.Source(Bell, Int) {
   tazuna.source(name: "chime")
 }
 
-fn send() -> tazuna.ExternalCommand(Mail, String, Nil, Nil) {
+fn send() -> tazuna.ExternalCommand(Mail, String, Nil, tazuna.Never) {
   tazuna.external_command(name: "send")
 }
 
 /// The mail's command, but carrying the clock's owner type.
-fn send_of_clock() -> tazuna.ExternalCommand(Clock, String, Nil, Nil) {
+fn send_of_clock() -> tazuna.ExternalCommand(Clock, String, Nil, tazuna.Never) {
   tazuna.external_command(name: "send")
 }
 

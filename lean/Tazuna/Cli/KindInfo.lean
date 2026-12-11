@@ -173,7 +173,7 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
     | .machineKey => ("A machine's instance key type has no order the solver can encode.",
       "Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of \
         these.", docOf% Ir.Illegal.machineKey)
-    | .rejectionType => ("A command's or external command's rejection type is not a custom type, Nil or Never.",
+    | .rejectionType => ("A command's or external command's rejection type is neither a custom type nor Never.",
       "Name the reasons in a custom type, or write Never for a command that never rejects.",
       docOf% Ir.Illegal.rejectionType)
     | .initialInstances => ("A machine's `instances` gives a key at the initial records, where no instance can exist \
