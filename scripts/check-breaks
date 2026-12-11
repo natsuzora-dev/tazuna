@@ -4,7 +4,8 @@
 # path relative to the doc. With the patch applied (-p1, in its own directory), <command> must exit 1, and each claim
 # the section makes must hold of the Verify.differs lines it printed: every line its json blocks quote is printed; a
 # line `Only `<trace>` fails` means that trace alone fails; a line `<Number> traces fail` or `<Number> pair traces fail`
-# means that many fail, all of them pair traces for the latter; a line ``<trace>` still passes` means it does not fail.
+# means that many fail, all of them pair traces for the latter; a line ``<trace>` still passes` means verify printed
+# Verify.passed for it, so a name no trace has cannot hold the claim.
 # A section that makes no claim, or a doc with no break, fails. Each break's lines are kept in
 # <out directory>/<patch name>.jsonl, and the patch is reverted on exit.
 # Usage: scripts/check-breaks <doc.md> <out directory> <command>...
@@ -52,11 +53,12 @@ for patch in $patches; do
   kept=$(sed -n 's/^`\([^`]*\)` still passes.*/\1/p' "$work/section.md")
   if [ -n "$kept" ]; then
     claims=$((claims + 1))
+    passed=$(grep '"kind":"Verify.passed"' "$out/$name.jsonl" | sed 's/.*"trace":"\([^"]*\)".*/\1/' || true)
     while IFS= read -r trace; do
       case "
-$traces
+$passed
 " in *"/$trace
-"*) fail "it says $trace still passes, but it failed" ;; esac
+"*) ;; *) fail "it says $trace still passes, but no trace of that name passed" ;; esac
     done <<EOF
 $kept
 EOF
