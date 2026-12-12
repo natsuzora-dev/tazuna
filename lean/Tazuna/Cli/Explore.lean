@@ -301,7 +301,7 @@ structure ExploreSpent where
   stepsRun : Nat
 
 structure Explored (c : CheckedSpec) where
-  services : List (ServiceRun c)
+  services : List (ServiceTargets c)
   spent : ExploreSpent
 
 def writeTrace (file : String) (tr : TraceFile) : IO Unit :=
@@ -311,7 +311,7 @@ def unwriteTrace (file : String) : IO Unit :=
   (Dir.generatedAt file).remove
 
 /-- The path a line prints for the trace `file` below `examples/generated`. -/
-def tracePath (file : String) : String := linePath (Dir.Target.generated.root / file)
+def tracePath (file : String) : String := linePath (Dir.WriteTarget.generated.root / file)
 
 /-- What explore found of a target: a run its trace theorem reads, or none, with the facts its theorem turns into a
 claim about every run explore covered. -/
@@ -328,18 +328,18 @@ def TargetLine.later {Met : Type} {U : Prop} {t : Target} (l : TargetLine Met U)
 /-- Every fault explore meets breaks only targets prove gave the service: a step's fault breaks only targets of
 `faultTargetsOf` (`faultTargets_cover_runnable`), and prove gives each of those a target. Which of them gets a line
 is `--only`'s choice; none of them is missing from the service's targets. -/
-theorem explored_faults_targeted {c : CheckedSpec} (p : Proven c) {sr : ServiceRun c} (hsr : sr ∈ p.services)
+theorem explored_faults_targeted {c : CheckedSpec} (p : Proven c) {sr : ServiceTargets c} (hsr : sr ∈ p.services)
     (e : BfsRun sr.sv.v) : ∀ q ∈ e.found.faults, ∀ a ∈ q.1.atoms, ∃ t ∈ sr.targets, t.target = .fault a := by
   intro q hq a ha
   rw [e.eq] at hq
   obtain ⟨n, -, -, hf⟩ := bfs_faults e.facts _ _ q hq
   exact p.faults sr hsr a (faultTargets_cover_runnable n.state _ _ hf a ha)
 
-def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
+def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explored r.cm.checked)) := do
   let cm := r.cm
   let name := r.name
   let c := cm.checked
-  let mut services : Array (ServiceRun c) := #[]
+  let mut services : Array (ServiceTargets c) := #[]
   let mut states := 0
   let mut stepsRun := 0
   for ⟨sv, runs⟩ in p.services do
@@ -374,7 +374,7 @@ def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.
     emit (LineOf.exploreCoverage v.name caps sv.b (exploreCoverage v tries cov (timeUses v)) cov.levels cov.stepsRun
       (pairs.filterMap fun (a, b, met) => met.map fun (_, steps) => (a, b, pairPath a b, steps))
       (pairs.filterMap fun (a, b, met) => if met.isNone then some (a, b) else none) (exploreAssumes firing true))
-    let mut judged : Array (TargetRun v) := #[]
+    let mut judged : Array (JudgedTarget v) := #[]
     for pr in runs do
       let ⟨⟨t, objects⟩, .toExplore p _⟩ := pr
         | do judged := judged.push pr; continue

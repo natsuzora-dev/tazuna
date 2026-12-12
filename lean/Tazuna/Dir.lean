@@ -22,14 +22,14 @@ the same line:
 namespace Tazuna.Dir
 
 /-- Where the engine may create, overwrite and delete files. The working directory is the Gleam project's. -/
-inductive Target where
+inductive WriteTarget where
   /-- `examples/generated` in the Gleam project, which holds the traces explore and search write, the spec naming
   the files, and nothing else: tazuna owns all of it. -/
   | generated
   /-- `build/tazuna` in the Gleam project, which holds the answer cache and the scripts z3 reads. -/
   | build
 
-def Target.root : Target → System.FilePath
+def WriteTarget.root : WriteTarget → System.FilePath
   | .generated => "examples/generated"
   | .build => "build/tazuna"
 
@@ -37,7 +37,7 @@ def Target.root : Target → System.FilePath
 below `build/tazuna` is a `BuildFile`'s. -/
 structure Place where
   private mk ::
-  target : Target
+  target : WriteTarget
   names : List String
 
 def Place.path (p : Place) : System.FilePath := p.names.foldl (fun at_ (n : String) => at_ / n) p.target.root

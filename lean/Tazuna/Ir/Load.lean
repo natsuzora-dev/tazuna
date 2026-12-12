@@ -676,7 +676,7 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
         let ⟨tys, hl, htys, hmap⟩ := toTysAt cx (params.map (·.2.2)) fun t ht =>
           hconv t (hw0.1 t (List.mem_cons_of_mem _ ht))
         let ⟨rt, hrt, hrtt⟩ := toTyAt cx ret (hconv ret (hw0.1 ret List.mem_cons_self))
-        let pl : Scope := (params.map (·.2.1)).zip tys
+        let pl : Locals := (params.map (·.2.1)).zip tys
         have hl' : tys.length = (params.map (·.2.1)).length := by simpa using hl
         have hpl : ScopeWithin T gr pl := fun u hu => by rw [ctx_zip hl'] at hu; exact htys u hu
         have hfit : ∃ sc, ScopeFits T cx.σ pl sc ∧

@@ -24,7 +24,7 @@ namespace Tazuna.Cli
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Trace Tazuna.Explore
 
-structure RunModel where
+structure SessionModel where
   name : String
   model : ModelV
 

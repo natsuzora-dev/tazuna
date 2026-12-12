@@ -244,7 +244,7 @@ theorem faultTrace_reads [Runnable v] (hv : v.Equivariant) {ys : List (Input v)}
     (hkn : knownRun [] (State.init v) (ys ++ [x]) = true) :
     FaultReads v f (State.init v) {}
       (faultTrace chk ys x hnf ho).numbered := by
-  have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
+  have hsim : Sim P ({ state := State.init v } : Recording v) (State.init v) [] :=
     ⟨⟨PartialBinding.ok_empty, .nil, .nil, rfl⟩, init_same chk.dataComparable, init_inv, by simp [State.init], nofun, init_inv⟩
   have ho' : (step v (runOf chk { state := State.init v } hsim.inv ys hnf).state x).outcome = .halted (.fault f) := by
     rw [runOf_state]; exact ho

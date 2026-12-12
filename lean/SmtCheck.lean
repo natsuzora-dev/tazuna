@@ -531,9 +531,9 @@ def writeCheck : IO Bool := inTempDir fun _ => do
       ("100 あ, 300 bytes", [String.ofList (List.replicate 100 'あ')]), ("a path past every platform's limit", deep)] do
     try (Dir.generatedFile names).write "x"; IO.println s!"smt-check: a file named by {what} was written"; return false
     catch e =>
-      unless toString e == Dir.pathTooLong ("/".intercalate (Dir.Target.generated.root.toString :: names)) do
+      unless toString e == Dir.pathTooLong ("/".intercalate (Dir.WriteTarget.generated.root.toString :: names)) do
         IO.println s!"smt-check: a file named by {what} failed otherwise than as too long, naming it: {e}"; return false
-  if ← (Dir.Target.generated.root / d).pathExists then
+  if ← (Dir.WriteTarget.generated.root / d).pathExists then
     IO.println "smt-check: a path too long to write had its directories created"; return false
   return true
 

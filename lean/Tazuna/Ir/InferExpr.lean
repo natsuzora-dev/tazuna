@@ -41,7 +41,7 @@ def Slot.pass {parent : Parent} {P : Type} : Slot parent P → Pass
   | _ => .plain
 
 /-- What a call applies: a function with its labels, as many as its function type's parameters, or a constructor. -/
-inductive Callee (cx : Cx k) (sc : Scope) (s : St cx.P) where
+inductive Callee (cx : Cx k) (sc : Locals) (s : St cx.P) where
   | fn (r : ExprRes cx sc s) (what : String) (labels : Option (List (Option String)))
       (arity : ∀ ls, labels = some ls → ∃ ys, r.t = .app .fn ys ∧ ys.length = ls.length + 1)
   | ctor (type variant : String) (pos : At)
@@ -60,25 +60,25 @@ def holePos (pos : At) (before : List Surface.Arg) : At :=
   | none => pos
 
 /-- An argument typed at the type `want` of the parameter it fills, in every refinement of `s`. -/
-abbrev Arg (cx : Cx k) (sc : Scope) (s : St cx.P) (want : ITy) :=
+abbrev Arg (cx : Cx k) (sc : Locals) (s : St cx.P) (want : ITy) :=
   {x : TE k // x.AllTys (ITy.Wf cx.P) ∧ Holds s.sub fun σ => Typing cx σ sc x want}
 
-def Arg.lift {cx : Cx k} {sc : Scope} {a b : St cx.P} {want : ITy} (h : Ext a.sub b.sub) (x : Arg cx sc a want) :
+def Arg.lift {cx : Cx k} {sc : Locals} {a b : St cx.P} {want : ITy} (h : Ext a.sub b.sub) (x : Arg cx sc a want) :
     Arg cx sc b want :=
   ⟨x.1, x.2.1, x.2.2.mono h⟩
 
 /-- One parameter of a call: what fills it, the type it wants, and the argument once a pass checked it. -/
-structure Pos (cx : Cx k) (sc : Scope) (parent : Parent) (P : Type) (s : St cx.P) where
+structure Pos (cx : Cx k) (sc : Locals) (parent : Parent) (P : Type) (s : St cx.P) where
   slot : Option (Slot parent P)
   want : ITy
   arg : Option (Arg cx sc s want)
 
-def Pos.lift {cx : Cx k} {sc : Scope} {parent : Parent} {P : Type} {a b : St cx.P} (h : Ext a.sub b.sub)
+def Pos.lift {cx : Cx k} {sc : Locals} {parent : Parent} {P : Type} {a b : St cx.P} (h : Ext a.sub b.sub)
     (p : Pos cx sc parent P a) : Pos cx sc parent P b :=
   ⟨p.slot, p.want, p.arg.map (Arg.lift h)⟩
 
 /-- What a callee is applied as: its labels and parameter types, and the node its arguments make, typed at `r`. -/
-structure Head (cx : Cx k) (sc : Scope) (s : St cx.P) where
+structure Head (cx : Cx k) (sc : Locals) (s : St cx.P) where
   what : String
   labels : List (Option String)
   ps : List ITy
@@ -91,11 +91,11 @@ structure Head (cx : Cx k) (sc : Scope) (s : St cx.P) where
   rwf : r.Wf cx.P
   buildwf : ∀ as, Typed.Expr.AllTyss (ITy.Wf cx.P) as → (build as).AllTys (ITy.Wf cx.P)
 
-def Head.lift {cx : Cx k} {sc : Scope} {a b : St cx.P} (h : Ext a.sub b.sub) (x : Head cx sc a) : Head cx sc b :=
+def Head.lift {cx : Cx k} {sc : Locals} {a b : St cx.P} (h : Ext a.sub b.sub) (x : Head cx sc a) : Head cx sc b :=
   { x with typed := x.typed.mono h }
 
 /-- What a call's callee is applied as, given how many arguments fill it. -/
-def callHead (cx : Cx k) (sc : Scope) (pos : At) (s : St cx.P) (c : Callee cx sc s) (nargs : Nat) :
+def callHead (cx : Cx k) (sc : Locals) (pos : At) (s : St cx.P) (c : Callee cx sc s) (nargs : Nat) :
     IM s (Head cx sc) :=
   match c with
   | .ctor type variant cpos => do
@@ -178,10 +178,10 @@ def lamParams (cx : Cx k) (pos : At) (s : St cx.P) : (items : List (Surface.Para
 /-- A `use` callback's parameters from `k` on, after the parameters `P` and the patterns' bindings `D` before: the
 parameters, the `let`s binding each pattern that is not a variable, those `let`s' bindings, and that the statements the
 callback runs, typed in the scope after the `let`s, are typed after the parameters. -/
-structure UseRes (cx : Cx k) (sc : Scope) (P : List (String × ITy)) (D : Scope) (ts : List ITy) (s : St cx.P) where
+structure UseRes (cx : Cx k) (sc : Locals) (P : List (String × ITy)) (D : Locals) (ts : List ITy) (s : St cx.P) where
   params : List (String × ITy)
   lets : List (Typed.Stmt (Elab.Ref k) ITy)
-  binds : Scope
+  binds : Locals
   types : params.map (·.2) = ts
   typed : Holds s.sub fun σ => ∀ (rest : List (Typed.Stmt (Elab.Ref k) ITy)) t, rest ≠ [] →
     Typed.StmtsTy cx.T (refTy cx) (scS σ (binds ++ D ++ (P ++ params) ++ sc)) (Typed.Stmt.maps (Sg σ) rest) t →
@@ -211,7 +211,7 @@ def freshName (base : String) (names : List String) : {n : String // n ∉ names
       omega⟩
   else ⟨base, h⟩
 
-def useParams (cx : Cx k) (sc : Scope) (pos : At) (s : St cx.P) (P : List (String × ITy)) (D : Scope)
+def useParams (cx : Cx k) (sc : Locals) (pos : At) (s : St cx.P) (P : List (String × ITy)) (D : Locals)
     (names : List String) (hnames : ∀ x ∈ P.map (·.1) ++ D.map (·.1), x ∈ names) :
     (items : List (((Surface.Pat × Option SurfaceTy) × ITy) × Nat)) → (∀ x ∈ items, x.1.2.Wf cx.P) →
       IM s (UseRes cx sc P D (items.map (·.1.2)))
@@ -289,7 +289,7 @@ open Typed (Sc surfOf? surfOfs?)
 
 variable {k : Nat}
 
-structure BlockRes (cx : Cx k) (sc : Scope) (s : St cx.P) where
+structure BlockRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
   ss : List (Typed.Stmt (Elab.Ref k) ITy)
   t : ITy
   ne : ss ≠ []
@@ -297,14 +297,14 @@ structure BlockRes (cx : Cx k) (sc : Scope) (s : St cx.P) where
   twf : t.Wf cx.P
   sswf : Typed.Stmt.AllTyss (ITy.Wf cx.P) ss
 
-structure ExprsRes (cx : Cx k) (sc : Scope) (s : St cx.P) where
+structure ExprsRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
   xs : List (TE k)
   ts : List ITy
   typed : Holds s.sub fun σ => Typed.HasTys cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) xs) (ts.map (Sg σ))
   tswf : ∀ t ∈ ts, t.Wf cx.P
   xswf : Typed.Expr.AllTyss (ITy.Wf cx.P) xs
 
-structure ClausesRes (cx : Cx k) (sc : Scope) (subjects : List ITy) (res : ITy) (s : St cx.P) where
+structure ClausesRes (cx : Cx k) (sc : Locals) (subjects : List ITy) (res : ITy) (s : St cx.P) where
   cs : List (Typed.Clause (Elab.Ref k) ITy)
   typed : Holds s.sub fun σ =>
     Typed.ClausesTy cx.T (refTy cx) (scS σ sc) (subjects.map (Sg σ)) (Sg σ res) (Typed.Clause.maps (Sg σ) cs)
@@ -313,7 +313,7 @@ structure ClausesRes (cx : Cx k) (sc : Scope) (subjects : List ITy) (res : ITy) 
 /-- A clause's alternatives, each a pattern per subject; the body sees what the first binds. -/
 structure AltsRes (cx : Cx k) (subjects : List ITy) (s : St cx.P) where
   alts : List (List Typed.Pat)
-  bound : Scope
+  bound : Locals
   typed : Holds s.sub fun σ => Typed.AltsTy cx.T (subjects.map (Sg σ)) alts (scS σ bound)
   boundwf : ScWf cx bound
 
@@ -372,7 +372,7 @@ theorem optsTy_ofFn {cx : Cx k} {σ : List (Nat × ITy)} {sc : Sc} : {n : Nat} �
     | some x => exact ⟨h 0 x hF, ih⟩
 
 /-- The arguments every pass checked, each typed at its parameter's type; a parameter no slot fills fails. -/
-def collectArgs {cx : Cx k} {sc : Scope} {parent : Parent} {P : Type} {s : St cx.P} (pos : At) :
+def collectArgs {cx : Cx k} {sc : Locals} {parent : Parent} {P : Type} {s : St cx.P} (pos : At) :
     (items : List (Pos cx sc parent P s)) → Except Failure {args : List (TE k) //
       Typed.Expr.AllTyss (ITy.Wf cx.P) args ∧ Holds s.sub fun σ =>
       Typed.HasTys cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) args) (items.map fun it => Sg σ it.want)}
@@ -383,7 +383,7 @@ def collectArgs {cx : Cx k} {sc : Scope} {parent : Parent} {P : Type} {s : St cx
       pure ⟨a.1 :: as, ⟨a.2.1, hw⟩, fun s' e => ⟨a.2.2 s' e, h s' e⟩⟩
     | none => fail pos "an argument is missing"
 
-theorem typing_at {cx : Cx k} {σ : List (Nat × ITy)} {sc : Scope} {x : TE k} {a : ITy} {u : SurfaceTy}
+theorem typing_at {cx : Cx k} {σ : List (Nat × ITy)} {sc : Locals} {x : TE k} {a : ITy} {u : SurfaceTy}
     (h : Typing cx σ sc x a) (e : Sg σ a = u) :
     Typed.HasTy cx.T (refTy cx) (scS σ sc) (x.map (Sg σ)) u := by
   simp only [Typing] at h; rw [← e]; exact h
@@ -397,7 +397,7 @@ theorem fst_zipIdx {α : Type} : (l : List α) → (n : Nat) → (l.zipIdx n).ma
   | [], _ => rfl
   | a :: l, n => by simp [List.zipIdx_cons, fst_zipIdx l (n + 1)]
 
-theorem typing_of_eq {cx : Cx k} {σ : List (Nat × ITy)} {sc : Scope} {x : TE k} {a b : ITy}
+theorem typing_of_eq {cx : Cx k} {σ : List (Nat × ITy)} {sc : Locals} {x : TE k} {a b : ITy}
     (h : Typing cx σ sc x a) (e : Sg σ a = Sg σ b) : Typing cx σ sc x b := by
   simp only [Typing] at h ⊢; rw [← e]; exact h
 
@@ -423,15 +423,15 @@ theorem allTysOpts_ofFn {Q : ITy → Prop} : {n : Nat} → (F : Fin n → Option
     | some x => exact ⟨h 0 x hF, ih⟩
 
 /-- A field a record update sets: its label, the first field of that label, and the value at that field's type. -/
-abbrev Given (cx : Cx k) (sc : Scope) (fieldTys : List (Option String × ITy)) (s : St cx.P) :=
+abbrev Given (cx : Cx k) (sc : Locals) (fieldTys : List (Option String × ITy)) (s : St cx.P) :=
   String × (j : Fin fieldTys.length) × Arg cx sc s (fieldTys.get j).2
 
-def Given.lift {cx : Cx k} {sc : Scope} {fieldTys : List (Option String × ITy)} {a b : St cx.P} (h : Ext a.sub b.sub)
+def Given.lift {cx : Cx k} {sc : Locals} {fieldTys : List (Option String × ITy)} {a b : St cx.P} (h : Ext a.sub b.sub)
     (x : Given cx sc fieldTys a) : Given cx sc fieldTys b :=
   ⟨x.1, x.2.1, x.2.2.lift h⟩
 
 mutual
-def inferExpr (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (hint : Option ITy) (hh : ∀ h, hint = some h → h.Wf cx.P)
+def inferExpr (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (hint : Option ITy) (hh : ∀ h, hint = some h → h.Wf cx.P)
     (s : St cx.P) : Surface.Expr → IM s (ExprRes cx sc)
   | .mk pos node => match node with
     | .int text => pure ⟨s, Unify.Ext.refl _, ⟨.mk pos (.int text), intT, fun _ _ => by
@@ -698,7 +698,7 @@ def inferExpr (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (hint : Option ITy) (h
 termination_by e => (sizeOf e, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; have := sizeOf_at_pos pos; simp_all; try omega)
 
-def inferCallee (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (s : St cx.P) (f : Surface.Expr) : IM s (Callee cx sc) :=
+def inferCallee (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (s : St cx.P) (f : Surface.Expr) : IM s (Callee cx sc) :=
   match f with
   | .mk pos (.ref n) => do
     let ⟨s1, e1, g⟩ ← globalValue cx sc pos n s
@@ -711,7 +711,7 @@ decreasing_by all_goals (apply Prod.Lex.right; apply Prod.Lex.left; omega)
 
 /-- A call or constructor of `c` with these slots, each placed at its parameter and checked against it in Gleam's three
 passes. -/
-def inferApply (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (parent : Parent) (s : St cx.P)
+def inferApply (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : At) (parent : Parent) (s : St cx.P)
     (c : Callee cx sc s) (slots : List (Placed (Slot parent (ExprRes cx sc s)))) (piped : Option (ExprRes cx sc s)) :
     IM s (ExprRes cx sc) := do
   let first : List (Slot parent (ExprRes cx sc s)) := match piped with
@@ -742,7 +742,7 @@ termination_by (sizeOf parent, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.right; apply Prod.Lex.left; omega)
 
 /-- One of the three passes over a call's parameters: each slot of this pass checked against its parameter's type. -/
-def checkPass (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (parent : Parent) (s0 : St cx.P) (pass : Pass)
+def checkPass (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : At) (parent : Parent) (s0 : St cx.P) (pass : Pass)
     (s : St cx.P) (e0 : Ext s0.sub s.sub) : (items : List (Pos cx sc parent (ExprRes cx sc s0) s)) →
     (∀ it ∈ items, it.want.Wf cx.P) →
     IM s fun s' => {ys : List (Pos cx sc parent (ExprRes cx sc s0) s') // ys.map (·.want) = items.map (·.want)}
@@ -766,7 +766,7 @@ decreasing_by
     | (apply Prod.Lex.right; apply Prod.Lex.left; omega)
     | (apply Prod.Lex.right; apply Prod.Lex.right; simp)
 
-def checkSlot (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (parent : Parent) (s0 : St cx.P) (s : St cx.P)
+def checkSlot (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : At) (parent : Parent) (s0 : St cx.P) (s : St cx.P)
     (e0 : Ext s0.sub s.sub) : Slot parent (ExprRes cx sc s0) → (want : ITy) → want.Wf cx.P →
       IM s fun s' => Arg cx sc s' want
   | .written e _, want, hw => do
@@ -787,7 +787,7 @@ termination_by _ => (sizeOf parent, 1, 0)
 decreasing_by all_goals (apply Prod.Lex.left; assumption)
 
 /-- `use p <- f(..)` and the statements after it: the callback, a lambda whose body is those statements. -/
-def useCallback (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (pats : List (Surface.Pat × Option SurfaceTy))
+def useCallback (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : At) (pats : List (Surface.Pat × Option SurfaceTy))
     (rest : List Surface.Stmt) (want : ITy) (hw : want.Wf cx.P) (s : St cx.P) : IM s fun s' => Arg cx sc s' want := do
   let ⟨s1, e1, ⟨ps, r, ⟨hw', hpsw, hrw⟩⟩⟩ ← (match hp : want.apply s.sub.pairs with
     | .app .fn (r :: ps) =>
@@ -833,7 +833,7 @@ def useCallback (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (pats : L
 termination_by (sizeOf rest + 3, 0, 0)
 decreasing_by all_goals (apply Prod.Lex.left; omega)
 
-def inferBlock (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (s : St cx.P) :
+def inferBlock (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : At) (s : St cx.P) :
     List Surface.Stmt → IM s (BlockRes cx sc)
   | [] => fail pos "empty block"
   | [.expr e] => do
@@ -898,7 +898,7 @@ def inferBlock (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (s : St cx
 termination_by stmts => (sizeOf stmts + 2, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferUpdate (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (variant : String)
+def inferUpdate (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : At) (variant : String)
     (fieldTys : List (Option String × ITy)) (hf : ∀ f ∈ fieldTys, f.2.Wf cx.P) (s : St cx.P) :
     List Surface.Arg → IM s fun s' => List (Given cx sc fieldTys s')
   | [] => pure ⟨s, Unify.Ext.refl _, []⟩
@@ -924,7 +924,7 @@ def inferUpdate (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (variant 
 termination_by as => (sizeOf as, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferExprs (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (s : St cx.P) : List Surface.Expr → IM s (ExprsRes cx sc)
+def inferExprs (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (s : St cx.P) : List Surface.Expr → IM s (ExprsRes cx sc)
   | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], [], fun _ _ => trivial, (fun _ h => nomatch h), trivial⟩⟩
   | e :: es => do
     let ⟨s1, e1, r⟩ ← inferExpr cx sc hsc none (fun _ h => nomatch h) s e
@@ -936,7 +936,7 @@ termination_by es => (sizeOf es, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
 /-- A list's items, each typed at the list's item type `t`. -/
-def checkItems (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) :
+def checkItems (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) :
     List Surface.Expr → IM s fun s' => {xs : List (TE k) // Typed.Expr.AllTyss (ITy.Wf cx.P) xs ∧
       Holds s'.sub fun σ => Typed.EachTy cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) xs) (Sg σ t)}
   | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], trivial, fun _ _ => trivial⟩⟩
@@ -949,7 +949,7 @@ def checkItems (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (t : ITy) (ht : t.Wf 
 termination_by es => (sizeOf es, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-def inferClauses (cx : Cx k) (sc : Scope) (hsc : ScWf cx sc) (pos : At) (subjects : List ITy)
+def inferClauses (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : At) (subjects : List ITy)
     (hsub : ∀ t ∈ subjects, t.Wf cx.P) (res : ITy) (hres : res.Wf cx.P) (s : St cx.P) :
     List Surface.Clause → IM s (ClausesRes cx sc subjects res)
   | [] => pure ⟨s, Unify.Ext.refl _, ⟨[], fun _ _ => trivial, trivial⟩⟩
@@ -1000,7 +1000,7 @@ def Written : Sc → List (String × SurfaceTy) → Prop
 /-- The parameters at their written types. -/
 def rigidScope (cx : Cx k) : (params : List (String × SurfaceTy)) →
     (∀ p ∈ params, Elab.WfTy cx.T (· ∈ cx.rigid) false p.2) → (s : St cx.P) →
-    Out s fun _ => {sc : Scope // (∀ σ, Written (scS σ sc) params) ∧ ScWf cx sc}
+    Out s fun _ => {sc : Locals // (∀ σ, Written (scS σ sc) params) ∧ ScWf cx sc}
   | [], _, s => ⟨s, Unify.Ext.refl _, ⟨[], fun _ => trivial, fun _ h => nomatch h⟩⟩
   | (n, ty) :: params, hps, s =>
     let o := ofRigid ty s

@@ -10,7 +10,7 @@ import tazuna/internal/protocol
 
 /// A fresh user cache directory and, beside it, `outside` with one file, and
 /// a link `link` at the write target's root to `outside`.
-fn linked() -> #(dir.Target, String) {
+fn linked() -> #(dir.WriteTarget, String) {
   let base = "build/dir_test/" <> int.to_string(int.random(1_000_000_000))
   let target = dir.UserCache(base <> "/cache")
   let assert Ok(Nil) = simplifile.create_directory_all(dir.path(target, []))

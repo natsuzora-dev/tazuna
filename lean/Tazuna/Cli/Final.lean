@@ -115,7 +115,7 @@ def Result.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV rt) (li
     | true, _ | false, false => LineOf.undecided a model b limit os ls
 
 /-- Each target's one line, of every target `--only` keeps. -/
-def targetLines {c : CheckedSpec} (rm : RunModel) (services : List (ServiceRun c)) : List AnyLine :=
+def targetLines {c : CheckedSpec} (rm : SessionModel) (services : List (ServiceTargets c)) : List AnyLine :=
   services.flatMap fun ⟨sv, runs⟩ => runs.filterMap fun t =>
     match t.flow with
     | .omitted => none
@@ -135,31 +135,31 @@ def printBudgets (name : String) (m : ModelV) (scripts : Nat) (explored : Option
     if (v : Int) ≤ b.limit then emit (LineOf.budgetWithin name measure v b.limit)
     else emit (LineOf.budgetOver name measure v b.limit)
 
-def startRun (name : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Run) := do
+def startSession (name : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Session) := do
   let some cm ← c.model name | return none
   let solver ← Solver.find
   return some { cm, name, root := c.root, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
 
-def endRun (r : Run) (spent : Option ExploreSpent) (services : List (ServiceRun r.cm.checked)) : CliM Unit := do
+def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.cm.checked)) : CliM Unit := do
   printBudgets r.name r.cm.model (← r.solver.scripts.get) spent
   for ⟨_, l⟩ in targetLines r.rm services do emit l
 
 /-- Runs the stages up to the command's own, then the budgets and each target's line. explore and search clear
 `examples/generated` only once their stages start writing. -/
 def staged (route : Route) (model : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
-  let some r ← startRun model opts route c | return
+  let some r ← startSession model opts route c | return
   let some p ← proveStage r | return
   let explored : CliM (Option (Explored r.cm.checked)) := do
     if opts.only.isNone then Dir.generated.clear
     exploreStage r p
   match route with
-  | .prove => endRun r none p.services
+  | .prove => endSession r none p.services
   | .explore =>
     let some e ← explored | return
-    endRun r (some e.spent) e.services
+    endSession r (some e.spent) e.services
   | .search =>
     let some e ← explored | return
     let some ss ← searchStage r p e | return
-    endRun r (some e.spent) ss
+    endSession r (some e.spent) ss
 
 end Tazuna.Cli

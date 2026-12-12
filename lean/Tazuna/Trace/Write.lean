@@ -137,7 +137,7 @@ structure InLine where
   requests : Nat
   responseTo : Option String
 
-def Run.inLine [Runnable v] (chk : Ir.Checked P v) (run : Run v) (hinv : PendingInv P run.state) :
+def Recording.inLine [Runnable v] (chk : Ir.Checked P v) (run : Recording v) (hinv : PendingInv P run.state) :
     (x : Input v) → (step v run.state x).outcome ≠ .halted (.notEnabled .unmatched) → InLine
   | .command i caller payload, _ => request (v.commands.get i).name caller ⟨_, payload⟩ (command_wire i)
   | .query i caller payload, _ => request (v.queries.get i).name caller ⟨_, payload⟩ (query_wire i)
@@ -168,26 +168,26 @@ where
     let (ns, i) := ns.enc (wire_encodes chk hv) value.2
     ⟨.request id name c i, ns, run.requests + 1, some id⟩
 
-def Run.input [Runnable v] (chk : Ir.Checked P v) (run : Run v) (hinv : PendingInv P run.state) (x : Input v)
-    (hx : (step v run.state x).outcome.taken = true) : Run v :=
+def Recording.input [Runnable v] (chk : Ir.Checked P v) (run : Recording v) (hinv : PendingInv P run.state) (x : Input v)
+    (hx : (step v run.state x).outcome.taken = true) : Recording v :=
   let i := run.inLine chk hinv x fun h => by rw [h] at hx; cases hx
-  ({ run with names := i.names, requests := i.requests } : Run v).finish' v x i.line i.responseTo
+  ({ run with names := i.names, requests := i.requests } : Recording v).finish' v x i.line i.responseTo
     (step_writes chk hinv x _ fun _ => hx)
 
-def runOf [Runnable v] (chk : Ir.Checked P v) : (w : Run v) → PendingInv P w.state → (xs : List (Input v)) →
-    TakenRun w.state xs → Run v
+def runOf [Runnable v] (chk : Ir.Checked P v) : (w : Recording v) → PendingInv P w.state → (xs : List (Input v)) →
+    TakenRun w.state xs → Recording v
   | w, _, [], _ => w
   | w, hinv, x :: xs, ⟨hx, hxs⟩ =>
     runOf chk (w.input chk hinv x hx) (step_inv chk.sites chk.reach w.state hinv x) xs hxs
 
-theorem runOf_state [Runnable v] (chk : Ir.Checked P v) : (w : Run v) → (hinv : PendingInv P w.state) → (xs : List (Input v)) →
+theorem runOf_state [Runnable v] (chk : Ir.Checked P v) : (w : Recording v) → (hinv : PendingInv P w.state) → (xs : List (Input v)) →
     (h : TakenRun w.state xs) → (runOf chk w hinv xs h).state = (run v w.state xs).1
   | _, _, [], _ => by simp [runOf, run]
   | w, hinv, x :: xs, ⟨hx, hxs⟩ =>
     (runOf_state chk (w.input chk hinv x hx) (step_inv chk.sites chk.reach w.state hinv x) xs hxs).trans
       (by simp [run]; rfl)
 
-theorem runOf_inv [Runnable v] (chk : Ir.Checked P v) : (w : Run v) → (hinv : PendingInv P w.state) → (xs : List (Input v)) →
+theorem runOf_inv [Runnable v] (chk : Ir.Checked P v) : (w : Recording v) → (hinv : PendingInv P w.state) → (xs : List (Input v)) →
     (h : TakenRun w.state xs) → PendingInv P (runOf chk w hinv xs h).state
   | _, hinv, [], _ => hinv
   | w, hinv, x :: xs, ⟨_, hxs⟩ => runOf_inv chk _ (step_inv chk.sites chk.reach w.state hinv x) xs hxs

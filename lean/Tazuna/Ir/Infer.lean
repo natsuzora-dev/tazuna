@@ -250,19 +250,19 @@ variable {k : Nat}
 /-- How inference applies heads in this context (`Wp`). -/
 abbrev Cx.P (cx : Cx k) : Head → Nat → Prop := Wp cx.T cx.rigid
 
-abbrev Scope := List (String × ITy)
+abbrev Locals := List (String × ITy)
 abbrev TE (k : Nat) := Typed.Expr (Elab.Ref k) ITy
 
 /-- Every type the scope binds is well formed. -/
-def ScWf (cx : Cx k) (sc : Scope) : Prop := ∀ p ∈ sc, p.2.Wf cx.P
+def ScWf (cx : Cx k) (sc : Locals) : Prop := ∀ p ∈ sc, p.2.Wf cx.P
 
-theorem ScWf.append {cx : Cx k} {a b : Scope} (ha : ScWf cx a) (hb : ScWf cx b) : ScWf cx (a ++ b) :=
+theorem ScWf.append {cx : Cx k} {a b : Locals} (ha : ScWf cx a) (hb : ScWf cx b) : ScWf cx (a ++ b) :=
   fun p hp => (List.mem_append.1 hp).elim (ha p) (hb p)
 
-theorem ScWf.cons {cx : Cx k} {n : String} {t : ITy} {sc : Scope} (ht : t.Wf cx.P) (h : ScWf cx sc) :
+theorem ScWf.cons {cx : Cx k} {n : String} {t : ITy} {sc : Locals} (ht : t.Wf cx.P) (h : ScWf cx sc) :
     ScWf cx ((n, t) :: sc) := fun p hp => (List.mem_cons.1 hp).elim (fun e => e ▸ ht) (h p)
 
-theorem ScWf.lookup {cx : Cx k} {sc : Scope} (h : ScWf cx sc) {n : String} {t : ITy} (hl : sc.lookup n = some t) :
+theorem ScWf.lookup {cx : Cx k} {sc : Locals} (h : ScWf cx sc) {n : String} {t : ITy} (hl : sc.lookup n = some t) :
     t.Wf cx.P := by
   induction sc with
   | nil => cases hl
@@ -279,28 +279,28 @@ abbrev refTy (cx : Cx k) : Elab.Ref k → List SurfaceTy → SurfaceTy → Prop 
 
 /-- The typing of an inferred expression at `t` where `sc` binds its variables, as every substitution `σ` settles
 them. -/
-abbrev Typing (cx : Cx k) (σ : List (Nat × ITy)) (sc : Scope) (x : TE k) (t : ITy) : Prop :=
+abbrev Typing (cx : Cx k) (σ : List (Nat × ITy)) (sc : Locals) (x : TE k) (t : ITy) : Prop :=
   Typed.HasTy cx.T (refTy cx) (scS σ sc) (x.map (Sg σ)) (Sg σ t)
 
 /-- An inferred expression: its type, and its typing in every refinement of `s`. -/
-structure ExprRes (cx : Cx k) (sc : Scope) (s : St cx.P) where
+structure ExprRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
   x : TE k
   t : ITy
   typed : Holds s.sub fun σ => Typing cx σ sc x t
   twf : t.Wf cx.P
   xwf : x.AllTys (ITy.Wf cx.P)
 
-def ExprRes.lift {cx : Cx k} {sc : Scope} {a b : St cx.P} (h : Ext a.sub b.sub) (r : ExprRes cx sc a) : ExprRes cx sc b :=
+def ExprRes.lift {cx : Cx k} {sc : Locals} {a b : St cx.P} (h : Ext a.sub b.sub) (r : ExprRes cx sc a) : ExprRes cx sc b :=
   { r with typed := r.typed.mono h }
 
 /-- A global or built-in by name: its value, its type at fresh type arguments, and its parameter labels, as many as a
 function type it has takes. -/
-structure GlobalRes (cx : Cx k) (sc : Scope) (s : St cx.P) where
+structure GlobalRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
   res : ExprRes cx sc s
   labels : Option (List (Option String))
   arity : ∀ ls, labels = some ls → ∃ ys, res.t = .app .fn ys ∧ ys.length = ls.length + 1
 
-def globalValue (cx : Cx k) (sc : Scope) (pos : At) (n : String) (s : St cx.P) : IM s (GlobalRes cx sc) :=
+def globalValue (cx : Cx k) (sc : Locals) (pos : At) (n : String) (s : St cx.P) : IM s (GlobalRes cx sc) :=
   if let some p := Prim.byName? n then
     let f := freshMany p.sig.tvars.length s
     have hw := Ty.within_mono cx.prelude.length_le _ (Prim.ty_ok p).1
@@ -420,14 +420,14 @@ def variantType (cx : Cx k) (pos : At) (type variant : String) (s : St cx.P) : I
     pure ⟨f.st, f.ext, ⟨con d.name f.val.1, fields, d, v, f.val.1, hfound, hv, by simp [fields], rfl, f.val.2, typed,
       tywf, fieldswf⟩⟩
 
-def lookupScope (sc : Scope) (pos : At) (n : String) : Except Failure {t : ITy // sc.lookup n = some t} :=
+def lookupScope (sc : Locals) (pos : At) (n : String) : Except Failure {t : ITy // sc.lookup n = some t} :=
   if h : (sc.lookup n).isSome then pure ⟨(sc.lookup n).get h, by simp⟩
   else fail pos s!"unbound variable {n}"
 
 /-- A pattern inferred against `t`: the scope it binds, and its typing in every refinement of `s`. -/
 structure PatRes (cx : Cx k) (t : ITy) (s : St cx.P) where
   p : Typed.Pat
-  bs : Scope
+  bs : Locals
   typed : Holds s.sub fun σ => Typed.PatTy cx.T (Sg σ t) p (scS σ bs)
   bswf : ScWf cx bs
 
@@ -437,7 +437,7 @@ def PatRes.lift {cx : Cx k} {t : ITy} {a b : St cx.P} (h : Ext a.sub b.sub) (r :
 /-- Patterns inferred against `ts`, one each. -/
 structure PatsRes (cx : Cx k) (ts : List ITy) (s : St cx.P) where
   ps : List Typed.Pat
-  bs : Scope
+  bs : Locals
   len : ps.length = ts.length
   typed : Holds s.sub fun σ => Typed.PatsTy cx.T (ts.map (Sg σ)) ps (scS σ bs)
   bswf : ScWf cx bs

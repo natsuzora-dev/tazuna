@@ -767,8 +767,8 @@ end Finish
 section InLine
 variable {T : List TypeDecl} {v : ServiceV}
 
-theorem finish'_reads [Runnable v] {run : Run v} (hg : run.names.Good) {input : Input v} {inLine : Line}
-    {responseTo : Option String} {hwr : (step v run.state input).Writes responseTo} {w' : Run v}
+theorem finish'_reads [Runnable v] {run : Recording v} (hg : run.names.Good) {input : Input v} {inLine : Line}
+    {responseTo : Option String} {hwr : (step v run.state input).Writes responseTo} {w' : Recording v}
     (hw : run.finish' v input inLine responseTo hwr = w')
     {x' : Input v} (hx : input.wraps = x'.wraps) {r' : Result v} (hrs : ResultSame (step v run.state input) r')
     (hans : responseTo = none → (∀ w, (step v run.state input).outcome ≠ .halted (.resolved w)) ∧
@@ -937,7 +937,7 @@ theorem enc_eq {ns ns1 : PartialBinding} {t : Ty} {he : t.encodes = true} {x : t
   rw [h] at this
   exact this
 
-theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State v} (hg : w.names.Good)
+theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Recording v} {s : State v} (hg : w.names.Good)
     (hsame : StateSame w.state s) (hinv : PendingInv P w.state) (hpend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires)
     (x : Input v) (hk : ∀ a b, IdV.fresh a b ∈ x.ids → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids)
     (hm : (step v w.state x).outcome ≠ .halted (.notEnabled .unmatched)) {inLine : Line} {ns : PartialBinding} {req : Nat}
@@ -956,7 +956,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
     hid _ s (hn ▸ hs.ids _ (lookup_mem h))
   cases x with
   | command i caller payload =>
-    unfold Run.inLine Run.inLine.request at hw
+    unfold Recording.inLine Recording.inLine.request at hw
     rcases h1 : w.names.enc (wire_encodes chk caller_wire) caller with ⟨ns1, c⟩
     rcases h2 : ns1.enc (wire_encodes chk (command_wire i)) payload with ⟨ns2, iw⟩
     simp only [h1, h2, InLine.mk.injEq] at hw
@@ -978,7 +978,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
     · simp only [Input.ids, List.mem_append]
       rw [ids_iff hc hsc a' b', ids_iff hi hsi a' b']
   | query i caller payload =>
-    unfold Run.inLine Run.inLine.request at hw
+    unfold Recording.inLine Recording.inLine.request at hw
     rcases h1 : w.names.enc (wire_encodes chk caller_wire) caller with ⟨ns1, c⟩
     rcases h2 : ns1.enc (wire_encodes chk (query_wire i)) payload with ⟨ns2, iw⟩
     simp only [h1, h2, InLine.mk.injEq] at hw
@@ -1005,7 +1005,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
       rw [ids_iff hc hsc a' b', ids_iff hi hsi a' b']
   | response to wv =>
     obtain ⟨ty, value⟩ := wv
-    simp only [Run.inLine] at hw
+    simp only [Recording.inLine] at hw
     split at hw
     · rename_i hp
       exact (hm (by rw [step_unmatched fun p h => by rw [hp] at h; cases h])).elim
@@ -1056,7 +1056,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
       have hwire : w.names.wires.keyOf wn = some to := hpid ▸ hg.one.wires.keyOf_of_mem hwn
       simp [readIn, hwire, hq, hdec _ rfl]
   | event i value =>
-    unfold Run.inLine at hw
+    unfold Recording.inLine at hw
     rcases h1 : w.names.enc (wire_encodes chk (subscribe_wire i)) value with ⟨ns1, ew⟩
     simp only [h1, InLine.mk.injEq] at hw
     obtain ⟨rfl, rfl, -, rfl⟩ := hw
@@ -1073,14 +1073,14 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Run v} {s : State 
     · simp only [Input.ids]
       exact ids_iff he hse a' b'
   | clock n =>
-    simp only [Run.inLine, InLine.mk.injEq] at hw
+    simp only [Recording.inLine, InLine.mk.injEq] at hw
     obtain ⟨rfl, rfl, -, rfl⟩ := hw
     exact ⟨.clock n, by simp [Input.ids, PartialBinding.bind], rfl, rfl,
       .clock (PartialBijection.point_of_eq (by rw [hnow])),
       fun _ => noResponse w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun _ _ => Iff.rfl⟩
   | timer tm =>
     obtain ⟨j, key⟩ := tm
-    · unfold Run.inLine at hw
+    · unfold Recording.inLine at hw
       rcases h1 : w.names.enc (wire_encodes chk (key_wire j)) key with ⟨ns1, kw⟩
       simp only [h1, InLine.mk.injEq] at hw
       obtain ⟨rfl, rfl, -, rfl⟩ := hw
@@ -1102,7 +1102,7 @@ end InLineReads
 section Sim
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
-structure Sim (P : List AnySite) (w : Run v) (s : State v) (seen : List IdV) : Prop where
+structure Sim (P : List AnySite) (w : Recording v) (s : State v) (seen : List IdV) : Prop where
   good : w.names.Good
   same : StateSame w.state s
   inv : PendingInv P w.state
@@ -1110,9 +1110,9 @@ structure Sim (P : List AnySite) (w : Run v) (s : State v) (seen : List IdV) : P
   seen : ∀ a b, IdV.fresh a b ∈ seen → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids
   vinv : PendingInv P s
 
-theorem input_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {w : Run v} {s : State v}
+theorem input_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {w : Recording v} {s : State v}
     {seen : List IdV} (hsim : Sim P w s seen) (x : Input v) (hnf : (step v w.state x).outcome.taken = true)
-    (hknown : ∀ i ∈ x.ids, i.Known seen) {w' : Run v} (hw : w.input chk hsim.inv x hnf = w') :
+    (hknown : ∀ i ∈ x.ids, i.Known seen) {w' : Recording v} (hw : w.input chk hsim.inv x hnf = w') :
     ∃ inLine outs r' es, w'.lines = w.lines ++ inLine :: outs ∧ inLine.isIn = true ∧
       (∀ l ∈ outs, l.isIn = false) ∧ (∀ n, stepIn v s w.names n inLine = .ok (r', es)) ∧
       Grows w.names (es.flatMap (Expect.keys v)) w'.names ∧
@@ -1122,13 +1122,13 @@ theorem input_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {w : Ru
     hsim.seen a b (by simpa [IdV.Known] using hknown _ hi)
   have hm : (step v w.state x).outcome ≠ .halted (.notEnabled .unmatched) := fun h => by rw [h] at hnf; cases hnf
   have hw' : ({ w with names := (w.inLine chk hsim.inv x hm).names, requests := (w.inLine chk hsim.inv x hm).requests } :
-      Run v).finish' v x (w.inLine chk hsim.inv x hm).line (w.inLine chk hsim.inv x hm).responseTo
+      Recording v).finish' v x (w.inLine chk hsim.inv x hm).line (w.inLine chk hsim.inv x hm).responseTo
       (step_writes chk hsim.inv x _ fun _ => hnf) = w' := hw
   clear hw
   generalize hil : w.inLine chk hsim.inv x hm = i at hw'
   obtain ⟨inLine, ns1, req1, responseTo⟩ := i
   obtain ⟨x', hna0, hin, hread, hsame, hans, -⟩ := inLine_reads chk hsim.good hsim.same hsim.inv hsim.pend x hk hm hil
-  let run1 : Run v := { w with names := ns1, requests := req1 }
+  let run1 : Recording v := { w with names := ns1, requests := req1 }
   obtain ⟨_, hfin⟩ : ∃ hwr, run1.finish' v x inLine responseTo hwr = w' := ⟨_, hw'⟩
   clear hw'
   have hst : run1.state = w.state := rfl
@@ -1198,7 +1198,7 @@ theorem input_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {w : Ru
 
 end Sim
 
-section Run
+section Recording
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 variable (T) in
@@ -1250,7 +1250,7 @@ theorem known_of [Runnable v] {seen : List IdV} {s : State v} {x : Input v} {xs 
   | fresh a b => simpa [IdV.Known] using this
 
 theorem run_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) :
-    (xs : List (Input v)) → (w : Run v) → (s : State v) → (seen : List IdV) → (hsim : Sim P w s seen) →
+    (xs : List (Input v)) → (w : Recording v) → (s : State v) → (seen : List IdV) → (hsim : Sim P w s seen) →
     knownRun seen w.state xs = true → (h : TakenRun w.state xs) →
     ∃ L, (runOf chk w hsim.inv xs h).lines = w.lines ++ L ∧ (∀ l ∈ L.head?, l.isIn = true) ∧
       ∀ m, Reads v s w.names (numberFrom m L)
@@ -1284,7 +1284,7 @@ theorem run_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) :
       (Multi.of_forall2 (hlw default))
 
 theorem run_faults [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {f : Fault} (x : Input v) :
-    (xs : List (Input v)) → (w : Run v) → (s : State v) → (seen : List IdV) → (hsim : Sim P w s seen) →
+    (xs : List (Input v)) → (w : Recording v) → (s : State v) → (seen : List IdV) → (hsim : Sim P w s seen) →
     knownRun seen w.state (xs ++ [x]) = true → (h : TakenRun w.state xs) →
     (hf : (step v (runOf chk w hsim.inv xs h).state x).outcome = .halted (.fault f)) →
     ∃ L, (runOf chk w hsim.inv xs h).lines = w.lines ++ L ∧
@@ -1320,7 +1320,7 @@ theorem run_faults [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {f : Fau
       input_reads chk ho hsim x0 hnf hknown rfl
     obtain ⟨L, hL, hhead, hreads⟩ :=
       run_faults chk ho x xs _ r'.state _ hsim' (hstate ▸ hkn') (hstate ▸ hrest) hf
-    let ll := (Run.inLine chk (runOf chk (w.input chk hsim.inv x0 hnf) (step_inv chk.sites chk.reach w.state hsim.inv x0)
+    let ll := (Recording.inLine chk (runOf chk (w.input chk hsim.inv x0 hnf) (step_inv chk.sites chk.reach w.state hsim.inv x0)
       xs hrest) (runOf_inv chk _ _ xs hrest) x fun h => nomatch hf.symm.trans h).line
     refine ⟨inLine :: outs ++ L, ?_, by simp [hin], fun m => ?_⟩
     · show (runOf chk (w.input chk hsim.inv x0 hnf) _ xs _).lines = _
@@ -1360,7 +1360,7 @@ theorem init_same (hc : v.data.comparable = true) : StateSame (State.init v) (St
 theorem traceOf_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {xs : List (Input v)}
     (hnf : TakenRun (State.init v) xs) (hkn : knownRun [] (State.init v) xs = true) :
     Reads v (State.init v) {} (traceOf chk xs hnf).numbered := by
-  have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
+  have hsim : Sim P ({ state := State.init v } : Recording v) (State.init v) [] :=
     ⟨⟨PartialBinding.ok_empty, .nil, .nil, rfl⟩, init_same chk.dataComparable, init_inv, by simp [State.init], nofun, init_inv⟩
   obtain ⟨L, hL, -, hreads⟩ := run_reads chk ho xs _ _ [] hsim hkn hnf
   simp only [List.nil_append] at hL
@@ -1368,7 +1368,7 @@ theorem traceOf_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {xs :
   rw [← hL] at this
   exact this
 
-end Run
+end Recording
 
 theorem replayAt_iff {P : List AnySite} {v : ServiceV} [Runnable v]
     (chk : Ir.Checked P v) (tryLimit : Nat) (lines : List (Nat × Line)) (h : ∀ k, replayAt v tryLimit lines ≠ .tryLimit k) :

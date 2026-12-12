@@ -15,7 +15,7 @@ namespace Tazuna.Ir.Elab
 
 open Surface (SurfaceTy At)
 
-abbrev Scope := List (String × Ty)
+abbrev Locals := List (String × Ty)
 
 section
 variable {T : List TypeDecl} {g : Bool}
@@ -211,15 +211,15 @@ theorem accessor_alts {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d
 /-- The text of a type the elaborator builds. -/
 abbrev showOk (T : List TypeDecl) {g : Bool} (t : Ty) (h : Ty.OkD T g t) : String := showTy T t h.1.1
 
-def ctx (sc : Scope) : List Ty := sc.map Prod.snd
+def ctx (sc : Locals) : List Ty := sc.map Prod.snd
 
 /-- The first binding whose type holds a function, in a scope that holds one. -/
-def firstHoldingFn : (sc : Scope) → Ty.holdsFns (ctx sc) = true → String
+def firstHoldingFn : (sc : Locals) → Ty.holdsFns (ctx sc) = true → String
   | (n, t) :: sc, h => if ht : t.holdsFn then n else firstHoldingFn sc (by simpa [ctx, Ty.holdsFns, ht] using h)
   | [], h => absurd h (by simp [ctx, Ty.holdsFns])
 
 /-- The first binding whose type is not structure-free, with that type, in a scope that is not structure-free. -/
-def firstNonStructureFree : (sc : Scope) → Ty.isStructureFrees (ctx sc) = false → {b : String × Ty // b.2 ∈ ctx sc}
+def firstNonStructureFree : (sc : Locals) → Ty.isStructureFrees (ctx sc) = false → {b : String × Ty // b.2 ∈ ctx sc}
   | (n, t) :: sc, h =>
     if ht : t.isStructureFree then
       let ⟨b, hb⟩ := firstNonStructureFree sc (by simpa [ctx, Ty.isStructureFrees, ht] using h)
@@ -227,12 +227,12 @@ def firstNonStructureFree : (sc : Scope) → Ty.isStructureFrees (ctx sc) = fals
     else ⟨(n, t), by simp [ctx]⟩
   | [], h => absurd h (by simp [ctx, Ty.isStructureFrees])
 
-def lookupVar : (sc : Scope) → String → Option ((t : Ty) × Var (ctx sc) t)
+def lookupVar : (sc : Locals) → String → Option ((t : Ty) × Var (ctx sc) t)
   | [], _ => none
   | (n, t) :: sc, x =>
     if n == x then some ⟨t, .here⟩ else (lookupVar sc x).map fun ⟨u, v⟩ => ⟨u, .there v⟩
 
-theorem ctx_append (a b : Scope) : ctx (a ++ b) = ctx a ++ ctx b := by simp [ctx]
+theorem ctx_append (a b : Locals) : ctx (a ++ b) = ctx a ++ ctx b := by simp [ctx]
 
 /-- `f` on each of `xs`, which gives as many results. -/
 def mapMLen {α β : Type} (f : α → E β) : (xs : List α) → E {ys : List β // ys.length = xs.length}
@@ -243,16 +243,16 @@ def mapMLen {α β : Type} (f : α → E β) : (xs : List α) → E {ys : List �
     pure ⟨y :: ys, by simp [h]⟩
 
 /-- Every type a scope binds is within the type table. -/
-abbrev ScopeWithin (T : List TypeDecl) (g : Bool) (sc : Scope) : Prop := ∀ u ∈ ctx sc, Ty.OkD T g u
+abbrev ScopeWithin (T : List TypeDecl) (g : Bool) (sc : Locals) : Prop := ∀ u ∈ ctx sc, Ty.OkD T g u
 
-theorem ScopeWithin.append {T : List TypeDecl} {g : Bool} {a b : Scope} (ha : ScopeWithin T g a) (hb : ScopeWithin T g b) :
+theorem ScopeWithin.append {T : List TypeDecl} {g : Bool} {a b : Locals} (ha : ScopeWithin T g a) (hb : ScopeWithin T g b) :
     ScopeWithin T g (a ++ b) := fun u hu => by
   rw [ctx_append] at hu
   rcases List.mem_append.1 hu with hu | hu
   · exact ha u hu
   · exact hb u hu
 
-theorem ScopeWithin.cons {T : List TypeDecl} {g : Bool} {x : String} {t : Ty} {sc : Scope} (ht : Ty.OkD T g t)
+theorem ScopeWithin.cons {T : List TypeDecl} {g : Bool} {x : String} {t : Ty} {sc : Locals} (ht : Ty.OkD T g t)
     (hsc : ScopeWithin T g sc) : ScopeWithin T g ((x, t) :: sc) := fun u hu => by
   simp only [ctx, List.map_cons, List.mem_cons] at hu
   rcases hu with rfl | hu
@@ -263,7 +263,7 @@ theorem ctx_zip {ns : List String} {tys : List Ty} (h : tys.length = ns.length) 
   simp only [ctx]
   exact List.map_snd_zip (by omega)
 
-theorem lookupVar_isSome : (sc : Scope) → {x : String} → {t : Ty} → sc.lookup x = some t → (lookupVar sc x).isSome
+theorem lookupVar_isSome : (sc : Locals) → {x : String} → {t : Ty} → sc.lookup x = some t → (lookupVar sc x).isSome
   | [], _, _, h => by cases h
   | (n, u) :: sc, x, t, h => by
     unfold lookupVar
@@ -275,7 +275,7 @@ theorem lookupVar_isSome : (sc : Scope) → {x : String} → {t : Ty} → sc.loo
       simp only [List.lookup, hx] at h
       simpa using lookupVar_isSome sc h
 
-theorem lookupVar_lookup : (sc : Scope) → {x : String} → {t : Ty} → {v : Var (ctx sc) t} →
+theorem lookupVar_lookup : (sc : Locals) → {x : String} → {t : Ty} → {v : Var (ctx sc) t} →
     lookupVar sc x = some ⟨t, v⟩ → sc.lookup x = some t
   | [], _, _, _, h => by cases h
   | (n, u) :: sc, x, t, v, h => by
@@ -300,22 +300,22 @@ variable {T : List TypeDecl} {σ : List (String × Ty)}
 
 /-- Each variable the scope binds fits the type inference's scope gives the same name, and the scope binds every
 name inference's does. -/
-def ScopeFits (T : List TypeDecl) (σ : List (String × Ty)) (sc : Scope) (scS : Typed.Sc) : Prop :=
+def ScopeFits (T : List TypeDecl) (σ : List (String × Ty)) (sc : Locals) (scS : Typed.Sc) : Prop :=
   (∀ n t tS, sc.lookup n = some t → scS.lookup n = some tS → Fits T σ t tS) ∧
     ∀ n tS, scS.lookup n = some tS → ∃ t, sc.lookup n = some t
 
 /-- The scopes bind the same names in the same order, each type fitting inference's. -/
-def ScFits (T : List TypeDecl) (σ : List (String × Ty)) : Scope → Typed.Sc → Prop
+def ScFits (T : List TypeDecl) (σ : List (String × Ty)) : Locals → Typed.Sc → Prop
   | [], [] => True
   | (n, t) :: sc, (m, s) :: scS => n = m ∧ Fits T σ t s ∧ ScFits T σ sc scS
   | [], _ :: _ | _ :: _, [] => False
 
-theorem ScFits.append : {a : Scope} → {aS : Typed.Sc} → {b : Scope} → {bS : Typed.Sc} → ScFits T σ a aS →
+theorem ScFits.append : {a : Locals} → {aS : Typed.Sc} → {b : Locals} → {bS : Typed.Sc} → ScFits T σ a aS →
     ScFits T σ b bS → ScFits T σ (a ++ b) (aS ++ bS)
   | [], [], _, _, _, hb => hb
   | (_, _) :: _, (_, _) :: _, _, _, ha, hb => ⟨ha.1, ha.2.1, ScFits.append ha.2.2 hb⟩
 
-theorem ScFits.fits : {Δ : Scope} → {ΔS : Typed.Sc} → {sc : Scope} → {scS : Typed.Sc} → ScFits T σ Δ ΔS →
+theorem ScFits.fits : {Δ : Locals} → {ΔS : Typed.Sc} → {sc : Locals} → {scS : Typed.Sc} → ScFits T σ Δ ΔS →
     ScopeFits T σ sc scS → ScopeFits T σ (Δ ++ sc) (ΔS ++ scS)
   | [], [], _, _, _, h => h
   | (n, t) :: Δ, (m, s) :: ΔS, sc, scS, hd, h => by
@@ -339,12 +339,12 @@ theorem ScFits.fits : {Δ : Scope} → {ΔS : Typed.Sc} → {sc : Scope} → {sc
 theorem ScopeFits.nil : ScopeFits T σ [] [] := ⟨(fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩
 
 /-- A scope that gives each name the binding a fitting scope gives it fits too. -/
-theorem ScopeFits.sub {sc sc' : Scope} {scS : Typed.Sc} (hsub : ∀ n, sc'.lookup n = sc.lookup n)
+theorem ScopeFits.sub {sc sc' : Locals} {scS : Typed.Sc} (hsub : ∀ n, sc'.lookup n = sc.lookup n)
     (h : ScopeFits T σ sc scS) : ScopeFits T σ sc' scS :=
   ⟨fun n t tS ht htS => h.1 n t tS (hsub n ▸ ht) htS, fun n tS htS => (hsub n).symm ▸ h.2 n tS htS⟩
 
 /-- Whether the scopes give each name the same type. -/
-def sameBinds (a b : Scope) : Bool :=
+def sameBinds (a b : Locals) : Bool :=
   (a.map (·.1) ++ b.map (·.1)).all fun n => match a.lookup n, b.lookup n with
     | some x, some y => (Ty.same x y).isSome
     | none, none => true
@@ -359,7 +359,7 @@ theorem lookup_none_of {β : Type} {l : List (String × β)} {n : String} (h : n
     have hm : (n == m) = false := by simpa using h.1
     simp [List.lookup, hm, ih h.2]
 
-theorem sameBinds_lookup {a b : Scope} (h : sameBinds a b = true) (n : String) : a.lookup n = b.lookup n := by
+theorem sameBinds_lookup {a b : Locals} (h : sameBinds a b = true) (n : String) : a.lookup n = b.lookup n := by
   by_cases hn : n ∈ a.map (·.1) ++ b.map (·.1)
   · have := List.all_eq_true.1 h n hn
     split at this
@@ -371,7 +371,7 @@ theorem sameBinds_lookup {a b : Scope} (h : sameBinds a b = true) (n : String) :
   · simp only [List.mem_append, not_or] at hn
     rw [lookup_none_of hn.1, lookup_none_of hn.2]
 
-theorem ScopeFits.same {Δ Δ' sc : Scope} {scS : Typed.Sc} (h : sameBinds Δ' Δ = true)
+theorem ScopeFits.same {Δ Δ' sc : Locals} {scS : Typed.Sc} (h : sameBinds Δ' Δ = true)
     (hf : ScopeFits T σ (Δ ++ sc) scS) : ScopeFits T σ (Δ' ++ sc) scS :=
   ScopeFits.sub (fun n => by rw [List.lookup_append, List.lookup_append, sameBinds_lookup h n]) hf
 
@@ -466,13 +466,13 @@ variable (T : List TypeDecl) (hT : TableOk T) (σ : List (String × Ty))
 /-- The pattern on `t`, the scope it binds, which is within the table where `t` is, and that the scope fits each one
 inference binds with the pattern. -/
 structure PatOut (g : Bool) (t : Ty) (p : Typed.Pat) where
-  Δ : Scope
+  Δ : Locals
   pat : Pat t (ctx Δ)
   ok : ScopeWithin T g Δ
   fits : ∀ tS ΔS, Fits T σ t tS → Typed.PatTy T tS p ΔS → ScFits T σ Δ ΔS
 
 structure PatsOut (g : Bool) (ts : List Ty) (ps : List Typed.Pat) where
-  Δ : Scope
+  Δ : Locals
   pat : Pats ts (ctx Δ)
   ok : ScopeWithin T g Δ
   fits : ∀ tsS ΔS, Fitss T σ ts tsS → Typed.PatsTy T tsS ps ΔS → ScFits T σ Δ ΔS
@@ -662,7 +662,7 @@ structure Outs (T : List TypeDecl) (g : Bool) (G Γ : List Ty) (Q : List Ty → 
 /-- An alternative's patterns on the subjects `st`, and that the scope they bind fits each one inference binds. -/
 structure AltOut (T : List TypeDecl) (σ : List (String × Ty)) (g : Bool) (st : Ty) (sts : List Ty)
     (alt : List Typed.Pat) where
-  Δ : Scope
+  Δ : Locals
   pat : Pat st (ctx Δ)
   ok : ScopeWithin T g Δ
   fits : ∀ tsS ΔS, Fitss T σ sts tsS → Typed.PatsTy T tsS alt ΔS → ScFits T σ Δ ΔS
@@ -677,18 +677,18 @@ def placeAt (pos : At) : SpecPlace := ⟨cx.file, pos.line, pos.col⟩
 abbrev Conv (t : SurfaceTy) : Prop := ∃ u, toTy T cx.σ t = .ok u
 
 /-- Inference typed the expression in a scope that the elaborator's fits. -/
-def InfTy (sc : Scope) (e : RExpr G) : Prop :=
+def InfTy (sc : Locals) (e : RExpr G) : Prop :=
   ∃ scS s, ScopeFits T cx.σ sc scS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS e s
 
 /-- What inference gives the expression: `toTy` reads each type its nodes carry, and its typing (`InfTy`). -/
-def Inf (sc : Scope) (e : RExpr G) : Prop := e.AllTys (Conv cx) ∧ InfTy cx sc e
+def Inf (sc : Locals) (e : RExpr G) : Prop := e.AllTys (Conv cx) ∧ InfTy cx sc e
 
 /-- The type fits each type inference gives the expression in a scope that the elaborator's fits. -/
-def Post (sc : Scope) (e : RExpr G) (t : Ty) : Prop :=
+def Post (sc : Locals) (e : RExpr G) (t : Ty) : Prop :=
   ∀ scS s, ScopeFits T cx.σ sc scS → Typed.HasTy T (Resolved.Typed T cx.σ) scS e s → Fits T cx.σ t s
 
 /-- The type fits each type inference gives the call's head, as a head's type does (`HeadFits`). -/
-def HeadPost (sc : Scope) (e : RExpr G) (t : Ty) : Prop :=
+def HeadPost (sc : Locals) (e : RExpr G) (t : Ty) : Prop :=
   ∀ scS s, ScopeFits T cx.σ sc scS → Typed.HasTy T (Resolved.Typed T cx.σ) scS e s → HeadFits T cx.σ t s
 
 def toTyAt (t : SurfaceTy) (h : Conv cx t) : {u : Ty // Ty.OkD T g u ∧ toTy T cx.σ t = .ok u} :=
@@ -766,7 +766,7 @@ abbrev CoreTyped (p : Prim) (targs : List SurfaceTy) (s : SurfaceTy) : Prop :=
 
 /-- A built-in at these type arguments, holding `lit`: its type is a head's, and holds no kept function where the
 built-in's type holds none. -/
-def elabPrim (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit : p.Lit)
+def elabPrim (sc : Locals) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit : p.Lit)
     (hr : ∃ s, CoreTyped (T := T) p targs s) (hc : ∀ t ∈ targs, Conv cx t) :
     E (Out T g G (ctx sc) fun t => (∀ s, CoreTyped (T := T) p targs s → HeadFits T cx.σ t s) ∧
       (p.ty.keptFree = true → t.keptFree = true)) := do
@@ -811,7 +811,7 @@ def elabPrim (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit : 
 
 /-- A built-in written where it names no handle: one that makes a handle is refused, since only the function whose
 whole body it is names one (`elabBody`), and any other is `elabPrim`'s. -/
-def elabUnnamed (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim)
+def elabUnnamed (sc : Locals) (pos : At) (targs : List SurfaceTy) (p : Prim)
     (hr : ∃ s, Resolved.Typed T cx.σ (G := G) (.prim p) targs s) (hc : ∀ t ∈ targs, Conv cx t) :
     E (Out T g G (ctx sc) fun t => (∀ s, Resolved.Typed T cx.σ (G := G) (.prim p) targs s → HeadFits T cx.σ t s) ∧
       (p.ty.keptFree = true → t.keptFree = true)) :=
@@ -821,11 +821,11 @@ def elabUnnamed (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim)
   | false => elabPrim cx sc pos targs p (p.noLit hlit) hr hc
 
 /-- The variables a kept function's body reads, each with its place in the scope. -/
-def captured (sc : Scope) (used : List Nat) : List ((String × Ty) × Nat) :=
+def captured (sc : Locals) (used : List Nat) : List ((String × Ty) × Nat) :=
   sc.zipIdx.filter fun (_, i) => used.contains i
 
 /-- A variable the body reads stands in the captured scope at the place `findIdx` gives it. -/
-theorem captured_at {sc : Scope} {used : List Nat} {i : Nat} {t : Ty} (hu : i ∈ used) (hi : (ctx sc)[i]? = some t) :
+theorem captured_at {sc : Locals} {used : List Nat} {i : Nat} {t : Ty} (hu : i ∈ used) (hi : (ctx sc)[i]? = some t) :
     (ctx ((captured sc used).map (·.1)))[(captured sc used).findIdx (·.2 == i)]? = some t := by
   obtain ⟨b, hb, rfl⟩ : ∃ b, sc[i]? = some b ∧ b.2 = t := by
     simp only [ctx, List.getElem?_map] at hi
@@ -846,7 +846,7 @@ theorem captured_at {sc : Scope} {used : List Nat} {i : Nat} {t : Ty} (hu : i �
 -- Each function's measure is four times the size of the source it reads plus its rank (elabExpr 0, elabHead and
 -- elabKept 1, elabSlot 2, the list walkers 3): a call reads a smaller source, or the same one at a lower rank.
 mutual
-def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
+def elabExpr (sc : Locals) (hsc : ScopeWithin T g sc) :
     (e : RExpr G) → Inf cx sc e → E (Out T g G (ctx sc) (Post cx sc e))
   | .mk pos node, ⟨hc, he⟩ => match node, he, hc with
     | .int text, _, _ => do
@@ -1038,7 +1038,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
     | .lam params body, he, hc => do
       let ⟨tys, hl, htys, hmap⟩ := toTysAt cx (params.map (·.2)) fun t ht => by
         obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ht; exact hc.lam.1 p hp
-      let pl : Scope := (params.map (·.1)).zip tys
+      let pl : Locals := (params.map (·.1)).zip tys
       have hl' : tys.length = (params.map (·.1)).length := by simpa using hl
       have hpl : ScopeWithin T g pl := fun u hu => by rw [ctx_zip hl'] at hu; exact htys u hu
       have hpf : ScFits T cx.σ pl params := scFits_zip hmap
@@ -1149,7 +1149,7 @@ decreasing_by all_goals first | omega | (subst_vars; simp; omega)
 
 /-- A call's head: a built-in as `elabPrim` reads it, so a built-in that keeps a function it is given may stand
 there, and any other expression as `elabExpr` does. -/
-def elabHead (sc : Scope) (hsc : ScopeWithin T g sc) :
+def elabHead (sc : Locals) (hsc : ScopeWithin T g sc) :
     (f : RExpr G) → Inf cx sc f → E (Out T g G (ctx sc) (HeadPost cx sc f))
   | .mk pos (.global (.prim p) targs), he => do
     let ⟨t, e, ok, post, _⟩ ← elabUnnamed cx sc pos targs p (by obtain ⟨_, s, -, h⟩ := he.2; exact ⟨s, h⟩) he.1.global
@@ -1162,7 +1162,7 @@ decreasing_by all_goals omega
 
 /-- A kept function: `close` builds the closure from the values the function captures, its body the elaborated
 expression with each variable it reads renamed into a scope of only those values. -/
-def elabKept {r : Ty} (sc : Scope) (hsc : ScopeWithin T g sc) (u : Ty) (src : RExpr G)
+def elabKept {r : Ty} (sc : Locals) (hsc : ScopeWithin T g sc) (u : Ty) (src : RExpr G)
     (hsrc : src.AllTys (Conv cx) ∧
       ∃ scS s, ScopeFits T cx.σ sc scS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS src s ∧ Fits T cx.σ u s)
     (close : {Γ' : List Ty} → At → (env : ExprsAt At G (ctx sc) Γ') → env.All (Ty.OkD T g) →
@@ -1176,7 +1176,7 @@ def elabKept {r : Ty} (sc : Scope) (hsc : ScopeWithin T g sc) (u : Ty) (src : RE
   let x := x.castTy hu0
   let used := usesE 0 x
   let bs := captured sc used
-  let sc' : Scope := bs.map (·.1)
+  let sc' : Locals := bs.map (·.1)
   have hbs' : ∀ b ∈ bs, b.1.2 ∈ ctx sc := fun b hb => by
     have := List.fst_mem_of_mem_zipIdx (List.mem_filter.1 hb).1
     exact List.mem_map_of_mem this
@@ -1212,7 +1212,7 @@ termination_by 4 * sizeOf src + 1
 decreasing_by all_goals omega
 
 /-- An argument at its parameter's type `t`: a kept function's becomes a closure over the values it captures. -/
-def elabSlot (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t) (src : RExpr G)
+def elabSlot (sc : Locals) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t) (src : RExpr G)
     (hsrc' : src.AllTys (Conv cx) ∧
       ∃ scS s, ScopeFits T cx.σ sc scS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS src s ∧ SlotFits T cx.σ t s) :
     E {e : ExprAt At G (ctx sc) t // e.All (Ty.OkD T g)} :=
@@ -1271,7 +1271,7 @@ def elabSlot (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t
 termination_by 4 * sizeOf src + 2
 decreasing_by all_goals omega
 
-def elabSlots (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (ts : List Ty) → (∀ u ∈ ts, Ty.OkD T g u) →
+def elabSlots (sc : Locals) (hsc : ScopeWithin T g sc) (pos : At) : (ts : List Ty) → (∀ u ∈ ts, Ty.OkD T g u) →
     (es : List (RExpr G)) → (Typed.Expr.AllTyss (Conv cx) es ∧ ∃ scS ss, ScopeFits T cx.σ sc scS ∧
       Typed.HasTys T (Resolved.Typed T cx.σ) scS es ss ∧ SlotsFit T cx.σ ts ss) →
     E {es : ExprsAt At G (ctx sc) ts // es.All (Ty.OkD T g)}
@@ -1301,7 +1301,7 @@ def elabSlots (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (ts : List Ty
 termination_by _ _ es _ => 4 * sizeOf es + 3
 decreasing_by all_goals (subst_vars; simp; try omega)
 
-def elabPatch (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (ts : List Ty) → (∀ u ∈ ts, Ty.OkD T g u) →
+def elabPatch (sc : Locals) (hsc : ScopeWithin T g sc) (pos : At) : (ts : List Ty) → (∀ u ∈ ts, Ty.OkD T g u) →
     (fs : List (Option (RExpr G))) → (Typed.Expr.AllTysOpts (Conv cx) fs ∧ ∃ scS ss, ScopeFits T cx.σ sc scS ∧
       Typed.OptsTy T (Resolved.Typed T cx.σ) scS fs ss ∧ SlotsFit T cx.σ ts ss) →
     E {p : PatchAt At G (ctx sc) ts // p.All (Ty.OkD T g)}
@@ -1335,7 +1335,7 @@ def elabPatch (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (ts : List Ty
 termination_by _ _ fs _ => 4 * sizeOf fs + 3
 decreasing_by all_goals (subst_vars; simp; try omega)
 
-def elabExprs (sc : Scope) (hsc : ScopeWithin T g sc) : (es : List (RExpr G)) →
+def elabExprs (sc : Locals) (hsc : ScopeWithin T g sc) : (es : List (RExpr G)) →
     (Typed.Expr.AllTyss (Conv cx) es ∧ ∃ scS ss, ScopeFits T cx.σ sc scS ∧
       Typed.HasTys T (Resolved.Typed T cx.σ) scS es ss) → E (Outs T g G (ctx sc) fun ts => ∀ scS ss, ScopeFits T cx.σ sc scS →
       Typed.HasTys T (Resolved.Typed T cx.σ) scS es ss → Fitss T cx.σ ts ss)
@@ -1357,7 +1357,7 @@ def elabExprs (sc : Scope) (hsc : ScopeWithin T g sc) : (es : List (RExpr G)) �
 termination_by es _ => 4 * sizeOf es + 3
 decreasing_by all_goals (subst_vars; simp; try omega)
 
-def elabItems (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t) :
+def elabItems (sc : Locals) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t) :
     (es : List (RExpr G)) → (Typed.Expr.AllTyss (Conv cx) es ∧
       ∃ scS sI, ScopeFits T cx.σ sc scS ∧ Typed.EachTy T (Resolved.Typed T cx.σ) scS es sI ∧
       Fits T cx.σ t sI) → E {xs : ItemsAt At G (ctx sc) t // xs.All (Ty.OkD T g)}
@@ -1374,7 +1374,7 @@ def elabItems (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g 
 termination_by es _ => 4 * sizeOf es + 3
 decreasing_by all_goals (subst_vars; simp; try omega)
 
-def elabBlock (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (stmts : List (Typed.Stmt (Resolved G) SurfaceTy)) →
+def elabBlock (sc : Locals) (hsc : ScopeWithin T g sc) (pos : At) : (stmts : List (Typed.Stmt (Resolved G) SurfaceTy)) →
     (Typed.Stmt.AllTyss (Conv cx) stmts ∧
       ∃ scS s, ScopeFits T cx.σ sc scS ∧ Typed.StmtsTy T (Resolved.Typed T cx.σ) scS stmts s) →
     E (Out T g G (ctx sc) fun t => ∀ scS s, ScopeFits T cx.σ sc scS →
@@ -1444,7 +1444,7 @@ def elabBlock (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) : (stmts : List
 termination_by stmts _ => 4 * sizeOf stmts + 3
 decreasing_by all_goals (subst_vars; simp; try omega)
 
-def elabClauses (sc : Scope) (hsc : ScopeWithin T g sc) (pos : At) (st r : Ty) (hst : Ty.OkD T g st)
+def elabClauses (sc : Locals) (hsc : ScopeWithin T g sc) (pos : At) (st r : Ty) (hst : Ty.OkD T g st)
     (hr : Ty.OkD T g r) (sts : List Ty)
     (pat : (alt : List Typed.Pat) → (∃ tsS Δ, Fitss T cx.σ sts tsS ∧ Typed.PatsTy T tsS alt Δ) →
       E (AltOut T cx.σ g st sts alt)) :
@@ -1545,7 +1545,7 @@ theorem handleCall?_eq {G : List Ty} {e : RExpr G} {pos fpos : At} {p : Prim} {t
 
 /-- A call of a built-in that makes a handle, which holds `name`: the call `elabExpr` builds of any other head, with
 the name on the built-in. -/
-def elabHandle (name : HandleName) (sc : Scope) (hsc : ScopeWithin T g sc) (pos fpos : At) (p : Prim)
+def elabHandle (name : HandleName) (sc : Locals) (hsc : ScopeWithin T g sc) (pos fpos : At) (p : Prim)
     (hlit : p.makesHandle = true) (targs : List SurfaceTy) (args : List (RExpr G))
     (h : Inf cx sc (.mk pos (.call (.mk fpos (.global (.prim p) targs)) args))) :
     E (Out T g G (ctx sc) (Post cx sc (.mk pos (.call (.mk fpos (.global (.prim p) targs)) args)))) := do
@@ -1575,7 +1575,7 @@ def elabHandle (name : HandleName) (sc : Scope) (hsc : ScopeWithin T g sc) (pos 
 
 /-- A global's body. A function without parameters whose whole body calls a built-in that makes a handle names the
 handle: `handle` is its name. Any other body is `elabExpr`'s, which refuses such a built-in. -/
-def elabBody (handle : Option HandleName) (sc : Scope) (hsc : ScopeWithin T g sc) (e : RExpr G) (h : Inf cx sc e) :
+def elabBody (handle : Option HandleName) (sc : Locals) (hsc : ScopeWithin T g sc) (e : RExpr G) (h : Inf cx sc e) :
     E (Out T g G (ctx sc) (Post cx sc e)) :=
   match handle, hn : handleCall? e with
   | some name, some ⟨pos, fpos, p, targs, args⟩ => by

@@ -143,7 +143,7 @@ fn cache_root(os: dir.System) -> Result(String, Nil) {
 /// refused, not run.
 fn install_engine(
   version: String,
-  cache: dir.Target,
+  cache: dir.WriteTarget,
   names: List(String),
   asset: String,
   sha256: String,

@@ -16,7 +16,7 @@ import tazuna/internal/protocol
 
 /// Where the launcher may create and overwrite files. The working directory
 /// is the Gleam project's.
-pub type Target {
+pub type WriteTarget {
   /// `build/tazuna` in the Gleam project, which holds the IR.
   Build
   /// `tazuna` in the user cache directory, in which the launcher keeps each
@@ -24,7 +24,7 @@ pub type Target {
   UserCache(cache: String)
 }
 
-fn root(target: Target) -> String {
+fn root(target: WriteTarget) -> String {
   case target {
     Build -> "build/tazuna"
     UserCache(cache) -> cache <> "/tazuna"
@@ -42,7 +42,7 @@ pub fn ir(root: String) -> List(String) {
 }
 
 /// The path of the file the names lead to from the target's root.
-pub fn path(target: Target, names: List(String)) -> String {
+pub fn path(target: WriteTarget, names: List(String)) -> String {
   string.join([root(target), ..names], "/")
 }
 
@@ -50,7 +50,7 @@ pub fn path(target: Target, names: List(String)) -> String {
 /// no other writer names, then renamed over the file, so a killed or
 /// concurrent run never leaves part of it for the next run to read.
 pub fn write(
-  target: Target,
+  target: WriteTarget,
   names: List(String),
   bits: BitArray,
   executable executable: Bool,
@@ -118,7 +118,7 @@ fn utf8_bytes(s: String) -> Int {
 /// path, with the working directory before a relative root, longer than the
 /// platform opens. The line names `shown`, not the working directory.
 fn fits(
-  target: Target,
+  target: WriteTarget,
   paths: List(List(String)),
   shown: List(String),
 ) -> Result(Nil, String) {
@@ -162,7 +162,7 @@ fn utf16_units(s: String) -> Int {
 
 /// Refuses names that leave the target, and a name below the root that is a
 /// symbolic link.
-fn guard(target: Target, names: List(String)) -> Result(Nil, String) {
+fn guard(target: WriteTarget, names: List(String)) -> Result(Nil, String) {
   case list.find(names, fn(n) { !file_name(n) }) {
     Ok(n) ->
       Error(

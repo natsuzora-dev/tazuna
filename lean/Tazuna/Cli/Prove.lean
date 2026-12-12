@@ -769,15 +769,15 @@ def Flow.ofEnd {t : Target} (p : ProveEnd t) : Flow t :=
   if h : t.route (some p.verdict) = .prove then .settled p h else .toExplore p h
 
 /-- A target the stages judge, with where it is in their flow. -/
-structure TargetRun (v : ServiceV) extends Aimed v where
+structure JudgedTarget (v : ServiceV) extends Aimed v where
   flow : Flow target
 
 /-- One service's targets as the stages judge them. -/
-structure ServiceRun (c : CheckedSpec) where
+structure ServiceTargets (c : CheckedSpec) where
   sv : CheckedService c
-  targets : List (TargetRun sv.v)
+  targets : List (JudgedTarget sv.v)
 
-structure Run where
+structure Session where
   cm : CheckedModel
   name : String
   /-- The root module, which with the IR's text names the spec and so keys the answer cache. -/
@@ -789,10 +789,10 @@ structure Run where
   /-- The last stage the command runs: prove's own, explore's, or search's. -/
   stages : Route
 
-def Run.rm (r : Run) : RunModel := ⟨r.name, r.cm.model⟩
+def Session.rm (r : Session) : SessionModel := ⟨r.name, r.cm.model⟩
 
 structure Proven (c : CheckedSpec) where
-  services : List (ServiceRun c)
+  services : List (ServiceTargets c)
   /-- Every target a fault of a service can break is one of its targets. -/
   faults : ∀ sr ∈ services, ∀ g ∈ faultTargetsOf sr.sv.v, ∃ t ∈ sr.targets, t.target = .fault g
   inputs : List String
@@ -1058,7 +1058,7 @@ def ServiceItems.unproved (sr : ServiceRead sv sc.o) : List Target :=
   sc.asked.behaviors.map (.behavior ·.target) ++ (sc.others.filter (!holds ·)).map (·.aimed.target)
 
 /-- A fault or deadline target with prove's verdict on it, where `--only` keeps it. -/
-def ServiceItems.otherRun (sr : ServiceRead sv sc.o) (unproved : List Target) : Other sv.v → TargetRun sv.v
+def ServiceItems.otherRun (sr : ServiceRead sv sc.o) (unproved : List Target) : Other sv.v → JudgedTarget sv.v
   | .fault g =>
     { toAimed := ⟨.fault g, ()⟩,
       flow := if hw : sc.o.keeps (.fault g) then
@@ -1073,7 +1073,7 @@ def ServiceItems.otherRun (sr : ServiceRead sv sc.o) (unproved : List Target) : 
 /-- Each behavior target's verdict: one prove asked nothing about is not shown unreachable; of one it asked about,
 none of its dead questions has a model where one has no answer, which leaves it undecided, or where every one is
 unsat, which shows it unreachable, and within the bounds unless every bound question is unsat too. -/
-def ServiceItems.deadRuns (sr : ServiceRead sv sc.o) (unproved : List Target) : List (TargetRun sv.v) :=
+def ServiceItems.deadRuns (sr : ServiceRead sv sc.o) (unproved : List Target) : List (JudgedTarget sv.v) :=
   let v := sv.v
   let o := sc.o
   let deadOf : (d : BehaviorRead sv) → d ∈ sr.behaviors → ProveVerdict (.behavior d.ask.target)
@@ -1099,7 +1099,7 @@ end
 
 /-- One service's targets with prove's verdicts. -/
 structure ServiceJudged (c : CheckedSpec) where
-  run : ServiceRun c
+  run : ServiceTargets c
   /-- Every target a fault of the service can break is one of its targets. -/
   faults : ∀ g ∈ faultTargetsOf run.sv.v, ∃ t ∈ run.targets, t.target = .fault g
 
@@ -1186,7 +1186,7 @@ def readService (solver : Solver) (inputs : List String) (si : Nat) {c : Checked
         deadlines_deadline := by rw [← sa.deadlines_deadline, hr] }
     pure sr) <$> kinds <*> deadlines <*> behaviors
 
-def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
+def proveStage (r : Session) : CliM (Option (Proven r.cm.checked)) := do
   let cm := r.cm
   let opts := r.opts
   let solver := r.solver

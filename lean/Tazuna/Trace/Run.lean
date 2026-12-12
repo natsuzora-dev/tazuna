@@ -213,14 +213,14 @@ theorem outLines_canonical (ns : PartialBinding) (x : Input v) (responseTo : Opt
   · exact writeAll_canonical (fun _ _ _ => by simp [eventLine, Line.payloads, PartialBinding.enc_canonical]) _ _ _ l hl
   · exact writeAll_canonical (fun _ _ _ => by simp [sentLine, Line.payloads, PartialBinding.enc_canonical]) _ _ _ l hl
 
-structure Run where
+structure Recording where
   state : State v
   names : PartialBinding := {}
   requests : Nat := 0
   lines : List Line := []
 
-def Run.finish' [Runnable v] (run : Run v) (input : Input v) (inLine : Line) (responseTo : Option String)
-    (hr : (step v run.state input).Writes responseTo) : Run v :=
+def Recording.finish' [Runnable v] (run : Recording v) (input : Input v) (inLine : Line) (responseTo : Option String)
+    (hr : (step v run.state input).Writes responseTo) : Recording v :=
   let r := step v run.state input
   let o := outLines v run.names input responseTo r hr
   { run with state := r.state, names := o.1, lines := run.lines ++ [inLine] ++ o.2 }
