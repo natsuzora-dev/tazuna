@@ -1,8 +1,3 @@
-//// The spec's Gleam as IR: each declaration with its names resolved and the
-//// types the source writes, and the subset's restrictions that the syntax and
-//// the declarations show. Lean infers every other type, and refuses what
-//// needs one, such as a field not every variant has.
-
 import glance as g
 import gleam/dict.{type Dict}
 import gleam/list
@@ -23,7 +18,6 @@ import tazuna/internal/spec_source.{
   type Finding, type ModuleInfo, bail, disagrees, finding, partition,
 }
 
-/// Every type the DSL and the spec declare.
 pub opaque type Declarations {
   Declarations(
     env: Environment,
@@ -88,7 +82,6 @@ pub fn declare(
   Ok(Declarations(env, all, spec, typedefs))
 }
 
-/// Each declared type, with the declared types its fields name.
 pub fn type_graph(d: Declarations) -> Dict(Global, List(Global)) {
   dict.map_values(d.env.types, fn(_, variants) {
     list.flat_map(variants, fn(v) {
@@ -98,7 +91,6 @@ pub fn type_graph(d: Declarations) -> Dict(Global, List(Global)) {
   })
 }
 
-/// The spec's program: its own types, functions and constants.
 pub fn program(d: Declarations) -> Result(ir.Program, List(Finding)) {
   let #(sigs, sig_findings) =
     list.flat_map(d.all, fn(m) {
@@ -148,8 +140,6 @@ pub fn program(d: Declarations) -> Result(ir.Program, List(Finding)) {
   Ok(ir.Program(modules:))
 }
 
-/// What a value name means: a function or constant with the types its
-/// declaration writes, or a constructor.
 type GlobalDef {
   GFn(params: List(Ty), ret: Ty)
   GConst(annotation: Ty)
@@ -163,7 +153,6 @@ type Environment {
     /// Every type, by global name, which a declaration may write before its
     /// definition is read.
     type_names: Set(Global),
-    /// Each type's variants.
     types: Dict(Global, List(ir.Variant)),
     globals: Dict(Global, GlobalDef),
   )
@@ -199,8 +188,6 @@ fn alias_module(m: ModuleInfo, alias: String) -> Result(String, Nil) {
   list.key_find(m.imports.aliases, alias)
 }
 
-/// The global a reference written `alias.name` or `name` means: an alias
-/// names its module; a bare name is the module's own, else the prelude's.
 fn reference(
   m: ModuleInfo,
   span: g.Span,
@@ -259,7 +246,6 @@ fn type_global(
   }
 }
 
-/// A type a declaration writes: it has no hole.
 fn declared(
   type_names: Set(Global),
   m: ModuleInfo,
@@ -353,7 +339,6 @@ fn function_sig(
   #(InModule(m.name, f.name), GFn(ps, r))
 }
 
-/// A constant writes its type, which has no type variable.
 fn constant_sig(
   env: Environment,
   m: ModuleInfo,
@@ -704,7 +689,6 @@ fn option_annotation(
   }
 }
 
-/// A source annotation, which may hold holes and type variables of its own.
 fn annotation(cx: Context, t: g.Type) -> Result(Annotation, Finding) {
   case t {
     g.HoleType(_, name) -> Ok(ir.AHole("_" <> name))
@@ -772,7 +756,6 @@ fn args(
   })
 }
 
-/// A call written `f(..)`.
 fn apply(
   cx: Context,
   span: g.Span,
@@ -903,7 +886,6 @@ fn case_(
   node(cx, span, ir.Case(subjects, clauses))
 }
 
-/// The pattern, and the names it binds.
 fn pattern(
   cx: Context,
   p: g.Pattern,

@@ -14,13 +14,9 @@ import gleam/string
 import simplifile
 import tazuna/internal/protocol
 
-/// Where the launcher may create and overwrite files. The working directory
-/// is the Gleam project's.
+/// The working directory is the Gleam project's.
 pub type WriteTarget {
-  /// `build/tazuna` in the Gleam project, which holds the IR.
   Build
-  /// `tazuna` in the user cache directory, in which the launcher keeps each
-  /// version's engine and z3.
   UserCache(cache: String)
 }
 
@@ -41,7 +37,6 @@ pub fn ir(root: String) -> List(String) {
   ]
 }
 
-/// The path of the file the names lead to from the target's root.
 pub fn path(target: WriteTarget, names: List(String)) -> String {
   string.join([root(target), ..names], "/")
 }
@@ -88,9 +83,6 @@ pub fn write(
   |> result.map_error(fn(e) { "could not write " <> file <> ": " <> e })
 }
 
-/// The system the launcher runs on, as far as where and what it may write
-/// differs: Linux stands for every system that is neither Windows nor macOS,
-/// as in Tazuna.Dir.
 pub type System {
   Windows
   Macos
@@ -112,11 +104,8 @@ fn utf8_bytes(s: String) -> Int {
   bit_array.byte_size(bit_array.from_string(s))
 }
 
-/// Refuses, before the file system sees them, the paths `paths` name below
-/// the target's root where one passes the platform's limits, as Tazuna.Dir's
-/// `fits` does: a name longer than `name_limit` bytes on every platform, or a
-/// path, with the working directory before a relative root, longer than the
-/// platform opens. The line names `shown`, not the working directory.
+/// Tazuna.Dir's `fits`, before the file system sees the paths. The line names
+/// `shown`, not the working directory.
 fn fits(
   target: WriteTarget,
   paths: List(List(String)),
@@ -160,8 +149,6 @@ fn utf16_units(s: String) -> Int {
   })
 }
 
-/// Refuses names that leave the target, and a name below the root that is a
-/// symbolic link.
 fn guard(target: WriteTarget, names: List(String)) -> Result(Nil, String) {
   case list.find(names, fn(n) { !file_name(n) }) {
     Ok(n) ->

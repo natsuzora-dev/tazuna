@@ -13,9 +13,6 @@ pub type Source {
   Source(module: String, path: String, text: String)
 }
 
-/// What a finding refuses: a construct the spec subset leaves out, at the
-/// place it is written, or a module `gleam build` accepted that the converter
-/// could not read, a converter bug, at its place where it has one.
 pub type FindingKind {
   Refused(Restricted, at: ir.At)
   ConverterBug(at: Option(ir.At))
@@ -25,7 +22,6 @@ pub type Finding {
   Finding(kind: FindingKind, file: String, message: String)
 }
 
-/// Where in its file a finding is, where it has a place.
 pub fn place(f: Finding) -> Option(ir.At) {
   case f.kind {
     Refused(_, at) -> Some(at)

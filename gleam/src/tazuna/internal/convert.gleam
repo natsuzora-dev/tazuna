@@ -96,8 +96,6 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
         False -> Error(Nil)
       }
     })
-  // A spec refers to another module's name only qualified, so each name has
-  // one spelling and no local name can shadow an imported one.
   let unqualified =
     list.filter_map(m.ast.imports, fn(d) {
       let imp = d.definition

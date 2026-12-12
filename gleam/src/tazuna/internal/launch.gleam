@@ -19,10 +19,6 @@ pub fn main() -> Nil {
   exit(run(argv()))
 }
 
-/// The engine reads the whole command line first, before anything is built,
-/// so a line no command takes judges no spec. A line that reads a spec has
-/// its root module converted next; the engine answers every other line,
-/// and its usage errors, itself.
 fn run(args: List(String)) -> Int {
   case engine.version() {
     Error(message) -> system(message)
@@ -111,8 +107,7 @@ fn launcher_crash(reason: String) -> Int {
   )
 }
 
-/// How the engine's process ended: its exit status, how many whole lines it
-/// printed, and whether it stopped in the middle of a line, which the
+/// `unfinished`: the engine stopped in the middle of a line, which the
 /// launcher sent to standard error.
 type Ended {
   Ended(status: Int, lines: Int, unfinished: Bool)
@@ -146,7 +141,6 @@ fn engine_exit(ended: Ended) -> Int {
   }
 }
 
-/// Prints the line and gives the exit code its kind ends with.
 fn print(line: Line) -> Int {
   io.println(launcher_line.text(line))
   kind.exit_code([launcher_line.kind(line)])

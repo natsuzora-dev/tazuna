@@ -164,8 +164,6 @@ pub type Constant {
   Constant(name: Global, annotation: Ty, value: Expr, at: At)
 }
 
-/// A spec module: its name, its file, and what the file defines. A definition
-/// is written only under its module, so each has a file.
 pub type Module {
   Module(
     name: String,

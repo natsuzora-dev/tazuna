@@ -44,7 +44,6 @@ pub fn root(
   })
 }
 
-/// `path` if, run with `--version`, it prints `version` and exits 0.
 fn check_version(path: String, version: String) -> Result(String, String) {
   use #(status, out) <- result.try(
     result.map_error(capture(path, [protocol.version_flag]), fn(e) {
@@ -73,8 +72,6 @@ fn check_version(path: String, version: String) -> Result(String, String) {
   )
 }
 
-/// The engine of the platform the pin names for `system`, Erlang's name of
-/// the system the launcher runs on, from the release of `version`.
 fn fetch(system: String, version: String) -> Result(String, String) {
   let os = dir.system()
   case
@@ -124,8 +121,6 @@ fn fetch(system: String, version: String) -> Result(String, String) {
   }
 }
 
-/// The user cache directory: on Linux, and any other system, where XDG
-/// says.
 fn cache_root(os: dir.System) -> Result(String, Nil) {
   let home = fn(under) { result.map(getenv("HOME"), fn(h) { h <> under }) }
   case os, getenv("XDG_CACHE_HOME") {
@@ -178,8 +173,6 @@ fn install_engine(
   }
 }
 
-/// `Ok` if `bits` have the SHA-256 `sha256`; else an error that starts with
-/// `what` and ends with `advice`.
 fn pinned(
   what: String,
   bits: BitArray,
@@ -199,12 +192,10 @@ fn pinned(
   )
 }
 
-/// Where the release of `version` serves `asset`.
 fn url(version: String, asset: String) -> String {
   engine_pin.releases <> "/v" <> version <> "/" <> asset
 }
 
-/// The executable the release of `version`'s gzipped `asset` unzips to.
 fn download(version: String, asset: String) -> Result(BitArray, String) {
   let url = url(version, asset)
   io.println_error("tazuna: fetching " <> url)
@@ -222,7 +213,6 @@ fn getenv(name: String) -> Result(String, Nil)
 @external(erlang, "tazuna_launch_ffi", "capture")
 fn capture(path: String, args: List(String)) -> Result(#(Int, String), String)
 
-/// This package's version, gleam.toml's, which the engine it runs must have.
 pub fn version() -> Result(String, String) {
   result.map_error(application_version(), fn(e) {
     "could not read this package's version from its application file: " <> e

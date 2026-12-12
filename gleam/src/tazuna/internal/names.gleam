@@ -4,14 +4,11 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 
-/// A module-level name: one of the prelude's, `Int` or `True`, or one a module
-/// defines.
 pub type Global {
   Prelude(name: String)
   InModule(module: String, name: String)
 }
 
-/// The IR's spelling: `Int`, `module.name`.
 pub fn text(global: Global) -> String {
   case global {
     Prelude(name) -> name
@@ -19,7 +16,6 @@ pub fn text(global: Global) -> String {
   }
 }
 
-/// The name without its module, as its own module writes it.
 pub fn bare(global: Global) -> String {
   case global {
     Prelude(name) | InModule(_, name) -> name
@@ -57,7 +53,6 @@ pub fn last_segment(module: String) -> String {
   string.split(module, "/") |> list.last |> result.unwrap(module)
 }
 
-/// The name as the importing module writes it.
 pub fn spell(imports: Imports, target: Global) -> Result(String, Nil) {
   case target {
     Prelude(name) -> Ok(name)
