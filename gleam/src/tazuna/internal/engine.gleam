@@ -94,7 +94,7 @@ fn fetch(system: String, version: String) -> Result(String, String) {
       let place = [version, pin.platform]
       let exe = case os {
         dir.Windows -> ".exe"
-        dir.Macos | dir.Linux -> ""
+        dir.Macos | dir.Other -> ""
       }
       let cache = dir.UserCache(root)
       let z3 = list.append(place, ["z3" <> exe])
@@ -126,8 +126,8 @@ fn cache_root(os: dir.System) -> Result(String, Nil) {
   case os, getenv("XDG_CACHE_HOME") {
     dir.Macos, _ -> home("/Library/Caches")
     dir.Windows, _ -> getenv("LOCALAPPDATA")
-    dir.Linux, Ok(xdg) if xdg != "" -> Ok(xdg)
-    dir.Linux, _ -> home("/.cache")
+    dir.Other, Ok(xdg) if xdg != "" -> Ok(xdg)
+    dir.Other, _ -> home("/.cache")
   }
 }
 

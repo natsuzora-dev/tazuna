@@ -7,13 +7,13 @@ one of whose names below the root is a link, so a link inside a target never tak
 
 What a file system allows is stated here and nowhere else, so every platform takes the same files or refuses them with
 the same line:
-- A path tazuna creates or opens fits the platform's limit, counted with the working directory (`limits`): Windows
-  opens no path longer than 259 UTF-16 units, macOS none longer than 1023 bytes, Linux none longer than 4095. No name
-  may be longer than 255 bytes of UTF-8 on any platform, so a spec's names are taken or refused alike everywhere;
-  Windows counts a name in UTF-16 units, and a character never has more of those than of bytes. `fits` refuses a
-  longer one before the file system sees it or a directory is created for it, as no other check does, and the
-  launcher, which writes the IR below `build/tazuna`, applies the same limits and line from the constants gen-dsl
-  writes from these. Below `build/tazuna` the names have fixed shapes (`BuildFile`), so its paths are at most
+- A path tazuna creates or opens fits the platform's limit, counted with the working directory (`limits`): Windows opens
+  no path longer than 259 UTF-16 units, macOS none longer than 1023 bytes, and every other system, taken to be Linux,
+  none longer than 4095. No name may be longer than 255 bytes of UTF-8 on any platform, so a spec's names are taken or
+  refused alike everywhere; Windows counts a name in UTF-16 units, and a character never has more of those than of
+  bytes. `fits` refuses a longer one before the file system sees it or a directory is created for it, as no other check
+  does, and the launcher, which writes the IR below `build/tazuna`, applies the same limits and line from the constants
+  gen-dsl writes from these. Below `build/tazuna` the names have fixed shapes (`BuildFile`), so its paths are at most
   `buildLongest` characters below the root; below `examples/generated` the spec names the files.
 - No name is created twice, by this process or another: on Windows a deleted file keeps its name while any process
   still holds it open, as a virus scanner may a file just written, and creating a file of that name then fails as
@@ -131,13 +131,13 @@ def units (s : String) : Nat :=
 structure Limits where
   windows : Nat
   macos : Nat
-  linux : Nat
+  other : Nat
   name : Nat
 
 def limits : Limits := ⟨259, 1023, 4095, 255⟩
 
 def pathLimit : Nat :=
-  if System.Platform.isWindows then limits.windows else if System.Platform.isOSX then limits.macos else limits.linux
+  if System.Platform.isWindows then limits.windows else if System.Platform.isOSX then limits.macos else limits.other
 
 /-- Whether every platform takes `n` as the name of a file or directory. -/
 def nameFits (n : String) : Bool := n.utf8ByteSize ≤ limits.name

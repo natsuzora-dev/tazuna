@@ -83,10 +83,11 @@ pub fn write(
   |> result.map_error(fn(e) { "could not write " <> file <> ": " <> e })
 }
 
+/// `Other` is every system that is neither Windows nor macOS, Linux among them.
 pub type System {
   Windows
   Macos
-  Linux
+  Other
 }
 
 /// The system, from Erlang's name of it, such as `darwin/aarch64`. The
@@ -96,7 +97,7 @@ pub fn system() -> System {
   case system_name() {
     "darwin/" <> _ -> Macos
     "nt/" <> _ -> Windows
-    _ -> Linux
+    _ -> Other
   }
 }
 
@@ -114,7 +115,7 @@ fn fits(
   let #(limit, units) = case system() {
     Windows -> #(protocol.windows_path_limit, utf16_units)
     Macos -> #(protocol.macos_path_limit, utf8_bytes)
-    Linux -> #(protocol.linux_path_limit, utf8_bytes)
+    Other -> #(protocol.other_path_limit, utf8_bytes)
   }
   use base <- result.try(case target {
     Build ->

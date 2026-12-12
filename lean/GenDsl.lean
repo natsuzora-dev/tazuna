@@ -254,7 +254,7 @@ def protocolModule : String :=
   "/// directory: in UTF-16 units on Windows, in bytes elsewhere.\n" ++
   s!"pub const windows_path_limit = {Dir.limits.windows}\n\n" ++
   s!"pub const macos_path_limit = {Dir.limits.macos}\n\n" ++
-  s!"pub const linux_path_limit = {Dir.limits.linux}\n\n" ++
+  s!"pub const other_path_limit = {Dir.limits.other}\n\n" ++
   "/// The longest name of a file or directory, in bytes of UTF-8, on every\n" ++
   "/// platform.\n" ++
   s!"pub const name_limit = {Dir.limits.name}\n\n" ++

@@ -25,7 +25,7 @@ pub const windows_path_limit = 259
 
 pub const macos_path_limit = 1023
 
-pub const linux_path_limit = 4095
+pub const other_path_limit = 4095
 
 /// The longest name of a file or directory, in bytes of UTF-8, on every
 /// platform.
