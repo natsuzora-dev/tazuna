@@ -15,12 +15,12 @@ export { cancelReasons, orderStatuses } from "./schema.ts";
 
 const aboutOrder = z.object({ orderId: z.string() });
 
-export type OrdersTimer = "payment_deadline";
+export type OrdersTimer = "payment_window";
 
 export function ordersService(deps: { db: OrdersDb; clock: Clock; mailer: Mailer }): Service<OrdersTimer> {
   const orders = createOrders(deps);
   const timers: Record<OrdersTimer, (key: string) => void> = {
-    payment_deadline: (key) => orders.expireUnpaidOrder(key),
+    payment_window: (key) => orders.expireUnpaidOrder(key),
   };
   return {
     name: "orders",
@@ -31,7 +31,7 @@ export function ordersService(deps: { db: OrdersDb; clock: Clock; mailer: Mailer
       "payment.captured": on(aboutOrder, ({ orderId }) => orders.paymentCaptured(orderId)),
       "payment.declined": on(aboutOrder, ({ orderId }) => orders.paymentFailed(orderId)),
     }),
-    wake: async () => orders.expiredOrders().map((key) => ({ timer: "payment_deadline", key })),
+    wake: async () => orders.expiredOrders().map((key) => ({ timer: "payment_window", key })),
     run: async (job) => timers[job.timer](job.key),
     outbox: outboxReader(deps.db),
   };

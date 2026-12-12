@@ -17,7 +17,7 @@ It asks the other services for what it needs by publishing events, and it moves 
 4. Payments charges the total at the payment gateway and publishes `PaymentTaken` or `PaymentFailed`.
 5. Orders confirms a paid order and mails the customer.
 
-An order that is not paid within 15 minutes is cancelled by the timer of the machine `payment_deadline`, which may fire up to a minute late.
+An order that is not paid within 15 minutes is cancelled by the timer of the machine `payment_window`, which may fire up to a minute late.
 So the deadline promises 16 minutes.
 The gateway may take the money after the order was cancelled, so payments refunds a late charge too.
 
@@ -64,7 +64,7 @@ Orders never sends such a quantity, but inventory must not depend on that, becau
 Two counterexamples showed states that no run reaches, and each led to one more invariant:
 
 - After the fix, the same cancellation broke the invariant from a state that held a negative quantity. `hold_stock` no longer makes such a hold, but `prove` checks every state where the invariants hold. The invariant `every_held_quantity_is_positive` says so.
-- In orders, a clock line broke the deadline from a state where the due time of an open order had already passed. No run reaches that state, because the timer line of a passed due time cancels its order. The machine invariant `a_passed_deadline_has_cancelled_its_order` says so.
+- In orders, a clock line broke the deadline from a state where the due time of an open order had already passed. No run reaches that state, because the timer line of a passed due time cancels its order. The machine invariant `a_passed_payment_window_has_cancelled_its_order` says so.
 
 ## Write inputs for an implementation
 

@@ -71,7 +71,7 @@ describe("orders", () => {
     expect(shop.mailer.sent).toMatchObject([{ to: "ann@example.com", template: "order_confirmed" }]);
   });
 
-  it("cancels an order that is not paid by its deadline, and no earlier", async () => {
+  it("cancels an order that is not paid within its payment window, and no earlier", async () => {
     const shop = await shopWithMugs();
     const { body: order } = await shop.call("customer", "POST", "/api/orders/orders", twoMugs);
     await deliver(shop, "stock.reserved", order.id);

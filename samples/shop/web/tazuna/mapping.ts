@@ -327,7 +327,7 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
       }),
     ],
     timers: {
-      payment_deadline: { machine: "payment_deadline", key: (orderId, id) => id(orderId) },
+      payment_window: { machine: "payment_window", key: (orderId, id) => id(orderId) },
     } satisfies Record<OrdersTimer, Timer>,
   },
 

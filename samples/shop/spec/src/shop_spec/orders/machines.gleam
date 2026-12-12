@@ -13,9 +13,9 @@ pub type Phase {
   Passed
 }
 
-pub fn payment_deadline() -> tazuna.Machine(orders.Data, state.Event) {
+pub fn payment_window() -> tazuna.Machine(orders.Data, state.Event) {
   tazuna.machine(
-    name: "payment_deadline",
+    name: "payment_window",
     instances: fn(data: orders.Data) {
       table.keys(
         table.filter(data.orders, keeping: fn(_order, found) {
@@ -54,7 +54,7 @@ pub fn payment_deadline() -> tazuna.Machine(orders.Data, state.Event) {
     },
     invariants: [
       tazuna.rule(
-        "a_passed_deadline_has_cancelled_its_order",
+        "a_passed_payment_window_has_cancelled_its_order",
         fn(ctx: tazuna.MachineContext(orders.Data, tazuna.Id, Phase)) {
           ctx.state == Running
         },

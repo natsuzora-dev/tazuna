@@ -21,7 +21,7 @@ it("confirms a paid order across the three services", async () => {
   expect((await shop.call("customer", "GET", "/api/inventory/stock?sku=MUG")).body.onHand).toBe(3);
 });
 
-it("cancels an unpaid order at its deadline and puts its stock back", async () => {
+it("cancels an unpaid order when its payment window ends and puts its stock back", async () => {
   const { shop, order } = await stockedShop();
   shop.clock.advance(15 * 60_000);
   await shop.tick();
