@@ -202,7 +202,7 @@ where
     | .clock => []
     | .timer => [req .machine]
 
-def stepShape : Shape := .union (Cli.InputStep.Tag.all.map fun t => (t.name, slots t))
+def questionShape : Shape := .union (Cli.InputStep.Tag.all.map fun t => (t.name, slots t))
 where
   slots : Cli.InputStep.Tag → List Slot
     | .command => [req .name]
@@ -272,16 +272,16 @@ def unknownTags : List String := Smt.Unknown.Tag.all.map (·.name)
 def askers : List String := [Cli.Stage.prove.ctorName, Cli.Stage.search.ctorName]
 
 def openShape : Shape := .union [
-  (Cli.OpenTag.notInductive.ctorName, [req .inputKind, req .step, req .state, req .input, req .outcome,
+  (Cli.OpenTag.notInductive.ctorName, [req .inputKind, req .question, req .state, req .input, req .outcome,
     ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
       ([.outcome, .cause], [Ir.Fault.Tag.invariant.name])], none⟩, req .out,
     opt .trigger "for a deadline, unless the only part the step breaks is opensLate",
     opt .breaks "for a deadline"]),
-  (Cli.OpenTag.noAnswerAtStep.ctorName, [req .inputKind, req .step, narrowed .cause unknownTags,
+  (Cli.OpenTag.noAnswerAtStep.ctorName, [req .inputKind, req .question, narrowed .cause unknownTags,
     req .resourceLimit]),
   (Cli.OpenTag.noAnswer.ctorName, [narrowed .stage askers, narrowed .cause unknownTags, req .resourceLimit]),
   (Cli.OpenTag.unread.ctorName, [narrowed .stage askers, opt .inputKind "for prove's question at an input kind's step",
-    opt .step "for prove's question at an input kind's step", req .gap])]
+    opt .question "for prove's question at an input kind's steps", req .gap])]
 
 def coverageShape : Shape := .obj [req .depth, req .stopped, req .values, req .uncoveredTimes]
 
@@ -305,7 +305,7 @@ def LineField.spec : LineField → FieldSpec
   | .col => ⟨"the column, from 1", .int⟩
   | .service => ⟨"the service", .str⟩
   | .stage => ⟨"the stage whose question has no answer: prove or search", .enum Cli.Stage.ctorNames⟩
-  | .step => ⟨"the prove step whose answer the entry gives: prove asks one question per step, coarser than an input kind and splitting responses finer: a command, a response to an external's request from one requester with one payload, an event of a topic, a clock line, or a machine's timer line", stepShape⟩
+  | .question => ⟨"prove's question whose answer the entry gives: prove asks one question per group of steps, coarser than an input kind and splitting responses finer: the steps of a command, of a response to an external's request from one requester with one payload, of an event of a topic, of a clock line, or of a machine's timer line", questionShape⟩
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under examples/generated", .str⟩
   | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, ownRequest), a deadline (within: its time limit in milliseconds), or a behavior target (accepted, rejected, invalidCallers, invalidRules, resolved, event, request)", targetShape⟩
   | .id => ⟨"the target's id: its service, then `properties` or `outputs`, then what it is of, an owner before what it owns, the levels joined by `/` and each level's kind and names by `.`, such as counter/outputs/command.add/accepted; it is the path of the target's test input file under examples/generated without .jsonl, and --only keeps the lines whose id it starts", .str⟩

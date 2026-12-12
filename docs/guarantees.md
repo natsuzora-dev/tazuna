@@ -118,9 +118,9 @@ A solver still running after ten minutes on one question ends the run in a `Syst
 Every command but `explain` runs `check` first and stops at a finding.
 
 `prove` prints, for each target, one line per input kind whose inputs can break it.
-The solver answers one question per step: per command, response shape (one requester's request with one payload), event topic, clock line and machine's timer, not per variant.
-A step's question asks for a state where every invariant holds and an input whose step breaks the target.
-An input kind's line takes the weakest answer of the steps that take its inputs, and its `step` names the step whose counterexample it shows or whose question it leaves undecided.
+The solver answers one question per group of steps: the steps of a command, of a response shape (one requester's request with one payload), of an event topic, of a clock line and of a machine's timer, not per variant.
+A question asks for a state where every invariant holds and an input of its group whose step breaks the target.
+An input kind's line takes the weakest answer of the questions that cover its inputs, and its `question` names the question whose counterexample it shows or that it leaves undecided.
 Its `assumes` lists the invariants it took as holding that this run did not prove.
 The semantics discharges them itself, since a step that breaks an invariant faults and leaves the state as it was.
 The list matters for an implementation that does not roll a faulting step back.

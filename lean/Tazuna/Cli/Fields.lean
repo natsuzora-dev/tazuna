@@ -159,13 +159,13 @@ def inputKind (i : Ir.InputKind) : FieldEl n 2 k inputKindShape :=
   | .clock => obj% inputKindShape "clock" {}
   | .timer m => obj% inputKindShape "timer" { machine := m }
 
-def step (s : InputStep) : FieldEl n 2 k stepShape :=
+def question (s : InputStep) : FieldEl n 2 k questionShape :=
   match s with
-  | .command nm => obj% stepShape "command" { name := nm }
-  | .response x nm r p d => obj% stepShape "response" { external := x, name := nm, requester := r, payload := p, digest := d }
-  | .event o nm => obj% stepShape "event" { declaredBy := o, name := nm }
-  | .clock => obj% stepShape "clock" {}
-  | .timer m => obj% stepShape "timer" { machine := m }
+  | .command nm => obj% questionShape "command" { name := nm }
+  | .response x nm r p d => obj% questionShape "response" { external := x, name := nm, requester := r, payload := p, digest := d }
+  | .event o nm => obj% questionShape "event" { declaredBy := o, name := nm }
+  | .clock => obj% questionShape "clock" {}
+  | .timer m => obj% questionShape "timer" { machine := m }
 
 /-- The target as a line names it; `within` is a deadline's time limit, which no other target reads. -/
 def target (t : Target) (within : Int) : FieldEl n 3 k targetShape :=
@@ -350,15 +350,15 @@ def Asker.name : Asker → {t // t ∈ askers}
 
 /-- Why the stages settled nothing of a target. -/
 inductive Open where
-  /-- A counterexample to induction at the input kind's step `step`, and for a deadline the trigger whose due time
-  the step lets go, where it is waiting, and the parts it breaks. -/
+  /-- A counterexample to induction at the question `step` of the input kind, and for a deadline the trigger whose
+  due time the step lets go, where it is waiting, and the parts it breaks. -/
   | notInductive (kind : Ir.InputKind) (step : InputStep) (cex : Cex) (trigger : Option Trace.CanonicalWire)
     (breaks : Option (List Ir.DeadlineV.Part))
   | noAnswerAtStep (kind : Ir.InputKind) (step : InputStep) (cause : Smt.Unknown)
   | noAnswer (by_ : Asker) (cause : Smt.Unknown)
   | unread (by_ : Asker) (at_ : Option (Ir.InputKind × InputStep)) (gap : String)
 
-/-- Why a question at the input kind's step `step` has no answer, as an `open` entry. -/
+/-- Why the question `step` of the input kind has no answer, as an `open` entry. -/
 def Undecided.atStep (kind : Ir.InputKind) (step : InputStep) : Undecided → Open
   | .unknown c => .noAnswerAtStep kind step c
   | .unreadModel g => .unread .prove (some (kind, step)) g
@@ -373,17 +373,17 @@ def openEntry (limit : Int) (o : Open) : FieldEl n 5 k openShape :=
   | .notInductive kind st c trigger breaks =>
     match ho : c.outcome.settles with
     | true => obj% openShape "notInductive" by (refine (outcome_after _ _ _).trans ?_; simp [ho])
-      { inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
+      { inputKind := inputKind kind, question := question st, state := c.state, input := c.input, outcome := outcome c.outcome,
         after := c.after ho, out := c.out, trigger := trigger, breaks := breaks.map (·.map breakPart) }
     | false => obj% openShape "notInductive" by (refine (outcome_after _ _ _).trans ?_; simp [ho])
-      { inputKind := inputKind kind, step := step st, state := c.state, input := c.input, outcome := outcome c.outcome,
+      { inputKind := inputKind kind, question := question st, state := c.state, input := c.input, outcome := outcome c.outcome,
         out := c.out, trigger := trigger, breaks := breaks.map (·.map breakPart) }
   | .noAnswerAtStep kind st c => obj% openShape "noAnswerAtStep"
-      { inputKind := inputKind kind, step := step st, cause := ⟨c.name, by cases c <;> decide⟩, resourceLimit := limit }
+      { inputKind := inputKind kind, question := question st, cause := ⟨c.name, by cases c <;> decide⟩, resourceLimit := limit }
   | .noAnswer by_ c => obj% openShape "noAnswer"
       { stage := by_.name, cause := ⟨c.name, by cases c <;> decide⟩, resourceLimit := limit }
   | .unread by_ at_ g => obj% openShape "unread"
-      { stage := by_.name, inputKind := at_.map (inputKind ·.1), step := at_.map (step ·.2), gap := g }
+      { stage := by_.name, inputKind := at_.map (inputKind ·.1), question := at_.map (question ·.2), gap := g }
 
 inductive Finder where
   | explore | search
