@@ -64,7 +64,7 @@ pub fn service() -> tazuna.Service(payments.Data) {
       tazuna.subscribe(to: inventory.reservation_events(), wrap: StockHeld),
       tazuna.subscribe(to: orders.order_cancelled_events(), wrap: Withdrawn),
     ],
-    machines: [tazuna.any_machine(gateway_call())],
+    machines: [gateway_call()],
     reactions: [charge_flow()],
     invariants: invariants(),
     deadlines: [screening_ends_within_5_minutes()],
@@ -395,7 +395,7 @@ pub fn payment_state() -> tazuna.Query(
 /// One instance per payment waiting on the gateway. Entering `Calling` makes
 /// the call the payment's state needs; a fraud score that lets the charge go
 /// ahead enters `Calling` again for the charge.
-fn gateway_call() -> tazuna.Machine(payments.Data, Event, tazuna.Id, Call) {
+fn gateway_call() -> tazuna.Machine(payments.Data, Event) {
   tazuna.machine(
     name: "gateway_call",
     instances: fn(data: payments.Data) {

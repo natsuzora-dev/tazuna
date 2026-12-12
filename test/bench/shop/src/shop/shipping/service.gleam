@@ -66,8 +66,8 @@ pub fn service() -> tazuna.Service(shipping.Data) {
       tazuna.subscribe(to: carrier.scan_events(), wrap: Scanned),
     ],
     machines: [
-      tazuna.any_machine(booking()),
-      tazuna.any_machine(delivery_watch()),
+      booking(),
+      delivery_watch(),
     ],
     reactions: [apologise()],
     invariants: invariants(),
@@ -349,7 +349,7 @@ pub fn tracking() -> tazuna.Query(
 }
 
 /// One instance per parcel being booked: it asks the carrier for a label.
-fn booking() -> tazuna.Machine(shipping.Data, Event, tazuna.Id, Booking) {
+fn booking() -> tazuna.Machine(shipping.Data, Event) {
   tazuna.machine(
     name: "booking",
     instances: fn(data: shipping.Data) {
@@ -395,7 +395,7 @@ fn booking() -> tazuna.Machine(shipping.Data, Event, tazuna.Id, Booking) {
 
 /// One instance per parcel on its way: at its late-at time, five days after
 /// booking, it is late.
-fn delivery_watch() -> tazuna.Machine(shipping.Data, Event, tazuna.Id, Transit) {
+fn delivery_watch() -> tazuna.Machine(shipping.Data, Event) {
   tazuna.machine(
     name: "delivery_watch",
     instances: fn(data: shipping.Data) {

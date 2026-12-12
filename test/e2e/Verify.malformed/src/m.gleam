@@ -93,7 +93,7 @@ fn seen() -> tazuna.Query(Data, Caller, tazuna.Id, Int, tazuna.OutsideOnly) {
   )
 }
 
-fn watch() -> tazuna.Machine(Data, Event, Int, Phase) {
+fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
     name: "watch",
     instances: fn(r: Data) {
@@ -155,7 +155,7 @@ fn counter() -> tazuna.Service(Data) {
       tazuna.declare_query(seen()),
     ],
     subscriptions: [],
-    machines: [tazuna.any_machine(watch())],
+    machines: [watch()],
     reactions: [],
     invariants: [tazuna.rule("under_50", fn(r: Data) { r.total < 50 })],
     deadlines: [],

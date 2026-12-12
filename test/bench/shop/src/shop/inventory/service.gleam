@@ -64,7 +64,7 @@ pub fn service() -> tazuna.Service(inventory.Data) {
         wrap: OrderWithdrawn,
       ),
     ],
-    machines: [tazuna.any_machine(low_stock())],
+    machines: [low_stock()],
     reactions: [allocate()],
     invariants: invariants(),
     deadlines: [an_arriving_order_is_answered_at_once()],
@@ -305,7 +305,7 @@ pub fn stock_level() -> tazuna.Query(
 
 /// One instance per SKU stocked: staff are mailed when it drops under the
 /// low mark.
-fn low_stock() -> tazuna.Machine(inventory.Data, Event, String, Level) {
+fn low_stock() -> tazuna.Machine(inventory.Data, Event) {
   tazuna.machine(
     name: "low_stock",
     instances: fn(data: inventory.Data) { table.keys(data.stock) },

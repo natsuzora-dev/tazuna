@@ -149,7 +149,7 @@ inductive Prim where
   | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationAdd
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
   | require | tableLookup | rule
-  | spec | service | anyService | command | query | outside | own | outsideAndOwn | machine | anyMachine | timers | noTimers | lateByAtMost | unbounded
+  | spec | service | anyService | command | query | outside | own | outsideAndOwn | machine | timers | noTimers | lateByAtMost | unbounded
   | reaction
   | external | externalCommand | externalQuery | topic
   | declareCommand | declareQuery | declareTopic | declareExternalCommand | declareExternalQuery
@@ -279,7 +279,7 @@ def sig : Prim → PrimSig :=
       tvars := ["data", "event", "caller"], structureFreeArgs := true, needsEq := [2],
       params := [l "name" .str, l "initial" a, l "apply" (kept (.fn [.applyContext a, b] a)),
         l "declarations" (.list (.dsl .declared [a, b, param 2])), l "subscriptions" (.list (.dsl .subscription [b])),
-        l "machines" (.list (.dsl .anyMachine [a, b])),
+        l "machines" (.list (.dsl .machine [a, b])),
         l "reactions" (.list (.dsl .reaction [a, b])), l "invariants" (.list (.dsl .rule [a])),
         l "deadlines" (.list (.dsl .deadline [a, b])), l "cascade_limit" .int],
       ret := .dsl .service [a] }
@@ -322,12 +322,7 @@ def sig : Prim → PrimSig :=
         l "timers" (.dsl .timers [a, param 2, param 3]),
         l "entry" (keptRequests (.fn [.machineContext a (param 2) (param 3)] (.list (.dsl .request [b])))),
         l "invariants" (.list (.dsl .rule [.machineContext a (param 2) (param 3)]))],
-      ret := .dsl .machine [a, b, param 2, param 3] }
-  | .anyMachine =>
-    { name := "any_machine",
-      doc := "The machine with its key and state types erased, for a service's list of machines, whose keys and states differ.",
-      tvars := ["data", "event", "key", "state"], structureFreeArgs := true,
-      params := [p "machine" (.dsl .machine [a, b, param 2, param 3])], ret := .dsl .anyMachine [a, b] }
+      ret := .dsl .machine [a, b] }
   | .timers =>
     { name := "timers",
       doc := "A machine's instances wait for timers: `due` gives the `Timer` an instance waits for, read off its state and the data, and `lateness` states how late after its due time the timer fires (`late_by_at_most` or `unbounded`): no real scheduler fires on time, so the spec says what its implementation meets. `due` sees no time, so a due time is a time the data keeps, which `apply` writes.",
@@ -500,8 +495,8 @@ def sig : Prim → PrimSig :=
   | .instancesBound =>
     { name := "instances_bound",
       doc := "At most `max_items` instances at any time in the table of instances of the machine `of`, one per key its `instances` gives, in place of the `max_items` of the scope's `bounds`, as `bound` is for a field of the data; check requires the scope's service to have the machine.",
-      tvars := ["data", "event", "key", "state"], structureFreeArgs := true,
-      params := [l "of" (.dsl .machine [a, b, param 2, param 3]), l "max_items" .int], ret := .dsl .bound [a] }
+      tvars := ["data", "event"], structureFreeArgs := true,
+      params := [l "of" (.dsl .machine [a, b]), l "max_items" .int], ret := .dsl .bound [a] }
   | .deadline =>
     { name := "deadline",
       doc := "After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the due time included: an event exactly `within` after the trigger is in time, one a millisecond later is not. A deadline that does not tie the two ignores `trigger`. `at` reads the due time the data keeps for a trigger while it waits for its event, and none once it waits no more. An event satisfying `then` in the trigger's own step meets it, so a trigger its step meets needs no due time, and a deadline always met so can give none. prove checks each step against it: a trigger the step does not meet has a due time within `within` after it, a waiting due time ends or moves later only when its event comes, and a clock line passes no waiting due time. Together these hold the deadline on runs of any length.",
@@ -595,7 +590,7 @@ def module : Prim → DslModule
   | .durationAdd => .duration
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
   | .length => .string
-  | .require | .rule | .spec | .service | .anyService | .command | .query | .outside | .own | .outsideAndOwn | .machine | .anyMachine | .timers | .noTimers
+  | .require | .rule | .spec | .service | .anyService | .command | .query | .outside | .own | .outsideAndOwn | .machine | .timers | .noTimers
   | .lateByAtMost | .unbounded | .reaction
   | .external | .externalCommand | .externalQuery | .topic | .declareCommand | .declareQuery | .declareTopic
   | .declareExternalCommand | .declareExternalQuery | .requestExternalCommand | .requestExternalQuery | .requestCommand | .requestQuery

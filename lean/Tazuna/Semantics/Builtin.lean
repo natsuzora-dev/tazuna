@@ -241,12 +241,10 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     .externalQuery name ((Ty.param 0).inst args) ((Ty.param 1).inst args) holds pl
   | .machine, ⟨pl, _⟩, args, h => let d := Prim.structureFreeOf h rfl
     fun (name, instances, initial, on, tm, entry, invariants, ()) =>
-    Subtype.mk (p := fun (m : MachineV _ _) => m.key = (Ty.param 2).inst args ∧ m.state = (Ty.param 3).inst args)
     { name := name.1, key := (Ty.param 2).inst args, state := (Ty.param 3).inst args,
-      instances, initial := Prim.dn d (.param 3) rfl initial, on, timers := tm, entry, invariants, place := pl } ⟨rfl, rfl⟩
+      instances, initial := Prim.dn d (.param 3) rfl initial, on, timers := tm, entry, invariants, place := pl }
   | .timers, _, _, _ => fun (due, lateness, ()) => some ⟨due, lateness⟩
   | .noTimers, _, _, _ => fun () => none
-  | .anyMachine, _, _, _ => fun (m, ()) => m.1
   | .lateByAtMost, ⟨pl, _⟩, _, _ => fun (late, ()) => .lateByAtMost late pl
   | .unbounded, _, _, _ => fun () => .unbounded
   | .reaction, ⟨pl, _⟩, _, _ => fun (name, react, ()) => { name := name.1, react, place := pl }
@@ -304,7 +302,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     limit .questions questions ++ limit .states states ++ limit .stepsRun stepsRun
   | .bound, ⟨pl, _⟩, args, _ => fun (field, most, ()) => BoundV.ofField most pl ((Ty.param 1).inst args) field
   | .instancesBound, ⟨pl, _⟩, args, _ => fun (m, most, ()) =>
-    .inr { of := .instances m.1.name ((Ty.param 2).inst args) ((Ty.param 3).inst args), maxItems := most, place := pl }
+    .inr { of := .instances m.name m.key m.state, maxItems := most, place := pl }
   | .deadline, ⟨pl, _⟩, _, _ => fun (name, after, then_, within, at_, ()) => { name := name.1, after, then_, within, at_, place := pl }
   | .fresh, _, _, _ => fun (step, label, ()) => IdV.fresh step label
   | .outsideId, _, _, _ => fun (name, ()) => IdV.named name

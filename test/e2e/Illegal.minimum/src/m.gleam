@@ -42,7 +42,7 @@ fn add() -> tazuna.Command(
   )
 }
 
-fn remind() -> tazuna.Machine(Data, Event, Int, Phase) {
+fn remind() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
     name: "remind",
     instances: fn(r: Data) { table.keys(r.tasks) },
@@ -64,7 +64,7 @@ fn tasks(name: String) -> tazuna.Service(Data) {
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
-    machines: [tazuna.any_machine(remind())],
+    machines: [remind()],
     reactions: [],
     invariants: [],
     deadlines: [

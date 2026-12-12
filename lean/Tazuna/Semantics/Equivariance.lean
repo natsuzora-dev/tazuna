@@ -434,7 +434,6 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     obtain ⟨s0, hs0, rfl⟩ := List.mem_map.1 hs'
     exact hs.subscriptions s0 hs0
   | anyService => rintro ⟨v, ⟨⟩⟩ ⟨w, ⟨⟩⟩ ⟨h, -⟩ e; exact h (Subtype.ext e)
-  | anyMachine => rintro ⟨m, ⟨⟩⟩ ⟨m', ⟨⟩⟩ ⟨h, -⟩; exact h
   | service =>
     rintro ⟨n, ini, app, ds, subs, ms, xs, inv, rsp, bnd, scs, ⟨⟩⟩
       ⟨n', ini', app', ds', subs', ms', xs', inv', rsp', bnd', scs', ⟨⟩⟩

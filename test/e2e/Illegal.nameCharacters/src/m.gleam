@@ -47,7 +47,7 @@ fn label() -> tazuna.Command(
   )
 }
 
-fn watch() -> tazuna.Machine(Data, Event, Int, Phase) {
+fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
     name: "watch/all",
     instances: fn(_data: Data) { bag.from_list([]) },
@@ -66,7 +66,7 @@ fn svc() -> tazuna.Service(Data) {
     apply: apply,
     declarations: [tazuna.declare_command(label())],
     subscriptions: [],
-    machines: [tazuna.any_machine(watch())],
+    machines: [watch()],
     reactions: [tazuna.reaction(name: "", react: fn(_ctx, _event) { [] })],
     invariants: [tazuna.rule("n.is_not_negative", fn(r: Data) { r.n >= 0 })],
     deadlines: [

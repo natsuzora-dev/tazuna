@@ -181,7 +181,7 @@ theorem srcLeaf_rel {R : ValRen} : ∀ t x y, Ty.rel0 R t x y → Multi R.rel (s
   | .dsl .budgets _, _, _, _ | .dsl .bounds _, _, _, _ | .dsl .bound _, _, _, _
   | .dsl .deadline _, _, _, _
   | .dsl .closure _, _, _, _ | .dsl .requestClosure _, _, _, _ | .dsl .anyService _, _, _, _
-  | .dsl .anyMachine _, _, _, _ | .dsl .timers _, _, _, _ | .dsl .inputKind _, _, _, _ | .dsl .explore _, _, _, _
+  | .dsl .timers _, _, _, _ | .dsl .inputKind _, _, _, _ | .dsl .explore _, _, _, _
   | .dsl .search _, _, _, _ | .dsl .rule _, _, _, _ => Multi.nil
 
 /-- A structure-free value related to itself by every renaming holds only named ids and no fresh source, as a spec's values

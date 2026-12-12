@@ -59,7 +59,7 @@ pub fn service() -> tazuna.Service(catalog.Data) {
       tazuna.declare_topic(catalog.price_changed_events()),
     ],
     subscriptions: [],
-    machines: [tazuna.any_machine(sale_clock())],
+    machines: [sale_clock()],
     reactions: [],
     invariants: invariants(),
     deadlines: [a_sale_ends_within_a_day()],
@@ -345,7 +345,7 @@ pub fn price_of() -> tazuna.Query(
 }
 
 /// Each sale runs until it ends, a day after it starts, then ends itself.
-fn sale_clock() -> tazuna.Machine(catalog.Data, Event, String, SalePhase) {
+fn sale_clock() -> tazuna.Machine(catalog.Data, Event) {
   tazuna.machine(
     name: "sale_clock",
     instances: fn(data: catalog.Data) { table.keys(data.sales) },

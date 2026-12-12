@@ -115,8 +115,7 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .bounds, [_], x => ∀ c ∈ (x : Int × List (SpecPlace ⊕ BoundV _) × SpecPlace).2.1.filterMap Sum.getRight?, c.of.Reach P
   | .scope, _, sc => ∀ x ∈ (sc : ScopeV).except, x.of.Reach P
   | .model, _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.except, x.of.Reach P
-  | .machine, [_, _, _, _], m => MachineV.Reach P m.1
-  | .anyMachine, [_, _], m => MachineV.Reach P m
+  | .machine, [_, _], m => MachineV.Reach P m
   | .timers, [_, _, _], x => TimersV.Reach P x
   | .reaction, [_, _], x => ReactionV.Reach P x
   | .service, [_], v => ServiceDecl.Reach P v.1
@@ -390,7 +389,6 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     obtain rfl := Option.some.inj ht
     exact hf
   case noTimers => intro _ _ t ht; cases ht
-  case anyMachine => rintro ⟨m, ⟨⟩⟩ ⟨hm, -⟩; exact hm
   case anyService => rintro ⟨v, ⟨⟩⟩ ⟨hv, -⟩; exact hv
   case reaction =>
     rintro ⟨name, react, ⟨⟩⟩ ⟨-, hr, -⟩

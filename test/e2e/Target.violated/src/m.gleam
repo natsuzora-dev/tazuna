@@ -230,7 +230,7 @@ fn alarms() -> tazuna.Service(AlarmRecords) {
       tazuna.declare_command(arm()),
     ],
     subscriptions: [],
-    machines: [tazuna.any_machine(alarm())],
+    machines: [alarm()],
     reactions: [],
     invariants: [],
     deadlines: [
@@ -327,7 +327,7 @@ fn arm() -> tazuna.Command(
   )
 }
 
-fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
+fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent) {
   tazuna.machine(
     name: "alarm",
     instances: fn(data: AlarmRecords) { table.keys(data.armed) },
@@ -462,7 +462,7 @@ fn replies() -> tazuna.Service(ReplyRecords) {
       tazuna.declare_command(reply()),
     ],
     subscriptions: [],
-    machines: [tazuna.any_machine(replier())],
+    machines: [replier()],
     reactions: [],
     invariants: [],
     deadlines: [
@@ -549,7 +549,7 @@ fn reply() -> tazuna.Command(
 
 /// Replies 10 ms after an ask, but says nothing of how late its timer may
 /// fire, so nothing keeps the clock from passing the reply's deadline.
-fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
+fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent) {
   tazuna.machine(
     name: "replier",
     instances: fn(data: ReplyRecords) { table.keys(data.asked) },

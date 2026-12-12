@@ -7,7 +7,7 @@ inductive Dsl where
   | spec | service | command | query | callers | machine | lateness | reaction | external
   | externalCommand | externalQuery | topic | declared | request | subscription
   | model | scope | values | valuesFor | budgets | bounds | bound | deadline | fresh | closure | requestClosure
-  | anyService | anyMachine | timers | inputKind | explore | search | rule
+  | anyService | timers | inputKind | explore | search | rule
 deriving Repr, DecidableEq, Inhabited
 
 enum_list Dsl
@@ -24,7 +24,7 @@ def decl : Dsl → String × List String × String
       "A request that returns a result from the data and writes nothing. `own` is `OwnAllowed` when the service may request it itself, else `OutsideOnly`.")
   | .callers => ("Callers", ["caller", "own"],
       "Who may run a command or query: `outside`, `own` or `outside_and_own` makes one, and `own` says whether `Own` is among them.")
-  | .machine => ("Machine", ["data", "event", "key", "state"],
+  | .machine => ("Machine", ["data", "event"],
       "State kept per instance; an instance lives while its key is among the machine's instances.")
   | .lateness => ("Lateness", [],
       "How late a machine's timer may fire after its due time: a bound the spec states, or none.")
@@ -54,8 +54,6 @@ def decl : Dsl → String × List String × String
       "A function a structure value keeps that takes values that hold no structure value and returns requests: Gleam writes it as the function type; Lean keeps its source.")
   | .anyService => ("AnyService", [],
       "A service with its data type erased, so that a spec lists services of different data types: `any_service` makes one.")
-  | .anyMachine => ("AnyMachine", ["data", "event"],
-      "A machine with its key and state types erased, so that a service lists machines of different keys and states: `any_machine` makes one.")
   | .timers => ("Timers", ["data", "key", "state"],
       "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
   | .explore => ("Explore", ["data"], "What `explore` covers in one service: its caps, the advances of the clock it tries and the values of its inputs' fields.")

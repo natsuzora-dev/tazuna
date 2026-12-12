@@ -64,7 +64,7 @@ fn tasks() -> tazuna.Service(Data) {
     apply: apply,
     declarations: [tazuna.declare_command(add())],
     subscriptions: [],
-    machines: [tazuna.any_machine(watch())],
+    machines: [watch()],
     reactions: [],
     invariants: invariants(),
     deadlines: [every_task_is_titled()],
@@ -98,7 +98,7 @@ fn add() -> tazuna.Command(
 }
 
 /// Its table of instances has no create, so the bounds name it by the machine.
-fn watch() -> tazuna.Machine(Data, Event, Int, Watch) {
+fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
     name: "watch",
     instances: fn(data: Data) { table.keys(data.tasks) },

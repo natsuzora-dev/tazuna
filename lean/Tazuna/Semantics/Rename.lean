@@ -620,8 +620,7 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .declared, [_, _, _], d, d' => d = d' → DeclaredV.Self R d
   | .command, [_, _, _, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
   | .query, [_, _, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
-  | .machine, [_, _, _, _], x, y => x.1.name = y.1.name ∧ (x.1 = y.1 → x.1.Self R)
-  | .anyMachine, [_, _], x, y => x.name = y.name ∧ (x = y → x.Self R)
+  | .machine, [_, _], x, y => x.name = y.name ∧ (x = y → x.Self R)
   | .timers, [_, _, _], x, y => TimersV.Rel R x y
   | .reaction, [_, _], x, y => x.name = y.name ∧ (x = y → ReactionV.Self R x)
   | .deadline, [_, _], x, y => x = y → x.Self R

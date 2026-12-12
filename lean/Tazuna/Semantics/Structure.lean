@@ -525,8 +525,7 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .command, [r, e, c, i, j, _] => CommandOf r e c i j
       | .query, [r, c, i, o, _] => QueryOf r c i o
       | .callers, [c, k] => CallersV c k
-      | .machine, [r, e, k, s] => { m : MachineV r e // m.key = k ∧ m.state = s }
-      | .anyMachine, [r, e] => MachineV r e
+      | .machine, [r, e] => MachineV r e
       | .lateness, _ => LatenessV
       | .timers, [r, k, s] => Option (TimersV k s r)
       | .reaction, [r, e] => ReactionV r e

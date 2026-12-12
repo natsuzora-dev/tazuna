@@ -73,7 +73,7 @@ fn service() -> tazuna.Service(Data) {
       tazuna.declare_query(open_tasks()),
     ],
     subscriptions: [],
-    machines: [tazuna.any_machine(reminder())],
+    machines: [reminder()],
     reactions: [mail()],
     invariants: invariants(),
     deadlines: [an_added_task_is_reminded_or_done_in_time()],
@@ -196,7 +196,7 @@ fn open_tasks() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
   )
 }
 
-fn reminder() -> tazuna.Machine(Data, Event, tazuna.Id, Phase) {
+fn reminder() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
     name: "reminder",
     instances: fn(data: Data) {

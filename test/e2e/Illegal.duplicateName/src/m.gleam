@@ -48,7 +48,7 @@ fn add() -> tazuna.Command(
 }
 
 /// A machine named as the command `add` is.
-fn watch() -> tazuna.Machine(Data, Event, Int, Phase) {
+fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
     name: "add",
     instances: fn(_data: Data) { bag.from_list([]) },
@@ -78,7 +78,7 @@ fn tasks(name: String) -> tazuna.Service(Data) {
       tazuna.declare_command(add()),
     ],
     subscriptions: [],
-    machines: [tazuna.any_machine(watch())],
+    machines: [watch()],
     reactions: [notify(), notify_again()],
     invariants: [],
     deadlines: [

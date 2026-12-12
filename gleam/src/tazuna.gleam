@@ -38,7 +38,7 @@ pub type Query(data, caller, payload, result, own)
 pub type Callers(caller, own)
 
 /// State kept per instance; an instance lives while its key is among the machine's instances.
-pub type Machine(data, event, key, state)
+pub type Machine(data, event)
 
 /// How late a machine's timer may fire after its due time: a bound the spec states, or none.
 pub type Lateness
@@ -96,9 +96,6 @@ pub type Fresh
 
 /// A service with its data type erased, so that a spec lists services of different data types: `any_service` makes one.
 pub type AnyService
-
-/// A machine with its key and state types erased, so that a service lists machines of different keys and states: `any_machine` makes one.
-pub type AnyMachine(data, event)
 
 /// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.
 pub type Timers(data, key, state)
@@ -215,7 +212,7 @@ pub fn service(
   apply _apply: fn(ApplyContext(data), event) -> data,
   declarations _declarations: List(Declared(data, event, caller)),
   subscriptions _subscriptions: List(Subscription(event)),
-  machines _machines: List(AnyMachine(data, event)),
+  machines _machines: List(Machine(data, event)),
   reactions _reactions: List(Reaction(data, event)),
   invariants _invariants: List(Rule(data)),
   deadlines _deadlines: List(Deadline(data, event)),
@@ -279,14 +276,7 @@ pub fn machine(
   timers _timers: Timers(data, key, state),
   entry _entry: fn(MachineContext(data, key, state)) -> List(Request(event)),
   invariants _invariants: List(Rule(MachineContext(data, key, state))),
-) -> Machine(data, event, key, state) {
-  panic as "tazuna's built-ins run only in the engine"
-}
-
-/// The machine with its key and state types erased, for a service's list of machines, whose keys and states differ.
-pub fn any_machine(
-  _machine: Machine(data, event, key, state),
-) -> AnyMachine(data, event) {
+) -> Machine(data, event) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
@@ -537,7 +527,7 @@ pub fn bound(
 
 /// At most `max_items` instances at any time in the table of instances of the machine `of`, one per key its `instances` gives, in place of the `max_items` of the scope's `bounds`, as `bound` is for a field of the data; check requires the scope's service to have the machine.
 pub fn instances_bound(
-  of _of: Machine(data, event, key, state),
+  of _of: Machine(data, event),
   max_items _max_items: Int,
 ) -> Bound(data) {
   panic as "tazuna's built-ins run only in the engine"

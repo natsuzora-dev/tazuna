@@ -43,8 +43,7 @@ def DslTysWithin : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .spec, _, s => SpecV.TysWithin Q s
   | .service, [_], v => ServiceDecl.TysWithin Q v.1
   | .anyService, _, v => ServiceDecl.TysWithin Q v
-  | .machine, [_, _, _, _], m => Q m.1.key ∧ Q m.1.state
-  | .anyMachine, [_, _], m => Q (m : MachineV _ _).key ∧ Q m.state
+  | .machine, [_, _], m => Q (m : MachineV _ _).key ∧ Q m.state
   | .declared, [_, _, _], d => DeclaredV.TysWithin Q d
   | .external, _, x => ExternalV.TysWithin Q x
   | .subscription, [_], x => Q (x : SubscriptionDecl _).event
@@ -293,7 +292,6 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
   case machine =>
     intro _ _
     exact ⟨hp 2 (by decide), hp 3 (by decide)⟩
-  case anyMachine => rintro ⟨m, ⟨⟩⟩ ⟨hm, -⟩; exact hm
   case anyService => rintro ⟨v, ⟨⟩⟩ ⟨hv, -⟩; exact hv
   case declareCommand =>
     rintro ⟨x, ⟨⟩⟩ -

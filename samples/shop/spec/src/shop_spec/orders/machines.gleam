@@ -13,12 +13,7 @@ pub type Phase {
   Passed
 }
 
-pub fn payment_deadline() -> tazuna.Machine(
-  orders.Data,
-  state.Event,
-  tazuna.Id,
-  Phase,
-) {
+pub fn payment_deadline() -> tazuna.Machine(orders.Data, state.Event) {
   tazuna.machine(
     name: "payment_deadline",
     instances: fn(data: orders.Data) {

@@ -97,7 +97,7 @@ theorem surfOf_ofTy (T : List TypeDecl) (args : List ITy) (σ : List (Nat × ITy
   | .dsl .model as, hw, hp | .dsl .scope as, hw, hp | .dsl .values as, hw, hp | .dsl .valuesFor as, hw, hp
   | .dsl .budgets as, hw, hp | .dsl .bounds as, hw, hp | .dsl .bound as, hw, hp
   | .dsl .deadline as, hw, hp
-  | .dsl .fresh as, hw, hp | .dsl .anyService as, hw, hp | .dsl .anyMachine as, hw, hp | .dsl .timers as, hw, hp
+  | .dsl .fresh as, hw, hp | .dsl .anyService as, hw, hp | .dsl .timers as, hw, hp
   | .dsl .inputKind as, hw, hp | .dsl .explore as, hw, hp | .dsl .search as, hw, hp | .dsl .rule as, hw, hp => by
     have h := surfOfs_ofTys T args σ as (Ty.within_dsl.1 hw) (by simpa [Ty.paramsBelow] using hp)
     simp only [surfOf?, ofTy]; rw [h]; simp
@@ -178,7 +178,7 @@ theorem wf_ofTy {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : 
   | .dsl .model as, hw, hp, hd, hs | .dsl .scope as, hw, hp, hd, hs | .dsl .values as, hw, hp, hd, hs | .dsl .valuesFor as, hw, hp, hd, hs
   | .dsl .budgets as, hw, hp, hd, hs | .dsl .bounds as, hw, hp, hd, hs | .dsl .bound as, hw, hp, hd, hs
   | .dsl .deadline as, hw, hp, hd, hs
-  | .dsl .fresh as, hw, hp, hd, hs | .dsl .anyService as, hw, hp, hd, hs | .dsl .anyMachine as, hw, hp, hd, hs | .dsl .timers as, hw, hp, hd, hs
+  | .dsl .fresh as, hw, hp, hd, hs | .dsl .anyService as, hw, hp, hd, hs | .dsl .timers as, hw, hp, hd, hs
   | .dsl .inputKind as, hw, hp, hd, hs | .dsl .explore as, hw, hp, hd, hs | .dsl .search as, hw, hp, hd, hs | .dsl .rule as, hw, hp, hd, hs => by
     simp only [Ty.surfOk, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, Ty.surfOks_iff] at hs
     simp only [Ty.declOk, Ty.declOks_iff] at hd

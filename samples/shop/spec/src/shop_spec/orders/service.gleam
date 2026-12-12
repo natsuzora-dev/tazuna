@@ -31,7 +31,7 @@ pub fn service() -> tazuna.Service(orders.Data) {
       tazuna.subscribe(to: inventory.stock_events(), wrap: state.StockNews),
       tazuna.subscribe(to: payments.payment_events(), wrap: state.PaymentNews),
     ],
-    machines: [tazuna.any_machine(machines.payment_deadline())],
+    machines: [machines.payment_deadline()],
     reactions: [reactions.checkout()],
     invariants: state.invariants(),
     deadlines: [

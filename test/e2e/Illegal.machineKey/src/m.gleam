@@ -20,7 +20,7 @@ fn apply(_ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   }
 }
 
-fn watch() -> tazuna.Machine(Data, Event, List(Int), Phase) {
+fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
     name: "watch",
     instances: fn(r: Data) { bag.from_list(r.open) },
@@ -41,7 +41,7 @@ fn cells(name: String) -> tazuna.Service(Data) {
     apply: apply,
     declarations: [],
     subscriptions: [],
-    machines: [tazuna.any_machine(watch())],
+    machines: [watch()],
     reactions: [],
     invariants: [],
     deadlines: [],

@@ -78,7 +78,7 @@ fn counter() -> tazuna.Service(Data) {
     subscriptions: [
       tazuna.subscribe(to: tick(), wrap: fn(at: Int) { Ticked(at) }),
     ],
-    machines: [tazuna.any_machine(watch())],
+    machines: [watch()],
     reactions: [],
     invariants: invariants(),
     deadlines: [],
@@ -188,7 +188,7 @@ fn is_first() -> tazuna.Query(Data, Caller, tazuna.Id, Bool, tazuna.OutsideOnly)
   )
 }
 
-fn watch() -> tazuna.Machine(Data, Event, Int, Phase) {
+fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
     name: "watch",
     instances: fn(data: Data) {

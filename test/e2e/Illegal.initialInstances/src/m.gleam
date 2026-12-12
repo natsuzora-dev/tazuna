@@ -20,7 +20,7 @@ fn apply(_ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   }
 }
 
-fn remind() -> tazuna.Machine(Data, Event, Int, Phase) {
+fn remind() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
     name: "remind",
     instances: fn(r: Data) { bag.from_list(r.open) },
@@ -41,7 +41,7 @@ fn cells(name: String) -> tazuna.Service(Data) {
     apply: apply,
     declarations: [],
     subscriptions: [],
-    machines: [tazuna.any_machine(remind())],
+    machines: [remind()],
     reactions: [],
     invariants: [],
     deadlines: [],

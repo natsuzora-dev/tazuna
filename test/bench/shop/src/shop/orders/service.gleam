@@ -78,7 +78,7 @@ pub fn service() -> tazuna.Service(orders.Data) {
       tazuna.subscribe(to: shipping.delivery_events(), wrap: DeliveryNews),
       tazuna.subscribe(to: catalog.price_changed_events(), wrap: PriceNews),
     ],
-    machines: [tazuna.any_machine(payment_deadline())],
+    machines: [payment_deadline()],
     reactions: [follow_up()],
     invariants: invariants(),
     deadlines: [a_placed_order_is_paid_or_cancelled_within_30_minutes()],
@@ -342,7 +342,7 @@ pub fn open_orders() -> tazuna.Query(
 
 /// One instance per order waiting for stock or payment: at its pay-by time,
 /// the order is cancelled.
-fn payment_deadline() -> tazuna.Machine(orders.Data, Event, tazuna.Id, Deadline) {
+fn payment_deadline() -> tazuna.Machine(orders.Data, Event) {
   tazuna.machine(
     name: "payment_deadline",
     instances: fn(data: orders.Data) {

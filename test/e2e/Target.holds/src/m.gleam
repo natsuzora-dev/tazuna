@@ -278,7 +278,7 @@ fn jobs() -> tazuna.Service(JobRecords) {
       tazuna.declare_command(run()),
     ],
     subscriptions: [],
-    machines: [tazuna.any_machine(runner())],
+    machines: [runner()],
     reactions: [],
     invariants: [],
     deadlines: [],
@@ -337,7 +337,7 @@ fn run() -> tazuna.Command(
 
 /// Runs a job 10 ms after it is queued, at most 5 ms late, so no job waits
 /// past 15 ms: the invariant holds only because the machine states its bound.
-fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
+fn runner() -> tazuna.Machine(JobRecords, JobEvent) {
   tazuna.machine(
     name: "runner",
     instances: fn(data: JobRecords) { table.keys(data.queued) },
