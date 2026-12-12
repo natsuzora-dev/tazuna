@@ -19,7 +19,7 @@ This page does not repeat it.
 | 0 | ok: every line is a success. |
 | 1 | failure: a line is a failure. |
 | 2 | undecided: a line is not settled and none is a failure. |
-| 3 | usage: the command did not run as asked, or it had nothing to judge. The spec is not judged. |
+| 3 | cannotRun: the command could not run as asked, or it had nothing to judge. The spec is not judged. |
 | 4 | internal: tazuna has a bug. A spec that reaches it has found one: report it. |
 <!-- gen-dsl: end -->
 

@@ -67,14 +67,14 @@ def Prefix.name : Prefix → String
 
 /-- How a run ends, from the best exit to the worst: a run exits with the worst of its lines' exits. -/
 inductive Exit : Type
-  | ok | undecided | failure | usage | internal
+  | ok | undecided | failure | cannotRun | internal
 deriving DecidableEq
 
 def Exit.code : Exit → UInt32
   | .ok => 0
   | .failure => 1
   | .undecided => 2
-  | .usage => 3
+  | .cannotRun => 3
   | .internal => 4
 
 def Exit.max (a b : Exit) : Exit := if a.ctorIdx < b.ctorIdx then b else a
@@ -83,7 +83,7 @@ def Exit.meaning : Exit → String
   | .ok => "ok: every line is a success."
   | .failure => "failure: a line is a failure."
   | .undecided => "undecided: a line is not settled and none is a failure."
-  | .usage => "usage: the command did not run as asked, or it had nothing to judge. The spec is not judged."
+  | .cannotRun => "cannotRun: the command could not run as asked, or it had nothing to judge. The spec is not judged."
   | .internal => "internal: tazuna has a bug. A spec that reaches it has found one: report it."
 
 ctor_tags Ir.Fault

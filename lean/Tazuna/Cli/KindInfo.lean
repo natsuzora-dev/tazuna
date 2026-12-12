@@ -41,7 +41,7 @@ def usageArgumentsInfo : KindInfo := {
     not there or has no `spec() -> tazuna.Spec`, or a `--model` naming no model. Or they leave the command \
     nothing to judge, which would read as a pass: `verify` on a traces directory that is not there or holds no \
     `.jsonl` file, or an `--only` prefix that keeps no target."
-  exit := .usage
+  exit := .cannotRun
   basis := .notAVerdict
   slots := [req .message]
   reporter := .both }
@@ -54,7 +54,7 @@ def systemErrorInfo : KindInfo := {
     version (none for the platform, a failed download, or a SHA-256 other than the one the package pins). Or \
     the engine, `TAZUNA_ENGINE`'s included, is not of the package's version. Or one solver question ran past \
     ten minutes, which depends on the machine and `--jobs`: lower the model's `resource_limit`."
-  exit := .usage
+  exit := .cannotRun
   basis := .notAVerdict
   slots := [req .message]
   reporter := .both }
