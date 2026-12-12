@@ -152,10 +152,6 @@ pub type Variant {
   Variant(name: String, fields: List(#(Option(String), Ty)))
 }
 
-pub type Alias {
-  Alias(name: Global, params: List(String), ty: Ty, at: At)
-}
-
 pub type Function {
   Function(name: Global, params: List(FnParam), ret: Ty, body: Expr, at: At)
 }
@@ -165,7 +161,7 @@ pub type FnParam {
 }
 
 pub type Constant {
-  Constant(name: Global, annotation: Option(Ty), value: Expr, at: At)
+  Constant(name: Global, annotation: Ty, value: Expr, at: At)
 }
 
 /// A spec module: its name, its file, and what the file defines. A definition
@@ -175,7 +171,6 @@ pub type Module {
     name: String,
     path: String,
     types: List(TypeDef),
-    aliases: List(Alias),
     functions: List(Function),
     constants: List(Constant),
   )
@@ -264,19 +259,6 @@ fn module_json(p: Module) -> Json {
       ),
     ),
     #(
-      "aliases",
-      Array(
-        list.map(p.aliases, fn(a) {
-          Object([
-            #("name", name_json(a.name)),
-            #("params", Array(list.map(a.params, Str))),
-            #("ty", ty_json(a.ty)),
-            #("at", at_json(a.at)),
-          ])
-        }),
-      ),
-    ),
-    #(
       "functions",
       Array(
         list.map(p.functions, fn(f) {
@@ -310,7 +292,7 @@ fn module_json(p: Module) -> Json {
             #("name", name_json(c.name)),
             #("value", expr_json(c.value)),
             #("at", at_json(c.at)),
-            ..optional("annotation", c.annotation, ty_json)
+            #("annotation", ty_json(c.annotation)),
           ])
         }),
       ),

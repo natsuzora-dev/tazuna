@@ -1036,24 +1036,17 @@ def function (cx : Cx k) (params : List (String × SurfaceTy)) (ret : SurfaceTy)
     rw [← hu s3.sub (Unify.Ext.refl _)]
     exact settled_ofRigid σ ret s2 h⟩
 
-/-- A constant's value, checked against its annotation, or typed by it when the constant has none: then its type must
-leave nothing open, as a constant's type has no type variable. -/
-def constant (cx : Cx k) (pos : At) (ann : Option SurfaceTy) (value : Surface.Expr) :
+/-- A constant's value, checked against its annotation. The annotation leaves nothing open: the launcher refuses a
+constant without one, and loading one whose annotation holds a type variable. -/
+def constant (cx : Cx k) (pos : At) (ann : SurfaceTy) (value : Surface.Expr) :
     E (Settled cx []) := do
-  let ⟨s1, e1, ⟨want, hwant⟩⟩ ← (match ann with
-    | some a => do
-      let ⟨ha⟩ ← checkWritten cx.T false pos a
-      let o := annotation cx.rigid a (St.empty (P := cx.P))
-      pure ⟨o.st, o.ext, ⟨some o.val, fun _ h => by
-        cases h; exact wf_annotation St.empty (Elab.writtenTyError_wf a ha)⟩⟩
-    | none => pure ⟨St.empty, Unify.Ext.refl _, ⟨none, fun _ h => nomatch h⟩⟩ :
-    IM (St.empty (P := cx.P)) fun _ => {w : Option ITy // ∀ h, w = some h → h.Wf cx.P})
-  let ⟨s2, e2, r⟩ ← inferExpr cx [] (fun _ h => nomatch h) want hwant s1 value
-  let ⟨s3, e3, _⟩ ← (match want, hwant with
-    | some w, hw => unifyAt value.pos w r.t (hw w rfl) r.twf s2 >>= fun ⟨s3, e3, _⟩ => pure ⟨s3, e3, ()⟩
-    | none, _ => pure ⟨s2, Unify.Ext.refl _, ()⟩ : IM s2 fun _ => Unit)
+  let ⟨ha⟩ ← checkWritten cx.T false pos ann
+  let o := annotation cx.rigid ann (St.empty (P := cx.P))
+  have hw : o.val.Wf cx.P := wf_annotation St.empty (Elab.writtenTyError_wf ann ha)
+  let ⟨s2, e2, r⟩ ← inferExpr cx [] (fun _ h => nomatch h) (some o.val) (fun _ h => by cases h; exact hw) o.st value
+  let ⟨s3, e3, _⟩ ← unifyAt value.pos o.val r.t hw r.twf s2
   unless (ITy.metas (r.t.apply s3.sub.pairs)).isEmpty do
-    refuse .annotationNeeded pos "annotate the constant's type: its value leaves it open"
+    fail pos "the constant's annotation leaves its type open"
   let σ := s3.sub.pairs
   pure ⟨r.x.map (Sg σ), [], trivial, Sg σ r.t, r.typed s3.sub e3,
     Typed.Expr.allTys_map (fun _ ht => wf_Sg cx.table s3.wf ht) r.x r.xwf, wf_Sg cx.table s3.wf r.twf⟩

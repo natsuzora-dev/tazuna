@@ -2,7 +2,8 @@ import Tazuna.Linter
 import Tazuna.Enum
 
 /-- Who prints a line of a kind: the launcher, from the Gleam source and its declarations; the engine, which reads the
-IR and infers the types the source does not write; or both, each where its own reading shows the case. -/
+IR and infers the types the source does not write; or both, for a kind that is no rule of the spec subset, such as a
+bug or a system's refusal that either program meets. -/
 inductive Tazuna.Reporter : Type
   | launcher
   | engine
@@ -42,7 +43,7 @@ inductive Tazuna.Restricted : Type
   | foreignType
   /-- A function that calls itself, directly or through others: evaluation must end, and the solver needs it unrolled. -/
   | recursion
-  /-- A type or a type alias that holds itself, directly or through others. -/
+  /-- A type that holds itself, directly or through others. -/
   | recursiveType
   /-- `==` or `!=` on a type holding functions, also inside a generic function at the type it is called at, or a
   built-in that compares values of such a type, such as a table's keys: Gleam compares functions by reference, which
@@ -76,29 +77,28 @@ inductive Tazuna.Restricted : Type
   such a field, whatever the code around it shows of the value's variant; a `case` pattern reads any other. -/
   | variantField
   /-- A type the spec must write: every parameter and the return type of a module function carry their annotation, as
-  does a constant whose value leaves its type open, such as `[]`. A constant's type, written or not, has no type
-  variable. -/
+  does every constant. A constant's type has no type variable. -/
   | annotationNeeded
+  /-- A type alias, `type Name = ...`. A spec names each type by the one name its declaration gives it, so a type a
+  line or a trace names has one spelling; a custom type with one variant gives a type a second name that Gleam tells
+  apart. -/
+  | typeAlias
 deriving DecidableEq
 
 namespace Tazuna.Restricted
 
 enum_table Restricted
 
-def reporter : Restricted → Reporter
+/-- Whether the engine prints the kind's line; the launcher prints every other kind's, so one program reports each. -/
+def byEngine : Restricted → Bool
   | highCodePoint | incomparable | keptCapture | keepingBuiltinValue | structureValue | functionChoice | variantField
-  | multiVariantUpdate => .engine
-  | annotationNeeded => .both
+  | multiVariantUpdate => true
   | unreadSyntax | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
   | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType
-  | unqualifiedImport => .launcher
+  | unqualifiedImport | annotationNeeded | typeAlias => false
 
-def byEngine (k : Restricted) : Bool := match k.reporter with
-  | .launcher => false
-  | .engine | .both => true
+def byLauncher (k : Restricted) : Bool := !k.byEngine
 
-def byLauncher (k : Restricted) : Bool := match k.reporter with
-  | .engine => false
-  | .launcher | .both => true
+def reporter (k : Restricted) : Reporter := if k.byEngine then .engine else .launcher
 
 end Tazuna.Restricted

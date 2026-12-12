@@ -63,19 +63,16 @@ def param (label : Option String) (n : String) (ty : Json) : Json :=
   Json.mkObj ((label.map fun l => ("label", Json.str l)).toList ++ [("name", Json.str n), ("ty", ty)])
 def function (name : String) (params : List Json) (ret body : Json) (l : Nat := 1) : Json :=
   Json.mkObj [("name", name), ("params", arr params), ("ret", ret), ("body", body), ("at", pos l 1)]
-def constant (name : String) (annotation : Option Json) (value : Json) (l : Nat := 1) : Json :=
-  Json.mkObj ([("name", Json.str name), ("value", value), ("at", pos l 1)] ++ (annotation.map fun a => ("annotation", a)).toList)
+def constant (name : String) (annotation : Json) (value : Json) (l : Nat := 1) : Json :=
+  Json.mkObj [("name", Json.str name), ("value", value), ("at", pos l 1), ("annotation", annotation)]
 def typeDecl (name : String) (variants : List (String × List (Option String × Json))) (l : Nat := 1) : Json :=
   Json.mkObj [("name", name), ("params", arr []), ("at", pos l 1), ("variants", arr (variants.map fun (v, fs) =>
     Json.mkObj [("name", v), ("fields", arr (fs.map fun (lab, t) =>
       Json.mkObj ((lab.map fun l => ("label", Json.str l)).toList ++ [("ty", t)])))]))]
 
-def alias (name : String) (params : List String) (ty : Json) (l : Nat := 1) : Json :=
-  Json.mkObj [("name", name), ("params", arr (params.map Json.str)), ("ty", ty), ("at", pos l 1)]
-
-def program (types functions constants : List Json) (aliases : List Json := []) : Json :=
+def program (types functions constants : List Json) : Json :=
   Json.mkObj [("modules", arr [Json.mkObj [("name", "m"), ("path", "src/m.gleam"),
-    ("types", arr types), ("aliases", arr aliases), ("functions", arr functions), ("constants", arr constants)]])]
+    ("types", arr types), ("functions", arr functions), ("constants", arr constants)]])]
 
 def box : Json := typeDecl "m.Box" [("Box", [(some "left", I), (some "right", S)])]
 def boxT : Json := named "m.Box"
@@ -120,7 +117,7 @@ def wellTypedFns : List Json := [sub, twice, id,
       [arg (bin 23 6 "+" (var 23 6 "a") (var 23 10 "n"))])]) 21,
   function "m.big" [] I (int 24 3 "1_000_000_000_000_000_000_000") 24]
 
-def table : Json := constant "m.table" (some (tupT [subT, I])) (tuple 30 15 [subRef 30 17, int 30 22 "0"]) 30
+def table : Json := constant "m.table" (tupT [subT, I]) (tuple 30 15 [subRef 30 17, int 30 22 "0"]) 30
 
 def wellTyped : Json := program [box, shape]
   (wellTypedFns ++ [function "m.main" [] S (str 25 3 "\"a\\u{1F600}\\n\\\"\"") 25]) [table]
@@ -189,8 +186,8 @@ def capture (l c : Nat) (f : Json) (before after : List Json) (label : Option St
     [] [larg "right" (str 40 20 "\"b\"")] (label := "left")) [arg (int 40 30 "1")]) "right") == some "b"
 
 
-def withMain (ret body : Json) (fns : List Json := []) (consts : List Json := []) (aliases : List Json := []) : Json :=
-  program [box, shape] ([sub, twice, id] ++ fns ++ [function "m.main" [] ret body 40]) consts (aliases := aliases)
+def withMain (ret body : Json) (fns : List Json := []) (consts : List Json := []) : Json :=
+  program [box, shape] ([sub, twice, id] ++ fns ++ [function "m.main" [] ret body 40]) consts
 
 -- A case no unguarded clause covers is refused: a guard does not count, as in Gleam.
 #guard verdict (.fn [] .int) (withMain I (case 40 3 [circle (int 40 12 "1")] [
@@ -234,7 +231,7 @@ def withMain (ret body : Json) (fns : List Json := []) (consts : List Json := []
 #guard verdict (.fn [] .int) (withMain I (int 40 3 "0")
     [function "m.down" [param none "n" I] I (node "index" 50 3
       [("tuple", ref 50 3 "m.step"), ("index", 0)]) 50]
-    [constant "m.step" none
+    [constant "m.step" (tupT [fnT [I] I, I])
       (tuple 51 10 [ref 51 12 "m.down", int 51 18 "0"]) 51])
   == "src/m.gleam:51:12: m.step: m.down depends on itself: m.down -> m.step -> m.down"
 
@@ -247,25 +244,6 @@ def withMain (ret body : Json) (fns : List Json := []) (consts : List Json := []
     sExpr (var 41 3 "r")]))
   == "src/m.gleam:40:3: m.main: let pattern can fail to match"
 
-def aliases : List Json :=
-  [alias "m.Counts" [] (json% {"con": "m.Two", "args": [{"con": "m.Count", "args": []}]}) 3,
-   alias "m.Two" ["a"] (tupT [varT "a", varT "a"]) 1, alias "m.Count" [] I 2]
-#guard verdict (.fn [] .int) (program [typeDecl "m.Tally" [("Tally", [(some "n", named "m.Count")])]]
-    [function "m.pair" [param none "n" (named "m.Count")] (named "m.Counts")
-      (tuple 5 3 [var 5 5 "n", var 5 8 "n"]) 5,
-     function "m.main" [] (named "m.Count")
-      (field 6 3 (ctor 6 3 "m.Tally" "Tally" [larg "n" (int 6 12 "1")]) "n") 6] []
-    (aliases := aliases))
-  == "accepted"
-#guard verdict (.fn [] .int) (withMain I (int 40 3 "1")
-    (aliases := [alias "m.Loop" [] (tupT [named "m.Loop", I]) 7]))
-  == "src/m.gleam:7:1: m.Loop: type alias m.Loop refers to itself"
-#guard verdict (.fn [] .int) (withMain I (int 40 3 "1")
-    (aliases := [alias "m.Count" [] (json% {"con": "m.Two", "args": [{"con": "Int", "args": []}, {"con": "Int", "args": []}]}) 2,
-      alias "m.Two" ["a"] (tupT [varT "a", varT "a"]) 1]))
-  == "src/m.gleam:2:1: m.Count: type alias m.Two takes 1 arguments, given 2"
-#guard verdict (.fn [] .int) (withMain I (int 40 3 "1") (aliases := [alias "m.Box" [] I 7]))
-  == "type m.Box is declared twice or is built in"
 -- Variants whose Erlang atoms coincide, which Gleam's naming rules rule out (`AB` and `A_b` are both `a_b`).
 #guard verdict (.fn [] .int) (program [typeDecl "m.T" [("AB", []), ("A_b", [])] 1]
     [function "m.main" [] I (int 40 3 "1") 40] [])

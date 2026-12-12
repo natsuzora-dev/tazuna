@@ -40,6 +40,7 @@ Before 1.0, a minor version may break the DSL.
 - `tazuna.budgets(questions:, states:, steps_run:)` gives each measure `Some(n)` or `None`, and a run that spends more than a limit fails. Budgets count no wall time, so a run over a budget fails the same way on every machine.
 - `tazuna/table` follows the names of `gleam/dict`: `delete`, `map_values`, and `get`, which returns a `Result`. `tazuna/bag`, `tazuna/date`, `tazuna/duration`, `tazuna/instant`, `tazuna/string` and the library `tazuna/calendar` hold the other values a spec computes with.
 - `.label` reads only a field every variant of the type has at the same place, and a record update is only of a type with one variant, whatever the code around shows of the value's variant; `check` refuses any other as `Restricted.variantField` or `Restricted.multiVariantUpdate`. A `case` pattern reads the other fields.
+- A spec declares no type alias (`Restricted.typeAlias`), so each type has one name, and every constant writes its type (`Restricted.annotationNeeded`), as every module function does.
 - A spec refers to another module's type or value only qualified, as `option.Option(Int)` and `option.Some`: `check` refuses an import that names one unqualified as `Restricted.unqualifiedImport`, so each name has one spelling and no local name shadows an imported one.
 
 #### Output

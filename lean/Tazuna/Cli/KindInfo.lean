@@ -97,7 +97,7 @@ def Restricted.info (k : Restricted) : KindInfo :=
     | .recursion => ("A function calls itself, directly or through others.",
       "Compute over a bag or a table with the functions of `tazuna/bag` and `tazuna/table`, such as `bag.sum`, \
         instead.", docOf% Restricted.recursion)
-    | .recursiveType => ("A type or a type alias holds itself, directly or through others.",
+    | .recursiveType => ("A type holds itself, directly or through others.",
       "Keep the nested values in a table keyed by an id.", docOf% Restricted.recursiveType)
     | .incomparable => ("The spec compares values of a type that holds functions.",
       "Compare values that hold no function instead, such as an id the value carries.", docOf% Restricted.incomparable)
@@ -122,16 +122,18 @@ def Restricted.info (k : Restricted) : KindInfo :=
       "Match the record with `case`, bind its fields in the pattern, and build the new value with the constructor.", docOf% Restricted.multiVariantUpdate)
     | .variantField => ("A field access `.label` reads a label that not every variant has at the same place.",
       "Match the value with `case` and bind the field in the pattern.", docOf% Restricted.variantField)
-    | .annotationNeeded => ("A type the spec must write is missing, or a constant's value leaves its type open.",
+    | .annotationNeeded => ("A type the spec must write is missing.",
       "Annotate the parameter, return type or constant the message names.", docOf% Restricted.annotationNeeded)
+    | .typeAlias => ("The spec declares a type alias.",
+      "Write the aliased type where the alias is used, or declare a custom type with one variant.",
+      docOf% Restricted.typeAlias)
   let launcher := "the launcher reads the Gleam source against its table of what the spec subset leaves out"
   { means, next, contract
     exit := .failure
-    basis := .definitional (match k.reporter with
-      | .engine => "elaboration refuses the program where it gives the spec no meaning, and check refuses a model \
+    basis := .definitional (if k.byEngine then
+        "elaboration refuses the program where it gives the spec no meaning, and check refuses a model \
           where an encoding prove or search builds has no terms (`Tazuna.Smt.encodes_of_gaps`)"
-      | .launcher => launcher
-      | .both => launcher ++ ", and inference refuses what needs a type the source leaves open") []
+      else launcher) []
     slots := [req .file, req .line, req .col, req .message]
     reporter := k.reporter
     e2e := k.byEngine }

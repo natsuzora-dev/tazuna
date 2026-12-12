@@ -14,11 +14,10 @@ pub fn round_trip(
   imports: Imports,
   source: g.Module,
   types: List(ir.TypeDef),
-  aliases: List(ir.Alias),
   constants: List(ir.Constant),
   functions: List(ir.Function),
 ) -> Result(Nil, String) {
-  let text = module(imports, types, aliases, constants, functions)
+  let text = module(imports, types, constants, functions)
   use printed <- result.try(
     g.module(text)
     |> result.replace_error("the printed IR is not Gleam:\n" <> text),
@@ -40,15 +39,6 @@ pub fn round_trip(
           }),
         )
       },
-    ),
-  )
-  use _ <- result.try(
-    same(
-      "type alias",
-      source.type_aliases,
-      printed.type_aliases,
-      fn(d) { d.definition.name },
-      fn(d) { g.TypeAlias(..d.definition, publicity: g.Private) },
     ),
   )
   use _ <- result.try(
@@ -106,23 +96,17 @@ fn without_spans(s: String) -> String {
 fn module(
   imports: Imports,
   types: List(ir.TypeDef),
-  aliases: List(ir.Alias),
   constants: List(ir.Constant),
   functions: List(ir.Function),
 ) -> String {
   let p = Printer(imports)
   list.flatten([
     list.map(types, type_def(p, _)),
-    list.map(aliases, fn(a) {
-      "type " <> applied(names.bare(a.name), a.params) <> " = " <> ty(p, a.ty)
-    }),
     list.map(constants, fn(c) {
       "const "
       <> names.bare(c.name)
-      <> case c.annotation {
-        Some(t) -> ": " <> ty(p, t)
-        None -> ""
-      }
+      <> ": "
+      <> ty(p, c.annotation)
       <> " = "
       <> expr(p, c.value)
     }),

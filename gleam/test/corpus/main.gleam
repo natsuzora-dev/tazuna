@@ -20,9 +20,9 @@ pub const names: List(String) = ["a\tb", "tab	raw", "\u{1F600}\"\\"]
 
 pub const pick: fn(Int, String) -> Int = choose
 
-pub const both = #(limits, step)
+pub const both: #(#(Int, Int), Int) = #(limits, step)
 
-pub const step = shapes.unit
+pub const step: Int = shapes.unit
 
 pub fn spec() -> tazuna.Spec {
   let _ = kept_alternatives(Closed(1))
@@ -61,7 +61,7 @@ pub fn with_unit(f: fn(Nil) -> Int) -> Int {
 }
 
 pub fn uses() -> Result(Int, String) {
-  use n: shapes.Count, _s <- with_callback(3)
+  use n: Int, _s <- with_callback(3)
   Ok(n + units())
 }
 
@@ -136,13 +136,13 @@ pub fn bodies() -> fn() -> Int {
   fn() { { 1 } }
 }
 
-pub fn aliases(n: shapes.Count) -> shapes.Counts {
-  let pair: shapes.Twice(shapes.Count) = #(n, shapes.tally(of: #(n, 1)).total)
+pub fn tallied(n: Int) -> #(Int, Int) {
+  let pair: #(Int, Int) = #(n, shapes.tally(of: #(n, 1)).total)
   pair
 }
 
-pub fn trailing(n: shapes.Count) -> #(Int, shapes.Count) {
-  let #(_a, _): shapes.Counts = #(n, n)
+pub fn trailing(n: Int) -> #(Int, Int) {
+  let #(_a, _): #(Int, Int) = #(n, n)
 }
 
 pub fn statements(f: fn() -> Int) -> Int {

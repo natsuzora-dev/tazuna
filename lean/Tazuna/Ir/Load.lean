@@ -1,7 +1,6 @@
 import Tazuna.Ir.Elab
 import Tazuna.Ir.Content
 import Tazuna.Ir.InferExpr
-import Tazuna.Ir.Aliases
 import Tazuna.Ir.ShowInj
 import Tazuna.Ir.SiteList
 
@@ -13,7 +12,7 @@ open Elab
 /-- A global as the IR writes it. -/
 inductive Source where
   | fn (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr)
-  | const (annotation : Option SurfaceTy) (value : Surface.Expr)
+  | const (annotation : SurfaceTy) (value : Surface.Expr)
 
 structure Written where
   name : String
@@ -987,9 +986,6 @@ definition has one. -/
 structure TypeFiled extends Surface.TypeDef where
   file : String
 
-structure AliasFiled extends Surface.AliasDef where
-  file : String
-
 structure FunFiled extends Surface.FunDef where
   file : String
 
@@ -999,7 +995,6 @@ structure ConstFiled extends Surface.ConstDef where
 /-- The spec's definitions, each with its file. -/
 structure Definitions where
   types : List TypeFiled
-  aliases : List AliasFiled
   functions : List FunFiled
   constants : List ConstFiled
 
@@ -1121,9 +1116,9 @@ def appendTypes (err : TypeFiled → String → LoadError) :
 /-- The declarations `types` writes, after the prelude in the table, each after every declaration it names: each field
 type names declared types of the table and only its own declaration's parameters, and each declaration's variants are
 told apart. -/
-def userTypes (types : List TypeFiled) (aliases : List AliasFiled) :
+def userTypes (types : List TypeFiled) :
     Except LoadError {user : List TypeDecl // TableOk (prelude ++ user)} := do
-  let names := prelude.map (·.name) ++ types.map (·.name) ++ aliases.map (·.name)
+  let names := prelude.map (·.name) ++ types.map (·.name)
   let ⟨hnames⟩ ← match h : nodup names with
     | some n => throw (.bug s!"type {n} is declared twice or is built in")
     | none => pure (PLift.up (nodup_none h))
@@ -1142,7 +1137,7 @@ def userTypes (types : List TypeFiled) (aliases : List AliasFiled) :
     have h2 := hqual t htm
     simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, Bool.not_eq_true'] at h1 h2
     exact ⟨by simpa using h2, h1.2, h1.1⟩
-  have hnodup : (prelude.map (·.name) ++ types.map (·.name)).Nodup := (List.nodup_append.1 hnames).1
+  have hnodup : (prelude.map (·.name) ++ types.map (·.name)).Nodup := hnames
   have hstart : ((prelude ++ ([] : List TypeDecl)).map TypeDecl.name ++ (order.map Subtype.val).map (fun t : TypeFiled => t.name)).Nodup := by
     rw [List.append_nil, List.map_map]
     refine List.nodup_append.2 ⟨(List.nodup_append.1 hnodup).1, hord, fun a ha b hb hab => ?_⟩
@@ -1150,28 +1145,13 @@ def userTypes (types : List TypeFiled) (aliases : List AliasFiled) :
     exact (List.nodup_append.1 hnodup).2.2 a ha x.1.name (List.mem_map_of_mem x.2) hab
   appendTypes err [] (by simpa using prelude_table) (order.map Subtype.val) hnamed hstart
 
-def checkAliases (T : List TypeDecl) (aliases : List AliasFiled) :
-    Except LoadError Unit :=
-  aliases.forM fun a => do
-    let err (msg : String) : LoadError := .bugAt a.file a.pos s!"{a.name}: {msg}"
-    if builtinName a.name || ownedByTazuna a.name then throw (err "this type belongs to Lean")
-    if let some p := nodup a.params then throw (err s!"type parameter {p} is declared twice")
-    if let some v := (tvarsOf [] a.ty).find? (!a.params.contains ·) then throw (err s!"unbound type variable {v}")
-    let body ← match Surface.expandAliases (aliases.map (·.toAliasDef)) [a.name] a.ty with
-      | .ok t => pure t
-      | .error e => throw (err e)
-    match toTy T (a.params.zipIdx.map fun (p, k) => (p, Ty.param k)) body with
-    | .ok _ => pure ()
-    | .error e => throw (err e)
-
 def writtenOf (p : Definitions) :
     Except LoadError {all : List Written // (all.map (·.name)).Nodup ∧ ∀ g ∈ all, qualifiedName g.name = true} := do
   let fns ← p.functions.mapM fun f => do
     if let some l := nodup (f.params.filterMap (·.1)) then throw (.bugAt f.file f.pos s!"{f.name}: label {l} is declared twice")
     pure { name := f.name, pos := f.pos, file := f.file, source := .fn f.params f.ret f.body : Written }
   let consts ← p.constants.mapM fun c => do
-    if let some t := c.annotation then
-      unless (tvarsOf [] t).isEmpty do throw (.bugAt c.file c.pos s!"{c.name}: a constant's type has type variables")
+    unless (tvarsOf [] c.annotation).isEmpty do throw (.bugAt c.file c.pos s!"{c.name}: a constant's type has type variables")
     pure { name := c.name, pos := c.pos, file := c.file, source := .const c.annotation c.value : Written }
   let all := fns ++ consts
   let ⟨hq⟩ ← match h : all.find? (!qualifiedName ·.name) with
@@ -1424,12 +1404,11 @@ theorem inferGlobals_aligned {T : List TypeDecl} {hT : TableOk T}
 /-- The program the IR holds, its declarations by name: Gleam gives top-level declarations no order, so nothing the
 engine prints or asks depends on the order the source writes them in. -/
 def read (j : Trace.Wire) : Except LoadError Definitions :=
-  match Surface.readProgram j >>= Surface.Program.expand with
+  match Surface.readProgram j with
   | .ok p =>
     let ms := p.modules
     pure {
       types := (ms.flatMap fun m => m.types.map fun t => { t with file := m.path }).mergeSort (·.name ≤ ·.name)
-      aliases := (ms.flatMap fun m => m.aliases.map fun a => { a with file := m.path }).mergeSort (·.name ≤ ·.name)
       functions := (ms.flatMap fun m => m.functions.map fun f => { f with file := m.path }).mergeSort (·.name ≤ ·.name)
       constants := (ms.flatMap fun m => m.constants.map fun c => { c with file := m.path }).mergeSort (·.name ≤ ·.name) }
   | .error e =>
@@ -1488,7 +1467,7 @@ def checkGlobals (T : List TypeDecl) (hT : TableOk T) (hp : prelude <+: T) (c : 
   unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
 
 def prepare (p : Definitions) (root : String) : Except (List LoadError) Prepared := do
-  let ⟨user, hT⟩ ← one <| userTypes p.types p.aliases
+  let ⟨user, hT⟩ ← one <| userTypes p.types
   let T := prelude ++ user
   let placeOf (d : TypeDecl) : Except LoadError SpecPlace := match p.types.find? (·.name == d.name) with
     | some t => pure ⟨t.file, t.pos.line, t.pos.col⟩
@@ -1496,7 +1475,6 @@ def prepare (p : Definitions) (root : String) : Except (List LoadError) Prepared
   let ⟨places, hplaces⟩ ← match hm : user.mapM placeOf with
     | .error e => throw [e]
     | .ok places => pure (⟨places, List.mapM_except_length user hm⟩ : {ps : List SpecPlace // ps.length = user.length})
-  one <| checkAliases T p.aliases
   let ⟨written, _, hq⟩ ← one <| writtenOf p
   let ⟨ordered, hord⟩ ← match ho : order written with
     | .error e => throw [e]

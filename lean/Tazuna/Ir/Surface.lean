@@ -3,8 +3,7 @@ import Tazuna.Wire
 
 /-! The program the IR holds, as the converter writes it, with its printer (`Program.toWire`) and reader
 (`readProgram`). The reader returns only a program whose printed value is the one it read, so reading is the inverse
-of printing (`Tazuna.Ir.Surface.readProgram_toWire`, `readProgram_unique`). Types stay as written: aliases are
-expanded after reading. -/
+of printing (`Tazuna.Ir.Surface.readProgram_toWire`, `readProgram_unique`). -/
 
 namespace Tazuna.Ir.Surface
 
@@ -134,12 +133,6 @@ structure TypeDef where
   variants : List (String × List (Option String × SurfaceTy))
   pos : At
 
-structure AliasDef where
-  name : String
-  params : List String
-  ty : SurfaceTy
-  pos : At
-
 structure FunDef where
   name : String
   params : List (Option String × String × SurfaceTy)
@@ -149,7 +142,7 @@ structure FunDef where
 
 structure ConstDef where
   name : String
-  annotation : Option SurfaceTy
+  annotation : SurfaceTy
   value : Expr
   pos : At
 
@@ -159,7 +152,6 @@ structure Module where
   name : String
   path : String
   types : List TypeDef
-  aliases : List AliasDef
   functions : List FunDef
   constants : List ConstDef
 
@@ -282,9 +274,6 @@ def TypeDef.toWire (t : TypeDef) : Wire :=
   .obj [("at", t.pos.toWire), ("name", .str t.name), ("params", .arr (t.params.map .str)),
     ("variants", .arr (t.variants.map variantToWire))]
 
-def AliasDef.toWire (a : AliasDef) : Wire :=
-  .obj [("at", a.pos.toWire), ("name", .str a.name), ("params", .arr (a.params.map .str)), ("ty", a.ty.toWire)]
-
 def funParamToWire : Option String × String × SurfaceTy → Wire
   | (l, n, ty) => .obj (optKv "label" .str l ++ [("name", .str n), ("ty", ty.toWire)])
 
@@ -293,11 +282,10 @@ def FunDef.toWire (f : FunDef) : Wire :=
     ("params", .arr (f.params.map funParamToWire)), ("ret", f.ret.toWire)]
 
 def ConstDef.toWire (c : ConstDef) : Wire :=
-  .obj (SurfaceTy.optKv "annotation" c.annotation ++ [("at", c.pos.toWire), ("name", .str c.name),
-    ("value", c.value.toWire)])
+  .obj [("annotation", c.annotation.toWire), ("at", c.pos.toWire), ("name", .str c.name), ("value", c.value.toWire)]
 
 def Module.toWire (m : Module) : Wire :=
-  .obj [("aliases", .arr (m.aliases.map AliasDef.toWire)), ("constants", .arr (m.constants.map ConstDef.toWire)),
+  .obj [("constants", .arr (m.constants.map ConstDef.toWire)),
     ("functions", .arr (m.functions.map FunDef.toWire)), ("name", .str m.name), ("path", .str m.path),
     ("types", .arr (m.types.map TypeDef.toWire))]
 
@@ -559,10 +547,6 @@ def readGlobal {α} (j : Wire) (body : String → At → ReadM α) : Except Read
     let pos ← readAt j
     withPos pos (body name pos)
 
-def readAlias (j : Wire) : Except ReadError AliasDef :=
-  readGlobal j fun name pos => do
-    return { name, params := ← strs j "params" "a type parameter", ty := ← readTy (← get j "ty").1, pos }
-
 def readTypeDef (j : Wire) : Except ReadError TypeDef :=
   readGlobal j fun name pos => do
     return { name, params := ← strs j "params" "a type parameter",
@@ -575,13 +559,12 @@ def readFunDef (j : Wire) : Except ReadError FunDef :=
 
 def readConstDef (j : Wire) : Except ReadError ConstDef :=
   readGlobal j fun name pos => do
-    return { name, annotation := ← optTy j "annotation", value := ← readExpr (← get j "value").1, pos }
+    return { name, annotation := ← readTy (← get j "annotation").1, value := ← readExpr (← get j "value").1, pos }
 
 def readModule (j : Wire) : Except ReadError Module := do
   return {
     name := ← topLevel (str j "name")
     path := ← topLevel (str j "path")
-    aliases := ← (← topLevel (arr j "aliases")).mapM fun a => readAlias a.1
     types := ← (← topLevel (arr j "types")).mapM fun t => readTypeDef t.1
     functions := ← (← topLevel (arr j "functions")).mapM fun f => readFunDef f.1
     constants := ← (← topLevel (arr j "constants")).mapM fun c => readConstDef c.1 }

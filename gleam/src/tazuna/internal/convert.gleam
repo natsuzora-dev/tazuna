@@ -77,7 +77,7 @@ pub fn round_trip_module(
     list.find(p.modules, fn(m) { m.name == name })
     |> result.replace_error("the IR holds no module " <> name),
   )
-  print.round_trip(imports, ast, m.types, m.aliases, m.constants, m.functions)
+  print.round_trip(imports, ast, m.types, m.constants, m.functions)
 }
 
 fn module_findings(m: ModuleInfo) -> List(Finding) {

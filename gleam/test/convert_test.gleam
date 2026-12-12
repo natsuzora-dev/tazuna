@@ -122,6 +122,7 @@ pub fn example(k: Restricted) -> #(String, Int) {
       1,
     )
     kind.AnnotationNeeded -> #("pub fn f(x) -> Int {\n  1\n}", 1)
+    kind.TypeAlias -> #("pub type Count =\n  Int", 1)
   }
 }
 
@@ -144,6 +145,12 @@ pub fn each_restricted_kind_is_found_where_it_is_written_test() {
 
 pub fn a_constant_whose_written_type_has_a_type_variable_needs_its_type_test() {
   let text = "pub const empty: List(a) = []"
+  let assert Error([f]) = convert_text(text)
+  assert f.kind == spec_source.Refused(kind.AnnotationNeeded, ir.At(1, 1))
+}
+
+pub fn a_constant_without_a_written_type_needs_its_type_test() {
+  let text = "pub const limit = 10"
   let assert Error([f]) = convert_text(text)
   assert f.kind == spec_source.Refused(kind.AnnotationNeeded, ir.At(1, 1))
 }

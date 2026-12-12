@@ -16,20 +16,20 @@ import tazuna/internal/ir.{
 import tazuna/internal/kind.{
   AnnotationNeeded, Assert, BitArray, Echo, Float, ForeignFunction, ForeignType,
   LetAssert, ListPattern, ListSpread, Panic, StringPrefixPattern, Todo,
+  TypeAlias,
 }
 import tazuna/internal/names.{type Global, InModule, Prelude}
 import tazuna/internal/spec_source.{
   type Finding, type ModuleInfo, bail, disagrees, finding, partition,
 }
 
-/// Every type and alias the DSL and the spec declare.
+/// Every type the DSL and the spec declare.
 pub opaque type Declarations {
   Declarations(
     env: Environment,
     all: List(ModuleInfo),
     spec: List(ModuleInfo),
     typedefs: List(ir.TypeDef),
-    aliases: List(ir.Alias),
   )
 }
 
@@ -44,14 +44,9 @@ pub fn declare(
         list.map(["Int", "String", "List"], Prelude),
         list.map(prelude_types(), fn(t) { t.0 }),
         list.flat_map(all, fn(m) {
-          list.append(
-            list.map(m.ast.custom_types, fn(d) {
-              InModule(m.name, d.definition.name)
-            }),
-            list.map(m.ast.type_aliases, fn(a) {
-              InModule(m.name, a.definition.name)
-            }),
-          )
+          list.map(m.ast.custom_types, fn(d) {
+            InModule(m.name, d.definition.name)
+          })
         }),
       ]),
     )
@@ -63,41 +58,24 @@ pub fn declare(
     })
     |> partition
   use <- bail(type_findings)
-  let #(aliases, alias_findings) =
+  use <- bail(
     list.flat_map(all, fn(m) {
       list.map(list.reverse(m.ast.type_aliases), fn(d) {
-        let a = d.definition
-        declared(type_names, m, a.aliased)
-        |> result.map(ir.Alias(
-          InModule(m.name, a.name),
-          a.parameters,
-          _,
-          spec_source.at(m, a.location),
-        ))
+        finding(
+          m,
+          TypeAlias,
+          d.definition.location,
+          "type alias "
+            <> d.definition.name
+            <> ": write the type it names where it is used, or declare a custom type",
+        )
       })
-    })
-    |> partition
-  use <- bail(alias_findings)
-  let alias_defs =
-    dict.from_list(
-      list.map(aliases, fn(a) { #(a.name, AliasDef(a.params, a.ty)) }),
-    )
+    }),
+  )
   let types =
     dict.merge(
       dict.from_list(prelude_types()),
-      dict.from_list(
-        list.map(typedefs, fn(t) {
-          #(
-            t.name,
-            list.map(t.variants, fn(v) {
-              ir.Variant(
-                v.name,
-                list.map(v.fields, fn(f) { #(f.0, expand(alias_defs, f.1)) }),
-              )
-            }),
-          )
-        }),
-      ),
+      dict.from_list(list.map(typedefs, fn(t) { #(t.name, t.variants) })),
     )
   let env =
     Environment(
@@ -105,10 +83,9 @@ pub fn declare(
       mods: dict.from_list(list.map(all, fn(m) { #(m.name, m) })),
       type_names:,
       types:,
-      aliases: alias_defs,
       globals: dict.new(),
     )
-  Ok(Declarations(env, all, spec, typedefs, aliases))
+  Ok(Declarations(env, all, spec, typedefs))
 }
 
 /// Each declared type, with the declared types its fields name.
@@ -121,7 +98,7 @@ pub fn type_graph(d: Declarations) -> Dict(Global, List(Global)) {
   })
 }
 
-/// The spec's program: its own types, aliases, functions and constants.
+/// The spec's program: its own types, functions and constants.
 pub fn program(d: Declarations) -> Result(ir.Program, List(Finding)) {
   let #(sigs, sig_findings) =
     list.flat_map(d.all, fn(m) {
@@ -160,7 +137,6 @@ pub fn program(d: Declarations) -> Result(ir.Program, List(Finding)) {
           name: m.name,
           path: m.path,
           types: list.filter(d.typedefs, fn(t) { mine(t.name) }),
-          aliases: list.filter(d.aliases, fn(a) { mine(a.name) }),
           functions:,
           constants:,
         ),
@@ -176,24 +152,19 @@ pub fn program(d: Declarations) -> Result(ir.Program, List(Finding)) {
 /// declaration writes, or a constructor.
 type GlobalDef {
   GFn(params: List(Ty), ret: Ty)
-  GConst(annotation: Option(Ty))
+  GConst(annotation: Ty)
   GCtor(type_: Global, variant: String)
-}
-
-type AliasDef {
-  AliasDef(params: List(String), body: Ty)
 }
 
 type Environment {
   Environment(
     dsl_modules: List(String),
     mods: Dict(String, ModuleInfo),
-    /// Every type and alias, by global name, which a declaration may write
-    /// before its definition is read.
+    /// Every type, by global name, which a declaration may write before its
+    /// definition is read.
     type_names: Set(Global),
-    /// Each type's variants, their field types with aliases unfolded.
+    /// Each type's variants.
     types: Dict(Global, List(ir.Variant)),
-    aliases: Dict(Global, AliasDef),
     globals: Dict(Global, GlobalDef),
   )
 }
@@ -313,31 +284,6 @@ fn declared(
   }
 }
 
-fn expand(aliases: Dict(Global, AliasDef), t: Ty) -> Ty {
-  case t {
-    Con(n, args) -> {
-      let args = list.map(args, expand(aliases, _))
-      case dict.get(aliases, n) {
-        Ok(AliasDef(params, body)) ->
-          expand(aliases, instantiate(body, list.zip(params, args)))
-        Error(_) -> Con(n, args)
-      }
-    }
-    Fun(ps, r) -> Fun(list.map(ps, expand(aliases, _)), expand(aliases, r))
-    Tuple(items) -> Tuple(list.map(items, expand(aliases, _)))
-    Var(_) -> t
-  }
-}
-
-fn instantiate(t: Ty, by: List(#(String, Ty))) -> Ty {
-  case t {
-    Var(n) -> list.key_find(by, n) |> result.unwrap(t)
-    Con(n, args) -> Con(n, list.map(args, instantiate(_, by)))
-    Fun(ps, r) -> Fun(list.map(ps, instantiate(_, by)), instantiate(r, by))
-    Tuple(items) -> Tuple(list.map(items, instantiate(_, by)))
-  }
-}
-
 fn type_def(
   type_names: Set(Global),
   m: ModuleInfo,
@@ -407,8 +353,7 @@ fn function_sig(
   #(InModule(m.name, f.name), GFn(ps, r))
 }
 
-/// A constant's written type has no type variable. One written without a type
-/// has its value's, which Lean infers.
+/// A constant writes its type, which has no type variable.
 fn constant_sig(
   env: Environment,
   m: ModuleInfo,
@@ -416,11 +361,17 @@ fn constant_sig(
 ) -> Result(#(Global, GlobalDef), Finding) {
   let name = InModule(m.name, c.name)
   case c.annotation {
-    None -> Ok(#(name, GConst(None)))
+    None ->
+      Error(finding(
+        m,
+        AnnotationNeeded,
+        c.location,
+        "annotate the constant " <> c.name,
+      ))
     Some(annotation) -> {
       use t <- result.try(declared(env.type_names, m, annotation))
       case has_type_variable(t) {
-        False -> Ok(#(name, GConst(Some(t))))
+        False -> Ok(#(name, GConst(t)))
         True ->
           Error(finding(
             m,

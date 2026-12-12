@@ -55,5 +55,3 @@ fn add() -> tazuna.Command(
 }
 
 pub const no_records = []
-
-pub const also_no_records = no_records

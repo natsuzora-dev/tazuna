@@ -48,6 +48,7 @@ pub type Restricted {
   RecursiveType
   UnqualifiedImport
   AnnotationNeeded
+  TypeAlias
 }
 
 /// Every kind the launcher prints.
@@ -74,6 +75,7 @@ pub const all = [
   Restricted(RecursiveType),
   Restricted(UnqualifiedImport),
   Restricted(AnnotationNeeded),
+  Restricted(TypeAlias),
 ]
 
 /// Every Restricted kind the converter reports.
@@ -96,6 +98,7 @@ pub const restricted = [
   RecursiveType,
   UnqualifiedImport,
   AnnotationNeeded,
+  TypeAlias,
 ]
 
 /// The name a line of the kind carries as its `kind`.
@@ -123,6 +126,7 @@ pub fn name(kind: Kind) -> String {
     Restricted(RecursiveType) -> "Restricted.recursiveType"
     Restricted(UnqualifiedImport) -> "Restricted.unqualifiedImport"
     Restricted(AnnotationNeeded) -> "Restricted.annotationNeeded"
+    Restricted(TypeAlias) -> "Restricted.typeAlias"
   }
 }
 
@@ -164,5 +168,6 @@ fn outcome(kind: Kind) -> #(Int, Int) {
     Restricted(RecursiveType) -> #(2, 1)
     Restricted(UnqualifiedImport) -> #(2, 1)
     Restricted(AnnotationNeeded) -> #(2, 1)
+    Restricted(TypeAlias) -> #(2, 1)
   }
 }

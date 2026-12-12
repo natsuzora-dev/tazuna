@@ -11,17 +11,8 @@ pub type Pair {
   Pair(Int, String)
 }
 
-pub type Twice(a) =
-  #(a, a)
-
-pub type Counts =
-  Twice(Count)
-
-pub type Count =
-  Int
-
 pub type Tally {
-  Tally(counts: Counts, total: Count)
+  Tally(counts: #(Int, Int), total: Int)
 }
 
 pub const unit: Int = 1
@@ -41,7 +32,7 @@ pub fn map_box(box: Box(a), with f: fn(a) -> b) -> Box(b) {
   Box(item: f(box.item), count: box.count)
 }
 
-pub fn tally(of counts: Counts) -> Tally {
+pub fn tally(of counts: #(Int, Int)) -> Tally {
   Tally(counts:, total: counts.0 + counts.1)
 }
 
