@@ -25,6 +25,8 @@ def triesOf (c : CheckedSpec) (sc : ScopeV Nat) (v : ServiceV) : Explore.Tries :
 /-- A checked service at a model's bounds, whose encodings all have terms. -/
 structure CheckedService (c : CheckedSpec) where
   v : ServiceV
+  /-- Its place among the spec's services, which names its questions in the answer cache whatever `--only` keeps. -/
+  place : Nat
   mem : v ∈ c.spec.services
   b : BoundsV Nat v.data
   senv : ServiceEnv (Layout.ofService v b) c.P v (shapes v)

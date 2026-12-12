@@ -1118,10 +1118,11 @@ def askBatch {α : Type} (solver : Solver) (inputs : List String) (name : QName)
     (read : Smt.Answer → Except String α) : Batch (Except String α) :=
   Batch.one (do return read (← solver.ask (directKey inputs name.words) script))
 
-/-- The jobs that ask the service's questions, at its place `si`, and what their answers make together. -/
-def readService (solver : Solver) (inputs : List String) (si : Nat) {c : CheckedSpec} (sv : CheckedService c)
+/-- The jobs that ask the service's questions, at its place, and what their answers make together. -/
+def readService (solver : Solver) (inputs : List String) {c : CheckedSpec} (sv : CheckedService c)
     (sc : ServiceItems c sv) :
     Batch (Except String (ServiceRead sv sc.o)) :=
+  let si := sv.place
   let o := sc.o
   let sa := sc.asked
   let chk := c.checked sv.v sv.mem
@@ -1175,8 +1176,7 @@ def proveStage (r : Session) : CliM (Option (Proven r.cm.checked)) := do
     cm.services.map fun sv => ⟨sv, serviceItems c sv (opts.keeping sv.v)⟩
   let judged (s : ServiceV) (t : Target) : Bool := opts.keeps s t
   -- A service `--only` keeps no target of asks nothing: no line of another service rests on its answers.
-  -- By its place in the spec, which names its questions in the cache.
-  let scopes := all.zipIdx.filter fun (⟨sv, sc⟩, _) => opts.only.isNone || sc.targets.any (judged sv.v ·.target)
+  let scopes := all.filter fun ⟨sv, sc⟩ => opts.only.isNone || sc.targets.any (judged sv.v ·.target)
   if let some kept := opts.only then
     if !all.any fun ⟨sv, sc⟩ => sc.targets.any (judged sv.v ·.target) then
       let names := all.flatMap fun ⟨sv, sc⟩ =>
@@ -1191,8 +1191,8 @@ def proveStage (r : Session) : CliM (Option (Proven r.cm.checked)) := do
   -- Each service's questions as jobs, each keeping its answer in the place of its question, keyed by that place.
   let mut asked : Batch (Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
     Except String (ServiceRead s.1 s.2.o))) := pure #[]
-  for (⟨sv, sc⟩, si) in scopes do
-    asked := (fun xs rd => xs.push ⟨⟨sv, sc⟩, rd⟩) <$> asked <*> readService solver inputs si sv sc
+  for ⟨sv, sc⟩ in scopes do
+    asked := (fun xs rd => xs.push ⟨⟨sv, sc⟩, rd⟩) <$> asked <*> readService solver inputs sv sc
   let some results ← runAll solver opts.jobs asked | return none
   let mut read : Array ((s : (sv : CheckedService c) × ServiceItems c sv) × ServiceRead s.1 s.2.o) := #[]
   for ⟨scope, rd⟩ in results do

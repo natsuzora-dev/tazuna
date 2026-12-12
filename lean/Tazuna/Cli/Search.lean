@@ -294,8 +294,9 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
     let builders ← Std.Semaphore.new opts.jobs.1
     let mut batch : Batch (Array ((sv : CheckedService c) × Array (Except String (Found × JudgedTarget sv.v)))) :=
       pure #[]
-    for (run, si) in e.services.zipIdx do
+    for run in e.services do
       let sv := run.sv
+      let si := sv.place
       let v := sv.v
       let L := sv.L
       let taken := run.targets.filter (·.flow matches .toSearch ..)

@@ -306,8 +306,8 @@ def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.che
   (cm.scope v hv).1.boundsAt (cm.scope v hv).2
 
 def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked) :=
-  cm.checked.spec.services.attach.map fun ⟨v, hv⟩ =>
-    ⟨v, hv, cm.bounds v hv, senvAt cm.checked hv (cm.bounds v hv), cm.encodes v hv, cm.inits v hv⟩
+  cm.checked.spec.services.attach.zipIdx.map fun (⟨v, hv⟩, place) =>
+    ⟨v, place, hv, cm.bounds v hv, senvAt cm.checked hv (cm.bounds v hv), cm.encodes v hv, cm.inits v hv⟩
 
 /-- check of the IR text `text` of the root module `root`: the IR as JSON (`irWire`), the spec, and each model
 function of the root module by name, or the lines that refuse them. -/
