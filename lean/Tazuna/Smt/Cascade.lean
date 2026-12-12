@@ -322,11 +322,11 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
 end
 
 def SitesFit (L : Layout) (P : List AnySite) (v : ServiceV) : Prop :=
-  v.cascadeNat ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)
+  v.cascadeLimitNat ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)
 
 def sitesT (L : Layout) (P : List AnySite) (v : ServiceV) {shs : List (PendingShape v.event)} (senv : ServiceEnv L P v shs) :
     Except EncodeGap (Term .bool) :=
-  if v.cascadeNat = 0 then pure tt
+  if v.cascadeLimitNat = 0 then pure tt
   else do pure (allT (← (L.ownsOf v.event).attach.mapM fun k => ownCodesT L P v senv k.1 k.2))
 
 theorem forall2_forall_iff {α β : Type} {R : α → β → Prop} {p : α → Prop} {q : β → Prop}

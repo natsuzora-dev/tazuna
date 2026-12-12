@@ -134,7 +134,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.rootFuns_eq,
     ``Tazuna.Smt.decode_run,
     ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.shared_agrees,
-    ``Tazuna.Smt.atMost_le_count,
+    ``Tazuna.Smt.maxItems_le_count,
     ``Tazuna.Smt.embedState_ofService,
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
     ``Tazuna.Cli.Answered.faultLine_within, ``Tazuna.Cli.Answered.faultLine_proved, ``Tazuna.Smt.inputKinds_covered,

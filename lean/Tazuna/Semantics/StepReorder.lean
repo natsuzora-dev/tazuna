@@ -477,9 +477,9 @@ theorem rel0_outside {R : ValRen} {c : Ty} {x y : c.den0} (h : Ty.rel0 R c x y) 
 theorem rel0_own {R : ValRen} {c : Ty} : Ty.rel0 R (Ty.origin c) own own := ⟨⟩
 
 theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : List (Ty.origin v.caller).den0}
-    (hcl : Ty.rel0 R (.list (Ty.origin v.caller)) callers callers) {accepts : List (RuleV i)}
-    (hacc : RuleV.Self R accepts) {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R (Ty.origin v.caller) c c') {x x' : i.den0}
-    (hx : Ty.rel0 R i x x') : admit callers accepts c x = admit callers accepts c' x' := by
+    (hcl : Ty.rel0 R (.list (Ty.origin v.caller)) callers callers) {validates : List (RuleV i)}
+    (hacc : RuleV.Self R validates) {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R (Ty.origin v.caller) c c') {x x' : i.den0}
+    (hx : Ty.rel0 R i x x') : admit callers validates c x = admit callers validates c' x' := by
   unfold admit
   rw [forall2_any (q := (Ty.origin v.caller).deq0 c')
     (fun a b hab => Ty.rel0_deq (Ty.origin v.caller) (Ty.origin_comparable hv.caller) hc hab) hcl,

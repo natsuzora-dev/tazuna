@@ -52,8 +52,8 @@ theorem CheckedService.initHolds {c : CheckedSpec} (s : CheckedService c) :
 theorem CheckedService.callerData {c : CheckedSpec} (s : CheckedService c) : s.v.caller.isData = true :=
   (c.checked s.v s.mem).callerData
 
-def CheckedService.source {c : CheckedSpec} (s : CheckedService c) (i : Fin s.v.subscriptions.length) : String :=
-  (s.v.subscriptions.get i).source.get ((c.checked s.v s.mem).sourced _ (List.get_mem _ _))
+def CheckedService.declaredBy {c : CheckedSpec} (s : CheckedService c) (i : Fin s.v.subscriptions.length) : String :=
+  (s.v.subscriptions.get i).declaredBy.get ((c.checked s.v s.mem).topicsDeclared _ (List.get_mem _ _))
 
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
@@ -62,7 +62,7 @@ def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
   | _, .reaction r => r
 
-/-- The step a symbolic input is, with `an` naming each response shape and `src` each subscription's source: none for a
+/-- The step a symbolic input is, with `an` naming each response shape and `src` each subscription's declarer: none for a
 query or an unmatched response, which prove never asks about (`step?_of_proveInputs`). -/
 def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String) :
     SymInput L v shs n → Option InputStep

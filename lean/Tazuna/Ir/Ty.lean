@@ -5,7 +5,7 @@ namespace Tazuna.Ir
 
 inductive Dsl where
   | spec | service | command | query | callers | machine | lateness | reaction | external
-  | externalCommand | externalQuery | source | declared | request | subscription
+  | externalCommand | externalQuery | topic | declared | request | subscription
   | model | scope | values | valuesFor | budgets | bounds | bound | deadline | fresh | closure | requestClosure
   | anyService | anyMachine | timers | inputKind | explore | search | rule
 deriving Repr, DecidableEq, Inhabited
@@ -32,7 +32,7 @@ def decl : Dsl → String × List String × String
   | .external => ("External", [], "A service outside the spec, known by what it accepts and sends.")
   | .externalCommand => ("ExternalCommand", ["payload", "result", "rejection"], "A command an external accepts.")
   | .externalQuery => ("ExternalQuery", ["payload", "result"], "A query an external resolves.")
-  | .source => ("Topic", ["event"], "Events of one name that a service or an external sends.")
+  | .topic => ("Topic", ["event"], "Events of one name that a service or an external sends.")
   | .declared => ("Declared", ["data", "event", "caller"],
       "A command, query or topic as its owner lists it: the service or external whose list holds it owns it. A service's carry its data, event and caller; an external's carry `External` three times, so neither list takes the other's.")
   | .request => ("Request", ["event"],

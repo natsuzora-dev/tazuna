@@ -68,9 +68,9 @@ def responseAt {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (
     if hj : j < slots then pure (.response ⟨k, hk⟩ ⟨j, hj⟩ to (.var valueVar)) else throw s!"no pending slot {j}"
   else throw s!"no pending shape {k}"
 
-def acceptsE : E (.fn [.int] .bool) := .lam (.bin .gt (.var .here) (.int 0) default)
+def validatesE : E (.fn [.int] .bool) := .lam (.bin .gt (.var .here) (.int 0) default)
 
-def acceptsR : List (RuleV .int) := [{ name := str! "positive", holds := .closed acceptsE, place := default }]
+def validatesR : List (RuleV .int) := [{ name := str! "positive", holds := .closed validatesE, place := default }]
 
 def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
   .lam (.call (.prim .tableGet [.int, .int] rfl default)
@@ -80,12 +80,12 @@ def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
 def getQ : QueryV recordsT .str :=
   { handle := "get", payload := .int, result := Ty.result .int Ty.nil, reach := Ty.ownAllowed,
     callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl,
-    accepts := acceptsR, resolve := .closed resolveE, place := default }
+    validates := validatesR, resolve := .closed resolveE, place := default }
 
 def querySvc : ServiceV :=
   { name := "s", records := recordsT, event := .int, caller := .str, initial := Builtin.tableEmpty,
     apply := .closed (.lam (recsE (.var .here))), subscriptions := [], declarations := [.query getQ],
-    machines := [], reactions := [], invariants := [], deadlines := [], cascade := 0,
+    machines := [], reactions := [], invariants := [], deadlines := [], cascadeLimit := 0,
     declared := [], place := default }
 
 def evT : Ty := .tuple [.int, .int]
@@ -107,7 +107,7 @@ def eventSvc : ServiceV :=
     apply := .closed applyE,
     subscriptions := [⟨⟨"set", evT, .closed wrapE, default⟩, some "x"⟩], declarations := [],
     machines := [], reactions := [],
-    invariants := invariantsR, deadlines := [], cascade := 0,
+    invariants := invariantsR, deadlines := [], cascadeLimit := 0,
     declared := [], place := default }
 
 def eventI : Fin eventSvc.subscriptions.length := ⟨0, by decide⟩
@@ -233,7 +233,7 @@ def writeShapes : List (PendingShape writeSvc.event) := writeShapesOf startM
 def writeScript (slots : Nat) : Except String Script :=
   boundScript (svcLayout writeSvc slots) writeSites writeSvc fun _ => pure (.event ⟨0, by decide⟩ (.var (stateWidth writeSvc)))
 
-def clockFireSvc : ServiceV := { writeSvcOf dueM with name := "k", cascade := 2 }
+def clockFireSvc : ServiceV := { writeSvcOf dueM with name := "k", cascadeLimit := 2 }
 
 def dueSites : List AnySite := Tazuna.Ir.ExprAt.sites .nil (startRequestOf dueT)
 
@@ -261,7 +261,7 @@ def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
 
 def twiceC : CommandV recordsT .int .str :=
   { handle := "twice", payload := .int, rejection := .str, reach := Ty.ownAllowed,
-    callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, accepts := acceptsR,
+    callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, validates := validatesR,
     decide := .closed twiceDecideE, ensures := [], place := default }
 
 def twiceSvc : ServiceV := { writeSvc with name := "t", declarations := [.command twiceC] }
@@ -279,7 +279,7 @@ def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str,
   .call (.prim .command [recordsT, .int, .str, .int, .str, Ty.ownAllowed] rfl ⟨default, ⟨"m", "put"⟩⟩)
     (.cons aliceOwnE
       (.cons (.list (.cons (.call (.prim .rule [.int] rfl default)
-          (.cons (.str (str! "positive")) (.cons (.close ⟨⟨"m.f20", 1⟩, "", "", default⟩ .nil rfl rfl rfl acceptsE) .nil))) .nil) default)
+          (.cons (.str (str! "positive")) (.cons (.close ⟨⟨"m.f20", 1⟩, "", "", default⟩ .nil rfl rfl rfl validatesE) .nil))) .nil) default)
         (.cons (.close ⟨⟨"m.f20", 2⟩, "", "", default⟩ .nil rfl rfl rfl twiceDecideE)
           (.cons (.list .nil default) .nil))))
 
@@ -307,7 +307,7 @@ def nextResolveE : E (.fn [qctxT] .int) :=
 
 def nextQ : QueryV recordsT .str :=
   { handle := "next", payload := .int, result := .int, reach := Ty.ownAllowed,
-    callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, accepts := acceptsR,
+    callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, validates := validatesR,
     resolve := .closed nextResolveE, place := default }
 
 def responseIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil) default)
@@ -366,17 +366,17 @@ def oncePutE : Expr [] [Ty.reactionContext recordsT, .int] (.dsl .request [.int]
 def onceE : Expr [] [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl .request [.int]))) :=
   .lam (boolCase (.bin .lt (.var (.there .here)) (.int 5) default) (.list (.cons oncePutE .nil) default) (.list .nil default))
 
-def cascSvc (cascade : Int) : ServiceV :=
+def cascSvc (cascadeLimit : Int) : ServiceV :=
   { writeSvc with name := "c", declarations := [.command { twiceC with handle := "put" }], reactions := [⟨"once", .closed onceE, default⟩],
-                  cascade := cascade }
+                  cascadeLimit := cascadeLimit }
 
 def cascSites : List AnySite := writeSites ++ [onceSite.any]
 
 def onceKey : OwnKey := .command .int "put" .str .int .str ⟨⟨⟨"m.f24", 1⟩, "", "", default⟩, []⟩
 
-def cascEventTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
-  let v := cascSvc cascade
-  boundScript (svcLayout (cascSvc cascade) slots) cascSites v fun _ =>
+def cascEventTermsOf (cascadeLimit : Int) (slots : Nat) : Except String Script :=
+  let v := cascSvc cascadeLimit
+  boundScript (svcLayout (cascSvc cascadeLimit) slots) cascSites v fun _ =>
     pure (.event ⟨0, by simp [v, cascSvc, writeSvc, writeSvcOf]⟩ (.var (stateWidth v)))
 
 def tickContextT : Ty := Ty.machineContext recordsT .int dueT
@@ -393,12 +393,12 @@ def tickRequestE : Expr [] [] (.fn [tickContextT] (.list (.dsl .request [.int]))
 
 def tickM : MachineV recordsT .int := { dueM with name := "tick", entry := .closed tickRequestE }
 
-def tickSvc (cascade : Int) : ServiceV := { cascSvc cascade with name := "tk", machines := [tickM], reactions := [] }
+def tickSvc (cascadeLimit : Int) : ServiceV := { cascSvc cascadeLimit with name := "tk", machines := [tickM], reactions := [] }
 
-def tickSites (cascade : Int) : List AnySite := reachSites (tickSvc cascade)
+def tickSites (cascadeLimit : Int) : List AnySite := reachSites (tickSvc cascadeLimit)
 
-def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
-  let w := stateWidth (tickSvc cascade)
-  boundScript (svcLayout (tickSvc cascade) slots) (tickSites cascade) (tickSvc cascade) fun _ =>
+def tickClockTermsOf (cascadeLimit : Int) (slots : Nat) : Except String Script :=
+  let w := stateWidth (tickSvc cascadeLimit)
+  boundScript (svcLayout (tickSvc cascadeLimit) slots) (tickSites cascadeLimit) (tickSvc cascadeLimit) fun _ =>
     pure (.timer ⟨0, Nat.zero_lt_succ _⟩ (.var w))
 

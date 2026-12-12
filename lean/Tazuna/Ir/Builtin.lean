@@ -151,7 +151,7 @@ inductive Prim where
   | require | tableLookup | rule
   | spec | service | anyService | command | query | outside | own | outsideAndOwn | machine | anyMachine | timers | noTimers | lateByAtMost | unbounded
   | reaction
-  | external | externalCommand | externalQuery | source
+  | external | externalCommand | externalQuery | topic
   | declareCommand | declareQuery | declareTopic | declareExternalCommand | declareExternalQuery
   | requestExternalCommand | requestExternalQuery | requestCommand | requestQuery | subscribe
   | model | scope | bounds | explore | search | values | valuesFor | commandInput | queryInput | topicInput | externalCommandInput | externalQueryInput
@@ -366,10 +366,10 @@ def sig : Prim → PrimSig :=
       tvars := ["payload", "result"], dataArgs := true,
       params := [l "ensures" (kept (.fn [a, b] .bool))],
       ret := .dsl .externalQuery [a, b] }
-  | .source =>
+  | .topic =>
     { name := "topic", doc := "Events of the service or external that declares the topic, named by the function whose whole body the call is, as a command is; check refuses two that declare it. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.",
       tvars := ["event"], dataArgs := true,
-      params := [], ret := .dsl .source [a] }
+      params := [], ret := .dsl .topic [a] }
   | .declareCommand =>
     { name := "declare_command", doc := "The command, for the declarations of the service that owns it. A `values_for` names it with `command_input`.",
       tvars := ["data", "event", "caller", "payload", "rejection", "own"], dataArgs := true,
@@ -383,7 +383,7 @@ def sig : Prim → PrimSig :=
   | .declareTopic =>
     { name := "declare_topic", doc := "The topic, for the declarations of the service or external that owns it. A `values_for` of a subscriber names it with `topic_input`.",
       tvars := ["data", "event", "caller", "topic"],
-      params := [p "topic" (.dsl .source [param 3])],
+      params := [p "topic" (.dsl .topic [param 3])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareExternalCommand =>
     { name := "declare_external_command", doc := "The command, for the declarations of the external that owns it. A `values_for` of a service that requests it names it with `external_command_input`.",
@@ -425,7 +425,7 @@ def sig : Prim → PrimSig :=
   | .subscribe =>
     { name := "subscribe", doc := "Receives the events of another service's or an external's topic as this service's events. tazuna checks each service alone, so an event may hold any value of the topic's type: nothing ties it to what the topic's owner does.",
       tvars := ["event", "topic"], dataArgs := true,
-      params := [l "to" (.dsl .source [b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
+      params := [l "to" (.dsl .topic [b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
   | .model =>
     { name := "model",
       doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 version decides the same answers on every machine; a question z3 cannot decide within it leaves its target `Target.undecided`, the question named in `open`. A model function is a function of the root module that takes nothing and returns a `Model`; every run of prove, explore, search and verify names one with `--model <name>`. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds each measure of what a run spends: prove, explore and search print one Budget line for each measure they take (`questions`; explore and search also `states` and `steps_run`) whose budget is `Some`, none for a `None` one, and a measure over its budget fails the run. `try_limit` is verify's limit, as `resource_limit` is the solver's: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it, and a trace it cannot read within them gets `Verify.undecided`. It is no budget: running out fails no run and prints no Budget line. verify reads the model for it alone.",
@@ -478,7 +478,7 @@ def sig : Prim → PrimSig :=
   | .topicInput =>
     { name := "topic_input", doc := "The input kind of the events of the topic, which the scope's service subscribes to; check requires it to.",
       tvars := ["data", "event"], dataArgs := true,
-      params := [p "topic" (.dsl .source [b])], ret := .dsl .inputKind [a] }
+      params := [p "topic" (.dsl .topic [b])], ret := .dsl .inputKind [a] }
   | .externalCommandInput =>
     { name := "external_command_input", doc := "The input kind of the responses to the external's command, which the scope's service requests; check requires it to.",
       tvars := ["data", "payload", "result", "rejection"], dataArgs := true,
@@ -528,22 +528,22 @@ deriving DecidableEq, Repr, Inhabited
 
 namespace Prim
 
-/-- Whether the built-in makes a handle: a command, a query, a source, or an external's command or query. The function
+/-- Whether the built-in makes a handle: a command, a query, a topic, or an external's command or query. The function
 whose whole body it is names the handle, and the core program holds that name on the built-in (`Lit`). -/
 def makesHandle : Prim → Bool
-  | .command | .query | .externalCommand | .externalQuery | .source => true
+  | .command | .query | .externalCommand | .externalQuery | .topic => true
   | _ => false
 
 /-- What the core program holds on the built-in besides its place: the name, for a built-in that makes a handle. -/
 @[reducible] def Lit : Prim → Type
-  | .command | .query | .externalCommand | .externalQuery | .source => HandleName
+  | .command | .query | .externalCommand | .externalQuery | .topic => HandleName
   | _ => Unit
 
 instance : (p : Prim) → Inhabited p.Lit := by intro p; cases p <;> exact ⟨default⟩
 
 /-- The handle's name as text, with its module, for a built-in that makes one. -/
 def litText? : (p : Prim) → p.Lit → Option String
-  | .command, n | .query, n | .externalCommand, n | .externalQuery, n | .source, n => some (n.module ++ "." ++ n.name)
+  | .command, n | .query, n | .externalCommand, n | .externalQuery, n | .topic, n => some (n.module ++ "." ++ n.name)
   | _, _ => none
 
 /-- The name a built-in that makes a handle holds. -/
@@ -597,7 +597,7 @@ def module : Prim → DslModule
   | .length => .string
   | .require | .rule | .spec | .service | .anyService | .command | .query | .outside | .own | .outsideAndOwn | .machine | .anyMachine | .timers | .noTimers
   | .lateByAtMost | .unbounded | .reaction
-  | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareTopic
+  | .external | .externalCommand | .externalQuery | .topic | .declareCommand | .declareQuery | .declareTopic
   | .declareExternalCommand | .declareExternalQuery | .requestExternalCommand | .requestExternalQuery | .requestCommand | .requestQuery
   | .subscribe | .model | .scope | .bounds | .explore | .search | .values | .valuesFor | .commandInput | .queryInput | .topicInput | .externalCommandInput
   | .externalQueryInput | .budgets | .bound | .instancesBound | .deadline

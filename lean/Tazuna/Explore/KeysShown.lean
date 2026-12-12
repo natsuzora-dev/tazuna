@@ -176,7 +176,7 @@ theorem srcLeaf_rel {R : ValRen} : ∀ t x y, Ty.rel0 R t x y → Multi R.rel (s
   | .dsl .spec _, _, _, _ | .dsl .service _, _, _, _ | .dsl .command _, _, _, _ | .dsl .query _, _, _, _
   | .dsl .callers _, _, _, _ | .dsl .machine _, _, _, _ | .dsl .lateness _, _, _, _ | .dsl .reaction _, _, _, _
   | .dsl .external _, _, _, _ | .dsl .externalCommand _, _, _, _ | .dsl .externalQuery _, _, _, _
-  | .dsl .source _, _, _, _ | .dsl .declared _, _, _, _ | .dsl .request _, _, _, _ | .dsl .subscription _, _, _, _
+  | .dsl .topic _, _, _, _ | .dsl .declared _, _, _, _ | .dsl .request _, _, _, _ | .dsl .subscription _, _, _, _
   | .dsl .model _, _, _, _ | .dsl .scope _, _, _, _ | .dsl .values _, _, _, _ | .dsl .valuesFor _, _, _, _
   | .dsl .budgets _, _, _, _ | .dsl .bounds _, _, _, _ | .dsl .bound _, _, _, _
   | .dsl .deadline _, _, _, _

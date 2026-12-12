@@ -59,7 +59,7 @@ theorem serviceCode_like {v : ServiceV} {fin : ServiceCode L v} (h : ServiceCode
   exact ⟨closure_self _ h1, ruleCodes_like _ _ _ h2⟩
 
 structure CommandLike {r e c : Ty} {x : CommandV r e c} (cc : CommandCode L x) : Prop where
-  accepts : RulesLike cc.accepts
+  validates : RulesLike cc.validates
   decide : Like _ cc.decide cc.decide
   ensures : RulesLike cc.ensures
 
@@ -73,7 +73,7 @@ theorem commandCode_like {r e c : Ty} {x : CommandV r e c} {cc : CommandCode L x
   exact ⟨ruleCodes_like _ _ _ h1, closure_self _ h2, ruleCodes_like _ _ _ h3⟩
 
 theorem queryCode_like {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {k : Term .bool}
-    (h : QueryCode.of L q = .ok (qc, k)) : RulesLike qc.accepts ∧ Like _ qc.resolve qc.resolve := by
+    (h : QueryCode.of L q = .ok (qc, k)) : RulesLike qc.validates ∧ Like _ qc.resolve qc.resolve := by
   simp only [QueryCode.of] at h
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨d, c2⟩, h2, h⟩ := bind_ok.1 h
@@ -104,11 +104,11 @@ theorem likes_tupleCodes (d : Nat) (x x' : Term (.dt d)) : (Γ : List Ty) → (h
   | [], _, _, _ => trivial
   | _ :: Γ, _, _, i => ⟨like_ofSorted, likes_tupleCodes d x x' Γ _ _ (i + 1)⟩
 
-theorem fwd_encodeAdmit {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded = true) {accepts : RulesCode L i}
-    (ha : RulesLike accepts) (callers : List (Term (L.sort c))) (caller : Term (L.sort c))
+theorem fwd_encodeAdmit {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded = true) {validates : RulesCode L i}
+    (ha : RulesLike validates) (callers : List (Term (L.sort c))) (caller : Term (L.sort c))
     (payload payload' : Term (L.sort i)) :
-    Fwd (fun _ _ => True) (encodeAdmit L hi hc accepts callers caller payload)
-      (encodeAdmit L hi hc accepts callers caller payload') := by
+    Fwd (fun _ _ => True) (encodeAdmit L hi hc validates callers caller payload)
+      (encodeAdmit L hi hc validates callers caller payload') := by
   unfold encodeAdmit
   exact fwd_bind_same fun _ => fwd_bind (fwd_rulesApply like_ofSorted ha) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
@@ -286,7 +286,7 @@ theorem fwd_encodeOwnCommand (shs : List (PendingShape v.event)) (senv : Service
       (encodeOwnCommand L v shs senv x hx cc N R site σ apply callers records now fresh n q caller payload xs)
       (encodeOwnCommand L v shs senv x hx cc N R site σ' apply callers records' now' fresh' n' q' caller payload' xs') := by
   unfold encodeOwnCommand
-  refine fwd_bind (fwd_encodeAdmit _ _ hcc.accepts _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
+  refine fwd_bind (fwd_encodeAdmit _ _ hcc.validates _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeDecide shs senv x hx hcc happ trivial now now' records records' xs xs' n n' q q')
     fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeOnResponse _ site hσ trivial) fun ⟨_, _, _⟩ ⟨_, _, _⟩ hev => ?_
@@ -294,7 +294,7 @@ theorem fwd_encodeOwnCommand (shs : List (PendingShape v.event)) (senv : Service
 
 theorem fwd_encodeOwnQuery (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (x : QueryV v.records v.caller) (hx : x ∈ v.queries) {qc : QueryCode L x}
-    (hqc : RulesLike qc.accepts ∧ Like _ qc.resolve qc.resolve) {Γ : List Ty}
+    (hqc : RulesLike qc.validates ∧ Like _ qc.resolve qc.resolve) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [x.result] (.list v.event))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ')
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : Like _ apply apply)
     (callers : List (Term (L.sort (Ty.origin v.caller)))) (records records' : Term (L.sort v.records))
@@ -425,7 +425,7 @@ theorem commandEnv_like {x : CommandV v.records v.event v.caller} {ce : CommandE
   exact commandCode_like (CommandEnv.of_ok h).1
 
 theorem queryEnv_like {r c : Ty} {q : QueryV r c} {qe : QueryEnv L q} {k : Term .bool}
-    (h : QueryEnv.of L q = .ok (qe, k)) : RulesLike qe.code.accepts ∧ Like _ qe.code.resolve qe.code.resolve := by
+    (h : QueryEnv.of L q = .ok (qe, k)) : RulesLike qe.code.validates ∧ Like _ qe.code.resolve qe.code.resolve := by
   simp only [QueryEnv.of] at h
   obtain ⟨⟨qc, cq⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨ks, -, h⟩ := bind_ok.1 h
@@ -447,7 +447,7 @@ theorem fwd_encodeCommand (P : List AnySite) (live : Option (List SiteId)) (shs 
 
 theorem fwd_encodeQuery {c : Ty} (O : Found L (Ty.origin c)) (q : QueryV v.records c)
     (C : Found L (Ty.queryContext v.records c q.payload)) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
-    {qe : QueryEnv L q} (hqe : RulesLike qe.code.accepts ∧ Like _ qe.code.resolve qe.code.resolve)
+    {qe : QueryEnv L q} (hqe : RulesLike qe.code.validates ∧ Like _ qe.code.resolve qe.code.resolve)
     {shs : List (PendingShape v.event)} (S S' : SymState L v shs) (caller : Term (L.sort c))
     (payload : Term (L.sort q.payload)) :
     Fwd (fun _ _ => True) (encodeQuery L O q C hq qe S caller payload) (encodeQuery L O q C hq qe S' caller payload) := by

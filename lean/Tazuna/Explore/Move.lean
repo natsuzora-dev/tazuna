@@ -553,7 +553,7 @@ theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v)
       exact forall2_map2 (fun x x' hx => Input.Renaming.response hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ _ name.name) _ _
         (responseTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)))
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc hts .topic (v.subscriptions.get i).source (v.subscriptions.get i).name
+    have hd := domainOf_rel hmo h sc hts .topic (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name
     exact forall2_map2 (fun x x' hx => Input.Renaming.event i hx) (cands_rel hd _ _ (hw _ (Trace.subscribe_wire i)))
 
 end Inputs
@@ -564,54 +564,54 @@ variable {P : ValRen} (n : Option Nat)
 theorem and_eq_and {a b c d : Bool} (h1 : a = b) (h2 : c = d) : (a && c) = (b && d) := by rw [h1, h2]
 
 mutual
-theorem Ty.atMost_rel : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y → Ty.atMost n t x = Ty.atMost n t y
+theorem Ty.maxItemsOk_rel : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y → Ty.maxItemsOk n t x = Ty.maxItemsOk n t y
   | .list t, xs, ys, h => by
     have h' : Forall2 (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
-    simp only [Ty.atMost, forall2_length h', forall2_all_eq (fun _ _ he => Ty.atMost_rel t he) h']
+    simp only [Ty.maxItemsOk, forall2_length h', forall2_all_eq (fun _ _ he => Ty.maxItemsOk_rel t he) h']
   | .bag t, xs, ys, h => by
     have h' : Multi (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
-    simp only [Ty.atMost, Multi.length_eq h', Multi.all_eq (fun _ _ he => Ty.atMost_rel t he) h']
+    simp only [Ty.maxItemsOk, Multi.length_eq h', Multi.all_eq (fun _ _ he => Ty.maxItemsOk_rel t he) h']
   | .table k w, x, y, h => by
     have h' : Multi (fun e e' => Ty.rel0 P k e.1 e'.1 ∧ Ty.rel0 P w e.2 e'.2) x.1 y.1 := h
-    have ha : (x.1.all fun e => Ty.atMost n k e.1 && Ty.atMost n w e.2) =
-        y.1.all fun e => Ty.atMost n k e.1 && Ty.atMost n w e.2 :=
-      Multi.all_eq (fun _ _ he => by rw [Ty.atMost_rel k he.1, Ty.atMost_rel w he.2]) h'
-    simp only [Ty.atMost, Multi.length_eq h', ha]
-  | .tuple ts, _, _, h => Ty.atMosts_rel ts h
-  | .adt _ _ vs, _, _, h => Ty.atMostAlts_rel vs h
+    have ha : (x.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2) =
+        y.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2 :=
+      Multi.all_eq (fun _ _ he => by rw [Ty.maxItemsOk_rel k he.1, Ty.maxItemsOk_rel w he.2]) h'
+    simp only [Ty.maxItemsOk, Multi.length_eq h', ha]
+  | .tuple ts, _, _, h => Ty.maxItemsOks_rel ts h
+  | .adt _ _ vs, _, _, h => Ty.maxItemsOkAlts_rel vs h
   | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .span, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
   | .point _, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => rfl
-theorem Ty.atMosts_rel : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} →
-    Ty.relsWith Dsl.base (Dsl.rel0 P) P ts x y → Ty.atMosts n ts x = Ty.atMosts n ts y
+theorem Ty.maxItemsOks_rel : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} →
+    Ty.relsWith Dsl.base (Dsl.rel0 P) P ts x y → Ty.maxItemsOks n ts x = Ty.maxItemsOks n ts y
   | [], _, _, _ => rfl
-  | t :: ts, _, _, h => and_eq_and (Ty.atMost_rel t h.1) (Ty.atMosts_rel ts h.2)
-theorem Ty.atMostAlts_rel : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → Ty.atMostAlts n vs x = Ty.atMostAlts n vs y
+  | t :: ts, _, _, h => and_eq_and (Ty.maxItemsOk_rel t h.1) (Ty.maxItemsOks_rel ts h.2)
+theorem Ty.maxItemsOkAlts_rel : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
+    Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → Ty.maxItemsOkAlts n vs x = Ty.maxItemsOkAlts n vs y
   | [], x, _, _ => nomatch x
-  | ⟨_, fs⟩ :: _, .inl _, .inl _, h => Ty.atMostFields_rel fs h
-  | _ :: vs, .inr _, .inr _, h => Ty.atMostAlts_rel vs h
+  | ⟨_, fs⟩ :: _, .inl _, .inl _, h => Ty.maxItemsOkFields_rel fs h
+  | _ :: vs, .inr _, .inr _, h => Ty.maxItemsOkAlts_rel vs h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
-theorem Ty.atMostFields_rel : (ts : List (Field Ty)) → {x y : (Ty.semFieldsWith Dsl.base ts).1} →
-    Ty.relFieldsWith Dsl.base (Dsl.rel0 P) P ts x y → Ty.atMostFields n ts x = Ty.atMostFields n ts y
+theorem Ty.maxItemsOkFields_rel : (ts : List (Field Ty)) → {x y : (Ty.semFieldsWith Dsl.base ts).1} →
+    Ty.relFieldsWith Dsl.base (Dsl.rel0 P) P ts x y → Ty.maxItemsOkFields n ts x = Ty.maxItemsOkFields n ts y
   | [], _, _, _ => rfl
-  | ⟨_, t⟩ :: ts, _, _, h => and_eq_and (Ty.atMost_rel t h.1) (Ty.atMostFields_rel ts h.2)
+  | ⟨_, t⟩ :: ts, _, _, h => and_eq_and (Ty.maxItemsOk_rel t h.1) (Ty.maxItemsOkFields_rel ts h.2)
 end
 
 theorem Ty.named_rel (m : Nat) : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y → Ty.named n m t x = Ty.named n m t y
   | .list t, xs, ys, h => by
     have h' : Forall2 (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
-    simp only [Ty.named, forall2_length h', forall2_all_eq (fun _ _ he => Ty.atMost_rel n t he) h']
+    simp only [Ty.named, forall2_length h', forall2_all_eq (fun _ _ he => Ty.maxItemsOk_rel n t he) h']
   | .bag t, xs, ys, h => by
     have h' : Multi (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
-    simp only [Ty.named, Multi.length_eq h', Multi.all_eq (fun _ _ he => Ty.atMost_rel n t he) h']
+    simp only [Ty.named, Multi.length_eq h', Multi.all_eq (fun _ _ he => Ty.maxItemsOk_rel n t he) h']
   | .table k w, x, y, h => by
     have h' : Multi (fun e e' => Ty.rel0 P k e.1 e'.1 ∧ Ty.rel0 P w e.2 e'.2) x.1 y.1 := h
-    have ha : (x.1.all fun e => Ty.atMost n k e.1 && Ty.atMost n w e.2) =
-        y.1.all fun e => Ty.atMost n k e.1 && Ty.atMost n w e.2 :=
-      Multi.all_eq (fun _ _ he => by rw [Ty.atMost_rel n k he.1, Ty.atMost_rel n w he.2]) h'
+    have ha : (x.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2) =
+        y.1.all fun e => Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2 :=
+      Multi.all_eq (fun _ _ he => by rw [Ty.maxItemsOk_rel n k he.1, Ty.maxItemsOk_rel n w he.2]) h'
     simp only [Ty.named, Multi.length_eq h', ha]
   | .tuple _, _, _, h | .adt .., _, _, h | .int, _, _, h | .str, _, _, h | .bool, _, _, h | .span, _, _, h
-  | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h | .dsl .., _, _, h => Ty.atMost_rel n _ h
+  | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h | .dsl .., _, _, h => Ty.maxItemsOk_rel n _ h
 
 theorem Written.fieldsFrom_rel (w : Written) : (j : Nat) → (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} →
     Ty.relsWith Dsl.base (Dsl.rel0 P) P ts x y → w.fieldsFrom j ts x = w.fieldsFrom j ts y
@@ -621,7 +621,7 @@ theorem Written.fieldsFrom_rel (w : Written) : (j : Nat) → (ts : List Ty) → 
       unfold Written.field
       split
       · exact Ty.named_rel _ _ t h.1
-      · exact Ty.atMost_rel _ t h.1
+      · exact Ty.maxItemsOk_rel _ t h.1
     exact and_eq_and hf (Written.fieldsFrom_rel w (j + 1) ts h.2)
 
 theorem Written.alts_rel (w : Written) : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
@@ -636,15 +636,15 @@ theorem Written.records_rel (w : Written) : (t : Ty) → {x y : t.den0} → Ty.r
   | .adt _ _ vs, _, _, h => Written.alts_rel w vs h
   | .list _, _, _, h | .bag _, _, _, h | .table .., _, _, h | .tuple _, _, _, h | .int, _, _, h | .str, _, _, h
   | .bool, _, _, h | .span, _, _, h | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h
-  | .dsl .., _, _, h => Ty.atMost_rel w.atMost _ h
+  | .dsl .., _, _, h => Ty.maxItemsOk_rel w.maxItems _ h
 
 theorem Written.instances_rel (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → {l l' : Step.Machines ms} →
     Step.Machines.Renaming P l l' → w.instances ms l = w.instances ms l'
   | [], .nil, .nil, _ => rfl
   | m :: ms, .cons l _, .cons l' _, h => by
-    have ha : (l.1.all fun i => Ty.atMost w.atMost m.key i.key && Ty.atMost w.atMost m.state i.state) =
-        l'.1.all fun i => Ty.atMost w.atMost m.key i.key && Ty.atMost w.atMost m.state i.state :=
-      forall2_all_eq (fun _ _ hi => by rw [Ty.atMost_rel w.atMost m.key hi.1, Ty.atMost_rel w.atMost m.state hi.2]) h.1
+    have ha : (l.1.all fun i => Ty.maxItemsOk w.maxItems m.key i.key && Ty.maxItemsOk w.maxItems m.state i.state) =
+        l'.1.all fun i => Ty.maxItemsOk w.maxItems m.key i.key && Ty.maxItemsOk w.maxItems m.state i.state :=
+      forall2_all_eq (fun _ _ hi => by rw [Ty.maxItemsOk_rel w.maxItems m.key hi.1, Ty.maxItemsOk_rel w.maxItems m.state hi.2]) h.1
     simp only [Written.instances, forall2_length h.1, Written.instances_rel w ms h.2, ha]
 
 theorem Written.state_ren (w : Written) {v : ServiceV} {R : Renaming} {s s' : State v} (h : Step.StateRen R s s') :

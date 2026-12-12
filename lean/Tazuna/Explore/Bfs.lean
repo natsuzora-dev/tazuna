@@ -294,7 +294,7 @@ def inputTys (v : ServiceV) : List (DeclKind × Option String × String × Input
       (requestKindOf sh.rejection, some sh.external, sh.name, .response sh.external sh.name none,
         [(.payload, responseTy sh.result sh.rejection)])) ++
     v.subscriptions.filterMap fun sb =>
-      sb.source.map fun o => (.topic, some o, sb.name, .event o sb.name none, [(.payload, sb.event)])
+      sb.declaredBy.map fun o => (.topic, some o, sb.name, .event o sb.name none, [(.payload, sb.event)])
 
 inductive FieldValues where
   | ints (path : String) (s : Sources Int)
@@ -367,7 +367,7 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
     (cands (domainOf sc n ts (requestKind p.request) (some p.external) p.request.name) .payload t).map fun x =>
       .response p.id ⟨t, x⟩
   let events := (List.finRange v.subscriptions.length).flatMap fun i =>
-    (cands (domainOf sc n ts .topic (v.subscriptions.get i).source (v.subscriptions.get i).name) .payload
+    (cands (domainOf sc n ts .topic (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name) .payload
       (v.subscriptions.get i).event).map (.event i ·)
   commands ++ queries ++ responses ++ events ++
     (n.clockTimes sc).map (fun t => .clock (t - s.now).toNat) ++ timerLines n

@@ -151,7 +151,7 @@ def gapPlace (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) {L : 
   | .run none => "the initial state"
 where
   src (i : Fin v.subscriptions.length) : String :=
-    (v.subscriptions.get i).source.get ((c.checked v hv).sourced _ (List.get_mem _ _))
+    (v.subscriptions.get i).declaredBy.get ((c.checked v hv).topicsDeclared _ (List.get_mem _ _))
 
 /-- No gap of a checked service is a layout gap: the layout of `Layout.ofService` holds every type its encodings look
 up (`stepAsk_ofService` and the other `_ofService` theorems), so each gap is a construct the encoding has no terms for;

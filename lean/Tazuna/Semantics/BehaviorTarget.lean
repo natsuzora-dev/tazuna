@@ -166,9 +166,9 @@ def targets (rules : RuleNames) : List BehaviorTarget :=
 end
 
 def RulesListed (v : ServiceV) (rules : RuleNames) : Prop :=
-  (∀ i : Fin v.commands.length, ∀ payload, ∀ n ∈ broken (rulesAt (v.commands.get i).accepts payload),
+  (∀ i : Fin v.commands.length, ∀ payload, ∀ n ∈ broken (rulesAt (v.commands.get i).validates payload),
     n ∈ rules (v.commands.get i).name) ∧
-  (∀ i : Fin v.queries.length, ∀ payload, ∀ n ∈ broken (rulesAt (v.queries.get i).accepts payload),
+  (∀ i : Fin v.queries.length, ∀ payload, ∀ n ∈ broken (rulesAt (v.queries.get i).validates payload),
     n ∈ rules (v.queries.get i).name)
 
 theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple ps).isData = true)
@@ -180,8 +180,8 @@ theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple
 
 /-- The rule names of each command and query, as the structure gives them. -/
 def ruleNamesOf (v : ServiceV) : RuleNames := fun name =>
-  dedupBy (· == ·) ((v.commands.filter (·.name == name)).flatMap (RuleV.names ·.accepts) ++
-    (v.queries.filter (·.name == name)).flatMap (RuleV.names ·.accepts))
+  dedupBy (· == ·) ((v.commands.filter (·.name == name)).flatMap (RuleV.names ·.validates) ++
+    (v.queries.filter (·.name == name)).flatMap (RuleV.names ·.validates))
 
 theorem rulesListed_ofIr (v : ServiceV) : RulesListed v (ruleNamesOf v) := by
   refine ⟨fun i payload n hn => ?_, fun i payload n hn => ?_⟩
@@ -338,7 +338,7 @@ theorem execCommand_rejected [Runnable v] {a b : Acc v} {x : CommandV v.records 
 theorem step_command_outcome [Runnable v] (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
     (payload : (v.commands.get i).payload.den0) :
     (∀ w, (step v s (.command i caller payload)).outcome = .halted (.invalid w) →
-      admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) payload = some w) ∧
+      admit (v.commands.get i).callers (v.commands.get i).validates (outside caller) payload = some w) ∧
     (∀ w, (step v s (.command i caller payload)).outcome = .halted (.rejected w) →
       ∃ cx j, w = ⟨(v.commands.get i).rejection, j⟩ ∧
         (v.commands.get i).decide.fn (cx, ()) = .inr (.inl (j, ()))) := by
@@ -353,7 +353,7 @@ theorem step_command_outcome [Runnable v] (s : State v) (i : Fin v.commands.leng
 theorem step_query_outcome [Runnable v] (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (payload : (v.queries.get i).payload.den0) (w : Inadmissible)
     (h : (step v s (.query i caller payload)).outcome = .halted (.invalid w)) :
-    admit (v.queries.get i).callers (v.queries.get i).accepts (outside caller) payload = some w := by
+    admit (v.queries.get i).callers (v.queries.get i).validates (outside caller) payload = some w := by
   obtain ⟨hl, hb, hs⟩ := query_done s i caller payload
   rw [hs] at h
   obtain ⟨w', rfl, he⟩ | ⟨o, rfl, -⟩ := done_inv hb <;> cases h
@@ -363,18 +363,18 @@ theorem step_query_outcome [Runnable v] (s : State v) (i : Fin v.queries.length)
   · cases he
 
 
-theorem admit_callers {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts : List (RuleV i)}
-    {caller : (Ty.origin v.caller).den0} {payload : i.den0} (h : admit callers accepts caller payload = some .callers) :
+theorem admit_callers {i : Ty} {callers : List (Ty.origin v.caller).den0} {validates : List (RuleV i)}
+    {caller : (Ty.origin v.caller).den0} {payload : i.den0} (h : admit callers validates caller payload = some .callers) :
     callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = false := by
   unfold admit at h
   split at h
   · split at h <;> cases h
   · rename_i ha; simpa using ha
 
-theorem admit_rules {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts : List (RuleV i)}
+theorem admit_rules {i : Ty} {callers : List (Ty.origin v.caller).den0} {validates : List (RuleV i)}
     {caller : (Ty.origin v.caller).den0} {payload : i.den0} {rs : List String}
-    (h : admit callers accepts caller payload = some (.rules rs)) :
-    callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true ∧ rs = broken (rulesAt accepts payload) := by
+    (h : admit callers validates caller payload = some (.rules rs)) :
+    callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true ∧ rs = broken (rulesAt validates payload) := by
   unfold admit at h
   split at h
   · rename_i ha
@@ -388,7 +388,7 @@ theorem step_command_admitted [Runnable v] (s : State v) (i : Fin v.commands.len
     (h : ∀ w, (step v s (.command i caller payload)).outcome ≠ .halted (.invalid w)) :
     (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = true := by
   cases hany : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller))
-  · have had : admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) payload = some .callers := by
+  · have had : admit (v.commands.get i).callers (v.commands.get i).validates (outside caller) payload = some .callers := by
       unfold admit; rw [hany]; rfl
     exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, had]) (h .callers)
   · rfl
@@ -400,7 +400,7 @@ theorem step_command_own [Runnable v] (s : State v) (i : Fin v.commands.length) 
     step v s (.command i caller payload) = ⟨{ s with fresh := s.fresh + 1 }, .halted (.invalid .callers), [], []⟩ := by
   have hany : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = false :=
     Bool.eq_false_iff.2 fun ha => absurd (hasOutside_of_any ha) (by rw [h]; nofun)
-  have had : admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) payload = some .callers := by
+  have had : admit (v.commands.get i).callers (v.commands.get i).validates (outside caller) payload = some .callers := by
     unfold admit; rw [hany]; rfl
   simp only [step, Step.begin, Step.Begun.finish_done, had, Step.haltState]
 
@@ -409,7 +409,7 @@ theorem step_query_admitted [Runnable v] (s : State v) (i : Fin v.queries.length
     (h : ∀ w, (step v s (.query i caller payload)).outcome ≠ .halted (.invalid w)) :
     (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = true := by
   cases hany : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller))
-  · have had : admit (v.queries.get i).callers (v.queries.get i).accepts (outside caller) payload = some .callers := by
+  · have had : admit (v.queries.get i).callers (v.queries.get i).validates (outside caller) payload = some .callers := by
       unfold admit; rw [hany]; rfl
     have hex : execQuery s (v.queries.get i) (outside caller) payload = .error .callers := by
       unfold execQuery; rw [had]

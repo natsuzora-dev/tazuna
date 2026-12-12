@@ -273,9 +273,9 @@ def unresponded (lines : List (Nat × Line)) : Option Nat :=
   | some (n, .request ..) => some n
   | _ => none
 
-/-- The trace's verdict, with at most `tries` tries to bind its names (the model's `tries`). The first binding that
+/-- The trace's verdict, with at most `tryLimit` tries to bind its names (the model's `try_limit`). The first binding that
 faults at an unresponded last request ends the search, as no binding passes. -/
-def replayAt [Runnable v] (tries : Nat) (lines : List (Nat × Line)) : Verdict :=
-  (readFrom v (unresponded lines) tries (State.init v) {} lines).1
+def replayAt [Runnable v] (tryLimit : Nat) (lines : List (Nat × Line)) : Verdict :=
+  (readFrom v (unresponded lines) tryLimit (State.init v) {} lines).1
 
 end Tazuna.Trace

@@ -7,8 +7,8 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 def ownCodesFit {v : ServiceV} {key : OwnKey} (S : Ty → Nat) : Option (OwnShape v key) → Prop
-  | some (.command x _ _ _ _) => RuleV.fits S x.accepts ∧ (x.decide.fits S).1 ∧ RuleV.fits S x.ensures
-  | some (.query x _ _ _ _) => RuleV.fits S x.accepts ∧ (x.resolve.fits S).1
+  | some (.command x _ _ _ _) => RuleV.fits S x.validates ∧ (x.decide.fits S).1 ∧ RuleV.fits S x.ensures
+  | some (.query x _ _ _ _) => RuleV.fits S x.validates ∧ (x.resolve.fits S).1
   | none => True
 
 def ownCodesT (L : Layout) (P : List AnySite) (v : ServiceV) {shs : List (PendingShape v.event)} (senv : ServiceEnv L P v shs)
@@ -110,15 +110,15 @@ variable {v : ServiceV}
 def ownCommandFits (S : Ty → Nat) (s : State v) (x : CommandV v.records v.event v.caller)
     (payload : x.payload.den0) (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Prop :=
   let ctx := Step.ctx s s.records Step.own payload
-  RuleV.appFits S x.accepts payload ∧
-    (Step.broken (rulesAt x.accepts payload) = [] →
+  RuleV.appFits S x.validates payload ∧
+    (Step.broken (rulesAt x.validates payload) = [] →
       x.decide.appFits S (ctx, ()) ∧ ownDecidedFits S { s with fresh := s.fresh + 1 } x ctx oa (x.decide.fn (ctx, ())))
 
 def ownQueryFits (S : Ty → Nat) (s : State v) (x : QueryV v.records v.caller)
     (payload : x.payload.den0) (oa : Fun (Ty.fn [x.result] (.list v.event))) : Prop :=
   let ctx := Step.queryContext s s.records Step.own payload
-  RuleV.appFits S x.accepts payload ∧
-    (Step.broken (rulesAt x.accepts payload) = [] →
+  RuleV.appFits S x.validates payload ∧
+    (Step.broken (rulesAt x.validates payload) = [] →
       x.resolve.appFits S (ctx, ()) ∧ (oa.fits S).1 ∧ oa.appFits S ⟨x.resolve.fn (ctx, ()), ()⟩ ∧
         eventsFit S s (oa.fn ⟨x.resolve.fn (ctx, ()), ()⟩))
 

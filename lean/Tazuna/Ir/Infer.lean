@@ -93,7 +93,7 @@ theorem surfOf_ofTy (T : List TypeDecl) (args : List ITy) (σ : List (Nat × ITy
   | .dsl .spec as, hw, hp | .dsl .service as, hw, hp | .dsl .command as, hw, hp | .dsl .query as, hw, hp
   | .dsl .callers as, hw, hp | .dsl .machine as, hw, hp | .dsl .lateness as, hw, hp | .dsl .reaction as, hw, hp
   | .dsl .external as, hw, hp | .dsl .externalCommand as, hw, hp | .dsl .externalQuery as, hw, hp
-  | .dsl .source as, hw, hp | .dsl .declared as, hw, hp | .dsl .request as, hw, hp | .dsl .subscription as, hw, hp
+  | .dsl .topic as, hw, hp | .dsl .declared as, hw, hp | .dsl .request as, hw, hp | .dsl .subscription as, hw, hp
   | .dsl .model as, hw, hp | .dsl .scope as, hw, hp | .dsl .values as, hw, hp | .dsl .valuesFor as, hw, hp
   | .dsl .budgets as, hw, hp | .dsl .bounds as, hw, hp | .dsl .bound as, hw, hp
   | .dsl .deadline as, hw, hp
@@ -174,7 +174,7 @@ theorem wf_ofTy {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : 
   | .dsl .spec as, hw, hp, hd, hs | .dsl .service as, hw, hp, hd, hs | .dsl .command as, hw, hp, hd, hs | .dsl .query as, hw, hp, hd, hs
   | .dsl .callers as, hw, hp, hd, hs | .dsl .machine as, hw, hp, hd, hs | .dsl .lateness as, hw, hp, hd, hs | .dsl .reaction as, hw, hp, hd, hs
   | .dsl .external as, hw, hp, hd, hs | .dsl .externalCommand as, hw, hp, hd, hs | .dsl .externalQuery as, hw, hp, hd, hs
-  | .dsl .source as, hw, hp, hd, hs | .dsl .declared as, hw, hp, hd, hs | .dsl .request as, hw, hp, hd, hs | .dsl .subscription as, hw, hp, hd, hs
+  | .dsl .topic as, hw, hp, hd, hs | .dsl .declared as, hw, hp, hd, hs | .dsl .request as, hw, hp, hd, hs | .dsl .subscription as, hw, hp, hd, hs
   | .dsl .model as, hw, hp, hd, hs | .dsl .scope as, hw, hp, hd, hs | .dsl .values as, hw, hp, hd, hs | .dsl .valuesFor as, hw, hp, hd, hs
   | .dsl .budgets as, hw, hp, hd, hs | .dsl .bounds as, hw, hp, hd, hs | .dsl .bound as, hw, hp, hd, hs
   | .dsl .deadline as, hw, hp, hd, hs

@@ -75,8 +75,8 @@ def namedT (n : Option Nat) (m : Nat) : (t : Ty) → Term (L.sort t) → Term .b
 
 def fieldBoundT (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) : Term .bool :=
   match w.fields.lookup j with
-  | some m => namedT L w.atMost m t x
-  | none => capT L w.atMost t x
+  | some m => namedT L w.maxItems m t x
+  | none => capT L w.maxItems t x
 
 def fieldsRT (w : Written) (d k : Nat) : List Ty → Term (.dt d) → Nat → Term .bool
   | [], _, _ => tt
@@ -90,28 +90,28 @@ def recordsT (w : Written) : (t : Ty) → Term (L.sort t) → Term .bool
   | .adt i a vs, x => match L.find? (.adt i a vs) with
     | some _ => altsRT L w (L.dtOf (.adt i a vs)) 0 vs x
     | none => tt
-  | t, x => capT L w.atMost t x
+  | t, x => capT L w.maxItems t x
 
 def instancesT (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => Term (L.sort m.table)) ms → Term .bool
   | [], .nil => tt
   | m :: ms, .cons x xs => andT (match L.coll? m.table [m.key, m.state] with
       | some (_, k, dt) => slotsCapT (w.machine m.name) k (slotsOf (L.dtOf m.table) dt k [L.sort m.key, L.sort m.state] x) fun ys =>
-          andT (capT L w.atMost m.key ys.1) (capT L w.atMost m.state ys.2.1)
+          andT (capT L w.maxItems m.key ys.1) (capT L w.maxItems m.state ys.2.1)
       | none => tt) (instancesT w ms xs)
 
 def boundsT {v : ServiceV} (records : Term (L.sort v.records)) (tables : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Term .bool :=
   andT (recordsT L L.written v.records records) (instancesT L L.written v.machines tables)
 
 def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Term .bool
-  | .command i caller payload => andT (capT L L.written.atMost v.caller caller)
-      (capT L L.written.atMost (v.commands.get i).payload payload)
-  | .query i caller payload => andT (capT L L.written.atMost v.caller caller)
-      (capT L L.written.atMost (v.queries.get i).payload payload)
-  | .response k _ _ value => capT L L.written.atMost (responseTy shs[k].result shs[k].rejection) value
-  | .unmatched t _ value => capT L L.written.atMost t value
-  | .event i value => capT L L.written.atMost (v.subscriptions.get i).event value
+  | .command i caller payload => andT (capT L L.written.maxItems v.caller caller)
+      (capT L L.written.maxItems (v.commands.get i).payload payload)
+  | .query i caller payload => andT (capT L L.written.maxItems v.caller caller)
+      (capT L L.written.maxItems (v.queries.get i).payload payload)
+  | .response k _ _ value => capT L L.written.maxItems (responseTy shs[k].result shs[k].rejection) value
+  | .unmatched t _ value => capT L L.written.maxItems t value
+  | .event i value => capT L L.written.maxItems (v.subscriptions.get i).event value
   | .clock _ => tt
-  | .timer j k => capT L L.written.atMost (v.machines.get j).key k
+  | .timer j k => capT L L.written.maxItems (v.machines.get j).key k
 
 end
 
@@ -198,14 +198,14 @@ theorem all_perm {α : Type} {P : α → Bool} {ys xs : List α} (h : ys.Perm xs
 
 mutual
 theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelData L t y (x.denote M) →
-    (Holds M (capT L n t x) ↔ Ty.atMost n t y = true)
+    (Holds M (capT L n t x) ↔ Ty.maxItemsOk n t y = true)
   | .list t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ => by
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hv hw
     rw [hl] at hS
-    simp only [capT, hc, Ty.atMost, Bool.and_eq_true]
-    rw [holds_slotsCapT (P := fun y => Ty.atMost n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
+    simp only [capT, hc, Ty.maxItemsOk, Bool.and_eq_true]
+    rw [holds_slotsCapT (P := fun y => Ty.maxItemsOk n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
       capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh n k hl]
     exact and_congr_right fun _ => all_perm (List.Perm.refl (show List t.den0 from xs))
   | .bag t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
@@ -213,66 +213,66 @@ theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : 
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hv hw
     rw [hl] at hS
-    simp only [capT, hc, Ty.atMost, Bool.and_eq_true]
-    rw [holds_slotsCapT (P := fun y => Ty.atMost n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
+    simp only [capT, hc, Ty.maxItemsOk, Bool.and_eq_true]
+    rw [holds_slotsCapT (P := fun y => Ty.maxItemsOk n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
       capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh n k hl, all_perm hp, hp.length_eq]
   | .table k w, x, tb, ⟨d, m, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
     subst e
     have hS := slotsOf_den _ dt [L.sort k, L.sort w] x sv hv hw
     rw [hl] at hS
-    simp only [capT, hc, Ty.atMost, Bool.and_eq_true]
-    rw [holds_slotsCapT (P := fun e => (Ty.atMost n k e.1 && Ty.atMost n w e.2) = true)
+    simp only [capT, hc, Ty.maxItemsOk, Bool.and_eq_true]
+    rw [holds_slotsCapT (P := fun e => (Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2) = true)
       (fun xs e ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨h0, h1⟩ := two_terms hz
         rw [holds_andT, capT_iff n k xs.1 e.1 (h0 ▸ hk), capT_iff n w xs.2.1 e.2 (h1 ▸ hv), Bool.and_eq_true])
       hS hh n m hl, all_perm hp, hp.length_eq]
   | .tuple ts, x, y, ⟨d, k, vals, hf, hv, hr⟩ => by
-    simp only [capT, hf, Ty.atMost]
+    simp only [capT, hf, Ty.maxItemsOk]
     have e := Layout.dtOf_eq hf
     subst e
     exact capFields_iff n _ 0 ts x vals hv 0 y (by simpa using hr)
   | .adt i a vs, x, y, ⟨d, k, hf, hr⟩ => by
-    simp only [capT, hf, Ty.atMost]
+    simp only [capT, hf, Ty.maxItemsOk]
     have e := Layout.dtOf_eq hf
     subst e
     exact capAlts_iff n _ 0 vs x y hr
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ | .id, _, _, _
-  | .dsl .., _, _, _ | .fn .., _, _, _ | .param _, _, _, _ => by simp [capT, Ty.atMost, holds_tt]
+  | .dsl .., _, _, _ | .fn .., _, _, _ | .param _, _, _, _ => by simp [capT, Ty.maxItemsOk, holds_tt]
 theorem capFields_iff (n : Option Nat) (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vals : List Val) →
     x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDatas L ts y (vals.drop j) →
-    (Holds M (capFields L n d k ts x j) ↔ Ty.atMosts n ts y = true)
-  | [], _, _, _, _, _, _ => by simp [capFields, Ty.atMosts, holds_tt]
+    (Holds M (capFields L n d k ts x j) ↔ Ty.maxItemsOks n ts y = true)
+  | [], _, _, _, _, _, _ => by simp [capFields, Ty.maxItemsOks, holds_tt]
   | t :: ts, x, vals, hx, j, (y, ys), ⟨w, ws, hd, hw, hws⟩ => by
     have hj : vals[j]? = some w := by
       have := List.getElem?_drop (xs := vals) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
     have hj1 : vals.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
     have hsel : (Term.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
-    simp only [capFields, Ty.atMosts, holds_andT, Bool.and_eq_true]
+    simp only [capFields, Ty.maxItemsOks, holds_andT, Bool.and_eq_true]
     rw [capT_iff n t _ y (hsel ▸ hw), capFields_iff n d k ts x vals hx (j + 1) ys (hj1 ▸ hws)]
 theorem capAlts_iff (n : Option Nat) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Term (.dt d)) →
     (y : (Ty.semAltsWith Dsl.base vs).1) → RelDataAlts L d k vs y (x.denote M) →
-    (Holds M (capAlts L n d k vs x) ↔ Ty.atMostAlts n vs y = true)
+    (Holds M (capAlts L n d k vs x) ↔ Ty.maxItemsOkAlts n vs y = true)
   | _, [], _, y, _ => nomatch y
   | k, ⟨_, fs⟩ :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
     have hc : (Term.is d k x).denote M = .bool true := by simp [Term.denote, hv]
-    simp only [capAlts, Ty.atMostAlts, holds_iteT, hc]
+    simp only [capAlts, Ty.maxItemsOkAlts, holds_iteT, hc]
     exact capVariant_iff n d k fs x vals hv 0 y (by simpa using hr)
   | k, ⟨_, fs⟩ :: vs, x, .inr y, hr => by
     obtain ⟨k', vals, hk, hv⟩ := relDAlts_ctor d (k + 1) vs y _ hr
     have hc : (Term.is d k x).denote M = .bool false := by simp [Term.denote, hv]; omega
-    simp only [capAlts, Ty.atMostAlts, holds_iteT, hc]
+    simp only [capAlts, Ty.maxItemsOkAlts, holds_iteT, hc]
     exact capAlts_iff n d (k + 1) vs x y hr
 theorem capVariant_iff (n : Option Nat) (d k : Nat) : (ts : List (Field Ty)) → (x : Term (.dt d)) → (vals : List Val) →
     x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semFieldsWith Dsl.base ts).1) → RelDataFields L ts y (vals.drop j) →
-    (Holds M (capVariant L n d k ts x j) ↔ Ty.atMostFields n ts y = true)
-  | [], _, _, _, _, _, _ => by simp [capVariant, Ty.atMostFields, holds_tt]
+    (Holds M (capVariant L n d k ts x j) ↔ Ty.maxItemsOkFields n ts y = true)
+  | [], _, _, _, _, _, _ => by simp [capVariant, Ty.maxItemsOkFields, holds_tt]
   | ⟨_, t⟩ :: ts, x, vals, hx, j, (y, ys), ⟨w, ws, hd, hw, hws⟩ => by
     have hj : vals[j]? = some w := by
       have := List.getElem?_drop (xs := vals) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
     have hj1 : vals.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
     have hsel : (Term.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
-    simp only [capVariant, Ty.atMostFields, holds_andT, Bool.and_eq_true]
+    simp only [capVariant, Ty.maxItemsOkFields, holds_andT, Bool.and_eq_true]
     rw [capT_iff n t _ y (hsel ▸ hw), capVariant_iff n d k ts x vals hx (j + 1) ys (hj1 ▸ hws)]
 end
 
@@ -284,7 +284,7 @@ theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t
     have hS := slotsOf_den _ dt [L.sort t] x sv hv hw
     rw [hl] at hS
     simp only [namedT, hc, Ty.named, Bool.and_eq_true]
-    rw [holds_slotsCapT (P := fun y => Ty.atMost n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
+    rw [holds_slotsCapT (P := fun y => Ty.maxItemsOk n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
       capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh (some m) k hl]
     exact and_congr_right fun _ => all_perm (List.Perm.refl (show List t.den0 from xs))
   | .bag t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
@@ -293,7 +293,7 @@ theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t
     have hS := slotsOf_den _ dt [L.sort t] x sv hv hw
     rw [hl] at hS
     simp only [namedT, hc, Ty.named, Bool.and_eq_true]
-    rw [holds_slotsCapT (P := fun y => Ty.atMost n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
+    rw [holds_slotsCapT (P := fun y => Ty.maxItemsOk n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
       capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh (some m) k hl, all_perm hp, hp.length_eq]
     rfl
   | .table k w, x, tb, ⟨d, m', dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
@@ -302,7 +302,7 @@ theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t
     have hS := slotsOf_den _ dt [L.sort k, L.sort w] x sv hv hw
     rw [hl] at hS
     simp only [namedT, hc, Ty.named, Bool.and_eq_true]
-    rw [holds_slotsCapT (P := fun e => (Ty.atMost n k e.1 && Ty.atMost n w e.2) = true)
+    rw [holds_slotsCapT (P := fun e => (Ty.maxItemsOk n k e.1 && Ty.maxItemsOk n w e.2) = true)
       (fun xs e ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨h0, h1⟩ := two_terms hz
         rw [holds_andT, capT_iff n k xs.1 e.1 (h0 ▸ hk), capT_iff n w xs.2.1 e.2 (h1 ▸ hv), Bool.and_eq_true])
@@ -315,8 +315,8 @@ theorem fieldBoundT_iff (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) (
     Holds M (fieldBoundT L w j t x) ↔ w.field j t y = true := by
   unfold fieldBoundT Written.field
   cases w.fields.lookup j with
-  | some m => exact namedT_iff w.atMost m t x y h
-  | none => exact capT_iff w.atMost t x y h
+  | some m => exact namedT_iff w.maxItems m t x y h
+  | none => exact capT_iff w.maxItems t x y h
 
 theorem fieldsRT_iff (w : Written) (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vals : List Val) →
     x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDatas L ts y (vals.drop j) →
@@ -353,7 +353,7 @@ theorem recordsT_iff (w : Written) : (t : Ty) → (x : Term (L.sort t)) → (y :
     exact altsRT_iff w _ 0 vs x y hr
   | .tuple _, x, y, h | .list _, x, y, h | .bag _, x, y, h | .table .., x, y, h | .int, x, y, h | .str, x, y, h
   | .point _, x, y, h | .span, x, y, h | .bool, x, y, h | .id, x, y, h | .dsl .., x, y, h | .fn .., x, y, h
-  | .param _, x, y, h => capT_iff w.atMost _ x y h
+  | .param _, x, y, h => capT_iff w.maxItems _ x y h
 
 theorem instancesOf_all {r e : Ty} (m : MachineV r e) (tbl : m.table.den0)
     (Q : m.key.den0 → m.state.den0 → Bool) :
@@ -382,10 +382,10 @@ theorem instancesT_iff (w : Written) {v : ServiceV} : (ms : List (MachineV v.rec
     subst e
     have hS := slotsOf_den (L.dtOf (.table m.key m.state)) dt [L.sort m.key, L.sort m.state] x sv hv hw
     rw [hl] at hS
-    obtain ⟨hlen, hall⟩ := instancesOf_all m tbl fun a b => Ty.atMost w.atMost m.key a && Ty.atMost w.atMost m.state b
+    obtain ⟨hlen, hall⟩ := instancesOf_all m tbl fun a b => Ty.maxItemsOk w.maxItems m.key a && Ty.maxItemsOk w.maxItems m.state b
     simp only [instancesT]
     simp only [MachineV.table, hc, Written.instances, holds_andT, Bool.and_eq_true, instancesIn_val]
-    rw [holds_slotsCapT (P := fun e => (Ty.atMost w.atMost m.key e.1 && Ty.atMost w.atMost m.state e.2) = true)
+    rw [holds_slotsCapT (P := fun e => (Ty.maxItemsOk w.maxItems m.key e.1 && Ty.maxItemsOk w.maxItems m.state e.2) = true)
       (fun ys e ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨h0, h1⟩ := two_terms hz
         rw [holds_andT, capT_iff _ m.key ys.1 e.1 (h0 ▸ hk), capT_iff _ m.state ys.2.1 e.2 (h1 ▸ hv),

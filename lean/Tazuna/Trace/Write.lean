@@ -48,7 +48,7 @@ theorem atShapes_declared {p : Step.Pending v.event} (h : AtShapes (shapes v) p)
       split at hr
       · cases hr; exact ⟨_, hd, rfl, rfl⟩
       · cases hr
-    | command | query | source => simp at hr
+    | command | query | topic => simp at hr
   · simp at hsh
 
 theorem atShapes_tys {p : Step.Pending v.event} (h : AtShapes (shapes v) p) :

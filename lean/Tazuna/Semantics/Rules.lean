@@ -63,7 +63,7 @@ inductive Illegal where
   | initialBounds
   /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade_limit`, a machine's
   `late_by_at_most` and a deadline's `within` below 0; in a model, the `resource_limit` and `try_limit` below 1, a budget below 0, and in a scope `bounds`'
-  `max_items`, a `bound`'s `max_items`, explore's `max_depth` and a value set's `outside_ids` below 0, and
+  `max_items`, a `bound`'s `max_items`, explore's `max_depth` and the `outside_ids` of a `values` below 0, and
   `max_steps`, explore's `max_states` and each of its `advances` below 1. A bound of no slots, a deadline before its trigger or an
   advance back in time means nothing, and a search of no depth, a cap of no state, an advance of no time or a limit of no work
   would read as a verdict. -/
@@ -187,7 +187,7 @@ inductive Finding where
   | nameNotLiteral (at_ : SpecPlace) (of : NamedBy)
   | handleNotFunction (at_ : SpecPlace) (of : DeclKind)
   | duplicateDeclaration (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
-  | unknownTopic (at_ : SpecPlace) (service source : String)
+  | unknownTopic (at_ : SpecPlace) (service topic : String)
   | unknownHandle (at_ : SpecPlace) (of : DeclKind) (name : String)
   | notPlain (at_ : SpecPlace) (role : TypeRole) (name : String)
   | tableKey (at_ : SpecPlace) (role : TypeRole) (name : String)
@@ -315,14 +315,14 @@ def DeclaredV.kind : DeclaredV r e c → DeclKind
   | .query .. => .query
   | .externalCommand .. => .externalCommand
   | .externalQuery .. => .externalQuery
-  | .source .. => .topic
+  | .topic .. => .topic
 
 def DeclaredV.types : DeclaredV r e c → List Ty
   | .command x => [r, e, c, x.payload, x.rejection]
   | .query x => [r, c, x.payload, x.result]
   | .externalCommand _ i o j _ => [i, o, j]
   | .externalQuery _ i o _ _ => [i, o]
-  | .source _ t _ => [t]
+  | .topic _ t _ => [t]
 
 def DeclaredV.wireTypes : DeclaredV r e c → List Ty
   | .command x => [x.payload, x.rejection]
@@ -651,7 +651,7 @@ def Defs.freshNameRules {G : List Ty} (defs : Defs G) : List Finding :=
 
 def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV v.event) : String :=
   if (v.subscriptions.filter (·.name == sub.name)).length ≤ 1 then sub.name
-  else match sub.source with
+  else match sub.declaredBy with
     | some o => o ++ "." ++ sub.name
     | none => sub.name
 
@@ -674,7 +674,7 @@ theorem Least.floors_of_below {rows : List Least} (h : Least.below rows = []) : 
   omega
 
 def ServiceV.leasts (v : ServiceV) : List Least :=
-  ⟨v.place, "cascade_limit", v.cascade, .zero⟩ ::
+  ⟨v.place, "cascade_limit", v.cascadeLimit, .zero⟩ ::
     (v.machines.filterMap fun m => match m.timers with
       | some ⟨_, .lateByAtMost b pl⟩ => some ⟨pl, "late_by_at_most", b, .zero⟩
       | _ => none) ++
@@ -725,14 +725,14 @@ theorem ServiceV.lineTypesAt_tys (v : ServiceV) : v.lineTypesAt.map (·.ty) = v.
 def DeclaredV.place {r e c : Ty} : DeclaredV r e c → SpecPlace
   | .command x => x.place
   | .query x => x.place
-  | .externalCommand _ _ _ _ pl | .externalQuery _ _ _ _ pl | .source _ _ pl => pl
+  | .externalCommand _ _ _ _ pl | .externalQuery _ _ _ _ pl | .topic _ _ pl => pl
 
-/-- The event type of each source the service declares, at its declaration. -/
-def ServiceV.sourcesAt (v : ServiceV) : List TypeAt :=
-  v.declarations.filterMap fun d => d.source?.map fun (n, t) => ⟨t, d.place, .event, n.name⟩
+/-- The event type of each topic the service declares, at its declaration. -/
+def ServiceV.topicsAt (v : ServiceV) : List TypeAt :=
+  v.declarations.filterMap fun d => d.topic?.map fun (n, t) => ⟨t, d.place, .event, n.name⟩
 
-theorem ServiceV.sourcesAt_tys (v : ServiceV) : v.sourcesAt.map (·.ty) = v.sources.map (·.2) := by
-  simp only [ServiceV.sourcesAt, ServiceOf.sources, List.map_filterMap]
+theorem ServiceV.topicsAt_tys (v : ServiceV) : v.topicsAt.map (·.ty) = v.topics.map (·.2) := by
+  simp only [ServiceV.topicsAt, ServiceOf.topics, List.map_filterMap]
   congr 1; funext d; cases d <;> rfl
 
 def ServiceV.stateTypesAt (v : ServiceV) : List TypeAt :=
@@ -746,7 +746,7 @@ def ServiceV.requestNames (v : ServiceV) : List (String × SpecPlace) :=
 machines, its topics, its reactions and its deadlines. -/
 def ServiceV.declaredNames (v : ServiceV) : List (String × SpecPlace) :=
   v.requestNames ++ (v.machines.map (fun m => (m.name, m.place)) ++
-    ((v.declarations.filterMap fun d => d.source?.map fun (n, _) => (n.name, d.place)) ++
+    ((v.declarations.filterMap fun d => d.topic?.map fun (n, _) => (n.name, d.place)) ++
       v.reactions.map (fun x => (x.name, x.place)) ++ v.deadlines.map fun r => (r.name, r.place)))
 
 def ServiceV.findings (v : ServiceV) : ServiceFindings :=
@@ -758,12 +758,12 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
   let names := (laterDups (·.1) v.declaredNames).map fun (n, pl) => .duplicateName pl .service n
   let subscriptionNames := (laterDups v.eventName v.subscriptions).map fun sub =>
     .duplicateName sub.place .service (v.eventName sub)
-  let wireList := v.lineTypesAt ++ v.sourcesAt
+  let wireList := v.lineTypesAt ++ v.topicsAt
   let wireTypes := wireList.filterMap fun x => if x.ty.wire then none else some (.notPlain x.place x.role x.name)
   let stateTypes := v.stateTypesAt.filterMap fun x =>
     if x.ty.wire then none else some (.notPlain x.place x.role x.name)
   let unknown := v.subscriptions.filterMap fun sub =>
-    if sub.source.isSome then none else some (.unknownTopic sub.place v.name sub.name)
+    if sub.declaredBy.isSome then none else some (.unknownTopic sub.place v.name sub.name)
   let rejections := v.commands.filterMap fun c => if c.rejection.rejectable then none else
     some (.rejectionType c.place .command c.name)
   let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered then none else
@@ -843,7 +843,7 @@ theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : r
   List.flatMap_eq_nil_iff.1 h r hr
 
 def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
-  | .source n t _ => v.subscriptions.any fun sub => sub.handle == n && (Ty.same sub.event t).isSome
+  | .topic n t _ => v.subscriptions.any fun sub => sub.handle == n && (Ty.same sub.event t).isSome
   | d@(.command _) | d@(.query _) => v.declarations.any (·.key.same d.key)
   | d => v.declared.any fun (_, d') => d'.key.same d.key
 
@@ -853,7 +853,7 @@ def DeclKind.named (k : DeclKind) : Option String → String → String
 
 def ValuesForV.owner (v : ServiceV) (vs : ValuesForV) : Option String :=
   match vs.input with
-  | .source n t _ => (v.subscriptions.find? fun sub => sub.handle == n && (Ty.same sub.event t).isSome).bind (·.source)
+  | .topic n t _ => (v.subscriptions.find? fun sub => sub.handle == n && (Ty.same sub.event t).isSome).bind (·.declaredBy)
   | d => (v.declared.find? fun (_, d') => d'.key.same d.key).map (·.1)
 
 def ValuesForV.text (v : ServiceV) (vs : ValuesForV) : String := vs.input.kind.named (vs.owner v) vs.input.name
@@ -929,7 +929,7 @@ def ServiceV.ruleNameRules (v : ServiceV) : List Finding :=
   let check {t : Ty} (rs : List (RuleV t)) : List Finding :=
     (laterDups (·.name.1) rs).map fun r => .duplicateName r.place .ruleList r.name.1
   check v.invariants ++ v.machines.flatMap (fun m => check m.invariants) ++
-    v.commands.flatMap (fun c => check c.accepts ++ check c.ensures) ++ v.queries.flatMap fun q => check q.accepts
+    v.commands.flatMap (fun c => check c.validates ++ check c.ensures) ++ v.queries.flatMap fun q => check q.validates
 
 /-- Each item whose name differs only by ASCII case from an earlier item's, with that earlier item; an item whose name
 an earlier item has exactly is a duplicate, not a twin. -/
@@ -955,7 +955,7 @@ def SpecV.givenNames (s : SpecV) : List (String × SpecPlace) :=
     (v.name, v.place) :: v.machines.map (fun m => (m.name, m.place)) ++ v.reactions.map (fun x => (x.name, x.place)) ++
       v.deadlines.map (fun r => (r.name, r.place)) ++
       rules v.invariants ++ v.machines.flatMap (fun m => rules m.invariants) ++
-      v.commands.flatMap (fun c => rules c.accepts ++ rules c.ensures) ++ v.queries.flatMap fun q => rules q.accepts) ++
+      v.commands.flatMap (fun c => rules c.validates ++ rules c.ensures) ++ v.queries.flatMap fun q => rules q.validates) ++
     s.externals.map fun x => (x.name, x.place)
 
 def nameCharacterRules (names : List (String × SpecPlace)) : List Finding :=

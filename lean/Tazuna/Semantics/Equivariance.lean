@@ -174,7 +174,7 @@ theorem Self.commands_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d �
   obtain ⟨d, hd, hdx⟩ := List.mem_filterMap.1 hx
   match d, hdx, h d hd rfl with
   | .command _, rfl, hs => exact hs
-  | .query _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _ | .source .., h, _ => cases h
+  | .query _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _ | .topic .., h, _ => cases h
 
 theorem Self.queries_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d ∈ ds, d = d → DeclaredV.Self R d) :
     ∀ x ∈ ds.filterMap DeclaredV.query?, QueryV.Self R x := by
@@ -182,7 +182,7 @@ theorem Self.queries_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d �
   obtain ⟨d, hd, hdx⟩ := List.mem_filterMap.1 hx
   match d, hdx, h d hd rfl with
   | .query _, rfl, hs => exact hs
-  | .command _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _ | .source .., h, _ => cases h
+  | .command _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _ | .topic .., h, _ => cases h
 
 theorem rel0_outsides {c : Ty} : {xs ys : List c.den0} → Forall2 (Ty.rel0 R c) xs ys →
     Ty.rel0 R (.list (Ty.origin c)) (xs.map fun x => .inl (x, ())) (ys.map fun y => .inl (y, ()))
@@ -456,7 +456,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     exact hw
   | externalCommand => rintro _ _ _; rfl
   | externalQuery => rintro ⟨f, _⟩ ⟨f', _⟩ ⟨hf, -⟩; exact ⟨rfl, hf⟩
-  | source => rintro _ _ _; rfl
+  | topic => rintro _ _ _; rfl
   | requestExternalCommand =>
     rintro ⟨n, x, f, ⟨⟩⟩ ⟨n', x', f', ⟨⟩⟩ ⟨hn, hx, hf, -⟩
     obtain rfl : n = n' := hn

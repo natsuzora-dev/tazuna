@@ -85,7 +85,7 @@ def watch : MachineV .int .int :=
       .lateByAtMost 2 default⟩, entry := .closed (.lam (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5) default) (.list (.cons pingE .nil) default) (.list .nil default))),
     invariants := [], place := default }
 
-private def addAccepts : Expr [] [] (Ty.fn [.int] Ty.bool) := .lam (.bin .lt (.var .here) (.int 100) default)
+private def addValidates : Expr [] [] (Ty.fn [.int] Ty.bool) := .lam (.bin .lt (.var .here) (.int 100) default)
 private def addDecide : Expr [] [] (Ty.fn [Ty.commandContext .int .int .int] (Ty.result (.list .int) .str)) :=
   .lam (.call (.prim .require [.list .int, .str] rfl default)
     (.cons (.bin .lt (.int 0) (payloadE (.var .here)) default) (.cons (.str (str! "positive"))
@@ -98,7 +98,7 @@ private def addEnsures : Expr [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) :=
 def add : CommandV .int .int .int :=
   { handle := "add", payload := .int, rejection := .str, reach := Ty.ownAllowed,
     callers := [Step.outside (c := .int) (1 : Int), Step.own], own := fun _ => rfl,
-    accepts := [{ name := str! "small", holds := .closed addAccepts, place := default }], decide := .closed addDecide,
+    validates := [{ name := str! "small", holds := .closed addValidates, place := default }], decide := .closed addDecide,
     ensures := [{ name := str! "grows", holds := .closed addEnsures, place := default }], place := default }
 
 private def ruleListE {Γ : List Ty} {t : Ty} (n : String) (holds : Expr [] Γ (.dsl .closure [Ty.fn [t] Ty.bool]))
@@ -108,22 +108,22 @@ private def ruleListE {Γ : List Ty} {t : Ty} (n : String) (holds : Expr [] Γ (
 private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .int, .str, Ty.ownAllowed]) :=
   .call (.prim .command [.int, .int, .int, .int, .str, Ty.ownAllowed] rfl ⟨default, ⟨"examples", "add"⟩⟩)
     (.cons (.call (.prim .outsideAndOwn [.int] rfl default) (.cons (.int 1) (.cons (.list .nil default) .nil)))
-      (.cons (ruleListE "small" (keptE 2 addAccepts)) (.cons (keptE 3 addDecide)
+      (.cons (ruleListE "small" (keptE 2 addValidates)) (.cons (keptE 3 addDecide)
         (.cons (ruleListE "grows" (keptE 4 addEnsures)) .nil))))
 
 def total : QueryV .int .int :=
   { handle := "total", payload := .int, result := .int, reach := Ty.outsideOnly,
-    callers := [Step.outside (c := .int) (1 : Int)], own := by decide, accepts := [],
+    callers := [Step.outside (c := .int) (1 : Int)], own := by decide, validates := [],
     resolve := .closed (.lam (queryRecordsE (.var .here))), place := default }
 
 def svc : ServiceV :=
   { name := "sum", records := .int, event := .int, caller := .int, initial := (0 : Int),
     apply := .closed (.lam (.bin .add (applyRecordsE (.var .here)) (.var (.there .here)) default)),
-    subscriptions := [{ source := some "peer", handle := "moved", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
+    subscriptions := [{ declaredBy := some "peer", handle := "moved", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
     declarations := [.command add, .query total],
     machines := [watch], reactions := [],
     invariants := [ruleV "under 50" (.bin .lt (.var .here) (.int 50) default)], deadlines := [],
-    cascade := 2, place := default,
+    cascadeLimit := 2, place := default,
     declared := [("mail", .externalCommand "ping" .str .int .str default)] }
 
 theorem iteE_cases {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr [] Γ r) (ρ : Ty.dens Γ) :
@@ -290,10 +290,10 @@ def askingUntil : List (Input asking) :=
 #guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩]) == "notEnabled responseBreaks"
 #guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩, .response 0 ⟨.int, (3 : Int)⟩]) == "accepted"
 def specWith (xs : List ExternalV) : SpecV := Prim.spec.den default [] rfl (([svc.decl] : List ServiceDecl), xs, ())
-#guard ((specWith [⟨"text", [.source "moved" .str default], default⟩, ⟨"clock", [.source "moved" .int default], default⟩]).services.map fun v =>
-  v.subscriptions.map (·.source)) == [[some "clock"]]
-#guard ((specWith [⟨"text", [.source "moved" .str default], default⟩]).services.map fun v => v.subscriptions.map (·.source)) == [[none]]
-#guard ((SpecV.illegal [] (specWith [⟨"text", [.source "moved" .str default], default⟩]) [] [] (fun _ => [])) |>.filter (·.kind == .unknownTopic)).length == 1
+#guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩, ⟨"clock", [.topic "moved" .int default], default⟩]).services.map fun v =>
+  v.subscriptions.map (·.declaredBy)) == [[some "clock"]]
+#guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩]).services.map fun v => v.subscriptions.map (·.declaredBy)) == [[none]]
+#guard ((SpecV.illegal [] (specWith [⟨"text", [.topic "moved" .str default], default⟩]) [] [] (fun _ => [])) |>.filter (·.kind == .unknownTopic)).length == 1
 #guard (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
 private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .request [.int]) :=
@@ -307,10 +307,10 @@ def perKey : MachineV (.bag .int) .int :=
 def keyed : ServiceV :=
   { name := "keyed", records := .bag .int, event := .int, caller := .int, initial := ([] : List Int),
     apply := .closed (.lam (applyRecordsE (.var .here))),
-    subscriptions := [{ source := some "p", handle := "e", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
+    subscriptions := [{ declaredBy := some "p", handle := "e", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
     declarations := [], machines := [perKey], reactions := [],
     invariants := [], deadlines := [],
-    cascade := 2, place := default,
+    cascadeLimit := 2, place := default,
     declared := [("x", .externalQuery "ping" .int .int (.closed (.lam (.bin .lt (.int 0) (.int 1) default))) default)] }
 instance runnable_keyed : Runnable keyed := Runnable.of_requests (by
     intro m hm key st records now req heff

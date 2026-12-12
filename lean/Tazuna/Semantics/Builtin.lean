@@ -121,12 +121,12 @@ def Ty.toOption {t : Ty} : (Ty.option t).den → Option t.den
   | .inl (x, ()) => Option.some x
   | .inr _ => Option.none
 
-def sourceOwner (sources : List (String × HandleName × Ty)) (name : HandleName) (t : Ty) : Option String :=
-  (sources.find? fun (_, n, u) => n == name && (Ty.same t u).isSome).map (·.1)
+def topicOwner (topics : List (String × HandleName × Ty)) (name : HandleName) (t : Ty) : Option String :=
+  (topics.find? fun (_, n, u) => n == name && (Ty.same t u).isSome).map (·.1)
 
-theorem sourceOwner_mem {sources : List (String × HandleName × Ty)} {name : HandleName} {t : Ty} {o : String}
-    (h : o ∈ sourceOwner sources name t) : (o, name, t) ∈ sources := by
-  simp only [sourceOwner, Option.mem_def, Option.map_eq_some_iff] at h
+theorem topicOwner_mem {topics : List (String × HandleName × Ty)} {name : HandleName} {t : Ty} {o : String}
+    (h : o ∈ topicOwner topics name t) : (o, name, t) ∈ topics := by
+  simp only [topicOwner, Option.mem_def, Option.map_eq_some_iff] at h
   obtain ⟨⟨o', n, u⟩, hf, rfl⟩ := h
   have hp := List.find?_some hf
   simp only [Bool.and_eq_true, beq_iff_eq] at hp
@@ -134,19 +134,19 @@ theorem sourceOwner_mem {sources : List (String × HandleName × Ty)} {name : Ha
   obtain ⟨⟨rfl⟩, -⟩ := Option.isSome_iff_exists.1 hs
   exact List.mem_of_find?_eq_some hf
 
-theorem resolve_sourced (services : List ServiceDecl) (externals : List ExternalV)
+theorem resolve_topicsDeclared (services : List ServiceDecl) (externals : List ExternalV)
     (declared : List (String × ExternalDeclaredV)) :
-    let sources := services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
-    let vs := services.map (·.resolve declared (sourceOwner sources))
-    ∀ v ∈ vs, ∀ sub ∈ v.subscriptions, ∀ o ∈ sub.source,
-      (o, sub.handle, sub.event) ∈ vs.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries) := by
-  intro sources vs v hv sub hsub o ho
-  have hvs : vs.flatMap (·.sourceEntries) = services.flatMap (·.sourceEntries) := by
+    let topics := services.flatMap (·.topicEntries) ++ externals.flatMap (·.topicEntries)
+    let vs := services.map (·.resolve declared (topicOwner topics))
+    ∀ v ∈ vs, ∀ sub ∈ v.subscriptions, ∀ o ∈ sub.declaredBy,
+      (o, sub.handle, sub.event) ∈ vs.flatMap (·.topicEntries) ++ externals.flatMap (·.topicEntries) := by
+  intro topics vs v hv sub hsub o ho
+  have hvs : vs.flatMap (·.topicEntries) = services.flatMap (·.topicEntries) := by
     simp only [vs, List.flatMap_map]; rfl
   obtain ⟨d, -, rfl⟩ := List.mem_map.1 hv
   obtain ⟨s, -, rfl⟩ := List.mem_map.1 hsub
   rw [hvs]
-  exact sourceOwner_mem ho
+  exact topicOwner_mem ho
 
 def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true → (p.ty.inst args).den
   | .length, _, _, _ => fun (s, ()) => Gleam.length s.1
@@ -195,11 +195,11 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     let services : List ServiceDecl := services
     let externals : List ExternalV := externals
     let declared := externals.flatMap fun x => x.declarations.map (x.name, ·)
-    let sources := services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
-    ⟨services.map (·.resolve declared (sourceOwner sources)), externals, resolve_sourced services externals declared,
+    let topics := services.flatMap (·.topicEntries) ++ externals.flatMap (·.topicEntries)
+    ⟨services.map (·.resolve declared (topicOwner topics)), externals, resolve_topicsDeclared services externals declared,
       by simp [ServiceDecl.resolve, declared]⟩
   | .service, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
-    fun (name, initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines, cascade, ()) =>
+    fun (name, initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines, cascadeLimit, ()) =>
     let R := (Ty.param 0).inst args
     let E := (Ty.param 1).inst args
     let C := (Ty.param 2).inst args
@@ -208,20 +208,20 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
       { name := name.1, records := R, event := E, caller := C,
         initial := Prim.dn d (.param 0) rfl initial, apply,
         declarations, subscriptions, machines, reactions,
-        invariants, deadlines, cascade, place := pl }
+        invariants, deadlines, cascadeLimit, place := pl }
     Subtype.mk (p := fun (v : ServiceDecl) => v.records = R) v rfl
   | .anyService, _, _, _ => fun (v, ()) => v.1
   | .command, ⟨pl, name⟩, args, _ =>
-    fun (callers, accepts, decide, ensures, ()) =>
+    fun (callers, validates, decide, ensures, ()) =>
     Subtype.mk (p := fun (x : CommandV _ _ _) => x.payload = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
     { handle := name, payload := (Ty.param 3).inst args, rejection := (Ty.param 4).inst args,
-      reach := (Ty.param 5).inst args, callers := callers.1, own := callers.2, accepts, decide, ensures, place := pl }
+      reach := (Ty.param 5).inst args, callers := callers.1, own := callers.2, validates, decide, ensures, place := pl }
     ⟨rfl, rfl⟩
   | .query, ⟨pl, name⟩, args, _ =>
-    fun (callers, accepts, resolve, ()) =>
+    fun (callers, validates, resolve, ()) =>
     Subtype.mk (p := fun (x : QueryV _ _) => x.payload = (Ty.param 2).inst args ∧ x.result = (Ty.param 3).inst args)
     { handle := name, payload := (Ty.param 2).inst args, result := (Ty.param 3).inst args,
-      reach := (Ty.param 4).inst args, callers := callers.1, own := callers.2, accepts, resolve, place := pl }
+      reach := (Ty.param 4).inst args, callers := callers.1, own := callers.2, validates, resolve, place := pl }
     ⟨rfl, rfl⟩
   | .outside, _, _, h => let d := Prim.dataOf h rfl
     fun (first, others, ()) =>
@@ -234,7 +234,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
         fun _ => List.any_eq_true.2 ⟨.inr (.inl ()), List.mem_append_right _ (List.mem_singleton.2 rfl), rfl⟩⟩
   | .declareCommand, _, _, _ => fun (x, ()) => .command x.1
   | .declareQuery, _, _, _ => fun (x, ()) => .query x.1
-  | .declareTopic, ⟨pl, _⟩, args, _ => fun (name, ()) => .source name ((Ty.param 3).inst args) pl
+  | .declareTopic, ⟨pl, _⟩, args, _ => fun (name, ()) => .topic name ((Ty.param 3).inst args) pl
   | .declareExternalCommand, ⟨pl, _⟩, args, _ => fun (name, ()) =>
     .externalCommand name ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args) pl
   | .declareExternalQuery, ⟨pl, _⟩, args, _ => fun ((name, holds), ()) =>
@@ -254,7 +254,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     ⟨name.1, declarations.filterMap DeclaredV.external?, pl⟩
   | .externalCommand, ⟨_, name⟩, _, _ => fun () => name
   | .externalQuery, ⟨_, name⟩, _, _ => fun (ensures, ()) => (name, ensures)
-  | .source, ⟨_, name⟩, _, _ => fun () => name
+  | .topic, ⟨_, name⟩, _, _ => fun () => name
   | .requestExternalCommand, _, args, h => let d := Prim.dataOf h rfl
     fun (name, payload, onResponse, ()) => .external
     { handle := name, payload := (Ty.param 1).inst args, result := (Ty.param 2).inst args,
@@ -294,7 +294,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .valuesFor, ⟨pl, _⟩, _, _ => fun (payload, vs, ()) => ⟨_, payload.1, payload.2.1, payload.2.2, vs, pl⟩
   | .commandInput, _, args, _ => fun (x, ()) => ⟨(Ty.param 1).inst args, (Ty.param 2).inst args, .command x.1⟩
   | .queryInput, _, args, _ => fun (x, ()) => ⟨Ty.nil, (Ty.param 1).inst args, .query x.1⟩
-  | .topicInput, ⟨pl, _⟩, args, _ => fun (name, ()) => ⟨Ty.nil, Ty.nil, .source name ((Ty.param 1).inst args) pl⟩
+  | .topicInput, ⟨pl, _⟩, args, _ => fun (name, ()) => ⟨Ty.nil, Ty.nil, .topic name ((Ty.param 1).inst args) pl⟩
   | .externalCommandInput, ⟨pl, _⟩, args, _ => fun (name, ()) =>
     ⟨Ty.nil, Ty.nil, .externalCommand name ((Ty.param 1).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args) pl⟩
   | .externalQueryInput, ⟨pl, _⟩, args, _ => fun ((name, holds), ()) =>

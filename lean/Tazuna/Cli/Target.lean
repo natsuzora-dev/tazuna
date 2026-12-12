@@ -29,7 +29,7 @@ inductive InputStep where
   /-- A response to the external's request `name`, sent by the requester (a machine or reaction) with the payload's
   literal parts, and the start of its send site's digest where another response kind agrees on all of those. -/
   | response (external name requester payload : String) (digest : Option String)
-  | event (source : String) (name : String)
+  | event (declaredBy : String) (name : String)
   | clock
   | timer (machine : String)
 deriving DecidableEq, Repr

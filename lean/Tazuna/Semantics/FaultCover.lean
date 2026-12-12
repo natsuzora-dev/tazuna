@@ -7,7 +7,7 @@ open Step
 
 /-- Every target a fault of the service can break, in a fixed order, each once: each rule name of its invariants
 and of its machines' invariants, each rule name of each command's `ensures`, the
-cascade bound, and each command or query whose callers include `Own`. -/
+cascade limit, and each command or query whose callers include `Own`. -/
 def faultTargetsOf (v : ServiceV) : List FaultTarget :=
   dedupBy (· == ·) <|
     ((RuleV.names v.invariants).map (.invariant none ·)) ++
@@ -121,7 +121,7 @@ theorem finish_from [Runnable v] (s0 : State v) (x : Step.Acc v) :
     ∀ f, (Step.finish s0 x).outcome = .halted (.fault f) → FaultFrom v f := by
   intro f hf
   unfold Step.finish Step.ended at hf
-  cases hs : Step.settle v.cascadeNat x with
+  cases hs : Step.settle v.cascadeLimitNat x with
   | error e =>
     rw [hs] at hf
     obtain rfl : e = f := by simpa using hf

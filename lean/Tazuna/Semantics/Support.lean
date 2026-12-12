@@ -217,7 +217,7 @@ theorem runCommand_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
   have ha1 : Below Acc.Self (a.state.fresh + 1) { a with state := { a.state with fresh := a.state.fresh + 1 } } :=
     below_fresh ha
   unfold runCommand execCommand at h
-  cases had : rulesBroken x.accepts i with
+  cases had : rulesBroken x.validates i with
   | some _ => simp [had] at h
   | none =>
     simp only [had] at h
@@ -259,7 +259,7 @@ theorem runQuery_self [Runnable v] (hv : v.Equivariant) {a : Acc v}
     ∀ b, runQuery a x i f = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
   intro b h
   unfold runQuery at h
-  cases had : rulesBroken x.accepts i with
+  cases had : rulesBroken x.validates i with
   | some _ => simp [had] at h
   | none =>
     simp only [had] at h
@@ -287,7 +287,7 @@ theorem runCommand_fresh [Runnable v] {a b : Acc v} {x : CommandV v.records v.ev
     {i : x.payload.den0} {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
     (h : runCommand a x i f = .ok b) : b.state.fresh = a.state.fresh + 1 := by
   unfold runCommand execCommand at h
-  cases had : rulesBroken x.accepts i with
+  cases had : rulesBroken x.validates i with
   | some _ => simp [had] at h
   | none =>
     simp only [had] at h

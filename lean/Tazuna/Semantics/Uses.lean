@@ -640,8 +640,8 @@ def RuleV.anys {t : Ty} (rs : List (RuleV t)) : List AnyClosure := rs.map (·.ho
 
 def rootFuns (v : ServiceV) : List AnyClosure :=
   [v.apply.any] ++ RuleV.anys v.invariants ++
-    v.commands.flatMap (fun x => RuleV.anys x.accepts ++ [x.decide.any] ++ RuleV.anys x.ensures) ++
-    v.queries.flatMap (fun q => RuleV.anys q.accepts ++ [q.resolve.any]) ++
+    v.commands.flatMap (fun x => RuleV.anys x.validates ++ [x.decide.any] ++ RuleV.anys x.ensures) ++
+    v.queries.flatMap (fun q => RuleV.anys q.validates ++ [q.resolve.any]) ++
     v.machines.flatMap (fun m =>
       [m.instances.any, m.on.any] ++ m.timers.toList.map (·.due.any) ++ RuleV.anys m.invariants ++ [m.entry.any]) ++
     v.reactions.map (·.react.any) ++ v.subscriptions.map (·.wrap.any) ++
@@ -649,18 +649,18 @@ def rootFuns (v : ServiceV) : List AnyClosure :=
 
 def keptFuns : ServiceV → List AnyClosure
   | ⟨⟨_name, _records, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines,
-      _cascade, _place⟩, _declared⟩ =>
+      _cascadeLimit, _place⟩, _declared⟩ =>
     [apply.any] ++ RuleV.anys invariants ++
-      (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _payload, _rejection, _reach, _callers, _own, accepts, decide, ensures, _place⟩ : CommandV _records _event _caller) =>
-        RuleV.anys accepts ++ [decide.any] ++ RuleV.anys ensures) ++
-      (declarations.filterMap DeclaredV.query?).flatMap (fun (⟨_name, _payload, _result, _reach, _callers, _own, accepts, resolve, _place⟩ : QueryV _records _caller) =>
-        RuleV.anys accepts ++ [resolve.any]) ++
+      (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _payload, _rejection, _reach, _callers, _own, validates, decide, ensures, _place⟩ : CommandV _records _event _caller) =>
+        RuleV.anys validates ++ [decide.any] ++ RuleV.anys ensures) ++
+      (declarations.filterMap DeclaredV.query?).flatMap (fun (⟨_name, _payload, _result, _reach, _callers, _own, validates, resolve, _place⟩ : QueryV _records _caller) =>
+        RuleV.anys validates ++ [resolve.any]) ++
       machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, entry, invariants, _place⟩ :
           MachineV _records _event) =>
         [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _lateness⟩ : TimersV _ _ _) => due.any) ++
           RuleV.anys invariants ++ [entry.any]) ++
       reactions.map (fun (⟨_name, react, _place⟩ : ReactionV _records _event) => react.any) ++
-      subscriptions.map (fun (⟨⟨_name, _sourceEvent, wrap, _place⟩, _source⟩ : SubscriptionV _event) => wrap.any) ++
+      subscriptions.map (fun (⟨⟨_name, _topicEvent, wrap, _place⟩, _declaredBy⟩ : SubscriptionV _event) => wrap.any) ++
       deadlines.flatMap (fun (⟨_name, after, then_, _within, at_, _place⟩ : DeadlineV _records _event) =>
         [after.any, then_.any, at_.any])
 

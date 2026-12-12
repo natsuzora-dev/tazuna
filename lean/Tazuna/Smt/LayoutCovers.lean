@@ -202,7 +202,7 @@ theorem externalShapesAt_site {ds : List (String × ExternalDeclaredV)} {e : Ty}
     split at hs
     · cases hs; exact mem_sitesOf.1 ha
     · cases hs
-  | command | query | source => simp at hd
+  | command | query | topic => simp at hd
 
 theorem mem_eventTys {v : ServiceV} {Γ : List Ty} {u e : Ty} {s : DataSite Γ (.fn [u] (.list e))}
     (h : s.any ∈ reachSites v) : e ∈ eventTys v := by
@@ -278,7 +278,7 @@ theorem externalShapesAt_mono {ds : List (String × ExternalDeclaredV)} {e : Ty}
     obtain ⟨es, hes, hsh⟩ := List.mem_flatMap.1 hsh
     obtain ⟨a, ha, he⟩ := List.mem_filterMap.1 hsh
     exact List.mem_flatMap.2 ⟨es, sitesOf_mono h hes, List.mem_filterMap.2 ⟨a, sitesOf_mono h ha, he⟩⟩
-  | command | query | source => simp at hsh
+  | command | query | topic => simp at hsh
 
 theorem covers_uses (v : ServiceV) {bnd : BoundsV v.records} {S : List AnySite}
     (hP : ∀ s ∈ S, s ∈ reachSites v) (hw : ∀ s ∈ S, (Ty.tuple s.1).within tb = true) :
@@ -521,14 +521,14 @@ theorem root_invariants : ∀ r ∈ v.invariants, r.holds.any ∈ rootFuns v := 
   exact .inr (.inl ⟨r, hr, rfl⟩)
 
 theorem root_command {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) :
-    (∀ r ∈ x.accepts, r.holds.any ∈ rootFuns v) ∧ x.decide.any ∈ rootFuns v ∧ (∀ r ∈ x.ensures, r.holds.any ∈ rootFuns v) := by
+    (∀ r ∈ x.validates, r.holds.any ∈ rootFuns v) ∧ x.decide.any ∈ rootFuns v ∧ (∀ r ∈ x.ensures, r.holds.any ∈ rootFuns v) := by
   simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,
     or_false, or_assoc]
   exact ⟨fun r hr => .inr (.inr (.inl ⟨x, hx, .inl ⟨r, hr, rfl⟩⟩)), .inr (.inr (.inl ⟨x, hx, .inr (.inl rfl)⟩)),
     fun r hr => .inr (.inr (.inl ⟨x, hx, .inr (.inr ⟨r, hr, rfl⟩)⟩))⟩
 
 theorem root_query {q : QueryV v.records v.caller} (hq : q ∈ v.queries) :
-    (∀ r ∈ q.accepts, r.holds.any ∈ rootFuns v) ∧ q.resolve.any ∈ rootFuns v := by
+    (∀ r ∈ q.validates, r.holds.any ∈ rootFuns v) ∧ q.resolve.any ∈ rootFuns v := by
   simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,
     or_false, or_assoc]
   exact ⟨fun r hr => .inr (.inr (.inr (.inl ⟨q, hq, .inl ⟨r, hr, rfl⟩⟩))), .inr (.inr (.inr (.inl ⟨q, hq, .inr rfl⟩)))⟩

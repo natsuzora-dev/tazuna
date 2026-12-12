@@ -395,7 +395,7 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
   | .rule, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok trivial
   | .spec, _, _, _ | .service, _, _, _ | .anyService, _, _, _ | .machine, _, _, _ | .anyMachine, _, _, _ | .timers, _, _, _ | .noTimers, _, _, _ | .lateByAtMost, _, _, _
   | .unbounded, _, _, _ | .reaction, _, _, _
-  | .external, _, _, _ | .source, _, _, _ | .declareCommand, _, _, _ | .declareQuery, _, _, _ | .declareTopic, _, _, _ | .declareExternalCommand, _, _, _
+  | .external, _, _, _ | .topic, _, _, _ | .declareCommand, _, _, _ | .declareQuery, _, _, _ | .declareTopic, _, _, _ | .declareExternalCommand, _, _, _
   | .declareExternalQuery, _, _, _ | .subscribe, _, _, _ | .model, _, _, _ | .scope, _, _, _ | .bounds, _, _, _ | .values, _, _, _ | .valuesFor, _, _, _ | .explore, _, _, _ | .search, _, _, _
   | .commandInput, _, _, _ | .queryInput, _, _, _ | .topicInput, _, _, _ | .externalCommandInput, _, _, _ | .externalQueryInput, _, _, _ | .budgets, _, _, _ | .bound, _, _, _ | .instancesBound, _, _, _ | .deadline, _, _, _ => trivial
 

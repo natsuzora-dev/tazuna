@@ -40,7 +40,7 @@ theorem relData_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v 
   | .dsl .spec _, _, _, _, hv | .dsl .service _, _, _, _, hv | .dsl .command _, _, _, _, hv
   | .dsl .query _, _, _, _, hv | .dsl .machine _, _, _, _, hv | .dsl .reaction _, _, _, _, hv
   | .dsl .external _, _, _, _, hv | .dsl .externalCommand _, _, _, _, hv | .dsl .externalQuery _, _, _, _, hv
-  | .dsl .source _, _, _, _, hv | .dsl .declared _, _, _, _, hv | .dsl .inputKind _, _, _, _, hv | .dsl .explore _, _, _, _, hv | .dsl .search _, _, _, _, hv | .dsl .subscription _, _, _, _, hv
+  | .dsl .topic _, _, _, _, hv | .dsl .declared _, _, _, _, hv | .dsl .inputKind _, _, _, _, hv | .dsl .explore _, _, _, _, hv | .dsl .search _, _, _, _, hv | .dsl .subscription _, _, _, _, hv
   | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .valuesFor _, _, _, _, hv | .dsl .bound _, _, _, _, hv | .dsl .deadline _, _, _, _, hv
   | .dsl .closure _, _, _, _, hv | .dsl .requestClosure _, _, _, _, hv => by simp [RelData, RelWith, RelDsl.base] at hv
 termination_by t => sizeOf t

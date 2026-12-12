@@ -31,7 +31,7 @@ pub fn spec() -> tazuna.Spec {
 /// The model a commit is checked in. explore looks 6 inputs deep, one past the
 /// longest life of a record here (a parcel: ordered, paid, labelled, scanned,
 /// then late). explore tries the values on both sides of each bound a rule
-/// writes, the value sets add the values no rule names, and each service's
+/// writes, `values` adds the values no rule names, and each service's
 /// state cap is about 1.2 million steps over the inputs a state tries with
 /// those values, so explore's share of the run is about 6 million steps.
 pub fn model() -> tazuna.Model {

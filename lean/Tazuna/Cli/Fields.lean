@@ -471,8 +471,8 @@ def findingLine : Ir.Finding → AnyLine
   | .duplicateDeclaration w of name declaredBy => let p := w; ⟨.illegal .duplicateDeclaration, line% (.illegal .duplicateDeclaration) {
       file := p.file, line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩,
       name := name, declaredBy := declaredBy }⟩
-  | .unknownTopic w service source => let p := w; ⟨.illegal .unknownTopic, line% (.illegal .unknownTopic) { file := p.file,
-      line := (p.line : Int), col := (p.col : Int), service := service, name := source }⟩
+  | .unknownTopic w service topic => let p := w; ⟨.illegal .unknownTopic, line% (.illegal .unknownTopic) { file := p.file,
+      line := (p.line : Int), col := (p.col : Int), service := service, name := topic }⟩
   | .unknownHandle w of name => let p := w; ⟨.illegal .unknownHandle, line% (.illegal .unknownHandle) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name }⟩
   | .notPlain w role name => let p := w; ⟨.illegal .notPlain, line% (.illegal .notPlain) { file := p.file,

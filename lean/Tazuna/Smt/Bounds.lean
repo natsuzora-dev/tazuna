@@ -45,7 +45,7 @@ theorem writtenSlots_ge {r : Ty} (t : Ty) : (cs : List (BoundV r)) → (m : Nat)
       · exact absurd ht hc
       · exact h2 c' hc' ht
 
-theorem atMost_le_slots {r : Ty} (b : BoundsV r) (c : BoundV r) (hc : c ∈ b.except) :
+theorem maxItems_le_slots {r : Ty} (b : BoundsV r) (c : BoundV r) (hc : c ∈ b.except) :
     c.maxItemsNat ≤ writtenSlots b c.of.ty :=
   (writtenSlots_ge c.of.ty b.except _).2 c hc (by simp [BoundV.bounds, Ty_same_self])
 

@@ -82,7 +82,7 @@ variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : RulesCode L v.records)
     (now : Term .int) (fresh : Term .int) (pending : Term (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
-  let ⟨so, cs⟩ ← encodeSettle L P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
+  let ⟨so, cs⟩ ← encodeSettle L P live v shs senv apply senv.dflt now v.cascadeLimitNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
   let (rules, ci) ← encodeInvariants L senv.tys.records inv so.terms.done.records
@@ -142,8 +142,8 @@ def Finished (M : Model) (L : Layout)
 
 def finishFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)) (a1 : Step.Acc v) :
     Prop :=
-  settleFits S v.cascadeNat 0 a1 ∧
-    ∀ a2, Step.settleFrom v.cascadeNat 0 a1 = .ok a2 →
+  settleFits S v.cascadeLimitNat 0 a1 ∧
+    ∀ a2, Step.settleFrom v.cascadeLimitNat 0 a1 = .ok a2 →
       a2.state.pending.length ≤ S (pendingTable shs) ∧ RuleV.appFits S v.invariants a2.state.records ∧
       instChecksFit S a2.state.records a2.state.now a2.state.machines ∧ instFitsAt S v.machines a2.state.records ∧
       w.state a2.state = true
@@ -201,11 +201,11 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     have e3' : fresh.denote M = .int (Int.ofNat a1.state.fresh) := by rw [← hA]; exact e3
     have hnow1 : now.denote M = .int a1.state.now := by rw [← hA]; exact hnow
     obtain ⟨es, hrel⟩ := settle_encode chk hshs hshp happ hca senv J hJl hJr
-      v.cascadeNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 hS1 hnow1 rfl e1' e2' e3' hn1 hq1' hset hcx
+      v.cascadeLimitNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 hS1 hnow1 rfl e1' e2' e3' hn1 hq1' hset hcx
     rw [finishFits, holds_andT]
     have key : ∀ hcs : Holds M cs, (Holds M (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf
         (boundsT L so.terms.done.records so.terms.done.tables)))))) ↔
-        ∀ a2, Step.settleFrom v.cascadeNat 0 a1 = .ok a2 →
+        ∀ a2, Step.settleFrom v.cascadeLimitNat 0 a1 = .ok a2 →
           a2.state.pending.length ≤ L.count (pendingTable shs) ∧ RuleV.appFits L.count v.invariants a2.state.records ∧
           instChecksFit L.count a2.state.records a2.state.now a2.state.machines ∧
           instFitsAt L.count v.machines a2.state.records ∧ L.written.state a2.state = true) := by
@@ -237,7 +237,7 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
         have ep := pending_exact hpend hS hw hh hp hq hpe
         have ei := invariants_exact v.invariants v.records_data hinvc hci0 recs2 f1 hi
         have ek := (instChecks_encode recs2 _ f1 hnow v.machines _ _ _ f2 (fun m hm => (chk.keys m hm).2) hck).1
-        have hall : ∀ a2, Step.settleFrom v.cascadeNat 0 _ = .ok a2 ↔ a2 = _ := fun a2 => by
+        have hall : ∀ a2, Step.settleFrom v.cascadeLimitNat 0 _ = .ok a2 ↔ a2 = _ := fun a2 => by
           rw [hr2 ps2 hps2]; exact ⟨fun h => by cases h; rfl, fun h => by rw [h]⟩
         have ef := instFitsT_exact v.records_data recs2 f1 v.machines hcf
         have eb := boundsT_iff (L := L) f1 f2
@@ -256,7 +256,7 @@ theorem finish_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     obtain ⟨hcs, hrest⟩ := (holds_andT _ _).1 hc
     have hinvR := RuleV.codes_rel hinvc hci0
     obtain ⟨hF, hm⟩ := (settle_encode chk hshs hshp happ hca senv J hJl hJr
-      v.cascadeNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 (by simpa [hown] using e7) hnow rfl e1 e2 e3
+      v.cascadeLimitNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 (by simpa [hown] using e7) hnow rfl e1 e2 e3
       (by rw [e4, ← hl1]; rfl) (by simpa [hown] using e6) hset hcx).2 hcs
     unfold Finished
     refine ⟨hF, ?_⟩

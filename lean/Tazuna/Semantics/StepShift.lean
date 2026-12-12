@@ -233,7 +233,7 @@ theorem runCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : 
   have he := execCommand_ren ho hmo ha hx rel0_own hi
   unfold runCommand rulesBroken
   rw [broken_rulesAt_rel hacc hi]
-  cases broken (rulesAt x.accepts i') with
+  cases broken (rulesAt x.validates i') with
   | cons n ns => rfl
   | nil =>
   dsimp only
@@ -258,7 +258,7 @@ theorem execQuery_ren (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') {
   obtain ⟨hcl, hacc, hres⟩ := (ho.equi.self R.ctr).queries x hx
   unfold execQuery
   rw [admit_rel ho.equi hcl hacc hc hi]
-  cases admit x.callers x.accepts c' i' with
+  cases admit x.callers x.validates c' i' with
   | some _ => rfl
   | none =>
     exact hres.fn (queryContext s s.records c i, ()) (queryContext s' s'.records c' i', ())
@@ -271,7 +271,7 @@ theorem runQuery_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Ac
   obtain ⟨-, hacc, hres⟩ := (ho.equi.self R.ctr).queries x hx
   unfold runQuery rulesBroken
   rw [broken_rulesAt_rel hacc hi]
-  cases broken (rulesAt x.accepts i') with
+  cases broken (rulesAt x.validates i') with
   | cons n ns => rfl
   | nil =>
   obtain ⟨⟨hrec, hmach, hpend, hnow, hfr, hn⟩, hevs0, hout, hown⟩ := ha
@@ -348,11 +348,11 @@ def ResultRen (R : Renaming) (r r' : Result v) : Prop :=
 theorem finish_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s0 s0' : State v} (hs0 : StateRen R s0 s0') {a a' : Acc v}
     (ha : AccRen R a a') :
     ResultRen R (finish s0 a) (finish s0' a') := by
-  have h := settle_ren ho hmo v.cascadeNat ha
+  have h := settle_ren ho hmo v.cascadeLimitNat ha
   unfold finish ended
   revert h
-  generalize settle v.cascadeNat a = y
-  generalize settle v.cascadeNat a' = y'
+  generalize settle v.cascadeLimitNat a = y
+  generalize settle v.cascadeLimitNat a' = y'
   intro h
   match y, y', h with
   | .error _, .error _, h => exact ⟨hs0, h, trivial, trivial⟩
@@ -613,7 +613,7 @@ theorem begin_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State
     have he := execCommand_ren ho hmo (AccRen.ofState hs) (List.get_mem _ _) (rel0_outside hc) hi
     simp only [begin]
     rw [admit_rel ho.equi hcl hacc (rel0_outside hc) hi]
-    cases admit (v.commands.get i).callers (v.commands.get i).accepts (outside _) _ with
+    cases admit (v.commands.get i).callers (v.commands.get i).validates (outside _) _ with
     | some _ => rfl
     | none =>
     dsimp only

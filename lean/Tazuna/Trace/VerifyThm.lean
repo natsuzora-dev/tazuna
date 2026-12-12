@@ -1245,25 +1245,25 @@ theorem agrees_empty (β : Binding) : Agrees {} β {} :=
 
 theorem readFrom_iff_of [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s0 : State v} (h0 : I s0)
-    (tries : Nat) (lines : List (Nat × Line)) (hstop : Reads v s0 {} lines → stop = none)
-    (h : ∀ k, (readFrom v stop tries s0 {} lines).1 ≠ .tryLimit k) :
-    (readFrom v stop tries s0 {} lines).1 = .passed ↔ Reads v s0 {} lines := by
+    (tryLimit : Nat) (lines : List (Nat × Line)) (hstop : Reads v s0 {} lines → stop = none)
+    (h : ∀ k, (readFrom v stop tryLimit s0 {} lines).1 ≠ .tryLimit k) :
+    (readFrom v stop tryLimit s0 {} lines).1 = .passed ↔ Reads v s0 {} lines := by
   refine ⟨fun hp => ?_, fun hr => ?_⟩
   · obtain ⟨β, -, hr⟩ := readFrom_passed hI h0 Candidates.ok_empty hp
     exact hr {} (agrees_empty β)
   · have hn := hstop hr
     subst hn
     have := readFrom_complete v (stop := none) hI hr h0 {} default Candidates.ok_empty (Candidates.has_empty _)
-      (agrees_empty _) tries
+      (agrees_empty _) tryLimit
     revert this h
-    cases (readFrom v none tries s0 {} lines).1 <;> simp [Verdict.settled]
+    cases (readFrom v none tryLimit s0 {} lines).1 <;> simp [Verdict.settled]
 
 
 /-- The search's fault verdict: under a bind of the trace's names, its lines up to the faulting one read, and that
 one faults by the verdict's fault. -/
 theorem readFrom_fault_of [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s0 : State v} (h0 : I s0)
-    {tries m : Nat} {f : Fault} {lines : List (Nat × Line)} (h : (readFrom v stop tries s0 {} lines).1 = .fault m f) :
+    {tryLimit m : Nat} {f : Fault} {lines : List (Nat × Line)} (h : (readFrom v stop tryLimit s0 {} lines).1 = .fault m f) :
     ∃ pre post, lines = pre ++ post ∧ FaultReads v f s0 {} pre := by
   obtain ⟨β, -, hr⟩ := readFrom_fault hI h0 Candidates.ok_empty h
   exact hr {} (agrees_empty β)
@@ -1273,17 +1273,17 @@ line unless it runs out of tries. -/
 theorem readFrom_of_faultReads [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s0 : State v} (h0 : I s0)
     {f : Fault} {lines : List (Nat × Line)} {n : Nat} (h : FaultReads v f s0 {} lines) (hn : unresponded lines = some n)
-    (tries : Nat) (ht : ∀ k, (readFrom v (unresponded lines) tries s0 {} lines).1 ≠ .tryLimit k) :
-    ∃ f', (readFrom v (unresponded lines) tries s0 {} lines).1 = .fault n f' := by
+    (tryLimit : Nat) (ht : ∀ k, (readFrom v (unresponded lines) tryLimit s0 {} lines).1 ≠ .tryLimit k) :
+    ∃ f', (readFrom v (unresponded lines) tryLimit s0 {} lines).1 = .fault n f' := by
   have hlast : lines.getLast?.map Prod.fst = unresponded lines := by
     unfold unresponded at hn ⊢
     split at hn
     · rename_i n' _ _ _ _ _ hl; rw [hl]; rfl
     · cases hn
   have hs := readFrom_fault_complete v hI h hlast h0 {} default Candidates.ok_empty (Candidates.has_empty _)
-    (agrees_empty _) tries
+    (agrees_empty _) tryLimit
   revert hs ht
-  cases hv : (readFrom v (unresponded lines) tries s0 {} lines).1 with
+  cases hv : (readFrom v (unresponded lines) tryLimit s0 {} lines).1 with
   | passed =>
     obtain ⟨β, -, hr⟩ := readFrom_passed hI h0 Candidates.ok_empty hv
     rw [Reads.responded v (hr {} (agrees_empty β))] at hn

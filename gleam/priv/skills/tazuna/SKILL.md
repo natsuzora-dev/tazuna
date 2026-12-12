@@ -16,8 +16,8 @@ What a construct or a line means is in the docs and in `explain`, so read those 
 
 ## Write the spec in this order
 
-1. The types: the records the service keeps, its events, its callers, and each command's input and rejection.
-2. The commands and queries, each with `accepts`, `decide` and `ensures`, then `apply` and the invariants.
+1. The types: the data the service keeps, its events, its callers, and each command's payload and rejection.
+2. The commands and queries, each with `validates`, `decide` and `ensures`, then `apply` and the invariants.
 3. Example traces that show what the service does, one behavior each: the in lines and the out lines the spec must give, written as [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/traces.md) says, in `examples/` beside the `examples/generated/` that tazuna owns.
 4. The machines, reactions and deadlines that the examples need.
 5. The model: a scope per service with its bounds, `explore` with its `values`, and `search`.

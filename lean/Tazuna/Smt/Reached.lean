@@ -260,7 +260,7 @@ theorem fill_of_items {α : Type} {g : α → Option (List Val)} {xs : List α} 
 
 mutual
 theorem embed_of_fitsAll (n : Option Nat) : (t : Ty) → fitsAll L n t = true → (h : t.isData = true) → (y : t.den0) →
-    Ty.atMost n t y = true → (embedV L t (Ty.up t h y)).isSome
+    Ty.maxItemsOk n t y = true → (embedV L t (Ty.up t h y)).isSome
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => by
     simp [embedV]
   | .id, hf, _, _, _ => by
@@ -282,8 +282,8 @@ theorem embed_of_fitsAll (n : Option Nat) : (t : Ty) → fitsAll L n t = true �
     simp only [fitsAll, Bool.and_eq_true] at hf
     obtain ⟨m, d, k, dt, rfl, hc, hmk⟩ := collAtLeast_some hf.1
     have ht : t.isData = true := by simpa [Ty.isData] using h
-    simp only [Ty.atMost, Bool.and_eq_true] at hy
-    have hy2 : ∀ y ∈ (show List t.den0 from xs), Ty.atMost (some m) t y = true := List.all_eq_true.1 hy.2
+    simp only [Ty.maxItemsOk, Bool.and_eq_true] at hy
+    have hy2 : ∀ y ∈ (show List t.den0 from xs), Ty.maxItemsOk (some m) t y = true := List.all_eq_true.1 hy.2
     rw [Ty.up_list t h ht]
     simp only [embedV, hc]
     exact fill_of_items (fun x hx => by
@@ -293,8 +293,8 @@ theorem embed_of_fitsAll (n : Option Nat) : (t : Ty) → fitsAll L n t = true �
     simp only [fitsAll, Bool.and_eq_true] at hf
     obtain ⟨m, d, k, dt, rfl, hc, hmk⟩ := collAtLeast_some hf.1
     have ht : t.isData = true := by simpa [Ty.isData] using h
-    simp only [Ty.atMost, Bool.and_eq_true] at hy
-    have hy2 : ∀ y ∈ (show List t.den0 from xs), Ty.atMost (some m) t y = true := List.all_eq_true.1 hy.2
+    simp only [Ty.maxItemsOk, Bool.and_eq_true] at hy
+    have hy2 : ∀ y ∈ (show List t.den0 from xs), Ty.maxItemsOk (some m) t y = true := List.all_eq_true.1 hy.2
     rw [Ty.up_bag t h ht]
     simp only [embedV, hc]
     exact fill_of_items (fun x hx => by
@@ -304,7 +304,7 @@ theorem embed_of_fitsAll (n : Option Nat) : (t : Ty) → fitsAll L n t = true �
     simp only [fitsAll, Bool.and_eq_true] at hf
     obtain ⟨m, d, k', dt, rfl, hc, hmk⟩ := collAtLeast_some hf.1.1
     have hkw : k.isData = true ∧ w.isData = true := by simpa [Ty.isData] using h
-    simp only [Ty.atMost, Bool.and_eq_true, List.all_eq_true] at hy
+    simp only [Ty.maxItemsOk, Bool.and_eq_true, List.all_eq_true] at hy
     simp only [embedV, hc, Ty.up_table k w h hkw.1 hkw.2]
     exact fill_of_items (fun e he => by
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 he
@@ -314,12 +314,12 @@ theorem embed_of_fitsAll (n : Option Nat) : (t : Ty) → fitsAll L n t = true �
   | .fn .., hf, _, _, _ | .param _, hf, _, _, _ => by simp [fitsAll] at hf
 termination_by t => sizeOf t
 theorem embedVs_of_fitsAlls (n : Option Nat) : (ts : List Ty) → fitsAlls L n ts = true →
-    (h : (Ty.tuple ts).isData = true) → (y : (Ty.tuple ts).den0) → Ty.atMosts n ts y = true →
+    (h : (Ty.tuple ts).isData = true) → (y : (Ty.tuple ts).den0) → Ty.maxItemsOks n ts y = true →
     (embedVs L ts (Ty.up (.tuple ts) h y)).isSome
   | [], _, _, _, _ => by simp [embedVs]
   | t :: ts, hf, h, (x, xs), hy => by
     simp only [fitsAlls, Bool.and_eq_true] at hf
-    simp only [Ty.atMosts, Bool.and_eq_true] at hy
+    simp only [Ty.maxItemsOks, Bool.and_eq_true] at hy
     have h' : t.isData = true ∧ (Ty.tuple ts).isData = true := by
       simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h ⊢; exact h
     erw [Ty.up_tuple t ts h h'.1 h'.2]
@@ -329,7 +329,7 @@ theorem embedVs_of_fitsAlls (n : Option Nat) : (ts : List Ty) → fitsAlls L n t
 termination_by ts => sizeOf ts
 theorem embedAlts_of_fitsAll (n : Option Nat) (d : Nat) : (k i : Nat) → (a : List Ty) → (vs : List (Alt Ty)) →
     fitsAllss L n vs = true → (h : (Ty.adt i a vs).isData = true) → (y : (Ty.adt i a vs).den0) →
-    Ty.atMostAlts n vs y = true → (embedAlts L d k vs (Ty.up (.adt i a vs) h y)).isSome
+    Ty.maxItemsOkAlts n vs y = true → (embedAlts L d k vs (Ty.up (.adt i a vs) h y)).isSome
   | _, _, _, [], _, _, y, _ => nomatch y
   | k, i, a, ⟨_, fs⟩ :: vs, hf, h, .inl x, hy => by
     simp only [fitsAllss, Bool.and_eq_true] at hf
@@ -338,7 +338,7 @@ theorem embedAlts_of_fitsAll (n : Option Nat) (d : Nat) : (k i : Nat) → (a : L
     simp only [embedAlts, Option.isSome_map]
     rw [embedFields_toDens]; erw [Fields.toDens_ofDens]
     exact embedVs_of_fitsAlls n _ (by rw [← fitFields_iff]; exact hf.1) hfs _
-      (by rw [← Ty.atMostFields_toDens]; exact hy)
+      (by rw [← Ty.maxItemsOkFields_toDens]; exact hy)
   | k, i, a, ⟨_, fs⟩ :: vs, hf, h, .inr y, hy => by
     simp only [fitsAllss, Bool.and_eq_true] at hf
     have hvs : (Ty.adt i a vs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
@@ -353,7 +353,7 @@ end
 
 end
 
-def inputsFit (L : Layout) (v : ServiceV) : Bool := (inputTys v).all fun t => t.isData && fitsAll L L.written.atMost t
+def inputsFit (L : Layout) (v : ServiceV) : Bool := (inputTys v).all fun t => t.isData && fitsAll L L.written.maxItems t
 
 def noPending {e : Ty} (shs : List (PendingShape e)) : PendingVal shs := ⟨[], List.Pairwise.nil⟩
 
@@ -370,9 +370,9 @@ theorem within_init (h : initFits L v = true) : Within L (shapes v) (Step.State.
 theorem inputs_fit [Runnable v] (chk : Checked P v) (hin : inputsFit L v = true) {s : State v}
     (hW : Within L (shapes v) s) (x : Input v) (hxb : L.written.input x = true) :
     (inputVals L chk.callerData x).isSome ∨ step v s x = ⟨s, .halted (.notEnabled .unmatched), [], []⟩ := by
-  have hall : ∀ t ∈ inputTys v, t.isData = true ∧ fitsAll L L.written.atMost t = true := fun t ht => by
+  have hall : ∀ t ∈ inputTys v, t.isData = true ∧ fitsAll L L.written.maxItems t = true := fun t ht => by
     simpa only [Bool.and_eq_true] using List.all_eq_true.1 hin t ht
-  have hfit : ∀ t ∈ inputTys v, ∀ (h : t.isData = true) (y : t.den0), Ty.atMost L.written.atMost t y = true →
+  have hfit : ∀ t ∈ inputTys v, ∀ (h : t.isData = true) (y : t.den0), Ty.maxItemsOk L.written.maxItems t y = true →
       (embedV L t (Ty.up t h y)).isSome :=
     fun t ht h y hy => embed_of_fitsAll _ t (hall t ht).2 h y hy
   cases x with

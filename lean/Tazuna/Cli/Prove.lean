@@ -246,8 +246,8 @@ theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ 
 /-- Each prove step and its fault questions, in the steps' order. -/
 def kindsOf (sv : CheckedService c) : List (KindAsked sv) :=
   (proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)).attach.mapIdx fun k ⟨inp, hinp⟩ =>
-    let step := (inp.step? (responseStep (shapes sv.v)) sv.source).get (step?_of_proveInputs hinp)
-    { inp, mem := hinp, index := k, step, place := inp.place (responseStep (shapes sv.v)) sv.source,
+    let step := (inp.step? (responseStep (shapes sv.v)) sv.declaredBy).get (step?_of_proveInputs hinp)
+    { inp, mem := hinp, index := k, step, place := inp.place (responseStep (shapes sv.v)) sv.declaredBy,
       ask := okOf _ (sv.encodes.asks inp (proveInputs_sub hinp)),
       qs := okOf _ (let ⟨_, ha⟩ := sv.encodes.asks inp (proveInputs_sub hinp); ⟨_, by unfold questions; rw [ha]; rfl⟩) }
 

@@ -73,8 +73,8 @@ variable (S : Ty → Nat) (w : Written) (T : List TypeDecl) {v : ServiceV}
 def kindCodesFit : PickKind v → Prop
   | .command i =>
     let x := v.commands.get i
-    (RuleV.fits S x.accepts ∧ (x.decide.fits S).1 ∧ RuleV.fits S x.ensures) ∧ (v.apply.fits S).1 ∧ RuleV.fits S v.invariants
-  | .query i => RuleV.fits S (v.queries.get i).accepts ∧ ((v.queries.get i).resolve.fits S).1
+    (RuleV.fits S x.validates ∧ (x.decide.fits S).1 ∧ RuleV.fits S x.ensures) ∧ (v.apply.fits S).1 ∧ RuleV.fits S v.invariants
+  | .query i => RuleV.fits S (v.queries.get i).validates ∧ ((v.queries.get i).resolve.fits S).1
   | .event i => ((v.subscriptions.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ RuleV.fits S v.invariants
   | .response | .clock | .timer _ => (v.apply.fits S).1 ∧ RuleV.fits S v.invariants
 
@@ -93,8 +93,8 @@ def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : In
     let x := v.commands.get i
     let ctx := Step.ctx s s.records (Step.outside caller) payload
     x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
-      RuleV.appFits S x.accepts payload ∧
-      (Step.broken (rulesAt x.accepts payload) = [] →
+      RuleV.appFits S x.validates payload ∧
+      (Step.broken (rulesAt x.validates payload) = [] →
         x.decide.appFits S (ctx, ()) ∧ decidedFits S w shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ())))
   | .query i caller payload => queryFits S s (v.queries.get i) caller payload
   | .response to a => ∀ p, s.pending.find? (·.id == to) = some p → responseFits S w shs s p to a

@@ -365,13 +365,13 @@ def SymInput.OfKind {shs : List (PendingShape v.event)} {n : Nat} (s : State v) 
   | .timer j _ => ∃ r, x = .timer r ∧ r.machine = j
 
 /-- The input kind, variant left out (`InputKind.unsplit`), of every input the step can take that has a kind: none for
-a response that matches no pending request, and for an event of a source no one lists, which check refuses. -/
+a response that matches no pending request, and for an event of a topic no one declares, which check refuses. -/
 def SymInput.unsplitKind {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Option InputKind
   | .command i .. => some (.command (v.commands.get i).name none)
   | .query i .. => some (.query (v.queries.get i).name none)
   | .response k .. => some (.response shs[k].external shs[k].name none)
   | .unmatched .. => none
-  | .event i _ => (v.subscriptions.get i).source.map fun o => .event o (v.subscriptions.get i).name none
+  | .event i _ => (v.subscriptions.get i).declaredBy.map fun o => .event o (v.subscriptions.get i).name none
   | .clock _ => some .clock
   | .timer j _ => some (.timer (v.machines.get j).name)
 
@@ -460,7 +460,7 @@ theorem responseKindVariants_ne (result : Ty) (rejection : Option Ty) : ∃ k, k
 
 /-- Every prove step takes inputs of a listed input kind, so a line per input kind leaves no step's answer out: prove
 asks only about inputs an outside caller can send (`SymInput.routed`), and check lets no subscription go without a
-source. -/
+declared topic. -/
 theorem proveInputs_kinds (chk : Checked P v) {n b : Nat} {inp : SymInput L v (shapes v) n}
     (h : inp ∈ proveInputs v (shapes v) n b) : ∃ K ∈ inputKinds v, inp.unsplitKind = some K.unsplit := by
   have hr := (Bool.and_eq_true_iff.1 (List.mem_filter.1 h).2).2
@@ -474,7 +474,7 @@ theorem proveInputs_kinds (chk : Checked P v) {n b : Nat} {inp : SymInput L v (s
   · obtain ⟨kv, hkv⟩ := responseKindVariants_ne (shapes v)[k].result (shapes v)[k].rejection
     exact ⟨.response (shapes v)[k].external (shapes v)[k].name kv, .inl (.inl (.inr
       ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_flatMap.2 ⟨_, List.getElem_mem _, List.mem_map.2 ⟨kv, hkv, rfl⟩⟩)))), rfl⟩
-  · obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (chk.sourced _ (List.get_mem v.subscriptions i))
+  · obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (chk.topicsDeclared _ (List.get_mem v.subscriptions i))
     obtain ⟨kv, hkv⟩ := kindVariants_ne (v.subscriptions.get i).event
     exact ⟨.event o (v.subscriptions.get i).name kv, .inl (.inr ⟨_, List.get_mem _ _, o, by simpa using ho, kv, hkv, rfl⟩),
       by simp only [SymInput.unsplitKind, ho, Option.map_some, InputKind.unsplit]⟩

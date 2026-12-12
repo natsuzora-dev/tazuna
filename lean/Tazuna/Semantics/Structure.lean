@@ -112,7 +112,7 @@ structure CommandV (r e c : Ty) where
   callers : List (Ty.origin c).den0
   /-- A `OwnAllowed` one admits the service (`CallersV`). -/
   own : reach = Ty.ownAllowed → ownIn callers = true
-  accepts : List (RuleV payload)
+  validates : List (RuleV payload)
   decide : Fun (Ty.fn [Ty.commandContext r c payload] (Ty.result (.list e) rejection))
   ensures : List (RuleV (Ty.after r c payload))
   place : SpecPlace
@@ -125,7 +125,7 @@ structure QueryV (r c : Ty) where
   callers : List (Ty.origin c).den0
   /-- A `OwnAllowed` one admits the service (`CallersV`). -/
   own : reach = Ty.ownAllowed → ownIn callers = true
-  accepts : List (RuleV payload)
+  validates : List (RuleV payload)
   resolve : Fun (Ty.fn [Ty.queryContext r c payload] result)
   place : SpecPlace
 
@@ -195,12 +195,12 @@ inductive DeclaredV (r e c : Ty) where
   | query (x : QueryV r c)
   | externalCommand (handle : HandleName) (payload result rejection : Ty) (place : SpecPlace)
   | externalQuery (handle : HandleName) (payload result : Ty) (holds : Fun (Ty.fn [payload, result] .bool)) (place : SpecPlace)
-  | source (handle : HandleName) (event : Ty) (place : SpecPlace)
+  | topic (handle : HandleName) (event : Ty) (place : SpecPlace)
 
 def DeclaredV.handle {r e c : Ty} : DeclaredV r e c → HandleName
   | .command x => x.handle
   | .query x => x.handle
-  | .externalCommand n .. | .externalQuery n .. | .source n .. => n
+  | .externalCommand n .. | .externalQuery n .. | .topic n .. => n
 
 abbrev DeclaredV.name {r e c : Ty} (d : DeclaredV r e c) : String := d.handle.name
 
@@ -218,7 +218,7 @@ its event, which is no data. -/
 def DeclaredV.external? {r e c : Ty} : DeclaredV r e c → Option ExternalDeclaredV
   | .externalCommand n i o j pl => some (.externalCommand n i o j pl)
   | .externalQuery n i o holds pl => some (.externalQuery n i o holds pl)
-  | .source n t pl => some (.source n t pl)
+  | .topic n t pl => some (.topic n t pl)
   | .command _ | .query _ => none
 
 structure ExternalV where
@@ -235,7 +235,7 @@ structure SubscriptionDecl (e : Ty) where
 abbrev SubscriptionDecl.name {e : Ty} (s : SubscriptionDecl e) : String := s.handle.name
 
 structure SubscriptionV (e : Ty) extends SubscriptionDecl e where
-  source : Option String
+  declaredBy : Option String
 
 inductive CollectionV (r : Ty) where
   | table (key value : Ty) (field : Fun (Ty.fn [r] (.table key value)))
@@ -350,7 +350,7 @@ structure ServiceOf (Sub : Ty → Type) where
   reactions : List (ReactionV records event)
   invariants : List (RuleV records)
   deadlines : List (DeadlineV records event)
-  cascade : Int
+  cascadeLimit : Int
   place : SpecPlace
 
 abbrev ServiceDecl := ServiceOf SubscriptionDecl
@@ -363,8 +363,8 @@ def DeclaredV.query? {r e c : Ty} : DeclaredV r e c → Option (QueryV r c)
   | .query x => some x
   | _ => none
 
-def DeclaredV.source? {r e c : Ty} : DeclaredV r e c → Option (HandleName × Ty)
-  | .source n t _ => some (n, t)
+def DeclaredV.topic? {r e c : Ty} : DeclaredV r e c → Option (HandleName × Ty)
+  | .topic n t _ => some (n, t)
   | _ => none
 
 def ServiceOf.commands {Sub : Ty → Type} (v : ServiceOf Sub) : List (CommandV v.records v.event v.caller) :=
@@ -373,15 +373,15 @@ def ServiceOf.commands {Sub : Ty → Type} (v : ServiceOf Sub) : List (CommandV 
 def ServiceOf.queries {Sub : Ty → Type} (v : ServiceOf Sub) : List (QueryV v.records v.caller) :=
   v.declarations.filterMap DeclaredV.query?
 
-def ServiceOf.sources {Sub : Ty → Type} (v : ServiceOf Sub) : List (HandleName × Ty) :=
-  v.declarations.filterMap DeclaredV.source?
+def ServiceOf.topics {Sub : Ty → Type} (v : ServiceOf Sub) : List (HandleName × Ty) :=
+  v.declarations.filterMap DeclaredV.topic?
 
 structure ServiceV extends ServiceOf SubscriptionV where
   declared : List (String × ExternalDeclaredV)
 
 def ServiceDecl.resolve (d : ServiceDecl) (declared : List (String × ExternalDeclaredV))
     (ownerOf : HandleName → Ty → Option String) : ServiceV :=
-  { d with subscriptions := d.subscriptions.map fun s => { s with source := ownerOf s.handle s.event }, declared }
+  { d with subscriptions := d.subscriptions.map fun s => { s with declaredBy := ownerOf s.handle s.event }, declared }
 
 def ServiceV.decl (v : ServiceV) : ServiceDecl :=
   { v.toServiceOf with subscriptions := v.subscriptions.map (·.toSubscriptionDecl) }
@@ -390,22 +390,22 @@ theorem ServiceDecl.decls_resolve (ds : List ServiceDecl) (declared : List (Stri
     (ownerOf : HandleName → Ty → Option String) : (ds.map (·.resolve declared ownerOf)).map ServiceV.decl = ds := by
   simp [ServiceV.decl, ServiceDecl.resolve, Function.comp_def]
 
-def ServiceV.cascadeNat (v : ServiceV) : Nat := v.cascade.toNat
+def ServiceV.cascadeLimitNat (v : ServiceV) : Nat := v.cascadeLimit.toNat
 
 def ServiceV.timed (v : ServiceV) : List (Fin v.machines.length) :=
   (List.finRange v.machines.length).filter fun j => (v.machines.get j).timers.isSome
 
-def ServiceOf.sourceEntries {Sub : Ty → Type} (v : ServiceOf Sub) : List (String × HandleName × Ty) :=
-  v.sources.map fun (n, t) => (v.name, n, t)
+def ServiceOf.topicEntries {Sub : Ty → Type} (v : ServiceOf Sub) : List (String × HandleName × Ty) :=
+  v.topics.map fun (n, t) => (v.name, n, t)
 
-def ExternalV.sourceEntries (x : ExternalV) : List (String × HandleName × Ty) :=
-  x.declarations.filterMap fun d => d.source?.map fun (n, t) => (x.name, n, t)
+def ExternalV.topicEntries (x : ExternalV) : List (String × HandleName × Ty) :=
+  x.declarations.filterMap fun d => d.topic?.map fun (n, t) => (x.name, n, t)
 
 structure SpecV where
   services : List ServiceV
   externals : List ExternalV
-  sourced : ∀ v ∈ services, ∀ sub ∈ v.subscriptions, ∀ o ∈ sub.source,
-    (o, sub.handle, sub.event) ∈ services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
+  topicsDeclared : ∀ v ∈ services, ∀ sub ∈ v.subscriptions, ∀ o ∈ sub.declaredBy,
+    (o, sub.handle, sub.event) ∈ services.flatMap (·.topicEntries) ++ externals.flatMap (·.topicEntries)
   declared : ∀ v ∈ services, v.declared.Perm (externals.flatMap fun x => x.declarations.map (x.name, ·))
 
 @[simp] theorem mem_byName {α : Type} {name : α → String} {xs : List α} {x : α} : x ∈ byName name xs ↔ x ∈ xs :=
@@ -420,7 +420,7 @@ def DeclaredV.rank {r e c : Ty} : DeclaredV r e c → Nat
   | .query _ => 1
   | .externalCommand .. => 2
   | .externalQuery .. => 3
-  | .source .. => 4
+  | .topic .. => 4
 
 def ServiceOf.canon {Sub : Ty → Type} (subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)) (v : ServiceOf Sub) :
     ServiceOf Sub :=
@@ -428,14 +428,14 @@ def ServiceOf.canon {Sub : Ty → Type} (subs : ∀ {e : Ty}, List (Sub e) → L
            deadlines := byName (·.name) v.deadlines }
 
 def ServiceV.canon (v : ServiceV) : ServiceV :=
-  { v with toServiceOf := v.toServiceOf.canon (byNameThen (·.name) (·.source)),
+  { v with toServiceOf := v.toServiceOf.canon (byNameThen (·.name) (·.declaredBy)),
            declared := byNameThen (·.2.name) (·.1) v.declared }
 
 def ExternalV.canon (x : ExternalV) : ExternalV := { x with declarations := byNameThen (·.name) (·.rank) x.declarations }
 
-theorem ServiceOf.mem_sourceEntries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf Sub} {y : String × HandleName × Ty} : y ∈ (v.canon subs).sourceEntries ↔ y ∈ v.sourceEntries := by
-  simp [ServiceOf.sourceEntries, ServiceOf.sources, ServiceOf.canon]
+theorem ServiceOf.mem_topicEntries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
+    {v : ServiceOf Sub} {y : String × HandleName × Ty} : y ∈ (v.canon subs).topicEntries ↔ y ∈ v.topicEntries := by
+  simp [ServiceOf.topicEntries, ServiceOf.topics, ServiceOf.canon]
 
 theorem ServiceOf.mem_commands_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
     {v : ServiceOf Sub} {x : CommandV v.records v.event v.caller} : x ∈ (v.canon subs).commands ↔ x ∈ v.commands := by
@@ -447,9 +447,9 @@ theorem ServiceOf.mem_queries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, Li
   show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.query? ↔ x ∈ v.declarations.filterMap DeclaredV.query?
   simp only [List.mem_filterMap, mem_byNameThen]
 
-theorem ExternalV.mem_sourceEntries_canon {x : ExternalV} {y : String × HandleName × Ty} :
-    y ∈ x.canon.sourceEntries ↔ y ∈ x.sourceEntries := by
-  simp [ExternalV.sourceEntries, ExternalV.canon]
+theorem ExternalV.mem_topicEntries_canon {x : ExternalV} {y : String × HandleName × Ty} :
+    y ∈ x.canon.topicEntries ↔ y ∈ x.topicEntries := by
+  simp [ExternalV.topicEntries, ExternalV.canon]
 
 theorem perm_flatMap {α β : Type} {f g : α → List β} : (l : List α) → (∀ x ∈ l, (f x).Perm (g x)) →
     (l.flatMap f).Perm (l.flatMap g)
@@ -461,15 +461,15 @@ theorem perm_flatMap {α β : Type} {f g : α → List β} : (l : List α) → (
 def SpecV.canon (s : SpecV) : SpecV where
   services := byName (·.name) (s.services.map ServiceV.canon)
   externals := byName (·.name) (s.externals.map ExternalV.canon)
-  sourced := by
+  topicsDeclared := by
     intro v hv sub hsub o ho
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (mem_byName.1 hv)
     have hsub' : sub ∈ w.subscriptions := mem_byNameThen.1 hsub
-    have h := s.sourced w hw sub hsub' o ho
+    have h := s.topicsDeclared w hw sub hsub' o ho
     simp only [List.mem_append, List.mem_flatMap, mem_byName, List.mem_map] at h ⊢
     rcases h with ⟨u, hu, hy⟩ | ⟨x, hx, hy⟩
-    · exact .inl ⟨u.canon, ⟨u, hu, rfl⟩, ServiceOf.mem_sourceEntries_canon.2 hy⟩
-    · exact .inr ⟨x.canon, ⟨x, hx, rfl⟩, ExternalV.mem_sourceEntries_canon.2 hy⟩
+    · exact .inl ⟨u.canon, ⟨u, hu, rfl⟩, ServiceOf.mem_topicEntries_canon.2 hy⟩
+    · exact .inr ⟨x.canon, ⟨x, hx, rfl⟩, ExternalV.mem_topicEntries_canon.2 hy⟩
   declared := by
     intro v hv
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (mem_byName.1 hv)
@@ -534,7 +534,7 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .externalCommand, [_, _, _] => HandleName
       | .externalQuery, [i, o] => HandleName × Fun (Ty.fn [i, o] .bool)
       | .rule, [t] => RuleV t
-      | .source, [_] => HandleName
+      | .topic, [_] => HandleName
       | .declared, [r, e, c] => DeclaredV r e c
       | .inputKind, [r] => (e : Ty) × (c : Ty) × DeclaredV r e c
       | .request, [e] => RequestV e

@@ -12,7 +12,7 @@ def DeclaredV.TysWithin {r e c : Ty} : DeclaredV r e c → Prop
   | .query x => Q x.payload ∧ Q x.result
   | .externalCommand _ i o j _ => Q i ∧ Q o ∧ Q j
   | .externalQuery _ i o _ _ => Q i ∧ Q o
-  | .source _ t _ => Q t
+  | .topic _ t _ => Q t
 
 /-- Every type a service's structure names has `Q`: its records, event and caller, its machines' keys and
 states, its declarations' types and its subscriptions' events. -/

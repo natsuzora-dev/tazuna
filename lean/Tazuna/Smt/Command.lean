@@ -5,7 +5,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 structure CommandCode (L : Layout) {r e c : Ty} (x : CommandV r e c) where
-  accepts : RulesCode L x.payload
+  validates : RulesCode L x.payload
   decide : Code L (Ty.fn [Ty.commandContext r c x.payload] (Ty.result (.list e) x.rejection))
   ensures : RulesCode L (Ty.after r c x.payload)
 
@@ -43,12 +43,12 @@ end
 
 structure CommandCode.Rel (M : Model) (L : Layout) {r e c : Ty} {x : CommandV r e c}
     (cc : CommandCode L x) : Prop where
-  accepts : RulesCode.Rel M L x.accepts cc.accepts
+  validates : RulesCode.Rel M L x.validates cc.validates
   decide : Smt.Rel M L _ (Ty.up _ x.data.decide x.decide.fn) cc.decide
   ensures : RulesCode.Rel M L x.ensures cc.ensures
 
 def CommandCode.of (L : Layout) {r e c : Ty} (x : CommandV r e c) : Except EncodeGap (CommandCode L x × Term .bool) := do
-  let (a, c1) ← RuleV.codes L x.accepts
+  let (a, c1) ← RuleV.codes L x.validates
   let (d, c2) ← x.decide.code L
   let (n, c3) ← RuleV.codes L x.ensures
   pure (⟨a, d, n⟩, andT c1 (andT c2 c3))
@@ -68,7 +68,7 @@ variable {M : Model} {L : Layout}
 
 theorem commandCode_exact {r e c : Ty} {x : CommandV r e c} {cc : CommandCode L x} {cx : Term .bool}
     (h : CommandCode.of L x = .ok (cc, cx)) :
-    Holds M cx ↔ RuleV.fits L.count x.accepts ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures := by
+    Holds M cx ↔ RuleV.fits L.count x.validates ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨d, c2⟩, h2, h⟩ := bind_ok.1 h
   obtain ⟨⟨n, c3⟩, h3, h⟩ := bind_ok.1 h

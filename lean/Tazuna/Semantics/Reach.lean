@@ -39,18 +39,18 @@ def RequestV.Reach {e : Ty} : RequestV e → Prop
 def RuleV.Reach {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, x.holds.asSite ∈ P
 
 structure CommandV.Reach {r e c : Ty} (x : CommandV r e c) : Prop where
-  accepts : RuleV.Reach P x.accepts
+  validates : RuleV.Reach P x.validates
   decide : x.decide.asSite ∈ P
   ensures : RuleV.Reach P x.ensures
 
 structure QueryV.Reach {r c : Ty} (x : QueryV r c) : Prop where
-  accepts : RuleV.Reach P x.accepts
+  validates : RuleV.Reach P x.validates
   resolve : x.resolve.asSite ∈ P
 
 def DeclaredV.Reach {r e c : Ty} : DeclaredV r e c → Prop
   | .command x => x.Reach P
   | .query x => x.Reach P
-  | .externalCommand .. | .externalQuery .. | .source .. => True
+  | .externalCommand .. | .externalQuery .. | .topic .. => True
 
 def TimersV.Reach {k s r : Ty} (x : Option (TimersV k s r)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
 
@@ -399,30 +399,30 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     rintro ⟨name, after, then_, within, at_, ⟨⟩⟩ ⟨-, ha, ht, -, hd, -⟩
     exact ⟨ha, ht, hd⟩
   case bound =>
-    rintro ⟨f, atMost, ⟨⟩⟩ ⟨hf, -⟩
+    rintro ⟨f, maxItems, ⟨⟩⟩ ⟨hf, -⟩
     exact BoundV.ofField_reach P hf
   case instancesBound =>
-    rintro ⟨m, atMost, ⟨⟩⟩ - c hc
+    rintro ⟨m, maxItems, ⟨⟩⟩ - c hc
     cases hc
     trivial
   case scope =>
     rintro ⟨v, b, ex, search, ⟨⟩⟩ ⟨-, hc, -⟩
     exact hc
   case bounds =>
-    rintro ⟨atMost, except, ⟨⟩⟩ ⟨-, hc, -⟩ c hm
+    rintro ⟨maxItems, except, ⟨⟩⟩ ⟨-, hc, -⟩ c hm
     obtain ⟨x, hx, hxc⟩ := List.mem_filterMap.1 hm
     exact hc x hx c hxc
   case model =>
-    rintro ⟨resourceLimit, tries, budgets, scopes, ⟨⟩⟩ ⟨-, -, -, hc, -⟩
+    rintro ⟨resourceLimit, tryLimit, budgets, scopes, ⟨⟩⟩ ⟨-, -, -, hc, -⟩
     exact hc
   case rule =>
     rintro ⟨name, holds, ⟨⟩⟩ ⟨-, hh, -⟩
     exact hh
   case command =>
-    rintro ⟨callers, accepts, decide, ensures, ⟨⟩⟩ ⟨-, ha, hd, he, -⟩
+    rintro ⟨callers, validates, decide, ensures, ⟨⟩⟩ ⟨-, ha, hd, he, -⟩
     exact ⟨ha, hd, he⟩
   case query =>
-    rintro ⟨callers, accepts, resolve, ⟨⟩⟩ ⟨-, ha, hr, -⟩
+    rintro ⟨callers, validates, resolve, ⟨⟩⟩ ⟨-, ha, hr, -⟩
     exact ⟨ha, hr⟩
   case declareCommand | declareQuery =>
     rintro ⟨x, ⟨⟩⟩ ⟨hx, -⟩

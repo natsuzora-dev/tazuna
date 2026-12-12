@@ -551,13 +551,13 @@ def RuleV.Self {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, Fun.Rel R 
 
 structure CommandV.Self (x : CommandV r e c) : Prop where
   callers : Ty.rel0 R (.list (Ty.origin c)) x.callers x.callers
-  accepts : RuleV.Self R x.accepts
+  validates : RuleV.Self R x.validates
   decide : Fun.Rel R x.decide x.decide
   ensures : RuleV.Self R x.ensures
 
 structure QueryV.Self (x : QueryV r c) : Prop where
   callers : Ty.rel0 R (.list (Ty.origin c)) x.callers x.callers
-  accepts : RuleV.Self R x.accepts
+  validates : RuleV.Self R x.validates
   resolve : Fun.Rel R x.resolve x.resolve
 
 structure MachineV.Self (m : MachineV r e) : Prop where
@@ -583,7 +583,7 @@ types (`Declares`, `ExternalRequestV.ownerIn_rel`). -/
 def DeclaredV.Self {r e c : Ty} : DeclaredV r e c → Prop
   | .command x => x.Self R
   | .query x => x.Self R
-  | .externalCommand .. | .externalQuery .. | .source .. => True
+  | .externalCommand .. | .externalQuery .. | .topic .. => True
 
 structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) : Prop where
   initial : Ty.rel0 R v.records v.initial v.initial
@@ -627,7 +627,7 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .deadline, [_, _], x, y => x = y → x.Self R
   | .externalCommand, [_, _, _], x, y => x = y
   | .externalQuery, [_, _], x, y => x.1 = y.1 ∧ Fun.Rel R x.2 y.2
-  | .source, [_], x, y => x = y
+  | .topic, [_], x, y => x = y
   | .callers, [c, _], x, y => Ty.rel0 R (.list (Ty.origin c)) x.1 y.1
   | .rule, [_], x, y => x.name = y.name ∧ Fun.Rel R x.holds y.holds
   | _, _, _, _ => True

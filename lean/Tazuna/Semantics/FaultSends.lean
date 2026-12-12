@@ -144,11 +144,11 @@ theorem finish_runs (s0 : State v) (a : Acc v) :
     ∀ f, (finish s0 a).outcome = .halted (.fault f) → ReqAtomsIn v f := by
   intro f hf
   unfold finish ended at hf
-  cases hse : settle v.cascadeNat a with
+  cases hse : settle v.cascadeLimitNat a with
   | error e =>
     rw [hse] at hf
     obtain rfl : e = f := by simpa using hf
-    exact settle_runs v.cascadeNat a e hse
+    exact settle_runs v.cascadeLimitNat a e hse
   | ok a =>
     rw [hse] at hf
     simp only at hf

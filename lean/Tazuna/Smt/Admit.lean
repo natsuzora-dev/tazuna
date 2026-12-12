@@ -421,11 +421,11 @@ abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term .bool) : Term .bool :=
   .ite a.callerOk (andT c (.ite (allT (a.rules.map (·.2))) rest tt)) tt
 
 def encodeAdmit {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded = true)
-    (accepts : RulesCode L i) (callers : List (Term (L.sort c))) (caller : Term (L.sort c)) (payload : Term (L.sort i)) :
+    (validates : RulesCode L i) (callers : List (Term (L.sort c))) (caller : Term (L.sort c)) (payload : Term (L.sort i)) :
     Except EncodeGap (AdmitOut × Term .bool) := do
   let cc := Code.ofSorted c caller hc
   let eqs ← callers.mapM fun k => eqCode L c cc (Code.ofSorted c k hc)
-  let (rules, c1) ← accepts.apply (Code.ofSorted i payload hi)
+  let (rules, c1) ← validates.apply (Code.ofSorted i payload hi)
   pure (⟨anyT eqs, rules⟩, c1)
 
 def outsideT {c : Ty} (O : Found L (Ty.origin c)) (caller : Term (L.sort c)) : Term (L.sort (Ty.origin c)) :=
@@ -576,14 +576,14 @@ theorem ownOriginT_rel {c : Ty} (h : (Ty.origin c).isData = true) (O : Found L (
 
 theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCoded = true}
     (hc : (Ty.origin v.caller).isData = true)
-    (accepts : List (RuleV i)) {ac : RulesCode L i} (hac : RulesCode.Rel M L accepts ac) (callers : List (Ty.origin v.caller).den0) {ks : List (Term (L.sort (Ty.origin v.caller)))}
+    (validates : List (RuleV i)) {ac : RulesCode L i} (hac : RulesCode.Rel M L validates ac) (callers : List (Ty.origin v.caller).den0) {ks : List (Term (L.sort (Ty.origin v.caller)))}
     (hks : callerTerms L hc callers = some ks) (caller : (Ty.origin v.caller).den0) (payload : i.den0)
     {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
     {a : AdmitOut} {c1 : Term .bool}
     (henc : encodeAdmit (c := (Ty.origin v.caller)) L hit rfl ac ks sc si = .ok (a, c1)) :
     a.callerOk.denote M = .bool (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller)) ∧
-      (Holds M c1 → brokenIn M a.rules = Step.broken (rulesAt accepts payload)) := by
+      (Holds M c1 → brokenIn M a.rules = Step.broken (rulesAt validates payload)) := by
   obtain ⟨eqs, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -680,11 +680,11 @@ theorem rels2 {a b : Ty} (ha : a.isData = true) (hb : b.isData = true) (h : (Ty.
   erw [Ty.up_tuple _ _ _ hb rfl]; exact ⟨hy, trivial⟩
 
 theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true} {hct : c.termCoded = true}
-    (accepts : List (RuleV i))
-    {ac : RulesCode L i} {ca : Term .bool} (hcode : RuleV.codes L accepts = .ok (ac, ca)) (hca : Holds M ca)
+    (validates : List (RuleV i))
+    {ac : RulesCode L i} {ca : Term .bool} (hcode : RuleV.codes L validates = .ok (ac, ca)) (hca : Holds M ca)
     {ks : List (Term (L.sort c))} (payload : i.den0) {sc : Term (L.sort c)} {si : Term (L.sort i)} (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
     {a : AdmitOut} {c1 : Term .bool} (henc : encodeAdmit (c := c) L hit hct ac ks sc si = .ok (a, c1)) :
-    Holds M c1 ↔ RuleV.appFits L.count accepts payload := by
+    Holds M c1 ↔ RuleV.appFits L.count validates payload := by
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc

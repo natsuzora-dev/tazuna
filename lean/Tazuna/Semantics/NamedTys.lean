@@ -11,10 +11,10 @@ theorem rootFuns_reach {P : List AnySite} {v : ServiceV} (hr : v.Reach P) : ∀ 
     ⟨m, hm, rfl | rfl | ⟨t, ht, rfl⟩ | ⟨ru, hru, rfl⟩ | rfl⟩ | ⟨x, hx, rfl⟩ | ⟨x, hx, rfl⟩ | ⟨x, hx, rfl | rfl | rfl⟩
   · exact hr.apply
   · exact (hr.invariants ru hru)
-  · exact ((hr.commands x hx).accepts ru hru)
+  · exact ((hr.commands x hx).validates ru hru)
   · exact (hr.commands x hx).decide
   · exact ((hr.commands x hx).ensures ru hru)
-  · exact ((hr.queries q hq).accepts ru hru)
+  · exact ((hr.queries q hq).validates ru hru)
   · exact (hr.queries q hq).resolve
   · exact (hr.machines m hm).instances
   · exact (hr.machines m hm).on
