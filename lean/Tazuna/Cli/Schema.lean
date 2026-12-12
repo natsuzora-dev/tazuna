@@ -25,16 +25,16 @@ ctor_tags Cli.Target
 
 namespace Cli
 
-inductive TraceFileError where
+inductive MalformedFile where
   | empty
   | headerOnly
   | noHeader
   | otherFormat (format : Int)
   | unknownService (name : String)
-  | notTraceLine (why : Trace.LineError)
+  | notTraceLine (why : Trace.MalformedLine)
   | notJson (message : String)
 
-ctor_tags TraceFileError
+ctor_tags MalformedFile
 
 /-- A stage of the judging commands. -/
 inductive Stage where
@@ -89,8 +89,8 @@ def LineUnit.keys : LineUnit → List LineField
   | .traceFile => [.trace]
   | .kind => [.explained]
 
-ctor_tags Trace.LineError
-ctor_tags Trace.Unread
+ctor_tags Trace.MalformedLine
+ctor_tags Trace.Malformed
 ctor_tags Smt.Unknown
 ctor_tags Explore.Stopped
 ctor_tags Ir.TimeUse
@@ -158,8 +158,8 @@ def windowTag : String := "window"
 def differsTags : List String := windowTag :: notEnabledTags
 
 def malformedTags : List String :=
-  Unread.Tag.all.map (·.name) ++ Cli.TraceFileError.Tag.all.flatMap fun
-    | .notTraceLine => LineError.Tag.all.map (·.name)
+  Malformed.Tag.all.map (·.name) ++ Cli.MalformedFile.Tag.all.flatMap fun
+    | .notTraceLine => MalformedLine.Tag.all.map (·.name)
     | t => [t.name]
 
 def faultTags : List String := Ir.Fault.Tag.all.map (·.name)

@@ -386,7 +386,7 @@ def ownInfo : Kind → KindInfo
         [`Tazuna.Trace.replayAt_fault]
       slots := [req .trace, req .line] ++ faultSlots }
   | verify .malformed =>
-    let lineKey := ([.missingKey, .keyType, .unknownTag, .extraKey] : List Trace.LineError.Tag).map (·.name)
+    let lineKey := ([.missingKey, .keyType, .unknownTag, .extraKey] : List Trace.MalformedLine.Tag).map (·.name)
     { means := "Line `line` of the trace cannot be read, as `cause` says."
       next := "Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a \
         tazuna that reads `format`."
@@ -396,17 +396,17 @@ def ownInfo : Kind → KindInfo
       exit := .failure
       basis := .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .line, narrowed .cause malformedTags,
-        ⟨.what, .when [([.cause], [Trace.Unread.Tag.unlisted.name])],
+        ⟨.what, .when [([.cause], [Trace.Malformed.Tag.unlisted.name])],
           some ([Trace.LineHandle.machine, .request, .topic].map (·.ctorName))⟩,
-        onTag .part [.cause] [Trace.Unread.Tag.notType.name],
-        onTag .handle [.cause] [Trace.Unread.Tag.unlisted.name, Trace.Unread.Tag.notType.name],
-        onTag .string [.cause] [Trace.Unread.Tag.wideString.name], onTag .fresh [.cause] [Trace.Unread.Tag.unshownId.name],
-        onTag .service [.cause] [Cli.TraceFileError.Tag.unknownService.name],
-        onTag .format [.cause] [Cli.TraceFileError.Tag.otherFormat.name],
-        onTag .reads [.cause] [Cli.TraceFileError.Tag.otherFormat.name],
-        onTag .message [.cause] [Cli.TraceFileError.Tag.notJson.name], onTag .key [.cause] lineKey,
-        onTag .jsonType [.cause] [Trace.LineError.Tag.keyType.name],
-        onTag .held [.cause] [Trace.LineError.Tag.unknownTag.name]] }
+        onTag .part [.cause] [Trace.Malformed.Tag.notType.name],
+        onTag .handle [.cause] [Trace.Malformed.Tag.unlisted.name, Trace.Malformed.Tag.notType.name],
+        onTag .string [.cause] [Trace.Malformed.Tag.wideString.name], onTag .fresh [.cause] [Trace.Malformed.Tag.unshownId.name],
+        onTag .service [.cause] [Cli.MalformedFile.Tag.unknownService.name],
+        onTag .format [.cause] [Cli.MalformedFile.Tag.otherFormat.name],
+        onTag .reads [.cause] [Cli.MalformedFile.Tag.otherFormat.name],
+        onTag .message [.cause] [Cli.MalformedFile.Tag.notJson.name], onTag .key [.cause] lineKey,
+        onTag .jsonType [.cause] [Trace.MalformedLine.Tag.keyType.name],
+        onTag .held [.cause] [Trace.MalformedLine.Tag.unknownTag.name]] }
   | verify .undecided => {
       means := "verify used up the model's `try_limit` before it bound the trace's names to the spec's ids."
       next := "Raise the model's `try_limit`, or record a shorter trace."

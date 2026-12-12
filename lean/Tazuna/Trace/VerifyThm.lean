@@ -870,7 +870,7 @@ theorem stepIn_bind [Runnable v] {s : State v} {C : Candidates} (hC : C.Ok) {n :
       SpaceCandidates.undecidedOf_none hC.wires (Candidates.undecidedIn_wire hu hto) hC')]
 
 theorem stepIn_isIn [Runnable v] {s : State v} {b : Bind} {n : Nat} {l : Line}
-    (h : stepIn v s b n l ≠ .error (.invalid n .outLine)) : l.isIn = true := by
+    (h : stepIn v s b n l ≠ .error (.malformed n .outLine)) : l.isIn = true := by
   cases l <;> first | rfl | simp [stepIn, readIn] at h
 
 theorem FaultReads.head [Runnable v] {f : Fault} {s : State v} {b : Bind} {pre : List (Nat × Line)} (h : FaultReads v f s b pre) :
@@ -1293,7 +1293,7 @@ theorem readFrom_of_faultReads [Runnable v] {I : State v → Prop}
     simp only [Verdict.settled, hn, beq_iff_eq, Option.some.injEq] at hs
     exact ⟨f', by rw [hs]⟩
   | tryLimit k => intro ht; exact absurd rfl (ht k)
-  | differs | notEnabled | invalid => intro _ hs; simp [Verdict.settled] at hs
+  | differs | notEnabled | malformed => intro _ hs; simp [Verdict.settled] at hs
 
 end
 

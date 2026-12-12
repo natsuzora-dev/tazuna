@@ -6,7 +6,7 @@ open Trace (Wire)
 open Tazuna.Ir Tazuna.Trace
 
 def readTrace (spec : SpecV) (text : String) :
-    Except (Nat × TraceFileError) ({ v : ServiceV // v ∈ spec.services } × List (Nat × Line)) := do
+    Except (Nat × MalformedFile) ({ v : ServiceV // v ∈ spec.services } × List (Nat × Line)) := do
   -- The text after the last newline is no line; an empty line anywhere else is one, and it reads as no JSON.
   let split := text.splitOn "\n"
   let raw := (if split.getLast? == some "" then split.dropLast else split).zipIdx.map fun (l, k) => (k + 1, l)
@@ -35,14 +35,14 @@ def verify (dir name : String) (checked : CheckedRoot) : CliM Unit := do
     let at_ := linePath file
     let text ← IO.FS.readFile file
     match readTrace c.spec text with
-    | .error (n, e) => emit (LineOf.traceFileError at_ n e)
+    | .error (n, e) => emit (LineOf.verifyMalformedFile at_ n e)
     | .ok (⟨v, hv⟩, lines) =>
       have : Runnable v := c.runnable hv
       match replayAt v cm.model.tryLimit.toNat lines with
       | .passed => emit (LineOf.verifyPassed at_)
-      | .differs n expected actual => emit (LineOf.differsWindow at_ n expected actual)
-      | .notEnabled n w => emit (LineOf.differsNotEnabled at_ n w)
-      | .invalid n w => emit (LineOf.unread at_ n w)
+      | .differs n expected actual => emit (LineOf.verifyDiffers at_ n expected actual)
+      | .notEnabled n w => emit (LineOf.verifyDiffersNotEnabled at_ n w)
+      | .malformed n w => emit (LineOf.verifyMalformed at_ n w)
       | .fault n f => emit (LineOf.verifyFault at_ n f)
       | .tryLimit n => emit (LineOf.verifyUndecided at_ n name cm.model.tryLimit)
 

@@ -10,7 +10,7 @@ def Bind.over (b : Bind) (β : Binding) : Binding := ⟨b.ids.over β.ids, b.wir
 
 abbrev Bind.name (b : Bind) (β : Binding) : Key → Name := (b.over β).name
 
-inductive Unread where
+inductive Malformed where
   | unlisted (what : LineHandle) (name : String)
   | notType (part : LinePart) (name : String)
   | wideString (s : String)
@@ -18,32 +18,32 @@ inductive Unread where
   | outLine
 
 inductive NoInput where
-  | unread (why : Unread)
+  | malformed (why : Malformed)
   | notEnabled (why : NotEnabled)
 
 inductive Verdict where
   | passed
   | differs (line : Nat) (expected actual : List Wire)
   | notEnabled (line : Nat) (why : NotEnabled)
-  | invalid (line : Nat) (why : Unread)
+  | malformed (line : Nat) (why : Malformed)
   | fault (line : Nat) (f : Fault)
   | tryLimit (line : Nat)
 
 def Verdict.line : Verdict → Nat
   | .passed => 0
-  | .differs n .. | .notEnabled n _ | .invalid n _ | .fault n _ | .tryLimit n => n
+  | .differs n .. | .notEnabled n _ | .malformed n _ | .fault n _ | .tryLimit n => n
 
 /-- Whether `x` ends the search for a binding: a pass, the try limit, or a fault at `stop`, the last line, which no
 binding reads past. -/
 def Verdict.settled (stop : Option Nat) : Verdict → Bool
   | .passed | .tryLimit _ => true
   | .fault n _ => stop == some n
-  | .differs .. | .notEnabled .. | .invalid .. => false
+  | .differs .. | .notEnabled .. | .malformed .. => false
 
 /-- The verdict at the further line, and at the same line a fault over another failure: the spec breaking there. -/
 def Verdict.further (x x' : Verdict) : Verdict :=
   match x, x' with
-  | .fault .., .fault .. | _, .differs .. | _, .notEnabled .. | _, .invalid .. | _, .passed | _, .tryLimit _ =>
+  | .fault .., .fault .. | _, .differs .. | _, .notEnabled .. | _, .malformed .. | _, .passed | _, .tryLimit _ =>
     if x.line < x'.line then x' else x
   | _, .fault .. => if x.line ≤ x'.line then x' else x
 
@@ -78,11 +78,11 @@ end
 
 def unreadable (b : Bind) (t : Ty) (w : Wire) (part : LinePart) (name : String) : NoInput :=
   match w.strs.find? (!inDomain ·) with
-  | some s => .unread (.wideString s)
+  | some s => .malformed (.wideString s)
   | none =>
     match (dec (fun _ => some (.fresh 0 default)) t w).isSome, w.freshNames.find? fun s => (b.ids.keyOf s).isNone with
-    | true, some s => .unread (.unshownId s)
-    | _, _ => .unread (.notType part name)
+    | true, some s => .malformed (.unshownId s)
+    | _, _ => .malformed (.notType part name)
 
 def decResponse (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (responseTy o rj).den0
   | some _, .ok w => (dec b.ids.keyOf o w).map fun x => .inl (x, ())
@@ -93,7 +93,7 @@ def decResponse (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → 
 def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option String)
   | .clock n => .ok (.clock n, none)
   | .timer name w => do
-    let some k := finIdx v.machines (·.name == name) | throw (.unread <| .unlisted .machine name)
+    let some k := finIdx v.machines (·.name == name) | throw (.malformed <| .unlisted .machine name)
     match dec b.ids.keyOf (v.machines.get k).key w with
     | some x => .ok (.timer ⟨k, x⟩, none)
     | none => .error (unreadable b (v.machines.get k).key w .key name)
@@ -106,7 +106,7 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
     | none, some k => match dec b.ids.keyOf (v.queries.get k).payload i with
       | some x => .ok (.query k caller x, some id)
       | none => .error (unreadable b (v.queries.get k).payload i .payload name)
-    | none, none => .error (.unread <| .unlisted .request name)
+    | none, none => .error (.malformed <| .unlisted .request name)
   | .response to res => do
     let some id := b.wires.keyOf to | throw (.notEnabled .unmatched)
     match s.pending.find? (·.id == id) with
@@ -120,11 +120,11 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
           | _, _ => p.request.result
         .error (unreadable b t (match res with | .ok w | .error w => w) .response (p.external ++ "." ++ p.request.name))
   | .event name w => do
-    let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.unread <| .unlisted .topic name)
+    let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.malformed <| .unlisted .topic name)
     match dec b.ids.keyOf (v.subscriptions.get k).event w with
     | some x => .ok (.event k x, none)
     | none => .error (unreadable b (v.subscriptions.get k).event w .event name)
-  | _ => .error (.unread .outLine)
+  | _ => .error (.malformed .outLine)
 
 def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isIn)).map (·.2)
 
@@ -133,7 +133,7 @@ def afterWindow (more : List (Nat × Line)) : List (Nat × Line) := more.dropWhi
 def stepIn [Runnable v] (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Result v × List (Expect v)) :=
   match readIn v s b l with
   | .error (.notEnabled w) => .error (.notEnabled n w)
-  | .error (.unread m) => .error (.invalid n m)
+  | .error (.malformed m) => .error (.malformed n m)
   | .ok (input, responseTo) =>
     let r := step v s input
     match r.outcome with

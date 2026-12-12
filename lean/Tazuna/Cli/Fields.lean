@@ -104,11 +104,11 @@ def budgetOver (model : String) (m : Ir.Measure) (spent budget : Int) : LineOf .
 def verifyPassed (file : String) : LineOf (.verify .passed) :=
   line% (.verify .passed) { trace := file, assumes := assumes verifyAssumes }
 
-def differsWindow (file : String) (line : Int) (expected actual : List Trace.Wire) : LineOf (.verify .differs) :=
+def verifyDiffers (file : String) (line : Int) (expected actual : List Trace.Wire) : LineOf (.verify .differs) :=
   line% (.verify .differs) { trace := file, line := line, cause := ⟨windowTag, by decide⟩,
     expected := expected.map (·.print), actual := actual.map (·.print), assumes := assumes verifyAssumes }
 
-def differsNotEnabled (file : String) (line : Int) : Ir.NotEnabled → LineOf (.verify .differs)
+def verifyDiffersNotEnabled (file : String) (line : Int) : Ir.NotEnabled → LineOf (.verify .differs)
     | .unmatched => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.unmatched.name, by decide⟩,
         assumes := assumes verifyAssumes }
     | .responseBreaks => line% (.verify .differs) { trace := file, line := line, cause := ⟨Ir.NotEnabled.Tag.responseBreaks.name, by decide⟩,
@@ -121,42 +121,42 @@ def differsNotEnabled (file : String) (line : Int) : Ir.NotEnabled → LineOf (.
 def verifyUndecided (file : String) (line : Int) (model : String) (tryLimit : Int) : LineOf (.verify .undecided) :=
   line% (.verify .undecided) { trace := file, line := line, scope := obj% scopeShape { model := model, tryLimit := tryLimit } }
 
-def unread (file : String) (line : Int) : Trace.Unread → LineOf (.verify .malformed)
+def verifyMalformed (file : String) (line : Int) : Trace.Malformed → LineOf (.verify .malformed)
   | .unlisted what name => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.Unread.Tag.unlisted.name, by decide⟩, what := ⟨what.ctorName, by cases what <;> decide⟩,
+      cause := ⟨Trace.Malformed.Tag.unlisted.name, by decide⟩, what := ⟨what.ctorName, by cases what <;> decide⟩,
       handle := name }
   | .notType part name => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.Unread.Tag.notType.name, by decide⟩, part := ⟨part.ctorName, by cases part <;> decide⟩,
+      cause := ⟨Trace.Malformed.Tag.notType.name, by decide⟩, part := ⟨part.ctorName, by cases part <;> decide⟩,
       handle := name }
   | .wideString str => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.Unread.Tag.wideString.name, by decide⟩, string := str }
+      cause := ⟨Trace.Malformed.Tag.wideString.name, by decide⟩, string := str }
   | .unshownId name => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.Unread.Tag.unshownId.name, by decide⟩, fresh := name }
+      cause := ⟨Trace.Malformed.Tag.unshownId.name, by decide⟩, fresh := name }
   | .outLine => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.Unread.Tag.outLine.name, by decide⟩ }
+      cause := ⟨Trace.Malformed.Tag.outLine.name, by decide⟩ }
 
-def traceFileError (file : String) (line : Int) : TraceFileError → LineOf (.verify .malformed)
+def verifyMalformedFile (file : String) (line : Int) : MalformedFile → LineOf (.verify .malformed)
   | .notTraceLine .notObject => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.LineError.Tag.notObject.name, by decide⟩ }
+      cause := ⟨Trace.MalformedLine.Tag.notObject.name, by decide⟩ }
   | .notTraceLine (.missingKey k) => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.LineError.Tag.missingKey.name, by decide⟩, key := k }
+      cause := ⟨Trace.MalformedLine.Tag.missingKey.name, by decide⟩, key := k }
   | .notTraceLine (.extraKey k) => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.LineError.Tag.extraKey.name, by decide⟩, key := k }
+      cause := ⟨Trace.MalformedLine.Tag.extraKey.name, by decide⟩, key := k }
   | .notTraceLine (.keyType k t) => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.LineError.Tag.keyType.name, by decide⟩, key := k, jsonType := t }
+      cause := ⟨Trace.MalformedLine.Tag.keyType.name, by decide⟩, key := k, jsonType := t }
   | .notTraceLine (.unknownTag k v) => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.LineError.Tag.unknownTag.name, by decide⟩, key := k, held := v }
+      cause := ⟨Trace.MalformedLine.Tag.unknownTag.name, by decide⟩, key := k, held := v }
   | .otherFormat f => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨TraceFileError.Tag.otherFormat.name, by decide⟩, format := f, reads := (Trace.formatVersion : Int) }
+      cause := ⟨MalformedFile.Tag.otherFormat.name, by decide⟩, format := f, reads := (Trace.formatVersion : Int) }
   | .unknownService name => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨TraceFileError.Tag.unknownService.name, by decide⟩, service := name }
+      cause := ⟨MalformedFile.Tag.unknownService.name, by decide⟩, service := name }
   | .notJson m => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨TraceFileError.Tag.notJson.name, by decide⟩, message := m }
-  | .empty => line% (.verify .malformed) { trace := file, line := line, cause := ⟨TraceFileError.Tag.empty.name, by decide⟩ }
+      cause := ⟨MalformedFile.Tag.notJson.name, by decide⟩, message := m }
+  | .empty => line% (.verify .malformed) { trace := file, line := line, cause := ⟨MalformedFile.Tag.empty.name, by decide⟩ }
   | .noHeader => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨TraceFileError.Tag.noHeader.name, by decide⟩ }
+      cause := ⟨MalformedFile.Tag.noHeader.name, by decide⟩ }
   | .headerOnly => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨TraceFileError.Tag.headerOnly.name, by decide⟩ }
+      cause := ⟨MalformedFile.Tag.headerOnly.name, by decide⟩ }
 
 def inputKind (i : Ir.InputKind) : FieldEl n 2 k inputKindShape :=
   match i with

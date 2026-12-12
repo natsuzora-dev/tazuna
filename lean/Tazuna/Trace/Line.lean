@@ -59,7 +59,7 @@ def Wire.strs? : Wire → Option (List String)
   | .arr ws => ws.mapM Wire.str?
   | _ => none
 
-inductive LineError where
+inductive MalformedLine where
   | notObject
   | missingKey (key : String)
   | keyType (key type : String)
@@ -75,22 +75,22 @@ namespace Line.Field
 
 variable (kvs : List (String × Wire))
 
-def need (k : String) : Except LineError Wire := match kvs.lookup k with
+def need (k : String) : Except MalformedLine Wire := match kvs.lookup k with
   | some w => .ok w
   | none => .error (.missingKey k)
 
-def str (k : String) : Except LineError String := match kvs.lookup k with
+def str (k : String) : Except MalformedLine String := match kvs.lookup k with
   | some (.str s) => .ok s
   | some _ => .error (.keyType k "string")
   | none => .error (.missingKey k)
 
 /-- A count: an integer that is not negative. A clock line's advance is one, so no line moves time back. -/
-def nat (k : String) : Except LineError Nat := match kvs.lookup k with
+def nat (k : String) : Except MalformedLine Nat := match kvs.lookup k with
   | some (.num n) => if 0 ≤ n then .ok n.toNat else .error (.keyType k "non-negative integer")
   | some _ => .error (.keyType k "non-negative integer")
   | none => .error (.missingKey k)
 
-def strs (k : String) : Except LineError (List String) := match kvs.lookup k with
+def strs (k : String) : Except MalformedLine (List String) := match kvs.lookup k with
   | some w => match w.strs? with
     | some rs => .ok rs
     | none => .error (.keyType k "list of strings")
@@ -166,7 +166,7 @@ theorem strs_iff {k : String} {rs : List String} : strs kvs k = .ok rs ↔ kvs.l
 end Line.Field
 
 open Line.Field in
-def Line.read (kvs : List (String × Wire)) : Except LineError Line := do
+def Line.read (kvs : List (String × Wire)) : Except MalformedLine Line := do
   match kvs.lookup "in", kvs.lookup "out" with
   | some _, _ => match ← str kvs "in" with
     | "clock" => pure (.clock (← nat kvs "advance"))
@@ -195,7 +195,7 @@ def Line.read (kvs : List (String × Wire)) : Except LineError Line := do
     | t => throw (.unknownTag "out" t)
   | none, none => throw (.missingKey "in")
 
-def Line.ofWire : Wire → Except LineError Line
+def Line.ofWire : Wire → Except MalformedLine Line
   | .obj kvs => do
     let l ← Line.read kvs
     match kvs.find? fun kv => !l.toWire.keys.contains kv.1 with
