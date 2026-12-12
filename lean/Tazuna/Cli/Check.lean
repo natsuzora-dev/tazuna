@@ -241,9 +241,11 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV)
     .error ((findings ++ names).map findingLine ++ models.map (modelFindingLine model))
 
 private def specOf (j : Trace.Wire) (root : String) : Except Refusal Ir.CheckedSpec :=
-  match Ir.Load.load j root with
-  | .error es => .error (es.map invalidIrLine)
-  | .ok p =>
+  match Ir.Load.noSpec j root, Ir.Load.load j root with
+  | .error e, _ => .error [invalidIrLine e]
+  | .ok (some message), _ => .error [⟨_, LineOf.usageArguments message⟩]
+  | .ok none, .error es => .error (es.map invalidIrLine)
+  | .ok none, .ok p =>
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
     (checkedOf p (p.eval ()).canon [] "" (reach_canon hreach)
       (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)

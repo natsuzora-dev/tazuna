@@ -63,8 +63,7 @@ fn convert_and_run(engine: String, args: List(String), root: String) -> Int {
     })
   {
     Error(reason) -> engine_bug("the converter crashed: " <> reason)
-    Ok(Error(convert.NoRootSpec(message))) -> usage(kind.Arguments, message)
-    Ok(Error(convert.Findings(findings))) -> {
+    Ok(Error(findings)) -> {
       let lines = list.map(findings, finding_line)
       list.each(lines, fn(l) { io.println(launcher_line.text(l)) })
       kind.exit_code(list.map(lines, launcher_line.kind))

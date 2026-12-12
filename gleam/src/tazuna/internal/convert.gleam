@@ -23,28 +23,17 @@ pub fn ir_text(p: ir.Program) -> String {
   json.canonical(ir.to_json(p))
 }
 
-/// Why the converter wrote no IR: lines about the spec's code, or a root
-/// module without the function the engine evaluates, which is the command
-/// line's error, as a `--model` naming no model is.
-pub type Refusal {
-  Findings(List(Finding))
-  NoRootSpec(message: String)
-}
-
 pub fn convert(
   read: fn(String) -> Result(Source, Nil),
   root_module: String,
-) -> Result(ir.Program, Refusal) {
-  case program(read, root_module) {
-    Ok(p) -> root_spec(p.0, p.1, root_module)
-    Error(findings) -> Error(Findings(list.sort(findings, by_place)))
-  }
+) -> Result(ir.Program, List(Finding)) {
+  program(read, root_module) |> result.map_error(list.sort(_, by_place))
 }
 
 fn program(
   read: fn(String) -> Result(Source, Nil),
   root_module: String,
-) -> Result(#(ir.Program, lower.Declarations), List(Finding)) {
+) -> Result(ir.Program, List(Finding)) {
   use mods <- result.try(
     spec_source.spec_modules(read, root_module) |> result.map_error(list.wrap),
   )
@@ -57,32 +46,7 @@ fn program(
   use program <- result.try(lower.program(declared))
   use <- bail(first_reference_cycle(program))
   use <- bail(list.filter_map(mods, round_trip(program, _)))
-  Ok(#(program, declared))
-}
-
-fn root_spec(
-  p: ir.Program,
-  declared: lower.Declarations,
-  root_module: String,
-) -> Result(ir.Program, Refusal) {
-  case
-    list.find(p.functions, fn(f) { f.name == InModule(root_module, "spec") })
-  {
-    Error(Nil) ->
-      Error(NoRootSpec(
-        root_module
-        <> " defines no spec() -> tazuna.Spec, the function the engine evaluates",
-      ))
-    Ok(f) ->
-      case f.params, lower.unalias(declared, f.ret) {
-        [], ir.Con(InModule("tazuna", "Spec"), []) -> Ok(p)
-        _, _ ->
-          Error(NoRootSpec(
-            root_module
-            <> " defines spec with another type; the engine evaluates spec() -> tazuna.Spec",
-          ))
-      }
-  }
+  Ok(program)
 }
 
 fn by_place(a: Finding, b: Finding) -> order.Order {

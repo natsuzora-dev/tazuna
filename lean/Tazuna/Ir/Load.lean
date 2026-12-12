@@ -1419,6 +1419,16 @@ def models (j : Trace.Wire) (module : String) : Except LoadError (List String) :
     | [], .con "tazuna.Model" [] => if moduleOf f.name == module then (f.name.splitOn ".").getLast? else none
     | _, _ => none
 
+/-- Why the engine has no spec to evaluate, when the module `module` does not define `spec() -> tazuna.Spec`: the one
+place that says so, read from the function's written signature as `models` reads a model's. -/
+def noSpec (j : Trace.Wire) (module : String) : Except LoadError (Option String) := do
+  let p ← read j
+  return match p.functions.find? (·.name == module ++ ".spec") with
+    | none => some s!"{module} defines no spec() -> tazuna.Spec, the function the engine evaluates"
+    | some f => match f.params, f.ret with
+      | [], .con "tazuna.Spec" [] => none
+      | _, _ => some s!"{module} defines spec with another type; the engine evaluates spec() -> tazuna.Spec"
+
 structure Prepared where
   T : List TypeDecl
   table : TableOk T

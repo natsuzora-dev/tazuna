@@ -121,11 +121,6 @@ pub fn type_graph(d: Declarations) -> Dict(Global, List(Global)) {
   })
 }
 
-/// `t` with every alias in it unfolded.
-pub fn unalias(d: Declarations, t: Ty) -> Ty {
-  expand(d.env.aliases, t)
-}
-
 /// The spec's program: its own types, aliases, functions and constants.
 pub fn program(d: Declarations) -> Result(ir.Program, List(Finding)) {
   let #(sigs, sig_findings) =
