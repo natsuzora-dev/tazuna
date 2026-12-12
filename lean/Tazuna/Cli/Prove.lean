@@ -22,6 +22,9 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
 abbrev Show := StateM PartialBinding
 
+-- A request id by the name the entry's out lines give it, r1 for the first the entry shows (`PartialBinding.wire`).
+def requestIdWire (n : Nat) : Show CanonicalWire := modifyGet fun b => let (b, w) := b.wire n; (.str w, b)
+
 -- A report shows a value without a wire form (an outside id whose name another id has) as null.
 def wireOf (t : Ty) (x : t.den0) : Show CanonicalWire := do
   let ns := (← get).bind (idsOf t x)
@@ -59,7 +62,7 @@ def stateWire {v : ServiceV} (hm : (v.machines.map (·.name)).Nodup) (s : State 
   let data ← wireOf v.data s.data
   let machines ← machinesWire hm s.machines
   let pending ← s.pending.mapM fun p => do
-    pure (CanonicalWire.obj [("id", .num p.id), ("external", .str p.external), ("name", .str p.request.name),
+    pure (CanonicalWire.obj [("id", ← requestIdWire p.id), ("external", .str p.external), ("name", .str p.request.name),
       ("payload", ← wireOf p.request.payload p.request.value)] (by simp))
   pure (CanonicalWire.obj [("data", data), ("machines", machines), ("pending", .arr pending),
     ("now", .num s.now), ("fresh", .num s.fresh), ("nextId", .num s.nextId)] (by simp))
@@ -73,7 +76,7 @@ def inputWire {v : ServiceV} : Input v → Show CanonicalWire
     let q := v.queries.get i
     pure (CanonicalWire.obj [("query", .str q.name), ("caller", ← wireOf v.caller caller),
       ("payload", ← wireOf q.payload payload)] (by simp))
-  | .response to ⟨t, value⟩ => do pure (CanonicalWire.obj [("response", .num to), ("value", ← wireOf t value)] (by simp))
+  | .response to ⟨t, value⟩ => do pure (CanonicalWire.obj [("response", ← requestIdWire to), ("value", ← wireOf t value)] (by simp))
   | .event i value => do
     let x := v.subscriptions.get i
     pure (CanonicalWire.obj [("event", .str x.name), ("value", ← wireOf x.event value)] (by simp))
