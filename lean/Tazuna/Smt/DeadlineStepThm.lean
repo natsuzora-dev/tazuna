@@ -267,8 +267,8 @@ theorem deadlineT_encode (deadline : DeadlineV v.data v.event) {fd : Code L (Ty.
     (he : RelV L v.event (Ty.up _ v.event_isStructureFree tr) (et.denote M)) {has : Term .bool} {d : Term .int} {c : Term .bool}
     {O : Found L (Ty.option (.point .ms))} {tys : TermTys v} (h : deadlineT L tys O fd rt et = .ok (has, d, c)) :
     (Holds M c ↔ deadline.at_.appFits L.count (dat, tr, ())) ∧
-      (Holds M c → (Holds M has ↔ (deadline.deadlineAt dat tr).isSome) ∧
-        ∀ dl, deadline.deadlineAt dat tr = some dl → d.denote M = .int dl) := by
+      (Holds M c → (Holds M has ↔ (deadline.dueTime dat tr).isSome) ∧
+        ∀ dl, deadline.dueTime dat tr = some dl → d.denote M = .int dl) := by
   obtain ⟨⟨o, c'⟩, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   have h1 : Code.ofSorted? (L := L) v.data rt = some (Code.ofSorted v.data rt tys.data) :=
@@ -288,7 +288,7 @@ theorem deadlineT_encode (deadline : DeadlineV v.data v.event) {fd : Code L (Ty.
     erw [Found.denote_view]; exact (rel_sorted (h := rfl) _).1 hb
   obtain ⟨his, hsel⟩ := optionInt_view O.h hod _ hot
   refine ⟨?_, fun dl hdl => hsel dl hdl⟩
-  simp only [Holds, his, Val.toBool, DeadlineV.deadlineAt]
+  simp only [Holds, his, Val.toBool, DeadlineV.dueTime]
 
 theorem rel_leaf {n : Nat} {hc : v.caller.isStructureFree = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} {r : Result v} (hR : StateRel M L (shapes v) (SymState.vars (L := L) 0) s)
@@ -461,22 +461,22 @@ theorem goal_exact [Runnable v] {deadline : DeadlineV v.data v.event} {fa : Code
         (∀ ev' ∈ (step v s x).events, deadline.then_.appFits L.count (ev, ev', ())) ∧
         deadline.at_.appFits L.count ((step v s x).state.data, ev, ())) ∧
       (Holds M co → (Holds M opens ↔ ∃ ev ∈ (step v s x).events, (deadline.opens ev && !deadline.meets ev (step v s x).moment &&
-        !(match deadline.deadlineAt (step v s x).state.data ev with
+        !(match deadline.dueTime (step v s x).state.data ev with
           | some dl => decide (dl ≤ (step v s x).state.now + (deadline.withinNat : Int))
           | none => false)) = true)) ∧
       (Holds M c1 ↔ deadline.at_.appFits L.count (s.data, tr, ())) ∧
-      (Holds M c1 → (Holds M has ↔ (deadline.deadlineAt s.data tr).isSome) ∧
-        ∀ dl, deadline.deadlineAt s.data tr = some dl → d.denote M = .int dl) ∧
+      (Holds M c1 → (Holds M has ↔ (deadline.dueTime s.data tr).isSome) ∧
+        ∀ dl, deadline.dueTime s.data tr = some dl → d.denote M = .int dl) ∧
       (Holds M can ↔ ∀ ev ∈ (step v s x).events, deadline.then_.appFits L.count (tr, ev, ())) ∧
       (Holds M can → (Holds M an ↔ deadline.meets tr (step v s x).moment = true)) ∧
       (Holds M c2 ↔ deadline.at_.appFits L.count ((step v s x).state.data, tr, ())) ∧
-      (Holds M c2 → (Holds M has' ↔ (deadline.deadlineAt (step v s x).state.data tr).isSome) ∧
-        ∀ dl, deadline.deadlineAt (step v s x).state.data tr = some dl → d'.denote M = .int dl) := by
+      (Holds M c2 → (Holds M has' ↔ (deadline.dueTime (step v s x).state.data tr).isSome) ∧
+        ∀ dl, deadline.dueTime (step v s x).state.data tr = some dl → d'.denote M = .int dl) := by
   have hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f) := fun f h => by rw [hacc] at h; cases h
   have hp : PredExact M L v (lateOpenAt L fa fq fd (deadline.withinNat : Int) tys O out fo.settle.terms.done.data
       (inp.nowAfter (SymState.vars (L := L) 0)))
       (fun ev => deadline.opens ev && !deadline.meets ev (step v s x).moment &&
-        !(match deadline.deadlineAt (step v s x).state.data ev with
+        !(match deadline.dueTime (step v s x).state.data ev with
           | some dl => decide (dl ≤ (step v s x).state.now + (deadline.withinNat : Int))
           | none => false))
       (fun ev => deadline.after.appFits L.count (ev, ()) ∧ (∀ ev' ∈ (step v s x).events, deadline.then_.appFits L.count (ev, ev', ())) ∧
@@ -497,7 +497,7 @@ theorem goal_exact [Runnable v] {deadline : DeadlineV v.data v.event} {fa : Code
     obtain ⟨x3a, x3b⟩ := x3.2 k3
     rw [x1.2 k1, holds_not, x2.2 k2, holds_not, holds_andT, x3a, ← hans]
     change (deadline.opens ev = true ∧ ¬ deadline.meets ev (step v s x).moment = true ∧ ¬ (_ ∧ _)) ↔ _
-    cases hdl : deadline.deadlineAt (step v s x).state.data ev with
+    cases hdl : deadline.dueTime (step v s x).state.data ev with
     | none => cases deadline.opens ev <;> cases deadline.meets ev (step v s x).moment <;> simp
     | some dv =>
       have hle := holds_le_of (M := M) (x3b dv hdl)
@@ -598,15 +598,15 @@ theorem step_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (sh
       obtain ⟨ev, hev, hb⟩ := List.any_eq_true.1 hb
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at hb
       obtain ⟨⟨hop, han⟩, hl⟩ := hb
-      cases hdl : deadline.deadlineAt (step v s x).state.data ev with
+      cases hdl : deadline.dueTime (step v s x).state.data ev with
       | none => exact hnp ⟨ev, hev, by simp [hop, han, hdl]⟩
       | some dl =>
         rw [hdl] at hl
         exact hnp ⟨ev, hev, by simp [hop, han, hdl]; simpa using hl⟩
     all_goals refine ⟨rfl, fun hfitS => ?_⟩
     all_goals
-      obtain ⟨dv, hdv⟩ : ∃ dv, deadline.deadlineAt s.data tr = some dv := by
-        revert hb; simp only [DeadlineV.broken]; cases deadline.deadlineAt s.data tr <;> simp
+      obtain ⟨dv, hdv⟩ : ∃ dv, deadline.dueTime s.data tr = some dv := by
+        revert hb; simp only [DeadlineV.broken]; cases deadline.dueTime s.data tr <;> simp
       have hfitsH : Holds M fits := (instFitsT_exact v.data_isStructureFree s.data hR.data v.machines hfits).2 hfitS
       have hnK := fun h => hnKeep ⟨hfitsH, hacT, h⟩
       have hhas : Holds M has := (x1' hc1).1.2 (by simp [hdv])
@@ -1129,11 +1129,11 @@ theorem deadline_cti [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
   · obtain ⟨ev, hev, hp⟩ := (xO' hco).1 ((holds_andT _ _).1 h).2
     have hl := List.any_eq_false.1 hlate ev hev
     revert hp hl
-    cases deadline.deadlineAt (step v s x).state.data ev <;> cases deadline.opens ev <;>
+    cases deadline.dueTime (step v s x).state.data ev <;> cases deadline.opens ev <;>
       cases deadline.meets ev (step v s x).moment <;> simp
   · simp only [holds_andT] at h
     obtain ⟨-, -, h⟩ := h
-    obtain ⟨dv, hdv⟩ : ∃ dv, deadline.deadlineAt s.data tr = some dv := by
+    obtain ⟨dv, hdv⟩ : ∃ dv, deadline.dueTime s.data tr = some dv := by
       rcases (holds_or _ _).1 h with h | h
       · exact Option.isSome_iff_exists.1 ((x1' hc1).1.1 ((holds_andT _ _).1 h).1)
       · split at h
@@ -1151,7 +1151,7 @@ theorem deadline_cti [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
       rw [hdv] at this
       simp only [han, Bool.not_false, Bool.true_and] at this
       revert this
-      cases hdv' : deadline.deadlineAt (step v s x).state.data tr with
+      cases hdv' : deadline.dueTime (step v s x).state.data tr with
       | none => simp
       | some dv' =>
         simp only [decide_eq_false_iff_not, Int.not_lt]
