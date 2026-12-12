@@ -5,7 +5,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem two_le_length {β : Type} {l : List β} {a b : β} (ha : a ∈ l) (hb : b ∈ l) (hab : a ≠ b) : 2 ≤ l.length := by
   match l with

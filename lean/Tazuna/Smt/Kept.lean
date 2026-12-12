@@ -41,7 +41,7 @@ def _root_.Tazuna.Ir.Closure.code {t : Ty} (f : Closure t) : Enc (Code L t) := d
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isStructureFrees (t :: Γ) = true} {hf : Ty.holdsFns (t :: Γ) = false}
     {x : t.den} {xs : Ty.dens Γ} {c : Code L t} {cs : Codes L Γ} (h : envCodes L (t :: Γ) hd hf (x, xs) = .ok (c, cs)) :
@@ -74,7 +74,7 @@ def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isStructureFrees Γ = true → 
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem tupleCodes_rels {d : Nat} {x : Term (.dt d)} : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) →
     (hf : Ty.holdsFns Γ = false) → (pre vals : List Val) → (ρ : Ty.dens Γ) → x.denote M = .ctor d 0 (pre ++ vals) →

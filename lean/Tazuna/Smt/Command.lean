@@ -41,7 +41,7 @@ theorem CommandStructureFree.after : (Ty.after d c x.payload).isStructureFree = 
 
 end
 
-structure CommandCode.Rel (M : Model) (L : Layout) {d e c : Ty} {x : CommandV d e c}
+structure CommandCode.Rel (M : SolverModel) (L : Layout) {d e c : Ty} {x : CommandV d e c}
     (cc : CommandCode L x) : Prop where
   validates : RulesCode.Rel M L x.validates cc.validates
   decide : Smt.Rel M L _ (Ty.up _ x.structureFree.decide x.decide.fn) cc.decide
@@ -53,7 +53,7 @@ def CommandCode.of (L : Layout) {d e c : Ty} (x : CommandV d e c) : Except Encod
   let (n, c3) ← RuleV.codes L x.ensures
   pure (⟨a, dx, n⟩, andT c1 (andT c2 c3))
 
-theorem CommandCode.rel_of {M : Model} {L : Layout} {d e c : Ty} {x : CommandV d e c}
+theorem CommandCode.rel_of {M : SolverModel} {L : Layout} {d e c : Ty} {x : CommandV d e c}
     {cc : CommandCode L x} {cx : Term .bool} (h : CommandCode.of L x = .ok (cc, cx)) (hc : Holds M cx) : cc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨dx, c2⟩, h2, h⟩ := bind_ok.1 h
@@ -64,7 +64,7 @@ theorem CommandCode.rel_of {M : Model} {L : Layout} {d e c : Ty} {x : CommandV d
   exact ⟨RuleV.codes_rel h1 hc.1, x.decide.code_fn h2 hc'.1, RuleV.codes_rel h3 hc'.2⟩
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem commandCode_exact {d e c : Ty} {x : CommandV d e c} {cc : CommandCode L x} {cx : Term .bool}
     (h : CommandCode.of L x = .ok (cc, cx)) :

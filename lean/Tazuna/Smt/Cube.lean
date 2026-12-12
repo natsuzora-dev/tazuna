@@ -227,7 +227,7 @@ theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv
       (step_keys s hkeys x) hxs hins
       (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
-theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M : Model}
+theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M : SolverModel}
     {hc : v.caller.isStructureFree = true} {inp : SymInput L v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
     inp.kind = x.kind := by
   cases inp with

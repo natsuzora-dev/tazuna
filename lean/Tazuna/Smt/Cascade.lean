@@ -9,7 +9,7 @@ structure SettleOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
   over : Term .bool
   terms : StepTerms L v shs
 
-def SettleOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : Model) (o : SettleOut L v shs) : Option Fault :=
+def SettleOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : SolverModel) (o : SettleOut L v shs) : Option Fault :=
   match o.steps.find? fun s => (s.1.denote M).toBool && (s.2.terms.fault.denote M).toBool with
   | some s => s.2.fault? M
   | none => if (o.over.denote M).toBool then some .cascadeLimit else none
@@ -41,7 +41,7 @@ def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV} {live : Option (List SiteId)}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV} {live : Option (List SiteId)}
 
 theorem newsRel_nil {e : Ty} {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {n0 : Nat} :
     NewsRel M L shs ds [] [] n0 :=
@@ -338,7 +338,7 @@ theorem forall2_forall_iff {α β : Type} {R : α → β → Prop} {p : α → P
     rw [hpq a b h, forall2_forall_iff hpq hs]
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem ownCodesT_exact {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs} {key : OwnKey}
     {hk : key ∈ L.ownsOf v.event} {t : Term .bool} (h : ownCodesT L P v senv key hk = .ok t) :

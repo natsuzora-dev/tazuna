@@ -23,7 +23,7 @@ def RulesCode.apply {L : Layout} {t : Ty} (x : Code L t) :
     let (rest, c2) ← RulesCode.apply x fs
     pure ((n, b) :: rest, andT c1 c2)
 
-def brokenIn (M : Model) (rules : List (String × Term .bool)) : List String :=
+def brokenIn (M : SolverModel) (rules : List (String × Term .bool)) : List String :=
   rules.filterMap fun (n, b) => if (b.denote M).toBool then none else some n
 
 def _root_.Tazuna.Ir.RuleV.fits (S : Ty → Nat) {t : Ty} (rs : List (RuleV t)) : Prop := ∀ r ∈ rs, (r.holds.fits S).1
@@ -31,11 +31,11 @@ def _root_.Tazuna.Ir.RuleV.fits (S : Ty → Nat) {t : Ty} (rs : List (RuleV t)) 
 def _root_.Tazuna.Ir.RuleV.appFits (S : Ty → Nat) {t : Ty} (rs : List (RuleV t)) (x : t.den0) : Prop :=
   ∀ r ∈ rs, r.holds.appFits S (x, ())
 
-def RulesCode.Rel (M : Model) (L : Layout) {t : Ty} (rs : List (RuleV t)) (fs : RulesCode L t) : Prop :=
+def RulesCode.Rel (M : SolverModel) (L : Layout) {t : Ty} (rs : List (RuleV t)) (fs : RulesCode L t) : Prop :=
   Forall2 (fun r f => r.name.1 = f.1 ∧ Smt.Rel M L _ (Ty.up _ r.holds.ht r.holds.fn) f.2) rs fs
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem rels1 {a : Ty} (ha : a.isStructureFree = true) (h : (Ty.tuple [a]).isStructureFree = true) {x : a.den0} {cx : Code L a}
     (hx : Smt.Rel M L a (Ty.up a ha x) cx) : Smt.Rels M L [a] (Ty.up (.tuple [a]) h (x, ())) (cx, ()) := by

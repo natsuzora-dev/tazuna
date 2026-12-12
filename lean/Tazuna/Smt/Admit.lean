@@ -28,7 +28,7 @@ def field (d k j : Nat) {s : SmtSort} : (a : Term s) → Option {x : Σ s', Term
 termination_by a => sizeOf a
 decreasing_by all_goals first | (simp only [Term.shared.sizeOf_spec]; omega) | (have := y.2; simp only [Term.sel.sizeOf_spec]; omega) | (simp only [Term.sel.sizeOf_spec]; omega)
 
-theorem field_denote (M : Model) (d k j : Nat) {s : SmtSort} : (a : Term s) →
+theorem field_denote (M : SolverModel) (d k j : Nat) {s : SmtSort} : (a : Term s) →
     {x : {x : Σ s', Term s' // sizeOf x.2 < sizeOf a}} → a.field d k j = some x →
     ∃ vs, a.denote M = .ctor d k vs ∧ vs[j]? = some (x.1.2.denote M)
   | .ctor d' k' args, x, h => by
@@ -111,7 +111,7 @@ decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec];
 end
 
 mutual
-theorem const?_denote (M : Model) {s : SmtSort} : (t : Term s) → {w : Val} → t.const? = some w → t.denote M = w
+theorem const?_denote (M : SolverModel) {s : SmtSort} : (t : Term s) → {w : Val} → t.const? = some w → t.denote M = w
   | .int _, _, h | .str _, _, h | .bool _, _, h => by simp only [const?, Option.some.injEq] at h; subst h; rfl
   | .not a, _, h => by
     simp only [const?] at h
@@ -180,7 +180,7 @@ decreasing_by
     try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec, Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec]
     try have := x.2
     omega
-theorem consts?_denote (M : Model) : (ts : List (Σ s, Term s)) → {ws : List Val} → consts? ts = some ws →
+theorem consts?_denote (M : SolverModel) : (ts : List (Σ s, Term s)) → {ws : List Val} → consts? ts = some ws →
     ts.map (·.2.denote M) = ws
   | [], _, h => by simp only [consts?, Option.some.injEq] at h; subst h; rfl
   | ⟨_, t⟩ :: ts, _, h => by
@@ -333,7 +333,7 @@ def constFast {s : SmtSort} (t : Term s) : Option Val := ((ShareCommon.shareComm
 /-- It sits after `const?_eq_constFast` so its compiled code reads shared terms once. -/
 def isFalse (t : Term .bool) : Bool := t.const?.map Val.toBool == some false
 
-theorem not_holds_of_isFalse (M : Model) {t : Term .bool} (h : t.isFalse = true) : (t.denote M).toBool ≠ true := by
+theorem not_holds_of_isFalse (M : SolverModel) {t : Term .bool} (h : t.isFalse = true) : (t.denote M).toBool ≠ true := by
   unfold isFalse at h
   cases hw : t.const? with
   | none => simp [hw] at h
@@ -447,7 +447,7 @@ def encodeQueryContext {d i c : Ty} (C : Found L (Ty.queryContext d c i)) (data 
 
 end
 
-def AdmitOut.invalid (M : Model) (o : AdmitOut) : Option Inadmissible :=
+def AdmitOut.invalid (M : SolverModel) (o : AdmitOut) : Option Inadmissible :=
   if (o.callerOk.denote M).toBool then
     match brokenIn M o.rules with
     | [] => none
@@ -455,7 +455,7 @@ def AdmitOut.invalid (M : Model) (o : AdmitOut) : Option Inadmissible :=
   else some .callers
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem brokenIn_nil (rules : List (String × Term .bool)) :
     brokenIn M rules = [] ↔ (rules.map (·.2)).all (fun t => (t.denote M).toBool) = true := by
@@ -659,7 +659,7 @@ theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.data.isStructureFree = 
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem up_app2 {a e r : Ty} (ha : a.isStructureFree = true) (he : e.isStructureFree = true) (hr : r.isStructureFree = true)
     (h : (Ty.fn [a, e] r).isStructureFree = true) (g : (Ty.fn [a, e] r).den0) (x : a.den0) (ev : e.den0) :

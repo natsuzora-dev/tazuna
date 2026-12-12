@@ -17,7 +17,7 @@ def ClockFits (s : State v) : Input v → Prop
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV} {n : Nat}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV} {n : Nat}
 
 theorem predT_encode {e : Ty} (he : e.isStructureFree = true) (f : Fun (Ty.fn [e] Ty.bool)) {s : Code L (Ty.fn [e] Ty.bool)}
     {c1 : Term .bool} (hf : f.code L = .ok (s, c1)) (hc1 : Holds M c1) (x : e.den0) {ev : Term (L.sort e)}
@@ -61,7 +61,7 @@ theorem pred2T_encode {e : Ty} (he : e.isStructureFree = true) (f : Fun (Ty.fn [
   generalize f.fn (x, y, ()) = y
   rcases y with _ | _ | e <;> rfl
 
-def PredExact (M : Model) (L : Layout) (v : ServiceV) (pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool))
+def PredExact (M : SolverModel) (L : Layout) (v : ServiceV) (pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool))
     (p : v.event.den0 → Bool) (F : v.event.den0 → Prop) : Prop :=
   ∀ a t c, pred a = .ok (t, c) → ∀ ev, RelV L v.event (Ty.up _ v.event_isStructureFree ev) (a.denote M) →
     (Holds M c ↔ F ev) ∧ (Holds M c → (Holds M t ↔ p ev = true))
@@ -230,7 +230,7 @@ theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × 
 
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {v : ServiceV} {P : List AnySite}
 
 theorem optionInt_view {dopt n1 : Nat} (h1 : L.find? (Ty.option (.point .ms)) = some (dopt, n1))
     (hd : (Ty.option (.point .ms)).isStructureFree = true) (o : (Ty.option (.point .ms)).den0) {ot : Term (.dt dopt)}
@@ -746,7 +746,7 @@ theorem state_keeps_fixed [Runnable v] (chk : Checked P v) (senv : ServiceEnv L 
     exact quiet (by rw [hu]; simp) (by rw [hu]) (by rw [hu])
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hxs
   have bnd : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind s x →
-      ∀ (a : StepAsk L v inp.stepKind) (M : Model) (more : List Ty)
+      ∀ (a : StepAsk L v inp.stepKind) (M : SolverModel) (more : List Ty)
       (vs : List SmtSort), stepAsk L P v senv coded inp = .ok a →
       (stateTys v (shapes v) ++ inp.tys ++ more).mapM L.sort? = some vs →
       (∀ j (h : j < (stateTys v (shapes v) ++ inp.tys ++ more).length),
@@ -995,7 +995,7 @@ theorem deadlineQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : Boun
   · exact sound_bind (instFitsT_sound _ h.machines _) fun _ _ => trivial
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {v : ServiceV} {P : List AnySite}
 
 theorem deadline_decode (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT}
     (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isStructureFree = true)

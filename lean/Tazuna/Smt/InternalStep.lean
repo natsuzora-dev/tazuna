@@ -55,7 +55,7 @@ def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Se
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 theorem up_nil (h : Ty.nil.isStructureFree = true) :
     Ty.up Ty.nil h (.inl () : Ty.nil.den0) = Alts.inj (vs := [⟨"Nil", []⟩]) ⟨0, by simp⟩ () :=

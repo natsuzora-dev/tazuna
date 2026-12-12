@@ -8,7 +8,7 @@ open Tazuna.Ir
 
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem sorted_of_sort? (hL : SortedLayout L) {t : Ty} (hs : (L.sort? t).isSome = true) : t.sorted = true := by
   unfold Layout.sort? at hs
@@ -134,7 +134,7 @@ theorem shows_exact {α : Type} (pick : α → Term .bool) (sh : α → List (Te
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 theorem denote_ite_pos {c : Term .bool} {s : SmtSort} (h : Holds M c) (a b : Term s) : (Term.ite c a b).denote M = a.denote M := by
   simp only [Term.denote, show (c.denote M).toBool = true from h, ite_true]
@@ -387,7 +387,7 @@ theorem after_rel [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true} 
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite}
+variable {M : SolverModel} {L : Layout} {P : List AnySite}
 
 theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))}
     {hs : L.sort c = .dt (L.dtOf c)} {a : Term (L.sort c)} (h : collT L c item xs hs = some a) :
@@ -432,7 +432,7 @@ theorem collT_nil_rel {k w : Ty} {x : (Ty.table k w).den} (hx : x.1 = []) {hs : 
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 theorem machinesRel_share : (ms : List (MachineV v.data v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) →
     (sms : Step.Machines ms) → MachinesRel M L ms xs sms → MachinesRel M L ms (xs.map Term.share) sms
@@ -466,7 +466,7 @@ theorem foldr_ite_rel {α : Type} {shs : List (PendingShape v.event)} (g : α �
       exact stateRel_ite_neg (by simpa [Holds] using hx) _ (foldr_ite_rel g a S l h hR)
 
 variable (L T) in
-def StepAt [Runnable v] (M : Model) (hc : v.caller.isStructureFree = true) {n : Nat} (st : UnrollStep L v n) (s : State v) (x : Input v) :
+def StepAt [Runnable v] (M : SolverModel) (hc : v.caller.isStructureFree = true) {n : Nat} (st : UnrollStep L v n) (s : State v) (x : Input v) :
     Prop :=
   (∃ k, st.taken M = some k ∧ k.1.decode M L hc = some x ∧
     k.2.out.Rel M L (shapes v) s x (step v s x)) ∧
@@ -474,7 +474,7 @@ def StepAt [Runnable v] (M : Model) (hc : v.caller.isStructureFree = true) {n : 
   StateRel M L (shapes v) st.before s
 
 variable (L T) in
-def UnrollRun [Runnable v] (M : Model) (hc : v.caller.isStructureFree = true) {n : Nat} : State v → List (UnrollStep L v n) → List (Input v) →
+def UnrollRun [Runnable v] (M : SolverModel) (hc : v.caller.isStructureFree = true) {n : Nat} : State v → List (UnrollStep L v n) → List (Input v) →
     Prop
   | _, [], [] => True
   | s, st :: sts, x :: xs => st.decode M L hc = some x ∧ StepAt L M hc st s x ∧
@@ -562,7 +562,7 @@ theorem Ty.up_table_length (k w : Ty) (h : (Ty.table k w).isStructureFree = true
     (Ty.semWith_isStructureFree Dsl.val_fresh w h.2).symm _ x
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 theorem initTables_rel : (ms : List (MachineV v.data v.event)) → {xs : PerMachine (fun m => Term (L.sort m.table)) ms} →
     initState.tablesOf L v ms = some xs → MachinesRel M L ms xs (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)

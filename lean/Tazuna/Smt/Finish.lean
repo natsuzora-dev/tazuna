@@ -27,7 +27,7 @@ def instFitsAt (S : Ty → Nat) {d e : Ty} (ms : List (MachineV d e)) (dat : d.d
   ∀ m ∈ ms, (m.instances.fits S).1 ∧ m.instances.appFits S (dat, ())
 
 section
-variable {L : Layout} {P : List AnySite} {M : Model}
+variable {L : Layout} {P : List AnySite} {M : SolverModel}
 
 theorem invariants_rel {d : Ty} (rs : List (RuleV d)) (hd : d.isStructureFree = true) {inv : RulesCode L d}
     (hinv : RulesCode.Rel M L rs inv) (dat : d.den0) {data : Term (L.sort d)}
@@ -95,7 +95,7 @@ def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
 
 structure EndVals (v : ServiceV) where
   data : v.data.den0
@@ -115,7 +115,7 @@ def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
                     Step.nodup_of_append a.state.pending_nodup a.state.pending_lt (Step.writes_nodup h) (Step.writes_ge h) },
     .accepted, a.events ++ e.events, a.out ++ e.written.map Step.Pending.line⟩
 
-structure Ended (M : Model) (L : Layout) (shs : List (PendingShape v.event)) (fo : FinishOut L v shs)
+structure Ended (M : SolverModel) (L : Layout) (shs : List (PendingShape v.event)) (fo : FinishOut L v shs)
     (a : Step.Acc v) (r : Result v) (e : EndVals v) : Prop where
   written : ∃ reqs : List (Requester × RequestV v.event), Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written
   result : r = e.result a written
@@ -130,7 +130,7 @@ structure Ended (M : Model) (L : Layout) (shs : List (PendingShape v.event)) (fo
   fits : instFitsAt L.count v.machines e.data
   bounded : (L.written.data v.data e.data && L.written.instances v.machines e.machines) = true
 
-def Finished (M : Model) (L : Layout)
+def Finished (M : SolverModel) (L : Layout)
     (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) (s0 : State v) (a : Step.Acc v)
     (r : Result v) : Prop :=
   fo.settle.faultT.denote M = .bool (fo.settle.fault? M).isSome ∧

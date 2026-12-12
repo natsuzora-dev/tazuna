@@ -77,7 +77,7 @@ end
 
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L P v (shapes v))
+variable {M : SolverModel} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L P v (shapes v))
 
 
 theorem unrollOne_next (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (p : Option (PickKind v)) :

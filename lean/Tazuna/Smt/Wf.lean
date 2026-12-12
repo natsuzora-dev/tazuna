@@ -16,10 +16,10 @@ def Val.terms : List Val → List (Σ s, Term s)
 end
 
 mutual
-theorem Val.denote_term (M : Model) : (w : Val) → w.term.denote M = w
+theorem Val.denote_term (M : SolverModel) : (w : Val) → w.term.denote M = w
   | .int _ | .bool _ | .str _ => rfl
   | .ctor d k args => by simp only [Val.term, Term.denote, Val.denotes_terms M args, Term.denotes_eq_map]
-theorem Val.denotes_terms (M : Model) : (ws : List Val) → ((Val.terms ws)).map (·.2.denote M) = ws
+theorem Val.denotes_terms (M : SolverModel) : (ws : List Val) → ((Val.terms ws)).map (·.2.denote M) = ws
   | [] => rfl
   | w :: ws => by simp only [Val.terms, List.map_cons, Val.denote_term M w, Val.denotes_terms M ws]
 end
@@ -76,7 +76,7 @@ theorem embedT_isSome {L : Layout} {t : Ty} {x : t.den} : (embedT L t x).isSome 
   unfold embedT; split <;> simp_all
 
 theorem embedT_denote {L : Layout} {t : Ty} {x : t.den} {y : Term (L.sort t)} (h : embedT L t x = some y)
-    (M : Model) : ∃ w, embedV L t x = some w ∧ y.denote M = w := by
+    (M : SolverModel) : ∃ w, embedV L t x = some w ∧ y.denote M = w := by
   unfold embedT at h
   split at h
   · rename_i w hw; cases h; exact ⟨w, hw, by erw [Term.denote_cast]; exact Val.denote_term M w⟩
@@ -176,7 +176,7 @@ theorem SortedFields_iff : (fs : List (Field Ty)) → (ws : List Val) → (Sorte
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem holds_or_not (f c : Term .bool) (b : Bool) (hf : f.denote M = .bool b) :
     Holds M (.or (.not f) c) ↔ (b = true → Holds M c) := by

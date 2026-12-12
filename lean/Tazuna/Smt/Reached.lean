@@ -78,7 +78,7 @@ theorem instEntries_instOf {d e : Ty} (m : MachineV d e) (l : List (m.key.den0 �
   simp only [instEntries, List.map_map]
   exact (List.map_congr_left fun _ _ => rfl).trans (List.map_id l)
 
-theorem embedMachines_of_rel {M : Model} {v : ServiceV} :
+theorem embedMachines_of_rel {M : SolverModel} {v : ServiceV} :
     {ms : List (MachineV v.data v.event)} → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     (∀ m ∈ ms, m.table.embeddable = true) → MachinesRel M L ms xs sms → (embedMachines L sms).isSome
   | [], .nil, .nil, _, _ => rfl
@@ -107,7 +107,7 @@ theorem embedMachines_of_rel {M : Model} {v : ServiceV} :
     cases embedV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf (instancesIn m tbl))) <;>
       cases embedMachines L sms <;> simp
 
-variable {v : ServiceV} {T : List TypeDecl} {M : Model}
+variable {v : ServiceV} {T : List TypeDecl} {M : SolverModel}
 
 theorem within_congr {shs : List (PendingShape v.event)} {s s' : State v} (h : Within L shs s)
     (hr : s'.data = s.data) (hp : s'.pending = s.pending) (hm : s'.machines = s.machines) : Within L shs s' := by

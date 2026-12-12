@@ -7,7 +7,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {L : Layout} {M : Model} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty}
 
 def _root_.Tazuna.Ir.MachineV.timerCode (L : Layout) (m : MachineV d e) :
     Enc (Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))) :=
@@ -174,12 +174,12 @@ def encodeFire (m : MachineV d e) (me : MachineEnv L m)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 def instOfD (m : MachineV d e) (y : m.key.den × m.state.den) : Step.Instance m :=
   instOf m (Ty.down _ m.key_isStructureFree y.1) (Ty.down _ m.state_isStructureFree y.2)
 
-def TimerOk (M : Model) (L : Layout) (m : MachineV d e) (dat : d.den0) (sl : InstanceSlot L m) (tm : Term (L.sort (Ty.option (Ty.timer m.state)))) : Prop :=
+def TimerOk (M : SolverModel) (L : Layout) (m : MachineV d e) (dat : d.den0) (sl : InstanceSlot L m) (tm : Term (L.sort (Ty.option (Ty.timer m.state)))) : Prop :=
   sl.flag.denote M = .bool true → ∀ y, ETab L m.key m.state y (SlotItems.denotes M sl.slot.2) →
     RelV L _ (Ty.up _ m.timer_isStructureFree (m.timerFn (.inl (dat, (instOfD m y).key, (instOfD m y).state, ()), ())))
       (tm.denote M)
@@ -229,7 +229,7 @@ theorem fire_item (m : MachineV d e) (O : Found L (Ty.option (Ty.timer m.state))
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 theorem perm_any {α : Type} {l l' : List α} (h : l.Perm l') (p : α → Bool) : l.any p = l'.any p := by
   rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
@@ -239,7 +239,7 @@ theorem keyEq_comm {t : Ty} (ho : t.ordered = true) (a b : t.den0) :
     (Ty.semWith Dsl.base t).2 a b = (Ty.semWith Dsl.base t).2 b a := by
   rw [Bool.eq_iff_iff, Ty.erl_iff t ho, Ty.erl_iff t ho]; exact eq_comm
 
-def KeyCodeRel (M : Model) (L : Layout) (m : MachineV d e) : Option (Code L m.key) → Option m.key.den0 → Prop
+def KeyCodeRel (M : SolverModel) (L : Layout) (m : MachineV d e) : Option (Code L m.key) → Option m.key.den0 → Prop
   | none, none => True
   | some kc, some k => Smt.Rel M L m.key (Ty.up _ m.key_isStructureFree k) kc
   | _, _ => False
@@ -339,7 +339,7 @@ theorem fireAt_rel (m : MachineV d e)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 theorem forall2_guards {γ : Type} {ss : List SmtSort} (π : γ → Term .bool) {G : Slot ss → γ → Prop} : {S : List (Slot ss)} →
     {os : List γ} →
@@ -543,7 +543,7 @@ theorem fire_encode (m : MachineV d e) (ho : m.key.ordered = true)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 theorem timers_encode (m : MachineV d e)
     {tc : Code L (Ty.fn [Ty.timerContext d m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term .bool}

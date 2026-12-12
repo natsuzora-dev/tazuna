@@ -32,7 +32,7 @@ def encodeInstChecks : (ms : List (MachineV d e)) → PerMachine (MachineEnv L) 
     let (rest, c2) ← encodeInstChecks ms mes xs data now
     pure (.cons cs rest, andT c0 (andT c1 c2))
 
-def checksBroken (M : Model) :
+def checksBroken (M : SolverModel) :
     (ms : List (MachineV d e)) → PerMachine (fun _ => InstanceChecks) ms → List InvariantRule
   | [], .nil => []
   | m :: ms, .cons cs rest => (instBroken M cs).map (InvariantRule.mk (some m.name)) ++ checksBroken M ms rest
@@ -56,7 +56,7 @@ theorem react_eq (s : State v) (ev : v.event.den0) :
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 theorem machine_starts (m : MachineV d e) (hor : m.key.orderable = true)
     (dat : d.den0) (tnow : Int) (ev : e.den0) {data : Term (L.sort d)} {now : Term .int} {evT : Term (L.sort e)}
@@ -77,7 +77,7 @@ theorem machine_starts (m : MachineV d e) (hor : m.key.orderable = true)
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
 
 def instancesBroken (dat : v.data.den0) (tnow : Int) {ms : List (MachineV v.data v.event)} (sms : Step.Machines ms) :
     List InvariantRule :=
@@ -88,7 +88,7 @@ def instancesBroken (dat : v.data.den0) (tnow : Int) {ms : List (MachineV v.data
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 theorem instCheckAt_cond (m : MachineV d e) {inv : RulesCode L (Ty.machineContext d m.key m.state)}
     {data : Term (L.sort d)} {now : Term .int} {sl : InstanceSlot L m} {c : InstanceCheck (L.sort m.key)} {cj : Term .bool}
@@ -166,7 +166,7 @@ theorem instInvariants_exact (m : MachineV d e) {inv : RulesCode L (Ty.machineCo
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 def machineFits (S : Ty → Nat) (sm : Step.MachineState d e) (dat : d.den0) (tnow : Int) (ev : e.den0) : Prop :=
   ((sm.1.instances.fits S).1 ∧ (sm.1.on.fits S).1 ∧ (sm.1.entry.fits S).1) ∧
@@ -206,7 +206,7 @@ def instChecksFit (S : Ty → Nat) (dat : d.den0) (now : Int) : {ms : List (Mach
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
 
 theorem machines_encode (dat : v.data.den0) (tnow : Int) (ev : v.event.den0) {data : Term (L.sort v.data)} {now : Term .int} {evT : Term (L.sort v.event)}
     (hdata : RelV L v.data (Ty.up _ v.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)

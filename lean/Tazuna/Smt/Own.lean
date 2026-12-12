@@ -39,12 +39,12 @@ def queueAt {L : Layout} {e : Ty} (dflt : Term (L.sort (.dsl .request [e]))) (S 
     Term.pickT dflt (S.map fun s => (s.flag, .eq s.place (.int k), s.request)))
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 def EOwn (L : Layout) (e : Ty) : RequestV e × Nat → List Val → Prop :=
   fun x vs => ∃ zx, vs = [.int (x.2 : Int), zx] ∧ RelV L (.dsl .request [e]) x.1 zx
 
-def OwnAt (M : Model) (L : Layout) (S : List (OwnSlot L e)) (xs : List (RequestV e × Nat)) : Prop :=
+def OwnAt (M : SolverModel) (L : Layout) (S : List (OwnSlot L e)) (xs : List (RequestV e × Nat)) : Prop :=
   ∃ sv zs, SlotsDen M (S.map OwnSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (EOwn L e) zs sv ∧ zs.Perm xs
 
 theorem ownAt_perm {S : List (OwnSlot L e)} {xs xs' : List (RequestV e × Nat)} (h : OwnAt M L S xs) (hp : xs.Perm xs') :
@@ -267,7 +267,7 @@ theorem queueAt_at (dflt : Term (L.sort (.dsl .request [e]))) {S : List (OwnSlot
     rw [hzeq] at this
     exact this
 
-abbrev OwnRel (M : Model) (L : Layout) (S : List (OwnSlot L e)) (os : List (OwnRequestV e)) (q0 : Nat) : Prop :=
+abbrev OwnRel (M : SolverModel) (L : Layout) (S : List (OwnSlot L e)) (os : List (OwnRequestV e)) (q0 : Nat) : Prop :=
   OwnAt M L S ((os.map RequestV.own).zipIdx q0)
 
 theorem ownRel_coded {S : List (OwnSlot L e)} {os : List (OwnRequestV e)} {q0 : Nat} (h : OwnRel M L S os q0) :

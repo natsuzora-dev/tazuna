@@ -6,7 +6,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 theorem ctx_rels (m : MachineV d e) {x : (Ty.machineContext d m.key m.state).den0} {cx : Code L _}
     (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_isStructureFree x) cx) (h : (Ty.tuple [Ty.machineContext d m.key m.state]).isStructureFree = true) :

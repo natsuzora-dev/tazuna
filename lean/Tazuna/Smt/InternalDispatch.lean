@@ -21,7 +21,7 @@ inductive OwnKindOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
   | command (name : String) {rej : Ty} (o : OwnCommandOut L v shs rej)
   | query (name : String) (o : OwnQueryOut L v shs)
 
-def OwnKindOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : Model) : OwnKindOut L v shs → Option Fault
+def OwnKindOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : SolverModel) : OwnKindOut L v shs → Option Fault
   | .command name o =>
     match brokenIn M o.rules with
     | n :: ns => some (.invalidOwnRequest name (n :: ns))
@@ -54,7 +54,7 @@ structure OwnStepOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
   kinds : List (Term .bool × OwnKindOut L v shs)
   terms : StepTerms L v shs
 
-def OwnStepOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : Model) (o : OwnStepOut L v shs) : Option Fault :=
+def OwnStepOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : SolverModel) (o : OwnStepOut L v shs) : Option Fault :=
   (o.kinds.find? fun k => (k.1.denote M).toBool).bind fun k => k.2.fault? M
 
 section
@@ -135,7 +135,7 @@ def ownFits (S : Ty → Nat) (s : State v) : OwnSend v → Prop
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
 
 theorem siteFor_reach {P : List AnySite} {t : Ty} {k : SiteKey} {f : Fun t} (hP : f.asSite ∈ P)
     (hs : f.source.site = k.site) (hΓ : f.Γ = k.Γ) : siteFor P t k ≠ none := by
@@ -334,7 +334,7 @@ theorem machinesRel_congr : (ms : List (MachineV v.data v.event)) → (xs ys : P
     simp only [tableTerms, List.map_cons, List.cons.injEq] at he
     exact ⟨⟨tbl, he.1 ▸ ht, hs⟩, machinesRel_congr ms xs ys sms he.2 h⟩
 
-structure Agrees (M : Model) (L : Layout) (e : Ty) {shs : List (PendingShape v.event)} (a b : StepTerms L v shs) : Prop where
+structure Agrees (M : SolverModel) (L : Layout) (e : Ty) {shs : List (PendingShape v.event)} (a b : StepTerms L v shs) : Prop where
   fault : a.fault.denote M = b.fault.denote M
   fresh : a.fresh.denote M = b.fresh.denote M
   data : a.done.data.denote M = b.done.data.denote M

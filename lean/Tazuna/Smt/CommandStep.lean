@@ -29,7 +29,7 @@ theorem CommandEnv.of_ok {x : CommandV v.data v.event v.caller} {cc : CommandCod
   cases pure_ok.1 h
   exact ⟨h1, need_ok.1 h2⟩
 
-theorem commandEnv_exact {M : Model} {x : CommandV v.data v.event v.caller} {ce : CommandEnv L v x} {c : Term .bool}
+theorem commandEnv_exact {M : SolverModel} {x : CommandV v.data v.event v.caller} {ce : CommandEnv L v x} {c : Term .bool}
     (h : CommandEnv.of L v x = .ok (ce, c)) :
     Holds M c ↔ RuleV.fits L.count x.validates ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures := by
   obtain ⟨cc, ks⟩ := ce
@@ -69,7 +69,7 @@ def decidedFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (Pending
 
 end
 
-def CommandOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
+def CommandOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (i : Fin v.commands.length) {rej : Ty} (o : CommandOut L v shs rej) (r : Result v) : Prop :=
   let s' := { s with fresh := s.fresh + 1 }
   if (o.callerOk.denote M).toBool then
@@ -85,7 +85,7 @@ def CommandOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingS
   else r = ⟨s', .halted (.invalid .callers), [], []⟩
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl}
 
 theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)

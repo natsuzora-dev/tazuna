@@ -51,7 +51,7 @@ def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 theorem onResponse_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : StructureFreeSite Γ (Ty.fn [t] (.list e))) {env : (Ty.tuple Γ).den0}
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) (he : e.isStructureFree = true)
@@ -158,13 +158,13 @@ theorem machinesRel_pick {v : ServiceV} {f : Term .bool} {b : Bool} (hf : f.deno
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel}
 
 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
 
 theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {now : Term .int} :

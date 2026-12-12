@@ -10,7 +10,7 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term .bool :=
   anyT (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
 
-theorem breakT_holds [Runnable v] {M : Model} {L : Layout} {s : State v}
+theorem breakT_holds [Runnable v] {M : SolverModel} {L : Layout} {s : State v}
     {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind} {x : Input v} {f : Fault} {g : FaultTarget}
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
     (hrel : out.Rel M L shs s x (step v s x)) (ho : (step v s x).outcome = .halted (.fault f))
@@ -22,7 +22,7 @@ theorem breakT_holds [Runnable v] {M : Model} {L : Layout} {s : State v}
 def breakAnyT {L : Layout} (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term .bool :=
   anyT ((out.targets inp.command?).map (out.breaks inp.command?))
 
-theorem breakAnyT_holds {L : Layout} {M : Model} {g : FaultTarget} {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind}
+theorem breakAnyT_holds {L : Layout} {M : SolverModel} {g : FaultTarget} {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind}
     (h : Holds M (breakT g inp out)) : Holds M (breakAnyT inp out) := by
   obtain ⟨t, ht, hh⟩ := (holds_anyT _).1 h
   obtain ⟨g', hg', rfl⟩ := List.mem_map.1 ht

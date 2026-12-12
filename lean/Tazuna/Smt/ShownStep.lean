@@ -34,7 +34,7 @@ def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput L v (shapes v) n) 
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {e : Ty}
+variable {M : SolverModel} {L : Layout} {T : List TypeDecl} {e : Ty}
 
 theorem mem_flatMap_of_forall2 {α β γ : Type} {R : α → β → Prop} {g : β → List γ} {c : γ}
     (hu : ∀ a b b', R a b → R a b' → (c ∈ g b ↔ c ∈ g b')) : {as : List α} → {bs : List β} → Forall2 R as bs →

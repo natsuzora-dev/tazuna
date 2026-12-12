@@ -27,7 +27,7 @@ theorem eq_of_keysUnique {κ ν : Type} (f : κ → κ → Bool) (g : κ × ν �
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 theorem up_mctx (m : MachineV d e) (h : (Ty.machineContext d m.key m.state).isStructureFree = true) (k : m.key.den0)
     (st : m.state.den0) (dat : d.den0) (now : Int) :

@@ -35,7 +35,7 @@ noncomputable def layoutField (L : Layout) (d k j : Nat) : Val := by
 
 -- A model values every variable; one the script does not declare is unconstrained, so any value models it.
 set_option linter.tazuna.silentDefault false in
-noncomputable def coverModel (L : Layout) (ws : List Val) : Model :=
+noncomputable def coverModel (L : Layout) (ws : List Val) : SolverModel :=
   { vars := fun n => ws.getD n (.bool false), divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun d k j _ => layoutField L d k j, defs := fun _ => .bool false, funs := fun _ _ => 0 }
 
@@ -49,7 +49,7 @@ theorem selectorSorted_coverModel (L : Layout) (ws : List Val) {dts : List Datat
   exact hs ▸ hw
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem sorted_of_embed {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : Sorted L t w :=
   decode_sorted _ _ _ (decode_embed _ _ _ h)
@@ -486,7 +486,7 @@ theorem proveInputs_kinds (chk : Checked P v) {n b : Nat} {inp : SymInput L v (s
 
 def CoveredWith (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
     (etys : List Ty) (ws : List Val) (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
-  ∃ (hc : v.caller.isStructureFree = true) (M : Model),
+  ∃ (hc : v.caller.isStructureFree = true) (M : SolverModel),
     (∀ j (h : j < (stateTys v (shapes v) ++ inp.tys ++ etys).length),
       Sorted L (stateTys v (shapes v) ++ inp.tys ++ etys)[j] (M.vars j)) ∧
     LayoutSorted L (stateTys v (shapes v) ++ inp.tys ++ etys) M ∧
@@ -759,7 +759,7 @@ theorem covered_front [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v 
   exact covered_front_with chk senv hkeys hs x hx [] [] trivial trivial (by simp)
 
 structure ReachedAt (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
-    (inp : SymInput L v (shapes v) senv.nT) (M : Model) (s : State v) (x : Input v) : Prop where
+    (inp : SymInput L v (shapes v) senv.nT) (M : SolverModel) (s : State v) (x : Input v) : Prop where
   caller : v.caller.isStructureFree = true
   state : (SymState.vars (L := L) (shs := shapes v) 0).decode M L = some s
   input : inp.decode M L caller = some x
@@ -773,7 +773,7 @@ structure ReachedAt (L : Layout) (P : List AnySite) (v : ServiceV) (senv : Servi
   unsat : ∀ q : TypedScript, q.tys = stateTys v (shapes v) ++ inp.tys → L.datatypes? = some q.datatypes →
     q.tys.mapM L.sort? = some q.vars → Unsat L q → ∃ c ∈ q.script.asserts, ¬ Holds M c
 
-theorem ReachedAt.ask {inp : SymInput L v (shapes v) senv.nT} {M : Model} {s : State v} {x : Input v}
+theorem ReachedAt.ask {inp : SymInput L v (shapes v) senv.nT} {M : SolverModel} {s : State v} {x : Input v}
     (r : ReachedAt L P v senv inp M s x) {a : StepAsk L v inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a)
     {X : List (Term .bool)} (hu : Unsat L (a.script X)) : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c :=
   r.unsat _ (stepAsk_ok ha).tys (stepAsk_ok ha).dts (stepAsk_ok ha).vars hu

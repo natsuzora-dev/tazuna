@@ -13,9 +13,9 @@ def dueSlots {L : Layout} {d e : Ty} {m : MachineV d e} (O : Found L (Ty.option 
   St.map fun (⟨f, _, _⟩, tm) => .and f (dueT O.d dtm (O.view tm) now)
 
 section
-variable {M : Model}
+variable {M : SolverModel}
 
-def DueRel (M : Model) (t : Term .bool) (o : Option Int) : Prop := t.denote M = .bool o.isSome
+def DueRel (M : SolverModel) (t : Term .bool) (o : Option Int) : Prop := t.denote M = .bool o.isSome
 
 theorem anyDue_den : {ts : List (Term .bool)} → {os : List (Option Int)} → Forall2 (DueRel M) ts os →
     (anyT ts).denote M = .bool !(os.filterMap id).isEmpty
@@ -29,7 +29,7 @@ theorem anyDue_den : {ts : List (Term .bool)} → {os : List (Option Int)} → F
 end
 
 section
-variable {L : Layout} {P : List AnySite} {M : Model} {d e : Ty}
+variable {L : Layout} {P : List AnySite} {M : SolverModel} {d e : Ty}
 
 theorem dueSlots_rel (m : MachineV d e) (O : Found L (Ty.option (Ty.timer m.state))) {dtm n2 : Nat}
     (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
@@ -100,9 +100,9 @@ def timelyT (now time : Term .int) (lates : List (Term .bool)) : Term .bool := .
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
 
-def TimersRel (M : Model) (L : Layout) {d e : Ty} (dat : d.den0) : (ms : List (MachineV d e)) →
+def TimersRel (M : SolverModel) (L : Layout) {d e : Ty} (dat : d.den0) : (ms : List (MachineV d e)) →
     PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms → PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms →
       Prop
   | [], .nil, .nil, .nil => True
@@ -251,7 +251,7 @@ def roundStarts (shs : List (PendingShape e)) {ds : List (String × ExternalDecl
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
 
 theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (os : Owners L v.event ds)
@@ -379,7 +379,7 @@ def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
 
 theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int)
     {s' : State v} {reqs : List (Requester × RequestV v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
@@ -423,7 +423,7 @@ def clockFit {v : ServiceV} (s : State v) (t : Option (TimerRef v)) : Prop :=
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
 
 theorem timerDen_cons {d e : Ty} {m : MachineV d e} {ms : List (MachineV d e)} :
     {tm : Option ((j : Fin (m :: ms).length) × Term (L.sort ((m :: ms).get j).key))} → {t : Option (TimerAt (m :: ms))} → TimerDen M L (m :: ms) tm t →
@@ -517,7 +517,7 @@ theorem fires_encode (dat : v.data.den0) (tnow : Int) {data : Term (L.sort v.dat
 end
 
 section
-variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
+variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
 
 theorem clock_parts {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
@@ -570,7 +570,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P v)
     exact ⟨rfl, fun hok => fired_done (shs := shs) s time rfl hR.data hR.fresh hrel hnid hnews hq hown hok, hinv', hreach,
       hfrom⟩
 
-def ClockOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
+def ClockOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (time : Int) (o : ClockOut L v shs) (r : Result v) : Prop :=
   if (o.timely.denote M).toBool then
     if (o.found.denote M).toBool then Finished M L shs o.finish s { state := { s with now := time } } r

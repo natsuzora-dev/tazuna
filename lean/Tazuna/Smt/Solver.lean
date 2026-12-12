@@ -122,7 +122,7 @@ where
 -- A model values every variable; one the answer does not name is outside its script (`Answer.parse` fails an answer
 -- that leaves out one the script asks for), so any value models it.
 set_option linter.tazuna.silentDefault false in
-def modelOf (vs : List (Nat × Val)) : Model :=
+def modelOf (vs : List (Nat × Val)) : SolverModel :=
   { vars := fun n => (vs.lookup n).getD default, divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0 }
 

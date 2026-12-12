@@ -108,7 +108,7 @@ def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : In
 end
 
 section
-variable (M : Model) (L : Layout) {P : List AnySite} (T : List TypeDecl) {v : ServiceV}
+variable (M : SolverModel) (L : Layout) {P : List AnySite} (T : List TypeDecl) {v : ServiceV}
 
 def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind} :
     StepOut L v shs k → Input v → Result v → Prop
@@ -124,7 +124,7 @@ def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind}
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl}
 
 theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)} {S : SymState L v (shapes v)}
     {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (h : encodeStep L P v senv S inp = .ok t) :

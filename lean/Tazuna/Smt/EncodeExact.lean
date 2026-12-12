@@ -11,7 +11,7 @@ def Layout.count (L : Layout) (t : Ty) : Nat :=
   | none => 0
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem occupied_lt_iff : (sv : List (Bool × List Val)) → ((occupied sv).length < sv.length ↔ sv.all (·.1) = false)
   | [] => by simp [occupied]
@@ -217,7 +217,7 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d d
 end
 
 section
-variable (M : Model) (L : Layout)
+variable (M : SolverModel) (L : Layout)
 
 mutual
 def FRel : (t : Ty) → t.den → Fitting t → Code L t → Prop
@@ -233,7 +233,7 @@ end
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem frel_of_notFn : {t : Ty} → t.isFn = false → (x : t.den) → (φ : Fitting t) → (s : Code L t) → FRel M L t x φ s
   | .fn .., h, _, _, _ => nomatch h
@@ -364,7 +364,7 @@ theorem encodePat_frel {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) 
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem frel_tt {ps : List Ty} {r : Ty} (hr : r.isFn = false) {f : (Ty.fn ps r).den} {sf : Code L (.fn ps r)}
     (htt : ∀ ss s c, sf ss = .ok (s, c) → c = tt) : FRel M L (.fn ps r) f (Fitting.dflt _) sf := by
@@ -698,7 +698,7 @@ theorem primCode_exact (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok ar
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem ite?_notFn {t : Ty} {c : Term .bool} {a b r : Code L t} (h : Code.ite? t c a b = some r) : t.isFn = false := by
   cases t <;> first | rfl | simp [Code.ite?, Code.sorted?] at h
@@ -754,7 +754,7 @@ theorem clauses_fits_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool
 
 end
 
-def GlobalFitsRel (M : Model) (L : Layout) {G : List Ty} (g : Ty.dens G) (gf : GlobalFits G) (gs : GlobalEncodings L G) : Prop :=
+def GlobalFitsRel (M : SolverModel) (L : Layout) {G : List Ty} (g : Ty.dens G) (gf : GlobalFits G) (gs : GlobalEncodings L G) : Prop :=
   ∀ (t : Ty) (v : Var G t) s c, v.enc gs = .ok (s, c) → (Holds M c → Rel M L t (v.get g) s) ∧
     (Holds M c ↔ (v.gfit gf).1) ∧ (Holds M c → FRel M L t (v.get g) (v.gfit gf).2 s)
 
@@ -780,7 +780,7 @@ theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : GlobalEncodings L G}
     | some vc => obtain ⟨_, _, h⟩ := bind_ok.1 h; cases h
 
 section
-variable {M : Model} {L : Layout} {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : GlobalEncodings L G) (gf : GlobalFits G)
+variable {M : SolverModel} {L : Layout} {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : GlobalEncodings L G) (gf : GlobalFits G)
   (hgf : GlobalFitsRel M L g gf gs)
 include hgf
 
@@ -850,7 +850,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     simp only [Found.view, Term.denote, ev, Term.denote_cast]
     obtain ⟨w, hw, hrel⟩ := relVs_get _ _ hv k
     obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.1 hw
-    rw [Model.sel_self _ hl]; exact hrel
+    rw [SolverModel.sel_self _ hl]; exact hrel
   | @ExprAt.update _ _ _ i args fs e p _, σ, ρ, hσ, s, c, h => by
     simp only [encode, placed_eq_ok] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -1229,7 +1229,7 @@ end
 
 end
 
-theorem Defs.encode_exact (M : Model) (L : Layout) : {G : List Ty} → (defs : Defs G) →
+theorem Defs.encode_exact (M : SolverModel) (L : Layout) : {G : List Ty} → (defs : Defs G) →
     GlobalFitsRel M L defs.eval (defs.fits L.count) (defs.encode L)
   | [], .nil => fun _ v => nomatch v
   | _ :: _, .snoc defs u body => by
@@ -1241,13 +1241,13 @@ theorem Defs.encode_exact (M : Model) (L : Layout) : {G : List Ty} → (defs : D
       exact ⟨he.1, he.2 () trivial⟩
     | there v => exact Defs.encode_exact M L defs t v s c h
 
-theorem _root_.Tazuna.Ir.Source.code_rel {M : Model} {L : Layout} {Γ : List Ty} {t : Ty} (st : Source Γ t)
+theorem _root_.Tazuna.Ir.Source.code_rel {M : SolverModel} {L : Layout} {Γ : List Ty} {t : Ty} (st : Source Γ t)
     {env : (Ty.tuple Γ).den0} {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) {o : Code L t} {c : Term .bool}
     (h : st.code L σ = .ok (o, c)) (hc : Holds M c) : Rel M L t (Closure.eval ⟨Γ, st, env⟩) o :=
   (encode_exact st.defs st.defs.eval (st.defs.encode L) (st.defs.fits L.count) (Defs.encode_exact M L st.defs)
     st.body σ _ hσ o c h).1 hc
 
-theorem _root_.Tazuna.Ir.Source.code_exact {M : Model} {L : Layout} {Γ : List Ty} {t : Ty} (st : Source Γ t)
+theorem _root_.Tazuna.Ir.Source.code_exact {M : SolverModel} {L : Layout} {Γ : List Ty} {t : Ty} (st : Source Γ t)
     {env : (Ty.tuple Γ).den0} {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hnf : ∀ u ∈ Γ, u.isFn = false)
     {s : Code L t} {c : Term .bool} (h : st.code L σ = .ok (s, c)) :
     (Holds M c ↔ (Closure.fits L.count ⟨Γ, st, env⟩).1) ∧
@@ -1255,7 +1255,7 @@ theorem _root_.Tazuna.Ir.Source.code_exact {M : Model} {L : Layout} {Γ : List T
   (encode_exact st.defs st.defs.eval (st.defs.encode L) (st.defs.fits L.count) (Defs.encode_exact M L st.defs)
     st.body σ _ hσ s c h).2 _ (frels_of_notFn hnf _ _ _)
 
-theorem _root_.Tazuna.Ir.Closure.code_exact {M : Model} {L : Layout} {t : Ty} (f : Closure t) {s : Code L t} {c : Term .bool}
+theorem _root_.Tazuna.Ir.Closure.code_exact {M : SolverModel} {L : Layout} {t : Ty} (f : Closure t) {s : Code L t} {c : Term .bool}
     (h : f.code L = .ok (s, c)) : (Holds M c ↔ (f.fits L.count).1) ∧ (Holds M c → FRel M L t f.eval (f.fits L.count).2 s) := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
   exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ _ _ σ hσ) (notFn_of_holdsFns f.source.hF) h
@@ -1269,7 +1269,7 @@ def _root_.Tazuna.Ir.RequestFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty}
   ((f.fits S).2 (Ty.up _ f.hps xs) (Fittings.dflt ps)).1
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem _root_.Tazuna.Ir.StructureFreeSite.code_rel {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes L Γ}
     (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : Term .bool} (h : s.code L σ = .ok (o, c)) (hc : Holds M c) :

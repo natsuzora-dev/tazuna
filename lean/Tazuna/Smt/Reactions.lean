@@ -45,7 +45,7 @@ def encodeReactions (shs : List (PendingShape e)) {ds : List (String × External
 end
 
 section
-variable {L : Layout} {M : Model} {d e : Ty}
+variable {L : Layout} {M : SolverModel} {d e : Ty}
 
 theorem up_rctx {i : Nat} {n : String} {l1 l2 : Option String} (h : (Ty.adt i [d] [⟨n, [⟨l1, d⟩, ⟨l2, .point .ms⟩]⟩]).isStructureFree = true) (hrd : d.isStructureFree = true) (dat : d.den0)
     (now : Int) :

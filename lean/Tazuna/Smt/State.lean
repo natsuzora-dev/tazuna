@@ -84,7 +84,7 @@ theorem pendingList_nodup (shs : List (PendingShape e)) (tbl : PendingVal shs) :
 end
 
 section
-variable (M : Model) (L : Layout) {v : ServiceV}
+variable (M : SolverModel) (L : Layout) {v : ServiceV}
 
 def decodePending (shs : List (PendingShape v.event)) (w : Val) : Option (List (Step.Pending v.event)) :=
   (decodeV L (pendingTable shs) w).map (pendingList _)
@@ -254,7 +254,7 @@ theorem natOf_eq {w : Val} {n : Nat} (h : natOf w = some n) : w = .int (Int.ofNa
   · cases h
 
 section
-variable {M : Model} {L : Layout} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {v : ServiceV}
 
 theorem decode_pending (shs : List (PendingShape v.event)) {w : Val} {ps : List (Step.Pending v.event)}
     (h : decodePending L shs w = some ps) : PendingRel L shs w ps := by
@@ -305,7 +305,7 @@ theorem decode_embedMachines : {ms : List (MachineV v.data v.event)} → (sms : 
     simp only [decodeMachines, hx.1, decode_embed _ _ _ hw, Option.bind_some, hrest, Option.map_some]
     rw [Ty.down_up, instancesOf_entries m insts (hok ⟨m, insts⟩ (by simp))]
 
-theorem machineVars_denotes {L : Layout} {d e : Ty} (M : Model) : (ms : List (MachineV d e)) → (k : Nat) →
+theorem machineVars_denotes {L : Layout} {d e : Ty} (M : SolverModel) : (ms : List (MachineV d e)) → (k : Nat) →
     (tableTerms (machineVars (L := L) ms k)).map (·.2.denote M) = (List.range ms.length).map fun j => M.vars (k + j)
   | [], _ => rfl
   | _ :: ms, k => by
@@ -374,7 +374,7 @@ theorem exists_pendingVal (shs : List (PendingShape v.event)) : (ps : List (Step
 theorem decode_reachable (b : Nat) {P : List AnySite} (s : State v) (hinv : Step.PendingInv P s)
     (hkeys : Step.KeysOk s) :
     ∃ pv : PendingVal (shapes v), pv.list = s.pending ∧ ∀ vals, embedState L s pv = some vals →
-      ∀ M : Model, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
+      ∀ M : SolverModel, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
         (SymState.vars (v := v) (shs := shapes v) b).decode M L = some s := by
   obtain ⟨pv, hpv⟩ := exists_pendingVal (shapes v) s.pending hinv.shaped s.pending_nodup
   exact ⟨pv, hpv, fun vals h M hM =>
@@ -385,7 +385,7 @@ theorem decode_run [Runnable v] (b : Nat) {P : List AnySite} (hP : SitesUnique P
     (hidle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []) (is : List (Input v)) :
     ∃ pv : PendingVal (shapes v), pv.list = (run v (Step.State.init v) is).1.pending ∧
       ∀ vals, embedState L (run v (Step.State.init v) is).1 pv = some vals →
-      ∀ M : Model, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
+      ∀ M : SolverModel, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
         (SymState.vars (v := v) (shs := shapes v) b).decode M L = some (run v (Step.State.init v) is).1 :=
   decode_reachable b _ (run_inv hP hv _ Step.init_inv is) (run_keys _ (Step.init_keys hord hidle) is)
 
@@ -496,7 +496,7 @@ theorem decode_event {shs : List (PendingShape v.event)} {n : Nat} {hc : v.calle
   obtain ⟨y, h1, rfl⟩ := map_some.1 h
   exact ⟨_, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1⟩
 
-def TimerDen (M : Model) (L : Layout) {d e : Ty} (ms : List (MachineV d e)) :
+def TimerDen (M : SolverModel) (L : Layout) {d e : Ty} (ms : List (MachineV d e)) :
     Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → Option (TimerAt ms) → Prop
   | none, none => True
   | some ⟨j, k⟩, some t => j = t.machine ∧
@@ -544,7 +544,7 @@ def SymInput.wf {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs
 end
 
 section
-variable {M : Model} {L : Layout} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {v : ServiceV}
 
 theorem wfT_of_decodeV {t : Ty} {x : Term (L.sort t)} {c : Term .bool} {y : t.den} (hc : atomsT L .wf t x = some c)
     (h : decodeV L t (x.denote M) = some y) : Holds M c :=

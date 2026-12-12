@@ -296,7 +296,7 @@ def selItems (d k : Nat) (x : Term (.dt d)) : (ts : List Ty) → Nat → SlotIte
   | [], _ => ()
   | _ :: ts, j => (.sel d k j x, selItems d k x ts (j + 1))
 
-theorem selItems_denotes (M : Model) {d k : Nat} {x : Term (.dt d)} {vals : List Val}
+theorem selItems_denotes (M : SolverModel) {d k : Nat} {x : Term (.dt d)} {vals : List Val}
     (hx : x.denote M = .ctor d k vals) : (ts : List Ty) → (j : Nat) → j + ts.length = vals.length →
     SlotItems.denotes M (selItems (L := L) d k x ts j) = vals.drop j
   | [], j, hl => by simp only [SlotItems.denotes]; exact (List.drop_eq_nil_of_le (by simp at hl; omega)).symm
@@ -306,7 +306,7 @@ theorem selItems_denotes (M : Model) {d k : Nat} {x : Term (.dt d)} {vals : List
     rw [sel_ctorT j hx (List.getElem?_eq_getElem hj), selItems_denotes M hx ts (j + 1) (by simp at hl; omega),
       List.drop_eq_getElem_cons hj]
 
-theorem selItems_denotes_all (M : Model) {d k : Nat} {x : Term (.dt d)} {vals : List Val}
+theorem selItems_denotes_all (M : SolverModel) {d k : Nat} {x : Term (.dt d)} {vals : List Val}
     (hx : x.denote M = .ctor d k vals) {ts : List Ty} (hl : ts.length = vals.length) :
     SlotItems.denotes M (selItems (L := L) d k x ts 0) = vals := by
   rw [selItems_denotes M hx ts 0 (by omega), List.drop_zero]
@@ -420,7 +420,7 @@ abbrev Found.term {L : Layout} {t : Ty} (F : Found L t) (x : Term (.dt F.d)) (hs
     Term (L.sort t) :=
   Term.ofFound F.h x hs
 
-@[simp] theorem Found.denote_term (M : Model) {L : Layout} {t : Ty} (F : Found L t) (x : Term (.dt F.d)) (hs : L.sort t = .dt (L.dtOf t)) :
+@[simp] theorem Found.denote_term (M : SolverModel) {L : Layout} {t : Ty} (F : Found L t) (x : Term (.dt F.d)) (hs : L.sort t = .dt (L.dtOf t)) :
     (F.term x hs).denote M = x.denote M :=
   Term.denote_cast M _ _
 
@@ -428,7 +428,7 @@ abbrev Found.view {L : Layout} {t : Ty} (F : Found L t) (x : Term (L.sort t)) (h
     Term (.dt F.d) :=
   x.cast (by rw [hs, Layout.dtOf_eq F.h])
 
-@[simp] theorem Found.denote_view (M : Model) {L : Layout} {t : Ty} (F : Found L t) (x : Term (L.sort t)) (hs : L.sort t = .dt (L.dtOf t)) :
+@[simp] theorem Found.denote_view (M : SolverModel) {L : Layout} {t : Ty} (F : Found L t) (x : Term (L.sort t)) (hs : L.sort t = .dt (L.dtOf t)) :
     (F.view x hs).denote M = x.denote M :=
   Term.denote_cast M _ _
 

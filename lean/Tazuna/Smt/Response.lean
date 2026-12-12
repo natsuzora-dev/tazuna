@@ -7,7 +7,7 @@ open Tazuna.Ir
 variable {T : List Ir.TypeDecl}
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite}
+variable {M : SolverModel} {L : Layout} {P : List AnySite}
 
 theorem slot_at {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → (j : Nat) →
     {f : Term .bool} → {xs : SlotItems ss} → S[j]? = some (f, xs) → ∃ b, (b, SlotItems.denotes M xs) ∈ sv ∧ f.denote M = .bool b
@@ -94,7 +94,7 @@ def responseUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem filter_pendingList (shs : List (PendingShape v.event)) (to : Nat)
     (xs : List (Nat × Ty.alts (shs.map PendingShape.alt))) :
@@ -253,9 +253,9 @@ def responseFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (Pendin
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
-def ResponseOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
+def ResponseOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (to : Nat) (o : ResponseOut L v shs) (r : Result v) : Prop :=
   if (o.holds.denote M).toBool then Finished M L shs o.finish s { state := s.filterPending (·.id != to) } r
   else r = ⟨s, .halted (.notEnabled .responseBreaks), [], []⟩

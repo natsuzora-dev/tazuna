@@ -14,7 +14,7 @@ def rankBase {L : Layout} {d e : Ty} {m : MachineV d e}
   Term.share (.add n (sumT (all.map fun (s', c) => .ite (ord s'.key s.key).1 c (.int 0))))
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 theorem sum_map_zero {α : Type} (f : α → Nat) : (l : List α) → (∀ a ∈ l, f a = 0) → (l.map f).sum = 0
   | [], _ => rfl
@@ -100,7 +100,7 @@ theorem machineStep_requests (m : MachineV d e) (hpl : m.key.isKeyable = true) (
   simp only [Step.machineStep, List.flatMap_map]
   congr 1; funext k; rw [reactKey_requests m hpl]
 
-def CountOk (M : Model) (L : Layout) (m : MachineV d e) {α : Type} (κ : α → m.key.den0)
+def CountOk (M : SolverModel) (L : Layout) (m : MachineV d e) {α : Type} (κ : α → m.key.den0)
     (F : α → List (RequestV e)) (W : α → Nat) (w : StartSlot L m) (c : Term .int) : Prop :=
   (w.flag.denote M = .bool false → c.denote M = .int 0) ∧
     ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a ([w.key.denote M, w.requests.denote M]) →

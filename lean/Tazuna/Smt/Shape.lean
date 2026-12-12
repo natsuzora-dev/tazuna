@@ -47,7 +47,7 @@ def shapesT (hd : d.termCoded = true) :
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {d e : Ty}
+variable {M : SolverModel} {L : Layout} {T : List TypeDecl} {d e : Ty}
 
 theorem deq_iff (m : MachineV d e) (hpl : m.key.isKeyable = true) (a b : m.key.den) :
     Ty.deq m.key a b = true ↔ a = b := by

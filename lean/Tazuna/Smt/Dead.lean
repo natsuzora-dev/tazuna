@@ -45,7 +45,7 @@ def ShowsLine (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) (coded : S
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {v : ServiceV} {P : List AnySite}
 
 theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false) (s : State v)
     (i : Fin v.queries.length) (c : v.caller.den0) (y : (v.queries.get i).payload.den0) :
@@ -67,7 +67,7 @@ theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false)
     cases g <;> simp_all [BehaviorTarget.byQuery]
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : Model} {L : Layout} {P : List AnySite}
+variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : SolverModel} {L : Layout} {P : List AnySite}
 
 theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.caller.isStructureFree = true} {x : Input v}
     (hx : inp.decode M L hc = some x) (s : State v) : (step v s x).events = [] ∧ (step v s x).out = [] := by

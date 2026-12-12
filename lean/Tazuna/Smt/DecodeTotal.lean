@@ -5,7 +5,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite}
+variable {M : SolverModel} {L : Layout} {P : List AnySite}
 
 theorem decode_of_wf {t : Ty} {x : Term (L.sort t)} {c : Term .bool} (hc : atomsT L .wf t x = some c) (hs : Sorted L t (x.denote M))
     (h : Holds M c) : ∃ y, decodeV L t (x.denote M) = some y :=
@@ -141,7 +141,7 @@ theorem stepInputs_terms {inp : SymInput L v shs n} (h : inp ∈ stepInputs v sh
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
 theorem questions_decode (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v} {inp : SymInput L v
     (shapes v) senv.nT}

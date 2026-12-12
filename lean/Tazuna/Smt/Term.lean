@@ -56,7 +56,7 @@ def Val.toStr : Val → Str
   | .str s => s
   | _ => default
 
-structure Model where
+structure SolverModel where
   vars : Nat → Val
   divZero : Int → Int
   modZero : Int → Int
@@ -66,20 +66,20 @@ structure Model where
 
 /-- The value a selector gives: the field of a value built by its constructor, and the model's choice otherwise, as
 SMT-LIB 2.6 leaves a selector applied to another constructor (Definition 8 and Remark 11). -/
-def Model.sel (M : Model) (d k j : Nat) (v : Val) : Val :=
+def SolverModel.sel (M : SolverModel) (d k j : Nat) (v : Val) : Val :=
   match v with
   | .ctor d' k' vs => if h : d' = d ∧ k' = k ∧ j < vs.length then vs[j] else M.selOther d k j v
   | _ => M.selOther d k j v
 
-theorem Model.sel_self (M : Model) {d k j : Nat} {vs : List Val} (h : j < vs.length) :
+theorem SolverModel.sel_self (M : SolverModel) {d k j : Nat} {vs : List Val} (h : j < vs.length) :
     M.sel d k j (.ctor d k vs) = vs[j] := by
-  simp [Model.sel, h]
+  simp [SolverModel.sel, h]
 
-@[simp] theorem Model.sel_ctor (M : Model) {d k j : Nat} {vs : List Val} :
+@[simp] theorem SolverModel.sel_ctor (M : SolverModel) {d k j : Nat} {vs : List Val} :
     M.sel d k j (.ctor d k vs) = vs[j]?.elim (M.selOther d k j (.ctor d k vs)) id := by
   by_cases h : j < vs.length
-  · simp [Model.sel, h]
-  · simp [Model.sel, h]
+  · simp [SolverModel.sel, h]
+  · simp [SolverModel.sel, h]
 
 mutual
 def Val.InSort (dts : List Datatype) : SmtSort → Val → Prop
@@ -98,10 +98,10 @@ def fieldSort? (dts : List Datatype) (d k j : Nat) : Option SmtSort := (dts[d]?.
 /-- A selector applied to a value of another constructor gives a value of its field's sort, wherever that sort holds
 one: SMT-LIB 2.6 leaves the value open but keeps it in the sort (Definition 8 and Remark 11), and a solver accepts only
 datatypes whose sorts hold values (Section 4.2.3), so every field sort of a script it answers does. -/
-def SelectorSorted (dts : List Datatype) (M : Model) : Prop :=
+def SelectorSorted (dts : List Datatype) (M : SolverModel) : Prop :=
   ∀ d k j s v, fieldSort? dts d k j = some s → (∃ w, Val.InSort dts s w) → Val.InSort dts s (M.selOther d k j v)
 
-def WellSorted (dts : List Datatype) (vars : List SmtSort) (M : Model) : Prop :=
+def WellSorted (dts : List Datatype) (vars : List SmtSort) (M : SolverModel) : Prop :=
   (∀ n σ, vars[n]? = some σ → Val.InSort dts σ (M.vars n)) ∧ SelectorSorted dts M
 
 inductive STerm where
@@ -132,7 +132,7 @@ inductive STerm where
 deriving Inhabited
 
 mutual
-def STerm.denote (M : Model) : STerm → Val
+def STerm.denote (M : SolverModel) : STerm → Val
   | .var n => M.vars n
   | .int n => .int n
   | .str s => .str s
@@ -165,7 +165,7 @@ def STerm.denote (M : Model) : STerm → Val
   | .sel d k j a => M.sel d k j (a.denote M)
   | .ref i => M.defs i
   | .app f args => .int (M.funs f ((STerm.denotes M args).map Val.toInt))
-def STerm.denotes (M : Model) : List STerm → List Val
+def STerm.denotes (M : SolverModel) : List STerm → List Val
   | [] => []
   | t :: ts => t.denote M :: STerm.denotes M ts
 end
@@ -219,7 +219,7 @@ end
 namespace Term
 
 mutual
-def denote (M : Model) {s : SmtSort} : Term s → Val
+def denote (M : SolverModel) {s : SmtSort} : Term s → Val
   | .var n => M.vars n
   | .int n => .int n
   | .str x => .str x
@@ -252,15 +252,15 @@ def denote (M : Model) {s : SmtSort} : Term s → Val
   | .sel d k j a => M.sel d k j (a.denote M)
   | .shared _ t => t.denote M
   | .app f args => .int (M.funs f.num ((args.denotes M).map Val.toInt))
-def denotes (M : Model) : List (Σ s, Term s) → List Val
+def denotes (M : SolverModel) : List (Σ s, Term s) → List Val
   | [] => []
   | ⟨_, t⟩ :: ts => t.denote M :: Term.denotes M ts
-def _root_.Tazuna.Smt.IntArgs.denotes (M : Model) {n : Nat} : IntArgs n → List Val
+def _root_.Tazuna.Smt.IntArgs.denotes (M : SolverModel) {n : Nat} : IntArgs n → List Val
   | .nil => []
   | .cons a as => a.denote M :: as.denotes M
 end
 
-@[simp] theorem denotes_eq_map (M : Model) : (ts : List (Σ s, Term s)) → Term.denotes M ts = ts.map (·.2.denote M)
+@[simp] theorem denotes_eq_map (M : SolverModel) : (ts : List (Σ s, Term s)) → Term.denotes M ts = ts.map (·.2.denote M)
   | [] => rfl
   | ⟨_, t⟩ :: ts => by simp only [Term.denotes, denotes_eq_map M ts, List.map_cons]
 
@@ -268,7 +268,7 @@ def varNum? {s : SmtSort} : Term s → Option Nat
   | .var n => some n
   | _ => none
 
-theorem varNum?_denote (M : Model) {s : SmtSort} {t : Term s} {n : Nat} (h : t.varNum? = some n) :
+theorem varNum?_denote (M : SolverModel) {s : SmtSort} {t : Term s} {n : Nat} (h : t.varNum? = some n) :
     t.denote M = M.vars n := by
   cases t <;> simp_all [varNum?, Term.denote]
 
@@ -278,10 +278,10 @@ def scale (t : Term .int) (k : Int) : Term .int := match t with
   | .int n => .int (n * k)
   | t => .mul t (.int k)
 
-@[simp] theorem denote_cast (M : Model) {s s' : SmtSort} (h : s = s') (t : Term s) : (t.cast h).denote M = t.denote M := by
+@[simp] theorem denote_cast (M : SolverModel) {s s' : SmtSort} (h : s = s') (t : Term s) : (t.cast h).denote M = t.denote M := by
   subst h; rfl
 
-@[simp] theorem denote_scale (M : Model) (t : Term .int) (k : Int) :
+@[simp] theorem denote_scale (M : SolverModel) (t : Term .int) (k : Int) :
     (t.scale k).denote M = .int ((t.denote M).toInt * k) := by
   unfold scale; split <;> simp [Term.denote, Val.toInt]
 
@@ -328,7 +328,7 @@ def share {s : SmtSort} : Term s → Term s
   | .shared h t => .shared h t
   | t => .shared t.hash0 t
 
-@[simp] theorem denote_share (M : Model) {s : SmtSort} (t : Term s) : t.share.denote M = t.denote M := by
+@[simp] theorem denote_share (M : SolverModel) {s : SmtSort} (t : Term s) : t.share.denote M = t.denote M := by
   cases t <;> simp only [share, Term.denote]
 
 
@@ -563,12 +563,12 @@ end
 
 abbrev EvalCache := SharedMap Val
 
-abbrev EvalCache.Ok (M : Model) (c : EvalCache) : Prop := SharedMap.Ok (fun t w => w = t.2.denote M) c
+abbrev EvalCache.Ok (M : SolverModel) (c : EvalCache) : Prop := SharedMap.Ok (fun t w => w = t.2.denote M) c
 
 namespace Term
 
 mutual
-def evalC (M : Model) {s : SmtSort} : Term s → EvalCache → Val × EvalCache
+def evalC (M : SolverModel) {s : SmtSort} : Term s → EvalCache → Val × EvalCache
   | .shared h t, c => match c.find? h t with
     | some w => (w, c)
     | none => let (w, c) := t.evalC M c; (w, c.add h t w)
@@ -598,16 +598,16 @@ def evalC (M : Model) {s : SmtSort} : Term s → EvalCache → Val × EvalCache
   | .ite a b e, c => let (x, c) := a.evalC M c; if x.toBool then b.evalC M c else e.evalC M c
   | .ctor d k args, c => let (xs, c) := Term.evalsC M args c; (.ctor d k xs, c)
   | .app f args, c => let (xs, c) := args.evalsC M c; (.int (M.funs f.num (xs.map Val.toInt)), c)
-def evalsC (M : Model) : List (Σ s, Term s) → EvalCache → List Val × EvalCache
+def evalsC (M : SolverModel) : List (Σ s, Term s) → EvalCache → List Val × EvalCache
   | [], c => ([], c)
   | ⟨_, t⟩ :: ts, c => let (x, c) := t.evalC M c; let (xs, c) := Term.evalsC M ts c; (x :: xs, c)
-def _root_.Tazuna.Smt.IntArgs.evalsC (M : Model) {n : Nat} : IntArgs n → EvalCache → List Val × EvalCache
+def _root_.Tazuna.Smt.IntArgs.evalsC (M : SolverModel) {n : Nat} : IntArgs n → EvalCache → List Val × EvalCache
   | .nil, c => ([], c)
   | .cons t ts, c => let (x, c) := t.evalC M c; let (xs, c) := ts.evalsC M c; (x :: xs, c)
 end
 
 mutual
-theorem evalC_ok (M : Model) {s : SmtSort} : (t : Term s) → (c : EvalCache) → c.Ok M →
+theorem evalC_ok (M : SolverModel) {s : SmtSort} : (t : Term s) → (c : EvalCache) → c.Ok M →
     (t.evalC M c).1 = t.denote M ∧ (t.evalC M c).2.Ok M
   | .shared h t, c, hc => by
     unfold Term.evalC
@@ -644,7 +644,7 @@ theorem evalC_ok (M : Model) {s : SmtSort} : (t : Term s) → (c : EvalCache) �
     have h := IntArgs.evalsC_ok M args c hc
     simp only [Term.evalC, Term.denote, h.1]
     exact ⟨by first | rfl | trivial, h.2⟩
-theorem evalsC_ok (M : Model) : (ts : List (Σ s, Term s)) → (c : EvalCache) → c.Ok M →
+theorem evalsC_ok (M : SolverModel) : (ts : List (Σ s, Term s)) → (c : EvalCache) → c.Ok M →
     (Term.evalsC M ts c).1 = Term.denotes M ts ∧ (Term.evalsC M ts c).2.Ok M
   | [], c, hc => ⟨rfl, hc⟩
   | ⟨_, t⟩ :: ts, c, hc => by
@@ -652,7 +652,7 @@ theorem evalsC_ok (M : Model) : (ts : List (Σ s, Term s)) → (c : EvalCache) �
     have hs := evalsC_ok M ts _ ht.2
     simp only [Term.evalsC, Term.denotes, ht.1, hs.1]
     exact ⟨by first | rfl | trivial, hs.2⟩
-theorem _root_.Tazuna.Smt.IntArgs.evalsC_ok (M : Model) {n : Nat} : (ts : IntArgs n) → (c : EvalCache) → c.Ok M →
+theorem _root_.Tazuna.Smt.IntArgs.evalsC_ok (M : SolverModel) {n : Nat} : (ts : IntArgs n) → (c : EvalCache) → c.Ok M →
     (ts.evalsC M c).1 = ts.denotes M ∧ (ts.evalsC M c).2.Ok M
   | .nil, c, hc => ⟨rfl, hc⟩
   | .cons t ts, c, hc => by
@@ -664,7 +664,7 @@ end
 
 /-- Equal terms built apart are merged first: the cache finds a merged term by its pointer, and would compare two
 copies as trees, twice as long with each level that holds two. -/
-def denoteFast (M : Model) {s : SmtSort} (t : Term s) : Val := ((ShareCommon.shareCommon' t).evalC M {}).1
+def denoteFast (M : SolverModel) {s : SmtSort} (t : Term s) : Val := ((ShareCommon.shareCommon' t).evalC M {}).1
 
 @[csimp] theorem denote_eq_denoteFast : @Term.denote = @Term.denoteFast := by
   funext M s t

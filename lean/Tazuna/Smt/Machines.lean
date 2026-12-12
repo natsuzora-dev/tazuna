@@ -162,10 +162,10 @@ def encodeReact (hd : d.termCoded = true) (he : e.termCoded = true) (m : Machine
       slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
     andT c0 (allT (slots.map (·.2))))
 
-def keyLEIn {s : SmtSort} (M : Model) (order : Term s → Term s → Term .bool × Term .bool) (a b : InstanceCheck s) : Bool :=
+def keyLEIn {s : SmtSort} (M : SolverModel) (order : Term s → Term s → Term .bool × Term .bool) (a b : InstanceCheck s) : Bool :=
   ((order a.key b.key).2.denote M).toBool
 
-def instBroken (M : Model) (checks : InstanceChecks) : List String :=
+def instBroken (M : SolverModel) (checks : InstanceChecks) : List String :=
   ((checks.slots.filter fun c => (c.occupied.denote M).toBool).mergeSort (keyLEIn M checks.order)).flatMap
     (brokenIn M ·.rules)
 

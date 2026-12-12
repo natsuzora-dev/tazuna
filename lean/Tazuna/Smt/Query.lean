@@ -34,7 +34,7 @@ theorem QueryStructureFree.contextArgs : (Ty.tuple [Ty.queryContext d c q.payloa
 
 end
 
-structure QueryCode.Rel (M : Model) (L : Layout) {d c : Ty} {q : QueryV d c} (qc : QueryCode L q) :
+structure QueryCode.Rel (M : SolverModel) (L : Layout) {d c : Ty} {q : QueryV d c} (qc : QueryCode L q) :
     Prop where
   validates : RulesCode.Rel M L q.validates qc.validates
   resolve : Smt.Rel M L _ (Ty.up _ q.structureFree.resolve q.resolve.fn) qc.resolve
@@ -44,7 +44,7 @@ def QueryCode.of (L : Layout) {d c : Ty} (q : QueryV d c) : Except EncodeGap (Qu
   let (x, c2) ← q.resolve.code L
   pure (⟨a, x⟩, andT c1 c2)
 
-theorem QueryCode.rel_of {M : Model} {L : Layout} {d c : Ty} {q : QueryV d c} {qc : QueryCode L q}
+theorem QueryCode.rel_of {M : SolverModel} {L : Layout} {d c : Ty} {q : QueryV d c} {qc : QueryCode L q}
     {cq : Term .bool} (h : QueryCode.of L q = .ok (qc, cq)) (hc : Holds M cq) : qc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨x, c2⟩, h2, h⟩ := bind_ok.1 h
@@ -52,7 +52,7 @@ theorem QueryCode.rel_of {M : Model} {L : Layout} {d c : Ty} {q : QueryV d c} {q
   have hc := (holds_andT _ _).1 hc
   exact ⟨RuleV.codes_rel h1 hc.1, q.resolve.code_fn h2 hc.2⟩
 
-theorem queryCode_exact {M : Model} {L : Layout} {d c : Ty} {q : QueryV d c} {qc : QueryCode L q} {cq : Term .bool}
+theorem queryCode_exact {M : SolverModel} {L : Layout} {d c : Ty} {q : QueryV d c} {qc : QueryCode L q} {cq : Term .bool}
     (h : QueryCode.of L q = .ok (qc, cq)) :
     Holds M cq ↔ RuleV.fits L.count q.validates ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -77,7 +77,7 @@ theorem QueryEnv.of_ok {L : Layout} {d c : Ty} {q : QueryV d c} {qc : QueryCode 
   cases pure_ok.1 h
   exact ⟨h1, need_ok.1 h2⟩
 
-theorem queryEnv_exact {M : Model} {L : Layout} {d c : Ty} {q : QueryV d c} {qe : QueryEnv L q} {cq : Term .bool}
+theorem queryEnv_exact {M : SolverModel} {L : Layout} {d c : Ty} {q : QueryV d c} {qe : QueryEnv L q} {cq : Term .bool}
     (h : QueryEnv.of L q = .ok (qe, cq)) :
     Holds M cq ↔ RuleV.fits L.count q.validates ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨qc, ks⟩ := qe
@@ -99,14 +99,14 @@ def encodeQuery {c : Ty} {v : ServiceV} (O : Found L (Ty.origin c)) (q : QueryV 
 
 end
 
-def QueryOut.Rel (M : Model) (L : Layout) {result : Ty} (hout : result.isStructureFree = true) {out : Ty} (o : QueryOut L out) : Outcome → Prop
+def QueryOut.Rel (M : SolverModel) (L : Layout) {result : Ty} (hout : result.isStructureFree = true) {out : Ty} (o : QueryOut L out) : Outcome → Prop
   | .halted (.invalid w) => o.invalid M = some w
   | .halted (.resolved ⟨t, y⟩) =>
     o.invalid M = none ∧ ∃ h : t = result, RelV L result (Ty.up _ hout (h ▸ y)) (o.result.denote M)
   | _ => False
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl}
+variable {M : SolverModel} {L : Layout} {T : List TypeDecl}
 
 def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.data v.caller) (caller : v.caller.den0)
     (payload : q.payload.den0) : Prop :=

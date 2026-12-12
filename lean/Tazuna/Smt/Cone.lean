@@ -47,7 +47,7 @@ def SymInput.LiveJ (P : List AnySite) (inp : SymInput L v shs n) (a : Step.Acc v
 end
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : Model} {L : Layout} (T : List TypeDecl)
+variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : SolverModel} {L : Layout} (T : List TypeDecl)
 
 theorem eventDecl_some {i : Nat} (h : eventDecl v = some i) : UserDecl i ∧ ∃ a vs, v.event = .adt i a vs := by
   unfold eventDecl at h

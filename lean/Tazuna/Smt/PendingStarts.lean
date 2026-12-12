@@ -108,7 +108,7 @@ def encodePending (shs : List (PendingShape e)) (pending : Term (L.sort (pending
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 def WritesEntry (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (x : (Requester × RequestV e) × Nat)
     (y : (Ty.dsl .fresh []).den × (pendingEntry shs).den) : Prop :=
@@ -117,7 +117,7 @@ def WritesEntry (shs : List (PendingShape e)) (ds : List (String × ExternalDecl
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 theorem holds2_append {α : Type} {E : α → List Val → Prop} {ys zs : List α} {sv tv : List (Bool × List Val)}
     (h1 : Holds2 E ys sv) (h2 : Holds2 E zs tv) : Holds2 E (ys ++ zs) (sv ++ tv) := by
@@ -125,12 +125,12 @@ theorem holds2_append {α : Type} {E : α → List Val → Prop} {ys zs : List �
   rw [occupied_append]
   exact forall2_append h1 h2
 
-def NewsAt (M : Model) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
+def NewsAt (M : SolverModel) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
     (news : List (PendingSlot L shs)) (xs : List ((Requester × RequestV e) × Nat)) : Prop :=
   ∃ sv zs, SlotsDen M (news.map PendingSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv ∧
     ∃ ys, ys.Perm xs ∧ Forall2 (WritesEntry shs ds) ys zs
 
-abbrev NewsRel (M : Model) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
+abbrev NewsRel (M : SolverModel) (L : Layout) (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV))
     (news : List (PendingSlot L shs)) (reqs : List (Requester × RequestV e)) (n0 : Nat) : Prop :=
   NewsAt M L shs ds news (reqs.zipIdx n0)
 
@@ -343,14 +343,14 @@ theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : M
     show _ = Val.int ((Step.queuedOf (sentList m κ F a)).length : Int)
     rw [hqd]; simpa using (hsz hf (xs := F a) fun _ => hz.2 ▸ hl).2
 
-def StartSlots (M : Model) (L : Layout) (once : Bool) (m : MachineV d e) (starts : List (StartSlot L m))
+def StartSlots (M : SolverModel) (L : Layout) (once : Bool) (m : MachineV d e) (starts : List (StartSlot L m))
     (reqs : List (Requester × RequestV e)) : Prop :=
   ∃ (α : Type) (κ : α → m.key.den0) (F : α → List (RequestV e)) (E items : List α)
     (svX : List (Bool × List Val)), SlotsDen M (starts.map StartSlot.slot) svX ∧
     Holds2 (EList (L := L) m κ F) E svX ∧ E.Perm items ∧ items.Pairwise (fun a b => Ty.cmp m.key (κ a) (κ b) = .lt) ∧
     (once = true → items.Pairwise fun a b => F a = [] ∨ F b = []) ∧ reqs = items.flatMap (sentList m κ F)
 
-def StartsRel (M : Model) (L : Layout) (once : Bool) :
+def StartsRel (M : SolverModel) (L : Layout) (once : Bool) :
     (ms : List (MachineV d e)) → PerMachine (fun m => List (StartSlot L m)) ms →
     PerMachine (fun _ => List (Requester × RequestV e)) ms → Prop
   | [], .nil, .nil => True
@@ -585,7 +585,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
 end
 
 section
-variable {L : Layout} {M : Model} {e : Ty}
+variable {L : Layout} {M : SolverModel} {e : Ty}
 
 theorem zipIdx_snd {α : Type} : (l : List α) → (n : Nat) → (l.zipIdx n).map (·.2) = List.range' n l.length
   | [], _ => rfl
@@ -652,7 +652,7 @@ theorem pending_rel {v : ServiceV} {shs : List (PendingShape v.event)} {ds : Lis
 end
 
 section
-variable {L : Layout} {M : Model}
+variable {L : Layout} {M : SolverModel}
 
 theorem pending_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     {pending : Term (L.sort (pendingTable shs))} {ps0 : List (Step.Pending v.event)} (hpend : PendingRel L shs (pending.denote M) ps0)
@@ -691,7 +691,7 @@ def pendingBelowT (shs : List (PendingShape e)) (pending : Term (L.sort (pending
 end
 
 section
-variable {L : Layout} {M : Model}
+variable {L : Layout} {M : SolverModel}
 
 theorem belowT_iff {e : Ty} {shs : List (PendingShape e)} {w : Ty} {n : Term .int} {n0 : Nat} (hn : n.denote M = .int (n0 : Int)) :
     {S : List (PendingSlot L shs)} → {sv : List (Bool × List Val)} → {ys : List ((Ty.dsl .fresh []).den × w.den)} →

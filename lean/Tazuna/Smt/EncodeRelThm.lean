@@ -6,7 +6,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem relAlts_inj (d : Nat) : (k : Nat) → {vs : List (Alt Ty)} → (v : Fin vs.length) → (y : Ty.dens (vs.get v).tys) →
     (vals : List Val) → RelVs L (vs.get v).tys y vals → RelAlts L d k vs (Alts.inj v y) (.ctor d (k + v.val) vals)
@@ -80,7 +80,7 @@ theorem fieldT_denote {s : SmtSort} (d j : Nat) (x : Term (.dt d)) (i : Nat) (va
   | k, n + 1, h1, h2 => by
     simp only [fieldT, Term.denote, hx, Val.toBool]
     by_cases hk : i = k
-    · subst hk; obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.1 hw; simp [Model.sel, hl]
+    · subst hk; obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.1 hw; simp [SolverModel.sel, hl]
     · have : (i == k) = false := by simpa using hk
       simp only [BEq.rfl, Bool.true_and, this, Bool.false_eq_true, ite_false]
       exact fieldT_denote d j x i vals hx hw (k + 1) n (by omega) (by omega)
@@ -382,7 +382,7 @@ theorem tupleD_ok {ts : List Ty} {d : Nat} (h : tupleD L ts = .ok d) : ∃ n, L.
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 def EBag (L : Layout) (t : Ty) : t.den → List Val → Prop := fun y vs => ∃ z, vs = [z] ∧ RelV L t y z
 def ETab (L : Layout) (k w : Ty) : k.den × w.den → List Val → Prop :=
@@ -560,7 +560,7 @@ theorem collOf_rel {α : Type} {E : α → List Val → Prop} {c : Ty} {item : L
   obtain ⟨sv', ys', h3, h4, h5, h6, h7⟩ := resize_rel d dt n dflt hS (by simpa using hw) hy hc
   exact ⟨d, n, dt, _, sv', ys', h1, rfl, h3, h4, by simpa using h5, h6, h7⟩
 
-def EqOk (M : Model) (L : Layout) (t : Ty) (eq : EqT (L.sort t)) : Prop :=
+def EqOk (M : SolverModel) (L : Layout) (t : Ty) (eq : EqT (L.sort t)) : Prop :=
   ∀ (x y : t.den) (a b : Term (L.sort t)), RelV L t x (a.denote M) → RelV L t y (b.denote M) →
     (eq a b).denote M = .bool (Ty.deq t x y)
 
@@ -765,7 +765,7 @@ theorem eTab_rels {k w : Ty} (e : k.den × w.den) (vs : List Val) (h : ETab L k 
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 mutual
 theorem Val.beq_refl : (a : Val) → Val.beq a a = true
@@ -886,11 +886,11 @@ theorem lookupT_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term (L.sort (.tabl
 theorem natCast_beq (m n : Nat) : ((m : Int) == (n : Int)) = (m == n) := by
   rw [Bool.eq_iff_iff]; simp only [beq_iff_eq]; omega
 
-def EqsOk (M : Model) (L : Layout) : (ts : List Ty) → EqFns L ts → Prop
+def EqsOk (M : SolverModel) (L : Layout) : (ts : List Ty) → EqFns L ts → Prop
   | [], _ => True
   | t :: ts, (f, fs) => EqOk M L t f ∧ EqsOk M L ts fs
 
-def EqssOk (M : Model) (L : Layout) : (vs : List (Alt Ty)) → EqFnss L vs → Prop
+def EqssOk (M : SolverModel) (L : Layout) : (vs : List (Alt Ty)) → EqFnss L vs → Prop
   | [], _ => True
   | a :: vs, (fs, fss) => EqsOk M L a.tys fs ∧ EqssOk M L vs fss
 
@@ -915,8 +915,8 @@ theorem fieldsEqT_den (d k : Nat) : (ts : List Ty) → {fs : EqFns L ts} → Eqs
   | t :: ts, (f, fs), ⟨hf, hfs⟩, j, (x, xs), (y, ys), a, b, pa, pb, _, _, ha, hb, hpa, hpb, hx, hy => by
     obtain ⟨v, va, rfl, hx, hxs⟩ := hx
     obtain ⟨w, vb, rfl, hy, hys⟩ := hy
-    have sa : (Term.sel (s := L.sort t) d k j a).denote M = v := by simp [Term.denote, Model.sel, ha, ← hpa]
-    have sb : (Term.sel (s := L.sort t) d k j b).denote M = w := by simp [Term.denote, Model.sel, hb, ← hpb]
+    have sa : (Term.sel (s := L.sort t) d k j a).denote M = v := by simp [Term.denote, SolverModel.sel, ha, ← hpa]
+    have sb : (Term.sel (s := L.sort t) d k j b).denote M = w := by simp [Term.denote, SolverModel.sel, hb, ← hpb]
     have e := fieldsEqT_den d k ts hfs (j + 1) xs ys a b (pa ++ [v]) (pb ++ [w]) va vb (by simpa using ha)
       (by simpa using hb) (by simp [hpa]) (by simp [hpb]) hxs hys
     have hfe := hf x y _ _ (sa ▸ hx) (sb ▸ hy)

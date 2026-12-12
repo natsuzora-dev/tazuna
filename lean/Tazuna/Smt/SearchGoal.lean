@@ -28,7 +28,7 @@ def UnrollStep.takenT {L : Layout} (st : UnrollStep L v n) (h : KindStep L v n �
   st.pickedT ff (st.kinds.map fun k => (k, h k))
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} (st : UnrollStep L v n)
+variable {M : SolverModel} {L : Layout} {P : List AnySite} (st : UnrollStep L v n)
 
 theorem holds_takenT (h : KindStep L v n → Term .bool) :
     Holds M (st.takenT h) ↔ ∃ k, st.taken M = some k ∧ Holds M (h k) := by
@@ -102,7 +102,7 @@ end
 
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem altIndex_rel {d : Nat} : (k0 : Nat) → (i : Nat) → (a : List Ty) → (vs : List (Alt Ty)) →
     (h : (Ty.adt i a vs).isStructureFree = true) → (x : (Ty.adt i a vs).den0) → {w : Val} →
@@ -590,7 +590,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
-theorem unrollRun_last [Runnable v] {M : Model} {hc : v.caller.isStructureFree = true} {n : Nat} (x : Input v) :
+theorem unrollRun_last [Runnable v] {M : SolverModel} {hc : v.caller.isStructureFree = true} {n : Nat} (x : Input v) :
     (ys : List (Input v)) → (s : State v) → (sts : List (UnrollStep L v n)) →
     UnrollRun L M hc s sts (ys ++ [x]) → ∃ st, sts.getLast? = some st ∧ StepAt L M hc st (run v s ys).1 x
   | [], _, [st], ⟨_, hat, _⟩ => ⟨st, rfl, hat⟩
@@ -607,7 +607,7 @@ theorem unrollRun_last [Runnable v] {M : Model} {hc : v.caller.isStructureFree =
 theorem searchGoal_unreached [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hnr : B.gaps = [])
-    (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →
+    (hun : ∀ M : SolverModel, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →
       ∃ a ∈ (B.withGoal (searchGoal L g B.steps)).script.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))
     (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))

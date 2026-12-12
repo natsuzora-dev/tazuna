@@ -303,7 +303,7 @@ def termRows : List (String × Σ s, Term s) :=
     ("a shared term", ⟨.int, .add (Term.add (.int 20) (.int 1)).share (Term.add (.int 20) (.int 1)).share⟩),
     ("an uninterpreted function", ⟨.int, .add (Term.app .len (.cons (.int 1) .nil)) (.int 1)⟩) ]
 
-def rowModel : Model := { modelOf [] with funs := fun _ _ => 7 }
+def rowModel : SolverModel := { modelOf [] with funs := fun _ _ => 7 }
 
 def termCheck (solver : Solver) : IO Bool := do
   let asserts : List (Term .bool) :=

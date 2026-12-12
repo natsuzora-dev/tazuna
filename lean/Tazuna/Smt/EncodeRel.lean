@@ -5,7 +5,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable (M : Model) (L : Layout)
+variable (M : SolverModel) (L : Layout)
 
 def Holds (c : Term .bool) : Prop := (c.denote M).toBool = true
 
@@ -161,7 +161,7 @@ end
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem rel_placed {pl : SpecPlace} : {t : Ty} → {x : t.den} → {c : Code L t} → Rel M L t x c →
     Rel M L t x (Code.placed pl t c)
@@ -380,7 +380,7 @@ theorem rel_ite? {t : Ty} {c : Term .bool} {a b r : Code L t} (h : Code.ite? t c
 end
 
 section
-variable {M : Model}
+variable {M : SolverModel}
 
 theorem holds_ite_tt {c a : Term .bool} {b : Bool} (h : (c.denote M).toBool = b) : Holds M (.ite c a tt) ↔ (b = true → Holds M a) := by
   rw [holds_ite, h]; cases b <;> simp [holds_tt]

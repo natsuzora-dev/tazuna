@@ -255,7 +255,7 @@ def entryT (dE dP dk : Nat) (dflt : Term (.dt dP)) (keyT : List (Σ s, Term s)) 
   | i, (key, some j) :: js =>
     .ite (.is dE i req) (entryAt L dE dP dk keyT req key i j) (entryT dE dP dk dflt keyT req (i + 1) js)
 
-theorem entryT_den {M : Model} (dE dP dk : Nat) (dflt : Term (.dt dP)) (keyT : List (Σ s, Term s))
+theorem entryT_den {M : SolverModel} (dE dP dk : Nat) (dflt : Term (.dt dP)) (keyT : List (Σ s, Term s))
     (req : Term (.dt dE)) {vals : List Val} :
     (js : List (ExternalKey × Option Nat)) → (i0 i : Nat) → req.denote M = .ctor dE (i0 + i) vals → (key : ExternalKey) →
     (j : Nat) → js[i]? = some (key, some j) →
@@ -340,7 +340,7 @@ theorem shapesHold_shapes {v : ServiceV} {P : List AnySite} (hP : SitesUnique P)
   subst h
   exact atShapes_start hP hv hf hx id
 
-theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {ks : List Ty} (sd : RequesterShape ks)
+theorem entry_rel {M : SolverModel} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {ks : List Ty} (sd : RequesterShape ks)
     {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     {os : Owners L e ds} {js : List (Option Nat)} (hjs : shapeIdxs shs os ⟨ks, sd⟩ = js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .request [e]) = some (dE, nE))

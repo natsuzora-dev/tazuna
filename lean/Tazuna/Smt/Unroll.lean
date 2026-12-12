@@ -160,7 +160,7 @@ def UnrollBase.script {L : Layout} {v : ServiceV} {n : Nat} (B : UnrollBase L v 
 def UnrollBase.withGoal {L : Layout} {v : ServiceV} {n : Nat} (B : UnrollBase L v n) (goal : Term .bool) : TypedScript :=
   ⟨B.datatypes, B.tys, B.vars, [], B.asserts ++ [goal]⟩
 
-theorem UnrollBase.holds_withGoal {L : Layout} {v : ServiceV} {n : Nat} {M : Model} (B : UnrollBase L v n) (goal : Term .bool) :
+theorem UnrollBase.holds_withGoal {L : Layout} {v : ServiceV} {n : Nat} {M : SolverModel} (B : UnrollBase L v n) (goal : Term .bool) :
     (∀ a ∈ (B.withGoal goal).script.asserts, Holds M a) ↔ (∀ a ∈ B.asserts, Holds M a) ∧ Holds M goal := by
   simp [UnrollBase.withGoal, TypedScript.script, or_imp, forall_and]
 
@@ -313,11 +313,11 @@ theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase L v sen
 
 end
 
-def UnrollStep.taken {L : Layout} {v : ServiceV} {n : Nat} (M : Model) (st : UnrollStep L v n) :
+def UnrollStep.taken {L : Layout} {v : ServiceV} {n : Nat} (M : SolverModel) (st : UnrollStep L v n) :
     Option (KindStep L v n) :=
   st.kinds.find? fun k => (st.picks k).denote M |>.toBool
 
-def UnrollStep.decode {v : ServiceV} {n : Nat} (M : Model) (L : Layout) (hc : v.caller.isStructureFree = true)
+def UnrollStep.decode {v : ServiceV} {n : Nat} (M : SolverModel) (L : Layout) (hc : v.caller.isStructureFree = true)
     (st : UnrollStep L v n) : Option (Input v) := do
   let ⟨inp, _⟩ ← st.taken M
   inp.decode M L hc

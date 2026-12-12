@@ -34,7 +34,7 @@ end
 theorem toBool_bool (b : Bool) : (Val.bool b).toBool = b := rfl
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 theorem gate_false_events {f : Term .bool} (hf : f.denote M = .bool false) :
     (S : List (Slot [L.sort v.event])) → ∃ sv, SlotsDen M (gateSlots f S) sv ∧ Holds2 (EBag L v.event) [] sv
@@ -44,7 +44,7 @@ theorem gate_false_events {f : Term .bool} (hf : f.denote M = .bool false) :
     exact ⟨(false, SlotItems.denotes M xs) :: sv, ⟨by simp [Term.denote, hf, Val.toBool], rfl, hS⟩,
       by simpa [Holds2, occupied] using hh⟩
 
-def EventsRel (M : Model) (L : Layout) (S : List (Slot [L.sort v.event])) (evs : List v.event.den0) : Prop :=
+def EventsRel (M : SolverModel) (L : Layout) (S : List (Slot [L.sort v.event])) (evs : List v.event.den0) : Prop :=
   ∃ sv, SlotsDen M S sv ∧ Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_isStructureFree)) sv
 
 theorem eventsRel_nil : EventsRel M L ([] : List (Slot [L.sort v.event])) ([] : List v.event.den0) :=
@@ -102,7 +102,7 @@ theorem loop_apply [Runnable v] {P : List AnySite} (chk : Checked P v)
   exact ⟨r1, r2, r3, r4, r5, r6, fun ps hps => Step.applyEvents_requests evs a ps hps⟩
 
 
-def AccRel (M : Model) (L : Layout) (shs : List (PendingShape v.event)) (a : Step.Acc v)
+def AccRel (M : SolverModel) (L : Layout) (shs : List (PendingShape v.event)) (a : Step.Acc v)
     (o : EventsOut L v shs) (fresh : Term .int) (q0 : Nat) (r : Except Fault (Step.Acc v)) : Prop :=
   ∃ (dat : v.data.den0) (ms : Step.Machines v.machines) (fr : Nat) (evs : List v.event.den0)
     (reqs : List (Requester × RequestV v.event)) (os : List (OwnSend v)),

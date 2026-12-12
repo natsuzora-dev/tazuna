@@ -28,7 +28,7 @@ theorem pendingOf_reach {P : List AnySite} (hv : v.Reach P) : (shs : List (Pendi
   | sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
   | _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
 
-variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {coded : StateCoded L v}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl} {coded : StateCoded L v}
 
 theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s) :
     Step.PendingInv P s := by

@@ -9,11 +9,11 @@ open Tazuna.Ir (Forall2)
   | [] => Unit
   | s :: ss => Term s × SlotItems ss
 
-@[simp] def SlotItems.denotes (M : Model) : {ss : List SmtSort} → SlotItems ss → List Val
+@[simp] def SlotItems.denotes (M : SolverModel) : {ss : List SmtSort} → SlotItems ss → List Val
   | [], _ => []
   | _ :: _, (a, xs) => a.denote M :: SlotItems.denotes M xs
 
-theorem SlotItems.length_denotes (M : Model) : {ss : List SmtSort} → (xs : SlotItems ss) →
+theorem SlotItems.length_denotes (M : SolverModel) : {ss : List SmtSort} → (xs : SlotItems ss) →
     (SlotItems.denotes M xs).length = ss.length
   | [], _ => rfl
   | _ :: _, (_, xs) => by simp [SlotItems.length_denotes M xs]
@@ -22,7 +22,7 @@ theorem SlotItems.length_denotes (M : Model) : {ss : List SmtSort} → (xs : Slo
   | [], _ => []
   | s :: _, (a, xs) => ⟨s, a⟩ :: xs.sigmas
 
-@[simp] theorem SlotItems.map_sigmas {M : Model} : {ss : List SmtSort} → (xs : SlotItems ss) →
+@[simp] theorem SlotItems.map_sigmas {M : SolverModel} : {ss : List SmtSort} → (xs : SlotItems ss) →
     xs.sigmas.map (·.2.denote M) = SlotItems.denotes M xs
   | [], _ => rfl
   | _ :: _, (_, xs) => by simp [SlotItems.map_sigmas xs]
@@ -37,7 +37,7 @@ theorem SlotItems.length_denotes (M : Model) : {ss : List SmtSort} → (xs : Slo
 
 def SlotItems.cast {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) : SlotItems ss' := h ▸ xs
 
-@[simp] theorem SlotItems.denotes_cast (M : Model) {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) :
+@[simp] theorem SlotItems.denotes_cast (M : SolverModel) {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) :
     SlotItems.denotes M (xs.cast h) = SlotItems.denotes M xs := by
   subst h; rfl
 
@@ -96,7 +96,7 @@ def resizeSlots {ss : List SmtSort} (d dt : Nat) (dflt : SlotItems ss) (n : Nat)
 def occupied (sv : List (Bool × List Val)) : List (List Val) :=
   sv.filterMap fun (b, vs) => if b then some vs else none
 
-def SlotsDen {ss : List SmtSort} (M : Model) : List (Slot ss) → List (Bool × List Val) → Prop
+def SlotsDen {ss : List SmtSort} (M : SolverModel) : List (Slot ss) → List (Bool × List Val) → Prop
   | [], [] => True
   | (f, xs) :: S, (b, vs) :: sv => f.denote M = .bool b ∧ SlotItems.denotes M xs = vs ∧ SlotsDen M S sv
   | _, _ => False
@@ -104,12 +104,12 @@ def SlotsDen {ss : List SmtSort} (M : Model) : List (Slot ss) → List (Bool × 
 def slotsVal (d dt : Nat) (sv : List (Bool × List Val)) : Val := .ctor d 0 (sv.map fun (b, vs) => .ctor dt 0 (.bool b :: vs))
 
 section
-variable {M : Model} {ss : List SmtSort}
+variable {M : SolverModel} {ss : List SmtSort}
 
 theorem sel_ctorT {s : SmtSort} {d k : Nat} {x : Term (.dt d)} {vs : List Val} {w : Val} (j : Nat)
     (h : x.denote M = .ctor d k vs) (hj : vs[j]? = some w) : (Term.sel (s := s) d k j x).denote M = w := by
   obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.1 hj
-  simp [Term.denote, Model.sel, h, hl]
+  simp [Term.denote, SolverModel.sel, h, hl]
 
 theorem SlotItems.sels_denotes {dt k : Nat} {x : Term (.dt dt)} {vals : List Val} (hx : x.denote M = .ctor dt k vals) :
     (ss : List SmtSort) → (j : Nat) → j + ss.length = vals.length →
@@ -152,7 +152,7 @@ theorem slotsOf_den (d dt : Nat) (ss : List SmtSort) (s : Term (.dt d)) (sv : Li
           have := hi (i + 1) (by simp; omega)
           rw [show k + 1 + i = k + (i + 1) by omega]
           simpa using this)
-  have := key s.share 0 sv hw (fun i h => by simp [Term.denote, Model.sel, hs, slotsVal, h])
+  have := key s.share 0 sv hw (fun i h => by simp [Term.denote, SolverModel.sel, hs, slotsVal, h])
   simpa [slotsOf, slotAt] using this
 
 theorem denotes_slots (dt : Nat) : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv →
@@ -185,7 +185,7 @@ theorem sizeT_den : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → 
     · simp [occupied]
     · simp [occupied]; omega
 
-def AlignedV {α : Type} {s : SmtSort} (M : Model) (E : α → List Val → Prop) (V : α → Val → Prop) :
+def AlignedV {α : Type} {s : SmtSort} (M : SolverModel) (E : α → List Val → Prop) (V : α → Val → Prop) :
     List (Slot ss) → List (Term s) → List (Bool × List Val) → List α → Prop
   | [], [], [], [] => True
   | (f, xs) :: S, _ :: qs, (false, vs) :: sv, ys =>
@@ -194,7 +194,7 @@ def AlignedV {α : Type} {s : SmtSort} (M : Model) (E : α → List Val → Prop
     f.denote M = .bool true ∧ SlotItems.denotes M xs = vs ∧ E y vs ∧ V y (q.denote M) ∧ AlignedV M E V S qs sv ys
   | _, _, _, _ => False
 
-abbrev Aligned {α : Type} (M : Model) (E : α → List Val → Prop) (P : α → Bool) :=
+abbrev Aligned {α : Type} (M : SolverModel) (E : α → List Val → Prop) (P : α → Bool) :=
   AlignedV (ss := ss) (s := .bool) M E (fun y v => v = .bool (P y))
 
 def Holds2 {α : Type} (E : α → List Val → Prop) (ys : List α) (sv : List (Bool × List Val)) : Prop :=

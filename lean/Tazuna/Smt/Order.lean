@@ -106,9 +106,9 @@ theorem ordVariant?_eq (d : Nat) : (fs : List (Field Ty)) → (j : Nat) →
 end
 
 section
-variable {M : Model}
+variable {M : SolverModel}
 
-def OrdDen (M : Model) (p : Term .bool × Term .bool) (o : Ordering) : Prop :=
+def OrdDen (M : SolverModel) (p : Term .bool × Term .bool) (o : Ordering) : Prop :=
   p.1.denote M = .bool (o == .lt) ∧ p.2.denote M = .bool o.isLE
 
 theorem lexT_den {a b : Term .bool × Term .bool} {o o' : Ordering} (ha : OrdDen M a o) (hb : OrdDen M b o') :

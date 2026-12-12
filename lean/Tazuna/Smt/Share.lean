@@ -78,20 +78,20 @@ end Term
 
 def Defs.Le (D D' : Defs) : Prop := ∀ (i : Nat) (e : (Σ s, Term s) × STerm), D.entries[i]? = some e → D'.entries[i]? = some e
 
-def Defs.Agree (M : Model) (D : Defs) : Prop := ∀ i o b, D.entries[i]? = some (o, b) → M.defs i = o.2.denote M
+def Defs.Agree (M : SolverModel) (D : Defs) : Prop := ∀ i o b, D.entries[i]? = some (o, b) → M.defs i = o.2.denote M
 
 /-- The model gives each definition its body's value: what `define-fun` means. -/
-def Defs.Sat (M : Model) (D : Defs) : Prop := ∀ i o b, D.entries[i]? = some (o, b) → M.defs i = b.denote M
+def Defs.Sat (M : SolverModel) (D : Defs) : Prop := ∀ i o b, D.entries[i]? = some (o, b) → M.defs i = b.denote M
 
 def Defs.Wf (D : Defs) : Prop :=
-  ∀ i o b, D.entries[i]? = some (o, b) → ∀ M : Model,
+  ∀ i o b, D.entries[i]? = some (o, b) → ∀ M : SolverModel,
     (∀ j o' b', j < i → D.entries[j]? = some (o', b') → M.defs j = o'.2.denote M) → b.denote M = o.2.denote M
 
 theorem Defs.le_refl (D : Defs) : D.Le D := fun _ _ h => h
 
 theorem Defs.le_trans {A B C : Defs} (h1 : A.Le B) (h2 : B.Le C) : A.Le C := fun i e h => h2 i e (h1 i e h)
 
-theorem Defs.agree_of_le {M : Model} {D D' : Defs} (hl : D.Le D') (h : D'.Agree M) : D.Agree M :=
+theorem Defs.agree_of_le {M : SolverModel} {D D' : Defs} (hl : D.Le D') (h : D'.Agree M) : D.Agree M :=
   fun i o b he => h i o b (hl i _ he)
 
 theorem Defs.le_add {s : SmtSort} (D : Defs) (h : UInt64) (t : Term s) (b : STerm) : D.Le (D.add h t b) := by
@@ -123,19 +123,19 @@ theorem Defs.wf_add {D : Defs} (hw : D.Wf) {s : SmtSort} (h : UInt64) (t : Term 
     have hlt : j < D.entries.size := (Array.getElem?_eq_some_iff.1 hj').1
     simp [Defs.add, Array.getElem?_push, Nat.ne_of_lt hlt, hj']
 
-def ExtractOk (v : Model → Val) (D : Defs) (r : STerm × Defs) : Prop :=
+def ExtractOk (v : SolverModel → Val) (D : Defs) (r : STerm × Defs) : Prop :=
   r.2.Wf ∧ D.Le r.2 ∧ ∀ M, r.2.Agree M → r.1.denote M = v M
 
-def ExtractsOk (vs : Model → List Val) (D : Defs) (r : List STerm × Defs) : Prop :=
+def ExtractsOk (vs : SolverModel → List Val) (D : Defs) (r : List STerm × Defs) : Prop :=
   r.2.Wf ∧ D.Le r.2 ∧ ∀ M, r.2.Agree M → STerm.denotes M r.1 = vs M
 
-theorem extract_one {a : Model → Val} {D : Defs} {r : STerm × Defs} (f : STerm → STerm) (g : Model → Val)
+theorem extract_one {a : SolverModel → Val} {D : Defs} {r : STerm × Defs} (f : STerm → STerm) (g : SolverModel → Val)
     (hg : ∀ M, (∀ x, x.denote M = a M → (f x).denote M = g M)) (h : ExtractOk a D r) :
     ExtractOk g D (f r.1, r.2) :=
   ⟨h.1, h.2.1, fun M hM => hg M _ (h.2.2 M hM)⟩
 
-theorem extract_two {a b : Model → Val} {D : Defs} {r : STerm × Defs} {r' : STerm × Defs} (f : STerm → STerm → STerm)
-    (g : Model → Val)
+theorem extract_two {a b : SolverModel → Val} {D : Defs} {r : STerm × Defs} {r' : STerm × Defs} (f : STerm → STerm → STerm)
+    (g : SolverModel → Val)
     (hg : ∀ M, (∀ x y, x.denote M = a M → y.denote M = b M → (f x y).denote M = g M))
     (ha : ExtractOk a D r) (hb : ExtractOk b r.2 r') : ExtractOk g D (f r.1 r'.1, r'.2) :=
   ⟨hb.1, Defs.le_trans ha.2.1 hb.2.1, fun M hM =>
@@ -204,7 +204,7 @@ end Term
 
 theorem Defs.wf_empty : ({} : Defs).Wf := by intro i o b h; simp at h
 
-theorem Defs.agree_of_sat {D : Defs} (hw : D.Wf) {M : Model} (hs : D.Sat M) : D.Agree M := by
+theorem Defs.agree_of_sat {D : Defs} (hw : D.Wf) {M : SolverModel} (hs : D.Sat M) : D.Agree M := by
   intro i
   induction i using Nat.strongRecOn with
   | ind i ih =>
@@ -212,13 +212,13 @@ theorem Defs.agree_of_sat {D : Defs} (hw : D.Wf) {M : Model} (hs : D.Sat M) : D.
     rw [hs i o b he]
     exact hw i o b he M fun j o' b' hj he' => ih j hj o' b' he'
 
-theorem shared_agrees (ts : List (Σ s, Term s)) (M : Model) (hs : (Term.extracts ts {}).2.Sat M) :
+theorem shared_agrees (ts : List (Σ s, Term s)) (M : SolverModel) (hs : (Term.extracts ts {}).2.Sat M) :
     STerm.denotes M (Term.extracts ts {}).1 = Term.denotes M ts := by
   have h := Term.extracts_ok ts {} Defs.wf_empty
   exact h.2.2 M (Defs.agree_of_sat h.1 hs)
 
 mutual
-@[simp] theorem Term.denote_defs (M : Model) (f : Nat → Val) {s : SmtSort} :
+@[simp] theorem Term.denote_defs (M : SolverModel) (f : Nat → Val) {s : SmtSort} :
     (t : Term s) → t.denote { M with defs := f } = t.denote M
   | .shared _ a | .not a | .len a | .is _ _ a => by simp only [Term.denote, Term.denote_defs M f a]
   | .sel _ _ _ a => by simp only [Term.denote, Term.denote_defs M f a]; rfl
@@ -228,17 +228,17 @@ mutual
   | .ctor _ _ args => by simp only [Term.denote, Term.denotes_defs M f args]
   | .app _ args => by simp only [Term.denote, IntArgs.denotes_defs M f args]
   | .var _ | .int _ | .str _ | .bool _ => rfl
-theorem Term.denotes_defs (M : Model) (f : Nat → Val) : (ts : List (Σ s, Term s)) →
+theorem Term.denotes_defs (M : SolverModel) (f : Nat → Val) : (ts : List (Σ s, Term s)) →
     Term.denotes { M with defs := f } ts = Term.denotes M ts
   | [] => rfl
   | ⟨_, t⟩ :: ts => by simp only [Term.denotes, Term.denote_defs M f t, Term.denotes_defs M f ts]
-theorem _root_.Tazuna.Smt.IntArgs.denotes_defs (M : Model) (f : Nat → Val) {n : Nat} : (ts : IntArgs n) →
+theorem _root_.Tazuna.Smt.IntArgs.denotes_defs (M : SolverModel) (f : Nat → Val) {n : Nat} : (ts : IntArgs n) →
     IntArgs.denotes { M with defs := f } ts = IntArgs.denotes M ts
   | .nil => rfl
   | .cons t ts => by simp only [IntArgs.denotes, Term.denote_defs M f t, IntArgs.denotes_defs M f ts]
 end
 
-theorem shared_conservative (ts : List (Σ s, Term s)) (M : Model) :
+theorem shared_conservative (ts : List (Σ s, Term s)) (M : SolverModel) :
     ∃ f, (Term.extracts ts {}).2.Sat { M with defs := f } := by
   let D := (Term.extracts ts {}).2
   let f : Nat → Val := fun i => match D.entries[i]? with

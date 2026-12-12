@@ -116,7 +116,7 @@ def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInp
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem holds_guardT (f c : Term .bool) (b : Bool) (hf : f.denote M = .bool b) :
     Holds M (guardT f c) ↔ (b = true → Holds M c) := by

@@ -59,7 +59,7 @@ noncomputable def kindVals (hc : v.caller.isStructureFree = true) {n : Nat} (x :
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {pending : Term (L.sort (pendingTable shs))}
     {toT : Term .int} (hpend : PendingRel L shs (pending.denote M) s.pending) (hto : toT.denote M = .int (Int.ofNat to))
@@ -142,7 +142,7 @@ theorem placeKinds_mem : (ks : List (Nat × (Nat → SymInput L v shs n))) → (
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 theorem response_found [Runnable v] {s : State v} {to : Nat} {t : Ty} {value : t.den0}
     (hno : (step v s (.response to ⟨t, value⟩)).outcome ≠ .halted (.notEnabled .unmatched)) :
@@ -181,7 +181,7 @@ theorem kindVals_response {n : Nat} {k : Fin (shapes v).length} {j : Fin n} {toT
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (hc : v.caller.isStructureFree = true)
+variable {M : SolverModel} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (hc : v.caller.isStructureFree = true)
   (senv : ServiceEnv L P v (shapes v))
 
 theorem isOf_of_picks [Runnable v] {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) senv.nT)}
@@ -225,7 +225,7 @@ theorem isOf_of_picks [Runnable v] {ans : Bool} {p : Nat × (Nat → SymInput L 
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV} (hc : v.caller.isStructureFree = true)
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {v : ServiceV} (hc : v.caller.isStructureFree = true)
 
 theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) n)}
     (hp : p ∈ unrollKinds (L := L) v (shapes v) n ans) (c : Nat) {x : Input v} {vs : List Val}
@@ -391,7 +391,7 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV} (hc : v.caller.isStructureFree = true)
+variable {M : SolverModel} {L : Layout} {P : List AnySite} {v : ServiceV} (hc : v.caller.isStructureFree = true)
 
 theorem names_holds (hL : SortedLayout L) {fresh : Term .int} {N : Nat} (hn : fresh.denote M = .int (N : Int)) {t : Ty}
     (hs : (L.sort? t).isSome = true) (hd : t.isStructureFree = true) {x : Term (L.sort t)} {c : Term .bool} (h : atomsT L (.names fresh) t x = some c) {y : t.den0}
@@ -566,7 +566,7 @@ theorem length_flatMap_congr {α β γ : Type} {f : α → List β} {g : α → 
     rw [h a (by simp), length_flatMap_congr l fun b hb => h b (by simp [hb])]
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+variable {M : SolverModel} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
   (chk : Checked P v) (senv : ServiceEnv L P v (shapes v))
 
 theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id)))
@@ -802,7 +802,7 @@ theorem forall2_sorted_of {L : Layout} : {tys : List Ty} → {ws : List Val} →
   | _ :: _, _ :: _, ⟨h1, h2⟩, he => ⟨h1 (he _ (by simp)), forall2_sorted_of h2 fun t ht => he t (by simp [ht])⟩
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+variable {M : SolverModel} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
   (chk : Checked P v) (senv : ServiceEnv L P v (shapes v))
 
 theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat)
@@ -908,7 +908,7 @@ variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 theorem runs_covered [Runnable v] (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hnr : B.gaps = [])
     {xs : List (Input v)} (hpk : PicksFit fs xs) (hfits : RunFits L P v chk.callerStructureFree [] (Step.State.init v) xs) :
-    ∃ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) ∧ LayoutSorted L B.tys M ∧
+    ∃ M : SolverModel, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) ∧ LayoutSorted L B.tys M ∧
       UnrollRun L M chk.callerStructureFree (Step.State.init v) B.steps xs ∧ ∀ a ∈ B.asserts, Holds M a := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB

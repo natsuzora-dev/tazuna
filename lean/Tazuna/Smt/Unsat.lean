@@ -21,25 +21,25 @@ theorem varSorted_of_sorted {L : Layout} {t : Ty} {w : Val} (h : Sorted L t w) :
   · simp [Sorted] at h
   · exact h
 
-def LayoutSorted (L : Layout) (tys : List Ty) (M : Model) : Prop :=
+def LayoutSorted (L : Layout) (tys : List Ty) (M : SolverModel) : Prop :=
   ∀ dts vars, L.datatypes? = some dts → tys.mapM L.sort? = some vars → WellSorted dts vars M
 
 def SortsInhabited (L : Layout) (tys : List Ty) : Prop :=
-  ∃ M : Model, (∀ n (h : n < tys.length), VarSorted L tys[n] (M.vars n)) ∧ LayoutSorted L tys M
+  ∃ M : SolverModel, (∀ n (h : n < tys.length), VarSorted L tys[n] (M.vars n)) ∧ LayoutSorted L tys M
 
-def VarsSorted (L : Layout) (q : TypedScript) (M : Model) : Prop :=
+def VarsSorted (L : Layout) (q : TypedScript) (M : SolverModel) : Prop :=
   ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)
 
-def AbstractSorted (L : Layout) (q : TypedScript) (M : Model) : Prop :=
+def AbstractSorted (L : Layout) (q : TypedScript) (M : SolverModel) : Prop :=
   ∃ M₀ c, VarsSorted L q M₀ ∧
     (∀ n σ, q.script.vars[n]? = some σ → n < q.tys.length → M.vars n = scodeV q.script.datatypes c σ (M₀.vars n)) ∧
     ∀ n, q.script.vars.length ≤ n → ∃ i, M.vars n = .int i
 
-def NoModel (s : Script) (P : Model → Prop) : Prop :=
-  ∀ M : Model, P M → WellSorted s.datatypes s.vars M → (Term.extracts (s.asserts.map (⟨_, ·⟩)) {}).2.Sat M →
+def NoModel (s : Script) (P : SolverModel → Prop) : Prop :=
+  ∀ M : SolverModel, P M → WellSorted s.datatypes s.vars M → (Term.extracts (s.asserts.map (⟨_, ·⟩)) {}).2.Sat M →
     ∃ a ∈ s.asserts, ¬ Holds M a
 
-theorem NoModel.none {s : Script} {P : Model → Prop} (h : NoModel s P) (M : Model)
+theorem NoModel.none {s : Script} {P : SolverModel → Prop} (h : NoModel s P) (M : SolverModel)
     (hP : ∀ f, P { M with defs := f }) (hS : WellSorted s.datatypes s.vars M) : ∃ a ∈ s.asserts, ¬ Holds M a := by
   obtain ⟨f, hf⟩ := shared_conservative (s.asserts.map (⟨_, ·⟩)) M
   obtain ⟨a, ha, hna⟩ := h _ (hP f) hS hf
@@ -64,7 +64,7 @@ theorem TypedScript.abs_text {q : TypedScript} {header lits : List String} {a : 
   rw [TypedScript.script_split]
   exact Tazuna.Smt.abs_text h
 
-theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L q) (M : Model)
+theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L q) (M : SolverModel)
     (hM : ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)) (hS : WellSorted q.datatypes q.vars M) :
     ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   refine Classical.byContradiction fun hno => ?_
@@ -77,13 +77,13 @@ theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L q) (M : Model)
     exact hna (hall₂ a ha)
 
 theorem Unsat.noModel_at {L : Layout} {q : TypedScript} (h : Unsat L q) {tys : List Ty} (ht : q.tys = tys)
-    (hd : L.datatypes? = some q.datatypes) (hv : q.tys.mapM L.sort? = some q.vars) (M : Model)
+    (hd : L.datatypes? = some q.datatypes) (hv : q.tys.mapM L.sort? = some q.vars) (M : SolverModel)
     (hM : ∀ n (h : n < tys.length), VarSorted L tys[n] (M.vars n)) (hS : LayoutSorted L tys M) :
     ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   subst ht; exact h.noModel M hM (hS _ _ hd hv)
 
 section
-variable {M : Model}
+variable {M : SolverModel}
 
 theorem holds_not (a : Term .bool) : Holds M (.not a) ↔ ¬ Holds M a := by
   simp [Holds, Term.denote, Val.toBool]
@@ -125,7 +125,7 @@ theorem brokenT_of_mem {rules : List (String × Term .bool)} {r : String} (h : r
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {d e : Ty}
+variable {L : Layout} {T : List TypeDecl} {M : SolverModel} {d e : Ty}
 
 theorem mem_instBroken {cs : InstanceChecks} {n : String} (h : n ∈ instBroken M cs) :
     ∃ c ∈ cs.slots, Holds M c.occupied ∧ n ∈ brokenIn M c.rules := by

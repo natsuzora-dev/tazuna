@@ -76,12 +76,12 @@ theorem idsFieldVs_toDens : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
   | [], _ => rfl
   | ⟨_, _⟩ :: fs, (_, xs) => congrArg _ (idsFieldVs_toDens fs xs)
 
-def IdsExact (M : Model) (L : Layout) (ps : List (Term .bool × Term (L.sort .id))) (l : List IdV) : Prop :=
+def IdsExact (M : SolverModel) (L : Layout) (ps : List (Term .bool × Term (L.sort .id))) (l : List IdV) : Prop :=
   (∀ p ∈ ps, Holds M p.1 → ∃ i ∈ l, RelV L .id i (p.2.denote M)) ∧
     ∀ i ∈ l, ∃ p ∈ ps, Holds M p.1 ∧ RelV L .id i (p.2.denote M)
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem IdsExact.nil : IdsExact M L [] [] := ⟨nofun, nofun⟩
 
@@ -315,7 +315,7 @@ theorem idsOf_down {t : Ty} (h : t.isStructureFree = true) (x : t.den) (i : IdV)
 end
 
 section
-variable {M : Model} {L : Layout}
+variable {M : SolverModel} {L : Layout}
 
 theorem knownT_iff {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV} (hs : IdsExact M L shown seen) {t : Ty}
     {x : Term (L.sort t)} {v : t.den} (hv : RelV L t v (x.denote M)) : Holds M (knownT L shown t x) ↔ ∀ i ∈ idsV t v, i.Known seen := by

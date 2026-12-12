@@ -9,7 +9,7 @@ open Tazuna.Ir
 def AtomCheck.names (n : Term .int) : AtomCheck := ⟨(Term.lt · n), tt, false⟩
 
 section
-variable {M : Model} {L : Layout} {N : Nat}
+variable {M : SolverModel} {L : Layout} {N : Nat}
 
 theorem multi_self_iff {α : Type} {r : α → α → Prop} (hs : ∀ a b, r a b → r a a) {xs : List α} :
     Multi r xs xs ↔ ∀ y ∈ xs, r y y :=
@@ -229,7 +229,7 @@ def namesStateT {v : ServiceV} {shs : List (PendingShape v.event)} (S : SymState
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {N : Nat} {d e : Ty}
+variable {M : SolverModel} {L : Layout} {T : List TypeDecl} {N : Nat} {d e : Ty}
 
 theorem instance_self {m : MachineV d e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
     {i j : Step.Instance m} (h : Step.Instance.Rel (PartialBijection.below N) i j) : Step.Instance.Rel (PartialBijection.below N) i i := by
@@ -269,7 +269,7 @@ theorem machines_names : (ms : List (MachineV v.data v.event)) →
 
 end
 
-theorem stateBelowCounter_names {M : Model} {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)}
+theorem stateBelowCounter_names {M : SolverModel} {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)}
     {S : SymState L v shs} {s : State v} (hS : StateRel M L shs S s) (hs : Step.StateBelowCounter s)
     (hrc : v.data.comparable = true)
     (hms : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true)

@@ -28,7 +28,7 @@ theorem ServiceCode.of_ok {fin : ServiceCode L v} (h : ServiceCode.of L v = .ok 
   cases pure_ok.1 h
   exact ⟨h1, h2⟩
 
-theorem serviceCode_exact {M : Model} {fin : ServiceCode L v} (h : ServiceCode.of L v = .ok fin) :
+theorem serviceCode_exact {M : SolverModel} {fin : ServiceCode L v} (h : ServiceCode.of L v = .ok fin) :
     Holds M fin.fits ↔ (v.apply.fits L.count).1 ∧ RuleV.fits L.count v.invariants := by
   obtain ⟨h1, h2⟩ := ServiceCode.of_ok h
   rw [holds_andT, (v.apply.code_exact (M := M) h1).1, RuleV.codes_exact h2]
