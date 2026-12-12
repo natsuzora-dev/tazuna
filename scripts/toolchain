@@ -98,8 +98,7 @@ rehearsal_runners() {
 readme_requirements() {
   count=$(rows platform | wc -l | tr -d ' ')
   [ "$count" -le 9 ] || fail "the toolchain file names $count platforms, more than README.md's words spell"
-  set -- $(echo one two three four five six seven eight nine)
-  eval "count=\${$count}"
+  count=$(printf '%s\n' one two three four five six seven eight nine | sed -n "${count}p")
   listed=$(for p in $(rows platform | cut -d' ' -f1); do
     case $p in
       (linux-*) system=Linux ;;

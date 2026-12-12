@@ -17,7 +17,6 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 "$repo/test/spec-package" "$work"
 cp -R "$spec/src" "$work/"
-ebin=$(printf '%s ' "$repo"/gleam/build/dev/erlang/*/ebin)
 cache=$work/build/tazuna/prove-cache
 
 run() {
@@ -25,7 +24,7 @@ run() {
   shift
   code=0
   (cd "$work" && TAZUNA_ENGINE="$repo/lean/.lake/build/bin/tazuna-engine" \
-    /usr/bin/time -p erl -noshell -pa $ebin -eval 'tazuna:main()' -extra "$@" >"$name.jsonl" 2>"$name.time") || code=$?
+    /usr/bin/time -p erl -noshell -pa "$repo"/gleam/build/dev/erlang/*/ebin -eval 'tazuna:main()' -extra "$@" >"$name.jsonl" 2>"$name.time") || code=$?
   sed -n 's/^real //p' "$work/$name.time" >"$work/$name.seconds"
   printf '%s: exit %s, %s s\n' "$name" "$code" "$(cat "$work/$name.seconds")"
   case $code in 3 | 4 | 5)

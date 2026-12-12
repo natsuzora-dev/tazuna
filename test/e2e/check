@@ -33,6 +33,7 @@ run_case() {
   while IFS= read -r run || [ -n "$run" ]; do
     code=0
     set -f
+    # shellcheck disable=SC2086 # an args line holds only [A-Za-z0-9./_ -], checked below, so this only splits its words
     set -- $run
     set +f
     lines=$("$runner" "$@") || code=$?

@@ -64,12 +64,15 @@ prove() {
     mkdir -p "$home"
     set -- "$@" SYSTEMROOT="$SYSTEMROOT" PROCESSOR_ARCHITECTURE="$PROCESSOR_ARCHITECTURE" LOCALAPPDATA="$(native "$home")"
   fi
+  set -- "$@" erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' -extra
   : >"$work/out"
   : >"$work/err"
   while IFS= read -r run || [ -n "$run" ]; do
     code=0
-    (cd "$dir" && env -i "$@" \
-      erl -noshell -pa $(printf '%s ' "$dev"/erlang/*/ebin) -eval 'tazuna:main()' -extra $run) >>"$work/out" 2>>"$work/err" </dev/null || code=$?
+    set -f
+    # shellcheck disable=SC2086 # an args line holds only [A-Za-z0-9./_ -], as test/e2e/check checks, so this only splits its words
+    (cd "$dir" && env -i "$@" $run) >>"$work/out" 2>>"$work/err" </dev/null || code=$?
+    set +f
   done <"$root/test/e2e/Target.holds/args"
   echo "$code" >"$work/exit"
 }

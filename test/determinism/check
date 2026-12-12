@@ -12,7 +12,7 @@ dev=$2
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 launch() {
-  TAZUNA_ENGINE="$engine" erl -noshell -pa $(printf '%s ' "$dev"/erlang/*/ebin) -eval 'tazuna:main()' -extra "$@"
+  TAZUNA_ENGINE="$engine" erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' -extra "$@"
 }
 fail() {
   echo "determinism: $*"
