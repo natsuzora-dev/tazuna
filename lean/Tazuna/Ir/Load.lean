@@ -165,13 +165,18 @@ structure LoadContext where
   qualified : ∀ x ∈ globals.names, qualifiedName x = true
   aligned : ∀ i (hi : i < n) (j : Fin i), (globals.get i hi).sigAt j = some (globals.get j (by omega)).sig
 
-def LoadContext.OwnerOf (c : LoadContext) (T : List TypeDecl) (key : Nat × List Ty) (s : String) : Prop :=
-  ∃ (hi : key.1 < c.n) (ha : ∀ a ∈ key.2, a.within T.length = true),
-    s = applied (c.globals.get key.1 hi).name (key.2.attach.map fun ⟨a, h⟩ => showTy T a (ha a h))
+/-- A global applied to type arguments. -/
+structure Applied where
+  global : Nat
+  args : List Ty
 
-theorem LoadContext.owner_inj (c : LoadContext) {T : List TypeDecl} (hT : TableOk T) {k1 k2 : Nat × List Ty}
-    {s : String} (h1 : c.OwnerOf T k1 s) (h2 : c.OwnerOf T k2 s) (hc1 : ∀ a ∈ k1.2, a.Built T)
-    (hc2 : ∀ a ∈ k2.2, a.Built T) : k1 = k2 := by
+def LoadContext.OwnerOf (c : LoadContext) (T : List TypeDecl) (key : Applied) (s : String) : Prop :=
+  ∃ (hi : key.global < c.n) (ha : ∀ a ∈ key.args, a.within T.length = true),
+    s = applied (c.globals.get key.global hi).name (key.args.attach.map fun ⟨a, h⟩ => showTy T a (ha a h))
+
+theorem LoadContext.owner_inj (c : LoadContext) {T : List TypeDecl} (hT : TableOk T) {k1 k2 : Applied}
+    {s : String} (h1 : c.OwnerOf T k1 s) (h2 : c.OwnerOf T k2 s) (hc1 : ∀ a ∈ k1.args, a.Built T)
+    (hc2 : ∀ a ∈ k2.args, a.Built T) : k1 = k2 := by
   obtain ⟨i, a⟩ := k1
   obtain ⟨j, b⟩ := k2
   obtain ⟨hi, ha, rfl⟩ := h1
@@ -206,25 +211,31 @@ theorem LoadContext.owner_inj (c : LoadContext) {T : List TypeDecl} (hT : TableO
 def LoadContext.TypeAt (c : LoadContext) (T : List TypeDecl) (n : Nat) (args : List Ty) (t : Ty) : Prop :=
   ∃ h : n < c.n, toTy T ((c.globals.get n h).sig.tvars.zip args) (c.globals.get n h).sig.ty = .ok t
 
+/-- An applied global the load defined: its definition is the `pos`th of the definitions, oldest first, of type `ty`. -/
+structure Loaded where
+  applied : Applied
+  pos : Nat
+  ty : Ty
+
 structure LoadState (c : LoadContext) (T : List TypeDecl) (g : Bool) {G0 : List Ty} (base : Defs G0) where
   G : List Ty
   defs : Defs G
   pre : Defs.Prefix base defs
-  done : List ((Nat × List Ty) × Nat × Ty)
+  done : List Loaded
   content : GlobalTable (Content.ContentTerm Empty) G
   names : GlobalTable String G
   ok : defs.All (Ty.OkD T g)
-  doneAt : ∀ e ∈ done, G.reverse[e.2.1]? = some e.2.2
-  doneTy : ∀ e ∈ done, c.TypeAt T e.1.1 e.1.2 e.2.2
+  doneAt : ∀ e ∈ done, G.reverse[e.pos]? = some e.ty
+  doneTy : ∀ e ∈ done, c.TypeAt T e.applied.global e.applied.args e.ty
   sitesNodup : g = true → defs.siteNames.Nodup
-  sitesOwned : g = true → ∀ s ∈ defs.siteNames, ∃ e ∈ done, c.OwnerOf T e.1 s.global
-  doneBuilt : g = true → ∀ e ∈ done, ∀ a ∈ e.1.2, a.Built T
+  sitesOwned : g = true → ∀ s ∈ defs.siteNames, ∃ e ∈ done, c.OwnerOf T e.applied s.global
+  doneBuilt : g = true → ∀ e ∈ done, ∀ a ∈ e.applied.args, a.Built T
 
 def LoadState.glob {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs G0}
     (st : LoadState c T g base) (n : Nat) (args : List Ty) :
     Option ((t : Ty) × Var st.G t × PLift (c.TypeAt T n args t)) :=
-  match h : st.done.find? fun ((m, a), _) => m == n && (Ty.sames a args).isSome with
-  | some e => some ⟨e.2.2, Var.atIdx st.G (st.G.length - 1 - e.2.1) (by
+  match h : st.done.find? fun e => e.applied.global == n && (Ty.sames e.applied.args args).isSome with
+  | some e => some ⟨e.ty, Var.atIdx st.G (st.G.length - 1 - e.pos) (by
       have he := st.doneAt e (List.mem_of_find?_eq_some h)
       have hk := (List.getElem?_eq_some_iff.1 he).1
       rw [List.length_reverse] at hk
@@ -303,7 +314,7 @@ structure Grown {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} 
     (s : LoadState c T g base) (F : List Ty → Type) where
   st : LoadState c T g base
   pre : Defs.Prefix s.defs st.defs
-  fresh : ∀ e ∈ st.done, e ∈ s.done ∨ e.1.1 < bound
+  fresh : ∀ e ∈ st.done, e ∈ s.done ∨ e.applied.global < bound
   val : F st.G
 
 theorem fresh_trans {γ : Type} {d0 d1 d2 : List γ} {P : γ → Prop} (h2 : ∀ e ∈ d2, e ∈ d1 ∨ P e)
@@ -502,7 +513,7 @@ end
 end Resolve
 
 theorem LoadState.glob_none {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0 : List Ty} {base : Defs G0}
-    {st : LoadState c T g base} {i : Nat} {args : List Ty} (h : st.glob i args = none) : ∀ e ∈ st.done, e.1 ≠ (i, args) := by
+    {st : LoadState c T g base} {i : Nat} {args : List Ty} (h : st.glob i args = none) : ∀ e ∈ st.done, e.applied ≠ ⟨i, args⟩ := by
   intro e he hk
   unfold LoadState.glob at h
   split at h
@@ -510,8 +521,7 @@ theorem LoadState.glob_none {c : LoadContext} {T : List TypeDecl} {g : Bool} {G0
   · rename_i hf
     have := List.find?_eq_none.1 hf e he
     obtain ⟨⟨m, a⟩, _⟩ := e
-    simp only [Prod.mk.injEq] at hk
-    obtain ⟨rfl, rfl⟩ := hk
+    obtain ⟨rfl, rfl⟩ := Applied.mk.inj hk
     simp [Ty_sames_self] at this
 
 def toTysBuilt {T : List TypeDecl} {g : Bool} {G : List Ty} (cx : ElabContext T g G)
@@ -589,7 +599,7 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
       obtain ⟨_, hty⟩ := hv
       exact Fits.of_toTy (toTy_instOf hmap _ hinst hty)⟩
   let owner := applied name (args.attach.map fun ⟨a, ha⟩ => showTy T a (hargs a ha).1.1)
-  have hown : c.OwnerOf T (i, args) owner := ⟨hi, fun a ha => (hargs a ha).1.1, rfl⟩
+  have hown : c.OwnerOf T ⟨i, args⟩ owner := ⟨hi, fun a ha => (hargs a ha).1.1, rfl⟩
   have htyped : g.body.Typed T g.sigAt := hcT ▸ g.typed
   have hwf : g.body.Wf T g.sig.tvars := hcT ▸ g.wf
   have hsigTy := g.sigTy
@@ -675,7 +685,7 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
         pure (⟨want, ve, hve, by rw [hgb] at hsigTy; rw [show g.sig.ty = s from hsigTy]; exact hwt⟩ :
           Out T gr st.G [] fun t => toTy T σ g.sig.ty = .ok t)
       pure ⟨st, pre, fr, e⟩ : Except LoadError (Grown i st fun G => Out T gr G [] fun t => toTy T σ g.sig.ty = .ok t))
-  have hnew : ∀ e ∈ st'.done, e.1 ≠ (i, args) := fun e he hk =>
+  have hnew : ∀ e ∈ st'.done, e.applied ≠ ⟨i, args⟩ := fun e he hk =>
     (fr e he).elim (fun h => LoadState.glob_none hglob e h hk) fun h => by rw [hk] at h; exact Nat.lt_irrefl _ h
   let body0 := body
   let body := nameSites owner body0
@@ -697,7 +707,7 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
   let body := body.mapSitesIn f
   let next : LoadState c T gr base :=
     { G := t :: st'.G, defs := .snoc st'.defs t body, pre := Defs.Prefix.snoc st'.pre t body,
-      done := ((i, args), st'.G.length, t) :: st'.done, content := (content, st'.content),
+      done := ⟨⟨i, args⟩, st'.G.length, t⟩ :: st'.done, content := (content, st'.content),
       doneAt := fun e he => by
         rcases List.mem_cons.1 he with rfl | he
         · simp
@@ -722,7 +732,7 @@ def demand {T : List TypeDecl} {gr : Bool} {G0 : List Ty} {base : Defs G0} (hT :
         · obtain ⟨e, he, hoe⟩ := st'.sitesOwned hg x hx
           exact ⟨e, List.mem_cons_of_mem _ he, hoe⟩
         · rw [hsl] at hx
-          exact ⟨((i, args), st'.G.length, t), List.mem_cons_self, by rw [hnames.2 x hx]; exact hown⟩,
+          exact ⟨⟨⟨i, args⟩, st'.G.length, t⟩, List.mem_cons_self, by rw [hnames.2 x hx]; exact hown⟩,
       doneBuilt := fun hg e he => by
         rcases List.mem_cons.1 he with rfl | he
         · exact hcanon hg
