@@ -397,7 +397,8 @@ def LineField.spec : LineField → FieldSpec
   | .other => ⟨"the earlier name that differs from `name` only by ASCII case", .str⟩
   | .customType => ⟨"a custom type's name, with its module", .str⟩
   | .namedBy => ⟨"the call whose name is no string literal", .enum Ir.NamedBy.ctorNames⟩
-  | .handleKind => ⟨"the kind of handle: command, query, externalCommand, externalQuery or topic; `Illegal.handleNotFunction` also names a machine, reaction or deadline", .enum Ir.FunctionNamed.ctorNames⟩
+  | .call => ⟨"the DSL call written where it is not the whole body of a function without parameters", .enum Ir.BodyCall.ctorNames⟩
+  | .handleKind => ⟨"the kind of handle: command, query, externalCommand, externalQuery or topic", .enum Ir.DeclKind.ctorNames⟩
   | .declaredBy => ⟨"the service or external that declares the handle", .str⟩
   | .role => ⟨"what the type is in the spec: the data, a machine's state or key, the event, the caller, a request's payload, result or rejection, an external's declared types, or what a kept function captures", .enum Ir.TypeRole.ctorNames⟩
   | .setting => ⟨"the scope's setting: a bound, a values_for or an instances_bound", .enum Ir.ScopeSetting.ctorNames⟩

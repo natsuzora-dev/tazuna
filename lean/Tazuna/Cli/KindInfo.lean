@@ -153,9 +153,9 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       "Rename the field labelled `tag`.", docOf% Ir.Illegal.tagLabel)
     | .nameNotLiteral => ("A name the spec must write as a string literal is computed.",
       "Write the name as a string literal at the call.", docOf% Ir.Illegal.nameNotLiteral)
-    | .handleNotFunction => ("A handle, a machine, a reaction or a deadline is made somewhere other than as the whole body of a function without parameters.",
+    | .notFunctionBody => ("A handle, a machine, a reaction or a deadline is made somewhere other than as the whole body of a function without parameters.",
       "Define a function without parameters whose whole body is the call, and call that function where it is used.",
-      docOf% Ir.Illegal.handleNotFunction)
+      docOf% Ir.Illegal.notFunctionBody)
     | .duplicateDeclaration => ("Two services or externals list one handle.",
       "List the handle in the one that owns it, and define another handle for the other.", docOf% Ir.Illegal.duplicateDeclaration)
     | .unknownTopic => ("A subscription names a topic no service or external lists.",
@@ -206,7 +206,7 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       | .nameCharacters => [req .file, req .line, req .col, req .name]
       | .tagLabel => [req .file, req .line, req .col, req .customType, req .variant]
       | .nameNotLiteral => [req .file, req .line, req .col, req .namedBy]
-      | .handleNotFunction => [req .file, req .line, req .col, req .handleKind]
+      | .notFunctionBody => [req .file, req .line, req .col, req .call]
       | .duplicateDeclaration => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]
       | .unknownTopic => [req .file, req .line, req .col, req .service, req .name]
       | .unknownHandle => [req .file, req .line, req .col, req .handleKind, req .name]

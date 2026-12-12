@@ -17,8 +17,8 @@ inductive Cause where
   | restricted (k : Restricted) (byEngine : k.byEngine = true)
   | converterBug
   /-- A built-in a function names (`Prim.namedByFunction`) is written where no function names what it makes: check's rule
-  `Illegal.handleNotFunction`, found here since the core program holds the name on the built-in. -/
-  | handleNotFunction (p : Prim) (h : p.namedByFunction = true)
+  `Illegal.notFunctionBody`, found here since the core program holds the name on the built-in. -/
+  | notFunctionBody (p : Prim) (h : p.namedByFunction = true)
 deriving Inhabited
 
 structure Failure where
@@ -45,7 +45,7 @@ names a place where it is about one definition. -/
 inductive LoadCause where
   | restricted (k : Restricted) (byEngine : k.byEngine = true) (place : SpecPlace)
   | converterBug (place : Option SpecPlace)
-  | handleNotFunction (place : SpecPlace) (p : Prim) (h : p.namedByFunction = true)
+  | notFunctionBody (place : SpecPlace) (p : Prim) (h : p.namedByFunction = true)
   /-- The engine reached a limit of its own, which neither the spec nor the converter breaks. -/
   | engineLimit
 
@@ -66,11 +66,11 @@ def Failure.inGlobal (f : Failure) (file global : String) : LoadError :=
   ⟨s!"{global}: {f.message}", match f.cause with
     | .restricted k h => .restricted k h place
     | .converterBug => .converterBug (some place)
-    | .handleNotFunction p h => .handleNotFunction place p h⟩
+    | .notFunctionBody p h => .notFunctionBody place p h⟩
 
 def LoadError.place (e : LoadError) : Option SpecPlace :=
   match e.cause with
-  | .restricted _ _ place | .handleNotFunction place _ _ => some place
+  | .restricted _ _ place | .notFunctionBody place _ _ => some place
   | .converterBug place => place
   | .engineLimit => none
 

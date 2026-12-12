@@ -31,7 +31,7 @@ inductive Illegal where
   /-- A `command`, `query`, `topic`, `external_command`, `external_query`, `machine`, `reaction` or `deadline` call is
   not the whole body of a function without parameters. Such a function is what the call makes: its name is that one's
   name, so the spec names each once, where it defines it. -/
-  | handleNotFunction
+  | notFunctionBody
   /-- Two services or externals list one handle. A handle belongs to the one that lists it, and a request or a
   subscription that names the handle goes to that one. -/
   | duplicateDeclaration
@@ -170,22 +170,23 @@ deriving DecidableEq, Repr
 
 ctor_names DeclKind
 
-/-- What a function names (`Prim.namedByFunction`), for `Illegal.handleNotFunction`. -/
-inductive FunctionNamed where
-  | command | query | externalCommand | externalQuery | topic | machine | reaction | deadline
+/-- A DSL call that is only the whole body of a function without parameters (`Prim.namedByFunction`), for
+`Illegal.notFunctionBody`. -/
+inductive BodyCall where
+  | command | query | external_command | external_query | topic | machine | reaction | deadline
 deriving DecidableEq, Repr
 
-ctor_names FunctionNamed
+ctor_names BodyCall
 
 /-- What the built-in makes that a function names. -/
-def _root_.Tazuna.Ir.Prim.functionNamed (p : Prim) (h : p.namedByFunction = true) : FunctionNamed := by
+def _root_.Tazuna.Ir.Prim.bodyCall (p : Prim) (h : p.namedByFunction = true) : BodyCall := by
   cases p <;> simp [Prim.namedByFunction] at h
   · exact .command
   · exact .query
   · exact .machine
   · exact .reaction
-  · exact .externalCommand
-  · exact .externalQuery
+  · exact .external_command
+  · exact .external_query
   · exact .topic
   · exact .deadline
 
@@ -196,7 +197,7 @@ inductive Finding where
   | nameCharacters (at_ : SpecPlace) (name : String)
   | tagLabel (at_ : SpecPlace) (type variant : String)
   | nameNotLiteral (at_ : SpecPlace) (of : NamedBy)
-  | handleNotFunction (at_ : SpecPlace) (of : FunctionNamed)
+  | notFunctionBody (at_ : SpecPlace) (call : BodyCall)
   | duplicateDeclaration (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
   | unknownTopic (at_ : SpecPlace) (service topic : String)
   | unknownHandle (at_ : SpecPlace) (of : DeclKind) (name : String)
@@ -223,7 +224,7 @@ def Finding.kind : Finding → Illegal
   | .nameCharacters .. => .nameCharacters
   | .tagLabel .. => .tagLabel
   | .nameNotLiteral .. => .nameNotLiteral
-  | .handleNotFunction .. => .handleNotFunction
+  | .notFunctionBody .. => .notFunctionBody
   | .duplicateDeclaration .. => .duplicateDeclaration
   | .unknownTopic .. => .unknownTopic
   | .unknownHandle .. => .unknownHandle

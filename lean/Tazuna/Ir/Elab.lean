@@ -817,7 +817,7 @@ def elabUnnamed (sc : Locals) (pos : At) (targs : List SurfaceTy) (p : Prim)
       (p.ty.keptFree = true → t.keptFree = true)) :=
   match hlit : p.namedByFunction with
   | true => throw ⟨pos, s!"{p.global} is written only as the whole body of a function without parameters: the \
-      function names what it makes", .handleNotFunction p hlit⟩
+      function names what it makes", .notFunctionBody p hlit⟩
   | false => elabPrim cx sc pos targs p (p.noLit hlit) hr hc
 
 /-- The variables a kept function's body reads, each with its place in the scope. -/
