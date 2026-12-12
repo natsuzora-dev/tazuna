@@ -512,15 +512,6 @@ pub fn scope() -> tazuna.Scope {
           ),
         ),
         tazuna.values_for(
-          of: tazuna.command_input(cancel_for()),
-          values: tazuna.values(
-            ints: [],
-            strings: ["", "cancelled by customer"],
-            dates: [],
-            outside_ids: 0,
-          ),
-        ),
-        tazuna.values_for(
           of: tazuna.topic_input(catalog.price_changed_events()),
           values: tazuna.values(
             ints: [0, 1],

@@ -432,15 +432,6 @@ pub fn scope() -> tazuna.Scope {
       ),
       except: [
         tazuna.values_for(
-          of: tazuna.command_input(reserve()),
-          values: tazuna.values(
-            ints: [-1, 0, 1],
-            strings: ["MUG-01"],
-            dates: [],
-            outside_ids: 0,
-          ),
-        ),
-        tazuna.values_for(
           of: tazuna.query_input(stock_level()),
           values: tazuna.values(
             ints: [],
