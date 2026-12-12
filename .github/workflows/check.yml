@@ -46,8 +46,8 @@ jobs:
           cache: npm
           cache-dependency-path: samples/shop/web/package-lock.json
       # The samples are user documentation, not tests of tazuna: running them only catches a change to the DSL, to
-      # search or to an output that leaves a README's spec, its inputs/ or the lines it quotes behind. They stay out of
-      # scripts/check so the commit hook does not pay for them; scripts/check-ci runs the same scripts.
+      # search or to an output that leaves a README's spec, its examples/generated/ or the lines it quotes behind. They
+      # stay out of scripts/check so the commit hook does not pay for them; scripts/check-ci runs the same scripts.
       - name: Check the todo sample, its inputs and the lines its docs quote
         run: scripts/check-todo-sample "$RUNNER_TEMP/todo"
       - name: Check the shop sample still converts and its inputs are current

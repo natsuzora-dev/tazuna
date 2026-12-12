@@ -1,10 +1,9 @@
 #!/bin/sh
-# A guard script that passes on empty input would pass a run that checked nothing. Each guard, fed an empty input,
-# must fail: test/bench/check-budgets on a run that printed no line, scripts/check-quotes on a doc that quotes no line
-# and on outputs that hold none of its quotes, scripts/check-get-started on a doc with no get-started section that adds
-# tazuna, scripts/check-doc-names on an engine that prints nothing, scripts/check-breaks on a doc with no break and on a
-# break that claims nothing, and
-# scripts/check-floor on no executable or one that states no floor.
+# A guard script that passes on empty input would pass a run that checked nothing. Each guard, fed an empty input, must
+# fail: test/bench/check-budgets on a run that printed no line, scripts/check-quotes on a doc that quotes no line and on
+# outputs that hold none of its quotes, scripts/check-get-started on a doc with no get-started section that adds tazuna,
+# scripts/check-doc-names on an engine that prints nothing, scripts/check-breaks on a doc with no break and on a break
+# that claims nothing, and scripts/check-floor on no executable or one that states no floor.
 # Usage: test/scripts/check
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

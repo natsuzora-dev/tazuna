@@ -1,7 +1,7 @@
 #!/bin/sh
-# Fails when the shop sample's spec no longer converts or its examples/generated/ have fallen behind (scripts/check-sample). Each
-# command's lines are kept in <out directory>, where the README's quotes and breaks are checked later with the
-# implementation's.
+# Fails when the shop sample's spec no longer converts or its examples/generated/ have fallen behind
+# (scripts/check-sample). Each command's lines are kept in <out directory>, where the README's quotes and breaks are
+# checked later with the implementation's.
 # Usage: scripts/check-shop-sample <out directory>
 # Needs TAZUNA_ENGINE set to a built engine with z3 beside it (scripts/z3).
 set -eu

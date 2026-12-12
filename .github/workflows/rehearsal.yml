@@ -1,10 +1,10 @@
 name: rehearsal
 
-# A published version as a user meets it, on a clean runner of each platform the README lists: the oldest Gleam and
-# OTP the README accepts, no Lean, lake or z3, and the package from Hex. The README's getting started runs, then the
-# todo sample's spec from the version's tag, whose search must write the inputs the tag holds byte for byte; the
-# launcher fetches the engine and z3 from the GitHub release over HTTPS. The package Hex serves must be the tag's
-# gleam/src with the release's pin. The owner runs it by hand on a release candidate before the version it rehearses.
+# A published version as a user meets it, on a clean runner of each platform the README lists: the oldest Gleam and OTP
+# the README accepts, no Lean, lake or z3, and the package from Hex. The README's getting started runs, then the todo
+# sample's spec from the version's tag, whose search must write the examples the tag holds byte for byte; the launcher
+# fetches the engine and z3 from the GitHub release over HTTPS. The package Hex serves must be the tag's gleam/src with
+# the release's pin. The owner runs it by hand on a release candidate before the version it rehearses.
 
 on:
   workflow_dispatch:

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Moves the package to another version: gleam.toml, the engine's copy scripts/toolchain generate writes from it, the
-# empty pin's, the
-# links to the tag, and a changelog entry for it. The hook then proves no copy was missed. A version in prose is left to the writer, since only they know
-# whether the sentence speaks of the release or of history; scripts/check-doc-names names each stale one.
+# empty pin's, the links to the tag, and a changelog entry for it. The hook then proves no copy was missed. A version in
+# prose is left to the writer, since only they know whether the sentence speaks of the release or of history;
+# scripts/check-doc-names names each stale one.
 # Usage: scripts/bump <version>
 set -eu
 cd "$(dirname "$0")/.."

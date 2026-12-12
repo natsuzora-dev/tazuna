@@ -1,8 +1,8 @@
 #!/bin/sh
 # Runs a sample's README as a user does, in its spec directory, and fails when the spec or its examples/generated/ have
 # fallen behind: the README's check, then its search, which must write examples/generated/ byte for byte and exit 0, as
-# each sample's README says: every target settled or not found. The directory is restored on exit, so a local run leaves the tree as it was. Each command's lines are kept in
-# <out directory>, as check.jsonl and search.jsonl.
+# each sample's README says: every target settled or not found. The directory is restored on exit, so a local run leaves
+# the tree as it was. Each command's lines are kept in <out directory>, as check.jsonl and search.jsonl.
 # Usage: scripts/check-sample <README> <spec directory> <out directory>
 # Needs a tazuna the spec's gleam.toml resolves, with TAZUNA_ENGINE set to a built engine unless it fetches one.
 set -eu
@@ -10,7 +10,6 @@ readme=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 mkdir -p "$3"
 out=$(cd "$3" && pwd)
 cd "$2"
-# The README's commands: the lines of its sh blocks.
 commands=$(awk '/^ *```sh$/ { on = 1; next } /^ *```/ { on = 0 } on' "$readme" | sed 's/^ *//')
 readme_command() {
   line=$(printf '%s\n' "$commands" | grep -x "gleam run -m tazuna -- $1" || true)
@@ -26,10 +25,8 @@ restore() {
   rm -rf "$kept"
 }
 trap restore EXIT
-# shellcheck disable=SC2086
 $check >"$out/check.jsonl" || { cat "$out/check.jsonl"; exit 1; }
 mv "$inputs" "$kept/inputs"
-# shellcheck disable=SC2086
 $search >"$out/search.jsonl" || { cat "$out/search.jsonl"; echo "search exited non-zero, not 0 as the README says"; exit 1; }
 diff -r "$kept/inputs" "$inputs" ||
   { echo "$PWD/$inputs is stale. Run: rm -r $inputs && $search"; exit 1; }

@@ -1,8 +1,9 @@
 #!/bin/sh
-# Prints gleam/src/tazuna/internal/engine_pin.gleam: where the repository's releases are served, by default
-# gleam.toml's repository on GitHub, and for each platform whose gzipped engine is in the assets directory,
-# tazuna-engine-<platform>.gz, the SHA-256 of the executable it unzips to. The z3-<platform>.gz beside each must unzip to the official z3 build the toolchain file names for the platform,
-# the only one the engine runs, so the pin needs no z3 hash.
+# Prints gleam/src/tazuna/internal/engine_pin.gleam: where the repository's releases are served, by default gleam.toml's
+# repository on GitHub, and for each platform whose gzipped engine is in the assets directory,
+# tazuna-engine-<platform>.gz, the SHA-256 of the executable it unzips to. The z3-<platform>.gz beside each must unzip
+# to the official z3 build the toolchain file names for the platform, the only one the engine runs, so the pin needs no
+# z3 hash.
 # The release workflow runs it on the assets the check workflow kept; with an empty directory it pins no platform, as
 # the tree does between releases.
 # Laid out by gleam format, so gleam must be on PATH.

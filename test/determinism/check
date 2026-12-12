@@ -11,7 +11,6 @@ engine=$1
 dev=$2
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# shellcheck disable=SC2046 # one -pa directory per package
 launch() {
   TAZUNA_ENGINE="$engine" erl -noshell -pa $(printf '%s ' "$dev"/erlang/*/ebin) -eval 'tazuna:main()' -extra "$@"
 }
@@ -88,10 +87,10 @@ subset() {
 }
 
 # --jobs: one solver and four print the same, through prove's counterexamples, search's runs, search's split cubes
-# (Target.undecided.searched's low resource limit leaves cubes open, so they split), and a run found in a batch of several cubes
-# (batched: two commands hit alike, so both cubes of a depth's last step are asked together, and the questions count
-# waits for both). A question past the solver's resource limit is undecided the same way on a loaded machine:
-# Target.undecided.noAnswer, proved while the --jobs 4 run loads the machine, prints the e2e case's lines.
+# (Target.undecided.searched's low resource limit leaves cubes open, so they split), and a run found in a batch of
+# several cubes (batched: two commands hit alike, so both cubes of a depth's last step are asked together, and the
+# questions count waits for both). A question past the solver's resource limit is undecided the same way on a loaded
+# machine: Target.undecided.noAnswer, proved while the --jobs 4 run loads the machine, prints the e2e case's lines.
 run one budgeted-unproved prove m --model model --jobs 1
 run four budgeted-unproved prove m --model model --jobs 4 &
 loader=$!
@@ -176,7 +175,7 @@ while IFS= read -r s; do
 done <"$work/plain/scripts"
 
 # Two kinds check tells apart never tie in an order the engine computes in: two helpers whose requests' sites differ
-# only in what they return (tie), two sources of one name from two owners (sources), and two requests of one reaction
+# only in what they return (tie), two topics of one name from two owners (sources), and two requests of one reaction
 # written in two case clauses (clauses), listed or written in the other order, print, exit and write the same, and the
 # first two ask the same. The sources case names each owner's event apart.
 for v in tie tie-listed sources sources-swapped clauses clauses-swapped; do run "$v" "$v" search m --model model; done
@@ -196,8 +195,8 @@ for owner in east west; do
   grep -q "\"inputKind\":{\"declaredBy\":\"$owner\",\"name\":\"ping\",\"tag\":\"event\"}" "$work/sources-values/out.jsonl" ||
     fail "the sources-values case printed no values of $owner's ping"
 done
-# A model's advances, its `values_for` and the values each lists are sets: written in another order and with a value twice
-# (valued-listed), they print and write the same.
+# A model's advances, its `values_for` and the values each lists are sets: written in another order and with a value
+# twice (valued-listed), they print and write the same.
 for v in valued valued-listed; do run "$v" "$v" search m --model model; done
 same valued valued-listed "a model's sets in another order"
 # A limit written the other way round and named by a constant gives its field the same boundaries (limited-flipped).
@@ -248,9 +247,9 @@ run flat e2e/Target.violated.search/src search m --model model
 run split e2e/Target.violated.search/src search layout/root --model model
 same flat split "splitting the spec into modules"
 
-# How search splits its cubes reaches no line: Target.undecided.searched at its low resource limit, where cubes split, and at
-# the default one, where none does, print the same but their questions count, which the split raises, and write the
-# same.
+# How search splits its cubes reaches no line: Target.undecided.searched at its low resource limit, where cubes split,
+# and at the default one, where none does, print the same but their questions count, which the split raises, and write
+# the same.
 run low e2e/Target.undecided.searched/src search m --model model
 run high default-limit search m --model model
 questions() { sed -n 's/.*"kind":"Budget.within","measure":"questions","model":"model","spent":\([0-9]*\)}$/\1/p' "$work/$1/out.jsonl"; }

@@ -1,10 +1,11 @@
 #!/bin/sh
-# Runs a bench spec as a user runs it and reports each run's wall time: check, prove from an empty cache and again
-# from the cache, explore from prove's cache, and search, which runs prove, explore and search, from an empty cache.
-# The budgets on the spec's model bound its measures, which each run prints as Budget lines; a run that exits 3, 4 or
-# 5 fails the script (exit 1), and so does a run test/bench/check-budgets fails. A `wall-times` file in the spec's
+# Runs a bench spec as a user runs it and reports each run's wall time: check, prove from an empty cache and again from
+# the cache, explore from prove's cache, and search, which runs prove, explore and search, from an empty cache. The
+# budgets on the spec's model bound its measures, which each run prints as Budget lines; a run that exits 3, 4 or 5
+# fails the script (exit 1), and so does a run test/bench/check-budgets fails. A `wall-times` file in the spec's
 # directory gives reference wall times, one `<run>.seconds <number>` per line, which are only printed beside the
-# measured ones, since wall time differs by machine; a line of another form exits 3. It also prints the prove cache's answers and size, and the kinds of the lines prove and search printed.
+# measured ones, since wall time differs by machine; a line of another form exits 3. It also prints the prove cache's
+# answers and size, and the kinds of the lines prove and search printed.
 # Usage: test/bench/performance-budget <spec directory, e.g. shop> [jobs, default 4]
 # Needs the engine and the launcher built (scripts/check builds both) and z3 beside the engine (scripts/z3).
 set -eu
@@ -23,7 +24,6 @@ run() {
   name=$1
   shift
   code=0
-  # shellcheck disable=SC2086 # one -pa directory per package
   (cd "$work" && TAZUNA_ENGINE="$repo/lean/.lake/build/bin/tazuna-engine" \
     /usr/bin/time -p erl -noshell -pa $ebin -eval 'tazuna:main()' -extra "$@" >"$name.jsonl" 2>"$name.time") || code=$?
   sed -n 's/^real //p' "$work/$name.time" >"$work/$name.seconds"

@@ -1,8 +1,9 @@
 #!/bin/sh
-# scripts/publish runs it before `gleam publish`: fails unless the committed engine pin is the one the published release backs. The pin
-# must name the release of gleam.toml's version and every platform of the toolchain file, and each SHA-256 that of the asset the
-# release serves: the assets are downloaded and pinned again by scripts/engine-pin, and the two files must match byte
-# for byte. A pin that is empty, stale or partial passes scripts/check, and would fail every user's first run.
+# scripts/publish runs it before `gleam publish`: fails unless the committed engine pin is the one the published release
+# backs. The pin must name the release of gleam.toml's version and every platform of the toolchain file, and each
+# SHA-256 that of the asset the release serves: the assets are downloaded and pinned again by scripts/engine-pin, and
+# the two files must match byte for byte. A pin that is empty, stale or partial passes scripts/check, and would fail
+# every user's first run.
 # Usage: scripts/check-pin
 set -eu
 cd "$(dirname "$0")/.."

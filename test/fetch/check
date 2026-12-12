@@ -1,16 +1,16 @@
 #!/bin/sh
 # A user needs only Gleam and Erlang: the launcher builds the spec's package with gleam, fetches the engine and z3 from
 # the release its package pins, keeps them in the user cache directory, and runs the engine, which runs only the z3
-# beside it and only if it is an official build the engine holds the SHA-256 of. The release here is a directory of
-# this tree's engine and the z3 beside it, gzipped as the release workflow does, pinned by the same scripts/engine-pin
-# into a copy of the Gleam package: the launcher's code is the released one, only the URL differs. With no Lean, lake
-# or z3 on PATH and no locale set, proving a spec must print the e2e case's lines, byte for byte, a rule name with a
-# character past ASCII included. A release whose engine is not the pinned one is refused and nothing is cached; with
-# the release gone, the cache is enough, and a cached z3 or engine changed after the fetch is refused. A TAZUNA_ENGINE
-# that is no engine, or the engine of another version than the launcher's, is refused, and a launcher that cannot read its
-# own version says so. An engine that aborts in the middle of a line ends in one
-# Internal.error line instead (not on Windows, which runs no shell script as a program). On Windows the user cache is
-# LOCALAPPDATA, and erl runs from its own directory, since a copy of erl.exe elsewhere finds no runtime.
+# beside it and only if it is an official build the engine holds the SHA-256 of. The release here is a directory of this
+# tree's engine and the z3 beside it, gzipped as the release workflow does, pinned by the same scripts/engine-pin into a
+# copy of the Gleam package: the launcher's code is the released one, only the URL differs. With no Lean, lake or z3 on
+# PATH and no locale set, proving a spec must print the e2e case's lines, byte for byte, a rule name with a character
+# past ASCII included. A release whose engine is not the pinned one is refused and nothing is cached; with the release
+# gone, the cache is enough, and a cached z3 or engine changed after the fetch is refused. A TAZUNA_ENGINE that is no
+# engine, or the engine of another version than the launcher's, is refused, and a launcher that cannot read its own
+# version says so. An engine that aborts in the middle of a line ends in one Internal.error line instead (not on
+# Windows, which runs no shell script as a program). On Windows the user cache is LOCALAPPDATA, and erl runs from its
+# own directory, since a copy of erl.exe elsewhere finds no runtime.
 # Usage: test/fetch/check <engine>
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -51,8 +51,8 @@ for tool in lean lake z3; do
 done
 "$root/test/spec-package" "$work/spec-package"
 # Runs the launcher in a fresh spec package holding a copy of the e2e case's spec, once per line of the case's args as
-# test/e2e/check does, with HOME as the user's home. Windows also needs its system directory, and the launcher reads the architecture and
-# the cache directory from the environment there.
+# test/e2e/check does, with HOME as the user's home. Windows also needs its system directory, and the launcher reads the
+# architecture and the cache directory from the environment there.
 prove() {
   home=$1
   shift
@@ -68,7 +68,6 @@ prove() {
   : >"$work/err"
   while IFS= read -r run || [ -n "$run" ]; do
     code=0
-    # shellcheck disable=SC2046,SC2086 # one -pa directory per package; one word per argument of the run
     (cd "$dir" && env -i "$@" \
       erl -noshell -pa $(printf '%s ' "$dev"/erlang/*/ebin) -eval 'tazuna:main()' -extra $run) >>"$work/out" 2>>"$work/err" </dev/null || code=$?
   done <"$root/test/e2e/Target.holds/args"
@@ -155,7 +154,6 @@ kill -ABRT \$\$
 END
   chmod +x "$work/aborts"
   prove "$work/user" TAZUNA_ENGINE="$work/aborts"
-  # One line per run of the case's args.
   if [ "$(cat "$work/exit")" != 4 ] || [ "$(grep -c . "$work/out")" != "$(grep -c . "$root/test/e2e/Target.holds/args")" ] ||
     grep -qv '^{"kind":"Internal.error","message":"the engine stopped in the middle of a line, with exit status 134; .*"}$' "$work/out"; then
     echo "fetch: an engine that aborted did not end in one Internal.error line:"

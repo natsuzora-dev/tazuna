@@ -26,7 +26,6 @@ one() {
   [ -n "$value" ] && [ "$(printf '%s\n' "$value" | wc -l)" -eq 1 ] || fail "the toolchain file has no single $1 line"
   printf '%s\n' "$value"
 }
-# The column of each field of a platform line, after its name.
 column() {
   case $1 in
     uname) echo 2 ;; erlang) echo 3 ;; runner) echo 4 ;; elan) echo 5 ;; elan-sha256) echo 6 ;; z3-build) echo 7 ;;
@@ -99,7 +98,6 @@ rehearsal_runners() {
 readme_requirements() {
   count=$(rows platform | wc -l | tr -d ' ')
   [ "$count" -le 9 ] || fail "the toolchain file names $count platforms, more than README.md's words spell"
-  # shellcheck disable=SC2046 # one word per number
   set -- $(echo one two three four five six seven eight nine)
   eval "count=\${$count}"
   listed=$(for p in $(rows platform | cut -d' ' -f1); do
