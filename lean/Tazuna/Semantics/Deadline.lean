@@ -78,7 +78,7 @@ theorem violated_iff : (ms : List (Moment e)) → (deadline.violated ms = true �
         obtain ⟨j, rfl⟩ : ∃ j', j = j' + 1 := ⟨j - 1, by omega⟩
         exact .inr ⟨i, j, ev, by omega, by simpa using hj, hev, hp, ht, fun k hk hkj => hm (k + 1) (by omega) (by omega)⟩
 
-/-- The deadline the data keeps for the trigger, as `deadline` gives it: none once the trigger waits no more. -/
+/-- The due time the data keeps for the trigger, as `deadline` gives it: none once the trigger waits no more. -/
 def deadlineAt (data : r.den0) (tr : e.den0) : Option Int := Step.optionInt (deadline.at_.fn (data, tr, ()))
 
 end DeadlineV

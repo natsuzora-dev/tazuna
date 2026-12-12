@@ -700,8 +700,8 @@ def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.
 
 def ServiceV.lineTypes (v : ServiceV) : List (String × Ty) :=
   [("caller", v.caller), ("event", v.event)] ++
-    v.commands.flatMap (fun c => [(c.name ++ " input", c.payload), (c.name ++ " rejection", c.rejection)]) ++
-    v.queries.flatMap (fun q => [(q.name ++ " input", q.payload), (q.name ++ " output", q.result)])
+    v.commands.flatMap (fun c => [(c.name ++ " payload", c.payload), (c.name ++ " rejection", c.rejection)]) ++
+    v.queries.flatMap (fun q => [(q.name ++ " payload", q.payload), (q.name ++ " result", q.result)])
 
 def finIdx {α : Type} (xs : List α) (p : α → Bool) : Option (Fin xs.length) :=
   (List.finRange xs.length).find? fun i => p (xs.get i)

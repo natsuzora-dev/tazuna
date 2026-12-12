@@ -1063,7 +1063,7 @@ theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {v : ServiceV} (hk :
     Ty.termCoded_of_comparable (comparable_of_embeddable _ hs.2.2.2.2.1.1),
     Ty.termCoded_of_comparable (comparable_of_embeddable _ hs.2.2.2.2.2.1),
     fun m hm => Ty.termCoded_of_comparable (hk.machinesComparable m hm).1,
-    fun x hx => hl (x.name ++ " input") _ ?_, fun q hq => ⟨hl (q.name ++ " input") _ ?_, hl (q.name ++ " output") _ ?_⟩,
+    fun x hx => hl (x.name ++ " payload") _ ?_, fun q hq => ⟨hl (q.name ++ " payload") _ ?_, hl (q.name ++ " result") _ ?_⟩,
     fun sub hsub => hw _ ?_, fun sh hsh => ⟨hw _ (shapes_wire hsh).1, hw _ (shapes_wire hsh).2.1⟩⟩
   · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨x, hx, by simp⟩)
   · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩
@@ -1337,7 +1337,7 @@ theorem commandTys_ofService {x : CommandV v.data v.event v.caller} (hx : x ∈ 
       Got c.T.length (Layout.ofService v bnd) (Ty.result (.list v.event) x.rejection) ∧
       Got c.T.length (Layout.ofService v bnd) (Ty.after v.data v.caller x.payload) := by
   obtain ⟨⟨her, -⟩, -, -, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
-  have hl : ∀ what t, (what, t) ∈ [(x.name ++ " input", x.payload), (x.name ++ " rejection", x.rejection)] →
+  have hl : ∀ what t, (what, t) ∈ [(x.name ++ " payload", x.payload), (x.name ++ " rejection", x.rejection)] →
       t.sorted = true := fun what t ht => sorted_of_line hv (what := what) (by
     simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨x, hx, ht⟩))
   have hu : ∀ t ∈ [Ty.commandContext v.data v.caller x.payload, Ty.result (.list v.event) x.rejection, x.payload,
@@ -1346,12 +1346,12 @@ theorem commandTys_ofService {x : CommandV v.data v.event v.caller} (hx : x ∈ 
     exact .inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))
   exact ⟨got_of_avail (avail_use v (useTys_within hv) (hu _ (by simp))) (by
       simp [Ty.commandContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ her,
-        sorted_of_embeddable _ hec, hl (x.name ++ " input") x.payload (by simp)]),
+        sorted_of_embeddable _ hec, hl (x.name ++ " payload") x.payload (by simp)]),
     got_of_avail (avail_use v (useTys_within hv) (hu _ (by simp))) (by
       simp [Ty.result, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ hee, hl (x.name ++ " rejection") x.rejection (by simp)]),
     got_of_avail (avail_use v (useTys_within hv) (hu _ (by simp))) (by
       simp [Ty.after, Ty.commandContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ her,
-        sorted_of_embeddable _ hec, hl (x.name ++ " input") x.payload (by simp)])⟩
+        sorted_of_embeddable _ hec, hl (x.name ++ " payload") x.payload (by simp)])⟩
 
 theorem commandOk_ofService {x : CommandV v.data v.event v.caller} (hx : x ∈ v.commands) :
     CommandOk c.T.length (Layout.ofService v bnd) c.P v.declared c.program.defs.handles v x := by
@@ -1384,7 +1384,7 @@ theorem queryContext_ofService {q : QueryV v.data v.caller} (hq : q ∈ v.querie
   · simp only [useTys, List.mem_append, List.mem_flatMap]
     exact .inl (.inl (.inl (.inr ⟨q, hq, by simp⟩)))
   · simp [Ty.queryContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ her,
-      sorted_of_embeddable _ hec, sorted_of_line hv (what := q.name ++ " input") (t := q.payload) (by
+      sorted_of_embeddable _ hec, sorted_of_line hv (what := q.name ++ " payload") (t := q.payload) (by
         simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩)]
 
 theorem ownTys_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService v bnd).ownsOf v.event) :

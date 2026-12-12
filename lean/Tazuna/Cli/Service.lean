@@ -139,7 +139,7 @@ def _root_.Tazuna.Smt.Unencodable.text (name : Nat → Option String) : Unencoda
   | .function t => return s!"a function of type {← t.textBy name} is picked by a value or read out of data, where the solver needs the code to fix it"
   | .equality t => return s!"`==` on {← t.textBy name}, which holds functions or a type variable"
   | .builtin n => pure s!"the built-in {n} builds a structure value, which the solver has no value for"
-  | .requestClosure => pure "a function that returns effects is built as a value, which the solver has no value for"
+  | .requestClosure => pure "a function that returns requests is built as a value, which the solver has no value for"
   | .unsortable t => return s!"a value of {← t.textBy name} holds a structure value or a type variable, which the solver has no value for"
   | .slots t => return s!"a value of {← t.textBy name} the spec writes holds more items than the scope's bounds give"
 

@@ -46,7 +46,7 @@ def decl : Dsl → String × List String × String
   | .budgets => ("Budgets", [], "A model's limit on each measure a run spends.")
   | .bounds => ("Bounds", ["data"], "The most items each collection of a service's state and inputs holds in what prove and search consider.")
   | .bound => ("Bound", ["data"], "At most how many items one collection of a service's state holds at any time: a table, bag or list field of the data (`bound`) or a machine's table of instances (`instances_bound`).")
-  | .deadline => ("Deadline", ["data", "event"], "After one event, another within a time, by a deadline the data keeps.")
+  | .deadline => ("Deadline", ["data", "event"], "After one event, another within a time, by a due time the data keeps.")
   | .fresh => ("Fresh", [], "Where a command's new ids come from.")
   | .closure => ("Closure", ["function"],
       "A function a structure value keeps: Gleam writes it as the function type; Lean keeps its source.")

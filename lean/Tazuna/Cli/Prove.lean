@@ -233,7 +233,7 @@ def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : Servi
         pure (cex, trw)
       let (cex, trigger) := shown.run' {}
       match deadline.breaks s x tr with
-      | [] => .ok (rejectedModel "breaks no part of the response")
+      | [] => .ok (rejectedModel "breaks no part of the deadline")
       | bs => .ok (.model (cex, if bs.any (·.waiting) then some trigger else none, bs))
     | _, _, _ => .error s!"a model of {here.text} does not decode"
 

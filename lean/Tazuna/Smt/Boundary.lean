@@ -160,13 +160,13 @@ theorem valueTys_keysKeyable {L : Layout} {v : ServiceV} {n : Nat} (hK : ∀ t �
     simp [SymInput.valueTys, SymInput.slots] at ht
     rcases ht with rfl | rfl
     · exact hcaller
-    · exact hline ((v.commands.get i).name ++ " input") _
+    · exact hline ((v.commands.get i).name ++ " payload") _
         (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩)))
   | query i _ _ =>
     simp [SymInput.valueTys, SymInput.slots] at ht
     rcases ht with rfl | rfl
     · exact hcaller
-    · exact hline ((v.queries.get i).name ++ " input") _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩))
+    · exact hline ((v.queries.get i).name ++ " payload") _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩))
   | response k _ _ _ =>
     simp [SymInput.valueTys, SymInput.slots] at ht
     subst ht

@@ -147,7 +147,7 @@ state. -/
 def gapPlace (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) {L : Layout} {n : Nat} :
     GapAt L v n → String
   | .step inp | .run (some inp) => inp.text (responseStep (shapes v)) src
-  | .deadline r inp => s!"response {r} at {inp.text (responseStep (shapes v)) src}"
+  | .deadline r inp => s!"deadline {r} at {inp.text (responseStep (shapes v)) src}"
   | .run none => "the initial state"
 where
   src (i : Fin v.subscriptions.length) : String :=

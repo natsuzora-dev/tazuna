@@ -801,8 +801,8 @@ def elabPrim (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit : 
     | some ⟨t, htm⟩ =>
       let named := (p.sig.tvars.zip args).attach.map fun ⟨(v, t), hm⟩ =>
         s!"{v} = {showOk T t (ha t (List.of_mem_zip hm).2)}"
-      refuse .structureValue pos s!"{p.global} keeps its values as data, but {showOk T t (ha t htm)} holds a \
-        structure value, which has no constant ({", ".intercalate named})"
+      refuse .structureValue pos s!"{p.global} takes types that hold no structure value, but {showOk T t (ha t htm)} holds \
+        one, which has no constant ({", ".intercalate named})"
     | none =>
       have h1 := List.find?_eq_none.1 hk
       have h2 := List.find?_eq_none.1 ht
