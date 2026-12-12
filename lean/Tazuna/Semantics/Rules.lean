@@ -42,8 +42,8 @@ inductive Illegal where
   /-- A type that crosses the wire, the data type or a machine's state type holds a function or a `Fresh`:
   each value of it is a plain value, which a line or the durable state writes down. -/
   | notPlain
-  /-- A table inside the stored state, a type that crosses the wire, a machine's key, or what a kept function that
-  returns a plain value captures, has a key that holds a list, bag, table, function or type parameter: an entry is
+  /-- A table inside the stored state, a type that crosses the wire, a machine's key, or what a kept function whose
+  result holds no structure value captures, has a key that holds a list, bag, table, function or type parameter: an entry is
   found by comparing keys, which the solver does only on keys that hold none of these. -/
   | tableKey
   /-- A machine's instance key type has no order the solver can encode: the order of the keys decides which instance
@@ -64,7 +64,7 @@ inductive Illegal where
   /-- A number the spec or a model writes is below its least value: in the spec, the service's `cascade_limit`, a machine's
   `late_by_at_most` and a deadline's `within` below 0; in a model, the `resource_limit` and `try_limit` below 1, a budget below 0, and in a scope `bounds`'
   `max_items`, a `bound`'s `max_items`, explore's `max_depth` and the `outside_ids` of a `values` below 0, and
-  `max_steps`, explore's `max_states` and each of its `advances` below 1. A bound of no slots, a deadline before its trigger or an
+  `max_steps`, explore's `max_states` and each of its `advances` below 1. A bound of no slots, a due time before its trigger or an
   advance back in time means nothing, and a search of no depth, a cap of no state, an advance of no time or a limit of no work
   would read as a verdict. -/
   | minimum
@@ -140,7 +140,7 @@ ctor_names NamedBy
 /-- What a type is in the spec, for `Illegal.notPlain` and `Illegal.tableKey`. -/
 inductive TypeRole where
   | data | state | key | event | caller | payload | result | rejection
-  /-- What a kept function that returns a plain value captures. -/
+  /-- What a kept function whose result holds no structure value captures. -/
   | captured
   /-- An external's declaration: its payload, result, rejection or event type. -/
   | declared

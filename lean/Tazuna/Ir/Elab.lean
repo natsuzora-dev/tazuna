@@ -1197,17 +1197,17 @@ def elabKept {r : Ty} (sc : Scope) (hsc : ScopeWithin T g sc) (u : Ty) (src : RE
     (ExprsAt.all_cast hc _).2 (varsAt_all bs hbs fun b hb => hsc _ (hbs' b hb))
   if hF : (Ty.tuple (ctx sc')).holdsFn = true then
     if let .mk _ (.var x) := src then
-      refuse .keptCapture pos s!"the function kept here is the local function `{x}`, which Lean cannot keep as \
-        data: define it at the top level and pass it by name"
+      refuse .keptCapture pos s!"the function kept here is the local function `{x}`, which Lean cannot keep as a \
+        constant: define it at the top level and pass it by name"
     let n := firstHoldingFn sc' (by simpa [Ty.holdsFn] using hF)
-    refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a function Lean cannot keep as \
-      data: define the function at the top level and call it by name"
+    refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a function Lean cannot keep as a \
+      constant: define the function at the top level and call it by name"
   else if hΓ : (Ty.tuple (ctx sc')).isStructureFree = true then
     close pos env henv (Ty.okD_tuple.2 hsc') hΓ (by simpa using hF) body hbody
   else
     let ⟨(n, t), ht⟩ := firstNonStructureFree sc' (by simpa [Ty.isStructureFree] using hΓ)
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {showOk T t (hsc' t ht)}, a \
-      structure value Lean cannot keep as data: capture only the data the function reads"
+      structure value Lean cannot keep as a constant: capture only the values the function reads"
 termination_by 4 * sizeOf src + 1
 decreasing_by all_goals omega
 

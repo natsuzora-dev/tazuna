@@ -136,7 +136,7 @@ private def named (b : String) (scope : List Nat) (i : Nat) : Option String := t
 end
 
 def _root_.Tazuna.Smt.Unencodable.text (name : Nat → Option String) : Unencodable → Option String
-  | .function t => return s!"a function of type {← t.textBy name} is picked by a value or read out of data, where the solver needs the code to fix it"
+  | .function t => return s!"a function of type {← t.textBy name} is picked by a value or read out of one, where the solver needs the code to fix it"
   | .equality t => return s!"`==` on {← t.textBy name}, which holds functions or a type variable"
   | .builtin n => pure s!"the built-in {n} builds a structure value, which the solver has no value for"
   | .requestClosure => pure "a function that returns requests is built as a value, which the solver has no value for"

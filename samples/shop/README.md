@@ -64,7 +64,7 @@ Orders never sends such a quantity, but inventory must not depend on that, becau
 Two counterexamples showed states that no run reaches, and each led to one more invariant:
 
 - After the fix, the same cancellation broke the invariant from a state that held a negative quantity. `hold_stock` no longer makes such a hold, but `prove` checks every state where the invariants hold. The invariant `every_held_quantity_is_positive` says so.
-- In orders, a clock line broke the deadline from a state where the deadline of an open order had already passed. No run reaches that state, because the timer line of a passed deadline cancels its order. The machine invariant `a_passed_deadline_has_cancelled_its_order` says so.
+- In orders, a clock line broke the deadline from a state where the due time of an open order had already passed. No run reaches that state, because the timer line of a passed due time cancels its order. The machine invariant `a_passed_deadline_has_cancelled_its_order` says so.
 
 ## Write inputs for an implementation
 
@@ -74,7 +74,7 @@ gleam run -m tazuna -- search shop_spec --model model --jobs 4
 
 For a number or a string, `explore` tries the values on both sides of each limit a rule writes, and the values `model()` lists for what no rule names.
 For `place_order`, a line's quantity takes 0, 1, 10 and 11 from the rule `each_quantity_is_1_to_10`, and `model()` adds only the string `"MUG"`, for the SKU and the email.
-Orders stops at its cap of 20,000 states during depth 6, since every payment deadline adds the times `explore` tries.
+Orders stops at its cap of 20,000 states during depth 6, since every payment's due time adds the times `explore` tries.
 
 `explore` reaches every class of output and writes one trace for each to `examples/generated/`.
 For example, `examples/generated/payments/outputs/event.RefundCompleted.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
@@ -85,7 +85,7 @@ Some pairs are listed under the coverage's `pairsUncovered`, each for a reason i
 Inventory and payments hold no instant, so a clock line never changes their state, and a pair's first input must change it.
 Payments ignores `OrderOpened`, so that event never changes its state either.
 
-Orders keeps each payment deadline to later steps, so its scope lists `keptTimes`.
+Orders keeps each payment's due time to later steps, so its scope lists `keptTimes`.
 So its `looked` entries for `explore` speak only of the runs `explore` tried, and the command exits 0.
 
 ## Verify the implementation

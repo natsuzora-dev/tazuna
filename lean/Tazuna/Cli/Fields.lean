@@ -369,7 +369,7 @@ def Asker.name : Asker → {t // t ∈ askers}
 
 /-- Why the stages settled nothing of a target. -/
 inductive Open where
-  /-- A counterexample to induction at the input kind's step `step`, and for a deadline the trigger whose deadline
+  /-- A counterexample to induction at the input kind's step `step`, and for a deadline the trigger whose due time
   the step lets go, where it is waiting, and the parts it breaks. -/
   | notInductive (kind : Ir.InputKind) (step : InputStep) (cex : Cex) (trigger : Option Trace.CanonicalWire)
     (breaks : Option (List Ir.DeadlineV.Part))

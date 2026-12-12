@@ -379,8 +379,8 @@ def LineField.spec : LineField → FieldSpec
   | .after => ⟨"the state the step reaches before its invariant check, which a step reaches exactly when it is accepted or breaks an invariant", .wire⟩
   | .outcome => ⟨"how the step ended, as tag (accepted, resolved, rejected, invalid, notEnabled, fault) and fields: for invalid, notEnabled and fault, cause, and for a fault what it names beside (invariant: rules; ensures: command and rules; invalidOwnRequest: request and rules; cascadeLimit: nothing); for explore and search, the last step of the trace", outcomeShape⟩
   | .out => ⟨"the out lines of the step", .list .wire⟩
-  | .breaks => ⟨"each part of the deadline the step breaks: opensLate (a trigger has no deadline within its time), movesLater (an open deadline goes or moves later before its event comes) or passes (a clock line passes an open deadline)", .list (.enum (Ir.DeadlineV.Part.Tag.all.map (·.name)))⟩
-  | .trigger => ⟨"for a deadline, the waiting trigger whose deadline the step lets go, moves later or passes", .wire⟩
+  | .breaks => ⟨"each part of the deadline the step breaks: opensLate (a trigger has no due time within its time), movesLater (a waiting due time goes or moves later before its event comes) or passes (a clock line passes a waiting due time)", .list (.enum (Ir.DeadlineV.Part.Tag.all.map (·.name)))⟩
+  | .trigger => ⟨"for a deadline, the waiting trigger whose due time the step lets go, moves later or passes", .wire⟩
   | .steps => ⟨"the number of inputs of the run found or written", .int⟩
   | .expected => ⟨"the trace lines, as text, the spec has there", .list .str⟩
   | .actual => ⟨"the trace lines, as text, the trace has there", .list .str⟩

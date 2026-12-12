@@ -88,10 +88,10 @@ A request that a running own command starts waits behind every request already w
 So the spec writes this order too, and reordering `machines` or `reactions` can change an outcome.
 Work whose order nobody owns is an external's: its responses arrive in any order among the pending requests.
 
-## A deadline is a value the data keeps
+## A due time is a value the data keeps
 
 A machine instance waits for a timer that `due` reads off its state and the data, and `due` sees no time.
-So a deadline is an instant written into the data by `apply`, from `ctx.now`, and a timer whose time has passed stays due until a timer line names it.
+So a due time is an instant written into the data by `apply`, from `ctx.now`, and a timer whose time has passed stays due until a timer line names it.
 A spec cannot write an instant, only move and compare one, so moving every instant by the same amount changes no outcome.
 
 No real scheduler fires a timer at its due time, so a machine with timers says how late they fire, and `lateness` has no default.
@@ -101,7 +101,7 @@ The bound is part of what the spec means.
 So a deadline that a timer meets promises its time plus the bound, as the todo sample promises 61 minutes for a reminder due after one hour.
 
 A `deadline` says that after each event `trigger`, an event that meets it comes within `within`.
-Its `at` reads the deadline the data keeps for a waiting trigger, so `prove` checks the deadline one step at a time, as it checks an invariant.
+Its `at` reads the due time the data keeps for a waiting trigger, so `prove` checks the deadline one step at a time, as it checks an invariant.
 Whatever meets a trigger must change what `at` reads, so an event that `apply` folds into nothing cannot close a trigger.
 
 ## Meaning and scope live apart

@@ -100,16 +100,16 @@ def Restricted.info (k : Restricted) : KindInfo :=
     | .recursiveType => ("A type or a type alias holds itself, directly or through others.",
       "Keep the nested values in a table keyed by an id.", docOf% Restricted.recursiveType)
     | .incomparable => ("The spec compares values of a type that holds functions.",
-      "Compare plain values instead, such as an id the value carries.", docOf% Restricted.incomparable)
+      "Compare values that hold no function instead, such as an id the value carries.", docOf% Restricted.incomparable)
     | .keptCapture => ("A function the spec keeps captures a value it cannot hold, or is a local function.",
       "Do what the message says, such as define the function at the top level and call it by name.",
       docOf% Restricted.keptCapture)
     | .keepingBuiltinValue => ("A built-in that keeps a function it is given is named without being called.",
       "Call the built-in where it is named, with the function it keeps written at the call.",
       docOf% Restricted.keepingBuiltinValue)
-    | .structureValue => ("A structure value, such as a `Service`, stands where a plain value is needed, or a function the \
+    | .structureValue => ("A structure value, such as a `Service`, stands where a built-in takes none, or a function the \
         spec keeps computes one.",
-      "Give built-ins types that hold only plain values, and build structure values only in the functions that assemble the \
+      "Give built-ins types that hold no structure value, and build structure values only in the functions that assemble the \
         spec.", docOf% Restricted.structureValue)
     | .functionChoice => ("A function value depends on the state or the input: a `case` or an `if` picks it, or it is \
         read out of a value.",
@@ -235,8 +235,8 @@ def TargetKind.info : TargetKind → KindInfo
       contract := "prove showed that no run from the initial state on valid inputs within the scope's written bounds, \
         on which `assumes` holds, breaks the property, at any length: no step of any input kind from a state of the \
         right shape whose invariants hold breaks it, and check keeps the initial state within the bounds and every \
-        invariant. For a deadline: every step gives each trigger it does not meet a deadline in time, keeps \
-        each waiting deadline no later until its event comes, and as a clock line passes no waiting deadline. Where \
+        invariant. For a deadline: every step gives each trigger it does not meet a due time in time, keeps \
+        each waiting due time no later until its event comes, and as a clock line passes no waiting due time. Where \
         `assumes` lists `stepsWithinBounds`, prove did not show that no step goes past the bounds, for the reason \
         `cause` gives, and the claim speaks only of runs whose every step stays within them; explore found no run of \
         those it tried that breaks it."

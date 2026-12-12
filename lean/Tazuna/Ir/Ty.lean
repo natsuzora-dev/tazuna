@@ -51,7 +51,7 @@ def decl : Dsl → String × List String × String
   | .closure => ("Closure", ["function"],
       "A function a structure value keeps: Gleam writes it as the function type; Lean keeps its source.")
   | .requestClosure => ("RequestClosure", ["function"],
-      "A function a structure value keeps that takes data and returns requests: Gleam writes it as the function type; Lean keeps its source.")
+      "A function a structure value keeps that takes values that hold no structure value and returns requests: Gleam writes it as the function type; Lean keeps its source.")
   | .anyService => ("AnyService", [],
       "A service with its data type erased, so that a spec lists services of different data types: `any_service` makes one.")
   | .anyMachine => ("AnyMachine", ["data", "event"],

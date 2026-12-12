@@ -1,4 +1,4 @@
-//// Orders' machine: the payment deadline of each open order.
+//// Orders' machine: the due time of each open order's payment.
 
 import gleam/option
 import shop_spec/orders

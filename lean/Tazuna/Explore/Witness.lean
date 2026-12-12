@@ -193,7 +193,7 @@ end Ids
 section Walks
 
 /-- A trigger a node watches for a deadline, and the moments of the run that reached it: the run opened the trigger at
-one of its steps and never met it since, and the node's clock has not passed its deadline. -/
+one of its steps and never met it since, and the node's clock is no more than `within` past that step. -/
 structure Opened (deadline : DeadlineV v.data v.event) (now : Int) (p : v.event.den0 × Int)
     (ms : List (Moment v.event)) : Prop where
   due : ¬ now > p.2 + (deadline.withinNat : Int)

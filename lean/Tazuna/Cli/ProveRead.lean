@@ -134,7 +134,7 @@ abbrev StepShown : Option FaultTarget → Type
   | some _ => LineOf.Cex
   | none => Unit
 
-/-- What a model of a deadline's target question shows: the step's counterexample, the trigger whose deadline the
+/-- What a model of a deadline's target question shows: the step's counterexample, the trigger whose due time the
 step lets go where it is waiting, and the parts it breaks. -/
 abbrev DeadlineShown : Type := LineOf.Cex × Option Trace.CanonicalWire × List DeadlineV.Part
 

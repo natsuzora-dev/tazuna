@@ -76,10 +76,10 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.foreignType` | `specPlace` | Define the type in `src/`. |
 | `Restricted.recursion` | `specPlace` | Compute over a bag or a table with the functions of `tazuna/bag` and `tazuna/table`, such as `bag.sum`, instead. |
 | `Restricted.recursiveType` | `specPlace` | Keep the nested values in a table keyed by an id. |
-| `Restricted.incomparable` | `specPlace` | Compare plain values instead, such as an id the value carries. |
+| `Restricted.incomparable` | `specPlace` | Compare values that hold no function instead, such as an id the value carries. |
 | `Restricted.keptCapture` | `specPlace` | Do what the message says, such as define the function at the top level and call it by name. |
 | `Restricted.keepingBuiltinValue` | `specPlace` | Call the built-in where it is named, with the function it keeps written at the call. |
-| `Restricted.structureValue` | `specPlace` | Give built-ins types that hold only plain values, and build structure values only in the functions that assemble the spec. |
+| `Restricted.structureValue` | `specPlace` | Give built-ins types that hold no structure value, and build structure values only in the functions that assemble the spec. |
 | `Restricted.functionChoice` | `specPlace` | Call each function by name in its own branch, and pick the result instead of the function. |
 | `Restricted.unqualifiedImport` | `specPlace` | Drop the braces from the import and write each name qualified, as `option.Option(Int)` and `option.Some`. |
 | `Restricted.multiVariantUpdate` | `specPlace` | Match the record with `case` and `V(..) as x`, then update `x`. |
