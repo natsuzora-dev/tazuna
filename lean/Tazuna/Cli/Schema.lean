@@ -406,7 +406,7 @@ def LineField.spec : LineField → FieldSpec
   | .spent => ⟨"the run's measure", .int⟩
   | .budget => ⟨"the budget: the most the model allows", .int⟩
   | .states => ⟨"for explore, the states first reached at each depth, from depth 0", .list .int⟩
-  | .stepsRun => ⟨"for explore, the steps it ran and checked, a step counting once per order of its cascade it ran", .int⟩
+  | .stepsRun => ⟨"for explore, the steps it ran and checked", .int⟩
 
 namespace Shape
 
