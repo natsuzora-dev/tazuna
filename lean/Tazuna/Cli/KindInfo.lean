@@ -270,8 +270,8 @@ def TargetKind.info : TargetKind → KindInfo
         settle the line."
       exit := .undecided
       basis := .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.deadline_cti,
-        `Tazuna.Cli.Answered.faultLine_proved, `Tazuna.Cli.Answered.faultLine_within,
-        `Tazuna.Cli.Answered.deadlineLine_proved, `Tazuna.Cli.Answered.deadlineLine_within,
+        `Tazuna.Cli.Answered.faultProof_proved, `Tazuna.Cli.Answered.faultProof_within,
+        `Tazuna.Cli.Answered.deadlineProof_proved, `Tazuna.Cli.Answered.deadlineProof_within,
         `Tazuna.Cli.BfsRun.notBroken_sound, `Tazuna.Cli.BfsRun.deadlineNotViolated_sound,
         `Tazuna.Cli.NoModel.break_sound, `Tazuna.Cli.BfsRun.unreached_sound, `Tazuna.Cli.NoModel.reach_sound,
         `Tazuna.Cli.Target.route_open]

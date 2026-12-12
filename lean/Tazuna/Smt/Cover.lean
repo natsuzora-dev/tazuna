@@ -788,17 +788,17 @@ theorem reached_kind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
     by rw [Step.front_invariants]; exact hheld, by simpa [Written.state, hr, hm] using hs.2, hxb,
     fun q ht hd hv hu => hu.noModel_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel⟩
 
-def FaultLine (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+def FaultObligation (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v) (g : FaultTarget) (F : Prop) (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   (∃ gs qs, questions L P v senv coded inp = .ok (gs, qs) ∧
     ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.goalFalse = true) ∧
-    BoundLine L P v senv coded F inp
+    BoundObligation L P v senv coded F inp
 
 theorem kind_fault [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) (g : FaultTarget) (f : Fault)
     (hf : g.covers f = true) {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s)
     (hheld : Step.invariants s = []) (hsb : L.written.state s = true) (x : Input v) (hxb : L.written.input x = true)
     (inp : SymInput L v (shapes v) senv.nT)
-    (hq : FaultLine L P v senv coded g (StepFits L P v s x) inp) (hcov : Covered L P v senv inp (s.front x) x) :
+    (hq : FaultObligation L P v senv coded g (StepFits L P v s x) inp) (hcov : Covered L P v senv inp (s.front x) x) :
     (step v s x).outcome ≠ .halted (.fault f) := by
   obtain ⟨⟨gs, qs, hqs, htg⟩, a, ha, hor⟩ := hq
   obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
@@ -831,7 +831,7 @@ theorem fault_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv 
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      FaultLine L P v senv coded g (StepFits L P v (run v (Step.State.init v) is).1 x) inp)
+      FaultObligation L P v senv coded g (StepFits L P v (run v (Step.State.init v) is).1 x) inp)
     (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true) :
     (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by

@@ -214,8 +214,8 @@ theorem KindRead.reads {kr : KindRead sv o} (ht : kr.Trusted) :
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq
     exact ⟨Kept.status p.2, List.mem_filterMap.2 ⟨p, hp, by simp [hg]⟩, KindRead.status_unsat ht hp⟩
 
-theorem KindRead.boundLine {kr : KindRead sv o} (ht : kr.Trusted) (hb : kr.kindStatus.bound = .unsat) (F : Prop) :
-    BoundLine sv.L c.P sv.v sv.senv sv.coded F kr.inp := by
+theorem KindRead.boundObligation {kr : KindRead sv o} (ht : kr.Trusted) (hb : kr.kindStatus.bound = .unsat) (F : Prop) :
+    BoundObligation sv.L c.P sv.v sv.senv sv.coded F kr.inp := by
   obtain ⟨gs, qs, hq, hr⟩ := KindRead.reads ht
   obtain ⟨a, ha, q, hq', hn, e⟩ := questions_bound hq
   exact ⟨a, ha, .inl (e ▸ hr.1 hb q hq' hn)⟩
@@ -224,7 +224,7 @@ end
 
 theorem KindAsked.boundFits {ka : KindAsked sv} {gs qs}
     (hq : questions sv.L c.P sv.v sv.senv sv.coded ka.inp = .ok (gs, qs)) {F : Prop} (hF : F) :
-    BoundLine sv.L c.P sv.v sv.senv sv.coded F ka.inp := by
+    BoundObligation sv.L c.P sv.v sv.senv sv.coded F ka.inp := by
   obtain ⟨a, ha, -⟩ := questions_bound hq
   exact ⟨a, ha, .inr hF⟩
 
@@ -235,10 +235,10 @@ variable {o : Only}
 def KindRead.targetUnsat (kr : KindRead sv o) (g : FaultTarget) : Bool :=
   kr.cells.all fun p => p.1.target != some g || Kept.status p.2 == .unsat
 
-theorem KindRead.faultLine {kr : KindRead sv o} (ht : kr.Trusted) {g : FaultTarget} (hg : kr.targetUnsat g = true)
+theorem KindRead.faultObligation {kr : KindRead sv o} (ht : kr.Trusted) {g : FaultTarget} (hg : kr.targetUnsat g = true)
     {F : Prop} (hF : ∀ gs qs, questions sv.L c.P sv.v sv.senv sv.coded kr.inp = .ok (gs, qs) →
-      BoundLine sv.L c.P sv.v sv.senv sv.coded F kr.inp) :
-    FaultLine sv.L c.P sv.v sv.senv sv.coded g F kr.inp := by
+      BoundObligation sv.L c.P sv.v sv.senv sv.coded F kr.inp) :
+    FaultObligation sv.L c.P sv.v sv.senv sv.coded g F kr.inp := by
   refine ⟨⟨_, _, kr.qs.2, fun q hq ⟨g', hg', hm⟩ => ?_⟩, hF _ _ kr.qs.2⟩
   rw [← kr.aligned] at hq
   obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq
@@ -325,11 +325,11 @@ structure ShowsAsked (sv : CheckedService c) where
 def ShowsAsked.Trusted (sh : ShowsAsked sv) (a : QuestionAnswer Unit) : Prop :=
   a = .unsat → ∀ p ∈ sh.asks, ∀ q, showsAsk sv.L sh.target c.P p.1 p.2.2.1 = some q → Unsat sv.L q
 
-theorem ShowsAsked.showsLine {sh : ShowsAsked sv} {a : QuestionAnswer Unit} (ht : sh.Trusted a) (hd : a = .unsat)
+theorem ShowsAsked.showsObligation {sh : ShowsAsked sv} {a : QuestionAnswer Unit} (ht : sh.Trusted a) (hd : a = .unsat)
     {F : Prop} (hb : ∀ inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v),
-      BoundLine sv.L c.P sv.v sv.senv sv.coded F inp) :
+      BoundObligation sv.L c.P sv.v sv.senv sv.coded F inp) :
     ∀ inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v),
-      ShowsLine sv.L sh.target c.P sv.senv sv.coded F inp := by
+      ShowsObligation sv.L sh.target c.P sv.senv sv.coded F inp := by
   intro inp hinp
   refine ⟨hb inp hinp, fun a ha q hq => ?_⟩
   rw [← sh.inputs] at hinp
@@ -340,7 +340,7 @@ theorem ShowsAsked.showsLine {sh : ShowsAsked sv} {a : QuestionAnswer Unit} (ht 
 
 theorem ShowsAsked.boundFits (sh : ShowsAsked sv) {F : Prop} (hF : F) :
     ∀ inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v),
-      BoundLine sv.L c.P sv.v sv.senv sv.coded F inp := by
+      BoundObligation sv.L c.P sv.v sv.senv sv.coded F inp := by
   intro inp hinp
   rw [← sh.inputs] at hinp
   obtain ⟨⟨inp', place, a, ha⟩, hp, rfl⟩ := List.mem_map.1 hinp
@@ -418,14 +418,14 @@ theorem ServiceRead.read {sr : ServiceRead sv o} (ht : sr.Trusted) :
 def ServiceRead.boundsUnsat (sr : ServiceRead sv o) : Bool :=
   sr.kinds.all fun kr => kr.kindStatus.bound == .unsat
 
-theorem ServiceRead.boundLines {sr : ServiceRead sv o} (ht : sr.Trusted) (hb : sr.boundsUnsat = true) (F : Prop) :
+theorem ServiceRead.boundObligations {sr : ServiceRead sv o} (ht : sr.Trusted) (hb : sr.boundsUnsat = true) (F : Prop) :
     ∀ inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v),
-      BoundLine sv.L c.P sv.v sv.senv sv.coded F inp := by
+      BoundObligation sv.L c.P sv.v sv.senv sv.coded F inp := by
   intro inp hinp
   rw [← sr.inputs] at hinp
   obtain ⟨kr, hkr, rfl⟩ := List.mem_map.1 hinp
   have := List.all_eq_true.1 hb kr hkr
-  exact KindRead.boundLine (ht.1 kr hkr) (by simpa using this) F
+  exact KindRead.boundObligation (ht.1 kr hkr) (by simpa using this) F
 
 theorem DeadlineKindsRead.read {sr : ServiceRead sv o} (ht : sr.Trusted) {rk : DeadlineKindsRead sv o} (hrk : rk ∈ sr.deadlines) :
     DeadlineStatusesRead sv.L c.P sv.v sv.senv sv.coded rk.deadline (rk.asks.map fun rr => (rr.inp, rr.status)) :=
@@ -476,14 +476,14 @@ def ProvesWithin : Target → Prop
 /-- The facts that `unshown_sound` rests on, for prove's unreachable verdict on the target. -/
 def ShowsDead : Target → Prop
   | .behavior g => g.byQuery = false ∧ g.byOwn r.sv.v = false ∧
-    inputsFit r.sv.L r.sv.v = true ∧ ∀ inp ∈ r.Kinds, ShowsLine r.sv.L g r.c.P r.sv.senv r.sv.coded False inp
+    inputsFit r.sv.L r.sv.v = true ∧ ∀ inp ∈ r.Kinds, ShowsObligation r.sv.L g r.c.P r.sv.senv r.sv.coded False inp
   | .fault _ | .deadline _ => False
 
 /-- The facts that `unshown_within` rests on, for prove's unreachable verdict on the target within the bounds: each
-kind's line wherever the step fits the bounds. -/
+kind's obligation wherever the step fits the bounds. -/
 def ShowsDeadWithin : Target → Prop
   | .behavior g => g.byQuery = false ∧ g.byOwn r.sv.v = false ∧
-    ∀ F, F → ∀ inp ∈ r.Kinds, ShowsLine r.sv.L g r.c.P r.sv.senv r.sv.coded F inp
+    ∀ F, F → ∀ inp ∈ r.Kinds, ShowsObligation r.sv.L g r.c.P r.sv.senv r.sv.coded F inp
   | .fault _ | .deadline _ => False
 
 variable {r}

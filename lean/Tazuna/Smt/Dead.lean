@@ -36,10 +36,10 @@ def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput L v (shapes v) n) (a :
     if hit.isFalse then none else some (a.ask hit)
   else none
 
-def ShowsLine (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (F : Prop)
+def ShowsObligation (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) (coded : StateCoded L v) (F : Prop)
     (inp : SymInput L v (shapes v) senv.nT) :
     Prop :=
-  BoundLine L P v senv coded F inp ∧
+  BoundObligation L P v senv coded F inp ∧
     ∀ a, stepAsk L P v senv coded inp = .ok a → ∀ q, showsAsk L g P inp a = some q → Unsat L q
 
 end
@@ -174,7 +174,7 @@ theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv :
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     {F : Prop} (hF : F → StepFits L P v (run v (Step.State.init v) is).1 x)
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L g P senv coded F inp)
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsObligation L g P senv coded F inp)
     (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true)
     (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
@@ -220,7 +220,7 @@ theorem unshown_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (se
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      ShowsLine L g P senv coded (StepFits L P v (run v (Step.State.init v) is).1 x) inp)
+      ShowsObligation L g P senv coded (StepFits L P v (run v (Step.State.init v) is).1 x) inp)
     (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true)
     (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
@@ -232,12 +232,12 @@ theorem unshown_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (sen
     {g : BehaviorTarget} (hg : g.byQuery = false) (hown : g.byOwn v = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L g P senv coded False inp)
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsObligation L g P senv coded False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
     (x : Input v) (hxb : L.written.input x = true)
     (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits v g x (step v (run v (Step.State.init v) is).1 x) := by
-  have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp :=
+  have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundObligation L P v senv coded False inp :=
     fun inp hm => (hl inp hm).1
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
   rcases inputs_fit chk hin hW x hxb with hx | hu

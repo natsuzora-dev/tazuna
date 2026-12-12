@@ -137,7 +137,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.maxItems_le_count,
     ``Tazuna.Smt.embedState_ofService,
     ``Tazuna.Dir.BuildFile.below_le, ``Tazuna.Dir.BuildFile.claimed_le,
-    ``Tazuna.Cli.Answered.faultLine_within, ``Tazuna.Cli.Answered.faultLine_proved, ``Tazuna.Smt.inputKinds_covered,
+    ``Tazuna.Cli.Answered.faultProof_within, ``Tazuna.Cli.Answered.faultProof_proved, ``Tazuna.Smt.inputKinds_covered,
     ``Tazuna.Cli.QName.words_inj, ``Tazuna.Cli.explored_faults_targeted,
     ``Tazuna.Cli.Answered.within_fault,
     ``Tazuna.Cli.Answered.proves_fault,
@@ -158,7 +158,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Explore.times_cover, ``Tazuna.Explore.clockTimes_cover,
     ``Tazuna.Cli.BfsRun.pairUncovered_sound,
     ``Tazuna.Cli.NoModel.break_sound, ``Tazuna.Cli.Target.route_open,
-    ``Tazuna.Cli.Answered.deadlineLine_within, ``Tazuna.Cli.Answered.deadlineLine_proved,
+    ``Tazuna.Cli.Answered.deadlineProof_within, ``Tazuna.Cli.Answered.deadlineProof_proved,
     ``Tazuna.Cli.Answered.within_deadline, ``Tazuna.Cli.Answered.proves_deadline, ``Tazuna.Ir.Checked.wireTys_isPlain,
     ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Trace.Wire.print_inj, ``Tazuna.Kind.line_print] ++
     -- Every tazuna `csimp` lemma: compiled code runs its fast side, so the theorems about the slow side are about what

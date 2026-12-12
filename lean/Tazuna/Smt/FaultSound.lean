@@ -434,7 +434,7 @@ theorem stepAsk_goal {P : List AnySite} (chk : Checked P v)
   · exact hna hcond
   · exact hna hg
 
-def BoundLine (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
+def BoundObligation (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
     (coded : StateCoded L v) (F : Prop)
     (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   ∃ a, stepAsk L P v senv coded inp = .ok a ∧ (Unsat L a.bound ∨ F)
