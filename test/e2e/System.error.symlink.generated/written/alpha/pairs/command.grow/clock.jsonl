@@ -1,0 +1,5 @@
+{"format":1,"service":"alpha"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"grow","payload":1}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"Added":{"amount":1}}}
+{"advance":0,"in":"clock"}

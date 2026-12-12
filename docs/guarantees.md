@@ -153,7 +153,8 @@ A path joins a kind and its names by `.` and puts an owner a level above what it
 Two targets never share a file.
 tazuna owns the whole directory: a run with no `--only` first removes everything under it, so it then holds exactly the runs its lines name.
 Keep traces you write by hand beside it in `examples/`, never in it.
-With `--only`, a run removes the file of each target it ran and ended without a run, and of each pair it did not reach in a service it explored, and leaves every other file.
+With `--only`, a run first removes the file of each target it judges, and of each pair it did not reach in a service it explored, and leaves every other file.
+A target's file is written as its line is printed, so a run that stops early, such as on a `System.error`, leaves no file of a line it did not print.
 
 ## The assumptions a line prints
 

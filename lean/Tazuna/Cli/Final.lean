@@ -109,14 +109,13 @@ def TargetEnd.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV Nat 
     | false, true => LineOf.notFound a model b ls
     | true, _ | false, false => LineOf.undecided a model b limit os ls
 
-/-- Each target's one line, of every target `--only` keeps. -/
-def targetLines {c : CheckedSpec} (rm : SessionModel) (services : List (ServiceTargets c)) : List AnyLine :=
-  services.flatMap fun ⟨sv, runs⟩ => runs.filterMap fun t =>
-    match t.flow with
-    | .omitted => none
-    | f =>
-      let key := targetId sv.v t.target
-      some ⟨_, TargetEnd.line (t.aim key) rm.name sv.b rm.model.resourceLimit ((t.aim_target key).symm ▸ f.result)⟩
+/-- A target's one line, if `--only` keeps it. -/
+def targetLine {c : CheckedSpec} (rm : SessionModel) (sv : CheckedService c) (t : JudgedTarget sv.v) : Option AnyLine :=
+  match t.flow with
+  | .omitted => none
+  | f =>
+    let key := targetId sv.v t.target
+    some ⟨_, TargetEnd.line (t.aim key) rm.name sv.b rm.model.resourceLimit ((t.aim_target key).symm ▸ f.result)⟩
 
 def printBudgets (name : String) (m : ModelV Nat) (scripts : Nat) (explored : Option ExploreSpent) :
     CliM Unit := do
@@ -137,7 +136,11 @@ def startSession (name : String) (opts : Options) (stages : Route) (c : CheckedR
 
 def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.cm.checked)) : CliM Unit := do
   printBudgets r.name r.cm.model (← r.solver.scripts.get) spent
-  for ⟨_, l⟩ in targetLines r.rm services do emit l
+  for ⟨sv, runs⟩ in services do
+    for t in runs do
+      let some ⟨_, l⟩ := targetLine r.rm sv t | continue
+      if let some (file, tr) := t.testInput then writeTrace file tr
+      emit l
 
 /-- Runs the stages up to the command's own, then the budgets and each target's line. explore and search clear
 `examples/generated` only once their stages start writing. -/

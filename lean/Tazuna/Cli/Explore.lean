@@ -307,8 +307,9 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
   let mut stepsRun := 0
   for ⟨sv, runs⟩ in p.services do
     let v := sv.v
+    -- No file of a target the run judges is left from an earlier run: one is written only with its line.
     for pr in runs do
-      if pr.flow matches .settled .. then unwriteTrace (traceFile v pr.target.exampleOf)
+      unless pr.flow matches .omitted do unwriteTrace (traceFile v pr.target.exampleOf)
     -- explore covers every service `--only` keeps a target of, for its pairs of input kinds too.
     if r.opts.only.isSome && runs.all (·.flow matches .omitted) then
       services := services.push ⟨sv, runs⟩
@@ -339,7 +340,7 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
       (pairs.filterMap fun (a, b, met) => if met.isNone then some (a, b) else none) (exploreAssumes firing true))
     let mut judged : Array (JudgedTarget v) := #[]
     for pr in runs do
-      let ⟨⟨t, objects⟩, .toExplore p _⟩ := pr
+      let ⟨⟨t, objects⟩, .toExplore p _, _⟩ := pr
         | do judged := judged.push pr; continue
       let file := traceFile v t.exampleOf
       let path := tracePath file
@@ -369,11 +370,7 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
       let flow : Flow t := match met, r.stages with
         | none, .search => if h : t.route (some p.verdict) = .search then .toSearch p h later else .explored p later
         | _, _ => .explored p later
-      match met, flow with
-      | some tr, _ => writeTrace file tr
-      | none, .toSearch .. => pure ()
-      | none, _ => unwriteTrace file
-      judged := judged.push ⟨⟨t, objects⟩, flow⟩
+      judged := judged.push { toAimed := ⟨t, objects⟩, flow, testInput := met.map (file, ·) }
     services := services.push ⟨sv, judged.toList⟩
   return some { services := services.toList, spent := ⟨states, stepsRun⟩ }
 

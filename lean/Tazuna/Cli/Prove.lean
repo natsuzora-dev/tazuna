@@ -762,6 +762,9 @@ def Flow.ofEnd {t : Target} (p : ProveEnd t) : Flow t :=
 
 structure JudgedTarget (v : ServiceV) extends Aimed v where
   flow : Flow target
+  /-- The test input file the target's line names, under examples/generated, with the trace it holds: written as the
+  line is printed, so a run that stops before the line leaves no file of it. -/
+  testInput : Option (String × TraceFile) := none
 
 structure ServiceTargets (c : CheckedSpec) where
   sv : CheckedService c

@@ -275,9 +275,6 @@ def Searched.later {c : CheckedSpec} {s : CheckedService c} (file : String) (fir
   | .reach _ _ (.undecided u _) => (.opened (u.whole .search), none)
   | .brk _ _ _ _ (.undecided u _) => (.opened (u.whole .search), none)
 
-/-- The example file of a target search judged, with the trace it found. -/
-abbrev Found := Option (String × Option TraceFile)
-
 def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.checked) :
     CliM (Option (List (ServiceTargets r.cm.checked))) := do
   let cm := r.cm
@@ -289,10 +286,10 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
   -- Each service's targets as jobs, in their order: a search for each target search judges next, which gives its line
   -- and the target with it, and the target as it is for any other. The job that asks which kinds break no fault target
   -- starts ahead of every target's job.
-  let asked : Batch (Array ((sv : CheckedService c) × Array (Except String (Found × JudgedTarget sv.v)))) :=
+  let asked : Batch (Array ((sv : CheckedService c) × Array (Except String (JudgedTarget sv.v)))) :=
     ⟨fun pool => do
     let builders ← Std.Semaphore.new opts.jobs.1
-    let mut batch : Batch (Array ((sv : CheckedService c) × Array (Except String (Found × JudgedTarget sv.v)))) :=
+    let mut batch : Batch (Array ((sv : CheckedService c) × Array (Except String (JudgedTarget sv.v)))) :=
       pure #[]
     for run in e.services do
       let sv := run.sv
@@ -300,16 +297,16 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
       let v := sv.v
       let L := sv.L
       let taken := run.targets.filter (·.flow matches .toSearch ..)
-      let unchanged (t : JudgedTarget v) : IO (Except String (Found × JudgedTarget v)) := pure (.ok (none, t))
+      let unchanged (t : JudgedTarget v) : IO (Except String (JudgedTarget v)) := pure (.ok t)
       if taken.isEmpty then
         batch := (fun xs rs => xs.push ⟨sv, rs⟩) <$> batch <*> Batch.all (run.targets.toArray.map unchanged)
         continue
       let ds ← newDepths solver sv _ (Nat.le_refl _)
       let searched (res : Searched sv) (o : res.target.Objects v) (p : ProveEnd res.target) (e : Later res.target) :
-          Found × JudgedTarget v :=
+          JudgedTarget v :=
         let file := traceFile v res.target.exampleOf
         let (l, tr) := res.later file v.timerAssumptions
-        (some (file, tr), { toAimed := ⟨res.target, o⟩, flow := .searched p e l })
+        { toAimed := ⟨res.target, o⟩, flow := .searched p e l, testInput := tr.map (file, ·) }
       -- Which kinds' steps break no fault target, asked once for the service's fault targets.
       let anyDead : taken.any (·.target matches .fault _) → Task (Except IO.Error (Except String
           (Option ({xs // kindAsks L c.P v sv.senv sv.coded = some xs} × List Bool)))) ←
@@ -321,12 +318,12 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
               return any.map fun any => some (⟨xs, h⟩, any) : IO _)
           pure fun _ => t
         else pure fun hf' => absurd hf' hf
-      let job (t : JudgedTarget v) (ht : t ∈ run.targets) (ti : Nat) : IO (Except String (Found × JudgedTarget v)) :=
+      let job (t : JudgedTarget v) (ht : t ∈ run.targets) (ti : Nat) : IO (Except String (JudgedTarget v)) :=
         match t, ht with
-        | ⟨⟨.behavior g, o⟩, .toSearch p _ e⟩, _ => do
+        | ⟨⟨.behavior g, o⟩, .toSearch p _ e, _⟩, _ => do
           return (← searchDepths solver sv (Target.behavior g).idInService builders ds (reachCube L c.P v sv.senv g) (fun _ _ _ hj hd => reachCube_encodes hj hd) (fun _ => false)
             (Built.of (reachTrace v g (c.checked v sv.mem)))).map fun res => searched (.reach g rfl res) o p e
-        | ⟨⟨.fault g, o⟩, .toSearch p h' e⟩, ht =>
+        | ⟨⟨.fault g, o⟩, .toSearch p h' e, _⟩, ht =>
           let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
             match ← IO.ofExcept (← IO.wait (anyDead (List.any_eq_true.2 ⟨_, List.mem_filter.2 ⟨ht, rfl⟩, rfl⟩))) with
             | .error m => return .error m
@@ -354,7 +351,7 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
                 (fun _ _ ps hj hd => breakCube_encodes ps.2 hj hd) (breakDead g asks)
                 (Built.of (breakTrace (c.checked v sv.mem) g))
               pure (res.map fun res => searched (.brk g asks rfl rfl res) o p e)
-        | ⟨⟨.deadline _, _⟩, .toSearch _ h _⟩, _ => absurd rfl (Target.route_search h _)
+        | ⟨⟨.deadline _, _⟩, .toSearch _ h _, _⟩, _ => absurd rfl (Target.route_search h _)
         | t, _ => unchanged t
       batch := (fun xs rs => xs.push ⟨sv, rs⟩) <$> batch <*>
         Batch.all (run.targets.attach.zipIdx.toArray.map fun (⟨t, ht⟩, ti) => job t ht ti)
@@ -365,13 +362,9 @@ def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.check
   for ⟨sv, rs⟩ in results do
     let mut targets : Array (JudgedTarget sv.v) := #[]
     for res in rs do
-      let (found, t) ← match res with
+      let t ← match res with
         | .ok r => pure r
         | .error m => return ← stop m
-      if let some (file, tr?) := found then
-        match tr? with
-        | some tr => writeTrace file tr
-        | none => unwriteTrace file
       targets := targets.push t
     services := services.push ⟨sv, targets.toList⟩
   return some services.toList
