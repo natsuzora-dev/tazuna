@@ -16,7 +16,7 @@
 {"caller":{"User":{}},"id":"6","in":"request","name":"note","payload":{"Note":{"amounts":[1,2,2],"big":123456789012345678901,"day":-1,"items":[3,1],"maybe":{"Some":{"0":-3}},"names":[["a",false],["b",true]],"pair":[7,"x"],"text":"für \"q\""}}}
 {"out":"response","outcome":"accepted","to":"6"}
 {"out":"event","value":{"Noted":{"note":{"Note":{"amounts":[1,2,2],"big":123456789012345678901,"day":-1,"items":[3,1],"maybe":{"Some":{"0":-3}},"names":[["a",false],["b",true]],"pair":[7,"x"],"text":"für \"q\""}}}}}
-{"from":"clock","in":"event","name":"tick","value":42}
+{"declaredBy":"clock","in":"event","name":"tick","value":42}
 {"caller":{"User":{}},"id":"7","in":"request","name":"add","payload":1}
 {"out":"response","outcome":"accepted","to":"7"}
 {"out":"event","value":{"Added":{"amount":1}}}

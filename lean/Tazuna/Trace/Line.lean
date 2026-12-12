@@ -18,8 +18,8 @@ inductive Line where
   | timer (machine : String) (key : Wire)
   | request (id name : String) (caller payload : Wire)
   | response (to : String) (value : Except Wire Wire)
-  /-- An event of the topic `name` that the service or external `from` lists. -/
-  | event («from» name : String) (value : Wire)
+  /-- An event of the topic `name` that the service or external `declaredBy` lists. -/
+  | event (declaredBy name : String) (value : Wire)
   | responded (to : String) (response : Response)
   | applied (value : Wire)
   | sent (id external name : String) (payload : Wire)
@@ -36,7 +36,7 @@ def Line.kvs : Line → List (String × Wire)
   | .request id n c i => [("caller", c), ("id", .str id), ("in", .str "request"), ("name", .str n), ("payload", i)]
   | .response to (.ok v) => [("in", .str "response"), ("ok", v), ("to", .str to)]
   | .response to (.error v) => [("error", v), ("in", .str "response"), ("to", .str to)]
-  | .event f n v => [("from", .str f), ("in", .str "event"), ("name", .str n), ("value", v)]
+  | .event f n v => [("declaredBy", .str f), ("in", .str "event"), ("name", .str n), ("value", v)]
   | .responded to .accepted => [("out", .str "response"), ("outcome", .str "accepted"), ("to", .str to)]
   | .responded to (.resolved v) => [("out", .str "response"), ("outcome", .str "resolved"), ("result", v),
       ("to", .str to)]
@@ -177,7 +177,7 @@ def Line.read (kvs : List (String × Wire)) : Except MalformedLine Line := do
       | some v, _ => pure (.response (← str kvs "to") (.ok v))
       | none, some v => pure (.response (← str kvs "to") (.error v))
       | none, none => throw (.missingKey "ok")
-    | "event" => pure (.event (← str kvs "from") (← str kvs "name") (← need kvs "value"))
+    | "event" => pure (.event (← str kvs "declaredBy") (← str kvs "name") (← need kvs "value"))
     | t => throw (.unknownTag "in" t)
   | none, some _ => match ← str kvs "out" with
     | "response" => do

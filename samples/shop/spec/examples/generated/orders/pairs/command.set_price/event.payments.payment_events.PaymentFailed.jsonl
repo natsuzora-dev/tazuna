@@ -2,4 +2,4 @@
 {"caller":{"Staff":{}},"id":"1","in":"request","name":"set_price","payload":{"NewPrice":{"price":1,"sku":"MUG"}}}
 {"out":"response","outcome":"accepted","to":"1"}
 {"out":"event","value":{"PriceSet":{"price":1,"sku":"MUG"}}}
-{"from":"payments","in":"event","name":"payment_events","value":{"PaymentFailed":{"order":"0"}}}
+{"declaredBy":"payments","in":"event","name":"payment_events","value":{"PaymentFailed":{"order":"0"}}}

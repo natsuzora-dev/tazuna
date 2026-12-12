@@ -9,4 +9,4 @@
 {"out":"response","outcome":"accepted","to":"3"}
 {"out":"event","value":{"OrderCancelled":{"order":{"fresh":"id1"},"reason":{"ByCustomer":{}}}}}
 {"external":"mailer","id":"r1","name":"send","out":"request","payload":{"Mail":{"about":{"OrderCancellation":{"order":{"fresh":"id1"}}},"to":"MUG"}}}
-{"from":"payments","in":"event","name":"payment_events","value":{"PaymentFailed":{"order":{"fresh":"id1"}}}}
+{"declaredBy":"payments","in":"event","name":"payment_events","value":{"PaymentFailed":{"order":{"fresh":"id1"}}}}

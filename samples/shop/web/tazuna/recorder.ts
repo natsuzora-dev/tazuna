@@ -154,7 +154,7 @@ export function recordService(service: Service, recorder: Recorder): Service {
       if (!inbound) throw new Error(`${service.name} got ${message.type}, which it does not subscribe to`);
       await recorder.input(async () => {
         const value = variant(inbound.variant, inbound.toSpec(message.payload, recorder.id));
-        recorder.write({ in: "event", from: inbound.from, name: inbound.topic, value });
+        recorder.write({ in: "event", declaredBy: inbound.declaredBy, name: inbound.topic, value });
         await service.handle(message);
         published();
       });

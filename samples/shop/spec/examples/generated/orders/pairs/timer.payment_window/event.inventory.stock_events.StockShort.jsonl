@@ -9,4 +9,4 @@
 {"in":"timer","key":{"fresh":"id1"},"machine":"payment_window"}
 {"out":"event","value":{"OrderCancelled":{"order":{"fresh":"id1"},"reason":{"ByShop":{"reason":{"NotPaidInTime":{}}}}}}}
 {"external":"mailer","id":"r1","name":"send","out":"request","payload":{"Mail":{"about":{"OrderCancellation":{"order":{"fresh":"id1"}}},"to":"MUG"}}}
-{"from":"inventory","in":"event","name":"stock_events","value":{"StockShort":{"order":{"fresh":"id1"}}}}
+{"declaredBy":"inventory","in":"event","name":"stock_events","value":{"StockShort":{"order":{"fresh":"id1"}}}}

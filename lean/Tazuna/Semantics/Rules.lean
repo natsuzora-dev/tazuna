@@ -666,7 +666,7 @@ def Defs.freshNameRules {G : List Ty} (defs : Defs G) : List Finding :=
     | .call _ [_, .lit (.str _)] _ => none
     | u => some (.nameNotLiteral u.place .fresh)
 
-/-- A subscription's topic as `<declaring side>.<name>`, which a trace's event line names by its `from` and `name`. -/
+/-- A subscription's topic as `<declaring side>.<name>`, which a trace's event line names by its `declaredBy` and `name`. -/
 def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV String v.event) : String := sub.declaredBy ++ "." ++ sub.name
 
 def ServiceV.eventNames (v : ServiceV) : List String := v.subscriptions.map v.eventName

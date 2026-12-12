@@ -10,4 +10,4 @@
 {"out":"event","value":{"OrderCancelled":{"order":{"fresh":"id1"},"reason":{"ByCustomer":{}}}}}
 {"external":"mailer","id":"r1","name":"send","out":"request","payload":{"Mail":{"about":{"OrderCancellation":{"order":{"fresh":"id1"}}},"to":"MUG"}}}
 {"error":{"Undeliverable":{}},"in":"response","to":"r1"}
-{"from":"inventory","in":"event","name":"stock_events","value":{"StockShort":{"order":{"fresh":"id1"}}}}
+{"declaredBy":"inventory","in":"event","name":"stock_events","value":{"StockShort":{"order":{"fresh":"id1"}}}}

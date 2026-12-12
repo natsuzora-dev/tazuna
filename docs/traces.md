@@ -26,8 +26,8 @@ This is a test input of the todo sample, `samples/todo/spec/examples/generated/t
 The header names the service.
 Each later line is an input of the service (`in`) or an output (`out`).
 The inputs are requests, responses to the service's requests, events of subscribed topics, clock lines and timer lines.
-An event input names the service or external that lists its topic in `from`, the topic in `name`, and carries the event, as in `{"from":"orders","in":"event","name":"order_events","value":{"PaymentDue":{"amount":1,"order":"0"}}}` from the shop sample.
-`from` is always written, as a request's `external` is, so a line reads the same however many topics of one name the service subscribes to.
+An event input names the service or external that lists its topic in `declaredBy`, the topic in `name`, and carries the event, as in `{"declaredBy":"orders","in":"event","name":"order_events","value":{"PaymentDue":{"amount":1,"order":"0"}}}` from the shop sample.
+`declaredBy` is always written, as a request's `external` is and as an event's input kind names it, so a line reads the same however many topics of one name the service subscribes to.
 The event the subscription's `wrap` makes of the value follows from the spec and the line, so no line writes it.
 The `out` lines after an event input hold the rest of what the service did about it, such as the events its own commands applied and the requests it sent.
 A trace starts at time 0.
@@ -50,7 +50,7 @@ A timer line fires the timer of the instance its `machine` and `key` name, at th
 | `"in":"request"` | `caller`, `id`, `name`, `payload` |
 | `"in":"response"` | `ok`, `to` |
 | `"in":"response"` | `error`, `to` |
-| `"in":"event"` | `from`, `name`, `value` |
+| `"in":"event"` | `declaredBy`, `name`, `value` |
 | `"out":"response"`, `"outcome":"accepted"` | `to` |
 | `"out":"response"`, `"outcome":"resolved"` | `result`, `to` |
 | `"out":"response"`, `"outcome":"rejected"` | `rejection`, `to` |

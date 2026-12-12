@@ -1,2 +1,2 @@
 {"format":1,"service":"counter"}
-{"from":"mail","in":"event","name":"nope","value":1}
+{"declaredBy":"mail","in":"event","name":"nope","value":1}

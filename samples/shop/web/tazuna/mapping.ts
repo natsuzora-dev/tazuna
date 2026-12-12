@@ -85,7 +85,7 @@ interface InboundEntry<P> {
 export interface Inbound extends InboundEntry<unknown> {
   /** The app's event type, and the spec's topic with the service that lists it. */
   type: string;
-  from: string;
+  declaredBy: string;
   topic: string;
 }
 
@@ -126,14 +126,14 @@ function publishes<E extends DomainEvent>(
   };
 }
 
-/** The events a service subscribes to of the topic `topic`, which `from` lists and whose events are `E`. */
+/** The events a service subscribes to of the topic `topic`, which `declaredBy` lists and whose events are `E`. */
 function inbound<E extends DomainEvent>(
-  from: string,
+  declaredBy: string,
   topic: string,
   events: { [T in E["type"]]?: InboundEntry<PayloadOf<E, T>> },
 ): Inbound[] {
   return Object.entries(byType<InboundEntry<unknown>>(events)).flatMap(([type, entry]) =>
-    entry ? [{ type, from, topic, ...entry }] : [],
+    entry ? [{ type, declaredBy, topic, ...entry }] : [],
   );
 }
 

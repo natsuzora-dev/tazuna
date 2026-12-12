@@ -2,4 +2,4 @@
 {"caller":{"Staff":{}},"id":"1","in":"request","name":"restock_product","payload":{"Delivery":{"sku":"MUG","units":1}}}
 {"out":"response","outcome":"accepted","to":"1"}
 {"out":"event","value":{"ProductRestocked":{"sku":"MUG","units":1}}}
-{"from":"orders","in":"event","name":"order_events","value":{"OrderPaid":{"order":"0"}}}
+{"declaredBy":"orders","in":"event","name":"order_events","value":{"OrderPaid":{"order":"0"}}}
