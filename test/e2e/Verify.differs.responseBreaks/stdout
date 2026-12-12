@@ -1,0 +1,1 @@
+{"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"responseBreaks","kind":"Verify.differs","line":9,"trace":"traces/negative-lookup.jsonl"}

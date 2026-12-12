@@ -32,6 +32,10 @@ fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
   tazuna.external_command()
 }
 
+fn bounces() -> tazuna.Topic(Int) {
+  tazuna.topic()
+}
+
 fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   let r = ctx.data
   case e {
@@ -146,7 +150,9 @@ fn counter() -> tazuna.Service(Data) {
       tazuna.declare_query(find()),
       tazuna.declare_query(seen()),
     ],
-    subscriptions: [],
+    subscriptions: [
+      tazuna.subscribe(to: bounces(), wrap: fn(_n: Int) { Pinged }),
+    ],
     machines: [watch()],
     reactions: [],
     invariants: [tazuna.rule("under_50", fn(r: Data) { r.total < 50 })],
@@ -159,6 +165,7 @@ pub fn spec() -> tazuna.Spec {
   tazuna.spec(services: [tazuna.any_service(counter())], externals: [
     tazuna.external(name: "mail", declarations: [
       tazuna.declare_external_command(send()),
+      tazuna.declare_topic(bounces()),
     ]),
   ])
 }
@@ -181,7 +188,7 @@ pub fn model() -> tazuna.Model {
           max_states: 1,
           advances: [],
           values: tazuna.values(
-            ints: [],
+            ints: [1],
             strings: ["a"],
             dates: [],
             outside_ids: 1,

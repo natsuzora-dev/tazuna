@@ -1,0 +1,9 @@
+{"format":1,"service":"counter"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":1}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"Added":{"amount":1}}}
+{"caller":{"User":{}},"id":"2","in":"request","name":"add","payload":1}
+{"out":"response","outcome":"accepted","to":"2"}
+{"out":"event","value":{"Added":{"amount":1}}}
+{"external":"registry","id":"r-1","name":"lookup","out":"request","payload":2}
+{"in":"response","ok":-1,"to":"r-1"}

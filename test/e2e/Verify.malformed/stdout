@@ -1,5 +1,6 @@
 {"cause":"notJson","kind":"Verify.malformed","line":3,"message":"offset 0: unexpected end of input","trace":"traces/blank-line.jsonl"}
 {"cause":"notJson","kind":"Verify.malformed","line":2,"message":"offset 23: the key advance appears twice","trace":"traces/duplicate-key.jsonl"}
+{"cause":"empty","kind":"Verify.malformed","line":1,"trace":"traces/empty.jsonl"}
 {"cause":"extraKey","key":"extra","kind":"Verify.malformed","line":2,"trace":"traces/extra-key.jsonl"}
 {"cause":"notType","handle":"find","kind":"Verify.malformed","line":2,"part":"payload","trace":"traces/fresh-string.jsonl"}
 {"cause":"noHeader","kind":"Verify.malformed","line":1,"trace":"traces/header-key.jsonl"}
@@ -8,8 +9,18 @@
 {"cause":"extraKey","key":"time","kind":"Verify.malformed","line":2,"trace":"traces/line-time.jsonl"}
 {"cause":"missingKey","key":"key","kind":"Verify.malformed","line":2,"trace":"traces/missing-key.jsonl"}
 {"cause":"keyType","jsonType":"non-negative integer","key":"advance","kind":"Verify.malformed","line":2,"trace":"traces/negative-advance.jsonl"}
+{"cause":"notObject","kind":"Verify.malformed","line":2,"trace":"traces/not-object.jsonl"}
+{"cause":"notType","handle":"total","kind":"Verify.malformed","line":2,"part":"caller","trace":"traces/not-type-caller.jsonl"}
+{"cause":"notType","handle":"mail.bounces","kind":"Verify.malformed","line":2,"part":"event","trace":"traces/not-type-event.jsonl"}
+{"cause":"notType","handle":"watch","kind":"Verify.malformed","line":2,"part":"key","trace":"traces/not-type-key.jsonl"}
+{"cause":"notType","handle":"mail.send","kind":"Verify.malformed","line":13,"part":"response","trace":"traces/not-type-response.jsonl"}
 {"cause":"otherFormat","format":2,"kind":"Verify.malformed","line":1,"reads":1,"trace":"traces/other-version.jsonl"}
+{"cause":"outLine","kind":"Verify.malformed","line":2,"trace":"traces/out-line.jsonl"}
+{"cause":"unknownService","kind":"Verify.malformed","line":1,"service":"nobody","trace":"traces/unknown-service.jsonl"}
+{"cause":"unknownTag","held":"nope","key":"in","kind":"Verify.malformed","line":2,"trace":"traces/unknown-tag.jsonl"}
+{"cause":"unlisted","handle":"nope","kind":"Verify.malformed","line":2,"trace":"traces/unlisted-machine.jsonl","what":"machine"}
 {"cause":"unlisted","handle":"nope","kind":"Verify.malformed","line":2,"trace":"traces/unlisted-request.jsonl","what":"request"}
+{"cause":"unlisted","handle":"mail.nope","kind":"Verify.malformed","line":2,"trace":"traces/unlisted-topic.jsonl","what":"topic"}
 {"cause":"unshownId","idName":"t-1","kind":"Verify.malformed","line":2,"trace":"traces/unshown-id.jsonl"}
 {"cause":"unshownId","idName":"r-9","kind":"Verify.malformed","line":2,"trace":"traces/unshown-request.jsonl"}
 {"cause":"wideString","kind":"Verify.malformed","line":2,"string":"𰀀","trace":"traces/wide.jsonl"}

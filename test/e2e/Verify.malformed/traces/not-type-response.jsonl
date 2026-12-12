@@ -1,0 +1,13 @@
+{"format":1,"service":"counter"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":5}
+{"out":"response","outcome":"accepted","to":"1"}
+{"out":"event","value":{"Added":{"amount":5}}}
+{"out":"event","value":{"Tagged":{"id":{"fresh":"id1"}}}}
+{"caller":{"User":{}},"id":"2","in":"request","name":"add","payload":1}
+{"out":"response","outcome":"accepted","to":"2"}
+{"out":"event","value":{"Added":{"amount":1}}}
+{"out":"event","value":{"Tagged":{"id":{"fresh":"id2"}}}}
+{"advance":10,"in":"clock"}
+{"in":"timer","key":0,"machine":"watch"}
+{"external":"mail","id":"r-1","name":"send","out":"request","payload":6}
+{"in":"response","ok":"x","to":"r-1"}
