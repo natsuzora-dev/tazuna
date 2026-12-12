@@ -7,12 +7,6 @@ import Std.Sync.Semaphore
 
 namespace Tazuna.Smt
 
-/-- How many scripts the run's questions sent the solver, an answer the cache keeps counted as sent. -/
-structure Tally where
-  scripts : Nat := 0
-
-def Tally.add (a b : Tally) : Tally := ⟨a.scripts + b.scripts⟩
-
 /-- A z3 executable that passed the hash check: only an official Z3 `z3Version` build of `z3Builds`, whose answers
 every platform checks, runs. `Z3.verified` is its only maker, so a `Solver`, which starts no other executable, asks no
 other z3. The check holds for the file as `Z3.verified` read it; a file changed after it is outside what the type can
@@ -51,7 +45,8 @@ structure Solver where
   /-- Set once a question ran past `timeoutMs`: every running question is then killed, and no other starts. -/
   overran : IO.Ref Bool
   running : IO.Ref Nat
-  tally : IO.Ref Tally
+  /-- How many scripts the run's questions sent the solver, an answer the cache keeps counted as sent. -/
+  scripts : IO.Ref Nat
   /-- Held while a z3 starts. On Windows, Lean's runtime starts a process with every inheritable handle of the engine,
   and the write end of a z3's output pipe stays inheritable until its own start returns; a z3 started in between
   would hold it, so that output would end only when both exited and a quick question could run past the safety net.
@@ -60,10 +55,10 @@ structure Solver where
   `#check_tazuna_links` refuses as code no proof sees. -/
   starting : Std.Mutex Unit
 
-def Solver.new (z3 : Z3) (tally : IO.Ref Tally) : IO Solver :=
-  return { z3, tally, overran := ← IO.mkRef false, running := ← IO.mkRef 0, starting := ← Std.Mutex.new () }
+def Solver.new (z3 : Z3) : IO Solver :=
+  return { z3, scripts := ← IO.mkRef 0, overran := ← IO.mkRef false, running := ← IO.mkRef 0, starting := ← Std.Mutex.new () }
 
-def Solver.count (s : Solver) (t : Tally) : IO Unit := s.tally.modify (·.add t)
+def Solver.count (s : Solver) (scripts : Nat) : IO Unit := s.scripts.modify (· + scripts)
 
 def Solver.drain (s : Solver) : IO Unit := do
   while (← s.running.get) > 0 do
@@ -75,11 +70,11 @@ def overranMessage : String :=
 /-- z3 runs from beside the engine, where the launcher puts the build it fetched, and from nowhere else, so no PATH
 decides which z3 answers and no message names a directory of the machine. The path is made absolute once, so the file
 `Z3.verified` reads is the one every process starts. -/
-def Solver.find (tally : IO.Ref Tally) : IO Solver := do
+def Solver.find : IO Solver := do
   let beside := (← IO.appDir) / (if System.Platform.isWindows then "z3.exe" else "z3")
   unless ← beside.pathExists do
     throw (.userError s!"there is no z3 beside the engine: put the official Z3 {z3Version} build there")
-  Solver.new (← Z3.verified (← IO.FS.realPath beside).toString) tally
+  Solver.new (← Z3.verified (← IO.FS.realPath beside).toString)
 
 /-- Runs z3 with `args` under the safety net: none where it ran past `timeoutMs`, or another question did, and was
 killed; else its exit code and what it printed. -/
@@ -132,7 +127,7 @@ def modelOf (vs : List (Nat × Val)) : Model :=
     selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0 }
 
 def Solver.runKeyed (s : Solver) (q : Keyed) : IO Answer := do
-  s.count ⟨1⟩
+  s.count 1
   let answerFile := (Dir.BuildFile.answer s.z3.digest (.of q.key)).place
   if ← answerFile.path.pathExists then
     return (Answer.parse (← IO.FS.readFile answerFile.path) q.shows).named q.names.back
@@ -189,18 +184,18 @@ def Solver.runCached (s : Solver) (script : Script) : IO (Answer × Keyed) := do
 
 def directKey (inputs name : List String) : String := Sha256.hex (frame [frame inputs, frame name]).toUTF8
 
-def entryText (q : Keyed) (t : Tally) : String :=
+def entryText (q : Keyed) (scripts : Nat) : String :=
   let nums (ns : List Nat) : String := " ".intercalate (ns.map toString)
-  q.key ++ "\n" ++ nums q.names.back.toList ++ "\n" ++ nums q.shows ++ s!"\n{t.scripts}"
+  q.key ++ "\n" ++ nums q.names.back.toList ++ "\n" ++ nums q.shows ++ s!"\n{scripts}"
 
-def entryOf (text : String) : Option (String × Array Nat × List Nat × Tally) :=
+def entryOf (text : String) : Option (String × Array Nat × List Nat × Nat) :=
   let nums (line : String) : Option (List Nat) := ((line.splitOn " ").filter (· ≠ "")).mapM String.toNat?
   match text.splitOn "\n" with
-  | [key, back, shows, tally] => do
-    pure (key, (← nums back).toArray, ← nums shows, ⟨← tally.toNat?⟩)
+  | [key, back, shows, scripts] => do
+    pure (key, (← nums back).toArray, ← nums shows, ← scripts.toNat?)
   | _ => none
 
-def Solver.cached (s : Solver) (direct : String) : IO (Option (Answer × Tally)) := do
+def Solver.cached (s : Solver) (direct : String) : IO (Option (Answer × Nat)) := do
   let entry := (Dir.BuildFile.direct s.z3.digest (.of direct)).place.path
   if ← entry.pathExists then
     let some (key, back, shows, t) := entryOf (← IO.FS.readFile entry) | return none
@@ -214,17 +209,11 @@ def Solver.ask (s : Solver) (direct : String) (script : Script) : IO Answer := d
     s.count t
     return a
   let entry := (Dir.BuildFile.direct s.z3.digest (.of direct)).place
-  let mine ← IO.mkRef ({} : Tally)
-  let (a, q) ← { s with tally := mine }.runCached script
+  let mine ← IO.mkRef 0
+  let (a, q) ← { s with scripts := mine }.runCached script
   let t ← mine.get
   s.count t
   if a.cacheable then entry.write (entryText q t)
   return a
-
-structure Obligation (α : Type) where
-  /-- Which question of its spec it is, unique among them: its direct key's part (`directKey`). -/
-  name : List String
-  script : Script
-  read : Answer → α
 
 end Tazuna.Smt

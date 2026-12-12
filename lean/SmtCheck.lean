@@ -644,7 +644,7 @@ def hangCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
     return false
 
 def check (z3 : String) : IO Bool := do
-  let solver ← Solver.new (← Z3.verified z3) (← IO.mkRef {})
+  let solver ← Solver.new (← Z3.verified z3)
   let mut ok := (← otherBuildCheck) && (← hangCheck solver)
   for c in checks do
     unless ← c solver do ok := false

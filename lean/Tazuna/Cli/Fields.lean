@@ -333,8 +333,6 @@ inductive Undecided where
   | unknown (cause : Smt.Unknown)
   | unreadModel (gap : String)
 
-def unknownCause (c : Smt.Unknown) : {t // t ∈ Smt.Unknown.Tag.all.map (·.name)} := ⟨c.name, by cases c <;> decide⟩
-
 /-- A counterexample to induction: the state and input of a step that breaks the target, and how it ends. -/
 structure Cex where
   state : Trace.CanonicalWire

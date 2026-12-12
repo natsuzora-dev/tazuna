@@ -90,10 +90,6 @@ inductive KindQuestion (v : ServiceV) where
   | deadline (j : Fin v.deadlines.length)
 deriving DecidableEq
 
-def KindQuestion.ofTarget {v : ServiceV} : Option FaultTarget → KindQuestion v
-  | some g => .fault g
-  | none => .bounds
-
 /-- What a target's lines read of the service `v` for it: a deadline target's deadline, by its place in
 `v.deadlines`. -/
 @[reducible] def Target.Objects (v : ServiceV) : Target → Type

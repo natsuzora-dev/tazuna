@@ -239,9 +239,6 @@ def targetArms : List (String × List Slot) := Cli.Target.Tag.all.flatMap target
 
 def targetShape : Shape := .union targetArms
 
-/-- Every tag of a target. -/
-def Cli.targetTags : List String := targetArms.map (·.1)
-
 def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
   | .run => Step.Assumption.Tag.all.map fun t => (t.name, [req .checkedBy])
   | .timerLate => [(Cli.Assumed.Tag.timerLate.name, [req .machine, req .lateBy, req .checkedBy])]

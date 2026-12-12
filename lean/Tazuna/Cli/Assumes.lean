@@ -47,11 +47,6 @@ def Assumed.checkedBy : Assumed → CheckedBy
 
 ctor_tags Assumed
 
-/-- The assumption's tag: a run assumption's own constructor, else the `Assumed` one. -/
-def Assumed.tagName : Assumed → String
-  | .run a => a.tag.name
-  | a => a.tag.name
-
 def Assumed.key : Assumed → Nat × Nat × String × String
   | .run a => (0, a.ctorIdx, "", "")
   | .timerLate m _ | .timerUnbounded m => (1, 0, m, "")

@@ -495,19 +495,6 @@ fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> tazuna.Deadline(
   )
 }
 
-fn an_order() -> NewOrder {
-  NewOrder(
-    customer: "Aiko",
-    email: "aiko@example.com",
-    address: "1-2-3 Shibuya, Tokyo",
-    lines: bag.from_list([mug()]),
-  )
-}
-
-fn mug() -> shared.Line {
-  shared.Line(sku: "MUG-01", quantity: 2, unit_price: 1800)
-}
-
 /// How far prove, explore and search look in this service.
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
