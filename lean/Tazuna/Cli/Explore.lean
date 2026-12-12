@@ -350,7 +350,7 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
     if r.opts.only.isSome && runs.all (·.flow matches .omitted) then
       services := services.push ⟨sv, runs⟩
       continue
-    let sc := cm.scope v sv.mem
+    let sc := (cm.scope v sv.mem).1
     let tries := triesOf c sc v
     let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepthNat, sc.maxStatesNat, _, rfl,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2,

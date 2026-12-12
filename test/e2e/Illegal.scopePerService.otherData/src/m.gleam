@@ -64,9 +64,7 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: namesake(),
-        bounds: tazuna.bounds(max_items: 3, except: [
-          tazuna.bound(of: fn(d: Other) { d.items }, max_items: 2),
-        ]),
+        bounds: tazuna.bounds(max_items: 3, except: []),
         explore: tazuna.explore(
           max_depth: 0,
           max_states: 1,

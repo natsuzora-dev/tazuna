@@ -558,19 +558,13 @@ structure ModelV where
   budgets : List BudgetV
   place : SpecPlace
 
-def ScopeV.boundsFor (sc : ScopeV) (v : ServiceV) : List (BoundV v.data) :=
-  match Ty.same sc.data v.data with
-  | some ⟨h⟩ => h ▸ sc.except
-  | none => []
-
-def ScopeV.boundsOf (sc : ScopeV) (v : ServiceV) : BoundsV v.data :=
-  { maxItems := sc.maxItems, except := sc.boundsFor v, maxSteps := sc.maxSteps }
+/-- The scope's bounds, of a data type its own is. -/
+def ScopeV.boundsAt (sc : ScopeV) {d : Ty} (h : sc.data = d) : BoundsV d :=
+  { maxItems := sc.maxItems, except := h ▸ sc.except, maxSteps := sc.maxSteps }
 
 def ScopeV.maxDepthNat (sc : ScopeV) : Nat := sc.maxDepth.toNat
 def ScopeV.maxStatesNat (sc : ScopeV) : Nat := sc.maxStates.toNat
 def ModelV.resourceLimitNat (m : ModelV) : Nat := m.resourceLimit.toNat
-
-def ModelV.scopeOf (m : ModelV) (v : ServiceV) : Option ScopeV := m.scopes.find? (·.service == v.name)
 
 def Dsl.val : Dsl → List Ty → Carrier
   | .fresh, _ => Dsl.base .fresh []

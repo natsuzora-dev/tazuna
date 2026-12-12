@@ -67,10 +67,10 @@ inductive Illegal where
   would read as a verdict. -/
   | minimum
   /-- A model gives a service of the spec no scope or more than one, or gives a scope to a service the spec does not
-  have. -/
+  have: none of that name, or one of that name with another data type. -/
   | scopePerService
-  /-- A setting of a scope names what its service does not have: a `bound` reads another data type, a `values_for`
-  names no input kind of the service, or an `instances_bound` names no machine of it. -/
+  /-- A setting of a scope names what its service does not have: a `values_for` names no input kind of the service, or
+  an `instances_bound` names no machine of it. -/
   | notInService
   /-- One scope holds two `values_for` of one input kind or two bounds of one collection. -/
   | duplicateSetting
@@ -890,21 +890,40 @@ def ModelV.leasts (m : ModelV) : List Least :=
       (sc.values :: sc.valuesExcept.map (·.values)).map (fun vs => ⟨vs.place, "outside_ids", vs.outsideIds, .zero⟩) ++
       [⟨sc.searchPlace, "max_steps", sc.maxSteps, .one⟩]
 
+/-- The one scope the model gives the service, of the service's data type, or why there is none. -/
+def ModelV.scopeFor (m : ModelV) (v : ServiceV) : Except ModelFinding { sc : ScopeV // sc.data = v.data } :=
+  match m.scopes.filter (·.service == v.name) with
+  | [] => .error (.scopePerService m.place v.name .none)
+  | [sc] => match Ty.same sc.data v.data with
+    | some ⟨h⟩ => .ok ⟨sc, h⟩
+    | none => .error (.scopePerService sc.place v.name .unknown)
+  | _ :: sc :: _ => .error (.scopePerService sc.place v.name .several)
+
+theorem ModelV.scopeFor_mem {m : ModelV} {v : ServiceV} {sc : { sc : ScopeV // sc.data = v.data }}
+    (h : m.scopeFor v = .ok sc) : sc.1 ∈ m.scopes := by
+  unfold ModelV.scopeFor at h
+  split at h
+  · cases h
+  · rename_i sc' hf
+    split at h
+    · cases h
+      exact (List.mem_filter.1 (hf ▸ List.mem_singleton_self sc')).1
+    · cases h
+  · cases h
+
 def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
   let services := spec.services.map (·.name)
   let limit := (Least.below m.leasts).map .minimum
   let unknown := (m.scopes.filter fun sc => !services.contains sc.service).map fun sc =>
     .scopePerService sc.place sc.service .unknown
   let perService := spec.services.flatMap fun v =>
-    match m.scopes.filter (·.service == v.name) with
-    | [] => [.scopePerService m.place v.name .none]
-    | [sc] =>
-      let data := if sc.except.isEmpty || (Ty.same sc.data v.data).isSome then [] else
-        [.notInService sc.boundsPlace v.name .bound]
+    match m.scopeFor v with
+    | .error f => [f]
+    | .ok ⟨sc, hd⟩ =>
       let values := (sc.valuesExcept.filter fun vs => !v.inputKind vs.input).map (fun vs =>
           .notInService vs.place v.name .valuesFor) ++
         (laterDups (·.text v) sc.valuesExcept).map fun vs => .duplicateSetting vs.place v.name .valuesFor
-      let b := sc.boundsOf v
+      let b := sc.boundsAt hd
       let fields := collectionFields v.data
       let named := b.except.map fun c => match c.of with
         | .instances m _ _ => if v.machines.any (·.name == m) then c.of.text else none
@@ -915,8 +934,7 @@ def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
           | .instances .. => .notInService c.place v.name .instancesBound
           | _ => .boundField c.place v.name)) ++
         sc.notCollections.map (.boundField · v.name)
-      data ++ values ++ boundFindings
-    | _ :: sc :: _ => [.scopePerService sc.place v.name .several]
+      values ++ boundFindings
   limit ++ unknown ++ perService
 
 theorem ModelV.floors_of_illegal {spec : SpecV} {m : ModelV} (h : m.illegal spec = []) :
@@ -930,18 +948,13 @@ theorem ModelV.resourceLimit_pos {m : ModelV} (hf : ∀ r ∈ m.leasts, r.least 
   simp only [ModelV.resourceLimitNat]
   omega
 
-theorem ModelV.scopeOf_isSome {spec : SpecV} {m : ModelV} (h : m.illegal spec = []) :
-    ∀ v ∈ spec.services, (m.scopeOf v).isSome := by
-  intro v hv
+/-- Check passing the model finds each service's scope. -/
+theorem ModelV.scopeFor_ok {spec : SpecV} {m : ModelV} (h : m.illegal spec = []) {v : ServiceV}
+    (hv : v ∈ spec.services) {f : ModelFinding} (hf : m.scopeFor v = .error f) : False := by
   simp only [ModelV.illegal] at h
   have hv' := List.flatMap_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).2 v hv
-  unfold ModelV.scopeOf
-  cases hf : m.scopes.filter (·.service == v.name) with
-  | nil => simp [hf] at hv'
-  | cons sc rest =>
-    have hsc : sc ∈ m.scopes.filter (·.service == v.name) := by simp [hf]
-    rw [List.mem_filter] at hsc
-    exact List.find?_isSome.2 ⟨sc, hsc.1, hsc.2⟩
+  rw [hf] at hv'
+  cases hv'
 
 /-- The rules' names, in the order the spec lists them. -/
 def RuleV.names {t : Ty} (rs : List (RuleV t)) : List String := rs.map (·.name.1)

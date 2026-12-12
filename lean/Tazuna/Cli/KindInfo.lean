@@ -181,8 +181,8 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       "Raise the bound at the line's place, or write a smaller value.", docOf% Ir.Illegal.initialBounds)
     | .minimum => ("A number the spec or the model writes is below its least value.",
       "Set `number` at the line's place to `least` or more.", docOf% Ir.Illegal.minimum)
-    | .scopePerService => ("A model gives a service no scope or several, or gives one to a service the spec does not \
-        have.", "Give each service of the spec exactly one scope in the model's scopes.",
+    | .scopePerService => ("A model gives a service no scope or several, or a scope to a service the spec does not \
+        have or of another data type.", "Give each service of the spec exactly one scope in the model's scopes.",
       docOf% Ir.Illegal.scopePerService)
     | .notInService => ("A setting of a scope names something its service does not have.",
       "Name an input kind, collection or machine of the scope's service.", docOf% Ir.Illegal.notInService)

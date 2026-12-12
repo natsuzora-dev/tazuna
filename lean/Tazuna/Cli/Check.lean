@@ -189,16 +189,11 @@ theorem gapsAt_nil (c : CheckedSpec) (bounds : ∀ v ∈ c.spec.services, Bounds
   have := List.all_eq_true.1 h ⟨v, hv⟩ (List.mem_attach _ _)
   simpa using this
 
-theorem boundsFor_reach {P : List AnySite} {sc : ScopeV} {v : ServiceV} (h : ∀ x ∈ sc.except, x.of.Reach P) :
-    ∀ x ∈ sc.boundsFor v, x.of.Reach P := by
+theorem boundsAt_reach {P : List AnySite} {sc : ScopeV} {d : Ty} (hd : sc.data = d)
+    (h : ∀ x ∈ sc.except, x.of.Reach P) : ∀ x ∈ (sc.boundsAt hd).except, x.of.Reach P := by
   obtain ⟨_, data, _, except, _, _, _, _, _, _, _, _, _, _⟩ := sc
-  unfold ScopeV.boundsFor
-  split
-  · rename_i hr _
-    simp only at hr
-    subst hr
-    exact h
-  · intro x hx; cases hx
+  subst hd
+  exact h
 
 /-- The labels of the `fresh` calls a command reaches from its `decide` and `ensures`, each call once. -/
 def freshLabelsOf {d e c : Ir.Ty} (x : Ir.CommandV d e c) : List (String × SpecPlace) :=
@@ -252,17 +247,18 @@ private def specOf (j : Trace.Wire) (root : String) : Except Refusal Ir.CheckedS
 structure ModelParts where
   checked : Ir.CheckedSpec
   model : Ir.ModelV
-  scope : ∀ v ∈ checked.spec.services, Ir.ScopeV
+  /-- Each service's one scope, of its data type. -/
+  scope : ∀ v ∈ checked.spec.services, { sc : Ir.ScopeV // sc.data = v.data }
   /-- Each number the model gives is at least its floor (`ModelV.leasts`). -/
   floors : ∀ r ∈ model.leasts, r.least ≤ r.value
   /-- Every encoding of each service that prove and search build has terms at its scope's bounds, so no judging
   command meets a construct it cannot encode: check refuses the model otherwise (`encodes_of_gaps`). -/
-  encodes : ∀ v (hv : v ∈ checked.spec.services), Encodes (Layout.ofService v ((scope v hv).boundsOf v)) checked.P v
-    (senvAt checked hv ((scope v hv).boundsOf v)) (stateCoded_ofService checked.program.defs (checked.checked v hv))
-    ((scope v hv).boundsOf v).maxStepsNat
+  encodes : ∀ v (hv : v ∈ checked.spec.services), Encodes (Layout.ofService v ((scope v hv).1.boundsAt (scope v hv).2)) checked.P v
+    (senvAt checked hv ((scope v hv).1.boundsAt (scope v hv).2)) (stateCoded_ofService checked.program.defs (checked.checked v hv))
+    ((scope v hv).1.boundsAt (scope v hv).2).maxStepsNat
   /-- Each service's initial state is within its scope's written bounds and has an encoding at them: check refuses
   the model otherwise. -/
-  inits : ∀ v (hv : v ∈ checked.spec.services), initFits (Layout.ofService v ((scope v hv).boundsOf v)) v = true
+  inits : ∀ v (hv : v ∈ checked.spec.services), initFits (Layout.ofService v ((scope v hv).1.boundsAt (scope v hv).2)) v = true
 
 /-- check of the model function `name` of the root module `root` of the IR `j`. -/
 def checkModel (j : Trace.Wire) (root name : String) : Except Refusal ModelParts := do
@@ -275,14 +271,17 @@ def checkModel (j : Trace.Wire) (root name : String) : Except Refusal ModelParts
     let ⟨c, hc, hP, hm⟩ ← checkedOf p s (m.illegal s) name (reach_canon hs)
       (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)
       (Ir.SpecV.tysWithin_canon (Ir.Program.tysIn p p.argsOk () trivial).1)
-    have hscope := Ir.ModelV.scopeOf_isSome hm
-    let scope : ∀ v ∈ c.spec.services, ScopeV := fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv))
-    let bounds : ∀ v ∈ c.spec.services, BoundsV v.data := fun v hv => (scope v hv).boundsOf v
+    let found : ∀ v ∈ c.spec.services, { sc // m.scopeFor v = .ok sc } := fun v hv =>
+      match hs : m.scopeFor v with
+      | .ok sc => ⟨sc, rfl⟩
+      | .error _ => (Ir.ModelV.scopeFor_ok hm (hc ▸ hv) hs).elim
+    let scope : ∀ v ∈ c.spec.services, { sc : ScopeV // sc.data = v.data } := fun v hv => (found v hv).1
+    let bounds : ∀ v ∈ c.spec.services, BoundsV v.data := fun v hv => (scope v hv).1.boundsAt (scope v hv).2
     if hg : c.spec.services.attach.all (fun ⟨v, hv⟩ => (gapsAt c hv (bounds v hv)).isEmpty) = true then
       if hi : c.spec.services.attach.all (fun ⟨v, hv⟩ => initFits (Layout.ofService v (bounds v hv)) v) = true then
         let missing := c.spec.services.attach.flatMap fun ⟨v, hv⟩ =>
-          (Explore.untried (triesOf c (scope v hv) v) v).map fun (k, fs) =>
-            (⟨_, LineOf.valuesMissing (scope v hv).explorePlace name v.name k
+          (Explore.untried (triesOf c (scope v hv).1 v) v).map fun (k, fs) =>
+            (⟨_, LineOf.valuesMissing (scope v hv).1.explorePlace name v.name k
               (fs.map fun (path, l) => (path, l.name))⟩ : AnyLine)
         unless missing.isEmpty do throw missing
         return ⟨c, m, scope, Ir.ModelV.floors_of_illegal hm,
@@ -291,12 +290,12 @@ def checkModel (j : Trace.Wire) (root name : String) : Except Refusal ModelParts
       else
         throw (c.spec.services.attach.filterMap fun ⟨v, hv⟩ =>
           if initFits (Layout.ofService v (bounds v hv)) v then none
-          else some ⟨_, LineOf.initialBounds (scope v hv).boundsPlace name v.name⟩)
+          else some ⟨_, LineOf.initialBounds (scope v hv).1.boundsPlace name v.name⟩)
     else
       have hmr : ∀ sc ∈ m.scopes, ∀ x ∈ sc.except, x.of.Reach c.P :=
         hP ▸ (Ir.Program.reach p () trivial).2.1
-      throw (gapLines c name bounds (fun v hv => (scope v hv).boundsPlace) fun v hv => boundsFor_reach
-        (hmr _ (List.mem_of_find?_eq_some (Option.get_mem (hscope v (hc ▸ hv))))))
+      throw (gapLines c name bounds (fun v hv => (scope v hv).1.boundsPlace) fun v hv => boundsAt_reach _
+        (hmr _ (Ir.ModelV.scopeFor_mem (found v hv).2)))
 
 /-- A model function that check passed. -/
 structure CheckedModel extends ModelParts where
@@ -305,7 +304,7 @@ structure CheckedModel extends ModelParts where
 
 def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.checked.spec.services) :
     Ir.BoundsV v.data :=
-  (cm.scope v hv).boundsOf v
+  (cm.scope v hv).1.boundsAt (cm.scope v hv).2
 
 def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked) :=
   cm.checked.spec.services.attach.map fun ⟨v, hv⟩ =>
