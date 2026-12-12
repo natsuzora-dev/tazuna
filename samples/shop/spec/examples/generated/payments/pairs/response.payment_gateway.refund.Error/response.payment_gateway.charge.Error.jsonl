@@ -1,13 +1,13 @@
 {"format":1,"service":"payments"}
-{"in":"event","name":"order_events","value":{"PaymentDue":{"amount":1,"order":"0"}}}
+{"from":"orders","in":"event","name":"order_events","value":{"PaymentDue":{"amount":1,"order":"0"}}}
 {"out":"event","value":{"ChargeStarted":{"amount":1,"order":"0"}}}
 {"external":"payment_gateway","id":"r1","name":"charge","out":"request","payload":{"Charge":{"amount":1,"order":"0"}}}
 {"in":"response","ok":{"Receipt":{"transaction":""}},"to":"r1"}
 {"out":"event","value":{"ChargeCaptured":{"order":"0","transaction":""}}}
-{"in":"event","name":"order_events","value":{"PaymentDue":{"amount":1,"order":"1"}}}
+{"from":"orders","in":"event","name":"order_events","value":{"PaymentDue":{"amount":1,"order":"1"}}}
 {"out":"event","value":{"ChargeStarted":{"amount":1,"order":"1"}}}
 {"external":"payment_gateway","id":"r2","name":"charge","out":"request","payload":{"Charge":{"amount":1,"order":"1"}}}
-{"in":"event","name":"order_events","value":{"OrderWithdrawn":{"order":"0"}}}
+{"from":"orders","in":"event","name":"order_events","value":{"OrderWithdrawn":{"order":"0"}}}
 {"out":"event","value":{"RefundStarted":{"amount":1,"order":"0","transaction":""}}}
 {"external":"payment_gateway","id":"r3","name":"refund","out":"request","payload":{"Refund":{"amount":1,"transaction":""}}}
 {"error":{"RefundWindowClosed":{}},"in":"response","to":"r3"}

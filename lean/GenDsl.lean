@@ -271,7 +271,7 @@ def protocolModule : String :=
 
 def lineSamples : List Trace.Line :=
   [.clock 0, .timer "m" (.num 0), .request "r" "n" .null .null, .response "r" (.ok .null),
-    .response "r" (.error .null), .event "n" .null, .responded "r" .accepted, .responded "r" (.resolved .null),
+    .response "r" (.error .null), .event "f" "n" .null, .responded "r" .accepted, .responded "r" (.resolved .null),
     .responded "r" (.rejected .null), .responded "r" .invalidCaller, .responded "r" (.invalid []),
     .applied .null, .sent "r" "x" "n" .null]
 

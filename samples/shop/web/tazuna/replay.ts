@@ -93,8 +93,10 @@ async function replay(lines: Line[], service: ServiceName): Promise<Recorder> {
       }
       case "event": {
         const [name, fields] = variantOf(line.value);
-        const inbound = mapping.inbound.find((entry) => entry.source === line.name && entry.variant === name);
-        if (!inbound) throw new Error(`${service} has no inbound event ${line.name} ${name}`);
+        const inbound = mapping.inbound.find(
+          (entry) => entry.from === line.from && entry.topic === line.name && entry.variant === name,
+        );
+        if (!inbound) throw new Error(`${service} has no inbound event ${line.from}.${line.name} ${name}`);
         await target.handle({ id: index, type: inbound.type, payload: inbound.fromSpec(ours(before, fields)) });
         break;
       }

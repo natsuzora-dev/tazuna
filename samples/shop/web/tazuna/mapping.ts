@@ -83,9 +83,10 @@ interface InboundEntry<P> {
 }
 
 export interface Inbound extends InboundEntry<unknown> {
-  /** The app's event type, and the spec's source. */
+  /** The app's event type, and the spec's topic with the service that lists it. */
   type: string;
-  source: string;
+  from: string;
+  topic: string;
 }
 
 export interface ServiceMapping {
@@ -125,13 +126,14 @@ function publishes<E extends DomainEvent>(
   };
 }
 
-/** The events a service subscribes to from `source`, whose publisher's events are `E`. */
+/** The events a service subscribes to of the topic `topic`, which `from` lists and whose events are `E`. */
 function inbound<E extends DomainEvent>(
-  source: string,
+  from: string,
+  topic: string,
   events: { [T in E["type"]]?: InboundEntry<PayloadOf<E, T>> },
 ): Inbound[] {
   return Object.entries(byType<InboundEntry<unknown>>(events)).flatMap(([type, entry]) =>
-    entry ? [{ type, source, ...entry }] : [],
+    entry ? [{ type, from, topic, ...entry }] : [],
   );
 }
 
@@ -179,7 +181,7 @@ const aboutOrder = (name: string): InboundEntry<{ orderId: string }> => ({
   fromSpec: (value) => ({ orderId: specOrderFields.parse(value).order }),
 });
 
-const ordersInbound = inbound<OrdersEvent>("order_events", {
+const ordersInbound = inbound<OrdersEvent>("orders", "order_events", {
   "order.placed": {
     variant: "OrderOpened",
     toSpec: ({ orderId, lines }, id) => ({ order: id(orderId), lines: lines.map(line) }),
@@ -313,11 +315,11 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
       { "order.placed": ({ orderId }) => [orderId] },
     ),
     inbound: [
-      ...inbound<InventoryEvent>("stock_events", {
+      ...inbound<InventoryEvent>("inventory", "stock_events", {
         "stock.reserved": aboutOrder("StockReserved"),
         "stock.reservation_failed": aboutOrder("StockShort"),
       }),
-      ...inbound<PaymentsEvent>("payment_events", {
+      ...inbound<PaymentsEvent>("payments", "payment_events", {
         "payment.captured": aboutOrder("PaymentTaken"),
         "payment.declined": aboutOrder("PaymentFailed"),
       }),

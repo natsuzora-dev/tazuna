@@ -469,16 +469,9 @@ theorem UnresolvedService.wireTys_resolve : (u.resolve hu).wireTys = u.wireTys :
   rfl
 
 theorem UnresolvedService.eventNames_resolve : (u.resolve hu).eventNames = u.eventNames := by
-  have hn : (u.resolve hu).subscriptions.map (·.name) = u.subscriptions.map (·.name) :=
-    map_pmap_congr _ _ _ _ _ fun _ _ => rfl
-  have hc : ∀ n, ((u.resolve hu).subscriptions.filter (·.name == n)).length = (u.subscriptions.filter (·.name == n)).length :=
-      fun n => by
-    have := congrArg (List.countP (· == n)) hn
-    rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]
-    simpa [List.countP_map, Function.comp_def] using this
   refine map_pmap_congr _ _ _ _ hu fun sub hs => ?_
   obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (hu sub hs)
-  simp only [ServiceV.eventName, UnresolvedService.eventName, hc, ho, Option.get_some]
+  simp only [ServiceV.eventName, UnresolvedService.eventName, ho, Option.get_some]
 
 end resolve
 

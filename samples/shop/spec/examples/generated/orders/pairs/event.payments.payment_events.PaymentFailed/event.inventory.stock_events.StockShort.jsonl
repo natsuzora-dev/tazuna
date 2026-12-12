@@ -5,7 +5,7 @@
 {"caller":{"Customer":{}},"id":"2","in":"request","name":"place_order","payload":{"NewOrder":{"email":"MUG","lines":[{"Line":{"quantity":1,"sku":"MUG"}},{"Line":{"quantity":1,"sku":"MUG"}}]}}}
 {"out":"response","outcome":"accepted","to":"2"}
 {"out":"event","value":{"OrderPlaced":{"email":"MUG","lines":[{"Line":{"quantity":1,"sku":"MUG"}},{"Line":{"quantity":1,"sku":"MUG"}}],"order":{"fresh":"id1"},"total":2}}}
-{"in":"event","name":"payment_events","value":{"PaymentFailed":{"order":{"fresh":"id1"}}}}
+{"from":"payments","in":"event","name":"payment_events","value":{"PaymentFailed":{"order":{"fresh":"id1"}}}}
 {"out":"event","value":{"OrderCancelled":{"order":{"fresh":"id1"},"reason":{"ByShop":{"reason":{"PaymentDeclined":{}}}}}}}
 {"external":"mailer","id":"r1","name":"send","out":"request","payload":{"Mail":{"about":{"OrderCancellation":{"order":{"fresh":"id1"}}},"to":"MUG"}}}
-{"in":"event","name":"stock_events","value":{"StockShort":{"order":{"fresh":"id1"}}}}
+{"from":"inventory","in":"event","name":"stock_events","value":{"StockShort":{"order":{"fresh":"id1"}}}}

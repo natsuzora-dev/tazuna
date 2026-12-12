@@ -197,7 +197,7 @@ theorem readIn_congr (v : ServiceV) {s : State v} {b b' : PartialBinding} {l : L
     cases res with
     | ok w => simp only [readIn, hto, hda, hu w (.inl rfl)]
     | error w => simp only [readIn, hto, hda, hu w (.inr rfl)]
-  | event name w =>
+  | event _ name w =>
     have := dc (w := w) (fun x hx => by simp [Line.inNames, hx])
     have u := uc (w := w) (fun x hx => by simp [Line.inNames, hx])
     simp only [readIn, this, u]

@@ -164,7 +164,7 @@ def Recording.inLine [Runnable v] (chk : Ir.Checked P v) (run : Recording v) (hi
   | .event i value, _ =>
     let sub := v.subscriptions.get i
     let (ns, w) := run.names.enc (wire_encodes chk (subscribe_wire i)) value
-    ⟨.event (v.eventName sub) w, ns, run.requests, none⟩
+    ⟨.event sub.declaredBy sub.name w, ns, run.requests, none⟩
   | .clock n, _ => ⟨.clock n, run.names, run.requests, none⟩
   | .timer tm, _ =>
     let (ns, w) := run.names.enc (wire_encodes chk (key_wire tm.machine)) tm.key

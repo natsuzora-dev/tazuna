@@ -9,7 +9,7 @@
 {"out":"response","outcome":"accepted","to":"3"}
 {"out":"event","value":{"OrderPlaced":{"email":"MUG","lines":[{"Line":{"quantity":1,"sku":"MUG"}},{"Line":{"quantity":1,"sku":"MUG"}}],"order":{"fresh":"id2"},"total":2}}}
 {"advance":900000,"in":"clock"}
-{"in":"event","name":"stock_events","value":{"StockShort":{"order":{"fresh":"id1"}}}}
+{"from":"inventory","in":"event","name":"stock_events","value":{"StockShort":{"order":{"fresh":"id1"}}}}
 {"out":"event","value":{"OrderCancelled":{"order":{"fresh":"id1"},"reason":{"ByShop":{"reason":{"NoStock":{}}}}}}}
 {"external":"mailer","id":"r1","name":"send","out":"request","payload":{"Mail":{"about":{"OrderCancellation":{"order":{"fresh":"id1"}}},"to":"MUG"}}}
 {"in":"timer","key":{"fresh":"id2"},"machine":"payment_window"}

@@ -666,19 +666,16 @@ def Defs.freshNameRules {G : List Ty} (defs : Defs G) : List Finding :=
     | .call _ [_, .lit (.str _)] _ => none
     | u => some (.nameNotLiteral u.place .fresh)
 
-/-- The name a trace gives a subscription's event: its name, or `<owner>.<name>` where the service subscribes to two
-topics of that name. -/
-def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV String v.event) : String :=
-  if (v.subscriptions.filter (·.name == sub.name)).length ≤ 1 then sub.name else sub.declaredBy ++ "." ++ sub.name
+/-- A subscription's topic as `<declaring side>.<name>`, which a trace's event line names by its `from` and `name`. -/
+def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV String v.event) : String := sub.declaredBy ++ "." ++ sub.name
 
 def ServiceV.eventNames (v : ServiceV) : List String := v.subscriptions.map v.eventName
 
 /-- `ServiceV.eventName` before check, where a subscription to an undeclared topic keeps its name. -/
 def UnresolvedService.eventName (v : UnresolvedService) (sub : SubscriptionV (Option String) v.event) : String :=
-  if (v.subscriptions.filter (·.name == sub.name)).length ≤ 1 then sub.name
-  else match sub.declaredBy with
-    | some o => o ++ "." ++ sub.name
-    | none => sub.name
+  match sub.declaredBy with
+  | some o => o ++ "." ++ sub.name
+  | none => sub.name
 
 def UnresolvedService.eventNames (v : UnresolvedService) : List String := v.subscriptions.map v.eventName
 

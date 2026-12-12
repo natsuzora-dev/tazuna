@@ -42,7 +42,7 @@ export type ExternalResponse = z.infer<typeof externalResponse>;
 /** Only a clock line moves the service's time, by `advance` milliseconds, so no other line holds a time. */
 const inLine = z.union([
   z.object({ in: z.literal("request"), id: z.string(), name: z.string(), caller: tagged, payload: json }),
-  z.object({ in: z.literal("event"), name: z.string(), value: tagged }),
+  z.object({ in: z.literal("event"), from: z.string(), name: z.string(), value: tagged }),
   z.object({ in: z.literal("response"), to: z.string() }).and(externalResponse),
   z.object({ in: z.literal("clock"), advance: z.number().int().nonnegative() }),
   z.object({ in: z.literal("timer"), machine: z.string(), key: json }),

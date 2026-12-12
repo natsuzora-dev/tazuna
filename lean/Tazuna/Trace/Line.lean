@@ -18,7 +18,8 @@ inductive Line where
   | timer (machine : String) (key : Wire)
   | request (id name : String) (caller payload : Wire)
   | response (to : String) (value : Except Wire Wire)
-  | event (name : String) (value : Wire)
+  /-- An event of the topic `name` that the service or external `from` lists. -/
+  | event («from» name : String) (value : Wire)
   | responded (to : String) (response : Response)
   | applied (value : Wire)
   | sent (id external name : String) (payload : Wire)
@@ -35,7 +36,7 @@ def Line.kvs : Line → List (String × Wire)
   | .request id n c i => [("caller", c), ("id", .str id), ("in", .str "request"), ("name", .str n), ("payload", i)]
   | .response to (.ok v) => [("in", .str "response"), ("ok", v), ("to", .str to)]
   | .response to (.error v) => [("error", v), ("in", .str "response"), ("to", .str to)]
-  | .event n v => [("in", .str "event"), ("name", .str n), ("value", v)]
+  | .event f n v => [("from", .str f), ("in", .str "event"), ("name", .str n), ("value", v)]
   | .responded to .accepted => [("out", .str "response"), ("outcome", .str "accepted"), ("to", .str to)]
   | .responded to (.resolved v) => [("out", .str "response"), ("outcome", .str "resolved"), ("result", v),
       ("to", .str to)]
@@ -176,7 +177,7 @@ def Line.read (kvs : List (String × Wire)) : Except MalformedLine Line := do
       | some v, _ => pure (.response (← str kvs "to") (.ok v))
       | none, some v => pure (.response (← str kvs "to") (.error v))
       | none, none => throw (.missingKey "ok")
-    | "event" => pure (.event (← str kvs "name") (← need kvs "value"))
+    | "event" => pure (.event (← str kvs "from") (← str kvs "name") (← need kvs "value"))
     | t => throw (.unknownTag "in" t)
   | none, some _ => match ← str kvs "out" with
     | "response" => do
@@ -217,7 +218,7 @@ def Line.payloads : Line → List Wire
   | .clock _ => []
   | .timer _ k => [k]
   | .request _ _ c i => [c, i]
-  | .response _ (.ok v) | .response _ (.error v) | .event _ v | .applied v => [v]
+  | .response _ (.ok v) | .response _ (.error v) | .event _ _ v | .applied v => [v]
   | .responded _ (.resolved v) | .responded _ (.rejected v) => [v]
   | .responded _ .accepted | .responded _ .invalidCaller | .responded _ (.invalid _) => []
   | .sent _ _ _ i => [i]
@@ -322,7 +323,7 @@ theorem Line.ofWire_unique {w : Wire} {l : Line} (hc : w.Canonical) (h : Line.of
 #guard
   let v : Wire := .obj [("Some", .obj [("0", .arr [.num (-3), .null, .bool true, .obj [("fresh", .str "a\"\n✓")]])])]
   [Line.clock 0, .clock 10, .timer "timer" v, .request "1" "pair" (.obj [("User", .obj [])]) v,
-    .response "r" (.ok v), .response "r" (.error (.str "no")), .event "peer.moved" v, .responded "1" .accepted,
+    .response "r" (.ok v), .response "r" (.error (.str "no")), .event "peer" "moved" v, .responded "1" .accepted,
     .responded "1" (.resolved v), .responded "1" (.rejected v), .responded "1" .invalidCaller,
     .responded "1" (.invalid ["a", "b"]), .applied v, .sent "r" "bank" "pay" v].all fun l =>
     (Wire.parse l.toWire.print).toOption.bind (Line.ofWire · |>.toOption) == some l

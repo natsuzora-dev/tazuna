@@ -1067,8 +1067,8 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Recording v} {s : 
       finIdx_eq (by simp) fun j hj => nodup_get_inj (f := v.eventName) chk.subscriptions (by simpa using hj)
     refine ⟨.event i value', hn1.symm, rfl, ?_, .event i hse,
       fun _ => noResponse w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun a' b' => ?_⟩
-    · simp only [List.get_eq_getElem] at hfin hde
-      simp [readIn, hfin, hde]
+    · simp only [List.get_eq_getElem, ServiceV.eventName] at hfin hde
+      simp [readIn, ServiceV.eventName, hfin, hde]
     · simp only [Input.ids]
       exact ids_iff he hse a' b'
   | clock n =>

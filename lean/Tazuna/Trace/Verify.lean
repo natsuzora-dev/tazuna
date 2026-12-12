@@ -124,7 +124,8 @@ def readIn (s : State v) (b : PartialBinding) : Line → Except NoInput (Input v
           | some j, .error _ => j
           | _, _ => p.request.result
         .error (unreadable b t (match res with | .ok w | .error w => w) .response (p.external ++ "." ++ p.request.name))
-  | .event name w => do
+  | .event f n w => do
+    let name := f ++ "." ++ n
     let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.malformed <| .unlisted .topic name)
     match dec b.ids.keyOf (v.subscriptions.get k).event w with
     | some x => .ok (.event k x, none)
@@ -182,7 +183,7 @@ inductive FaultReads [Runnable v] (f : Fault) : State v → PartialBinding → L
 def Line.inNames : Line → List Name
   | .request _ _ c i => (c.strs ++ i.strs).map .id
   | .response to (.ok w) | .response to (.error w) => .wire to :: w.strs.map .id
-  | .event _ w => w.strs.map .id
+  | .event _ _ w => w.strs.map .id
   | .timer _ k => k.strs.map .id
   | _ => []
 
