@@ -19,7 +19,7 @@ inductive LineField where
   | state | input | after | outcome | out | breaks | trigger | steps | expected | actual | gap
   | explained | unit | means | next | contract | exit| basis | backedBy | reason | fields
   | number | value | least | measure | spent | budget | states | stepsRun
-  | nameScope | other | namedBy | call | handleKind | declaredBy | role | setting
+  | nameScope | other | namedBy | call | declaredBy | role | setting
 deriving DecidableEq
 
 enum_list LineField

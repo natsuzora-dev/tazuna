@@ -461,12 +461,12 @@ def findingLine : Ir.Finding → AnyLine
   | .notFunctionBody w call => let p := w; ⟨.illegal .notFunctionBody, line% (.illegal .notFunctionBody) {
       file := p.file, line := (p.line : Int), col := (p.col : Int), call := ⟨call.ctorName, by cases call <;> decide⟩ }⟩
   | .duplicateDeclaration w of name declaredBy => let p := w; ⟨.illegal .duplicateDeclaration, line% (.illegal .duplicateDeclaration) {
-      file := p.file, line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩,
+      file := p.file, line := (p.line : Int), col := (p.col : Int), call := ⟨of.ctorName, by cases of <;> decide⟩,
       name := name, declaredBy := declaredBy }⟩
   | .unknownTopic w service topic => let p := w; ⟨.illegal .unknownTopic, line% (.illegal .unknownTopic) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, name := topic }⟩
   | .unknownHandle w of name => let p := w; ⟨.illegal .unknownHandle, line% (.illegal .unknownHandle) { file := p.file,
-      line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name }⟩
+      line := (p.line : Int), col := (p.col : Int), call := ⟨of.ctorName, by cases of <;> decide⟩, name := name }⟩
   | .notPlain w role name => let p := w; ⟨.illegal .notPlain, line% (.illegal .notPlain) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), role := ⟨role.ctorName, by cases role <;> decide⟩, name := name }⟩
   | .tableKey w role name => let p := w; ⟨.illegal .tableKey, line% (.illegal .tableKey) { file := p.file,
@@ -474,7 +474,7 @@ def findingLine : Ir.Finding → AnyLine
   | .machineKey w service machine => let p := w; ⟨.illegal .machineKey, line% (.illegal .machineKey) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, machine := machine }⟩
   | .rejectionType w of name => let p := w; ⟨.illegal .rejectionType, line% (.illegal .rejectionType) { file := p.file,
-      line := (p.line : Int), col := (p.col : Int), handleKind := ⟨of.ctorName, by cases of <;> decide⟩, name := name }⟩
+      line := (p.line : Int), col := (p.col : Int), call := ⟨of.ctorName, by cases of <;> decide⟩, name := name }⟩
   | .initialInstances w service machine => let p := w; ⟨.illegal .initialInstances, line% (.illegal .initialInstances) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), service := service, machine := machine }⟩
   | .initialInvariant w service rules => let p := w; ⟨.illegal .initialInvariant, line% (.illegal .initialInvariant) { file := p.file,

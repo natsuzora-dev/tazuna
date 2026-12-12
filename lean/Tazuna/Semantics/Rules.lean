@@ -167,10 +167,10 @@ deriving DecidableEq, Repr
 
 ctor_names DeclKind
 
-/-- A DSL call that is only the whole body of a function without parameters (`Prim.namedByFunction`), for
-`Illegal.notFunctionBody`. -/
+/-- A DSL call that is only the whole body of a function without parameters (`Prim.namedByFunction`): the values of
+the line field `call`. A `DeclKind`'s name is one of them. -/
 inductive BodyCall where
-  | command | query | own_command | own_query | external_command | external_query | topic | machine | reaction | deadline
+  | command | query | ownCommand | ownQuery | externalCommand | externalQuery | topic | machine | reaction | deadline
 deriving DecidableEq, Repr
 
 ctor_names BodyCall
@@ -179,10 +179,10 @@ ctor_names BodyCall
 def _root_.Tazuna.Ir.Prim.bodyCall : (p : Prim) → p.namedByFunction = true → BodyCall
   | .command, _ => .command
   | .query, _ => .query
-  | .ownCommand, _ => .own_command
-  | .ownQuery, _ => .own_query
-  | .externalCommand, _ => .external_command
-  | .externalQuery, _ => .external_query
+  | .ownCommand, _ => .ownCommand
+  | .ownQuery, _ => .ownQuery
+  | .externalCommand, _ => .externalCommand
+  | .externalQuery, _ => .externalQuery
   | .topic, _ => .topic
   | .machine, _ => .machine
   | .reaction, _ => .reaction
