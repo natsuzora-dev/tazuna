@@ -114,7 +114,7 @@ variable {M : SolverModel} {L : Layout} {T : List TypeDecl}
 
 def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.data v.caller) (caller : v.caller.den0)
     (payload : q.payload.den0) : Prop :=
-  q.callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = true →
+  q.callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = true →
     RuleV.appFits S q.validates payload ∧
       (Step.broken (rulesAt q.validates payload) = [] →
         q.resolve.appFits S (Step.queryContext s s.data caller payload, ()))
@@ -154,7 +154,7 @@ theorem query_encode {v : ServiceV} [Runnable v] (s : State v) (i : Fin v.querie
   have hrules : ∀ hc1 : Holds M c1, ((allT (adm.rules.map (·.2))).denote M).toBool =
       decide (Step.broken (rulesAt (v.queries.get i).validates payload) = []) := fun hc1 => by
     rw [toBool_allT_rules, hbr hc1]
-  by_cases hin : (v.queries.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = true
+  by_cases hin : (v.queries.get i).callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = true
   · have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) ↔
         Holds M c1 ∧ Holds M (.ite (allT (adm.rules.map (·.2))) c2 tt) := by
       rw [holds_ite, hok]; simp only [Val.toBool, hin, ite_true]; exact holds_andT _ _
@@ -186,7 +186,7 @@ theorem query_encode {v : ServiceV} [Runnable v] (s : State v) (i : Fin v.querie
         erw [Ty.up_fn _ _ _ ((v.queries.get i).structureFree).contextArgs ((v.queries.get i).structureFree).result] at hres
         simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done, Step.haltState]
         exact ⟨trivial, trivial, (rel_sorted _).1 hres⟩
-  · have hin' : (v.queries.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = false := by simpa using hin
+  · have hin' : (v.queries.get i).callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = false := by simpa using hin
     have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) := by
       rw [holds_ite, hok]; simp only [Val.toBool, hin', Bool.false_eq_true, ite_false]; exact holds_tt
     refine ⟨⟨fun _ h => absurd h hin, fun _ => hite⟩, fun _ => ?_⟩

@@ -374,7 +374,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     obtain ⟨-, -, -, hcl', hacc', hdec', hens', -⟩ := CommandEntry.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hdec' hens'
     cases eq_of_heq hacc'; cases eq_of_heq hdec'; cases eq_of_heq hens'
-    exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, fun x hx => (forall2_self hacc x hx).2, hdec,
+    exact ⟨(congrArg (Ty.rel0 R _ _) (congrArg Subtype.val hcl')).mpr hcl, fun x hx => (forall2_self hacc x hx).2, hdec,
       fun x hx => (forall2_self hens x hx).2⟩
   | query =>
     rintro ⟨cl, acc, res, ⟨⟩⟩ ⟨cl', acc', res', ⟨⟩⟩ ⟨hcl, hacc, hres, -⟩
@@ -383,7 +383,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     obtain ⟨-, -, -, hcl', hacc', hres', -⟩ := QueryEntry.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hres'
     cases eq_of_heq hacc'; cases eq_of_heq hres'
-    exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, fun x hx => (forall2_self hacc x hx).2, hres⟩
+    exact ⟨(congrArg (Ty.rel0 R _ _) (congrArg Subtype.val hcl')).mpr hcl, fun x hx => (forall2_self hacc x hx).2, hres⟩
   | ownCommand =>
     rintro ⟨acc, dec, ens, ⟨⟩⟩ ⟨acc', dec', ens', ⟨⟩⟩ ⟨hacc, hdec, hens, -⟩
     refine ⟨rfl, fun he => ?_⟩

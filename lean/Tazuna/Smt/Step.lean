@@ -91,7 +91,7 @@ def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : In
   | .command i caller payload =>
     let x := v.commands.get i
     let ctx := Step.ctx s s.data caller payload
-    x.callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = true →
+    x.callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = true →
       RuleV.appFits S x.validates payload ∧
       (Step.broken (rulesAt x.validates payload) = [] →
         x.decide.appFits S (ctx, ()) ∧ decidedFits S w shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ())))

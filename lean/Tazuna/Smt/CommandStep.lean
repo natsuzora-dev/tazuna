@@ -108,7 +108,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
     let x := v.commands.get i
     let ctx := Step.ctx s s.data caller payload
     let r := step v s (.command i caller payload)
-    (Holds M cond ↔ (x.callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = true →
+    (Holds M cond ↔ (x.callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = true →
       RuleV.appFits L.count x.validates payload ∧
       (Step.broken (rulesAt x.validates payload) = [] →
         x.decide.appFits L.count (ctx, ()) ∧
@@ -196,7 +196,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
       have hc1 := e1.2 p1
       exact ⟨hc1, (hrest hc1).2 px⟩
   · simp only [CommandOut.Rel, r, step, Step.begin, Step.execCommand, Step.admit]
-    cases hin : (v.commands.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller)
+    cases hin : (v.commands.get i).callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller)
     case false => simp only [hok, hin, Val.toBool, Bool.false_eq_true, ite_false, Step.Begun.finish_done, Step.haltState]
     simp only [hok, hin, Val.toBool, ite_true]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))
@@ -247,8 +247,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
             (happly ▸ applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr
             (happly ▸ hJ events hdec) h3 hcfx).2 hcf
   · simp only [Step.execCommand, x] at hex hadm
-    have hin : (v.commands.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = true := by
-      cases h : (v.commands.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller)
+    have hin : (v.commands.get i).callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) = true := by
+      cases h : (v.commands.get i).callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller)
       · rw [Step.admit, h] at hadm; cases hadm
       · rfl
     have hb : Step.broken (rulesAt (v.commands.get i).validates payload) = [] := by

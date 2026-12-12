@@ -773,8 +773,7 @@ theorem fire_ok (s : State v) (t : Option (TimerRef v)) {r : State v × List (Re
 end
 
 def EntryOk (P : List AnySite) (i : Nat) (okV : Nat → Prop) : Input v → Prop
-  | .command k _ _ =>
-    hasOutside (v.commands.get k).callers = false ∨ ∀ n ∈ (v.commands.get k).decide.evs i, okV n
+  | .command k _ _ => ∀ n ∈ (v.commands.get k).decide.evs i, okV n
   | .query .. => True
   | .response _ ⟨t, _⟩ => t.mentions i = false ∧ ∀ s ∈ sitesOf P (.fn [t] (.list v.event)),
       (Ty.tuple s.1).mentions i = false ∧ ∀ n ∈ s.2.body.evs i (s.2.defs.evs i), okV n
@@ -799,17 +798,12 @@ theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k 
   cases x with
   | command k caller payload =>
     have hmem : v.commands.get k ∈ v.commands := List.get_mem _ _
-    rcases hx with hx | hx
-    · have hno : (v.commands.get k).callers.any ((Ty.semWith Dsl.base v.caller).2 caller) =
-          false := Bool.eq_false_iff.2 fun h => absurd (hasOutside_of_any h) (by rw [hx]; nofun)
-      simp only [Starts, admit, hno] at hca
-      cases hca.1
-    · have key : ∀ p : Ty, p.mentions i = false → Ty.mentionsL i [Ty.commandContext v.data v.caller p] = false :=
-        fun p hp => by
-          simp [Ty.commandContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hp, hq.data, hq.caller]
-          (have := hi.ge; omega)
-      exact fin _ _ (execCommand_ok hi hq hc _ (accOk_start true s) (v.commands.get k) (key _ (hq.commands _ hmem).1)
-        (hq.commands _ hmem).2.2 hx _ hca.2 _ (.inl rfl))
+    have key : ∀ p : Ty, p.mentions i = false → Ty.mentionsL i [Ty.commandContext v.data v.caller p] = false :=
+      fun p hp => by
+        simp [Ty.commandContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hp, hq.data, hq.caller]
+        (have := hi.ge; omega)
+    exact fin _ _ (execCommand_ok hi hq hc _ (accOk_start true s) (v.commands.get k) (key _ (hq.commands _ hmem).1)
+      (hq.commands _ hmem).2.2 hx _ hca.2 _ (.inl rfl))
   | query => exact hca.elim
   | response to w =>
     obtain ⟨t, value⟩ := w

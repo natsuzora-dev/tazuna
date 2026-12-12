@@ -99,7 +99,7 @@ private def addEnsures : Expr [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) :=
     (.field (ft := .int) "data" 1 (by simp) (.var .here) default) default)
 
 def add : CommandV .int .int .int :=
-  { handle := "add", payload := .int, rejection := .str, callers := [(1 : Int)],
+  { handle := "add", payload := .int, rejection := .str, callers := ⟨[(1 : Int)], by simp⟩,
     validates := [{ name := str! "small", holds := .closed addValidates, place := default }], decide := .closed addDecide,
     ensures := [{ name := str! "grows", holds := .closed addEnsures, place := default }], place := default }
 
@@ -128,7 +128,7 @@ private def growE {Γ : List Ty} : Expr [] Γ (.dsl .ownCommand [.int, .int, .in
       (.cons (ruleListE "grows" (keptE 4 growEnsures)) .nil)))
 
 def total : QueryV .int .int :=
-  { handle := "total", payload := .int, result := .int, callers := [(1 : Int)], validates := [],
+  { handle := "total", payload := .int, result := .int, callers := ⟨[(1 : Int)], by simp⟩, validates := [],
     resolve := .closed (.lam (queryDataE (.var .here))), place := default }
 
 def svc : ServiceV :=

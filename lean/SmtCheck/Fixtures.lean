@@ -77,7 +77,7 @@ def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
       (.cons (.field (ft := .int) "payload" 2 (by simp) (.var .here) default) .nil)))
 
 def getQ : QueryV dataT .str :=
-  { handle := "get", payload := .int, result := Ty.result .int Ty.nil, callers := [str! "alice"],
+  { handle := "get", payload := .int, result := Ty.result .int Ty.nil, callers := ⟨[str! "alice"], by simp⟩,
     validates := validatesR, resolve := .closed resolveE, place := default }
 
 def querySvc : ServiceV :=
@@ -258,7 +258,7 @@ def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
   .lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list (.cons payloadOf (.cons payloadOf .nil)) default) .nil) default)
 
 def twiceC : CommandV dataT .int .str :=
-  { handle := "twice", payload := .int, rejection := .str, callers := [str! "alice"], validates := validatesR,
+  { handle := "twice", payload := .int, rejection := .str, callers := ⟨[str! "alice"], by simp⟩, validates := validatesR,
     decide := .closed twiceDecideE, ensures := [], place := default }
 
 def octxT : Ty := Ty.ownCommandContext dataT .int

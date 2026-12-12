@@ -316,7 +316,6 @@ kind's step, so the target has them only where every kind's step encodes. -/
 structure ShowsAsked (sv : CheckedService c) where
   target : BehaviorTarget
   byQuery : target.byQuery = false
-  byOwn : target.byOwn sv.v = false
   asks : List ((inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) × String ×
     {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a})
   inputs : asks.map (·.1) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
@@ -475,14 +474,14 @@ def ProvesWithin : Target → Prop
 
 /-- The facts that `unshown_sound` rests on, for prove's unreachable verdict on the target. -/
 def ShowsDead : Target → Prop
-  | .behavior g => g.byQuery = false ∧ g.byOwn r.sv.v = false ∧
+  | .behavior g => g.byQuery = false ∧
     inputsFit r.sv.L r.sv.v = true ∧ ∀ inp ∈ r.Kinds, ShowsObligation r.sv.L g r.c.P r.sv.senv r.sv.coded False inp
   | .fault _ | .deadline _ => False
 
 /-- The facts that `unshown_within` rests on, for prove's unreachable verdict on the target within the bounds: each
 kind's obligation wherever the step fits the bounds. -/
 def ShowsDeadWithin : Target → Prop
-  | .behavior g => g.byQuery = false ∧ g.byOwn r.sv.v = false ∧
+  | .behavior g => g.byQuery = false ∧
     ∀ F, F → ∀ inp ∈ r.Kinds, ShowsObligation r.sv.L g r.c.P r.sv.senv r.sv.coded F inp
   | .fault _ | .deadline _ => False
 
@@ -512,9 +511,9 @@ theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing 
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init r.sv.v) (is ++ [x]))
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) (hxb : r.sv.L.written.input x = true) :
     ¬ Hits r.sv.v g x (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x) :=
-  let ⟨hg, hown, hin, hl⟩ := h
+  let ⟨hg, hin, hl⟩ := h
   let ⟨hvalid, hno⟩ := deadAssumes_run has
-  unshown_sound (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg hown r.sv.initHolds r.sv.init hin hl is hvalid
+  unshown_sound (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg r.sv.initHolds r.sv.init hin hl is hvalid
     hib x hxb hno
 
 theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Fault) (hf : g.covers f = true)
@@ -549,9 +548,9 @@ theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (
     (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
     (hxb : r.sv.L.written.input x = true) :
     ¬ Hits r.sv.v g x (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x) :=
-  let ⟨hg, hown, hl⟩ := h
+  let ⟨hg, hl⟩ := h
   let ⟨hvalid, hno⟩ := deadAssumes_run has
-  unshown_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg hown r.sv.initHolds is hvalid x
+  unshown_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg r.sv.initHolds is hvalid x
     (hl _ hfit) hs hx hxb hno
 
 end Answered

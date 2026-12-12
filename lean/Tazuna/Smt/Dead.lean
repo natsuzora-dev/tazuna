@@ -11,7 +11,6 @@ variable {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShap
 
 def SymInput.silent : SymInput L v shs n → Bool
   | .query .. => true
-  | .command k _ _ => !hasOutside (v.commands.get k).callers
   | _ => false
 
 def mayShow (P : List AnySite) : BehaviorTarget → SymInput L v shs n → Bool
@@ -77,14 +76,6 @@ theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = tr
     obtain ⟨c, -, y, -, rfl⟩ := hx
     obtain ⟨_, -, hs⟩ := Step.query_done s k _ _
     rw [hs]; exact ⟨rfl, rfl⟩
-  | command k caller payload =>
-    simp only [SymInput.silent, Bool.not_eq_true'] at h
-    simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
-    obtain ⟨c, -, y, -, rfl⟩ := hx
-    have hno : ∀ x, (v.commands.get k).callers.any ((Ty.semWith Dsl.base v.caller).2 x) =
-        false := fun _ => Bool.eq_false_iff.2 fun ha => absurd (hasOutside_of_any ha) (by rw [h]; nofun)
-    simp only [step, Step.begin, Step.execCommand, Step.admit, hno]
-    exact ⟨rfl, rfl⟩
   | _ => simp [SymInput.silent] at h
 
 theorem mayShow_sound [Runnable v] {P : List AnySite} {g : BehaviorTarget} {inp : SymInput L v shs n}
@@ -170,7 +161,7 @@ theorem hits_front [Runnable v] {g : BehaviorTarget} {s : State v} {x : Input v}
 
 theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
     {coded : StateCoded L v} 
-    {g : BehaviorTarget} (hg : g.byQuery = false) (hown : g.byOwn v = false)
+    {g : BehaviorTarget} (hg : g.byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     {F : Prop} (hF : F → StepFits L P v (run v (Step.State.init v) is).1 x)
@@ -185,7 +176,7 @@ theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv :
   have hkeys := run_keys _ (Step.init_keys hord chk.idle) is
   rcases reached_kind chk senv (run_inv chk.sites chk.reach _ Step.init_inv is) hsupp
       (Tazuna.Ir.run_invariants _ is hinit) hkeys hs x hivs hxb with
-      ⟨inp, hmem, M, r⟩ | ⟨-, -, -, hq | hf⟩ | ⟨i, c, y, rfl, ho⟩
+      ⟨inp, hmem, M, r⟩ | ⟨-, -, -, hq | hf⟩
   · obtain ⟨⟨a, ha, hor⟩, hshow⟩ := hl inp hmem
     replace hshow := hshow a ha
     obtain ⟨ho, -⟩ := Step.step_front (run v (Step.State.init v) is).1 x
@@ -207,16 +198,10 @@ theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv :
     exact query_unshown hg _ i c y
   · obtain ⟨w, hf⟩ := hf
     rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
-  · rw [step_command_own _ _ _ _ ho]
-    rintro ⟨cl, hcl, rfl⟩
-    simp only [classes, responseClasses, List.map_nil, List.append_nil, List.mem_singleton] at hcl
-    subst hcl
-    simp only [BehaviorTarget.byOwn, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hown
-    exact hown _ (List.get_mem _ _) ⟨rfl, ho⟩
 
 theorem unshown_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
     {coded : StateCoded L v} 
-    {g : BehaviorTarget} (hg : g.byQuery = false) (hown : g.byOwn v = false)
+    {g : BehaviorTarget} (hg : g.byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
@@ -225,11 +210,11 @@ theorem unshown_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (se
     (hxb : L.written.input x = true)
     (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits v g x (step v (run v (Step.State.init v) is).1 x) :=
-  unshown_at chk he senv hg hown hinit is hvalid x id hl hs hx hxb hno
+  unshown_at chk he senv hg hinit is hvalid x id hl hs hx hxb hno
 
 theorem unshown_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L P v (shapes v))
     {coded : StateCoded L v} 
-    {g : BehaviorTarget} (hg : g.byQuery = false) (hown : g.byOwn v = false)
+    {g : BehaviorTarget} (hg : g.byQuery = false)
     (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsObligation L g P senv coded False inp)
@@ -241,7 +226,7 @@ theorem unshown_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (sen
     fun inp hm => (hl inp hm).1
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
   rcases inputs_fit chk hin hW x hxb with hx | hu
-  · exact unshown_at chk he senv hg hown hinit is hvalid x False.elim hl hW hx hxb hno
+  · exact unshown_at chk he senv hg hinit is hvalid x False.elim hl hW hx hxb hno
   · rw [hu]; rintro ⟨c, hc, -⟩; simp [classes, responseClasses] at hc
 
 end

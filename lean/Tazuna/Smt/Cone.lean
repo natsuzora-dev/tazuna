@@ -94,7 +94,7 @@ theorem evs_entry {P : List AnySite} {i : Nat} {inp : SymInput L v shs n} {ns : 
       simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
       obtain ⟨c, -, y, -, rfl⟩ := hx
       exact ⟨quiet_facts hq, fun k hk => List.mem_append_right _ hk,
-        .inr fun k hk => List.mem_append_left _ hk, rfl⟩
+        fun k hk => List.mem_append_left _ hk, rfl⟩
     · cases h
   | response k j to value =>
     obtain ⟨hq, hcas, ht, hs⟩ := responseEvs_some h

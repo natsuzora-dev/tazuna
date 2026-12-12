@@ -110,15 +110,9 @@ def SymInput.atFirst : SymInput L v shs n → Bool
   | .response _ j _ _ => j.1 == 0
   | .command .. | .query .. | .unmatched .. | .event .. | .clock .. | .timer .. => true
 
-/-- Whether an outside caller can send the step's inputs, as `Input.Routed` says of an input: not those of a command no
-outside caller is listed for, which `step_command_own` settles without a question. -/
-def SymInput.routed : SymInput L v shs n → Bool
-  | .command i .. => hasOutside (v.commands.get i).callers
-  | .query .. | .response .. | .unmatched .. | .event .. | .clock .. | .timer .. => true
-
-/-- The steps prove asks about: one per input an outside caller can send, a response's at the first pending slot. -/
+/-- The steps prove asks about: one per input, a response's at the first pending slot. -/
 def proveInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput L v shs n) :=
-  (stepInputs v shs n b).filter fun inp => inp.atFirst && inp.routed
+  (stepInputs v shs n b).filter (·.atFirst)
 
 theorem proveInputs_sub {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat} {inp : SymInput L v shs n}
     (h : inp ∈ proveInputs v shs n b) : inp ∈ stepInputs v shs n b :=

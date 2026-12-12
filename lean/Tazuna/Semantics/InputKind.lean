@@ -66,11 +66,10 @@ def inputKind (s : State v) : Input v → Option InputKind
 /-- Every kind of input a run can take, in a fixed order: each command and query an outside caller may send, per
 constructor of its payload; a response to each external command or query some requester can send, per constructor of the
 response that has a value; each declared topic's events a subscription takes, per constructor; a clock line; and a timer line
-per machine with a timer. A command or query that lists no outside caller is no kind: every input of it is Invalid for its caller,
-whatever came before. -/
+per machine with a timer. -/
 def inputKinds : List InputKind :=
-  (v.commands.flatMap fun x => if hasOutside x.callers then (kindVariants x.payload).map (.command x.name) else []) ++
-  (v.queries.flatMap fun q => if hasOutside q.callers then (kindVariants q.payload).map (.query q.name) else []) ++
+  (v.commands.flatMap fun x => (kindVariants x.payload).map (.command x.name)) ++
+  (v.queries.flatMap fun q => (kindVariants q.payload).map (.query q.name)) ++
   dedupBy (· == ·) ((shapes v).flatMap fun sh =>
     (responseKindVariants sh.result sh.rejection).map (.response sh.external sh.name)) ++
   (v.subscriptions.flatMap fun sb => (kindVariants sb.event).map (.event sb.declaredBy sb.name)) ++

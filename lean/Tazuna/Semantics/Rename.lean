@@ -550,7 +550,7 @@ def RuleV.Self {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, Fun.Rel R 
 
 /-- Callers relate to themselves: an outside list by its values, the service itself trivially. -/
 def Side.CallersSelf : (s : Side) → s.Callers → Prop
-  | .outside c, xs => Ty.rel0 R (.list c) xs xs
+  | .outside c, xs => Ty.rel0 R (.list c) xs.1 xs.1
   | .own, _ => True
 
 structure CommandEntry.Self {s : Side} (x : CommandEntry d e s) : Prop where
@@ -637,7 +637,7 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .externalCommand, [_, _, _], x, y => x = y
   | .externalQuery, [_, _], x, y => x.1 = y.1 ∧ Fun.Rel R x.2 y.2
   | .topic, [_], x, y => x = y
-  | .callers, [c], x, y => Ty.rel0 R (.list c) x y
+  | .callers, [c], x, y => Ty.rel0 R (.list c) x.1 y.1
   | .rule, [_], x, y => x.name = y.name ∧ Fun.Rel R x.holds y.holds
   | _, _, _, _ => True
 

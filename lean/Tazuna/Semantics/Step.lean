@@ -453,9 +453,9 @@ def queryContext {d i c : Ty} (s : State v) (data : d.den0) (caller : c.den0) (p
 def ownQueryContext {d i : Ty} (s : State v) (data : d.den0) (payload : i.den0) : (Ty.ownQueryContext d i).den0 :=
   .inl (data, payload, s.now, ())
 
-def admit {i : Ty} (callers : List v.caller.den0) (validates : List (RuleV i))
+def admit {i : Ty} (callers : { xs : List v.caller.den0 // xs ≠ [] }) (validates : List (RuleV i))
     (caller : v.caller.den0) (payload : i.den0) : Option Inadmissible :=
-  if callers.any ((Ty.semWith Dsl.base v.caller).2 caller) then
+  if callers.1.any ((Ty.semWith Dsl.base v.caller).2 caller) then
     match broken (rulesAt validates payload) with
     | [] => none
     | r :: rs => some (.rules (r :: rs))

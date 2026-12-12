@@ -191,9 +191,9 @@ def ruleLimits {t : Ty} (param : Option Src) (f : Fun t) : List (Place × Limit)
     | .param _ => none
 
 def kindLimits (v : ServiceV) : List (DeclKind × String × List (Place × Limit)) :=
-  (v.commands.filter (hasOutside ·.callers)).map (fun x =>
+  v.commands.map (fun x =>
       (.command, x.name, x.validates.flatMap (ruleLimits (some (.place .payload)) ·.holds) ++ ruleLimits none x.decide)) ++
-    (v.queries.filter (hasOutside ·.callers)).map fun q =>
+    v.queries.map fun q =>
       (.query, q.name, q.validates.flatMap (ruleLimits (some (.place .payload)) ·.holds))
 
 end Tazuna.Explore

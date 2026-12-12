@@ -236,7 +236,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
       callers := (), validates, resolve, place := pl }
     ⟨rfl, rfl⟩
   | .outside, _, _, h => let d := Prim.structureFreeOf h rfl
-    fun (first, others, ()) => Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others
+    fun (first, others, ()) => ⟨Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others, List.cons_ne_nil _ _⟩
   | .declareCommand, _, _, _ => fun (x, ()) => .command x.1
   | .declareQuery, _, _, _ => fun (x, ()) => .query x.1
   | .declareOwnCommand, _, _, _ => fun (x, ()) => .ownCommand x.1

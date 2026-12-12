@@ -274,15 +274,15 @@ def asksAll {sv : CheckedService c} (kas : List (KindAsked sv)) :
     {xs : List (StepAsked c sv) // xs.map (·.1) = kas.map (·.inp)} :=
   ⟨kas.map fun ka => ⟨ka.inp, ka.place, ka.ask⟩, by simp⟩
 
-/-- Each behavior target with its dead questions, but a query's target's, which only a query's response shows. No target is an own-only command's caller refusal (`byOwn_of_targets`). -/
+/-- Each behavior target with its dead questions, but a query's target's, which only a query's response shows. -/
 def showsOf (sv : CheckedService c) (o : Only) (behaviors : List BehaviorTarget)
-    (hown : ∀ g ∈ behaviors, g.byOwn sv.v = false) (kas : List (KindAsked sv))
+    (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) :
     List (BehaviorAsked sv) :=
   let ⟨xs, h⟩ := asksAll c kas
-  behaviors.attach.map fun ⟨g, hg⟩ =>
+  behaviors.map fun g =>
     if hq : g.byQuery = false then
-      if o.keeps (.behavior g) then .asked ⟨g, hq, hown g hg, xs, h.trans hk⟩
+      if o.keeps (.behavior g) then .asked ⟨g, hq, xs, h.trans hk⟩
       else .unasked g
     else .unasked g
 
@@ -294,9 +294,7 @@ def serviceItems (sv : CheckedService c) (o : Only) : ServiceItems c sv :=
   let deadlines := deadlinesOf c sv kinds (kindsOf_inputs c sv)
   let asked : ServiceAsked sv :=
     { kinds, inputs := kindsOf_inputs c sv, deadlines := deadlines.1, deadlines_deadline := deadlines.2,
-      behaviors := showsOf c sv o behaviors (fun _ hg => byOwn_of_targets
-        (List.nodup_append.1 (List.nodup_append.1 (c.checked v sv.mem).requests).1).1
-        ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).1 hg)) kinds (kindsOf_inputs c sv) }
+      behaviors := showsOf c sv o behaviors kinds (kindsOf_inputs c sv) }
   let named : List FaultTarget := kinds.foldl (fun acc ka =>
     ka.qs.1.1.foldl (fun acc g => if acc.contains g then acc else acc ++ [g]) acc) []
   let declared := faultTargetsOf v
@@ -358,11 +356,10 @@ theorem Answered.faultProof_proved {K : InputKind} {g : FaultTarget} (h : r.Kind
   refine ⟨hW, fun x hxb hk => ?_⟩
   rcases inputs_fit chk hin hW x hxb with hx | hu
   · obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-    rcases covered_front chk r.sv.senv hkeys hW x hivs with ⟨inp, hm, hof, hcov⟩ | hno | ⟨i, c, y, rfl, ho⟩
+    rcases covered_front chk r.sv.senv hkeys hW x hivs with ⟨inp, hm, hof, hcov⟩ | hno
     · exact kind_fault chk r.sv.senv g f hf hinv hsupp hkeys hheld hW.2 x hxb inp
         ((hq inp (Answered.takes_of hk hm hof)).imp_right fun ⟨a, ha, h⟩ => ⟨a, ha, h.imp_right False.elim⟩) hcov
     · exact hno.1 f
-    · rw [step_command_own _ _ _ _ ho]; nofun
   · rw [hu]; exact fun h => nomatch h
 
 theorem Answered.faultProof_within {K : InputKind} {g : FaultTarget} (h : r.KindBacked K (.fault g) .withinBounds)
@@ -380,11 +377,10 @@ theorem Answered.faultProof_within {K : InputKind} {g : FaultTarget} (h : r.Kind
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ :=
     run_state chk (r.c.equivariant r.sv.v r.sv.mem) hinit is (targetAssumes_valid has)
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
-  rcases covered_front chk r.sv.senv hkeys hs x hivs with ⟨inp, hm, hof, hcov⟩ | hno | ⟨i, c, y, rfl, ho⟩
+  rcases covered_front chk r.sv.senv hkeys hs x hivs with ⟨inp, hm, hof, hcov⟩ | hno
   · exact kind_fault chk r.sv.senv g f hf hinv hsupp hkeys hheld hs.2 x hxb inp
       (hl _ hfit inp (Answered.takes_of hk hm hof)) hcov
   · exact hno.1 f
-  · rw [step_command_own _ _ _ _ ho]; nofun
 
 theorem Answered.deadlineProof_proved {K : InputKind} {j : Fin r.sv.v.deadlines.length}
     (h : r.KindBacked K (.deadline j) .proved) (firing : List Assumed) (unproved : List Target) :
@@ -1070,10 +1066,10 @@ def ServiceItems.deadRuns (sr : ServiceRead sv sc.o) (unproved : List Target) : 
       | .unsat, hmem =>
         if hb : sr.boundsUnsat = true ∧ r.fits = true then
           .unreachable rfl r fun t =>
-            ⟨sh.byQuery, sh.byOwn, hb.2, sh.showsObligation (t.2.2 _ hmem) rfl (sr.boundObligations t hb.1 False)⟩
+            ⟨sh.byQuery, hb.2, sh.showsObligation (t.2.2 _ hmem) rfl (sr.boundObligations t hb.1 False)⟩
         else
           .unreachableWithinBounds rfl r (fun t =>
-            ⟨sh.byQuery, sh.byOwn, fun _ hF => sh.showsObligation (t.2.2 _ hmem) rfl (sh.boundFits hF)⟩) r.gap
+            ⟨sh.byQuery, fun _ hF => sh.showsObligation (t.2.2 _ hmem) rfl (sh.boundFits hF)⟩) r.gap
   sr.behaviors.attach.map fun ⟨d, hd⟩ =>
     { toAimed := ⟨.behavior d.ask.target, ()⟩,
       flow := if o.keeps (.behavior d.ask.target) then

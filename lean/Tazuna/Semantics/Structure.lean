@@ -100,9 +100,10 @@ inductive Side where
   | outside (caller : Ty)
   | own
 
-/-- Whom a command or query of the side admits: its outside callers, or none to list for the service itself. -/
+/-- Whom a command or query of the side admits: its outside callers, at least one as `outside(first, others)` gives,
+or none to list for the service itself. -/
 @[reducible] def Side.Callers : Side → Type
-  | .outside c => List c.den0
+  | .outside c => { xs : List c.den0 // xs ≠ [] }
   | .own => Unit
 
 /-- What a command's `decide` sees, by its side. -/
@@ -619,7 +620,7 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .query, [r, c, i, o] => QueryOf r c i o
       | .ownCommand, [r, e, i, j] => OwnCommandOf r e i j
       | .ownQuery, [r, i, o] => OwnQueryOf r i o
-      | .callers, [c] => List c.den0
+      | .callers, [c] => { xs : List c.den0 // xs ≠ [] }
       | .machine, [r, e] => MachineV r e
       | .lateness, _ => LatenessV
       | .timers, [r, k, s] => Option (TimersV k s r)

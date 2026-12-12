@@ -467,8 +467,8 @@ theorem react_rel (hv : v.Equivariant) {R : Renaming} {s s' : State v} (hs : Sta
     simp only [List.flatMap_cons]
     exact forall2_append (hx x List.mem_cons_self) (ih fun y hy => hx y (List.mem_cons_of_mem _ hy))
 
-theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : List v.caller.den0}
-    (hcl : Ty.rel0 R (.list v.caller) callers callers) {validates : List (RuleV i)}
+theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : { xs : List v.caller.den0 // xs ≠ [] }}
+    (hcl : Ty.rel0 R (.list v.caller) callers.1 callers.1) {validates : List (RuleV i)}
     (hacc : RuleV.Self R validates) {c c' : v.caller.den0} (hc : Ty.rel0 R v.caller c c') {x x' : i.den0}
     (hx : Ty.rel0 R i x x') : admit callers validates c x = admit callers validates c' x' := by
   unfold admit
