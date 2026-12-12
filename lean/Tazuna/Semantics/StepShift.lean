@@ -568,13 +568,11 @@ theorem tick_ren [Runnable v] (ho : Ordered v) {s s' : State v} (hs : StateRen R
       cases hf with
       | some h => exact start_ren h.2 _ _ (AccRen.ofState h.1)
 
-theorem haltState_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R s.now s'.now x x') :
-    StateRen R (haltState s x) (haltState s' x') := by
-  cases hx with
-  | command =>
-    obtain ⟨hdata, hmach, hpend, hnow, hfr, hn⟩ := hs
-    exact ⟨hdata, hmach, hpend, hnow, from_succ hfr, hn⟩
-  | _ => exact hs
+theorem haltState_ren {s s' : State v} (hs : StateRen R s s') {h h' : Halt} (hh : Halt.Renaming R h h') :
+    StateRen R (haltState s h) (haltState s' h') := by
+  cases h <;> cases h' <;> (try cases hh) <;> (try exact hs)
+  obtain ⟨hdata, hmach, hpend, hnow, hfr, hn⟩ := hs
+  exact ⟨hdata, hmach, hpend, hnow, from_succ hfr, hn⟩
 
 theorem response_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {to to' : Nat}
     (hto : R.wire.rel to to') {t : Ty} {x x' : t.den0}
@@ -663,15 +661,14 @@ theorem begin_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State
 theorem step_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
     (hx : Input.Renaming R s.now s'.now x x') : SteppedRen R (step v s x) (step v s' x') := by
   have h := begin_ren ho hmo hs hx
-  have hb := haltState_ren hs hx
   simp only [step]
   revert h
   generalize begin s x = b
   generalize begin s' x' = b'
   intro h
   match b, b', h with
-  | .done _, .done _, h => exact ⟨hb, h, trivial, trivial⟩
-  | .cascade _, .cascade _, ha => exact finish_ren ho hmo hb ha
+  | .done _, .done _, h => exact ⟨haltState_ren hs h, h, trivial, trivial⟩
+  | .cascade _, .cascade _, ha => exact finish_ren ho hmo hs ha
 
 section Inverse
 variable {R : Renaming}

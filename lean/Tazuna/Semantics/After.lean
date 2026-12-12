@@ -17,7 +17,7 @@ theorem step_of_begins [Runnable v] {s : State v} {x : Input v} {a : Acc v} (h :
   | cascade a' =>
     simp only [hb, Begun.acc, Option.some.injEq] at h
     subst h
-    exact ⟨haltState s x, by simp only [step, hb, Begun.finish_cascade]⟩
+    exact ⟨s, by simp only [step, hb, Begun.finish_cascade]⟩
 
 end Step
 

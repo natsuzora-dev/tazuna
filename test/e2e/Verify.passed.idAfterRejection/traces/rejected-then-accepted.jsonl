@@ -1,0 +1,6 @@
+{"format":1,"service":"desk"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"open","payload":9}
+{"out":"response","outcome":"rejected","rejection":{"Refused":{"id":{"fresh":"id1"}}},"to":"1"}
+{"caller":{"User":{}},"id":"2","in":"request","name":"open","payload":1}
+{"out":"response","outcome":"accepted","to":"2"}
+{"out":"event","value":{"Opened":{"id":{"fresh":"id2"}}}}

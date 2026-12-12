@@ -15,27 +15,17 @@ inductive Reach [Runnable v] (w : Written) (sc : Tries) : Nat → Node v → Pro
     (move w n x).next = some n' → Reach w sc (k + 1) n'
 
 theorem step_untaken [Runnable v] {s : State v} {x : Input v} (h : (step v s x).outcome.taken = false) :
-    (step v s x).state = haltState s x ∧ (step v s x).events = [] ∧ (step v s x).out = [] := by
+    (step v s x).state = s ∧ (step v s x).events = [] ∧ (step v s x).out = [] := by
   revert h
-  refine step_cases (motive := fun r => r.outcome.taken = false → r.state = haltState s x ∧ r.events = [] ∧ r.out = [])
-    (fun _ _ _ => ⟨rfl, rfl, rfl⟩) (fun a _ h => ?_)
+  refine step_cases (motive := fun r => r.outcome.taken = false → r.state = s ∧ r.events = [] ∧ r.out = [])
+    (fun h _ ht => ⟨(by cases h <;> first | rfl | cases ht), rfl, rfl⟩) (fun a _ h => ?_)
   unfold finish ended at *
   split at h <;> (try split at h) <;> simp_all [Outcome.taken]
 
 theorem step_notEnabled [Runnable v] {s : State v} {x : Input v} {why : NotEnabled} (h : (step v s x).outcome = .halted (.notEnabled why)) :
     (step v s x).state = s ∧ (step v s x).events = [] := by
   obtain ⟨hs, he, -⟩ := step_untaken (by rw [h]; rfl)
-  refine ⟨?_, he⟩
-  rw [hs]
-  cases x with
-  | command i c inp =>
-    exfalso
-    revert h
-    refine step_cases (motive := fun r => r.outcome = .halted (.notEnabled why) → False) (fun hh hb ho => ?_)
-      (fun a _ ho => ?_)
-    · obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f, rfl, -⟩ := done_inv hb <;> cases ho
-    · rcases finish_outcome _ a with h | ⟨f, h⟩ <;> rw [h] at ho <;> cases ho
-  | _ => rfl
+  exact ⟨hs, he⟩
 
 theorem move_next_state [Runnable v] {n n' : Node v} {x : Input v} (h : (move w n x).next = some n') :
     n'.state = (step v n.state x).state := by

@@ -355,7 +355,7 @@ theorem Walk.broken [Runnable v] {ys : List (Input v)} {n : Node v} {x : Input v
     · obtain ⟨hst, -⟩ := step_untaken htk
       have : (step v n.state x).moment.time = n.state.now := by
         show (step v n.state x).state.now = _
-        rw [hst]; cases x <;> rfl
+        rw [hst]
       omega
     · rfl
   refine ⟨?_, htk⟩

@@ -71,18 +71,18 @@ end
 
 def CommandOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (i : Fin v.commands.length) {rej : Ty} (o : CommandOut L v shs rej) (r : Stepped v) : Prop :=
-  let s' := { s with fresh := s.fresh + 1 }
   if (o.callerOk.denote M).toBool then
     match brokenIn M o.rules with
-    | n :: ns => r = ⟨s', .halted (.invalid (.rules (n :: ns))), [], []⟩
+    | n :: ns => r = ⟨s, .halted (.invalid (.rules (n :: ns))), [], []⟩
     | [] =>
       if (o.decided.ok.denote M).toBool then
         match brokenIn M o.decided.ensures with
-        | n :: ns => r = ⟨s', .halted (.fault (.ensures (v.commands.get i).name (n :: ns))), [], []⟩
-        | [] => Finished M L shs o.finish s' { state := s' } r
-      else r.state = s' ∧ ∃ j, r.outcome = .halted (.rejected ⟨(v.commands.get i).rejection, j⟩) ∧
+        | n :: ns => r = ⟨s, .halted (.fault (.ensures (v.commands.get i).name (n :: ns))), [], []⟩
+        | [] => Finished M L shs o.finish s { state := { s with fresh := s.fresh + 1 } } r
+      else r.state = { s with fresh := s.fresh + 1 } ∧
+        ∃ j, r.outcome = .halted (.rejected ⟨(v.commands.get i).rejection, j⟩) ∧
         RelV L _ (Ty.up _ ((v.commands.get i).structureFree).rejection j) (o.decided.rejection.denote M)
-  else r = ⟨s', .halted (.invalid .callers), [], []⟩
+  else r = ⟨s, .halted (.invalid .callers), [], []⟩
 
 section
 variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl}
@@ -140,7 +140,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
   have hfin := fun events (hdv : x.decide.fn (ctx, ()) = .inl (events, ()))
       (hacc : AccRel M L shs { state := s1 } dc.after (.add S.fresh (.int 1)) 0
       (.ok (Step.applyEvents { state := s1 } events))) =>
-    finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hR.now hR.pending hacc
+    finish_encode chk hshs hshp happ hca hinv hci senv s { state := s1 } rfl hR.now hR.pending hacc
       (applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr (hJ events hdv) h3 hcfx
   refine ⟨?_, fun hc => ?_, fun hc a hadm hex => ?_⟩
   · obtain ⟨⟨_, c1'⟩, g1, hcc0⟩ := bind_ok.1 hcc
@@ -243,7 +243,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
               simp only [Term.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]
               exact decide_eq_true (by rw [← hr]; exact hbe'))).1 hct rfl
           rw [happly] at hacc
-          exact (finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hR.now hR.pending hacc
+          exact (finish_encode chk hshs hshp happ hca hinv hci senv s { state := s1 } rfl hR.now hR.pending hacc
             (happly ▸ applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr
             (happly ▸ hJ events hdec) h3 hcfx).2 hcf
   · simp only [Step.execCommand, x] at hex hadm

@@ -667,7 +667,7 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
         cases h : ((timelyT S.now st lates).denote M).toBool
         · rfl
         · exact absurd (hT.1 h) htl
-      simp only [hf, Bool.false_eq_true, ite_false, r, Step.tick_late t (Bool.eq_false_iff.2 htl), Step.Begun.finish_done]
+      simp only [hf, Bool.false_eq_true, ite_false, r, Step.tick_late t (Bool.eq_false_iff.2 htl), Step.Begun.finish_done, Step.haltState]
     simp only [show ((timelyT S.now st lates).denote M).toBool = true from hT.2 htl, ite_true]
     obtain ⟨fb, hfb, hm⟩ := clock_parts chk hshs hshp s hinv time t hR hst htm senv h0 h1 h2 hct hcf
     show if ((foundT v.machines os tm).denote M).toBool then _ else _
@@ -676,7 +676,7 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     cases hfire : Step.fire { s with now := time } t with
     | none =>
       intro hm; subst hm
-      simp only [toBool_bool, Bool.false_eq_true, ite_false, r, Step.tick_notDue htl hfire, Step.Begun.finish_done]
+      simp only [toBool_bool, Bool.false_eq_true, ite_false, r, Step.tick_notDue htl hfire, Step.Begun.finish_done, Step.haltState]
     | some p =>
       obtain ⟨s', reqs⟩ := p
       rintro ⟨rfl, hdone, hinv', hreach, hfrom⟩

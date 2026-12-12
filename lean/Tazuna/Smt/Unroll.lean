@@ -74,15 +74,17 @@ def FinishOut.ok {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)}
 
 /-- What a step of the kind does to the state `S`, read off its terms: whether it takes place (ends in neither fault nor
 notEnabled, `Outcome.taken`), and the state after it where it does. Where the step reaches its end the state is the
-end's; elsewhere it is Invalid, rejected (a command's still takes a counter), notEnabled or a query, and the state stays. A
-response that breaks its query's ensures and a clock line the state does not enable are notEnabled, so no run takes them. -/
+end's; a rejected command's is the state past one counter (`Step.haltState`); elsewhere it is Invalid, notEnabled, a
+fault or a query, and the state stays. A response that breaks its query's ensures and a clock line the state does not
+enable are notEnabled, so no run takes them. -/
 def StepOut.after {L : Layout} {v : ServiceV} {n : Nat} (S : SymState L v (shapes v)) :
     (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → Term .bool × SymState L v (shapes v)
   | .command .., .command o =>
     let admitted := andT o.callerOk (andT (allT (o.rules.map (·.2))) o.decided.ok)
     let reached := andT admitted (allT (o.decided.ensures.map (·.2)))
+    let rejected := andT o.callerOk (andT (allT (o.rules.map (·.2))) (.not o.decided.ok))
     (andT (.or (.not admitted) (allT (o.decided.ensures.map (·.2)))) (.or (.not reached) o.finish.ok),
-      SymState.ite reached (o.finish.state S.now) { S with fresh := .add S.fresh (.int 1) })
+      SymState.ite reached (o.finish.state S.now) { S with fresh := .ite rejected (.add S.fresh (.int 1)) S.fresh })
   | .query .., .query _ => (tt, S)
   | .response .., .response o => (andT o.holds o.finish.ok, o.finish.state S.now)
   | .unmatched .., .unmatched _ => (.bool false, S)

@@ -557,10 +557,6 @@ def ended (s0 : State v) : Except Fault (Acc v) → Stepped v
 
 def finish [Runnable v] (s0 : State v) (a : Acc v) : Stepped v := ended s0 (settle v.cascadeLimit a)
 
-def haltState (s : State v) : Input v → State v
-  | .command .. => { s with fresh := s.fresh + 1 }
-  | _ => s
-
 inductive Begun (v : ServiceV) where
   | done (h : Halt)
   | cascade (a : Acc v)
@@ -645,11 +641,18 @@ theorem tick_notDue [Runnable v] {s : State v} {time : Int} {t : Option (TimerRe
   · rfl
   · rename_i e; rw [hf] at e; cases e
 
+/-- The state a step that halts before its cascade leaves: the state it started from, but past the counter of a
+rejected command, whose rejection may show an id its `decide` made. Every other halt shows no id the step made. -/
+def haltState (s : State v) : Halt → State v
+  | .rejected _ => { s with fresh := s.fresh + 1 }
+  | _ => s
+
 def Begun.finish [Runnable v] (s0 : State v) : Begun v → Stepped v
-  | .done h => ⟨s0, .halted h, [], []⟩
+  | .done h => ⟨haltState s0 h, .halted h, [], []⟩
   | .cascade a => Step.finish s0 a
 
-@[simp] theorem Begun.finish_done [Runnable v] (s0 : State v) (h : Halt) : (Begun.done h).finish s0 = ⟨s0, .halted h, [], []⟩ :=
+@[simp] theorem Begun.finish_done [Runnable v] (s0 : State v) (h : Halt) :
+    (Begun.done h).finish s0 = ⟨haltState s0 h, .halted h, [], []⟩ :=
   rfl
 
 @[simp] theorem Begun.finish_cascade [Runnable v] (s0 : State v) (a : Acc v) :
@@ -662,15 +665,15 @@ def Begun.acc : Begun v → Option (Acc v)
 end Step
 
 def step (v : ServiceV) [Runnable v] (s : State v) (x : Input v) : Stepped v :=
-  (Step.begin s x).finish (Step.haltState s x)
+  (Step.begin s x).finish s
 
 namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV} [Runnable v]
 
 @[elab_as_elim] theorem step_cases {motive : Stepped v → Prop} {s : State v} {x : Input v}
-    (done : ∀ h, begin s x = .done h → motive ⟨haltState s x, .halted h, [], []⟩)
-    (cascade : ∀ a, begin s x = .cascade a → motive (finish (haltState s x) a)) : motive (step v s x) := by
+    (done : ∀ h, begin s x = .done h → motive ⟨haltState s h, .halted h, [], []⟩)
+    (cascade : ∀ a, begin s x = .cascade a → motive (finish s a)) : motive (step v s x) := by
   simp only [step]
   cases hb : begin s x with
   | done h => exact done h hb
@@ -783,7 +786,7 @@ theorem begins_of_cascade {s : State v} {x : Input v} {a : Acc v}
   simp [begins, h, Begun.acc]
 
 theorem step_done {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done h) :
-    step v s x = ⟨haltState s x, .halted h, [], []⟩ := by
+    step v s x = ⟨haltState s h, .halted h, [], []⟩ := by
   simp only [step, hb, Begun.finish_done]
 
 theorem query_done (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
@@ -791,7 +794,9 @@ theorem query_done (s : State v) (i : Fin v.queries.length) (caller : v.caller.d
       step v s (.query i caller payload) = ⟨s, .halted h, [], []⟩ := by
   have : ∃ h, begin s (.query i caller payload) = .done h := by simp only [begin]; split <;> exact ⟨_, rfl⟩
   obtain ⟨h, hb⟩ := this
-  exact ⟨h, hb, step_done hb⟩
+  refine ⟨h, hb, ?_⟩
+  rw [step_done hb]
+  obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := done_inv hb <;> rfl
 
 theorem step_unmatched {s : State v} {to : Nat} {t : Ty} {value : t.den0}
     (h : ∀ p, s.pending.find? (·.id == to) = some p → Ty.same t (responseTy p.request.result p.request.rejection) = none) :
@@ -833,9 +838,8 @@ theorem step_quiet {s : State v} {x : Input v} (h : (step v s x).outcome ≠ .ac
 
 theorem step_keeps (P : State v → Prop) {s : State v} {x : Input v} (hs : P s) (hf : P { s with fresh := s.fresh + 1 })
     (hfin : ∀ s0 a, P s0 → begin s x = .cascade a → P (finish s0 a).state) :
-    P (step v s x).state := by
-  have hb : P (haltState s x) := by cases x <;> assumption
-  exact step_cases (motive := fun r => P r.state) (fun _ _ => hb) (fun a h => hfin _ a hb h)
+    P (step v s x).state :=
+  step_cases (motive := fun r => P r.state) (fun h _ => by cases h <;> first | exact hs | exact hf) (fun a h => hfin _ a hs h)
 
 theorem runOwn_cases {a b : Acc v} {req : OwnRequestV v.event} {ho : OwnOk v req} (h : runOwn a ⟨req, ho⟩ = .ok b) :
     (∃ x ∈ v.ownCommands, ∃ name value onResponse,

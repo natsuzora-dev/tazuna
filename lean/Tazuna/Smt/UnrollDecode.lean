@@ -178,14 +178,12 @@ theorem stateRel_ite_neg {c : Term .bool} (h : ¬ Holds M c) (a : SymState L v s
   pending := by simpa only [SymState.ite, denote_ite_neg h] using hR.pending
   machines := machinesRel_ite_neg h _ _ _ _ hR.machines
 
-theorem stateRel_bump {S : SymState L v shs} {s : State v} (hR : StateRel M L shs S s) :
-    StateRel M L shs { S with fresh := .add S.fresh (.int 1) } { s with fresh := s.fresh + 1 } where
-  data := hR.data
-  now := hR.now
-  fresh := by simp only [Term.denote, hR.fresh, Val.toInt]; rfl
-  nextId := hR.nextId
-  pending := hR.pending
-  machines := hR.machines
+theorem stateRel_counter {c : Term .bool} {S : SymState L v shs} {s : State v} (hR : StateRel M L shs S s) :
+    (Holds M c → StateRel M L shs { S with fresh := .ite c (.add S.fresh (.int 1)) S.fresh } { s with fresh := s.fresh + 1 }) ∧
+    (¬ Holds M c → StateRel M L shs { S with fresh := .ite c (.add S.fresh (.int 1)) S.fresh } s) :=
+  ⟨fun h => ⟨hR.data, hR.now, by rw [denote_ite_pos h]; simp only [Term.denote, hR.fresh, Val.toInt]; rfl,
+      hR.nextId, hR.pending, hR.machines⟩,
+    fun h => ⟨hR.data, hR.now, by rw [denote_ite_neg h]; exact hR.fresh, hR.nextId, hR.pending, hR.machines⟩⟩
 
 theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Stepped v}
     (hf : Finished M L shs fo s0 a r) {now : Term .int}
@@ -234,9 +232,14 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isStructureFree 
       generalize step v s _ = r at hrel ⊢
       simp only [StepOut.Rel, CommandOut.Rel] at hrel
       simp only [StepOut.after, holds_andT, holds_or, holds_not, holds_allT_rules]
-      have hbump := stateRel_bump hR
+      let rej := andT o.callerOk (andT (allT (o.rules.map (·.2))) (.not o.decided.ok))
+      let X : SymState L v (shapes v) := { S with fresh := .ite rej (.add S.fresh (.int 1)) S.fresh }
+      have hX : (Holds M rej → StateRel M L (shapes v) X { s with fresh := s.fresh + 1 }) ∧
+          (¬ Holds M rej → StateRel M L (shapes v) X s) := stateRel_counter hR
+      have hrej : Holds M rej ↔ Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ ¬ Holds M o.decided.ok := by
+        simp only [rej, holds_andT, holds_not, holds_allT_rules]
       have notAdm : ¬ (Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) →
-          r.state = { s with fresh := s.fresh + 1 } → r.outcome.taken = true →
+          StateRel M L (shapes v) X r.state → r.outcome.taken = true →
           (((¬ (Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∨
               brokenIn M o.decided.ensures = []) ∧
             (¬ ((Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∧
@@ -245,17 +248,17 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isStructureFree 
               brokenIn M o.decided.ensures = []) ∧
             (¬ ((Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∧
               brokenIn M o.decided.ensures = []) ∨ Holds M o.finish.ok)) → StateRel M L (shapes v) (SymState.ite (andT (andT o.callerOk (andT (allT (o.rules.map (·.2)))
-            o.decided.ok)) (allT (o.decided.ensures.map (·.2)))) (o.finish.state S.now)
-              { S with fresh := .add S.fresh (.int 1) }) r.state) := fun hadm hst hno =>
-        ⟨⟨fun _ => hno, fun _ => ⟨.inl hadm, .inl fun h => hadm h.1⟩⟩, fun _ => hst ▸ stateRel_ite_neg
-          (by simp only [holds_andT, holds_allT_rules]; exact fun h => hadm h.1) _ hbump⟩
+            o.decided.ok)) (allT (o.decided.ensures.map (·.2)))) (o.finish.state S.now) X) r.state) := fun hadm hst hno =>
+        ⟨⟨fun _ => hno, fun _ => ⟨.inl hadm, .inl fun h => hadm h.1⟩⟩, fun _ => stateRel_ite_neg
+          (by simp only [holds_andT, holds_allT_rules]; exact fun h => hadm h.1) _ hst⟩
       split at hrel
       · rename_i hcall
         have hcall' : Holds M o.callerOk := hcall
         split at hrel
         · rename_i m ms hr
           subst hrel
-          exact notAdm (fun h => by rw [hr] at h; cases h.2.1) rfl rfl
+          exact notAdm (fun h => by rw [hr] at h; cases h.2.1)
+            (hX.2 fun h => by have h := hrej.1 h; rw [hr] at h; cases h.2.1) rfl
         · rename_i hr
           split at hrel
           · rename_i hok
@@ -277,10 +280,10 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isStructureFree 
                 fun h => stateRel_ite_pos hreach _ (fin.2 (h.2.resolve_left fun h' => h' ⟨hadm, he⟩))⟩
           · rename_i hok
             obtain ⟨hst, j, hj, -⟩ := hrel
-            exact notAdm (fun h => hok h.2.2) hst (by rw [hj]; rfl)
+            exact notAdm (fun h => hok h.2.2) (hst ▸ hX.1 (hrej.2 ⟨hcall', hr, hok⟩)) (by rw [hj]; rfl)
       · rename_i hcall
         subst hrel
-        exact notAdm (fun h => hcall h.1) rfl rfl
+        exact notAdm (fun h => hcall h.1) (hX.2 fun h => hcall (hrej.1 h).1) rfl
   | query i sc si =>
     obtain ⟨caller, payload, rfl, -, -⟩ := decode_query hx
     cases out with

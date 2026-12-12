@@ -1557,9 +1557,9 @@ theorem step_eventsOk [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) {s : St
     ∀ ev ∈ x.shownEvents (step v s x).events, ∀ h : v.event.isStructureFree = true, Ok i okV v.event (Ty.up _ h ev) := by
   have fin : ∀ (pre : List v.event.den0) (a : Acc v), (∀ rest, x.shownEvents (pre ++ rest) = rest) →
       PendingInv P a.state → QueueOk P a → EventsOk i okV pre a →
-      ∀ ev ∈ x.shownEvents (finish (haltState s x) a).events, ∀ h : v.event.isStructureFree = true,
+      ∀ ev ∈ x.shownEvents (finish s a).events, ∀ h : v.event.isStructureFree = true,
         Ok i okV v.event (Ty.up _ h ev) := fun pre a hpre hp hq he => by
-    rcases finish_eventsOk hi hS hP hv (haltState s x) a hp hq he with h | ⟨rest, h, hr⟩
+    rcases finish_eventsOk hi hS hP hv s a hp hq he with h | ⟨rest, h, hr⟩
     · rw [h]; intro ev hev; simp [Input.shownEvents] at hev
     · rw [h, hpre]; exact hr
   have none0 : EventsOk i okV ([] : List v.event.den0) ({ state := s } : Acc v) := ⟨[], rfl, fun _ h => by cases h⟩

@@ -76,11 +76,7 @@ theorem step_notEnabled [Runnable v] {s : State v} {x : Input v} {w : NotEnabled
     step v s x = ⟨s, .halted (.notEnabled w), [], []⟩ := by
   revert h
   refine step_cases (fun hl hb h => ?_) (fun a _ h => ?_)
-  · simp only at h
-    cases x with
-    | command => obtain ⟨_, rfl, -⟩ | ⟨_, _, rfl, -⟩ | ⟨_, rfl, -⟩ := done_inv hb <;> cases h
-    | event => exact (done_inv hb).elim
-    | _ => rw [h]; rfl
+  · cases h; rfl
   · rcases finish_outcome _ a with h' | ⟨f, h'⟩ <;> rw [h'] at h <;> cases h
 
 theorem step_front [Runnable v] (s : State v) (x : Input v) :
@@ -104,8 +100,8 @@ theorem step_front [Runnable v] (s : State v) (x : Input v) :
       · split
         · simp only [Begun.finish_cascade]; unfold finish ended
           split
-          · simp [haltState, *]
-          · split <;> simp [haltState, *]
+          · simp [*]
+          · split <;> simp [*]
         · simp [haltState]
   | _ => exact ⟨rfl, rfl, rfl, .inl rfl⟩
 

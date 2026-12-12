@@ -522,20 +522,20 @@ theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : S
     rcases ha.finish hf hI hs0 with ⟨he, hst⟩ | ⟨rest, he, hst⟩
     · exact hst.mono fun _ h => .inl h
     · rw [he, hsh]; exact hst
-  have hhalt : StateIds I (haltState s x) := by cases x <;> exact hs.congr rfl rfl
+  have hhalt : ∀ h, StateIds I (haltState s h) := fun h => by cases h <;> exact hs.congr rfl rfl
   refine step_cases (motive := fun r => StateIds (fun i => I i ∨ i ∈ (x.shownEvents r.events).flatMap
-    (leavesIn idLeaf v.event)) r.state) (fun _ _ => hhalt.mono fun _ h => .inl h) (fun a hb => ?_)
+    (leavesIn idLeaf v.event)) r.state) (fun h _ => (hhalt h).mono fun _ h => .inl h) (fun a hb => ?_)
   have hst := cascade_inv hb
   cases x with
   | command i caller payload =>
     have ha := (AccIds.init s hs).execCommand hf hI hst.2
-    exact hfin [] a ha rfl (fun _ => rfl) _ hhalt
+    exact hfin [] a ha rfl (fun _ => rfl) _ hs
   | query => exact hst.elim
   | response to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨p, e, -, -, rfl⟩ := hst
     have h0 : StateIds I (s.filterPending (·.id != to)) := hs.congr rfl rfl
-    exact hfin [] _ (AccIds.applyEvents hf hI _ (AccIds.init _ h0)) rfl (fun _ => rfl) _ hhalt
+    exact hfin [] _ (AccIds.applyEvents hf hI _ (AccIds.init _ h0)) rfl (fun _ => rfl) _ hs
   | event i value =>
     have hw := Fun.ids_fn hI (v.subscriptions.get i).wrap
       (fun R => (hf.self R).subscriptions _ (List.get_mem _ _))
@@ -546,14 +546,14 @@ theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : S
       rw [← hst]
       refine AccIds.start ⟨[], rfl, ?_⟩ _ _
       exact react_ids hf (fun s => .inl (hI s)) (hs.mono fun _ h => .inl h) fun i hi => .inl (hw.1 i hi)
-    exact hfin _ a ha rfl (fun _ => rfl) _ hhalt
+    exact hfin _ a ha rfl (fun _ => rfl) _ hs
   | clock advance =>
     obtain ⟨s', reqs, -, hfire, rfl⟩ := hst
     have h0 : StateIds I { s with now := s.now + advance } := hs.congr rfl rfl
-    exact hfin [] _ ((AccIds.init s' (fire_ids hfire h0)).start _ _) rfl (fun _ => rfl) _ hhalt
+    exact hfin [] _ ((AccIds.init s' (fire_ids hfire h0)).start _ _) rfl (fun _ => rfl) _ hs
   | timer t =>
     obtain ⟨s', reqs, -, hfire, rfl⟩ := hst
-    exact hfin [] _ ((AccIds.init s' (fire_ids hfire hs)).start _ _) rfl (fun _ => rfl) _ hhalt
+    exact hfin [] _ ((AccIds.init s' (fire_ids hfire hs)).start _ _) rfl (fun _ => rfl) _ hs
 
 theorem KeysIn.mono_on {J K : IdV → Prop} {d e : Ty} :
     {ms : List (MachineV d e)} → {l : Machines ms} → KeysIn J l → (∀ i, J i → i ∈ machineLeaves idLeaf l → K i) →

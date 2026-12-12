@@ -246,28 +246,26 @@ theorem step_sent [Runnable v] (s : State v) (x : Input v) :
     ∃ base ps, base.Sublist s.pending ∧ (step v s x).state.pending = base ++ ps ∧
       (step v s x).out = ps.map Pending.line := by
   have h0 : ∀ s' : State v, Sent s'.pending [] ({ state := s' } : Acc v) := fun s' => ⟨[], by simp, rfl⟩
-  refine step_cases (fun _ _ => ⟨_, [], .refl _, by cases x <;> simp [haltState], rfl⟩) (fun a hb => ?_)
-  have hp : (haltState s x).pending = s.pending := by cases x <;> rfl
-  rw [← hp]
+  refine step_cases (fun h _ => ⟨_, [], .refl _, by cases h <;> simp [haltState], rfl⟩) (fun a hb => ?_)
   have hc := cascade_inv hb
   cases x with
   | command i caller payload =>
-    exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _) ((execCommand_sent _ _ _ (h0 s)).1 a hc.2)
+    exact finish_sent _ _ (base := s.pending) (.refl _) ((execCommand_sent _ _ _ (h0 s)).1 a hc.2)
   | query => exact hc.elim
   | response to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨p, e, -, -, rfl⟩ := hc
-    exact finish_sent _ _ (by rw [hp]; exact List.filter_sublist) (applyEvents_sent _ _ (h0 _))
+    exact finish_sent _ _ List.filter_sublist (applyEvents_sent _ _ (h0 _))
   | event i value =>
     obtain rfl := hc
-    exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _) (applyEvents_sent _ _ (h0 _))
+    exact finish_sent _ _ (base := s.pending) (.refl _) (applyEvents_sent _ _ (h0 _))
   | clock advance =>
     obtain ⟨s', reqs, -, hf, rfl⟩ := hc
-    exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _)
+    exact finish_sent _ _ (base := s.pending) (.refl _)
       (start_sent _ _ _ (by have := h0 s'; rwa [fire_pending _ _ s' reqs hf] at this))
   | timer t =>
     obtain ⟨s', reqs, -, hf, rfl⟩ := hc
-    exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _)
+    exact finish_sent _ _ (base := s.pending) (.refl _)
       (start_sent _ _ _ (by have := h0 s'; rwa [fire_pending _ _ s' reqs hf] at this))
 
 theorem step_outsWait [Runnable v] (s : State v) (x : Input v) :
