@@ -67,25 +67,6 @@ def stateWire {v : ServiceV} (hm : (v.machines.map (·.name)).Nodup) (s : State 
   pure (CanonicalWire.obj [("data", data), ("machines", machines), ("pending", .arr pending),
     ("now", .num s.now), ("fresh", .num s.fresh), ("nextId", .num s.nextId)] (by simp))
 
-def inputWire {v : ServiceV} : Input v → Show CanonicalWire
-  | .command i caller payload => do
-    let x := v.commands.get i
-    pure (CanonicalWire.obj [("command", .str x.name), ("caller", ← wireOf v.caller caller),
-      ("payload", ← wireOf x.payload payload)] (by simp))
-  | .query i caller payload => do
-    let q := v.queries.get i
-    pure (CanonicalWire.obj [("query", .str q.name), ("caller", ← wireOf v.caller caller),
-      ("payload", ← wireOf q.payload payload)] (by simp))
-  | .response to ⟨t, value⟩ => do pure (CanonicalWire.obj [("response", ← requestIdWire to), ("value", ← wireOf t value)] (by simp))
-  | .event i value => do
-    let x := v.subscriptions.get i
-    pure (CanonicalWire.obj [("declaredBy", .str x.declaredBy), ("event", .str x.name),
-      ("value", ← wireOf x.event value)] (by simp))
-  | .clock advance => pure (CanonicalWire.obj [("clock", .num advance)] (by simp))
-  | .timer t => do
-    let m := v.machines.get t.machine
-    pure (CanonicalWire.obj [("timer", .str m.name), ("key", ← wireOf m.key t.key)] (by simp))
-
 /-- A question about one input kind's step of the service `v`: about the step alone, or about one target, a deadline
 by its place in `v.deadlines`. -/
 inductive KindQuestion (v : ServiceV) where
@@ -173,10 +154,14 @@ def questionAnswerOf {α : Type} (sat : List (Nat × Val) → Except String (Que
   | .ok (.undecided (.unreadModel g)) => g == s!"a solver model {noLeanValue}"
   | _ => false
 
-def stepCex [Runnable v] (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) : Show LineOf.Cex := do
+/-- A step's counterexample, its input as the trace's in line of the step writes it (`Recording.inLine`). -/
+def stepCex [Runnable v] (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : Input v)
+    (hm : (step v s x).outcome ≠ .halted (.notEnabled .unmatched)) : Show LineOf.Cex := do
   let r := step v s x
   let st ← stateWire chk.machineNames s
-  let inp ← inputWire x
+  let i := ({ state := s, names := ← get } : Recording v).inLine chk hinv x hm
+  set i.names
+  let inp : CanonicalWire := ⟨i.line.toWire, i.line.toWire_canonical (Recording.inLine_canonical chk _ hinv x hm)⟩
   let aft : r.outcome.settles = true → CanonicalWire ← match hs : Step.settled s x with
     | some a => (fun w _ => w) <$> stateWire chk.machineNames a.state
     | none => pure fun h => absurd (settled_of_settles s x h) (by simp [hs])
@@ -193,6 +178,20 @@ def ctiRejected [Runnable v] (g : FaultTarget) (s : State v) (x : Input v) : Opt
     | .halted (.fault f) =>
       if g.covers f then none else some s!"steps to {(Halt.fault f).summary}, which the target does not name"
     | o => some s!"steps to {o.summary}, not to a fault"
+
+theorem ctiRejected_matched [Runnable v] {g : FaultTarget} {s : State v} {x : Input v} (h : ctiRejected v g s x = none) :
+    (step v s x).outcome ≠ .halted (.notEnabled .unmatched) := by
+  intro hu
+  simp only [ctiRejected, hu] at h
+  split at h <;> cases h
+
+theorem step_unmatched_quiet [Runnable v] {s : State v} {x : Input v}
+    (h : (step v s x).outcome = .halted (.notEnabled .unmatched)) : (step v s x).events = [] ∧ (step v s x).state = s := by
+  revert h
+  refine step_cases (motive := fun r => r.outcome = .halted (.notEnabled .unmatched) → r.events = [] ∧ r.state = s)
+    (fun _ _ hh => ?_) (fun a _ hh => ?_)
+  · cases hh; exact ⟨rfl, rfl⟩
+  · rcases finish_outcome s a with ho | ⟨f, ho⟩ <;> rw [ho] at hh <;> cases hh
 
 /-- The answer for a solver model that Lean's evaluation rejects: it answers nothing, as a sat answer is not trusted. -/
 def rejectedModel {α : Type} (why : String) : QuestionAnswer α :=
@@ -211,9 +210,9 @@ def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEn
   | ⟨inp, some g, _, _⟩ => questionAnswerOf fun vs =>
     let M := modelOf vs
     match hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L, inp.decode M L hc with
-    | some s, some x => match ctiRejected v g s x with
+    | some s, some x => match hr : ctiRejected v g s x with
       | some why => .ok (rejectedModel why)
-      | none => .ok (.model ((stepCex c v chk s (decode_inv chk.reach hS) x).run' {}))
+      | none => .ok (.model ((stepCex c v chk s (decode_inv chk.reach hS) x (ctiRejected_matched v hr)).run' {}))
     | _, _ => .error s!"a model of {here.text} does not decode"
 
 def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isStructureFree = true)
@@ -225,14 +224,17 @@ def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : Servi
         decodeV L v.event (M.vars (trigVar inp)) with
     | some s, some x, some tr =>
       let tr := Ty.down _ v.event_isStructureFree tr
-      let shown : Show (LineOf.Cex × CanonicalWire) := do
-        let cex ← stepCex c v chk s (decode_inv chk.reach hS) x
-        let trw ← wireOf v.event tr
-        pure (cex, trw)
-      let (cex, trigger) := shown.run' {}
-      match deadline.breaks s x tr with
+      match hb : deadline.breaks s x tr with
       | [] => .ok (rejectedModel "breaks no part of the deadline")
-      | bs => .ok (.model (cex, if bs.any (·.waiting) then some trigger else none, bs))
+      | b :: bs =>
+        let hm := fun h => nomatch hb.symm.trans (deadline.breaks_quiet tr (step_unmatched_quiet v h).1
+          (by rw [(step_unmatched_quiet v h).2]) (by rw [(step_unmatched_quiet v h).2]))
+        let shown : Show (LineOf.Cex × CanonicalWire) := do
+          let cex ← stepCex c v chk s (decode_inv chk.reach hS) x hm
+          let trw ← wireOf v.event tr
+          pure (cex, trw)
+        let (cex, trigger) := shown.run' {}
+        .ok (.model (cex, if (b :: bs).any (·.waiting) then some trigger else none, b :: bs))
     | _, _, _ => .error s!"a model of {here.text} does not decode"
 
 theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ l} → β) (g : β → α)

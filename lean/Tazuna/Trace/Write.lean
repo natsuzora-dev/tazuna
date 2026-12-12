@@ -176,6 +176,33 @@ where
     let (ns, i) := ns.enc (wire_encodes chk hv) value.2
     ⟨.request id name c i, ns, run.requests + 1, some id⟩
 
+theorem responseWire_canonical (b : PartialBinding) (to : String) (o : Ty) (ho : o.encodes = true) :
+    (rj : Option Ty) → (hj : ∀ j, rj = some j → j.encodes = true) → (x : (responseTy o rj).den0) →
+    ∀ w ∈ (Line.response to (b.responseWire o ho rj hj x).2).payloads, w.Canonical
+  | some _, _, .inl (x, ()) => by simp [PartialBinding.responseWire, Line.payloads, PartialBinding.enc_canonical]
+  | some j, hj, .inr (.inl (x, ())) => by simp [PartialBinding.responseWire, Line.payloads, PartialBinding.enc_canonical]
+  | none, _, x => by simp [PartialBinding.responseWire, Line.payloads, PartialBinding.enc_canonical]
+
+theorem Recording.inLine_canonical [Runnable v] (chk : Ir.Checked P v) (run : Recording v) (hinv : PendingInv P run.state)
+    (x : Input v) (hm : (step v run.state x).outcome ≠ .halted (.notEnabled .unmatched)) :
+    ∀ w ∈ (run.inLine chk hinv x hm).line.payloads, w.Canonical := by
+  cases x with
+  | command | query =>
+    simp [Recording.inLine, Recording.inLine.request, Line.payloads, PartialBinding.enc_canonical]
+  | response to wv =>
+    obtain ⟨ty, value⟩ := wv
+    simp only [Recording.inLine]
+    split
+    · rename_i hp
+      exact (hm (by rw [step_unmatched fun p h => by rw [hp] at h; cases h])).elim
+    · rename_i p hp
+      split
+      · rename_i hty
+        exact (hm (by rw [step_unmatched fun p' h => by rw [hp] at h; cases h; exact hty])).elim
+      · exact responseWire_canonical _ _ _ _ _ _ _
+  | event | timer => simp [Recording.inLine, Line.payloads, PartialBinding.enc_canonical]
+  | clock => simp [Recording.inLine, Line.payloads]
+
 def Recording.input [Runnable v] (chk : Ir.Checked P v) (run : Recording v) (hinv : PendingInv P run.state) (x : Input v)
     (hx : (step v run.state x).outcome.taken = true) : Recording v :=
   let i := run.inLine chk hinv x fun h => by rw [h] at hx; cases hx

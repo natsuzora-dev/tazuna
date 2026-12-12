@@ -371,7 +371,7 @@ def LineField.spec : LineField → FieldSpec
   | .outsideIds => ⟨"how many outside ids the spec does not name the kind tries", .int⟩
   | .uncoveredTimes => ⟨"each way the service computes with times beyond what times_cover and clockTimes_cover cover, one step comparing the time it takes with the state's time and instants moved by at most one written length: durationFromValue (a duration of no literal amount), diff (instant.diff), sum (instant.add on an instant other than a context's now), inputTimes (an input kind that carries more than one instant) and keptTimes (the state can keep an instant to a later step, which compares it with times an earlier step took); where it lists one, explore may not try a time that tells two runs apart, and its looked entries speak only of the runs it tried", .list (.enum (Ir.TimeUse.Tag.all.map (·.name)))⟩
   | .state => ⟨"the state, as wire values: its data, machines (each machine's instances), pending requests, now, and the counters fresh and nextId", .wire⟩
-  | .input => ⟨"the step's input value, as wire values", .wire⟩
+  | .input => ⟨"the in line of the step, as the step's trace writes it", .wire⟩
   | .after => ⟨"the state the step reaches before its invariant check, which a step reaches exactly when it is accepted or breaks an invariant", .wire⟩
   | .outcome => ⟨"how the step ended, as tag (accepted, resolved, rejected, invalid, notEnabled, fault) and fields: for invalid, notEnabled and fault, cause, and for a fault what it names beside (invariant: rules; ensures: command and rules; invalidOwnRequest: request and rules; cascadeLimit: nothing); for explore and search, the last step of the trace", outcomeShape⟩
   | .out => ⟨"the out lines of the step", .list .wire⟩
