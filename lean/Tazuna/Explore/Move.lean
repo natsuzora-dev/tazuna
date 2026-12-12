@@ -363,48 +363,48 @@ theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc :
     DomRel R.ctr (domainOf sc a ts kind owner name) (domainOf sc b ts' kind owner name) :=
   ⟨rfl, rfl, rfl, ids_rel hmo h sc _, ht, rfl⟩
 
-theorem timers_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.records records records') :
-    {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
+theorem timers_rel {data data' : v.data.den0} (hdata : Ty.rel0 R.ctr v.data data data') :
+    {ms : List (MachineV v.data v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Forall2 (R.ctr.point .ms)
-      (l.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i => (timerOf records i).map (·.1))
-      (l'.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i => (timerOf records' i).map (·.1))
+      (l.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i => (timerOf data i).map (·.1))
+      (l'.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i => (timerOf data' i).map (·.1))
   | [], _, .nil, .nil, _ => trivial
   | m :: _, hms, .cons _ _, .cons _ _, h => by
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
     refine forall2_append (forall2_filterMap (fun i i' hi => ?_) h.1)
-      (timers_rel hrec (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) h.2)
-    have ht := timerAt_rel (hms m List.mem_cons_self) hrec hi.1 hi.2
+      (timers_rel hdata (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) h.2)
+    have ht := timerAt_rel (hms m List.mem_cons_self) hdata hi.1 hi.2
     unfold timerOf
     revert ht
-    generalize m.timerAt records i.key i.state = x
-    generalize m.timerAt records' i'.key i'.state = y
+    generalize m.timerAt data i.key i.state = x
+    generalize m.timerAt data' i'.key i'.state = y
     intro ht
     cases ht with
     | none => exact .none
     | some hxy => exact .some hxy.1
 
-theorem bounds_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.records records records') :
-    {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
+theorem bounds_rel {data data' : v.data.den0} (hdata : Ty.rel0 R.ctr v.data data data') :
+    {ms : List (MachineV v.data v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Forall2 (R.ctr.point .ms)
       (l.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
-        | some b => insts.1.filterMap fun i => (timerOf records i).map (·.1 + b)
+        | some b => insts.1.filterMap fun i => (timerOf data i).map (·.1 + b)
         | none => [])
       (l'.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
-        | some b => insts.1.filterMap fun i => (timerOf records' i).map (·.1 + b)
+        | some b => insts.1.filterMap fun i => (timerOf data' i).map (·.1 + b)
         | none => [])
   | [], _, .nil, .nil, _ => trivial
   | m :: _, hms, .cons _ _, .cons _ _, h => by
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
-    refine forall2_append ?_ (bounds_rel hrec (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) h.2)
+    refine forall2_append ?_ (bounds_rel hdata (fun m' h' => hms m' (List.mem_cons_of_mem _ h')) h.2)
     cases hf : m.bound with
     | none => trivial
     | some b =>
       refine forall2_filterMap (fun i i' hi => ?_) h.1
-      have ht := timerAt_rel (hms m List.mem_cons_self) hrec hi.1 hi.2
+      have ht := timerAt_rel (hms m List.mem_cons_self) hdata hi.1 hi.2
       unfold timerOf
       revert ht
-      generalize m.timerAt records i.key i.state = x
-      generalize m.timerAt records' i'.key i'.state = y
+      generalize m.timerAt data i.key i.state = x
+      generalize m.timerAt data' i'.key i'.state = y
       intro ht
       cases ht with
       | none => exact .none
@@ -489,14 +489,14 @@ theorem machinesGet_ren {r e : Ty} {R : ValRen} : {ms : List (MachineV r e)} →
   | _ :: _, .cons _ _, .cons _ _, h, ⟨0, _⟩ => h.1
   | _ :: _, .cons _ _, .cons _ _, h, ⟨j + 1, hj⟩ => machinesGet_ren h.2 ⟨j, Nat.lt_of_succ_lt_succ hj⟩
 
-theorem dueAt_ren {r e : Ty} {R : ValRen} {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0}
-    (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now') {i i' : Instance m}
-    (hi : Instance.Rel R i i') : dueAt records now i = dueAt records' now' i' := by
-  have ht := timerAt_rel hm hrec hi.1 hi.2
+theorem dueAt_ren {r e : Ty} {R : ValRen} {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0}
+    (hdata : Ty.rel0 R r data data') {now now' : Int} (hnow : R.point .ms now now') {i i' : Instance m}
+    (hi : Instance.Rel R i i') : dueAt data now i = dueAt data' now' i' := by
+  have ht := timerAt_rel hm hdata hi.1 hi.2
   unfold dueAt timerOf
   revert ht
-  generalize m.timerAt records i.key i.state = a
-  generalize m.timerAt records' i'.key i'.state = b
+  generalize m.timerAt data i.key i.state = a
+  generalize m.timerAt data' i'.key i'.state = b
   intro ht
   cases ht with
   | none => rfl
@@ -631,8 +631,8 @@ theorem Written.alts_rel (w : Written) : (vs : List (Alt Ty)) → {x y : (Ty.sem
   | _ :: vs, .inr _, .inr _, h => Written.alts_rel w vs h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 
-theorem Written.records_rel (w : Written) : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y →
-    w.records t x = w.records t y
+theorem Written.data_rel (w : Written) : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y →
+    w.data t x = w.data t y
   | .adt _ _ vs, _, _, h => Written.alts_rel w vs h
   | .list _, _, _, h | .bag _, _, _, h | .table .., _, _, h | .tuple _, _, _, h | .int, _, _, h | .str, _, _, h
   | .bool, _, _, h | .span, _, _, h | .fn .., _, _, h | .param _, _, _, h | .point _, _, _, h | .id, _, _, h
@@ -649,7 +649,7 @@ theorem Written.instances_rel (w : Written) {r e : Ty} : (ms : List (MachineV r 
 
 theorem Written.state_ren (w : Written) {v : ServiceV} {R : Renaming} {s s' : State v} (h : Step.StateRen R s s') :
     w.state s = w.state s' := by
-  simp only [Written.state, Written.records_rel w _ h.1, Written.instances_rel w _ h.2.1]
+  simp only [Written.state, Written.data_rel w _ h.1, Written.instances_rel w _ h.2.1]
 
 end Written
 
@@ -710,7 +710,7 @@ theorem classes_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now
 
 abbrev TrigRel (R : ValRen) (a b : v.event.den0 × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
 
-theorem watchStep_rel (ho : Ordered v) {deadline : DeadlineV v.records v.event} (hdeadline : deadline ∈ v.deadlines)
+theorem watchStep_rel (ho : Ordered v) {deadline : DeadlineV v.data v.event} (hdeadline : deadline ∈ v.deadlines)
     {m m' : Moment v.event} (ht : R.ctr.point .ms m.time m'.time) (hev : Forall2 (Ty.rel0 R.ctr v.event) m.events m'.events)
     {trs trs' : List (v.event.den0 × Int)} (htrs : Forall2 (TrigRel R.ctr) trs trs') :
     (watchStep deadline m trs).1 = (watchStep deadline m' trs').1 ∧

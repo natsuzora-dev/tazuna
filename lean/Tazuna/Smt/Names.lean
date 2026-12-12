@@ -224,7 +224,7 @@ section
 variable (L : Layout) (n : Term .int)
 
 def namesStateT {v : ServiceV} {shs : List (PendingShape v.event)} (S : SymState L v shs) : Option (Term .bool) :=
-  (atomsT L (.names S.fresh) v.records S.records).bind fun c => (atomsMachinesT L (.names S.fresh) v.machines S.machines).map (.and c)
+  (atomsT L (.names S.fresh) v.data S.data).bind fun c => (atomsMachinesT L (.names S.fresh) v.machines S.machines).map (.and c)
 
 end
 
@@ -247,7 +247,7 @@ theorem table_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.sta
 variable {n : Term .int} {v : ServiceV} (hn : n.denote M = .int (N : Int))
 include hn
 
-theorem machines_names : (ms : List (MachineV v.records v.event)) →
+theorem machines_names : (ms : List (MachineV v.data v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L ms xs sms →
     Step.Machines.Rel (PartialBijection.below N) sms sms → {c : Term .bool} → atomsMachinesT L (.names n) ms xs = some c → Holds M c
@@ -271,13 +271,13 @@ end
 
 theorem stateBelowCounter_names {M : Model} {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)}
     {S : SymState L v shs} {s : State v} (hS : StateRel M L shs S s) (hs : Step.StateBelowCounter s)
-    (hrc : v.records.comparable = true)
+    (hrc : v.data.comparable = true)
     (hms : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true)
     {c : Term .bool} (h : namesStateT L S = some c) : Holds M c := by
   obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
   obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
   obtain ⟨hr, hm, -⟩ := hs (PartialBijection.below s.fresh) (PartialBijection.below_fixes _)
   rw [holds_and]
-  exact ⟨(names_rel0 hS.fresh hrc h1 hS.records).2 hr, machines_names hS.fresh _ hms _ _ hS.machines hm h2⟩
+  exact ⟨(names_rel0 hS.fresh hrc h1 hS.data).2 hr, machines_names hS.fresh _ hms _ _ hS.machines hm h2⟩
 
 end Tazuna.Smt

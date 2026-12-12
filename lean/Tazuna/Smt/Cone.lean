@@ -198,7 +198,7 @@ theorem liveJ_clock (hv : v.Reach P) {inp : SymInput L v shs n} (hcl : inp.isClo
 
 theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L.sort _)} {si : Term (L.sort _)} (s : State v)
     (caller : (Ty.origin v.caller).den0) (payload : (v.commands.get k).payload.den0) {evs : List v.event.den0}
-    (hdec : (v.commands.get k).decide.fn (Step.ctx s s.records caller payload, ()) = .inl (evs, ()))
+    (hdec : (v.commands.get k).decide.fn (Step.ctx s s.data caller payload, ()) = .inl (evs, ()))
     {a : Step.Acc v} (h : Step.applyEvents { state := { s with fresh := s.fresh + 1 } } evs = a) :
     (SymInput.command (shs := shs) (slots := n) k sc si).LiveJ P a := by
   refine liveJ_apply hv _ evs (fun i ns hi hns => ?_) h
@@ -213,10 +213,10 @@ theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) 
     simp only [List.get_eq_getElem] at hin
     have hf := (v.commands.get k).decide.ok_eval (okV := (· ∈ (v.commands.get k).decide.evs i ++ v.cascadeEvs i))
       (eventDecl_some hi).1 (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _)
-    have hps : (Ty.tuple [Ty.commandContext v.records v.caller (v.commands.get k).payload]).isStructureFree = true := by
+    have hps : (Ty.tuple [Ty.commandContext v.data v.caller (v.commands.get k).payload]).isStructureFree = true := by
       have := (v.commands.get k).decide.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
     exact Step.result_events _ hps _ (hf _ (oks_free _ (by
-      simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; have := hUser.ge; omega) _)) hdec
+      simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.data, hq.caller]; have := hUser.ge; omega) _)) hdec
   · cases hns
 
 theorem liveJ_event [Runnable v] (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)

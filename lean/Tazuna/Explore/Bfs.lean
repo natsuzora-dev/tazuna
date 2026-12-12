@@ -57,9 +57,9 @@ def Node.ids (sc : Tries) (n : Node v) (count : Nat) : List IdV :=
 def Node.held (n : Node v) : List Int :=
   let s := n.state
   let timers := s.machines.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i =>
-    (timerOf s.records i).map (·.1)
+    (timerOf s.data i).map (·.1)
   let bounds := s.machines.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
-    | some b => insts.1.filterMap fun i => (timerOf s.records i).map (·.1 + b)
+    | some b => insts.1.filterMap fun i => (timerOf s.data i).map (·.1 + b)
     | none => []
   let dues := (v.deadlines.zip n.watch).flatMap fun (deadline, trs) => trs.map fun (_, t) => t + (deadline.withinNat : Int)
   stateLeaves instantLeaf s ++ timers ++ bounds ++ dues
@@ -333,11 +333,11 @@ def untried (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Lea
 
 def exploreFuns (v : ServiceV) : List AnyClosure :=
   rootFuns { v with deadlines := [] } ++
-    v.deadlines.flatMap fun (⟨_name, after, then_, _within, _at, _place⟩ : DeadlineV v.records v.event) =>
+    v.deadlines.flatMap fun (⟨_name, after, then_, _within, _at, _place⟩ : DeadlineV v.data v.event) =>
       [after.any, then_.any]
 
 def keptTys (v : ServiceV) : List Ty :=
-  v.records :: pendingEntry (shapes v) :: v.machines.flatMap (fun m => [m.key, m.state]) ++
+  v.data :: pendingEntry (shapes v) :: v.machines.flatMap (fun m => [m.key, m.state]) ++
     if v.deadlines.isEmpty then [] else [v.event]
 
 def timeUses (v : ServiceV) : List Ir.TimeUse :=
@@ -351,7 +351,7 @@ def requestKind {e : Ty} (r : ExternalRequestV e) : DeclKind := requestKindOf r.
 of a node explore reaches (`Walk.ids`). -/
 def timerLines (n : Node v) : List (Input v) :=
   (List.finRange v.machines.length).flatMap fun j =>
-    ((n.state.machines.get j).filter (dueAt n.state.records n.state.now)).map fun i => .timer ⟨j, i.key⟩
+    ((n.state.machines.get j).filter (dueAt n.state.data n.state.now)).map fun i => .timer ⟨j, i.key⟩
 
 def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   let s := n.state
@@ -375,7 +375,7 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
 section
 variable (w : Written)
 
-def watchStep (deadline : DeadlineV v.records v.event) (m : Moment v.event) (trs : List (v.event.den0 × Int)) :
+def watchStep (deadline : DeadlineV v.data v.event) (m : Moment v.event) (trs : List (v.event.den0 × Int)) :
     Bool × List (v.event.den0 × Int) :=
   let late := trs.any fun (_, t) => decide (m.time > t + (deadline.withinNat : Int))
   let kept := trs.filter fun (ev, t) => !decide (m.time > t + (deadline.withinNat : Int)) && !deadline.meets ev m
@@ -422,7 +422,7 @@ def Node.key (n : Node v) : ErlangTerm :=
   let ω := n.wireRen
   let δ := -s.now
   .tuple [.int (belowOf n.ctrs s.fresh).size, .int (belowOf (s.pending.map (·.id)) s.nextId).size,
-    Ty.canonBy σ δ v.records s.records,
+    Ty.canonBy σ δ v.data s.data,
     .list (s.machines.toSigma.map fun ⟨m, insts⟩ =>
       .list (insts.1.map fun i => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])),
     .list (s.pending.map (pendingKey σ ω δ)),

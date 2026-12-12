@@ -5,8 +5,8 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-def dueOf {r e : Ty} {m : MachineV r e} (recs : r.den0) (now : Int) (i : Step.Instance m) : Option Int :=
-  (Step.timerOf recs i).bind fun (d, _) => if d ≤ now then some d else none
+def dueOf {r e : Ty} {m : MachineV r e} (dat : r.den0) (now : Int) (i : Step.Instance m) : Option Int :=
+  (Step.timerOf dat i).bind fun (d, _) => if d ≤ now then some d else none
 
 def dueSlots {L : Layout} {r e : Ty} {m : MachineV r e} (O : Found L (Ty.option (Ty.timer m.state))) (dtm : Nat)
     (St : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) (now : Term .int) : List (Term .bool) :=
@@ -33,12 +33,12 @@ variable {L : Layout} {P : List AnySite} {M : Model} {r e : Ty}
 
 theorem dueSlots_rel (m : MachineV r e) (O : Found L (Ty.option (Ty.timer m.state))) {dtm n2 : Nat}
     (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
-    (recs : r.den0) {now : Term .int} {tnow : Int} (hnow : now.denote M = .int tnow) :
+    (dat : r.den0) {now : Term .int} {tnow : Int} (hnow : now.denote M = .int tnow) :
     {St : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))} → {sv : List (Bool × List Val)} → {ys : List (m.key.den × m.state.den)} →
-    SlotsDen M (St.map (·.1.slot)) sv → (∀ p ∈ St, TimerOk M L m recs p.1 p.2) →
+    SlotsDen M (St.map (·.1.slot)) sv → (∀ p ∈ St, TimerOk M L m dat p.1 p.2) →
     Holds2 (ETab L m.key m.state) ys sv →
     ∃ os, Forall2 (DueRel M) (dueSlots O dtm St now) os ∧
-      os.filterMap id = (ys.map (instOfD m)).filterMap (dueOf recs tnow)
+      os.filterMap id = (ys.map (instOfD m)).filterMap (dueOf dat tnow)
   | [], [], ys, _, _, hy => by
     cases ys with
     | nil => exact ⟨[], trivial, rfl⟩
@@ -46,24 +46,24 @@ theorem dueSlots_rel (m : MachineV r e) (O : Found L (Ty.option (Ty.timer m.stat
   | (⟨f, tk, te⟩, tm) :: St, (b, vs) :: sv, ys, ⟨hf, hx, hS⟩, hT, hy => by
     have hand : ∀ a c : Term .bool, (Term.and a c).denote M = .bool ((a.denote M).toBool && (c.denote M).toBool) :=
       fun _ _ => rfl
-    have hT' : ∀ p ∈ St, TimerOk M L m recs p.1 p.2 := fun p hp => hT p (by simp [hp])
+    have hT' : ∀ p ∈ St, TimerOk M L m dat p.1 p.2 := fun p hp => hT p (by simp [hp])
     cases b with
     | false =>
-      obtain ⟨os, h1', h2'⟩ := dueSlots_rel m O h2 recs hnow hS hT' (by simpa [Holds2, occupied] using hy)
+      obtain ⟨os, h1', h2'⟩ := dueSlots_rel m O h2 dat hnow hS hT' (by simpa [Holds2, occupied] using hy)
       refine ⟨none :: os, ⟨?_, h1'⟩, by simpa using h2'⟩
       show (Term.and f _).denote M = _
       rw [hand, hf]; rfl
     | true =>
       match ys, hy with
       | y :: ys, ⟨hey, hy⟩ =>
-        obtain ⟨os, h1', h2'⟩ := dueSlots_rel m O h2 recs hnow hS hT' hy
+        obtain ⟨os, h1', h2'⟩ := dueSlots_rel m O h2 dat hnow hS hT' hy
         have ht := hT (⟨f, tk, te⟩, tm) (by simp) hf y (hx ▸ hey)
         obtain ⟨his, hdl⟩ := timer_view m O.h h2 _ (tm := O.view tm) (by erw [Found.denote_view]; exact ht)
-        refine ⟨dueOf recs tnow (instOfD m y) :: os, ⟨?_, h1'⟩, ?_⟩
+        refine ⟨dueOf dat tnow (instOfD m y) :: os, ⟨?_, h1'⟩, ?_⟩
         · show (Term.and f (Term.and (.is O.d 0 (O.view tm _)) (.le (.sel dtm 0 0 (.sel O.d 0 0 (O.view tm _))) now))).denote M = _
           rw [hand, hand, hf, his]
           unfold dueOf Step.timerOf MachineV.timerAt
-          cases htm : Step.timerVal (m.timerFn (.inl (recs, (instOfD m y).key, (instOfD m y).state, ()), ())) with
+          cases htm : Step.timerVal (m.timerFn (.inl (dat, (instOfD m y).key, (instOfD m y).state, ()), ())) with
           | none => simp [Val.toBool]
           | some p =>
             obtain ⟨dl, tg⟩ := p
@@ -80,12 +80,12 @@ section
 variable (L : Layout) {P : List AnySite} (T : List TypeDecl) {r e : Ty}
 
 def timersAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms →
-    (records : Term (L.sort r)) → Except EncodeGap (PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms × Term .bool)
+    (data : Term (L.sort r)) → Except EncodeGap (PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms × Term .bool)
   | [], .nil, .nil, _ => pure (.nil, tt)
-  | m :: ms, .cons me mes, .cons x xs, records => do
+  | m :: ms, .cons me mes, .cons x xs, data => do
     let (tc, c0) ← m.timerCode L
-    let (tms, c) ← encodeTimers L m me tc x records
-    let (rest, cs) ← timersAll ms mes xs records
+    let (tms, c) ← encodeTimers L m me tc x data
+    let (rest, cs) ← timersAll ms mes xs data
     pure (.cons tms rest, andT c0 (andT c cs))
 
 def lateAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms →
@@ -102,26 +102,26 @@ end
 section
 variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-def TimersRel (M : Model) (L : Layout) {r e : Ty} (recs : r.den0) : (ms : List (MachineV r e)) →
+def TimersRel (M : Model) (L : Layout) {r e : Ty} (dat : r.den0) : (ms : List (MachineV r e)) →
     PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms → PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms →
       Prop
   | [], .nil, .nil, .nil => True
   | m :: ms, .cons me mes, .cons x xs, .cons St tmss =>
-    (St.map (·.1) = instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x ∧ ∀ p ∈ St, TimerOk M L m recs p.1 p.2) ∧
-      TimersRel M L recs ms mes xs tmss
+    (St.map (·.1) = instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x ∧ ∀ p ∈ St, TimerOk M L m dat p.1 p.2) ∧
+      TimersRel M L dat ms mes xs tmss
 
-def timersFit (S : Ty → Nat) {r e : Ty} (recs : r.den0) : {ms : List (MachineV r e)} → Step.Machines ms → Prop
+def timersFit (S : Ty → Nat) {r e : Ty} (dat : r.den0) : {ms : List (MachineV r e)} → Step.Machines ms → Prop
   | _, .nil => True
   | m :: _, .cons insts rest => m.timerFits S ∧
-      (∀ i ∈ insts.1, m.timerAppFits S (.inl (recs, i.key, i.state, ()))) ∧ timersFit S recs rest
+      (∀ i ∈ insts.1, m.timerAppFits S (.inl (dat, i.key, i.state, ()))) ∧ timersFit S dat rest
 
-theorem timersAll_encode (recs : v.records.den0) {records : Term (L.sort v.records)}
-    (hrec : RelV L v.records (Ty.up _ v.records_isStructureFree recs) (records.denote M)) :
-    (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
+theorem timersAll_encode (dat : v.data.den0) {data : Term (L.sort v.data)}
+    (hdata : RelV L v.data (Ty.up _ v.data_isStructureFree dat) (data.denote M)) :
+    (ms : List (MachineV v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L ms xs sms → {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms} → {c : Term .bool} →
-    timersAll L ms mes xs records = .ok (tmss, c) →
-    (Holds M c ↔ timersFit L.count recs sms) ∧ (Holds M c → TimersRel M L recs ms mes xs tmss)
+    timersAll L ms mes xs data = .ok (tmss, c) →
+    (Holds M c ↔ timersFit L.count dat sms) ∧ (Holds M c → TimersRel M L dat ms mes xs tmss)
   | [], .nil, .nil, .nil, _, tmss, c, henc => by
     simp only [timersAll, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
@@ -132,32 +132,32 @@ theorem timersAll_encode (recs : v.records.den0) {records : Term (L.sort v.recor
     obtain ⟨⟨rest, c2⟩, h3, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     subst hsm
-    have hrec' : RelV L v.records (Ty.up _ m.records_isStructureFree recs) (records.denote M) := hrec
+    have hdata' : RelV L v.data (Ty.up _ m.data_isStructureFree dat) (data.denote M) := hdata
     have e0 := m.timerCode_exact (M := M) h1
-    have ih := timersAll_encode recs hrec ms mes xs sms hrest h3
+    have ih := timersAll_encode dat hdata ms mes xs sms hrest h3
     refine ⟨?_, fun hc => ?_⟩
     · simp only [timersFit]
       rw [holds_andT, holds_andT, e0, ih.1]
       constructor
       · rintro ⟨p0, p1, p2⟩
-        exact ⟨p0, (timers_encode m h1 (e0.2 p0) recs hrec' tbl htbl h2).1.1 p1, p2⟩
+        exact ⟨p0, (timers_encode m h1 (e0.2 p0) dat hdata' tbl htbl h2).1.1 p1, p2⟩
       · rintro ⟨p0, p1, p2⟩
-        exact ⟨p0, (timers_encode m h1 (e0.2 p0) recs hrec' tbl htbl h2).1.2 p1, p2⟩
+        exact ⟨p0, (timers_encode m h1 (e0.2 p0) dat hdata' tbl htbl h2).1.2 p1, p2⟩
     · obtain ⟨hc0, hc1, hc2⟩ : Holds M c0 ∧ Holds M c1 ∧ Holds M c2 := by
         rw [holds_andT, holds_andT] at hc; exact hc
-      exact ⟨(timers_encode m h1 hc0 recs hrec' tbl htbl h2).2 hc1, ih.2 hc2⟩
+      exact ⟨(timers_encode m h1 hc0 dat hdata' tbl htbl h2).2 hc1, ih.2 hc2⟩
 
-theorem lateAll_rel (recs : v.records.den0) {time : Term .int} {t : Int} (htime : time.denote M = .int t) :
-    (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
+theorem lateAll_rel (dat : v.data.den0) {time : Term .int} {t : Int} (htime : time.denote M = .int t) :
+    (ms : List (MachineV v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
-    MachinesRel M L ms xs sms → {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms} → TimersRel M L recs ms mes xs tmss →
-    ∃ os, Forall2 (DueRel M) (lateAll L ms mes tmss time) os ∧ (os.filterMap id).Perm (Step.lates recs sms.toSigma t)
+    MachinesRel M L ms xs sms → {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms} → TimersRel M L dat ms mes xs tmss →
+    ∃ os, Forall2 (DueRel M) (lateAll L ms mes tmss time) os ∧ (os.filterMap id).Perm (Step.lates dat sms.toSigma t)
   | [], .nil, .nil, .nil, _, .nil, _ => ⟨[], trivial, by simp [Step.lates]⟩
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, .cons tms tmss, ⟨ht, htr⟩ => by
     have hsig : (PerMachine.cons insts sms : Step.Machines (m :: ms)).toSigma = ⟨m, insts⟩ :: sms.toSigma := rfl
     cases hfir : m.bound with
     | none =>
-      obtain ⟨os, hf, he⟩ := lateAll_rel recs htime ms mes xs sms hrest htr
+      obtain ⟨os, hf, he⟩ := lateAll_rel dat htime ms mes xs sms hrest htr
       refine ⟨os, by simpa only [lateAll, hfir] using hf, ?_⟩
       simp only [hsig, Step.lates, List.flatMap_cons, hfir, List.nil_append]
       exact he
@@ -173,15 +173,15 @@ theorem lateAll_rel (recs : v.records.den0) {time : Term .int} {t : Int} (htime 
       rw [← show tms.map (·.1) = instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x from ht.1, List.map_map]; rfl
     rw [← hzs] at hS
     have hperm : (ys.map (instOfD m)).Perm (instancesOf m tbl) := instancesOf_perm m tbl hp
-    obtain ⟨os1, hf1, he1⟩ := dueSlots_rel m me.timerOption me.timer.h recs hnow hS ht.2 hh
-    obtain ⟨os2, hf2, he2⟩ := lateAll_rel recs htime ms mes xs sms hrest htr
+    obtain ⟨os1, hf1, he1⟩ := dueSlots_rel m me.timerOption me.timer.h dat hnow hS ht.2 hh
+    obtain ⟨os2, hf2, he2⟩ := lateAll_rel dat htime ms mes xs sms hrest htr
     refine ⟨os1 ++ os2, forall2_append hf1 hf2, ?_⟩
     rw [List.filterMap_append, he1]
     simp only [hsig, Step.lates, List.flatMap_cons, hfir]
     exact (hperm.filterMap _).append he2
 
 theorem timely_iff_lates (s : State v) (time : Int) :
-    Step.timely s time = true ↔ time = s.now ∨ Step.lates s.records s.machines.toSigma time = [] := by
+    Step.timely s time = true ↔ time = s.now ∨ Step.lates s.data s.machines.toSigma time = [] := by
   by_cases hn : time = s.now
   · simp only [hn, true_or, iff_true, Step.timely, List.all_eq_true]
     rintro ⟨m, insts⟩ _
@@ -190,7 +190,7 @@ theorem timely_iff_lates (s : State v) (time : Int) :
     | some b =>
       simp only [List.all_eq_true]
       intro i _
-      cases Step.timerOf s.records i with
+      cases Step.timerOf s.data i with
       | none => rfl
       | some p => simp
   simp only [hn, false_or, Step.timely, Step.lates, List.all_eq_true, List.flatMap_eq_nil_iff]
@@ -200,7 +200,7 @@ theorem timely_iff_lates (s : State v) (time : Int) :
   | some b =>
     simp only [List.all_eq_true, List.filterMap_eq_nil_iff]
     refine forall_congr' fun i => imp_congr_right fun _ => ?_
-    cases Step.timerOf s.records i with
+    cases Step.timerOf s.data i with
     | none => simp
     | some p => obtain ⟨d, _⟩ := p; simp [hn]; omega
 
@@ -212,13 +212,13 @@ theorem holds_eq_of {a b : Term .int} {x y : Int} (ha : a.denote M = .int x) (hb
 theorem timelyT_holds {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v}
     (hR : StateRel M L shs S s) {st : Term .int} {time : Int} (hst : st.denote M = .int time)
     {mes : PerMachine (MachineEnv L) v.machines} {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) v.machines} {ct : Term .bool}
-    (h0 : timersAll L v.machines mes S.machines S.records = .ok (tmss, ct)) (hct : Holds M ct) :
+    (h0 : timersAll L v.machines mes S.machines S.data = .ok (tmss, ct)) (hct : Holds M ct) :
     Holds M (timelyT S.now st (lateAll L v.machines mes tmss st)) ↔ Step.timely s time = true := by
-  have ET := timersAll_encode s.records hR.records v.machines mes S.machines s.machines hR.machines h0
-  obtain ⟨os, hF, hP⟩ := lateAll_rel s.records (time := st) hst v.machines mes S.machines s.machines hR.machines (ET.2 hct)
+  have ET := timersAll_encode s.data hR.data v.machines mes S.machines s.machines hR.machines h0
+  obtain ⟨os, hF, hP⟩ := lateAll_rel s.data (time := st) hst v.machines mes S.machines s.machines hR.machines (ET.2 hct)
   have hhas := anyDue_den hF
-  have hE : (os.filterMap id).isEmpty = (Step.lates s.records s.machines.toSigma time).isEmpty := by
-    cases h1 : os.filterMap id <;> cases h2 : Step.lates s.records s.machines.toSigma time <;>
+  have hE : (os.filterMap id).isEmpty = (Step.lates s.data s.machines.toSigma time).isEmpty := by
+    cases h1 : os.filterMap id <;> cases h2 : Step.lates s.data s.machines.toSigma time <;>
       simp_all [List.Perm.eq_nil]
   have hor : ∀ a c : Term .bool, Holds M (.or a c) ↔ Holds M a ∨ Holds M c := fun _ _ => by
     simp [Holds, Term.denote, Val.toBool]
@@ -256,7 +256,7 @@ variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : Se
 theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (os : Owners L v.event ds)
     (senv : StepEnv L shs) :
-    (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
+    (ms : List (MachineV v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (sts : PerMachine (fun m => List (StartSlot L m)) ms) →
     (reqss : PerMachine (fun _ => List (Requester × RequestV v.event)) ms) → StartsRel M L true ms sts reqss →
     (∀ x ∈ reqss.toList.flatten, x.2.Reach P) → (∀ x ∈ reqss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
@@ -340,13 +340,13 @@ def splitTerm {m : MachineV r e} {ms : List (MachineV r e)} :
   | some ⟨⟨j + 1, h⟩, k⟩ => (none, some ⟨⟨j, Nat.lt_of_succ_lt_succ h⟩, k⟩)
 
 def encodeFires : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms →
-    PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms → Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → (records : Term (L.sort r)) →
+    PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms → Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → (data : Term (L.sort r)) →
     (now : Term .int) → Except EncodeGap (PerMachine (FireOut L) ms × Term .bool)
   | [], .nil, .nil, _, _, _ => pure (.nil, tt)
-  | m :: ms, .cons me mes, .cons St tmss, tm, records, now => do
+  | m :: ms, .cons me mes, .cons St tmss, tm, data, now => do
     let (fx, c1) ← m.entry.code L
-    let (o, c) ← encodeFire L m me fx St ((splitTerm tm).1.map (Code.ofSorted m.key · me.key)) records now
-    let (os, cs) ← encodeFires ms mes tmss (splitTerm tm).2 records now
+    let (o, c) ← encodeFire L m me fx St ((splitTerm tm).1.map (Code.ofSorted m.key · me.key)) data now
+    let (os, cs) ← encodeFires ms mes tmss (splitTerm tm).2 data now
     pure (.cons o os, andT c1 (andT c cs))
 
 variable {L} in
@@ -366,14 +366,14 @@ def ClockOut.taken {v : ServiceV} {shs : List (PendingShape v.event)} (o : Clock
 def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L P v shs) (fin : ServiceCode L v) (S : SymState L v shs) (time : Term .int)
     (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) : Except EncodeGap (Encoded (ClockOut L v shs)) := do
-  let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.records
+  let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.data
   let lates := lateAll L v.machines senv.machines tmss time
-  let (os, cf) ← encodeFires L v.machines senv.machines tmss tm S.records time
+  let (os, cf) ← encodeFires L v.machines senv.machines tmss tm S.data time
   let ⟨news, n, owns, no⟩ := roundStarts L shs senv.owners senv.toStepEnv v.machines senv.machines (os.map (·.starts))
     S.nextId (.int 0)
   let found := foundT v.machines os tm
   let ⟨fo, cfin⟩ ← encodeFinish L P live v shs senv fin.apply fin.invariants time S.fresh S.pending
-    ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
+    ⟨S.data, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
   pure ⟨⟨timelyT S.now time lates, found, fo⟩, andT ct (andT cf (.ite found cfin tt))⟩
 
 end
@@ -384,17 +384,17 @@ variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : Se
 theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int)
     {s' : State v} {reqs : List (Requester × RequestV v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
     {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {nextId queued : Term .int} {news : List (PendingSlot L shs)}
-    {owns : List (OwnSlot L v.event)} {records : Term (L.sort v.records)} {fresh : Term .int}
-    (hrec : RelV L v.records (Ty.up _ v.records_isStructureFree s.records) (records.denote M))
+    {owns : List (OwnSlot L v.event)} {data : Term (L.sort v.data)} {fresh : Term .int}
+    (hdata : RelV L v.data (Ty.up _ v.data_isStructureFree s.data) (data.denote M))
     (hfresh : fresh.denote M = .int (Int.ofNat s.fresh)) (hms : MachinesRel M L v.machines tables s'.machines)
     (hn : nextId.denote M = .int ((s.nextId + (Step.externalRequests reqs).length : Nat) : Int))
     (hnews : NewsRel M L shs v.declared news (Step.externalRequests reqs) s.nextId)
     (hq : queued.denote M = .int ((0 + (Step.queuedOf reqs).length : Nat) : Int))
     (hown : OwnRel M L owns (Step.queuedOf reqs) 0) (hok : ∀ x ∈ reqs, ReqOk v x.2) :
-    AccRel M L shs { state := { s with now := time } } ⟨records, tables, nextId, news, owns, queued, []⟩
+    AccRel M L shs { state := { s with now := time } } ⟨data, tables, nextId, news, owns, queued, []⟩
       fresh 0
       (.ok (Step.start { state := s' } reqs hok)) := by
-  refine ⟨s.records, s'.machines, s.fresh, [], Step.externalRequests reqs, Step.queuedOk reqs hok, fun ps hps => ?_, hrec, hms,
+  refine ⟨s.data, s'.machines, s.fresh, [], Step.externalRequests reqs, Step.queuedOk reqs hok, fun ps hps => ?_, hdata, hms,
     hfresh, hn, hnews, by rw [← Step.queuedOk_val reqs hok, List.length_map] at hq; simpa using hq,
     by rw [Step.queuedOk_val]; simpa using hown, eventsRel_nil⟩
   have hn' : s'.nextId = s.nextId := by rw [hs']
@@ -410,15 +410,15 @@ end
 section
 variable (S : Ty → Nat) {r e : Ty}
 
-def firesFit (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Option (TimerAt ms) → Step.Machines ms → Prop
+def firesFit (dat : r.den0) (now : Int) : {ms : List (MachineV r e)} → Option (TimerAt ms) → Step.Machines ms → Prop
   | _, _, .nil => True
   | m :: _, t, .cons insts rest => (m.entry.fits S).1 ∧
-      (∀ i ∈ insts.1, Step.firesOpt m recs now (Step.TimerAt.split t).1 i = true → ∀ dl tg,
-        Step.timerOf recs i = some (dl, tg) → m.entry.appFits S (.inl (recs, i.key, tg, now, ()), ())) ∧
-      firesFit recs now (Step.TimerAt.split t).2 rest
+      (∀ i ∈ insts.1, Step.firesOpt m dat now (Step.TimerAt.split t).1 i = true → ∀ dl tg,
+        Step.timerOf dat i = some (dl, tg) → m.entry.appFits S (.inl (dat, i.key, tg, now, ()), ())) ∧
+      firesFit dat now (Step.TimerAt.split t).2 rest
 
 def clockFit {v : ServiceV} (s : State v) (t : Option (TimerRef v)) : Prop :=
-  timersFit S s.records s.machines ∧ firesFit S s.records s.now t s.machines
+  timersFit S s.data s.machines ∧ firesFit S s.data s.now t s.machines
 
 end
 
@@ -433,17 +433,17 @@ theorem timerDen_cons {r e : Ty} {m : MachineV r e} {ms : List (MachineV r e)} :
   | some ⟨_, _⟩, some ⟨⟨0, _⟩, _⟩, ⟨rfl, hr⟩ => ⟨.some hr, trivial⟩
   | some ⟨_, _⟩, some ⟨⟨_ + 1, _⟩, _⟩, ⟨rfl, hr⟩ => ⟨.none, rfl, hr⟩
 
-theorem fires_encode (recs : v.records.den0) (tnow : Int) {records : Term (L.sort v.records)} {now : Term .int}
-    (hrec : RelV L v.records (Ty.up _ v.records_isStructureFree recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
-    (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
+theorem fires_encode (dat : v.data.den0) (tnow : Int) {data : Term (L.sort v.data)} {now : Term .int}
+    (hdata : RelV L v.data (Ty.up _ v.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow) :
+    (ms : List (MachineV v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.ordered = true) →
-    {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms} → TimersRel M L recs ms mes xs tmss →
+    {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms} → TimersRel M L dat ms mes xs tmss →
     {tm : Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key))} → {t : Option (TimerAt ms)} → TimerDen M L ms tm t →
-    {os : PerMachine (FireOut L) ms} → {c : Term .bool} → encodeFires L ms mes tmss tm records now = .ok (os, c) →
-    (Holds M c ↔ firesFit L.count recs tnow t sms) ∧
+    {os : PerMachine (FireOut L) ms} → {c : Term .bool} → encodeFires L ms mes tmss tm data now = .ok (os, c) →
+    (Holds M c ↔ firesFit L.count dat tnow t sms) ∧
     (Holds M c → ∃ fb, (foundT ms os tm).denote M = .bool fb ∧
-      match Step.fireOpt recs tnow t sms with
+      match Step.fireOpt dat tnow t sms with
       | none => fb = false
       | some (sms', reqs) => fb = true ∧ MachinesRel M L ms (os.map (·.table)) sms' ∧
           ∃ reqss, StartsRel M L true ms (os.map (·.starts)) reqss ∧ reqss.toList.flatten = reqs)
@@ -459,11 +459,11 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records : Term (L.sor
     obtain ⟨⟨os', c3⟩, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     subst hsm
-    have hrec' : RelV L v.records (Ty.up _ m.records_isStructureFree recs) (records.denote M) := hrec
+    have hdata' : RelV L v.data (Ty.up _ m.data_isStructureFree dat) (data.denote M) := hdata
     have hord' : ∀ m' ∈ ms, m'.key.ordered = true := fun m' hm => hord m' (by simp [hm])
     have ho := hord m (by simp)
     obtain ⟨hk1, hsr⟩ := timerDen_cons hsel
-    have IH := fires_encode recs tnow hrec hnow ms mes xs sms hrest hord' htr hsr h4
+    have IH := fires_encode dat tnow hdata hnow ms mes xs sms hrest hord' htr hsr h4
     simp only [firesFit, foundT]
     rw [Step.fireOpt_cons]
     generalize (splitTerm tm).1 = kt? at hk1 h3 ⊢
@@ -477,15 +477,15 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records : Term (L.sor
       rw [holds_andT, holds_andT, e1, IH.1]
       constructor
       · rintro ⟨p1, p2, p3⟩
-        exact ⟨p1, (fire_encode m ho h2 (e1.2 p1) recs tnow hrec' hnow tbl htbl ht.1 ht.2 hkc h3).1.1 p2, p3⟩
+        exact ⟨p1, (fire_encode m ho h2 (e1.2 p1) dat tnow hdata' hnow tbl htbl ht.1 ht.2 hkc h3).1.1 p2, p3⟩
       · rintro ⟨p1, p2, p3⟩
-        exact ⟨p1, (fire_encode m ho h2 (e1.2 p1) recs tnow hrec' hnow tbl htbl ht.1 ht.2 hkc h3).1.2 p2, p3⟩
+        exact ⟨p1, (fire_encode m ho h2 (e1.2 p1) dat tnow hdata' hnow tbl htbl ht.1 ht.2 hkc h3).1.2 p2, p3⟩
     · obtain ⟨hc1, hc23⟩ := (holds_andT _ _).1 hc
       obtain ⟨hc2, hc3⟩ := (holds_andT _ _).1 hc23
       obtain ⟨⟨tbl', ht', hi'⟩, hhit, svX, E, hX, hhX, hEp⟩ :=
-        (fire_encode m ho h2 hc1 recs tnow hrec' hnow tbl htbl ht.1 ht.2 hkc h3).2 hc2
+        (fire_encode m ho h2 hc1 dat tnow hdata' hnow tbl htbl ht.1 ht.2 hkc h3).2 hc2
       obtain ⟨fb', hf', hm'⟩ := IH.2 hc3
-      refine ⟨(k?.isNone || (instancesOf m tbl).any (Step.firesOpt m recs tnow k?)) && fb', ?_, ?_⟩
+      refine ⟨(k?.isNone || (instancesOf m tbl).any (Step.firesOpt m dat tnow k?)) && fb', ?_, ?_⟩
       · cases hk1 with
         | none => simpa using hf'
         | some _ =>
@@ -493,24 +493,24 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records : Term (L.sor
           rw [show (Term.and o.hit (foundT ms os' (splitTerm tm).2)).denote M =
             .bool ((o.hit.denote M).toBool && ((foundT ms os' (splitTerm tm).2).denote M).toBool) from rfl, hhit, hf']
           rfl
-      rw [fireOne_cons m ho recs tnow k? (instancesIn m tbl)]
-      have e : (k?.isNone || (instancesIn m tbl).1.any (Step.firesOpt m recs tnow k?)) =
-          (k?.isNone || (instancesOf m tbl).any (Step.firesOpt m recs tnow k?)) := rfl
-      cases hb : (k?.isNone || (instancesOf m tbl).any (Step.firesOpt m recs tnow k?)) with
+      rw [fireOne_cons m ho dat tnow k? (instancesIn m tbl)]
+      have e : (k?.isNone || (instancesIn m tbl).1.any (Step.firesOpt m dat tnow k?)) =
+          (k?.isNone || (instancesOf m tbl).any (Step.firesOpt m dat tnow k?)) := rfl
+      cases hb : (k?.isNone || (instancesOf m tbl).any (Step.firesOpt m dat tnow k?)) with
       | false => simp only [e, hb]; simp
       | true =>
         simp only [e, hb, ite_true, Option.bind_some, Bool.true_and]
         revert hm'
-        cases Step.fireOpt recs tnow (Step.TimerAt.split t).2 sms with
+        cases Step.fireOpt dat tnow (Step.TimerAt.split t).2 sms with
         | none => intro hm'; simpa using hm'
         | some p =>
           obtain ⟨sms', reqs⟩ := p
           rintro ⟨rfl, hrel, reqss, hst, hfl⟩
           refine ⟨rfl, ⟨⟨tbl', ht', ?_⟩, hrel⟩, .cons ((instancesOf m tbl).flatMap (sentList m Step.Instance.key
-            fun i => firedList m recs tnow (Step.firesOpt m recs tnow k? i) i)) reqss,
+            fun i => firedList m dat tnow (Step.firesOpt m dat tnow k? i) i)) reqss,
             ⟨⟨_, Step.Instance.key, _, E, _, svX, hX, hhX, hEp,
             instancesOk_lt (insts := instancesIn m tbl) m ho (instancesOf_ok m tbl),
-            fun _ => fired_once m ho recs tnow k? (instancesIn m tbl), rfl⟩, hst⟩, ?_⟩
+            fun _ => fired_once m ho dat tnow k? (instancesIn m tbl), rfl⟩, hst⟩, ?_⟩
           · exact Subtype.ext hi'.symm
           · rw [PerMachine.toList_cons, List.flatten_cons, hfl]; rfl
 
@@ -525,9 +525,9 @@ theorem clock_parts {P : List AnySite} (chk : Checked P v)
     {S : SymState L v shs} (hR : StateRel M L shs S s) {st : Term .int} (hst : st.denote M = .int time)
     {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (htm : TimerDen M L v.machines tm t) (senv : ServiceEnv L P v shs)
     {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) v.machines} {ct : Term .bool}
-    (h0 : timersAll L v.machines senv.machines S.machines S.records = .ok (tmss, ct))
+    (h0 : timersAll L v.machines senv.machines S.machines S.data = .ok (tmss, ct))
     {os : PerMachine (FireOut L) v.machines} {cf : Term .bool}
-    (h1 : encodeFires L v.machines senv.machines tmss tm S.records st = .ok (os, cf))
+    (h1 : encodeFires L v.machines senv.machines tmss tm S.data st = .ok (os, cf))
     {news : List (PendingSlot L shs)} {n : Term .int} {owns : List (OwnSlot L v.event)} {no : Term .int}
     (h2 : roundStarts L shs senv.owners senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId (.int 0) =
       ⟨news, n, owns, no⟩)
@@ -537,20 +537,20 @@ theorem clock_parts {P : List AnySite} (chk : Checked P v)
       | none => fb = false
       | some (s', reqs) => fb = true ∧
           (∀ hok, AccRel M L shs { state := { s with now := time } }
-            ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
+            ⟨S.data, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
             S.fresh 0 (.ok (Step.start { state := s' } reqs hok))) ∧
           Step.PendingInv P s' ∧ Step.RequestsReach P reqs ∧ Step.RequestsFrom v reqs := by
   have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
-  have ET := timersAll_encode s.records hR.records v.machines senv.machines S.machines s.machines hR.machines h0
-  obtain ⟨fb, hfb, hm⟩ := (fires_encode s.records time hR.records hst v.machines senv.machines S.machines s.machines
+  have ET := timersAll_encode s.data hR.data v.machines senv.machines S.machines s.machines hR.machines h0
+  obtain ⟨fb, hfb, hm⟩ := (fires_encode s.data time hR.data hst v.machines senv.machines S.machines s.machines
     hR.machines hord (ET.2 hct) htm h1).2 hcf
   refine ⟨fb, hfb, ?_⟩
   have hfire : Step.fire { s with now := time } t =
-      (Step.fireOpt s.records time t s.machines).map fun x =>
+      (Step.fireOpt s.data time t s.machines).map fun x =>
         ({ s with now := time, machines := x.1 }, x.2) := Step.fire_eq _ t
   rw [hfire]
   revert hm
-  cases hsel : Step.fireOpt s.records time t s.machines with
+  cases hsel : Step.fireOpt s.data time t s.machines with
   | none => intro hm; exact hm
   | some p =>
     obtain ⟨sms', reqs⟩ := p
@@ -567,7 +567,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P v)
       simp only [Term.denote_share, Term.denote, hR.nextId, hcnt, Val.toInt]; push_cast; rfl
     have hq : (Term.share no).denote M = .int ((0 + (Step.queuedOf reqs).length : Nat) : Int) := by
       simp only [Term.denote_share, hcntO]; simp
-    exact ⟨rfl, fun hok => fired_done (shs := shs) s time rfl hR.records hR.fresh hrel hnid hnews hq hown hok, hinv', hreach,
+    exact ⟨rfl, fun hok => fired_done (shs := shs) s time rfl hR.data hR.fresh hrel hnid hnews hq hown hok, hinv', hreach,
       hfrom⟩
 
 def ClockOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
@@ -614,13 +614,13 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   obtain ⟨⟨fo, cfin⟩, h3, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
-  have ET := timersAll_encode s.records hR.records v.machines senv.machines S.machines s.machines hR.machines h0
+  have ET := timersAll_encode s.data hR.data v.machines senv.machines S.machines s.machines hR.machines h0
   let s0 : State v := { s with now := time }
   have hinv0 : Step.PendingInv P s0 := hinv.congr rfl
   have fin : ∀ s' reqs hok, Step.fire s0 t = some (s', reqs) → Step.PendingInv P s' → Step.RequestsReach P reqs →
       Step.RequestsFrom v reqs →
       AccRel M L shs { state := s0 }
-        ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
+        ⟨S.data, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
         S.fresh 0 (.ok (Step.start { state := s' } reqs hok)) → _ := fun s' reqs hok hfire hinv' hreach hfrom hdone =>
     finish_encode chk hshs hshp happ hca hci hcinv senv s { state := s0 } rfl hst hR.pending hdone
       ⟨Step.start_inv chk.sites chk.reach { state := s' } reqs hok hinv' hreach hfrom,
@@ -631,7 +631,7 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     unfold clockFit
     constructor
     · rintro ⟨htf, hcf, hrest⟩
-      have FE := fires_encode s.records time hR.records hst v.machines senv.machines S.machines s.machines hR.machines
+      have FE := fires_encode s.data time hR.data hst v.machines senv.machines S.machines s.machines hR.machines
         hord (ET.2 (ET.1.2 htf)) htm h1
       refine ⟨⟨htf, FE.1.1 hcf⟩, fun s' reqs hfire hok => ?_⟩
       obtain ⟨fb, hfb, hm⟩ := clock_parts chk hshs hshp s hinv time t hR hst htm senv h0 h1 h2 (ET.1.2 htf) hcf
@@ -641,7 +641,7 @@ theorem clock_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       simp only [toBool_bool, ite_true] at hrest
       exact ((fin s' reqs hok hfire hinv' hreach hfrom (hdone hok)).1).1 hrest
     · rintro ⟨⟨htf, hff⟩, hfit⟩
-      have FE := fires_encode s.records time hR.records hst v.machines senv.machines S.machines s.machines hR.machines
+      have FE := fires_encode s.data time hR.data hst v.machines senv.machines S.machines s.machines hR.machines
         hord (ET.2 (ET.1.2 htf)) htm h1
       have hcf := FE.1.2 hff
       refine ⟨htf, hcf, ?_⟩

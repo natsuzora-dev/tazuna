@@ -318,11 +318,11 @@ theorem Fun.ids_fn (hI : ∀ s, I (.named s)) {ps : List Ty} {r : Ty} (f : Fun (
   exact (idsIn_up r hdr hr _).1 (e ▸ hg)
 
 /-- What the id support of a step needs of the service: its kept functions relate to themselves by every renaming,
-as a spec's do; its records and machine keys hold no function; and its events and subscribed inputs are lines. -/
+as a spec's do; its data and machine keys hold no function; and its events and subscribed inputs are lines. -/
 structure IdFacts (v : ServiceV) : Prop where
   self : ∀ R, v.Self R
-  recordsStructureFree : v.records.isStructureFree = true
-  records : v.records.holdsFn = false
+  dataStructureFree : v.data.isStructureFree = true
+  data : v.data.holdsFn = false
   keys : ∀ m ∈ v.machines, m.key.holdsFn = false
   event : v.event.encodes = true
   inputs : ∀ i : Fin v.subscriptions.length, (v.subscriptions.get i).event.encodes = true
@@ -352,22 +352,22 @@ theorem KeysIn.get {r e : Ty} : {ms : List (MachineV r e)} → {l : Machines ms}
   | _ :: _, .cons _ _, hk, ⟨0, _⟩ => hk.1
   | _ :: _, .cons _ _, hk, ⟨j + 1, h⟩ => KeysIn.get hk.2 ⟨j, Nat.lt_of_succ_lt_succ h⟩
 
-/-- The records and the machines' keys hold only ids of `I`, and the records no fresh source. -/
+/-- The data and the machines' keys hold only ids of `I`, and the data no fresh source. -/
 structure StateIds (I : IdV → Prop) (s : State v) : Prop where
-  records : ∀ i ∈ leavesIn idLeaf v.records s.records, I i
-  sources : leavesIn srcLeaf v.records s.records = []
+  data : ∀ i ∈ leavesIn idLeaf v.data s.data, I i
+  sources : leavesIn srcLeaf v.data s.data = []
   keys : KeysIn I s.machines
 
 theorem StateIds.mono {J : IdV → Prop} (h : ∀ i, I i → J i) {s : State v} (hs : StateIds I s) : StateIds J s :=
-  ⟨fun i hi => h _ (hs.records i hi), hs.sources, hs.keys.mono h⟩
+  ⟨fun i hi => h _ (hs.data i hi), hs.sources, hs.keys.mono h⟩
 
-/-- The keys a machine's instances function gives at the records. -/
-abbrev instanceKeys {r e : Ty} (m : MachineV r e) (records : r.den0) : List m.key.den0 := m.instances.fn (records, ())
+/-- The keys a machine's instances function gives at the data. -/
+abbrev instanceKeys {r e : Ty} (m : MachineV r e) (data : r.den0) : List m.key.den0 := m.instances.fn (data, ())
 
-theorem reactMachines_keys {r e : Ty} {records : r.den0} {now : Int} {ev : e.den0} :
+theorem reactMachines_keys {r e : Ty} {data : r.den0} {now : Int} {ev : e.den0} :
     {ms : List (MachineV r e)} →
-    (∀ m ∈ ms, ∀ k ∈ instanceKeys m records, ∀ id ∈ leavesIn idLeaf m.key k, I id) →
-    (l : Machines ms) → KeysIn I (reactMachines records now ev l).1
+    (∀ m ∈ ms, ∀ k ∈ instanceKeys m data, ∀ id ∈ leavesIn idLeaf m.key k, I id) →
+    (l : Machines ms) → KeysIn I (reactMachines data now ev l).1
   | [], _, .nil => trivial
   | m :: _, h, .cons insts rest => by
     refine ⟨fun i hi id hid => ?_, reactMachines_keys (fun m' hm' => h m' (List.mem_cons_of_mem _ hm')) rest⟩
@@ -380,21 +380,21 @@ theorem reactMachines_keys {r e : Ty} {records : r.den0} {now : Int} {ev : e.den
 theorem react_ids (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : State v} (hs : StateIds I s) {ev : v.event.den0}
     (hev : ∀ i ∈ leavesIn idLeaf v.event ev, I i) : StateIds I (react s ev).1 := by
   have happ := Fun.ids_fn hI v.apply (fun R => (hf.self R).apply)
-    (by simp [Ty.holdsFns, Ty.applyContext, Ty.holdsFn, Ty.holdsFnss, Ty.holdsFnFields, hf.records,
-      (encodes_up _ hf.event).2]) hf.records (.inl (s.records, s.now, ()), ev, ())
+    (by simp [Ty.holdsFns, Ty.applyContext, Ty.holdsFn, Ty.holdsFnss, Ty.holdsFnFields, hf.data,
+      (encodes_up _ hf.event).2]) hf.data (.inl (s.data, s.now, ()), ev, ())
     (by
       simp only [leavessIn, leavesIn, leavesAltsIn, leaveFieldsIn, Ty.applyContext, idLeaf, List.append_nil,
         List.mem_append]
-      exact fun i hi => hi.elim (hs.records i) (hev i))
+      exact fun i hi => hi.elim (hs.data i) (hev i))
     (by simp [leavessIn, leavesIn, leavesAltsIn, leaveFieldsIn, Ty.applyContext, srcLeaf, hs.sources,
       encodes_src _ hf.event ev])
   refine ⟨happ.1, happ.2, reactMachines_keys (fun m hm k hk id hid => ?_) _⟩
   have hins := Fun.ids_fn hI m.instances (fun R => ((hf.self R).machines m hm).instances)
-    (by simp [Ty.holdsFns, hf.records]) (by simp [Ty.holdsFn, hf.keys m hm]) (v.apply.fn (.inl (s.records, s.now, ()), ev, ()), ())
+    (by simp [Ty.holdsFns, hf.data]) (by simp [Ty.holdsFn, hf.keys m hm]) (v.apply.fn (.inl (s.data, s.now, ()), ev, ()), ())
     (by simpa [leavessIn] using happ.1) (by simpa [leavessIn] using happ.2)
   exact hins.1 id (List.mem_flatMap.2 ⟨k, hk, hid⟩)
 
-theorem StateIds.congr {s s' : State v} (hs : StateIds I s) (hr : s'.records = s.records)
+theorem StateIds.congr {s s' : State v} (hs : StateIds I s) (hr : s'.data = s.data)
     (hm : s'.machines = s.machines) : StateIds I s' := by
   obtain ⟨h1, h2, h3⟩ := hs
   exact ⟨hr ▸ h1, hr ▸ h2, hm ▸ h3⟩
@@ -406,9 +406,9 @@ theorem keys_of_map {r e : Ty} {m : MachineV r e} {P : m.key.den0 → Prop} {l l
   obtain ⟨i', hi', he⟩ := List.mem_map.1 this
   exact he ▸ hk i' hi'
 
-theorem fireAt_keys {r e : Ty} {records : r.den0} {now : Int} : {ms : List (MachineV r e)} → (j : Fin ms.length) →
+theorem fireAt_keys {r e : Ty} {data : r.den0} {now : Int} : {ms : List (MachineV r e)} → (j : Fin ms.length) →
     (k : (ms.get j).key.den0) → (l : Machines ms) → {x : Machines ms × List (Requester × RequestV e)} →
-    fireAt records now j k l = some x → KeysIn I l → KeysIn I x.1
+    fireAt data now j k l = some x → KeysIn I l → KeysIn I x.1
   | _ :: _, ⟨0, _⟩, k, .cons insts rest, x, h, hk => by
     simp only [fireAt, fireIn, Option.map_eq_some_iff] at h
     obtain ⟨y, hy, rfl⟩ := h
@@ -426,10 +426,10 @@ theorem fire_ids {s : State v} {t : Option (TimerRef v)} {x : State v × List (R
   | some t =>
     simp only [fire, Option.map_eq_some_iff] at h
     obtain ⟨y, hy, rfl⟩ := h
-    exact ⟨hs.records, hs.sources, fireAt_keys t.machine t.key s.machines hy hs.keys⟩
+    exact ⟨hs.data, hs.sources, fireAt_keys t.machine t.key s.machines hy hs.keys⟩
 
 theorem start_keeps (a : Acc v) : (reqs : List (Requester × RequestV v.event)) → (h : ∀ x ∈ reqs, ReqOk v x.2) →
-    (start a reqs h).state.records = a.state.records ∧ (start a reqs h).state.machines = a.state.machines ∧
+    (start a reqs h).state.data = a.state.data ∧ (start a reqs h).state.machines = a.state.machines ∧
       (start a reqs h).events = a.events
   | [], _ => ⟨rfl, rfl, rfl⟩
   | (snd, .external r) :: reqs, h => by
@@ -439,7 +439,7 @@ theorem start_keeps (a : Acc v) : (reqs : List (Requester × RequestV v.event)) 
     simp only [start]
     exact start_keeps _ reqs _
 
-/-- The step in progress keeps the events it began with first, and its records and machines' keys hold only ids of
+/-- The step in progress keeps the events it began with first, and its data and machines' keys hold only ids of
 `I` or of the events applied after those. -/
 def AccIds (I : IdV → Prop) (e0 : List v.event.den0) (a : Acc v) : Prop :=
   ∃ rest, a.events = e0 ++ rest ∧ StateIds (fun i => I i ∨ i ∈ rest.flatMap (leavesIn idLeaf v.event)) a.state
@@ -472,7 +472,7 @@ theorem AccIds.fresh {e0 : List v.event.den0} {a : Acc v} (ha : AccIds I e0 a) :
   ⟨rest, hre, hs.congr rfl rfl⟩
 
 theorem AccIds.execCommand [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {e0 : List v.event.den0}
-    {a : Acc v} (ha : AccIds I e0 a) {x : CommandV v.records v.event v.caller} {c : (Ty.origin v.caller).den0}
+    {a : Acc v} (ha : AccIds I e0 a) {x : CommandV v.data v.event v.caller} {c : (Ty.origin v.caller).den0}
     {payload : x.payload.den0} {r : Ran v x.rejection} (h : execCommand a x c payload = .ok r) :
     match r with
     | .accepted b => AccIds I e0 b
@@ -526,7 +526,7 @@ theorem AccIds.init (s : State v) (hs : StateIds I s) : AccIds I [] ({ state := 
 theorem ids_leaves {t : Ty} {x : t.den0} (h : ∀ i ∈ Ir.idsOf t x, I i) : ∀ i ∈ leavesIn idLeaf t x, I i :=
   fun i hi => h i ((idsOf_perm t x).mem_iff.2 hi)
 
-/-- A step keeps the records and the machines' keys to ids of `I` and of the events its lines show, from a state where
+/-- A step keeps the data and the machines' keys to ids of `I` and of the events its lines show, from a state where
 they hold only ids of `I` and on an input naming only ids of `I`: no evaluation makes an id but from a fresh source,
 which only a command's events, written to its lines, see. -/
 theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : State v} {x : Input v}
@@ -588,7 +588,7 @@ theorem KeysIn.mono_on {J K : IdV → Prop} {r e : Ty} :
 /-- `StateIds` at `J` gives it at `K` where `J` implies `K` on the ids the state holds. -/
 theorem StateIds.mono_on {J K : IdV → Prop} {s : State v} (hs : StateIds J s)
     (h : ∀ i, J i → i ∈ stateLeaves idLeaf s → K i) : StateIds K s :=
-  ⟨fun i hi => h i (hs.records i hi) (List.mem_append_left _ (List.mem_append_left _ hi)), hs.sources,
+  ⟨fun i hi => h i (hs.data i hi) (List.mem_append_left _ (List.mem_append_left _ hi)), hs.sources,
     hs.keys.mono_on fun i hi hm => h i hi (List.mem_append_left _ (List.mem_append_right _ hm))⟩
 
 theorem keysIn_init {r e : Ty} : (ms : List (MachineV r e)) →
@@ -597,8 +597,8 @@ theorem keysIn_init {r e : Ty} : (ms : List (MachineV r e)) →
   | _ :: ms => ⟨fun _ hi => (nomatch hi), keysIn_init ms⟩
 
 theorem stateIds_init (hf : IdFacts v) (hI : ∀ s, I (.named s)) : StateIds I (State.init v) := by
-  have h := idsIn_of_self hI hf.recordsStructureFree hf.records (x := v.initial) fun R => (hf.self R).initial
-  obtain ⟨h1, h2⟩ := (idsIn_up _ _ hf.records _).1 h
+  have h := idsIn_of_self hI hf.dataStructureFree hf.data (x := v.initial) fun R => (hf.self R).initial
+  obtain ⟨h1, h2⟩ := (idsIn_up _ _ hf.data _).1 h
   exact ⟨h1, h2, keysIn_init _⟩
 
 end State

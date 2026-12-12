@@ -50,7 +50,7 @@ theorem forall2_vars : (tys : List Ty) → (ts : List (Σ s, Term s)) → (b : N
     have := h (n + 1) (by simp; omega)
     simpa [Nat.add_assoc, Nat.add_comm 1 n] using this
 
-theorem machinesSorted_vars {v : ServiceV} : (ms : List (MachineV v.records v.event)) → (k : Nat) →
+theorem machinesSorted_vars {v : ServiceV} : (ms : List (MachineV v.data v.event)) → (k : Nat) →
     (∀ i (h : i < ms.length), Sorted L ms[i].table (M.vars (k + i))) → MachinesSorted M L ms (machineVars ms k)
   | [], _, _ => trivial
   | m :: ms, k, h => by
@@ -77,7 +77,7 @@ theorem vars_decode (b : Nat) {v : ServiceV} (shs : List (PendingShape v.event))
       rw [List.getElem?_map, List.getElem?_eq_getElem h] at e
       obtain ⟨h', he⟩ := List.getElem?_eq_some_iff.1 e
       simpa [stateTys, he, Nat.add_assoc] using hs (StateField.all.length + i) (by simpa [stateTys] using h')
-  have h0 := hf .records
+  have h0 := hf .data
   have h1 := hf .now
   have h2 := hf .fresh
   have h3 := hf .nextId
@@ -160,7 +160,7 @@ theorem questions_decode (senv : ServiceEnv L P v (shapes v)) {coded : StateCode
   cases pure_ok.1 hq
   obtain ⟨iwf, shape, hiwf, -, hbase⟩ := (stepAsk_ok ha).context
   have hcx : q.ask.context = [(stateContext coded).wf, iwf, (stateContext coded).below, (stateContext coded).names, a.t.out.case, shape] ++
-      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp] := by
+      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).data (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp] := by
     rcases List.mem_cons.1 hqm with rfl | hqm
     · exact hbase
     · obtain ⟨g, -, rfl⟩ := List.mem_map.1 hqm; exact hbase

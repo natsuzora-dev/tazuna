@@ -209,7 +209,7 @@ def byName {α : Type} (name : α → String) (xs : List α) : List α := xs.mer
 def byNameThen {α β : Type} [Ord β] (name : α → String) (tie : α → β) (xs : List α) : List α :=
   xs.mergeSort fun a b => decide (name a < name b) || (name a == name b && compare (tie a) (tie b) != .gt)
 
-/-- What an external's declarations carry where a service's carry its records, event and caller: `External`, which a
+/-- What an external's declarations carry where a service's carry its data, event and caller: `External`, which a
 service's event and caller never are, as they are structure-free. -/
 abbrev ExternalDeclaredV := DeclaredV (.dsl .external []) (.dsl .external []) (.dsl .external [])
 
@@ -303,10 +303,10 @@ def ValuesV.outsideIdsNat (vs : ValuesV) : Nat := vs.outsideIds.toNat
 
 /-- The values one input kind takes in place of its scope's. -/
 structure ValuesForV where
-  records : Ty
+  data : Ty
   event : Ty
   caller : Ty
-  input : DeclaredV records event caller
+  input : DeclaredV data event caller
   values : ValuesV
   place : SpecPlace
 
@@ -320,9 +320,9 @@ structure ExploreV where
 
 structure ScopeV where
   service : String
-  records : Ty
+  data : Ty
   maxItems : Int
-  except : List (BoundV records)
+  except : List (BoundV data)
   /-- Where a `bound` reads what is no table, bag or list. -/
   notCollections : List SpecPlace
   maxDepth : Int
@@ -339,17 +339,17 @@ structure ScopeV where
 
 structure ServiceOf (Sub : Ty → Type) where
   name : String
-  records : Ty
+  data : Ty
   event : Ty
   caller : Ty
-  initial : records.den0
-  apply : Fun (Ty.fn [Ty.applyContext records, event] records)
-  declarations : List (DeclaredV records event caller)
+  initial : data.den0
+  apply : Fun (Ty.fn [Ty.applyContext data, event] data)
+  declarations : List (DeclaredV data event caller)
   subscriptions : List (Sub event)
-  machines : List (MachineV records event)
-  reactions : List (ReactionV records event)
-  invariants : List (RuleV records)
-  deadlines : List (DeadlineV records event)
+  machines : List (MachineV data event)
+  reactions : List (ReactionV data event)
+  invariants : List (RuleV data)
+  deadlines : List (DeadlineV data event)
   cascadeLimit : Int
   place : SpecPlace
 
@@ -367,10 +367,10 @@ def DeclaredV.topic? {r e c : Ty} : DeclaredV r e c → Option (HandleName × Ty
   | .topic n t _ => some (n, t)
   | _ => none
 
-def ServiceOf.commands {Sub : Ty → Type} (v : ServiceOf Sub) : List (CommandV v.records v.event v.caller) :=
+def ServiceOf.commands {Sub : Ty → Type} (v : ServiceOf Sub) : List (CommandV v.data v.event v.caller) :=
   v.declarations.filterMap DeclaredV.command?
 
-def ServiceOf.queries {Sub : Ty → Type} (v : ServiceOf Sub) : List (QueryV v.records v.caller) :=
+def ServiceOf.queries {Sub : Ty → Type} (v : ServiceOf Sub) : List (QueryV v.data v.caller) :=
   v.declarations.filterMap DeclaredV.query?
 
 def ServiceOf.topics {Sub : Ty → Type} (v : ServiceOf Sub) : List (HandleName × Ty) :=
@@ -438,12 +438,12 @@ theorem ServiceOf.mem_topicEntries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty
   simp [ServiceOf.topicEntries, ServiceOf.topics, ServiceOf.canon]
 
 theorem ServiceOf.mem_commands_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf Sub} {x : CommandV v.records v.event v.caller} : x ∈ (v.canon subs).commands ↔ x ∈ v.commands := by
+    {v : ServiceOf Sub} {x : CommandV v.data v.event v.caller} : x ∈ (v.canon subs).commands ↔ x ∈ v.commands := by
   show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.command? ↔ x ∈ v.declarations.filterMap DeclaredV.command?
   simp only [List.mem_filterMap, mem_byNameThen]
 
 theorem ServiceOf.mem_queries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf Sub} {x : QueryV v.records v.caller} : x ∈ (v.canon subs).queries ↔ x ∈ v.queries := by
+    {v : ServiceOf Sub} {x : QueryV v.data v.caller} : x ∈ (v.canon subs).queries ↔ x ∈ v.queries := by
   show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.query? ↔ x ∈ v.declarations.filterMap DeclaredV.query?
   simp only [List.mem_filterMap, mem_byNameThen]
 
@@ -501,12 +501,12 @@ structure ModelV where
   budgets : List BudgetV
   place : SpecPlace
 
-def ScopeV.boundsFor (sc : ScopeV) (v : ServiceV) : List (BoundV v.records) :=
-  match Ty.same sc.records v.records with
+def ScopeV.boundsFor (sc : ScopeV) (v : ServiceV) : List (BoundV v.data) :=
+  match Ty.same sc.data v.data with
   | some ⟨h⟩ => h ▸ sc.except
   | none => []
 
-def ScopeV.boundsOf (sc : ScopeV) (v : ServiceV) : BoundsV v.records :=
+def ScopeV.boundsOf (sc : ScopeV) (v : ServiceV) : BoundsV v.data :=
   { maxItems := sc.maxItems, except := sc.boundsFor v, maxSteps := sc.maxSteps }
 
 def ScopeV.maxDepthNat (sc : ScopeV) : Nat := sc.maxDepth.toNat
@@ -520,7 +520,7 @@ def Dsl.val : Dsl → List Ty → Carrier
   | k, args =>
     let carrier : Type := match k, args with
       | .spec, _ => SpecV
-      | .service, [r] => { v : ServiceDecl // v.records = r }
+      | .service, [r] => { v : ServiceDecl // v.data = r }
       | .anyService, _ => ServiceDecl
       | .command, [r, e, c, i, j, _] => CommandOf r e c i j
       | .query, [r, c, i, o, _] => QueryOf r c i o
@@ -663,7 +663,7 @@ theorem MachineV.state_isStructureFree (m : MachineV r e) : m.state.isStructureF
   have h := m.on.ht
   simp only [Ty.machineContext, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h
   exact h.1.1.1.2.2.1
-theorem MachineV.records_isStructureFree (m : MachineV r e) : r.isStructureFree = true := by
+theorem MachineV.data_isStructureFree (m : MachineV r e) : r.isStructureFree = true := by
   have h := m.on.ht
   simp only [Ty.machineContext, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h
   exact h.1.1.1.1
@@ -687,9 +687,9 @@ theorem MachineV.event_isStructureFree (m : MachineV r e) : e.isStructureFree = 
   exact h.1.2.1
 
 theorem MachineV.tctx_isStructureFree (m : MachineV r e) : (Ty.timerContext r m.key m.state).isStructureFree = true := by
-  simp [Ty.timerContext, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, m.key_isStructureFree, m.state_isStructureFree, m.records_isStructureFree]
+  simp [Ty.timerContext, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, m.key_isStructureFree, m.state_isStructureFree, m.data_isStructureFree]
 
-theorem ServiceV.records_isStructureFree (v : ServiceV) : v.records.isStructureFree = true := by
+theorem ServiceV.data_isStructureFree (v : ServiceV) : v.data.isStructureFree = true := by
   have h := v.apply.ht
   simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
   exact h.2

@@ -495,10 +495,10 @@ theorem Closure.ok_eval {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {t : Ty
 namespace ServiceV
 variable (v : ServiceV)
 
-def ownRuns (x : CommandV v.records v.event v.caller) : Bool := ownIn x.callers
+def ownRuns (x : CommandV v.data v.event v.caller) : Bool := ownIn x.callers
 
 def quiet (i : Nat) : Bool :=
-  !v.records.mentions i && !v.caller.mentions i &&
+  !v.data.mentions i && !v.caller.mentions i &&
   v.machines.all (fun m => !m.key.mentions i && !m.state.mentions i && !(Ty.tuple m.entry.Γ).mentions i) &&
   v.commands.all (fun x => !x.payload.mentions i && !x.rejection.mentions i && !(Ty.tuple x.decide.Γ).mentions i) &&
   v.queries.all (fun q => !q.result.mentions i) &&
@@ -512,7 +512,7 @@ def cascadeEvs (i : Nat) : List Nat :=
 end ServiceV
 
 structure Quiet (i : Nat) (v : ServiceV) : Prop where
-  records : v.records.mentions i = false
+  data : v.data.mentions i = false
   caller : v.caller.mentions i = false
   machines : ∀ m ∈ v.machines,
     m.key.mentions i = false ∧ m.state.mentions i = false ∧ (Ty.tuple m.entry.Γ).mentions i = false
@@ -603,8 +603,8 @@ section
 variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k)
 include hi hq hc
 
-theorem enter_ok {m : MachineV v.records v.event} (hm : m ∈ v.machines) (records : v.records.den0) (now : Int)
-    (key : m.key.den0) (st : m.state.den0) : ∀ x ∈ (enter m records now key st).2, RequestOk i okV x.2 := by
+theorem enter_ok {m : MachineV v.data v.event} (hm : m ∈ v.machines) (data : v.data.den0) (now : Int)
+    (key : m.key.den0) (st : m.state.den0) : ∀ x ∈ (enter m data now key st).2, RequestOk i okV x.2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨req, heff, rfl⟩ := hx
@@ -612,25 +612,25 @@ theorem enter_ok {m : MachineV v.records v.event} (hm : m ∈ v.machines) (recor
   have hf := m.entry.ok_eval (okV := okV) hi (fun k hk' => hc k (by
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
     exact .inl (.inl ⟨m, hm, hk'⟩))) (oks_free _ hΓ _)
-  have hy := hf (Ty.up _ m.entry.hps (.inl (records, key, st, now, ()), ())) (oks_free _ (by
-    simp [Ty.machineContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hk, hs, hq.records]; (have := hi.ge; omega)) _)
+  have hy := hf (Ty.up _ m.entry.hps (.inl (data, key, st, now, ()), ())) (oks_free _ (by
+    simp [Ty.machineContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hk, hs, hq.data]; (have := hi.ge; omega)) _)
   exact hy req heff
 
-theorem reaction_ok {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
-    (hev : ∀ h : v.event.isStructureFree = true, Ok i okV v.event (Ty.up _ h ev)) (records : v.records.den0) (now : Int) :
-    ∀ req ∈ x.requestsAt ev records now, RequestOk i okV req := by
+theorem reaction_ok {x : ReactionV v.data v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
+    (hev : ∀ h : v.event.isStructureFree = true, Ok i okV v.event (Ty.up _ h ev)) (data : v.data.den0) (now : Int) :
+    ∀ req ∈ x.requestsAt ev data now, RequestOk i okV req := by
   have hf := x.react.ok_eval (okV := okV) hi (fun k hk' => hc k (by
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
     exact .inl (.inr ⟨x, hx, hk'⟩))) (oks_free _ (hq.reactions x hx) _)
   refine hf _ (oks_up_cons _ _ _ (fun _ => ok_free _ (by
-    simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hq.records]; (have := hi.ge; omega)) _)
+    simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hq.data]; (have := hi.ge; omega)) _)
     (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))
 
 theorem react_ok (s : State v) (ev : v.event.den0)
     (hev : ∀ h : v.event.isStructureFree = true, Ok i okV v.event (Ty.up _ h ev)) :
     ∀ x ∈ (react s ev).2, RequestOk i okV x.2 := by
-  let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
-  have hm := mem_reactMachines_effs records s.now ev s.machines
+  let data := v.apply.fn (.inl (s.data, s.now, ()), ev, ())
+  have hm := mem_reactMachines_effs data s.now ev s.machines
   intro x hx
   rcases List.mem_append.1 hx with h | h
   · obtain ⟨sm, hsm, h⟩ := hm x h
@@ -645,7 +645,7 @@ theorem react_ok (s : State v) (ev : v.event.den0)
     · exact enter_ok hi hq hc (PerMachine.fst_mem hsm) _ _ _ _ x
   · simp only [List.mem_flatMap, List.mem_map] at h
     obtain ⟨y, hy, req, heff, rfl⟩ := h
-    exact reaction_ok hi hq hc hy ev hev records s.now req heff
+    exact reaction_ok hi hq hc hy ev hev data s.now req heff
 
 theorem applyEvents_ok [Runnable v] {b : Bool} : (evs : List v.event.den0) →
     (∀ ev ∈ evs, ∀ h : v.event.isStructureFree = true, Ok i okV v.event (Ty.up _ h ev)) →
@@ -678,13 +678,13 @@ theorem result_events {ps : List Ty} {e j : Ty} (f : Fun (.fn ps (.result (.list
   erw [Ty.up_list e hl he] at this
   exact this _ (List.mem_map_of_mem hev)
 
-theorem execCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : CommandV v.records v.event v.caller)
+theorem execCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : CommandV v.data v.event v.caller)
     (hx : x ∈ v.commands) (hd : ∀ k ∈ x.decide.evs i, okV k) (caller : (Ty.origin v.caller).den0)
     (payload : x.payload.den0) {r : Ran v x.rejection} (h : execCommand a x caller payload = .ok r) (a' : Acc v)
     (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : AccOk i okV b a' := by
   obtain ⟨hin, -, hΓ⟩ := hq.commands x hx
   have hf := x.decide.ok_eval (okV := okV) hi hd (oks_free _ hΓ _)
-  have hps : (Ty.tuple [Ty.commandContext v.records v.caller x.payload]).isStructureFree = true := by
+  have hps : (Ty.tuple [Ty.commandContext v.data v.caller x.payload]).isStructureFree = true := by
     have := x.decide.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
   have ha1 : AccOk i okV b ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) :=
     ⟨ha.events, ha.own, ha.out⟩
@@ -696,11 +696,11 @@ theorem execCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a
     · cases h
       rcases ha' with h | ⟨_, h⟩ <;> cases h
       refine applyEvents_ok hi hq hc evs (result_events x.decide hps _ (hf _ (oks_free _ (by
-        simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
+        simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.data, hq.caller]; (have := hi.ge; omega)) _))
         hdec) _ ha1
   · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact ha1
 
-theorem runCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : CommandV v.records v.event v.caller)
+theorem runCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : CommandV v.data v.event v.caller)
     (hx : x ∈ v.commands) (hd : ∀ k ∈ x.decide.evs i, okV k)
     (payload : x.payload.den0) (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
     (hoa : ∀ y, ∀ z ∈ Ty.listItems (onResponse.eval y), Ok i okV v.event z) {a' : Acc v}
@@ -718,7 +718,7 @@ theorem runCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a)
     · cases h; exact applyEvents_ok hi hq hc _ (fn_events onResponse hps _ (hoa _)) _ (hi1 _ (.inl rfl))
     · cases h; exact applyEvents_ok hi hq hc _ (fn_events onResponse hps _ (hoa _)) _ (hi1 _ (.inr ⟨_, rfl⟩))
 
-theorem runQuery_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : QueryV v.records v.caller)
+theorem runQuery_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : QueryV v.data v.caller)
     (payload : x.payload.den0) (onResponse : Fun (Ty.fn [x.result] (.list v.event)))
     (hoa : ∀ y, ∀ z ∈ Ty.listItems (onResponse.eval y), Ok i okV v.event z) {a' : Acc v}
     (h : runQuery a x payload onResponse = .ok a') : AccOk i okV b a' := by
@@ -1228,11 +1228,11 @@ theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Na
 theorem MachineV.reach_live_entryAt {r e : Ty} (m : MachineV r e) {P' : List AnySite} {j : Nat} {ns : List Nat}
     (he : m.enters = some (j, ns))
     (hP' : ∀ s ∈ m.entry.liveUses j (fun n => ns.contains n), s ∈ P') (key : m.key.den0) (st : m.state.den0)
-    (records : r.den0) (now : Int) (hst : ∀ h : m.state.isStructureFree = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
-    ∀ req ∈ m.entryAt key st records now, req.Reach P' := by
+    (data : r.den0) (now : Int) (hst : ∀ h : m.state.isStructureFree = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
+    ∀ req ∈ m.entryAt key st data now, req.Reach P' := by
   obtain ⟨hUser, -, hk, hr, hΓ, -⟩ := MachineV.enters_some he
   have hx := RequestFun.reach_live hUser (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
-    m.entry hP' hΓ (.inl (records, key, st, now, ()), ()) (by
+    m.entry hP' hΓ (.inl (data, key, st, now, ()), ()) (by
       refine oks_up_cons _ _ _ (fun hc => ?_) (fun _ => trivial)
       have hfs : (Ty.tuple [r, m.key, m.state, .point .ms]).isStructureFree = true := by
         simp_all [Ty.machineContext, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, Ty.isStructureFrees]
@@ -1259,10 +1259,10 @@ include hi hq hc hv hok hP'
 
 set_option linter.unusedSectionVars false
 
-theorem enter_live {m : MachineV v.records v.event} (hm : m ∈ v.machines) (records : v.records.den0) (now : Int)
+theorem enter_live {m : MachineV v.data v.event} (hm : m ∈ v.machines) (data : v.data.den0) (now : Int)
     (key : m.key.den0) (st : m.state.den0) (hst : clock = false → ∀ j ns, m.enters = some (j, ns) →
       ∀ h : m.state.isStructureFree = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
-    RequestsReach P' (enter m records now key st).2 := by
+    RequestsReach P' (enter m data now key st).2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨req, heff, rfl⟩ := hx
@@ -1273,14 +1273,14 @@ theorem enter_live {m : MachineV v.records v.event} (hm : m ∈ v.machines) (rec
   split
   · rename_i j ns hen
     intro hin
-    exact MachineV.reach_live_entryAt m hen hin key st records now (hst rfl j ns hen) req heff
+    exact MachineV.reach_live_entryAt m hen hin key st data now (hst rfl j ns hen) req heff
   · intro hin
-    exact MachineV.reach_entryAt P' m hin key st records now req heff
+    exact MachineV.reach_entryAt P' m hin key st data now req heff
 
 theorem react_live (s : State v) (ev : v.event.den0)
     (hev : ∀ h : v.event.isStructureFree = true, Ok i okV v.event (Ty.up _ h ev)) : RequestsReach P' (react s ev).2 := by
-  let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
-  have hm := mem_reactMachines_effs records s.now ev s.machines
+  let data := v.apply.fn (.inl (s.data, s.now, ()), ev, ())
+  have hm := mem_reactMachines_effs data s.now ev s.machines
   intro x hx
   rcases List.mem_append.1 hx with h | h
   · obtain ⟨sm, hsm, h⟩ := hm x h
@@ -1300,8 +1300,8 @@ theorem react_live (s : State v) (ev : v.event.den0)
     obtain ⟨y, hy, req, heff, rfl⟩ := h
     have hr := RequestFun.reach_live hi hok y.react (fun s hs => hP' s (by
       simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inr ⟨y, hy, hs⟩))
-      (hq.reactions y hy) (.inl (records, s.now, ()), ev, ()) (oks_up_cons _ _ _ (fun _ => ok_free _ (by
-        simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hq.records]; (have := hi.ge; omega)) _)
+      (hq.reactions y hy) (.inl (data, s.now, ()), ev, ()) (oks_up_cons _ _ _ (fun _ => ok_free _ (by
+        simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hq.data]; (have := hi.ge; omega)) _)
         (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))
     exact hr req heff
 
@@ -1315,13 +1315,13 @@ theorem applyEvents_live [Runnable v] : (evs : List v.event.den0) →
       (start_queue _ _ _ ha (react_live hi hq hc hv hok hP' a.state ev (hevs ev (by simp))))
 
 theorem execCommand_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a)
-    (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (hd : ∀ k ∈ x.decide.evs i, okV k)
+    (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands) (hd : ∀ k ∈ x.decide.evs i, okV k)
     (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) {r : Ran v x.rejection}
     (h : execCommand a x caller payload = .ok r) (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
     QueueOk P' a' := by
   obtain ⟨hin, -, hΓ⟩ := hq.commands x hx
   have hf := x.decide.ok_eval (okV := okV) hi hd (oks_free _ hΓ _)
-  have hps : (Ty.tuple [Ty.commandContext v.records v.caller x.payload]).isStructureFree = true := by
+  have hps : (Ty.tuple [Ty.commandContext v.data v.caller x.payload]).isStructureFree = true := by
     have := x.decide.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
   simp only [execCommand] at h
   split at h
@@ -1331,7 +1331,7 @@ theorem execCommand_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a)
     · cases h
       rcases ha' with h | ⟨_, h⟩ <;> cases h
       exact applyEvents_live hi hq hc hv hok hP' evs (result_events x.decide hps _ (hf _ (oks_free _ (by
-        simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
+        simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.data, hq.caller]; (have := hi.ge; omega)) _))
         hdec) { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa
   · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact hqa
 

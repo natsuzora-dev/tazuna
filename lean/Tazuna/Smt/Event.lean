@@ -5,12 +5,12 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 structure EventStructureFree (v : ServiceV) (i : Fin v.subscriptions.length) : Prop where
-  records : v.records.isStructureFree = true
+  data : v.data.isStructureFree = true
   event : v.event.isStructureFree = true
   value : (v.subscriptions.get i).event.isStructureFree = true
 
 theorem _root_.Tazuna.Ir.ServiceV.eventStructureFree (v : ServiceV) (i : Fin v.subscriptions.length) : EventStructureFree v i :=
-  ⟨v.records_isStructureFree, v.event_isStructureFree, (v.subscriptions.get i).event_isStructureFree⟩
+  ⟨v.data_isStructureFree, v.event_isStructureFree, (v.subscriptions.get i).event_isStructureFree⟩
 
 section
 variable {v : ServiceV} {i : Fin v.subscriptions.length} (hd : EventStructureFree v i)
@@ -62,7 +62,7 @@ def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
     (fin : ServiceCode L v) {i : Fin v.subscriptions.length} (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event))
     (S : SymState L v shs) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let (et, cw) ← encodeWrap senv.tys w value
-  let (o, c) ← encodeEvents L v shs senv fin.apply S.now [(.bool true, et, ())] S.records S.machines S.nextId (.int 0)
+  let (o, c) ← encodeEvents L v shs senv fin.apply S.now [(.bool true, et, ())] S.data S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L P live v shs senv fin.apply fin.invariants S.now S.fresh S.pending o
   pure ⟨fo, andT cw (andT c cf)⟩
 
@@ -105,11 +105,11 @@ theorem event_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       (occupied [(true, [et.denote M])]) := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩
   have e2 : ∀ hcw : Holds M cw, (Holds M ce' ↔ eventsFit L.count s [ev]) := fun hcw =>
     (events_encode chk hshs hshp g1 hc1 senv [(.bool true, et, ())] [(true, [et.denote M])]
-      ⟨rfl, rfl, trivial⟩ [ev] (hevT hcw) s hR.now hR.records hR.machines hev).1
+      ⟨rfl, rfl, trivial⟩ [ev] (hevT hcw) s hR.now hR.data hR.machines hev).1
   have hacc := fun (hcw : Holds M cw) (hc : Holds M ce') =>
     loop_acc chk hshs hshp g1 hc1 senv
       { state := s } hR.now (S := [(.bool true, et, ())]) (sv := [(true, [et.denote M])]) ⟨rfl, rfl, trivial⟩
-      (evs := [ev]) (hevT hcw) hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh hev hc
+      (evs := [ev]) (hevT hcw) hR.data hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh hev hc
   have ef := fun (hcw : Holds M cw) (hc : Holds M ce') =>
     finish_encode chk hshs hshp g1 hc1 g3 hc3 senv s
       { state := s } rfl hR.now hR.pending (hacc hcw hc)

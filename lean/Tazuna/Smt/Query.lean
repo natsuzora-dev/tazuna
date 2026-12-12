@@ -9,7 +9,7 @@ structure QueryCode (L : Layout) {r c : Ty} (q : QueryV r c) where
   resolve : Code L (Ty.fn [Ty.queryContext r c q.payload] q.result)
 
 structure QueryStructureFree {r c : Ty} (q : QueryV r c) : Prop where
-  records : r.isStructureFree = true
+  data : r.isStructureFree = true
   caller : c.isStructureFree = true
   payload : q.payload.isStructureFree = true
   result : q.result.isStructureFree = true
@@ -26,7 +26,7 @@ include hd
 theorem QueryStructureFree.origin : (Ty.origin c).isStructureFree = true := by
   simp [Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.caller]
 theorem QueryStructureFree.context : (Ty.queryContext r c q.payload).isStructureFree = true := by
-  simp [Ty.queryContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.records, hd.payload, hd.caller]
+  simp [Ty.queryContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.data, hd.payload, hd.caller]
 theorem QueryStructureFree.resolve : (Ty.fn [Ty.queryContext r c q.payload] q.result).isStructureFree = true := by
   simp [Ty.isStructureFree, Ty.isStructureFrees, hd.context, hd.result]
 theorem QueryStructureFree.contextArgs : (Ty.tuple [Ty.queryContext r c q.payload]).isStructureFree = true := by
@@ -89,12 +89,12 @@ structure QueryOut (L : Layout) (out : Ty) extends AdmitOut where
 section
 variable (L : Layout)
 
-def encodeQuery {c : Ty} {v : ServiceV} (O : Found L (Ty.origin c)) (q : QueryV v.records c)
-    (C : Found L (Ty.queryContext v.records c q.payload)) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
+def encodeQuery {c : Ty} {v : ServiceV} (O : Found L (Ty.origin c)) (q : QueryV v.data c)
+    (C : Found L (Ty.queryContext v.data c q.payload)) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
     (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller : Term (L.sort c)) (payload : Term (L.sort q.payload)) : Except EncodeGap (QueryOut L q.result × Term .bool) := do
   let origin := outsideT L O caller
   let (a, c1) ← encodeAdmit (c := Ty.origin c) L hq.1 rfl qe.code.validates qe.callers origin payload
-  let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records S.now origin payload, ())
+  let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.data S.now origin payload, ())
   pure (⟨a, Code.sorted q.result o hq.2⟩, a.gate c1 c2)
 
 end
@@ -108,12 +108,12 @@ def QueryOut.Rel (M : Model) (L : Layout) {result : Ty} (hout : result.isStructu
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl}
 
-def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.records v.caller) (caller : v.caller.den0)
+def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.data v.caller) (caller : v.caller.den0)
     (payload : q.payload.den0) : Prop :=
   q.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
     RuleV.appFits S q.validates payload ∧
       (Step.broken (rulesAt q.validates payload) = [] →
-        q.resolve.appFits S (Step.queryContext s s.records (Step.outside caller) payload, ()))
+        q.resolve.appFits S (Step.queryContext s s.data (Step.outside caller) payload, ()))
 
 theorem query_encode {v : ServiceV} [Runnable v] (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (payload : (v.queries.get i).payload.den0) {qe : QueryEnv L (v.queries.get i)} {cq : Term .bool}
@@ -122,7 +122,7 @@ theorem query_encode {v : ServiceV} [Runnable v] (s : State v) (i : Fin v.querie
     (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).structureFree).caller caller) (sc.denote M))
     (hsi : RelV L (v.queries.get i).payload (Ty.up _ ((v.queries.get i).structureFree).payload payload) (si.denote M))
     {o : QueryOut L (v.queries.get i).result} {cond : Term .bool} {O : Found L (Ty.origin v.caller)}
-    {C : Found L (Ty.queryContext v.records v.caller (v.queries.get i).payload)}
+    {C : Found L (Ty.queryContext v.data v.caller (v.queries.get i).payload)}
     {hq : (v.queries.get i).payload.termCoded = true ∧ (v.queries.get i).result.termCoded = true}
     (henc : encodeQuery L O (v.queries.get i) C hq qe S sc si = .ok (o, cond)) :
     (Holds M cond ↔ queryFits L.count s (v.queries.get i) caller payload) ∧
@@ -141,12 +141,12 @@ theorem query_encode {v : ServiceV} [Runnable v] (s : State v) (i : Fin v.querie
   have hso := outsideT_rel ((v.queries.get i).structureFree).caller ((v.queries.get i).structureFree).origin O hsc
   obtain ⟨hok, hbr⟩ := admit_rel ((v.queries.get i).structureFree).payload ((v.queries.get i).structureFree).origin _
     hq.validates _ hks (Step.outside caller) payload hso hsi h1
-  have hcx := queryContext_rel ((v.queries.get i).structureFree).records ((v.queries.get i).structureFree).payload
-    ((v.queries.get i).structureFree).origin ((v.queries.get i).structureFree).context s (Step.outside caller) payload hR.records hR.now hso hsi
+  have hcx := queryContext_rel ((v.queries.get i).structureFree).data ((v.queries.get i).structureFree).payload
+    ((v.queries.get i).structureFree).origin ((v.queries.get i).structureFree).context s (Step.outside caller) payload hR.data hR.now hso hsi
     C
   have e1 := admit_exact ((v.queries.get i).structureFree).payload (v.queries.get i).validates g1 hca1 payload hsi h1
   have e2 : Holds M c2 ↔
-      (v.queries.get i).resolve.appFits L.count (Step.queryContext s s.records (Step.outside caller) payload, ()) :=
+      (v.queries.get i).resolve.appFits L.count (Step.queryContext s s.data (Step.outside caller) payload, ()) :=
     (v.queries.get i).resolve.app_exact g2 hca2 (by simp [Ty.queryContext, Ty.isFn]) _ _ (rels1 ((v.queries.get i).structureFree).context ((v.queries.get i).structureFree).contextArgs hcx) h8
   have hrules : ∀ hc1 : Holds M c1, ((allT (adm.rules.map (·.2))).denote M).toBool =
       decide (Step.broken (rulesAt (v.queries.get i).validates payload) = []) := fun hc1 => by

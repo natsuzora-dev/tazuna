@@ -1349,7 +1349,7 @@ theorem run_faults [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {f : Fau
       (fun k hk => hgrow.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hoc x1 a1 e (hes1 ▸ he)) h)
       (Multi.of_forall2 (hlw default))
 
-theorem init_same (hc : v.records.comparable = true) : StateSame (State.init v) (State.init v) := by
+theorem init_same (hc : v.data.comparable = true) : StateSame (State.init v) (State.init v) := by
   refine ⟨Ty.rel0_refl _ hc _, ?_, trivial, rfl, rfl, rfl⟩
   show Machines.Same (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines) (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines)
   generalize v.machines = ms
@@ -1361,7 +1361,7 @@ theorem traceOf_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {xs :
     (hnf : TakenRun (State.init v) xs) (hkn : knownRun [] (State.init v) xs = true) :
     Reads v (State.init v) {} (traceOf chk xs hnf).numbered := by
   have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
-    ⟨⟨Bind.ok_empty, .nil, .nil, rfl⟩, init_same chk.recordsComparable, init_inv, by simp [State.init], nofun, init_inv⟩
+    ⟨⟨Bind.ok_empty, .nil, .nil, rfl⟩, init_same chk.dataComparable, init_inv, by simp [State.init], nofun, init_inv⟩
   obtain ⟨L, hL, -, hreads⟩ := run_reads chk ho xs _ _ [] hsim hkn hnf
   simp only [List.nil_append] at hL
   have := hreads 0

@@ -648,20 +648,20 @@ def rootFuns (v : ServiceV) : List AnyClosure :=
     v.deadlines.flatMap (fun r => [r.after.any, r.then_.any, r.at_.any])
 
 def keptFuns : ServiceV → List AnyClosure
-  | ⟨⟨_name, _records, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines,
+  | ⟨⟨_name, _data, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines,
       _cascadeLimit, _place⟩, _declared⟩ =>
     [apply.any] ++ RuleV.anys invariants ++
-      (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _payload, _rejection, _reach, _callers, _own, validates, decide, ensures, _place⟩ : CommandV _records _event _caller) =>
+      (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _payload, _rejection, _reach, _callers, _own, validates, decide, ensures, _place⟩ : CommandV _data _event _caller) =>
         RuleV.anys validates ++ [decide.any] ++ RuleV.anys ensures) ++
-      (declarations.filterMap DeclaredV.query?).flatMap (fun (⟨_name, _payload, _result, _reach, _callers, _own, validates, resolve, _place⟩ : QueryV _records _caller) =>
+      (declarations.filterMap DeclaredV.query?).flatMap (fun (⟨_name, _payload, _result, _reach, _callers, _own, validates, resolve, _place⟩ : QueryV _data _caller) =>
         RuleV.anys validates ++ [resolve.any]) ++
       machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, entry, invariants, _place⟩ :
-          MachineV _records _event) =>
+          MachineV _data _event) =>
         [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _lateness⟩ : TimersV _ _ _) => due.any) ++
           RuleV.anys invariants ++ [entry.any]) ++
-      reactions.map (fun (⟨_name, react, _place⟩ : ReactionV _records _event) => react.any) ++
+      reactions.map (fun (⟨_name, react, _place⟩ : ReactionV _data _event) => react.any) ++
       subscriptions.map (fun (⟨⟨_name, _topicEvent, wrap, _place⟩, _declaredBy⟩ : SubscriptionV _event) => wrap.any) ++
-      deadlines.flatMap (fun (⟨_name, after, then_, _within, at_, _place⟩ : DeadlineV _records _event) =>
+      deadlines.flatMap (fun (⟨_name, after, then_, _within, at_, _place⟩ : DeadlineV _data _event) =>
         [after.any, then_.any, at_.any])
 
 theorem rootFuns_eq (v : ServiceV) : rootFuns v = keptFuns v := by

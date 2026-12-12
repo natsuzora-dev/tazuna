@@ -71,7 +71,7 @@ end Step
 open Step
 
 structure State (v : ServiceV) where
-  records : v.records.den0
+  data : v.data.den0
   machines : Machines v.machines
   pending : Bag (Pending v.event)
   now : Int
@@ -179,7 +179,7 @@ namespace Step
 variable {v : ServiceV}
 
 def State.init (v : ServiceV) : State v :=
-  { records := v.initial, machines := PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines, pending := [], now := 0, fresh := 0,
+  { data := v.initial, machines := PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines, pending := [], now := 0, fresh := 0,
     nextId := 0,
     pending_lt := by simp, pending_nodup := by simp }
 
@@ -197,38 +197,38 @@ def _root_.Tazuna.Ir.MachineV.timerFn {r e : Ty} (m : MachineV r e) :
   | some t => t.due.fn
   | none => fun _ => .inr (.inl ())
 
-def _root_.Tazuna.Ir.MachineV.timerAt {r e : Ty} (m : MachineV r e) (records : r.den0) (key : m.key.den0)
+def _root_.Tazuna.Ir.MachineV.timerAt {r e : Ty} (m : MachineV r e) (data : r.den0) (key : m.key.den0)
     (st : m.state.den0) : Option (Int × m.state.den0) :=
-  timerVal (m.timerFn (.inl (records, key, st, ()), ()))
+  timerVal (m.timerFn (.inl (data, key, st, ()), ()))
 
-abbrev timerOf {r e : Ty} {m : MachineV r e} (records : r.den0) (i : Instance m) : Option (Int × m.state.den0) :=
-  m.timerAt records i.key i.state
+abbrev timerOf {r e : Ty} {m : MachineV r e} (data : r.den0) (i : Instance m) : Option (Int × m.state.den0) :=
+  m.timerAt data i.key i.state
 
-def enter {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (key : m.key.den0) (st : m.state.den0) :
+def enter {r e : Ty} (m : MachineV r e) (data : r.den0) (now : Int) (key : m.key.den0) (st : m.state.den0) :
     Instance m × List (Requester × RequestV e) :=
-  (⟨key, st⟩, (m.entryAt key st records now).map (.machine m.name ⟨m.key, key⟩, ·))
+  (⟨key, st⟩, (m.entryAt key st data now).map (.machine m.name ⟨m.key, key⟩, ·))
 
 variable (T : List TypeDecl)
 
-def reactKey {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (records : r.den0) (now : Int) (ev : e.den0)
+def reactKey {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (data : r.den0) (now : Int) (ev : e.den0)
     (k : m.key.den0) : Instance m × List (Requester × RequestV e) :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
-  | some i => match m.on.fn (.inl (records, k, i.state, now, ()), ev, ()) with
-    | .inr (.inl (s, ())) => enter m records now k s
+  | some i => match m.on.fn (.inl (data, k, i.state, now, ()), ev, ()) with
+    | .inr (.inl (s, ())) => enter m data now k s
     | _ => (⟨k, i.state⟩, [])
-  | none => enter m records now k m.initial
+  | none => enter m data now k m.initial
 
-@[simp] theorem reactKey_fst_key {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (records : r.den0) (now : Int)
-    (ev : e.den0) (k : m.key.den0) : (reactKey m insts records now ev k).1.key = k := by
+@[simp] theorem reactKey_fst_key {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (data : r.den0) (now : Int)
+    (ev : e.den0) (k : m.key.den0) : (reactKey m insts data now ev k).1.key = k := by
   unfold reactKey
   split
   · split <;> rfl
   · rfl
 
-theorem reacted_unique {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (records : r.den0) (now : Int)
+theorem reacted_unique {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (data : r.den0) (now : Int)
     (ev : e.den0) {keys : List m.key.den0}
     (h : keys.Pairwise fun a b => (Ty.semWith Dsl.base m.key).2 a b = false ∧ (Ty.semWith Dsl.base m.key).2 b a = false) :
-    KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m ((keys.map (reactKey m insts records now ev)).map (·.1))) := by
+    KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m ((keys.map (reactKey m insts data now ev)).map (·.1))) := by
   simpa only [KeysUnique, instEntries, List.map_map, List.pairwise_map, Function.comp_def, reactKey_fst_key] using h
 
 theorem sortBy_dedup_unique (t : Ty) (xs : List t.den0) :
@@ -236,33 +236,33 @@ theorem sortBy_dedup_unique (t : Ty) (xs : List t.den0) :
       (Ty.semWith Dsl.base t).2 a b = false ∧ (Ty.semWith Dsl.base t).2 b a = false :=
   (dedupBy_unique _ xs).perm (List.mergeSort_perm _ _).symm fun h => ⟨h.2, h.1⟩
 
-def machineStep {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e) (insts : Instances m) :
+def machineStep {r e : Ty} (data : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e) (insts : Instances m) :
     Instances m × List (Requester × RequestV e) :=
-  let keys := Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (records, ())))
-  let rs := keys.map (reactKey m insts.1 records now ev)
-  (⟨rs.map (·.1), reacted_unique m insts.1 records now ev (sortBy_dedup_unique m.key _)⟩, rs.flatMap (·.2))
+  let keys := Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (data, ())))
+  let rs := keys.map (reactKey m insts.1 data now ev)
+  (⟨rs.map (·.1), reacted_unique m insts.1 data now ev (sortBy_dedup_unique m.key _)⟩, rs.flatMap (·.2))
 
-def reactMachines {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0) :
+def reactMachines {r e : Ty} (data : r.den0) (now : Int) (ev : e.den0) :
     {ms : List (MachineV r e)} → Machines ms → Machines ms × List (Requester × RequestV e)
   | _, .nil => (.nil, [])
   | _, .cons insts rest =>
-    let x := machineStep records now ev _ insts
-    let y := reactMachines records now ev rest
+    let x := machineStep data now ev _ insts
+    let y := reactMachines data now ev rest
     (.cons x.1 y.1, x.2 ++ y.2)
 
 def react (s : State v) (ev : v.event.den0) : State v × List (Requester × RequestV v.event) :=
-  let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
-  let x := reactMachines records s.now ev s.machines
-  let reqs := x.2 ++ v.reactions.flatMap fun x => (x.requestsAt ev records s.now).map (.reaction x.name, ·)
-  ({ s with records, machines := x.1 }, reqs)
+  let data := v.apply.fn (.inl (s.data, s.now, ()), ev, ())
+  let x := reactMachines data s.now ev s.machines
+  let reqs := x.2 ++ v.reactions.flatMap fun x => (x.requestsAt ev data s.now).map (.reaction x.name, ·)
+  ({ s with data, machines := x.1 }, reqs)
 
 def invariants (s : State v) : List InvariantRule :=
-  (broken (rulesAt v.invariants s.records)).map (InvariantRule.mk none) ++
+  (broken (rulesAt v.invariants s.data)).map (InvariantRule.mk none) ++
     s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
-      (insts.1.flatMap fun i => broken (rulesAt m.invariants (.inl (s.records, i.key, i.state, s.now, ())))).map
+      (insts.1.flatMap fun i => broken (rulesAt m.invariants (.inl (s.data, i.key, i.state, s.now, ())))).map
         (InvariantRule.mk (some m.name))
 
-/-- The initial state breaks no invariant where the initial records keep the service's: it holds no instance. -/
+/-- The initial state breaks no invariant where the initial data keeps the service's: it holds no instance. -/
 theorem invariants_init (h : broken (rulesAt v.invariants v.initial) = []) : invariants (State.init v) = [] := by
   simp [invariants, State.init, h]
 
@@ -299,20 +299,20 @@ theorem nodup_of_append {α : Type} {f : α → Nat} {l l' : List α} {m : Nat} 
   rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ e
   exact absurd (hlt x hx) (by rw [e]; exact Nat.not_lt.2 (hge y hy))
 
-def fireKey {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (k : m.key.den0) :
+def fireKey {r e : Ty} (m : MachineV r e) (data : r.den0) (now : Int) (k : m.key.den0) :
     List (Instance m) → Option (List (Instance m) × List (Requester × RequestV e))
   | [] => Option.none
   | i :: is =>
     if (Ty.semWith Dsl.base m.key).2 k i.key then
-      match timerOf records i with
-      | some (d, target) => if d ≤ now then some ((enter m records now i.key target).1 :: is,
-          (enter m records now i.key target).2) else Option.none
+      match timerOf data i with
+      | some (d, target) => if d ≤ now then some ((enter m data now i.key target).1 :: is,
+          (enter m data now i.key target).2) else Option.none
       | Option.none => Option.none
-    else (fireKey m records now k is).map fun x => (i :: x.1, x.2)
+    else (fireKey m data now k is).map fun x => (i :: x.1, x.2)
 
-theorem fireKey_keys {r e : Ty} {m : MachineV r e} {records : r.den0} {now : Int} {k : m.key.den0} :
+theorem fireKey_keys {r e : Ty} {m : MachineV r e} {data : r.den0} {now : Int} {k : m.key.den0} :
     (l : List (Instance m)) → {x : List (Instance m) × List (Requester × RequestV e)} →
-    fireKey m records now k l = some x → x.1.map (·.key) = l.map (·.key)
+    fireKey m data now k l = some x → x.1.map (·.key) = l.map (·.key)
   | [], _, h => nomatch h
   | i :: is, x, h => by
     unfold fireKey at h
@@ -325,23 +325,23 @@ theorem fireKey_keys {r e : Ty} {m : MachineV r e} {records : r.den0} {now : Int
     · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 h
       simp [fireKey_keys is hy]
 
-def fireIn {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (k : m.key.den0) (insts : Instances m) :
+def fireIn {r e : Ty} (m : MachineV r e) (data : r.den0) (now : Int) (k : m.key.den0) (insts : Instances m) :
     Option (Instances m × List (Requester × RequestV e)) :=
-  (fireKey m records now k insts.1).attach.map fun x =>
+  (fireKey m data now k insts.1).attach.map fun x =>
     (⟨x.1.1, keysUnique_of_keys (fireKey_keys insts.1 x.2) insts.2⟩, x.1.2)
 
-def fireAt {r e : Ty} (records : r.den0) (now : Int) :
+def fireAt {r e : Ty} (data : r.den0) (now : Int) :
     {ms : List (MachineV r e)} → (j : Fin ms.length) → (ms.get j).key.den0 → Machines ms →
       Option (Machines ms × List (Requester × RequestV e))
-  | _ :: _, ⟨0, _⟩, k, .cons insts rest => (fireIn _ records now k insts).map fun x => (.cons x.1 rest, x.2)
+  | _ :: _, ⟨0, _⟩, k, .cons insts rest => (fireIn _ data now k insts).map fun x => (.cons x.1 rest, x.2)
   | _ :: _, ⟨j + 1, h⟩, k, .cons insts rest =>
-    (fireAt records now ⟨j, Nat.lt_of_succ_lt_succ h⟩ k rest).map fun y => (.cons insts y.1, y.2)
+    (fireAt data now ⟨j, Nat.lt_of_succ_lt_succ h⟩ k rest).map fun y => (.cons insts y.1, y.2)
 
 abbrev Stays (now time d : Int) : Prop := time ≤ d ∨ time = now
 
 def timely (s : State v) (time : Int) : Bool :=
   s.machines.toSigma.all fun ⟨m, insts⟩ => match m.bound with
-    | some b => insts.1.all fun i => match timerOf s.records i with
+    | some b => insts.1.all fun i => match timerOf s.data i with
       | some (d, _) => decide (Stays s.now time (d + b))
       | none => true
     | none => true
@@ -364,10 +364,10 @@ theorem timely_now (s : State v) : timely s s.now = true := by
 
 def fire (s : State v) : Option (TimerRef v) → Option (State v × List (Requester × RequestV v.event))
   | none => some (s, [])
-  | some t => (fireAt s.records s.now t.machine t.key s.machines).map fun x => ({ s with machines := x.1 }, x.2)
+  | some t => (fireAt s.data s.now t.machine t.key s.machines).map fun x => ({ s with machines := x.1 }, x.2)
 
 def ownCommand (name : HandleName) (i j : Ty) :
-    Option ((x : CommandV v.records v.event v.caller) ×' (x ∈ v.commands ∧ i = x.payload ∧ j = x.rejection)) :=
+    Option ((x : CommandV v.data v.event v.caller) ×' (x ∈ v.commands ∧ i = x.payload ∧ j = x.rejection)) :=
   v.commands.attach.findSome? fun ⟨x, hx⟩ => if x.handle == name then
     match Ty.same i x.payload, Ty.same j x.rejection with
     | some ⟨hi⟩, some ⟨hj⟩ => some ⟨x, hx, hi, hj⟩
@@ -375,7 +375,7 @@ def ownCommand (name : HandleName) (i j : Ty) :
   else none
 
 def ownQuery (name : HandleName) (i o : Ty) :
-    Option ((x : QueryV v.records v.caller) ×' (x ∈ v.queries ∧ i = x.payload ∧ o = x.result)) :=
+    Option ((x : QueryV v.data v.caller) ×' (x ∈ v.queries ∧ i = x.payload ∧ o = x.result)) :=
   v.queries.attach.findSome? fun ⟨x, hx⟩ => if x.handle == name then
     match Ty.same i x.payload, Ty.same o x.result with
     | some ⟨hi⟩, some ⟨ho⟩ => some ⟨x, hx, hi, ho⟩
@@ -432,7 +432,7 @@ def start (a : Acc v) : (reqs : List (Requester × RequestV v.event)) → (∀ x
   | (_, .own o) :: reqs, h =>
     start { a with own := a.own ++ [⟨o, h _ List.mem_cons_self⟩] } reqs fun y hy => h y (List.mem_cons_of_mem _ hy)
 
-/-- `a` with the event `ev` applied: the records and machines it moves to, and the event among the step's. -/
+/-- `a` with the event `ev` applied: the data and machines it moves to, and the event among the step's. -/
 def Acc.applied (a : Acc v) (ev : v.event.den0) : Acc v :=
   { a with state := (react a.state ev).1, events := a.events ++ [ev] }
 
@@ -458,13 +458,13 @@ theorem any_own_of_ownIn {c : Ty} {callers : List (Ty.origin c).den0} (h : ownIn
   | .inr (.inl ()), _ => rfl
   | .inl _, he => cases he
 
-def ctx {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (payload : i.den0) :
+def ctx {r i c : Ty} (s : State v) (data : r.den0) (caller : (Ty.origin c).den0) (payload : i.den0) :
     (Ty.commandContext r c i).den0 :=
-  .inl (records, caller, payload, s.now, s.fresh, ())
+  .inl (data, caller, payload, s.now, s.fresh, ())
 
-def queryContext {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.origin c).den0) (payload : i.den0) :
+def queryContext {r i c : Ty} (s : State v) (data : r.den0) (caller : (Ty.origin c).den0) (payload : i.den0) :
     (Ty.queryContext r c i).den0 :=
-  .inl (records, caller, payload, s.now, ())
+  .inl (data, caller, payload, s.now, ())
 
 def admit {i : Ty} (callers : List (Ty.origin v.caller).den0) (validates : List (RuleV i))
     (caller : (Ty.origin v.caller).den0) (payload : i.den0) : Option Inadmissible :=
@@ -480,9 +480,9 @@ def rulesBroken {i : Ty} (validates : List (RuleV i)) (payload : i.den0) : Optio
   | [] => none
   | r :: rs => some (r :: rs)
 
-/-- What a command's `ensures` rules see: its context and the records after its events. -/
-def afterCtx {r i c : Ty} (cx : (Ty.commandContext r c i).den0) (records : r.den0) : (Ty.after r c i).den0 :=
-  .inl (cx, records, ())
+/-- What a command's `ensures` rules see: its context and the data after its events. -/
+def afterCtx {r i c : Ty} (cx : (Ty.commandContext r c i).den0) (data : r.den0) : (Ty.after r c i).den0 :=
+  .inl (cx, data, ())
 
 def okNil {j : Ty} : (Ty.result Ty.nil j).den0 := .inl (.inl (), ())
 
@@ -492,27 +492,27 @@ inductive Ran (v : ServiceV) (j : Ty) where
   | accepted (a : Acc v)
 
 /-- Runs a command on a payload its admission passed: from outside `admit`, from the service itself `rulesBroken`. -/
-def execCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
+def execCommand [Runnable v] (a : Acc v) (x : CommandV v.data v.event v.caller) (caller : (Ty.origin v.caller).den0)
     (payload : x.payload.den0) :
     Except Fault (Ran v x.rejection) :=
-  let cx := ctx a.state a.state.records caller payload
+  let cx := ctx a.state a.state.data caller payload
   let a := { a with state := { a.state with fresh := a.state.fresh + 1 } }
   match x.decide.fn (cx, ()) with
   | .inl (events, ()) =>
     let a := applyEvents a events
-    match broken (rulesAt x.ensures (afterCtx cx a.state.records)) with
+    match broken (rulesAt x.ensures (afterCtx cx a.state.data)) with
     | n :: ns => .error (.ensures x.name (n :: ns))
     | [] => .ok (.accepted a)
   | .inr (.inl (j, ())) => .ok (.rejected a j)
 
-def execQuery (s : State v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) :
+def execQuery (s : State v) (x : QueryV v.data v.caller) (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) :
     Except Inadmissible x.result.den0 :=
   match admit x.callers x.validates caller payload with
   | some w => .error w
-  | none => .ok (x.resolve.fn (queryContext s s.records caller payload, ()))
+  | none => .ok (x.resolve.fn (queryContext s s.data caller payload, ()))
 
 /-- Runs the service's own command: `OwnOk` says it takes `Own`, so its rules alone judge the payload. -/
-def runCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller) (payload : x.payload.den0)
+def runCommand [Runnable v] (a : Acc v) (x : CommandV v.data v.event v.caller) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Except Fault (Acc v) :=
   match rulesBroken x.validates payload with
   | some rs => .error (.invalidOwnRequest x.name rs)
@@ -522,12 +522,12 @@ def runCommand [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller
     | .rejected a j => .ok (applyEvents a (onResponse.fn (.inr (.inl (j, ())), ())))
 
 /-- Runs the service's own query, judged by its rules alone as `runCommand` is. -/
-def runQuery [Runnable v] (a : Acc v) (x : QueryV v.records v.caller) (payload : x.payload.den0)
+def runQuery [Runnable v] (a : Acc v) (x : QueryV v.data v.caller) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [x.result] (.list v.event))) : Except Fault (Acc v) :=
   match rulesBroken x.validates payload with
   | some rs => .error (.invalidOwnRequest x.name rs)
   | none => .ok (applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } }
-      (onResponse.fn (x.resolve.fn (queryContext a.state a.state.records own payload, ()), ())))
+      (onResponse.fn (x.resolve.fn (queryContext a.state a.state.data own payload, ()), ())))
 
 /-- Runs an own request on the command or query it names, which `OwnOk` says the service has. -/
 def runOwn [Runnable v] (a : Acc v) : OwnSend v → Except Fault (Acc v)

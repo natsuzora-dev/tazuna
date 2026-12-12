@@ -25,7 +25,7 @@ theorem reactAll_with (s : State v) (ps : Bag (Pending v.event)) (n : Nat) (h : 
     rw [react_with, reactAll_with _ _ _ _ _ evs]
 
 theorem reactAll_keeps (s : State v) : (evs : List v.event.den0) →
-    (reactAll s evs).1 = { s with records := (reactAll s evs).1.records, machines := (reactAll s evs).1.machines }
+    (reactAll s evs).1 = { s with data := (reactAll s evs).1.data, machines := (reactAll s evs).1.machines }
   | [] => rfl
   | ev :: evs => by
     simp only [reactAll]

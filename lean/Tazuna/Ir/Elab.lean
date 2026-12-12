@@ -974,7 +974,7 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
       have hr : InfTy cx sc record := by obtain ⟨scS, s, hf, -, hr⟩ := he; exact ⟨scS, _, hf, hr⟩
       let ⟨rt, re, hre, hrp⟩ ← elabExpr sc hsc record ⟨hc.update.1, hr⟩
       -- The record's type is its one-variant declaration's, at the types the update's type arguments read as.
-      have hrec : ∃ (i : Nat) (d : TypeDecl) (v : Alt Ty) (as : List Ty), T[i]? = some d ∧ d.variants = [v] ∧
+      have hdata : ∃ (i : Nat) (d : TypeDecl) (v : Alt Ty) (as : List Ty), T[i]? = some d ∧ d.variants = [v] ∧
           rt = .adt i as [⟨v.name, Ty.instFields as v.fields⟩] ∧ ∃ scS fs, ScopeFits T cx.σ sc scS ∧
             Typed.OptsTy T (Resolved.Typed T cx.σ) scS fields fs ∧ Fitss T cx.σ (Ty.insts as v.tys) fs := by
         obtain ⟨scS, s, hf, ⟨targs, fs, hro, ho⟩, hr'⟩ := he
@@ -983,13 +983,13 @@ def elabExpr (sc : Scope) (hsc : ScopeWithin T g sc) :
         exact ⟨i, d, v, us, hdi, hv, by rw [hrt]; simp [TypeDecl.alts, hv, Ty.instss], scS, fs, hf, ho,
           fields_fit cx.table cx.clean hdi (by rw [hv]; exact List.mem_singleton_self _) hus hfs⟩
       match hv : rt.adt? with
-      | none => absurd hv (by obtain ⟨_, _, _, _, _, _, hrt, _⟩ := hrec; rw [hrt]; simp [Ty.adt?])
+      | none => absurd hv (by obtain ⟨_, _, _, _, _, _, hrt, _⟩ := hdata; rw [hrt]; simp [Ty.adt?])
       | some (j, as, vs) =>
         have hre' := Ty.eq_of_adt? hv
         have hok : Ty.OkD T g (.adt j as vs) := hre' ▸ hre.1
         have hone : ∃ v : Alt Ty, vs = [⟨v.name, Ty.instFields as v.fields⟩] ∧ ∃ scS fs, ScopeFits T cx.σ sc scS ∧
             Typed.OptsTy T (Resolved.Typed T cx.σ) scS fields fs ∧ Fitss T cx.σ (Ty.insts as v.tys) fs := by
-          obtain ⟨i, d, v, as', -, -, hrt, rest⟩ := hrec
+          obtain ⟨i, d, v, as', -, -, hrt, rest⟩ := hdata
           have h3 := hre'.symm.trans hrt
           simp only [Ty.adt.injEq] at h3
           obtain ⟨-, has, hvs⟩ := h3

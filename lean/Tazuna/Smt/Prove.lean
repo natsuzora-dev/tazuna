@@ -259,7 +259,7 @@ variable {L : Layout} {P : List AnySite} {v : ServiceV}
 theorem namesStateT_isSome (coded : StateCoded L v) (S : SymState L v (shapes v)) : (namesStateT L S).isSome = true := by
   obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 coded.ok
   obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1
-    (atomsT_isSome (W := .names S.fresh) v.records (coded.has _ (by simp [stepTys])) her nofun S.records)
+    (atomsT_isSome (W := .names S.fresh) v.data (coded.has _ (by simp [stepTys])) her nofun S.data)
   obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (atomsMachinesT_isSome (W := .names S.fresh) v.machines
     (fun m hm => ⟨coded.has _ (table_mem_stepTys hm), (hms m hm).1, nofun⟩) S.machines)
   simp [namesStateT, h1, h2]
@@ -287,7 +287,7 @@ theorem stateContext_holds {M : Model} {P : List AnySite}
   obtain ⟨hwf, hb, hn⟩ := stateContext_ok coded
   have hR := decode_state hS
   exact ⟨wf_of_decodeState hwf hS, (pendingBelow_iff hR.pending hR.nextId hb).2 s.pending_lt,
-    stateBelowCounter_names hR hsupp chk.recordsComparable chk.machinesComparable hn⟩
+    stateBelowCounter_names hR hsupp chk.dataComparable chk.machinesComparable hn⟩
 
 end
 
@@ -306,15 +306,15 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
   let t ← encodeStep L P v senv S inp
   let ctx := stateContext coded
   let iwf ← need (lacksTypes inp.valueTys) (inp.wf L)
-  let shape ← shapesT L senv.tys.records v.machines senv.tys.keys S.machines S.records
-  let (rules, ci) ← encodeInvariants L senv.tys.records t.service.invariants S.records
-  let (checks, ck) ← encodeInstChecks L v.machines senv.machines S.machines S.records S.now
+  let shape ← shapesT L senv.tys.data v.machines senv.tys.keys S.machines S.data
+  let (rules, ci) ← encodeInvariants L senv.tys.data t.service.invariants S.data
+  let (checks, ck) ← encodeInstChecks L v.machines senv.machines S.machines S.data S.now
   let held := andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))
   let side := andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))
   let tys := stateTys v (shapes v) ++ inp.tys
   let vars ← tys.mapM fun ty => need (lacks ty) (L.sort? ty)
   pure ⟨t, side, held, ⟨senv.datatypes, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
-    asking [boundsT L S.records S.machines, inputT L inp], []⟩⟩
+    asking [boundsT L S.data S.machines, inputT L inp], []⟩⟩
 
 variable {L} in
 def StepAsk.script {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (asserts : List (Term .bool)) : TypedScript :=
@@ -343,15 +343,15 @@ structure StepAskOk (L : Layout) (P : List AnySite) (v : ServiceV) (senv : Servi
   dts : L.datatypes? = some a.base.datatypes
   vars : a.base.tys.mapM L.sort? = some a.base.vars
   context : ∃ iwf shape, inp.wf L = some iwf ∧
-    shapesT L senv.tys.records v.machines senv.tys.keys (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines
-      (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records = .ok shape ∧
+    shapesT L senv.tys.data v.machines senv.tys.keys (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines
+      (SymState.vars (L := L) (v := v) (shs := shapes v) 0).data = .ok shape ∧
     a.base.context = [(stateContext coded).wf, iwf, (stateContext coded).below,
       (stateContext coded).names, a.t.out.case, shape] ++
-      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp]
+      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).data (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp]
   invariants : ∃ rules ci checks ck,
-    encodeInvariants L senv.tys.records a.t.service.invariants (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records =
+    encodeInvariants L senv.tys.data a.t.service.invariants (SymState.vars (L := L) (v := v) (shs := shapes v) 0).data =
       .ok (rules, ci) ∧
-    encodeInstChecks L v.machines senv.machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records
+    encodeInstChecks L v.machines senv.machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).data
       (SymState.vars (L := L) (v := v) (shs := shapes v) 0).now = .ok (checks, ck) ∧
     a.held = andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)) ∧
     a.side = andT a.t.codes (andT a.t.sites (andT a.t.service.invariantsFits (andT ci ck)))

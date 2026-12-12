@@ -227,7 +227,7 @@ def encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List 
   let vc := Code.ofSorted (responseTy sh.result sh.rejection) value (responseTy_termCoded hsh.2 _)
   let (evs, c1, c2) ← encodeOnResponse L senv.events sh.onResponse σa vc
   let (holds, c3) ← ensuresTerm L sh hsh.1 (senv.ensuresΓs sh hm) de k entry vc
-  let (o, c4) ← encodeEvents L v shs senv fin.apply S.now evs S.records S.machines S.nextId (.int 0)
+  let (o, c4) ← encodeEvents L v shs senv fin.apply S.now evs S.data S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L P live v shs senv fin.apply fin.invariants S.now S.fresh
     (slotsTerm (L.dtOf (pendingTable shs)) senv.dtT (filterSlots PS (keepQs .eq to PS))) o
   pure ⟨⟨hit, holds, fo⟩,
@@ -486,11 +486,11 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       let evL := (sh.onResponse.fn (Ty.down _ hd3 f3)).fn (value, ())
       let sA := (Step.reactAll s' evL).1
       have e4 : Holds M c4 ↔ eventsFit L.count s' evL :=
-        (events_encode chk hshs hshp happ hca senv _ svl hSl _ hhl s' hR.now hR.records hR.machines h12).1
+        (events_encode chk hshs hshp happ hca senv _ svl hSl _ hhl s' hR.now hR.data hR.machines h12).1
       have ef : Holds M c4 → (Holds M cf ↔ finishFits L.count L.written (sh0 :: rest) (Step.applyEvents { state := s' } evL)) :=
         fun hc4 => (finish_encode chk hshs hshp happ hca hinv hci senv s
           { state := s' } rfl hR.now hrem (loop_acc chk hshs hshp happ hca senv
-            { state := s' } hR.now hSl hhl hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4) (applyEvents_ok chk.sites chk.reach _ rfl hinv' _) J hJl hJr
+            { state := s' } hR.now hSl hhl hR.data hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4) (applyEvents_ok chk.sites chk.reach _ rfl hinv' _) J hJl hJr
           (hJ _) h12' hcfx).1
       constructor
       · rintro ⟨hc4, hcf⟩
@@ -538,7 +538,7 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
         have := (holds_ite _ _ _).1 hc45; rw [hbroken, hb] at this
         simpa [holds_andT] using this
       have hdone := loop_acc chk hshs hshp happ hca senv
-        { state := s' } hR.now hSl hhl hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4
+        { state := s' } hR.now hSl hhl hR.data hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4
       exact ⟨hcf, hdone⟩
     refine ⟨?_, fun p hp h hhold => ?_⟩
     · have hr : r = _ := hstep

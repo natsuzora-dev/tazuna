@@ -8,11 +8,11 @@ open Tazuna.Ir
 section
 variable (L : Layout) {r e : Ty}
 
-def reactionContextT (records : Term (L.sort r)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.reactionContext r))) :=
-  ctorOf L (Ty.reactionContext r) 0 [⟨_, records⟩, ⟨_, now⟩]
+def reactionContextT (data : Term (L.sort r)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.reactionContext r))) :=
+  ctorOf L (Ty.reactionContext r) 0 [⟨_, data⟩, ⟨_, now⟩]
 
-def applyContextT (records : Term (L.sort r)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.applyContext r))) :=
-  ctorOf L (Ty.applyContext r) 0 [⟨_, records⟩, ⟨_, now⟩]
+def applyContextT (data : Term (L.sort r)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.applyContext r))) :=
+  ctorOf L (Ty.applyContext r) 0 [⟨_, data⟩, ⟨_, now⟩]
 
 def reactionSlots (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs)
     (nl dt dU : Nat) (cx : Code L (Ty.reactionContext r)) (evc : Code L e) :
@@ -32,11 +32,11 @@ def reactionSlots (shs : List (PendingShape e)) {ds : List (String × ExternalDe
 
 def encodeReactions (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs)
     (he : e.termCoded = true) :
-    List (ReactionV r e) → (records : Term (L.sort r)) → (now : Term .int) → (ev : Term (L.sort e)) → (n q : Term .int) →
+    List (ReactionV r e) → (data : Term (L.sort r)) → (now : Term .int) → (ev : Term (L.sort e)) → (n q : Term .int) →
     Except EncodeGap (List (PendingSlot L shs) × Term .int × List (OwnSlot L e) × Term .int × Term .bool)
   | [], _, _, _, n, q => pure ([], n, [], q, tt)
-  | x :: xs, records, now, ev, n, q => do
-    let cx := Code.ofSorted (Ty.reactionContext r) (← reactionContextT (r := r) L records now)
+  | x :: xs, data, now, ev, n, q => do
+    let cx := Code.ofSorted (Ty.reactionContext r) (← reactionContextT (r := r) L data now)
     let evc := Code.ofSorted e ev he
     let (_, nl, dt) ← collD L (.list (.dsl .request [e])) [.dsl .request [e]]
     let (dU, _) ← L.findE (.tuple [])
@@ -47,10 +47,10 @@ end
 section
 variable {L : Layout} {M : Model} {r e : Ty}
 
-theorem up_rctx {i : Nat} {n : String} {l1 l2 : Option String} (h : (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]).isStructureFree = true) (hrd : r.isStructureFree = true) (recs : r.den0)
+theorem up_rctx {i : Nat} {n : String} {l1 l2 : Option String} (h : (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]).isStructureFree = true) (hrd : r.isStructureFree = true) (dat : r.den0)
     (now : Int) :
-    Ty.up _ h (.inl (recs, now, ()) : (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]).den0) =
-      Alts.inj (vs := [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]) ⟨0, by simp⟩ (Ty.up _ hrd recs, now, ()) := by
+    Ty.up _ h (.inl (dat, now, ()) : (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]).den0) =
+      Alts.inj (vs := [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]) ⟨0, by simp⟩ (Ty.up _ hrd dat, now, ()) := by
   refine (Ty.up_inl i [r] [⟨l1, r⟩, ⟨l2, .point .ms⟩] [] h (by simp [Ty.isStructureFree, Ty.isStructureFrees, hrd]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1
@@ -58,39 +58,39 @@ theorem up_rctx {i : Nat} {n : String} {l1 l2 : Option String} (h : (Ty.adt i [r
   refine (Ty.up_tuple _ _ _ hrd (by simp [Ty.isStructureFree, Ty.isStructureFrees]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ rfl rfl _)
 
-theorem rctx_rel {i : Nat} {n : String} {l1 l2 : Option String} (h : (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]).isStructureFree = true) (hrd : r.isStructureFree = true) {recs : r.den0}
-    {tnow : Int} {records : Term (L.sort r)} {now : Term .int} {ctxT : Term (L.sort (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]))}
-    (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
-    (hnow : now.denote M = .int tnow) (h2 : adtCtor L i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩] 0 [⟨_, records⟩, ⟨_, now⟩] = .ok ctxT) :
-    RelV L (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]) (Ty.up _ h (.inl (recs, tnow, ()))) (ctxT.denote M) := by
+theorem rctx_rel {i : Nat} {n : String} {l1 l2 : Option String} (h : (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]).isStructureFree = true) (hrd : r.isStructureFree = true) {dat : r.den0}
+    {tnow : Int} {data : Term (L.sort r)} {now : Term .int} {ctxT : Term (L.sort (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]))}
+    (hdata : RelV L r (Ty.up _ hrd dat) (data.denote M))
+    (hnow : now.denote M = .int tnow) (h2 : adtCtor L i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩] 0 [⟨_, data⟩, ⟨_, now⟩] = .ok ctxT) :
+    RelV L (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]) (Ty.up _ h (.inl (dat, tnow, ()))) (ctxT.denote M) := by
   have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]) ⟨0, by simp⟩ _ _ h2
-    (Ty.up _ hrd recs, tnow, ()) ⟨_, _, rfl, hrec, _, _, rfl, hnow, rfl⟩
-  rw [← up_rctx h hrd recs tnow] at hctx
+    (Ty.up _ hrd dat, tnow, ()) ⟨_, _, rfl, hdata, _, _, rfl, hnow, rfl⟩
+  rw [← up_rctx h hrd dat tnow] at hctx
   exact hctx
 
-abbrev reactionRequests (xs : List (ReactionV r e)) (ev : e.den0) (recs : r.den0) (tnow : Int) :
+abbrev reactionRequests (xs : List (ReactionV r e)) (ev : e.den0) (dat : r.den0) (tnow : Int) :
     List (Requester × RequestV e) :=
-  xs.flatMap fun x => (x.requestsAt ev recs tnow).map (.reaction x.name, ·)
+  xs.flatMap fun x => (x.requestsAt ev dat tnow).map (.reaction x.name, ·)
 
-theorem react_args (x : ReactionV r e) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isStructureFree = true)
-    (hed : e.isStructureFree = true) {records : Term (L.sort r)} {now : Term .int} {evT : Term (L.sort e)} {ctxT : Term (L.sort (Ty.reactionContext r))} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
+theorem react_args (x : ReactionV r e) (dat : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isStructureFree = true)
+    (hed : e.isStructureFree = true) {data : Term (L.sort r)} {now : Term .int} {evT : Term (L.sort e)} {ctxT : Term (L.sort (Ty.reactionContext r))} (hdata : RelV L r (Ty.up _ hrd dat) (data.denote M))
     (hnow : now.denote M = .int tnow) (hev : RelV L e (Ty.up _ hed ev) (evT.denote M))
-    (h2 : reactionContextT (r := r) L records now = .ok ctxT) {cx : Code L (Ty.reactionContext r)} {evc : Code L e}
+    (h2 : reactionContextT (r := r) L data now = .ok ctxT) {cx : Code L (Ty.reactionContext r)} {evc : Code L e}
     (h3 : Code.ofSorted? _ ctxT = some cx) (h4 : Code.ofSorted? e evT = some evc) :
-    Smt.Rels M L [Ty.reactionContext r, e] (Ty.up _ x.react.hps (.inl (recs, tnow, ()), ev, ())) (cx, evc, ()) := by
+    Smt.Rels M L [Ty.reactionContext r, e] (Ty.up _ x.react.hps (.inl (dat, tnow, ()), ev, ())) (cx, evc, ()) := by
   have hps := x.react.hps
   have hcd : (Ty.reactionContext r).isStructureFree = true := by
     simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at hps; exact hps.1
-  have hctx := rctx_rel hcd hrd hrec hnow h2
+  have hctx := rctx_rel hcd hrd hdata hnow h2
   erw [Ty.up_tuple _ _ _ hcd (by simp [Ty.isStructureFree, Ty.isStructureFrees, hed]), Ty.up_tuple _ _ _ hed rfl]
   exact ⟨(rel_ofSorted? h3 _).2 hctx, (rel_ofSorted? h4 _).2 hev, trivial⟩
 
 theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds)
-    (senv : StepEnv L shs) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isStructureFree = true) (hed : e.isStructureFree = true)
-    {records : Term (L.sort r)} {now : Term .int} {evT : Term (L.sort e)} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M)) (hnow : now.denote M = .int tnow)
+    (senv : StepEnv L shs) (dat : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isStructureFree = true) (hed : e.isStructureFree = true)
+    {data : Term (L.sort r)} {now : Term .int} {evT : Term (L.sort e)} (hdata : RelV L r (Ty.up _ hrd dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     (hev : RelV L e (Ty.up _ hed ev) (evT.denote M)) {ctxT : Term (L.sort (Ty.reactionContext r))}
-    (h2 : reactionContextT (r := r) L records now = .ok ctxT)
+    (h2 : reactionContextT (r := r) L data now = .ok ctxT)
     {cx : Code L (Ty.reactionContext r)} (h3 : Code.ofSorted? _ ctxT = some cx) {evc : Code L e}
     (h4 : Code.ofSorted? e evT = some evc)
     {d nl dt : Nat} (h7 : collD L (.list (.dsl .request [e])) [.dsl .request [e]] = .ok (d, nl, dt)) {dU nU : Nat}
@@ -100,12 +100,12 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     {n q : Term .int} → {news : List (PendingSlot L shs)} → {n' : Term .int} →
     {owns : List (OwnSlot L e)} → {q' : Term .int} → {c : Term .bool} →
     reactionSlots L shs os senv nl dt dU cx evc xs n q = .ok (news, n', owns, q', c) →
-    (Holds M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) ∧
+    (Holds M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (dat, tnow, ()), ev, ())) ∧
     (∀ {n0 q0 : Nat}, n.denote M = .int n0 → q.denote M = .int q0 → Holds M c →
-      n'.denote M = .int ((n0 + (Step.externalRequests (reactionRequests xs ev recs tnow)).length : Nat) : Int) ∧
-      NewsRel M L shs ds news (Step.externalRequests (reactionRequests xs ev recs tnow)) n0 ∧
-      q'.denote M = .int ((q0 + (Step.queuedOf (reactionRequests xs ev recs tnow)).length : Nat) : Int) ∧
-      OwnRel M L owns (Step.queuedOf (reactionRequests xs ev recs tnow)) q0)
+      n'.denote M = .int ((n0 + (Step.externalRequests (reactionRequests xs ev dat tnow)).length : Nat) : Int) ∧
+      NewsRel M L shs ds news (Step.externalRequests (reactionRequests xs ev dat tnow)) n0 ∧
+      q'.denote M = .int ((q0 + (Step.queuedOf (reactionRequests xs ev dat tnow)).length : Nat) : Int) ∧
+      OwnRel M L owns (Step.queuedOf (reactionRequests xs ev dat tnow)) q0)
   | [], _, _, n, q, news, n', owns, q', c, henc => by
     simp only [reactionSlots, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := henc
@@ -117,17 +117,17 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     obtain ⟨⟨l, c1⟩, h5, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, n'', orest, q'', c2⟩, h10, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have IH := reactionSlots_encode hP hshs os senv recs tnow ev hrd hed hrec hnow hev h2 h3 h4 h7 h8 xs
+    have IH := reactionSlots_encode hP hshs os senv dat tnow ev hrd hed hdata hnow hev h2 h3 h4 h7 h8 xs
       (fun y hy => hreach y (by simp [hy])) (fun y hy => hshaped y (by simp [hy])) h10
     refine ⟨?_, fun {n0 q0} hn hq hc => ?_⟩
     · have e0 := (x.react.code_exact (M := M) h1).1
-      have e1 : ∀ hc0 : Holds M c0, (Holds M c1 ↔ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) := fun hc0 =>
+      have e1 : ∀ hc0 : Holds M c0, (Holds M c1 ↔ x.react.appFits L.count (.inl (dat, tnow, ()), ev, ())) := fun hc0 =>
         x.react.app_exact h1 hc0 (fun t ht => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
           rcases ht with rfl | rfl
           · exact ofSorted_notFn h3
           · exact ofSorted_notFn h4) _ _
-          (react_args x recs tnow ev hrd hed hrec hnow hev h2 h3 h4) h5
+          (react_args x dat tnow ev hrd hed hdata hnow hev h2 h3 h4) h5
       rw [holds_andT, holds_andT, e0, IH.1]
       simp only [List.mem_cons, forall_eq_or_imp]
       constructor
@@ -137,14 +137,14 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
         exact ⟨p0, (e1 (e0.2 p0)).2 p1, p2⟩
     obtain ⟨hc0, hc12⟩ := (holds_andT _ _).1 hc
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc12
-    have hl := x.react.code_apply h1 hc0 _ _ (react_args x recs tnow ev hrd hed hrec hnow hev h2 h3
+    have hl := x.react.code_apply h1 hc0 _ _ (react_args x dat tnow ev hrd hed hdata hnow hev h2 h3
       h4) h5 hc1
     obtain ⟨sv, hS, -, -, hh⟩ := list_view hl h7
-    have hr1 := ReactionV.reach_requestsAt P x (hreach x (by simp)).used ev recs tnow
-    have hat1 : ∀ req ∈ x.requestsAt ev recs tnow, ShapedFrom shs ds (.reaction x.name) req := fun req he =>
-      hshaped x (by simp) req (ReactionV.reach_requestsAt _ x (fun _ h => h) ev recs tnow req he)
+    have hr1 := ReactionV.reach_requestsAt P x (hreach x (by simp)).used ev dat tnow
+    have hat1 : ∀ req ∈ x.requestsAt ev dat tnow, ShapedFrom shs ds (.reaction x.name) req := fun req he =>
+      hshaped x (by simp) req (ReactionV.reach_requestsAt _ x (fun _ h => h) ev dat tnow req he)
     obtain ⟨hn1, hnews1, hq1, hown1⟩ := list_parts hP (.reaction x.name) (.reaction x.name) hshs rfl senv.hE senv.hPE
-      senv.pdflt [] (reqs := x.requestsAt ev recs tnow) hS hh hr1 hat1 (fun _ => ⟨(), rfl, dU, nU, [], h8, rfl, rfl⟩) hn hq
+      senv.pdflt [] (reqs := x.requestsAt ev dat tnow) hS hh hr1 hat1 (fun _ => ⟨(), rfl, dU, nU, [], h8, rfl, rfl⟩) hn hq
     obtain ⟨hn2, hnews2, hq2, hown2⟩ := IH.2 hn1 hq1 hc2
     have hfl : ∀ a b : List (Requester × RequestV e), Step.externalRequests (a ++ b) = Step.externalRequests a ++ Step.externalRequests b ∧
         Step.queuedOf (a ++ b) = Step.queuedOf a ++ Step.queuedOf b := fun _ _ => by
@@ -157,20 +157,20 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
 
 theorem reactions_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds)
-    (senv : StepEnv L shs) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isStructureFree = true) (hed : e.isStructureFree = true)
-    {records : Term (L.sort r)} {now : Term .int} {evT : Term (L.sort e)} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M)) (hnow : now.denote M = .int tnow)
+    (senv : StepEnv L shs) (dat : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isStructureFree = true) (hed : e.isStructureFree = true)
+    {data : Term (L.sort r)} {now : Term .int} {evT : Term (L.sort e)} (hdata : RelV L r (Ty.up _ hrd dat) (data.denote M)) (hnow : now.denote M = .int tnow)
     (hev : RelV L e (Ty.up _ hed ev) (evT.denote M)) {heT : e.termCoded = true} :
     (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P) →
     (∀ x ∈ xs, ∀ req, req.Reach (x.react.uses sitesC) → ShapedFrom shs ds (.reaction x.name) req) →
     {n q : Term .int} → {news : List (PendingSlot L shs)} → {n' : Term .int} →
     {owns : List (OwnSlot L e)} → {q' : Term .int} → {c : Term .bool} →
-    encodeReactions L shs os senv heT xs records now evT n q = .ok (news, n', owns, q', c) →
-    (Holds M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) ∧
+    encodeReactions L shs os senv heT xs data now evT n q = .ok (news, n', owns, q', c) →
+    (Holds M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (dat, tnow, ()), ev, ())) ∧
     (∀ {n0 q0 : Nat}, n.denote M = .int n0 → q.denote M = .int q0 → Holds M c →
-      n'.denote M = .int ((n0 + (Step.externalRequests (reactionRequests xs ev recs tnow)).length : Nat) : Int) ∧
-      NewsRel M L shs ds news (Step.externalRequests (reactionRequests xs ev recs tnow)) n0 ∧
-      q'.denote M = .int ((q0 + (Step.queuedOf (reactionRequests xs ev recs tnow)).length : Nat) : Int) ∧
-      OwnRel M L owns (Step.queuedOf (reactionRequests xs ev recs tnow)) q0)
+      n'.denote M = .int ((n0 + (Step.externalRequests (reactionRequests xs ev dat tnow)).length : Nat) : Int) ∧
+      NewsRel M L shs ds news (Step.externalRequests (reactionRequests xs ev dat tnow)) n0 ∧
+      q'.denote M = .int ((q0 + (Step.queuedOf (reactionRequests xs ev dat tnow)).length : Nat) : Int) ∧
+      OwnRel M L owns (Step.queuedOf (reactionRequests xs ev dat tnow)) q0)
   | [], _, _, n, q, news, n', owns, q', c, henc => by
     simp only [encodeReactions, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := henc
@@ -181,7 +181,7 @@ theorem reactions_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (Pe
     obtain ⟨ctxT, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨d, nl, dt⟩, h7, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨dU, nU⟩, h8, henc⟩ := bind_ok.1 henc
-    exact reactionSlots_encode hP hshs os senv recs tnow ev hrd hed hrec hnow hev h2
+    exact reactionSlots_encode hP hshs os senv dat tnow ev hrd hed hdata hnow hev h2
       (Code.ofSorted?_some (t := Ty.reactionContext r)) Code.ofSorted?_some h7 (need_ok.1 h8) (x :: xs) hreach
       hshaped henc
 

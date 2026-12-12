@@ -86,7 +86,7 @@ def altsRT (w : Written) (d : Nat) : Nat → List (Alt Ty) → Term (.dt d) → 
   | _, [], _ => tt
   | k, ⟨_, fs⟩ :: vs, x => iteT (Term.is d k x) (fieldsRT L w d k (fs.map Field.ty) x 0) (altsRT w d (k + 1) vs x)
 
-def recordsT (w : Written) : (t : Ty) → Term (L.sort t) → Term .bool
+def dataT (w : Written) : (t : Ty) → Term (L.sort t) → Term .bool
   | .adt i a vs, x => match L.find? (.adt i a vs) with
     | some _ => altsRT L w (L.dtOf (.adt i a vs)) 0 vs x
     | none => tt
@@ -99,8 +99,8 @@ def instancesT (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → PerMach
           andT (capT L w.maxItems m.key ys.1) (capT L w.maxItems m.state ys.2.1)
       | none => tt) (instancesT w ms xs)
 
-def boundsT {v : ServiceV} (records : Term (L.sort v.records)) (tables : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Term .bool :=
-  andT (recordsT L L.written v.records records) (instancesT L L.written v.machines tables)
+def boundsT {v : ServiceV} (data : Term (L.sort v.data)) (tables : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Term .bool :=
+  andT (dataT L L.written v.data data) (instancesT L L.written v.machines tables)
 
 def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Term .bool
   | .command i caller payload => andT (capT L L.written.maxItems v.caller caller)
@@ -344,10 +344,10 @@ theorem altsRT_iff (w : Written) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) 
     simp only [altsRT, Written.alts, holds_iteT, hc]
     exact altsRT_iff w d (k + 1) vs x y hr
 
-theorem recordsT_iff (w : Written) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelStructureFree L t y (x.denote M) →
-    (Holds M (recordsT L w t x) ↔ w.records t y = true)
+theorem dataT_iff (w : Written) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelStructureFree L t y (x.denote M) →
+    (Holds M (dataT L w t x) ↔ w.data t y = true)
   | .adt i a vs, x, y, ⟨d, k, hf, hr⟩ => by
-    simp only [recordsT, hf, Written.records]
+    simp only [dataT, hf, Written.data]
     have e := Layout.dtOf_eq hf
     subst e
     exact altsRT_iff w _ 0 vs x y hr
@@ -369,7 +369,7 @@ theorem instancesOf_all {r e : Ty} (m : MachineV r e) (tbl : m.table.den0)
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 (hp.mem_iff.1 hi)
     exact h e he
 
-theorem instancesT_iff (w : Written) {v : ServiceV} : (ms : List (MachineV v.records v.event)) →
+theorem instancesT_iff (w : Written) {v : ServiceV} : (ms : List (MachineV v.data v.event)) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L ms xs sms →
     (Holds M (instancesT L w ms xs) ↔ w.instances ms sms = true)
@@ -394,15 +394,15 @@ theorem instancesT_iff (w : Written) {v : ServiceV} : (ms : List (MachineV v.rec
     exact and_congr_left fun _ => and_congr_right fun _ => ⟨fun h e he => h e (hp.mem_iff.2 he),
       fun h e he => h e (hp.mem_iff.1 he)⟩
 
-theorem boundsT_iff {v : ServiceV} {records : Term (L.sort v.records)} {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {r : v.records.den0} {sms : Step.Machines v.machines}
-    (hr : RelV L v.records (Ty.up _ v.records_isStructureFree r) (records.denote M)) (hm : MachinesRel M L v.machines tables sms) :
-    Holds M (boundsT L records tables) ↔ (L.written.records v.records r && L.written.instances v.machines sms) = true := by
-  rw [boundsT, holds_andT, Bool.and_eq_true, recordsT_iff _ _ _ _ (relV_up _ v.records_isStructureFree r _ hr),
+theorem boundsT_iff {v : ServiceV} {data : Term (L.sort v.data)} {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {r : v.data.den0} {sms : Step.Machines v.machines}
+    (hr : RelV L v.data (Ty.up _ v.data_isStructureFree r) (data.denote M)) (hm : MachinesRel M L v.machines tables sms) :
+    Holds M (boundsT L data tables) ↔ (L.written.data v.data r && L.written.instances v.machines sms) = true := by
+  rw [boundsT, holds_andT, Bool.and_eq_true, dataT_iff _ _ _ _ (relV_up _ v.data_isStructureFree r _ hr),
     instancesT_iff _ _ _ _ hm]
 
 theorem boundsT_state {v : ServiceV} {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v} (hS : StateRel M L shs S s) :
-    Holds M (boundsT L S.records S.machines) ↔ L.written.state s = true :=
-  boundsT_iff hS.records hS.machines
+    Holds M (boundsT L S.data S.machines) ↔ L.written.state s = true :=
+  boundsT_iff hS.data hS.machines
 
 theorem inputT_iff {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
     {inp : SymInput L v shs n} {x : Input v} (h : inp.decode M L hc = some x) :

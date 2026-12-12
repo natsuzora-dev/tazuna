@@ -194,7 +194,7 @@ section Walks
 
 /-- A trigger a node watches for a deadline, and the moments of the run that reached it: the run opened the trigger at
 one of its steps and never met it since, and the node's clock has not passed its deadline. -/
-structure Opened (deadline : DeadlineV v.records v.event) (now : Int) (p : v.event.den0 × Int)
+structure Opened (deadline : DeadlineV v.data v.event) (now : Int) (p : v.event.den0 × Int)
     (ms : List (Moment v.event)) : Prop where
   due : ¬ now > p.2 + (deadline.withinNat : Int)
   opened : ∃ i, ∃ hi : i < ms.length, p.1 ∈ ms[i].events ∧ deadline.opens p.1 = true ∧ ms[i].time = p.2 ∧
@@ -207,7 +207,7 @@ def Watching (n : Node v) (ms : List (Moment v.event)) : Prop :=
 
 /-- What explore's search knows of the run `ys` that reached a node `n` it keeps: `n` is the run's node, every step
 takes place, every input names only ids an earlier line of the run's trace wrote, `n` offers fresh ids only of those,
-every trigger `n` watches was opened by the run, and `n`'s records and machine keys hold only named ids and ids `n`
+every trigger `n` watches was opened by the run, and `n`'s data and machine keys hold only named ids and ids `n`
 shows, so a timer line names only those. -/
 structure Walk [Runnable v] (w : Written) (sc : Tries) (ys : List (Input v)) (n : Node v) : Prop where
   tried : Tried w sc (Node.init v) ys n
@@ -280,7 +280,7 @@ theorem getElem_append_last {α : Type} (l : List α) (a : α) {i : Nat} (h : i 
     (l ++ [a])[i] = a := by
   subst hi; simp
 
-theorem watch_next_get {n : Node v} {r : Result v} {j : Nat} {deadline : DeadlineV v.records v.event}
+theorem watch_next_get {n : Node v} {r : Result v} {j : Nat} {deadline : DeadlineV v.data v.event}
     {trs' : List (v.event.den0 × Int)} (hr : v.deadlines[j]? = some deadline) (htrs' : (watchNext n r).2[j]? = some trs') :
     ∃ trs, n.watch[j]? = some trs ∧ trs' = (watchStep deadline r.moment trs).2 := by
   simp only [watchNext, List.getElem?_map] at htrs'
@@ -346,7 +346,7 @@ theorem Walk.snoc [Runnable v] (hf : IdFacts v) {ys : List (Input v)} {n n' : No
 /-- A deadline a step breaks at a node explore reached: the run and the step violate it, and the step takes place, as
 a step that does not keeps the clock where every trigger the node watches is still due. -/
 theorem Walk.broken [Runnable v] {ys : List (Input v)} {n : Node v} {x : Input v} (h : Walk w sc ys n) {j : Nat}
-    {deadline : DeadlineV v.records v.event} (hr : v.deadlines[j]? = some deadline) (hj : j ∈ (move w n x).broken) :
+    {deadline : DeadlineV v.data v.event} (hr : v.deadlines[j]? = some deadline) (hj : j ∈ (move w n x).broken) :
     deadline.Violated ((run v (State.init v) (ys ++ [x])).2.map Result.moment) ∧
       (step v n.state x).outcome.taken = true := by
   have hs := h.state

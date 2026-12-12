@@ -55,12 +55,12 @@ def machinesWire {v : ServiceV} (hm : (v.machines.map (·.name)).Nodup) (ms : Ma
         exact hm), st')
 
 def stateWire {v : ServiceV} (hm : (v.machines.map (·.name)).Nodup) (s : State v) : Show CanonicalWire := do
-  let records ← wireOf v.records s.records
+  let data ← wireOf v.data s.data
   let machines ← machinesWire hm s.machines
   let pending ← s.pending.mapM fun p => do
     pure (CanonicalWire.obj [("id", .num p.id), ("external", .str p.external), ("name", .str p.request.name),
       ("payload", ← wireOf p.request.payload p.request.value)] (by simp))
-  pure (CanonicalWire.obj [("data", records), ("machines", machines), ("pending", .arr pending),
+  pure (CanonicalWire.obj [("data", data), ("machines", machines), ("pending", .arr pending),
     ("now", .num s.now), ("fresh", .num s.fresh), ("nextId", .num s.nextId)] (by simp))
 
 def inputWire {v : ServiceV} : Input v → Show CanonicalWire
@@ -219,7 +219,7 @@ def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEn
 
 /-- What the answer to the deadline's target question at `here` reads as. -/
 def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isStructureFree = true)
-    (deadline : DeadlineV v.records v.event) (here : InputStep) (inp : SymInput L v (shapes v) senv.nT) :
+    (deadline : DeadlineV v.data v.event) (here : InputStep) (inp : SymInput L v (shapes v) senv.nT) :
     Smt.Answer → Except String (LineAnswer DeadlineShown) :=
   lineAnswerOf fun vs =>
     let M := modelOf vs
@@ -258,7 +258,7 @@ theorem kindsOf_inputs (sv : CheckedService c) :
 /-- One deadline's questions at each input kind whose step encodes. -/
 def deadlineKinds (sv : CheckedService c) (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v))
-    (deadline : DeadlineV sv.v.records sv.v.event) (hr : deadline ∈ sv.v.deadlines) : DeadlineKinds sv :=
+    (deadline : DeadlineV sv.v.data sv.v.event) (hr : deadline ∈ sv.v.deadlines) : DeadlineKinds sv :=
   { deadline,
     asks := kas.map fun ka =>
       { inp := ka.inp, index := ka.index, step := ka.step, place := ka.place,
@@ -575,7 +575,7 @@ the deadline has no answer. -/
 def DeadlineKindsRead.left {c : CheckedSpec} {sv : CheckedService c} {o : Only} (rk : DeadlineKindsRead sv o) : Bool :=
   rk.asks.any fun rr => let st := rr.status; st.bound == .sat || st.bound == .undecided || st.target == .undecided
 
-theorem DeadlineRead.status_of {c : CheckedSpec} {sv : CheckedService c} {o : Only} {deadline : DeadlineV sv.v.records sv.v.event}
+theorem DeadlineRead.status_of {c : CheckedSpec} {sv : CheckedService c} {o : Only} {deadline : DeadlineV sv.v.data sv.v.event}
     {rr : DeadlineRead sv o deadline} {b : LineAnswer Unit} {t : LineAnswer DeadlineShown} (h : Kept.get? rr.cell = some (b, t)) :
     rr.status = ⟨b.status, t.status⟩ := by
   simp [DeadlineRead.status, h]

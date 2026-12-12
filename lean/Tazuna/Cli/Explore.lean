@@ -32,7 +32,7 @@ def Reaches (v : ServiceV) [Runnable v] (g : BehaviorTarget) (xs : List (Input v
   ∃ ys x, xs = ys ++ [x] ∧ Smt.Hits v g x (step v (run v (State.init v) ys).1 x)
 
 /-- The run violates the deadline. -/
-def Violates (deadline : DeadlineV v.records v.event) (xs : List (Input v)) : Prop :=
+def Violates (deadline : DeadlineV v.data v.event) (xs : List (Input v)) : Prop :=
   deadline.Violated ((run v (State.init v) xs).2.map Result.moment)
 
 /-- The run's last two steps take an input of the first kind, which the service accepts and which changes explore's
@@ -143,7 +143,7 @@ theorem notBroken_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTa
 /-- What explore's `looked` entry on a deadline claims: no run explore covered from the initial state, of the
 runs it tries on which the line's `assumes` hold, violates the deadline. -/
 theorem deadlineNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat}
-    {deadline : DeadlineV v.records v.event} (hr : v.deadlines[j]? = some deadline)
+    {deadline : DeadlineV v.data v.event} (hr : v.deadlines[j]? = some deadline)
     (h : ∀ hit, (j, hit) ∉ e.found.deadlines) (firing : List Assumed) :
     ∀ xs n, Tried e.w e.sc (Node.init v) xs n → e.Covers xs.length →
       (∀ a ∈ exploreAssumes firing false, a.Holds (State.init v) xs) →
@@ -209,7 +209,7 @@ def broken {g : FaultTarget} (h : Hit v) (f : Fault) (hm : (f, h) ∈ e.found.fa
   covers := hc
 
 /-- The run of a hit explore broke a deadline by. -/
-def violated {j : Nat} {deadline : DeadlineV v.records v.event} (hr : v.deadlines[j]? = some deadline) (h : Hit v)
+def violated {j : Nat} {deadline : DeadlineV v.data v.event} (hr : v.deadlines[j]? = some deadline) (h : Hit v)
     (hm : (j, h) ∈ e.found.deadlines) : Witness v (Violates deadline) where
   run := h.run
   taken := by
@@ -253,7 +253,7 @@ theorem broken_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTarge
 
 /-- What a `Target.violated` line explore found on a deadline claims of the run explore found breaking it: explore tried the run's
 inputs, its trace, read with the names its lines show, replays the run, and the run violates the deadline. -/
-theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {deadline : DeadlineV v.records v.event}
+theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {deadline : DeadlineV v.data v.event}
     (hr : v.deadlines[j]? = some deadline) {h : Hit v} (hm : (j, h) ∈ e.found.deadlines) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
       Reads v (State.init v) {}

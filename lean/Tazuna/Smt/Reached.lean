@@ -79,7 +79,7 @@ theorem instEntries_instOf {r e : Ty} (m : MachineV r e) (l : List (m.key.den0 �
   exact (List.map_congr_left fun _ _ => rfl).trans (List.map_id l)
 
 theorem embedMachines_of_rel {M : Model} {v : ServiceV} :
-    {ms : List (MachineV v.records v.event)} → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
+    {ms : List (MachineV v.data v.event)} → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     (∀ m ∈ ms, m.table.embeddable = true) → MachinesRel M L ms xs sms → (embedMachines L sms).isSome
   | [], .nil, .nil, _, _ => rfl
   | m :: _, .cons _ xs, .cons _ sms, he, h => by
@@ -110,16 +110,16 @@ theorem embedMachines_of_rel {M : Model} {v : ServiceV} :
 variable {v : ServiceV} {T : List TypeDecl} {M : Model}
 
 theorem within_congr {shs : List (PendingShape v.event)} {s s' : State v} (h : Within L shs s)
-    (hr : s'.records = s.records) (hp : s'.pending = s.pending) (hm : s'.machines = s.machines) : Within L shs s' := by
+    (hr : s'.data = s.data) (hp : s'.pending = s.pending) (hm : s'.machines = s.machines) : Within L shs s' := by
   obtain ⟨⟨pv, hpv, hsome⟩, hb⟩ := h
   refine ⟨⟨pv, hpv.trans hp.symm, ?_⟩, by simpa [Written.state, hr, hm] using hb⟩
   revert hsome
   simp only [embedState, hr, hm]
-  cases embedV L v.records (Ty.up _ v.records_isStructureFree s.records) <;> cases embedPending L shs pv <;>
+  cases embedV L v.data (Ty.up _ v.data_isStructureFree s.data) <;> cases embedPending L shs pv <;>
     cases embedMachines L s.machines <;> simp
 
 structure Embeddable (v : ServiceV) (shs : List (PendingShape v.event)) : Prop where
-  records : v.records.embeddable = true
+  data : v.data.embeddable = true
   pending : (pendingTable shs).embeddable = true
   machines : ∀ m ∈ v.machines, m.table.embeddable = true
 
@@ -130,18 +130,18 @@ theorem _root_.Tazuna.Ir.Checked.embeddable {P : List AnySite} (chk : Checked P 
 
 theorem within_of_rel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {s : State v} {wr wp : Val}
     {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines}
-    (hr : RelV L v.records (Ty.up _ v.records_isStructureFree s.records) wr) (hp : PendingRel L shs wp s.pending)
+    (hr : RelV L v.data (Ty.up _ v.data_isStructureFree s.data) wr) (hp : PendingRel L shs wp s.pending)
     (hm : MachinesRel M L v.machines xs s.machines) (hb : L.written.state s = true) : Within L shs s := by
   obtain ⟨tbl, htbl, hperm⟩ := hp
   obtain ⟨l', hl', heq⟩ := perm_map_inv hperm.symm (l := tbl.1) rfl
   refine ⟨⟨⟨l', keysUnique_perm hl'.symm tbl.2⟩, heq.symm, ?_⟩, hb⟩
-  have h1 := embed_of_relV _ he.records _ _ hr
+  have h1 := embed_of_relV _ he.data _ _ hr
   have h2 : (embedPending L shs ⟨l', keysUnique_perm hl'.symm tbl.2⟩).isSome :=
     embed_table_perm (k := .dsl .fresh []) (w := pendingEntry shs) hl'.symm (embed_of_relV _ he.pending _ _ htbl)
   have h3 := embedMachines_of_rel xs s.machines he.machines hm
   revert h1 h2 h3
   simp only [embedState]
-  cases embedV L v.records (Ty.up _ v.records_isStructureFree s.records) <;>
+  cases embedV L v.data (Ty.up _ v.data_isStructureFree s.data) <;>
     cases embedPending L shs ⟨l', keysUnique_perm hl'.symm tbl.2⟩ <;> cases embedMachines L s.machines <;> simp
 
 theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v shs) {fo : FinishOut L v shs} {s0 : State v}
@@ -154,7 +154,7 @@ theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v s
     · subst h; exact h0
     · obtain ⟨e, he'⟩ := h
       rw [he'.result]
-      exact within_of_rel he he'.records he'.pending he'.machines (by simpa [Written.state, EndVals.result] using he'.bounded)
+      exact within_of_rel he he'.data he'.pending he'.machines (by simpa [Written.state, EndVals.result] using he'.bounded)
 
 theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {k : StepKind} {out : StepOut L v shs k} {s : State v}
     {x : Input v} {r : Result v} (h : out.Rel M L shs s x r) (hs : Within L shs s) : Within L shs r.state := by

@@ -26,7 +26,7 @@ def triesOf (c : CheckedSpec) (sc : ScopeV) (v : ServiceV) : Explore.Tries :=
 structure CheckedService (c : CheckedSpec) where
   v : ServiceV
   mem : v ∈ c.spec.services
-  b : BoundsV v.records
+  b : BoundsV v.data
   senv : ServiceEnv (Layout.ofService v b) c.P v (shapes v)
   encodes : Encodes (Layout.ofService v b) c.P v senv (stateCoded_ofService c.program.defs (c.checked v mem)) b.maxStepsNat
   init : initFits (Layout.ofService v b) v = true
@@ -245,7 +245,7 @@ theorem faultTrace_reads [Runnable v] (hv : v.Equivariant) {ys : List (Input v)}
     FaultReads v f (State.init v) {}
       (faultTrace chk ys x hnf ho).numbered := by
   have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
-    ⟨⟨Bind.ok_empty, .nil, .nil, rfl⟩, init_same chk.recordsComparable, init_inv, by simp [State.init], nofun, init_inv⟩
+    ⟨⟨Bind.ok_empty, .nil, .nil, rfl⟩, init_same chk.dataComparable, init_inv, by simp [State.init], nofun, init_inv⟩
   have ho' : (step v (runOf chk { state := State.init v } hsim.inv ys hnf).state x).outcome = .halted (.fault f) := by
     rw [runOf_state]; exact ho
   obtain ⟨L, hL, -, hreads⟩ := run_faults chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ x ys _ _ [] hsim hkn hnf ho'

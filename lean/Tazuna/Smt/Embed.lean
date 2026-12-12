@@ -186,11 +186,11 @@ end
 section
 variable {L : Layout} {v : ServiceV}
 
-def MachinesFit (L : Layout) : {ms : List (MachineV v.records v.event)} → Step.Machines ms → Prop
+def MachinesFit (L : Layout) : {ms : List (MachineV v.data v.event)} → Step.Machines ms → Prop
   | _, .nil => True
   | m :: _, .cons insts sms => FitsV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf insts)) ∧ MachinesFit L sms
 
-theorem embedMachines_iff : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) →
+theorem embedMachines_iff : {ms : List (MachineV v.data v.event)} → (sms : Step.Machines ms) →
     (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) → ((embedMachines L sms).isSome ↔ MachinesFit L sms)
   | _, .nil, _ => by simp [embedMachines, MachinesFit]
   | m :: _, .cons insts sms, hm => by
@@ -201,16 +201,16 @@ theorem embedMachines_iff : {ms : List (MachineV v.records v.event)} → (sms : 
     cases embedV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf insts)) <;> cases embedMachines L sms <;> simp
 
 theorem embedState_iff {shs : List (PendingShape v.event)} (s : State v) (pv : PendingVal shs)
-    (hr : L.Has v.records) (her : v.records.embeddable = true) (hp : L.Has (pendingTable shs))
+    (hr : L.Has v.data) (her : v.data.embeddable = true) (hp : L.Has (pendingTable shs))
     (hep : (pendingTable shs).embeddable = true) (hm : ∀ m ∈ v.machines, L.Has m.table ∧ m.table.embeddable = true) :
     (embedState L s pv).isSome ↔
-      FitsV L v.records (Ty.up _ v.records_isStructureFree s.records) ∧ FitsV L (pendingTable shs) pv ∧ MachinesFit L s.machines := by
-  have e1 := embed_iff v.records hr her (Ty.up _ v.records_isStructureFree s.records)
+      FitsV L v.data (Ty.up _ v.data_isStructureFree s.data) ∧ FitsV L (pendingTable shs) pv ∧ MachinesFit L s.machines := by
+  have e1 := embed_iff v.data hr her (Ty.up _ v.data_isStructureFree s.data)
   have e2 := embed_iff (pendingTable shs) hp hep pv
   have e3 := embedMachines_iff s.machines hm
   simp only [embedState, embedPending]
   rw [← e1, ← e2, ← e3]
-  cases embedV L v.records (Ty.up _ v.records_isStructureFree s.records) <;>
+  cases embedV L v.data (Ty.up _ v.data_isStructureFree s.data) <;>
     cases embedV L (pendingTable shs) pv <;> cases embedMachines L s.machines <;> simp
 
 end

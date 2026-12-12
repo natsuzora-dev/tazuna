@@ -33,7 +33,7 @@ end Machine
 variable {v : ServiceV} {d : Int} {T : List TypeDecl}
 
 def StateShift (d : Int) (s s' : State v) : Prop :=
-  Ty.rel0 (ValRen.shifted d) v.records s.records s'.records ∧ Machines.Shift d s.machines s'.machines ∧
+  Ty.rel0 (ValRen.shifted d) v.data s.data s'.data ∧ Machines.Shift d s.machines s'.machines ∧
     Forall2 (Pending.Rel (Renaming.shifted d)) s.pending s'.pending ∧ (ValRen.shifted d).point .ms s.now s'.now ∧
     s.fresh = s'.fresh ∧ s.nextId = s'.nextId
 
@@ -54,12 +54,12 @@ abbrev Input.Shift (d now now' : Int) : Input v → Input v → Prop := Input.Re
 abbrev Input.Same (now now' : Int) : Input v → Input v → Prop := Input.Shift 0 now now'
 
 theorem StateShift.ren {s s' : State v} (h : StateShift d s s') : StateRen (Renaming.shifted d) s s' := by
-  obtain ⟨hrec, hmach, hpend, hnow, hf, hn⟩ := h
-  exact ⟨hrec, hmach, hpend, hnow, fun k => show _ = _ by rw [hf], fun k => show _ = _ by rw [hn]⟩
+  obtain ⟨hdata, hmach, hpend, hnow, hf, hn⟩ := h
+  exact ⟨hdata, hmach, hpend, hnow, fun k => show _ = _ by rw [hf], fun k => show _ = _ by rw [hn]⟩
 
 theorem StateRen.shift {s s' : State v} (h : StateRen (Renaming.shifted d) s s') : StateShift d s s' := by
-  obtain ⟨hrec, hmach, hpend, hnow, hf, hn⟩ := h
-  exact ⟨hrec, hmach, hpend, hnow, hf 0, hn 0⟩
+  obtain ⟨hdata, hmach, hpend, hnow, hf, hn⟩ := h
+  exact ⟨hdata, hmach, hpend, hnow, hf 0, hn 0⟩
 
 theorem step_shift [Runnable v] (ho : Ordered v) {s s' : State v} (hs : StateShift d s s') {x x' : Input v}
     (hx : Input.Shift d s.now s'.now x x') : ResultShift d (step v s x) (step v s' x') := by

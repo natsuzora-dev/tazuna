@@ -590,12 +590,12 @@ theorem RequestFun.reach_apply {ps : List Ty} {r : Ty} (f : RequestFun ps r) (hu
     (reach_isStructureFree P (.tuple f.Γ) f.source.hΓ _) _ (reach_isStructureFree P (.tuple ps) f.hps _)
 
 theorem MachineV.reach_entryAt {r e : Ty} (m : MachineV r e) (hm : ∀ s ∈ m.entry.uses sitesC, s ∈ P) (key : m.key.den0)
-    (st : m.state.den0) (records : r.den0) (now : Int) : ∀ req ∈ m.entryAt key st records now, req.Reach P :=
-  RequestFun.reach_apply P m.entry hm (.inl (records, key, st, now, ()), ())
+    (st : m.state.den0) (data : r.den0) (now : Int) : ∀ req ∈ m.entryAt key st data now, req.Reach P :=
+  RequestFun.reach_apply P m.entry hm (.inl (data, key, st, now, ()), ())
 
-theorem ReactionV.reach_requestsAt {r e : Ty} (x : ReactionV r e) (hx : ∀ s ∈ x.react.uses sitesC, s ∈ P) (ev : e.den0) (records : r.den0)
-    (now : Int) : ∀ req ∈ x.requestsAt ev records now, req.Reach P :=
-  RequestFun.reach_apply P x.react hx ((.inl (records, now, ()), ev, ()))
+theorem ReactionV.reach_requestsAt {r e : Ty} (x : ReactionV r e) (hx : ∀ s ∈ x.react.uses sitesC, s ∈ P) (ev : e.den0) (data : r.den0)
+    (now : Int) : ∀ req ∈ x.requestsAt ev data now, req.Reach P :=
+  RequestFun.reach_apply P x.react hx ((.inl (data, now, ()), ev, ()))
 
 end
 

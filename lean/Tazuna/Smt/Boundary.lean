@@ -99,7 +99,7 @@ theorem collT_isSome {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L
   have hy : (defaultItems L item).toOption = some ds := by simp [defaultItems, need_ok.2 hds, Except.toOption]
   simp [collT, Layout.coll?_of hc hdt, hy, hlen]
 
-theorem tablesOf_isSome {v : ServiceV} : (ms : List (MachineV v.records v.event)) →
+theorem tablesOf_isSome {v : ServiceV} : (ms : List (MachineV v.data v.event)) →
     (∀ m ∈ ms, L.Has m.table ∧ m.table.sorted = true) → (initState.tablesOf L v ms).isSome = true
   | [], _ => rfl
   | m :: ms, h => by
@@ -115,8 +115,8 @@ theorem tablesOf_isSome {v : ServiceV} : (ms : List (MachineV v.records v.event)
 
 end
 
-theorem initState_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
-    (he : (embedV (Layout.ofService v bnd) v.records (Ty.up _ v.records_isStructureFree v.initial)).isSome = true) :
+theorem initState_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.data} (hv : v ∈ c.spec.services)
+    (he : (embedV (Layout.ofService v bnd) v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome = true) :
     (initState (Layout.ofService v bnd) v).isSome = true := by
   have hk := c.checked v hv
   have hs := stepTys_has (bnd := bnd) c.program.defs hk
@@ -188,14 +188,14 @@ theorem valueTys_keysKeyable {L : Layout} {v : ServiceV} {n : Nat} (hK : ∀ t �
     exact hK _ (List.mem_append_right _ (List.mem_map_of_mem (List.get_mem _ j)))
 
 section
-variable (v : ServiceV) {bnd : BoundsV v.records}
+variable (v : ServiceV) {bnd : BoundsV v.data}
 
 /-- What encoding an input kind needs of its types: the layout holds each, and each value type's tables have keyable
 keys. -/
 def KindAvail (tb : Nat) {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v) n) : Prop :=
   (∀ t ∈ inp.tys, Avail tb (Layout.ofService v bnd) t) ∧ ∀ t ∈ inp.valueTys, t.keysKeyable = true
 
-theorem KindAvail.valueTys {v : ServiceV} {bnd : BoundsV v.records} {n : Nat}
+theorem KindAvail.valueTys {v : ServiceV} {bnd : BoundsV v.data} {n : Nat}
     {inp : SymInput (Layout.ofService v bnd) v (shapes v) n} (ha : KindAvail (bnd := bnd) v tb inp) :
     ∀ t ∈ inp.valueTys, Avail tb (Layout.ofService v bnd) t :=
   fun _ ht => ha.1 _ (SymInput.mem_tys_of_valueTys ht)
@@ -321,7 +321,7 @@ theorem sound_error {α : Type} {p : α → Prop} {x : Except EncodeGap α} {r :
   subst hx; exact h
 
 section
-variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) (T : List TypeDecl)
+variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.data} (hv : v ∈ c.spec.services) (T : List TypeDecl)
   (senv : ServiceEnv (Layout.ofService v bnd) c.P v (shapes v))
 include hv
 
@@ -390,7 +390,7 @@ theorem unrollBase_ofService (fs : List (Option (PickKind v))) :
       · rfl
     · unfold initGap; split
       · rfl
-      · exact (c.within v hv).decl.records
+      · exact (c.within v hv).decl.data
     exact rfl
   unfold extendBase
   have hu := unrollSteps_gap hv senv B0.last (B0.steps.flatMap (·.shows)) B0.steps.length B0.tys.length fs
@@ -401,7 +401,7 @@ theorem unrollBase_ofService (fs : List (Option (PickKind v))) :
 
 end
 
-theorem stateTys_avail (v : ServiceV) {bnd : BoundsV v.records} (hS : ∀ t ∈ stepTys v, t.within tb = true) :
+theorem stateTys_avail (v : ServiceV) {bnd : BoundsV v.data} (hS : ∀ t ∈ stepTys v, t.within tb = true) :
     ∀ t ∈ stateTys v (shapes v), Avail tb (Layout.ofService v bnd) t := by
   intro t ht
   simp only [stateTys, List.mem_append, List.mem_map] at ht
@@ -415,7 +415,7 @@ theorem stateTys_avail (v : ServiceV) {bnd : BoundsV v.records} (hS : ∀ t ∈ 
   · exact avail_stepTy v hS (table_mem_stepTys hm)
 
 section
-variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services) (T : List TypeDecl)
+variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.data} (hv : v ∈ c.spec.services) (T : List TypeDecl)
   (senv : ServiceEnv (Layout.ofService v bnd) c.P v (shapes v)) {coded : StateCoded (Layout.ofService v bnd) v}
 include hv
 
@@ -431,7 +431,7 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) 
   rw [encodeStep_service ht] at hfin
   refine sound_bind (wfIn_sound inp ha.valueTys ha.2) fun iwf _ => ?_
   refine sound_bind (shapesT_sound h.sorted v.machines h.machines _ _) fun _ _ => ?_
-  refine sound_bind (encodeInvariants_sound hfin.2 (avail_of_got h.records) _) fun ⟨rules, ci⟩ _ => ?_
+  refine sound_bind (encodeInvariants_sound hfin.2 (avail_of_got h.data) _) fun ⟨rules, ci⟩ _ => ?_
   refine sound_bind (encodeInstChecks_sound v.machines h.machines senv.machines _ _ _)
     fun ⟨checks, ck⟩ _ => ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_sort? (by

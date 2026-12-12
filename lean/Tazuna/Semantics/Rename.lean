@@ -586,7 +586,7 @@ def DeclaredV.Self {r e c : Ty} : DeclaredV r e c → Prop
   | .externalCommand .. | .externalQuery .. | .topic .. => True
 
 structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) : Prop where
-  initial : Ty.rel0 R v.records v.initial v.initial
+  initial : Ty.rel0 R v.data v.initial v.initial
   apply : Fun.Rel R v.apply v.apply
   subscriptions : ∀ s ∈ v.subscriptions, Fun.Rel R (sub s).wrap (sub s).wrap
   commands : ∀ x ∈ v.commands, x.Self R

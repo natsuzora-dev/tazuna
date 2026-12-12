@@ -142,7 +142,7 @@ theorem denote_ite_pos {c : Term .bool} {s : SmtSort} (h : Holds M c) (a b : Ter
 theorem denote_ite_neg {c : Term .bool} {s : SmtSort} (h : ¬ Holds M c) (a b : Term s) : (Term.ite c a b).denote M = b.denote M := by
   simp only [Term.denote, show (c.denote M).toBool = false by simpa [Holds, Term.denotes_eq_map] using h]; rfl
 
-theorem machinesRel_ite_pos {c : Term .bool} (h : Holds M c) : (ms : List (MachineV v.records v.event)) →
+theorem machinesRel_ite_pos {c : Term .bool} (h : Holds M c) : (ms : List (MachineV v.data v.event)) →
     (a b : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L ms a sms →
     MachinesRel M L ms (PerMachine.zipWith (fun x y => Term.ite c x y) a b) sms
   | [], .nil, .nil, .nil, _ => trivial
@@ -150,7 +150,7 @@ theorem machinesRel_ite_pos {c : Term .bool} (h : Holds M c) : (ms : List (Machi
     obtain ⟨h1, h2⟩ := h'
     exact ⟨by simpa only [denote_ite_pos h] using h1, machinesRel_ite_pos h ms xs ys sms h2⟩
 
-theorem machinesRel_ite_neg {c : Term .bool} (h : ¬ Holds M c) : (ms : List (MachineV v.records v.event)) →
+theorem machinesRel_ite_neg {c : Term .bool} (h : ¬ Holds M c) : (ms : List (MachineV v.data v.event)) →
     (a b : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L ms b sms →
     MachinesRel M L ms (PerMachine.zipWith (fun x y => Term.ite c x y) a b) sms
   | [], .nil, .nil, .nil, _ => trivial
@@ -162,7 +162,7 @@ variable {shs : List (PendingShape v.event)}
 
 theorem stateRel_ite_pos {c : Term .bool} (h : Holds M c) {a : SymState L v shs} (b : SymState L v shs) {s : State v}
     (hR : StateRel M L shs a s) : StateRel M L shs (SymState.ite c a b) s where
-  records := by simpa only [SymState.ite, denote_ite_pos h] using hR.records
+  data := by simpa only [SymState.ite, denote_ite_pos h] using hR.data
   now := by simpa only [SymState.ite, denote_ite_pos h] using hR.now
   fresh := by simpa only [SymState.ite, denote_ite_pos h] using hR.fresh
   nextId := by simpa only [SymState.ite, denote_ite_pos h] using hR.nextId
@@ -171,7 +171,7 @@ theorem stateRel_ite_pos {c : Term .bool} (h : Holds M c) {a : SymState L v shs}
 
 theorem stateRel_ite_neg {c : Term .bool} (h : ¬ Holds M c) (a : SymState L v shs) {b : SymState L v shs} {s : State v}
     (hR : StateRel M L shs b s) : StateRel M L shs (SymState.ite c a b) s where
-  records := by simpa only [SymState.ite, denote_ite_neg h] using hR.records
+  data := by simpa only [SymState.ite, denote_ite_neg h] using hR.data
   now := by simpa only [SymState.ite, denote_ite_neg h] using hR.now
   fresh := by simpa only [SymState.ite, denote_ite_neg h] using hR.fresh
   nextId := by simpa only [SymState.ite, denote_ite_neg h] using hR.nextId
@@ -180,7 +180,7 @@ theorem stateRel_ite_neg {c : Term .bool} (h : ¬ Holds M c) (a : SymState L v s
 
 theorem stateRel_bump {S : SymState L v shs} {s : State v} (hR : StateRel M L shs S s) :
     StateRel M L shs { S with fresh := .add S.fresh (.int 1) } { s with fresh := s.fresh + 1 } where
-  records := hR.records
+  data := hR.data
   now := hR.now
   fresh := by simp only [Term.denote, hR.fresh, Val.toInt]; rfl
   nextId := hR.nextId
@@ -215,9 +215,9 @@ theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} 
         cases hl
       exact ⟨⟨fun h => absurd h hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h hn⟩
     · rename_i hl
-      obtain ⟨⟨recs, ms, fr, evs, ps⟩, -, rfl, hrec, hms, hfr, hni, hpend, -⟩ := hm
+      obtain ⟨⟨dat, ms, fr, evs, ps⟩, -, rfl, hdata, hms, hfr, hni, hpend, -⟩ := hm
       have hok' : Holds M fo.ok := hok.2 ⟨hF', by simpa only [List.append_eq_nil_iff, List.map_eq_nil_iff] using hl⟩
-      refine ⟨⟨fun _ => by simp [EndVals.result, Outcome.taken], fun _ => hok'⟩, fun _ => ⟨hrec, hnow, ?_, hni, hpend, hms⟩⟩
+      refine ⟨⟨fun _ => by simp [EndVals.result, Outcome.taken], fun _ => hok'⟩, fun _ => ⟨hdata, hnow, ?_, hni, hpend, hms⟩⟩
       simpa [FinishOut.state, EndVals.result] using hfr
 
 theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true} {S : SymState L v (shapes v)} {s : State v}
@@ -434,7 +434,7 @@ end
 section
 variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
-theorem machinesRel_share : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) →
+theorem machinesRel_share : (ms : List (MachineV v.data v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) →
     (sms : Step.Machines ms) → MachinesRel M L ms xs sms → MachinesRel M L ms (xs.map Term.share) sms
   | [], .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ sms, h => by
@@ -443,7 +443,7 @@ theorem machinesRel_share : (ms : List (MachineV v.records v.event)) → (xs : P
 
 theorem stateRel_share {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v}
     (hR : StateRel M L shs S s) : StateRel M L shs S.share s where
-  records := by simpa only [SymState.share, Term.denote_share] using hR.records
+  data := by simpa only [SymState.share, Term.denote_share] using hR.data
   now := by simpa only [SymState.share, Term.denote_share] using hR.now
   fresh := by simpa only [SymState.share, Term.denote_share] using hR.fresh
   nextId := by simpa only [SymState.share, Term.denote_share] using hR.nextId
@@ -564,7 +564,7 @@ theorem Ty.up_table_length (k w : Ty) (h : (Ty.table k w).isStructureFree = true
 section
 variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
-theorem initTables_rel : (ms : List (MachineV v.records v.event)) → {xs : PerMachine (fun m => Term (L.sort m.table)) ms} →
+theorem initTables_rel : (ms : List (MachineV v.data v.event)) → {xs : PerMachine (fun m => Term (L.sort m.table)) ms} →
     initState.tablesOf L v ms = some xs → MachinesRel M L ms xs (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)
   | [], _, h => by cases h; trivial
   | m :: ms, _, h => by

@@ -3,7 +3,7 @@ import Tazuna.Semantics.Step
 namespace Tazuna.Ir
 
 /-- The written bounds by position, apart from the types they bound: `bounds`' `max_items` (none: no bound beyond the
-slots, for a layout no scope gave), the `max_items` of each named field of the records by its index, and of each named
+slots, for a layout no scope gave), the `max_items` of each named field of the data by its index, and of each named
 machine's table of instances by its name. -/
 structure Written where
   maxItems : Option Nat := none
@@ -69,7 +69,7 @@ def Written.alts (w : Written) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.ba
   | ⟨_, fs⟩ :: _, .inl x => w.fieldsFrom 0 (fs.map Field.ty) (Fields.toDens x)
   | _ :: vs, .inr y => w.alts vs y
 
-def Written.records (w : Written) : (t : Ty) → t.den0 → Bool
+def Written.data (w : Written) : (t : Ty) → t.den0 → Bool
   | .adt _ _ vs, x => w.alts vs x
   | t, x => Ty.maxItemsOk w.maxItems t x
 
@@ -81,7 +81,7 @@ def Written.instances (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → 
       insts.1.all (fun i => Ty.maxItemsOk w.maxItems m.key i.key && Ty.maxItemsOk w.maxItems m.state i.state) && w.instances _ sms
 
 def Written.state (w : Written) {v : ServiceV} (s : State v) : Bool :=
-  w.records v.records s.records && w.instances v.machines s.machines
+  w.data v.data s.data && w.instances v.machines s.machines
 
 def Written.input (w : Written) {v : ServiceV} : Input v → Bool
   | .command _ caller payload | .query _ caller payload => Ty.maxItemsOk w.maxItems _ caller && Ty.maxItemsOk w.maxItems _ payload

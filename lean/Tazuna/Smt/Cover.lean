@@ -54,7 +54,7 @@ variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
 theorem sorted_of_embed {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : Sorted L t w :=
   decode_sorted _ _ _ (decode_embed _ _ _ h)
 
-theorem embedMachines_sorted : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) → (ws : List Val) →
+theorem embedMachines_sorted : {ms : List (MachineV v.data v.event)} → (sms : Step.Machines ms) → (ws : List Val) →
     embedMachines L sms = some ws → Forall2 (Sorted L) (ms.map (·.table)) ws
   | _, .nil, _, h => by simp only [embedMachines, Option.some.injEq] at h; subst h; trivial
   | _ :: _, .cons _ sms, _, h => by
@@ -65,10 +65,10 @@ theorem embedMachines_sorted : {ms : List (MachineV v.records v.event)} → (sms
 
 theorem embedState_sorted {shs : List (PendingShape v.event)} {s : State v} {pv : PendingVal shs} {vals : List Val}
     (h : embedState L s pv = some vals) : Forall2 (Sorted L) (stateTys v shs) vals := by
-  obtain ⟨r, hrec, h⟩ := bind_some.1 h
+  obtain ⟨r, hdata, h⟩ := bind_some.1 h
   obtain ⟨p, hp, h⟩ := bind_some.1 h
   obtain ⟨ws, hws, rfl⟩ := map_some.1 h
-  exact ⟨sorted_of_embed hrec, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, sorted_of_embed hp, embedMachines_sorted _ ws hws⟩
+  exact ⟨sorted_of_embed hdata, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, sorted_of_embed hp, embedMachines_sorted _ ws hws⟩
 
 theorem coverModel_vars {ws : List Val} {j : Nat} {w : Val} (h : ws[j]? = some w) : (coverModel L ws).vars j = w := by
   simp [coverModel, h]
@@ -90,7 +90,7 @@ theorem layoutSorted_coverModel {tys : List Ty} {ws : List Val} (h : Forall2 (In
     rw [coverModel_vars hw]
     exact hsw (hd t (List.mem_of_getElem? ht)) dts σ hD hs
 
-theorem embedMachines_inTypeSort : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) → (ws : List Val) →
+theorem embedMachines_inTypeSort : {ms : List (MachineV v.data v.event)} → (sms : Step.Machines ms) → (ws : List Val) →
     embedMachines L sms = some ws → Forall2 (InTypeSort L) (ms.map (·.table)) ws
   | _, .nil, _, h => by simp only [embedMachines, Option.some.injEq] at h; subst h; trivial
   | _ :: _, .cons _ sms, _, h => by
@@ -101,10 +101,10 @@ theorem embedMachines_inTypeSort : {ms : List (MachineV v.records v.event)} → 
 
 theorem embedState_inTypeSort {shs : List (PendingShape v.event)} {s : State v} {pv : PendingVal shs} {vals : List Val}
     (h : embedState L s pv = some vals) : Forall2 (InTypeSort L) (stateTys v shs) vals := by
-  obtain ⟨r, hrec, h⟩ := bind_some.1 h
+  obtain ⟨r, hdata, h⟩ := bind_some.1 h
   obtain ⟨p, hp, h⟩ := bind_some.1 h
   obtain ⟨ws, hws, rfl⟩ := map_some.1 h
-  exact ⟨embedV_inTypeSort hrec, inTypeSort_int ⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩,
+  exact ⟨embedV_inTypeSort hdata, inTypeSort_int ⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩,
     embedV_inTypeSort hp, embedMachines_inTypeSort _ ws hws⟩
 
 theorem embed_table_perm {k w : Ty} {x y : (Ty.table k w).den} (hp : x.1.Perm y.1)
@@ -168,7 +168,7 @@ theorem within_front {shs : List (PendingShape v.event)} {s : State v} (h : With
     · rename_i p hf
       revert hsome
       simp only [embedState]
-      cases hr : embedV L v.records (Ty.up _ v.records_isStructureFree s.records) <;>
+      cases hr : embedV L v.data (Ty.up _ v.data_isStructureFree s.data) <;>
         cases hp : embedPending L shs pv <;> cases hm : embedMachines L s.machines <;> simp
       obtain ⟨pv', hl, hemb⟩ := pendingFront pv (hpv ▸ hf) (by rw [hp]; rfl)
       obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 hemb
@@ -182,7 +182,7 @@ theorem stateTys_isStructureFree (v : ServiceV) : ∀ t ∈ stateTys v (shapes v
   simp only [stateTys, List.mem_append, List.mem_map] at ht
   rcases ht with ⟨f, -, rfl⟩ | ⟨m, -, rfl⟩
   · cases f
-    · exact v.records_isStructureFree
+    · exact v.data_isStructureFree
     · rfl
     · rfl
     · rfl

@@ -224,9 +224,9 @@ section Node
 variable {R : Renaming}
 
 theorem ctrs_multi {a b : Node v} (h : NodeRen R a b) : Multi R.ctr.rel a.ctrs b.ctrs := by
-  obtain ⟨⟨hrec, hms, hpend, -⟩, hshown, hwatch⟩ := h
+  obtain ⟨⟨hdata, hms, hpend, -⟩, hshown, hwatch⟩ := h
   unfold Node.ctrs stateLeaves
-  refine (((leaves_multi _ _ _ hrec).append (machineLeaves_multi hms)).append
+  refine (((leaves_multi _ _ _ hdata).append (machineLeaves_multi hms)).append
     (Multi.flatMap (fun p q h => pendingLeaves_multi h) (Multi.of_forall2 hpend))).append ?_ |>.append ?_
   · exact Multi.flatMap (fun trs trs' h => Multi.flatMap (fun x y h => leaves_multi _ _ _ h.1) (Multi.of_forall2 h))
       (Multi.of_forall2 hwatch)
@@ -276,7 +276,7 @@ instant alike, changes no part of the key. -/
 theorem link_key {a b : Node v} (h : Link a b) : a.key = b.key := by
   obtain ⟨R, hmo, hwo, hr⟩ := h
   have hctrs := ctrs_multi hr
-  obtain ⟨⟨hrec, hms, hpend, hnow, hfresh, hnext⟩, hshown, hwatch⟩ := hr
+  obtain ⟨⟨hdata, hms, hpend, hnow, hfresh, hnext⟩, hshown, hwatch⟩ := hr
   have hsh : R.ctr.shift = -a.state.now - -b.state.now := by
     have : b.state.now = a.state.now + R.ctr.shift := hnow
     omega
@@ -290,7 +290,7 @@ theorem link_key {a b : Node v} (h : Link a b) : a.key = b.key := by
   have hn0 : R.wire.rel a.state.nextId b.state.nextId := by simpa using hnext 0
   unfold Node.key
   dsimp only
-  rw [belowOf_size_rel hmo hctrs hf0, belowOf_size_rel hwo hwires hn0, keyBy_write hR hsh _ _ _ hrec,
+  rw [belowOf_size_rel hmo hctrs hf0, belowOf_size_rel hwo hwires hn0, keyBy_write hR hsh _ _ _ hdata,
     machines_write hR hsh hms]
   congr 1
   simp only [List.cons.injEq, ErlangTerm.list.injEq, true_and]

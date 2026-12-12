@@ -21,35 +21,35 @@ section
 variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
 def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
-    (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode L x) (N : Found L Ty.nil)
+    (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode L x) (N : Found L Ty.nil)
     (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
     (site : StructureFreeSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (σ : Codes L Γ)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List (Term (L.sort (Ty.origin v.caller))))
-    (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (caller : Term (L.sort (Ty.origin v.caller))) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Except EncodeGap (OwnCommandOut L v shs x.rejection × Term .bool) := do
+    (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (callers : List (Term (L.sort (Ty.origin v.caller))))
+    (data : Term (L.sort v.data)) (now : Term .int) (fresh n q : Term .int) (caller : Term (L.sort (Ty.origin v.caller))) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Except EncodeGap (OwnCommandOut L v shs x.rejection × Term .bool) := do
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L (senv.tys.commands x hx) rfl cc.validates callers caller
     payload
-  let cx := encodeContext L (senv.commandContexts x hx) records now fresh caller payload
-  let (dc, cd) ← encodeDecide L v shs senv x hx cc apply cx now records xs n q
+  let cx := encodeContext L (senv.commandContexts x hx) data now fresh caller payload
+  let (dc, cd) ← encodeDecide L v shs senv x hx cc apply cx now data xs n q
   let okNil : Term (.dt R.d) := .ctor R.d 0 [⟨_, .ctor N.d 0 []⟩]
   let err : Term (.dt R.d) := .ctor R.d 1 [⟨_, dc.rejection⟩]
   let ac := Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term (Term.share (.ite dc.ok okNil err)))
   let (evs, c5, c6) ← encodeOnResponse L senv.events site σ ac
-  let (o2, c7) ← encodeEvents L v shs senv apply now evs dc.after.records dc.after.tables dc.after.nextId
+  let (o2, c7) ← encodeEvents L v shs senv apply now evs dc.after.data dc.after.tables dc.after.nextId
     dc.after.queued
   pure (⟨a, dc, o2⟩,
     a.gate c1 (andT cd (.ite (.and dc.ok (.not (allT (dc.ensures.map (·.2))))) tt (andT c5 (andT c6 c7)))))
 
 
 def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
-    (x : QueryV v.records v.caller) (hx : x ∈ v.queries) (qc : QueryCode L x) {Γ : List Ty}
+    (x : QueryV v.data v.caller) (hx : x ∈ v.queries) (qc : QueryCode L x) {Γ : List Ty}
     (site : StructureFreeSite Γ (Ty.fn [x.result] (.list v.event)))
-    (σ : Codes L Γ) (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List (Term (L.sort (Ty.origin v.caller))))
-    (records : Term (L.sort v.records)) (now : Term .int) (n q : Term .int) (caller : Term (L.sort (Ty.origin v.caller))) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Except EncodeGap (OwnQueryOut L v shs × Term .bool) := do
+    (σ : Codes L Γ) (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (callers : List (Term (L.sort (Ty.origin v.caller))))
+    (data : Term (L.sort v.data)) (now : Term .int) (n q : Term .int) (caller : Term (L.sort (Ty.origin v.caller))) (payload : Term (L.sort x.payload)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Except EncodeGap (OwnQueryOut L v shs × Term .bool) := do
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L (senv.tys.queries x hx).1 rfl qc.validates callers caller
     payload
-  let (out, c2) ← qc.resolve (encodeQueryContext L (senv.queryContexts x hx) records now caller payload, ())
+  let (out, c2) ← qc.resolve (encodeQueryContext L (senv.queryContexts x hx) data now caller payload, ())
   let (evs, c3, c4) ← encodeOnResponse L senv.events site σ out
-  let (o, c5) ← encodeEvents L v shs senv apply now evs records xs n q
+  let (o, c5) ← encodeEvents L v shs senv apply now evs data xs n q
   pure (⟨a, o⟩, a.gate c1 (andT c2 (andT c3 (andT c4 c5))))
 
 end
@@ -82,28 +82,28 @@ def onResponseFits {t : Ty} (S : Ty → Nat) (s : State v) (oa : Fun (Ty.fn [t] 
     (ans : t.den0) : Prop :=
   (oa.fits S).1 ∧ oa.appFits S ⟨ans, ()⟩ ∧ eventsFit S s (oa.fn ⟨ans, ()⟩)
 
-def ownDecidedFits (S : Ty → Nat) (s : State v) (x : CommandV v.records v.event v.caller)
-    (ctx : (Ty.commandContext v.records v.caller x.payload).den0) (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
+def ownDecidedFits (S : Ty → Nat) (s : State v) (x : CommandV v.data v.event v.caller)
+    (ctx : (Ty.commandContext v.data v.caller x.payload).den0) (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
     (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) =>
     decideFits S s x ctx (.inl (events, ())) ∧
-      (Step.broken (rulesAt x.ensures (Step.afterCtx ctx (Step.reactAll s events).1.records)) = [] →
+      (Step.broken (rulesAt x.ensures (Step.afterCtx ctx (Step.reactAll s events).1.data)) = [] →
         onResponseFits S (Step.reactAll s events).1 oa Step.okNil)
   | .inr (.inl (j, ())) => onResponseFits S s oa (.inr (.inl (j, ())))
   | .inr (.inr e) => e.elim
 
 theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (a : Step.Acc v)
-    (x : CommandV v.records v.event v.caller) (hown : ownIn x.callers = true) (payload : x.payload.den0) {cc : CommandCode L x}
+    (x : CommandV v.data v.event v.caller) (hown : ownIn x.callers = true) (payload : x.payload.den0) {cc : CommandCode L x}
     {cx : Term .bool} (hcc : CommandCode.of L x = .ok (cc, cx)) (hccx : Holds M cx)
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     {Γ : List Ty} (site : StructureFreeSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (env : (Ty.tuple Γ).den0)
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ t ∈ Γ, t.isFn = false)
     {ks : List (Term (L.sort (Ty.origin v.caller)))} (hks : callerTerms L x.structureFree.origin x.callers = some ks)
     (senv : ServiceEnv L P v shs)
-    {records : Term (L.sort v.records)} {now : Term .int} {fresh n q : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort x.payload)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
-    (hrec : RelV L v.records (Ty.up _ v.records_isStructureFree a.state.records) (records.denote M))
+    {data : Term (L.sort v.data)} {now : Term .int} {fresh n q : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort x.payload)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
+    (hdata : RelV L v.data (Ty.up _ v.data_isStructureFree a.state.data) (data.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
     (hms : MachinesRel M L v.machines xs a.state.machines)
@@ -112,8 +112,8 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {o : OwnCommandOut L v shs x.rejection} {cond : Term .bool}
     {hx : x ∈ v.commands}
     {N : Found L Ty.nil} {R : Found L (Ty.result Ty.nil x.rejection)}
-    (henc : encodeOwnCommand L v shs senv x hx cc N R site σ apply ks records now fresh n q sc si xs = .ok (o, cond)) :
-    let ctx := Step.ctx a.state a.state.records Step.own payload
+    (henc : encodeOwnCommand L v shs senv x hx cc N R site σ apply ks data now fresh n q sc si xs = .ok (o, cond)) :
+    let ctx := Step.ctx a.state a.state.data Step.own payload
     let r := Step.runCommand a x payload (site.fn env)
     o.callerOk.denote M = .bool true ∧
     (Holds M cond ↔ RuleV.appFits L.count x.validates payload ∧
@@ -143,18 +143,18 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   have h19 : Code.ofSorted? (L := L) _ _ = some ac := hacE ▸ Code.ofSorted?_some
   obtain ⟨hok, hbr⟩ := admit_rel x.structureFree.payload x.structureFree.origin _ hcc'.validates _ hks Step.own payload hsc hsi h1
   rw [Step.any_own_of_ownIn hown] at hok
-  have hcx := commandContext_rel v.records_isStructureFree x.structureFree.payload x.structureFree.origin x.structureFree.context a.state Step.own payload hrec hnow hfresh hsc hsi
+  have hcx := commandContext_rel v.data_isStructureFree x.structureFree.payload x.structureFree.origin x.structureFree.context a.state Step.own payload hdata hnow hfresh hsc hsi
     (senv.commandContexts x hx)
   let a1 : Step.Acc v := { a with state := { a.state with fresh := a.state.fresh + 1 } }
   have hfr1 : (Term.add fresh (.int 1)).denote M = .int (Int.ofNat a1.state.fresh) := by
     simp only [Term.denote, hfresh]; rfl
-  have D := decide_encode chk hshs hshp x hcc hccx happ hca senv a1 ctx hcx hnow hrec hms hn hq hfr1 h2
+  have D := decide_encode chk hshs hshp x hcc hccx happ hca senv a1 ctx hcx hnow hdata hms hn hq hfr1 h2
   have hrn : (Ty.result Ty.nil x.rejection).isStructureFree = true := by
     simp [Ty.result, Ty.nil, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, x.structureFree.rejection]
   have OA := fun (ans : (Ty.result Ty.nil x.rejection).den0) (hac : Smt.Rel M L _ (Ty.up _ hrn ans) ac) =>
     onResponse_slots senv.events site hσ hΓf v.event_isStructureFree hrn (ofSorted_notFn h19) hac h20
   have etail : ∀ (s : State v) (ans : (Ty.result Ty.nil x.rejection).den0), Smt.Rel M L _ (Ty.up _ hrn ans) ac →
-      now.denote M = .int s.now → RelV L v.records (Ty.up _ v.records_isStructureFree s.records) (dc.after.records.denote M) →
+      now.denote M = .int s.now → RelV L v.data (Ty.up _ v.data_isStructureFree s.data) (dc.after.data.denote M) →
       MachinesRel M L v.machines dc.after.tables s.machines →
       (Holds M (andT c5 (andT c6 c7)) ↔ onResponseFits L.count s (site.fn env) ans) := fun s ans hac hnw hr hm => by
     rw [holds_andT, holds_andT]
@@ -171,7 +171,7 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       exact ⟨hc5, hc6, (e7 hc5 hc6).2 p7⟩
   have erel : ∀ (a2 : Step.Acc v) (q1 : Nat) (ans : (Ty.result Ty.nil x.rejection).den0),
       Smt.Rel M L _ (Ty.up _ hrn ans) ac → now.denote M = .int a2.state.now →
-      RelV L v.records (Ty.up _ v.records_isStructureFree a2.state.records) (dc.after.records.denote M) →
+      RelV L v.data (Ty.up _ v.data_isStructureFree a2.state.data) (dc.after.data.denote M) →
       MachinesRel M L v.machines dc.after.tables a2.state.machines →
       (Term.add fresh (.int 1)).denote M = .int (Int.ofNat a2.state.fresh) →
       dc.after.nextId.denote M = .int (Int.ofNat a2.state.nextId) → dc.after.queued.denote M = .int q1 →
@@ -242,16 +242,16 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
         let sA := (Step.reactAll a1.state events).1
         have tail : x.decide.appFits L.count (ctx, ()) ∧ decideFits L.count a1.state x ctx (.inl (events, ())) →
             (Holds M (.ite (.and dc.ok (.not (allT (dc.ensures.map (·.2))))) tt (andT c5 (andT c6 c7))) ↔
-              (Step.broken (rulesAt x.ensures (Step.afterCtx ctx sA.records)) = [] →
+              (Step.broken (rulesAt x.ensures (Step.afterCtx ctx sA.data)) = [] →
                 onResponseFits L.count sA (site.fn env) Step.okNil)) := fun h => by
           obtain ⟨hokt, hbe, -, -, hrA, hmA⟩ := R (E.2 h)
           have hnA : now.denote M = .int sA.now := by
             rw [show sA.now = a.state.now from Step.reactAll_now a1.state events]; exact hnow
           rw [holds_ite, show ((Term.and dc.ok (.not (allT (dc.ensures.map (·.2))))).denote M).toBool =
-              !decide (Step.broken (rulesAt x.ensures (Step.afterCtx ctx sA.records)) = []) by
+              !decide (Step.broken (rulesAt x.ensures (Step.afterCtx ctx sA.data)) = []) by
             simp only [Term.denote, hokt, toBool_bool, toBool_allT_rules, hbe, Bool.true_and]; rfl,
             ← etail sA _ (hacA hokt) hnA hrA hmA]
-          by_cases hb : Step.broken (rulesAt x.ensures (Step.afterCtx ctx sA.records)) = []
+          by_cases hb : Step.broken (rulesAt x.ensures (Step.afterCtx ctx sA.data)) = []
           · simp [hb]
           · simp [hb, holds_tt]
         exact ⟨fun ⟨⟨p2, pd⟩, ht⟩ => ⟨p2, pd, (tail ⟨p2, pd⟩).1 ht⟩,
@@ -278,7 +278,7 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     obtain ⟨hcd, hct⟩ := (holds_andT _ _).1 ((holds_ite_tt hallT).1 hc'.2 rfl)
     have R := D.2 hcd
     revert R
-    cases hdec : x.decide.fn (Step.ctx a.state a.state.records Step.own payload, ()) with
+    cases hdec : x.decide.fn (Step.ctx a.state a.state.data Step.own payload, ()) with
     | inr qq =>
       match qq, hdec with
       | .inr e, _ => exact e.elim
@@ -296,15 +296,15 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
         exact erel a1 _ _ (hacR j hrj hokf) hnow r1 r2 r3 r4 r6 h567)
     | inl pr =>
       obtain ⟨events, ⟨⟩⟩ := pr
-      rintro ⟨hokt, hbe, hacc, hrecs, -⟩
+      rintro ⟨hokt, hbe, hacc, hdatas, -⟩
       simp only [hokt, hbe]
-      obtain ⟨recs1, ms1, fr1, evs1, reqs1, os1, hr1, -, -, -, -, e5, -, -⟩ := id hacc
+      obtain ⟨dat1, ms1, fr1, evs1, reqs1, os1, hr1, -, -, -, -, e5, -, -⟩ := id hacc
       obtain ⟨ps1, hps1⟩ := newsRel_writes e5
       have happly := Except.ok.inj (hr1 ps1 hps1)
-      have hrs := happly ▸ hrecs
+      have hrs := happly ▸ hdatas
       dsimp only at hrs
-      cases hbe' : Step.broken (rulesAt x.ensures (Step.afterCtx (Step.ctx a.state a.state.records Step.own payload)
-          (Step.reactAll a1.state events).1.records)) with
+      cases hbe' : Step.broken (rulesAt x.ensures (Step.afterCtx (Step.ctx a.state a.state.data Step.own payload)
+          (Step.reactAll a1.state events).1.data)) with
       | cons n ns =>
         simp only [Val.toBool]
         rw [happly]
@@ -321,7 +321,7 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
             have hnw : now.denote M = .int a2.state.now := by
               cases hra; rw [happly]; exact hnow
             exact erel a2 _ _ (hacA hokt) hnw r1 r2 r3 r4 r6 h567)
-        have hbe'' : Step.broken (rulesAt x.ensures (Step.afterCtx (Step.ctx a.state a.state.records Step.own payload) recs1)) = [] := by
+        have hbe'' : Step.broken (rulesAt x.ensures (Step.afterCtx (Step.ctx a.state a.state.data Step.own payload) dat1)) = [] := by
           rw [hrs]; exact hbe'
         rw [happly] at H ⊢
         dsimp only at H ⊢
@@ -330,16 +330,16 @@ theorem ownCommand_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
 
 variable {L : Layout} {P : List AnySite} in
 theorem ownQuery_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)}
-    (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (a : Step.Acc v) (x : QueryV v.records v.caller)
+    (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (a : Step.Acc v) (x : QueryV v.data v.caller)
     (hown : ownIn x.callers = true) (payload : x.payload.den0) {qc : QueryCode L x} {cq : Term .bool} (hqc : QueryCode.of L x = .ok (qc, cq)) (hcq : Holds M cq)
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     {Γ : List Ty} (site : StructureFreeSite Γ (Ty.fn [x.result] (.list v.event))) (env : (Ty.tuple Γ).den0)
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ t ∈ Γ, t.isFn = false)
     (hout : x.result.isFn = false) {ks : List (Term (L.sort (Ty.origin v.caller)))} (hks : callerTerms L x.structureFree.origin x.callers = some ks)
     (senv : ServiceEnv L P v shs)
-    {records : Term (L.sort v.records)} {now : Term .int} {fresh n q : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort x.payload)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
-    (hrec : RelV L v.records (Ty.up _ v.records_isStructureFree a.state.records) (records.denote M))
+    {data : Term (L.sort v.data)} {now : Term .int} {fresh n q : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort x.payload)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
+    (hdata : RelV L v.data (Ty.up _ v.data_isStructureFree a.state.data) (data.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
     (hms : MachinesRel M L v.machines xs a.state.machines)
@@ -347,8 +347,8 @@ theorem ownQuery_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs
     (hsi : RelV L x.payload (Ty.up _ x.structureFree.payload payload) (si.denote M))
     {o : OwnQueryOut L v shs} {cond : Term .bool}
     {hx : x ∈ v.queries}
-    (henc : encodeOwnQuery L v shs senv x hx qc site σ apply ks records now n q sc si xs = .ok (o, cond)) :
-    let ctx := Step.queryContext a.state a.state.records Step.own payload
+    (henc : encodeOwnQuery L v shs senv x hx qc site σ apply ks data now n q sc si xs = .ok (o, cond)) :
+    let ctx := Step.queryContext a.state a.state.data Step.own payload
     let r := Step.runQuery a x payload (site.fn env)
     o.callerOk.denote M = .bool true ∧
     (Holds M cond ↔ RuleV.appFits L.count x.validates payload ∧
@@ -371,7 +371,7 @@ theorem ownQuery_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs
   cases pure_ok.1 henc
   obtain ⟨hok, hbr⟩ := admit_rel x.structureFree.payload x.structureFree.origin _ hqc'.validates _ hks Step.own payload hsc hsi h1
   rw [Step.any_own_of_ownIn hown] at hok
-  have hcx := queryContext_rel v.records_isStructureFree x.structureFree.payload x.structureFree.origin x.structureFree.context a.state Step.own payload hrec hnow hsc hsi
+  have hcx := queryContext_rel v.data_isStructureFree x.structureFree.payload x.structureFree.origin x.structureFree.context a.state Step.own payload hdata hnow hsc hsi
     (senv.queryContexts x hx)
   refine ⟨hok, ?_, fun hc => ?_⟩
   · unfold onResponseFits
@@ -389,7 +389,7 @@ theorem ownQuery_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs
       have e5 : Holds M c3 → Holds M c4 →
           (Holds M c5 ↔ eventsFit L.count a.state ((site.fn env).fn ⟨x.resolve.fn (ctx, ()), ()⟩)) := fun hc3 hc4 => by
         obtain ⟨sv, hS, hh⟩ := OA.2.2 hc3 hc4
-        exact (events_encode chk hshs hshp happ hca senv _ sv hS _ hh a.state hnow hrec hms h13).1
+        exact (events_encode chk hshs hshp happ hca senv _ sv hS _ hh a.state hnow hdata hms h13).1
       rw [holds_andT, holds_andT]
       constructor
       · rintro ⟨hc3, hc4, hc5⟩
@@ -440,12 +440,12 @@ theorem ownQuery_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs
     have hres := hqc.resolve _ (_, ()) (rels1 x.structureFree.context x.structureFree.contextArgs hcx) out c2 h8 hc2
     erw [Ty.up_fn _ _ _ x.structureFree.contextArgs x.structureFree.result] at hres
     obtain ⟨sv, hS, hh⟩ := (onResponse_slots senv.events site hσ hΓf v.event_isStructureFree x.structureFree.result hout hres h9).2.2 hc3 hc4
-    let evs1 : List v.event.den0 := (site.fn env).fn ⟨x.resolve.fn ⟨Step.queryContext a.state a.state.records Step.own payload, ()⟩, ()⟩
+    let evs1 : List v.event.den0 := (site.fn env).fn ⟨x.resolve.fn ⟨Step.queryContext a.state a.state.data Step.own payload, ()⟩, ()⟩
     change Holds2 (EBag L v.event) (evs1.map (Ty.up _ v.event_isStructureFree)) sv at hh
     have hfr1 : (Term.add fresh (.int 1)).denote M = .int (Int.ofNat (a.state.fresh + 1)) := by
       simp only [Term.denote, hfresh]; rfl
     exact AccRel.of_fresh (loop_acc chk hshs hshp happ hca senv
-      { a with state := { a.state with fresh := a.state.fresh + 1 } } hnow hS hh hrec hms hn hq hfr1 h13 hc5)
+      { a with state := { a.state with fresh := a.state.fresh + 1 } } hnow hS hh hdata hms hn hq hfr1 h13 hc5)
 
 end
 

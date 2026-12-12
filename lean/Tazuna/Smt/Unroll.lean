@@ -59,14 +59,14 @@ def placeKinds : List (Nat × (Nat → SymInput L v shs n)) → Nat → List (Sy
 end
 
 def SymState.ite {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (c : Term .bool) (a b : SymState L v shs) : SymState L v shs :=
-  ⟨.ite c a.records b.records, .ite c a.now b.now, .ite c a.fresh b.fresh, .ite c a.nextId b.nextId,
+  ⟨.ite c a.data b.data, .ite c a.now b.now, .ite c a.fresh b.fresh, .ite c a.nextId b.nextId,
     .ite c a.pending b.pending, PerMachine.zipWith (fun x y => Term.ite c x y) a.machines b.machines⟩
 
 def SymState.share {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (S : SymState L v shs) : SymState L v shs :=
-  ⟨S.records.share, S.now.share, S.fresh.share, S.nextId.share, S.pending.share, S.machines.map Term.share⟩
+  ⟨S.data.share, S.now.share, S.fresh.share, S.nextId.share, S.pending.share, S.machines.map Term.share⟩
 
 def FinishOut.state {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) (now : Term .int) : SymState L v shs :=
-  ⟨fo.settle.terms.done.records, now, fo.settle.terms.fresh, fo.settle.terms.done.nextId, fo.pending,
+  ⟨fo.settle.terms.done.data, now, fo.settle.terms.fresh, fo.settle.terms.done.nextId, fo.pending,
     fo.settle.terms.done.tables⟩
 
 def FinishOut.ok {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) : Term .bool :=
@@ -179,12 +179,12 @@ def collT (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
   else none
 
 def initState (v : ServiceV) : Option (SymState L v (shapes v)) := do
-  let r ← embedT L v.records (Ty.up _ v.records_isStructureFree v.initial)
+  let r ← embedT L v.data (Ty.up _ v.data_isStructureFree v.initial)
   let p ← collT L (pendingTable (shapes v)) [.dsl .fresh [], pendingEntry (shapes v)] []
   let tables ← tablesOf v.machines
   pure ⟨r, .int 0, .int 0, .int 0, p, tables⟩
 where
-  tablesOf : (ms : List (MachineV v.records v.event)) → Option (PerMachine (fun m => Term (L.sort m.table)) ms)
+  tablesOf : (ms : List (MachineV v.data v.event)) → Option (PerMachine (fun m => Term (L.sort m.table)) ms)
     | [] => some .nil
     | m :: ms => (collT L m.table [m.key, m.state] []).bind fun t => (tablesOf ms).map (.cons t)
 
@@ -267,8 +267,8 @@ def unrollSteps (S : SymState L v (shapes v)) (shown : List (Term .bool × Term 
     ⟨o.tys ++ r.tys, o.asserts ++ r.asserts, o.step :: r.steps, o.gaps ++ r.gaps, r.last⟩
 
 def initGap : EncodeGap :=
-  if (embedV L v.records (Ty.up _ v.records_isStructureFree v.initial)).isSome then .layout (.type v.records)
-  else .unencodable (.slots v.records)
+  if (embedV L v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome then .layout (.type v.data)
+  else .unencodable (.slots v.data)
 
 def initBase : Except EncodeGap (UnrollBase L v senv.nT) := do
   let S0 ← need (initGap L v) (initState L v)

@@ -37,7 +37,7 @@ variable (L : Layout) {P : List AnySite}
 def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (shapes v)) :
     SymInput L v (shapes v) n → Except EncodeGap (Term .bool)
   | .clock advance => do
-    let (tmss, ct) ← timersAll L v.machines mes S.machines S.records
+    let (tmss, ct) ← timersAll L v.machines mes S.machines S.data
     let time := Term.share (.add S.now advance)
     pure (andT ct (timelyT S.now time (lateAll L v.machines mes tmss time)))
   | _ => pure tt
@@ -57,9 +57,9 @@ section
 variable (L : Layout) {P : List AnySite} {v : ServiceV}
 
 def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
-    (fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))) (records : Term (L.sort v.records))
+    (fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))) (data : Term (L.sort v.data))
     (tr : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .int × Term .bool) := do
-  let (o, c) ← fd (Code.ofSorted v.records records tys.records, Code.ofSorted v.event tr tys.event, ())
+  let (o, c) ← fd (Code.ofSorted v.data data tys.data, Code.ofSorted v.event tr tys.event, ())
   let ot := O.view o
   pure (.is O.d 0 ot, .sel O.d 0 0 ot, c)
 
@@ -76,13 +76,13 @@ def SymInput.nowAfter {L : Layout} {shs : List (PendingShape v.event)} {n : Nat}
 
 section
 variable (fa : Code L (Ty.fn [v.event] Ty.bool)) (fq : Code L (Ty.fn [v.event, v.event] Ty.bool))
-  (fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))) (within : Int)
+  (fd : Code L (Ty.fn [v.data, v.event] (Ty.option (.point .ms)))) (within : Int)
 
 def lateOpenAt {shs : List (PendingShape v.event)} (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {k : StepKind} (out : StepOut L v shs k)
-    (records : Term (L.sort v.records)) (now : Term .int) (ev : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .bool) := do
+    (data : Term (L.sort v.data)) (now : Term .int) (ev : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .bool) := do
   let (o, co) ← predT tys.event fa ev
   let (an, can) ← kindHitsT (pred2T tys.event fq ev) out
-  let (has, dl, cd) ← deadlineT L tys O fd records ev
+  let (has, dl, cd) ← deadlineT L tys O fd data ev
   pure (andT o (andT (.not an) (.not (andT has (.le dl (.add now (.int within)))))), andT co (andT can cd))
 
 def deadlineGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat}
@@ -91,13 +91,13 @@ def deadlineGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs 
   match out.finish? with
   | none => pure (ff, ff, tt)
   | some fo =>
-    let records' := fo.settle.terms.done.records
+    let data' := fo.settle.terms.done.data
     let now' := inp.nowAfter S
     let acc := acceptedT out
-    let (opens, co) ← kindHitsT (lateOpenAt L fa fq fd within tys O out records' now') out
-    let (has, d, c1) ← deadlineT L tys O fd S.records tr
+    let (opens, co) ← kindHitsT (lateOpenAt L fa fq fd within tys O out data' now') out
+    let (has, d, c1) ← deadlineT L tys O fd S.data tr
     let (an, can) ← kindHitsT (pred2T tys.event fq tr) out
-    let (has', d', c2) ← deadlineT L tys O fd records' tr
+    let (has', d', c2) ← deadlineT L tys O fd data' tr
     let moved := andT has (andT (.not an) (.not (andT has' (.le d' d))))
     let past := match inp with
       | .clock _ => andT has (andT (.lt d now') (.not (.eq now' S.now)))
@@ -112,7 +112,7 @@ def trigVar {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (inp : Sy
 def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term .bool) : TypedScript :=
   { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf] }
 
-def deadlineQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (deadline : DeadlineV v.records v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
+def deadlineQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (deadline : DeadlineV v.data v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do
   let (fa, ca) ← deadline.after.code L
   let (fq, cq) ← deadline.then_.code L
@@ -123,7 +123,7 @@ def deadlineQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (deadline :
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let tm ← kindTimelyT L senv.machines S inp
   let (gOpen, gKeep, c) ← deadlineGoalT L fa fq fd (deadline.withinNat : Int) senv.tys senv.optMs S inp a.t.out tr
-  let fits ← instFitsT L senv.tys.records v.machines S.records
+  let fits ← instFitsT L senv.tys.data v.machines S.data
   let codes := andT ca (andT cq cd)
   pure ((a.ask (andT tm (.or (.not codes) (andT (acceptedT a.t.out) (.not c))))).addVar v.event srt twf,
     (a.ask (andT tm (andT codes (andT c (.or gOpen (andT fits gKeep)))))).addVar v.event srt twf)

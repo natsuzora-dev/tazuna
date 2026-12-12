@@ -115,7 +115,7 @@ def machineLeaves {r e : Ty} {ms : List (MachineV r e)} (l : Machines ms) : List
   l.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => leavesIn leaf m.key i.key ++ leavesIn leaf m.state i.state
 
 def stateLeaves {v : ServiceV} (s : State v) : List α :=
-  leavesIn leaf v.records s.records ++ machineLeaves leaf s.machines ++ s.pending.flatMap (pendingLeaves leaf)
+  leavesIn leaf v.data s.data ++ machineLeaves leaf s.machines ++ s.pending.flatMap (pendingLeaves leaf)
 
 end Leaves
 

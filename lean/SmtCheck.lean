@@ -354,10 +354,10 @@ def ownKindsCheck : IO Bool := do
   IO.println s!"smt-check: own kinds: {owns.length} kinds, not put at once's site alone"
   return false
 
-def cmdHandleTy : Ty := .dsl .command [recordsT, .int, .str, .int, .str, Ty.ownAllowed]
+def cmdHandleTy : Ty := .dsl .command [dataT, .int, .str, .int, .str, Ty.ownAllowed]
 
 def namedHandleE {G : List Ty} (n : HandleName) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
-  .lam (.call (.prim .command [recordsT, .int, .str, .int, .str, Ty.ownAllowed] rfl ⟨default, n⟩)
+  .lam (.call (.prim .command [dataT, .int, .str, .int, .str, Ty.ownAllowed] rfl ⟨default, n⟩)
     (.cons aliceOwnE
       (.cons (.list .nil default)
         (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", "", default⟩ .nil rfl rfl rfl
@@ -370,13 +370,13 @@ abbrev bothG : List Ty := [.fn [] cmdHandleTy, .fn [] cmdHandleTy]
 def bothDefs : Defs bothG := .snoc (.snoc .nil _ (namedHandleE "dbl" 30)) _ (namedHandleE "inc" 31)
 
 def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
-    Expr bothG [Ty.reactionContext recordsT, .int] (.dsl .request [.int]) :=
-  .call (.prim .requestCommand [recordsT, .int, .str, .int, .str] rfl default)
+    Expr bothG [Ty.reactionContext dataT, .int] (.dsl .request [.int]) :=
+  .call (.prim .requestCommand [dataT, .int, .str, .int, .str] rfl default)
     (.cons (.call (.global h) .nil) (.cons (.int 1)
       (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, "", "", default⟩ .nil rfl rfl rfl (.lam (.list .nil default) :
         Expr bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
 
-def bothE : Expr bothG [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl .request [.int]))) :=
+def bothE : Expr bothG [] (.fn [Ty.reactionContext dataT, .int] (.list (.dsl .request [.int]))) :=
   .lam (.list (.cons (sendFromE (.there .here) 34) (.cons (sendFromE .here 35) .nil)) default)
 
 def bothSvc : ServiceV :=

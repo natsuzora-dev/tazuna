@@ -101,12 +101,12 @@ def Fun.fn {t : Ty} (f : Fun t) : t.den0 := Ty.down t f.ht f.eval
 def RequestFun.apply {ps : List Ty} {r : Ty} (f : RequestFun ps r) (xs : (Ty.tuple ps).den0) : r.den :=
   f.eval (Ty.up _ f.hps xs)
 
-def MachineV.entryAt {r e : Ty} (m : MachineV r e) (key : m.key.den0) (st : m.state.den0) (records : r.den0)
+def MachineV.entryAt {r e : Ty} (m : MachineV r e) (key : m.key.den0) (st : m.state.den0) (data : r.den0)
     (now : Int) : List (RequestV e) :=
-  m.entry.apply (.inl (records, key, st, now, ()), ())
+  m.entry.apply (.inl (data, key, st, now, ()), ())
 
-def ReactionV.requestsAt {r e : Ty} (x : ReactionV r e) (ev : e.den0) (records : r.den0) (now : Int) : List (RequestV e) :=
-  x.react.apply (.inl (records, now, ()), ev, ())
+def ReactionV.requestsAt {r e : Ty} (x : ReactionV r e) (ev : e.den0) (data : r.den0) (now : Int) : List (RequestV e) :=
+  x.react.apply (.inl (data, now, ()), ev, ())
 
 /-- Whether a query's `ensures` holds at the payload `x` and the response `y`; a command's responses always keep it. -/
 def ensuresHolds {i a : Ty} : Option (Fun (Ty.fn [i, a] .bool)) → i.den0 → a.den0 → Bool

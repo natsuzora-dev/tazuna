@@ -51,7 +51,7 @@ theorem ownRequest_from (n : String) (rs : List String) : FaultFrom v (.invalidO
 
 variable (T : List TypeDecl)
 
-theorem execCommand_from [Runnable v] (a : Step.Acc v) (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands)
+theorem execCommand_from [Runnable v] (a : Step.Acc v) (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands)
     (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) :
     ErrFrom v (Step.execCommand a x caller payload) := by
   unfold Step.execCommand
@@ -68,7 +68,7 @@ theorem execCommand_from [Runnable v] (a : Step.Acc v) (x : CommandV v.records v
     · exact errFrom_ok _
   · exact errFrom_ok _
 
-theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : QueryV v.records v.caller)
+theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : QueryV v.data v.caller)
     (payload : x.payload.den0) (onResponse : Fun (Ty.fn [x.result] (.list v.event))) :
     ErrFrom v (Step.runQuery a x payload onResponse) := by
   unfold Step.runQuery

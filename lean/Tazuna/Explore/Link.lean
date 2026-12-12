@@ -162,10 +162,10 @@ end Read
 section Ctrs
 variable {n : Node v} {c : Nat}
 
-theorem ctrs_records (h : c ∈ leavesIn ctrLeaf v.records n.state.records) : c ∈ n.ctrs := by
+theorem ctrs_data (h : c ∈ leavesIn ctrLeaf v.data n.state.data) : c ∈ n.ctrs := by
   simp [Node.ctrs, stateLeaves, machineLeaves, h]
 
-theorem ctrs_inst {x : (m : MachineV v.records v.event) × Instances m} (hx : x ∈ n.state.machines.toSigma)
+theorem ctrs_inst {x : (m : MachineV v.data v.event) × Instances m} (hx : x ∈ n.state.machines.toSigma)
     {i : Instance x.1} (hi : i ∈ x.2.1) (h : c ∈ leavesIn ctrLeaf x.1.key i.key ++ leavesIn ctrLeaf x.1.state i.state) : c ∈ n.ctrs := by
   simp only [Node.ctrs, stateLeaves, machineLeaves, List.mem_append, List.mem_flatMap]
   exact .inl (.inl (.inl (.inr ⟨x, hx, i, hi, List.mem_append.1 h⟩)))
@@ -185,8 +185,8 @@ theorem ctrs_watch {trs : List (v.event.den0 × Int)} (htrs : trs ∈ n.watch) {
 
 end Ctrs
 
-theorem comparable_records {P : List AnySite} 
-    (chk : Ir.Checked P v) : v.records.comparable = true ∧ v.event.comparable = true := by
+theorem comparable_data {P : List AnySite} 
+    (chk : Ir.Checked P v) : v.data.comparable = true ∧ v.event.comparable = true := by
   have hty := Ir.stateTysOk_iff.1 chk.stateTysOk
   exact ⟨Ir.comparable_of_embeddable _ hty.1.1, Ir.comparable_of_embeddable _ hty.2.2.2.2.1.1⟩
 
@@ -217,14 +217,14 @@ theorem key_link {P : List AnySite} (chk : Ir.Checked P v)
   have hsh : R.ctr.shift = (-a.state.now - -b.state.now) := rfl
   have hA : ∀ c ∈ a.ctrs, InRename (belowOf a.ctrs a.state.fresh) a.state.fresh c := fun _ hc hlt => mem_belowOf hc hlt
   have hB : ∀ c ∈ b.ctrs, InRename (belowOf b.ctrs b.state.fresh) b.state.fresh c := fun _ hc hlt => mem_belowOf hc hlt
-  have hcmp := comparable_records chk
+  have hcmp := comparable_data chk
   unfold Node.key at h
   simp only [ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.natCast_inj, ErlangTerm.list.injEq, and_true] at h
-  obtain ⟨hcs, hws, hrec, hmach, hpend, hshown, hwatch⟩ := h
+  obtain ⟨hcs, hws, hdata, hmach, hpend, hshown, hwatch⟩ := h
   refine ⟨R, keyRen_mono (fun _ _ => renameBelow_compare hca) (fun _ _ => renameBelow_compare hcb),
     keyRen_mono (fun _ _ => renameBelow_compare hwa) (fun _ _ => renameBelow_compare hwb), ⟨⟨?_, ?_, ?_, ?_, fun k => ?_, fun k => ?_⟩, ?_, ?_⟩⟩
-  · exact keyBy_read hR hsh v.records hcmp.1 _ _ (fun c h => hA c (ctrs_records h))
-      (fun c h => hB c (ctrs_records h)) hrec
+  · exact keyBy_read hR hsh v.data hcmp.1 _ _ (fun c h => hA c (ctrs_data h))
+      (fun c h => hB c (ctrs_data h)) hdata
   · exact machines_read hR hsh (fun m hm => ⟨hv.keys m hm, hv.states m hm⟩) _ _
       (fun x hx i hi c h => hA c (ctrs_inst hx hi h)) (fun x hx i hi c h => hB c (ctrs_inst hx hi h)) hmach
   · exact forall2_of_map_eq2 hpend fun p hp q hq e =>

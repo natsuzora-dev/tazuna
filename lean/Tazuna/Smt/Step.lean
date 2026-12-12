@@ -91,7 +91,7 @@ def tickFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) (tim
 def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : Input v → Prop
   | .command i caller payload =>
     let x := v.commands.get i
-    let ctx := Step.ctx s s.records (Step.outside caller) payload
+    let ctx := Step.ctx s s.data (Step.outside caller) payload
     x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
       RuleV.appFits S x.validates payload ∧
       (Step.broken (rulesAt x.validates payload) = [] →

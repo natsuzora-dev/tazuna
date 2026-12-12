@@ -23,13 +23,13 @@ private def I (x : Int) : Int := x
 private def ruleV {t : Ty} (n : String) (body : Expr [] [t] Ty.bool) (h : inDomain n = true := by decide)
     (ht : (Ty.fn [t] Ty.bool).isStructureFree = true := by rfl) : RuleV t :=
   { name := ⟨n, h⟩, holds := .closed (.lam body) ht, place := default }
-private def recordsE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
+private def dataE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "data" 0 (by simp) x default
 private def payloadE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "payload" 2 (by simp) x default
-private def applyRecordsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r :=
+private def applyDataE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r :=
   .field (ft := r) "data" 0 (by simp) x default
-private def queryRecordsE {Γ : List Ty} (x : Expr [] Γ (Ty.queryContext .int .int .int)) : Expr [] Γ .int :=
+private def queryDataE {Γ : List Ty} (x : Expr [] Γ (Ty.queryContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "data" 0 (by simp) x default
 
 private def iteE {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr [] Γ r) : Expr [] Γ r :=
@@ -92,7 +92,7 @@ private def addDecide : Expr [] [] (Ty.fn [Ty.commandContext .int .int .int] (Ty
       (.cons (.lam (.ctor (i := 1) (args := [.list .int, .str]) ⟨0, by decide⟩
         (.cons (.list (.cons (payloadE (.var .here)) .nil) default) .nil) default)) .nil))))
 private def addEnsures : Expr [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) :=
-  .lam (.bin .le (recordsE (.field (ft := Ty.commandContext .int .int .int) "ctx" 0 (by simp) (.var .here) default))
+  .lam (.bin .le (dataE (.field (ft := Ty.commandContext .int .int .int) "ctx" 0 (by simp) (.var .here) default))
     (.field (ft := .int) "data" 1 (by simp) (.var .here) default) default)
 
 def add : CommandV .int .int .int :=
@@ -114,11 +114,11 @@ private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .
 def total : QueryV .int .int :=
   { handle := "total", payload := .int, result := .int, reach := Ty.outsideOnly,
     callers := [Step.outside (c := .int) (1 : Int)], own := by decide, validates := [],
-    resolve := .closed (.lam (queryRecordsE (.var .here))), place := default }
+    resolve := .closed (.lam (queryDataE (.var .here))), place := default }
 
 def svc : ServiceV :=
-  { name := "sum", records := .int, event := .int, caller := .int, initial := (0 : Int),
-    apply := .closed (.lam (.bin .add (applyRecordsE (.var .here)) (.var (.there .here)) default)),
+  { name := "sum", data := .int, event := .int, caller := .int, initial := (0 : Int),
+    apply := .closed (.lam (.bin .add (applyDataE (.var .here)) (.var (.there .here)) default)),
     subscriptions := [{ declaredBy := some "peer", handle := "moved", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
     declarations := [.command add, .query total],
     machines := [watch], reactions := [],
@@ -141,8 +141,8 @@ theorem iteE_cases {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr 
 /-- Each request of `watch` is one a service with `svc`'s declarations starts. -/
 theorem watch_ok {v : ServiceV} (hv : v.event = .int)
     (hok : ∀ {Γ : List Ty} (ρ : Ty.dens Γ), ReqOk v (hv ▸ ExprAt.eval Defs.nil Defs.nil.eval pingE ρ))
-    (key : watch.key.den0) (st : watch.state.den0) (records : Ty.int.den0) (now : Int) :
-    ∀ req ∈ watch.entryAt key st records now, ReqOk v (hv ▸ req) := by
+    (key : watch.key.den0) (st : watch.state.den0) (data : Ty.int.den0) (now : Int) :
+    ∀ req ∈ watch.entryAt key st data now, ReqOk v (hv ▸ req) := by
   intro req heff
   simp only [MachineV.entryAt, watch, RequestFun.apply, RequestFun.closed, Closure.eval, ExprAt.eval] at heff
   obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff <;> simp only [ExprAt.eval, ItemsAt.eval] at heff
@@ -152,12 +152,12 @@ theorem watch_ok {v : ServiceV} (hv : v.event = .int)
   · cases heff
 
 instance runnable_svc : Runnable svc := Runnable.of_requests (by
-    intro m hm key st records now req heff
+    intro m hm key st data now req heff
     obtain rfl : m = watch := List.mem_singleton.1 hm
     exact watch_ok rfl (fun _ => by
       simp [pingE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, ExternalRequestV.ownerIn, Step.requestOwner,
         Step.requestDeclaredBy, svc]
-      rfl) key st records now req heff)
+      rfl) key st data now req heff)
   (by intro x hx; cases hx)
 
 def s0 : State svc := State.init svc
@@ -172,12 +172,12 @@ def ring : Input svc := .timer ⟨⟨0, by decide⟩, (0 : Int)⟩
 #guard summary s0 (cmd 1 0) == "rejected"
 #guard summary s0 (cmd 1 5) == "accepted"
 #guard summary s0 (cmd 1 60) == "fault invariant [under 50]"
-#guard I (step svc s0 (cmd 1 60)).state.records == 0
+#guard I (step svc s0 (cmd 1 60)).state.data == 0
 #guard summary (after s0 [cmd 1 5]) (.query ⟨0, by decide⟩ (1 : Int) (0 : Int)) == "resolved"
-#guard I (after s0 [.event ⟨0, by decide⟩ (7 : Int)]).records == 7
-#guard let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.records i).isSome) == [[false]]
+#guard I (after s0 [.event ⟨0, by decide⟩ (7 : Int)]).data == 7
+#guard let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.data i).isSome) == [[false]]
 #guard let s := after s0 [cmd 1 5, cmd 1 1]
-  s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.records i).map (·.1)) == [[some 10]]
+  s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.data i).map (·.1)) == [[some 10]]
 #guard summary (after s0 [cmd 1 5, cmd 1 1, wait 9]) ring == "notEnabled timerNotDue"
 #guard (step svc (after s0 [cmd 1 5, cmd 1 1]) (wait 10)).out.length == 0
 #guard (step svc (after s0 [cmd 1 5, cmd 1 1, wait 12]) ring).out.map (·.name) == ["ping"]
@@ -210,14 +210,14 @@ private theorem sendE_ok {Γ : List Ty} (n : Int) (ρ : Ty.dens Γ) :
   | tail _ hx => cases hx
 
 instance runnable_loop : Runnable loop := Runnable.of_requests (by
-    intro m hm key st records now req heff
+    intro m hm key st data now req heff
     obtain rfl : m = watch := List.mem_singleton.1 hm
     exact watch_ok rfl (fun _ => by
       simp [pingE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, ExternalRequestV.ownerIn, Step.requestOwner,
         Step.requestDeclaredBy, loop, svc]
-      rfl) key st records now req heff)
+      rfl) key st data now req heff)
   (by
-    intro x hx ev records now req heff
+    intro x hx ev data now req heff
     obtain rfl : x = again := List.mem_singleton.1 hx
     simp only [ReactionV.requestsAt, again, RequestFun.apply, RequestFun.closed, Closure.eval, ExprAt.eval] at heff
     obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff
@@ -236,7 +236,7 @@ instance runnable_loop : Runnable loop := Runnable.of_requests (by
       | tail _ h => cases h
     · cases heff)
 def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
-#guard I (step loop (State.init loop) (ev 7)).state.records == 9
+#guard I (step loop (State.init loop) (ev 7)).state.data == 9
 #guard ((step loop (State.init loop) (ev 7)).events.map I) == [7, 2]
 #guard (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidOwnRequest add rules [small]"
 #guard (step loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
@@ -272,7 +272,7 @@ def asking : ServiceV :=
       (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5) default) (.list (.cons rateE .nil) default) (.list .nil default))) }],
              declared := [("fx", .externalQuery "rate" .str .int (.closed (.lam (.bin .lt (.int 0) (.int 1) default))) default)] }
 instance runnable_asking : Runnable asking := Runnable.of_requests (by
-    intro m hm key st records now req heff
+    intro m hm key st data now req heff
     obtain rfl := List.mem_singleton.1 hm
     simp only [MachineV.entryAt, RequestFun.apply, RequestFun.closed, Closure.eval, ExprAt.eval] at heff
     obtain h | h := iteE_cases _ _ _ _ <;> rw [h] at heff <;> simp only [ExprAt.eval, ItemsAt.eval] at heff
@@ -305,15 +305,15 @@ def perKey : MachineV (.bag .int) .int :=
     on := .closed (.lam (enterE (.int 1))), timers := none, entry := .closed (.lam (.list (.cons (askKeyE (mctxE "key" 1 (.var .here))) .nil) default)),
     invariants := [], place := default }
 def keyed : ServiceV :=
-  { name := "keyed", records := .bag .int, event := .int, caller := .int, initial := ([] : List Int),
-    apply := .closed (.lam (applyRecordsE (.var .here))),
+  { name := "keyed", data := .bag .int, event := .int, caller := .int, initial := ([] : List Int),
+    apply := .closed (.lam (applyDataE (.var .here))),
     subscriptions := [{ declaredBy := some "p", handle := "e", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
     declarations := [], machines := [perKey], reactions := [],
     invariants := [], deadlines := [],
     cascadeLimit := 2, place := default,
     declared := [("x", .externalQuery "ping" .int .int (.closed (.lam (.bin .lt (.int 0) (.int 1) default))) default)] }
 instance runnable_keyed : Runnable keyed := Runnable.of_requests (by
-    intro m hm key st records now req heff
+    intro m hm key st data now req heff
     obtain rfl : m = perKey := List.mem_singleton.1 hm
     simp only [MachineV.entryAt, perKey, RequestFun.apply, RequestFun.closed, Closure.eval, ExprAt.eval,
       ItemsAt.eval] at heff
@@ -326,7 +326,7 @@ instance runnable_keyed : Runnable keyed := Runnable.of_requests (by
   (by intro x hx; cases hx)
 def asked (r : Result keyed) : List (Nat × Int) := r.out.map fun o => (o.id, match o.payload with | ⟨.int, x⟩ => x | _ => 0)
 def tick (s : State keyed) (keys : List Int) : Result keyed :=
-  step keyed { s with records := keys } (.event ⟨0, by decide⟩ (0 : Int))
+  step keyed { s with data := keys } (.event ⟨0, by decide⟩ (0 : Int))
 #guard asked (tick (State.init keyed) [3, 1, 2]) == [(0, 1), (1, 2), (2, 3)]
 #guard asked (tick (State.init keyed) [2, 1, 3]) == asked (tick (State.init keyed) [3, 1, 2])
 #guard asked (tick (tick (State.init keyed) [3]).state [1, 3]) == [(1, 1), (2, 3)]

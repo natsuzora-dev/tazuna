@@ -20,7 +20,7 @@ section
 variable (L : Layout) {P : List AnySite} (T : List TypeDecl)
 
 def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt : Term (L.sort (.dsl .request [v.event]))) (now : Term .int) :
+    (apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)) (dflt : Term (L.sort (.dsl .request [v.event]))) (now : Term .int) :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → Except EncodeGap (Encoded (SettleOut L v shs))
   | 0, k, S, t =>
     pure ⟨⟨[], .and (.not t.fault) (queueAt dflt S k).1, ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩⟩,
@@ -28,7 +28,7 @@ def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
   | f + 1, k, S, t => do
     let qa := queueAt dflt S k
     let act := Term.share (.and (.not t.fault) qa.1)
-    let ⟨o, c⟩ ← encodeOwnStep L P live v shs senv apply t.done.records now t.fresh t.done.nextId t.done.queued qa.2
+    let ⟨o, c⟩ ← encodeOwnStep L P live v shs senv apply t.done.data now t.fresh t.done.nextId t.done.queued qa.2
       t.done.tables
     let t1 := pickTerms act o.terms ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩
     let ⟨rest, c'⟩ ← encodeSettle P live v shs senv apply dflt now f (k + 1) (S ++ t1.done.owns) t1
@@ -56,7 +56,7 @@ theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : Term .bool}
   simp only [SettleOut.fault?, List.find?_cons, h]
 
 theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs}
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
+    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
     {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     o.terms.fault.denote M = .bool true
@@ -84,7 +84,7 @@ def settleFits [Runnable v] (S : Ty → Nat) : Nat → Nat → Step.Acc v → Pr
     | some req => ownFits S a.state req ∧ ∀ a', Step.runOwn a req = .ok a' → settleFits S f (k + 1) a'
 
 theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs}
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
+    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
     {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     Holds M c
@@ -106,14 +106,14 @@ theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)}
 
 theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L P v shs) {dflt : Term (L.sort (.dsl .request [v.event]))} {now : Term .int} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → (a : Step.Acc v) → Step.PendingInv P a.state →
     Step.QueueOk P a → J a → OwnRel M L S (a.own.map (·.1)) 0 → now.denote M = .int a.state.now → t.fault.denote M = .bool false →
-    RelV L v.records (Ty.up _ v.records_isStructureFree a.state.records) (t.done.records.denote M) →
+    RelV L v.data (Ty.up _ v.data_isStructureFree a.state.data) (t.done.data.denote M) →
     MachinesRel M L v.machines t.done.tables a.state.machines →
     t.fresh.denote M = .int (Int.ofNat a.state.fresh) → t.done.nextId.denote M = .int (Int.ofNat a.state.nextId) →
     t.done.queued.denote M = .int ((a.own.length : Nat) : Int) →
@@ -124,7 +124,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
       match o.fault? M with
       | some f => Step.settleFrom fuel k a = .error f
       | none => AccRel M L shs a o.terms.done o.terms.fresh a.own.length (Step.settleFrom fuel k a))
-  | 0, k, S, t, a, _, _, _, hS, _, htf, hrec, hms, hfr, hn, hq, o, c, henc, _ => by
+  | 0, k, S, t, a, _, _, _, hS, _, htf, hdata, hms, hfr, hn, hq, o, c, henc, _ => by
     simp only [encodeSettle, pure, Except.pure, Except.ok.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
     refine ⟨iff_of_true holds_tt trivial, fun _ => ?_⟩
@@ -140,13 +140,13 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
       rw [List.getElem?_eq_getElem hlt]
     · simp only [hlt, decide_false, Bool.false_eq_true, ite_false]
       rw [settleFrom_none 0 k a (List.getElem?_eq_none (by omega))]
-      refine ⟨a.state.records, a.state.machines, a.state.fresh, [], [], [], fun ps hps => ?_, hrec, hms, hfr,
+      refine ⟨a.state.data, a.state.machines, a.state.fresh, [], [], [], fun ps hps => ?_, hdata, hms, hfr,
         by simpa using hn, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩,
         by simpa using hq, ownRel_nil _, eventsRel_nil⟩
       cases ps with
       | nil => simp
       | cons => exact hps.elim
-  | f + 1, k, S, t, a, hinv, hqok, hJ, hS, hnow, htf, hrec, hms, hfr, hn, hq, o, c, henc, hcx => by
+  | f + 1, k, S, t, a, hinv, hqok, hJ, hS, hnow, htf, hdata, hms, hfr, hn, hq, o, c, henc, hcx => by
     obtain ⟨⟨o1, c1⟩, h1, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, c2⟩, h2, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -164,7 +164,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
       · have hact' := hact
         simp only [hlt, decide_true] at hact'
         have hreach := hqok _ (List.getElem_mem hlt)
-        have e1 := (ownStep_encode chk hshs hshp a happ hca senv hrec hnow hfr hn hq hms
+        have e1 := (ownStep_encode chk hshs hshp a happ hca senv hdata hnow hfr hn hq hms
           a.own[k] (hk.2 hlt) hreach (hJl a hJ _ (List.getElem_mem hlt)) h1 hcx1).1
         have hite : Holds M (.ite act c1 tt) ↔ Holds M c1 := by
           rw [holds_ite, hact']; simp only [toBool_bool, ite_true]
@@ -174,7 +174,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
             x.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         have tail : Holds M c1 → (Holds M c2 ↔ ∀ a', Step.runOwn a a.own[k] = .ok a' → settleFits L.count f (k + 1) a') := by
           intro hc1
-          obtain ⟨hfault, hrun⟩ := (ownStep_encode chk hshs hshp a happ hca senv hrec hnow hfr hn hq
+          obtain ⟨hfault, hrun⟩ := (ownStep_encode chk hshs hshp a happ hca senv hdata hnow hfr hn hq
             hms a.own[k] (hk.2 hlt) hreach (hJl a hJ _ (List.getElem_mem hlt)) h1 hcx1).2 hc1
           revert hrun
           cases hof : o1.fault? M with
@@ -218,7 +218,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
           simpa using this
         have e2 := (settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _ hinv hqok hJ hS1
           hnow (by simp only [pickTerms]; rw [hpick]; exact htf)
-          (by simp only [pickTerms]; rw [hpick]; exact hrec)
+          (by simp only [pickTerms]; rw [hpick]; exact hdata)
           (by simp only [pickTerms]; exact machinesRel_congr _ _ _ _ (pick_tables_false hact' _ _).symm hms)
           (by simp only [pickTerms]; rw [hpick]; exact hfr)
           (by simp only [pickTerms]; rw [hpick]; exact hn)
@@ -239,7 +239,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
           rw [hact'] at this
           simpa only [toBool_bool, ite_true] using this
         have hreach := hqok _ (List.getElem_mem hlt)
-        obtain ⟨hfault, hrun⟩ := (ownStep_encode chk hshs hshp a happ hca senv hrec hnow hfr hn hq
+        obtain ⟨hfault, hrun⟩ := (ownStep_encode chk hshs hshp a happ hca senv hdata hnow hfr hn hq
           hms a.own[k] (hk.2 hlt) hreach (hJl a hJ _ (List.getElem_mem hlt)) h1 hcx1).2 hc1
         have hsem : Step.settleFrom (f + 1) k a = (Step.runOwn a a.own[k]) >>= Step.settleFrom f (k + 1) := by
           exact Step.settleFrom.eq_3 k a a.own[k] f (List.getElem?_eq_getElem hlt)
@@ -294,7 +294,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
           simpa using this
         have IH := (settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _ hinv hqok hJ hS1
           hnow (by simp only [pickTerms]; rw [hpick]; exact htf)
-          (by simp only [pickTerms]; rw [hpick]; exact hrec)
+          (by simp only [pickTerms]; rw [hpick]; exact hdata)
           (by simp only [pickTerms]; exact machinesRel_congr _ _ _ _ (pick_tables_false hact' _ _).symm hms)
           (by simp only [pickTerms]; rw [hpick]; exact hfr)
           (by simp only [pickTerms]; rw [hpick]; exact hn)
@@ -307,8 +307,8 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
         cases rest.fault? M with
         | some f'' => exact id
         | none =>
-          rintro ⟨recs1, ms1, fr1, evs1, reqs1, os1, hr1, s1, s2, s3, s4, s5, s6, s7, s8⟩
-          refine ⟨recs1, ms1, fr1, evs1, reqs1, os1, hr1, s1, s2, s3, s4, ?_, s6, ?_, ?_⟩
+          rintro ⟨dat1, ms1, fr1, evs1, reqs1, os1, hr1, s1, s2, s3, s4, s5, s6, s7, s8⟩
+          refine ⟨dat1, ms1, fr1, evs1, reqs1, os1, hr1, s1, s2, s3, s4, ?_, s6, ?_, ?_⟩
           · have h0 := newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := v.declared) hact'
               (S := o1.terms.done.news) a.state.nextId) (newsRel_nil (L := L) (M := M))
             exact newsRel_append h0 s5

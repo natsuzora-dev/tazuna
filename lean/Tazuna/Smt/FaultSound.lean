@@ -277,8 +277,8 @@ def inputSitesFit (L : Layout) (P : List AnySite) {v : ServiceV} : Input v → P
 
 def StepFits (L : Layout) (P : List AnySite) (v : ServiceV) [Runnable v] (s : State v) (x : Input v) : Prop :=
   kindCodesFit L.count x.kind ∧ inputSitesFit L P x ∧
-    RuleV.fits L.count v.invariants ∧ RuleV.appFits L.count v.invariants s.records ∧
-    instChecksFit L.count s.records s.now s.machines ∧ stepFits L.count L.written (shapes v) s x
+    RuleV.fits L.count v.invariants ∧ RuleV.appFits L.count v.invariants s.data ∧
+    instChecksFit L.count s.data s.now s.machines ∧ stepFits L.count L.written (shapes v) s x
 
 section
 variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {v : ServiceV} {coded : StateCoded L v}
@@ -333,7 +333,7 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P v)
   · exact hc.2.1
   · exact hc.2.2
   · exact hcase _ ok.step
-  · exact shapes_holds s.records hR.records v.machines _ s.machines hR.machines chk.keys
+  · exact shapes_holds s.data hR.data v.machines _ s.machines hR.machines chk.keys
       (fun sm h => (hkeys sm h).2.2) hshape
 
 theorem stepAsk_own {k : StepKind} {a : StepAsk L v k} {X : List (Term .bool)}
@@ -365,12 +365,12 @@ theorem StepAskOk.held_iff {P : List AnySite} (chk : Checked P v) {senv : Servic
   have hinvc := (ServiceCode.of_ok (encodeStep_service ok.step)).2
   have hR := decode_state hS
   have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
-  have hb := invariants_rel v.invariants v.records_isStructureFree (RuleV.codes_rel hinvc hci0) s.records hR.records
+  have hb := invariants_rel v.invariants v.data_isStructureFree (RuleV.codes_rel hinvc hci0) s.data hR.data
     hrules hci
-  have hbs := (instChecks_encode s.records s.now hR.records hR.now v.machines _ _ s.machines hR.machines hord hchecks).2 hck
+  have hbs := (instChecks_encode s.data s.now hR.data hR.now v.machines _ _ s.machines hR.machines hord hchecks).2 hck
   have hsplit : Step.invariants s =
-      (Step.broken (rulesAt v.invariants s.records)).map (InvariantRule.mk none) ++
-        instancesBroken s.records s.now s.machines := rfl
+      (Step.broken (rulesAt v.invariants s.data)).map (InvariantRule.mk none) ++
+        instancesBroken s.data s.now s.machines := rfl
   rw [hsplit, List.append_eq_nil_iff, List.map_eq_nil_iff, ← hb, ← hbs]
   exact ⟨fun h => ⟨(holds_allT_rules _).1 h.1, nil_of_instHold _ _ h.2⟩,
     fun h => ⟨(holds_allT_rules _).2 h.1, instHold_of_nil _ _ h.2⟩⟩
@@ -403,8 +403,8 @@ theorem stepAsk_step [Runnable v] {P : List AnySite} (chk : Checked P v)
       have hcodes := henc.1.2 (codesFit_of_decode hx hcf)
       have hsites := sites_of_decode senv ok.step hx hsf
       have hci0 := (RuleV.codes_exact (M := M) hinvc).2 hif
-      have hci := (invariants_exact v.invariants v.records_isStructureFree hinvc hci0 s.records hR.records hrules).2 haf
-      have hck := (instChecks_encode s.records s.now hR.records hR.now v.machines _ _ s.machines hR.machines hord
+      have hci := (invariants_exact v.invariants v.data_isStructureFree hinvc hci0 s.data hR.data hrules).2 haf
+      have hck := (instChecks_encode s.data s.now hR.data hR.now v.machines _ _ s.machines hR.machines hord
         hchecks).1.2 hkf
       refine ⟨?_, fun _ => ((henc.2 hcodes hsites hhit).1).2 hstf⟩
       rw [hsd]

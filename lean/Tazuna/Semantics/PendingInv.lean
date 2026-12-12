@@ -106,7 +106,7 @@ def RequestsReach (P : List AnySite) {e : Ty} (reqs : List (Requester × Request
 
 def RequestsFrom (v : ServiceV) (reqs : List (Requester × RequestV v.event)) : Prop := ∀ x ∈ reqs, FromRequester v x
 
-theorem machine_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (k : m.key.den0)
+theorem machine_from {m : MachineV v.data v.event} (hm : m ∈ v.machines) (k : m.key.den0)
     {req : RequestV v.event} (he : req.Reach (m.entry.uses sitesC)) : FromRequester v (.machine m.name ⟨m.key, k⟩, req) := by
   have hk : m.key.isStructureFree = true := by
     have h := m.on.ht
@@ -116,7 +116,7 @@ theorem machine_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (k
   simp only [requesterShapes, List.mem_append, List.mem_map]
   exact .inl ⟨m, hm, rfl⟩
 
-theorem reaction_from {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) {req : RequestV v.event}
+theorem reaction_from {x : ReactionV v.data v.event} (hx : x ∈ v.reactions) {req : RequestV v.event}
     (he : req.Reach (x.react.uses sitesC)) : FromRequester v (.reaction x.name, req) := by
   refine ⟨[], .reaction x.name, _, ?_, rfl, ⟨(), rfl⟩, he⟩
   simp only [requesterShapes, List.mem_append, List.mem_map]
@@ -146,15 +146,15 @@ theorem start_inv (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (reqs : List
           exact atShapes_start hP hv hsnd (Option.eq_some_of_isSome _) _
     | own => exact ih _ _ ha he' hf'
 
-theorem enter_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (records : r.den0) (now : Int)
-    (key : m.key.den0) (st : m.state.den0) : RequestsReach P (enter m records now key st).2 := by
+theorem enter_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (data : r.den0) (now : Int)
+    (key : m.key.den0) (st : m.state.den0) : RequestsReach P (enter m data now key st).2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨req, heff, rfl⟩ := hx
-  exact MachineV.reach_entryAt P m hm.entry.used key st records now req heff
+  exact MachineV.reach_entryAt P m hm.entry.used key st data now req heff
 
 theorem reactKey_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (insts : List (Instance m))
-    (records : r.den0) (now : Int) (ev : e.den0) (k : m.key.den0) : RequestsReach P (reactKey m insts records now ev k).2 := by
+    (data : r.den0) (now : Int) (ev : e.den0) (k : m.key.den0) : RequestsReach P (reactKey m insts data now ev k).2 := by
   unfold reactKey
   split
   · split
@@ -162,38 +162,38 @@ theorem reactKey_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (insts : L
     · intro x hx; cases hx
   · exact enter_reach m hm _ _ _ _
 
-theorem machineStep_reach {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0)
-    (m : MachineV r e) (insts : Instances m) (hm : m.Reach P) : RequestsReach P (machineStep records now ev m insts).2 := by
+theorem machineStep_reach {r e : Ty} (data : r.den0) (now : Int) (ev : e.den0)
+    (m : MachineV r e) (insts : Instances m) (hm : m.Reach P) : RequestsReach P (machineStep data now ev m insts).2 := by
   intro x hx
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx
   obtain ⟨_, ⟨k, -, rfl⟩, hx⟩ := hx
-  exact reactKey_reach m hm insts.1 records now ev k x hx
+  exact reactKey_reach m hm insts.1 data now ev k x hx
 
-theorem reactMachines_toSigma {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0) :
+theorem reactMachines_toSigma {r e : Ty} (data : r.den0) (now : Int) (ev : e.den0) :
     {ms : List (MachineV r e)} → (xs : Machines ms) →
-    (reactMachines records now ev xs).1.toSigma =
-        xs.toSigma.map (fun sm => ⟨sm.1, (machineStep records now ev sm.1 sm.2).1⟩) ∧
-      (reactMachines records now ev xs).2 = xs.toSigma.flatMap fun sm => (machineStep records now ev sm.1 sm.2).2
+    (reactMachines data now ev xs).1.toSigma =
+        xs.toSigma.map (fun sm => ⟨sm.1, (machineStep data now ev sm.1 sm.2).1⟩) ∧
+      (reactMachines data now ev xs).2 = xs.toSigma.flatMap fun sm => (machineStep data now ev sm.1 sm.2).2
   | _, .nil => ⟨rfl, rfl⟩
   | _, .cons insts rest => by
-    obtain ⟨h1, h2⟩ := reactMachines_toSigma records now ev rest
+    obtain ⟨h1, h2⟩ := reactMachines_toSigma data now ev rest
     simp [reactMachines, h1, h2]
 
-theorem mem_reactMachines_effs {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0)
-    {ms : List (MachineV r e)} (xs : Machines ms) : ∀ x ∈ (reactMachines records now ev xs).2,
-    ∃ sm ∈ xs.toSigma, x ∈ (machineStep records now ev sm.1 sm.2).2 := by
-  simp [(reactMachines_toSigma records now ev xs).2]
+theorem mem_reactMachines_effs {r e : Ty} (data : r.den0) (now : Int) (ev : e.den0)
+    {ms : List (MachineV r e)} (xs : Machines ms) : ∀ x ∈ (reactMachines data now ev xs).2,
+    ∃ sm ∈ xs.toSigma, x ∈ (machineStep data now ev sm.1 sm.2).2 := by
+  simp [(reactMachines_toSigma data now ev xs).2]
 
-theorem enter_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (records : v.records.den0)
-    (now : Int) (key : m.key.den0) (st : m.state.den0) : RequestsFrom v (enter m records now key st).2 := by
+theorem enter_from {m : MachineV v.data v.event} (hm : m ∈ v.machines) (data : v.data.den0)
+    (now : Int) (key : m.key.den0) (st : m.state.den0) : RequestsFrom v (enter m data now key st).2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨req, heff, rfl⟩ := hx
-  exact machine_from hm key (MachineV.reach_entryAt _ m (fun _ h => h) key st records now req heff)
+  exact machine_from hm key (MachineV.reach_entryAt _ m (fun _ h => h) key st data now req heff)
 
-theorem machineStep_from (records : v.records.den0) (now : Int) (ev : v.event.den0)
-    (m : MachineV v.records v.event) (insts : Instances m) (hm : m ∈ v.machines) :
-    RequestsFrom v (machineStep records now ev m insts).2 := by
+theorem machineStep_from (data : v.data.den0) (now : Int) (ev : v.event.den0)
+    (m : MachineV v.data v.event) (insts : Instances m) (hm : m ∈ v.machines) :
+    RequestsFrom v (machineStep data now ev m insts).2 := by
   intro x hx
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx
   obtain ⟨_, ⟨k, -, rfl⟩, hx⟩ := hx
@@ -207,20 +207,20 @@ theorem machineStep_from (records : v.records.den0) (now : Int) (ev : v.event.de
 
 theorem react_inv (hv : v.Reach P) (s : State v) (ev : v.event.den0) (hs : PendingInv P s) :
     PendingInv P (react s ev).1 ∧ RequestsReach P (react s ev).2 ∧ RequestsFrom v (react s ev).2 := by
-  let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
-  have hm := mem_reactMachines_effs records s.now ev s.machines
+  let data := v.apply.fn (.inl (s.data, s.now, ()), ev, ())
+  have hm := mem_reactMachines_effs data s.now ev s.machines
   refine ⟨⟨hs.reach, hs.shaped⟩, fun x hx => ?_, fun x hx => ?_⟩ <;>
     rcases List.mem_append.1 hx with h | h
   · obtain ⟨sm, hsm, h⟩ := hm x h
-    exact machineStep_reach records s.now ev sm.1 sm.2 (hv.machines _ (PerMachine.fst_mem hsm)) x h
+    exact machineStep_reach data s.now ev sm.1 sm.2 (hv.machines _ (PerMachine.fst_mem hsm)) x h
   · simp only [List.mem_flatMap, List.mem_map] at h
     obtain ⟨y, hy, req, heff, rfl⟩ := h
-    exact ReactionV.reach_requestsAt P y (hv.reactions y hy).used ev records s.now req heff
+    exact ReactionV.reach_requestsAt P y (hv.reactions y hy).used ev data s.now req heff
   · obtain ⟨sm, hsm, h⟩ := hm x h
-    exact machineStep_from records s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x h
+    exact machineStep_from data s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x h
   · simp only [List.mem_flatMap, List.mem_map] at h
     obtain ⟨y, hy, req, heff, rfl⟩ := h
-    exact reaction_from hy (ReactionV.reach_requestsAt _ y (fun _ h => h) ev records s.now
+    exact reaction_from hy (ReactionV.reach_requestsAt _ y (fun _ h => h) ev data s.now
       req heff)
 
 theorem applyEvents_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (events : List v.event.den0) :
@@ -232,7 +232,7 @@ theorem applyEvents_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (even
     obtain ⟨hs, he, hf⟩ := react_inv hv a.state ev ha
     exact ih _ (start_inv hP hv _ _ _ hs he hf)
 
-theorem execCommand_acc [Runnable v] (a : Acc v) (x : CommandV v.records v.event v.caller)
+theorem execCommand_acc [Runnable v] (a : Acc v) (x : CommandV v.data v.event v.caller)
     (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) {r : Ran v x.rejection} (h : execCommand a x caller payload = .ok r)
     (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
     a' = { a with state := { a.state with fresh := a.state.fresh + 1 } } ∨
@@ -245,7 +245,7 @@ theorem execCommand_acc [Runnable v] (a : Acc v) (x : CommandV v.records v.event
   · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact .inl rfl
 
 theorem execCommand_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
-    (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) {r : Ran v x.rejection}
+    (x : CommandV v.data v.event v.caller) (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) {r : Ran v x.rejection}
     (h : execCommand a x caller payload = .ok r) (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
     PendingInv P a'.state := by
   rcases execCommand_acc a x caller payload h a' ha' with rfl | ⟨_, rfl⟩
@@ -253,7 +253,7 @@ theorem execCommand_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : 
   · exact applyEvents_inv hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } (PendingInv.congr ha rfl)
 
 theorem runCommand_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
-    (x : CommandV v.records v.event v.caller) (payload : x.payload.den0)
+    (x : CommandV v.data v.event v.caller) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) {a' : Acc v}
     (h : runCommand a x payload onResponse = .ok a') : PendingInv P a'.state := by
   simp only [runCommand, bind, Except.bind] at h
@@ -268,7 +268,7 @@ theorem runCommand_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : A
     · cases h; exact applyEvents_inv hP hv _ _ (hi _ (.inr ⟨_, rfl⟩))
 
 theorem runQuery_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
-    (x : QueryV v.records v.caller) (payload : x.payload.den0)
+    (x : QueryV v.data v.caller) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [x.result] (.list v.event))) {a' : Acc v}
     (h : runQuery a x payload onResponse = .ok a') : PendingInv P a'.state := by
   simp only [runQuery] at h
@@ -324,7 +324,7 @@ theorem applyEvents_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (ev
 
 theorem runOwn_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
     (hq : QueueOk P a) (req : OwnSend v) {a' : Acc v} (h : runOwn a req = .ok a') : QueueOk P a' := by
-  have hcmd : ∀ (x : CommandV v.records v.event v.caller) payload onResponse,
+  have hcmd : ∀ (x : CommandV v.data v.event v.caller) payload onResponse,
       runCommand a x payload onResponse = .ok a' → QueueOk P a' := by
     intro x payload onResponse h
     simp only [runCommand, bind, Except.bind] at h
@@ -343,7 +343,7 @@ theorem runOwn_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc
       split at h
       · cases h; obtain ⟨h1, h2⟩ := hq1 _ (.inl rfl); exact applyEvents_queue hP hv _ _ h1 h2
       · cases h; obtain ⟨h1, h2⟩ := hq1 _ (.inr ⟨_, rfl⟩); exact applyEvents_queue hP hv _ _ h1 h2
-  have hqry : ∀ (x : QueryV v.records v.caller) payload onResponse,
+  have hqry : ∀ (x : QueryV v.data v.caller) payload onResponse,
       runQuery a x payload onResponse = .ok a' → QueueOk P a' := by
     intro x payload onResponse h
     simp only [runQuery] at h

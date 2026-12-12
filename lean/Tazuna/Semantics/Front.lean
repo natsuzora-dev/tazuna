@@ -44,7 +44,7 @@ def _root_.Tazuna.Ir.State.front (s : State v) (x : Input v) : State v :=
 
 variable {T}
 
-theorem front_fields (s : State v) (x : Input v) : (s.front x).records = s.records ∧ (s.front x).machines = s.machines ∧
+theorem front_fields (s : State v) (x : Input v) : (s.front x).data = s.data ∧ (s.front x).machines = s.machines ∧
     (s.front x).now = s.now ∧ (s.front x).fresh = s.fresh ∧ (s.front x).nextId = s.nextId :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
 
@@ -110,7 +110,7 @@ theorem step_front [Runnable v] (s : State v) (x : Input v) :
   | _ => exact ⟨rfl, rfl, rfl, .inl rfl⟩
 
 theorem step_front_state [Runnable v] (s : State v) (x : Input v) :
-    (step v (s.front x) x).state.records = (step v s x).state.records ∧
+    (step v (s.front x) x).state.data = (step v s x).state.data ∧
       (step v (s.front x) x).state.now = (step v s x).state.now := by
   obtain ⟨hr, -, hn, -, -⟩ := front_fields s x
   rcases (step_front s x).2.2.2 with h | ⟨h1, h2⟩

@@ -205,11 +205,11 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     let C := (Ty.param 2).inst args
     let declarations : List (DeclaredV R E C) := declarations
     let v : ServiceDecl :=
-      { name := name.1, records := R, event := E, caller := C,
+      { name := name.1, data := R, event := E, caller := C,
         initial := Prim.dn d (.param 0) rfl initial, apply,
         declarations, subscriptions, machines, reactions,
         invariants, deadlines, cascadeLimit, place := pl }
-    Subtype.mk (p := fun (v : ServiceDecl) => v.records = R) v rfl
+    Subtype.mk (p := fun (v : ServiceDecl) => v.data = R) v rfl
   | .anyService, _, _, _ => fun (v, ()) => v.1
   | .command, ⟨pl, name⟩, args, _ =>
     fun (callers, validates, decide, ensures, ()) =>
@@ -279,10 +279,10 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     { handle := name, event := (Ty.param 1).inst args, wrap, place := pl }
   | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, place := pl }
   | .scope, ⟨pl, _⟩, args, _ => fun (v, b, ex, sr, ()) =>
-    let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
+    let v : { v : ServiceDecl // v.data = (Ty.param 0).inst args } := v
     let b : Int × List (SpecPlace ⊕ BoundV ((Ty.param 0).inst args)) × SpecPlace := b
     let ex : ExploreV := ex
-    { service := v.1.name, records := (Ty.param 0).inst args, maxItems := b.1, except := b.2.1.filterMap Sum.getRight?,
+    { service := v.1.name, data := (Ty.param 0).inst args, maxItems := b.1, except := b.2.1.filterMap Sum.getRight?,
       notCollections := b.2.1.filterMap Sum.getLeft?, maxSteps := sr.1,
       maxDepth := ex.maxDepth, maxStates := ex.maxStates, advances := ex.advances,
       values := ex.values, valuesExcept := ex.valuesExcept, place := pl, boundsPlace := b.2.2, explorePlace := ex.place, searchPlace := sr.2 }

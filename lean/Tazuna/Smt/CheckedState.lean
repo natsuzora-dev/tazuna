@@ -30,7 +30,7 @@ theorem embeddable_pending {e : Ty} {shs : List (PendingShape e)} (he : (pending
 end
 
 section
-variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}
+variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.data}
 
 theorem stepTys_has (hk : Checked defs.sites v) : ∀ t ∈ stepTys v, (Layout.ofService v bnd).Has t := by
   obtain ⟨⟨her, -⟩, hms, hep, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hk.stateTysOk
@@ -66,7 +66,7 @@ theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState L v (shape
   have hs := coded.has
   obtain ⟨⟨her, hkr⟩, hms, hep, hkp, -⟩ := stateTysOk_iff.1 coded.ok
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
-    (atomsT_isSome (W := .wf) v.records (hs _ (by simp [stepTys])) her (fun _ => hkr) S.records)
+    (atomsT_isSome (W := .wf) v.data (hs _ (by simp [stepTys])) her (fun _ => hkr) S.data)
   obtain ⟨cp, hcp⟩ := Option.isSome_iff_exists.1
     (wf_pending_isSome (hs _ (by simp [stepTys])) hep hkp S.pending)
   obtain ⟨cm, hcm⟩ := Option.isSome_iff_exists.1 (atomsMachinesT_isSome (W := .wf) v.machines
@@ -75,7 +75,7 @@ theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState L v (shape
 
 theorem embedState_ofService (hk : Checked defs.sites v) (s : State v) (pv : PendingVal (shapes v)) :
     (embedState (Layout.ofService v bnd) s pv).isSome ↔
-      FitsV (Layout.ofService v bnd) v.records (Ty.up _ v.records_isStructureFree s.records) ∧
+      FitsV (Layout.ofService v bnd) v.data (Ty.up _ v.data_isStructureFree s.data) ∧
         FitsV (Layout.ofService v bnd) (pendingTable (shapes v)) pv ∧
         MachinesFit (Layout.ofService v bnd) s.machines := by
   have hs := stepTys_has (bnd := bnd) defs hk

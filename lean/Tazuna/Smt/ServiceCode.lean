@@ -6,9 +6,9 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 structure ServiceCode (L : Layout) (v : ServiceV) where
-  apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)
+  apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)
   applyFits : Term .bool
-  invariants : RulesCode L v.records
+  invariants : RulesCode L v.data
   invariantsFits : Term .bool
 
 def ServiceCode.of (L : Layout) (v : ServiceV) : Except EncodeGap (ServiceCode L v) := do

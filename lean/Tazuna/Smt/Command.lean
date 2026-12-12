@@ -10,7 +10,7 @@ structure CommandCode (L : Layout) {r e c : Ty} (x : CommandV r e c) where
   ensures : RulesCode L (Ty.after r c x.payload)
 
 structure CommandStructureFree {r e c : Ty} (x : CommandV r e c) : Prop where
-  records : r.isStructureFree = true
+  data : r.isStructureFree = true
   event : e.isStructureFree = true
   caller : c.isStructureFree = true
   payload : x.payload.isStructureFree = true
@@ -28,7 +28,7 @@ include hd
 theorem CommandStructureFree.origin : (Ty.origin c).isStructureFree = true := by
   simp [Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.caller]
 theorem CommandStructureFree.context : (Ty.commandContext r c x.payload).isStructureFree = true := by
-  simp [Ty.commandContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.records, hd.payload, hd.caller]
+  simp [Ty.commandContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.data, hd.payload, hd.caller]
 theorem CommandStructureFree.contextArgs : (Ty.tuple [Ty.commandContext r c x.payload]).isStructureFree = true := by
   simp [Ty.isStructureFree, Ty.isStructureFrees, hd.context]
 theorem CommandStructureFree.events : (Ty.list e).isStructureFree = true := by simp [Ty.isStructureFree, hd.event]
@@ -37,7 +37,7 @@ theorem CommandStructureFree.result : (Ty.result (.list e) x.rejection).isStruct
 theorem CommandStructureFree.decide : (Ty.fn [Ty.commandContext r c x.payload] (Ty.result (.list e) x.rejection)).isStructureFree = true := by
   simp only [Ty.isStructureFree, Ty.isStructureFrees, hd.context, hd.result, Bool.and_self]
 theorem CommandStructureFree.after : (Ty.after r c x.payload).isStructureFree = true := by
-  simp [Ty.after, Ty.commandContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.records, hd.payload, hd.caller]
+  simp [Ty.after, Ty.commandContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.data, hd.payload, hd.caller]
 
 end
 

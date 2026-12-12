@@ -212,19 +212,19 @@ theorem applyEvents_sent [Runnable v] {base : List (Pending v.event)} {outs : Li
   | [], _, h => h
   | _ :: evs, _, h => by rw [applyEvents_cons]; exact applyEvents_sent evs _ (start_sent _ _ _ h)
 
-theorem execCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (x : CommandV v.records v.event v.caller)
+theorem execCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (x : CommandV v.data v.event v.caller)
     (c : (Ty.origin v.caller).den0) (i : x.payload.den0) (h : Sent base outs a) :
     (∀ b, execCommand a x c i = .ok (.accepted b) → Sent base outs b) ∧
     (∀ b j, execCommand a x c i = .ok (.rejected b j) → Sent base outs b) := by
   have ha : Sent base outs ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) := h
   unfold execCommand
   simp only
-  generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d
+  generalize x.decide.fn (ctx a.state a.state.data c i, ()) = d
   match d with
   | .inl (evs, ()) =>
     simp only
-    cases broken (rulesAt x.ensures (afterCtx (ctx a.state a.state.records c i)
-      (applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } evs).state.records)) with
+    cases broken (rulesAt x.ensures (afterCtx (ctx a.state a.state.data c i)
+      (applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } evs).state.data)) with
     | cons n ns => exact ⟨fun _ hb => by simp at hb, fun _ _ hb => by simp at hb⟩
     | nil =>
       refine ⟨fun b hb => ?_, fun b j hb => by simp at hb⟩
@@ -232,7 +232,7 @@ theorem execCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : Li
       exact hb ▸ applyEvents_sent _ _ ha
   | .inr (.inl (j, ())) => exact ⟨fun _ hb => (by cases hb), fun b j hb => (by cases hb; exact ha)⟩
 
-theorem runCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} {a b : Acc v} {x : CommandV v.records v.event v.caller}
+theorem runCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} {a b : Acc v} {x : CommandV v.data v.event v.caller}
     {i : x.payload.den0} {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
     (h : Sent base outs a) (hb : runCommand a x i f = .ok b) : Sent base outs b := by
   unfold runCommand at hb
@@ -324,13 +324,13 @@ theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) 
 section
 variable {v : ServiceV}
 
-theorem execCommand_rejected [Runnable v] {a b : Acc v} {x : CommandV v.records v.event v.caller} {c : (Ty.origin v.caller).den0}
+theorem execCommand_rejected [Runnable v] {a b : Acc v} {x : CommandV v.data v.event v.caller} {c : (Ty.origin v.caller).den0}
     {i : x.payload.den0} {j : x.rejection.den0} (h : execCommand a x c i = .ok (.rejected b j)) :
     ∃ cx, x.decide.fn (cx, ()) = .inr (.inl (j, ())) := by
   unfold execCommand at h
   dsimp only at h
-  refine ⟨ctx a.state a.state.records c i, ?_⟩
-  generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d at h ⊢
+  refine ⟨ctx a.state a.state.data c i, ?_⟩
+  generalize x.decide.fn (ctx a.state a.state.data c i, ()) = d at h ⊢
   match d with
   | .inl (evs, ()) => simp only at h; split at h <;> cases h
   | .inr (.inl (j', ())) => cases h; rfl

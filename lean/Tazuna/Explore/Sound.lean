@@ -632,9 +632,9 @@ theorem explore_covers [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (h
   have ho : Ordered v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
   obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -⟩ := bfs_covers (P := P) chk hv sc depth cap hm.initWithin
   rw [hcl, hf, hrs]
-  obtain ⟨e, -, hs, hrec⟩ := hc2 j m hm hcov
+  obtain ⟨e, -, hs, hdata⟩ := hc2 j m hm hcov
   obtain ⟨x', hx', e1, e2, e3, -⟩ := sim_move chk ho hs hx
-  have hr := hrec x' hx'
+  have hr := hdata x' hx'
   refine ⟨fun c hc => ?_, fun f hf => ?_, fun r hr' => ?_⟩
   · exact Hits.has_iff.1 (hr.classes c (e1 ▸ hc))
   · exact Hits.has_iff.1 (hr.faults f ((e2 f).1 hf))
@@ -652,7 +652,7 @@ theorem explore_sound [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv
   ⟨h.1, h.2.1⟩
 
 section Watch
-variable (deadline : DeadlineV v.records v.event)
+variable (deadline : DeadlineV v.data v.event)
 
 def watchBreaks : List (v.event.den0 × Int) → List (Moment v.event) → Bool
   | _, [] => false
@@ -739,7 +739,7 @@ theorem Tried.state [Runnable v] {n n' : Node v} {xs : List (Input v)} (h : Trie
   | cons _ hm _ ih => rw [ih, move_next_state hm]; simp [run]
 
 theorem tried_breaks [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant)
-    (sc : Tries) (depth cap : Nat) {deadline : DeadlineV v.records v.event} {r : Nat}
+    (sc : Tries) (depth cap : Nat) {deadline : DeadlineV v.data v.event} {r : Nat}
     (hr : v.deadlines[r]? = some deadline) : {n n' : Node v} → {xs : List (Input v)} → Tried w sc n xs n' → {k : Nat} →
     Reach w sc k n → (k + xs.length ≤ (bfs v w sc depth cap).coverage.depth ∨
       (bfs v w sc depth cap).coverage.stopped = .exhausted) →
@@ -792,7 +792,7 @@ theorem tried_breaks [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv 
 theorem explore_deadline_sound [Runnable v] {P : List AnySite} (chk : Ir.Checked P v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) (h0 : w.state (State.init v) = true) {xs : List (Input v)}
     {n : Node v} (hp : Tried w sc (Node.init v) xs n) (hcov : xs.length ≤ (bfs v w sc depth cap).coverage.depth ∨ (bfs v w sc depth cap).coverage.stopped = .exhausted)
-    {r : Nat} {deadline : DeadlineV v.records v.event}
+    {r : Nat} {deadline : DeadlineV v.data v.event}
     (hr : v.deadlines[r]? = some deadline) (hviol : deadline.Violated ((run v (State.init v) xs).2.map Result.moment)) :
     ∃ h, (r, h) ∈ (bfs v w sc depth cap).deadlines :=
   tried_breaks chk hv sc depth cap hr hp (.init h0) (by simpa using hcov) (by simp [Node.init])

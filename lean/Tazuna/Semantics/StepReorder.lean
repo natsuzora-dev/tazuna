@@ -194,7 +194,7 @@ def OutLine.Rel (R : Renaming) (o o' : OutLine) : Prop :=
 variable {v : ServiceV}
 
 def StateRel (R : Renaming) (s s' : State v) : Prop :=
-  Ty.rel0 R.ctr v.records s.records s'.records ∧ Machines.Rel R.ctr s.machines s'.machines ∧
+  Ty.rel0 R.ctr v.data s.data s'.data ∧ Machines.Rel R.ctr s.machines s'.machines ∧
     Multi (Pending.Rel R) s.pending s'.pending ∧ R.ctr.point .ms s.now s'.now
 
 def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
@@ -324,23 +324,23 @@ theorem timerVal_rel {st : Ty} {x y : (Ty.option (Ty.timer st)).den0}
     exact .some ⟨hd, ht⟩
   | .inr _, .inr _, _ => exact .none
 
-theorem timerAt_rel {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
+theorem timerAt_rel {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0} (hdata : Ty.rel0 R r data data')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
-    Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R m.state a.2 b.2) (m.timerAt records k st)
-      (m.timerAt records' k' st') := by
+    Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R m.state a.2 b.2) (m.timerAt data k st)
+      (m.timerAt data' k' st') := by
   have hself := (hm.self R).timer
   unfold MachineV.timerAt MachineV.timerFn
   cases ht : m.timers with
   | none => exact .none
-  | some t => exact timerVal_rel ((hself t ht).fn _ _ ⟨⟨hrec, hk, hst, trivial⟩, trivial⟩)
+  | some t => exact timerVal_rel ((hself t ht).fn _ _ ⟨⟨hdata, hk, hst, trivial⟩, trivial⟩)
 
-theorem enter_rel {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
+theorem enter_rel {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0} (hdata : Ty.rel0 R r data data')
     {now now' : Int} (hnow : R.point .ms now now') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
     {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
-    Instance.Rel R (enter m records now k st).1 (enter m records' now' k' st').1 ∧
-      Forall2 (Started.Rel R) (enter m records now k st).2 (enter m records' now' k' st').2 := by
-  have hctx : Ty.rel0 R (.tuple [Ty.machineContext r m.key m.state]) (.inl (records, k, st, now, ()), ())
-      (.inl (records', k', st', now', ()), ()) := ⟨⟨hrec, hk, hst, hnow, trivial⟩, trivial⟩
+    Instance.Rel R (enter m data now k st).1 (enter m data' now' k' st').1 ∧
+      Forall2 (Started.Rel R) (enter m data now k st).2 (enter m data' now' k' st').2 := by
+  have hctx : Ty.rel0 R (.tuple [Ty.machineContext r m.key m.state]) (.inl (data, k, st, now, ()), ())
+      (.inl (data', k', st', now', ()), ()) := ⟨⟨hdata, hk, hst, hnow, trivial⟩, trivial⟩
   refine ⟨⟨hk, hst⟩, ?_⟩
   exact forall2_map2 (fun _ _ h => ⟨.machine _ (.mk hk), h⟩) (hm.entry R hctx)
 
@@ -365,66 +365,66 @@ def Reacted.Rel (R : ValRen) {m : MachineV r e} (p q : Instance m × List (Reque
   Instance.Rel R p.1 q.1 ∧ Forall2 (Started.Rel R) p.2 q.2
 
 theorem reactKey_of_find {m : MachineV r e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
-    {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now')
+    {data data' : r.den0} (hdata : Ty.rel0 R r data data') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
     (hf : Option.Rel (Instance.Rel R) (insts.find? (m.key.deq0 k ·.key)) (insts'.find? (m.key.deq0 k' ·.key))) :
-    Reacted.Rel R (reactKey m insts records now ev k) (reactKey m insts' records' now' ev' k') := by
+    Reacted.Rel R (reactKey m insts data now ev k) (reactKey m insts' data' now' ev' k') := by
   unfold reactKey
   revert hf
   generalize insts.find? _ = a
   generalize insts'.find? _ = b
   intro hf
   cases hf with
-  | none => exact enter_rel hm hrec hnow hk (hm.self R).initial
+  | none => exact enter_rel hm hdata hnow hk (hm.self R).initial
   | @some i i' hi =>
     dsimp only
-    have hon := (hm.self R).on.fn (.inl (records, k, i.state, now, ()), ev, ())
-      (.inl (records', k', i'.state, now', ()), ev', ()) ⟨⟨hrec, hk, hi.2, hnow, trivial⟩, hev, trivial⟩
+    have hon := (hm.self R).on.fn (.inl (data, k, i.state, now, ()), ev, ())
+      (.inl (data', k', i'.state, now', ()), ev', ()) ⟨⟨hdata, hk, hi.2, hnow, trivial⟩, hev, trivial⟩
     revert hon
-    generalize m.on.fn (.inl (records, k, i.state, now, ()), ev, ()) = x
-    generalize m.on.fn (.inl (records', k', i'.state, now', ()), ev', ()) = y
+    generalize m.on.fn (.inl (data, k, i.state, now, ()), ev, ()) = x
+    generalize m.on.fn (.inl (data', k', i'.state, now', ()), ev', ()) = y
     intro hon
     match x, y, hon with
-    | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hrec hnow hk hs
+    | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hdata hnow hk hs
     | .inl (), .inl (), _ => exact ⟨⟨hk, hi.2⟩, trivial⟩
 
 theorem reactKey_rel {m : MachineV r e} (hm : m.Equivariant) {insts insts' : Instances m} (hl : Instances.Rel R insts insts')
-    {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now')
+    {data data' : r.den0} (hdata : Ty.rel0 R r data data') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
-    Reacted.Rel R (reactKey m insts.1 records now ev k) (reactKey m insts'.1 records' now' ev' k') :=
-  reactKey_of_find hm hrec hnow hev hk (find_rel hm hl hk)
+    Reacted.Rel R (reactKey m insts.1 data now ev k) (reactKey m insts'.1 data' now' ev' k') :=
+  reactKey_of_find hm hdata hnow hev hk (find_rel hm hl hk)
 
-theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0}
-    (hrec : Ty.rel0 R r records records') :
-    Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (records, ())))
-      (dedupBy m.key.deq0 (m.instances.fn (records', ()))) := by
-  obtain ⟨zs, h, hz⟩ := (hm.self R).instances.fn (records, ()) (records', ()) ⟨hrec, trivial⟩
+theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0}
+    (hdata : Ty.rel0 R r data data') :
+    Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (data, ())))
+      (dedupBy m.key.deq0 (m.instances.fn (data', ()))) := by
+  obtain ⟨zs, h, hz⟩ := (hm.self R).instances.fn (data, ()) (data', ()) ⟨hdata, trivial⟩
   exact ((Multi.of_forall2 (forall2_dedupBy (f := m.key.deq0) (f' := m.key.deq0)
     (fun _ _ _ _ => Ty.rel0_deq m.key hm.key) h)).comp
     (dedupBy_perm_multi (Ty.canon_iff m.key hm.key) hz)).imp fun _ _ ⟨_, h1, h2⟩ => Ty.rel0_deq_right hm.key h1 h2
 
-theorem machineStep_rel {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0}
-    (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
+theorem machineStep_rel {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0}
+    (hdata : Ty.rel0 R r data data') {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
     (hev : Ty.rel0 R e ev ev') {insts insts' : Instances m} (hl : Instances.Rel R insts insts') :
-    Instances.Rel R (machineStep records now ev m insts).1 (machineStep records' now' ev' m insts').1 ∧
-      Multi (Started.Rel R) (machineStep records now ev m insts).2 (machineStep records' now' ev' m insts').2 := by
-  have hd := instanceKeys_rel hm hrec
-  have hs : Multi (Ty.rel0 R m.key) (Ty.sortBy m.key (dedupBy m.key.deq0 (m.instances.fn (records, ()))))
-      (Ty.sortBy m.key (dedupBy m.key.deq0 (m.instances.fn (records', ())))) :=
+    Instances.Rel R (machineStep data now ev m insts).1 (machineStep data' now' ev' m insts').1 ∧
+      Multi (Started.Rel R) (machineStep data now ev m insts).2 (machineStep data' now' ev' m insts').2 := by
+  have hd := instanceKeys_rel hm hdata
+  have hs : Multi (Ty.rel0 R m.key) (Ty.sortBy m.key (dedupBy m.key.deq0 (m.instances.fn (data, ()))))
+      (Ty.sortBy m.key (dedupBy m.key.deq0 (m.instances.fn (data', ())))) :=
     (hd.perm_left (List.mergeSort_perm _ _).symm).perm_right (List.mergeSort_perm _ _).symm
-  have hr := hs.map (r' := Reacted.Rel R) (fun _ _ hk => reactKey_rel hm hl hrec hnow hev hk)
+  have hr := hs.map (r' := Reacted.Rel R) (fun _ _ hk => reactKey_rel hm hl hdata hnow hev hk)
   exact ⟨hr.map fun _ _ h => h.1, hr.flatMap fun _ _ h => Multi.of_forall2 h.2⟩
 
-theorem reactMachines_rel {records records' : r.den0} (hrec : Ty.rel0 R r records records')
+theorem reactMachines_rel {data data' : r.den0} (hdata : Ty.rel0 R r data data')
     {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') :
     {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Rel R l l' →
-    Machines.Rel R (reactMachines records now ev l).1 (reactMachines records' now' ev' l').1 ∧
-      Multi (Started.Rel R) (reactMachines records now ev l).2 (reactMachines records' now' ev' l').2
+    Machines.Rel R (reactMachines data now ev l).1 (reactMachines data' now' ev' l').1 ∧
+      Multi (Started.Rel R) (reactMachines data now ev l).2 (reactMachines data' now' ev' l').2
   | [], _, .nil, .nil, _ => ⟨trivial, Multi.nil⟩
   | _ :: _, hms, .cons _ _, .cons _ _, h => by
     obtain ⟨hx, hrest⟩ := h
-    have h1 := machineStep_rel (hms _ List.mem_cons_self) hrec hnow hev hx
-    have h2 := reactMachines_rel hrec hnow hev (fun m h => hms m (List.mem_cons_of_mem _ h)) hrest
+    have h1 := machineStep_rel (hms _ List.mem_cons_self) hdata hnow hev hx
+    have h2 := reactMachines_rel hdata hnow hev (fun m h => hms m (List.mem_cons_of_mem _ h)) hrest
     simp only [reactMachines]
     exact ⟨⟨h1.1, h2.1⟩, h1.2.append h2.2⟩
 
@@ -445,19 +445,19 @@ theorem react_rel (hv : v.Equivariant) {R : Renaming} {s s' : State v} (hs : Sta
     {ev ev' : v.event.den0} (hev : Ty.rel0 R.ctr v.event ev ev') :
     StateRel R (react s ev).1 (react s' ev').1 ∧
       Multi (Started.Rel R.ctr) (react s ev).2 (react s' ev').2 := by
-  obtain ⟨hrec, hmach, hpend, hnow⟩ := hs
-  have hrec' : Ty.rel0 R.ctr v.records (v.apply.fn (.inl (s.records, s.now, ()), ev, ()))
-      (v.apply.fn (.inl (s'.records, s'.now, ()), ev', ())) :=
-    (hv.self R.ctr).apply.fn _ _ ⟨⟨hrec, hnow, trivial⟩, hev, trivial⟩
-  have hm := reactMachines_rel hrec' hnow hev hv.machines hmach
+  obtain ⟨hdata, hmach, hpend, hnow⟩ := hs
+  have hdata' : Ty.rel0 R.ctr v.data (v.apply.fn (.inl (s.data, s.now, ()), ev, ()))
+      (v.apply.fn (.inl (s'.data, s'.now, ()), ev', ())) :=
+    (hv.self R.ctr).apply.fn _ _ ⟨⟨hdata, hnow, trivial⟩, hev, trivial⟩
+  have hm := reactMachines_rel hdata' hnow hev hv.machines hmach
   unfold react
   dsimp only
-  refine ⟨⟨hrec', hm.1, hpend, hnow⟩, hm.2.append (Multi.of_forall2 ?_)⟩
+  refine ⟨⟨hdata', hm.1, hpend, hnow⟩, hm.2.append (Multi.of_forall2 ?_)⟩
   have hx : ∀ x ∈ v.reactions, Forall2 (Started.Rel R.ctr)
-      ((x.requestsAt ev (v.apply.fn (.inl (s.records, s.now, ()), ev, ())) s.now).map (.reaction x.name, ·))
-      ((x.requestsAt ev' (v.apply.fn (.inl (s'.records, s'.now, ()), ev', ())) s'.now).map (.reaction x.name, ·)) :=
+      ((x.requestsAt ev (v.apply.fn (.inl (s.data, s.now, ()), ev, ())) s.now).map (.reaction x.name, ·))
+      ((x.requestsAt ev' (v.apply.fn (.inl (s'.data, s'.now, ()), ev', ())) s'.now).map (.reaction x.name, ·)) :=
     fun x hx => forall2_map2 (fun _ _ h => ⟨.reaction x.name, h⟩)
-      (RequestFun.apply_rel x.react ((hv.self R.ctr).reactions x hx) ⟨⟨hrec', hnow, trivial⟩, hev, trivial⟩)
+      (RequestFun.apply_rel x.react ((hv.self R.ctr).reactions x hx) ⟨⟨hdata', hnow, trivial⟩, hev, trivial⟩)
   clear hm hpend
   revert hx
   induction v.reactions with

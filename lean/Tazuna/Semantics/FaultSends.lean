@@ -57,13 +57,13 @@ theorem reqAtoms_ownRequest {n : String} {rs : List String} (h : FaultTarget.own
   simp only [Fault.atoms, List.mem_singleton, FaultTarget.ownRequest.injEq] at hm
   exact hm ▸ h
 
-theorem ownRequest_command {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) (ho : ownIn x.callers = true) :
+theorem ownRequest_command {x : CommandV v.data v.event v.caller} (hx : x ∈ v.commands) (ho : ownIn x.callers = true) :
     FaultTarget.ownRequest x.name ∈ faultTargetsOf v :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (by
     simp only [List.mem_append, List.mem_filterMap]
     exact .inl (.inr ⟨x, hx, by simp [ho]⟩))
 
-theorem ownRequest_query {x : QueryV v.records v.caller} (hx : x ∈ v.queries) (ho : ownIn x.callers = true) :
+theorem ownRequest_query {x : QueryV v.data v.caller} (hx : x ∈ v.queries) (ho : ownIn x.callers = true) :
     FaultTarget.ownRequest x.name ∈ faultTargetsOf v :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (by
     simp only [List.mem_append, List.mem_filterMap]
@@ -77,7 +77,7 @@ theorem errsIn_bind {α β : Type} {x : Except Fault α} {k : α → Except Faul
 
 variable [Runnable v]
 
-theorem execCommand_runs (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
+theorem execCommand_runs (a : Acc v) (x : CommandV v.data v.event v.caller) (caller : (Ty.origin v.caller).den0)
     (payload : x.payload.den0) : ErrsIn v (execCommand a x caller payload) := by
   intro f hf
   unfold execCommand at hf
@@ -88,7 +88,7 @@ theorem execCommand_runs (a : Acc v) (x : CommandV v.records v.event v.caller) (
     · cases hf
   · cases hf
 
-theorem runCommand_runs (a : Acc v) {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands)
+theorem runCommand_runs (a : Acc v) {x : CommandV v.data v.event v.caller} (hx : x ∈ v.commands)
     (ho : ownIn x.callers = true) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
     ErrsIn v (runCommand a x payload onResponse) := by
@@ -100,7 +100,7 @@ theorem runCommand_runs (a : Acc v) {x : CommandV v.records v.event v.caller} (h
   | accepted => intro f hf; cases hf
   | rejected => intro f hf; cases hf
 
-theorem runQuery_runs (a : Acc v) {x : QueryV v.records v.caller} (hx : x ∈ v.queries)
+theorem runQuery_runs (a : Acc v) {x : QueryV v.data v.caller} (hx : x ∈ v.queries)
     (ho : ownIn x.callers = true) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [x.result] (.list v.event))) : ErrsIn v (runQuery a x payload onResponse) := by
   unfold runQuery
@@ -185,23 +185,23 @@ end
 
 section
 variable {v : ServiceV}
-  (hm : ∀ m ∈ v.machines, ∀ key st records now, ∀ req ∈ m.entryAt key st records now, ReqOk v req)
-  (hr : ∀ x ∈ v.reactions, ∀ ev records now, ∀ req ∈ x.requestsAt ev records now, ReqOk v req)
+  (hm : ∀ m ∈ v.machines, ∀ key st data now, ∀ req ∈ m.entryAt key st data now, ReqOk v req)
+  (hr : ∀ x ∈ v.reactions, ∀ ev data now, ∀ req ∈ x.requestsAt ev data now, ReqOk v req)
 
 include hm in
-theorem enter_effOk {m : MachineV v.records v.event} (hmv : m ∈ v.machines) (records : v.records.den0) (now : Int)
-    (key : m.key.den0) (st : m.state.den0) : ∀ x ∈ (enter m records now key st).2, ReqOk v x.2 := by
+theorem enter_effOk {m : MachineV v.data v.event} (hmv : m ∈ v.machines) (data : v.data.den0) (now : Int)
+    (key : m.key.den0) (st : m.state.den0) : ∀ x ∈ (enter m data now key st).2, ReqOk v x.2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨req, heff, rfl⟩ := hx
-  exact hm m hmv key st records now req heff
+  exact hm m hmv key st data now req heff
 
 include hm hr in
 /-- A service whose machines' and reactions' request functions give only requests it starts is `Runnable`. -/
 theorem Runnable.of_requests : Runnable v := by
   refine ⟨fun st ev => ?_, fun st t r h x hx => ?_⟩
-  · let records := v.apply.fn (.inl (st.records, st.now, ()), ev, ())
-    have hms := mem_reactMachines_effs records st.now ev st.machines
+  · let data := v.apply.fn (.inl (st.data, st.now, ()), ev, ())
+    have hms := mem_reactMachines_effs data st.now ev st.machines
     intro x hx
     rcases List.mem_append.1 hx with h | h
     · obtain ⟨sm, hsm, h⟩ := hms x h
@@ -216,7 +216,7 @@ theorem Runnable.of_requests : Runnable v := by
       · exact enter_effOk hm (PerMachine.fst_mem hsm) _ _ _ _ x
     · simp only [List.mem_flatMap, List.mem_map] at h
       obtain ⟨y, hy, req, heff, rfl⟩ := h
-      exact hr y hy ev records st.now req heff
+      exact hr y hy ev data st.now req heff
   · obtain ⟨ms, hms, k, s', hx⟩ := mem_fire_eff h x hx
     exact enter_effOk hm (PerMachine.fst_mem hms) _ _ _ _ x hx
 
@@ -274,22 +274,22 @@ theorem root_sent {r : AnyClosure} (hr : r ∈ rootFuns v) : Sent (r.2.uses hand
 
 include chk hv hnamed
 
-theorem machine_effOk {m : MachineV v.records v.event} (hm : m ∈ v.machines) (key : m.key.den0) (st : m.state.den0)
-    (records : v.records.den0) (now : Int) : ∀ req ∈ m.entryAt key st records now, ReqOk v req := by
+theorem machine_effOk {m : MachineV v.data v.event} (hm : m ∈ v.machines) (key : m.key.den0) (st : m.state.den0)
+    (data : v.data.den0) (now : Int) : ∀ req ∈ m.entryAt key st data now, ReqOk v req := by
   intro req heff
   have hr : m.entry.any ∈ rootFuns v :=
     List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr
       (List.mem_flatMap.2 ⟨m, hm, by simp⟩))))))))
-  have hs := root_sent hr (Ty.up _ m.entry.hps (.inl (records, key, st, now, ()), ()))
+  have hs := root_sent hr (Ty.up _ m.entry.hps (.inl (data, key, st, now, ()), ()))
     (sents_isStructureFree _ (by simpa [Ty.isStructureFree] using m.entry.hps) _)
   exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (hs req heff)
 
-theorem reaction_effOk {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
-    (records : v.records.den0) (now : Int) : ∀ req ∈ x.requestsAt ev records now, ReqOk v req := by
+theorem reaction_effOk {x : ReactionV v.data v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
+    (data : v.data.den0) (now : Int) : ∀ req ∈ x.requestsAt ev data now, ReqOk v req := by
   intro req heff
   have hr : x.react.any ∈ rootFuns v :=
     List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2 ⟨x, hx, rfl⟩))))))
-  have hs := root_sent hr (Ty.up _ x.react.hps (.inl (records, now, ()), ev, ()))
+  have hs := root_sent hr (Ty.up _ x.react.hps (.inl (data, now, ()), ev, ()))
     (sents_isStructureFree _ (by simpa [Ty.isStructureFree] using x.react.hps) _)
   exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (hs req heff)
 

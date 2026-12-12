@@ -7,7 +7,7 @@ import Tazuna.Semantics.LoadedTys
 namespace Tazuna.Ir
 
 def _root_.Tazuna.Ir.ServiceV.stateTys (v : ServiceV) : List Ty :=
-  v.records :: v.machines.map (·.table) ++ [pendingEntry (shapes v), v.event, v.caller]
+  v.data :: v.machines.map (·.table) ++ [pendingEntry (shapes v), v.event, v.caller]
 
 /-- Whether the state's types have SMT values and well-formedness terms: no function, no type variable, and a keyable key
 for every table but the pending table, whose keys are wire ids. -/
@@ -41,12 +41,12 @@ structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   reach : v.Reach P
   keys : ∀ m ∈ v.machines, m.key.orderable = true ∧ m.key.ordered = true
   outputs : ∀ x ∈ v.queries, x.result.isFn = false
-  stored : v.records.isPlain = true ∧ ∀ m ∈ v.machines, m.state.isPlain = true
+  stored : v.data.isPlain = true ∧ ∀ m ∈ v.machines, m.state.isPlain = true
   sends : ∀ h ∈ v.sentHandles, v.lists h = true
   /-- Not a rule of check's: the loader builds every type of a program's values from the type table, and the program
   from ground instances (`loadedTys_of`). -/
   loaded : v.loadedTys = true
-  keysKeyable : v.records.keysKeyable = true ∧ (∀ m ∈ v.machines, m.state.keysKeyable = true) ∧
+  keysKeyable : v.data.keysKeyable = true ∧ (∀ m ∈ v.machines, m.state.keysKeyable = true) ∧
     (pendingEntry (shapes v)).keysKeyable = true
   wireKeysKeyable : ∀ t ∈ v.wireTys, t.keysKeyable = true
   /-- Not a rule of check's either: check's wireType rule leaves no function or fresh-id source on the wire
@@ -57,7 +57,7 @@ structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   subscriptions : v.eventNames.Nodup
   machineNames : (v.machines.map (·.name)).Nodup
   idle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []
-  /-- The initial records keep every invariant of the service. -/
+  /-- The initial data keeps every invariant of the service. -/
   initHolds : Step.broken (rulesAt v.invariants v.initial) = []
   topicsDeclared : ∀ sub ∈ v.subscriptions, sub.declaredBy.isSome = true
 
@@ -85,7 +85,7 @@ theorem Checked.stateTysOk {P : List AnySite} {v : ServiceV}
   · exact hk.wireKeysKeyable _ (ServiceV.wire_of_line (what := "caller") (by simp [ServiceV.lineTypes]))
 
 theorem stateTysOk_iff {v : ServiceV} : v.stateTysOk = true ↔
-    (v.records.embeddable = true ∧ v.records.keysKeyable = true) ∧
+    (v.data.embeddable = true ∧ v.data.keysKeyable = true) ∧
       (∀ m ∈ v.machines, m.table.embeddable = true ∧ m.table.keysKeyable = true) ∧
       (pendingEntry (shapes v)).embeddable = true ∧ (pendingEntry (shapes v)).keysKeyable = true ∧
       (v.event.embeddable = true ∧ v.event.keysKeyable = true) ∧ (v.caller.embeddable = true ∧ v.caller.keysKeyable = true) := by
@@ -97,8 +97,8 @@ theorem Checked.machines {P : List AnySite} {v : ServiceV}
 theorem Checked.reactions {P : List AnySite} {v : ServiceV}
     (hk : Checked P v) : ∀ x ∈ v.reactions, x.Reach P := hk.reach.reactions
 
-theorem Checked.recordsComparable {P : List AnySite} {v : ServiceV}
-    (hk : Checked P v) : v.records.comparable = true := by
+theorem Checked.dataComparable {P : List AnySite} {v : ServiceV}
+    (hk : Checked P v) : v.data.comparable = true := by
   exact comparable_of_embeddable _ (stateTysOk_iff.1 hk.stateTysOk).1.1
 
 theorem Checked.machinesComparable {P : List AnySite} {v : ServiceV}
@@ -417,7 +417,7 @@ theorem loadedTys_of {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {s :
   simp only [ServiceV.loadedTys, ServiceV.stateTys, List.all_eq_true, List.mem_cons, List.mem_append, List.mem_map,
     List.not_mem_nil, or_false]
   rintro t ((rfl | ⟨m, hm, rfl⟩) | rfl | rfl | rfl)
-  · exact Ty.embeddable_of_isPlain (none_of_ite (hstate ⟨v.records, v.place, .data, v.name⟩ (by simp [ServiceV.stateTypesAt]))) (hw.decl.records.2.2.2 rfl)
+  · exact Ty.embeddable_of_isPlain (none_of_ite (hstate ⟨v.data, v.place, .data, v.name⟩ (by simp [ServiceV.stateTypesAt]))) (hw.decl.data.2.2.2 rfl)
   · have hk := none_of_ite (hkeys m hm)
     simp only [Bool.and_eq_true] at hk
     simp only [MachineV.table, Ty.embeddable_table, Bool.and_eq_true]
@@ -454,12 +454,12 @@ theorem check_ok {T : List TypeDecl} {D : List (TypeDecl × SpecPlace)} {P : Lis
   · simpa using none_of_ite (hkeys m hm)
   · exact isFn_of_isPlain _ (none_of_ite (hplain ⟨q.result, q.place, .result, q.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))
-  · exact none_of_ite (hstate ⟨v.records, v.place, .data, v.name⟩ (by simp [ServiceV.stateTypesAt]))
+  · exact none_of_ite (hstate ⟨v.data, v.place, .data, v.name⟩ (by simp [ServiceV.stateTypesAt]))
   · exact none_of_ite (hstate ⟨m.state, m.place, .state, m.name⟩ (List.mem_cons_of_mem _
       (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))
   · have hu := hsent x hx
     cases hb : v.lists x <;> simp_all
-  · exact none_of_ite (htables ⟨v.records, v.place, .data, v.name⟩ (by simp [ServiceV.stateTypesAt]))
+  · exact none_of_ite (htables ⟨v.data, v.place, .data, v.name⟩ (by simp [ServiceV.stateTypesAt]))
   · exact none_of_ite (htables ⟨m.state, m.place, .state, m.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_cons_of_mem _
         (List.mem_map_of_mem (f := fun m => (⟨m.state, m.place, .state, m.name⟩ : TypeAt)) hm)))))

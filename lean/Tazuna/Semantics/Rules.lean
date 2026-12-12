@@ -404,8 +404,8 @@ def CollectionV.text {r : Ty} : CollectionV r → Option String
 
 inductive HandleSite where
   /-- `reach` is `OwnAllowed` or `OutsideOnly`: whether the type says the service may send it itself. -/
-  | command (handle : HandleName) (records event caller payload rejection reach : Ty)
-  | query (handle : HandleName) (records caller payload result reach : Ty)
+  | command (handle : HandleName) (data event caller payload rejection reach : Ty)
+  | query (handle : HandleName) (data caller payload result reach : Ty)
   | externalCommand (handle : HandleName) (payload result rejection : Ty)
   | externalQuery (handle : HandleName) (payload result : Ty)
 
@@ -736,7 +736,7 @@ theorem ServiceV.topicsAt_tys (v : ServiceV) : v.topicsAt.map (·.ty) = v.topics
   congr 1; funext d; cases d <;> rfl
 
 def ServiceV.stateTypesAt (v : ServiceV) : List TypeAt :=
-  ⟨v.records, v.place, .data, v.name⟩ :: v.machines.map fun m => ⟨m.state, m.place, .state, m.name⟩
+  ⟨v.data, v.place, .data, v.name⟩ :: v.machines.map fun m => ⟨m.state, m.place, .state, m.name⟩
 
 /-- The names of a service's commands and queries, each at its declaration. -/
 def ServiceV.requestNames (v : ServiceV) : List (String × SpecPlace) :=
@@ -878,13 +878,13 @@ def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
     match m.scopes.filter (·.service == v.name) with
     | [] => [.scopePerService m.place v.name .none]
     | [sc] =>
-      let records := if sc.except.isEmpty || (Ty.same sc.records v.records).isSome then [] else
+      let data := if sc.except.isEmpty || (Ty.same sc.data v.data).isSome then [] else
         [.notInService sc.boundsPlace v.name .bound]
       let values := (sc.valuesExcept.filter fun vs => !v.inputKind vs.input).map (fun vs =>
           .notInService vs.place v.name .valuesFor) ++
         (laterDups (·.text v) sc.valuesExcept).map fun vs => .duplicateSetting vs.place v.name .valuesFor
       let b := sc.boundsOf v
-      let fields := collectionFields v.records
+      let fields := collectionFields v.data
       let named := b.except.map fun c => match c.of with
         | .instances m _ _ => if v.machines.any (·.name == m) then c.of.text else none
         | _ => if (c.of.reads.filter fields.contains).isSome then c.of.text else none
@@ -894,7 +894,7 @@ def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
           | .instances .. => .notInService c.place v.name .instancesBound
           | _ => .boundField c.place v.name)) ++
         sc.notCollections.map (.boundField · v.name)
-      records ++ values ++ boundFindings
+      data ++ values ++ boundFindings
     | _ :: sc :: _ => [.scopePerService sc.place v.name .several]
   limit ++ unknown ++ perService
 

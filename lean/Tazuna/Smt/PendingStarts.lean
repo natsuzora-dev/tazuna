@@ -10,9 +10,9 @@ open Tazuna.Ir
 section
 variable {T : List TypeDecl} {v : ServiceV}
 
-abbrev startedBy (s : State v) (records : v.records.den0) (ev : v.event.den0) :
+abbrev startedBy (s : State v) (data : v.data.den0) (ev : v.event.den0) :
     List (Requester × RequestV v.event) :=
-  s.machines.toSigma.flatMap fun sm => (Step.machineStep records s.now ev sm.1 sm.2).2
+  s.machines.toSigma.flatMap fun sm => (Step.machineStep data s.now ev sm.1 sm.2).2
 
 end
 
@@ -356,16 +356,16 @@ def StartsRel (M : Model) (L : Layout) (once : Bool) :
   | [], .nil, .nil => True
   | m :: ms, .cons st sts, .cons reqs reqss => StartSlots M L once m st reqs ∧ StartsRel M L once ms sts reqss
 
-theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev : v.event.den0) {records : Term (L.sort v.records)} {now : Term .int} {evT : Term (L.sort v.event)}
-    (hrec : RelV L v.records (Ty.up _ v.records_isStructureFree recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    (hevT : RelV L v.event (Ty.up _ v.event_isStructureFree ev) (evT.denote M)) {hrT : v.records.termCoded = true}
+theorem machines_starts {v : ServiceV} (dat : v.data.den0) (tnow : Int) (ev : v.event.den0) {data : Term (L.sort v.data)} {now : Term .int} {evT : Term (L.sort v.event)}
+    (hdata : RelV L v.data (Ty.up _ v.data_isStructureFree dat) (data.denote M)) (hnow : now.denote M = .int tnow)
+    (hevT : RelV L v.event (Ty.up _ v.event_isStructureFree ev) (evT.denote M)) {hrT : v.data.termCoded = true}
     {heT : v.event.termCoded = true} :
-    (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
+    (ms : List (MachineV v.data v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
     {c : Term .bool} → MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered = true) →
-    encodeMachines L hrT heT ms mes xs records now evT = .ok (outs, c) → Holds M c →
+    encodeMachines L hrT heT ms mes xs data now evT = .ok (outs, c) → Holds M c →
     ∃ reqss, StartsRel M L false ms (outs.map (·.starts)) reqss ∧
-      reqss.toList.flatten = (sms.toSigma.map fun sm => (Step.machineStep recs tnow ev sm.1 sm.2).2).flatten
+      reqss.toList.flatten = (sms.toSigma.map fun sm => (Step.machineStep dat tnow ev sm.1 sm.2).2).flatten
   | [], .nil, .nil, .nil, outs, c, _, _, henc, _ => by
     simp only [encodeMachines, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, -⟩ := henc
@@ -377,13 +377,13 @@ theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev 
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
     obtain ⟨ho, hko⟩ := hor m (by simp)
     subst hsm
-    obtain ⟨svX, E, hX, hh, hEp⟩ := machine_starts m ho recs tnow ev hrec hnow hevT tbl htbl h1 hc1
+    obtain ⟨svX, E, hX, hh, hEp⟩ := machine_starts m ho dat tnow ev hdata hnow hevT tbl htbl h1 hc1
     obtain ⟨reqss, hst, hfl⟩ :=
-      machines_starts recs tnow ev hrec hnow hevT ms mes xs sms as hrest (fun m' hm => hor m' (by simp [hm])) h2 hc2
-    refine ⟨.cons (Step.machineStep recs tnow ev m (instancesIn m tbl)).2 reqss, ⟨⟨m.key.den0, id,
-      startedOf m (instancesOf m tbl) recs tnow ev, E, _, svX, hX, hh, hEp,
-      sortBy_dedup_lt hko (m.instances.fn (recs, ())), (fun h => by cases h),
-      machineStep_requests m (Ty.isKeyable_of_orderable _ ho) (instancesIn m tbl) recs tnow ev⟩, hst⟩, ?_⟩
+      machines_starts dat tnow ev hdata hnow hevT ms mes xs sms as hrest (fun m' hm => hor m' (by simp [hm])) h2 hc2
+    refine ⟨.cons (Step.machineStep dat tnow ev m (instancesIn m tbl)).2 reqss, ⟨⟨m.key.den0, id,
+      startedOf m (instancesOf m tbl) dat tnow ev, E, _, svX, hX, hh, hEp,
+      sortBy_dedup_lt hko (m.instances.fn (dat, ())), (fun h => by cases h),
+      machineStep_requests m (Ty.isKeyable_of_orderable _ ho) (instancesIn m tbl) dat tnow ev⟩, hst⟩, ?_⟩
     simp [hfl]
 
 section

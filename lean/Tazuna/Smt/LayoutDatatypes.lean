@@ -290,7 +290,7 @@ theorem addTys_dts (slots : Ty → Nat) (L : Layout) (hL : L.types = [])
 
 end Layout
 
-theorem datatypes_ofService (v : ServiceV) {bnd : BoundsV v.records} : ∃ dts, (Layout.ofService v bnd).datatypes? = some dts := by
+theorem datatypes_ofService (v : ServiceV) {bnd : BoundsV v.data} : ∃ dts, (Layout.ofService v bnd).datatypes? = some dts := by
   obtain ⟨hK, hO⟩ := kindsOf_fields v
   have h := Layout.addTys_dts (stepSlots v bnd (reachLits v) (reachCaps v))
     { Layout.kindsOf v with written := bnd.written } rfl (fun e fs hfs t ht => by
