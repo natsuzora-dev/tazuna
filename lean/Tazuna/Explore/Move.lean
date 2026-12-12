@@ -764,8 +764,8 @@ theorem watchNext_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) {r r' 
       (forall2_zip_same v.deadlines h.watch)
   exact ⟨zipIdx_filter_eq (fun _ _ h => h.1) 0 hsteps, forall2_map2 (fun _ _ h => h.2) hsteps⟩
 
-theorem writtenIds_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now now' x x') {r r' : Stepped v} (hr : SteppedRen R r r') :
-    Multi (IdV.Rel R.ctr) (r.writtenIds x) (r'.writtenIds x') := by
+theorem shownIds_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now now' x x') {r r' : Stepped v} (hr : SteppedRen R r r') :
+    Multi (IdV.Rel R.ctr) (r.shownIds x) (r'.shownIds x') := by
   obtain ⟨-, ho, hev, hout⟩ := hr
   have hw : x.wraps = x'.wraps := by cases hx <;> rfl
   have hev' : Forall2 (Ty.rel0 R.ctr v.event) (x.shownEvents r.events) (x'.shownEvents r'.events) := by
@@ -774,7 +774,7 @@ theorem writtenIds_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R 
     split
     · exact forall2_drop 1 hev
     · exact hev
-  unfold Stepped.writtenIds
+  unfold Stepped.shownIds
   refine Multi.append (Multi.append ?_ (Multi.flatMap (fun _ _ h => idsOf_rel h) (Multi.of_forall2 hev')))
     (Multi.flatMap (fun o o' h => ?_) (Multi.of_forall2 hout))
   · revert ho
@@ -793,7 +793,7 @@ theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x
     Forall2 (IdV.Rel R.ctr) (shownNext a x r) (shownNext b x' r') :=
   sortIds_rel hmo (Multi.filter (fun _ _ hxy => contains_rel (stateLeaves_rel idLeaf_rel hr.1) hxy)
     ((Multi.of_forall2 h.shown).append (Multi.filter (fun x y hxy => by
-      rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (writtenIds_rel hx hr))))
+      rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (shownIds_rel hx hr))))
 
 theorem move_rel [Runnable v] (w : Written) (ho : Ordered v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
     (hx : Input.Renaming R a.state.now b.state.now x x') :

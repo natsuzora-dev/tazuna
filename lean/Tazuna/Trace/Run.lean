@@ -136,12 +136,6 @@ def responseLine (b : PartialBinding) (to : String) : (o : Outcome) → o.Writes
   | .halted (.invalid w), _ => (b, .responded to w.response)
   | .halted (.notEnabled _), h | .halted (.fault _), h => nomatch h.taken
 
-def _root_.Tazuna.Ir.Stepped.writtenIds {v : ServiceV} (x : Input v) (r : Stepped v) : List IdV :=
-  (match r.outcome with
-    | .halted (.resolved ⟨t, y⟩) | .halted (.rejected ⟨t, y⟩) => Ir.idsOf t y
-    | _ => []) ++ (x.shownEvents r.events).flatMap (Ir.idsOf v.event) ++
-    r.out.flatMap fun o => Ir.idsOf o.payload.1 o.payload.2
-
 def eventLine (he : v.event.encodes = true) (b : PartialBinding) (ev : v.event.den0) (_ : True) : PartialBinding × Line :=
   let (b, w) := b.enc he ev
   (b, .applied w)

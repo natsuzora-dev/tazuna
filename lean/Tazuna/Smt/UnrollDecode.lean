@@ -492,7 +492,7 @@ theorem unrollOne_at [Runnable v] (hL : SortedLayout L) (S : SymState L v (shape
     (hA : ∀ a ∈ (unrollOne L P v senv .taken S shown i b f).asserts, Holds M a) {x : Input v}
     (hx : (unrollOne L P v senv .taken S shown i b f).step.decode M L chk.callerStructureFree = some x) :
     StepAt L M chk.callerStructureFree (unrollOne L P v senv .taken S shown i b f).step s x ∧ x.Shown seen s ∧
-      IdsExact M L (unrollOne L P v senv .taken S shown i b f).step.shows ((step v s x).shownIds) := by
+      IdsExact M L (unrollOne L P v senv .taken S shown i b f).step.shows ((step v s x).shownIds x) := by
   rcases hp : placeKinds (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   simp only [unrollOne, hp] at hA hx hsrt ⊢
   generalize hoks : ((inps.filter fun inp => f.all (· == inp.kind)).map fun inp => unrollKind L P v senv .taken S shown (.var b) inp).filterMap

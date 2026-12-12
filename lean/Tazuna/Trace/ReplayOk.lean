@@ -664,16 +664,16 @@ theorem outLines_reads {ns : PartialBinding} (hg : ns.Good) {x x' : Input v} (hx
     OutNames ns ns' ((expects v x' responseTo r').flatMap (Expect.keys v)) ∧
       (∀ β, ns'.Fits β → Forall2 (TreeW v β) (expects v x' responseTo r') outs) ∧
       (∀ l ∈ outs, l.isIn = false) ∧
-      (∀ k ∈ freshKeys (r.writtenIds x), k ∈ (expects v x' responseTo r').flatMap (Expect.keys v)) ∧
+      (∀ k ∈ freshKeys (r.shownIds x), k ∈ (expects v x' responseTo r').flatMap (Expect.keys v)) ∧
       ∀ o ∈ r.out, Key.wire o.id ∈ (expects v x' responseTo r').flatMap (Expect.keys v) := by
   obtain ⟨hst, hout, hev0, hos⟩ := hrs
   have hev : Forall2 (Ty.Same v.event) (x.shownEvents r.events) (x'.shownEvents r'.events) := by
     unfold Input.shownEvents; rw [hx]; split
     · exact forall2_drop 1 hev0
     · exact hev0
-  have hsh : ∀ i ∈ r.writtenIds x, i ∈ outcomeIds r.outcome ∨ i ∈ (x.shownEvents r.events).flatMap (idsOf v.event) ∨
+  have hsh : ∀ i ∈ r.shownIds x, i ∈ outcomeIds r.outcome ∨ i ∈ (x.shownEvents r.events).flatMap (idsOf v.event) ∨
       i ∈ r.out.flatMap fun o => idsOf o.payload.1 o.payload.2 := fun i hi => by
-    simp only [Stepped.writtenIds, List.mem_append] at hi
+    simp only [Stepped.shownIds, List.mem_append] at hi
     rcases hi with (hi | hi) | hi
     · exact .inl (by revert hi; rcases r.outcome with _ | (_ | _ | _ | _ | _) <;> simp [outcomeIds])
     · exact .inr (.inl hi)
@@ -690,7 +690,7 @@ theorem outLines_reads {ns : PartialBinding} (hg : ns.Good) {x x' : Input v} (hx
         (∀ β, ns3.Fits β → Forall2 (TreeW v β) (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
           r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload) (a ++ evs ++ os)) ∧
         (∀ l ∈ a ++ evs ++ os, l.isIn = false) ∧
-        (∀ k ∈ freshKeys (r.writtenIds x), k ∈ (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
+        (∀ k ∈ freshKeys (r.shownIds x), k ∈ (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
           r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v)) ∧
         ∀ o ∈ r.out, Key.wire o.id ∈ (Ea ++ (x'.shownEvents r'.events).map Expect.applied ++
           r'.out.map fun (o : OutLine) => Expect.sent o.id o.external o.name o.payload).flatMap (Expect.keys v) := by
@@ -778,7 +778,7 @@ theorem finish'_reads [Runnable v] {run : Recording v} (hg : run.names.Good) {in
       OutNames run.names w'.names ((expects v x' responseTo r').flatMap (Expect.keys v)) ∧
       (∀ β, w'.names.Fits β → Forall2 (TreeW v β) (expects v x' responseTo r') outs) ∧
       (∀ l ∈ outs, l.isIn = false) ∧
-      (∀ k ∈ freshKeys ((step v run.state input).writtenIds input),
+      (∀ k ∈ freshKeys ((step v run.state input).shownIds input),
         k ∈ (expects v x' responseTo r').flatMap (Expect.keys v)) ∧
       ∀ o ∈ (step v run.state input).out,
         Key.wire o.id ∈ (expects v x' responseTo r').flatMap (Expect.keys v) := by
@@ -1116,7 +1116,7 @@ theorem input_reads [Runnable v] (chk : Ir.Checked P v) (ho : Ordered v) {w : Re
       (∀ l ∈ outs, l.isIn = false) ∧ (∀ n, stepIn v s w.names n inLine = .ok (r', es)) ∧
       Grows w.names (es.flatMap (Expect.keys v)) w'.names ∧
       (∀ β, Forall2 (TreeW v (w'.names.name β)) es outs) ∧ w'.state = (step v w.state x).state ∧
-      Sim P w' r'.state (seen ++ (step v w.state x).writtenIds x) := by
+      Sim P w' r'.state (seen ++ (step v w.state x).shownIds x) := by
   have hk : ∀ a b, IdV.fresh a b ∈ x.ids → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids := fun a b hi =>
     hsim.seen a b (by simpa [IdV.Known] using hknown _ hi)
   have hm : (step v w.state x).outcome ≠ .halted (.notEnabled .unmatched) := fun h => by rw [h] at hnf; cases hnf
@@ -1205,7 +1205,7 @@ def knownRun [Runnable v] : List IdV → State v → List (Input v) → Bool
   | _, _, [] => true
   | seen, s, x :: xs => (x.ids).all (fun
       | .named _ => true
-      | i => seen.contains i) && knownRun (seen ++ (step v s x).writtenIds x) (step v s x).state xs
+      | i => seen.contains i) && knownRun (seen ++ (step v s x).shownIds x) (step v s x).state xs
 
 theorem numberFrom_append (m : Nat) (A B : List Line) :
     numberFrom m (A ++ B) = numberFrom m A ++ numberFrom (m + A.length) B := by
@@ -1240,7 +1240,7 @@ theorem window_of {outs : List Line} (hout : ∀ l ∈ outs, l.isIn = false) {re
 
 theorem known_of [Runnable v] {seen : List IdV} {s : State v} {x : Input v} {xs : List (Input v)}
     (h : knownRun seen s (x :: xs) = true) :
-    (∀ i ∈ x.ids, i.Known seen) ∧ knownRun (seen ++ (step v s x).writtenIds x) (step v s x).state xs = true := by
+    (∀ i ∈ x.ids, i.Known seen) ∧ knownRun (seen ++ (step v s x).shownIds x) (step v s x).state xs = true := by
   simp only [knownRun, Bool.and_eq_true, List.all_eq_true] at h
   refine ⟨fun i hi => ?_, h.2⟩
   have := h.1 i hi

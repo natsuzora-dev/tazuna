@@ -11,10 +11,10 @@ section Runs
 
 def seenAfter [Runnable v] : List IdV → State v → List (Input v) → List IdV
   | seen, _, [] => seen
-  | seen, s, x :: xs => seenAfter (seen ++ (step v s x).writtenIds x) (step v s x).state xs
+  | seen, s, x :: xs => seenAfter (seen ++ (step v s x).shownIds x) (step v s x).state xs
 
 theorem seenAfter_snoc [Runnable v] (x : Input v) : (seen : List IdV) → (s : State v) → (xs : List (Input v)) →
-    seenAfter seen s (xs ++ [x]) = seenAfter seen s xs ++ (step v (run v s xs).1 x).writtenIds x
+    seenAfter seen s (xs ++ [x]) = seenAfter seen s xs ++ (step v (run v s xs).1 x).shownIds x
   | _, _, [] => rfl
   | _, _, _ :: ys => seenAfter_snoc x _ _ ys
 
@@ -326,7 +326,7 @@ theorem Walk.snoc [Runnable v] (hf : IdFacts v) {ys : List (Input v)} {n n' : No
       · exact .inl h1
       · refine .inr ⟨?_, by simpa using hnm⟩
         obtain ⟨ev, hev, hl⟩ := List.mem_flatMap.1 h1
-        simp only [Stepped.writtenIds, List.mem_append]
+        simp only [Stepped.shownIds, List.mem_append]
         exact .inl (.inr (List.mem_flatMap.2 ⟨ev, hev, (idsOf_perm _ _).mem_iff.2 hl⟩))
 
 theorem Walk.broken [Runnable v] {ys : List (Input v)} {n : Node v} {x : Input v} (h : Walk w sc ys n) {j : Nat}

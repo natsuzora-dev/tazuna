@@ -35,10 +35,13 @@ def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
   | .clock _ => []
   | .timer t => Ir.idsOf _ t.key
 
-def _root_.Tazuna.Ir.Stepped.shownIds (r : Stepped v) : List IdV :=
+/-- The ids the out lines of the step with the input `x` show: the response's, the written events' and the sent
+requests'. -/
+def _root_.Tazuna.Ir.Stepped.shownIds (x : Input v) (r : Stepped v) : List IdV :=
   (match r.outcome with
-    | .halted (.resolved ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => Ir.idsOf t x
-    | _ => []) ++ r.events.flatMap (Ir.idsOf v.event) ++ r.out.flatMap fun o => Ir.idsOf o.payload.1 o.payload.2
+    | .halted (.resolved ⟨t, y⟩) | .halted (.rejected ⟨t, y⟩) => Ir.idsOf t y
+    | _ => []) ++ (x.shownEvents r.events).flatMap (Ir.idsOf v.event) ++
+    r.out.flatMap fun o => Ir.idsOf o.payload.1 o.payload.2
 
 def _root_.Tazuna.Ir.IdV.Known (seen : List IdV) : IdV → Prop
   | .named _ => True
@@ -49,7 +52,7 @@ def _root_.Tazuna.Ir.Input.Shown (seen : List IdV) (s : State v) (x : Input v) :
 
 def ShownRun [Runnable v] : List IdV → State v → List (Input v) → Prop
   | _, _, [] => True
-  | seen, s, x :: xs => x.Shown seen s ∧ ShownRun (seen ++ (step v s x).shownIds) (step v s x).state xs
+  | seen, s, x :: xs => x.Shown seen s ∧ ShownRun (seen ++ (step v s x).shownIds x) (step v s x).state xs
 
 theorem ShownRun.valid [Runnable v] : {seen : List IdV} → {s : State v} → {xs : List (Input v)} → ShownRun seen s xs →
     ValidRun s xs

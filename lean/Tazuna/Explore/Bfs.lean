@@ -389,7 +389,7 @@ def watchNext (n : Node v) (r : Stepped v) : List Nat × List (List (v.event.den
   ((steps.zipIdx.filter (·.1.1)).map (·.2), steps.map (·.2))
 
 def shownNext (n : Node v) (x : Input v) (r : Stepped v) : List IdV :=
-  sortIds ((n.shown ++ (r.writtenIds x).filter (!IdV.isNamed ·)).filter (stateLeaves idLeaf r.state).contains)
+  sortIds ((n.shown ++ (r.shownIds x).filter (!IdV.isNamed ·)).filter (stateLeaves idLeaf r.state).contains)
 
 def moveOf (n : Node v) (x : Input v) (r : Stepped v) : Move v :=
   let wn := watchNext n r

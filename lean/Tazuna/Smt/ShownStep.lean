@@ -16,20 +16,23 @@ def newsIdsT (shs : List (PendingShape e)) (news : List (PendingSlot L shs)) : L
   | some _ => news.flatMap fun ps => guardIds ps.flag (entryIds L (L.dtOf (pendingEntry shs)) ps.entry shs 0)
   | none => []
 
-def FinishOut.shownT {v : ServiceV} (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) : List (Term .bool × Term (L.sort .id)) :=
-  fo.events.flatMap (fun sl => guardIds sl.1 (idsT L v.event sl.2.1)) ++ newsIdsT L shs fo.news
+/-- The ids a step's end shows: those of the event slots `S` that are out lines, and of the requests it sends. -/
+def FinishOut.shownT {v : ServiceV} (shs : List (PendingShape v.event)) (S : List (Slot [L.sort v.event]))
+    (fo : FinishOut L v shs) : List (Term .bool × Term (L.sort .id)) :=
+  S.flatMap (fun sl => guardIds sl.1 (idsT L v.event sl.2.1)) ++ newsIdsT L shs fo.news
 
 def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → List (Term .bool × Term (L.sort .id))
   | .command i _ _, .command o =>
     let admitted := o.admitted
     guardIds (andT admitted (.not o.decided.ok)) (idsT L (v.commands.get i).rejection o.decided.rejection) ++
-      guardIds (andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))) (o.finish.shownT L (shapes v))
+      guardIds (andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))) (o.finish.shownT L (shapes v) o.finish.events)
   | .query i _ _, .query o =>
     guardIds (o.admitted) (idsT L (v.queries.get i).result o.result)
-  | .response .., .response o => guardIds o.holds (o.finish.shownT L (shapes v))
+  | .response .., .response o => guardIds o.holds (o.finish.shownT L (shapes v) o.finish.events)
   | .unmatched .., .unmatched _ => []
-  | .event .., .event o => o.shownT L (shapes v)
-  | .clock .., .clock o | .timer .., .clock o => guardIds o.taken (o.finish.shownT L (shapes v))
+  -- The first event slot holds the event `wrap` makes, which no out line shows (`Input.shownEvents`).
+  | .event .., .event o => o.shownT L (shapes v) (o.events.drop 1)
+  | .clock .., .clock o | .timer .., .clock o => guardIds o.taken (o.finish.shownT L (shapes v) o.finish.events)
 
 end
 
@@ -176,10 +179,29 @@ theorem events_exact {v : ServiceV} {S : List (Slot [L.sort v.event])} {evs : Li
       exact ids_exact v.event x0 (hx0 ▸ hyz)) S sv hS _ hh).congr fun i => ?_
   exact (mem_flatMap_map (Ty.up v.event v.event_isStructureFree) (fun y => idsOf_up v.event v.event_isStructureFree y i) evs).symm
 
+/-- An event line's step's first event slot, which always holds, holds the event its `wrap` makes. -/
+theorem eventsRel_wrapped {v : ServiceV} {i : Fin v.subscriptions.length} {value : (v.subscriptions.get i).event.den0}
+    {y : SlotItems [L.sort v.event]} {rest : List (Slot [L.sort v.event])} {evs : List v.event.den0}
+    (h : EventsRel M L ((.bool true, y) :: rest) evs) :
+    EventsRel M L (((.bool true, y) :: rest).drop 1) ((Input.event i value).shownEvents evs) := by
+  obtain ⟨sv, hS, hh⟩ := h
+  match sv, evs, hS with
+  | (b, vs) :: sv', e :: evs', ⟨hb, _, hS'⟩ =>
+    have hb : b = true := by simpa [Term.denote] using hb.symm
+    subst hb
+    simp only [Holds2, occupied, List.filterMap_cons, ite_true, List.map_cons, Forall2] at hh
+    exact ⟨sv', hS', hh.2⟩
+  | (b, vs) :: sv', [], ⟨hb, _, _⟩ =>
+    have hb : b = true := by simpa [Term.denote] using hb.symm
+    subst hb
+    simp [Holds2, occupied, Forall2] at hh
+
+/-- The ids a step's end shows, of the event slots `S` that hold the events the input `x` writes. -/
 theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Stepped v} (hF : Finished M L shs fo s0 a r)
-    (hnf : ∀ f, r.outcome ≠ .halted (.fault f)) (ha : a.events = []) (ho : a.out = []) :
-    IdsExact M L (fo.shownT L shs) (r.shownIds) := by
+    (hnf : ∀ f, r.outcome ≠ .halted (.fault f)) (ha : a.events = []) (ho : a.out = []) {x : Input v}
+    {S : List (Slot [L.sort v.event])} (hS : ∀ evs, EventsRel M L fo.events evs → EventsRel M L S (x.shownEvents evs)) :
+    IdsExact M L (fo.shownT L shs S) (r.shownIds x) := by
   obtain ⟨-, hF⟩ := hF
   split at hF
   · subst hF; exact absurd rfl (hnf _)
@@ -188,14 +210,14 @@ theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     · obtain ⟨e, hE⟩ := hF
       obtain ⟨reqs, hn, hw⟩ := hE.news
       rw [hE.result]
-      refine ((events_exact hE.events).append (news_exact hn hw)).congr fun i => ?_
+      refine ((events_exact (hS _ hE.events)).append (news_exact hn hw)).congr fun i => ?_
       simp [Stepped.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
 theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true}
     {inp : SymInput L v (shapes v) n} {o : StepOut L v (shapes v) inp.stepKind} {x : Input v} {s : State v}
     (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L (shapes v) s x (step v s x))
     (hnf : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) :
-    IdsExact M L (o.shownT L inp) ((step v s x).shownIds) := by
+    IdsExact M L (o.shownT L inp) ((step v s x).shownIds x) := by
   have neg := fun (g : Term .bool) (h : ¬ Holds M g) (ps : List (Term .bool × Term (L.sort .id))) => IdsExact.guard_neg (M := M) (L := L) h ps
   cases inp with
   | command i ci ii =>
@@ -215,7 +237,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
         have hadm : ¬ Holds M (co.admitted) := fun h => by
           rw [holds_andT, holds_allT_rules, hb] at h; cases h.2
         exact ((neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _).append
-          (neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _)).congr (by simp [Stepped.shownIds])
+          (neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _)).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
       · rename_i hb
         have hadm : Holds M (co.admitted) :=
           (holds_andT _ _).2 ⟨hco, (holds_allT_rules _).2 hb⟩
@@ -228,7 +250,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
                 (andT co.decided.ok (allT (co.decided.ensures.map (·.2))))) :=
               (holds_andT _ _).2 ⟨hadm, (holds_andT _ _).2 ⟨hok, (holds_allT_rules _).2 he⟩⟩
             exact ((neg _ (fun h => ((holds_not _).1 ((holds_andT _ _).1 h).2) hok) _).append
-              ((finish_exact hrel hnf rfl rfl).guard hg)).congr (by simp)
+              ((finish_exact hrel hnf rfl rfl (x := .command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree xi)) fun _ h => h).guard hg)).congr (by simp)
         · rename_i hok
           obtain ⟨-, j, hout, hj⟩ := hrel
           have hq : r.events = [] ∧ r.out = [] := by
@@ -237,13 +259,13 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
             (holds_andT _ _).2 ⟨hadm, (holds_not _).2 (by simpa [Holds] using hok)⟩
           refine (((ids_exact _ _ hj).guard hg).append
             (neg _ (fun h => hok ((holds_andT _ _).1 ((holds_andT _ _).1 h).2).1) _)).congr fun i => ?_
-          simp only [Stepped.shownIds, hout, hq.1, hq.2, List.flatMap_nil, List.append_nil]
+          simp only [Stepped.shownIds, Input.shownEvents, Input.wraps, Bool.false_eq_true, ↓reduceIte, hout, hq.1, hq.2, List.flatMap_nil, List.append_nil]
           exact (idsOf_up _ _ j i).symm
     · subst hrel
       have hadm : ¬ Holds M (co.admitted) := fun h => by
         rename_i hco; exact hco ((holds_andT _ _).1 h).1
       exact ((neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _).append
-        (neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _)).congr (by simp [Stepped.shownIds])
+        (neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _)).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
   | query i ci ii =>
     simp only [SymInput.decode] at hdec
     obtain ⟨c, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
@@ -266,7 +288,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
           rw [holds_andT, holds_allT_rules] at h
           simp only [QueryOut.Rel, AdmitOut.invalid, show (qo.callerOk.denote M).toBool = true from h.1, h.2, ite_true] at hrel
           cases hrel
-        exact (neg _ hg _).congr fun i => by simp only [Stepped.shownIds]; rw [hout, hq1, hq2]; simp
+        exact (neg _ hg _).congr fun i => by simp only [Stepped.shownIds, Input.shownEvents, Input.wraps, Bool.false_eq_true, ↓reduceIte]; rw [hout, hq1, hq2]; simp
       | resolved w =>
         obtain ⟨t, y⟩ := w
         obtain ⟨hinv, ht, hy⟩ := hrel
@@ -280,7 +302,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
             · cases hinv
           · cases hinv
         refine ((ids_exact _ _ hy).guard hg).congr fun i => ?_
-        simp only [Stepped.shownIds]
+        simp only [Stepped.shownIds, Input.shownEvents, Input.wraps, Bool.false_eq_true, ↓reduceIte]
         rw [hout, hq1, hq2]
         simp only [List.flatMap_nil, List.append_nil]
         exact (idsOf_up _ _ y i).symm
@@ -295,10 +317,10 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
       simp only [StepOut.shownT]
       split at hrel
       · rename_i hb
-        exact (finish_exact hrel hnf rfl rfl).guard hb
+        exact (finish_exact hrel hnf rfl rfl fun _ h => h).guard hb
       · rename_i hb
         rw [hrel] at hnf ⊢
-        exact (neg _ hb _).congr (by simp [Stepped.shownIds])
+        exact (neg _ hb _).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
     · cases hdec
   | unmatched t to value =>
     simp only [SymInput.decode, decodeResponse] at hdec
@@ -307,14 +329,15 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
       obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
       cases o with | unmatched => ?_
       simp only [StepOut.Rel] at hrel
-      rw [hrel]; constructor <;> simp [StepOut.shownT, Stepped.shownIds]
+      rw [hrel]; constructor <;> simp [StepOut.shownT, Stepped.shownIds, Input.shownEvents, Input.wraps]
     · cases hdec
   | event i value =>
     simp only [SymInput.decode] at hdec
     obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
     cases o
     simp only [StepOut.Rel] at hrel
-    exact finish_exact hrel.2 hnf rfl rfl
+    obtain ⟨⟨y, rest, he⟩, hrel⟩ := hrel
+    exact finish_exact hrel hnf rfl rfl fun _ h => by rw [he] at h ⊢; exact eventsRel_wrapped h
   | clock a =>
     obtain ⟨_, rfl, -⟩ := decode_clock hdec
     cases o
@@ -327,13 +350,13 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
     · rename_i hti
       split at hrel
       · rename_i hfd
-        exact (finish_exact hrel hnf rfl rfl).guard (htk.2 ⟨hti, hfd⟩)
+        exact (finish_exact hrel hnf rfl rfl fun _ h => h).guard (htk.2 ⟨hti, hfd⟩)
       · rename_i hfd
         rw [hrel] at hnf ⊢
-        exact (neg _ (fun h => hfd (htk.1 h).2) _).congr (by simp [Stepped.shownIds])
+        exact (neg _ (fun h => hfd (htk.1 h).2) _).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
     · rename_i hti
       rw [hrel] at hnf ⊢
-      exact (neg _ (fun h => hti (htk.1 h).1) _).congr (by simp [Stepped.shownIds])
+      exact (neg _ (fun h => hti (htk.1 h).1) _).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
   | timer j k =>
     obtain ⟨_, rfl, -⟩ := decode_timer hdec
     cases o
@@ -346,13 +369,13 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
     · rename_i hti
       split at hrel
       · rename_i hfd
-        exact (finish_exact hrel hnf rfl rfl).guard (htk.2 ⟨hti, hfd⟩)
+        exact (finish_exact hrel hnf rfl rfl fun _ h => h).guard (htk.2 ⟨hti, hfd⟩)
       · rename_i hfd
         rw [hrel] at hnf ⊢
-        exact (neg _ (fun h => hfd (htk.1 h).2) _).congr (by simp [Stepped.shownIds])
+        exact (neg _ (fun h => hfd (htk.1 h).2) _).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
     · rename_i hti
       rw [hrel] at hnf ⊢
-      exact (neg _ (fun h => hti (htk.1 h).1) _).congr (by simp [Stepped.shownIds])
+      exact (neg _ (fun h => hti (htk.1 h).1) _).congr (by simp [Stepped.shownIds, Input.shownEvents, Input.wraps])
 
 end
 

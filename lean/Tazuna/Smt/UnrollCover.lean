@@ -767,11 +767,11 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (hc 
 
 def RunFits [Runnable v] : List IdV → State v → List (Input v) → Prop
   | _, _, [] => True
-  | seen, s, x :: xs => RunStep L P v hc seen s x ∧ RunFits (seen ++ (step v s x).shownIds) (step v s x).state xs
+  | seen, s, x :: xs => RunStep L P v hc seen s x ∧ RunFits (seen ++ (step v s x).shownIds x) (step v s x).state xs
 
 def runSeen [Runnable v] : List IdV → State v → List (Input v) → List IdV
   | seen, _, [] => seen
-  | seen, s, x :: xs => runSeen (seen ++ (step v s x).shownIds) (step v s x).state xs
+  | seen, s, x :: xs => runSeen (seen ++ (step v s x).shownIds x) (step v s x).state xs
 
 abbrev RunIn [Runnable v] : State v → List (Input v) → Prop :=
   Step.EachStep fun s x => (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L P v s x
