@@ -115,7 +115,7 @@ theorem tablesOf_isSome {v : ServiceV} : (ms : List (MachineV v.data v.event)) �
 
 end
 
-theorem initState_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.data} (hv : v ∈ c.spec.services)
+theorem initState_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV Nat v.data} (hv : v ∈ c.spec.services)
     (he : (embedV (Layout.ofService v bnd) v.data (Ty.up _ v.data_isStructureFree v.initial)).isSome = true) :
     (initState (Layout.ofService v bnd) v).isSome = true := by
   have hk := c.checked v hv
@@ -190,14 +190,14 @@ theorem valueTys_keysKeyable {L : Layout} {v : ServiceV} {n : Nat} (hK : ∀ t �
     exact hK _ (List.mem_append_right _ (List.mem_map_of_mem (List.get_mem _ j)))
 
 section
-variable (v : ServiceV) {bnd : BoundsV v.data}
+variable (v : ServiceV) {bnd : BoundsV Nat v.data}
 
 /-- What encoding an input kind needs of its types: the layout holds each, and each value type's tables have keyable
 keys. -/
 def KindAvail (tb : Nat) {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v) n) : Prop :=
   (∀ t ∈ inp.tys, Avail tb (Layout.ofService v bnd) t) ∧ ∀ t ∈ inp.valueTys, t.keysKeyable = true
 
-theorem KindAvail.valueTys {v : ServiceV} {bnd : BoundsV v.data} {n : Nat}
+theorem KindAvail.valueTys {v : ServiceV} {bnd : BoundsV Nat v.data} {n : Nat}
     {inp : SymInput (Layout.ofService v bnd) v (shapes v) n} (ha : KindAvail (bnd := bnd) v tb inp) :
     ∀ t ∈ inp.valueTys, Avail tb (Layout.ofService v bnd) t :=
   fun _ ht => ha.1 _ (SymInput.mem_tys_of_valueTys ht)
@@ -323,7 +323,7 @@ theorem sound_error {α : Type} {p : α → Prop} {x : Except EncodeGap α} {r :
   subst hx; exact h
 
 section
-variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.data} (hv : v ∈ c.spec.services) (T : List TypeDecl)
+variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV Nat v.data} (hv : v ∈ c.spec.services) (T : List TypeDecl)
   (senv : ServiceEnv (Layout.ofService v bnd) c.P v (shapes v))
 include hv
 
@@ -403,7 +403,7 @@ theorem unrollBase_ofService (fs : List (Option (PickKind v))) :
 
 end
 
-theorem stateTys_avail (v : ServiceV) {bnd : BoundsV v.data} (hS : ∀ t ∈ stepTys v, t.within tb = true) :
+theorem stateTys_avail (v : ServiceV) {bnd : BoundsV Nat v.data} (hS : ∀ t ∈ stepTys v, t.within tb = true) :
     ∀ t ∈ stateTys v (shapes v), Avail tb (Layout.ofService v bnd) t := by
   intro t ht
   simp only [stateTys, List.mem_append, List.mem_map] at ht
@@ -417,7 +417,7 @@ theorem stateTys_avail (v : ServiceV) {bnd : BoundsV v.data} (hS : ∀ t ∈ ste
   · exact avail_stepTy v hS (table_mem_stepTys hm)
 
 section
-variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.data} (hv : v ∈ c.spec.services) (T : List TypeDecl)
+variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV Nat v.data} (hv : v ∈ c.spec.services) (T : List TypeDecl)
   (senv : ServiceEnv (Layout.ofService v bnd) c.P v (shapes v)) {coded : StateCoded (Layout.ofService v bnd) v}
 include hv
 

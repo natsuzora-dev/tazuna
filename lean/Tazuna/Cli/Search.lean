@@ -31,7 +31,7 @@ section
 variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
 
 /-- The base of `d` steps, which encodes with no gap up to the scope's steps (`Encodes.runAt`). -/
-def depthBase (d : Nat) (hd : d ≤ s.b.maxStepsNat) : DepthBase s d :=
+def depthBase (d : Nat) (hd : d ≤ s.b.maxSteps) : DepthBase s d :=
   let ⟨B, hB⟩ := okOf (unrollBase s.L c.P s.v s.senv (List.replicate d none))
     (let ⟨B, hB, _⟩ := s.encodes.runAt hd; ⟨B, hB⟩)
   let shared := (ShareCommon.State.mk Lean.ShareCommon.persistentObjectFactory).shareCommon B
@@ -43,11 +43,11 @@ def DepthBase.run {d : Nat} (b : DepthBase s d) (shorter : (j : Fin d) → Depth
       (cubePrefix (shorter j).base b.base).contextScript.sentPrefix solver.header b.base.script.lits }
 
 include solver in
-theorem DepthRun.nonempty (d : Nat) (hd : d ≤ s.b.maxStepsNat) : Nonempty (DepthRun s d) :=
+theorem DepthRun.nonempty (d : Nat) (hd : d ≤ s.b.maxSteps) : Nonempty (DepthRun s d) :=
   ⟨DepthBase.run solver s (depthBase s d hd) fun j => Classical.choice (DepthRun.nonempty j (by omega))⟩
 
 /-- A cell per depth below `n`, none claimed. -/
-def newDepths : (n : Nat) → n ≤ s.b.maxStepsNat + 1 → BaseIO (Depths s n)
+def newDepths : (n : Nat) → n ≤ s.b.maxSteps + 1 → BaseIO (Depths s n)
   | 0, _ => pure fun j => j.elim0
   | n + 1, hn => do
     let ds ← newDepths n (by omega)
@@ -58,7 +58,7 @@ def newDepths : (n : Nat) → n ≤ s.b.maxStepsNat + 1 → BaseIO (Depths s n)
 /-- The runs of each depth below `m`. The job that claims a depth builds it, within `builders`' permits, from the
 shorter depths' runs; a depth claimed before is waited for, and its builder waits only on shorter depths. So a depth
 is built only once some job needs it, and the jobs that need it wait for it. -/
-def depthsUpTo (builders : Std.Semaphore) {n : Nat} (hn : n ≤ s.b.maxStepsNat + 1) (ds : Depths s n) :
+def depthsUpTo (builders : Std.Semaphore) {n : Nat} (hn : n ≤ s.b.maxSteps + 1) (ds : Depths s n) :
     (m : Nat) → m ≤ n → IO ((j : Fin m) → DepthRun s j)
   | 0, _ => pure fun j => j.elim0
   | m + 1, hm => do
@@ -71,8 +71,8 @@ def depthsUpTo (builders : Std.Semaphore) {n : Nat} (hn : n ≤ s.b.maxStepsNat 
       else IO.wait cell.run.result!
     pure fun j => Fin.lastCases (motive := fun j => DepthRun s j) r shorter j
 
-def depthBases (rs : (j : Fin (s.b.maxStepsNat + 1)) → DepthRun s j) : DepthBases s.L c.P s.v s.senv := fun j =>
-  if h : j < s.b.maxStepsNat + 1 then
+def depthBases (rs : (j : Fin (s.b.maxSteps + 1)) → DepthRun s j) : DepthBases s.L c.P s.v s.senv := fun j =>
+  if h : j < s.b.maxSteps + 1 then
     let r := rs ⟨j, h⟩
     some ⟨r.base, r.eq, s.encodes.gaps_at (Nat.le_of_lt_succ h) r.eq⟩
   else none
@@ -151,7 +151,7 @@ variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
 
 /-- The cubes of runs of up to the scope's steps, `cube` giving each a run: it fixes a step for each pick, and it
 encodes wherever the all-kinds runs as long encode (`hcube`). -/
-def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : Depths s (s.b.maxStepsNat + 1))
+def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : Depths s (s.b.maxSteps + 1))
     (cube : CubeFn s.L s.v s.senv.nT)
     (hcube : ∀ j B (ps : Cube s.v), unrollBase s.L c.P s.v s.senv (List.replicate j none) = .ok B →
       (∀ n ≤ ps.1.length, ∃ Bd, unrollBase s.L c.P s.v s.senv (List.replicate (j + n) none) = .ok Bd) →
@@ -161,8 +161,8 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
   let fail (m : String) : Except String (SearchResult s cube dead α) := .error s!"service {s.v.name}, {what}: {m}"
   let L := s.L
   let mut certs : Array CoverCert := #[]
-  for hd : d in List.range' 1 s.b.maxStepsNat do
-    have hd : 0 < d ∧ d < s.b.maxStepsNat + 1 := by have := List.mem_range'_1.1 hd; omega
+  for hd : d in List.range' 1 s.b.maxSteps do
+    have hd : 0 < d ∧ d < s.b.maxSteps + 1 := by have := List.mem_range'_1.1 hd; omega
     let rs ← depthsUpTo solver s builders (Nat.le_refl _) ds (d + 1) (by omega)
     let rd := rs ⟨d, by omega⟩
     let prepare (ps : {ps : Cube s.v // ps.1.length ≤ d}) :
@@ -171,7 +171,7 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       if ps.1.getLast?.any dead then none else
       let rj := rs ⟨d - ps.1.length, by omega⟩
       have henc := hcube _ rj.base ps rj.eq fun n hn =>
-        let ⟨B, hB, _⟩ := s.encodes.runAt (show d - ps.1.length + n ≤ s.b.maxStepsNat by omega); ⟨B, hB⟩
+        let ⟨B, hB, _⟩ := s.encodes.runAt (show d - ps.1.length + n ≤ s.b.maxSteps by omega); ⟨B, hB⟩
       match h : cube rj.base ps.1 with
       | none | some (.error _) => absurd henc (by rw [h]; rintro ⟨_, ⟨⟩⟩)
       | some (.ok C) => C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1)

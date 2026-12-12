@@ -352,7 +352,7 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
       continue
     let sc := (cm.scope v sv.mem).1
     let tries := triesOf c sc v
-    let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepthNat, sc.maxStatesNat, _, rfl,
+    let e : BfsRun v := ⟨sv.L.written, tries, sc.maxDepth, sc.maxStates, _, rfl,
       by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2,
       IdFacts.of (c.checked v sv.mem) (c.equivariant v sv.mem)⟩
     let found := e.found

@@ -847,7 +847,7 @@ end
 
 
 section
-variable (v : ServiceV) {bnd : BoundsV v.data}
+variable (v : ServiceV) {bnd : BoundsV Nat v.data}
 
 theorem avail_use (hw : ∀ t ∈ useTys v (Layout.kindsOf v), t.within tb = true) {t : Ty}
     (ht : t ∈ useTys v (Layout.kindsOf v)) : Avail tb (Layout.ofService v bnd) t := ⟨hw t ht, fun hs =>
@@ -901,7 +901,7 @@ theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : ExternalShape v.even
     · cases hrs
   | command _ | query _ | ownCommand _ | ownQuery _ | topic _ _ => simp at hrs
 
-theorem ownersOk_ofService (v : ServiceV) {bnd : BoundsV v.data} :
+theorem ownersOk_ofService (v : ServiceV) {bnd : BoundsV Nat v.data} :
     ∀ key ∈ (Layout.ofService v bnd).externalsOf v.event, (key.owner v.declared).isSome = true := by
   intro key hk
   simp only [Layout.externalsOf, List.mem_filter] at hk
@@ -1083,7 +1083,7 @@ theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {v : ServiceV} (hk :
   · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hsub)))
 
 section
-variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.data} (hv : v ∈ c.spec.services)
+variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV Nat v.data} (hv : v ∈ c.spec.services)
 include hv
 
 theorem Closure.uses_sub {t : Ty} {f : Closure t} (hf : f.asSite ∈ c.P) : ∀ s ∈ f.uses sitesC, s ∈ c.P := by

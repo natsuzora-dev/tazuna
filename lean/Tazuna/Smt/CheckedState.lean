@@ -30,7 +30,7 @@ theorem embeddable_pending {e : Ty} {shs : List (PendingShape e)} (he : (pending
 end
 
 section
-variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.data}
+variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV Nat v.data}
 
 theorem stepTys_has (hk : Checked defs.sites v) : ∀ t ∈ stepTys v, (Layout.ofService v bnd).Has t := by
   obtain ⟨⟨her, -⟩, hms, hep, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hk.stateTysOk

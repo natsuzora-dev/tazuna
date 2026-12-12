@@ -872,14 +872,14 @@ def DeclKind.named (k : DeclKind) : Option String → String → String
   | some o, n => s!"{k.text} {o}.{n}"
   | none, n => s!"{k.text} {n}"
 
-def ValuesForV.owner (v : ServiceV) (vs : ValuesForV) : Option String :=
+def ValuesForV.owner {N : Type} (v : ServiceV) (vs : ValuesForV N) : Option String :=
   match vs.input with
   | .topic n t _ => (v.subscriptions.find? fun sub => sub.handle == n && (Ty.same sub.event t).isSome).bind (·.declaredBy)
   | d => (v.declared.find? fun (_, d') => d'.key.same d.key).map (·.1)
 
-def ValuesForV.text (v : ServiceV) (vs : ValuesForV) : String := vs.input.kind.named (vs.owner v) vs.input.name
+def ValuesForV.text {N : Type} (v : ServiceV) (vs : ValuesForV N) : String := vs.input.kind.named (vs.owner v) vs.input.name
 
-def ModelV.leasts (m : ModelV) : List Least :=
+def ModelV.leasts (m : ModelV Int) : List Least :=
   ⟨m.place, "resource_limit", m.resourceLimit, .one⟩ :: ⟨m.place, "try_limit", m.tryLimit, .one⟩ ::
     m.budgets.map (fun b => ⟨b.place, b.measure.dslName, b.limit, .zero⟩) ++
     m.scopes.flatMap fun sc =>
@@ -891,7 +891,7 @@ def ModelV.leasts (m : ModelV) : List Least :=
       [⟨sc.searchPlace, "max_steps", sc.maxSteps, .one⟩]
 
 /-- The one scope the model gives the service, of the service's data type, or why there is none. -/
-def ModelV.scopeFor (m : ModelV) (v : ServiceV) : Except ModelFinding { sc : ScopeV // sc.data = v.data } :=
+def ModelV.scopeFor (m : ModelV Int) (v : ServiceV) : Except ModelFinding { sc : ScopeV Int // sc.data = v.data } :=
   match m.scopes.filter (·.service == v.name) with
   | [] => .error (.scopePerService m.place v.name .none)
   | [sc] => match Ty.same sc.data v.data with
@@ -899,7 +899,7 @@ def ModelV.scopeFor (m : ModelV) (v : ServiceV) : Except ModelFinding { sc : Sco
     | none => .error (.scopePerService sc.place v.name .unknown)
   | _ :: sc :: _ => .error (.scopePerService sc.place v.name .several)
 
-theorem ModelV.scopeFor_mem {m : ModelV} {v : ServiceV} {sc : { sc : ScopeV // sc.data = v.data }}
+theorem ModelV.scopeFor_mem {m : ModelV Int} {v : ServiceV} {sc : { sc : ScopeV Int // sc.data = v.data }}
     (h : m.scopeFor v = .ok sc) : sc.1 ∈ m.scopes := by
   unfold ModelV.scopeFor at h
   split at h
@@ -911,7 +911,7 @@ theorem ModelV.scopeFor_mem {m : ModelV} {v : ServiceV} {sc : { sc : ScopeV // s
     · cases h
   · cases h
 
-def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
+def ModelV.illegal (spec : SpecV) (m : ModelV Int) : List ModelFinding :=
   let services := spec.services.map (·.name)
   let limit := (Least.below m.leasts).map .minimum
   let unknown := (m.scopes.filter fun sc => !services.contains sc.service).map fun sc =>
@@ -937,19 +937,20 @@ def ModelV.illegal (spec : SpecV) (m : ModelV) : List ModelFinding :=
       values ++ boundFindings
   limit ++ unknown ++ perService
 
-theorem ModelV.floors_of_illegal {spec : SpecV} {m : ModelV} (h : m.illegal spec = []) :
+theorem ModelV.floors_of_illegal {spec : SpecV} {m : ModelV Int} (h : m.illegal spec = []) :
     ∀ r ∈ m.leasts, r.least ≤ r.value := by
   simp only [ModelV.illegal] at h
   exact Least.floors_of_below (List.map_eq_nil_iff.1 (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).1).1)
 
-theorem ModelV.resourceLimit_pos {m : ModelV} (hf : ∀ r ∈ m.leasts, r.least ≤ r.value) : 0 < m.resourceLimitNat := by
+theorem ModelV.resourceLimit_pos {m : ModelV Int} (hf : ∀ r ∈ m.leasts, r.least ≤ r.value) :
+    0 < m.toNat.resourceLimit := by
   have := hf _ List.mem_cons_self
   simp only [Least.least, Floor.int] at this
-  simp only [ModelV.resourceLimitNat]
+  simp only [ModelV.toNat]
   omega
 
 /-- Check passing the model finds each service's scope. -/
-theorem ModelV.scopeFor_ok {spec : SpecV} {m : ModelV} (h : m.illegal spec = []) {v : ServiceV}
+theorem ModelV.scopeFor_ok {spec : SpecV} {m : ModelV Int} (h : m.illegal spec = []) {v : ServiceV}
     (hv : v ∈ spec.services) {f : ModelFinding} (hf : m.scopeFor v = .error f) : False := by
   simp only [ModelV.illegal] at h
   have hv' := List.flatMap_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).2 v hv

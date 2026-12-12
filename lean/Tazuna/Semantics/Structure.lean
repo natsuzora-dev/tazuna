@@ -279,28 +279,29 @@ def CollectionV.ty {d : Ty} : CollectionV d → Ty
   | .list a _ => .list a
   | .instances _ k s => .table k s
 
-structure BoundV (d : Ty) where
+/-- A model's settings hold their counts as `N`: `Int` as the model function evaluates them, `Nat` once check has
+found each at least its floor (`ModelV.toNat`). -/
+structure BoundV (N : Type) (d : Ty) where
   of : CollectionV d
-  maxItems : Int
+  maxItems : N
   place : SpecPlace
 
-structure BoundsV (d : Ty) where
-  maxItems : Int
-  except : List (BoundV d)
-  maxSteps : Int
+def BoundV.toNat {d : Ty} (c : BoundV Int d) : BoundV Nat d := { c with maxItems := c.maxItems.toNat }
+
+structure BoundsV (N : Type) (d : Ty) where
+  maxItems : N
+  except : List (BoundV N d)
+  maxSteps : N
 
 /-- The bound `bound(of:, max_items:)` writes: of the field `of` reads where its type is a table, bag or list, and
 otherwise only the place, for `Illegal.boundField`. -/
-def BoundV.ofField {d : Ty} (most : Int) (place : SpecPlace) : (c : Ty) → Fun (Ty.fn [d] c) → SpecPlace ⊕ BoundV d
+def BoundV.ofField {d : Ty} (most : Int) (place : SpecPlace) : (c : Ty) → Fun (Ty.fn [d] c) → SpecPlace ⊕ BoundV Int d
   | .table k v, f => .inr { of := .table k v f, maxItems := most, place }
   | .bag a, f => .inr { of := .bag a f, maxItems := most, place }
   | .list a, f => .inr { of := .list a f, maxItems := most, place }
   | .int, _ | .str, _ | .bool, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _ | .point _, _ | .span, _ | .id, _
   | .dsl .., _ => .inl place
 
-def BoundV.maxItemsNat {d : Ty} (c : BoundV d) : Nat := c.maxItems.toNat
-def BoundsV.maxItemsNat {d : Ty} (b : BoundsV d) : Nat := b.maxItems.toNat
-def BoundsV.maxStepsNat {d : Ty} (b : BoundsV d) : Nat := b.maxSteps.toNat
 
 structure DeadlineV (d e : Ty) where
   name : String
@@ -322,45 +323,48 @@ def Leaf.name : Leaf → String
   | .date => "Date"
   | .id => "Id"
 
-structure ValuesV where
+structure ValuesV (N : Type) where
   ints : List Int
   strings : List Str
   dates : List Int
-  outsideIds : Int
+  outsideIds : N
   place : SpecPlace
 
-def ValuesV.outsideIdsNat (vs : ValuesV) : Nat := vs.outsideIds.toNat
+def ValuesV.toNat (vs : ValuesV Int) : ValuesV Nat := { vs with outsideIds := vs.outsideIds.toNat }
 
 /-- The values one input kind takes in place of its scope's. -/
-structure ValuesForV where
+structure ValuesForV (N : Type) where
   data : Ty
   event : Ty
   caller : Ty
   input : DeclaredV data event caller
-  values : ValuesV
+  values : ValuesV N
   place : SpecPlace
 
-structure ExploreV where
-  maxDepth : Int
-  maxStates : Int
+def ValuesForV.toNat (vs : ValuesForV Int) : ValuesForV Nat := { vs with values := vs.values.toNat }
+
+/-- `advances` are lengths of time, added to instants, so they stay `Int`. -/
+structure ExploreV (N : Type) where
+  maxDepth : N
+  maxStates : N
   advances : List Int
-  values : ValuesV
-  valuesExcept : List ValuesForV
+  values : ValuesV N
+  valuesExcept : List (ValuesForV N)
   place : SpecPlace
 
-structure ScopeV where
+structure ScopeV (N : Type) where
   service : String
   data : Ty
-  maxItems : Int
-  except : List (BoundV data)
+  maxItems : N
+  except : List (BoundV N data)
   /-- Where a `bound` reads what is no table, bag or list. -/
   notCollections : List SpecPlace
-  maxDepth : Int
-  maxStates : Int
+  maxDepth : N
+  maxStates : N
   advances : List Int
-  values : ValuesV
-  valuesExcept : List ValuesForV
-  maxSteps : Int
+  values : ValuesV N
+  valuesExcept : List (ValuesForV N)
+  maxSteps : N
   /-- Where the model writes the scope, its `bounds`, its `explore` and its `search`. -/
   place : SpecPlace
   boundsPlace : SpecPlace
@@ -546,25 +550,31 @@ def Measure.dslName : Measure → String
   | .states => "states"
   | .stepsRun => "steps_run"
 
-structure BudgetV where
+structure BudgetV (N : Type) where
   measure : Measure
-  limit : Int
+  limit : N
   place : SpecPlace
 
-structure ModelV where
-  scopes : List ScopeV
-  resourceLimit : Int
-  tryLimit : Int
-  budgets : List BudgetV
+structure ModelV (N : Type) where
+  scopes : List (ScopeV N)
+  resourceLimit : N
+  tryLimit : N
+  budgets : List (BudgetV N)
   place : SpecPlace
+
+def ScopeV.toNat (sc : ScopeV Int) : ScopeV Nat :=
+  { sc with maxItems := sc.maxItems.toNat, except := sc.except.map BoundV.toNat, maxDepth := sc.maxDepth.toNat,
+            maxStates := sc.maxStates.toNat, values := sc.values.toNat, valuesExcept := sc.valuesExcept.map ValuesForV.toNat,
+            maxSteps := sc.maxSteps.toNat }
+
+def ModelV.toNat (m : ModelV Int) : ModelV Nat :=
+  { m with scopes := m.scopes.map ScopeV.toNat, resourceLimit := m.resourceLimit.toNat, tryLimit := m.tryLimit.toNat,
+           budgets := m.budgets.map fun b => { b with limit := b.limit.toNat } }
 
 /-- The scope's bounds, of a data type its own is. -/
-def ScopeV.boundsAt (sc : ScopeV) {d : Ty} (h : sc.data = d) : BoundsV d :=
+def ScopeV.boundsAt {N : Type} (sc : ScopeV N) {d : Ty} (h : sc.data = d) : BoundsV N d :=
   { maxItems := sc.maxItems, except := h ▸ sc.except, maxSteps := sc.maxSteps }
 
-def ScopeV.maxDepthNat (sc : ScopeV) : Nat := sc.maxDepth.toNat
-def ScopeV.maxStatesNat (sc : ScopeV) : Nat := sc.maxStates.toNat
-def ModelV.resourceLimitNat (m : ModelV) : Nat := m.resourceLimit.toNat
 
 def Dsl.val : Dsl → List Ty → Carrier
   | .fresh, _ => Dsl.base .fresh []
@@ -591,15 +601,15 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .inputKind, [r] => (e : Ty) × (c : Ty) × DeclaredV r e c
       | .request, [e] => RequestV e
       | .subscription, [e] => SubscriptionDecl e
-      | .model, _ => ModelV
-      | .scope, _ => ScopeV
-      | .explore, _ => ExploreV
+      | .model, _ => ModelV Int
+      | .scope, _ => ScopeV Int
+      | .explore, _ => ExploreV Int
       | .search, _ => Int × SpecPlace
-      | .values, _ => ValuesV
-      | .valuesFor, _ => ValuesForV
-      | .budgets, _ => List BudgetV
-      | .bounds, [r] => Int × List (SpecPlace ⊕ BoundV r) × SpecPlace
-      | .bound, [r] => SpecPlace ⊕ BoundV r
+      | .values, _ => ValuesV Int
+      | .valuesFor, _ => ValuesForV Int
+      | .budgets, _ => List (BudgetV Int)
+      | .bounds, [r] => Int × List (SpecPlace ⊕ BoundV Int r) × SpecPlace
+      | .bound, [r] => SpecPlace ⊕ BoundV Int r
       | .deadline, [r, e] => DeadlineV r e
       | .closure, [t] => Fun t
       | .requestClosure, [.fn ps r] => RequestFun ps r

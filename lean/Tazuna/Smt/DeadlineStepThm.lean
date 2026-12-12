@@ -960,7 +960,7 @@ theorem deadlineT_sound {O : Found L (Ty.option (.point .ms))} {fd : Code L (Ty.
 
 end
 
-theorem deadlineQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.data} (hv : v ∈ c.spec.services)
+theorem deadlineQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV Nat v.data} (hv : v ∈ c.spec.services)
     {deadline : DeadlineV v.data v.event} (hr : deadline ∈ v.deadlines)
     (senv : ServiceEnv (Layout.ofService v bnd) c.P v (shapes v)) {n : Nat}
     (inp : SymInput (Layout.ofService v bnd) v (shapes v) n) (a : StepAsk (Layout.ofService v bnd) v inp.stepKind) :

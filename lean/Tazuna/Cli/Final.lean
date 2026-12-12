@@ -101,7 +101,7 @@ theorem Flow.result_proof {t : Target} {f : Flow t} {p : ProveEnd t} (hp : f.pro
 
 /-- The line of a target with the result `r`: its type says the line is of the kind `TargetKind.of` gives, the
 spec's table of verdicts. -/
-def Result.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV rt) (limit : Int) :
+def Result.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV Nat rt) (limit : Int) :
     (r : Result a.target) → LineOf (.target (TargetKind.of a.target.breakable r.settled))
   | .proof as =>
     match a.target.breakable with
@@ -123,7 +123,7 @@ def targetLines {c : CheckedSpec} (rm : SessionModel) (services : List (ServiceT
       let key := targetId sv.v t.target
       some ⟨_, Result.line (t.aim key) rm.name sv.b rm.model.resourceLimit ((t.aim_target key).symm ▸ f.result)⟩
 
-def printBudgets (name : String) (m : ModelV) (scripts : Nat) (explored : Option ExploreSpent) :
+def printBudgets (name : String) (m : ModelV Nat) (scripts : Nat) (explored : Option ExploreSpent) :
     CliM Unit := do
   for measure in Measure.all do
     let some b := m.budgets.find? (·.measure == measure) | continue
@@ -138,7 +138,7 @@ def printBudgets (name : String) (m : ModelV) (scripts : Nat) (explored : Option
 def startSession (name : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Session) := do
   let some cm ← c.model name | return none
   let solver ← Solver.find
-  return some { cm, name, root := c.root, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
+  return some { cm, name, root := c.root, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimit, cm.resourceLimitPos⟩ } }
 
 def endSession (r : Session) (spent : Option ExploreSpent) (services : List (ServiceTargets r.cm.checked)) : CliM Unit := do
   printBudgets r.name r.cm.model (← r.solver.scripts.get) spent

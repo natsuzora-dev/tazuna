@@ -19,16 +19,16 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 def noLeanValue : String := "holds a string with a surrogate code point, which no Lean string holds"
 
 /-- What explore tries of the service in the scope `sc`. -/
-def triesOf (c : CheckedSpec) (sc : ScopeV) (v : ServiceV) : Explore.Tries :=
+def triesOf (c : CheckedSpec) (sc : ScopeV Nat) (v : ServiceV) : Explore.Tries :=
   { scope := sc, named := c.program.defs.namedIds, spans := c.program.defs.spans, limits := Explore.kindLimits v }
 
 /-- A checked service at a model's bounds, whose encodings all have terms. -/
 structure CheckedService (c : CheckedSpec) where
   v : ServiceV
   mem : v ∈ c.spec.services
-  b : BoundsV v.data
+  b : BoundsV Nat v.data
   senv : ServiceEnv (Layout.ofService v b) c.P v (shapes v)
-  encodes : Encodes (Layout.ofService v b) c.P v senv (stateCoded_ofService c.program.defs (c.checked v mem)) b.maxStepsNat
+  encodes : Encodes (Layout.ofService v b) c.P v senv (stateCoded_ofService c.program.defs (c.checked v mem)) b.maxSteps
   init : initFits (Layout.ofService v b) v = true
 
 instance {c : CheckedSpec} (sv : CheckedService c) : Runnable sv.v := c.runnable sv.mem

@@ -48,10 +48,10 @@ theorem requests_mem_stepTys {v : ServiceV} {m : MachineV v.data v.event} (hm : 
 -- `reachSites`, `reachTys` and `reachLits` are irreducible: elaborating a type that holds the layout
 @[irreducible] def reachSites (v : ServiceV) : List AnySite := (rootFuns v).flatMap (·.2.uses sitesC)
 
-def scopeFuns (v : ServiceV) (b : BoundsV v.data) : List AnyClosure :=
+def scopeFuns (v : ServiceV) (b : BoundsV Nat v.data) : List AnyClosure :=
   rootFuns v ++ b.except.filterMap (·.of.fn?)
 
-@[irreducible] def reachTys (v : ServiceV) (b : BoundsV v.data) : List Ty :=
+@[irreducible] def reachTys (v : ServiceV) (b : BoundsV Nat v.data) : List Ty :=
   (scopeFuns v b).flatMap fun r => r.2.Γ ++ r.2.uses tysC
 
 @[irreducible] def reachLits (v : ServiceV) : List (Ty × Nat) := (rootFuns v).flatMap (·.2.uses litsC)
@@ -143,7 +143,7 @@ def heldTys (v : ServiceV) : List Ty :=
 def _root_.Tazuna.Ir.ServiceV.holds (v : ServiceV) (t : Ty) : Bool :=
   (Ty.collectionsOf (heldTys v)).any fun u => (Ty.same u t).isSome
 
-def stepSlots (v : ServiceV) (b : BoundsV v.data) (lits caps : List (Ty × Nat)) (t : Ty) : Nat :=
+def stepSlots (v : ServiceV) (b : BoundsV Nat v.data) (lits caps : List (Ty × Nat)) (t : Ty) : Nat :=
   let written (t : Ty) : Nat := max (longestLit lits t) (longestCap caps t)
   let bound : Nat := match t with
     | .table k w =>
@@ -155,7 +155,7 @@ def stepSlots (v : ServiceV) (b : BoundsV v.data) (lits caps : List (Ty × Nat))
     | t => boundSlots b t
   max bound (written t)
 
-def Layout.ofService (v : ServiceV) (b : BoundsV v.data) : Layout :=
+def Layout.ofService (v : ServiceV) (b : BoundsV Nat v.data) : Layout :=
   Layout.addTys (stepSlots v b (reachLits v) (reachCaps v)) { Layout.kindsOf v with written := b.written }
     ((stepTys v ++ reachTys v b ++ useTys v (Layout.kindsOf v)).filter Ty.sortable)
 
@@ -164,7 +164,7 @@ theorem hasWiths_mem {L : Layout} {D : Dsl → List Ty → Prop} : {ts : List Ty
   | _ :: _, ⟨h, _⟩, _, .head _ => h
   | _ :: _, ⟨_, h⟩, t, .tail _ ht => hasWiths_mem h t ht
 
-theorem ofService_has (v : ServiceV) (b : BoundsV v.data) :
+theorem ofService_has (v : ServiceV) (b : BoundsV Nat v.data) :
     ∀ t ∈ (stepTys v ++ reachTys v b ++ useTys v (Layout.kindsOf v)).filter Ty.sortable,
       (Layout.ofService v b).Has t :=
   hasWiths_mem (Layout.addTys_has _ _ _)
@@ -269,7 +269,7 @@ theorem count_of_slotted {S : Ty → Nat} {K L : Layout} (h : Slotted S K L) {t 
   subst hu
   exact h.1 _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
 
-theorem stepSlots_noCollection (v : ServiceV) (b : BoundsV v.data) (lits caps : List (Ty × Nat)) {t : Ty}
+theorem stepSlots_noCollection (v : ServiceV) (b : BoundsV Nat v.data) (lits caps : List (Ty × Nat)) {t : Ty}
     (ht : ∀ k w, t ≠ .table k w) (hl : ∀ a, t ≠ .list a) (hb : ∀ a, t ≠ .bag a) : stepSlots v b lits caps t = 0 := by
   cases t with
   | table k w => exact absurd rfl (ht k w)
@@ -277,7 +277,7 @@ theorem stepSlots_noCollection (v : ServiceV) (b : BoundsV v.data) (lits caps : 
   | bag a => exact absurd rfl (hb a)
   | _ => rfl
 
-theorem ofService_count (v : ServiceV) (b : BoundsV v.data) {t : Ty}
+theorem ofService_count (v : ServiceV) (b : BoundsV Nat v.data) {t : Ty}
     (hf : ((Layout.ofService v b).find? t).isSome = true) :
     (Layout.ofService v b).count t =
       Layout.requestSlots (stepSlots v b (reachLits v) (reachCaps v)) (Layout.kindsOf v) t := by
@@ -291,11 +291,11 @@ theorem ofService_count (v : ServiceV) (b : BoundsV v.data) {t : Ty}
     | _ => simp [Layout.requestSlots, stepSlots_noCollection v b (reachLits v) (reachCaps v) ht hl hb]
   exact count_of_slotted (slotted_addTys hS (And.intro (fun p hp => nomatch hp) ⟨rfl, rfl⟩) _) hf
 
-theorem stepSlots_cap_ge (v : ServiceV) (b : BoundsV v.data) (lits caps : List (Ty × Nat)) (t : Ty) :
+theorem stepSlots_cap_ge (v : ServiceV) (b : BoundsV Nat v.data) (lits caps : List (Ty × Nat)) (t : Ty) :
     longestCap caps t ≤ stepSlots v b lits caps t := by
   simp only [stepSlots]; omega
 
-theorem caps_le_ofService (v : ServiceV) (b : BoundsV v.data) (u : Ty) (hd : u.isStructureFree = true)
+theorem caps_le_ofService (v : ServiceV) (b : BoundsV Nat v.data) (u : Ty) (hd : u.isStructureFree = true)
     (hf : ((Layout.ofService v b).find? u).isSome = true) :
     longestCap (reachCaps v) u ≤ (Layout.ofService v b).count u := by
   rw [ofService_count v b hf]
@@ -304,18 +304,18 @@ theorem caps_le_ofService (v : ServiceV) (b : BoundsV v.data) (u : Ty) (hd : u.i
   · simp [Ty.isStructureFree] at hd
   · exact stepSlots_cap_ge v b _ _ u
 
-theorem stepSlots_table_ge (v : ServiceV) (b : BoundsV v.data) (lits caps : List (Ty × Nat)) (k w : Ty) :
+theorem stepSlots_table_ge (v : ServiceV) (b : BoundsV Nat v.data) (lits caps : List (Ty × Nat)) (k w : Ty) :
     boundSlots b (.table k w) ≤ stepSlots v b lits caps (.table k w) := by
   simp only [stepSlots]; split <;> omega
 
-theorem stepSlots_instances (v : ServiceV) (b : BoundsV v.data) (lits caps : List (Ty × Nat)) {k w : Ty}
+theorem stepSlots_instances (v : ServiceV) (b : BoundsV Nat v.data) (lits caps : List (Ty × Nat)) {k w : Ty}
     (h : v.machines.any (fun m => (Ty.same m.table (.table k w)).isSome) = true) :
     stepSlots v b lits caps (.bag k) ≤ stepSlots v b lits caps (.table k w) := by
   simp only [stepSlots, h, ↓reduceIte, boundSlots, Ty.itemList, longestLit]
   omega
 
-theorem maxItems_le_count (v : ServiceV) (b : BoundsV v.data) (lits caps : List (Ty × Nat)) {c : BoundV v.data}
-    (hc : c ∈ b.except) : c.maxItemsNat ≤ stepSlots v b lits caps c.of.ty := by
+theorem maxItems_le_count (v : ServiceV) (b : BoundsV Nat v.data) (lits caps : List (Ty × Nat)) {c : BoundV Nat v.data}
+    (hc : c ∈ b.except) : c.maxItems ≤ stepSlots v b lits caps c.of.ty := by
   refine Nat.le_trans (maxItems_le_slots b c hc) ?_
   have hany : b.except.any (·.bounds c.of.ty) = true := List.any_eq_true.2 ⟨c, hc, by simp [BoundV.bounds, Ty_same_self]⟩
   rcases hty : c.of with ⟨k, w, f⟩ | ⟨a, f⟩ | ⟨a, f⟩ | ⟨m, k, w⟩ <;> rw [hty] at hany <;> simp only [CollectionV.ty] at hany ⊢

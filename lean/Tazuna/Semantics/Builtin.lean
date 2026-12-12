@@ -284,8 +284,8 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, place := pl }
   | .scope, ⟨pl, _⟩, args, _ => fun (v, b, ex, sr, ()) =>
     let v : { v : ServiceDecl // v.data = (Ty.param 0).inst args } := v
-    let b : Int × List (SpecPlace ⊕ BoundV ((Ty.param 0).inst args)) × SpecPlace := b
-    let ex : ExploreV := ex
+    let b : Int × List (SpecPlace ⊕ BoundV Int ((Ty.param 0).inst args)) × SpecPlace := b
+    let ex : ExploreV Int := ex
     { service := v.1.name, data := (Ty.param 0).inst args, maxItems := b.1, except := b.2.1.filterMap Sum.getRight?,
       notCollections := b.2.1.filterMap Sum.getLeft?, maxSteps := sr.1,
       maxDepth := ex.maxDepth, maxStates := ex.maxStates, advances := ex.advances,
@@ -304,7 +304,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .externalQueryInput, ⟨pl, _⟩, args, _ => fun ((name, holds), ()) =>
     ⟨Ty.nil, Ty.nil, .externalQuery name ((Ty.param 1).inst args) ((Ty.param 2).inst args) holds pl⟩
   | .budgets, ⟨pl, _⟩, _, _ => fun (questions, states, stepsRun, ()) =>
-    let limit (m : Measure) (n : (Ty.option .int).den) : List BudgetV := (Ty.toOption n).toList.map (⟨m, ·, pl⟩)
+    let limit (m : Measure) (n : (Ty.option .int).den) : List (BudgetV Int) := (Ty.toOption n).toList.map (⟨m, ·, pl⟩)
     limit .questions questions ++ limit .states states ++ limit .stepsRun stepsRun
   | .bound, ⟨pl, _⟩, args, _ => fun (field, most, ()) => BoundV.ofField most pl ((Ty.param 1).inst args) field
   | .instancesBound, ⟨pl, _⟩, args, _ => fun (m, most, ()) =>

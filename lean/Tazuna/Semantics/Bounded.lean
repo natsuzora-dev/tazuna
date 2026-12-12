@@ -15,11 +15,11 @@ def Written.le : Option Nat → Nat → Bool
   | some n, k => decide (k ≤ n)
   | none, _ => true
 
-def BoundsV.written {d : Ty} (b : BoundsV d) : Written where
-  maxItems := some b.maxItemsNat
-  fields := b.except.filterMap fun c => c.of.field?.map (·, c.maxItemsNat)
+def BoundsV.written {d : Ty} (b : BoundsV Nat d) : Written where
+  maxItems := some b.maxItems
+  fields := b.except.filterMap fun c => c.of.field?.map (·, c.maxItems)
   machines := b.except.filterMap fun c => match c.of with
-    | .instances m _ _ => some (m, c.maxItemsNat)
+    | .instances m _ _ => some (m, c.maxItems)
     | _ => none
 
 mutual

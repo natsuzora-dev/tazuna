@@ -221,7 +221,7 @@ theorem kindsOf_fields (v : ServiceV) :
     rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true] at hk
     exact hk.2
 
-theorem allSorted_ofService (v : ServiceV) {bnd : BoundsV v.data} : Layout.AllSorted (Layout.kindsOf v) (Layout.ofService v bnd) :=
+theorem allSorted_ofService (v : ServiceV) {bnd : BoundsV Nat v.data} : Layout.AllSorted (Layout.kindsOf v) (Layout.ofService v bnd) :=
   by
   obtain ⟨hK, hO⟩ := kindsOf_fields v
   exact Layout.allSorted_addTys (stepSlots v bnd (reachLits v) (reachCaps v))
@@ -233,12 +233,12 @@ theorem allSorted_ofService (v : ServiceV) {bnd : BoundsV v.data} : Layout.AllSo
       · exact (hO k hk).1) ((stepTys v ++ reachTys v bnd ++ useTys v (Layout.kindsOf v)).filter Ty.sortable)
       (fun t ht => (List.mem_filter.1 ht).2)
 
-theorem sorted_ofService (v : ServiceV) {bnd : BoundsV v.data} : SortedLayout (Layout.ofService v bnd) := by
+theorem sorted_ofService (v : ServiceV) {bnd : BoundsV Nat v.data} : SortedLayout (Layout.ofService v bnd) := by
   obtain ⟨hK, hO⟩ := kindsOf_fields v
   have hS := allSorted_ofService (bnd := bnd) v
   exact ⟨hS.1, fun k hk => hK k (hS.2.1 ▸ hk), fun k hk => hO k (hS.2.2 ▸ hk)⟩
 
-theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {v : ServiceV} {bnd : BoundsV v.data}
+theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {v : ServiceV} {bnd : BoundsV Nat v.data}
     (hk : Checked defs.sites v) :
     ∃ senv, StepEnv.of (Layout.ofService v bnd) (shapes v) = .ok senv := by
   have hs := stepTys_has (bnd := bnd) defs hk
@@ -280,7 +280,7 @@ theorem externalShapesAt_mono {ds : List (String × ExternalDeclaredV)} {e : Ty}
     exact List.mem_flatMap.2 ⟨es, sitesOf_mono h hes, List.mem_filterMap.2 ⟨a, sitesOf_mono h ha, he⟩⟩
   | command | query | ownCommand | ownQuery | topic => simp at hsh
 
-theorem covers_uses (v : ServiceV) {bnd : BoundsV v.data} {S : List AnySite}
+theorem covers_uses (v : ServiceV) {bnd : BoundsV Nat v.data} {S : List AnySite}
     (hP : ∀ s ∈ S, s ∈ reachSites v) (hw : ∀ s ∈ S, (Ty.tuple s.1).within tb = true) :
     Covers tb (Layout.ofService v bnd) S v.declared := by
   have hS' := allSorted_ofService (bnd := bnd) v
@@ -293,7 +293,7 @@ theorem covers_uses (v : ServiceV) {bnd : BoundsV v.data} {S : List AnySite}
   rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true]
   exact ⟨List.mem_flatMap.2 ⟨e, mem_eventTys (externalShapesAt_site hsh), List.mem_map_of_mem hsh⟩, hs, hd⟩
 
-theorem sends_covered (v : ServiceV) {bnd : BoundsV v.data} {r : AnyClosure} (hr : r ∈ rootFuns v) {S : List AnySite}
+theorem sends_covered (v : ServiceV) {bnd : BoundsV Nat v.data} {r : AnyClosure} (hr : r ∈ rootFuns v) {S : List AnySite}
     {Hs : List HandleSite} (hS : ∀ s ∈ S, s ∈ r.2.uses sitesC) (hH : ∀ h ∈ Hs, h ∈ r.2.uses handlesC) (hP : ∀ s ∈ S, s ∈ reachSites v) :
     ∀ w ∈ rootSends r, w.Covered (Layout.ofService v bnd) S Hs := by
   have hW : (Layout.ofService v bnd).owns = (Layout.kindsOf v).owns := (allSorted_ofService (bnd := bnd) v).2.2
@@ -497,13 +497,13 @@ theorem site_within (c : CheckedSpec) {s : AnySite} (hs : s ∈ c.P) :
   · exact Ty.within_tuple.1 (c.tys.sites s hs) u hu
   · exact c.tys.nodes u (siteUses_sub _ s hs u hu)
 
-theorem avail_scope {v : ServiceV} {bnd : BoundsV v.data} {r : AnyClosure}
+theorem avail_scope {v : ServiceV} {bnd : BoundsV Nat v.data} {r : AnyClosure}
     (hr : r ∈ scopeFuns v bnd) : ∀ u ∈ r.2.Γ ++ r.2.uses tysC, u.within tb = true → Avail tb (Layout.ofService v bnd) u :=
   fun u hu hw => ⟨hw, fun hs => ofService_has v bnd u
     (List.mem_filter.2 ⟨List.mem_append_left _ (List.mem_append_right _ (by unfold reachTys; exact List.mem_flatMap.2 ⟨r, hr, hu⟩)),
       sortable_of_sorted u hs⟩)⟩
 
-theorem root_scope {v : ServiceV} {bnd : BoundsV v.data} {r : AnyClosure} (hr : r ∈ rootFuns v) :
+theorem root_scope {v : ServiceV} {bnd : BoundsV Nat v.data} {r : AnyClosure} (hr : r ∈ rootFuns v) :
     r ∈ scopeFuns v bnd := List.mem_append_left _ hr
 
 def SiteCodeOk (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (s : AnySite) :
@@ -583,7 +583,7 @@ theorem root_deadline {r : DeadlineV v.data v.event} (hr : r ∈ v.deadlines) :
 end
 
 variable {L : Layout} in
-theorem AnySite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.data} (s : AnySite)
+theorem AnySite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV Nat v.data} (s : AnySite)
     (h : SiteOk c.P v.declared c.program.defs.handles s) (hsP : s ∈ c.P) {r : AnyClosure} (hr : r ∈ rootFuns v)
     (hT : ∀ u ∈ s.source.body.uses tysC s.source.defs, u ∈ r.2.uses tysC) (hS : ∀ x ∈ s.source.body.uses sitesC s.source.defs, x ∈ r.2.uses sitesC)
     (hH : ∀ x ∈ s.source.body.uses handlesC s.source.defs, x ∈ r.2.uses handlesC) (hW : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x ∈ rootSends r)
@@ -602,7 +602,7 @@ theorem AnySite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v
   exact sound_free hfree (AnySite.code_sound hC s ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
     (fun x hx => hw x (hW x hx)) σ hσ)
 
-theorem StructureFreeSite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.data} (hv : v ∈ c.spec.services)
+theorem StructureFreeSite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV Nat v.data} (hv : v ∈ c.spec.services)
     {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) (hs : s.any ∈ c.P)
     (hr : ∃ r ∈ rootFuns v, s.any ∈ r.2.uses sitesC) :
     SiteCodeOk c.T.length (Layout.ofService v bnd) c.P v.declared c.program.defs.handles s.any :=
@@ -613,7 +613,7 @@ theorem StructureFreeSite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd :
     (ExprAt.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨Γ, t, s⟩, mem_structureFreeSites.2 hsr, hx⟩))
     (siteAndHandleFree_of_isStructureFree _ s.ht) σ ((codesOk_free Γ (siteAndHandleFrees_of_isStructureFree _ s.hΓ) σ).1 hσ)
 
-theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.data}
+theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV Nat v.data}
     (hv : v ∈ c.spec.services) {t : Ty} (f : Closure t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v)
     (hfree : t.siteAndHandleFree = true) :
     Sound c.T.length (fun p => CodeOk c.T.length (Layout.ofService v bnd) c.P v.declared c.program.defs.handles t p.1)
@@ -630,7 +630,7 @@ theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec) {v : ServiceV}
     (envCodes_ok _ _ _ _ σ hσ fun u hu => avail_scope (root_scope hr) u (List.mem_append_left _ hu)
       (site_within c hf u (List.mem_append_left _ hu)))
 
-theorem Fun.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.data} (hv : v ∈ c.spec.services)
+theorem Fun.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV Nat v.data} (hv : v ∈ c.spec.services)
     {t : Ty} (f : Fun t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v) :
     Sound c.T.length (fun p => CodeOk c.T.length (Layout.ofService v bnd) c.P v.declared c.program.defs.handles t p.1)
       (f.code (Layout.ofService v bnd)) :=

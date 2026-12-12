@@ -38,7 +38,7 @@ def verify (dir name : String) (checked : CheckedRoot) : CliM Unit := do
     | .error (n, e) => emit (LineOf.verifyMalformedFile at_ n e)
     | .ok (⟨v, hv⟩, lines) =>
       have : Runnable v := c.runnable hv
-      match replayAt v cm.model.tryLimit.toNat lines with
+      match replayAt v cm.model.tryLimit lines with
       | .passed => emit (LineOf.verifyPassed at_)
       | .differs n expected actual => emit (LineOf.verifyDiffers at_ n expected actual)
       | .notEnabled n w => emit (LineOf.verifyDiffersNotEnabled at_ n w)

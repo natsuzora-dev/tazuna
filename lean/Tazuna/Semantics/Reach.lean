@@ -117,10 +117,10 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .declared, [_, _, _], d => DeclaredV.Reach P d
   | .subscription, [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
   | .deadline, [_, _], r => DeadlineV.Reach P r
-  | .bound, [_], x => ∀ c ∈ (x : SpecPlace ⊕ BoundV _).getRight?, c.of.Reach P
-  | .bounds, [_], x => ∀ c ∈ (x : Int × List (SpecPlace ⊕ BoundV _) × SpecPlace).2.1.filterMap Sum.getRight?, c.of.Reach P
-  | .scope, _, sc => ∀ x ∈ (sc : ScopeV).except, x.of.Reach P
-  | .model, _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.except, x.of.Reach P
+  | .bound, [_], x => ∀ c ∈ (x : SpecPlace ⊕ BoundV Int _).getRight?, c.of.Reach P
+  | .bounds, [_], x => ∀ c ∈ (x : Int × List (SpecPlace ⊕ BoundV Int _) × SpecPlace).2.1.filterMap Sum.getRight?, c.of.Reach P
+  | .scope, _, sc => ∀ x ∈ (sc : ScopeV Int).except, x.of.Reach P
+  | .model, _, m => ∀ sc ∈ (m : ModelV Int).scopes, ∀ x ∈ sc.except, x.of.Reach P
   | .machine, [_, _], m => MachineV.Reach P m
   | .timers, [_, _, _], x => TimersV.Reach P x
   | .reaction, [_, _], x => ReactionV.Reach P x

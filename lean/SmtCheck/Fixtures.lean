@@ -22,7 +22,7 @@ abbrev E (t : Ty) := Expr [] [] t
 def recsE {Γ : List Ty} {d : Ty} (x : Expr [] Γ (Ty.applyContext d)) : Expr [] Γ d := .field (ft := d) "data" 0 (by simp) x default
 
 def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
-  let b : BoundsV v.data := ⟨slots, [], 1⟩
+  let b : BoundsV Nat v.data := ⟨slots, [], 1⟩
   let K := Layout.kindsOf v
   Layout.addTys (stepSlots v b (reachLits v ++ lits) (reachCaps v)) K ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter Ty.sortable)
 
