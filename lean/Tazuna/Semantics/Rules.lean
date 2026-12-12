@@ -25,8 +25,8 @@ inductive Illegal where
   /-- An `outside_id` or `fresh` call takes a name that is no string literal: check, prove and explore see which id or
   label a name is without running the spec. -/
   | nameNotLiteral
-  /-- A `command`, `query`, `topic`, `external_command`, `external_query`, `machine`, `reaction` or `deadline` call is
-  not the whole body of a function without parameters. Such a function is what the call makes: its name is that one's
+  /-- A `command`, `query`, `own_command`, `own_query`, `topic`, `external_command`, `external_query`, `machine`,
+  `reaction` or `deadline` call is not the whole body of a function without parameters. Such a function is what the call makes: its name is that one's
   name, so the spec names each once, where it defines it. -/
   | notFunctionBody
   /-- Two services or externals list one handle. A handle belongs to the one that lists it, and a request or a
