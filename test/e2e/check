@@ -81,15 +81,17 @@ for dir in */ ../trace-format/*/; do
   if [ -d "$case/old" ]; then mkdir -p "$work/$name/examples" && cp -R "$case/old" "$work/$name/examples/generated"; fi
   if [ -d "$case/outside" ]; then
     cp -R "$case/outside" "$work/$name/"
-    link=$work/$name/$(cat "$case/link")
-    mkdir -p "$(dirname "$link")"
-    ln -s "$work/$name/outside" "$link"
+    link=$(cat "$case/link")
+    mkdir -p "$work/$name/$(dirname "$link")"
+    ln -s "$work/$name/outside" "$work/$name/$link"
   fi
   run_case launch
   if [ -d "$case/outside" ]; then
     diff -r "$case/outside" "$work/$name/outside" >/dev/null ||
       { echo "e2e: $case changed files in outside/ through a symlink"; status=1; }
-    rm -f "$link"
+    rm -f "$work/$name/$link"
+    # The directories made for the link go too where the run left them empty, as git keeps no empty one in written/.
+    (cd "$work/$name" && rmdir -p "$(dirname "$link")" 2>/dev/null) || :
   fi
   if [ -d "$case/written" ]; then
     diff -r "$case/written" "$work/$name/examples/generated" >/dev/null ||
