@@ -345,7 +345,7 @@ def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.
   for ⟨sv, runs⟩ in p.services do
     let v := sv.v
     for pr in runs do
-      if pr.flow matches .settled .. then unwriteTrace (traceFile v pr.target.input)
+      if pr.flow matches .settled .. then unwriteTrace (traceFile v pr.target.exampleOf)
     -- explore covers every service `--only` keeps a target of, for its pairs of input kinds too.
     if r.opts.only.isSome && runs.all (·.flow matches .omitted) then
       services := services.push ⟨sv, runs⟩
@@ -378,7 +378,7 @@ def exploreStage (r : Run) (p : Proven r.cm.checked) : CliM (Option (Explored r.
     for pr in runs do
       let ⟨⟨t, objects⟩, .toExplore p _⟩ := pr
         | do judged := judged.push pr; continue
-      let file := traceFile v t.input
+      let file := traceFile v t.exampleOf
       let path := tracePath file
       let looked : LineOf.Looked := .explored caps (exploreAssumes firing false)
       let (later, met) : Later t × Option TraceFile := match t, objects with

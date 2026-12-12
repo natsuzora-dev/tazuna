@@ -19,7 +19,7 @@ namespace Tazuna.Cli
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
-abbrev Show := StateM Bind
+abbrev Show := StateM PartialBinding
 
 -- A report shows a value without a wire form (an outside id whose name another id has) as null.
 def wireOf (t : Ty) (x : t.den0) : Show CanonicalWire := do
@@ -114,7 +114,7 @@ def Aimed.ofDeadline {v : ServiceV} (j : Fin v.deadlines.length) : Aimed v := �
 
 def Options.keeps (o : Options) (service : ServiceV) (target : Target) : Bool :=
   match o.only with
-  | some p => p.isPrefixOf (targetKey service target)
+  | some p => p.isPrefixOf (targetId service target)
   | none => true
 
 /-- What `--only` keeps of the service. -/
@@ -1201,7 +1201,7 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
   if let some kept := opts.only then
     if !all.any fun ⟨sv, sc⟩ => sc.targets.any (judged sv.v ·.target) then
       let names := all.flatMap fun ⟨sv, sc⟩ =>
-        sc.targets.map fun t => targetKey sv.v t.target
+        sc.targets.map fun t => targetId sv.v t.target
       let such := match names with
         | n :: _ => s!", such as {n}"
         | [] => ""

@@ -151,14 +151,14 @@ theorem find?_congr_mem {α : Type} {p q : α → Bool} : (l : List α) → (∀
     · rfl
     · exact find?_congr_mem l fun x hx => h x (List.mem_cons_of_mem _ hx)
 
-theorem unreadable_congr {b b' : Bind} {t : Ty} {w : Wire} (h : ∀ x ∈ w.strs, b.ids.keyOf x = b'.ids.keyOf x) :
+theorem unreadable_congr {b b' : PartialBinding} {t : Ty} {w : Wire} (h : ∀ x ∈ w.strs, b.ids.keyOf x = b'.ids.keyOf x) :
     unreadable b t w = unreadable b' t w := by
   funext what name
   unfold unreadable
   rw [find?_congr_mem (p := fun s => (b.ids.keyOf s).isNone) (q := fun s => (b'.ids.keyOf s).isNone) w.freshNames
     fun s hs => by rw [h s (Wire.freshNames_strs w s hs)]]
 
-theorem readIn_congr (v : ServiceV) {s : State v} {b b' : Bind} {l : Line}
+theorem readIn_congr (v : ServiceV) {s : State v} {b b' : PartialBinding} {l : Line}
     (hid : ∀ x, Name.id x ∈ l.inNames → b.ids.keyOf x = b'.ids.keyOf x)
     (hw : ∀ to, Name.wire to ∈ l.inNames → b.wires.keyOf to = b'.wires.keyOf to) : readIn v s b l = readIn v s b' l := by
   have dc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, dec b.ids.keyOf t w = dec b'.ids.keyOf t w :=
@@ -246,10 +246,10 @@ theorem tryAll_complete {α : Type} {stop : Option Nat} {n : Nat} {empty : Verdi
           have := tryAll_complete (n := n) (empty := empty) ha (c' :: as') ((List.mem_cons.1 h).resolve_left (Ne.symm hc)) (f (fuel - 1) c).2
           simp [this]
 
-def SpaceCandidates.Agrees {κ : Type} (C : SpaceCandidates κ String) (b : Bind1 κ) (f : κ → String) : Prop :=
+def SpaceCandidates.Agrees {κ : Type} (C : SpaceCandidates κ String) (b : PartialBinding1 κ) (f : κ → String) : Prop :=
   ∀ k s, (k, s) ∈ b ↔ k ∈ C.keys ∧ f k = s
 
-def Agrees (b : Bind) (β : Binding) (C : Candidates) : Prop := C.ids.Agrees b.ids β.ids ∧ C.wires.Agrees b.wires β.wires
+def Agrees (b : PartialBinding) (β : Binding) (C : Candidates) : Prop := C.ids.Agrees b.ids β.ids ∧ C.wires.Agrees b.wires β.wires
 
 theorem find_pair {α : Type} {L : List (α × String)} {x : String} {y : α} (hy : (y, x) ∈ L)
     (hu : ∀ y', (y', x) ∈ L → y' = y) : (L.find? (·.2 == x)).map (·.1) = some y := by
@@ -280,9 +280,9 @@ theorem mem_bind {k : κ} {s : String} : (k, s) ∈ C.bind ↔ ([k], [s]) ∈ C.
     | ([_], [_]), h => cases h; exact hb
   · intro h; exact ⟨_, h, rfl⟩
 
-theorem keyOf_bind (hC : C.Ok) (h : C.Has f) {b : Bind1 κ} (ha : C.Agrees b f) {x : String}
+theorem keyOf_bind (hC : C.Ok) (h : C.Has f) {b : PartialBinding1 κ} (ha : C.Agrees b f) {x : String}
     (hd : x ∈ C.names → ∃ k, ([k], [x]) ∈ C.blocks) : b.keyOf x = C.bind.keyOf x := by
-  simp only [Bind1.keyOf]
+  simp only [PartialBinding1.keyOf]
   by_cases hx : x ∈ C.names
   · obtain ⟨k, hk⟩ := hd hx
     have hkm : k ∈ C.keys := mem_keys hk (by simp)
@@ -321,20 +321,20 @@ theorem lookup_isSome {α γ : Type} [BEq α] [LawfulBEq α] {a : α} {c : γ} :
       · cases e; simp at he
       · exact lookup_isSome h
 
-theorem Bind1.OneToOne.name_of_mem {κ : Type} [DecidableEq κ] {b : Bind1 κ} {f : κ → String} (h : b.OneToOne) {k : κ} {s : String}
+theorem PartialBinding1.OneToOne.name_of_mem {κ : Type} [DecidableEq κ] {b : PartialBinding1 κ} {f : κ → String} (h : b.OneToOne) {k : κ} {s : String}
     (hk : (k, s) ∈ b) : b.over f k = s := by
   obtain ⟨s', hs'⟩ := lookup_isSome hk
-  simp only [Bind1.over, hs']
+  simp only [PartialBinding1.over, hs']
   exact h.keys k s' s (lookup_mem hs') hk
 
-theorem Bind1.OneToOne.keyOf_of_mem {κ : Type} {b : Bind1 κ} (h : b.OneToOne) {k : κ} {s : String}
+theorem PartialBinding1.OneToOne.keyOf_of_mem {κ : Type} {b : PartialBinding1 κ} (h : b.OneToOne) {k : κ} {s : String}
     (hk : (k, s) ∈ b) : b.keyOf s = some k :=
   find_pair hk fun _ hy => h.names _ k s hy hk
 
-theorem Bind.name_id {b : Bind} {β : Binding} (h : b.OneToOne) {x : IdV} {s : String} (hx : (x, s) ∈ b.ids) :
+theorem PartialBinding.name_id {b : PartialBinding} {β : Binding} (h : b.OneToOne) {x : IdV} {s : String} (hx : (x, s) ∈ b.ids) :
     b.name β (.id x) = .id s := congrArg Name.id (h.ids.name_of_mem hx)
 
-theorem Bind.name_wire {b : Bind} {β : Binding} (h : b.OneToOne) {n : Nat} {s : String} (hn : (n, s) ∈ b.wires) :
+theorem PartialBinding.name_wire {b : PartialBinding} {β : Binding} (h : b.OneToOne) {n : Nat} {s : String} (hn : (n, s) ∈ b.wires) :
     b.name β (.wire n) = .wire s := congrArg Name.wire (h.wires.name_of_mem hn)
 
 theorem map_inj_of {α γ : Type} {f : α → γ} (hf : ∀ a b, f a = f b → a = b) :
@@ -407,29 +407,29 @@ theorem treeW_body {β : Key → Name} {e : Expect v} {l : Line} (h : TreeW v β
   simp only [Tree.map, Tree.maps_eq, List.map_cons, List.map_nil, Tree.same_seq, Forall2] at hs
   exact ⟨b, bl, hb, hbl, hs.2.1⟩
 
-theorem Bind1.keyOf_mem {κ : Type} {b : Bind1 κ} {s : String} {k : κ} (h : b.keyOf s = some k) : (k, s) ∈ b := by
-  simp only [Bind1.keyOf, Option.map_eq_some_iff] at h
+theorem PartialBinding1.keyOf_mem {κ : Type} {b : PartialBinding1 κ} {s : String} {k : κ} (h : b.keyOf s = some k) : (k, s) ∈ b := by
+  simp only [PartialBinding1.keyOf, Option.map_eq_some_iff] at h
   obtain ⟨p, hp, rfl⟩ := h
   have h2 : p.2 = s := by simpa using List.find?_some hp
   rw [← h2]; exact List.mem_of_find?_eq_some hp
 
-theorem Bind.undoes {b : Bind} {β : Binding} (hone : b.OneToOne) {ks : List Key} (hk : ∀ k ∈ ks, b.Binds k) :
+theorem PartialBinding.undoes {b : PartialBinding} {β : Binding} (hone : b.OneToOne) {ks : List Key} (hk : ∀ k ∈ ks, b.Binds k) :
     Undoes b.ids.keyOf (b.name β) ks := fun i s hi he => by
   obtain ⟨t, ht⟩ := hk _ hi
-  rw [Bind.name_id hone ht] at he
+  rw [PartialBinding.name_id hone ht] at he
   have hts : t = s := by injection he
   subst hts
   exact hone.ids.keyOf_of_mem ht
 
-theorem writes_of_tree {b : Bind} {β : Binding} (hone : b.OneToOne) {t : Ty} (hc : t.comparable = true) {x : t.den0} {w : Wire}
+theorem writes_of_tree {b : PartialBinding} {β : Binding} (hone : b.OneToOne) {t : Ty} (hc : t.comparable = true) {x : t.den0} {w : Wire}
     {te : Tree Key} {tl : Tree Name} (h1 : valTree t x = some te) (h2 : wireTree t w = some tl)
     (h3 : Tree.Same (te.map (b.name β)) tl) (hk : ∀ k ∈ te.leaves, b.Binds k) : b.Writes t x w :=
-  tree_dec b.ids.keyOf (b.name β) t hc x w te tl h1 h2 h3 (Bind.undoes hone hk)
+  tree_dec b.ids.keyOf (b.name β) t hc x w te tl h1 h2 h3 (PartialBinding.undoes hone hk)
 
-theorem tree_of_writes {b : Bind} {β : Binding} (hone : b.OneToOne) {t : Ty} {x : t.den0} {w : Wire} (h : b.Writes t x w) :
+theorem tree_of_writes {b : PartialBinding} {β : Binding} (hone : b.OneToOne) {t : Ty} {x : t.den0} {w : Wire} (h : b.Writes t x w) :
     ∃ te tl, valTree t x = some te ∧ wireTree t w = some tl ∧ Tree.Same (te.map (b.name β)) tl := by
   obtain ⟨y, hy, hs⟩ := h
-  obtain ⟨te, tl, h1, h2, h3⟩ := dec_tree b.ids.keyOf (b.name β) (fun _ _ h => Bind.name_id hone (Bind1.keyOf_mem h)) t w y hy
+  obtain ⟨te, tl, h1, h2, h3⟩ := dec_tree b.ids.keyOf (b.name β) (fun _ _ h => PartialBinding.name_id hone (PartialBinding1.keyOf_mem h)) t w y hy
   obtain ⟨te', h1', hs'⟩ := valTree_same t y x (Ty.same_symm hs) te h1
   exact ⟨te', tl, h1', h2, (Tree.Same.map (b.name β) hs').symm.trans h3⟩
 
@@ -447,7 +447,7 @@ theorem same_rules {rs rs' : List String} {f : Key → Name} :
     rw [map_inj_of (fun a b e => by simpa [Tree.erl] using e) he]; exact hl'
   · intro h; exact h.map _
 
-theorem lineW_of_treeW {b : Bind} {β : Binding} (hone : b.OneToOne) {e : Expect v} {l : Line}
+theorem lineW_of_treeW {b : PartialBinding} {β : Binding} (hone : b.OneToOne) {e : Expect v} {l : Line}
     (hk : ∀ k ∈ Expect.keys v e, b.Binds k) (hc : ∀ t, Expect.ty v e = some t → t.comparable = true)
     (h : TreeW v (b.name β) e l) : LineW v b e l := by
   obtain ⟨hh, bs, bl, hb, hl, hs⟩ := treeW_body h
@@ -508,13 +508,13 @@ theorem lineW_of_treeW {b : Bind} {β : Binding} (hone : b.OneToOne) {e : Expect
     simp only [List.map_cons, List.map_nil, Forall2, Tree.map] at hs
     obtain ⟨⟨m, hm⟩, -⟩ : b.Binds (.wire id) ∧ True := ⟨hk _ (by simp [Tree.leavess, Tree.leaves]), trivial⟩
     have hw : b.name β (.wire id) = .wire wn := Tree.same_leaf.1 hs.1
-    rw [Bind.name_wire hone hm] at hw
+    rw [PartialBinding.name_wire hone hm] at hw
     have hmw : m = wn := by injection hw
     subst hmw
     exact ⟨rfl, rfl, hone.wires.keyOf_of_mem hm,
       writes_of_tree hone (hc ty rfl) hte htl hs.2.1 fun k hk' => hk k (by simp [Tree.leavess, Tree.leaves, hk'])⟩
 
-theorem treeW_of_lineW {b : Bind} {β : Binding} (hone : b.OneToOne) {e : Expect v} {l : Line}
+theorem treeW_of_lineW {b : PartialBinding} {β : Binding} (hone : b.OneToOne) {e : Expect v} {l : Line}
     (h : LineW v b e l) : TreeW v (b.name β) e l := by
   cases e with
   | responded to o =>
@@ -551,7 +551,7 @@ theorem treeW_of_lineW {b : Bind} {β : Binding} (hone : b.OneToOne) {e : Expect
     refine treeW_of (b := [.leaf (.wire id), te]) (bl := [.leaf (.wire wn), tl]) (by simp [Expect.body, h1]) rfl
       (by simp [Line.body, Expect.ty, h2]) ⟨?_, h3, trivial⟩
     show Tree.Same (.leaf (b.name β (.wire id))) _
-    rw [Bind.name_wire hone (Bind1.keyOf_mem hw)]; rfl
+    rw [PartialBinding.name_wire hone (PartialBinding1.keyOf_mem hw)]; rfl
 
 theorem mem_reading {es : List (Expect v)} {ls : List Line} {R : List (Tree Name)}
     (h : reading v es ls = some R) : Forall2 (fun l r => ∃ e ∈ es, l.head = some (e.head v) ∧
@@ -619,17 +619,17 @@ namespace SpaceCandidates
 
 variable {κ : Type} {C : SpaceCandidates κ String} {f g : κ → String}
 
-theorem Agrees.congr {b : Bind1 κ} (hfg : ∀ k ∈ C.keys, f k = g k) (h : C.Agrees b f) : C.Agrees b g :=
+theorem Agrees.congr {b : PartialBinding1 κ} (hfg : ∀ k ∈ C.keys, f k = g k) (h : C.Agrees b f) : C.Agrees b g :=
   fun k s => (h k s).trans ⟨fun ⟨h1, h2⟩ => ⟨h1, (hfg k h1).symm.trans h2⟩, fun ⟨h1, h2⟩ => ⟨h1, (hfg k h1).trans h2⟩⟩
 
-theorem Agrees.keys {C' : SpaceCandidates κ String} {b : Bind1 κ} (hk : ∀ k, k ∈ C.keys ↔ k ∈ C'.keys) (h : C.Agrees b f) :
+theorem Agrees.keys {C' : SpaceCandidates κ String} {b : PartialBinding1 κ} (hk : ∀ k, k ∈ C.keys ↔ k ∈ C'.keys) (h : C.Agrees b f) :
     C'.Agrees b f := fun k s => (h k s).trans (by rw [hk])
 
-theorem Agrees.one (hC : C.Ok) (h : C.Has f) {b : Bind1 κ} (ha : C.Agrees b f) : b.OneToOne :=
+theorem Agrees.one (hC : C.Ok) (h : C.Has f) {b : PartialBinding1 κ} (ha : C.Agrees b f) : b.OneToOne :=
   ⟨fun k s s' h1 h2 => ((ha k s).1 h1).2.symm.trans ((ha k s').1 h2).2,
     fun k k' s h1 h2 => h.inj hC _ ((ha k s).1 h1).1 _ ((ha k' s).1 h2).1 (((ha k s).1 h1).2.trans ((ha k' s).1 h2).2.symm)⟩
 
-def bindOf (f : κ → String) (C : SpaceCandidates κ String) : Bind1 κ := C.keys.map fun k => (k, f k)
+def bindOf (f : κ → String) (C : SpaceCandidates κ String) : PartialBinding1 κ := C.keys.map fun k => (k, f k)
 
 theorem bindOf_agrees : C.Agrees (bindOf f C) f := fun k s => by
   simp only [bindOf, List.mem_map, Prod.mk.injEq]
@@ -637,7 +637,7 @@ theorem bindOf_agrees : C.Agrees (bindOf f C) f := fun k s => by
   · rintro ⟨k', hk', rfl, rfl⟩; exact ⟨hk', rfl⟩
   · rintro ⟨hk, rfl⟩; exact ⟨k, hk, rfl, rfl⟩
 
-theorem Agrees.grows {C₀ : SpaceCandidates κ String} {b₀ b : Bind1 κ} {ks : List κ} (hC : C.Ok) (h : C.Has f)
+theorem Agrees.grows {C₀ : SpaceCandidates κ String} {b₀ b : PartialBinding1 κ} {ks : List κ} (hC : C.Ok) (h : C.Has f)
     (ha₀ : C₀.Agrees b₀ f) (ha : C.Agrees b f) (hk : ∀ k, k ∈ C.keys ↔ k ∈ C₀.keys ∨ k ∈ ks) : b₀.Grows ks b :=
   ⟨fun p hp => by obtain ⟨h1, h2⟩ := (ha₀ p.1 p.2).1 hp; exact (ha p.1 p.2).2 ⟨(hk _).2 (.inl h1), h2⟩,
     fun p hp => by
@@ -645,7 +645,7 @@ theorem Agrees.grows {C₀ : SpaceCandidates κ String} {b₀ b : Bind1 κ} {ks 
       exact ((hk _).1 h1).imp (fun h1 => (ha₀ p.1 p.2).2 ⟨h1, h2⟩) id,
     fun k hk' => ⟨_, (ha k _).2 ⟨(hk k).2 (.inr hk'), rfl⟩⟩, ha.one hC h⟩
 
-theorem agrees_self [DecidableEq κ] {b : Bind1 κ} {f : κ → String} (hone : b.OneToOne) (hb : ∀ k ∈ C.keys, b.Binds k)
+theorem agrees_self [DecidableEq κ] {b : PartialBinding1 κ} {f : κ → String} (hone : b.OneToOne) (hb : ∀ k ∈ C.keys, b.Binds k)
     (hk : ∀ p ∈ b, p.1 ∈ C.keys) : C.Agrees b (b.over f) := fun k s =>
   ⟨fun hp => ⟨hk _ hp, hone.name_of_mem hp⟩, fun ⟨h1, he⟩ => by
     obtain ⟨t, ht⟩ := hb k h1
@@ -657,18 +657,18 @@ namespace Candidates
 
 variable {C : Candidates} {β β' : Binding}
 
-theorem agrees_congr {b : Bind} (hβ : ∀ k ∈ C.keys, β.name k = β'.name k) (h : Agrees b β C) : Agrees b β' C :=
+theorem agrees_congr {b : PartialBinding} (hβ : ∀ k ∈ C.keys, β.name k = β'.name k) (h : Agrees b β C) : Agrees b β' C :=
   ⟨h.1.congr fun x hx => by simpa [Binding.name] using hβ (.id x) (by simpa using hx),
     h.2.congr fun n hn => by simpa [Binding.name] using hβ (.wire n) (by simpa using hn)⟩
 
-theorem agrees_keys {C' : Candidates} {b : Bind} (hk : ∀ k, k ∈ C.keys ↔ k ∈ C'.keys) (h : Agrees b β C) :
+theorem agrees_keys {C' : Candidates} {b : PartialBinding} (hk : ∀ k, k ∈ C.keys ↔ k ∈ C'.keys) (h : Agrees b β C) :
     Agrees b β C' :=
   ⟨h.1.keys fun x => by simpa using hk (.id x), h.2.keys fun n => by simpa using hk (.wire n)⟩
 
-theorem agrees_one (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) : b.OneToOne :=
+theorem agrees_one (hC : C.Ok) (h : C.Has β) {b : PartialBinding} (ha : Agrees b β C) : b.OneToOne :=
   ⟨ha.1.one hC.ids h.1, ha.2.one hC.wires h.2⟩
 
-def bindOf (β : Binding) (C : Candidates) : Bind := ⟨SpaceCandidates.bindOf β.ids C.ids, SpaceCandidates.bindOf β.wires C.wires⟩
+def bindOf (β : Binding) (C : Candidates) : PartialBinding := ⟨SpaceCandidates.bindOf β.ids C.ids, SpaceCandidates.bindOf β.wires C.wires⟩
 
 theorem bindOf_agrees : Agrees (bindOf β C) β C := ⟨SpaceCandidates.bindOf_agrees, SpaceCandidates.bindOf_agrees⟩
 
@@ -700,7 +700,7 @@ theorem treeW_congr {β β' : Key → Name} {e : Expect v} {l : Line}
   rw [← Tree.map_congr te fun k hk => hβ k (by simp [Expect.keys, hte, hk])]
   exact hs
 
-theorem stepIn_error [Runnable v] {s : State v} {b : Bind} {n : Nat} {l : Line} {e : Verdict}
+theorem stepIn_error [Runnable v] {s : State v} {b : PartialBinding} {n : Nat} {l : Line} {e : Verdict}
     (h : stepIn v s b n l = .error e) : e ≠ .passed := by
   unfold stepIn at h
   split at h
@@ -718,14 +718,14 @@ namespace Candidates
 
 variable {C : Candidates} {β : Binding}
 
-theorem name_eq (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) {k : Key} (hk : k ∈ C.keys) :
+theorem name_eq (hC : C.Ok) (h : C.Has β) {b : PartialBinding} (ha : Agrees b β C) {k : Key} (hk : k ∈ C.keys) :
     b.name β k = β.name k := by
   have hone := agrees_one hC h ha
   cases k with
-  | id x => exact Bind.name_id hone ((ha.1 x _).2 ⟨by simpa using hk, rfl⟩)
-  | wire n => exact Bind.name_wire hone ((ha.2 n _).2 ⟨by simpa using hk, rfl⟩)
+  | id x => exact PartialBinding.name_id hone ((ha.1 x _).2 ⟨by simpa using hk, rfl⟩)
+  | wire n => exact PartialBinding.name_wire hone ((ha.2 n _).2 ⟨by simpa using hk, rfl⟩)
 
-theorem grows_of {C₀ C₁ : Candidates} {b₀ b₁ : Bind} {ks : List Key} (hC₁ : C₁.Ok) (h₁ : C₁.Has β)
+theorem grows_of {C₀ C₁ : Candidates} {b₀ b₁ : PartialBinding} {ks : List Key} (hC₁ : C₁.Ok) (h₁ : C₁.Has β)
     (ha₀ : Agrees b₀ β C₀) (ha₁ : Agrees b₁ β C₁) (hk : ∀ k, k ∈ C₁.keys ↔ k ∈ C₀.keys ∨ k ∈ ks) : Grows b₀ ks b₁ :=
   ⟨SpaceCandidates.Agrees.grows hC₁.ids h₁.1 ha₀.1 ha₁.1 fun x => by simpa using hk (.id x),
     SpaceCandidates.Agrees.grows hC₁.wires h₁.2 ha₀.2 ha₁.2 fun n => by simpa using hk (.wire n)⟩
@@ -778,7 +778,7 @@ theorem expects_heads {r : Result v} (hr : OutReadable v r) (x : Input v) (a : O
     obtain ⟨_, _⟩ := o; obtain ⟨_, _⟩ := o'
     simp_all [Expect.ty]
 
-theorem stepIn_ok [Runnable v] {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v}
+theorem stepIn_ok [Runnable v] {s : State v} {b : PartialBinding} {n : Nat} {l : Line} {r : Result v}
     {es : List (Expect v)} (h : stepIn v s b n l = .ok (r, es)) :
     ∃ x a, r = step v s x ∧ es = expects v x a r := by
   unfold stepIn at h
@@ -792,7 +792,7 @@ theorem stepIn_ok [Runnable v] {s : State v} {b : Bind} {n : Nat} {l : Line} {r 
     · cases h
     · cases h; exact ⟨input, responseTo, rfl, rfl⟩
 
-theorem readIn_request {s : State v} {b : Bind} {id name : String} {c i : Wire} {x : Input v}
+theorem readIn_request {s : State v} {b : PartialBinding} {id name : String} {c i : Wire} {x : Input v}
     {a : Option String} (h : readIn v s b (.request id name c i) = .ok (x, a)) : a = some id := by
   simp only [readIn] at h
   cases hc : dec b.ids.keyOf v.caller c <;> cases h1 : finIdx v.commands (·.name == name) <;>
@@ -800,7 +800,7 @@ theorem readIn_request {s : State v} {b : Bind} {id name : String} {c i : Wire} 
     simp_all [Option.elim, bind, Except.bind]
   all_goals (split at h <;> simp_all)
 
-theorem stepIn_request [Runnable v] {s : State v} {b : Bind} {n : Nat} {id name : String} {c i : Wire}
+theorem stepIn_request [Runnable v] {s : State v} {b : PartialBinding} {n : Nat} {id name : String} {c i : Wire}
     {r : Result v} {es : List (Expect v)} (h : stepIn v s b n (.request id name c i) = .ok (r, es)) : es ≠ [] := by
   unfold stepIn at h
   split at h
@@ -825,7 +825,7 @@ theorem getLast?_dropWhile {α : Type} {p : α → Bool} {y : α} (hy : p y = fa
     · simp [List.getLast?_cons]
 
 /-- No binding reads a trace whose last line is a request: its step responds, and no line shows the response. -/
-theorem Reads.responded [Runnable v] {s : State v} {b : Bind} {lines : List (Nat × Line)} (h : Reads v s b lines) :
+theorem Reads.responded [Runnable v] {s : State v} {b : PartialBinding} {lines : List (Nat × Line)} (h : Reads v s b lines) :
     unresponded lines = none := by
   induction h with
   | nil => rfl
@@ -848,7 +848,7 @@ theorem Reads.responded [Runnable v] {s : State v} {b : Bind} {lines : List (Nat
         cases ih
       | _ => simp [unresponded, List.getLast?_cons]
 
-theorem stepIn_line [Runnable v] {s : State v} {b : Bind} {n m : Nat} {l : Line} {f : Fault}
+theorem stepIn_line [Runnable v] {s : State v} {b : PartialBinding} {n m : Nat} {l : Line} {f : Fault}
     (h : stepIn v s b n l = .error (.fault m f)) : m = n := by
   unfold stepIn at h
   split at h
@@ -861,7 +861,7 @@ theorem stepIn_line [Runnable v] {s : State v} {b : Bind} {n m : Nat} {l : Line}
     · cases h
 
 theorem stepIn_bind [Runnable v] {s : State v} {C : Candidates} (hC : C.Ok) {n : Nat} {l : Line}
-    (hu : C.undecidedIn l.inNames = none) {β : Binding} (hβ : C.Has β) {b : Bind} (ha : Agrees b β C) :
+    (hu : C.undecidedIn l.inNames = none) {β : Binding} (hβ : C.Has β) {b : PartialBinding} (ha : Agrees b β C) :
     stepIn v s b n l = stepIn v s C.bind n l := by
   unfold stepIn
   rw [readIn_congr v (b' := C.bind) (fun x hx => SpaceCandidates.keyOf_bind hC.ids hβ.1 ha.1 fun hxC =>
@@ -869,11 +869,11 @@ theorem stepIn_bind [Runnable v] {s : State v} {C : Candidates} (hC : C.Ok) {n :
     (fun to hto => SpaceCandidates.keyOf_bind hC.wires hβ.2 ha.2 fun hC' =>
       SpaceCandidates.undecidedOf_none hC.wires (Candidates.undecidedIn_wire hu hto) hC')]
 
-theorem stepIn_isIn [Runnable v] {s : State v} {b : Bind} {n : Nat} {l : Line}
+theorem stepIn_isIn [Runnable v] {s : State v} {b : PartialBinding} {n : Nat} {l : Line}
     (h : stepIn v s b n l ≠ .error (.malformed n .outLine)) : l.isIn = true := by
   cases l <;> first | rfl | simp [stepIn, readIn] at h
 
-theorem FaultReads.head [Runnable v] {f : Fault} {s : State v} {b : Bind} {pre : List (Nat × Line)} (h : FaultReads v f s b pre) :
+theorem FaultReads.head [Runnable v] {f : Fault} {s : State v} {b : PartialBinding} {pre : List (Nat × Line)} (h : FaultReads v f s b pre) :
     ∃ x rest, pre = x :: rest ∧ x.2.isIn = true := by
   cases h with
   | last hs => exact ⟨_, [], rfl, stepIn_isIn v (by rw [hs]; nofun)⟩
@@ -902,7 +902,7 @@ variable {T v} [Runnable v] {stop : Option Nat} {I : State v → Prop} (hI : ∀
 include hI
 
 section
-variable {x : Verdict} {P : State v → Bind → List (Nat × Line) → Prop} (ht : ∀ k, x ≠ .tryLimit k)
+variable {x : Verdict} {P : State v → PartialBinding → List (Nat × Line) → Prop} (ht : ∀ k, x ≠ .tryLimit k)
   (hd : ∀ n e a, x ≠ .differs n e a) (hnil : x = .passed → ∀ s b, P s b [])
   (herr : ∀ s b n l more, stepIn v s b n l = .error x → P s b ((n, l) :: more))
   (hcons : ∀ {s b b' n l more r es}, stepIn v s b n l = .ok (r, es) →
@@ -1028,31 +1028,31 @@ theorem readFrom_fault {lines : List (Nat × Line)} {fuel m : Nat} {f : Fault} {
 
 end
 
-theorem Bind.name_inj {b : Bind} {β : Binding} (h : b.OneToOne) {a c : Key} (ha : b.Binds a) (hc : b.Binds c)
+theorem PartialBinding.name_inj {b : PartialBinding} {β : Binding} (h : b.OneToOne) {a c : Key} (ha : b.Binds a) (hc : b.Binds c)
     (he : b.name β a = b.name β c) : a = c := by
   cases a with
   | id x =>
     cases c with
     | id y =>
       obtain ⟨t, ht⟩ := ha; obtain ⟨t', ht'⟩ := hc
-      rw [Bind.name_id h ht, Bind.name_id h ht'] at he
+      rw [PartialBinding.name_id h ht, PartialBinding.name_id h ht'] at he
       cases he; rw [h.ids.names x y t ht ht']
-    | wire _ => simp [Bind.name, Binding.name] at he
+    | wire _ => simp [PartialBinding.name, Binding.name] at he
   | wire n =>
     cases c with
     | wire m =>
       obtain ⟨t, ht⟩ := ha; obtain ⟨t', ht'⟩ := hc
-      rw [Bind.name_wire h ht, Bind.name_wire h ht'] at he
+      rw [PartialBinding.name_wire h ht, PartialBinding.name_wire h ht'] at he
       cases he; rw [h.wires.names n m t ht ht']
-    | id _ => simp [Bind.name, Binding.name] at he
+    | id _ => simp [PartialBinding.name, Binding.name] at he
 
-theorem Bind.binds_of_agrees {b : Bind} {β : Binding} {C : Candidates} (ha : Agrees b β C) {k : Key} (hk : k ∈ C.keys) :
+theorem PartialBinding.binds_of_agrees {b : PartialBinding} {β : Binding} {C : Candidates} (ha : Agrees b β C) {k : Key} (hk : k ∈ C.keys) :
     b.Binds k := by
   cases k with
   | id x => exact ⟨_, (ha.1 x _).2 ⟨by simpa using hk, rfl⟩⟩
   | wire n => exact ⟨_, (ha.2 n _).2 ⟨by simpa using hk, rfl⟩⟩
 
-theorem Bind.binds_mono {b b' : Bind} (hi : ∀ p ∈ b.ids, p ∈ b'.ids) (hw : ∀ p ∈ b.wires, p ∈ b'.wires) {k : Key}
+theorem PartialBinding.binds_mono {b b' : PartialBinding} (hi : ∀ p ∈ b.ids, p ∈ b'.ids) (hw : ∀ p ∈ b.wires, p ∈ b'.wires) {k : Key}
     (h : b.Binds k) : b'.Binds k := by
   cases k with
   | id x => obtain ⟨t, ht⟩ := h; exact ⟨t, hi _ ht⟩
@@ -1061,7 +1061,7 @@ theorem Bind.binds_mono {b b' : Bind} (hi : ∀ p ∈ b.ids, p ∈ b'.ids) (hw :
 section
 variable (v : ServiceV) {stop : Option Nat}
 
-theorem windowFrom_complete [Runnable v] {fail : Verdict} {n : Nat} {s : State v} {b' : Bind} {rest : List (Nat × Line)}
+theorem windowFrom_complete [Runnable v] {fail : Verdict} {n : Nat} {s : State v} {b' : PartialBinding} {rest : List (Nat × Line)}
     {ets : List (Tree Key)} {R : List (Tree Name)}
     (ih : ∀ C β, C.Ok → C.Has β → Agrees b' β C → ∀ fuel, (readFrom v stop fuel s C rest).1.settled stop = true) :
     ∀ (w : Nat) (C : Candidates) (β : Binding), C.weight = w → C.Ok → C.Has β → Agrees b' β C →
@@ -1095,7 +1095,7 @@ theorem windowFrom_complete [Runnable v] {fail : Verdict} {n : Nat} {s : State v
       exact tryAll_complete (a := ⟨β.str k, hnm⟩) hsub _ (List.mem_attach _ _) fuel
 
 /-- The search settles on a line for a bind once it settles for every candidate set that decides the line's names. -/
-theorem readFrom_narrow [Runnable v] {s : State v} {b : Bind} {n : Nat} {l : Line} {more : List (Nat × Line)}
+theorem readFrom_narrow [Runnable v] {s : State v} {b : PartialBinding} {n : Nat} {l : Line} {more : List (Nat × Line)}
     (hd : ∀ C β, C.Ok → C.Has β → Agrees b β C → C.undecidedIn l.inNames = none →
       ∀ fuel, (readFrom v stop fuel s C ((n, l) :: more)).1.settled stop = true) :
     ∀ C β, C.Ok → C.Has β → Agrees b β C → ∀ fuel, (readFrom v stop fuel s C ((n, l) :: more)).1.settled stop = true := by
@@ -1121,7 +1121,7 @@ theorem readFrom_narrow [Runnable v] {s : State v} {b : Bind} {n : Nat} {l : Lin
 
 /-- A line that reads settles the search once its rest does, for every candidate set deciding its names. -/
 theorem readFrom_step [Runnable v] {I : State v → Prop}
-    (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s : State v} {b b' : Bind} {n : Nat}
+    (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s : State v} {b b' : PartialBinding} {n : Nat}
     {l : Line} {more : List (Nat × Line)} {r : Result v} {es : List (Expect v)} (hs : I s)
     (hstep : stepIn v s b n l = .ok (r, es)) (hgrow : Grows b (es.flatMap (Expect.keys v)) b')
     (hm : Multi (LineW v b') es (window more))
@@ -1142,8 +1142,8 @@ theorem readFrom_step [Runnable v] {I : State v → Prop}
     have hβ' : ∀ k ∈ C.keys, β.name k = b'.name β k := by
       intro k hk
       cases k with
-      | id x => exact (Bind.name_id hone (hgrow.ids.keeps _ ((ha.1 x _).2 ⟨by simpa using hk, rfl⟩))).symm
-      | wire m => exact (Bind.name_wire hone (hgrow.wires.keeps _ ((ha.2 m _).2 ⟨by simpa using hk, rfl⟩))).symm
+      | id x => exact (PartialBinding.name_id hone (hgrow.ids.keeps _ ((ha.1 x _).2 ⟨by simpa using hk, rfl⟩))).symm
+      | wire m => exact (PartialBinding.name_wire hone (hgrow.wires.keeps _ ((ha.2 m _).2 ⟨by simpa using hk, rfl⟩))).symm
     have hβ₀ := Candidates.Has.congr hβ' hβ
     have ha₀ := Candidates.agrees_congr hβ' ha
     obtain ⟨ets, hets, R, hR, hsame⟩ := reading_complete (hes ▸ expects_heads v hIr.2 x a)
@@ -1156,13 +1156,13 @@ theorem readFrom_step [Runnable v] {I : State v → Prop}
       have := hsame'.leaves
       simpa [Tree.leaves_map, Tree.leaves] using this
     have bindsC₀ : ∀ k ∈ C.keys, b'.Binds k := fun k hk =>
-      Bind.binds_mono hgrow.ids.keeps hgrow.wires.keeps (Bind.binds_of_agrees ha₀ hk)
+      PartialBinding.binds_mono hgrow.ids.keeps hgrow.wires.keeps (PartialBinding.binds_of_agrees ha₀ hk)
     have bindsK : ∀ k ∈ Tree.leavess ets, b'.Binds k := fun k hk => hgrow.covers k (hks ▸ hk)
     obtain ⟨C₁, hC₁, hβ₁⟩ := Candidates.addNew_complete hβ₀ (ks := Tree.leavess ets) (ns := Tree.leavess R)
       (fun a ha' c hc he => by
         have ba := (List.mem_append.1 ha').elim (bindsC₀ a) (bindsK a)
         have bc := (List.mem_append.1 hc).elim (bindsC₀ c) (bindsK c)
-        exact Bind.name_inj hone ba bc he)
+        exact PartialBinding.name_inj hone ba bc he)
       (fun k hk => hperm.mem_iff.1 (List.mem_map_of_mem hk))
       (fun x hx => by
         obtain ⟨k, hk, rfl⟩ := List.mem_map.1 (hperm.mem_iff.2 hx)
@@ -1185,7 +1185,7 @@ theorem readFrom_step [Runnable v] {I : State v → Prop}
       (fun x hx => (hnames₁ x).2 (.inr hx)) hsame' fuel
 
 theorem readFrom_complete [Runnable v] {I : State v → Prop}
-    (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s : State v} {b : Bind}
+    (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s : State v} {b : PartialBinding}
     {lines : List (Nat × Line)} (h : Reads v s b lines) :
     I s → ∀ C β, C.Ok → C.Has β → Agrees b β C → ∀ fuel, (readFrom v stop fuel s C lines).1.settled stop = true := by
   induction h with
@@ -1210,7 +1210,7 @@ theorem getLast?_afterWindow {more : List (Nat × Line)} (n : Nat) (l : Line) (h
 
 /-- A trace that faults by a bind at its last line, `stop`: the search settles for that bind. -/
 theorem readFrom_fault_complete [Runnable v] {I : State v → Prop}
-    (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {f : Fault} {s : State v} {b : Bind}
+    (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {f : Fault} {s : State v} {b : PartialBinding}
     {lines : List (Nat × Line)} (h : FaultReads v f s b lines) :
     lines.getLast?.map Prod.fst = stop → I s →
       ∀ C β, C.Ok → C.Has β → Agrees b β C → ∀ fuel, (readFrom v stop fuel s C lines).1.settled stop = true := by

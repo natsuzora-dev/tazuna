@@ -1,25 +1,25 @@
 import Tazuna.Semantics.Run
 import Tazuna.Trace.Line
 import Tazuna.Trace.WireThm
-import Tazuna.Trace.Bind
+import Tazuna.Trace.PartialBinding
 
 namespace Tazuna.Trace
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-def Bind.idName (ns : Bind) (x : IdV) : Option String := ns.ids.lookup x
+def PartialBinding.idName (ns : PartialBinding) (x : IdV) : Option String := ns.ids.lookup x
 
-def Bind.wire (ns : Bind) (n : Nat) : Bind × String :=
+def PartialBinding.wire (ns : PartialBinding) (n : Nat) : PartialBinding × String :=
   match ns.wires.lookup n with
   | some w => (ns, w)
   | none => let w := s!"r{ns.wires.length + 1}"; ({ ns with wires := ns.wires ++ [(n, w)] }, w)
 
-def Bind.bindOne (ns : Bind) (x : IdV) : Bind :=
+def PartialBinding.bindOne (ns : PartialBinding) (x : IdV) : PartialBinding :=
   match x with
   | .named _ => ns
   | .fresh .. => if ns.ids.any (·.1 == x) then ns else { ns with ids := ns.ids ++ [(x, s!"id{ns.ids.length + 1}")] }
 
-def Bind.bind (ns : Bind) (xs : List IdV) : Bind := xs.foldl Bind.bindOne ns
+def PartialBinding.bind (ns : PartialBinding) (xs : List IdV) : PartialBinding := xs.foldl PartialBinding.bindOne ns
 
 theorem lookup_of_any {x : IdV} : {l : List (IdV × String)} → l.any (·.1 == x) = true → (l.lookup x).isSome
   | [], h => by simp at h
@@ -31,11 +31,11 @@ theorem lookup_of_any {x : IdV} : {l : List (IdV × String)} → l.any (·.1 == 
       simp only [List.lookup, hax]
       exact lookup_of_any (by simpa [Ne.symm hx] using h)
 
-theorem Bind.bindOne_ok {ns : Bind} (x : IdV) : (ns.Ok → (ns.bindOne x).Ok) ∧
+theorem PartialBinding.bindOne_ok {ns : PartialBinding} (x : IdV) : (ns.Ok → (ns.bindOne x).Ok) ∧
     ∀ y n, ns.idName y = some n → (ns.bindOne x).idName y = some n := by
   have keep : ∀ (q : IdV × String), ∀ y n, ns.idName y = some n → (ns.ids ++ [q]).lookup y = some n :=
-    fun q y n hy => by rw [List.lookup_append]; simp [Bind.idName] at hy; simp [hy]
-  unfold Bind.bindOne
+    fun q y n hy => by rw [List.lookup_append]; simp [PartialBinding.idName] at hy; simp [hy]
+  unfold PartialBinding.bindOne
   match x with
   | .named s => exact ⟨id, fun _ _ hy => hy⟩
   | .fresh a b =>
@@ -48,37 +48,37 @@ theorem Bind.bindOne_ok {ns : Bind} (x : IdV) : (ns.Ok → (ns.bindOne x).Ok) �
         · simp at hp; subst hp; simp
       · simp [idNames, List.range_succ, h.names]
 
-theorem Bind.bindOne_names {ns : Bind} (a : Nat) (b : Str) : ((ns.bindOne (.fresh a b)).idName (.fresh a b)).isSome := by
-  unfold Bind.bindOne
+theorem PartialBinding.bindOne_names {ns : PartialBinding} (a : Nat) (b : Str) : ((ns.bindOne (.fresh a b)).idName (.fresh a b)).isSome := by
+  unfold PartialBinding.bindOne
   dsimp only
   split
   · exact lookup_of_any (by assumption)
-  · simp [Bind.idName, List.lookup_append, List.lookup]
+  · simp [PartialBinding.idName, List.lookup_append, List.lookup]
 
-theorem Bind.bind_keeps {ns : Bind} : (xs : List IdV) → ∀ {y n}, ns.idName y = some n → (ns.bind xs).idName y = some n
+theorem PartialBinding.bind_keeps {ns : PartialBinding} : (xs : List IdV) → ∀ {y n}, ns.idName y = some n → (ns.bind xs).idName y = some n
   | [], _, _, hy => hy
-  | x :: xs, _, _, hy => Bind.bind_keeps (ns := ns.bindOne x) xs ((Bind.bindOne_ok x).2 _ _ hy)
+  | x :: xs, _, _, hy => PartialBinding.bind_keeps (ns := ns.bindOne x) xs ((PartialBinding.bindOne_ok x).2 _ _ hy)
 
-theorem Bind.bind_named {ns : Bind} : (xs : List IdV) → ∀ a b, IdV.fresh a b ∈ xs → ((ns.bind xs).idName (.fresh a b)).isSome
+theorem PartialBinding.bind_named {ns : PartialBinding} : (xs : List IdV) → ∀ a b, IdV.fresh a b ∈ xs → ((ns.bind xs).idName (.fresh a b)).isSome
   | [], _, _, h => nomatch h
   | x :: xs, a, b, h => by
     rcases List.mem_cons.1 h with he | h
     · subst he
-      obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 (Bind.bindOne_names (ns := ns) a b)
+      obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 (PartialBinding.bindOne_names (ns := ns) a b)
       show (((ns.bindOne _).bind xs).idName _).isSome
-      rw [Bind.bind_keeps xs hn]; rfl
-    · exact Bind.bind_named (ns := ns.bindOne x) xs a b h
+      rw [PartialBinding.bind_keeps xs hn]; rfl
+    · exact PartialBinding.bind_named (ns := ns.bindOne x) xs a b h
 
-def Bind.enc (ns : Bind) {t : Ty} (he : t.encodes = true) (x : t.den0) : Bind × Wire :=
+def PartialBinding.enc (ns : PartialBinding) {t : Ty} (he : t.encodes = true) (x : t.den0) : PartialBinding × Wire :=
   let ns := ns.bind (idsOf t x)
-  (ns, (Trace.enc ns.idName t x).get (enc_isSome ns.idName t he x (Bind.bind_named _)))
+  (ns, (Trace.enc ns.idName t x).get (enc_isSome ns.idName t he x (PartialBinding.bind_named _)))
 
-theorem Bind.enc_wire (ns : Bind) {t : Ty} (he : t.encodes = true) (x : t.den0) :
+theorem PartialBinding.enc_wire (ns : PartialBinding) {t : Ty} (he : t.encodes = true) (x : t.den0) :
     (ns.enc he x).1 = ns.bind (idsOf t x) ∧ Trace.enc (ns.enc he x).1.idName t x = some (ns.enc he x).2 :=
   ⟨rfl, (Option.some_get _).symm⟩
 
-def Bind.responseWire (ns : Bind) (o : Ty) (ho : o.encodes = true) :
-    (rj : Option Ty) → (∀ j, rj = some j → j.encodes = true) → (responseTy o rj).den0 → Bind × Except Wire Wire
+def PartialBinding.responseWire (ns : PartialBinding) (o : Ty) (ho : o.encodes = true) :
+    (rj : Option Ty) → (∀ j, rj = some j → j.encodes = true) → (responseTy o rj).den0 → PartialBinding × Except Wire Wire
   | some _, _, .inl (x, ()) => let (ns, w) := ns.enc ho x; (ns, .ok w)
   | some j, hj, .inr (.inl (x, ())) => let (ns, w) := ns.enc (hj j rfl) x; (ns, .error w)
   | none, _, x => let (ns, w) := ns.enc ho x; (ns, .ok w)
@@ -110,8 +110,8 @@ ctor_names LinePart
 section
 variable (v : ServiceV)
 
-def writeAll {α : Type} {p : α → Prop} (f : Bind → (a : α) → p a → Bind × Line) :
-    Bind → (as : List α) → (∀ a ∈ as, p a) → Bind × List Line
+def writeAll {α : Type} {p : α → Prop} (f : PartialBinding → (a : α) → p a → PartialBinding × Line) :
+    PartialBinding → (as : List α) → (∀ a ∈ as, p a) → PartialBinding × List Line
   | ns, [], _ => (ns, [])
   | ns, a :: as, h =>
     let (ns, l) := f ns a (h a List.mem_cons_self)
@@ -127,7 +127,7 @@ structure _root_.Tazuna.Ir.Outcome.Writes (o : Outcome) : Prop where
   resolved : ∀ w, o = .halted (.resolved w) → w.1.encodes = true
   rejected : ∀ w, o = .halted (.rejected w) → w.1.encodes = true
 
-def responseLine (ns : Bind) (to : String) : (o : Outcome) → o.Writes → Bind × Line
+def responseLine (ns : PartialBinding) (to : String) : (o : Outcome) → o.Writes → PartialBinding × Line
   | .accepted, _ => (ns, .responded to .accepted)
   | .halted (.resolved ⟨_, x⟩), h =>
     let (ns, w) := ns.enc (h.resolved _ rfl) x; (ns, .responded to (.resolved w))
@@ -149,11 +149,11 @@ def _root_.Tazuna.Ir.Result.writtenIds {v : ServiceV} (x : Input v) (r : Result 
     | _ => []) ++ (x.shownEvents r.events).flatMap (Ir.idsOf v.event) ++
     r.out.flatMap fun o => Ir.idsOf o.payload.1 o.payload.2
 
-def eventLine (he : v.event.encodes = true) (ns : Bind) (ev : v.event.den0) (_ : True) : Bind × Line :=
+def eventLine (he : v.event.encodes = true) (ns : PartialBinding) (ev : v.event.den0) (_ : True) : PartialBinding × Line :=
   let (ns, w) := ns.enc he ev
   (ns, .applied w)
 
-def sentLine (ns : Bind) (o : OutLine) (he : o.payload.1.encodes = true) : Bind × Line :=
+def sentLine (ns : PartialBinding) (o : OutLine) (he : o.payload.1.encodes = true) : PartialBinding × Line :=
   let (ns, id) := ns.wire o.id
   let (ns, w) := ns.enc he o.payload.2
   (ns, .sent id o.external o.name w)
@@ -164,20 +164,20 @@ structure _root_.Tazuna.Ir.Result.Writes (r : Result v) (responseTo : Option Str
   event : v.event.encodes = true
   out : ∀ o ∈ r.out, o.payload.1.encodes = true
 
-def outLines (ns : Bind) (x : Input v) (responseTo : Option String) (r : Result v) (hr : r.Writes responseTo) :
-    Bind × List Line :=
-  let a : Bind × List Line := match responseTo, hr.response with
+def outLines (ns : PartialBinding) (x : Input v) (responseTo : Option String) (r : Result v) (hr : r.Writes responseTo) :
+    PartialBinding × List Line :=
+  let a : PartialBinding × List Line := match responseTo, hr.response with
     | some to, h => let l := responseLine ns to r.outcome (h rfl); (l.1, [l.2])
     | none, _ => (ns, [])
   let e := writeAll (eventLine v hr.event) a.1 (x.shownEvents r.events) fun _ _ => trivial
   let o := writeAll sentLine e.1 r.out hr.out
   (o.1, a.2 ++ e.2 ++ o.2)
 
-theorem _root_.Tazuna.Trace.Bind.enc_canonical (ns : Bind) {t : Ty} (he : t.encodes = true) (x : t.den0) :
+theorem _root_.Tazuna.Trace.PartialBinding.enc_canonical (ns : PartialBinding) {t : Ty} (he : t.encodes = true) (x : t.den0) :
     (ns.enc he x).2.Canonical :=
   Tazuna.Trace.enc_canonical _ t x _ (ns.enc_wire he x).2
 
-theorem writeAll_canonical {α : Type} {p : α → Prop} {f : Bind → (a : α) → p a → Bind × Line}
+theorem writeAll_canonical {α : Type} {p : α → Prop} {f : PartialBinding → (a : α) → p a → PartialBinding × Line}
     (hf : ∀ ns a h, ∀ w ∈ (f ns a h).2.payloads, w.Canonical) :
     ∀ ns (as : List α) (h : ∀ a ∈ as, p a), ∀ l ∈ (writeAll f ns as h).2, ∀ w ∈ l.payloads, w.Canonical
   | _, [], _ => by simp [writeAll]
@@ -188,19 +188,19 @@ theorem writeAll_canonical {α : Type} {p : α → Prop} {f : Bind → (a : α) 
     · exact hf _ _ _
     · exact writeAll_canonical hf _ as _ l hl
 
-theorem responseLine_canonical (ns : Bind) (to : String) (o : Outcome) (h : o.Writes) :
+theorem responseLine_canonical (ns : PartialBinding) (to : String) (o : Outcome) (h : o.Writes) :
     ∀ w ∈ (responseLine ns to o h).2.payloads, w.Canonical := by
   unfold responseLine
   split
   · simp [Line.payloads]
-  · simp [Line.payloads, Bind.enc_canonical]
-  · simp [Line.payloads, Bind.enc_canonical]
+  · simp [Line.payloads, PartialBinding.enc_canonical]
+  · simp [Line.payloads, PartialBinding.enc_canonical]
   · rename_i w _; cases w <;> simp [Line.payloads, Ir.Inadmissible.response]
   · rename_i hw; exact nomatch hw.taken
   · rename_i hw; exact nomatch hw.taken
 
 /-- The out lines a step writes hold canonical values, as `enc` writes them. -/
-theorem outLines_canonical (ns : Bind) (x : Input v) (responseTo : Option String) (r : Result v) (hr : r.Writes responseTo) :
+theorem outLines_canonical (ns : PartialBinding) (x : Input v) (responseTo : Option String) (r : Result v) (hr : r.Writes responseTo) :
     ∀ l ∈ (outLines v ns x responseTo r hr).2, ∀ w ∈ l.payloads, w.Canonical := by
   intro l hl
   simp only [outLines, List.mem_append] at hl
@@ -210,12 +210,12 @@ theorem outLines_canonical (ns : Bind) (x : Input v) (responseTo : Option String
       subst hl
       exact responseLine_canonical _ _ _ _
     · simp at hl
-  · exact writeAll_canonical (fun _ _ _ => by simp [eventLine, Line.payloads, Bind.enc_canonical]) _ _ _ l hl
-  · exact writeAll_canonical (fun _ _ _ => by simp [sentLine, Line.payloads, Bind.enc_canonical]) _ _ _ l hl
+  · exact writeAll_canonical (fun _ _ _ => by simp [eventLine, Line.payloads, PartialBinding.enc_canonical]) _ _ _ l hl
+  · exact writeAll_canonical (fun _ _ _ => by simp [sentLine, Line.payloads, PartialBinding.enc_canonical]) _ _ _ l hl
 
 structure Run where
   state : State v
-  names : Bind := {}
+  names : PartialBinding := {}
   requests : Nat := 0
   lines : List Line := []
 

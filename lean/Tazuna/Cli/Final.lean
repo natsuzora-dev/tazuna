@@ -120,7 +120,7 @@ def targetLines {c : CheckedSpec} (rm : RunModel) (services : List (ServiceRun c
     match t.flow with
     | .omitted => none
     | f =>
-      let key := targetKey sv.v t.target
+      let key := targetId sv.v t.target
       some ⟨_, Result.line (t.aim key) rm.name sv.b rm.model.resourceLimit ((t.aim_target key).symm ▸ f.result)⟩
 
 def printBudgets (name : String) (m : ModelV) (scripts : Nat) (explored : Option ExploreSpent) :

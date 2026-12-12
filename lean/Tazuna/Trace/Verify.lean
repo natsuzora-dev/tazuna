@@ -1,14 +1,14 @@
 import Tazuna.Trace.LineDec
-import Tazuna.Trace.Bind
+import Tazuna.Trace.PartialBinding
 
 namespace Tazuna.Trace
 
 open Tazuna.Ir Tazuna.Ir.Step
 
 /-- The names `b` binds, and `β`'s for the keys `b` leaves unbound. -/
-def Bind.over (b : Bind) (β : Binding) : Binding := ⟨b.ids.over β.ids, b.wires.over β.wires⟩
+def PartialBinding.over (b : PartialBinding) (β : Binding) : Binding := ⟨b.ids.over β.ids, b.wires.over β.wires⟩
 
-abbrev Bind.name (b : Bind) (β : Binding) : Key → Name := (b.over β).name
+abbrev PartialBinding.name (b : PartialBinding) (β : Binding) : Key → Name := (b.over β).name
 
 inductive Malformed where
   | unlisted (what : LineHandle) (name : String)
@@ -76,7 +76,7 @@ def Wire.freshNamesKvs : List (String × Wire) → List String
   | (_, w) :: kvs => w.freshNames ++ Wire.freshNamesKvs kvs
 end
 
-def unreadable (b : Bind) (t : Ty) (w : Wire) (part : LinePart) (name : String) : NoInput :=
+def unreadable (b : PartialBinding) (t : Ty) (w : Wire) (part : LinePart) (name : String) : NoInput :=
   match w.strs.find? (!inDomain ·) with
   | some s => .malformed (.wideString s)
   | none =>
@@ -84,13 +84,13 @@ def unreadable (b : Bind) (t : Ty) (w : Wire) (part : LinePart) (name : String) 
     | true, some s => .malformed (.unshownId s)
     | _, _ => .malformed (.notType part name)
 
-def decResponse (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (responseTy o rj).den0
+def decResponse (b : PartialBinding) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (responseTy o rj).den0
   | some _, .ok w => (dec b.ids.keyOf o w).map fun x => .inl (x, ())
   | some j, .error w => (dec b.ids.keyOf j w).map fun x => .inr (.inl (x, ()))
   | none, .ok w => dec b.ids.keyOf o w
   | none, .error _ => none
 
-def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option String)
+def readIn (s : State v) (b : PartialBinding) : Line → Except NoInput (Input v × Option String)
   | .clock n => .ok (.clock n, none)
   | .timer name w => do
     let some k := finIdx v.machines (·.name == name) | throw (.malformed <| .unlisted .machine name)
@@ -130,7 +130,7 @@ def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isI
 
 def afterWindow (more : List (Nat × Line)) : List (Nat × Line) := more.dropWhile (!·.2.isIn)
 
-def stepIn [Runnable v] (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Result v × List (Expect v)) :=
+def stepIn [Runnable v] (s : State v) (b : PartialBinding) (n : Nat) (l : Line) : Except Verdict (Result v × List (Expect v)) :=
   match readIn v s b l with
   | .error (.notEnabled w) => .error (.notEnabled n w)
   | .error (.malformed m) => .error (.malformed n m)
@@ -143,9 +143,9 @@ def stepIn [Runnable v] (s : State v) (b : Bind) (n : Nat) (l : Line) : Except V
 
 def Expect.keys (e : Expect v) : List Key := (e.tree v).toList.flatMap Tree.leaves
 
-def Bind.Writes (b : Bind) (t : Ty) (x : t.den0) (w : Wire) : Prop := ∃ y, dec b.ids.keyOf t w = some y ∧ Ty.Same t x y
+def PartialBinding.Writes (b : PartialBinding) (t : Ty) (x : t.den0) (w : Wire) : Prop := ∃ y, dec b.ids.keyOf t w = some y ∧ Ty.Same t x y
 
-def LineW (b : Bind) : Expect v → Line → Prop
+def LineW (b : PartialBinding) : Expect v → Line → Prop
   | .responded to o, .responded to' a => to' = to ∧ match o, a with
     | .accepted, .accepted => True
     | .halted (.resolved ⟨ty, x⟩), .resolved w | .halted (.rejected ⟨ty, x⟩), .rejected w => b.Writes ty x w
@@ -156,19 +156,19 @@ def LineW (b : Bind) : Expect v → Line → Prop
   | .sent id x n ⟨ty, i⟩, .sent wn x' n' w => x' = x ∧ n' = n ∧ b.wires.keyOf wn = some id ∧ b.Writes ty i w
   | _, _ => False
 
-inductive Reads [Runnable v] : State v → Bind → List (Nat × Line) → Prop
-  | nil (s : State v) (b : Bind) : Reads s b []
-  | cons {s : State v} {b b' : Bind} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Result v}
+inductive Reads [Runnable v] : State v → PartialBinding → List (Nat × Line) → Prop
+  | nil (s : State v) (b : PartialBinding) : Reads s b []
+  | cons {s : State v} {b b' : PartialBinding} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Result v}
     {es : List (Expect v)} :
     stepIn v s b n l = .ok (r, es) → Grows b (es.flatMap (Expect.keys v)) b' →
     Multi (LineW v b') es (window more) → Reads r.state b' (afterWindow more) →
     Reads s b ((n, l) :: more)
 
 /-- As `Reads`, up to the last line: an in line whose step faults by `f`. -/
-inductive FaultReads [Runnable v] (f : Fault) : State v → Bind → List (Nat × Line) → Prop
-  | last {s : State v} {b : Bind} {n : Nat} {l : Line} :
+inductive FaultReads [Runnable v] (f : Fault) : State v → PartialBinding → List (Nat × Line) → Prop
+  | last {s : State v} {b : PartialBinding} {n : Nat} {l : Line} :
     stepIn v s b n l = .error (.fault n f) → FaultReads f s b [(n, l)]
-  | cons {s : State v} {b b' : Bind} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Result v}
+  | cons {s : State v} {b b' : PartialBinding} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Result v}
     {es : List (Expect v)} :
     stepIn v s b n l = .ok (r, es) → Grows b (es.flatMap (Expect.keys v)) b' →
     Multi (LineW v b') es (window more) → FaultReads f r.state b' (afterWindow more) →
@@ -181,12 +181,12 @@ def Line.inNames : Line → List Name
   | .timer _ k => k.strs.map .id
   | _ => []
 
-def SpaceCandidates.bind {κ : Type} (C : SpaceCandidates κ String) : Bind1 κ :=
+def SpaceCandidates.bind {κ : Type} (C : SpaceCandidates κ String) : PartialBinding1 κ :=
   C.blocks.filterMap fun
     | ([k], [s]) => some (k, s)
     | _ => none
 
-def Candidates.bind (C : Candidates) : Bind := ⟨C.ids.bind, C.wires.bind⟩
+def Candidates.bind (C : Candidates) : PartialBinding := ⟨C.ids.bind, C.wires.bind⟩
 
 def tryAll {α : Type} (stop : Option Nat) (n : Nat) (empty : Verdict) (fuel : Nat)
     (f : Nat → α → Verdict × Nat) : List α → Verdict × Nat
@@ -207,7 +207,7 @@ def indexIn {α : Type} [DecidableEq α] (a : α) : List α → Nat
 
 -- A key the binding leaves unbound gets a placeholder name.
 set_option linter.tazuna.silentDefault false in
-def Expect.texts (b : Bind) (es : List (Expect v)) : List Wire :=
+def Expect.texts (b : PartialBinding) (es : List (Expect v)) : List Wire :=
   let held := (es.flatMap (Expect.held v)).eraseDups
   let freeIds := held.filterMap fun | .id x => if (b.ids.lookup x).isSome then none else some x | .wire _ => none
   let freeWires := held.filterMap fun | .wire n => if (b.wires.lookup n).isSome then none else some n | .id _ => none

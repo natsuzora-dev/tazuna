@@ -12,14 +12,14 @@ inductive Target where
 deriving DecidableEq, Repr
 
 /-- What a test input file is of: a target, or a pair of input kinds explore reached one right after the other. -/
-inductive TestInput where
+inductive ExampleOf where
   | fault (g : FaultTarget)
   | deadline (name : String)
   | behavior (g : BehaviorTarget)
   | pair (first second : InputKind)
 deriving DecidableEq, Repr
 
-def Target.input : Target → TestInput
+def Target.exampleOf : Target → ExampleOf
   | .fault g => .fault g
   | .deadline n => .deadline n
   | .behavior g => .behavior g
@@ -171,7 +171,7 @@ def _root_.Tazuna.Ir.RequestKind.word : RequestKind → List Char
 
 /-- A test input's id below its service: the group of its kind of target (`properties`, `outputs` or `pairs`), then
 what it is of, an owner before what it owns. -/
-def TestInput.levels : TestInput → List (List (List Char))
+def ExampleOf.levels : ExampleOf → List (List (List Char))
   | .fault (.invariant none r) => [["properties".toList], ["invariant".toList, r.toList]]
   | .fault (.invariant (some m) r) =>
     [["properties".toList], ["machine".toList, m.toList], ["invariant".toList, r.toList]]
@@ -193,7 +193,7 @@ def TestInput.levels : TestInput → List (List (List Char))
   | .pair a b => [["pairs".toList], a.parts, b.parts]
 
 /-- The names a test input's id holds. -/
-def TestInput.names : TestInput → List String
+def ExampleOf.names : ExampleOf → List String
   | .fault (.invariant m r) => m.toList ++ [r]
   | .fault (.ensures c r) => [c, r]
   | .fault .cascade => []
@@ -209,101 +209,101 @@ def TestInput.names : TestInput → List String
 theorem _root_.Tazuna.Ir.RequestKind.word_separatorFree (k : RequestKind) : SeparatorFree k.word := by
   cases k <;> decide
 
-theorem TestInput.levels_separatorFree {t : TestInput} (h : ∀ n ∈ t.names, SeparatorFree n.toList) :
+theorem ExampleOf.levels_separatorFree {t : ExampleOf} (h : ∀ n ∈ t.names, SeparatorFree n.toList) :
     ∀ l ∈ t.levels, l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w := by
   have kw := RequestKind.word_separatorFree
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | (c | ⟨c, _ | k⟩ | q | ⟨q, r⟩ | q | (_ | k) | ⟨x, n⟩) | ⟨a, b⟩
   case pair =>
-    simp only [TestInput.names, List.mem_append] at h
+    simp only [ExampleOf.names, List.mem_append] at h
     have ha := InputKind.parts_separatorFree (a := a) fun n hn => h n (.inl hn)
     have hb := InputKind.parts_separatorFree (a := b) fun n hn => h n (.inr hn)
     intro l hl
-    simp only [TestInput.levels, List.mem_cons, List.not_mem_nil, or_false] at hl
+    simp only [ExampleOf.levels, List.mem_cons, List.not_mem_nil, or_false] at hl
     rcases hl with rfl | rfl | rfl
     · exact ⟨by simp, by decide⟩
     · exact ha
     · exact hb
   all_goals
-    simp only [TestInput.names, Option.toList, List.nil_append, List.cons_append, List.mem_cons, List.not_mem_nil,
+    simp only [ExampleOf.names, Option.toList, List.nil_append, List.cons_append, List.mem_cons, List.not_mem_nil,
       or_false, forall_eq_or_imp, forall_eq, false_imp_iff, implies_true] at h
-    simp_all (config := {decide := true}) [TestInput.levels]
+    simp_all (config := {decide := true}) [ExampleOf.levels]
   all_goals first | exact h | exact ⟨kw _, h⟩ | exact ⟨⟨kw _, h.1⟩, h.2⟩
 
-theorem TestInput.levels_inj {t t' : TestInput} (h : t.levels = t'.levels) : t = t' := by
+theorem ExampleOf.levels_inj {t t' : ExampleOf} (h : t.levels = t'.levels) : t = t' := by
   have pi : ∀ {a b : InputKind}, a.parts = b.parts ↔ a = b := ⟨InputKind.parts_inj, fun h => h ▸ rfl⟩
   have hd : ∀ a : InputKind, a.parts ≠ [] := fun a => by cases a <;> simp [InputKind.parts]
   have wi : ∀ {a b : RequestKind}, a.word = b.word ↔ a = b := by intro a b; cases a <;> cases b <;> decide
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | (c | ⟨c, _ | k⟩ | q | ⟨q, r⟩ | q | (_ | k) | ⟨x, n⟩) | ⟨a, b⟩ <;>
   rcases t' with ((_ | m') | ⟨c', _⟩ | _ | c') | n' | (c' | ⟨c', _ | k'⟩ | q' | ⟨q', r'⟩ | q' | (_ | k') | ⟨x', n'⟩) | ⟨a', b'⟩ <;>
-  simp (config := {decide := true}) only [TestInput.levels, List.cons.injEq, List.cons_ne_nil,
+  simp (config := {decide := true}) only [ExampleOf.levels, List.cons.injEq, List.cons_ne_nil,
     String.toList_inj, pi, wi, and_true, and_false, false_and, true_and, reduceCtorEq] at h ⊢
   all_goals simp_all
 
 /-- A test input's id: its service, then its levels. `--only` keeps the lines whose id it starts, a line names its
 target by it, and the input's file is the id with `.jsonl`. -/
-def TestInput.id (service : String) (t : TestInput) : List Char :=
+def ExampleOf.id (service : String) (t : ExampleOf) : List Char :=
   idChars ([service.toList] :: t.levels)
 
-def TestInput.file (service : String) (t : TestInput) : String :=
+def ExampleOf.file (service : String) (t : ExampleOf) : String :=
   String.ofList (t.id service ++ ".jsonl".toList)
 
 /-- Two test inputs whose names hold no `.` or `/` have one file only where they are one input of one service. -/
-theorem TestInput.file_inj {s s' : String} {t t' : TestInput} (hs : SeparatorFree s.toList)
+theorem ExampleOf.file_inj {s s' : String} {t t' : ExampleOf} (hs : SeparatorFree s.toList)
     (hs' : SeparatorFree s'.toList) (ht : ∀ n ∈ t.names, SeparatorFree n.toList) (ht' : ∀ n ∈ t'.names, SeparatorFree n.toList)
     (h : t.file s = t'.file s') : s = s' ∧ t = t' := by
   have he := List.append_cancel_right (String.ofList_inj.1 h)
-  have hl : ∀ {u : String} {x : TestInput}, SeparatorFree u.toList → (∀ n ∈ x.names, SeparatorFree n.toList) →
+  have hl : ∀ {u : String} {x : ExampleOf}, SeparatorFree u.toList → (∀ n ∈ x.names, SeparatorFree n.toList) →
       ∀ l ∈ [u.toList] :: x.levels, l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w := by
     intro u x hu hx l hm
     rcases List.mem_cons.1 hm with rfl | hm
     · exact ⟨by simp, by simpa using hu⟩
-    · exact TestInput.levels_separatorFree hx l hm
+    · exact ExampleOf.levels_separatorFree hx l hm
   have := idChars_inj (hl hs ht) (hl hs' ht') (by simp) (by simp) he
   simp only [List.cons.injEq, String.toList_inj, and_true] at this
-  exact ⟨this.1, TestInput.levels_inj this.2⟩
+  exact ⟨this.1, ExampleOf.levels_inj this.2⟩
 
 /-- A target's id, by which a line names it. -/
-def targetKey (v : ServiceV) (t : Target) : String := String.ofList (t.input.id v.name)
+def targetId (v : ServiceV) (t : Target) : String := String.ofList (t.exampleOf.id v.name)
 
 /-- A target's id below its service, which names the target among the service's. -/
-def Target.key (t : Target) : String := String.ofList (idChars t.input.levels)
+def Target.idInService (t : Target) : String := String.ofList (idChars t.exampleOf.levels)
 
-def TestInput.breakable : TestInput → Bool
+def ExampleOf.breakable : ExampleOf → Bool
   | .fault _ | .deadline _ => true
   | .behavior _ | .pair .. => false
 
-def Target.breakable (t : Target) : Bool := t.input.breakable
+def Target.breakable (t : Target) : Bool := t.exampleOf.breakable
 
 /-- A test input's file below examples/generated: its id with `.jsonl`. -/
-def traceFile (v : ServiceV) (t : TestInput) : String := t.file v.name
+def traceFile (v : ServiceV) (t : ExampleOf) : String := t.file v.name
 
 /-- Two test inputs of services whose names, like the inputs' own, hold no `.` or `/` (`Illegal.nameCharacters`, and
 Gleam's syntax for a variant's and a handle's) have one file only where they are one input of one service. -/
-theorem traceFile_inj {v v' : ServiceV} {t t' : TestInput} (hv : SeparatorFree v.name.toList) (hv' : SeparatorFree v'.name.toList)
+theorem traceFile_inj {v v' : ServiceV} {t t' : ExampleOf} (hv : SeparatorFree v.name.toList) (hv' : SeparatorFree v'.name.toList)
     (ht : ∀ n ∈ t.names, SeparatorFree n.toList) (ht' : ∀ n ∈ t'.names, SeparatorFree n.toList)
     (h : traceFile v t = traceFile v' t') : v.name = v'.name ∧ t = t' :=
-  TestInput.file_inj hv hv' ht ht' h
+  ExampleOf.file_inj hv hv' ht ht' h
 
-#guard TestInput.file "counter" (.fault (.invariant none "no_empty_title")) ==
+#guard ExampleOf.file "counter" (.fault (.invariant none "no_empty_title")) ==
   "counter/properties/invariant.no_empty_title.jsonl"
-#guard TestInput.file "s" (.fault (.invariant (some "reminder") "sent")) ==
+#guard ExampleOf.file "s" (.fault (.invariant (some "reminder") "sent")) ==
   "s/properties/machine.reminder/invariant.sent.jsonl"
-#guard TestInput.file "s" (.fault (.ensures "add" "grows")) == "s/properties/command.add/ensures.grows.jsonl"
-#guard TestInput.file "s" (.fault .cascade) == "s/properties/cascade.jsonl"
-#guard TestInput.file "s" (.deadline "late") == "s/properties/deadline.late.jsonl"
-#guard TestInput.file "counter" (.behavior (.accepted "add")) == "counter/outputs/command.add/accepted.jsonl"
-#guard TestInput.file "counter" (.behavior (.rejected "add" (some "Full"))) ==
+#guard ExampleOf.file "s" (.fault (.ensures "add" "grows")) == "s/properties/command.add/ensures.grows.jsonl"
+#guard ExampleOf.file "s" (.fault .cascade) == "s/properties/cascade.jsonl"
+#guard ExampleOf.file "s" (.deadline "late") == "s/properties/deadline.late.jsonl"
+#guard ExampleOf.file "counter" (.behavior (.accepted "add")) == "counter/outputs/command.add/accepted.jsonl"
+#guard ExampleOf.file "counter" (.behavior (.rejected "add" (some "Full"))) ==
   "counter/outputs/command.add/rejected.Full.jsonl"
-#guard TestInput.file "s" (.behavior (.invalidCallers .query "total")) == "s/outputs/query.total/invalidCallers.jsonl"
-#guard TestInput.file "s" (.behavior (.invalidRules .command "add" "small")) ==
+#guard ExampleOf.file "s" (.behavior (.invalidCallers .query "total")) == "s/outputs/query.total/invalidCallers.jsonl"
+#guard ExampleOf.file "s" (.behavior (.invalidRules .command "add" "small")) ==
   "s/outputs/command.add/invalidRules.small.jsonl"
-#guard TestInput.file "s" (.behavior (.resolved "open_tasks")) == "s/outputs/query.open_tasks/resolved.jsonl"
-#guard TestInput.file "counter" (.behavior (.event (some "Added"))) == "counter/outputs/event.Added.jsonl"
-#guard TestInput.file "s" (.behavior (.request "mailer" "send")) == "s/outputs/request.mailer.send.jsonl"
-#guard TestInput.file "counter" (.pair (.command "add" none) .clock) == "counter/pairs/command.add/clock.jsonl"
-#guard TestInput.file "counter" (.pair (.timer "reminder") (.command "add" none)) ==
+#guard ExampleOf.file "s" (.behavior (.resolved "open_tasks")) == "s/outputs/query.open_tasks/resolved.jsonl"
+#guard ExampleOf.file "counter" (.behavior (.event (some "Added"))) == "counter/outputs/event.Added.jsonl"
+#guard ExampleOf.file "s" (.behavior (.request "mailer" "send")) == "s/outputs/request.mailer.send.jsonl"
+#guard ExampleOf.file "counter" (.pair (.command "add" none) .clock) == "counter/pairs/command.add/clock.jsonl"
+#guard ExampleOf.file "counter" (.pair (.timer "reminder") (.command "add" none)) ==
   "counter/pairs/timer.reminder/command.add.jsonl"
-#guard TestInput.file "payments" (.pair (.event "orders" "order_events" (some "OrderCancelled"))
+#guard ExampleOf.file "payments" (.pair (.event "orders" "order_events" (some "OrderCancelled"))
     (.response "payment_gateway" "charge" (some "Ok"))) ==
   "payments/pairs/event.orders.order_events.OrderCancelled/response.payment_gateway.charge.Ok.jsonl"
 

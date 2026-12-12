@@ -133,7 +133,7 @@ theorem step_writes [Runnable v] (chk : Ir.Checked P v) {s : State v} (hinv : Pe
 
 structure InLine where
   line : Line
-  names : Bind
+  names : PartialBinding
   requests : Nat
   responseTo : Option String
 
