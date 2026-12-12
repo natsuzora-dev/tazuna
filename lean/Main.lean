@@ -5,13 +5,13 @@ import Tazuna.Version
 
 namespace Tazuna.Cli
 
-/-- Runs a command; one that reads a spec reads the IR at `ir`, which the launcher passes it, and no other. -/
-def Command.run : Command → Option String → CliM Unit
-  | .check root, some ir => CheckedRoot.run root ir Tazuna.Cli.check
-  | .verify root dir model, some ir => CheckedRoot.run root ir (Tazuna.Cli.verify root dir model)
-  | .staged s model opts, some ir => CheckedRoot.run s.root ir (Tazuna.Cli.staged s model opts)
-  | .explain kind, none => Tazuna.Cli.explain kind
-  | c, _ => internal s!"the launcher passes {irFlag} <path> to a command that reads a spec, and to no other; it did not for {c.tag.name}"
+/-- Runs a command on the spec of the root module `root`, read from the IR at `ir`, which the launcher converted the
+module to. -/
+def SpecCommand.run (root ir : String) (c : SpecCommand) : CliM Unit :=
+  CheckedRoot.run root ir <| match c with
+    | .check => Tazuna.Cli.check
+    | .verify dir model => Tazuna.Cli.verify dir model
+    | .staged route model opts => Tazuna.Cli.staged route model opts
 
 /-- The line a command line no command takes prints. -/
 def badLine (args : List String) : CliM Unit :=
@@ -21,27 +21,31 @@ def badLine (args : List String) : CliM Unit :=
       else s!"no command is named {word}; {usage}"
     | [] => usage))
 
-/-- What the engine is run for: its version, the root module a command line reads, or the command line. -/
+/-- What the engine is run for: its version, the root module a command line reads, or the command line. The launcher
+passes `--ir <path>` before a line that reads a spec, and before no other; a run that breaks this is no user's. -/
 def engine (args : List String) : CliM Unit :=
   if args == [versionFlag] then IO.println Tazuna.version
   else match args with
-    | flag :: ir :: rest' => if flag == irFlag then line (some ir) rest' else other
-    | _ => other
-where
-  line (ir : Option String) (args : List String) : CliM Unit :=
-    match Command.parse args with
-    | some c => c.run ir
-    | none => badLine args
-  other : CliM Unit :=
-    match args with
     | flag :: rest =>
-      if flag == parseFlag then
-        match Command.parse rest with
+      if flag == parseFlag then parsed rest fun
         -- Empty for a line that reads no spec, which the launcher hands on as it is.
-        | some c => IO.println (match c.root with | some root => root | none => "")
-        | none => badLine rest
-      else line none args
-    | [] => line none []
+        | .onSpec root _ => IO.println root
+        | .explain _ => IO.println ""
+      else if flag == irFlag then
+        match rest with
+        | ir :: line => parsed line fun
+          | .onSpec root c => c.run root ir
+          | .explain _ => internal s!"the launcher passed {irFlag} <path> to explain, which reads no spec"
+        | [] => badLine args
+      else parsed args fun
+        | .explain kind => explain kind
+        | .onSpec .. => internal s!"the launcher passed no {irFlag} <path> to {flag}, which reads a spec"
+    | [] => badLine []
+where
+  parsed (line : List String) (run : Command → CliM Unit) : CliM Unit :=
+    match Command.parse line with
+    | some c => run c
+    | none => badLine line
 
 end Tazuna.Cli
 

@@ -1,6 +1,5 @@
 import Tazuna.Linter
 import Tazuna.Wire
-import Tazuna.Version
 
 /-! The program the IR holds, as the converter writes it, with its printer (`Program.toWire`) and reader
 (`readProgram`). The reader returns only a program whose printed value is the one it read, so reading is the inverse
@@ -155,7 +154,6 @@ structure ConstDef where
   pos : At
 
 structure Program where
-  root : String
   sources : List (String × String)
   types : List TypeDef
   aliases : List AliasDef
@@ -297,9 +295,8 @@ def sourceToWire : String × String → Wire
 
 def Program.toWire (p : Program) : Wire :=
   .obj [("aliases", .arr (p.aliases.map AliasDef.toWire)), ("constants", .arr (p.constants.map ConstDef.toWire)),
-    ("functions", .arr (p.functions.map FunDef.toWire)), ("root", .str p.root),
-    ("sources", .arr (p.sources.map sourceToWire)),
-    ("tazuna", .str Tazuna.version), ("types", .arr (p.types.map TypeDef.toWire))]
+    ("functions", .arr (p.functions.map FunDef.toWire)), ("sources", .arr (p.sources.map sourceToWire)),
+    ("types", .arr (p.types.map TypeDef.toWire))]
 
 /-! ## Reading -/
 
@@ -580,10 +577,7 @@ def readConstDef (j : Wire) : Except ReadError ConstDef :=
 
 /-- The program `j` holds, read without checking that `j` holds nothing else. -/
 def parse (j : Wire) : Except ReadError Program := do
-  -- The stamp is the engine's version, which `Cli.irWire` checks before the program is read.
-  let _ ← topLevel (str j "tazuna")
   return {
-    root := ← topLevel (str j "root")
     sources := ← topLevel do (← arr j "sources").mapM fun s => readSource s.1
     aliases := ← (← topLevel (arr j "aliases")).mapM fun a => readAlias a.1
     types := ← (← topLevel (arr j "types")).mapM fun t => readTypeDef t.1

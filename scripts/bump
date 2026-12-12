@@ -1,6 +1,6 @@
 #!/bin/sh
 # Moves the package to another version: gleam.toml, the engine's copy scripts/toolchain generate writes from it, the
-# empty pin's, the goldens that name it (the IR fixtures' stamp and the line that names it), the
+# empty pin's, the
 # links to the tag, and a changelog entry for it. The hook then proves no copy was missed. A version in prose is left to the writer, since only they know
 # whether the sentence speaks of the release or of history; scripts/check-doc-names names each stale one.
 # Usage: scripts/bump <version>
@@ -15,10 +15,6 @@ in_place() { f=$1; shift; sed "$@" "$f" >"$f.bump" && mv "$f.bump" "$f"; }
 
 in_place gleam/gleam.toml -e "s/^version = \"$o\"$/version = \"$new\"/"
 scripts/toolchain generate --write
-for f in $(git ls-files 'test/e2e/Internal.error/*.json'); do
-  in_place "$f" -e "s/\"tazuna\": *\"$o\"/\"tazuna\": \"$new\"/"
-done
-in_place test/e2e/Internal.error/stdout -e "s/this engine is tazuna $o's/this engine is tazuna $new's/"
 for f in $(git ls-files '*.md' ':!gleam/CHANGELOG.md'); do
   in_place "$f" -e "s|/v$o/|/v$new/|g"
 done

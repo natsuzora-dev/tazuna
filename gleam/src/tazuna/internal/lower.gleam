@@ -127,10 +127,7 @@ pub fn unalias(d: Declarations, t: Ty) -> Ty {
 }
 
 /// The spec's program: its own types, aliases, functions and constants.
-pub fn program(
-  d: Declarations,
-  root: Global,
-) -> Result(ir.Program, List(Finding)) {
+pub fn program(d: Declarations) -> Result(ir.Program, List(Finding)) {
   let #(sigs, sig_findings) =
     list.flat_map(d.all, fn(m) {
       list.append(
@@ -175,7 +172,6 @@ pub fn program(
   use <- bail(list.reverse(findings))
   let user = fn(name) { !list.any(env.dsl_modules, names.in_module(name, _)) }
   Ok(ir.Program(
-    root:,
     sources: list.map(d.spec, fn(m) { #(m.name, m.path) }),
     types: list.filter(d.typedefs, fn(t) { user(t.name) }),
     aliases: list.filter(d.aliases, fn(a) { user(a.name) }),

@@ -170,7 +170,6 @@ pub type Constant {
 
 pub type Program {
   Program(
-    root: Global,
     sources: List(#(String, String)),
     types: List(TypeDef),
     aliases: List(Alias),
@@ -219,11 +218,8 @@ pub fn references(e: Expr) -> List(#(Global, At)) {
   }
 }
 
-/// The IR of `p`, stamped with the launcher's `version`.
-pub fn to_json(p: Program, version: String) -> Json {
+pub fn to_json(p: Program) -> Json {
   Object([
-    #("tazuna", Str(version)),
-    #("root", name_json(p.root)),
     #(
       "sources",
       Array(

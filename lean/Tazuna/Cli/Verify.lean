@@ -22,8 +22,8 @@ def readTrace (spec : SpecV) (text : String) :
     | .error e => throw (k, .notJson e)
   pure (v, lines)
 
-def verify (root dir name : String) (checked : CheckedRoot) : CliM Unit := do
-  let some cm ← checked.model root name | return
+def verify (dir name : String) (checked : CheckedRoot) : CliM Unit := do
+  let some cm ← checked.model name | return
   let c := cm.checked
   unless ← System.FilePath.isDir dir do
     return ← emit (LineOf.usageArguments s!"there is no directory {dir}, so verify has no trace to compare")

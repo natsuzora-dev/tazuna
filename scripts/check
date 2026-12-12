@@ -32,7 +32,7 @@ lean/.lake/build/bin/tazuna-engine --ir gleam/build/corpus.ir.json check corpus/
   { echo "The engine did not load the converter corpus."; exit 1; }
 # Gleam has no formal semantics to prove Lean's meaning of it against, so the meaning corpus compares the two: each case's
 # value on BEAM (gleam run -m corpus_ir above) and in the engine.
-lean/.lake/build/bin/gleam-meaning gleam/build/meaning.ir.json >gleam/build/meaning.engine.jsonl ||
+lean/.lake/build/bin/gleam-meaning gleam/build/meaning.ir.json corpus/meaning >gleam/build/meaning.engine.jsonl ||
   { echo "The engine did not compute the meaning corpus."; exit 1; }
 diff gleam/build/meaning.beam.jsonl gleam/build/meaning.engine.jsonl ||
   { echo "Lean's meaning of a case in gleam/dev/corpus/meaning.gleam differs from Gleam on Erlang (<: BEAM, >: engine)."; exit 1; }

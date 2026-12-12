@@ -33,26 +33,21 @@ fn run(args: List(String)) -> Int {
         Ok(Ok(path)) ->
           case engine.root(path, args) {
             Error(message) -> system(message)
-            Ok(Some(root)) -> check(path, version, args, root)
+            Ok(Some(root)) -> check(path, args, root)
             Ok(None) -> run_engine(path, args)
           }
       }
   }
 }
 
-fn check(
-  engine: String,
-  version: String,
-  args: List(String),
-  root: String,
-) -> Int {
+fn check(engine: String, args: List(String), root: String) -> Int {
   let path = "src/" <> root <> ".gleam"
   case simplifile.is_file(path) {
     // Gleam owns Gleam's rules, so the converter reads only a package that
     // builds; on a failure, Gleam's errors are the report.
     Ok(True) ->
       case gleam_build() {
-        Ok(0) -> convert_and_run(engine, version, args, root)
+        Ok(0) -> convert_and_run(engine, args, root)
         Ok(_) -> print(launcher_line.build(kind.Failed))
         Error(message) -> system("could not run gleam build: " <> message)
       }
@@ -60,16 +55,11 @@ fn check(
   }
 }
 
-fn convert_and_run(
-  engine: String,
-  version: String,
-  args: List(String),
-  root: String,
-) -> Int {
+fn convert_and_run(engine: String, args: List(String), root: String) -> Int {
   case
     guard(fn() {
       convert.convert(source, root)
-      |> result.map(convert.ir_text(_, version))
+      |> result.map(convert.ir_text)
     })
   {
     Error(reason) -> engine_bug("the converter crashed: " <> reason)

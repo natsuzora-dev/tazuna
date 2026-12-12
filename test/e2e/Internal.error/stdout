@@ -1,7 +1,5 @@
-{"kind":"Internal.error","message":"the IR's root is m.spec, but the launcher was asked for other"}
-{"kind":"Internal.error","message":"not JSON: offset 128: the key constants appears twice"}
+{"kind":"Internal.error","message":"not JSON: offset 91: the key constants appears twice"}
 {"kind":"Internal.error","message":"offset 2: the IR text is not the text Lean prints for its value"}
-{"kind":"Internal.error","message":"the IR is tazuna 0.6.1's, and this engine is tazuna 0.7.0's"}
 {"kind":"Internal.error","message":"src/m.gleam:3:1: m.item: type m.Box takes 1 arguments, given 0"}
 {"kind":"Internal.error","message":"src/m.gleam:1:1: m.Box: Box has two fields keyed 0 on the wire"}
 {"kind":"Internal.error","message":"src/m.gleam:1:1: m.Box(Int): the name is not a qualified Gleam name"}

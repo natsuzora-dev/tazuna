@@ -148,10 +148,10 @@ def printBudgets (name : String) (m : ModelV) (scripts : Nat) (explored : Option
     if (v : Int) ≤ b.limit then emit (LineOf.budgetWithin name measure v b.limit)
     else emit (LineOf.budgetOver name measure v b.limit)
 
-def startRun (root name : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Run) := do
-  let some cm ← c.model root name | return none
+def startRun (name : String) (opts : Options) (stages : Route) (c : CheckedRoot) : CliM (Option Run) := do
+  let some cm ← c.model name | return none
   let solver ← Solver.find
-  return some { cm, name, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
+  return some { cm, name, root := c.root, ir := c.ir, opts, stages, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
 
 def endRun (r : Run) (spent : Option ExploreSpent) (services : List (ServiceRun r.cm.checked)) : CliM Unit := do
   printBudgets r.name r.cm.model (← r.solver.scripts.get) spent
@@ -159,18 +159,18 @@ def endRun (r : Run) (spent : Option ExploreSpent) (services : List (ServiceRun 
 
 /-- Runs the stages up to the command's own, then the budgets and each target's line. explore and search clear
 `examples/generated` only once their stages start writing. -/
-def staged (s : Staged) (model : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
-  let some r ← startRun s.root model opts s.tag c | return
+def staged (route : Route) (model : String) (opts : Options) (c : CheckedRoot) : CliM Unit := do
+  let some r ← startRun model opts route c | return
   let some p ← proveStage r | return
   let explored : CliM (Option (Explored r.cm.checked)) := do
     if opts.only.isNone then Dir.generated.clear
     exploreStage r p
-  match s with
-  | .prove _ => endRun r none p.services
-  | .explore _ =>
+  match route with
+  | .prove => endRun r none p.services
+  | .explore =>
     let some e ← explored | return
     endRun r (some e.spent) e.services
-  | .search _ =>
+  | .search =>
     let some e ← explored | return
     let some ss ← searchStage r p e | return
     endRun r (some e.spent) ss

@@ -1,1 +1,1 @@
-{"aliases":[],"constants":[],"functions":[],"root":"m.spec","sources":[{"module":"m","path":"src/m.gleam"}],"tazuna":"0.7.0","types":[{"at":[1,1],"name":"m.Box(Int)","params":[],"variants":[{"fields":[],"name":"Box"}]}]}
+{"aliases":[],"constants":[],"functions":[],"sources":[{"module":"m","path":"src/m.gleam"}],"types":[{"at":[1,1],"name":"m.Box(Int)","params":[],"variants":[{"fields":[],"name":"Box"}]}]}

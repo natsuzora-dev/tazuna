@@ -1,1 +1,1 @@
-{"aliases":[],"constants":[],"functions":[{"at":[1,1],"body":{"at":[2,3],"op":"int","text":"1"},"name":"m.f(Int)","params":[],"ret":{"args":[],"con":"Int"}}],"root":"m.spec","sources":[{"module":"m","path":"src/m.gleam"}],"tazuna":"0.7.0","types":[]}
+{"aliases":[],"constants":[],"functions":[{"at":[1,1],"body":{"at":[2,3],"op":"int","text":"1"},"name":"m.f(Int)","params":[],"ret":{"args":[],"con":"Int"}}],"sources":[{"module":"m","path":"src/m.gleam"}],"types":[]}

@@ -8,10 +8,10 @@ theorem withModel_spec (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G}
     (pl : SpecPlace) : ((withModel p pre hd hs names m pl).eval ()).1 = p.eval () :=
   congrFun (Var.get_liftPre pre p.root) ()
 
-theorem loadModel_spec {j : Trace.Wire} {name : String} {r : Program (.fn [] Ty.spec) × Program modelRoot}
-    (h : loadModel j name = .ok r) : load j = .ok r.1 ∧ (r.2.eval ()).1 = r.1.eval () := by
+theorem loadModel_spec {j : Trace.Wire} {module name : String} {r : Program (.fn [] Ty.spec) × Program modelRoot}
+    (h : loadModel j module name = .ok r) : load j module = .ok r.1 ∧ (r.2.eval ()).1 = r.1.eval () := by
   simp only [loadModel, bind, Except.bind] at h
-  cases hs : loadSpec j with
+  cases hs : loadSpec j module with
   | error e => simp [hs] at h
   | ok s =>
     simp only [hs] at h

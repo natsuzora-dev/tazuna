@@ -40,57 +40,31 @@ def invalidIrLine (e : Ir.Elab.LoadError) : AnyLine :=
 def firstDifference (a b : String) : Nat :=
   ((a.toUTF8.toList.zip b.toUTF8.toList).takeWhile fun (x, y) => x == y).length
 
-/-- The IR text as JSON, when it reads, it is stamped with the engine's version, its root module is `root`, and it is the text Lean's printer writes for the
-value it holds (`irWire_print`). It is read as a trace line is (`Trace.Wire.parse`): an object that names a key twice,
-which Lean's own parser reads as its last value, and a number with a fraction or an exponent are refused. The converter
-writes only Lean's printed text, so another text, such as one with a space, another key order or another escape, is
-a converter bug. The launcher and the engine are one release, so the stamp is checked first: an IR of another release,
-or one with no stamp, is refused as that, whatever else differs. -/
-def irWire (root text : String) : Except Ir.Elab.LoadError Trace.Wire :=
+/-- The IR text as JSON, when it reads and is the text Lean's printer writes for the value it holds (`irWire_print`).
+It is read as a trace line is (`Trace.Wire.parse`): an object that names a key twice, which Lean's own parser reads as
+its last value, and a number with a fraction or an exponent are refused. The converter writes only Lean's printed text,
+so another text, such as one with a space, another key order or another escape, is a converter bug. The IR names
+neither a release nor its root module: the launcher runs only an engine of its own version (`--version`), and the
+command line names the root. -/
+def irWire (text : String) : Except Ir.Elab.LoadError Trace.Wire :=
   match Trace.Wire.parse text with
-  | .ok w => match Ir.Surface.field? w "tazuna" with
-    | some (.str v) => if v != Tazuna.version then refused s!"is tazuna {v}'s" else rootAndText w
-    | _ => refused "names no tazuna version"
+  | .ok w =>
+    if w.print = text then .ok w
+    else .error ⟨none, none,
+      s!"offset {firstDifference text w.print}: the IR text is not the text Lean prints for its value", .converterBug⟩
   | .error e => .error ⟨none, none, s!"not JSON: {e}", .converterBug⟩
-where
-  refused (stamp : String) : Except Ir.Elab.LoadError Trace.Wire :=
-    .error ⟨none, none, s!"the IR {stamp}, and this engine is tazuna {Tazuna.version}'s", .converterBug⟩
-  rootAndText (w : Trace.Wire) : Except Ir.Elab.LoadError Trace.Wire :=
-    match Ir.Surface.field? w "root" with
-    | some (.str r) =>
-      if r != root ++ ".spec" then
-        .error ⟨none, none, s!"the IR's root is {r}, but the launcher was asked for {root}", .converterBug⟩
-      else if w.print = text then .ok w
-      else .error ⟨none, none,
-        s!"offset {firstDifference text w.print}: the IR text is not the text Lean prints for its value", .converterBug⟩
-    | some _ => .error ⟨none, none, "no root: String expected", .converterBug⟩
-    | none => .error ⟨none, none, "no root: property not found: root", .converterBug⟩
 
--- An IR with no stamp is refused as another release's, before its root is read.
-#guard match irWire "m" "{\"root\":\"x.spec\"}" with
-  | .error e => e.message == s!"the IR names no tazuna version, and this engine is tazuna {Tazuna.version}'s"
-  | .ok _ => false
-
-theorem irWire_print {root text : String} {w : Trace.Wire} (h : irWire root text = .ok w) : w.print = text := by
-  have rooted {v w : Trace.Wire} (h : irWire.rootAndText root text v = .ok w) : w.print = text := by
-    unfold irWire.rootAndText at h
-    split at h <;> try cases h
-    split at h <;> try cases h
-    split at h <;> cases h
-    assumption
+theorem irWire_print {text : String} {w : Trace.Wire} (h : irWire text = .ok w) : w.print = text := by
   unfold irWire at h
   split at h
-  · split at h
-    · split at h
-      · simp [irWire.refused] at h
-      · exact rooted h
-    · simp [irWire.refused] at h
+  · split at h <;> cases h
+    assumption
   · cases h
 
 /-- A program the engine reads from an IR text is the one whose printed text that text is: the converter's writer and
 Lean's printer wrote the same bytes. -/
-theorem irWire_readProgram {root text : String} {w : Trace.Wire} {p : Ir.Surface.Program}
-    (h : irWire root text = .ok w) (hp : Ir.Surface.readProgram w = .ok p) : p.toWire.print = text :=
+theorem irWire_readProgram {text : String} {w : Trace.Wire} {p : Ir.Surface.Program}
+    (h : irWire text = .ok w) (hp : Ir.Surface.readProgram w = .ok p) : p.toWire.print = text :=
   Ir.Surface.toWire_of_readProgram hp ▸ irWire_print h
 
 theorem reach_canon {P : List Ir.AnySite} {s : Ir.SpecV}
@@ -266,8 +240,8 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV)
   | findings, names, models =>
     .error ((findings ++ names).map findingLine ++ models.map (modelFindingLine model))
 
-private def specOf (j : Trace.Wire) : Except Refusal Ir.CheckedSpec :=
-  match Ir.Load.load j with
+private def specOf (j : Trace.Wire) (root : String) : Except Refusal Ir.CheckedSpec :=
+  match Ir.Load.load j root with
   | .error es => .error (es.map invalidIrLine)
   | .ok p =>
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
@@ -291,9 +265,9 @@ structure ModelParts where
   the model otherwise. -/
   inits : ∀ v (hv : v ∈ checked.spec.services), initFits (Layout.ofService v ((scope v hv).boundsOf v)) v = true
 
-/-- check of the model function `name` of the IR `j`. -/
-def checkModel (j : Trace.Wire) (name : String) : Except Refusal ModelParts := do
-  match Ir.Load.loadModel j name with
+/-- check of the model function `name` of the root module `root` of the IR `j`. -/
+def checkModel (j : Trace.Wire) (root name : String) : Except Refusal ModelParts := do
+  match Ir.Load.loadModel j root name with
   | .error es => throw (es.map invalidIrLine)
   | .ok (_, p) =>
     let m : Ir.ModelV := (p.eval ()).2.1
@@ -328,7 +302,7 @@ def checkModel (j : Trace.Wire) (name : String) : Except Refusal ModelParts := d
 /-- A model function that check passed. -/
 structure CheckedModel extends ModelParts where
   /-- Only check builds one: its parts are what check makes of a model function of some IR. -/
-  checkBuilt : ∃ j name, checkModel j name = .ok toModelParts
+  checkBuilt : ∃ j root name, checkModel j root name = .ok toModelParts
 
 def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.checked.spec.services) :
     Ir.BoundsV v.data :=
@@ -342,42 +316,43 @@ def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked)
 function of the root module by name, or the lines that refuse them. -/
 def checkRoot (root text : String) :
     Except Refusal (Trace.Wire × Ir.CheckedSpec × List (String × CheckedModel)) := do
-  let j ← (irWire root text).mapError fun e => [invalidIrLine e]
-  let c ← specOf j
-  let names ← (Ir.Load.models j).mapError fun e => [invalidIrLine e]
+  let j ← (irWire text).mapError fun e => [invalidIrLine e]
+  let c ← specOf j root
+  let names ← (Ir.Load.models j root).mapError fun e => [invalidIrLine e]
   let tried : List (Except Refusal (String × CheckedModel)) := names.map fun name =>
-    match h : checkModel j name with
-    | .ok parts => .ok (name, ⟨parts, j, name, h⟩)
+    match h : checkModel j root name with
+    | .ok parts => .ok (name, ⟨parts, j, root, name, h⟩)
     | .error lines => .error lines
   let models := tried.filterMap (·.toOption)
   if models.length = names.length then return (j, c, models)
   else throw (tried.flatMap fun | .error lines => lines | .ok _ => [])
 
-/-- A spec check passed: the IR it read, the spec, and each model function of the root module by name. Every
-subcommand runs on one (`CheckedRoot.run`). -/
+/-- A spec check passed: the root module, the IR it read, the spec, and each model function of the root module by
+name. Every subcommand runs on one (`CheckedRoot.run`). -/
 structure CheckedRoot where
+  root : String
   ir : Trace.Wire
   checked : Ir.CheckedSpec
   models : List (String × CheckedModel)
   /-- Only check builds one: its IR, spec and models are what check makes of some IR text. -/
-  checkBuilt : ∃ root text, checkRoot root text = .ok (ir, checked, models)
+  checkBuilt : ∃ text, checkRoot root text = .ok (ir, checked, models)
 
 /-- Runs a subcommand on the spec at `path` once check passes it: the one way a subcommand gets a spec. -/
 def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) : CliM Unit := do
   let text ← IO.FS.readFile path
   match h : checkRoot root text with
-  | .ok (j, c, models) => command ⟨j, c, models, root, text, h⟩
+  | .ok (j, c, models) => command ⟨root, j, c, models, text, h⟩
   | .error lines => lines.forM fun ⟨_, l⟩ => emit l
 
 /-- The model a judging subcommand runs, the one `--model` names. -/
-def CheckedRoot.model (c : CheckedRoot) (root name : String) : CliM (Option CheckedModel) := do
+def CheckedRoot.model (c : CheckedRoot) (name : String) : CliM (Option CheckedModel) := do
   match c.models.lookup name with
   | some cm => return some cm
   | none =>
     let models := match c.models with
       | [] => "it defines none"
       | ms => "its models: " ++ ", ".intercalate (ms.map Prod.fst)
-    emit (LineOf.usageArguments s!"{root} defines no model function {name}() -> tazuna.Model; {models}")
+    emit (LineOf.usageArguments s!"{c.root} defines no model function {name}() -> tazuna.Model; {models}")
     return none
 
 def check (c : CheckedRoot) : CliM Unit :=

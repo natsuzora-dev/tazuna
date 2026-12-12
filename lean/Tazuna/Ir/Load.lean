@@ -1411,9 +1411,9 @@ def read (j : Trace.Wire) : Except LoadError Surface.Program :=
       functions := p.functions.mergeSort (·.name ≤ ·.name), constants := p.constants.mergeSort (·.name ≤ ·.name) }
   | .error e => throw ⟨none, e.pos, match e.global with | some g => s!"{g}: {e.message}" | none => e.message, .converterBug⟩
 
-def models (j : Trace.Wire) : Except LoadError (List String) := do
+/-- The names of the model functions the module `module` defines. -/
+def models (j : Trace.Wire) (module : String) : Except LoadError (List String) := do
   let p ← read j
-  let module := moduleOf p.root
   return p.functions.filterMap fun f =>
     match f.params, f.ret with
     | [], .con "tazuna.Model" [] => if moduleOf f.name == module then (f.name.splitOn ".").getLast? else none
@@ -1506,10 +1506,10 @@ def globalPlace (pr : Prepared) (name : String) : Except LoadError SpecPlace := 
   let some file := pr.c.file g.name | throw ⟨none, some g.pos, s!"{g.name}: the IR names no file for its module", .converterBug⟩
   pure ⟨file, g.pos.line, g.pos.col⟩
 
-def loadRoot (rootTy : Ty) (p : Surface.Program) (hroot : rootTy.within prelude.length = true := by decide) :
-    Except (List LoadError) (Program rootTy) := do
-  let pr ← prepare p p.root
-  let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty p.root rootTy hroot
+def loadRoot (rootTy : Ty) (p : Surface.Program) (root : String)
+    (hroot : rootTy.within prelude.length = true := by decide) : Except (List LoadError) (Program rootTy) := do
+  let pr ← prepare p root
+  let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty root rootTy hroot
   let prog : Program rootTy :=
     { types := pr.T, globals := st.G, defs := st.defs, names := st.names, root := v, preludeIn := pr.prelude.length_le,
       declared := pr.declared, declaredIn := pr.declaredIn,
@@ -1527,14 +1527,15 @@ def SpecLoad.program (s : SpecLoad) : Program (.fn [] Ty.spec) :=
     declared := s.pr.declared, declaredIn := s.pr.declaredIn,
     ok := Defs.all_mono (fun _ h => h.1) _ s.st.ok, sites := s.st.sitesNodup rfl }
 
-def loadSpec (j : Trace.Wire) : Except (List LoadError) SpecLoad := do
+/-- The spec of the root module `module`: its `spec` function. -/
+def loadSpec (j : Trace.Wire) (module : String) : Except (List LoadError) SpecLoad := do
   let p ← one <| read j
-  let module := moduleOf p.root
   let pr ← prepare p (module ++ ".spec")
   let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty (module ++ ".spec") _ (by decide)
   return ⟨pr, st, v, module⟩
 
-def load (j : Trace.Wire) : Except (List LoadError) (Program (.fn [] Ty.spec)) := (loadSpec j).map (·.program)
+def load (j : Trace.Wire) (module : String) : Except (List LoadError) (Program (.fn [] Ty.spec)) :=
+  (loadSpec j module).map (·.program)
 
 abbrev modelRoot : Ty := .fn [] (.tuple [Ty.spec, .dsl .model []])
 
@@ -1552,9 +1553,9 @@ def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : D
     ok := ⟨hd, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, ⟨⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, trivial⟩, trivial⟩, trivial⟩⟩⟩,
     sites := by simpa [Defs.siteNames, pairBody, ExprAt.siteList, ExprsAt.siteList] using hs }
 
-def loadModel (j : Trace.Wire) (name : String) :
+def loadModel (j : Trace.Wire) (module name : String) :
     Except (List LoadError) (Program (.fn [] Ty.spec) × Program modelRoot) := do
-  let s ← loadSpec j
+  let s ← loadSpec j module
   let st0 : LoadState s.pr.c s.pr.T true s.st.defs :=
     { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content, names := s.st.names, doneAt := s.st.doneAt,
       doneTy := s.st.doneTy, sitesNodup := s.st.sitesNodup, sitesOwned := s.st.sitesOwned, doneBuilt := s.st.doneBuilt,

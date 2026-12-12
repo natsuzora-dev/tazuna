@@ -45,72 +45,51 @@ def Given.set (g : Given) : (flag : Flag) → (value : String) → Option Given
   | .only, p => some { g with opts.only := some p }
   | .jobs, n => n.toNat?.bind fun j => if h : 0 < j then some { g with opts.jobs := ⟨j, h⟩ } else none
 
-/-- A command that runs the stages up to its own, on the spec's root module. explore and search write their traces in
-`examples/generated`, which no argument names. -/
-inductive Staged where
-  | prove (root : String)
-  | explore (root : String)
-  | search (root : String)
+/-- The last stage a command runs: `prove`, `explore` and `search` each run the stages up to their own. explore and
+search write their traces in `examples/generated`, which no argument names. -/
+inductive Route where
+  | prove
+  | explore
+  | search
+deriving DecidableEq
 
--- In the type's own namespace, so the instance it derives is named apart from other modules' tags.
-namespace Staged
-ctor_tags Staged
-end Staged
+ctor_names Route
 
-/-- The last stage a command runs. -/
-abbrev Route := Staged.Tag
-
-def Staged.root : Staged → String
-  | .prove root | .explore root | .search root => root
+/-- What a command does with the spec it reads. -/
+inductive SpecCommand where
+  | check
+  | verify (dir model : String)
+  | staged (route : Route) (model : String) (opts : Options)
 
 /-- What a command line asks for. A command that reads a spec takes the spec's root module first; the launcher converts
 that module to the IR before the engine runs the command. -/
 inductive Command where
-  | check (root : String)
-  | verify (root dir model : String)
-  | staged (s : Staged) (model : String) (opts : Options)
+  | onSpec (root : String) (c : SpecCommand)
   | explain (kind : Option String)
-
-namespace Command
-ctor_tags Command
-end Command
-
-/-- The root module a command reads; none for `explain`, which reads no spec. -/
-def Command.root : Command → Option String
-  | .check root | .verify root _ _ => some root
-  | .staged s _ _ => some s.root
-  | .explain _ => none
 
 /-- A command line's first word, the words after it and the flags it takes, as the usage line writes them. -/
 structure Word where
   name : String
   args : List String
-  flags : List Flag
-  /-- The command a line of the word makes of its words and flags, none when the line lacks `--model`; none for
-  `explain`, whose `<kind>` may be left out. -/
-  build : Option (Vector String args.length → Given → Option Command)
+  /-- An argument after `args` that a line may leave out. -/
+  optional : Option String := none
+  flags : List Flag := []
+  /-- The command a line of the word makes of its words and flags, none when the line lacks `--model`. -/
+  build : Vector String args.length → Option String → Given → Option Command
 
-/-- The words that name the command: one for each, and a staged command's per route. -/
-def Command.Tag.words (t : Command.Tag) : List Word :=
-  match t with
-  | .check => [reads ["<root>"] [] fun a _ => some (.check a[0])]
-  | .verify => [reads ["<root>", "<traces-dir>"] [.model] fun a g => (.verify a[0] a[1] ·) <$> g.model]
-  | .staged => Staged.Tag.all.map fun r => match r with
-    | .prove => staged r ["<root>"] fun a => .prove a[0]
-    | .explore => staged r ["<root>"] fun a => .explore a[0]
-    | .search => staged r ["<root>"] fun a => .search a[0]
-  | .explain => [⟨t.name, ["[<kind>]"], [], none⟩]
-where
-  reads (args : List String) (flags : List Flag) (build : Vector String args.length → Given → Option Command) : Word :=
-    ⟨t.name, args, flags, some build⟩
-  staged (r : Staged.Tag) (args : List String) (s : Vector String args.length → Staged) : Word :=
-    ⟨r.name, args, [.model, .only, .jobs], some fun a g => (.staged (s a) · g.opts) <$> g.model⟩
-
-/-- Every command's words, in the commands' order. -/
-def words : List Word := Command.Tag.all.flatMap (·.words)
+/-- Every command's word. -/
+def words : List Word :=
+  [{ name := "check", args := ["<root>"], build := fun a _ _ => some (.onSpec a[0] .check) },
+    { name := "verify", args := ["<root>", "<traces-dir>"], flags := [.model],
+      build := fun a _ g => (.onSpec a[0] <| .verify a[1] ·) <$> g.model }] ++
+  [Route.prove, .explore, .search].map (fun r =>
+    { name := r.ctorName, args := ["<root>"], flags := [.model, .only, .jobs],
+      build := fun a _ g => (.onSpec a[0] <| .staged r · g.opts) <$> g.model }) ++
+  [{ name := "explain", args := [], optional := some "<kind>", build := fun _ kind _ => some (.explain kind) }]
 
 def usage : String :=
-  "usage: " ++ " | ".intercalate (words.map fun w => " ".intercalate (w.name :: w.args ++ w.flags.map (·.usage)))
+  "usage: " ++ " | ".intercalate (words.map fun w =>
+    " ".intercalate (w.name :: w.args ++ w.optional.toList.map (s!"[{·}]") ++ w.flags.map (·.usage)))
 
 /-- A word that reads as a flag: an argument never starts so, so `prove --jobs` lacks its root. -/
 def isFlag (word : String) : Bool := word.startsWith "--"
@@ -132,16 +111,17 @@ for it before it builds or converts anything, and the engine reads the same line
 disagree on a line. -/
 def Command.parse : List String → Option Command
   | [] => none
-  | ["explain"] => some (.explain none)
-  | ["explain", kind] => some (.explain (some kind))
   | word :: rest => do
     let w ← words.find? (·.name == word)
-    let build ← w.build
     let args := rest.take w.args.length
+    let rest := rest.drop w.args.length
+    let (optional, rest) := match w.optional, rest with
+      | some _, value :: rest => (some value, rest)
+      | _, rest => (none, rest)
     if args.any isFlag then none
-    let g ← Given.parse w.flags (rest.drop w.args.length)
+    let g ← Given.parse w.flags rest
     if h : args.length = w.args.length then
-      build ⟨args.toArray, by simpa using h⟩ g
+      w.build ⟨args.toArray, by simpa using h⟩ optional g
     else none
 
 /-- The flag that asks the engine for its version, which it prints as plain text for the launcher to compare with its

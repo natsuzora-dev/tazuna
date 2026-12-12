@@ -193,7 +193,7 @@ It does not check that what one service publishes matches what another service e
 
 The package version covers everything you write against or read from tazuna: the DSL, the commands and flags, the kinds of output line and their fields, the exit codes and the `--only` keys.
 Before 1.0, a minor version may break any of them, and a patch version breaks none.
-The launcher, the engine and the IR between them are one release: the launcher runs only an engine that prints its version, and the engine reads only an IR its launcher stamped with that version.
+The launcher and the engine are one release: the launcher runs only an engine that prints its version, and the engine reads only the IR the launcher wrote for that run.
 The engine runs only the z3 beside it, and only an official build of the Z3 release it was checked with, whose SHA-256 it holds; it refuses any other with a `System.error` line.
 
 A trace has its own format number, the `format` key of its header, because recorders and committed traces outlive a release.

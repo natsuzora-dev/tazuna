@@ -19,8 +19,8 @@ import tazuna/internal/spec_source.{
   bail, finding,
 }
 
-pub fn ir_text(p: ir.Program, version: String) -> String {
-  json.canonical(ir.to_json(p, version))
+pub fn ir_text(p: ir.Program) -> String {
+  json.canonical(ir.to_json(p))
 }
 
 /// Why the converter wrote no IR: lines about the spec's code, or a root
@@ -54,10 +54,7 @@ fn program(
   use <- bail(list.flat_map(mods, module_findings))
   use declared <- result.try(lower.declare(dsls, mods))
   use <- bail(first_type_cycle(declared, mods))
-  use program <- result.try(lower.program(
-    declared,
-    InModule(root_module, "spec"),
-  ))
+  use program <- result.try(lower.program(declared))
   use <- bail(first_reference_cycle(program))
   use <- bail(list.filter_map(mods, round_trip(program, _)))
   Ok(#(program, declared))
@@ -68,7 +65,9 @@ fn root_spec(
   declared: lower.Declarations,
   root_module: String,
 ) -> Result(ir.Program, Refusal) {
-  case list.find(p.functions, fn(f) { f.name == p.root }) {
+  case
+    list.find(p.functions, fn(f) { f.name == InModule(root_module, "spec") })
+  {
     Error(Nil) ->
       Error(NoRootSpec(
         root_module

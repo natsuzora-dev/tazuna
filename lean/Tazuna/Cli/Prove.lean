@@ -780,6 +780,8 @@ structure ServiceRun (c : CheckedSpec) where
 structure Run where
   cm : CheckedModel
   name : String
+  /-- The root module, which with the IR's text names the spec and so keys the answer cache. -/
+  root : String
   /-- The IR the run loaded, whose printed text keys the answer cache (`programKey`). -/
   ir : Trace.Wire
   opts : Options
@@ -1206,7 +1208,7 @@ def proveStage (r : Run) : CliM (Option (Proven r.cm.checked)) := do
       emit (LineOf.usageArguments s!"--only {kept} keeps no target, so the run would judge \
         nothing: a key reads as <service>/<target>, as a line's `id` prints it{such}")
       return none
-  let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex (programKey r.ir).1.toUTF8, r.name]
+  let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex (programKey r.ir).1.toUTF8, r.root, r.name]
   -- Each service's questions as jobs, each keeping its answer in the place of its question, keyed by that place.
   let mut asked : Batch (Array ((s : (sv : CheckedService c) × ServiceItems c sv) ×
     Except String (ServiceRead s.1 s.2.o))) := pure #[]

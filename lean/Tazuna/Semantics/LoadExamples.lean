@@ -73,8 +73,8 @@ def typeDecl (name : String) (variants : List (String × List (Option String × 
 def alias (name : String) (params : List String) (ty : Json) (l : Nat := 1) : Json :=
   Json.mkObj [("name", name), ("params", arr (params.map Json.str)), ("ty", ty), ("at", pos l 1)]
 
-def program (types functions constants : List Json) (root : String := "m.main") (aliases : List Json := []) : Json :=
-  Json.mkObj [("tazuna", Json.str Tazuna.version), ("root", root), ("sources", arr [json% {"module": "m", "path": "src/m.gleam"}]),
+def program (types functions constants : List Json) (aliases : List Json := []) : Json :=
+  Json.mkObj [("sources", arr [json% {"module": "m", "path": "src/m.gleam"}]),
     ("types", arr types), ("aliases", arr aliases), ("functions", arr functions), ("constants", arr constants)]
 
 def box : Json := typeDecl "m.Box" [("Box", [(some "left", I), (some "right", S)])]
@@ -130,7 +130,7 @@ def loaded (rootTy : Ty) (j : Json) (hroot : rootTy.within prelude.length = true
   let w ← match Trace.Wire.parse j.compress with
     | .ok w => pure w
     | .error e => throw [⟨none, none, e, .converterBug⟩]
-  Load.loadRoot rootTy (← Load.one (Load.read w)) hroot
+  Load.loadRoot rootTy (← Load.one (Load.read w)) "m.main" hroot
 
 -- Message text: an error without a file prints `?`.
 set_option linter.tazuna.silentDefault false in
@@ -301,6 +301,6 @@ def useTwice (ann : Json) : Json := block 40 3 [
 
 #guard verdict (Ty.fn [] Ty.spec) (withMain I (int 40 3 "1")) == "src/m.gleam:40:1: root m.main has type fn() -> Int; it must be fn() -> tazuna.Spec"
 
-#guard verdict rootStr (json% {"types": [], "functions": []}) == "missing \"tazuna\" in {\"functions\":[],\"types\":[]}"
+#guard verdict rootStr (json% {"types": [], "functions": []}) == "missing \"sources\" in {\"functions\":[],\"types\":[]}"
 
 end Tazuna.Ir.LoadExamples
