@@ -867,4 +867,24 @@ def run (v : ServiceV) [Runnable v] : State v → List (Input v) → State v × 
     let (s', rest) := run v r.state is
     (s', r :: rest)
 
+/-- Whether the input is an event line, whose first event is the one the subscription's `wrap` makes of its value. -/
+def _root_.Tazuna.Ir.Input.wraps {v : ServiceV} : Input v → Bool
+  | .event .. => true
+  | .command .. | .query .. | .response .. | .clock .. | .timer .. => false
+
+/-- The events of a step with the input that the step writes as out lines: all but the one an event line's `wrap`
+makes, which follows from the spec and the line. -/
+def _root_.Tazuna.Ir.Input.shownEvents {v : ServiceV} (x : Input v) (evs : List v.event.den0) : List v.event.den0 :=
+  if x.wraps then evs.drop 1 else evs
+
+@[simp] theorem _root_.Tazuna.Ir.Input.shownEvents_nil {v : ServiceV} (x : Input v) : x.shownEvents [] = [] := by
+  unfold Input.shownEvents; split <;> rfl
+
+theorem _root_.Tazuna.Ir.Input.shownEvents_sub {v : ServiceV} (x : Input v) {evs : List v.event.den0} {ev : v.event.den0}
+    (h : ev ∈ x.shownEvents evs) : ev ∈ evs := by
+  unfold Input.shownEvents at h
+  split at h
+  · exact (List.drop_sublist 1 evs).subset h
+  · exact h
+
 end Tazuna.Ir

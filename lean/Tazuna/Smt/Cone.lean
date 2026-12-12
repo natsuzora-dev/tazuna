@@ -9,11 +9,6 @@ def _root_.Tazuna.Ir.OwnRequestV.site {e : Ty} : OwnRequestV e → SiteId
   | .command _ _ _ _ f => f.source.site
   | .query _ _ _ _ f => f.source.site
 
-def eventDecl (v : ServiceV) : Option Nat :=
-  match v.event with
-  | .adt i _ _ => if UserDecl i then some i else none
-  | _ => none
-
 section
 variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
@@ -48,15 +43,6 @@ end
 
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : SolverModel} {L : Layout} (T : List TypeDecl)
-
-theorem eventDecl_some {i : Nat} (h : eventDecl v = some i) : UserDecl i ∧ ∃ a vs, v.event = .adt i a vs := by
-  unfold eventDecl at h
-  split at h
-  · rename_i j a vs he
-    split at h
-    · rename_i hle; cases h; exact ⟨hle, a, vs, he⟩
-    · cases h
-  · cases h
 
 theorem decodeResponse_some {t : Ty} {to : Term .int} {value : Term (L.sort _)} {x : Input v} (h : decodeResponse M L t to value = some x) :
     ∃ m y, x = .response m ⟨t, y⟩ := by

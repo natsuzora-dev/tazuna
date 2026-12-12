@@ -1,2 +1,0 @@
-{"format":1,"service":"payments"}
-{"in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":0,"sku":"MUG"}},{"Line":{"quantity":0,"sku":"MUG"}}],"order":"0"}}}

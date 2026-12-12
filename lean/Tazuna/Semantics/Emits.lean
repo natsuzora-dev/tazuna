@@ -1386,4 +1386,244 @@ end
 
 end Step
 
+/-- The declaration of the service's event type, a custom type of the spec's own; none for any other type. -/
+def eventDecl (v : ServiceV) : Option Nat :=
+  match v.event with
+  | .adt i _ _ => if UserDecl i then some i else none
+  | _ => none
+
+theorem eventDecl_some {v : ServiceV} {i : Nat} (h : eventDecl v = some i) : UserDecl i ∧ ∃ a vs, v.event = .adt i a vs := by
+  unfold eventDecl at h
+  split at h
+  · rename_i j a vs he
+    split at h
+    · rename_i hle; cases h; exact ⟨hle, a, vs, he⟩
+    · cases h
+  · cases h
+
+/-- The sites that make the events a step writes: each command's and own command's `decide`, and each `on_response`.
+A subscription's `wrap` is none: the event it makes of an event line's value is applied, never written. -/
+def eventSites (P : List AnySite) (v : ServiceV) : List AnySite :=
+  v.commands.map (·.decide.asSite) ++ v.ownCommands.map (·.decide.asSite) ++
+    P.filter fun s => match s.t with
+      | .fn [_] r => r == .list v.event
+      | _ => false
+
+/-- The constructors of the declaration `i` a site's body can build. -/
+def AnySite.evs (i : Nat) (s : AnySite) : List Nat := s.source.body.evs i (s.source.defs.evs i)
+
+/-- Whether a site neither captures nor takes a value that can hold one of the declaration `i`, so each such value it
+returns is one its body builds. -/
+def AnySite.quiet (i : Nat) (s : AnySite) : Bool :=
+  !(Ty.tuple s.Γ).mentions i && match s.t with
+    | .fn ps _ => !Ty.mentionsL i ps
+    | _ => true
+
+/-- The variants of `t` whose index `keep` keeps, in their order; every variant of a type that is no custom type. -/
+def variantsWhere (keep : Nat → Bool) : Ty → List (Option String)
+  | .adt _ _ vs => ((List.range vs.length).filter keep).map (variantName vs)
+  | t => variantsOf t
+
+/-- The variants of the service's events a step can write, in their order: of an event type of the spec's own whose
+event sites (`eventSites`) are all quiet, those the sites' bodies build; otherwise every variant. -/
+def writtenVariants (P : List AnySite) (v : ServiceV) : List (Option String) :=
+  match eventDecl v with
+  | some i =>
+    if (eventSites P v).all (·.quiet i) then variantsWhere (fun k => ((eventSites P v).flatMap (·.evs i)).contains k) v.event
+    else variantsOf v.event
+  | none => variantsOf v.event
+
+theorem variantOf_where {i : Nat} {ns : List Nat} : (t : Ty) → (h : t.isStructureFree = true) → (x : t.den0) →
+    (∃ a vs, t = .adt i a vs) → Ok i (· ∈ ns) t (Ty.up t h x) → variantOf t x ∈ variantsWhere (fun k => ns.contains k) t := by
+  intro t h x ⟨a, vs, he⟩ hok
+  subst he
+  have hm := hok.1 rfl
+  rw [altIndex_up vs h x] at hm
+  exact List.mem_map.2 ⟨altIndex vs x, List.mem_filter.2 ⟨List.mem_range.2 (altIndex_lt vs x), by simpa using hm⟩, rfl⟩
+
+namespace Step
+
+variable {v : ServiceV} {P : List AnySite} {i : Nat} {okV : Nat → Prop}
+
+/-- What makes the events a site returns built only with constructors `okV` allows. -/
+structure SiteOk (i : Nat) (okV : Nat → Prop) (s : AnySite) : Prop where
+  env : (Ty.tuple s.Γ).mentions i = false
+  params : ∀ ps r, s.t = .fn ps r → Ty.mentionsL i ps = false
+  evs : ∀ k ∈ s.evs i, okV k
+
+/-- `a`'s events after `pre` are built only with constructors `okV` allows. -/
+def EventsOk (i : Nat) (okV : Nat → Prop) (pre : List v.event.den0) (a : Acc v) : Prop :=
+  ∃ rest, a.events = pre ++ rest ∧ ∀ ev ∈ rest, ∀ h : v.event.isStructureFree = true, Ok i okV v.event (Ty.up _ h ev)
+
+theorem start_events : (a : Acc v) → (reqs : List (Requester × RequestV v.event)) → (hok : ∀ x ∈ reqs, ReqOk v x.2) →
+    (start a reqs hok).events = a.events
+  | _, [], _ => rfl
+  | _, (_, .external _) :: reqs, _ => start_events _ reqs _
+  | _, (_, .own _) :: reqs, _ => start_events _ reqs _
+
+theorem applyEvents_eventsOk [Runnable v] {pre : List v.event.den0} : (evs : List v.event.den0) →
+    (∀ ev ∈ evs, ∀ h : v.event.isStructureFree = true, Ok i okV v.event (Ty.up _ h ev)) →
+    (a : Acc v) → EventsOk i okV pre a → EventsOk i okV pre (applyEvents a evs)
+  | [], _, _, ha => ha
+  | ev :: evs, hevs, a, ⟨rest, he, hr⟩ => by
+    rw [applyEvents_cons]
+    refine applyEvents_eventsOk evs (fun y hy => hevs y (List.mem_cons_of_mem _ hy)) _ ⟨rest ++ [ev], ?_, fun y hy => ?_⟩
+    · rw [start_events]; simp [Acc.applied, he]
+    · rcases List.mem_append.1 hy with hy | hy
+      · exact hr y hy
+      · rw [List.mem_singleton.1 hy]; exact hevs _ List.mem_cons_self
+
+section
+variable (hi : UserDecl i)
+include hi
+
+theorem fn_eventsOk {ps : List Ty} {e : Ty} (f : Fun (.fn ps (.list e))) (hs : SiteOk i okV f.asSite)
+    (xs : (Ty.tuple ps).den0) : ∀ ev ∈ @id (List e.den0) (f.fn xs), ∀ h : e.isStructureFree = true, Ok i okV e (Ty.up e h ev) := by
+  have hps : (Ty.tuple ps).isStructureFree = true := by
+    have := f.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
+  exact fn_events f hps xs (f.ok_eval hi hs.evs (oks_free _ hs.env _) _ (oks_free _ (hs.params ps _ rfl) _))
+
+theorem execCommand_eventsOk [Runnable v] {pre : List v.event.den0} (a : Acc v) (ha : EventsOk i okV pre a) {side : Side}
+    (x : CommandEntry v.data v.event side) (hs : SiteOk i okV x.decide.asSite)
+    (cx : (side.commandContext v.data x.payload).den0) {r : Ran v x.rejection} (h : execCommand a x cx = .ok r) (a' : Acc v)
+    (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : EventsOk i okV pre a' := by
+  have hf := x.decide.ok_eval hi hs.evs (oks_free _ hs.env _)
+  have hps : (Ty.tuple [side.commandContext v.data x.payload]).isStructureFree = true := by
+    have := x.decide.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
+  have ha1 : EventsOk i okV pre ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) := ha
+  simp only [execCommand] at h
+  split at h
+  · rename_i evs hdec
+    split at h
+    · cases h
+    · cases h
+      rcases ha' with h | ⟨_, h⟩ <;> cases h
+      exact applyEvents_eventsOk evs (result_events x.decide hps _ (hf _ (oks_free _ (hs.params _ _ rfl) _)) hdec) _ ha1
+  · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact ha1
+
+variable (hS : ∀ s ∈ eventSites P v, SiteOk i okV s)
+include hS
+
+omit hi in
+theorem onResponse_site {t : Ty} {f : Fun (.fn [t] (.list v.event))} (h : f.asSite ∈ P) : SiteOk i okV f.asSite :=
+  hS _ (List.mem_append_right _ (List.mem_filter.2 ⟨h, by simp [Closure.asSite]⟩))
+
+theorem runOwn_eventsOk [Runnable v] {pre : List v.event.den0} (a : Acc v) (ha : EventsOk i okV pre a) (req : OwnSend v)
+    (hr : req.1.Reach P) {a' : Acc v} (h : runOwn a req = .ok a') : EventsOk i okV pre a' := by
+  obtain ⟨req, _⟩ := req
+  replace h := runOwn_cases h
+  rcases h with ⟨x, hmem, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
+  · have hd : SiteOk i okV x.decide.asSite :=
+      hS _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨x, hmem, rfl⟩)))
+    simp only [runCommand, bind, Except.bind] at h
+    split at h
+    · cases h
+    split at h
+    · cases h
+    · rename_i r hr'
+      split at h
+      · cases h
+        exact applyEvents_eventsOk _ (fn_eventsOk hi onResponse (onResponse_site hS hr.1) _) _
+          (execCommand_eventsOk hi a ha x hd _ hr' _ (.inl rfl))
+      · cases h
+        exact applyEvents_eventsOk _ (fn_eventsOk hi onResponse (onResponse_site hS hr.1) _) _
+          (execCommand_eventsOk hi a ha x hd _ hr' _ (.inr ⟨_, rfl⟩))
+  · simp only [runQuery] at h
+    split at h
+    · cases h
+    · cases h
+      exact applyEvents_eventsOk _ (fn_eventsOk hi onResponse (onResponse_site hS hr.1) _) _ ha
+
+theorem finish_eventsOk [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) {pre : List v.event.den0} (s0 : State v)
+    (a : Acc v) (hp : PendingInv P a.state) (hq : QueueOk P a) (he : EventsOk i okV pre a) :
+    (finish s0 a).events = [] ∨ ∃ rest, (finish s0 a).events = pre ++ rest ∧
+      ∀ ev ∈ rest, ∀ h : v.event.isStructureFree = true, Ok i okV v.event (Ty.up _ h ev) := by
+  unfold finish ended
+  split
+  · exact .inl rfl
+  · rename_i b hb
+    split
+    · exact .inl rfl
+    · refine .inr (settle_keeps (fun a => PendingInv P a.state ∧ QueueOk P a ∧ EventsOk i okV pre a)
+        (fun a req rest hown ha b h => ?_) _ a ⟨hp, hq, he⟩ _ hb).2.2
+      have hq' : QueueOk P { a with own := rest } := fun y hy => ha.2.1 y (by rw [hown]; exact List.mem_cons_of_mem _ hy)
+      have hr : req.1.Reach P := ha.2.1 req (by rw [hown]; exact List.mem_cons_self)
+      exact ⟨runOwn_inv hP hv { a with own := rest } ha.1 req h, runOwn_queue hP hv { a with own := rest } ha.1 hq' req h,
+        runOwn_eventsOk hi hS { a with own := rest } ha.2.2 req hr h⟩
+
+/-- Every event a step writes, so every one but the event a subscription's `wrap` makes of an event line's value, is
+built only with constructors `okV` allows, where every event site is. -/
+theorem step_eventsOk [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) {s : State v} (hs : PendingInv P s) (x : Input v) :
+    ∀ ev ∈ x.shownEvents (step v s x).events, ∀ h : v.event.isStructureFree = true, Ok i okV v.event (Ty.up _ h ev) := by
+  have fin : ∀ (pre : List v.event.den0) (a : Acc v), (∀ rest, x.shownEvents (pre ++ rest) = rest) →
+      PendingInv P a.state → QueueOk P a → EventsOk i okV pre a →
+      ∀ ev ∈ x.shownEvents (finish (haltState s x) a).events, ∀ h : v.event.isStructureFree = true,
+        Ok i okV v.event (Ty.up _ h ev) := fun pre a hpre hp hq he => by
+    rcases finish_eventsOk hi hS hP hv (haltState s x) a hp hq he with h | ⟨rest, h, hr⟩
+    · rw [h]; intro ev hev; simp [Input.shownEvents] at hev
+    · rw [h, hpre]; exact hr
+  have none0 : EventsOk i okV ([] : List v.event.den0) ({ state := s } : Acc v) := ⟨[], rfl, fun _ h => by cases h⟩
+  refine step_cases (fun _ _ => by intro ev hev; simp [Input.shownEvents] at hev) (fun a hb => ?_)
+  have hca := cascade_inv hb
+  cases x with
+  | command k caller payload =>
+    have hd : SiteOk i okV (v.commands.get k).decide.asSite :=
+      hS _ (List.mem_append_left _ (List.mem_append_left _ (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)))
+    refine fin [] a (fun _ => rfl) (execCommand_inv hP hv _ hs _ _ hca.2 a (.inl rfl)) ?_
+      (execCommand_eventsOk hi _ none0 _ hd _ hca.2 a (.inl rfl))
+    rcases execCommand_acc _ _ _ hca.2 a (.inl rfl) with rfl | ⟨evs, rfl⟩
+    · exact fun _ h => by cases h
+    · exact applyEvents_queue hP hv evs _ (PendingInv.congr hs rfl) (fun _ h => by cases h)
+  | query => exact hca.elim
+  | response to w =>
+    obtain ⟨t, value⟩ := w
+    obtain ⟨p, h, hp, -, rfl⟩ := hca
+    have hpm := List.mem_of_find?_eq_some hp
+    subst h
+    have hp0 : PendingInv P (s.filterPending (·.id != to)) := hs.filterPending _
+    exact fin [] _ (fun _ => rfl) (applyEvents_inv hP hv _ _ hp0) (applyEvents_queue hP hv _ _ hp0 (fun _ h => by cases h))
+      (applyEvents_eventsOk _ (fn_eventsOk hi _ (onResponse_site hS (hs.reach p hpm).1) _) _ ⟨[], rfl, fun _ h => by cases h⟩)
+  | event k value =>
+    obtain rfl := hca
+    refine fin [(v.subscriptions.get k).wrap.fn (value, ())] _ (fun _ => rfl) (applyEvents_inv hP hv _ _ hs)
+      (applyEvents_queue hP hv _ _ hs (fun _ h => by cases h)) ⟨[], ?_, fun _ h => by cases h⟩
+    rw [applyEvents_cons, applyEvents_nil, start_events]; rfl
+  | clock advance =>
+    obtain ⟨s', reqs, -, hf, rfl⟩ := hca
+    obtain ⟨h1, h2, h3⟩ := fire_inv hv.1 { s with now := s.now + advance } (PendingInv.congr hs rfl) none hf
+    exact fin [] _ (fun _ => rfl) (start_inv hP hv _ reqs _ h1 h2 h3) (start_queue _ reqs _ (fun _ h => by cases h) h2)
+      ⟨[], by rw [start_events]; rfl, fun _ h => by cases h⟩
+  | timer t =>
+    obtain ⟨s', reqs, -, hf, rfl⟩ := hca
+    obtain ⟨h1, h2, h3⟩ := fire_inv hv.1 { s with now := s.now } (PendingInv.congr hs rfl) (some t) hf
+    exact fin [] _ (fun _ => rfl) (start_inv hP hv _ reqs _ h1 h2 h3) (start_queue _ reqs _ (fun _ h => by cases h) h2)
+      ⟨[], by rw [start_events]; rfl, fun _ h => by cases h⟩
+
+end
+
+end Step
+
+/-- The variant of every event a step writes is one of `writtenVariants`. -/
+theorem step_written {v : ServiceV} {P : List AnySite} [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) {s : State v}
+    (hs : Step.PendingInv P s) (x : Input v) :
+    ∀ ev ∈ x.shownEvents (step v s x).events, variantOf v.event ev ∈ writtenVariants P v := by
+  intro ev hev
+  unfold writtenVariants
+  split
+  · rename_i i hi
+    obtain ⟨hU, a, vs, he⟩ := eventDecl_some hi
+    split
+    · rename_i hq
+      have hS : ∀ s ∈ eventSites P v, Step.SiteOk i (· ∈ (eventSites P v).flatMap (·.evs i)) s := fun s hs => by
+        have := List.all_eq_true.1 hq s hs
+        simp only [AnySite.quiet, Bool.and_eq_true, Bool.not_eq_true'] at this
+        refine ⟨this.1, fun ps r ht => ?_, fun k hk => List.mem_flatMap.2 ⟨s, hs, hk⟩⟩
+        have h2 := this.2
+        rw [ht] at h2
+        simpa using h2
+      exact variantOf_where v.event v.event_isStructureFree ev ⟨a, vs, he⟩
+        (Step.step_eventsOk hU hS hP hv hs x ev hev _)
+    · exact variantOf_mem _ ev
+  · exact variantOf_mem _ ev
+
 end Tazuna.Ir

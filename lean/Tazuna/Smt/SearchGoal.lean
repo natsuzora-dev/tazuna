@@ -163,7 +163,7 @@ theorem hits_response {g : BehaviorTarget} (hev : ∀ V, g ≠ .event V) (hrq : 
     exact absurd rfl (hrq _ _)
 
 theorem hits_event {V : Option String} {x : Input v} {r : Stepped v} :
-    Hits v (.event V) x r ↔ ∃ ev ∈ r.events, variantOf v.event ev = V := by
+    Hits v (.event V) x r ↔ ∃ ev ∈ x.shownEvents r.events, variantOf v.event ev = V := by
   simp only [Hits, classes, List.mem_append, List.mem_map]
   constructor
   · rintro ⟨c, (hc | ⟨ev, hev, rfl⟩) | ⟨o, -, rfl⟩, hcov⟩
@@ -567,6 +567,7 @@ theorem kindHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat}
   cases g with
   | event V =>
     obtain ⟨ev, hev, rfl⟩ := hits_event.1 hhit
+    replace hev := x.shownEvents_sub hev
     obtain ⟨fo, hfo, hre⟩ := (rel_end hx hrel hno).2 (.inl (List.ne_nil_of_mem hev))
     obtain ⟨s0, a, hae, -, hf⟩ := (rel_end hx hrel hno).1 fo hfo hre
     obtain ⟨evs, hevs, hE⟩ := finished_events hf hno

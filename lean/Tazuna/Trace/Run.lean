@@ -136,13 +136,6 @@ def responseLine (b : PartialBinding) (to : String) : (o : Outcome) → o.Writes
   | .halted (.invalid w), _ => (b, .responded to w.response)
   | .halted (.notEnabled _), h | .halted (.fault _), h => nomatch h.taken
 
-def _root_.Tazuna.Ir.Input.wraps {v : ServiceV} : Input v → Bool
-  | .event .. => true
-  | .command .. | .query .. | .response .. | .clock .. | .timer .. => false
-
-def _root_.Tazuna.Ir.Input.shownEvents {v : ServiceV} (x : Input v) (evs : List v.event.den0) : List v.event.den0 :=
-  if x.wraps then evs.drop 1 else evs
-
 def _root_.Tazuna.Ir.Stepped.writtenIds {v : ServiceV} (x : Input v) (r : Stepped v) : List IdV :=
   (match r.outcome with
     | .halted (.resolved ⟨t, y⟩) | .halted (.rejected ⟨t, y⟩) => Ir.idsOf t y

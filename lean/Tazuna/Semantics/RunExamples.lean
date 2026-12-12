@@ -1,7 +1,7 @@
 import Tazuna.Semantics.StepExamples
 import Tazuna.Semantics.Deadline
 import Tazuna.Semantics.Run
-import Tazuna.Semantics.BehaviorTarget
+import Tazuna.Semantics.TargetsCover
 
 namespace Tazuna.Ir.RunExamples
 
@@ -57,7 +57,7 @@ instance runnable_lax : Runnable lax := Runnable.of_requests (by
 
 def rules : RuleNames := fun n => if n == "add" then ["small"] else []
 
-def targetTexts : List BehaviorTarget := targets svc rules
+def targetTexts : List BehaviorTarget := targets [] svc rules
 
 #guard targetTexts == [.accepted "add", .rejected "add" none, .invalidCallers .command "add",
   .invalidRules .command "add" "small", .resolved "total", .invalidCallers .query "total", .event none,

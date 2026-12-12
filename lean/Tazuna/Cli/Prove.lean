@@ -7,6 +7,7 @@ import Tazuna.Semantics.After
 import Tazuna.Smt.ServiceLayout
 import Tazuna.Smt.Dead
 import Tazuna.Smt.DeadlineStepThm
+import Tazuna.Semantics.TargetsCover
 import Tazuna.Ir.Content
 import Tazuna.Ir.SurfaceThm
 import Tazuna.Smt.FaultVerdict
@@ -289,7 +290,7 @@ def showsOf (sv : CheckedService c) (o : Only) (behaviors : List BehaviorTarget)
 def serviceItems (sv : CheckedService c) (o : Only) : ServiceItems c sv :=
   let v := sv.v
   let rules := ruleNamesOf v
-  let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets v rules)
+  let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets c.P v rules)
   let kinds := kindsOf c sv
   let deadlines := deadlinesOf c sv kinds (kindsOf_inputs c sv)
   let asked : ServiceAsked sv :=

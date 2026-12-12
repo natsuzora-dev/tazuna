@@ -51,7 +51,7 @@ theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery = false)
     ¬ Hits v g (.query i c y) (step v s (.query i c y)) := by
   rintro ⟨cl, hcl, hcov⟩
   obtain ⟨hl, hb, hs⟩ := Step.query_done s i c y
-  simp only [classes, hs, List.map_nil, List.append_nil] at hcl
+  simp only [classes, hs, Input.shownEvents_nil, List.map_nil, List.append_nil] at hcl
   rcases Step.done_inv hb with ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩
   · cases w <;>
     · simp only [responseClasses, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at hcl
@@ -98,6 +98,7 @@ theorem mayShow_sound [Runnable v] {P : List AnySite} {g : BehaviorTarget} {inp 
     simp only [mayShow, Bool.and_eq_false_iff, Bool.not_eq_false'] at h
     rw [hits_event]
     rintro ⟨ev, hev, hv⟩
+    replace hev := x.shownEvents_sub hev
     rcases h with hsil | hm
     · rw [(silent_step hsil hx s).1] at hev; cases hev
     · split at hm

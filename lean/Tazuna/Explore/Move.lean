@@ -693,8 +693,15 @@ theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (
 theorem classes_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now now' x x') {r r' : Stepped v} (hr : SteppedRen R r r') :
     classes v x r = classes v x' r' := by
   obtain ⟨-, ho, hev, hout⟩ := hr
+  have hw : x.wraps = x'.wraps := by cases hx <;> rfl
+  have hev' : Forall2 (Ty.rel0 R.ctr v.event) (x.shownEvents r.events) (x'.shownEvents r'.events) := by
+    unfold Input.shownEvents
+    rw [hw]
+    split
+    · exact forall2_drop 1 hev
+    · exact hev
   unfold classes
-  rw [forall2_map_eq _ (fun ev => BehaviorTarget.event (variantOf v.event ev)) (fun _ _ h => by rw [variantOf_rel h]) hev,
+  rw [forall2_map_eq _ (fun ev => BehaviorTarget.event (variantOf v.event ev)) (fun _ _ h => by rw [variantOf_rel h]) hev',
     forall2_map_eq (fun o => BehaviorTarget.request o.external o.name) (fun o => BehaviorTarget.request o.external o.name)
       (fun _ _ h => by rw [h.2.1, h.2.2.1]) hout]
   congr 1

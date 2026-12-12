@@ -1,2 +1,0 @@
-{"format":1,"service":"orders"}
-{"in":"event","name":"payment_events","value":{"PaymentTaken":{"order":"0"}}}

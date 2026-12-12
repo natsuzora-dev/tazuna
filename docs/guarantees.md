@@ -45,6 +45,7 @@ A target that a fault breaks, such as an invariant or an `ensures` rule, is a bu
 A behavior target, a class of out line, gives a test input where a run reaches it.
 A pair of input kinds that a run takes in a row gives a test input too, but it is no target: `explore` lists it in its coverage.
 An own command or own query has no behavior target: an implementation has no route to it from outside, so a trace that sent it from outside would judge only the adapter that writes the response.
+Nor has an event variant that no `decide` or `on_response` builds, where none of them takes or captures an event: only a subscription's `wrap` can make it, and a step applies that event but writes no out line of it.
 
 Three stages answer the question, as the TLA+ tools do:
 
