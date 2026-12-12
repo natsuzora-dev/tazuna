@@ -201,9 +201,9 @@ def violated {j : Nat} {deadline : DeadlineV Nat v.data v.event} (hr : v.deadlin
     obtain ⟨n, hw, -, hj⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact (hw.broken hr hj).1
 
-def pairCovered (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat} {path : List (Input v)}
-    {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) : Witness v (TakesPair v P e.w a b) :=
-  let r := Found.pairRun P e.facts e.w e.sc a b path x (bfs_pairs chk hv e.init (e.eq ▸ hm))
+def pairCovered (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {s : NodeStep v}
+    (hm : e.found.pairs.get? (a, b) = some s) : Witness v (TakesPair v P e.w a b) :=
+  let r := Found.pairRun P e.facts e.w e.sc a b s.path s.input (bfs_pairs chk hv e.init (e.eq ▸ hm))
   ⟨r.ys ++ [r.x, r.y], r.taken, r.known, r.ys, r.x, r.y, rfl, r.first, r.accepted, r.changes, r.second⟩
 
 theorem reached_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g c : BehaviorTarget} {h : Hit v}
@@ -232,9 +232,9 @@ theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {de
   obtain ⟨n, hw, hx, -⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.violated hr h hm)⟩
 
-theorem pairCovered_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat}
-    {path : List (Input v)} {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) :
-    (∃ n, Tried e.w e.sc (Node.init v) path.reverse n ∧ x ∈ inputsOf e.sc n) ∧
+theorem pairCovered_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {s : NodeStep v}
+    (hm : e.found.pairs.get? (a, b) = some s) :
+    (∃ n, Tried e.w e.sc (Node.init v) s.path.reverse n ∧ s.input ∈ inputsOf e.sc n) ∧
       Reads v (State.init v) {}
         ((e.pairCovered chk hv hm).trace chk).numbered ∧ TakesPair v P e.w a b (e.pairCovered chk hv hm).run := by
   obtain ⟨n, -, hw, hx, -⟩ := bfs_pairs chk hv e.init (e.eq ▸ hm)
@@ -327,7 +327,7 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
     let firing := v.timerAssumptions
     let pairs : List (InputKind × InputKind × Option (TraceFile × Nat)) := (inputPairs v).map fun (a, b) =>
       match hm : e.found.pairs.get? (a, b) with
-      | some (_, _, _) => let m := e.pairCovered chk (c.equivariant v sv.mem) hm; (a, b, some (m.trace chk, m.run.length))
+      | some _ => let m := e.pairCovered chk (c.equivariant v sv.mem) hm; (a, b, some (m.trace chk, m.run.length))
       | none => (a, b, none)
     let pairPath (a b : InputKind) : String := tracePath (traceFile v (.pair a b))
     for (a, b, met) in pairs do

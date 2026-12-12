@@ -67,7 +67,7 @@ structure Recorded [Runnable v] (w : Written) (st : BfsState v) (n : Node v) (x 
   faults : ∀ f, (move w n x).result.outcome = .halted (.fault f) → st.faults.has f = true
   deadlines : ∀ j ∈ (move w n x).broken, st.deadlines.has j = true
   pairIn : ∀ a n', inputKind v n.state x = some a → (move w n x).result.outcome = .accepted →
-    (move w n x).next = some n' → n'.key ≠ n.key → ∃ e ∈ kindsAt st.pairIn n'.key, e.1 = a
+    (move w n x).next = some n' → n'.key ≠ n.key → ∃ e ∈ kindsAt st.pairIn n'.key, e.kind = a
   pairOut : ∀ b, inputKind v n.state x = some b → (move w n x).result.outcome.taken = true →
     b ∈ kindsAt st.pairOut n.key
 
@@ -192,7 +192,7 @@ theorem visit_pairs [Runnable v] :
     (∀ key b, b ∈ kindsAt st.pairOut key → b ∈ kindsAt (visit w cap k i ps n n.key st x).pairOut key) ∧
     (∀ a n', inputKind v n.state x = some a → (move w n x).result.outcome = .accepted →
       (move w n x).next = some n' → n'.key ≠ n.key →
-      ∃ e ∈ kindsAt (visit w cap k i ps n n.key st x).pairIn n'.key, e.1 = a) ∧
+      ∃ e ∈ kindsAt (visit w cap k i ps n n.key st x).pairIn n'.key, e.kind = a) ∧
     (∀ b, inputKind v n.state x = some b → (move w n x).result.outcome.taken = true →
       b ∈ kindsAt (visit w cap k i ps n n.key st x).pairOut n.key) := by
   refine ⟨fun key e he => ?_, fun key b hb => ?_, fun a n' hk ho hn hne => ?_, fun b hk hf => ?_⟩
@@ -211,11 +211,11 @@ theorem visit_pairs [Runnable v] :
   · simp only [visit, hk, ho, hn, Option.map]
     split
     · rename_i hc
-      have hany : (kindsAt st.pairIn n'.key).any (·.1 == a) = true := by
+      have hany : (kindsAt st.pairIn n'.key).any (·.kind == a) = true := by
         simpa [hne] using hc
       obtain ⟨e, he, hea⟩ := List.any_eq_true.1 hany
       exact ⟨e, he, by simpa using hea⟩
-    · exact ⟨(a, i, ps, x), mem_kindsAt_append_self, rfl⟩
+    · exact ⟨⟨a, i, ps, x⟩, mem_kindsAt_append_self, rfl⟩
   · simp only [visit, hk, hf, Bool.not_true, Bool.false_or]
     split
     · next hc => simpa using hc
@@ -818,15 +818,15 @@ end Pairs
 section PairsFound
 variable {T : List TypeDecl} {v : ServiceV}
 
-theorem kindPairs_step (a b : InputKind) (i : Nat) (x : List (Input v) × Input v)
-    (acc : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v))
+theorem kindPairs_step (a b : InputKind) (s : NodeStep v)
+    (acc : Std.HashMap (InputKind × InputKind) (NodeStep v))
     (k : InputKind × InputKind) :
     (acc.contains k = true → (match acc.get? (a, b) with
-      | some (i', _) => if i' ≤ i then acc else acc.insert (a, b) (i, x)
-      | none => acc.insert (a, b) (i, x)).contains k = true) ∧
+      | some s' => if s'.node ≤ s.node then acc else acc.insert (a, b) s
+      | none => acc.insert (a, b) s).contains k = true) ∧
     (match acc.get? (a, b) with
-      | some (i', _) => if i' ≤ i then acc else acc.insert (a, b) (i, x)
-      | none => acc.insert (a, b) (i, x)).contains (a, b) = true := by
+      | some s' => if s'.node ≤ s.node then acc else acc.insert (a, b) s
+      | none => acc.insert (a, b) s).contains (a, b) = true := by
   constructor
   · intro h
     split
@@ -841,22 +841,22 @@ theorem kindPairs_step (a b : InputKind) (i : Nat) (x : List (Input v) × Input 
       · simp [Std.HashMap.contains_insert]
     · simp [Std.HashMap.contains_insert]
 
-theorem kindPairs_contains (st : BfsState v) {j : Nat} (hj : j < st.nodes.size) {a b : InputKind} {i : Nat}
-    {x : List (Input v) × Input v} (hin : (a, i, x) ∈ kindsAt st.pairIn (st.nodes[j]).1.key)
-    (hout : b ∈ kindsAt st.pairOut (st.nodes[j]).1.key) : (kindPairs st).contains (a, b) = true := by
+theorem kindPairs_contains (st : BfsState v) {j : Nat} (hj : j < st.nodes.size) {e : KindStep v} {b : InputKind}
+    (hin : e ∈ kindsAt st.pairIn (st.nodes[j]).1.key)
+    (hout : b ∈ kindsAt st.pairOut (st.nodes[j]).1.key) : (kindPairs st).contains (e.kind, b) = true := by
   unfold kindPairs
-  have inner : ∀ (a' : InputKind) (i' : Nat) (x' : List (Input v) × Input v) (bs : List InputKind)
-      (acc : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v)) k, acc.contains k = true →
+  have inner : ∀ (a' : InputKind) (s : NodeStep v) (bs : List InputKind)
+      (acc : Std.HashMap (InputKind × InputKind) (NodeStep v)) k, acc.contains k = true →
       (bs.foldl (fun acc b => match acc.get? (a', b) with
-        | some (i'', _) => if i'' ≤ i' then acc else acc.insert (a', b) (i', x')
-        | none => acc.insert (a', b) (i', x')) acc).contains k = true :=
-    fun a' i' x' bs => foldl_contains _ (fun acc b k h => (kindPairs_step a' b i' x' acc k).1 h) bs
-  have middle : ∀ (bs : List InputKind) (es : List (InputKind × Nat × List (Input v) × Input v))
-      (acc : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v)) k, acc.contains k = true →
-      (es.foldl (fun acc (e : InputKind × Nat × List (Input v) × Input v) => bs.foldl (fun acc b => match acc.get? (e.1, b) with
-        | some (i'', _) => if i'' ≤ e.2.1 then acc else acc.insert (e.1, b) (e.2.1, e.2.2)
-        | none => acc.insert (e.1, b) (e.2.1, e.2.2)) acc) acc).contains k = true :=
-    fun bs es => foldl_contains _ (fun acc e k h => inner e.1 e.2.1 e.2.2 bs acc k h) es
+        | some s' => if s'.node ≤ s.node then acc else acc.insert (a', b) s
+        | none => acc.insert (a', b) s) acc).contains k = true :=
+    fun a' s bs => foldl_contains _ (fun acc b k h => (kindPairs_step a' b s acc k).1 h) bs
+  have middle : ∀ (bs : List InputKind) (es : List (KindStep v))
+      (acc : Std.HashMap (InputKind × InputKind) (NodeStep v)) k, acc.contains k = true →
+      (es.foldl (fun acc (e : KindStep v) => bs.foldl (fun acc b => match acc.get? (e.kind, b) with
+        | some s' => if s'.node ≤ e.step.node then acc else acc.insert (e.kind, b) e.step
+        | none => acc.insert (e.kind, b) e.step) acc) acc).contains k = true :=
+    fun bs es => foldl_contains _ (fun acc e k h => inner e.kind e.step bs acc k h) es
   refine foldl_contains_of_mem _ (fun acc j' k h => ?_) (y := j) (fun acc => ?_) _ (List.mem_range.2 hj) _
   · dsimp only
     split
@@ -865,10 +865,10 @@ theorem kindPairs_contains (st : BfsState v) {j : Nat} (hj : j < st.nodes.size) 
   · dsimp only
     rw [Array.getElem?_eq_getElem hj]
     dsimp only
-    refine foldl_contains_of_mem _ (fun acc e k h => inner e.1 e.2.1 e.2.2 _ acc k h) (y := (a, i, x))
+    refine foldl_contains_of_mem _ (fun acc e k h => inner e.kind e.step _ acc k h) (y := e)
       (fun acc => ?_) _ hin acc
-    exact foldl_contains_of_mem _ (fun acc b' k h => (kindPairs_step a b' i x acc k).1 h) (y := b)
-      (fun acc => (kindPairs_step a b i x acc (a, b)).2) _ hout acc
+    exact foldl_contains_of_mem _ (fun acc b' k h => (kindPairs_step e.kind b' e.step acc k).1 h) (y := b)
+      (fun acc => (kindPairs_step e.kind b e.step acc (e.kind, b)).2) _ hout acc
 
 theorem explore_pairs_sound [Runnable v] {P : List AnySite} (chk : Ir.Checked P v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach w sc j m)
@@ -896,7 +896,7 @@ theorem explore_pairs_sound [Runnable v] {P : List AnySite} (chk : Ir.Checked P 
     have hinvi := hk0.inv chk.sites chk.reach
     have hne : n''.key ≠ (st.nodes[i]).1.key := fun he =>
       hch (hs.trans (Sim.tail hsim ⟨key_link chk hv hinv'' hinvi he, hinv'', hinvi⟩).symm)
-    obtain ⟨⟨a', i0, x0⟩, he, hea⟩ := (hcl x' hx').pairIn a n'' (hk.symm.trans ha) (hacc'.1 hacc) hnext hne
+    obtain ⟨⟨a', s0⟩, he, hea⟩ := (hcl x' hx').pairIn a n'' (hk.symm.trans ha) (hacc'.1 hacc) hnext hne
     cases hea
     obtain ⟨k1, hk1⟩ := hg.reach i' hi'
     have hinvi' := hk1.inv chk.sites chk.reach

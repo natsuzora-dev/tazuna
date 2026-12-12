@@ -374,9 +374,10 @@ section Witnessed
 def HitAt [Runnable v] (w : Written) (sc : Tries) (h : Hit v) (P : Node v → Input v → Prop) : Prop :=
   ∃ n, Walk w sc h.path.reverse n ∧ h.input ∈ inputsOf sc n ∧ P n h.input
 
-def PairIn [Runnable v] (w : Written) (sc : Tries) (key : ErlangTerm) (e : InputKind × Nat × List (Input v) × Input v) : Prop :=
-  ∃ n n', Walk w sc e.2.2.1.reverse n ∧ e.2.2.2 ∈ inputsOf sc n ∧ inputKind v n.state e.2.2.2 = some e.1 ∧
-    (step v n.state e.2.2.2).outcome = .accepted ∧ (move w n e.2.2.2).next = some n' ∧ n'.key = key ∧ key ≠ n.key
+def PairIn [Runnable v] (w : Written) (sc : Tries) (key : ErlangTerm) (e : KindStep v) : Prop :=
+  ∃ n n', Walk w sc e.step.path.reverse n ∧ e.step.input ∈ inputsOf sc n ∧ inputKind v n.state e.step.input = some e.kind ∧
+    (step v n.state e.step.input).outcome = .accepted ∧ (move w n e.step.input).next = some n' ∧ n'.key = key ∧
+    key ≠ n.key
 
 def PairOut [Runnable v] (w : Written) (sc : Tries) (key : ErlangTerm) (b : InputKind) : Prop :=
   ∃ ys m, Walk w sc ys m ∧ m.key = key ∧ ∃ y ∈ inputsOf sc m, inputKind v m.state y = some b ∧
@@ -563,15 +564,15 @@ theorem bfs_deadlines [Runnable v] (hf : IdFacts v) (depth cap : Nat) :
     ∀ p ∈ (bfs v w sc depth cap).deadlines, HitAt w sc p.2 fun n x => p.1 ∈ (move w n x).broken :=
   fun p hp => (bfs_witnessed hf depth cap).deadlines p (List.mem_mergeSort.1 hp)
 
-theorem kindPairs_get (st : BfsState v) {ab : InputKind × InputKind} {val : Nat × List (Input v) × Input v}
+theorem kindPairs_get (st : BfsState v) {ab : InputKind × InputKind} {val : NodeStep v}
     (h : (kindPairs st).get? ab = some val) :
-    ∃ key, (ab.1, val.1, val.2) ∈ kindsAt st.pairIn key ∧ ab.2 ∈ kindsAt st.pairOut key := by
-  let Q (acc : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v)) : Prop :=
-    ∀ ab val, acc.get? ab = some val → ∃ key, (ab.1, val.1, val.2) ∈ kindsAt st.pairIn key ∧
+    ∃ key, ⟨ab.1, val⟩ ∈ kindsAt st.pairIn key ∧ ab.2 ∈ kindsAt st.pairOut key := by
+  let Q (acc : Std.HashMap (InputKind × InputKind) (NodeStep v)) : Prop :=
+    ∀ ab val, acc.get? ab = some val → ∃ key, ⟨ab.1, val⟩ ∈ kindsAt st.pairIn key ∧
       ab.2 ∈ kindsAt st.pairOut key
-  have hins : ∀ acc key a i x b, Q acc → (a, i, x) ∈ kindsAt st.pairIn key → b ∈ kindsAt st.pairOut key →
-      Q (acc.insert (a, b) (i, x)) := by
-    intro acc key a i x b hq ha hb ab val hv
+  have hins : ∀ acc key (e : KindStep v) b, Q acc → e ∈ kindsAt st.pairIn key → b ∈ kindsAt st.pairOut key →
+      Q (acc.insert (e.kind, b) e.step) := by
+    intro acc key e b hq ha hb ab val hv
     rw [Std.HashMap.get?_eq_getElem?, Std.HashMap.getElem?_insert] at hv
     split at hv
     · rename_i he
@@ -586,13 +587,12 @@ theorem kindPairs_get (st : BfsState v) {ab : InputKind × InputKind} {val : Nat
     split
     · rename_i n _ _
       refine foldl_inv Q (· ∈ kindsAt st.pairIn n.key) _ (fun acc e hacc he => ?_) _ acc (fun _ h => h) hacc
-      obtain ⟨a, i, x⟩ := e
       refine foldl_inv Q (· ∈ kindsAt st.pairOut n.key) _ (fun acc b hacc hb => ?_) _ acc (fun _ h => h) hacc
       split
       · split
         · exact hacc
-        · exact hins acc _ a i x b hacc he hb
-      · exact hins acc _ a i x b hacc he hb
+        · exact hins acc _ e b hacc he hb
+      · exact hins acc _ e b hacc he hb
     · exact hacc
   exact hq ab val h
 
@@ -602,8 +602,8 @@ def PairFound [Runnable v] (w : Written) (sc : Tries) (a b : InputKind) (path : 
     ∃ y ∈ inputsOf sc n', inputKind v n'.state y = some b ∧ (step v n'.state y).outcome.taken = true
 
 theorem bfs_pairs [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant) (h0 : w.state (State.init v) = true)
-    {depth cap : Nat} {a b : InputKind} {i : Nat} {path : List (Input v)} {x : Input v}
-    (h : (bfs v w sc depth cap).pairs.get? (a, b) = some (i, path, x)) : PairFound w sc a b path x := by
+    {depth cap : Nat} {a b : InputKind} {s : NodeStep v}
+    (h : (bfs v w sc depth cap).pairs.get? (a, b) = some s) : PairFound w sc a b s.path s.input := by
   have hwit := bfs_witnessed (w := w) (sc := sc) (v := v) (IdFacts.of chk hv) depth cap
   obtain ⟨key, hin, hout⟩ := kindPairs_get _ h
   obtain ⟨n, n', hw, hx, hka, hacc, hn, hkey, hne⟩ := hwit.pairIn _ _ hin

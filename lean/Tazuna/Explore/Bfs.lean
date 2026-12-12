@@ -440,6 +440,17 @@ structure Hit (v : ServiceV) where
   path : List (Input v)
   input : Input v
 
+/-- A step the search ran from the node at index `node`, with `Hit`'s `path` and `input`. -/
+structure NodeStep (v : ServiceV) where
+  node : Nat
+  path : List (Input v)
+  input : Input v
+
+/-- A step of the input kind `kind` that the service accepted into a node of another key. -/
+structure KindStep (v : ServiceV) where
+  kind : InputKind
+  step : NodeStep v
+
 inductive Stopped where
   | exhausted
   | maxStates
@@ -461,7 +472,7 @@ structure Found (v : ServiceV) where
   classes : List (BehaviorTarget × Hit v)
   faults : List (Fault × Hit v)
   deadlines : List (Nat × Hit v)
-  pairs : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v)
+  pairs : Std.HashMap (InputKind × InputKind) (NodeStep v)
   coverage : Coverage
 
 def Hit.run (h : Hit v) : List (Input v) := h.path.reverse ++ [h.input]
@@ -478,7 +489,7 @@ structure BfsState (v : ServiceV) where
   deadlines : Hits Nat v
   full : Bool
   stepsRun : Nat
-  pairIn : Std.HashMap ErlangTerm (List (InputKind × Nat × List (Input v) × Input v))
+  pairIn : Std.HashMap ErlangTerm (List (KindStep v))
   pairOut : Std.HashMap ErlangTerm (List InputKind)
 
 def addHit {κ : Type} [BEq κ] (hit : Hit v) (hs : Hits κ v) (c : κ) : Hits κ v :=
@@ -514,7 +525,7 @@ def visit [Runnable v] (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : 
     pairIn := match kind, mv.result.outcome, next with
       | some a, .accepted, some (_, key) =>
         let es := kindsAt st.pairIn key
-        if es.any (·.1 == a) || key == nk then st.pairIn else st.pairIn.insert key (es ++ [(a, i, ps, x)])
+        if es.any (·.kind == a) || key == nk then st.pairIn else st.pairIn.insert key (es ++ [⟨a, i, ps, x⟩])
       | _, _, _ => st.pairIn
     pairOut := match kind with
       | some b =>
@@ -553,13 +564,13 @@ def BfsState.init (v : ServiceV) : BfsState v :=
     faults := #[], deadlines := #[], full := false, stepsRun := 0, pairIn := {},
     pairOut := {} }
 
-def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v) :=
+def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (NodeStep v) :=
   (List.range st.nodes.size).foldl (fun acc j => match st.nodes[j]? with
     | some (n, _) =>
       let nk := n.key
-      (kindsAt st.pairIn nk).foldl (fun acc (a, i, x) => (kindsAt st.pairOut nk).foldl (fun acc b => match acc.get? (a, b) with
-        | some (i', _) => if i' ≤ i then acc else acc.insert (a, b) (i, x)
-        | none => acc.insert (a, b) (i, x)) acc) acc
+      (kindsAt st.pairIn nk).foldl (fun acc e => (kindsAt st.pairOut nk).foldl (fun acc b => match acc.get? (e.kind, b) with
+        | some s => if s.node ≤ e.step.node then acc else acc.insert (e.kind, b) e.step
+        | none => acc.insert (e.kind, b) e.step) acc) acc
     | none => acc) {}
 
 def bfs (v : ServiceV) [Runnable v] (w : Written) (sc : Tries) (depth cap : Nat) :
