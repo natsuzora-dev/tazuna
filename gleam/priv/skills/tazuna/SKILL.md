@@ -82,8 +82,8 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.structureValue` | `specPlace` | Give built-ins types that hold no structure value, and build structure values only in the functions that assemble the spec. |
 | `Restricted.functionChoice` | `specPlace` | Call each function by name in its own branch, and pick the result instead of the function. |
 | `Restricted.unqualifiedImport` | `specPlace` | Drop the braces from the import and write each name qualified, as `option.Option(Int)` and `option.Some`. |
-| `Restricted.multiVariantUpdate` | `specPlace` | Match the record with `case` and `V(..) as x`, then update `x`. |
-| `Restricted.variantField` | `specPlace` | Match the value with `case` and `V(..) as x`, then read the field of `x`. |
+| `Restricted.multiVariantUpdate` | `specPlace` | Match the record with `case`, bind its fields in the pattern, and build the new value with the constructor. |
+| `Restricted.variantField` | `specPlace` | Match the value with `case` and bind the field in the pattern. |
 | `Restricted.annotationNeeded` | `specPlace` | Annotate the parameter, return type or constant the message names. |
 | `Illegal.duplicateName` | `specPlace` | Rename the one at the line's place, or the other one of that name. |
 | `Illegal.caseName` | `specPlace` | Rename one of `name` and `other` so they differ by more than case. |

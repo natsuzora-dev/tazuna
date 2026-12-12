@@ -68,12 +68,12 @@ inductive Tazuna.Restricted : Type
   to another module's name only qualified, as `option.Option(Int)` and `option.Some`, so each name has one spelling
   and no local name can shadow an imported one. -/
   | unqualifiedImport
-  /-- A record update on a type with several variants, where the code does not show the record's variant: the record
-  is no local bound by `as` to a constructor pattern of the variant, matched as a `case` subject by one, or bound by
-  `let` to a call of its constructor. -/
+  /-- A record update on a type with several variants. An update is only of a type with one variant, whatever the
+  code around it shows of the record's variant; a `case` pattern reads the fields of any other, and its constructor
+  builds the new value. -/
   | multiVariantUpdate
-  /-- A field access `.label` where the label is no field every variant has at the same place, and the code does not
-  show the value's variant as it does for a record update. -/
+  /-- A field access `.label` where the label is no field every variant has at the same place. `.label` reads only
+  such a field, whatever the code around it shows of the value's variant; a `case` pattern reads any other. -/
   | variantField
   /-- A type the spec must write: every parameter and the return type of a module function carry their annotation, as
   does a constant whose value leaves its type open, such as `[]`. A constant's type, written or not, has no type

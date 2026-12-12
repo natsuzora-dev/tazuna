@@ -39,7 +39,7 @@ Before 1.0, a minor version may break the DSL.
 - `tazuna.search(max_steps:)` says how many inputs the longest run `search` unrolls holds.
 - `tazuna.budgets(questions:, states:, steps_run:)` gives each measure `Some(n)` or `None`, and a run that spends more than a limit fails. Budgets count no wall time, so a run over a budget fails the same way on every machine.
 - `tazuna/table` follows the names of `gleam/dict`: `delete`, `map_values`, and `get`, which returns a `Result`. `tazuna/bag`, `tazuna/date`, `tazuna/duration`, `tazuna/instant`, `tazuna/string` and the library `tazuna/calendar` hold the other values a spec computes with.
-- A spec may read a field that only some variants have, and update a record of a type with several variants, where the code shows the variant as Gleam's typer reads it: a `case` clause matches the value with the variant's constructor pattern, or `let` binds it to the constructor's call. Elsewhere `check` refuses them as `Restricted.variantField` and `Restricted.multiVariantUpdate`.
+- `.label` reads only a field every variant of the type has at the same place, and a record update is only of a type with one variant, whatever the code around shows of the value's variant; `check` refuses any other as `Restricted.variantField` or `Restricted.multiVariantUpdate`. A `case` pattern reads the other fields.
 - A spec refers to another module's type or value only qualified, as `option.Option(Int)` and `option.Some`: `check` refuses an import that names one unqualified as `Restricted.unqualifiedImport`, so each name has one spelling and no local name shadows an imported one.
 
 #### Output

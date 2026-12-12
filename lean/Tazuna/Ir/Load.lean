@@ -2,7 +2,6 @@ import Tazuna.Ir.Elab
 import Tazuna.Ir.Content
 import Tazuna.Ir.InferExpr
 import Tazuna.Ir.Aliases
-import Tazuna.Ir.Variants
 import Tazuna.Ir.ShowInj
 import Tazuna.Ir.SiteList
 
@@ -1427,7 +1426,7 @@ engine prints or asks depends on the order the source writes them in. -/
 def read (j : Trace.Wire) : Except LoadError Definitions :=
   match Surface.readProgram j >>= Surface.Program.expand with
   | .ok p =>
-    let ms := p.variants.modules
+    let ms := p.modules
     pure {
       types := (ms.flatMap fun m => m.types.map fun t => { t with file := m.path }).mergeSort (·.name ≤ ·.name)
       aliases := (ms.flatMap fun m => m.aliases.map fun a => { a with file := m.path }).mergeSort (·.name ≤ ·.name)

@@ -59,10 +59,9 @@ pub type Shape {
   Circle(side: Int)
 }
 
-pub fn corners(side: Int) -> Int {
-  let square = {
-    let corners = 4
-    Square(side:, corners:)
+pub fn corners(shape: Shape) -> Int {
+  case shape {
+    Square(..) as square -> square.corners
+    Circle(..) -> 0
   }
-  square.corners
 }

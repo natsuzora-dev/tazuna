@@ -118,12 +118,10 @@ def Restricted.info (k : Restricted) : KindInfo :=
     | .unqualifiedImport => ("An import names a type or a value unqualified.",
       "Drop the braces from the import and write each name qualified, as `option.Option(Int)` and `option.Some`.",
       docOf% Restricted.unqualifiedImport)
-    | .multiVariantUpdate => ("A record update is on a type with several variants, and the code does not show the \
-        record's variant.",
-      "Match the record with `case` and `V(..) as x`, then update `x`.", docOf% Restricted.multiVariantUpdate)
-    | .variantField => ("A field access `.label` reads a label that not every variant has at the same place, and the \
-        code does not show the value's variant.",
-      "Match the value with `case` and `V(..) as x`, then read the field of `x`.", docOf% Restricted.variantField)
+    | .multiVariantUpdate => ("A record update is on a type with several variants.",
+      "Match the record with `case`, bind its fields in the pattern, and build the new value with the constructor.", docOf% Restricted.multiVariantUpdate)
+    | .variantField => ("A field access `.label` reads a label that not every variant has at the same place.",
+      "Match the value with `case` and bind the field in the pattern.", docOf% Restricted.variantField)
     | .annotationNeeded => ("A type the spec must write is missing, or a constant's value leaves its type open.",
       "Annotate the parameter, return type or constant the message names.", docOf% Restricted.annotationNeeded)
   let launcher := "the launcher reads the Gleam source against its table of what the spec subset leaves out"

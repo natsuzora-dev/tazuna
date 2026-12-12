@@ -59,10 +59,9 @@ pub type Shape {
   Circle(side: Int)
 }
 
-pub fn grown(side: Int) -> Shape {
-  let square = {
-    let corners = 4
-    Square(side:, corners:)
+pub fn grown(shape: Shape) -> Shape {
+  case shape {
+    Square(..) as square -> Square(..square, side: square.side + 1)
+    Circle(..) -> shape
   }
-  Square(..square, side: side + 1)
 }

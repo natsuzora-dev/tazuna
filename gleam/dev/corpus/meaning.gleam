@@ -60,20 +60,6 @@ pub fn ints() -> List(#(String, Int)) {
     #("updated()", updated()),
     #("piped_constructor()", piped_constructor()),
     #("used_constructor()", used_constructor()),
-    #("rect_width(Rect(w: 4, h: 9))", rect_width(Rect(w: 4, h: 9))),
-    #("rect_width(Circle(2))", rect_width(Circle(2))),
-    #("subject_field(Rect(w: 4, h: 9))", subject_field(Rect(w: 4, h: 9))),
-    #("guarded_field(Rect(w: 4, h: 9))", guarded_field(Rect(w: 4, h: 9))),
-    #(
-      "nested_field(Some(Rect(w: 6, h: 1)))",
-      nested_field(option.Some(Rect(w: 6, h: 1))),
-    ),
-    #("let_field(3)", let_field(3)),
-    #("shadowed_let_field(3)", shadowed_let_field(3)),
-    #("aliased_field(Rect(w: 4, h: 9))", aliased_field(Rect(w: 4, h: 9))),
-    #("captured_field(Rect(w: 4, h: 9))", captured_field(Rect(w: 4, h: 9))),
-    #("updated_variant(Rect(w: 4, h: 9))", updated_variant(Rect(w: 4, h: 9))),
-    #("updated_variant(Dot)", updated_variant(Dot)),
     #("#(1, 20, 300).1", #(1, 20, 300).1),
     #("destructured()", destructured()),
     #("classify(0)", classify(0)),
@@ -245,78 +231,6 @@ fn classify(n: Int) -> Int {
     m if m < 0 -> 2
     m if m > 100 -> 3
     _ -> 4
-  }
-}
-
-fn rect_width(s: Shape) -> Int {
-  case s {
-    Rect(..) as r -> r.w * 10 + r.h
-    _ -> 0
-  }
-}
-
-fn subject_field(s: Shape) -> Int {
-  case s {
-    Rect(h: 9, ..) -> s.w - s.h
-    Rect(..) -> s.h
-    Circle(..) -> s.r
-    Dot -> 0
-  }
-}
-
-fn guarded_field(s: Shape) -> Int {
-  case s {
-    Rect(..) if s.w > s.h -> 1
-    Rect(..) -> s.h * 100 + s.w
-    _ -> 0
-  }
-}
-
-fn nested_field(o: option.Option(Shape)) -> Int {
-  case o {
-    option.Some(Rect(..) as r) -> r.w - r.h
-    _ -> 0
-  }
-}
-
-fn let_field(n: Int) -> Int {
-  let s = Rect(h: n, w: n * 2)
-  s.w * 10 + s.h
-}
-
-fn shadowed_let_field(n: Int) -> Int {
-  let s = Rect(w: n, h: 1)
-  let s = Rect(w: s.h, h: s.w + 5)
-  s.w * 100 + s.h
-}
-
-fn aliased_field(s: Shape) -> Int {
-  case s {
-    Rect(..) -> {
-      let t = s
-      t.w * 10 - t.h
-    }
-    _ -> 0
-  }
-}
-
-fn captured_field(s: Shape) -> Int {
-  case s {
-    Rect(..) as r -> {
-      let f = fn(k) { r.w * k - r.h }
-      f(3)
-    }
-    _ -> 0
-  }
-}
-
-fn updated_variant(s: Shape) -> Int {
-  case s {
-    Rect(..) as r -> {
-      let t = Rect(..r, h: r.w + 100)
-      t.w * 1000 + t.h
-    }
-    _ -> -1
   }
 }
 
