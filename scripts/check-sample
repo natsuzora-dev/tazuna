@@ -18,15 +18,15 @@ readme_command() {
 }
 check=$(readme_command 'check [a-z_]*')
 search=$(readme_command 'search [a-z_]*\( .*\)\{0,1\}')
-inputs=examples/generated
+examples=examples/generated
 kept=$(mktemp -d)
 restore() {
-  if [ -d "$kept/inputs" ]; then rm -rf "$inputs" && mv "$kept/inputs" "$inputs"; fi
+  if [ -d "$kept/examples" ]; then rm -rf "$examples" && mv "$kept/examples" "$examples"; fi
   rm -rf "$kept"
 }
 trap restore EXIT
-$check >"$out/check.jsonl" || { cat "$out/check.jsonl"; exit 1; }
-mv "$inputs" "$kept/inputs"
-$search >"$out/search.jsonl" || { cat "$out/search.jsonl"; echo "search exited non-zero, not 0 as the README says"; exit 1; }
-diff -r "$kept/inputs" "$inputs" ||
-  { echo "$PWD/$inputs is stale. Run: rm -r $inputs && $search"; exit 1; }
+sh -c "$check" >"$out/check.jsonl" || { cat "$out/check.jsonl"; exit 1; }
+mv "$examples" "$kept/examples"
+sh -c "$search" >"$out/search.jsonl" || { cat "$out/search.jsonl"; echo "search exited non-zero, not 0 as the README says"; exit 1; }
+diff -r "$kept/examples" "$examples" ||
+  { echo "$PWD/$examples is stale. Run: rm -r $examples && $search"; exit 1; }
