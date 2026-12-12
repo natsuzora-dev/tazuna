@@ -79,7 +79,8 @@ def inputWire {v : ServiceV} : Input v → Show CanonicalWire
   | .response to ⟨t, value⟩ => do pure (CanonicalWire.obj [("response", ← requestIdWire to), ("value", ← wireOf t value)] (by simp))
   | .event i value => do
     let x := v.subscriptions.get i
-    pure (CanonicalWire.obj [("event", .str x.name), ("value", ← wireOf x.event value)] (by simp))
+    pure (CanonicalWire.obj [("declaredBy", .str x.declaredBy), ("event", .str x.name),
+      ("value", ← wireOf x.event value)] (by simp))
   | .clock advance => pure (CanonicalWire.obj [("clock", .num advance)] (by simp))
   | .timer t => do
     let m := v.machines.get t.machine
