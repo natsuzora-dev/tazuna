@@ -314,7 +314,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
     obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
     cases o
     simp only [StepOut.Rel] at hrel
-    exact finish_exact hrel hnf rfl rfl
+    exact finish_exact hrel.2 hnf rfl rfl
   | clock a =>
     obtain ⟨_, rfl, -⟩ := decode_clock hdec
     cases o

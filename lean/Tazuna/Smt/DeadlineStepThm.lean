@@ -338,7 +338,7 @@ theorem rel_leaf {n : Nat} {hc : v.caller.isStructureFree = true} {inp : SymInpu
   | event i w =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
-    | event o => exact .inr ⟨_, rfl, holds_tt, _, _, by rfl, by rfl, by exact hR.now, hrel⟩
+    | event o => exact .inr ⟨_, rfl, holds_tt, _, _, by rfl, by rfl, by exact hR.now, hrel.2⟩
   | clock w =>
     obtain ⟨k, rfl, ha⟩ := decode_clock hx
     have hw : (Term.share (.add (SymState.vars (L := L) (v := v) (shs := shapes v) 0).now w)).denote M =

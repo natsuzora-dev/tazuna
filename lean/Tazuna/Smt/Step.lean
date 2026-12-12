@@ -115,7 +115,7 @@ def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind}
   | .query o, .query i _ _, r => r.state = s ∧ o.Rel M L ((v.queries.get i).structureFree).result r.outcome
   | .response o, .response to _, r => o.Rel M L shs s to r
   | .unmatched _, .response .., r => r = ⟨s, .halted (.notEnabled .unmatched), [], []⟩
-  | .event o, .event .., r => Finished M L shs o s { state := s } r
+  | .event o, .event .., r => (∃ y rest, o.events = (.bool true, y, ()) :: rest) ∧ Finished M L shs o s { state := s } r
   | .clock o, .clock advance, r => o.Rel M L shs s (s.now + advance) r
   | .clock o, .timer _, r => o.Rel M L shs s s.now r
   | _, _, _ => False
@@ -224,7 +224,8 @@ theorem step_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Checke
     have ex := fun hce => event_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv i value hfin
       ((holds_andT _ _).1 hce).2 hw ((holds_andT _ _).1 hce).1 hR hsv senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run chk.reach hb o ho h)
       (liveJ_event chk.reach i s value rfl) hev
-    refine ⟨by rw [holds_andT, ((v.subscriptions.get i).wrap.code_exact hw).1, serviceCode_exact hfin]; exact Iff.rfl, fun hce hcs _ => ⟨(ex hce ((sitesT_exact hsit).1 hcs)).1, (ex hce ((sitesT_exact hsit).1 hcs)).2.1, fun hcond a hb => ?_⟩⟩
+    refine ⟨by rw [holds_andT, ((v.subscriptions.get i).wrap.code_exact hw).1, serviceCode_exact hfin]; exact Iff.rfl, fun hce hcs _ => ⟨(ex hce ((sitesT_exact hsit).1 hcs)).1,
+      fun hcond => ⟨encodeEvent_events hev, (ex hce ((sitesT_exact hsit).1 hcs)).2.1 hcond⟩, fun hcond a hb => ?_⟩⟩
     obtain rfl := Step.begins_inv hb
     exact (ex hce ((sitesT_exact hsit).1 hcs)).2.2 hcond
   | clock a =>

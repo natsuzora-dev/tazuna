@@ -225,7 +225,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
     | _ => cases hrel
   | event eo =>
     cases x with
-    | event i value => exact breaks_of_finished rfl holds_tt hrel ho
+    | event i value => exact breaks_of_finished rfl holds_tt hrel.2 ho
     | _ => cases hrel
   | clock co =>
     cases x with

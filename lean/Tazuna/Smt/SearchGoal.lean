@@ -82,6 +82,15 @@ def responseHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput
   | _, _ => ff
 
 variable {L} in
+/-- The event slots of a step's end whose events are out lines: all but the first of an event line's step, which holds
+the event its `wrap` makes, as `Input.shownEvents` drops it. -/
+def StepOut.shown {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L v shs k) (fo : FinishOut L v shs) :
+    List (Slot [L.sort v.event]) :=
+  match out with
+  | .event _ => fo.events.drop 1
+  | _ => fo.events
+
+variable {L} in
 def endHitT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L v shs k) (hit : FinishOut L v shs → Term .bool) : Term .bool :=
   match out.finish? with
   | some fo => andT out.reached (hit fo)
@@ -89,7 +98,7 @@ def endHitT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L 
 
 def kindHitT {n : Nat} (inp : SymInput L v (shapes v) n) (out : StepOut L v (shapes v) inp.stepKind) : Term .bool :=
   match g with
-  | .event V => endHitT out fun fo => eventsHitT L v fo.events V
+  | .event V => endHitT out fun fo => eventsHitT L v (out.shown fo) V
   | .request e n => endHitT out fun fo => requestHitT L v fo.news e n
   | _ => responseHitT L g inp out
 
@@ -390,7 +399,7 @@ theorem rel_finished [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = tru
     | event o =>
       simp only [StepOut.finish?, Option.some.injEq] at hfo
       subst hfo
-      exact ⟨_, _, rfl, rfl, hrel⟩
+      exact ⟨_, _, rfl, rfl, hrel.2⟩
   | clock w =>
     obtain ⟨_, rfl, -⟩ := decode_clock hx
     cases out with
@@ -559,6 +568,43 @@ theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {reqs : List 
     by simp [hj, PendingShape.pending]⟩, ?_⟩
   simp only [Holds, Term.denote]; erw [hzv']; simp [Val.toBool, Layout.dtOf_eq hf]
 
+theorem eventsRel_tail {S : List (Slot [L.sort v.event])} {y : Term (L.sort v.event)} {evs : List v.event.den0}
+    (h : EventsRel M L ((.bool true, y, ()) :: S) evs) : EventsRel M L S (evs.drop 1) := by
+  obtain ⟨sv, hS, h2⟩ := h
+  cases sv with
+  | nil => exact hS.elim
+  | cons p sv =>
+    obtain ⟨b, vs⟩ := p
+    obtain ⟨hb, -, hS'⟩ := hS
+    obtain rfl : b = true := by simpa [Term.denote] using hb.symm
+    cases evs with
+    | nil => simp [Holds2, occupied, Forall2] at h2
+    | cons e evs =>
+      simp only [Holds2, occupied, List.filterMap_cons, ite_true, List.map_cons, Forall2] at h2
+      exact ⟨sv, hS', h2.2⟩
+
+/-- The slots `StepOut.shown` reads hold the events `Input.shownEvents` keeps. -/
+theorem shown_rel [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true} {inp : SymInput L v (shapes v) n}
+    {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v} (hx : inp.decode M L hc = some x)
+    (hrel : out.Rel M L (shapes v) s x (step v s x)) {fo : FinishOut L v (shapes v)} (hfo : out.finish? = some fo)
+    {evs : List v.event.den0} (hE : EventsRel M L fo.events evs) : EventsRel M L (out.shown fo) (x.shownEvents evs) := by
+  cases inp with
+  | event i w =>
+    obtain ⟨value, rfl, -⟩ := decode_event hx
+    cases out with
+    | event o =>
+      simp only [StepOut.finish?, Option.some.injEq] at hfo
+      subst hfo
+      obtain ⟨⟨y, rest, he⟩, -⟩ := hrel
+      rw [he] at hE
+      simpa [StepOut.shown, Input.shownEvents, Input.wraps, he] using eventsRel_tail hE
+  | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; cases out; exact hE
+  | query => obtain ⟨_, _, rfl, -, -⟩ := decode_query hx; cases out; exact hE
+  | response => obtain ⟨-, _, _, rfl, -, -⟩ := decode_response hx; cases out; exact hE
+  | unmatched => obtain ⟨-, _, _, rfl, -, -⟩ := decode_response hx; cases out; exact hE
+  | clock => obtain ⟨_, rfl, -⟩ := decode_clock hx; cases out; exact hE
+  | timer => obtain ⟨_, rfl, -⟩ := decode_timer hx; cases out; exact hE
+
 theorem kindHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat}
     {hc : v.caller.isStructureFree = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
@@ -567,13 +613,12 @@ theorem kindHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat}
   cases g with
   | event V =>
     obtain ⟨ev, hev, rfl⟩ := hits_event.1 hhit
-    replace hev := x.shownEvents_sub hev
-    obtain ⟨fo, hfo, hre⟩ := (rel_end hx hrel hno).2 (.inl (List.ne_nil_of_mem hev))
+    obtain ⟨fo, hfo, hre⟩ := (rel_end hx hrel hno).2 (.inl (List.ne_nil_of_mem (x.shownEvents_sub hev)))
     obtain ⟨s0, a, hae, -, hf⟩ := (rel_end hx hrel hno).1 fo hfo hre
     obtain ⟨evs, hevs, hE⟩ := finished_events hf hno
     rw [hevs, hae, List.nil_append] at hev
     simp only [kindHitT, endHitT, hfo]
-    exact (holds_andT _ _).2 ⟨hre, eventsHitT_holds hE hev⟩
+    exact (holds_andT _ _).2 ⟨hre, eventsHitT_holds (shown_rel hx hrel hfo hE) hev⟩
   | request e n =>
     obtain ⟨o, ho, rfl, rfl⟩ := hits_request.1 hhit
     obtain ⟨fo, hfo, hre⟩ := (rel_end hx hrel hno).2 (.inr (List.ne_nil_of_mem ho))

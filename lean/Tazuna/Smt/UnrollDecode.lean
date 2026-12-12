@@ -314,7 +314,7 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isStructureFree 
   | event i sv =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
-    | event o => exact finished_after hrel hR.now
+    | event o => exact finished_after hrel.2 hR.now
   | clock a =>
     obtain ⟨n, rfl, ha⟩ := decode_clock hx
     have hst : (Term.share (.add S.now a)).denote M = .int (s.now + n) := by

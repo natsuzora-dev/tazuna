@@ -1,0 +1,4 @@
+{"id":"counter/outputs/command.add/accepted","kind":"Target.notFound","looked":[],"scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"counter","target":{"command":"add","tag":"accepted"}}
+{"id":"counter/outputs/event.Added","kind":"Target.notFound","looked":[],"scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"counter","target":{"tag":"event","variant":"Added"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"semantics","tag":"stepsTaken"}],"id":"counter/outputs/event.News","kind":"Target.unreachable","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"counter","target":{"tag":"event","variant":"News"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"id":"counter/properties/cascade","kind":"Target.holds","scope":{"bounds":{"except":[],"maxItems":1},"model":"model"},"service":"counter","target":{"tag":"cascade"}}

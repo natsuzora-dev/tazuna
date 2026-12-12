@@ -71,6 +71,20 @@ end
 section
 variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : SolverModel} {v : ServiceV}
 
+/-- The first event slot of an event line's step holds the event its `wrap` makes, always. -/
+theorem encodeEvent_events {live : Option (List SiteId)} {shs : List (PendingShape v.event)} {senv : ServiceEnv L P v shs}
+    {fin : ServiceCode L v} {i : Fin v.subscriptions.length} {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)}
+    {S : SymState L v shs} {value : Term (L.sort (v.subscriptions.get i).event)} {o : FinishOut L v shs} {c : Term .bool}
+    (h : encodeEvent L P live v shs senv fin w S value = .ok ⟨o, c⟩) : ∃ y rest, o.events = (.bool true, y, ()) :: rest := by
+  obtain ⟨⟨et, _⟩, -, h⟩ := bind_ok.1 h
+  obtain ⟨⟨eo, _⟩, hev, h⟩ := bind_ok.1 h
+  obtain ⟨⟨fo, _⟩, hf, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
+  have he := encodeEvents_events _ hev
+  repeat (obtain ⟨_, -, hf⟩ := bind_ok.1 hf)
+  cases pure_ok.1 hf
+  exact ⟨et, _, by rw [he]; rfl⟩
+
 theorem event_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (i : Fin v.subscriptions.length)
