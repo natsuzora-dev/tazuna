@@ -99,42 +99,29 @@ theorem Flow.result_proof {t : Target} {f : Flow t} {p : ProveEnd t} (hp : f.pro
   obtain ⟨v, a⟩ := p
   cases v <;> first | rfl | (simp [ProveVerdict.open] at hv)
 
-/-- The line of a target with the result `r`, of the kind `TargetKind.of` gives (`Result.line_kind`). -/
-def Result.line {t : Target} {rt : Ty} (a : LineOf.Aim) (ha : a.target = t) (model : String) (b : BoundsV rt)
-    (limit : Int) : Result t → AnyLine
-  | .proof as => if t.breakable then ⟨_, LineOf.holds a model b as⟩ else ⟨_, LineOf.unreachable a model b as⟩
-  | .run by_ trace steps fault => ⟨_, (LineOf.found a by_ trace steps (ha ▸ fault)).2⟩
+/-- The line of a target with the result `r`: its type says the line is of the kind `TargetKind.of` gives, the
+spec's table of verdicts. -/
+def Result.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV rt) (limit : Int) :
+    (r : Result a.target) → LineOf (.target (TargetKind.of a.target.breakable r.settled))
+  | .proof as =>
+    match a.target.breakable with
+    | true => LineOf.holds a model b as
+    | false => LineOf.unreachable a model b as
+  | .run by_ trace steps fault => LineOf.found a by_ trace steps fault
   | .neither os ls =>
-    if t.breakable || !os.isEmpty then ⟨_, LineOf.undecided a model b limit os ls⟩
-    else ⟨_, LineOf.notFound a model b ls⟩
-
-theorem found_kind (a : LineOf.Aim) (by_ : LineOf.Finder) (trace : String) (steps : Nat) (fault : a.target.MetFault) :
-    (LineOf.found a by_ trace steps fault).1 = if a.target.breakable then .violated else .reached := by
-  obtain ⟨service, t, within, only⟩ := a
-  cases t <;> rfl
-
-/-- A target's line is of the kind its result and whether it is a property give, as the spec's table of verdicts
-says. -/
-theorem Result.line_kind {t : Target} {rt : Ty} (a : LineOf.Aim) (ha : a.target = t) (model : String) (b : BoundsV rt)
-    (limit : Int) (r : Result t) : (r.line a ha model b limit).1 = .target (TargetKind.of t.breakable r.settled) := by
-  cases r with
-  | proof as =>
-    simp only [Result.line, Result.settled, TargetKind.of]
-    by_cases hc : t.breakable = true <;> simp [hc]
-  | run by_ trace steps fault =>
-    subst ha
-    simp only [Result.line, Result.settled, TargetKind.of, found_kind]
-  | neither os ls =>
-    simp only [Result.line, Result.settled, TargetKind.of]
-    by_cases hc : (t.breakable || !os.isEmpty) = true <;> simp only [hc] <;> rfl
+    show LineOf (.target (TargetKind.of a.target.breakable (.neither !os.isEmpty))) from
+    match a.target.breakable, os.isEmpty with
+    | false, true => LineOf.notFound a model b ls
+    | true, _ | false, false => LineOf.undecided a model b limit os ls
 
 /-- Each target's one line, of every target `--only` keeps. -/
 def targetLines {c : CheckedSpec} (rm : RunModel) (services : List (ServiceRun c)) : List AnyLine :=
   services.flatMap fun ⟨sv, runs⟩ => runs.filterMap fun t =>
     match t.flow with
     | .omitted => none
-    | f => some (f.result.line (t.aim (targetKey sv.v t.target)) (Aimed.aim_target ..) rm.name sv.b
-      rm.model.resourceLimit)
+    | f =>
+      let key := targetKey sv.v t.target
+      some ⟨_, Result.line (t.aim key) rm.name sv.b rm.model.resourceLimit ((t.aim_target key).symm ▸ f.result)⟩
 
 def printBudgets (name : String) (m : ModelV) (scripts : Nat) (explored : Option ExploreSpent) :
     CliM Unit := do

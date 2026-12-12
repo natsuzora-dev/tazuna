@@ -432,15 +432,15 @@ def undecided {d : Ir.Ty} (a : Aim) (model : String) (b : Ir.BoundsV d) (limit :
 /-- The line of a run a stage found of the target: for a property, which it breaks, with the fault its last step
 ends in for a target a fault breaks; for an output kind, which it reaches. -/
 def found (a : Aim) (by_ : Finder) (trace : String) (steps : Nat) (fault : a.target.MetFault) :
-    (k : TargetKind) × LineOf (.target k) :=
+    LineOf (.target (if a.target.breakable then .violated else .reached)) :=
   match a, fault with
-  | ⟨service, .behavior g, within, id⟩, () => ⟨.reached, line% (.target .reached) { service := service,
-      target := target (.behavior g) within, id := id, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
-  | ⟨service, .fault g, within, id⟩, f => ⟨.violated, line% (.target .violated) by cases g <;> rfl
+  | ⟨service, .behavior g, within, id⟩, () => line% (.target .reached) { service := service,
+      target := target (.behavior g) within, id := id, «by» := by_.name, trace := trace, steps := (steps : Int) }
+  | ⟨service, .fault g, within, id⟩, f => line% (.target .violated) by cases g <;> rfl
       { service := service, target := target (.fault g) within, id := id, «by» := by_.name, trace := trace,
-        steps := (steps : Int), outcome := outcome (.halted (.fault f)) }⟩
-  | ⟨service, .deadline n, within, id⟩, () => ⟨.violated, line% (.target .violated) { service := service,
-      target := target (.deadline n) within, id := id, «by» := by_.name, trace := trace, steps := (steps : Int) }⟩
+        steps := (steps : Int), outcome := outcome (.halted (.fault f)) }
+  | ⟨service, .deadline n, within, id⟩, () => line% (.target .violated) { service := service,
+      target := target (.deadline n) within, id := id, «by» := by_.name, trace := trace, steps := (steps : Int) }
 
 end Tazuna.LineOf
 
