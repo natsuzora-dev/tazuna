@@ -135,17 +135,19 @@ end
 
 /-- The program with every alias it or `owned` declares replaced by the type the alias names. -/
 def Program.expand (p : Program) : Except ReadError Program := do
-  let visible := p.aliases
-  let types ← p.types.mapM fun t => inGlobal t.name <| withPos t.pos do
-    return { t with variants := ← t.variants.mapM fun (n, fs) => do
-      return (n, ← fs.mapM fun (l, ty) => return (l, ← expandTy visible ty)) }
-  let functions ← p.functions.mapM fun f => inGlobal f.name <| withPos f.pos do
-    return { f with
-      params := ← f.params.mapM fun (l, n, ty) => return (l, n, ← expandTy visible ty)
-      ret := ← expandTy visible f.ret
-      body := ← expandExpr visible f.body }
-  let constants ← p.constants.mapM fun c => inGlobal c.name <| withPos c.pos do
-    return { c with annotation := ← expandOpt visible c.annotation, value := ← expandExpr visible c.value }
-  return { p with types, functions, constants }
+  let visible := p.modules.flatMap (·.aliases)
+  let modules ← p.modules.mapM fun m => do
+    let types ← m.types.mapM fun t => inGlobal t.name <| withPos t.pos do
+      return { t with variants := ← t.variants.mapM fun (n, fs) => do
+        return (n, ← fs.mapM fun (l, ty) => return (l, ← expandTy visible ty)) }
+    let functions ← m.functions.mapM fun f => inGlobal f.name <| withPos f.pos do
+      return { f with
+        params := ← f.params.mapM fun (l, n, ty) => return (l, n, ← expandTy visible ty)
+        ret := ← expandTy visible f.ret
+        body := ← expandExpr visible f.body }
+    let constants ← m.constants.mapM fun c => inGlobal c.name <| withPos c.pos do
+      return { c with annotation := ← expandOpt visible c.annotation, value := ← expandExpr visible c.value }
+    return { m with types, functions, constants }
+  return { modules }
 
 end Tazuna.Ir.Surface

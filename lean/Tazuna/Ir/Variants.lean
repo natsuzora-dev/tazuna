@@ -355,9 +355,10 @@ end
 /-- The program with each field access and update on a value whose variant the code shows rewritten as this module
 says. -/
 def Program.variants (p : Program) : Program :=
-  let run (e : Expr) : Expr := (e.variants p.types []).run' []
-  { p with
-    functions := p.functions.map fun f => { f with body := run f.body }
-    constants := p.constants.map fun c => { c with value := run c.value } }
+  let types := p.modules.flatMap (·.types)
+  let run (e : Expr) : Expr := (e.variants types []).run' []
+  { modules := p.modules.map fun m => { m with
+      functions := m.functions.map fun f => { f with body := run f.body }
+      constants := m.constants.map fun c => { c with value := run c.value } } }
 
 end Tazuna.Ir.Surface

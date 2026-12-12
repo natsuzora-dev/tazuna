@@ -26,8 +26,10 @@ pub fn round_trip_catches_a_same_type_label_swap_test() {
   let assert Ok(program) = convert.convert(reading(corpus()), "corpus/main")
   let assert [_, main] = corpus()
   let assert Ok(ast) = glance.module(main.text)
+  let assert Ok(module) =
+    list.find(program.modules, fn(m) { m.name == "corpus/main" })
   let swapped =
-    list.map(program.functions, fn(f) {
+    list.map(module.functions, fn(f) {
       case f.name, f.body.node {
         names.InModule("corpus/main", "generics"),
           ir.Block([ir.Let(at, p, a, value), ..rest])
@@ -53,13 +55,13 @@ pub fn round_trip_catches_a_same_type_label_swap_test() {
   let imports = names.imports("corpus/main", ast.imports)
   let check = fn(functions) {
     convert.round_trip_module(
-      ir.Program(..program, functions:),
+      ir.Program([ir.Module(..module, functions:)]),
       "corpus/main",
       imports,
       ast,
     )
   }
-  assert check(program.functions) == Ok(Nil)
+  assert check(module.functions) == Ok(Nil)
   assert check(swapped) == Error("function generics prints back differently")
 }
 

@@ -137,10 +137,6 @@ theorem readFunParams_toWire : (ps : List (Option String × String × SurfaceTy)
   | (l, n, ty) :: ps => by
     cases l <;> simp [List.mapM_cons, funParamToWire, readFunParam, readTy_toWire, readFunParams_toWire ps]
 
-theorem readSources_toWire : (ss : List (String × String)) → ss.mapM (readSource ∘ sourceToWire) = .ok ss
-  | [] => rfl
-  | (m, path) :: ss => by simp [List.mapM_cons, sourceToWire, readSource, readSources_toWire ss]
-
 theorem readAlias_toWire (a : AliasDef) : readAlias a.toWire = .ok a := by
   simp [readAlias, AliasDef.toWire, readStrs, readTy_toWire]
 
@@ -159,10 +155,13 @@ theorem readAll {α : Type} (read : Wire → Except ReadError α) (print : α �
   | [] => rfl
   | x :: xs => by simp [List.mapM_cons, h x, readAll read print h xs]
 
-theorem parse_toWire (p : Program) : parse p.toWire = .ok p := by
-  simp [parse, Program.toWire, readSources_toWire, readAll readAlias AliasDef.toWire readAlias_toWire,
+theorem readModule_toWire (m : Module) : readModule m.toWire = .ok m := by
+  simp [readModule, Module.toWire, readAll readAlias AliasDef.toWire readAlias_toWire,
     readAll readTypeDef TypeDef.toWire readTypeDef_toWire, readAll readFunDef FunDef.toWire readFunDef_toWire,
     readAll readConstDef ConstDef.toWire readConstDef_toWire]
+
+theorem parse_toWire (p : Program) : parse p.toWire = .ok p := by
+  simp [parse, Program.toWire, readAll readModule Module.toWire readModule_toWire]
 
 theorem readProgram_toWire (p : Program) : readProgram p.toWire = .ok p := by
   simp [readProgram, parse_toWire]
@@ -274,9 +273,7 @@ end
 theorem strs_canonical (xs : List String) : Wire.CanonicalAll (xs.map Wire.str) :=
   canonicalAll_map _ _ fun _ _ => trivial
 
-theorem Program.toWire_canonical (p : Program) : p.toWire.Canonical := by
-  have hs : Wire.CanonicalAll (p.sources.map sourceToWire) := canonicalAll_map _ _ fun ⟨m, path⟩ _ => by
-    simp [sourceToWire]
+theorem Module.toWire_canonical (p : Module) : p.toWire.Canonical := by
   have ha : Wire.CanonicalAll (p.aliases.map AliasDef.toWire) := canonicalAll_map _ _ fun a _ => by
     simp [AliasDef.toWire, SurfaceTy.toWire_canonical, strs_canonical]
   have hfields (fs : List (Option String × SurfaceTy)) : Wire.CanonicalAll (fs.map fieldToWire) :=
@@ -292,7 +289,11 @@ theorem Program.toWire_canonical (p : Program) : p.toWire.Canonical := by
   have hc : Wire.CanonicalAll (p.constants.map ConstDef.toWire) := canonicalAll_map _ _ fun c _ => by
     obtain ⟨name, ann, v, pos⟩ := c
     cases ann <;> simp [ConstDef.toWire, SurfaceTy.toWire_canonical, Expr.toWire_canonical]
-  simp [Program.toWire, hs, ha, ht, hf, hc]
+  simp [Module.toWire, ha, ht, hf, hc]
+
+theorem Program.toWire_canonical (p : Program) : p.toWire.Canonical := by
+  have hm : Wire.CanonicalAll (p.modules.map Module.toWire) := canonicalAll_map _ _ fun m _ => m.toWire_canonical
+  simp [Program.toWire, hm]
 
 end
 

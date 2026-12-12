@@ -17,7 +17,7 @@ structure CaseList where
 
 def caseLists : List CaseList := [⟨"ints", .int, rfl, rfl⟩, ⟨"strings", .str, rfl, rfl⟩, ⟨"bools", .bool, rfl, rfl⟩]
 
-def lines (p : Surface.Program) (module : String) (l : CaseList) : Except String (List String) := do
+def lines (p : Load.Definitions) (module : String) (l : CaseList) : Except String (List String) := do
   let rootTy : Ty := .fn [] (.list (.tuple [.str, l.t]))
   let prog ← (Load.loadRoot rootTy p s!"{module}.{l.name}" (by simpa [rootTy] using l.within)).mapError fun es =>
     "\n".intercalate (es.map (·.message))

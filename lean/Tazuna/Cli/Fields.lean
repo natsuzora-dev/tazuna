@@ -42,13 +42,10 @@ def systemError (message : String) : LineOf .systemError := line% .systemError {
 def internalError (message : String) : LineOf .internalError := line% .internalError { message := message }
 
 /-- A message that starts with the spec place it is about, where it has one. -/
-def placedMessage (file : Option String) (pos : Option Ir.Surface.At) (message : String) : String :=
-  let at_ := match pos with
-    | some p => s!"{p.line}:{p.col}: "
-    | none => ""
-  match file with
-  | some f => s!"{f}:{at_}{message}"
-  | none => at_ ++ message
+def placedMessage (place : Option Ir.SpecPlace) (message : String) : String :=
+  match place with
+  | some p => s!"{p.file}:{p.line}:{p.col}: {message}"
+  | none => message
 
 def checkPassed (service : String) : LineOf .checkPassed := line% .checkPassed { service := service }
 
@@ -58,10 +55,9 @@ theorem restricted_slots (k : Restricted) : (Kind.restricted k).info.slots = res
   cases k <;> rfl
 
 /-- The line of a Restricted kind the engine reports, at the place the IR names. -/
-def restricted (k : Restricted) (file : String) (pos : Ir.Surface.At)
-    (message : String) : LineOf (.restricted k) :=
+def restricted (k : Restricted) (place : Ir.SpecPlace) (message : String) : LineOf (.restricted k) :=
   cast (congrArg (Universe.SlotsEl _ _ []) (restricted_slots k).symm)
-    (obj% (.obj restrictedSlots) { file := file, line := (pos.line : Int), col := (pos.col : Int),
+    (obj% (.obj restrictedSlots) { file := place.file, line := (place.line : Int), col := (place.col : Int),
       message := message })
 
 open Cli

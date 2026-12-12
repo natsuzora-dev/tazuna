@@ -40,10 +40,10 @@ structure Out (s : St P) (α : St P → Type) where
 
 abbrev IM (s : St P) (α : St P → Type) := Except Failure (Out s α)
 
-def fail {α} (pos : At) (msg : String) : Except Failure α := throw ⟨some pos, msg, .converterBug⟩
+def fail {α} (pos : At) (msg : String) : Except Failure α := throw ⟨pos, msg, .converterBug⟩
 
 def refuse {α} (k : Restricted) (pos : At) (msg : String) (h : k.byEngine = true := by decide) : Except Failure α :=
-  throw ⟨some pos, msg, .restricted k h⟩
+  throw ⟨pos, msg, .restricted k h⟩
 
 def con (n : String) (args : List ITy) : ITy := .app (.con n) args
 def fnT (ps : List ITy) (r : ITy) : ITy := .app .fn (r :: ps)

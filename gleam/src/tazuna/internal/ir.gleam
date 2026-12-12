@@ -168,14 +168,21 @@ pub type Constant {
   Constant(name: Global, annotation: Option(Ty), value: Expr, at: At)
 }
 
-pub type Program {
-  Program(
-    sources: List(#(String, String)),
+/// A spec module: its name, its file, and what the file defines. A definition
+/// is written only under its module, so each has a file.
+pub type Module {
+  Module(
+    name: String,
+    path: String,
     types: List(TypeDef),
     aliases: List(Alias),
     functions: List(Function),
     constants: List(Constant),
   )
+}
+
+pub type Program {
+  Program(modules: List(Module))
 }
 
 /// Each reference to a function or constant in `e`, with its place, in the
@@ -219,15 +226,13 @@ pub fn references(e: Expr) -> List(#(Global, At)) {
 }
 
 pub fn to_json(p: Program) -> Json {
+  Object([#("modules", Array(list.map(p.modules, module_json)))])
+}
+
+fn module_json(p: Module) -> Json {
   Object([
-    #(
-      "sources",
-      Array(
-        list.map(p.sources, fn(s) {
-          Object([#("module", Str(s.0)), #("path", Str(s.1))])
-        }),
-      ),
-    ),
+    #("name", Str(p.name)),
+    #("path", Str(p.path)),
     #(
       "types",
       Array(

@@ -153,12 +153,18 @@ structure ConstDef where
   value : Expr
   pos : At
 
-structure Program where
-  sources : List (String × String)
+/-- A spec module: its name, its file, and the definitions the file holds. The IR writes a definition only under its
+module, so each has a file. -/
+structure Module where
+  name : String
+  path : String
   types : List TypeDef
   aliases : List AliasDef
   functions : List FunDef
   constants : List ConstDef
+
+structure Program where
+  modules : List Module
 
 open Trace (Wire)
 
@@ -290,13 +296,12 @@ def ConstDef.toWire (c : ConstDef) : Wire :=
   .obj (SurfaceTy.optKv "annotation" c.annotation ++ [("at", c.pos.toWire), ("name", .str c.name),
     ("value", c.value.toWire)])
 
-def sourceToWire : String × String → Wire
-  | (m, path) => .obj [("module", .str m), ("path", .str path)]
+def Module.toWire (m : Module) : Wire :=
+  .obj [("aliases", .arr (m.aliases.map AliasDef.toWire)), ("constants", .arr (m.constants.map ConstDef.toWire)),
+    ("functions", .arr (m.functions.map FunDef.toWire)), ("name", .str m.name), ("path", .str m.path),
+    ("types", .arr (m.types.map TypeDef.toWire))]
 
-def Program.toWire (p : Program) : Wire :=
-  .obj [("aliases", .arr (p.aliases.map AliasDef.toWire)), ("constants", .arr (p.constants.map ConstDef.toWire)),
-    ("functions", .arr (p.functions.map FunDef.toWire)), ("sources", .arr (p.sources.map sourceToWire)),
-    ("types", .arr (p.types.map TypeDef.toWire))]
+def Program.toWire (p : Program) : Wire := .obj [("modules", .arr (p.modules.map Module.toWire))]
 
 /-! ## Reading -/
 
@@ -538,9 +543,6 @@ def inGlobal {α} (name : String) (r : ReadM α) : Except ReadError α :=
 def topLevel {α} (r : ReadM α) : Except ReadError α :=
   r.mapError fun (pos, e) => ⟨none, pos, e⟩
 
-def readSource (j : Wire) : ReadM (String × String) := do
-  return (← str j "module", ← str j "path")
-
 def readField (j : Wire) : ReadM (Option String × SurfaceTy) := do
   return (← optStr j "label", ← readTy (← get j "ty").1)
 
@@ -575,14 +577,18 @@ def readConstDef (j : Wire) : Except ReadError ConstDef :=
   readGlobal j fun name pos => do
     return { name, annotation := ← optTy j "annotation", value := ← readExpr (← get j "value").1, pos }
 
-/-- The program `j` holds, read without checking that `j` holds nothing else. -/
-def parse (j : Wire) : Except ReadError Program := do
+def readModule (j : Wire) : Except ReadError Module := do
   return {
-    sources := ← topLevel do (← arr j "sources").mapM fun s => readSource s.1
+    name := ← topLevel (str j "name")
+    path := ← topLevel (str j "path")
     aliases := ← (← topLevel (arr j "aliases")).mapM fun a => readAlias a.1
     types := ← (← topLevel (arr j "types")).mapM fun t => readTypeDef t.1
     functions := ← (← topLevel (arr j "functions")).mapM fun f => readFunDef f.1
     constants := ← (← topLevel (arr j "constants")).mapM fun c => readConstDef c.1 }
+
+/-- The program `j` holds, read without checking that `j` holds nothing else. -/
+def parse (j : Wire) : Except ReadError Program := do
+  return { modules := ← (← topLevel (arr j "modules")).mapM fun m => readModule m.1 }
 
 /-- The program `j` holds, when `j` is exactly that program's printed value: a key the printer does not write, such
 as an unknown one or a `null` for an absent value, is an error. -/

@@ -816,8 +816,8 @@ def elabUnnamed (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim)
     E (Out T g G (ctx sc) fun t => (∀ s, Resolved.Typed T cx.σ (G := G) (.prim p) targs s → HeadFits T cx.σ t s) ∧
       (p.ty.keptFree = true → t.keptFree = true)) :=
   match hlit : p.makesHandle with
-  | true => throw ⟨some pos, s!"{p.global} makes a handle, which is written only as the whole body of a function \
-      without parameters: the function names the handle", .handleNotFunction (placeAt cx pos) p hlit⟩
+  | true => throw ⟨pos, s!"{p.global} makes a handle, which is written only as the whole body of a function \
+      without parameters: the function names the handle", .handleNotFunction p hlit⟩
   | false => elabPrim cx sc pos targs p (p.noLit hlit) hr hc
 
 /-- The variables a kept function's body reads, each with its place in the scope. -/

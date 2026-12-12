@@ -74,8 +74,8 @@ def alias (name : String) (params : List String) (ty : Json) (l : Nat := 1) : Js
   Json.mkObj [("name", name), ("params", arr (params.map Json.str)), ("ty", ty), ("at", pos l 1)]
 
 def program (types functions constants : List Json) (aliases : List Json := []) : Json :=
-  Json.mkObj [("sources", arr [json% {"module": "m", "path": "src/m.gleam"}]),
-    ("types", arr types), ("aliases", arr aliases), ("functions", arr functions), ("constants", arr constants)]
+  Json.mkObj [("modules", arr [Json.mkObj [("name", "m"), ("path", "src/m.gleam"),
+    ("types", arr types), ("aliases", arr aliases), ("functions", arr functions), ("constants", arr constants)]])]
 
 def box : Json := typeDecl "m.Box" [("Box", [(some "left", I), (some "right", S)])]
 def boxT : Json := named "m.Box"
@@ -129,16 +129,14 @@ def loaded (rootTy : Ty) (j : Json) (hroot : rootTy.within prelude.length = true
     Except (List Elab.LoadError) (Program rootTy) := do
   let w ← match Trace.Wire.parse j.compress with
     | .ok w => pure w
-    | .error e => throw [⟨none, none, e, .converterBug⟩]
+    | .error e => throw [.bug e]
   Load.loadRoot rootTy (← Load.one (Load.read w)) "m.main" hroot
 
--- Message text: an error without a file prints `?`.
-set_option linter.tazuna.silentDefault false in
 def verdict (rootTy : Ty) (j : Json) (hroot : rootTy.within prelude.length = true := by decide) : String :=
   match loaded rootTy j hroot with
   | .ok _ => "accepted"
   | .error es => "\n".intercalate <| es.map fun e =>
-    let place := match e.pos with | some p => s!"{e.file.getD "?"}:{p.line}:{p.col}: " | none => ""
+    let place := match e.place with | some p => s!"{p.file}:{p.line}:{p.col}: " | none => ""
     place ++ e.message
 
 def rootStr : Ty := .fn [] .str
@@ -301,6 +299,6 @@ def useTwice (ann : Json) : Json := block 40 3 [
 
 #guard verdict (Ty.fn [] Ty.spec) (withMain I (int 40 3 "1")) == "src/m.gleam:40:1: root m.main has type fn() -> Int; it must be fn() -> tazuna.Spec"
 
-#guard verdict rootStr (json% {"types": [], "functions": []}) == "missing \"sources\" in {\"functions\":[],\"types\":[]}"
+#guard verdict rootStr (json% {"types": [], "functions": []}) == "missing \"modules\" in {\"functions\":[],\"types\":[]}"
 
 end Tazuna.Ir.LoadExamples

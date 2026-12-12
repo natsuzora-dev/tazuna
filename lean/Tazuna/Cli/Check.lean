@@ -11,18 +11,12 @@ namespace Tazuna.Cli
 
 open Trace (Wire)
 
-/-- The line that refuses an IR the engine cannot load. A limit of the engine names no place: no load error of one has
-one. -/
+/-- The line that refuses an IR the engine cannot load. -/
 def invalidIrLine (e : Ir.Elab.LoadError) : AnyLine :=
   match e.cause with
-  | .restricted k _ => match e.file, e.pos with
-    | some file, some pos => ⟨_, LineOf.restricted k file pos e.message⟩
-    -- Every refusal is thrown at a position, and the file is the IR's for the global's module, so a missing one is
-    -- an IR the converter wrote wrong.
-    | file, pos => ⟨_, LineOf.internalError (LineOf.placedMessage file pos
-        s!"a {k.name} refusal the IR gives no place for: {e.message}")⟩
-  | .converterBug => ⟨_, LineOf.internalError (LineOf.placedMessage e.file e.pos e.message)⟩
-  | .handleNotFunction at_ p h => findingLine (.handleNotFunction at_ (p.handleKind h))
+  | .restricted k _ place => ⟨_, LineOf.restricted k place e.message⟩
+  | .converterBug place => ⟨_, LineOf.internalError (LineOf.placedMessage place e.message)⟩
+  | .handleNotFunction place p h => findingLine (.handleNotFunction place (p.handleKind h))
   | .engineLimit => ⟨_, LineOf.internalError e.message⟩
 
 -- A body whose reductions nest two deep, past a fuel of one, ends the load in `Internal.error`, as one nested past
@@ -50,9 +44,8 @@ def irWire (text : String) : Except Ir.Elab.LoadError Trace.Wire :=
   match Trace.Wire.parse text with
   | .ok w =>
     if w.print = text then .ok w
-    else .error ⟨none, none,
-      s!"offset {firstDifference text w.print}: the IR text is not the text Lean prints for its value", .converterBug⟩
-  | .error e => .error ⟨none, none, s!"not JSON: {e}", .converterBug⟩
+    else .error (.bug s!"offset {firstDifference text w.print}: the IR text is not the text Lean prints for its value")
+  | .error e => .error (.bug s!"not JSON: {e}")
 
 theorem irWire_print {text : String} {w : Trace.Wire} (h : irWire text = .ok w) : w.print = text := by
   unfold irWire at h
@@ -105,10 +98,10 @@ step's own types, not in the spec's code), or the rule of the model's bounds (at
 spec's structure that the spec breaks. -/
 def _root_.Tazuna.Smt.Unencodable.line (v : ServiceV) (model : String) (bounds : SpecPlace) (pl : Option SpecPlace)
     (message : String) : Unencodable → AnyLine
-  | .function _ => ⟨_, LineOf.restricted .functionChoice at_.file ⟨at_.line, at_.col⟩ message⟩
-  | .equality _ => ⟨_, LineOf.restricted .incomparable at_.file ⟨at_.line, at_.col⟩ message⟩
+  | .function _ => ⟨_, LineOf.restricted .functionChoice at_ message⟩
+  | .equality _ => ⟨_, LineOf.restricted .incomparable at_ message⟩
   | .builtin _ | .requestClosure | .unsortable _ =>
-    ⟨_, LineOf.restricted .structureValue at_.file ⟨at_.line, at_.col⟩ message⟩
+    ⟨_, LineOf.restricted .structureValue at_ message⟩
   | .slots _ => ⟨_, LineOf.initialBounds bounds model v.name⟩
 where
   /-- The construct's place, or the service's for a gap in a step's own types. -/

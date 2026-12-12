@@ -73,15 +73,11 @@ pub fn round_trip_module(
   imports: Imports,
   ast: g.Module,
 ) -> Result(Nil, String) {
-  let mine = names.in_module(_, name)
-  print.round_trip(
-    imports,
-    ast,
-    list.filter(p.types, fn(t) { mine(t.name) }),
-    list.filter(p.aliases, fn(a) { mine(a.name) }),
-    list.filter(p.constants, fn(c) { mine(c.name) }),
-    list.filter(p.functions, fn(f) { mine(f.name) }),
+  use m <- result.try(
+    list.find(p.modules, fn(m) { m.name == name })
+    |> result.replace_error("the IR holds no module " <> name),
   )
+  print.round_trip(imports, ast, m.types, m.aliases, m.constants, m.functions)
 }
 
 fn module_findings(m: ModuleInfo) -> List(Finding) {
@@ -137,21 +133,11 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
 
 fn first_reference_cycle(p: ir.Program) -> List(Finding) {
   let definitions =
-    list.flat_map(p.sources, fn(source) {
-      let #(module, file) = source
-      let mine = names.in_module(_, module)
+    list.flat_map(p.modules, fn(m) {
       list.append(
-        list.filter_map(p.functions, fn(f) {
-          case mine(f.name) {
-            True -> Ok(#(f.name, file, ir.references(f.body)))
-            False -> Error(Nil)
-          }
-        }),
-        list.filter_map(p.constants, fn(c) {
-          case mine(c.name) {
-            True -> Ok(#(c.name, file, ir.references(c.value)))
-            False -> Error(Nil)
-          }
+        list.map(m.functions, fn(f) { #(f.name, m.path, ir.references(f.body)) }),
+        list.map(m.constants, fn(c) {
+          #(c.name, m.path, ir.references(c.value))
         }),
       )
     })

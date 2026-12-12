@@ -146,33 +146,30 @@ pub fn program(d: Declarations) -> Result(ir.Program, List(Finding)) {
         ]),
       ),
     )
-  let #(functions, constants, findings) =
-    list.fold(d.spec, #([], [], []), fn(acc, m) {
-      let acc =
-        list.fold(list.reverse(m.ast.functions), acc, fn(acc, f) {
-          let #(fns, cs, fs) = acc
-          case function(env, m, f.definition) {
-            Ok(f) -> #([f, ..fns], cs, fs)
-            Error(e) -> #(fns, cs, [e, ..fs])
-          }
-        })
-      list.fold(list.reverse(m.ast.constants), acc, fn(acc, c) {
-        let #(fns, cs, fs) = acc
-        case constant(env, m, c.definition) {
-          Ok(c) -> #(fns, [c, ..cs], fs)
-          Error(e) -> #(fns, cs, [e, ..fs])
-        }
-      })
+  let #(modules, findings) =
+    list.map(d.spec, fn(m) {
+      let #(functions, fn_findings) =
+        list.map(m.ast.functions, fn(f) { function(env, m, f.definition) })
+        |> result.partition
+      let #(constants, const_findings) =
+        list.map(m.ast.constants, fn(c) { constant(env, m, c.definition) })
+        |> result.partition
+      let mine = names.in_module(_, m.name)
+      #(
+        ir.Module(
+          name: m.name,
+          path: m.path,
+          types: list.filter(d.typedefs, fn(t) { mine(t.name) }),
+          aliases: list.filter(d.aliases, fn(a) { mine(a.name) }),
+          functions:,
+          constants:,
+        ),
+        list.append(list.reverse(fn_findings), list.reverse(const_findings)),
+      )
     })
-  use <- bail(list.reverse(findings))
-  let user = fn(name) { !list.any(env.dsl_modules, names.in_module(name, _)) }
-  Ok(ir.Program(
-    sources: list.map(d.spec, fn(m) { #(m.name, m.path) }),
-    types: list.filter(d.typedefs, fn(t) { user(t.name) }),
-    aliases: list.filter(d.aliases, fn(a) { user(a.name) }),
-    functions: list.reverse(functions),
-    constants: list.reverse(constants),
-  ))
+    |> list.unzip
+  use <- bail(list.flatten(findings))
+  Ok(ir.Program(modules:))
 }
 
 /// What a value name means: a function or constant with the types its

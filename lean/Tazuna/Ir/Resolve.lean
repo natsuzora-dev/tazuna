@@ -10,6 +10,7 @@ namespace Tazuna.Ir.Elab
 
 open Surface (SurfaceTy At)
 
+/-- Why a global does not load, as found at a position of its body or signature. -/
 inductive Cause where
   /-- A construct the spec subset leaves out, of a kind the engine reports: the launcher's own kinds name a file the IR
   does not. -/
@@ -17,23 +18,21 @@ inductive Cause where
   | converterBug
   /-- A built-in that makes a handle (`Prim.makesHandle`) is written where no function names the handle: check's rule
   `Illegal.handleNotFunction`, found here since the core program holds the name on the built-in. -/
-  | handleNotFunction (at_ : SpecPlace) (p : Prim) (h : p.makesHandle = true)
-  /-- The engine reached a limit of its own, which neither the spec nor the converter breaks. -/
-  | engineLimit
+  | handleNotFunction (p : Prim) (h : p.makesHandle = true)
 deriving Inhabited
 
 structure Failure where
-  pos : Option At
+  pos : At
   message : String
   cause : Cause
 deriving Inhabited
 
 abbrev E := Except Failure
 
-def fail {α} (pos : At) (msg : String) : E α := throw ⟨some pos, msg, .converterBug⟩
+def fail {α} (pos : At) (msg : String) : E α := throw ⟨pos, msg, .converterBug⟩
 
 def refuse {α} (k : Restricted) (pos : At) (msg : String) (h : k.byEngine = true := by decide) : E α :=
-  throw ⟨some pos, msg, .restricted k h⟩
+  throw ⟨pos, msg, .restricted k h⟩
 
 def strLit (pos : At) (text : String) : E Str := do
   let some s := Literal.parseStr text | fail pos s!"not a Gleam String literal: {text}"
@@ -41,23 +40,49 @@ def strLit (pos : At) (text : String) : E Str := do
     | refuse .highCodePoint pos s!"the String literal {text} holds a code point above U+2FFFF, where SMT-LIB strings stop"
   pure s
 
+/-- Why an IR does not load. A cause the spec's author meets holds its place, so none is without one; a converter bug
+names a place where it is about one definition. -/
+inductive LoadCause where
+  | restricted (k : Restricted) (byEngine : k.byEngine = true) (place : SpecPlace)
+  | converterBug (place : Option SpecPlace)
+  | handleNotFunction (place : SpecPlace) (p : Prim) (h : p.makesHandle = true)
+  /-- The engine reached a limit of its own, which neither the spec nor the converter breaks. -/
+  | engineLimit
+
 structure LoadError where
-  file : Option String
-  pos : Option At
   message : String
-  cause : Cause
+  cause : LoadCause
+
+/-- A converter bug about the definition at `pos` of `file`. -/
+def LoadError.bugAt (file : String) (pos : At) (message : String) : LoadError :=
+  ⟨message, .converterBug (some ⟨file, pos.line, pos.col⟩)⟩
+
+/-- A converter bug about no one definition. -/
+def LoadError.bug (message : String) : LoadError := ⟨message, .converterBug none⟩
+
+/-- The failure of the global `global`, which the module at `file` defines. -/
+def Failure.inGlobal (f : Failure) (file global : String) : LoadError :=
+  let place : SpecPlace := ⟨file, f.pos.line, f.pos.col⟩
+  ⟨s!"{global}: {f.message}", match f.cause with
+    | .restricted k h => .restricted k h place
+    | .converterBug => .converterBug (some place)
+    | .handleNotFunction p h => .handleNotFunction place p h⟩
+
+def LoadError.place (e : LoadError) : Option SpecPlace :=
+  match e.cause with
+  | .restricted _ _ place | .handleNotFunction place _ _ => some place
+  | .converterBug place => place
+  | .engineLimit => none
 
 def LoadError.same (a b : LoadError) : Bool :=
-  a.file == b.file && a.pos == b.pos && a.message == b.message
+  a.place == b.place && a.message == b.message
 
+/-- Errors in the order of their places, one without a place last. -/
 def LoadError.before (a b : LoadError) : Bool :=
-  let noneLast {α : Type} [Ord α] : Option α → Option α → Ordering
-    | some x, some y => compare x y
-    | some _, none => .lt
-    | none, some _ => .gt
-    | none, none => .eq
-  (noneLast a.file b.file |>.then (noneLast (a.pos.map (·.line)) (b.pos.map (·.line)))
-    |>.then (noneLast (a.pos.map (·.col)) (b.pos.map (·.col)))) != .gt
+  match a.place, b.place with
+  | some x, some y => ((compare x.file y.file).then ((compare x.line y.line).then (compare x.col y.col))) != .gt
+  | some _, none | none, none => true
+  | none, some _ => false
 
 def nodup (xs : List String) : Option String :=
   match xs with
