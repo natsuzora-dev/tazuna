@@ -99,7 +99,6 @@ fn invariants() -> List(tazuna.Rule(Data)) {
 
 fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
-    name: "a_big_add_is_followed_by_a_one",
     after: fn(event: Event) {
       case event {
         Added(n) -> n > 10

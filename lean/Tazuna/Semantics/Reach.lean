@@ -382,7 +382,7 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
     | none => exact ⟨hr, trivial⟩
   case machine =>
-    rintro ⟨name, inst, init, on, tm, req, inv, ⟨⟩⟩ ⟨-, hi, -, ho, ht, he, hv, -⟩
+    rintro ⟨inst, init, on, tm, req, inv, ⟨⟩⟩ ⟨hi, -, ho, ht, he, hv, -⟩
     exact ⟨he, hi, ho, ht, hv⟩
   case timers =>
     rintro ⟨f, fir, ⟨⟩⟩ ⟨hf, -, -⟩ t ht
@@ -391,10 +391,10 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
   case noTimers => intro _ _ t ht; cases ht
   case anyService => rintro ⟨v, ⟨⟩⟩ ⟨hv, -⟩; exact hv
   case reaction =>
-    rintro ⟨name, react, ⟨⟩⟩ ⟨-, hr, -⟩
+    rintro ⟨react, ⟨⟩⟩ ⟨hr, -⟩
     exact hr
   case deadline =>
-    rintro ⟨name, after, then_, within, at_, ⟨⟩⟩ ⟨-, ha, ht, -, hd, -⟩
+    rintro ⟨after, then_, within, at_, ⟨⟩⟩ ⟨ha, ht, -, hd, -⟩
     exact ⟨ha, ht, hd⟩
   case bound =>
     rintro ⟨f, maxItems, ⟨⟩⟩ ⟨hf, -⟩

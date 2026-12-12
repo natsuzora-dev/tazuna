@@ -153,8 +153,8 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       "Rename the field labelled `tag`.", docOf% Ir.Illegal.tagLabel)
     | .nameNotLiteral => ("A name the spec must write as a string literal is computed.",
       "Write the name as a string literal at the call.", docOf% Ir.Illegal.nameNotLiteral)
-    | .handleNotFunction => ("A handle is made somewhere other than as the whole body of a function without parameters.",
-      "Define a function without parameters whose whole body is the call, and call that function where the handle is used.",
+    | .handleNotFunction => ("A handle, a machine, a reaction or a deadline is made somewhere other than as the whole body of a function without parameters.",
+      "Define a function without parameters whose whole body is the call, and call that function where it is used.",
       docOf% Ir.Illegal.handleNotFunction)
     | .duplicateDeclaration => ("Two services or externals list one handle.",
       "List the handle in the one that owns it, and define another handle for the other.", docOf% Ir.Illegal.duplicateDeclaration)

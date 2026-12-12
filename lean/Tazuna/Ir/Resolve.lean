@@ -16,9 +16,9 @@ inductive Cause where
   does not. -/
   | restricted (k : Restricted) (byEngine : k.byEngine = true)
   | converterBug
-  /-- A built-in that makes a handle (`Prim.makesHandle`) is written where no function names the handle: check's rule
+  /-- A built-in a function names (`Prim.namedByFunction`) is written where no function names what it makes: check's rule
   `Illegal.handleNotFunction`, found here since the core program holds the name on the built-in. -/
-  | handleNotFunction (p : Prim) (h : p.makesHandle = true)
+  | handleNotFunction (p : Prim) (h : p.namedByFunction = true)
 deriving Inhabited
 
 structure Failure where
@@ -45,7 +45,7 @@ names a place where it is about one definition. -/
 inductive LoadCause where
   | restricted (k : Restricted) (byEngine : k.byEngine = true) (place : SpecPlace)
   | converterBug (place : Option SpecPlace)
-  | handleNotFunction (place : SpecPlace) (p : Prim) (h : p.makesHandle = true)
+  | handleNotFunction (place : SpecPlace) (p : Prim) (h : p.namedByFunction = true)
   /-- The engine reached a limit of its own, which neither the spec nor the converter breaks. -/
   | engineLimit
 

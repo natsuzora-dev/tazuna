@@ -1,30 +1,30 @@
 --- m.gleam
 +++ m.gleam
-@@ -107,6 +107,13 @@
-     name: "recheck",
-     react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
-       case e {
-+        Audited(got) -> [
-+          tazuna.request_external_command(
-+            command: send(),
-+            payload: got,
-+            on_response: fn(_a) { [Added(got)] },
-+          ),
-+        ]
-         Added(got) -> [
-           tazuna.request_command(
-             command: audit(),
-@@ -125,13 +132,6 @@
-             on_response: fn(_a) { [Audited(got)] },
-           ),
-         ]
--        Audited(got) -> [
--          tazuna.request_external_command(
--            command: send(),
--            payload: got,
--            on_response: fn(_a) { [Added(got)] },
--          ),
--        ]
-       }
-     },
-   )
+@@ -102,6 +102,13 @@
+ fn recheck() -> tazuna.Reaction(Data, Event) {
+   tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
+     case e {
++      Audited(got) -> [
++        tazuna.request_external_command(
++          command: send(),
++          payload: got,
++          on_response: fn(_a) { [Added(got)] },
++        ),
++      ]
+       Added(got) -> [
+         tazuna.request_command(
+           command: audit(),
+@@ -118,13 +125,6 @@
+           command: send(),
+           payload: got,
+           on_response: fn(_a) { [Audited(got)] },
+-        ),
+-      ]
+-      Audited(got) -> [
+-        tazuna.request_external_command(
+-          command: send(),
+-          payload: got,
+-          on_response: fn(_a) { [Added(got)] },
+         ),
+       ]
+     }

@@ -397,7 +397,6 @@ pub fn payment_state() -> tazuna.Query(
 /// ahead enters `Calling` again for the charge.
 fn gateway_call() -> tazuna.Machine(payments.Data, Event) {
   tazuna.machine(
-    name: "gateway_call",
     instances: fn(data: payments.Data) {
       table.keys(
         table.filter(data.payments, keeping: fn(_order, payment) {
@@ -518,7 +517,7 @@ fn calling(state: payments.PayState) -> Bool {
 }
 
 fn charge_flow() -> tazuna.Reaction(payments.Data, Event) {
-  tazuna.reaction(name: "charge_flow", react: fn(ctx, event) {
+  tazuna.reaction(react: fn(ctx, event) {
     case event {
       StockHeld(inventory.Reserved(order)) -> [
         tazuna.request_command(
@@ -564,7 +563,6 @@ fn invariants() -> List(tazuna.Rule(payments.Data)) {
 
 fn screening_ends_within_5_minutes() -> tazuna.Deadline(payments.Data, Event) {
   tazuna.deadline(
-    name: "screening_ends_within_5_minutes",
     after: fn(event) {
       case event {
         ScreeningStarted(..) -> True

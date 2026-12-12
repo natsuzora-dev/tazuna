@@ -44,7 +44,6 @@ fn add() -> tazuna.Command(
 
 fn remind() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
-    name: "remind",
     instances: fn(r: Data) { table.keys(r.tasks) },
     initial: Idle,
     on: fn(_c, _e) { tazuna.Stay },
@@ -54,6 +53,15 @@ fn remind() -> tazuna.Machine(Data, Event) {
     ),
     entry: fn(_c: tazuna.MachineContext(Data, Int, Phase)) { [] },
     invariants: [],
+  )
+}
+
+fn added() -> tazuna.Deadline(Data, Event) {
+  tazuna.deadline(
+    after: fn(_e: Event) { True },
+    then: fn(_trigger: Event, _e: Event) { True },
+    within: duration.milliseconds(-1),
+    at: fn(_r: Data, _trigger: Event) { option.None },
   )
 }
 
@@ -67,15 +75,7 @@ fn tasks(name: String) -> tazuna.Service(Data) {
     machines: [remind()],
     reactions: [],
     invariants: [],
-    deadlines: [
-      tazuna.deadline(
-        name: "added",
-        after: fn(_e: Event) { True },
-        then: fn(_trigger: Event, _e: Event) { True },
-        within: duration.milliseconds(-1),
-        at: fn(_r: Data, _trigger: Event) { option.None },
-      ),
-    ],
+    deadlines: [added()],
     cascade_limit: -1,
   )
 }

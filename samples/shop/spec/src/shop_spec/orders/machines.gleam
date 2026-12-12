@@ -15,7 +15,6 @@ pub type Phase {
 
 pub fn payment_window() -> tazuna.Machine(orders.Data, state.Event) {
   tazuna.machine(
-    name: "payment_window",
     instances: fn(data: orders.Data) {
       table.keys(
         table.filter(data.orders, keeping: fn(_order, found) {

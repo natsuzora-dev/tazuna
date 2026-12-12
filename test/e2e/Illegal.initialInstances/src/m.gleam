@@ -22,7 +22,6 @@ fn apply(_ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
 
 fn remind() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
-    name: "remind",
     instances: fn(r: Data) { bag.from_list(r.open) },
     initial: Idle,
     on: fn(_c: tazuna.MachineContext(Data, Int, Phase), _e: Event) {

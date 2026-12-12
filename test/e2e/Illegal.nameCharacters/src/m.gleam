@@ -39,23 +39,34 @@ fn label() -> tazuna.Command(
 ) {
   tazuna.command(
     callers: tazuna.outside(User, []),
-    validates: [tazuna.rule("1_or_more", fn(n: Int) { n > 0 })],
+    validates: [
+      tazuna.rule("1_or_more", fn(n: Int) { n > 0 }),
+      tazuna.rule("under/ten-thousand", fn(n: Int) { n < 10_000 }),
+    ],
     decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
       Ok([Tagged(tazuna.fresh(c.fresh, "new tag"))])
     },
-    ensures: [],
+    ensures: [tazuna.rule("", fn(_after) { True })],
   )
 }
 
 fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
-    name: "watch/all",
     instances: fn(_data: Data) { bag.from_list([]) },
     initial: Idle,
     on: fn(_ctx, _event) { tazuna.Stay },
     timers: tazuna.no_timers(),
     entry: fn(_ctx) { [] },
     invariants: [],
+  )
+}
+
+fn tagged_in_time() -> tazuna.Deadline(Data, Event) {
+  tazuna.deadline(
+    after: fn(_event) { False },
+    then: fn(_trigger, _event) { False },
+    within: duration.seconds(1),
+    at: fn(_data: Data, _event: Event) { option.None },
   )
 }
 
@@ -67,17 +78,9 @@ fn svc() -> tazuna.Service(Data) {
     declarations: [tazuna.declare_command(label())],
     subscriptions: [],
     machines: [watch()],
-    reactions: [tazuna.reaction(name: "", react: fn(_ctx, _event) { [] })],
+    reactions: [],
     invariants: [tazuna.rule("n.is_not_negative", fn(r: Data) { r.n >= 0 })],
-    deadlines: [
-      tazuna.deadline(
-        name: "tagged-in-time",
-        after: fn(_event) { False },
-        then: fn(_trigger, _event) { False },
-        within: duration.seconds(1),
-        at: fn(_data: Data, _event: Event) { option.None },
-      ),
-    ],
+    deadlines: [tagged_in_time()],
     cascade_limit: 1,
   )
 }

@@ -8,7 +8,6 @@ import tazuna
 
 pub fn stock_holding() -> tazuna.Reaction(inventory.Data, state.Event) {
   tazuna.reaction(
-    name: "stock_holding",
     react: fn(_ctx: tazuna.ReactionContext(inventory.Data), event) {
       case event {
         state.OrderNews(news: orders.OrderOpened(order:, lines:)) -> [

@@ -38,21 +38,18 @@ fn ping() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
 }
 
 fn again() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(
-    name: "again",
-    react: fn(_c: tazuna.ReactionContext(Data), _e: Event) {
-      [
-        tazuna.request_external_command(
-          command: ping(),
-          payload: 1,
-          on_response: fn(_a) { [] },
-        ),
-        tazuna.request_command(command: bump(), payload: 1, on_response: fn(_a) {
-          []
-        }),
-      ]
-    },
-  )
+  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), _e: Event) {
+    [
+      tazuna.request_external_command(
+        command: ping(),
+        payload: 1,
+        on_response: fn(_a) { [] },
+      ),
+      tazuna.request_command(command: bump(), payload: 1, on_response: fn(_a) {
+        []
+      }),
+    ]
+  })
 }
 
 fn mail(name: String) -> tazuna.Service(Data) {

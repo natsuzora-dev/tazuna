@@ -203,20 +203,20 @@ pub fn library() -> Bool {
 /// source as an argument does.
 pub fn kept_fills(
   n: Int,
-) -> #(tazuna.Reaction(Int, Int), tazuna.Reaction(Int, Int)) {
+) -> #(tazuna.Timers(Int, Int, Int), tazuna.Timers(Int, Int, Int)) {
   let piped =
-    fn(_ctx: tazuna.ReactionContext(Int), event: Int) {
-      case event > n {
-        True -> []
-        False -> []
+    fn(ctx: tazuna.TimerContext(Int, Int, Int)) {
+      case ctx.key > n {
+        True -> option.None
+        False -> option.None
       }
     }
-    |> tazuna.reaction(name: "piped")
+    |> tazuna.timers(lateness: tazuna.unbounded())
   let used = {
-    use _ctx, event <- tazuna.reaction(name: "used")
-    case event > n {
-      True -> []
-      False -> []
+    use ctx <- tazuna.timers(lateness: tazuna.unbounded())
+    case ctx.key > n {
+      True -> option.None
+      False -> option.None
     }
   }
   #(piped, used)
@@ -224,13 +224,13 @@ pub fn kept_fills(
 
 /// Each alternative elaborates the clause's body, so the kept function is
 /// written twice and each copy is a site of its own.
-pub fn kept_alternatives(e: Event) -> tazuna.Reaction(Int, Int) {
+pub fn kept_alternatives(e: Event) -> tazuna.Rule(Int) {
   case e {
     Opened(id: n, ..) | Closed(id: n) ->
-      tazuna.reaction(name: "r", react: fn(_ctx, event) {
-        case event > n {
-          True -> []
-          False -> []
+      tazuna.rule("r", fn(subject) {
+        case subject > n {
+          True -> True
+          False -> False
         }
       })
   }

@@ -1,21 +1,21 @@
 --- m.gleam
 +++ m.gleam
-@@ -119,12 +119,17 @@
-             on_response: fn(_a) { [] },
-           ),
-           audit_noting(got, 0),
-+          tazuna.request_external_command(
-+            command: send(),
-+            payload: got,
-+            on_response: fn(_a) { [Audited(got)] },
-+          ),
-         ]
-         Audited(got) -> [
-           tazuna.request_external_command(
-             command: send(),
-             payload: got,
--            on_response: fn(_a) { [] },
-+            on_response: fn(_a) { [Added(got)] },
-           ),
-         ]
-       }
+@@ -114,12 +114,17 @@
+           on_response: fn(_a) { [] },
+         ),
+         audit_noting(got, 0),
++        tazuna.request_external_command(
++          command: send(),
++          payload: got,
++          on_response: fn(_a) { [Audited(got)] },
++        ),
+       ]
+       Audited(got) -> [
+         tazuna.request_external_command(
+           command: send(),
+           payload: got,
+-          on_response: fn(_a) { [] },
++          on_response: fn(_a) { [Added(got)] },
+         ),
+       ]
+     }

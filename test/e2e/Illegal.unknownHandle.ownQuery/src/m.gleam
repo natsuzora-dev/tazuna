@@ -52,19 +52,16 @@ fn total_own() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OwnAllowed) {
 }
 
 fn again() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(
-    name: "again",
-    react: fn(_ctx: tazuna.ReactionContext(Data), event: Event) {
-      case event {
-        Seen(n) if n > 0 -> [
-          tazuna.request_query(
-            query: total_own(),
-            payload: Nil,
-            on_response: fn(t) { [Seen(t - 1)] },
-          ),
-        ]
-        _ -> []
-      }
-    },
-  )
+  tazuna.reaction(react: fn(_ctx: tazuna.ReactionContext(Data), event: Event) {
+    case event {
+      Seen(n) if n > 0 -> [
+        tazuna.request_query(
+          query: total_own(),
+          payload: Nil,
+          on_response: fn(t) { [Seen(t - 1)] },
+        ),
+      ]
+      _ -> []
+    }
+  })
 }

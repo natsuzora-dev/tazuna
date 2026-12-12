@@ -7,7 +7,7 @@
  
  pub type Data {
    Data(total: Int, last: option.Option(Int))
-@@ -151,11 +152,14 @@
+@@ -145,11 +146,14 @@
  }
  
  pub fn spec() -> tazuna.Spec {
@@ -27,7 +27,7 @@
  }
  
  pub fn model() -> tazuna.Model {
-@@ -169,6 +173,25 @@
+@@ -163,6 +167,25 @@
      ),
      scopes: [
        tazuna.scope(
@@ -53,10 +53,11 @@
          service: counter(),
          bounds: tazuna.bounds(max_items: 1, except: []),
          explore: tazuna.explore(
-@@ -188,3 +211,79 @@
+@@ -181,4 +204,77 @@
+       ),
      ],
    )
- }
++}
 +
 +/// A second service with types, literals and a request of its own, none of which may reach the counter's lines.
 +pub type Books {
@@ -117,19 +118,16 @@
 +}
 +
 +fn mail_booking() -> tazuna.Reaction(Books, Booking) {
-+  tazuna.reaction(
-+    name: "mail_booking",
-+    react: fn(_c: tazuna.ReactionContext(Books), e: Booking) {
-+      case e {
-+        Booked(k, _) -> [
-+          tazuna.request_external_command(
-+            command: send(),
-+            payload: k,
-+            on_response: fn(_a) { [Sent(k)] },
-+          ),
-+        ]
-+        Sent(_) -> []
-+      }
-+    },
-+  )
-+}
++  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Books), e: Booking) {
++    case e {
++      Booked(k, _) -> [
++        tazuna.request_external_command(
++          command: send(),
++          payload: k,
++          on_response: fn(_a) { [Sent(k)] },
++        ),
++      ]
++      Sent(_) -> []
++    }
++  })
+ }

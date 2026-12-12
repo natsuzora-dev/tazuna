@@ -47,10 +47,8 @@ fn add() -> tazuna.Command(
   )
 }
 
-/// A machine named as the command `add` is.
 fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
-    name: "add",
     instances: fn(_data: Data) { bag.from_list([]) },
     initial: Idle,
     on: fn(_ctx, _event) { tazuna.Stay },
@@ -61,11 +59,16 @@ fn watch() -> tazuna.Machine(Data, Event) {
 }
 
 fn notify() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(name: "notify", react: fn(_c, _e) { [] })
+  tazuna.reaction(react: fn(_c, _e) { [] })
 }
 
-fn notify_again() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(name: "notify", react: fn(_c, _e) { [] })
+fn late() -> tazuna.Deadline(Data, Event) {
+  tazuna.deadline(
+    after: fn(_e: Event) { False },
+    then: fn(_trigger: Event, _e: Event) { False },
+    within: duration.milliseconds(1),
+    at: fn(_r: Data, _trigger: Event) { option.None },
+  )
 }
 
 fn tasks(name: String) -> tazuna.Service(Data) {
@@ -78,18 +81,10 @@ fn tasks(name: String) -> tazuna.Service(Data) {
       tazuna.declare_command(add()),
     ],
     subscriptions: [],
-    machines: [watch()],
-    reactions: [notify(), notify_again()],
+    machines: [watch(), watch()],
+    reactions: [notify(), notify()],
     invariants: [],
-    deadlines: [
-      tazuna.deadline(
-        name: "notify",
-        after: fn(_e: Event) { False },
-        then: fn(_trigger: Event, _e: Event) { False },
-        within: duration.milliseconds(1),
-        at: fn(_r: Data, _trigger: Event) { option.None },
-      ),
-    ],
+    deadlines: [late(), late()],
     cascade_limit: 10,
   )
 }

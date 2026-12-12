@@ -87,17 +87,14 @@ fn add() -> tazuna.Command(
 /// Asks `add` again for one less, so adding 1 asks for 0, which `positive`
 /// refuses: an invalid own request faults the step.
 fn again() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(
-    name: "again",
-    react: fn(_ctx: tazuna.ReactionContext(Data), event: Event) {
-      let Added(n) = event
-      [
-        tazuna.request_command(
-          command: add(),
-          payload: n - 1,
-          on_response: fn(_response) { [] },
-        ),
-      ]
-    },
-  )
+  tazuna.reaction(react: fn(_ctx: tazuna.ReactionContext(Data), event: Event) {
+    let Added(n) = event
+    [
+      tazuna.request_command(
+        command: add(),
+        payload: n - 1,
+        on_response: fn(_response) { [] },
+      ),
+    ]
+  })
 }

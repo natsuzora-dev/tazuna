@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,190 +1,195 @@
+@@ -1,184 +1,189 @@
 +// A comment that changes no meaning.
 +
 +import gleam/int
@@ -75,59 +75,53 @@
 -pub type Pair(a) {
 -  Pair(left: a, right: a)
 +fn recheck() -> tazuna.Reaction(Data, Event) {
-+  tazuna.reaction(
-+    name: "recheck",
-+    react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
-+      case e {
-+        Added(amount_in) -> [
-+          tazuna.request_command(
-+            command: audit(),
-+            payload: amount_in,
-+            on_response: fn(_a) { [Audited(amount_in)] },
-+          ),
-+          tazuna.request_command(
-+            command: audit(),
-+            payload: amount_in + 1,
-+            on_response: fn(_a) { [] },
-+          ),
-+          note_audit(amount_in, 0),
-+        ]
-+        Audited(amount_in) -> [
-+          tazuna.request_external_command(
-+            command: send(),
-+            payload: amount_in,
-+            on_response: fn(_a) { [] },
-+          ),
-+        ]
-+      }
-+    },
-+  )
++  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
++    case e {
++      Added(amount_in) -> [
++        tazuna.request_command(
++          command: audit(),
++          payload: amount_in,
++          on_response: fn(_a) { [Audited(amount_in)] },
++        ),
++        tazuna.request_command(
++          command: audit(),
++          payload: amount_in + 1,
++          on_response: fn(_a) { [] },
++        ),
++        note_audit(amount_in, 0),
++      ]
++      Audited(amount_in) -> [
++        tazuna.request_external_command(
++          command: send(),
++          payload: amount_in,
++          on_response: fn(_a) { [] },
++        ),
++      ]
++    }
++  })
  }
  
 -fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
 -  tazuna.external_command()
 +fn notify() -> tazuna.Reaction(Data, Event) {
-+  tazuna.reaction(
-+    name: "notify",
-+    react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
-+      case e {
-+        Added(amount_in) -> [
-+          tazuna.request_external_command(
-+            command: send(),
-+            payload: amount_in,
-+            on_response: fn(_a) { [Audited(amount_in)] },
-+          ),
-+          tazuna.request_command(
-+            command: audit(),
-+            payload: amount_in,
-+            on_response: fn(_a) { [] },
-+          ),
-+          note_audit(amount_in, Nil),
-+        ]
-+        Audited(_) -> []
-+      }
-+    },
-+  )
++  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
++    case e {
++      Added(amount_in) -> [
++        tazuna.request_external_command(
++          command: send(),
++          payload: amount_in,
++          on_response: fn(_a) { [Audited(amount_in)] },
++        ),
++        tazuna.request_command(
++          command: audit(),
++          payload: amount_in,
++          on_response: fn(_a) { [] },
++        ),
++        note_audit(amount_in, Nil),
++      ]
++      Audited(_) -> []
++    }
++  })
  }
  
 -fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
@@ -215,59 +209,53 @@
  }
  
 -fn notify() -> tazuna.Reaction(Data, Event) {
--  tazuna.reaction(
--    name: "notify",
--    react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
--      case e {
--        Added(got) -> [
--          tazuna.request_external_command(
--            command: send(),
--            payload: got,
--            on_response: fn(_a) { [Audited(got)] },
--          ),
--          tazuna.request_command(
--            command: audit(),
--            payload: got,
--            on_response: fn(_a) { [] },
--          ),
--          audit_noting(got, Nil),
--        ]
--        Audited(_) -> []
--      }
--    },
--  )
+-  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
+-    case e {
+-      Added(got) -> [
+-        tazuna.request_external_command(
+-          command: send(),
+-          payload: got,
+-          on_response: fn(_a) { [Audited(got)] },
+-        ),
+-        tazuna.request_command(
+-          command: audit(),
+-          payload: got,
+-          on_response: fn(_a) { [] },
+-        ),
+-        audit_noting(got, Nil),
+-      ]
+-      Audited(_) -> []
+-    }
+-  })
 +fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
 +  tazuna.external_command()
  }
  
 -fn recheck() -> tazuna.Reaction(Data, Event) {
--  tazuna.reaction(
--    name: "recheck",
--    react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
--      case e {
--        Added(got) -> [
--          tazuna.request_command(
--            command: audit(),
--            payload: got,
--            on_response: fn(_a) { [Audited(got)] },
--          ),
--          tazuna.request_command(
--            command: audit(),
--            payload: got + 1,
--            on_response: fn(_a) { [] },
--          ),
--          audit_noting(got, 0),
--        ]
--        Audited(got) -> [
--          tazuna.request_external_command(
--            command: send(),
--            payload: got,
--            on_response: fn(_a) { [] },
--          ),
--        ]
--      }
--    },
--  )
+-  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
+-    case e {
+-      Added(got) -> [
+-        tazuna.request_command(
+-          command: audit(),
+-          payload: got,
+-          on_response: fn(_a) { [Audited(got)] },
+-        ),
+-        tazuna.request_command(
+-          command: audit(),
+-          payload: got + 1,
+-          on_response: fn(_a) { [] },
+-        ),
+-        audit_noting(got, 0),
+-      ]
+-      Audited(got) -> [
+-        tazuna.request_external_command(
+-          command: send(),
+-          payload: got,
+-          on_response: fn(_a) { [] },
+-        ),
+-      ]
+-    }
+-  })
 +/// A declared type with a parameter, which the edits rename.
 +pub type Pair(item) {
 +  Pair(left: item, right: item)

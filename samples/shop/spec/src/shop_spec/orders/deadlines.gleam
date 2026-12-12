@@ -14,7 +14,6 @@ pub fn a_placed_order_is_confirmed_or_cancelled_in_time() -> tazuna.Deadline(
   state.Event,
 ) {
   tazuna.deadline(
-    name: "a_placed_order_is_confirmed_or_cancelled_in_time",
     after: fn(event) {
       case event {
         state.OrderPlaced(..) -> True

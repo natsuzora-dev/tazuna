@@ -1,7 +1,8 @@
-//// One service lists two commands named `add`, each defined in its own module.
+//// One service lists two commands and a reaction named `add`, each defined in its own module.
 
 import east
 import kinds
+import north
 import tazuna
 import west
 
@@ -22,7 +23,7 @@ fn counter() -> tazuna.Service(kinds.Data) {
     ],
     subscriptions: [],
     machines: [],
-    reactions: [],
+    reactions: [north.add()],
     invariants: [],
     deadlines: [],
     cascade_limit: 3,

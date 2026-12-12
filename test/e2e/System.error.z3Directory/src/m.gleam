@@ -114,7 +114,6 @@ fn total() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
 
 fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
-    name: "watch",
     instances: fn(r: Data) {
       case r.total > 0 {
         True -> bag.from_list([0])

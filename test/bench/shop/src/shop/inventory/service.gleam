@@ -307,7 +307,6 @@ pub fn stock_level() -> tazuna.Query(
 /// low mark.
 fn low_stock() -> tazuna.Machine(inventory.Data, Event) {
   tazuna.machine(
-    name: "low_stock",
     instances: fn(data: inventory.Data) { table.keys(data.stock) },
     initial: Plenty,
     on: fn(ctx, _event) {
@@ -351,39 +350,36 @@ fn low_stock() -> tazuna.Machine(inventory.Data, Event) {
 
 /// Reserves each arriving order and releases each withdrawn one.
 fn allocate() -> tazuna.Reaction(inventory.Data, Event) {
-  tazuna.reaction(
-    name: "allocate",
-    react: fn(ctx: tazuna.ReactionContext(inventory.Data), event) {
-      case event {
-        OrderArrived(placed) -> [
-          tazuna.request_command(
-            command: reserve(),
-            payload: ReserveRequest(order: placed.order, lines: placed.lines),
-            on_response: fn(response) {
-              case response {
-                Ok(Nil) -> []
-                Error(OutOfStock(short)) -> [StockRefused(placed.order, short)]
-                Error(AlreadyReserved) -> [DuplicateArrival(placed.order)]
-                Error(NotReserved) -> []
-              }
-            },
-          ),
-        ]
-        OrderWithdrawn(cancelled) ->
-          case table.get(ctx.data.reservations, cancelled.order) {
-            Ok(_lines) -> [
-              tazuna.request_command(
-                command: release(),
-                payload: cancelled.order,
-                on_response: fn(_response) { [] },
-              ),
-            ]
-            Error(Nil) -> []
-          }
-        _ -> []
-      }
-    },
-  )
+  tazuna.reaction(react: fn(ctx: tazuna.ReactionContext(inventory.Data), event) {
+    case event {
+      OrderArrived(placed) -> [
+        tazuna.request_command(
+          command: reserve(),
+          payload: ReserveRequest(order: placed.order, lines: placed.lines),
+          on_response: fn(response) {
+            case response {
+              Ok(Nil) -> []
+              Error(OutOfStock(short)) -> [StockRefused(placed.order, short)]
+              Error(AlreadyReserved) -> [DuplicateArrival(placed.order)]
+              Error(NotReserved) -> []
+            }
+          },
+        ),
+      ]
+      OrderWithdrawn(cancelled) ->
+        case table.get(ctx.data.reservations, cancelled.order) {
+          Ok(_lines) -> [
+            tazuna.request_command(
+              command: release(),
+              payload: cancelled.order,
+              on_response: fn(_response) { [] },
+            ),
+          ]
+          Error(Nil) -> []
+        }
+      _ -> []
+    }
+  })
 }
 
 fn invariants() -> List(tazuna.Rule(inventory.Data)) {
@@ -404,7 +400,6 @@ fn an_arriving_order_is_answered_at_once() -> tazuna.Deadline(
   Event,
 ) {
   tazuna.deadline(
-    name: "an_arriving_order_is_answered_at_once",
     after: fn(event) {
       case event {
         OrderArrived(..) -> True

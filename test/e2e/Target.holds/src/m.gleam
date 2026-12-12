@@ -114,6 +114,15 @@ pub fn model() -> tazuna.Model {
   )
 }
 
+fn an_add_shows_its_own_amount() -> tazuna.Deadline(Data, Event) {
+  tazuna.deadline(
+    after: fn(_event) { True },
+    then: fn(trigger, event) { trigger == event },
+    within: duration.milliseconds(0),
+    at: fn(_data: Data, _trigger: Event) { option.None },
+  )
+}
+
 fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
@@ -126,15 +135,7 @@ fn counter() -> tazuna.Service(Data) {
     invariants: [
       tazuna.rule("not_negative", fn(data: Data) { data.total >= 0 }),
     ],
-    deadlines: [
-      tazuna.deadline(
-        name: "an_add_shows_its_own_amount",
-        after: fn(_event) { True },
-        then: fn(trigger, event) { trigger == event },
-        within: duration.milliseconds(0),
-        at: fn(_data: Data, _trigger: Event) { option.None },
-      ),
-    ],
+    deadlines: [an_add_shows_its_own_amount()],
     cascade_limit: 1,
   )
 }
@@ -339,7 +340,6 @@ fn run() -> tazuna.Command(
 /// past 15 ms: the invariant holds only because the machine states its bound.
 fn runner() -> tazuna.Machine(JobRecords, JobEvent) {
   tazuna.machine(
-    name: "runner",
     instances: fn(data: JobRecords) { table.keys(data.queued) },
     initial: Due,
     on: fn(_ctx, _event) { tazuna.Stay },

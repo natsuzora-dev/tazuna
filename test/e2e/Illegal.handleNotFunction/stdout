@@ -1,3 +1,4 @@
 {"col":3,"file":"src/m.gleam","handleKind":"command","kind":"Illegal.handleNotFunction","line":26}
 {"col":3,"file":"src/statement.gleam","handleKind":"query","kind":"Illegal.handleNotFunction","line":43}
 {"col":28,"file":"src/inline.gleam","handleKind":"topic","kind":"Illegal.handleNotFunction","line":48}
+{"col":17,"file":"src/reaction.gleam","handleKind":"reaction","kind":"Illegal.handleNotFunction","line":49}

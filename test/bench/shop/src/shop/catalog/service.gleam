@@ -347,7 +347,6 @@ pub fn price_of() -> tazuna.Query(
 /// Each sale runs until it ends, a day after it starts, then ends itself.
 fn sale_clock() -> tazuna.Machine(catalog.Data, Event) {
   tazuna.machine(
-    name: "sale_clock",
     instances: fn(data: catalog.Data) { table.keys(data.sales) },
     initial: Running,
     on: fn(_ctx, _event) { tazuna.Stay },
@@ -423,7 +422,6 @@ fn invariants() -> List(tazuna.Rule(catalog.Data)) {
 
 fn a_sale_ends_within_a_day() -> tazuna.Deadline(catalog.Data, Event) {
   tazuna.deadline(
-    name: "a_sale_ends_within_a_day",
     after: fn(event) {
       case event {
         SaleStarted(..) -> True

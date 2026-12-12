@@ -110,25 +110,22 @@ fn add() -> tazuna.Command(
 }
 
 fn notify() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(
-    name: "notify",
-    react: fn(_ctx: tazuna.ReactionContext(Data), event: Event) {
-      case event {
-        Added(n) -> [
-          tazuna.request_external_command(
-            command: east.send(),
-            payload: n,
-            on_response: fn(_response) { [] },
-          ),
-          tazuna.request_external_command(
-            command: west.send(),
-            payload: n,
-            on_response: fn(_response) { [] },
-          ),
-        ]
-      }
-    },
-  )
+  tazuna.reaction(react: fn(_ctx: tazuna.ReactionContext(Data), event: Event) {
+    case event {
+      Added(n) -> [
+        tazuna.request_external_command(
+          command: east.send(),
+          payload: n,
+          on_response: fn(_response) { [] },
+        ),
+        tazuna.request_external_command(
+          command: west.send(),
+          payload: n,
+          on_response: fn(_response) { [] },
+        ),
+      ]
+    }
+  })
 }
 
 fn invariants() -> List(tazuna.Rule(Data)) {

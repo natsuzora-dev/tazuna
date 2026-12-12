@@ -351,7 +351,6 @@ pub fn tracking() -> tazuna.Query(
 /// One instance per parcel being booked: it asks the carrier for a label.
 fn booking() -> tazuna.Machine(shipping.Data, Event) {
   tazuna.machine(
-    name: "booking",
     instances: fn(data: shipping.Data) {
       table.keys(
         table.filter(data.shipments, keeping: fn(_order, shipment) {
@@ -397,7 +396,6 @@ fn booking() -> tazuna.Machine(shipping.Data, Event) {
 /// booking, it is late.
 fn delivery_watch() -> tazuna.Machine(shipping.Data, Event) {
   tazuna.machine(
-    name: "delivery_watch",
     instances: fn(data: shipping.Data) {
       table.keys(
         table.filter(data.shipments, keeping: fn(_order, shipment) {
@@ -454,31 +452,28 @@ fn delivery_watch() -> tazuna.Machine(shipping.Data, Event) {
 
 /// Tells the customer their parcel is late.
 fn apologise() -> tazuna.Reaction(shipping.Data, Event) {
-  tazuna.reaction(
-    name: "apologise",
-    react: fn(ctx: tazuna.ReactionContext(shipping.Data), event) {
-      case event {
-        ParcelLate(order) ->
-          case table.get(ctx.data.shipments, order) {
-            Ok(shipment) -> [
-              tazuna.request_external_command(
-                command: mailer.send(),
-                payload: mailer.Mail(
-                  to: shipment.email,
-                  subject: "Your parcel is late",
-                  body: "We are sorry: your parcel to "
-                    <> shipment.address
-                    <> " is taking longer than planned.",
-                ),
-                on_response: fn(_response) { [] },
+  tazuna.reaction(react: fn(ctx: tazuna.ReactionContext(shipping.Data), event) {
+    case event {
+      ParcelLate(order) ->
+        case table.get(ctx.data.shipments, order) {
+          Ok(shipment) -> [
+            tazuna.request_external_command(
+              command: mailer.send(),
+              payload: mailer.Mail(
+                to: shipment.email,
+                subject: "Your parcel is late",
+                body: "We are sorry: your parcel to "
+                  <> shipment.address
+                  <> " is taking longer than planned.",
               ),
-            ]
-            Error(Nil) -> []
-          }
-        _ -> []
-      }
-    },
-  )
+              on_response: fn(_response) { [] },
+            ),
+          ]
+          Error(Nil) -> []
+        }
+      _ -> []
+    }
+  })
 }
 
 fn invariants() -> List(tazuna.Rule(shipping.Data)) {
@@ -515,7 +510,6 @@ fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Deadline
   Event,
 ) {
   tazuna.deadline(
-    name: "a_booked_parcel_arrives_returns_or_is_late_within_5_days",
     after: fn(event) {
       case event {
         LabelIssued(..) -> True

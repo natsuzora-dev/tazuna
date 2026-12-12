@@ -267,9 +267,8 @@ pub fn outside_and_own(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A machine: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, lateness:)`. Each entry into a state, the start and a timer's firing included, runs `entry` once, and the requests it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in the order of their keys, which decides the order their requests start in; the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.
+/// A machine, named by the function whose whole body the call is, as a command is: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, lateness:)`. Each entry into a state, the start and a timer's firing included, runs `entry` once, and the requests it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in the order of their keys, which decides the order their requests start in; the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.
 pub fn machine(
-  name _name: String,
   instances _instances: fn(data) -> bag.Bag(key),
   initial _initial: state,
   on _on: fn(MachineContext(data, key, state), event) -> Next(state),
@@ -303,9 +302,8 @@ pub fn unbounded() -> Lateness {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A reaction: requests for each event, without state of its own. `react` runs once for each event a step applies, and the requests it returns start in list order.
+/// A reaction, named by the function whose whole body the call is, as a command is: requests for each event, without state of its own. `react` runs once for each event a step applies, and the requests it returns start in list order.
 pub fn reaction(
-  name _name: String,
   react _react: fn(ReactionContext(data), event) -> List(Request(event)),
 ) -> Reaction(data, event) {
   panic as "tazuna's built-ins run only in the engine"
@@ -533,9 +531,8 @@ pub fn instances_bound(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the due time included: an event exactly `within` after the trigger is in time, one a millisecond later is not. A deadline that does not tie the two ignores `trigger`. `at` reads the due time the data keeps for a trigger while it waits for its event, and none once it waits no more. An event satisfying `then` in the trigger's own step meets it, so a trigger its step meets needs no due time, and a deadline always met so can give none. prove checks each step against it: a trigger the step does not meet has a due time within `within` after it, a waiting due time ends or moves later only when its event comes, and a clock line passes no waiting due time. Together these hold the deadline on runs of any length.
+/// A deadline, named by the function whose whole body the call is, as a command is: after each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the due time included: an event exactly `within` after the trigger is in time, one a millisecond later is not. A deadline that does not tie the two ignores `trigger`. `at` reads the due time the data keeps for a trigger while it waits for its event, and none once it waits no more. An event satisfying `then` in the trigger's own step meets it, so a trigger its step meets needs no due time, and a deadline always met so can give none. prove checks each step against it: a trigger the step does not meet has a due time within `within` after it, a waiting due time ends or moves later only when its event comes, and a clock line passes no waiting due time. Together these hold the deadline on runs of any length.
 pub fn deadline(
-  name _name: String,
   after _after: fn(event) -> Bool,
   then _then: fn(event, event) -> Bool,
   within _within: duration.Duration,

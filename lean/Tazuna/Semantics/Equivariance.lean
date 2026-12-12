@@ -388,9 +388,9 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
       ⟨Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 0) rfl) hx,
         Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.list (.param 0)) rfl) hxs⟩)
   | machine =>
-    rintro ⟨n, ins, ini, on, tm, req, inv, ⟨⟩⟩ ⟨n', ins', ini', on', tm', req', inv', ⟨⟩⟩
-      ⟨hn, hins, hini, hon, htm, heff, hinv, -⟩
-    refine ⟨congrArg Subtype.val hn, fun he => ?_⟩
+    rintro ⟨ins, ini, on, tm, req, inv, ⟨⟩⟩ ⟨ins', ini', on', tm', req', inv', ⟨⟩⟩
+      ⟨hins, hini, hon, htm, heff, hinv, -⟩
+    refine ⟨rfl, fun he => ?_⟩
     simp only [Prim.den] at he
     obtain ⟨-, -, -, hins', hini', hon', htm', heff', hinv', -⟩ := MachineV.mk.inj he
     cases eq_of_heq hins'; cases eq_of_heq hon'; cases eq_of_heq htm'; cases eq_of_heq heff'; cases eq_of_heq hinv'
@@ -405,8 +405,8 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     exact hf
   | noTimers => intro _ _ _ _ t ht; cases ht
   | reaction =>
-    rintro ⟨n, x, ⟨⟩⟩ ⟨n', x', ⟨⟩⟩ ⟨hn, hx, -⟩
-    refine ⟨congrArg Subtype.val hn, fun h => ?_⟩
+    rintro ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩ ⟨hx, -⟩
+    refine ⟨rfl, fun h => ?_⟩
     simp only [Prim.den] at h
     obtain ⟨-, hx', -⟩ := ReactionV.mk.inj h
     exact hx hx'
@@ -477,7 +477,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     rw [hc]
     exact .own (.query _ _ _ _ (Ty.rel0_down _ hx) hf)
   | deadline =>
-    rintro ⟨n, aft, thn, w, dl, ⟨⟩⟩ ⟨n', aft', thn', w', dl', ⟨⟩⟩ ⟨-, haft, hthn, -, hdl, -⟩ h
+    rintro ⟨aft, thn, w, dl, ⟨⟩⟩ ⟨aft', thn', w', dl', ⟨⟩⟩ ⟨haft, hthn, -, hdl, -⟩ h
     simp only [Prim.den] at h
     obtain ⟨-, haft', hthn', -, hdl', -⟩ := DeadlineV.mk.inj h
     cases haft'; cases hthn'; cases hdl'

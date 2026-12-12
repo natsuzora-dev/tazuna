@@ -239,15 +239,15 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     .externalCommand name ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args) pl
   | .declareExternalQuery, ⟨pl, _⟩, args, _ => fun ((name, holds), ()) =>
     .externalQuery name ((Ty.param 0).inst args) ((Ty.param 1).inst args) holds pl
-  | .machine, ⟨pl, _⟩, args, h => let d := Prim.structureFreeOf h rfl
-    fun (name, instances, initial, on, tm, entry, invariants, ()) =>
-    { name := name.1, key := (Ty.param 2).inst args, state := (Ty.param 3).inst args,
+  | .machine, ⟨pl, name⟩, args, h => let d := Prim.structureFreeOf h rfl
+    fun (instances, initial, on, tm, entry, invariants, ()) =>
+    { name := name.name, key := (Ty.param 2).inst args, state := (Ty.param 3).inst args,
       instances, initial := Prim.dn d (.param 3) rfl initial, on, timers := tm, entry, invariants, place := pl }
   | .timers, _, _, _ => fun (due, lateness, ()) => some ⟨due, lateness⟩
   | .noTimers, _, _, _ => fun () => none
   | .lateByAtMost, ⟨pl, _⟩, _, _ => fun (late, ()) => .lateByAtMost late pl
   | .unbounded, _, _, _ => fun () => .unbounded
-  | .reaction, ⟨pl, _⟩, _, _ => fun (name, react, ()) => { name := name.1, react, place := pl }
+  | .reaction, ⟨pl, name⟩, _, _ => fun (react, ()) => { name := name.name, react, place := pl }
   | .external, ⟨pl, _⟩, _, _ => fun (name, declarations, ()) =>
     ⟨name.1, declarations.filterMap DeclaredV.external?, pl⟩
   | .externalCommand, ⟨_, name⟩, _, _ => fun () => name
@@ -303,7 +303,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .bound, ⟨pl, _⟩, args, _ => fun (field, most, ()) => BoundV.ofField most pl ((Ty.param 1).inst args) field
   | .instancesBound, ⟨pl, _⟩, args, _ => fun (m, most, ()) =>
     .inr { of := .instances m.name m.key m.state, maxItems := most, place := pl }
-  | .deadline, ⟨pl, _⟩, _, _ => fun (name, after, then_, within, at_, ()) => { name := name.1, after, then_, within, at_, place := pl }
+  | .deadline, ⟨pl, name⟩, _, _ => fun (after, then_, within, at_, ()) => { name := name.name, after, then_, within, at_, place := pl }
   | .fresh, _, _, _ => fun (step, label, ()) => IdV.fresh step label
   | .outsideId, _, _, _ => fun (name, ()) => IdV.named name
   | .tableLookup, _, args, _ => fun (t, k, rejection, next, ()) => match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with

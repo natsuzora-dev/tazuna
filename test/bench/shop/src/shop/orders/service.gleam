@@ -344,7 +344,6 @@ pub fn open_orders() -> tazuna.Query(
 /// the order is cancelled.
 fn payment_deadline() -> tazuna.Machine(orders.Data, Event) {
   tazuna.machine(
-    name: "payment_deadline",
     instances: fn(data: orders.Data) {
       table.keys(
         table.filter(data.orders, keeping: fn(_id, order) { open(order.status) }),
@@ -388,7 +387,7 @@ fn payment_deadline() -> tazuna.Machine(orders.Data, Event) {
 /// Mails the customer about their order, and cancels an order whose stock or
 /// payment failed.
 fn follow_up() -> tazuna.Reaction(orders.Data, Event) {
-  tazuna.reaction(name: "follow_up", react: fn(ctx, event) {
+  tazuna.reaction(react: fn(ctx, event) {
     case event {
       Placed(order:, ..) -> mail_for(ctx.data, order, "received")
       Dropped(order:, ..) -> mail_for(ctx.data, order, "cancelled")
@@ -463,7 +462,6 @@ fn a_placed_order_is_paid_or_cancelled_within_30_minutes() -> tazuna.Deadline(
   Event,
 ) {
   tazuna.deadline(
-    name: "a_placed_order_is_paid_or_cancelled_within_30_minutes",
     after: fn(event) {
       case event {
         Placed(..) -> True

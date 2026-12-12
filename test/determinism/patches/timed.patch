@@ -1,17 +1,17 @@
 --- m.gleam
 +++ m.gleam
-@@ -249,6 +249,10 @@
-     ],
-     cascade_limit: 1,
+@@ -253,6 +253,10 @@
    )
-+}
-+
-+fn arming() -> Int {
-+  10
  }
  
++fn arming() -> Int {
++  10
++}
++
  fn alarm_apply(
-@@ -265,7 +269,7 @@
+   ctx: tazuna.ApplyContext(AlarmRecords),
+   event: AlarmEvent,
+@@ -267,7 +271,7 @@
          armed: table.insert(
            data.armed,
            k,

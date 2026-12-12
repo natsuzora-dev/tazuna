@@ -12,7 +12,6 @@ pub fn a_big_add_is_followed_by_a_one() -> tazuna.Deadline(
   data.Event,
 ) {
   tazuna.deadline(
-    name: "a_big_add_is_followed_by_a_one",
     after: fn(event) {
       case event {
         data.Added(amount) -> amount > 10

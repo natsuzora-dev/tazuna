@@ -167,7 +167,6 @@ fn first_table(data: Data) -> table.Table(Int, String) {
 /// A machine of no service of the spec.
 fn elsewhere() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
-    name: "elsewhere",
     instances: fn(_r: Data) { bag.from_list([]) },
     initial: Nil,
     on: fn(_ctx, _event) { tazuna.Stay },

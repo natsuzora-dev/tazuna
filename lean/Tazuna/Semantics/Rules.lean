@@ -18,8 +18,9 @@ inductive Illegal where
   file system that folds case, as macOS and Windows do by default, would hold two files as one. -/
   | caseName
   /-- A name the spec gives is not a lower-case ASCII letter followed by lower-case ASCII letters, digits and `_`: a
-  service's, an external's, a machine's, a reaction's, a deadline's or a rule's name, or a `fresh` label. A target's
-  id and its file path hold these names as written, parted by `.` and `/`. -/
+  service's, an external's or a rule's name, or a `fresh` label; a machine, a reaction and a deadline take their
+  function's name, which Gleam holds to these characters. A target's id and its file path hold these names as
+  written, parted by `.` and `/`. -/
   | nameCharacters
   /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
   fields under their labels, so a field labelled so has no place. -/
@@ -27,9 +28,9 @@ inductive Illegal where
   /-- An `outside_id` or `fresh` call takes a name that is no string literal: check, prove and explore see which id or
   label a name is without running the spec. -/
   | nameNotLiteral
-  /-- A `command`, `query`, `topic`, `external_command` or `external_query` call is not the whole body of a function
-  without parameters. Such a function is the handle: its name is the handle's name, so the spec names each handle
-  once, where it defines it. -/
+  /-- A `command`, `query`, `topic`, `external_command`, `external_query`, `machine`, `reaction` or `deadline` call is
+  not the whole body of a function without parameters. Such a function is what the call makes: its name is that one's
+  name, so the spec names each once, where it defines it. -/
   | handleNotFunction
   /-- Two services or externals list one handle. A handle belongs to the one that lists it, and a request or a
   subscription that names the handle goes to that one. -/
@@ -169,14 +170,24 @@ deriving DecidableEq, Repr
 
 ctor_names DeclKind
 
-/-- The kind of handle a built-in makes. -/
-def _root_.Tazuna.Ir.Prim.handleKind (p : Prim) (h : p.makesHandle = true) : DeclKind := by
-  cases p <;> simp [Prim.makesHandle] at h
+/-- What a function names (`Prim.namedByFunction`), for `Illegal.handleNotFunction`. -/
+inductive FunctionNamed where
+  | command | query | externalCommand | externalQuery | topic | machine | reaction | deadline
+deriving DecidableEq, Repr
+
+ctor_names FunctionNamed
+
+/-- What the built-in makes that a function names. -/
+def _root_.Tazuna.Ir.Prim.functionNamed (p : Prim) (h : p.namedByFunction = true) : FunctionNamed := by
+  cases p <;> simp [Prim.namedByFunction] at h
   · exact .command
   · exact .query
+  · exact .machine
+  · exact .reaction
   · exact .externalCommand
   · exact .externalQuery
   · exact .topic
+  · exact .deadline
 
 /-- A rule the spec or a model breaks, at the spec place that breaks it, with what the rule's line reports. -/
 inductive Finding where
@@ -185,7 +196,7 @@ inductive Finding where
   | nameCharacters (at_ : SpecPlace) (name : String)
   | tagLabel (at_ : SpecPlace) (type variant : String)
   | nameNotLiteral (at_ : SpecPlace) (of : NamedBy)
-  | handleNotFunction (at_ : SpecPlace) (of : DeclKind)
+  | handleNotFunction (at_ : SpecPlace) (of : FunctionNamed)
   | duplicateDeclaration (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
   | unknownTopic (at_ : SpecPlace) (service topic : String)
   | unknownHandle (at_ : SpecPlace) (of : DeclKind) (name : String)

@@ -98,7 +98,6 @@ fn invariants() -> List(tazuna.Rule(Data)) {
 
 fn acknowledged() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
-    name: "acknowledged",
     after: fn(_event: Event) { True },
     then: fn(_t: Event, _event: Event) { False },
     within: duration.milliseconds(1),

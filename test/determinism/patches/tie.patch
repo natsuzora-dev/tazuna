@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -78,17 +78,29 @@
+@@ -78,15 +78,27 @@
    })
  }
  
@@ -21,32 +21,30 @@
 +}
 +
  fn notify() -> tazuna.Reaction(Data, Event) {
-   tazuna.reaction(
-     name: "notify",
-     react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
-       case e {
-         Added(got) -> [
--          tazuna.request_external_command(
--            command: send(),
--            payload: got,
--            on_response: fn(_a) { [Audited(got)] },
--          ),
-+          ask_audited(got),
-           tazuna.request_command(
-             command: audit(),
-             payload: got,
-@@ -120,13 +132,7 @@
-           ),
-           audit_noting(got, 0),
-         ]
--        Audited(got) -> [
--          tazuna.request_external_command(
--            command: send(),
--            payload: got,
--            on_response: fn(_a) { [] },
--          ),
--        ]
-+        Audited(got) -> [ask_added(got)]
-       }
-     },
-   )
+   tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
+     case e {
+       Added(got) -> [
+-        tazuna.request_external_command(
+-          command: send(),
+-          payload: got,
+-          on_response: fn(_a) { [Audited(got)] },
+-        ),
++        ask_audited(got),
+         tazuna.request_command(
+           command: audit(),
+           payload: got,
+@@ -115,13 +127,7 @@
+         ),
+         audit_noting(got, 0),
+       ]
+-      Audited(got) -> [
+-        tazuna.request_external_command(
+-          command: send(),
+-          payload: got,
+-          on_response: fn(_a) { [] },
+-        ),
+-      ]
++      Audited(got) -> [ask_added(got)]
+     }
+   })
+ }

@@ -100,7 +100,6 @@ fn add() -> tazuna.Command(
 /// Its table of instances has no create, so the bounds name it by the machine.
 fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
-    name: "watch",
     instances: fn(data: Data) { table.keys(data.tasks) },
     initial: Watching,
     on: fn(_ctx, _event) { tazuna.Stay },
@@ -118,7 +117,6 @@ fn invariants() -> List(tazuna.Rule(Data)) {
 
 fn every_task_is_titled() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
-    name: "every_task_is_titled",
     after: fn(_event: Event) { True },
     then: fn(_trigger: Event, event: Event) {
       case event {

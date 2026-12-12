@@ -22,7 +22,6 @@ fn apply(_ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
 
 fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
-    name: "watch",
     instances: fn(r: Data) { bag.from_list(r.open) },
     initial: Idle,
     on: fn(_c: tazuna.MachineContext(Data, List(Int), Phase), _e: Event) {

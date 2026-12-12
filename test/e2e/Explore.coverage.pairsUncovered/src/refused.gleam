@@ -109,7 +109,7 @@ fn score() -> tazuna.ExternalQuery(Int, Int) {
 }
 
 fn lookup() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(name: "lookup", react: fn(_ctx, event) {
+  tazuna.reaction(react: fn(_ctx, event) {
     case event {
       Asked(n) -> [
         tazuna.request_external_query(

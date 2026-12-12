@@ -190,7 +190,6 @@ fn is_first() -> tazuna.Query(Data, Caller, tazuna.Id, Bool, tazuna.OutsideOnly)
 
 fn watch() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
-    name: "watch",
     instances: fn(data: Data) {
       case data.total > 0 {
         True -> bag.from_list([0])

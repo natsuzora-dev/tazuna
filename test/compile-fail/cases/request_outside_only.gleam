@@ -28,5 +28,5 @@ fn send(
 }
 
 pub fn again() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(name: "again", react: fn(_ctx, _e) { [send(bump())] })
+  tazuna.reaction(react: fn(_ctx, _e) { [send(bump())] })
 }

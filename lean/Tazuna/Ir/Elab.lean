@@ -809,15 +809,15 @@ def elabPrim (sc : Locals) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit :
       absurd (Prim.ok_iff.2 ⟨hl, fun k hk => by simpa using h1 k hk,
         fun _ t ht => by simpa using h2 ⟨t, ht⟩ (List.mem_attach _ _)⟩) h
 
-/-- A built-in written where it names no handle: one that makes a handle is refused, since only the function whose
-whole body it is names one (`elabBody`), and any other is `elabPrim`'s. -/
+/-- A built-in written where no function names what it makes: one a function names (`Prim.namedByFunction`) is
+refused, since only the function whose whole body it is gives the name (`elabBody`), and any other is `elabPrim`'s. -/
 def elabUnnamed (sc : Locals) (pos : At) (targs : List SurfaceTy) (p : Prim)
     (hr : ∃ s, Resolved.Typed T cx.σ (G := G) (.prim p) targs s) (hc : ∀ t ∈ targs, Conv cx t) :
     E (Out T g G (ctx sc) fun t => (∀ s, Resolved.Typed T cx.σ (G := G) (.prim p) targs s → HeadFits T cx.σ t s) ∧
       (p.ty.keptFree = true → t.keptFree = true)) :=
-  match hlit : p.makesHandle with
-  | true => throw ⟨pos, s!"{p.global} makes a handle, which is written only as the whole body of a function \
-      without parameters: the function names the handle", .handleNotFunction p hlit⟩
+  match hlit : p.namedByFunction with
+  | true => throw ⟨pos, s!"{p.global} is written only as the whole body of a function without parameters: the \
+      function names what it makes", .handleNotFunction p hlit⟩
   | false => elabPrim cx sc pos targs p (p.noLit hlit) hr hc
 
 /-- The variables a kept function's body reads, each with its place in the scope. -/
@@ -1526,16 +1526,16 @@ termination_by cs _ => 4 * sizeOf cs + 3
 decreasing_by all_goals (subst_vars; simp; try omega)
 end
 
-/-- The built-in that makes a handle and that the expression calls: the call's place, the head's, the built-in, its
+/-- The built-in a function names and that the expression calls: the call's place, the head's, the built-in, its
 type arguments and the arguments. -/
 def handleCall? {G : List Ty} : RExpr G → Option (At × At × Prim × List SurfaceTy × List (RExpr G))
   | .mk pos (.call (.mk fpos (.global (.prim p) targs)) args) =>
-    if p.makesHandle then some ⟨pos, fpos, p, targs, args⟩ else none
+    if p.namedByFunction then some ⟨pos, fpos, p, targs, args⟩ else none
   | _ => none
 
 theorem handleCall?_eq {G : List Ty} {e : RExpr G} {pos fpos : At} {p : Prim} {targs : List SurfaceTy}
     {args : List (RExpr G)} (h : handleCall? e = some ⟨pos, fpos, p, targs, args⟩) :
-    e = .mk pos (.call (.mk fpos (.global (.prim p) targs)) args) ∧ p.makesHandle = true := by
+    e = .mk pos (.call (.mk fpos (.global (.prim p) targs)) args) ∧ p.namedByFunction = true := by
   unfold handleCall? at h
   split at h
   · split at h
@@ -1543,10 +1543,10 @@ theorem handleCall?_eq {G : List Ty} {e : RExpr G} {pos fpos : At} {p : Prim} {t
     · cases h
   · cases h
 
-/-- A call of a built-in that makes a handle, which holds `name`: the call `elabExpr` builds of any other head, with
+/-- A call of a built-in a function names, which holds `name`: the call `elabExpr` builds of any other head, with
 the name on the built-in. -/
 def elabHandle (name : HandleName) (sc : Locals) (hsc : ScopeWithin T g sc) (pos fpos : At) (p : Prim)
-    (hlit : p.makesHandle = true) (targs : List SurfaceTy) (args : List (RExpr G))
+    (hlit : p.namedByFunction = true) (targs : List SurfaceTy) (args : List (RExpr G))
     (h : Inf cx sc (.mk pos (.call (.mk fpos (.global (.prim p) targs)) args))) :
     E (Out T g G (ctx sc) (Post cx sc (.mk pos (.call (.mk fpos (.global (.prim p) targs)) args)))) := do
   have hc := h.1
@@ -1573,8 +1573,8 @@ def elabHandle (name : HandleName) (sc : Locals) (hsc : ScopeWithin T g sc) (pos
         cases he'
         exact hr⟩
 
-/-- A global's body. A function without parameters whose whole body calls a built-in that makes a handle names the
-handle: `handle` is its name. Any other body is `elabExpr`'s, which refuses such a built-in. -/
+/-- A global's body. A function without parameters whose whole body calls a built-in a function names gives the
+name: `handle` is that name. Any other body is `elabExpr`'s, which refuses such a built-in. -/
 def elabBody (handle : Option HandleName) (sc : Locals) (hsc : ScopeWithin T g sc) (e : RExpr G) (h : Inf cx sc e) :
     E (Out T g G (ctx sc) (Post cx sc e)) :=
   match handle, hn : handleCall? e with

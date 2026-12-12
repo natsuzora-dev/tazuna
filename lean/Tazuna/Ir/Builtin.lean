@@ -315,9 +315,9 @@ def sig : Prim → PrimSig :=
       params := [p "first" a, p "others" (.list a)], ret := .dsl .callers [a, Ty.ownAllowed] }
   | .machine =>
     { name := "machine",
-      doc := "A machine: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, lateness:)`. Each entry into a state, the start and a timer's firing included, runs `entry` once, and the requests it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in the order of their keys, which decides the order their requests start in; the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.",
+      doc := "A machine, named by the function whose whole body the call is, as a command is: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, lateness:)`. Each entry into a state, the start and a timer's firing included, runs `entry` once, and the requests it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in the order of their keys, which decides the order their requests start in; the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.",
       tvars := ["data", "event", "key", "state"], structureFreeArgs := true, needsEq := [2],
-      params := [l "name" .str, l "instances" (kept (.fn [a] (.bag (param 2)))), l "initial" (param 3),
+      params := [l "instances" (kept (.fn [a] (.bag (param 2)))), l "initial" (param 3),
         l "on" (kept (.fn [.machineContext a (param 2) (param 3), b] (.next (param 3)))),
         l "timers" (.dsl .timers [a, param 2, param 3]),
         l "entry" (keptRequests (.fn [.machineContext a (param 2) (param 3)] (.list (.dsl .request [b])))),
@@ -343,9 +343,9 @@ def sig : Prim → PrimSig :=
       doc := "A machine's timers may fire any time after their due time: a clock line may move time any length past a waiting timer's due time, so a deadline or invariant that needs the timer to fire by some time is violated.",
       tvars := [], params := [], ret := .dsl .lateness [] }
   | .reaction =>
-    { name := "reaction", doc := "A reaction: requests for each event, without state of its own. `react` runs once for each event a step applies, and the requests it returns start in list order.",
+    { name := "reaction", doc := "A reaction, named by the function whose whole body the call is, as a command is: requests for each event, without state of its own. `react` runs once for each event a step applies, and the requests it returns start in list order.",
       tvars := ["data", "event"], structureFreeArgs := true,
-      params := [l "name" .str, l "react" (keptRequests (.fn [.reactionContext a, b] (.list (.dsl .request [b]))))],
+      params := [l "react" (keptRequests (.fn [.reactionContext a, b] (.list (.dsl .request [b]))))],
       ret := .dsl .reaction [a, b] }
   | .external =>
     { name := "external", doc := "An external service: the commands, queries and topics it declares.", tvars := [],
@@ -499,9 +499,9 @@ def sig : Prim → PrimSig :=
       params := [l "of" (.dsl .machine [a, b]), l "max_items" .int], ret := .dsl .bound [a] }
   | .deadline =>
     { name := "deadline",
-      doc := "After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the due time included: an event exactly `within` after the trigger is in time, one a millisecond later is not. A deadline that does not tie the two ignores `trigger`. `at` reads the due time the data keeps for a trigger while it waits for its event, and none once it waits no more. An event satisfying `then` in the trigger's own step meets it, so a trigger its step meets needs no due time, and a deadline always met so can give none. prove checks each step against it: a trigger the step does not meet has a due time within `within` after it, a waiting due time ends or moves later only when its event comes, and a clock line passes no waiting due time. Together these hold the deadline on runs of any length.",
+      doc := "A deadline, named by the function whose whole body the call is, as a command is: after each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the due time included: an event exactly `within` after the trigger is in time, one a millisecond later is not. A deadline that does not tie the two ignores `trigger`. `at` reads the due time the data keeps for a trigger while it waits for its event, and none once it waits no more. An event satisfying `then` in the trigger's own step meets it, so a trigger its step meets needs no due time, and a deadline always met so can give none. prove checks each step against it: a trigger the step does not meet has a due time within `within` after it, a waiting due time ends or moves later only when its event comes, and a clock line passes no waiting due time. Together these hold the deadline on runs of any length.",
       tvars := ["data", "event"], structureFreeArgs := true,
-      params := [l "name" .str, l "after" (kept (.fn [b] .bool)), l "then" (kept (.fn [b, b] .bool)), l "within" .span,
+      params := [l "after" (kept (.fn [b] .bool)), l "then" (kept (.fn [b, b] .bool)), l "within" .span,
         l "at" (kept (.fn [a, b] (.option (.point .ms))))],
       ret := .dsl .deadline [a, b] }
   | .fresh =>
@@ -515,7 +515,8 @@ def sig : Prim → PrimSig :=
 
 end Prim
 
-/-- The function that defines a handle: its module, and its name, which is the handle's name. -/
+/-- The function that defines a handle, a machine, a reaction or a deadline: its module, and its name, which is the
+name of what it defines. -/
 structure HandleName where
   «module» : String
   name : String
@@ -523,31 +524,33 @@ deriving DecidableEq, Repr, Inhabited
 
 namespace Prim
 
-/-- Whether the built-in makes a handle: a command, a query, a topic, or an external's command or query. The function
-whose whole body it is names the handle, and the core program holds that name on the built-in (`Lit`). -/
-def makesHandle : Prim → Bool
-  | .command | .query | .externalCommand | .externalQuery | .topic => true
+/-- Whether a function names what the built-in makes: a handle (a command, a query, a topic, or an external's command
+or query), a machine, a reaction or a deadline. The function whose whole body the call is gives the name, and the core
+program holds that name on the built-in (`Lit`). -/
+def namedByFunction : Prim → Bool
+  | .command | .query | .externalCommand | .externalQuery | .topic | .machine | .reaction | .deadline => true
   | _ => false
 
-/-- What the core program holds on the built-in besides its place: the name, for a built-in that makes a handle. -/
+/-- What the core program holds on the built-in besides its place: the name, for a built-in a function names. -/
 @[reducible] def Lit : Prim → Type
-  | .command | .query | .externalCommand | .externalQuery | .topic => HandleName
+  | .command | .query | .externalCommand | .externalQuery | .topic | .machine | .reaction | .deadline => HandleName
   | _ => Unit
 
 instance : (p : Prim) → Inhabited p.Lit := by intro p; cases p <;> exact ⟨default⟩
 
-/-- The handle's name as text, with its module, for a built-in that makes one. -/
+/-- The name as text, with its module, for a built-in a function names. -/
 def litText? : (p : Prim) → p.Lit → Option String
-  | .command, n | .query, n | .externalCommand, n | .externalQuery, n | .topic, n => some (n.module ++ "." ++ n.name)
+  | .command, n | .query, n | .externalCommand, n | .externalQuery, n | .topic, n | .machine, n | .reaction, n
+  | .deadline, n => some (n.module ++ "." ++ n.name)
   | _, _ => none
 
-/-- The name a built-in that makes a handle holds. -/
-def litOf : (p : Prim) → p.makesHandle = true → HandleName → p.Lit := by
-  intro p h n; cases p <;> first | exact n | simp [makesHandle] at h
+/-- The name a built-in holds that a function names. -/
+def litOf : (p : Prim) → p.namedByFunction = true → HandleName → p.Lit := by
+  intro p h n; cases p <;> first | exact n | simp [namedByFunction] at h
 
 /-- A built-in that holds no name. -/
-def noLit : (p : Prim) → p.makesHandle = false → p.Lit := by
-  intro p h; cases p <;> first | exact () | simp [makesHandle] at h
+def noLit : (p : Prim) → p.namedByFunction = false → p.Lit := by
+  intro p h; cases p <;> first | exact () | simp [namedByFunction] at h
 
 /-- The type of the built-in. -/
 def ty (p : Prim) : Ty := .fn (p.sig.params.map (·.ty)) p.sig.ret

@@ -79,57 +79,51 @@ fn audit_noting(got: Int, _note: a) -> tazuna.Request(Event) {
 }
 
 fn notify() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(
-    name: "notify",
-    react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
-      case e {
-        Added(got) -> [
-          tazuna.request_external_command(
-            command: send(),
-            payload: got,
-            on_response: fn(_a) { [Audited(got)] },
-          ),
-          tazuna.request_command(
-            command: audit(),
-            payload: got,
-            on_response: fn(_a) { [] },
-          ),
-          audit_noting(got, Nil),
-        ]
-        Audited(_) -> []
-      }
-    },
-  )
+  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
+    case e {
+      Added(got) -> [
+        tazuna.request_external_command(
+          command: send(),
+          payload: got,
+          on_response: fn(_a) { [Audited(got)] },
+        ),
+        tazuna.request_command(
+          command: audit(),
+          payload: got,
+          on_response: fn(_a) { [] },
+        ),
+        audit_noting(got, Nil),
+      ]
+      Audited(_) -> []
+    }
+  })
 }
 
 fn recheck() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(
-    name: "recheck",
-    react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
-      case e {
-        Added(got) -> [
-          tazuna.request_command(
-            command: audit(),
-            payload: got,
-            on_response: fn(_a) { [Audited(got)] },
-          ),
-          tazuna.request_command(
-            command: audit(),
-            payload: got + 1,
-            on_response: fn(_a) { [] },
-          ),
-          audit_noting(got, 0),
-        ]
-        Audited(got) -> [
-          tazuna.request_external_command(
-            command: send(),
-            payload: got,
-            on_response: fn(_a) { [] },
-          ),
-        ]
-      }
-    },
-  )
+  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
+    case e {
+      Added(got) -> [
+        tazuna.request_command(
+          command: audit(),
+          payload: got,
+          on_response: fn(_a) { [Audited(got)] },
+        ),
+        tazuna.request_command(
+          command: audit(),
+          payload: got + 1,
+          on_response: fn(_a) { [] },
+        ),
+        audit_noting(got, 0),
+      ]
+      Audited(got) -> [
+        tazuna.request_external_command(
+          command: send(),
+          payload: got,
+          on_response: fn(_a) { [] },
+        ),
+      ]
+    }
+  })
 }
 
 fn counter() -> tazuna.Service(Data) {

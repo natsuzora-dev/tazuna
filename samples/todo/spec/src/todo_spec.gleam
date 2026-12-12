@@ -198,7 +198,6 @@ fn open_tasks() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
 
 fn reminder() -> tazuna.Machine(Data, Event) {
   tazuna.machine(
-    name: "reminder",
     instances: fn(data: Data) {
       table.keys(
         table.filter(data.tasks, keeping: fn(_id, task) {
@@ -248,7 +247,7 @@ fn lateness_bound() -> duration.Duration {
 }
 
 fn mail() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(name: "mail", react: fn(_ctx, event) {
+  tazuna.reaction(react: fn(_ctx, event) {
     case event {
       Reminded(_id, title) -> [
         tazuna.request_external_command(
@@ -272,7 +271,6 @@ fn invariants() -> List(tazuna.Rule(Data)) {
 
 fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Deadline(Data, Event) {
   tazuna.deadline(
-    name: "an_added_task_is_reminded_or_done_in_time",
     after: fn(event) {
       case event {
         Added(..) -> True

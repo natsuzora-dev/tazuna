@@ -64,31 +64,28 @@ fn note() -> tazuna.Command(
 
 /// The response to `send` adds again, so each response starts the reaction's sends anew.
 fn notify() -> tazuna.Reaction(Data, Event) {
-  tazuna.reaction(
-    name: "notify",
-    react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
-      case e {
-        Added(got) -> [
-          tazuna.request_external_command(
-            command: send(),
-            payload: got,
-            on_response: fn(_a) { [Added(got)] },
-          ),
-          tazuna.request_command(
-            command: note(),
-            payload: got,
-            on_response: fn(_a) { [] },
-          ),
-          tazuna.request_command(
-            command: note(),
-            payload: got + 1,
-            on_response: fn(_a) { [] },
-          ),
-        ]
-        Noted(_) -> []
-      }
-    },
-  )
+  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
+    case e {
+      Added(got) -> [
+        tazuna.request_external_command(
+          command: send(),
+          payload: got,
+          on_response: fn(_a) { [Added(got)] },
+        ),
+        tazuna.request_command(
+          command: note(),
+          payload: got,
+          on_response: fn(_a) { [] },
+        ),
+        tazuna.request_command(
+          command: note(),
+          payload: got + 1,
+          on_response: fn(_a) { [] },
+        ),
+      ]
+      Noted(_) -> []
+    }
+  })
 }
 
 fn counter() -> tazuna.Service(Data) {

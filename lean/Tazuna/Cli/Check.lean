@@ -16,7 +16,7 @@ def invalidIrLine (e : Ir.Elab.LoadError) : AnyLine :=
   match e.cause with
   | .restricted k _ place => ⟨_, LineOf.restricted k place e.message⟩
   | .converterBug place => ⟨_, LineOf.internalError (LineOf.placedMessage place e.message)⟩
-  | .handleNotFunction place p h => findingLine (.handleNotFunction place (p.handleKind h))
+  | .handleNotFunction place p h => findingLine (.handleNotFunction place (p.functionNamed h))
   | .engineLimit => ⟨_, LineOf.internalError e.message⟩
 
 -- A body whose reductions nest two deep, past a fuel of one, ends the load in `Internal.error`, as one nested past

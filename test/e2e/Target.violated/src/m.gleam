@@ -167,6 +167,15 @@ pub fn model() -> tazuna.Model {
   )
 }
 
+fn acknowledged() -> tazuna.Deadline(Data, Event) {
+  tazuna.deadline(
+    after: fn(_event: Event) { True },
+    then: fn(_t: Event, _event: Event) { False },
+    within: duration.milliseconds(1),
+    at: fn(_data: Data, _event: Event) { option.None },
+  )
+}
+
 fn counter() -> tazuna.Service(Data) {
   tazuna.service(
     name: "counter",
@@ -179,15 +188,7 @@ fn counter() -> tazuna.Service(Data) {
     invariants: [
       tazuna.rule("below_three", fn(data: Data) { data.total < 3 }),
     ],
-    deadlines: [
-      tazuna.deadline(
-        name: "acknowledged",
-        after: fn(_event: Event) { True },
-        then: fn(_t: Event, _event: Event) { False },
-        within: duration.milliseconds(1),
-        at: fn(_data: Data, _event: Event) { option.None },
-      ),
-    ],
+    deadlines: [acknowledged()],
     cascade_limit: 1,
   )
 }
@@ -220,6 +221,20 @@ fn add() -> tazuna.Command(
   )
 }
 
+fn nothing_answers_an_arming() -> tazuna.Deadline(AlarmRecords, AlarmEvent) {
+  tazuna.deadline(
+    after: fn(event: AlarmEvent) {
+      case event {
+        Armed(_) -> True
+        Opened(_) -> False
+      }
+    },
+    then: fn(_t: AlarmEvent, _event: AlarmEvent) { False },
+    within: duration.milliseconds(10),
+    at: arming_deadline,
+  )
+}
+
 fn alarms() -> tazuna.Service(AlarmRecords) {
   tazuna.service(
     name: "alarms",
@@ -233,20 +248,7 @@ fn alarms() -> tazuna.Service(AlarmRecords) {
     machines: [alarm()],
     reactions: [],
     invariants: [],
-    deadlines: [
-      tazuna.deadline(
-        name: "nothing_answers_an_arming",
-        after: fn(event: AlarmEvent) {
-          case event {
-            Armed(_) -> True
-            Opened(_) -> False
-          }
-        },
-        then: fn(_t: AlarmEvent, _event: AlarmEvent) { False },
-        within: duration.milliseconds(10),
-        at: arming_deadline,
-      ),
-    ],
+    deadlines: [nothing_answers_an_arming()],
     cascade_limit: 1,
   )
 }
@@ -329,7 +331,6 @@ fn arm() -> tazuna.Command(
 
 fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent) {
   tazuna.machine(
-    name: "alarm",
     instances: fn(data: AlarmRecords) { table.keys(data.armed) },
     initial: Waiting,
     on: fn(_ctx, _event) { tazuna.Stay },
@@ -431,7 +432,6 @@ fn write() -> tazuna.Command(
 
 fn copy() -> tazuna.Reaction(LedgerRecords, LedgerEvent) {
   tazuna.reaction(
-    name: "copy",
     react: fn(_ctx: tazuna.ReactionContext(LedgerRecords), event: LedgerEvent) {
       case event {
         Put(n) -> [
@@ -452,6 +452,34 @@ fn copy() -> tazuna.Reaction(LedgerRecords, LedgerEvent) {
   )
 }
 
+fn an_ask_is_replied_to() -> tazuna.Deadline(ReplyRecords, ReplyEvent) {
+  tazuna.deadline(
+    after: fn(event: ReplyEvent) {
+      case event {
+        Asked(_) -> True
+        Replied(_) -> False
+      }
+    },
+    then: fn(t: ReplyEvent, event: ReplyEvent) {
+      case t, event {
+        Asked(k), Replied(j) -> k == j
+        _, _ -> False
+      }
+    },
+    within: duration.milliseconds(10),
+    at: fn(data: ReplyRecords, t: ReplyEvent) {
+      case t {
+        Asked(k) ->
+          case table.get(data.asked, k) {
+            Ok(at) -> option.Some(instant.add(at, duration.milliseconds(10)))
+            Error(Nil) -> option.None
+          }
+        Replied(_) -> option.None
+      }
+    },
+  )
+}
+
 fn replies() -> tazuna.Service(ReplyRecords) {
   tazuna.service(
     name: "replies",
@@ -465,35 +493,7 @@ fn replies() -> tazuna.Service(ReplyRecords) {
     machines: [replier()],
     reactions: [],
     invariants: [],
-    deadlines: [
-      tazuna.deadline(
-        name: "an_ask_is_replied_to",
-        after: fn(event: ReplyEvent) {
-          case event {
-            Asked(_) -> True
-            Replied(_) -> False
-          }
-        },
-        then: fn(t: ReplyEvent, event: ReplyEvent) {
-          case t, event {
-            Asked(k), Replied(j) -> k == j
-            _, _ -> False
-          }
-        },
-        within: duration.milliseconds(10),
-        at: fn(data: ReplyRecords, t: ReplyEvent) {
-          case t {
-            Asked(k) ->
-              case table.get(data.asked, k) {
-                Ok(at) ->
-                  option.Some(instant.add(at, duration.milliseconds(10)))
-                Error(Nil) -> option.None
-              }
-            Replied(_) -> option.None
-          }
-        },
-      ),
-    ],
+    deadlines: [an_ask_is_replied_to()],
     cascade_limit: 1,
   )
 }
@@ -551,7 +551,6 @@ fn reply() -> tazuna.Command(
 /// fire, so nothing keeps the clock from passing the reply's deadline.
 fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent) {
   tazuna.machine(
-    name: "replier",
     instances: fn(data: ReplyRecords) { table.keys(data.asked) },
     initial: Pending,
     on: fn(_ctx, _event) { tazuna.Stay },

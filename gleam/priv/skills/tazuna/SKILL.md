@@ -90,7 +90,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.nameCharacters` | `specPlace` | Write `name` in snake case, such as `no_empty_title`. |
 | `Illegal.tagLabel` | `specPlace` | Rename the field labelled `tag`. |
 | `Illegal.nameNotLiteral` | `specPlace` | Write the name as a string literal at the call. |
-| `Illegal.handleNotFunction` | `specPlace` | Define a function without parameters whose whole body is the call, and call that function where the handle is used. |
+| `Illegal.handleNotFunction` | `specPlace` | Define a function without parameters whose whole body is the call, and call that function where it is used. |
 | `Illegal.duplicateDeclaration` | `specPlace` | List the handle in the one that owns it, and define another handle for the other. |
 | `Illegal.unknownTopic` | `specPlace` | List the topic where its events come from, or subscribe to the one that is listed. |
 | `Illegal.unknownHandle` | `specPlace` | List an external command or query on its external; list what the service requests of itself in its declarations. |
