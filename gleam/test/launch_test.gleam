@@ -13,7 +13,7 @@ import tazuna/internal/launcher_line
 pub fn each_launcher_kind_writes_a_line_test() {
   let lines =
     list.map(kind.all, fn(k) {
-      case k {
+      launcher_line.text(case k {
         kind.Internal(i) -> launcher_line.internal(i, "a message")
         kind.Usage(u) -> launcher_line.usage(u, "a message")
         kind.System(s) -> launcher_line.system(s, "a message")
@@ -22,7 +22,7 @@ pub fn each_launcher_kind_writes_a_line_test() {
           let assert Error([finding]) = convert_text(example(r).0)
           launch.finding_line(finding)
         }
-      }
+      })
     })
   let assert Ok(Nil) =
     simplifile.write("build/launcher.jsonl", string.join(lines, "\n") <> "\n")

@@ -7,6 +7,7 @@ import tazuna/internal/convert
 import tazuna/internal/ir
 import tazuna/internal/kind.{type Restricted}
 import tazuna/internal/launch
+import tazuna/internal/launcher_line
 import tazuna/internal/names
 import tazuna/internal/spec_source.{Source}
 
@@ -173,7 +174,7 @@ pub fn findings_print_in_source_order_test() {
 pub fn a_finding_is_one_json_line_test() {
   let text = "pub fn f() -> Int {\n  panic\n}"
   let assert Error([f]) = convert_text(text)
-  assert launch.finding_line(f)
+  assert launcher_line.text(launch.finding_line(f))
     == "{\"kind\":\"Restricted.panic\",\"file\":\"src/m.gleam\",\"line\":2,\"col\":3,\"message\":\"panic: a spec names its failures as rejections\"}"
 }
 

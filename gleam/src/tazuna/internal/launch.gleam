@@ -10,7 +10,7 @@ import tazuna/internal/dir
 import tazuna/internal/engine
 import tazuna/internal/ir
 import tazuna/internal/kind
-import tazuna/internal/launcher_line
+import tazuna/internal/launcher_line.{type Line}
 import tazuna/internal/protocol
 import tazuna/internal/spec_source.{type Finding, type Source, Source}
 
@@ -53,8 +53,7 @@ fn check(
     Ok(True) ->
       case gleam_build() {
         Ok(0) -> convert_and_run(engine, version, args, root)
-        Ok(_) ->
-          print(launcher_line.build(kind.Failed), kind.Build(kind.Failed))
+        Ok(_) -> print(launcher_line.build(kind.Failed))
         Error(message) -> system("could not run gleam build: " <> message)
       }
     _ -> usage(kind.Arguments, "There is no root module " <> path <> ".")
@@ -73,20 +72,12 @@ fn convert_and_run(
       |> result.map(convert.ir_text(_, version))
     })
   {
-    Error(reason) ->
-      print(
-        launcher_line.internal(
-          kind.InternalError,
-          "the converter crashed: " <> reason,
-        ),
-        kind.Internal(kind.InternalError),
-      )
+    Error(reason) -> engine_bug("the converter crashed: " <> reason)
     Ok(Error(convert.NoRootSpec(message))) -> usage(kind.Arguments, message)
     Ok(Error(convert.Findings(findings))) -> {
-      list.each(findings, fn(f) { io.println(finding_line(f)) })
-      kind.exit_code(
-        list.map(findings, fn(f) { spec_source.line_kind(f.kind) }),
-      )
+      let lines = list.map(findings, finding_line)
+      list.each(lines, fn(l) { io.println(launcher_line.text(l)) })
+      kind.exit_code(list.map(lines, launcher_line.kind))
     }
     Ok(Ok(text)) -> {
       let names = dir.ir(root)
@@ -166,31 +157,25 @@ fn engine_exit(ended: Ended) -> Int {
   }
 }
 
-/// Prints the line of the kind `k` and gives the exit code it ends with.
-fn print(text: String, k: kind.Kind) -> Int {
-  io.println(text)
-  kind.exit_code([k])
+/// Prints the line and gives the exit code its kind ends with.
+fn print(line: Line) -> Int {
+  io.println(launcher_line.text(line))
+  kind.exit_code([launcher_line.kind(line)])
 }
 
 fn usage(k: kind.Usage, message: String) -> Int {
-  print(launcher_line.usage(k, message), kind.Usage(k))
+  print(launcher_line.usage(k, message))
 }
 
 fn system(message: String) -> Int {
-  print(
-    launcher_line.system(kind.SystemError, message),
-    kind.System(kind.SystemError),
-  )
+  print(launcher_line.system(kind.SystemError, message))
 }
 
 fn engine_bug(message: String) -> Int {
-  print(
-    launcher_line.internal(kind.InternalError, message),
-    kind.Internal(kind.InternalError),
-  )
+  print(launcher_line.internal(kind.InternalError, message))
 }
 
-pub fn finding_line(f: Finding) -> String {
+pub fn finding_line(f: Finding) -> Line {
   case f.kind {
     spec_source.Refused(r, at) ->
       launcher_line.restricted(r, f.file, at.line, at.col, f.message)

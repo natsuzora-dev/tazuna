@@ -6,7 +6,7 @@ import gleam/result
 import gleam/string
 import tazuna/internal/dsl_source
 import tazuna/internal/ir.{At}
-import tazuna/internal/kind.{type Kind, type Restricted}
+import tazuna/internal/kind.{type Restricted}
 import tazuna/internal/names.{type Imports}
 
 pub type Source {
@@ -23,14 +23,6 @@ pub type FindingKind {
 
 pub type Finding {
   Finding(kind: FindingKind, file: String, message: String)
-}
-
-/// The kind of the line a finding prints.
-pub fn line_kind(k: FindingKind) -> Kind {
-  case k {
-    Refused(r, _) -> kind.Restricted(r)
-    ConverterBug(_) -> kind.Internal(kind.InternalError)
-  }
 }
 
 /// Where in its file a finding is, where it has a place.

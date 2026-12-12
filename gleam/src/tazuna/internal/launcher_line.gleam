@@ -8,23 +8,37 @@ import gleam/option.{type Option, Some}
 import tazuna/internal/json
 import tazuna/internal/kind
 
+/// A line with its kind, which only this module's constructors make, so a
+/// line's text never names another kind than the one its exit code is of.
+pub opaque type Line {
+  Line(kind: kind.Kind, text: String)
+}
+
+pub fn kind(line: Line) -> kind.Kind {
+  line.kind
+}
+
+pub fn text(line: Line) -> String {
+  line.text
+}
+
 /// A line of a `Internal` kind, with the fields its slots give it.
-pub fn internal(k: kind.Internal, message: String) -> String {
+pub fn internal(k: kind.Internal, message: String) -> Line {
   encode(kind.Internal(k), [Some(#("message", json.Str(message)))])
 }
 
 /// A line of a `Usage` kind, with the fields its slots give it.
-pub fn usage(k: kind.Usage, message: String) -> String {
+pub fn usage(k: kind.Usage, message: String) -> Line {
   encode(kind.Usage(k), [Some(#("message", json.Str(message)))])
 }
 
 /// A line of a `System` kind, with the fields its slots give it.
-pub fn system(k: kind.System, message: String) -> String {
+pub fn system(k: kind.System, message: String) -> Line {
   encode(kind.System(k), [Some(#("message", json.Str(message)))])
 }
 
 /// A line of a `Build` kind, with the fields its slots give it.
-pub fn build(k: kind.Build) -> String {
+pub fn build(k: kind.Build) -> Line {
   encode(kind.Build(k), [])
 }
 
@@ -35,7 +49,7 @@ pub fn restricted(
   line: Int,
   col: Int,
   message: String,
-) -> String {
+) -> Line {
   encode(kind.Restricted(k), [
     Some(#("file", json.Str(file))),
     Some(#("line", json.Int(line))),
@@ -44,8 +58,11 @@ pub fn restricted(
   ])
 }
 
-fn encode(k: kind.Kind, fields: List(Option(#(String, json.Json)))) -> String {
-  json.encode(
-    json.Object([#("kind", json.Str(kind.name(k))), ..option.values(fields)]),
+fn encode(k: kind.Kind, fields: List(Option(#(String, json.Json)))) -> Line {
+  Line(
+    k,
+    json.encode(
+      json.Object([#("kind", json.Str(kind.name(k))), ..option.values(fields)]),
+    ),
   )
 }

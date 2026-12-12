@@ -202,7 +202,7 @@ def launcherConstructor (which name : String) (param : Option String) (kindExpr 
     if required then s!"Some(#({Tazuna.Ir.Literal.printStr key}, {ctor}({key})))"
     else s!"option.map({key}, fn(v) \{ #({Tazuna.Ir.Literal.printStr key}, {ctor}(v)) })"
   pure (s!"/// A line of {which}, with the fields its slots give it.\n" ++
-    s!"pub fn {name}({", ".intercalate params}) -> String \{\n" ++
+    s!"pub fn {name}({", ".intercalate params}) -> Line \{\n" ++
     s!"  encode({kindExpr}, [{", ".intercalate entries}])\n}\n\n")
 
 /-- The launcher's line constructors: one per group of its kinds whose slots name the same fields, taking the
@@ -225,9 +225,14 @@ def lineModule : Except String String := do
     "import gleam/option.{type Option, Some}\n" ++
     "import tazuna/internal/json\n" ++
     "import tazuna/internal/kind\n\n" ++
+    "/// A line with its kind, which only this module's constructors make, so a\n" ++
+    "/// line's text never names another kind than the one its exit code is of.\n" ++
+    "pub opaque type Line {\n  Line(kind: kind.Kind, text: String)\n}\n\n" ++
+    "pub fn kind(line: Line) -> kind.Kind {\n  line.kind\n}\n\n" ++
+    "pub fn text(line: Line) -> String {\n  line.text\n}\n\n" ++
     String.join fns ++
-    "fn encode(k: kind.Kind, fields: List(Option(#(String, json.Json)))) -> String {\n" ++
-    "  json.encode(json.Object([#(\"kind\", json.Str(kind.name(k))), ..option.values(fields)]))\n}\n"
+    "fn encode(k: kind.Kind, fields: List(Option(#(String, json.Json)))) -> Line {\n" ++
+    "  Line(k, json.encode(json.Object([#(\"kind\", json.Str(kind.name(k))), ..option.values(fields)])))\n}\n"
 
 /-- Every exit a kind gives, by its code. -/
 def exitsByCode : List Exit := (Kind.all.map (·.info.exit)).eraseDups.mergeSort (·.code ≤ ·.code)
