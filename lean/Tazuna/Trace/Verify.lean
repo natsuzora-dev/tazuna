@@ -98,12 +98,16 @@ def readIn (s : State v) (b : PartialBinding) : Line → Except NoInput (Input v
     | some x => .ok (.timer ⟨k, x⟩, none)
     | none => .error (unreadable b (v.machines.get k).key w .key name)
   | .request id name c i => do
-    let caller ← (dec b.ids.keyOf v.caller c).elim (.error (unreadable b v.caller c .caller name)) .ok
+    let caller := (dec b.ids.keyOf v.caller c).elim (.error (unreadable b v.caller c .caller name)) .ok
     match finIdx v.commands (·.name == name), finIdx v.queries (·.name == name) with
-    | some k, _ => match dec b.ids.keyOf (v.commands.get k).payload i with
+    | some k, _ => do
+      let caller ← caller
+      match dec b.ids.keyOf (v.commands.get k).payload i with
       | some x => .ok (.command k caller x, some id)
       | none => .error (unreadable b (v.commands.get k).payload i .payload name)
-    | none, some k => match dec b.ids.keyOf (v.queries.get k).payload i with
+    | none, some k => do
+      let caller ← caller
+      match dec b.ids.keyOf (v.queries.get k).payload i with
       | some x => .ok (.query k caller x, some id)
       | none => .error (unreadable b (v.queries.get k).payload i .payload name)
     | none, none => .error (.malformed <| .unlisted .request name)
