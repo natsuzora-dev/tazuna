@@ -202,7 +202,7 @@ def DeclaredV.handle {d e c : Ty} : DeclaredV d e c → HandleName
   | .query x => x.handle
   | .externalCommand n .. | .externalQuery n .. | .topic n .. => n
 
-abbrev DeclaredV.name {r e c : Ty} (d : DeclaredV r e c) : String := d.handle.name
+abbrev DeclaredV.name {d e c : Ty} (decl : DeclaredV d e c) : String := decl.handle.name
 
 def byName {α : Type} (name : α → String) (xs : List α) : List α := xs.mergeSort fun a b => decide (name a ≤ name b)
 

@@ -24,11 +24,11 @@ structure InstanceSlot (L : Layout) {d e : Ty} (m : MachineV d e) where
 def InstanceSlot.slot {L : Layout} {d e : Ty} {m : MachineV d e} (s : InstanceSlot L m) : Slot [L.sort m.key, L.sort m.state] :=
   (s.flag, s.key, s.entry, ())
 
-def instSlotsOf (L : Layout) {r e : Ty} (m : MachineV r e) (d dt n : Nat) (s : Term (.dt d)) : List (InstanceSlot L m) :=
-  (slotsOf d dt n [L.sort m.key, L.sort m.state] s).map fun (f, k, x, ()) => ⟨f, k, x⟩
+def instSlotsOf (L : Layout) {d e : Ty} (m : MachineV d e) (dx dt n : Nat) (s : Term (.dt dx)) : List (InstanceSlot L m) :=
+  (slotsOf dx dt n [L.sort m.key, L.sort m.state] s).map fun (f, k, x, ()) => ⟨f, k, x⟩
 
-theorem instSlotsOf_slot (L : Layout) {r e : Ty} (m : MachineV r e) (d dt n : Nat) (s : Term (.dt d)) :
-    (instSlotsOf L m d dt n s).map InstanceSlot.slot = slotsOf d dt n [L.sort m.key, L.sort m.state] s := by
+theorem instSlotsOf_slot (L : Layout) {d e : Ty} (m : MachineV d e) (dx dt n : Nat) (s : Term (.dt dx)) :
+    (instSlotsOf L m dx dt n s).map InstanceSlot.slot = slotsOf dx dt n [L.sort m.key, L.sort m.state] s := by
   simp only [instSlotsOf, List.map_map]
   exact List.map_id'' (fun _ => rfl) _
 

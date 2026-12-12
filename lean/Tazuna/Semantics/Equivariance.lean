@@ -168,19 +168,19 @@ theorem lookup_rel (hK : K.comparable = true) {t t' : (Ty.table K V).den} {k k' 
 
 end Table
 
-theorem Self.commands_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d ∈ ds, d = d → DeclaredV.Self R d) :
+theorem Self.commands_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
     ∀ x ∈ ds.filterMap DeclaredV.command?, CommandV.Self R x := by
   intro x hx
-  obtain ⟨d, hd, hdx⟩ := List.mem_filterMap.1 hx
-  match d, hdx, h d hd rfl with
+  obtain ⟨decl, hd, hdx⟩ := List.mem_filterMap.1 hx
+  match decl, hdx, h decl hd rfl with
   | .command _, rfl, hs => exact hs
   | .query _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _ | .topic .., h, _ => cases h
 
-theorem Self.queries_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d ∈ ds, d = d → DeclaredV.Self R d) :
+theorem Self.queries_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
     ∀ x ∈ ds.filterMap DeclaredV.query?, QueryV.Self R x := by
   intro x hx
-  obtain ⟨d, hd, hdx⟩ := List.mem_filterMap.1 hx
-  match d, hdx, h d hd rfl with
+  obtain ⟨decl, hd, hdx⟩ := List.mem_filterMap.1 hx
+  match decl, hdx, h decl hd rfl with
   | .query _, rfl, hs => exact hs
   | .command _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _ | .topic .., h, _ => cases h
 

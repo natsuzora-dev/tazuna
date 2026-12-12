@@ -299,13 +299,13 @@ theorem nodup_of_append {α : Type} {f : α → Nat} {l l' : List α} {m : Nat} 
   rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ e
   exact absurd (hlt x hx) (by rw [e]; exact Nat.not_lt.2 (hge y hy))
 
-def fireKey {r e : Ty} (m : MachineV r e) (data : r.den0) (now : Int) (k : m.key.den0) :
+def fireKey {d e : Ty} (m : MachineV d e) (data : d.den0) (now : Int) (k : m.key.den0) :
     List (Instance m) → Option (List (Instance m) × List (Requester × RequestV e))
   | [] => Option.none
   | i :: is =>
     if (Ty.semWith Dsl.base m.key).2 k i.key then
       match timerOf data i with
-      | some (d, target) => if d ≤ now then some ((enter m data now i.key target).1 :: is,
+      | some (due, target) => if due ≤ now then some ((enter m data now i.key target).1 :: is,
           (enter m data now i.key target).2) else Option.none
       | Option.none => Option.none
     else (fireKey m data now k is).map fun x => (i :: x.1, x.2)

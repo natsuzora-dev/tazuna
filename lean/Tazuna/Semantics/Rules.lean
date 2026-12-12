@@ -296,7 +296,7 @@ theorem Ty.beq_isKeyableFields : (ts : List (Field Ty)) → Ty.isKeyableFields t
 end
 
 section
-variable {r e c : Ty}
+variable {d e c : Ty}
 
 
 def DeclKind.text : DeclKind → String
@@ -310,24 +310,24 @@ def DeclKind.isExternal : DeclKind → Bool
   | .externalCommand | .externalQuery => true
   | .command | .query | .topic => false
 
-def DeclaredV.kind : DeclaredV r e c → DeclKind
+def DeclaredV.kind : DeclaredV d e c → DeclKind
   | .command .. => .command
   | .query .. => .query
   | .externalCommand .. => .externalCommand
   | .externalQuery .. => .externalQuery
   | .topic .. => .topic
 
-def DeclaredV.types : DeclaredV r e c → List Ty
-  | .command x => [r, e, c, x.payload, x.rejection]
-  | .query x => [r, c, x.payload, x.result]
+def DeclaredV.types : DeclaredV d e c → List Ty
+  | .command x => [d, e, c, x.payload, x.rejection]
+  | .query x => [d, c, x.payload, x.result]
   | .externalCommand _ i o j _ => [i, o, j]
   | .externalQuery _ i o _ _ => [i, o]
   | .topic _ t _ => [t]
 
-def DeclaredV.wireTypes : DeclaredV r e c → List Ty
+def DeclaredV.wireTypes : DeclaredV d e c → List Ty
   | .command x => [x.payload, x.rejection]
   | .query x => [x.payload, x.result]
-  | d => d.types
+  | decl => decl.types
 
 structure HandleKey where
   kind : DeclKind
@@ -347,15 +347,15 @@ theorem HandleKey.same_iff {a b : HandleKey} :
   · rintro ⟨hk, hn, ht⟩
     exact ⟨⟨hk, hn⟩, ht ▸ Ty_sames_self _⟩
 
-def DeclaredV.key (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.handle, d.types⟩
+def DeclaredV.key (decl : DeclaredV d e c) : HandleKey := ⟨decl.kind, decl.handle, decl.types⟩
 
 /-- What a sent handle is found by (`HandleSite.names`): with the reach, so a `OwnAllowed` handle finds a command or
 query that admits the service (`CommandV.own`). -/
-def DeclaredV.wireKey (d : DeclaredV r e c) : HandleKey :=
-  ⟨d.kind, d.handle, match d with
+def DeclaredV.wireKey (decl : DeclaredV d e c) : HandleKey :=
+  ⟨decl.kind, decl.handle, match decl with
     | .command x => [x.payload, x.rejection, x.reach]
     | .query x => [x.payload, x.result, x.reach]
-    | d => d.types⟩
+    | decl => decl.types⟩
 
 end
 
@@ -433,11 +433,11 @@ def wireTypes : HandleSite → List Ty
   | .query _ _ _ i o k => [i, o, k]
   | h => h.types
 
-def declaredBy {r e c : Ty} (h : HandleSite) (n : HandleName) (d : DeclaredV r e c) : Bool :=
-  d.key.same ⟨h.kind, n, h.types⟩
+def declaredBy {d e c : Ty} (h : HandleSite) (n : HandleName) (decl : DeclaredV d e c) : Bool :=
+  decl.key.same ⟨h.kind, n, h.types⟩
 
-def names {r e c : Ty} (h : HandleSite) (d : DeclaredV r e c) : Bool :=
-  d.wireKey.same ⟨h.kind, h.handle, h.wireTypes⟩
+def names {d e c : Ty} (h : HandleSite) (decl : DeclaredV d e c) : Bool :=
+  decl.wireKey.same ⟨h.kind, h.handle, h.wireTypes⟩
 
 theorem names_command {n : HandleName} {d e c i j k d' e' c' : Ty} {x : CommandV d' e' c'} :
     (HandleSite.command n d e c i j k).names (.command x) = true ↔
@@ -842,10 +842,10 @@ theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : r
     (hr : r ∈ rules) : r f = [] :=
   List.flatMap_eq_nil_iff.1 h r hr
 
-def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
+def ServiceV.inputKind {d e c : Ty} (v : ServiceV) : DeclaredV d e c → Bool
   | .topic n t _ => v.subscriptions.any fun sub => sub.handle == n && (Ty.same sub.event t).isSome
-  | d@(.command _) | d@(.query _) => v.declarations.any (·.key.same d.key)
-  | d => v.declared.any fun (_, d') => d'.key.same d.key
+  | decl@(.command _) | decl@(.query _) => v.declarations.any (·.key.same decl.key)
+  | decl => v.declared.any fun (_, decl') => decl'.key.same decl.key
 
 def DeclKind.named (k : DeclKind) : Option String → String → String
   | some o, n => s!"{k.text} {o}.{n}"

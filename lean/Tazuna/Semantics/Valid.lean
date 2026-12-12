@@ -99,28 +99,28 @@ theorem event_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : StateB
   erw [BelowCounter, applyEvents_fresh]; exact applyEvents_self hv _ _ _ ha0 hevs
 
 section Fire
-variable {r e : Ty} {n : Nat}
+variable {d e : Ty} {n : Nat}
 
-theorem insts_self {m : MachineV r e} (hk : m.key.comparable = true) (hst : m.state.comparable = true)
+theorem insts_self {m : MachineV d e} (hk : m.key.comparable = true) (hst : m.state.comparable = true)
     {l : Instances m} (hl : ∀ P : PartialBijection, P.Fixes n → Instances.Rel P l l) :
     ∀ i ∈ l.1, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i := by
   intro i hi P hP
   obtain ⟨j, -, hk', hs'⟩ := (hl _ (PartialBijection.below_fixes n)).mem_left hi
   exact ⟨Ty.self_of_below hP _ hk hk', Ty.self_of_below hP _ hst hs'⟩
 
-theorem insts_rel {m : MachineV r e} {l : Instances m}
+theorem insts_rel {m : MachineV d e} {l : Instances m}
     (h : ∀ i ∈ l.1, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) :
     ∀ P : PartialBijection, P.Fixes n → Instances.Rel P l l :=
   fun P hP => Multi.of_forall2 (forall2_refl_of fun i hi => h i hi P hP)
 
-theorem fired_self {m : MachineV r e} (hm : m.Equivariant) {data : r.den0}
-    (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r data data) (now : Int) {i : Instance m}
+theorem fired_self {m : MachineV d e} (hm : m.Equivariant) {data : d.den0}
+    (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P d data data) (now : Int) {i : Instance m}
     (hi : ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) :
     (∀ P : PartialBijection, P.Fixes n → Instance.Rel P (fired m data now i).1 (fired m data now i).1) ∧
       ∀ x ∈ (fired m data now i).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x := by
   unfold fired
   split
-  · next d target ht =>
+  · next due target ht =>
     have htg : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P m.state target target := fun P hP => by
       have h := timerAt_rel hm (hdata P hP) (hi P hP).1 (hi P hP).2
       simp only [timerOf] at ht
@@ -130,8 +130,8 @@ theorem fired_self {m : MachineV r e} (hm : m.Equivariant) {data : r.den0}
       fun x hx P hP => forall2_self (enter_rel hm (hdata P hP) (PartialBijection.point_of_eq (rfl : now = now)) (hi P hP).1 (htg P hP)).2 x hx⟩
   · exact ⟨hi, fun _ hx => nomatch hx⟩
 
-theorem fireKey_self {m : MachineV r e} (hm : m.Equivariant) {data : r.den0}
-    (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r data data) (now : Int) (k : m.key.den0) :
+theorem fireKey_self {m : MachineV d e} (hm : m.Equivariant) {data : d.den0}
+    (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P d data data) (now : Int) (k : m.key.den0) :
     (l : List (Instance m)) → (∀ i ∈ l, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) →
     ∀ {x}, fireKey m data now k l = some x →
     (∀ i ∈ x.1, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) ∧
@@ -143,7 +143,7 @@ theorem fireKey_self {m : MachineV r e} (hm : m.Equivariant) {data : r.den0}
     unfold fireKey at h
     split at h
     · split at h
-      · next d tg ht =>
+      · next due tg ht =>
         split at h
         · cases h
           have hfe : fired m data now i = enter m data now i.key tg := by unfold fired; rw [ht]
@@ -162,8 +162,8 @@ theorem fireKey_self {m : MachineV r e} (hm : m.Equivariant) {data : r.den0}
       · exact hi
       · exact ih.1 j hj
 
-theorem fireAt_self {data : r.den0} (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r data data)
-    (now : Int) : {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equivariant ∧ m.state.comparable = true) → (j : Fin ms.length) →
+theorem fireAt_self {data : d.den0} (hdata : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P d data data)
+    (now : Int) : {ms : List (MachineV d e)} → (∀ m ∈ ms, m.Equivariant ∧ m.state.comparable = true) → (j : Fin ms.length) →
     (k : (ms.get j).key.den0) → (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) →
     ∀ {x}, fireAt data now j k l = some x →
     (∀ P : PartialBijection, P.Fixes n → Machines.Rel P x.1 x.1) ∧ ∀ y ∈ x.2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P y y

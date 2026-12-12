@@ -63,20 +63,20 @@ structure CommandLike {d e c : Ty} {x : CommandV d e c} (cc : CommandCode L x) :
   decide : Like _ cc.decide cc.decide
   ensures : RulesLike cc.ensures
 
-theorem commandCode_like {r e c : Ty} {x : CommandV r e c} {cc : CommandCode L x} {k : Term .bool}
+theorem commandCode_like {d e c : Ty} {x : CommandV d e c} {cc : CommandCode L x} {k : Term .bool}
     (h : CommandCode.of L x = .ok (cc, k)) : CommandLike cc := by
   simp only [CommandCode.of] at h
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
-  obtain ⟨⟨d, c2⟩, h2, h⟩ := bind_ok.1 h
+  obtain ⟨⟨dx, c2⟩, h2, h⟩ := bind_ok.1 h
   obtain ⟨⟨n, c3⟩, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   exact ⟨ruleCodes_like _ _ _ h1, closure_self _ h2, ruleCodes_like _ _ _ h3⟩
 
-theorem queryCode_like {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {k : Term .bool}
+theorem queryCode_like {d c : Ty} {q : QueryV d c} {qc : QueryCode L q} {k : Term .bool}
     (h : QueryCode.of L q = .ok (qc, k)) : RulesLike qc.validates ∧ Like _ qc.resolve qc.resolve := by
   simp only [QueryCode.of] at h
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
-  obtain ⟨⟨d, c2⟩, h2, h⟩ := bind_ok.1 h
+  obtain ⟨⟨dx, c2⟩, h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   exact ⟨ruleCodes_like _ _ _ h1, closure_self _ h2⟩
 

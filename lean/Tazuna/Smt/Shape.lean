@@ -47,14 +47,14 @@ def shapesT (hd : d.termCoded = true) :
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {r e : Ty}
+variable {M : Model} {L : Layout} {T : List TypeDecl} {d e : Ty}
 
-theorem deq_iff (m : MachineV r e) (hpl : m.key.isKeyable = true) (a b : m.key.den) :
+theorem deq_iff (m : MachineV d e) (hpl : m.key.isKeyable = true) (a b : m.key.den) :
     Ty.deq m.key a b = true ↔ a = b := by
   rw [deq_down m, Ty.beq_isKeyable _ hpl]
   exact ⟨fun h => by rw [← Ty.up_down _ m.key_isStructureFree a, h, Ty.up_down], fun h => h ▸ rfl⟩
 
-theorem keys_of_erls (m : MachineV r e) (hor : m.key.orderable = true) (ho : m.key.ordered = true)
+theorem keys_of_erls (m : MachineV d e) (hor : m.key.orderable = true) (ho : m.key.ordered = true)
     {l : List (Step.Instance m)} {ks : List m.key.den0}
     (h : l.map (fun i => Ty.erl m.key i.key) = ks.map (Ty.erl m.key)) : l.map (·.key) = ks := by
   have hinj : Function.Injective (Ty.erl m.key) := fun a b hab =>
@@ -75,7 +75,7 @@ theorem holds_or_of {a b : Term .bool} (h : (b.denote M).toBool = true) : Holds 
   show ((a.denote M).toBool || (b.denote M).toBool) = true
   rw [h, Bool.or_true]
 
-theorem inBag_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {SB : List (Slot [L.sort m.key])}
+theorem inBag_holds (m : MachineV d e) {hkT : m.key.termCoded = true} {SB : List (Slot [L.sort m.key])}
     {svB : List (Bool × List Val)} {ysB : List m.key.den}
     (hSB : SlotsDen M SB svB) (hyB : Holds2 (EBag L m.key) ysB svB) :
     (So : List (InstanceSlot L m)) → (sv : List (Bool × List Val)) → (ys : List (m.key.den × m.state.den)) →
@@ -118,7 +118,7 @@ theorem inBag_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {SB : List
         · exact inBag_holds m hSB hyB So sv ys hS hys (fun y' hy' => hall y' (List.mem_cons_of_mem _ hy')) h2 t' ht'
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
-theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : List (InstanceSlot L m)}
+theorem inTable_holds (m : MachineV d e) {hkT : m.key.termCoded = true} {So : List (InstanceSlot L m)}
     {sv : List (Bool × List Val)}
     {ys : List (m.key.den × m.state.den)} (hS : SlotsDen M (So.map InstanceSlot.slot) sv)
     (hh : Holds2 (ETab L m.key m.state) ys sv) :
@@ -156,32 +156,32 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
         · exact inTable_holds m hS hh SB svB ysB hSB hys (fun y' hy' => hall y' (List.mem_cons_of_mem _ hy')) h2 t' ht'
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
-theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (dat : r.den0) {data : Term (L.sort r)}
-    (hdata : RelV L r (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (tbl : m.table.den0) {x : Term (L.sort m.table)}
+theorem shape_holds (m : MachineV d e) (hor : m.key.orderable = true) (dat : d.den0) {data : Term (L.sort d)}
+    (hdata : RelV L d (Ty.up _ m.data_isStructureFree dat) (data.denote M)) (tbl : m.table.den0) {x : Term (L.sort m.table)}
     (htbl : RelV L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
-    (hk : (instancesOf m tbl).map (·.key) = m.keysAt dat) {c : Term .bool} {hrT : r.termCoded = true}
-    {hkT : m.key.termCoded = true} (henc : shapeT L hrT m hkT x data = .ok c) :
+    (hk : (instancesOf m tbl).map (·.key) = m.keysAt dat) {c : Term .bool} {hdT : d.termCoded = true}
+    {hkT : m.key.termCoded = true} (henc : shapeT L hdT m hkT x data = .ok c) :
     Holds M c := by
   have hpl := Ty.isKeyable_of_orderable _ hor
   have hkd := m.key_isStructureFree
   obtain ⟨⟨ic, c1⟩, g1, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨bag, c0⟩, h6, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨db, nb, dtb⟩, h8, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨dx, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨inBag, h9, henc⟩ := bind_ok.1 henc
   obtain ⟨inTable, h10, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  generalize hrcd' : Code.ofSorted r data hrT = rcd at h6
+  generalize hrcd' : Code.ofSorted d data hdT = dcd at h6
   refine holds_ite_hit.2 fun hc => ?_
   obtain ⟨hc1, hc0⟩ := (holds_andT _ _).1 hc
-  have hbagd : (Ty.fn [r] (.bag m.key)).isStructureFree = true := m.instances.ht
+  have hbagd : (Ty.fn [d] (.bag m.key)).isStructureFree = true := m.instances.ht
   have hi := m.instances.code_fn g1 hc1
-  have hrcd : Smt.Rel M L r (Ty.up _ m.data_isStructureFree dat) rcd := hrcd' ▸ (rel_ofSorted _).2 hdata
-  have hargs : (Ty.tuple [r]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, m.data_isStructureFree]
+  have hrcd : Smt.Rel M L d (Ty.up _ m.data_isStructureFree dat) dcd := hrcd' ▸ (rel_ofSorted _).2 hdata
+  have hargs : (Ty.tuple [d]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, m.data_isStructureFree]
   have hbagT : (Ty.bag m.key).isStructureFree = true := by simp [Ty.isStructureFree, hkd]
   have hbag : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (dat, ()))) bag := by
-    have hrels : Smt.Rels M L [r] (Ty.up (.tuple [r]) hargs (dat, ())) (rcd, ()) := by
-      show Smt.Rel M L _ (Ty.up (.tuple [r]) hargs (dat, ())).1 rcd ∧ True
+    have hrels : Smt.Rels M L [d] (Ty.up (.tuple [d]) hargs (dat, ())) (dcd, ()) := by
+      show Smt.Rel M L _ (Ty.up (.tuple [d]) hargs (dat, ())).1 dcd ∧ True
       erw [Ty.up_tuple _ _ _ m.data_isStructureFree rfl]; exact ⟨hrcd, trivial⟩
     have := hi _ _ hrels bag c0 h6 hc0
     erw [Ty.up_fn _ _ _ hargs hbagT] at this
@@ -222,8 +222,8 @@ theorem shapes_holds {v : ServiceV} (dat : v.data.den0) {data : Term (L.sort v.d
     (ms : List (MachineV v.data v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered = true) →
     (∀ sm ∈ sms.toSigma, sm.2.1.map (fun i => Ty.erl sm.1.key i.key) = (sm.1.keysAt dat).map (Ty.erl sm.1.key)) →
-    {c : Term .bool} → {hrT : v.data.termCoded = true} → {hkT : ∀ m ∈ ms, m.key.termCoded = true} →
-    shapesT L hrT ms hkT xs data = .ok c → Holds M c
+    {c : Term .bool} → {hdT : v.data.termCoded = true} → {hkT : ∀ m ∈ ms, m.key.termCoded = true} →
+    shapesT L hdT ms hkT xs data = .ok c → Holds M c
   | [], .nil, .nil, _, _, _, c, _, _, h => by
     simp only [shapesT, pure, Except.pure, Except.ok.injEq] at h; subst h; exact holds_tt
   | m :: ms, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hk, hsh, c, _, _, h => by

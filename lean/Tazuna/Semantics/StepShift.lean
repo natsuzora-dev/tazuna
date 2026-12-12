@@ -364,10 +364,10 @@ theorem finish_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s0 s0' : St
     | nil => exact ⟨hb.1, trivial, hb.2.1, hb.2.2.1⟩
 
 section Fire
-variable {r e : Ty}
+variable {d e : Ty}
 
-theorem fireKey_ren {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0}
-    (hdata : Ty.rel0 R.ctr r data data') {now now' : Int} (hnow : R.ctr.point .ms now now')
+theorem fireKey_ren {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0}
+    (hdata : Ty.rel0 R.ctr d data data') {now now' : Int} (hnow : R.ctr.point .ms now now')
     {k k' : m.key.den0} (hk : Ty.rel0 R.ctr m.key k k') : {l l' : List (Instance m)} → Instances.Renaming R.ctr l l' →
     Option.Rel (fun x y => Instances.Renaming R.ctr x.1 y.1 ∧ Forall2 (Started.Rel R.ctr) x.2 y.2)
       (fireKey m data now k l) (fireKey m data' now' k' l')
@@ -386,16 +386,16 @@ theorem fireKey_ren {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0
       cases ht with
       | none => exact .none
       | @some a b hab =>
-        obtain ⟨d, tg⟩ := a
-        obtain ⟨d', tg'⟩ := b
+        obtain ⟨due, tg⟩ := a
+        obtain ⟨due', tg'⟩ := b
         have hle := (ValRen.point_ms_iff hab.1 hnow).2.1
         dsimp only
-        by_cases hd : d ≤ now
-        · have hd' : d' ≤ now' := hle.1 hd
+        by_cases hd : due ≤ now
+        · have hd' : due' ≤ now' := hle.1 hd
           simp only [hd, hd', ↓reduceIte]
           have he := enter_rel hm hdata hnow hi.1 hab.2
           exact .some ⟨⟨he.1, h⟩, he.2⟩
-        · have hd' : ¬ d' ≤ now' := fun h' => hd (hle.2 h')
+        · have hd' : ¬ due' ≤ now' := fun h' => hd (hle.2 h')
           simp only [hd, hd', ↓reduceIte]
           exact .none
     · have ih := fireKey_ren hm hdata hnow hk h
@@ -408,9 +408,9 @@ theorem fireKey_ren {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0
       | some hx => exact .some ⟨⟨hi, hx.1⟩, hx.2⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-theorem fireAt_ren {data data' : r.den0} (hdata : Ty.rel0 R.ctr r data data')
+theorem fireAt_ren {data data' : d.den0} (hdata : Ty.rel0 R.ctr d data data')
     {now now' : Int} (hnow : R.ctr.point .ms now now') :
-    {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equivariant) → (j : Fin ms.length) → {k k' : (ms.get j).key.den0} →
+    {ms : List (MachineV d e)} → (∀ m ∈ ms, m.Equivariant) → (j : Fin ms.length) → {k k' : (ms.get j).key.den0} →
     Ty.rel0 R.ctr _ k k' → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Option.Rel (fun x y => Machines.Renaming R.ctr x.1 y.1 ∧ Forall2 (Started.Rel R.ctr) x.2 y.2)
       (fireAt data now j k l) (fireAt data' now' j k' l')
@@ -418,10 +418,10 @@ theorem fireAt_ren {data data' : r.den0} (hdata : Ty.rel0 R.ctr r data data')
   | m :: _, hms, ⟨0, _⟩, k, k', hk, .cons l rest, .cons l' rest', hlr => by
     obtain ⟨hl, hr⟩ : _ ∧ _ := hlr
     have hone := fireKey_ren (hms m List.mem_cons_self) hdata hnow hk hl
-    have e : ∀ (k : m.key.den0) (l : Instances m) (now : Int) (data : r.den0),
+    have e : ∀ (k : m.key.den0) (l : Instances m) (now : Int) (data : d.den0),
         (fireAt data now (ms := m :: _) ⟨0, by simp⟩ k (.cons l rest)) =
           (fireIn m data now k l).map fun x => (.cons x.1 rest, x.2) := fun _ _ _ _ => rfl
-    have e' : ∀ (k : m.key.den0) (l : Instances m) (now : Int) (data : r.den0),
+    have e' : ∀ (k : m.key.den0) (l : Instances m) (now : Int) (data : d.den0),
         (fireAt data now (ms := m :: _) ⟨0, by simp⟩ k (.cons l rest')) =
           (fireIn m data now k l).map fun x => (.cons x.1 rest', x.2) := fun _ _ _ _ => rfl
     rw [e, e', ← fireIn_val m data now k l, ← fireIn_val m data' now' k' l'] at *

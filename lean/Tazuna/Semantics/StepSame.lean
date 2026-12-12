@@ -18,15 +18,15 @@ theorem Ty.same_of_deq {t : Ty} (hc : t.comparable = true) {x y : t.den0} (h : t
 namespace Step
 
 section Machine
-variable {r e : Ty}
+variable {d e : Ty}
 
-abbrev Instances.Shift (d : Int) {m : MachineV r e} : List (Instance m) → List (Instance m) → Prop :=
-  Instances.Renaming (ValRen.shifted d)
+abbrev Instances.Shift (shift : Int) {m : MachineV d e} : List (Instance m) → List (Instance m) → Prop :=
+  Instances.Renaming (ValRen.shifted shift)
 
-abbrev Machines.Shift (d : Int) {ms : List (MachineV r e)} : Machines ms → Machines ms → Prop :=
-  Machines.Renaming (ValRen.shifted d)
+abbrev Machines.Shift (shift : Int) {ms : List (MachineV d e)} : Machines ms → Machines ms → Prop :=
+  Machines.Renaming (ValRen.shifted shift)
 
-abbrev Machines.Same {ms : List (MachineV r e)} : Machines ms → Machines ms → Prop := Machines.Shift 0
+abbrev Machines.Same {ms : List (MachineV d e)} : Machines ms → Machines ms → Prop := Machines.Shift 0
 
 end Machine
 

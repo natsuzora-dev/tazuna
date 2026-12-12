@@ -281,14 +281,14 @@ theorem forall2_find? {α β : Type} {r : α → β → Prop} {p : α → Bool} 
 namespace Step
 
 section Machine
-variable {r e : Ty}
+variable {d e : Ty}
 
-structure _root_.Tazuna.Ir.MachineV.Equivariant (m : MachineV r e) : Prop where
+structure _root_.Tazuna.Ir.MachineV.Equivariant (m : MachineV d e) : Prop where
   key : m.key.comparable = true
   self : ∀ R, m.Self R
 
-theorem _root_.Tazuna.Ir.MachineV.Equivariant.entry {m : MachineV r e} (hm : m.Equivariant) (R : ValRen) {xs ys}
-    (h : Ty.rel0 R (.tuple [Ty.machineContext r m.key m.state]) xs ys) :
+theorem _root_.Tazuna.Ir.MachineV.Equivariant.entry {m : MachineV d e} (hm : m.Equivariant) (R : ValRen) {xs ys}
+    (h : Ty.rel0 R (.tuple [Ty.machineContext d m.key m.state]) xs ys) :
     Ty.relV R (.list (.dsl .request [e])) (m.entry.apply xs) (m.entry.apply ys) :=
   RequestFun.apply_rel m.entry (hm.self R).entry h
 
@@ -309,7 +309,7 @@ theorem broken_rel : {xs ys : Ty.rules.den0} → Ty.rel0 R Ty.rules xs ys → br
 theorem rulesAt_rel {t : Ty} {x x' : t.den0} (hx : Ty.rel0 R t x x') :
     {rs : List (RuleV t)} → RuleV.Self R rs → Ty.rel0 R Ty.rules (rulesAt rs x) (rulesAt rs x')
   | [], _ => trivial
-  | r :: _, h => ⟨⟨rfl, (h r List.mem_cons_self).fn (x, ()) (x', ()) ⟨hx, trivial⟩, trivial⟩,
+  | d :: _, h => ⟨⟨rfl, (h d List.mem_cons_self).fn (x, ()) (x', ()) ⟨hx, trivial⟩, trivial⟩,
       rulesAt_rel hx (fun y hy => h y (List.mem_cons_of_mem _ hy))⟩
 
 theorem broken_rulesAt_rel {t : Ty} {rs : List (RuleV t)} (h : RuleV.Self R rs) {x x' : t.den0}
@@ -320,11 +320,11 @@ theorem timerVal_rel {st : Ty} {x y : (Ty.option (Ty.timer st)).den0}
     (h : Ty.rel0 R (Ty.option (Ty.timer st)) x y) :
     Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R st a.2 b.2) (timerVal x) (timerVal y) := by
   match x, y, h with
-  | .inl (.inl (d, t, ()), ()), .inl (.inl (d', t', ()), ()), ⟨⟨hd, ht, _⟩, _⟩ =>
+  | .inl (.inl (due, t, ()), ()), .inl (.inl (due', t', ()), ()), ⟨⟨hd, ht, _⟩, _⟩ =>
     exact .some ⟨hd, ht⟩
   | .inr _, .inr _, _ => exact .none
 
-theorem timerAt_rel {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0} (hdata : Ty.rel0 R r data data')
+theorem timerAt_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0} (hdata : Ty.rel0 R d data data')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
     Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R m.state a.2 b.2) (m.timerAt data k st)
       (m.timerAt data' k' st') := by
@@ -334,17 +334,17 @@ theorem timerAt_rel {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0
   | none => exact .none
   | some t => exact timerVal_rel ((hself t ht).fn _ _ ⟨⟨hdata, hk, hst, trivial⟩, trivial⟩)
 
-theorem enter_rel {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0} (hdata : Ty.rel0 R r data data')
+theorem enter_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0} (hdata : Ty.rel0 R d data data')
     {now now' : Int} (hnow : R.point .ms now now') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
     {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
     Instance.Rel R (enter m data now k st).1 (enter m data' now' k' st').1 ∧
       Forall2 (Started.Rel R) (enter m data now k st).2 (enter m data' now' k' st').2 := by
-  have hctx : Ty.rel0 R (.tuple [Ty.machineContext r m.key m.state]) (.inl (data, k, st, now, ()), ())
+  have hctx : Ty.rel0 R (.tuple [Ty.machineContext d m.key m.state]) (.inl (data, k, st, now, ()), ())
       (.inl (data', k', st', now', ()), ()) := ⟨⟨hdata, hk, hst, hnow, trivial⟩, trivial⟩
   refine ⟨⟨hk, hst⟩, ?_⟩
   exact forall2_map2 (fun _ _ h => ⟨.machine _ (.mk hk), h⟩) (hm.entry R hctx)
 
-theorem find_rel {m : MachineV r e} (hm : m.Equivariant) {l l' : Instances m} (hl : Instances.Rel R l l')
+theorem find_rel {m : MachineV d e} (hm : m.Equivariant) {l l' : Instances m} (hl : Instances.Rel R l l')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
     Option.Rel (Instance.Rel R) (l.1.find? (m.key.deq0 k ·.key)) (l'.1.find? (m.key.deq0 k' ·.key)) := by
   obtain ⟨zs, h, hz⟩ := hl
@@ -361,11 +361,11 @@ theorem find_rel {m : MachineV r e} (hm : m.Equivariant) {l l' : Instances m} (h
   exact pairwise_eq_of hdz ha hb (fun h => by rw [h] at hab; cases hab)
     (fun h => by rw [Ty.deq0_symm hm.key hab] at h; cases h)
 
-def Reacted.Rel (R : ValRen) {m : MachineV r e} (p q : Instance m × List (Requester × RequestV e)) : Prop :=
+def Reacted.Rel (R : ValRen) {m : MachineV d e} (p q : Instance m × List (Requester × RequestV e)) : Prop :=
   Instance.Rel R p.1 q.1 ∧ Forall2 (Started.Rel R) p.2 q.2
 
-theorem reactKey_of_find {m : MachineV r e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
-    {data data' : r.den0} (hdata : Ty.rel0 R r data data') {now now' : Int} (hnow : R.point .ms now now')
+theorem reactKey_of_find {m : MachineV d e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
+    {data data' : d.den0} (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
     (hf : Option.Rel (Instance.Rel R) (insts.find? (m.key.deq0 k ·.key)) (insts'.find? (m.key.deq0 k' ·.key))) :
     Reacted.Rel R (reactKey m insts data now ev k) (reactKey m insts' data' now' ev' k') := by
@@ -388,14 +388,14 @@ theorem reactKey_of_find {m : MachineV r e} (hm : m.Equivariant) {insts insts' :
     | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hdata hnow hk hs
     | .inl (), .inl (), _ => exact ⟨⟨hk, hi.2⟩, trivial⟩
 
-theorem reactKey_rel {m : MachineV r e} (hm : m.Equivariant) {insts insts' : Instances m} (hl : Instances.Rel R insts insts')
-    {data data' : r.den0} (hdata : Ty.rel0 R r data data') {now now' : Int} (hnow : R.point .ms now now')
+theorem reactKey_rel {m : MachineV d e} (hm : m.Equivariant) {insts insts' : Instances m} (hl : Instances.Rel R insts insts')
+    {data data' : d.den0} (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
     Reacted.Rel R (reactKey m insts.1 data now ev k) (reactKey m insts'.1 data' now' ev' k') :=
   reactKey_of_find hm hdata hnow hev hk (find_rel hm hl hk)
 
-theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0}
-    (hdata : Ty.rel0 R r data data') :
+theorem instanceKeys_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0}
+    (hdata : Ty.rel0 R d data data') :
     Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (data, ())))
       (dedupBy m.key.deq0 (m.instances.fn (data', ()))) := by
   obtain ⟨zs, h, hz⟩ := (hm.self R).instances.fn (data, ()) (data', ()) ⟨hdata, trivial⟩
@@ -403,8 +403,8 @@ theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equivariant) {data data' : r
     (fun _ _ _ _ => Ty.rel0_deq m.key hm.key) h)).comp
     (dedupBy_perm_multi (Ty.canon_iff m.key hm.key) hz)).imp fun _ _ ⟨_, h1, h2⟩ => Ty.rel0_deq_right hm.key h1 h2
 
-theorem machineStep_rel {m : MachineV r e} (hm : m.Equivariant) {data data' : r.den0}
-    (hdata : Ty.rel0 R r data data') {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
+theorem machineStep_rel {m : MachineV d e} (hm : m.Equivariant) {data data' : d.den0}
+    (hdata : Ty.rel0 R d data data') {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
     (hev : Ty.rel0 R e ev ev') {insts insts' : Instances m} (hl : Instances.Rel R insts insts') :
     Instances.Rel R (machineStep data now ev m insts).1 (machineStep data' now' ev' m insts').1 ∧
       Multi (Started.Rel R) (machineStep data now ev m insts).2 (machineStep data' now' ev' m insts').2 := by
@@ -415,9 +415,9 @@ theorem machineStep_rel {m : MachineV r e} (hm : m.Equivariant) {data data' : r.
   have hr := hs.map (r' := Reacted.Rel R) (fun _ _ hk => reactKey_rel hm hl hdata hnow hev hk)
   exact ⟨hr.map fun _ _ h => h.1, hr.flatMap fun _ _ h => Multi.of_forall2 h.2⟩
 
-theorem reactMachines_rel {data data' : r.den0} (hdata : Ty.rel0 R r data data')
+theorem reactMachines_rel {data data' : d.den0} (hdata : Ty.rel0 R d data data')
     {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') :
-    {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Rel R l l' →
+    {ms : List (MachineV d e)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Rel R l l' →
     Machines.Rel R (reactMachines data now ev l).1 (reactMachines data' now' ev' l').1 ∧
       Multi (Started.Rel R) (reactMachines data now ev l).2 (reactMachines data' now' ev' l').2
   | [], _, .nil, .nil, _ => ⟨trivial, Multi.nil⟩

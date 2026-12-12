@@ -435,9 +435,9 @@ theorem Defs.tysIn : {G : List Ty} → (D : Defs G) → ArgsWith Q (D.collect pr
 theorem Program.tysIn {t : Ty} (p : Program t) (ha : ArgsWith Q (p.defs.collect primArgsC)) : TysIn Q t p.eval :=
   Defs.tysIn p.defs ha p.root
 
-theorem DeclaredV.TysWithin.wire {r e c : Ty} {d : DeclaredV r e c} (h : d.TysWithin Q) :
-    ∀ t ∈ d.wireTypes, Q t := by
-  cases d <;> simp_all [DeclaredV.TysWithin, DeclaredV.wireTypes, DeclaredV.types]
+theorem DeclaredV.TysWithin.wire {d e c : Ty} {decl : DeclaredV d e c} (h : decl.TysWithin Q) :
+    ∀ t ∈ decl.wireTypes, Q t := by
+  cases decl <;> simp_all [DeclaredV.TysWithin, DeclaredV.wireTypes, DeclaredV.types]
 
 theorem ServiceV.TysWithin.command {v : ServiceV} (h : v.TysWithin Q) {x : CommandV v.data v.event v.caller}
     (hx : x ∈ v.commands) : Q x.payload ∧ Q x.rejection := by

@@ -5,8 +5,8 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-def dueOf {r e : Ty} {m : MachineV r e} (dat : r.den0) (now : Int) (i : Step.Instance m) : Option Int :=
-  (Step.timerOf dat i).bind fun (d, _) => if d ≤ now then some d else none
+def dueOf {d e : Ty} {m : MachineV d e} (dat : d.den0) (now : Int) (i : Step.Instance m) : Option Int :=
+  (Step.timerOf dat i).bind fun (due, _) => if due ≤ now then some due else none
 
 def dueSlots {L : Layout} {d e : Ty} {m : MachineV d e} (O : Found L (Ty.option (Ty.timer m.state))) (dtm : Nat)
     (St : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) (now : Term .int) : List (Term .bool) :=

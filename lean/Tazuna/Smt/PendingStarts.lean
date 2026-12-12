@@ -49,7 +49,7 @@ theorem pendingSlot_at (L : Layout) {e : Ty} (shs : List (PendingShape e)) {d dt
   rw [← pendingSlotsOf_slot, List.getElem?_map]; simp [pendingSlotsOf, hi]
 
 section
-variable (L : Layout) (T : List TypeDecl) {r e : Ty}
+variable (L : Layout) (T : List TypeDecl) {d e : Ty}
 
 def pendingSlot (shs : List (PendingShape e)) (dE dP dk : Nat) (hE : L.dtOf (.dsl .request [e]) = dE)
     (hP : L.dtOf (pendingEntry shs) = dP) (dflt : Term (L.sort (pendingEntry shs))) (js : List (Option Nat))
@@ -66,27 +66,27 @@ def externalSlots (shs : List (PendingShape e)) (dE dP dk : Nat) (hE : L.dtOf (.
     let rest := externalSlots shs dE dP dk hE hP dflt js keyT S (Term.share (.add n (.ite f (.int 1) (.int 0))))
     (pendingSlot L shs dE dP dk hE hP dflt js keyT f n x :: rest.1, rest.2)
 
-abbrev startSplit {m : MachineV r e} (me : MachineEnv L m)
+abbrev startSplit {m : MachineV d e} (me : MachineEnv L m)
     (s : StartSlot L m) : List (Slot [L.sort (.dsl .request [e])]) × List (Slot [L.sort (.dsl .request [e])]) :=
   splitItems L e
     (startItems me.requests.dt me.requests.n s)
 
-def startParts {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
+def startParts {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV d e} (me : MachineEnv L m)
     (js : List (Option Nat)) (nb qb : StartSlot L m → Term .int) (st : List (StartSlot L m)) : List (PendingSlot L shs) × List (OwnSlot L e) :=
   (st.flatMap fun s => (externalSlots L shs senv.dE senv.dP me.keyTuple.d (Layout.dtOf_eq senv.hE) (Layout.dtOf_eq senv.hPE) senv.pdflt js
     [⟨_, Term.share s.key⟩] (startSplit L me s).1 (nb s)).1,
     st.flatMap fun s => (ownSlots (startSplit L me s).2 (qb s)).1)
 
-def reqCount {m : MachineV r e} (me : MachineEnv L m)
+def reqCount {m : MachineV d e} (me : MachineEnv L m)
     (st : List (StartSlot L m)) : Term .int :=
   sumT (st.map fun s => Term.share (sizeT (startSplit L me s).1))
 
-def ownCount {m : MachineV r e} (me : MachineEnv L m)
+def ownCount {m : MachineV d e} (me : MachineEnv L m)
     (st : List (StartSlot L m)) : Term .int :=
   if (L.ownsOf e).isEmpty then .int 0 else sumT (st.map fun s => Term.share (sizeT (startSplit L me s).2))
 
 def encodeStarts (shs : List (PendingShape e)) {ds : List (String × ExternalDeclaredV)} (os : Owners L e ds) (senv : StepEnv L shs) :
-    (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (n q : Term .int) →
+    (ms : List (MachineV d e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (n q : Term .int) →
     Except EncodeGap (List (PendingSlot L shs) × Term .int × List (OwnSlot L e) × Term .int)
   | [], .nil, .nil, n, q => pure ([], n, [], q)
   | m :: ms, .cons me mes, .cons st sts, n, q => do
@@ -101,8 +101,8 @@ def encodeStarts (shs : List (PendingShape e)) {ds : List (String × ExternalDec
 
 def encodePending (shs : List (PendingShape e)) (pending : Term (L.sort (pendingTable shs))) (news : List (PendingSlot L shs)) :
     Except EncodeGap (Term (L.sort (pendingTable shs)) × Term .bool) := do
-  let (d, n, dt) ← collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs]
-  let (S, c) := moveAll d dt (slotsOf (L.dtOf (pendingTable shs)) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] pending) (news.map PendingSlot.slot)
+  let (dx, n, dt) ← collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs]
+  let (S, c) := moveAll dx dt (slotsOf (L.dtOf (pendingTable shs)) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] pending) (news.map PendingSlot.slot)
   pure (slotsTerm (L.dtOf (pendingTable shs)) dt S, c)
 
 end
