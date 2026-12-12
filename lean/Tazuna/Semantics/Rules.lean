@@ -9,8 +9,9 @@ namespace Tazuna.Ir
 inductive Illegal where
   /-- Two names a line or a file names things by are one within their scope: the spec's services and externals; all
   that one service declares, of any kind (its commands, queries, topics, machines, reactions and deadlines), or one
-  external's declarations; one list of rules (a service's or a machine's invariants, a command's ensures, a
-  command's or query's validates); or the labels of the `fresh` calls one command reaches, each written in one call.
+  external's declarations; one list of rules (a service's or a machine's invariants, a command's or an own command's
+  ensures, the validates of a command, a query, an own command or an own query); or the labels of the `fresh` calls
+  one command or own command reaches, each written in one call.
   A service's subscriptions name each topic once. A line names what it asks or reports by these names, so each must
   pick one. -/
   | duplicateName
@@ -119,10 +120,10 @@ inductive NameScope where
   | service
   /-- One external: its declarations. -/
   | external
-  /-- One list of rules: a service's or a machine's invariants, a command's ensures, or a command's or query's
-  validates. -/
+  /-- One list of rules: a service's or a machine's invariants, a command's or an own command's ensures, or the
+  validates of a command, a query, an own command or an own query. -/
   | ruleList
-  /-- One command: the labels of the `fresh` calls it reaches. -/
+  /-- One command or own command: the labels of the `fresh` calls it reaches. -/
   | command
 deriving DecidableEq, Repr
 
@@ -975,7 +976,8 @@ def UnresolvedService.ruleNameRules (v : UnresolvedService) : List Finding :=
   let check {t : Ty} (rs : List (RuleV t)) : List Finding :=
     (laterDups (·.name.1) rs).map fun r => .duplicateName r.place .ruleList r.name.1
   check v.invariants ++ v.machines.flatMap (fun m => check m.invariants) ++
-    v.commands.flatMap (fun c => check c.validates ++ check c.ensures) ++ v.queries.flatMap fun q => check q.validates
+    v.commands.flatMap (fun c => check c.validates ++ check c.ensures) ++ v.queries.flatMap (fun q => check q.validates) ++
+    v.ownCommands.flatMap (fun c => check c.validates ++ check c.ensures) ++ v.ownQueries.flatMap fun q => check q.validates
 
 /-- Each item whose name differs only by ASCII case from an earlier item's, with that earlier item; an item whose name
 an earlier item has exactly is a duplicate, not a twin. -/

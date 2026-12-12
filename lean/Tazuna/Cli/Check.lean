@@ -184,18 +184,20 @@ theorem boundsAt_reach {P : List AnySite} {sc : ScopeV Int} {d : Ty} (hd : sc.to
   obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
   exact h y hy
 
-/-- The labels of the `fresh` calls a command reaches from its `decide` and `ensures`, each call once. -/
-def freshLabelsOf {d e c : Ir.Ty} (x : Ir.CommandV d e c) : List (String × SpecPlace) :=
+/-- The labels of the `fresh` calls a command or an own command reaches from its `decide` and `ensures`, each call
+once. -/
+def freshLabelsOf {d e : Ir.Ty} {side : Ir.Side} (x : Ir.CommandEntry d e side) : List (String × SpecPlace) :=
   ((x.decide.any :: Ir.RuleV.anys x.ensures).flatMap fun f =>
     (f.2.uses fun D e => e.primUses D.consts (· == .fresh)).filterMap fun
       | .call _ [_, .lit (.str s)] pl => some (s.1, pl)
       | _ => none).eraseDups
 
-/-- A command that reaches two `fresh` calls of one label: a label is one id of the command's run, so one call
-writes it. Two commands may each write the label. -/
+/-- A command or an own command that reaches two `fresh` calls of one label: a label is one id of the command's run,
+so one call writes it. Two commands may each write the label. -/
 def freshLabelRules (s : Ir.UnresolvedSpec) : List Ir.Finding :=
-  (s.services.flatMap fun v => v.commands.flatMap fun x =>
-    (Ir.laterDups (·.1) (freshLabelsOf x)).map fun (n, pl) => .duplicateName pl .command n).eraseDups
+  let dups {side : Ir.Side} {d e : Ir.Ty} (x : Ir.CommandEntry d e side) : List Ir.Finding :=
+    (Ir.laterDups (·.1) (freshLabelsOf x)).map fun (n, pl) => .duplicateName pl .command n
+  (s.services.flatMap fun v => v.commands.flatMap dups ++ v.ownCommands.flatMap dups).eraseDups
 
 abbrev Refusal := List AnyLine
 
