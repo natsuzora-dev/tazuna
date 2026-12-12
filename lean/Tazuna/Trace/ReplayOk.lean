@@ -64,12 +64,12 @@ theorem enc_tree : (t : Ty) → (x : t.den0) → (w : Wire) → enc name t x = s
     split at h
     case isFalse => cases h
     case isTrue hnd =>
-    obtain ⟨kvs, tag, rfl, htag, te, tl, h1, h2, h3⟩ := encAlts_trees vs hnd x w h
+    obtain ⟨kvs, tag, hv, te, tl, h1, h2, h3⟩ := encAlts_trees vs hnd x w h
     refine ⟨te, tl, ?_, ?_, h3⟩
     · rw [valTree_adt hi]
       simp only [hnd, ↓reduceIte, h1]
     · rw [wireTree_adt hi]
-      simp only [hnd, ↓reduceIte, htag, Option.bind_eq_bind, Option.bind_some, h2]
+      simp only [hnd, ↓reduceIte, hv, Option.bind_some, h2]
   | .table k v, x, w, h => by
     rw [enc, Option.map_eq_some_iff] at h
     obtain ⟨ws, hws, rfl⟩ := h
@@ -127,7 +127,7 @@ theorem fields_trees : (fs : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.bas
       exact ⟨te :: tes, tl :: tls, by simp [valFieldTrees, h1, h4], by simp [wireFields, hhead, h2, h5], h3, h6⟩
 theorem encAlts_trees : (vs : List (Alt Ty)) → (vs.map (·.name)).Nodup → (x : (Ty.semAltsWith Dsl.base vs).1) →
     (w : Wire) → encAlts name vs x = some w →
-    ∃ kvs tag, w = .obj kvs ∧ kvs.lookup "tag" = some (.str tag) ∧
+    ∃ kvs tag, variantOf? w = some (tag, kvs) ∧
       ∃ te tl, valAlts vs x = some te ∧ wireAlts kvs tag vs = some tl ∧ Tree.Same (te.map β) tl
   | [], _, x, _, _ => nomatch x
   | ⟨n, fs⟩ :: _, _, .inl x, w, h => by
@@ -135,20 +135,20 @@ theorem encAlts_trees : (vs : List (Alt Ty)) → (vs.map (·.name)).Nodup → (x
     obtain ⟨keys, hk, ws, hws, rfl⟩ := h
     have hlen : keys.length = ws.length := by
       rw [(Alt.keys?_eq.1 hk).2.1, encFields_length name fs x ws hws]
-    refine ⟨_, n, rfl, alt_lookup_tag hk n ws hlen, ?_⟩
-    obtain ⟨tes, tls, h1, h2, h3⟩ := fields_trees fs x ws hws _ _ hlen (keys_lookup hk n ws hlen)
+    refine ⟨_, n, rfl, ?_⟩
+    obtain ⟨tes, tls, h1, h2, h3⟩ := fields_trees fs x ws hws _ _ hlen (keys_lookup hk ws hlen)
     refine ⟨.seq (.atom (.bin n) :: tes), .seq (.atom (.bin n) :: tls), ?_, ?_, ?_⟩
     · simp [valAlts, hk, h1]
-    · simp only [wireAlts, ↓reduceIte, Option.bind_eq_bind, hk, Option.bind_some, length_sortKeys, List.length_cons,
-        List.length_zip, hlen, Nat.min_self]
+    · simp only [wireAlts, ↓reduceIte, Option.bind_eq_bind, hk, Option.bind_some, length_sortKeys, List.length_zip, hlen,
+        Nat.min_self]
       simp [h2]
     · simp only [Tree.map, Tree.maps_eq, List.map_cons]
       exact Tree.same_seq.2 ⟨rfl, forall2_map_left_iff.2 h3⟩
   | ⟨n, fs⟩ :: vs, hnd, .inr y, w, h => by
     rw [List.map_cons, List.nodup_cons] at hnd
     simp only [encAlts] at h
-    obtain ⟨kvs, tag, rfl, htag, te, tl, h1, h2, h3⟩ := encAlts_trees vs hnd.2 y w h
-    refine ⟨kvs, tag, rfl, htag, te, tl, by simpa [valAlts] using h1, ?_, h3⟩
+    obtain ⟨kvs, tag, hv, te, tl, h1, h2, h3⟩ := encAlts_trees vs hnd.2 y w h
+    refine ⟨kvs, tag, hv, te, tl, by simpa [valAlts] using h1, ?_, h3⟩
     obtain ⟨a, ha, ts, rfl⟩ := valAlts_head vs y te h1
     obtain ⟨ts', rfl⟩ := wireAlts_head kvs tag vs tl h2
     have hne : n ≠ tag := fun e => hnd.1 (List.mem_map.2 ⟨a, ha, (head_name h3).trans e.symm⟩)

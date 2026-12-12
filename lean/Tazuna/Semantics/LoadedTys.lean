@@ -1,8 +1,8 @@
 import Tazuna.Semantics.TyPredicates
 
 /-! What a loaded type that check's rules accept holds without a check of its own: a ground structure-free type that holds no
-function has an SMT sort, and a ground wire type whose variants are told apart (`Ty.adtsOk`) and labelled by no `tag`
-has a wire form and the canonical order. -/
+function has an SMT sort, and a ground wire type whose variants are told apart (`Ty.adtsOk`) has a wire form and the
+canonical order. -/
 
 namespace Tazuna.Ir
 
@@ -129,39 +129,22 @@ theorem Ty.orderedFields_of_isPlain : (fs : List (Field Ty)) → Ty.isPlainField
     simp [Ty.orderedFields, Ty.ordered_of_isPlain t h.1 ha.1, Ty.orderedFields_of_isPlain fs h.2 ha.2]
 end
 
-theorem toString_ne_tag (k : Nat) : toString k ≠ "tag" := by
-  intro h
-  have ht : 't' ∈ Nat.toDigits 10 k := by
-    rw [← Nat.toList_repr]; change 't' ∈ (toString k).toList; rw [h]; decide
-  exact absurd (Nat.isDigit_of_mem_toDigits (by decide) (by decide) ht) (by decide)
-
-/-- A variant whose wire keys are distinct and whose labels `L` holds, where `L` holds no `tag`, has its keys. -/
-theorem Alt.keys_isSome (hL : ∀ l, L l = true → l ≠ "tag") {a : Alt Ty} (hk : (labelKeys a.labels).Nodup)
-    (hl : a.labels.all (·.all L) = true) : a.keys?.isSome = true := by
-  have htag : "tag" ∉ labelKeys a.labels := by
-    simp only [labelKeys, List.mem_map, Prod.exists, not_exists, not_and]
-    intro l k hm he
-    cases l with
-    | none => exact toString_ne_tag k he
-    | some x =>
-      have hx : L x = true := by
-        simp only [List.all_eq_true, Option.all_eq_true] at hl
-        exact hl _ (List.fst_mem_of_mem_zipIdx hm) x rfl
-      exact hL x hx he
-  simp [Alt.keys?, hk, htag]
+/-- A variant whose wire keys are distinct has its keys. -/
+theorem Alt.keys_isSome {a : Alt Ty} (hk : (labelKeys a.labels).Nodup) : a.keys?.isSome = true := by
+  simp [Alt.keys?, hk]
 
 mutual
-theorem Ty.encodes_of_isPlain (hL : ∀ l, L l = true → l ≠ "tag") : (t : Ty) → t.isPlain = true → t.paramsBelow 0 = true →
+theorem Ty.encodes_of_isPlain : (t : Ty) → t.isPlain = true → t.paramsBelow 0 = true →
     t.adtsOk L = true → t.encodes = true
   | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ => rfl
   | .param _, _, hp, _ => by simp [Ty.paramsBelow] at hp
   | .fn .., h, _, _ | .dsl .., h, _, _ => by simp [Ty.isPlain] at h
   | .list t, h, hp, ha | .bag t, h, hp, ha =>
-    Ty.encodes_of_isPlain hL t (by simpa [Ty.isPlain] using h) (by simpa [Ty.paramsBelow] using hp) (by simpa [Ty.adtsOk] using ha)
+    Ty.encodes_of_isPlain t (by simpa [Ty.isPlain] using h) (by simpa [Ty.paramsBelow] using hp) (by simpa [Ty.adtsOk] using ha)
   | .table k v, h, hp, ha => by
     simp only [Ty.isPlain, Ty.paramsBelow, Ty.adtsOk, Bool.and_eq_true] at h hp ha
-    simp [Ty.encodes, Ty.encodes_of_isPlain hL k h.1 hp.1 ha.1, Ty.encodes_of_isPlain hL v h.2 hp.2 ha.2]
-  | .tuple ts, h, hp, ha => Ty.encodess_of_isPlain hL ts h (by simpa [Ty.paramsBelow] using hp) (by simpa [Ty.adtsOk] using ha)
+    simp [Ty.encodes, Ty.encodes_of_isPlain k h.1 hp.1 ha.1, Ty.encodes_of_isPlain v h.2 hp.2 ha.2]
+  | .tuple ts, h, hp, ha => Ty.encodess_of_isPlain ts h (by simpa [Ty.paramsBelow] using hp) (by simpa [Ty.adtsOk] using ha)
   | .adt i ts vs, h, hp, ha => by
     simp only [Ty.adtsOk, Ty.paramsBelow, Bool.and_eq_true] at ha hp
     have halts := ha.1.1
@@ -176,29 +159,29 @@ theorem Ty.encodes_of_isPlain (hL : ∀ l, L l = true → l ≠ "tag") : (t : Ty
       · match vs, hnil with
         | [⟨_, []⟩], _ => rfl
     · simp only [Bool.and_eq_true, decide_eq_true_eq]
-      exact ⟨hn, Ty.encodesAlts_of_isPlain hL vs h hp.2 ha.2 fun a ha => ⟨(hks a ha).1, List.all_eq_true.2 (hks a ha).2⟩⟩
-theorem Ty.encodess_of_isPlain (hL : ∀ l, L l = true → l ≠ "tag") : (ts : List Ty) → Ty.isPlains ts = true →
+      exact ⟨hn, Ty.encodesAlts_of_isPlain vs h hp.2 ha.2 fun a ha => (hks a ha).1⟩
+theorem Ty.encodess_of_isPlain : (ts : List Ty) → Ty.isPlains ts = true →
     Ty.paramsBelows 0 ts = true → Ty.adtsOks L ts = true → Ty.encodess ts = true
   | [], _, _, _ => rfl
   | t :: ts, h, hp, ha => by
     simp only [Ty.isPlains, Ty.paramsBelows, Ty.adtsOks, Bool.and_eq_true] at h hp ha
-    simp [Ty.encodess, Ty.encodes_of_isPlain hL t h.1 hp.1 ha.1, Ty.encodess_of_isPlain hL ts h.2 hp.2 ha.2]
-theorem Ty.encodesAlts_of_isPlain (hL : ∀ l, L l = true → l ≠ "tag") : (vs : List (Alt Ty)) → Ty.isPlainss vs = true →
+    simp [Ty.encodess, Ty.encodes_of_isPlain t h.1 hp.1 ha.1, Ty.encodess_of_isPlain ts h.2 hp.2 ha.2]
+theorem Ty.encodesAlts_of_isPlain : (vs : List (Alt Ty)) → Ty.isPlainss vs = true →
     Ty.paramsBelowss 0 vs = true → Ty.adtsOkss L vs = true →
-    (∀ a ∈ vs, (labelKeys a.labels).Nodup ∧ a.labels.all (·.all L) = true) → Ty.encodesAlts vs = true
+    (∀ a ∈ vs, (labelKeys a.labels).Nodup) → Ty.encodesAlts vs = true
   | [], _, _, _, _ => rfl
   | ⟨n, fs⟩ :: vs, h, hp, ha, hk => by
     simp only [Ty.isPlainss, Ty.paramsBelowss, Ty.adtsOkss, Bool.and_eq_true] at h hp ha
     have hks := hk ⟨n, fs⟩ List.mem_cons_self
-    simp [Ty.encodesAlts, Alt.keys_isSome hL hks.1 hks.2, Ty.encodeFields_of_isPlain hL fs h.1 hp.1 ha.1,
-      Ty.encodesAlts_of_isPlain hL vs h.2 hp.2 ha.2 fun a ha => hk a (List.mem_cons_of_mem _ ha)]
-theorem Ty.encodeFields_of_isPlain (hL : ∀ l, L l = true → l ≠ "tag") : (fs : List (Field Ty)) →
+    simp [Ty.encodesAlts, Alt.keys_isSome hks, Ty.encodeFields_of_isPlain fs h.1 hp.1 ha.1,
+      Ty.encodesAlts_of_isPlain vs h.2 hp.2 ha.2 fun a ha => hk a (List.mem_cons_of_mem _ ha)]
+theorem Ty.encodeFields_of_isPlain : (fs : List (Field Ty)) →
     Ty.isPlainFields fs = true → Ty.paramsBelowFields 0 fs = true → Ty.adtsOkFields L fs = true →
     Ty.encodeFields fs = true
   | [], _, _, _ => rfl
   | ⟨_, t⟩ :: fs, h, hp, ha => by
     simp only [Ty.isPlainFields, Ty.paramsBelowFields, Ty.adtsOkFields, Bool.and_eq_true] at h hp ha
-    simp [Ty.encodeFields, Ty.encodes_of_isPlain hL t h.1 hp.1 ha.1, Ty.encodeFields_of_isPlain hL fs h.2 hp.2 ha.2]
+    simp [Ty.encodeFields, Ty.encodes_of_isPlain t h.1 hp.1 ha.1, Ty.encodeFields_of_isPlain fs h.2 hp.2 ha.2]
 end
 
 end

@@ -1,9 +1,9 @@
 {"format":1,"service":"todo"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":"Buy milk"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":"Buy milk"}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
-{"caller":{"tag":"User"},"id":"2","in":"request","name":"complete","payload":{"fresh":"id1"}}
+{"out":"event","value":{"Added":{"task":{"fresh":"id1"},"title":"Buy milk"}}}
+{"caller":{"User":{}},"id":"2","in":"request","name":"complete","payload":{"fresh":"id1"}}
 {"out":"response","outcome":"accepted","to":"2"}
-{"out":"event","value":{"tag":"Completed","task":{"fresh":"id1"}}}
-{"caller":{"tag":"User"},"id":"3","in":"request","name":"complete","payload":"0"}
-{"out":"response","outcome":"rejected","rejection":{"tag":"NoSuchTask"},"to":"3"}
+{"out":"event","value":{"Completed":{"task":{"fresh":"id1"}}}}
+{"caller":{"User":{}},"id":"3","in":"request","name":"complete","payload":"0"}
+{"out":"response","outcome":"rejected","rejection":{"NoSuchTask":{}},"to":"3"}

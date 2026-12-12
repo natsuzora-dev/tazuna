@@ -395,7 +395,6 @@ def LineField.spec : LineField → FieldSpec
   | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩
   | .nameScope => ⟨"what the name is one of within: spec (the spec's services and externals), service (all that one service declares, of any kind, and the topics it subscribes to), external (one external's declarations), ruleList (one list of rules) or command (the labels of the fresh calls one command reaches)", .enum Ir.NameScope.ctorNames⟩
   | .other => ⟨"the earlier name that differs from `name` only by ASCII case", .str⟩
-  | .customType => ⟨"a custom type's name, with its module", .str⟩
   | .namedBy => ⟨"the call whose name is no string literal", .enum Ir.NamedBy.ctorNames⟩
   | .call => ⟨"the DSL call written where it is not the whole body of a function without parameters", .enum Ir.BodyCall.ctorNames⟩
   | .handleKind => ⟨"the kind of handle: command, query, externalCommand, externalQuery or topic", .enum Ir.DeclKind.ctorNames⟩

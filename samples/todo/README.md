@@ -107,7 +107,7 @@ To see a failure, change `state.dueAt <= now` to `state.dueAt < now` in `web/tod
 The traces whose timer line fires the reminder exactly when it is due fail:
 
 ```json
-{"actual":[],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"tag\":\"Reminded\",\"task\":{\"fresh\":\"task-1\"},\"title\":\"Buy milk\"}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"name\":\"send\",\"out\":\"request\",\"payload\":{\"subject\":\"Buy milk\",\"tag\":\"Mail\"}}"],"kind":"Verify.differs","line":6,"trace":"traces/outputs/request.mailer.send.jsonl"}
+{"actual":[],"assumes":[{"checkedBy":"recorder","tag":"inputsOneAtATime"},{"checkedBy":"recorder","tag":"timeOnClockLines"},{"checkedBy":"recorder","tag":"stateDurable"}],"cause":"window","expected":["{\"out\":\"event\",\"value\":{\"Reminded\":{\"task\":{\"fresh\":\"task-1\"},\"title\":\"Buy milk\"}}}","{\"external\":\"mailer\",\"id\":\"?r1\",\"name\":\"send\",\"out\":\"request\",\"payload\":{\"Mail\":{\"subject\":\"Buy milk\"}}}"],"kind":"Verify.differs","line":6,"trace":"traces/outputs/request.mailer.send.jsonl"}
 ```
 <!-- /break -->
 

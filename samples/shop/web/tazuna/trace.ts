@@ -3,9 +3,26 @@ import { z } from "zod";
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 const json: z.ZodType<Json> = z.json();
 
-/** A value of one of the spec's custom types: its variant's name in `tag`, and the variant's fields. */
-const tagged = z.object({ tag: z.string() }).catchall(json);
-export type Tagged = z.infer<typeof tagged>;
+/** A spec value's fields, by label. */
+export type Fields = Record<string, Json>;
+
+/** A value of one of the spec's custom types: an object whose one key names the variant and holds its fields. */
+const tagged = z
+  .record(z.string(), z.record(z.string(), json))
+  .refine((value) => Object.keys(value).length === 1, "a custom type's value names one variant");
+export type Tagged = Record<string, Fields>;
+
+export const variant = (name: string, fields: Fields = {}): Tagged => ({ [name]: fields });
+
+/** The variant's name and its fields. */
+export function variantOf(value: Tagged): [string, Fields] {
+  const [entry] = Object.entries(value);
+  if (!entry) throw new Error("a custom type's value names no variant");
+  return entry;
+}
+
+/** The fields of a value written as a custom type's. */
+export const fieldsOf = (value: Json): Fields => variantOf(tagged.parse(value))[1];
 
 /** An id as a trace writes it: `{ fresh: id }` for an id the service made, the id itself for one from outside. */
 export type TraceId = string | { fresh: string };

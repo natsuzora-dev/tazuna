@@ -15,6 +15,18 @@ def decNil : (vs : List (Alt Ty)) → Wire → Option (Ty.semAltsWith Dsl.base v
 
 def freshWire (s : String) : Wire := .obj [("fresh", .str s)]
 
+/-- A custom type's value on the wire: an object whose one key names the variant and holds the object of its fields. -/
+def variantOf? : Wire → Option (String × List (String × Wire))
+  | .obj [(tag, .obj kvs)] => some (tag, kvs)
+  | _ => none
+
+theorem variantOf?_eq {w : Wire} {tag : String} {kvs : List (String × Wire)} (h : variantOf? w = some (tag, kvs)) :
+    w = .obj [(tag, .obj kvs)] := by
+  unfold variantOf? at h
+  split at h
+  · cases h; rfl
+  · cases h
+
 def freshName? : List (String × Wire) → Option String
   | [("fresh", .str s)] => some s
   | _ => none
@@ -59,7 +71,7 @@ def encAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option
   | ⟨n, fs⟩ :: _, .inl x => do
     let keys ← Alt.keys? ⟨n, fs⟩
     let ws ← encFields fs x
-    pure (.obj (sortKeys (("tag", .str n) :: keys.zip ws)))
+    pure (.obj [(n, .obj (sortKeys (keys.zip ws)))])
   | _ :: vs, .inr y => encAlts vs y
 def encFields : (ts : List (Field Ty)) → (Ty.semFieldsWith Dsl.base ts).1 → Option (List Wire)
   | [], () => some []
@@ -90,12 +102,7 @@ def dec : (t : Ty) → Wire → Option t.den0
   | .tuple ts, .arr ws => decs ts ws
   | .adt i _ vs, w =>
     if i = PreludeTy.nil.index then decNil vs w
-    else if (vs.map (·.name)).Nodup then
-      match w with
-      | .obj kvs => do
-        let .str tag ← kvs.lookup "tag" | none
-        decAlts kvs tag vs
-      | _ => none
+    else if (vs.map (·.name)).Nodup then (variantOf? w).bind fun (tag, kvs) => decAlts kvs tag vs
     else none
   | .table k v, .arr ws => do
     let pairs ← ws.mapM fun
@@ -114,22 +121,20 @@ def decFields (kvs : List (String × Wire)) : (fs : List (Field Ty)) → List St
   | [], [] => some ()
   | ⟨_, f⟩ :: fs, key :: keys => do pure (← dec f (← kvs.lookup key), ← decFields kvs fs keys)
   | _, _ => none
-/-- The value of the first variant named `tag`, read from the object `kvs`. -/
+/-- The value of the first variant named `tag`, read from the object `kvs` of its fields. -/
 def decAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) → Option (Ty.semAltsWith Dsl.base vs).1
   | [] => none
   | ⟨n, fs⟩ :: vs =>
     if n = tag then do
       let keys ← Alt.keys? ⟨n, fs⟩
-      if kvs.length == keys.length + 1 then pure (.inl (← decFields kvs fs keys)) else none
+      if kvs.length == keys.length then pure (.inl (← decFields kvs fs keys)) else none
     else (decAlts kvs tag vs).map .inr
 end
 
 theorem dec_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (vs : List (Alt Ty)) (w : Wire) :
-    dec lookup (.adt i a vs) w = if (vs.map (·.name)).Nodup then (match w with
-      | .obj kvs => do
-        let .str tag ← kvs.lookup "tag" | none
-        decAlts lookup kvs tag vs
-      | _ => none) else none := ite_eq_right hi
+    dec lookup (.adt i a vs) w =
+      if (vs.map (·.name)).Nodup then (variantOf? w).bind fun (tag, kvs) => decAlts lookup kvs tag vs else none :=
+  ite_eq_right hi
 
 end
 

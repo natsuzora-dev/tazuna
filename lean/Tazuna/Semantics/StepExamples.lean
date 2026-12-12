@@ -244,23 +244,23 @@ def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
 def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
   ⟨vs.map fun v => { v with subscriptions := [], declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }, xs, by simp,
     by simp⟩
-#guard ((SpecV.illegal [] (specOf [svc, { svc with name := "other" }] []) [] [] (fun _ => [])) |>.filter (·.kind == .duplicateDeclaration)).length == 2
+#guard ((SpecV.illegal (specOf [svc, { svc with name := "other" }] []) [] [] (fun _ => [])) |>.filter (·.kind == .duplicateDeclaration)).length == 2
 -- A test helper: a run with no step prints empty.
 set_option linter.tazuna.silentDefault false in
 def last (v : ServiceV) [Runnable v] (is : List (Input v)) : String :=
   (((run v (State.init v) is).2.getLast?).map (·.outcome.summary)).getD ""
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
-#guard ((SpecV.illegal [] (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
+#guard ((SpecV.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal [] (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
+#guard ((SpecV.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.command "add" .int .int .int .int .str Ty.ownAllowed])) |>.filter
+#guard ((SpecV.illegal (specOf [svc] []) [] [] (fun _ => [.command "add" .int .int .int .int .str Ty.ownAllowed])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.query "total" .int .int .int .int Ty.ownAllowed])) |>.filter
+#guard ((SpecV.illegal (specOf [svc] []) [] [] (fun _ => [.query "total" .int .int .int .int Ty.ownAllowed])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal [] (specOf [svc] []) [] [] (fun _ => [.command "other" .int .int .int .int .int Ty.ownAllowed])) |>.filter
+#guard ((SpecV.illegal (specOf [svc] []) [] [] (fun _ => [.command "other" .int .int .int .int .int Ty.ownAllowed])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal [] (specOf [svc] []) [(default, .command "add" .int .int .int .int .int Ty.ownAllowed), (default, .query "get" .int .int .int .int Ty.ownAllowed)] [] (fun _ => [])) |>.filter
+#guard ((SpecV.illegal (specOf [svc] []) [(default, .command "add" .int .int .int .int .int Ty.ownAllowed), (default, .query "get" .int .int .int .int Ty.ownAllowed)] [] (fun _ => [])) |>.filter
   fun f => f.kind == .nameNotLiteral || f.kind == .unknownHandle).isEmpty
 private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .request [.int]) :=
   .call (.prim .requestExternalQuery [.int, .str, .int] rfl default)
@@ -293,7 +293,7 @@ def specWith (xs : List ExternalV) : SpecV := Prim.spec.den default [] rfl (([sv
 #guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩, ⟨"clock", [.topic "moved" .int default], default⟩]).services.map fun v =>
   v.subscriptions.map (·.declaredBy)) == [[some "clock"]]
 #guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩]).services.map fun v => v.subscriptions.map (·.declaredBy)) == [[none]]
-#guard ((SpecV.illegal [] (specWith [⟨"text", [.topic "moved" .str default], default⟩]) [] [] (fun _ => [])) |>.filter (·.kind == .unknownTopic)).length == 1
+#guard ((SpecV.illegal (specWith [⟨"text", [.topic "moved" .str default], default⟩]) [] [] (fun _ => [])) |>.filter (·.kind == .unknownTopic)).length == 1
 #guard (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
 private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .request [.int]) :=

@@ -1,5 +1,5 @@
 {"format":1,"service":"orders"}
-{"caller":{"tag":"Staff"},"id":"1","in":"request","name":"set_price","payload":{"price":1,"sku":"MUG","tag":"NewPrice"}}
+{"caller":{"Staff":{}},"id":"1","in":"request","name":"set_price","payload":{"NewPrice":{"price":1,"sku":"MUG"}}}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"price":1,"sku":"MUG","tag":"PriceSet"}}
-{"in":"event","name":"payment_events","value":{"order":"0","tag":"PaymentTaken"}}
+{"out":"event","value":{"PriceSet":{"price":1,"sku":"MUG"}}}
+{"in":"event","name":"payment_events","value":{"PaymentTaken":{"order":"0"}}}

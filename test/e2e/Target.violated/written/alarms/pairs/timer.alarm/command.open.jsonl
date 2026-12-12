@@ -1,11 +1,11 @@
 {"format":1,"service":"alarms"}
-{"caller":{"tag":"Opener"},"id":"1","in":"request","name":"open","payload":1}
+{"caller":{"Opener":{}},"id":"1","in":"request","name":"open","payload":1}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"key":1,"tag":"Opened"}}
+{"out":"event","value":{"Opened":{"key":1}}}
 {"advance":51,"in":"clock"}
-{"caller":{"tag":"Opener"},"id":"2","in":"request","name":"arm","payload":1}
+{"caller":{"Opener":{}},"id":"2","in":"request","name":"arm","payload":1}
 {"out":"response","outcome":"accepted","to":"2"}
-{"out":"event","value":{"key":1,"tag":"Armed"}}
+{"out":"event","value":{"Armed":{"key":1}}}
 {"in":"timer","key":1,"machine":"alarm"}
-{"caller":{"tag":"Opener"},"id":"3","in":"request","name":"open","payload":1}
+{"caller":{"Opener":{}},"id":"3","in":"request","name":"open","payload":1}
 {"out":"response","outcome":"accepted","to":"3"}

@@ -1,2 +1,2 @@
 {"format":1,"service":"inventory"}
-{"in":"event","name":"order_events","value":{"lines":[{"quantity":0,"sku":"","tag":"Line"},{"quantity":0,"sku":"","tag":"Line"}],"order":"0","tag":"OrderOpened"}}
+{"in":"event","name":"order_events","value":{"OrderOpened":{"lines":[{"Line":{"quantity":0,"sku":""}},{"Line":{"quantity":0,"sku":""}}],"order":"0"}}}

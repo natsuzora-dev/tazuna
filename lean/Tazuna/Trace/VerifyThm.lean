@@ -68,12 +68,14 @@ theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) �
     by_cases hi : i = PreludeTy.nil.index
     · subst hi; rfl
     rw [dec_adt f hi, dec_adt g hi]
-    cases w with
-    | obj kvs =>
-      simp only [Wire.strs] at h
-      simp only [decAlts_congr kvs _ vs h]
+    cases hv : variantOf? w with
+    | none => rfl
+    | some p =>
+      obtain ⟨tag, kvs⟩ := p
+      obtain rfl := variantOf?_eq hv
+      simp only [Wire.strs, Wire.strsKvs, List.append_nil] at h
+      simp only [Option.bind_some, decAlts_congr kvs tag vs h]
       rfl
-    | _ => rfl
   | .table k v, .arr ws, h => by
     have e : ∀ f' : String → Option IdV, dec f' (.table k v) (.arr ws) = (do
         let pairs ← ws.mapM fun (w : Wire) => match w with

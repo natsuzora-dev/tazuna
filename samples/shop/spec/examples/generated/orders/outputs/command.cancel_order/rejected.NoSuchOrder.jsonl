@@ -1,3 +1,3 @@
 {"format":1,"service":"orders"}
-{"caller":{"tag":"Customer"},"id":"1","in":"request","name":"cancel_order","payload":"0"}
-{"out":"response","outcome":"rejected","rejection":{"tag":"NoSuchOrder"},"to":"1"}
+{"caller":{"Customer":{}},"id":"1","in":"request","name":"cancel_order","payload":"0"}
+{"out":"response","outcome":"rejected","rejection":{"NoSuchOrder":{}},"to":"1"}

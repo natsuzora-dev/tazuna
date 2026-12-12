@@ -1,5 +1,5 @@
 {"format":1,"service":"probe"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"open","payload":1}
+{"caller":{"User":{}},"id":"1","in":"request","name":"open","payload":1}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"h":1000,"tag":"Opened"}}
+{"out":"event","value":{"Opened":{"h":1000}}}
 {"advance":1,"in":"clock"}

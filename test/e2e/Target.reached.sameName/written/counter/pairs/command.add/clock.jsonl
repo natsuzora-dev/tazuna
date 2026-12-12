@@ -1,7 +1,7 @@
 {"format":1,"service":"counter"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":1}
+{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":1}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"amount":1,"tag":"Added"}}
+{"out":"event","value":{"Added":{"amount":1}}}
 {"external":"east","id":"r1","name":"send","out":"request","payload":1}
 {"external":"west","id":"r2","name":"send","out":"request","payload":1}
 {"advance":0,"in":"clock"}

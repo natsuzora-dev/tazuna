@@ -324,8 +324,8 @@ theorem Line.ofWire_unique {w : Wire} {l : Line} (hc : w.Canonical) (h : Line.of
 -- Lean's printer orders an object's keys, so the
 -- payload's keys are in that order here.
 #guard
-  let v : Wire := .obj [("0", .arr [.num (-3), .null, .bool true, .obj [("fresh", .str "a\"\n✓")]]), ("tag", .str "Some")]
-  [Line.clock 0, .clock 10, .timer "timer" v, .request "1" "pair" (.obj [("tag", .str "User")]) v,
+  let v : Wire := .obj [("Some", .obj [("0", .arr [.num (-3), .null, .bool true, .obj [("fresh", .str "a\"\n✓")]])])]
+  [Line.clock 0, .clock 10, .timer "timer" v, .request "1" "pair" (.obj [("User", .obj [])]) v,
     .response "r" (.ok v), .response "r" (.error (.str "no")), .event "peer.moved" v, .responded "1" .accepted,
     .responded "1" (.resolved v), .responded "1" (.rejected v), .responded "1" .invalidCaller,
     .responded "1" (.invalid ["a", "b"]), .applied v, .sent "r" "bank" "pay" v].all fun l =>

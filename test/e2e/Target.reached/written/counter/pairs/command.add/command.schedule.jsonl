@@ -1,6 +1,6 @@
 {"format":1,"service":"counter"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":1}
+{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":1}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"amount":1,"tag":"Added"}}
-{"caller":{"tag":"User"},"id":"2","in":"request","name":"schedule","payload":{"at":-11,"by":"0","day":2,"tag":"Booking"}}
-{"out":"response","outcome":"rejected","rejection":{"tag":"NotAdmin"},"to":"2"}
+{"out":"event","value":{"Added":{"amount":1}}}
+{"caller":{"User":{}},"id":"2","in":"request","name":"schedule","payload":{"Booking":{"at":-11,"by":"0","day":2}}}
+{"out":"response","outcome":"rejected","rejection":{"NotAdmin":{}},"to":"2"}

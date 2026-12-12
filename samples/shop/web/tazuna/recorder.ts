@@ -16,7 +16,7 @@ import {
   specMail,
   webhookRoute,
 } from "./mapping.ts";
-import { type Header, type Json, type Line, parseJson, type Response } from "./trace.ts";
+import { type Header, type Json, type Line, parseJson, type Response, variant } from "./trace.ts";
 
 export class Recorder {
   readonly header: Header;
@@ -85,7 +85,7 @@ function specResponse(op: RequestOp, status: number, body: Json): Response {
   if (status < 300) return { outcome: "accepted" };
   const problem = problemType.safeParse(body);
   const rejection = problem.success ? op.rejections?.[problem.data.type] : undefined;
-  if (rejection) return { outcome: "rejected", rejection: { tag: rejection } };
+  if (rejection) return { outcome: "rejected", rejection: variant(rejection) };
   throw new Error(`${op.name}: no spec response for ${status} ${JSON.stringify(body)}`);
 }
 
@@ -131,7 +131,7 @@ export function recordService(service: Service, recorder: Recorder): Service {
         const params = route.pattern.exec({ pathname: c.req.path })?.pathname.groups ?? {};
         const payload = route.op.payload({ params, query: new URL(c.req.url).searchParams, body }, recorder.id);
         const to = c.var.requestId;
-        recorder.write({ in: "request", id: to, name: route.op.name, caller: { tag: callers[role] }, payload });
+        recorder.write({ in: "request", id: to, name: route.op.name, caller: variant(callers[role]), payload });
         await next();
         const sent = await c.res.clone().text();
         recorder.write({ out: "response", to, ...specResponse(route.op, c.res.status, sent ? parseJson(sent) : null) });
@@ -153,7 +153,7 @@ export function recordService(service: Service, recorder: Recorder): Service {
       const inbound = mapping.inbound.find((entry) => entry.type === message.type);
       if (!inbound) throw new Error(`${service.name} got ${message.type}, which it does not subscribe to`);
       await recorder.input(async () => {
-        const value = { tag: inbound.tag, ...inbound.toSpec(message.payload, recorder.id) };
+        const value = variant(inbound.variant, inbound.toSpec(message.payload, recorder.id));
         recorder.write({ in: "event", name: inbound.source, value });
         await service.handle(message);
         published();
@@ -196,11 +196,15 @@ export function recordGateway(gateway: PaymentGateway, recorder: Recorder): Paym
     recorder.write({ out: "request", external: "payment_gateway", name, id, payload });
   return {
     createCharge(request) {
-      out("charge", request.reference, { tag: "Charge", order: recorder.id(request.orderId), amount: request.amount });
+      out(
+        "charge",
+        request.reference,
+        variant("Charge", { order: recorder.id(request.orderId), amount: request.amount }),
+      );
       return gateway.createCharge(request);
     },
     createRefund(request) {
-      out("refund", request.reference, { tag: "Refund", transaction: request.transaction, amount: request.amount });
+      out("refund", request.reference, variant("Refund", { transaction: request.transaction, amount: request.amount }));
       return gateway.createRefund(request);
     },
   };

@@ -7,8 +7,8 @@ mkdirSync(to, { recursive: true });
 
 const made = (lines) =>
   lines.flatMap((line) =>
-    line.out === "event" && line.value.tag === "Added"
-      ? [line.value.task.fresh]
+    line.out === "event" && "Added" in line.value
+      ? [line.value.Added.task.fresh]
       : line.out === "request"
         ? [line.id]
         : [],
@@ -32,8 +32,9 @@ for (const file of readdirSync(from, { recursive: true }).filter((name) => name.
   const traceId = (ownTask) => (madeTasks.has(ownTask) ? { fresh: ownTask } : ownTask);
   const todo = createTodo((line) => {
     if (line.out !== "event") return trace.push(line);
-    if (line.value.tag === "Added") madeTasks.add(line.value.task);
-    trace.push({ ...line, value: { ...line.value, task: traceId(line.value.task) } });
+    const [[variant, fields]] = Object.entries(line.value);
+    if (variant === "Added") madeTasks.add(fields.task);
+    trace.push({ ...line, value: { [variant]: { ...fields, task: traceId(fields.task) } } });
   });
 
   lines.forEach((line, index) => {

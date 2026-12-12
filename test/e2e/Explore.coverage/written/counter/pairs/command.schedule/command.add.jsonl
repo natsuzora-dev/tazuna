@@ -1,7 +1,7 @@
 {"format":1,"service":"counter"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"schedule","payload":{"by":"0","day":1,"from":-6,"tag":"Booking","until":-5}}
+{"caller":{"User":{}},"id":"1","in":"request","name":"schedule","payload":{"Booking":{"by":"0","day":1,"from":-6,"until":-5}}}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"amount":1,"tag":"Added"}}
-{"caller":{"tag":"User"},"id":"2","in":"request","name":"add","payload":1}
+{"out":"event","value":{"Added":{"amount":1}}}
+{"caller":{"User":{}},"id":"2","in":"request","name":"add","payload":1}
 {"out":"response","outcome":"accepted","to":"2"}
-{"out":"event","value":{"amount":1,"tag":"Added"}}
+{"out":"event","value":{"Added":{"amount":1}}}

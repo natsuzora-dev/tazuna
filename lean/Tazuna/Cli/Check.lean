@@ -222,10 +222,10 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV)
   let nameFindings := s.services.flatMap (·.ruleNameRules) ++ Ir.caseNameRules p.declared ++
     Ir.nameCharacterRules (s.givenNames ++ p.defs.freshLabels) ++
     (p.defs.outsideNameRules ++ p.defs.freshNameRules) ++ freshLabelRules s
-  match h : Ir.SpecV.illegal p.declared s (p.defs.collect handlesAtC) p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
+  match h : Ir.SpecV.illegal s (p.defs.collect handlesAtC) p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
       hm : modelFindings with
   | [], [], [] =>
-    .ok ⟨⟨r, p, s, Ir.check_ok hP hreach hsQ (fun x hx => (p.sitesOk x hx).2.2.2 rfl) h p.declaredIn,
+    .ok ⟨⟨r, p, s, Ir.check_ok hP hreach hsQ (fun x hx => (p.sitesOk x hx).2.2.2 rfl) h,
       fun x hx => by
         have hx : x ∈ (p.defs.collect handlesAtC).map (·.2) := by rw [Defs.handlesAt_snd]; exact hx
         obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx

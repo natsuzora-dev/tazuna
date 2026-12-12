@@ -10,23 +10,23 @@ This is a test input of the todo sample, `samples/todo/spec/examples/generated/t
 
 ```json
 {"format":1,"service":"todo"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":"Buy milk"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":"Buy milk"}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
+{"out":"event","value":{"Added":{"task":{"fresh":"id1"},"title":"Buy milk"}}}
 {"advance":3600000,"in":"clock"}
 {"in":"timer","key":{"fresh":"id1"},"machine":"reminder"}
-{"out":"event","value":{"tag":"Reminded","task":{"fresh":"id1"},"title":"Buy milk"}}
-{"external":"mailer","id":"r1","name":"send","out":"request","payload":{"subject":"Buy milk","tag":"Mail"}}
-{"caller":{"tag":"User"},"id":"2","in":"request","name":"complete","payload":{"fresh":"id1"}}
+{"out":"event","value":{"Reminded":{"task":{"fresh":"id1"},"title":"Buy milk"}}}
+{"external":"mailer","id":"r1","name":"send","out":"request","payload":{"Mail":{"subject":"Buy milk"}}}
+{"caller":{"User":{}},"id":"2","in":"request","name":"complete","payload":{"fresh":"id1"}}
 {"out":"response","outcome":"accepted","to":"2"}
-{"out":"event","value":{"tag":"Completed","task":{"fresh":"id1"}}}
+{"out":"event","value":{"Completed":{"task":{"fresh":"id1"}}}}
 {"in":"response","ok":null,"to":"r1"}
 ```
 
 The header names the service.
 Each later line is an input of the service (`in`) or an output (`out`).
 The inputs are requests, responses to the service's requests, events of subscribed topics, clock lines and timer lines.
-An event input names its topic and carries the event, as in `{"in":"event","name":"order_events","value":{"amount":1,"order":"0","tag":"PaymentDue"}}` from the shop sample.
+An event input names its topic and carries the event, as in `{"in":"event","name":"order_events","value":{"PaymentDue":{"amount":1,"order":"0"}}}` from the shop sample.
 Where a service subscribes to two topics of one name, which two owners may each define, the line names each as `<owner>.<name>`, such as `orders.order_events`, as `explore` and `search` name an event's kind.
 The event the subscription's `wrap` makes of the value follows from the spec and the line, so no line writes it.
 The `out` lines after an event input hold the rest of what the service did about it, such as the events its own commands applied and the requests it sent.
@@ -36,7 +36,7 @@ A timer line fires the timer of the instance its `machine` and `key` name, at th
 
 ## Every value is written exactly
 
-- A custom type's value is an object whose `tag` names the variant, with exactly the variant's fields beside it.
+- A custom type's value is an object with one key, the variant's name, which holds an object of exactly the variant's fields, as in `{"Added":{"task":{"fresh":"id1"},"title":"Buy milk"}}`; a variant without fields holds `{}`, as in `{"User":{}}`.
 - A bag or a table is an array.
 - A date is its day number, negative before day 0, 1970-01-01. It counts days from the instant JavaScript's `Date.now` counts milliseconds from, so a recorder whose clock gives those milliseconds writes `Date.UTC(y, m - 1, d) / 86_400_000` for a day and reads one back with `new Date(day * 86_400_000)`. A trace's time 0 may be any instant of the recorder's clock, because no outcome depends on where time starts, but day 0 is fixed, because a spec names days with `date.from_epoch_day` and `tazuna/calendar` reads their weekdays. A trace writes no calendar label: printing one is the logging adapter's job, so no calendar sits in the trusted base.
 - A number is an integer of any length. It is read and written exactly, also past 2^53, so a JavaScript recorder needs a JSON parser that keeps big integers.
@@ -67,7 +67,7 @@ A negative `advance` and an empty line are `Verify.malformed` too: no line moves
 
 An id from outside the service is its name as a string, such as `"0"` for an order another service made.
 An id the service made is `{"fresh":"id1"}`.
-The tag is written, not inferred, because an implementation's own ids and outside names can be the same strings, such as a ticket numbered `1` opened for user `1`.
+The `fresh` key is written, not inferred, because an implementation's own ids and outside names can be the same strings, such as a ticket numbered `1` opened for user `1`.
 
 A trace that tazuna writes names fresh ids `id1`, `id2`, and the service's requests `r1`, `r2`, in the order they first appear.
 An implementation names them its own way, and `verify` binds its names to the spec's.

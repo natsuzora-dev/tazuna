@@ -23,16 +23,15 @@ def Ty.isPlainFields : List (Field Ty) → Bool
   | ⟨_, t⟩ :: ts => Ty.isPlain t && Ty.isPlainFields ts
 end
 
-/-- A variant's wire keys, one per field. None when the labels do not match the fields one to one, two fields share a
-key, or a key is `tag`, which carries the variant's name. -/
+/-- A variant's wire keys, one per field. None when two fields share a key. -/
 def Alt.keys? (a : Alt Ty) : Option (List String) :=
   let keys := labelKeys a.labels
-  if keys.Nodup ∧ "tag" ∉ keys then some keys else none
+  if keys.Nodup then some keys else none
 
 theorem labelKeys_length (ls : List (Option String)) : (labelKeys ls).length = ls.length := by simp [labelKeys]
 
 theorem Alt.keys?_eq {a : Alt Ty} {keys : List String} :
-    a.keys? = some keys ↔ keys = labelKeys a.labels ∧ keys.length = a.fields.length ∧ keys.Nodup ∧ "tag" ∉ keys := by
+    a.keys? = some keys ↔ keys = labelKeys a.labels ∧ keys.length = a.fields.length ∧ keys.Nodup := by
   simp only [Alt.keys?]
   split
   · rename_i h; constructor

@@ -317,23 +317,17 @@ theorem tree_dec : (t : Ty) → t.comparable = true → (x : t.den0) → (w : Wi
     split at hx
     case isFalse => cases hx
     case isTrue hnd =>
-    cases w with
-    | obj kvs =>
+    cases hv : variantOf? w with
+    | none => simp [hnd, hv] at hw
+    | some p =>
+      obtain ⟨tag, kvs⟩ := p
       have hw' := hw
-      simp only [hnd, ↓reduceIte] at hw'
-      cases hl : kvs.lookup "tag" with
-      | none => simp [hl] at hw'
-      | some tw =>
-        cases tw with
-        | str tag =>
-          simp only [hl, Option.bind_eq_bind, Option.bind_some] at hw'
-          obtain ⟨y, hy, hr⟩ := alts_dec tag kvs vs hnd hc x te tl hx hw' hs hu
-          refine ⟨y, ?_, hr⟩
-          rw [dec_adt lookup hi]
-          simp only [hnd, ↓reduceIte, hl, Option.bind_eq_bind, Option.bind_some, hy]
-          rfl
-        | _ => simp [hl] at hw'
-    | _ => simp at hw
+      simp only [hnd, ↓reduceIte, hv, Option.bind_some] at hw'
+      obtain ⟨y, hy, hr⟩ := alts_dec tag kvs vs hnd hc x te tl hx hw' hs hu
+      refine ⟨y, ?_, hr⟩
+      rw [dec_adt lookup hi]
+      simp only [hnd, ↓reduceIte, hv, Option.bind_some, hy]
+      rfl
   | .table k v, hc, x, w, te, tl, hx, hw, hs, hu => by
     simp only [Ty.comparable, Bool.and_eq_true] at hc
     simp only [valTree, Option.map_eq_some_iff] at hx
@@ -543,26 +537,21 @@ theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0) → dec lookup t w =
       · show (if (decNil vs .null).isSome then litTree .null else none) = _
         rw [h]; rfl
     rw [dec_adt lookup hi] at h
-    cases w with
-    | obj kvs => ?_
-    | _ => simp at h
     have h' := h
     split at h'
     case isFalse => cases h'
     case isTrue hnd =>
-    cases hl : kvs.lookup "tag" with
-    | none => simp [hl] at h'
-    | some tw =>
-      cases tw with
-      | str tag =>
-        simp only [hl, Option.bind_eq_bind, Option.bind_some] at h'
-        obtain ⟨te, tl, h1, h2, h3⟩ := decAlts_trees kvs tag vs y h'
-        refine ⟨te, tl, ?_, ?_, h3⟩
-        · rw [valTree_adt hi]
-          simp only [hnd, ↓reduceIte, h1]
-        · rw [wireTree_adt hi]
-          simp only [hnd, ↓reduceIte, hl, Option.bind_eq_bind, Option.bind_some, h2]
-      | _ => simp [hl] at h'
+    cases hv : variantOf? w with
+    | none => simp [hv] at h'
+    | some p =>
+      obtain ⟨tag, kvs⟩ := p
+      simp only [hv, Option.bind_some] at h'
+      obtain ⟨te, tl, h1, h2, h3⟩ := decAlts_trees kvs tag vs y h'
+      refine ⟨te, tl, ?_, ?_, h3⟩
+      · rw [valTree_adt hi]
+        simp only [hnd, ↓reduceIte, h1]
+      · rw [wireTree_adt hi]
+        simp only [hnd, ↓reduceIte, hv, Option.bind_some, h2]
   | .table k v, .arr ws, y, h => by
     have e : dec lookup (.table k v) (.arr ws) = (do
         let pairs ← ws.mapM fun (w : Wire) => match w with

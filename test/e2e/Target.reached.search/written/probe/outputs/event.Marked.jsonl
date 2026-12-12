@@ -1,4 +1,4 @@
 {"format":1,"service":"probe"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"mark","payload":1}
+{"caller":{"User":{}},"id":"1","in":"request","name":"mark","payload":1}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"at":50,"tag":"Marked"}}
+{"out":"event","value":{"Marked":{"at":50}}}

@@ -1,9 +1,9 @@
 {"format":1,"service":"counter"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"pair","payload":null}
+{"caller":{"User":{}},"id":"1","in":"request","name":"pair","payload":null}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"id":{"fresh":"a"},"tag":"Made"}}
-{"out":"event","value":{"id":{"fresh":"b"},"tag":"Made"}}
-{"caller":{"tag":"User"},"id":"2","in":"request","name":"is_first","payload":"a"}
+{"out":"event","value":{"Made":{"id":{"fresh":"a"}}}}
+{"out":"event","value":{"Made":{"id":{"fresh":"b"}}}}
+{"caller":{"User":{}},"id":"2","in":"request","name":"is_first","payload":"a"}
 {"out":"response","outcome":"resolved","result":false,"to":"2"}
-{"caller":{"tag":"User"},"id":"3","in":"request","name":"is_first","payload":{"fresh":"a"}}
+{"caller":{"User":{}},"id":"3","in":"request","name":"is_first","payload":{"fresh":"a"}}
 {"out":"response","outcome":"resolved","result":true,"to":"3"}

@@ -8,7 +8,7 @@ import { signIns } from "../src/server/testing.ts";
 import { gatewayWebhook, roleOf } from "./mapping.ts";
 import { recordedShop, webhookSecret } from "./recorded-shop.ts";
 import type { Recorder } from "./recorder.ts";
-import { type Json, type Line, parseTrace } from "./trace.ts";
+import { type Json, type Line, parseTrace, variantOf } from "./trace.ts";
 
 const start = Date.UTC(2026, 0, 1);
 
@@ -82,7 +82,7 @@ async function replay(lines: Line[], service: ServiceName): Promise<Recorder> {
         const { params = {}, query, body } = op.request(ours(before, line.payload));
         const path = op.route.path.replace(/:(\w+)/g, (_, name) => encodeURIComponent(params[name] ?? ""));
         const search = query ? `?${new URLSearchParams(query)}` : "";
-        const headers: Record<string, string> = { cookie: await signIn(roleOf(line.caller.tag)) };
+        const headers: Record<string, string> = { cookie: await signIn(roleOf(variantOf(line.caller)[0])) };
         if (body !== undefined) headers["content-type"] = "application/json";
         await shop.app.request(`/api/${service}${path}${search}`, {
           method: op.route.method,
@@ -92,9 +92,10 @@ async function replay(lines: Line[], service: ServiceName): Promise<Recorder> {
         break;
       }
       case "event": {
-        const inbound = mapping.inbound.find((entry) => entry.source === line.name && entry.tag === line.value.tag);
-        if (!inbound) throw new Error(`${service} has no inbound event ${line.name} ${line.value.tag}`);
-        await target.handle({ id: index, type: inbound.type, payload: inbound.fromSpec(ours(before, line.value)) });
+        const [name, fields] = variantOf(line.value);
+        const inbound = mapping.inbound.find((entry) => entry.source === line.name && entry.variant === name);
+        if (!inbound) throw new Error(`${service} has no inbound event ${line.name} ${name}`);
+        await target.handle({ id: index, type: inbound.type, payload: inbound.fromSpec(ours(before, fields)) });
         break;
       }
       case "response": {

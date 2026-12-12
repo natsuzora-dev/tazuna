@@ -1,6 +1,6 @@
 {"format":1,"service":"inventory"}
-{"in":"event","name":"order_events","value":{"lines":[],"order":"0","tag":"OrderOpened"}}
-{"out":"event","value":{"lines":[],"order":"0","tag":"StockHeld"}}
-{"in":"event","name":"order_events","value":{"order":"0","tag":"OrderPaid"}}
-{"in":"event","name":"order_events","value":{"lines":[],"order":"0","tag":"OrderOpened"}}
-{"out":"event","value":{"lines":[],"order":"0","tag":"StockHeld"}}
+{"in":"event","name":"order_events","value":{"OrderOpened":{"lines":[],"order":"0"}}}
+{"out":"event","value":{"StockHeld":{"lines":[],"order":"0"}}}
+{"in":"event","name":"order_events","value":{"OrderPaid":{"order":"0"}}}
+{"in":"event","name":"order_events","value":{"OrderOpened":{"lines":[],"order":"0"}}}
+{"out":"event","value":{"StockHeld":{"lines":[],"order":"0"}}}

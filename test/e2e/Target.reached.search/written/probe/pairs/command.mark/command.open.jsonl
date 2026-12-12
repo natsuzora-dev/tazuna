@@ -1,7 +1,7 @@
 {"format":1,"service":"probe"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"mark","payload":1}
+{"caller":{"User":{}},"id":"1","in":"request","name":"mark","payload":1}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"at":50,"tag":"Marked"}}
-{"caller":{"tag":"User"},"id":"2","in":"request","name":"open","payload":1}
+{"out":"event","value":{"Marked":{"at":50}}}
+{"caller":{"User":{}},"id":"2","in":"request","name":"open","payload":1}
 {"out":"response","outcome":"accepted","to":"2"}
-{"out":"event","value":{"h":1000,"tag":"Opened"}}
+{"out":"event","value":{"Opened":{"h":1000}}}

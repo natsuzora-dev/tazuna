@@ -35,29 +35,14 @@ theorem lookup_zip : (keys : List String) → (ws : List Wire) → keys.Nodup �
       have hk : (k == key) = false := by simp [hk']
       simp only [hk]; exact lookup_zip keys ws hnd.2 k w h
 
-/-- A variant's object, sorted, looks its keys up as the list `encAlts` sorts. -/
-theorem alt_lookup {a : Alt Ty} {keys : List String} (h : a.keys? = some keys) (tag : String) (ws : List Wire)
-    (hlen : keys.length = ws.length) (k : String) :
-    (sortKeys (("tag", Wire.str tag) :: keys.zip ws)).lookup k = List.lookup k (("tag", Wire.str tag) :: keys.zip ws) := by
-  obtain ⟨-, -, hnd, htag⟩ := Alt.keys?_eq.1 h
-  apply lookup_sortKeys
-  simp only [List.map_cons, List.map_fst_zip (Nat.le_of_eq hlen), List.nodup_cons]
-  exact ⟨htag, hnd⟩
-
-theorem keys_lookup {a : Alt Ty} {keys : List String} (h : a.keys? = some keys) (tag : String) (ws : List Wire)
+/-- A variant's fields, sorted, look each key up as the list `encAlts` sorts. -/
+theorem keys_lookup {a : Alt Ty} {keys : List String} (h : a.keys? = some keys) (ws : List Wire)
     (hlen : keys.length = ws.length) :
-    ∀ k w, (k, w) ∈ keys.zip ws → (sortKeys (("tag", Wire.str tag) :: keys.zip ws)).lookup k = some w := by
+    ∀ k w, (k, w) ∈ keys.zip ws → (sortKeys (keys.zip ws)).lookup k = some w := by
   intro k w hm
-  rw [alt_lookup h tag ws hlen]
-  obtain ⟨-, -, hnd, htag⟩ := Alt.keys?_eq.1 h
-  have hk' : k ≠ "tag" := fun e => htag (e ▸ (List.of_mem_zip hm).1)
-  have hk : (k == "tag") = false := by simp [hk']
-  simp only [List.lookup_cons, hk]; exact lookup_zip _ ws hnd k w hm
-
-theorem alt_lookup_tag {a : Alt Ty} {keys : List String} (h : a.keys? = some keys) (tag : String) (ws : List Wire)
-    (hlen : keys.length = ws.length) :
-    (sortKeys (("tag", Wire.str tag) :: keys.zip ws)).lookup "tag" = some (.str tag) := by
-  rw [alt_lookup h tag ws hlen]; simp
+  obtain ⟨-, -, hnd⟩ := Alt.keys?_eq.1 h
+  rw [lookup_sortKeys (by rw [List.map_fst_zip (Nat.le_of_eq hlen)]; exact hnd)]
+  exact lookup_zip _ ws hnd k w hm
 
 -- `encNil` has overlapping patterns, so each case unfolds it by definition.
 theorem decNil_encNil (vs : List (Alt Ty)) (x : (Ty.semAltsWith Dsl.base vs).1) (w : Wire)
@@ -120,10 +105,10 @@ theorem dec_enc : (t : Ty) → t.ordered = true → (x : t.den0) → (w : Wire) 
     split at h
     case isFalse => cases h
     case isTrue hnd =>
-    obtain ⟨kvs, tag, rfl, htag, -, y, hdec, he⟩ := decAlts_encAlts vs hnd ho.2 x w h
+    obtain ⟨kvs, tag, hv, -, y, hdec, he⟩ := decAlts_encAlts vs hnd ho.2 x w h
     refine ⟨y, ?_, he⟩
     rw [dec_adt lookup hi]
-    simp only [hnd, ↓reduceIte, htag]
+    simp only [hnd, ↓reduceIte, hv, Option.bind_some]
     exact hdec
   | .table k v, ho, x, w, h => by
     simp only [Ty.ordered, Bool.and_eq_true] at ho
@@ -187,7 +172,7 @@ theorem decs_encs : (ts : List Ty) → Ty.ordereds ts = true → (x : (Ty.semsWi
     exact ⟨(y, ys), by simp [decs, hy, hys], by simp [Ty.erls, e, es]⟩
 theorem decAlts_encAlts : (vs : List (Alt Ty)) → (vs.map (·.name)).Nodup → Ty.orderedss vs = true →
     (x : (Ty.semAltsWith Dsl.base vs).1) → (w : Wire) → encAlts name vs x = some w →
-    ∃ kvs tag, w = .obj kvs ∧ kvs.lookup "tag" = some (.str tag) ∧ tag ∈ vs.map (·.name) ∧
+    ∃ kvs tag, variantOf? w = some (tag, kvs) ∧ tag ∈ vs.map (·.name) ∧
       ∃ y, decAlts lookup kvs tag vs = some y ∧ Ty.erlAlts vs y = Ty.erlAlts vs x
   | [], _, _, x, _, _ => nomatch x
   | ⟨n, fs⟩ :: _, _, ho, .inl x, w, h => by
@@ -196,8 +181,8 @@ theorem decAlts_encAlts : (vs : List (Alt Ty)) → (vs.map (·.name)).Nodup → 
     obtain ⟨keys, hk, ws, hws, rfl⟩ := h
     have hlen : keys.length = ws.length := by
       rw [(Alt.keys?_eq.1 hk).2.1, encFields_length name fs x ws hws]
-    refine ⟨_, n, rfl, alt_lookup_tag hk n ws hlen, by simp, ?_⟩
-    obtain ⟨y, hy, e⟩ := decFields_encFields fs ho.1 x ws hws _ _ hlen (keys_lookup hk n ws hlen)
+    refine ⟨_, n, rfl, by simp, ?_⟩
+    obtain ⟨y, hy, e⟩ := decFields_encFields fs ho.1 x ws hws _ _ hlen (keys_lookup hk ws hlen)
     refine ⟨.inl y, by simp [decAlts, hk, hy, hlen], ?_⟩
     cases fs with
     | nil => rfl
@@ -206,9 +191,9 @@ theorem decAlts_encAlts : (vs : List (Alt Ty)) → (vs.map (·.name)).Nodup → 
     simp only [Ty.orderedss, Bool.and_eq_true] at ho
     rw [List.map_cons, List.nodup_cons] at hnd
     simp only [encAlts] at h
-    obtain ⟨kvs, tag, rfl, htag, hmem, y', hdec, e⟩ := decAlts_encAlts vs hnd.2 ho.2 y w h
+    obtain ⟨kvs, tag, hv, hmem, y', hdec, e⟩ := decAlts_encAlts vs hnd.2 ho.2 y w h
     have hne : n ≠ tag := fun e => hnd.1 (e ▸ hmem)
-    refine ⟨kvs, tag, rfl, htag, List.mem_cons_of_mem _ hmem, .inr y', ?_, ?_⟩
+    refine ⟨kvs, tag, hv, List.mem_cons_of_mem _ hmem, .inr y', ?_, ?_⟩
     · simp only [decAlts, hne, ↓reduceIte, hdec]; rfl
     · cases fs <;> simp only [Ty.erlAlts, e]
 theorem decFields_encFields : (fs : List (Field Ty)) → Ty.orderedFields fs = true → (x : (Ty.semFieldsWith Dsl.base fs).1) →
@@ -384,15 +369,12 @@ theorem encAlts_canonical : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.ba
   | ⟨n, fs⟩ :: _, .inl x, w, h => by
     simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨keys, hk, ws, hws, rfl⟩ := h
-    obtain ⟨-, hlen, hnd, htag⟩ := Alt.keys?_eq.1 hk
+    obtain ⟨-, hlen, hnd⟩ := Alt.keys?_eq.1 hk
     rw [← encFields_length name fs x ws hws] at hlen
-    have hp := List.mergeSort_perm (("tag", Wire.str n) :: keys.zip ws) fun a b => decide (a.1 ≤ b.1)
-    refine ⟨sortKeys_ascend ?_, (canonicalKvs_iff _).2 fun kv hkv => ?_⟩
-    · simp only [List.map_cons, List.map_fst_zip (Nat.le_of_eq hlen), List.nodup_cons]
-      exact ⟨htag, hnd⟩
-    · rcases List.mem_cons.1 (hp.mem_iff.1 hkv) with rfl | hm
-      · trivial
-      · exact encFields_canonical fs x ws hws kv.2 (List.of_mem_zip hm).2
+    have hp := List.mergeSort_perm (keys.zip ws) fun a b => decide (a.1 ≤ b.1)
+    refine ⟨List.pairwise_singleton _ _, ⟨sortKeys_ascend ?_, (canonicalKvs_iff _).2 fun kv hkv => ?_⟩, trivial⟩
+    · rw [List.map_fst_zip (Nat.le_of_eq hlen)]; exact hnd
+    · exact encFields_canonical fs x ws hws kv.2 (List.of_mem_zip (hp.mem_iff.1 hkv)).2
   | _ :: vs, .inr y, w, h => by
     simp only [encAlts] at h
     exact encAlts_canonical vs y w h

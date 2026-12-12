@@ -23,7 +23,17 @@ import {
 import type { DomainEvent } from "../src/server/platform/outbox.ts";
 import type { ServiceName } from "../src/server/platform/service.ts";
 import { type Role, roles } from "../src/server/platform/session.ts";
-import type { ExternalResponse, InLine, Json, Tagged, TraceId } from "./trace.ts";
+import {
+  type ExternalResponse,
+  type Fields,
+  fieldsOf,
+  type InLine,
+  type Json,
+  type Tagged,
+  type TraceId,
+  variant,
+  variantOf,
+} from "./trace.ts";
 
 export type IdOf = (id: string) => TraceId;
 
@@ -65,12 +75,9 @@ export type RequestOp = CommandOp | QueryOp;
  */
 export type Publication = (event: DomainEvent) => { makes: string[]; value: (id: IdOf) => Tagged };
 
-/** A spec value's fields, without the `tag` that names its variant. */
-export type Fields = Record<string, Json>;
-
-/** How a service reads one type of event it subscribes to, whose payloads are `P`: the spec value's tag and fields. */
+/** How a service reads one type of event it subscribes to, whose payloads are `P`: the spec value's variant and fields. */
 interface InboundEntry<P> {
-  tag: string;
+  variant: string;
   toSpec(payload: P, id: IdOf): Fields;
   fromSpec(value: Json): unknown;
 }
@@ -138,10 +145,11 @@ export function roleOf(caller: string): Role {
 }
 
 const lineFields = z.object({ sku: z.string(), quantity: z.number() });
-const line = ({ sku, quantity }: z.infer<typeof lineFields>) => ({ tag: "Line", sku, quantity });
-const tag = (name: string) => ({ tag: name });
-const some = (value: Json) => ({ tag: "Some", 0: value });
-const none = { tag: "None" };
+const line = ({ sku, quantity }: z.infer<typeof lineFields>) => variant("Line", { sku, quantity });
+/** Order lines as the spec writes them, each a `Line` value. */
+const specLines = z.array(z.preprocess((value) => fieldsOf(value as Json), lineFields));
+const some = (value: Json) => variant("Some", { 0: value });
+const none = variant("None");
 
 const replayAddress = /^a([0-9a-f]*)@replay\.invalid$/;
 const address = (spec: string) => `a${Buffer.from(spec).toString("hex")}@replay.invalid`;
@@ -157,32 +165,31 @@ const mailKinds: Record<Mail["template"], string> = {
 };
 
 export function specMail(mail: Mail, id: IdOf): Tagged {
-  return {
-    tag: "Mail",
+  return variant("Mail", {
     to: specAddress(mail.to),
-    about: { tag: mailKinds[mail.template], order: id(mail.values.orderId) },
-  };
+    about: variant(mailKinds[mail.template], { order: id(mail.values.orderId) }),
+  });
 }
 
 const specOrderFields = z.object({ order: z.string() });
 
-const aboutOrder = (tag: string): InboundEntry<{ orderId: string }> => ({
-  tag,
+const aboutOrder = (name: string): InboundEntry<{ orderId: string }> => ({
+  variant: name,
   toSpec: ({ orderId }, id) => ({ order: id(orderId) }),
   fromSpec: (value) => ({ orderId: specOrderFields.parse(value).order }),
 });
 
 const ordersInbound = inbound<OrdersEvent>("order_events", {
   "order.placed": {
-    tag: "OrderOpened",
+    variant: "OrderOpened",
     toSpec: ({ orderId, lines }, id) => ({ order: id(orderId), lines: lines.map(line) }),
     fromSpec: (value) => {
-      const { order, lines } = specOrderFields.extend({ lines: z.array(lineFields) }).parse(value);
+      const { order, lines } = specOrderFields.extend({ lines: specLines }).parse(value);
       return { orderId: order, lines };
     },
   },
   "order.payment_requested": {
-    tag: "PaymentDue",
+    variant: "PaymentDue",
     toSpec: ({ orderId, amount }, id) => ({ order: id(orderId), amount }),
     fromSpec: (value) => {
       const { order, amount } = specOrderFields.extend({ amount: z.number() }).parse(value);
@@ -200,7 +207,7 @@ const shopReasons: Record<Exclude<CancelReason, "customer">, string> = {
 };
 
 const cancelReason = (reason: CancelReason) =>
-  reason === "customer" ? tag("ByCustomer") : { tag: "ByShop", reason: tag(shopReasons[reason]) };
+  reason === "customer" ? variant("ByCustomer") : variant("ByShop", { reason: variant(shopReasons[reason]) });
 
 const openStatuses: Record<Exclude<OrderStatus, "cancelled">, string> = {
   awaiting_stock: "AwaitingStock",
@@ -216,8 +223,8 @@ const orderView: z.ZodType<OrderState> = z.union([
 function orderStatus(body: Json): Tagged {
   const order = orderView.parse(body);
   return order.status === "cancelled"
-    ? { tag: "Cancelled", reason: cancelReason(order.cancelReason) }
-    : tag(openStatuses[order.status]);
+    ? variant("Cancelled", { reason: cancelReason(order.cancelReason) })
+    : variant(openStatuses[order.status]);
 }
 
 const paymentView = z.object({ status: z.enum(paymentStatuses), transactionId: z.string().nullable() });
@@ -225,12 +232,12 @@ const paymentView = z.object({ status: z.enum(paymentStatuses), transactionId: z
 function paymentStatus(body: Json): Tagged {
   const { status, transactionId: transaction } = paymentView.parse(body);
   const statuses: Record<PaymentStatus, Tagged> = {
-    charging: tag("Charging"),
-    captured: { tag: "Captured", transaction },
-    declined: tag("Declined"),
-    refunding: { tag: "Refunding", transaction },
-    refunded: tag("Refunded"),
-    refund_refused: { tag: "Refused", transaction },
+    charging: variant("Charging"),
+    captured: variant("Captured", { transaction }),
+    declined: variant("Declined"),
+    refunding: variant("Refunding", { transaction }),
+    refunded: variant("Refunded"),
+    refund_refused: variant("Refused", { transaction }),
   };
   return statuses[status];
 }
@@ -253,8 +260,8 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         kind: "command",
         name: "set_price",
         route: { method: "POST", path: "/prices" },
-        payload: ({ body }) => ({ tag: "NewPrice", ...newPriceFields.parse(body) }),
-        request: (payload) => ({ body: newPriceFields.parse(payload) }),
+        payload: ({ body }) => variant("NewPrice", newPriceFields.parse(body)),
+        request: (payload) => ({ body: newPriceFields.parse(fieldsOf(payload)) }),
         rules: [
           [/^sku$/, "sku_is_not_empty"],
           [/^price$/, "price_is_positive"],
@@ -267,10 +274,10 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         unparsed: (body) => !newOrder.pick({ email: true }).safeParse(body).success,
         payload: ({ body }) => {
           const { email, lines } = newOrderFields.parse(body);
-          return { tag: "NewOrder", email: specAddress(email), lines: lines.map(line) };
+          return variant("NewOrder", { email: specAddress(email), lines: lines.map(line) });
         },
         request: (payload) => {
-          const { email, lines } = newOrderFields.parse(payload);
+          const { email, lines } = newOrderFields.extend({ lines: specLines }).parse(fieldsOf(payload));
           return { body: { email: address(email), lines } };
         },
         rules: [
@@ -294,25 +301,14 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
     ],
     publication: publishes<OrdersEvent>(
       {
-        "price.set": ({ sku, price }) => ({ tag: "PriceSet", sku, price }),
-        "order.placed": ({ orderId, email, lines, total }, id) => ({
-          tag: "OrderPlaced",
-          order: id(orderId),
-          email: specAddress(email),
-          lines: lines.map(line),
-          total,
-        }),
-        "order.payment_requested": ({ orderId, amount }, id) => ({
-          tag: "PaymentRequested",
-          order: id(orderId),
-          amount,
-        }),
-        "order.confirmed": ({ orderId }, id) => ({ tag: "OrderConfirmed", order: id(orderId) }),
-        "order.cancelled": ({ orderId, reason }, id) => ({
-          tag: "OrderCancelled",
-          order: id(orderId),
-          reason: cancelReason(reason),
-        }),
+        "price.set": ({ sku, price }) => variant("PriceSet", { sku, price }),
+        "order.placed": ({ orderId, email, lines, total }, id) =>
+          variant("OrderPlaced", { order: id(orderId), email: specAddress(email), lines: lines.map(line), total }),
+        "order.payment_requested": ({ orderId, amount }, id) =>
+          variant("PaymentRequested", { order: id(orderId), amount }),
+        "order.confirmed": ({ orderId }, id) => variant("OrderConfirmed", { order: id(orderId) }),
+        "order.cancelled": ({ orderId, reason }, id) =>
+          variant("OrderCancelled", { order: id(orderId), reason: cancelReason(reason) }),
       },
       { "order.placed": ({ orderId }) => [orderId] },
     ),
@@ -337,8 +333,8 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         kind: "command",
         name: "restock_product",
         route: { method: "POST", path: "/deliveries" },
-        payload: ({ body }) => ({ tag: "Delivery", ...deliveryFields.parse(body) }),
-        request: (payload) => ({ body: deliveryFields.parse(payload) }),
+        payload: ({ body }) => variant("Delivery", deliveryFields.parse(body)),
+        request: (payload) => ({ body: deliveryFields.parse(fieldsOf(payload)) }),
         rules: [
           [/^sku$/, "sku_is_not_empty"],
           [/^units$/, "units_are_positive"],
@@ -354,9 +350,10 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
       },
     ],
     publication: publishes<InventoryEvent>({
-      "stock.restocked": ({ sku, units }) => ({ tag: "ProductRestocked", sku, units }),
-      "stock.reserved": ({ orderId, lines }, id) => ({ tag: "StockHeld", order: id(orderId), lines: lines.map(line) }),
-      "stock.reservation_failed": ({ orderId }, id) => ({ tag: "StockHoldFailed", order: id(orderId) }),
+      "stock.restocked": ({ sku, units }) => variant("ProductRestocked", { sku, units }),
+      "stock.reserved": ({ orderId, lines }, id) =>
+        variant("StockHeld", { order: id(orderId), lines: lines.map(line) }),
+      "stock.reservation_failed": ({ orderId }, id) => variant("StockHoldFailed", { order: id(orderId) }),
     }),
     inbound: ordersInbound,
     timers: {},
@@ -372,21 +369,14 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
       },
     ],
     publication: publishes<PaymentsEvent>({
-      "payment.charge_started": ({ orderId, amount }, id) => ({ tag: "ChargeStarted", order: id(orderId), amount }),
-      "payment.captured": ({ orderId, transaction }, id) => ({
-        tag: "ChargeCaptured",
-        order: id(orderId),
-        transaction,
-      }),
-      "payment.declined": ({ orderId }, id) => ({ tag: "ChargeDeclined", order: id(orderId) }),
-      "payment.refund_started": ({ orderId, transaction, amount }, id) => ({
-        tag: "RefundStarted",
-        order: id(orderId),
-        transaction,
-        amount,
-      }),
-      "payment.refunded": ({ orderId }, id) => ({ tag: "RefundCompleted", order: id(orderId) }),
-      "payment.refund_failed": ({ orderId }, id) => ({ tag: "RefundRefused", order: id(orderId) }),
+      "payment.charge_started": ({ orderId, amount }, id) => variant("ChargeStarted", { order: id(orderId), amount }),
+      "payment.captured": ({ orderId, transaction }, id) =>
+        variant("ChargeCaptured", { order: id(orderId), transaction }),
+      "payment.declined": ({ orderId }, id) => variant("ChargeDeclined", { order: id(orderId) }),
+      "payment.refund_started": ({ orderId, transaction, amount }, id) =>
+        variant("RefundStarted", { order: id(orderId), transaction, amount }),
+      "payment.refunded": ({ orderId }, id) => variant("RefundCompleted", { order: id(orderId) }),
+      "payment.refund_failed": ({ orderId }, id) => variant("RefundRefused", { order: id(orderId) }),
     }),
     inbound: ordersInbound,
     timers: {},
@@ -404,8 +394,9 @@ const failures: Record<FailureCode, string> = {
 };
 
 function failureCode<C extends FailureCode>(response: { error: Tagged }, codes: readonly C[]): C {
-  const code = codes.find((each) => failures[each] === response.error.tag);
-  if (!code) throw new Error(`the gateway has no failure code for ${response.error.tag}`);
+  const [name] = variantOf(response.error);
+  const code = codes.find((each) => failures[each] === name);
+  if (!code) throw new Error(`the gateway has no failure code for ${name}`);
   return code;
 }
 
@@ -413,12 +404,12 @@ export function gatewayResponse(event: WebhookEvent): Extract<InLine, { in: "res
   const to = event.reference;
   switch (event.type) {
     case "charge.succeeded":
-      return { in: "response", to, ok: { tag: "Receipt", transaction: event.transaction } };
+      return { in: "response", to, ok: variant("Receipt", { transaction: event.transaction }) };
     case "refund.succeeded":
       return { in: "response", to, ok: null };
     case "charge.failed":
     case "refund.failed":
-      return { in: "response", to, error: tag(failures[event.failureCode]) };
+      return { in: "response", to, error: variant(failures[event.failureCode]) };
   }
 }
 
@@ -427,7 +418,7 @@ export function gatewayWebhook(request: string, response: ExternalResponse, refe
   switch (request) {
     case "charge":
       return "ok" in response
-        ? { type: "charge.succeeded", reference, transaction: transaction.parse(response.ok).transaction }
+        ? { type: "charge.succeeded", reference, transaction: transaction.parse(fieldsOf(response.ok)).transaction }
         : {
             type: "charge.failed",
             reference,

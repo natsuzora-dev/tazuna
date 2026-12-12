@@ -1,2 +1,2 @@
 {"format":1,"service":"counter"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":1}
+{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":1}

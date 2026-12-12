@@ -89,7 +89,6 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.duplicateName` | `specPlace` | Rename the one at the line's place, or the other one of that name. |
 | `Illegal.caseName` | `specPlace` | Rename one of `name` and `other` so they differ by more than case. |
 | `Illegal.nameCharacters` | `specPlace` | Write `name` in snake case, such as `no_empty_title`. |
-| `Illegal.tagLabel` | `specPlace` | Rename the field labelled `tag`. |
 | `Illegal.nameNotLiteral` | `specPlace` | Write the name as a string literal at the call. |
 | `Illegal.notFunctionBody` | `specPlace` | Define a function without parameters whose whole body is the call, and call that function where it is used. |
 | `Illegal.duplicateDeclaration` | `specPlace` | List the handle in the one that owns it, and define another handle for the other. |

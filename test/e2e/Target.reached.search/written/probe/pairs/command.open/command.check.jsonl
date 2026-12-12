@@ -1,6 +1,6 @@
 {"format":1,"service":"probe"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"open","payload":1}
+{"caller":{"User":{}},"id":"1","in":"request","name":"open","payload":1}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"h":1000,"tag":"Opened"}}
-{"caller":{"tag":"User"},"id":"2","in":"request","name":"check","payload":1}
-{"out":"response","outcome":"rejected","rejection":{"tag":"Miss"},"to":"2"}
+{"out":"event","value":{"Opened":{"h":1000}}}
+{"caller":{"User":{}},"id":"2","in":"request","name":"check","payload":1}
+{"out":"response","outcome":"rejected","rejection":{"Miss":{}},"to":"2"}

@@ -456,8 +456,6 @@ def findingLine : Ir.Finding → AnyLine
       line := (p.line : Int), col := (p.col : Int), name := name, other := other }⟩
   | .nameCharacters w name => let p := w; ⟨.illegal .nameCharacters, line% (.illegal .nameCharacters) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), name := name }⟩
-  | .tagLabel w type variant => let p := w; ⟨.illegal .tagLabel, line% (.illegal .tagLabel) { file := p.file,
-      line := (p.line : Int), col := (p.col : Int), customType := type, variant := variant }⟩
   | .nameNotLiteral w by_ => let p := w; ⟨.illegal .nameNotLiteral, line% (.illegal .nameNotLiteral) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), namedBy := ⟨by_.ctorName, by cases by_ <;> decide⟩ }⟩
   | .notFunctionBody w call => let p := w; ⟨.illegal .notFunctionBody, line% (.illegal .notFunctionBody) {

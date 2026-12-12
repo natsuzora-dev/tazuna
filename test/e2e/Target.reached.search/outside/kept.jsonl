@@ -1,5 +1,5 @@
 {"format":1,"service":"counter"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":1,"time":0}
+{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":1,"time":0}
 {"out":"response","outcome":"accepted","time":0,"to":"1"}
-{"out":"event","time":0,"value":{"amount":1,"tag":"Added"}}
+{"out":"event","time":0,"value":{"Added":{"amount":1}}}
 {"external":"mail","id":"r1","name":"send","out":"request","payload":1,"time":0}

@@ -1,3 +1,3 @@
 {"format":1,"service":"counter"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"schedule","payload":{"at":-11,"by":"0","day":2,"tag":"Booking"}}
-{"out":"response","outcome":"rejected","rejection":{"tag":"NotAdmin"},"to":"1"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"schedule","payload":{"Booking":{"at":-11,"by":"0","day":2}}}
+{"out":"response","outcome":"rejected","rejection":{"NotAdmin":{}},"to":"1"}

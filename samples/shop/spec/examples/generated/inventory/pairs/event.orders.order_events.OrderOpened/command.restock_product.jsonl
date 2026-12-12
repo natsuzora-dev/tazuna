@@ -1,6 +1,6 @@
 {"format":1,"service":"inventory"}
-{"in":"event","name":"order_events","value":{"lines":[],"order":"0","tag":"OrderOpened"}}
-{"out":"event","value":{"lines":[],"order":"0","tag":"StockHeld"}}
-{"caller":{"tag":"Staff"},"id":"1","in":"request","name":"restock_product","payload":{"sku":"MUG","tag":"Delivery","units":1}}
+{"in":"event","name":"order_events","value":{"OrderOpened":{"lines":[],"order":"0"}}}
+{"out":"event","value":{"StockHeld":{"lines":[],"order":"0"}}}
+{"caller":{"Staff":{}},"id":"1","in":"request","name":"restock_product","payload":{"Delivery":{"sku":"MUG","units":1}}}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"sku":"MUG","tag":"ProductRestocked","units":1}}
+{"out":"event","value":{"ProductRestocked":{"sku":"MUG","units":1}}}

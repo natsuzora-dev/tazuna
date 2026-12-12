@@ -60,12 +60,7 @@ def wireTree : (t : Ty) → Wire → Option (Tree Name)
   | .tuple ts, .arr ws => (wireTrees ts ws).map .seq
   | .adt i _ vs, w =>
     if i = PreludeTy.nil.index then (if (decNil vs w).isSome then litTree w else none)
-    else if (vs.map (·.name)).Nodup then
-      match w with
-      | .obj kvs => do
-        let .str tag ← kvs.lookup "tag" | none
-        wireAlts kvs tag vs
-      | _ => none
+    else if (vs.map (·.name)).Nodup then (variantOf? w).bind fun (tag, kvs) => wireAlts kvs tag vs
     else none
   | .table k v, .arr ws => (ws.mapM fun (w : Wire) => match w with
       | .arr [a, b] => do pure (Tree.seq [← wireTree k a, ← wireTree v b])
@@ -87,16 +82,14 @@ def wireAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty))
   | ⟨n, fs⟩ :: vs =>
     if n = tag then do
       let keys ← Alt.keys? ⟨n, fs⟩
-      if kvs.length = keys.length + 1 then pure (.seq (.atom (.bin n) :: (← wireFields kvs fs keys))) else none
+      if kvs.length = keys.length then pure (.seq (.atom (.bin n) :: (← wireFields kvs fs keys))) else none
     else wireAlts kvs tag vs
 end
 
 theorem wireTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (vs : List (Alt Ty)) (w : Wire) :
-    wireTree (.adt i a vs) w = if (vs.map (·.name)).Nodup then (match w with
-      | .obj kvs => do
-        let .str tag ← kvs.lookup "tag" | none
-        wireAlts kvs tag vs
-      | _ => none) else none := ite_eq_right hi
+    wireTree (.adt i a vs) w =
+      if (vs.map (·.name)).Nodup then (variantOf? w).bind fun (tag, kvs) => wireAlts kvs tag vs else none :=
+  ite_eq_right hi
 
 variable (v : ServiceV)
 

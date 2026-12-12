@@ -149,8 +149,6 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
     | .nameCharacters => ("A name the spec gives holds a character an id cannot: it is not a lower-case letter \
         followed by lower-case letters, digits and `_`.",
       "Write `name` in snake case, such as `no_empty_title`.", docOf% Ir.Illegal.nameCharacters)
-    | .tagLabel => ("A field of a custom type is labelled `tag`, the key a variant's name takes on the wire.",
-      "Rename the field labelled `tag`.", docOf% Ir.Illegal.tagLabel)
     | .nameNotLiteral => ("A name the spec must write as a string literal is computed.",
       "Write the name as a string literal at the call.", docOf% Ir.Illegal.nameNotLiteral)
     | .notFunctionBody => ("A handle, a machine, a reaction or a deadline is made somewhere other than as the whole body of a function without parameters.",
@@ -204,7 +202,6 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       | .duplicateName => [req .file, req .line, req .col, req .nameScope, req .name]
       | .caseName => [req .file, req .line, req .col, req .name, req .other]
       | .nameCharacters => [req .file, req .line, req .col, req .name]
-      | .tagLabel => [req .file, req .line, req .col, req .customType, req .variant]
       | .nameNotLiteral => [req .file, req .line, req .col, req .namedBy]
       | .notFunctionBody => [req .file, req .line, req .col, req .call]
       | .duplicateDeclaration => [req .file, req .line, req .col, req .handleKind, req .name, req .declaredBy]

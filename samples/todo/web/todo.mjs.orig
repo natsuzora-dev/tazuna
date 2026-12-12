@@ -1,5 +1,5 @@
 const hour = 3_600_000;
-const rejected = (tag) => ({ outcome: "rejected", rejection: { tag } });
+const rejected = (variant) => ({ outcome: "rejected", rejection: { [variant]: {} } });
 
 export function createTodo(record) {
   const tasks = new Map();
@@ -12,13 +12,13 @@ export function createTodo(record) {
 
   const remind = (task) => {
     const { title } = tasks.get(task);
-    event({ tag: "Reminded", task, title });
+    event({ Reminded: { task, title } });
     record({
       out: "request",
       external: "mailer",
       name: "send",
       id: `mail-${++mailCount}`,
-      payload: { tag: "Mail", subject: title },
+      payload: { Mail: { subject: title } },
     });
   };
 
@@ -30,12 +30,12 @@ export function createTodo(record) {
           const task = `task-${++taskCount}`;
           tasks.set(task, { title: payload, dueAt: now + hour });
           respond(to, { outcome: "accepted" });
-          return event({ tag: "Added", task, title: payload });
+          return event({ Added: { task, title: payload } });
         }
         case "complete":
           if (!tasks.delete(payload)) return respond(to, rejected("NoSuchTask"));
           respond(to, { outcome: "accepted" });
-          return event({ tag: "Completed", task: payload });
+          return event({ Completed: { task: payload } });
         case "open_tasks":
           return respond(to, { outcome: "resolved", result: tasks.size });
         default:

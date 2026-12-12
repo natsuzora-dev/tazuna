@@ -22,9 +22,6 @@ inductive Illegal where
   function's name, which Gleam holds to these characters. A target's id and its file path hold these names as
   written, parted by `.` and `/`. -/
   | nameCharacters
-  /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
-  fields under their labels, so a field labelled so has no place. -/
-  | tagLabel
   /-- An `outside_id` or `fresh` call takes a name that is no string literal: check, prove and explore see which id or
   label a name is without running the spec. -/
   | nameNotLiteral
@@ -195,7 +192,6 @@ inductive Finding where
   | duplicateName (at_ : SpecPlace) (within : NameScope) (name : String)
   | caseName (at_ : SpecPlace) (name other : String)
   | nameCharacters (at_ : SpecPlace) (name : String)
-  | tagLabel (at_ : SpecPlace) (type variant : String)
   | nameNotLiteral (at_ : SpecPlace) (of : NamedBy)
   | notFunctionBody (at_ : SpecPlace) (call : BodyCall)
   | duplicateDeclaration (at_ : SpecPlace) (of : DeclKind) (name declaredBy : String)
@@ -222,7 +218,6 @@ def Finding.kind : Finding → Illegal
   | .duplicateName .. => .duplicateName
   | .caseName .. => .caseName
   | .nameCharacters .. => .nameCharacters
-  | .tagLabel .. => .tagLabel
   | .nameNotLiteral .. => .nameNotLiteral
   | .notFunctionBody .. => .notFunctionBody
   | .duplicateDeclaration .. => .duplicateDeclaration
@@ -809,7 +804,6 @@ def ExternalV.findings (x : ExternalV) : ExternalFindings :=
   { wireNames, wireTypes, rejections, tableKeys }
 
 structure SpecFindings where
-  tagLabels : List Finding
   topNames : List Finding
   sharedOwners : List Finding
   perService : List Finding
@@ -819,14 +813,12 @@ structure SpecFindings where
   capturedKeys : List Finding
 
 def SpecFindings.rules : List (SpecFindings → List Finding) :=
-  [tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys]
+  [topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys]
 
 def SpecFindings.all (f : SpecFindings) : List Finding := SpecFindings.rules.flatMap (· f)
 
-def SpecV.findings (declared : List (TypeDecl × SpecPlace)) (s : SpecV) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
+def SpecV.findings (s : SpecV) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
     (sent : ServiceV → List HandleSite) : SpecFindings :=
-  let tagLabels := declared.flatMap fun (d, pl) => d.variants.filterMap fun var =>
-    if var.fields.any (·.label == some "tag") then some (.tagLabel pl d.name var.name) else none
   let tops := s.services.map (fun v => (v.name, v.place)) ++ s.externals.map fun x => (x.name, x.place)
   let topNames := (laterDups (·.1) tops).map fun (n, pl) => .duplicateName pl .spec n
   let entries : List (String × HandleKey × SpecPlace) :=
@@ -844,11 +836,11 @@ def SpecV.findings (declared : List (TypeDecl × SpecPlace)) (s : SpecV) (handle
     if v.lists h then none else some (.unknownHandle v.place h.kind h.name)
   let capturedKeys := (structureFreeSites P).filterMap fun ⟨Γ, _, site⟩ => if (Ty.tuple Γ).keysKeyable then none else
     some (.tableKey site.site.place .captured site.site.global)
-  { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
+  { topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
-def SpecV.illegal (declared : List (TypeDecl × SpecPlace)) (s : SpecV) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
+def SpecV.illegal (s : SpecV) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
     (sent : ServiceV → List HandleSite) : List Finding :=
-  (s.findings declared handles P sent).all.eraseDups
+  (s.findings handles P sent).all.eraseDups
 
 theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : rules.flatMap (· f) = []) {r : F → List β}
     (hr : r ∈ rules) : r f = [] :=

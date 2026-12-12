@@ -1,4 +1,4 @@
 {"format":1,"service":"todo"}
-{"caller":{"tag":"User"},"id":"1","in":"request","name":"add","payload":"Buy milk"}
+{"caller":{"User":{}},"id":"1","in":"request","name":"add","payload":"Buy milk"}
 {"out":"response","outcome":"accepted","to":"1"}
-{"out":"event","value":{"tag":"Added","task":{"fresh":"id1"},"title":"Buy milk"}}
+{"out":"event","value":{"Added":{"task":{"fresh":"id1"},"title":"Buy milk"}}}
