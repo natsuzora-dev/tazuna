@@ -5,7 +5,7 @@ namespace Tazuna.Explore
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-def srcLeaf : (t : Ty) → t.den0 → List Nat
+def freshLeaf : (t : Ty) → t.den0 → List Nat
   | .dsl .fresh _, n => [show Nat from n]
   | .id, _ | .int, _ | .str, _ | .bool, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _
   | .bag _, _ | .table .., _ | .point _, _ | .span, _ | .dsl .., _ => []
@@ -49,12 +49,12 @@ theorem leaveFieldsIn_toDens {α : Type} (leaf : (t : Ty) → t.den0 → List α
 
 mutual
 theorem idsIn_up : (t : Ty) → (h : t.isStructureFree = true) → t.holdsFn = false → (x : t.den0) →
-    (IdsIn I t (Ty.up t h x) ↔ (∀ i ∈ leavesIn idLeaf t x, I i) ∧ leavesIn srcLeaf t x = [])
+    (IdsIn I t (Ty.up t h x) ↔ (∀ i ∈ leavesIn idLeaf t x, I i) ∧ leavesIn freshLeaf t x = [])
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by
-    simp [IdsIn, leavesIn, idLeaf, srcLeaf]
+    simp [IdsIn, leavesIn, idLeaf, freshLeaf]
   | .id, _, _, x => by
     show I x ↔ _
-    simp only [leavesIn, idLeaf, srcLeaf, and_true]
+    simp only [leavesIn, idLeaf, freshLeaf, and_true]
     exact ⟨fun h i hi => (List.mem_singleton.1 hi) ▸ h, fun h => h x List.mem_cons_self⟩
   | .list t, h, hf, xs => by
     have ht : t.isStructureFree = true := h
@@ -79,11 +79,11 @@ theorem idsIn_up : (t : Ty) → (h : t.isStructureFree = true) → t.holdsFn = f
   | .fn _ _, _, hf, _ => by simp [Ty.holdsFn] at hf
   | .dsl k _, h, _, x => by
     cases k <;> simp [Ty.isStructureFree] at h
-    simp [IdsIn, leavesIn, srcLeaf]
+    simp [IdsIn, leavesIn, freshLeaf]
 termination_by t => sizeOf t
 theorem idsIns_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true) → Ty.holdsFns ts = false →
     (x : (Ty.tuple ts).den0) →
-    (IdsIns I ts (Ty.up (.tuple ts) h x) ↔ (∀ i ∈ leavessIn idLeaf ts x, I i) ∧ leavessIn srcLeaf ts x = [])
+    (IdsIns I ts (Ty.up (.tuple ts) h x) ↔ (∀ i ∈ leavessIn idLeaf ts x, I i) ∧ leavessIn freshLeaf ts x = [])
   | [], _, _, () => by simp [IdsIns, leavessIn]
   | t :: ts, h, hf, x => by
     have ht : t.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
@@ -95,7 +95,7 @@ theorem idsIns_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true
 termination_by ts => sizeOf ts
 theorem idsInAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt k a vs).isStructureFree = true) →
     Ty.holdsFnss vs = false → (x : (Ty.adt k a vs).den0) →
-    (IdsInAlts I vs (Ty.up _ h x) ↔ (∀ i ∈ leavesAltsIn idLeaf vs x, I i) ∧ leavesAltsIn srcLeaf vs x = [])
+    (IdsInAlts I vs (Ty.up _ h x) ↔ (∀ i ∈ leavesAltsIn idLeaf vs x, I i) ∧ leavesAltsIn freshLeaf vs x = [])
   | [], _, _, x => nomatch x
   | ⟨_, fs⟩ :: vs, h, hf, .inl x => by
     have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by
@@ -103,7 +103,7 @@ theorem idsInAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty
     have hff : Ty.holdsFns (fs.map Field.ty) = false := by
       simp only [Ty.holdsFnss, Bool.or_eq_false_iff] at hf; rw [← holdsFnFields_eq]; exact hf.1
     rw [Ty.up_inl k a fs vs h hfs x]
-    show IdsInFields I fs _ ↔ (∀ i ∈ leaveFieldsIn idLeaf fs x, I i) ∧ leaveFieldsIn srcLeaf fs x = []
+    show IdsInFields I fs _ ↔ (∀ i ∈ leaveFieldsIn idLeaf fs x, I i) ∧ leaveFieldsIn freshLeaf fs x = []
     rw [idsInFields_iff, leaveFieldsIn_toDens, leaveFieldsIn_toDens]; erw [Fields.toDens_ofDens]
     exact idsIns_up _ hfs hff _
   | ⟨_, fs⟩ :: vs, h, hf, .inr x => by
@@ -164,7 +164,7 @@ theorem multi_left {α β : Type} {r : α → β → Prop} {xs : List α} {ys : 
       · exact ⟨z, h.1⟩
       · exact ih zs h.2 a ha
 
-theorem srcLeaf_rel {R : ValRen} : ∀ t x y, Ty.rel0 R t x y → Multi R.rel (srcLeaf t x) (srcLeaf t y)
+theorem freshLeaf_rel {R : ValRen} : ∀ t x y, Ty.rel0 R t x y → Multi R.rel (freshLeaf t x) (freshLeaf t y)
   | .dsl .fresh _, _, _, h => Multi.of_forall2 ⟨h, trivial⟩
   | .id, _, _, _ | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _
   | .fn .., _, _, _ | .adt .., _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _
@@ -188,10 +188,10 @@ theorem idsIn_of_self {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} (h 
     rcases hj with ⟨s, rfl, -⟩ | ⟨c, c', l, hc, -, -⟩
     · exact hI s
     · exact hc.elim
-  · cases hl : leavesIn srcLeaf t x with
+  · cases hl : leavesIn freshLeaf t x with
     | nil => rfl
     | cons c cs =>
-      obtain ⟨d, hd⟩ := multi_left (leavesIn_rel srcLeaf_rel t x x (hx emptyRen)) c (by rw [hl]; exact List.mem_cons_self)
+      obtain ⟨d, hd⟩ := multi_left (leavesIn_rel freshLeaf_rel t x x (hx emptyRen)) c (by rw [hl]; exact List.mem_cons_self)
       exact hd.elim
 
 theorem envIds {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} {f : Fun t} (hf : ∀ R, Fun.Rel R f f) :
@@ -247,13 +247,13 @@ theorem encodeFields_up : (fs : List (Field Ty)) → Ty.encodeFields fs = true �
 end
 
 mutual
-theorem encodes_src : (t : Ty) → t.encodes = true → (x : t.den0) → leavesIn srcLeaf t x = []
+theorem encodes_noFresh : (t : Ty) → t.encodes = true → (x : t.den0) → leavesIn freshLeaf t x = []
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .param _, h, _ | .fn .., h, _ | .dsl .., h, _ => by simp [Ty.encodes] at h
   | .list t, h, xs | .bag t, h, xs => by
     simp only [leavesIn]
-    exact List.flatMap_eq_nil_iff.2 fun a _ => encodes_src t h a
-  | .tuple ts, h, x => encodess_src ts h x
+    exact List.flatMap_eq_nil_iff.2 fun a _ => encodes_noFresh t h a
+  | .tuple ts, h, x => encodess_noFresh ts h x
   | .adt i _ vs, h, x => by
     simp only [Ty.encodes] at h
     split at h
@@ -263,31 +263,31 @@ theorem encodes_src : (t : Ty) → t.encodes = true → (x : t.den0) → leavesI
         | .inl () => rfl
       · cases h
     · simp only [Bool.and_eq_true] at h
-      exact encodesAlts_src vs h.2 x
+      exact encodesAlts_noFresh vs h.2 x
   | .table k v, h, x => by
     simp only [Ty.encodes, Bool.and_eq_true] at h
     simp only [leavesIn]
-    exact List.flatMap_eq_nil_iff.2 fun e _ => List.append_eq_nil_iff.2 ⟨encodes_src k h.1 e.1, encodes_src v h.2 e.2⟩
-theorem encodess_src : (ts : List Ty) → Ty.encodess ts = true → (x : (Ty.tuple ts).den0) → leavessIn srcLeaf ts x = []
+    exact List.flatMap_eq_nil_iff.2 fun e _ => List.append_eq_nil_iff.2 ⟨encodes_noFresh k h.1 e.1, encodes_noFresh v h.2 e.2⟩
+theorem encodess_noFresh : (ts : List Ty) → Ty.encodess ts = true → (x : (Ty.tuple ts).den0) → leavessIn freshLeaf ts x = []
   | [], _, () => rfl
   | t :: ts, h, (x, xs) => by
     simp only [Ty.encodess, Bool.and_eq_true] at h
-    simp [leavessIn, encodes_src t h.1 x, encodess_src ts h.2 xs]
-theorem encodesAlts_src : (vs : List (Alt Ty)) → Ty.encodesAlts vs = true → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    leavesAltsIn srcLeaf vs x = []
+    simp [leavessIn, encodes_noFresh t h.1 x, encodess_noFresh ts h.2 xs]
+theorem encodesAlts_noFresh : (vs : List (Alt Ty)) → Ty.encodesAlts vs = true → (x : (Ty.semAltsWith Dsl.base vs).1) →
+    leavesAltsIn freshLeaf vs x = []
   | [], _, x => nomatch x
   | ⟨_, fs⟩ :: _, h, .inl x => by
     simp only [Ty.encodesAlts, Bool.and_eq_true] at h
-    exact encodeFields_src fs h.1.2 x
+    exact encodeFields_noFresh fs h.1.2 x
   | _ :: vs, h, .inr y => by
     simp only [Ty.encodesAlts, Bool.and_eq_true] at h
-    exact encodesAlts_src vs h.2 y
-theorem encodeFields_src : (fs : List (Field Ty)) → Ty.encodeFields fs = true →
-    (x : (Ty.semFieldsWith Dsl.base fs).1) → leaveFieldsIn srcLeaf fs x = []
+    exact encodesAlts_noFresh vs h.2 y
+theorem encodeFields_noFresh : (fs : List (Field Ty)) → Ty.encodeFields fs = true →
+    (x : (Ty.semFieldsWith Dsl.base fs).1) → leaveFieldsIn freshLeaf fs x = []
   | [], _, () => rfl
   | ⟨_, t⟩ :: fs, h, (x, xs) => by
     simp only [Ty.encodeFields, Bool.and_eq_true] at h
-    simp [leaveFieldsIn, encodes_src t h.1 x, encodeFields_src fs h.2 xs]
+    simp [leaveFieldsIn, encodes_noFresh t h.1 x, encodeFields_noFresh fs h.2 xs]
 end
 
 end Types
@@ -297,8 +297,8 @@ variable {I : IdV → Prop} {v : ServiceV}
 
 theorem Fun.ids_fn (hI : ∀ s, I (.named s)) {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hf : ∀ R, Fun.Rel R f f)
     (hps : Ty.holdsFns ps = false) (hr : r.holdsFn = false) (xs : (Ty.tuple ps).den0)
-    (hxs : ∀ i ∈ leavessIn idLeaf ps xs, I i) (hxs' : leavessIn srcLeaf ps xs = []) :
-    (∀ i ∈ leavesIn idLeaf r (f.fn xs), I i) ∧ leavesIn srcLeaf r (f.fn xs) = [] := by
+    (hxs : ∀ i ∈ leavessIn idLeaf ps xs, I i) (hxs' : leavessIn freshLeaf ps xs = []) :
+    (∀ i ∈ leavesIn idLeaf r (f.fn xs), I i) ∧ leavesIn freshLeaf r (f.fn xs) = [] := by
   have hd : (Ty.fn ps r).isStructureFree = true := f.ht
   have hdp : (Ty.tuple ps).isStructureFree = true := Fun.args_isStructureFree f
   have hdr : r.isStructureFree = true := by simp only [Ty.isStructureFree, Bool.and_eq_true] at hd; exact hd.2
@@ -342,11 +342,11 @@ theorem KeysIn.get {d e : Ty} : {ms : List (MachineV d e)} → {l : Machines ms}
 
 structure StateIds (I : IdV → Prop) (s : State v) : Prop where
   data : ∀ i ∈ leavesIn idLeaf v.data s.data, I i
-  sources : leavesIn srcLeaf v.data s.data = []
+  noFresh : leavesIn freshLeaf v.data s.data = []
   keys : KeysIn I s.machines
 
 theorem StateIds.mono {J : IdV → Prop} (h : ∀ i, I i → J i) {s : State v} (hs : StateIds I s) : StateIds J s :=
-  ⟨fun i hi => h _ (hs.data i hi), hs.sources, hs.keys.mono h⟩
+  ⟨fun i hi => h _ (hs.data i hi), hs.noFresh, hs.keys.mono h⟩
 
 abbrev instanceKeys {d e : Ty} (m : MachineV d e) (data : d.den0) : List m.key.den0 := m.instances.fn (data, ())
 
@@ -372,8 +372,8 @@ theorem react_ids (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : State v} (hs 
       simp only [leavessIn, leavesIn, leavesAltsIn, leaveFieldsIn, Ty.applyContext, idLeaf, List.append_nil,
         List.mem_append]
       exact fun i hi => hi.elim (hs.data i) (hev i))
-    (by simp [leavessIn, leavesIn, leavesAltsIn, leaveFieldsIn, Ty.applyContext, srcLeaf, hs.sources,
-      encodes_src _ hf.event ev])
+    (by simp [leavessIn, leavesIn, leavesAltsIn, leaveFieldsIn, Ty.applyContext, freshLeaf, hs.noFresh,
+      encodes_noFresh _ hf.event ev])
   refine ⟨happ.1, happ.2, reactMachines_keys (fun m hm k hk id hid => ?_) _⟩
   have hins := Fun.ids_fn hI m.instances (fun R => ((hf.self R).machines m hm).instances)
     (by simp [Ty.holdsFns, hf.data]) (by simp [Ty.holdsFn, hf.keys m hm]) (v.apply.fn (.inl (s.data, s.now, ()), ev, ()), ())
@@ -412,7 +412,7 @@ theorem fire_ids {s : State v} {t : Option (TimerRef v)} {x : State v × List (R
   | some t =>
     simp only [fire, Option.map_eq_some_iff] at h
     obtain ⟨y, hy, rfl⟩ := h
-    exact ⟨hs.data, hs.sources, fireAt_keys t.machine t.key s.machines hy hs.keys⟩
+    exact ⟨hs.data, hs.noFresh, fireAt_keys t.machine t.key s.machines hy hs.keys⟩
 
 theorem start_keeps (a : Acc v) : (reqs : List (Requester × RequestV v.event)) → (h : ∀ x ∈ reqs, ReqOk v x.2) →
     (start a reqs h).state.data = a.state.data ∧ (start a reqs h).state.machines = a.state.machines ∧
@@ -541,7 +541,7 @@ theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : S
       (fun R => (hf.self R).subscriptions _ (List.get_mem _ _))
       (by simp only [Ty.holdsFns, Bool.or_false]; exact (encodes_up _ (hf.inputs i)).2) (encodes_up _ hf.event).2
       (value, ()) (by simpa only [leavessIn, List.append_nil] using ids_leaves hx)
-      (by simp only [leavessIn, List.append_nil]; exact encodes_src _ (hf.inputs i) value)
+      (by simp only [leavessIn, List.append_nil]; exact encodes_noFresh _ (hf.inputs i) value)
     have ha : AccIds I [(v.subscriptions.get i).wrap.fn (value, ())] a := by
       rw [← hst]
       refine AccIds.start ⟨[], rfl, ?_⟩ _ _
@@ -568,7 +568,7 @@ theorem KeysIn.mono_on {J K : IdV → Prop} {d e : Ty} :
 
 theorem StateIds.mono_on {J K : IdV → Prop} {s : State v} (hs : StateIds J s)
     (h : ∀ i, J i → i ∈ stateLeaves idLeaf s → K i) : StateIds K s :=
-  ⟨fun i hi => h i (hs.data i hi) (List.mem_append_left _ (List.mem_append_left _ hi)), hs.sources,
+  ⟨fun i hi => h i (hs.data i hi) (List.mem_append_left _ (List.mem_append_left _ hi)), hs.noFresh,
     hs.keys.mono_on fun i hi hm => h i hi (List.mem_append_left _ (List.mem_append_right _ hm))⟩
 
 theorem keysIn_init {d e : Ty} : (ms : List (MachineV d e)) →
