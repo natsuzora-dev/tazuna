@@ -60,8 +60,6 @@ instance {ε α : Type} [DecidableEq ε] [DecidableEq α] : DecidableEq (Except 
   | .error a, .error b => if h : a = b then isTrue (h ▸ rfl) else isFalse fun e => by cases e; exact h rfl
   | .ok _, .error _ | .error _, .ok _ => isFalse nofun
 
-/-! ## Canonical values -/
-
 def KeysAscend {α : Type} (kvs : List (String × α)) : Prop := kvs.Pairwise fun a b => a.1 < b.1
 
 mutual
@@ -119,7 +117,6 @@ theorem lookup_iff_mem {α : Type} {kvs : List (String × α)} (h : (kvs.map Pro
     · have : (k == k') = false := by simpa using hk
       simp only [this, hk, false_and, false_or]; exact ih h.2
 
-/-- Sorting keys that are unique changes no lookup. -/
 theorem lookup_sortKeys {α : Type} {kvs : List (String × α)} (h : (kvs.map Prod.fst).Nodup) (k : String) :
     (sortKeys kvs).lookup k = kvs.lookup k := by
   have hp := List.mergeSort_perm kvs fun a b => decide (a.1 ≤ b.1)
@@ -132,8 +129,6 @@ theorem lookup_sortKeys {α : Type} {kvs : List (String × α)} (h : (kvs.map Pr
     | some v =>
       have := (lookup_iff_mem h k v).2 (hp.mem_iff.1 ((lookup_iff_mem hs k v).1 e'))
       rw [e] at this; cases this
-
-/-! ## Printing -/
 
 def hexDigit (n : Nat) : Char := Nat.digitChar n
 
@@ -155,7 +150,6 @@ def intChars : Int → List Char
   | .ofNat n => natChars n
   | .negSucc n => '-' :: natChars (n + 1)
 
-/-- The texts joined by commas. -/
 def commaJoin : List (List Char) → List Char
   | [] => []
   | [t] => t
@@ -197,8 +191,6 @@ def Wire.canonKvs : List (String × Wire) → Except String (List (String × Wir
   | [] => .ok []
   | (k, w) :: kvs => do pure ((k, ← Wire.canon w) :: (← Wire.canonKvs kvs))
 end
-
-/-! ## Reading -/
 
 /-- A failure: the input left where it failed, and why. -/
 abbrev Fail := List Char × String

@@ -131,8 +131,6 @@ theorem validT_like {n : Nat} (inp : SymInput L v (shapes v) n) (f f' : Term .in
     exact ⟨_, rfl⟩
   all_goals exact ⟨_, rfl⟩
 
-/-- An input kind's part of an unrolled step has terms from a state wherever it has them from another, whatever the step
-meets and the ids shown before it. -/
 theorem unrollKind_like {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v (shapes v)}
     {shown shown' : List (Term .bool × Term (L.sort .id))} {sel sel' : Term .int}
     {inp : SymInput L v (shapes v) senv.nT} {x : KindPart L v senv.nT}
@@ -155,8 +153,6 @@ end
 section
 variable {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L P v (shapes v)}
 
-/-- A step of an unrolled run that fixes a pick has no gaps wherever the step taking every kind at the same position
-has none: each kind's gaps are its input's, not the state's (`encodeStep_like`). -/
 theorem unrollOne_gaps {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v (shapes v)}
     {shown shown' : List (Term .bool × Term (L.sort .id))} {i b : Nat}
     {p : Option (PickKind v)} (h : (unrollOne L P v senv goal S shown i b none).gaps = []) :

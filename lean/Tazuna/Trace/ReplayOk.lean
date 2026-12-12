@@ -793,7 +793,6 @@ theorem dec_same {t : Ty} (ho : t.ordered = true) (hc : t.comparable = true) {na
   obtain ⟨y, hy, he⟩ := dec_enc name lookup hid t ho x w h
   exact ⟨y, hy, Ty.same_of_deq hc ((Ty.erl_iff t ho x y).2 he.symm)⟩
 
--- Which ids a value holds does not depend on their names, so `name` over any binding serves.
 theorem ids_iff {t : Ty} {name : IdV → Option String} {x x' : t.den0} {w : Wire} (h : enc name t x = some w)
     (hs : Ty.Same t x x') (a : Nat) (b : Str) : IdV.fresh a b ∈ idsOf t x ↔ IdV.fresh a b ∈ idsOf t x' := by
   let β : Binding := default
@@ -1376,16 +1375,12 @@ theorem replayAt_iff {P : List AnySite} {v : ServiceV} [Runnable v]
   readFrom_iff_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
     ⟨by simp [State.init], by simp [State.init]⟩ tryLimit lines (Reads.responded v) h
 
-/-- verify's fault: under a binding of the trace's names, its lines up to the faulting one read, and that one faults
-by the fault verify gives. -/
 theorem replayAt_fault {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Ir.Checked P v) {tryLimit m : Nat} {f : Fault}
     {lines : List (Nat × Line)} (h : replayAt v tryLimit lines = .fault m f) :
     ∃ pre post, lines = pre ++ post ∧ FaultReads v f (State.init v) {} pre :=
   readFrom_fault_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
     ⟨by simp [State.init], by simp [State.init]⟩ h
 
-/-- A trace that faults under a binding of its names at its last line, a request, as explore and search write: verify
-gives a fault at that line unless it runs out of tries. -/
 theorem replayAt_of_faultReads {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Ir.Checked P v) {f : Fault}
     {lines : List (Nat × Line)} {n : Nat} (h : FaultReads v f (State.init v) {} lines)
     (hn : unresponded lines = some n) (tryLimit : Nat) (ht : ∀ k, replayAt v tryLimit lines ≠ .tryLimit k) :

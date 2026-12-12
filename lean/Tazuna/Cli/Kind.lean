@@ -6,11 +6,9 @@ import Tazuna.Cli.LineField
 inductive Tazuna.VerifyKind : Type
   | passed
   | differs
-  /-- A line of the trace faulted. -/
   | fault
-  /-- A line of the trace cannot be read. -/
   | malformed
-  /-- verify ran out of the model's tries on the trace. -/
+  /-- verify reached the model's try limit on the trace. -/
   | undecided
 deriving DecidableEq
 
@@ -31,17 +29,14 @@ inductive Tazuna.Kind : Type
   /-- tazuna has a bug, or the engine reached a state its proofs or run-time checks rule out. -/
   | internalError
   | usageArguments
-  /-- The system refused what the command needs: a file, a program or a download. -/
   | systemError
   | buildFailed
   /-- Gleam outside the spec subset, which the launcher reports before Lean sees the spec, or elaboration where meaning
   decides it. -/
   | restricted (k : Tazuna.Restricted)
-  /-- The spec's structure breaks a rule. -/
   | illegal (k : Tazuna.Ir.Illegal)
   | checkPassed
   | verify (k : Tazuna.VerifyKind)
-  /-- A target's one line. -/
   | target (k : Tazuna.TargetKind)
   | exploreCoverage
   | explainKind
@@ -84,7 +79,6 @@ def Exit.code : Exit → UInt32
 
 def Exit.max (a b : Exit) : Exit := if a.ctorIdx < b.ctorIdx then b else a
 
-/-- What a run's exit code tells its reader. -/
 def Exit.meaning : Exit → String
   | .ok => "ok: every line is a success."
   | .failure => "failure: a line is a failure."

@@ -34,7 +34,6 @@ structure Tries where
   spans : List Int
   limits : List (DeclKind × String × List (Place × Limit))
 
-/-- The values the scope gives a kind: those its `values_for` writes, or else the scope's. -/
 def valuesOf (v : ServiceV) (sc : ScopeV Nat) (kind : DeclKind) (owner : Option String) (name : String) : ValuesV Nat :=
   match sc.valuesExcept.find? fun vs => vs.input.kind == kind && vs.owner v == owner && vs.input.name == name with
   | some vs => vs.values
@@ -347,8 +346,6 @@ def timeUses (v : ServiceV) : List Ir.TimeUse :=
 
 def requestKind {e : Ty} (r : ExternalRequestV e) : DeclKind := requestKindOf r.rejection
 
-/-- The timer lines explore tries: one per timer due at the node's time, naming its key. A trace can name every key
-of a node explore reaches (`Walk.ids`). -/
 def timerLines (n : Node v) : List (Input v) :=
   (List.finRange v.machines.length).flatMap fun j =>
     ((n.state.machines.get j).filter (dueAt n.state.data n.state.now)).map fun i => .timer ⟨j, i.key⟩
@@ -391,11 +388,9 @@ def watchNext (n : Node v) (r : Stepped v) : List Nat × List (List (v.event.den
   let steps := (v.deadlines.zip n.watch).map fun (deadline, trs) => watchStep deadline r.moment trs
   ((steps.zipIdx.filter (·.1.1)).map (·.2), steps.map (·.2))
 
-/-- The fresh ids the trace has shown and the state still holds after the step: those of the lines it writes. -/
 def shownNext (n : Node v) (x : Input v) (r : Stepped v) : List IdV :=
   sortIds ((n.shown ++ (r.writtenIds x).filter (!IdV.isNamed ·)).filter (stateLeaves idLeaf r.state).contains)
 
-/-- A notEnabled step leaves the node as it was: it changes no state and writes no line. -/
 def moveOf (n : Node v) (x : Input v) (r : Stepped v) : Move v :=
   let wn := watchNext n r
   ⟨r, wn.1, match r.outcome with
@@ -499,7 +494,6 @@ def keep (cap : Nat) (ps : List (Input v)) (x : Input v) (st : BfsState v) :
 
 -- A key with no entry in a pair map has seen no kind yet.
 set_option linter.tazuna.silentDefault false in
-/-- The kinds a pair map records at a node's key. -/
 def kindsAt {κ α : Type} [BEq κ] [Hashable κ] (m : Std.HashMap κ (List α)) (key : κ) : List α := m.getD key []
 
 def visit [Runnable v] (w : Written) (cap k i : Nat) (ps : List (Input v)) (n : Node v)

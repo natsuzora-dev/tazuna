@@ -8,7 +8,6 @@ from its parts without checking that their types fit. -/
 namespace Tazuna.Ir
 
 mutual
-/-- Whether the source type has no hole. -/
 def Surface.SurfaceTy.holeFree : Surface.SurfaceTy → Bool
   | .hole _ => false
   | .var _ => true
@@ -78,12 +77,10 @@ variable (T : List TypeDecl)
 def Found (type : String) (d : TypeDecl) : Prop :=
   (type = Elab.boolDecl.name ∧ d = Elab.boolDecl) ∨ (type ≠ Elab.boolDecl.name ∧ T.find? (·.name == type) = some d)
 
-/-- The variant `variant` of the declaration `type` at `targs`: the type it builds and its fields' types. -/
 def VariantOf (type variant : String) (targs : List SurfaceTy) (t : SurfaceTy) (fields : List SurfaceTy) : Prop :=
   ∃ d v, Found T type d ∧ d.variants.find? (·.name == variant) = some v ∧ targs.length = d.params.length ∧
     t = .con d.name targs ∧ surfOfs? T targs v.tys = some fields
 
-/-- The one variant of the declaration `type` at `targs`, as a record update reads it. -/
 def RecordOf (type variant : String) (targs : List SurfaceTy) (t : SurfaceTy) (fields : List SurfaceTy) : Prop :=
   ∃ d v, Found T type d ∧ d.variants = [v] ∧ v.name = variant ∧ targs.length = d.params.length ∧
     t = .con d.name targs ∧ surfOfs? T targs v.tys = some fields
@@ -115,14 +112,11 @@ def BinTy (op : Surface.Op2) (a t : SurfaceTy) : Prop :=
   | .concat => a = .con "String" [] ∧ t = .con "String" []
   | .eq | .ne => t = .con "Bool" []
 
-/-- The type each unary operator takes its operand at and gives. -/
 def UnTy (op : Surface.Op1) (t : SurfaceTy) : Prop :=
   match op with
   | .not => t = .con "Bool" []
   | .neg => t = .con "Int" []
 
-/-- The type a reference has at its type arguments: a built-in's, or the signature `sigAt` gives the global with its
-type variables replaced. -/
 def refO {k : Nat} (sigAt : Fin k → Option Elab.Sig) : Elab.Ref k → List SurfaceTy → SurfaceTy → Prop
   | .prim p, targs, t => targs.length = p.sig.tvars.length ∧ surfOf? T targs p.ty = some t
   | .global i, targs, t => ∃ sig, sigAt i = some sig ∧ targs.length = sig.tvars.length ∧
@@ -136,8 +130,6 @@ def AltsTy (ts : List SurfaceTy) : List (List Pat) → Sc → Prop
 variable {γ : Type} (refTy : γ → List SurfaceTy → SurfaceTy → Prop)
 
 mutual
-/-- The expression has the type `t` where the scope binds its variables, each reference having the type `refTy` gives
-it at its type arguments. -/
 def HasTy : Sc → Expr γ SurfaceTy → SurfaceTy → Prop
   | sc, .mk _ node, t => NodeTy sc node t
 def NodeTy : Sc → Node γ SurfaceTy → SurfaceTy → Prop
@@ -166,7 +158,6 @@ def HasTys : Sc → List (Expr γ SurfaceTy) → List SurfaceTy → Prop
 def EachTy : Sc → List (Expr γ SurfaceTy) → SurfaceTy → Prop
   | _, [], _ => True
   | sc, e :: es, t => HasTy sc e t ∧ EachTy sc es t
-/-- Each field a record update sets has its field's type. -/
 def OptsTy : Sc → List (Option (Expr γ SurfaceTy)) → List SurfaceTy → Prop
   | _, [], [] => True
   | sc, none :: es, _ :: ts => OptsTy sc es ts
@@ -191,7 +182,6 @@ section Refs
 variable {T : List TypeDecl} {γ δ : Type} (f : γ → δ)
 
 mutual
-/-- Each global of the expression named by `f`, at the same type arguments. -/
 theorem Expr.globals_mapRefs : (e : Expr γ SurfaceTy) → (e.mapRefs f).globals = e.globals.map fun x => (f x.1, x.2)
   | .mk pos node => Node.globals_mapRefs pos node
 theorem Node.globals_mapRefs (pos : Surface.At) : (n : Node γ SurfaceTy) →
@@ -238,7 +228,6 @@ end
 variable (refTy : δ → List SurfaceTy → SurfaceTy → Prop)
 
 mutual
-/-- The typing of an expression naming by `f` is the typing of the expression, each reference typed as `f` of it. -/
 theorem HasTy.mapRefs : (sc : Sc) → (e : Expr γ SurfaceTy) → (t : SurfaceTy) →
     HasTy T refTy sc (e.mapRefs f) t ↔ HasTy T (fun r => refTy (f r)) sc e t
   | sc, .mk _ node, t => NodeTy.mapRefs sc node t
@@ -307,7 +296,6 @@ theorem ClausesTy.mapRefs : (sc : Sc) → (ts : List SurfaceTy) → (r : Surface
       (and_congr (HasTy.mapRefs (Δ ++ sc) b r) (ClausesTy.mapRefs sc ts r cs)))
 end
 
-/-- Each reference of `gs` that `refTy` types at a type `refTy'` types at it too. -/
 def RefsMono {ε : Type} (refTy refTy' : ε → List SurfaceTy → SurfaceTy → Prop) (gs : List (ε × Surface.At × List SurfaceTy)) :
     Prop :=
   ∀ x ∈ gs, ∀ s, refTy x.1 x.2.2 s → refTy' x.1 x.2.2 s
@@ -322,7 +310,6 @@ theorem RefsMono.right {a b : List (γ × Surface.At × List SurfaceTy)} (h : Re
     RefsMono refTy refTy' b := fun x hx => h x (List.mem_append_right _ hx)
 
 mutual
-/-- An expression keeps its typing when each reference it names keeps its type. -/
 theorem HasTy.mono : (sc : Sc) → (e : Expr γ SurfaceTy) → (t : SurfaceTy) → RefsMono refTy refTy' e.globals →
     HasTy T refTy sc e t → HasTy T refTy' sc e t
   | sc, .mk pos node, t, hg, h => NodeTy.mono sc pos node t hg h
@@ -386,7 +373,6 @@ end Refs
 section Refs
 variable {T : List TypeDecl} {γ : Type} {refTy : γ → List SurfaceTy → SurfaceTy → Prop}
 
-/-- Each reference of `gs` has a type at its type arguments. -/
 def RefsTyped (refTy : γ → List SurfaceTy → SurfaceTy → Prop) (gs : List (γ × Surface.At × List SurfaceTy)) : Prop :=
   ∀ x ∈ gs, ∃ s, refTy x.1 x.2.2 s
 
@@ -394,7 +380,6 @@ theorem RefsTyped.append {a b : List (γ × Surface.At × List SurfaceTy)} (ha :
     (hb : RefsTyped refTy b) : RefsTyped refTy (a ++ b) := fun x hx => (List.mem_append.1 hx).elim (ha x) (hb x)
 
 mutual
-/-- Each reference of a typed expression has a type at its type arguments. -/
 theorem HasTy.refs : (sc : Sc) → (e : Expr γ SurfaceTy) → (t : SurfaceTy) → HasTy T refTy sc e t →
     RefsTyped refTy e.globals
   | sc, .mk pos node, t, h => NodeTy.refs sc pos node t h

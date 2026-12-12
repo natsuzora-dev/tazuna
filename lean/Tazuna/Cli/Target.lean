@@ -11,7 +11,7 @@ inductive Target where
   | behavior (g : BehaviorTarget)
 deriving DecidableEq, Repr
 
-/-- What a test input file is of: a target, or a pair of input kinds explore reached one right after the other. -/
+/-- What an example file is of: a target, or a pair of input kinds explore reached one right after the other. -/
 inductive ExampleOf where
   | fault (g : FaultTarget)
   | deadline (name : String)
@@ -46,7 +46,6 @@ def InputStep.text : InputStep → String
 character (`Illegal.nameCharacters`, and Gleam's syntax for a variant), so the id needs no escaping to name one
 target. -/
 
-/-- Parts joined by `c`. -/
 def joinBy (c : Char) : List (List Char) → List Char
   | [] => []
   | [w] => w
@@ -94,7 +93,6 @@ abbrev SeparatorFree (w : List Char) : Prop := '.' ∉ w ∧ '/' ∉ w
 theorem nameChar_separatorFree (c : Char) (h : (c.isLower || c.isDigit || c == '_') = true) : c ≠ '.' ∧ c ≠ '/' := by
   constructor <;> (rintro rfl; revert h; decide)
 
-/-- A name check lets through (`Illegal.nameCharacters`) is one an id holds as written. -/
 theorem separatorFree_of_nameOk {s : String} (h : nameOk s = true) : SeparatorFree s.toList := by
   unfold nameOk at h
   cases hs : s.toList with
@@ -152,7 +150,6 @@ theorem _root_.Tazuna.Ir.InputKind.parts_inj {a b : InputKind} (h : a.parts = b.
     List.cons_ne_nil, String.toList_inj, and_true, and_false, false_and, true_and, reduceCtorEq] at h ⊢
   all_goals simp_all
 
-/-- The names a kind of input holds. -/
 def _root_.Tazuna.Ir.InputKind.names : InputKind → List String
   | .command c k | .query c k => c :: k.toList
   | .response x n k | .event x n k => x :: n :: k.toList
@@ -169,7 +166,7 @@ def _root_.Tazuna.Ir.RequestKind.word : RequestKind → List Char
   | .command => "command".toList
   | .query => "query".toList
 
-/-- A test input's id below its service: the group of its kind of target (`properties`, `outputs` or `pairs`), then
+/-- An example's id below its service: the group of its kind of target (`properties`, `outputs` or `pairs`), then
 what it is of, an owner before what it owns. -/
 def ExampleOf.levels : ExampleOf → List (List (List Char))
   | .fault (.invariant none r) => [["properties".toList], ["invariant".toList, r.toList]]
@@ -192,7 +189,7 @@ def ExampleOf.levels : ExampleOf → List (List (List Char))
   | .behavior (.request x n) => [["outputs".toList], ["request".toList, x.toList, n.toList]]
   | .pair a b => [["pairs".toList], a.parts, b.parts]
 
-/-- The names a test input's id holds. -/
+/-- The names an example's id holds. -/
 def ExampleOf.names : ExampleOf → List String
   | .fault (.invariant m r) => m.toList ++ [r]
   | .fault (.ensures c r) => [c, r]
@@ -239,15 +236,14 @@ theorem ExampleOf.levels_inj {t t' : ExampleOf} (h : t.levels = t'.levels) : t =
     String.toList_inj, pi, wi, and_true, and_false, false_and, true_and, reduceCtorEq] at h ⊢
   all_goals simp_all
 
-/-- A test input's id: its service, then its levels. `--only` keeps the lines whose id it starts, a line names its
-target by it, and the input's file is the id with `.jsonl`. -/
+/-- An example's id: its service, then its levels. `--only` keeps the lines whose id it starts, a line names its
+target by it, and the example's file is the id with `.jsonl`. -/
 def ExampleOf.id (service : String) (t : ExampleOf) : List Char :=
   idChars ([service.toList] :: t.levels)
 
 def ExampleOf.file (service : String) (t : ExampleOf) : String :=
   String.ofList (t.id service ++ ".jsonl".toList)
 
-/-- Two test inputs whose names hold no `.` or `/` have one file only where they are one input of one service. -/
 theorem ExampleOf.file_inj {s s' : String} {t t' : ExampleOf} (hs : SeparatorFree s.toList)
     (hs' : SeparatorFree s'.toList) (ht : ∀ n ∈ t.names, SeparatorFree n.toList) (ht' : ∀ n ∈ t'.names, SeparatorFree n.toList)
     (h : t.file s = t'.file s') : s = s' ∧ t = t' := by
@@ -274,11 +270,9 @@ def ExampleOf.breakable : ExampleOf → Bool
 
 def Target.breakable (t : Target) : Bool := t.exampleOf.breakable
 
-/-- A test input's file below examples/generated: its id with `.jsonl`. -/
+/-- An example's file below examples/generated: its id with `.jsonl`. -/
 def traceFile (v : ServiceV) (t : ExampleOf) : String := t.file v.name
 
-/-- Two test inputs of services whose names, like the inputs' own, hold no `.` or `/` (`Illegal.nameCharacters`, and
-Gleam's syntax for a variant's and a handle's) have one file only where they are one input of one service. -/
 theorem traceFile_inj {v v' : ServiceV} {t t' : ExampleOf} (hv : SeparatorFree v.name.toList) (hv' : SeparatorFree v'.name.toList)
     (ht : ∀ n ∈ t.names, SeparatorFree n.toList) (ht' : ∀ n ∈ t'.names, SeparatorFree n.toList)
     (h : traceFile v t = traceFile v' t') : v.name = v'.name ∧ t = t' :=

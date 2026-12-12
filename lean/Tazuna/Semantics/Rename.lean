@@ -546,7 +546,6 @@ theorem OwnRequestV.rel_iff {R : ValRen} {e : Ty} {x y : OwnRequestV e} :
 section Self
 variable (R : ValRen) {d e c : Ty}
 
-/-- Each rule's function relates to itself. -/
 def RuleV.Self {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, Fun.Rel R x.holds x.holds
 
 /-- Callers relate to themselves: an outside list by its values, the service itself trivially. -/

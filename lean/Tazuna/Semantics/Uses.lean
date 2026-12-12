@@ -300,7 +300,6 @@ def Defs.collect {α : Type} (f : Collect α) : {G : List Ty} → Defs G → Lis
   | [], .nil => []
   | _ :: _, .snoc defs _ body => defs.collect f ++ f defs body
 
-/-- A visitor that finds what another finds, each item mapped by `g`, collects that visitor's items mapped by `g`. -/
 theorem ExprAt.collect_map {G : List Ty} {α β : Type} {v : Visit G α} {w : Visit G β} (g : β → α)
     (hown : ∀ {Γ : List Ty} {t : Ty} (e : Expr G Γ t), (w.own e).map g = v.own e)
     (hhead : ∀ {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps), w.head f args = v.head f args)
@@ -635,7 +634,6 @@ abbrev Closure.any {t : Ty} (f : Closure t) : AnyClosure := ⟨t, f⟩
 
 def Closure.uses {α : Type} (c : Collect α) {t : Ty} (f : Closure t) : List α := f.source.body.uses c f.source.defs
 
-/-- The rules' functions, in the order the spec lists them. -/
 def RuleV.anys {t : Ty} (rs : List (RuleV t)) : List AnyClosure := rs.map (·.holds.any)
 
 def rootFuns {O N : Type} (v : ServiceIn O N) : List AnyClosure :=

@@ -160,7 +160,6 @@ def nativePaths (env : Environment) (toolchain : NameSet) (code : Std.HashMap Na
     reached := next
   return (answered.eraseDups, paths)
 
-/-- `root` and the modules it imports, directly or not. -/
 def importClosure (env : Environment) (root : Name) : NameSet := Id.run do
   let imports : NameMap (Array Import) := (env.header.moduleNames.zip env.header.moduleData).foldl
     (init := {}) fun m (n, d) => m.insert n d.imports

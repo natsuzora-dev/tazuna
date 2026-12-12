@@ -18,7 +18,7 @@ def _root_.Tazuna.Ir.ServiceIn.loadedTys {O N : Type} (v : ServiceIn O N) : Bool
   v.stateTys.all (·.embeddable)
 
 /-- The types whose values cross the wire into or out of the service: its own lines' (`lineTypes`), its subscriptions'
-events, the inputs, outputs and rejections of what it may request, and its machines' keys, which timer lines name. -/
+events, the payloads, results and rejections of what it may request, and its machines' keys, which timer lines name. -/
 def _root_.Tazuna.Ir.ServiceIn.wireTys {O N : Type} (v : ServiceIn O N) : List Ty :=
   v.lineTypes.map (·.2) ++ v.subscriptions.map (·.event) ++
     v.declared.flatMap (fun (_, d) => match d with
@@ -59,10 +59,8 @@ structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   subscriptions : v.eventNames.Nodup
   machineNames : (v.machines.map (·.name)).Nodup
   idle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []
-  /-- The initial data keeps every invariant of the service. -/
   initHolds : Step.broken (rulesAt v.invariants v.initial) = []
 
-/-- A checked service sends no function across the wire: its wire types have a wire form (`ServiceIn.wireOk`). -/
 theorem Checked.wireTys_isPlain {P : List AnySite} {v : ServiceV} (hk : Checked P v) : ∀ t ∈ v.wireTys, t.isPlain = true :=
   fun t ht => Ty.isPlain_of_encodes t (by
     have := List.all_eq_true.1 hk.wire t ht
@@ -165,9 +163,6 @@ section
 variable {s : UnresolvedSpec} {handles : List (SpecPlace × HandleSite)} {P : List AnySite}
   {sent : UnresolvedService → List HandleSite}
 
-/-- Each wire type of a service has `p` when `p` holds of each service's line and topic types, of each external's
-declared types, and of the service's machine keys: a subscribed event is a topic's of a service or an external, and
-what the service may request is an external's. -/
 theorem wireTys_of (p : Ty → Bool) (own : ∀ w ∈ s.services, ∀ x ∈ w.lineTypesAt ++ w.topicsAt, p x.ty = true)
     (ext : ∀ x ∈ s.externals, ∀ d ∈ x.declarations, ∀ t ∈ d.wireTypes, p t = true) {v : UnresolvedService} (hv : v ∈ s.services)
     (topicsDeclared : ∀ sub ∈ v.subscriptions, sub.declaredBy.isSome = true) (keys : ∀ m ∈ v.machines, p m.key = true) :
@@ -228,7 +223,6 @@ theorem wireTys_isPlain (h : UnresolvedSpec.illegal s handles P sent = []) : ∀
         (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules])) m hm)
       exact isPlain_of_orderable _ (by simp only [Bool.and_eq_true] at hk; exact hk.1)
 
-/-- check's tableKeys rule leaves a keyable key in every table of a wire type. -/
 theorem wireTys_keysKeyable (h : UnresolvedSpec.illegal s handles P sent = []) :
     ∀ v ∈ s.services, ∀ t ∈ v.wireTys, t.keysKeyable = true :=
   fun v hv => wireTys_of Ty.keysKeyable
@@ -428,7 +422,6 @@ theorem map_pmap_congr {α β γ : Type} {p : α → Prop} (f : ∀ a, p a → �
 section resolve
 variable {u : UnresolvedService} {hu : ∀ sub ∈ u.subscriptions, sub.declaredBy.isSome = true}
 
-/-- Check's conversion of a service keeps everything but the subscriptions' owners and the counts. -/
 theorem UnresolvedService.mem_subscriptions_resolve {x : SubscriptionV String u.event}
     (hx : x ∈ (u.resolve hu).subscriptions) : ∃ y ∈ u.subscriptions, x.toSubscriptionDecl = y.toSubscriptionDecl := by
   obtain ⟨y, hy, rfl⟩ := List.mem_pmap.1 hx

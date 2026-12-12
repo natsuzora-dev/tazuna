@@ -41,7 +41,6 @@ theorem inj_of_nodup_map {α β : Type} {f : α → β} : {l : List α} → (l.m
     · exact inj_of_nodup_map h.2 ha' hb' he
 
 set_option maxRecDepth 100000 in
-/-- No two fields share a key. -/
 theorem LineField.toKey_inj {f g : LineField} (h : f.toKey = g.toKey) : f = g :=
   inj_of_nodup_map nodup (LineField.mem_all f) (LineField.mem_all g) h
 where

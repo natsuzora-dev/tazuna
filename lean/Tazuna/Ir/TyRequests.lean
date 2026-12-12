@@ -7,19 +7,16 @@ namespace Tazuna.Ir
 
 namespace Ty
 
-/-- Whether a type is one no instantiation makes structure-free: a `tazuna` type other than `Fresh`, or a list or bag of one. -/
 def neverStructureFree : Ty → Bool
   | .dsl k _ => k != .fresh
   | .list t | .bag t => neverStructureFree t
   | _ => false
 
-/-- What a kept function returning requests is written with: one function whose result is never structure-free. -/
 def requestArgs : List Ty → Bool
   | [.fn _ r] => r.neverStructureFree
   | _ => false
 
 mutual
-/-- Whether every `RequestClosure` the type holds keeps a function whose result is never structure-free. -/
 def requestsOk : Ty → Bool
   | .dsl k ts => (k != .requestClosure || requestArgs ts) && requestsOks ts
   | .adt _ ts vs => requestsOks ts && requestsOkss vs

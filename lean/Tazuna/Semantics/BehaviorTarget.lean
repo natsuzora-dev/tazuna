@@ -19,7 +19,6 @@ theorem altIndex_lt : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs)
 
 def variantName (vs : List (Alt Ty)) (k : Nat) : Option String := (vs[k]?).map (·.name)
 
-/-- The constructor a value of a custom type is built with, by name; none for other types. -/
 def variantOf : (t : Ty) → t.den0 → Option String
   | .adt _ _ vs, x => variantName vs (altIndex vs x)
   | .bool, b => variantName Ty.boolAlts (cond b 0 1)
@@ -57,7 +56,6 @@ end Variants
 
 section Origins
 
-/-- Every value of a custom type whose variants have no fields; none when one has a field. -/
 def nullaryVals : (vs : List (Alt Ty)) → Option (List (Ty.semAltsWith Dsl.base vs).1)
   | [] => some []
   | ⟨_, []⟩ :: vs => (nullaryVals vs).map fun xs => .inl () :: xs.map .inr
@@ -93,7 +91,6 @@ theorem coversOutside_sound : (c : Ty) → {callers : List c.den0} → coversOut
   | .bag _, _, h, _ | .table _ _, _, h, _ | .point _, _, h, _ | .id, _, h, _ | .dsl _ _, _, h, _ => by
     simp [coversOutside] at h
 
-/-- Whether the callers list some outside caller. -/
 def hasOutside {c : Ty} (callers : List c.den0) : Bool := !callers.isEmpty
 
 theorem hasOutside_of_any {c : Ty} {callers : List c.den0} {x : c.den0}
@@ -105,7 +102,6 @@ theorem hasOutside_of_any {c : Ty} {callers : List c.den0} {x : c.den0}
 
 end Origins
 
-/-- Which of a service's two kinds of request a response answers. -/
 inductive RequestKind where
   | command
   | query
@@ -181,7 +177,6 @@ theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple
   rw [this, Ty.down_up]
   rfl
 
-/-- The rule names of each command and query, as the structure gives them. -/
 def ruleNamesOf (v : ServiceV) : RuleNames := fun name =>
   dedupBy (· == ·) ((v.commands.filter (·.name == name)).flatMap (RuleV.names ·.validates) ++
     (v.queries.filter (·.name == name)).flatMap (RuleV.names ·.validates))
@@ -396,8 +391,6 @@ theorem step_command_admitted [Runnable v] (s : State v) (i : Fin v.commands.len
     exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, had]) (h .callers)
   · rfl
 
-/-- A command no outside caller may send is, as an input, Invalid for its caller whatever the state: nothing but the
-fresh counter every command input advances changes, and nothing is emitted or sent. -/
 theorem step_command_own [Runnable v] (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
     (payload : (v.commands.get i).payload.den0) (h : hasOutside (v.commands.get i).callers = false) :
     step v s (.command i caller payload) = ⟨{ s with fresh := s.fresh + 1 }, .halted (.invalid .callers), [], []⟩ := by
@@ -546,7 +539,6 @@ def BehaviorTarget.byOwn (v : ServiceV) : BehaviorTarget → Bool
   | .invalidCallers .command c => v.commands.any fun x => x.name == c && !hasOutside x.callers
   | _ => false
 
-/-- Whether only a query's response shows the target's class. -/
 def BehaviorTarget.byQuery : BehaviorTarget → Bool
   | .resolved _ | .invalidCallers .query _ | .invalidRules .query _ _ => true
   | _ => false
@@ -565,8 +557,6 @@ theorem invalidCaller_of_invalidTargets {rules : RuleNames} {of k : RequestKind}
     · cases h
   · simp at h
 
-/-- No target of the service is only an own-only command's refusal of its caller: `targets` lists a caller refusal only
-for a request some outside caller is listed for, and no two requests share a name. -/
 theorem byOwn_of_targets {v : ServiceV} (hn : (v.commands.map (·.name) ++ v.queries.map (·.name)).Nodup)
     {rules : RuleNames} {g : BehaviorTarget} (h : g ∈ targets v rules) : g.byOwn v = false := by
   cases g with

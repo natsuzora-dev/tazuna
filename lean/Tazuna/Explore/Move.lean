@@ -511,8 +511,6 @@ theorem timerLines_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) :
     (forall2_filter (fun _ _ hi => dueAt_ren (ho.equi.machines _ (List.get_mem _ _)) h.state.1 h.state.2.2.2.1 hi)
       (machinesGet_ren h.state.2.1 j))
 
-/-- The times a clock line moves two related states to are related: the advance to a related time, or none where
-that time is behind. -/
 theorem point_advance {s s' : State v} (hs : StateRen R s s') {t t' : Int} (ht : R.ctr.point .ms t t') :
     R.ctr.point .ms (s.now + ((t - s.now).toNat : Nat)) (s'.now + ((t' - s'.now).toNat : Nat)) := by
   have h := (ValRen.point_ms_iff ht hs.2.2.2.1).2.2

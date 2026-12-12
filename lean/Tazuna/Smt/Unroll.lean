@@ -74,7 +74,7 @@ def FinishOut.ok {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)}
 
 /-- What a step of the kind does to the state `S`, read off its terms: whether it takes place (ends in neither fault nor
 notEnabled, `Outcome.taken`), and the state after it where it does. Where the step reaches its end the state is the
-end's; elsewhere it is Invalid, rejected (a command's still takes a counter), notEnabled or a query, and the state stays. An
+end's; elsewhere it is Invalid, rejected (a command's still takes a counter), notEnabled or a query, and the state stays. A
 response that breaks its query's ensures and a clock line the state does not enable are notEnabled, so no run takes them. -/
 def StepOut.after {L : Layout} {v : ServiceV} {n : Nat} (S : SymState L v (shapes v)) :
     (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → Term .bool × SymState L v (shapes v)

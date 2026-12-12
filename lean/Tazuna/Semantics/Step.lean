@@ -262,7 +262,6 @@ def invariants (s : State v) : List InvariantRule :=
       (insts.1.flatMap fun i => broken (rulesAt m.invariants (.inl (s.data, i.key, i.state, s.now, ())))).map
         (InvariantRule.mk (some m.name))
 
-/-- The initial state breaks no invariant where the initial data keeps the service's: it holds no instance. -/
 theorem invariants_init (h : broken (rulesAt v.invariants v.initial) = []) : invariants (State.init v) = [] := by
   simp [invariants, State.init, h]
 
@@ -350,7 +349,6 @@ def timelyAt (s : State v) : Input v → Bool
   | .clock advance => timely s (s.now + advance)
   | .command .. | .query .. | .response .. | .event .. | .timer _ => true
 
-/-- No timer waits past its bound at the time the state is at: a timer line is never late. -/
 theorem timely_now (s : State v) : timely s s.now = true := by
   unfold timely
   refine List.all_eq_true.2 fun ⟨m, insts⟩ _ => ?_
@@ -387,7 +385,6 @@ def _root_.Tazuna.Ir.OwnOk (v : ServiceV) : OwnRequestV v.event → Prop
   | .command n i j _ _ => (ownCommand (v := v) n i j).isSome
   | .query n i o _ _ => (ownQuery (v := v) n i o).isSome
 
-/-- An own request the service runs (`OwnOk`), as its queue holds it. -/
 abbrev _root_.Tazuna.Ir.OwnSend (v : ServiceV) := { o : OwnRequestV v.event // OwnOk v o }
 
 /-- A request the service starts: one to a handle an external declares, or an own request it runs. -/

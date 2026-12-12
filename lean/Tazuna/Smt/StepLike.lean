@@ -570,8 +570,6 @@ theorem fwd_encodeClock (P : List AnySite) (live : Option (List SiteId)) (shs : 
   exact fwd_bind (fwd_encodeFinish (o := ⟨S.data, _, _, _, _, _, _⟩) (o' := ⟨S'.data, _, _, _, _, _, _⟩)
     P live shs senv hfin.1 hfin.2 _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
-/-- A step's encoding has terms at a state wherever it has them at another: its gaps are a function of the input, not
-of the state. -/
 theorem encodeStep_like (P : List AnySite) (senv : ServiceEnv L P v (shapes v)) {S S' : SymState L v (shapes v)}
     (inp : SymInput L v (shapes v) senv.nT) :
     Fwd (fun _ _ => True) (encodeStep L P v senv S inp) (encodeStep L P v senv S' inp) := by

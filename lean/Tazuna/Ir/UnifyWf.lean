@@ -1,14 +1,10 @@
 import Tazuna.Ir.UnifySound
 
-/-! Unification keeps types well formed: a binding it adds is a part of the two types it unifies, so when they and the
-substitution's bindings apply each head as `P` allows, the bindings it returns do too. -/
-
 namespace Tazuna.Ir.Unify
 
 open ITy
 
 mutual
-/-- Every head of the type is applied to as many types as `P` allows it. -/
 def ITy.Wf (P : Head → Nat → Prop) : ITy → Prop
   | .mvar _ => True
   | .app h args => P h args.length ∧ ITy.Wfs P args
@@ -17,7 +13,6 @@ def ITy.Wfs (P : Head → Nat → Prop) : List ITy → Prop
   | t :: ts => ITy.Wf P t ∧ ITy.Wfs P ts
 end
 
-/-- Every binding of the substitution is well formed. -/
 def Subst.Wf (P : Head → Nat → Prop) (s : Subst) : Prop := ∀ p ∈ s.pairs, p.2.Wf P
 
 variable {P : Head → Nat → Prop}
@@ -149,7 +144,6 @@ decreasing_by
     | (apply Prod.Lex.right; apply Prod.Lex.left; simp; omega)
 end
 
-/-- Unification keeps the substitution well formed when the two types it unifies are. -/
 theorem unify_wf {s s' : Subst} {a b : ITy} (h : unify s a b = some s') (hs : s.Wf P) (ha : a.Wf P) (hb : b.Wf P) :
     s'.Wf P := by
   unfold unify at h

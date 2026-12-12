@@ -11,7 +11,6 @@ structure Defs where
 
 -- A hash with no bucket has no entries.
 set_option linter.tazuna.silentDefault false in
-/-- The entries whose shared term has hash `h`. -/
 def bucket (index : Std.HashMap UInt64 (List Nat)) (h : UInt64) : List Nat := index.getD h []
 
 def Defs.find? {s : SmtSort} (D : Defs) (h : UInt64) (t : Term s) : Option Nat :=

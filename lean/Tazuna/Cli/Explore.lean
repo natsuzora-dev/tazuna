@@ -20,18 +20,14 @@ structure Witness (v : ServiceV) [Runnable v] (Claim : List (Input v) → Prop) 
 def Witness.trace {Claim : List (Input v) → Prop} (chk : Ir.Checked P v) (m : Witness v Claim) : TraceFile :=
   traceOf chk m.run m.taken
 
-/-- What an explore line that met its target claims of its trace: read with the names its lines show, it replays
-the run, and the claim holds of the run. -/
 theorem Witness.trace_reads {Claim : List (Input v) → Prop} (chk : Ir.Checked P v) (hv : v.Equivariant)
     (m : Witness v Claim) :
     Reads v (State.init v) {} (m.trace chk).numbered ∧ Claim m.run :=
   ⟨traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ m.taken m.known, m.claim⟩
 
-/-- The run's last step shows a class the target aims at. -/
 def Reaches (v : ServiceV) [Runnable v] (g : BehaviorTarget) (xs : List (Input v)) : Prop :=
   ∃ ys x, xs = ys ++ [x] ∧ Smt.Hits v g x (step v (run v (State.init v) ys).1 x)
 
-/-- The run violates the deadline. -/
 def Violates (deadline : DeadlineV Nat v.data v.event) (xs : List (Input v)) : Prop :=
   deadline.Violated ((run v (State.init v) xs).2.map Stepped.moment)
 
@@ -56,8 +52,6 @@ structure Broken (v : ServiceV) [Runnable v] (g : FaultTarget) where
 def Broken.trace {g : FaultTarget} (chk : Ir.Checked P v) (m : Broken v g) : TraceFile :=
   faultTrace chk m.ys m.x m.taken m.faults
 
-/-- What an explore line that broke a fault target claims of its trace: read with the names its lines show, each line
-before the last takes place and the last faults by a fault the target covers. -/
 theorem Broken.trace_reads {g : FaultTarget} (chk : Ir.Checked P v) (hv : v.Equivariant) (m : Broken v g) :
     TakenRun (State.init v) m.ys ∧ (step v (run v (State.init v) m.ys).1 m.x).outcome = .halted (.fault m.f) ∧
       g.covers m.f = true ∧
@@ -88,7 +82,7 @@ structure BfsRun (v : ServiceV) [Runnable v] where
   eq : found = bfs v w sc depth cap
   /-- The initial state is within the written bounds, as check refuses a model otherwise. -/
   init : w.state (State.init v) = true
-  /-- The service's kept functions make no id but from a fresh source, which `bfs` reads to show every key it tries
+  /-- The service's kept functions make no id but by `fresh`, which `bfs` reads to show every key it tries
   a timer line on is one a trace can name. -/
   facts : IdFacts v
 
@@ -102,12 +96,8 @@ namespace BfsRun
 section
 variable {P : List AnySite} {v : ServiceV} [Runnable v] (e : BfsRun v)
 
-/-- A run of `len` inputs is one the coverage covers: of at most its depth of inputs, or of any length where it stopped
-`exhausted`. -/
 def Covers (len : Nat) : Prop := len ≤ e.found.coverage.depth ∨ e.found.coverage.stopped = .exhausted
 
-/-- What explore's `looked` entry on a behavior target claims: no run explore covered from the initial state, of the runs it tries on
-which the line's `assumes` hold, shows the target's class at its last step. -/
 theorem unreached_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {g : BehaviorTarget}
     (h : ∀ hit, (g, hit) ∉ e.found.classes) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
@@ -123,8 +113,6 @@ theorem unreached_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {g : Behavio
   obtain ⟨hit, hh⟩ := (explore_sound chk hv sc depth cap hr (hcov.imp_left fun h => by omega) hx).1 c hc
   exact h hit (hgc ▸ hh)
 
-/-- What explore's `looked` entry on a target a fault breaks claims: no run explore covered from the initial state, of the
-runs it tries on which the line's `assumes` hold, faults at its last step by a fault the target covers. -/
 theorem notBroken_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTarget}
     (h : ∀ p ∈ e.found.faults, g.covers p.1 = false) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
@@ -140,8 +128,6 @@ theorem notBroken_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTa
   obtain ⟨hit, hh⟩ := (explore_sound chk hv sc depth cap hr (hcov.imp_left fun h => by omega) hx).2 f hf
   exact h _ hh
 
-/-- What explore's `looked` entry on a deadline claims: no run explore covered from the initial state, of the
-runs it tries on which the line's `assumes` hold, violates the deadline. -/
 theorem deadlineNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat}
     {deadline : DeadlineV Nat v.data v.event} (hr : v.deadlines[j]? = some deadline)
     (h : ∀ hit, (j, hit) ∉ e.found.deadlines) (firing : List Assumed) :
@@ -153,10 +139,6 @@ theorem deadlineNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {j
   obtain ⟨hit, hh⟩ := explore_deadline_sound chk hv sc depth cap h0 ht hcov hr hviol
   exact h hit hh
 
-/-- What `Explore.coverage`'s `pairsUncovered` claims of a pair: no run explore covered from the initial state, of
-the runs it tries on which the coverage line's `assumes` hold, takes an input of the pair's first kind, which the
-service accepts and which changes its state (no renaming relates the nodes before and after it), and right after it
-one of the second kind. -/
 theorem pairUncovered_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind}
     (h : e.found.pairs.contains (a, b) = false) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, ∀ n', (move e.w n x).next = some n' →
@@ -177,7 +159,6 @@ theorem pairUncovered_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : I
   rw [h] at this
   cases this
 
-/-- The run of a hit explore met a behavior target by. -/
 def reached {g : BehaviorTarget} (h : Hit v) (c : BehaviorTarget) (hm : (c, h) ∈ e.found.classes) (hg : g = c) :
     Witness v (Reaches v g) where
   run := h.run
@@ -191,7 +172,6 @@ def reached {g : BehaviorTarget} (h : Hit v) (c : BehaviorTarget) (hm : (c, h) �
     obtain ⟨n, hw, -, hc⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact ⟨h.path.reverse, h.input, rfl, c, by rw [← hw.state]; exact hc, hg⟩
 
-/-- The run of a hit explore broke a fault target by. -/
 def broken {g : FaultTarget} (h : Hit v) (f : Fault) (hm : (f, h) ∈ e.found.faults) (hc : g.covers f = true) :
     Broken v g where
   ys := h.path.reverse
@@ -208,7 +188,6 @@ def broken {g : FaultTarget} (h : Hit v) (f : Fault) (hm : (f, h) ∈ e.found.fa
     rw [← hw.state]; exact hf
   covers := hc
 
-/-- The run of a hit explore broke a deadline by. -/
 def violated {j : Nat} {deadline : DeadlineV Nat v.data v.event} (hr : v.deadlines[j]? = some deadline) (h : Hit v)
     (hm : (j, h) ∈ e.found.deadlines) : Witness v (Violates deadline) where
   run := h.run
@@ -222,14 +201,11 @@ def violated {j : Nat} {deadline : DeadlineV Nat v.data v.event} (hr : v.deadlin
     obtain ⟨n, hw, -, hj⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
     exact (hw.broken hr hj).1
 
-/-- The run of a pair explore found. -/
 def pairCovered (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat} {path : List (Input v)}
     {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) : Witness v (TakesPair v P e.w a b) :=
   let r := Found.pairRun P e.facts e.w e.sc a b path x (bfs_pairs chk hv e.init (e.eq ▸ hm))
   ⟨r.ys ++ [r.x, r.y], r.taken, r.known, r.ys, r.x, r.y, rfl, r.first, r.accepted, r.changes, r.second⟩
 
-/-- What a `Target.reached` line explore found claims of the class explore met: explore tried the run's inputs, its trace, read
-with the names its lines show, replays the run, and the run's last step shows the target's class. -/
 theorem reached_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g c : BehaviorTarget} {h : Hit v}
     (hm : (c, h) ∈ e.found.classes) (hg : g = c) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
@@ -238,9 +214,6 @@ theorem reached_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g c : Behavio
   obtain ⟨n, hw, hx, -⟩ := bfs_classes e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.reached h c hm hg)⟩
 
-/-- What a `Target.violated` line explore found on a target a fault breaks claims of the fault explore met: explore tried the run's inputs,
-each step before the last takes place, the last faults by a fault the target covers, and the trace, read with the
-names its lines show, says so. -/
 theorem broken_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTarget} {f : Fault} {h : Hit v}
     (hm : (f, h) ∈ e.found.faults) (hc : g.covers f = true) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
@@ -251,8 +224,6 @@ theorem broken_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTarge
   obtain ⟨n, hw, hx, -⟩ := bfs_faults e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Broken.trace_reads chk hv (e.broken h f hm hc)⟩
 
-/-- What a `Target.violated` line explore found on a deadline claims of the run explore found breaking it: explore tried the run's
-inputs, its trace, read with the names its lines show, replays the run, and the run violates the deadline. -/
 theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {deadline : DeadlineV Nat v.data v.event}
     (hr : v.deadlines[j]? = some deadline) {h : Hit v} (hm : (j, h) ∈ e.found.deadlines) :
     (∃ n, Tried e.w e.sc (Node.init v) h.path.reverse n ∧ h.input ∈ inputsOf e.sc n) ∧
@@ -261,10 +232,6 @@ theorem violated_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat} {de
   obtain ⟨n, hw, hx, -⟩ := bfs_deadlines e.facts e.depth e.cap _ (e.eq ▸ hm)
   exact ⟨⟨n, hw.tried, hx⟩, Witness.trace_reads chk hv (e.violated hr h hm)⟩
 
-/-- What `Explore.coverage`'s `pairsCovered` claims of a pair explore covered: explore tried the run's inputs up to the
-pair's first, its trace, read with the names its lines show, replays the run, and its last two steps take the pair,
-the first moving explore to a node that no chain of renamings of ids, wire ids and instants relates to the one before
-(`ChangesNode`). -/
 theorem pairCovered_trace (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind} {i : Nat}
     {path : List (Input v)} {x : Input v} (hm : e.found.pairs.get? (a, b) = some (i, path, x)) :
     (∃ n, Tried e.w e.sc (Node.init v) path.reverse n ∧ x ∈ inputsOf e.sc n) ∧
@@ -310,7 +277,6 @@ def writeTrace (file : String) (tr : TraceFile) : IO Unit :=
 def unwriteTrace (file : String) : IO Unit :=
   (Dir.generatedAt file).remove
 
-/-- The path a line prints for the trace `file` below `examples/generated`. -/
 def tracePath (file : String) : String := linePath (Dir.WriteTarget.generated.root / file)
 
 /-- What explore found of a target: a run its trace theorem reads, or none, with the facts its theorem turns into a
@@ -325,9 +291,6 @@ def ExploreFound.later {Met : Type} {U : Prop} {t : Target} (l : ExploreFound Me
   | .met m steps => (.met .explore path steps (fault m), some (trace m))
   | .unmet _ => (.looked looked, none)
 
-/-- Every fault explore meets breaks only targets prove gave the service: a step's fault breaks only targets of
-`faultTargetsOf` (`faultTargets_cover_runnable`), and prove gives each of those a target. Which of them gets a line
-is `--only`'s choice; none of them is missing from the service's targets. -/
 theorem explored_faults_targeted {c : CheckedSpec} (p : Proven c) {sr : ServiceTargets c} (hsr : sr ∈ p.services)
     (e : BfsRun sr.sv.v) : ∀ q ∈ e.found.faults, ∀ a ∈ q.1.atoms, ∃ t ∈ sr.targets, t.target = .fault a := by
   intro q hq a ha
@@ -403,7 +366,6 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
                 rw [he]; simp)) h.depth
             | none => .unmet fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh
           l.later path (·.trace chk) (fun _ => ()) looked
-      -- A run explore met ends the target, and so does the last stage a command runs; else search judges it next.
       let flow : Flow t := match met, r.stages with
         | none, .search => if h : t.route (some p.verdict) = .search then .toSearch p h later else .explored p later
         | _, _ => .explored p later

@@ -1,13 +1,9 @@
 import Tazuna.Ir.Unify
 
-/-! Unification is sound: on success the substitution it returns makes the two types equal and refines the one it
-started from, so every equality an earlier substitution made still holds. -/
-
 namespace Tazuna.Ir.Unify
 
 open ITy
 
-/-- `b` refines `a`: applying `a` first changes nothing `b` alone does not. -/
 def Ext (a b : Subst) : Prop := ∀ t : ITy, (t.apply a.pairs).apply b.pairs = t.apply b.pairs
 
 mutual
@@ -30,7 +26,6 @@ theorem Ext.refl (s : Subst) : Ext s s := s.apply_apply
 theorem Ext.trans {a b c : Subst} (hab : Ext a b) (hbc : Ext b c) : Ext a c := fun t => by
   rw [← hbc (t.apply a.pairs), hab t, hbc t]
 
-/-- An equality `a` makes holds in every refinement. -/
 theorem Ext.eq {a b : Subst} (h : Ext a b) {x y : ITy} (e : x.apply a.pairs = y.apply a.pairs) :
     x.apply b.pairs = y.apply b.pairs := by
   rw [← h x, e, h y]
@@ -77,7 +72,6 @@ theorem ext_bind {s : Subst} {i : Nat} {b : ITy} {hb hi} (hfree : s.pairs.lookup
     Ext s (s.bind i b hb hi) := fun t => by
   rw [apply_bind hfree, apply_bind hfree, s.apply_apply]
 
-/-- What a successful step of unification leaves: the substitution, `s` when nothing was bound. -/
 def after {s : Subst} {n : Nat} : Option (Shrunk s n) → Subst
   | none => s
   | some s' => s'.1
@@ -175,7 +169,6 @@ decreasing_by
     | (apply Prod.Lex.right; apply Prod.Lex.left; simp; omega)
 end
 
-/-- Unification is sound: the substitution it returns refines `s` and makes `a` and `b` equal. -/
 theorem unify_sound {s s' : Subst} {a b : ITy} (h : unify s a b = some s') :
     Ext s s' ∧ a.apply s'.pairs = b.apply s'.pairs := by
   unfold unify at h

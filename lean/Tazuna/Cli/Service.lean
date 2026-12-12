@@ -44,7 +44,6 @@ abbrev CheckedService.L {c : CheckedSpec} (s : CheckedService c) : Layout := Lay
 theorem CheckedService.coded {c : CheckedSpec} (s : CheckedService c) : StateCoded s.L s.v :=
   stateCoded_ofService c.program.defs (c.checked s.v s.mem)
 
-/-- A checked service's initial state breaks no invariant, as check refuses a spec otherwise. -/
 theorem CheckedService.initHolds {c : CheckedSpec} (s : CheckedService c) :
     Step.invariants (Step.State.init s.v) = [] :=
   Step.invariants_init (c.checked s.v s.mem).initHolds
@@ -149,7 +148,6 @@ theorem _root_.Tazuna.Smt.Unencodable.text_isSome {name : Nat → Option String}
     | rfl
     | (obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (ht _ h); simp [Unencodable.text, hx])
 
-/-- A type index the table holds has a name where each index of `scope` does too. -/
 theorem typeName_isSome {T : List TypeDecl} {scope : List Nat} (hs : ∀ j ∈ scope, j < T.length) {i : Nat}
     (hi : i < T.length) : (typeName T scope i).isSome = true := by
   obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 (mapM_isSome_of (f := (T[·]?)) scope fun j hj => by simp [hs j hj])

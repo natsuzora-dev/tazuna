@@ -202,8 +202,6 @@ theorem tysIn_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).
 
 theorem BinOp.tysIn {a b c : Ty} (op : BinOp a b c) (x : c.den) : TysIn Q c x := tysIn_isStructureFree Q c op.result_isStructureFree x
 
-/-- A primitive's value keeps `TysIn` where its type arguments have `Q`: the types a value of a `tazuna` type names
-are its primitive's type arguments, instantiated. -/
 theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) (ha : ∀ a ∈ args, Q a) :
     TysIn Q (p.ty.inst args) (p.den pl args h) := by
   have hl := (Prim.ok_iff.1 h).1
@@ -348,8 +346,6 @@ abbrev ArgsWith (Q : Ty → Prop) (xs : List Ty) : Prop := ∀ u ∈ xs, Q u
 abbrev ArgsWithin (n : Nat) (xs : List Ty) : Prop := ArgsWith (·.within n = true) xs
 
 mutual
-/-- An expression's value keeps `TysIn` where its variables, the globals it names and its primitives' type arguments
-do. -/
 theorem ExprAt.tysIn {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ArgsWith Q (e.collect primArgsV) →
     (ρ : Ty.dens Γ) → TysIns Q Γ ρ → TysIn Q t (e.eval D D.eval ρ)
   | .int _, _, _, _ | .str _, _, _, _ | .bool _, _, _, _ => trivial
@@ -432,7 +428,6 @@ end
 
 def primArgsC : Collect Ty := fun _ e => e.collect primArgsV
 
-/-- A global's value keeps `TysIn` where every primitive the program's bodies name has type arguments that have `Q`. -/
 theorem Defs.tysIn : {G : List Ty} → (D : Defs G) → ArgsWith Q (D.collect primArgsC) → {t : Ty} → (y : Var G t) →
     TysIn Q t (y.get D.eval)
   | _ :: _, .snoc defs _ body, ha, _, .here =>
@@ -619,7 +614,6 @@ structure Program.TysWithin {r : Ty} (p : Program r) : Prop where
   args : ArgsWithin p.types.length (p.defs.collect primArgsC)
   sites : ∀ s ∈ p.defs.sites, (Ty.tuple s.1).within p.types.length = true
 
-/-- The loader builds every program within its type table (`Program.within`). -/
 theorem Program.tysWithin {r : Ty} (p : Program r) : p.TysWithin where
   prelude := p.preludeIn
   nodes := Defs.collect_of_within tysC _ (fun _ body hb => ExprAt.collect_of_within tysV _ (fun e h u hu => by
@@ -634,14 +628,12 @@ theorem Program.tysWithin {r : Ty} (p : Program r) : p.TysWithin where
       cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1)) body hb)
     p.defs p.within
 
-/-- Every primitive the program names has type arguments the elaborator keeps, ground. -/
 theorem Program.argsOk {r : Ty} (p : Program r) : ArgsWith (Ty.Ok p.types true) (p.defs.collect primArgsC) :=
   Defs.collect_of_within primArgsC _ (fun _ body hb => ExprAt.collect_of_within primArgsV _ (fun e h u hu => by
       cases e <;> simp only [List.not_mem_nil] at hu
       exact h.2 u hu) body hb)
     p.defs p.ok
 
-/-- Every site the program makes captures types the elaborator keeps, ground. -/
 theorem Program.sitesOk {r : Ty} (p : Program r) : ∀ s ∈ p.defs.sites, Ty.Ok p.types true (Ty.tuple s.1) :=
   Defs.collect_of_within sitesC _ (fun D body hb => ExprAt.collect_of_within (sitesV D) _ (fun e h s hs => by
       cases e <;> simp only [List.not_mem_nil, List.mem_singleton] at hs <;> (subst hs; exact h.2.1)) body hb)

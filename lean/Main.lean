@@ -5,15 +5,12 @@ import Tazuna.Version
 
 namespace Tazuna.Cli
 
-/-- Runs a command on the spec of the root module `root`, read from the IR at `ir`, which the launcher converted the
-module to. -/
 def SpecCommand.run (root ir : String) (c : SpecCommand) : CliM Unit :=
   CheckedRoot.run root ir <| match c with
     | .check => Tazuna.Cli.check
     | .verify dir model => Tazuna.Cli.verify dir model
     | .staged route model opts => Tazuna.Cli.staged route model opts
 
-/-- The line a command line no command takes prints. -/
 def badLine (args : List String) : CliM Unit :=
   emit (LineOf.usageArguments (match args with
     | word :: _ =>

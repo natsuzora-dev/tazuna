@@ -82,7 +82,6 @@ def Ty.head : Ty → TyHead
   | .fn ps r => .fn ps r
   | .param k => .param k
 
-/-- The types a head is written with. -/
 def TyHead.parts : TyHead → List Ty
   | .named _ args | .decl _ args | .tuple args => args
   | .fn ps r => r :: ps
@@ -107,13 +106,11 @@ theorem Ty.sizeOf_head (t : Ty) : ∀ u ∈ t.head.parts, sizeOf u < sizeOf t :=
   | .named n args => (opaqueTy? n args).any fun u => (Ty.same u t).isSome
   | _ => false
 
-/-- The part of a qualified name after its last dot, or the whole name. -/
 def shortName (n : String) : String := String.ofList (n.toList.reverse.takeWhile (· != '.')).reverse
 
 def applied (n : String) (args : List String) : String :=
   if args.isEmpty then n else n ++ "(" ++ ", ".intercalate args ++ ")"
 
-/-- The text of a type, or none where `name` finds no declared type. -/
 def Ty.textBy (name : Nat → Option String) (t : Ty) : Option String :=
   match _h : t.head with
   | .decl i args => return applied (← name i) (← args.attach.mapM fun ⟨u, _⟩ => Ty.textBy name u)
@@ -557,21 +554,17 @@ def namedByFunction : Prim → Bool
 
 instance : (p : Prim) → Inhabited p.Lit := by intro p; cases p <;> exact ⟨default⟩
 
-/-- The name as text, with its module, for a built-in a function names. -/
 def litText? : (p : Prim) → p.Lit → Option String
   | .command, n | .query, n | .ownCommand, n | .ownQuery, n | .externalCommand, n | .externalQuery, n | .topic, n
   | .machine, n | .reaction, n | .deadline, n => some (n.module ++ "." ++ n.name)
   | _, _ => none
 
-/-- The name a built-in holds that a function names. -/
 def litOf : (p : Prim) → p.namedByFunction = true → HandleName → p.Lit := by
   intro p h n; cases p <;> first | exact n | simp [namedByFunction] at h
 
-/-- A built-in that holds no name. -/
 def noLit : (p : Prim) → p.namedByFunction = false → p.Lit := by
   intro p h; cases p <;> first | exact () | simp [namedByFunction] at h
 
-/-- The type of the built-in. -/
 def ty (p : Prim) : Ty := .fn (p.sig.params.map (·.ty)) p.sig.ret
 
 def labels (p : Prim) : List (Option String) := p.sig.params.map (·.label)

@@ -1,9 +1,6 @@
 import Tazuna.Ir.Infer
 import Std.Data.String.ToNat
 
-/-! Inference of expressions, blocks and calls, each returning its typing (`Typing`) in every refinement of the
-substitution it ends with. -/
-
 namespace Tazuna.Ir.Infer
 
 open Surface (SurfaceTy At)
@@ -40,7 +37,6 @@ def Slot.pass {parent : Parent} {P : Type} : Slot parent P → Pass
   | .callback .. => .callback
   | _ => .plain
 
-/-- What a call applies: a function with its labels, as many as its function type's parameters, or a constructor. -/
 inductive Callee (cx : Cx k) (sc : Locals) (s : St cx.P) where
   | fn (r : ExprRes cx sc s) (what : String) (labels : Option (List (Option String)))
       (arity : ∀ ls, labels = some ls → ∃ ys, r.t = .app .fn ys ∧ ys.length = ls.length + 1)
@@ -53,13 +49,11 @@ def argSlots {parent : Parent} {P : Type} (args : List Surface.Arg) (h : sizeOf 
         have := List.sizeOf_lt_of_mem ha; simp at this; omega) }
     | .shorthand pos label => { pos, label := some label, value := .shorthand pos label }
 
-/-- Where a capture's hole sits: after the last argument before it. -/
 def holePos (pos : At) (before : List Surface.Arg) : At :=
   match before.getLast? with
   | some a => ⟨a.pos.line, a.pos.col + 1⟩
   | none => pos
 
-/-- An argument typed at the type `want` of the parameter it fills, in every refinement of `s`. -/
 abbrev Arg (cx : Cx k) (sc : Locals) (s : St cx.P) (want : ITy) :=
   {x : TE k // x.AllTys (ITy.Wf cx.P) ∧ Holds s.sub fun σ => Typing cx σ sc x want}
 
@@ -67,7 +61,6 @@ def Arg.lift {cx : Cx k} {sc : Locals} {a b : St cx.P} {want : ITy} (h : Ext a.s
     Arg cx sc b want :=
   ⟨x.1, x.2.1, x.2.2.mono h⟩
 
-/-- One parameter of a call: what fills it, the type it wants, and the argument once a pass checked it. -/
 structure Pos (cx : Cx k) (sc : Locals) (parent : Parent) (P : Type) (s : St cx.P) where
   slot : Option (Slot parent P)
   want : ITy
@@ -77,7 +70,6 @@ def Pos.lift {cx : Cx k} {sc : Locals} {parent : Parent} {P : Type} {a b : St cx
     (p : Pos cx sc parent P a) : Pos cx sc parent P b :=
   ⟨p.slot, p.want, p.arg.map (Arg.lift h)⟩
 
-/-- What a callee is applied as: its labels and parameter types, and the node its arguments make, typed at `r`. -/
 structure Head (cx : Cx k) (sc : Locals) (s : St cx.P) where
   what : String
   labels : List (Option String)
@@ -94,7 +86,6 @@ structure Head (cx : Cx k) (sc : Locals) (s : St cx.P) where
 def Head.lift {cx : Cx k} {sc : Locals} {a b : St cx.P} (h : Ext a.sub b.sub) (x : Head cx sc a) : Head cx sc b :=
   { x with typed := x.typed.mono h }
 
-/-- What a call's callee is applied as, given how many arguments fill it. -/
 def callHead (cx : Cx k) (sc : Locals) (pos : At) (s : St cx.P) (c : Callee cx sc s) (nargs : Nat) :
     IM s (Head cx sc) :=
   match c with
@@ -152,7 +143,6 @@ theorem lookup_mid {β : Type} {n : String} {v : β} : (A : List (String × β))
     simp only [List.cons_append, List.lookup, hm]
     exact lookup_mid A B (by simp at h; simpa using h.2)
 
-/-- A lambda's parameters: each at its annotation, else at the type the hint gives it, else fresh. -/
 def lamParams (cx : Cx k) (pos : At) (s : St cx.P) : (items : List (Surface.Param × Option ITy)) →
     (∀ x ∈ items, ∀ h, x.2 = some h → h.Wf cx.P) → IM s fun _ => {ps : List (String × ITy) // ScWf cx ps}
   | [], _ => pure ⟨s, Unify.Ext.refl _, ⟨[], fun _ h => nomatch h⟩⟩
@@ -175,9 +165,6 @@ def lamParams (cx : Cx k) (pos : At) (s : St cx.P) : (items : List (Surface.Para
     let ⟨s2, e2, ⟨qs, hqs⟩⟩ ← lamParams cx pos s1 rest fun x hx => hh x (List.mem_cons_of_mem _ hx)
     pure ⟨s2, e1.trans e2, ⟨q :: qs, fun x hx => (List.mem_cons.1 hx).elim (fun e => e ▸ hq) (hqs x)⟩⟩
 
-/-- A `use` callback's parameters from `k` on, after the parameters `P` and the patterns' bindings `D` before: the
-parameters, the `let`s binding each pattern that is not a variable, those `let`s' bindings, and that the statements the
-callback runs, typed in the scope after the `let`s, are typed after the parameters. -/
 structure UseRes (cx : Cx k) (sc : Locals) (P : List (String × ITy)) (D : Locals) (ts : List ITy) (s : St cx.P) where
   params : List (String × ITy)
   lets : List (Typed.Stmt (Elab.Ref k) ITy)
@@ -337,8 +324,6 @@ def inferAlts (cx : Cx k) (pos : At) (subjects : List ITy) (hsub : ∀ t ∈ sub
       pure ⟨s2, e1.trans e2, ⟨r.ps :: rs.alts, r.bs, fun s' e => ⟨r.typed s' (e2.trans e), hrest s' e⟩, r.bswf⟩⟩
     else fail pos "a clause alternative has a pattern per subject"
 
-/-- Variables of distinct names, read where they are bound after `pre`, which binds none of them, have the types they
-are bound at. -/
 theorem hasTys_vars {cx : Cx k} {σ : List (Nat × ITy)} (pos : At) (sc : Sc) : (pre : Sc) → (names : List String) →
     (tys : List SurfaceTy) → (j : Nat) → names.Nodup → names.length = tys.length →
     (∀ n ∈ names, n ∉ pre.map Prod.fst) →
@@ -358,7 +343,6 @@ theorem hasTys_vars {cx : Cx k} {σ : List (Nat × ITy)} (pos : At) (sc : Sc) : 
       simpa [List.zip_cons_cons] using this
   | _, [], _ :: _, _, _, hl, _ | _, _ :: _, [], _, _, hl, _ => by simp at hl
 
-/-- Fields set or kept, each set one at its field's type. -/
 theorem optsTy_ofFn {cx : Cx k} {σ : List (Nat × ITy)} {sc : Sc} : {n : Nat} → (F : Fin n → Option (TE k)) →
     (G : Fin n → SurfaceTy) → (∀ i x, F i = some x → Typed.HasTy cx.T (refTy cx) sc (x.map (Sg σ)) (G i)) →
     Typed.OptsTy cx.T (refTy cx) sc (Typed.Expr.mapOpts (Sg σ) (List.ofFn F)) (List.ofFn G)
@@ -371,7 +355,6 @@ theorem optsTy_ofFn {cx : Cx k} {σ : List (Nat × ITy)} {sc : Sc} : {n : Nat} �
     | none => simpa [Typed.Expr.mapOpts, Typed.OptsTy] using ih
     | some x => exact ⟨h 0 x hF, ih⟩
 
-/-- The arguments every pass checked, each typed at its parameter's type; a parameter no slot fills fails. -/
 def collectArgs {cx : Cx k} {sc : Locals} {parent : Parent} {P : Type} {s : St cx.P} (pos : At) :
     (items : List (Pos cx sc parent P s)) → Except Failure {args : List (TE k) //
       Typed.Expr.AllTyss (ITy.Wf cx.P) args ∧ Holds s.sub fun σ =>
@@ -422,7 +405,6 @@ theorem allTysOpts_ofFn {Q : ITy → Prop} : {n : Nat} → (F : Fin n → Option
     | none => simpa [Typed.Expr.AllTysOpts] using ih
     | some x => exact ⟨h 0 x hF, ih⟩
 
-/-- A field a record update sets: its label, the first field of that label, and the value at that field's type. -/
 abbrev Given (cx : Cx k) (sc : Locals) (fieldTys : List (Option String × ITy)) (s : St cx.P) :=
   String × (j : Fin fieldTys.length) × Arg cx sc s (fieldTys.get j).2
 
@@ -741,7 +723,6 @@ def inferApply (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : At) (parent :
 termination_by (sizeOf parent, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.right; apply Prod.Lex.left; omega)
 
-/-- One of the three passes over a call's parameters: each slot of this pass checked against its parameter's type. -/
 def checkPass (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : At) (parent : Parent) (s0 : St cx.P) (pass : Pass)
     (s : St cx.P) (e0 : Ext s0.sub s.sub) : (items : List (Pos cx sc parent (ExprRes cx sc s0) s)) →
     (∀ it ∈ items, it.want.Wf cx.P) →
@@ -786,7 +767,6 @@ def checkSlot (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : At) (parent : 
 termination_by _ => (sizeOf parent, 1, 0)
 decreasing_by all_goals (apply Prod.Lex.left; assumption)
 
-/-- `use p <- f(..)` and the statements after it: the callback, a lambda whose body is those statements. -/
 def useCallback (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (pos : At) (pats : List (Surface.Pat × Option SurfaceTy))
     (rest : List Surface.Stmt) (want : ITy) (hw : want.Wf cx.P) (s : St cx.P) : IM s fun s' => Arg cx sc s' want := do
   let ⟨s1, e1, ⟨ps, r, ⟨hw', hpsw, hrw⟩⟩⟩ ← (match hp : want.apply s.sub.pairs with
@@ -935,7 +915,6 @@ def inferExprs (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (s : St cx.P) : List
 termination_by es => (sizeOf es, 3, 0)
 decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 
-/-- A list's items, each typed at the list's item type `t`. -/
 def checkItems (cx : Cx k) (sc : Locals) (hsc : ScWf cx sc) (t : ITy) (ht : t.Wf cx.P) (s : St cx.P) :
     List Surface.Expr → IM s fun s' => {xs : List (TE k) // Typed.Expr.AllTyss (ITy.Wf cx.P) xs ∧
       Holds s'.sub fun σ => Typed.EachTy cx.T (refTy cx) (scS σ sc) (Typed.Expr.maps (Sg σ) xs) (Sg σ t)}
@@ -991,13 +970,11 @@ decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
 end
 
 
-/-- Settled types the source writes: each binding named as written, at its written type where that has no hole. -/
 def Written : Sc → List (String × SurfaceTy) → Prop
   | [], [] => True
   | (n, s) :: sc, (m, ty) :: ps => n = m ∧ (ty.holeFree = true → s = ty) ∧ Written sc ps
   | [], _ :: _ | _ :: _, [] => False
 
-/-- The parameters at their written types. -/
 def rigidScope (cx : Cx k) : (params : List (String × SurfaceTy)) →
     (∀ p ∈ params, Elab.WfTy cx.T (· ∈ cx.rigid) false p.2) → (s : St cx.P) →
     Out s fun _ => {sc : Locals // (∀ σ, Written (scS σ sc) params) ∧ ScWf cx sc}
@@ -1008,20 +985,15 @@ def rigidScope (cx : Cx k) : (params : List (String × SurfaceTy)) →
     ⟨r.st, o.ext.trans r.ext, ⟨(n, o.val) :: r.val.1, fun σ => ⟨rfl, settled_ofRigid σ ty s, r.val.2.1 σ⟩,
       ScWf.cons (wf_ofRigid s (hps _ List.mem_cons_self)) r.val.2.2⟩⟩
 
-/-- A global's body with its types settled, and its typing where `scope` binds its parameters. -/
 structure Settled (cx : Cx k) (params : List (String × SurfaceTy)) where
   body : Typed.Expr (Elab.Ref k) SurfaceTy
   scope : Sc
   written : Written scope params
   ty : SurfaceTy
   typed : Typed.HasTy cx.T (refTy cx) scope body ty
-  /-- Each type of the body's nodes, and its type, names types at as many arguments as each takes and only the
-  global's own type variables, and has no hole. -/
   bodyWf : body.AllTys (Elab.WfTy cx.T (· ∈ cx.rigid) false)
   tyWf : Elab.WfTy cx.T (· ∈ cx.rigid) false ty
 
-/-- A function's body, its parameters at their written types, typed at its written return type where that has no
-hole. -/
 def function (cx : Cx k) (params : List (String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr)
     (hsig : ∀ ty ∈ ret :: params.map (·.2), Elab.WfTy cx.T (· ∈ cx.rigid) false ty) :
     E {st : Settled cx params // ret.holeFree = true → st.ty = ret} := do

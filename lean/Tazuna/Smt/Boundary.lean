@@ -148,8 +148,6 @@ theorem mem_placeKinds {L : Layout} {v : ServiceV} {shs : List (PendingShape v.e
     · obtain ⟨k, hk, b', rfl⟩ := mem_placeKinds ks (b + w) inp h
       exact ⟨k, by simp [hk], b', rfl⟩
 
-/-- What an input kind's values hold crosses the wire, so check's tableKeys rule leaves a keyable key in each of its
-tables. -/
 theorem valueTys_keysKeyable {L : Layout} {v : ServiceV} {n : Nat} (hK : ∀ t ∈ v.wireTys, t.keysKeyable = true)
     (inp : SymInput L v (shapes v) n) (hu : ∀ t a b, inp ≠ .unmatched t a b) : ∀ t ∈ inp.valueTys, t.keysKeyable = true := by
   have hline : ∀ what t, (what, t) ∈ v.lineTypes → t.keysKeyable = true := fun _ _ h => hK _ (ServiceIn.wire_of_line h)
@@ -448,7 +446,6 @@ def EncodeGap.reported : (r : EncodeGap) → r.isLayout = false → Unencodable
   | .unencodable l _, _ => l
   | .layout _, h => absurd h (by simp [EncodeGap.isLayout])
 
-/-- The place of the construct the gap comes from, where it comes from one. -/
 def EncodeGap.place? : EncodeGap → Option SpecPlace
   | .unencodable _ pl => pl
   | .layout _ => none

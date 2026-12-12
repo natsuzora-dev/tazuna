@@ -23,7 +23,6 @@ structure KindInfo where
   contract : String
   exit : Exit
   basis : Basis
-  /-- The fields a line of the kind carries. -/
   slots : List Slot
   reporter : Reporter := .engine
   /-- Whether a test/e2e case must print a line of the kind. -/

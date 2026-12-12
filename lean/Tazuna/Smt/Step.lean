@@ -82,7 +82,6 @@ def codesFit {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} : SymInp
   | .unmatched .. => True
   | inp => kindCodesFit S inp.kind
 
-/-- What a clock step to `time` that fires `t`'s timer computes fits the solver's sorts. -/
 def tickFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) (time : Int) (t : Option (TimerRef v)) : Prop :=
   clockFit S { s with now := time } t ∧
     ∀ s' reqs, Step.fire { s with now := time } t = some (s', reqs) →

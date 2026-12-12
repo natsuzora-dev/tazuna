@@ -126,7 +126,6 @@ def embedded (modules : List (DslModule × String)) (texts : List String) : Stri
 
 def converterRestricted : List Restricted := Restricted.all.filter (·.byLauncher)
 
-/-- The kinds the launcher prints, by the group their names start with, in `Kind.all`'s order. -/
 def launcherGroups : List (String × List Tazuna.Kind) :=
   let printed := Tazuna.Kind.all.filter (·.info.reporter != .engine)
   let group (k : Tazuna.Kind) : String := (k.name.takeWhile (· != '.')).toString
@@ -173,11 +172,9 @@ def kindModule : String :=
   "fn outcome(kind: Kind) -> #(Int, Int) {\n  case kind {\n" ++
   String.join (launcherGroups.flatMap fun (g, ks) => ks.map (outcome g)) ++ "  }\n}\n"
 
-/-- A name in snake case, as Gleam names functions: `annotationNeeded` as `annotation_needed`. -/
 def snake (s : String) : String :=
   String.join (s.toList.map fun c => if c.isUpper then "_" ++ c.toLower.toString else c.toString)
 
-/-- The Gleam type and JSON constructor of a field the launcher prints. -/
 def launcherShape (f : LineField) : Except String (String × String) :=
   match (LineField.spec f).shape with
   | .str => pure ("String", "json.Str")
@@ -234,7 +231,6 @@ def lineModule : Except String String := do
     "fn encode(k: kind.Kind, fields: List(Option(#(String, json.Json)))) -> Line {\n" ++
     "  Line(k, json.encode(json.Object([#(\"kind\", json.Str(kind.name(k))), ..option.values(fields)])))\n}\n"
 
-/-- Every exit a kind gives, by its code. -/
 def exitsByCode : List Exit := (Kind.all.map (·.info.exit)).eraseDups.mergeSort (·.code ≤ ·.code)
 
 def protocolModule : String :=
@@ -306,14 +302,12 @@ def tracesDoc : String → String :=
   between "line kinds" ("| Kind | Other keys |\n| --- | --- |\n" ++ String.join (lineSamples.map lineRow))
 
 
-/-- One row per `next` and `unit`, listing the kinds that share both in `Kind.all`'s order. -/
 def skillDoc : String → String :=
   let rows := (Tazuna.Kind.all.map fun k => (k.info.next, k.unit)).eraseDups
   between "next per kind" ("| Kind | About | Next |\n| --- | --- | --- |\n" ++ String.join (rows.map fun (n, u) =>
     let kinds := (Tazuna.Kind.all.filter fun k => k.info.next == n && k.unit == u).map (s!"`{·.name}`")
     s!"| {", ".intercalate kinds} | `{u.ctorName}` | {n} |\n"))
 
-/-- One row per exit a kind gives, by its code, and one row per unit with the kinds printed about it. -/
 def guaranteesDoc (doc : String) : String :=
   let exits := between "exit codes" ("| Code | Meaning |\n| --- | --- |\n" ++ String.join
     (exitsByCode.map fun e => s!"| {e.code} | {e.meaning} |\n"))

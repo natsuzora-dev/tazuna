@@ -14,7 +14,6 @@ inductive Reach [Runnable v] (w : Written) (sc : Tries) : Nat → Node v → Pro
   | step {k : Nat} {n n' : Node v} {x : Input v} : Reach w sc k n → x ∈ inputsOf sc n →
     (move w n x).next = some n' → Reach w sc (k + 1) n'
 
-/-- A step that does not take place keeps the state it halts in, and shows no event and sends nothing. -/
 theorem step_untaken [Runnable v] {s : State v} {x : Input v} (h : (step v s x).outcome.taken = false) :
     (step v s x).state = haltState s x ∧ (step v s x).events = [] ∧ (step v s x).out = [] := by
   revert h
@@ -23,7 +22,6 @@ theorem step_untaken [Runnable v] {s : State v} {x : Input v} (h : (step v s x).
   unfold finish ended at *
   split at h <;> (try split at h) <;> simp_all [Outcome.taken]
 
-/-- A notEnabled step leaves the state as it was: only a command, never notEnabled, moves the fresh-id counter. -/
 theorem step_notEnabled [Runnable v] {s : State v} {x : Input v} {why : NotEnabled} (h : (step v s x).outcome = .halted (.notEnabled why)) :
     (step v s x).state = s ∧ (step v s x).events = [] := by
   obtain ⟨hs, he, -⟩ := step_untaken (by rw [h]; rfl)
@@ -582,7 +580,6 @@ theorem good_init [Runnable v] (h0 : w.state (State.init v) = true) : Good w sc 
     subst this
     simpa [BfsState.init] using Reach.init h0
 
-/-- Every node a search reaches comes from the initial state, so that state is within the written bounds. -/
 theorem Reach.initWithin [Runnable v] {k : Nat} {n : Node v} : Reach w sc k n → w.state (State.init v) = true
   | .init h0 => h0
   | .step h _ _ => h.initWithin
@@ -716,8 +713,6 @@ theorem watchBreaks_of : (ms : List (Moment v.event)) → (trs : List (v.event.d
 
 end Watch
 
-/-- A run explore tries from `n`, ending at `n'`: each input is one the scope generates at the node the run has reached,
-and no step faults or leaves the written bounds. -/
 inductive Tried [Runnable v] (w : Written) (sc : Tries) : Node v → List (Input v) → Node v → Prop
   | nil (n : Node v) : Tried w sc n [] n
   | cons {n m n' : Node v} {x : Input v} {xs : List (Input v)} : x ∈ inputsOf sc n → (move w n x).next = some m →

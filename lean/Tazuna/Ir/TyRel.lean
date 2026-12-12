@@ -56,7 +56,6 @@ namespace Elab
 
 variable {T : List TypeDecl}
 
-/-- `toTy` at a name other than `Int`, `String`, `Bool` and `List` with its arguments. -/
 theorem toTy_con {σ : List (String × Ty)} {n : String} {args : List SurfaceTy} (h : builtinName n = false) :
     toTy T σ (.con n args) = args.mapM (toTy T σ) >>= conTy T n := by
   simp only [builtinName, Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq] at h
@@ -66,19 +65,15 @@ theorem toTy_con {σ : List (String × Ty)} {n : String} {args : List SurfaceTy}
 
 end Elab
 
-/-- Inference can write each built-in's type: its kept functions are parameters. -/
 theorem Prim.ty_surfOk (p : Prim) : p.ty.surfOk = true := by cases p <;> decide
 
-/-- A built-in keeps a function only as a parameter: its type is a call's head type. -/
 theorem Prim.ty_headFree (p : Prim) : p.ty.headFree = true := by cases p <;> decide
 
-/-- No opaque type is named as a declaration of a table may be. -/
 theorem opaque_owned : opaqueTypes.all (fun o => Elab.ownedByTazuna o.qualified) = true := by decide
 
 theorem prelude_names : prelude.all (fun d => !Elab.builtinName d.name &&
     (opaqueTypes.find? (·.qualified == d.name)).isNone) = true := by decide
 
-/-- A declaration of a well-formed table is found by its name, and its name is no built-in and no opaque type. -/
 theorem TableOk.name_decl {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d) :
     Elab.typeIndex T d.name = some i ∧ Elab.builtinName d.name = false ∧ ∀ args, opaqueTy? d.name args = none := by
   have hm := List.mem_of_getElem? hd
@@ -101,7 +96,6 @@ theorem TableOk.name_decl {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : Ty
       rw [hown] at this
       cases this
 
-/-- `toTy` at a declaration's name: the declared type at the arguments, when there are as many as its parameters. -/
 theorem TableOk.toTy_decl {T : List TypeDecl} (hT : TableOk T) {σ : List (String × Ty)} {i : Nat} {d : TypeDecl}
     (hd : T[i]? = some d) (ss : List SurfaceTy) {w : Ty} :
     Elab.toTy T σ (.con d.name ss) = .ok w ↔
@@ -145,7 +139,6 @@ theorem opaque_dsl_idx : Dsl.all.all (fun k => k.kept ||
 theorem builtin_dsl : Dsl.all.all (fun k => k.kept || !Elab.builtinName (DslModule.tazuna.name ++ "." ++ k.name)) = true := by
   decide
 
-/-- The `tazuna` type a kind other than a kept one names is the kind at as many arguments as it takes. -/
 theorem opaqueTy_dsl {k : Dsl} (hk : k.kept = false) {us : List Ty} (hl : us.length = k.decl.2.1.length) :
     opaqueTy? (DslModule.tazuna.name ++ "." ++ k.name) us = some (.dsl k us) := by
   have hmem : k ∈ Dsl.all.filter (!·.kept) := List.mem_filter.2 ⟨Dsl.mem_all k, by simp [hk]⟩
@@ -180,7 +173,6 @@ theorem opaqueTy_keptFree {name : String} {args : List Ty} {t : Ty} (h : opaqueT
       simpa [Ty.keptFree, hk] using ha
     · cases hm
 
-/-- `toTy` writes no kept function where the type variables hold none. -/
 theorem keptFree_closed (T : List TypeDecl) : ToTyClosed T (·.keptFree = true) where
   int := rfl
   str := rfl
@@ -199,8 +191,6 @@ theorem erases_keptFree_params {ps : List Ty} (h : ∀ p ∈ ps, keptFree p = tr
   exact List.map_congr_left fun p hp => eraseParam_of_keptFree (h p hp)
 
 mutual
-/-- Types that hold no kept function and are their declarations' where they name one are equal where inference sees
-them alike. -/
 theorem eq_of_erase : {t u : Ty} → declOk T t = true → declOk T u = true → keptFree t = true → keptFree u = true →
     erase t = erase u → t = u
   | .int, u, _, _, _, _, h | .str, u, _, _, _, _, h | .bool, u, _, _, _, _, h | .span, u, _, _, _, _, h
@@ -252,18 +242,15 @@ end
 
 end Ty
 
-/-- `toTy` builds types that are their declarations' and hold no kept function, where the type variables' are such. -/
 theorem toTy_clean {T : List TypeDecl} {σ : List (String × Ty)} (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true)
     {s : SurfaceTy} {u : Ty} (h : Elab.toTy T σ s = .ok u) : u.declOk T = true ∧ u.keptFree = true :=
   ⟨toTy_closed (decl_closed T) (fun p hp => (hσ p hp).1) s h, toTy_closed (keptFree_closed T) (fun p hp => (hσ p hp).2) s h⟩
 
 namespace Elab
 
-/-- The settled type `s`, read with the type variables `σ`, is `t`. -/
 def Fits (T : List TypeDecl) (σ : List (String × Ty)) (t : Ty) (s : SurfaceTy) : Prop :=
   toTy T σ s = .ok t
 
-/-- Each type fits the settled type at its place. -/
 def Fitss (T : List TypeDecl) (σ : List (String × Ty)) : List Ty → List SurfaceTy → Prop
   | [], [] => True
   | t :: ts, s :: ss => Fits T σ t s ∧ Fitss T σ ts ss
@@ -323,7 +310,6 @@ theorem Fits.tuple {t : Ty} {ss : List SurfaceTy} (h : Fits T σ t (.tuple ss)) 
   | error => rw [hus] at h; cases h
   | ok us => rw [hus] at h; cases h; exact ⟨us, rfl, fitss_of hus⟩
 
-/-- A type that fits a declared type at some arguments is that type at the types its arguments read as. -/
 theorem Fits.decl (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d) {t : Ty} {ss : List SurfaceTy}
     (h : Fits T σ t (.con d.name ss)) : ∃ us, t = .adt i us (d.alts us) ∧ ss.mapM (toTy T σ) = .ok us := by
   obtain ⟨us, hus, -, rfl⟩ := (hT.toTy_decl hd ss).1 h
@@ -333,7 +319,6 @@ section Head
 variable (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true)
 include hσ
 
-/-- A head that holds no kept function fits as any type does. -/
 theorem HeadFits.fits {t : Ty} {s : SurfaceTy} (h : HeadFits T σ t s) (hd : t.declOk T = true)
     (hk : t.keptFree = true) : Fits T σ t s := by
   obtain ⟨u, hu, he, -⟩ := h
@@ -344,7 +329,6 @@ theorem HeadFits.fits {t : Ty} {s : SurfaceTy} (h : HeadFits T σ t s) (hd : t.d
 theorem Fits.head {t : Ty} {s : SurfaceTy} (h : Fits T σ t s) : HeadFits T σ t s :=
   ⟨t, h, rfl, Ty.headFree_of_keptFree (toTy_clean hσ h).2⟩
 
-/-- A function's head fits a function type: it is a function, its result fitting inference's. -/
 theorem HeadFits.fn {t : Ty} {ss : List SurfaceTy} {s : SurfaceTy} (h : HeadFits T σ t (.fn ss s)) (hd : t.declOk T = true) :
     ∃ ps r, t = .fn ps r ∧ ps.length = ss.length ∧ Fits T σ r s := by
   obtain ⟨u, hu, he, hf⟩ := h
@@ -364,7 +348,6 @@ end Head
 
 end Elab
 
-/-- A parameter type a head holds, seen by inference as a type `toTy` builds, is that type, or a kept function of it. -/
 theorem Ty.slot_of_eraseParam {T : List TypeDecl} {w p : Ty} (hwd : w.declOk T = true) (hwk : w.keptFree = true)
     (hpd : p.declOk T = true) (hp : p.paramFree = true) (h : Ty.eraseParam w = Ty.eraseParam p) :
     p = w ∨ ∃ k, k.kept = true ∧ p = .dsl k [w] := by
@@ -386,8 +369,6 @@ theorem Ty.slot_of_eraseParam {T : List TypeDecl} {w p : Ty} (hwd : w.declOk T =
 namespace Elab
 variable {T : List TypeDecl} {σ : List (String × Ty)}
 
-/-- A parameter's type `t` fits the type `s` inference gives its argument: `s` reads as `t`, or as the function a kept
-function `t` keeps. -/
 def SlotFits (T : List TypeDecl) (σ : List (String × Ty)) (t : Ty) (s : SurfaceTy) : Prop :=
   ∃ w, Fits T σ w s ∧ (t = w ∨ ∃ k, k.kept = true ∧ t = .dsl k [w])
 
@@ -417,7 +398,6 @@ theorem slots_of_eraseParams (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.ke
   | _ :: _, [], _, hus, _, _, hp => by
     simp [pure, Except.pure] at hus; subst hus; simp at hp
 
-/-- The parameters of a head that fits a function type fit inference's. -/
 theorem HeadFits.slots (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {ps : List Ty} {r : Ty}
     {ss : List SurfaceTy} {s : SurfaceTy} (h : HeadFits T σ (.fn ps r) (.fn ss s)) (hd : (Ty.fn ps r).declOk T = true) :
     SlotsFit T σ ps ss := by
@@ -469,7 +449,6 @@ theorem surfOfs?_length {a : List SurfaceTy} : {ts : List Ty} → {ss : List Sur
     obtain ⟨s, ss', -, h', rfl⟩ := surfOfs?_cons.1 h
     simp [surfOfs?_length h']
 
-/-- `toTy` of what inference writes of `t`, its parameters at `targs`, is `t` at `as` as inference sees it. -/
 def SurfFits (T : List TypeDecl) (σ : List (String × Ty)) (targs : List SurfaceTy) (as : List Ty) (t : Ty) : Prop :=
   ∀ s, Typed.surfOf? T targs t = some s → ∃ u, toTy T σ s = .ok u ∧ u.erase = (Ty.inst as t).erase
 
@@ -614,8 +593,6 @@ theorem surfFits_lt (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.keptFree = true) {
       refine ⟨.dsl k us, toTy_opaque hbk hus (opaqueTy_dsl hs.1.1 ?_), by simp [Ty.erase, Ty.inst, he]⟩
       rw [List.mapM_except_length ss hus, surfOfs?_length hss, hs.1.2]
 
-/-- `toTy` of what inference writes of a type the table keeps, its parameters at `targs`, is that type at the types
-`targs` read as. -/
 theorem surfFits_eq (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {args : List Ty}
     (hargs : targs.mapM (toTy T σ) = .ok args) {t : Ty} (hw : t.within T.length = true) (hd : t.declOk T = true)
     (hs : t.surfOk = true) (hk : t.keptFree = true) {s : SurfaceTy} (h : Typed.surfOf? T targs t = some s) :
@@ -639,7 +616,6 @@ theorem surfFitss_eq (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true �
     obtain ⟨h1, h2, h3, h4⟩ := ht t List.mem_cons_self
     exact ⟨surfFits_eq hT hσ hargs h1 h2 h3 h4 hs, surfFitss_eq hT hσ hargs (fun t' h' => ht t' (List.mem_cons_of_mem _ h')) hss⟩
 
-/-- `toTy` at a name with its arguments, outside the cases it writes itself. -/
 theorem toTy_con' {n : String} {args : List SurfaceTy} (h1 : n = "Int" → args = [] → False)
     (h2 : n = "String" → args = [] → False) (h3 : n = "Bool" → args = [] → False)
     (h4 : ∀ t, n = "List" → args = [t] → False) :
@@ -664,7 +640,6 @@ theorem instOfs_length {by_ : List (String × SurfaceTy)} : {as us : List Surfac
   | [], [], _ => rfl
   | _ :: _, _ :: _, h => by simp [instOfs_length h.2]
 
-/-- `toTy` of a signature's type at type arguments is `toTy` of any type that instantiates it at them. -/
 theorem toTy_instOf {tvars : List String} {targs : List SurfaceTy} {args : List Ty}
     (hargs : targs.mapM (toTy T σ) = .ok args) (ty : SurfaceTy) :
     ∀ {s : SurfaceTy} {t : Ty}, Typed.InstOf (tvars.zip targs) ty s → toTy T (tvars.zip args) ty = .ok t →
@@ -754,7 +729,6 @@ theorem holeFrees_iff : {ts : List SurfaceTy} → SurfaceTy.holeFrees ts = true 
   | [] => by simp [SurfaceTy.holeFrees]
   | t :: ts => by simp [SurfaceTy.holeFrees, holeFrees_iff]
 
-/-- `toTy` reads only a type without holes. -/
 theorem toTy_holeFree (s : SurfaceTy) : ∀ {t : Ty}, toTy T σ s = .ok t → s.holeFree = true := by
   induction s using toTy.induct σ with
   | case1 | case2 | case3 => intro _ _; rfl

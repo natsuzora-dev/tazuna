@@ -1,8 +1,5 @@
 import Tazuna.Cli.LineOf
 
-/-! Each kind's lines built from the engine's types, through `line%`: faults and halts, targets and input kinds,
-assumptions, bounds and scope, trace errors and explored values, each a value of its field's shape. -/
-
 namespace Tazuna
 
 open Trace (Wire)
@@ -32,16 +29,12 @@ end Tazuna.Cli
 
 namespace Tazuna.LineOf
 
-/-- The line of a command line that does not read as a command or leaves it nothing to judge, as its message says. -/
 def usageArguments (message : String) : LineOf .usageArguments := line% .usageArguments { message := message }
 
-/-- The line of what the system refused the command, as its message says. -/
 def systemError (message : String) : LineOf .systemError := line% .systemError { message := message }
 
-/-- The line that says tazuna has a bug, as its message says. -/
 def internalError (message : String) : LineOf .internalError := line% .internalError { message := message }
 
-/-- A message that starts with the spec place it is about, where it has one. -/
 def placedMessage (place : Option Ir.SpecPlace) (message : String) : String :=
   match place with
   | some p => s!"{p.file}:{p.line}:{p.col}: {message}"
@@ -54,7 +47,6 @@ def restrictedSlots : List Slot := [Slot.req .file, Slot.req .line, Slot.req .co
 theorem restricted_slots (k : Restricted) : (Kind.restricted k).info.slots = restrictedSlots := by
   cases k <;> rfl
 
-/-- The line of a Restricted kind the engine reports, at the place the IR names. -/
 def restricted (k : Restricted) (place : Ir.SpecPlace) (message : String) : LineOf (.restricted k) :=
   cast (congrArg (Universe.SlotsEl _ _ []) (restricted_slots k).symm)
     (obj% (.obj restrictedSlots) { file := place.file, line := (place.line : Int), col := (place.col : Int),
@@ -191,7 +183,6 @@ def target (t : Target) (within : Int) : FieldEl n 3 k targetShape :=
   | .behavior (.event v) => obj% targetShape "event" { variant := v }
   | .behavior (.request x nm) => obj% targetShape "request" { external := x, name := nm }
 
-/-- How a step ended. -/
 def outcome (o : Ir.Outcome) : FieldEl n 4 k outcomeShape :=
   match o with
   | .accepted => obj% outcomeShape "accepted" {}
@@ -219,7 +210,6 @@ def verifyFault (file : String) (line : Int) : Ir.Fault → LineOf (.verify .fau
   | .invalidOwnRequest r rs => line% (.verify .fault) { trace := file, line := line,
       cause := ⟨Ir.Fault.Tag.invalidOwnRequest.name, by decide⟩, request := r, rules := rulesOf rs }
 
-/-- The written bounds a verdict speaks of. -/
 def bounds {d : Ir.Ty} (b : Ir.BoundsV Nat d) : FieldEl n 3 k (LineField.spec .bounds).shape :=
   obj% (LineField.spec .bounds).shape { maxItems := (b.maxItems : Int), «except» := b.except.map fun c =>
     match c.of with
@@ -288,7 +278,6 @@ def fieldValues : Explore.FieldValues → FieldEl n 2 k (.obj (Shape.slotsAt inp
   | .strs path s => sources (.str ·.1) path "String" s
   | .dates path s => sources .num path "Date" s
 
-/-- What explore covered of the scope. -/
 def coverage (values : List (Ir.InputKind × List Explore.FieldValues × Nat)) (c : Explore.Coverage) (uses : List Ir.TimeUse) : FieldEl n 4 k coverageShape :=
   obj% coverageShape { depth := (c.depth : Int), stopped := stopped c.stopped,
     values := values.map fun (i, fs, ids) => obj% (LineField.spec .values).shape
@@ -303,7 +292,6 @@ def valuesMissing (at_ : Ir.SpecPlace) (model service : String) (kind : Ir.Input
     service := service, inputKind := inputKind kind,
     inputFields := fields.map fun (path, ty) => obj% inputFieldsShape { field := fieldPath path, type := ty } }
 
-/-- The line that refuses an initial state past the scope's written bounds. -/
 def initialBounds (at_ : Ir.SpecPlace) (model service : String) : LineOf (.illegal .initialBounds) :=
   line% (.illegal .initialBounds) { file := at_.file, line := (at_.line : Int), col := (at_.col : Int), model := model,
     service := service }
@@ -353,7 +341,6 @@ def looked (l : Looked) : FieldEl n 3 k lookedShape :=
       advances := c.advances, assumes := assumes as }
   | .searched m as => obj% lookedShape "search" { maxSteps := (m : Int), assumes := assumes as }
 
-/-- The stage whose question has no answer. -/
 inductive Asker where
   | prove | search
 
@@ -398,7 +385,6 @@ def openEntry (limit : Int) (o : Open) : FieldEl n 5 k openShape :=
   | .unread by_ at_ g => obj% openShape "unread"
       { stage := by_.name, inputKind := at_.map (inputKind ·.1), step := at_.map (step ·.2), gap := g }
 
-/-- The stage that found a run of a target. -/
 inductive Finder where
   | explore | search
 
@@ -442,12 +428,10 @@ end Tazuna.LineOf
 
 namespace Tazuna
 
-/-- A line of some kind. -/
 abbrev AnyLine := (kind : Kind) × LineOf kind
 
 
 
-/-- The line of a finding of check. -/
 def findingLine : Ir.Finding → AnyLine
   | .duplicateName w within name => let p := w; ⟨.illegal .duplicateName, line% (.illegal .duplicateName) { file := p.file,
       line := (p.line : Int), col := (p.col : Int), nameScope := ⟨within.ctorName, by cases within <;> decide⟩,
@@ -482,7 +466,6 @@ def findingLine : Ir.Finding → AnyLine
   | .minimum r => ⟨.illegal .minimum, line% (.illegal .minimum) { file := r.place.file, line := (r.place.line : Int),
       col := (r.place.col : Int), number := r.name, value := r.value, least := r.least }⟩
 
-/-- The line of a finding of check in the model `model`. -/
 def modelFindingLine (model : String) : Ir.ModelFinding → AnyLine
   | .minimum r => ⟨.illegal .minimum, line% (.illegal .minimum) { file := r.place.file, line := (r.place.line : Int),
       col := (r.place.col : Int), model := some model, number := r.name, value := r.value, least := r.least }⟩

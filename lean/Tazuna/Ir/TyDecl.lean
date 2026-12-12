@@ -12,8 +12,6 @@ theorem samess_eq {vs ws : List (Alt Ty)} (h : (Ty.samess vs ws).isSome = true) 
   obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 h; exact e
 
 mutual
-/-- Whether each custom type `t` holds outside its variants has, at the table `T`, the variants its declaration gives
-its arguments, and as many arguments as the declaration has parameters. -/
 def declOk (T : List TypeDecl) : Ty → Bool
   | .adt i a vs => (match T[i]? with
       | some d => a.length == d.params.length && (Ty.samess vs (d.alts a)).isSome
@@ -86,8 +84,6 @@ theorem length_insts {args : List Ty} : {ts : List Ty} → (insts args ts).lengt
   | _ :: ts => by simp [insts, length_insts (ts := ts)]
 
 mutual
-/-- Instantiating twice is instantiating once at the instantiated arguments, when the type's parameters are below the
-first arguments' count. -/
 theorem inst_inst (args a : List Ty) : (t : Ty) → paramsBelow a.length t = true →
     inst args (inst a t) = inst (insts args a) t
   | .int, _ | .str, _ | .bool, _ | .point _, _ | .span, _ | .id, _ => rfl
@@ -127,8 +123,6 @@ theorem instFields_instFields (args a : List Ty) : (fs : List (Field Ty)) → pa
     rw [inst_inst args a t h.1, instFields_instFields args a fs h.2]
 end
 
-/-- What `declOk` needs of the table to survive instantiation: each declaration's field types hold only its
-parameters. -/
 abbrev ParamsOk (T : List TypeDecl) : Prop :=
   ∀ (i : Nat) (d : TypeDecl), T[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields,
     f.ty.paramsBelow d.params.length = true
@@ -192,7 +186,6 @@ theorem mem_instss_tys {args : List Ty} : {vs : List (Alt Ty)} → ∀ w ∈ ins
     · obtain ⟨v, hv, f, hf, e⟩ := mem_instss_tys w hw u hu
       exact ⟨v, List.mem_cons_of_mem _ hv, f, hf, e⟩
 
-/-- A field type of a custom type that keeps its declaration's variants keeps theirs, when the table's field types do. -/
 theorem declOk_field (hT : ParamsOk T)
     (hf : ∀ (i : Nat) (d : TypeDecl), T[i]? = some d → ∀ v ∈ d.variants, ∀ f ∈ v.fields, f.ty.declOk T = true) {i : Nat} {a : List Ty}
     {vs : List (Alt Ty)} (h : declOk T (.adt i a vs) = true) : ∀ w ∈ vs, ∀ u ∈ w.tys, declOk T u = true := by

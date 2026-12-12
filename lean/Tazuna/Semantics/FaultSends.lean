@@ -152,7 +152,6 @@ theorem finish_runs (s0 : State v) (a : Acc v) :
     · cases hf; exact reqAtoms_invariant _
     · cases hf
 
-/-- Every own request target a step's fault breaks is the service's. -/
 theorem step_effAtoms (s : State v) (x : Input v) :
     ∀ f, (step v s x).outcome = .halted (.fault f) → ReqAtomsIn v f := by
   refine Step.step_cases (fun r hb f hf => ?_) (fun a _ => finish_runs _ a)
@@ -168,8 +167,6 @@ theorem step_effAtoms (s : State v) (x : Input v) :
   | event => exact h.elim
   | clock | timer => obtain ⟨-, rfl⟩ | ⟨-, -, rfl⟩ := h <;> cases hf
 
-/-- Every target a step's fault breaks is one of `faultTargetsOf`: the requests the service's reactions, machines and
-timers start are ones it starts (`Runnable`). -/
 theorem faultTargets_cover_runnable (s : State v) (x : Input v) (f : Fault)
     (hf : (step v s x).outcome = .halted (.fault f)) : ∀ a ∈ f.atoms, a ∈ faultTargetsOf v := by
   intro a ha
@@ -193,7 +190,6 @@ theorem enter_effOk {m : MachineV v.data v.event} (hmv : m ∈ v.machines) (data
   exact hm m hmv key st data now req heff
 
 include hm hr in
-/-- A service whose machines' and reactions' request functions give only requests it starts is `Runnable`. -/
 theorem Runnable.of_requests : Runnable v := by
   refine ⟨fun st ev => ?_, fun st t r h x hx => ?_⟩
   · let data := v.apply.fn (.inl (st.data, st.now, ()), ev, ())
@@ -223,9 +219,6 @@ variable {s : SpecV} {P : List AnySite} {v : ServiceV} (chk : Checked P v) (hv :
   (hnamed : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.uses handlesC, h.Named s)
 
 include chk hv in
-/-- A request whose handles are named handles of the spec and whose own requests send handles the service sends is one
-the service starts: check lists what it sends, which is an own command or own query of the service, and check
-declares what it requests. -/
 theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req : RequestV v.event)
     (h : Sent H v.sentHandles (.dsl .request [v.event]) req) : ReqOk v req := by
   cases req with
@@ -259,7 +252,6 @@ theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req :
       obtain ⟨rfl, rfl, rfl⟩ := HandleSite.names_ownQuery.1 hnm
       exact ownQuery_isSome ⟨x, hx, rfl, rfl, rfl⟩
 
-/-- A root function's value holds only the handles it uses and sends only what the service sends. -/
 theorem root_sent {r : AnyClosure} (hr : r ∈ rootFuns v) : Sent (r.2.uses handlesC) v.sentHandles r.1 r.2.eval :=
   Closure.sent r.2 (fun _ hx => hx)
     (fun w hw _ hx => List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, List.mem_append_left _ hw, hx⟩⟩)
@@ -285,8 +277,6 @@ theorem reaction_effOk {x : ReactionV v.data v.event} (hx : x ∈ v.reactions) (
     (sents_isStructureFree _ (by simpa [Ty.isStructureFree] using x.react.hps) _)
   exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (hs req heff)
 
-/-- Check proves a service it passes `Runnable`: a request's handle is one its functions write (`Sent`), which check
-lists or declares. -/
 theorem runnable_of_checked : Runnable v :=
   Runnable.of_requests (fun _ hm => machine_effOk chk hv hnamed hm) (fun _ hx => reaction_effOk chk hv hnamed hx)
 

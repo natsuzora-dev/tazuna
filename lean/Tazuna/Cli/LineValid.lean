@@ -9,8 +9,6 @@ namespace Tazuna
 
 open Trace (Wire)
 
-/-! ## Canonicalising keeps lookups -/
-
 /-- A value as written and as canonicalised: both absent, or the second the first canonicalised. -/
 def CanonRel : Option Wire → Option Wire → Prop
   | none, none => True
@@ -142,8 +140,6 @@ theorem tagAt_canon : (path : List LineField) → {w c : Wire} → w.canon = .ok
       simp only [CanonRel] at this
     all_goals simp [Option.bind, tagAt_canon (g :: rest) this]
 
-/-! ## An object's entries and its fields -/
-
 theorem lookup_some_iff {α β : Type} [BEq α] [LawfulBEq α] {l : List (α × β)} (h : (l.map (·.1)).Nodup) (k : α)
     (v : β) : l.lookup k = some v ↔ (k, v) ∈ l := by
   induction l with
@@ -238,15 +234,12 @@ theorem lookup_append_some {α β : Type} [BEq α] {l₁ l₂ : List (α × β)}
     · exact ih h
     · exact h
 
-/-- Each entry's value canonicalises. -/
 def EntriesOk (env : Before) : Prop := ∀ e ∈ env, ∀ w ∈ e.2, ∃ c, w.canon = .ok c
 
 /-- The object `j` holds each field of the entries `fin`, canonicalised, and no other field a `LineField` names. -/
 def Holds (j : Wire) (fin : Before) : Prop :=
   ∀ f : LineField, CanonRel (fin.lookup f).join (Ir.Surface.field? j f.toKey)
 
-/-- An object of the entries `pre`, keyed by no field, then the fields of `fin`, canonicalises to one that holds
-them. -/
 theorem obj_canon (pre : List (String × Wire)) (fin : Before) (hpre : ∀ kv ∈ pre, ∀ f : LineField, kv.1 ≠ f.toKey)
     (hpreN : (pre.map (·.1)).Nodup) (hpreOk : ∀ kv ∈ pre, ∃ c, kv.2.canon = .ok c)
     (hfinN : (fin.map (·.1)).Nodup) (hfinOk : EntriesOk fin) :
@@ -339,8 +332,6 @@ theorem renderSlots_entries (P : LineField × Option Wire → Prop)
     · exact h e he
 
 end Universe
-
-/-! ## The checks on an object's slots -/
 
 /-- What `checkSlotsUnder` asks of one slot on the object `j`: its value checks as its shape, and it is there exactly
 where its presence holds. -/
@@ -452,14 +443,10 @@ theorem slots_ok (U : Universe) (kind : Kind)
           · exact hpresent hm.symm
     · exact slots_ok U kind hU j fin hj _ rest vs hr hrest' s' hs'
 
-/-! ## A typed value checks as its shape -/
-
 /-- The value canonicalises, and its canonical value checks as a value of the shape for every rank bound. -/
 def Good (kind : Kind) (narrow : Option (List String)) (s : Shape) (w : Wire) : Prop :=
   (∃ c, w.canon = .ok c) ∧ ∀ c, w.canon = .ok c → ∀ n (h : s.Under n) at_, Shape.checkUnder kind at_ narrow n s h c = []
 
-/-- An object of the entries `pre`, keyed by no field, then the entries `env`, then the slots' values, canonicalises to
-one that holds them, and where its known keys cover `pre`'s and `env`'s, it checks as an object of the slots. -/
 theorem obj_ok (U : Universe) (kind : Kind)
     (hU : ∀ (s : Slot) (x : U.El kind s.narrow (LineField.spec s.field).shape),
       Good kind s.narrow (LineField.spec s.field).shape (U.render kind s.narrow _ x))
@@ -616,8 +603,6 @@ theorem good (kind : Kind) : ∀ (d : Nat) (s : Shape), s.wellFormed = true →
   | 0, _, _, _, x => nomatch (x : Empty)
   | d + 1, s, hw, narrow, x => goodStep kind d (good kind d) s hw narrow x
 
-/-! ## A line's value -/
-
 set_option maxRecDepth 100000 in
 theorem kind_ne_toKey (f : LineField) : "kind" ≠ f.toKey :=
   all f (LineField.mem_all f)
@@ -630,7 +615,6 @@ theorem Kind.find_name (k : Kind) : Kind.all.find? (·.name == k.name) = some k 
 where
   all : ∀ k ∈ Kind.all, Kind.all.find? (·.name == k.name) = some k := by decide
 
-/-- A line's value canonicalises, and the canonical value reads as its kind explains. -/
 theorem LineOf.canon_valid {kind : Kind} (v : LineOf kind) :
     ∃ c, (Wire.obj (("kind", .str kind.name) :: v.fields)).canon = .ok c ∧ Kind.validate c = [] := by
   obtain ⟨c, hc, -, hpre, hchk⟩ := obj_ok (Universe.upTo LineOf.depth) kind
@@ -655,7 +639,6 @@ def Kind.line (kind : Kind) (v : LineOf kind) : Trace.CanonicalWire :=
   | .ok w => ⟨w, Trace.Wire.canon_canonical _ h⟩
   | .error _ => False.elim (by obtain ⟨c, hc, -⟩ := v.canon_valid; rw [hc] at h; cases h)
 
-/-- A line's text reads back as its value, and that value reads as its kind explains. -/
 theorem Kind.line_print {kind : Kind} (v : LineOf kind) :
     Trace.Wire.parse (kind.line v).1.print = .ok (kind.line v).1 ∧ Kind.validate (kind.line v).1 = [] := by
   refine ⟨Trace.Wire.parse_print _ (kind.line v).2, ?_⟩

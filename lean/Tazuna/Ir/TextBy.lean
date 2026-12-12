@@ -35,7 +35,6 @@ theorem decl_lt {n i : Nat} {args : List Ty} : {t : Ty} → t.head = .decl i arg
   | .param _, hh, _ | .list _, hh, _ | .bag _, hh, _ | .table _ _, hh, _ | .tuple _, hh, _ | .dsl _ _, hh, _
   | .fn _ _, hh, _ => by simp [Ty.head] at hh
 
-/-- A type within a table names only declared types `name` finds, so it has a text. -/
 theorem Ty.textBy_isSome {name : Nat → Option String} {n : Nat} (hname : ∀ i, i < n → (name i).isSome = true) :
     (k : Nat) → (t : Ty) → sizeOf t < k → t.within n = true → (t.textBy name).isSome = true
   | 0, _, hk, _ => absurd hk (Nat.not_lt_zero _)

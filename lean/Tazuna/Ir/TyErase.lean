@@ -34,7 +34,6 @@ def eraseParams : List Ty → List Ty
   | p :: ps => erase p :: eraseParams ps
 end
 
-/-- A parameter's type as inference sees it: a kept function is its function. -/
 def eraseParam : Ty → Ty
   | .dsl k [u] => if k.kept then erase u else erase (.dsl k [u])
   | p => erase p
@@ -50,7 +49,6 @@ theorem eraseParams_eq : (ps : List Ty) → eraseParams ps = ps.map eraseParam
   | .param _ :: ps | .bag _ :: ps | .table _ _ :: ps | .point _ :: ps | .span :: ps | .id :: ps | .dsl _ [] :: ps
   | .dsl _ (_ :: _ :: _) :: ps => by simp [eraseParams, eraseParam, eraseParams_eq ps]
 
-/-- Types inference sees alike are alike as parameters too. -/
 theorem eraseParam_of_erase {a b : Ty} (h : erase a = erase b) : eraseParam a = eraseParam b := by
   cases a <;> cases b <;> simp [erase] at h <;> simp [eraseParam, erase, h]
   rename_i k as k' bs
@@ -59,7 +57,6 @@ theorem eraseParam_of_erase {a b : Ty} (h : erase a = erase b) : eraseParam a = 
     simp [erase, erases, h]
 
 mutual
-/-- Whether the type holds no kept function outside its variants, as `toTy` builds types. -/
 def keptFree : Ty → Bool
   | .list t | .bag t => keptFree t
   | .table k v => keptFree k && keptFree v
@@ -85,13 +82,10 @@ theorem eraseParam_of_keptFree {t : Ty} (h : keptFree t = true) : eraseParam t =
     simp [h.1]
   | [] | _ :: _ :: _ => rfl
 
-/-- Whether a parameter holds no kept function but for being one: a kept function's own function holds none. -/
 def paramFree : Ty → Bool
   | .dsl k [u] => if k.kept then keptFree u else keptFree (.dsl k [u])
   | p => keptFree p
 
-/-- Whether the type holds kept functions only as its parameters when it is a function, as a built-in's type does, and
-none when it is not. -/
 def headFree : Ty → Bool
   | .fn ps r => ps.all paramFree && keptFree r
   | t => keptFree t
@@ -166,7 +160,6 @@ theorem headFree_inst {args : List Ty} (ha : ∀ a ∈ args, keptFree a = true) 
   | .int | .str | .bool | .point _ | .span | .id | .param _ | .list _ | .bag _ | .table _ _ | .tuple _ | .adt .. | .dsl _ _ =>
     exact headFree_of_keptFree (keptFree_inst ha _ h)
 
-/-- The kind and function of a kept function. -/
 def kept? : Ty → Option (Dsl × Ty)
   | .dsl k [u] => if k.kept then some (k, u) else none
   | _ => none
@@ -185,8 +178,6 @@ theorem kept?_none {t : Ty} (h : t.kept? = none) {k : Dsl} {u : Ty} (hk : k.kept
   rintro rfl; simp [kept?, hk] at h
 
 mutual
-/-- Whether the type is one inference can write once erased: every `tazuna` type but a kept one at its arity, and a
-kept function, holding one type, only as a function's parameter. -/
 def surfOk : Ty → Bool
   | .list t | .bag t => surfOk t
   | .table k v => surfOk k && surfOk v
@@ -228,7 +219,6 @@ theorem paramsSurfOk_iff : {ps : List Ty} → paramsSurfOk ps = true ↔
   | .dsl _ (_ :: _ :: _) :: ps => by simp [paramsSurfOk, paramsSurfOk_iff]
 
 
-/-- The custom type's index, arguments and variants, if it is one. -/
 def adt? : Ty → Option (Nat × List Ty × List (Alt Ty))
   | .adt i as vs => some (i, as, vs)
   | _ => none

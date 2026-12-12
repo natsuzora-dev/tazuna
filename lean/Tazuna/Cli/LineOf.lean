@@ -217,7 +217,6 @@ def elabSlotsTerm (slots : Term) (args : Array Syntax) (tac : Option (TSyntax ``
     | none => `(rfl)
   parts.foldrM (fun (m, v) acc => `(⟨$m, $proof, $v, $acc⟩)) (← `(PUnit.unit))
 where
-  /-- The elements of a list term, reduced to its constructors. -/
   elems : Nat → Expr → MetaM (List Expr)
     | 0, _ => throwError "the slots are longer than elabSlotsTerm reads"
     | fuel + 1, e => do

@@ -51,12 +51,10 @@ def PatArg.label : PatArg → Option String
   | .pattern l _ => l
   | .shorthand _ l => some l
 
-/-- A binary operator. -/
 inductive Op2 where
   | add | sub | mul | div | mod | lt | le | gt | ge | and | or | concat | eq | ne
 deriving DecidableEq, Repr
 
-/-- The operator as the IR and Gleam write it. -/
 def Op2.text : Op2 → String
   | .add => "+" | .sub => "-" | .mul => "*" | .div => "/" | .mod => "%" | .lt => "<" | .le => "<=" | .gt => ">"
   | .ge => ">=" | .and => "&&" | .or => "||" | .concat => "<>" | .eq => "==" | .ne => "!="
@@ -68,7 +66,6 @@ def Op2.ofText (s : String) : Option Op2 := Op2.all.find? (·.text == s)
 theorem Op2.ofText_text : ∀ o : Op2, Op2.ofText o.text = some o := by
   intro o; cases o <;> rfl
 
-/-- A unary operator. -/
 inductive Op1 where
   | not | neg
 deriving DecidableEq, Repr
@@ -146,8 +143,6 @@ structure ConstDef where
   value : Expr
   pos : At
 
-/-- A spec module: its name, its file, and the definitions the file holds. The IR writes a definition only under its
-module, so each has a file. -/
 structure Module where
   name : String
   path : String
@@ -160,11 +155,6 @@ structure Program where
 
 open Trace (Wire)
 
-/-! ## Printing
-
-Each object lists its keys in ascending order, so the value is canonical (`toWire_canonical`). -/
-
-/-- The entry for a key the converter writes only when it has a value. -/
 def optKv {α} (k : String) (f : α → Wire) : Option α → List (String × Wire)
   | some a => [(k, f a)]
   | none => []
@@ -291,14 +281,10 @@ def Module.toWire (m : Module) : Wire :=
 
 def Program.toWire (p : Program) : Wire := .obj [("modules", .arr (p.modules.map Module.toWire))]
 
-/-! ## Reading -/
-
-/-- A reading error and the position of the innermost node it happened in, if it has one. -/
 abbrev ReadM := Except (Option At × String)
 
 def fail {α} (message : String) : ReadM α := .error (none, message)
 
-/-- Gives an error from inside a node without a position of its own the node's position. -/
 def withPos {α} (pos : At) : ReadM α → ReadM α
   | .error (none, m) => .error (some pos, m)
   | r => r
@@ -322,7 +308,6 @@ theorem sizeOf_field {j : Wire} {k : String} {v : Wire} (h : field? j k = some v
   cases j <;> simp only [field?, reduceCtorEq] at h
   have := sizeOf_lookup h; simp; omega
 
-/-- A value inside `j`, so reading it recurses on less than `j`. -/
 abbrev Below (j : Wire) := { v : Wire // sizeOf v < sizeOf j }
 
 def missing (j : Wire) (k : String) {α : Type} : ReadM α := fail s!"missing \"{k}\" in {j.print.take 120}"
@@ -540,7 +525,6 @@ def readVariant (j : Wire) : ReadM (String × List (Option String × SurfaceTy))
 def readFunParam (j : Wire) : ReadM (Option String × String × SurfaceTy) := do
   return (← optStr j "label", ← str j "name", ← readTy (← get j "ty").1)
 
-/-- A global as the IR declares it, the error naming it once its name is read. -/
 def readGlobal {α} (j : Wire) (body : String → At → ReadM α) : Except ReadError α := do
   let name ← topLevel (str j "name")
   inGlobal name do

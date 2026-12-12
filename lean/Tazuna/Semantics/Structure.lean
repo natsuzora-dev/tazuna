@@ -139,16 +139,12 @@ structure QueryEntry (d : Ty) (side : Side) where
   resolve : Fun (Ty.fn [side.queryContext d payload] result)
   place : SpecPlace
 
-/-- A command from outside the service, whose callers are of type `c`. -/
 abbrev CommandV (d e c : Ty) := CommandEntry d e (.outside c)
 
-/-- A query from outside the service, whose callers are of type `c`. -/
 abbrev QueryV (d c : Ty) := QueryEntry d (.outside c)
 
-/-- A command only the service itself makes. -/
 abbrev OwnCommandV (d e : Ty) := CommandEntry d e .own
 
-/-- A query only the service itself makes. -/
 abbrev OwnQueryV (d : Ty) := QueryEntry d .own
 
 /-- The handle's name, as a trace writes it: its function's, without the module. -/

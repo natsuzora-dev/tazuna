@@ -5,26 +5,17 @@ import Tazuna.Ir.TyAdts
 import Tazuna.Ir.TyDecl
 import Tazuna.Ir.TyErase
 
-/-! What the type table guarantees the types read from it: each declaration's field types name declared types of the
-table and only the declaration's own parameters, and each built-in's type names prelude types and only its own type
-variables. So a field or built-in type instantiated at as many arguments as there are parameters leaves none open. -/
-
 namespace Tazuna.Ir
 
-/-- The declaration's field types name declared types of `T` and only its own parameters, hold no `RequestClosure`
-(`Ty.requestsOk`), their custom types' variants are told apart (`Ty.adtsOk`), each is its declaration's at its
-arguments (`Ty.declOk`), inference can write each (`Ty.surfOk`), and none holds a kept function (`Ty.keptFree`). -/
 def TypeDecl.FieldsOk (T : List TypeDecl) (d : TypeDecl) : Prop :=
   ∀ v ∈ d.variants, ∀ f ∈ v.fields,
     f.ty.within T.length = true ∧ f.ty.paramsBelow d.params.length = true ∧ f.ty.requestsOk = true ∧
       f.ty.adtsOk (labelIn T) = true ∧ f.ty.declOk T = true ∧ f.ty.surfOk = true ∧ f.ty.keptFree = true
 
-/-- The declaration's variants have distinct names and atoms, and each variant a wire key per field. -/
 def TypeDecl.Distinct (d : TypeDecl) : Prop :=
   (d.variants.map (·.name)).Nodup ∧ (d.variants.map (atomName ·.name)).Nodup ∧
     ∀ v ∈ d.variants, (labelKeys v.labels).Nodup
 
-/-- What the loader guarantees its type table: well-formed declarations, the first of them `Nil`. -/
 structure TableOk (T : List TypeDecl) : Prop where
   fields : ∀ d ∈ T, d.FieldsOk T
   distinct : ∀ d ∈ T, d.Distinct
@@ -80,7 +71,6 @@ theorem mapM_except_mem {α β ε : Type} {f : α → Except ε β} :
         · obtain ⟨x', hx', e⟩ := mapM_except_mem xs hxs y hy
           exact ⟨x', List.mem_cons_of_mem _ hx', e⟩
 
-/-- What `Ty.within` and `Ty.paramsBelow` ask of a type a table and its parameters can write. -/
 abbrev Ty.Written (n m : Nat) (t : Ty) : Prop := t.within n = true ∧ t.paramsBelow m = true
 
 theorem opaqueTy_written {n m : Nat} {name : String} {args : List Ty} {t : Ty} (h : opaqueTy? name args = some t)
@@ -140,8 +130,6 @@ theorem mem_of_lookup {β : Type} {n : String} {u : β} : {σ : List (String × 
     · simp [List.lookup, show (n == k) = false from by simpa using hk] at h
       exact List.mem_cons_of_mem _ (mem_of_lookup h)
 
-/-- A property of types that holds of what `toTy` builds from types that have it: of the types it writes itself, of
-the opaque types `opaqueTy?` makes, and of a declared type of the table at arguments that have it. -/
 structure ToTyClosed (T : List TypeDecl) (P : Ty → Prop) : Prop where
   int : P .int
   str : P .str
@@ -153,7 +141,6 @@ structure ToTyClosed (T : List TypeDecl) (P : Ty → Prop) : Prop where
   fn : ∀ ps r, (∀ p ∈ ps, P p) → P r → P (.fn ps r)
   tuple : ∀ ts, (∀ t ∈ ts, P t) → P (.tuple ts)
 
-/-- `toTy` with type variables bound to types that have a closed property gives a type that has it. -/
 theorem toTy_closed {T : List TypeDecl} {P : Ty → Prop} (hP : ToTyClosed T P) {σ : List (String × Ty)}
     (hσ : ∀ p ∈ σ, P p.2) : (s : Surface.SurfaceTy) → {t : Ty} → Elab.toTy T σ s = .ok t → P t := by
   intro s
@@ -244,7 +231,6 @@ theorem TableOk.alts_within {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : 
     exact (hT.fields d (List.mem_of_getElem? hd) v hv f hf).1
   exact Ty.withinss_iff.1 (Ty.withinss_inst ha d.variants hvs)
 
-/-- `Ty.within` of the table's length is closed under `toTy`. -/
 theorem TableOk.within_closed {T : List TypeDecl} (hT : TableOk T) : ToTyClosed T (·.within T.length = true) where
   int := rfl
   str := rfl
@@ -264,7 +250,6 @@ theorem TableOk.alts_requestsOk {T : List TypeDecl} (hT : TableOk T) {i : Nat} {
     exact (hT.fields d (List.mem_of_getElem? hd) v hv f hf).2.2.1
   exact Ty.requestsOkss_iff.1 (Ty.requestsOkss_inst ha d.variants hvs)
 
-/-- `Ty.requestsOk` is closed under `toTy`: no type it writes keeps a request function. -/
 theorem TableOk.requestsOk_closed {T : List TypeDecl} (hT : TableOk T) : ToTyClosed T (·.requestsOk = true) where
   int := rfl
   str := rfl
@@ -277,8 +262,6 @@ theorem TableOk.requestsOk_closed {T : List TypeDecl} (hT : TableOk T) : ToTyClo
   fn _ _ hp hr := by simp only [Ty.requestsOk, Bool.and_eq_true, Ty.requestsOks_iff]; exact ⟨hp, hr⟩
   tuple _ h := by simpa [Ty.requestsOk] using h
 
-/-- A type `toTy` reads with a table whose declarations are well formed and parameters bound to written types is
-written. -/
 theorem toTy_written {T : List TypeDecl} (hT : TableOk T) {σ : List (String × Ty)} {m : Nat}
     (hσ : ∀ p ∈ σ, p.2.Written T.length m) : (s : Surface.SurfaceTy) → {t : Ty} → Elab.toTy T σ s = .ok t →
     t.Written T.length m :=
@@ -327,7 +310,6 @@ theorem opaqueTy_paramsBelow {m : Nat} {name : String} {args : List Ty} {t : Ty}
       simpa [Ty.paramsBelow] using ha
     · cases hm
 
-/-- The declaration at `i` of a well-formed table gives its types variants told apart. -/
 theorem TableOk.altsOk {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d)
     (args : List Ty) : Ty.altsOk (labelIn T) i (d.alts args) = true := by
   rw [TypeDecl.alts, Ty.altsOk_shape (Ty.instss_shape args d.variants)]
@@ -345,7 +327,6 @@ theorem TableOk.altsOk {T : List TypeDecl} (hT : TableOk T) {i : Nat} {d : TypeD
     obtain ⟨f, hf, he⟩ := List.mem_map.1 hl
     exact List.any_eq_true.2 ⟨d, hm, List.any_eq_true.2 ⟨v, hv, List.any_eq_true.2 ⟨f, hf, by simp [he]⟩⟩⟩
 
-/-- `Ty.adtsOk` of the table's labels is closed under `toTy`. -/
 theorem TableOk.adts_closed {T : List TypeDecl} (hT : TableOk T) : ToTyClosed T (·.adtsOk (labelIn T) = true) where
   int := rfl
   str := rfl
@@ -360,7 +341,6 @@ theorem TableOk.adts_closed {T : List TypeDecl} (hT : TableOk T) : ToTyClosed T 
   fn _ _ hp hr := by simp only [Ty.adtsOk, Bool.and_eq_true, Ty.adtsOks_iff]; exact ⟨hp, hr⟩
   tuple _ h := by simpa [Ty.adtsOk] using h
 
-/-- `Ty.paramsBelow m` is closed under `toTy`: a declared type's variants hold only its arguments' parameters. -/
 theorem TableOk.below_closed {T : List TypeDecl} (hT : TableOk T) (m : Nat) :
     ToTyClosed T (·.paramsBelow m = true) where
   int := rfl
@@ -378,7 +358,6 @@ theorem TableOk.below_closed {T : List TypeDecl} (hT : TableOk T) (m : Nat) :
   fn _ _ hp hr := by simp only [Ty.paramsBelow, Bool.and_eq_true, Ty.paramsBelows_iff]; exact ⟨hp, hr⟩
   tuple _ h := by simpa [Ty.paramsBelow] using h
 
-/-- Everything `Ty.Ok` asks is closed under `toTy`. -/
 theorem TableOk.ok_closed {T : List TypeDecl} (hT : TableOk T) (g : Bool) : ToTyClosed T (Ty.Ok T g) where
   int := ⟨rfl, rfl, rfl, fun _ => rfl⟩
   str := ⟨rfl, rfl, rfl, fun _ => rfl⟩
@@ -426,7 +405,6 @@ theorem opaqueTy_surfOk {name : String} {args : List Ty} {t : Ty} (h : opaqueTy?
       simpa [Ty.surfOk, hk, hl] using ha
     · cases hm
 
-/-- What `toTy` builds inference can write, where the type variables are such. -/
 theorem surfOk_closed (T : List TypeDecl) : ToTyClosed T (·.surfOk = true) where
   int := rfl
   str := rfl
@@ -453,7 +431,6 @@ theorem opaqueTy_declOk {T : List TypeDecl} {name : String} {args : List Ty} {t 
       simpa [Ty.declOk] using ha
     · cases hm
 
-/-- `Ty.declOk` is closed under `toTy`: a declared type it builds has its declaration's variants. -/
 theorem decl_closed (T : List TypeDecl) : ToTyClosed T (·.declOk T = true) where
   int := rfl
   str := rfl
@@ -464,8 +441,6 @@ theorem decl_closed (T : List TypeDecl) : ToTyClosed T (·.declOk T = true) wher
   fn _ _ hp hr := by simp only [Ty.declOk, Bool.and_eq_true, Ty.declOks_iff]; exact ⟨hp, hr⟩
   tuple _ h := by simpa [Ty.declOk] using h
 
-/-- What the elaborator keeps of every type it builds: `Ty.Ok`, and each custom type it holds is its declaration's at
-its arguments (`Ty.declOk`). -/
 abbrev Ty.OkD (T : List TypeDecl) (ground : Bool) (t : Ty) : Prop := Ty.Ok T ground t ∧ t.declOk T = true
 
 theorem TableOk.okD_closed {T : List TypeDecl} (hT : TableOk T) (g : Bool) : ToTyClosed T (Ty.OkD T g) where

@@ -1,10 +1,6 @@
 import Tazuna.Ir.Surface
 import Tazuna.Wire.Thm
 
-/-! Reading is the inverse of printing: a program's printed value reads back as the program
-(`readProgram_toWire`), and a value that reads as a program is that program's printed value (`readProgram_unique`),
-so no other IR value reads as the same program. -/
-
 namespace Tazuna.Ir.Surface
 
 open Trace (Wire KeysAscend canonicalAll_iff)
@@ -171,7 +167,6 @@ theorem toWire_of_readProgram {w : Wire} {p : Program} (h : readProgram w = .ok 
     · simp [e, pure, Except.pure] at h; subst h; exact e
     · simp [e, throw, throwThe, MonadExceptOf.throw] at h
 
-/-- A value that reads as a program is that program's printed value: no other value reads as the same program. -/
 theorem readProgram_unique {w : Wire} {p : Program} (h : readProgram w = .ok p) : p.toWire = w :=
   toWire_of_readProgram h
 
@@ -290,7 +285,6 @@ theorem Program.toWire_canonical (p : Program) : p.toWire.Canonical := by
 
 end
 
-/-- A program reads back from the text of its printed value, as the engine reads an IR file. -/
 theorem readProgram_print (p : Program) :
     Wire.parse p.toWire.print = .ok p.toWire ∧ readProgram p.toWire = .ok p :=
   ⟨Wire.parse_print _ p.toWire_canonical, readProgram_toWire p⟩

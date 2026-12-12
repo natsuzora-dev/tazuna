@@ -5,7 +5,6 @@ namespace Tazuna.Explore
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-/-- The fresh sources a value holds. -/
 def srcLeaf : (t : Ty) → t.den0 → List Nat
   | .dsl .fresh _, n => [show Nat from n]
   | .id, _ | .int, _ | .str, _ | .bool, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _
@@ -49,8 +48,6 @@ theorem leaveFieldsIn_toDens {α : Type} (leaf : (t : Ty) → t.den0 → List α
   | ⟨_, _⟩ :: fs, (_, xs) => congrArg _ (leaveFieldsIn_toDens leaf fs xs)
 
 mutual
-/-- A structure-free value's `IdsIn` is its ids' being of `I` and its holding no fresh source, for a type holding no
-function. -/
 theorem idsIn_up : (t : Ty) → (h : t.isStructureFree = true) → t.holdsFn = false → (x : t.den0) →
     (IdsIn I t (Ty.up t h x) ↔ (∀ i ∈ leavesIn idLeaf t x, I i) ∧ leavesIn srcLeaf t x = [])
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by
@@ -151,7 +148,6 @@ theorem holdsFnFields_of_sorted : (fs : List (Field Ty)) → Ty.sortedFields fs 
     simp [Ty.holdsFnFields, holdsFn_of_sorted t h.1, holdsFnFields_of_sorted fs h.2]
 end
 
-/-- An empty renaming: a value it relates to itself holds no fresh id and no fresh source. -/
 def emptyRen : ValRen := ⟨⟨fun _ _ => False, fun h => h.elim, fun h => h.elim⟩, 0⟩
 
 theorem multi_left {α β : Type} {r : α → β → Prop} {xs : List α} {ys : List β} (h : Multi r xs ys) :
@@ -185,8 +181,6 @@ theorem srcLeaf_rel {R : ValRen} : ∀ t x y, Ty.rel0 R t x y → Multi R.rel (s
   | .dsl .timers _, _, _, _ | .dsl .inputKind _, _, _, _ | .dsl .explore _, _, _, _
   | .dsl .search _, _, _, _ | .dsl .rule _, _, _, _ => Multi.nil
 
-/-- A structure-free value related to itself by every renaming holds only named ids and no fresh source, as a spec's values
-do: no fresh source exists while the spec evaluates. -/
 theorem idsIn_of_self {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} (h : t.isStructureFree = true)
     (hf : t.holdsFn = false) {x : t.den0} (hx : ∀ R, Ty.rel0 R t x x) : IdsIn I t (Ty.up t h x) := by
   refine (idsIn_up t h hf x).2 ⟨fun i hi => ?_, ?_⟩
@@ -200,7 +194,6 @@ theorem idsIn_of_self {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} (h 
       obtain ⟨d, hd⟩ := multi_left (leavesIn_rel srcLeaf_rel t x x (hx emptyRen)) c (by rw [hl]; exact List.mem_cons_self)
       exact hd.elim
 
-/-- A kept function's environment, when the function relates to itself by every renaming. -/
 theorem envIds {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} {f : Fun t} (hf : ∀ R, Fun.Rel R f f) :
     IdsIns I f.Γ (Ty.up _ f.source.hΓ f.env) := by
   obtain ⟨⟨Γ, src, env⟩, ht⟩ := f
@@ -254,7 +247,6 @@ theorem encodeFields_up : (fs : List (Field Ty)) → Ty.encodeFields fs = true �
 end
 
 mutual
-/-- A value of a type a line can write holds no fresh source. -/
 theorem encodes_src : (t : Ty) → t.encodes = true → (x : t.den0) → leavesIn srcLeaf t x = []
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .param _, h, _ | .fn .., h, _ | .dsl .., h, _ => by simp [Ty.encodes] at h
@@ -303,8 +295,6 @@ end Types
 section State
 variable {I : IdV → Prop} {v : ServiceV}
 
-/-- A kept function's result, at arguments holding only ids of `I` and no fresh source, holds only ids of `I` and no
-fresh source, when the function relates to itself by every renaming. -/
 theorem Fun.ids_fn (hI : ∀ s, I (.named s)) {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hf : ∀ R, Fun.Rel R f f)
     (hps : Ty.holdsFns ps = false) (hr : r.holdsFn = false) (xs : (Ty.tuple ps).den0)
     (hxs : ∀ i ∈ leavessIn idLeaf ps xs, I i) (hxs' : leavessIn srcLeaf ps xs = []) :
@@ -318,8 +308,6 @@ theorem Fun.ids_fn (hI : ∀ s, I (.named s)) {ps : List Ty} {r : Ty} (f : Fun (
     rwa [show Ty.up _ f.ht f.fn = f.eval from Ty.up_down _ _ _] at this
   exact (idsIn_up r hdr hr _).1 (e ▸ hg)
 
-/-- What the id support of a step needs of the service: its kept functions relate to themselves by every renaming,
-as a spec's do; its data and machine keys hold no function; and its events and subscribed inputs are lines. -/
 structure IdFacts (v : ServiceV) : Prop where
   self : ∀ R, v.Self R
   dataStructureFree : v.data.isStructureFree = true
@@ -338,7 +326,6 @@ theorem IdFacts.of {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant
   simp only [MachineV.table, Ty.holdsFn, Bool.or_eq_false_iff] at this
   exact this.1
 
-/-- Every key of the machines' instances holds only ids of `I`. -/
 def KeysIn (I : IdV → Prop) {d e : Ty} : {ms : List (MachineV d e)} → Machines ms → Prop
   | _, .nil => True
   | _, .cons insts rest => (∀ i ∈ insts.1, ∀ id ∈ leavesIn idLeaf _ i.key, I id) ∧ KeysIn I rest
@@ -353,7 +340,6 @@ theorem KeysIn.get {d e : Ty} : {ms : List (MachineV d e)} → {l : Machines ms}
   | _ :: _, .cons _ _, hk, ⟨0, _⟩ => hk.1
   | _ :: _, .cons _ _, hk, ⟨j + 1, h⟩ => KeysIn.get hk.2 ⟨j, Nat.lt_of_succ_lt_succ h⟩
 
-/-- The data and the machines' keys hold only ids of `I`, and the data no fresh source. -/
 structure StateIds (I : IdV → Prop) (s : State v) : Prop where
   data : ∀ i ∈ leavesIn idLeaf v.data s.data, I i
   sources : leavesIn srcLeaf v.data s.data = []
@@ -362,7 +348,6 @@ structure StateIds (I : IdV → Prop) (s : State v) : Prop where
 theorem StateIds.mono {J : IdV → Prop} (h : ∀ i, I i → J i) {s : State v} (hs : StateIds I s) : StateIds J s :=
   ⟨fun i hi => h _ (hs.data i hi), hs.sources, hs.keys.mono h⟩
 
-/-- The keys a machine's instances function gives at the data. -/
 abbrev instanceKeys {d e : Ty} (m : MachineV d e) (data : d.den0) : List m.key.den0 := m.instances.fn (data, ())
 
 theorem reactMachines_keys {d e : Ty} {data : d.den0} {now : Int} {ev : e.den0} :
@@ -440,8 +425,6 @@ theorem start_keeps (a : Acc v) : (reqs : List (Requester × RequestV v.event)) 
     simp only [start]
     exact start_keeps _ reqs _
 
-/-- The step in progress keeps the events it began with first, and its data and machines' keys hold only ids of
-`I` or of the events applied after those. -/
 def AccIds (I : IdV → Prop) (e0 : List v.event.den0) (a : Acc v) : Prop :=
   ∃ rest, a.events = e0 ++ rest ∧ StateIds (fun i => I i ∨ i ∈ rest.flatMap (leavesIn idLeaf v.event)) a.state
 
@@ -527,9 +510,6 @@ theorem AccIds.init (s : State v) (hs : StateIds I s) : AccIds I [] ({ state := 
 theorem ids_leaves {t : Ty} {x : t.den0} (h : ∀ i ∈ Ir.idsOf t x, I i) : ∀ i ∈ leavesIn idLeaf t x, I i :=
   fun i hi => h i ((idsOf_perm t x).mem_iff.2 hi)
 
-/-- A step keeps the data and the machines' keys to ids of `I` and of the events its lines show, from a state where
-they hold only ids of `I` and on an input naming only ids of `I`: no evaluation makes an id but from a fresh source,
-which only a command's events, written to its lines, see. -/
 theorem step_ids [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {s : State v} {x : Input v}
     (hs : StateIds I s) (hx : ∀ i ∈ x.ids, I i) :
     StateIds (fun i => I i ∨ i ∈ (x.shownEvents (step v s x).events).flatMap (leavesIn idLeaf v.event))
@@ -586,7 +566,6 @@ theorem KeysIn.mono_on {J K : IdV → Prop} {d e : Ty} :
     · simp only [machineLeaves, PerMachine.toSigma_cons, List.flatMap_cons, List.mem_append] at hm ⊢
       exact .inr hm
 
-/-- `StateIds` at `J` gives it at `K` where `J` implies `K` on the ids the state holds. -/
 theorem StateIds.mono_on {J K : IdV → Prop} {s : State v} (hs : StateIds J s)
     (h : ∀ i, J i → i ∈ stateLeaves idLeaf s → K i) : StateIds K s :=
   ⟨fun i hi => h i (hs.data i hi) (List.mem_append_left _ (List.mem_append_left _ hi)), hs.sources,

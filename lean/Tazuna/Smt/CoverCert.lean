@@ -292,8 +292,6 @@ theorem breakCube_encodes {senv : ServiceEnv L P v (shapes v)} {g : FaultTarget}
   obtain ⟨k, hk⟩ := Option.isSome_iff_exists.1 (List.getLast?_isSome.2 hps)
   exact ⟨_, by simp only [breakCube, hk, hB, Option.map_some]; rfl⟩
 
-/-- A break cube's fixed steps and its break step have no gap wherever the all-kinds run as long has none: the fixed
-steps by `extendBase_gaps`, the break step where that run's last step has none (`unrollOne_gaps`). -/
 theorem breakAfter_gaps {senv : ServiceEnv L P v (shapes v)} {g : FaultTarget} {j : Nat} {fs : List (Option (PickKind v))}
     {k : PickKind v} {Bj Bd B : UnrollBase L v senv.nT} (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
     (hd : unrollBase L P v senv (List.replicate (j + fs.length + 1) none) = .ok Bd) (hg : Bd.gaps = [])

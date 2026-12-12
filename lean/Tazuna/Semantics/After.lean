@@ -136,8 +136,6 @@ theorem begin_error [Runnable v] {s : State v} {x : Input v} {f : Fault}
 
 end Step
 
-/-- The converse of `step_settled`: a step whose outcome says it reached a state before its invariant check reached
-one. -/
 theorem settled_of_settles {v : ServiceV} [Runnable v] (s : State v) (x : Input v) (h : (step v s x).outcome.settles = true) :
     (Step.settled s x).isSome = true := by
   revert h

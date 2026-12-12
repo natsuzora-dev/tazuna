@@ -13,7 +13,7 @@ inductive TargetEnd (t : Target) where
   | run (by_ : LineOf.Finder) (trace : String) (steps : Nat) (fault : t.MetFault)
   | neither (opens : List LineOf.Open) (looked : List LineOf.Looked)
 
-/-- How far a result settles the target. -/
+/-- How far a target's end settles it. -/
 inductive Settled where
   | proof
   | run
@@ -33,13 +33,12 @@ def TargetKind.of (property : Bool) : Settled → TargetKind
   | .run => if property then .violated else .reached
   | .neither unanswered => if property || unanswered then .undecided else .notFound
 
-/-- The first run a later stage found. -/
 def firstRun {t : Target} : List (Later t) → Option (TargetEnd t)
   | [] => none
   | .met b tr st f :: _ => some (.run b tr st f)
   | _ :: ls => firstRun ls
 
-/-- What explore's and search's results and prove's verdict come to: a run a later stage found, else prove's proof,
+/-- What explore's and search's ends and prove's verdict come to: a run a later stage found, else prove's proof,
 else neither. -/
 def TargetEnd.of {t : Target} (later : List (Later t)) : Option (ProveEnd t) → TargetEnd t
   | p =>
@@ -54,7 +53,6 @@ def TargetEnd.of {t : Target} (later : List (Later t)) : Option (ProveEnd t) →
       | some ⟨.unproved _ os, _⟩ | some ⟨.undecided os, _⟩ => .neither (os.1 ++ opened) looked
       | some ⟨.notUnreachable _, _⟩ | none => .neither opened looked
 
-/-- What the stages gave a target come to. -/
 def Flow.result {t : Target} (f : Flow t) : TargetEnd t := TargetEnd.of f.later f.prove?
 
 theorem firstRun_met {t : Target} (ls : List (Later t)) (h : ∃ b tr st fl, Later.met b tr st fl ∈ ls) :
@@ -81,7 +79,6 @@ theorem firstRun_none {t : Target} (ls : List (Later t)) (h : ∀ b tr st fl, La
     | looked _ => simp only [firstRun]; exact ih fun b tr st fl hm => h b tr st fl (by simp [hm])
     | opened _ => simp only [firstRun]; exact ih fun b tr st fl hm => h b tr st fl (by simp [hm])
 
-/-- A run a later stage found of the target is never hidden: the target's line holds a run. -/
 theorem Flow.result_met {t : Target} {f : Flow t} (h : ∃ b tr st fl, Later.met b tr st fl ∈ f.later) :
     f.result.settled = .run := by
   obtain ⟨b, tr, st, fl, hr⟩ := firstRun_met _ h
@@ -89,8 +86,6 @@ theorem Flow.result_met {t : Target} {f : Flow t} (h : ∃ b tr st fl, Later.met
   rw [hr]
   rfl
 
-/-- prove's verdict at any depth or within the bounds stays the target's where no later stage found a run: the
-line holds a proof. -/
 theorem Flow.result_proof {t : Target} {f : Flow t} {p : ProveEnd t} (hp : f.prove? = some p)
     (hv : p.verdict.open = false ∨ p.verdict matches .withinBounds .. ∨ p.verdict matches .unreachableWithinBounds ..)
     (h : ∀ b tr st fl, Later.met b tr st fl ∉ f.later) : f.result.settled = .proof := by
@@ -99,7 +94,7 @@ theorem Flow.result_proof {t : Target} {f : Flow t} {p : ProveEnd t} (hp : f.pro
   obtain ⟨v, a⟩ := p
   cases v <;> first | rfl | (simp [ProveVerdict.open] at hv)
 
-/-- The line of a target with the result `r`: its type says the line is of the kind `TargetKind.of` gives, the
+/-- The line of a target with the end `r`: its type says the line is of the kind `TargetKind.of` gives, the
 spec's table of verdicts. -/
 def TargetEnd.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV Nat rt) (limit : Int) :
     (r : TargetEnd a.target) → LineOf (.target (TargetKind.of a.target.breakable r.settled))

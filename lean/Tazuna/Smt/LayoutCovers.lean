@@ -100,7 +100,6 @@ theorem allSorted_addTys (slots : Ty → Nat) (L : Layout) (hL : AllSorted L L)
     exact allSorted_push (allSorted_fold _ _ (by rw [hf]; exact hk e) L' h') (by simpa [Ty.sortable, Ty.sorted] using hka) _
   · exact h'
 
-/-- Every type of the layout is within `tb`, and its external request kinds are `K`'s. -/
 def AllWithin (tb : Nat) (K L : Layout) : Prop := (∀ p ∈ L.types, p.1.within tb = true) ∧ L.externals = K.externals ∧ L.owns = K.owns
 
 theorem allWithin_push {K L : Layout} (h : AllWithin tb K L) {t : Ty} (ht : t.within tb = true) (n : Nat) :
@@ -405,7 +404,6 @@ theorem nested_tys : Nested tysC := fun D e s hs y hy => by
   obtain ⟨_, _, _, _, _, _, rfl, h⟩ := ExprAt.inside D (Visit.deep_of_head (V := tysV) fun _ _ => rfl) e s hs
   exact h y hy
 
-/-- A function of `D` is at, through the globals it names too, only types that `D`'s bodies are at. -/
 theorem siteUses_sub : {G : List Ty} → (D : Defs G) → ∀ s ∈ D.sites, ∀ u ∈ s.source.body.uses tysC s.source.defs,
     u ∈ D.collect tysC
   | [], .nil, _, h, _, _ => nomatch h
@@ -488,8 +486,6 @@ theorem sites_spec (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services)
     ∀ s ∈ c.P, SiteOk c.P v.declared c.program.defs.handles s :=
   siteOk_of c.program.defs (defsOk_spec c hv)
 
-/-- Every type a function of the program captures or is at, through the globals it names too, is within the type
-table. -/
 theorem site_within (c : CheckedSpec) {s : AnySite} (hs : s ∈ c.P) :
     ∀ u ∈ s.1 ++ s.source.body.uses tysC s.source.defs, u.within c.T.length = true := by
   intro u hu

@@ -25,7 +25,6 @@ theorem Defs.sites_names : {G : List Ty} → (D : Defs G) → D.sites.map (·.so
     rw [Defs.sites_names defs]
     simpa [sitesC, Function.comp_def] using h
 
-/-- The loader names no two sites of a program alike. -/
 theorem Program.sitesUnique {r : Ty} (p : Program r) : SitesUnique p.defs.sites := by
   have h := p.sites
   rw [← Defs.sites_names] at h

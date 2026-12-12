@@ -67,7 +67,6 @@ theorem targetAssumes_valid {v : ServiceV} [Runnable v] {firing : List Assumed} 
     Step.ValidRun s xs :=
   (targetAssumes_shown h).valid
 
-/-- A run whose steps keep the unreachable line's assumptions is valid up to its last step, which faults nowhere. -/
 theorem deadAssumes_run {v : ServiceV} [Runnable v] {firing : List Assumed} {is : List (Input v)} {x : Input v}
     (h : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init v) (is ++ [x])) :
     Step.ValidRun (Step.State.init v) is ∧
@@ -81,7 +80,7 @@ theorem deadAssumes_run {v : ServiceV} [Runnable v] {firing : List Assumed} {is 
 section
 variable {c : CheckedSpec} (sv : CheckedService c)
 
-/-- What `--only` keeps of one service: the targets whose key starts with its prefix. -/
+/-- What `--only` keeps of one service: the targets whose id starts with its prefix. -/
 structure Only where
   keeps : Target → Bool
 
@@ -165,7 +164,6 @@ theorem mem_stepKinds {inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT} {K : I
   simp only [stepKinds, List.mem_filter, beq_iff_eq]
   exact ⟨fun ⟨a, b⟩ => ⟨a, b.symm⟩, fun ⟨a, b⟩ => ⟨a, b.symm⟩⟩
 
-/-- A step prove asks takes some listed kind, so its answers have a line (`proveInputs_kinds`). -/
 theorem stepKinds_listed {inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT}
     (h : inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) : ∃ K, K ∈ stepKinds inp := by
   obtain ⟨K, hK, he⟩ := proveInputs_kinds h
@@ -216,7 +214,6 @@ theorem KindRead.reads {kr : KindRead sv o} (ht : kr.Trusted) :
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hq
     exact ⟨Kept.status p.2, List.mem_filterMap.2 ⟨p, hp, by simp [hg]⟩, KindRead.status_unsat ht hp⟩
 
-/-- Every bound question of the kind is unsat: the step stays within the bounds. -/
 theorem KindRead.boundLine {kr : KindRead sv o} (ht : kr.Trusted) (hb : kr.kindStatus.bound = .unsat) (F : Prop) :
     BoundLine sv.L c.P sv.v sv.senv sv.coded F kr.inp := by
   obtain ⟨gs, qs, hq, hr⟩ := KindRead.reads ht
@@ -225,7 +222,6 @@ theorem KindRead.boundLine {kr : KindRead sv o} (ht : kr.Trusted) (hb : kr.kindS
 
 end
 
-/-- The kind's step encodes, so its bound line holds wherever the step fits the bounds. -/
 theorem KindAsked.boundFits {ka : KindAsked sv} {gs qs}
     (hq : questions sv.L c.P sv.v sv.senv sv.coded ka.inp = .ok (gs, qs)) {F : Prop} (hF : F) :
     BoundLine sv.L c.P sv.v sv.senv sv.coded F ka.inp := by
@@ -263,7 +259,7 @@ structure DeadlineAsked (deadline : DeadlineV Nat sv.v.data sv.v.event) where
   place : String
   qs : {p // ∃ a, stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ deadlineQuestions sv.L sv.senv deadline inp a = .ok p}
 
-/-- Whether prove asks the deadline's questions at the step: where `--only` keeps the deadline, as each kind's line
+/-- Whether prove asks the deadline's questions at the step: where `--only` keeps the deadline, as each kind's proof
 on it rests on every step's (`DeadlineKindsRead.left`). -/
 def DeadlineAsked.kept (o : Only) {deadline : DeadlineV Nat sv.v.data sv.v.event} (_ra : DeadlineAsked deadline) : Bool :=
   o.keeps (.deadline deadline.name)
@@ -366,7 +362,6 @@ abbrev BehaviorAsked.Answer : BehaviorAsked sv → Type
   | .unasked _ => Unit
 
 variable (sv) in
-/-- A behavior target of the service as prove read it. -/
 structure BehaviorRead where
   ask : BehaviorAsked sv
   answer : ask.Answer
@@ -440,7 +435,6 @@ end
 
 end
 
-/-- What prove read for one service. -/
 structure Answered where
   {c : CheckedSpec}
   sv : CheckedService c

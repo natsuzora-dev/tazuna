@@ -2,7 +2,6 @@ import Tazuna.Semantics.TysWithin
 
 namespace Tazuna.Ir
 
-/-- The service's functions are among the sites it reaches. -/
 theorem rootFuns_reach {P : List AnySite} {v : ServiceV} (hr : v.Reach P) : ∀ r ∈ rootFuns v, r.2.asSite ∈ P := by
   intro r hrm
   simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,

@@ -29,7 +29,6 @@ def rounds (w : Vector UInt32 64) (i : Nat) (a b c d e f g h : UInt32) : Vector 
   else #v[a, b, c, d, e, f, g, h]
 termination_by 64 - i
 
-/-- The state after the block of 64 bytes at `off`, which `b` holds whole. -/
 def compress (h : Vector UInt32 8) (b : ByteArray) (off : Nat) (hb : off + 64 ≤ b.size) : Vector UInt32 8 := Id.run do
   let mut w : Vector UInt32 64 := Vector.replicate 64 0
   for hi : i in [0:16] do

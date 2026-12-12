@@ -123,7 +123,6 @@ theorem like_var : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → {σ σ' : 
   | _ :: _, _, .here, (_, _), (_, _), ⟨h, _⟩ => h
   | _ :: _, _, .there v, (_, _), (_, _), ⟨_, h⟩ => like_var v h
 
-/-- Whether a term gives a code depends on the type alone, and term-coded codes are all alike. -/
 theorem like_ofSorted? : {t : Ty} → {x : Term (L.sort t)} → {c : Code L t} → Code.ofSorted? t x = some c →
     (y : Term (L.sort t)) → ∃ c', Code.ofSorted? t y = some c' ∧ Like t c c'
   | .fn .., _, _, h, _ => by simp [Code.ofSorted?] at h
@@ -133,7 +132,6 @@ theorem like_ofSorted? : {t : Ty} → {x : Term (L.sort t)} → {c : Code L t} �
   | .param _, _, _, h, _ | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _
   | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by cases h; exact ⟨_, rfl, trivial⟩
 
-/-- Whether a code gives a term depends on the type alone. -/
 theorem Code.sorted?_of_some : {t : Ty} → {c : Code L t} → {x : Term (L.sort t)} → Code.sorted? t c = some x →
     (c' : Code L t) → ∃ y, Code.sorted? t c' = some y
   | .fn .., _, _, h, _ => by simp [Code.sorted?] at h
@@ -406,7 +404,6 @@ end
 section
 variable {L : Layout} {G : List Ty} (gs : GlobalEncodings L G)
 
-/-- Every global's code is alike to itself: a function global gives values alike on arguments alike. -/
 def GlobsLike : Prop := ∀ {t : Ty} (v : Var G t), Fwd (EncLike t) (v.enc gs) (v.enc gs)
 
 variable {gs}
@@ -608,7 +605,6 @@ theorem likes_envCodes : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true)
       fwd_ok ⟨by rw [e], like_of_termCoded (Ty.termCoded_of_isStructureFree (isStructureFrees_cons ‹_›).1 (holdsFns_cons ‹_›).1) _ _,
         e ▸ hl⟩
 
-/-- A closure's code is alike to itself. -/
 theorem Closure.code_like {t : Ty} (f : Closure t) : Fwd (EncLike t) (f.code L) (f.code L) := by
   unfold Closure.code
   exact fwd_bind (likes_envCodes _ _ _ _) fun _ _ ⟨e, hl⟩ => e ▸ Site.code_like f.source (e ▸ hl)

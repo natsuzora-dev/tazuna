@@ -37,7 +37,6 @@ instance : Applicative Batch where
     let tx ← (x ()).start p
     return tf.bind (sync := true) fun ef => tx.map (sync := true) fun ex => do return (← ef) (← ex)⟩
 
-/-- One job, whose result the batch gives. -/
 def Batch.one {α : Type} (j : IO α) : Batch α := ⟨(·.start j)⟩
 
 /-- The jobs, whose results make an array in their order. Each result joins the list of the results after it, which no

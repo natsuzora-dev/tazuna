@@ -10,7 +10,6 @@ namespace Tazuna
 open Lean (Name)
 open Trace (Wire)
 
-/-- What backs a line. -/
 inductive Basis where
   | theorems (names : List Name)
   /-- A Lean definition computes what the line says, `why` says which; `names` are the theorems it rests on besides,
@@ -36,7 +35,6 @@ inductive MalformedFile where
 
 ctor_tags MalformedFile
 
-/-- A stage of the judging commands. -/
 inductive Stage where
   | prove
   | explore
@@ -100,7 +98,6 @@ ctor_tags Ir.InputKind
 ctor_tags Cli.InputStep
 ctor_tags Ir.DeadlineV.Part
 
-/-- When a slot's field is on its object. -/
 inductive Presence where
   | always
   /-- Present exactly when, for one of the conditions, the tag at the path from the slot's object is one of the tags. -/
@@ -434,7 +431,6 @@ def LineField.rankWithin : Nat → LineField → Nat
 def LineField.rank (f : LineField) : Nat := rankWithin LineField.all.length f
 
 set_option maxRecDepth 100000 in
-/-- The table is acyclic: a field's shape names only fields of lower rank. -/
 theorem LineField.rank_lt {f g : LineField} (h : g ∈ (LineField.spec f).shape.slotFields) : g.rank < f.rank :=
   all f (LineField.mem_all f) g h
 where
@@ -548,10 +544,8 @@ end Shape
 
 #guard LineField.all.all fun f => (Shape.problems (LineField.spec f).shape).isEmpty
 
-/-- The string at `key` of the object `j`. -/
 def strAt (j : Wire) (key : String) : Option String := (Ir.Surface.field? j key).bind Trace.Wire.str?
 
-/-- The tag at `path` from the object `j`. -/
 def tagAt (j : Wire) : List LineField → Option String
   | [] => none
   | [f] => strAt j f.toKey

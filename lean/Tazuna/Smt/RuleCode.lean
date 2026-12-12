@@ -14,7 +14,6 @@ def _root_.Tazuna.Ir.RuleV.codes (L : Layout) {t : Ty} : List (RuleV t) → Exce
     let (fs, c2) ← Tazuna.Ir.RuleV.codes L rs
     pure ((r.name.1, f) :: fs, andT c1 c2)
 
-/-- Each rule's name and its term at the subject `x`. -/
 def RulesCode.apply {L : Layout} {t : Ty} (x : Code L t) :
     RulesCode L t → Except EncodeGap (List (String × Term .bool) × Term .bool)
   | [] => .ok ([], tt)

@@ -106,7 +106,6 @@ variable {n : Nat} {k : Kind}
 
 def backedBy (ns : List Name) : List String := ns.map (·.toString)
 
-/-- What backs a kind's lines, as `basis` gives it. -/
 def basis (b : Basis) : FieldEl n 2 k basisShape :=
   match b with
   | .theorems ns => obj% basisShape "theorems" { backedBy := backedBy ns }
@@ -114,7 +113,6 @@ def basis (b : Basis) : FieldEl n 2 k basisShape :=
     { reason := why, backedBy := if ns.isEmpty then none else some (backedBy ns) }
   | .notAVerdict => obj% basisShape "notAVerdict" {}
 
-/-- The line `explain` prints for the kind. -/
 def explainKind (k : Kind) : LineOf .explainKind :=
   let e := k.info
   line% .explainKind { explained := ⟨k.name, List.mem_map_of_mem (Kind.mem_all k)⟩,

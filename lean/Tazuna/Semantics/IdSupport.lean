@@ -118,8 +118,6 @@ theorem ids_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).de
   · exact ht e he
   · exact ⟨hk, hv⟩
 
-/-- A primitive's value keeps `IdsIn`, given that `I` holds every named id: `outside_id` makes one, and `fresh` needs
-a fresh source, which no value `IdsIn` holds. -/
 theorem Prim.ids (hI : ∀ s, I (.named s)) (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) :
     IdsIn I (p.ty.inst args) (p.den pl args h) := by
   cases p
@@ -214,7 +212,6 @@ include hI hg
 set_option linter.unusedSectionVars false
 
 mutual
-/-- An expression's value keeps `IdsIn` where its variables and the globals it names do. -/
 theorem ExprAt.ids {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens Γ) → IdsIns I Γ ρ →
     IdsIn I t (e.eval D D.eval ρ)
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ => trivial
@@ -285,13 +282,11 @@ end
 
 end
 
-/-- A global's value keeps `IdsIn`: it closes over nothing. -/
 theorem Defs.ids (hI : ∀ s, I (.named s)) : {G : List Ty} → (D : Defs G) → {t : Ty} → (y : Var G t) →
     IdsIn I t (y.get D.eval)
   | _ :: _, .snoc defs _ body, _, .here => ExprAt.ids defs hI (fun y => Defs.ids hI defs y) body () trivial
   | _ :: _, .snoc defs _ _, _, .there v => Defs.ids hI defs v
 
-/-- A closure's value keeps `IdsIn` where what it captured does. -/
 theorem Closure.ids (hI : ∀ s, I (.named s)) {t : Ty} (f : Closure t)
     (henv : IdsIns I f.Γ (Ty.up _ f.source.hΓ f.env)) : IdsIn I t f.eval :=
   ExprAt.ids f.source.defs hI (fun y => Defs.ids hI f.source.defs y) f.source.body _ henv

@@ -87,16 +87,13 @@ structure Field (α : Type) where
   ty : α
 deriving Repr, Inhabited
 
-/-- A variant of a custom type: its name and its fields. -/
 structure Alt (α : Type) where
   name : String
   fields : List (Field α)
 deriving Repr, Inhabited
 
-/-- The types of the variant's fields, in order. -/
 abbrev Alt.tys {α : Type} (a : Alt α) : List α := a.fields.map Field.ty
 
-/-- The labels of the variant's fields, in order. -/
 abbrev Alt.labels {α : Type} (a : Alt α) : List (Option String) := a.fields.map Field.label
 
 inductive Ty where

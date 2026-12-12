@@ -46,6 +46,7 @@ theorem requests_mem_stepTys {v : ServiceV} {m : MachineV v.data v.event} (hm : 
   List.mem_append_right _ (List.mem_map_of_mem (f := fun _ => Ty.list (.dsl .request [v.event])) hm)
 
 -- `reachSites`, `reachTys` and `reachLits` are irreducible: elaborating a type that holds the layout
+-- (`CheckedService`) would otherwise unfold every function of the service.
 @[irreducible] def reachSites (v : ServiceV) : List AnySite := (rootFuns v).flatMap (·.2.uses sitesC)
 
 def scopeFuns (v : ServiceV) (b : BoundsV Nat v.data) : List AnyClosure :=

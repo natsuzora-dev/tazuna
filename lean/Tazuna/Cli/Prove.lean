@@ -117,10 +117,9 @@ def Options.keeps (o : Options) (service : ServiceV) (target : Target) : Bool :=
   | some p => p.isPrefixOf (targetId service target)
   | none => true
 
-/-- What `--only` keeps of the service. -/
 def Options.keeping (o : Options) (service : ServiceV) : Only := ⟨o.keeps service⟩
 
-/-- A target of the service `v` that prove judges by input kinds' lines, or a pair of input kinds, which it leaves to
+/-- A target of the service `v` that prove judges by input kinds' proofs, or a pair of input kinds, which it leaves to
 explore. -/
 inductive Other (v : ServiceV) where
   | fault (g : FaultTarget)
@@ -130,7 +129,7 @@ def Other.aimed {v : ServiceV} : Other v → Aimed v
   | .fault g => ⟨.fault g, ()⟩
   | .deadline j => .ofDeadline j
 
-/-- The target question each input kind has a line on: a fault or deadline target's. -/
+/-- The target question each input kind has a proof on: a fault or deadline target's. -/
 def Other.question? {v : ServiceV} : Other v → Option (KindQuestion v)
   | .fault g => some (.fault g)
   | .deadline j => some (.deadline j)
@@ -148,7 +147,6 @@ structure ServiceItems (c : CheckedSpec) (sv : CheckedService c) where
 def ServiceItems.targets {c : CheckedSpec} {sv : CheckedService c} (sc : ServiceItems c sv) : List (Aimed sv.v) :=
   sc.asked.behaviors.map (⟨.behavior ·.target, ()⟩) ++ sc.others.map (·.aimed)
 
-/-- The target questions of the fault and deadline targets. -/
 def ServiceItems.questions {c : CheckedSpec} {sv : CheckedService c} (sc : ServiceItems c sv) :
     List (KindQuestion sv.v) :=
   sc.others.filterMap (·.question?)
@@ -165,7 +163,7 @@ def lineAnswerOf {α : Type} (sat : List (Nat × Val) → Except String (Questio
   | .failed out => .error (solverFailed out)
 
 -- No e2e case gets a model Lean cannot read (`KindInfo.e2e`); smt-check's surrogate check gets one from z3, and this is
--- the line answer prove makes of it.
+-- the answer prove makes of it.
 #guard match lineAnswerOf (α := Unit) (fun _ => .ok .unsat) .satNoLeanValue with
   | .ok (.undecided (.unreadModel g)) => g == s!"a solver model {noLeanValue}"
   | _ => false
@@ -191,7 +189,7 @@ def ctiRejected [Runnable v] (g : FaultTarget) (s : State v) (x : Input v) : Opt
       if g.covers f then none else some s!"steps to {(Halt.fault f).summary}, which the target does not name"
     | o => some s!"steps to {o.summary}, not to a fault"
 
-/-- A line for a solver model that Lean's evaluation rejects: it answers nothing, as a sat answer is not trusted. -/
+/-- The answer for a solver model that Lean's evaluation rejects: it answers nothing, as a sat answer is not trusted. -/
 def rejectedModel {α : Type} (why : String) : QuestionAnswer α :=
   .undecided (.unreadModel s!"a solver model {why}")
 
@@ -213,7 +211,6 @@ def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEn
       | none => .ok (.model ((stepCex c v chk s (decode_inv chk.reach hS) x).run' {}))
     | _, _ => .error s!"a model of {here.text} does not decode"
 
-/-- What the answer to the deadline's target question at `here` reads as. -/
 def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isStructureFree = true)
     (deadline : DeadlineV Nat v.data v.event) (here : InputStep) (inp : SymInput L v (shapes v) senv.nT) :
     Smt.Answer → Except String (QuestionAnswer DeadlineShown) :=
@@ -273,7 +270,6 @@ def respsOf (sv : CheckedService c) (kas : List (KindAsked sv))
 abbrev StepAsked (sv : CheckedService c) : Type :=
   (inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) × String × {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a}
 
-/-- Every kind's step ask. -/
 def asksAll {sv : CheckedService c} (kas : List (KindAsked sv)) :
     {xs : List (StepAsked c sv) // xs.map (·.1) = kas.map (·.inp)} :=
   ⟨kas.map fun ka => ⟨ka.inp, ka.place, ka.ask⟩, by simp⟩
@@ -317,12 +313,12 @@ abbrev Answered.Takes (r : Answered) (K : InputKind) (inp : SymInput r.sv.L r.sv
     Prop :=
   inp ∈ r.Kinds ∧ inp.unsplitKind = some K.unsplit
 
-/-- How far an input kind's line on a target holds: at any depth, or within the bounds. -/
+/-- How far an input kind's proof on a target holds: at any depth, or within the bounds. -/
 inductive KindHolds where
   | proved
   | withinBounds
 
-/-- The facts the theorem of an input kind's line on a target rests on: the line's verdict at every step that takes
+/-- The facts the theorem of an input kind's proof on a target rests on: its verdict at every step that takes
 inputs of the kind (`Answered.Takes`). -/
 def Answered.KindBacked (r : Answered) (K : InputKind) : KindQuestion r.sv.v → KindHolds → Prop
   | .fault g, .proved => inputsFit r.sv.L r.sv.v = true ∧
@@ -341,7 +337,6 @@ def Answered.KindBacked (r : Answered) (K : InputKind) : KindQuestion r.sv.v →
 section
 variable {r : Answered}
 
-/-- An input of the kind `K` that a prove step takes is one of the steps `K`'s line rests on. -/
 theorem Answered.takes_of {K : InputKind} {s : State r.sv.v} {x : Input r.sv.v} (hk : inputKind r.sv.v s x = some K)
     {inp : SymInput r.sv.L r.sv.v (shapes r.sv.v) r.sv.senv.nT} (hm : inp ∈ r.Kinds) (hof : inp.OfKind (s.front x) x) :
     r.Takes K inp :=
@@ -446,7 +441,7 @@ theorem Answered.deadlineLine_within {K : InputKind} {j : Fin r.sv.v.deadlines.l
 
 end
 
-/-- An input kind's line on a fault or deadline target, with the facts its theorem rests on. -/
+/-- An input kind's proof on a fault or deadline target, with the facts its theorem rests on. -/
 inductive KindProof (r : Answered) (K : InputKind) (q : KindQuestion r.sv.v) where
   | proved (backed : r.Trusted → r.KindBacked K q .proved)
   | withinBounds (backed : r.Trusted → r.KindBacked K q .withinBounds)
@@ -530,8 +525,6 @@ theorem takes_asked {K : InputKind} {inp : SymInput r.sv.L r.sv.v (shapes r.sv.v
   rw [Answered.Kinds, ← r.read.inputs] at this
   exact List.mem_map.1 this
 
-/-- Where `--only` keeps the fault target and its answers at `K` are unsat, each step that takes inputs of `K` has the
-target's questions unsat: prove asked each, as it keeps the target. -/
 theorem targetUnsat_of {K : InputKind} {g : FaultTarget}
     (hk : r.o.keeps (.fault g) = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) {kr : KindRead r.sv r.o}
     (hkr : kr ∈ r.read.kinds) (he : kr.inp.unsplitKind = some K.unsplit) : kr.targetUnsat g = true := by
@@ -552,7 +545,7 @@ theorem targetUnsat_of {K : InputKind} {g : FaultTarget}
 
 end Answered
 
-/-- The kind's line on the fault target, where `--only` keeps it and each question about the target at each step that
+/-- The kind's proof on the fault target, where `--only` keeps it and each question about the target at each step that
 takes inputs of the kind is unsat: proved where every step stays within the bounds, else within the bounds. -/
 def faultLine (r : Answered) (K : InputKind) (g : FaultTarget)
     (hk : r.o.keeps (.fault g) = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) : KindProof r K (.fault g) :=
@@ -577,7 +570,7 @@ theorem DeadlineRead.status_of {c : CheckedSpec} {sv : CheckedService c} {o : On
     rr.status = ⟨b.status, t.status⟩ := by
   simp [DeadlineRead.status, h]
 
-/-- The kind's line on the deadline, where `--only` keeps it and its target question at each step that takes inputs
+/-- The kind's proof on the deadline, where `--only` keeps it and its target question at each step that takes inputs
 of the kind is unsat: proved where every step stays within the bounds and so does each of these steps tracking the
 trigger, else within them. -/
 def deadlineLine (r : Answered) (K : InputKind) (j : Fin r.sv.v.deadlines.length)
@@ -615,7 +608,7 @@ def deadlineLine (r : Answered) (K : InputKind) (j : Fin r.sv.v.deadlines.length
 
 /-- What the kind's questions on a fault or deadline target came to: an `open` entry, from its first step whose
 question has a model, else its first step whose question has no answer; or, where every question about the target at
-its steps is unsat, the kind's line, which its theorem backs. -/
+its steps is unsat, the kind's proof, which its theorem backs. -/
 inductive KindEnd (r : Answered) (K : InputKind) (q : KindQuestion r.sv.v) where
   | opened (o : LineOf.Open)
   | backed (l : KindProof r K q)
@@ -651,12 +644,11 @@ def kindEnd (r : Answered) (K : {K // K ∈ inputKinds r.sv.v}) : (q : KindQuest
 def Answered.opens (r : Answered) (q : KindQuestion r.sv.v) : List LineOf.Open :=
   (inputKinds r.sv.v).attach.filterMap fun K => (kindEnd r K q).bind (·.open?)
 
-/-- Whether prove judges the target by input kinds' lines. -/
+/-- Whether prove judges the target by input kinds' proofs. -/
 def Target.stepped : Target → Bool
   | .fault _ | .deadline _ => true
   | .behavior _ => false
 
-/-- A non-empty list of why the stages settled nothing. -/
 abbrev Opens := {os : List LineOf.Open // os ≠ []}
 
 /-- prove's verdict on the target `t`: each kind says which targets it can be of, and a verdict a theorem gives
@@ -675,7 +667,7 @@ inductive ProveVerdict (t : Target) where
   /-- prove did not show the behavior target `t` unreachable. -/
   | notUnreachable (h : (t matches .behavior _) = true)
 
-/-- The stage that judges the target after prove. A target prove judges by input kinds' lines goes on only with a
+/-- The stage that judges the target after prove. A target prove judges by input kinds' proofs goes on only with a
 verdict that leaves it open (`Target.route_open`). -/
 def Target.route : (t : Target) → Option (ProveVerdict t) → Route
   | _, some (.proved ..) | _, some (.unreachable ..) => .prove
@@ -702,7 +694,6 @@ theorem Target.route_open {t : Target} {v : Option (ProveVerdict t)} (hs : t.ste
   cases t <;> simp [Target.stepped] at hs <;> rcases v with _ | p <;> simp [Target.route] at h ⊢ <;>
     cases p <;> simp_all [ProveVerdict.open]
 
-/-- Only a target a fault breaks and a behavior target go on to search. -/
 theorem Target.route_search {t : Target} {v : Option (ProveVerdict t)} (h : t.route v = .search) :
     ∀ n, t ≠ .deadline n := by
   cases t with
@@ -748,11 +739,11 @@ inductive Flow (t : Target) where
   | settled (p : ProveEnd t) (h : t.route (some p.verdict) = .prove)
   /-- explore judges the target next, as prove's verdict does not settle it. -/
   | toExplore (p : ProveEnd t) (h : t.route (some p.verdict) ≠ .prove)
-  /-- explore's result ends the target. -/
+  /-- What explore gave ends the target. -/
   | explored (p : ProveEnd t) (e : Later t)
   /-- explore met no run of the target, which search judges next. -/
   | toSearch (p : ProveEnd t) (h : t.route (some p.verdict) = .search) (e : Later t)
-  /-- search's result ends the target. -/
+  /-- What search gave ends the target. -/
   | searched (p : ProveEnd t) (e s : Later t)
 
 def Flow.prove? {t : Target} : Flow t → Option (ProveEnd t)
@@ -769,11 +760,9 @@ def Flow.later {t : Target} : Flow t → List (Later t)
 def Flow.ofEnd {t : Target} (p : ProveEnd t) : Flow t :=
   if h : t.route (some p.verdict) = .prove then .settled p h else .toExplore p h
 
-/-- A target the stages judge, with where it is in their flow. -/
 structure JudgedTarget (v : ServiceV) extends Aimed v where
   flow : Flow target
 
-/-- One service's targets as the stages judge them. -/
 structure ServiceTargets (c : CheckedSpec) where
   sv : CheckedService c
   targets : List (JudgedTarget sv.v)
@@ -923,7 +912,6 @@ theorem opens_ne_nil_of {q : KindQuestion r.sv.v} {K : InputKind} (hK : K ∈ in
     (h : kindEnd r ⟨K, hK⟩ q = some (.opened e)) : r.opens q ≠ [] :=
   List.ne_nil_of_mem (a := e) (List.mem_filterMap.2 ⟨⟨K, hK⟩, List.mem_attach _ _, by rw [h]; rfl⟩)
 
-/-- A kind whose answers on the fault target hold a model or no answer has an `open` entry. -/
 theorem fault_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {g : FaultTarget} (hk : r.o.keeps (.fault g) = true)
     (h : (firstModel (r.faultAnswers K g)).isSome ∨ (firstUndecided (r.faultAnswers K g)).isSome) :
     r.opens (.fault g) ≠ [] := by
@@ -938,7 +926,6 @@ theorem fault_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {g : FaultTa
   obtain ⟨e, he⟩ := this
   exact opens_ne_nil_of hK he
 
-/-- A kind whose answers on the deadline hold a model or no answer has an `open` entry. -/
 theorem deadline_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {j : Fin r.sv.v.deadlines.length}
     (hk : r.o.keeps (.deadline r.sv.v.deadlines[j].name) = true)
     (h : (firstModel (r.deadlineTargets K j)).isSome ∨ (firstUndecided (r.deadlineTargets K j)).isSome) :
@@ -954,8 +941,6 @@ theorem deadline_opened {K : InputKind} (hK : K ∈ inputKinds r.sv.v) {j : Fin 
   obtain ⟨e, he⟩ := this
   exact opens_ne_nil_of hK he
 
-/-- The fault target's question at some step has the status `st`, a model or no answer, so the target has an
-`open` entry. -/
 theorem fault_opens_of {g : FaultTarget} {st : Status} (hst : st = .sat ∨ st = .undecided)
     (h : st ∈ meetingStatuses g (r.read.statuses.map (·.2))) (hw : r.o.keeps (.fault g) = true) :
     r.opens (.fault g) ≠ [] := by
@@ -995,8 +980,6 @@ theorem deadlineStatus_ne_skipped {j : Fin r.sv.v.deadlines.length}
   rw [DeadlineRead.status_of hx] at hs
   cases t <;> simp [QuestionAnswer.status] at hs
 
-/-- The deadline's target question at some step has the status `st`, a model or no answer, so the deadline has an
-`open` entry. -/
 theorem deadline_opens_of {j : Fin r.sv.v.deadlines.length} {st : DeadlineStatus} (hst : st.target = .sat ∨ st.target = .undecided)
     (h : st ∈ (((r.read.deadline j).1.asks.map fun rr => (rr.inp, rr.status)).map (·.2)))
     (hw : r.o.keeps (.deadline r.sv.v.deadlines[j].name) = true) : r.opens (.deadline j) ≠ [] := by
@@ -1098,7 +1081,6 @@ def ServiceItems.deadRuns (sr : ServiceRead sv sc.o) (unproved : List Target) : 
 
 end
 
-/-- One service's targets with prove's verdicts. -/
 structure ServiceJudged (c : CheckedSpec) where
   run : ServiceTargets c
   /-- Every target a fault of the service can break is one of its targets. -/
@@ -1135,7 +1117,6 @@ theorem QName.words_inj {a b : QName} (h : a.words = b.words) : a = b := by
   rcases a with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _⟩ <;>
     rcases b with ⟨_, _, _⟩ | ⟨_, _, _, _ | _⟩ | ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _⟩ <;> simp_all [QName.words]
 
-/-- The job that asks a solver one question by its name and reads its answer. -/
 def askBatch {α : Type} (solver : Solver) (inputs : List String) (name : QName) (script : Script)
     (read : Smt.Answer → Except String α) : Batch (Except String α) :=
   Batch.one (do return read (← solver.ask (directKey inputs name.words) script))

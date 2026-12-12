@@ -14,7 +14,6 @@ open Tazuna Tazuna.Ir Tazuna.Smt
 -- Here, not where the types are: a derived Repr of a nested type is a partial def, which the engine may not link.
 deriving instance Repr for Ty, Val, Answer, Unencodable, LayoutGap, EncodeGap
 
-/-- A fixture's handle, named by a string. -/
 instance : Coe String HandleName := ⟨fun s => ⟨"m", s⟩⟩
 
 abbrev E (t : Ty) := Expr [] [] t

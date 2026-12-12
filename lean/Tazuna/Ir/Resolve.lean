@@ -4,13 +4,10 @@ import Tazuna.Ir.Restricted
 import Tazuna.Ir.Surface
 import Tazuna.Ir.TextBy
 
-/-! What inference and elaboration share: their failures, types by name, and Gleam's placement of arguments. -/
-
 namespace Tazuna.Ir.Elab
 
 open Surface (SurfaceTy At)
 
-/-- Why a global does not load, as found at a position of its body or signature. -/
 inductive Cause where
   /-- A construct the spec subset leaves out, of a kind the engine reports: the launcher's own kinds name a file the IR
   does not. -/
@@ -53,14 +50,11 @@ structure LoadError where
   message : String
   cause : LoadCause
 
-/-- A converter bug about the definition at `pos` of `file`. -/
 def LoadError.bugAt (file : String) (pos : At) (message : String) : LoadError :=
   ⟨message, .converterBug (some ⟨file, pos.line, pos.col⟩)⟩
 
-/-- A converter bug about no one definition. -/
 def LoadError.bug (message : String) : LoadError := ⟨message, .converterBug none⟩
 
-/-- The failure of the global `global`, which the module at `file` defines. -/
 def Failure.inGlobal (f : Failure) (file global : String) : LoadError :=
   let place : SpecPlace := ⟨file, f.pos.line, f.pos.col⟩
   ⟨s!"{global}: {f.message}", match f.cause with
@@ -99,7 +93,6 @@ structure Sig where
   tvars : List String
   labels : Option (List (Option String))
   ty : SurfaceTy
-  /-- A signature with labels is a function's, with a label per parameter. -/
   labelsOk : ∀ ls, labels = some ls → ∃ ps r, ty = .fn ps r ∧ ls.length = ps.length
 
 def tvarsOf (acc : List String) : SurfaceTy → List String
@@ -127,7 +120,6 @@ variable (T : List TypeDecl)
 
 def typeIndex (name : String) : Option Nat := T.findIdx? (·.name == name)
 
-/-- The text of a type within the table, each declared type by its name. -/
 def showTy (t : Ty) (h : t.within T.length = true) : String :=
   match t, h with
   | .dsl .closure [u], h | .dsl .requestClosure [u], h => showTy u (Ty.within_dsl.1 h u (by simp))
@@ -144,8 +136,6 @@ def showTy (t : Ty) (h : t.within T.length = true) : String :=
 termination_by sizeOf t
 decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
 
-/-- The type a name other than `Int`, `String`, `Bool` and `List` names at these arguments: an opaque type, or a
-declared one at as many arguments as it has parameters. -/
 def conTy (n : String) (args : List Ty) : Except String Ty := do
   if let some t := opaqueTy? n args then return t
   let some i := typeIndex T n | throw s!"unknown type {n}"
@@ -154,8 +144,6 @@ def conTy (n : String) (args : List Ty) : Except String Ty := do
     throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
   return .adt i args (d.alts args)
 
-/-- How many arguments the name takes as a type, `none` when it names no type: `Int`, `String`, `Bool`, `List`, an opaque
-type, or a declaration of the table. -/
 def conArity (n : String) : Option Nat :=
   if n == "Int" || n == "String" || n == "Bool" then some 0
   else if n == "List" then some 1
@@ -163,8 +151,6 @@ def conArity (n : String) : Option Nat :=
     | some o => some o.params.length
     | none => (T.find? (·.name == n)).map (·.params.length)
 
-/-- What is wrong with a type the source writes: a name that names no type, or names one at another number of
-arguments, or, where `holes` is false, a hole. -/
 def writtenTyError (holes : Bool) : SurfaceTy → Option String
   | .con n args => match conArity T n with
     | none => some s!"unknown type {n}"

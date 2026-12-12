@@ -245,12 +245,10 @@ theorem Line.toWire_canonical (l : Line) (h : ∀ w ∈ l.payloads, w.Canonical)
     simp only [Line.kvs, List.mem_cons, List.mem_nil_iff, or_false] at hkv
     rcases hkv with rfl | rfl | rfl | rfl | rfl <;> first | trivial | exact h _ (by simp [Line.payloads])
 
-/-- A line written with canonical payloads reads back from its text as itself. -/
 theorem Line.parse_print (l : Line) (h : ∀ w ∈ l.payloads, w.Canonical) :
     Wire.parse l.toWire.print = .ok l.toWire ∧ Line.ofWire l.toWire = .ok l :=
   ⟨Wire.parse_print _ (l.toWire_canonical h), l.ofWire_toWire⟩
 
-/-- Each key and value of the line `read` returns is the object's. -/
 theorem Line.read_lookup {kvs : List (String × Wire)} {l : Line} (h : Line.read kvs = .ok l) :
     ∀ k v, (k, v) ∈ l.kvs → kvs.lookup k = some v := by
   unfold Line.read at h
@@ -265,7 +263,6 @@ theorem Line.read_lookup {kvs : List (String × Wire)} {l : Line} (h : Line.read
 theorem KeysAscend.nodup {kvs : List (String × Wire)} (h : KeysAscend kvs) : (kvs.map Prod.fst).Nodup :=
   List.pairwise_map.2 (h.imp fun hab e => by rw [e] at hab; exact String.lt_irrefl _ hab)
 
-/-- Two objects whose keys ascend and that hold the same entries are the same list. -/
 theorem eq_of_mem_iff : {a b : List (String × Wire)} → KeysAscend a → KeysAscend b → (∀ p, p ∈ a ↔ p ∈ b) → a = b
   | [], [], _, _, _ => rfl
   | [], y :: _, _, _, h => absurd ((h y).2 (List.mem_cons_self ..)) (by simp)
@@ -292,7 +289,6 @@ theorem eq_of_mem_iff : {a b : List (String × Wire)} → KeysAscend a → KeysA
         · exact hq
     rw [eq_of_mem_iff ha'.2 hb'.2 hrest]
 
-/-- A canonical value is the only one that reads as its line: `ofWire` reads no other text as the same line. -/
 theorem Line.ofWire_unique {w : Wire} {l : Line} (hc : w.Canonical) (h : Line.ofWire w = .ok l) : l.toWire = w := by
   cases w with
   | obj kvs =>

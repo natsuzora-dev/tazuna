@@ -42,10 +42,8 @@ structure Place where
 
 def Place.path (p : Place) : System.FilePath := p.names.foldl (fun at_ (n : String) => at_ / n) p.target.root
 
-/-- `examples/generated` itself. -/
 def generated : Place := ⟨.generated, []⟩
 
-/-- The file `names` names below `examples/generated`. -/
 def generatedFile (names : List String) : Place := ⟨.generated, names⟩
 
 /-- The place `rel` names below `examples/generated`, its names parted by `/`. -/
@@ -78,7 +76,6 @@ inductive BuildFile where
   /-- The script whose answer is the question `key`'s, for the z3 build `z3`. -/
   | direct (z3 key : Digest)
 
-/-- The suffix of the IR's name, after the root module's digest. -/
 def irSuffix : String := ".ir.json"
 
 def BuildFile.names : BuildFile → List String
@@ -112,7 +109,6 @@ def BuildFile.dir : BuildFile → List String
   | .ir _ => []
   | f => f.names.dropLast
 
-/-- A claimed file, its suffix `.part` or `.smt2`, is no longer than the longest build file. -/
 theorem BuildFile.claimed_le (f : BuildFile) (name : String) (h : name.length ≤ claimLength + 5) :
     belowRoot (f.dir ++ [name]) ≤ buildLongest := by
   obtain ⟨h1, h2, h3, -⟩ := fixedNames
@@ -140,7 +136,6 @@ structure Limits where
 
 def limits : Limits := ⟨259, 1023, 4095, 255⟩
 
-/-- The longest path the platform opens. -/
 def pathLimit : Nat :=
   if System.Platform.isWindows then limits.windows else if System.Platform.isOSX then limits.macos else limits.linux
 
@@ -150,7 +145,6 @@ def nameFits (n : String) : Bool := n.utf8ByteSize ≤ limits.name
 #guard !nameFits (String.ofList (List.replicate 100 'あ'))
 #guard nameFits (String.ofList (List.replicate 85 'あ'))
 
-/-- The line that refuses the file `shown` names. -/
 def pathTooLong (shown : String) : String :=
   s!"path too long: {shown}, which with the working directory passes this system's limit for a path, or has a name \
     longer than {limits.name} bytes, so tazuna writes nothing there"

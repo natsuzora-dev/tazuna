@@ -102,7 +102,6 @@ section
 variable {γ δ τ : Type} (f : γ → δ)
 
 mutual
-/-- The expression naming by `f` of what it names. -/
 def Expr.mapRefs : Expr γ τ → Expr δ τ
   | .mk pos node => .mk pos (Node.mapRefs node)
 def Node.mapRefs : Node γ τ → Node δ τ
@@ -142,7 +141,6 @@ end
 end
 
 mutual
-/-- Each global the expression names, with the types it is named at. -/
 def Expr.globals {γ τ : Type} : Expr γ τ → List (γ × At × List τ)
   | .mk pos node => Node.globals pos node
 def Node.globals {γ τ : Type} (pos : At) : Node γ τ → List (γ × At × List τ)
@@ -219,7 +217,6 @@ section
 variable {γ τ : Type} (Q : τ → Prop)
 
 mutual
-/-- `Q` holds of every type a node of the expression carries. -/
 def Expr.AllTys : Expr γ τ → Prop
   | .mk _ node => Node.AllTys node
 def Node.AllTys : Node γ τ → Prop
@@ -342,7 +339,6 @@ section
 variable {γ τ : Type} {Q : τ → Prop}
 
 mutual
-/-- The type arguments each global is named at are types of the expression's nodes. -/
 theorem Expr.allTys_globals : (e : Expr γ τ) → e.AllTys Q → ∀ x ∈ e.globals, ∀ t ∈ x.2.2, Q t
   | .mk pos node, h => Node.allTys_globals pos node h
 theorem Node.allTys_globals (pos : At) : (n : Node γ τ) → n.AllTys Q → ∀ x ∈ Node.globals pos n, ∀ t ∈ x.2.2, Q t
@@ -392,8 +388,6 @@ end
 section
 variable {γ τ : Type} {Q : τ → Prop} {pos : At}
 
-/-! What `AllTys` says of each node, read off without unfolding it. -/
-
 theorem Expr.AllTys.global {r : γ} {targs : List τ} (h : (Expr.mk pos (.global r targs)).AllTys Q) :
     ∀ t ∈ targs, Q t := h
 theorem Expr.AllTys.ctor {type variant : String} {ty : τ} {args : List (Expr γ τ)}
@@ -426,7 +420,6 @@ theorem Stmt.AllTyss.let_ {p : At} {pat : Pat} {v : Expr γ τ} {ss : List (Stmt
     (h : Stmt.AllTyss Q (.let_ p pat v :: ss)) : v.AllTys Q ∧ Stmt.AllTyss Q ss := h
 theorem Stmt.AllTyss.expr {v : Expr γ τ} {ss : List (Stmt γ τ)} (h : Stmt.AllTyss Q (.expr v :: ss)) :
     v.AllTys Q ∧ Stmt.AllTyss Q ss := h
-/-- A clause's body and guard, and the clauses after it. -/
 theorem Clause.AllTyss.cons {alts : List (List Pat)} {guard : Option (Expr γ τ)} {body : Expr γ τ}
     {cs : List (Clause γ τ)} (h : Clause.AllTyss Q (.mk alts guard body :: cs)) :
     body.AllTys Q ∧ (∀ g, guard = some g → g.AllTys Q) ∧ Clause.AllTyss Q cs := by

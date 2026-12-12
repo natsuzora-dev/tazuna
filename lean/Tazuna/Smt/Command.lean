@@ -26,7 +26,6 @@ theorem _root_.Tazuna.Ir.CommandEntry.structureFree {d e : Ty} {s : Side} (x : C
   simp_all [Side.commandContext, Ty.commandContext, Ty.ownCommandContext, Ty.isStructureFree,
     Ty.isStructureFreess, Ty.isStructureFreeFields]
 
-/-- An outside command's callers are of a structure-free type: its context holds one. -/
 theorem _root_.Tazuna.Ir.CommandEntry.caller_isStructureFree {d e c : Ty} (x : CommandV d e c) :
     c.isStructureFree = true := by
   have h := x.structureFree.context

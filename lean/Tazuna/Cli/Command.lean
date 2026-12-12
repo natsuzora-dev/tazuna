@@ -11,7 +11,6 @@ deriving DecidableEq
 
 ctor_names Flag
 
-/-- The flag's value, as the usage line names it. -/
 def Flag.value : Flag → String
   | .model => "<name>"
   | .only => "<prefix>"
@@ -28,13 +27,11 @@ def Flag.usage (f : Flag) : String :=
   let given := f.spelling ++ " " ++ f.value
   if f.required then given else "[" ++ given ++ "]"
 
-/-- What prove, explore and search are run with, besides the model. -/
 structure Options where
   only : Option String := none
   /-- The solver questions run at once; 0 would run none, so it is positive. -/
   jobs : { n : Nat // 0 < n } := ⟨4, by decide⟩
 
-/-- The flags a command line gives: the model it names, and the options. -/
 structure Given where
   model : Option String := none
   opts : Options := {}
@@ -55,7 +52,6 @@ deriving DecidableEq
 
 ctor_names Route
 
-/-- What a command does with the spec it reads. -/
 inductive SpecCommand where
   | check
   | verify (dir model : String)
@@ -77,7 +73,6 @@ structure Word where
   /-- The command a line of the word makes of its words and flags, none when the line lacks `--model`. -/
   build : Vector String args.length → Option String → Given → Option Command
 
-/-- Every command's word. -/
 def words : List Word :=
   [{ name := "check", args := ["<root>"], build := fun a _ _ => some (.onSpec a[0] .check) },
     { name := "verify", args := ["<root>", "<traces-dir>"], flags := [.model],

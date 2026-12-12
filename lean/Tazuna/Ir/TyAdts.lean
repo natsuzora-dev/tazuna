@@ -12,7 +12,6 @@ set_option linter.tazuna.silentDefault false in
 def labelKeys (ls : List (Option String)) : List String :=
   ls.zipIdx.map fun (l, k) => l.getD (toString k)
 
-/-- Whether a declaration of the table labels a field `l`. -/
 def labelIn (T : List TypeDecl) (l : String) : Bool :=
   T.any fun d => d.variants.any fun v => v.fields.any (·.label == some l)
 
@@ -26,7 +25,6 @@ def altsOk (L : String → Bool) (i : Nat) (vs : List (Alt Ty)) : Bool :=
     vs.all fun a => decide (labelKeys a.labels).Nodup && a.labels.all (·.all L)
 
 mutual
-/-- `altsOk` of every custom type the type holds. -/
 def adtsOk (L : String → Bool) : Ty → Bool
   | .adt i ts vs => altsOk L i vs && adtsOks L ts && adtsOkss L vs
   | .list t | .bag t => adtsOk L t
@@ -73,7 +71,6 @@ theorem instss_shape (args : List Ty) : (vs : List (Alt Ty)) →
       | cons f fs ih => obtain ⟨_, _⟩ := f; simp [instFields, ih]
     simp [instss, Alt.labels, hf, instss_shape args vs]
 
-/-- `altsOk` reads only the variants' names and labels, which instantiation keeps. -/
 theorem altsOk_shape {i : Nat} {vs ws : List (Alt Ty)}
     (h : vs.map (fun a => (a.name, a.labels)) = ws.map (fun a => (a.name, a.labels))) : altsOk L i vs = altsOk L i ws := by
   have hn : vs.map (·.name) = ws.map (·.name) := by
@@ -179,9 +176,6 @@ theorem labelIn_of_prefix {T T' : List TypeDecl} (h : T <+: T') {l : String} (hl
   obtain ⟨d, hd, hv⟩ := List.any_eq_true.1 hl
   exact List.any_eq_true.2 ⟨d, h.subset hd, hv⟩
 
-/-- What the elaborator keeps of every type it builds: it is within the type table, each `RequestClosure` in it keeps
-a function that returns requests, its custom types' variants are told apart (`Ty.adtsOk`), and, where `ground` holds, it
-has no type parameter. -/
 abbrev Ty.Ok (T : List TypeDecl) (ground : Bool) (t : Ty) : Prop :=
   t.within T.length = true ∧ t.requestsOk = true ∧ t.adtsOk (labelIn T) = true ∧ (ground = true → t.paramsBelow 0 = true)
 

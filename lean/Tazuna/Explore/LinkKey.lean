@@ -1,9 +1,5 @@
 import Tazuna.Explore.Sound
 
-/-! Linked nodes share their key: the converse of `key_link`. Explore keys a node by its state with each step counter
-and wire id replaced by its rank and each instant moved by the node's time, so a renaming that keeps both orders and
-moves all instants alike leaves the key as it was. -/
-
 namespace Tazuna.Explore
 
 open Tazuna.Ir Tazuna.Ir.Step
@@ -89,7 +85,6 @@ section Leaves
 variable {R : ValRen}
 
 mutual
-/-- Related values hold related step counters, as multisets. -/
 theorem leaves_multi : (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y →
     Multi R.rel (leavesIn ctrLeaf t x) (leavesIn ctrLeaf t y)
   | .int, _, _, _ | .span, _, _, _ | .bool, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .param _, _, _, _
@@ -196,8 +191,6 @@ theorem belowOf_size_rel (hmo : R.Mono) {xs ys : List Nat} {fa fb : Nat} (hm : M
   rw [← Array.length_toList, ← Array.length_toList, (belowOf_toList xs fa).length_eq, (belowOf_toList ys fb).length_eq]
   exact (hm.filter fun a b h => by simp only [lt_iff_of_mono hmo h hf]).length_eq
 
-/-- A renaming that keeps the order of what it renames, and renames every id from `fa` on to the same distance from
-`fb`, renames an id to one of the same rank. -/
 theorem renameBelow_rel (hmo : R.Mono) {xs ys : List Nat} {fa fb : Nat} (hm : Multi R.rel xs ys)
     (hf : ∀ k, R.rel (fa + k) (fb + k)) {c c' : Nat} (h : R.rel c c') :
     renameBelow (belowOf xs fa) fa c = renameBelow (belowOf ys fb) fb c' := by
@@ -271,8 +264,6 @@ theorem machines_write {σ σ' : Nat → Nat} {δ δ' : Int} {d e : Ty} (hR : �
     exact forall2_map_eq _ _ (fun i j hij => by
       simp only [keyBy_write hR hsh _ _ _ hij.1, keyBy_write hR hsh _ _ _ hij.2]) h
 
-/-- Linked nodes have equal keys: a renaming that keeps the order of step counters and of wire ids, and moves every
-instant alike, changes no part of the key. -/
 theorem link_key {a b : Node v} (h : Link a b) : a.key = b.key := by
   obtain ⟨R, hmo, hwo, hr⟩ := h
   have hctrs := ctrs_multi hr
@@ -306,7 +297,6 @@ theorem link_key {a b : Node v} (h : Link a b) : a.key = b.key := by
 
 end Node
 
-/-- Nodes that renamings chain together have equal keys, so a node of another key is no renaming of it. -/
 theorem Sim.key {P : List AnySite} {a b : Node v} (h : Sim P a b) : a.key = b.key := by
   induction h with
   | refl => rfl

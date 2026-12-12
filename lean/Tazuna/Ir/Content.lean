@@ -160,7 +160,6 @@ def inst (args : Array (ContentTerm Empty)) (c : Nat) : ContentTerm Empty → Co
   | .bind n body => .bind n (inst args (c + n) body)
   | .close s caps env body => .close s caps (env.map (inst args c)) body
 
-/-- How deeply the reductions of one body may nest, `reduce`'s fuel. -/
 def depth : Nat := 10000
 
 /-- The term with every call of a lambda on all its arguments reduced, so a site's digest and label read what the site
@@ -240,14 +239,12 @@ def collect {R : Type} : ContentTerm R → List (SiteName × String × ContentTe
   | .close s caps env body => (s, caps, body, none) :: (env.flatMap collect ++ collect body)
   | _ => []
 
-/-- The sites of the term's closures. -/
 def ContentTerm.closeSites {R : Type} : ContentTerm R → List SiteName
   | .node _ kids => kids.flatMap ContentTerm.closeSites
   | .bind _ body => ContentTerm.closeSites body
   | .close s _ env body => s :: (env.flatMap ContentTerm.closeSites ++ ContentTerm.closeSites body)
   | .var _ | .gref _ => []
 
-/-- `collect` lists every closure's site. -/
 theorem collect_closeSites {R : Type} : (t : ContentTerm R) → ∀ s ∈ t.closeSites, ∃ x ∈ collect t, x.1 = s
   | .var _, s, h | .gref _, s, h => by simp [ContentTerm.closeSites] at h
   | .bind _ body, s, h => by
@@ -483,7 +480,6 @@ theorem lookup_isSome_of_mem {β : Type} {s : SiteName} {v : β} : {xs : List (S
       · simp at h; exact absurd h.1 hk
       · exact lookup_isSome_of_mem h
 
-/-- Every closure's site has an info in what `collect` and `info` give. -/
 theorem infos_cover {R : Type} {fuel : Nat} {full : R → ContentTerm Empty} {raw : ContentTerm R}
     {infos : List (SiteName × Info)} (h : (collect raw).mapM (info fuel full) = some infos) :
     ∀ s ∈ raw.closeSites, (infos.lookup s).isSome = true := fun s hs => by

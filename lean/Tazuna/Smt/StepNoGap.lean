@@ -1095,7 +1095,6 @@ theorem rootFuns_site : ∀ r ∈ rootFuns v, r.2.asSite ∈ c.P := rootFuns_rea
 theorem rootFuns_sub : ∀ r ∈ rootFuns v, ∀ s ∈ r.2.uses sitesC, s ∈ c.P :=
   fun r hr => Closure.uses_sub hv (rootFuns_site hv r hr)
 
-/-- The handles a root function uses, through the globals it calls too, are named handles of the spec. -/
 theorem rootFuns_named : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.uses handlesC, h.Named c.spec := by
   intro r hr h hh
   have hs := sites_spec c hv _ (rootFuns_site hv r hr)
@@ -1104,7 +1103,6 @@ theorem rootFuns_named : ∀ r ∈ rootFuns v, ∀ h ∈ r.2.uses handlesC, h.Na
   · exact c.handles h (hs.2.1 h hh).1
   · exact c.handles h (hs.2.2.2 h (Defs.uses_sub handlesC _ i.2 h hh)).1
 
-/-- A service of a checked spec is `Runnable`: a step runs on it. -/
 theorem _root_.Tazuna.Ir.CheckedSpec.runnable : Runnable v :=
   runnable_of_checked (c.checked v hv) hv (rootFuns_named hv)
 
@@ -1133,8 +1131,6 @@ theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) {Γ : Lis
     exact hfin hs' rfl
   · cases hk
 
-/-- A layout key of the service is shaped: the own command or query it names exists, and its response's site is one of
-the spec's, as the key comes from a root function's site. -/
 theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (hev : (Ty.same key.event v.event).isSome = true) :
     ownShape v c.P key ≠ none := by
   have chk := c.checked v hv
@@ -1731,7 +1727,6 @@ theorem scopeFuns_within (hb : ∀ x ∈ bnd.except, x.of.Reach c.P) :
       intro hf hR; cases hf; exact site_within c hR u hu
     | instances => intro hf; cases hf
 
-/-- Every type of the service's layout is within the type table, given its bounds' functions are the program's. -/
 theorem layout_within (hb : ∀ x ∈ bnd.except, x.of.Reach c.P) :
     ∀ p ∈ (Layout.ofService v bnd).types, p.1.within c.T.length = true := by
   refine (Layout.allWithin_addTys (tb := c.T.length) (stepSlots v bnd (reachLits v) (reachCaps v))

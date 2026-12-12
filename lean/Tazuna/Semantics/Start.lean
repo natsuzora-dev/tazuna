@@ -91,7 +91,6 @@ theorem length_queuedOf {e : Ty} (reqs : List (Requester × RequestV e)) :
     (queuedOf reqs).length = (reqs.filter (!·.2.isExternal)).length := by
   simpa using congrArg List.length (queuedOf_request reqs)
 
-/-- The own requests among `reqs`, each with the proof that the service runs it. -/
 def queuedOk : (reqs : List (Requester × RequestV v.event)) → (∀ x ∈ reqs, ReqOk v x.2) → List (OwnSend v)
   | [], _ => []
   | (_, .external _) :: reqs, h => queuedOk reqs fun y hy => h y (List.mem_cons_of_mem _ hy)

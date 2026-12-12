@@ -72,7 +72,6 @@ def Ty.semsWith (D : Dsl → List Ty → Carrier) : List Ty → Carrier
 def Ty.semAltsWith (D : Dsl → List Ty → Carrier) : List (Alt Ty) → Carrier
   | [] => ⟨Empty, fun _ _ => false⟩
   | ⟨_, fs⟩ :: vs => Carrier.sum (Ty.semFieldsWith D fs) (Ty.semAltsWith D vs)
-/-- A variant's fields, as `semFieldsWith` means their types. -/
 def Ty.semFieldsWith (D : Dsl → List Ty → Carrier) : List (Field Ty) → Carrier
   | [] => ⟨Unit, fun _ _ => true⟩
   | ⟨_, t⟩ :: fs => Carrier.pair (Ty.semWith D t) (Ty.semFieldsWith D fs)
@@ -151,7 +150,6 @@ def ofDens : {fs : List (Field Ty)} → (Ty.semsWith D (fs.map Field.ty)).1 → 
   | [], () => rfl
   | ⟨_, _⟩ :: _, (x, xs) => congrArg (Prod.mk x) (ofDens_toDens xs)
 
-/-- Fields without labels, one per type: what a variant built from a list of types holds. -/
 def positional (ts : List Ty) : List (Field Ty) := ts.map (⟨none, ·⟩)
 
 def ofPositional : {ts : List Ty} → (Ty.semsWith D ts).1 → (Ty.semFieldsWith D (positional ts)).1
@@ -198,8 +196,6 @@ theorem Ty.isStructureFreeFields_iff : (fs : List (Field Ty)) → Ty.isStructure
 theorem cast_prod' {A A' B B' : Type} (eA : A = A') (eB : B = B') (e : (A × B) = (A' × B')) (a : A) (b : B) :
     cast e (a, b) = (cast eA a, cast eB b) := by subst eA; subst eB; rfl
 
-/-- Moving a variant's field values between two meanings of structure types, as `semWith_isStructureFree` allows, commutes with
-reading them as values of the fields' types. -/
 theorem Fields.cast_isStructureFree (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (fs : List (Field Ty)) →
     (h : Ty.isStructureFreeFields fs = true) → (h' : Ty.isStructureFrees (fs.map Field.ty) = true) → (x : (Ty.semFieldsWith Dsl.base fs).1) →
     cast (congrArg Sigma.fst (Ty.semFieldsWith_isStructureFree hD fs h)).symm x =

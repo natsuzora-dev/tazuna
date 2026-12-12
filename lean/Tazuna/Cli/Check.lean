@@ -11,7 +11,6 @@ namespace Tazuna.Cli
 
 open Trace (Wire)
 
-/-- The line that refuses an IR the engine cannot load. -/
 def invalidIrLine (e : Ir.Elab.LoadError) : AnyLine :=
   match e.cause with
   | .restricted k _ place => ⟨_, LineOf.restricted k place e.message⟩
@@ -30,7 +29,6 @@ def invalidIrLine (e : Ir.Elab.LoadError) : AnyLine :=
       nests deeper than 1 steps\"}"
   | _, _ => false
 
-/-- The byte offset of the first difference between two texts. -/
 def firstDifference (a b : String) : Nat :=
   ((a.toUTF8.toList.zip b.toUTF8.toList).takeWhile fun (x, y) => x == y).length
 
@@ -54,8 +52,6 @@ theorem irWire_print {text : String} {w : Trace.Wire} (h : irWire text = .ok w) 
     assumption
   · cases h
 
-/-- A program the engine reads from an IR text is the one whose printed text that text is: the converter's writer and
-Lean's printer wrote the same bytes. -/
 theorem irWire_readProgram {text : String} {w : Trace.Wire} {p : Ir.Surface.Program}
     (h : irWire text = .ok w) (hp : Ir.Surface.readProgram w = .ok p) : p.toWire.print = text :=
   Ir.Surface.toWire_of_readProgram hp ▸ irWire_print h
@@ -86,7 +82,6 @@ theorem self_canon {s : Ir.UnresolvedSpec} (h : ∀ R, ∀ v ∈ s.services, v.S
 open Trace (Wire)
 open Tazuna.Ir Tazuna.Smt
 
-/-- A checked service's environment at the bounds `b`. -/
 def senvAt (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) :
     ServiceEnv (Layout.ofService v b) c.P v (shapes v) :=
   serviceEnvOf (serviceEnv_ofService (bnd := b) hv)
@@ -120,9 +115,6 @@ def gapPlace {v : ServiceV} {L : Layout} {n : Nat} : GapAt L v n → String
   | .deadline r inp => s!"deadline {r} at {inp.text (responseStep (shapes v))}"
   | .run none => "the initial state"
 
-/-- No gap of a checked service is a layout gap: the layout of `Layout.ofService` holds every type its encodings look
-up (`stepAsk_ofService` and the other `_ofService` theorems), so each gap is a construct the encoding has no terms for;
-and its types are within the type table, as each is built from the service's and its functions' types. -/
 theorem gapsAt_reported (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) (b : BoundsV Nat v.data) :
     ∀ p ∈ gapsAt c hv b, p.2.isLayout = false ∧ p.2.within c.T.length = true := by
   intro p hp
@@ -154,7 +146,6 @@ theorem EncodeGap.reported_within {tb : Nat} {r : EncodeGap} (h : r.isLayout = f
   | unencodable l _ => exact h.2
   | layout _ => simp [EncodeGap.isLayout] at h
 
-/-- Every declared type index of the service's layout is within the type table. -/
 theorem declared_within (c : CheckedSpec) {v : ServiceV} (hv : v ∈ c.spec.services) {b : BoundsV Nat v.data}
     (hb : ∀ x ∈ b.except, x.of.Reach c.P) : ∀ j ∈ (Layout.ofService v b).declared, j < c.T.length := by
   intro j hj
@@ -206,7 +197,6 @@ def freshLabelRules (s : Ir.UnresolvedSpec) : List Ir.Finding :=
   (s.services.flatMap fun v => v.commands.flatMap fun x =>
     (Ir.laterDups (·.1) (freshLabelsOf x)).map fun (n, pl) => .duplicateName pl .command n).eraseDups
 
-/-- The lines check prints when it refuses an IR, in order. -/
 abbrev Refusal := List AnyLine
 
 /-- check of the spec `s` that `p` evaluates to, with a model function's findings `modelFindings`: the spec it resolves
@@ -249,7 +239,6 @@ private def specOf (j : Trace.Wire) (root : String) : Except Refusal Ir.CheckedS
       (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)
       (Ir.UnresolvedSpec.tysWithin_canon (Ir.Program.tysIn p p.argsOk () trivial))).map (·.1)
 
-/-- A model function and the spec, with each encoding prove and search build. -/
 structure ModelParts where
   checked : Ir.CheckedSpec
   model : Ir.ModelV Nat
@@ -266,7 +255,6 @@ structure ModelParts where
   the model otherwise. -/
   inits : ∀ v (hv : v ∈ checked.spec.services), initFits (Layout.ofService v ((scope v hv).1.boundsAt (scope v hv).2)) v = true
 
-/-- check of the model function `name` of the root module `root` of the IR `j`. -/
 def checkModel (j : Trace.Wire) (root name : String) : Except Refusal ModelParts := do
   match Ir.Load.loadModel j root name with
   | .error es => throw (es.map invalidIrLine)
@@ -307,7 +295,6 @@ def checkModel (j : Trace.Wire) (root name : String) : Except Refusal ModelParts
       throw (gapLines c name bounds (fun v hv => (scope v hv).1.boundsPlace) fun v hv => boundsAt_reach (scope v hv).2
         (hmr _ (Ir.ModelV.scopeFor_mem (found v hv).2)))
 
-/-- A model function that check passed. -/
 structure CheckedModel extends ModelParts where
   /-- Only check builds one: its parts are what check makes of a model function of some IR. -/
   checkBuilt : ∃ j root name, checkModel j root name = .ok toModelParts
@@ -352,7 +339,6 @@ def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) :
   | .ok (j, c, models) => command ⟨root, j, c, models, text, h⟩
   | .error lines => lines.forM fun ⟨_, l⟩ => emit l
 
-/-- The model a judging subcommand runs, the one `--model` names. -/
 def CheckedRoot.model (c : CheckedRoot) (name : String) : CliM (Option CheckedModel) := do
   match c.models.lookup name with
   | some cm => return some cm

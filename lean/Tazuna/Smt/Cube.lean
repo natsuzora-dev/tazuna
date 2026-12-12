@@ -95,8 +95,6 @@ theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase 
   rw [hvars']
   rfl
 
-/-- A run of `j` steps extends by any picks wherever the all-kinds run of as many steps more encodes: the constants'
-types depend on neither the state nor the picks (`unrollSteps_tys`). -/
 theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : UnrollBase L v senv.nT}
     (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
     (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) :
@@ -118,8 +116,6 @@ theorem extendBase_encodes {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd : 
   rw [unrollSteps_tys fs (List.replicate fs.length none) (by simp) _ _ _ _ _ _, hvs]
   exact ⟨_, rfl⟩
 
-/-- A run of `j` steps extended by any picks has no gaps wherever the all-kinds run of as many steps more has none
-(`unrollSteps_like`). -/
 theorem extendBase_gaps {j : Nat} {fs : List (Option (PickKind v))} {Bj Bd B : UnrollBase L v senv.nT}
     (hj : unrollBase L P v senv (List.replicate j none) = .ok Bj)
     (hd : unrollBase L P v senv (List.replicate (j + fs.length) none) = .ok Bd) (hg : Bd.gaps = [])
@@ -152,8 +148,6 @@ theorem unrollBase_steps_length {fs : List (Option (PickKind v))} {B : UnrollBas
   cases pure_ok.1 hB
   simp [hs, unrollSteps_length]
 
-/-- The all-kinds run one step longer than `fs` has no gap only where the run of `fs` has none and neither has the
-step it takes after. -/
 theorem unrollBase_snoc {fs : List (Option (PickKind v))} {Bd : UnrollBase L v senv.nT}
     (hd : unrollBase L P v senv (fs ++ [none]) = .ok Bd) (hg : Bd.gaps = []) :
     ∃ Bm, unrollBase L P v senv fs = .ok Bm ∧ Bm.gaps = [] ∧

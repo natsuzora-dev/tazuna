@@ -129,7 +129,6 @@ theorem Ty.orderedFields_of_isPlain : (fs : List (Field Ty)) → Ty.isPlainField
     simp [Ty.orderedFields, Ty.ordered_of_isPlain t h.1 ha.1, Ty.orderedFields_of_isPlain fs h.2 ha.2]
 end
 
-/-- A variant whose wire keys are distinct has its keys. -/
 theorem Alt.keys_isSome {a : Alt Ty} (hk : (labelKeys a.labels).Nodup) : a.keys?.isSome = true := by
   simp [Alt.keys?, hk]
 

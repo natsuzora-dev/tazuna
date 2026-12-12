@@ -35,7 +35,6 @@ def RequestV.Reach {e : Ty} : RequestV e → Prop
   | .external r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.payload.isStructureFree = true
   | .own o => o.Reach P
 
-/-- Each rule's function is a record of `P`. -/
 def RuleV.Reach {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, x.holds.asSite ∈ P
 
 structure CommandEntry.Reach {d e : Ty} {s : Side} (x : CommandEntry d e s) : Prop where

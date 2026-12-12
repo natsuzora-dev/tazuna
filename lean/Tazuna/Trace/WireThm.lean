@@ -35,7 +35,6 @@ theorem lookup_zip : (keys : List String) → (ws : List Wire) → keys.Nodup �
       have hk : (k == key) = false := by simp [hk']
       simp only [hk]; exact lookup_zip keys ws hnd.2 k w h
 
-/-- A variant's fields, sorted, look each key up as the list `encAlts` sorts. -/
 theorem keys_lookup {a : Alt Ty} {keys : List String} (h : a.keys? = some keys) (ws : List Wire)
     (hlen : keys.length = ws.length) :
     ∀ k w, (k, w) ∈ keys.zip ws → (sortKeys (keys.zip ws)).lookup k = some w := by
@@ -314,8 +313,6 @@ theorem mapM_canonical {α : Type} {f : α → Option Wire} (h : ∀ x w, f x = 
     · exact mapM_canonical h xs ws' hws' v hv
 
 mutual
-/-- `enc` writes a canonical value: every object's keys ascend, so the printer writes it as is and the reader reads
-it back (`Wire.parse_print`). -/
 theorem enc_canonical : (t : Ty) → (x : t.den0) → (w : Wire) → enc name t x = some w → w.Canonical
   | .int, _, w, h | .span, _, w, h | .bool, _, w, h | .str, _, w, h | .point _, _, w, h => by
     simp only [enc, Option.some.injEq] at h; subst h; trivial
@@ -390,7 +387,6 @@ theorem encFields_canonical : (ts : List (Field Ty)) → (x : (Ty.semFieldsWith 
     · exact encFields_canonical ts xs ws' hws' v hv
 end
 
-/-- A value `enc` writes reads back through its text: the reader returns the same value, and `dec` its meaning. -/
 theorem dec_parse_print_enc (lookup : String → Option IdV)
     (hid : ∀ a b s, name (.fresh a b) = some s → lookup s = some (.fresh a b)) {t : Ty} (ho : t.ordered = true)
     {x : t.den0} {w : Wire} (h : enc name t x = some w) :

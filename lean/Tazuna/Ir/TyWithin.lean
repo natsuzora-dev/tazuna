@@ -144,7 +144,6 @@ theorem withinFields_mono {m : Nat} (hm : n ≤ m) : (fs : List (Field Ty)) → 
 end
 
 mutual
-/-- Whether every type parameter `t` holds is below `n`, in its arguments and in a declared type's variants alike. -/
 def paramsBelow (n : Nat) : Ty → Bool
   | .adt _ ts vs => paramsBelows n ts && paramsBelowss n vs
   | .tuple ts | .dsl _ ts => paramsBelows n ts
@@ -179,8 +178,6 @@ end
   | ⟨_, fs⟩ :: vs => by simp [paramsBelowss, paramsBelowss_iff, Alt.tys]
 
 mutual
-/-- Instantiating a type whose parameters are below the arguments' count at arguments whose parameters are below `n`
-leaves parameters below `n` only. -/
 theorem paramsBelow_inst {args : List Ty} (ha : ∀ a ∈ args, paramsBelow n a = true) : (t : Ty) →
     paramsBelow args.length t = true → paramsBelow n (inst args t) = true
   | .int, _ | .str, _ | .bool, _ | .point _, _ | .span, _ | .id, _ => rfl
@@ -226,7 +223,6 @@ theorem Ty.within_result_args {n : Nat} {a e : Ty} (h : (Ty.result a e).within n
   simp only [Ty.result, Ty.within_adt] at h
   exact ⟨h.2.1 a (by simp), h.2.1 e (by simp)⟩
 
-/-- Every prelude type's index is within a table that starts with the prelude. -/
 abbrev PreludeIn (n : Nat) : Prop := prelude.length ≤ n
 
 section

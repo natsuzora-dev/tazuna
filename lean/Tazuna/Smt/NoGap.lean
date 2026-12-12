@@ -638,7 +638,6 @@ theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} 
 
 structure Covers (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) : Prop where
   sorted : SortedLayout L
-  /-- Each function of `P` captures values of types within `tb`. -/
   sites : ∀ s ∈ P, (Ty.tuple s.1).within tb = true
   requests : ∀ e, ∀ sh ∈ externalShapesAt ds e P, Ty.sorteds sh.key.fields = true →
     (Ty.tuple sh.key.fields).isStructureFree = true → sh.key ∈ L.externals

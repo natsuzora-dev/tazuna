@@ -203,7 +203,6 @@ theorem readIn_congr (v : ServiceV) {s : State v} {b b' : PartialBinding} {l : L
     simp only [readIn, this, u]
   | responded | applied | sent => rfl
 
-/-- `tryAll`'s verdict, unless its empty or limit verdict, is one of its tries'. -/
 theorem tryAll_of {α : Type} {stop : Option Nat} {n : Nat} {empty x : Verdict} {f : Nat → α → Verdict × Nat}
     (he : x ≠ empty) (ht : ∀ k, x ≠ .tryLimit k) :
     (as : List α) → (fuel : Nat) → (tryAll stop n empty fuel f as).1 = x → ∃ a ∈ as, ∃ fuel', (f fuel' a).1 = x
@@ -826,7 +825,6 @@ theorem getLast?_dropWhile {α : Type} {p : α → Bool} {y : α} (hy : p y = fa
     · exact getLast?_dropWhile hy L
     · simp [List.getLast?_cons]
 
-/-- No binding reads a trace whose last line is a request: its step responds, and no line shows the response. -/
 theorem Reads.responded [Runnable v] {s : State v} {b : PartialBinding} {lines : List (Nat × Line)} (h : Reads v s b lines) :
     unresponded lines = none := by
   induction h with
@@ -881,7 +879,6 @@ theorem FaultReads.head [Runnable v] {f : Fault} {s : State v} {b : PartialBindi
   | last hs => exact ⟨_, [], rfl, stepIn_isIn v (by rw [hs]; nofun)⟩
   | cons hs _ _ _ => exact ⟨_, _, rfl, stepIn_isIn v (by rw [hs]; nofun)⟩
 
-/-- Where a reading's rest starts with an in line, the trace splits there, keeping the window before it. -/
 theorem window_split : (more pre post : List (Nat × Line)) → afterWindow more = pre ++ post →
     (∃ x rest, pre = x :: rest ∧ x.2.isIn = true) →
     more = more.takeWhile (!·.2.isIn) ++ pre ++ post ∧ window (more.takeWhile (!·.2.isIn) ++ pre) = window more ∧
@@ -915,8 +912,6 @@ include ht hd hnil herr hcons
 -- One mutual block proves the theorems together; `windowFrom_sound` passes the invariant on without using it.
 set_option linter.unusedSectionVars false in
 mutual
-/-- What the search's verdict `x` rests on, where `P` follows from the trace's end, an error that is `x`, and a line
-that reads: some binding of the names agrees with the candidates, and `P` holds under each bind agreeing with it. -/
 theorem readFrom_sound : (lines : List (Nat × Line)) → (fuel : Nat) → (s : State v) → I s → (C : Candidates) → C.Ok →
     (readFrom v stop fuel s C lines).1 = x → ∃ β, C.Has β ∧ ∀ b, Agrees b β C → P s b lines
   | [], _, s, _, C, hC, h => by
@@ -1011,8 +1006,6 @@ theorem readFrom_passed {lines : List (Nat × Line)} {fuel : Nat} {s : State v} 
   readFrom_sound hI (x := .passed) (fun _ h => nomatch h) (fun _ _ _ h => nomatch h) (fun _ => .nil)
     (fun _ _ _ _ _ he => absurd rfl (stepIn_error he)) .cons lines fuel s hs C hC h
 
-/-- A fault verdict: under each bind agreeing with a binding of the candidates, the trace's lines up to the faulting
-one read, and that one faults by the verdict's fault. -/
 theorem readFrom_fault {lines : List (Nat × Line)} {fuel m : Nat} {f : Fault} {s : State v} (hs : I s) {C : Candidates}
     (hC : C.Ok) (h : (readFrom v stop fuel s C lines).1 = .fault m f) :
     ∃ β, C.Has β ∧ ∀ b, Agrees b β C → ∃ pre post, lines = pre ++ post ∧ FaultReads v f s b pre :=
@@ -1096,7 +1089,6 @@ theorem windowFrom_complete [Runnable v] {fail : Verdict} {n : Nat} {s : State v
       rw [hd] at heq; cases heq
       exact tryAll_complete (a := ⟨β.str k, hnm⟩) hsub _ (List.mem_attach _ _) fuel
 
-/-- The search settles on a line for a bind once it settles for every candidate set that decides the line's names. -/
 theorem readFrom_narrow [Runnable v] {s : State v} {b : PartialBinding} {n : Nat} {l : Line} {more : List (Nat × Line)}
     (hd : ∀ C β, C.Ok → C.Has β → Agrees b β C → C.undecidedIn l.inNames = none →
       ∀ fuel, (readFrom v stop fuel s C ((n, l) :: more)).1.settled stop = true) :
@@ -1121,7 +1113,6 @@ theorem readFrom_narrow [Runnable v] {s : State v} {b : PartialBinding} {n : Nat
       _ (List.mem_attach _ _) fuel
   · rename_i hu'; exact absurd hu' hu
 
-/-- A line that reads settles the search once its rest does, for every candidate set deciding its names. -/
 theorem readFrom_step [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s : State v} {b b' : PartialBinding} {n : Nat}
     {l : Line} {more : List (Nat × Line)} {r : Stepped v} {es : List (Expect v)} (hs : I s)
@@ -1210,7 +1201,6 @@ theorem getLast?_afterWindow {more : List (Nat × Line)} (n : Nat) (l : Line) (h
   | none => exact absurd (List.getLast?_eq_none_iff.1 hg) h
   | some _ => rfl
 
-/-- A trace that faults by a bind at its last line, `stop`: the search settles for that bind. -/
 theorem readFrom_fault_complete [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {f : Fault} {s : State v} {b : PartialBinding}
     {lines : List (Nat × Line)} (h : FaultReads v f s b lines) :
@@ -1261,8 +1251,6 @@ theorem readFrom_iff_of [Runnable v] {I : State v → Prop}
     cases (readFrom v none tryLimit s0 {} lines).1 <;> simp [Verdict.settled]
 
 
-/-- The search's fault verdict: under a bind of the trace's names, its lines up to the faulting one read, and that
-one faults by the verdict's fault. -/
 theorem readFrom_fault_of [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s0 : State v} (h0 : I s0)
     {tryLimit m : Nat} {f : Fault} {lines : List (Nat × Line)} (h : (readFrom v stop tryLimit s0 {} lines).1 = .fault m f) :
@@ -1270,8 +1258,6 @@ theorem readFrom_fault_of [Runnable v] {I : State v → Prop}
   obtain ⟨β, -, hr⟩ := readFrom_fault hI h0 Candidates.ok_empty h
   exact hr {} (agrees_empty β)
 
-/-- A trace that faults by a bind at its last line, a request: the search, stopping there, gives a fault at that
-line unless it runs out of tries. -/
 theorem readFrom_of_faultReads [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s0 : State v} (h0 : I s0)
     {f : Fault} {lines : List (Nat × Line)} {n : Nat} (h : FaultReads v f s0 {} lines) (hn : unresponded lines = some n)

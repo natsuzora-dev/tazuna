@@ -1,7 +1,5 @@
 import Tazuna.Ir.Core
 
-/-! What keeps `ExprAt.All`: relabelling sites, casts of the context, and a weaker property. -/
-
 namespace Tazuna.Ir
 
 section
@@ -34,7 +32,6 @@ theorem ExprAt.all_cast {Γ Γ' : List Ty} {t : Ty} (h : Γ = Γ') (e : ExprAt L
     (h ▸ e : ExprAt L G Γ' t).All P ↔ e.All P := by
   subst h; rfl
 
-/-- The expression at a type proved equal to its own. -/
 def ExprAt.castTy {Γ : List Ty} {t t' : Ty} (h : t = t') (e : ExprAt L G Γ t) : ExprAt L G Γ t' := h ▸ e
 
 theorem ExprAt.all_castTy {Γ : List Ty} {t t' : Ty} (h : t = t') (e : ExprAt L G Γ t) :
@@ -185,7 +182,6 @@ theorem Defs.all_mono : {G : List Ty} → (D : Defs G) → D.All P → D.All Q
 
 end
 
-/-- Every type the bodies name is within the type table. -/
 theorem Program.within {r : Ty} (p : Program r) : p.defs.Within p.types.length := Defs.all_mono (fun _ h => h.1) _ p.ok
 
 end Tazuna.Ir

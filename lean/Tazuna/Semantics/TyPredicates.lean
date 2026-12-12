@@ -100,7 +100,6 @@ def Ty.isKeyableFields : List (Field Ty) → Bool
 end
 
 mutual
-/-- Whether every table the type holds has a keyable key. -/
 def Ty.keysKeyable : Ty → Bool
   | .list t | .bag t => Ty.keysKeyable t
   | .tuple ts => Ty.keysKeyables ts
@@ -243,7 +242,6 @@ theorem isStructureFree_of_embeddable (t : Ty) (h : t.embeddable = true) : t.isS
 theorem embeddable_of_sorted (t : Ty) (hs : t.sorted = true) (hd : t.isStructureFree = true) : t.embeddable = true := by
   simp [Ty.embeddable, hs, hd]
 
-/-! How `embeddable` reads on each constructor, as the recursions over a type need it. -/
 theorem Ty.embeddable_table {k v : Ty} : (Ty.table k v).embeddable = (k.embeddable && v.embeddable) := by
   simp only [Ty.embeddable, Ty.sorted, Ty.isStructureFree]; cases k.sorted <;> cases v.sorted <;> simp
 theorem Ty.embeddable_dsl {k : Dsl} {ts : List Ty} : (Ty.dsl k ts).embeddable = (k == .fresh) := by

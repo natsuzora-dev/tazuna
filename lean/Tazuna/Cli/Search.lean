@@ -24,7 +24,6 @@ structure DepthCell {c : CheckedSpec} (s : CheckedService c) (d : Nat) where
   claimed : IO.Ref Bool
   run : IO.Promise (DepthRun s d)
 
-/-- Search's runs of each depth below `n`. -/
 abbrev Depths {c : CheckedSpec} (s : CheckedService c) (n : Nat) : Type := (j : Fin n) → DepthCell s j
 
 section
@@ -261,12 +260,11 @@ inductive Searched {c : CheckedSpec} (s : CheckedService c) where
     {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L c.P s.v s.senv g) (hd : dead = breakDead g asks)
     (r : SearchEnd s cube dead (Built (breakTrace (c.checked s.v s.mem) g)))
 
-/-- The target a search was of. -/
 def Searched.target {c : CheckedSpec} {s : CheckedService c} : Searched s → Target
   | .reach g .. => .behavior g
   | .brk g .. => .fault g
 
-/-- What a target's search came to, as explore's result is: its fields come from the search's result, as its theorem
+/-- What a target's search came to, as explore's is: its fields come from the search's end, as its theorem
 reads it; and the trace of a run it found. -/
 def Searched.later {c : CheckedSpec} {s : CheckedService c} (file : String) (firing : List Assumed) :
     (res : Searched s) → Later res.target × Option TraceFile
@@ -277,7 +275,7 @@ def Searched.later {c : CheckedSpec} {s : CheckedService c} (file : String) (fir
   | .reach _ _ (.undecided u _) => (.opened (u.whole .search), none)
   | .brk _ _ _ _ (.undecided u _) => (.opened (u.whole .search), none)
 
-/-- The test input file of a target search judged, with the trace it found. -/
+/-- The example file of a target search judged, with the trace it found. -/
 abbrev Found := Option (String × Option TraceFile)
 
 def searchStage (r : Session) (p : Proven r.cm.checked) (e : Explored r.cm.checked) :

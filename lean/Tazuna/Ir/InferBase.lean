@@ -15,8 +15,6 @@ open Elab (E Failure Placed Sig)
 open Unify (ITy Head Subst Ext)
 open Typed (Sc)
 
-/-- How inference may apply each head: a name at as many arguments as it takes as a type, and a type variable only
-if it is one of the function's own. -/
 def Wp (T : List TypeDecl) (rigid : List String) : Head → Nat → Prop
   | .con n, k => Elab.conArity T n = some k
   | .var n, _ => n ∈ rigid
@@ -24,7 +22,6 @@ def Wp (T : List TypeDecl) (rigid : List String) : Head → Nat → Prop
 
 variable {P : Head → Nat → Prop}
 
-/-- Inference's state: the next fresh variable, and the substitution so far, whose bindings `P` allows. -/
 structure St (P : Head → Nat → Prop) where
   next : Nat
   sub : Subst
@@ -32,7 +29,6 @@ structure St (P : Head → Nat → Prop) where
 
 def St.empty : St P := ⟨0, Subst.empty, Unify.Subst.wf_empty⟩
 
-/-- A step from `s`: the state after, whose substitution refines `s`'s, and a value read in it. -/
 structure Out (s : St P) (α : St P → Type) where
   st : St P
   ext : Ext s.sub st.sub
@@ -53,7 +49,6 @@ def strT : ITy := con "String" []
 def boolT : ITy := con "Bool" []
 
 mutual
-/-- The type inference settled on: an inference variable nothing bound is `Nil`. -/
 def settled : ITy → SurfaceTy
   | .mvar _ => .con "Nil" []
   | .app (.con n) args => .con n (settleds args)
@@ -74,7 +69,6 @@ theorem applys_eq (σ : List (Nat × ITy)) : (ts : List ITy) → ITy.applys σ t
   | [] => rfl
   | t :: ts => by simp [ITy.applys, applys_eq σ ts]
 
-/-- A type as the substitution `σ` settles it. -/
 def Sg (σ : List (Nat × ITy)) (t : ITy) : SurfaceTy := settled (t.apply σ)
 
 @[simp] theorem Sg_con {σ : List (Nat × ITy)} {n : String} {args : List ITy} :
@@ -91,7 +85,6 @@ def Sg (σ : List (Nat × ITy)) (t : ITy) : SurfaceTy := settled (t.apply σ)
 @[simp] theorem Sg_rigid {σ : List (Nat × ITy)} {n : String} : Sg σ (rigid n) = .var n := by
   simp [Sg, rigid, ITy.apply, ITy.applys, settled]
 
-/-- The scope as the substitution `σ` settles it. -/
 def scS (σ : List (Nat × ITy)) (sc : List (String × ITy)) : Sc := sc.map fun p => (p.1, Sg σ p.2)
 
 @[simp] theorem scS_append {σ : List (Nat × ITy)} {a b : List (String × ITy)} : scS σ (a ++ b) = scS σ a ++ scS σ b := by
@@ -109,7 +102,6 @@ theorem lookup_scS {σ : List (Nat × ITy)} {n : String} : (sc : List (String ×
     simp only [scS_cons, List.lookup]
     split <;> simp_all [lookup_scS sc]
 
-/-- `P` of every refinement of `s`. -/
 def Holds (s : Subst) (P : List (Nat × ITy) → Prop) : Prop := ∀ s' : Subst, Ext s s' → P s'.pairs
 
 theorem Holds.mono {a b : Subst} {P : List (Nat × ITy) → Prop} (h : Holds a P) (e : Ext a b) : Holds b P :=
@@ -119,7 +111,6 @@ theorem Holds.mono {a b : Subst} {P : List (Nat × ITy) → Prop} (h : Holds a P
 
 theorem Holds.all {s : Subst} (P : List (Nat × ITy) → Prop) (h : ∀ σ, P σ) : Holds s P := fun s' _ => h s'.pairs
 
-/-- What the substitution already resolved, every refinement settles alike. -/
 theorem holds_prune (s : Subst) (t : ITy) : Holds s fun σ => Sg σ (t.apply s.pairs) = Sg σ t :=
   fun _ e => by simp only [Sg]; rw [e t]
 
@@ -141,7 +132,6 @@ def showSurface : SurfaceTy → String
 
 def shown (s : St P) (t : ITy) : String := showSurface (settled (t.apply s.sub.pairs))
 
-/-- `want` and `got` made one type: every refinement settles them alike. -/
 def unifyAt (pos : At) (want got : ITy) (hw : want.Wf P) (hg : got.Wf P) (s : St P) :
     IM s fun s' => PLift (Holds s'.sub fun σ => Sg σ want = Sg σ got) :=
   match h : Unify.unify s.sub want got with
@@ -150,7 +140,6 @@ def unifyAt (pos : At) (want got : ITy) (hw : want.Wf P) (hg : got.Wf P) (s : St
   | none => fail pos s!"expected {shown s want}, found {shown s got}"
 
 mutual
-/-- A source type: each type variable as `v` gives it, a fresh variable where `v` gives none, and each hole fresh. -/
 def ofSurface (v : String → Option ITy) : SurfaceTy → (s : St P) → Out s fun _ => ITy
   | .hole _, s => fresh s
   | .var n, s => match v n with
@@ -170,22 +159,17 @@ def ofSurfaces (v : String → Option ITy) : List SurfaceTy → (s : St P) → O
     ⟨s2, e1.trans e2, t :: ts⟩
 end
 
-/-- A type the IR writes, read where the IR is: each name names a type at as many arguments as it takes, and a hole
-stands only where `holes` allows one. -/
 def checkWritten (T : List TypeDecl) (holes : Bool) (pos : At) (a : SurfaceTy) :
     Except Failure (PLift (Elab.writtenTyError T holes a = none)) :=
   match Elab.writtenTyError T holes a with
   | some m => fail pos m
   | none => pure ⟨rfl⟩
 
-/-- A source annotation: a type variable in `rigid` is the function's own; another, and a hole, is fresh. -/
 def annotation (rigidVars : List String) : SurfaceTy → (s : St P) → Out s fun _ => ITy :=
   ofSurface fun n => if rigidVars.contains n then some (rigid n) else none
 
-/-- A type the source writes with only the function's own type variables. -/
 def ofRigid : SurfaceTy → (s : St P) → Out s fun _ => ITy := ofSurface fun n => some (rigid n)
 
-/-- A signature's type with its type variables replaced. -/
 def instantiate (by_ : List (String × ITy)) : SurfaceTy → (s : St P) → Out s fun _ => ITy :=
   ofSurface fun n => some (match by_.lookup n with
     | some t => t
@@ -232,7 +216,6 @@ theorem length_ofSurfaces (v : String → Option ITy) : (tys : List SurfaceTy) �
   | a :: as, s => by simp [ofSurfaces, length_ofSurfaces v as]
 
 mutual
-/-- A source type without holes, read with only the function's own type variables, settles to itself. -/
 theorem settled_ofRigid (σ : List (Nat × ITy)) : (ty : SurfaceTy) → (s : St P) → ty.holeFree = true →
     Sg σ (ofSurface (fun n => some (rigid n)) ty s).val = ty
   | .hole _, _, h => by simp [SurfaceTy.holeFree] at h
@@ -291,7 +274,6 @@ theorem wfs_ofSurfaces {v : String → Option ITy} {V : String → Prop} {holes 
   | a :: as, s, ⟨h, hs⟩ => ⟨wf_ofSurface hv a s h, wfs_ofSurfaces hv as _ hs⟩
 end
 
-/-- An annotation's type variable is the function's own or fresh. -/
 theorem wf_annotation {V : String → Prop} {holes : Bool} {a : SurfaceTy} (s : St P) (h : Elab.WfTy T V holes a) :
     (annotation rg a s).val.Wf (Wp T rg) :=
   wf_ofSurface (fun n t _ hn => by
@@ -311,7 +293,6 @@ theorem lookup_zip_mem {β : Type} {n : String} : (l : List String) → (m : Lis
     · obtain ⟨t, ht, he⟩ := lookup_zip_mem l m (by simpa [hx] using hn) (by simpa using hl)
       exact ⟨t, List.mem_cons_of_mem _ ht, by simp [List.lookup, show (n == x) = false by simpa using hx, he]⟩
 
-/-- A signature's type instantiated at well-formed types, one per type variable. -/
 theorem wf_instantiate {tvars : List String} {ts : List ITy} (hl : tvars.length = ts.length)
     (hts : ∀ t ∈ ts, t.Wf (Wp T rg)) {holes : Bool} {ty : SurfaceTy} (s : St P)
     (h : Elab.WfTy T (· ∈ tvars) holes ty) : (instantiate (tvars.zip ts) ty s).val.Wf (Wp T rg) :=
@@ -321,7 +302,6 @@ theorem wf_instantiate {tvars : List String} {ts : List ITy} (hl : tvars.length 
     subst ht; exact hts u hu) ty s h
 
 mutual
-/-- A well-formed type settles to a well-formed type without holes: an unbound variable is `Nil`. -/
 theorem settled_wf (hT : TableOk T) : (t : ITy) → t.Wf (Wp T rg) → Elab.WfTy T (· ∈ rg) false (settled t)
   | .mvar _, _ => ⟨Elab.conArity_nil hT, trivial⟩
   | .app (.con _) args, ⟨ha, hs⟩ => ⟨by rw [settleds_eq, List.length_map]; exact ha, settleds_wf hT args hs⟩
@@ -335,7 +315,6 @@ theorem settleds_wf (hT : TableOk T) : (ts : List ITy) → ITy.Wfs (Wp T rg) ts 
   | t :: ts, ⟨h, hs⟩ => ⟨settled_wf hT t h, settleds_wf hT ts hs⟩
 end
 
-/-- A well-formed type settles, under well-formed bindings, to a well-formed type without holes. -/
 theorem wf_Sg (hT : TableOk T) {σ : List (Nat × ITy)} (hσ : ∀ p ∈ σ, p.2.Wf (Wp T rg)) {t : ITy}
     (ht : t.Wf (Wp T rg)) : Elab.WfTy T (· ∈ rg) false (Sg σ t) :=
   settled_wf hT _ (Unify.wf_apply hσ t ht)

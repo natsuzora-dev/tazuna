@@ -1,8 +1,5 @@
 import Tazuna.Ir.ExprWithin
 
-/-! A kept function's body read in a scope of only the variables it captures: the variables an expression reads
-(`usesE`), and the expression with each of them renamed into a smaller context (`ExprAt.restrict`). -/
-
 namespace Tazuna.Ir
 
 section
@@ -47,7 +44,6 @@ def usesC {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (d : Nat) : Cl
   | @ClausesAt.guarded _ _ _ _ _ _ _ Δ _ g body rest => usesE (d + Δ.length) g ++ usesE (d + Δ.length) body ++ usesC d rest
 end
 
-/-- Where each variable of `U` in `Γ` stands in `Γ'`, at the same type. -/
 abbrev Ren (Γ Γ' : List Ty) (U : List Nat) : Type :=
   ∀ i t, i ∈ U → Γ[i]? = some t → {j : Nat // Γ'[j]? = some t}
 
@@ -58,7 +54,6 @@ theorem uses_append_len {pre ps : List Ty} {i : Nat} {us : Nat → List Nat} (h 
   rwa [List.length_append, Nat.add_comm] at h
 
 mutual
-/-- The expression in the context `pre ++ Γ'`, each variable it reads below `pre` renamed by `ρ`. -/
 def ExprAt.restrict (pre : List Ty) {Δ : List Ty} {t : Ty} (hΔ : Δ = pre ++ Γ) :
     (e : ExprAt L G Δ t) → (∀ i ∈ usesE pre.length e, i ∈ U) → ExprAt L G (pre ++ Γ') t
   | .var v, hu =>

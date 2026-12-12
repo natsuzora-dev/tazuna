@@ -9,7 +9,6 @@ namespace Tazuna.Ir
 
 namespace Bracket
 
-/-- The parentheses a text opens and does not close. -/
 def depth : List Char → Int
   | [] => 0
   | c :: s => (if c = '(' then 1 else if c = ')' then -1 else 0) + depth s
@@ -18,13 +17,10 @@ theorem depth_append : (a b : List Char) → depth (a ++ b) = depth a + depth b
   | [], _ => by simp [depth]
   | c :: a, b => by simp only [List.cons_append, depth, depth_append a b]; omega
 
-/-- Every parenthesis the text closes it opened before, and it closes each it opens. -/
 def Bal (s : List Char) : Prop := depth s = 0 ∧ ∀ p q, s = p ++ q → 0 ≤ depth p
 
-/-- A text that splits back out of a list joined by `, `: balanced, nonempty, and every comma inside parentheses. -/
 def Item (s : List Char) : Prop := Bal s ∧ s ≠ [] ∧ ∀ p q, s = p ++ ',' :: q → 0 < depth p
 
-/-- A text without parentheses or commas. -/
 abbrev Unpunctuated (s : List Char) : Prop := '(' ∉ s ∧ ')' ∉ s ∧ ',' ∉ s
 
 theorem depth_noParen : {s : List Char} → '(' ∉ s → ')' ∉ s → depth s = 0
@@ -74,7 +70,6 @@ theorem bal_wrap {a : List Char} (ha : Bal a) : Bal ('(' :: (a ++ [')'])) := by
     · have := ha.2 p r rfl
       simp only [depth, ite_true]; omega
 
-/-- A balanced text followed by `)` splits there: the `)` closes nothing the text opened. -/
 theorem close_inj {a b x y : List Char} (ha : Bal a) (hb : Bal b) (h : a ++ ')' :: x = b ++ ')' :: y) :
     a = b ∧ x = y := by
   rcases prefix_cases h with ⟨r, rfl, hr⟩ | ⟨r, rfl, hr⟩
@@ -111,7 +106,6 @@ theorem bal_intercalate : (xs : List (List Char)) → (∀ x ∈ xs, Bal x) → 
     · exact bal_append (bal_noParen (by decide) (by decide) : Bal [',', ' '])
         (bal_intercalate xs fun z hz => h z (List.mem_cons_of_mem _ hz))
 
-/-- Two items followed by nothing or a comma are one item. -/
 theorem first_item {a b s t : List Char} (ha : Item a) (hb : Item b) (h : a ++ s = b ++ t)
     (hs : s = [] ∨ s.head? = some ',') (ht : t = [] ∨ t.head? = some ',') : a = b := by
   have side : ∀ {a b s t : List Char}, Item a → Item b → a ++ s = b ++ t → (s = [] ∨ s.head? = some ',') →
@@ -133,7 +127,6 @@ theorem first_item {a b s t : List Char} (ha : Item a) (hb : Item b) (h : a ++ s
   · have := side ha hb h hs r hr; subst this; simpa using hr.symm
   · have := side hb ha h.symm ht r hr; subst this; simpa using hr
 
-/-- Texts that each split back out of `, ` are the ones joined. -/
 theorem intercalate_inj : (xs ys : List (List Char)) → (∀ x ∈ xs, Item x) → (∀ y ∈ ys, Item y) →
     [',', ' '].intercalate xs = [',', ' '].intercalate ys → xs = ys
   | [], [], _, _, _ => rfl
@@ -185,7 +178,6 @@ theorem item_wrap {n L : List Char} (hn : Unpunctuated n) (hL : Bal L) : Item (n
       obtain ⟨rfl, -⟩ := hr
       exact absurd (List.mem_append_right p List.mem_cons_self) hn.2.2
 
-/-- The text of `applied`, as characters. -/
 theorem toList_applied (n : String) (strs : List String) :
     (applied n strs).toList = n.toList ++
       (if strs = [] then [] else '(' :: ([',', ' '].intercalate (strs.map String.toList) ++ [')'])) := by
@@ -194,10 +186,8 @@ theorem toList_applied (n : String) (strs : List String) :
   | nil => simp
   | cons s ss => simp
 
-/-- `s` is the text of `u`, whatever proof that `u` is within the table gives it. -/
 def Shows (T : List TypeDecl) (u : Ty) (s : String) : Prop := ∃ hu : u.within T.length = true, s = Elab.showTy T u hu
 
-/-- `strs` are the texts of `args`, one for one. -/
 def ShowsAll (T : List TypeDecl) : List Ty → List String → Prop
   | [], [] => True
   | u :: us, s :: ss => Shows T u s ∧ ShowsAll T us ss
@@ -211,7 +201,6 @@ theorem shows_attach {T : List TypeDecl} (args : List Ty) (f : ∀ u ∈ args, u
     simp only [List.attach_cons, List.map_cons, List.map_map]
     exact ⟨⟨f a (by simp), rfl⟩, by simpa [Function.comp_def] using ih fun u hu => f u (List.mem_cons_of_mem _ hu)⟩
 
-/-- What a type's text is, by its head, for a type that is no kept function. -/
 theorem showTy_shape {T : List TypeDecl} {t : Ty} (h : t.within T.length = true)
     (hk : ∀ u, t ≠ .dsl .closure [u] ∧ t ≠ .dsl .requestClosure [u]) :
     (∃ n args strs, t.head = .named n args ∧ ShowsAll T args strs ∧ Elab.showTy T t h = applied n strs) ∨
@@ -285,10 +274,8 @@ theorem Ty.built_param {T : List TypeDecl} : {t : Ty} → t.Built T → {k : Nat
   | .point .ms, _, _ | .span, _, _ | .id, _, _ | .dsl .., _, _ | .adt .., _, _ | .tuple _, _, _ | .fn .., _, _ => by
     simp [Ty.head]
 
-/-- Every name a type's head shows is a nonempty text without parentheses or commas, and neither `#` nor `fn`. -/
 abbrev NameOk (n : String) : Prop := Unpunctuated n.toList ∧ n.toList ≠ [] ∧ n.toList ≠ ['#'] ∧ n.toList ≠ ['f', 'n']
 
-/-- The names a named head shows. -/
 def namedNames : List String :=
   ["Int", "String", "Bool", "List"] ++ [Opaque.bag, .table, .date, .duration, .instant, .id].map (·.type.qualified) ++
     Dsl.all.map (DslModule.tazuna.name ++ "." ++ ·.name)
@@ -321,7 +308,6 @@ theorem TableOk.nameOk {T : List TypeDecl} (hT : TableOk T) {i : Nat} (hi : i < 
     exact this _ hd
   · exact qualified_nameOk hq
 
-/-- A named head's name is no declaration's of a well-formed table. -/
 theorem TableOk.named_ne {T : List TypeDecl} (hT : TableOk T) {t : Ty} {n : String} {args : List Ty}
     (h : t.head = .named n args) {i : Nat} (hi : i < T.length) : T[i].name ≠ n := by
   intro he
@@ -397,7 +383,6 @@ theorem showTy_item {T : List TypeDecl} (hT : TableOk T) : ∀ (N : Nat) (t : Ty
       simpa using this
     · exact absurd hh (Ty.built_param hc)
 
-/-- The text before the first opening parenthesis: the name a type's text starts with. -/
 def key (x : List Char) : List Char := x.takeWhile (· != '(')
 
 theorem key_noParen : {n X : List Char} → '(' ∉ n → (X = [] ∨ X.head? = some '(') → key (n ++ X) = n
@@ -413,7 +398,6 @@ theorem key_noParen : {n X : List Char} → '(' ∉ n → (X = [] ∨ X.head? = 
     simp only [key] at this ⊢
     simp [Ne.symm hn.1, this]
 
-/-- The characters of a list joined by `, ` inside parentheses after a name. -/
 abbrev wrapped (strs : List String) : List Char := '(' :: ([',', ' '].intercalate (strs.map String.toList) ++ [')'])
 
 theorem applied_eq (n : String) (strs : List String) :
@@ -452,7 +436,6 @@ theorem applied_inj {n : String} {strs1 strs2 : List String} (h1 : ∀ x ∈ str
   · cases h
   · exact wrapped_inj h1 h2 h
 
-/-- A type whose head is named by `n` with arguments `a`, as `Ty.head` writes it. -/
 def fromNamed (n : String) (a : List Ty) : Ty :=
   if n = "Int" then .int else if n = "String" then .str else if n = "Bool" then .bool
   else if n = Opaque.date.type.qualified then .point .day else if n = Opaque.instant.type.qualified then .point .ms
@@ -505,7 +488,6 @@ theorem TableOk.name_inj {T : List TypeDecl} (hT : TableOk T) {i j : Nat} (hi : 
   exact this (by simpa using h)
 
 set_option linter.unusedSimpArgs false in
-/-- Ground types as loading builds them that read alike are one type. -/
 theorem showTy_inj {T : List TypeDecl} (hT : TableOk T) : ∀ (N : Nat) (t u : Ty) (ht : t.within T.length = true)
     (hu : u.within T.length = true), sizeOf t < N → t.Built T → u.Built T →
     Elab.showTy T t ht = Elab.showTy T u hu → t = u
@@ -659,7 +641,6 @@ theorem opaqueTy_built {T : List TypeDecl} {name : String} {args : List Ty} {t :
       exact ⟨by simpa using hk, Ty.builts_iff.2 ha⟩
     · cases hm
 
-/-- `Ty.Built` is closed under `toTy`: a declared type it builds has its declaration's variants. -/
 theorem built_closed (T : List TypeDecl) : ToTyClosed T (Ty.Built T) where
   int := trivial
   str := trivial

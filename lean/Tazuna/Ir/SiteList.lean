@@ -1,8 +1,5 @@
 import Tazuna.Ir.Core
 
-/-! How relabelling a body's sites changes the sites it lists: `relabelFrom` gives the `i`-th site `f (k + i)`, and
-`mapSitesIn` keeps each site's place. -/
-
 namespace Tazuna.Ir
 
 variable {L L' : Type} {G : List Ty}
@@ -84,7 +81,6 @@ end
 
 end
 
-/-- Ranks of `k` sites that a permutation of `range k` gives are distinct. -/
 theorem rank_nodup {owner : String} {ranked : List Nat} (hp : ranked.Perm (List.range ranked.length)) (k : Nat)
     (hk : k = ranked.length) :
     ((List.range' 0 k).map fun i => (⟨owner, ranked.idxOf i + 1⟩ : SiteName)).Nodup := by

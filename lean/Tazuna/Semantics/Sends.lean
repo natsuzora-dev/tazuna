@@ -173,8 +173,6 @@ theorem sent_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).d
 theorem Prim.ok_length {p : Prim} {args : List Ty} (h : p.ok args = true) : args.length = p.sig.tvars.length :=
   (Prim.ok_iff.1 h).1
 
-/-- A primitive's value holds only handles of `H` and sends only own handles of `S`, given that the handle it
-makes is one of `H` and that a send it is, taken as a value, may send any handle of `H`. -/
 theorem Prim.sent (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true)
     (hh : ∀ x ∈ handleOf p args pl.lit, x ∈ H) (hs : p.sends = true → ∀ x ∈ H, x ∈ S) :
     Sent H S (p.ty.inst args) (p.den pl args h) := by
@@ -447,8 +445,6 @@ theorem globalCallAt_mem {Γ ts : List Ty} {args : Exprs G Γ ts} {y : AnyVar G}
     · cases hy
 
 mutual
-/-- An expression's value is `Sent` at `H` and `S` where the handles written in it are of `H` and named, each send
-written in it sends a handle of `S`, and so do the globals it names. -/
 theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
     (∀ x ∈ e.collect handlesV, x ∈ H) → (∀ w ∈ e.collect (sendsV D), ∀ x ∈ w.handlesIn H, x ∈ S) →
     (∀ y ∈ e.collect globalsV, GlobalSent D H S y) → (ρ : Ty.dens Γ) → Sents H S Γ ρ →
@@ -589,7 +585,6 @@ end
 
 end
 
-/-- A global's value is `Sent` wherever what its body uses is, at each `H` and `S`. -/
 theorem Defs.sent : {G : List Ty} → (D : Defs G) → {t : Ty} → (y : Var G t) → (H S : List HandleSite) →
     GlobalSent D H S ⟨t, y⟩ → Sent H S t (y.get D.eval)
   | _ :: _, .snoc defs _ body, _, .here, H, S, hy => by
@@ -601,8 +596,6 @@ theorem Defs.sent : {G : List Ty} → (D : Defs G) → {t : Ty} → (y : Var G t
   | _ :: _, .snoc defs _ _, _, .there v, H, S, hy =>
     Defs.sent defs v H S (by simpa [GlobalSent, Defs.usesAt, Defs.uses, Var.entry_there] using hy)
 
-/-- A closure's value is `Sent` at `H` and `S` where the handles its body uses, through the globals it calls too, are
-of `H` and named, and each send there sends a handle of `S`: what it captured is structure-free. -/
 theorem Closure.sent {t : Ty} (f : Closure t) {H S : List HandleSite}
     (hh : ∀ x ∈ f.uses handlesC, x ∈ H) (hs : ∀ w ∈ f.uses sendsC, ∀ x ∈ w.handlesIn H, x ∈ S) :
     Sent H S t f.eval := by

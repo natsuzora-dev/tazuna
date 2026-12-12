@@ -1,8 +1,5 @@
 import Tazuna.Ir.TyRel
 
-/-! A well-formed source type: every name names a type at as many arguments as it takes, each type variable is one the
-reader binds, and a hole stands only where one may. `toTy` reads every such type without failing. -/
-
 namespace Tazuna.Ir.Elab
 
 open Surface (SurfaceTy)
@@ -11,8 +8,6 @@ section
 variable (T : List TypeDecl)
 
 mutual
-/-- The type names only types, each at as many arguments as it takes (`conArity`), only type variables `V` holds, and
-holes only where `holes` allows them. -/
 def WfTy (V : String → Prop) (holes : Bool) : SurfaceTy → Prop
   | .con n args => conArity T n = some args.length ∧ WfTys V holes args
   | .fn ps r => WfTys V holes ps ∧ WfTy V holes r
@@ -48,7 +43,6 @@ theorem WfTys.mono {V V' : String → Prop} {holes : Bool} (hV : ∀ n, V n → 
 end
 
 mutual
-/-- A type the IR writes that `writtenTyError` passes is well formed, its type variables aside. -/
 theorem writtenTyError_wf {holes : Bool} : (s : SurfaceTy) → writtenTyError T holes s = none →
     WfTy T (fun _ => True) holes s
   | .con n args, h => by
@@ -117,7 +111,6 @@ decreasing_by
     | (have := List.sizeOf_lt_of_mem (by assumption : _ ∈ ps); simp; omega)
     | (simp; omega)
 
-/-- Each type variable of a type is one `tvarsOf` collects, whatever it starts from. -/
 theorem wfTy_tvarsOf {holes : Bool} : (s : SurfaceTy) → WfTy T (fun _ => True) holes s →
     WfTy T (fun n => ∀ acc, n ∈ tvarsOf acc s) holes s
   | .var m, _ => fun acc => by
@@ -159,7 +152,6 @@ theorem index_of_find {α : Type} {p : α → Bool} {l : List α} {a : α} (h : 
   obtain ⟨i, hi, he⟩ := Option.bind_eq_some_iff.1 h
   exact ⟨i, hi, he⟩
 
-/-- A name no built-in type has names the opaque type it finds. -/
 theorem conArity_opaque {n : String} (hb : builtinName n = false) {m : Nat}
     (h : (opaqueTypes.find? (·.qualified == n)).map (·.params.length) = some m) : conArity T n = some m := by
   simp only [builtinName, Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq] at hb
@@ -172,7 +164,6 @@ theorem conArity_opaque {n : String} (hb : builtinName n = false) {m : Nat}
   | none => rw [ho] at h; cases h
   | some o => rw [ho] at h; exact h
 
-/-- A declaration of a well-formed table names itself at as many arguments as it has parameters. -/
 theorem conArity_decl (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = some d) :
     conArity T d.name = some d.params.length := by
   obtain ⟨hi, hb, ho⟩ := hT.name_decl hd
@@ -190,14 +181,12 @@ theorem conArity_decl (hT : TableOk T) {i : Nat} {d : TypeDecl} (hd : T[i]? = so
   simp only [typeIndex] at hi
   simp [hi, hd]
 
-/-- `Nil`, the first declaration of a well-formed table, takes no arguments. -/
 theorem conArity_nil (hT : TableOk T) : conArity T "Nil" = some 0 := conArity_decl hT hT.nil
 
 theorem opaque_dsl_arity : Dsl.all.all (fun k => k.kept ||
     (opaqueTypes.find? (·.qualified == DslModule.tazuna.name ++ "." ++ k.name)).map (·.params.length) ==
       some k.decl.2.1.length) = true := by decide
 
-/-- The `tazuna` type a kind other than a kept one names takes as many arguments as the kind. -/
 theorem conArity_dsl {k : Dsl} (hk : k.kept = false) :
     conArity T (DslModule.tazuna.name ++ "." ++ k.name) = some k.decl.2.1.length := by
   have h := List.all_eq_true.1 opaque_dsl_arity k (Dsl.mem_all k)
@@ -209,7 +198,6 @@ section
 variable {σ : List (String × Ty)} {V : String → Prop}
 
 mutual
-/-- `toTy` reads every well-formed type without a hole whose type variables `σ` binds. -/
 theorem toTy_ok (hV : ∀ n, V n → ∃ u, σ.lookup n = some u) : (s : SurfaceTy) → WfTy T V false s →
     ∃ u, toTy T σ s = .ok u
   | .con n args, ⟨ha, hs⟩ => by

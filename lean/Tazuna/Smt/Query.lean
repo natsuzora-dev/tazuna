@@ -23,7 +23,6 @@ theorem _root_.Tazuna.Ir.QueryEntry.structureFree {d : Ty} {s : Side} (q : Query
   simp_all [Side.queryContext, Ty.queryContext, Ty.ownQueryContext, Ty.isStructureFree,
     Ty.isStructureFreess, Ty.isStructureFreeFields]
 
-/-- An outside query's callers are of a structure-free type: its context holds one. -/
 theorem _root_.Tazuna.Ir.QueryEntry.caller_isStructureFree {d c : Ty} (q : QueryV d c) : c.isStructureFree = true := by
   have h := q.structureFree.context
   simp_all [Side.queryContext, Ty.queryContext, Ty.isStructureFree, Ty.isStructureFreess,

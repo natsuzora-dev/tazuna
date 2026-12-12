@@ -59,7 +59,6 @@ def undN (y : Tree Name) : List Name := y.leaves.filter (und ∘ bn)
 
 abbrev Cons := List (List Key × List Name)
 
-/-- The item of a one-item list. -/
 def one? {α : Type} : List α → Option α
   | [a] => some a
   | _ => none

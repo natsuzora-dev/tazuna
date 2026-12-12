@@ -18,8 +18,6 @@ theorem stop_comma (r : List Char) : Stop (',' :: r) := by simp [Stop]
 theorem stop_close (r : List Char) : Stop (']' :: r) := by simp [Stop]
 theorem stop_brace (r : List Char) : Stop ('}' :: r) := by simp [Stop]
 
-/-! ### Strings -/
-
 theorem hexVal_hexDigit : ∀ d < 16, hexVal (hexDigit d) = some d := by decide
 
 theorem strBody_esc (acc : List Char) (c : Char) (cs : List Char) :
@@ -58,8 +56,6 @@ theorem strBody_strChars (s : String) (rest : List Char) :
     strBody [] (s.toList.flatMap escChar ++ '"' :: rest) = .ok (s, rest) := by
   simp [strBody_escChar]
 
-/-! ### Numbers -/
-
 theorem digit_facts : ∀ d < 10, isDigit (Nat.digitChar d) = true ∧ (Nat.digitChar d).toNat - '0'.toNat = d ∧
     (Nat.digitChar d ≠ '-') ∧ (d ≠ 0 → '1' ≤ Nat.digitChar d ∧ Nat.digitChar d ≤ '9') := by decide
 
@@ -90,7 +86,6 @@ theorem digitsFrom_stop (acc : Nat) {rest : List Char} (h : Stop rest) : digitsF
   | [], _ => rfl
   | c :: cs, h => rcases h c rfl with rfl | rfl | rfl <;> simp [digitsFrom, isDigit]
 
-/-- The first character of a number's digits: `0` alone, otherwise 1 to 9. -/
 theorem natChars_head (n : Nat) : (n = 0 ∧ natChars n = ['0']) ∨
     ∃ c cs, natChars n = c :: cs ∧ '1' ≤ c ∧ c ≤ '9' ∧ c.toNat - '0'.toNat ≠ 0 := by
   induction n using Nat.strongRecOn with
@@ -147,8 +142,6 @@ theorem numPart_intChars (i : Int) {rest : List Char} (h : Stop rest) :
     simp only [intChars, List.cons_append, numPart, natPart_natChars _ h]
     rfl
 
-/-! ### Values -/
-
 mutual
 /-- The depth of `value`, `items` and `members` calls reading the value's text. -/
 def Wire.cost : Wire → Nat
@@ -170,7 +163,6 @@ theorem digit_head {c : Char} (h1 : '0' ≤ c) (h2 : c ≤ '9') :
     refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩ <;> rintro rfl <;> exact absurd h1 (by decide)
   all_goals rintro rfl; first | exact absurd h1 (by decide) | exact absurd h2 (by decide)
 
-/-- A printed number starts with `-` or a digit. -/
 theorem intChars_head (n : Int) : ∃ c t, intChars n = c :: t ∧ (c = '-' ∨ ('0' ≤ c ∧ c ≤ '9')) := by
   cases n with
   | negSucc n => exact ⟨_, _, rfl, .inl rfl⟩
@@ -179,7 +171,6 @@ theorem intChars_head (n : Int) : ∃ c t, intChars n = c :: t ∧ (c = '-' ∨ 
     · exact ⟨'0', [], by simp [intChars, h0], .inr ⟨by decide, by decide⟩⟩
     · exact ⟨c, cs, by simp [intChars, hc], .inr ⟨Char.le_trans (show '0' ≤ '1' by decide) h1, h2⟩⟩
 
-/-- A printed value starts with a character that is not a space and closes nothing. -/
 theorem chars_head (w : Wire) : ∃ c t, w.chars = c :: t ∧ isWs c = false ∧ c ≠ ']' ∧ c ≠ '}' ∧ c ≠ ',' := by
   cases w with
   | null => exact ⟨_, _, rfl, rfl, by decide, by decide, by decide⟩
@@ -473,7 +464,6 @@ theorem Wire.canonKvs_canonical : (kvs : List (String × Wire)) → {cs : List (
         · exact Wire.canonKvs_canonical kvs e' kv hkv
 end
 
-/-- Reading a canonical value's printed text gives the value back. -/
 theorem Wire.parse_print (w : Wire) (hc : w.Canonical) : Wire.parse w.print = .ok w := by
   have hv := value_chars w (2 * w.chars.length + 2) (by have := cost_le w hc; omega) hc [] stop_nil
   have hs := skipWs_chars w []
@@ -583,7 +573,6 @@ theorem read_canonical (fuel : Nat) :
           · cases h
       · cases h
 
-/-- Every value read is canonical: its objects' keys ascend. -/
 theorem Wire.parse_canonical {text : String} {w : Wire} (h : Wire.parse text = .ok w) : w.Canonical := by
   simp only [Wire.parse] at h
   split at h
@@ -596,13 +585,11 @@ theorem Wire.parse_canonical {text : String} {w : Wire} (h : Wire.parse text = .
     · cases hr
   · cases h
 
-/-- Two canonical values print the same text only when they are the same value. -/
 theorem Wire.print_inj {a b : Wire} (ha : a.Canonical) (hb : b.Canonical) (h : a.print = b.print) : a = b := by
   have := Wire.parse_print a ha
   rw [h, Wire.parse_print b hb] at this
   cases this; rfl
 
-/-- A text reads as one value, and printing that value reads back as it. -/
 theorem Wire.parse_reprint {text : String} {w : Wire} (h : Wire.parse text = .ok w) : Wire.parse w.print = .ok w :=
   Wire.parse_print w (Wire.parse_canonical h)
 

@@ -72,7 +72,6 @@ theorem encodes_of_gaps (h : gaps L P v senv coded steps = []) : Encodes L P v s
 
 end
 
-/-- The value of an encoding that `Encodes` shows has one. -/
 def okOf {ε α : Type} (x : Except ε α) (h : ∃ a, x = .ok a) : {a // x = .ok a} :=
   match x, h with
   | .ok a, _ => ⟨a, rfl⟩
@@ -104,14 +103,12 @@ theorem unrollBase_prefix {fs1 fs2 : List (Option (PickKind v))} {B : UnrollBase
     refine ⟨_, rfl, ?_⟩
     simp only [hg.1, hg.2.1, List.append_nil]
 
-/-- Search's run of every length up to the scope's steps encodes with no gap where its longest does. -/
 theorem Encodes.runAt (h : Encodes L P v senv coded steps) {d : Nat} (hd : d ≤ steps) :
     ∃ B, unrollBase L P v senv (List.replicate d none) = .ok B ∧ B.gaps = [] := by
   obtain ⟨B, hB, hg⟩ := h.run
   rw [show steps = d + (steps - d) by omega, ← List.replicate_append_replicate] at hB
   exact unrollBase_prefix hB hg
 
-/-- Search's run of every length up to the scope's steps has no gap. -/
 theorem Encodes.gaps_at (h : Encodes L P v senv coded steps) {d : Nat} (hd : d ≤ steps) {B : UnrollBase L v senv.nT}
     (hB : unrollBase L P v senv (List.replicate d none) = .ok B) : B.gaps = [] := by
   obtain ⟨B', hB', hg⟩ := h.runAt hd

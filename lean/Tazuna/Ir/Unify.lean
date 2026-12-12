@@ -14,7 +14,6 @@ inductive Head where
   | var (name : String)
 deriving DecidableEq, Repr, Inhabited
 
-/-- A type during inference: an inference variable, or a head applied to types. -/
 inductive ITy where
   | mvar (k : Nat)
   | app (h : Head) (args : List ITy)
@@ -40,7 +39,6 @@ def substs (i : Nat) (b : ITy) : List ITy → List ITy
   | t :: ts => subst i b t :: substs i b ts
 end
 
--- A variable the substitution does not bind stays itself.
 mutual
 def apply (σ : List (Nat × ITy)) : ITy → ITy
   | .mvar k => match σ.lookup k with
@@ -130,15 +128,12 @@ structure Subst where
 
 def Subst.empty : Subst := ⟨[], by simp⟩
 
-/-- Every variable in `ks` is unbound. -/
 def Subst.Free (s : Subst) (ks : List Nat) : Prop := ∀ k ∈ ks, s.pairs.lookup k = none
 
-/-- Every variable the substitution mentions is below `n`. -/
 def Subst.Below (s : Subst) (n : Nat) : Prop := ∀ p ∈ s.pairs, p.1 < n ∧ ∀ k ∈ p.2.metas, k < n
 
 def AllBelow (n : Nat) (ks : List Nat) : Prop := ∀ k ∈ ks, k < n
 
-/-- How many variables below `n` are still unbound: each binding takes one away. -/
 def Subst.unbound (s : Subst) (n : Nat) : Nat := ((List.range n).filter fun k => (s.pairs.lookup k).isNone).length
 
 theorem Subst.free_apply (s : Subst) (t : ITy) : s.Free (t.apply s.pairs).metas := by
@@ -187,7 +182,6 @@ theorem length_filter_lt {α : Type} {l : List α} {p q : α → Bool}
       · simp [hy, hle y (by simp) hy]; omega
       · simp only [hy, Bool.false_eq_true, ↓reduceIte]; split <;> simp <;> omega
 
-/-- `s` with `i` bound to `b`, which holds only unbound variables and not `i`. -/
 def Subst.bind (s : Subst) (i : Nat) (b : ITy) (hb : s.Free b.metas) (hi : i ∉ b.metas) : Subst where
   pairs := (i, b) :: s.pairs.map fun p => (p.1, subst i b p.2)
   idem := by
@@ -229,7 +223,6 @@ theorem Subst.bind_unbound {s : Subst} {n i : Nat} {b : ITy} {hb hi} (hin : i < 
     · simpa [lookup_map] using hk
   · exact ⟨i, List.mem_range.2 hin, by simp [hfree], by simp [Subst.bind]⟩
 
-/-- A substitution with fewer unbound variables below `n`, still mentioning only variables below `n`. -/
 abbrev Shrunk (s : Subst) (n : Nat) := { s' : Subst // s'.Below n ∧ s'.unbound n < s.unbound n }
 
 mutual
@@ -302,7 +295,6 @@ theorem lt_succ_sum_of_mem {ks : List Nat} {k : Nat} (h : k ∈ ks) : k < ks.sum
 
 def Subst.mentioned (s : Subst) : List Nat := s.pairs.flatMap fun p => p.1 :: p.2.metas
 
-/-- `s` extended so that `a` and `b` become the same type, or `none` when they cannot. -/
 def unify (s : Subst) (a b : ITy) : Option Subst :=
   let a' := a.apply s.pairs
   let b' := b.apply s.pairs

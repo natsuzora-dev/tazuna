@@ -60,7 +60,6 @@ def ofTys (T : List TypeDecl) (args : List ITy) : (ts : List Ty) → (∀ t ∈ 
 end
 
 mutual
-/-- A table type inference reads settles to the type `Typed.surfOf?` writes from the settled arguments. -/
 theorem surfOf_ofTy (T : List TypeDecl) (args : List ITy) (σ : List (Nat × ITy)) : (t : Ty) →
     (hw : t.within T.length = true) → (hp : t.paramsBelow args.length = true) →
     surfOf? T (args.map (Sg σ)) t = some (Sg σ (ofTy T args t hw hp))
@@ -135,8 +134,6 @@ theorem wf_con {T : List TypeDecl} {rg : List String} {n : String} {ts : List IT
   ⟨hn, (Unify.ITy.wfs_iff ts).2 hs⟩
 
 mutual
-/-- A table type inference reads at well-formed arguments is well formed: each declaration and `tazuna` type is at
-as many arguments as it takes. -/
 theorem wf_ofTy {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : List ITy}
     (ha : ∀ a ∈ args, a.Wf (Wp T rg)) : (t : Ty) → (hw : t.within T.length = true) →
     (hp : t.paramsBelow args.length = true) → t.declOk T = true → t.surfOk = true →
@@ -233,8 +230,6 @@ termination_by ps => sizeOf ps
 decreasing_by all_goals first | omega | (simp; done) | (simp; omega) | (subst_vars; simp; omega)
 end
 
-/-- What inference reads besides the body: the type table, the `k` globals before this one by name and by position,
-and the function's own type variables. -/
 structure Cx (k : Nat) where
   T : List TypeDecl
   table : TableOk T
@@ -243,19 +238,16 @@ structure Cx (k : Nat) where
   /-- The signature of each global before this one, by position; `none` where a constant failed. -/
   sigAt : Fin k → Option Sig
   sigs_at : ∀ n i sig, sigs n = some (i, sig) → sigAt i = some sig
-  /-- Each signature names only types, at as many arguments as each takes, and only its own type variables. -/
   sigsOk : ∀ i sig, sigAt i = some sig → Elab.WfTy T (· ∈ sig.tvars) false sig.ty
   rigid : List String
 
 variable {k : Nat}
 
-/-- How inference applies heads in this context (`Wp`). -/
 abbrev Cx.P (cx : Cx k) : Head → Nat → Prop := Wp cx.T cx.rigid
 
 abbrev Locals := List (String × ITy)
 abbrev TE (k : Nat) := Typed.Expr (Elab.Ref k) ITy
 
-/-- Every type the scope binds is well formed. -/
 def ScWf (cx : Cx k) (sc : Locals) : Prop := ∀ p ∈ sc, p.2.Wf cx.P
 
 theorem ScWf.append {cx : Cx k} {a b : Locals} (ha : ScWf cx a) (hb : ScWf cx b) : ScWf cx (a ++ b) :=
@@ -275,16 +267,11 @@ theorem ScWf.lookup {cx : Cx k} {sc : Locals} (h : ScWf cx sc) {n : String} {t :
     · cases hl; exact h _ List.mem_cons_self
     · exact ih (fun p hp => h p (List.mem_cons_of_mem _ hp)) hl
 
-/-- The type a reference has at its type arguments, as inference reads it: a built-in's, or a global's signature with
-its type variables replaced. -/
 abbrev refTy (cx : Cx k) : Elab.Ref k → List SurfaceTy → SurfaceTy → Prop := Typed.refO cx.T cx.sigAt
 
-/-- The typing of an inferred expression at `t` where `sc` binds its variables, as every substitution `σ` settles
-them. -/
 abbrev Typing (cx : Cx k) (σ : List (Nat × ITy)) (sc : Locals) (x : TE k) (t : ITy) : Prop :=
   Typed.HasTy cx.T (refTy cx) (scS σ sc) (x.map (Sg σ)) (Sg σ t)
 
-/-- An inferred expression: its type, and its typing in every refinement of `s`. -/
 structure ExprRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
   x : TE k
   t : ITy
@@ -295,8 +282,6 @@ structure ExprRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
 def ExprRes.lift {cx : Cx k} {sc : Locals} {a b : St cx.P} (h : Ext a.sub b.sub) (r : ExprRes cx sc a) : ExprRes cx sc b :=
   { r with typed := r.typed.mono h }
 
-/-- A global or built-in by name: its value, its type at fresh type arguments, and its parameter labels, as many as a
-function type it has takes. -/
 structure GlobalRes (cx : Cx k) (sc : Locals) (s : St cx.P) where
   res : ExprRes cx sc s
   labels : Option (List (Option String))
@@ -336,7 +321,6 @@ def globalValue (cx : Cx k) (sc : Locals) (pos : At) (n : String) (s : St cx.P) 
           rw [hty]; rfl
         · rw [List.length_cons, length_ofSurfaces, hl]⟩⟩
 
-/-- The table's declaration named `n`, with what the table guarantees its fields. -/
 def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T ∧ cx.T.find? (·.name == n) = some d} :=
   if h : (cx.T.find? (·.name == n)).isSome then
     some ⟨(cx.T.find? (·.name == n)).get h, cx.table.fields _ (List.mem_of_find?_eq_some (Option.some_get h).symm),
@@ -346,8 +330,6 @@ def tableDecl (cx : Cx k) (n : String) : Option {d : TypeDecl // d.FieldsOk cx.T
 theorem boolDecl_fieldsOk (T : List TypeDecl) : Elab.boolDecl.FieldsOk T := by
   simp [TypeDecl.FieldsOk, Elab.boolDecl]
 
-/-- A variant at fresh type arguments, found by name: the type it builds, its fields'
-labels and types, and the declaration and variant they come from. -/
 structure VariantAt (cx : Cx k) (type variant : String) where
   ty : ITy
   fields : List (Option String × ITy)
@@ -377,7 +359,6 @@ theorem VariantAt.recordOf {cx : Cx k} {type variant : String} (r : VariantAt cx
   match hd : r.decl.variants, h, hv with
   | [w], _, hw => simp only [List.mem_singleton] at hw; rw [hw]
 
-/-- A variant at fresh type arguments: the type it builds, and its fields' labels and types. -/
 def variantType (cx : Cx k) (pos : At) (type variant : String) (s : St cx.P) : IM s fun _ => VariantAt cx type variant := do
   let ⟨d, hd, hfound⟩ ← (if hb : type = Elab.boolDecl.name then
       pure ⟨Elab.boolDecl, boolDecl_fieldsOk _, .inl ⟨hb, rfl⟩⟩
@@ -426,7 +407,6 @@ def lookupScope (sc : Locals) (pos : At) (n : String) : Except Failure {t : ITy 
   if h : (sc.lookup n).isSome then pure ⟨(sc.lookup n).get h, by simp⟩
   else fail pos s!"unbound variable {n}"
 
-/-- A pattern inferred against `t`: the scope it binds, and its typing in every refinement of `s`. -/
 structure PatRes (cx : Cx k) (t : ITy) (s : St cx.P) where
   p : Typed.Pat
   bs : Locals
@@ -436,7 +416,6 @@ structure PatRes (cx : Cx k) (t : ITy) (s : St cx.P) where
 def PatRes.lift {cx : Cx k} {t : ITy} {a b : St cx.P} (h : Ext a.sub b.sub) (r : PatRes cx t a) : PatRes cx t b :=
   { r with typed := r.typed.mono h }
 
-/-- Patterns inferred against `ts`, one each. -/
 structure PatsRes (cx : Cx k) (ts : List ITy) (s : St cx.P) where
   ps : List Typed.Pat
   bs : Locals

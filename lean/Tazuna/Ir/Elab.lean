@@ -91,8 +91,6 @@ theorem _root_.Tazuna.Ir.Ty.okD_list {t : Ty} : Ty.OkD T g (.list t) ↔ Ty.OkD 
 theorem _root_.Tazuna.Ir.Ty.okD_dsl {k : Dsl} {ts : List Ty} (h : Ty.OkD T g (.dsl k ts)) : ∀ u ∈ ts, Ty.OkD T g u :=
   fun u hu => ⟨Ty.ok_dsl h.1 u hu, by have := h.2; simp only [Ty.declOk, Ty.declOks_iff] at this; exact this u hu⟩
 
-/-- A field type of a custom type the elaborator builds is one it keeps: the type has its declaration's variants, whose
-field types the table keeps. -/
 theorem _root_.Tazuna.Ir.Ty.okD_mem (hT : TableOk T) {i : Nat} {ts : List Ty} {vs : List (Alt Ty)}
     (h : Ty.OkD T g (.adt i ts vs)) : ∀ a ∈ vs, ∀ u ∈ a.tys, Ty.OkD T g u := fun a ha u hu =>
   ⟨(Ty.ok_adt h.1).2.2 a ha u hu, Ty.declOk_field hT.paramsOk hT.declFields h.2 a ha u hu⟩
@@ -138,7 +136,6 @@ theorem mem_instss {args : List Ty} : {vs : List (Alt Ty)} → {a : Alt Ty} → 
     · exact ⟨⟨n, fs⟩, List.mem_cons_self, rfl⟩
     · obtain ⟨w, hw, e⟩ := mem_instss ha; exact ⟨w, List.mem_cons_of_mem _ hw, e⟩
 
-/-- The variant named `x` of a declaration at `as` is found where the declaration's is, with its fields at `as`. -/
 theorem alts_variant {d : TypeDecl} {x : String} {v : Alt Ty} (hv : d.variants.find? (·.name == x) = some v)
     (as : List Ty) : ∃ k, (d.alts as).findIdx? (·.name == x) = some k ∧
       ∀ hk : k < (d.alts as).length, ((d.alts as)[k]).tys = Ty.insts as v.tys := by
@@ -153,14 +150,12 @@ theorem find_index {T : List TypeDecl} {n : String} {d : TypeDecl} (h : T.find? 
   obtain ⟨hp, i, hi, rfl, -⟩ := List.find?_eq_some_iff_getElem.1 h
   exact ⟨i, List.getElem?_eq_getElem hi, by simpa using hp⟩
 
-/-- The declaration a constructor of a type other than `Bool` names, at its index in the table. -/
 theorem found_index {T : List TypeDecl} {type : String} {d : TypeDecl} (hf : Typed.Found T type d)
     (hb : type ≠ boolDecl.name) : ∃ i : Nat, T[i]? = some d ∧ d.name = type := by
   rcases hf with ⟨h, -⟩ | ⟨-, h⟩
   · exact absurd h hb
   · exact find_index h
 
-/-- A constructor of `Bool` is typed `Bool`, and has no fields. -/
 theorem bool_variant {T : List TypeDecl} {type variant : String} {targs fs : List SurfaceTy} {t : SurfaceTy}
     (h : Typed.VariantOf T type variant targs t fs) (hb : type = boolDecl.name) : t = .con "Bool" [] ∧ fs = [] := by
   obtain ⟨d, v, hf, hv, hl, rfl, hfs⟩ := h
@@ -172,7 +167,6 @@ theorem bool_variant {T : List TypeDecl} {type variant : String} {targs fs : Lis
     rcases hv' with rfl | rfl <;> exact ⟨rfl, by simpa [Typed.surfOfs?, Alt.tys] using hfs.symm⟩
   · exact absurd hb hne
 
-/-- The field `label` sits at the same place in every variant of the declaration, at the same type. -/
 theorem accessor_fields {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d.accessor label = some (k, ft)) :
     (∀ w ∈ d.variants, w.tys[k]? = some ft) ∧ d.variants ≠ [] := by
   unfold TypeDecl.accessor at h
@@ -195,7 +189,6 @@ theorem accessor_fields {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h :
       · cases hw'
     · cases h
 
-/-- The field `label` sits at the same place in every variant of a declaration at `as`, at its type there. -/
 theorem accessor_alts {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d.accessor label = some (k, ft))
     (as : List Ty) : (∀ a ∈ d.alts as, a.tys[k]? = some (Ty.inst as ft)) ∧ d.alts as ≠ [] := by
   obtain ⟨hf, hne⟩ := accessor_fields h
@@ -208,17 +201,14 @@ theorem accessor_alts {d : TypeDecl} {label : String} {k : Nat} {ft : Ty} (h : d
     have := congrArg List.length he
     simp only [TypeDecl.alts, length_instss, List.length_nil, List.length_eq_zero_iff] at this
     exact hne this
-/-- The text of a type the elaborator builds. -/
 abbrev showOk (T : List TypeDecl) {g : Bool} (t : Ty) (h : Ty.OkD T g t) : String := showTy T t h.1.1
 
 def ctx (sc : Locals) : List Ty := sc.map Prod.snd
 
-/-- The first binding whose type holds a function, in a scope that holds one. -/
 def firstHoldingFn : (sc : Locals) → Ty.holdsFns (ctx sc) = true → String
   | (n, t) :: sc, h => if ht : t.holdsFn then n else firstHoldingFn sc (by simpa [ctx, Ty.holdsFns, ht] using h)
   | [], h => absurd h (by simp [ctx, Ty.holdsFns])
 
-/-- The first binding whose type is not structure-free, with that type, in a scope that is not structure-free. -/
 def firstNonStructureFree : (sc : Locals) → Ty.isStructureFrees (ctx sc) = false → {b : String × Ty // b.2 ∈ ctx sc}
   | (n, t) :: sc, h =>
     if ht : t.isStructureFree then
@@ -234,7 +224,6 @@ def lookupVar : (sc : Locals) → String → Option ((t : Ty) × Var (ctx sc) t)
 
 theorem ctx_append (a b : Locals) : ctx (a ++ b) = ctx a ++ ctx b := by simp [ctx]
 
-/-- `f` on each of `xs`, which gives as many results. -/
 def mapMLen {α β : Type} (f : α → E β) : (xs : List α) → E {ys : List β // ys.length = xs.length}
   | [] => pure ⟨[], rfl⟩
   | x :: xs => do
@@ -242,7 +231,6 @@ def mapMLen {α β : Type} (f : α → E β) : (xs : List α) → E {ys : List �
     let ⟨ys, h⟩ ← mapMLen f xs
     pure ⟨y :: ys, by simp [h]⟩
 
-/-- Every type a scope binds is within the type table. -/
 abbrev ScopeWithin (T : List TypeDecl) (g : Bool) (sc : Locals) : Prop := ∀ u ∈ ctx sc, Ty.OkD T g u
 
 theorem ScopeWithin.append {T : List TypeDecl} {g : Bool} {a b : Locals} (ha : ScopeWithin T g a) (hb : ScopeWithin T g b) :
@@ -298,13 +286,10 @@ theorem lookupVar_lookup : (sc : Locals) → {x : String} → {t : Ty} → {v : 
 section Fits
 variable {T : List TypeDecl} {σ : List (String × Ty)}
 
-/-- Each variable the scope binds fits the type inference's scope gives the same name, and the scope binds every
-name inference's does. -/
 def ScopeFits (T : List TypeDecl) (σ : List (String × Ty)) (sc : Locals) (scS : Typed.Sc) : Prop :=
   (∀ n t tS, sc.lookup n = some t → scS.lookup n = some tS → Fits T σ t tS) ∧
     ∀ n tS, scS.lookup n = some tS → ∃ t, sc.lookup n = some t
 
-/-- The scopes bind the same names in the same order, each type fitting inference's. -/
 def ScFits (T : List TypeDecl) (σ : List (String × Ty)) : Locals → Typed.Sc → Prop
   | [], [] => True
   | (n, t) :: sc, (m, s) :: scS => n = m ∧ Fits T σ t s ∧ ScFits T σ sc scS
@@ -338,12 +323,10 @@ theorem ScFits.fits : {Δ : Locals} → {ΔS : Typed.Sc} → {sc : Locals} → {
 
 theorem ScopeFits.nil : ScopeFits T σ [] [] := ⟨(fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩
 
-/-- A scope that gives each name the binding a fitting scope gives it fits too. -/
 theorem ScopeFits.sub {sc sc' : Locals} {scS : Typed.Sc} (hsub : ∀ n, sc'.lookup n = sc.lookup n)
     (h : ScopeFits T σ sc scS) : ScopeFits T σ sc' scS :=
   ⟨fun n t tS ht htS => h.1 n t tS (hsub n ▸ ht) htS, fun n tS htS => (hsub n).symm ▸ h.2 n tS htS⟩
 
-/-- Whether the scopes give each name the same type. -/
 def sameBinds (a b : Locals) : Bool :=
   (a.map (·.1) ++ b.map (·.1)).all fun n => match a.lookup n, b.lookup n with
     | some x, some y => (Ty.same x y).isSome
@@ -384,7 +367,6 @@ theorem Fitss.tuple {ts : List Ty} {ss : List SurfaceTy} (h : Fits T σ (.tuple 
   obtain ⟨ts', he, h⟩ := Fits.tuple h
   cases he; exact h
 
-/-- The fields of a variant of a declared type fit what inference writes of them. -/
 theorem fields_fit (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {i : Nat} {d : TypeDecl}
     (hd : T[i]? = some d) {v : Alt Ty} (hv : v ∈ d.variants) {targs : List SurfaceTy} {as : List Ty}
     (has : targs.mapM (toTy T σ) = .ok as) {fs : List SurfaceTy} (hfs : Typed.surfOfs? T targs v.tys = some fs) :
@@ -395,8 +377,6 @@ theorem fields_fit (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧
   obtain ⟨h1, -, -, -, h5, h6, h7⟩ := hf f hfm
   exact ⟨h1, h5, h6, h7⟩
 
-/-- A constructor of a declared type that inference typed: the variant is the type's own, and its fields fit what
-inference writes of them. -/
 theorem variant_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {j : Nat}
     {as : List Ty} {vs : List (Alt Ty)} {type variant : String} {targs fs : List SurfaceTy} {tS : SurfaceTy}
     (hb : type ≠ boolDecl.name) (hf : Fits T σ (.adt j as vs) tS) (hvo : Typed.VariantOf T type variant targs tS fs) :
@@ -408,7 +388,6 @@ theorem variant_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true �
   obtain ⟨k, hk, htys⟩ := alts_variant hv as
   exact ⟨k, hk, fun hkl => htys hkl ▸ fields_fit hT hσ hdi (List.mem_of_find?_eq_some hv) hus hfs⟩
 
-/-- The field of a declared type that inference read: the type's declaration has it, at a type that fits. -/
 theorem field_fits (hT : TableOk T) (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {j : Nat}
     {as : List Ty} {vs : List (Alt Ty)} {n : String} {targs : List SurfaceTy} (hf : Fits T σ (.adt j as vs) (.con n targs))
     {d : TypeDecl} (hd : T.find? (·.name == n) = some d) : ∃ hj : j < T.length, T[j] = d ∧ ∀ {label k ft s},
@@ -440,7 +419,6 @@ theorem fits_list {s : SurfaceTy} {t : Ty} (hs : toTy T σ s = .ok t) : Fits T �
 theorem fits_tuple {ts : List Ty} {ss : List SurfaceTy} (h : Fitss T σ ts ss) : Fits T σ (.tuple ts) (.tuple ss) := by
   unfold Fits; rw [toTy_tuple, h.mapM]; rfl
 
-/-- Parameters at the types `toTy` reads fit inference's. -/
 theorem scFits_zip : {ps : List (String × SurfaceTy)} → {tys : List Ty} → (ps.map (·.2)).mapM (toTy T σ) = .ok tys →
     ScFits T σ ((ps.map (·.1)).zip tys) ps
   | [], tys, h => by simp [pure, Except.pure] at h; subst h; trivial
@@ -448,7 +426,6 @@ theorem scFits_zip : {ps : List (String × SurfaceTy)} → {tys : List Ty} → (
     obtain ⟨u, us, hu, hus, rfl⟩ := List.mapM_except_cons.1 h
     exact ⟨rfl, Fits.of_toTy hu, scFits_zip hus⟩
 
-/-- A record update's type is its one-variant declaration's. -/
 theorem record_index {type variant : String} {targs fs : List SurfaceTy} {t : SurfaceTy}
     (h : Typed.RecordOf T type variant targs t fs) : ∃ (i : Nat) (d : TypeDecl) (v : Alt Ty), T[i]? = some d ∧
       d.variants = [v] ∧ t = .con d.name targs ∧ Typed.surfOfs? T targs v.tys = some fs := by
@@ -463,8 +440,6 @@ section Patterns
 variable (T : List TypeDecl) (hT : TableOk T) (σ : List (String × Ty))
   (hσ : ∀ p ∈ σ, p.2.declOk T = true ∧ p.2.keptFree = true) {g : Bool}
 
-/-- The pattern on `t`, the scope it binds, which is within the table where `t` is, and that the scope fits each one
-inference binds with the pattern. -/
 structure PatOut (g : Bool) (t : Ty) (p : Typed.Pat) where
   Δ : Locals
   pat : Pat t (ctx Δ)
@@ -604,7 +579,6 @@ def irrefutable {t : Ty} {Δ : List Ty} (pos : At) (p : Pat t Δ) : E (PLift (Ex
   | none => fail pos "let pattern can fail to match"
 
 
-/-- The captured variables, each read at its place in the scope. -/
 def varsAt {G Γ : List Ty} : (bs : List ((String × Ty) × Nat)) → (∀ b ∈ bs, Γ[b.2]? = some b.1.2) →
     ExprsAt At G Γ (bs.map (·.1.2))
   | [], _ => .nil
@@ -615,25 +589,18 @@ theorem varsAt_all {P : Ty → Prop} {G Γ : List Ty} : (bs : List ((String × T
   | [], _, _ => trivial
   | b :: bs, _, hw => ⟨⟨hw b List.mem_cons_self, trivial⟩, varsAt_all bs _ fun b' hb => hw b' (List.mem_cons_of_mem _ hb)⟩
 
-/-- What a body names once the loader elaborated it: a built-in, or a global of `G`. -/
 inductive Resolved (G : List Ty) where
   | prim (p : Prim)
   | global (v : AnyVar G)
 
 abbrev RExpr (G : List Ty) := Typed.Expr (Resolved G) SurfaceTy
 
-/-- How a resolved reference is typed at its type arguments: a built-in as inference writes its type, a global at the
-type it was elaborated at. -/
 def Resolved.Typed (T : List TypeDecl) (σ : List (String × Ty)) {G : List Ty} :
     Resolved G → List SurfaceTy → SurfaceTy → Prop
   | .prim p, targs, s => targs.length = p.sig.tvars.length ∧ Typed.surfOf? T targs p.ty = some s
   | .global ⟨t, _⟩, _, s => Fits T σ t s
 
-/-- What elaboration reads besides the body: the type variables' types, and that every type it starts from (the
-table's declarations, the type variables', the globals') is within the table, and the type variables' are ones `toTy`
-builds. -/
 structure ElabContext (T : List TypeDecl) (g : Bool) (G : List Ty) where
-  /-- The file of the module whose global is elaborated: the place of each built-in it names. -/
   file : String
   σ : List (String × Ty)
   table : TableOk T
@@ -642,11 +609,9 @@ structure ElabContext (T : List TypeDecl) (g : Bool) (G : List Ty) where
   σFree : ∀ p ∈ σ, p.2.keptFree = true
   globals : ∀ t ∈ G, Ty.OkD T g t
 
-/-- The type variables' types are their declarations' and hold no kept function, so `toTy` builds such types. -/
 theorem ElabContext.clean {T : List TypeDecl} {g : Bool} {G : List Ty} (cx : ElabContext T g G) :
     ∀ p ∈ cx.σ, p.2.declOk T = true ∧ p.2.keptFree = true := fun p hp => ⟨(cx.σOk p hp).2, cx.σFree p hp⟩
 
-/-- An expression at some type, built within the type table (`ExprAt.All`), with `Q` of its type. -/
 structure Out (T : List TypeDecl) (g : Bool) (G Γ : List Ty) (Q : Ty → Prop) where
   t : Ty
   e : ExprAt At G Γ t
@@ -659,7 +624,6 @@ structure Outs (T : List TypeDecl) (g : Bool) (G Γ : List Ty) (Q : List Ty → 
   ok : es.All (Ty.OkD T g)
   post : Q ts
 
-/-- An alternative's patterns on the subjects `st`, and that the scope they bind fits each one inference binds. -/
 structure AltOut (T : List TypeDecl) (σ : List (String × Ty)) (g : Bool) (st : Ty) (sts : List Ty)
     (alt : List Typed.Pat) where
   Δ : Locals
@@ -670,24 +634,18 @@ structure AltOut (T : List TypeDecl) (σ : List (String × Ty)) (g : Bool) (st :
 section Exprs
 variable {T : List TypeDecl} {g : Bool} {G : List Ty} (cx : ElabContext T g G)
 
-/-- The place of the code at `pos` in the module being elaborated. -/
 def placeAt (pos : At) : SpecPlace := ⟨cx.file, pos.line, pos.col⟩
 
-/-- `toTy` reads the type with the type variables' types. -/
 abbrev Conv (t : SurfaceTy) : Prop := ∃ u, toTy T cx.σ t = .ok u
 
-/-- Inference typed the expression in a scope that the elaborator's fits. -/
 def InfTy (sc : Locals) (e : RExpr G) : Prop :=
   ∃ scS s, ScopeFits T cx.σ sc scS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS e s
 
-/-- What inference gives the expression: `toTy` reads each type its nodes carry, and its typing (`InfTy`). -/
 def Inf (sc : Locals) (e : RExpr G) : Prop := e.AllTys (Conv cx) ∧ InfTy cx sc e
 
-/-- The type fits each type inference gives the expression in a scope that the elaborator's fits. -/
 def Post (sc : Locals) (e : RExpr G) (t : Ty) : Prop :=
   ∀ scS s, ScopeFits T cx.σ sc scS → Typed.HasTy T (Resolved.Typed T cx.σ) scS e s → Fits T cx.σ t s
 
-/-- The type fits each type inference gives the call's head, as a head's type does (`HeadFits`). -/
 def HeadPost (sc : Locals) (e : RExpr G) (t : Ty) : Prop :=
   ∀ scS s, ScopeFits T cx.σ sc scS → Typed.HasTy T (Resolved.Typed T cx.σ) scS e s → HeadFits T cx.σ t s
 
@@ -711,7 +669,6 @@ theorem okD_int : Ty.OkD T g .int := ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, rfl�
 theorem okD_str : Ty.OkD T g .str := ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
 theorem okD_bool : Ty.OkD T g .bool := ⟨⟨rfl, rfl, rfl, fun _ => rfl⟩, rfl⟩
 
-/-- A binary operator on operands that fit the type inference took them at. -/
 def elabBin {Γ : List Ty} (pos : At) (op : Surface.Op2) (a : Ty) (l : ExprAt At G Γ a) (hl : l.All (Ty.OkD T g)) (b : Ty)
     (r : ExprAt At G Γ b) (hr : r.All (Ty.OkD T g)) (hab : ∃ aS tS, Fits T cx.σ a aS ∧ Fits T cx.σ b aS ∧ Typed.BinTy op aS tS) :
     E (Out T g G Γ fun c => ∀ aS s, Typed.BinTy op aS s → Fits T cx.σ c s) := do
@@ -760,12 +717,9 @@ def elabBin {Γ : List Ty} (pos : At) (op : Surface.Op2) (a : Ty) (l : ExprAt At
     else refuse .incomparable pos s!"`{op.text}` on {showOk T a hl.1}, which holds functions: Gleam compares functions by \
       reference, which means nothing in a spec"
 
-/-- How inference types the built-in: its type at the type arguments. -/
 abbrev CoreTyped (p : Prim) (targs : List SurfaceTy) (s : SurfaceTy) : Prop :=
   targs.length = p.sig.tvars.length ∧ Typed.surfOf? T targs p.ty = some s
 
-/-- A built-in at these type arguments, holding `lit`: its type is a head's, and holds no kept function where the
-built-in's type holds none. -/
 def elabPrim (sc : Locals) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit : p.Lit)
     (hr : ∃ s, CoreTyped (T := T) p targs s) (hc : ∀ t ∈ targs, Conv cx t) :
     E (Out T g G (ctx sc) fun t => (∀ s, CoreTyped (T := T) p targs s → HeadFits T cx.σ t s) ∧
@@ -820,11 +774,9 @@ def elabUnnamed (sc : Locals) (pos : At) (targs : List SurfaceTy) (p : Prim)
       function names what it makes", .notFunctionBody p hlit⟩
   | false => elabPrim cx sc pos targs p (p.noLit hlit) hr hc
 
-/-- The variables a kept function's body reads, each with its place in the scope. -/
 def captured (sc : Locals) (used : List Nat) : List ((String × Ty) × Nat) :=
   sc.zipIdx.filter fun (_, i) => used.contains i
 
-/-- A variable the body reads stands in the captured scope at the place `findIdx` gives it. -/
 theorem captured_at {sc : Locals} {used : List Nat} {i : Nat} {t : Ty} (hu : i ∈ used) (hi : (ctx sc)[i]? = some t) :
     (ctx ((captured sc used).map (·.1)))[(captured sc used).findIdx (·.2 == i)]? = some t := by
   obtain ⟨b, hb, rfl⟩ : ∃ b, sc[i]? = some b ∧ b.2 = t := by
@@ -843,8 +795,6 @@ theorem captured_at {sc : Locals} {used : List Nat} {i : Nat} {t : Ty} (hu : i �
   rw [hp, hb] at he
   simp [ctx, List.getElem?_map, List.getElem?_eq_getElem hlt, ← Option.some.inj he]
 
--- Each function's measure is four times the size of the source it reads plus its rank (elabExpr 0, elabHead and
--- elabKept 1, elabSlot 2, the list walkers 3): a call reads a smaller source, or the same one at a lower rank.
 mutual
 def elabExpr (sc : Locals) (hsc : ScopeWithin T g sc) :
     (e : RExpr G) → Inf cx sc e → E (Out T g G (ctx sc) (Post cx sc e))
@@ -973,7 +923,6 @@ def elabExpr (sc : Locals) (hsc : ScopeWithin T g sc) :
     | .update type variant record fields, he, hc => do
       have hr : InfTy cx sc record := by obtain ⟨scS, s, hf, -, hr⟩ := he; exact ⟨scS, _, hf, hr⟩
       let ⟨rt, re, hre, hrp⟩ ← elabExpr sc hsc record ⟨hc.update.1, hr⟩
-      -- The record's type is its one-variant declaration's, at the types the update's type arguments read as.
       have hdata : ∃ (i : Nat) (d : TypeDecl) (v : Alt Ty) (as : List Ty), T[i]? = some d ∧ d.variants = [v] ∧
           rt = .adt i as [⟨v.name, Ty.instFields as v.fields⟩] ∧ ∃ scS fs, ScopeFits T cx.σ sc scS ∧
             Typed.OptsTy T (Resolved.Typed T cx.σ) scS fields fs ∧ Fitss T cx.σ (Ty.insts as v.tys) fs := by
@@ -1160,8 +1109,6 @@ def elabHead (sc : Locals) (hsc : ScopeWithin T g sc) :
 termination_by f _ => 4 * sizeOf f + 1
 decreasing_by all_goals omega
 
-/-- A kept function: `close` builds the closure from the values the function captures, its body the elaborated
-expression with each variable it reads renamed into a scope of only those values. -/
 def elabKept {r : Ty} (sc : Locals) (hsc : ScopeWithin T g sc) (u : Ty) (src : RExpr G)
     (hsrc : src.AllTys (Conv cx) ∧
       ∃ scS s, ScopeFits T cx.σ sc scS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS src s ∧ Fits T cx.σ u s)
@@ -1211,7 +1158,6 @@ def elabKept {r : Ty} (sc : Locals) (hsc : ScopeWithin T g sc) (u : Ty) (src : R
 termination_by 4 * sizeOf src + 1
 decreasing_by all_goals omega
 
-/-- An argument at its parameter's type `t`: a kept function's becomes a closure over the values it captures. -/
 def elabSlot (sc : Locals) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t) (src : RExpr G)
     (hsrc' : src.AllTys (Conv cx) ∧
       ∃ scS s, ScopeFits T cx.σ sc scS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS src s ∧ SlotFits T cx.σ t s) :
@@ -1223,7 +1169,6 @@ def elabSlot (sc : Locals) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g 
   | some (k, u) =>
     have htk := (Ty.eq_of_kept? hk).1
     have hkk := (Ty.eq_of_kept? hk).2
-    -- A kept function's argument fits the function it keeps: `toTy` builds no kept function.
     have hsrc' : ∃ scS s, ScopeFits T cx.σ sc scS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS src s ∧
         Fits T cx.σ u s := by
       obtain ⟨scS, s, hf, h, w, hw, hrel⟩ := hsrc
@@ -1462,7 +1407,6 @@ def elabClauses (sc : Locals) (hsc : ScopeWithin T g sc) (pos : At) (st r : Ty) 
       | none => obtain ⟨_, _, _, h⟩ := h; exact ⟨scS, tsS, rS, hf, hts, hr, h⟩
       | some _ => obtain ⟨_, _, _, _, h⟩ := h; exact ⟨scS, tsS, rS, hf, hts, hr, h⟩
     let rest ← elabClauses sc hsc pos st r hst hr sts pat rest ⟨hcb.2.2, hrest⟩
-    -- What each alternative binds is typed as the first's: the body is typed in the scope the first binds.
     have hbody : ∀ alt ∈ alts, (∃ tsS Δ, Fitss T cx.σ sts tsS ∧ Typed.PatsTy T tsS alt Δ) ∧
         ∀ alt1 alts', alts = alt1 :: alts' → ∀ (o : AltOut T cx.σ g st sts alt1), ∃ scS' rS,
           ScopeFits T cx.σ (o.Δ ++ sc) scS' ∧ Fits T cx.σ r rS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS' body rS ∧
@@ -1526,8 +1470,6 @@ termination_by cs _ => 4 * sizeOf cs + 3
 decreasing_by all_goals (subst_vars; simp; try omega)
 end
 
-/-- The built-in a function names and that the expression calls: the call's place, the head's, the built-in, its
-type arguments and the arguments. -/
 def handleCall? {G : List Ty} : RExpr G → Option (At × At × Prim × List SurfaceTy × List (RExpr G))
   | .mk pos (.call (.mk fpos (.global (.prim p) targs)) args) =>
     if p.namedByFunction then some ⟨pos, fpos, p, targs, args⟩ else none
@@ -1543,8 +1485,6 @@ theorem handleCall?_eq {G : List Ty} {e : RExpr G} {pos fpos : At} {p : Prim} {t
     · cases h
   · cases h
 
-/-- A call of a built-in a function names, which holds `name`: the call `elabExpr` builds of any other head, with
-the name on the built-in. -/
 def elabHandle (name : HandleName) (sc : Locals) (hsc : ScopeWithin T g sc) (pos fpos : At) (p : Prim)
     (hlit : p.namedByFunction = true) (targs : List SurfaceTy) (args : List (RExpr G))
     (h : Inf cx sc (.mk pos (.call (.mk fpos (.global (.prim p) targs)) args))) :

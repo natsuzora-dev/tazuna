@@ -14,7 +14,6 @@ end Tazuna.Ir
 
 namespace Tazuna.Ir.StepExamples
 
-/-- An example's handle, named by a string. -/
 local instance : Coe String HandleName := ⟨fun s => ⟨"examples", s⟩⟩
 
 open Step
@@ -154,7 +153,6 @@ theorem iteE_cases {Γ : List Ty} {r : Ty} (c : Expr [] Γ Ty.bool) (a b : Expr 
       simp only [Pat.match] at h1 h2
       split at h1 <;> split at h2 <;> simp_all
 
-/-- Each request of `watch` is one a service with `svc`'s declarations starts. -/
 theorem watch_ok {v : ServiceV} (hv : v.event = .int)
     (hok : ∀ {Γ : List Ty} (ρ : Ty.dens Γ), ReqOk v (hv ▸ ExprAt.eval Defs.nil Defs.nil.eval pingE ρ))
     (key : watch.key.den0) (st : watch.state.den0) (data : Ty.int.den0) (now : Int) :

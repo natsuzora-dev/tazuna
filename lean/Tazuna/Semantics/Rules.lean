@@ -687,7 +687,6 @@ def ServiceIn.lists {O N : Type} (v : ServiceIn O N) (h : HandleSite) : Bool :=
   | .ownQuery .. => v.ownQueries.any fun x => h.names (.ownQuery (e := v.event) (c := v.caller) x)
   | .command .. | .query .. | .externalCommand .. | .externalQuery .. => true
 
-/-- The numbers below their least value. -/
 def Least.below (rows : List Least) : List Least :=
   rows.filterMap fun r => if r.value < r.least then some r else none
 
@@ -963,7 +962,6 @@ theorem ModelV.resourceLimit_pos {m : ModelV Int} (hf : ∀ r ∈ m.leasts, r.le
   simp only [ModelV.toNat]
   omega
 
-/-- Check passing the model finds each service's scope. -/
 theorem ModelV.scopeFor_ok {spec : UnresolvedSpec} {m : ModelV Int} (h : m.illegal spec = []) {v : UnresolvedService}
     (hv : v ∈ spec.services) {f : ModelFinding} (hf : m.scopeFor v.name v.data = .error f) : False := by
   simp only [ModelV.illegal] at h
@@ -971,7 +969,6 @@ theorem ModelV.scopeFor_ok {spec : UnresolvedSpec} {m : ModelV Int} (h : m.illeg
   rw [hf] at hv'
   cases hv'
 
-/-- The rules' names, in the order the spec lists them. -/
 def RuleV.names {t : Ty} (rs : List (RuleV t)) : List String := rs.map (·.name.1)
 
 def UnresolvedService.ruleNameRules (v : UnresolvedService) : List Finding :=

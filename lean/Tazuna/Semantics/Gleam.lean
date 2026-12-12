@@ -9,10 +9,8 @@ engine. -/
 
 namespace Tazuna.Gleam
 
-/-- Gleam's `/` on Int. -/
 def div (a b : Int) : Int := a.tdiv b
 
-/-- Gleam's `%` on Int. -/
 def mod (a b : Int) : Int := if b = 0 then 0 else a.tmod b
 
 /-- `tazuna/string.length`: the number of code points. `gleam/string.length` counts graphemes instead; tazuna counts

@@ -12,7 +12,6 @@ inductive InputKind where
   of one name. -/
   | event (owner : String) (name : String) (variant : Option String)
   | clock
-  /-- The firing of a timer of the machine. -/
   | timer (machine : String)
 deriving DecidableEq, Repr, Hashable
 
@@ -29,7 +28,7 @@ where
     | none => ""
 
 /-- The kind with its variant left out: prove asks about every variant of a command, query, response or event at once,
-so each variant's line rests on the questions about this kind. -/
+so each variant's proof rests on the questions about this kind. -/
 def InputKind.unsplit : InputKind → InputKind
   | .command c _ => .command c none
   | .query q _ => .query q none

@@ -397,7 +397,6 @@ theorem mem_proveInputs {shs : List (PendingShape v.event)} {n b : Nat} {inp : S
   · exact .inr (.inr (.inr (.inl rfl)))
   · exact .inr (.inr (.inr (.inr ⟨j, rfl⟩)))
 
-/-- An input a prove step takes is of a kind the step's `unsplitKind` names. -/
 theorem ofKind_unsplit {shs : List (PendingShape v.event)} {n b : Nat} {s : State v} {x : Input v} {K : InputKind}
     {inp : SymInput L v shs n} (hm : inp ∈ proveInputs v shs n b) (h : inp.OfKind s x) (hk : inputKind v s x = some K) :
     inp.unsplitKind = some K.unsplit := by
@@ -455,7 +454,7 @@ theorem responseKindVariants_ne (result : Ty) (rejection : Option Ty) : ∃ k, k
     exact ⟨some "Ok", by simp [kindVariants, variantsOf, responseTy, Ty.result, variantName]; exact ⟨0, by decide, _, rfl, rfl⟩⟩
   · exact kindVariants_ne _
 
-/-- Every prove step takes inputs of a listed input kind, so a line per input kind leaves no step's answer out: prove
+/-- Every prove step takes inputs of a listed input kind, so a proof per input kind leaves no step's answer out: prove
 asks only about inputs an outside caller can send (`SymInput.routed`). -/
 theorem proveInputs_kinds {n b : Nat} {inp : SymInput L v (shapes v) n}
     (h : inp ∈ proveInputs v (shapes v) n b) : ∃ K ∈ inputKinds v, inp.unsplitKind = some K.unsplit := by

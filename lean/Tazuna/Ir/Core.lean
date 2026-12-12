@@ -4,8 +4,6 @@ import Tazuna.Ir.TyAdts
 
 namespace Tazuna.Ir
 
-/-- Where the spec writes something: the module's file and the line and column of the code, as the converter gives them.
-A line of check names what it refuses by one. -/
 structure SpecPlace where
   file : String
   line : Nat
@@ -21,7 +19,6 @@ deriving DecidableEq, Repr
 structure SiteId extends SiteName where
   digest : String
   label : String
-  /-- Where the spec writes the function the site keeps. -/
   place : SpecPlace
 deriving DecidableEq, Repr
 
@@ -34,7 +31,6 @@ def Var.at? : (Γ : List Ty) → Nat → (t : Ty) → Option (Var Γ t)
   | u :: _, 0, t => (Ty.same u t).map fun ⟨h⟩ => h ▸ .here
   | _ :: Γ, i + 1, t => (Var.at? Γ i t).map .there
 
-/-- The variable at position `i` of `Γ`, where `Γ` holds `t`. -/
 def Var.atIdx {t : Ty} : (Γ : List Ty) → (i : Nat) → Γ[i]? = some t → Var Γ t
   | u :: _, 0, h => (by simpa using h : u = t) ▸ .here
   | _ :: Γ, i + 1, h => .there (Var.atIdx Γ i (by simpa using h))
@@ -149,7 +145,6 @@ def Exhaustive (t : Ty) (sh : List Shape) : Prop := ∃ fuel, Shape.covers fuel 
 def exhaustive? (t : Ty) (sh : List Shape) : Option (PLift (Exhaustive t sh)) :=
   if h : Shape.covers (t.size + 1) (sh.map fun s => [s]) [t] = true then some ⟨⟨_, h⟩⟩ else none
 
-/-- What the spec writes at a built-in: its place, and the name its function gives a built-in that makes a handle. -/
 structure PrimAt (p : Prim) where
   place : SpecPlace
   lit : p.Lit
@@ -292,7 +287,6 @@ def ClausesAt.relabelFrom (f : Nat → L') {Γ : List Ty} {t r : Ty} {sh : List 
 end
 
 mutual
-/-- The expression with each site replaced by what `f` gives it, which may read that it is one of the sites. -/
 def ExprAt.mapSitesIn {Γ : List Ty} {t : Ty} : (e : ExprAt L G Γ t) → ((s : L) → s ∈ e.siteList → L') → ExprAt L' G Γ t
   | .int n, _ => .int n
   | .str s, _ => .str s
@@ -404,12 +398,9 @@ a line can name each declared type an expression meets. -/
 section
 variable {L : Type} {G : List Ty} (P : Ty → Prop)
 
-/-- The type an expression is at. -/
 abbrev ExprAt.ty {Γ : List Ty} {t : Ty} (_ : ExprAt L G Γ t) : Ty := t
 
 mutual
-/-- `P` of the types below the expression's own: its parts', its primitive's type arguments, and the types its closure
-captures. -/
 def ExprAt.Parts {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → Prop
   | .int _ | .str _ | .bool _ | .var _ | .global _ => True
   | .prim _ args _ _ => ∀ a ∈ args, P a
@@ -439,18 +430,14 @@ def ClausesAt.All {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clau
     (P g.ty ∧ ExprAt.Parts g) ∧ (P body.ty ∧ ExprAt.Parts body) ∧ ClausesAt.All rest
 end
 
-/-- `P` of every type the expression is at, every type argument of a primitive it names, and every type a closure in it
-captures. -/
 abbrev ExprAt.All {Γ : List Ty} {t : Ty} (e : ExprAt L G Γ t) : Prop := P t ∧ e.Parts P
 
-/-- `ExprAt.All` of each global's body. -/
 def Defs.All : {G : List Ty} → Defs G → Prop
   | [], .nil => True
   | _ :: _, .snoc defs _ body => Defs.All defs ∧ body.All P
 
 end
 
-/-- Every type the expression names is within a table of `n` declarations. -/
 abbrev ExprAt.Within {L : Type} {G Γ : List Ty} {t : Ty} (n : Nat) (e : ExprAt L G Γ t) : Prop :=
   e.All fun u => u.within n = true
 
@@ -468,15 +455,10 @@ structure Program (rootTy : Ty) where
   /-- Each global's name, as its sites name their global: the function or constant the user wrote, with its module. -/
   names : GlobalTable String globals
   root : Var globals rootTy
-  /-- The type table starts with the prelude. -/
   preludeIn : PreludeIn types.length
-  /-- Each type the spec declares, at the place that declares it: the type table after the prelude. -/
   declared : List (TypeDecl × SpecPlace)
   declaredIn : types = prelude ++ declared.map (·.1)
-  /-- Every type the bodies name is one the elaborator keeps (`Ty.Ok`), and ground: the root's instance names no type
-  parameter. -/
   ok : defs.All (Ty.Ok types true)
-  /-- No two sites share a name. -/
   sites : defs.siteNames.Nodup
 
 end Tazuna.Ir

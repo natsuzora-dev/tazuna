@@ -199,7 +199,6 @@ theorem responseLine_canonical (b : PartialBinding) (to : String) (o : Outcome) 
   · rename_i hw; exact nomatch hw.taken
   · rename_i hw; exact nomatch hw.taken
 
-/-- The out lines a step writes hold canonical values, as `enc` writes them. -/
 theorem outLines_canonical (b : PartialBinding) (x : Input v) (responseTo : Option String) (r : Stepped v) (hr : r.Writes responseTo) :
     ∀ l ∈ (outLines v b x responseTo r hr).2, ∀ w ∈ l.payloads, w.Canonical := by
   intro l hl
