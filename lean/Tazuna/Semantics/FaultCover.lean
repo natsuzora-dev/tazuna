@@ -123,7 +123,7 @@ theorem finish_from [Runnable v] (s0 : State v) (x : Step.Acc v) :
     ∀ f, (Step.finish s0 x).outcome = .halted (.fault f) → FaultFrom v f := by
   intro f hf
   unfold Step.finish Step.ended at hf
-  cases hs : Step.settle v.cascadeLimitNat x with
+  cases hs : Step.settle v.cascadeLimit x with
   | error e =>
     rw [hs] at hf
     obtain rfl : e = f := by simpa using hf

@@ -52,9 +52,6 @@ theorem CheckedService.initHolds {c : CheckedSpec} (s : CheckedService c) :
 theorem CheckedService.callerStructureFree {c : CheckedSpec} (s : CheckedService c) : s.v.caller.isStructureFree = true :=
   (c.checked s.v s.mem).callerStructureFree
 
-def CheckedService.declaredBy {c : CheckedSpec} (s : CheckedService c) (i : Fin s.v.subscriptions.length) : String :=
-  (s.v.subscriptions.get i).declaredBy.get ((c.checked s.v s.mem).topicsDeclared _ (List.get_mem _ _))
-
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
@@ -62,35 +59,35 @@ def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
   | _, .reaction r => r
 
-/-- The step a symbolic input is, with `an` naming each response shape and `src` each subscription's declarer: none for a
-query or an unmatched response, which prove never asks about (`step?_of_proveInputs`). -/
-def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String) :
+/-- The step a symbolic input is, with `an` naming each response shape: none for a query or an unmatched response, which
+prove never asks about (`step?_of_proveInputs`). -/
+def _root_.Tazuna.Smt.SymInput.step? {L : Layout} (an : Fin shs.length → InputStep) :
     SymInput L v shs n → Option InputStep
   | .command i .. => some (.command (v.commands.get i).name)
   | .query .. | .unmatched .. => none
   | .response k .. => some (an k)
-  | .event i _ => some (.event (src i) (v.subscriptions.get i).name)
+  | .event i _ => some (.event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name)
   | .clock _ => some .clock
   | .timer j _ => some (.timer (v.machines.get j).name)
 
 /-- How a line's text names a symbolic input: by its step, or, for a query, which only search's run takes, by its input
 kind. -/
-def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String)
+def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin shs.length → InputStep)
     (inp : SymInput L v shs n) : String :=
-  match inp.step? an src, inp with
+  match inp.step? an, inp with
   | some s, _ => s.text
   | none, .query i .. => (InputKind.query (v.queries.get i).name none).text
   | none, _ => "unmatched response"
 
-theorem step?_of_proveInputs {L : Layout} {an : Fin shs.length → InputStep} {src : Fin v.subscriptions.length → String}
-    {b : Nat} {inp : SymInput L v shs n} (h : inp ∈ proveInputs v shs n b) : (inp.step? an src).isSome := by
+theorem step?_of_proveInputs {L : Layout} {an : Fin shs.length → InputStep}
+    {b : Nat} {inp : SymInput L v shs n} (h : inp ∈ proveInputs v shs n b) : (inp.step? an).isSome := by
   rcases mem_proveInputs h with ⟨_, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ | rfl | ⟨_, rfl⟩ <;> rfl
 
-def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String)
+def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → InputStep)
     (inp : SymInput L v shs n) : String :=
   match inp with
-  | .response k j .. => s!"{inp.text an src} {(k : Nat)} {(j : Nat)}"
-  | .command .. | .query .. | .unmatched .. | .event .. | .clock .. | .timer .. => inp.text an src
+  | .response k j .. => s!"{inp.text an} {(k : Nat)} {(j : Nat)}"
+  | .command .. | .query .. | .unmatched .. | .event .. | .clock .. | .timer .. => inp.text an
 
 end
 

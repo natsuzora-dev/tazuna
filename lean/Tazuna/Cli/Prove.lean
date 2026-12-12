@@ -215,7 +215,7 @@ def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEn
 
 /-- What the answer to the deadline's target question at `here` reads as. -/
 def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isStructureFree = true)
-    (deadline : DeadlineV v.data v.event) (here : InputStep) (inp : SymInput L v (shapes v) senv.nT) :
+    (deadline : DeadlineV Nat v.data v.event) (here : InputStep) (inp : SymInput L v (shapes v) senv.nT) :
     Smt.Answer → Except String (QuestionAnswer DeadlineShown) :=
   lineAnswerOf fun vs =>
     let M := modelOf vs
@@ -242,8 +242,8 @@ theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ 
 /-- Each prove step and its fault questions, in the steps' order. -/
 def kindsOf (sv : CheckedService c) : List (KindAsked sv) :=
   (proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)).attach.mapIdx fun k ⟨inp, hinp⟩ =>
-    let step := (inp.step? (responseStep (shapes sv.v)) sv.declaredBy).get (step?_of_proveInputs hinp)
-    { inp, mem := hinp, index := k, step, place := inp.place (responseStep (shapes sv.v)) sv.declaredBy,
+    let step := (inp.step? (responseStep (shapes sv.v))).get (step?_of_proveInputs hinp)
+    { inp, mem := hinp, index := k, step, place := inp.place (responseStep (shapes sv.v)),
       ask := okOf _ (sv.encodes.asks inp (proveInputs_sub hinp)),
       qs := okOf _ (let ⟨_, ha⟩ := sv.encodes.asks inp (proveInputs_sub hinp); ⟨_, by unfold questions; rw [ha]; rfl⟩) }
 
@@ -254,7 +254,7 @@ theorem kindsOf_inputs (sv : CheckedService c) :
 /-- One deadline's questions at each input kind whose step encodes. -/
 def deadlineKinds (sv : CheckedService c) (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v))
-    (deadline : DeadlineV sv.v.data sv.v.event) (hr : deadline ∈ sv.v.deadlines) : DeadlineKinds sv :=
+    (deadline : DeadlineV Nat sv.v.data sv.v.event) (hr : deadline ∈ sv.v.deadlines) : DeadlineKinds sv :=
   { deadline,
     asks := kas.map fun ka =>
       { inp := ka.inp, index := ka.index, step := ka.step, place := ka.place,
@@ -572,7 +572,7 @@ the deadline has no answer. -/
 def DeadlineKindsRead.left {c : CheckedSpec} {sv : CheckedService c} {o : Only} (rk : DeadlineKindsRead sv o) : Bool :=
   rk.asks.any fun rr => let st := rr.status; st.bound == .sat || st.bound == .undecided || st.target == .undecided
 
-theorem DeadlineRead.status_of {c : CheckedSpec} {sv : CheckedService c} {o : Only} {deadline : DeadlineV sv.v.data sv.v.event}
+theorem DeadlineRead.status_of {c : CheckedSpec} {sv : CheckedService c} {o : Only} {deadline : DeadlineV Nat sv.v.data sv.v.event}
     {rr : DeadlineRead sv o deadline} {b : QuestionAnswer Unit} {t : QuestionAnswer DeadlineShown} (h : Kept.get? rr.cell = some (b, t)) :
     rr.status = ⟨b.status, t.status⟩ := by
   simp [DeadlineRead.status, h]

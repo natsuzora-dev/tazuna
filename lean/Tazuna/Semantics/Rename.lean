@@ -575,7 +575,7 @@ structure MachineV.Self (m : MachineV d e) : Prop where
 
 def ReactionV.Self (x : ReactionV d e) : Prop := Ty.rel0 R (.tuple x.react.Γ) x.react.env x.react.env
 
-structure DeadlineV.Self (x : DeadlineV d e) : Prop where
+structure DeadlineV.Self {N : Type} (x : DeadlineV N d e) : Prop where
   after : Fun.Rel R x.after x.after
   then_ : Fun.Rel R x.then_ x.then_
   at_ : Fun.Rel R x.at_ x.at_
@@ -592,7 +592,7 @@ def DeclaredV.Self {d e c : Ty} : DeclaredV d e c → Prop
   | .ownQuery x => x.Self R
   | .externalCommand .. | .externalQuery .. | .topic .. => True
 
-structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) : Prop where
+structure ServiceOf.Self {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub N) : Prop where
   initial : Ty.rel0 R v.data v.initial v.initial
   apply : Fun.Rel R v.apply v.apply
   subscriptions : ∀ s ∈ v.subscriptions, Fun.Rel R (sub s).wrap (sub s).wrap
@@ -607,7 +607,7 @@ structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → Subs
 
 abbrev ServiceDecl.Self (v : ServiceDecl) : Prop := ServiceOf.Self R (fun s => s) v
 
-abbrev ServiceV.Self (v : ServiceV) : Prop := ServiceOf.Self R (·.toSubscriptionDecl) v.toServiceOf
+abbrev ServiceIn.Self {O N : Type} (v : ServiceIn O N) : Prop := ServiceOf.Self R (·.toSubscriptionDecl) v.toServiceOf
 
 end Self
 
@@ -623,7 +623,7 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .closure, [_], f, g => Fun.Rel R f g
   | .requestClosure, [.fn _ _], f, g => f = g → Ty.rel0 R (.tuple f.Γ) f.env f.env
   | .subscription, [_], x, y => x = y → Fun.Rel R x.wrap x.wrap
-  | .spec, _, s, s' => s = s' → ∀ v ∈ (s : SpecV).services, v.Self R
+  | .spec, _, s, s' => s = s' → ∀ v ∈ (s : UnresolvedSpec).services, v.Self R
   | .service, [_], v, w => v = w → v.1.Self R
   | .anyService, _, v, w => v = w → ServiceDecl.Self R v
   | .declared, [_, _, _], d, d' => d = d' → DeclaredV.Self R d

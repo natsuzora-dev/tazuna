@@ -112,7 +112,7 @@ def trigVar {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (inp : Sy
 def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term .bool) : TypedScript :=
   { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf] }
 
-def deadlineQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (deadline : DeadlineV v.data v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
+def deadlineQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (deadline : DeadlineV Nat v.data v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do
   let (fa, ca) ← deadline.after.code L
   let (fq, cq) ← deadline.then_.code L
@@ -122,7 +122,7 @@ def deadlineQuestions {n : Nat} (senv : ServiceEnv L P v (shapes v)) (deadline :
   let srt ← need (lacks v.event) (L.sort? v.event)
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let tm ← kindTimelyT L senv.machines S inp
-  let (gOpen, gKeep, c) ← deadlineGoalT L fa fq fd (deadline.withinNat : Int) senv.tys senv.optMs S inp a.t.out tr
+  let (gOpen, gKeep, c) ← deadlineGoalT L fa fq fd (deadline.within : Int) senv.tys senv.optMs S inp a.t.out tr
   let fits ← instFitsT L senv.tys.data v.machines S.data
   let codes := andT ca (andT cq cd)
   pure ((a.ask (andT tm (.or (.not codes) (andT (acceptedT a.t.out) (.not c))))).addVar v.event srt twf,

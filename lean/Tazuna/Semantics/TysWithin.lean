@@ -18,7 +18,7 @@ def DeclaredV.TysWithin {d e c : Ty} : DeclaredV d e c → Prop
 
 /-- Every type a service's structure names has `Q`: its data, event and caller, its machines' keys and
 states, its declarations' types and its subscriptions' events. -/
-structure ServiceOf.TysWithin {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) :
+structure ServiceOf.TysWithin {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub N) :
     Prop where
   data : Q v.data
   event : Q v.event
@@ -29,20 +29,20 @@ structure ServiceOf.TysWithin {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e →
 
 abbrev ServiceDecl.TysWithin (v : ServiceDecl) : Prop := ServiceOf.TysWithin Q (fun s => s) v
 
-structure ServiceV.TysWithin (v : ServiceV) : Prop where
+structure ServiceIn.TysWithin {O N : Type} (v : ServiceIn O N) : Prop where
   decl : ServiceOf.TysWithin Q (·.toSubscriptionDecl) v.toServiceOf
   declared : ∀ x ∈ v.declared, x.2.TysWithin Q
 
 def ExternalV.TysWithin (x : ExternalV) : Prop := ∀ d ∈ x.declarations, d.TysWithin Q
 
-structure SpecV.TysWithin (s : SpecV) : Prop where
+structure UnresolvedSpec.TysWithin (s : UnresolvedSpec) : Prop where
   services : ∀ v ∈ s.services, v.TysWithin Q
   externals : ∀ x ∈ s.externals, x.TysWithin Q
 
 /-- `TysWithin` of a value of a `tazuna` type: the types its structure names. Apart from `TysWithin`, as no case walks a
 value of another type. -/
 def DslTysWithin : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
-  | .spec, _, s => SpecV.TysWithin Q s
+  | .spec, _, s => UnresolvedSpec.TysWithin Q s
   | .service, [_], v => ServiceDecl.TysWithin Q v.1
   | .anyService, _, v => ServiceDecl.TysWithin Q v
   | .machine, [_, _], m => Q (m : MachineV _ _).key ∧ Q m.state
@@ -447,40 +447,40 @@ theorem DeclaredV.TysWithin.wire {d e c : Ty} {decl : DeclaredV d e c} (h : decl
     ∀ t ∈ decl.wireTypes, Q t := by
   cases decl <;> simp_all [DeclaredV.TysWithin, DeclaredV.wireTypes, DeclaredV.types]
 
-theorem ServiceV.TysWithin.command {v : ServiceV} (h : v.TysWithin Q) {x : CommandV v.data v.event v.caller}
+theorem ServiceIn.TysWithin.command {O N : Type} {v : ServiceIn O N} (h : v.TysWithin Q) {x : CommandV v.data v.event v.caller}
     (hx : x ∈ v.commands) : Q x.payload ∧ Q x.rejection := by
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
   have := h.decl.declarations d hd
   cases d <;> simp only [DeclaredV.command?, Option.some.injEq, reduceCtorEq] at he
   subst he; exact this
 
-theorem ServiceV.TysWithin.query {v : ServiceV} (h : v.TysWithin Q) {x : QueryV v.data v.caller}
+theorem ServiceIn.TysWithin.query {O N : Type} {v : ServiceIn O N} (h : v.TysWithin Q) {x : QueryV v.data v.caller}
     (hx : x ∈ v.queries) : Q x.payload ∧ Q x.result := by
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
   have := h.decl.declarations d hd
   cases d <;> simp only [DeclaredV.query?, Option.some.injEq, reduceCtorEq] at he
   subst he; exact this
 
-theorem ServiceV.TysWithin.ownCommand {v : ServiceV} (h : v.TysWithin Q) {x : OwnCommandV v.data v.event}
+theorem ServiceIn.TysWithin.ownCommand {O N : Type} {v : ServiceIn O N} (h : v.TysWithin Q) {x : OwnCommandV v.data v.event}
     (hx : x ∈ v.ownCommands) : Q x.payload ∧ Q x.rejection := by
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
   have := h.decl.declarations d hd
   cases d <;> simp only [DeclaredV.ownCommand?, Option.some.injEq, reduceCtorEq] at he
   subst he; exact this
 
-theorem ServiceV.TysWithin.ownQuery {v : ServiceV} (h : v.TysWithin Q) {x : OwnQueryV v.data}
+theorem ServiceIn.TysWithin.ownQuery {O N : Type} {v : ServiceIn O N} (h : v.TysWithin Q) {x : OwnQueryV v.data}
     (hx : x ∈ v.ownQueries) : Q x.payload ∧ Q x.result := by
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
   have := h.decl.declarations d hd
   cases d <;> simp only [DeclaredV.ownQuery?, Option.some.injEq, reduceCtorEq] at he
   subst he; exact this
 
-theorem ServiceV.tysWithin_canon {v : ServiceV} (h : v.TysWithin Q) : v.canon.TysWithin Q :=
+theorem UnresolvedService.tysWithin_canon {v : UnresolvedService} (h : v.TysWithin Q) : v.canon.TysWithin Q :=
   ⟨⟨h.decl.data, h.decl.event, h.decl.caller, h.decl.machines,
     fun d hd => h.decl.declarations d (mem_byNameThen.1 hd), fun s hs => h.decl.subscriptions s (mem_byNameThen.1 hs)⟩,
     fun x hx => h.declared x (mem_byNameThen.1 hx)⟩
 
-theorem ServiceV.TysWithin.mono {Q' : Ty → Prop} (hQ : ∀ t, Q t → Q' t) {v : ServiceV} (h : v.TysWithin Q) :
+theorem ServiceIn.TysWithin.mono {O N : Type} {Q' : Ty → Prop} (hQ : ∀ t, Q t → Q' t) {v : ServiceIn O N} (h : v.TysWithin Q) :
     v.TysWithin Q' := by
   have hd : ∀ {r e c : Ty} (d : DeclaredV r e c), d.TysWithin Q → d.TysWithin Q' := fun d h => by
     cases d <;> simp_all [DeclaredV.TysWithin]
@@ -489,17 +489,17 @@ theorem ServiceV.TysWithin.mono {Q' : Ty → Prop} (hQ : ∀ t, Q t → Q' t) {v
     fun d hm => hd d (h.decl.declarations d hm), fun s hs => hQ _ (h.decl.subscriptions s hs)⟩,
     fun x hx => hd x.2 (h.declared x hx)⟩
 
-theorem SpecV.TysWithin.mono {Q' : Ty → Prop} (hQ : ∀ t, Q t → Q' t) {s : SpecV} (h : s.TysWithin Q) :
+theorem UnresolvedSpec.TysWithin.mono {Q' : Ty → Prop} (hQ : ∀ t, Q t → Q' t) {s : UnresolvedSpec} (h : s.TysWithin Q) :
     s.TysWithin Q' := by
   have hd : ∀ {r e c : Ty} (d : DeclaredV r e c), d.TysWithin Q → d.TysWithin Q' := fun d h => by
     cases d <;> simp_all [DeclaredV.TysWithin]
   exact ⟨fun v hv => (h.services v hv).mono hQ,
     fun x hx d hm => hd d (h.externals x hx d hm)⟩
 
-theorem SpecV.tysWithin_canon {s : SpecV} (h : s.TysWithin Q) : s.canon.TysWithin Q := by
+theorem UnresolvedSpec.tysWithin_canon {s : UnresolvedSpec} (h : s.TysWithin Q) : s.canon.TysWithin Q := by
   refine ⟨fun v hv => ?_, fun x hx => ?_⟩
   · obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (mem_byName.1 hv)
-    exact ServiceV.tysWithin_canon (h.services w hw)
+    exact UnresolvedService.tysWithin_canon (h.services w hw)
   · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 (mem_byName.1 hx)
     exact fun d hd => h.externals y hy d (mem_byNameThen.1 hd)
 

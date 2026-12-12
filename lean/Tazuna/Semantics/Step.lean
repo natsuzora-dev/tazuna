@@ -558,7 +558,7 @@ def ended (s0 : State v) : Except Fault (Acc v) → Stepped v
     | b :: bs => ⟨s0, .halted (.fault (.invariant (b :: bs))), [], []⟩
     | [] => ⟨a.state, .accepted, a.events, a.out⟩
 
-def finish [Runnable v] (s0 : State v) (a : Acc v) : Stepped v := ended s0 (settle v.cascadeLimitNat a)
+def finish [Runnable v] (s0 : State v) (a : Acc v) : Stepped v := ended s0 (settle v.cascadeLimit a)
 
 def haltState (s : State v) : Input v → State v
   | .command .. => { s with fresh := s.fresh + 1 }

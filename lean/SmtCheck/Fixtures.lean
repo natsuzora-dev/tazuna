@@ -104,7 +104,7 @@ def invariantsR : List (RuleV dataT) := [{ name := str! "small", holds := .close
 def eventSvc : ServiceV :=
   { name := "e", data := dataT, event := evT, caller := .str, initial := Builtin.tableEmpty,
     apply := .closed applyE,
-    subscriptions := [⟨⟨"set", evT, .closed wrapE, default⟩, some "x"⟩], declarations := [],
+    subscriptions := [⟨⟨"set", evT, .closed wrapE, default⟩, "x"⟩], declarations := [],
     machines := [], reactions := [],
     invariants := invariantsR, deadlines := [], cascadeLimit := 0,
     declared := [], place := default }
@@ -218,7 +218,7 @@ def dueM : MachineV dataT .int :=
 def wrapIntE : E (.fn [.int] .int) := .lam (.var .here)
 
 def writeSvcOf (m : MachineV dataT .int) : ServiceV :=
-  { insertSvc with name := "w", declarations := [], subscriptions := [⟨⟨"set", .int, .closed wrapIntE, default⟩, some "x"⟩],
+  { insertSvc with name := "w", declarations := [], subscriptions := [⟨⟨"set", .int, .closed wrapIntE, default⟩, "x"⟩],
                    machines := [m], declared := [("mail", .externalCommand "send" .int Ty.nil Ty.nil default)] }
 
 def writeSvc : ServiceV := writeSvcOf startM
@@ -375,7 +375,7 @@ def oncePutE : Expr [] [Ty.reactionContext dataT, .int] (.dsl .request [.int]) :
 def onceE : Expr [] [] (.fn [Ty.reactionContext dataT, .int] (.list (.dsl .request [.int]))) :=
   .lam (boolCase (.bin .lt (.var (.there .here)) (.int 5) default) (.list (.cons oncePutE .nil) default) (.list .nil default))
 
-def cascSvc (cascadeLimit : Int) : ServiceV :=
+def cascSvc (cascadeLimit : Nat) : ServiceV :=
   { writeSvc with name := "c", declarations := [.ownCommand { twiceOwnC with handle := "put" }], reactions := [⟨"once", .closed onceE, default⟩],
                   cascadeLimit := cascadeLimit }
 
@@ -383,7 +383,7 @@ def cascSites : List AnySite := writeSites ++ [onceSite.any]
 
 def onceKey : OwnKey := .command .int "put" .int .str ⟨⟨⟨"m.f24", 1⟩, "", "", default⟩, []⟩
 
-def cascEventTermsOf (cascadeLimit : Int) (slots : Nat) : Except String Script :=
+def cascEventTermsOf (cascadeLimit : Nat) (slots : Nat) : Except String Script :=
   let v := cascSvc cascadeLimit
   boundScript (svcLayout (cascSvc cascadeLimit) slots) cascSites v fun _ =>
     pure (.event ⟨0, by simp [v, cascSvc, writeSvc, writeSvcOf]⟩ (.var (stateWidth v)))
@@ -402,11 +402,11 @@ def tickRequestE : Expr [] [] (.fn [tickContextT] (.list (.dsl .request [.int]))
 
 def tickM : MachineV dataT .int := { dueM with name := "tick", entry := .closed tickRequestE }
 
-def tickSvc (cascadeLimit : Int) : ServiceV := { cascSvc cascadeLimit with name := "tk", machines := [tickM], reactions := [] }
+def tickSvc (cascadeLimit : Nat) : ServiceV := { cascSvc cascadeLimit with name := "tk", machines := [tickM], reactions := [] }
 
-def tickSites (cascadeLimit : Int) : List AnySite := reachSites (tickSvc cascadeLimit)
+def tickSites (cascadeLimit : Nat) : List AnySite := reachSites (tickSvc cascadeLimit)
 
-def tickClockTermsOf (cascadeLimit : Int) (slots : Nat) : Except String Script :=
+def tickClockTermsOf (cascadeLimit : Nat) (slots : Nat) : Except String Script :=
   let w := stateWidth (tickSvc cascadeLimit)
   boundScript (svcLayout (tickSvc cascadeLimit) slots) (tickSites cascadeLimit) (tickSvc cascadeLimit) fun _ =>
     pure (.timer ⟨0, Nat.zero_lt_succ _⟩ (.var w))

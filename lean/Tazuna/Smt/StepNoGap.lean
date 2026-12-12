@@ -998,7 +998,7 @@ theorem shapes_wire {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shape
     simp only [externalShapes, externalShapesAt, List.mem_flatMap] at hr
     obtain ⟨⟨o, d⟩, hd, hr⟩ := hr
     have hw : ∀ t ∈ d.types, t ∈ v.wireTys := fun t ht => by
-      simp only [ServiceV.wireTys]
+      simp only [ServiceIn.wireTys]
       refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨(o, d), hd, ?_⟩))
       cases d <;> simp_all [DeclaredV.types]
     cases d with
@@ -1064,9 +1064,9 @@ theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {v : ServiceV} (hk :
   have hs := stateTysOk_iff.1 hk.stateTysOk
   have hw : ∀ t ∈ v.wireTys, t.termCoded = true := fun t ht => by
     have h := hk.wire
-    simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at h
+    simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
     exact Ty.termCoded_of_comparable (h t ht).2
-  have hl : ∀ what t, (what, t) ∈ v.lineTypes → t.termCoded = true := fun _ _ h => hw _ (ServiceV.wire_of_line h)
+  have hl : ∀ what t, (what, t) ∈ v.lineTypes → t.termCoded = true := fun _ _ h => hw _ (ServiceIn.wire_of_line h)
   refine ⟨Ty.termCoded_of_comparable (comparable_of_embeddable _ hs.1.1),
     Ty.termCoded_of_comparable (comparable_of_embeddable _ hs.2.2.2.2.1.1),
     Ty.termCoded_of_comparable (comparable_of_embeddable _ hs.2.2.2.2.2.1),
@@ -1074,12 +1074,12 @@ theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {v : ServiceV} (hk :
     fun x hx => hl (x.name ++ " payload") _ ?_, fun q hq => ⟨hl (q.name ++ " payload") _ ?_, hl (q.name ++ " result") _ ?_⟩,
     fun x hx => hl (x.name ++ " payload") _ ?_, fun q hq => ⟨hl (q.name ++ " payload") _ ?_, hl (q.name ++ " result") _ ?_⟩,
     fun sub hsub => hw _ ?_, fun sh hsh => ⟨hw _ (shapes_wire hsh).1, hw _ (shapes_wire hsh).2.1⟩⟩
-  · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inl (.inr ⟨x, hx, by simp⟩)))
-  · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩))
-  · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩))
-  · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨x, hx, by simp⟩)
-  · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩
-  · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩
+  · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inl (.inr ⟨x, hx, by simp⟩)))
+  · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩))
+  · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩))
+  · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨x, hx, by simp⟩)
+  · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩
+  · simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩
   · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hsub)))
 
 section
@@ -1152,7 +1152,7 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (hev
     simp only [OwnKey.event] at hev
     have he := eq_of_same hev
     subst he
-    simp only [ServiceV.lists] at hl
+    simp only [ServiceIn.lists] at hl
     obtain ⟨x0, hx0, hp⟩ := List.any_eq_true.1 hl
     obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownCommand_isSome
       ⟨x0, hx0, (HandleSite.names_ownCommand.1 hp).1, (HandleSite.names_ownCommand.1 hp).2.1,
@@ -1170,7 +1170,7 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (hev
     simp only [OwnKey.event] at hev
     have he := eq_of_same hev
     subst he
-    simp only [ServiceV.lists] at hl
+    simp only [ServiceIn.lists] at hl
     obtain ⟨x0, hx0, hp⟩ := List.any_eq_true.1 hl
     obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownQuery_isSome
       ⟨x0, hx0, (HandleSite.names_ownQuery.1 hp).1, (HandleSite.names_ownQuery.1 hp).2.1,
@@ -1197,7 +1197,7 @@ theorem ownKey_rejection {e : Ty} {n : HandleName} {i j : Ty} {a : SiteKey}
   split at hk
   · obtain ⟨_, -, he⟩ := List.mem_map.1 hk
     cases he
-    simp only [ServiceV.lists] at hl
+    simp only [ServiceIn.lists] at hl
     obtain ⟨x, hx, hp⟩ := List.any_eq_true.1 hl
     exact ⟨x, hx, (HandleSite.names_ownCommand.1 hp).2.2.symm⟩
   · obtain ⟨_, -, hk⟩ := List.mem_flatMap.1 hk
@@ -1348,8 +1348,8 @@ theorem machineGot_ofService {m : MachineV v.data v.event} (hm : m ∈ v.machine
 
 theorem sorted_of_line {what : String} {t : Ty} (h : (what, t) ∈ v.lineTypes) : t.sorted = true := by
   have he := (c.checked v hv).wire
-  simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at he
-  exact sorted_of_encodes _ (he _ (ServiceV.wire_of_line h)).1.1
+  simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at he
+  exact sorted_of_encodes _ (he _ (ServiceIn.wire_of_line h)).1.1
 
 theorem commandTys_ofService {x : CommandV v.data v.event v.caller} (hx : x ∈ v.commands) :
     Got c.T.length (Layout.ofService v bnd) (Ty.commandContext v.data v.caller x.payload) ∧
@@ -1358,7 +1358,7 @@ theorem commandTys_ofService {x : CommandV v.data v.event v.caller} (hx : x ∈ 
   obtain ⟨⟨her, -⟩, -, -, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
   have hl : ∀ what t, (what, t) ∈ [(x.name ++ " payload", x.payload), (x.name ++ " rejection", x.rejection)] →
       t.sorted = true := fun what t ht => sorted_of_line hv (what := what) (by
-    simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))
+    simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))
   have hu : ∀ t ∈ [Ty.commandContext v.data v.caller x.payload, Ty.result (.list v.event) x.rejection, x.payload,
       Ty.after v.data v.caller x.payload], t ∈ useTys v (Layout.kindsOf v) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
@@ -1379,7 +1379,7 @@ theorem ownCommandTys_ofService {x : OwnCommandV v.data v.event} (hx : x ∈ v.o
   obtain ⟨⟨her, -⟩, -, -, -, ⟨hee, -⟩, -⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
   have hl : ∀ what t, (what, t) ∈ [(x.name ++ " payload", x.payload), (x.name ++ " rejection", x.rejection)] →
       t.sorted = true := fun what t ht => sorted_of_line hv (what := what) (by
-    simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨x, hx, ht⟩))
+    simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨x, hx, ht⟩))
   have hu : ∀ t ∈ [Ty.ownCommandContext v.data x.payload, Ty.result (.list v.event) x.rejection, x.payload,
       Ty.ownAfter v.data x.payload], t ∈ useTys v (Layout.kindsOf v) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
@@ -1449,7 +1449,7 @@ theorem queryContext_ofService {q : QueryV v.data v.caller} (hq : q ∈ v.querie
     exact .inl (.inl (.inl (.inl (.inl (.inr ⟨q, hq, by simp⟩)))))
   · simp [Ty.queryContext, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ her,
       sorted_of_embeddable _ hec, sorted_of_line hv (what := q.name ++ " payload") (t := q.payload) (by
-        simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩)))]
+        simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inr ⟨q, hq, by simp⟩)))]
 
 theorem ownQueryContext_ofService {q : OwnQueryV v.data} (hq : q ∈ v.ownQueries) :
     Got c.T.length (Layout.ofService v bnd) (Ty.ownQueryContext v.data q.payload) := by
@@ -1459,7 +1459,7 @@ theorem ownQueryContext_ofService {q : OwnQueryV v.data} (hq : q ∈ v.ownQuerie
     exact .inl (.inl (.inl (.inr ⟨q, hq, by simp⟩)))
   · simp [Ty.ownQueryContext, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ her,
       sorted_of_line hv (what := q.name ++ " payload") (t := q.payload) (by
-        simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩)]
+        simp only [ServiceIn.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩)]
 
 theorem ownTys_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService v bnd).ownsOf v.event) :
     ∀ t ∈ key.stepTys, ((Layout.ofService v bnd).find? t).isSome = true := by
@@ -1708,12 +1708,12 @@ theorem ownKey_payload {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) : k
   unfold ownKeys at hk
   split at hk
   · obtain ⟨_, -, rfl⟩ := List.mem_map.1 hk
-    simp only [ServiceV.lists] at hl
+    simp only [ServiceIn.lists] at hl
     obtain ⟨x, hx, hp⟩ := List.any_eq_true.1 hl
     rw [OwnKey.payload, ← (HandleSite.names_ownCommand.1 hp).2.1]; exact (hw.ownCommand hx).1
   · obtain ⟨_, -, hk⟩ := List.mem_flatMap.1 hk
     obtain ⟨_, -, rfl⟩ := List.mem_map.1 hk
-    simp only [ServiceV.lists] at hl
+    simp only [ServiceIn.lists] at hl
     obtain ⟨x, hx, hp⟩ := List.any_eq_true.1 hl
     rw [OwnKey.payload, ← (HandleSite.names_ownQuery.1 hp).2.1]; exact (hw.ownQuery hx).1
   · cases hk

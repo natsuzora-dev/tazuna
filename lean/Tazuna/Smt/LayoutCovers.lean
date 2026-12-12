@@ -567,12 +567,12 @@ theorem root_reaction {x : ReactionV v.data v.event} (hx : x ∈ v.reactions) : 
     or_assoc]
   exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨x, hx, rfl⟩)))))))
 
-theorem root_subscribe {x : SubscriptionV v.event} (hx : x ∈ v.subscriptions) : x.wrap.any ∈ rootFuns v := by
+theorem root_subscribe {x : SubscriptionV String v.event} (hx : x ∈ v.subscriptions) : x.wrap.any ∈ rootFuns v := by
   simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
     or_assoc]
   exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨x, hx, rfl⟩))))))))
 
-theorem root_deadline {r : DeadlineV v.data v.event} (hr : r ∈ v.deadlines) :
+theorem root_deadline {r : DeadlineV Nat v.data v.event} (hr : r ∈ v.deadlines) :
     r.after.any ∈ rootFuns v ∧ r.then_.any ∈ rootFuns v ∧ r.at_.any ∈ rootFuns v := by
   simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
     or_assoc]

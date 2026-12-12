@@ -12,7 +12,7 @@ variable {T : List TypeDecl} {v : ServiceV}
 theorem wire_encodes {P : List AnySite} (chk : Ir.Checked P v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.encodes = true := by
   have h := chk.wire
-  simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at h
+  simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact (h t ht).1.1
 
 theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) → (x : Ty.alts (shs.map PendingShape.alt)) →
@@ -55,7 +55,7 @@ theorem atShapes_tys {p : Step.Pending v.event} (h : AtShapes (shapes v) p) :
     p.request.payload ∈ v.wireTys ∧ p.request.result ∈ v.wireTys ∧ ∀ j, p.request.rejection = some j → j ∈ v.wireTys := by
   obtain ⟨d, hd, -, hts⟩ := atShapes_declared h
   have hdecl : ∀ t ∈ d.types, t ∈ v.wireTys := fun t ht => by
-    simp only [ServiceV.wireTys]
+    simp only [ServiceIn.wireTys]
     refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨(p.external, d), hd, ?_⟩))
     cases d with
     | ownCommand x =>
@@ -81,10 +81,10 @@ theorem step_outcome_tys [Runnable v] (s : State v) (x : Input v) :
     (∀ w, (step v s x).outcome = .halted (.resolved w) → w.1 ∈ v.wireTys) ∧
       (∀ w, (step v s x).outcome = .halted (.rejected w) → w.1 ∈ v.wireTys) := by
   have hc : ∀ i : Fin v.commands.length, (v.commands.get i).rejection ∈ v.wireTys := fun i => by
-    exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+    exact ServiceIn.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
       (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_of_mem _ List.mem_cons_self⟩)))))
   have hq : ∀ i : Fin v.queries.length, (v.queries.get i).result ∈ v.wireTys := fun i => by
-    exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
+    exact ServiceIn.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
       (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_of_mem _ List.mem_cons_self⟩))))
   refine step_cases (fun r hb => ?_) fun _ _ =>
     ⟨fun w h => absurd h (finish_responds).1, fun w h => absurd h (finish_responds).2⟩
@@ -110,22 +110,22 @@ end
 section
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
-theorem caller_wire : v.caller ∈ v.wireTys := ServiceV.wire_of_line (what := "caller") (by simp [ServiceV.lineTypes])
+theorem caller_wire : v.caller ∈ v.wireTys := ServiceIn.wire_of_line (what := "caller") (by simp [ServiceIn.lineTypes])
 
 theorem command_wire (i : Fin v.commands.length) : (v.commands.get i).payload ∈ v.wireTys := by
-  exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+  exact ServiceIn.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
     (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩)))))
 
 theorem query_wire (i : Fin v.queries.length) : (v.queries.get i).payload ∈ v.wireTys := by
-  exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
+  exact ServiceIn.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
     (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩))))
 
 theorem subscribe_wire (i : Fin v.subscriptions.length) : (v.subscriptions.get i).event ∈ v.wireTys := by
-  simp only [ServiceV.wireTys]
+  simp only [ServiceIn.wireTys]
   exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)))
 
 theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wireTys := by
-  simp only [ServiceV.wireTys]
+  simp only [ServiceIn.wireTys]
   exact List.mem_append_right _ (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)
 
 
@@ -134,7 +134,7 @@ theorem step_writes [Runnable v] (chk : Ir.Checked P v) {s : State v} (hinv : Pe
     (step v s x).Writes responseTo where
   response h := ⟨hx h, fun w h => wire_encodes chk ((step_outcome_tys s x).1 w h),
     fun w h => wire_encodes chk ((step_outcome_tys s x).2 w h)⟩
-  event := wire_encodes chk (ServiceV.wire_of_line (what := "event") (by simp [ServiceV.lineTypes]))
+  event := wire_encodes chk (ServiceIn.wire_of_line (what := "event") (by simp [ServiceIn.lineTypes]))
   out o ho := by
     obtain ⟨p, hp, rfl⟩ := step_outsWait s x o ho
     exact wire_encodes chk (atShapes_tys ((step_inv chk.sites chk.reach s hinv x).shaped p hp)).1

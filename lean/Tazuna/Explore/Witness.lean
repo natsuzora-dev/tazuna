@@ -194,9 +194,9 @@ section Walks
 
 /-- A trigger a node watches for a deadline, and the moments of the run that reached it: the run opened the trigger at
 one of its steps and never met it since, and the node's clock is no more than `within` past that step. -/
-structure Opened (deadline : DeadlineV v.data v.event) (now : Int) (p : v.event.den0 × Int)
+structure Opened (deadline : DeadlineV Nat v.data v.event) (now : Int) (p : v.event.den0 × Int)
     (ms : List (Moment v.event)) : Prop where
-  due : ¬ now > p.2 + (deadline.withinNat : Int)
+  due : ¬ now > p.2 + (deadline.within : Int)
   opened : ∃ i, ∃ hi : i < ms.length, p.1 ∈ ms[i].events ∧ deadline.opens p.1 = true ∧ ms[i].time = p.2 ∧
     ∀ l (hl : l < ms.length), i ≤ l → deadline.meets p.1 ms[l] = false
 
@@ -280,7 +280,7 @@ theorem getElem_append_last {α : Type} (l : List α) (a : α) {i : Nat} (h : i 
     (l ++ [a])[i] = a := by
   subst hi; simp
 
-theorem watch_next_get {n : Node v} {r : Stepped v} {j : Nat} {deadline : DeadlineV v.data v.event}
+theorem watch_next_get {n : Node v} {r : Stepped v} {j : Nat} {deadline : DeadlineV Nat v.data v.event}
     {trs' : List (v.event.den0 × Int)} (hr : v.deadlines[j]? = some deadline) (htrs' : (watchNext n r).2[j]? = some trs') :
     ∃ trs, n.watch[j]? = some trs ∧ trs' = (watchStep deadline r.moment trs).2 := by
   simp only [watchNext, List.getElem?_map] at htrs'
@@ -346,7 +346,7 @@ theorem Walk.snoc [Runnable v] (hf : IdFacts v) {ys : List (Input v)} {n n' : No
 /-- A deadline a step breaks at a node explore reached: the run and the step violate it, and the step takes place, as
 a step that does not keeps the clock where every trigger the node watches is still due. -/
 theorem Walk.broken [Runnable v] {ys : List (Input v)} {n : Node v} {x : Input v} (h : Walk w sc ys n) {j : Nat}
-    {deadline : DeadlineV v.data v.event} (hr : v.deadlines[j]? = some deadline) (hj : j ∈ (move w n x).broken) :
+    {deadline : DeadlineV Nat v.data v.event} (hr : v.deadlines[j]? = some deadline) (hj : j ∈ (move w n x).broken) :
     deadline.Violated ((run v (State.init v) (ys ++ [x])).2.map Stepped.moment) ∧
       (step v n.state x).outcome.taken = true := by
   have hs := h.state

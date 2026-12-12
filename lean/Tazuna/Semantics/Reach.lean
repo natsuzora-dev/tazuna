@@ -65,12 +65,12 @@ structure MachineV.Reach {d e : Ty} (m : MachineV d e) : Prop where
 
 def ReactionV.Reach {d e : Ty} (x : ReactionV d e) : Prop := x.react.Reach P
 
-structure DeadlineV.Reach {d e : Ty} (x : DeadlineV d e) : Prop where
+structure DeadlineV.Reach {N : Type} {d e : Ty} (x : DeadlineV N d e) : Prop where
   after : x.after.asSite ∈ P
   then_ : x.then_.asSite ∈ P
   at_ : x.at_.asSite ∈ P
 
-structure ServiceOf.Reach {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) :
+structure ServiceOf.Reach {Sub : Ty → Type} {N : Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub N) :
     Prop where
   machines : ∀ m ∈ v.machines, m.Reach P
   reactions : ∀ x ∈ v.reactions, x.Reach P
@@ -85,7 +85,7 @@ structure ServiceOf.Reach {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → Sub
 
 abbrev ServiceDecl.Reach (v : ServiceDecl) : Prop := ServiceOf.Reach P (fun s => s) v
 
-abbrev ServiceV.Reach (v : ServiceV) : Prop := ServiceOf.Reach P (·.toSubscriptionDecl) v.toServiceOf
+abbrev ServiceIn.Reach {O N : Type} (v : ServiceIn O N) : Prop := ServiceOf.Reach P (·.toSubscriptionDecl) v.toServiceOf
 
 def CollectionV.Reach {d : Ty} : CollectionV d → Prop
   | .table _ _ f | .bag _ f | .list _ f => f.asSite ∈ P
@@ -126,7 +126,7 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .reaction, [_, _], x => ReactionV.Reach P x
   | .service, [_], v => ServiceDecl.Reach P v.1
   | .anyService, _, v => ServiceDecl.Reach P v
-  | .spec, _, s => ∀ v ∈ (s : SpecV).services, ServiceV.Reach P v
+  | .spec, _, s => ∀ v ∈ (s : UnresolvedSpec).services, ServiceIn.Reach P v
   | _, _, _ => True
 
 mutual
@@ -630,7 +630,7 @@ theorem Fun.eq_siteFn {P : List AnySite} (hP : SitesUnique P) {Γ : List Ty} {t 
   subst he
   exact ⟨rfl, rfl⟩
 
-theorem allShapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
+theorem allShapes_inSites {O N : Type} {v : ServiceIn O N} {P : List AnySite} (hv : v.Reach P)
     {sh : PendingShape v.event} (h : sh ∈ allShapes v) : sh.InSites P := by
   obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from h
   have hSP : ∀ s ∈ S, s ∈ P := by
@@ -669,7 +669,7 @@ theorem shape_eq {P : List AnySite} (hP : SitesUnique P) {e : Ty} {a b : Pending
       cases hsite (s := s) (s' := s') (ha.2 ⟨Γ, s⟩ rfl) (hb.2 ⟨Γ, s'⟩ rfl) hs
       rfl
 
-theorem mem_shapes {v : ServiceV} {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) {sh : PendingShape v.event}
+theorem mem_shapes {O N : Type} {v : ServiceIn O N} {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) {sh : PendingShape v.event}
     (h : sh ∈ allShapes v) : sh ∈ shapes v := by
   obtain ⟨y, hy, hk⟩ := exists_mem_dedupBy (eq := fun a b : PendingShape v.event => decide (a.key = b.key))
     (fun _ => decide_eq_true rfl) (fun _ _ e => decide_eq_true (of_decide_eq_true e).symm) h

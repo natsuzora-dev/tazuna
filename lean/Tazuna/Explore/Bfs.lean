@@ -61,7 +61,7 @@ def Node.held (n : Node v) : List Int :=
   let bounds := s.machines.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
     | some b => insts.1.filterMap fun i => (timerOf s.data i).map (·.1 + b)
     | none => []
-  let dues := (v.deadlines.zip n.watch).flatMap fun (deadline, trs) => trs.map fun (_, t) => t + (deadline.withinNat : Int)
+  let dues := (v.deadlines.zip n.watch).flatMap fun (deadline, trs) => trs.map fun (_, t) => t + (deadline.within : Int)
   stateLeaves instantLeaf s ++ timers ++ bounds ++ dues
 
 def spread (spans refs : List Int) : List Int := refs ++ refs.flatMap fun r => spans.flatMap fun d => [r + d, r - d]
@@ -293,8 +293,8 @@ def inputTys (v : ServiceV) : List (DeclKind × Option String × String × Input
     dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1 && a.2.2.1 == b.2.2.1) ((shapes v).map fun sh =>
       (requestKindOf sh.rejection, some sh.external, sh.name, .response sh.external sh.name none,
         [(.payload, responseTy sh.result sh.rejection)])) ++
-    v.subscriptions.filterMap fun sb =>
-      sb.declaredBy.map fun o => (.topic, some o, sb.name, .event o sb.name none, [(.payload, sb.event)])
+    v.subscriptions.map fun sb =>
+      (.topic, some sb.declaredBy, sb.name, .event sb.declaredBy sb.name none, [(.payload, sb.event)])
 
 inductive FieldValues where
   | ints (path : String) (s : ValuePool Int)
@@ -333,7 +333,7 @@ def untried (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Lea
 
 def exploreFuns (v : ServiceV) : List AnyClosure :=
   rootFuns { v with deadlines := [] } ++
-    v.deadlines.flatMap fun (⟨_name, after, then_, _within, _at, _place⟩ : DeadlineV v.data v.event) =>
+    v.deadlines.flatMap fun (⟨_name, after, then_, _within, _at, _place⟩ : DeadlineV Nat v.data v.event) =>
       [after.any, then_.any]
 
 def keptTys (v : ServiceV) : List Ty :=
@@ -367,7 +367,7 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
     (cands (domainOf sc n ts (requestKind p.request) (some p.external) p.request.name) .payload t).map fun x =>
       .response p.id ⟨t, x⟩
   let events := (List.finRange v.subscriptions.length).flatMap fun i =>
-    (cands (domainOf sc n ts .topic (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name) .payload
+    (cands (domainOf sc n ts .topic (some (v.subscriptions.get i).declaredBy) (v.subscriptions.get i).name) .payload
       (v.subscriptions.get i).event).map (.event i ·)
   commands ++ queries ++ responses ++ events ++
     (n.clockTimes sc).map (fun t => .clock (t - s.now).toNat) ++ timerLines n
@@ -375,10 +375,10 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
 section
 variable (w : Written)
 
-def watchStep (deadline : DeadlineV v.data v.event) (m : Moment v.event) (trs : List (v.event.den0 × Int)) :
+def watchStep (deadline : DeadlineV Nat v.data v.event) (m : Moment v.event) (trs : List (v.event.den0 × Int)) :
     Bool × List (v.event.den0 × Int) :=
-  let late := trs.any fun (_, t) => decide (m.time > t + (deadline.withinNat : Int))
-  let kept := trs.filter fun (ev, t) => !decide (m.time > t + (deadline.withinNat : Int)) && !deadline.meets ev m
+  let late := trs.any fun (_, t) => decide (m.time > t + (deadline.within : Int))
+  let kept := trs.filter fun (ev, t) => !decide (m.time > t + (deadline.within : Int)) && !deadline.meets ev m
   let opened := (m.events.filter fun ev => deadline.opens ev && !deadline.meets ev m).map (·, m.time)
   (late, kept ++ opened)
 

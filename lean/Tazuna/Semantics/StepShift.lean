@@ -360,11 +360,11 @@ def SteppedRen (R : Renaming) (r r' : Stepped v) : Prop :=
 theorem finish_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s0 s0' : State v} (hs0 : StateRen R s0 s0') {a a' : Acc v}
     (ha : AccRen R a a') :
     SteppedRen R (finish s0 a) (finish s0' a') := by
-  have h := settle_ren ho hmo v.cascadeLimitNat ha
+  have h := settle_ren ho hmo v.cascadeLimit ha
   unfold finish ended
   revert h
-  generalize settle v.cascadeLimitNat a = y
-  generalize settle v.cascadeLimitNat a' = y'
+  generalize settle v.cascadeLimit a = y
+  generalize settle v.cascadeLimit a' = y'
   intro h
   match y, y', h with
   | .error _, .error _, h => exact ⟨hs0, h, trivial, trivial⟩

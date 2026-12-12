@@ -264,8 +264,10 @@ structure SubscriptionDecl (e : Ty) where
 
 abbrev SubscriptionDecl.name {e : Ty} (s : SubscriptionDecl e) : String := s.handle.name
 
-structure SubscriptionV (e : Ty) extends SubscriptionDecl e where
-  declaredBy : Option String
+/-- A subscription with its topic's owner as `O`: `Option String` as `spec()` evaluates it, `none` where no service or
+external declares the topic, and `String` once check has found every owner (`UnresolvedService.resolve`). -/
+structure SubscriptionV (O : Type) (e : Ty) extends SubscriptionDecl e where
+  declaredBy : O
 
 inductive CollectionV (d : Ty) where
   | table (key value : Ty) (field : Fun (Ty.fn [d] (.table key value)))
@@ -303,15 +305,14 @@ def BoundV.ofField {d : Ty} (most : Int) (place : SpecPlace) : (c : Ty) → Fun 
   | .dsl .., _ => .inl place
 
 
-structure DeadlineV (d e : Ty) where
+/-- A deadline with its `within` as `N`: `Int` as evaluated, `Nat` once check has found it at least its floor, 0. -/
+structure DeadlineV (N : Type) (d e : Ty) where
   name : String
   after : Fun (Ty.fn [e] Ty.bool)
   then_ : Fun (Ty.fn [e, e] Ty.bool)
-  within : Int
+  within : N
   at_ : Fun (Ty.fn [d, e] (Ty.option (.point .ms)))
   place : SpecPlace
-
-def DeadlineV.withinNat {d e : Ty} (deadline : DeadlineV d e) : Nat := deadline.within.toNat
 
 inductive Leaf where
   | int | string | date | id
@@ -371,7 +372,9 @@ structure ScopeV (N : Type) where
   explorePlace : SpecPlace
   searchPlace : SpecPlace
 
-structure ServiceOf (Sub : Ty → Type) where
+/-- A service's parts with its subscriptions as `Sub` and its counts (`cascade_limit`, each deadline's `within`) as
+`N`. -/
+structure ServiceOf (Sub : Ty → Type) (N : Type) where
   name : String
   data : Ty
   event : Ty
@@ -383,11 +386,11 @@ structure ServiceOf (Sub : Ty → Type) where
   machines : List (MachineV data event)
   reactions : List (ReactionV data event)
   invariants : List (RuleV data)
-  deadlines : List (DeadlineV data event)
-  cascadeLimit : Int
+  deadlines : List (DeadlineV N data event)
+  cascadeLimit : N
   place : SpecPlace
 
-abbrev ServiceDecl := ServiceOf SubscriptionDecl
+abbrev ServiceDecl := ServiceOf SubscriptionDecl Int
 
 def DeclaredV.command? {d e c : Ty} : DeclaredV d e c → Option (CommandV d e c)
   | .command x => some x
@@ -409,48 +412,66 @@ def DeclaredV.topic? {d e c : Ty} : DeclaredV d e c → Option (HandleName × Ty
   | .topic n t _ => some (n, t)
   | _ => none
 
-def ServiceOf.commands {Sub : Ty → Type} (v : ServiceOf Sub) : List (CommandV v.data v.event v.caller) :=
+def ServiceOf.commands {Sub : Ty → Type} {N : Type} (v : ServiceOf Sub N) : List (CommandV v.data v.event v.caller) :=
   v.declarations.filterMap DeclaredV.command?
 
-def ServiceOf.queries {Sub : Ty → Type} (v : ServiceOf Sub) : List (QueryV v.data v.caller) :=
+def ServiceOf.queries {Sub : Ty → Type} {N : Type} (v : ServiceOf Sub N) : List (QueryV v.data v.caller) :=
   v.declarations.filterMap DeclaredV.query?
 
-def ServiceOf.ownCommands {Sub : Ty → Type} (v : ServiceOf Sub) : List (OwnCommandV v.data v.event) :=
+def ServiceOf.ownCommands {Sub : Ty → Type} {N : Type} (v : ServiceOf Sub N) : List (OwnCommandV v.data v.event) :=
   v.declarations.filterMap DeclaredV.ownCommand?
 
-def ServiceOf.ownQueries {Sub : Ty → Type} (v : ServiceOf Sub) : List (OwnQueryV v.data) :=
+def ServiceOf.ownQueries {Sub : Ty → Type} {N : Type} (v : ServiceOf Sub N) : List (OwnQueryV v.data) :=
   v.declarations.filterMap DeclaredV.ownQuery?
 
-def ServiceOf.topics {Sub : Ty → Type} (v : ServiceOf Sub) : List (HandleName × Ty) :=
+def ServiceOf.topics {Sub : Ty → Type} {N : Type} (v : ServiceOf Sub N) : List (HandleName × Ty) :=
   v.declarations.filterMap DeclaredV.topic?
 
-structure ServiceV extends ServiceOf SubscriptionV where
+/-- A service with its subscriptions' owners as `O` and its counts as `N`, and the externals' declarations it may
+request. -/
+structure ServiceIn (O N : Type) extends ServiceOf (SubscriptionV O) N where
   declared : List (String × ExternalDeclaredV)
 
+/-- A service as `spec()` evaluates it: a subscription to a topic no service or external declares has no owner, and the
+counts are as the spec writes them. check refuses such a spec, and `UnresolvedService.resolve` gives the service it
+passes. -/
+abbrev UnresolvedService := ServiceIn (Option String) Int
+
+/-- A service check passed: each subscription's owner found, and each count at least its floor. Every stage after check
+reads this form. -/
+abbrev ServiceV := ServiceIn String Nat
+
 def ServiceDecl.resolve (d : ServiceDecl) (declared : List (String × ExternalDeclaredV))
-    (ownerOf : HandleName → Ty → Option String) : ServiceV :=
+    (ownerOf : HandleName → Ty → Option String) : UnresolvedService :=
   { d with subscriptions := d.subscriptions.map fun s => { s with declaredBy := ownerOf s.handle s.event }, declared }
 
-def ServiceV.decl (v : ServiceV) : ServiceDecl :=
+def UnresolvedService.decl (v : UnresolvedService) : ServiceDecl :=
   { v.toServiceOf with subscriptions := v.subscriptions.map (·.toSubscriptionDecl) }
 
 theorem ServiceDecl.decls_resolve (ds : List ServiceDecl) (declared : List (String × ExternalDeclaredV))
-    (ownerOf : HandleName → Ty → Option String) : (ds.map (·.resolve declared ownerOf)).map ServiceV.decl = ds := by
-  simp [ServiceV.decl, ServiceDecl.resolve, Function.comp_def]
+    (ownerOf : HandleName → Ty → Option String) : (ds.map (·.resolve declared ownerOf)).map UnresolvedService.decl = ds := by
+  simp [UnresolvedService.decl, ServiceDecl.resolve, Function.comp_def]
 
-def ServiceV.cascadeLimitNat (v : ServiceV) : Nat := v.cascadeLimit.toNat
+/-- The service check passes, with each subscription's owner it found and its counts, which check found at least their
+floors, as `Nat`. -/
+def UnresolvedService.resolve (v : UnresolvedService) (h : ∀ sub ∈ v.subscriptions, sub.declaredBy.isSome = true) :
+    ServiceV :=
+  { v with subscriptions := v.subscriptions.pmap (fun sub hs => { sub with declaredBy := sub.declaredBy.get hs }) h,
+           deadlines := v.deadlines.map fun r => { r with within := r.within.toNat },
+           cascadeLimit := v.cascadeLimit.toNat }
 
 def ServiceV.timed (v : ServiceV) : List (Fin v.machines.length) :=
   (List.finRange v.machines.length).filter fun j => (v.machines.get j).timers.isSome
 
-def ServiceOf.topicEntries {Sub : Ty → Type} (v : ServiceOf Sub) : List (String × HandleName × Ty) :=
+def ServiceOf.topicEntries {Sub : Ty → Type} {N : Type} (v : ServiceOf Sub N) : List (String × HandleName × Ty) :=
   v.topics.map fun (n, t) => (v.name, n, t)
 
 def ExternalV.topicEntries (x : ExternalV) : List (String × HandleName × Ty) :=
   x.declarations.filterMap fun d => d.topic?.map fun (n, t) => (x.name, n, t)
 
-structure SpecV where
-  services : List ServiceV
+/-- A spec as `spec()` evaluates it, with each subscription's owner where a service or external declares its topic. -/
+structure UnresolvedSpec where
+  services : List UnresolvedService
   externals : List ExternalV
   topicsDeclared : ∀ v ∈ services, ∀ sub ∈ v.subscriptions, ∀ o ∈ sub.declaredBy,
     (o, sub.handle, sub.event) ∈ services.flatMap (·.topicEntries) ++ externals.flatMap (·.topicEntries)
@@ -472,39 +493,39 @@ def DeclaredV.rank {d e c : Ty} : DeclaredV d e c → Nat
   | .externalQuery .. => 5
   | .topic .. => 6
 
-def ServiceOf.canon {Sub : Ty → Type} (subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)) (v : ServiceOf Sub) :
-    ServiceOf Sub :=
+def ServiceOf.canon {Sub : Ty → Type} {N : Type} (subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)) (v : ServiceOf Sub N) :
+    ServiceOf Sub N :=
   { v with subscriptions := subs v.subscriptions, declarations := byNameThen (·.name) (·.rank) v.declarations,
            deadlines := byName (·.name) v.deadlines }
 
-def ServiceV.canon (v : ServiceV) : ServiceV :=
+def UnresolvedService.canon (v : UnresolvedService) : UnresolvedService :=
   { v with toServiceOf := v.toServiceOf.canon (byNameThen (·.name) (·.declaredBy)),
            declared := byNameThen (·.2.name) (·.1) v.declared }
 
 def ExternalV.canon (x : ExternalV) : ExternalV := { x with declarations := byNameThen (·.name) (·.rank) x.declarations }
 
-theorem ServiceOf.mem_topicEntries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf Sub} {y : String × HandleName × Ty} : y ∈ (v.canon subs).topicEntries ↔ y ∈ v.topicEntries := by
+theorem ServiceOf.mem_topicEntries_canon {Sub : Ty → Type} {N : Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
+    {v : ServiceOf Sub N} {y : String × HandleName × Ty} : y ∈ (v.canon subs).topicEntries ↔ y ∈ v.topicEntries := by
   simp [ServiceOf.topicEntries, ServiceOf.topics, ServiceOf.canon]
 
-theorem ServiceOf.mem_commands_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf Sub} {x : CommandV v.data v.event v.caller} : x ∈ (v.canon subs).commands ↔ x ∈ v.commands := by
+theorem ServiceOf.mem_commands_canon {Sub : Ty → Type} {N : Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
+    {v : ServiceOf Sub N} {x : CommandV v.data v.event v.caller} : x ∈ (v.canon subs).commands ↔ x ∈ v.commands := by
   show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.command? ↔ x ∈ v.declarations.filterMap DeclaredV.command?
   simp only [List.mem_filterMap, mem_byNameThen]
 
-theorem ServiceOf.mem_queries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf Sub} {x : QueryV v.data v.caller} : x ∈ (v.canon subs).queries ↔ x ∈ v.queries := by
+theorem ServiceOf.mem_queries_canon {Sub : Ty → Type} {N : Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
+    {v : ServiceOf Sub N} {x : QueryV v.data v.caller} : x ∈ (v.canon subs).queries ↔ x ∈ v.queries := by
   show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.query? ↔ x ∈ v.declarations.filterMap DeclaredV.query?
   simp only [List.mem_filterMap, mem_byNameThen]
 
-theorem ServiceOf.mem_ownCommands_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf Sub} {x : OwnCommandV v.data v.event} : x ∈ (v.canon subs).ownCommands ↔ x ∈ v.ownCommands := by
+theorem ServiceOf.mem_ownCommands_canon {Sub : Ty → Type} {N : Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
+    {v : ServiceOf Sub N} {x : OwnCommandV v.data v.event} : x ∈ (v.canon subs).ownCommands ↔ x ∈ v.ownCommands := by
   show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.ownCommand? ↔
     x ∈ v.declarations.filterMap DeclaredV.ownCommand?
   simp only [List.mem_filterMap, mem_byNameThen]
 
-theorem ServiceOf.mem_ownQueries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
-    {v : ServiceOf Sub} {x : OwnQueryV v.data} : x ∈ (v.canon subs).ownQueries ↔ x ∈ v.ownQueries := by
+theorem ServiceOf.mem_ownQueries_canon {Sub : Ty → Type} {N : Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
+    {v : ServiceOf Sub N} {x : OwnQueryV v.data} : x ∈ (v.canon subs).ownQueries ↔ x ∈ v.ownQueries := by
   show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.ownQuery? ↔ x ∈ v.declarations.filterMap DeclaredV.ownQuery?
   simp only [List.mem_filterMap, mem_byNameThen]
 
@@ -519,8 +540,8 @@ theorem perm_flatMap {α β : Type} {f g : α → List β} : (l : List α) → (
     simp only [List.flatMap_cons]
     exact (h a List.mem_cons_self).append (perm_flatMap l fun x hx => h x (List.mem_cons_of_mem _ hx))
 
-def SpecV.canon (s : SpecV) : SpecV where
-  services := byName (·.name) (s.services.map ServiceV.canon)
+def UnresolvedSpec.canon (s : UnresolvedSpec) : UnresolvedSpec where
+  services := byName (·.name) (s.services.map UnresolvedService.canon)
   externals := byName (·.name) (s.externals.map ExternalV.canon)
   topicsDeclared := by
     intro v hv sub hsub o ho
@@ -538,6 +559,21 @@ def SpecV.canon (s : SpecV) : SpecV where
     refine List.Perm.trans ?_ ((List.mergeSort_perm _ _).flatMap_right _).symm
     rw [List.flatMap_map]
     exact perm_flatMap _ fun x _ => ((List.mergeSort_perm _ _).map _).symm
+
+/-- A spec check passed: its services resolved (`UnresolvedService.resolve`) and its externals. -/
+structure SpecV where
+  services : List ServiceV
+  externals : List ExternalV
+
+def UnresolvedSpec.resolve (s : UnresolvedSpec)
+    (h : ∀ v ∈ s.services, ∀ sub ∈ v.subscriptions, sub.declaredBy.isSome = true) : SpecV where
+  services := s.services.pmap UnresolvedService.resolve h
+  externals := s.externals
+
+theorem UnresolvedSpec.mem_resolve {s : UnresolvedSpec} {h : ∀ v ∈ s.services, ∀ sub ∈ v.subscriptions, sub.declaredBy.isSome = true}
+    {v : ServiceV} (hv : v ∈ (s.resolve h).services) : ∃ u, ∃ hu : u ∈ s.services, v = u.resolve (h u hu) := by
+  obtain ⟨u, hu, rfl⟩ := List.mem_pmap.1 hv
+  exact ⟨u, hu, rfl⟩
 
 inductive Measure where
   | questions | states | stepsRun
@@ -580,7 +616,7 @@ def Dsl.val : Dsl → List Ty → Carrier
   | .fresh, _ => Dsl.base .fresh []
   | k, args =>
     let carrier : Type := match k, args with
-      | .spec, _ => SpecV
+      | .spec, _ => UnresolvedSpec
       | .service, [r] => { v : ServiceDecl // v.data = r }
       | .anyService, _ => ServiceDecl
       | .command, [r, e, c, i, j] => CommandOf r e c i j
@@ -610,7 +646,7 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .budgets, _ => List (BudgetV Int)
       | .bounds, [r] => Int × List (SpecPlace ⊕ BoundV Int r) × SpecPlace
       | .bound, [r] => SpecPlace ⊕ BoundV Int r
-      | .deadline, [r, e] => DeadlineV r e
+      | .deadline, [r, e] => DeadlineV Int r e
       | .closure, [t] => Fun t
       | .requestClosure, [.fn ps r] => RequestFun ps r
       | _, _ => Unit
@@ -751,11 +787,11 @@ theorem MachineV.event_isStructureFree (m : MachineV d e) : e.isStructureFree = 
 theorem MachineV.tctx_isStructureFree (m : MachineV d e) : (Ty.timerContext d m.key m.state).isStructureFree = true := by
   simp [Ty.timerContext, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, m.key_isStructureFree, m.state_isStructureFree, m.data_isStructureFree]
 
-theorem ServiceV.data_isStructureFree (v : ServiceV) : v.data.isStructureFree = true := by
+theorem ServiceIn.data_isStructureFree {O N : Type} (v : ServiceIn O N) : v.data.isStructureFree = true := by
   have h := v.apply.ht
   simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
   exact h.2
-theorem ServiceV.event_isStructureFree (v : ServiceV) : v.event.isStructureFree = true := by
+theorem ServiceIn.event_isStructureFree {O N : Type} (v : ServiceIn O N) : v.event.isStructureFree = true := by
   have h := v.apply.ht
   simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
   exact h.1.2.1
@@ -770,7 +806,7 @@ theorem QueryEntry.payload_isStructureFree {d : Ty} {s : Side} (q : QueryEntry d
   cases s <;>
     simp_all [Side.queryContext, Ty.queryContext, Ty.ownQueryContext, Ty.isStructureFree, Ty.isStructureFrees,
       Ty.isStructureFreess, Ty.isStructureFreeFields]
-theorem SubscriptionV.event_isStructureFree {e : Ty} (x : SubscriptionV e) : x.event.isStructureFree = true := by
+theorem SubscriptionV.event_isStructureFree {O : Type} {e : Ty} (x : SubscriptionV O e) : x.event.isStructureFree = true := by
   have h := x.wrap.ht
   simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
   exact h.1.1

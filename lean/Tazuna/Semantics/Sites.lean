@@ -98,7 +98,7 @@ def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens 
       ensures := sh.ensures.fn y.2.2.1, onResponse := sh.onResponse.fn y.2.2.2.1 }⟩
 
 
-def requesterShapes (v : ServiceV) : List ((ks : List Ty) × RequesterShape ks × List AnySite) :=
+def requesterShapes {O N : Type} (v : ServiceIn O N) : List ((ks : List Ty) × RequesterShape ks × List AnySite) :=
   v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.entry.uses sitesC⟩) ++
     v.reactions.map fun x => ⟨[], .reaction x.name, x.react.uses sitesC⟩
 
@@ -115,10 +115,10 @@ def externalShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (s
     | .externalQuery n i o _ _ => (sitesOf sites (Ty.fn [i, o] .bool)).flatMap fun s => mk n i o none (.query s)
     | _ => []
 
-def externalShapes (v : ServiceV) (sites : List AnySite) : List (ExternalShape v.event) :=
+def externalShapes {O N : Type} (v : ServiceIn O N) (sites : List AnySite) : List (ExternalShape v.event) :=
   externalShapesAt v.declared v.event sites
 
-def allShapes (v : ServiceV) : List (PendingShape v.event) :=
+def allShapes {O N : Type} (v : ServiceIn O N) : List (PendingShape v.event) :=
   (requesterShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
     if h : (Ty.tuple ks).isStructureFree = true then (externalShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
     else []
@@ -142,10 +142,10 @@ def PendingShape.key {e : Ty} (sh : PendingShape e) : ShapeKey :=
   ⟨sh.requester.key, sh.external, sh.handle, sh.payload, sh.result, sh.rejection,
     sh.ensures.get?.map (fun s => (s.2.site, s.1)), (sh.onResponse.site, sh.responseΓ)⟩
 
-def shapes (v : ServiceV) : List (PendingShape v.event) :=
+def shapes {O N : Type} (v : ServiceIn O N) : List (PendingShape v.event) :=
   dedupBy (fun a b => decide (a.key = b.key)) (allShapes v)
 
-theorem allShapes_of_mem {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh ∈ allShapes v :=
+theorem allShapes_of_mem {O N : Type} {v : ServiceIn O N} {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh ∈ allShapes v :=
   mem_of_mem_dedupBy _ _ h
 
 def pendingEntry {e : Ty} (shs : List (PendingShape e)) : Ty := .adt PreludeTy.pendingEntry.index [] (shs.map PendingShape.alt)
@@ -199,7 +199,7 @@ theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) �
 def PendingShape.InSites {e : Ty} (P : List AnySite) (sh : PendingShape e) : Prop :=
   sh.onResponse.any ∈ P ∧ ∀ s ∈ sh.ensures.get?, s.2.any ∈ P
 
-theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allShapes v) :
+theorem shapes_from {O N : Type} {v : ServiceIn O N} {sh : PendingShape v.event} (h : sh ∈ allShapes v) :
     ∃ x ∈ requesterShapes v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.payload ∈ xd.2.wireTypes := by
   simp only [allShapes, List.mem_flatMap] at h
   obtain ⟨⟨ks, snd, S⟩, hS, h⟩ := h

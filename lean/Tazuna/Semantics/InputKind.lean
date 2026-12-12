@@ -55,12 +55,12 @@ def responseKindVariants (result : Ty) (rejection : Option Ty) : List (Option St
 variable (v : ServiceV)
 
 /-- The kind of the input at the state; none for a response that names no pending request, which the step refuses as
-unmatched, and for an event of a topic no service or external declares, which check refuses (`Illegal.unknownTopic`). -/
+unmatched. -/
 def inputKind (s : State v) : Input v → Option InputKind
   | .command i _ x => some (.command (v.commands.get i).name (kindVariant _ x))
   | .query i _ x => some (.query (v.queries.get i).name (kindVariant _ x))
   | .response to w => (s.pending.find? (·.id == to)).map fun p => .response p.external p.request.name (kindVariant w.1 w.2)
-  | .event i x => (v.subscriptions.get i).declaredBy.map fun o => .event o (v.subscriptions.get i).name (kindVariant _ x)
+  | .event i x => some (.event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name (kindVariant _ x))
   | .clock _ => some .clock
   | .timer r => some (.timer (v.machines.get r.1).name)
 
@@ -74,7 +74,7 @@ def inputKinds : List InputKind :=
   (v.queries.flatMap fun q => if hasOutside q.callers then (kindVariants q.payload).map (.query q.name) else []) ++
   dedupBy (· == ·) ((shapes v).flatMap fun sh =>
     (responseKindVariants sh.result sh.rejection).map (.response sh.external sh.name)) ++
-  (v.subscriptions.flatMap fun sb => sb.declaredBy.toList.flatMap fun o => (kindVariants sb.event).map (.event o sb.name)) ++
+  (v.subscriptions.flatMap fun sb => (kindVariants sb.event).map (.event sb.declaredBy sb.name)) ++
   .clock :: v.timed.map fun j => .timer (v.machines.get j).name
 
 /-- Every pair of kinds explore looks for a run of, in a fixed order: a first kind that can change the state, so not

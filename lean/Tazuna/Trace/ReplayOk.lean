@@ -851,7 +851,7 @@ variable {T : List TypeDecl} {v : ServiceV}
 theorem wire_ordered {P : List AnySite} (chk : Ir.Checked P v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.ordered = true ∧ t.comparable = true := by
   have h := chk.wire
-  simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at h
+  simp only [ServiceIn.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact ⟨(h t ht).1.2, (h t ht).2⟩
 
 theorem inv_out [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) {s : State v} (hs : PendingInv P s) (x : Input v) :

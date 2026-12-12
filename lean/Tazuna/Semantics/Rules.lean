@@ -665,15 +665,23 @@ def Defs.freshNameRules {G : List Ty} (defs : Defs G) : List Finding :=
     | .call _ [_, .lit (.str _)] _ => none
     | u => some (.nameNotLiteral u.place .fresh)
 
-def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV v.event) : String :=
+/-- The name a trace gives a subscription's event: its name, or `<owner>.<name>` where the service subscribes to two
+topics of that name. -/
+def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV String v.event) : String :=
+  if (v.subscriptions.filter (·.name == sub.name)).length ≤ 1 then sub.name else sub.declaredBy ++ "." ++ sub.name
+
+def ServiceV.eventNames (v : ServiceV) : List String := v.subscriptions.map v.eventName
+
+/-- `ServiceV.eventName` before check, where a subscription to an undeclared topic keeps its name. -/
+def UnresolvedService.eventName (v : UnresolvedService) (sub : SubscriptionV (Option String) v.event) : String :=
   if (v.subscriptions.filter (·.name == sub.name)).length ≤ 1 then sub.name
   else match sub.declaredBy with
     | some o => o ++ "." ++ sub.name
     | none => sub.name
 
-def ServiceV.eventNames (v : ServiceV) : List String := v.subscriptions.map v.eventName
+def UnresolvedService.eventNames (v : UnresolvedService) : List String := v.subscriptions.map v.eventName
 
-def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
+def ServiceIn.lists {O N : Type} (v : ServiceIn O N) (h : HandleSite) : Bool :=
   match h with
   | .ownCommand .. => v.ownCommands.any fun x => h.names (.ownCommand (c := v.caller) x)
   | .ownQuery .. => v.ownQueries.any fun x => h.names (.ownQuery (e := v.event) (c := v.caller) x)
@@ -689,7 +697,7 @@ theorem Least.floors_of_below {rows : List Least} (h : Least.below rows = []) : 
   simp only [ite_eq_right_iff, reduceCtorEq, imp_false] at this
   omega
 
-def ServiceV.leasts (v : ServiceV) : List Least :=
+def UnresolvedService.leasts (v : UnresolvedService) : List Least :=
   ⟨v.place, "cascade_limit", v.cascadeLimit, .zero⟩ ::
     (v.machines.filterMap fun m => match m.timers with
       | some ⟨_, .lateByAtMost b pl⟩ => some ⟨pl, "late_by_at_most", b, .zero⟩
@@ -714,7 +722,7 @@ def ServiceFindings.rules : List (ServiceFindings → List Finding) :=
 
 def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.rules.flatMap (· f)
 
-def ServiceV.lineTypes (v : ServiceV) : List (String × Ty) :=
+def ServiceIn.lineTypes {O N : Type} (v : ServiceIn O N) : List (String × Ty) :=
   [("caller", v.caller), ("event", v.event)] ++
     v.commands.flatMap (fun c => [(c.name ++ " payload", c.payload), (c.name ++ " rejection", c.rejection)]) ++
     v.queries.flatMap (fun q => [(q.name ++ " payload", q.payload), (q.name ++ " result", q.result)]) ++
@@ -732,15 +740,15 @@ structure TypeAt where
   name : String
 
 /-- The service's line types (`lineTypes`), each at the place that writes it. -/
-def ServiceV.lineTypesAt (v : ServiceV) : List TypeAt :=
+def ServiceIn.lineTypesAt {O N : Type} (v : ServiceIn O N) : List TypeAt :=
   [⟨v.caller, v.place, .caller, v.name⟩, ⟨v.event, v.place, .event, v.name⟩] ++
     v.commands.flatMap (fun c => [⟨c.payload, c.place, .payload, c.name⟩, ⟨c.rejection, c.place, .rejection, c.name⟩]) ++
     v.queries.flatMap (fun q => [⟨q.payload, q.place, .payload, q.name⟩, ⟨q.result, q.place, .result, q.name⟩]) ++
     v.ownCommands.flatMap (fun c => [⟨c.payload, c.place, .payload, c.name⟩, ⟨c.rejection, c.place, .rejection, c.name⟩]) ++
     v.ownQueries.flatMap fun q => [⟨q.payload, q.place, .payload, q.name⟩, ⟨q.result, q.place, .result, q.name⟩]
 
-theorem ServiceV.lineTypesAt_tys (v : ServiceV) : v.lineTypesAt.map (·.ty) = v.lineTypes.map (·.2) := by
-  simp [ServiceV.lineTypesAt, ServiceV.lineTypes, List.map_flatMap]
+theorem ServiceIn.lineTypesAt_tys {O N : Type} (v : ServiceIn O N) : v.lineTypesAt.map (·.ty) = v.lineTypes.map (·.2) := by
+  simp [ServiceIn.lineTypesAt, ServiceIn.lineTypes, List.map_flatMap]
 
 def DeclaredV.place {d e c : Ty} : DeclaredV d e c → SpecPlace
   | .command x => x.place
@@ -750,29 +758,29 @@ def DeclaredV.place {d e c : Ty} : DeclaredV d e c → SpecPlace
   | .externalCommand _ _ _ _ pl | .externalQuery _ _ _ _ pl | .topic _ _ pl => pl
 
 /-- The event type of each topic the service declares, at its declaration. -/
-def ServiceV.topicsAt (v : ServiceV) : List TypeAt :=
+def ServiceIn.topicsAt {O N : Type} (v : ServiceIn O N) : List TypeAt :=
   v.declarations.filterMap fun d => d.topic?.map fun (n, t) => ⟨t, d.place, .event, n.name⟩
 
-theorem ServiceV.topicsAt_tys (v : ServiceV) : v.topicsAt.map (·.ty) = v.topics.map (·.2) := by
-  simp only [ServiceV.topicsAt, ServiceOf.topics, List.map_filterMap]
+theorem ServiceIn.topicsAt_tys {O N : Type} (v : ServiceIn O N) : v.topicsAt.map (·.ty) = v.topics.map (·.2) := by
+  simp only [ServiceIn.topicsAt, ServiceOf.topics, List.map_filterMap]
   congr 1; funext d; cases d <;> rfl
 
-def ServiceV.stateTypesAt (v : ServiceV) : List TypeAt :=
+def ServiceIn.stateTypesAt {O N : Type} (v : ServiceIn O N) : List TypeAt :=
   ⟨v.data, v.place, .data, v.name⟩ :: v.machines.map fun m => ⟨m.state, m.place, .state, m.name⟩
 
 /-- The names of a service's commands and queries, each at its declaration. -/
-def ServiceV.requestNames (v : ServiceV) : List (String × SpecPlace) :=
+def ServiceIn.requestNames {O N : Type} (v : ServiceIn O N) : List (String × SpecPlace) :=
   v.commands.map (fun c => (c.name, c.place)) ++ v.queries.map (fun q => (q.name, q.place)) ++
     v.ownCommands.map (fun c => (c.name, c.place)) ++ v.ownQueries.map fun q => (q.name, q.place)
 
 /-- Every name a service declares, of any kind, at the place that declares it: its commands and queries, its
 machines, its topics, its reactions and its deadlines. -/
-def ServiceV.declaredNames (v : ServiceV) : List (String × SpecPlace) :=
+def ServiceIn.declaredNames {O N : Type} (v : ServiceIn O N) : List (String × SpecPlace) :=
   v.requestNames ++ (v.machines.map (fun m => (m.name, m.place)) ++
     ((v.declarations.filterMap fun d => d.topic?.map fun (n, _) => (n.name, d.place)) ++
       v.reactions.map (fun x => (x.name, x.place)) ++ v.deadlines.map fun r => (r.name, r.place)))
 
-def ServiceV.findings (v : ServiceV) : ServiceFindings :=
+def UnresolvedService.findings (v : UnresolvedService) : ServiceFindings :=
   let inits := v.machines.filterMap fun m => if (m.instances.fn (v.initial, ())).isEmpty then none else
     some (.initialInstances m.place v.name m.name)
   let initialInvariants := match Step.broken (rulesAt v.invariants v.initial) with
@@ -834,8 +842,8 @@ def SpecFindings.rules : List (SpecFindings → List Finding) :=
 
 def SpecFindings.all (f : SpecFindings) : List Finding := SpecFindings.rules.flatMap (· f)
 
-def SpecV.findings (s : SpecV) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
-    (sent : ServiceV → List HandleSite) : SpecFindings :=
+def UnresolvedSpec.findings (s : UnresolvedSpec) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
+    (sent : UnresolvedService → List HandleSite) : SpecFindings :=
   let tops := s.services.map (fun v => (v.name, v.place)) ++ s.externals.map fun x => (x.name, x.place)
   let topNames := (laterDups (·.1) tops).map fun (n, pl) => .duplicateName pl .spec n
   let entries : List (String × HandleKey × SpecPlace) :=
@@ -855,15 +863,15 @@ def SpecV.findings (s : SpecV) (handles : List (SpecPlace × HandleSite)) (P : L
     some (.tableKey site.site.place .captured site.site.global)
   { topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
-def SpecV.illegal (s : SpecV) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
-    (sent : ServiceV → List HandleSite) : List Finding :=
+def UnresolvedSpec.illegal (s : UnresolvedSpec) (handles : List (SpecPlace × HandleSite)) (P : List AnySite)
+    (sent : UnresolvedService → List HandleSite) : List Finding :=
   (s.findings handles P sent).all.eraseDups
 
 theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : rules.flatMap (· f) = []) {r : F → List β}
     (hr : r ∈ rules) : r f = [] :=
   List.flatMap_eq_nil_iff.1 h r hr
 
-def ServiceV.inputKind {d e c : Ty} (v : ServiceV) : DeclaredV d e c → Bool
+def UnresolvedService.inputKind {d e c : Ty} (v : UnresolvedService) : DeclaredV d e c → Bool
   | .topic n t _ => v.subscriptions.any fun sub => sub.handle == n && (Ty.same sub.event t).isSome
   | decl@(.command _) | decl@(.query _) => v.declarations.any (·.key.same decl.key)
   | decl => v.declared.any fun (_, decl') => decl'.key.same decl.key
@@ -872,12 +880,18 @@ def DeclKind.named (k : DeclKind) : Option String → String → String
   | some o, n => s!"{k.text} {o}.{n}"
   | none, n => s!"{k.text} {n}"
 
-def ValuesForV.owner {N : Type} (v : ServiceV) (vs : ValuesForV N) : Option String :=
+/-- The owner of the input kind a `values_for` names, read from the service's subscriptions (each owner by `own`) or
+the externals' declarations it may request; none for a command or query of the service's own, or a kind it does not
+take. -/
+def ValuesForV.ownerBy {O M N : Type} (v : ServiceIn O M) (own : O → Option String) (vs : ValuesForV N) : Option String :=
   match vs.input with
-  | .topic n t _ => (v.subscriptions.find? fun sub => sub.handle == n && (Ty.same sub.event t).isSome).bind (·.declaredBy)
+  | .topic n t _ => (v.subscriptions.find? fun sub => sub.handle == n && (Ty.same sub.event t).isSome).bind (own ·.declaredBy)
   | d => (v.declared.find? fun (_, d') => d'.key.same d.key).map (·.1)
 
-def ValuesForV.text {N : Type} (v : ServiceV) (vs : ValuesForV N) : String := vs.input.kind.named (vs.owner v) vs.input.name
+def ValuesForV.owner {N : Type} (v : ServiceV) (vs : ValuesForV N) : Option String := vs.ownerBy v some
+
+def ValuesForV.text {N : Type} (v : UnresolvedService) (vs : ValuesForV N) : String :=
+  vs.input.kind.named (vs.ownerBy v id) vs.input.name
 
 def ModelV.leasts (m : ModelV Int) : List Least :=
   ⟨m.place, "resource_limit", m.resourceLimit, .one⟩ :: ⟨m.place, "try_limit", m.tryLimit, .one⟩ ::
@@ -890,17 +904,17 @@ def ModelV.leasts (m : ModelV Int) : List Least :=
       (sc.values :: sc.valuesExcept.map (·.values)).map (fun vs => ⟨vs.place, "outside_ids", vs.outsideIds, .zero⟩) ++
       [⟨sc.searchPlace, "max_steps", sc.maxSteps, .one⟩]
 
-/-- The one scope the model gives the service, of the service's data type, or why there is none. -/
-def ModelV.scopeFor (m : ModelV Int) (v : ServiceV) : Except ModelFinding { sc : ScopeV Int // sc.data = v.data } :=
-  match m.scopes.filter (·.service == v.name) with
-  | [] => .error (.scopePerService m.place v.name .none)
-  | [sc] => match Ty.same sc.data v.data with
+/-- The one scope the model gives the service named `service`, of its data type `data`, or why there is none. -/
+def ModelV.scopeFor (m : ModelV Int) (service : String) (data : Ty) : Except ModelFinding { sc : ScopeV Int // sc.data = data } :=
+  match m.scopes.filter (·.service == service) with
+  | [] => .error (.scopePerService m.place service .none)
+  | [sc] => match Ty.same sc.data data with
     | some ⟨h⟩ => .ok ⟨sc, h⟩
-    | none => .error (.scopePerService sc.place v.name .unknown)
-  | _ :: sc :: _ => .error (.scopePerService sc.place v.name .several)
+    | none => .error (.scopePerService sc.place service .unknown)
+  | _ :: sc :: _ => .error (.scopePerService sc.place service .several)
 
-theorem ModelV.scopeFor_mem {m : ModelV Int} {v : ServiceV} {sc : { sc : ScopeV Int // sc.data = v.data }}
-    (h : m.scopeFor v = .ok sc) : sc.1 ∈ m.scopes := by
+theorem ModelV.scopeFor_mem {m : ModelV Int} {service : String} {data : Ty} {sc : { sc : ScopeV Int // sc.data = data }}
+    (h : m.scopeFor service data = .ok sc) : sc.1 ∈ m.scopes := by
   unfold ModelV.scopeFor at h
   split at h
   · cases h
@@ -911,13 +925,13 @@ theorem ModelV.scopeFor_mem {m : ModelV Int} {v : ServiceV} {sc : { sc : ScopeV 
     · cases h
   · cases h
 
-def ModelV.illegal (spec : SpecV) (m : ModelV Int) : List ModelFinding :=
+def ModelV.illegal (spec : UnresolvedSpec) (m : ModelV Int) : List ModelFinding :=
   let services := spec.services.map (·.name)
   let limit := (Least.below m.leasts).map .minimum
   let unknown := (m.scopes.filter fun sc => !services.contains sc.service).map fun sc =>
     .scopePerService sc.place sc.service .unknown
-  let perService := spec.services.flatMap fun v =>
-    match m.scopeFor v with
+  let perService := spec.services.flatMap fun (v : UnresolvedService) =>
+    match m.scopeFor v.name v.data with
     | .error f => [f]
     | .ok ⟨sc, hd⟩ =>
       let values := (sc.valuesExcept.filter fun vs => !v.inputKind vs.input).map (fun vs =>
@@ -937,7 +951,7 @@ def ModelV.illegal (spec : SpecV) (m : ModelV Int) : List ModelFinding :=
       values ++ boundFindings
   limit ++ unknown ++ perService
 
-theorem ModelV.floors_of_illegal {spec : SpecV} {m : ModelV Int} (h : m.illegal spec = []) :
+theorem ModelV.floors_of_illegal {spec : UnresolvedSpec} {m : ModelV Int} (h : m.illegal spec = []) :
     ∀ r ∈ m.leasts, r.least ≤ r.value := by
   simp only [ModelV.illegal] at h
   exact Least.floors_of_below (List.map_eq_nil_iff.1 (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).1).1)
@@ -950,8 +964,8 @@ theorem ModelV.resourceLimit_pos {m : ModelV Int} (hf : ∀ r ∈ m.leasts, r.le
   omega
 
 /-- Check passing the model finds each service's scope. -/
-theorem ModelV.scopeFor_ok {spec : SpecV} {m : ModelV Int} (h : m.illegal spec = []) {v : ServiceV}
-    (hv : v ∈ spec.services) {f : ModelFinding} (hf : m.scopeFor v = .error f) : False := by
+theorem ModelV.scopeFor_ok {spec : UnresolvedSpec} {m : ModelV Int} (h : m.illegal spec = []) {v : UnresolvedService}
+    (hv : v ∈ spec.services) {f : ModelFinding} (hf : m.scopeFor v.name v.data = .error f) : False := by
   simp only [ModelV.illegal] at h
   have hv' := List.flatMap_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).2 v hv
   rw [hf] at hv'
@@ -960,7 +974,7 @@ theorem ModelV.scopeFor_ok {spec : SpecV} {m : ModelV Int} (h : m.illegal spec =
 /-- The rules' names, in the order the spec lists them. -/
 def RuleV.names {t : Ty} (rs : List (RuleV t)) : List String := rs.map (·.name.1)
 
-def ServiceV.ruleNameRules (v : ServiceV) : List Finding :=
+def UnresolvedService.ruleNameRules (v : UnresolvedService) : List Finding :=
   let check {t : Ty} (rs : List (RuleV t)) : List Finding :=
     (laterDups (·.name.1) rs).map fun r => .duplicateName r.place .ruleList r.name.1
   check v.invariants ++ v.machines.flatMap (fun m => check m.invariants) ++
@@ -984,7 +998,7 @@ def nameOk (s : String) : Bool :=
   | [] => false
 
 /-- Every name the spec gives as a string, at the place that gives it; a handle's name is its function's. -/
-def SpecV.givenNames (s : SpecV) : List (String × SpecPlace) :=
+def UnresolvedSpec.givenNames (s : UnresolvedSpec) : List (String × SpecPlace) :=
   let rules {t : Ty} (rs : List (RuleV t)) : List (String × SpecPlace) := rs.map fun r => (r.name.1, r.place)
   s.services.flatMap (fun v =>
     (v.name, v.place) :: v.machines.map (fun m => (m.name, m.place)) ++ v.reactions.map (fun x => (x.name, x.place)) ++

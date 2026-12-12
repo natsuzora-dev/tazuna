@@ -135,7 +135,7 @@ def total : QueryV .int .int :=
 def svc : ServiceV :=
   { name := "sum", data := .int, event := .int, caller := .int, initial := (0 : Int),
     apply := .closed (.lam (.bin .add (applyDataE (.var .here)) (.var (.there .here)) default)),
-    subscriptions := [{ declaredBy := some "peer", handle := "moved", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
+    subscriptions := [{ declaredBy := "peer", handle := "moved", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
     declarations := [.command add, .query total],
     machines := [watch], reactions := [],
     invariants := [ruleV "under 50" (.bin .lt (.var .here) (.int 50) default)], deadlines := [],
@@ -253,26 +253,31 @@ def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
 #guard (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidOwnRequest grow rules [small]"
 #guard (step loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
 /-- An example's spec names only types its checks evaluate to be within the table. -/
-def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
-  ⟨vs.map fun v => { v with subscriptions := [], declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }, xs, by simp,
-    by simp⟩
-#guard ((SpecV.illegal (specOf [svc, { svc with name := "other" }] []) [] [] (fun _ => [])) |>.filter (·.kind == .duplicateDeclaration)).length == 2
+def specOf (vs : List ServiceV) (xs : List ExternalV) : UnresolvedSpec :=
+  let unresolved (v : ServiceV) : UnresolvedService :=
+    { v with
+      subscriptions := []
+      deadlines := v.deadlines.map fun r => { r with within := (r.within : Int) }
+      cascadeLimit := (v.cascadeLimit : Int)
+      declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }
+  ⟨vs.map unresolved, xs, by simp [unresolved], by simp [unresolved]⟩
+#guard ((UnresolvedSpec.illegal (specOf [svc, { svc with name := "other" }] []) [] [] (fun _ => [])) |>.filter (·.kind == .duplicateDeclaration)).length == 2
 -- A test helper: a run with no step prints empty.
 set_option linter.tazuna.silentDefault false in
 def last (v : ServiceV) [Runnable v] (is : List (Input v)) : String :=
   (((run v (State.init v) is).2.getLast?).map (·.outcome.summary)).getD ""
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, "ping")]
-#guard ((SpecV.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal (specOf [loop] []) [] [] (fun _ => [.ownCommand "grow" .int .int .int .str])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [loop] []) [] [] (fun _ => [.ownCommand "grow" .int .int .int .str])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal (specOf [svc] []) [] [] (fun _ => [.ownQuery "total" .int .int .int])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [svc] []) [] [] (fun _ => [.ownQuery "total" .int .int .int])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal (specOf [svc] []) [] [] (fun _ => [.ownCommand "other" .int .int .int .int])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [svc] []) [] [] (fun _ => [.ownCommand "other" .int .int .int .int])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal (specOf [svc] []) [(default, .command "add" .int .int .int .int .int), (default, .query "get" .int .int .int .int)] [] (fun _ => [])) |>.filter
+#guard ((UnresolvedSpec.illegal (specOf [svc] []) [(default, .command "add" .int .int .int .int .int), (default, .query "get" .int .int .int .int)] [] (fun _ => [])) |>.filter
   fun f => f.kind == .nameNotLiteral || f.kind == .unknownHandle).isEmpty
 private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .request [.int]) :=
   .call (.prim .requestExternalQuery [.int, .str, .int] rfl default)
@@ -301,11 +306,17 @@ def askingUntil : List (Input asking) :=
     .clock 10, .timer ⟨⟨0, by decide⟩, (0 : Int)⟩]
 #guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩]) == "notEnabled responseBreaks"
 #guard last asking (askingUntil ++ [.response 0 ⟨.int, (-1 : Int)⟩, .response 0 ⟨.int, (3 : Int)⟩]) == "accepted"
-def specWith (xs : List ExternalV) : SpecV := Prim.spec.den default [] rfl (([svc.decl] : List ServiceDecl), xs, ())
+def specWith (xs : List ExternalV) : UnresolvedSpec :=
+  let d : ServiceDecl :=
+    { svc.toServiceOf with
+      subscriptions := svc.subscriptions.map (·.toSubscriptionDecl)
+      deadlines := []
+      cascadeLimit := (svc.cascadeLimit : Int) }
+  Prim.spec.den default [] rfl ([d], xs, ())
 #guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩, ⟨"clock", [.topic "moved" .int default], default⟩]).services.map fun v =>
   v.subscriptions.map (·.declaredBy)) == [[some "clock"]]
 #guard ((specWith [⟨"text", [.topic "moved" .str default], default⟩]).services.map fun v => v.subscriptions.map (·.declaredBy)) == [[none]]
-#guard ((SpecV.illegal (specWith [⟨"text", [.topic "moved" .str default], default⟩]) [] [] (fun _ => [])) |>.filter (·.kind == .unknownTopic)).length == 1
+#guard ((UnresolvedSpec.illegal (specWith [⟨"text", [.topic "moved" .str default], default⟩]) [] [] (fun _ => [])) |>.filter (·.kind == .unknownTopic)).length == 1
 #guard (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
 private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .request [.int]) :=
@@ -319,7 +330,7 @@ def perKey : MachineV (.bag .int) .int :=
 def keyed : ServiceV :=
   { name := "keyed", data := .bag .int, event := .int, caller := .int, initial := ([] : List Int),
     apply := .closed (.lam (applyDataE (.var .here))),
-    subscriptions := [{ declaredBy := some "p", handle := "e", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
+    subscriptions := [{ declaredBy := "p", handle := "e", event := .int, wrap := .closed (.lam (.var .here)), place := default }],
     declarations := [], machines := [perKey], reactions := [],
     invariants := [], deadlines := [],
     cascadeLimit := 2, place := default,

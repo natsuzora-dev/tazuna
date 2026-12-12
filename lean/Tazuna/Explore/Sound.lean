@@ -652,7 +652,7 @@ theorem explore_sound [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv
   ⟨h.1, h.2.1⟩
 
 section Watch
-variable (deadline : DeadlineV v.data v.event)
+variable (deadline : DeadlineV Nat v.data v.event)
 
 def watchBreaks : List (v.event.den0 × Int) → List (Moment v.event) → Bool
   | _, [] => false
@@ -675,7 +675,7 @@ theorem watchBreaks_mono : (ms : List (Moment v.event)) → (trs trs' : List (v.
       exact hp.imp_left fun hp => ⟨hsub p hp.1, hp.2⟩
 
 def LateFrom (trs : List (v.event.den0 × Int)) (ms : List (Moment v.event)) : Prop :=
-  ∃ p ∈ trs, ∃ j, ∃ hj : j < ms.length, ms[j].time > p.2 + (deadline.withinNat : Int) ∧
+  ∃ p ∈ trs, ∃ j, ∃ hj : j < ms.length, ms[j].time > p.2 + (deadline.within : Int) ∧
     ∀ l (hl : l < j), deadline.meets p.1 ms[l] = false
 
 theorem watchBreaks_of : (ms : List (Moment v.event)) → (trs : List (v.event.den0 × Int)) →
@@ -688,9 +688,9 @@ theorem watchBreaks_of : (ms : List (Moment v.event)) → (trs : List (v.event.d
     · simp [hl]
     · simp only [hl, Bool.false_or]
       refine watchBreaks_of ms _ ?_
-      have hnl : ∀ p ∈ trs, decide (m.time > p.2 + (deadline.withinNat : Int)) = false := by
+      have hnl : ∀ p ∈ trs, decide (m.time > p.2 + (deadline.within : Int)) = false := by
         intro p hp
-        cases hc : decide (m.time > p.2 + (deadline.withinNat : Int))
+        cases hc : decide (m.time > p.2 + (deadline.within : Int))
         · rfl
         · exact absurd (by simp only [watchStep, List.any_eq_true]; exact ⟨p, hp, hc⟩) hl
       rcases h with ⟨i, j, trig, hij, hj, hev, hop, ht, hans⟩ | ⟨p, hp, j, hj, ht, hans⟩
@@ -739,7 +739,7 @@ theorem Tried.state [Runnable v] {n n' : Node v} {xs : List (Input v)} (h : Trie
   | cons _ hm _ ih => rw [ih, move_next_state hm]; simp [run]
 
 theorem tried_breaks [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant)
-    (sc : Tries) (depth cap : Nat) {deadline : DeadlineV v.data v.event} {r : Nat}
+    (sc : Tries) (depth cap : Nat) {deadline : DeadlineV Nat v.data v.event} {r : Nat}
     (hr : v.deadlines[r]? = some deadline) : {n n' : Node v} → {xs : List (Input v)} → Tried w sc n xs n' → {k : Nat} →
     Reach w sc k n → (k + xs.length ≤ (bfs v w sc depth cap).coverage.depth ∨
       (bfs v w sc depth cap).coverage.stopped = .exhausted) →
@@ -792,7 +792,7 @@ theorem tried_breaks [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv 
 theorem explore_deadline_sound [Runnable v] {P : List AnySite} (chk : Ir.Checked P v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) (h0 : w.state (State.init v) = true) {xs : List (Input v)}
     {n : Node v} (hp : Tried w sc (Node.init v) xs n) (hcov : xs.length ≤ (bfs v w sc depth cap).coverage.depth ∨ (bfs v w sc depth cap).coverage.stopped = .exhausted)
-    {r : Nat} {deadline : DeadlineV v.data v.event}
+    {r : Nat} {deadline : DeadlineV Nat v.data v.event}
     (hr : v.deadlines[r]? = some deadline) (hviol : deadline.Violated ((run v (State.init v) xs).2.map Stepped.moment)) :
     ∃ h, (r, h) ∈ (bfs v w sc depth cap).deadlines :=
   tried_breaks chk hv sc depth cap hr hp (.init h0) (by simpa using hcov) (by simp [Node.init])

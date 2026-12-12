@@ -365,13 +365,13 @@ def SymInput.OfKind {shs : List (PendingShape v.event)} {n : Nat} (s : State v) 
   | .timer j _ => ∃ r, x = .timer r ∧ r.machine = j
 
 /-- The input kind, variant left out (`InputKind.unsplit`), of every input the step can take that has a kind: none for
-a response that matches no pending request, and for an event of a topic no one declares, which check refuses. -/
+a response that matches no pending request. -/
 def SymInput.unsplitKind {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Option InputKind
   | .command i .. => some (.command (v.commands.get i).name none)
   | .query i .. => some (.query (v.queries.get i).name none)
   | .response k .. => some (.response shs[k].external shs[k].name none)
   | .unmatched .. => none
-  | .event i _ => (v.subscriptions.get i).declaredBy.map fun o => .event o (v.subscriptions.get i).name none
+  | .event i _ => some (.event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name none)
   | .clock _ => some .clock
   | .timer j _ => some (.timer (v.machines.get j).name)
 
@@ -405,9 +405,7 @@ theorem ofKind_unsplit {shs : List (PendingShape v.event)} {n b : Nat} {s : Stat
   · obtain ⟨_, _, rfl⟩ := h; cases hk; rfl
   · obtain ⟨_, _, _, rfl, hf⟩ := h
     simp only [inputKind, hf, Option.map_some, Option.some.injEq] at hk; subst hk; rfl
-  · obtain ⟨_, rfl⟩ := h
-    obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.1 hk
-    simp only [SymInput.unsplitKind, ho, Option.map_some, InputKind.unsplit]
+  · obtain ⟨_, rfl⟩ := h; cases hk; rfl
   · obtain ⟨_, rfl⟩ := h; cases hk; rfl
   · obtain ⟨_, rfl, hj⟩ := h; cases hk; simp [SymInput.unsplitKind, InputKind.unsplit, hj]
 
@@ -419,7 +417,7 @@ theorem inputKinds_covered {n b : Nat} {K : InputKind} (hK : K ∈ inputKinds v)
   have mem (inp : SymInput L v (shapes v) n) (h : inp ∈ stepInputs v (shapes v) n b) (ha : inp.atFirst = true)
       (hr : inp.routed = true := by rfl) : inp ∈ proveInputs v (shapes v) n b := List.mem_filter.2 ⟨h, by simp [ha, hr]⟩
   simp only [inputKinds, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map] at hK
-  rcases hK with ((((⟨x, hx, hk⟩ | ⟨q, -, hk⟩) | hk) | ⟨sb, hsb, o, ho, kv, -, rfl⟩) | rfl | ⟨j, hj, rfl⟩)
+  rcases hK with ((((⟨x, hx, hk⟩ | ⟨q, -, hk⟩) | hk) | ⟨sb, hsb, kv, -, rfl⟩) | rfl | ⟨j, hj, rfl⟩)
   · split at hk
     · rename_i ho
       obtain ⟨kv, -, rfl⟩ := List.mem_map.1 hk
@@ -436,8 +434,7 @@ theorem inputKinds_covered {n b : Nat} {K : InputKind} (hK : K ∈ inputKinds v)
     exact ⟨.response k ⟨0, h0⟩ (.var b) (.var (b + 1)), mem _ (mem_stepInputs.2 (.inl (.inl (.inr
       ⟨k, List.mem_finRange k, ⟨0, h0⟩, List.mem_finRange _, rfl⟩)))) rfl, rfl⟩
   · obtain ⟨i, rfl⟩ := List.get_of_mem hsb
-    exact ⟨.event i (.var b), mem _ (mem_stepInputs.2 (.inl (.inr ⟨i, List.mem_finRange i, rfl⟩))) rfl,
-      by simp only [SymInput.unsplitKind, Option.mem_toList.1 ho, Option.map_some, InputKind.unsplit]⟩
+    exact ⟨.event i (.var b), mem _ (mem_stepInputs.2 (.inl (.inr ⟨i, List.mem_finRange i, rfl⟩))) rfl, rfl⟩
   · exact ⟨.clock (.var b), mem _ (mem_stepInputs.2 (.inr (.inl rfl))) rfl, rfl⟩
   · exact ⟨.timer j (.var b), mem _ (mem_stepInputs.2 (.inr (.inr ⟨j, hj, rfl⟩))) rfl, rfl⟩
 
@@ -459,9 +456,8 @@ theorem responseKindVariants_ne (result : Ty) (rejection : Option Ty) : ∃ k, k
   · exact kindVariants_ne _
 
 /-- Every prove step takes inputs of a listed input kind, so a line per input kind leaves no step's answer out: prove
-asks only about inputs an outside caller can send (`SymInput.routed`), and check lets no subscription go without a
-declared topic. -/
-theorem proveInputs_kinds (chk : Checked P v) {n b : Nat} {inp : SymInput L v (shapes v) n}
+asks only about inputs an outside caller can send (`SymInput.routed`). -/
+theorem proveInputs_kinds {n b : Nat} {inp : SymInput L v (shapes v) n}
     (h : inp ∈ proveInputs v (shapes v) n b) : ∃ K ∈ inputKinds v, inp.unsplitKind = some K.unsplit := by
   have hr := (Bool.and_eq_true_iff.1 (List.mem_filter.1 h).2).2
   have hst := proveInputs_sub h
@@ -474,10 +470,9 @@ theorem proveInputs_kinds (chk : Checked P v) {n b : Nat} {inp : SymInput L v (s
   · obtain ⟨kv, hkv⟩ := responseKindVariants_ne (shapes v)[k].result (shapes v)[k].rejection
     exact ⟨.response (shapes v)[k].external (shapes v)[k].name kv, .inl (.inl (.inr
       ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_flatMap.2 ⟨_, List.getElem_mem _, List.mem_map.2 ⟨kv, hkv, rfl⟩⟩)))), rfl⟩
-  · obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (chk.topicsDeclared _ (List.get_mem v.subscriptions i))
-    obtain ⟨kv, hkv⟩ := kindVariants_ne (v.subscriptions.get i).event
-    exact ⟨.event o (v.subscriptions.get i).name kv, .inl (.inr ⟨_, List.get_mem _ _, o, by simpa using ho, kv, hkv, rfl⟩),
-      by simp only [SymInput.unsplitKind, ho, Option.map_some, InputKind.unsplit]⟩
+  · obtain ⟨kv, hkv⟩ := kindVariants_ne (v.subscriptions.get i).event
+    exact ⟨.event (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name kv,
+      .inl (.inr ⟨_, List.get_mem _ _, kv, hkv, rfl⟩), rfl⟩
   · exact ⟨.clock, .inr (.inl rfl), rfl⟩
   · have hj : j ∈ v.timed := by
       rcases mem_stepInputs.1 hst with (((⟨_, -, h⟩ | ⟨_, -, _, -, h⟩) | ⟨_, -, h⟩) | h | ⟨j', hj', h⟩) <;>

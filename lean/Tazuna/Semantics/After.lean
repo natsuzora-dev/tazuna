@@ -7,7 +7,7 @@ variable (T : List TypeDecl) {v : ServiceV}
 /-- What a step's events and internal steps leave before the invariant check, or none when the step ends before
 it: Invalid, rejected, a fault, a query, a clock line past a timer's bound, a timer not due. -/
 def settled [Runnable v] (s : State v) (x : Input v) : Option (Acc v) :=
-  (begins s x).bind fun a => (settle v.cascadeLimitNat a).toOption
+  (begins s x).bind fun a => (settle v.cascadeLimit a).toOption
 
 theorem step_of_begins [Runnable v] {s : State v} {x : Input v} {a : Acc v} (h : begins s x = some a) :
     ∃ s0, step v s x = finish s0 a := by
@@ -28,7 +28,7 @@ theorem step_settled {v : ServiceV} [Runnable v] (s : State v) (x : Input v) {a 
       | [] => ⟨a.state, .accepted, a.events, a.out⟩ := by
   obtain ⟨a0, hb, hs⟩ := Option.bind_eq_some_iff.1 h
   obtain ⟨s0, hstep⟩ := Step.step_of_begins hb
-  cases hs' : Step.settle v.cascadeLimitNat a0 with
+  cases hs' : Step.settle v.cascadeLimit a0 with
   | error => simp [hs', Except.toOption] at hs
   | ok b =>
     simp only [hs', Except.toOption, Option.some.injEq] at hs
@@ -148,7 +148,7 @@ theorem settled_of_settles {v : ServiceV} [Runnable v] (s : State v) (x : Input 
   · intro a hb h
     unfold Step.finish Step.ended at h
     simp only [Step.settled, Step.begins, hb, Step.Begun.acc]
-    cases hs : Step.settle v.cascadeLimitNat a with
+    cases hs : Step.settle v.cascadeLimit a with
     | ok => simp [Except.toOption, hs]
     | error f =>
       simp only [hs] at h

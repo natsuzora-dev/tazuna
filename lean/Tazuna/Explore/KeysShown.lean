@@ -332,7 +332,7 @@ theorem IdFacts.of {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant
   have hty := Ir.stateTysOk_iff.1 chk.stateTysOk
   refine ⟨hv.self, isStructureFree_of_embeddable _ hty.1.1, holdsFn_of_sorted _ (sorted_of_embeddable _ hty.1.1),
     fun m hm => ?_,
-    Trace.wire_encodes chk (ServiceV.wire_of_line (what := "event") (by simp [ServiceV.lineTypes])),
+    Trace.wire_encodes chk (ServiceIn.wire_of_line (what := "event") (by simp [ServiceIn.lineTypes])),
     fun i => Trace.wire_encodes chk (Trace.subscribe_wire i)⟩
   have := holdsFn_of_sorted _ (sorted_of_embeddable _ (hty.2.1 m hm).1)
   simp only [MachineV.table, Ty.holdsFn, Bool.or_eq_false_iff] at this

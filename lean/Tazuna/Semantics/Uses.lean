@@ -638,7 +638,7 @@ def Closure.uses {α : Type} (c : Collect α) {t : Ty} (f : Closure t) : List α
 /-- The rules' functions, in the order the spec lists them. -/
 def RuleV.anys {t : Ty} (rs : List (RuleV t)) : List AnyClosure := rs.map (·.holds.any)
 
-def rootFuns (v : ServiceV) : List AnyClosure :=
+def rootFuns {O N : Type} (v : ServiceIn O N) : List AnyClosure :=
   [v.apply.any] ++ RuleV.anys v.invariants ++
     v.commands.flatMap (fun x => RuleV.anys x.validates ++ [x.decide.any] ++ RuleV.anys x.ensures) ++
     v.queries.flatMap (fun q => RuleV.anys q.validates ++ [q.resolve.any]) ++
@@ -649,7 +649,7 @@ def rootFuns (v : ServiceV) : List AnyClosure :=
     v.reactions.map (·.react.any) ++ v.subscriptions.map (·.wrap.any) ++
     v.deadlines.flatMap (fun r => [r.after.any, r.then_.any, r.at_.any])
 
-def keptFuns : ServiceV → List AnyClosure
+def keptFuns {O N : Type} : ServiceIn O N → List AnyClosure
   | ⟨⟨_name, _data, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines,
       _cascadeLimit, _place⟩, _declared⟩ =>
     [apply.any] ++ RuleV.anys invariants ++
@@ -666,11 +666,11 @@ def keptFuns : ServiceV → List AnyClosure
         [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _lateness⟩ : TimersV _ _ _) => due.any) ++
           RuleV.anys invariants ++ [entry.any]) ++
       reactions.map (fun (⟨_name, react, _place⟩ : ReactionV _data _event) => react.any) ++
-      subscriptions.map (fun (⟨⟨_name, _topicEvent, wrap, _place⟩, _declaredBy⟩ : SubscriptionV _event) => wrap.any) ++
-      deadlines.flatMap (fun (⟨_name, after, then_, _within, at_, _place⟩ : DeadlineV _data _event) =>
+      subscriptions.map (fun (⟨⟨_name, _topicEvent, wrap, _place⟩, _declaredBy⟩ : SubscriptionV _ _event) => wrap.any) ++
+      deadlines.flatMap (fun (⟨_name, after, then_, _within, at_, _place⟩ : DeadlineV _ _data _event) =>
         [after.any, then_.any, at_.any])
 
-theorem rootFuns_eq (v : ServiceV) : rootFuns v = keptFuns v := by
+theorem rootFuns_eq {O N : Type} (v : ServiceIn O N) : rootFuns v = keptFuns v := by
   obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v
   rfl
 
@@ -682,7 +682,7 @@ def SendSite.handlesIn (w : SendSite) (H : List HandleSite) : List HandleSite :=
 def rootSends (r : AnyClosure) : List SendSite :=
   r.2.uses sendsC ++ (structureFreeSites (r.2.uses sitesC)).flatMap fun s => s.2.2.body.uses sendsC s.2.2.defs
 
-def ServiceV.sentHandles (v : ServiceV) : List HandleSite :=
+def ServiceIn.sentHandles {O N : Type} (v : ServiceIn O N) : List HandleSite :=
   (rootFuns v).flatMap fun r =>
     let hs := r.2.uses handlesC
     (rootSends r).flatMap (·.handlesIn hs)

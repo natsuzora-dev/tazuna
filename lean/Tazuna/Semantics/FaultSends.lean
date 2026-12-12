@@ -140,11 +140,11 @@ theorem finish_runs (s0 : State v) (a : Acc v) :
     ∀ f, (finish s0 a).outcome = .halted (.fault f) → ReqAtomsIn v f := by
   intro f hf
   unfold finish ended at hf
-  cases hse : settle v.cascadeLimitNat a with
+  cases hse : settle v.cascadeLimit a with
   | error e =>
     rw [hse] at hf
     obtain rfl : e = f := by simpa using hf
-    exact settle_runs v.cascadeLimitNat a e hse
+    exact settle_runs v.cascadeLimit a e hse
   | ok a =>
     rw [hse] at hf
     simp only at hf
@@ -247,14 +247,14 @@ theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req :
     | command n i j value onResponse =>
       obtain ⟨rr, hm⟩ := h
       have hl := chk.sends _ hm
-      simp only [ServiceV.lists, List.any_eq_true] at hl
+      simp only [ServiceIn.lists, List.any_eq_true] at hl
       obtain ⟨x, hx, hnm⟩ := hl
       obtain ⟨rfl, rfl, rfl⟩ := HandleSite.names_ownCommand.1 hnm
       exact ownCommand_isSome ⟨x, hx, rfl, rfl, rfl⟩
     | query n i o value onResponse =>
       obtain ⟨rr, hm⟩ := h
       have hl := chk.sends _ hm
-      simp only [ServiceV.lists, List.any_eq_true] at hl
+      simp only [ServiceIn.lists, List.any_eq_true] at hl
       obtain ⟨x, hx, hnm⟩ := hl
       obtain ⟨rfl, rfl, rfl⟩ := HandleSite.names_ownQuery.1 hnm
       exact ownQuery_isSome ⟨x, hx, rfl, rfl, rfl⟩

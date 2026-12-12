@@ -553,7 +553,7 @@ theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v)
       exact forall2_map2 (fun x x' hx => Input.Renaming.response hid (.mk hx)) (cands_rel (domainOf_rel hmo h sc hts _ _ name.name) _ _
         (responseTy_comparable (hw _ htys.2.1) fun j hj => hw _ (htys.2.2 j hj)))
   · refine forall2_flatMap_same _ fun i _ => ?_
-    have hd := domainOf_rel hmo h sc hts .topic (v.subscriptions.get i).declaredBy (v.subscriptions.get i).name
+    have hd := domainOf_rel hmo h sc hts .topic (some (v.subscriptions.get i).declaredBy) (v.subscriptions.get i).name
     exact forall2_map2 (fun x x' hx => Input.Renaming.event i hx) (cands_rel hd _ _ (hw _ (Trace.subscribe_wire i)))
 
 end Inputs
@@ -710,7 +710,7 @@ theorem classes_rel {now now' : Int} {x x' : Input v} (hx : Input.Renaming R now
 
 abbrev TrigRel (R : ValRen) (a b : v.event.den0 × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
 
-theorem watchStep_rel (ho : Ordered v) {deadline : DeadlineV v.data v.event} (hdeadline : deadline ∈ v.deadlines)
+theorem watchStep_rel (ho : Ordered v) {deadline : DeadlineV Nat v.data v.event} (hdeadline : deadline ∈ v.deadlines)
     {m m' : Moment v.event} (ht : R.ctr.point .ms m.time m'.time) (hev : Forall2 (Ty.rel0 R.ctr v.event) m.events m'.events)
     {trs trs' : List (v.event.den0 × Int)} (htrs : Forall2 (TrigRel R.ctr) trs trs') :
     (watchStep deadline m trs).1 = (watchStep deadline m' trs').1 ∧
@@ -720,8 +720,8 @@ theorem watchStep_rel (ho : Ordered v) {deadline : DeadlineV v.data v.event} (hd
     forall2_any (fun e e' he => toBool_rel (hself.then_.fn (a, e, ()) (a', e', ()) ⟨ha, he, trivial⟩)) hev
   have hop : ∀ a a', Ty.rel0 R.ctr v.event a a' → deadline.opens a = deadline.opens a' := fun a a' ha =>
     toBool_rel (hself.after.fn (a, ()) (a', ()) ⟨ha, trivial⟩)
-  have hlate : ∀ a b : v.event.den0 × Int, TrigRel R.ctr a b → decide (m.time > a.2 + (deadline.withinNat : Int)) =
-      decide (m'.time > b.2 + (deadline.withinNat : Int)) := fun a b hab => by
+  have hlate : ∀ a b : v.event.den0 × Int, TrigRel R.ctr a b → decide (m.time > a.2 + (deadline.within : Int)) =
+      decide (m'.time > b.2 + (deadline.within : Int)) := fun a b hab => by
     have e1 := ValRen.point_ms_eq ht
     have e2 := ValRen.point_ms_eq hab.2
     rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]

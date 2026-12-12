@@ -447,7 +447,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
   | spec =>
     rintro ⟨vs, xs, ⟨⟩⟩ ⟨vs', xs', ⟨⟩⟩ ⟨hvs, -, -⟩ h
     have hm : vs = vs' := (ServiceDecl.decls_resolve _ _ _).symm.trans
-      ((congrArg (fun s : SpecV => s.services.map ServiceV.decl) h).trans (ServiceDecl.decls_resolve _ _ _))
+      ((congrArg (fun s : UnresolvedSpec => s.services.map UnresolvedService.decl) h).trans (ServiceDecl.decls_resolve _ _ _))
     subst hm
     intro v hv
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv

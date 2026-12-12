@@ -152,8 +152,8 @@ theorem mem_placeKinds {L : Layout} {v : ServiceV} {shs : List (PendingShape v.e
 tables. -/
 theorem valueTys_keysKeyable {L : Layout} {v : ServiceV} {n : Nat} (hK : ∀ t ∈ v.wireTys, t.keysKeyable = true)
     (inp : SymInput L v (shapes v) n) (hu : ∀ t a b, inp ≠ .unmatched t a b) : ∀ t ∈ inp.valueTys, t.keysKeyable = true := by
-  have hline : ∀ what t, (what, t) ∈ v.lineTypes → t.keysKeyable = true := fun _ _ h => hK _ (ServiceV.wire_of_line h)
-  have hcaller := hline "caller" v.caller (by simp [ServiceV.lineTypes])
+  have hline : ∀ what t, (what, t) ∈ v.lineTypes → t.keysKeyable = true := fun _ _ h => hK _ (ServiceIn.wire_of_line h)
+  have hcaller := hline "caller" v.caller (by simp [ServiceIn.lineTypes])
   intro t ht
   cases inp with
   | command i _ _ =>

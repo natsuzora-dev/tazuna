@@ -10,12 +10,12 @@ open StepExamples
 def noDeadline : Fun (Ty.fn [Ty.int, Ty.int] (Ty.option (.point .ms))) :=
   .closed (.lam (.ctor (vs := [⟨"Some", [⟨none, .point .ms⟩]⟩, ⟨"None", []⟩]) ⟨1, by simp⟩ .nil default))
 
-def deadline (a b : Int) : DeadlineV .int .int :=
+def deadline (a b : Int) : DeadlineV Nat .int .int :=
   { name := "r", after := .closed (.lam (.bin (.eq rfl) (.var .here) (.int a) default)),
     then_ := .closed (.lam (.bin (.eq rfl) (.var (.there .here)) (.int b) default)), within := 10,
     at_ := noDeadline, place := default }
 
-def deadlineNext : DeadlineV .int .int :=
+def deadlineNext : DeadlineV Nat .int .int :=
   { name := "r", after := .closed (.lam (.bin (.eq rfl) (.var .here) (.var .here) default)),
     then_ := .closed (.lam (.bin (.eq rfl) (.var (.there .here)) (.bin .add (.var .here) (.int 1) default) default)), within := 10,
     at_ := noDeadline, place := default }
