@@ -293,8 +293,8 @@ pub fn no_timers() -> Timers(data, key, state) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A machine's timers each fire at most `bound` after their due time: no clock line moves time past a waiting timer's due time plus `bound`, so its timer line comes by then. Every verdict of prove, explore and search speaks only of runs that keep the bound, and verify reads a log that breaks it as differing from the spec.
-pub fn late_by_at_most(bound _bound: duration.Duration) -> Lateness {
+/// A machine's timers each fire at most `duration` after their due time: no clock line moves time past a waiting timer's due time plus `duration`, so its timer line comes by then. Every verdict of prove, explore and search speaks only of runs that keep this limit, and verify reads a log that breaks it as differing from the spec.
+pub fn late_by_at_most(_duration: duration.Duration) -> Lateness {
   panic as "tazuna's built-ins run only in the engine"
 }
 

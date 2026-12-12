@@ -336,8 +336,8 @@ def sig : Prim → PrimSig :=
       params := [], ret := .dsl .timers [param 2, a, b] }
   | .lateByAtMost =>
     { name := "late_by_at_most",
-      doc := "A machine's timers each fire at most `bound` after their due time: no clock line moves time past a waiting timer's due time plus `bound`, so its timer line comes by then. Every verdict of prove, explore and search speaks only of runs that keep the bound, and verify reads a log that breaks it as differing from the spec.",
-      tvars := [], params := [l "bound" .span], ret := .dsl .lateness [] }
+      doc := "A machine's timers each fire at most `duration` after their due time: no clock line moves time past a waiting timer's due time plus `duration`, so its timer line comes by then. Every verdict of prove, explore and search speaks only of runs that keep this limit, and verify reads a log that breaks it as differing from the spec.",
+      tvars := [], params := [p "duration" .span], ret := .dsl .lateness [] }
   | .unbounded =>
     { name := "unbounded",
       doc := "A machine's timers may fire any time after their due time: a clock line may move time any length past a waiting timer's due time, so a deadline or invariant that needs the timer to fire by some time is violated.",
