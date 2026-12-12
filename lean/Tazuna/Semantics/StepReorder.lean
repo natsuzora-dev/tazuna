@@ -552,7 +552,7 @@ end Step
 
 end Inverse
 
-theorem _root_.Tazuna.Ir.DataSite.fn_rel {R : ValRen} {Γ : List Ty} {t : Ty} (s : DataSite Γ t) {env env' : (Ty.tuple Γ).den0}
+theorem _root_.Tazuna.Ir.StructureFreeSite.fn_rel {R : ValRen} {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) {env env' : (Ty.tuple Γ).den0}
     (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=
   ⟨env', rfl, h⟩
 

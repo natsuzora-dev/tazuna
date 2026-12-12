@@ -66,7 +66,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
   match (senv.owns key hk).1 with
   | .command x hx Γ site htys =>
     let (cc, _) ← CommandCode.of L x
-    let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
+    let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.structureFree.origin x.callers)
     let ot := ownOriginT L senv.origin
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
@@ -78,7 +78,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
       ⟨fault, o.done, .add fresh (.int 1)⟩⟩, c⟩
   | .query x hx Γ site htys =>
     let (qc, _) ← QueryCode.of L x
-    let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
+    let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.structureFree.origin x.callers)
     let ot := ownOriginT L senv.origin
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
@@ -145,7 +145,7 @@ theorem siteFor_reach {P : List AnySite} {t : Ty} {k : SiteKey} {f : Fun t} (hP 
   simp only [hs, beq_self_eq_true, Bool.true_and] at this
   exact this (hΓ ▸ Ty_sames_self _)
 
-theorem siteFor_of_mem {P : List AnySite} {t : Ty} {s : (Γ : List Ty) × DataSite Γ t} (h : s ∈ sitesOf P t) :
+theorem siteFor_of_mem {P : List AnySite} {t : Ty} {s : (Γ : List Ty) × StructureFreeSite Γ t} (h : s ∈ sitesOf P t) :
     siteFor P t ⟨s.2.site, s.1⟩ ≠ none := by
   intro hn
   have := List.find?_eq_none.1 hn _ h
@@ -175,7 +175,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (hca : Holds M ca)
     (senv : ServiceEnv L P v shs)
     {records : Term (L.sort v.records)} {now : Term .int} {fresh n q : Term .int} {req : Term (.dt senv.dE)} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
-    (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
+    (hrec : RelV L v.records (Ty.up _ v.records_isStructureFree a.state.records) (records.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
     (hms : MachinesRel M L v.machines xs a.state.machines)
@@ -223,7 +223,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have hd := CommandV.data x
+    have hd := CommandV.structureFree x
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
     obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onResponse
     dsimp only at hsite hΓ
@@ -233,13 +233,13 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
     have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.externalsOf v.event).length + j) 1 req) 0) :=
-      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relDatas_up _ s.hΓ oenv vals' hrds)
+      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relStructureFrees_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.payload (Ty.up _ hd.payload value)
         ((Term.sel (s := L.sort x.payload) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 req).denote M)
-      rw [hsel 0 rfl]; exact relData_up _ _ _ _ hvi
+      rw [hsel 0 rfl]; exact relStructureFree_up _ _ _ _ hvi
     have E := ownCommand_encode chk hshs hshp a x hown value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
       (notFn_of_holdsFns s.hF) hks' senv hrec hnow hfresh hn hq hms hsc hsi hoe
     simp only [cast_eq]
@@ -291,7 +291,7 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have hd := QueryV.data x
+    have hd := QueryV.structureFree x
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
     obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onResponse
     dsimp only at hsite hΓ
@@ -301,13 +301,13 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
     have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.externalsOf v.event).length + j) 1 req) 0) :=
-      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relDatas_up _ s.hΓ oenv vals' hrds)
+      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relStructureFrees_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.payload (Ty.up _ hd.payload value)
         ((Term.sel (s := L.sort x.payload) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 req).denote M)
-      rw [hsel 0 rfl]; exact relData_up _ _ _ _ hvi
+      rw [hsel 0 rfl]; exact relStructureFree_up _ _ _ _ hvi
     have E := ownQuery_encode chk hshs hshp a x hown value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
       (notFn_of_holdsFns s.hF) (chk.outputs x hmem) hks' senv
       hrec hnow hfresh hn hq hms hsc hsi hoe
@@ -520,7 +520,7 @@ theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (hca : Holds M ca)
     (senv : ServiceEnv L P v shs)
     {records : Term (L.sort v.records)} {now : Term .int} {fresh n q : Term .int} {req : Term (L.sort (.dsl .request [v.event]))} {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} {q0 : Nat}
-    (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
+    (hrec : RelV L v.records (Ty.up _ v.records_isStructureFree a.state.records) (records.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
     (hms : MachinesRel M L v.machines xs a.state.machines)

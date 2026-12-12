@@ -15,15 +15,15 @@ variable (L : Layout) {P : List AnySite} {v : ServiceV}
 def Within (shs : List (PendingShape v.event)) (s : State v) : Prop :=
   (∃ pv : PendingVal shs, pv.list = s.pending ∧ (embedState L s pv).isSome) ∧ L.written.state s = true
 
-def inputVals (hc : v.caller.isData = true) : Input v → Option (List Val)
+def inputVals (hc : v.caller.isStructureFree = true) : Input v → Option (List Val)
   | .command i caller payload => (embedV L v.caller (Ty.up _ hc caller)).bind fun c =>
-    (embedV L _ (Ty.up _ (v.commands.get i).payload_data payload)).map fun x => [c, x]
+    (embedV L _ (Ty.up _ (v.commands.get i).payload_isStructureFree payload)).map fun x => [c, x]
   | .query .. => some []
   | .response to ⟨t, value⟩ =>
-    if h : t.isData = true then (embedV L t (Ty.up _ h value)).map fun w => [.int (Int.ofNat to), w] else none
-  | .event i value => (embedV L _ (Ty.up _ (v.subscriptions.get i).event_data value)).map fun w => [w]
+    if h : t.isStructureFree = true then (embedV L t (Ty.up _ h value)).map fun w => [.int (Int.ofNat to), w] else none
+  | .event i value => (embedV L _ (Ty.up _ (v.subscriptions.get i).event_isStructureFree value)).map fun w => [w]
   | .clock advance => some [.int (Int.ofNat advance)]
-  | .timer t => (embedV L _ (Ty.up _ (v.machines.get t.machine).key_data t.key)).map fun w => [w]
+  | .timer t => (embedV L _ (Ty.up _ (v.machines.get t.machine).key_isStructureFree t.key)).map fun w => [w]
 
 end
 
@@ -84,7 +84,7 @@ theorem layoutSorted_of {tys : List Ty} (hS : ∀ dts, L.datatypes? = some dts �
   | some t => simp only [ht, Option.bind_some] at hn; exact hv n t ht dts σ hd hn
 
 theorem layoutSorted_coverModel {tys : List Ty} {ws : List Val} (h : Forall2 (InTypeSort L) tys ws)
-    (hd : ∀ t ∈ tys, t.isData = true) : LayoutSorted L tys (coverModel L ws) :=
+    (hd : ∀ t ∈ tys, t.isStructureFree = true) : LayoutSorted L tys (coverModel L ws) :=
   layoutSorted_of (fun _ h => selectorSorted_coverModel L ws h) fun n t ht dts σ hD hs => by
     obtain ⟨w, hw, hsw⟩ := forall2_getElem? h ht
     rw [coverModel_vars hw]
@@ -168,7 +168,7 @@ theorem within_front {shs : List (PendingShape v.event)} {s : State v} (h : With
     · rename_i p hf
       revert hsome
       simp only [embedState]
-      cases hr : embedV L v.records (Ty.up _ v.records_data s.records) <;>
+      cases hr : embedV L v.records (Ty.up _ v.records_isStructureFree s.records) <;>
         cases hp : embedPending L shs pv <;> cases hm : embedMachines L s.machines <;> simp
       obtain ⟨pv', hl, hemb⟩ := pendingFront pv (hpv ▸ hf) (by rw [hp]; rfl)
       obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 hemb
@@ -177,33 +177,33 @@ theorem within_front {shs : List (PendingShape v.event)} {s : State v} (h : With
     · exact ⟨pv, hpv, hsome⟩
   · exact ⟨pv, hpv, hsome⟩
 
-theorem stateTys_data (v : ServiceV) : ∀ t ∈ stateTys v (shapes v), t.isData = true := by
+theorem stateTys_isStructureFree (v : ServiceV) : ∀ t ∈ stateTys v (shapes v), t.isStructureFree = true := by
   intro t ht
   simp only [stateTys, List.mem_append, List.mem_map] at ht
   rcases ht with ⟨f, -, rfl⟩ | ⟨m, -, rfl⟩
   · cases f
-    · exact v.records_data
+    · exact v.records_isStructureFree
     · rfl
     · rfl
     · rfl
-    · simp [StateField.ty, pendingTable, Ty.isData, pendingEntry_data]
-  · exact m.table_data
+    · simp [StateField.ty, pendingTable, Ty.isStructureFree, pendingEntry_isStructureFree]
+  · exact m.table_isStructureFree
 
-theorem stepInputs_data {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat} (hc : v.caller.isData = true)
+theorem stepInputs_isStructureFree {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat} (hc : v.caller.isStructureFree = true)
     {inp : SymInput L v shs n} (h : inp ∈ stepInputs (L := L) v shs n b) :
-    ∀ t ∈ inp.tys, t.isData = true := by
+    ∀ t ∈ inp.tys, t.isStructureFree = true := by
   rw [mem_stepInputs] at h
   rcases h with ((⟨i, -, rfl⟩ | ⟨k, hk, j, -, rfl⟩) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩) <;>
     simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
   · rintro t (rfl | rfl)
     · exact hc
-    · exact CommandV.payload_data _
+    · exact CommandV.payload_isStructureFree _
   · rintro t (rfl | rfl)
     · rfl
-    · exact shs[k].response_data
-  · rintro t rfl; exact SubscriptionV.event_data _
+    · exact shs[k].response_isStructureFree
+  · rintro t rfl; exact SubscriptionV.event_isStructureFree _
   · rintro t rfl; rfl
-  · rintro t rfl; exact MachineV.key_data _
+  · rintro t rfl; exact MachineV.key_isStructureFree _
 
 theorem forall2_sorted_vars {tys : List Ty} {ws : List Val} (h : Forall2 (Sorted L) tys ws) :
     ∀ j (hj : j < tys.length), Sorted L tys[j] ((coverModel L ws).vars j) := by
@@ -486,7 +486,7 @@ theorem proveInputs_kinds (chk : Checked P v) {n b : Nat} {inp : SymInput L v (s
 
 def CoveredWith (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
     (etys : List Ty) (ws : List Val) (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
-  ∃ (hc : v.caller.isData = true) (M : Model),
+  ∃ (hc : v.caller.isStructureFree = true) (M : Model),
     (∀ j (h : j < (stateTys v (shapes v) ++ inp.tys ++ etys).length),
       Sorted L (stateTys v (shapes v) ++ inp.tys ++ etys)[j] (M.vars j)) ∧
     LayoutSorted L (stateTys v (shapes v) ++ inp.tys ++ etys) M ∧
@@ -500,8 +500,8 @@ abbrev Covered (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv
 
 theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
-    (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
-    (hwv : Forall2 (InTypeSort L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
+    (hx : inputVals L chk.callerStructureFree x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
+    (hwv : Forall2 (InTypeSort L) etys ws) (hed : ∀ t ∈ etys, t.isStructureFree = true) :
     (∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), (s.front x = s → inp.atFirst = true) ∧
       inp.OfKind s x ∧ CoveredWith L P v senv etys ws inp s x) ∨
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
@@ -528,10 +528,10 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
     decode_embedState 0 s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals hst
   have hsorted := embedState_sorted hvals
   have hsrt := embedState_inTypeSort hvals
-  have hc := chk.callerData
-  have hdata : ∀ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), ∀ t ∈ stateTys v (shapes v) ++ inp.tys ++ etys,
-      t.isData = true := fun inp hin t ht => (List.mem_append.1 ht).elim
-        (fun ht => (List.mem_append.1 ht).elim (stateTys_data v t) (stepInputs_data (L := L) hc hin t)) (hed t)
+  have hc := chk.callerStructureFree
+  have hStructureFree : ∀ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), ∀ t ∈ stateTys v (shapes v) ++ inp.tys ++ etys,
+      t.isStructureFree = true := fun inp hin t ht => (List.mem_append.1 ht).elim
+        (fun ht => (List.mem_append.1 ht).elim (stateTys_isStructureFree v t) (stepInputs_isStructureFree (L := L) hc hin t)) (hed t)
   cases x with
   | command i caller payload =>
     obtain ⟨c, hc', h⟩ := bind_some.1 hx
@@ -539,7 +539,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
     refine .inl ⟨.command i (.var (stateWidth v)) (.var (stateWidth v + 1)),
       by simp [mem_stepInputs], fun _ => rfl, ⟨_, _, rfl⟩, hc, M, forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨sorted_of_embed hc', sorted_of_embed hw, trivial⟩) hws),
       layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨embedV_inTypeSort hc', embedV_inTypeSort hw, trivial⟩) hwv)
-        (hdata _ (by simp [mem_stepInputs])), hS, ?_, fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
+        (hStructureFree _ (by simp [mem_stepInputs])), hS, ?_, fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
     have h1 := hin 1 (by simp)
@@ -554,7 +554,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
     obtain ⟨w, hw, rfl⟩ := map_some.1 hx
     refine .inl ⟨.event i (.var (stateWidth v)), by simp [mem_stepInputs], fun _ => rfl, ⟨_, rfl⟩, hc, M,
       forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨sorted_of_embed hw, trivial⟩) hws),
-        layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨embedV_inTypeSort hw, trivial⟩) hwv) (hdata _ (by simp [mem_stepInputs])), hS, ?_,
+        layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨embedV_inTypeSort hw, trivial⟩) hwv) (hStructureFree _ (by simp [mem_stepInputs])), hS, ?_,
       fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
@@ -566,7 +566,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
     refine .inl ⟨.clock (.var (stateWidth v)), by simp [mem_stepInputs], fun _ => rfl, ⟨_, rfl⟩, hc, M,
       forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, trivial⟩) hws),
         layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨inTypeSort_int ⟨_, rfl⟩, trivial⟩) hwv)
-          (hdata _ (by simp [mem_stepInputs])), hS, ?_,
+          (hStructureFree _ (by simp [mem_stepInputs])), hS, ?_,
       fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
@@ -589,7 +589,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
       ⟨_, rfl, rfl⟩, hc, M,
       forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨sorted_of_embed hw, trivial⟩) hws),
         layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨embedV_inTypeSort hw, trivial⟩)
-          hwv) (hdata _ hmem), hS, ?_,
+          hwv) (hStructureFree _ hmem), hS, ?_,
       fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
@@ -669,7 +669,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
             by simp [mem_stepInputs], fun h => by simp [SymInput.atFirst, hj0 h], ⟨_, _, fx, rfl, hf⟩, hc, M,
             forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, sorted_of_embed hw, trivial⟩) hws),
             layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨inTypeSort_int ⟨_, rfl⟩, embedV_inTypeSort hw, trivial⟩) hwv)
-              (hdata _ (by simp [mem_stepInputs])), hS, ?_,
+              (hStructureFree _ (by simp [mem_stepInputs])), hS, ?_,
             fun t ht => by rw [encodeStep_response_case ht]; exact hhit,
             fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
           simp [SymInput.decode, Term.denote, decodeResponse, h0, h1, natOf]
@@ -678,7 +678,7 @@ theorem covered_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
 
 theorem covered [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
-    (hx : inputVals L chk.callerData x = some ivs) :
+    (hx : inputVals L chk.callerStructureFree x = some ivs) :
     (∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), Covered L P v senv inp s x) ∨
       (∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
         (step v s x).state = s ∧
@@ -720,8 +720,8 @@ theorem alt_front [Runnable v] {s : State v} {x : Input v} (hfr : s.front x ≠ 
 
 theorem covered_front_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v))
     {s : State v} (hkeys : Step.KeysOk s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
-    (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
-    (hwv : Forall2 (InTypeSort L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
+    (hx : inputVals L chk.callerStructureFree x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
+    (hwv : Forall2 (InTypeSort L) etys ws) (hed : ∀ t ∈ etys, t.isStructureFree = true) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind (s.front x) x ∧
       CoveredWith L P v senv etys ws inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
@@ -749,7 +749,7 @@ theorem covered_front_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L
 
 theorem covered_front [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
-    (hx : inputVals L chk.callerData x = some ivs) :
+    (hx : inputVals L chk.callerStructureFree x = some ivs) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind (s.front x) x ∧
       Covered L P v senv inp (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
@@ -760,7 +760,7 @@ theorem covered_front [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v 
 
 structure ReachedAt (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shapes v))
     (inp : SymInput L v (shapes v) senv.nT) (M : Model) (s : State v) (x : Input v) : Prop where
-  caller : v.caller.isData = true
+  caller : v.caller.isStructureFree = true
   state : (SymState.vars (L := L) (shs := shapes v) 0).decode M L = some s
   input : inp.decode M L caller = some x
   case : ∀ t, encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case
@@ -780,7 +780,7 @@ theorem ReachedAt.ask {inp : SymInput L v (shapes v) senv.nT} {M : Model} {s : S
 
 theorem reached_kind [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {s : State v}
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk s)
-    (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerData x = some ivs)
+    (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerStructureFree x = some ivs)
     (hxb : L.written.input x = true) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ M, ReachedAt L P v senv inp M (s.front x) x) ∨
       ((∀ f, (step v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins s x = none ∧
@@ -838,7 +838,7 @@ theorem fault_sound [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv 
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       FaultLine L P v senv coded g (StepFits L P v (run v (Step.State.init v) is).1 x) inp)
-    (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
+    (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true) :
     (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx

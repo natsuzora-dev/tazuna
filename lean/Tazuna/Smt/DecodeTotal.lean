@@ -11,14 +11,14 @@ theorem decode_of_wf {t : Ty} {x : Term (L.sort t)} {c : Term .bool} (hc : atoms
     (h : Holds M c) : ∃ y, decodeV L t (x.denote M) = some y :=
   Option.isSome_iff_exists.1 ((wf_iff t x c hc hs).1 h)
 
-theorem sorted_of_varSorted {t : Ty} {w : Val} (ht : t.isData = true) (h : VarSorted L t w) : Sorted L t w := by
+theorem sorted_of_varSorted {t : Ty} {w : Val} (ht : t.isStructureFree = true) (h : VarSorted L t w) : Sorted L t w := by
   unfold VarSorted at h
   split at h
-  · simp [Ty.isData] at ht
+  · simp [Ty.isStructureFree] at ht
   · exact h
 
 theorem sorted_append_left {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length), VarSorted L (A ++ B)[n] (M.vars n))
-    (hA : ∀ t ∈ A, t.isData = true) : ∀ n (h : n < A.length), Sorted L A[n] (M.vars (0 + n)) := by
+    (hA : ∀ t ∈ A, t.isStructureFree = true) : ∀ n (h : n < A.length), Sorted L A[n] (M.vars (0 + n)) := by
   intro n h
   have hs := hM n (by simp; omega)
   rw [List.getElem_append_left h] at hs
@@ -26,7 +26,7 @@ theorem sorted_append_left {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length)
   exact sorted_of_varSorted (hA _ (List.getElem_mem h)) hs
 
 theorem sorted_append_right {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length), VarSorted L (A ++ B)[n] (M.vars n))
-    (hB : ∀ t ∈ B, t.isData = true) : ∀ n (h : n < B.length), Sorted L B[n] (M.vars (A.length + n)) := by
+    (hB : ∀ t ∈ B, t.isStructureFree = true) : ∀ n (h : n < B.length), Sorted L B[n] (M.vars (A.length + n)) := by
   intro n h
   have hs := hM (A.length + n) (by simp; omega)
   rw [List.getElem_append_right (by omega)] at hs
@@ -90,10 +90,10 @@ theorem vars_decode (b : Nat) {v : ServiceV} (shs : List (PendingShape v.event))
     fun _ hps _ hn => (pendingBelow_iff (decode_pending shs hps) hn hb).1 hbH).1 hH)
 
 theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
-    (hc : v.caller.isData = true) {inp : SymInput L v shs n} (hin : ∀ t ∈ inp.tys, t.isData = true) {c : Term .bool}
+    (hc : v.caller.isStructureFree = true) {inp : SymInput L v shs n} (hin : ∀ t ∈ inp.tys, t.isStructureFree = true) {c : Term .bool}
     (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (x.2.denote M)) inp.tys inp.terms) :
     ∃ x, inp.decode M L hc = some x := by
-  have response : ∀ {t : Ty} {to : Term .int} {value : Term (L.sort t)}, t.isData = true → (atomsT L .wf t value).map (andT (.le (.int 0) to)) = some c →
+  have response : ∀ {t : Ty} {to : Term .int} {value : Term (L.sort t)}, t.isStructureFree = true → (atomsT L .wf t value).map (andT (.le (.int 0) to)) = some c →
       Sorted L .int (to.denote M) → Sorted L t (value.denote M) → ∃ x : Input v, decodeResponse M L t to value = some x := by
     intro t to value ht hw hto hv
     obtain ⟨cv, hcv, rfl⟩ := map_some.1 hw
@@ -145,15 +145,15 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : Se
 
 theorem questions_decode (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v} {inp : SymInput L v
     (shapes v) senv.nT}
-    (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true) {gs : List FaultTarget}
+    (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isStructureFree = true) {gs : List FaultTarget}
     {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs))
     {q : Question L v (shapes v) senv.nT} (hqm : q ∈ qs)
     (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L q.ask.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.ask.context, Holds M a) :
     ∃ s x, (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s ∧ inp.decode M L hc = some x := by
   have htys := questions_tys L P v senv hq q hqm
   rw [htys] at hM
-  have hin := stepInputs_data hc hmem
-  have hst := sorted_append_left hM (stateTys_data v)
+  have hin := stepInputs_isStructureFree hc hmem
+  have hst := sorted_append_left hM (stateTys_isStructureFree v)
   have hip := sorted_append_right hM hin
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq

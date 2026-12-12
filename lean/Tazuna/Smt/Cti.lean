@@ -7,7 +7,7 @@ open Tazuna.Ir
 section
 variable {v : ServiceV}
 
-theorem ensuresFn_mem {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) →
+theorem ensuresFn_mem {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite Γ t) i o j) →
     (env : (Ty.tuple k.capturedΓ).den0) → ∀ f ∈ (k.fn env).get?, ∃ s ∈ k.get?, f.asSite = s.2.any
   | .command, _, _, hf => by cases hf
   | .query ⟨_, _⟩, _, _, hf => by cases hf; exact ⟨_, rfl, rfl⟩
@@ -17,7 +17,7 @@ theorem shape_reach {P : List AnySite} (hv : v.Reach P) {sh : PendingShape v.eve
     (fx : Ty.dens sh.fields) : (RequestV.external (sh.pending id fx).request).Reach P := by
   have hin := shapes_inSites hv h
   have hd := sh.hfields
-  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at hd
+  simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at hd
   refine ⟨hin.1, fun f hf => ?_, hd.1⟩
   obtain ⟨s, hs, e⟩ := ensuresFn_mem _ _ f hf
   rw [e]
@@ -45,7 +45,7 @@ theorem ask_sound [Runnable v] {P : List AnySite} (chk : Checked P v) (senv : Se
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a) {goal : Term .bool}
     (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)
-    {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
+    {hc : v.caller.isStructureFree = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L (shapes v) s x (step v s x) := by
   have ok := stepAsk_ok ha
   obtain ⟨_, _, -, -, hcx⟩ := ok.context
@@ -65,7 +65,7 @@ theorem cti_sound [Runnable v] {P : List AnySite} (chk : Checked P v) (senv : Se
     (hq : questions L P v senv coded inp = .ok (gs, qs)) {q : Question L v (shapes v) senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)
-    {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
+    {hc : v.caller.isStructureFree = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧
       ∀ t, encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok t → t.out.Rel M L (shapes v) s x (step v s x) := by
   simp only [questions] at hq

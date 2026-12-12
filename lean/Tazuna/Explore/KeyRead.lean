@@ -326,7 +326,7 @@ theorem funKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c 
   obtain ⟨rfl, e⟩ := e
   simp only [heq_eq_eq] at e
   cases e
-  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, hF, body⟩, ht⟩ (keyBy_read hR hsh _ hc env env' hx hy he)
+  exact StructureFreeSite.fn_rel ⟨⟨site, G, defs, hΓ, hF, body⟩, ht⟩ (keyBy_read hR hsh _ hc env env' hx hy he)
 
 end Funs
 

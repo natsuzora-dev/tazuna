@@ -49,9 +49,9 @@ theorem leaveFieldsIn_toDens {α : Type} (leaf : (t : Ty) → t.den0 → List α
   | ⟨_, _⟩ :: fs, (_, xs) => congrArg _ (leaveFieldsIn_toDens leaf fs xs)
 
 mutual
-/-- A data value's `IdsIn` is its ids' being of `I` and its holding no fresh source, for a type holding no
+/-- A structure-free value's `IdsIn` is its ids' being of `I` and its holding no fresh source, for a type holding no
 function. -/
-theorem idsIn_up : (t : Ty) → (h : t.isData = true) → t.holdsFn = false → (x : t.den0) →
+theorem idsIn_up : (t : Ty) → (h : t.isStructureFree = true) → t.holdsFn = false → (x : t.den0) →
     (IdsIn I t (Ty.up t h x) ↔ (∀ i ∈ leavesIn idLeaf t x, I i) ∧ leavesIn srcLeaf t x = [])
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by
     simp [IdsIn, leavesIn, idLeaf, srcLeaf]
@@ -60,18 +60,18 @@ theorem idsIn_up : (t : Ty) → (h : t.isData = true) → t.holdsFn = false → 
     simp only [leavesIn, idLeaf, srcLeaf, and_true]
     exact ⟨fun h i hi => (List.mem_singleton.1 hi) ▸ h, fun h => h x List.mem_cons_self⟩
   | .list t, h, hf, xs => by
-    have ht : t.isData = true := h
+    have ht : t.isStructureFree = true := h
     show (∀ y ∈ Ty.listItems (Ty.up (.list t) h xs), IdsIn I t y) ↔ _
     simp only [Ty.listItems, Ty.up_list t h ht, leavesIn]
     exact map_iff (flatMap_iff fun a _ => idsIn_up t ht hf a)
   | .bag t, h, hf, xs => by
-    have ht : t.isData = true := h
+    have ht : t.isStructureFree = true := h
     show (∀ y ∈ Ty.bagItems (Ty.up (.bag t) h xs), IdsIn I t y) ↔ _
     simp only [Ty.bagItems, Ty.up_bag t h ht, leavesIn]
     exact map_iff (flatMap_iff fun a _ => idsIn_up t ht hf a)
   | .table k w, h, hf, x => by
-    have hk : k.isData = true := (Bool.and_eq_true _ _ ▸ h).1
-    have hw : w.isData = true := (Bool.and_eq_true _ _ ▸ h).2
+    have hk : k.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
+    have hw : w.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
     have hfk : k.holdsFn = false := by simp only [Ty.holdsFn, Bool.or_eq_false_iff] at hf; exact hf.1
     have hfw : w.holdsFn = false := by simp only [Ty.holdsFn, Bool.or_eq_false_iff] at hf; exact hf.2
     show (∀ e ∈ Ty.entries (Ty.up (.table k w) h x), IdsIn I k e.1 ∧ IdsIn I w e.2) ↔ _
@@ -81,28 +81,28 @@ theorem idsIn_up : (t : Ty) → (h : t.isData = true) → t.holdsFn = false → 
   | .adt k a vs, h, hf, x => idsInAlts_up k a vs h hf x
   | .fn _ _, _, hf, _ => by simp [Ty.holdsFn] at hf
   | .dsl k _, h, _, x => by
-    cases k <;> simp [Ty.isData] at h
+    cases k <;> simp [Ty.isStructureFree] at h
     simp [IdsIn, leavesIn, srcLeaf]
 termination_by t => sizeOf t
-theorem idsIns_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → Ty.holdsFns ts = false →
+theorem idsIns_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true) → Ty.holdsFns ts = false →
     (x : (Ty.tuple ts).den0) →
     (IdsIns I ts (Ty.up (.tuple ts) h x) ↔ (∀ i ∈ leavessIn idLeaf ts x, I i) ∧ leavessIn srcLeaf ts x = [])
   | [], _, _, () => by simp [IdsIns, leavessIn]
   | t :: ts, h, hf, x => by
-    have ht : t.isData = true := (Bool.and_eq_true _ _ ▸ h).1
-    have hts : (Ty.tuple ts).isData = true := (Bool.and_eq_true _ _ ▸ h).2
+    have ht : t.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
+    have hts : (Ty.tuple ts).isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
     have hft : t.holdsFn = false := by simp only [Ty.holdsFns, Bool.or_eq_false_iff] at hf; exact hf.1
     have hfts : Ty.holdsFns ts = false := by simp only [Ty.holdsFns, Bool.or_eq_false_iff] at hf; exact hf.2
     rw [Ty.up_tuple t ts h ht hts x]
     exact append_iff (idsIn_up t ht hft x.1) (idsIns_up ts hts hfts x.2)
 termination_by ts => sizeOf ts
-theorem idsInAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt k a vs).isData = true) →
+theorem idsInAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt k a vs).isStructureFree = true) →
     Ty.holdsFnss vs = false → (x : (Ty.adt k a vs).den0) →
     (IdsInAlts I vs (Ty.up _ h x) ↔ (∀ i ∈ leavesAltsIn idLeaf vs x, I i) ∧ leavesAltsIn srcLeaf vs x = [])
   | [], _, _, x => nomatch x
   | ⟨_, fs⟩ :: vs, h, hf, .inl x => by
-    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by
-      have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isDataFields_iff] at this
+    have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by
+      have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isStructureFreeFields_iff] at this
     have hff : Ty.holdsFns (fs.map Field.ty) = false := by
       simp only [Ty.holdsFnss, Bool.or_eq_false_iff] at hf; rw [← holdsFnFields_eq]; exact hf.1
     rw [Ty.up_inl k a fs vs h hfs x]
@@ -110,7 +110,7 @@ theorem idsInAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty
     rw [idsInFields_iff, leaveFieldsIn_toDens, leaveFieldsIn_toDens]; erw [Fields.toDens_ofDens]
     exact idsIns_up _ hfs hff _
   | ⟨_, fs⟩ :: vs, h, hf, .inr x => by
-    have hvs : (Ty.adt k a vs).isData = true := (Bool.and_eq_true _ _ ▸ h).2
+    have hvs : (Ty.adt k a vs).isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
     have hfv : Ty.holdsFnss vs = false := by simp only [Ty.holdsFnss, Bool.or_eq_false_iff] at hf; exact hf.2
     rw [Ty.up_inr k a fs vs h hvs x]
     exact idsInAlts_up k a vs hvs hfv x
@@ -184,9 +184,9 @@ theorem srcLeaf_rel {R : ValRen} : ∀ t x y, Ty.rel0 R t x y → Multi R.rel (s
   | .dsl .anyMachine _, _, _, _ | .dsl .timers _, _, _, _ | .dsl .inputKind _, _, _, _ | .dsl .explore _, _, _, _
   | .dsl .search _, _, _, _ | .dsl .rule _, _, _, _ => Multi.nil
 
-/-- A data value related to itself by every renaming holds only named ids and no fresh source, as a spec's values
+/-- A structure-free value related to itself by every renaming holds only named ids and no fresh source, as a spec's values
 do: no fresh source exists while the spec evaluates. -/
-theorem idsIn_of_self {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} (h : t.isData = true)
+theorem idsIn_of_self {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} (h : t.isStructureFree = true)
     (hf : t.holdsFn = false) {x : t.den0} (hx : ∀ R, Ty.rel0 R t x x) : IdsIn I t (Ty.up t h x) := by
   refine (idsIn_up t h hf x).2 ⟨fun i hi => ?_, ?_⟩
   · obtain ⟨j, hj⟩ := multi_left (leavesIn_rel idLeaf_rel t x x (hx emptyRen)) i hi
@@ -209,7 +209,7 @@ theorem envIds {I : IdV → Prop} (hI : ∀ s, I (.named s)) {t : Ty} {f : Fun t
   subst he; exact hr
 
 mutual
-theorem encodes_up : (t : Ty) → t.encodes = true → t.isData = true ∧ t.holdsFn = false
+theorem encodes_up : (t : Ty) → t.encodes = true → t.isStructureFree = true ∧ t.holdsFn = false
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => ⟨rfl, rfl⟩
   | .param _, h | .fn .., h | .dsl .., h => by simp [Ty.encodes] at h
   | .list t, h | .bag t, h => encodes_up t h
@@ -226,30 +226,30 @@ theorem encodes_up : (t : Ty) → t.encodes = true → t.isData = true ∧ t.hol
     simp only [Ty.encodes, Bool.and_eq_true] at h
     have hk := encodes_up k h.1
     have hv := encodes_up v h.2
-    simp [Ty.isData, Ty.holdsFn, hk.1, hk.2, hv.1, hv.2]
-theorem encodess_up : (ts : List Ty) → Ty.encodess ts = true → Ty.isDatas ts = true ∧ Ty.holdsFns ts = false
+    simp [Ty.isStructureFree, Ty.holdsFn, hk.1, hk.2, hv.1, hv.2]
+theorem encodess_up : (ts : List Ty) → Ty.encodess ts = true → Ty.isStructureFrees ts = true ∧ Ty.holdsFns ts = false
   | [], _ => ⟨rfl, rfl⟩
   | t :: ts, h => by
     simp only [Ty.encodess, Bool.and_eq_true] at h
     have h1 := encodes_up t h.1
     have h2 := encodess_up ts h.2
-    simp [Ty.isDatas, Ty.holdsFns, h1.1, h1.2, h2.1, h2.2]
+    simp [Ty.isStructureFrees, Ty.holdsFns, h1.1, h1.2, h2.1, h2.2]
 theorem encodesAlts_up : (vs : List (Alt Ty)) → Ty.encodesAlts vs = true →
-    Ty.isDatass vs = true ∧ Ty.holdsFnss vs = false
+    Ty.isStructureFreess vs = true ∧ Ty.holdsFnss vs = false
   | [], _ => ⟨rfl, rfl⟩
   | ⟨_, fs⟩ :: vs, h => by
     simp only [Ty.encodesAlts, Bool.and_eq_true] at h
     have h1 := encodeFields_up fs h.1.2
     have h2 := encodesAlts_up vs h.2
-    simp [Ty.isDatass, Ty.holdsFnss, h1.1, h1.2, h2.1, h2.2]
+    simp [Ty.isStructureFreess, Ty.holdsFnss, h1.1, h1.2, h2.1, h2.2]
 theorem encodeFields_up : (fs : List (Field Ty)) → Ty.encodeFields fs = true →
-    Ty.isDataFields fs = true ∧ Ty.holdsFnFields fs = false
+    Ty.isStructureFreeFields fs = true ∧ Ty.holdsFnFields fs = false
   | [], _ => ⟨rfl, rfl⟩
   | ⟨_, t⟩ :: fs, h => by
     simp only [Ty.encodeFields, Bool.and_eq_true] at h
     have h1 := encodes_up t h.1
     have h2 := encodeFields_up fs h.2
-    simp [Ty.isDataFields, Ty.holdsFnFields, h1.1, h1.2, h2.1, h2.2]
+    simp [Ty.isStructureFreeFields, Ty.holdsFnFields, h1.1, h1.2, h2.1, h2.2]
 end
 
 mutual
@@ -308,9 +308,9 @@ theorem Fun.ids_fn (hI : ∀ s, I (.named s)) {ps : List Ty} {r : Ty} (f : Fun (
     (hps : Ty.holdsFns ps = false) (hr : r.holdsFn = false) (xs : (Ty.tuple ps).den0)
     (hxs : ∀ i ∈ leavessIn idLeaf ps xs, I i) (hxs' : leavessIn srcLeaf ps xs = []) :
     (∀ i ∈ leavesIn idLeaf r (f.fn xs), I i) ∧ leavesIn srcLeaf r (f.fn xs) = [] := by
-  have hd : (Ty.fn ps r).isData = true := f.ht
-  have hdp : (Ty.tuple ps).isData = true := Fun.args_data f
-  have hdr : r.isData = true := by simp only [Ty.isData, Bool.and_eq_true] at hd; exact hd.2
+  have hd : (Ty.fn ps r).isStructureFree = true := f.ht
+  have hdp : (Ty.tuple ps).isStructureFree = true := Fun.args_isStructureFree f
+  have hdr : r.isStructureFree = true := by simp only [Ty.isStructureFree, Bool.and_eq_true] at hd; exact hd.2
   have hg := Closure.ids hI f.toClosure (envIds hI hf) _ ((idsIns_up ps hdp hps xs).2 ⟨hxs, hxs'⟩)
   have e : f.eval (Ty.up _ hdp xs) = Ty.up r hdr (f.fn xs) := by
     have := Ty.up_fn ps r f.ht hdp hdr f.fn xs
@@ -321,7 +321,7 @@ theorem Fun.ids_fn (hI : ∀ s, I (.named s)) {ps : List Ty} {r : Ty} (f : Fun (
 as a spec's do; its records and machine keys hold no function; and its events and subscribed inputs are lines. -/
 structure IdFacts (v : ServiceV) : Prop where
   self : ∀ R, v.Self R
-  recordsData : v.records.isData = true
+  recordsStructureFree : v.records.isStructureFree = true
   records : v.records.holdsFn = false
   keys : ∀ m ∈ v.machines, m.key.holdsFn = false
   event : v.event.encodes = true
@@ -329,7 +329,7 @@ structure IdFacts (v : ServiceV) : Prop where
 
 theorem IdFacts.of {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant) : IdFacts v := by
   have hty := Ir.stateTysOk_iff.1 chk.stateTysOk
-  refine ⟨hv.self, isData_of_embeddable _ hty.1.1, holdsFn_of_sorted _ (sorted_of_embeddable _ hty.1.1),
+  refine ⟨hv.self, isStructureFree_of_embeddable _ hty.1.1, holdsFn_of_sorted _ (sorted_of_embeddable _ hty.1.1),
     fun m hm => ?_,
     Trace.wire_encodes chk (ServiceV.wire_of_line (what := "event") (by simp [ServiceV.lineTypes])),
     fun i => Trace.wire_encodes chk (Trace.subscribe_wire i)⟩
@@ -597,7 +597,7 @@ theorem keysIn_init {r e : Ty} : (ms : List (MachineV r e)) →
   | _ :: ms => ⟨fun _ hi => (nomatch hi), keysIn_init ms⟩
 
 theorem stateIds_init (hf : IdFacts v) (hI : ∀ s, I (.named s)) : StateIds I (State.init v) := by
-  have h := idsIn_of_self hI hf.recordsData hf.records (x := v.initial) fun R => (hf.self R).initial
+  have h := idsIn_of_self hI hf.recordsStructureFree hf.records (x := v.initial) fun R => (hf.self R).initial
   obtain ⟨h1, h2⟩ := (idsIn_up _ _ hf.records _).1 h
   exact ⟨h1, h2, keysIn_init _⟩
 

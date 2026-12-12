@@ -89,31 +89,31 @@ theorem not_mem_joinBy {c d : Char} (hd : d ≠ c) : {ws : List (List Char)} →
 
 /-- Whether an id can hold the name as it is: it has neither `.`, which joins a kind and its names, nor `/`, which
 joins levels. -/
-abbrev Plain (w : List Char) : Prop := '.' ∉ w ∧ '/' ∉ w
+abbrev SeparatorFree (w : List Char) : Prop := '.' ∉ w ∧ '/' ∉ w
 
-theorem nameChar_plain (c : Char) (h : (c.isLower || c.isDigit || c == '_') = true) : c ≠ '.' ∧ c ≠ '/' := by
+theorem nameChar_separatorFree (c : Char) (h : (c.isLower || c.isDigit || c == '_') = true) : c ≠ '.' ∧ c ≠ '/' := by
   constructor <;> (rintro rfl; revert h; decide)
 
 /-- A name check lets through (`Illegal.nameCharacters`) is one an id holds as written. -/
-theorem plain_of_nameOk {s : String} (h : nameOk s = true) : Plain s.toList := by
+theorem separatorFree_of_nameOk {s : String} (h : nameOk s = true) : SeparatorFree s.toList := by
   unfold nameOk at h
   cases hs : s.toList with
   | nil => rw [hs] at h; cases h
   | cons c cs =>
     rw [hs] at h
     simp only [Bool.and_eq_true, List.all_eq_true] at h
-    have hc := nameChar_plain c (by simp [h.1])
-    have hcs := fun d hd => nameChar_plain d (h.2 d hd)
+    have hc := nameChar_separatorFree c (by simp [h.1])
+    have hcs := fun d hd => nameChar_separatorFree d (h.2 d hd)
     exact ⟨by simpa [List.mem_cons] using ⟨hc.1.symm, fun hd => (hcs _ hd).1 rfl⟩,
       by simpa [List.mem_cons] using ⟨hc.2.symm, fun hd => (hcs _ hd).2 rfl⟩⟩
 
 /-- An id's text: its levels joined by `/`, each level's parts by `.`. -/
 def idChars (levels : List (List (List Char))) : List Char := joinBy '/' (levels.map (joinBy '.'))
 
-theorem idChars_inj : {ls ls' : List (List (List Char))} → (∀ l ∈ ls, l ≠ [] ∧ ∀ w ∈ l, Plain w) →
-    (∀ l ∈ ls', l ≠ [] ∧ ∀ w ∈ l, Plain w) → ls ≠ [] → ls' ≠ [] → idChars ls = idChars ls' → ls = ls' := by
+theorem idChars_inj : {ls ls' : List (List (List Char))} → (∀ l ∈ ls, l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w) →
+    (∀ l ∈ ls', l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w) → ls ≠ [] → ls' ≠ [] → idChars ls = idChars ls' → ls = ls' := by
   intro ls ls' h h' hn hn' he
-  have slashless : ∀ {ks : List (List (List Char))}, (∀ l ∈ ks, l ≠ [] ∧ ∀ w ∈ l, Plain w) →
+  have slashless : ∀ {ks : List (List (List Char))}, (∀ l ∈ ks, l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w) →
       ∀ w ∈ ks.map (joinBy '.'), '/' ∉ w := by
     intro ks hk w hw
     obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hw
@@ -159,8 +159,8 @@ def _root_.Tazuna.Ir.InputKind.names : InputKind → List String
   | .clock => []
   | .timer m => [m]
 
-theorem _root_.Tazuna.Ir.InputKind.parts_plain {a : InputKind} (h : ∀ n ∈ a.names, Plain n.toList) :
-    a.parts ≠ [] ∧ ∀ w ∈ a.parts, Plain w := by
+theorem _root_.Tazuna.Ir.InputKind.parts_separatorFree {a : InputKind} (h : ∀ n ∈ a.names, SeparatorFree n.toList) :
+    a.parts ≠ [] ∧ ∀ w ∈ a.parts, SeparatorFree w := by
   rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨o, c, _ | k⟩ | _ | m <;>
   simp only [InputKind.names, Option.toList, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at h <;>
   simp_all (config := {decide := true}) [InputKind.parts, InputKind.parts.variantPart] <;> exact h
@@ -206,17 +206,17 @@ def TestInput.names : TestInput → List String
   | .behavior (.request x n) => [x, n]
   | .pair a b => a.names ++ b.names
 
-theorem requestWord_plain (isQuery : String → Bool) (n : String) : Plain (requestWord isQuery n) := by
+theorem requestWord_separatorFree (isQuery : String → Bool) (n : String) : SeparatorFree (requestWord isQuery n) := by
   unfold requestWord; split <;> decide
 
-theorem TestInput.levels_plain {isQuery : String → Bool} {t : TestInput} (h : ∀ n ∈ t.names, Plain n.toList) :
-    ∀ l ∈ t.levels isQuery, l ≠ [] ∧ ∀ w ∈ l, Plain w := by
-  have kw := requestWord_plain isQuery
+theorem TestInput.levels_separatorFree {isQuery : String → Bool} {t : TestInput} (h : ∀ n ∈ t.names, SeparatorFree n.toList) :
+    ∀ l ∈ t.levels isQuery, l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w := by
+  have kw := requestWord_separatorFree isQuery
   rcases t with ((_ | m) | ⟨c, _⟩ | _ | c) | n | (c | ⟨c, _ | k⟩ | q | ⟨q, r⟩ | q | (_ | k) | ⟨x, n⟩) | ⟨a, b⟩
   case pair =>
     simp only [TestInput.names, List.mem_append] at h
-    have ha := InputKind.parts_plain (a := a) fun n hn => h n (.inl hn)
-    have hb := InputKind.parts_plain (a := b) fun n hn => h n (.inr hn)
+    have ha := InputKind.parts_separatorFree (a := a) fun n hn => h n (.inl hn)
+    have hb := InputKind.parts_separatorFree (a := b) fun n hn => h n (.inr hn)
     intro l hl
     simp only [TestInput.levels, List.mem_cons, List.not_mem_nil, or_false] at hl
     rcases hl with rfl | rfl | rfl
@@ -247,16 +247,16 @@ def TestInput.file (service : String) (isQuery : String → Bool) (t : TestInput
   String.ofList (t.id service isQuery ++ ".jsonl".toList)
 
 /-- Two test inputs whose names hold no `.` or `/` have one file only where they are one input of one service. -/
-theorem TestInput.file_inj {s s' : String} {k k' : String → Bool} {t t' : TestInput} (hs : Plain s.toList)
-    (hs' : Plain s'.toList) (ht : ∀ n ∈ t.names, Plain n.toList) (ht' : ∀ n ∈ t'.names, Plain n.toList)
+theorem TestInput.file_inj {s s' : String} {k k' : String → Bool} {t t' : TestInput} (hs : SeparatorFree s.toList)
+    (hs' : SeparatorFree s'.toList) (ht : ∀ n ∈ t.names, SeparatorFree n.toList) (ht' : ∀ n ∈ t'.names, SeparatorFree n.toList)
     (h : t.file s k = t'.file s' k') : s = s' ∧ t = t' := by
   have he := List.append_cancel_right (String.ofList_inj.1 h)
-  have hl : ∀ {u : String} {q : String → Bool} {x : TestInput}, Plain u.toList → (∀ n ∈ x.names, Plain n.toList) →
-      ∀ l ∈ [u.toList] :: x.levels q, l ≠ [] ∧ ∀ w ∈ l, Plain w := by
+  have hl : ∀ {u : String} {q : String → Bool} {x : TestInput}, SeparatorFree u.toList → (∀ n ∈ x.names, SeparatorFree n.toList) →
+      ∀ l ∈ [u.toList] :: x.levels q, l ≠ [] ∧ ∀ w ∈ l, SeparatorFree w := by
     intro u q x hu hx l hm
     rcases List.mem_cons.1 hm with rfl | hm
     · exact ⟨by simp, by simpa using hu⟩
-    · exact TestInput.levels_plain hx l hm
+    · exact TestInput.levels_separatorFree hx l hm
   have := idChars_inj (hl hs ht) (hl hs' ht') (by simp) (by simp) he
   simp only [List.cons.injEq, String.toList_inj, and_true] at this
   exact ⟨this.1, TestInput.levels_inj this.2⟩
@@ -281,8 +281,8 @@ def traceFile (v : ServiceV) (t : TestInput) : String := t.file v.name v.isQuery
 
 /-- Two test inputs of services whose names, like the inputs' own, hold no `.` or `/` (`Illegal.nameCharacters`, and
 Gleam's syntax for a variant's and a handle's) have one file only where they are one input of one service. -/
-theorem traceFile_inj {v v' : ServiceV} {t t' : TestInput} (hv : Plain v.name.toList) (hv' : Plain v'.name.toList)
-    (ht : ∀ n ∈ t.names, Plain n.toList) (ht' : ∀ n ∈ t'.names, Plain n.toList)
+theorem traceFile_inj {v v' : ServiceV} {t t' : TestInput} (hv : SeparatorFree v.name.toList) (hv' : SeparatorFree v'.name.toList)
+    (ht : ∀ n ∈ t.names, SeparatorFree n.toList) (ht' : ∀ n ∈ t'.names, SeparatorFree n.toList)
     (h : traceFile v t = traceFile v' t') : v.name = v'.name ∧ t = t' :=
   TestInput.file_inj hv hv' ht ht' h
 

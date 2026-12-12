@@ -8,8 +8,8 @@ open Tazuna.Ir
 section
 variable (L : Layout)
 
-theorem isDatas_cons {t : Ty} {ts : List Ty} (h : Ty.isDatas (t :: ts) = true) : t.isData = true ∧ Ty.isDatas ts = true :=
-  by simpa [Ty.isDatas] using h
+theorem isStructureFrees_cons {t : Ty} {ts : List Ty} (h : Ty.isStructureFrees (t :: ts) = true) : t.isStructureFree = true ∧ Ty.isStructureFrees ts = true :=
+  by simpa [Ty.isStructureFrees] using h
 
 theorem holdsFns_cons {t : Ty} {ts : List Ty} (h : Ty.holdsFns (t :: ts) = false) :
     t.holdsFn = false ∧ Ty.holdsFns ts = false := by
@@ -24,12 +24,12 @@ theorem notFn_of_holdsFns : {Γ : List Ty} → Ty.holdsFns Γ = false → ∀ t 
     · exact notFn_of_holdsFns (holdsFns_cons h).2 u hu
 
 
-def envCodes : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → Ty.dens Γ → Except EncodeGap (Codes L Γ)
+def envCodes : (Γ : List Ty) → Ty.isStructureFrees Γ = true → Ty.holdsFns Γ = false → Ty.dens Γ → Except EncodeGap (Codes L Γ)
   | [], _, _, () => .ok ()
   | t :: Γ, hd, hf, (x, xs) => do
     let y ← need (lacks t) (embedT L t x)
-    pure (Code.ofSorted t y (Ty.termCoded_of_data (isDatas_cons hd).1 (holdsFns_cons hf).1),
-      ← envCodes Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs)
+    pure (Code.ofSorted t y (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1),
+      ← envCodes Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs)
 
 def _root_.Tazuna.Ir.Source.code {Γ : List Ty} {t : Ty} (s : Source Γ t) (σ : Codes L Γ) : Enc (Code L t) :=
   encode L (s.defs.encode L) s.body σ
@@ -43,16 +43,16 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isDatas (t :: Γ) = true} {hf : Ty.holdsFns (t :: Γ) = false}
+theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isStructureFrees (t :: Γ) = true} {hf : Ty.holdsFns (t :: Γ) = false}
     {x : t.den} {xs : Ty.dens Γ} {c : Code L t} {cs : Codes L Γ} (h : envCodes L (t :: Γ) hd hf (x, xs) = .ok (c, cs)) :
     ∃ y, embedT L t x = some y ∧ Code.ofSorted? t y = some c ∧
-      envCodes L Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs = .ok cs := by
+      envCodes L Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs = .ok cs := by
   obtain ⟨w, hw, h⟩ := bind_ok.1 h
   obtain ⟨cs', hcs, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   exact ⟨w, need_ok.1 hw, Code.ofSorted?_some, hcs⟩
 
-theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
+theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
     (σ : Codes L Γ) → envCodes L Γ hd hf ρ = .ok σ → Rels M L Γ ρ σ
   | [], _, _, (), (), _ => trivial
   | _ :: Γ, _, _, (x, xs), (_, cs), h => by
@@ -66,17 +66,17 @@ section
 variable (L : Layout)
 
 variable {L} in
-def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → Term (.dt d) → Nat → Codes L Γ
+def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isStructureFrees Γ = true → Ty.holdsFns Γ = false → Term (.dt d) → Nat → Codes L Γ
   | [], _, _, _, _ => ()
-  | t :: Γ, hd, hf, x, i => (Code.ofSorted t (.sel d 0 i x) (Ty.termCoded_of_data (isDatas_cons hd).1 (holdsFns_cons hf).1),
-    tupleCodes d Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 x (i + 1))
+  | t :: Γ, hd, hf, x, i => (Code.ofSorted t (.sel d 0 i x) (Ty.termCoded_of_isStructureFree (isStructureFrees_cons hd).1 (holdsFns_cons hf).1),
+    tupleCodes d Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 x (i + 1))
 
 end
 
 section
 variable {M : Model} {L : Layout}
 
-theorem tupleCodes_rels {d : Nat} {x : Term (.dt d)} : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) →
+theorem tupleCodes_rels {d : Nat} {x : Term (.dt d)} : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) →
     (hf : Ty.holdsFns Γ = false) → (pre vals : List Val) → (ρ : Ty.dens Γ) → x.denote M = .ctor d 0 (pre ++ vals) →
     RelVs L Γ ρ vals → Rels M L Γ ρ (tupleCodes d Γ hd hf x pre.length)
   | [], _, _, _, _, _, _, _ => trivial
@@ -84,7 +84,7 @@ theorem tupleCodes_rels {d : Nat} {x : Term (.dt d)} : (Γ : List Ty) → (hd : 
     subst hv
     refine ⟨(rel_ofSorted? Code.ofSorted?_some _).2 ?_, ?_⟩
     · rw [sel_ctorT (w := w) _ hx (by simp)]; exact hw
-    · have := tupleCodes_rels Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (pre ++ [w]) ws ys (by simpa using hx) hws
+    · have := tupleCodes_rels Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 (pre ++ [w]) ws ys (by simpa using hx) hws
       simpa using this
 
 end

@@ -55,7 +55,7 @@ theorem requesterShape_comparable {n : String} {t : Ty} {k : t.den0} : {ks : Lis
     simpa [Ty.comparable, Ty.comparables] using hc
   | _, .reaction _, (), _, h => by simp [RequesterShape.requester] at h
 
-theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) →
+theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite Γ t) i o j) →
     (env : (Ty.tuple k.capturedΓ).den0) → (Ty.tuple k.capturedΓ).comparable = true →
     ∀ f ∈ (k.fn env).get?, (Ty.tuple f.Γ).comparable = true
   | .command, _, _, _, hf => by cases hf

@@ -1,6 +1,6 @@
 import Tazuna.Semantics.Value
 
-/-! The canonical order on data values: Erlang term order, the order Gleam's Erlang target compares values in. A value
+/-! The canonical order on structure-free values: Erlang term order, the order Gleam's Erlang target compares values in. A value
 is read as the Erlang term Gleam represents it by (`Ty.erl`), and terms compare as Erlang compares them: numbers before
 atoms before tuples before maps before lists before binaries; tuples by size, then item by item; maps by size, then
 keys in ascending order, then values in key order; lists item by item, a list before its extensions; atoms and

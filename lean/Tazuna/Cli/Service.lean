@@ -49,8 +49,8 @@ theorem CheckedService.initHolds {c : CheckedSpec} (s : CheckedService c) :
     Step.invariants (Step.State.init s.v) = [] :=
   Step.invariants_init (c.checked s.v s.mem).initHolds
 
-theorem CheckedService.callerData {c : CheckedSpec} (s : CheckedService c) : s.v.caller.isData = true :=
-  (c.checked s.v s.mem).callerData
+theorem CheckedService.callerStructureFree {c : CheckedSpec} (s : CheckedService c) : s.v.caller.isStructureFree = true :=
+  (c.checked s.v s.mem).callerStructureFree
 
 def CheckedService.declaredBy {c : CheckedSpec} (s : CheckedService c) (i : Fin s.v.subscriptions.length) : String :=
   (s.v.subscriptions.get i).declaredBy.get ((c.checked s.v s.mem).topicsDeclared _ (List.get_mem _ _))

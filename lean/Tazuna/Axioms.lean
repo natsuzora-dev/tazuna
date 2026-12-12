@@ -129,7 +129,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.StepExamples.runnable_asking, ``Tazuna.Ir.StepExamples.runnable_keyed,
     ``Tazuna.Ir.RunExamples.runnable_lax,
     ``Tazuna.Ir.targets_cover, ``Tazuna.Ir.exhaustive?_none,
-    ``Tazuna.Cli.traceFile_inj, ``Tazuna.Cli.plain_of_nameOk,
+    ``Tazuna.Cli.traceFile_inj, ``Tazuna.Cli.separatorFree_of_nameOk,
     ``Tazuna.Cli.Flow.result_met, ``Tazuna.Cli.Flow.result_proof, ``Tazuna.Cli.Result.line_kind,
     ``Tazuna.Ir.rootFuns_eq,
     ``Tazuna.Smt.decode_run,
@@ -159,7 +159,7 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Cli.BfsRun.pairUncovered_sound,
     ``Tazuna.Cli.NoModel.break_sound, ``Tazuna.Cli.Target.route_open,
     ``Tazuna.Cli.Answered.deadlineLine_within, ``Tazuna.Cli.Answered.deadlineLine_proved,
-    ``Tazuna.Cli.Answered.within_deadline, ``Tazuna.Cli.Answered.proves_deadline, ``Tazuna.Ir.Checked.wireTys_wire,
+    ``Tazuna.Cli.Answered.within_deadline, ``Tazuna.Cli.Answered.proves_deadline, ``Tazuna.Ir.Checked.wireTys_isPlain,
     ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Trace.Wire.print_inj, ``Tazuna.Kind.line_print] ++
     -- Every tazuna `csimp` lemma: compiled code runs its fast side, so the theorems about the slow side are about what
     -- runs only through it.

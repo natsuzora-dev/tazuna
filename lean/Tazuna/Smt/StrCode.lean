@@ -162,7 +162,7 @@ def Script.absParts (lits : List String) (s : Script) : Option (List (Term .bool
 
 /-- The script with strings as codes, declaring `u0` (`str.++`) and `u1` (`str.len`) and a variable for each of the
 literals `lits` after its own, all of which a sat answer shows; none where `Script.absParts` has none.
-The literals are data: prove passes the script's own (`Script.lits`), search a depth's, which every cube's goal at
+The literals are an argument: prove passes the script's own (`Script.lits`), search a depth's, which every cube's goal at
 that depth reads from. -/
 def Script.absWith (lits : List String) (s : Script) : Option Script := do
   let (ps, _) ← s.absParts lits

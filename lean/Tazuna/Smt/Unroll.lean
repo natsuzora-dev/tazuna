@@ -96,14 +96,14 @@ variable (L : Layout) {P : List AnySite} {v : ServiceV} {n : Nat}
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
 def SymInput.validT (fresh : Term .int) : SymInput L v (shapes v) n → Except EncodeGap (Term .bool)
   | .command i caller payload => do
-    let c ← need (lacksData v.caller) (atomsT L (.names fresh) v.caller caller)
-    let x ← need (lacksData (v.commands.get i).payload) (atomsT L (.names fresh) (v.commands.get i).payload payload)
+    let c ← need (lacksType v.caller) (atomsT L (.names fresh) v.caller caller)
+    let x ← need (lacksType (v.commands.get i).payload) (atomsT L (.names fresh) (v.commands.get i).payload payload)
     pure (andT c x)
   | .query .. | .clock .. | .timer .. | .unmatched .. => pure tt
   | .response k _ _ value =>
     let t := responseTy (shapes v)[k].result (shapes v)[k].rejection
-    need (lacksData t) (atomsT L (.names fresh) t value)
-  | .event i value => need (lacksData (v.subscriptions.get i).event) (atomsT L (.names fresh) (v.subscriptions.get i).event value)
+    need (lacksType t) (atomsT L (.names fresh) t value)
+  | .event i value => need (lacksType (v.subscriptions.get i).event) (atomsT L (.names fresh) (v.subscriptions.get i).event value)
 
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/
@@ -179,7 +179,7 @@ def collT (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
   else none
 
 def initState (v : ServiceV) : Option (SymState L v (shapes v)) := do
-  let r ← embedT L v.records (Ty.up _ v.records_data v.initial)
+  let r ← embedT L v.records (Ty.up _ v.records_isStructureFree v.initial)
   let p ← collT L (pendingTable (shapes v)) [.dsl .fresh [], pendingEntry (shapes v)] []
   let tables ← tablesOf v.machines
   pure ⟨r, .int 0, .int 0, .int 0, p, tables⟩
@@ -227,7 +227,7 @@ its step from `S` holds with a well-formed input within the written bounds of va
 stays within the bounds and meets `goal`, and the state its step leaves; or the gap of its encoding. -/
 def unrollKind (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (sel : Term .int)
     (inp : SymInput L v (shapes v) senv.nT) : Except (SymInput L v (shapes v) senv.nT × EncodeGap) (KindPart L v senv.nT) :=
-  match encodeStep L P v senv S inp, inp.validT L S.fresh, need (lacksDatas inp.dataTys) (inp.wf L) with
+  match encodeStep L P v senv S inp, inp.validT L S.fresh, need (lacksTypes inp.valueTys) (inp.wf L) with
   | .ok t, .ok valid, .ok wf =>
     let picks := selectsT sel ⟨inp, t⟩
     .ok ⟨⟨inp, t⟩, picks,
@@ -267,7 +267,7 @@ def unrollSteps (S : SymState L v (shapes v)) (shown : List (Term .bool × Term 
     ⟨o.tys ++ r.tys, o.asserts ++ r.asserts, o.step :: r.steps, o.gaps ++ r.gaps, r.last⟩
 
 def initGap : EncodeGap :=
-  if (embedV L v.records (Ty.up _ v.records_data v.initial)).isSome then .layout (.type v.records)
+  if (embedV L v.records (Ty.up _ v.records_isStructureFree v.initial)).isSome then .layout (.type v.records)
   else .unencodable (.slots v.records)
 
 def initBase : Except EncodeGap (UnrollBase L v senv.nT) := do
@@ -317,7 +317,7 @@ def UnrollStep.taken {L : Layout} {v : ServiceV} {n : Nat} (M : Model) (st : Unr
     Option (KindStep L v n) :=
   st.kinds.find? fun k => (st.picks k).denote M |>.toBool
 
-def UnrollStep.decode {v : ServiceV} {n : Nat} (M : Model) (L : Layout) (hc : v.caller.isData = true)
+def UnrollStep.decode {v : ServiceV} {n : Nat} (M : Model) (L : Layout) (hc : v.caller.isStructureFree = true)
     (st : UnrollStep L v n) : Option (Input v) := do
   let ⟨inp, _⟩ ← st.taken M
   inp.decode M L hc

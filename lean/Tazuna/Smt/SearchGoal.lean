@@ -105,23 +105,23 @@ section
 variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem altIndex_rel {d : Nat} : (k0 : Nat) → (i : Nat) → (a : List Ty) → (vs : List (Alt Ty)) →
-    (h : (Ty.adt i a vs).isData = true) → (x : (Ty.adt i a vs).den0) → {w : Val} →
+    (h : (Ty.adt i a vs).isStructureFree = true) → (x : (Ty.adt i a vs).den0) → {w : Val} →
     RelAlts L d k0 vs (Ty.up _ h x) w → ∃ vals, w = .ctor d (k0 + altIndex vs x) vals
   | _, _, _, [], _, x, _, _ => nomatch x
   | k0, i, a, ⟨_, fs⟩ :: vs, h, .inl x, w, hr => by
-    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by
-      simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true, Ty.isDataFields_iff] at h ⊢; exact h.1
+    have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by
+      simp only [Ty.isStructureFree, Ty.isStructureFreess, Bool.and_eq_true, Ty.isStructureFreeFields_iff] at h ⊢; exact h.1
     rw [Ty.up_inl i a fs vs h hfs x] at hr
     obtain ⟨vals, rfl, -⟩ := hr
     exact ⟨vals, by simp [altIndex]⟩
   | k0, i, a, ⟨_, fs⟩ :: vs, h, .inr y, w, hr => by
-    have hvs : (Ty.adt i a vs).isData = true := by
-      simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h ⊢; exact h.2
+    have hvs : (Ty.adt i a vs).isStructureFree = true := by
+      simp only [Ty.isStructureFree, Ty.isStructureFreess, Bool.and_eq_true] at h ⊢; exact h.2
     rw [Ty.up_inr i a fs vs h hvs y] at hr
     obtain ⟨vals, hv⟩ := altIndex_rel (k0 + 1) i a vs hvs y hr
     exact ⟨vals, by rw [hv]; simp [altIndex]; omega⟩
 
-theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : Term (L.sort t)} (hr : RelV L t (Ty.up _ h y) (x.denote M)) :
+theorem variantT_holds (t : Ty) (h : t.isStructureFree = true) (y : t.den0) {x : Term (L.sort t)} (hr : RelV L t (Ty.up _ h y) (x.denote M)) :
     Holds M (variantT L t (variantOf t y) x) := by
   match t, h, y, x, hr with
   | .adt i a vs, h, y, x, hr =>
@@ -197,7 +197,7 @@ theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut L v
     · subst hm; exact absurd rfl (hno _)
     · obtain ⟨_, h⟩ := hm; rw [h.result]; rfl
 
-theorem responseHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = true}
+theorem responseHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat} {hc : v.caller.isStructureFree = true}
     {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : ResponseHits v g x (step v s x)) :
@@ -347,7 +347,7 @@ theorem eventsHitT_holds {S : List (Slot [L.sort v.event])} {evs : List v.event.
   subst hz
   exact variantT_holds _ _ ev hr
 
-theorem rel_finished [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem rel_finished [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     {fo : FinishOut L v (shapes v)} (hfo : out.finish? = some fo) (hre : Holds M out.reached) : ∃ s0 a, a.events = [] ∧ a.out = [] ∧
       Finished M L (shapes v) fo s0 a (step v s x) := by
@@ -414,7 +414,7 @@ theorem rel_finished [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp :
         show (o.found.denote M).toBool = true from hfd, ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
 
-theorem rel_end [Runnable v] {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem rel_end [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) :
     (∀ fo, out.finish? = some fo → Holds M out.reached → ∃ s0 a, a.events = [] ∧ a.out = [] ∧
@@ -560,7 +560,7 @@ theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {reqs : List 
   simp only [Holds, Term.denote]; erw [hzv']; simp [Val.toBool, Layout.dtOf_eq hf]
 
 theorem kindHitT_holds [Runnable v] {g : BehaviorTarget} {n : Nat}
-    {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
+    {hc : v.caller.isStructureFree = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : Hits v g x (step v s x)) :
     Holds M (kindHitT L g inp out) := by
@@ -590,7 +590,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
-theorem unrollRun_last [Runnable v] {M : Model} {hc : v.caller.isData = true} {n : Nat} (x : Input v) :
+theorem unrollRun_last [Runnable v] {M : Model} {hc : v.caller.isStructureFree = true} {n : Nat} (x : Input v) :
     (ys : List (Input v)) → (s : State v) → (sts : List (UnrollStep L v n)) →
     UnrollRun L M hc s sts (ys ++ [x]) → ∃ st, sts.getLast? = some st ∧ StepAt L M hc st (run v s ys).1 x
   | [], _, [st], ⟨_, hat, _⟩ => ⟨st, rfl, hat⟩
@@ -610,7 +610,7 @@ theorem searchGoal_unreached [Runnable v] (chk : Checked P v) (senv : ServiceEnv
     (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →
       ∃ a ∈ (B.withGoal (searchGoal L g B.steps)).script.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))
-    (hin : RunIn L P v chk.callerData (Step.State.init v) (ys ++ [x]))
+    (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) (ys ++ [x])) :
     ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
   intro hhit

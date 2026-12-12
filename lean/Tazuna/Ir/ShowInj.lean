@@ -25,13 +25,13 @@ def Bal (s : List Char) : Prop := depth s = 0 ∧ ∀ p q, s = p ++ q → 0 ≤ 
 def Item (s : List Char) : Prop := Bal s ∧ s ≠ [] ∧ ∀ p q, s = p ++ ',' :: q → 0 < depth p
 
 /-- A text without parentheses or commas. -/
-abbrev Plain (s : List Char) : Prop := '(' ∉ s ∧ ')' ∉ s ∧ ',' ∉ s
+abbrev Unpunctuated (s : List Char) : Prop := '(' ∉ s ∧ ')' ∉ s ∧ ',' ∉ s
 
-theorem depth_plain : {s : List Char} → '(' ∉ s → ')' ∉ s → depth s = 0
+theorem depth_noParen : {s : List Char} → '(' ∉ s → ')' ∉ s → depth s = 0
   | [], _, _ => rfl
   | c :: s, h1, h2 => by
     simp only [List.mem_cons, not_or] at h1 h2
-    simp [depth, Ne.symm h1.1, Ne.symm h2.1, depth_plain h1.2 h2.2]
+    simp [depth, Ne.symm h1.1, Ne.symm h2.1, depth_noParen h1.2 h2.2]
 
 theorem prefix_cases {α : Type} {a b p q : List α} (h : a ++ b = p ++ q) :
     (∃ r, p = a ++ r ∧ b = r ++ q) ∨ (∃ r, a = p ++ r ∧ q = r ++ b) := by
@@ -40,12 +40,12 @@ theorem prefix_cases {α : Type} {a b p q : List α} (h : a ++ b = p ++ q) :
   · exact .inr ⟨r, h1, h2⟩
 
 theorem bal_noParen {s : List Char} (h1 : '(' ∉ s) (h2 : ')' ∉ s) : Bal s := by
-  refine ⟨depth_plain h1 h2, fun p q hs => ?_⟩
+  refine ⟨depth_noParen h1 h2, fun p q hs => ?_⟩
   subst hs
-  rw [depth_plain (fun hp => h1 (List.mem_append_left _ hp)) (fun hp => h2 (List.mem_append_left _ hp))]
+  rw [depth_noParen (fun hp => h1 (List.mem_append_left _ hp)) (fun hp => h2 (List.mem_append_left _ hp))]
   exact Int.le_refl 0
 
-theorem bal_plain {s : List Char} (h : Plain s) : Bal s := bal_noParen h.1 h.2.1
+theorem bal_unpunctuated {s : List Char} (h : Unpunctuated s) : Bal s := bal_noParen h.1 h.2.1
 
 theorem bal_append {a b : List Char} (ha : Bal a) (hb : Bal b) : Bal (a ++ b) := by
   refine ⟨by rw [depth_append, ha.1, hb.1]; rfl, fun p q h => ?_⟩
@@ -102,12 +102,12 @@ theorem intercalate_cons_eq (x : List Char) (xs : List (List Char)) :
   | cons y ys => simp [List.intercalate_cons_cons]
 
 theorem bal_intercalate : (xs : List (List Char)) → (∀ x ∈ xs, Bal x) → Bal ([',', ' '].intercalate xs)
-  | [], _ => bal_plain (by simp [Plain])
+  | [], _ => bal_unpunctuated (by simp [Unpunctuated])
   | x :: xs, h => by
     rw [intercalate_cons_eq]
     refine bal_append (h x (by simp)) ?_
     split
-    · exact bal_plain (by simp [Plain])
+    · exact bal_unpunctuated (by simp [Unpunctuated])
     · exact bal_append (bal_noParen (by decide) (by decide) : Bal [',', ' '])
         (bal_intercalate xs fun z hz => h z (List.mem_cons_of_mem _ hz))
 
@@ -163,10 +163,10 @@ end Bracket
 
 open Bracket
 
-theorem item_wrap {n L : List Char} (hn : Plain n) (hL : Bal L) : Item (n ++ '(' :: (L ++ [')'])) := by
-  refine ⟨bal_append (bal_plain hn) (bal_wrap hL), by simp, fun p q h => ?_⟩
+theorem item_wrap {n L : List Char} (hn : Unpunctuated n) (hL : Bal L) : Item (n ++ '(' :: (L ++ [')'])) := by
+  refine ⟨bal_append (bal_unpunctuated hn) (bal_wrap hL), by simp, fun p q h => ?_⟩
   rcases prefix_cases h with ⟨r, rfl, hr⟩ | ⟨r, rfl, hr⟩
-  · rw [depth_append, depth_plain hn.1 hn.2.1]
+  · rw [depth_append, depth_noParen hn.1 hn.2.1]
     cases r with
     | nil => simp at hr
     | cons c r =>
@@ -286,7 +286,7 @@ theorem Ty.built_param {T : List TypeDecl} : {t : Ty} → t.Built T → {k : Nat
     simp [Ty.head]
 
 /-- Every name a type's head shows is a nonempty text without parentheses or commas, and neither `#` nor `fn`. -/
-abbrev NameOk (n : String) : Prop := Plain n.toList ∧ n.toList ≠ [] ∧ n.toList ≠ ['#'] ∧ n.toList ≠ ['f', 'n']
+abbrev NameOk (n : String) : Prop := Unpunctuated n.toList ∧ n.toList ≠ [] ∧ n.toList ≠ ['#'] ∧ n.toList ≠ ['f', 'n']
 
 /-- The names a named head shows. -/
 def namedNames : List String :=
@@ -380,7 +380,7 @@ theorem showTy_item {T : List TypeDecl} (hT : TableOk T) : ∀ (N : Nat) (t : Ty
         ShowsAll T args strs → Item (applied n strs).toList := fun n args strs hn hsub hs => by
       rw [toList_applied]
       split
-      · simp only [List.append_nil]; exact ⟨bal_plain hn.1, hn.2.1, fun p q hpq => absurd (hpq ▸ by simp) hn.1.2.2⟩
+      · simp only [List.append_nil]; exact ⟨bal_unpunctuated hn.1, hn.2.1, fun p q hpq => absurd (hpq ▸ by simp) hn.1.2.2⟩
       · exact item_wrap hn.1 (bal_intercalate _ fun x hx => (hitems args strs hsub hs x hx).1)
     rcases showTy_shape h (Ty.built_notKept hc) with ⟨n, args, strs, hh, hs, he⟩ | ⟨i, args, strs, hi, hh, hs, he⟩ |
       ⟨ts, strs, hh, hs, he⟩ | ⟨ps, r, strs, sr, hh, hs, hsr, he⟩ | ⟨k, hh⟩
@@ -400,7 +400,7 @@ theorem showTy_item {T : List TypeDecl} (hT : TableOk T) : ∀ (N : Nat) (t : Ty
 /-- The text before the first opening parenthesis: the name a type's text starts with. -/
 def key (x : List Char) : List Char := x.takeWhile (· != '(')
 
-theorem key_plain : {n X : List Char} → '(' ∉ n → (X = [] ∨ X.head? = some '(') → key (n ++ X) = n
+theorem key_noParen : {n X : List Char} → '(' ∉ n → (X = [] ∨ X.head? = some '(') → key (n ++ X) = n
   | [], X, _, hX => by
     rcases hX with rfl | hX
     · rfl
@@ -409,7 +409,7 @@ theorem key_plain : {n X : List Char} → '(' ∉ n → (X = [] ∨ X.head? = so
       | cons c X => simp at hX; subst hX; simp [key]
   | c :: n, X, hn, hX => by
     simp only [List.mem_cons, not_or] at hn
-    have := key_plain hn.2 hX
+    have := key_noParen hn.2 hX
     simp only [key] at this ⊢
     simp [Ne.symm hn.1, this]
 
@@ -420,7 +420,7 @@ theorem applied_eq (n : String) (strs : List String) :
     (applied n strs).toList = n.toList ++ (if strs = [] then [] else wrapped strs) := toList_applied n strs
 
 theorem key_applied {n : String} (hn : NameOk n) (strs : List String) : key (applied n strs).toList = n.toList := by
-  rw [applied_eq]; exact key_plain hn.1.1 (by split <;> simp)
+  rw [applied_eq]; exact key_noParen hn.1.1 (by split <;> simp)
 
 theorem tuple_eq (strs : List String) : ("#(" ++ ", ".intercalate strs ++ ")").toList = ['#'] ++ wrapped strs := by
   simp [String.toList_append]
@@ -544,10 +544,10 @@ theorem showTy_inj {T : List TypeDecl} (hT : TableOk T) : ∀ (N : Nat) (t u : T
       rw [key_applied (nameOk_named hh), key_applied (hT.nameOk hj)] at hK
       exact absurd (String.toList_injective hK).symm (hT.named_ne hh hj)
     · rw [he, he'] at hS hK
-      rw [key_applied (nameOk_named hh), tuple_eq, key_plain (by decide) (by simp)] at hK
+      rw [key_applied (nameOk_named hh), tuple_eq, key_noParen (by decide) (by simp)] at hK
       exact absurd hK (nameOk_named hh).2.2.1
     · rw [he, he'] at hS hK
-      rw [key_applied (nameOk_named hh), fn_eq, key_plain (by decide) (by simp)] at hK
+      rw [key_applied (nameOk_named hh), fn_eq, key_noParen (by decide) (by simp)] at hK
       exact absurd hK (nameOk_named hh).2.2.2
     · exact absurd hh' (Ty.built_param hcu)
     · rw [he, he'] at hS hK
@@ -573,17 +573,17 @@ theorem showTy_inj {T : List TypeDecl} (hT : TableOk T) : ∀ (N : Nat) (t u : T
         all_goals (rename_i x; cases x <;> simp [Ty.head] at hh')
       all_goals (rename_i x; cases x <;> simp [Ty.head] at hh)
     · rw [he, he'] at hS hK
-      rw [key_applied (hT.nameOk hi), tuple_eq, key_plain (by decide) (by simp)] at hK
+      rw [key_applied (hT.nameOk hi), tuple_eq, key_noParen (by decide) (by simp)] at hK
       exact absurd hK (hT.nameOk hi).2.2.1
     · rw [he, he'] at hS hK
-      rw [key_applied (hT.nameOk hi), fn_eq, key_plain (by decide) (by simp)] at hK
+      rw [key_applied (hT.nameOk hi), fn_eq, key_noParen (by decide) (by simp)] at hK
       exact absurd hK (hT.nameOk hi).2.2.2
     · exact absurd hh' (Ty.built_param hcu)
     · rw [he, he'] at hS hK
-      rw [tuple_eq, key_plain (by decide) (by simp), key_applied (nameOk_named hh')] at hK
+      rw [tuple_eq, key_noParen (by decide) (by simp), key_applied (nameOk_named hh')] at hK
       exact absurd hK.symm (nameOk_named hh').2.2.1
     · rw [he, he'] at hS hK
-      rw [tuple_eq, key_plain (by decide) (by simp), key_applied (hT.nameOk hj)] at hK
+      rw [tuple_eq, key_noParen (by decide) (by simp), key_applied (hT.nameOk hj)] at hK
       exact absurd hK.symm (hT.nameOk hj).2.2.1
     · rw [he, he'] at hS hK
       rw [tuple_eq, tuple_eq, List.append_cancel_left_eq] at hS
@@ -600,17 +600,17 @@ theorem showTy_inj {T : List TypeDecl} (hT : TableOk T) : ∀ (N : Nat) (t u : T
       all_goals first | (rename_i x; cases x <;> simp [Ty.head] at hh') | skip
       subst hh'; rfl
     · rw [he, he'] at hS hK
-      rw [tuple_eq, fn_eq, key_plain (by decide) (by simp), key_plain (by decide) (by simp)] at hK
+      rw [tuple_eq, fn_eq, key_noParen (by decide) (by simp), key_noParen (by decide) (by simp)] at hK
       simp at hK
     · exact absurd hh' (Ty.built_param hcu)
     · rw [he, he'] at hS hK
-      rw [fn_eq, key_plain (by decide) (by simp), key_applied (nameOk_named hh')] at hK
+      rw [fn_eq, key_noParen (by decide) (by simp), key_applied (nameOk_named hh')] at hK
       exact absurd hK.symm (nameOk_named hh').2.2.2
     · rw [he, he'] at hS hK
-      rw [fn_eq, key_plain (by decide) (by simp), key_applied (hT.nameOk hj)] at hK
+      rw [fn_eq, key_noParen (by decide) (by simp), key_applied (hT.nameOk hj)] at hK
       exact absurd hK.symm (hT.nameOk hj).2.2.2
     · rw [he, he'] at hS hK
-      rw [fn_eq, tuple_eq, key_plain (by decide) (by simp), key_plain (by decide) (by simp)] at hK
+      rw [fn_eq, tuple_eq, key_noParen (by decide) (by simp), key_noParen (by decide) (by simp)] at hK
       simp at hK
     · rw [he, he'] at hS hK
       rw [fn_eq, fn_eq, List.append_cancel_left_eq, List.cons.injEq] at hS

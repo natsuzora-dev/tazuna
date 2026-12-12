@@ -183,12 +183,12 @@ inductive ExprAt (L : Type) (G : List Ty) : List Ty → Ty → Type
   | neg {Γ} (e : ExprAt L G Γ .int) : ExprAt L G Γ .int
   /-- A built-in, at the place the spec names it: the structure values it builds carry that place. -/
   | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok args = true) (place : PrimAt p) : ExprAt L G Γ (p.ty.inst args)
-  | close {Γ Γ' t} (site : L) (env : ExprsAt L G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
-      (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isData = true)
+  | close {Γ Γ' t} (site : L) (env : ExprsAt L G Γ Γ') (hΓ : (Ty.tuple Γ').isStructureFree = true)
+      (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isStructureFree = true)
       (body : ExprAt L G Γ' t) : ExprAt L G Γ (.dsl .closure [t])
-  | closeRequest {Γ Γ' ps r} (site : L) (env : ExprsAt L G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
+  | closeRequest {Γ Γ' ps r} (site : L) (env : ExprsAt L G Γ Γ') (hΓ : (Ty.tuple Γ').isStructureFree = true)
       (hF : (Ty.tuple Γ').holdsFn = false)
-      (hps : (Ty.tuple ps).isData = true) (hr : r.isData = false) (body : ExprAt L G Γ' (.fn ps r)) :
+      (hps : (Ty.tuple ps).isStructureFree = true) (hr : r.isStructureFree = false) (body : ExprAt L G Γ' (.fn ps r)) :
       ExprAt L G Γ (.dsl .requestClosure [.fn ps r])
 inductive ExprsAt (L : Type) (G : List Ty) : List Ty → List Ty → Type
   | nil {Γ} : ExprsAt L G Γ []

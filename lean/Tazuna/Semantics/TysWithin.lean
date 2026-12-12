@@ -81,41 +81,41 @@ theorem tysInFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
   | ⟨_, _⟩ :: fs, (_, xs) => and_congr Iff.rfl (tysInFields_iff fs xs)
 
 mutual
-theorem tysIn_data : (t : Ty) → t.isData = true → (x : t.den) → TysIn Q t x
+theorem tysIn_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t.den) → TysIn Q t x
   | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => trivial
-  | .list t, h, _ => fun x _ => tysIn_data t (by simpa [Ty.isData] using h) x
-  | .bag t, h, _ => fun x _ => tysIn_data t (by simpa [Ty.isData] using h) x
+  | .list t, h, _ => fun x _ => tysIn_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
+  | .bag t, h, _ => fun x _ => tysIn_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
   | .table k v, h, _ => by
-    simp only [Ty.isData, Bool.and_eq_true] at h
-    exact fun e _ => ⟨tysIn_data k h.1 e.1, tysIn_data v h.2 e.2⟩
-  | .tuple ts, h, x => tysIns_data ts (by simpa [Ty.isData] using h) x
-  | .adt _ _ vs, h, x => tysInAlts_data vs (by simpa [Ty.isData] using h) x
+    simp only [Ty.isStructureFree, Bool.and_eq_true] at h
+    exact fun e _ => ⟨tysIn_isStructureFree k h.1 e.1, tysIn_isStructureFree v h.2 e.2⟩
+  | .tuple ts, h, x => tysIns_isStructureFree ts (by simpa [Ty.isStructureFree] using h) x
+  | .adt _ _ vs, h, x => tysInAlts_isStructureFree vs (by simpa [Ty.isStructureFree] using h) x
   | .fn ps r, h, f => by
-    simp only [Ty.isData, Bool.and_eq_true] at h
-    exact fun xs _ => tysIn_data r h.2 (f xs)
+    simp only [Ty.isStructureFree, Bool.and_eq_true] at h
+    exact fun xs _ => tysIn_isStructureFree r h.2 (f xs)
   | .dsl k a, h, x => by
-    simp only [Ty.isData, beq_iff_eq] at h
+    simp only [Ty.isStructureFree, beq_iff_eq] at h
     subst h
     simp [TysIn, DslTysWithin]
-theorem tysIns_data : (ts : List Ty) → Ty.isDatas ts = true → (xs : Ty.dens ts) → TysIns Q ts xs
+theorem tysIns_isStructureFree : (ts : List Ty) → Ty.isStructureFrees ts = true → (xs : Ty.dens ts) → TysIns Q ts xs
   | [], _, _ => trivial
   | t :: ts, h, (x, xs) => by
-    simp only [Ty.isDatas, Bool.and_eq_true] at h
-    exact ⟨tysIn_data t h.1 x, tysIns_data ts h.2 xs⟩
-theorem tysInAlts_data : (vs : List (Alt Ty)) → Ty.isDatass vs = true → (x : Ty.alts vs) → TysInAlts Q vs x
+    simp only [Ty.isStructureFrees, Bool.and_eq_true] at h
+    exact ⟨tysIn_isStructureFree t h.1 x, tysIns_isStructureFree ts h.2 xs⟩
+theorem tysInAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true → (x : Ty.alts vs) → TysInAlts Q vs x
   | [], _, e => nomatch e
   | ⟨_, fs⟩ :: _, h, .inl x => by
-    simp only [Ty.isDatass, Bool.and_eq_true] at h
-    exact tysInFields_data fs h.1 x
+    simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
+    exact tysInFields_isStructureFree fs h.1 x
   | _ :: vs, h, .inr y => by
-    simp only [Ty.isDatass, Bool.and_eq_true] at h
-    exact tysInAlts_data vs h.2 y
-theorem tysInFields_data : (fs : List (Field Ty)) → Ty.isDataFields fs = true → (xs : Ty.fdens fs) →
+    simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
+    exact tysInAlts_isStructureFree vs h.2 y
+theorem tysInFields_isStructureFree : (fs : List (Field Ty)) → Ty.isStructureFreeFields fs = true → (xs : Ty.fdens fs) →
     TysInFields Q fs xs
   | [], _, _ => trivial
   | ⟨_, t⟩ :: fs, h, (x, xs) => by
-    simp only [Ty.isDataFields, Bool.and_eq_true] at h
-    exact ⟨tysIn_data t h.1 x, tysInFields_data fs h.2 xs⟩
+    simp only [Ty.isStructureFreeFields, Bool.and_eq_true] at h
+    exact ⟨tysIn_isStructureFree t h.1 x, tysInFields_isStructureFree fs h.2 xs⟩
 end
 
 end
@@ -199,7 +199,7 @@ theorem tysIn_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).
   · exact ht e he
   · exact ⟨hk, hv⟩
 
-theorem BinOp.tysIn {a b c : Ty} (op : BinOp a b c) (x : c.den) : TysIn Q c x := tysIn_data Q c op.data x
+theorem BinOp.tysIn {a b c : Ty} (op : BinOp a b c) (x : c.den) : TysIn Q c x := tysIn_isStructureFree Q c op.result_isStructureFree x
 
 /-- A primitive's value keeps `TysIn` where its type arguments have `Q`: the types a value of a `tazuna` type names
 are its primitive's type arguments, instantiated. -/
@@ -212,7 +212,7 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
   cases p
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.ownAllowed]
   all_goals first
-    | exact fun _ _ => tysIn_data Q _ rfl _
+    | exact fun _ _ => tysIn_isStructureFree Q _ rfl _
     | (intro _ _; simp [TysIn, DslTysWithin]; done)
     | skip
   case bagFromList => exact fun ⟨xs, ()⟩ hx => hx.1
@@ -234,7 +234,7 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     change TysInAlts Q _ (Ty.ofPick (Builtin.pick _ (fun x => f (x, ())) xs))
     cases hq : Builtin.pick _ (fun x => f (x, ())) xs with
     | ok w => exact ⟨hb w (pick_mem _ _ _ hq), trivial⟩
-    | error b => cases b <;> exact ⟨tysIn_data Q _ rfl _, trivial⟩
+    | error b => cases b <;> exact ⟨tysIn_isStructureFree Q _ rfl _, trivial⟩
   case tableNew => intro _ _ e he; cases he
   case tableFromList =>
     rintro ⟨pairs, ⟨⟩⟩ ⟨hq, -⟩

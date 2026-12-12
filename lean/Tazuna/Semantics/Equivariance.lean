@@ -7,32 +7,32 @@ variable {R : ValRen}
 
 section Lemmas
 
-theorem Ty.rel0_down {t : Ty} (h : t.isData = true) {x y : t.den} (hxy : Ty.relV R t x y) :
+theorem Ty.rel0_down {t : Ty} (h : t.isStructureFree = true) {x y : t.den} (hxy : Ty.relV R t x y) :
     Ty.rel0 R t (Ty.down t h x) (Ty.down t h y) :=
   (Ty.relV_up t h _ _).1 (by rw [Ty.up_down, Ty.up_down]; exact hxy)
 
-theorem Ty.relV_up_of {t : Ty} (h : t.isData = true) {x y : t.den0} (hxy : Ty.rel0 R t x y) :
+theorem Ty.relV_up_of {t : Ty} (h : t.isStructureFree = true) {x y : t.den0} (hxy : Ty.rel0 R t x y) :
     Ty.relV R t (Ty.up t h x) (Ty.up t h y) :=
   (Ty.relV_up t h _ _).2 hxy
 
-theorem Ty.deq_down {t : Ty} (h : t.isData = true) (x y : t.den) : Ty.deq t x y = Ty.deq0 t (Ty.down t h x) (Ty.down t h y) := by
+theorem Ty.deq_down {t : Ty} (h : t.isStructureFree = true) (x y : t.den) : Ty.deq t x y = Ty.deq0 t (Ty.down t h x) (Ty.down t h y) := by
   conv => lhs; rw [← Ty.up_down t h x, ← Ty.up_down t h y]
   exact Ty.deq_up t h _ _
 
 theorem Ty.relV_deq {t : Ty} (hc : t.comparable = true) {x y x' y' : t.den} (h : Ty.relV R t x y)
     (h' : Ty.relV R t x' y') : Ty.deq t x x' = Ty.deq t y y' := by
-  have hd := Ty.isData_of_comparable t hc
+  have hd := Ty.isStructureFree_of_comparable t hc
   rw [Ty.deq_down hd, Ty.deq_down hd]
   exact Ty.rel0_deq t hc (Ty.rel0_down hd h) (Ty.rel0_down hd h')
 
 theorem Ty.deq_symm {t : Ty} (hc : t.comparable = true) {x y : t.den} (e : Ty.deq t x y = true) : Ty.deq t y x = true := by
-  have hd := Ty.isData_of_comparable t hc
+  have hd := Ty.isStructureFree_of_comparable t hc
   rw [Ty.deq_down hd] at e ⊢
   exact Ty.deq0_symm hc e
 
 theorem Ty.deq_trans {t : Ty} (hc : t.comparable = true) {x y z : t.den} (e : Ty.deq t x y = true)
     (e' : Ty.deq t y z = true) : Ty.deq t x z = true := by
-  have hd := Ty.isData_of_comparable t hc
+  have hd := Ty.isStructureFree_of_comparable t hc
   rw [Ty.deq_down hd] at e e' ⊢
   exact Ty.deq0_trans hc e e'
 
@@ -379,14 +379,14 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
   | outside =>
     rintro ⟨x, xs, ⟨⟩⟩ ⟨y, ys, ⟨⟩⟩ ⟨hx, hxs, -⟩
     exact rel0_outsides (xs := _ :: _) (ys := _ :: _)
-      ⟨Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 0) rfl) hx,
-        Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.param 0)) rfl) hxs⟩
+      ⟨Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 0) rfl) hx,
+        Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.list (.param 0)) rfl) hxs⟩
   | own => intro _ _ _; exact ⟨trivial, trivial⟩
   | outsideAndOwn =>
     rintro ⟨x, xs, ⟨⟩⟩ ⟨y, ys, ⟨⟩⟩ ⟨hx, hxs, -⟩
     exact rel0_and_own (rel0_outsides (xs := _ :: _) (ys := _ :: _)
-      ⟨Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 0) rfl) hx,
-        Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.param 0)) rfl) hxs⟩)
+      ⟨Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 0) rfl) hx,
+        Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.list (.param 0)) rfl) hxs⟩)
   | machine =>
     rintro ⟨n, ins, ini, on, tm, req, inv, ⟨⟩⟩ ⟨n', ins', ini', on', tm', req', inv', ⟨⟩⟩
       ⟨hn, hins, hini, hon, htm, heff, hinv, -⟩
@@ -394,7 +394,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     simp only [Prim.den] at he
     obtain ⟨-, -, -, hins', hini', hon', htm', heff', hinv', -⟩ := MachineV.mk.inj he
     cases eq_of_heq hins'; cases eq_of_heq hon'; cases eq_of_heq htm'; cases eq_of_heq heff'; cases eq_of_heq hinv'
-    have hi := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 3) rfl) hini
+    have hi := Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 3) rfl) hini
     exact ⟨hins, hon, htm rfl, (congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, heff rfl,
       fun x hx => (forall2_self hinv x hx).2⟩
   | timers =>
@@ -443,7 +443,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     obtain ⟨-, -, -, -, hini', rfl, rfl, hsubs', rfl, rfl, rfl, rfl, -, -⟩ := ServiceOf.mk.inj (congrArg Subtype.val h)
     clear h
     obtain rfl := eq_of_heq hsubs'
-    have hi := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 0) rfl) hini
+    have hi := Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 0) rfl) hini
     exact ⟨(congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, happ, fun x hx => forall2_self hsubs x hx rfl,
       Self.commands_of (forall2_self hds), Self.queries_of (forall2_self hds),
       fun m hm => (forall2_self hms m hm).2 rfl, fun x hx => (forall2_self hxs x hx).2 rfl,

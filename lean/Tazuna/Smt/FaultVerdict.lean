@@ -132,7 +132,7 @@ theorem faultVerdict_within [Runnable v] (chk : Checked P v) (he : v.Equivariant
     (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     (hfit : StepFits L P v (run v (Step.State.init v) is).1 x)
-    (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
+    (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true) :
     (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   refine fault_sound chk he senv (coded := coded) g f hf hinit is hvalid x (fun inp hinp => ?_) hs hx hxb

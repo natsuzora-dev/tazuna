@@ -8,7 +8,7 @@ so each node here elaborates from its parts:
 - `let p = e` followed by the rest of the block matches `e` against `p`, which must match every value. A block that ends
   with `let p = e` has the value of `e`.
 - `case a, b { p, q | r, s -> .. }` matches the tuple `#(a, b)`; each alternative is its own clause.
-- An argument whose parameter is a kept function (`Closure`, `RequestClosure`) becomes a closure over the data it
+- An argument whose parameter is a kept function (`Closure`, `RequestClosure`) becomes a closure over the values it
   captures. -/
 
 namespace Tazuna.Ir.Elab
@@ -64,10 +64,10 @@ theorem _root_.Tazuna.Ir.Ty.ok_dsl {k : Dsl} {ts : List Ty} (h : Ty.Ok T g (.dsl
     exact this u hu⟩
 
 theorem _root_.Tazuna.Ir.Ty.requestClosure_result {ps : List Ty} {r : Ty} (h : Ty.Ok T g (.dsl .requestClosure [.fn ps r])) :
-    r.isData = false := by
+    r.isStructureFree = false := by
   have he := h.2.1
   simp only [Ty.requestsOk, Bool.and_eq_true, Bool.or_eq_true] at he
-  exact Ty.isData_of_neverData (by simpa [Ty.requestArgs] using he.1)
+  exact Ty.isStructureFree_of_neverStructureFree (by simpa [Ty.requestArgs] using he.1)
 
 
 theorem _root_.Tazuna.Ir.Ty.requestClosure_fn {u : Ty} (h : Ty.Ok T g (.dsl .requestClosure [u])) : u.fn?.isSome = true := by
@@ -218,14 +218,14 @@ def firstHoldingFn : (sc : Scope) → Ty.holdsFns (ctx sc) = true → String
   | (n, t) :: sc, h => if ht : t.holdsFn then n else firstHoldingFn sc (by simpa [ctx, Ty.holdsFns, ht] using h)
   | [], h => absurd h (by simp [ctx, Ty.holdsFns])
 
-/-- The first binding whose type is no data, with that type, in a scope that is no data. -/
-def firstNonData : (sc : Scope) → Ty.isDatas (ctx sc) = false → {b : String × Ty // b.2 ∈ ctx sc}
+/-- The first binding whose type is not structure-free, with that type, in a scope that is not structure-free. -/
+def firstNonStructureFree : (sc : Scope) → Ty.isStructureFrees (ctx sc) = false → {b : String × Ty // b.2 ∈ ctx sc}
   | (n, t) :: sc, h =>
-    if ht : t.isData then
-      let ⟨b, hb⟩ := firstNonData sc (by simpa [ctx, Ty.isDatas, ht] using h)
+    if ht : t.isStructureFree then
+      let ⟨b, hb⟩ := firstNonStructureFree sc (by simpa [ctx, Ty.isStructureFrees, ht] using h)
       ⟨b, by simp only [ctx, List.map_cons, List.mem_cons] at hb ⊢; exact Or.inr hb⟩
     else ⟨(n, t), by simp [ctx]⟩
-  | [], h => absurd h (by simp [ctx, Ty.isDatas])
+  | [], h => absurd h (by simp [ctx, Ty.isStructureFrees])
 
 def lookupVar : (sc : Scope) → String → Option ((t : Ty) × Var (ctx sc) t)
   | [], _ => none
@@ -797,7 +797,7 @@ def elabPrim (sc : Scope) (pos : At) (targs : List SurfaceTy) (p : Prim) (lit : 
       refuse .incomparable pos s!"{p.global} compares values of its type {p.sig.tvars[k]}, here \
         {showOk T (arg k) (harg k)}, which holds functions"
     | none =>
-    match ht : args.attach.find? (!·.1.isData) with
+    match ht : args.attach.find? (!·.1.isStructureFree) with
     | some ⟨t, htm⟩ =>
       let named := (p.sig.tvars.zip args).attach.map fun ⟨(v, t), hm⟩ =>
         s!"{v} = {showOk T t (ha t (List.of_mem_zip hm).2)}"
@@ -1160,13 +1160,13 @@ def elabHead (sc : Scope) (hsc : ScopeWithin T g sc) :
 termination_by f _ => 4 * sizeOf f + 1
 decreasing_by all_goals omega
 
-/-- A kept function: `close` builds the closure from the data the function captures, its body the elaborated
-expression with each variable it reads renamed into a scope of only that data. -/
+/-- A kept function: `close` builds the closure from the values the function captures, its body the elaborated
+expression with each variable it reads renamed into a scope of only those values. -/
 def elabKept {r : Ty} (sc : Scope) (hsc : ScopeWithin T g sc) (u : Ty) (src : RExpr G)
     (hsrc : src.AllTys (Conv cx) ∧
       ∃ scS s, ScopeFits T cx.σ sc scS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS src s ∧ Fits T cx.σ u s)
     (close : {Γ' : List Ty} → At → (env : ExprsAt At G (ctx sc) Γ') → env.All (Ty.OkD T g) →
-      Ty.OkD T g (Ty.tuple Γ') → (Ty.tuple Γ').isData = true → (Ty.tuple Γ').holdsFn = false →
+      Ty.OkD T g (Ty.tuple Γ') → (Ty.tuple Γ').isStructureFree = true → (Ty.tuple Γ').holdsFn = false →
       (body : ExprAt At G Γ' u) → body.All (Ty.OkD T g) → E {e : ExprAt At G (ctx sc) r // e.All (Ty.OkD T g)}) :
     E {e : ExprAt At G (ctx sc) r // e.All (Ty.OkD T g)} := do
   let pos := src.pos
@@ -1202,16 +1202,16 @@ def elabKept {r : Ty} (sc : Scope) (hsc : ScopeWithin T g sc) (u : Ty) (src : RE
     let n := firstHoldingFn sc' (by simpa [Ty.holdsFn] using hF)
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a function Lean cannot keep as \
       data: define the function at the top level and call it by name"
-  else if hΓ : (Ty.tuple (ctx sc')).isData = true then
+  else if hΓ : (Ty.tuple (ctx sc')).isStructureFree = true then
     close pos env henv (Ty.okD_tuple.2 hsc') hΓ (by simpa using hF) body hbody
   else
-    let ⟨(n, t), ht⟩ := firstNonData sc' (by simpa [Ty.isData] using hΓ)
+    let ⟨(n, t), ht⟩ := firstNonStructureFree sc' (by simpa [Ty.isStructureFree] using hΓ)
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {showOk T t (hsc' t ht)}, a \
       structure value Lean cannot keep as data: capture only the data the function reads"
 termination_by 4 * sizeOf src + 1
 decreasing_by all_goals omega
 
-/-- An argument at its parameter's type `t`: a kept function's becomes a closure over the data it captures. -/
+/-- An argument at its parameter's type `t`: a kept function's becomes a closure over the values it captures. -/
 def elabSlot (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t) (src : RExpr G)
     (hsrc' : src.AllTys (Conv cx) ∧
       ∃ scS s, ScopeFits T cx.σ sc scS ∧ Typed.HasTy T (Resolved.Typed T cx.σ) scS src s ∧ SlotFits T cx.σ t s) :
@@ -1238,7 +1238,7 @@ def elabSlot (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t
       have ht' : Ty.OkD T g (.dsl .closure [u]) := htk ▸ ht
       have hu : Ty.OkD T g u := Ty.okD_dsl ht' u List.mem_cons_self
       elabKept sc hsc u src ⟨hsrcc, hsrc'⟩ fun site env henv hΓw hΓ hF body hbody =>
-        if hd : u.isData = true then
+        if hd : u.isStructureFree = true then
           pure ⟨ExprAt.castTy htk.symm (.close site env hΓ hF hd body),
             (ExprAt.all_castTy htk.symm _).2 ⟨ht', hΓw, henv, hbody⟩⟩
         else refuse .structureValue pos s!"a function the spec keeps has the type {showOk T u hu}, which holds a \
@@ -1252,7 +1252,7 @@ def elabSlot (sc : Scope) (hsc : ScopeWithin T g sc) (t : Ty) (ht : Ty.OkD T g t
         have ht' : Ty.OkD T g (.dsl .requestClosure [.fn ps r]) := htk ▸ ht
         have hu : Ty.OkD T g (Ty.fn ps r) := Ty.okD_dsl ht' _ List.mem_cons_self
         elabKept sc hsc (.fn ps r) src ⟨hsrcc, hfn ▸ hsrc'⟩ fun site env henv hΓw hΓ hF body hbody =>
-          if hps : (Ty.tuple ps).isData = true then
+          if hps : (Ty.tuple ps).isStructureFree = true then
             pure ⟨ExprAt.castTy htk.symm (.closeRequest site env hΓ hF hps (Ty.requestClosure_result ht'.1) body),
               (ExprAt.all_castTy htk.symm _).2 ⟨ht', hΓw, henv, hbody⟩⟩
           else refuse .structureValue pos s!"a function the spec keeps takes \

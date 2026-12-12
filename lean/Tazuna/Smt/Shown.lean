@@ -255,20 +255,20 @@ section
 variable (T : List TypeDecl)
 
 mutual
-theorem idsOf_up : (t : Ty) → (h : t.isData = true) → (x : t.den0) → ∀ i, (i ∈ Ir.idsOf t x ↔ i ∈ idsV t (Ty.up t h x))
+theorem idsOf_up : (t : Ty) → (h : t.isStructureFree = true) → (x : t.den0) → ∀ i, (i ∈ Ir.idsOf t x ↔ i ∈ idsV t (Ty.up t h x))
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => Iff.rfl
   | .list t, h, xs, i => by
-    have ht : t.isData = true := h
+    have ht : t.isStructureFree = true := h
     rw [Ty.up_list t h ht]
     exact mem_flatMap_map (Ty.up t ht) (fun y => idsOf_up t ht y i) xs
   | .bag t, h, xs, i => by
-    have ht : t.isData = true := h
+    have ht : t.isStructureFree = true := h
     rw [Ty.up_bag t h ht]
     exact (mem_flatMap_perm (List.mergeSort_perm _ _) i).trans
       (mem_flatMap_map (Ty.up t ht) (fun y => idsOf_up t ht y i) xs)
   | .table k w, h, x, i => by
-    have hk : k.isData = true := (Bool.and_eq_true _ _ ▸ h).1
-    have hw : w.isData = true := (Bool.and_eq_true _ _ ▸ h).2
+    have hk : k.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
+    have hw : w.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
     show _ ↔ i ∈ (Ty.up _ h x).1.flatMap _
     rw [Ty.up_table k w h hk hw]
     exact (mem_flatMap_perm (List.mergeSort_perm _ _) i).trans (mem_flatMap_map _ (fun e => by
@@ -277,29 +277,29 @@ theorem idsOf_up : (t : Ty) → (h : t.isData = true) → (x : t.den0) → ∀ i
   | .adt k a vs, h, x, i => idsOfAlts_up k a vs h x i
   | .fn .., _, _, _ | .dsl .., _, _, _ => by simp [Ir.idsOf, idsV]
 termination_by t => sizeOf t
-theorem idsOfs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (x : (Ty.tuple ts).den0) →
+theorem idsOfs_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true) → (x : (Ty.tuple ts).den0) →
     ∀ i, (i ∈ Ir.idsOfs ts x ↔ i ∈ idsVs ts (Ty.up (.tuple ts) h x))
   | [], _, (), _ => by simp [Ir.idsOfs, idsVs]
   | t :: ts, h, x, i => by
-    have ht : t.isData = true := (Bool.and_eq_true _ _ ▸ h).1
-    have hts : (Ty.tuple ts).isData = true := (Bool.and_eq_true _ _ ▸ h).2
+    have ht : t.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
+    have hts : (Ty.tuple ts).isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
     rw [Ty.up_tuple t ts h ht hts x]
     obtain ⟨a, b⟩ := x
     simp only [Ir.idsOfs, idsVs, List.mem_append]
     exact or_congr (idsOf_up t ht a i) (idsOfs_up ts hts b i)
 termination_by ts => sizeOf ts
-theorem idsOfAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt k a vs).isData = true) →
+theorem idsOfAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt k a vs).isStructureFree = true) →
     (x : (Ty.adt k a vs).den0) → ∀ i, (i ∈ Ir.idsOfAlts vs x ↔ i ∈ idsAltsV vs (Ty.up _ h x))
   | [], _, x, _ => nomatch x
   | ⟨_, fs⟩ :: vs, h, .inl x, i => by
-    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by
-      have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isDataFields_iff] at this
+    have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by
+      have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isStructureFreeFields_iff] at this
     rw [Ty.up_inl k a fs vs h hfs x]
     show i ∈ Ir.idsOfFields fs x ↔ i ∈ idsFieldVs fs _
     rw [Ir.idsOfFields_toDens, idsFieldVs_toDens]; erw [Fields.toDens_ofDens]
     exact idsOfs_up _ hfs _ i
   | ⟨_, fs⟩ :: vs, h, .inr y, i => by
-    have hvs : (Ty.adt k a vs).isData = true := (Bool.and_eq_true _ _ ▸ h).2
+    have hvs : (Ty.adt k a vs).isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
     rw [Ty.up_inr k a fs vs h hvs y]
     exact idsOfAlts_up k a vs hvs y i
 termination_by vs => sizeOf vs
@@ -308,7 +308,7 @@ decreasing_by all_goals first
   | (simp_wf; simp only [] at *; have := Field.sizeOf_map_ty fs; omega)
 end
 
-theorem idsOf_down {t : Ty} (h : t.isData = true) (x : t.den) (i : IdV) :
+theorem idsOf_down {t : Ty} (h : t.isStructureFree = true) (x : t.den) (i : IdV) :
     i ∈ Ir.idsOf t (Ty.down t h x) ↔ i ∈ idsV t x := by
   rw [idsOf_up t h, Ty.up_down]
 

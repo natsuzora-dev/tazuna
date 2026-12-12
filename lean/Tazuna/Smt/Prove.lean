@@ -28,23 +28,23 @@ section
 variable {L : Layout} {P : List AnySite} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 inductive SlotRole where
-  | int | data
+  | int | value
 deriving DecidableEq
 
 def SymInput.slots : SymInput L v shs n → List (Ty × SlotRole)
-  | .command i .. => [(v.caller, .data), ((v.commands.get i).payload, .data)]
-  | .query i .. => [(v.caller, .data), ((v.queries.get i).payload, .data)]
-  | .response k .. => [(.int, .int), (responseTy shs[k].result shs[k].rejection, .data)]
-  | .unmatched t .. => [(.int, .int), (t, .data)]
-  | .event i _ => [((v.subscriptions.get i).event, .data)]
+  | .command i .. => [(v.caller, .value), ((v.commands.get i).payload, .value)]
+  | .query i .. => [(v.caller, .value), ((v.queries.get i).payload, .value)]
+  | .response k .. => [(.int, .int), (responseTy shs[k].result shs[k].rejection, .value)]
+  | .unmatched t .. => [(.int, .int), (t, .value)]
+  | .event i _ => [((v.subscriptions.get i).event, .value)]
   | .clock _ => [(.int, .int)]
-  | .timer j _ => [((v.machines.get j).key, .data)]
+  | .timer j _ => [((v.machines.get j).key, .value)]
 
 def SymInput.tys (inp : SymInput L v shs n) : List Ty := inp.slots.map (·.1)
 
-def SymInput.dataTys (inp : SymInput L v shs n) : List Ty := (inp.slots.filter (·.2 == .data)).map (·.1)
+def SymInput.valueTys (inp : SymInput L v shs n) : List Ty := (inp.slots.filter (·.2 == .value)).map (·.1)
 
-theorem SymInput.mem_tys_of_dataTys {inp : SymInput L v shs n} {t : Ty} (h : t ∈ inp.dataTys) : t ∈ inp.tys := by
+theorem SymInput.mem_tys_of_valueTys {inp : SymInput L v shs n} {t : Ty} (h : t ∈ inp.valueTys) : t ∈ inp.tys := by
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h
   exact List.mem_map_of_mem (List.mem_filter.1 hx).1
 
@@ -240,12 +240,12 @@ def stateWidth (v : ServiceV) : Nat := (stateTys v (shapes v)).length
 theorem stateWidth_eq (v : ServiceV) : stateWidth v = StateField.all.length + v.machines.length := by
   simp [stateWidth, stateTys]
 
-def lacksData (t : Ty) : EncodeGap :=
+def lacksType (t : Ty) : EncodeGap :=
   if !t.embeddable then .unencodable (.unsortable t) else .layout (.type t)
 
-def lacksDatas (ts : List Ty) : EncodeGap :=
+def lacksTypes (ts : List Ty) : EncodeGap :=
   match ts.find? fun t => !t.embeddable with
-  | some t => lacksData t
+  | some t => lacksType t
   | none => .layout (.type (.tuple ts))
 
 structure StateContext where
@@ -305,7 +305,7 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let t ← encodeStep L P v senv S inp
   let ctx := stateContext coded
-  let iwf ← need (lacksDatas inp.dataTys) (inp.wf L)
+  let iwf ← need (lacksTypes inp.valueTys) (inp.wf L)
   let shape ← shapesT L senv.tys.records v.machines senv.tys.keys S.machines S.records
   let (rules, ci) ← encodeInvariants L senv.tys.records t.service.invariants S.records
   let (checks, ck) ← encodeInstChecks L v.machines senv.machines S.machines S.records S.now

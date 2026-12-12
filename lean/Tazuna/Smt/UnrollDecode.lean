@@ -20,28 +20,28 @@ theorem sorted_of_sort? (hL : SortedLayout L) {t : Ty} (hs : (L.sort? t).isSome 
   · obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (by simpa using hs)
     exact sorted_of_find hL hx
 
-theorem comparable_of_sort? (hL : SortedLayout L) {t : Ty} (hs : (L.sort? t).isSome = true) (hd : t.isData = true) :
+theorem comparable_of_sort? (hL : SortedLayout L) {t : Ty} (hs : (L.sort? t).isSome = true) (hd : t.isStructureFree = true) :
     t.comparable = true :=
   Ty.comparable_of_sorted t (sorted_of_sort? hL hs) hd
 
-theorem relV_up_down {t : Ty} (h h' : t.isData = true) {x : t.den} {w : Val} (hx : RelV L t x w) :
+theorem relV_up_down {t : Ty} (h h' : t.isStructureFree = true) {x : t.den} {w : Val} (hx : RelV L t x w) :
     RelV L t (Ty.up t h' (Ty.down t h x)) w := by
   have e : Ty.up t h' (Ty.down t h x) = x := Ty.up_down t h x
   rw [e]; exact hx
 
 theorem names_valid (hL : SortedLayout L) {fresh : Term .int} {N : Nat} (hn : fresh.denote M = .int (Int.ofNat N)) {t : Ty}
-    (hs : (L.sort? t).isSome = true) (hd : t.isData = true) {x : Term (L.sort t)} {c : Term .bool} (h : atomsT L (.names fresh) t x = some c)
+    (hs : (L.sort? t).isSome = true) (hd : t.isStructureFree = true) {x : Term (L.sort t)} {c : Term .bool} (h : atomsT L (.names fresh) t x = some c)
     (hc : Holds M c) {y : t.den} (hy : decodeV L t (x.denote M) = some y) :
     ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t (Ty.down t hd y) (Ty.down t hd y) := fun _ hP =>
   have hcomp := comparable_of_sort? hL hs hd
   Ty.self_of_below hP t hcomp ((names_rel0 hn hcomp h (relV_up_down hd _ (decode_rel t _ y hy))).1 hc)
 
 theorem known_ids {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV} (hs : IdsExact M L shown seen)
-    {t : Ty} (hd : t.isData = true) {x : Term (L.sort t)} (hk : Holds M (knownT L shown t x)) {y : t.den}
+    {t : Ty} (hd : t.isStructureFree = true) {x : Term (L.sort t)} (hk : Holds M (knownT L shown t x)) {y : t.den}
     (hy : decodeV L t (x.denote M) = some y) : ∀ i ∈ Ir.idsOf t (Ty.down t hd y), i.Known seen := fun i hi =>
   (knownT_iff hs (decode_rel t _ y hy)).1 hk i ((idsOf_down hd y i).1 hi)
 
-theorem input_shown (hL : SortedLayout L) {hc : v.caller.isData = true} {n : Nat}
+theorem input_shown (hL : SortedLayout L) {hc : v.caller.isStructureFree = true} {n : Nat}
     {inp : SymInput L v (shapes v) n} {fresh : Term .int} {valid : Term .bool} {s : State v} {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV}
     (hn : fresh.denote M = .int (Int.ofNat s.fresh)) (hvt : inp.validT L fresh = .ok valid) (hH : Holds M valid)
     (hK : Holds M (inp.knownT L shown)) (hs : IdsExact M L shown seen) (hsrt : ∀ t ∈ inp.tys, (L.sort? t).isSome = true)
@@ -96,7 +96,7 @@ theorem input_shown (hL : SortedLayout L) {hc : v.caller.isData = true} {n : Nat
   | timer j k =>
     simp only [SymInput.decode] at hdec
     obtain ⟨y, hyd, rfl⟩ := Option.map_eq_some_iff.1 hdec
-    exact ⟨trivial, known_ids hs (v.machines.get j).key_data hK hyd⟩
+    exact ⟨trivial, known_ids hs (v.machines.get j).key_isStructureFree hK hyd⟩
 
 theorem holds_share {t : Term .bool} : Holds M t.share ↔ Holds M t := by simp [Holds]
 
@@ -220,7 +220,7 @@ theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} 
       refine ⟨⟨fun _ => by simp [EndVals.result, Outcome.taken], fun _ => hok'⟩, fun _ => ⟨hrec, hnow, ?_, hni, hpend, hms⟩⟩
       simpa [FinishOut.state, EndVals.result] using hfr
 
-theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
+theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true} {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L (shapes v) S s) {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     (hnu : ∀ ty a b, inp ≠ .unmatched ty a b) :
@@ -368,7 +368,7 @@ theorem after_rel_matched [Runnable v] {n : Nat} {hc : v.caller.isData = true} {
         exact notEnabled _ (fun h => hti h.1) hrel
 
 
-theorem after_rel [Runnable v] {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
+theorem after_rel [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true} {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L (shapes v) S s) {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x)) :
     (Holds M (out.after S inp).1 ↔ (step v s x).outcome.taken = true) ∧
@@ -466,7 +466,7 @@ theorem foldr_ite_rel {α : Type} {shs : List (PendingShape v.event)} (g : α �
       exact stateRel_ite_neg (by simpa [Holds] using hx) _ (foldr_ite_rel g a S l h hR)
 
 variable (L T) in
-def StepAt [Runnable v] (M : Model) (hc : v.caller.isData = true) {n : Nat} (st : UnrollStep L v n) (s : State v) (x : Input v) :
+def StepAt [Runnable v] (M : Model) (hc : v.caller.isStructureFree = true) {n : Nat} (st : UnrollStep L v n) (s : State v) (x : Input v) :
     Prop :=
   (∃ k, st.taken M = some k ∧ k.1.decode M L hc = some x ∧
     k.2.out.Rel M L (shapes v) s x (step v s x)) ∧
@@ -474,7 +474,7 @@ def StepAt [Runnable v] (M : Model) (hc : v.caller.isData = true) {n : Nat} (st 
   StateRel M L (shapes v) st.before s
 
 variable (L T) in
-def UnrollRun [Runnable v] (M : Model) (hc : v.caller.isData = true) {n : Nat} : State v → List (UnrollStep L v n) → List (Input v) →
+def UnrollRun [Runnable v] (M : Model) (hc : v.caller.isStructureFree = true) {n : Nat} : State v → List (UnrollStep L v n) → List (Input v) →
     Prop
   | _, [], [] => True
   | s, st :: sts, x :: xs => st.decode M L hc = some x ∧ StepAt L M hc st s x ∧
@@ -487,8 +487,8 @@ theorem unrollOne_at [Runnable v] (hL : SortedLayout L) (S : SymState L v (shape
     {seen : List IdV} (hR : StateRel M L (shapes v) S s) (hinv : Step.PendingInv P s) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L P v senv .taken S shown i b f).tys, (L.sort? t).isSome = true)
     (hA : ∀ a ∈ (unrollOne L P v senv .taken S shown i b f).asserts, Holds M a) {x : Input v}
-    (hx : (unrollOne L P v senv .taken S shown i b f).step.decode M L chk.callerData = some x) :
-    StepAt L M chk.callerData (unrollOne L P v senv .taken S shown i b f).step s x ∧ x.Shown seen s ∧
+    (hx : (unrollOne L P v senv .taken S shown i b f).step.decode M L chk.callerStructureFree = some x) :
+    StepAt L M chk.callerStructureFree (unrollOne L P v senv .taken S shown i b f).step s x ∧ x.Shown seen s ∧
       IdsExact M L (unrollOne L P v senv .taken S shown i b f).step.shows ((step v s x).shownIds) := by
   rcases hp : placeKinds (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   simp only [unrollOne, hp] at hA hx hsrt ⊢
@@ -555,11 +555,11 @@ theorem cast_table_length (K K' V V' : Carrier) (hk : K = K') (hv : V = V') (e :
     (x : (Carrier.table K V).1) : (cast e x).1.length = x.1.length := by
   subst hk; subst hv; rfl
 
-theorem Ty.up_table_length (k w : Ty) (h : (Ty.table k w).isData = true) (x : (Ty.table k w).den0) :
+theorem Ty.up_table_length (k w : Ty) (h : (Ty.table k w).isStructureFree = true) (x : (Ty.table k w).den0) :
     (Ty.up (.table k w) h x).1.length = x.1.length := by
-  simp only [Ty.isData, Bool.and_eq_true] at h
-  exact cast_table_length _ _ _ _ (Ty.semWith_data Dsl.val_fresh k h.1).symm
-    (Ty.semWith_data Dsl.val_fresh w h.2).symm _ x
+  simp only [Ty.isStructureFree, Bool.and_eq_true] at h
+  exact cast_table_length _ _ _ _ (Ty.semWith_isStructureFree Dsl.val_fresh k h.1).symm
+    (Ty.semWith_isStructureFree Dsl.val_fresh w h.2).symm _ x
 
 section
 variable {M : Model} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
@@ -572,8 +572,8 @@ theorem initTables_rel : (ms : List (MachineV v.records v.event)) → {xs : PerM
     obtain ⟨t, ht, h⟩ := bind_some.1 h
     obtain ⟨rest, hrest, rfl⟩ := map_some.1 h
     refine ⟨⟨⟨[], List.Pairwise.nil⟩, ?_, by simp [instancesIn, instancesOf]⟩, initTables_rel ms hrest⟩
-    have hnil : (Ty.up m.table m.table_data ⟨[], List.Pairwise.nil⟩).1 = [] := by
-      have := Ty.up_table_length m.key m.state m.table_data ⟨[], List.Pairwise.nil⟩
+    have hnil : (Ty.up m.table m.table_isStructureFree ⟨[], List.Pairwise.nil⟩).1 = [] := by
+      have := Ty.up_table_length m.key m.state m.table_isStructureFree ⟨[], List.Pairwise.nil⟩
       exact List.eq_nil_of_length_eq_zero this
     exact collT_nil_rel hnil ht
 

@@ -198,7 +198,7 @@ def Ir.Illegal.info (k : Ir.Illegal) : KindInfo :=
       docOf% Ir.Illegal.valuesMissing)
   { means, next, contract
     exit := .failure
-    basis := if k = .notPlain then .theorems [`Tazuna.Ir.Checked.wireTys_wire]
+    basis := if k = .notPlain then .theorems [`Tazuna.Ir.Checked.wireTys_isPlain]
       else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning" []
     slots := match k with
       | .duplicateName => [req .file, req .line, req .col, req .nameScope, req .name]
@@ -359,7 +359,7 @@ def ownInfo : Kind → KindInfo
       next := "Run `prove` on the spec."
       contract := "The spec breaks no structure rule; `check` prints one line per service."
       exit := .ok
-      basis := .theorems [`Tazuna.Ir.Checked.wireTys_wire]
+      basis := .theorems [`Tazuna.Ir.Checked.wireTys_isPlain]
       slots := [req .service] }
   | verify .passed => {
       means := "Every out line of the trace equals the spec's."

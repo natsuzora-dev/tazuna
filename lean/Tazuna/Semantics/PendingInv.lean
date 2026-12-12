@@ -4,7 +4,7 @@ import Tazuna.Semantics.Fire
 namespace Tazuna.Ir
 
 def FromRequester (v : ServiceV) (x : Requester × RequestV v.event) : Prop :=
-  ∃ ks sd S, ⟨ks, sd, S⟩ ∈ requesterShapes v ∧ (Ty.tuple ks).isData = true ∧ (∃ kv, x.1 = sd.requester kv) ∧ x.2.Reach S
+  ∃ ks sd S, ⟨ks, sd, S⟩ ∈ requesterShapes v ∧ (Ty.tuple ks).isStructureFree = true ∧ (∃ kv, x.1 = sd.requester kv) ∧ x.2.Reach S
 
 theorem ownerIn_mem {e : Ty} {r : ExternalRequestV e} {ds : List (String × ExternalDeclaredV)} {x : String} (h : r.ownerIn ds = some x) :
     ∃ d, (x, d) ∈ ds ∧ r.declaredBy (x, d) = true := by
@@ -14,7 +14,7 @@ theorem ownerIn_mem {e : Ty} {r : ExternalRequestV e} {ds : List (String × Exte
 
 theorem atShapes_of {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) (hv : v.Reach P0) {P : List AnySite}
     {ks : List Ty} {sd : RequesterShape ks}
-    (hsd : ⟨ks, sd, P⟩ ∈ requesterShapes v) (hks : (Ty.tuple ks).isData = true) {rq : ExternalShape v.event}
+    (hsd : ⟨ks, sd, P⟩ ∈ requesterShapes v) (hks : (Ty.tuple ks).isStructureFree = true) {rq : ExternalShape v.event}
     (hrq : rq ∈ externalShapes v P) (id : Nat) (fx : Ty.dens (PendingShape.fields { rq with ks, requester := sd, hks })) :
     AtShapes (shapes v) (PendingShape.pending { rq with ks, requester := sd, hks } id fx) := by
   have hsh : ({ rq with ks, requester := sd, hks } : PendingShape v.event) ∈ shapes v := by
@@ -45,17 +45,17 @@ theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) 
       obtain ⟨-, rfl, rfl, rfl, rfl⟩ := hpred
       cases ens with
       | command =>
-        have hf : (Ty.tuple [i, .tuple [], .tuple onA.Γ]).isData = true := by
-          have h1 := onA.source.hΓ; simp only [Ty.isData, Ty.isDatas] at h1 ⊢; simp [hin, h1]
-        let rq : ExternalShape v.event := ⟨x, n, i, o, some j, .command, onA.Γ, onA.toDataSite, hf⟩
+        have hf : (Ty.tuple [i, .tuple [], .tuple onA.Γ]).isStructureFree = true := by
+          have h1 := onA.source.hΓ; simp only [Ty.isStructureFree, Ty.isStructureFrees] at h1 ⊢; simp [hin, h1]
+        let rq : ExternalShape v.event := ⟨x, n, i, o, some j, .command, onA.Γ, onA.toStructureFreeSite, hf⟩
         have hrq : rq ∈ externalShapes v P := by
           simp only [externalShapes, externalShapesAt, List.mem_flatMap]
           refine ⟨(x, .externalCommand n i o j _), hd, ?_⟩
           simp only [List.mem_filterMap]
-          exact ⟨⟨onA.Γ, onA.toDataSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
-        have h := atShapes_of hP hv hsd hks hrq id (Ty.up _ (PendingShape.hdata _) (kv, value, (), onA.env, ()))
+          exact ⟨⟨onA.Γ, onA.toStructureFreeSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
+        have h := atShapes_of hP hv hsd hks hrq id (Ty.up _ (PendingShape.hStructureFree _) (kv, value, (), onA.env, ()))
         have e : PendingShape.pending { rq with ks, requester := sd, hks } id
-            (Ty.up _ (PendingShape.hdata _) (kv, value, (), onA.env, ())) =
+            (Ty.up _ (PendingShape.hStructureFree _) (kv, value, (), onA.env, ())) =
             ⟨id, sd.requester kv, x, ⟨n, i, o, some j, value, .command, onA⟩⟩ := by
           simp only [PendingShape.pending]; erw [Ty.down_up]; rfl
         exact e ▸ h
@@ -68,19 +68,19 @@ theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) 
       obtain ⟨-, rfl, rfl, rfl⟩ := hpred
       cases ens with
       | query f =>
-        have hf : (Ty.tuple [i, .tuple f.Γ, .tuple onA.Γ]).isData = true := by
+        have hf : (Ty.tuple [i, .tuple f.Γ, .tuple onA.Γ]).isStructureFree = true := by
           have h1 := onA.source.hΓ; have h2 := f.source.hΓ
-          simp only [Ty.isData, Ty.isDatas] at h1 h2 ⊢; simp [hin, h1, h2]
-        let rq : ExternalShape v.event := ⟨x, n, i, o, none, .query ⟨f.Γ, f.toDataSite⟩, onA.Γ, onA.toDataSite, hf⟩
+          simp only [Ty.isStructureFree, Ty.isStructureFrees] at h1 h2 ⊢; simp [hin, h1, h2]
+        let rq : ExternalShape v.event := ⟨x, n, i, o, none, .query ⟨f.Γ, f.toStructureFreeSite⟩, onA.Γ, onA.toStructureFreeSite, hf⟩
         have hrq : rq ∈ externalShapes v P := by
           simp only [externalShapes, externalShapesAt, List.mem_flatMap]
           refine ⟨(x, .externalQuery n i o _ _), hd, ?_⟩
-          refine List.mem_flatMap.2 ⟨⟨f.Γ, f.toDataSite⟩, mem_sitesOf_self (hE f rfl), ?_⟩
+          refine List.mem_flatMap.2 ⟨⟨f.Γ, f.toStructureFreeSite⟩, mem_sitesOf_self (hE f rfl), ?_⟩
           simp only [List.mem_filterMap]
-          exact ⟨⟨onA.Γ, onA.toDataSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
-        have h := atShapes_of hP hv hsd hks hrq id (Ty.up _ (PendingShape.hdata _) (kv, value, f.env, onA.env, ()))
+          exact ⟨⟨onA.Γ, onA.toStructureFreeSite⟩, mem_sitesOf_self hA, by split <;> first | rfl | contradiction⟩
+        have h := atShapes_of hP hv hsd hks hrq id (Ty.up _ (PendingShape.hStructureFree _) (kv, value, f.env, onA.env, ()))
         have e : PendingShape.pending { rq with ks, requester := sd, hks } id
-            (Ty.up _ (PendingShape.hdata _) (kv, value, f.env, onA.env, ())) =
+            (Ty.up _ (PendingShape.hStructureFree _) (kv, value, f.env, onA.env, ())) =
             ⟨id, sd.requester kv, x, ⟨n, i, o, none, value, .query f, onA⟩⟩ := by
           simp only [PendingShape.pending]; erw [Ty.down_up]; rfl
         exact e ▸ h
@@ -108,11 +108,11 @@ def RequestsFrom (v : ServiceV) (reqs : List (Requester × RequestV v.event)) : 
 
 theorem machine_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (k : m.key.den0)
     {req : RequestV v.event} (he : req.Reach (m.entry.uses sitesC)) : FromRequester v (.machine m.name ⟨m.key, k⟩, req) := by
-  have hk : m.key.isData = true := by
+  have hk : m.key.isStructureFree = true := by
     have h := m.on.ht
-    simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields, Bool.and_eq_true] at h
+    simp only [Ty.machineContext, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h
     exact h.1.1.1.2.1
-  refine ⟨[m.key], .machine m.name m.key, _, ?_, by simp [Ty.isData, Ty.isDatas, hk], ⟨(k, ()), rfl⟩, he⟩
+  refine ⟨[m.key], .machine m.name m.key, _, ?_, by simp [Ty.isStructureFree, Ty.isStructureFrees, hk], ⟨(k, ()), rfl⟩, he⟩
   simp only [requesterShapes, List.mem_append, List.mem_map]
   exact .inl ⟨m, hm, rfl⟩
 

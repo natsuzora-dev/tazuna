@@ -80,7 +80,7 @@ termination_by structural fs => fs
 end
 
 
-/-- What structure types mean among data: nothing, except a fresh-id source, which is a counter. -/
+/-- What structure types mean among structure-free values: nothing, except a fresh-id source, which is a counter. -/
 def Dsl.base : Dsl → List Ty → Carrier
   | .fresh, _ => ⟨Nat, fun x y => @BEq.beq Nat _ x y⟩
   | _, _ => ⟨Unit, fun _ _ => false⟩
@@ -91,38 +91,38 @@ section
 variable {D : Dsl → List Ty → Carrier}
 
 mutual
-theorem Ty.semWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (t : Ty) → t.isData = true → Ty.semWith D t = Ty.semWith Dsl.base t
+theorem Ty.semWith_isStructureFree (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (t : Ty) → t.isStructureFree = true → Ty.semWith D t = Ty.semWith Dsl.base t
   | .int, _ | .str, _ | .bool, _ | .param _, _ | .point _, _ | .span, _ | .id, _ => rfl
-  | .list t, h => by simp only [Ty.semWith]; rw [Ty.semWith_data hD t (by simpa [Ty.isData] using h)]
-  | .bag t, h => by simp only [Ty.semWith]; rw [Ty.semWith_data hD t (by simpa [Ty.isData] using h)]
-  | .tuple ts, h => by simp only [Ty.semWith]; exact Ty.semsWith_data hD ts (by simpa [Ty.isData] using h)
+  | .list t, h => by simp only [Ty.semWith]; rw [Ty.semWith_isStructureFree hD t (by simpa [Ty.isStructureFree] using h)]
+  | .bag t, h => by simp only [Ty.semWith]; rw [Ty.semWith_isStructureFree hD t (by simpa [Ty.isStructureFree] using h)]
+  | .tuple ts, h => by simp only [Ty.semWith]; exact Ty.semsWith_isStructureFree hD ts (by simpa [Ty.isStructureFree] using h)
   | .fn ps r, h => by
-    simp only [Ty.isData, Bool.and_eq_true] at h
-    simp only [Ty.semWith]; rw [Ty.semsWith_data hD ps h.1, Ty.semWith_data hD r h.2]
-  | .adt _ _ vs, h => by simp only [Ty.semWith]; exact Ty.semAltsWith_data hD vs (by simpa [Ty.isData] using h)
+    simp only [Ty.isStructureFree, Bool.and_eq_true] at h
+    simp only [Ty.semWith]; rw [Ty.semsWith_isStructureFree hD ps h.1, Ty.semWith_isStructureFree hD r h.2]
+  | .adt _ _ vs, h => by simp only [Ty.semWith]; exact Ty.semAltsWith_isStructureFree hD vs (by simpa [Ty.isStructureFree] using h)
   | .table k v, h => by
-    simp only [Ty.isData, Bool.and_eq_true] at h
-    simp only [Ty.semWith]; rw [Ty.semWith_data hD k h.1, Ty.semWith_data hD v h.2]
+    simp only [Ty.isStructureFree, Bool.and_eq_true] at h
+    simp only [Ty.semWith]; rw [Ty.semWith_isStructureFree hD k h.1, Ty.semWith_isStructureFree hD v h.2]
   | .dsl k a, h => by
-    simp only [Ty.isData, beq_iff_eq] at h
+    simp only [Ty.isStructureFree, beq_iff_eq] at h
     subst h; exact hD a
-theorem Ty.semsWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (ts : List Ty) → Ty.isDatas ts = true → Ty.semsWith D ts = Ty.semsWith Dsl.base ts
+theorem Ty.semsWith_isStructureFree (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (ts : List Ty) → Ty.isStructureFrees ts = true → Ty.semsWith D ts = Ty.semsWith Dsl.base ts
   | [], _ => rfl
   | t :: ts, h => by
-    simp only [Ty.isDatas, Bool.and_eq_true] at h
-    simp only [Ty.semsWith]; rw [Ty.semWith_data hD t h.1, Ty.semsWith_data hD ts h.2]
-theorem Ty.semAltsWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (vs : List (Alt Ty)) → Ty.isDatass vs = true →
+    simp only [Ty.isStructureFrees, Bool.and_eq_true] at h
+    simp only [Ty.semsWith]; rw [Ty.semWith_isStructureFree hD t h.1, Ty.semsWith_isStructureFree hD ts h.2]
+theorem Ty.semAltsWith_isStructureFree (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true →
     Ty.semAltsWith D vs = Ty.semAltsWith Dsl.base vs
   | [], _ => rfl
   | ⟨_, fs⟩ :: vs, h => by
-    simp only [Ty.isDatass, Bool.and_eq_true] at h
-    simp only [Ty.semAltsWith]; rw [Ty.semFieldsWith_data hD fs h.1, Ty.semAltsWith_data hD vs h.2]
-theorem Ty.semFieldsWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (fs : List (Field Ty)) →
-    Ty.isDataFields fs = true → Ty.semFieldsWith D fs = Ty.semFieldsWith Dsl.base fs
+    simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
+    simp only [Ty.semAltsWith]; rw [Ty.semFieldsWith_isStructureFree hD fs h.1, Ty.semAltsWith_isStructureFree hD vs h.2]
+theorem Ty.semFieldsWith_isStructureFree (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (fs : List (Field Ty)) →
+    Ty.isStructureFreeFields fs = true → Ty.semFieldsWith D fs = Ty.semFieldsWith Dsl.base fs
   | [], _ => rfl
   | ⟨_, t⟩ :: fs, h => by
-    simp only [Ty.isDataFields, Bool.and_eq_true] at h
-    simp only [Ty.semFieldsWith]; rw [Ty.semWith_data hD t h.1, Ty.semFieldsWith_data hD fs h.2]
+    simp only [Ty.isStructureFreeFields, Bool.and_eq_true] at h
+    simp only [Ty.semFieldsWith]; rw [Ty.semWith_isStructureFree hD t h.1, Ty.semFieldsWith_isStructureFree hD fs h.2]
 end
 
 end
@@ -191,29 +191,29 @@ theorem Field.sizeOf_map_ty : (fs : List (Field Ty)) → sizeOf (fs.map Field.ty
   | [] => Nat.le_refl _
   | ⟨_, t⟩ :: fs => by have := Field.sizeOf_map_ty fs; simp; omega
 
-theorem Ty.isDataFields_iff : (fs : List (Field Ty)) → Ty.isDataFields fs = Ty.isDatas (fs.map Field.ty)
+theorem Ty.isStructureFreeFields_iff : (fs : List (Field Ty)) → Ty.isStructureFreeFields fs = Ty.isStructureFrees (fs.map Field.ty)
   | [] => rfl
-  | ⟨_, t⟩ :: fs => by simp [Ty.isDataFields, Ty.isDatas, Ty.isDataFields_iff fs]
+  | ⟨_, t⟩ :: fs => by simp [Ty.isStructureFreeFields, Ty.isStructureFrees, Ty.isStructureFreeFields_iff fs]
 
 theorem cast_prod' {A A' B B' : Type} (eA : A = A') (eB : B = B') (e : (A × B) = (A' × B')) (a : A) (b : B) :
     cast e (a, b) = (cast eA a, cast eB b) := by subst eA; subst eB; rfl
 
-/-- Moving a variant's field values between two meanings of structure types, as `semWith_data` allows, commutes with
+/-- Moving a variant's field values between two meanings of structure types, as `semWith_isStructureFree` allows, commutes with
 reading them as values of the fields' types. -/
-theorem Fields.cast_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (fs : List (Field Ty)) →
-    (h : Ty.isDataFields fs = true) → (h' : Ty.isDatas (fs.map Field.ty) = true) → (x : (Ty.semFieldsWith Dsl.base fs).1) →
-    cast (congrArg Sigma.fst (Ty.semFieldsWith_data hD fs h)).symm x =
-      Fields.ofDens (cast (congrArg Sigma.fst (Ty.semsWith_data hD _ h')).symm (Fields.toDens x))
+theorem Fields.cast_isStructureFree (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (fs : List (Field Ty)) →
+    (h : Ty.isStructureFreeFields fs = true) → (h' : Ty.isStructureFrees (fs.map Field.ty) = true) → (x : (Ty.semFieldsWith Dsl.base fs).1) →
+    cast (congrArg Sigma.fst (Ty.semFieldsWith_isStructureFree hD fs h)).symm x =
+      Fields.ofDens (cast (congrArg Sigma.fst (Ty.semsWith_isStructureFree hD _ h')).symm (Fields.toDens x))
   | [], _, _, () => rfl
   | ⟨_, t⟩ :: fs, h, h', (a, xs) => by
-    simp only [Ty.isDataFields, Bool.and_eq_true] at h
-    simp only [List.map_cons, Ty.isDatas, Bool.and_eq_true] at h'
+    simp only [Ty.isStructureFreeFields, Bool.and_eq_true] at h
+    simp only [List.map_cons, Ty.isStructureFrees, Bool.and_eq_true] at h'
     simp only [Fields.toDens]
-    erw [cast_prod' (congrArg Sigma.fst (Ty.semWith_data hD t h.1)).symm
-      (congrArg Sigma.fst (Ty.semFieldsWith_data hD fs h.2)).symm,
-      cast_prod' (congrArg Sigma.fst (Ty.semWith_data hD t h.1)).symm
-      (congrArg Sigma.fst (Ty.semsWith_data hD _ h'.2)).symm]
-    rw [Fields.cast_data hD fs h.2 h'.2 xs]; rfl
+    erw [cast_prod' (congrArg Sigma.fst (Ty.semWith_isStructureFree hD t h.1)).symm
+      (congrArg Sigma.fst (Ty.semFieldsWith_isStructureFree hD fs h.2)).symm,
+      cast_prod' (congrArg Sigma.fst (Ty.semWith_isStructureFree hD t h.1)).symm
+      (congrArg Sigma.fst (Ty.semsWith_isStructureFree hD _ h'.2)).symm]
+    rw [Fields.cast_isStructureFree hD fs h.2 h'.2 xs]; rfl
 
 end
 

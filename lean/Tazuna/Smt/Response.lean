@@ -58,8 +58,8 @@ theorem find_pending {e : Ty} (shs : List (PendingShape e)) :
       rw [List.map_cons, List.find?_cons, pendingOf_id, hne]
       exact find_pending shs tbl hu.2 a ha
 
-theorem down_tuple (t : Ty) (ts : List Ty) (h : (Ty.tuple (t :: ts)).isData = true) (ht : t.isData = true)
-    (hts : (Ty.tuple ts).isData = true) (x : Ty.dens (t :: ts)) :
+theorem down_tuple (t : Ty) (ts : List Ty) (h : (Ty.tuple (t :: ts)).isStructureFree = true) (ht : t.isStructureFree = true)
+    (hts : (Ty.tuple ts).isStructureFree = true) (x : Ty.dens (t :: ts)) :
     Ty.down (.tuple (t :: ts)) h x = (Ty.down t ht x.1, Ty.down (.tuple ts) hts x.2) := by
   have hu := Ty.up_tuple t ts h ht hts (Ty.down (.tuple (t :: ts)) h x)
   erw [Ty.up_down] at hu
@@ -268,7 +268,7 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L P v shs) (j : Fin senv.nT)
     {S : SymState L v shs} (hR : StateRel M L shs S s) {toT : Term .int} {valT : Term (L.sort _)} (hto : toT.denote M = .int (Int.ofNat to))
-    (hans : (responseTy sh.result sh.rejection).isData = true)
+    (hans : (responseTy sh.result sh.rejection).isStructureFree = true)
     (hval : RelV L _ (Ty.up _ hans value) (valT.denote M))
     {o : ResponseOut L v shs} {cond : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
@@ -311,8 +311,8 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   obtain ⟨⟨fo, cf⟩, h12', henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   refine holds_ite_split fun hhit => ?_
-  have v.event_data : v.event.isData = true := by
-    have := sh.onResponse.ht; simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at this; exact this.2
+  have v.event_isStructureFree : v.event.isStructureFree = true := by
+    have := sh.onResponse.ht; simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at this; exact this.2
   obtain ⟨sh0, rest, rfl⟩ : ∃ a b, shs = a :: b := by
     cases shs with
     | nil => simp at hk
@@ -354,26 +354,26 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       (Term.sel (s := s) de k i (Found.view ⟨de, nP, h2⟩ teT)).denote M = w := by
     rw [Nat.zero_add] at hzv'
     rw [sel_ctorT (d := de) (x := Found.view ⟨de, nP, h2⟩ teT) _ ((Found.denote_view M ⟨de, nP, h2⟩ teT _).trans (hte.trans hzv')) hw]
-  have hd0 : (Ty.tuple sh.ks).isData = true := sh.hks
-  have hdata := sh.hfields
-  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true, Bool.and_true] at hdata
-  obtain ⟨hd1, hd2, hd3⟩ := hdata
-  replace hd2 : (Ty.tuple sh.ensuresΓ).isData = true := hd2
-  replace hd3 : (Ty.tuple sh.responseΓ).isData = true := hd3
-  have hdown : Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ()) =
+  have hd0 : (Ty.tuple sh.ks).isStructureFree = true := sh.hks
+  have hStructureFree := sh.hfields
+  simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true, Bool.and_true] at hStructureFree
+  obtain ⟨hd1, hd2, hd3⟩ := hStructureFree
+  replace hd2 : (Ty.tuple sh.ensuresΓ).isStructureFree = true := hd2
+  replace hd3 : (Ty.tuple sh.responseΓ).isStructureFree = true := hd3
+  have hdown : Ty.down (.tuple sh.fields) sh.hStructureFree (f0, f1, f2, f3, ()) =
       (Ty.down _ hd0 f0, Ty.down _ hd1 f1, Ty.down _ hd2 f2, Ty.down _ hd3 f3, ()) := by
     simp only [PendingShape.fields, ExternalShape.fields]
-    have e2 : (Ty.tuple [Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isData = true := by
-      simp only [Ty.isData, Ty.isDatas] at hd2 hd3 ⊢; simp [hd2, hd3]
-    have e1 : (Ty.tuple [sh.payload, Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isData = true := by
-      simp only [Ty.isData, Ty.isDatas] at hd1 hd2 hd3 ⊢; simp [hd1, hd2, hd3]
-    have e3 : (Ty.tuple [Ty.tuple sh.responseΓ]).isData = true := by
-      simp only [Ty.isData, Ty.isDatas] at hd3 ⊢; simp [hd3]
+    have e2 : (Ty.tuple [Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isStructureFree = true := by
+      simp only [Ty.isStructureFree, Ty.isStructureFrees] at hd2 hd3 ⊢; simp [hd2, hd3]
+    have e1 : (Ty.tuple [sh.payload, Ty.tuple sh.ensuresΓ, Ty.tuple sh.responseΓ]).isStructureFree = true := by
+      simp only [Ty.isStructureFree, Ty.isStructureFrees] at hd1 hd2 hd3 ⊢; simp [hd1, hd2, hd3]
+    have e3 : (Ty.tuple [Ty.tuple sh.responseΓ]).isStructureFree = true := by
+      simp only [Ty.isStructureFree, Ty.isStructureFrees] at hd3 ⊢; simp [hd3]
     erw [down_tuple _ _ _ hd0 e1, down_tuple _ _ _ hd1 e2, down_tuple _ _ _ hd2 e3, down_tuple _ _ _ hd3 rfl]
     rfl
-  have hY1 : (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.1 = Ty.down _ hd1 f1 := by rw [hdown]
-  have hY2 : (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.2.1 = Ty.down _ hd2 f2 := by rw [hdown]
-  have hY3 : (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.2.2.1 = Ty.down _ hd3 f3 := by rw [hdown]
+  have hY1 : (Ty.down (.tuple sh.fields) sh.hStructureFree (f0, f1, f2, f3, ())).2.1 = Ty.down _ hd1 f1 := by rw [hdown]
+  have hY2 : (Ty.down (.tuple sh.fields) sh.hStructureFree (f0, f1, f2, f3, ())).2.2.1 = Ty.down _ hd2 f2 := by rw [hdown]
+  have hY3 : (Ty.down (.tuple sh.fields) sh.hStructureFree (f0, f1, f2, f3, ())).2.2.2.1 = Ty.down _ hd3 f3 := by rw [hdown]
   obtain ⟨da', na', vals3, hfa, hv3e, hrel3⟩ := hv3
   obtain rfl := find_det hfa h4
   have hσa : Rels M L sh.responseΓ f3 (tupleCodes da' sh.responseΓ sh.onResponse.hΓ sh.onResponse.hF (Term.sel de k 3 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
@@ -384,7 +384,7 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onResponse = sh.onResponse.fn (Ty.down _ hd3 f3) := by
     show sh.onResponse.fn _ = _; rw [hY3]
   have OA := onResponse_slots senv.events sh.onResponse (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa)
-    (notFn_of_holdsFns sh.onResponse.hF) v.event_data hans (ofSorted_notFn h6) hvc h7
+    (notFn_of_holdsFns sh.onResponse.hF) v.event_isStructureFree hans (ofSorted_notFn h6) hvc h7
   have hEns : (sh.pending to (f0, f1, f2, f3, ())).request.ensures = sh.ensures.fn (Ty.down _ hd2 f2) := by
     show Ensures.fn _ _ = _; rw [hY2]
   have hValR : (sh.pending to (f0, f1, f2, f3, ())).request.value = Ty.down _ hd1 f1 := hY1
@@ -421,8 +421,8 @@ theorem response_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       have hΓe := notFn_of_holdsFns es.hF
       have hic : Smt.Rel M L si (Ty.up _ hd1 (Ty.down _ hd1 f1)) ic := by
         rw [Ty.up_down]; exact (rel_ofSorted? g3 _).2 (by rw [hsel 1 v1 rfl]; exact hv1)
-      have hte2 : (Ty.tuple [si, responseTy so none]).isData = true := by
-        simp [Ty.isData, Ty.isDatas, hd1, hans]
+      have hte2 : (Ty.tuple [si, responseTy so none]).isStructureFree = true := by
+        simp [Ty.isStructureFree, Ty.isStructureFrees, hd1, hans]
       have hargs2 : Smt.Rels M L [si, responseTy so none]
           (Ty.up (.tuple [si, responseTy so none]) hte2 (Ty.down _ hd1 f1, value, ())) (ic, vc, ()) :=
         rels2 hd1 hans hte2 hic hvc

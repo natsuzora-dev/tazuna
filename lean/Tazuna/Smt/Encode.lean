@@ -233,9 +233,9 @@ def _root_.Tazuna.Ir.Ty.termCoded : Ty → Bool
     | .closure | .name | .nameEnsures => false
   | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => true
 
-theorem _root_.Tazuna.Ir.Ty.termCoded_of_data : {t : Ty} → t.isData = true → t.holdsFn = false → t.termCoded = true
+theorem _root_.Tazuna.Ir.Ty.termCoded_of_isStructureFree : {t : Ty} → t.isStructureFree = true → t.holdsFn = false → t.termCoded = true
   | .fn .., _, h => by simp [Ty.holdsFn] at h
-  | .dsl k _, hd, _ => by simp only [Ty.isData, beq_iff_eq] at hd; subst hd; rfl
+  | .dsl k _, hd, _ => by simp only [Ty.isStructureFree, beq_iff_eq] at hd; subst hd; rfl
   | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
   | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
@@ -365,7 +365,7 @@ open Tazuna.Ir
 def lacks (t : Ty) : EncodeGap := if t.sorted then .layout (.type t) else .unencodable (.unsortable t)
 
 def lacksKind (name : String) (fields : List Ty) : EncodeGap :=
-  if !(Ty.tuple fields).isData then .unencodable (.function (.tuple fields))
+  if !(Ty.tuple fields).isStructureFree then .unencodable (.function (.tuple fields))
   else if Ty.sorteds fields then .layout (.externalKind name) else .unencodable (.unsortable (.tuple fields))
 
 section
@@ -373,8 +373,8 @@ variable (L : Layout)
 
 structure SortedLayout : Prop where
   types : ∀ p ∈ L.types, p.1.sorted = true
-  externals : ∀ k ∈ L.externals, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true
-  owns : ∀ k ∈ L.owns, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true
+  externals : ∀ k ∈ L.externals, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isStructureFree = true
+  owns : ∀ k ∈ L.owns, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isStructureFree = true
 
 end
 

@@ -4,10 +4,10 @@ import Tazuna.Semantics.FaultSends
 
 namespace Tazuna.Ir
 
-def Fun.closed {t : Ty} (body : Expr [] [] t) (ht : t.isData = true := by rfl) : Fun t := ⟨⟨[], ⟨⟨⟨"", 0⟩, "", "", default⟩, [], .nil, rfl, rfl, body⟩, ()⟩, ht⟩
+def Fun.closed {t : Ty} (body : Expr [] [] t) (ht : t.isStructureFree = true := by rfl) : Fun t := ⟨⟨[], ⟨⟨⟨"", 0⟩, "", "", default⟩, [], .nil, rfl, rfl, body⟩, ()⟩, ht⟩
 
-def RequestFun.closed {ps : List Ty} {r : Ty} (body : Expr [] [] (.fn ps r)) (hps : (Ty.tuple ps).isData = true := by rfl)
-    (hr : r.isData = false := by rfl) : RequestFun ps r :=
+def RequestFun.closed {ps : List Ty} {r : Ty} (body : Expr [] [] (.fn ps r)) (hps : (Ty.tuple ps).isStructureFree = true := by rfl)
+    (hr : r.isStructureFree = false := by rfl) : RequestFun ps r :=
   ⟨⟨[], ⟨⟨⟨"", 0⟩, "", "", default⟩, [], .nil, rfl, rfl, body⟩, ()⟩, hps, hr⟩
 
 end Tazuna.Ir
@@ -21,7 +21,7 @@ open Step
 
 private def I (x : Int) : Int := x
 private def ruleV {t : Ty} (n : String) (body : Expr [] [t] Ty.bool) (h : inDomain n = true := by decide)
-    (ht : (Ty.fn [t] Ty.bool).isData = true := by rfl) : RuleV t :=
+    (ht : (Ty.fn [t] Ty.bool).isStructureFree = true := by rfl) : RuleV t :=
   { name := ⟨n, h⟩, holds := .closed (.lam body) ht, place := default }
 private def recordsE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "data" 0 (by simp) x default
@@ -52,7 +52,7 @@ private def timerE {Γ : List Ty} {st : Ty} (d : Expr [] Γ (.point .ms)) (x : E
 
 private def someE {Γ : List Ty} {t : Ty} (x : Expr [] Γ t) : Expr [] Γ (Ty.option t) :=
   .ctor (vs := [⟨"Some", [⟨none, t⟩]⟩, ⟨"None", []⟩]) ⟨0, by simp⟩ (.cons x .nil) default
-private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr [] [] t) (ht : t.isData = true := by rfl) :
+private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr [] [] t) (ht : t.isStructureFree = true := by rfl) :
     Expr [] Γ (.dsl .closure [t]) :=
   .close ⟨⟨"examples", n⟩, "", "", default⟩ .nil rfl rfl ht body
 

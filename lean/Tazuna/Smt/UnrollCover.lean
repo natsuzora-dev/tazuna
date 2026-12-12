@@ -37,9 +37,9 @@ theorem SymInput.isOf_of_kind {L : Layout} {shs : List (PendingShape v.event)} {
 
 variable (L : Layout) {P : List AnySite}
 
-def unrollVals (hc : v.caller.isData = true) : Input v → Option (List Val)
+def unrollVals (hc : v.caller.isStructureFree = true) : Input v → Option (List Val)
   | .query i caller payload => (embedV L v.caller (Ty.up _ hc caller)).bind fun c =>
-    (embedV L _ (Ty.up _ (v.queries.get i).payload_data payload)).map fun x => [c, x]
+    (embedV L _ (Ty.up _ (v.queries.get i).payload_isStructureFree payload)).map fun x => [c, x]
   | x => inputVals L hc x
 
 noncomputable def someVal (t : Ty) : Val :=
@@ -47,7 +47,7 @@ noncomputable def someVal (t : Ty) : Val :=
 
 /-- The values a kind's constants take in the model of a run whose step takes the input `x`: the input's where the
 kind is the input's and they fit; for another response kind, the response's wire id and some value; else some value of each sort. -/
-noncomputable def kindVals (hc : v.caller.isData = true) {n : Nat} (x : Input v) (inp : SymInput L v (shapes v) n) :
+noncomputable def kindVals (hc : v.caller.isStructureFree = true) {n : Nat} (x : Input v) (inp : SymInput L v (shapes v) n) :
     List Val :=
   match inp.isOf x, unrollVals L hc x with
   | true, some vs => vs
@@ -159,7 +159,7 @@ theorem pick_of_eq {b : Nat} {m n : Nat} (h : Holds M (.eq (.var b) (.int (n : I
   rw [hb] at e
   exact Int.ofNat.inj (Val.int.inj e)
 
-variable (hc : v.caller.isData = true)
+variable (hc : v.caller.isStructureFree = true)
 
 theorem kindVals_of {n : Nat} {x : Input v} {inp : SymInput L v (shapes v) n} {vs : List Val} (hi : inp.isOf x = true)
     (hv : unrollVals L hc x = some vs) : kindVals L hc x inp = vs := by
@@ -181,7 +181,7 @@ theorem kindVals_response {n : Nat} {k : Fin (shapes v).length} {j : Fin n} {toT
 end
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (hc : v.caller.isData = true)
+variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (hc : v.caller.isStructureFree = true)
   (senv : ServiceEnv L P v (shapes v))
 
 theorem isOf_of_picks [Runnable v] {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) senv.nT)}
@@ -225,7 +225,7 @@ theorem isOf_of_picks [Runnable v] {ans : Bool} {p : Nat × (Nat → SymInput L 
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV} (hc : v.caller.isData = true)
+variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV} (hc : v.caller.isStructureFree = true)
 
 theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) n)}
     (hp : p ∈ unrollKinds (L := L) v (shapes v) n ans) (c : Nat) {x : Input v} {vs : List Val}
@@ -313,7 +313,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
 end
 
 section
-variable {L : Layout} {P : List AnySite} {v : ServiceV} (hc : v.caller.isData = true)
+variable {L : Layout} {P : List AnySite} {v : ServiceV} (hc : v.caller.isStructureFree = true)
 
 def SortedIf (L : Layout) (t : Ty) (w : Val) : Prop := (∃ w', Sorted L t w') → Sorted L t w ∧ InTypeSort L t w
 
@@ -391,10 +391,10 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
 end
 
 section
-variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV} (hc : v.caller.isData = true)
+variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV} (hc : v.caller.isStructureFree = true)
 
 theorem names_holds (hL : SortedLayout L) {fresh : Term .int} {N : Nat} (hn : fresh.denote M = .int (N : Int)) {t : Ty}
-    (hs : (L.sort? t).isSome = true) (hd : t.isData = true) {x : Term (L.sort t)} {c : Term .bool} (h : atomsT L (.names fresh) t x = some c) {y : t.den0}
+    (hs : (L.sort? t).isSome = true) (hd : t.isStructureFree = true) {x : Term (L.sort t)} {c : Term .bool} (h : atomsT L (.names fresh) t x = some c) {y : t.den0}
     {w : Val} (hw : embedV L t (Ty.up t hd y) = some w) (hx : x.denote M = w)
     (hy : ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t y y) : Holds M c :=
   (names_rel0 hn (comparable_of_sort? hL hs hd) h (hx ▸ embed_rel _ _ _ hw)).2 (hy _ (PartialBijection.below_fixes N))
@@ -463,7 +463,7 @@ theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (
   · rcases hp with rfl | ⟨j, -, rfl⟩ <;> (cases pure_ok.1 hvt; exact holds_tt)
 
 theorem known_holds {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV} (hs : IdsExact M L shown seen)
-    {t : Ty} (hd : t.isData = true) {x : Term (L.sort t)} {y : t.den0} {w : Val} (hw : embedV L t (Ty.up t hd y) = some w)
+    {t : Ty} (hd : t.isStructureFree = true) {x : Term (L.sort t)} {y : t.den0} {w : Val} (hw : embedV L t (Ty.up t hd y) = some w)
     (hx : x.denote M = w) (hy : ∀ i ∈ Ir.idsOf t y, i.Known seen) : Holds M (knownT L shown t x) :=
   (knownT_iff hs (hx ▸ embed_rel _ _ _ hw)).2 fun i hi => hy i ((idsOf_up t hd y i).2 hi)
 
@@ -547,7 +547,7 @@ theorem known_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (hc : v.caller.isData = true)
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (hc : v.caller.isStructureFree = true)
 
 noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
   .int (x.kind.pick : Int) :: (placeKinds (unrollKinds (L := L) v (shapes v) n (i != 0)) (b + 1)).1.flatMap (kindVals L hc x)
@@ -574,17 +574,17 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v
     (hinv : Step.PendingInv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L P v senv goal S shown i b f).tys, (L.sort? t).isSome = true)
     (hnr : (unrollOne L P v senv goal S shown i b f).gaps = []) {x : Input v}
-    (hvs : (unrollVals L chk.callerData x).isSome) (hxb : L.written.input x = true) (hfit : StepFits L P v s x)
+    (hvs : (unrollVals L chk.callerStructureFree x).isSome) (hxb : L.written.input x = true) (hfit : StepFits L P v s x)
     (hsh : x.Shown seen s)
     (hnu : ∀ w, (step v s x).outcome ≠ .halted (.notEnabled w))
-    (hgoal : ∀ inp t, inp.decode M L chk.callerData = some x → encodeStep L P v senv S inp = .ok t →
+    (hgoal : ∀ inp t, inp.decode M L chk.callerStructureFree = some x → encodeStep L P v senv S inp = .ok t →
       t.out.Rel M L (shapes v) s x (step v s x) → Holds M (goal S inp t.out))
     (hf : f.all (· == x.kind) = true)
-    (hvars : ∀ q (h : q < (stepVals L v chk.callerData senv.nT i b x).length),
-      M.vars (b + q) = (stepVals L v chk.callerData senv.nT i b x)[q]) :
+    (hvars : ∀ q (h : q < (stepVals L v chk.callerStructureFree senv.nT i b x).length),
+      M.vars (b + q) = (stepVals L v chk.callerStructureFree senv.nT i b x)[q]) :
     (∀ a ∈ (unrollOne L P v senv goal S shown i b f).asserts, Holds M a) ∧
-      (unrollOne L P v senv goal S shown i b f).step.decode M L chk.callerData = some x := by
-  have hc := chk.callerData
+      (unrollOne L P v senv goal S shown i b f).step.decode M L chk.callerStructureFree = some x := by
+  have hc := chk.callerStructureFree
   obtain ⟨hval, hkn⟩ := hsh
   obtain ⟨vs, hvs'⟩ := Option.isSome_iff_exists.1 hvs
   obtain ⟨hcf, hsf, -, -, -, hstf⟩ := hfit
@@ -711,7 +711,7 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v
       obtain ⟨k, j, ⟨fx, rfl⟩, hhit⟩ := response_hit s to (toT := .int (Int.ofNat to)) hR.pending (by simp [Term.denote])
         senv.toStepEnv hf
       have htk : responseTy (shapes v)[k].result (shapes v)[k].rejection = ty := hty.symm
-      have htd : ty.isData = true := by
+      have htd : ty.isStructureFree = true := by
         simp only [unrollVals, inputVals] at hvs
         split at hvs
         · assumption
@@ -763,7 +763,7 @@ theorem unrollOne_covers [Runnable v] (hL : SortedLayout L) (goal : StepGoal L v
 end
 
 section
-variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (hc : v.caller.isData = true)
+variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (hc : v.caller.isStructureFree = true)
 
 def RunFits [Runnable v] : List IdV → State v → List (Input v) → Prop
   | _, _, [] => True
@@ -807,8 +807,8 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List A
 
 theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat)
     (f : Option (PickKind v)) (x : Input v) :
-    Forall2 (SortedIf L) (unrollOne L P v senv goal S shown i b f).tys (stepVals L v chk.callerData senv.nT i b x) ∧
-      ∀ t ∈ (unrollOne L P v senv goal S shown i b f).tys, t.isData = true := by
+    Forall2 (SortedIf L) (unrollOne L P v senv goal S shown i b f).tys (stepVals L v chk.callerStructureFree senv.nT i b x) ∧
+      ∀ t ∈ (unrollOne L P v senv goal S shown i b f).tys, t.isStructureFree = true := by
   have hat := placeKinds_at _ (b + 1) (unrollKinds_terms (L := L) (v := v) (shs := shapes v) (n := senv.nT) (ans := i != 0))
   rcases hp : placeKinds (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   rw [hp] at hat
@@ -816,21 +816,21 @@ theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v
   simp only [unrollOne, stepVals, hp]
   refine ⟨⟨fun _ => ⟨⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩⟩, forall2_flatMap_same inps fun y hy => ?_⟩, fun t ht => ?_⟩
   · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
-    exact kindVals_sorted chk.callerData hpk c x
+    exact kindVals_sorted chk.callerStructureFree hpk c x
   · simp only [List.singleton_append, List.mem_cons, List.mem_flatMap] at ht
     rcases ht with rfl | ⟨y, hy, ht⟩
     · rfl
     · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
-      exact unrollKinds_data chk.callerData hpk c t ht
+      exact unrollKinds_isStructureFree chk.callerStructureFree hpk c t ht
 
 theorem unrollOne_next_vals (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) (x : Input v) :
-    (unrollOne L P v senv .taken S shown i b f).next = b + (stepVals L v chk.callerData senv.nT i b x).length := by
+    (unrollOne L P v senv .taken S shown i b f).next = b + (stepVals L v chk.callerStructureFree senv.nT i b x).length := by
   rw [unrollOne_next senv S shown i b f, forall2_length (unrollOne_vals chk senv .taken S shown i b f x).1]
 
 theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option (PickKind v))) → fs.length = xs.length →
     (S : SymState L v (shapes v)) → (shown : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
-    Forall2 (SortedIf L) (unrollSteps L P v senv S shown i b fs).tys (runVals L v chk.callerData senv.nT i b xs) ∧
-      ∀ t ∈ (unrollSteps L P v senv S shown i b fs).tys, t.isData = true
+    Forall2 (SortedIf L) (unrollSteps L P v senv S shown i b fs).tys (runVals L v chk.callerStructureFree senv.nT i b xs) ∧
+      ∀ t ∈ (unrollSteps L P v senv S shown i b fs).tys, t.isStructureFree = true
   | [], [], _, _, _, _, _ => by simp [unrollSteps, runVals, Forall2]
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => by simp at h
   | x :: xs, f :: fs, hl, S, shown, i, b => by
@@ -849,11 +849,11 @@ theorem unrollSteps_covers [Runnable v] (hL : SortedLayout L) : (xs : List (Inpu
     (shown : List (Term .bool × Term (L.sort .id))) → (i b : Nat) → {s : State v} → {seen : List IdV} → StateRel M L (shapes v) S s →
     Step.PendingInv P s → (i = 0 → s.pending = []) → IdsExact M L shown seen →
     (∀ t ∈ (unrollSteps L P v senv S shown i b fs).tys, (L.sort? t).isSome = true) →
-    (unrollSteps L P v senv S shown i b fs).gaps = [] → RunFits L P v chk.callerData seen s xs →
-    (∀ q (h : q < (runVals L v chk.callerData senv.nT i b xs).length),
-      M.vars (b + q) = (runVals L v chk.callerData senv.nT i b xs)[q]) →
+    (unrollSteps L P v senv S shown i b fs).gaps = [] → RunFits L P v chk.callerStructureFree seen s xs →
+    (∀ q (h : q < (runVals L v chk.callerStructureFree senv.nT i b xs).length),
+      M.vars (b + q) = (runVals L v chk.callerStructureFree senv.nT i b xs)[q]) →
     (∀ a ∈ (unrollSteps L P v senv S shown i b fs).asserts, Holds M a) ∧
-      UnrollRun L M chk.callerData s (unrollSteps L P v senv S shown i b fs).steps xs ∧
+      UnrollRun L M chk.callerStructureFree s (unrollSteps L P v senv S shown i b fs).steps xs ∧
       StateRel M L (shapes v) (unrollSteps L P v senv S shown i b fs).last (run v s xs).1 ∧
       IdsExact M L (shown ++ (unrollSteps L P v senv S shown i b fs).steps.flatMap (·.shows))
         (runSeen v seen s xs)
@@ -873,8 +873,8 @@ theorem unrollSteps_covers [Runnable v] (hL : SortedLayout L) : (xs : List (Inpu
     dsimp only at hnext hlen
     simp only [unrollSteps, ho, runVals, ← hb'] at hsrt hnr hvars ⊢
     obtain ⟨hfit, hfits⟩ := hfits
-    have hvars1 : ∀ q (h : q < (stepVals L v chk.callerData senv.nT i b x).length),
-        M.vars (b + q) = (stepVals L v chk.callerData senv.nT i b x)[q] := fun q h => by
+    have hvars1 : ∀ q (h : q < (stepVals L v chk.callerStructureFree senv.nT i b x).length),
+        M.vars (b + q) = (stepVals L v chk.callerStructureFree senv.nT i b x)[q] := fun q h => by
       rw [hvars q (by simp; omega)]
       exact List.getElem_append_left h
     have hsrt1 : ∀ t ∈ (unrollOne L P v senv .taken S shown i b f).tys, (L.sort? t).isSome = true := by
@@ -891,7 +891,7 @@ theorem unrollSteps_covers [Runnable v] (hL : SortedLayout L) : (xs : List (Inpu
       (step_inv chk.sites chk.reach s hinv x)
       (fun h => by omega) (hs.append hshows) (fun t ht => hsrt t (List.mem_append_right _ ht))
       (List.append_eq_nil_iff.1 hnr).2 hfits fun q h => by
-        have e : b' + q = b + ((stepVals L v chk.callerData senv.nT i b x).length + q) := by omega
+        have e : b' + q = b + ((stepVals L v chk.callerStructureFree senv.nT i b x).length + q) := by omega
         rw [e, hvars _ (by simp; omega), List.getElem_append_right (by omega)]
         simp
     refine ⟨fun a ha => (List.mem_append.1 ha).elim (hc1.1 a) (ih.1 a), ⟨hc1.2, hat, ih.2.1⟩, ?_, ?_⟩
@@ -907,15 +907,15 @@ variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 theorem runs_covered [Runnable v] (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hnr : B.gaps = [])
-    {xs : List (Input v)} (hpk : PicksFit fs xs) (hfits : RunFits L P v chk.callerData [] (Step.State.init v) xs) :
+    {xs : List (Input v)} (hpk : PicksFit fs xs) (hfits : RunFits L P v chk.callerStructureFree [] (Step.State.init v) xs) :
     ∃ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) ∧ LayoutSorted L B.tys M ∧
-      UnrollRun L M chk.callerData (Step.State.init v) B.steps xs ∧ ∀ a ∈ B.asserts, Holds M a := by
+      UnrollRun L M chk.callerStructureFree (Step.State.init v) B.steps xs ∧ ∀ a ∈ B.asserts, Holds M a := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
   obtain ⟨hS0, hdts, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L P v senv h0
   simp only [extendBase, ht0, hv0, ha0, hs0, hr0, List.flatMap_nil, List.length_nil, List.nil_append] at hB
   have hv := unrollSteps_vals chk senv xs fs (forall2_length hpk) B0.last [] 0 0
-  have hcov := unrollSteps_covers (M := coverModel L (runVals L v chk.callerData senv.nT 0 0 xs)) chk senv hL xs fs hpk
+  have hcov := unrollSteps_covers (M := coverModel L (runVals L v chk.callerStructureFree senv.nT 0 0 xs)) chk senv hL xs fs hpk
     B0.last [] 0 0 (init_rel hS0) Step.init_inv (fun _ => rfl) IdsExact.nil
   rcases hr : unrollSteps L P v senv B0.last [] 0 0 fs with ⟨tys, asserts, steps, gaps, last⟩
   rw [hr] at hB hv hcov

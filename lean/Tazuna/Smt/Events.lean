@@ -42,7 +42,7 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     pure (⟨o.records, o.tables, o.nextId, gatePending f (news ++ rnews) ++ o.news, gateOwns f (oS ++ rown) ++ o.owns,
       o.queued, (f, y, ()) :: o.events⟩, andT (.ite f (andT ca (andT cm cr)) tt) c)
 
-def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : DataSite Γ (Ty.fn [t] (.list e)))
+def encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : StructureFreeSite Γ (Ty.fn [t] (.list e)))
     (σ : Codes L Γ) (ans : Code L t) : Except EncodeGap (List (Slot [L.sort e]) × Term .bool × Term .bool) := do
   let (oa, c1) ← site.code L σ
   let (evs, c2) ← oa (ans, ())
@@ -53,9 +53,9 @@ end
 section
 variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model} {r e : Ty}
 
-theorem onResponse_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : DataSite Γ (Ty.fn [t] (.list e))) {env : (Ty.tuple Γ).den0}
-    {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) (he : e.isData = true)
-    (ht : t.isData = true) (hnf : t.isFn = false) {a : t.den0} {ac : Code L t} (hac : Rel M L t (Ty.up _ ht a) ac)
+theorem onResponse_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : StructureFreeSite Γ (Ty.fn [t] (.list e))) {env : (Ty.tuple Γ).den0}
+    {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) (he : e.isStructureFree = true)
+    (ht : t.isStructureFree = true) (hnf : t.isFn = false) {a : t.den0} {ac : Code L t} (hac : Rel M L t (Ty.up _ ht a) ac)
     {S : List (Slot [L.sort e])} {c1 c2 : Term .bool} (h : encodeOnResponse L EL site σ ac = .ok (S, c1, c2)) :
     (Holds M c1 ↔ ((site.fn env).fits L.count).1) ∧
       (Holds M c1 → (Holds M c2 ↔ (site.fn env).appFits L.count ⟨a, ()⟩)) ∧
@@ -64,8 +64,8 @@ theorem onResponse_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]
   obtain ⟨⟨oa, c1'⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨evs, c2'⟩, h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  have hta : (Ty.tuple [t]).isData = true := by simp [Ty.isData, Ty.isDatas, ht]
-  have hle : (Ty.list e).isData = true := by simp [Ty.isData, he]
+  have hta : (Ty.tuple [t]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, ht]
+  have hle : (Ty.list e).isStructureFree = true := by simp [Ty.isStructureFree, he]
   have hargs := rels1 ht hta hac
   refine ⟨(site.code_exact hσ hΓf h1).1,
     fun hc1 => site.app_exact hσ hΓf h1 hc1 (by simpa using hnf) _ _ hargs h2, fun hc1 hc2 => ?_⟩
@@ -149,7 +149,7 @@ theorem machinesRel_pick {v : ServiceV} {f : Term .bool} {b : Bool} (hf : f.deno
   | m :: ms, .cons a as, .cons x xs, .cons insts sms, h => by
     have hd : (Term.share (.ite f a x)).denote M = (if b then a else x).denote M := by
       cases b <;> simp [Term.denote, hf, Val.toBool]
-    have h' : (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) ((if b then a else x).denote M) ∧
+    have h' : (∃ tbl, RelV L m.table (Ty.up _ m.table_isStructureFree tbl) ((if b then a else x).denote M) ∧
         insts = instancesIn m tbl) ∧ MachinesRel M L ms (if b then as else xs) sms := by
       cases b <;> exact h
     obtain ⟨⟨tbl, htbl, hsm⟩, hrest⟩ := h'
@@ -198,14 +198,14 @@ theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca0 : Term .bool} (hap : v.apply.code L = .ok (apply, ca0))
     (hca0 : Holds M ca0) (senv : ServiceEnv L P v shs) {now : Term .int} :
     (S : List (Slot [L.sort v.event])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
-    (evs : List v.event.den0) → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv →
+    (evs : List v.event.den0) → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_isStructureFree)) sv →
     (s : State v) → now.denote M = .int s.now →
-    {records : Term (L.sort v.records)} → RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M) →
+    {records : Term (L.sort v.records)} → RelV L v.records (Ty.up _ v.records_isStructureFree s.records) (records.denote M) →
     {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} → MachinesRel M L v.machines xs s.machines → {n q : Term .int} →
     {o : EventsOut L v shs} → {c : Term .bool} → encodeEvents L v shs senv apply now S records xs n q = .ok (o, c) →
     (Holds M c ↔ eventsFit L.count s evs) ∧
     (∀ {n0 q0 : Nat}, n.denote M = .int n0 → q.denote M = .int q0 → Holds M c →
-      RelV L v.records (Ty.up _ v.records_data (Step.reactAll s evs).1.records) (o.records.denote M) ∧
+      RelV L v.records (Ty.up _ v.records_isStructureFree (Step.reactAll s evs).1.records) (o.records.denote M) ∧
       MachinesRel M L v.machines o.tables (Step.reactAll s evs).1.machines ∧
       o.nextId.denote M = .int ((n0 + (Step.externalRequests (Step.reactAll s evs).2).length : Nat) : Int) ∧
       NewsRel M L shs v.declared o.news (Step.externalRequests (Step.reactAll s evs).2) n0 ∧
@@ -225,9 +225,9 @@ theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     change [yT.denote M] = vs at hys
     have hor : ∀ m ∈ v.machines, m.key.orderable = true := fun m hm => (chk.keys m hm).1
     have happ := v.apply.code_fn hap hca0
-    have hcd : (Ty.applyContext v.records).isData = true := by
+    have hcd : (Ty.applyContext v.records).isStructureFree = true := by
       have h := v.apply.ht
-      simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+      simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
       exact h.1.1
     obtain ⟨ctxT, h0, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨r', ca⟩, h3, henc⟩ := bind_ok.1 henc
@@ -248,7 +248,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     · rw [holds_andT]
       cases b with
       | false =>
-        have hrec' : RelV L v.records (Ty.up _ v.records_data s.records)
+        have hrec' : RelV L v.records (Ty.up _ v.records_isStructureFree s.records)
             ((Term.share (.ite f rtT.share recordsT)).denote M) := by
           simpa [Term.denote, hf, Val.toBool] using hrec
         have hms' := machinesRel_pick hf v.machines (outs.map (·.table)) xs s.machines
@@ -263,35 +263,35 @@ theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
           have ht : yT.denote M = z := by simpa [Term.denotes] using hys.trans hz
           rw [holds_ite_tt (b := true) (by simp [hf, Val.toBool])]
           simp only [true_implies, eventsFit]
-          have hevT : RelV L v.event (Ty.up _ v.event_data ev) (yT.share.denote M) := by
+          have hevT : RelV L v.event (Ty.up _ v.event_isStructureFree ev) (yT.share.denote M) := by
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
-            (rel_ofSorted? h1 _).2 (rctx_rel hcd v.records_data hrec hnow h0)
-          have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofSorted? h2 _).2 hevT
+            (rel_ofSorted? h1 _).2 (rctx_rel hcd v.records_isStructureFree hrec hnow h0)
+          have hec : Smt.Rel M L v.event (Ty.up _ v.event_isStructureFree ev) ec := (rel_ofSorted? h2 _).2 hevT
           have e1 : Holds M ca ↔ v.apply.appFits L.count (.inl (s.records, s.now, ()), ev, ()) :=
             v.apply.app_exact hap hca0 (by
               intro t ht
               simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
               rcases ht with rfl | rfl
               · exact ofSorted_notFn h1
-              · exact ofSorted_notFn h2) _ _ (rels2 hcd v.event_data v.apply.args_data hrc hec) h3
-          have hrt : Holds M ca → RelV L v.records (Ty.up _ v.records_data recs') (rtT.share.denote M) := fun hca => by
-            have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
-            erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
+              · exact ofSorted_notFn h2) _ _ (rels2 hcd v.event_isStructureFree v.apply.args_isStructureFree hrc hec) h3
+          have hrt : Holds M ca → RelV L v.records (Ty.up _ v.records_isStructureFree recs') (rtT.share.denote M) := fun hca => by
+            have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_isStructureFree ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
+            erw [up_app2 hcd v.event_isStructureFree v.records_isStructureFree v.apply.ht] at hr'
             rw [Term.denote_share]; exact (rel_sorted? h4 _).1 hr'
           have e2 : ∀ hca : Holds M ca, (Holds M cm ↔ ∀ sm ∈ s.machines.toSigma, machineFits L.count sm recs' s.now ev) :=
             fun hca => (machines_encode recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines outs hms
               hor h5).1
           have e3 : ∀ hca : Holds M ca, (Holds M cr ↔ ∀ x ∈ v.reactions, (x.react.fits L.count).1 ∧
               x.react.appFits L.count (.inl (recs', s.now, ()), ev, ())) :=
-            fun hca => (reactions_encode chk.sites hshs senv.owners senv.toStepEnv recs' s.now ev v.records_data v.event_data
+            fun hca => (reactions_encode chk.sites hshs senv.owners senv.toStepEnv recs' s.now ev v.records_isStructureFree v.event_isStructureFree
               (hrt hca) hnow hevT v.reactions chk.reactions (fun x hx req he => hshp _ (Step.reaction_from hx he)) h7).1
           have e4 : ∀ (hca : Holds M ca) (hcm : Holds M cm), (Holds M c' ↔ eventsFit L.count (Step.react s ev).1 evs) :=
             fun hca hcm => by
               have hrel := (machines_encode recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines
                 outs hms hor h5).2 hcm
-              have hrec' : RelV L v.records (Ty.up _ v.records_data recs')
+              have hrec' : RelV L v.records (Ty.up _ v.records_isStructureFree recs')
                   ((Term.share (.ite f rtT.share recordsT)).denote M) := by
                 simpa [Term.denote, hf, Val.toBool] using hrt hca
               have hms' := machinesRel_pick hf v.machines (outs.map (·.table)) xs _
@@ -313,7 +313,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
         simp [Step.externalRequests, Step.queuedOf, List.filter_append, List.filterMap_append]
       cases b with
       | false =>
-        have hrec' : RelV L v.records (Ty.up _ v.records_data s.records)
+        have hrec' : RelV L v.records (Ty.up _ v.records_isStructureFree s.records)
             ((Term.share (.ite f rtT.share recordsT)).denote M) := by
           simpa [Term.denote, hf, Val.toBool] using hrec
         have hms' := machinesRel_pick hf v.machines (outs.map (·.table)) xs s.machines
@@ -334,15 +334,15 @@ theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
           have hc1' : Holds M (andT ca (andT cm cr)) := by simpa [Holds, Term.denote, hf, Val.toBool] using hc1
           obtain ⟨hca, hcm, hcr⟩ : Holds M ca ∧ Holds M cm ∧ Holds M cr := by
             rw [holds_andT, holds_andT] at hc1'; exact hc1'
-          have hevT : RelV L v.event (Ty.up _ v.event_data ev) (yT.share.denote M) := by
+          have hevT : RelV L v.event (Ty.up _ v.event_isStructureFree ev) (yT.share.denote M) := by
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
-            (rel_ofSorted? h1 _).2 (rctx_rel hcd v.records_data hrec hnow h0)
-          have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofSorted? h2 _).2 hevT
-          have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
-          erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
-          have hrt : RelV L v.records (Ty.up _ v.records_data recs') (rtT.share.denote M) := by
+            (rel_ofSorted? h1 _).2 (rctx_rel hcd v.records_isStructureFree hrec hnow h0)
+          have hec : Smt.Rel M L v.event (Ty.up _ v.event_isStructureFree ev) ec := (rel_ofSorted? h2 _).2 hevT
+          have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_isStructureFree ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
+          erw [up_app2 hcd v.event_isStructureFree v.records_isStructureFree v.apply.ht] at hr'
+          have hrt : RelV L v.records (Ty.up _ v.records_isStructureFree recs') (rtT.share.denote M) := by
             rw [Term.denote_share]; exact (rel_sorted? h4 _).1 hr'
           have hrel := (machines_encode recs' s.now ev hrt hnow hevT v.machines senv.machines xs s.machines outs hms
             (fun m hm => (chk.keys m hm).1) h5).2 hcm
@@ -366,9 +366,9 @@ theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
           have hnews1' : NewsRel M L shs v.declared news (Step.externalRequests (startedBy s recs' ev)) n0 := hnews1
           have hown1' : OwnRel M L oS (Step.queuedOf (startedBy s recs' ev)) q0 := hown1
           obtain ⟨hnR, hnews2, hqR, hown2⟩ := (reactions_encode chk.sites hshs senv.owners senv.toStepEnv recs' s.now ev
-            v.records_data v.event_data hrt hnow hevT v.reactions chk.reactions
+            v.records_isStructureFree v.event_isStructureFree hrt hnow hevT v.reactions chk.reactions
             (fun x hx req he => hshp _ (Step.reaction_from hx he)) h7).2 hnT hqT hcr
-          have hrec' : RelV L v.records (Ty.up _ v.records_data recs')
+          have hrec' : RelV L v.records (Ty.up _ v.records_isStructureFree recs')
               ((Term.share (.ite f rtT.share recordsT)).denote M) := by
             simpa [Term.denote, hf, Val.toBool] using hrt
           have hms' := machinesRel_pick hf v.machines (outs.map (·.table)) xs _

@@ -115,7 +115,7 @@ theorem deadlineVerdict_within [Runnable v] (chk : Checked P v) (he : v.Equivari
     (h : deadlineVerdict (rs.map (·.2)) fits ks = .proved ∨ deadlineVerdict (rs.map (·.2)) fits ks = .withinBounds)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) xs)
-    (hscope : Step.EachStep (DeadlineScope L P senv coded chk.callerData deadline) (Step.State.init v) xs) :
+    (hscope : Step.EachStep (DeadlineScope L P senv coded chk.callerStructureFree deadline) (Step.State.init v) xs) :
     ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Result.moment) :=
   deadline_scoped chk he senv (deadlineVerdict_lines hr h) hinit xs hvalid hscope
 

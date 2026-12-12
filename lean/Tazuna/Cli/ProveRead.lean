@@ -528,7 +528,7 @@ theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Faul
     (has : ∀ a ∈ lineAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is) (x : Input r.sv.v)
     (hfit : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1)
-    (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome)
+    (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
     (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
   let ⟨_, _, hr, hv⟩ := h
@@ -539,7 +539,7 @@ theorem within_deadline {n : String} (h : r.ProvesWithin (.deadline n)) (firing 
     (unproved : List Target) :
     ∃ deadline ∈ r.sv.v.deadlines, deadline.name = n ∧ ∀ xs,
       (∀ a ∈ lineAssumes firing unproved (.deadline n), a.Holds (Step.State.init r.sv.v) xs) →
-      Step.EachStep (DeadlineScope r.sv.L r.c.P r.sv.senv r.sv.coded (r.c.checked r.sv.v r.sv.mem).callerData deadline)
+      Step.EachStep (DeadlineScope r.sv.L r.c.P r.sv.senv r.sv.coded (r.c.checked r.sv.v r.sv.mem).callerStructureFree deadline)
         (Step.State.init r.sv.v) xs →
       ¬ deadline.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
   let ⟨deadline, hm, hn, _, _, _, _, hrs, hv⟩ := h
@@ -552,7 +552,7 @@ theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init r.sv.v) (is ++ [x]))
     (hfit : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1)
-    (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome)
+    (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
     (hxb : r.sv.L.written.input x = true) :
     ¬ Hits r.sv.v g x (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x) :=
   let ⟨hg, hown, hl⟩ := h

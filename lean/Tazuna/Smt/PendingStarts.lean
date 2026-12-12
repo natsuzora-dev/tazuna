@@ -164,7 +164,7 @@ theorem externalSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty}
     (S : List (Slot [L.sort (.dsl .request [e])])) → (sv : List (Bool × List Val)) → (reqs : List (RequestV e)) →
     SlotsDen M S sv → Holds2 (EBag L (.dsl .request [e])) reqs sv → (∀ x ∈ reqs, x.Reach P) →
     (∀ x ∈ reqs, ShapedFrom shs ds snd x) → (∀ x ∈ reqs, x.isExternal = true) →
-    (reqs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelData L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M)))) →
+    (reqs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelStructureFree L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M)))) →
     {n : Term .int} → {n0 : Nat} →
     n.denote M = .int n0 →
     (externalSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S n).2.denote M = .int ((n0 + reqs.length : Nat) : Int) ∧
@@ -287,7 +287,7 @@ theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : 
     (hS : SlotsDen M LS sv)
     (hh : Holds2 (EBag L (.dsl .request [e])) reqs sv) (hr : ∀ x ∈ reqs, x.Reach P)
     (hat : ∀ x ∈ reqs, ShapedFrom shs ds snd x)
-    (hK : reqs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelData L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M))))
+    (hK : reqs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelStructureFree L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M))))
     {n q : Term .int} {n0 q0 : Nat} (hn : n.denote M = .int n0) (hq : q.denote M = .int q0) :
     let SP := splitItems L e LS
     let R := externalSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT SP.1 n
@@ -357,8 +357,8 @@ def StartsRel (M : Model) (L : Layout) (once : Bool) :
   | m :: ms, .cons st sts, .cons reqs reqss => StartSlots M L once m st reqs ∧ StartsRel M L once ms sts reqss
 
 theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev : v.event.den0) {records : Term (L.sort v.records)} {now : Term .int} {evT : Term (L.sort v.event)}
-    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    (hevT : RelV L v.event (Ty.up _ v.event_data ev) (evT.denote M)) {hrT : v.records.termCoded = true}
+    (hrec : RelV L v.records (Ty.up _ v.records_isStructureFree recs) (records.denote M)) (hnow : now.denote M = .int tnow)
+    (hevT : RelV L v.event (Ty.up _ v.event_isStructureFree ev) (evT.denote M)) {hrT : v.records.termCoded = true}
     {heT : v.event.termCoded = true} :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
@@ -383,7 +383,7 @@ theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev 
     refine ⟨.cons (Step.machineStep recs tnow ev m (instancesIn m tbl)).2 reqss, ⟨⟨m.key.den0, id,
       startedOf m (instancesOf m tbl) recs tnow ev, E, _, svX, hX, hh, hEp,
       sortBy_dedup_lt hko (m.instances.fn (recs, ())), (fun h => by cases h),
-      machineStep_requests m (Ty.plain_of_orderable _ ho) (instancesIn m tbl) recs tnow ev⟩, hst⟩, ?_⟩
+      machineStep_requests m (Ty.isKeyable_of_orderable _ ho) (instancesIn m tbl) recs tnow ev⟩, hst⟩, ?_⟩
     simp [hfl]
 
 section
@@ -538,7 +538,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
       intro w _ a _ ha
       obtain ⟨zk, z, hz, hk, -⟩ := ha
       simp only [List.cons.injEq, and_true] at hz
-      have hk' : RelV L m.key (Ty.up _ m.key_data (κ a)) (w.key.denote M) := hz.1 ▸ hk
+      have hk' : RelV L m.key (Ty.up _ m.key_isStructureFree (κ a)) (w.key.denote M) := hz.1 ▸ hk
       have s1 := rank_sum m κ F (fun a => (H a).length) cR hord hk' st svX E hX hh hcR
       have s2 := rank_sum m κ F (fun a => (Q a).length) cO hord hk' st svX E hX hh hcO
       simp only [rankBase, List.map_map, Function.comp_def, Term.denote_share, Term.denote, hn, hq, s1, s2, Val.toInt]

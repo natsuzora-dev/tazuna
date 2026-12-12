@@ -199,7 +199,7 @@ section Canon
 attribute [local instance] lexOrd
 
 mutual
-/-- A data value as a term, with each fresh id's step counter renamed by `σ` and each instant moved by `δ`
+/-- A structure-free value as a term, with each fresh id's step counter renamed by `σ` and each instant moved by `δ`
 milliseconds. -/
 def Ty.canonBy (σ : Nat → Nat) (δ : Int) : (t : Ty) → t.den0 → ErlangTerm
   | .int, n | .span, n => .int n
@@ -239,7 +239,7 @@ theorem Ty.canonAltsBy_tag (σ : Nat → Nat) (δ : Int) : (k : Nat) → (vs : L
     obtain ⟨m, hm, rest, h⟩ := Ty.canonAltsBy_tag σ δ (k + 1) vs y
     exact ⟨m, by omega, rest, h⟩
 
-/-- A data value as a term that two values share exactly when `==` holds between them, on comparable types. -/
+/-- A structure-free value as a term that two values share exactly when `==` holds between them, on comparable types. -/
 abbrev Ty.canon (t : Ty) (x : t.den0) : ErlangTerm := Ty.canonBy _root_.id 0 t x
 abbrev Ty.canons (ts : List Ty) (x : (Ty.semsWith Dsl.base ts).1) : List ErlangTerm := Ty.canonsBy _root_.id 0 ts x
 abbrev Ty.canonFields (fs : List (Field Ty)) (x : (Ty.semFieldsWith Dsl.base fs).1) : List ErlangTerm :=
@@ -667,20 +667,20 @@ theorem Multi.congr {α β : Type} {r r' : α → β → Prop} (h : ∀ a b, r a
   ⟨Multi.imp fun a b => (h a b).1, Multi.imp fun a b => (h a b).2⟩
 
 mutual
-theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isData = true) → (x y : t.den0) →
+theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isStructureFree = true) → (x y : t.den0) →
     (Ty.relV R t (Ty.up t h x) (Ty.up t h y) ↔ Ty.rel0 R t x y)
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => Iff.rfl
   | .list t, h, xs, ys => by
-    have ht : t.isData = true := h
+    have ht : t.isStructureFree = true := h
     rw [Ty.up_list t h ht, Ty.up_list t h ht]
     exact forall2_map_iff.trans (forall2_congr (Ty.relV_up t ht))
   | .bag t, h, xs, ys => by
-    have ht : t.isData = true := h
+    have ht : t.isStructureFree = true := h
     rw [Ty.up_bag t h ht, Ty.up_bag t h ht]
     exact (Multi.map_iff (Ty.up_down t ht) (Ty.down_up t ht)).trans (Multi.congr (Ty.relV_up t ht))
   | .table k v, h, x, y => by
-    have hk : k.isData = true := (Bool.and_eq_true _ _ ▸ h).1
-    have hv : v.isData = true := (Bool.and_eq_true _ _ ▸ h).2
+    have hk : k.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
+    have hv : v.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
     show Multi _ (Ty.up _ h x).1 (Ty.up _ h y).1 ↔ Multi _ x.1 y.1
     rw [Ty.up_table k v h hk hv, Ty.up_table k v h hk hv]
     refine (Multi.map_iff (g := fun p => (Ty.down k hk p.1, Ty.down v hv p.2))
@@ -689,8 +689,8 @@ theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isData = true) → (x y : 
   | .tuple ts, h, x, y => Ty.relsV_up ts h x y
   | .adt k a vs, h, x, y => Ty.relAltsV_up k a vs h x y
   | .fn ps r, h, f, g => by
-    have hps : (Ty.tuple ps).isData = true := (Bool.and_eq_true _ _ ▸ h).1
-    have hr : r.isData = true := (Bool.and_eq_true _ _ ▸ h).2
+    have hps : (Ty.tuple ps).isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
+    have hr : r.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
     show (∀ xs ys, _ → _) ↔ (∀ xs ys, _ → _)
     constructor
     · intro H xs ys hxy
@@ -701,39 +701,39 @@ theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isData = true) → (x y : 
       rw [← Ty.up_down _ hps xs, ← Ty.up_down _ hps ys] at hxy ⊢
       erw [Ty.up_fn ps r h hps hr, Ty.up_fn ps r h hps hr]
       exact (Ty.relV_up r hr _ _).2 (H _ _ ((Ty.relsV_up ps hps _ _).1 hxy))
-  | .dsl k _, h, _, _ => by cases k <;> simp [Ty.isData] at h; exact Iff.rfl
+  | .dsl k _, h, _, _ => by cases k <;> simp [Ty.isStructureFree] at h; exact Iff.rfl
 termination_by t => sizeOf t
-theorem Ty.relsV_up {R : ValRen} : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (x y : (Ty.tuple ts).den0) →
+theorem Ty.relsV_up {R : ValRen} : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true) → (x y : (Ty.tuple ts).den0) →
     (Ty.relsWith Dsl.val (Dsl.relV R) R ts (Ty.up (.tuple ts) h x) (Ty.up (.tuple ts) h y) ↔
       Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y)
   | [], _, _, _ => Iff.rfl
   | t :: ts, h, x, y => by
-    have ht : t.isData = true := (Bool.and_eq_true _ _ ▸ h).1
-    have hts : (Ty.tuple ts).isData = true := (Bool.and_eq_true _ _ ▸ h).2
+    have ht : t.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
+    have hts : (Ty.tuple ts).isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
     rw [Ty.up_tuple t ts h ht hts x, Ty.up_tuple t ts h ht hts y]
     exact and_congr (Ty.relV_up t ht x.1 y.1) (Ty.relsV_up ts hts x.2 y.2)
 termination_by ts => sizeOf ts
 theorem Ty.relAltsV_up {R : ValRen} (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) →
-    (h : (Ty.adt k a vs).isData = true) → (x y : (Ty.adt k a vs).den0) →
+    (h : (Ty.adt k a vs).isStructureFree = true) → (x y : (Ty.adt k a vs).den0) →
     (Ty.relAltsWith Dsl.val (Dsl.relV R) R vs (Ty.up _ h x) (Ty.up _ h y) ↔
       Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y)
   | [], _, x, _ => nomatch x
   | ⟨_, fs⟩ :: vs, h, .inl x, .inl y => by
-    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by
-      have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isDataFields_iff] at this
+    have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by
+      have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isStructureFreeFields_iff] at this
     rw [Ty.up_inl k a fs vs h hfs x, Ty.up_inl k a fs vs h hfs y]
     show Ty.relFieldsWith _ _ _ fs _ _ ↔ Ty.relFieldsWith _ _ _ fs _ _
     rw [Ty.relFieldsWith_iff, Ty.relFieldsWith_iff]; erw [Fields.toDens_ofDens, Fields.toDens_ofDens]
     exact Ty.relsV_up _ hfs _ _
   | ⟨_, fs⟩ :: vs, h, .inr x, .inr y => by
-    have hvs : (Ty.adt k a vs).isData = true := (Bool.and_eq_true _ _ ▸ h).2
+    have hvs : (Ty.adt k a vs).isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
     rw [Ty.up_inr k a fs vs h hvs x, Ty.up_inr k a fs vs h hvs y]
     exact Ty.relAltsV_up k a vs hvs x y
   | ⟨_, fs⟩ :: vs, h, .inl x, .inr y => by
-    rw [Ty.up_inl k a fs vs h (by have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isDataFields_iff] at this) x, Ty.up_inr k a fs vs h (Bool.and_eq_true _ _ ▸ h).2 y]
+    rw [Ty.up_inl k a fs vs h (by have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isStructureFreeFields_iff] at this) x, Ty.up_inr k a fs vs h (Bool.and_eq_true _ _ ▸ h).2 y]
     exact Iff.rfl
   | ⟨_, fs⟩ :: vs, h, .inr x, .inl y => by
-    rw [Ty.up_inr k a fs vs h (Bool.and_eq_true _ _ ▸ h).2 x, Ty.up_inl k a fs vs h (by have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isDataFields_iff] at this) y]
+    rw [Ty.up_inr k a fs vs h (Bool.and_eq_true _ _ ▸ h).2 x, Ty.up_inl k a fs vs h (by have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isStructureFreeFields_iff] at this) y]
     exact Iff.rfl
 termination_by vs => sizeOf vs
 decreasing_by all_goals first

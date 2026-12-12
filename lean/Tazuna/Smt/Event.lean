@@ -4,20 +4,20 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-structure EventData (v : ServiceV) (i : Fin v.subscriptions.length) : Prop where
-  records : v.records.isData = true
-  event : v.event.isData = true
-  value : (v.subscriptions.get i).event.isData = true
+structure EventStructureFree (v : ServiceV) (i : Fin v.subscriptions.length) : Prop where
+  records : v.records.isStructureFree = true
+  event : v.event.isStructureFree = true
+  value : (v.subscriptions.get i).event.isStructureFree = true
 
-theorem _root_.Tazuna.Ir.ServiceV.eventData (v : ServiceV) (i : Fin v.subscriptions.length) : EventData v i :=
-  ⟨v.records_data, v.event_data, (v.subscriptions.get i).event_data⟩
+theorem _root_.Tazuna.Ir.ServiceV.eventStructureFree (v : ServiceV) (i : Fin v.subscriptions.length) : EventStructureFree v i :=
+  ⟨v.records_isStructureFree, v.event_isStructureFree, (v.subscriptions.get i).event_isStructureFree⟩
 
 section
-variable {v : ServiceV} {i : Fin v.subscriptions.length} (hd : EventData v i)
+variable {v : ServiceV} {i : Fin v.subscriptions.length} (hd : EventStructureFree v i)
 include hd
 
-theorem EventData.wrapArgs : (Ty.tuple [(v.subscriptions.get i).event]).isData = true := by
-  simp only [Ty.isData, Ty.isDatas, hd.value, Bool.and_self]
+theorem EventStructureFree.wrapArgs : (Ty.tuple [(v.subscriptions.get i).event]).isStructureFree = true := by
+  simp only [Ty.isStructureFree, Ty.isStructureFrees, hd.value, Bool.and_self]
 
 end
 
@@ -38,19 +38,19 @@ variable {L : Layout} {P : List AnySite} {T : List TypeDecl} {M : Model}
 
 theorem wrap_encode {v : ServiceV} (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0)
     {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} {cw : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w, cw))
-    (hcw : Holds M cw) {sv : Term (L.sort _)} (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M)) {et : Term (L.sort v.event)} {c : Term .bool}
+    (hcw : Holds M cw) {sv : Term (L.sort _)} (hsv : RelV L _ (Ty.up _ ((v.eventStructureFree i)).value value) (sv.denote M)) {et : Term (L.sort v.event)} {c : Term .bool}
     {tys : TermTys v} (henc : encodeWrap tys w sv = .ok (et, c)) :
     (Holds M c ↔ (v.subscriptions.get i).wrap.appFits L.count (value, ())) ∧
-    (Holds M c → RelV L v.event (Ty.up _ v.event_data ((v.subscriptions.get i).wrap.fn (value, ()))) (et.denote M)) := by
+    (Holds M c → RelV L v.event (Ty.up _ v.event_isStructureFree ((v.subscriptions.get i).wrap.fn (value, ()))) (et.denote M)) := by
   obtain ⟨⟨ev, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   generalize hvcE : Code.ofSorted (L := L) _ sv (tys.subscriptions _ (List.get_mem _ i)) = vc at h2
   have h1 : Code.ofSorted? (L := L) _ sv = some vc := by rw [← hvcE]; exact Code.ofSorted?_some
-  have hvc : Smt.Rel M L _ (Ty.up _ ((v.eventData i)).value value) vc := (rel_ofSorted? h1 _).2 hsv
+  have hvc : Smt.Rel M L _ (Ty.up _ ((v.eventStructureFree i)).value value) vc := (rel_ofSorted? h1 _).2 hsv
   refine ⟨(v.subscriptions.get i).wrap.app_exact hw hcw (by simpa using ofSorted_notFn h1) _ _
-    (rels1 ((v.eventData i)).value ((v.eventData i)).wrapArgs hvc) h2, fun hc => ?_⟩
-  have hev := (v.subscriptions.get i).wrap.code_fn hw hcw _ (vc, ()) (rels1 ((v.eventData i)).value ((v.eventData i)).wrapArgs hvc) ev c h2 hc
-  erw [Ty.up_fn _ _ _ ((v.eventData i)).wrapArgs v.event_data] at hev
+    (rels1 ((v.eventStructureFree i)).value ((v.eventStructureFree i)).wrapArgs hvc) h2, fun hc => ?_⟩
+  have hev := (v.subscriptions.get i).wrap.code_fn hw hcw _ (vc, ()) (rels1 ((v.eventStructureFree i)).value ((v.eventStructureFree i)).wrapArgs hvc) ev c h2 hc
+  erw [Ty.up_fn _ _ _ ((v.eventStructureFree i)).wrapArgs v.event_isStructureFree] at hev
   exact (rel_sorted _).1 hev
 
 end
@@ -78,7 +78,7 @@ theorem event_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
     {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} {cw0 : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w, cw0))
     (hcw0 : Holds M cw0) {S : SymState L v shs} (hR : StateRel M L shs S s) {sv : Term (L.sort _)}
-    (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M))
+    (hsv : RelV L _ (Ty.up _ ((v.eventStructureFree i)).value value) (sv.denote M))
     (senv : ServiceEnv L P v shs)
     {o : FinishOut L v shs} {c : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
@@ -101,7 +101,7 @@ theorem event_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   obtain ⟨⟨fo, cf⟩, hf, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have ew := wrap_encode i value hw hcw0 hsv hwr
-  have hevT : Holds M cw → Forall2 (fun ev y => ∃ z, y = [z] ∧ RelV L v.event (Ty.up _ v.event_data ev) z) [ev]
+  have hevT : Holds M cw → Forall2 (fun ev y => ∃ z, y = [z] ∧ RelV L v.event (Ty.up _ v.event_isStructureFree ev) z) [ev]
       (occupied [(true, [et.denote M])]) := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩
   have e2 : ∀ hcw : Holds M cw, (Holds M ce' ↔ eventsFit L.count s [ev]) := fun hcw =>
     (events_encode chk hshs hshp g1 hc1 senv [(.bool true, et, ())] [(true, [et.denote M])]

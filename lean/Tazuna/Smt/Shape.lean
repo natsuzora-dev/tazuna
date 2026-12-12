@@ -49,16 +49,16 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {r e : Ty}
 
-theorem deq_iff (m : MachineV r e) (hpl : m.key.plain = true) (a b : m.key.den) :
+theorem deq_iff (m : MachineV r e) (hpl : m.key.isKeyable = true) (a b : m.key.den) :
     Ty.deq m.key a b = true ↔ a = b := by
-  rw [deq_down m, Ty.beq_plain _ hpl]
-  exact ⟨fun h => by rw [← Ty.up_down _ m.key_data a, h, Ty.up_down], fun h => h ▸ rfl⟩
+  rw [deq_down m, Ty.beq_isKeyable _ hpl]
+  exact ⟨fun h => by rw [← Ty.up_down _ m.key_isStructureFree a, h, Ty.up_down], fun h => h ▸ rfl⟩
 
 theorem keys_of_erls (m : MachineV r e) (hor : m.key.orderable = true) (ho : m.key.ordered = true)
     {l : List (Step.Instance m)} {ks : List m.key.den0}
     (h : l.map (fun i => Ty.erl m.key i.key) = ks.map (Ty.erl m.key)) : l.map (·.key) = ks := by
   have hinj : Function.Injective (Ty.erl m.key) := fun a b hab =>
-    (Ty.beq_plain _ (Ty.plain_of_orderable _ hor) a b).1 ((Ty.erl_iff m.key ho a b).2 hab)
+    (Ty.beq_isKeyable _ (Ty.isKeyable_of_orderable _ hor) a b).1 ((Ty.erl_iff m.key ho a b).2 hab)
   induction l generalizing ks with
   | nil => cases ks <;> simp_all
   | cons i l ih =>
@@ -157,13 +157,13 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
 theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.den0) {records : Term (L.sort r)}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (tbl : m.table.den0) {x : Term (L.sort m.table)}
-    (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
+    (hrec : RelV L r (Ty.up _ m.records_isStructureFree recs) (records.denote M)) (tbl : m.table.den0) {x : Term (L.sort m.table)}
+    (htbl : RelV L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M))
     (hk : (instancesOf m tbl).map (·.key) = m.keysAt recs) {c : Term .bool} {hrT : r.termCoded = true}
     {hkT : m.key.termCoded = true} (henc : shapeT L hrT m hkT x records = .ok c) :
     Holds M c := by
-  have hpl := Ty.plain_of_orderable _ hor
-  have hkd := m.key_data
+  have hpl := Ty.isKeyable_of_orderable _ hor
+  have hkd := m.key_isStructureFree
   obtain ⟨⟨ic, c1⟩, g1, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨bag, c0⟩, h6, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨db, nb, dtb⟩, h8, henc⟩ := bind_ok.1 henc
@@ -174,22 +174,22 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
   generalize hrcd' : Code.ofSorted r records hrT = rcd at h6
   refine holds_ite_hit.2 fun hc => ?_
   obtain ⟨hc1, hc0⟩ := (holds_andT _ _).1 hc
-  have hbagd : (Ty.fn [r] (.bag m.key)).isData = true := m.instances.ht
+  have hbagd : (Ty.fn [r] (.bag m.key)).isStructureFree = true := m.instances.ht
   have hi := m.instances.code_fn g1 hc1
-  have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := hrcd' ▸ (rel_ofSorted _).2 hrec
-  have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, m.records_data]
-  have hbagT : (Ty.bag m.key).isData = true := by simp [Ty.isData, hkd]
+  have hrcd : Smt.Rel M L r (Ty.up _ m.records_isStructureFree recs) rcd := hrcd' ▸ (rel_ofSorted _).2 hrec
+  have hargs : (Ty.tuple [r]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, m.records_isStructureFree]
+  have hbagT : (Ty.bag m.key).isStructureFree = true := by simp [Ty.isStructureFree, hkd]
   have hbag : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) bag := by
     have hrels : Smt.Rels M L [r] (Ty.up (.tuple [r]) hargs (recs, ())) (rcd, ()) := by
       show Smt.Rel M L _ (Ty.up (.tuple [r]) hargs (recs, ())).1 rcd ∧ True
-      erw [Ty.up_tuple _ _ _ m.records_data rfl]; exact ⟨hrcd, trivial⟩
+      erw [Ty.up_tuple _ _ _ m.records_isStructureFree rfl]; exact ⟨hrcd, trivial⟩
     have := hi _ _ hrels bag c0 h6 hc0
     erw [Ty.up_fn _ _ _ hargs hbagT] at this
     exact this
   have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) bag :=
     hbag
   obtain ⟨svB, ysB, hSB, -, -, hpB, hyB⟩ := bag_view hbag' h8
-  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
+  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_isStructureFree tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' h1
   erw [← instSlotsOf_slot] at hS
   have hb : (ysB.map (Ty.down _ hkd)).Perm (m.instances.fn (recs, ())) := by
@@ -200,7 +200,7 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
   have hkeys : ∀ k, k ∈ (ys.map (instOfD m)).map (·.key) ↔ k ∈ ysB.map (Ty.down _ hkd) := fun k => by
     rw [((instancesOf_perm m tbl hp).map (fun i : Step.Instance m => i.key)).mem_iff, hk, MachineV.keysAt, Ty.sortBy,
       (List.mergeSort_perm _ _).mem_iff, hb.mem_iff]
-    exact mem_dedupBy (Ty.beq_plain _ hpl) _ k
+    exact mem_dedupBy (Ty.beq_isKeyable _ hpl) _ k
   rw [holds_allT]
   intro t ht
   rcases List.mem_append.1 ht with ht | ht
@@ -218,7 +218,7 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
     exact congrArg _ hik
 
 theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : Term (L.sort v.records)}
-    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) :
+    (hrec : RelV L v.records (Ty.up _ v.records_isStructureFree recs) (records.denote M)) :
     (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered = true) →
     (∀ sm ∈ sms.toSigma, sm.2.1.map (fun i => Ty.erl sm.1.key i.key) = (sm.1.keysAt recs).map (Ty.erl sm.1.key)) →

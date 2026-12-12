@@ -92,7 +92,7 @@ abbrev sentList (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α 
     List (Requester × RequestV e) :=
   (F a).map (.machine m.name ⟨m.key, κ a⟩, ·)
 
-theorem machineStep_requests (m : MachineV r e) (hpl : m.key.plain = true) (insts : Step.Instances m)
+theorem machineStep_requests (m : MachineV r e) (hpl : m.key.isKeyable = true) (insts : Step.Instances m)
     (recs : r.den0) (tnow : Int) (ev : e.den0) :
     (Step.machineStep recs tnow ev m insts).2 =
       (Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))).flatMap
@@ -135,7 +135,7 @@ theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : �
 theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (RequestV e))
     (W : α → Nat) (cnt : StartSlot L m → Term .int)
     {ord : Term (L.sort m.key) → Term (L.sort m.key) → Term .bool × Term .bool} (hord : ordOf? L m.key = some ord)
-    {key0 : Term (L.sort m.key)} {k0 : m.key.den0} (hk0 : RelV L m.key (Ty.up _ m.key_data k0) (key0.denote M)) :
+    {key0 : Term (L.sort m.key)} {k0 : m.key.den0} (hk0 : RelV L m.key (Ty.up _ m.key_isStructureFree k0) (key0.denote M)) :
     (ws : List (StartSlot L m)) → (sv : List (Bool × List Val)) → (E : List α) →
     SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
     (∀ w ∈ ws, CountOk M L m κ F W w (cnt w)) →
@@ -163,7 +163,7 @@ theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α
         have hca := (hc w List.mem_cons_self).2 a hf hw
         obtain ⟨zk, z, hz, hk, -⟩ := hw
         simp only [List.cons.injEq, and_true] at hz
-        have hlt := ordOf_rel (M := M) L m.key w.key key0 ord hord m.key_data (κ a) k0 (hz.1 ▸ hk) hk0
+        have hlt := ordOf_rel (M := M) L m.key w.key key0 ord hord m.key_isStructureFree (κ a) k0 (hz.1 ▸ hk) hk0
         rw [List.map_cons, sumT]
         simp only [Term.denote, ih]
         simp only [hlt.1, hca, Val.toBool, Val.toInt]

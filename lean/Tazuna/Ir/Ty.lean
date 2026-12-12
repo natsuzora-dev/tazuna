@@ -391,23 +391,25 @@ def Ty.ofModel : Ty → Bool
   | _ => false
 
 mutual
-def Ty.isData : Ty → Bool
-  | .list t | .bag t => Ty.isData t
-  | .tuple ts => Ty.isDatas ts
-  | .fn ps r => Ty.isDatas ps && Ty.isData r
-  | .adt _ _ vs => Ty.isDatass vs
-  | .table k v => Ty.isData k && Ty.isData v
+/-- Whether no value of the type is a structure value: the type holds no `tazuna` type but `Fresh`. A function type
+is structure-free when its parameters and its result are. -/
+def Ty.isStructureFree : Ty → Bool
+  | .list t | .bag t => Ty.isStructureFree t
+  | .tuple ts => Ty.isStructureFrees ts
+  | .fn ps r => Ty.isStructureFrees ps && Ty.isStructureFree r
+  | .adt _ _ vs => Ty.isStructureFreess vs
+  | .table k v => Ty.isStructureFree k && Ty.isStructureFree v
   | .dsl k _ => k == .fresh
   | .int | .str | .bool | .param _ | .point _ | .span | .id => true
-def Ty.isDatas : List Ty → Bool
+def Ty.isStructureFrees : List Ty → Bool
   | [] => true
-  | t :: ts => Ty.isData t && Ty.isDatas ts
-def Ty.isDatass : List (Alt Ty) → Bool
+  | t :: ts => Ty.isStructureFree t && Ty.isStructureFrees ts
+def Ty.isStructureFreess : List (Alt Ty) → Bool
   | [] => true
-  | ⟨_, fs⟩ :: vs => Ty.isDataFields fs && Ty.isDatass vs
-def Ty.isDataFields : List (Field Ty) → Bool
+  | ⟨_, fs⟩ :: vs => Ty.isStructureFreeFields fs && Ty.isStructureFreess vs
+def Ty.isStructureFreeFields : List (Field Ty) → Bool
   | [] => true
-  | ⟨_, t⟩ :: fs => Ty.isData t && Ty.isDataFields fs
+  | ⟨_, t⟩ :: fs => Ty.isStructureFree t && Ty.isStructureFreeFields fs
 end
 
 mutual

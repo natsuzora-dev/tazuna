@@ -72,7 +72,7 @@ theorem query_unshown [Runnable v] {g : BehaviorTarget} (hg : g.byQuery v = fals
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : Model} {L : Layout} {P : List AnySite}
 
-theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.caller.isData = true} {x : Input v}
+theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.caller.isStructureFree = true} {x : Input v}
     (hx : inp.decode M L hc = some x) (s : State v) : (step v s x).events = [] ∧ (step v s x).out = [] := by
   cases inp with
   | query k caller payload =>
@@ -91,10 +91,10 @@ theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = tr
   | _ => simp [SymInput.silent] at h
 
 theorem mayShow_sound [Runnable v] {P : List AnySite} {g : BehaviorTarget} {inp : SymInput L v shs n}
-    (h : mayShow P g inp = false) {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
+    (h : mayShow P g inp = false) {hc : v.caller.isStructureFree = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {s : State v} (hs : Step.PendingInv P s) : ¬ Hits v g x (step v s x) := by
-  have hed : v.event.isData = true := by
-    have := v.apply.ht; simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at this; exact this.1.2.1
+  have hed : v.event.isStructureFree = true := by
+    have := v.apply.ht; simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at this; exact this.1.2.1
   have noEvents : ∀ i, eventDecl v = some i → inp.evs P i = some [] → (step v s x).events = [] := by
     intro i hi hns
     obtain ⟨hUser, a, vs, hev⟩ := eventDecl_some hi
@@ -150,7 +150,7 @@ theorem step_unshown [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (
     (hshow : ∀ q, showsAsk L g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk s) (hheld : Step.invariants s = [])
-    {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
+    {hc : v.caller.isStructureFree = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case)
     (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L P v s x)
@@ -178,7 +178,7 @@ theorem unshown_at [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv :
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     {F : Prop} (hF : F → StepFits L P v (run v (Step.State.init v) is).1 x)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L g P senv coded F inp)
-    (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
+    (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true)
     (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits v g x (step v (run v (Step.State.init v) is).1 x) := by
@@ -224,7 +224,7 @@ theorem unshown_within [Runnable v] (chk : Checked P v) (he : v.Equivariant) (se
     (is : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       ShowsLine L g P senv coded (StepFits L P v (run v (Step.State.init v) is).1 x) inp)
-    (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
+    (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true)
     (hno : ∀ f, (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits v g x (step v (run v (Step.State.init v) is).1 x) :=

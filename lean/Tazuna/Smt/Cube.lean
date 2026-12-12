@@ -189,14 +189,14 @@ theorem eachStep_last [Runnable v] {p : State v → Input v → Prop} {x : Input
     have ih := eachStep_last ys _ h2
     exact ⟨⟨h1, ih.1⟩, by simpa [run] using ih.2⟩
 
-theorem inputVals_isSome {hc : v.caller.isData = true} {x : Input v} (h : (unrollVals L hc x).isSome) :
+theorem inputVals_isSome {hc : v.caller.isStructureFree = true} {x : Input v} (h : (unrollVals L hc x).isSome) :
     (inputVals L hc x).isSome := by
   cases x <;> first | rfl | exact h
 
 theorem within_fits [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v}
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
-    (hkeys : Step.KeysOk s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerData x).isSome)
+    (hkeys : Step.KeysOk s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerStructureFree x).isSome)
     (hxb : L.written.input x = true) (hfit : StepFits L P v s x) : Within L (shapes v) (step v s x).state := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
@@ -211,11 +211,11 @@ theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv
     {coded : StateCoded L v}
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (ys : List (Input v))
-    (hvalid : Step.ValidRun (Step.State.init v) ys) (hin : RunIn L P v chk.callerData (Step.State.init v) ys) :
+    (hvalid : Step.ValidRun (Step.State.init v) ys) (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) ys) :
     Within L (shapes v) (run v (Step.State.init v) ys).1 := by
   have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
   suffices h : ∀ (xs : List (Input v)) (s : State v), Step.PendingInv P s → Step.StateBelowCounter s →
-      Step.invariants s = [] → Step.KeysOk s → Step.ValidRun s xs → RunIn L P v chk.callerData s xs →
+      Step.invariants s = [] → Step.KeysOk s → Step.ValidRun s xs → RunIn L P v chk.callerStructureFree s xs →
       Within L (shapes v) s → Within L (shapes v) (run v s xs).1 from
     h ys _ Step.init_inv (Step.init_supp he) hinit (Step.init_keys hord chk.idle) hvalid hin (within_init h0)
   intro xs
@@ -228,7 +228,7 @@ theorem within_runIn [Runnable v] (chk : Checked P v) (he : v.Equivariant) (senv
       (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
 theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M : Model}
-    {hc : v.caller.isData = true} {inp : SymInput L v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
+    {hc : v.caller.isStructureFree = true} {inp : SymInput L v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
     inp.kind = x.kind := by
   cases inp with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command h; rfl
@@ -279,7 +279,7 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
 theorem noModel_cubes [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {d : Nat} (hc : CubesCover (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
-    (hin : RunIn L P v chk.callerData (Step.State.init v) (ys ++ [x]))
+    (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) (ys ++ [x])) :
     ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
   have hxl : (ys ++ [x]).length = d := by simp [hlen]
@@ -347,7 +347,7 @@ theorem shownRun_prefix [Runnable v] : (ys zs : List (Input v)) → (seen : List
 theorem noModel_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {k : Nat}
     (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (P := P) senv g d [])
-    {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L P v chk.callerData (Step.State.init v) xs)
+    {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) xs)
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) xs)
     {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
     ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by

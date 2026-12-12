@@ -14,7 +14,7 @@ variable (H S : List HandleSite)
 
 mutual
 /-- Every handle the value holds, or a function returns at arguments for which this holds, is one of `H`, and every own
-request it holds sends a `OwnAllowed` handle of `S`. A kept function returns data, which holds neither. -/
+request it holds sends a `OwnAllowed` handle of `S`. A kept function returns a structure-free value, which holds neither. -/
 def Sent : (t : Ty) → t.den → Prop
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, Sent t x
@@ -54,41 +54,41 @@ theorem SentFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
 variable {H S}
 
 mutual
-theorem sent_data : (t : Ty) → t.isData = true → (x : t.den) → Sent H S t x
+theorem sent_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t.den) → Sent H S t x
   | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => trivial
-  | .list t, h, _ => fun x _ => sent_data t (by simpa [Ty.isData] using h) x
-  | .bag t, h, _ => fun x _ => sent_data t (by simpa [Ty.isData] using h) x
+  | .list t, h, _ => fun x _ => sent_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
+  | .bag t, h, _ => fun x _ => sent_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
   | .table k v, h, _ => by
-    simp only [Ty.isData, Bool.and_eq_true] at h
-    exact fun e _ => ⟨sent_data k h.1 e.1, sent_data v h.2 e.2⟩
-  | .tuple ts, h, x => sents_data ts (by simpa [Ty.isData] using h) x
-  | .adt _ _ vs, h, x => sentAlts_data vs (by simpa [Ty.isData] using h) x
+    simp only [Ty.isStructureFree, Bool.and_eq_true] at h
+    exact fun e _ => ⟨sent_isStructureFree k h.1 e.1, sent_isStructureFree v h.2 e.2⟩
+  | .tuple ts, h, x => sents_isStructureFree ts (by simpa [Ty.isStructureFree] using h) x
+  | .adt _ _ vs, h, x => sentAlts_isStructureFree vs (by simpa [Ty.isStructureFree] using h) x
   | .fn ps r, h, f => by
-    simp only [Ty.isData, Bool.and_eq_true] at h
-    exact fun xs _ => sent_data r h.2 (f xs)
+    simp only [Ty.isStructureFree, Bool.and_eq_true] at h
+    exact fun xs _ => sent_isStructureFree r h.2 (f xs)
   | .dsl k a, h, x => by
-    simp only [Ty.isData, beq_iff_eq] at h
+    simp only [Ty.isStructureFree, beq_iff_eq] at h
     subst h
     simp [Sent]
-theorem sents_data : (ts : List Ty) → Ty.isDatas ts = true → (xs : Ty.dens ts) → Sents H S ts xs
+theorem sents_isStructureFree : (ts : List Ty) → Ty.isStructureFrees ts = true → (xs : Ty.dens ts) → Sents H S ts xs
   | [], _, _ => trivial
   | t :: ts, h, (x, xs) => by
-    simp only [Ty.isDatas, Bool.and_eq_true] at h
-    exact ⟨sent_data t h.1 x, sents_data ts h.2 xs⟩
-theorem sentAlts_data : (vs : List (Alt Ty)) → Ty.isDatass vs = true → (x : Ty.alts vs) → SentAlts H S vs x
+    simp only [Ty.isStructureFrees, Bool.and_eq_true] at h
+    exact ⟨sent_isStructureFree t h.1 x, sents_isStructureFree ts h.2 xs⟩
+theorem sentAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true → (x : Ty.alts vs) → SentAlts H S vs x
   | [], _, e => nomatch e
   | ⟨_, fs⟩ :: _, h, .inl x => by
-    simp only [Ty.isDatass, Bool.and_eq_true] at h
-    exact sentFields_data fs h.1 x
+    simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
+    exact sentFields_isStructureFree fs h.1 x
   | _ :: vs, h, .inr y => by
-    simp only [Ty.isDatass, Bool.and_eq_true] at h
-    exact sentAlts_data vs h.2 y
-theorem sentFields_data : (fs : List (Field Ty)) → Ty.isDataFields fs = true → (xs : Ty.fdens fs) →
+    simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
+    exact sentAlts_isStructureFree vs h.2 y
+theorem sentFields_isStructureFree : (fs : List (Field Ty)) → Ty.isStructureFreeFields fs = true → (xs : Ty.fdens fs) →
     SentFields H S fs xs
   | [], _, _ => trivial
   | ⟨_, t⟩ :: fs, h, (x, xs) => by
-    simp only [Ty.isDataFields, Bool.and_eq_true] at h
-    exact ⟨sent_data t h.1 x, sentFields_data fs h.2 xs⟩
+    simp only [Ty.isStructureFreeFields, Bool.and_eq_true] at h
+    exact ⟨sent_isStructureFree t h.1 x, sentFields_isStructureFree fs h.2 xs⟩
 end
 
 theorem Var.sent : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → Sents H S Γ ρ → Sent H S t (v.get ρ)
@@ -482,7 +482,7 @@ theorem ExprAt.sent {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
       (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy])) ρ hρ
   | .tuple es _, hh, hs, hgl, ρ, hρ => ExprsAt.sent es (fun x hx => hh x (by simp [hx]))
       (fun w hw => hs w (by simp [hw])) (fun y hy => hgl y (by simp [hy])) ρ hρ
-  | .bin op _ _ _, _, _, _, _, _ => sent_data _ (BinOp.data op) _
+  | .bin op _ _ _, _, _, _, _, _ => sent_isStructureFree _ (BinOp.result_isStructureFree op) _
   | .not _, _, _, _, _, _ | .neg _, _, _, _, _, _ => trivial
   | .prim p args h pl, hh, hs, _, _, _ =>
     Prim.sent p pl args h (fun x hx => hh x (by simpa using hx))
@@ -578,7 +578,7 @@ theorem Defs.sent : {G : List Ty} → (D : Defs G) → {t : Ty} → (y : Var G t
     Defs.sent defs v H S (by simpa [GlobalSent, Defs.usesAt, Defs.uses, Var.entry_there] using hy)
 
 /-- A closure's value is `Sent` at `H` and `S` where the handles its body uses, through the globals it calls too, are
-of `H` and named, and each send there sends a handle of `S`: what it captured is data. -/
+of `H` and named, and each send there sends a handle of `S`: what it captured is structure-free. -/
 theorem Closure.sent {t : Ty} (f : Closure t) {H S : List HandleSite}
     (hh : ∀ x ∈ f.uses handlesC, x ∈ H) (hs : ∀ w ∈ f.uses sendsC, ∀ x ∈ w.handlesIn H, x ∈ S) :
     Sent H S t f.eval := by
@@ -586,6 +586,6 @@ theorem Closure.sent {t : Ty} (f : Closure t) {H S : List HandleSite}
   exact ExprAt.sent f.source.defs (fun y H S h => Defs.sent f.source.defs y H S h) f.source.body
     (fun x hx => hh x (.inl hx)) (fun w hw => hs w (.inl hw))
     (fun y hy => ⟨fun x hx => hh x (.inr ⟨y, hy, hx⟩), fun w hw => hs w (.inr ⟨y, hy, hw⟩)⟩) _
-    (sents_data _ (by simpa [Ty.isData] using f.source.hΓ) _)
+    (sents_isStructureFree _ (by simpa [Ty.isStructureFree] using f.source.hΓ) _)
 
 end Tazuna.Ir

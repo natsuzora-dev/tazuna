@@ -1262,7 +1262,7 @@ theorem _root_.Tazuna.Ir.Closure.code_exact {M : Model} {L : Layout} {t : Ty} (f
 
 def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun (.fn ps r))
     (xs : (Ty.tuple ps).den0) : Prop :=
-  ((f.fits S).2 (Ty.up _ f.args_data xs) (Fittings.dflt ps)).1
+  ((f.fits S).2 (Ty.up _ f.args_isStructureFree xs) (Fittings.dflt ps)).1
 
 def _root_.Tazuna.Ir.RequestFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : RequestFun ps r)
     (xs : (Ty.tuple ps).den0) : Prop :=
@@ -1271,7 +1271,7 @@ def _root_.Tazuna.Ir.RequestFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty}
 section
 variable {M : Model} {L : Layout}
 
-theorem _root_.Tazuna.Ir.DataSite.code_rel {Γ : List Ty} {t : Ty} (s : DataSite Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes L Γ}
+theorem _root_.Tazuna.Ir.StructureFreeSite.code_rel {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes L Γ}
     (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : Term .bool} (h : s.code L σ = .ok (o, c)) (hc : Holds M c) :
     Rel M L t (Ty.up _ s.ht (s.fn env).fn) o := by
   rw [Fun.fn, Ty.up_down]; exact s.toSource.code_rel hσ h hc
@@ -1293,15 +1293,15 @@ theorem _root_.Tazuna.Ir.RequestFun.code_apply {ps : List Ty} {r : Ty} (f : Requ
 
 theorem _root_.Tazuna.Ir.Fun.app_exact {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) {s : Code L (.fn ps r)} {c : Term .bool}
     (h : f.code L = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false) (xs : (Ty.tuple ps).den0)
-    (cs : Codes L ps) (hxs : Rels M L ps (Ty.up _ f.args_data xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) :
+    (cs : Codes L ps) (hxs : Rels M L ps (Ty.up _ f.args_isStructureFree xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) :
     Holds M c' ↔ f.appFits L.count xs := by
   have hf := (f.code_exact (M := M) h).2 hc
   exact (hf _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
-theorem _root_.Tazuna.Ir.DataSite.app_exact {Γ ps : List Ty} {r : Ty} (st : DataSite Γ (.fn ps r)) {env : (Ty.tuple Γ).den0}
+theorem _root_.Tazuna.Ir.StructureFreeSite.app_exact {Γ ps : List Ty} {r : Ty} (st : StructureFreeSite Γ (.fn ps r)) {env : (Ty.tuple Γ).den0}
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) {s : Code L (.fn ps r)}
     {c : Term .bool} (h : st.code L σ = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false)
-    (xs : (Ty.tuple ps).den0) (cs : Codes L ps) (hxs : Rels M L ps (Ty.up _ (st.fn env).args_data xs) cs) {o : Code L r}
+    (xs : (Ty.tuple ps).den0) (cs : Codes L ps) (hxs : Rels M L ps (Ty.up _ (st.fn env).args_isStructureFree xs) cs) {o : Code L r}
     {c' : Term .bool} (ho : s cs = .ok (o, c')) : Holds M c' ↔ (st.fn env).appFits L.count xs :=
   ((st.code_exact hσ hΓf h).2 hc _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 

@@ -18,7 +18,7 @@ theorem multi_self_iff {α : Type} {r : α → α → Prop} (hs : ∀ a b, r a b
 
 theorem relV_self_below {t : Ty} (hc : t.comparable = true) {x y : t.den} (h : Ty.relV (PartialBijection.below N) t x y) :
     Ty.relV (PartialBijection.below N) t x x := by
-  have hd := Ty.isData_of_comparable t hc
+  have hd := Ty.isStructureFree_of_comparable t hc
   have h0 := Ty.self_of_below (PartialBijection.below_fixes N) t hc (Ty.rel0_down hd h)
   have h1 := Ty.relV_up_of hd h0
   rwa [Ty.up_down] at h1
@@ -214,7 +214,7 @@ end
 
 theorem names_rel0 (hn : n.denote M = .int (N : Int)) {t : Ty} (hc : t.comparable = true) {x : Term (L.sort t)}
     {c : Term .bool} (h : atomsT L (.names n) t x = some c) {v : t.den0}
-    (hv : RelV L t (Ty.up t (Ty.isData_of_comparable t hc) v) (x.denote M)) :
+    (hv : RelV L t (Ty.up t (Ty.isStructureFree_of_comparable t hc) v) (x.denote M)) :
     Holds M c ↔ Ty.rel0 (PartialBijection.below N) t v v :=
   (names_iff hn t hc x c h hv).trans (Ty.relV_up t _ v v)
 

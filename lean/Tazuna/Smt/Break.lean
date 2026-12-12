@@ -97,7 +97,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
     (hL : SortedLayout L)
     {g : FaultTarget} {d : Nat} (hc : BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
-    (hin : RunIn L P v chk.callerData (Step.State.init v) (ys ++ [x]))
+    (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun [] (Step.State.init v) (ys ++ [x]))
     (hno : Step.TakenRun (Step.State.init v) ys) {f : Fault}
     (hf : (step v (run v (Step.State.init v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false := by
@@ -148,7 +148,7 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
     cases pure_ok.1 hBc
     simp only [breakAfter] at hnr' hun
     dsimp only at htys hnr hnr' hun
-    have hc := chk.callerData
+    have hc := chk.callerStructureFree
     let M := coverModel L (runVals L v hc senv.nT 0 0 ys ++
       stepVals L v hc senv.nT ys.length tys.length x)
     have hv := unrollSteps_vals chk senv ys _ hflen B0.last [] 0 0
@@ -189,16 +189,16 @@ theorem noModel_breaks [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v
       (steps.flatMap (·.shows)) ys.length tys.length (some k) x)
     have hall : Forall2 (SortedIf L) Bd.tys (runVals L v hc senv.nT 0 0 ys ++ stepVals L v hc senv.nT ys.length tys.length x) := by
       rw [htys]; exact forall2_append hv.1 hvb.1
-    have hdata : ∀ t ∈ Bd.tys, t.isData = true := fun t ht => by
+    have hStructureFree : ∀ t ∈ Bd.tys, t.isStructureFree = true := fun t ht => by
       rw [htys] at ht
       rcases List.mem_append.1 ht with ht | ht
       · exact hv.2 t ht
       · exact hvb.2 t ht
     have hsorted := forall2_sorted_of hall fun t ht => sorted_exists (unrollBase_dts L P v senv hBd) t (hsrtBd t ht)
-      (hdata t ht)
+      (hStructureFree t ht)
     have hM : ∀ n (h : n < Bd.tys.length), VarSorted L Bd.tys[n] (M.vars n) :=
       fun n h => varSorted_of_sorted (forall2_sorted_vars (forall2_imp (fun _ _ h => h.1) hsorted) n h)
-    have hS : LayoutSorted L Bd.tys M := layoutSorted_coverModel (forall2_imp (fun _ _ h => h.2) hsorted) hdata
+    have hS : LayoutSorted L Bd.tys M := layoutSorted_coverModel (forall2_imp (fun _ _ h => h.2) hsorted) hStructureFree
     have hgoal : Holds M (breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
         (unrollOne L P v senv (.breaks g) last (steps.flatMap (·.shows))
           ys.length tys.length (some k)).asserts) := by
@@ -266,7 +266,7 @@ theorem noModel_breaks_upto [Runnable v] (chk : Checked P v) (senv : ServiceEnv 
     (hL : SortedLayout L)
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)
-    (hin : RunIn L P v chk.callerData (Step.State.init v) (ys ++ [x]))
+    (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun [] (Step.State.init v) (ys ++ [x]))
     (hno : Step.TakenRun (Step.State.init v) ys) {f : Fault}
     (hf : (step v (run v (Step.State.init v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false :=

@@ -1,25 +1,25 @@
 import Tazuna.Ir.Ty
 
-/-! Every `RequestClosure` a type holds keeps a function whose result no instantiation makes data. Only primitives'
+/-! Every `RequestClosure` a type holds keeps a function whose result no instantiation makes structure-free. Only primitives'
 signatures write the type, and each returns requests there; instantiation and the type table keep it. -/
 
 namespace Tazuna.Ir
 
 namespace Ty
 
-/-- Whether a type is one no instantiation makes data: a `tazuna` type other than `Fresh`, or a list or bag of one. -/
-def neverData : Ty → Bool
+/-- Whether a type is one no instantiation makes structure-free: a `tazuna` type other than `Fresh`, or a list or bag of one. -/
+def neverStructureFree : Ty → Bool
   | .dsl k _ => k != .fresh
-  | .list t | .bag t => neverData t
+  | .list t | .bag t => neverStructureFree t
   | _ => false
 
-/-- What a kept function returning requests is written with: one function whose result is never data. -/
+/-- What a kept function returning requests is written with: one function whose result is never structure-free. -/
 def requestArgs : List Ty → Bool
-  | [.fn _ r] => r.neverData
+  | [.fn _ r] => r.neverStructureFree
   | _ => false
 
 mutual
-/-- Whether every `RequestClosure` the type holds keeps a function whose result is never data. -/
+/-- Whether every `RequestClosure` the type holds keeps a function whose result is never structure-free. -/
 def requestsOk : Ty → Bool
   | .dsl k ts => (k != .requestClosure || requestArgs ts) && requestsOks ts
   | .adt _ ts vs => requestsOks ts && requestsOkss vs
@@ -53,21 +53,21 @@ end
   | [] => by simp [requestsOkss]
   | ⟨_, fs⟩ :: vs => by simp [requestsOkss, requestsOkss_iff, Alt.tys]
 
-theorem isData_of_neverData : {r : Ty} → r.neverData = true → r.isData = false
-  | .list t, h | .bag t, h => by simp only [neverData, isData] at h ⊢; exact isData_of_neverData h
-  | .dsl _ _, h => by simp_all [neverData, isData]
+theorem isStructureFree_of_neverStructureFree : {r : Ty} → r.neverStructureFree = true → r.isStructureFree = false
+  | .list t, h | .bag t, h => by simp only [neverStructureFree, isStructureFree] at h ⊢; exact isStructureFree_of_neverStructureFree h
+  | .dsl _ _, h => by simp_all [neverStructureFree, isStructureFree]
   | .int, h | .str, h | .bool, h | .param _, h | .point _, h | .span, h | .id, h | .tuple _, h | .fn _ _, h
-  | .adt .., h | .table .., h => by simp [neverData] at h
+  | .adt .., h | .table .., h => by simp [neverStructureFree] at h
 
-theorem neverData_inst {args : List Ty} : {r : Ty} → r.neverData = true → (inst args r).neverData = true
-  | .list t, h | .bag t, h => by simp only [neverData, inst] at h ⊢; exact neverData_inst h
-  | .dsl _ _, h => by simp_all [neverData, inst]
+theorem neverStructureFree_inst {args : List Ty} : {r : Ty} → r.neverStructureFree = true → (inst args r).neverStructureFree = true
+  | .list t, h | .bag t, h => by simp only [neverStructureFree, inst] at h ⊢; exact neverStructureFree_inst h
+  | .dsl _ _, h => by simp_all [neverStructureFree, inst]
   | .int, h | .str, h | .bool, h | .param _, h | .point _, h | .span, h | .id, h | .tuple _, h | .fn _ _, h
-  | .adt .., h | .table .., h => by simp [neverData] at h
+  | .adt .., h | .table .., h => by simp [neverStructureFree] at h
 
 theorem requestArgs_insts {args ts : List Ty} (h : requestArgs ts = true) : requestArgs (insts args ts) = true := by
   match ts, h with
-  | [.fn _ r], h => simpa [requestArgs, insts, inst] using neverData_inst (args := args) (by simpa [requestArgs] using h)
+  | [.fn _ r], h => simpa [requestArgs, insts, inst] using neverStructureFree_inst (args := args) (by simpa [requestArgs] using h)
 
 mutual
 theorem requestsOk_inst {args : List Ty} (ha : ∀ a ∈ args, requestsOk a = true) : (t : Ty) → requestsOk t = true →

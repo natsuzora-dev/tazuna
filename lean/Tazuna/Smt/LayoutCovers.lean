@@ -204,15 +204,15 @@ theorem externalShapesAt_site {ds : List (String × ExternalDeclaredV)} {e : Ty}
     · cases hs
   | command | query | topic => simp at hd
 
-theorem mem_eventTys {v : ServiceV} {Γ : List Ty} {u e : Ty} {s : DataSite Γ (.fn [u] (.list e))}
+theorem mem_eventTys {v : ServiceV} {Γ : List Ty} {u e : Ty} {s : StructureFreeSite Γ (.fn [u] (.list e))}
     (h : s.any ∈ reachSites v) : e ∈ eventTys v := by
   unfold eventTys
   rw [mem_dedupBy ty_same_iff]
   exact List.mem_cons_of_mem _ (List.mem_filterMap.2 ⟨_, h, rfl⟩)
 
 theorem kindsOf_fields (v : ServiceV) :
-    (∀ k ∈ (Layout.kindsOf v).externals, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true) ∧
-      ∀ k ∈ (Layout.kindsOf v).owns, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true := by
+    (∀ k ∈ (Layout.kindsOf v).externals, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isStructureFree = true) ∧
+      ∀ k ∈ (Layout.kindsOf v).owns, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isStructureFree = true := by
   refine ⟨fun k hk => ?_, fun k hk => ?_⟩
   · simp only [Layout.kindsOf] at hk
     rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true] at hk
@@ -425,30 +425,30 @@ theorem siteUses_sub : {G : List Ty} → (D : Defs G) → ∀ s ∈ D.sites, ∀
       · exact .inl (Defs.uses_sub tysC _ w.2 u hu)
 
 theorem envCodes_sound {caps : List (Ty × Nat)}
-    (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
-    (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
+    (hc : ∀ u, u.isStructureFree = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
+    (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
     (∀ u ∈ Γ, Avail tb L u) → (∀ p ∈ Ty.sizesVs Γ ρ, p ∈ caps) →
     Sound tb (fun σ => envCodes L Γ hd hf ρ = .ok σ) (envCodes L Γ hd hf ρ)
   | [], _, _, (), _, _ => rfl
   | t :: Γ, hd, hf, (x, xs), ha, hs => by
-    have ih := envCodes_sound hc Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs (fun u hu => ha u (by simp [hu]))
+    have ih := envCodes_sound hc Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs (fun u hu => ha u (by simp [hu]))
       fun p hp => hs p (by simp [Ty.sizesVs, hp])
     cases hy : embedT L t x with
     | none =>
       have hw := embedT_eq_none.1 hy
       by_cases hst : t.sorted = true
       · have hh := ha t (by simp) hst
-        have he := (embed_iff t hh (embeddable_of_sorted t hst (isDatas_cons hd).1) x).2
-          (fitsV_of_sizes hc t hh (isDatas_cons hd).1 x fun p hp => hs p (by simp [Ty.sizesVs, hp]))
+        have he := (embed_iff t hh (embeddable_of_sorted t hst (isStructureFrees_cons hd).1) x).2
+          (fitsV_of_sizes hc t hh (isStructureFrees_cons hd).1 x fun p hp => hs p (by simp [Ty.sizesVs, hp]))
         simp [hw] at he
       · simp [envCodes, hy, need, bind, Except.bind, Sound, lacks, hst, EncodeGap.isLayout, EncodeGap.within,
           Unencodable.within, (ha t (by simp)).within]
     | some w =>
-      cases hcs : envCodes L Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs with
+      cases hcs : envCodes L Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 xs with
       | error r => rw [hcs] at ih; simp [envCodes, hy, hcs, need, bind, Except.bind, Sound]; exact ih
       | ok cs => simp [envCodes, hy, hcs, need, bind, Except.bind, Sound, pure, Except.pure]
 
-theorem envCodes_ok : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
+theorem envCodes_ok : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
     (σ : Codes L Γ) → envCodes L Γ hd hf ρ = .ok σ → (∀ u ∈ Γ, Avail tb L u) → CodesOk tb L P ds H Γ σ
   | [], _, _, (), (), _, _ => trivial
   | t :: Γ, _, _, (x, xs), (c, cs), h, ha => by
@@ -587,16 +587,16 @@ theorem AnySite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v
   exact sound_free hfree (AnySite.code_sound hC s ⟨hu.1, fun _ h => h, fun x hx => ⟨hx, (hu.2.2 x hx).2⟩⟩
     (fun x hx => hw x (hW x hx)) σ hσ)
 
-theorem DataSite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
-    {Γ : List Ty} {t : Ty} (s : DataSite Γ t) (hs : s.any ∈ c.P)
+theorem StructureFreeSite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
+    {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) (hs : s.any ∈ c.P)
     (hr : ∃ r ∈ rootFuns v, s.any ∈ r.2.uses sitesC) :
     SiteCodeOk c.T.length (Layout.ofService v bnd) c.P v.declared c.program.defs.handles s.any :=
     fun σ hσ => by
   obtain ⟨r, hr, hsr⟩ := hr
   exact AnySite.code_ofService c _ (sites_spec c hv _ hs) hs hr (ExprAt.uses_closed nested_tys hsr)
     (ExprAt.uses_closed nested_sites hsr)
-    (ExprAt.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨Γ, t, s⟩, mem_dataSites.2 hsr, hx⟩))
-    (siteAndHandleFree_of_data _ s.ht) σ ((codesOk_free Γ (siteAndHandleFrees_of_data _ s.hΓ) σ).1 hσ)
+    (ExprAt.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨Γ, t, s⟩, mem_structureFreeSites.2 hsr, hx⟩))
+    (siteAndHandleFree_of_isStructureFree _ s.ht) σ ((codesOk_free Γ (siteAndHandleFrees_of_isStructureFree _ s.hΓ) σ).1 hσ)
 
 theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records}
     (hv : v ∈ c.spec.services) {t : Ty} (f : Closure t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v)
@@ -619,6 +619,6 @@ theorem Fun.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.rec
     {t : Ty} (f : Fun t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v) :
     Sound c.T.length (fun p => CodeOk c.T.length (Layout.ofService v bnd) c.P v.declared c.program.defs.handles t p.1)
       (f.code (Layout.ofService v bnd)) :=
-  f.toClosure.code_ofService c hv hf hr (siteAndHandleFree_of_data t f.ht)
+  f.toClosure.code_ofService c hv hf hr (siteAndHandleFree_of_isStructureFree t f.ht)
 
 end Tazuna.Smt

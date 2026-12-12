@@ -225,45 +225,45 @@ end
 
 end
 
-theorem dataMem : {ts : List Ty} → Ty.isDatas ts = true → ∀ t ∈ ts, t.isData = true
-  | _ :: _, h, _, .head _ => by simp only [Ty.isDatas, Bool.and_eq_true] at h; exact h.1
-  | _ :: _, h, t, .tail _ ht => by simp only [Ty.isDatas, Bool.and_eq_true] at h; exact dataMem h.2 t ht
+theorem isStructureFree_of_mem : {ts : List Ty} → Ty.isStructureFrees ts = true → ∀ t ∈ ts, t.isStructureFree = true
+  | _ :: _, h, _, .head _ => by simp only [Ty.isStructureFrees, Bool.and_eq_true] at h; exact h.1
+  | _ :: _, h, t, .tail _ ht => by simp only [Ty.isStructureFrees, Bool.and_eq_true] at h; exact isStructureFree_of_mem h.2 t ht
 
-theorem datasMem : {vs : List (Alt Ty)} → Ty.isDatass vs = true → ∀ fs ∈ vs, Ty.isDatas fs.tys = true
-  | _ :: _, h, _, .head _ => by simp only [Ty.isDatass, Bool.and_eq_true, Ty.isDataFields_iff] at h; exact h.1
-  | _ :: _, h, fs, .tail _ hf => by simp only [Ty.isDatass, Bool.and_eq_true] at h; exact datasMem h.2 fs hf
+theorem isStructureFrees_of_mem : {vs : List (Alt Ty)} → Ty.isStructureFreess vs = true → ∀ fs ∈ vs, Ty.isStructureFrees fs.tys = true
+  | _ :: _, h, _, .head _ => by simp only [Ty.isStructureFreess, Bool.and_eq_true, Ty.isStructureFreeFields_iff] at h; exact h.1
+  | _ :: _, h, fs, .tail _ hf => by simp only [Ty.isStructureFreess, Bool.and_eq_true] at h; exact isStructureFrees_of_mem h.2 fs hf
 
-theorem okClosed_isData : OkClosed (fun t => t.isData = true) where
-  tuple ts h t ht := by simp only [Ty.isData] at h; exact dataMem h t ht
-  adt i a vs h fs hfs t ht := by simp only [Ty.isData] at h; exact dataMem (datasMem h fs hfs) t ht
-  list t h := by simpa [Ty.isData] using h
-  bag t h := by simpa [Ty.isData] using h
-  table k w h := by simpa [Ty.isData] using h
-  fn ps r h := by simp only [Ty.isData, Bool.and_eq_true] at h; exact ⟨dataMem h.1, h.2⟩
+theorem okClosed_isStructureFree : OkClosed (fun t => t.isStructureFree = true) where
+  tuple ts h t ht := by simp only [Ty.isStructureFree] at h; exact isStructureFree_of_mem h t ht
+  adt i a vs h fs hfs t ht := by simp only [Ty.isStructureFree] at h; exact isStructureFree_of_mem (isStructureFrees_of_mem h fs hfs) t ht
+  list t h := by simpa [Ty.isStructureFree] using h
+  bag t h := by simpa [Ty.isStructureFree] using h
+  table k w h := by simpa [Ty.isStructureFree] using h
+  fn ps r h := by simp only [Ty.isStructureFree, Bool.and_eq_true] at h; exact ⟨isStructureFree_of_mem h.1, h.2⟩
 
 theorem okClosed_true : OkClosed (fun _ => True) :=
   ⟨fun _ _ _ _ => trivial, fun _ _ _ _ _ _ _ _ => trivial, fun _ _ => trivial, fun _ _ => trivial,
     fun _ _ _ => ⟨trivial, trivial⟩, fun _ _ _ => ⟨fun _ _ => trivial, trivial⟩⟩
 
-theorem fold_dts (slots : Ty → Nat) : (fss : List (List Ty)) → (∀ fs ∈ fss, ∀ t ∈ fs, t.isData = true ∧ t.sorted = true) →
+theorem fold_dts (slots : Ty → Nat) : (fss : List (List Ty)) → (∀ fs ∈ fss, ∀ t ∈ fs, t.isStructureFree = true ∧ t.sorted = true) →
     (L : Layout) → DatatypesOk L → DatatypesOk (fss.foldl (fun L fs => addTysWith slots (fun L _ _ => L) L fs) L)
   | [], _, _, h => h
   | fs :: fss, hf, L, h => fold_dts slots fss (fun fs' h' => hf fs' (by simp [h'])) _
-      (addTysWith_dts (fun t => t.isData = true) okClosed_isData (fun L _ _ => Le.refl L)
-        (fun _ _ he => by simp [Ty.isData] at he) L (fun _ _ _ _ h _ _ => h) L (Le.refl L) h fs
+      (addTysWith_dts (fun t => t.isStructureFree = true) okClosed_isStructureFree (fun L _ _ => Le.refl L)
+        (fun _ _ he => by simp [Ty.isStructureFree] at he) L (fun _ _ _ _ h _ _ => h) L (Le.refl L) h fs
         fun t ht => ⟨(hf fs (by simp) t ht).1, sortable_of_sorted t (hf fs (by simp) t ht).2⟩)
 
-theorem fold_sort? (slots : Ty → Nat) : (fss : List (List Ty)) → (L : Layout) → ∀ fs ∈ fss, ∀ t ∈ fs, t.isData = true →
+theorem fold_sort? (slots : Ty → Nat) : (fss : List (List Ty)) → (L : Layout) → ∀ fs ∈ fss, ∀ t ∈ fs, t.isStructureFree = true →
     t.sorted = true → ((fss.foldl (fun L fs => addTysWith slots (fun L _ _ => L) L fs) L).sort? t).isSome = true
   | [], _, _, h, _, _, _, _ => nomatch h
   | gs :: fss, L, fs, hm, t, ht, hd, hs => by
     rcases List.mem_cons.1 hm with rfl | hm
-    · exact sort?_isSome_le (fold_le slots fss _) _ (addTysWith_sort? (fun t => t.isData = true) (fun L _ _ => Le.refl L)
-        (fun _ _ he => by simp [Ty.isData] at he) L fs t ht hd hs)
+    · exact sort?_isSome_le (fold_le slots fss _) _ (addTysWith_sort? (fun t => t.isStructureFree = true) (fun L _ _ => Le.refl L)
+        (fun _ _ he => by simp [Ty.isStructureFree] at he) L fs t ht hd hs)
     · exact fold_sort? slots fss _ fs hm t ht hd hs
 
 theorem addRequest_dts (slots : Ty → Nat) (L : Layout) (e : Ty) (h : DatatypesOk L)
-    (hk : ∀ fs ∈ L.requestFields e, ∀ t ∈ fs, t.isData = true ∧ t.sorted = true) : DatatypesOk (addRequest slots L e) := by
+    (hk : ∀ fs ∈ L.requestFields e, ∀ t ∈ fs, t.isStructureFree = true ∧ t.sorted = true) : DatatypesOk (addRequest slots L e) := by
   refine datatypesOk_push (fold_dts slots _ hk L h) _ _ ?_
   have hf := requestFields_le (addRequest_le slots L e) e
   unfold addRequest at hf
@@ -273,7 +273,7 @@ theorem addRequest_dts (slots : Ty → Nat) (L : Layout) (e : Ty) (h : Datatypes
     (fold_sort? slots _ L fs hfs u hu (hk fs hfs u hu).1 (hk fs hfs u hu).2)
 
 theorem addTys_dts (slots : Ty → Nat) (L : Layout) (hL : L.types = [])
-    (hk : ∀ e, ∀ fs ∈ L.requestFields e, ∀ t ∈ fs, t.isData = true ∧ t.sorted = true) (ts : List Ty)
+    (hk : ∀ e, ∀ fs ∈ L.requestFields e, ∀ t ∈ fs, t.isStructureFree = true ∧ t.sorted = true) (ts : List Ty)
     (hts : ∀ t ∈ ts, t.sortable = true) : DatatypesOk (addTys slots L ts) := by
   unfold addTys
   refine addTysWith_dts (fun _ => True) okClosed_true ?_ ?_ L ?_ L (Le.refl L) (fun p hp => by simp [hL] at hp) ts
@@ -296,12 +296,12 @@ theorem datatypes_ofService (v : ServiceV) {bnd : BoundsV v.records} : ∃ dts, 
     { Layout.kindsOf v with written := bnd.written } rfl (fun e fs hfs t ht => by
       simp only [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, List.mem_append, List.mem_map,
         List.mem_filter] at hfs
-      have hdata : ∀ {fs : List Ty}, Ty.sorteds fs = true ∧ (Ty.tuple fs).isData = true → t ∈ fs →
-          t.isData = true ∧ t.sorted = true := fun hf ht' =>
-        ⟨Layout.dataMem (by simpa [Ty.isData] using hf.2) t ht', Layout.sorteds_mem hf.1 t ht'⟩
+      have hStructureFree : ∀ {fs : List Ty}, Ty.sorteds fs = true ∧ (Ty.tuple fs).isStructureFree = true → t ∈ fs →
+          t.isStructureFree = true ∧ t.sorted = true := fun hf ht' =>
+        ⟨Layout.isStructureFree_of_mem (by simpa [Ty.isStructureFree] using hf.2) t ht', Layout.sorteds_mem hf.1 t ht'⟩
       rcases hfs with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
-      · exact hdata (hK k hk) ht
-      · exact hdata (hO k hk) ht)
+      · exact hStructureFree (hK k hk) ht
+      · exact hStructureFree (hO k hk) ht)
     ((stepTys v ++ reachTys v bnd ++ useTys v (Layout.kindsOf v)).filter Ty.sortable) (fun t ht => (List.mem_filter.1 ht).2)
   exact Option.isSome_iff_exists.1 ((mapM_isSome_iff _ _).2 fun q hq => (Layout.datatype_isSome_iff _ q.1 q.2).2 (h q hq))
 

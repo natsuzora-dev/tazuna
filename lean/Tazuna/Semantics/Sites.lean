@@ -2,10 +2,10 @@ import Tazuna.Semantics.Uses
 
 namespace Tazuna.Ir
 
-def sitesOf (sites : List AnySite) (t : Ty) : List ((Γ : List Ty) × DataSite Γ t) :=
-  byName (·.2.site.digest) ((dataSites sites).filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩)
+def sitesOf (sites : List AnySite) (t : Ty) : List ((Γ : List Ty) × StructureFreeSite Γ t) :=
+  byName (·.2.site.digest) ((structureFreeSites sites).filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩)
 
-theorem mem_sitesOf {sites : List AnySite} {t : Ty} {x : (Γ : List Ty) × DataSite Γ t} :
+theorem mem_sitesOf {sites : List AnySite} {t : Ty} {x : (Γ : List Ty) × StructureFreeSite Γ t} :
     x ∈ sitesOf sites t ↔ x.2.any ∈ sites := by
   obtain ⟨Γ, s⟩ := x
   simp only [sitesOf, mem_byName, List.mem_filterMap]
@@ -18,12 +18,12 @@ theorem mem_sitesOf {sites : List AnySite} {t : Ty} {x : (Γ : List Ty) × DataS
       simp only [hu, Option.map_some, Option.some.injEq, Sigma.mk.injEq] at hs
       obtain ⟨rfl, hs⟩ := hs
       cases hs
-      exact mem_dataSites.1 hm
+      exact mem_structureFreeSites.1 hm
   · intro h
-    exact ⟨⟨Γ, t, s⟩, mem_dataSites.2 h, by simp [Ty_same_rfl]⟩
+    exact ⟨⟨Γ, t, s⟩, mem_structureFreeSites.2 h, by simp [Ty_same_rfl]⟩
 
 theorem mem_sitesOf_self {sites : List AnySite} {t : Ty} {f : Fun t} (h : (⟨f.Γ, t, f.source⟩ : AnySite) ∈ sites) :
-    (⟨f.Γ, f.toDataSite⟩ : (Γ : List Ty) × DataSite Γ t) ∈ sitesOf sites t :=
+    (⟨f.Γ, f.toStructureFreeSite⟩ : (Γ : List Ty) × StructureFreeSite Γ t) ∈ sitesOf sites t :=
   mem_sitesOf.2 h
 
 inductive RequesterShape : List Ty → Type where
@@ -34,11 +34,11 @@ def RequesterShape.requester : {ks : List Ty} → RequesterShape ks → (Ty.tupl
   | _, .machine n k, (key, ()) => .machine n ⟨k, key⟩
   | _, .reaction n, () => .reaction n
 
-def Ensures.capturedΓ {i o : Ty} : {j : Option Ty} → Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j → List Ty
+def Ensures.capturedΓ {i o : Ty} : {j : Option Ty} → Ensures (fun t => (Γ : List Ty) × StructureFreeSite Γ t) i o j → List Ty
   | _, .command => []
   | _, .query s => s.1
 
-def Ensures.fn {i o : Ty} : {j : Option Ty} → (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) →
+def Ensures.fn {i o : Ty} : {j : Option Ty} → (k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite Γ t) i o j) →
     (Ty.tuple k.capturedΓ).den0 → Ensures Fun i o j
   | _, .command, _ => .command
   | _, .query ⟨_, s⟩, env => .query (s.fn env)
@@ -49,26 +49,26 @@ structure ExternalShape (e : Ty) where
   payload : Ty
   result : Ty
   rejection : Option Ty
-  ensures : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) payload result rejection
+  ensures : Ensures (fun t => (Γ : List Ty) × StructureFreeSite Γ t) payload result rejection
   responseΓ : List Ty
-  onResponse : DataSite responseΓ (Ty.fn [responseTy result rejection] (.list e))
-  hfields : (Ty.tuple [payload, .tuple ensures.capturedΓ, .tuple responseΓ]).isData = true
+  onResponse : StructureFreeSite responseΓ (Ty.fn [responseTy result rejection] (.list e))
+  hfields : (Ty.tuple [payload, .tuple ensures.capturedΓ, .tuple responseΓ]).isStructureFree = true
 
 abbrev ExternalShape.name {e : Ty} (sh : ExternalShape e) : String := sh.handle.name
 
-theorem ExternalShape.response_data {e : Ty} (sh : ExternalShape e) : (responseTy sh.result sh.rejection).isData = true := by
+theorem ExternalShape.response_isStructureFree {e : Ty} (sh : ExternalShape e) : (responseTy sh.result sh.rejection).isStructureFree = true := by
   have h := sh.onResponse.ht
-  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
+  simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
   exact h.1.1
 
-theorem Ensures.capturedΓ_cases {i o : Ty} {j : Option Ty} (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) :
+theorem Ensures.capturedΓ_cases {i o : Ty} {j : Option Ty} (k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite Γ t) i o j) :
     k.capturedΓ = [] ∨ ∃ s ∈ k.get?, k.capturedΓ = s.1 := by
   cases k with
   | command => exact .inl rfl
   | query s => exact .inr ⟨s, rfl, rfl⟩
 
-theorem Ensures.capturedΓ_of_get? {i o : Ty} {j : Option Ty} {k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j}
-    {s : (Γ : List Ty) × DataSite Γ (Ty.fn [i, responseTy o j] .bool)} (h : k.get? = some s) : k.capturedΓ = s.1 := by
+theorem Ensures.capturedΓ_of_get? {i o : Ty} {j : Option Ty} {k : Ensures (fun t => (Γ : List Ty) × StructureFreeSite Γ t) i o j}
+    {s : (Γ : List Ty) × StructureFreeSite Γ (Ty.fn [i, responseTy o j] .bool)} (h : k.get? = some s) : k.capturedΓ = s.1 := by
   cases k with
   | command => cases h
   | query f => cases h; rfl
@@ -80,19 +80,19 @@ def ExternalShape.fields {e : Ty} (sh : ExternalShape e) : List Ty := [sh.payloa
 structure PendingShape (e : Ty) extends ExternalShape e where
   ks : List Ty
   requester : RequesterShape ks
-  hks : (Ty.tuple ks).isData = true
+  hks : (Ty.tuple ks).isStructureFree = true
 
 def PendingShape.fields {e : Ty} (sh : PendingShape e) : List Ty := .tuple sh.ks :: sh.toExternalShape.fields
 
 def PendingShape.alt {e : Ty} (sh : PendingShape e) : Alt Ty := ⟨sh.name, Fields.positional sh.fields⟩
 
-theorem PendingShape.hdata {e : Ty} (sh : PendingShape e) : (Ty.tuple sh.fields).isData = true := by
+theorem PendingShape.hStructureFree {e : Ty} (sh : PendingShape e) : (Ty.tuple sh.fields).isStructureFree = true := by
   have h1 := sh.hks; have h2 := sh.hfields
-  simp only [PendingShape.fields, ExternalShape.fields, Ty.isData, Ty.isDatas, Bool.and_eq_true] at h1 h2 ⊢
+  simp only [PendingShape.fields, ExternalShape.fields, Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h1 h2 ⊢
   exact ⟨h1, h2⟩
 
 def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens sh.fields) : Step.Pending e :=
-  let y := Ty.down (.tuple sh.fields) sh.hdata x
+  let y := Ty.down (.tuple sh.fields) sh.hStructureFree x
   ⟨id, sh.requester.requester y.1, sh.external,
     { handle := sh.handle, payload := sh.payload, result := sh.result, rejection := sh.rejection, value := y.2.1,
       ensures := sh.ensures.fn y.2.2.1, onResponse := sh.onResponse.fn y.2.2.2.1 }⟩
@@ -104,10 +104,10 @@ def requesterShapes (v : ServiceV) : List ((ks : List Ty) × RequesterShape ks �
 
 def externalShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (sites : List AnySite) : List (ExternalShape e) :=
   declared.flatMap fun (x, d) =>
-    let mk (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) :
+    let mk (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × StructureFreeSite Γ t) i o j) :
         List (ExternalShape e) :=
       (sitesOf sites (Ty.fn [responseTy o j] (.list e))).filterMap fun ⟨aΓ, a⟩ =>
-        if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isData = true then
+        if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isStructureFree = true then
           some ⟨x, name, i, o, j, ens, aΓ, a, h⟩
         else none
     match d with
@@ -120,7 +120,7 @@ def externalShapes (v : ServiceV) (sites : List AnySite) : List (ExternalShape v
 
 def allShapes (v : ServiceV) : List (PendingShape v.event) :=
   (requesterShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
-    if h : (Ty.tuple ks).isData = true then (externalShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
+    if h : (Ty.tuple ks).isStructureFree = true then (externalShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
     else []
 
 def RequesterShape.key : {ks : List Ty} → RequesterShape ks → String × Option Ty
@@ -150,12 +150,12 @@ theorem allShapes_of_mem {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ 
 
 def pendingEntry {e : Ty} (shs : List (PendingShape e)) : Ty := .adt PreludeTy.pendingEntry.index [] (shs.map PendingShape.alt)
 
-theorem pendingEntry_data {e : Ty} (shs : List (PendingShape e)) : (pendingEntry shs).isData = true := by
+theorem pendingEntry_isStructureFree {e : Ty} (shs : List (PendingShape e)) : (pendingEntry shs).isStructureFree = true := by
   induction shs with
   | nil => rfl
   | cons sh shs ih =>
-    have h := sh.hdata
-    simp only [pendingEntry, PendingShape.alt, Ty.isData, List.map_cons, Ty.isDatass, Bool.and_eq_true] at ih h ⊢
+    have h := sh.hStructureFree
+    simp only [pendingEntry, PendingShape.alt, Ty.isStructureFree, List.map_cons, Ty.isStructureFreess, Bool.and_eq_true] at ih h ⊢
     exact ⟨h, ih⟩
 
 def pendingTable {e : Ty} (shs : List (PendingShape e)) : Ty := .table (.dsl .fresh []) (pendingEntry shs)
@@ -209,10 +209,10 @@ theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allSh
     obtain ⟨rq, hrq, rfl⟩ := h
     simp only [externalShapes, externalShapesAt, List.mem_flatMap] at hrq
     obtain ⟨⟨x, d⟩, hd, hrq⟩ := hrq
-    have hmk : ∀ (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j),
+    have hmk : ∀ (name : HandleName) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × StructureFreeSite Γ t) i o j),
         (∀ s ∈ ens.get?, s.2.any ∈ S) → ∀ rq' ∈ ((sitesOf S (Ty.fn [responseTy o j] (.list v.event))).filterMap
-          fun (⟨aΓ, a⟩ : (Γ : List Ty) × DataSite Γ _) =>
-          if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isData = true then
+          fun (⟨aΓ, a⟩ : (Γ : List Ty) × StructureFreeSite Γ _) =>
+          if h : (Ty.tuple [i, .tuple ens.capturedΓ, .tuple aΓ]).isStructureFree = true then
             some (⟨x, name, i, o, j, ens, aΓ, a, h⟩ : ExternalShape v.event) else none),
         rq'.payload = i ∧ (rq'.onResponse.any : AnySite) ∈ S ∧
           ∀ s ∈ rq'.ensures.get?, s.2.any ∈ S := by

@@ -201,7 +201,7 @@ def rejectedModel {α : Type} (why : String) : LineAnswer α :=
 
 /-- What the answer to a step's question at `here` reads as: for a fault target's, a model's counterexample that Lean's
 evaluation confirms. -/
-def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isData = true)
+def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isStructureFree = true)
     (here : InputStep) : (q : Question L v (shapes v) senv.nT) → Smt.Answer → Except String (LineAnswer (StepShown q.target))
   | ⟨inp, none, _, _⟩ => lineAnswerOf fun vs =>
     let M := modelOf vs
@@ -218,7 +218,7 @@ def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEn
     | _, _ => .error s!"a model of {here.text} does not decode"
 
 /-- What the answer to the deadline's target question at `here` reads as. -/
-def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isData = true)
+def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isStructureFree = true)
     (deadline : DeadlineV v.records v.event) (here : InputStep) (inp : SymInput L v (shapes v) senv.nT) :
     Smt.Answer → Except String (LineAnswer DeadlineShown) :=
   lineAnswerOf fun vs =>
@@ -226,7 +226,7 @@ def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : Servi
     match hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L, inp.decode M L hc,
         decodeV L v.event (M.vars (trigVar inp)) with
     | some s, some x, some tr =>
-      let tr := Ty.down _ v.event_data tr
+      let tr := Ty.down _ v.event_isStructureFree tr
       let shown : Show (LineOf.Cex × CanonicalWire) := do
         let cex ← stepCex c v chk s (decode_inv chk.reach hS) x
         let trw ← wireOf v.event tr
@@ -379,7 +379,7 @@ theorem Answered.faultLine_within {K : InputKind} {g : FaultTarget} (h : r.KindB
     (hk : inputKind r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x = some K)
     (hfit : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1)
-    (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome)
+    (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
     (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) := by
   have hl := h
@@ -403,7 +403,7 @@ theorem Answered.deadlineLine_proved {K : InputKind} {j : Fin r.sv.v.deadlines.l
       Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1 ∧
         ∀ x, r.sv.L.written.input x = true → inputKind r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x = some K →
           r.sv.v.deadlines[j].Keeps (instFitsAt r.sv.L.count r.sv.v.machines)
-            (fun tr => (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_data tr)).isSome)
+            (fun tr => (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_isStructureFree tr)).isSome)
             (run r.sv.v (Step.State.init r.sv.v) is).1 x := by
   obtain ⟨hin, hb, hq⟩ := h
   have hinit := r.sv.initHolds
@@ -424,16 +424,16 @@ theorem Answered.deadlineLine_within {K : InputKind} {j : Fin r.sv.v.deadlines.l
         a.Holds (Step.State.init r.sv.v) is) →
       ∀ x, inputKind r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x = some K →
       Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1 → r.sv.L.written.input x = true →
-      ((inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerData x).isSome ∨
+      ((inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome ∨
         step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x =
           ⟨(run r.sv.v (Step.State.init r.sv.v) is).1, .halted (.notEnabled .unmatched), [], []⟩) →
       (StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x ∨
         ∀ inp, r.Takes K inp → BoundLine r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded False inp) →
-      ((∀ tr, (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_data tr)).isSome →
+      ((∀ tr, (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_isStructureFree tr)).isSome →
         DeadlineFits r.sv.L r.sv.v.deadlines[j] (run r.sv.v (Step.State.init r.sv.v) is).1 x tr) ∨
         ∀ inp, r.Takes K inp → DeadlineBoundUnsat r.sv.L r.c.P r.sv.senv r.sv.coded r.sv.v.deadlines[j] inp) →
       r.sv.v.deadlines[j].Keeps (instFitsAt r.sv.L.count r.sv.v.machines)
-        (fun tr => (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_data tr)).isSome)
+        (fun tr => (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_isStructureFree tr)).isSome)
         (run r.sv.v (Step.State.init r.sv.v) is).1 x := by
   have hq := h
   have hinit := r.sv.initHolds
@@ -1153,7 +1153,7 @@ def readService (solver : Solver) (inputs : List String) (si : Nat) {c : Checked
     if hk : ka.kept o q then
       if solverAsks q then
         (fun e => e.map fun a => ⟨⟨q, Kept.of hk a⟩, rfl⟩) <$> askBatch solver inputs (.kind si ka.index i) q.script
-          (stepAnswer c sv.v chk sv.L sv.senv sv.callerData ka.step q)
+          (stepAnswer c sv.v chk sv.L sv.senv sv.callerStructureFree ka.step q)
       else pure (.ok ⟨⟨q, Kept.of hk .unsat⟩, rfl⟩)
     else pure (.ok ⟨⟨q, Kept.skip (by simpa using hk)⟩, rfl⟩)
   let kinds := Batch.each (fun (kr : KindRead sv o) => kr.toKindAsked) id (fun _ ka =>
@@ -1166,7 +1166,7 @@ def readService (solver : Solver) (inputs : List String) (si : Nat) {c : Checked
       if hk : ra.kept o then
         let b := askBatch solver inputs (.deadline si j ra.index false) ra.qs.1.1.script (lineAnswerOf fun _ => .ok (.model ()))
         let t := askBatch solver inputs (.deadline si j ra.index true) ra.qs.1.2.script
-          (deadlineAnswer c sv.v chk sv.L sv.senv sv.callerData rk.deadline ra.step ra.inp)
+          (deadlineAnswer c sv.v chk sv.L sv.senv sv.callerStructureFree rk.deadline ra.step ra.inp)
         (fun b t => do pure ⟨{ toDeadlineAsked := ra, cell := Kept.of hk (← b, ← t) }, rfl⟩) <$> b <*> t
       else pure (.ok ⟨{ toDeadlineAsked := ra, cell := Kept.skip (by simpa using hk) }, rfl⟩)) rk.asks
     (fun e => e.map fun ⟨as, h⟩ => ⟨{ deadline := rk.deadline, asks := as, inputs := h.trans rk.inputs }, rfl⟩) <$>

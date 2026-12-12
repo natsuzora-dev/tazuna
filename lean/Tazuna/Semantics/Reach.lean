@@ -32,7 +32,7 @@ def OwnRequestV.Reach {e : Ty} : OwnRequestV e → Prop
   | .command _ _ payload _ _ onResponse | .query _ _ payload _ _ onResponse => onResponse.asSite ∈ P ∧ payload.comparable = true
 
 def RequestV.Reach {e : Ty} : RequestV e → Prop
-  | .external r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.payload.isData = true
+  | .external r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.payload.isStructureFree = true
   | .own o => o.Reach P
 
 /-- Each rule's function is a record of `P`. -/
@@ -155,40 +155,40 @@ theorem ReachFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
 
 
 mutual
-theorem reach_data : (t : Ty) → t.isData = true → (x : t.den) → Reach P t x
+theorem reach_isStructureFree : (t : Ty) → t.isStructureFree = true → (x : t.den) → Reach P t x
   | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => trivial
-  | .list t, h, xs => fun x _ => reach_data t (by simpa [Ty.isData] using h) x
-  | .bag t, h, xs => fun x _ => reach_data t (by simpa [Ty.isData] using h) x
+  | .list t, h, xs => fun x _ => reach_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
+  | .bag t, h, xs => fun x _ => reach_isStructureFree t (by simpa [Ty.isStructureFree] using h) x
   | .table k v, h, x => by
-    simp only [Ty.isData, Bool.and_eq_true] at h
-    exact fun e _ => ⟨reach_data k h.1 e.1, reach_data v h.2 e.2⟩
-  | .tuple ts, h, x => reaches_data ts (by simpa [Ty.isData] using h) x
-  | .adt _ _ vs, h, x => reachAlts_data vs (by simpa [Ty.isData] using h) x
+    simp only [Ty.isStructureFree, Bool.and_eq_true] at h
+    exact fun e _ => ⟨reach_isStructureFree k h.1 e.1, reach_isStructureFree v h.2 e.2⟩
+  | .tuple ts, h, x => reaches_isStructureFree ts (by simpa [Ty.isStructureFree] using h) x
+  | .adt _ _ vs, h, x => reachAlts_isStructureFree vs (by simpa [Ty.isStructureFree] using h) x
   | .fn ps r, h, f => by
-    simp only [Ty.isData, Bool.and_eq_true] at h
-    exact fun xs _ => reach_data r h.2 (f xs)
+    simp only [Ty.isStructureFree, Bool.and_eq_true] at h
+    exact fun xs _ => reach_isStructureFree r h.2 (f xs)
   | .dsl k a, h, x => by
-    simp only [Ty.isData, beq_iff_eq] at h
+    simp only [Ty.isStructureFree, beq_iff_eq] at h
     subst h
     simp [Reach, DslReach]
-theorem reaches_data : (ts : List Ty) → Ty.isDatas ts = true → (xs : Ty.dens ts) → Reaches P ts xs
+theorem reaches_isStructureFree : (ts : List Ty) → Ty.isStructureFrees ts = true → (xs : Ty.dens ts) → Reaches P ts xs
   | [], _, _ => trivial
   | t :: ts, h, (x, xs) => by
-    simp only [Ty.isDatas, Bool.and_eq_true] at h
-    exact ⟨reach_data t h.1 x, reaches_data ts h.2 xs⟩
-theorem reachAlts_data : (vs : List (Alt Ty)) → Ty.isDatass vs = true → (x : Ty.alts vs) → ReachAlts P vs x
+    simp only [Ty.isStructureFrees, Bool.and_eq_true] at h
+    exact ⟨reach_isStructureFree t h.1 x, reaches_isStructureFree ts h.2 xs⟩
+theorem reachAlts_isStructureFree : (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true → (x : Ty.alts vs) → ReachAlts P vs x
   | [], _, e => nomatch e
   | ⟨_, fs⟩ :: _, h, .inl x => by
-    simp only [Ty.isDatass, Bool.and_eq_true] at h
-    exact reachFields_data fs h.1 x
+    simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
+    exact reachFields_isStructureFree fs h.1 x
   | _ :: vs, h, .inr y => by
-    simp only [Ty.isDatass, Bool.and_eq_true] at h
-    exact reachAlts_data vs h.2 y
-theorem reachFields_data : (fs : List (Field Ty)) → Ty.isDataFields fs = true → (xs : Ty.fdens fs) → ReachFields P fs xs
+    simp only [Ty.isStructureFreess, Bool.and_eq_true] at h
+    exact reachAlts_isStructureFree vs h.2 y
+theorem reachFields_isStructureFree : (fs : List (Field Ty)) → Ty.isStructureFreeFields fs = true → (xs : Ty.fdens fs) → ReachFields P fs xs
   | [], _, _ => trivial
   | ⟨_, t⟩ :: fs, h, (x, xs) => by
-    simp only [Ty.isDataFields, Bool.and_eq_true] at h
-    exact ⟨reach_data t h.1 x, reachFields_data fs h.2 xs⟩
+    simp only [Ty.isStructureFreeFields, Bool.and_eq_true] at h
+    exact ⟨reach_isStructureFree t h.1 x, reachFields_isStructureFree fs h.2 xs⟩
 end
 
 
@@ -259,8 +259,8 @@ theorem Pats.reach_match {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (
     exact Dens.reach_append P a b (Pat.reach_match p x ha h.1) (Pats.reach_match ps xs hb h.2)
 end
 
-theorem reach_fn_data {ps : List Ty} {r : Ty} (hr : r.isData = true) (f : (Ty.fn ps r).den) : Reach P (.fn ps r) f :=
-  fun xs _ => reach_data P r hr (f xs)
+theorem reach_fn_isStructureFree {ps : List Ty} {r : Ty} (hr : r.isStructureFree = true) (f : (Ty.fn ps r).den) : Reach P (.fn ps r) f :=
+  fun xs _ => reach_isStructureFree P r hr (f xs)
 
 theorem lookupBy_mem {κ ν : Type} (f : κ → κ → Bool) (k : κ) : (xs : List (κ × ν)) → {v : ν} → lookupBy f k xs = some v →
     ∃ e ∈ xs, e.2 = v
@@ -304,7 +304,7 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
   cases p
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first
-    | exact reach_fn_data P rfl _
+    | exact reach_fn_isStructureFree P rfl _
     | (simp only [Reach, DslReach, DeclaredV.Reach]; intro _ _; trivial)
     | skip
   case bagFromList => exact fun ⟨xs, ()⟩ hx => hx.1
@@ -326,7 +326,7 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     change ReachAlts P _ (Ty.ofPick (Builtin.pick _ (fun x => f (x, ())) xs))
     cases hp : Builtin.pick _ (fun x => f (x, ())) xs with
     | ok w => exact ⟨hb w (pick_mem _ _ _ hp), trivial⟩
-    | error b => cases b <;> exact ⟨reach_data P _ rfl _, trivial⟩
+    | error b => cases b <;> exact ⟨reach_isStructureFree P _ rfl _, trivial⟩
   case tableNew => intro _ _ e he; cases he
   case tableFromList =>
     rintro ⟨pairs, ⟨⟩⟩ ⟨hp, -⟩
@@ -451,10 +451,10 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     exact he
   case requestExternalCommand =>
     rintro ⟨name, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
-    exact ⟨ho, (fun f hf => by cases hf), Ty.isData_inst (Prim.dataOf h rfl) (.param 1) rfl⟩
+    exact ⟨ho, (fun f hf => by cases hf), Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 1) rfl⟩
   case requestExternalQuery =>
     rintro ⟨⟨name, ens⟩, payload, oa, ⟨⟩⟩ ⟨he, -, ho, -⟩
-    exact ⟨ho, (fun f hf => by cases hf; exact he), Ty.isData_inst (Prim.dataOf h rfl) (.param 1) rfl⟩
+    exact ⟨ho, (fun f hf => by cases hf; exact he), Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 1) rfl⟩
   case requestCommand =>
     rintro ⟨c, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     exact ⟨ho, Prim.comparableOf h rfl⟩
@@ -471,7 +471,7 @@ theorem sub_r {α : Type} {a b : List α} {Q : α → Prop} (h : ∀ x ∈ a ++ 
   fun x hx => h x (List.mem_append_right _ hx)
 
 omit P in
-theorem BinOp.data {a b c : Ty} : BinOp a b c → c.isData = true
+theorem BinOp.result_isStructureFree {a b c : Ty} : BinOp a b c → c.isStructureFree = true
   | .add | .sub | .mul | .div | .mod | .lt | .le | .gt | .ge | .and | .or | .concat | .eq _ | .ne _ => rfl
 
 section
@@ -512,8 +512,8 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ 
     ClausesAt.reach cs (sub_r hs) (sub_r hu) ρ hρ _ (ExprAt.reach e (sub_l hs) (sub_l hu) ρ hρ) _
   | .list items _, hs, hu, ρ, hρ => ItemsAt.reach items hs hu ρ hρ
   | .tuple es _, hs, hu, ρ, hρ => ExprsAt.reach es hs hu ρ hρ
-  | .bin op _ _ _, _, _, _, _ => reach_data P _ op.data _
-  | .not _, _, _, _, _ => reach_data P _ rfl _
+  | .bin op _ _ _, _, _, _, _ => reach_isStructureFree P _ op.result_isStructureFree _
+  | .not _, _, _, _, _ => reach_isStructureFree P _ rfl _
   | .neg _, _, _, _, _ => trivial
   | .prim p args h pl, _, _, _, _ => Prim.reach P p pl args h
   | .close site env hΓ hF ht body, hs, _, _, _ => hs _ List.mem_cons_self
@@ -587,7 +587,7 @@ theorem RequestFun.reach_apply {ps : List Ty} {r : Ty} (f : RequestFun ps r) (hu
   simp only [Closure.uses, ExprAt.uses, ExprAt.usesWith, sitesC] at hu
   exact ExprAt.reach P f.source.defs f.source.defs.eval (fun v h => Defs.reach P f.source.defs v h)
     f.source.body (sub_l hu) (fun i hi s h => sub_r hu s (List.mem_flatMap.2 ⟨i, hi, h⟩)) _
-    (reach_data P (.tuple f.Γ) f.source.hΓ _) _ (reach_data P (.tuple ps) f.hps _)
+    (reach_isStructureFree P (.tuple f.Γ) f.source.hΓ _) _ (reach_isStructureFree P (.tuple ps) f.hps _)
 
 theorem MachineV.reach_entryAt {r e : Ty} (m : MachineV r e) (hm : ∀ s ∈ m.entry.uses sitesC, s ∈ P) (key : m.key.den0)
     (st : m.state.den0) (records : r.den0) (now : Int) : ∀ req ∈ m.entryAt key st records now, req.Reach P :=
@@ -599,7 +599,7 @@ theorem ReactionV.reach_requestsAt {r e : Ty} (x : ReactionV r e) (hx : ∀ s �
 
 end
 
-theorem Fun.eq_siteFn {P : List AnySite} (hP : SitesUnique P) {Γ : List Ty} {t : Ty} (f : Fun t) (s : DataSite Γ t)
+theorem Fun.eq_siteFn {P : List AnySite} (hP : SitesUnique P) {Γ : List Ty} {t : Ty} (f : Fun t) (s : StructureFreeSite Γ t)
     (hf : f.asSite ∈ P) (hs : s.any ∈ P) (h : f.source.site = s.site) : ∃ e : f.Γ = Γ, f = s.fn (e ▸ f.env) := by
   have he := site_eq hP hf hs h
   obtain ⟨⟨Γf, source, env⟩, ht⟩ := f
@@ -630,7 +630,7 @@ theorem shape_eq {P : List AnySite} (hP : SitesUnique P) {e : Ty} {a b : Pending
       and_false] at hr <;> obtain ⟨rfl, hr⟩ := hr <;> (try subst hr) <;> exact ⟨rfl, HEq.rfl⟩
   obtain ⟨rfl, hrq⟩ := hrq
   cases eq_of_heq hrq
-  have hsite : ∀ {Γ : List Ty} {t : Ty} {s s' : DataSite Γ t}, s.any ∈ P → s'.any ∈ P → s.site = s'.site → s = s' := by
+  have hsite : ∀ {Γ : List Ty} {t : Ty} {s s' : StructureFreeSite Γ t}, s.any ∈ P → s'.any ∈ P → s.site = s'.site → s = s' := by
     intro Γ t s s' h1 h2 h3
     have := site_eq hP h1 h2 h3
     simp only [AnySite.mk.injEq, heq_eq_eq, true_and] at this

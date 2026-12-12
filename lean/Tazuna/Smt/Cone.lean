@@ -83,7 +83,7 @@ theorem responseEvs_some {P : List AnySite} {i : Nat} {t : Ty} {ns : List Nat} (
   · cases h
 
 theorem evs_entry {P : List AnySite} {i : Nat} {inp : SymInput L v shs n} {ns : List Nat} (h : inp.evs P i = some ns)
-    {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
+    {hc : v.caller.isStructureFree = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Quiet i v ∧ (∀ k ∈ v.cascadeEvs i, k ∈ ns) ∧ Step.EntryOk P i (· ∈ ns) x ∧ x.isClock = inp.isClock := by
   cases inp with
   | command k caller payload =>
@@ -174,7 +174,7 @@ theorem liveJ_run [Runnable v] (hv : v.Reach P) {inp : SymInput L v shs n} {a : 
 
 theorem liveJ_apply [Runnable v] (hv : v.Reach P) {inp : SymInput L v shs n} (s : State v) (evs : List v.event.den0)
     (hok : ∀ i ns, eventDecl v = some i → inp.evs P i = some ns →
-      ∀ ev ∈ evs, ∀ h : v.event.isData = true, Ok i (· ∈ ns) v.event (Ty.up _ h ev))
+      ∀ ev ∈ evs, ∀ h : v.event.isStructureFree = true, Ok i (· ∈ ns) v.event (Ty.up _ h ev))
     {a : Step.Acc v} (h : Step.applyEvents { state := s } evs = a) : inp.LiveJ P a := by
   subst h
   intro i ns hi hns
@@ -213,8 +213,8 @@ theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) 
     simp only [List.get_eq_getElem] at hin
     have hf := (v.commands.get k).decide.ok_eval (okV := (· ∈ (v.commands.get k).decide.evs i ++ v.cascadeEvs i))
       (eventDecl_some hi).1 (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _)
-    have hps : (Ty.tuple [Ty.commandContext v.records v.caller (v.commands.get k).payload]).isData = true := by
-      have := (v.commands.get k).decide.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+    have hps : (Ty.tuple [Ty.commandContext v.records v.caller (v.commands.get k).payload]).isStructureFree = true := by
+      have := (v.commands.get k).decide.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
     exact Step.result_events _ hps _ (hf _ (oks_free _ (by
       simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; have := hUser.ge; omega) _)) hdec
   · cases hns
@@ -234,8 +234,8 @@ theorem liveJ_event [Runnable v] (hv : v.Reach P) (k : Fin v.subscriptions.lengt
     subst hev
     have hsub : v.subscriptions.get k ∈ v.subscriptions := List.get_mem _ _
     obtain ⟨hevt, hΓ⟩ := hq.subscriptions _ hsub
-    have hps : (Ty.tuple [(v.subscriptions.get k).event]).isData = true := by
-      have := (v.subscriptions.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+    have hps : (Ty.tuple [(v.subscriptions.get k).event]).isStructureFree = true := by
+      have := (v.subscriptions.get k).wrap.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
     erw [Fun.fn_app _ hps he, Ty.up_down]
     exact Closure.ok_eval (eventDecl_some hi).1 _ (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _) _
       (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
@@ -248,8 +248,8 @@ theorem liveJ_onResponse [Runnable v] (hv : v.Reach P) {inp : SymInput L v shs n
   refine liveJ_apply hv _ _ (fun i ns hi hns => ?_) h
   obtain ⟨-, -, ht, hs⟩ := responseEvs_some (hevs i ns hns)
   obtain ⟨hΓ, hev⟩ := hs _ (mem_sitesOf_self hf)
-  have hps : (Ty.tuple [t]).isData = true := by
-    have := f.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+  have hps : (Ty.tuple [t]).isStructureFree = true := by
+    have := f.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
   have hf' := f.ok_eval (okV := (· ∈ ns)) (eventDecl_some hi).1 hev (oks_free _ hΓ _)
   exact fn_events _ hps (value, ()) (hf' _ (oks_free _ (by simp [Ty.mentionsL, ht]) _))
 

@@ -368,7 +368,7 @@ theorem reachCert_sound [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P 
     {g : BehaviorTarget} {base : DepthBases L P v senv} {cs : List CoverCert}
     (hok : certOk (reachCube L P v senv g) (fun _ => false) base 1 cs = true)
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L P v senv g) base (1 + i) ps)
-    {xs : List (Input v)} (hlen : xs.length ≤ cs.length) (hin : RunIn L P v chk.callerData (Step.State.init v) xs)
+    {xs : List (Input v)} (hlen : xs.length ≤ cs.length) (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) xs)
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) xs)
     {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
     ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
@@ -388,7 +388,7 @@ theorem breakCert_sound [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P 
     (hok : certOk (breakCube L P v senv g) (breakDead g asks) base 1 cs = true)
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (breakCube L P v senv g) base (1 + i) ps)
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ cs.length)
-    (hin : RunIn L P v chk.callerData (Step.State.init v) (ys ++ [x]))
+    (hin : RunIn L P v chk.callerStructureFree (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofBreaks, a.Holds (Step.State.init v) (ys ++ [x])) {f : Fault}
     (hf : (step v (run v (Step.State.init v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false := by
   have hshown : Step.ShownRun [] (Step.State.init v) (ys ++ [x]) := has .idsShownBeforeUse (by simp [Step.Assumption.ofBreaks])

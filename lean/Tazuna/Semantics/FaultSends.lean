@@ -281,7 +281,7 @@ theorem machine_effOk {m : MachineV v.records v.event} (hm : m ∈ v.machines) (
     List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr
       (List.mem_flatMap.2 ⟨m, hm, by simp⟩))))))))
   have hs := root_sent hr (Ty.up _ m.entry.hps (.inl (records, key, st, now, ()), ()))
-    (sents_data _ (by simpa [Ty.isData] using m.entry.hps) _)
+    (sents_isStructureFree _ (by simpa [Ty.isStructureFree] using m.entry.hps) _)
   exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (hs req heff)
 
 theorem reaction_effOk {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
@@ -290,7 +290,7 @@ theorem reaction_effOk {x : ReactionV v.records v.event} (hx : x ∈ v.reactions
   have hr : x.react.any ∈ rootFuns v :=
     List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2 ⟨x, hx, rfl⟩))))))
   have hs := root_sent hr (Ty.up _ x.react.hps (.inl (records, now, ()), ev, ()))
-    (sents_data _ (by simpa [Ty.isData] using x.react.hps) _)
+    (sents_isStructureFree _ (by simpa [Ty.isStructureFree] using x.react.hps) _)
   exact reqOk_of_sent chk hv (fun h hh => hnamed _ hr h hh) req (hs req heff)
 
 /-- Check proves a service it passes `Runnable`: a request's handle is one its functions write (`Sent`), which check

@@ -81,12 +81,12 @@ macro "collect_eq" : tactic => `(tactic| simp only [ExprAt.collect, ExprAt.parts
     (ExprAt.case x cs hc pl).collect v = v.own (ExprAt.case x cs hc pl) ++ x.collect v ++ cs.collect v := by collect_eq
 @[simp] theorem ExprAt.collect_list (items : Items G Γ t) (pl : SpecPlace) :
     (ExprAt.list items pl).collect v = v.own (ExprAt.list items pl) ++ items.collect v := by collect_eq
-@[simp] theorem ExprAt.collect_close {Γ'} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
-    (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isData = true) (body : Expr G Γ' t) :
+@[simp] theorem ExprAt.collect_close {Γ'} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isStructureFree = true)
+    (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isStructureFree = true) (body : Expr G Γ' t) :
     (ExprAt.close site env hΓ hF ht body).collect v =
       v.own (ExprAt.close site env hΓ hF ht body) ++ env.collect v ++ body.collect v := by collect_eq
-@[simp] theorem ExprAt.collect_closeRequest {Γ' ps} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
-    (hF : (Ty.tuple Γ').holdsFn = false) (hps : (Ty.tuple ps).isData = true) (hr : r.isData = false)
+@[simp] theorem ExprAt.collect_closeRequest {Γ' ps} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isStructureFree = true)
+    (hF : (Ty.tuple Γ').holdsFn = false) (hps : (Ty.tuple ps).isStructureFree = true) (hr : r.isStructureFree = false)
     (body : Expr G Γ' (.fn ps r)) :
     (ExprAt.closeRequest site env hΓ hF hps hr body).collect v =
       v.own (ExprAt.closeRequest site env hΓ hF hps hr body) ++ env.collect v ++ body.collect v := by collect_eq
@@ -476,7 +476,7 @@ variable {α : Type} (V : Visit G α) (D : Defs G)
 
 /-- `s` is a function written at `D`, and what `V` collects in its body is in `xs`. -/
 def Inside (xs : List α) (s : AnySite) : Prop :=
-  ∃ (Γ' : List Ty) (t' : Ty) (site : SiteId) (hΓ : (Ty.tuple Γ').isData = true) (hF : (Ty.tuple Γ').holdsFn = false)
+  ∃ (Γ' : List Ty) (t' : Ty) (site : SiteId) (hΓ : (Ty.tuple Γ').isStructureFree = true) (hF : (Ty.tuple Γ').holdsFn = false)
     (body : Expr G Γ' t'), s = ⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩ ∧ ∀ y ∈ body.collect V, y ∈ xs
 
 theorem Inside.mono {V : Visit G α} {D : Defs G} {xs ys : List α} {s : AnySite} (h : Inside V D xs s)
@@ -674,7 +674,7 @@ def SendSite.handlesIn (w : SendSite) (H : List HandleSite) : List HandleSite :=
   | none => H
 
 def rootSends (r : AnyClosure) : List SendSite :=
-  r.2.uses sendsC ++ (dataSites (r.2.uses sitesC)).flatMap fun s => s.2.2.body.uses sendsC s.2.2.defs
+  r.2.uses sendsC ++ (structureFreeSites (r.2.uses sitesC)).flatMap fun s => s.2.2.body.uses sendsC s.2.2.defs
 
 def ServiceV.sentHandles (v : ServiceV) : List HandleSite :=
   (rootFuns v).flatMap fun r =>

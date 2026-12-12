@@ -36,15 +36,15 @@ theorem variantOf_mem : (t : Ty) → (x : t.den0) → variantOf t x ∈ variants
   | .int, _ | .str, _ | .list _, _ | .tuple _, _ | .fn _ _, _ | .param _, _ | .bag _, _ | .table _ _, _
   | .point _, _ | .id, _ | .dsl _ _, _ | .span, _ => List.mem_singleton.2 rfl
 
-theorem view_up (i : Nat) (as : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt i as vs).isData = true) →
+theorem view_up (i : Nat) (as : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt i as vs).isStructureFree = true) →
     (j : (Ty.adt i as vs).den0) → (Alts.view (Ty.up (.adt i as vs) h j)).1.val = altIndex vs j
   | [], _, j => nomatch j
   | ⟨_, fs⟩ :: _, h, .inl x => by
-    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by simp_all [← Ty.isDataFields_iff, Ty.isData, Ty.isDatass]
+    have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by simp_all [← Ty.isStructureFreeFields_iff, Ty.isStructureFree, Ty.isStructureFreess]
     rw [Ty.up_inl i as fs _ h hfs x]
     rfl
   | _ :: vs, h, .inr y => by
-    have hvs : (Ty.adt i as vs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
+    have hvs : (Ty.adt i as vs).isStructureFree = true := by simp_all [Ty.isStructureFree, Ty.isStructureFreess]
     rw [Ty.up_inr i as _ vs h hvs y]
     have := view_up i as vs hvs y
     simp only [Alts.view, altIndex]
@@ -171,8 +171,8 @@ def RulesListed (v : ServiceV) (rules : RuleNames) : Prop :=
   (∀ i : Fin v.queries.length, ∀ payload, ∀ n ∈ broken (rulesAt (v.queries.get i).validates payload),
     n ∈ rules (v.queries.get i).name)
 
-theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple ps).isData = true)
-    (hr : r.isData = true) (xs : (Ty.tuple ps).den0) : f.fn xs = Ty.down r hr (f.eval (Ty.up (.tuple ps) hps xs)) := by
+theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple ps).isStructureFree = true)
+    (hr : r.isStructureFree = true) (xs : (Ty.tuple ps).den0) : f.fn xs = Ty.down r hr (f.eval (Ty.up (.tuple ps) hps xs)) := by
   have := Ty.up_fn ps r f.ht hps hr f.fn xs
   rw [Fun.fn, Ty.up_down] at this
   rw [this, Ty.down_up]

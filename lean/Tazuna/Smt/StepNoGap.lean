@@ -466,19 +466,19 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
-theorem tupleCodes_ok (d : Nat) (x : Term (.dt d)) : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) →
+theorem tupleCodes_ok (d : Nat) (x : Term (.dt d)) : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) → (hf : Ty.holdsFns Γ = false) →
     (i : Nat) → (∀ u ∈ Γ, Avail tb L u) → CodesOk tb L P ds H Γ (tupleCodes d Γ hd hf x i)
   | [], _, _, _, _ => trivial
   | t :: Γ, hd, hf, i, ha =>
     ⟨codeOk_ofSorted? Code.ofSorted?_some (ha t (by simp)),
-      tupleCodes_ok d x Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (i + 1) fun u hu => ha u (by simp [hu])⟩
+      tupleCodes_ok d x Γ (isStructureFrees_cons hd).2 (holdsFns_cons hf).2 (i + 1) fun u hu => ha u (by simp [hu])⟩
 
-theorem capturedCodes_ok {Γ : List Ty} (hg : Got tb L (.tuple Γ)) (d : Nat) (hd : Ty.isDatas Γ = true)
+theorem capturedCodes_ok {Γ : List Ty} (hg : Got tb L (.tuple Γ)) (d : Nat) (hd : Ty.isStructureFrees Γ = true)
     (hf : Ty.holdsFns Γ = false) (x : Term (.dt d)) : CodesOk tb L P ds H Γ (tupleCodes d Γ hd hf x 0) :=
   tupleCodes_ok d x Γ hd hf 0 fun u hu => avail_of_got (got_tuple hg u hu)
 
 theorem encodeOnResponse_sound {e t : Ty} (he : Got tb L (.list e)) (EL : FoundColl L (.list e) [e]) {Γ : List Ty}
-    (site : DataSite Γ (Ty.fn [t] (.list e))) (hs : SiteCodeOk tb L P ds H site.any) {σ : Codes L Γ}
+    (site : StructureFreeSite Γ (Ty.fn [t] (.list e))) (hs : SiteCodeOk tb L P ds H site.any) {σ : Codes L Γ}
     (hσ : CodesOk tb L P ds H Γ σ) {ac : Code L t} (hac : CodeOk tb L P ds H t ac) :
     Sound tb (fun _ => True) (encodeOnResponse L EL site σ ac) := by
   unfold encodeOnResponse
@@ -490,7 +490,7 @@ theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceG
     (senv : ServiceEnv L P v shs) {x : CommandV v.records v.event v.caller} (hx : CommandOk tb L P ds H v x)
     {cc : CommandCode L x} (hacc : RulesOk tb L P ds H cc.validates) (hdec : CodeOk tb L P ds H _ cc.decide)
     (hens : RulesOk tb L P ds H cc.ensures) {Γ : List Ty}
-    (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (hs : SiteCodeOk tb L P ds H site.any)
+    (site : StructureFreeSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (hs : SiteCodeOk tb L P ds H site.any)
     (N : Found L Ty.nil) (R : Found L (Ty.result Ty.nil x.rejection)) {σ : Codes L Γ} (hσ : CodesOk tb L P ds H Γ σ) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
     (happ : CodeOk tb L P ds H _ apply) (callers : List (Term (L.sort (Ty.origin v.caller)))) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (caller : Term (L.sort (Ty.origin v.caller))) (payload : Term (L.sort x.payload))
     (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (hm : x ∈ v.commands) :
@@ -509,7 +509,7 @@ theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceG
 theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot tb L P ds H v shs)
     (senv : ServiceEnv L P v shs) {x : QueryV v.records v.caller} (hx : QueryOk tb L P ds H v x)
     {qc : QueryCode L x} (hacc : RulesOk tb L P ds H qc.validates) (hres : CodeOk tb L P ds H _ qc.resolve) {Γ : List Ty}
-    (site : DataSite Γ (Ty.fn [x.result] (.list v.event))) (hs : SiteCodeOk tb L P ds H site.any)
+    (site : StructureFreeSite Γ (Ty.fn [x.result] (.list v.event))) (hs : SiteCodeOk tb L P ds H site.any)
     {σ : Codes L Γ} (hσ : CodesOk tb L P ds H Γ σ) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
     (happ : CodeOk tb L P ds H _ apply) (callers : List (Term (L.sort (Ty.origin v.caller)))) (records : Term (L.sort v.records)) (now : Term .int) (n q : Term .int) (caller : Term (L.sort (Ty.origin v.caller))) (payload : Term (L.sort x.payload))
     (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) (hm : x ∈ v.queries) :
@@ -892,7 +892,7 @@ theorem ownersOk_ofService (v : ServiceV) {bnd : BoundsV v.records} :
 
 
 theorem ownShape_command {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : CommandV v.records v.event v.caller}
-    {hx : x ∈ v.commands} {Γ : List Ty} {site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
+    {hx : x ∈ v.commands} {Γ : List Ty} {site : StructureFreeSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
     {htys : key.stepTys = [Ty.nil, Ty.result Ty.nil x.rejection, .tuple Γ]}
     (h : ownShape v P key = some (.command x hx Γ site htys)) :
     site.any ∈ P ∧
@@ -936,7 +936,7 @@ theorem ownShape_command {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : C
         split at h <;> cases h
 
 theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : QueryV v.records v.caller}
-    {hx : x ∈ v.queries} {Γ : List Ty} {site : DataSite Γ (Ty.fn [x.result] (.list v.event))}
+    {hx : x ∈ v.queries} {Γ : List Ty} {site : StructureFreeSite Γ (Ty.fn [x.result] (.list v.event))}
     {htys : key.stepTys = [.tuple Γ]}
     (h : ownShape v P key = some (.query x hx Γ site htys)) :
     site.any ∈ P ∧
@@ -1097,7 +1097,7 @@ theorem _root_.Tazuna.Ir.CheckedSpec.runnable : Runnable v :=
   runnable_of_checked (c.checked v hv) hv (rootFuns_named hv)
 
 theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) {Γ : List Ty} {t : Ty}
-    {site : DataSite Γ t} (hm : site.any ∈ c.P) (hsite : site.site = key.response.site) :
+    {site : StructureFreeSite Γ t} (hm : site.any ∈ c.P) (hsite : site.site = key.response.site) :
     ∃ r ∈ rootFuns v, site.any ∈ r.2.uses sitesC := by
   have chk := c.checked v hv
   simp only [Layout.kindsOf] at hk
@@ -1106,7 +1106,7 @@ theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) {Γ : Lis
   obtain ⟨w, -, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, -, hk⟩ := List.mem_flatMap.1 hk
   refine ⟨r, hr, ?_⟩
-  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × DataSite Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.uses sitesC)) u →
+  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × StructureFreeSite Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.uses sitesC)) u →
       s'.2.site = key.response.site → site.any ∈ r.2.uses sitesC := by
     intro u s' hs' he
     have hs'm := mem_sitesOf.1 (sitesOf_mono (fun _ h => sitesIn_sub h) hs')
@@ -1200,7 +1200,7 @@ theorem ownKey_response {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) :
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, -, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, -, hk⟩ := List.mem_flatMap.1 hk
-  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × DataSite Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.uses sitesC)) u →
+  have hfin : ∀ {u : Ty} {s' : (Γ : List Ty) × StructureFreeSite Γ u}, s' ∈ sitesOf (w.sitesIn (r.2.uses sitesC)) u →
       (Ty.tuple s'.1).within c.T.length = true := fun hs' =>
     c.tys.sites _ (rootFuns_sub hv r hr _ (mem_sitesOf.1 (sitesOf_mono (fun _ h => sitesIn_sub h) hs')))
   unfold ownKeys at hk
@@ -1432,12 +1432,12 @@ theorem ownOk_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService v bnd).ow
     obtain ⟨hm, e, n, cc, i, a, rfl, rfl, hsite⟩ := ownShape_command hsh
     simp only [OwnKey.fields, Ty.sorteds, Bool.and_eq_true] at hf
     exact ⟨commandOk_ofService hv hx, got_of_avail (avail_use v (useTys_within hv) (hu _ (by simp [OwnKey.stepTys]))) (by simpa [Ty.sorted] using hf.2.1),
-      DataSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
+      StructureFreeSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
   · rename_i x hx Γ site _ hsh
     obtain ⟨hm, e, n, cc, i, o, a, rfl, rfl, hsite⟩ := ownShape_query hsh
     simp only [OwnKey.fields, Ty.sorteds, Bool.and_eq_true] at hf
     exact ⟨queryOk_ofService hv hx, got_of_avail (avail_use v (useTys_within hv) (hu _ (by simp [OwnKey.stepTys]))) (by simpa [Ty.sorted] using hf.2.1),
-      DataSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
+      StructureFreeSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
   · rename_i hsh
     exact ownShape_some hv hkK (List.mem_filter.1 hk).2 hsh
 
@@ -1466,8 +1466,8 @@ theorem responseOk_ofService {sh : PendingShape v.event} (hsh : sh ∈ shapes v)
   obtain ⟨r, hr, hr1⟩ := shapes_root hsh
   exact ⟨hf _ (by simp), hf _ (by simp), avail_of_got (hf _ (by simp)),
     avail_use v (useTys_within hv) (by simp only [useTys, List.mem_append, List.mem_map]; exact .inl (.inr ⟨_, hsh, rfl⟩)),
-    DataSite.code_ofService c hv _ hin.1 ⟨r, hr, hr1.1⟩,
-    fun s hs => DataSite.code_ofService c hv _ (hin.2 s hs) ⟨r, hr, hr1.2 s hs⟩⟩
+    StructureFreeSite.code_ofService c hv _ hin.1 ⟨r, hr, hr1.1⟩,
+    fun s hs => StructureFreeSite.code_ofService c hv _ (hin.2 s hs) ⟨r, hr, hr1.2 s hs⟩⟩
 
 theorem timerCode_ofService {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
     Sound c.T.length (fun p => CodeOk c.T.length (Layout.ofService v bnd) c.P v.declared c.program.defs.handles _ p.1)
@@ -1511,7 +1511,7 @@ theorem serviceGot_ofService :
       simp only [useTys, List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))))
     exact ⟨Closure.code_ofService c hv _ (chk.reach.reactions x hx).site (root_reaction hx)
-      (by simp [Ty.siteAndHandleFree, Ty.siteAndHandleFrees, siteAndHandleFree_of_data _ v.event_data, Ty.reactionContext]),
+      (by simp [Ty.siteAndHandleFree, Ty.siteAndHandleFrees, siteAndHandleFree_of_isStructureFree _ v.event_isStructureFree, Ty.reactionContext]),
       avail_use v (useTys_within hv) (hu _ (by simp)), got_of_avail (avail_use v (useTys_within hv) (hu _ (by simp))) (by simpa [Ty.sorted] using hev)⟩
   · exact ⟨avail_use v (useTys_within hv) (by simp only [useTys, List.mem_append, List.mem_map]; exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩))),
       Fun.code_ofService c hv _ (chk.reach.subscriptions _ (List.get_mem _ i)) (root_subscribe (List.get_mem _ i))⟩

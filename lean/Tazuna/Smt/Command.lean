@@ -9,42 +9,42 @@ structure CommandCode (L : Layout) {r e c : Ty} (x : CommandV r e c) where
   decide : Code L (Ty.fn [Ty.commandContext r c x.payload] (Ty.result (.list e) x.rejection))
   ensures : RulesCode L (Ty.after r c x.payload)
 
-structure CommandData {r e c : Ty} (x : CommandV r e c) : Prop where
-  records : r.isData = true
-  event : e.isData = true
-  caller : c.isData = true
-  payload : x.payload.isData = true
-  rejection : x.rejection.isData = true
+structure CommandStructureFree {r e c : Ty} (x : CommandV r e c) : Prop where
+  records : r.isStructureFree = true
+  event : e.isStructureFree = true
+  caller : c.isStructureFree = true
+  payload : x.payload.isStructureFree = true
+  rejection : x.rejection.isStructureFree = true
 
-theorem _root_.Tazuna.Ir.CommandV.data {r e c : Ty} (x : CommandV r e c) : CommandData x := by
+theorem _root_.Tazuna.Ir.CommandV.structureFree {r e c : Ty} (x : CommandV r e c) : CommandStructureFree x := by
   have h := x.decide.ht
-  simp only [Ty.commandContext, Ty.origin, Ty.result, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields, Bool.and_eq_true] at h
+  simp only [Ty.commandContext, Ty.origin, Ty.result, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields, Bool.and_eq_true] at h
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp_all
 
 section
-variable {r e c : Ty} {x : CommandV r e c} (hd : CommandData x)
+variable {r e c : Ty} {x : CommandV r e c} (hd : CommandStructureFree x)
 include hd
 
-theorem CommandData.origin : (Ty.origin c).isData = true := by
-  simp [Ty.origin, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.caller]
-theorem CommandData.context : (Ty.commandContext r c x.payload).isData = true := by
-  simp [Ty.commandContext, Ty.origin, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.records, hd.payload, hd.caller]
-theorem CommandData.contextArgs : (Ty.tuple [Ty.commandContext r c x.payload]).isData = true := by
-  simp [Ty.isData, Ty.isDatas, hd.context]
-theorem CommandData.events : (Ty.list e).isData = true := by simp [Ty.isData, hd.event]
-theorem CommandData.result : (Ty.result (.list e) x.rejection).isData = true := by
-  simp [Ty.result, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.event, hd.rejection]
-theorem CommandData.decide : (Ty.fn [Ty.commandContext r c x.payload] (Ty.result (.list e) x.rejection)).isData = true := by
-  simp only [Ty.isData, Ty.isDatas, hd.context, hd.result, Bool.and_self]
-theorem CommandData.after : (Ty.after r c x.payload).isData = true := by
-  simp [Ty.after, Ty.commandContext, Ty.origin, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.records, hd.payload, hd.caller]
+theorem CommandStructureFree.origin : (Ty.origin c).isStructureFree = true := by
+  simp [Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.caller]
+theorem CommandStructureFree.context : (Ty.commandContext r c x.payload).isStructureFree = true := by
+  simp [Ty.commandContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.records, hd.payload, hd.caller]
+theorem CommandStructureFree.contextArgs : (Ty.tuple [Ty.commandContext r c x.payload]).isStructureFree = true := by
+  simp [Ty.isStructureFree, Ty.isStructureFrees, hd.context]
+theorem CommandStructureFree.events : (Ty.list e).isStructureFree = true := by simp [Ty.isStructureFree, hd.event]
+theorem CommandStructureFree.result : (Ty.result (.list e) x.rejection).isStructureFree = true := by
+  simp [Ty.result, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.event, hd.rejection]
+theorem CommandStructureFree.decide : (Ty.fn [Ty.commandContext r c x.payload] (Ty.result (.list e) x.rejection)).isStructureFree = true := by
+  simp only [Ty.isStructureFree, Ty.isStructureFrees, hd.context, hd.result, Bool.and_self]
+theorem CommandStructureFree.after : (Ty.after r c x.payload).isStructureFree = true := by
+  simp [Ty.after, Ty.commandContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, hd.records, hd.payload, hd.caller]
 
 end
 
 structure CommandCode.Rel (M : Model) (L : Layout) {r e c : Ty} {x : CommandV r e c}
     (cc : CommandCode L x) : Prop where
   validates : RulesCode.Rel M L x.validates cc.validates
-  decide : Smt.Rel M L _ (Ty.up _ x.data.decide x.decide.fn) cc.decide
+  decide : Smt.Rel M L _ (Ty.up _ x.structureFree.decide x.decide.fn) cc.decide
   ensures : RulesCode.Rel M L x.ensures cc.ensures
 
 def CommandCode.of (L : Layout) {r e c : Ty} (x : CommandV r e c) : Except EncodeGap (CommandCode L x × Term .bool) := do

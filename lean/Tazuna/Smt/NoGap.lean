@@ -213,24 +213,24 @@ end
 
 def DslDefaults (L : Layout) (D : Dsl → List Ty → Prop) (dsl : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k a))))
     (fx : Bool) : Prop :=
-  ∀ k a, (Ty.dsl k a).sorted = true → (fx = false → (Ty.dsl k a).isData = true) → D k a → (dsl k a).isSome = true
+  ∀ k a, (Ty.dsl k a).sorted = true → (fx = false → (Ty.dsl k a).isStructureFree = true) → D k a → (dsl k a).isSome = true
 
 section
 variable {L : Layout} {D : Dsl → List Ty → Prop} {dsl : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k a)))}
   {fx : Bool}
 
 mutual
-theorem defaultWith_isSome (hd : DslDefaults L D dsl fx) : (t : Ty) → Layout.HasWith L D t → t.sorted = true → (fx = false → t.isData = true) →
+theorem defaultWith_isSome (hd : DslDefaults L D dsl fx) : (t : Ty) → Layout.HasWith L D t → t.sorted = true → (fx = false → t.isStructureFree = true) →
     (defaultWith L dsl t).isSome = true
   | .int, _, _, _ | .point _, _, _, _ | .str, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl
   | .adt i a vs, ⟨hv, hf⟩, hs, hx => by
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
-    have h := firstWith_isSome hd vs hv hs (by simpa [Ty.isData] using hx)
+    have h := firstWith_isSome hd vs hv hs (by simpa [Ty.isStructureFree] using hx)
     obtain ⟨xs, hxs⟩ := Option.isSome_iff_exists.1 h
     simp [defaultWith, hd', hxs]
   | .tuple ts, ⟨hv, hf⟩, hs, hx => by
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
-    obtain ⟨xs, hxs⟩ := Option.isSome_iff_exists.1 (defaultsWith_isSome hd ts hv hs (by simpa [Ty.isData] using hx))
+    obtain ⟨xs, hxs⟩ := Option.isSome_iff_exists.1 (defaultsWith_isSome hd ts hv hs (by simpa [Ty.isStructureFree] using hx))
     simp [defaultWith, hd', hxs]
   | .id, hf, _, _ => by
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
@@ -238,16 +238,16 @@ theorem defaultWith_isSome (hd : DslDefaults L D dsl fx) : (t : Ty) → Layout.H
   | .bag t, ⟨hv, ht, hf⟩, hs, hx => by
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
-    obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd t hv hs (by simpa [Ty.isData] using hx))
+    obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd t hv hs (by simpa [Ty.isStructureFree] using hx))
     simp [defaultWith, Layout.coll?_of hd' hdt, hx']
   | .list t, ⟨hv, ht, hf⟩, hs, hx => by
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
-    obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd t hv hs (by simpa [Ty.isData] using hx))
+    obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd t hv hs (by simpa [Ty.isStructureFree] using hx))
     simp [defaultWith, Layout.coll?_of hd' hdt, hx']
   | .table k w, ⟨hk, hw, ht, hf⟩, hs, hx => by
     simp only [Ty.sorted, Bool.and_eq_true] at hs
-    have hx2 : fx = false → k.isData = true ∧ w.isData = true := fun h => by simpa [Ty.isData] using hx h
+    have hx2 : fx = false → k.isStructureFree = true ∧ w.isStructureFree = true := fun h => by simpa [Ty.isStructureFree] using hx h
     obtain ⟨⟨d, n⟩, hd'⟩ := Option.isSome_iff_exists.1 hf
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
     obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd k hk hs.1 fun h => (hx2 h).1)
@@ -256,26 +256,26 @@ theorem defaultWith_isSome (hd : DslDefaults L D dsl fx) : (t : Ty) → Layout.H
   | .dsl k a, hD, hs, hx => hd k a hs hx hD
   | .fn .., _, hs, _ | .param _, _, hs, _ => by simp [Ty.sorted] at hs
 theorem defaultsWith_isSome (hd : DslDefaults L D dsl fx) : (ts : List Ty) → Layout.HasWiths L D ts → Ty.sorteds ts = true →
-    (fx = false → Ty.isDatas ts = true) → (defaultsWith L dsl ts).isSome = true
+    (fx = false → Ty.isStructureFrees ts = true) → (defaultsWith L dsl ts).isSome = true
   | [], _, _, _ => rfl
   | t :: ts, ⟨ht, hts⟩, hs, hx => by
     simp only [Ty.sorteds, Bool.and_eq_true] at hs
-    have hx2 : fx = false → t.isData = true ∧ Ty.isDatas ts = true := fun h => by simpa [Ty.isDatas] using hx h
+    have hx2 : fx = false → t.isStructureFree = true ∧ Ty.isStructureFrees ts = true := fun h => by simpa [Ty.isStructureFrees] using hx h
     obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd t ht hs.1 fun h => (hx2 h).1)
     obtain ⟨xs, hxs⟩ := Option.isSome_iff_exists.1 (defaultsWith_isSome hd ts hts hs.2 fun h => (hx2 h).2)
     simp [defaultsWith, hx', hxs]
 theorem firstWith_isSome (hd : DslDefaults L D dsl fx) : (vs : List (Alt Ty)) → Layout.HasWithss L D vs → Ty.sortedss vs = true →
-    (fx = false → Ty.isDatass vs = true) → (firstWith L dsl vs).isSome = true
+    (fx = false → Ty.isStructureFreess vs = true) → (firstWith L dsl vs).isSome = true
   | [], _, _, _ => rfl
   | ⟨_, fs⟩ :: _, ⟨hfs, _⟩, hs, hx => by
     simp only [Ty.sortedss, Bool.and_eq_true] at hs
-    exact defaultFieldsWith_isSome hd fs hfs hs.1 fun h => by simp only [Ty.isDatass, Bool.and_eq_true] at hx; exact (hx h).1
+    exact defaultFieldsWith_isSome hd fs hfs hs.1 fun h => by simp only [Ty.isStructureFreess, Bool.and_eq_true] at hx; exact (hx h).1
 theorem defaultFieldsWith_isSome (hd : DslDefaults L D dsl fx) : (ts : List (Field Ty)) → Layout.HasWithFields L D ts → Ty.sortedFields ts = true →
-    (fx = false → Ty.isDataFields ts = true) → (defaultFieldsWith L dsl ts).isSome = true
+    (fx = false → Ty.isStructureFreeFields ts = true) → (defaultFieldsWith L dsl ts).isSome = true
   | [], _, _, _ => rfl
   | ⟨_, t⟩ :: ts, ⟨ht, hts⟩, hs, hx => by
     simp only [Ty.sortedFields, Bool.and_eq_true] at hs
-    have hx2 : fx = false → t.isData = true ∧ Ty.isDataFields ts = true := fun h => by simpa [Ty.isDataFields] using hx h
+    have hx2 : fx = false → t.isStructureFree = true ∧ Ty.isStructureFreeFields ts = true := fun h => by simpa [Ty.isStructureFreeFields] using hx h
     obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd t ht hs.1 fun h => (hx2 h).1)
     obtain ⟨xs, hxs⟩ := Option.isSome_iff_exists.1 (defaultFieldsWith_isSome hd ts hts hs.2 fun h => (hx2 h).2)
     simp [defaultFieldsWith, hx', hxs]
@@ -287,14 +287,14 @@ section
 variable {L : Layout}
 
 theorem requestFields_sorted (hL : SortedLayout L) {e : Ty} {fs : List Ty} (h : fs ∈ L.requestFields e) :
-    Ty.sorteds fs = true ∧ (Ty.tuple fs).isData = true := by
+    Ty.sorteds fs = true ∧ (Ty.tuple fs).isStructureFree = true := by
   simp only [Layout.requestFields, Layout.externalsOf, Layout.ownsOf, List.mem_append, List.mem_map, List.mem_filter] at h
   rcases h with ⟨k, ⟨hk, -⟩, rfl⟩ | ⟨k, ⟨hk, -⟩, rfl⟩
   · exact hL.externals k hk
   · exact hL.owns k hk
 
-theorem sorted_dsl_data {k : Dsl} {a : List Ty} (h : (Ty.dsl k a).isData = true) : k = .fresh := by
-  simpa [Ty.isData] using h
+theorem sorted_dsl_isStructureFree {k : Dsl} {a : List Ty} (h : (Ty.dsl k a).isStructureFree = true) : k = .fresh := by
+  simpa [Ty.isStructureFree] using h
 
 theorem defaultT_isSome (hL : SortedLayout L) {t : Ty} (h : L.Has t) (hs : t.sorted = true) : (defaultT L t).isSome = true := by
   refine defaultWith_isSome (fx := true) ?_ t h hs (by simp)
@@ -313,8 +313,8 @@ theorem defaultT_isSome (hL : SortedLayout L) {t : Ty} (h : L.Has t) (hs : t.sor
         obtain ⟨hso, hda⟩ := requestFields_sorted hL (List.mem_of_mem_head? hh)
         have hd' := defaultsWith_isSome (D := fun _ _ => True) (fx := false)
           (dsl := freshDefault L) (fun k a _ hx _ => by
-            obtain rfl := sorted_dsl_data (hx rfl); rfl) fs (hfs fs (List.mem_of_mem_head? hh)) hso
-            (fun _ => by simpa [Ty.isData] using hda)
+            obtain rfl := sorted_dsl_isStructureFree (hx rfl); rfl) fs (hfs fs (List.mem_of_mem_head? hh)) hso
+            (fun _ => by simpa [Ty.isStructureFree] using hda)
         obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.1 hd'
         simp [hys]
     | [], hks, _ | _ :: _ :: _, hks, _ => simp [Ty.sorted] at hks
@@ -628,7 +628,7 @@ theorem encodeBin_sound (hL : SortedLayout L) {a b c : Ty} (op : BinOp a b c) (x
 
 end
 
-theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} {x : (Γ : List Ty) × DataSite Γ t}
+theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} {x : (Γ : List Ty) × StructureFreeSite Γ t}
     (hx : x ∈ sitesOf S t) : x ∈ sitesOf S' t :=
   mem_sitesOf.2 (h _ (mem_sitesOf.1 hx))
 
@@ -637,15 +637,15 @@ structure Covers (tb : Nat) (L : Layout) (P : List AnySite) (ds : List (String �
   /-- Each function of `P` captures values of types within `tb`. -/
   sites : ∀ s ∈ P, (Ty.tuple s.1).within tb = true
   requests : ∀ e, ∀ sh ∈ externalShapesAt ds e P, Ty.sorteds sh.key.fields = true →
-    (Ty.tuple sh.key.fields).isData = true → sh.key ∈ L.externals
+    (Ty.tuple sh.key.fields).isStructureFree = true → sh.key ∈ L.externals
 
 def _root_.Tazuna.Ir.SendSite.Covered (L : Layout) (P : List AnySite) (H : List HandleSite) (w : SendSite) : Prop :=
   (∀ n r e c i j k, HandleSite.command n r e c i j k ∈ w.handlesIn H →
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [Ty.result Ty.nil j] (.list e)), Ty.sorteds [i, .tuple s.1] = true →
-      (Ty.tuple [i, .tuple s.1]).isData = true → OwnKey.command e n c i j ⟨s.2.site, s.1⟩ ∈ L.owns) ∧
+      (Ty.tuple [i, .tuple s.1]).isStructureFree = true → OwnKey.command e n c i j ⟨s.2.site, s.1⟩ ∈ L.owns) ∧
   (∀ n r e c i o k, HandleSite.query n r c i o k ∈ w.handlesIn H →
     ∀ s ∈ sitesOf (w.sitesIn P) (Ty.fn [o] (.list e)), Ty.sorteds [i, .tuple s.1] = true →
-      (Ty.tuple [i, .tuple s.1]).isData = true → OwnKey.query e n c i o ⟨s.2.site, s.1⟩ ∈ L.owns)
+      (Ty.tuple [i, .tuple s.1]).isStructureFree = true → OwnKey.query e n c i o ⟨s.2.site, s.1⟩ ∈ L.owns)
 
 theorem sitesIn_mono {w : SendSite} {P P' : List AnySite} (h : ∀ s ∈ P', s ∈ P) : ∀ s ∈ w.sitesIn P', s ∈ w.sitesIn P := by
   intro s hs
@@ -677,7 +677,7 @@ theorem tupleD_of_find {ts : List Ty} (h : (L.find? (.tuple ts)).isSome = true) 
   exact ⟨d, by simp [tupleD, hd]⟩
 
 theorem lacksKind_gap {name : String} {fields : List Ty} (h : (lacksKind name fields).isLayout = true) :
-    Ty.sorteds fields = true ∧ (Ty.tuple fields).isData = true := by
+    Ty.sorteds fields = true ∧ (Ty.tuple fields).isStructureFree = true := by
   unfold lacksKind at h
   split at h
   · cases h
@@ -700,7 +700,7 @@ theorem mem_of_findIdx {α : Type} {p : α → Bool} {xs : List α} {k : Nat} (h
 
 theorem externalT_sound (hL : SortedLayout L) (key : ExternalKey) (payload : Term (L.sort key.payload)) (ens response : List (Σ s, Term s))
     (he : Avail tb L (.dsl .request [key.event]))
-    (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.externals)
+    (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isStructureFree = true → key ∈ L.externals)
     (hw : (Ty.tuple key.fields).within tb = true) :
     Sound tb (fun _ => True) (externalT L key payload ens response) := by
   unfold externalT
@@ -724,7 +724,7 @@ theorem externalT_sound (hL : SortedLayout L) (key : ExternalKey) (payload : Ter
 
 theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (payload : Term (L.sort key.payload)) (response : List (Σ s, Term s))
     (he : Avail tb L (.dsl .request [key.event]))
-    (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.owns)
+    (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isStructureFree = true → key ∈ L.owns)
     (hw : (Ty.tuple key.fields).within tb = true) :
     Sound tb (fun _ => True) (ownT L key payload response) := by
   unfold ownT
@@ -777,34 +777,34 @@ theorem declared_query {n : HandleName} {i o : Ty} (hd : Declares ds (.externalQ
 
 theorem requestExternalCommand_shape {n : HandleName} {i o j e : Ty} {oa : ClosureCode}
     (hd : Declares ds (.externalCommand n i o j)) (ho : ClosureOk P (.fn [Ty.result o j] (.list e)) oa)
-    (hdata : (Ty.tuple [i, .tuple [], .tuple oa.key.Γ]).isData = true) :
+    (hStructureFree : (Ty.tuple [i, .tuple [], .tuple oa.key.Γ]).isStructureFree = true) :
     ∃ sh ∈ externalShapesAt ds e P, sh.key = ⟨e, n, i, o, some j, .command, oa.key⟩ := by
   obtain ⟨x, _, hx⟩ := declared_command hd
   obtain ⟨⟨site, Γ⟩, env⟩ := oa
   obtain ⟨⟨aΓ, a⟩, hs, hsite, hΓ⟩ := ho
-  simp only at hsite hΓ hdata ⊢
+  simp only at hsite hΓ hStructureFree ⊢
   subst hsite hΓ
-  refine ⟨⟨x, n, i, o, some j, .command, aΓ, a, hdata⟩, ?_, rfl⟩
+  refine ⟨⟨x, n, i, o, some j, .command, aΓ, a, hStructureFree⟩, ?_, rfl⟩
   simp only [externalShapesAt, List.mem_flatMap]
   refine ⟨_, hx, ?_⟩
   simp only [List.mem_filterMap]
-  exact ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hdata]⟩
+  exact ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hStructureFree]⟩
 
 theorem requestExternalQuery_shape {n : HandleName} {i o e : Ty} {ens oa : ClosureCode}
     (hd : Declares ds (.externalQuery n i o)) (hens : ClosureOk P (.fn [i, o] .bool) ens)
-    (ho : ClosureOk P (.fn [o] (.list e)) oa) (hdata : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isData = true) :
+    (ho : ClosureOk P (.fn [o] (.list e)) oa) (hStructureFree : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isStructureFree = true) :
     ∃ sh ∈ externalShapesAt ds e P, sh.key = ⟨e, n, i, o, none, .query ens.key, oa.key⟩ := by
   obtain ⟨x, f, _, hx⟩ := declared_query hd
   obtain ⟨⟨site, Γ⟩, env⟩ := oa
   obtain ⟨⟨esite, Γe⟩, eenv⟩ := ens
   obtain ⟨⟨aΓ, a⟩, hs, hsite, hΓ⟩ := ho
   obtain ⟨⟨eΓ, es⟩, hes, hesite, heΓ⟩ := hens
-  simp only at hsite hΓ hdata hesite heΓ ⊢
+  simp only at hsite hΓ hStructureFree hesite heΓ ⊢
   subst hsite hΓ hesite heΓ
-  refine ⟨⟨x, n, i, o, none, .query ⟨eΓ, es⟩, aΓ, a, hdata⟩, ?_, rfl⟩
+  refine ⟨⟨x, n, i, o, none, .query ⟨eΓ, es⟩, aΓ, a, hStructureFree⟩, ?_, rfl⟩
   simp only [externalShapesAt, List.mem_flatMap]
   refine ⟨_, hx, ?_⟩
-  exact List.mem_flatMap.2 ⟨⟨eΓ, es⟩, hes, List.mem_filterMap.2 ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hdata]⟩⟩
+  exact List.mem_flatMap.2 ⟨⟨eΓ, es⟩, hes, List.mem_filterMap.2 ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hStructureFree]⟩⟩
 
 end
 
@@ -1245,7 +1245,7 @@ theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : Codes L Γ) (oa : Expr G Γ
       subst hp; rfl
   · cases hs
 
-theorem sitesOf_filter {P : List AnySite} {t : Ty} {x : (Γ : List Ty) × DataSite Γ t} (hx : x ∈ sitesOf P t)
+theorem sitesOf_filter {P : List AnySite} {t : Ty} {x : (Γ : List Ty) × StructureFreeSite Γ t} (hx : x ∈ sitesOf P t)
     (s : SiteId) (he : x.2.site = s) : x ∈ sitesOf (P.filter (·.source.site == s)) t :=
   mem_sitesOf.2 (List.mem_filter.2 ⟨mem_sitesOf.1 hx, by simpa using he⟩)
 

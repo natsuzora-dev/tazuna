@@ -37,7 +37,7 @@ def RulesCode.Rel (M : Model) (L : Layout) {t : Ty} (rs : List (RuleV t)) (fs : 
 section
 variable {M : Model} {L : Layout}
 
-theorem rels1 {a : Ty} (ha : a.isData = true) (h : (Ty.tuple [a]).isData = true) {x : a.den0} {cx : Code L a}
+theorem rels1 {a : Ty} (ha : a.isStructureFree = true) (h : (Ty.tuple [a]).isStructureFree = true) {x : a.den0} {cx : Code L a}
     (hx : Smt.Rel M L a (Ty.up a ha x) cx) : Smt.Rels M L [a] (Ty.up (.tuple [a]) h (x, ())) (cx, ()) := by
   show Smt.Rel M L _ (Ty.up (.tuple [a]) h (x, ())).1 cx ∧ True
   erw [Ty.up_tuple _ _ _ ha rfl]; exact ⟨hx, trivial⟩
@@ -66,7 +66,7 @@ theorem brokenIn_cons (n : String) (b : Term .bool) (rest : List (String × Term
     brokenIn M ((n, b) :: rest) = (if (b.denote M).toBool then [] else [n]) ++ brokenIn M rest := by
   cases h : (b.denote M).toBool <;> simp [brokenIn, h]
 
-theorem RulesCode.apply_broken {t : Ty} (ht : t.isData = true) (x : t.den0) {xc : Code L t}
+theorem RulesCode.apply_broken {t : Ty} (ht : t.isStructureFree = true) (x : t.den0) {xc : Code L t}
     (hx : Smt.Rel M L t (Ty.up t ht x) xc) : {rs : List (RuleV t)} → {fs : RulesCode L t} → RulesCode.Rel M L rs fs →
     {out : List (String × Term .bool)} → {c : Term .bool} → RulesCode.apply xc fs = .ok (out, c) → Holds M c →
     brokenIn M out = Step.broken (rulesAt rs x)
@@ -76,7 +76,7 @@ theorem RulesCode.apply_broken {t : Ty} (ht : t.isData = true) (x : t.den0) {xc 
     obtain ⟨⟨rest, c2⟩, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
-    have hargs : (Ty.tuple [t]).isData = true := by simp [Ty.isData, Ty.isDatas, ht]
+    have hargs : (Ty.tuple [t]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, ht]
     have hb := hf _ (xc, ()) (rels1 ht hargs hx) b c1 h1 hc1
     erw [Ty.up_fn _ Ty.bool _ hargs rfl] at hb
     have hbv : b.denote M = .bool (Ty.toBool (r.holds.fn (x, ()))) := hb
@@ -87,7 +87,7 @@ theorem RulesCode.apply_broken {t : Ty} (ht : t.isData = true) (x : t.den0) {xc 
     cases hv : Ty.toBool (r.holds.fn (x, ())) <;> simp [Val.toBool, hv]
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => h.elim
 
-theorem RulesCode.apply_exact {t : Ty} (ht : t.isData = true) (hnf : t.isFn = false) (x : t.den0) {xc : Code L t}
+theorem RulesCode.apply_exact {t : Ty} (ht : t.isStructureFree = true) (hnf : t.isFn = false) (x : t.den0) {xc : Code L t}
     (hx : Smt.Rel M L t (Ty.up t ht x) xc) : {rs : List (RuleV t)} → {fs : RulesCode L t} → {c0 : Term .bool} →
     RuleV.codes L rs = .ok (fs, c0) → Holds M c0 →
     {out : List (String × Term .bool)} → {c : Term .bool} → RulesCode.apply xc fs = .ok (out, c) →
@@ -102,7 +102,7 @@ theorem RulesCode.apply_exact {t : Ty} (ht : t.isData = true) (hnf : t.isFn = fa
     obtain ⟨⟨b, c1'⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨⟨rest, c2'⟩, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    have hargs : (Ty.tuple [t]).isData = true := by simp [Ty.isData, Ty.isDatas, ht]
+    have hargs : (Ty.tuple [t]).isStructureFree = true := by simp [Ty.isStructureFree, Ty.isStructureFrees, ht]
     have e1 := r.holds.app_exact h01 hc01 (by simpa using hnf) (x, ()) (xc, ())
       (by erw [Ty.up_tuple _ _ _ ht rfl]; exact ⟨hx, trivial⟩) h1
     rw [holds_andT, e1, RulesCode.apply_exact ht hnf x hx h02 hc02 h2]

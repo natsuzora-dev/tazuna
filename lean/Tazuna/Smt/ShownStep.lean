@@ -64,11 +64,11 @@ theorem writes_one {ds : List (String × ExternalDeclaredV)} {x : (Requester × 
 abbrev linesIds (ps : List (Step.Pending e)) : List IdV :=
   ps.flatMap fun p => Ir.idsOf p.request.payload p.request.value
 
-theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)).isData = true)
-    (hb : b.isData = true) (x : Ty.dens (a :: b :: rest)) : (Ty.down _ h x).2.1 = Ty.down b hb x.2.1 := by
-  have ha : a.isData = true := (Bool.and_eq_true _ _ ▸ h).1
-  have hbr : (Ty.tuple (b :: rest)).isData = true := (Bool.and_eq_true _ _ ▸ h).2
-  have hr : (Ty.tuple rest).isData = true := (Bool.and_eq_true _ _ ▸ hbr).2
+theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)).isStructureFree = true)
+    (hb : b.isStructureFree = true) (x : Ty.dens (a :: b :: rest)) : (Ty.down _ h x).2.1 = Ty.down b hb x.2.1 := by
+  have ha : a.isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).1
+  have hbr : (Ty.tuple (b :: rest)).isStructureFree = true := (Bool.and_eq_true _ _ ▸ h).2
+  have hr : (Ty.tuple rest).isStructureFree = true := (Bool.and_eq_true _ _ ▸ hbr).2
   have e1 := congrArg (fun p => p.2.1) (Ty.up_tuple a (b :: rest) h ha hbr (Ty.down _ h x))
   have e2 := congrArg (fun p => p.1) (Ty.up_tuple b rest hbr hb hr (Ty.down _ h x).2)
   have h0 : (Ty.up _ h (Ty.down _ h x)).2.1 = x.2.1 := congrArg (fun p => p.2.1) (Ty.up_down _ h x)
@@ -77,12 +77,12 @@ theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)
 
 theorem pending_ids {sh : PendingShape e} (id : Nat) (fx : Ty.dens sh.fields) (i : IdV) :
     i ∈ Ir.idsOf (sh.pending id fx).request.payload (sh.pending id fx).request.value ↔ i ∈ idsV sh.payload fx.2.1 := by
-  have hr : (Ty.tuple sh.toExternalShape.fields).isData = true := sh.hfields
-  have hin : sh.payload.isData = true := by
-    simp only [ExternalShape.fields, Ty.isData, Ty.isDatas, Bool.and_eq_true] at hr; exact hr.1
+  have hr : (Ty.tuple sh.toExternalShape.fields).isStructureFree = true := sh.hfields
+  have hin : sh.payload.isStructureFree = true := by
+    simp only [ExternalShape.fields, Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at hr; exact hr.1
   show i ∈ Ir.idsOf sh.payload (Ty.down (.tuple (.tuple sh.ks :: sh.payload :: [.tuple sh.ensuresΓ,
-    .tuple sh.responseΓ])) sh.hdata fx).2.1 ↔ _
-  rw [down_snd_fst sh.hdata hin fx]
+    .tuple sh.responseΓ])) sh.hStructureFree fx).2.1 ↔ _
+  rw [down_snd_fst sh.hStructureFree hin fx]
   exact idsOf_down hin _ i
 
 theorem entryIds_exact {d' : Nat} {entry : Term (.dt d')} (id : Nat) :
@@ -174,7 +174,7 @@ theorem events_exact {v : ServiceV} {S : List (Slot [L.sort v.event])} {evs : Li
       obtain ⟨x0, ⟨⟩⟩ := xs
       have hx0 : x0.denote M = z := by simpa [SlotItems.denotes, Term.denotes] using hz
       exact ids_exact v.event x0 (hx0 ▸ hyz)) S sv hS _ hh).congr fun i => ?_
-  exact (mem_flatMap_map (Ty.up v.event v.event_data) (fun y => idsOf_up v.event v.event_data y i) evs).symm
+  exact (mem_flatMap_map (Ty.up v.event v.event_isStructureFree) (fun y => idsOf_up v.event v.event_isStructureFree y i) evs).symm
 
 theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Result v} (hF : Finished M L shs fo s0 a r)
@@ -191,7 +191,7 @@ theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
       refine ((events_exact hE.events).append (news_exact hn hw)).congr fun i => ?_
       simp [Result.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
-theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isData = true}
+theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true}
     {inp : SymInput L v (shapes v) n} {o : StepOut L v (shapes v) inp.stepKind} {x : Input v} {s : State v}
     (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L (shapes v) s x (step v s x))
     (hnf : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) :
@@ -206,7 +206,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isData 
     simp only [StepOut.Rel, CommandOut.Rel] at hrel
     rename_i co
     simp only [StepOut.shownT]
-    generalize hr : step v s (.command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_data xi)) = r at hrel hnf
+    generalize hr : step v s (.command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree xi)) = r at hrel hnf
     split at hrel
     · rename_i hco
       split at hrel
@@ -252,7 +252,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isData 
     simp only [StepOut.Rel] at hrel
     rename_i qo
     simp only [StepOut.shownT]
-    obtain ⟨_, -, hqs⟩ := Step.query_done s i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).payload_data xi)
+    obtain ⟨_, -, hqs⟩ := Step.query_done s i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).payload_isStructureFree xi)
     have hq1 := congrArg Result.events hqs
     have hq2 := congrArg Result.out hqs
     obtain ⟨-, hrel⟩ := hrel

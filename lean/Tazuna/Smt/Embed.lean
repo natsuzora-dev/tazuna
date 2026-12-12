@@ -54,8 +54,8 @@ section
 variable {L : Layout} {D : Dsl → List Ty → Prop} {caps : List (Ty × Nat)}
 
 mutual
-theorem fitsV_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
-    (t : Ty) → Layout.HasWith L D t → t.isData = true → (x : t.den) → (∀ p ∈ Ty.sizes t x, p ∈ caps) → FitsV L t x
+theorem fitsV_of_sizes (hc : ∀ u, u.isStructureFree = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
+    (t : Ty) → Layout.HasWith L D t → t.isStructureFree = true → (x : t.den) → (∀ p ∈ Ty.sizes t x, p ∈ caps) → FitsV L t x
   | .list t, ⟨ht, _, hl⟩, hd, xs, hs => by
     simp only [Ty.sizes, List.mem_cons] at hs
     exact ⟨Nat.le_trans (longestCap_ge rfl (hs _ (.inl rfl))) (hc _ hd hl),
@@ -66,7 +66,7 @@ theorem fitsV_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = tru
       fun x hx => fitsV_of_sizes hc t ht hd x fun p hp => hs p (.inr (List.mem_flatMap.2 ⟨x, hx, hp⟩))⟩
   | .table k w, ⟨hk, hw, _, hl⟩, hd, x, hs => by
     simp only [Ty.sizes, List.mem_cons, List.mem_flatMap, List.mem_append] at hs
-    have hd' : k.isData = true ∧ w.isData = true := by simpa [Ty.isData] using hd
+    have hd' : k.isStructureFree = true ∧ w.isStructureFree = true := by simpa [Ty.isStructureFree] using hd
     exact ⟨Nat.le_trans (longestCap_ge rfl (hs _ (.inl rfl))) (hc _ hd hl), fun e he =>
       ⟨fitsV_of_sizes hc k hk hd'.1 e.1 fun p hp => hs p (.inr ⟨e, he, .inl hp⟩),
         fitsV_of_sizes hc w hw hd'.2 e.2 fun p hp => hs p (.inr ⟨e, he, .inr hp⟩)⟩⟩
@@ -74,28 +74,28 @@ theorem fitsV_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = tru
   | .adt _ _ vs, ⟨hvs, _⟩, hd, x, hs => fitsAlts_of_sizes hc vs hvs hd x hs
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _
   | .id, _, _, _, _ | .dsl .., _, _, _, _ | .fn .., _, _, _, _ | .param _, _, _, _, _ => by simp [FitsV]
-theorem fitsVs_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
-    (ts : List Ty) → Layout.HasWiths L D ts → Ty.isDatas ts = true → (x : Ty.dens ts) →
+theorem fitsVs_of_sizes (hc : ∀ u, u.isStructureFree = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
+    (ts : List Ty) → Layout.HasWiths L D ts → Ty.isStructureFrees ts = true → (x : Ty.dens ts) →
     (∀ p ∈ Ty.sizesVs ts x, p ∈ caps) → FitsVs L ts x
   | [], _, _, _, _ => trivial
   | t :: ts, ⟨ht, hts⟩, hd, (x, xs), hs => by
     simp only [Ty.sizesVs, List.mem_append] at hs
-    have hd' : t.isData = true ∧ Ty.isDatas ts = true := by simpa [Ty.isDatas] using hd
+    have hd' : t.isStructureFree = true ∧ Ty.isStructureFrees ts = true := by simpa [Ty.isStructureFrees] using hd
     exact ⟨fitsV_of_sizes hc t ht hd'.1 x fun p hp => hs p (.inl hp),
       fitsVs_of_sizes hc ts hts hd'.2 xs fun p hp => hs p (.inr hp)⟩
-theorem fitsAlts_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
-    (vs : List (Alt Ty)) → Layout.HasWithss L D vs → Ty.isDatass vs = true → (x : Ty.alts vs) →
+theorem fitsAlts_of_sizes (hc : ∀ u, u.isStructureFree = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
+    (vs : List (Alt Ty)) → Layout.HasWithss L D vs → Ty.isStructureFreess vs = true → (x : Ty.alts vs) →
     (∀ p ∈ Ty.sizesAlts vs x, p ∈ caps) → FitsAlts L vs x
   | [], _, _, x, _ => nomatch x
-  | ⟨_, fs⟩ :: _, ⟨hfs, _⟩, hd, .inl x, hs => fitsFields_of_sizes hc fs hfs (by simp_all [Ty.isDatass]) x hs
-  | _ :: vs, ⟨_, hvs⟩, hd, .inr y, hs => fitsAlts_of_sizes hc vs hvs (by simp_all [Ty.isDatass]) y hs
-theorem fitsFields_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
-    (ts : List (Field Ty)) → Layout.HasWithFields L D ts → Ty.isDataFields ts = true → (x : Ty.fdens ts) →
+  | ⟨_, fs⟩ :: _, ⟨hfs, _⟩, hd, .inl x, hs => fitsFields_of_sizes hc fs hfs (by simp_all [Ty.isStructureFreess]) x hs
+  | _ :: vs, ⟨_, hvs⟩, hd, .inr y, hs => fitsAlts_of_sizes hc vs hvs (by simp_all [Ty.isStructureFreess]) y hs
+theorem fitsFields_of_sizes (hc : ∀ u, u.isStructureFree = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
+    (ts : List (Field Ty)) → Layout.HasWithFields L D ts → Ty.isStructureFreeFields ts = true → (x : Ty.fdens ts) →
     (∀ p ∈ Ty.sizeFieldsV ts x, p ∈ caps) → FitsFields L ts x
   | [], _, _, _, _ => trivial
   | ⟨_, t⟩ :: ts, ⟨ht, hts⟩, hd, (x, xs), hs => by
     simp only [Ty.sizeFieldsV, List.mem_append] at hs
-    have hd' : t.isData = true ∧ Ty.isDataFields ts = true := by simpa [Ty.isDataFields] using hd
+    have hd' : t.isStructureFree = true ∧ Ty.isStructureFreeFields ts = true := by simpa [Ty.isStructureFreeFields] using hd
     exact ⟨fitsV_of_sizes hc t ht hd'.1 x fun p hp => hs p (.inl hp),
       fitsFields_of_sizes hc ts hts hd'.2 xs fun p hp => hs p (.inr hp)⟩
 end
@@ -188,29 +188,29 @@ variable {L : Layout} {v : ServiceV}
 
 def MachinesFit (L : Layout) : {ms : List (MachineV v.records v.event)} → Step.Machines ms → Prop
   | _, .nil => True
-  | m :: _, .cons insts sms => FitsV L m.table (Ty.up _ m.table_data (m.tableOf insts)) ∧ MachinesFit L sms
+  | m :: _, .cons insts sms => FitsV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf insts)) ∧ MachinesFit L sms
 
 theorem embedMachines_iff : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) →
     (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) → ((embedMachines L sms).isSome ↔ MachinesFit L sms)
   | _, .nil, _ => by simp [embedMachines, MachinesFit]
   | m :: _, .cons insts sms, hm => by
     have ih := embedMachines_iff sms fun m' h => hm m' (by simp [h])
-    have e := embed_iff m.table (hm m (by simp)).1 (hm m (by simp)).2 (Ty.up _ m.table_data (m.tableOf insts))
+    have e := embed_iff m.table (hm m (by simp)).1 (hm m (by simp)).2 (Ty.up _ m.table_isStructureFree (m.tableOf insts))
     simp only [embedMachines, MachinesFit]
     rw [← e, ← ih]
-    cases embedV L m.table (Ty.up _ m.table_data (m.tableOf insts)) <;> cases embedMachines L sms <;> simp
+    cases embedV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf insts)) <;> cases embedMachines L sms <;> simp
 
 theorem embedState_iff {shs : List (PendingShape v.event)} (s : State v) (pv : PendingVal shs)
     (hr : L.Has v.records) (her : v.records.embeddable = true) (hp : L.Has (pendingTable shs))
     (hep : (pendingTable shs).embeddable = true) (hm : ∀ m ∈ v.machines, L.Has m.table ∧ m.table.embeddable = true) :
     (embedState L s pv).isSome ↔
-      FitsV L v.records (Ty.up _ v.records_data s.records) ∧ FitsV L (pendingTable shs) pv ∧ MachinesFit L s.machines := by
-  have e1 := embed_iff v.records hr her (Ty.up _ v.records_data s.records)
+      FitsV L v.records (Ty.up _ v.records_isStructureFree s.records) ∧ FitsV L (pendingTable shs) pv ∧ MachinesFit L s.machines := by
+  have e1 := embed_iff v.records hr her (Ty.up _ v.records_isStructureFree s.records)
   have e2 := embed_iff (pendingTable shs) hp hep pv
   have e3 := embedMachines_iff s.machines hm
   simp only [embedState, embedPending]
   rw [← e1, ← e2, ← e3]
-  cases embedV L v.records (Ty.up _ v.records_data s.records) <;>
+  cases embedV L v.records (Ty.up _ v.records_isStructureFree s.records) <;>
     cases embedV L (pendingTable shs) pv <;> cases embedMachines L s.machines <;> simp
 
 end

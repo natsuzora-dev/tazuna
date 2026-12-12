@@ -113,7 +113,7 @@ variable (M : Model) (L : Layout) {P : List AnySite} (T : List TypeDecl) {v : Se
 def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind} :
     StepOut L v shs k → Input v → Result v → Prop
   | .command o, .command i _ _, r => o.Rel M L shs s i r
-  | .query o, .query i _ _, r => r.state = s ∧ o.Rel M L ((v.queries.get i).data).result r.outcome
+  | .query o, .query i _ _, r => r.state = s ∧ o.Rel M L ((v.queries.get i).structureFree).result r.outcome
   | .response o, .response to _, r => o.Rel M L shs s to r
   | .unmatched _, .response .., r => r = ⟨s, .halted (.notEnabled .unmatched), [], []⟩
   | .event o, .event .., r => Finished M L shs o s { state := s } r

@@ -99,7 +99,7 @@ theorem timerCode_like {r e : Ty} {m : MachineV r e} {tc : Code L _} {k : Term .
     cases pure_ok.1 h
     exact fun _ _ _ => fwd_ok trivial
 
-theorem likes_tupleCodes (d : Nat) (x x' : Term (.dt d)) : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) →
+theorem likes_tupleCodes (d : Nat) (x x' : Term (.dt d)) : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) →
     (hf : Ty.holdsFns Γ = false) → (i : Nat) → Likes Γ (tupleCodes (L := L) d Γ hd hf x i) (tupleCodes d Γ hd hf x' i)
   | [], _, _, _ => trivial
   | _ :: Γ, _, _, i => ⟨like_ofSorted, likes_tupleCodes d x x' Γ _ _ (i + 1)⟩
@@ -113,7 +113,7 @@ theorem fwd_encodeAdmit {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded =
   exact fwd_bind_same fun _ => fwd_bind (fwd_rulesApply like_ofSorted ha) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e])
-    (site : DataSite Γ (Ty.fn [t] (.list e))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ') {ans ans' : Code L t}
+    (site : StructureFreeSite Γ (Ty.fn [t] (.list e))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ') {ans ans' : Code L t}
     (ha : Like t ans ans') :
     Fwd (fun a b => a.1.length = b.1.length) (encodeOnResponse L EL site σ ans) (encodeOnResponse L EL site σ' ans') := by
   unfold encodeOnResponse
@@ -276,7 +276,7 @@ theorem fwd_encodeDecide (shs : List (PendingShape v.event)) (senv : ServiceEnv 
 theorem fwd_encodeOwnCommand (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) {cc : CommandCode L x} (hcc : CommandLike cc)
     (N : Found L Ty.nil) (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
-    (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ')
+    (site : StructureFreeSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ')
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : Like _ apply apply)
     (callers : List (Term (L.sort (Ty.origin v.caller)))) (records records' : Term (L.sort v.records))
     (now now' fresh fresh' n n' q q' : Term .int)
@@ -295,7 +295,7 @@ theorem fwd_encodeOwnCommand (shs : List (PendingShape v.event)) (senv : Service
 theorem fwd_encodeOwnQuery (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
     (x : QueryV v.records v.caller) (hx : x ∈ v.queries) {qc : QueryCode L x}
     (hqc : RulesLike qc.validates ∧ Like _ qc.resolve qc.resolve) {Γ : List Ty}
-    (site : DataSite Γ (Ty.fn [x.result] (.list v.event))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ')
+    (site : StructureFreeSite Γ (Ty.fn [x.result] (.list v.event))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ')
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : Like _ apply apply)
     (callers : List (Term (L.sort (Ty.origin v.caller)))) (records records' : Term (L.sort v.records))
     (now now' n n' q q' : Term .int)

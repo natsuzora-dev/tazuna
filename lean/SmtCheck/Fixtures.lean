@@ -29,7 +29,7 @@ def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (T
   let K := Layout.kindsOf v
   Layout.addTys (stepSlots v b (reachLits v ++ lits) (reachCaps v)) K ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter Ty.sortable)
 
-def siteTys {Γ : List Ty} {t : Ty} (s : DataSite Γ t) : List Ty := Γ ++ Tazuna.Ir.ExprAt.tys s.body
+def siteTys {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) : List Ty := Γ ++ Tazuna.Ir.ExprAt.tys s.body
 
 def recordsT : Ty := .table .int .int
 def qctxT : Ty := Ty.queryContext recordsT .str .int
@@ -285,7 +285,7 @@ def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str,
 
 def responseFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil) default)
 
-def responseFive : DataSite [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f22", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, responseFiveE⟩, rfl⟩
+def responseFive : StructureFreeSite [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f22", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, responseFiveE⟩, rfl⟩
 
 def internalScriptOf (slots : Nat) : Except String Script := do
   let L := svcLayout twiceSvc slots (siteTys responseFive)
@@ -312,7 +312,7 @@ def nextQ : QueryV recordsT .str :=
 
 def responseIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil) default)
 
-def responseIsEvent : DataSite [] (.fn [.int] (.list .int)) := ⟨⟨⟨⟨"m.f23", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, responseIsEventE⟩, rfl⟩
+def responseIsEvent : StructureFreeSite [] (.fn [.int] (.list .int)) := ⟨⟨⟨⟨"m.f23", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, responseIsEventE⟩, rfl⟩
 
 def dispSvc : ServiceV := { twiceSvc with name := "o", declarations := [.command twiceC, .query nextQ] }
 
@@ -354,7 +354,7 @@ def cascadeTermsOf (slots fuel : Nat) (requests : List ((L : Layout) → Except 
 
 def onceBodyE : Expr [] [] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list .nil default)
 
-def onceSite : DataSite [] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f24", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, onceBodyE⟩, rfl⟩
+def onceSite : StructureFreeSite [] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f24", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, onceBodyE⟩, rfl⟩
 
 def oncePutE : Expr [] [Ty.reactionContext recordsT, .int] (.dsl .request [.int]) :=
   let ev : Expr [] [Ty.reactionContext recordsT, .int] .int := .var (.there .here)

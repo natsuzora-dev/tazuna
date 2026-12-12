@@ -143,7 +143,7 @@ theorem unrollKind_like {goal goal' : StepGoal L v senv.nT} {S S' : SymState L v
   · simp at h
   rcases hv : inp.validT L S.fresh with _ | valid <;> rw [hv] at h
   · simp at h
-  rcases hw : need (lacksDatas inp.dataTys) (inp.wf L) with _ | wf <;> rw [hw] at h
+  rcases hw : need (lacksTypes inp.valueTys) (inp.wf L) with _ | wf <;> rw [hw] at h
   · simp at h
   obtain ⟨t', ht', -⟩ := fwd_ok_of (encodeStep_like P senv inp) ht
   obtain ⟨valid', hv'⟩ := validT_like inp S.fresh S'.fresh hv

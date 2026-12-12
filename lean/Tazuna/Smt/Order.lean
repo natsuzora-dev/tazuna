@@ -167,7 +167,7 @@ theorem enumOrd_den {s : SmtSort} {isK : Nat → Term s → Term .bool} {x y : T
     exact congrArg Val.bool (decide_eq_decide.2 ⟨fun h' => h'.elim id (fun e => absurd (rank_inj mx my e) h), .inl⟩)
 
 theorem enum_rel (L : Layout) (d i : Nat) (a : List Ty) : (k0 : Nat) → (vs : List (Alt Ty)) →
-    vs.all (·.fields.isEmpty) = true → (x : (Ty.semAltsWith Dsl.base vs).1) → (h : (Ty.adt i a vs).isData = true) →
+    vs.all (·.fields.isEmpty) = true → (x : (Ty.semAltsWith Dsl.base vs).1) → (h : (Ty.adt i a vs).isStructureFree = true) →
     (v : Val) → RelAlts L d k0 vs (Ty.up (.adt i a vs) h x) v →
     ∃ k, ∃ hk : k < vs.length, v = .ctor d (k0 + k) [] ∧ Ty.erlAlts vs x = .atom (atomName vs[k].name)
   | _, [], _, x, _, _, _ => nomatch x
@@ -178,7 +178,7 @@ theorem enum_rel (L : Layout) (d i : Nat) (a : List Ty) : (k0 : Nat) → (vs : L
     simp only [RelWithFields] at hvals; subst hvals
     exact ⟨0, by simp, rfl, rfl⟩
   | k0, ⟨_, []⟩ :: vs, he, .inr y, h, v, hv => by
-    have hvs : (Ty.adt i a vs).isData = true := by simpa [Ty.isData, Ty.isDatass, Ty.isDataFields, Ty.isDatas] using h
+    have hvs : (Ty.adt i a vs).isStructureFree = true := by simpa [Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields, Ty.isStructureFrees] using h
     rw [Ty.up_inr i a [] vs h hvs] at hv
     obtain ⟨k, hk, rfl, he'⟩ := enum_rel L d i a (k0 + 1) vs (by simpa using he) y hvs v hv
     exact ⟨k + 1, by simp; omega, by rw [show k0 + (k + 1) = k0 + 1 + k by omega], by
@@ -234,7 +234,7 @@ theorem id_ord {d : Nat} {x y : Term (.dt d)} (a b : IdV) (ha : x.denote M = idV
 mutual
 theorem ordOf_rel (L : Layout) : (t : Ty) → (x y : Term (L.sort t)) →
     (f : Term (L.sort t) → Term (L.sort t) → Term .bool × Term .bool) →
-    ordOf? L t = some f → (ht : t.isData = true) → (a b : t.den0) →
+    ordOf? L t = some f → (ht : t.isStructureFree = true) → (a b : t.den0) →
     RelV L t (Ty.up t ht a) (x.denote M) → RelV L t (Ty.up t ht b) (y.denote M) → OrdDen M (f x y) (Ty.cmp t a b)
   | .int, x, y, p, h, _, a, b, ha, hb | .span, x, y, p, h, _, a, b, ha, hb => by
     simp only [ordOf?, Option.some.injEq] at h; subst h
@@ -284,8 +284,8 @@ theorem ordOf_rel (L : Layout) : (t : Ty) → (x y : Term (L.sort t)) →
     obtain ⟨d', n', hf', hb⟩ := hb
     rw [hf] at hf'; cases hf'
     simp only [ordOf?, hf, Option.bind_some, ordVariant?_eq] at h
-    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by
-      simpa [Ty.isData, Ty.isDatass, ← Ty.isDataFields_iff] using ht
+    have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by
+      simpa [Ty.isStructureFree, Ty.isStructureFreess, ← Ty.isStructureFreeFields_iff] using ht
     match a, b, ha, hb with
     | .inr a, _, _, _ => exact nomatch a
     | .inl _, .inr b, _, _ => exact nomatch b
@@ -344,7 +344,7 @@ decreasing_by all_goals first
   | (simp_wf; simp only [] at *; have := Field.sizeOf_map_ty fs; omega)
 theorem ordFields_rel (L : Layout) (d : Nat) : (ts : List Ty) → (x y : Term (.dt d)) → (j : Nat) →
     (f : Term (.dt d) → Term (.dt d) → Term .bool × Term .bool) → ordFields? L d ts j = some f →
-    (hts : (Ty.tuple ts).isData = true) →
+    (hts : (Ty.tuple ts).isStructureFree = true) →
     (a b : (Ty.tuple ts).den0) → (xv yv : List Val) → RelVs L ts (Ty.up _ hts a) xv → RelVs L ts (Ty.up _ hts b) yv →
     (∀ i (hi : i < xv.length) {s : SmtSort}, (Term.sel (s := s) d 0 (j + i) x).denote M = xv[i]) →
     (∀ i (hi : i < yv.length) {s : SmtSort}, (Term.sel (s := s) d 0 (j + i) y).denote M = yv[i]) →
@@ -353,9 +353,9 @@ theorem ordFields_rel (L : Layout) (d : Nat) : (ts : List Ty) → (x y : Term (.
     simp only [ordFields?, Option.some.injEq] at h; subst h
     exact ⟨rfl, rfl⟩
   | t :: ts, x, y, j, p, h, hts, (a, as), (b, bs), xv, yv, ha, hb, hx, hy => by
-    have ht : t.isData = true := by simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at hts; exact hts.1
-    have hts' : (Ty.tuple ts).isData = true := by
-      simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at hts ⊢; exact hts.2
+    have ht : t.isStructureFree = true := by simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at hts; exact hts.1
+    have hts' : (Ty.tuple ts).isStructureFree = true := by
+      simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at hts ⊢; exact hts.2
     erw [Ty.up_tuple t ts hts ht hts'] at ha hb
     obtain ⟨v, vs, rfl, hav, has⟩ := ha
     obtain ⟨w, ws, rfl, hbw, hbs⟩ := hb

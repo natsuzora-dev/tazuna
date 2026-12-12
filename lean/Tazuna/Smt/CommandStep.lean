@@ -15,7 +15,7 @@ structure CommandEnv (L : Layout) (v : ServiceV) (x : CommandV v.records v.event
 def CommandEnv.of (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.caller) :
     Except EncodeGap (CommandEnv L v x × Term .bool) := do
   let (cc, cx) ← CommandCode.of L x
-  let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
+  let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.structureFree.origin x.callers)
   pure (⟨cc, ks⟩, cx)
 
 section
@@ -23,7 +23,7 @@ variable {L : Layout} {P : List AnySite} {v : ServiceV}
 
 theorem CommandEnv.of_ok {x : CommandV v.records v.event v.caller} {cc : CommandCode L x} {ks : List (Term (L.sort (Ty.origin v.caller)))} {c : Term .bool}
     (h : CommandEnv.of L v x = .ok (⟨cc, ks⟩, c)) :
-    CommandCode.of L x = .ok (cc, c) ∧ callerTerms L x.data.origin x.callers = some ks := by
+    CommandCode.of L x = .ok (cc, c) ∧ callerTerms L x.structureFree.origin x.callers = some ks := by
   obtain ⟨⟨cc', cx⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨ks', h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
@@ -81,7 +81,7 @@ def CommandOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingS
         | n :: ns => r = ⟨s', .halted (.fault (.ensures (v.commands.get i).name (n :: ns))), [], []⟩
         | [] => Finished M L shs o.finish s' { state := s' } r
       else r.state = s' ∧ ∃ j, r.outcome = .halted (.rejected ⟨(v.commands.get i).rejection, j⟩) ∧
-        RelV L _ (Ty.up _ ((v.commands.get i).data).rejection j) (o.decided.rejection.denote M)
+        RelV L _ (Ty.up _ ((v.commands.get i).structureFree).rejection j) (o.decided.rejection.denote M)
   else r = ⟨s', .halted (.invalid .callers), [], []⟩
 
 section
@@ -95,8 +95,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L P v shs)
     {S : SymState L v shs} (hR : StateRel M L shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
-    (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.denote M))
-    (hsi : RelV L (v.commands.get i).payload (Ty.up _ ((v.commands.get i).data).payload payload) (si.denote M))
+    (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).structureFree).caller caller) (sc.denote M))
+    (hsi : RelV L (v.commands.get i).payload (Ty.up _ ((v.commands.get i).structureFree).payload payload) (si.denote M))
     {o : CommandOut L v shs (v.commands.get i).rejection} {cond : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
@@ -127,11 +127,11 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
   obtain ⟨⟨dc, cd⟩, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨fo, cf⟩, h3, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have hso := outsideT_rel ((v.commands.get i).data).caller ((v.commands.get i).data).origin senv.origin hsc
-  obtain ⟨hok, hbr⟩ := admit_rel ((v.commands.get i).data).payload ((v.commands.get i).data).origin _
+  have hso := outsideT_rel ((v.commands.get i).structureFree).caller ((v.commands.get i).structureFree).origin senv.origin hsc
+  obtain ⟨hok, hbr⟩ := admit_rel ((v.commands.get i).structureFree).payload ((v.commands.get i).structureFree).origin _
     hcR.validates _ hks (Step.outside caller) payload hso hsi h1
-  have hcx := commandContext_rel v.records_data ((v.commands.get i).data).payload ((v.commands.get i).data).origin
-    ((v.commands.get i).data).context s (Step.outside caller) payload hR.records hR.now hR.fresh hso hsi
+  have hcx := commandContext_rel v.records_isStructureFree ((v.commands.get i).structureFree).payload ((v.commands.get i).structureFree).origin
+    ((v.commands.get i).structureFree).context s (Step.outside caller) payload hR.records hR.now hR.fresh hso hsi
     (senv.commandContexts _ hx)
   let s1 : State v := { s with fresh := s.fresh + 1 }
   have hinv1 : Step.PendingInv P s1 := hsinv.congr rfl
@@ -152,7 +152,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
     rw [holds_ite_tt (by rw [hok])]
     refine imp_congr_right fun _ => ?_
     rw [holds_andT]
-    have e1 := admit_exact ((v.commands.get i).data).payload x.validates g1 hca1 payload hsi h1
+    have e1 := admit_exact ((v.commands.get i).structureFree).payload x.validates g1 hca1 payload hsi h1
     have hrest : Holds M c1 → (Holds M (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt) ↔
         (Step.broken (rulesAt x.validates payload) = [] →

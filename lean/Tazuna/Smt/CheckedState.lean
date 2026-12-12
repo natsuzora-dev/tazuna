@@ -10,7 +10,7 @@ section
 variable {L : Layout} {D : Dsl → List Ty → Prop}
 
 theorem wf_pending_isSome {e : Ty} {shs : List (PendingShape e)} (hh : Layout.HasWith L D (pendingTable shs))
-    (he : (pendingEntry shs).embeddable = true) (hk : (pendingEntry shs).plainKeys = true) (x : Term (L.sort (pendingTable shs))) :
+    (he : (pendingEntry shs).embeddable = true) (hk : (pendingEntry shs).keysKeyable = true) (x : Term (L.sort (pendingTable shs))) :
     (atomsT L .wf (pendingTable shs) x).isSome = true := by
   obtain ⟨-, hw, hf1, hf2⟩ := hh
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
@@ -75,7 +75,7 @@ theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState L v (shape
 
 theorem embedState_ofService (hk : Checked defs.sites v) (s : State v) (pv : PendingVal (shapes v)) :
     (embedState (Layout.ofService v bnd) s pv).isSome ↔
-      FitsV (Layout.ofService v bnd) v.records (Ty.up _ v.records_data s.records) ∧
+      FitsV (Layout.ofService v bnd) v.records (Ty.up _ v.records_isStructureFree s.records) ∧
         FitsV (Layout.ofService v bnd) (pendingTable (shapes v)) pv ∧
         MachinesFit (Layout.ofService v bnd) s.machines := by
   have hs := stepTys_has (bnd := bnd) defs hk

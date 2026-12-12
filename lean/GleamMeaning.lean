@@ -12,7 +12,7 @@ open Tazuna Tazuna.Ir Tazuna.Trace
 structure CaseList where
   name : String
   t : Ty
-  data : (Ty.list (.tuple [.str, t])).isData = true
+  structureFree : (Ty.list (.tuple [.str, t])).isStructureFree = true
   within : t.within prelude.length = true
 
 def caseLists : List CaseList := [⟨"ints", .int, rfl, rfl⟩, ⟨"strings", .str, rfl, rfl⟩, ⟨"bools", .bool, rfl, rfl⟩]
@@ -21,7 +21,7 @@ def lines (p : Surface.Program) (module : String) (l : CaseList) : Except String
   let rootTy : Ty := .fn [] (.list (.tuple [.str, l.t]))
   let prog ← (Load.loadRoot rootTy { p with root := s!"{module}.{l.name}" } (by simpa [rootTy] using l.within)).mapError fun es =>
     "\n".intercalate (es.map (·.message))
-  let some (.arr cases) := enc (fun _ => none) _ (Ty.down _ l.data (prog.eval ()))
+  let some (.arr cases) := enc (fun _ => none) _ (Ty.down _ l.structureFree (prog.eval ()))
     | throw s!"{l.name}: a value has no JSON form"
   cases.mapM fun
     | .arr [c, v] => pure (Wire.obj [("case", c), ("list", .str l.name), ("value", v)]).print

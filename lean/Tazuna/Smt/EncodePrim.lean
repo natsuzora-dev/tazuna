@@ -1,4 +1,4 @@
-import Tazuna.Smt.EncodeData
+import Tazuna.Smt.EncodeRelThm
 
 namespace Tazuna.Smt
 
@@ -794,10 +794,10 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     obtain ⟨t, h2, e⟩ := map_ok.1 hr
     cases e
     obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, -, rfl⟩ := externalT_ok h2
-    have hd0 := Prim.dataOf hp rfl
+    have hd0 := Prim.structureFreeOf hp rfl
     have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
     refine ⟨d, n, hd, k, _, _, hk, (by erw [Term.ofFound, Term.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
-    · have hdi := Ty.isData_inst hd0 (.param 1) rfl
+    · have hdi := Ty.isStructureFree_inst hd0 (.param 1) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [Term.denotes_eq_map]; exact hf.2.2⟩
     · exact ⟨de, m, hde, rfl⟩
@@ -810,10 +810,10 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     obtain ⟨t, h2, e⟩ := map_ok.1 hr
     cases e
     obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, -, rfl⟩ := externalT_ok h2
-    have hd0 := Prim.dataOf hp rfl
+    have hd0 := Prim.structureFreeOf hp rfl
     have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
     refine ⟨d, n, hd, k, _, _, hk, (by erw [Term.ofFound, Term.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
-    · have hdi := Ty.isData_inst hd0 (.param 1) rfl
+    · have hdi := Ty.isStructureFree_inst hd0 (.param 1) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [Term.denotes_eq_map]; exact hf.2.2⟩
     · exact ⟨hg.1, hg.2.1, de, m, _, hg.2.1 ▸ hde, rfl, by rw [Term.denotes_eq_map]; exact hg.2.2⟩
@@ -844,10 +844,10 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     obtain ⟨t, h2, e⟩ := map_ok.1 hr
     cases e
     obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, -, rfl⟩ := ownT_ok h2
-    have hd0 := Prim.dataOf hp rfl
+    have hd0 := Prim.structureFreeOf hp rfl
     have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
     refine ⟨d, n, hd, k, _, _, hk, (by erw [Term.ofFound, Term.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
-    · have hdi := Ty.isData_inst hd0 (.param 3) rfl
+    · have hdi := Ty.isStructureFree_inst hd0 (.param 3) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [Term.denotes_eq_map]; exact hf.2.2⟩
   case requestQuery =>
@@ -860,10 +860,10 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     obtain ⟨t, h2, e⟩ := map_ok.1 hr
     cases e
     obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, -, rfl⟩ := ownT_ok h2
-    have hd0 := Prim.dataOf hp rfl
+    have hd0 := Prim.structureFreeOf hp rfl
     have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
     refine ⟨d, n, hd, k, _, _, hk, (by erw [Term.ofFound, Term.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
-    · have hdi := Ty.isData_inst hd0 (.param 3) rfl
+    · have hdi := Ty.isStructureFree_inst hd0 (.param 3) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [Term.denotes_eq_map]; exact hf.2.2⟩
   all_goals simp [primCode] at h

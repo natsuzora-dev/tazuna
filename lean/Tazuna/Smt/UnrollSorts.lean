@@ -24,33 +24,33 @@ theorem unrollKinds_terms {ans : Bool} :
   · exact ⟨rfl, rfl⟩
   · rcases hp with rfl | ⟨j, -, rfl⟩ <;> exact ⟨rfl, rfl⟩
 
-theorem unrollKinds_data (hc : v.caller.isData = true) {ans : Bool} {p : Nat × (Nat → SymInput L v shs n)}
-    (hp : p ∈ unrollKinds v shs n ans) (c : Nat) : ∀ t ∈ (p.2 c).tys, t.isData = true := by
+theorem unrollKinds_isStructureFree (hc : v.caller.isStructureFree = true) {ans : Bool} {p : Nat × (Nat → SymInput L v shs n)}
+    (hp : p ∈ unrollKinds v shs n ans) (c : Nat) : ∀ t ∈ (p.2 c).tys, t.isStructureFree = true := by
   replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)
     · exact hc
-    · exact CommandV.payload_data _
+    · exact CommandV.payload_isStructureFree _
   · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)
     · exact hc
-    · exact QueryV.payload_data _
+    · exact QueryV.payload_isStructureFree _
   · split at hp
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, hk, j, -, rfl⟩ := hp
       simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
       rintro t (rfl | rfl)
       · rfl
-      · exact shs[k].response_data
+      · exact shs[k].response_isStructureFree
     · cases hp
   · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
-    rintro t rfl; exact SubscriptionV.event_data _
+    rintro t rfl; exact SubscriptionV.event_isStructureFree _
   · rcases hp with rfl | ⟨j, -, rfl⟩
     · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
       rintro t rfl; rfl
     · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
-      rintro t rfl; exact MachineV.key_data _
+      rintro t rfl; exact MachineV.key_isStructureFree _
 
 theorem placeKinds_at : (ks : List (Nat × (Nat → SymInput L v shs n))) → (b : Nat) →
     (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i))) →
@@ -111,9 +111,9 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
-theorem unrollSteps_data {senv : ServiceEnv L P v (shapes v)} (hc : v.caller.isData = true) :
+theorem unrollSteps_isStructureFree {senv : ServiceEnv L P v (shapes v)} (hc : v.caller.isStructureFree = true) :
     (fs : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
-    ∀ t ∈ (unrollSteps L P v senv S shown i b fs).tys, t.isData = true
+    ∀ t ∈ (unrollSteps L P v senv S shown i b fs).tys, t.isStructureFree = true
   | [], _, _, _, _ => fun _ h => by cases h
   | f :: fs, S, shown, i, b => by
     intro t ht
@@ -124,10 +124,10 @@ theorem unrollSteps_data {senv : ServiceEnv L P v (shapes v)} (hc : v.caller.isD
     rcases ht with (rfl | ⟨x, hx, ht⟩) | ht
     · rfl
     · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hk.2 x hx
-      exact unrollKinds_data hc hpk c t ht
-    · exact unrollSteps_data hc fs _ _ _ _ t ht
+      exact unrollKinds_isStructureFree hc hpk c t ht
+    · exact unrollSteps_isStructureFree hc fs _ _ _ _ t ht
 
-theorem cube_sorts (hL : SortedLayout L) {senv : ServiceEnv L P v (shapes v)} (hc : v.caller.isData = true)
+theorem cube_sorts (hL : SortedLayout L) {senv : ServiceEnv L P v (shapes v)} (hc : v.caller.isStructureFree = true)
     {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
     SortsInhabited L B.tys := by
   refine sorts_inhabited hL (unrollBase_dts L P v senv hB) (unrollBase_vars L P v senv hB) fun t ht => .inl ?_
@@ -138,7 +138,7 @@ theorem cube_sorts (hL : SortedLayout L) {senv : ServiceEnv L P v (shapes v)} (h
   obtain ⟨_, -, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
   simp only [ht0, List.nil_append] at ht
-  exact unrollSteps_data hc fs _ _ _ _ t ht
+  exact unrollSteps_isStructureFree hc fs _ _ _ _ t ht
 
 end
 

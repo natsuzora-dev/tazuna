@@ -99,7 +99,7 @@ def decodeMachines : (ms : List (MachineV v.records v.event)) → PerMachine (fu
     Option (Step.Machines ms)
   | [], .nil => some .nil
   | m :: _, .cons x xs => (decodeV L m.table (x.denote M)).bind fun tbl =>
-    (decodeMachines _ xs).map (.cons (instancesIn m (Ty.down _ m.table_data tbl)))
+    (decodeMachines _ xs).map (.cons (instancesIn m (Ty.down _ m.table_isStructureFree tbl)))
 
 def atomsMachinesT (W : AtomCheck) {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => Term (L.sort m.table)) ms →
     Option (Term .bool)
@@ -113,27 +113,27 @@ def MachinesSorted : (ms : List (MachineV v.records v.event)) → PerMachine (fu
 def embedMachines : {ms : List (MachineV v.records v.event)} → Step.Machines ms → Option (List Val)
   | _, .nil => some []
   | m :: _, .cons insts sms =>
-    (embedV L m.table (Ty.up _ m.table_data (m.tableOf insts))).bind fun w => (embedMachines sms).map (w :: ·)
+    (embedV L m.table (Ty.up _ m.table_isStructureFree (m.tableOf insts))).bind fun w => (embedMachines sms).map (w :: ·)
 
 def MachinesRel : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => Term (L.sort m.table)) ms →
     Step.Machines ms → Prop
   | [], .nil, .nil => True
   | m :: ms, .cons x xs, .cons insts sms =>
-    (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M) ∧ insts = instancesIn m tbl) ∧
+    (∃ tbl, RelV L m.table (Ty.up _ m.table_isStructureFree tbl) (x.denote M) ∧ insts = instancesIn m tbl) ∧
       MachinesRel ms xs sms
 
 def PendingRel (shs : List (PendingShape v.event)) (w : Val) (ps : List (Step.Pending v.event)) : Prop :=
   ∃ tbl, RelV L (pendingTable shs) tbl w ∧ (pendingList _ tbl).Perm ps
 
 structure StateRel (shs : List (PendingShape v.event)) (S : SymState L v shs) (s : State v) : Prop where
-  records : RelV L v.records (Ty.up _ v.records_data s.records) (S.records.denote M)
+  records : RelV L v.records (Ty.up _ v.records_isStructureFree s.records) (S.records.denote M)
   now : S.now.denote M = .int s.now
   fresh : S.fresh.denote M = .int (Int.ofNat s.fresh)
   nextId : S.nextId.denote M = .int (Int.ofNat s.nextId)
   pending : PendingRel L shs (S.pending.denote M) s.pending
   machines : MachinesRel M L v.machines S.machines s.machines
 
-/-- The state whose data a model's values of the symbolic state are, with the pending requests of the shapes `shs`
+/-- The state a model's values of the symbolic state make up, with the pending requests of the shapes `shs`
 and the instances in the canonical order; none where a pending wire id is not below the next
 one, which a question asserts (`pendingBelowT`). -/
 def SymState.decode {shs : List (PendingShape v.event)} (S : SymState L v shs) : Option (State v) :=
@@ -144,7 +144,7 @@ def SymState.decode {shs : List (PendingShape v.event)} (S : SymState L v shs) :
   (decodeV L (pendingTable shs) (S.pending.denote M)).bind fun tbl =>
   (decodeMachines M L v.machines S.machines).bind fun machines =>
   if h : ∀ p ∈ pendingList shs tbl, p.id < nextId then
-    some { records := Ty.down _ v.records_data r, machines, pending := pendingList shs tbl, now, fresh, nextId,
+    some { records := Ty.down _ v.records_isStructureFree r, machines, pending := pendingList shs tbl, now, fresh, nextId,
            pending_lt := h, pending_nodup := pendingList_nodup shs tbl }
   else none
 
@@ -161,7 +161,7 @@ def StateField.val (s : State v) (r p : Val) : StateField → Val
   | .pending => p
 
 def embedState {shs : List (PendingShape v.event)} (s : State v) (pv : PendingVal shs) : Option (List Val) :=
-  (embedV L v.records (Ty.up _ v.records_data s.records)).bind fun r => (embedPending L shs pv).bind fun p =>
+  (embedV L v.records (Ty.up _ v.records_isStructureFree s.records)).bind fun r => (embedPending L shs pv).bind fun p =>
   (embedMachines L s.machines).map fun ms => StateField.all.map (StateField.val s r p) ++ ms
 
 inductive SymInput (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) (slots : Nat) where
@@ -191,24 +191,24 @@ def SymInput.stepKind {L : Layout} {v : ServiceV} {shs : List (PendingShape v.ev
   | .clock .. | .timer .. => .clock
 
 def decodeResponse (t : Ty) (to : Term .int) (value : Term (L.sort t)) : Option (Input v) :=
-  if h : t.isData = true then
+  if h : t.isStructureFree = true then
     (natOf (to.denote M)).bind fun n => (decodeV L t (value.denote M)).map fun x => .response n ⟨t, Ty.down _ h x⟩
   else none
 
-def SymInput.decode {shs : List (PendingShape v.event)} {n : Nat} (hc : v.caller.isData = true) :
+def SymInput.decode {shs : List (PendingShape v.event)} {n : Nat} (hc : v.caller.isStructureFree = true) :
     SymInput L v shs n → Option (Input v)
   | .response k _ to value => decodeResponse M L (responseTy shs[k].result shs[k].rejection) to value
   | .unmatched t to value => decodeResponse M L t to value
   | .command i caller payload =>
     (decodeV L v.caller (caller.denote M)).bind fun c =>
-    (decodeV L _ (payload.denote M)).map fun x => .command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_data x)
+    (decodeV L _ (payload.denote M)).map fun x => .command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).payload_isStructureFree x)
   | .query i caller payload =>
     (decodeV L v.caller (caller.denote M)).bind fun c =>
-    (decodeV L _ (payload.denote M)).map fun x => .query i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).payload_data x)
-  | .event i value => (decodeV L _ (value.denote M)).map fun x => .event i (Ty.down _ (v.subscriptions.get i).event_data x)
+    (decodeV L _ (payload.denote M)).map fun x => .query i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).payload_isStructureFree x)
+  | .event i value => (decodeV L _ (value.denote M)).map fun x => .event i (Ty.down _ (v.subscriptions.get i).event_isStructureFree x)
   | .clock advance => (natOf (advance.denote M)).map .clock
   | .timer j k => (decodeV L (v.machines.get j).key (k.denote M)).map fun x =>
-      .timer ⟨j, Ty.down _ (v.machines.get j).key_data x⟩
+      .timer ⟨j, Ty.down _ (v.machines.get j).key_isStructureFree x⟩
 
 end
 
@@ -267,7 +267,7 @@ theorem decode_machines : (ms : List (MachineV v.records v.event)) → (xs : Per
   | m :: ms, .cons x xs, _, h => by
     obtain ⟨tbl, ht, h⟩ := bind_some.1 h
     obtain ⟨rest, hrest, rfl⟩ := map_some.1 h
-    exact ⟨⟨Ty.down _ m.table_data tbl, by rw [Ty.up_down]; exact decode_rel _ _ _ ht, rfl⟩,
+    exact ⟨⟨Ty.down _ m.table_isStructureFree tbl, by rw [Ty.up_down]; exact decode_rel _ _ _ ht, rfl⟩,
       decode_machines ms xs hrest⟩
 
 theorem decode_state {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v}
@@ -471,28 +471,28 @@ theorem wf_of_decodeState {shs : List (PendingShape v.event)} {S : SymState L v 
   have h' : (ni : Int) = n := Val.int.inj hn
   omega
 
-theorem decode_query {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
+theorem decode_query {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
     {i : Fin v.queries.length} {sc : Term (L.sort v.caller)} {si : Term (L.sort (v.queries.get i).payload)} {x : Input v}
     (h : (SymInput.query (shs := shs) (slots := n) i sc si).decode M L hc = some x) :
     ∃ caller payload, x = .query i caller payload ∧ RelV L v.caller (Ty.up _ hc caller) (sc.denote M) ∧
-      RelV L (v.queries.get i).payload (Ty.up _ (v.queries.get i).payload_data payload) (si.denote M) := by
+      RelV L (v.queries.get i).payload (Ty.up _ (v.queries.get i).payload_isStructureFree payload) (si.denote M) := by
   obtain ⟨c, h1, h⟩ := bind_some.1 h
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, _, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
-theorem decode_command {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
+theorem decode_command {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
     {i : Fin v.commands.length} {sc : Term (L.sort v.caller)} {si : Term (L.sort (v.commands.get i).payload)} {x : Input v}
     (h : (SymInput.command (shs := shs) (slots := n) i sc si).decode M L hc = some x) :
     ∃ caller payload, x = .command i caller payload ∧ RelV L v.caller (Ty.up _ hc caller) (sc.denote M) ∧
-      RelV L (v.commands.get i).payload (Ty.up _ (v.commands.get i).payload_data payload) (si.denote M) := by
+      RelV L (v.commands.get i).payload (Ty.up _ (v.commands.get i).payload_isStructureFree payload) (si.denote M) := by
   obtain ⟨c, h1, h⟩ := bind_some.1 h
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, _, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
-theorem decode_event {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
+theorem decode_event {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
     {i : Fin v.subscriptions.length} {sv : Term (L.sort (v.subscriptions.get i).event)} {x : Input v}
     (h : (SymInput.event (shs := shs) (slots := n) i sv).decode M L hc = some x) :
-    ∃ value, x = .event i value ∧ RelV L (v.subscriptions.get i).event (Ty.up _ (v.subscriptions.get i).event_data value) (sv.denote M) := by
+    ∃ value, x = .event i value ∧ RelV L (v.subscriptions.get i).event (Ty.up _ (v.subscriptions.get i).event_isStructureFree value) (sv.denote M) := by
   obtain ⟨y, h1, rfl⟩ := map_some.1 h
   exact ⟨_, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1⟩
 
@@ -500,16 +500,16 @@ def TimerDen (M : Model) (L : Layout) {r e : Ty} (ms : List (MachineV r e)) :
     Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → Option (TimerAt ms) → Prop
   | none, none => True
   | some ⟨j, k⟩, some t => j = t.machine ∧
-      RelV L (ms.get t.machine).key (Ty.up _ (ms.get t.machine).key_data t.key) (k.denote M)
+      RelV L (ms.get t.machine).key (Ty.up _ (ms.get t.machine).key_isStructureFree t.key) (k.denote M)
   | _, _ => False
 
-theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true} {a : Term .int}
+theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isStructureFree = true} {a : Term .int}
     {x : Input v} (h : (SymInput.clock (shs := shs) (slots := n) a).decode M L hc = some x) :
     ∃ advance : Nat, x = .clock advance ∧ a.denote M = .int (Int.ofNat advance) := by
   obtain ⟨k, h1, rfl⟩ := map_some.1 h
   exact ⟨k, rfl, natOf_eq h1⟩
 
-theorem decode_timer {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
+theorem decode_timer {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
     {j : Fin v.machines.length} {k : Term (L.sort (v.machines.get j).key)} {x : Input v}
     (h : (SymInput.timer (shs := shs) (slots := n) j k).decode M L hc = some x) :
     ∃ t, x = .timer t ∧ TimerDen M L v.machines (some ⟨j, k⟩) (some t) := by
@@ -517,7 +517,7 @@ theorem decode_timer {shs : List (PendingShape v.event)} {n : Nat} {hc : v.calle
   exact ⟨_, rfl, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
 theorem decode_response {t : Ty} {toT : Term .int} {valT : Term (L.sort t)} {x : Input v} (h : decodeResponse M L t toT valT = some x) :
-    ∃ (ht : t.isData = true) (to : Nat) (value : t.den0), x = .response to ⟨t, value⟩ ∧
+    ∃ (ht : t.isStructureFree = true) (to : Nat) (value : t.den0), x = .response to ⟨t, value⟩ ∧
       toT.denote M = .int (Int.ofNat to) ∧ RelV L t (Ty.up _ ht value) (valT.denote M) := by
   unfold decodeResponse at h
   split at h
@@ -563,7 +563,7 @@ theorem response_wf_of_decode {t : Ty} {to : Term .int} {value : Term (L.sort t)
     exact (holds_andT _ _).2 ⟨natOf_holds h1, wfT_of_decodeV hcv h2⟩
   · cases h
 
-theorem SymInput.wf_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
+theorem SymInput.wf_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isStructureFree = true}
     {inp : SymInput L v shs n} {c : Term .bool} (hw : inp.wf L = some c) {x : Input v} (h : inp.decode M L hc = some x) :
     Holds M c := by
   cases inp with

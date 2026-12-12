@@ -105,7 +105,7 @@ variable {c : CheckedSpec} {s : CheckedService c}
 
 theorem NoModel.reach_sound {g : BehaviorTarget} (nm : NoModel s (reachCube s.L c.P s.v s.senv g) (fun _ => false))
     (hL : SortedLayout s.L) (ht : nm.Trusted) {xs : List (Input s.v)} (hlen : xs.length ≤ nm.certs.length)
-    (hin : RunIn s.L c.P s.v (c.checked s.v s.mem).callerData (Step.State.init s.v) xs) (firing : List Assumed)
+    (hin : RunIn s.L c.P s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) xs) (firing : List Assumed)
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init s.v) xs)
     {ys zs : List (Input s.v)} {x : Input s.v} (he : xs = ys ++ x :: zs) :
     ¬ Hits s.v g x (step s.v (run s.v (Step.State.init s.v) ys).1 x) :=
@@ -116,7 +116,7 @@ theorem NoModel.break_sound {g : FaultTarget} {asks : KindAnswers s.L c.P s.v s.
     (nm : NoModel s (breakCube s.L c.P s.v s.senv g) (breakDead g asks)) (hL : SortedLayout s.L)
     (hkinds : KindsAnswered g asks) (ht : nm.Trusted) {ys : List (Input s.v)} {x : Input s.v}
     (hlen : ys.length + 1 ≤ nm.certs.length)
-    (hin : RunIn s.L c.P s.v (c.checked s.v s.mem).callerData (Step.State.init s.v) (ys ++ [x]))
+    (hin : RunIn s.L c.P s.v (c.checked s.v s.mem).callerStructureFree (Step.State.init s.v) (ys ++ [x]))
     (firing : List Assumed) (has : ∀ a ∈ breakAssumes firing, a.Holds (Step.State.init s.v) (ys ++ [x])) {f : Fault}
     (hf : (step s.v (run s.v (Step.State.init s.v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false :=
   breakCert_sound (c.checked s.v s.mem) s.senv hL (c.equivariant s.v s.mem) s.initHolds s.init hkinds nm.ok ht hlen hin
@@ -194,7 +194,7 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       | .failed out => return .error (fail (solverFailed out))
       | .satNoLeanValue => return .ok ⟨ps, rejected noLeanValue⟩
       | .sat vs =>
-        let some xs := steps.mapM (·.decode (modelOf vs) L s.callerData) | return .ok ⟨ps, rejected "does not decode"⟩
+        let some xs := steps.mapM (·.decode (modelOf vs) L s.callerStructureFree) | return .ok ⟨ps, rejected "does not decode"⟩
         match play xs with
         | .ok a => return .ok ⟨ps, .found a⟩
         | .error why => return .ok ⟨ps, rejected why⟩

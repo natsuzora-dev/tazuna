@@ -49,10 +49,10 @@ structure TermTys (v : ServiceV) : Prop where
   subscriptions : ∀ s ∈ v.subscriptions, s.event.termCoded = true
   shapes : ∀ sh ∈ shapes v, sh.payload.termCoded = true ∧ sh.result.termCoded = true
 
-def siteFor (P : List AnySite) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × DataSite Γ t) :=
+def siteFor (P : List AnySite) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × StructureFreeSite Γ t) :=
   (sitesOf P t).find? fun s => siteMatch s.2 k
 
-theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : DataSite Γ t}
+theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s : StructureFreeSite Γ t}
     (h : siteFor P t k = some ⟨Γ, s⟩) : s.any ∈ P ∧ s.site = k.site ∧ Γ = k.Γ := by
   have hm := List.mem_of_find?_eq_some h
   have hs := List.find?_some h
@@ -61,10 +61,10 @@ theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s
 
 inductive OwnShape (v : ServiceV) (key : OwnKey) where
   | command (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (Γ : List Ty)
-      (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
+      (site : StructureFreeSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
       (htys : key.stepTys = [Ty.nil, Ty.result Ty.nil x.rejection, .tuple Γ])
   | query (x : QueryV v.records v.caller) (hx : x ∈ v.queries) (Γ : List Ty)
-      (site : DataSite Γ (Ty.fn [x.result] (.list v.event))) (htys : key.stepTys = [.tuple Γ])
+      (site : StructureFreeSite Γ (Ty.fn [x.result] (.list v.event))) (htys : key.stepTys = [.tuple Γ])
 
 def ownShape (v : ServiceV) (P : List AnySite) : (key : OwnKey) → Option (OwnShape v key)
   | .command _ name c i j a =>

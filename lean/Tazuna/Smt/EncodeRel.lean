@@ -57,20 +57,20 @@ def RelDsl.base : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → Val → P
   | .fresh, _, x, v => v = .int (Int.ofNat x)
   | _, _, _, _ => False
 
-abbrev RelData : (t : Ty) → t.den0 → Val → Prop := RelWith L Dsl.base RelDsl.base
-abbrev RelDatas : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Val → Prop := RelWiths L Dsl.base RelDsl.base
-abbrev RelDataFields : (fs : List (Field Ty)) → (Ty.semFieldsWith Dsl.base fs).1 → List Val → Prop :=
+abbrev RelStructureFree : (t : Ty) → t.den0 → Val → Prop := RelWith L Dsl.base RelDsl.base
+abbrev RelStructureFrees : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Val → Prop := RelWiths L Dsl.base RelDsl.base
+abbrev RelStructureFreeFields : (fs : List (Field Ty)) → (Ty.semFieldsWith Dsl.base fs).1 → List Val → Prop :=
   RelWithFields L Dsl.base RelDsl.base
-abbrev RelDataAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Val → Prop :=
+abbrev RelStructureFreeAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Val → Prop :=
   RelWithAlts L Dsl.base RelDsl.base d
 
 def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
-  ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelDatas L f.Γ f.env vals
+  ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelStructureFrees L f.Γ f.env vals
 
 def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV e) (vals : List Val) : Prop :=
   r.handle = key.name ∧ r.payload = key.payload ∧ r.result = key.result ∧
     r.rejection = key.rejection ∧ r.onResponse.source.site = key.response.site ∧ r.onResponse.Γ = key.response.Γ ∧
-    ∃ vi ve va, vals = [vi, ve, va] ∧ RelData L r.payload r.value vi ∧ CapRel L r.onResponse va ∧
+    ∃ vi ve va, vals = [vi, ve, va] ∧ RelStructureFree L r.payload r.value vi ∧ CapRel L r.onResponse va ∧
     match r.ensures.get?, key.ensures.get? with
     | none, none => ∃ d n, L.find? (.tuple []) = some (d, n) ∧ ve = .ctor d 0 []
     | some f, some sk => f.source.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
@@ -79,10 +79,10 @@ def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV e) (val
 def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnRequestV e → List Val → Prop
   | .command _ name c i j a, .command name' c' i' j' value onResponse, vals =>
       name' = name ∧ c' = c ∧ i' = i ∧ j' = j ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
-      ∃ vi va, vals = [vi, va] ∧ RelData L i' value vi ∧ CapRel L onResponse va
+      ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
   | .query _ name c i o a, .query name' c' i' o' value onResponse, vals =>
       name' = name ∧ c' = c ∧ i' = i ∧ o' = o ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
-      ∃ vi va, vals = [vi, va] ∧ RelData L i' value vi ∧ CapRel L onResponse va
+      ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
   | _, _, _ => False
 
 def RequestRel {e : Ty} (req : RequestV e) (v : Val) : Prop :=
@@ -105,7 +105,7 @@ abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts vs →
   RelWithAlts L Dsl.val (RelDsl.val L) d
 
 def ClosureRel {t : Ty} (f : Fun t) (c : ClosureCode) : Prop :=
-  f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelDatas L f.Γ f.env ((c.env).map (·.2.denote M))
+  f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelStructureFrees L f.Γ f.env ((c.env).map (·.2.denote M))
 
 def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a → Prop
   | .closure, [_], f, c => ClosureRel M L f c
@@ -169,19 +169,19 @@ theorem rel_placed {pl : SpecPlace} : {t : Ty} → {x : t.den} → {c : Code L t
   | .dsl _ _, _, _, h | .list _, _, _, h | .int, _, _, h | .str, _, _, h | .tuple _, _, _, h | .adt .., _, _, h
   | .param _, _, _, h | .bag _, _, _, h | .table .., _, _, h | .point _, _, _, h | .id, _, _, h | .span, _, _, h | .bool, _, _, h => h
 
-theorem map_down_up (t : Ty) (ht : t.isData = true) (xs : List t.den0) :
+theorem map_down_up (t : Ty) (ht : t.isStructureFree = true) (xs : List t.den0) :
     (xs.map (Ty.up t ht)).map (Ty.down t ht) = xs := by
   simp [List.map_map, Function.comp_def, Ty.down_up]
 
 mutual
-theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : Val) → RelV L t (Ty.up t h y) v →
-    RelData L t y v
+theorem relV_up : (t : Ty) → (h : t.isStructureFree = true) → (y : t.den0) → (v : Val) → RelV L t (Ty.up t h y) v →
+    RelStructureFree L t y v
   | .int, _, _, _, hv | .str, _, _, _, hv | .point _, _, _, _, hv | .id, _, _, _, hv | .dsl .fresh _, _, _, _, hv | .span, _, _, _, hv
   | .bool, _, _, _, hv => hv
   | .adt i a vs, h, y, v, ⟨d, n, hf, hr⟩ => ⟨d, n, hf, relAlts_up d i a 0 vs h y v hr⟩
   | .tuple ts, h, y, v, ⟨d, n, vals, hf, hv, hr⟩ => ⟨d, n, vals, hf, hv, relVs_up ts h y vals hr⟩
   | .bag t, h, xs, v, ⟨d, n, dt, sv, h1, h3, h4, h5, ys, hp, hh⟩ => by
-    have ht : t.isData = true := by simpa [Ty.isData] using h
+    have ht : t.isStructureFree = true := by simpa [Ty.isStructureFree] using h
     rw [Ty.up_bag t h ht] at hp
     refine ⟨d, n, dt, sv, h1, h3, h4, h5, ys.map (Ty.down t ht), ?_, ?_⟩
     · have := hp.map (Ty.down t ht)
@@ -189,19 +189,19 @@ theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
       exact this
     · exact forall2_map _ (fun y vs ⟨z, hz, hyz⟩ => ⟨z, hz, relV_up t ht _ z (by rw [Ty.up_down]; exact hyz)⟩) hh
   | .list t, h, xs, v, ⟨d, n, dt, sv, h1, h3, h4, h5, hh⟩ => by
-    have ht : t.isData = true := by simpa [Ty.isData] using h
+    have ht : t.isStructureFree = true := by simpa [Ty.isStructureFree] using h
     rw [Ty.up_list t h ht] at hh
     refine ⟨d, n, dt, sv, h1, h3, h4, h5, ?_⟩
     have := forall2_map (R := fun y vs => ∃ z, vs = [z] ∧ RelV L t y z)
-      (R' := fun y vs => ∃ z, vs = [z] ∧ RelData L t y z) (Ty.down t ht)
+      (R' := fun y vs => ∃ z, vs = [z] ∧ RelStructureFree L t y z) (Ty.down t ht)
       (fun y vs ⟨z, hz, hyz⟩ => ⟨z, hz, relV_up t ht _ z (by rw [Ty.up_down]; exact hyz)⟩) hh
     erw [map_down_up t ht] at this
     exact this
   | .table k w, h, x, v, ⟨d, n, dt, sv, h1, h3, h4, h5, ys, hp, hh⟩ => by
     have h' := h
-    simp only [Ty.isData, Bool.and_eq_true] at h'
-    have hk : k.isData = true := h'.1
-    have hw : w.isData = true := h'.2
+    simp only [Ty.isStructureFree, Bool.and_eq_true] at h'
+    have hk : k.isStructureFree = true := h'.1
+    have hw : w.isStructureFree = true := h'.2
     rw [Ty.up_table k w h hk hw] at hp
     let dn : k.den × w.den → k.den0 × w.den0 := fun p => (Ty.down k hk p.1, Ty.down w hw p.2)
     refine ⟨d, n, dt, sv, h1, h3, h4, h5, ys.map dn, ?_, ?_⟩
@@ -212,7 +212,7 @@ theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
         relV_up k hk _ zk (by show RelV L k (Ty.up k hk (Ty.down k hk e.1)) zk; rw [Ty.up_down]; exact h1),
         relV_up w hw _ zv (by show RelV L w (Ty.up w hw (Ty.down w hw e.2)) zv; rw [Ty.up_down]; exact h2)⟩) hh
   | .fn .., _, _, _, hv | .param _, _, _, _, hv => hv.elim
-  | .dsl .request _, h, _, _, _ => by simp [Ty.isData] at h
+  | .dsl .request _, h, _, _, _ => by simp [Ty.isStructureFree] at h
   | .dsl .spec _, _, _, _, hv | .dsl .service _, _, _, _, hv | .dsl .command _, _, _, _, hv
   | .dsl .query _, _, _, _, hv | .dsl .machine _, _, _, _, hv | .dsl .reaction _, _, _, _, hv
   | .dsl .external _, _, _, _, hv | .dsl .externalCommand _, _, _, _, hv | .dsl .externalQuery _, _, _, _, hv
@@ -220,27 +220,27 @@ theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
   | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .valuesFor _, _, _, _, hv | .dsl .bound _, _, _, _, hv | .dsl .deadline _, _, _, _, hv
   | .dsl .closure _, _, _, _, hv => by simp [RelV, RelWith, RelDsl.val] at hv
 termination_by t => sizeOf t
-theorem relVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y : (Ty.semsWith Dsl.base ts).1) →
-    (vals : List Val) → RelVs L ts (Ty.up (.tuple ts) h y) vals → RelDatas L ts y vals
+theorem relVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isStructureFree = true) → (y : (Ty.semsWith Dsl.base ts).1) →
+    (vals : List Val) → RelVs L ts (Ty.up (.tuple ts) h y) vals → RelStructureFrees L ts y vals
   | [], _, _, _, hv => hv
   | t :: ts, h, y, vals, hv => by
     have h' := h
-    simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h'
-    have ht : t.isData = true := h'.1
-    have hts : (Ty.tuple ts).isData = true := by simpa [Ty.isData] using h'.2
+    simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h'
+    have ht : t.isStructureFree = true := h'.1
+    have hts : (Ty.tuple ts).isStructureFree = true := by simpa [Ty.isStructureFree] using h'.2
     erw [Ty.up_tuple t ts h ht hts] at hv
     obtain ⟨v, vs, e, h1, h2⟩ := hv
     exact ⟨v, vs, e, relV_up t ht y.1 v h1, relVs_up ts hts y.2 vs h2⟩
 termination_by ts => sizeOf ts
-theorem relAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (Alt Ty)) → (h : (Ty.adt i a vs).isData = true) →
+theorem relAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (Alt Ty)) → (h : (Ty.adt i a vs).isStructureFree = true) →
     (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) → RelAlts L d k vs (Ty.up (.adt i a vs) h y) v →
-    RelDataAlts L d k vs y v
+    RelStructureFreeAlts L d k vs y v
   | _, [], _, y, _, _ => nomatch y
   | k, ⟨_, fs⟩ :: vs, h, .inl x, v, hv => by
     have h' := h
-    simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h'
-    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by
-      simpa [Ty.isData, ← Ty.isDataFields_iff] using h'.1
+    simp only [Ty.isStructureFree, Ty.isStructureFreess, Bool.and_eq_true] at h'
+    have hfs : (Ty.tuple (fs.map Field.ty)).isStructureFree = true := by
+      simpa [Ty.isStructureFree, ← Ty.isStructureFreeFields_iff] using h'.1
     erw [Ty.up_inl i a fs vs h hfs x] at hv
     obtain ⟨vals, e, hr⟩ := hv
     refine ⟨vals, e, (RelWithFields_iff L _ _ fs x vals).2 (relVs_up _ hfs _ vals ?_)⟩
@@ -249,8 +249,8 @@ theorem relAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (Alt Ty)
     exact this
   | k, ⟨_, fs⟩ :: vs, h, .inr y, v, hv => by
     have h' := h
-    simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h'
-    have hvs : (Ty.adt i a vs).isData = true := by simpa [Ty.isData] using h'.2
+    simp only [Ty.isStructureFree, Ty.isStructureFreess, Bool.and_eq_true] at h'
+    have hvs : (Ty.adt i a vs).isStructureFree = true := by simpa [Ty.isStructureFree] using h'.2
     erw [Ty.up_inr i a fs vs h hvs y] at hv
     exact relAlts_up d i a (k + 1) vs hvs y v hv
 termination_by _ vs => sizeOf vs

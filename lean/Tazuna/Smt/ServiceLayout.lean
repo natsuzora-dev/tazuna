@@ -14,7 +14,7 @@ open Tazuna.Ir
 def _root_.Tazuna.Ir.AnySite.tys (s : AnySite) : List Ty := s.1 ++ ExprAt.tys s.source.body
 
 def _root_.Tazuna.Ir.Ensures.key {i o : Ty} : {j : Option Ty} →
-    Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j → Ensures (fun _ => SiteKey) i o j
+    Ensures (fun t => (Γ : List Ty) × StructureFreeSite Γ t) i o j → Ensures (fun _ => SiteKey) i o j
   | _, .command => .command
   | _, .query s => .query ⟨s.2.site, s.1⟩
 
@@ -94,12 +94,12 @@ def _root_.Tazuna.Ir.OwnKey.order : OwnKey → String
 
 def Layout.kindsOf (v : ServiceV) : Layout :=
   { externals := byName ExternalKey.order (dedupBy (· == ·) (((eventTys v).flatMap fun e =>
-      (externalShapesAt v.declared e (reachSites v)).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)),
+      (externalShapesAt v.declared e (reachSites v)).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isStructureFree)),
     owns := byName OwnKey.order (dedupBy (· == ·) (((rootFuns v).flatMap fun r =>
         let ss := r.2.uses sitesC
         let hs := r.2.uses handlesC
         (rootSends r).flatMap (SendSite.keys (eventTys v) ss hs)).filter
-      fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)) }
+      fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isStructureFree)) }
 
 def useTys (v : ServiceV) (K : Layout) : List Ty :=
   [.list v.event, Ty.applyContext v.records, Ty.option (.point .ms)] ++
@@ -266,7 +266,7 @@ theorem count_of_slotted {S : Ty → Nat} {K L : Layout} (h : Slotted S K L) {t 
   subst hu
   exact h.1 _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
 
-theorem stepSlots_plain (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) {t : Ty}
+theorem stepSlots_noCollection (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) {t : Ty}
     (ht : ∀ k w, t ≠ .table k w) (hl : ∀ a, t ≠ .list a) (hb : ∀ a, t ≠ .bag a) : stepSlots v b lits caps t = 0 := by
   cases t with
   | table k w => exact absurd rfl (ht k w)
@@ -285,20 +285,20 @@ theorem ofService_count (v : ServiceV) (b : BoundsV v.records) {t : Ty}
     | bag u => exact absurd rfl (hb u)
     | list u => exact absurd rfl (hl u)
     | table k w => exact absurd rfl (ht k w)
-    | _ => simp [Layout.requestSlots, stepSlots_plain v b (reachLits v) (reachCaps v) ht hl hb]
+    | _ => simp [Layout.requestSlots, stepSlots_noCollection v b (reachLits v) (reachCaps v) ht hl hb]
   exact count_of_slotted (slotted_addTys hS (And.intro (fun p hp => nomatch hp) ⟨rfl, rfl⟩) _) hf
 
 theorem stepSlots_cap_ge (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) (t : Ty) :
     longestCap caps t ≤ stepSlots v b lits caps t := by
   simp only [stepSlots]; omega
 
-theorem caps_le_ofService (v : ServiceV) (b : BoundsV v.records) (u : Ty) (hd : u.isData = true)
+theorem caps_le_ofService (v : ServiceV) (b : BoundsV v.records) (u : Ty) (hd : u.isStructureFree = true)
     (hf : ((Layout.ofService v b).find? u).isSome = true) :
     longestCap (reachCaps v) u ≤ (Layout.ofService v b).count u := by
   rw [ofService_count v b hf]
   unfold Layout.requestSlots
   split
-  · simp [Ty.isData] at hd
+  · simp [Ty.isStructureFree] at hd
   · exact stepSlots_cap_ge v b _ _ u
 
 theorem stepSlots_table_ge (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) (k w : Ty) :
@@ -322,7 +322,7 @@ theorem maxItems_le_count (v : ServiceV) (b : BoundsV v.records) (lits caps : Li
   · exact stepSlots_table_ge v b _ _ k w
 
 theorem atomsMachinesT_isSome {L : Layout} {W : AtomCheck} {r e : Ty} : (ms : List (MachineV r e)) →
-    (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true ∧ (W.keyed = true → m.table.plainKeys = true)) →
+    (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true ∧ (W.keyed = true → m.table.keysKeyable = true)) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (atomsMachinesT L W ms xs).isSome = true
   | [], _, .nil => rfl
   | m :: ms, h, .cons x xs => by

@@ -597,13 +597,13 @@ theorem Source.code_like {Γ : List Ty} {t : Ty} (s : Source Γ t) {σ σ' : Cod
     Fwd (EncLike t) (s.code L σ) (s.code L σ') :=
   encode_like (globsLike_encode s.defs) s.body h
 
-theorem likes_envCodes : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
+theorem likes_envCodes : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
     Fwd (fun a b => a = b ∧ Likes Γ a b) (envCodes L Γ hd hf ρ) (envCodes L Γ hd hf ρ)
   | [], _, _, () => fwd_ok ⟨rfl, trivial⟩
   | _ :: Γ, _, _, (_, xs) => by
     simp only [envCodes]
     exact fwd_bind_same fun _ => fwd_bind (likes_envCodes Γ _ _ xs) fun _ _ ⟨e, hl⟩ =>
-      fwd_ok ⟨by rw [e], like_of_termCoded (Ty.termCoded_of_data (isDatas_cons ‹_›).1 (holdsFns_cons ‹_›).1) _ _,
+      fwd_ok ⟨by rw [e], like_of_termCoded (Ty.termCoded_of_isStructureFree (isStructureFrees_cons ‹_›).1 (holdsFns_cons ‹_›).1) _ _,
         e ▸ hl⟩
 
 /-- A closure's code is alike to itself. -/

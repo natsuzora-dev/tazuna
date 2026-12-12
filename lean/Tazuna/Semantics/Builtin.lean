@@ -64,42 +64,42 @@ def Ty.ofPick {a : Ty} : Except PickFailure a.den → (Ty.result a .pickError).d
   | .error .tie => Ty.error (e := .pickError) (.inr (.inl ()))
 
 mutual
-theorem Ty.isData_inst {args : List Ty} (h : ∀ t ∈ args, t.isData = true) :
-    (t : Ty) → t.isData = true → (t.inst args).isData = true
+theorem Ty.isStructureFree_inst {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) :
+    (t : Ty) → t.isStructureFree = true → (t.inst args).isStructureFree = true
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .param k, _ => by
     simp only [Ty.inst]
     cases e : args[k]? with
     | none => rfl
     | some u => exact h u (List.mem_of_getElem? e)
-  | .list t, ht | .bag t, ht => by simp only [Ty.isData] at ht ⊢; exact Ty.isData_inst h t ht
-  | .tuple ts, ht => by simp only [Ty.isData] at ht ⊢; exact Ty.isDatas_inst h ts ht
+  | .list t, ht | .bag t, ht => by simp only [Ty.isStructureFree] at ht ⊢; exact Ty.isStructureFree_inst h t ht
+  | .tuple ts, ht => by simp only [Ty.isStructureFree] at ht ⊢; exact Ty.isStructureFrees_inst h ts ht
   | .fn ps r, ht => by
-    simp only [Ty.isData, Ty.inst, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isDatas_inst h ps ht.1, Ty.isData_inst h r ht.2⟩
-  | .adt _ _ vs, ht => by simp only [Ty.isData] at ht ⊢; exact Ty.isDatass_inst h vs ht
+    simp only [Ty.isStructureFree, Ty.inst, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isStructureFrees_inst h ps ht.1, Ty.isStructureFree_inst h r ht.2⟩
+  | .adt _ _ vs, ht => by simp only [Ty.isStructureFree] at ht ⊢; exact Ty.isStructureFreess_inst h vs ht
   | .table k v, ht => by
-    simp only [Ty.isData, Ty.inst, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isData_inst h k ht.1, Ty.isData_inst h v ht.2⟩
-  | .dsl _ _, ht => by simpa [Ty.isData, Ty.inst] using ht
-theorem Ty.isDatas_inst {args : List Ty} (h : ∀ t ∈ args, t.isData = true) :
-    (ts : List Ty) → Ty.isDatas ts = true → Ty.isDatas (Ty.insts args ts) = true
+    simp only [Ty.isStructureFree, Ty.inst, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isStructureFree_inst h k ht.1, Ty.isStructureFree_inst h v ht.2⟩
+  | .dsl _ _, ht => by simpa [Ty.isStructureFree, Ty.inst] using ht
+theorem Ty.isStructureFrees_inst {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) :
+    (ts : List Ty) → Ty.isStructureFrees ts = true → Ty.isStructureFrees (Ty.insts args ts) = true
   | [], _ => rfl
   | t :: ts, ht => by
-    simp only [Ty.isDatas, Ty.insts, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isData_inst h t ht.1, Ty.isDatas_inst h ts ht.2⟩
-theorem Ty.isDatass_inst {args : List Ty} (h : ∀ t ∈ args, t.isData = true) :
-    (vs : List (Alt Ty)) → Ty.isDatass vs = true → Ty.isDatass (Ty.instss args vs) = true
+    simp only [Ty.isStructureFrees, Ty.insts, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isStructureFree_inst h t ht.1, Ty.isStructureFrees_inst h ts ht.2⟩
+theorem Ty.isStructureFreess_inst {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) :
+    (vs : List (Alt Ty)) → Ty.isStructureFreess vs = true → Ty.isStructureFreess (Ty.instss args vs) = true
   | [], _ => rfl
   | ⟨_, ts⟩ :: vs, ht => by
-    simp only [Ty.isDatass, Ty.instss, Bool.and_eq_true] at ht ⊢
-    exact ⟨Ty.isDataFields_inst h ts ht.1, Ty.isDatass_inst h vs ht.2⟩
-theorem Ty.isDataFields_inst {args : List Ty} (h : ∀ t ∈ args, t.isData = true) :
-    (ts : List (Field Ty)) → Ty.isDataFields ts = true → Ty.isDataFields (Ty.instFields args ts) = true
+    simp only [Ty.isStructureFreess, Ty.instss, Bool.and_eq_true] at ht ⊢
+    exact ⟨Ty.isStructureFreeFields_inst h ts ht.1, Ty.isStructureFreess_inst h vs ht.2⟩
+theorem Ty.isStructureFreeFields_inst {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) :
+    (ts : List (Field Ty)) → Ty.isStructureFreeFields ts = true → Ty.isStructureFreeFields (Ty.instFields args ts) = true
   | [], _ => rfl
   | ⟨_, t⟩ :: ts, ht => by
-    simp only [Ty.isDataFields, Ty.instFields, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isData_inst h t ht.1, Ty.isDataFields_inst h ts ht.2⟩
+    simp only [Ty.isStructureFreeFields, Ty.instFields, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isStructureFree_inst h t ht.1, Ty.isStructureFreeFields_inst h ts ht.2⟩
 end
 
-theorem Prim.dataOf {p : Prim} {args : List Ty} (h : p.ok args = true) (hp : p.sig.dataArgs = true) :
-    ∀ t ∈ args, t.isData = true := by
+theorem Prim.structureFreeOf {p : Prim} {args : List Ty} (h : p.ok args = true) (hp : p.sig.structureFreeArgs = true) :
+    ∀ t ∈ args, t.isStructureFree = true := by
   exact (Prim.ok_iff.1 h).2.2 hp
 
 theorem Prim.comparableOf {p : Prim} {args : List Ty} (h : p.ok args = true) {k : Fin p.sig.tvars.length}
@@ -109,13 +109,13 @@ theorem Prim.comparableOf {p : Prim} {args : List Ty} (h : p.ok args = true) {k 
   have hk : k.val < args.length := by have := k.isLt; omega
   simpa [Ty.inst, List.getElem?_eq_getElem hk] using hc k (by simp [hp])
 
-abbrev Prim.dn {args : List Ty} (h : ∀ t ∈ args, t.isData = true) (t : Ty) (ht : t.isData = true := by rfl)
+abbrev Prim.dn {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) (t : Ty) (ht : t.isStructureFree = true := by rfl)
     (x : (t.inst args).den) : (t.inst args).den0 :=
-  Ty.down _ (Ty.isData_inst h t ht) x
+  Ty.down _ (Ty.isStructureFree_inst h t ht) x
 
-abbrev Prim.up {args : List Ty} (h : ∀ t ∈ args, t.isData = true) (k : Nat) (x : ((Ty.param k).inst args).den0) :
+abbrev Prim.up {args : List Ty} (h : ∀ t ∈ args, t.isStructureFree = true) (k : Nat) (x : ((Ty.param k).inst args).den0) :
     ((Ty.param k).inst args).den :=
-  Ty.up _ (Ty.isData_inst h (.param k) rfl) x
+  Ty.up _ (Ty.isStructureFree_inst h (.param k) rfl) x
 
 def Ty.toOption {t : Ty} : (Ty.option t).den → Option t.den
   | .inl (x, ()) => Option.some x
@@ -198,7 +198,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     let topics := services.flatMap (·.topicEntries) ++ externals.flatMap (·.topicEntries)
     ⟨services.map (·.resolve declared (topicOwner topics)), externals, resolve_topicsDeclared services externals declared,
       by simp [ServiceDecl.resolve, declared]⟩
-  | .service, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
+  | .service, ⟨pl, _⟩, args, h => let d := Prim.structureFreeOf h rfl
     fun (name, initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines, cascadeLimit, ()) =>
     let R := (Ty.param 0).inst args
     let E := (Ty.param 1).inst args
@@ -223,12 +223,12 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     { handle := name, payload := (Ty.param 2).inst args, result := (Ty.param 3).inst args,
       reach := (Ty.param 4).inst args, callers := callers.1, own := callers.2, validates, resolve, place := pl }
     ⟨rfl, rfl⟩
-  | .outside, _, _, h => let d := Prim.dataOf h rfl
+  | .outside, _, _, h => let d := Prim.structureFreeOf h rfl
     fun (first, others, ()) =>
       ⟨(Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others).map fun c => .inl (c, ()),
         fun h => by simp [Ty.inst, Ty.insts, Ty.outsideOnly, Ty.ownAllowed] at h⟩
   | .own, _, _, _ => fun () => ⟨[.inr (.inl ())], fun _ => rfl⟩
-  | .outsideAndOwn, _, _, h => let d := Prim.dataOf h rfl
+  | .outsideAndOwn, _, _, h => let d := Prim.structureFreeOf h rfl
     fun (first, others, ()) =>
       ⟨(Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others).map (fun c => .inl (c, ())) ++ [.inr (.inl ())],
         fun _ => List.any_eq_true.2 ⟨.inr (.inl ()), List.mem_append_right _ (List.mem_singleton.2 rfl), rfl⟩⟩
@@ -239,7 +239,7 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     .externalCommand name ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args) pl
   | .declareExternalQuery, ⟨pl, _⟩, args, _ => fun ((name, holds), ()) =>
     .externalQuery name ((Ty.param 0).inst args) ((Ty.param 1).inst args) holds pl
-  | .machine, ⟨pl, _⟩, args, h => let d := Prim.dataOf h rfl
+  | .machine, ⟨pl, _⟩, args, h => let d := Prim.structureFreeOf h rfl
     fun (name, instances, initial, on, tm, entry, invariants, ()) =>
     Subtype.mk (p := fun (m : MachineV _ _) => m.key = (Ty.param 2).inst args ∧ m.state = (Ty.param 3).inst args)
     { name := name.1, key := (Ty.param 2).inst args, state := (Ty.param 3).inst args,
@@ -255,22 +255,22 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
   | .externalCommand, ⟨_, name⟩, _, _ => fun () => name
   | .externalQuery, ⟨_, name⟩, _, _ => fun (ensures, ()) => (name, ensures)
   | .topic, ⟨_, name⟩, _, _ => fun () => name
-  | .requestExternalCommand, _, args, h => let d := Prim.dataOf h rfl
+  | .requestExternalCommand, _, args, h => let d := Prim.structureFreeOf h rfl
     fun (name, payload, onResponse, ()) => .external
     { handle := name, payload := (Ty.param 1).inst args, result := (Ty.param 2).inst args,
       rejection := some ((Ty.param 3).inst args), value := Prim.dn d (.param 1) rfl payload, ensures := .command,
       onResponse }
-  | .requestExternalQuery, _, args, h => let d := Prim.dataOf h rfl
+  | .requestExternalQuery, _, args, h => let d := Prim.structureFreeOf h rfl
     fun ((name, ensures), payload, onResponse, ()) =>
     .external
     { handle := name, payload := (Ty.param 1).inst args, result := (Ty.param 2).inst args, rejection := none,
       value := Prim.dn d (.param 1) rfl payload, ensures := .query ensures, onResponse }
-  | .requestCommand, _, args, h => let d := Prim.dataOf h rfl
+  | .requestCommand, _, args, h => let d := Prim.structureFreeOf h rfl
     fun (c, payload, onResponse, ()) =>
     let c : CommandOf ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
       ((Ty.param 3).inst args) ((Ty.param 4).inst args) := c
     .own (.command c.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl payload) onResponse)
-  | .requestQuery, _, args, h => let d := Prim.dataOf h rfl
+  | .requestQuery, _, args, h => let d := Prim.structureFreeOf h rfl
     fun (q, payload, onResponse, ()) =>
     let q : QueryOf ((Ty.param 0).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) := q

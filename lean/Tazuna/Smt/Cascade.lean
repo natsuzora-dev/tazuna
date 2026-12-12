@@ -113,7 +113,7 @@ theorem settle_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs :
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → (a : Step.Acc v) → Step.PendingInv P a.state →
     Step.QueueOk P a → J a → OwnRel M L S (a.own.map (·.1)) 0 → now.denote M = .int a.state.now → t.fault.denote M = .bool false →
-    RelV L v.records (Ty.up _ v.records_data a.state.records) (t.done.records.denote M) →
+    RelV L v.records (Ty.up _ v.records_isStructureFree a.state.records) (t.done.records.denote M) →
     MachinesRel M L v.machines t.done.tables a.state.machines →
     t.fresh.denote M = .int (Int.ofNat a.state.fresh) → t.done.nextId.denote M = .int (Int.ofNat a.state.nextId) →
     t.done.queued.denote M = .int ((a.own.length : Nat) : Int) →
