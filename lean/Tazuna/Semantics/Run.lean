@@ -35,7 +35,7 @@ def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
   | .clock _ => []
   | .timer t => Ir.idsOf _ t.key
 
-def _root_.Tazuna.Ir.Result.shownIds (r : Result v) : List IdV :=
+def _root_.Tazuna.Ir.Stepped.shownIds (r : Stepped v) : List IdV :=
   (match r.outcome with
     | .halted (.resolved ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => Ir.idsOf t x
     | _ => []) ++ r.events.flatMap (Ir.idsOf v.event) ++ r.out.flatMap fun o => Ir.idsOf o.payload.1 o.payload.2

@@ -130,7 +130,7 @@ def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isI
 
 def afterWindow (more : List (Nat × Line)) : List (Nat × Line) := more.dropWhile (!·.2.isIn)
 
-def stepIn [Runnable v] (s : State v) (b : PartialBinding) (n : Nat) (l : Line) : Except Verdict (Result v × List (Expect v)) :=
+def stepIn [Runnable v] (s : State v) (b : PartialBinding) (n : Nat) (l : Line) : Except Verdict (Stepped v × List (Expect v)) :=
   match readIn v s b l with
   | .error (.notEnabled w) => .error (.notEnabled n w)
   | .error (.malformed m) => .error (.malformed n m)
@@ -158,7 +158,7 @@ def LineW (b : PartialBinding) : Expect v → Line → Prop
 
 inductive Reads [Runnable v] : State v → PartialBinding → List (Nat × Line) → Prop
   | nil (s : State v) (b : PartialBinding) : Reads s b []
-  | cons {s : State v} {b b' : PartialBinding} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Result v}
+  | cons {s : State v} {b b' : PartialBinding} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Stepped v}
     {es : List (Expect v)} :
     stepIn v s b n l = .ok (r, es) → Grows b (es.flatMap (Expect.keys v)) b' →
     Multi (LineW v b') es (window more) → Reads r.state b' (afterWindow more) →
@@ -168,7 +168,7 @@ inductive Reads [Runnable v] : State v → PartialBinding → List (Nat × Line)
 inductive FaultReads [Runnable v] (f : Fault) : State v → PartialBinding → List (Nat × Line) → Prop
   | last {s : State v} {b : PartialBinding} {n : Nat} {l : Line} :
     stepIn v s b n l = .error (.fault n f) → FaultReads f s b [(n, l)]
-  | cons {s : State v} {b b' : PartialBinding} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Result v}
+  | cons {s : State v} {b b' : PartialBinding} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Stepped v}
     {es : List (Expect v)} :
     stepIn v s b n l = .ok (r, es) → Grows b (es.flatMap (Expect.keys v)) b' →
     Multi (LineW v b') es (window more) → FaultReads f r.state b' (afterWindow more) →

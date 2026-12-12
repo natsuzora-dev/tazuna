@@ -715,7 +715,7 @@ theorem alt_front [Runnable v] {s : State v} {x : Input v} (hfr : s.front x ≠ 
   have ho := (Step.step_front s x).1
   rcases h4 with ⟨i, c, y, rfl⟩ | ⟨w, hw⟩
   · exact absurd rfl hfr
-  · have hr := Step.step_notEnabled (ho.symm.trans (congrArg Result.outcome hw))
+  · have hr := Step.step_notEnabled (ho.symm.trans (congrArg Stepped.outcome hw))
     exact ⟨fun f => ho ▸ h1 f, Step.begins_front.symm.trans h2, by rw [hr], .inr ⟨w, hr⟩⟩
 
 theorem covered_front_with [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v))

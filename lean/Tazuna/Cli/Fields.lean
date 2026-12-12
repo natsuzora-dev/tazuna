@@ -278,7 +278,7 @@ def timeUse (u : Ir.TimeUse) : {t // t ∈ Ir.TimeUse.Tag.all.map (·.name)} := 
 
 def fieldPath (path : String) : List String := path.splitOn "."
 
-def sources {α : Type} (wire : α → Trace.CanonicalWire) (path ty : String) (s : Explore.Sources α) :
+def sources {α : Type} (wire : α → Trace.CanonicalWire) (path ty : String) (s : Explore.ValuePool α) :
     FieldEl n 2 k (.obj (Shape.slotsAt inputFieldsShape none)) :=
   obj% inputFieldsShape { field := fieldPath path, type := ty, boundaries := some (s.boundaries.map wire),
     modelValues := some (s.model.map wire) }

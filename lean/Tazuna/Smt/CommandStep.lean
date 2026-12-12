@@ -70,7 +70,7 @@ def decidedFits [Runnable v] (S : Ty → Nat) (w : Written) (shs : List (Pending
 end
 
 def CommandOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
-    (s : State v) (i : Fin v.commands.length) {rej : Ty} (o : CommandOut L v shs rej) (r : Result v) : Prop :=
+    (s : State v) (i : Fin v.commands.length) {rej : Ty} (o : CommandOut L v shs rej) (r : Stepped v) : Prop :=
   let s' := { s with fresh := s.fresh + 1 }
   if (o.callerOk.denote M).toBool then
     match brokenIn M o.rules with

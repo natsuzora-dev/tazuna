@@ -571,7 +571,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P v)
       hfrom⟩
 
 def ClockOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
-    (s : State v) (time : Int) (o : ClockOut L v shs) (r : Result v) : Prop :=
+    (s : State v) (time : Int) (o : ClockOut L v shs) (r : Stepped v) : Prop :=
   if (o.timely.denote M).toBool then
     if (o.found.denote M).toBool then Finished M L shs o.finish s { state := { s with now := time } } r
     else r = ⟨s, .halted (.notEnabled .timerNotDue), [], []⟩

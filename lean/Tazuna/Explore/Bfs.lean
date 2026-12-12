@@ -177,14 +177,14 @@ theorem clockTimes_cover (sc : Tries) (n : Node v) {x : Int} (hx : n.state.now �
   rw [List.mem_eraseDups, List.mem_mergeSort, List.mem_map]
   exact ⟨c, hc, by omega⟩
 
-structure Sources (α : Type) where
+structure ValuePool (α : Type) where
   boundaries : List α
   model : List α
 
-def Sources.all {α : Type} [BEq α] (le : α → α → Bool) (s : Sources α) : List α :=
+def ValuePool.all {α : Type} [BEq α] (le : α → α → Bool) (s : ValuePool α) : List α :=
   ((s.boundaries ++ s.model).mergeSort le).eraseDups
 
-def Sources.of {α : Type} [BEq α] (le : α → α → Bool) (b m : List α) : Sources α :=
+def ValuePool.of {α : Type} [BEq α] (le : α → α → Bool) (b m : List α) : ValuePool α :=
   ⟨(b.mergeSort le).eraseDups, (m.mergeSort le).eraseDups⟩
 
 def strLe (a b : Str) : Bool := decide (a.1 ≤ b.1)
@@ -194,20 +194,20 @@ def Tries.limitsOf (sc : Tries) (kind : DeclKind) (name : String) : List (Place 
   | some (_, _, ls) => ls
   | none => []
 
-def intSources (vs : ValuesV Nat) (ls : List (Place × Limit)) (p : Place) : Sources Int :=
-  Sources.of (· ≤ ·) ((ls.filter (·.1 == p)).flatMap (·.2.ints)) vs.ints
+def intPool (vs : ValuesV Nat) (ls : List (Place × Limit)) (p : Place) : ValuePool Int :=
+  ValuePool.of (· ≤ ·) ((ls.filter (·.1 == p)).flatMap (·.2.ints)) vs.ints
 
-def strSources (vs : ValuesV Nat) (ls : List (Place × Limit)) (p : Place) : Sources Str :=
-  Sources.of strLe ((ls.filter (·.1 == p)).flatMap (·.2.strs)) vs.strings
+def strPool (vs : ValuesV Nat) (ls : List (Place × Limit)) (p : Place) : ValuePool Str :=
+  ValuePool.of strLe ((ls.filter (·.1 == p)).flatMap (·.2.strs)) vs.strings
 
-def dateSources (vs : ValuesV Nat) : Sources Int := Sources.of (· ≤ ·) [] vs.dates
+def datePool (vs : ValuesV Nat) : ValuePool Int := ValuePool.of (· ≤ ·) [] vs.dates
 
 def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (owner : Option String) (name : String) :
     Domain :=
   let vs := valuesOf v sc.scope kind owner name
   let ls := sc.limitsOf kind name
-  { ints := fun p => (intSources vs ls p).all (· ≤ ·), strs := fun p => (strSources vs ls p).all strLe,
-    dates := fun _ => (dateSources vs).all (· ≤ ·),
+  { ints := fun p => (intPool vs ls p).all (· ≤ ·), strs := fun p => (strPool vs ls p).all strLe,
+    dates := fun _ => (datePool vs).all (· ≤ ·),
     ids := n.ids sc vs.outsideIds, instants := times, items := sc.scope.maxItems }
 
 def requestKindOf : Option Ty → DeclKind
@@ -297,15 +297,15 @@ def inputTys (v : ServiceV) : List (DeclKind × Option String × String × Input
       sb.declaredBy.map fun o => (.topic, some o, sb.name, .event o sb.name none, [(.payload, sb.event)])
 
 inductive FieldValues where
-  | ints (path : String) (s : Sources Int)
-  | strs (path : String) (s : Sources Str)
-  | dates (path : String) (s : Sources Int)
+  | ints (path : String) (s : ValuePool Int)
+  | strs (path : String) (s : ValuePool Str)
+  | dates (path : String) (s : ValuePool Int)
 
 def fieldValues (vs : ValuesV Nat) (ls : List (Place × Limit)) : String × Place × Leaf →
     Option FieldValues
-  | (path, p, .int) => some (.ints path (intSources vs ls p))
-  | (path, p, .string) => some (.strs path (strSources vs ls p))
-  | (path, _, .date) => some (.dates path (dateSources vs))
+  | (path, p, .int) => some (.ints path (intPool vs ls p))
+  | (path, p, .string) => some (.strs path (strPool vs ls p))
+  | (path, _, .date) => some (.dates path (datePool vs))
   | (_, _, .id) => none
 
 def FieldValues.empty : FieldValues → Bool
@@ -383,20 +383,20 @@ def watchStep (deadline : DeadlineV v.data v.event) (m : Moment v.event) (trs : 
   (late, kept ++ opened)
 
 structure Move (v : ServiceV) where
-  result : Result v
+  result : Stepped v
   broken : List Nat
   next : Option (Node v)
 
-def watchNext (n : Node v) (r : Result v) : List Nat × List (List (v.event.den0 × Int)) :=
+def watchNext (n : Node v) (r : Stepped v) : List Nat × List (List (v.event.den0 × Int)) :=
   let steps := (v.deadlines.zip n.watch).map fun (deadline, trs) => watchStep deadline r.moment trs
   ((steps.zipIdx.filter (·.1.1)).map (·.2), steps.map (·.2))
 
 /-- The fresh ids the trace has shown and the state still holds after the step: those of the lines it writes. -/
-def shownNext (n : Node v) (x : Input v) (r : Result v) : List IdV :=
+def shownNext (n : Node v) (x : Input v) (r : Stepped v) : List IdV :=
   sortIds ((n.shown ++ (r.writtenIds x).filter (!IdV.isNamed ·)).filter (stateLeaves idLeaf r.state).contains)
 
 /-- A notEnabled step leaves the node as it was: it changes no state and writes no line. -/
-def moveOf (n : Node v) (x : Input v) (r : Result v) : Move v :=
+def moveOf (n : Node v) (x : Input v) (r : Stepped v) : Move v :=
   let wn := watchNext n r
   ⟨r, wn.1, match r.outcome with
     | .halted (.fault _) => none

@@ -177,7 +177,7 @@ theorem events_exact {v : ServiceV} {S : List (Slot [L.sort v.event])} {evs : Li
   exact (mem_flatMap_map (Ty.up v.event v.event_isStructureFree) (fun y => idsOf_up v.event v.event_isStructureFree y i) evs).symm
 
 theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
-    {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Result v} (hF : Finished M L shs fo s0 a r)
+    {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Stepped v} (hF : Finished M L shs fo s0 a r)
     (hnf : ∀ f, r.outcome ≠ .halted (.fault f)) (ha : a.events = []) (ho : a.out = []) :
     IdsExact M L (fo.shownT L shs) (r.shownIds) := by
   obtain ⟨-, hF⟩ := hF
@@ -189,7 +189,7 @@ theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
       obtain ⟨reqs, hn, hw⟩ := hE.news
       rw [hE.result]
       refine ((events_exact hE.events).append (news_exact hn hw)).congr fun i => ?_
-      simp [Result.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
+      simp [Stepped.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
 theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true}
     {inp : SymInput L v (shapes v) n} {o : StepOut L v (shapes v) inp.stepKind} {x : Input v} {s : State v}
@@ -215,7 +215,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
         have hadm : ¬ Holds M (co.admitted) := fun h => by
           rw [holds_andT, holds_allT_rules, hb] at h; cases h.2
         exact ((neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _).append
-          (neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _)).congr (by simp [Result.shownIds])
+          (neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _)).congr (by simp [Stepped.shownIds])
       · rename_i hb
         have hadm : Holds M (co.admitted) :=
           (holds_andT _ _).2 ⟨hco, (holds_allT_rules _).2 hb⟩
@@ -237,13 +237,13 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
             (holds_andT _ _).2 ⟨hadm, (holds_not _).2 (by simpa [Holds] using hok)⟩
           refine (((ids_exact _ _ hj).guard hg).append
             (neg _ (fun h => hok ((holds_andT _ _).1 ((holds_andT _ _).1 h).2).1) _)).congr fun i => ?_
-          simp only [Result.shownIds, hout, hq.1, hq.2, List.flatMap_nil, List.append_nil]
+          simp only [Stepped.shownIds, hout, hq.1, hq.2, List.flatMap_nil, List.append_nil]
           exact (idsOf_up _ _ j i).symm
     · subst hrel
       have hadm : ¬ Holds M (co.admitted) := fun h => by
         rename_i hco; exact hco ((holds_andT _ _).1 h).1
       exact ((neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _).append
-        (neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _)).congr (by simp [Result.shownIds])
+        (neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _)).congr (by simp [Stepped.shownIds])
   | query i ci ii =>
     simp only [SymInput.decode] at hdec
     obtain ⟨c, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
@@ -253,8 +253,8 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
     rename_i qo
     simp only [StepOut.shownT]
     obtain ⟨_, -, hqs⟩ := Step.query_done s i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).payload_isStructureFree xi)
-    have hq1 := congrArg Result.events hqs
-    have hq2 := congrArg Result.out hqs
+    have hq1 := congrArg Stepped.events hqs
+    have hq2 := congrArg Stepped.out hqs
     obtain ⟨-, hrel⟩ := hrel
     generalize hout : (step v s _).outcome = out at hrel
     cases out with
@@ -266,7 +266,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
           rw [holds_andT, holds_allT_rules] at h
           simp only [QueryOut.Rel, AdmitOut.invalid, show (qo.callerOk.denote M).toBool = true from h.1, h.2, ite_true] at hrel
           cases hrel
-        exact (neg _ hg _).congr fun i => by simp only [Result.shownIds]; rw [hout, hq1, hq2]; simp
+        exact (neg _ hg _).congr fun i => by simp only [Stepped.shownIds]; rw [hout, hq1, hq2]; simp
       | resolved w =>
         obtain ⟨t, y⟩ := w
         obtain ⟨hinv, ht, hy⟩ := hrel
@@ -280,7 +280,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
             · cases hinv
           · cases hinv
         refine ((ids_exact _ _ hy).guard hg).congr fun i => ?_
-        simp only [Result.shownIds]
+        simp only [Stepped.shownIds]
         rw [hout, hq1, hq2]
         simp only [List.flatMap_nil, List.append_nil]
         exact (idsOf_up _ _ y i).symm
@@ -298,7 +298,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
         exact (finish_exact hrel hnf rfl rfl).guard hb
       · rename_i hb
         rw [hrel] at hnf ⊢
-        exact (neg _ hb _).congr (by simp [Result.shownIds])
+        exact (neg _ hb _).congr (by simp [Stepped.shownIds])
     · cases hdec
   | unmatched t to value =>
     simp only [SymInput.decode, decodeResponse] at hdec
@@ -307,7 +307,7 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
       obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
       cases o with | unmatched => ?_
       simp only [StepOut.Rel] at hrel
-      rw [hrel]; constructor <;> simp [StepOut.shownT, Result.shownIds]
+      rw [hrel]; constructor <;> simp [StepOut.shownT, Stepped.shownIds]
     · cases hdec
   | event i value =>
     simp only [SymInput.decode] at hdec
@@ -330,10 +330,10 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
         exact (finish_exact hrel hnf rfl rfl).guard (htk.2 ⟨hti, hfd⟩)
       · rename_i hfd
         rw [hrel] at hnf ⊢
-        exact (neg _ (fun h => hfd (htk.1 h).2) _).congr (by simp [Result.shownIds])
+        exact (neg _ (fun h => hfd (htk.1 h).2) _).congr (by simp [Stepped.shownIds])
     · rename_i hti
       rw [hrel] at hnf ⊢
-      exact (neg _ (fun h => hti (htk.1 h).1) _).congr (by simp [Result.shownIds])
+      exact (neg _ (fun h => hti (htk.1 h).1) _).congr (by simp [Stepped.shownIds])
   | timer j k =>
     obtain ⟨_, rfl, -⟩ := decode_timer hdec
     cases o
@@ -349,10 +349,10 @@ theorem shown_exact {v : ServiceV} [Runnable v] {n : Nat} {hc : v.caller.isStruc
         exact (finish_exact hrel hnf rfl rfl).guard (htk.2 ⟨hti, hfd⟩)
       · rename_i hfd
         rw [hrel] at hnf ⊢
-        exact (neg _ (fun h => hfd (htk.1 h).2) _).congr (by simp [Result.shownIds])
+        exact (neg _ (fun h => hfd (htk.1 h).2) _).congr (by simp [Stepped.shownIds])
     · rename_i hti
       rw [hrel] at hnf ⊢
-      exact (neg _ (fun h => hti (htk.1 h).1) _).congr (by simp [Result.shownIds])
+      exact (neg _ (fun h => hti (htk.1 h).1) _).congr (by simp [Stepped.shownIds])
 
 end
 

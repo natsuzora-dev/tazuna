@@ -111,7 +111,7 @@ section
 variable (M : SolverModel) (L : Layout) {P : List AnySite} (T : List TypeDecl) {v : ServiceV}
 
 def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind} :
-    StepOut L v shs k → Input v → Result v → Prop
+    StepOut L v shs k → Input v → Stepped v → Prop
   | .command o, .command i _ _, r => o.Rel M L shs s i r
   | .query o, .query i _ _, r => r.state = s ∧ o.Rel M L ((v.queries.get i).structureFree).result r.outcome
   | .response o, .response to _, r => o.Rel M L shs s to r

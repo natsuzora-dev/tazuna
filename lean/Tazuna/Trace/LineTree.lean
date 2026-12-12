@@ -98,7 +98,7 @@ inductive Expect where
   | applied (event : v.event.den0)
   | sent (id : Nat) (external name : String) (payload : WireVal)
 
-def expects (x : Input v) (responseTo : Option String) (r : Result v) : List (Expect v) :=
+def expects (x : Input v) (responseTo : Option String) (r : Stepped v) : List (Expect v) :=
   responseTo.toList.map (Expect.responded · r.outcome) ++ (x.shownEvents r.events).map .applied ++
     r.out.map fun o => .sent o.id o.external o.name o.payload
 

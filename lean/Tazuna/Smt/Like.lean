@@ -595,7 +595,7 @@ theorem globsLike_encode : {G : List Ty} → (defs : Defs G) → GlobsLike (defs
     exact encode_like (globsLike_encode defs) body (show Likes [] () () from trivial)
   | _ :: _, .snoc defs _ _, _, .there v => globsLike_encode defs v
 
-theorem Source.code_like {Γ : List Ty} {t : Ty} (s : Source Γ t) {σ σ' : Codes L Γ} (h : Likes Γ σ σ') :
+theorem Site.code_like {Γ : List Ty} {t : Ty} (s : Site Γ t) {σ σ' : Codes L Γ} (h : Likes Γ σ σ') :
     Fwd (EncLike t) (s.code L σ) (s.code L σ') :=
   encode_like (globsLike_encode s.defs) s.body h
 
@@ -611,7 +611,7 @@ theorem likes_envCodes : (Γ : List Ty) → (hd : Ty.isStructureFrees Γ = true)
 /-- A closure's code is alike to itself. -/
 theorem Closure.code_like {t : Ty} (f : Closure t) : Fwd (EncLike t) (f.code L) (f.code L) := by
   unfold Closure.code
-  exact fwd_bind (likes_envCodes _ _ _ _) fun _ _ ⟨e, hl⟩ => e ▸ Source.code_like f.source (e ▸ hl)
+  exact fwd_bind (likes_envCodes _ _ _ _) fun _ _ ⟨e, hl⟩ => e ▸ Site.code_like f.source (e ▸ hl)
 
 end
 

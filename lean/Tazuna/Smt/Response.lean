@@ -256,7 +256,7 @@ section
 variable {M : SolverModel} {L : Layout} {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 def ResponseOut.Rel (M : SolverModel) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
-    (s : State v) (to : Nat) (o : ResponseOut L v shs) (r : Result v) : Prop :=
+    (s : State v) (to : Nat) (o : ResponseOut L v shs) (r : Stepped v) : Prop :=
   if (o.holds.denote M).toBool then Finished M L shs o.finish s { state := s.filterPending (·.id != to) } r
   else r = ⟨s, .halted (.notEnabled .responseBreaks), [], []⟩
 

@@ -139,7 +139,7 @@ def responseClasses : Input v → Outcome → List BehaviorTarget
   | .query i .., .halted (.invalid (.rules rs)) => rs.map (.invalidRules .query (v.queries.get i).name)
   | _, _ => []
 
-def classes (x : Input v) (r : Result v) : List BehaviorTarget :=
+def classes (x : Input v) (r : Stepped v) : List BehaviorTarget :=
   responseClasses v x r.outcome ++ r.events.map (fun ev => .event (variantOf v.event ev)) ++
     r.out.map fun o => .request o.external o.name
 

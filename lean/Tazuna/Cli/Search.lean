@@ -93,7 +93,7 @@ def NoModel.Trusted {c : CheckedSpec} {s : CheckedService c} {cube : CubeFn s.L 
     {dead : PickKind s.v → Bool} (nm : NoModel s cube dead) : Prop :=
   ∀ i c, nm.certs[i]? = some c → ∀ ps ∈ c.unsats s.v [], CubeAnswered cube nm.base (1 + i) ps
 
-inductive SearchResult {c : CheckedSpec} (s : CheckedService c) (cube : CubeFn s.L s.v s.senv.nT)
+inductive SearchEnd {c : CheckedSpec} (s : CheckedService c) (cube : CubeFn s.L s.v s.senv.nT)
     (dead : PickKind s.v → Bool) (α : Type) where
   | found (steps : Nat) (a : α)
   | noModel (nm : NoModel s cube dead)
@@ -157,8 +157,8 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       (∀ n ≤ ps.1.length, ∃ Bd, unrollBase s.L c.P s.v s.senv (List.replicate (j + n) none) = .ok Bd) →
       ∃ C, cube B ps.1 = some (.ok C))
     (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
-    IO (Except String (SearchResult s cube dead α)) := do
-  let fail (m : String) : Except String (SearchResult s cube dead α) := .error s!"service {s.v.name}, {what}: {m}"
+    IO (Except String (SearchEnd s cube dead α)) := do
+  let fail (m : String) : Except String (SearchEnd s cube dead α) := .error s!"service {s.v.name}, {what}: {m}"
   let L := s.L
   let mut certs : Array CoverCert := #[]
   for hd : d in List.range' 1 s.b.maxSteps do
@@ -176,7 +176,7 @@ def searchDepths {α : Type} (what : String) (builders : Std.Semaphore) (ds : De
       | none | some (.error _) => absurd henc (by rw [h]; rintro ⟨_, ⟨⟩⟩)
       | some (.ok C) => C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1)
     let ask (asked : Cube s.v × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) :
-        IO (Except (Except String (SearchResult s cube dead α))
+        IO (Except (Except String (SearchEnd s cube dead α))
           ((ps : Cube s.v) × CubeAnswer α (ps.1.length < d))) := do
       let (ps, steps, q) := asked
       let j := d - ps.1.length
@@ -256,10 +256,10 @@ behavior target, of `breakCube` and `breakDead` for a fault target. A run it fou
 builder its line's theorem reads. -/
 inductive Searched {c : CheckedSpec} (s : CheckedService c) where
   | reach (g : BehaviorTarget) {cube : CubeFn s.L s.v s.senv.nT} (hc : cube = reachCube s.L c.P s.v s.senv g)
-    (r : SearchResult s cube (fun _ => false) (Built (reachTrace s.v g (c.checked s.v s.mem))))
+    (r : SearchEnd s cube (fun _ => false) (Built (reachTrace s.v g (c.checked s.v s.mem))))
   | brk (g : FaultTarget) (asks : KindAnswers s.L c.P s.v s.senv s.coded) {cube : CubeFn s.L s.v s.senv.nT}
     {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L c.P s.v s.senv g) (hd : dead = breakDead g asks)
-    (r : SearchResult s cube dead (Built (breakTrace (c.checked s.v s.mem) g)))
+    (r : SearchEnd s cube dead (Built (breakTrace (c.checked s.v s.mem) g)))
 
 /-- The target a search was of. -/
 def Searched.target {c : CheckedSpec} {s : CheckedService c} : Searched s → Target

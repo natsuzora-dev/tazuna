@@ -3,7 +3,7 @@ import Tazuna.Enum
 
 namespace Tazuna.Ir
 
-structure Source (Γ : List Ty) (t : Ty) where
+structure Site (Γ : List Ty) (t : Ty) where
   site : SiteId
   G : List Ty
   defs : Defs G
@@ -11,12 +11,12 @@ structure Source (Γ : List Ty) (t : Ty) where
   hF : (Ty.tuple Γ).holdsFn = false
   body : Expr G Γ t
 
-structure StructureFreeSite (Γ : List Ty) (t : Ty) extends Source Γ t where
+structure StructureFreeSite (Γ : List Ty) (t : Ty) extends Site Γ t where
   ht : t.isStructureFree = true
 
 structure Closure (t : Ty) where
   Γ : List Ty
-  source : Source Γ t
+  source : Site Γ t
   env : (Ty.tuple Γ).den0
 
 structure Fun (t : Ty) extends Closure t where
@@ -28,16 +28,16 @@ structure RequestFun (ps : List Ty) (r : Ty) extends Closure (.fn ps r) where
 
 abbrev Fun.toStructureFreeSite {t : Ty} (f : Fun t) : StructureFreeSite f.Γ t := ⟨f.source, f.ht⟩
 
-def StructureFreeSite.fn {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) (env : (Ty.tuple Γ).den0) : Fun t := ⟨⟨Γ, s.toSource, env⟩, s.ht⟩
+def StructureFreeSite.fn {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) (env : (Ty.tuple Γ).den0) : Fun t := ⟨⟨Γ, s.toSite, env⟩, s.ht⟩
 
 structure AnySite where
   Γ : List Ty
   t : Ty
-  source : Source Γ t
+  source : Site Γ t
 
 def Closure.asSite {t : Ty} (f : Closure t) : AnySite := ⟨f.Γ, t, f.source⟩
 
-abbrev StructureFreeSite.any {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) : AnySite := ⟨Γ, t, s.toSource⟩
+abbrev StructureFreeSite.any {Γ : List Ty} {t : Ty} (s : StructureFreeSite Γ t) : AnySite := ⟨Γ, t, s.toSite⟩
 
 def structureFreeSites (sites : List AnySite) : List ((Γ : List Ty) × (t : Ty) × StructureFreeSite Γ t) :=
   sites.filterMap fun ⟨Γ, t, s⟩ => if ht : t.isStructureFree then some ⟨Γ, t, ⟨s, ht⟩⟩ else none

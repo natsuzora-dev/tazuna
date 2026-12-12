@@ -291,7 +291,7 @@ theorem deadlineT_encode (deadline : DeadlineV v.data v.event) {fd : Code L (Ty.
   simp only [Holds, his, Val.toBool, DeadlineV.dueTime]
 
 theorem rel_leaf {n : Nat} {hc : v.caller.isStructureFree = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
-    {s : State v} {x : Input v} {r : Result v} (hR : StateRel M L (shapes v) (SymState.vars (L := L) 0) s)
+    {s : State v} {x : Input v} {r : Stepped v} (hR : StateRel M L (shapes v) (SymState.vars (L := L) 0) s)
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x r) :
     (r.state.data = s.data ∧ r.state.now = s.now ∧ r.outcome ≠ .accepted) ∨
     ∃ fo, out.finish? = some fo ∧ Holds M out.reached ∧ ∃ s0 a, s0.data = s.data ∧ s0.now = s.now ∧
@@ -493,7 +493,7 @@ theorem goal_exact [Runnable v] {deadline : DeadlineV v.data v.event} {fa : Code
     refine ⟨by rw [x1.1, x2.1, x3.1], fun ⟨k1, k2, k3⟩ => ?_⟩
     have hans : deadline.meets ev (step v s x).moment = true ↔
         ∃ ev'' ∈ (step v s x).events, Ty.toBool (deadline.then_.fn (ev, ev'', ())) = true := by
-      simp [DeadlineV.meets, Result.moment, List.any_eq_true]
+      simp [DeadlineV.meets, Stepped.moment, List.any_eq_true]
     obtain ⟨x3a, x3b⟩ := x3.2 k3
     rw [x1.2 k1, holds_not, x2.2 k2, holds_not, holds_andT, x3a, ← hans]
     change (deadline.opens ev = true ∧ ¬ deadline.meets ev (step v s x).moment = true ∧ ¬ (_ ∧ _)) ↔ _
@@ -511,7 +511,7 @@ theorem goal_exact [Runnable v] {deadline : DeadlineV v.data v.event} {fa : Code
   have y3 := deadlineT_encode deadline hfd hcd (step v s x).state.data tr hdata' htrRel e4
   have hans : deadline.meets tr (step v s x).moment = true ↔
       ∃ ev ∈ (step v s x).events, Ty.toBool (deadline.then_.fn (tr, ev, ())) = true := by
-    simp [DeadlineV.meets, Result.moment, List.any_eq_true]
+    simp [DeadlineV.meets, Stepped.moment, List.any_eq_true]
   exact ⟨eO.1, eO.2, y1.1, y1.2, y2.1, fun h => by rw [hans]; exact y2.2 h, y3.1, y3.2⟩
 
 theorem step_keeps [Runnable v] (chk : Checked P v) (senv : ServiceEnv L P v (shapes v)) {coded : StateCoded L v}
@@ -846,7 +846,7 @@ theorem keeps_front [Runnable v] {deadline : DeadlineV v.data v.event} {F : v.da
   obtain ⟨hr, -, hn, -, -⟩ := Step.front_fields s x
   have hb : ∀ tr, deadline.breaks (s.front x) x tr = deadline.breaks s x tr := fun tr => by
     have : deadline.broken (s.front x) x tr = deadline.broken s x tr := funext fun p => by
-      cases p <;> simp only [DeadlineV.broken, Result.moment, hev, hdata, hnow, hr, hn]
+      cases p <;> simp only [DeadlineV.broken, Stepped.moment, hev, hdata, hnow, hr, hn]
     simp only [DeadlineV.breaks, this]
   constructor
   · rintro ⟨h1, h2, h3⟩
@@ -911,7 +911,7 @@ theorem deadline_scoped [Runnable v] (chk : Checked P v) (he : v.Equivariant) (s
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) xs)
     (hscope : Step.EachStep (DeadlineScope L P senv coded chk.callerStructureFree deadline) (Step.State.init v) xs) :
-    ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Result.moment) := by
+    ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Stepped.moment) := by
   have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
   exact not_violated deadline _ _ xs _ (eachStep_keeps chk he senv hl xs _ Step.init_inv (Step.init_supp he) hinit
     (Step.init_keys hord chk.idle) hvalid hscope)
@@ -940,7 +940,7 @@ theorem deadline_holds [Runnable v] (chk : Checked P v) (he : v.Equivariant) (se
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (xs : List (Input v)) (hvalid : Step.ValidRun (Step.State.init v) xs) (hib : ∀ y ∈ xs, L.written.input y = true) :
-    ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Result.moment) := by
+    ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Stepped.moment) := by
   have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
   exact not_violated deadline _ _ xs _ (eachStep_keeps chk he senv hl xs _ Step.init_inv (Step.init_supp he) hinit
     (Step.init_keys hord chk.idle) hvalid (scope_of_bounds chk he senv hin hb hrb xs _ Step.init_inv

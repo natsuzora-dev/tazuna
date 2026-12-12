@@ -156,8 +156,8 @@ def ServiceItems.questions {c : CheckedSpec} {sv : CheckedService c} (sc : Servi
 section
 variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
 
-def lineAnswerOf {α : Type} (sat : List (Nat × Val) → Except String (LineAnswer α)) :
-    Smt.Answer → Except String (LineAnswer α)
+def lineAnswerOf {α : Type} (sat : List (Nat × Val) → Except String (QuestionAnswer α)) :
+    Smt.Answer → Except String (QuestionAnswer α)
   | .unsat => .ok .unsat
   | .sat vs => sat vs
   | .satNoLeanValue => .ok (.undecided (.unreadModel s!"a solver model {noLeanValue}"))
@@ -192,13 +192,13 @@ def ctiRejected [Runnable v] (g : FaultTarget) (s : State v) (x : Input v) : Opt
     | o => some s!"steps to {o.summary}, not to a fault"
 
 /-- A line for a solver model that Lean's evaluation rejects: it answers nothing, as a sat answer is not trusted. -/
-def rejectedModel {α : Type} (why : String) : LineAnswer α :=
+def rejectedModel {α : Type} (why : String) : QuestionAnswer α :=
   .undecided (.unreadModel s!"a solver model {why}")
 
 /-- What the answer to a step's question at `here` reads as: for a fault target's, a model's counterexample that Lean's
 evaluation confirms. -/
 def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isStructureFree = true)
-    (here : InputStep) : (q : Question L v (shapes v) senv.nT) → Smt.Answer → Except String (LineAnswer (StepShown q.target))
+    (here : InputStep) : (q : Question L v (shapes v) senv.nT) → Smt.Answer → Except String (QuestionAnswer (StepShown q.target))
   | ⟨inp, none, _, _⟩ => lineAnswerOf fun vs =>
     let M := modelOf vs
     match (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L, inp.decode M L hc with
@@ -216,7 +216,7 @@ def stepAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEn
 /-- What the answer to the deadline's target question at `here` reads as. -/
 def deadlineAnswer [Runnable v] (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L c.P v (shapes v)) (hc : v.caller.isStructureFree = true)
     (deadline : DeadlineV v.data v.event) (here : InputStep) (inp : SymInput L v (shapes v) senv.nT) :
-    Smt.Answer → Except String (LineAnswer DeadlineShown) :=
+    Smt.Answer → Except String (QuestionAnswer DeadlineShown) :=
   lineAnswerOf fun vs =>
     let M := modelOf vs
     match hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L, inp.decode M L hc,
@@ -349,7 +349,7 @@ theorem Answered.takes_of {K : InputKind} {s : State r.sv.v} {x : Input r.sv.v} 
 
 theorem Answered.faultLine_proved {K : InputKind} {g : FaultTarget} (h : r.KindBacked K (.fault g) .proved) (f : Fault)
     (hf : g.covers f = true) (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
-    (has : ∀ a ∈ lineAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is)
+    (has : ∀ a ∈ targetAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is)
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) :
     Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1 ∧
       ∀ x, r.sv.L.written.input x = true → inputKind r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x = some K →
@@ -357,7 +357,7 @@ theorem Answered.faultLine_proved {K : InputKind} {g : FaultTarget} (h : r.KindB
   obtain ⟨hin, hb, hq⟩ := h
   have hinit := r.sv.initHolds
   have chk := r.c.checked r.sv.v r.sv.mem
-  have hvalid := lineAssumes_valid has
+  have hvalid := targetAssumes_valid has
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk (r.c.equivariant r.sv.v r.sv.mem) hinit is hvalid
   have hW := run_within chk (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hin hb hinit r.sv.init is hvalid hib
   refine ⟨hW, fun x hxb hk => ?_⟩
@@ -372,7 +372,7 @@ theorem Answered.faultLine_proved {K : InputKind} {g : FaultTarget} (h : r.KindB
 
 theorem Answered.faultLine_within {K : InputKind} {g : FaultTarget} (h : r.KindBacked K (.fault g) .withinBounds)
     (f : Fault) (hf : g.covers f = true) (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
-    (has : ∀ a ∈ lineAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is) (x : Input r.sv.v)
+    (has : ∀ a ∈ targetAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is) (x : Input r.sv.v)
     (hk : inputKind r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x = some K)
     (hfit : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1)
@@ -383,7 +383,7 @@ theorem Answered.faultLine_within {K : InputKind} {g : FaultTarget} (h : r.KindB
   have hinit := r.sv.initHolds
   have chk := r.c.checked r.sv.v r.sv.mem
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ :=
-    run_state chk (r.c.equivariant r.sv.v r.sv.mem) hinit is (lineAssumes_valid has)
+    run_state chk (r.c.equivariant r.sv.v r.sv.mem) hinit is (targetAssumes_valid has)
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered_front chk r.sv.senv hkeys hs x hivs with ⟨inp, hm, hof, hcov⟩ | hno | ⟨i, c, y, rfl, ho⟩
   · exact kind_fault chk r.sv.senv g f hf hinv hsupp hkeys hheld hs.2 x hxb inp
@@ -394,7 +394,7 @@ theorem Answered.faultLine_within {K : InputKind} {g : FaultTarget} (h : r.KindB
 theorem Answered.deadlineLine_proved {K : InputKind} {j : Fin r.sv.v.deadlines.length}
     (h : r.KindBacked K (.deadline j) .proved) (firing : List Assumed) (unproved : List Target) :
     ∀ is,
-      (∀ a ∈ lineAssumes firing unproved (.deadline r.sv.v.deadlines[j].name),
+      (∀ a ∈ targetAssumes firing unproved (.deadline r.sv.v.deadlines[j].name),
         a.Holds (Step.State.init r.sv.v) is) →
       (∀ y ∈ is, r.sv.L.written.input y = true) →
       Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1 ∧
@@ -406,7 +406,7 @@ theorem Answered.deadlineLine_proved {K : InputKind} {j : Fin r.sv.v.deadlines.l
   have hinit := r.sv.initHolds
   intro is has hib
   have chk := r.c.checked r.sv.v r.sv.mem
-  have hvalid := lineAssumes_valid has
+  have hvalid := targetAssumes_valid has
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk (r.c.equivariant r.sv.v r.sv.mem) hinit is hvalid
   have hW := run_within chk (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hin hb hinit r.sv.init is hvalid hib
   refine ⟨hW, fun x hxb hk => ?_⟩
@@ -417,7 +417,7 @@ theorem Answered.deadlineLine_proved {K : InputKind} {j : Fin r.sv.v.deadlines.l
 theorem Answered.deadlineLine_within {K : InputKind} {j : Fin r.sv.v.deadlines.length}
     (h : r.KindBacked K (.deadline j) .withinBounds) (firing : List Assumed) (unproved : List Target) :
     ∀ (is : List (Input r.sv.v)),
-      (∀ a ∈ lineAssumes firing unproved (.deadline r.sv.v.deadlines[j].name),
+      (∀ a ∈ targetAssumes firing unproved (.deadline r.sv.v.deadlines[j].name),
         a.Holds (Step.State.init r.sv.v) is) →
       ∀ x, inputKind r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x = some K →
       Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1 → r.sv.L.written.input x = true →
@@ -437,7 +437,7 @@ theorem Answered.deadlineLine_within {K : InputKind} {j : Fin r.sv.v.deadlines.l
   intro is has x hk hW hxb hx hfit hrf
   have chk := r.c.checked r.sv.v r.sv.mem
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ :=
-    run_state chk (r.c.equivariant r.sv.v r.sv.mem) hinit is (lineAssumes_valid has)
+    run_state chk (r.c.equivariant r.sv.v r.sv.mem) hinit is (targetAssumes_valid has)
   exact state_keeps chk r.sv.senv (fun inp hm hof => hq inp (Answered.takes_of hk hm hof)) hinv hsupp hheld hkeys hW
     hxb hx (hfit.imp_right fun h inp hm hof => h inp (Answered.takes_of hk hm hof))
     (hrf.imp_right fun h inp hm hof => h inp (Answered.takes_of hk hm hof))
@@ -447,7 +447,7 @@ theorem Answered.deadlineLine_within {K : InputKind} {j : Fin r.sv.v.deadlines.l
 end
 
 /-- An input kind's line on a fault or deadline target, with the facts its theorem rests on. -/
-inductive KindLine (r : Answered) (K : InputKind) (q : KindQuestion r.sv.v) where
+inductive KindProof (r : Answered) (K : InputKind) (q : KindQuestion r.sv.v) where
   | proved (backed : r.Trusted → r.KindBacked K q .proved)
   | withinBounds (backed : r.Trusted → r.KindBacked K q .withinBounds)
 
@@ -455,13 +455,13 @@ section
 variable {c : CheckedSpec} {sv : CheckedService c} {o : Only}
 
 def KindRead.about? (kr : KindRead sv o) (g : FaultTarget) :
-    ((q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × kr.Cell o q) → Option (LineAnswer LineOf.Cex)
+    ((q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × kr.Cell o q) → Option (QuestionAnswer LineOf.Cex)
   | ⟨⟨_, some g', _, _⟩, a⟩ => if g' = g then Kept.get? a else none
   | ⟨⟨_, none, _, _⟩, _⟩ => none
 
 theorem KindRead.status_about (kr : KindRead sv o) {g : FaultTarget} :
     ∀ {p : (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) × kr.Cell o q}, p.1.target = some g →
-      Kept.status p.2 = LineAnswer.status? (kr.about? g p)
+      Kept.status p.2 = QuestionAnswer.status? (kr.about? g p)
   | ⟨⟨_, some g', _, _⟩, a⟩, h => by
     cases h
     simp only [KindRead.about?, Kept.status, ite_true]
@@ -469,27 +469,27 @@ theorem KindRead.status_about (kr : KindRead sv o) {g : FaultTarget} :
 end
 
 /-- The first answer with a model, with the step and what the model shows. -/
-def firstModel {α : Type} (as : List (InputStep × LineAnswer α)) : Option (InputStep × α) :=
+def firstModel {α : Type} (as : List (InputStep × QuestionAnswer α)) : Option (InputStep × α) :=
   as.findSome? fun | (step, .model shown) => some (step, shown) | _ => none
 
 /-- The first answer with no answer, with the step. -/
-def firstUndecided {α : Type} (as : List (InputStep × LineAnswer α)) : Option (InputStep × LineOf.Undecided) :=
+def firstUndecided {α : Type} (as : List (InputStep × QuestionAnswer α)) : Option (InputStep × LineOf.Undecided) :=
   as.findSome? fun | (step, .undecided u) => some (step, u) | _ => none
 
-theorem unsat_of_none {α : Type} {as : List (InputStep × LineAnswer α)} (hm : firstModel as = none)
+theorem unsat_of_none {α : Type} {as : List (InputStep × QuestionAnswer α)} (hm : firstModel as = none)
     (hu : firstUndecided as = none) : ∀ a ∈ as, a.2 = .unsat := by
   intro ⟨step, a⟩ h
   have h1 := List.findSome?_eq_none_iff.1 hm _ h
   have h2 := List.findSome?_eq_none_iff.1 hu _ h
   cases a <;> simp_all
 
-theorem firstUndecided_of {α : Type} {as : List (InputStep × LineAnswer α)} {step : InputStep}
+theorem firstUndecided_of {α : Type} {as : List (InputStep × QuestionAnswer α)} {step : InputStep}
     {u : LineOf.Undecided} (h : (step, .undecided u) ∈ as) : (firstUndecided as).isSome := by
   cases e : firstUndecided as with
   | some _ => rfl
   | none => simpa using List.findSome?_eq_none_iff.1 e _ h
 
-theorem firstModel_some {α : Type} {as : List (InputStep × LineAnswer α)} {step : InputStep} {x : α}
+theorem firstModel_some {α : Type} {as : List (InputStep × QuestionAnswer α)} {step : InputStep} {x : α}
     (h : (step, .model x) ∈ as) : ∃ y, firstModel as = some y := by
   cases e : firstModel as with
   | some y => exact ⟨y, rfl⟩
@@ -499,23 +499,23 @@ namespace Answered
 variable (r : Answered)
 
 /-- The answers to the fault target's questions at the steps that take inputs of the kind `K`, in the steps' order. -/
-def faultAnswers (K : InputKind) (g : FaultTarget) : List (InputStep × LineAnswer LineOf.Cex) :=
+def faultAnswers (K : InputKind) (g : FaultTarget) : List (InputStep × QuestionAnswer LineOf.Cex) :=
   r.read.kinds.flatMap fun kr =>
     if kr.inp.unsplitKind = some K.unsplit then (kr.cells.filterMap (kr.about? g)).map (kr.step, ·) else []
 
 def deadlineAnswers (K : InputKind) (j : Fin r.sv.v.deadlines.length) :
-    List (InputStep × (LineAnswer Unit × LineAnswer DeadlineShown)) :=
+    List (InputStep × (QuestionAnswer Unit × QuestionAnswer DeadlineShown)) :=
   (r.read.deadline j).1.asks.flatMap fun rr =>
     if rr.inp.unsplitKind = some K.unsplit then (Kept.get? rr.cell).toList.map (rr.step, ·) else []
 
 /-- The answers to the deadline's target questions at the steps that take inputs of the kind `K`. -/
-def deadlineTargets (K : InputKind) (j : Fin r.sv.v.deadlines.length) : List (InputStep × LineAnswer DeadlineShown) :=
+def deadlineTargets (K : InputKind) (j : Fin r.sv.v.deadlines.length) : List (InputStep × QuestionAnswer DeadlineShown) :=
   (r.deadlineAnswers K j).map fun x => (x.1, x.2.2)
 
 variable {r}
 
 theorem mem_faultAnswers {K : InputKind} {g : FaultTarget} {kr : KindRead r.sv r.o} (hkr : kr ∈ r.read.kinds)
-    (he : kr.inp.unsplitKind = some K.unsplit) {p} (hp : p ∈ kr.cells) {a : LineAnswer LineOf.Cex}
+    (he : kr.inp.unsplitKind = some K.unsplit) {p} (hp : p ∈ kr.cells) {a : QuestionAnswer LineOf.Cex}
     (ha : kr.about? g p = some a) : (kr.step, a) ∈ r.faultAnswers K g :=
   List.mem_flatMap.2 ⟨kr, hkr, by simp only [he, ↓reduceIte]; exact List.mem_map.2 ⟨a, List.mem_filterMap.2 ⟨p, hp, ha⟩, rfl⟩⟩
 
@@ -547,7 +547,7 @@ theorem targetUnsat_of {K : InputKind} {g : FaultTarget}
     | some a =>
       have := hu (kr.step, a) (mem_faultAnswers hkr he hp ha)
       simp only at this
-      simp [hs, ha, this, LineAnswer.status?, LineAnswer.status]
+      simp [hs, ha, this, QuestionAnswer.status?, QuestionAnswer.status]
   · simp [hg]
 
 end Answered
@@ -555,7 +555,7 @@ end Answered
 /-- The kind's line on the fault target, where `--only` keeps it and each question about the target at each step that
 takes inputs of the kind is unsat: proved where every step stays within the bounds, else within the bounds. -/
 def faultLine (r : Answered) (K : InputKind) (g : FaultTarget)
-    (hk : r.o.keeps (.fault g) = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) : KindLine r K (.fault g) :=
+    (hk : r.o.keeps (.fault g) = true) (hu : ∀ a ∈ r.faultAnswers K g, a.2 = .unsat) : KindProof r K (.fault g) :=
   have unsat {inp} (h : r.Takes K inp) : ∃ kr ∈ r.read.kinds, kr.inp = inp ∧ kr.targetUnsat g = true :=
     let ⟨kr, hkr, e⟩ := Answered.takes_asked h
     ⟨kr, hkr, e, Answered.targetUnsat_of hk hu hkr (e ▸ h.2)⟩
@@ -573,7 +573,7 @@ def DeadlineKindsRead.left {c : CheckedSpec} {sv : CheckedService c} {o : Only} 
   rk.asks.any fun rr => let st := rr.status; st.bound == .sat || st.bound == .undecided || st.target == .undecided
 
 theorem DeadlineRead.status_of {c : CheckedSpec} {sv : CheckedService c} {o : Only} {deadline : DeadlineV sv.v.data sv.v.event}
-    {rr : DeadlineRead sv o deadline} {b : LineAnswer Unit} {t : LineAnswer DeadlineShown} (h : Kept.get? rr.cell = some (b, t)) :
+    {rr : DeadlineRead sv o deadline} {b : QuestionAnswer Unit} {t : QuestionAnswer DeadlineShown} (h : Kept.get? rr.cell = some (b, t)) :
     rr.status = ⟨b.status, t.status⟩ := by
   simp [DeadlineRead.status, h]
 
@@ -582,7 +582,7 @@ of the kind is unsat: proved where every step stays within the bounds and so doe
 trigger, else within them. -/
 def deadlineLine (r : Answered) (K : InputKind) (j : Fin r.sv.v.deadlines.length)
     (hk : r.o.keeps (.deadline r.sv.v.deadlines[j].name) = true) (hu : ∀ a ∈ r.deadlineAnswers K j, a.2.2 = .unsat) :
-    KindLine r K (.deadline j) :=
+    KindProof r K (.deadline j) :=
   let rk := (r.read.deadline j).1
   have hrk : rk ∈ r.read.deadlines := (r.read.deadline j).2.1
   have hr : rk.deadline = r.sv.v.deadlines[j] := (r.read.deadline j).2.2
@@ -601,7 +601,7 @@ def deadlineLine (r : Answered) (K : InputKind) (j : Fin r.sv.v.deadlines.length
     have hm := Answered.mem_deadlineAnswers hrr he hx
     rw [DeadlineRead.status_of hx]
     have : t = .unsat := hu _ hm
-    simp [this, LineAnswer.status]
+    simp [this, QuestionAnswer.status]
   if hb : r.read.boundsUnsat = true ∧ r.fits = true ∧ rk.left = false ∧
       rk.asks.all fun rr => rr.inp.unsplitKind != some K.unsplit || rr.status.bound == .unsat then
     .proved fun t => ⟨hb.2.1, r.read.boundLines t hb.1 False, fun inp h =>
@@ -618,7 +618,7 @@ question has a model, else its first step whose question has no answer; or, wher
 its steps is unsat, the kind's line, which its theorem backs. -/
 inductive KindEnd (r : Answered) (K : InputKind) (q : KindQuestion r.sv.v) where
   | opened (o : LineOf.Open)
-  | backed (l : KindLine r K q)
+  | backed (l : KindProof r K q)
 
 def KindEnd.open? {r : Answered} {K : InputKind} {q : KindQuestion r.sv.v} : KindEnd r K q → Option LineOf.Open
   | .opened o => some o
@@ -722,7 +722,7 @@ structure ProveEnd (t : Target) where
   assumes : List Assumed
 
 def ProveEnd.of {t : Target} (firing : List Assumed) (unproved : List Target) (v : ProveVerdict t) : ProveEnd t :=
-  ⟨v, if t.stepped then lineAssumes firing unproved t else deadAssumes firing⟩
+  ⟨v, if t.stepped then targetAssumes firing unproved t else deadAssumes firing⟩
 
 /-- What explore or search gave a target: a run it found, with the fault its last step ends in for a target a fault
 breaks; the range it looked in and found none; or, for search, a question with no answer. -/
@@ -966,14 +966,14 @@ theorem fault_opens_of {g : FaultTarget} {st : Status} (hst : st = .sat ∨ st =
   rw [hs] at hab
   obtain ⟨a, ha, hau⟩ : ∃ a, kr.about? g p = some a ∧ a.status = st := by
     cases e : kr.about? g p with
-    | none => rw [e] at hab; rcases hst with rfl | rfl <;> simp [LineAnswer.status?] at hab
+    | none => rw [e] at hab; rcases hst with rfl | rfl <;> simp [QuestionAnswer.status?] at hab
     | some a => rw [e] at hab; exact ⟨a, rfl, hab.symm⟩
   have hmem := mem_faultAnswers hkr he hp ha
   refine fault_opened hKl hw ?_
   cases a with
   | model x => exact .inl (by obtain ⟨y, hy⟩ := firstModel_some hmem; simp [hy])
   | undecided u => exact .inr (firstUndecided_of hmem)
-  | unsat => rcases hst with rfl | rfl <;> simp [LineAnswer.status] at hau
+  | unsat => rcases hst with rfl | rfl <;> simp [QuestionAnswer.status] at hau
 
 theorem deadlineRead_mem {j : Fin r.sv.v.deadlines.length} {rr : DeadlineRead r.sv r.o (r.read.deadline j).1.deadline}
     (hrr : rr ∈ (r.read.deadline j).1.asks) : rr.inp ∈ proveInputs r.sv.v (shapes r.sv.v) r.sv.senv.nT (stateWidth r.sv.v) := by
@@ -993,7 +993,7 @@ theorem deadlineStatus_ne_skipped {j : Fin r.sv.v.deadlines.length}
   generalize Kept.get (deadlineKept hw rr) rr.cell = x at hx
   obtain ⟨b, t⟩ := x
   rw [DeadlineRead.status_of hx] at hs
-  cases t <;> simp [LineAnswer.status] at hs
+  cases t <;> simp [QuestionAnswer.status] at hs
 
 /-- The deadline's target question at some step has the status `st`, a model or no answer, so the deadline has an
 `open` entry. -/
@@ -1013,7 +1013,7 @@ theorem deadline_opens_of {j : Fin r.sv.v.deadlines.length} {st : DeadlineStatus
   cases t with
   | model x => exact .inl (by obtain ⟨y, hy⟩ := firstModel_some hmem; simp [hy])
   | undecided u => exact .inr (firstUndecided_of hmem)
-  | unsat => simp [LineAnswer.status] at hst
+  | unsat => simp [QuestionAnswer.status] at hst
 
 /-- prove's verdict on a fault target `--only` keeps. -/
 def faultEnd (g : FaultTarget) (hw : r.o.keeps (.fault g) = true) : ProveVerdict (.fault g) :=

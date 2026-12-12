@@ -8,7 +8,7 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 /-- What the stages answered of a target's question, whether a run breaks the property or reaches the output kind:
 a proof there is none, with the assumptions it rests on; a run, as a later stage found it; or neither, with why the
 stages settled nothing and where they looked. -/
-inductive Result (t : Target) where
+inductive TargetEnd (t : Target) where
   | proof (assumes : List Assumed)
   | run (by_ : LineOf.Finder) (trace : String) (steps : Nat) (fault : t.MetFault)
   | neither (opens : List LineOf.Open) (looked : List LineOf.Looked)
@@ -20,7 +20,7 @@ inductive Settled where
   /-- Neither; `unanswered` where a question the stages asked has no answer. -/
   | neither (unanswered : Bool)
 
-def Result.settled {t : Target} : Result t → Settled
+def TargetEnd.settled {t : Target} : TargetEnd t → Settled
   | .proof _ => .proof
   | .run .. => .run
   | .neither os _ => .neither !os.isEmpty
@@ -34,14 +34,14 @@ def TargetKind.of (property : Bool) : Settled → TargetKind
   | .neither unanswered => if property || unanswered then .undecided else .notFound
 
 /-- The first run a later stage found. -/
-def firstRun {t : Target} : List (Later t) → Option (Result t)
+def firstRun {t : Target} : List (Later t) → Option (TargetEnd t)
   | [] => none
   | .met b tr st f :: _ => some (.run b tr st f)
   | _ :: ls => firstRun ls
 
 /-- What explore's and search's results and prove's verdict come to: a run a later stage found, else prove's proof,
 else neither. -/
-def Result.of {t : Target} (later : List (Later t)) : Option (ProveEnd t) → Result t
+def TargetEnd.of {t : Target} (later : List (Later t)) : Option (ProveEnd t) → TargetEnd t
   | p =>
     let opened := later.filterMap (·.opened?)
     let looked := later.filterMap (·.looked?)
@@ -55,7 +55,7 @@ def Result.of {t : Target} (later : List (Later t)) : Option (ProveEnd t) → Re
       | some ⟨.notUnreachable _, _⟩ | none => .neither opened looked
 
 /-- What the stages gave a target come to. -/
-def Flow.result {t : Target} (f : Flow t) : Result t := Result.of f.later f.prove?
+def Flow.result {t : Target} (f : Flow t) : TargetEnd t := TargetEnd.of f.later f.prove?
 
 theorem firstRun_met {t : Target} (ls : List (Later t)) (h : ∃ b tr st fl, Later.met b tr st fl ∈ ls) :
     ∃ b tr st fl, firstRun ls = some (.run b tr st fl) := by
@@ -85,7 +85,7 @@ theorem firstRun_none {t : Target} (ls : List (Later t)) (h : ∀ b tr st fl, La
 theorem Flow.result_met {t : Target} {f : Flow t} (h : ∃ b tr st fl, Later.met b tr st fl ∈ f.later) :
     f.result.settled = .run := by
   obtain ⟨b, tr, st, fl, hr⟩ := firstRun_met _ h
-  unfold Flow.result Result.of
+  unfold Flow.result TargetEnd.of
   rw [hr]
   rfl
 
@@ -94,15 +94,15 @@ line holds a proof. -/
 theorem Flow.result_proof {t : Target} {f : Flow t} {p : ProveEnd t} (hp : f.prove? = some p)
     (hv : p.verdict.open = false ∨ p.verdict matches .withinBounds .. ∨ p.verdict matches .unreachableWithinBounds ..)
     (h : ∀ b tr st fl, Later.met b tr st fl ∉ f.later) : f.result.settled = .proof := by
-  unfold Flow.result Result.of
+  unfold Flow.result TargetEnd.of
   rw [firstRun_none _ h, hp]
   obtain ⟨v, a⟩ := p
   cases v <;> first | rfl | (simp [ProveVerdict.open] at hv)
 
 /-- The line of a target with the result `r`: its type says the line is of the kind `TargetKind.of` gives, the
 spec's table of verdicts. -/
-def Result.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV Nat rt) (limit : Int) :
-    (r : Result a.target) → LineOf (.target (TargetKind.of a.target.breakable r.settled))
+def TargetEnd.line {rt : Ty} (a : LineOf.Aim) (model : String) (b : BoundsV Nat rt) (limit : Int) :
+    (r : TargetEnd a.target) → LineOf (.target (TargetKind.of a.target.breakable r.settled))
   | .proof as =>
     match a.target.breakable with
     | true => LineOf.holds a model b as
@@ -121,7 +121,7 @@ def targetLines {c : CheckedSpec} (rm : SessionModel) (services : List (ServiceT
     | .omitted => none
     | f =>
       let key := targetId sv.v t.target
-      some ⟨_, Result.line (t.aim key) rm.name sv.b rm.model.resourceLimit ((t.aim_target key).symm ▸ f.result)⟩
+      some ⟨_, TargetEnd.line (t.aim key) rm.name sv.b rm.model.resourceLimit ((t.aim_target key).symm ▸ f.result)⟩
 
 def printBudgets (name : String) (m : ModelV Nat) (scripts : Nat) (explored : Option ExploreSpent) :
     CliM Unit := do

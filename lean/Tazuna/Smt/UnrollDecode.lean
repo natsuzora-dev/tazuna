@@ -187,7 +187,7 @@ theorem stateRel_bump {S : SymState L v shs} {s : State v} (hR : StateRel M L sh
   pending := hR.pending
   machines := hR.machines
 
-theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Result v}
+theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Stepped v}
     (hf : Finished M L shs fo s0 a r) {now : Term .int}
     (hnow : now.denote M = .int a.state.now) :
     (Holds M fo.ok ↔ r.outcome.taken = true) ∧ (Holds M fo.ok → StateRel M L shs (fo.state now) r.state) := by

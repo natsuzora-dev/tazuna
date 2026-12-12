@@ -744,7 +744,7 @@ theorem tried_breaks [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv 
     Reach w sc k n → (k + xs.length ≤ (bfs v w sc depth cap).coverage.depth ∨
       (bfs v w sc depth cap).coverage.stopped = .exhausted) →
     n.watch.length = v.deadlines.length → {trs : List (v.event.den0 × Int)} → n.watch[r]? = some trs →
-    watchBreaks deadline trs ((run v n.state xs).2.map Result.moment) = true →
+    watchBreaks deadline trs ((run v n.state xs).2.map Stepped.moment) = true →
     ∃ h, (r, h) ∈ (bfs v w sc depth cap).deadlines
   | _, _, [], .nil _, _, _, _, _, _, _, hb => by simp [run, watchBreaks] at hb
   | n, _, x :: xs, .cons hx hn hp, k, hk, hcov, hlen, trs, htrs, hb => by
@@ -776,7 +776,7 @@ theorem tried_breaks [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) (hv 
         refine tried_breaks chk hv sc depth cap hr hp (.step hk hx hn)
           (hcov.imp_left fun h => by simp only [List.length_cons] at h; omega) hlen htrs
           (watchBreaks_mono deadline _ _ _ (fun p hp => ?_) hb)
-        simp only [watchStep, hev, Result.moment, List.filter_nil, List.map_nil, List.append_nil,
+        simp only [watchStep, hev, Stepped.moment, List.filter_nil, List.map_nil, List.append_nil,
           List.mem_filter] at hp
         exact hp.1
       · split at hn'
@@ -793,7 +793,7 @@ theorem explore_deadline_sound [Runnable v] {P : List AnySite} (chk : Ir.Checked
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) (h0 : w.state (State.init v) = true) {xs : List (Input v)}
     {n : Node v} (hp : Tried w sc (Node.init v) xs n) (hcov : xs.length ≤ (bfs v w sc depth cap).coverage.depth ∨ (bfs v w sc depth cap).coverage.stopped = .exhausted)
     {r : Nat} {deadline : DeadlineV v.data v.event}
-    (hr : v.deadlines[r]? = some deadline) (hviol : deadline.Violated ((run v (State.init v) xs).2.map Result.moment)) :
+    (hr : v.deadlines[r]? = some deadline) (hviol : deadline.Violated ((run v (State.init v) xs).2.map Stepped.moment)) :
     ∃ h, (r, h) ∈ (bfs v w sc depth cap).deadlines :=
   tried_breaks chk hv sc depth cap hr hp (.init h0) (by simpa using hcov) (by simp [Node.init])
     (by simp [Node.init, List.getElem?_map, hr]) (watchBreaks_of deadline _ [] (.inl hviol))

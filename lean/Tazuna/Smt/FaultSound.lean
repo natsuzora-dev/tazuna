@@ -104,7 +104,7 @@ theorem settle_targets_ne {shs : List (PendingShape v.event)} {o : SettleOut L v
   · cases h
 
 theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
-    {res : Result v} {f : Fault} (hf : Finished M L shs fo s0 a res)
+    {res : Stepped v} {f : Fault} (hf : Finished M L shs fo s0 a res)
     (ho : res.outcome = .halted (.fault f)) :
     (BreaksAll f fo.settle.targets fun g => Holds M (fo.settle.breaks g)) ∨
     (¬ Holds M fo.settle.faultT ∧ BreaksAll f (invariantTargets fo.invariants fo.checks) fun g =>
@@ -149,7 +149,7 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v 
       cases ho
 
 theorem breaks_of_finished {shs : List (PendingShape v.event)} {k : StepKind} {o : StepOut L v shs k} {cmd : Option String} {fo : FinishOut L v shs} (hfo : o.finish? = some fo)
-    (hreach : Holds M o.reached) {s0 : State v} {a : Step.Acc v} {res : Result v}
+    (hreach : Holds M o.reached) {s0 : State v} {a : Step.Acc v} {res : Stepped v}
     {f : Fault} (hf : Finished M L shs fo s0 a res) (ho : res.outcome = .halted (.fault f)) :
     BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by
   rcases finished_faults hf ho with h | ⟨hF, h⟩
@@ -164,7 +164,7 @@ theorem breaks_of_finished {shs : List (PendingShape v.event)} {k : StepKind} {o
     simp only [StepOut.breaks, hfo]
     exact (holds_andT _ _).2 ⟨hreach, (holds_andT _ _).2 ⟨(holds_not _).2 hF, hb⟩⟩
 
-theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKind} {o : StepOut L v shs k} {x : Input v} {res : Result v}
+theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKind} {o : StepOut L v shs k} {x : Input v} {res : Stepped v}
     {f : Fault} {cmd : Option String} (hcmd : ∀ i c y, x = .command i c y → cmd = some (v.commands.get i).name)
     (hrel : o.Rel M L shs s x res) (ho : res.outcome = .halted (.fault f)) :
     BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by

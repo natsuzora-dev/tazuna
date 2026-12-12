@@ -115,7 +115,7 @@ theorem fwd_encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list 
     (ha : Like t ans ans') :
     Fwd (fun a b => a.1.length = b.1.length) (encodeOnResponse L EL site σ ans) (encodeOnResponse L EL site σ' ans') := by
   unfold encodeOnResponse
-  exact fwd_bind (Source.code_like site.toSource hσ) fun ⟨_, _⟩ ⟨_, _⟩ hoa =>
+  exact fwd_bind (Site.code_like site.toSite hσ) fun ⟨_, _⟩ ⟨_, _⟩ hoa =>
     fwd_bind (hoa _ _ ⟨ha, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok (slotsOf_length _ _ _ _ _ _)
 
 end
@@ -460,7 +460,7 @@ theorem fwd_ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.payload.termCode
   unfold ensuresTerm
   split
   · exact fwd_ok trivial
-  · exact fwd_bind (Source.code_like _ (likes_tupleCodes _ _ _ _ _ _ _)) fun ⟨_, _⟩ ⟨_, _⟩ ho =>
+  · exact fwd_bind (Site.code_like _ (likes_tupleCodes _ _ _ _ _ _ _)) fun ⟨_, _⟩ ⟨_, _⟩ ho =>
       fwd_bind (ho _ _ ⟨like_ofSorted, hvc, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeResponse (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat)

@@ -336,8 +336,8 @@ instance runnable_keyed : Runnable keyed := Runnable.of_requests (by
       rfl
     | tail _ h => cases h)
   (by intro x hx; cases hx)
-def asked (r : Result keyed) : List (Nat × Int) := r.out.map fun o => (o.id, match o.payload with | ⟨.int, x⟩ => x | _ => 0)
-def tick (s : State keyed) (keys : List Int) : Result keyed :=
+def asked (r : Stepped keyed) : List (Nat × Int) := r.out.map fun o => (o.id, match o.payload with | ⟨.int, x⟩ => x | _ => 0)
+def tick (s : State keyed) (keys : List Int) : Stepped keyed :=
   step keyed { s with data := keys } (.event ⟨0, by decide⟩ (0 : Int))
 #guard asked (tick (State.init keyed) [3, 1, 2]) == [(0, 1), (1, 2), (2, 3)]
 #guard asked (tick (State.init keyed) [2, 1, 3]) == asked (tick (State.init keyed) [3, 1, 2])

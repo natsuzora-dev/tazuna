@@ -106,7 +106,7 @@ structure EndVals (v : ServiceV) where
 
 def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
     (hw : ∃ reqs : List (Requester × RequestV v.event), Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written) :
-    Result v :=
+    Stepped v :=
   ⟨{ a.state with data := e.data, machines := e.machines, fresh := e.fresh, pending := a.state.pending ++ e.written,
                   nextId := a.state.nextId + e.written.length,
                   pending_lt := hw.elim fun _ h =>
@@ -116,7 +116,7 @@ def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
     .accepted, a.events ++ e.events, a.out ++ e.written.map Step.Pending.line⟩
 
 structure Ended (M : SolverModel) (L : Layout) (shs : List (PendingShape v.event)) (fo : FinishOut L v shs)
-    (a : Step.Acc v) (r : Result v) (e : EndVals v) : Prop where
+    (a : Step.Acc v) (r : Stepped v) (e : EndVals v) : Prop where
   written : ∃ reqs : List (Requester × RequestV v.event), Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) e.written
   result : r = e.result a written
   data : RelV L v.data (Ty.up _ v.data_isStructureFree e.data) (fo.settle.terms.done.data.denote M)
@@ -132,7 +132,7 @@ structure Ended (M : SolverModel) (L : Layout) (shs : List (PendingShape v.event
 
 def Finished (M : SolverModel) (L : Layout)
     (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) (s0 : State v) (a : Step.Acc v)
-    (r : Result v) : Prop :=
+    (r : Stepped v) : Prop :=
   fo.settle.faultT.denote M = .bool (fo.settle.fault? M).isSome ∧
   match fo.settle.fault? M with
   | some f => r = ⟨s0, .halted (.fault f), [], []⟩

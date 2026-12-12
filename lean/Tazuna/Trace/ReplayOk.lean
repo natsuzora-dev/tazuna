@@ -292,7 +292,7 @@ theorem wireNames_nodup (n : Nat) : (wireNames n).Nodup :=
   List.Pairwise.map _ (fun a b hab he => hab (by have := numberedName_inj (p := "r") (by simpa using he); omega))
     List.nodup_range
 
-theorem PartialBinding.Good.one {ns : PartialBinding} (h : ns.Good) : ns.OneToOne where
+theorem PartialBinding.Good.one {b : PartialBinding} (h : b.Good) : b.OneToOne where
   ids := ⟨fun _ _ _ hs hs' => congrArg Prod.snd (nodup_map_inj h.keys hs hs' rfl),
     fun _ _ _ hs hs' => congrArg Prod.fst (nodup_map_inj (h.ok.names ▸ idNames_nodup _) hs hs' rfl)⟩
   wires := ⟨fun _ _ _ hs hs' => congrArg Prod.snd (nodup_map_inj h.wkeys hs hs' rfl),
@@ -331,15 +331,15 @@ theorem PartialBinding.bindOne_good {ns : PartialBinding} (h : ns.Good) (x : IdV
     · rw [hi]; exact fun _ hp => hp
     · rw [hi]; exact fun _ hp => List.mem_append_left _ hp
 
-theorem PartialBinding.bind_good : (xs : List IdV) → {ns : PartialBinding} → ns.Good →
-    (ns.bind xs).Good ∧ ns.Sub (ns.bind xs) ∧ (ns.bind xs).wires = ns.wires
-  | [], ns, h => ⟨h, .refl ns, rfl⟩
-  | x :: xs, ns, h => by
+theorem PartialBinding.bind_good : (xs : List IdV) → {b : PartialBinding} → b.Good →
+    (b.bind xs).Good ∧ b.Sub (b.bind xs) ∧ (b.bind xs).wires = b.wires
+  | [], b, h => ⟨h, .refl b, rfl⟩
+  | x :: xs, b, h => by
     obtain ⟨h1, s1, w1⟩ := PartialBinding.bindOne_good h x
     obtain ⟨h2, s2, w2⟩ := PartialBinding.bind_good xs h1
     exact ⟨h2, s1.trans s2, w2.trans w1⟩
 
-theorem PartialBinding.bind_append (ns : PartialBinding) (xs ys : List IdV) : ns.bind (xs ++ ys) = (ns.bind xs).bind ys := by
+theorem PartialBinding.bind_append (b : PartialBinding) (xs ys : List IdV) : b.bind (xs ++ ys) = (b.bind xs).bind ys := by
   simp [PartialBinding.bind, List.foldl_append]
 
 theorem PartialBinding.bind_mem : (xs : List IdV) → (ns : PartialBinding) → ∀ p ∈ (ns.bind xs).ids, p ∈ ns.ids ∨
@@ -399,15 +399,15 @@ end PartialBinding
 section Out
 variable {T : List TypeDecl} {v : ServiceV}
 
-structure OutNames (ns ns' : PartialBinding) (K : List Key) : Prop where
-  sub : ns.Sub ns'
-  good : ns'.Good
-  newIds : ∀ p ∈ ns'.ids, p ∈ ns.ids ∨ Key.id p.1 ∈ K
-  newWires : ∀ p ∈ ns'.wires, p ∈ ns.wires ∨ Key.wire p.1 ∈ K
-  covers : ∀ k ∈ K, ns'.Binds k
+structure OutNames (b b' : PartialBinding) (K : List Key) : Prop where
+  sub : b.Sub b'
+  good : b'.Good
+  newIds : ∀ p ∈ b'.ids, p ∈ b.ids ∨ Key.id p.1 ∈ K
+  newWires : ∀ p ∈ b'.wires, p ∈ b.wires ∨ Key.wire p.1 ∈ K
+  covers : ∀ k ∈ K, b'.Binds k
 
-theorem OutNames.refl {ns : PartialBinding} (h : ns.Good) : OutNames ns ns [] :=
-  ⟨.refl ns, h, fun _ hp => .inl hp, fun _ hp => .inl hp, nofun⟩
+theorem OutNames.refl {b : PartialBinding} (h : b.Good) : OutNames b b [] :=
+  ⟨.refl b, h, fun _ hp => .inl hp, fun _ hp => .inl hp, nofun⟩
 
 theorem binds_mono {a b : PartialBinding} (h : a.Sub b) {k : Key} (hk : a.Binds k) : b.Binds k := by
   cases k with
@@ -440,13 +440,13 @@ theorem OutNames.congr {a b : PartialBinding} {K K' : List Key} (h : OutNames a 
   ⟨h.sub, h.good, fun p hp => (h.newIds p hp).imp_right (hk _).1, fun p hp => (h.newWires p hp).imp_right (hk _).1,
     fun k hm => h.covers k ((hk k).2 hm)⟩
 
-def PartialBinding.Fits (ns : PartialBinding) (β : Key → Name) : Prop :=
-  (∀ p ∈ ns.ids, β (.id p.1) = .id p.2) ∧ ∀ p ∈ ns.wires, β (.wire p.1) = .wire p.2
+def PartialBinding.Fits (b : PartialBinding) (β : Key → Name) : Prop :=
+  (∀ p ∈ b.ids, β (.id p.1) = .id p.2) ∧ ∀ p ∈ b.wires, β (.wire p.1) = .wire p.2
 
 theorem PartialBinding.Fits.of_sub {a b : PartialBinding} {β : Key → Name} (h : a.Sub b) (hb : b.Fits β) : a.Fits β :=
   ⟨fun p hp => hb.1 p (h.ids p hp), fun p hp => hb.2 p (h.wires p hp)⟩
 
-theorem PartialBinding.Good.fits {ns : PartialBinding} (h : ns.Good) (β : Binding) : ns.Fits (ns.name β) :=
+theorem PartialBinding.Good.fits {b : PartialBinding} (h : b.Good) (β : Binding) : b.Fits (b.name β) :=
   ⟨fun _ hp => PartialBinding.name_id h.one hp, fun _ hp => PartialBinding.name_wire h.one hp⟩
 
 theorem enc_value {ns : PartialBinding} (hg : ns.Good) {t : Ty} (he : t.encodes = true) {x x' : t.den0} (hs : Ty.Same t x x') :
@@ -658,7 +658,7 @@ theorem _root_.Tazuna.Ir.Input.Renaming.wraps {v : ServiceV} {R : Renaming} {now
   cases h <;> rfl
 
 theorem outLines_reads {ns : PartialBinding} (hg : ns.Good) {x x' : Input v} (hx : x.wraps = x'.wraps)
-    {responseTo : Option String} {r r' : Result v} (hrs : ResultSame r r')
+    {responseTo : Option String} {r r' : Stepped v} (hrs : SteppedSame r r')
     (hans : responseTo = none → (∀ w, r.outcome ≠ .halted (.resolved w)) ∧ ∀ w, r.outcome ≠ .halted (.rejected w))
     {hwr : r.Writes responseTo} {ns' : PartialBinding} {outs : List Line} (hw : outLines v ns x responseTo r hwr = (ns', outs)) :
     OutNames ns ns' ((expects v x' responseTo r').flatMap (Expect.keys v)) ∧
@@ -673,7 +673,7 @@ theorem outLines_reads {ns : PartialBinding} (hg : ns.Good) {x x' : Input v} (hx
     · exact hev0
   have hsh : ∀ i ∈ r.writtenIds x, i ∈ outcomeIds r.outcome ∨ i ∈ (x.shownEvents r.events).flatMap (idsOf v.event) ∨
       i ∈ r.out.flatMap fun o => idsOf o.payload.1 o.payload.2 := fun i hi => by
-    simp only [Result.writtenIds, List.mem_append] at hi
+    simp only [Stepped.writtenIds, List.mem_append] at hi
     rcases hi with (hi | hi) | hi
     · exact .inl (by revert hi; rcases r.outcome with _ | (_ | _ | _ | _ | _) <;> simp [outcomeIds])
     · exact .inr (.inl hi)
@@ -770,7 +770,7 @@ variable {T : List TypeDecl} {v : ServiceV}
 theorem finish'_reads [Runnable v] {run : Recording v} (hg : run.names.Good) {input : Input v} {inLine : Line}
     {responseTo : Option String} {hwr : (step v run.state input).Writes responseTo} {w' : Recording v}
     (hw : run.finish' v input inLine responseTo hwr = w')
-    {x' : Input v} (hx : input.wraps = x'.wraps) {r' : Result v} (hrs : ResultSame (step v run.state input) r')
+    {x' : Input v} (hx : input.wraps = x'.wraps) {r' : Stepped v} (hrs : SteppedSame (step v run.state input) r')
     (hans : responseTo = none → (∀ w, (step v run.state input).outcome ≠ .halted (.resolved w)) ∧
       ∀ w, (step v run.state input).outcome ≠ .halted (.rejected w)) :
     ∃ outs, w'.lines = run.lines ++ [inLine] ++ outs ∧ w'.state = (step v run.state input).state ∧
@@ -832,7 +832,7 @@ theorem finIdx_none {α : Type} {xs : List α} {p : α → Bool} (h : ∀ j, p (
   unfold finIdx
   exact List.find?_eq_none.2 fun j _ => by rw [h j]; simp
 
-theorem wire_of_mem {ns : PartialBinding} (hg : ns.Good) {n : Nat} {s : String} (h : (n, s) ∈ ns.wires) : ns.wire n = (ns, s) := by
+theorem wire_of_mem {b : PartialBinding} (hg : b.Good) {n : Nat} {s : String} (h : (n, s) ∈ b.wires) : b.wire n = (b, s) := by
   obtain ⟨c, hc⟩ := lookup_isSome h
   have : c = s := hg.one.wires.keys n c s (lookup_mem hc) h
   subst this
@@ -871,9 +871,9 @@ theorem inv_out [Runnable v] {P : List AnySite} (chk : Ir.Checked P v) {s : Stat
     simp only [hdt, hdt', List.cons.injEq] at this
     exact this.1
 
-theorem responseWire_names (ns : PartialBinding) (o : Ty) (he : o.encodes = true) : (rj : Option Ty) →
+theorem responseWire_names (b : PartialBinding) (o : Ty) (he : o.encodes = true) : (rj : Option Ty) →
     (hj : ∀ j, rj = some j → j.encodes = true) → (x : (responseTy o rj).den0) →
-    (ns.responseWire o he rj hj x).1 = ns.bind (idsOf (responseTy o rj) x)
+    (b.responseWire o he rj hj x).1 = b.bind (idsOf (responseTy o rj) x)
   | some _, _, .inl (x, ()) => by simp [PartialBinding.responseWire, PartialBinding.enc, responseTy, Ty.result, idsOf, idsOfAlts, idsOfFields]
   | some _, _, .inr (.inl (x, ())) => by simp [PartialBinding.responseWire, PartialBinding.enc, responseTy, Ty.result, idsOf, idsOfAlts, idsOfFields]
   | none, _, x => by simp [PartialBinding.responseWire, PartialBinding.enc, responseTy]
@@ -931,9 +931,9 @@ end Response
 section InLineReads
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
-theorem enc_eq {ns ns1 : PartialBinding} {t : Ty} {he : t.encodes = true} {x : t.den0} {c : Wire}
-    (h : ns.enc he x = (ns1, c)) : ns1 = ns.bind (idsOf t x) ∧ enc ns1.idName t x = some c := by
-  have := PartialBinding.enc_wire ns he x
+theorem enc_eq {b b1 : PartialBinding} {t : Ty} {he : t.encodes = true} {x : t.den0} {c : Wire}
+    (h : b.enc he x = (b1, c)) : b1 = b.bind (idsOf t x) ∧ enc b1.idName t x = some c := by
+  have := PartialBinding.enc_wire b he x
   rw [h] at this
   exact this
 

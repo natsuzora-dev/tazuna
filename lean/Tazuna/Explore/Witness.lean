@@ -214,7 +214,7 @@ structure Walk [Runnable v] (w : Written) (sc : Tries) (ys : List (Input v)) (n 
   taken : TakenRun (State.init v) ys
   known : knownRun [] (State.init v) ys = true
   shown : ∀ i ∈ n.shown, i ∈ seenAfter [] (State.init v) ys
-  watch : Watching n ((run v (State.init v) ys).2.map Result.moment)
+  watch : Watching n ((run v (State.init v) ys).2.map Stepped.moment)
   ids : StateIds (fun i => IdV.isNamed i = true ∨ i ∈ n.shown) n.state
 
 theorem Walk.init [Runnable v] (hf : IdFacts v) : Walk w sc [] (Node.init v) :=
@@ -280,7 +280,7 @@ theorem getElem_append_last {α : Type} (l : List α) (a : α) {i : Nat} (h : i 
     (l ++ [a])[i] = a := by
   subst hi; simp
 
-theorem watch_next_get {n : Node v} {r : Result v} {j : Nat} {deadline : DeadlineV v.data v.event}
+theorem watch_next_get {n : Node v} {r : Stepped v} {j : Nat} {deadline : DeadlineV v.data v.event}
     {trs' : List (v.event.den0 × Int)} (hr : v.deadlines[j]? = some deadline) (htrs' : (watchNext n r).2[j]? = some trs') :
     ∃ trs, n.watch[j]? = some trs ∧ trs' = (watchStep deadline r.moment trs).2 := by
   simp only [watchNext, List.getElem?_map] at htrs'
@@ -317,11 +317,11 @@ theorem Walk.snoc [Runnable v] (hf : IdFacts v) {ys : List (Input v)} {n n' : No
       refine ⟨by rw [← hmt]; exact hlate.1, i, by simp only [List.length_append, List.length_singleton]; omega, ?_⟩
       rw [List.getElem_append_left hi]
       refine ⟨he, ho, ht, fun l hl hil => ?_⟩
-      by_cases hl' : l < ((run v (State.init v) ys).2.map Result.moment).length
+      by_cases hl' : l < ((run v (State.init v) ys).2.map Stepped.moment).length
       · rw [List.getElem_append_left hl']; exact ha l hl' hil
       · rw [getElem_append_last _ _ hl (by simp at hl hl' ⊢; omega)]; exact hlate.2
     · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hop
-      refine ⟨by rw [← hmt]; omega, ((run v (State.init v) ys).2.map Result.moment).length, by simp, ?_⟩
+      refine ⟨by rw [← hmt]; omega, ((run v (State.init v) ys).2.map Stepped.moment).length, by simp, ?_⟩
       rw [getElem_append_last _ _ _ rfl]
       refine ⟨hev, hop.1, rfl, fun l hl hil => ?_⟩
       rw [getElem_append_last _ _ hl (by simp at hl hil ⊢; omega)]
@@ -340,14 +340,14 @@ theorem Walk.snoc [Runnable v] (hf : IdFacts v) {ys : List (Input v)} {n n' : No
       · exact .inl h1
       · refine .inr ⟨?_, by simpa using hnm⟩
         obtain ⟨ev, hev, hl⟩ := List.mem_flatMap.1 h1
-        simp only [Result.writtenIds, List.mem_append]
+        simp only [Stepped.writtenIds, List.mem_append]
         exact .inl (.inr (List.mem_flatMap.2 ⟨ev, hev, (idsOf_perm _ _).mem_iff.2 hl⟩))
 
 /-- A deadline a step breaks at a node explore reached: the run and the step violate it, and the step takes place, as
 a step that does not keeps the clock where every trigger the node watches is still due. -/
 theorem Walk.broken [Runnable v] {ys : List (Input v)} {n : Node v} {x : Input v} (h : Walk w sc ys n) {j : Nat}
     {deadline : DeadlineV v.data v.event} (hr : v.deadlines[j]? = some deadline) (hj : j ∈ (move w n x).broken) :
-    deadline.Violated ((run v (State.init v) (ys ++ [x])).2.map Result.moment) ∧
+    deadline.Violated ((run v (State.init v) (ys ++ [x])).2.map Stepped.moment) ∧
       (step v n.state x).outcome.taken = true := by
   have hs := h.state
   obtain ⟨hlen, hw⟩ := h.watch
@@ -376,7 +376,7 @@ theorem Walk.broken [Runnable v] {ys : List (Input v)} {n : Node v} {x : Input v
     · rfl
   refine ⟨?_, htk⟩
   rw [run_results_snoc, ← hs, List.map_append, List.map_singleton]
-  refine ⟨i, ((run v (State.init v) ys).2.map Result.moment).length, p.1, hi, by simp, ?_, ho, ?_,
+  refine ⟨i, ((run v (State.init v) ys).2.map Stepped.moment).length, p.1, hi, by simp, ?_, ho, ?_,
     fun l hil hl => ?_⟩
   · rw [List.getElem_append_left hi]; exact he
   · rw [getElem_append_last _ _ _ rfl, List.getElem_append_left hi, ht]; exact hpl

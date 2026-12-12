@@ -353,13 +353,13 @@ def Outcome.Renaming (R : Renaming) : Outcome → Outcome → Prop
   | .halted h, .halted h' => Halt.Renaming R h h'
   | _, _ => False
 
-def ResultRen (R : Renaming) (r r' : Result v) : Prop :=
+def SteppedRen (R : Renaming) (r r' : Stepped v) : Prop :=
   StateRen R r.state r'.state ∧ Outcome.Renaming R r.outcome r'.outcome ∧
     Forall2 (Ty.rel0 R.ctr v.event) r.events r'.events ∧ Forall2 (OutLine.Rel R) r.out r'.out
 
 theorem finish_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s0 s0' : State v} (hs0 : StateRen R s0 s0') {a a' : Acc v}
     (ha : AccRen R a a') :
-    ResultRen R (finish s0 a) (finish s0' a') := by
+    SteppedRen R (finish s0 a) (finish s0' a') := by
   have h := settle_ren ho hmo v.cascadeLimitNat ha
   unfold finish ended
   revert h
@@ -661,7 +661,7 @@ theorem begin_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State
   | timer htm => exact tick_ren ho hs hs.2.2.2.1 htm
 
 theorem step_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
-    (hx : Input.Renaming R s.now s'.now x x') : ResultRen R (step v s x) (step v s' x') := by
+    (hx : Input.Renaming R s.now s'.now x x') : SteppedRen R (step v s x) (step v s' x') := by
   have h := begin_ren ho hmo hs hx
   have hb := haltState_ren hs hx
   simp only [step]

@@ -42,7 +42,7 @@ def Target.invariantTaken? : Target → Option Assumed
 /-- The assumptions a prove line on the target prints, and that its theorem takes as hypotheses: ids are shown
 before use, each machine's timers fire as written, and every invariant the run did not prove holds before the step,
 as a target of its own. -/
-def lineAssumes (firing : List Assumed) (unproved : List Target) : Target → List Assumed
+def targetAssumes (firing : List Assumed) (unproved : List Target) : Target → List Assumed
   | .deadline _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
   | g@(.fault _) | g@(.behavior _) =>
     Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
@@ -55,17 +55,17 @@ def deadAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofRuns
 notViolated. -/
 def breakAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofBreaks.map .run ++ firing
 
-theorem lineAssumes_shown {v : ServiceV} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
-    {s : State v} {xs : List (Input v)} (h : ∀ a ∈ lineAssumes firing unproved g, a.Holds s xs) :
+theorem targetAssumes_shown {v : ServiceV} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
+    {s : State v} {xs : List (Input v)} (h : ∀ a ∈ targetAssumes firing unproved g, a.Holds s xs) :
     Step.ShownRun [] s xs := by
-  have hm : Assumed.run .idsShownBeforeUse ∈ lineAssumes firing unproved g := by
-    unfold lineAssumes; split <;> simp [Step.Assumption.ofSteps]
+  have hm : Assumed.run .idsShownBeforeUse ∈ targetAssumes firing unproved g := by
+    unfold targetAssumes; split <;> simp [Step.Assumption.ofSteps]
   exact h _ hm
 
-theorem lineAssumes_valid {v : ServiceV} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
-    {s : State v} {xs : List (Input v)} (h : ∀ a ∈ lineAssumes firing unproved g, a.Holds s xs) :
+theorem targetAssumes_valid {v : ServiceV} [Runnable v] {firing : List Assumed} {unproved : List Target} {g : Target}
+    {s : State v} {xs : List (Input v)} (h : ∀ a ∈ targetAssumes firing unproved g, a.Holds s xs) :
     Step.ValidRun s xs :=
-  (lineAssumes_shown h).valid
+  (targetAssumes_shown h).valid
 
 /-- A run whose steps keep the unreachable line's assumptions is valid up to its last step, which faults nowhere. -/
 theorem deadAssumes_run {v : ServiceV} [Runnable v] {firing : List Assumed} {is : List (Input v)} {x : Input v}
@@ -86,12 +86,12 @@ structure Only where
   keeps : Target → Bool
 
 /-- A question's answer as a line reads it, a model showing an `α`. -/
-inductive LineAnswer (α : Type) where
+inductive QuestionAnswer (α : Type) where
   | unsat
   | model (shown : α)
   | undecided (u : LineOf.Undecided)
 
-def LineAnswer.status {α : Type} : LineAnswer α → Status
+def QuestionAnswer.status {α : Type} : QuestionAnswer α → Status
   | .unsat => .unsat
   | .model _ => .sat
   | .undecided .. => .undecided
@@ -118,15 +118,15 @@ theorem Kept.get?_of_true {α : Type} : {b : Bool} → (h : b = true) → (k : K
   | true, _, _ => rfl
 
 /-- What a question came to: skipped where prove did not ask it. -/
-def LineAnswer.status? {α : Type} : Option (LineAnswer α) → Status
+def QuestionAnswer.status? {α : Type} : Option (QuestionAnswer α) → Status
   | some a => a.status
   | none => .skipped
 
 /-- What a question prove asks where `b` holds came to: skipped where it does not. -/
-def Kept.status {α : Type} {b : Bool} (k : Kept b (LineAnswer α)) : Status := LineAnswer.status? (Kept.get? k)
+def Kept.status {α : Type} {b : Bool} (k : Kept b (QuestionAnswer α)) : Status := QuestionAnswer.status? (Kept.get? k)
 
-theorem Kept.status_skipped {α : Type} : {b : Bool} → {k : Kept b (LineAnswer α)} → k.status = .skipped → b = false
-  | true, k, h => by cases k <;> simp [Kept.status, Kept.get?, LineAnswer.status?, LineAnswer.status] at h
+theorem Kept.status_skipped {α : Type} : {b : Bool} → {k : Kept b (QuestionAnswer α)} → k.status = .skipped → b = false
+  | true, k, h => by cases k <;> simp [Kept.status, Kept.get?, QuestionAnswer.status?, QuestionAnswer.status] at h
   | false, _, _ => rfl
 
 /-- What a model of a step's question shows: a counterexample for a fault target's, nothing for the bound one. -/
@@ -172,14 +172,14 @@ theorem stepKinds_listed {inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT}
   exact ⟨K, mem_stepKinds.2 ⟨hK, he⟩⟩
 
 /-- Whether prove asks the question at the step: a bound question and an invariant's always, as every line rests on
-the bounds and on each invariant it did not prove (`lineAssumes`); another target's where `--only` keeps it. -/
+the bounds and on each invariant it did not prove (`targetAssumes`); another target's where `--only` keeps it. -/
 def KindAsked.kept (o : Only) (_ka : KindAsked sv) (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) : Bool :=
   match q.target with
   | some g => (g matches .invariant ..) || o.keeps (.fault g)
   | none => true
 
 abbrev KindAsked.Cell (o : Only) (ka : KindAsked sv) (q : Question sv.L sv.v (shapes sv.v) sv.senv.nT) : Type :=
-  Kept (ka.kept o q) (LineAnswer (StepShown q.target))
+  Kept (ka.kept o q) (QuestionAnswer (StepShown q.target))
 
 variable (sv) in
 /-- One input kind's step with what each of its questions came to, in the questions' order. -/
@@ -272,7 +272,7 @@ variable (sv) in
 /-- One deadline's questions at one input kind with their answers, a bound one and a target one, where prove asks
 them. -/
 structure DeadlineRead (o : Only) (deadline : DeadlineV sv.v.data sv.v.event) extends DeadlineAsked deadline where
-  cell : Kept (toDeadlineAsked.kept o) (LineAnswer Unit × LineAnswer DeadlineShown)
+  cell : Kept (toDeadlineAsked.kept o) (QuestionAnswer Unit × QuestionAnswer DeadlineShown)
 
 section
 variable {o : Only}
@@ -326,10 +326,10 @@ structure ShowsAsked (sv : CheckedService c) where
   inputs : asks.map (·.1) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)
 
 /-- The answer read for the target's dead questions together is Z3's: unsat where each was unsat. -/
-def ShowsAsked.Trusted (sh : ShowsAsked sv) (a : LineAnswer Unit) : Prop :=
+def ShowsAsked.Trusted (sh : ShowsAsked sv) (a : QuestionAnswer Unit) : Prop :=
   a = .unsat → ∀ p ∈ sh.asks, ∀ q, showsAsk sv.L sh.target c.P p.1 p.2.2.1 = some q → Unsat sv.L q
 
-theorem ShowsAsked.showsLine {sh : ShowsAsked sv} {a : LineAnswer Unit} (ht : sh.Trusted a) (hd : a = .unsat)
+theorem ShowsAsked.showsLine {sh : ShowsAsked sv} {a : QuestionAnswer Unit} (ht : sh.Trusted a) (hd : a = .unsat)
     {F : Prop} (hb : ∀ inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v),
       BoundLine sv.L c.P sv.v sv.senv sv.coded F inp) :
     ∀ inp ∈ proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v),
@@ -362,7 +362,7 @@ def BehaviorAsked.target : BehaviorAsked sv → BehaviorTarget
 
 /-- What prove reads for a behavior target: its dead questions' answer together, where it asked them. -/
 abbrev BehaviorAsked.Answer : BehaviorAsked sv → Type
-  | .asked _ => LineAnswer Unit
+  | .asked _ => QuestionAnswer Unit
   | .unasked _ => Unit
 
 variable (sv) in
@@ -496,22 +496,22 @@ variable {r}
 
 theorem proves_fault {g : FaultTarget} (h : r.Proves (.fault g)) (f : Fault) (hf : g.covers f = true)
     (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
-    (has : ∀ a ∈ lineAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is)
+    (has : ∀ a ∈ targetAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is)
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) (x : Input r.sv.v) (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
   let ⟨_, hr, hv⟩ := h
   faultVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr r.sv.init hv f hf r.sv.initHolds is
-    (lineAssumes_valid has) hib x hxb
+    (targetAssumes_valid has) hib x hxb
 
 theorem proves_deadline {n : String} (h : r.Proves (.deadline n)) (firing : List Assumed) (unproved : List Target) :
     ∃ deadline ∈ r.sv.v.deadlines, deadline.name = n ∧ ∀ xs,
-      (∀ a ∈ lineAssumes firing unproved (.deadline n), a.Holds (Step.State.init r.sv.v) xs) →
+      (∀ a ∈ targetAssumes firing unproved (.deadline n), a.Holds (Step.State.init r.sv.v) xs) →
       (∀ y ∈ xs, r.sv.L.written.input y = true) →
-      ¬ deadline.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
+      ¬ deadline.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Stepped.moment) :=
   let ⟨deadline, hm, hn, _, _, hk, hrs, hv⟩ := h
   ⟨deadline, hm, hn, fun xs has hib =>
     deadlineVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hk hrs r.sv.init hv r.sv.initHolds xs
-      (lineAssumes_valid has) hib⟩
+      (targetAssumes_valid has) hib⟩
 
 theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing : List Assumed)
     (is : List (Input r.sv.v)) (x : Input r.sv.v)
@@ -525,7 +525,7 @@ theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing 
 
 theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Fault) (hf : g.covers f = true)
     (firing : List Assumed) (unproved : List Target) (is : List (Input r.sv.v))
-    (has : ∀ a ∈ lineAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is) (x : Input r.sv.v)
+    (has : ∀ a ∈ targetAssumes firing unproved (.fault g), a.Holds (Step.State.init r.sv.v) is) (x : Input r.sv.v)
     (hfit : StepFits r.sv.L r.c.P r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x)
     (hs : Within r.sv.L (shapes r.sv.v) (run r.sv.v (Step.State.init r.sv.v) is).1)
     (hx : (inputVals r.sv.L (r.c.checked r.sv.v r.sv.mem).callerStructureFree x).isSome)
@@ -533,19 +533,19 @@ theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Faul
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
   let ⟨_, _, hr, hv⟩ := h
   faultVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr (.inr hv) f hf r.sv.initHolds is
-    (lineAssumes_valid has) x hfit hs hx hxb
+    (targetAssumes_valid has) x hfit hs hx hxb
 
 theorem within_deadline {n : String} (h : r.ProvesWithin (.deadline n)) (firing : List Assumed)
     (unproved : List Target) :
     ∃ deadline ∈ r.sv.v.deadlines, deadline.name = n ∧ ∀ xs,
-      (∀ a ∈ lineAssumes firing unproved (.deadline n), a.Holds (Step.State.init r.sv.v) xs) →
+      (∀ a ∈ targetAssumes firing unproved (.deadline n), a.Holds (Step.State.init r.sv.v) xs) →
       Step.EachStep (DeadlineScope r.sv.L r.c.P r.sv.senv r.sv.coded (r.c.checked r.sv.v r.sv.mem).callerStructureFree deadline)
         (Step.State.init r.sv.v) xs →
-      ¬ deadline.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
+      ¬ deadline.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Stepped.moment) :=
   let ⟨deadline, hm, hn, _, _, _, _, hrs, hv⟩ := h
   ⟨deadline, hm, hn, fun xs has hscope =>
     deadlineVerdict_within (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hrs (.inr hv) r.sv.initHolds xs
-      (lineAssumes_valid has) hscope⟩
+      (targetAssumes_valid has) hscope⟩
 
 theorem dead_within {g : BehaviorTarget} (h : r.ShowsDeadWithin (.behavior g)) (firing : List Assumed)
     (is : List (Input r.sv.v)) (x : Input r.sv.v)

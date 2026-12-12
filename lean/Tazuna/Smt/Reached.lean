@@ -145,7 +145,7 @@ theorem within_of_rel {shs : List (PendingShape v.event)} (he : Embeddable v shs
     cases embedPending L shs ⟨l', keysUnique_perm hl'.symm tbl.2⟩ <;> cases embedMachines L s.machines <;> simp
 
 theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v shs) {fo : FinishOut L v shs} {s0 : State v}
-    {a : Step.Acc v} {r : Result v} (h : Finished M L shs fo s0 a r) (h0 : Within L shs s0) :
+    {a : Step.Acc v} {r : Stepped v} (h : Finished M L shs fo s0 a r) (h0 : Within L shs s0) :
     Within L shs r.state := by
   obtain ⟨-, h⟩ := h
   split at h
@@ -157,7 +157,7 @@ theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v s
       exact within_of_rel he he'.data he'.pending he'.machines (by simpa [Written.state, EndVals.result] using he'.bounded)
 
 theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {k : StepKind} {out : StepOut L v shs k} {s : State v}
-    {x : Input v} {r : Result v} (h : out.Rel M L shs s x r) (hs : Within L shs s) : Within L shs r.state := by
+    {x : Input v} {r : Stepped v} (h : out.Rel M L shs s x r) (hs : Within L shs s) : Within L shs r.state := by
   have hf : ∀ k, Within L shs ({ s with fresh := k } : State v) := fun _ => within_congr hs rfl rfl rfl
   cases out <;> cases x <;> simp only [StepOut.Rel, CommandOut.Rel, ResponseOut.Rel, ClockOut.Rel] at h
   · split at h

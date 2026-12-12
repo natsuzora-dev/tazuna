@@ -145,14 +145,14 @@ theorem invalidT_holds {callerOk : Term .bool} {rules : List (String × Term .bo
     (hr : r ∈ brokenIn M rules) : Holds M (invalidT callerOk rules r) :=
   (holds_andT _ _).2 ⟨hc, (brokenT_of_mem hr).2⟩
 
-def ResponseHits (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Result v) : Prop :=
+def ResponseHits (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Stepped v) : Prop :=
   ∃ c ∈ responseClasses v x r.outcome, g = c
 
-def Hits (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Result v) : Prop :=
+def Hits (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Stepped v) : Prop :=
   ∃ c ∈ classes v x r, g = c
 
 theorem hits_response {g : BehaviorTarget} (hev : ∀ V, g ≠ .event V) (hrq : ∀ e n, g ≠ .request e n)
-    {x : Input v} {r : Result v} : Hits v g x r ↔ ResponseHits v g x r := by
+    {x : Input v} {r : Stepped v} : Hits v g x r ↔ ResponseHits v g x r := by
   simp only [Hits, ResponseHits, classes, List.mem_append, List.mem_map]
   refine ⟨fun ⟨c, hc, hcov⟩ => ?_, fun ⟨c, hc, hcov⟩ => ⟨c, .inl (.inl hc), hcov⟩⟩
   rcases hc with (hc | ⟨ev, -, rfl⟩) | ⟨o, -, rfl⟩
@@ -162,7 +162,7 @@ theorem hits_response {g : BehaviorTarget} (hev : ∀ V, g ≠ .event V) (hrq : 
   · cases g <;> simp at hcov
     exact absurd rfl (hrq _ _)
 
-theorem hits_event {V : Option String} {x : Input v} {r : Result v} :
+theorem hits_event {V : Option String} {x : Input v} {r : Stepped v} :
     Hits v (.event V) x r ↔ ∃ ev ∈ r.events, variantOf v.event ev = V := by
   simp only [Hits, classes, List.mem_append, List.mem_map]
   constructor
@@ -174,7 +174,7 @@ theorem hits_event {V : Option String} {x : Input v} {r : Result v} :
   · rintro ⟨ev, hev, rfl⟩
     exact ⟨_, .inl (.inr ⟨ev, hev, rfl⟩), rfl⟩
 
-theorem hits_request {e n : String} {x : Input v} {r : Result v} :
+theorem hits_request {e n : String} {x : Input v} {r : Stepped v} :
     Hits v (.request e n) x r ↔ ∃ o ∈ r.out, o.external = e ∧ o.name = n := by
   simp only [Hits, classes, List.mem_append, List.mem_map]
   constructor
@@ -188,7 +188,7 @@ theorem hits_request {e n : String} {x : Input v} {r : Result v} :
     exact ⟨_, .inr ⟨o, ho, rfl⟩, rfl⟩
 
 theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
-    {r : Result v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
+    {r : Stepped v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     r.outcome = .accepted := by
   obtain ⟨-, hm⟩ := hf
   split at hm
@@ -500,7 +500,7 @@ theorem rel_end [Runnable v] {n : Nat} {hc : v.caller.isStructureFree = true} {i
         · subst hrel; cases hacc
 
 theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
-    {r : Result v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
+    {r : Stepped v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     ∃ evs, r.events = a.events ++ evs ∧ EventsRel M L fo.events evs := by
   obtain ⟨-, hm⟩ := hf
   split at hm
@@ -511,7 +511,7 @@ theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut L v 
       exact ⟨e.events, by rw [h.result]; rfl, h.events⟩
 
 theorem finished_out {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
-    {r : Result v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
+    {r : Stepped v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     ∃ ps reqs, r.out = a.out ++ ps.map Step.Pending.line ∧ NewsRel M L shs v.declared fo.news reqs a.state.nextId ∧
       Forall2 (Step.Writes v.declared) (reqs.zipIdx a.state.nextId) ps := by
   obtain ⟨-, hm⟩ := hf

@@ -741,12 +741,12 @@ theorem same_bag_map {β : Key → Name} {ets : List (Tree Key)} {R : List (Tree
 section
 variable (v : ServiceV)
 
-def OutReadable (r : Result v) : Prop :=
+def OutReadable (r : Stepped v) : Prop :=
   v.event.comparable = true ∧ (∀ w, r.outcome = .halted (.resolved w) → w.1.comparable = true) ∧
     (∀ w, r.outcome = .halted (.rejected w) → w.1.comparable = true) ∧ (∀ o ∈ r.out, o.payload.1.comparable = true) ∧
     ∀ o ∈ r.out, ∀ o' ∈ r.out, o.external = o'.external → o.name = o'.name → o.payload.1 = o'.payload.1
 
-theorem expects_comparable {r : Result v} (hr : OutReadable v r) (x : Input v) (a : Option String) :
+theorem expects_comparable {r : Stepped v} (hr : OutReadable v r) (x : Input v) (a : Option String) :
     ∀ e ∈ expects v x a r, ∀ t, Expect.ty v e = some t → t.comparable = true := by
   intro e he t ht
   simp only [expects, List.mem_append, List.mem_map] at he
@@ -759,7 +759,7 @@ theorem expects_comparable {r : Result v} (hr : OutReadable v r) (x : Input v) (
   · simp only [Expect.ty, Option.some.injEq] at ht; subst ht; exact hr.1
   · simp only [Expect.ty, Option.some.injEq] at ht; subst ht; exact hr.2.2.2.1 o ho
 
-theorem expects_heads {r : Result v} (hr : OutReadable v r) (x : Input v) (a : Option String) :
+theorem expects_heads {r : Stepped v} (hr : OutReadable v r) (x : Input v) (a : Option String) :
     HeadsTyped (expects v x a r) := by
   have key : ∀ e ∈ expects v x a r, (∃ to, a = some to ∧ e = .responded to r.outcome) ∨ (∃ ev, e = .applied ev) ∨
       ∃ o ∈ r.out, e = .sent o.id o.external o.name o.payload := by
@@ -780,7 +780,7 @@ theorem expects_heads {r : Result v} (hr : OutReadable v r) (x : Input v) (a : O
     obtain ⟨_, _⟩ := o; obtain ⟨_, _⟩ := o'
     simp_all [Expect.ty]
 
-theorem stepIn_ok [Runnable v] {s : State v} {b : PartialBinding} {n : Nat} {l : Line} {r : Result v}
+theorem stepIn_ok [Runnable v] {s : State v} {b : PartialBinding} {n : Nat} {l : Line} {r : Stepped v}
     {es : List (Expect v)} (h : stepIn v s b n l = .ok (r, es)) :
     ∃ x a, r = step v s x ∧ es = expects v x a r := by
   unfold stepIn at h
@@ -803,7 +803,7 @@ theorem readIn_request {s : State v} {b : PartialBinding} {id name : String} {c 
   all_goals (split at h <;> simp_all)
 
 theorem stepIn_request [Runnable v] {s : State v} {b : PartialBinding} {n : Nat} {id name : String} {c i : Wire}
-    {r : Result v} {es : List (Expect v)} (h : stepIn v s b n (.request id name c i) = .ok (r, es)) : es ≠ [] := by
+    {r : Stepped v} {es : List (Expect v)} (h : stepIn v s b n (.request id name c i) = .ok (r, es)) : es ≠ [] := by
   unfold stepIn at h
   split at h
   · cases h
@@ -1124,7 +1124,7 @@ theorem readFrom_narrow [Runnable v] {s : State v} {b : PartialBinding} {n : Nat
 /-- A line that reads settles the search once its rest does, for every candidate set deciding its names. -/
 theorem readFrom_step [Runnable v] {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s : State v} {b b' : PartialBinding} {n : Nat}
-    {l : Line} {more : List (Nat × Line)} {r : Result v} {es : List (Expect v)} (hs : I s)
+    {l : Line} {more : List (Nat × Line)} {r : Stepped v} {es : List (Expect v)} (hs : I s)
     (hstep : stepIn v s b n l = .ok (r, es)) (hgrow : Grows b (es.flatMap (Expect.keys v)) b')
     (hm : Multi (LineW v b') es (window more))
     (ih : ∀ C β, C.Ok → C.Has β → Agrees b' β C →

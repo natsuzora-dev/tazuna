@@ -168,7 +168,7 @@ def Outcome.settles : Outcome → Bool
   | .accepted | .halted (.fault (.invariant _)) => true
   | _ => false
 
-structure Result (v : ServiceV) where
+structure Stepped (v : ServiceV) where
   state : State v
   outcome : Outcome
   events : List v.event.den0
@@ -552,13 +552,13 @@ theorem settle_keeps [Runnable v] (P : Acc v → Prop)
       · rename_i a1 h1
         exact settle_keeps P h f a1 (h a e rest hown ha a1 h1) b hb
 
-def ended (s0 : State v) : Except Fault (Acc v) → Result v
+def ended (s0 : State v) : Except Fault (Acc v) → Stepped v
   | .error f => ⟨s0, .halted (.fault f), [], []⟩
   | .ok a => match invariants a.state with
     | b :: bs => ⟨s0, .halted (.fault (.invariant (b :: bs))), [], []⟩
     | [] => ⟨a.state, .accepted, a.events, a.out⟩
 
-def finish [Runnable v] (s0 : State v) (a : Acc v) : Result v := ended s0 (settle v.cascadeLimitNat a)
+def finish [Runnable v] (s0 : State v) (a : Acc v) : Stepped v := ended s0 (settle v.cascadeLimitNat a)
 
 def haltState (s : State v) : Input v → State v
   | .command .. => { s with fresh := s.fresh + 1 }
@@ -648,7 +648,7 @@ theorem tick_notDue [Runnable v] {s : State v} {time : Int} {t : Option (TimerRe
   · rfl
   · rename_i e; rw [hf] at e; cases e
 
-def Begun.finish [Runnable v] (s0 : State v) : Begun v → Result v
+def Begun.finish [Runnable v] (s0 : State v) : Begun v → Stepped v
   | .done h => ⟨s0, .halted h, [], []⟩
   | .cascade a => Step.finish s0 a
 
@@ -664,14 +664,14 @@ def Begun.acc : Begun v → Option (Acc v)
 
 end Step
 
-def step (v : ServiceV) [Runnable v] (s : State v) (x : Input v) : Result v :=
+def step (v : ServiceV) [Runnable v] (s : State v) (x : Input v) : Stepped v :=
   (Step.begin s x).finish (Step.haltState s x)
 
 namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV} [Runnable v]
 
-@[elab_as_elim] theorem step_cases {motive : Result v → Prop} {s : State v} {x : Input v}
+@[elab_as_elim] theorem step_cases {motive : Stepped v → Prop} {s : State v} {x : Input v}
     (done : ∀ h, begin s x = .done h → motive ⟨haltState s x, .halted h, [], []⟩)
     (cascade : ∀ a, begin s x = .cascade a → motive (finish (haltState s x) a)) : motive (step v s x) := by
   simp only [step]
@@ -863,7 +863,7 @@ theorem runOwn_cases {a b : Acc v} {req : OwnRequestV v.event} {ho : OwnOk v req
 
 end Step
 
-def run (v : ServiceV) [Runnable v] : State v → List (Input v) → State v × List (Result v)
+def run (v : ServiceV) [Runnable v] : State v → List (Input v) → State v × List (Stepped v)
   | s, [] => (s, [])
   | s, i :: is =>
     let r := step v s i

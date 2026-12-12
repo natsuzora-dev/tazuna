@@ -105,7 +105,7 @@ theorem deadlineVerdict_proved [Runnable v] (chk : Checked P v) (he : v.Equivari
     (h0 : initFits L v = true) (h : deadlineVerdict (rs.map (·.2)) (inputsFit L v) (ks.map (·.2)) = .proved)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) xs) (hib : ∀ y ∈ xs, L.written.input y = true) :
-    ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Result.moment) := by
+    ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Stepped.moment) := by
   obtain ⟨hfits, hb, hrb⟩ := deadlineVerdict_proved_lines hk hr h
   exact deadline_holds chk he senv (deadlineVerdict_lines hr (.inl h)) hrb hb hinit h0 hfits xs hvalid hib
 
@@ -116,7 +116,7 @@ theorem deadlineVerdict_within [Runnable v] (chk : Checked P v) (he : v.Equivari
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) xs)
     (hscope : Step.EachStep (DeadlineScope L P senv coded chk.callerStructureFree deadline) (Step.State.init v) xs) :
-    ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Result.moment) :=
+    ¬ deadline.Violated ((run v (Step.State.init v) xs).2.map Stepped.moment) :=
   deadline_scoped chk he senv (deadlineVerdict_lines hr h) hinit xs hvalid hscope
 
 end

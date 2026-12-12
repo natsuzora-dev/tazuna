@@ -10,7 +10,7 @@ structure Moment (e : Ty) where
   time : Int
   events : List e.den0
 
-def Result.moment {v : ServiceV} (r : Result v) : Moment v.event := ⟨r.state.now, r.events⟩
+def Stepped.moment {v : ServiceV} (r : Stepped v) : Moment v.event := ⟨r.state.now, r.events⟩
 
 def Step.optionInt : (Ty.option (.point .ms)).den0 → Option Int
   | .inl (d, ()) => some (show Int from d)
@@ -143,13 +143,13 @@ theorem DeadlineV.Keeps.opens [Runnable v] {s : State v} {x : Input v} (hk : dea
   · cases (hk.breaks ev (hk.events ev hev) .opensLate (by simp [DeadlineV.breaks, h])).1
 
 theorem moments_cons [Runnable v] (s : State v) (x : Input v) (xs : List (Input v)) :
-    (run v s (x :: xs)).2.map Result.moment =
-      (step v s x).moment :: (run v (step v s x).state xs).2.map Result.moment := rfl
+    (run v s (x :: xs)).2.map Stepped.moment =
+      (step v s x).moment :: (run v (step v s x).state xs).2.map Stepped.moment := rfl
 
 theorem late_false [Runnable v] (tr : v.event.den0) (hG : G tr) (t0 : Int) : (xs : List (Input v)) → (s : State v) →
     Step.EachStep (deadline.Keeps F G) s xs → F s.data → ∀ d, deadline.dueTime s.data tr = some d →
     d ≤ t0 + (deadline.withinNat : Int) → s.now ≤ t0 + (deadline.withinNat : Int) →
-    deadline.late tr t0 ((run v s xs).2.map Result.moment) = false
+    deadline.late tr t0 ((run v s xs).2.map Stepped.moment) = false
   | [], _, _, _, _, _, _, _ => rfl
   | x :: xs, s, ⟨hk, hks⟩, hF, d, hd, hdt, hst => by
     rw [moments_cons]
@@ -157,10 +157,10 @@ theorem late_false [Runnable v] (tr : v.event.den0) (hG : G tr) (t0 : Int) : (xs
     simp only [DeadlineV.broken, hd, Bool.not_eq_false', decide_eq_true_eq] at hpass
     have htime : (step v s x).state.now ≤ t0 + (deadline.withinNat : Int) := by
       rcases hpass with h | h <;> omega
-    simp only [DeadlineV.late, Result.moment, Bool.or_eq_false_iff]
+    simp only [DeadlineV.late, Stepped.moment, Bool.or_eq_false_iff]
     refine ⟨by simp; omega, ?_⟩
     cases ha : deadline.meets tr (step v s x).moment with
-    | true => simp [Result.moment] at ha ⊢; simp [ha]
+    | true => simp [Stepped.moment] at ha ⊢; simp [ha]
     | false =>
       have hmv := hk.unbroken hG hF .movesLater
       simp only [DeadlineV.broken, hd, ha, Bool.not_false, Bool.true_and] at hmv
@@ -168,10 +168,10 @@ theorem late_false [Runnable v] (tr : v.event.den0) (hG : G tr) (t0 : Int) : (xs
         revert hmv
         cases deadline.dueTime (step v s x).state.data tr <;> simp
       have := late_false tr hG t0 xs _ hks (hk.fits (.inl hF)) d' hd' (by omega) htime
-      simp [Result.moment] at ha ⊢; simp [this]
+      simp [Stepped.moment] at ha ⊢; simp [this]
 
 theorem not_violated [Runnable v] : (xs : List (Input v)) → (s : State v) → Step.EachStep (deadline.Keeps F G) s xs →
-    ¬ deadline.Violated ((run v s xs).2.map Result.moment)
+    ¬ deadline.Violated ((run v s xs).2.map Stepped.moment)
   | [], _, _ => by rw [← deadline.violated_iff]; simp [run, DeadlineV.violated]
   | x :: xs, s, ⟨hk, hks⟩ => by
     rw [← deadline.violated_iff, moments_cons]
@@ -187,12 +187,12 @@ theorem not_violated [Runnable v] : (xs : List (Input v)) → (s : State v) → 
       cases deadline.dueTime (step v s x).state.data ev <;> simp
     have hF := hk.fits (.inr (List.ne_nil_of_mem hev))
     have := late_false deadline F G ev hG (step v s x).state.now xs _ hks hF d hd hle (by omega)
-    simp [Result.moment, this]
+    simp [Stepped.moment, this]
 
 end
 
 def DeadlineV.violatedBy {v : ServiceV} [Runnable v] (deadline : DeadlineV v.data v.event) (s : State v)
     (xs : List (Input v)) : Bool :=
-  deadline.violated ((run v s xs).2.map Result.moment)
+  deadline.violated ((run v s xs).2.map Stepped.moment)
 
 end Tazuna.Ir

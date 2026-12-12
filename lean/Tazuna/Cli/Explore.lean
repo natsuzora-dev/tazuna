@@ -33,7 +33,7 @@ def Reaches (v : ServiceV) [Runnable v] (g : BehaviorTarget) (xs : List (Input v
 
 /-- The run violates the deadline. -/
 def Violates (deadline : DeadlineV v.data v.event) (xs : List (Input v)) : Prop :=
-  deadline.Violated ((run v (State.init v) xs).2.map Result.moment)
+  deadline.Violated ((run v (State.init v) xs).2.map Stepped.moment)
 
 /-- The run's last two steps take an input of the first kind, which the service accepts and which changes explore's
 node (no chain of renamings relates the nodes before and after it), and then one of the second. -/
@@ -147,7 +147,7 @@ theorem deadlineNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {j
     (h : ∀ hit, (j, hit) ∉ e.found.deadlines) (firing : List Assumed) :
     ∀ xs n, Tried e.w e.sc (Node.init v) xs n → e.Covers xs.length →
       (∀ a ∈ exploreAssumes firing false, a.Holds (State.init v) xs) →
-      ¬ deadline.Violated ((run v (State.init v) xs).2.map Result.moment) := by
+      ¬ deadline.Violated ((run v (State.init v) xs).2.map Stepped.moment) := by
   obtain ⟨w, sc, depth, cap, found, rfl, h0, _⟩ := e
   intro xs n ht hcov _ hviol
   obtain ⟨hit, hh⟩ := explore_deadline_sound chk hv sc depth cap h0 ht hcov hr hviol
@@ -315,11 +315,11 @@ def tracePath (file : String) : String := linePath (Dir.WriteTarget.generated.ro
 
 /-- What explore found of a target: a run its trace theorem reads, or none, with the facts its theorem turns into a
 claim about every run explore covered. -/
-inductive TargetLine (Met : Type) (Unmet : Prop) where
+inductive ExploreFound (Met : Type) (Unmet : Prop) where
   | met (m : Met) (steps : Nat)
   | unmet (h : Unmet)
 
-def TargetLine.later {Met : Type} {U : Prop} {t : Target} (l : TargetLine Met U) (path : String)
+def ExploreFound.later {Met : Type} {U : Prop} {t : Target} (l : ExploreFound Met U) (path : String)
     (trace : Met → TraceFile) (fault : Met → t.MetFault) (looked : LineOf.Looked) : Later t × Option TraceFile :=
   match l with
   | .met m steps => (.met .explore path steps (fault m), some (trace m))
@@ -383,20 +383,20 @@ def exploreStage (r : Session) (p : Proven r.cm.checked) : CliM (Option (Explore
       let looked : LineOf.Looked := .explored caps (exploreAssumes firing false)
       let (later, met) : Later t × Option TraceFile := match t, objects with
         | .behavior g, _ =>
-          let l : TargetLine (Witness v (Reaches v g)) (∀ hit, (g, hit) ∉ e.found.classes) :=
+          let l : ExploreFound (Witness v (Reaches v g)) (∀ hit, (g, hit) ∉ e.found.classes) :=
             match hm : e.found.classes.find? (g == ·.1) with
             | some (c, h) => .met (e.reached h c (List.mem_of_find?_eq_some hm) (by simpa using List.find?_some hm))
                 h.depth
             | none => .unmet fun hit hh => by simpa using List.find?_eq_none.1 hm _ hh
           l.later path (·.trace chk) (fun _ => ()) looked
         | .fault g, _ =>
-          let l : TargetLine (Broken v g) (∀ p ∈ e.found.faults, g.covers p.1 = false) :=
+          let l : ExploreFound (Broken v g) (∀ p ∈ e.found.faults, g.covers p.1 = false) :=
             match hm : e.found.faults.find? (g.covers ·.1) with
             | some (f, h) => .met (e.broken h f (List.mem_of_find?_eq_some hm) (by simpa using List.find?_some hm)) h.depth
             | none => .unmet fun p hp => by simpa using List.find?_eq_none.1 hm p hp
           l.later path (·.trace chk) (·.f) looked
         | .deadline _, ⟨j, _⟩ =>
-          let l : TargetLine (Witness v (Violates v.deadlines[j])) (∀ hit, (j.1, hit) ∉ e.found.deadlines) :=
+          let l : ExploreFound (Witness v (Violates v.deadlines[j])) (∀ hit, (j.1, hit) ∉ e.found.deadlines) :=
             match hm : e.found.deadlines.lookup j.1 with
             | some h => .met (e.violated (List.getElem?_eq_getElem j.2) h (by
                 obtain ⟨l₁, l₂, he, -⟩ := List.lookup_eq_some_iff.1 hm

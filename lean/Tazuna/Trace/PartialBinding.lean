@@ -56,25 +56,25 @@ theorem Grows.covers {b b' : PartialBinding} {ks : List Key} (h : Grows b ks b')
 
 def idNames (n : Nat) : List String := (List.range n).map fun j => s!"id{j + 1}"
 
-structure PartialBinding.Ok (ns : PartialBinding) : Prop where
-  fresh : ∀ p ∈ ns.ids, ∀ s, p.1 ≠ .named s
-  names : ns.ids.map (·.2) = idNames ns.ids.length
+structure PartialBinding.Ok (b : PartialBinding) : Prop where
+  fresh : ∀ p ∈ b.ids, ∀ s, p.1 ≠ .named s
+  names : b.ids.map (·.2) = idNames b.ids.length
 
 theorem PartialBinding.ok_empty : ({} : PartialBinding).Ok := ⟨nofun, rfl⟩
 
 def wireNames (n : Nat) : List String := (List.range n).map fun j => s!"r{j + 1}"
 
-structure PartialBinding.Good (ns : PartialBinding) : Prop where
-  ok : ns.Ok
-  keys : (ns.ids.map (·.1)).Nodup
-  wkeys : (ns.wires.map (·.1)).Nodup
-  wnames : ns.wires.map (·.2) = wireNames ns.wires.length
+structure PartialBinding.Good (b : PartialBinding) : Prop where
+  ok : b.Ok
+  keys : (b.ids.map (·.1)).Nodup
+  wkeys : (b.wires.map (·.1)).Nodup
+  wnames : b.wires.map (·.2) = wireNames b.wires.length
 
-structure PartialBinding.Sub (ns ns' : PartialBinding) : Prop where
-  ids : ∀ p ∈ ns.ids, p ∈ ns'.ids
-  wires : ∀ p ∈ ns.wires, p ∈ ns'.wires
+structure PartialBinding.Sub (b b' : PartialBinding) : Prop where
+  ids : ∀ p ∈ b.ids, p ∈ b'.ids
+  wires : ∀ p ∈ b.wires, p ∈ b'.wires
 
-theorem PartialBinding.Sub.refl (ns : PartialBinding) : ns.Sub ns := ⟨fun _ h => h, fun _ h => h⟩
+theorem PartialBinding.Sub.refl (b : PartialBinding) : b.Sub b := ⟨fun _ h => h, fun _ h => h⟩
 
 theorem PartialBinding.Sub.trans {a b c : PartialBinding} (h : a.Sub b) (h' : b.Sub c) : a.Sub c :=
   ⟨fun p hp => h'.ids p (h.ids p hp), fun p hp => h'.wires p (h.wires p hp)⟩
