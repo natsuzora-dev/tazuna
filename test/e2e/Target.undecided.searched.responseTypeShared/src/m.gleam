@@ -26,14 +26,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   }
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
@@ -44,18 +37,10 @@ fn add() -> tazuna.Command(
   )
 }
 
-fn note() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OwnAllowed,
-) {
-  tazuna.command(
-    callers: tazuna.own(),
+fn note() -> tazuna.OwnCommand(Data, Event, Int, tazuna.Never) {
+  tazuna.own_command(
     validates: [],
-    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+    decide: fn(c: tazuna.OwnCommandContext(Data, Int)) {
       Ok([Noted(c.payload)])
     },
     ensures: [],
@@ -95,7 +80,7 @@ fn counter() -> tazuna.Service(Data) {
     apply: apply,
     declarations: [
       tazuna.declare_command(add()),
-      tazuna.declare_command(note()),
+      tazuna.declare_own_command(note()),
     ],
     subscriptions: [],
     machines: [],

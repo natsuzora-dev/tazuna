@@ -27,7 +27,6 @@ pub fn restock_product() -> tazuna.Command(
   caller.Caller,
   Delivery,
   tazuna.Never,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(caller.Staff, []),
@@ -50,18 +49,15 @@ pub fn restock_product() -> tazuna.Command(
   )
 }
 
-pub fn hold_stock() -> tazuna.Command(
+pub fn hold_stock() -> tazuna.OwnCommand(
   inventory.Data,
   state.Event,
-  caller.Caller,
   Hold,
   Rejection,
-  tazuna.OwnAllowed,
 ) {
-  tazuna.command(
-    callers: tazuna.own(),
+  tazuna.own_command(
     validates: [],
-    decide: fn(ctx: tazuna.CommandContext(inventory.Data, caller.Caller, Hold)) {
+    decide: fn(ctx: tazuna.OwnCommandContext(inventory.Data, Hold)) {
       let Hold(order:, lines:) = ctx.payload
       let stock = ctx.data.stock
       use <- tazuna.require(

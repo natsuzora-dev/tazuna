@@ -1,7 +1,7 @@
 --- m.gleam
 +++ m.gleam
-@@ -144,8 +144,8 @@
-       tazuna.declare_command(audit()),
+@@ -123,8 +123,8 @@
+       tazuna.declare_own_command(audit()),
      ],
      subscriptions: [
 -      tazuna.subscribe(to: east.ping(), wrap: fn(n: Int) { Added(n) }),

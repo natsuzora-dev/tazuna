@@ -1,6 +1,5 @@
 //// Payments' commands, with the inputs they take and the rejections they give.
 
-import shop_spec/caller
 import shop_spec/payments
 import shop_spec/payments/state
 import tazuna
@@ -17,20 +16,15 @@ pub type PaymentRequest {
   PaymentRequest(order: tazuna.Id, amount: Int)
 }
 
-pub fn start_charge() -> tazuna.Command(
+pub fn start_charge() -> tazuna.OwnCommand(
   payments.Data,
   state.Event,
-  caller.Caller,
   PaymentRequest,
   Rejection,
-  tazuna.OwnAllowed,
 ) {
-  tazuna.command(
-    callers: tazuna.own(),
+  tazuna.own_command(
     validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(payments.Data, caller.Caller, PaymentRequest),
-    ) {
+    decide: fn(ctx: tazuna.OwnCommandContext(payments.Data, PaymentRequest)) {
       let PaymentRequest(order:, amount:) = ctx.payload
       use <- tazuna.require(
         table.get(ctx.data.payments, order) == Error(Nil),
@@ -43,20 +37,15 @@ pub fn start_charge() -> tazuna.Command(
   )
 }
 
-pub fn start_refund() -> tazuna.Command(
+pub fn start_refund() -> tazuna.OwnCommand(
   payments.Data,
   state.Event,
-  caller.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.OwnAllowed,
 ) {
-  tazuna.command(
-    callers: tazuna.own(),
+  tazuna.own_command(
     validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(payments.Data, caller.Caller, tazuna.Id),
-    ) {
+    decide: fn(ctx: tazuna.OwnCommandContext(payments.Data, tazuna.Id)) {
       use found <- table.lookup(
         ctx.data.payments,
         ctx.payload,

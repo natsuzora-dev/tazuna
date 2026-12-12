@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -146,7 +146,7 @@
+@@ -125,7 +125,7 @@
      reactions: [notify(), recheck()],
      invariants: [tazuna.rule("not_negative", fn(r: Data) { r.total >= 0 })],
      deadlines: [],
@@ -9,7 +9,7 @@
    )
  }
  
-@@ -172,11 +172,11 @@
+@@ -151,11 +151,11 @@
          service: counter(),
          bounds: tazuna.bounds(max_items: 1, except: []),
          explore: tazuna.explore(

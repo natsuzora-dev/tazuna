@@ -1,6 +1,6 @@
-{"col":5,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":98,"name":"tasks","nameScope":"spec"}
-{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":40,"name":"add","nameScope":"service"}
-{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":51,"name":"watch","nameScope":"service"}
-{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":62,"name":"notify","nameScope":"service"}
-{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":66,"name":"late","nameScope":"service"}
-{"col":7,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":96,"name":"send","nameScope":"external"}
+{"col":5,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":91,"name":"tasks","nameScope":"spec"}
+{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":33,"name":"add","nameScope":"service"}
+{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":44,"name":"watch","nameScope":"service"}
+{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":55,"name":"notify","nameScope":"service"}
+{"col":3,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":59,"name":"late","nameScope":"service"}
+{"col":7,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":89,"name":"send","nameScope":"external"}

@@ -1,6 +1,6 @@
-{"col":3,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":74,"name":"Tags"}
-{"col":18,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":82,"name":"n.is_not_negative"}
-{"col":7,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":43,"name":"1_or_more"}
-{"col":7,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":44,"name":"under/ten-thousand"}
-{"col":15,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":49,"name":""}
-{"col":18,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":47,"name":"new tag"}
+{"col":3,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":67,"name":"Tags"}
+{"col":18,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":75,"name":"n.is_not_negative"}
+{"col":7,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":36,"name":"1_or_more"}
+{"col":7,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":37,"name":"under/ten-thousand"}
+{"col":15,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":42,"name":""}
+{"col":18,"file":"src/m.gleam","kind":"Illegal.nameCharacters","line":40,"name":"new tag"}

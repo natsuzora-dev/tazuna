@@ -44,7 +44,7 @@ Every target asks whether a run from the initial state reaches it.
 A target that a fault breaks, such as an invariant or an `ensures` rule, is a bug where a run reaches it, and so is a deadline that a run meets late.
 A behavior target, a class of out line, gives a test input where a run reaches it.
 A pair of input kinds that a run takes in a row gives a test input too, but it is no target: `explore` lists it in its coverage.
-A command or query that lists no `Outside` caller has no behavior target: an implementation has no route to it from outside, so a trace that sends it from outside would judge only the adapter that writes the response.
+An own command or own query has no behavior target: an implementation has no route to it from outside, so a trace that sent it from outside would judge only the adapter that writes the response.
 
 Three stages answer the question, as the TLA+ tools do:
 

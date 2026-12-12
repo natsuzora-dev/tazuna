@@ -1,4 +1,4 @@
-{"col":13,"file":"src/m.gleam","kind":"Illegal.duplicateSetting","line":97,"model":"model","service":"tasks","setting":"valuesFor"}
-{"col":11,"file":"src/m.gleam","kind":"Illegal.duplicateSetting","line":74,"model":"model","service":"tasks","setting":"bound"}
-{"col":13,"file":"src/m.gleam","kind":"Illegal.duplicateSetting","line":97,"model":"model","service":"tasks","setting":"valuesFor"}
-{"col":11,"file":"src/m.gleam","kind":"Illegal.duplicateSetting","line":74,"model":"model","service":"tasks","setting":"bound"}
+{"col":13,"file":"src/m.gleam","kind":"Illegal.duplicateSetting","line":90,"model":"model","service":"tasks","setting":"valuesFor"}
+{"col":11,"file":"src/m.gleam","kind":"Illegal.duplicateSetting","line":67,"model":"model","service":"tasks","setting":"bound"}
+{"col":13,"file":"src/m.gleam","kind":"Illegal.duplicateSetting","line":90,"model":"model","service":"tasks","setting":"valuesFor"}
+{"col":11,"file":"src/m.gleam","kind":"Illegal.duplicateSetting","line":67,"model":"model","service":"tasks","setting":"bound"}

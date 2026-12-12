@@ -54,7 +54,7 @@ pub fn service() -> tazuna.Service(catalog.Data) {
       tazuna.declare_command(change_price()),
       tazuna.declare_command(retire_product()),
       tazuna.declare_command(start_sale()),
-      tazuna.declare_command(end_sale()),
+      tazuna.declare_own_command(end_sale()),
       tazuna.declare_query(price_of()),
       tazuna.declare_topic(catalog.price_changed_events()),
     ],
@@ -127,7 +127,6 @@ pub fn add_product() -> tazuna.Command(
   shared.Caller,
   NewProduct,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Staff, []),
@@ -177,7 +176,6 @@ pub fn change_price() -> tazuna.Command(
   shared.Caller,
   PriceChange,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Staff, []),
@@ -217,7 +215,6 @@ pub fn retire_product() -> tazuna.Command(
   shared.Caller,
   String,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Staff, []),
@@ -255,7 +252,6 @@ pub fn start_sale() -> tazuna.Command(
   shared.Caller,
   SaleStart,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Staff, []),
@@ -293,25 +289,17 @@ pub fn start_sale() -> tazuna.Command(
   )
 }
 
-pub fn end_sale() -> tazuna.Command(
-  catalog.Data,
-  Event,
-  shared.Caller,
-  String,
-  Rejection,
-  tazuna.OwnAllowed,
-) {
-  tazuna.command(
-    callers: tazuna.own(),
+pub fn end_sale() -> tazuna.OwnCommand(catalog.Data, Event, String, Rejection) {
+  tazuna.own_command(
     validates: [],
-    decide: fn(ctx: tazuna.CommandContext(catalog.Data, shared.Caller, String)) {
+    decide: fn(ctx: tazuna.OwnCommandContext(catalog.Data, String)) {
       use _sale <- table.lookup(ctx.data.sales, ctx.payload, or: NotOnSale)
       Ok([SaleEnded(ctx.payload)])
     },
     ensures: [
       tazuna.rule(
         "the_sale_is_over",
-        fn(after: tazuna.After(catalog.Data, shared.Caller, String)) {
+        fn(after: tazuna.OwnAfter(catalog.Data, String)) {
           table.get(after.data.sales, after.ctx.payload) == Error(Nil)
         },
       ),
@@ -325,7 +313,6 @@ pub fn price_of() -> tazuna.Query(
   shared.Caller,
   String,
   option.Option(Int),
-  tazuna.OutsideOnly,
 ) {
   tazuna.query(
     callers: tazuna.outside(shared.Customer, [shared.Staff]),

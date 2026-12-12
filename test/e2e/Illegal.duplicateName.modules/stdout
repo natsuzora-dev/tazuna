@@ -1,2 +1,2 @@
-{"col":3,"file":"src/west.gleam","kind":"Illegal.duplicateName","line":14,"name":"add","nameScope":"service"}
+{"col":3,"file":"src/west.gleam","kind":"Illegal.duplicateName","line":13,"name":"add","nameScope":"service"}
 {"col":3,"file":"src/north.gleam","kind":"Illegal.duplicateName","line":7,"name":"add","nameScope":"service"}

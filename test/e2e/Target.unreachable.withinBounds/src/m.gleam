@@ -73,14 +73,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   }
 }
 
-fn tag() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  String,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn tag() -> tazuna.Command(Data, Event, Caller, String, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],

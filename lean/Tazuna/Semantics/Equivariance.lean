@@ -169,32 +169,40 @@ theorem lookup_rel (hK : K.comparable = true) {t t' : (Ty.table K V).den} {k k' 
 end Table
 
 theorem Self.commands_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
-    ∀ x ∈ ds.filterMap DeclaredV.command?, CommandV.Self R x := by
+    ∀ x ∈ ds.filterMap DeclaredV.command?, CommandEntry.Self R x := by
   intro x hx
   obtain ⟨decl, hd, hdx⟩ := List.mem_filterMap.1 hx
   match decl, hdx, h decl hd rfl with
   | .command _, rfl, hs => exact hs
-  | .query _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _ | .topic .., h, _ => cases h
+  | .query _, h, _ | .ownCommand _, h, _ | .ownQuery _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _
+  | .topic .., h, _ => cases h
 
 theorem Self.queries_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
-    ∀ x ∈ ds.filterMap DeclaredV.query?, QueryV.Self R x := by
+    ∀ x ∈ ds.filterMap DeclaredV.query?, QueryEntry.Self R x := by
   intro x hx
   obtain ⟨decl, hd, hdx⟩ := List.mem_filterMap.1 hx
   match decl, hdx, h decl hd rfl with
   | .query _, rfl, hs => exact hs
-  | .command _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _ | .topic .., h, _ => cases h
+  | .command _, h, _ | .ownCommand _, h, _ | .ownQuery _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _
+  | .topic .., h, _ => cases h
 
-theorem rel0_outsides {c : Ty} : {xs ys : List c.den0} → Forall2 (Ty.rel0 R c) xs ys →
-    Ty.rel0 R (.list (Ty.origin c)) (xs.map fun x => .inl (x, ())) (ys.map fun y => .inl (y, ()))
-  | [], [], _ => trivial
-  | _ :: _, _ :: _, ⟨hd, tl⟩ => ⟨⟨hd, trivial⟩, rel0_outsides tl⟩
-  | [], _ :: _, h | _ :: _, [], h => h.elim
+theorem Self.ownCommands_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
+    ∀ x ∈ ds.filterMap DeclaredV.ownCommand?, CommandEntry.Self R x := by
+  intro x hx
+  obtain ⟨decl, hd, hdx⟩ := List.mem_filterMap.1 hx
+  match decl, hdx, h decl hd rfl with
+  | .ownCommand _, rfl, hs => exact hs
+  | .command _, h, _ | .query _, h, _ | .ownQuery _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _
+  | .topic .., h, _ => cases h
 
-theorem rel0_and_own {c : Ty} : {xs ys : List (Ty.origin c).den0} → Ty.rel0 R (.list (Ty.origin c)) xs ys →
-    Ty.rel0 R (.list (Ty.origin c)) (xs ++ [.inr (.inl ())]) (ys ++ [.inr (.inl ())])
-  | [], [], _ => ⟨trivial, trivial⟩
-  | _ :: _, _ :: _, ⟨hd, tl⟩ => ⟨hd, rel0_and_own tl⟩
-  | [], _ :: _, h | _ :: _, [], h => h.elim
+theorem Self.ownQueries_of {d e c : Ty} {ds : List (DeclaredV d e c)} (h : ∀ decl ∈ ds, decl = decl → DeclaredV.Self R decl) :
+    ∀ x ∈ ds.filterMap DeclaredV.ownQuery?, QueryEntry.Self R x := by
+  intro x hx
+  obtain ⟨decl, hd, hdx⟩ := List.mem_filterMap.1 hx
+  match decl, hdx, h decl hd rfl with
+  | .ownQuery _, rfl, hs => exact hs
+  | .command _, h, _ | .query _, h, _ | .ownCommand _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _
+  | .topic .., h, _ => cases h
 
 theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true) :
     Ty.relV R (p.ty.inst args) (p.den pl args h) (p.den pl args h) := by
@@ -363,7 +371,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     rintro ⟨cl, acc, dec, ens, ⟨⟩⟩ ⟨cl', acc', dec', ens', ⟨⟩⟩ ⟨hcl, hacc, hdec, hens, -⟩
     refine ⟨rfl, fun he => ?_⟩
     simp only [Prim.den] at he
-    obtain ⟨-, -, -, -, hcl', hacc', hdec', hens', -⟩ := CommandV.mk.inj (congrArg Subtype.val he)
+    obtain ⟨-, -, -, hcl', hacc', hdec', hens', -⟩ := CommandEntry.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hdec' hens'
     cases eq_of_heq hacc'; cases eq_of_heq hdec'; cases eq_of_heq hens'
     exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, fun x hx => (forall2_self hacc x hx).2, hdec,
@@ -372,21 +380,28 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     rintro ⟨cl, acc, res, ⟨⟩⟩ ⟨cl', acc', res', ⟨⟩⟩ ⟨hcl, hacc, hres, -⟩
     refine ⟨rfl, fun he => ?_⟩
     simp only [Prim.den] at he
-    obtain ⟨-, -, -, -, hcl', hacc', hres', -⟩ := QueryV.mk.inj (congrArg Subtype.val he)
+    obtain ⟨-, -, -, hcl', hacc', hres', -⟩ := QueryEntry.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hres'
     cases eq_of_heq hacc'; cases eq_of_heq hres'
     exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, fun x hx => (forall2_self hacc x hx).2, hres⟩
+  | ownCommand =>
+    rintro ⟨acc, dec, ens, ⟨⟩⟩ ⟨acc', dec', ens', ⟨⟩⟩ ⟨hacc, hdec, hens, -⟩
+    refine ⟨rfl, fun he => ?_⟩
+    simp only [Prim.den] at he
+    obtain ⟨-, -, -, -, hacc', hdec', hens', -⟩ := CommandEntry.mk.inj (congrArg Subtype.val he)
+    cases eq_of_heq hacc'; cases eq_of_heq hdec'; cases eq_of_heq hens'
+    exact ⟨trivial, fun x hx => (forall2_self hacc x hx).2, hdec, fun x hx => (forall2_self hens x hx).2⟩
+  | ownQuery =>
+    rintro ⟨acc, res, ⟨⟩⟩ ⟨acc', res', ⟨⟩⟩ ⟨hacc, hres, -⟩
+    refine ⟨rfl, fun he => ?_⟩
+    simp only [Prim.den] at he
+    obtain ⟨-, -, -, -, hacc', hres', -⟩ := QueryEntry.mk.inj (congrArg Subtype.val he)
+    cases eq_of_heq hacc'; cases eq_of_heq hres'
+    exact ⟨trivial, fun x hx => (forall2_self hacc x hx).2, hres⟩
   | outside =>
     rintro ⟨x, xs, ⟨⟩⟩ ⟨y, ys, ⟨⟩⟩ ⟨hx, hxs, -⟩
-    exact rel0_outsides (xs := _ :: _) (ys := _ :: _)
-      ⟨Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 0) rfl) hx,
-        Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.list (.param 0)) rfl) hxs⟩
-  | own => intro _ _ _; exact ⟨trivial, trivial⟩
-  | outsideAndOwn =>
-    rintro ⟨x, xs, ⟨⟩⟩ ⟨y, ys, ⟨⟩⟩ ⟨hx, hxs, -⟩
-    exact rel0_and_own (rel0_outsides (xs := _ :: _) (ys := _ :: _)
-      ⟨Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 0) rfl) hx,
-        Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.list (.param 0)) rfl) hxs⟩)
+    exact ⟨Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 0) rfl) hx,
+      Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.list (.param 0)) rfl) hxs⟩
   | machine =>
     rintro ⟨ins, ini, on, tm, req, inv, ⟨⟩⟩ ⟨ins', ini', on', tm', req', inv', ⟨⟩⟩
       ⟨hins, hini, hon, htm, heff, hinv, -⟩
@@ -418,6 +433,14 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     rintro ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩ ⟨hx, -⟩ h
     simp only [Prim.den] at h
     exact hx.2 (Subtype.ext (DeclaredV.query.inj h))
+  | declareOwnCommand =>
+    rintro ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩ ⟨hx, -⟩ h
+    simp only [Prim.den] at h
+    exact hx.2 (Subtype.ext (DeclaredV.ownCommand.inj h))
+  | declareOwnQuery =>
+    rintro ⟨x, ⟨⟩⟩ ⟨x', ⟨⟩⟩ ⟨hx, -⟩ h
+    simp only [Prim.den] at h
+    exact hx.2 (Subtype.ext (DeclaredV.ownQuery.inj h))
   | declareTopic | declareExternalCommand | declareExternalQuery => intro _ _ _ _; trivial
   | commandInput | queryInput | topicInput | externalCommandInput | externalQueryInput => intro _ _ _; trivial
   | model | explore | search | valuesFor => intro _ _ _; trivial
@@ -429,7 +452,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     intro v hv
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
     have hs : ServiceDecl.Self R w := forall2_self hvs w hw rfl
-    refine ⟨hs.initial, hs.apply, fun s hs' => ?_, hs.commands, hs.queries, hs.machines, hs.reactions, hs.deadlines,
+    refine ⟨hs.initial, hs.apply, fun s hs' => ?_, hs.commands, hs.queries, hs.ownCommands, hs.ownQueries, hs.machines, hs.reactions, hs.deadlines,
       hs.invariants⟩
     obtain ⟨s0, hs0, rfl⟩ := List.mem_map.1 hs'
     exact hs.subscriptions s0 hs0
@@ -445,6 +468,7 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
     have hi := Ty.rel0_down (Ty.isStructureFree_inst (Prim.structureFreeOf h rfl) (.param 0) rfl) hini
     exact ⟨(congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, happ, fun x hx => forall2_self hsubs x hx rfl,
       Self.commands_of (forall2_self hds), Self.queries_of (forall2_self hds),
+      Self.ownCommands_of (forall2_self hds), Self.ownQueries_of (forall2_self hds),
       fun m hm => (forall2_self hms m hm).2 rfl, fun x hx => (forall2_self hxs x hx).2 rfl,
       fun x hx => forall2_self hrsp x hx rfl, fun x hx => (forall2_self hinv x hx).2⟩
   | subscribe =>
@@ -467,15 +491,15 @@ theorem Prim.den_rel (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args 
   | requestCommand =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
     have hc : c.1.handle = c'.1.handle := hc.1
-    show RequestV.Rel R (.own (.command c.1.handle _ _ _ _ _)) (.own (.command c'.1.handle _ _ _ _ _))
+    show RequestV.Rel R (.own (.command c.1.handle _ _ _ _)) (.own (.command c'.1.handle _ _ _ _))
     rw [hc]
-    exact .own (.command _ _ _ _ (Ty.rel0_down _ hx) hf)
+    exact .own (.command _ _ _ (Ty.rel0_down _ hx) hf)
   | requestQuery =>
     rintro ⟨c, x, f, ⟨⟩⟩ ⟨c', x', f', ⟨⟩⟩ ⟨hc, hx, hf, -⟩
     have hc : c.1.handle = c'.1.handle := hc.1
-    show RequestV.Rel R (.own (.query c.1.handle _ _ _ _ _)) (.own (.query c'.1.handle _ _ _ _ _))
+    show RequestV.Rel R (.own (.query c.1.handle _ _ _ _)) (.own (.query c'.1.handle _ _ _ _))
     rw [hc]
-    exact .own (.query _ _ _ _ (Ty.rel0_down _ hx) hf)
+    exact .own (.query _ _ _ (Ty.rel0_down _ hx) hf)
   | deadline =>
     rintro ⟨aft, thn, w, dl, ⟨⟩⟩ ⟨aft', thn', w', dl', ⟨⟩⟩ ⟨haft, hthn, -, hdl, -⟩ h
     simp only [Prim.den] at h

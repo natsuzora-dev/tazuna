@@ -7,7 +7,7 @@
  
  pub type Data {
    Data(total: Int, last: option.Option(Int))
-@@ -174,14 +175,33 @@
+@@ -153,14 +154,33 @@
          explore: tazuna.explore(
            max_depth: 2,
            max_states: 50,

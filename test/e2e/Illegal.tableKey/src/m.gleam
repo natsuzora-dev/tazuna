@@ -18,14 +18,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), _e: Event) -> Data {
   r
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  String,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, String, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: unseen(table.new()),

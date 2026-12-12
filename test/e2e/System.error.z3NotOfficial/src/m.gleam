@@ -50,14 +50,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   }
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  Rejection,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, Rejection) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
@@ -73,14 +66,7 @@ fn add() -> tazuna.Command(
   )
 }
 
-fn pair() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Nil,
-  Rejection,
-  tazuna.OutsideOnly,
-) {
+fn pair() -> tazuna.Command(Data, Event, Caller, Nil, Rejection) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -94,7 +80,7 @@ fn pair() -> tazuna.Command(
   )
 }
 
-fn is_first() -> tazuna.Query(Data, Caller, tazuna.Id, Bool, tazuna.OutsideOnly) {
+fn is_first() -> tazuna.Query(Data, Caller, tazuna.Id, Bool) {
   tazuna.query(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -104,7 +90,7 @@ fn is_first() -> tazuna.Query(Data, Caller, tazuna.Id, Bool, tazuna.OutsideOnly)
   )
 }
 
-fn total() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
+fn total() -> tazuna.Query(Data, Caller, Nil, Int) {
   tazuna.query(
     callers: tazuna.outside(User, []),
     validates: [],

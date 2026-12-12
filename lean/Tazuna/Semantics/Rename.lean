@@ -525,15 +525,15 @@ inductive ExternalRequestV.Rel (R : ValRen) {e : Ty} : ExternalRequestV e → Ex
         ⟨name, payload, result, rejection, value', holds', onResponse'⟩
 
 inductive OwnRequestV.Rel (R : ValRen) {e : Ty} : OwnRequestV e → OwnRequestV e → Prop
-  | command (name : HandleName) (c payload rejection : Ty) {value value' : payload.den0}
+  | command (name : HandleName) (payload rejection : Ty) {value value' : payload.den0}
       {onResponse onResponse' : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e))} :
       Ty.rel0 R payload value value' → Fun.Rel R onResponse onResponse' →
-      OwnRequestV.Rel R (.command name c payload rejection value onResponse)
-        (.command name c payload rejection value' onResponse')
-  | query (name : HandleName) (c payload result : Ty) {value value' : payload.den0}
+      OwnRequestV.Rel R (.command name payload rejection value onResponse)
+        (.command name payload rejection value' onResponse')
+  | query (name : HandleName) (payload result : Ty) {value value' : payload.den0}
       {onResponse onResponse' : Fun (Ty.fn [result] (.list e))} :
       Ty.rel0 R payload value value' → Fun.Rel R onResponse onResponse' →
-      OwnRequestV.Rel R (.query name c payload result value onResponse) (.query name c payload result value' onResponse')
+      OwnRequestV.Rel R (.query name payload result value onResponse) (.query name payload result value' onResponse')
 
 inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV e → RequestV e → Prop
   | external {x y : ExternalRequestV e} : ExternalRequestV.Rel R x y → RequestV.Rel R (.external x) (.external y)
@@ -549,14 +549,19 @@ variable (R : ValRen) {d e c : Ty}
 /-- Each rule's function relates to itself. -/
 def RuleV.Self {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, Fun.Rel R x.holds x.holds
 
-structure CommandV.Self (x : CommandV d e c) : Prop where
-  callers : Ty.rel0 R (.list (Ty.origin c)) x.callers x.callers
+/-- Callers relate to themselves: an outside list by its values, the service itself trivially. -/
+def Side.CallersSelf : (s : Side) → s.Callers → Prop
+  | .outside c, xs => Ty.rel0 R (.list c) xs xs
+  | .own, _ => True
+
+structure CommandEntry.Self {s : Side} (x : CommandEntry d e s) : Prop where
+  callers : s.CallersSelf R x.callers
   validates : RuleV.Self R x.validates
   decide : Fun.Rel R x.decide x.decide
   ensures : RuleV.Self R x.ensures
 
-structure QueryV.Self (x : QueryV d c) : Prop where
-  callers : Ty.rel0 R (.list (Ty.origin c)) x.callers x.callers
+structure QueryEntry.Self {s : Side} (x : QueryEntry d s) : Prop where
+  callers : s.CallersSelf R x.callers
   validates : RuleV.Self R x.validates
   resolve : Fun.Rel R x.resolve x.resolve
 
@@ -583,6 +588,8 @@ types (`Declares`, `ExternalRequestV.ownerIn_rel`). -/
 def DeclaredV.Self {d e c : Ty} : DeclaredV d e c → Prop
   | .command x => x.Self R
   | .query x => x.Self R
+  | .ownCommand x => x.Self R
+  | .ownQuery x => x.Self R
   | .externalCommand .. | .externalQuery .. | .topic .. => True
 
 structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) : Prop where
@@ -591,6 +598,8 @@ structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → Subs
   subscriptions : ∀ s ∈ v.subscriptions, Fun.Rel R (sub s).wrap (sub s).wrap
   commands : ∀ x ∈ v.commands, x.Self R
   queries : ∀ x ∈ v.queries, x.Self R
+  ownCommands : ∀ x ∈ v.ownCommands, x.Self R
+  ownQueries : ∀ x ∈ v.ownQueries, x.Self R
   machines : ∀ m ∈ v.machines, m.Self R
   reactions : ∀ x ∈ v.reactions, x.Self R
   deadlines : ∀ x ∈ v.deadlines, x.Self R
@@ -618,8 +627,10 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .service, [_], v, w => v = w → v.1.Self R
   | .anyService, _, v, w => v = w → ServiceDecl.Self R v
   | .declared, [_, _, _], d, d' => d = d' → DeclaredV.Self R d
-  | .command, [_, _, _, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
-  | .query, [_, _, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
+  | .command, [_, _, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
+  | .query, [_, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
+  | .ownCommand, [_, _, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
+  | .ownQuery, [_, _, _], x, y => x.1.handle = y.1.handle ∧ (x = y → x.1.Self R)
   | .machine, [_, _], x, y => x.name = y.name ∧ (x = y → x.Self R)
   | .timers, [_, _, _], x, y => TimersV.Rel R x y
   | .reaction, [_, _], x, y => x.name = y.name ∧ (x = y → ReactionV.Self R x)
@@ -627,7 +638,7 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .externalCommand, [_, _, _], x, y => x = y
   | .externalQuery, [_, _], x, y => x.1 = y.1 ∧ Fun.Rel R x.2 y.2
   | .topic, [_], x, y => x = y
-  | .callers, [c, _], x, y => Ty.rel0 R (.list (Ty.origin c)) x.1 y.1
+  | .callers, [c], x, y => Ty.rel0 R (.list c) x y
   | .rule, [_], x, y => x.name = y.name ∧ Fun.Rel R x.holds y.holds
   | _, _, _, _ => True
 

@@ -6,15 +6,15 @@ namespace Tazuna.Ir
 open Step
 
 /-- Every target a fault of the service can break, in a fixed order, each once: each rule name of its invariants
-and of its machines' invariants, each rule name of each command's `ensures`, the
-cascade limit, and each command or query whose callers include `Own`. -/
+and of its machines' invariants, each rule name of each command's and own command's `ensures`, the
+cascade limit, and each own command and own query. -/
 def faultTargetsOf (v : ServiceV) : List FaultTarget :=
   dedupBy (· == ·) <|
     ((RuleV.names v.invariants).map (.invariant none ·)) ++
     (v.machines.flatMap fun m => (RuleV.names m.invariants).map (.invariant (some m.name) ·)) ++
-    (v.commands.flatMap fun c => (RuleV.names c.ensures).map (.ensures c.name ·)) ++ [.cascade] ++
-    (v.commands.filterMap fun c => if ownIn c.callers then some (.ownRequest c.name) else none) ++
-    (v.queries.filterMap fun q => if ownIn q.callers then some (.ownRequest q.name) else none)
+    (v.commands.flatMap fun c => (RuleV.names c.ensures).map (.ensures c.name ·)) ++
+    (v.ownCommands.flatMap fun c => (RuleV.names c.ensures).map (.ensures c.name ·)) ++ [.cascade] ++
+    v.ownCommands.map (.ownRequest ·.name) ++ v.ownQueries.map (.ownRequest ·.name)
 
 section
 variable {v : ServiceV}
@@ -22,7 +22,8 @@ variable {v : ServiceV}
 def AtomFrom (v : ServiceV) : FaultTarget → Prop
   | .invariant none r => ∃ x, r ∈ broken (rulesAt v.invariants x)
   | .invariant (some m) r => ∃ mm ∈ v.machines, mm.name = m ∧ ∃ x, r ∈ broken (rulesAt mm.invariants x)
-  | .ensures c r => ∃ x ∈ v.commands, x.name = c ∧ ∃ y, r ∈ broken (rulesAt x.ensures y)
+  | .ensures c r => (∃ x ∈ v.commands, x.name = c ∧ ∃ y, r ∈ broken (rulesAt x.ensures y)) ∨
+      ∃ x ∈ v.ownCommands, x.name = c ∧ ∃ y, r ∈ broken (rulesAt x.ensures y)
   | .cascade | .ownRequest _ => True
 
 def FaultFrom (v : ServiceV) (f : Fault) : Prop := ∀ a ∈ f.atoms, AtomFrom v a
@@ -51,9 +52,10 @@ theorem ownRequest_from (n : String) (rs : List String) : FaultFrom v (.invalidO
 
 variable (T : List TypeDecl)
 
-theorem execCommand_from [Runnable v] (a : Step.Acc v) (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands)
-    (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) :
-    ErrFrom v (Step.execCommand a x caller payload) := by
+theorem execCommand_from [Runnable v] {side : Side} (a : Step.Acc v) (x : CommandEntry v.data v.event side)
+    (hx : ∀ r y, r ∈ broken (rulesAt x.ensures y) → AtomFrom v (.ensures x.name r))
+    (cx : (side.commandContext v.data x.payload).den0) :
+    ErrFrom v (Step.execCommand a x cx) := by
   unfold Step.execCommand
   dsimp only
   split
@@ -64,11 +66,11 @@ theorem execCommand_from [Runnable v] (a : Step.Acc v) (x : CommandV v.data v.ev
       intro t ht
       simp only [Fault.atoms, List.mem_map] at ht
       obtain ⟨r, hr, rfl⟩ := ht
-      exact ⟨x, hx, rfl, _, hb ▸ hr⟩
+      exact hx r _ (hb ▸ hr)
     · exact errFrom_ok _
   · exact errFrom_ok _
 
-theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : QueryV v.data v.caller)
+theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : OwnQueryV v.data)
     (payload : x.payload.den0) (onResponse : Fun (Ty.fn [x.result] (.list v.event))) :
     ErrFrom v (Step.runQuery a x payload onResponse) := by
   unfold Step.runQuery
@@ -79,21 +81,21 @@ theorem runQuery_from [Runnable v] (a : Step.Acc v) (x : QueryV v.data v.caller)
 theorem runOwn_from [Runnable v] (a : Step.Acc v) (req : OwnSend v) : ErrFrom v (Step.runOwn a req) := by
   obtain ⟨req, he⟩ := req
   cases req with
-  | command name c i j value onResponse =>
+  | command name i j value onResponse =>
     dsimp only [Step.runOwn]
-    generalize (Step.ownCommand (v := v) name i j).get he.2.1 = y
+    generalize (Step.ownCommand (v := v) name i j).get he = y
     obtain ⟨x, hmem, hi, hj⟩ := y
     subst hi hj
     unfold Step.runCommand
     split
     · intro f hf; cases hf; exact ownRequest_from _ _
-    refine errFrom_bind (execCommand_from _ _ hmem _ _) fun r _ => ?_
+    refine errFrom_bind (execCommand_from _ _ (fun r y hr => .inr ⟨x, hmem, rfl, y, hr⟩) _) fun r _ => ?_
     cases r with
     | accepted a' => exact errFrom_ok _
     | rejected a' j' => exact errFrom_ok _
-  | query name c i o value onResponse =>
+  | query name i o value onResponse =>
     dsimp only [Step.runOwn]
-    generalize (Step.ownQuery (v := v) name i o).get he.2.1 = y
+    generalize (Step.ownQuery (v := v) name i o).get he = y
     obtain ⟨x, -, hi, ho⟩ := y
     subst hi ho
     exact runQuery_from _ _ _ _
@@ -146,7 +148,7 @@ theorem step_from [Runnable v] (s : State v) (x : Input v) :
     cases x with
     | command i caller payload =>
       obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f', rfl, -, he⟩ := h <;> cases hf
-      exact execCommand_from _ _ (List.get_mem _ _) _ _ f he
+      exact execCommand_from _ _ (fun r y hr => .inl ⟨_, List.get_mem _ _, rfl, y, hr⟩) _ f he
     | query => obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := h <;> cases hf
     | response to w =>
       obtain ⟨t, value⟩ := w
@@ -162,22 +164,28 @@ theorem faultTargets_cover {v : ServiceV} [Runnable v] (s : State v)
   have hfrom := step_from s x f hf a ha
   have mem : ∀ g, g ∈ ((RuleV.names v.invariants).map (.invariant none ·)) ++
       (v.machines.flatMap fun m => (RuleV.names m.invariants).map (.invariant (some m.name) ·)) ++
-      (v.commands.flatMap fun c => (RuleV.names c.ensures).map (.ensures c.name ·)) ++ [.cascade] ++
-      (v.commands.filterMap fun c => if ownIn c.callers then some (.ownRequest c.name) else none) ++
-      (v.queries.filterMap fun q => if ownIn q.callers then some (.ownRequest q.name) else none) →
+      (v.commands.flatMap fun c => (RuleV.names c.ensures).map (.ensures c.name ·)) ++
+      (v.ownCommands.flatMap fun c => (RuleV.names c.ensures).map (.ensures c.name ·)) ++ [.cascade] ++
+      v.ownCommands.map (.ownRequest ·.name) ++ v.ownQueries.map (.ownRequest ·.name) →
       g ∈ faultTargetsOf v := fun g hg => (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
   match a, hfrom with
   | .invariant none r, ⟨y, hy⟩ =>
     exact .inl (mem _ (by
       simp only [List.mem_append]
-      exact .inl (.inl (.inl (.inl (.inl (List.mem_map_of_mem (broken_rulesAt v.invariants y r hy))))))))
+      exact .inl (.inl (.inl (.inl (.inl (.inl (List.mem_map_of_mem (broken_rulesAt v.invariants y r hy)))))))))
   | .invariant (some m) r, ⟨mm, hmm, hname, y, hy⟩ =>
     subst hname
     exact .inl (mem _ (by
       simp only [List.mem_append, List.mem_flatMap]
-      exact .inl (.inl (.inl (.inl (.inr ⟨mm, hmm, List.mem_map_of_mem
-        (broken_rulesAt mm.invariants y r hy)⟩))))))
-  | .ensures c r, ⟨cx, hcx, hname, y, hy⟩ =>
+      exact .inl (.inl (.inl (.inl (.inl (.inr ⟨mm, hmm, List.mem_map_of_mem
+        (broken_rulesAt mm.invariants y r hy)⟩)))))))
+  | .ensures c r, .inl ⟨cx, hcx, hname, y, hy⟩ =>
+    subst hname
+    exact .inl (mem _ (by
+      simp only [List.mem_append, List.mem_flatMap]
+      exact .inl (.inl (.inl (.inl (.inr ⟨cx, hcx, List.mem_map_of_mem
+        (broken_rulesAt cx.ensures y r hy)⟩))))))
+  | .ensures c r, .inr ⟨cx, hcx, hname, y, hy⟩ =>
     subst hname
     exact .inl (mem _ (by
       simp only [List.mem_append, List.mem_flatMap]

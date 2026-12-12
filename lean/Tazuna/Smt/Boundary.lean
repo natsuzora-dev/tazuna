@@ -161,12 +161,14 @@ theorem valueTys_keysKeyable {L : Layout} {v : ServiceV} {n : Nat} (hK : ∀ t �
     rcases ht with rfl | rfl
     · exact hcaller
     · exact hline ((v.commands.get i).name ++ " payload") _
-        (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩)))
+        (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+          (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩)))))
   | query i _ _ =>
     simp [SymInput.valueTys, SymInput.slots] at ht
     rcases ht with rfl | rfl
     · exact hcaller
-    · exact hline ((v.queries.get i).name ++ " payload") _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩))
+    · exact hline ((v.queries.get i).name ++ " payload") _ (List.mem_append_left _ (List.mem_append_left _
+        (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ i, by simp⟩))))
   | response k _ _ _ =>
     simp [SymInput.valueTys, SymInput.slots] at ht
     subst ht
@@ -212,13 +214,13 @@ theorem kindAvail {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v
   | command i x y =>
     have hi := avail_use (bnd := bnd) v hU (t := (v.commands.get i).payload) (by
       simp only [useTys, List.mem_append, List.mem_flatMap, List.mem_cons]
-      exact .inl (.inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩)))))
+      exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩)))))))
     simp only [List.get_eq_getElem] at hi
     simp [SymInput.tys, SymInput.slots, hcaller, hi]
   | query i x y =>
     have hi := avail_use (bnd := bnd) v hU (t := (v.queries.get i).payload) (by
       simp only [useTys, List.mem_append, List.mem_flatMap, List.mem_cons]
-      exact .inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩))))
+      exact .inl (.inl (.inl (.inl (.inl (.inr ⟨_, List.get_mem _ i, by simp⟩))))))
     simp only [List.get_eq_getElem] at hi
     simp [SymInput.tys, SymInput.slots, hcaller, hi]
   | response j k x y =>

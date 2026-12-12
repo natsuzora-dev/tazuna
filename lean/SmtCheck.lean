@@ -346,7 +346,8 @@ def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) :=
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"
 
-def unsentSvc : ServiceV := { cascSvc 1 with declarations := [.command { twiceC with handle := "put" }, .command twiceC] }
+def unsentSvc : ServiceV :=
+  { cascSvc 1 with declarations := [.ownCommand { twiceOwnC with handle := "put" }, .ownCommand twiceOwnC] }
 
 def ownKindsCheck : IO Bool := do
   let owns := (svcLayout unsentSvc 2).owns
@@ -354,16 +355,15 @@ def ownKindsCheck : IO Bool := do
   IO.println s!"smt-check: own kinds: {owns.length} kinds, not put at once's site alone"
   return false
 
-def cmdHandleTy : Ty := .dsl .command [dataT, .int, .str, .int, .str, Ty.ownAllowed]
+def cmdHandleTy : Ty := .dsl .ownCommand [dataT, .int, .int, .str]
 
 def namedHandleE {G : List Ty} (n : HandleName) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
-  .lam (.call (.prim .command [dataT, .int, .str, .int, .str, Ty.ownAllowed] rfl ⟨default, n⟩)
-    (.cons aliceOwnE
-      (.cons (.list .nil default)
-        (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", "", default⟩ .nil rfl rfl rfl
-          (.lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list .nil default) .nil) default) :
-            Expr G [] (.fn [cctxT] (Ty.result (.list .int) .str))))
-          (.cons (.list .nil default) .nil)))))
+  .lam (.call (.prim .ownCommand [dataT, .int, .int, .str] rfl ⟨default, n⟩)
+    (.cons (.list .nil default)
+      (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", "", default⟩ .nil rfl rfl rfl
+        (.lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list .nil default) .nil) default) :
+          Expr G [] (.fn [octxT] (Ty.result (.list .int) .str))))
+        (.cons (.list .nil default) .nil))))
 
 abbrev bothG : List Ty := [.fn [] cmdHandleTy, .fn [] cmdHandleTy]
 
@@ -371,7 +371,7 @@ def bothDefs : Defs bothG := .snoc (.snoc .nil _ (namedHandleE "dbl" 30)) _ (nam
 
 def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
     Expr bothG [Ty.reactionContext dataT, .int] (.dsl .request [.int]) :=
-  .call (.prim .requestCommand [dataT, .int, .str, .int, .str] rfl default)
+  .call (.prim .requestCommand [dataT, .int, .int, .str] rfl default)
     (.cons (.call (.global h) .nil) (.cons (.int 1)
       (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, "", "", default⟩ .nil rfl rfl rfl (.lam (.list .nil default) :
         Expr bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
@@ -380,13 +380,13 @@ def bothE : Expr bothG [] (.fn [Ty.reactionContext dataT, .int] (.list (.dsl .re
   .lam (.list (.cons (sendFromE (.there .here) 34) (.cons (sendFromE .here 35) .nil)) default)
 
 def bothSvc : ServiceV :=
-  { cascSvc 1 with declarations := [.command { twiceC with handle := "dbl" }, .command { twiceC with handle := "inc" }],
+  { cascSvc 1 with declarations := [.ownCommand { twiceOwnC with handle := "dbl" }, .ownCommand { twiceOwnC with handle := "inc" }],
                    reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨"m.f33", 1⟩, "", "", default⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩, default⟩] }
 
 def perSendCheck : IO Bool := do
   let owns := (svcLayout bothSvc 2).owns
-  let dbl : OwnKey := .command .int "dbl" .str .int .str ⟨⟨⟨"m.f34", 1⟩, "", "", default⟩, []⟩
-  let inc : OwnKey := .command .int "inc" .str .int .str ⟨⟨⟨"m.f35", 1⟩, "", "", default⟩, []⟩
+  let dbl : OwnKey := .command .int "dbl" .int .str ⟨⟨⟨"m.f34", 1⟩, "", "", default⟩, []⟩
+  let inc : OwnKey := .command .int "inc" .int .str ⟨⟨⟨"m.f35", 1⟩, "", "", default⟩, []⟩
   if owns.length == 2 && owns.any (· == dbl) && owns.any (· == inc) then return true
   IO.println s!"smt-check: own kinds per send: {owns.length} kinds, not dbl and inc each at its send's site"
   return false

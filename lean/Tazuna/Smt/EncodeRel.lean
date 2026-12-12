@@ -77,11 +77,11 @@ def ExternalKey.Holds {e : Ty} (key : ExternalKey) (r : ExternalRequestV e) (val
     | _, _ => False
 
 def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnRequestV e → List Val → Prop
-  | .command _ name c i j a, .command name' c' i' j' value onResponse, vals =>
-      name' = name ∧ c' = c ∧ i' = i ∧ j' = j ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
+  | .command _ name i j a, .command name' i' j' value onResponse, vals =>
+      name' = name ∧ i' = i ∧ j' = j ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
-  | .query _ name c i o a, .query name' c' i' o' value onResponse, vals =>
-      name' = name ∧ c' = c ∧ i' = i ∧ o' = o ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
+  | .query _ name i o a, .query name' i' o' value onResponse, vals =>
+      name' = name ∧ i' = i ∧ o' = o ∧ onResponse.source.site = a.site ∧ onResponse.Γ = a.Γ ∧
       ∃ vi va, vals = [vi, va] ∧ RelStructureFree L i' value vi ∧ CapRel L onResponse va
   | _, _, _ => False
 
@@ -111,8 +111,10 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a 
   | .closure, [_], f, c => ClosureRel M L f c
   | .externalCommand, [_, _, _], n, c => n = c
   | .externalQuery, [_, _], (n, f), (c, cc) => n = c ∧ ClosureRel M L f cc
-  | .command, [_, _, _, _, _, _], x, c => x.1.handle = c
-  | .query, [_, _, _, _, _], x, c => x.1.handle = c
+  | .command, [_, _, _, _, _], x, c => x.1.handle = c
+  | .query, [_, _, _, _], x, c => x.1.handle = c
+  | .ownCommand, [_, _, _, _], x, c => x.1.handle = c
+  | .ownQuery, [_, _, _], x, c => x.1.handle = c
   | .callers, _, _, _ => True
   | .rule, a, x, s => RelV L (.dsl .rule a) x (Term.denote M s)
   | .spec, a, x, s => RelV L (.dsl .spec a) x (Term.denote M s)
@@ -214,7 +216,7 @@ theorem relV_up : (t : Ty) → (h : t.isStructureFree = true) → (y : t.den0) �
   | .fn .., _, _, _, hv | .param _, _, _, _, hv => hv.elim
   | .dsl .request _, h, _, _, _ => by simp [Ty.isStructureFree] at h
   | .dsl .spec _, _, _, _, hv | .dsl .service _, _, _, _, hv | .dsl .command _, _, _, _, hv
-  | .dsl .query _, _, _, _, hv | .dsl .machine _, _, _, _, hv | .dsl .reaction _, _, _, _, hv
+  | .dsl .query _, _, _, _, hv | .dsl .ownCommand _, _, _, _, hv | .dsl .ownQuery _, _, _, _, hv | .dsl .machine _, _, _, _, hv | .dsl .reaction _, _, _, _, hv
   | .dsl .external _, _, _, _, hv | .dsl .externalCommand _, _, _, _, hv | .dsl .externalQuery _, _, _, _, hv
   | .dsl .topic _, _, _, _, hv | .dsl .declared _, _, _, _, hv | .dsl .inputKind _, _, _, _, hv | .dsl .explore _, _, _, _, hv | .dsl .search _, _, _, _, hv | .dsl .subscription _, _, _, _, hv
   | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .valuesFor _, _, _, _, hv | .dsl .bound _, _, _, _, hv | .dsl .deadline _, _, _, _, hv

@@ -46,7 +46,7 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L P v (shape
   | .query i caller payload => do
     let q := v.queries.get i
     let (qe, cq) ← QueryEnv.of L q
-    let (o, c) ← encodeQuery L senv.origin q (senv.queryContexts q (List.get_mem _ i))
+    let (o, c) ← encodeQuery L senv.tys.caller q (senv.queryContexts q (List.get_mem _ i))
       (senv.tys.queries q (List.get_mem _ i)) qe S caller payload
     pure ⟨.query o, c, cq, tt, fin⟩
   | .response k j to value => do
@@ -91,8 +91,8 @@ def tickFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) (tim
 def stepFits [Runnable v] (shs : List (PendingShape v.event)) (s : State v) : Input v → Prop
   | .command i caller payload =>
     let x := v.commands.get i
-    let ctx := Step.ctx s s.data (Step.outside caller) payload
-    x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
+    let ctx := Step.ctx s s.data caller payload
+    x.callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = true →
       RuleV.appFits S x.validates payload ∧
       (Step.broken (rulesAt x.validates payload) = [] →
         x.decide.appFits S (ctx, ()) ∧ decidedFits S w shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ())))

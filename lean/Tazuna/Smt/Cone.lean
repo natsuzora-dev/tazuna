@@ -6,8 +6,8 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 def _root_.Tazuna.Ir.OwnRequestV.site {e : Ty} : OwnRequestV e → SiteId
-  | .command _ _ _ _ _ f => f.source.site
-  | .query _ _ _ _ _ f => f.source.site
+  | .command _ _ _ _ f => f.source.site
+  | .query _ _ _ _ f => f.source.site
 
 def eventDecl (v : ServiceV) : Option Nat :=
   match v.event with
@@ -161,8 +161,8 @@ theorem liveJ_site {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P
     have hr := (ha i ns hi hns).2 o ho
     obtain ⟨o, _⟩ := o
     cases o with
-    | command _ _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
-    | query _ _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
+    | command _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
+    | query _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
   · cases hl
 
 theorem liveJ_run [Runnable v] (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a)
@@ -197,7 +197,7 @@ theorem liveJ_clock (hv : v.Reach P) {inp : SymInput L v shs n} (hcl : inp.isClo
       (Step.fire_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) rfl _ _ hf)⟩
 
 theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L.sort _)} {si : Term (L.sort _)} (s : State v)
-    (caller : (Ty.origin v.caller).den0) (payload : (v.commands.get k).payload.den0) {evs : List v.event.den0}
+    (caller : v.caller.den0) (payload : (v.commands.get k).payload.den0) {evs : List v.event.den0}
     (hdec : (v.commands.get k).decide.fn (Step.ctx s s.data caller payload, ()) = .inl (evs, ()))
     {a : Step.Acc v} (h : Step.applyEvents { state := { s with fresh := s.fresh + 1 } } evs = a) :
     (SymInput.command (shs := shs) (slots := n) k sc si).LiveJ P a := by
@@ -216,7 +216,7 @@ theorem liveJ_command [Runnable v] (hv : v.Reach P) (k : Fin v.commands.length) 
     have hps : (Ty.tuple [Ty.commandContext v.data v.caller (v.commands.get k).payload]).isStructureFree = true := by
       have := (v.commands.get k).decide.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
     exact Step.result_events _ hps _ (hf _ (oks_free _ (by
-      simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.data, hq.caller]; have := hUser.ge; omega) _)) hdec
+      simp [Ty.commandContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.data, hq.caller]; have := hUser.ge; omega) _)) hdec
   · cases hns
 
 theorem liveJ_event [Runnable v] (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)

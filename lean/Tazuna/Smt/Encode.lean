@@ -65,8 +65,8 @@ def ExternalKey.fields (k : ExternalKey) : List Ty :=
   [k.payload, .tuple k.ensures.keyΓ, .tuple k.response.Γ]
 
 def _root_.Tazuna.Ir.OwnKey.stepTys : OwnKey → List Ty
-  | .command _ _ _ _ j a => [Ty.nil, Ty.result Ty.nil j, .tuple a.Γ]
-  | .query _ _ _ _ _ a => [.tuple a.Γ]
+  | .command _ _ _ j a => [Ty.nil, Ty.result Ty.nil j, .tuple a.Γ]
+  | .query _ _ _ _ a => [.tuple a.Γ]
 
 structure Layout where
   types : List (Ty × Nat) := []
@@ -186,7 +186,7 @@ inductive DslCoding where
 
 def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .closure => .closure
-  | .externalCommand | .command | .query | .callers => .name
+  | .externalCommand | .command | .query | .ownCommand | .ownQuery | .callers => .name
   | .externalQuery => .nameEnsures
   | .spec | .service | .machine | .reaction | .external | .topic | .declared | .request | .subscription | .lateness
   | .anyService | .timers | .model | .scope | .values | .valuesFor | .budgets | .bounds | .bound | .deadline
@@ -968,22 +968,23 @@ def primCode (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args = true) : 
       .query ens.key, oa.key⟩
     pure (← externalT L key it ens.env oa.env, tt)
   | .command, n, _, _ => .ok fun (_, _, _, _, ()) => .ok (n, tt)
-  | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => .ok fun _ => .ok ((⟨"", ""⟩ : HandleName), tt)
+  | .ownCommand, n, _, _ => .ok fun (_, _, _, ()) => .ok (n, tt)
+  | .outside, _, _, _ => .ok fun _ => .ok ((⟨"", ""⟩ : HandleName), tt)
   | .rule, _, _, _ => .ok fun _ => .ok (tt, tt)
   | .query, n, _, _ => .ok fun (_, _, _, ()) => .ok (n, tt)
+  | .ownQuery, n, _, _ => .ok fun (_, _, ()) => .ok (n, tt)
   | .requestCommand, _, args, _ => .ok fun (name, payload, oa, ()) => do
     let it ← Code.sortedE _ payload
-    let key : OwnKey := .command ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
-      ((Ty.param 4).inst args) oa.key
+    let key : OwnKey := .command ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
   | .requestQuery, _, args, _ => .ok fun (name, payload, oa, ()) => do
     let it ← Code.sortedE _ payload
-    let key : OwnKey := .query ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
-      ((Ty.param 4).inst args) oa.key
+    let key : OwnKey := .query ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
   | p@.spec, _, _, _ | p@.service, _, _, _ | p@.anyService, _, _, _ | p@.machine, _, _, _ | p@.timers, _, _, _
   | p@.noTimers, _, _, _ | p@.lateByAtMost, _, _, _ | p@.unbounded, _, _, _ | p@.reaction, _, _, _ | p@.external, _, _, _
-  | p@.topic, _, _, _ | p@.declareCommand, _, _, _ | p@.declareQuery, _, _, _ | p@.declareTopic, _, _, _
+  | p@.topic, _, _, _ | p@.declareCommand, _, _, _ | p@.declareQuery, _, _, _ | p@.declareOwnCommand, _, _, _
+  | p@.declareOwnQuery, _, _, _ | p@.declareTopic, _, _, _
   | p@.declareExternalCommand, _, _, _ | p@.declareExternalQuery, _, _, _ | p@.subscribe, _, _, _ | p@.model, _, _, _
   | p@.scope, _, _, _ | p@.explore, _, _, _ | p@.search, _, _, _ | p@.values, _, _, _ | p@.valuesFor, _, _, _ | p@.commandInput, _, _, _ | p@.queryInput, _, _, _ | p@.topicInput, _, _, _
   | p@.externalCommandInput, _, _, _ | p@.externalQueryInput, _, _, _ | p@.budgets, _, _, _

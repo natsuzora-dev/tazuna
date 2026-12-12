@@ -31,11 +31,11 @@ theorem unrollKinds_isStructureFree (hc : v.caller.isStructureFree = true) {ans 
   · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)
     · exact hc
-    · exact CommandV.payload_isStructureFree _
+    · exact CommandEntry.payload_isStructureFree _
   · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)
     · exact hc
-    · exact QueryV.payload_isStructureFree _
+    · exact QueryEntry.payload_isStructureFree _
   · split at hp
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, hk, j, -, rfl⟩ := hp

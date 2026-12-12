@@ -189,20 +189,32 @@ def RanRen (R : Renaming) {j : Ty} : Except Fault (Ran v j) → Except Fault (Ra
   | .ok (.accepted a), .ok (.accepted a') => AccRen R a a'
   | _, _ => False
 
+theorem afterCtx_rel {Q : ValRen} {d i : Ty} {s : Side} {cx cx' : (s.commandContext d i).den0} {x x' : d.den0}
+    (hcx : Ty.rel0 Q (s.commandContext d i) cx cx') (hx : Ty.rel0 Q d x x') :
+    Ty.rel0 Q (s.after d i) (afterCtx cx x) (afterCtx cx' x') := by
+  cases s <;> exact ⟨hcx, hx, trivial⟩
+
+theorem ctx_ren {a a' : Acc v} (ha : AccRen R a a') {i : Ty} {c c' : v.caller.den0} (hc : Ty.rel0 R.ctr v.caller c c')
+    {x x' : i.den0} (hi : Ty.rel0 R.ctr i x x') :
+    Ty.rel0 R.ctr (Ty.commandContext v.data v.caller i) (ctx a.state a.state.data c x) (ctx a'.state a'.state.data c' x') :=
+  ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, from_zero ha.1.2.2.2.2.1, trivial⟩
+
+theorem ownCtx_ren {a a' : Acc v} (ha : AccRen R a a') {i : Ty} {x x' : i.den0} (hi : Ty.rel0 R.ctr i x x') :
+    Ty.rel0 R.ctr (Ty.ownCommandContext v.data i) (ownCtx a.state a.state.data x) (ownCtx a'.state a'.state.data x') :=
+  ⟨ha.1.1, hi, ha.1.2.2.2.1, from_zero ha.1.2.2.2.2.1, trivial⟩
+
 theorem execCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a')
-    {x : CommandV v.data v.event v.caller} (hx : x ∈ v.commands) {c c' : (Ty.origin v.caller).den0}
-    (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c') {i i' : x.payload.den0}
-    (hi : Ty.rel0 R.ctr x.payload i i') :
-    RanRen R (execCommand a x c i) (execCommand a' x c' i') := by
-  obtain ⟨-, -, hdec, hens⟩ := (ho.equi.self R.ctr).commands x hx
+    {side : Side} {x : CommandEntry v.data v.event side} (hself : x.Self R.ctr)
+    {cx cx' : (side.commandContext v.data x.payload).den0}
+    (hcx : Ty.rel0 R.ctr (side.commandContext v.data x.payload) cx cx') :
+    RanRen R (execCommand a x cx) (execCommand a' x cx') := by
+  obtain ⟨-, -, hdec, hens⟩ := hself
   unfold execCommand
   dsimp only
-  have hcx : Ty.rel0 R.ctr (Ty.commandContext v.data v.caller x.payload) (ctx a.state a.state.data c i)
-      (ctx a'.state a'.state.data c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, from_zero ha.1.2.2.2.2.1, trivial⟩
-  have hd := hdec.fn (ctx a.state a.state.data c i, ()) (ctx a'.state a'.state.data c' i', ()) ⟨hcx, trivial⟩
+  have hd := hdec.fn (cx, ()) (cx', ()) ⟨hcx, trivial⟩
   revert hd
-  generalize x.decide.fn (ctx a.state a.state.data c i, ()) = dc
-  generalize x.decide.fn (ctx a'.state a'.state.data c' i', ()) = dc'
+  generalize x.decide.fn (cx, ()) = dc
+  generalize x.decide.fn (cx', ()) = dc'
   intro hd
   obtain ⟨⟨hdata, hmach, hpend, hnow, hf, hn⟩, hevs0, hout, hown⟩ := ha
   have ha1 : AccRen R { a with state := { a.state with fresh := a.state.fresh + 1 } }
@@ -217,20 +229,20 @@ theorem execCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' :
     generalize applyEvents _ evs' = b'
     intro hb
     show RanRen R (match broken _ with | _ :: _ => _ | [] => _) (match broken _ with | _ :: _ => _ | [] => _)
-    rw [broken_rulesAt_rel hens (x := afterCtx (ctx a.state a.state.data c i) b.state.data)
-      (x' := afterCtx (ctx a'.state a'.state.data c' i') b'.state.data) ⟨hcx, hb.1.1, trivial⟩]
-    cases broken (rulesAt x.ensures (afterCtx (ctx a'.state a'.state.data c' i') b'.state.data)) with
+    rw [broken_rulesAt_rel hens (x := afterCtx cx b.state.data) (x' := afterCtx cx' b'.state.data)
+      (afterCtx_rel hcx hb.1.1)]
+    cases broken (rulesAt x.ensures (afterCtx cx' b'.state.data)) with
     | cons n ns => rfl
     | nil => exact hb
   | .inr (.inl (j, ())), .inr (.inl (j', ())), ⟨hj, _⟩ => exact ⟨ha1, hj⟩
 
 theorem runCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a')
-    {x : CommandV v.data v.event v.caller} (hx : x ∈ v.commands) {i i' : x.payload.den0}
+    {x : OwnCommandV v.data v.event} (hx : x ∈ v.ownCommands) {i i' : x.payload.den0}
     (hi : Ty.rel0 R.ctr x.payload i i')
     {f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
     ExRen R (runCommand a x i f) (runCommand a' x i' f') := by
-  obtain ⟨-, hacc, -, -⟩ := (ho.equi.self R.ctr).commands x hx
-  have he := execCommand_ren ho hmo ha hx rel0_own hi
+  obtain ⟨-, hacc, -, -⟩ := (ho.equi.self R.ctr).ownCommands x hx
+  have he := execCommand_ren ho hmo ha ((ho.equi.self R.ctr).ownCommands x hx) (ownCtx_ren ha hi)
   unfold runCommand rulesBroken
   rw [broken_rulesAt_rel hacc hi]
   cases broken (rulesAt x.validates i') with
@@ -238,8 +250,8 @@ theorem runCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : 
   | nil =>
   dsimp only
   revert he
-  generalize execCommand a x own i = y
-  generalize execCommand a' x own i' = y'
+  generalize execCommand a x (ownCtx a.state a.state.data i) = y
+  generalize execCommand a' x (ownCtx a'.state a'.state.data i') = y'
   intro he
   match y, y', he with
   | .error _, .error _, h => exact h
@@ -249,7 +261,7 @@ theorem runCommand_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : 
     exact applyEvents_ren ho hmo (hf.fn (.inr (.inl (j, ())), ()) (.inr (.inl (j', ())), ()) ⟨⟨hj, trivial⟩, trivial⟩) hb
 
 theorem execQuery_ren (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') {x : QueryV v.data v.caller}
-    (hx : x ∈ v.queries) {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R.ctr (Ty.origin v.caller) c c')
+    (hx : x ∈ v.queries) {c c' : v.caller.den0} (hc : Ty.rel0 R.ctr v.caller c c')
     {i i' : x.payload.den0} (hi : Ty.rel0 R.ctr x.payload i i') :
     match execQuery s x c i, execQuery s' x c' i' with
     | .error rs, .error rs' => rs = rs'
@@ -264,19 +276,19 @@ theorem execQuery_ren (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') {
     exact hres.fn (queryContext s s.data c i, ()) (queryContext s' s'.data c' i', ())
       ⟨⟨hs.1, hc, hi, hs.2.2.2.1, trivial⟩, trivial⟩
 
-theorem runQuery_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {x : QueryV v.data v.caller}
-    (hx : x ∈ v.queries) {i i' : x.payload.den0} (hi : Ty.rel0 R.ctr x.payload i i')
+theorem runQuery_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {x : OwnQueryV v.data}
+    (hx : x ∈ v.ownQueries) {i i' : x.payload.den0} (hi : Ty.rel0 R.ctr x.payload i i')
     {f f' : Fun (Ty.fn [x.result] (.list v.event))} (hf : Fun.Rel R.ctr f f') :
     ExRen R (runQuery a x i f) (runQuery a' x i' f') := by
-  obtain ⟨-, hacc, hres⟩ := (ho.equi.self R.ctr).queries x hx
+  obtain ⟨-, hacc, hres⟩ := (ho.equi.self R.ctr).ownQueries x hx
   unfold runQuery rulesBroken
   rw [broken_rulesAt_rel hacc hi]
   cases broken (rulesAt x.validates i') with
   | cons n ns => rfl
   | nil =>
   obtain ⟨⟨hdata, hmach, hpend, hnow, hfr, hn⟩, hevs0, hout, hown⟩ := ha
-  exact applyEvents_ren ho hmo (hf.fn _ _ ⟨hres.fn (queryContext a.state a.state.data own i, ())
-      (queryContext a'.state a'.state.data own i', ()) ⟨⟨hdata, rel0_own, hi, hnow, trivial⟩, trivial⟩, trivial⟩)
+  exact applyEvents_ren ho hmo (hf.fn _ _ ⟨hres.fn (ownQueryContext a.state a.state.data i, ())
+      (ownQueryContext a'.state a'.state.data i', ()) ⟨⟨hdata, hi, hnow, trivial⟩, trivial⟩, trivial⟩)
     ⟨⟨hdata, hmach, hpend, hnow, from_succ hfr, hn⟩, hevs0, hout, hown⟩
 
 theorem runOwn_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {req req' : OwnSend v}
@@ -610,23 +622,24 @@ theorem begin_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State
   cases hx with
   | command i hc hi =>
     obtain ⟨hcl, hacc, -, -⟩ := (ho.equi.self R.ctr).commands _ (List.get_mem v.commands i)
-    have he := execCommand_ren ho hmo (AccRen.ofState hs) (List.get_mem _ _) (rel0_outside hc) hi
+    have he := execCommand_ren ho hmo (AccRen.ofState hs) ((ho.equi.self R.ctr).commands _ (List.get_mem _ _))
+      (ctx_ren (AccRen.ofState hs) hc hi)
     simp only [begin]
-    rw [admit_rel ho.equi hcl hacc (rel0_outside hc) hi]
-    cases admit (v.commands.get i).callers (v.commands.get i).validates (outside _) _ with
+    rw [admit_rel ho.equi hcl hacc hc hi]
+    cases admit (v.commands.get i).callers (v.commands.get i).validates _ _ with
     | some _ => rfl
     | none =>
     dsimp only
     revert he
-    generalize execCommand (v := v) _ _ _ _ = y
-    generalize execCommand (v := v) _ _ _ _ = y'
+    generalize execCommand (v := v) _ _ _ = y
+    generalize execCommand (v := v) _ _ _ = y'
     intro he
     match y, y', he with
     | .error _, .error _, h => exact h
     | .ok (.rejected _ _), .ok (.rejected _ _), ⟨_, hj⟩ => exact .mk hj
     | .ok (.accepted _), .ok (.accepted _), hb => exact hb
   | query i hc hi =>
-    have he := execQuery_ren ho hs (List.get_mem _ _) (rel0_outside hc) hi
+    have he := execQuery_ren ho hs (List.get_mem _ _) hc hi
     simp only [begin]
     revert he
     generalize execQuery s _ _ _ = y

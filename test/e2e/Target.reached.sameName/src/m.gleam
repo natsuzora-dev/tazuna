@@ -86,14 +86,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   }
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  Rejection,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, Rejection) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],

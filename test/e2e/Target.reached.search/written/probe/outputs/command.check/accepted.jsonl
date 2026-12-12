@@ -2,11 +2,11 @@
 {"caller":{"User":{}},"id":"1","in":"request","name":"open","payload":0}
 {"out":"response","outcome":"accepted","to":"1"}
 {"out":"event","value":{"Opened":{"h":1000}}}
-{"advance":778,"in":"clock"}
+{"advance":756,"in":"clock"}
 {"caller":{"User":{}},"id":"2","in":"request","name":"mark","payload":0}
 {"out":"response","outcome":"accepted","to":"2"}
-{"out":"event","value":{"Marked":{"at":828}}}
-{"advance":21,"in":"clock"}
+{"out":"event","value":{"Marked":{"at":806}}}
+{"advance":35,"in":"clock"}
 {"caller":{"User":{}},"id":"3","in":"request","name":"check","payload":0}
 {"out":"response","outcome":"accepted","to":"3"}
 {"out":"event","value":{"Hit":{}}}

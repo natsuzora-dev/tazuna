@@ -51,8 +51,8 @@ pub fn service() -> tazuna.Service(inventory.Data) {
     apply: apply,
     declarations: [
       tazuna.declare_command(restock()),
-      tazuna.declare_command(reserve()),
-      tazuna.declare_command(release()),
+      tazuna.declare_own_command(reserve()),
+      tazuna.declare_own_command(release()),
       tazuna.declare_command(pick()),
       tazuna.declare_query(stock_level()),
       tazuna.declare_topic(inventory.reservation_events()),
@@ -144,7 +144,6 @@ pub fn restock() -> tazuna.Command(
   shared.Caller,
   Restock,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Staff, [shared.Warehouse]),
@@ -169,24 +168,19 @@ pub fn restock() -> tazuna.Command(
 }
 
 /// Reserves every line of the order, or rejects with the SKUs short of stock.
-pub fn reserve() -> tazuna.Command(
+pub fn reserve() -> tazuna.OwnCommand(
   inventory.Data,
   Event,
-  shared.Caller,
   ReserveRequest,
   Rejection,
-  tazuna.OwnAllowed,
 ) {
-  tazuna.command(
-    callers: tazuna.own(),
+  tazuna.own_command(
     validates: [
       tazuna.rule("at_least_one_line", fn(payload: ReserveRequest) {
         bag.size(payload.lines) >= 1
       }),
     ],
-    decide: fn(
-      ctx: tazuna.CommandContext(inventory.Data, shared.Caller, ReserveRequest),
-    ) {
+    decide: fn(ctx: tazuna.OwnCommandContext(inventory.Data, ReserveRequest)) {
       use <- tazuna.require(
         table.get(ctx.data.reservations, ctx.payload.order) == Error(Nil),
         or: AlreadyReserved,
@@ -198,7 +192,7 @@ pub fn reserve() -> tazuna.Command(
     ensures: [
       tazuna.rule(
         "the_order_holds_its_lines",
-        fn(after: tazuna.After(inventory.Data, shared.Caller, ReserveRequest)) {
+        fn(after: tazuna.OwnAfter(inventory.Data, ReserveRequest)) {
           table.get(after.data.reservations, after.ctx.payload.order)
           == Ok(after.ctx.payload.lines)
         },
@@ -219,20 +213,15 @@ fn missing(
   )
 }
 
-pub fn release() -> tazuna.Command(
+pub fn release() -> tazuna.OwnCommand(
   inventory.Data,
   Event,
-  shared.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.OwnAllowed,
 ) {
-  tazuna.command(
-    callers: tazuna.own(),
+  tazuna.own_command(
     validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(inventory.Data, shared.Caller, tazuna.Id),
-    ) {
+    decide: fn(ctx: tazuna.OwnCommandContext(inventory.Data, tazuna.Id)) {
       use lines <- table.lookup(
         ctx.data.reservations,
         ctx.payload,
@@ -243,7 +232,7 @@ pub fn release() -> tazuna.Command(
     ensures: [
       tazuna.rule(
         "the_reservation_is_gone",
-        fn(after: tazuna.After(inventory.Data, shared.Caller, tazuna.Id)) {
+        fn(after: tazuna.OwnAfter(inventory.Data, tazuna.Id)) {
           table.get(after.data.reservations, after.ctx.payload) == Error(Nil)
         },
       ),
@@ -258,7 +247,6 @@ pub fn pick() -> tazuna.Command(
   shared.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Warehouse, []),
@@ -289,7 +277,6 @@ pub fn stock_level() -> tazuna.Query(
   shared.Caller,
   String,
   option.Option(Int),
-  tazuna.OutsideOnly,
 ) {
   tazuna.query(
     callers: tazuna.outside(shared.Staff, [shared.Warehouse]),

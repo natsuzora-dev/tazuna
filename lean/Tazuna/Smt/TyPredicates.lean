@@ -69,7 +69,7 @@ end
 mutual
 def Ty.siteAndHandleFree : Ty → Bool
   | .fn ps r => Ty.siteAndHandleFrees ps && Ty.siteAndHandleFree r
-  | .dsl .closure _ | .dsl .externalQuery _ | .dsl .command _ | .dsl .query _ => false
+  | .dsl .closure _ | .dsl .externalQuery _ | .dsl .command _ | .dsl .query _ | .dsl .ownCommand _ | .dsl .ownQuery _ => false
   | .dsl _ _ | .int | .str | .bool | .list _ | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .span
   | .id => true
 def Ty.siteAndHandleFrees : List Ty → Bool

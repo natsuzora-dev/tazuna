@@ -7,7 +7,6 @@ pub fn add() -> tazuna.Command(
   data.Caller,
   Int,
   tazuna.Never,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(data.User, []),

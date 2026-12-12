@@ -467,46 +467,36 @@ theorem react_rel (hv : v.Equivariant) {R : Renaming} {s s' : State v} (hs : Sta
     simp only [List.flatMap_cons]
     exact forall2_append (hx x List.mem_cons_self) (ih fun y hy => hx y (List.mem_cons_of_mem _ hy))
 
-theorem _root_.Tazuna.Ir.Ty.origin_comparable {c : Ty} (h : c.comparable = true) :
-    (Ty.origin c).comparable = true := by
-  simp [Ty.origin, Ty.comparable, Ty.comparabless, Ty.comparableFields, h]
-
-theorem rel0_outside {R : ValRen} {c : Ty} {x y : c.den0} (h : Ty.rel0 R c x y) :
-    Ty.rel0 R (Ty.origin c) (outside x) (outside y) := ⟨h, trivial⟩
-
-theorem rel0_own {R : ValRen} {c : Ty} : Ty.rel0 R (Ty.origin c) own own := ⟨⟩
-
-theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : List (Ty.origin v.caller).den0}
-    (hcl : Ty.rel0 R (.list (Ty.origin v.caller)) callers callers) {validates : List (RuleV i)}
-    (hacc : RuleV.Self R validates) {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R (Ty.origin v.caller) c c') {x x' : i.den0}
+theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : List v.caller.den0}
+    (hcl : Ty.rel0 R (.list v.caller) callers callers) {validates : List (RuleV i)}
+    (hacc : RuleV.Self R validates) {c c' : v.caller.den0} (hc : Ty.rel0 R v.caller c c') {x x' : i.den0}
     (hx : Ty.rel0 R i x x') : admit callers validates c x = admit callers validates c' x' := by
   unfold admit
-  rw [forall2_any (q := (Ty.origin v.caller).deq0 c')
-    (fun a b hab => Ty.rel0_deq (Ty.origin v.caller) (Ty.origin_comparable hv.caller) hc hab) hcl,
+  rw [forall2_any (q := v.caller.deq0 c') (fun a b hab => Ty.rel0_deq v.caller hv.caller hc hab) hcl,
     broken_rulesAt_rel hacc hx]
 
 theorem okNil_rel {R : ValRen} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil okNil := ⟨⟨⟩, trivial⟩
 
 theorem runOwn_lift [Runnable v] {P : ValRen} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
-    (hcmd : ∀ x ∈ v.commands, ∀ i i' : x.payload.den0, Ty.rel0 P x.payload i i' →
+    (hcmd : ∀ x ∈ v.ownCommands, ∀ i i' : x.payload.den0, Ty.rel0 P x.payload i i' →
       ∀ f f' : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)), Fun.Rel P f f' →
       Q (runCommand a x i f) (runCommand a' x i' f'))
-    (hqry : ∀ x ∈ v.queries, ∀ i i' : x.payload.den0, Ty.rel0 P x.payload i i' →
+    (hqry : ∀ x ∈ v.ownQueries, ∀ i i' : x.payload.den0, Ty.rel0 P x.payload i i' →
       ∀ f f' : Fun (Ty.fn [x.result] (.list v.event)), Fun.Rel P f f' →
       Q (runQuery a x i f) (runQuery a' x i' f'))
     {req req' : OwnSend v} (he : OwnRequestV.Rel P req.1 req'.1) : Q (runOwn a req) (runOwn a' req') := by
   obtain ⟨req, h⟩ := req
   obtain ⟨req', h'⟩ := req'
   cases he with
-  | command name c i j hval hf =>
+  | command name i j hval hf =>
     dsimp only [runOwn]
-    generalize (ownCommand (v := v) name i j).get h.2.1 = y
+    generalize (ownCommand (v := v) name i j).get h = y
     obtain ⟨x, hmem, hi, hj⟩ := y
     subst hi hj
     exact hcmd x hmem _ _ hval _ _ hf
-  | query name c i o hval hf =>
+  | query name i o hval hf =>
     dsimp only [runOwn]
-    generalize (ownQuery (v := v) name i o).get h.2.1 = y
+    generalize (ownQuery (v := v) name i o).get h = y
     obtain ⟨x, hmem, hi, ho⟩ := y
     subst hi ho
     exact hqry x hmem _ _ hval _ _ hf

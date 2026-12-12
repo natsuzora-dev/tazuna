@@ -949,7 +949,7 @@ theorem inLine_reads [Runnable v] (chk : Ir.Checked P v) {w : Recording v} {s : 
       ∀ a b, IdV.fresh a b ∈ x.ids ↔ IdV.fresh a b ∈ x'.ids := by
   have hid := idOf_of_bind hg hk
   have hnow : w.state.now = s.now := PartialBijection.point_eq hsame.2.2.2.1
-  have hreq := chk.requests
+  have hreq := (List.nodup_append.1 (List.nodup_append.1 chk.requests).1).1
   rw [List.nodup_append] at hreq
   have named : ∀ {ns : PartialBinding}, w.names.bind (x.ids) = ns → ∀ {ns' : PartialBinding}, ns'.Sub ns →
       ∀ a b s, ns'.idName (.fresh a b) = some s → w.names.ids.keyOf s = some (.fresh a b) := fun hn _ hs a b s h =>

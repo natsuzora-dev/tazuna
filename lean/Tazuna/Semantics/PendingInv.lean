@@ -232,8 +232,8 @@ theorem applyEvents_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (even
     obtain ⟨hs, he, hf⟩ := react_inv hv a.state ev ha
     exact ih _ (start_inv hP hv _ _ _ hs he hf)
 
-theorem execCommand_acc [Runnable v] (a : Acc v) (x : CommandV v.data v.event v.caller)
-    (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) {r : Ran v x.rejection} (h : execCommand a x caller payload = .ok r)
+theorem execCommand_acc [Runnable v] (a : Acc v) {side : Side} (x : CommandEntry v.data v.event side)
+    (cx : (side.commandContext v.data x.payload).den0) {r : Ran v x.rejection} (h : execCommand a x cx = .ok r)
     (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
     a' = { a with state := { a.state with fresh := a.state.fresh + 1 } } ∨
       ∃ evs, applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } evs = a' := by
@@ -245,15 +245,15 @@ theorem execCommand_acc [Runnable v] (a : Acc v) (x : CommandV v.data v.event v.
   · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact .inl rfl
 
 theorem execCommand_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
-    (x : CommandV v.data v.event v.caller) (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) {r : Ran v x.rejection}
-    (h : execCommand a x caller payload = .ok r) (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
+    {side : Side} (x : CommandEntry v.data v.event side) (cx : (side.commandContext v.data x.payload).den0) {r : Ran v x.rejection}
+    (h : execCommand a x cx = .ok r) (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
     PendingInv P a'.state := by
-  rcases execCommand_acc a x caller payload h a' ha' with rfl | ⟨_, rfl⟩
+  rcases execCommand_acc a x cx h a' ha' with rfl | ⟨_, rfl⟩
   · exact PendingInv.congr ha rfl
   · exact applyEvents_inv hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } (PendingInv.congr ha rfl)
 
 theorem runCommand_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
-    (x : CommandV v.data v.event v.caller) (payload : x.payload.den0)
+    (x : OwnCommandV v.data v.event) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) {a' : Acc v}
     (h : runCommand a x payload onResponse = .ok a') : PendingInv P a'.state := by
   simp only [runCommand, bind, Except.bind] at h
@@ -262,13 +262,13 @@ theorem runCommand_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : A
   split at h
   · cases h
   · rename_i r hr
-    have hi := execCommand_inv hP hv a ha x own payload hr
+    have hi := execCommand_inv hP hv a ha x _ hr
     split at h
     · cases h; exact applyEvents_inv hP hv _ _ (hi _ (.inl rfl))
     · cases h; exact applyEvents_inv hP hv _ _ (hi _ (.inr ⟨_, rfl⟩))
 
 theorem runQuery_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
-    (x : QueryV v.data v.caller) (payload : x.payload.den0)
+    (x : OwnQueryV v.data) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [x.result] (.list v.event))) {a' : Acc v}
     (h : runQuery a x payload onResponse = .ok a') : PendingInv P a'.state := by
   simp only [runQuery] at h
@@ -280,7 +280,7 @@ theorem runOwn_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v
     (req : OwnSend v) {a' : Acc v} (h : runOwn a req = .ok a') : PendingInv P a'.state := by
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
-  rcases h with ⟨x, _, -, _, _, _, rfl, h⟩ | ⟨x, _, _, _, _, rfl, h⟩
+  rcases h with ⟨x, _, _, _, _, rfl, h⟩ | ⟨x, _, _, _, _, rfl, h⟩
   · exact runCommand_inv hP hv a ha x _ _ h
   · exact runQuery_inv hP hv a ha x _ _ h
 
@@ -324,7 +324,7 @@ theorem applyEvents_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (ev
 
 theorem runOwn_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
     (hq : QueueOk P a) (req : OwnSend v) {a' : Acc v} (h : runOwn a req = .ok a') : QueueOk P a' := by
-  have hcmd : ∀ (x : CommandV v.data v.event v.caller) payload onResponse,
+  have hcmd : ∀ (x : OwnCommandV v.data v.event) payload onResponse,
       runCommand a x payload onResponse = .ok a' → QueueOk P a' := by
     intro x payload onResponse h
     simp only [runCommand, bind, Except.bind] at h
@@ -335,15 +335,15 @@ theorem runOwn_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc
     · rename_i r hr
       have hq1 : ∀ a1, (r = .accepted a1 ∨ ∃ j, r = .rejected a1 j) → PendingInv P a1.state ∧ QueueOk P a1 := by
         intro a1 ha1
-        refine ⟨execCommand_inv hP hv a ha x own payload hr a1 ha1, ?_⟩
-        rcases execCommand_acc a x own payload hr a1 ha1 with rfl | ⟨_, rfl⟩
+        refine ⟨execCommand_inv hP hv a ha x _ hr a1 ha1, ?_⟩
+        rcases execCommand_acc a x _ hr a1 ha1 with rfl | ⟨_, rfl⟩
         · exact hq
         · exact applyEvents_queue hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } }
             (PendingInv.congr ha rfl) hq
       split at h
       · cases h; obtain ⟨h1, h2⟩ := hq1 _ (.inl rfl); exact applyEvents_queue hP hv _ _ h1 h2
       · cases h; obtain ⟨h1, h2⟩ := hq1 _ (.inr ⟨_, rfl⟩); exact applyEvents_queue hP hv _ _ h1 h2
-  have hqry : ∀ (x : QueryV v.data v.caller) payload onResponse,
+  have hqry : ∀ (x : OwnQueryV v.data) payload onResponse,
       runQuery a x payload onResponse = .ok a' → QueueOk P a' := by
     intro x payload onResponse h
     simp only [runQuery] at h
@@ -352,7 +352,7 @@ theorem runOwn_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc
     · cases h; exact applyEvents_queue hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ⟨ha.1, ha.2⟩ hq
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
-  rcases h with ⟨x, _, -, _, _, _, rfl, h⟩ | ⟨x, _, _, _, _, rfl, h⟩
+  rcases h with ⟨x, _, _, _, _, rfl, h⟩ | ⟨x, _, _, _, _, rfl, h⟩
   · exact hcmd _ _ _ h
   · exact hqry _ _ _ h
 
@@ -383,7 +383,7 @@ theorem Step.begins_stepInv {P : List AnySite} {v : ServiceV} [Runnable v]
     exact start_inv hP hv { state := s' } reqs _ hf'.1 hf'.2.1 hf'.2.2
   cases x with
   | query => exact hi.elim
-  | command i caller payload => exact execCommand_inv hP hv _ hs _ _ _ hi.2 a (.inl rfl)
+  | command i caller payload => exact execCommand_inv hP hv _ hs _ _ hi.2 a (.inl rfl)
   | response to w =>
     obtain ⟨_, value⟩ := w
     obtain ⟨p, _, -, -, happ⟩ := hi

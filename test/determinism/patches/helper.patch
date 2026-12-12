@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -48,8 +48,7 @@
+@@ -41,8 +41,7 @@
      callers: tazuna.outside(User, []),
      validates: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
      decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
@@ -10,7 +10,7 @@
      },
      ensures: [
        tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
-@@ -59,6 +58,11 @@
+@@ -52,6 +51,11 @@
    )
  }
  
@@ -19,6 +19,6 @@
 +  Ok([Added(amount)])
 +}
 +
- fn audit() -> tazuna.Command(
-   Data,
-   Event,
+ fn audit() -> tazuna.OwnCommand(Data, Event, Int, tazuna.Never) {
+   tazuna.own_command(
+     validates: [],

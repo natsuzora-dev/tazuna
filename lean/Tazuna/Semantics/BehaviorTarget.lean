@@ -74,16 +74,16 @@ theorem mem_nullaryVals : (vs : List (Alt Ty)) → {xs : List (Ty.semAltsWith Ds
     | .inr y => exact List.mem_cons_of_mem _ (List.mem_map_of_mem (mem_nullaryVals vs hys y))
   | ⟨_, _ :: _⟩ :: _, _, h, _ => by simp [nullaryVals] at h
 
-/-- Whether `callers` lists `Outside` of every value of the caller type `c`. Only a custom type whose variants have
+/-- Whether `callers` lists every value of the caller type `c`. Only a custom type whose variants have
 no fields is read as listed whole; for any other type a target stays, at worst unreachable. -/
-def coversOutside : (c : Ty) → List (Ty.origin c).den0 → Bool
+def coversOutside : (c : Ty) → List c.den0 → Bool
   | .adt _ _ vs, callers => match nullaryVals vs with
-    | some xs => xs.all fun x => callers.any ((Ty.semWith Dsl.base (Ty.origin (.adt _ _ vs))).2 (Step.outside x))
+    | some xs => xs.all fun x => callers.any ((Ty.semWith Dsl.base (.adt _ _ vs)).2 x)
     | none => false
   | _, _ => false
 
-theorem coversOutside_sound : (c : Ty) → {callers : List (Ty.origin c).den0} → coversOutside c callers = true →
-    ∀ x : c.den0, callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = true
+theorem coversOutside_sound : (c : Ty) → {callers : List c.den0} → coversOutside c callers = true →
+    ∀ x : c.den0, callers.any ((Ty.semWith Dsl.base c).2 x) = true
   | .adt _ _ vs, callers, h, x => by
     simp only [coversOutside] at h
     cases hxs : nullaryVals vs with
@@ -93,18 +93,15 @@ theorem coversOutside_sound : (c : Ty) → {callers : List (Ty.origin c).den0} �
   | .bag _, _, h, _ | .table _ _, _, h, _ | .point _, _, h, _ | .id, _, h, _ | .dsl _ _, _, h, _ => by
     simp [coversOutside] at h
 
-def hasOutside {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
-  callers.any fun
-    | .inl _ => true
-    | .inr _ => false
+/-- Whether the callers list some outside caller. -/
+def hasOutside {c : Ty} (callers : List c.den0) : Bool := !callers.isEmpty
 
-theorem hasOutside_of_any {c : Ty} {callers : List (Ty.origin c).den0} {x : c.den0}
-    (h : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = true) : hasOutside callers = true := by
-  obtain ⟨o, ho, he⟩ := List.any_eq_true.1 h
-  refine List.any_eq_true.2 ⟨o, ho, ?_⟩
-  match o, he with
-  | .inl _, _ => rfl
-  | .inr _, he => cases he
+theorem hasOutside_of_any {c : Ty} {callers : List c.den0} {x : c.den0}
+    (h : callers.any ((Ty.semWith Dsl.base c).2 x) = true) : hasOutside callers = true := by
+  obtain ⟨o, ho, -⟩ := List.any_eq_true.1 h
+  cases callers with
+  | nil => cases ho
+  | cons => rfl
 
 end Origins
 
@@ -149,7 +146,7 @@ def classes (x : Input v) (r : Result v) : List BehaviorTarget :=
 /-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`, where some
 outside caller is listed: an origin it does not list unless every outside caller is listed (`coversOutside`), then
 each rule name. -/
-def invalidTargets (rules : RuleNames) (of : RequestKind) (request : String) (c : Ty) (callers : List (Ty.origin c).den0) :
+def invalidTargets (rules : RuleNames) (of : RequestKind) (request : String) (c : Ty) (callers : List c.den0) :
     List BehaviorTarget :=
   if hasOutside callers then
     (if coversOutside c callers then [] else [.invalidCallers of request]) ++ (rules request).map (.invalidRules of request)
@@ -218,18 +215,18 @@ theorem applyEvents_sent [Runnable v] {base : List (Pending v.event)} {outs : Li
   | [], _, h => h
   | _ :: evs, _, h => by rw [applyEvents_cons]; exact applyEvents_sent evs _ (start_sent _ _ _ h)
 
-theorem execCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (x : CommandV v.data v.event v.caller)
-    (c : (Ty.origin v.caller).den0) (i : x.payload.den0) (h : Sent base outs a) :
-    (∀ b, execCommand a x c i = .ok (.accepted b) → Sent base outs b) ∧
-    (∀ b j, execCommand a x c i = .ok (.rejected b j) → Sent base outs b) := by
+theorem execCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} {side : Side} (a : Acc v)
+    (x : CommandEntry v.data v.event side) (cx : (side.commandContext v.data x.payload).den0) (h : Sent base outs a) :
+    (∀ b, execCommand a x cx = .ok (.accepted b) → Sent base outs b) ∧
+    (∀ b j, execCommand a x cx = .ok (.rejected b j) → Sent base outs b) := by
   have ha : Sent base outs ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) := h
   unfold execCommand
   simp only
-  generalize x.decide.fn (ctx a.state a.state.data c i, ()) = d
+  generalize x.decide.fn (cx, ()) = d
   match d with
   | .inl (evs, ()) =>
     simp only
-    cases broken (rulesAt x.ensures (afterCtx (ctx a.state a.state.data c i)
+    cases broken (rulesAt x.ensures (afterCtx cx
       (applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } evs).state.data)) with
     | cons n ns => exact ⟨fun _ hb => by simp at hb, fun _ _ hb => by simp at hb⟩
     | nil =>
@@ -238,7 +235,7 @@ theorem execCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : Li
       exact hb ▸ applyEvents_sent _ _ ha
   | .inr (.inl (j, ())) => exact ⟨fun _ hb => (by cases hb), fun b j hb => (by cases hb; exact ha)⟩
 
-theorem runCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} {a b : Acc v} {x : CommandV v.data v.event v.caller}
+theorem runCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} {a b : Acc v} {x : OwnCommandV v.data v.event}
     {i : x.payload.den0} {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
     (h : Sent base outs a) (hb : runCommand a x i f = .ok b) : Sent base outs b := by
   unfold runCommand at hb
@@ -249,15 +246,15 @@ theorem runCommand_sent [Runnable v] {base : List (Pending v.event)} {outs : Lis
   · cases hb
   · rename_i r hr
     cases r with
-    | accepted a1 => cases hb; exact applyEvents_sent _ _ ((execCommand_sent a _ _ _ h).1 a1 hr)
-    | rejected a1 j => cases hb; exact applyEvents_sent _ _ ((execCommand_sent a _ _ _ h).2 a1 j hr)
+    | accepted a1 => cases hb; exact applyEvents_sent _ _ ((execCommand_sent a _ _ h).1 a1 hr)
+    | rejected a1 j => cases hb; exact applyEvents_sent _ _ ((execCommand_sent a _ _ h).2 a1 j hr)
 
 theorem runOwn_sent [Runnable v] {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (e : OwnSend v)
     (h : Sent base outs a) : ∀ b, runOwn a e = .ok b → Sent base outs b := by
   intro b hb
   obtain ⟨e, _⟩ := e
   replace hb := runOwn_cases hb
-  rcases hb with ⟨x, _, -, _, _, _, rfl, hb⟩ | ⟨x, _, _, _, _, rfl, hb⟩
+  rcases hb with ⟨x, _, _, _, _, rfl, hb⟩ | ⟨x, _, _, _, _, rfl, hb⟩
   · exact runCommand_sent h hb
   · unfold runQuery at hb
     split at hb
@@ -291,7 +288,7 @@ theorem step_sent [Runnable v] (s : State v) (x : Input v) :
   have hc := cascade_inv hb
   cases x with
   | command i caller payload =>
-    exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _) ((execCommand_sent _ _ _ _ (h0 s)).1 a hc.2)
+    exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _) ((execCommand_sent _ _ _ (h0 s)).1 a hc.2)
   | query => exact hc.elim
   | response to w =>
     obtain ⟨t, value⟩ := w
@@ -330,13 +327,13 @@ theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) 
 section
 variable {v : ServiceV}
 
-theorem execCommand_rejected [Runnable v] {a b : Acc v} {x : CommandV v.data v.event v.caller} {c : (Ty.origin v.caller).den0}
-    {i : x.payload.den0} {j : x.rejection.den0} (h : execCommand a x c i = .ok (.rejected b j)) :
+theorem execCommand_rejected [Runnable v] {side : Side} {a b : Acc v} {x : CommandEntry v.data v.event side}
+    {cx : (side.commandContext v.data x.payload).den0} {j : x.rejection.den0} (h : execCommand a x cx = .ok (.rejected b j)) :
     ∃ cx, x.decide.fn (cx, ()) = .inr (.inl (j, ())) := by
   unfold execCommand at h
   dsimp only at h
-  refine ⟨ctx a.state a.state.data c i, ?_⟩
-  generalize x.decide.fn (ctx a.state a.state.data c i, ()) = d at h ⊢
+  refine ⟨cx, ?_⟩
+  generalize x.decide.fn (cx, ()) = d at h ⊢
   match d with
   | .inl (evs, ()) => simp only at h; split at h <;> cases h
   | .inr (.inl (j', ())) => cases h; rfl
@@ -344,7 +341,7 @@ theorem execCommand_rejected [Runnable v] {a b : Acc v} {x : CommandV v.data v.e
 theorem step_command_outcome [Runnable v] (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
     (payload : (v.commands.get i).payload.den0) :
     (∀ w, (step v s (.command i caller payload)).outcome = .halted (.invalid w) →
-      admit (v.commands.get i).callers (v.commands.get i).validates (outside caller) payload = some w) ∧
+      admit (v.commands.get i).callers (v.commands.get i).validates caller payload = some w) ∧
     (∀ w, (step v s (.command i caller payload)).outcome = .halted (.rejected w) →
       ∃ cx j, w = ⟨(v.commands.get i).rejection, j⟩ ∧
         (v.commands.get i).decide.fn (cx, ()) = .inr (.inl (j, ()))) := by
@@ -359,7 +356,7 @@ theorem step_command_outcome [Runnable v] (s : State v) (i : Fin v.commands.leng
 theorem step_query_outcome [Runnable v] (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (payload : (v.queries.get i).payload.den0) (w : Inadmissible)
     (h : (step v s (.query i caller payload)).outcome = .halted (.invalid w)) :
-    admit (v.queries.get i).callers (v.queries.get i).validates (outside caller) payload = some w := by
+    admit (v.queries.get i).callers (v.queries.get i).validates caller payload = some w := by
   obtain ⟨hl, hb, hs⟩ := query_done s i caller payload
   rw [hs] at h
   obtain ⟨w', rfl, he⟩ | ⟨o, rfl, -⟩ := done_inv hb <;> cases h
@@ -369,18 +366,18 @@ theorem step_query_outcome [Runnable v] (s : State v) (i : Fin v.queries.length)
   · cases he
 
 
-theorem admit_callers {i : Ty} {callers : List (Ty.origin v.caller).den0} {validates : List (RuleV i)}
-    {caller : (Ty.origin v.caller).den0} {payload : i.den0} (h : admit callers validates caller payload = some .callers) :
-    callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = false := by
+theorem admit_callers {i : Ty} {callers : List v.caller.den0} {validates : List (RuleV i)}
+    {caller : v.caller.den0} {payload : i.den0} (h : admit callers validates caller payload = some .callers) :
+    callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = false := by
   unfold admit at h
   split at h
   · split at h <;> cases h
   · rename_i ha; simpa using ha
 
-theorem admit_rules {i : Ty} {callers : List (Ty.origin v.caller).den0} {validates : List (RuleV i)}
-    {caller : (Ty.origin v.caller).den0} {payload : i.den0} {rs : List String}
+theorem admit_rules {i : Ty} {callers : List v.caller.den0} {validates : List (RuleV i)}
+    {caller : v.caller.den0} {payload : i.den0} {rs : List String}
     (h : admit callers validates caller payload = some (.rules rs)) :
-    callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true ∧ rs = broken (rulesAt validates payload) := by
+    callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = true ∧ rs = broken (rulesAt validates payload) := by
   unfold admit at h
   split at h
   · rename_i ha
@@ -392,9 +389,9 @@ theorem admit_rules {i : Ty} {callers : List (Ty.origin v.caller).den0} {validat
 theorem step_command_admitted [Runnable v] (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
     (payload : (v.commands.get i).payload.den0)
     (h : ∀ w, (step v s (.command i caller payload)).outcome ≠ .halted (.invalid w)) :
-    (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = true := by
-  cases hany : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller))
-  · have had : admit (v.commands.get i).callers (v.commands.get i).validates (outside caller) payload = some .callers := by
+    (v.commands.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = true := by
+  cases hany : (v.commands.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller)
+  · have had : admit (v.commands.get i).callers (v.commands.get i).validates caller payload = some .callers := by
       unfold admit; rw [hany]; rfl
     exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, had]) (h .callers)
   · rfl
@@ -404,29 +401,29 @@ fresh counter every command input advances changes, and nothing is emitted or se
 theorem step_command_own [Runnable v] (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
     (payload : (v.commands.get i).payload.den0) (h : hasOutside (v.commands.get i).callers = false) :
     step v s (.command i caller payload) = ⟨{ s with fresh := s.fresh + 1 }, .halted (.invalid .callers), [], []⟩ := by
-  have hany : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = false :=
+  have hany : (v.commands.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = false :=
     Bool.eq_false_iff.2 fun ha => absurd (hasOutside_of_any ha) (by rw [h]; nofun)
-  have had : admit (v.commands.get i).callers (v.commands.get i).validates (outside caller) payload = some .callers := by
+  have had : admit (v.commands.get i).callers (v.commands.get i).validates caller payload = some .callers := by
     unfold admit; rw [hany]; rfl
   simp only [step, Step.begin, Step.Begun.finish_done, had, Step.haltState]
 
 theorem step_query_admitted [Runnable v] (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (payload : (v.queries.get i).payload.den0)
     (h : ∀ w, (step v s (.query i caller payload)).outcome ≠ .halted (.invalid w)) :
-    (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = true := by
-  cases hany : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller))
-  · have had : admit (v.queries.get i).callers (v.queries.get i).validates (outside caller) payload = some .callers := by
+    (v.queries.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = true := by
+  cases hany : (v.queries.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller)
+  · have had : admit (v.queries.get i).callers (v.queries.get i).validates caller payload = some .callers := by
       unfold admit; rw [hany]; rfl
-    have hex : execQuery s (v.queries.get i) (outside caller) payload = .error .callers := by
+    have hex : execQuery s (v.queries.get i) caller payload = .error .callers := by
       unfold execQuery; rw [had]
     exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, hex]) (h .callers)
   · rfl
 
 end
 
-theorem invalidCaller_covered {rules : RuleNames} {of : RequestKind} {name : String} {c : Ty} {callers : List (Ty.origin c).den0}
+theorem invalidCaller_covered {rules : RuleNames} {of : RequestKind} {name : String} {c : Ty} {callers : List c.den0}
     {x : c.den0} (ho : hasOutside callers = true)
-    (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = false) :
+    (hany : callers.any ((Ty.semWith Dsl.base c).2 x) = false) :
     .invalidCallers of name ∈ invalidTargets rules of name c callers := by
   have hc : coversOutside c callers = false := by
     cases hcv : coversOutside c callers
@@ -434,8 +431,8 @@ theorem invalidCaller_covered {rules : RuleNames} {of : RequestKind} {name : Str
     · rw [coversOutside_sound c hcv x] at hany; cases hany
   simp [invalidTargets, hc, ho]
 
-theorem invalidRule_covered {rules : RuleNames} {of : RequestKind} {name n : String} {c : Ty} {callers : List (Ty.origin c).den0}
-    {x : c.den0} (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = true)
+theorem invalidRule_covered {rules : RuleNames} {of : RequestKind} {name n : String} {c : Ty} {callers : List c.den0}
+    {x : c.den0} (hany : callers.any ((Ty.semWith Dsl.base c).2 x) = true)
     (hn : n ∈ rules name) :
     .invalidRules of name n ∈ invalidTargets rules of name c callers := by
   have ho := hasOutside_of_any hany
@@ -555,7 +552,7 @@ def BehaviorTarget.byQuery : BehaviorTarget → Bool
   | _ => false
 
 theorem invalidCaller_of_invalidTargets {rules : RuleNames} {of k : RequestKind} {request r : String} {c : Ty}
-    {callers : List (Ty.origin c).den0} (h : BehaviorTarget.invalidCallers k r ∈ invalidTargets rules of request c callers) :
+    {callers : List c.den0} (h : BehaviorTarget.invalidCallers k r ∈ invalidTargets rules of request c callers) :
     k = of ∧ r = request ∧ hasOutside callers = true := by
   unfold invalidTargets at h
   split at h

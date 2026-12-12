@@ -66,23 +66,19 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
   match (senv.owns key hk).1 with
   | .command x hx Γ site htys =>
     let (cc, _) ← CommandCode.of L x
-    let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.structureFree.origin x.callers)
-    let ot := ownOriginT L senv.origin
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
     let (o, c) ← encodeOwnCommand L v shs senv x hx cc (senv.own hk (by simp [htys]))
-      (senv.own hk (by simp [htys])) site σ apply ks data now fresh n q ot (.sel senv.dE (nR + j) 0 req) xs
+      (senv.own hk (by simp [htys])) site σ apply data now fresh n q (.sel senv.dE (nR + j) 0 req) xs
     let fault : Term .bool := .or (.not o.callerOk)
       (.or (.not (allT (o.rules.map (·.2)))) (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))
     pure ⟨⟨.command x.name o,
       ⟨fault, o.done, .add fresh (.int 1)⟩⟩, c⟩
   | .query x hx Γ site htys =>
     let (qc, _) ← QueryCode.of L x
-    let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.structureFree.origin x.callers)
-    let ot := ownOriginT L senv.origin
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 req) 0
-    let (o, c) ← encodeOwnQuery L v shs senv x hx qc site σ apply ks data now n q ot (.sel senv.dE (nR + j) 0 req) xs
+    let (o, c) ← encodeOwnQuery L v shs senv x hx qc site σ apply data now n q (.sel senv.dE (nR + j) 0 req) xs
     pure ⟨⟨.query x.name o, ⟨o.inadmissible, o.responded, .add fresh (.int 1)⟩⟩,
       c⟩
 
@@ -107,16 +103,16 @@ end
 section
 variable {v : ServiceV}
 
-def ownCommandFits (S : Ty → Nat) (s : State v) (x : CommandV v.data v.event v.caller)
+def ownCommandFits (S : Ty → Nat) (s : State v) (x : OwnCommandV v.data v.event)
     (payload : x.payload.den0) (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Prop :=
-  let ctx := Step.ctx s s.data Step.own payload
+  let ctx := Step.ownCtx s s.data payload
   RuleV.appFits S x.validates payload ∧
     (Step.broken (rulesAt x.validates payload) = [] →
       x.decide.appFits S (ctx, ()) ∧ ownDecidedFits S { s with fresh := s.fresh + 1 } x ctx oa (x.decide.fn (ctx, ())))
 
-def ownQueryFits (S : Ty → Nat) (s : State v) (x : QueryV v.data v.caller)
+def ownQueryFits (S : Ty → Nat) (s : State v) (x : OwnQueryV v.data)
     (payload : x.payload.den0) (oa : Fun (Ty.fn [x.result] (.list v.event))) : Prop :=
-  let ctx := Step.queryContext s s.data Step.own payload
+  let ctx := Step.ownQueryContext s s.data payload
   RuleV.appFits S x.validates payload ∧
     (Step.broken (rulesAt x.validates payload) = [] →
       x.resolve.appFits S (ctx, ()) ∧ (oa.fits S).1 ∧ oa.appFits S ⟨x.resolve.fn (ctx, ()), ()⟩ ∧
@@ -125,11 +121,11 @@ def ownQueryFits (S : Ty → Nat) (s : State v) (x : QueryV v.data v.caller)
 /-- What an own request's run reads fits the layout's bounds: the command or query it runs, as `Step.runOwn` reads it
 off the request's `OwnOk`. -/
 def ownFits (S : Ty → Nat) (s : State v) : OwnSend v → Prop
-  | ⟨.command name _ i j value onResponse, h⟩ =>
-    match (Step.ownCommand (v := v) name i j).get h.2.1 with
+  | ⟨.command name i j value onResponse, h⟩ =>
+    match (Step.ownCommand (v := v) name i j).get h with
     | ⟨x, _, hi, hj⟩ => ownCommandFits S s x (cast (congrArg Ty.den0 hi) value) (hj ▸ onResponse)
-  | ⟨.query name _ i o value onResponse, h⟩ =>
-    match (Step.ownQuery (v := v) name i o).get h.2.1 with
+  | ⟨.query name i o value onResponse, h⟩ =>
+    match (Step.ownQuery (v := v) name i o).get h with
     | ⟨x, _, hi, ho⟩ => ownQueryFits S s x (cast (congrArg Ty.den0 hi) value) (ho ▸ onResponse)
 
 end
@@ -199,31 +195,28 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
   rw [hsh] at hfit
   obtain ⟨x, hxok⟩ := x
   cases key with
-  | command e name c0 i jj a0 =>
+  | command e name i jj a0 =>
     cases x with
     | query => exact hkey.elim
-    | command name' c' i' j' value onResponse =>
-    obtain ⟨rfl, rfl, rfl, rfl, hsite, hΓ, vi, va, rfl, hvi, hva⟩ := hkey
-    obtain ⟨⟨hc⟩, ehc⟩ := Option.isSome_iff_exists.1 hxok.1
-    obtain ⟨xx, exx⟩ := Option.isSome_iff_exists.1 hxok.2.1
-    have hown := hxok.2.2 xx.1 xx.2.1 (Step.ownCommand_name exx)
+    | command name' i' j' value onResponse =>
+    obtain ⟨rfl, rfl, rfl, hsite, hΓ, vi, va, rfl, hvi, hva⟩ := hkey
+    obtain ⟨xx, exx⟩ := Option.isSome_iff_exists.1 hxok
     unfold ownShape at hsh
     unfold ownFits
     dsimp only [Step.runOwn]
-    rw [Option.get_of_eq_some hxok.2.1 exx]
-    simp only [ehc, exx] at hsh ⊢
+    rw [Option.get_of_eq_some hxok exx]
+    simp only [exx] at hsh ⊢
     obtain ⟨x, hmem, hi, hj⟩ := xx
-    subst hc hi hj
+    subst hi hj
     dsimp only at hsh ⊢
     split at hsh
     case h_2 hsf => exact absurd hsf (siteFor_reach hreach.1 hsite hΓ)
     rename_i Γ s hsf
     cases hsh
     obtain ⟨⟨cc, cx⟩, hcc, henc⟩ := bind_ok.1 henc
-    obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have hd := CommandV.structureFree x
+    have hd := CommandEntry.structureFree x
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
     obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onResponse
     dsimp only at hsite hΓ
@@ -234,14 +227,12 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
     have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.externalsOf v.event).length + j) 1 req) 0) :=
       tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relStructureFrees_up _ s.hΓ oenv vals' hrds)
-    have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
-    have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.payload (Ty.up _ hd.payload value)
         ((Term.sel (s := L.sort x.payload) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 req).denote M)
       rw [hsel 0 rfl]; exact relStructureFree_up _ _ _ _ hvi
-    have E := ownCommand_encode chk hshs hshp a x hown value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
-      (notFn_of_holdsFns s.hF) hks' senv hdata hnow hfresh hn hq hms hsc hsi hoe
+    have E := ownCommand_encode chk hshs hshp a x value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
+      (notFn_of_holdsFns s.hF) senv hdata hnow hfresh hn hq hms hsi hoe
     simp only [cast_eq]
     rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]
     refine ⟨E.2.1, fun hc => ?_⟩
@@ -267,31 +258,28 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
           · rfl
         rw [hnone]
         exact H
-  | query e name c0 i o a0 =>
+  | query e name i o a0 =>
     cases x with
     | command => exact hkey.elim
-    | query name' c' i' j' value onResponse =>
-    obtain ⟨rfl, rfl, rfl, rfl, hsite, hΓ, vi, va, rfl, hvi, hva⟩ := hkey
-    obtain ⟨⟨hc⟩, ehc⟩ := Option.isSome_iff_exists.1 hxok.1
-    obtain ⟨xx, exx⟩ := Option.isSome_iff_exists.1 hxok.2.1
-    have hown := hxok.2.2 xx.1 xx.2.1 (Step.ownQuery_name exx)
+    | query name' i' j' value onResponse =>
+    obtain ⟨rfl, rfl, rfl, hsite, hΓ, vi, va, rfl, hvi, hva⟩ := hkey
+    obtain ⟨xx, exx⟩ := Option.isSome_iff_exists.1 hxok
     unfold ownShape at hsh
     unfold ownFits
     dsimp only [Step.runOwn]
-    rw [Option.get_of_eq_some hxok.2.1 exx]
-    simp only [ehc, exx] at hsh ⊢
+    rw [Option.get_of_eq_some hxok exx]
+    simp only [exx] at hsh ⊢
     obtain ⟨x, hmem, hi, hj⟩ := xx
-    subst hc hi hj
+    subst hi hj
     dsimp only at hsh ⊢
     split at hsh
     case h_2 hsf => exact absurd hsf (siteFor_reach hreach.1 hsite hΓ)
     rename_i Γ s hsf
     cases hsh
     obtain ⟨⟨qc, cx⟩, hqc, henc⟩ := bind_ok.1 henc
-    obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have hd := QueryV.structureFree x
+    have hd := QueryEntry.structureFree x
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
     obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onResponse
     dsimp only at hsite hΓ
@@ -302,15 +290,13 @@ theorem ownKind_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
     have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.externalsOf v.event).length + j) 1 req) 0) :=
       tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relStructureFrees_up _ s.hΓ oenv vals' hrds)
-    have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
-    have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.payload (Ty.up _ hd.payload value)
         ((Term.sel (s := L.sort x.payload) senv.dE ((L.externalsOf v.event).length + j) 0 req).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 req).denote M)
       rw [hsel 0 rfl]; exact relStructureFree_up _ _ _ _ hvi
-    have E := ownQuery_encode chk hshs hshp a x hown value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
-      (notFn_of_holdsFns s.hF) (chk.outputs x hmem) hks' senv
-      hdata hnow hfresh hn hq hms hsc hsi hoe
+    have E := ownQuery_encode chk hshs hshp a x value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
+      (notFn_of_holdsFns s.hF) (chk.ownOutputs x hmem) senv
+      hdata hnow hfresh hn hq hms hsi hoe
     simp only [cast_eq]
     rw [show (⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ : Fun _) = s.fn oenv from hA]
     refine ⟨E.2.1, fun hc => ?_⟩
@@ -554,7 +540,7 @@ theorem ownStep_encode [Runnable v] {P : List AnySite} (chk : Checked P v)
       simp only [Option.all_some, List.contains_iff_mem]
       generalize x.1 = y at hkey hs
       cases key <;> cases y <;> simp only [OwnKey.Holds] at hkey <;>
-        first | exact hkey.elim | (obtain ⟨-, -, -, -, hsite, -⟩ := hkey; simpa [OwnKey.response, OwnRequestV.site, hsite] using hs)
+        first | exact hkey.elim | (obtain ⟨-, -, -, hsite, -⟩ := hkey; simpa [OwnKey.response, OwnRequestV.site, hsite] using hs)
   obtain ⟨kk, hkk, hR⟩ := forall2_getElem? hF hzk
   obtain ⟨⟨⟨ko, st⟩, c⟩, hkind, hR⟩ := bind_ok.1 hR
   cases pure_ok.1 hR

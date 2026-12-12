@@ -41,6 +41,7 @@ structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   reach : v.Reach P
   keys : ∀ m ∈ v.machines, m.key.orderable = true ∧ m.key.ordered = true
   outputs : ∀ x ∈ v.queries, x.result.isFn = false
+  ownOutputs : ∀ x ∈ v.ownQueries, x.result.isFn = false
   stored : v.data.isPlain = true ∧ ∀ m ∈ v.machines, m.state.isPlain = true
   sends : ∀ h ∈ v.sentHandles, v.lists h = true
   /-- Not a rule of check's: the loader builds every type of a program's values from the type table, and the program
@@ -52,7 +53,8 @@ structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   /-- Not a rule of check's either: check's wireType rule leaves no function or fresh-id source on the wire
   (`wireTys_isPlain`), and loading gives the rest (`wireOk_of`). -/
   wire : v.wireOk = true
-  requests : (v.commands.map (·.name) ++ v.queries.map (·.name)).Nodup
+  requests : (v.commands.map (·.name) ++ v.queries.map (·.name) ++ v.ownCommands.map (·.name) ++
+    v.ownQueries.map (·.name)).Nodup
   declaredOnce : (v.declared.map fun xd => (xd.1, xd.2.name)).Nodup
   subscriptions : v.eventNames.Nodup
   machineNames : (v.machines.map (·.name)).Nodup
@@ -293,13 +295,18 @@ theorem line_ok {T : List TypeDecl} {v : ServiceV} (hw : v.TysWithin (Ty.Ok T tr
     (h : (what, t) ∈ v.lineTypes) : Ty.Ok T true t := by
   simp only [ServiceV.lineTypes, List.mem_append, List.mem_cons, List.mem_flatMap, Prod.mk.injEq, List.not_mem_nil,
     or_false] at h
-  rcases h with ((⟨-, rfl⟩ | ⟨-, rfl⟩) | ⟨c, hc, (⟨-, rfl⟩ | ⟨-, rfl⟩)⟩) | ⟨q, hq, (⟨-, rfl⟩ | ⟨-, rfl⟩)⟩
+  rcases h with (((((⟨-, rfl⟩ | ⟨-, rfl⟩) | ⟨c, hc, (⟨-, rfl⟩ | ⟨-, rfl⟩)⟩) | ⟨q, hq, (⟨-, rfl⟩ | ⟨-, rfl⟩)⟩) |
+    ⟨c, hc, (⟨-, rfl⟩ | ⟨-, rfl⟩)⟩) | ⟨q, hq, (⟨-, rfl⟩ | ⟨-, rfl⟩)⟩)
   · exact hw.decl.caller
   · exact hw.decl.event
   · exact (hw.command hc).1
   · exact (hw.command hc).2
   · exact (hw.query hq).1
   · exact (hw.query hq).2
+  · exact (hw.ownCommand hc).1
+  · exact (hw.ownCommand hc).2
+  · exact (hw.ownQuery hq).1
+  · exact (hw.ownQuery hq).2
 
 theorem wireTys_ok {T : List TypeDecl} {s : SpecV} (hQ : s.TysWithin (Ty.Ok T true)) :
     ∀ v ∈ s.services, ∀ t ∈ v.wireTys, Ty.Ok T true t := by
@@ -430,11 +437,14 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
   simp only [ServiceV.declaredNames, List.map_append] at hnames
   have hinits := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.inits) (by simp [ServiceFindings.rules]))
   have htables := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules]))
-  refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
+  refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
     fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, pendingEntry_keysKeyable h hv (hreach v hv)⟩,
     wireTys_keysKeyable h v hv, hok v hv, ?_, ?_, ?_, ?_,
     fun m hm => ?_, ?_, fun sub hsub => ?_⟩
   · simpa using none_of_ite (hkeys m hm)
+  · exact isFn_of_isPlain _ (none_of_ite (hplain ⟨q.result, q.place, .result, q.name⟩
+      (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+        (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))))
   · exact isFn_of_isPlain _ (none_of_ite (hplain ⟨q.result, q.place, .result, q.name⟩
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))
   · exact none_of_ite (hstate ⟨v.data, v.place, .data, v.name⟩ (by simp [ServiceV.stateTypesAt]))

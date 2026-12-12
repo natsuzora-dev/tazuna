@@ -22,7 +22,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), _e: Event) -> Data {
   r
 }
 
-fn add() -> tazuna.Command(Data, Event, Caller, String, Nil, tazuna.OutsideOnly) {
+fn add() -> tazuna.Command(Data, Event, Caller, String, Nil) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],

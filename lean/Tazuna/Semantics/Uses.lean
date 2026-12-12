@@ -642,6 +642,8 @@ def rootFuns (v : ServiceV) : List AnyClosure :=
   [v.apply.any] ++ RuleV.anys v.invariants ++
     v.commands.flatMap (fun x => RuleV.anys x.validates ++ [x.decide.any] ++ RuleV.anys x.ensures) ++
     v.queries.flatMap (fun q => RuleV.anys q.validates ++ [q.resolve.any]) ++
+    v.ownCommands.flatMap (fun x => RuleV.anys x.validates ++ [x.decide.any] ++ RuleV.anys x.ensures) ++
+    v.ownQueries.flatMap (fun q => RuleV.anys q.validates ++ [q.resolve.any]) ++
     v.machines.flatMap (fun m =>
       [m.instances.any, m.on.any] ++ m.timers.toList.map (·.due.any) ++ RuleV.anys m.invariants ++ [m.entry.any]) ++
     v.reactions.map (·.react.any) ++ v.subscriptions.map (·.wrap.any) ++
@@ -651,9 +653,13 @@ def keptFuns : ServiceV → List AnyClosure
   | ⟨⟨_name, _data, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, deadlines,
       _cascadeLimit, _place⟩, _declared⟩ =>
     [apply.any] ++ RuleV.anys invariants ++
-      (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _payload, _rejection, _reach, _callers, _own, validates, decide, ensures, _place⟩ : CommandV _data _event _caller) =>
+      (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _payload, _rejection, _callers, validates, decide, ensures, _place⟩ : CommandV _data _event _caller) =>
         RuleV.anys validates ++ [decide.any] ++ RuleV.anys ensures) ++
-      (declarations.filterMap DeclaredV.query?).flatMap (fun (⟨_name, _payload, _result, _reach, _callers, _own, validates, resolve, _place⟩ : QueryV _data _caller) =>
+      (declarations.filterMap DeclaredV.query?).flatMap (fun (⟨_name, _payload, _result, _callers, validates, resolve, _place⟩ : QueryV _data _caller) =>
+        RuleV.anys validates ++ [resolve.any]) ++
+      (declarations.filterMap DeclaredV.ownCommand?).flatMap (fun (⟨_name, _payload, _rejection, _callers, validates, decide, ensures, _place⟩ : OwnCommandV _data _event) =>
+        RuleV.anys validates ++ [decide.any] ++ RuleV.anys ensures) ++
+      (declarations.filterMap DeclaredV.ownQuery?).flatMap (fun (⟨_name, _payload, _result, _callers, validates, resolve, _place⟩ : OwnQueryV _data) =>
         RuleV.anys validates ++ [resolve.any]) ++
       machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, entry, invariants, _place⟩ :
           MachineV _data _event) =>

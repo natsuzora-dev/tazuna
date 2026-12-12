@@ -23,14 +23,14 @@ def _root_.Tazuna.Ir.ExternalShape.key {e : Ty} (sh : ExternalShape e) : Externa
 
 def ownKeys (es : List Ty) (P : List AnySite) (h : HandleSite) : List OwnKey :=
   match h with
-  | .command n _ e c i j _ =>
-    (sitesOf P (Ty.fn [Ty.result Ty.nil j] (.list e))).map fun s => .command e n c i j ⟨s.2.site, s.1⟩
-  | .query n _ c i o _ => es.flatMap fun e =>
-    (sitesOf P (Ty.fn [o] (.list e))).map fun s => .query e n c i o ⟨s.2.site, s.1⟩
+  | .ownCommand n _ e i j =>
+    (sitesOf P (Ty.fn [Ty.result Ty.nil j] (.list e))).map fun s => .command e n i j ⟨s.2.site, s.1⟩
+  | .ownQuery n _ i o => es.flatMap fun e =>
+    (sitesOf P (Ty.fn [o] (.list e))).map fun s => .query e n i o ⟨s.2.site, s.1⟩
   | _ => []
 
 def stepTys (v : ServiceV) : List Ty :=
-  [v.data, v.event, v.caller, Ty.origin v.caller, .dsl .request [v.event], pendingTable (shapes v), .tuple []] ++
+  [v.data, v.event, v.caller, .dsl .request [v.event], pendingTable (shapes v), .tuple []] ++
     v.machines.map (·.table) ++ v.machines.map (fun m => .tuple [m.key]) ++
     v.machines.map (fun _ => .list (.dsl .request [v.event]))
 
@@ -88,9 +88,9 @@ def _root_.Tazuna.Smt.ExternalKey.order (k : ExternalKey) : String :=
     k.ensures.order ++ " " ++ k.response.order
 
 def _root_.Tazuna.Ir.OwnKey.order : OwnKey → String
-  | .command e n c i j a =>
-    s!"command {n.order} " ++ Canonical.tys ([e, c, i, j].map Ty.unindexed) "" ++ a.order
-  | .query e n c i o a => s!"query {n.order} " ++ Canonical.tys ([e, c, i, o].map Ty.unindexed) "" ++ a.order
+  | .command e n i j a =>
+    s!"command {n.order} " ++ Canonical.tys ([e, i, j].map Ty.unindexed) "" ++ a.order
+  | .query e n i o a => s!"query {n.order} " ++ Canonical.tys ([e, i, o].map Ty.unindexed) "" ++ a.order
 
 def Layout.kindsOf (v : ServiceV) : Layout :=
   { externals := byName ExternalKey.order (dedupBy (· == ·) (((eventTys v).flatMap fun e =>
@@ -109,6 +109,9 @@ def useTys (v : ServiceV) (K : Layout) : List Ty :=
     v.commands.flatMap (fun x => [Ty.commandContext v.data v.caller x.payload, Ty.result (.list v.event) x.rejection, x.payload,
       Ty.after v.data v.caller x.payload]) ++
     v.queries.flatMap (fun q => [Ty.queryContext v.data v.caller q.payload, q.result, q.payload]) ++
+    v.ownCommands.flatMap (fun x => [Ty.ownCommandContext v.data x.payload, Ty.result (.list v.event) x.rejection, x.payload,
+      Ty.ownAfter v.data x.payload]) ++
+    v.ownQueries.flatMap (fun q => [Ty.ownQueryContext v.data q.payload, q.result, q.payload]) ++
     v.subscriptions.map (·.event) ++
     (shapes v).map (fun sh => responseTy sh.result sh.rejection) ++
     K.owns.flatMap OwnKey.stepTys

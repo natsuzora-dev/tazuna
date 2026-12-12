@@ -29,14 +29,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   }
 }
 
-fn label() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn label() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [

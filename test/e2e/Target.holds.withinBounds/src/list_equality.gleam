@@ -81,14 +81,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   }
 }
 
-fn see() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn see() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],

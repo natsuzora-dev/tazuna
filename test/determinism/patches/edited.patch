@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,184 +1,189 @@
+@@ -1,169 +1,174 @@
 +// A comment that changes no meaning.
 +
 +import gleam/int
@@ -53,6 +53,36 @@
  
 -pub type Caller {
 -  User
+-}
+-
+-/// A declared type with a parameter, which the edits rename.
+-pub type Pair(a) {
+-  Pair(left: a, right: a)
+-}
+-
+-fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
+-  tazuna.external_command()
+-}
+-
+-fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
+-  let r = ctx.data
+-  case e {
+-    Added(amount:) -> Data(..r, total: r.total + amount)
+-    Audited(got) -> Data(..r, last: option.Some(got))
+-  }
+-}
+-
+-fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
+-  tazuna.command(
+-    callers: tazuna.outside(User, []),
+-    validates: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
+-    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
+-      Ok([Added(c.payload)])
+-    },
+-    ensures: [
+-      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
+-        after.data.total > after.ctx.data.total
+-      }),
 +fn counter() -> tazuna.Service(Data) {
 +  tazuna.service(
 +    name: "counter",
@@ -60,36 +90,59 @@
 +    apply: apply,
 +    declarations: [
 +      tazuna.declare_command(add()),
-+      tazuna.declare_command(audit()),
-+    ],
++      tazuna.declare_own_command(audit()),
+     ],
 +    subscriptions: [],
 +    machines: [],
 +    reactions: [notify(), recheck()],
 +    invariants: [tazuna.rule("not_negative", fn(r: Data) { r.total >= 0 })],
 +    deadlines: [],
 +    cascade_limit: 4,
-+  )
+   )
  }
  
--/// A declared type with a parameter, which the edits rename.
--pub type Pair(a) {
--  Pair(left: a, right: a)
+-fn audit() -> tazuna.OwnCommand(Data, Event, Int, tazuna.Never) {
+-  tazuna.own_command(
+-    validates: [],
+-    decide: fn(c: tazuna.OwnCommandContext(Data, Int)) {
+-      Ok([Audited(c.payload)])
+-    },
+-    ensures: [],
+-  )
+-}
+-
+-/// A generic helper written once and used at two types: each use is its own place.
+-fn audit_noting(got: Int, _note: a) -> tazuna.Request(Event) {
+-  tazuna.request_command(command: audit(), payload: got, on_response: fn(_a) {
+-    []
+-  })
+-}
+-
+-fn notify() -> tazuna.Reaction(Data, Event) {
 +fn recheck() -> tazuna.Reaction(Data, Event) {
-+  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
-+    case e {
+   tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
+     case e {
+-      Added(got) -> [
+-        tazuna.request_external_command(
+-          command: send(),
+-          payload: got,
+-          on_response: fn(_a) { [Audited(got)] },
 +      Added(amount_in) -> [
 +        tazuna.request_command(
 +          command: audit(),
 +          payload: amount_in,
 +          on_response: fn(_a) { [Audited(amount_in)] },
-+        ),
-+        tazuna.request_command(
-+          command: audit(),
+         ),
+         tazuna.request_command(
+           command: audit(),
+-          payload: got,
 +          payload: amount_in + 1,
-+          on_response: fn(_a) { [] },
-+        ),
+           on_response: fn(_a) { [] },
+         ),
+-        audit_noting(got, Nil),
 +        note_audit(amount_in, 0),
-+      ]
+       ]
+-      Audited(_) -> []
 +      Audited(amount_in) -> [
 +        tazuna.request_external_command(
 +          command: send(),
@@ -97,156 +150,34 @@
 +          on_response: fn(_a) { [] },
 +        ),
 +      ]
-+    }
-+  })
+     }
+   })
  }
  
--fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
--  tazuna.external_command()
+-fn recheck() -> tazuna.Reaction(Data, Event) {
 +fn notify() -> tazuna.Reaction(Data, Event) {
-+  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
-+    case e {
+   tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
+     case e {
+-      Added(got) -> [
+-        tazuna.request_command(
+-          command: audit(),
+-          payload: got,
+-          on_response: fn(_a) { [Audited(got)] },
 +      Added(amount_in) -> [
 +        tazuna.request_external_command(
 +          command: send(),
 +          payload: amount_in,
 +          on_response: fn(_a) { [Audited(amount_in)] },
-+        ),
-+        tazuna.request_command(
-+          command: audit(),
-+          payload: amount_in,
-+          on_response: fn(_a) { [] },
-+        ),
-+        note_audit(amount_in, Nil),
-+      ]
-+      Audited(_) -> []
-+    }
-+  })
- }
- 
--fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
--  let r = ctx.data
--  case e {
--    Added(amount:) -> Data(..r, total: r.total + amount)
--    Audited(got) -> Data(..r, last: option.Some(got))
--  }
-+/// A generic helper written once and used at two types: each use is its own place.
-+fn note_audit(amount_in: Int, _note: note) -> tazuna.Request(Event) {
-+  tazuna.request_command(
-+    command: audit(),
-+    payload: amount_in,
-+    on_response: fn(_a) { [] },
-+  )
- }
- 
--fn add() -> tazuna.Command(
-+fn audit() -> tazuna.Command(
-   Data,
-   Event,
-   Caller,
-   Int,
-   tazuna.Never,
--  tazuna.OutsideOnly,
-+  tazuna.OwnAllowed,
- ) {
-   tazuna.command(
--    callers: tazuna.outside(User, []),
--    validates: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
-+    callers: tazuna.own(),
-+    validates: [],
-     decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
--      Ok([Added(c.payload)])
-+      Ok([Audited(c.payload)])
-     },
--    ensures: [
--      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
--        after.data.total > after.ctx.data.total
--      }),
--    ],
-+    ensures: [],
-   )
- }
- 
--fn audit() -> tazuna.Command(
-+fn add() -> tazuna.Command(
-   Data,
-   Event,
-   Caller,
-   Int,
-   tazuna.Never,
--  tazuna.OwnAllowed,
-+  tazuna.OutsideOnly,
- ) {
-   tazuna.command(
--    callers: tazuna.own(),
--    validates: [],
-+    callers: tazuna.outside(User, []),
-+    validates: [tazuna.rule("positive", fn(amount_in: Int) { amount_in > 0 })],
-     decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
--      Ok([Audited(c.payload)])
-+      Ok([Added(c.payload)])
-     },
--    ensures: [],
-+    ensures: [
-+      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
-+        after.data.total > after.ctx.data.total
-+      }),
-+    ],
-   )
- }
- 
--/// A generic helper written once and used at two types: each use is its own place.
--fn audit_noting(got: Int, _note: a) -> tazuna.Request(Event) {
--  tazuna.request_command(command: audit(), payload: got, on_response: fn(_a) {
--    []
--  })
-+fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
-+  let r = ctx.data
-+  case e {
-+    Added(amount: n) -> Data(..r, total: r.total + n)
-+    Audited(amount_in) -> Data(..r, last: option.Some(amount_in))
-+  }
- }
- 
--fn notify() -> tazuna.Reaction(Data, Event) {
--  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
--    case e {
--      Added(got) -> [
--        tazuna.request_external_command(
--          command: send(),
--          payload: got,
--          on_response: fn(_a) { [Audited(got)] },
--        ),
--        tazuna.request_command(
--          command: audit(),
--          payload: got,
--          on_response: fn(_a) { [] },
--        ),
--        audit_noting(got, Nil),
--      ]
--      Audited(_) -> []
--    }
--  })
-+fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
-+  tazuna.external_command()
- }
- 
--fn recheck() -> tazuna.Reaction(Data, Event) {
--  tazuna.reaction(react: fn(_c: tazuna.ReactionContext(Data), e: Event) {
--    case e {
--      Added(got) -> [
--        tazuna.request_command(
--          command: audit(),
--          payload: got,
--          on_response: fn(_a) { [Audited(got)] },
--        ),
--        tazuna.request_command(
--          command: audit(),
+         ),
+         tazuna.request_command(
+           command: audit(),
 -          payload: got + 1,
--          on_response: fn(_a) { [] },
--        ),
++          payload: amount_in,
+           on_response: fn(_a) { [] },
+         ),
 -        audit_noting(got, 0),
--      ]
++        note_audit(amount_in, Nil),
+       ]
 -      Audited(got) -> [
 -        tazuna.request_external_command(
 -          command: send(),
@@ -254,11 +185,9 @@
 -          on_response: fn(_a) { [] },
 -        ),
 -      ]
--    }
--  })
-+/// A declared type with a parameter, which the edits rename.
-+pub type Pair(item) {
-+  Pair(left: item, right: item)
++      Audited(_) -> []
+     }
+   })
  }
  
 -fn counter() -> tazuna.Service(Data) {
@@ -268,7 +197,7 @@
 -    apply: apply,
 -    declarations: [
 -      tazuna.declare_command(add()),
--      tazuna.declare_command(audit()),
+-      tazuna.declare_own_command(audit()),
 -    ],
 -    subscriptions: [],
 -    machines: [],
@@ -276,9 +205,13 @@
 -    invariants: [tazuna.rule("not_negative", fn(r: Data) { r.total >= 0 })],
 -    deadlines: [],
 -    cascade_limit: 4,
--  )
-+pub type Caller {
-+  User
++/// A generic helper written once and used at two types: each use is its own place.
++fn note_audit(amount_in: Int, _note: note) -> tazuna.Request(Event) {
++  tazuna.request_command(
++    command: audit(),
++    payload: amount_in,
++    on_response: fn(_a) { [] },
+   )
  }
  
 -pub fn spec() -> tazuna.Spec {
@@ -287,9 +220,14 @@
 -      tazuna.declare_external_command(send()),
 -    ]),
 -  ])
-+pub type Event {
-+  Added(amount: Int)
-+  Audited(amount: Int)
++fn audit() -> tazuna.OwnCommand(Data, Event, Int, tazuna.Never) {
++  tazuna.own_command(
++    validates: [],
++    decide: fn(c: tazuna.OwnCommandContext(Data, Int)) {
++      Ok([Audited(c.payload)])
++    },
++    ensures: [],
++  )
  }
  
 -pub fn model() -> tazuna.Model {
@@ -319,8 +257,47 @@
 -        ),
 -        search: tazuna.search(max_steps: 3),
 -      ),
--    ],
--  )
++fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
++  tazuna.command(
++    callers: tazuna.outside(User, []),
++    validates: [tazuna.rule("positive", fn(amount_in: Int) { amount_in > 0 })],
++    decide: fn(c: tazuna.CommandContext(Data, Caller, Int)) {
++      Ok([Added(c.payload)])
++    },
++    ensures: [
++      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
++        after.data.total > after.ctx.data.total
++      }),
+     ],
+   )
+ }
++
++fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
++  let r = ctx.data
++  case e {
++    Added(amount: n) -> Data(..r, total: r.total + n)
++    Audited(amount_in) -> Data(..r, last: option.Some(amount_in))
++  }
++}
++
++fn send() -> tazuna.ExternalCommand(Int, Nil, tazuna.Never) {
++  tazuna.external_command()
++}
++
++/// A declared type with a parameter, which the edits rename.
++pub type Pair(item) {
++  Pair(left: item, right: item)
++}
++
++pub type Caller {
++  User
++}
++
++pub type Event {
++  Added(amount: Int)
++  Audited(amount: Int)
++}
++
 +pub type Data {
 +  Data(total: Int, last: option.Option(Int))
- }
++}

@@ -46,9 +46,9 @@ def Ok : (t : Ty) → t.den → Prop
   | .dsl .closure [t], f => Ok t (Closure.eval (Fun.toClosure (t := t) f))
   | .dsl .request [e], x => match (x : RequestV e) with
     | .external _ => True
-    | .own (.command _ _ _ j _ f) => Ty.mentions i j = false →
+    | .own (.command _ _ j _ f) => Ty.mentions i j = false →
         ∀ y, ∀ z ∈ Ty.listItems ((f.eval : (Ty.fn [Ty.result Ty.nil j] (.list e)).den) y), Ok e z
-    | .own (.query _ _ _ o _ f) => Ty.mentions i o = false →
+    | .own (.query _ _ o _ f) => Ty.mentions i o = false →
         ∀ y, ∀ z ∈ Ty.listItems ((f.eval : (Ty.fn [o] (.list e)).den) y), Ok e z
   | .dsl .requestClosure [.fn ps r], f => ∀ xs, Oks ps xs → Ok r (Closure.eval (RequestFun.toClosure (ps := ps) (r := r) f) xs)
   | .dsl _ _, _ => True
@@ -361,13 +361,13 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (pl : PrimAt p) (args : List Ty
   case requestCommand =>
     rintro ⟨c, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     intro hj y z hz
-    have hm : Ty.mentionsL i [Ty.result Ty.nil ((Ty.param 4).inst args)] = false := by
+    have hm : Ty.mentionsL i [Ty.result Ty.nil ((Ty.param 3).inst args)] = false := by
       simp only [Ty.mentionsL, Ty.mentions, Ty.result, Ty.nil, Ty.mentionsLL, Ty.mentionsFields, hj]; simp; omega
     exact ho y (oks_free _ hm y) z hz
   case requestQuery =>
     rintro ⟨q, payload, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     intro hj y z hz
-    have hm : Ty.mentionsL i [(Ty.param 4).inst args] = false := by simp only [Ty.mentionsL, hj]; rfl
+    have hm : Ty.mentionsL i [(Ty.param 3).inst args] = false := by simp only [Ty.mentionsL, hj]; rfl
     exact ho y (oks_free _ hm y) z hz
 end
 
@@ -495,19 +495,19 @@ theorem Closure.ok_eval {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {t : Ty
 namespace ServiceV
 variable (v : ServiceV)
 
-def ownRuns (x : CommandV v.data v.event v.caller) : Bool := ownIn x.callers
-
 def quiet (i : Nat) : Bool :=
   !v.data.mentions i && !v.caller.mentions i &&
   v.machines.all (fun m => !m.key.mentions i && !m.state.mentions i && !(Ty.tuple m.entry.Γ).mentions i) &&
   v.commands.all (fun x => !x.payload.mentions i && !x.rejection.mentions i && !(Ty.tuple x.decide.Γ).mentions i) &&
   v.queries.all (fun q => !q.result.mentions i) &&
+  v.ownCommands.all (fun x => !x.payload.mentions i && !x.rejection.mentions i && !(Ty.tuple x.decide.Γ).mentions i) &&
+  v.ownQueries.all (fun q => !q.result.mentions i) &&
   v.reactions.all (fun x => !(Ty.tuple x.react.Γ).mentions i) &&
   v.subscriptions.all (fun sub => !sub.event.mentions i && !(Ty.tuple sub.wrap.Γ).mentions i)
 
 def cascadeEvs (i : Nat) : List Nat :=
   v.machines.flatMap (·.entry.evs i) ++ v.reactions.flatMap (·.react.evs i) ++
-    (v.commands.filter v.ownRuns).flatMap (·.decide.evs i)
+    v.ownCommands.flatMap (·.decide.evs i)
 
 end ServiceV
 
@@ -519,14 +519,18 @@ structure Quiet (i : Nat) (v : ServiceV) : Prop where
   commands : ∀ x ∈ v.commands,
     x.payload.mentions i = false ∧ x.rejection.mentions i = false ∧ (Ty.tuple x.decide.Γ).mentions i = false
   queries : ∀ q ∈ v.queries, q.result.mentions i = false
+  ownCommands : ∀ x ∈ v.ownCommands,
+    x.payload.mentions i = false ∧ x.rejection.mentions i = false ∧ (Ty.tuple x.decide.Γ).mentions i = false
+  ownQueries : ∀ q ∈ v.ownQueries, q.result.mentions i = false
   reactions : ∀ x ∈ v.reactions, (Ty.tuple x.react.Γ).mentions i = false
   subscriptions : ∀ sub ∈ v.subscriptions, sub.event.mentions i = false ∧ (Ty.tuple sub.wrap.Γ).mentions i = false
 
 theorem quiet_facts {v : ServiceV} {i : Nat} (h : v.quiet i = true) : Quiet i v := by
   simp only [ServiceV.quiet, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h4'⟩, h5'⟩, h6⟩, h7⟩ := h
   exact ⟨h1, h2, fun m hm => by have := h3 m hm; simp_all, fun x hx => by have := h4 x hx; simp_all,
-    fun q hq => by have := h5 q hq; simp_all, fun x hx => by have := h6 x hx; simp_all,
+    fun q hq => by have := h5 q hq; simp_all, fun x hx => by have := h4' x hx; simp_all,
+    fun q hq => by have := h5' q hq; simp_all, fun x hx => by have := h6 x hx; simp_all,
     fun x hx => by have := h7 x hx; simp_all⟩
 
 section
@@ -678,13 +682,13 @@ theorem result_events {ps : List Ty} {e j : Ty} (f : Fun (.fn ps (.result (.list
   erw [Ty.up_list e hl he] at this
   exact this _ (List.mem_map_of_mem hev)
 
-theorem execCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : CommandV v.data v.event v.caller)
-    (hx : x ∈ v.commands) (hd : ∀ k ∈ x.decide.evs i, okV k) (caller : (Ty.origin v.caller).den0)
-    (payload : x.payload.den0) {r : Ran v x.rejection} (h : execCommand a x caller payload = .ok r) (a' : Acc v)
+theorem execCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) {side : Side}
+    (x : CommandEntry v.data v.event side) (hcm : Ty.mentionsL i [side.commandContext v.data x.payload] = false)
+    (hΓ : (Ty.tuple x.decide.Γ).mentions i = false) (hd : ∀ k ∈ x.decide.evs i, okV k)
+    (cx : (side.commandContext v.data x.payload).den0) {r : Ran v x.rejection} (h : execCommand a x cx = .ok r) (a' : Acc v)
     (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : AccOk i okV b a' := by
-  obtain ⟨hin, -, hΓ⟩ := hq.commands x hx
   have hf := x.decide.ok_eval (okV := okV) hi hd (oks_free _ hΓ _)
-  have hps : (Ty.tuple [Ty.commandContext v.data v.caller x.payload]).isStructureFree = true := by
+  have hps : (Ty.tuple [side.commandContext v.data x.payload]).isStructureFree = true := by
     have := x.decide.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
   have ha1 : AccOk i okV b ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) :=
     ⟨ha.events, ha.own, ha.out⟩
@@ -695,13 +699,11 @@ theorem execCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a
     · cases h
     · cases h
       rcases ha' with h | ⟨_, h⟩ <;> cases h
-      refine applyEvents_ok hi hq hc evs (result_events x.decide hps _ (hf _ (oks_free _ (by
-        simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.data, hq.caller]; (have := hi.ge; omega)) _))
-        hdec) _ ha1
+      refine applyEvents_ok hi hq hc evs (result_events x.decide hps _ (hf _ (oks_free _ hcm _)) hdec) _ ha1
   · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact ha1
 
-theorem runCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : CommandV v.data v.event v.caller)
-    (hx : x ∈ v.commands) (hd : ∀ k ∈ x.decide.evs i, okV k)
+theorem runCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : OwnCommandV v.data v.event)
+    (hx : x ∈ v.ownCommands) (hd : ∀ k ∈ x.decide.evs i, okV k)
     (payload : x.payload.den0) (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
     (hoa : ∀ y, ∀ z ∈ Ty.listItems (onResponse.eval y), Ok i okV v.event z) {a' : Acc v}
     (h : runCommand a x payload onResponse = .ok a') : AccOk i okV b a' := by
@@ -713,12 +715,13 @@ theorem runCommand_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a)
   split at h
   · cases h
   · rename_i r hr
-    have hi1 := execCommand_ok hi hq hc a ha x hx hd own payload hr
+    have hi1 := execCommand_ok hi hq hc a ha x (by simp [Side.commandContext, Ty.ownCommandContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL,
+        Ty.mentionsFields, (hq.ownCommands x hx).1, hq.data]; (have := hi.ge; omega)) (hq.ownCommands x hx).2.2 hd _ hr
     split at h
     · cases h; exact applyEvents_ok hi hq hc _ (fn_events onResponse hps _ (hoa _)) _ (hi1 _ (.inl rfl))
     · cases h; exact applyEvents_ok hi hq hc _ (fn_events onResponse hps _ (hoa _)) _ (hi1 _ (.inr ⟨_, rfl⟩))
 
-theorem runQuery_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : QueryV v.data v.caller)
+theorem runQuery_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : OwnQueryV v.data)
     (payload : x.payload.den0) (onResponse : Fun (Ty.fn [x.result] (.list v.event)))
     (hoa : ∀ y, ∀ z ∈ Ty.listItems (onResponse.eval y), Ok i okV v.event z) {a' : Acc v}
     (h : runQuery a x payload onResponse = .ok a') : AccOk i okV b a' := by
@@ -741,12 +744,12 @@ theorem runOwn_ok [Runnable v] {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (re
     (he : RequestOk i okV (RequestV.own req.1)) {a' : Acc v} (h : runOwn a req = .ok a') : AccOk i okV b a' := by
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, hown, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
-  · have hrej := (hq.commands x hmem).2.1
+  rcases h with ⟨x, hmem, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
+  · have hrej := (hq.ownCommands x hmem).2.1
     refine runCommand_ok hi hq hc a ha x hmem (fun k hk => hc k ?_) _ _ (he hrej) h
-    simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap, List.mem_filter]
-    exact .inr ⟨x, ⟨hmem, hown⟩, hk⟩
-  · exact runQuery_ok hi hq hc a ha x _ _ (he (hq.queries x hmem)) h
+    simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
+    exact .inr ⟨x, hmem, hk⟩
+  · exact runQuery_ok hi hq hc a ha x _ _ (he (hq.ownQueries x hmem)) h
 
 theorem finish_ok [Runnable v] {b : Bool} (s0 : State v) (x : Acc v) (hx : AccOk i okV b x) :
     (∀ ev ∈ (finish s0 x).events, ∀ h : v.event.isStructureFree = true, Ok i okV v.event (Ty.up _ h ev)) ∧
@@ -797,11 +800,16 @@ theorem step_events [Runnable v] (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k 
   | command k caller payload =>
     have hmem : v.commands.get k ∈ v.commands := List.get_mem _ _
     rcases hx with hx | hx
-    · have hno : (v.commands.get k).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) =
+    · have hno : (v.commands.get k).callers.any ((Ty.semWith Dsl.base v.caller).2 caller) =
           false := Bool.eq_false_iff.2 fun h => absurd (hasOutside_of_any h) (by rw [hx]; nofun)
       simp only [Starts, admit, hno] at hca
       cases hca.1
-    · exact fin _ _ (execCommand_ok hi hq hc _ (accOk_start true s) _ hmem hx _ _ hca.2 _ (.inl rfl))
+    · have key : ∀ p : Ty, p.mentions i = false → Ty.mentionsL i [Ty.commandContext v.data v.caller p] = false :=
+        fun p hp => by
+          simp [Ty.commandContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hp, hq.data, hq.caller]
+          (have := hi.ge; omega)
+      exact fin _ _ (execCommand_ok hi hq hc _ (accOk_start true s) (v.commands.get k) (key _ (hq.commands _ hmem).1)
+        (hq.commands _ hmem).2.2 hx _ hca.2 _ (.inl rfl))
   | query => exact hca.elim
   | response to w =>
     obtain ⟨t, value⟩ := w
@@ -1314,14 +1322,14 @@ theorem applyEvents_live [Runnable v] : (evs : List v.event.den0) →
     exact applyEvents_live evs (fun y hy => hevs y (by simp [hy])) _
       (start_queue _ _ _ ha (react_live hi hq hc hv hok hP' a.state ev (hevs ev (by simp))))
 
-theorem execCommand_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a)
-    (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands) (hd : ∀ k ∈ x.decide.evs i, okV k)
-    (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) {r : Ran v x.rejection}
-    (h : execCommand a x caller payload = .ok r) (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
+theorem execCommand_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) {side : Side}
+    (x : CommandEntry v.data v.event side) (hcm : Ty.mentionsL i [side.commandContext v.data x.payload] = false)
+    (hΓ : (Ty.tuple x.decide.Γ).mentions i = false) (hd : ∀ k ∈ x.decide.evs i, okV k)
+    (cx : (side.commandContext v.data x.payload).den0) {r : Ran v x.rejection}
+    (h : execCommand a x cx = .ok r) (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
     QueueOk P' a' := by
-  obtain ⟨hin, -, hΓ⟩ := hq.commands x hx
   have hf := x.decide.ok_eval (okV := okV) hi hd (oks_free _ hΓ _)
-  have hps : (Ty.tuple [Ty.commandContext v.data v.caller x.payload]).isStructureFree = true := by
+  have hps : (Ty.tuple [side.commandContext v.data x.payload]).isStructureFree = true := by
     have := x.decide.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
   simp only [execCommand] at h
   split at h
@@ -1330,8 +1338,7 @@ theorem execCommand_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a)
     · cases h
     · cases h
       rcases ha' with h | ⟨_, h⟩ <;> cases h
-      exact applyEvents_live hi hq hc hv hok hP' evs (result_events x.decide hps _ (hf _ (oks_free _ (by
-        simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.data, hq.caller]; (have := hi.ge; omega)) _))
+      exact applyEvents_live hi hq hc hv hok hP' evs (result_events x.decide hps _ (hf _ (oks_free _ hcm _))
         hdec) { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa
   · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact hqa
 
@@ -1339,11 +1346,11 @@ theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (req : OwnSend
     (he : RequestOk i okV (RequestV.own req.1)) {a' : Acc v} (h : runOwn a req = .ok a') : QueueOk P' a' := by
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, hown, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
-  · have hrej := (hq.commands x hmem).2.1
+  rcases h with ⟨x, hmem, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
+  · have hrej := (hq.ownCommands x hmem).2.1
     have hd : ∀ k ∈ x.decide.evs i, okV k := fun k hk => hc k (by
-      simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap, List.mem_filter]
-      exact .inr ⟨x, ⟨hmem, hown⟩, hk⟩)
+      simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
+      exact .inr ⟨x, hmem, hk⟩)
     have hps : (Ty.tuple [Ty.result Ty.nil x.rejection]).isStructureFree = true := by
       have := onResponse.ht; simp only [Ty.isStructureFree, Bool.and_eq_true] at this; exact this.1
     simp only [runCommand, bind, Except.bind] at h
@@ -1352,7 +1359,10 @@ theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (req : OwnSend
     split at h
     · cases h
     · rename_i r hr
-      have hl := execCommand_live hi hq hc hv hok hP' a hqa x hmem hd _ _ hr
+      have hcm : Ty.mentionsL i [Ty.ownCommandContext v.data x.payload] = false := by
+        simp [Ty.ownCommandContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields,
+          (hq.ownCommands x hmem).1, hq.data]; (have := hi.ge; omega)
+      have hl := execCommand_live hi hq hc hv hok hP' a hqa x hcm (hq.ownCommands x hmem).2.2 hd _ hr
       split at h
       · cases h; exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he hrej _)) _ (hl _ (.inl rfl))
       · cases h
@@ -1363,7 +1373,7 @@ theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (req : OwnSend
     split at h
     · cases h
     · cases h
-      exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he (hq.queries x hmem) _))
+      exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he (hq.ownQueries x hmem) _))
         { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa
 
 def LiveOk (i : Nat) (okV : Nat → Prop) (P' : List AnySite) (a : Acc v) : Prop := AccOk i okV false a ∧ QueueOk P' a

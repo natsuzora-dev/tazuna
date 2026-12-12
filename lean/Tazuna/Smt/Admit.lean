@@ -428,22 +428,32 @@ def encodeAdmit {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded = true)
   let (rules, c1) ← validates.apply (Code.ofSorted i payload hi)
   pure (⟨anyT eqs, rules⟩, c1)
 
-def outsideT {c : Ty} (O : Found L (Ty.origin c)) (caller : Term (L.sort c)) : Term (L.sort (Ty.origin c)) :=
-  O.term (.ctor O.d 0 [⟨_, caller⟩])
+/-- An own request's admission: no callers list refuses it, so only its rules judge the payload. -/
+def encodeOwnAdmit {i : Ty} (hi : i.termCoded = true) (validates : RulesCode L i) (payload : Term (L.sort i)) :
+    Except EncodeGap (AdmitOut × Term .bool) := do
+  let (rules, c1) ← validates.apply (Code.ofSorted i payload hi)
+  pure (⟨tt, rules⟩, c1)
 
-def ownOriginT {c : Ty} (O : Found L (Ty.origin c)) : Term (L.sort (Ty.origin c)) := O.term (.ctor O.d 1 [])
-
-def encodeContext {d i c : Ty} (C : Found L (Ty.commandContext d c i)) (data : Term (L.sort d)) (now : Term .int) (fresh : Term .int) (caller : Term (L.sort (Ty.origin c))) (payload : Term (L.sort i)) :
+def encodeContext {d i c : Ty} (C : Found L (Ty.commandContext d c i)) (data : Term (L.sort d)) (now : Term .int) (fresh : Term .int) (caller : Term (L.sort c)) (payload : Term (L.sort i)) :
     Code L (Ty.commandContext d c i) :=
   Code.ofSorted (Ty.commandContext d c i) (C.term (Term.share (.ctor C.d 0 [⟨_, data⟩, ⟨_, caller⟩, ⟨_, payload⟩, ⟨_, now⟩, ⟨_, fresh⟩])))
 
-def encodeAfter {d i c : Ty} (A : Found L (Ty.after d c i)) (ctx : Term (L.sort (Ty.commandContext d c i)))
-    (data : Term (L.sort d)) : Code L (Ty.after d c i) :=
-  Code.ofSorted (Ty.after d c i) (A.term (Term.share (.ctor A.d 0 [⟨_, ctx⟩, ⟨_, data⟩])))
+def encodeOwnContext {d i : Ty} (C : Found L (Ty.ownCommandContext d i)) (data : Term (L.sort d)) (now : Term .int) (fresh : Term .int) (payload : Term (L.sort i)) :
+    Code L (Ty.ownCommandContext d i) :=
+  Code.ofSorted (Ty.ownCommandContext d i) (C.term (Term.share (.ctor C.d 0 [⟨_, data⟩, ⟨_, payload⟩, ⟨_, now⟩, ⟨_, fresh⟩])))
 
-def encodeQueryContext {d i c : Ty} (C : Found L (Ty.queryContext d c i)) (data : Term (L.sort d)) (now : Term .int) (caller : Term (L.sort (Ty.origin c))) (payload : Term (L.sort i)) :
+def encodeAfter {d i : Ty} : {s : Side} → Found L (s.after d i) → Term (L.sort (s.commandContext d i)) →
+    Term (L.sort d) → Code L (s.after d i)
+  | .outside c, A, ctx, data => Code.ofSorted (Ty.after d c i) (A.term (Term.share (.ctor A.d 0 [⟨_, ctx⟩, ⟨_, data⟩])))
+  | .own, A, ctx, data => Code.ofSorted (Ty.ownAfter d i) (A.term (Term.share (.ctor A.d 0 [⟨_, ctx⟩, ⟨_, data⟩])))
+
+def encodeQueryContext {d i c : Ty} (C : Found L (Ty.queryContext d c i)) (data : Term (L.sort d)) (now : Term .int) (caller : Term (L.sort c)) (payload : Term (L.sort i)) :
     Code L (Ty.queryContext d c i) :=
   Code.ofSorted (Ty.queryContext d c i) (C.term (Term.share (.ctor C.d 0 [⟨_, data⟩, ⟨_, caller⟩, ⟨_, payload⟩, ⟨_, now⟩])))
+
+def encodeOwnQueryContext {d i : Ty} (C : Found L (Ty.ownQueryContext d i)) (data : Term (L.sort d)) (now : Term .int) (payload : Term (L.sort i)) :
+    Code L (Ty.ownQueryContext d i) :=
+  Code.ofSorted (Ty.ownQueryContext d i) (C.term (Term.share (.ctor C.d 0 [⟨_, data⟩, ⟨_, payload⟩, ⟨_, now⟩])))
 
 end
 
@@ -505,13 +515,13 @@ theorem callers_any {c : Ty} (hc : c.isStructureFree = true) (ht : c.termCoded =
     simp only [anyT, Term.denote, heq, ih, Val.toBool, List.any_cons]
 
 theorem up_ctx {v : ServiceV} {d i c : Ty} (hd : d.isStructureFree = true) (hi : i.isStructureFree = true)
-    (hc : (Ty.origin c).isStructureFree = true) (h : (Ty.commandContext d c i).isStructureFree = true) (s : State v) (data : d.den0)
-    (caller : (Ty.origin c).den0) (payload : i.den0) :
+    (hc : c.isStructureFree = true) (h : (Ty.commandContext d c i).isStructureFree = true) (s : State v) (data : d.den0)
+    (caller : c.den0) (payload : i.den0) :
     Ty.up _ h (Step.ctx s data caller payload) =
-      Alts.inj (vs := [⟨"CommandContext", [⟨some "data", d⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]) ⟨0, by simp⟩
+      Alts.inj (vs := [⟨"CommandContext", [⟨some "data", d⟩, ⟨some "caller", c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]) ⟨0, by simp⟩
         (Ty.up d hd data, Ty.up _ hc caller, Ty.up i hi payload, s.now, s.fresh, ()) := by
   unfold Step.ctx
-  refine (Ty.up_inl 4 [d, c, i] [⟨_, d⟩, ⟨_, Ty.origin c⟩, ⟨_, i⟩, ⟨_, .point .ms⟩, ⟨_, .dsl .fresh []⟩] [] h
+  refine (Ty.up_inl 4 [d, c, i] [⟨_, d⟩, ⟨_, c⟩, ⟨_, i⟩, ⟨_, .point .ms⟩, ⟨_, .dsl .fresh []⟩] [] h
     (by simp [Ty.isStructureFree, Ty.isStructureFrees, hd, hi, hc]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1
@@ -523,13 +533,13 @@ theorem up_ctx {v : ServiceV} {d i c : Ty} (hd : d.isStructureFree = true) (hi :
   exact (Ty.up_tuple _ _ _ (by simp [Ty.isStructureFree]) rfl _)
 
 theorem up_queryContext {v : ServiceV} {d i c : Ty} (hd : d.isStructureFree = true) (hi : i.isStructureFree = true)
-    (hc : (Ty.origin c).isStructureFree = true) (h : (Ty.queryContext d c i).isStructureFree = true) (s : State v) (data : d.den0)
-    (caller : (Ty.origin c).den0) (payload : i.den0) :
+    (hc : c.isStructureFree = true) (h : (Ty.queryContext d c i).isStructureFree = true) (s : State v) (data : d.den0)
+    (caller : c.den0) (payload : i.den0) :
     Ty.up _ h (Step.queryContext s data caller payload) =
-      Alts.inj (vs := [⟨"QueryContext", [⟨some "data", d⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩
+      Alts.inj (vs := [⟨"QueryContext", [⟨some "data", d⟩, ⟨some "caller", c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩
         (Ty.up d hd data, Ty.up _ hc caller, Ty.up i hi payload, s.now, ()) := by
   unfold Step.queryContext
-  refine (Ty.up_inl 9 [d, c, i] [⟨_, d⟩, ⟨_, Ty.origin c⟩, ⟨_, i⟩, ⟨_, .point .ms⟩] [] h
+  refine (Ty.up_inl 9 [d, c, i] [⟨_, d⟩, ⟨_, c⟩, ⟨_, i⟩, ⟨_, .point .ms⟩] [] h
     (by simp [Ty.isStructureFree, Ty.isStructureFrees, hd, hi, hc]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1
@@ -539,15 +549,6 @@ theorem up_queryContext {v : ServiceV} {d i c : Ty} (hd : d.isStructureFree = tr
   refine (Ty.up_tuple _ _ _ hi (by simp [Ty.isStructureFree, Ty.isStructureFrees]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ rfl rfl _)
 
-theorem up_outside {c : Ty} (hc : c.isStructureFree = true) (h : (Ty.origin c).isStructureFree = true) (x : c.den0) :
-    Ty.up _ h (Step.outside x) = Alts.inj (vs := [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]) ⟨0, by simp⟩ (Ty.up c hc x, ()) := by
-  unfold Step.outside
-  refine (Ty.up_inl 11 [c] [⟨_, c⟩] [⟨"Own", []⟩] h (by simp [Ty.isStructureFree, Ty.isStructureFrees, hc]) _).trans ?_
-  show Sum.inl _ = Sum.inl _
-  congr 1
-  congr 1
-  exact Ty.up_tuple _ _ _ hc rfl _
-
 theorem Found.ctorOf {i : Nat} {args : List Ty} {vs : List (Alt Ty)} (O : Found L (.adt i args vs)) (k : Nat)
     (fs : List (Σ s, Term s)) : Smt.ctorOf L (.adt i args vs) k fs = .ok (O.term (.ctor O.d k fs)) := by
   simp only [Smt.ctorOf, adtCtor]
@@ -555,52 +556,44 @@ theorem Found.ctorOf {i : Nat} {args : List Ty} {vs : List (Alt Ty)} (O : Found 
   · rename_i d n h; rw [O.h] at h; cases h; rfl
   · rename_i h; rw [O.h] at h; cases h
 
-theorem outsideT_rel {c : Ty} (hc : c.isStructureFree = true) (h : (Ty.origin c).isStructureFree = true) (O : Found L (Ty.origin c))
-    {x : c.den0} {sc : Term (L.sort c)} (hsc : RelV L c (Ty.up _ hc x) (sc.denote M)) :
-    RelV L (Ty.origin c) (Ty.up _ h (Step.outside x)) ((outsideT L O sc).denote M) := by
-  have hr := ctorOf_rel (L := L) (M := M) (vs := [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]) ⟨0, by simp⟩ _ _ (O.ctorOf 0 [⟨_, sc⟩]) (Ty.up c hc x, ())
-    ⟨_, _, rfl, hsc, rfl⟩
-  rw [up_outside hc h]; exact hr
-
-theorem up_own {c : Ty} (h : (Ty.origin c).isStructureFree = true) :
-    Ty.up _ h (Step.own (c := c)) = Alts.inj (vs := [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]) ⟨1, by simp⟩ () := by
-  unfold Step.own
-  refine (Ty.up_inr 11 [c] [⟨_, c⟩] [⟨"Own", []⟩] h (by simp [Ty.isStructureFree, Ty.isStructureFreess, Ty.isStructureFreeFields]) _).trans ?_
-  show Sum.inr _ = Sum.inr _
-  congr 1
-
-theorem ownOriginT_rel {c : Ty} (h : (Ty.origin c).isStructureFree = true) (O : Found L (Ty.origin c)) :
-    RelV L (Ty.origin c) (Ty.up _ h (Step.own (c := c))) ((ownOriginT L O).denote M) := by
-  have hr := ctorOf_rel (L := L) (M := M) (vs := [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]) ⟨1, by simp⟩ _ _ (O.ctorOf 1 []) () rfl
-  rw [up_own h]; exact hr
-
 theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isStructureFree = true) {hit : i.termCoded = true}
-    (hc : (Ty.origin v.caller).isStructureFree = true)
-    (validates : List (RuleV i)) {ac : RulesCode L i} (hac : RulesCode.Rel M L validates ac) (callers : List (Ty.origin v.caller).den0) {ks : List (Term (L.sort (Ty.origin v.caller)))}
-    (hks : callerTerms L hc callers = some ks) (caller : (Ty.origin v.caller).den0) (payload : i.den0)
-    {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
-    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
+    (hc : v.caller.isStructureFree = true) {hct : v.caller.termCoded = true}
+    (validates : List (RuleV i)) {ac : RulesCode L i} (hac : RulesCode.Rel M L validates ac) (callers : List v.caller.den0) {ks : List (Term (L.sort v.caller))}
+    (hks : callerTerms L hc callers = some ks) (caller : v.caller.den0) (payload : i.den0)
+    {sc : Term (L.sort v.caller)} {si : Term (L.sort i)}
+    (hsc : RelV L v.caller (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
     {a : AdmitOut} {c1 : Term .bool}
-    (henc : encodeAdmit (c := (Ty.origin v.caller)) L hit rfl ac ks sc si = .ok (a, c1)) :
-    a.callerOk.denote M = .bool (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller)) ∧
+    (henc : encodeAdmit (c := v.caller) L hit hct ac ks sc si = .ok (a, c1)) :
+    a.callerOk.denote M = .bool (callers.any ((Ty.semWith Dsl.base v.caller).2 caller)) ∧
       (Holds M c1 → brokenIn M a.rules = Step.broken (rulesAt validates payload)) := by
   obtain ⟨eqs, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have hcc0 : Smt.Rel M L (Ty.origin v.caller) (Ty.up _ hc caller) (Code.ofSorted _ sc) := (rel_ofSorted _).2 hsc
-  refine ⟨callers_any hc rfl hcc0 callers ks hks eqs h2, fun hc1 => ?_⟩
+  have hcc0 : Smt.Rel M L v.caller (Ty.up _ hc caller) (Code.ofSorted _ sc hct) := (rel_ofSorted _).2 hsc
+  refine ⟨callers_any hc hct hcc0 callers ks hks eqs h2, fun hc1 => ?_⟩
+  have hic : Smt.Rel M L _ (Ty.up _ hi payload) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
+  exact RulesCode.apply_broken hi payload hic hac h4 hc1
+
+theorem ownAdmit_rel {i : Ty} (hi : i.isStructureFree = true) {hit : i.termCoded = true}
+    (validates : List (RuleV i)) {ac : RulesCode L i} (hac : RulesCode.Rel M L validates ac) (payload : i.den0)
+    {si : Term (L.sort i)} (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
+    {a : AdmitOut} {c1 : Term .bool} (henc : encodeOwnAdmit L hit ac si = .ok (a, c1)) :
+    a.callerOk = tt ∧ (Holds M c1 → brokenIn M a.rules = Step.broken (rulesAt validates payload)) := by
+  obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
+  cases pure_ok.1 henc
+  refine ⟨rfl, fun hc1 => ?_⟩
   have hic : Smt.Rel M L _ (Ty.up _ hi payload) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
   exact RulesCode.apply_broken hi payload hic hac h4 hc1
 
 theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.data.isStructureFree = true) (hi : i.isStructureFree = true)
-    (hc : (Ty.origin v.caller).isStructureFree = true) (hctx : (Ty.commandContext v.data v.caller i).isStructureFree = true) (s : State v)
-    (caller : (Ty.origin v.caller).den0) (payload : i.den0) {data : Term (L.sort v.data)} {now : Term .int} {fresh : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
+    (hc : v.caller.isStructureFree = true) (hctx : (Ty.commandContext v.data v.caller i).isStructureFree = true) (s : State v)
+    (caller : v.caller.den0) (payload : i.den0) {data : Term (L.sort v.data)} {now : Term .int} {fresh : Term .int} {sc : Term (L.sort v.caller)} {si : Term (L.sort i)}
     (hdata : RelV L v.data (Ty.up _ hr s.data) (data.denote M))
     (hnow : now.denote M = .int s.now) (hfresh : fresh.denote M = .int (Int.ofNat s.fresh))
-    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
+    (hsc : RelV L v.caller (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
     (C : Found L (Ty.commandContext v.data v.caller i)) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.data caller payload)) (encodeContext L C data now fresh sc si) := by
-  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"CommandContext", [⟨some "data", v.data⟩, ⟨some "caller", Ty.origin v.caller⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩])
+  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"CommandContext", [⟨some "data", v.data⟩, ⟨some "caller", v.caller⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩])
     ⟨0, by simp⟩ _ _ (C.ctorOf 0 [⟨_, data⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩, ⟨_, fresh⟩])
     (Ty.up _ hr s.data, Ty.up _ hc caller, Ty.up _ hi payload, s.now, s.fresh, ())
     ⟨_, _, rfl, hdata, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, _, _, rfl,
@@ -611,13 +604,47 @@ theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.data.isStructureFree 
   erw [Found.denote_term, Term.denote_share]
   exact hctxT
 
+theorem up_ownCtx {v : ServiceV} {d i : Ty} (hd : d.isStructureFree = true) (hi : i.isStructureFree = true)
+    (h : (Ty.ownCommandContext d i).isStructureFree = true) (s : State v) (data : d.den0) (payload : i.den0) :
+    Ty.up _ h (Step.ownCtx s data payload) =
+      Alts.inj (vs := [⟨"OwnCommandContext", [⟨some "data", d⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]) ⟨0, by simp⟩
+        (Ty.up d hd data, Ty.up i hi payload, s.now, s.fresh, ()) := by
+  unfold Step.ownCtx
+  refine (Ty.up_inl 11 [d, i] [⟨_, d⟩, ⟨_, i⟩, ⟨_, .point .ms⟩, ⟨_, .dsl .fresh []⟩] [] h
+    (by simp [Ty.isStructureFree, Ty.isStructureFrees, hd, hi]) _).trans ?_
+  show Sum.inl _ = Sum.inl _
+  congr 1
+  congr 1
+  refine (Ty.up_tuple _ _ _ hd (by simp [Ty.isStructureFree, Ty.isStructureFrees, hi]) _).trans (congrArg _ ?_)
+  refine (Ty.up_tuple _ _ _ hi (by simp [Ty.isStructureFree, Ty.isStructureFrees]) _).trans (congrArg _ ?_)
+  refine (Ty.up_tuple _ _ _ rfl (by simp [Ty.isStructureFree, Ty.isStructureFrees]) _).trans (congrArg _ ?_)
+  exact (Ty.up_tuple _ _ _ (by simp [Ty.isStructureFree]) rfl _)
+
+theorem ownCommandContext_rel {v : ServiceV} {i : Ty} (hr : v.data.isStructureFree = true) (hi : i.isStructureFree = true)
+    (hctx : (Ty.ownCommandContext v.data i).isStructureFree = true) (s : State v)
+    (payload : i.den0) {data : Term (L.sort v.data)} {now : Term .int} {fresh : Term .int} {si : Term (L.sort i)}
+    (hdata : RelV L v.data (Ty.up _ hr s.data) (data.denote M))
+    (hnow : now.denote M = .int s.now) (hfresh : fresh.denote M = .int (Int.ofNat s.fresh))
+    (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
+    (C : Found L (Ty.ownCommandContext v.data i)) :
+    Smt.Rel M L _ (Ty.up _ hctx (Step.ownCtx s s.data payload)) (encodeOwnContext L C data now fresh si) := by
+  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"OwnCommandContext", [⟨some "data", v.data⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩])
+    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [⟨_, data⟩, ⟨_, si⟩, ⟨_, now⟩, ⟨_, fresh⟩])
+    (Ty.up _ hr s.data, Ty.up _ hi payload, s.now, s.fresh, ())
+    ⟨_, _, rfl, hdata, _, _, rfl, hsi, _, _, rfl, hnow, _, _, rfl, hfresh, rfl⟩
+  rw [← up_ownCtx hr hi hctx] at hctxT
+  erw [Found.denote_term] at hctxT
+  refine (rel_ofSorted _).2 ?_
+  erw [Found.denote_term, Term.denote_share]
+  exact hctxT
+
 theorem up_after {d i c : Ty} (hctx : (Ty.commandContext d c i).isStructureFree = true) (hd : d.isStructureFree = true)
     (h : (Ty.after d c i).isStructureFree = true) (cx : (Ty.commandContext d c i).den0) (data : d.den0) :
-    Ty.up _ h (Step.afterCtx cx data) =
+    Ty.up _ h (Step.afterCtx (s := .outside c) cx data) =
       Alts.inj (vs := [⟨"After", [⟨some "ctx", Ty.commandContext d c i⟩, ⟨some "data", d⟩]⟩]) ⟨0, by simp⟩
         (Ty.up _ hctx cx, Ty.up _ hd data, ()) := by
   unfold Step.afterCtx
-  refine (Ty.up_inl 18 [d, c, i] [⟨some "ctx", Ty.commandContext d c i⟩, ⟨some "data", d⟩] [] h
+  refine (Ty.up_inl 17 [d, c, i] [⟨some "ctx", Ty.commandContext d c i⟩, ⟨some "data", d⟩] [] h
     (by simp [Ty.isStructureFree, Ty.isStructureFrees, hctx, hd]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1
@@ -625,28 +652,85 @@ theorem up_after {d i c : Ty} (hctx : (Ty.commandContext d c i).isStructureFree 
   refine (Ty.up_tuple _ _ _ hctx (by simp [Ty.isStructureFree, Ty.isStructureFrees, hd]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ hd rfl _)
 
-theorem encodeAfter_rel {d i c : Ty} (hctx : (Ty.commandContext d c i).isStructureFree = true) (hd : d.isStructureFree = true)
-    (h : (Ty.after d c i).isStructureFree = true) (A : Found L (Ty.after d c i)) {cx : (Ty.commandContext d c i).den0}
-    {data : d.den0} {ct : Term (L.sort (Ty.commandContext d c i))} {rt : Term (L.sort d)}
+theorem up_ownAfter {d i : Ty} (hctx : (Ty.ownCommandContext d i).isStructureFree = true) (hd : d.isStructureFree = true)
+    (h : (Ty.ownAfter d i).isStructureFree = true) (cx : (Ty.ownCommandContext d i).den0) (data : d.den0) :
+    Ty.up _ h (Step.afterCtx (s := .own) cx data) =
+      Alts.inj (vs := [⟨"OwnAfter", [⟨some "ctx", Ty.ownCommandContext d i⟩, ⟨some "data", d⟩]⟩]) ⟨0, by simp⟩
+        (Ty.up _ hctx cx, Ty.up _ hd data, ()) := by
+  unfold Step.afterCtx
+  refine (Ty.up_inl 16 [d, i] [⟨some "ctx", Ty.ownCommandContext d i⟩, ⟨some "data", d⟩] [] h
+    (by simp [Ty.isStructureFree, Ty.isStructureFrees, hctx, hd]) _).trans ?_
+  show Sum.inl _ = Sum.inl _
+  congr 1
+  congr 1
+  refine (Ty.up_tuple _ _ _ hctx (by simp [Ty.isStructureFree, Ty.isStructureFrees, hd]) _).trans (congrArg _ ?_)
+  exact (Ty.up_tuple _ _ _ hd rfl _)
+
+theorem encodeAfter_rel {d i : Ty} {s : Side} (hctx : (s.commandContext d i).isStructureFree = true) (hd : d.isStructureFree = true)
+    (h : (s.after d i).isStructureFree = true) (A : Found L (s.after d i)) {cx : (s.commandContext d i).den0}
+    {data : d.den0} {ct : Term (L.sort (s.commandContext d i))} {rt : Term (L.sort d)}
     (hc : RelV L _ (Ty.up _ hctx cx) (ct.denote M)) (hrt : RelV L d (Ty.up _ hd data) (rt.denote M)) :
     Smt.Rel M L _ (Ty.up _ h (Step.afterCtx cx data)) (encodeAfter L A ct rt) := by
-  have hT := ctorOf_rel (L := L) (M := M)
-    (vs := [⟨"After", [⟨some "ctx", Ty.commandContext d c i⟩, ⟨some "data", d⟩]⟩]) ⟨0, by simp⟩ _ _
-    (A.ctorOf 0 [⟨_, ct⟩, ⟨_, rt⟩]) (Ty.up _ hctx cx, Ty.up _ hd data, ()) ⟨_, _, rfl, hc, _, _, rfl, hrt, rfl⟩
-  rw [← up_after hctx hd h] at hT
-  erw [Found.denote_term] at hT
+  cases s with
+  | outside c =>
+    have hT := ctorOf_rel (L := L) (M := M)
+      (vs := [⟨"After", [⟨some "ctx", Ty.commandContext d c i⟩, ⟨some "data", d⟩]⟩]) ⟨0, by simp⟩ _ _
+      (A.ctorOf 0 [⟨_, ct⟩, ⟨_, rt⟩]) (Ty.up _ hctx cx, Ty.up _ hd data, ()) ⟨_, _, rfl, hc, _, _, rfl, hrt, rfl⟩
+    rw [← up_after hctx hd h] at hT
+    erw [Found.denote_term] at hT
+    refine (rel_ofSorted (t := Ty.after d c i) (h := rfl) _).2 ?_
+    erw [Found.denote_term, Term.denote_share]
+    exact hT
+  | own =>
+    have hT := ctorOf_rel (L := L) (M := M)
+      (vs := [⟨"OwnAfter", [⟨some "ctx", Ty.ownCommandContext d i⟩, ⟨some "data", d⟩]⟩]) ⟨0, by simp⟩ _ _
+      (A.ctorOf 0 [⟨_, ct⟩, ⟨_, rt⟩]) (Ty.up _ hctx cx, Ty.up _ hd data, ()) ⟨_, _, rfl, hc, _, _, rfl, hrt, rfl⟩
+    rw [← up_ownAfter hctx hd h] at hT
+    erw [Found.denote_term] at hT
+    refine (rel_ofSorted (t := Ty.ownAfter d i) (h := rfl) _).2 ?_
+    erw [Found.denote_term, Term.denote_share]
+    exact hT
+
+theorem up_ownQueryContext {v : ServiceV} {d i : Ty} (hd : d.isStructureFree = true) (hi : i.isStructureFree = true)
+    (h : (Ty.ownQueryContext d i).isStructureFree = true) (s : State v) (data : d.den0) (payload : i.den0) :
+    Ty.up _ h (Step.ownQueryContext s data payload) =
+      Alts.inj (vs := [⟨"OwnQueryContext", [⟨some "data", d⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩
+        (Ty.up d hd data, Ty.up i hi payload, s.now, ()) := by
+  unfold Step.ownQueryContext
+  refine (Ty.up_inl 15 [d, i] [⟨_, d⟩, ⟨_, i⟩, ⟨_, .point .ms⟩] [] h
+    (by simp [Ty.isStructureFree, Ty.isStructureFrees, hd, hi]) _).trans ?_
+  show Sum.inl _ = Sum.inl _
+  congr 1
+  congr 1
+  refine (Ty.up_tuple _ _ _ hd (by simp [Ty.isStructureFree, Ty.isStructureFrees, hi]) _).trans (congrArg _ ?_)
+  refine (Ty.up_tuple _ _ _ hi (by simp [Ty.isStructureFree, Ty.isStructureFrees]) _).trans (congrArg _ ?_)
+  exact (Ty.up_tuple _ _ _ rfl rfl _)
+
+theorem ownQueryContext_rel {v : ServiceV} {i : Ty} (hr : v.data.isStructureFree = true) (hi : i.isStructureFree = true)
+    (hctx : (Ty.ownQueryContext v.data i).isStructureFree = true) (s : State v)
+    (payload : i.den0) {data : Term (L.sort v.data)} {now : Term .int} {si : Term (L.sort i)}
+    (hdata : RelV L v.data (Ty.up _ hr s.data) (data.denote M)) (hnow : now.denote M = .int s.now)
+    (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
+    (C : Found L (Ty.ownQueryContext v.data i)) :
+    Smt.Rel M L _ (Ty.up _ hctx (Step.ownQueryContext s s.data payload)) (encodeOwnQueryContext L C data now si) := by
+  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"OwnQueryContext", [⟨some "data", v.data⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩])
+    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [⟨_, data⟩, ⟨_, si⟩, ⟨_, now⟩])
+    (Ty.up _ hr s.data, Ty.up _ hi payload, s.now, ())
+    ⟨_, _, rfl, hdata, _, _, rfl, hsi, _, _, rfl, hnow, rfl⟩
+  rw [← up_ownQueryContext hr hi hctx] at hctxT
+  erw [Found.denote_term] at hctxT
   refine (rel_ofSorted _).2 ?_
   erw [Found.denote_term, Term.denote_share]
-  exact hT
+  exact hctxT
 
 theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.data.isStructureFree = true) (hi : i.isStructureFree = true)
-    (hc : (Ty.origin v.caller).isStructureFree = true) (hctx : (Ty.queryContext v.data v.caller i).isStructureFree = true) (s : State v)
-    (caller : (Ty.origin v.caller).den0) (payload : i.den0) {data : Term (L.sort v.data)} {now : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
+    (hc : v.caller.isStructureFree = true) (hctx : (Ty.queryContext v.data v.caller i).isStructureFree = true) (s : State v)
+    (caller : v.caller.den0) (payload : i.den0) {data : Term (L.sort v.data)} {now : Term .int} {sc : Term (L.sort v.caller)} {si : Term (L.sort i)}
     (hdata : RelV L v.data (Ty.up _ hr s.data) (data.denote M)) (hnow : now.denote M = .int s.now)
-    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
+    (hsc : RelV L v.caller (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
     (C : Found L (Ty.queryContext v.data v.caller i)) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.queryContext s s.data caller payload)) (encodeQueryContext L C data now sc si) := by
-  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"QueryContext", [⟨some "data", v.data⟩, ⟨some "caller", Ty.origin v.caller⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩])
+  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"QueryContext", [⟨some "data", v.data⟩, ⟨some "caller", v.caller⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩])
     ⟨0, by simp⟩ _ _ (C.ctorOf 0 [⟨_, data⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩])
     (Ty.up _ hr s.data, Ty.up _ hc caller, Ty.up _ hi payload, s.now, ())
     ⟨_, _, rfl, hdata, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, rfl⟩
@@ -678,6 +762,18 @@ theorem rels2 {a b : Ty} (ha : a.isStructureFree = true) (hb : b.isStructureFree
   refine ⟨hx, ?_⟩
   show Smt.Rel M L _ (Ty.up (.tuple [b]) (by simp [Ty.isStructureFree, Ty.isStructureFrees, hb]) (y, ())).1 cy ∧ True
   erw [Ty.up_tuple _ _ _ hb rfl]; exact ⟨hy, trivial⟩
+
+theorem ownAdmit_exact {i : Ty} (hi : i.isStructureFree = true) {hit : i.termCoded = true}
+    (validates : List (RuleV i))
+    {ac : RulesCode L i} {ca : Term .bool} (hcode : RuleV.codes L validates = .ok (ac, ca)) (hca : Holds M ca)
+    (payload : i.den0) {si : Term (L.sort i)} (hsi : RelV L i (Ty.up _ hi payload) (si.denote M))
+    {a : AdmitOut} {c1 : Term .bool} (henc : encodeOwnAdmit L hit ac si = .ok (a, c1)) :
+    Holds M c1 ↔ RuleV.appFits L.count validates payload := by
+  obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
+  cases pure_ok.1 henc
+  have h3 : Code.ofSorted? (L := L) i si = some (Code.ofSorted i si hit) := Code.ofSorted?_some
+  have hic : Smt.Rel M L _ (Ty.up _ hi payload) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
+  exact RulesCode.apply_exact hi (ofSorted_notFn h3) payload hic hcode hca h4
 
 theorem admit_exact {i c : Ty} (hi : i.isStructureFree = true) {hit : i.termCoded = true} {hct : c.termCoded = true}
     (validates : List (RuleV i))

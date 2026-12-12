@@ -81,7 +81,7 @@ theorem silent_step [Runnable v] {inp : SymInput L v shs n} (h : inp.silent = tr
     simp only [SymInput.silent, Bool.not_eq_true'] at h
     simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
     obtain ⟨c, -, y, -, rfl⟩ := hx
-    have hno : ∀ x, (v.commands.get k).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside x)) =
+    have hno : ∀ x, (v.commands.get k).callers.any ((Ty.semWith Dsl.base v.caller).2 x) =
         false := fun _ => Bool.eq_false_iff.2 fun ha => absurd (hasOutside_of_any ha) (by rw [h]; nofun)
     simp only [step, Step.begin, Step.execCommand, Step.admit, hno]
     exact ⟨rfl, rfl⟩

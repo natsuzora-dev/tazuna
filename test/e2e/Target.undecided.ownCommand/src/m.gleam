@@ -99,7 +99,7 @@ fn counter() -> tazuna.Service(Data) {
     apply: apply,
     declarations: [
       tazuna.declare_command(add()),
-      tazuna.declare_command(audit()),
+      tazuna.declare_own_command(audit()),
     ],
     subscriptions: [],
     machines: [],
@@ -119,14 +119,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   }
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
@@ -141,20 +134,12 @@ fn add() -> tazuna.Command(
   )
 }
 
-fn audit() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OwnAllowed,
-) {
-  tazuna.command(
-    callers: tazuna.own(),
+fn audit() -> tazuna.OwnCommand(Data, Event, Int, tazuna.Never) {
+  tazuna.own_command(
     validates: [],
-    decide: fn(_ctx: tazuna.CommandContext(Data, Caller, Int)) { Ok([]) },
+    decide: fn(_ctx: tazuna.OwnCommandContext(Data, Int)) { Ok([]) },
     ensures: [
-      tazuna.rule("grows", fn(after: tazuna.After(Data, Caller, Int)) {
+      tazuna.rule("grows", fn(after: tazuna.OwnAfter(Data, Int)) {
         after.data.total > after.ctx.data.total
       }),
     ],
@@ -208,14 +193,7 @@ fn apply_mark(ctx: tazuna.ApplyContext(Marks), event: MarkEvent) -> Marks {
   }
 }
 
-fn open() -> tazuna.Command(
-  Marks,
-  MarkEvent,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn open() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -226,14 +204,7 @@ fn open() -> tazuna.Command(
   )
 }
 
-fn mark() -> tazuna.Command(
-  Marks,
-  MarkEvent,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn mark() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -244,14 +215,7 @@ fn mark() -> tazuna.Command(
   )
 }
 
-fn check() -> tazuna.Command(
-  Marks,
-  MarkEvent,
-  Caller,
-  Int,
-  Miss,
-  tazuna.OutsideOnly,
-) {
+fn check() -> tazuna.Command(Marks, MarkEvent, Caller, Int, Miss) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],

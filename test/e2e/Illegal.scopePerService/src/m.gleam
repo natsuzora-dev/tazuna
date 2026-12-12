@@ -24,14 +24,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   }
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
@@ -68,14 +61,7 @@ fn tally_apply(ctx: tazuna.ApplyContext(Data), e: Tallied) -> Data {
   }
 }
 
-fn tally_add() -> tazuna.Command(
-  Data,
-  Tallied,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn tally_add() -> tazuna.Command(Data, Tallied, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],

@@ -679,7 +679,10 @@ theorem primCode_exact (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok ar
   case command =>
     simp only [primCode] at h; cases h
     exact frel_tt rfl fun ss s c hr => by cases hr; rfl
-  case outside | own | outsideAndOwn | rule =>
+  case ownCommand | ownQuery =>
+    simp only [primCode] at h; cases h
+    exact frel_tt rfl fun ss s c hr => by cases hr; rfl
+  case outside | rule =>
     simp only [primCode] at h; cases h
     exact frel_tt rfl fun ss s c hr => by cases hr; rfl
   case query =>

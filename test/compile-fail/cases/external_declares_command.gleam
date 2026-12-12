@@ -6,14 +6,7 @@ pub type Gateway {
   Gateway
 }
 
-fn reset() -> tazuna.Command(
-  Gateway,
-  Gateway,
-  Gateway,
-  Int,
-  Nil,
-  tazuna.OutsideOnly,
-) {
+fn reset() -> tazuna.Command(Gateway, Gateway, Gateway, Int, Nil) {
   tazuna.command(
     callers: tazuna.outside(Gateway, []),
     validates: [],

@@ -24,14 +24,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   }
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
@@ -61,13 +54,7 @@ fn other() -> tazuna.Service(Data) {
   )
 }
 
-fn probe() -> tazuna.Query(
-  Data,
-  Caller,
-  fn() -> tazuna.AnyService,
-  Int,
-  tazuna.OutsideOnly,
-) {
+fn probe() -> tazuna.Query(Data, Caller, fn() -> tazuna.AnyService, Int) {
   tazuna.query(
     callers: tazuna.outside(User, []),
     validates: [],

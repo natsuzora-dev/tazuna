@@ -75,7 +75,7 @@ fn outside() -> tazuna.Service(Data) {
   )
 }
 
-fn add() -> tazuna.Command(Data, Event, Caller, Int, TooBig, tazuna.OutsideOnly) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, TooBig) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -89,14 +89,7 @@ fn add() -> tazuna.Command(Data, Event, Caller, Int, TooBig, tazuna.OutsideOnly)
   )
 }
 
-fn drop() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  TooBig,
-  tazuna.OutsideOnly,
-) {
+fn drop() -> tazuna.Command(Data, Event, Caller, Int, TooBig) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],

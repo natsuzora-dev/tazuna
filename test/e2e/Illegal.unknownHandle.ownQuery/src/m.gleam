@@ -39,7 +39,7 @@ fn resolve(ctx: tazuna.QueryContext(Data, Caller, Nil)) -> Int {
   ctx.data.total
 }
 
-fn total() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
+fn total() -> tazuna.Query(Data, Caller, Nil, Int) {
   tazuna.query(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -47,8 +47,11 @@ fn total() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
   )
 }
 
-fn total_own() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OwnAllowed) {
-  tazuna.query(callers: tazuna.own(), validates: [], resolve: resolve)
+fn total_own() -> tazuna.OwnQuery(Data, Nil, Int) {
+  tazuna.own_query(
+    validates: [],
+    resolve: fn(ctx: tazuna.OwnQueryContext(Data, Nil)) { ctx.data.total },
+  )
 }
 
 fn again() -> tazuna.Reaction(Data, Event) {

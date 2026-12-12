@@ -147,14 +147,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   }
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
@@ -188,14 +181,7 @@ fn calendar_checks() -> tazuna.Service(Data) {
 }
 
 /// tazuna/calendar on known dates, and on every date.
-fn check() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  date.Date,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn check() -> tazuna.Command(Data, Event, Caller, date.Date, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -276,7 +262,7 @@ fn jobs() -> tazuna.Service(JobRecords) {
     apply: job_apply,
     declarations: [
       tazuna.declare_command(queue()),
-      tazuna.declare_command(run()),
+      tazuna.declare_own_command(run()),
     ],
     subscriptions: [],
     machines: [runner()],
@@ -297,14 +283,7 @@ fn job_apply(
   }
 }
 
-fn queue() -> tazuna.Command(
-  JobRecords,
-  JobEvent,
-  JobCaller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn queue() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(Scheduler, []),
     validates: [],
@@ -318,18 +297,10 @@ fn queue() -> tazuna.Command(
   )
 }
 
-fn run() -> tazuna.Command(
-  JobRecords,
-  JobEvent,
-  JobCaller,
-  Int,
-  tazuna.Never,
-  tazuna.OwnAllowed,
-) {
-  tazuna.command(
-    callers: tazuna.own(),
+fn run() -> tazuna.OwnCommand(JobRecords, JobEvent, Int, tazuna.Never) {
+  tazuna.own_command(
     validates: [],
-    decide: fn(ctx: tazuna.CommandContext(JobRecords, JobCaller, Int)) {
+    decide: fn(ctx: tazuna.OwnCommandContext(JobRecords, Int)) {
       Ok([Ran(ctx.payload)])
     },
     ensures: [],

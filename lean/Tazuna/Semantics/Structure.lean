@@ -94,56 +94,82 @@ structure ExternalRequestV (e : Ty) where
   ensures : Ensures Fun payload result rejection
   onResponse : Fun (Ty.fn [responseTy result rejection] (.list e))
 
-/-- Whether the callers include `Own`. -/
-def ownIn {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
-  callers.any fun
-    | .inr _ => true
-    | .inl _ => false
+/-- Who makes a command or query: callers outside the service, of type `caller`, or the service itself, through a
+machine's or reaction's request. -/
+inductive Side where
+  | outside (caller : Ty)
+  | own
 
-/-- What a `Callers(caller, reach)` holds: the callers, and that `Own` is among them when `reach` is `OwnAllowed`, the
-only reach that `request_command` and `request_query` take. So what a machine or reaction sends admits the service. -/
-abbrev CallersV (c reach : Ty) := { callers : List (Ty.origin c).den0 // reach = Ty.ownAllowed → ownIn callers = true }
+/-- Whom a command or query of the side admits: its outside callers, or none to list for the service itself. -/
+@[reducible] def Side.Callers : Side → Type
+  | .outside c => List c.den0
+  | .own => Unit
 
-structure CommandV (d e c : Ty) where
+/-- What a command's `decide` sees, by its side. -/
+@[reducible] def Side.commandContext (d i : Ty) : Side → Ty
+  | .outside c => Ty.commandContext d c i
+  | .own => Ty.ownCommandContext d i
+
+/-- What a command's `ensures` rules see, by its side. -/
+@[reducible] def Side.after (d i : Ty) : Side → Ty
+  | .outside c => Ty.after d c i
+  | .own => Ty.ownAfter d i
+
+/-- What a query's `resolve` sees, by its side. -/
+@[reducible] def Side.queryContext (d i : Ty) : Side → Ty
+  | .outside c => Ty.queryContext d c i
+  | .own => Ty.ownQueryContext d i
+
+structure CommandEntry (d e : Ty) (side : Side) where
   handle : HandleName
   payload : Ty
   rejection : Ty
-  reach : Ty
-  callers : List (Ty.origin c).den0
-  /-- A `OwnAllowed` one admits the service (`CallersV`). -/
-  own : reach = Ty.ownAllowed → ownIn callers = true
+  callers : side.Callers
   validates : List (RuleV payload)
-  decide : Fun (Ty.fn [Ty.commandContext d c payload] (Ty.result (.list e) rejection))
-  ensures : List (RuleV (Ty.after d c payload))
+  decide : Fun (Ty.fn [side.commandContext d payload] (Ty.result (.list e) rejection))
+  ensures : List (RuleV (side.after d payload))
   place : SpecPlace
 
-structure QueryV (d c : Ty) where
+structure QueryEntry (d : Ty) (side : Side) where
   handle : HandleName
   payload : Ty
   result : Ty
-  reach : Ty
-  callers : List (Ty.origin c).den0
-  /-- A `OwnAllowed` one admits the service (`CallersV`). -/
-  own : reach = Ty.ownAllowed → ownIn callers = true
+  callers : side.Callers
   validates : List (RuleV payload)
-  resolve : Fun (Ty.fn [Ty.queryContext d c payload] result)
+  resolve : Fun (Ty.fn [side.queryContext d payload] result)
   place : SpecPlace
+
+/-- A command from outside the service, whose callers are of type `c`. -/
+abbrev CommandV (d e c : Ty) := CommandEntry d e (.outside c)
+
+/-- A query from outside the service, whose callers are of type `c`. -/
+abbrev QueryV (d c : Ty) := QueryEntry d (.outside c)
+
+/-- A command only the service itself makes. -/
+abbrev OwnCommandV (d e : Ty) := CommandEntry d e .own
+
+/-- A query only the service itself makes. -/
+abbrev OwnQueryV (d : Ty) := QueryEntry d .own
 
 /-- The handle's name, as a trace writes it: its function's, without the module. -/
 abbrev ExternalRequestV.name {e : Ty} (x : ExternalRequestV e) : String := x.handle.name
 
-abbrev CommandV.name {d e c : Ty} (x : CommandV d e c) : String := x.handle.name
+abbrev CommandEntry.name {d e : Ty} {s : Side} (x : CommandEntry d e s) : String := x.handle.name
 
-abbrev QueryV.name {d c : Ty} (x : QueryV d c) : String := x.handle.name
+abbrev QueryEntry.name {d : Ty} {s : Side} (x : QueryEntry d s) : String := x.handle.name
 
 abbrev CommandOf (d e c i j : Ty) := { x : CommandV d e c // x.payload = i ∧ x.rejection = j }
 
 abbrev QueryOf (d c i o : Ty) := { x : QueryV d c // x.payload = i ∧ x.result = o }
 
+abbrev OwnCommandOf (d e i j : Ty) := { x : OwnCommandV d e // x.payload = i ∧ x.rejection = j }
+
+abbrev OwnQueryOf (d i o : Ty) := { x : OwnQueryV d // x.payload = i ∧ x.result = o }
+
 inductive OwnRequestV (e : Ty) where
-  | command (handle : HandleName) (c payload rejection : Ty) (value : payload.den0)
+  | command (handle : HandleName) (payload rejection : Ty) (value : payload.den0)
       (onResponse : Fun (Ty.fn [Ty.result Ty.nil rejection] (.list e)))
-  | query (handle : HandleName) (c payload result : Ty) (value : payload.den0)
+  | query (handle : HandleName) (payload result : Ty) (value : payload.den0)
       (onResponse : Fun (Ty.fn [result] (.list e)))
 
 inductive RequestV (e : Ty) where
@@ -193,6 +219,8 @@ structure ReactionV (d e : Ty) where
 inductive DeclaredV (d e c : Ty) where
   | command (x : CommandV d e c)
   | query (x : QueryV d c)
+  | ownCommand (x : OwnCommandV d e)
+  | ownQuery (x : OwnQueryV d)
   | externalCommand (handle : HandleName) (payload result rejection : Ty) (place : SpecPlace)
   | externalQuery (handle : HandleName) (payload result : Ty) (holds : Fun (Ty.fn [payload, result] .bool)) (place : SpecPlace)
   | topic (handle : HandleName) (event : Ty) (place : SpecPlace)
@@ -200,6 +228,8 @@ inductive DeclaredV (d e c : Ty) where
 def DeclaredV.handle {d e c : Ty} : DeclaredV d e c → HandleName
   | .command x => x.handle
   | .query x => x.handle
+  | .ownCommand x => x.handle
+  | .ownQuery x => x.handle
   | .externalCommand n .. | .externalQuery n .. | .topic n .. => n
 
 abbrev DeclaredV.name {d e c : Ty} (decl : DeclaredV d e c) : String := decl.handle.name
@@ -219,7 +249,7 @@ def DeclaredV.external? {d e c : Ty} : DeclaredV d e c → Option ExternalDeclar
   | .externalCommand n i o j pl => some (.externalCommand n i o j pl)
   | .externalQuery n i o holds pl => some (.externalQuery n i o holds pl)
   | .topic n t pl => some (.topic n t pl)
-  | .command _ | .query _ => none
+  | .command _ | .query _ | .ownCommand _ | .ownQuery _ => none
 
 structure ExternalV where
   name : String
@@ -363,6 +393,14 @@ def DeclaredV.query? {d e c : Ty} : DeclaredV d e c → Option (QueryV d c)
   | .query x => some x
   | _ => none
 
+def DeclaredV.ownCommand? {d e c : Ty} : DeclaredV d e c → Option (OwnCommandV d e)
+  | .ownCommand x => some x
+  | _ => none
+
+def DeclaredV.ownQuery? {d e c : Ty} : DeclaredV d e c → Option (OwnQueryV d)
+  | .ownQuery x => some x
+  | _ => none
+
 def DeclaredV.topic? {d e c : Ty} : DeclaredV d e c → Option (HandleName × Ty)
   | .topic n t _ => some (n, t)
   | _ => none
@@ -372,6 +410,12 @@ def ServiceOf.commands {Sub : Ty → Type} (v : ServiceOf Sub) : List (CommandV 
 
 def ServiceOf.queries {Sub : Ty → Type} (v : ServiceOf Sub) : List (QueryV v.data v.caller) :=
   v.declarations.filterMap DeclaredV.query?
+
+def ServiceOf.ownCommands {Sub : Ty → Type} (v : ServiceOf Sub) : List (OwnCommandV v.data v.event) :=
+  v.declarations.filterMap DeclaredV.ownCommand?
+
+def ServiceOf.ownQueries {Sub : Ty → Type} (v : ServiceOf Sub) : List (OwnQueryV v.data) :=
+  v.declarations.filterMap DeclaredV.ownQuery?
 
 def ServiceOf.topics {Sub : Ty → Type} (v : ServiceOf Sub) : List (HandleName × Ty) :=
   v.declarations.filterMap DeclaredV.topic?
@@ -418,9 +462,11 @@ structure SpecV where
 def DeclaredV.rank {d e c : Ty} : DeclaredV d e c → Nat
   | .command _ => 0
   | .query _ => 1
-  | .externalCommand .. => 2
-  | .externalQuery .. => 3
-  | .topic .. => 4
+  | .ownCommand _ => 2
+  | .ownQuery _ => 3
+  | .externalCommand .. => 4
+  | .externalQuery .. => 5
+  | .topic .. => 6
 
 def ServiceOf.canon {Sub : Ty → Type} (subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)) (v : ServiceOf Sub) :
     ServiceOf Sub :=
@@ -445,6 +491,17 @@ theorem ServiceOf.mem_commands_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, L
 theorem ServiceOf.mem_queries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
     {v : ServiceOf Sub} {x : QueryV v.data v.caller} : x ∈ (v.canon subs).queries ↔ x ∈ v.queries := by
   show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.query? ↔ x ∈ v.declarations.filterMap DeclaredV.query?
+  simp only [List.mem_filterMap, mem_byNameThen]
+
+theorem ServiceOf.mem_ownCommands_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
+    {v : ServiceOf Sub} {x : OwnCommandV v.data v.event} : x ∈ (v.canon subs).ownCommands ↔ x ∈ v.ownCommands := by
+  show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.ownCommand? ↔
+    x ∈ v.declarations.filterMap DeclaredV.ownCommand?
+  simp only [List.mem_filterMap, mem_byNameThen]
+
+theorem ServiceOf.mem_ownQueries_canon {Sub : Ty → Type} {subs : ∀ {e : Ty}, List (Sub e) → List (Sub e)}
+    {v : ServiceOf Sub} {x : OwnQueryV v.data} : x ∈ (v.canon subs).ownQueries ↔ x ∈ v.ownQueries := by
+  show x ∈ (byNameThen _ _ v.declarations).filterMap DeclaredV.ownQuery? ↔ x ∈ v.declarations.filterMap DeclaredV.ownQuery?
   simp only [List.mem_filterMap, mem_byNameThen]
 
 theorem ExternalV.mem_topicEntries_canon {x : ExternalV} {y : String × HandleName × Ty} :
@@ -522,9 +579,11 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .spec, _ => SpecV
       | .service, [r] => { v : ServiceDecl // v.data = r }
       | .anyService, _ => ServiceDecl
-      | .command, [r, e, c, i, j, _] => CommandOf r e c i j
-      | .query, [r, c, i, o, _] => QueryOf r c i o
-      | .callers, [c, k] => CallersV c k
+      | .command, [r, e, c, i, j] => CommandOf r e c i j
+      | .query, [r, c, i, o] => QueryOf r c i o
+      | .ownCommand, [r, e, i, j] => OwnCommandOf r e i j
+      | .ownQuery, [r, i, o] => OwnQueryOf r i o
+      | .callers, [c] => List c.den0
       | .machine, [r, e] => MachineV r e
       | .lateness, _ => LatenessV
       | .timers, [r, k, s] => Option (TimersV k s r)
@@ -696,12 +755,17 @@ theorem ServiceV.event_isStructureFree (v : ServiceV) : v.event.isStructureFree 
   have h := v.apply.ht
   simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h
   exact h.1.2.1
-theorem CommandV.payload_isStructureFree {d e c : Ty} (x : CommandV d e c) : x.payload.isStructureFree = true := by
+theorem CommandEntry.payload_isStructureFree {d e : Ty} {s : Side} (x : CommandEntry d e s) :
+    x.payload.isStructureFree = true := by
   have h := x.decide.ht
-  simp_all [Ty.commandContext, Ty.origin, Ty.result, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields]
-theorem QueryV.payload_isStructureFree {d c : Ty} (q : QueryV d c) : q.payload.isStructureFree = true := by
+  cases s <;>
+    simp_all [Side.commandContext, Ty.commandContext, Ty.ownCommandContext, Ty.result, Ty.isStructureFree,
+      Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields]
+theorem QueryEntry.payload_isStructureFree {d : Ty} {s : Side} (q : QueryEntry d s) : q.payload.isStructureFree = true := by
   have h := q.resolve.ht
-  simp_all [Ty.queryContext, Ty.origin, Ty.isStructureFree, Ty.isStructureFrees, Ty.isStructureFreess, Ty.isStructureFreeFields]
+  cases s <;>
+    simp_all [Side.queryContext, Ty.queryContext, Ty.ownQueryContext, Ty.isStructureFree, Ty.isStructureFrees,
+      Ty.isStructureFreess, Ty.isStructureFreeFields]
 theorem SubscriptionV.event_isStructureFree {e : Ty} (x : SubscriptionV e) : x.event.isStructureFree = true := by
   have h := x.wrap.ht
   simp only [Ty.isStructureFree, Ty.isStructureFrees, Bool.and_eq_true] at h

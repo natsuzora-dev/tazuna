@@ -29,7 +29,7 @@ structure RequestFun.Reach {ps : List Ty} {r : Ty} (f : RequestFun ps r) : Prop 
 /-- An own request's `on_response` is a record of `P`, and its payload is comparable, so the order terms that tell two
 queues apart read it whole. -/
 def OwnRequestV.Reach {e : Ty} : OwnRequestV e → Prop
-  | .command _ _ payload _ _ onResponse | .query _ _ payload _ _ onResponse => onResponse.asSite ∈ P ∧ payload.comparable = true
+  | .command _ payload _ _ onResponse | .query _ payload _ _ onResponse => onResponse.asSite ∈ P ∧ payload.comparable = true
 
 def RequestV.Reach {e : Ty} : RequestV e → Prop
   | .external r => r.onResponse.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.payload.isStructureFree = true
@@ -38,18 +38,20 @@ def RequestV.Reach {e : Ty} : RequestV e → Prop
 /-- Each rule's function is a record of `P`. -/
 def RuleV.Reach {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, x.holds.asSite ∈ P
 
-structure CommandV.Reach {d e c : Ty} (x : CommandV d e c) : Prop where
+structure CommandEntry.Reach {d e : Ty} {s : Side} (x : CommandEntry d e s) : Prop where
   validates : RuleV.Reach P x.validates
   decide : x.decide.asSite ∈ P
   ensures : RuleV.Reach P x.ensures
 
-structure QueryV.Reach {d c : Ty} (x : QueryV d c) : Prop where
+structure QueryEntry.Reach {d : Ty} {s : Side} (x : QueryEntry d s) : Prop where
   validates : RuleV.Reach P x.validates
   resolve : x.resolve.asSite ∈ P
 
 def DeclaredV.Reach {d e c : Ty} : DeclaredV d e c → Prop
   | .command x => x.Reach P
   | .query x => x.Reach P
+  | .ownCommand x => x.Reach P
+  | .ownQuery x => x.Reach P
   | .externalCommand .. | .externalQuery .. | .topic .. => True
 
 def TimersV.Reach {k s d : Ty} (x : Option (TimersV k s d)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
@@ -76,6 +78,8 @@ structure ServiceOf.Reach {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → Sub
   invariants : RuleV.Reach P v.invariants
   commands : ∀ x ∈ v.commands, x.Reach P
   queries : ∀ x ∈ v.queries, x.Reach P
+  ownCommands : ∀ x ∈ v.ownCommands, x.Reach P
+  ownQueries : ∀ x ∈ v.ownQueries, x.Reach P
   subscriptions : ∀ x ∈ v.subscriptions, (sub x).wrap.asSite ∈ P
   deadlines : ∀ r ∈ v.deadlines, r.Reach P
 
@@ -106,8 +110,10 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .rule, [_], x => (x : RuleV _).holds.asSite ∈ P
   | .request, [_], x => RequestV.Reach P x
   | .requestClosure, [.fn _ _], f => RequestFun.Reach P f
-  | .command, [_, _, _, _, _, _], x => CommandV.Reach P x.1
-  | .query, [_, _, _, _, _], x => QueryV.Reach P x.1
+  | .command, [_, _, _, _, _], x => CommandEntry.Reach P x.1
+  | .query, [_, _, _, _], x => QueryEntry.Reach P x.1
+  | .ownCommand, [_, _, _, _], x => CommandEntry.Reach P x.1
+  | .ownQuery, [_, _, _], x => QueryEntry.Reach P x.1
   | .declared, [_, _, _], d => DeclaredV.Reach P d
   | .subscription, [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
   | .deadline, [_, _], r => DeadlineV.Reach P r
@@ -422,7 +428,13 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
   case query =>
     rintro ⟨callers, validates, resolve, ⟨⟩⟩ ⟨-, ha, hr, -⟩
     exact ⟨ha, hr⟩
-  case declareCommand | declareQuery =>
+  case ownCommand =>
+    rintro ⟨validates, decide, ensures, ⟨⟩⟩ ⟨ha, hd, he, -⟩
+    exact ⟨ha, hd, he⟩
+  case ownQuery =>
+    rintro ⟨validates, resolve, ⟨⟩⟩ ⟨ha, hr, -⟩
+    exact ⟨ha, hr⟩
+  case declareCommand | declareQuery | declareOwnCommand | declareOwnQuery =>
     rintro ⟨x, ⟨⟩⟩ ⟨hx, -⟩
     exact hx
   case subscribe =>
@@ -430,18 +442,29 @@ theorem Prim.reach (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     exact hw
   case service =>
     rintro ⟨name, initial, apply, decl, subs, ms, xs, inv, deadline, bnds, scs, ⟨⟩⟩ ⟨-, -, ha, hd, hs, hm, hx, hi, hr, hb, -⟩
-    refine ⟨hm, hx, ha, hi, fun x hx' => ?_, fun x hx' => ?_, hs, hr⟩
+    refine ⟨hm, hx, ha, hi, fun x hx' => ?_, fun x hx' => ?_, fun x hx' => ?_, fun x hx' => ?_, hs, hr⟩
     · obtain ⟨d, hdm, hdx⟩ := List.mem_filterMap.1 hx'
-      match d, hdx, hd d hdm with
-      | .command _, rfl, hdr => exact hdr
+      have hdr := hd d hdm
+      cases d <;> simp only [DeclaredV.command?, Option.some.injEq, reduceCtorEq] at hdx
+      subst hdx; exact hdr
     · obtain ⟨d, hdm, hdx⟩ := List.mem_filterMap.1 hx'
-      match d, hdx, hd d hdm with
-      | .query _, rfl, hdr => exact hdr
+      have hdr := hd d hdm
+      cases d <;> simp only [DeclaredV.query?, Option.some.injEq, reduceCtorEq] at hdx
+      subst hdx; exact hdr
+    · obtain ⟨d, hdm, hdx⟩ := List.mem_filterMap.1 hx'
+      have hdr := hd d hdm
+      cases d <;> simp only [DeclaredV.ownCommand?, Option.some.injEq, reduceCtorEq] at hdx
+      subst hdx; exact hdr
+    · obtain ⟨d, hdm, hdx⟩ := List.mem_filterMap.1 hx'
+      have hdr := hd d hdm
+      cases d <;> simp only [DeclaredV.ownQuery?, Option.some.injEq, reduceCtorEq] at hdx
+      subst hdx; exact hdr
   case spec =>
     rintro ⟨services, externals, ⟨⟩⟩ ⟨hs, -, -⟩ v hv
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
     have h : ServiceDecl.Reach P w := hs w hw
-    refine ⟨h.machines, h.reactions, h.apply, h.invariants, h.commands, h.queries, fun x hx => ?_, h.deadlines⟩
+    refine ⟨h.machines, h.reactions, h.apply, h.invariants, h.commands, h.queries, h.ownCommands, h.ownQueries,
+      fun x hx => ?_, h.deadlines⟩
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
     exact h.subscriptions y hy
   case externalQuery =>

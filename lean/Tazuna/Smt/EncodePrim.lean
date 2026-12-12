@@ -825,7 +825,15 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     simp only [primCode] at h; cases h
     intro _ _ _ r c hr _
     cases hr; rfl
-  case outside | own | outsideAndOwn | rule =>
+  case ownCommand =>
+    simp only [primCode] at h; cases h
+    intro _ _ _ r c hr _
+    cases hr; rfl
+  case ownQuery =>
+    simp only [primCode] at h; cases h
+    intro _ _ _ r c hr _
+    cases hr; rfl
+  case outside | rule =>
     simp only [primCode] at h; cases h
     intro _ _ _ r c hr _
     cases hr
@@ -846,8 +854,8 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, -, rfl⟩ := ownT_ok h2
     have hd0 := Prim.structureFreeOf hp rfl
     have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
-    refine ⟨d, n, hd, k, _, _, hk, (by erw [Term.ofFound, Term.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
-    · have hdi := Ty.isStructureFree_inst hd0 (.param 3) rfl
+    refine ⟨d, n, hd, k, _, _, hk, (by erw [Term.ofFound, Term.denote_cast]; rfl), hn, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
+    · have hdi := Ty.isStructureFree_inst hd0 (.param 2) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [Term.denotes_eq_map]; exact hf.2.2⟩
   case requestQuery =>
@@ -862,8 +870,8 @@ theorem primCode_agrees (p : Prim) (pl : PrimAt p) (args : List Ty) (hp : p.ok a
     obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, -, rfl⟩ := ownT_ok h2
     have hd0 := Prim.structureFreeOf hp rfl
     have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
-    refine ⟨d, n, hd, k, _, _, hk, (by erw [Term.ofFound, Term.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
-    · have hdi := Ty.isStructureFree_inst hd0 (.param 3) rfl
+    refine ⟨d, n, hd, k, _, _, hk, (by erw [Term.ofFound, Term.denote_cast]; rfl), hn, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
+    · have hdi := Ty.isStructureFree_inst hd0 (.param 2) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
     · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [Term.denotes_eq_map]; exact hf.2.2⟩
   all_goals simp [primCode] at h

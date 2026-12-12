@@ -105,14 +105,7 @@ fn apply(_ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   }
 }
 
-fn set() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  #(Int, Int, Int),
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn set() -> tazuna.Command(Data, Event, Caller, #(Int, Int, Int), tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [
@@ -150,14 +143,7 @@ fn apply_task(ctx: tazuna.ApplyContext(Tasks), event: TaskEvent) -> Tasks {
   }
 }
 
-fn add() -> tazuna.Command(
-  Tasks,
-  TaskEvent,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Tasks, TaskEvent, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],

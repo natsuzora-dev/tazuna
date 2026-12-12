@@ -298,7 +298,8 @@ def serviceItems (sv : CheckedService c) (o : Only) : ServiceItems c sv :=
   let deadlines := respsOf c sv kinds (kindsOf_inputs c sv)
   let asked : ServiceAsked sv :=
     { kinds, inputs := kindsOf_inputs c sv, deadlines := deadlines.1, deadlines_deadline := deadlines.2,
-      behaviors := showsOf c sv o behaviors (fun _ hg => byOwn_of_targets (c.checked v sv.mem).requests
+      behaviors := showsOf c sv o behaviors (fun _ hg => byOwn_of_targets
+        (List.nodup_append.1 (List.nodup_append.1 (c.checked v sv.mem).requests).1).1
         ((mem_dedupBy (fun _ _ => beq_iff_eq) _ _).1 hg)) kinds (kindsOf_inputs c sv) }
   let named : List FaultTarget := kinds.foldl (fun acc ka =>
     ka.qs.1.1.foldl (fun acc g => if acc.contains g then acc else acc ++ [g]) acc) []

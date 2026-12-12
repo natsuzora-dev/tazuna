@@ -22,14 +22,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   }
 }
 
-fn retag() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Nil,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn retag() -> tazuna.Command(Data, Event, Caller, Nil, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -40,14 +33,7 @@ fn retag() -> tazuna.Command(
   )
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  String,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, String, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],

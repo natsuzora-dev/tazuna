@@ -14,7 +14,7 @@ variable (H S : List HandleSite)
 
 mutual
 /-- Every handle the value holds, or a function returns at arguments for which this holds, is one of `H`, and every own
-request it holds sends a `OwnAllowed` handle of `S`. A kept function returns a structure-free value, which holds neither. -/
+request it holds sends an own command's or own query's handle of `S`. A kept function returns a structure-free value, which holds neither. -/
 def Sent : (t : Ty) → t.den → Prop
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => True
   | .list t, xs => ∀ x ∈ Ty.listItems xs, Sent t x
@@ -23,14 +23,16 @@ def Sent : (t : Ty) → t.den → Prop
   | .tuple ts, x => Sents ts x
   | .adt _ _ vs, x => SentAlts vs x
   | .fn ps r, f => ∀ xs, Sents ps xs → Sent r (f xs)
-  | .dsl .command [r, e, c, i, j, k], x => .command (x : CommandOf r e c i j).1.handle r e c i j k ∈ H
-  | .dsl .query [r, c, i, o, k], x => .query (x : QueryOf r c i o).1.handle r c i o k ∈ H
+  | .dsl .command [r, e, c, i, j], x => .command (x : CommandOf r e c i j).1.handle r e c i j ∈ H
+  | .dsl .query [r, c, i, o], x => .query (x : QueryOf r c i o).1.handle r c i o ∈ H
+  | .dsl .ownCommand [r, e, i, j], x => .ownCommand (x : OwnCommandOf r e i j).1.handle r e i j ∈ H
+  | .dsl .ownQuery [r, i, o], x => .ownQuery (x : OwnQueryOf r i o).1.handle r i o ∈ H
   | .dsl .externalCommand [i, o, j], x => .externalCommand (x : HandleName) i o j ∈ H
   | .dsl .externalQuery [i, o], x => .externalQuery (x : HandleName × Fun (Ty.fn [i, o] .bool)).1 i o ∈ H
   | .dsl .request [e], x => match (x : RequestV e) with
     | .external r => r.site ∈ H
-    | .own (.command n c i j _ _) => ∃ rr, .command n rr e c i j Ty.ownAllowed ∈ S
-    | .own (.query n c i o _ _) => ∃ rr, .query n rr c i o Ty.ownAllowed ∈ S
+    | .own (.command n i j _ _) => ∃ rr, .ownCommand n rr e i j ∈ S
+    | .own (.query n i o _ _) => ∃ rr, .ownQuery n rr i o ∈ S
   | .dsl .requestClosure [.fn ps r], f =>
     ∀ xs, Sents ps xs → Sent r (Closure.eval (RequestFun.toClosure (ps := ps) (r := r) f) xs)
   | .dsl _ _, _ => True
@@ -171,22 +173,28 @@ theorem sent_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).d
 theorem Prim.ok_length {p : Prim} {args : List Ty} (h : p.ok args = true) : args.length = p.sig.tvars.length :=
   (Prim.ok_iff.1 h).1
 
-/-- A primitive's value holds only handles of `H` and sends only `OwnAllowed` handles of `S`, given that the handle it
+/-- A primitive's value holds only handles of `H` and sends only own handles of `S`, given that the handle it
 makes is one of `H` and that a send it is, taken as a value, may send any handle of `H`. -/
 theorem Prim.sent (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = true)
     (hh : ∀ x ∈ handleOf p args pl.lit, x ∈ H) (hs : p.sends = true → ∀ x ∈ H, x ∈ S) :
     Sent H S (p.ty.inst args) (p.den pl args h) := by
   cases p
-  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.ownAllowed]
+  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first
     | (intro _ _; simp [Sent]; done)
     | skip
   case command =>
     match args, Prim.ok_length h with
-    | [a, b, c, d, k, w], _ => intro _ _; exact hh _ rfl
+    | [a, b, c, d, k], _ => intro _ _; exact hh _ rfl
   case query =>
     match args, Prim.ok_length h with
-    | [a, b, c, d, w], _ => intro _ _; exact hh _ rfl
+    | [a, b, c, d], _ => intro _ _; exact hh _ rfl
+  case ownCommand =>
+    match args, Prim.ok_length h with
+    | [a, b, c, d], _ => intro _ _; exact hh _ rfl
+  case ownQuery =>
+    match args, Prim.ok_length h with
+    | [a, b, c], _ => intro _ _; exact hh _ rfl
   case externalCommand =>
     match args, Prim.ok_length h with
     | [a, b, c], _ => intro _ _; exact hh _ rfl
@@ -327,36 +335,36 @@ theorem sendCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (arg
     · rename_i p ts hp _
       cases p <;> simp only [Prim.sends, reduceCtorEq] at hsp
       case requestCommand =>
-        obtain ⟨a, b, c, d, k, rfl⟩ : ∃ a b c d k, ts = [a, b, c, d, k] := by
-          match ts, Prim.ok_length hp with | [a, b, c, d, k], _ => exact ⟨a, b, c, d, k, rfl⟩
+        obtain ⟨a, b, c, d, rfl⟩ : ∃ a b c d, ts = [a, b, c, d] := by
+          match ts, Prim.ok_length hp with | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
         rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
         simp only [ExprsAt.globalCallAt?, SendSite.handlesIn] at hglob hw
         have h1 : Sent H S _ (ExprAt.eval D D.eval n ρ) := hargs.1
-        simp only [ExprAt.eval, ExprsAt.eval, Prim.den, Prim.sig, Ty.inst, Ty.insts, Ty.instss, List.map, Sent,
-          List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, Ty.ownAllowed] at h1 ⊢
+        simp only [ExprAt.eval, ExprsAt.eval, Prim.den, Prim.sig, Ty.inst, Ty.insts, List.map, Sent,
+          List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some] at h1 ⊢
         refine ⟨a, hw _ ?_⟩
         cases hgc : n.globalCall? with
         | none => simpa [hgc, Ty.instss] using h1
         | some y =>
           have h2 := globalCall_sent D hg n hgc (hglob y hgc) ρ
-          simp only [Ty.inst, Ty.insts, Ty.instss, Sent, List.getElem?_cons_succ,
-            List.getElem?_cons_zero, Option.getD_some, Ty.ownAllowed] at h2
+          simp only [Ty.inst, Ty.insts, Sent, List.getElem?_cons_succ,
+            List.getElem?_cons_zero, Option.getD_some] at h2
           simpa [hgc, Ty.instss] using h2
       case requestQuery =>
-        obtain ⟨a, b, c, d, k, rfl⟩ : ∃ a b c d k, ts = [a, b, c, d, k] := by
-          match ts, Prim.ok_length hp with | [a, b, c, d, k], _ => exact ⟨a, b, c, d, k, rfl⟩
+        obtain ⟨a, b, c, d, rfl⟩ : ∃ a b c d, ts = [a, b, c, d] := by
+          match ts, Prim.ok_length hp with | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
         rcases args with _ | ⟨n, _ | ⟨i, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
         simp only [ExprsAt.globalCallAt?, SendSite.handlesIn] at hglob hw
         have h1 : Sent H S _ (ExprAt.eval D D.eval n ρ) := hargs.1
-        simp only [ExprAt.eval, ExprsAt.eval, Prim.den, Prim.sig, Ty.inst, Ty.insts, Ty.instss, List.map, Sent,
-          List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some, Ty.ownAllowed] at h1 ⊢
+        simp only [ExprAt.eval, ExprsAt.eval, Prim.den, Prim.sig, Ty.inst, Ty.insts, List.map, Sent,
+          List.getElem?_cons_succ, List.getElem?_cons_zero, Option.getD_some] at h1 ⊢
         refine ⟨a, hw _ ?_⟩
         cases hgc : n.globalCall? with
         | none => simpa [hgc, Ty.instss] using h1
         | some y =>
           have h2 := globalCall_sent D hg n hgc (hglob y hgc) ρ
-          simp only [Ty.inst, Ty.insts, Ty.instss, Sent, List.getElem?_cons_succ,
-            List.getElem?_cons_zero, Option.getD_some, Ty.ownAllowed] at h2
+          simp only [Ty.inst, Ty.insts, Sent, List.getElem?_cons_succ,
+            List.getElem?_cons_zero, Option.getD_some] at h2
           simpa [hgc, Ty.instss] using h2
     · cases hsp
   · cases hsa
@@ -384,16 +392,32 @@ theorem handleCall_sent {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (a
       split
       simpa [Prim.sig, Ty.inst, Ty.insts, Ty.instss, List.map, Sent] using hh
     case command =>
-      obtain ⟨a, b, c, d, k, w, rfl⟩ : ∃ a b c d k w, ts = [a, b, c, d, k, w] := by
-        match ts, Prim.ok_length hp with | [a, b, c, d, k, w], _ => exact ⟨a, b, c, d, k, w, rfl⟩
+      obtain ⟨a, b, c, d, k, rfl⟩ : ∃ a b c d k, ts = [a, b, c, d, k] := by
+        match ts, Prim.ok_length hp with | [a, b, c, d, k], _ => exact ⟨a, b, c, d, k, rfl⟩
       simp only [handleOf, Option.some.injEq] at hha
       subst hha
       simp only [ExprAt.eval, Prim.den]
       split
       simpa [Prim.sig, Ty.inst, Ty.insts, Ty.instss, List.map, Sent] using hh
     case query =>
-      obtain ⟨a, b, c, d, w, rfl⟩ : ∃ a b c d w, ts = [a, b, c, d, w] := by
-        match ts, Prim.ok_length hp with | [a, b, c, d, w], _ => exact ⟨a, b, c, d, w, rfl⟩
+      obtain ⟨a, b, c, d, rfl⟩ : ∃ a b c d, ts = [a, b, c, d] := by
+        match ts, Prim.ok_length hp with | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
+      simp only [handleOf, Option.some.injEq] at hha
+      subst hha
+      simp only [ExprAt.eval, Prim.den]
+      split
+      simpa [Prim.sig, Ty.inst, Ty.insts, Ty.instss, List.map, Sent] using hh
+    case ownCommand =>
+      obtain ⟨a, b, c, d, rfl⟩ : ∃ a b c d, ts = [a, b, c, d] := by
+        match ts, Prim.ok_length hp with | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
+      simp only [handleOf, Option.some.injEq] at hha
+      subst hha
+      simp only [ExprAt.eval, Prim.den]
+      split
+      simpa [Prim.sig, Ty.inst, Ty.insts, Ty.instss, List.map, Sent] using hh
+    case ownQuery =>
+      obtain ⟨a, b, c, rfl⟩ : ∃ a b c, ts = [a, b, c] := by
+        match ts, Prim.ok_length hp with | [a, b, c], _ => exact ⟨a, b, c, rfl⟩
       simp only [handleOf, Option.some.injEq] at hha
       subst hha
       simp only [ExprAt.eval, Prim.den]

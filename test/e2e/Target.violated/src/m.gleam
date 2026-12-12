@@ -199,14 +199,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   }
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
@@ -279,7 +272,6 @@ fn open() -> tazuna.Command(
   AlarmCaller,
   Int,
   tazuna.Never,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(Opener, []),
@@ -302,7 +294,6 @@ fn arm() -> tazuna.Command(
   AlarmCaller,
   Int,
   tazuna.Never,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(Opener, []),
@@ -373,7 +364,7 @@ fn ledger() -> tazuna.Service(LedgerRecords) {
     apply: ledger_apply,
     declarations: [
       tazuna.declare_command(put()),
-      tazuna.declare_command(write()),
+      tazuna.declare_own_command(write()),
     ],
     subscriptions: [],
     machines: [],
@@ -400,7 +391,6 @@ fn put() -> tazuna.Command(
   LedgerCaller,
   Int,
   tazuna.Never,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(Clerk, []),
@@ -412,18 +402,10 @@ fn put() -> tazuna.Command(
   )
 }
 
-fn write() -> tazuna.Command(
-  LedgerRecords,
-  LedgerEvent,
-  LedgerCaller,
-  Int,
-  tazuna.Never,
-  tazuna.OwnAllowed,
-) {
-  tazuna.command(
-    callers: tazuna.own(),
+fn write() -> tazuna.OwnCommand(LedgerRecords, LedgerEvent, Int, tazuna.Never) {
+  tazuna.own_command(
     validates: [],
-    decide: fn(ctx: tazuna.CommandContext(LedgerRecords, LedgerCaller, Int)) {
+    decide: fn(ctx: tazuna.OwnCommandContext(LedgerRecords, Int)) {
       Ok([Written(ctx.payload)])
     },
     ensures: [],
@@ -487,7 +469,7 @@ fn replies() -> tazuna.Service(ReplyRecords) {
     apply: reply_apply,
     declarations: [
       tazuna.declare_command(ask()),
-      tazuna.declare_command(reply()),
+      tazuna.declare_own_command(reply()),
     ],
     subscriptions: [],
     machines: [replier()],
@@ -514,7 +496,6 @@ fn ask() -> tazuna.Command(
   ReplyCaller,
   Int,
   tazuna.Never,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(Asker, []),
@@ -529,18 +510,10 @@ fn ask() -> tazuna.Command(
   )
 }
 
-fn reply() -> tazuna.Command(
-  ReplyRecords,
-  ReplyEvent,
-  ReplyCaller,
-  Int,
-  tazuna.Never,
-  tazuna.OwnAllowed,
-) {
-  tazuna.command(
-    callers: tazuna.own(),
+fn reply() -> tazuna.OwnCommand(ReplyRecords, ReplyEvent, Int, tazuna.Never) {
+  tazuna.own_command(
     validates: [],
-    decide: fn(ctx: tazuna.CommandContext(ReplyRecords, ReplyCaller, Int)) {
+    decide: fn(ctx: tazuna.OwnCommandContext(ReplyRecords, Int)) {
       Ok([Replied(ctx.payload)])
     },
     ensures: [],

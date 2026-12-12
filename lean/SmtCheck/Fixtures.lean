@@ -21,9 +21,6 @@ abbrev E (t : Ty) := Expr [] [] t
 
 def recsE {Γ : List Ty} {d : Ty} (x : Expr [] Γ (Ty.applyContext d)) : Expr [] Γ d := .field (ft := d) "data" 0 (by simp) x default
 
-def aliceOwnE {G Γ : List Ty} : Expr G Γ (.dsl .callers [.str, Ty.ownAllowed]) :=
-  .call (.prim .outsideAndOwn [.str] rfl default) (.cons (.str (str! "alice")) (.cons (.list .nil default) .nil))
-
 def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
   let b : BoundsV v.data := ⟨slots, [], 1⟩
   let K := Layout.kindsOf v
@@ -42,7 +39,10 @@ def termTysOf (v : ServiceV) : Except String (PLift (TermTys v)) :=
       (∀ q ∈ v.queries, q.payload.termCoded = true ∧ q.result.termCoded = true) ∧
       (∀ s ∈ v.subscriptions, s.event.termCoded = true) ∧
       (∀ sh ∈ shapes v, sh.payload.termCoded = true ∧ sh.result.termCoded = true) then
-    .ok ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
+    if h' : (∀ x ∈ v.ownCommands, x.payload.termCoded = true) ∧
+        (∀ q ∈ v.ownQueries, q.payload.termCoded = true ∧ q.result.termCoded = true) then
+      .ok ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h'.1, h'.2, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2⟩
+    else .error s!"{v.name}: an own request's type is not coded by terms"
   else .error s!"{v.name}: a state or wire type is not coded by terms"
 
 def codedOf (L : Layout) (v : ServiceV) : Except String (PLift (StateCoded L v)) :=
@@ -78,8 +78,7 @@ def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
       (.cons (.field (ft := .int) "payload" 2 (by simp) (.var .here) default) .nil)))
 
 def getQ : QueryV dataT .str :=
-  { handle := "get", payload := .int, result := Ty.result .int Ty.nil, reach := Ty.ownAllowed,
-    callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl,
+  { handle := "get", payload := .int, result := Ty.result .int Ty.nil, callers := [str! "alice"],
     validates := validatesR, resolve := .closed resolveE, place := default }
 
 def querySvc : ServiceV :=
@@ -260,11 +259,24 @@ def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
   .lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list (.cons payloadOf (.cons payloadOf .nil)) default) .nil) default)
 
 def twiceC : CommandV dataT .int .str :=
-  { handle := "twice", payload := .int, rejection := .str, reach := Ty.ownAllowed,
-    callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, validates := validatesR,
+  { handle := "twice", payload := .int, rejection := .str, callers := [str! "alice"], validates := validatesR,
     decide := .closed twiceDecideE, ensures := [], place := default }
 
+def octxT : Ty := Ty.ownCommandContext dataT .int
+
+def twiceOwnDecideE : E (.fn [octxT] (Ty.result (.list .int) .str)) :=
+  let payload : Expr [] [octxT] .int := .field (ft := .int) "payload" 1 (by simp) (.var .here) default
+  .lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list (.cons payload (.cons payload .nil)) default) .nil) default)
+
+def twiceOwnC : OwnCommandV dataT .int :=
+  { handle := "twice", payload := .int, rejection := .str, callers := (), validates := validatesR,
+    decide := .closed twiceOwnDecideE, ensures := [], place := default }
+
 def twiceSvc : ServiceV := { writeSvc with name := "t", declarations := [.command twiceC] }
+
+def ownSvc : ServiceV := { writeSvc with name := "w", declarations := [.ownCommand twiceOwnC] }
+
+def ownShapes : List (PendingShape ownSvc.event) := shapes ownSvc
 
 def twiceShapes : List (PendingShape twiceSvc.event) := shapes twiceSvc
 
@@ -275,53 +287,50 @@ def twiceScriptOf (slots : Nat) : Except String Script :=
 def responseMScriptOf (slots : Nat) : Except String Script :=
   boundScript (svcLayout writeSvc slots) writeSites writeSvc (responseAt 0 0 (.int 2) (stateWidth writeSvc))
 
-def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [dataT, .int, .str, .int, .str, Ty.ownAllowed]) :=
-  .call (.prim .command [dataT, .int, .str, .int, .str, Ty.ownAllowed] rfl ⟨default, ⟨"m", "put"⟩⟩)
-    (.cons aliceOwnE
-      (.cons (.list (.cons (.call (.prim .rule [.int] rfl default)
-          (.cons (.str (str! "positive")) (.cons (.close ⟨⟨"m.f20", 1⟩, "", "", default⟩ .nil rfl rfl rfl validatesE) .nil))) .nil) default)
-        (.cons (.close ⟨⟨"m.f20", 2⟩, "", "", default⟩ .nil rfl rfl rfl twiceDecideE)
-          (.cons (.list .nil default) .nil))))
+def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .ownCommand [dataT, .int, .int, .str]) :=
+  .call (.prim .ownCommand [dataT, .int, .int, .str] rfl ⟨default, ⟨"m", "put"⟩⟩)
+    (.cons (.list (.cons (.call (.prim .rule [.int] rfl default)
+        (.cons (.str (str! "positive")) (.cons (.close ⟨⟨"m.f20", 1⟩, "", "", default⟩ .nil rfl rfl rfl validatesE) .nil))) .nil) default)
+      (.cons (.close ⟨⟨"m.f20", 2⟩, "", "", default⟩ .nil rfl rfl rfl twiceOwnDecideE)
+        (.cons (.list .nil default) .nil)))
 
 def responseFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil) default)
 
 def responseFive : StructureFreeSite [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := ⟨⟨⟨⟨"m.f22", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, responseFiveE⟩, rfl⟩
 
 def internalScriptOf (slots : Nat) : Except String Script := do
-  let L := svcLayout twiceSvc slots (siteTys responseFive)
-  let S := SymState.vars (L := L) (shs := twiceShapes) 0
-  let (cc, cx) ← enc (CommandCode.of L twiceC)
-  let (apply, ca) ← enc (twiceSvc.apply.code L)
-  let some ks := callerTerms L rfl twiceC.callers | throw "no caller terms"
-  let senv ← enc (ServiceEnv.of L [responseFive.any] twiceSvc (← termTysOf twiceSvc).down twiceShapes)
+  let L := svcLayout ownSvc slots (siteTys responseFive)
+  let S := SymState.vars (L := L) (shs := ownShapes) 0
+  let (cc, cx) ← enc (CommandCode.of L twiceOwnC)
+  let (apply, ca) ← enc (ownSvc.apply.code L)
+  let senv ← enc (ServiceEnv.of L [responseFive.any] ownSvc (← termTysOf ownSvc).down ownShapes)
   let five := Code.ofSorted (L := L) .int (.int 5)
   let N ← enc (Found.of L Ty.nil)
-  let R ← enc (Found.of L (Ty.result Ty.nil twiceC.rejection))
-  let (_, cond) ← enc (encodeOwnCommand L twiceSvc twiceShapes senv twiceC
-    (List.mem_filterMap.2 ⟨.command twiceC, List.mem_singleton_self _, rfl⟩) cc N R responseFive (five, ()) apply
-    ks S.data S.now S.fresh S.nextId (.int 0) (ownOriginT L senv.origin) (.var (stateWidth twiceSvc)) S.machines)
-  overState L twiceSvc [.int] [cx, ca, cond]
+  let R ← enc (Found.of L (Ty.result Ty.nil twiceOwnC.rejection))
+  let (_, cond) ← enc (encodeOwnCommand L ownSvc ownShapes senv twiceOwnC
+    (List.mem_filterMap.2 ⟨.ownCommand twiceOwnC, List.mem_singleton_self _, rfl⟩) cc N R responseFive (five, ()) apply
+    S.data S.now S.fresh S.nextId (.int 0) (.var (stateWidth ownSvc)) S.machines)
+  overState L ownSvc [.int] [cx, ca, cond]
 
-def nextResolveE : E (.fn [qctxT] .int) :=
-  .lam (.bin .add (.field (ft := .int) "payload" 2 (by simp) (.var .here) default) (.int 1) default)
+def nextResolveE : E (.fn [Ty.ownQueryContext dataT .int] .int) :=
+  .lam (.bin .add (.field (ft := .int) "payload" 1 (by simp) (.var .here) default) (.int 1) default)
 
-def nextQ : QueryV dataT .str :=
-  { handle := "next", payload := .int, result := .int, reach := Ty.ownAllowed,
-    callers := [Step.outside (c := .str) (str! "alice"), Step.own], own := fun _ => rfl, validates := validatesR,
+def nextQ : OwnQueryV dataT :=
+  { handle := "next", payload := .int, result := .int, callers := (), validates := validatesR,
     resolve := .closed nextResolveE, place := default }
 
 def responseIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil) default)
 
 def responseIsEvent : StructureFreeSite [] (.fn [.int] (.list .int)) := ⟨⟨⟨⟨"m.f23", 1⟩, "", "", default⟩, [], .nil, rfl, rfl, responseIsEventE⟩, rfl⟩
 
-def dispSvc : ServiceV := { twiceSvc with name := "o", declarations := [.command twiceC, .query nextQ] }
+def dispSvc : ServiceV := { twiceSvc with name := "o", declarations := [.ownCommand twiceOwnC, .ownQuery nextQ] }
 
 def dispShapes : List (PendingShape dispSvc.event) := shapes dispSvc
 
 def dispSites : List AnySite := writeSites ++ [responseFive.any, responseIsEvent.any]
 
-def twiceKey : OwnKey := .command .int "twice" .str .int .str ⟨responseFive.site, [.int]⟩
-def nextKey : OwnKey := .query .int "next" .str .int .int ⟨responseIsEvent.site, []⟩
+def twiceKey : OwnKey := .command .int "twice" .int .str ⟨responseFive.site, [.int]⟩
+def nextKey : OwnKey := .query .int "next" .int .int ⟨responseIsEvent.site, []⟩
 def dispLayoutOf (slots : Nat) : Layout :=
   let L := svcLayout dispSvc slots (siteTys responseFive ++ siteTys responseIsEvent ++
     [Ty.nil, Ty.result Ty.nil .str, .tuple [.int], .tuple []])
@@ -360,19 +369,19 @@ def oncePutE : Expr [] [Ty.reactionContext dataT, .int] (.dsl .request [.int]) :
   let ev : Expr [] [Ty.reactionContext dataT, .int] .int := .var (.there .here)
   let clo : Expr [] [Ty.reactionContext dataT, .int] (.dsl .closure [.fn [Ty.result Ty.nil .str] (.list .int)]) :=
     .close ⟨⟨"m.f24", 1⟩, "", "", default⟩ .nil rfl rfl rfl onceBodyE
-  .call (.prim .requestCommand [dataT, .int, .str, .int, .str] rfl default)
+  .call (.prim .requestCommand [dataT, .int, .int, .str] rfl default)
     (.cons putHandleE (.cons (.bin .add ev (.int 10) default) (.cons clo .nil)))
 
 def onceE : Expr [] [] (.fn [Ty.reactionContext dataT, .int] (.list (.dsl .request [.int]))) :=
   .lam (boolCase (.bin .lt (.var (.there .here)) (.int 5) default) (.list (.cons oncePutE .nil) default) (.list .nil default))
 
 def cascSvc (cascadeLimit : Int) : ServiceV :=
-  { writeSvc with name := "c", declarations := [.command { twiceC with handle := "put" }], reactions := [⟨"once", .closed onceE, default⟩],
+  { writeSvc with name := "c", declarations := [.ownCommand { twiceOwnC with handle := "put" }], reactions := [⟨"once", .closed onceE, default⟩],
                   cascadeLimit := cascadeLimit }
 
 def cascSites : List AnySite := writeSites ++ [onceSite.any]
 
-def onceKey : OwnKey := .command .int "put" .str .int .str ⟨⟨⟨"m.f24", 1⟩, "", "", default⟩, []⟩
+def onceKey : OwnKey := .command .int "put" .int .str ⟨⟨⟨"m.f24", 1⟩, "", "", default⟩, []⟩
 
 def cascEventTermsOf (cascadeLimit : Int) (slots : Nat) : Except String Script :=
   let v := cascSvc cascadeLimit
@@ -387,7 +396,7 @@ def tickRequestE : Expr [] [] (.fn [tickContextT] (.list (.dsl .request [.int]))
   let clo : Expr [] [tickContextT] (.dsl .closure [.fn [Ty.result Ty.nil .str] (.list .int)]) :=
     .close ⟨⟨"m.f24", 1⟩, "", "", default⟩ .nil rfl rfl rfl onceBodyE
   let put : Expr [] [tickContextT] (.dsl .request [.int]) :=
-    .call (.prim .requestCommand [dataT, .int, .str, .int, .str] rfl default)
+    .call (.prim .requestCommand [dataT, .int, .int, .str] rfl default)
       (.cons putHandleE (.cons (.bin .add key (.int 10) default) (.cons clo .nil)))
   .lam (boolCase (.bin .lt key (.int 10) default) (.list (.cons put .nil) default) (.list .nil default))
 

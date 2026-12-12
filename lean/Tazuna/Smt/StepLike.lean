@@ -58,12 +58,12 @@ theorem serviceCode_like {v : ServiceV} {fin : ServiceCode L v} (h : ServiceCode
   obtain ⟨h1, h2⟩ := ServiceCode.of_ok h
   exact ⟨closure_self _ h1, ruleCodes_like _ _ _ h2⟩
 
-structure CommandLike {d e c : Ty} {x : CommandV d e c} (cc : CommandCode L x) : Prop where
+structure CommandLike {d e : Ty} {s : Side} {x : CommandEntry d e s} (cc : CommandCode L x) : Prop where
   validates : RulesLike cc.validates
   decide : Like _ cc.decide cc.decide
   ensures : RulesLike cc.ensures
 
-theorem commandCode_like {d e c : Ty} {x : CommandV d e c} {cc : CommandCode L x} {k : Term .bool}
+theorem commandCode_like {d e : Ty} {s : Side} {x : CommandEntry d e s} {cc : CommandCode L x} {k : Term .bool}
     (h : CommandCode.of L x = .ok (cc, k)) : CommandLike cc := by
   simp only [CommandCode.of] at h
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -72,7 +72,7 @@ theorem commandCode_like {d e c : Ty} {x : CommandV d e c} {cc : CommandCode L x
   cases pure_ok.1 h
   exact ⟨ruleCodes_like _ _ _ h1, closure_self _ h2, ruleCodes_like _ _ _ h3⟩
 
-theorem queryCode_like {d c : Ty} {q : QueryV d c} {qc : QueryCode L q} {k : Term .bool}
+theorem queryCode_like {d : Ty} {s : Side} {q : QueryEntry d s} {qc : QueryCode L q} {k : Term .bool}
     (h : QueryCode.of L q = .ok (qc, k)) : RulesLike qc.validates ∧ Like _ qc.resolve qc.resolve := by
   simp only [QueryCode.of] at h
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -104,13 +104,11 @@ theorem likes_tupleCodes (d : Nat) (x x' : Term (.dt d)) : (Γ : List Ty) → (h
   | [], _, _, _ => trivial
   | _ :: Γ, _, _, i => ⟨like_ofSorted, likes_tupleCodes d x x' Γ _ _ (i + 1)⟩
 
-theorem fwd_encodeAdmit {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded = true) {validates : RulesCode L i}
-    (ha : RulesLike validates) (callers : List (Term (L.sort c))) (caller : Term (L.sort c))
-    (payload payload' : Term (L.sort i)) :
-    Fwd (fun _ _ => True) (encodeAdmit L hi hc validates callers caller payload)
-      (encodeAdmit L hi hc validates callers caller payload') := by
-  unfold encodeAdmit
-  exact fwd_bind_same fun _ => fwd_bind (fwd_rulesApply like_ofSorted ha) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+theorem fwd_encodeOwnAdmit {i : Ty} (hi : i.termCoded = true) {validates : RulesCode L i}
+    (ha : RulesLike validates) (payload payload' : Term (L.sort i)) :
+    Fwd (fun _ _ => True) (encodeOwnAdmit L hi validates payload) (encodeOwnAdmit L hi validates payload') := by
+  unfold encodeOwnAdmit
+  exact fwd_bind (fwd_rulesApply like_ofSorted ha) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeOnResponse {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e])
     (site : StructureFreeSite Γ (Ty.fn [t] (.list e))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ') {ans ans' : Code L t}
@@ -258,54 +256,55 @@ theorem fwd_encodeEvents (shs : List (PendingShape v.event)) (senv : ServiceEnv 
     exact fwd_bind (fwd_encodeEvents shs senv happ now now' S S' (by simpa using h) _ _ _ _ _ _ _ _) fun _ _ _ =>
       fwd_ok trivial
 
-theorem fwd_encodeDecide (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
-    (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands) {cc : CommandCode L x} (hcc : CommandLike cc)
+theorem fwd_encodeDecide (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs) {side : Side}
+    (x : CommandEntry v.data v.event side) {cc : CommandCode L x} (hcc : CommandLike cc)
+    (D : Found L (Ty.result (.list v.event) x.rejection)) (A : Found L (side.after v.data x.payload))
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : Like _ apply apply)
-    {ctx ctx' : Code L (Ty.commandContext v.data v.caller x.payload)} (hctx : Like _ ctx ctx') (now now' : Term .int)
+    {ctx ctx' : Code L (side.commandContext v.data x.payload)} (hctx : Like _ ctx ctx') (now now' : Term .int)
     (data data' : Term (L.sort v.data))
     (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines) (n n' q q' : Term .int) :
     Fwd (fun _ _ => True)
-      (encodeDecide L v shs senv x hx cc apply ctx now data xs n q)
-      (encodeDecide L v shs senv x hx cc apply ctx' now' data' xs' n' q') := by
+      (encodeDecide L v shs senv x cc D A apply ctx now data xs n q)
+      (encodeDecide L v shs senv x cc D A apply ctx' now' data' xs' n' q') := by
   unfold encodeDecide
   refine fwd_bind (hcc.decide _ _ ⟨hctx, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeEvents shs senv happ now now' _ _ (by simp [gateSlots, slotsOf]) data data' xs xs'
     n n' q q') fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-  exact fwd_bind (fwd_rulesApply (by exact trivial) hcc.ensures) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
+  exact fwd_bind (fwd_rulesApply (by cases side <;> exact trivial) hcc.ensures) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeOwnCommand (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
-    (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands) {cc : CommandCode L x} (hcc : CommandLike cc)
+    (x : OwnCommandV v.data v.event) (hx : x ∈ v.ownCommands) {cc : CommandCode L x} (hcc : CommandLike cc)
     (N : Found L Ty.nil) (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
     (site : StructureFreeSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ')
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : Like _ apply apply)
-    (callers : List (Term (L.sort (Ty.origin v.caller)))) (data data' : Term (L.sort v.data))
+    (data data' : Term (L.sort v.data))
     (now now' fresh fresh' n n' q q' : Term .int)
-    (caller : Term (L.sort (Ty.origin v.caller))) (payload payload' : Term (L.sort x.payload))
+    (payload payload' : Term (L.sort x.payload))
     (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
     Fwd (fun _ _ => True)
-      (encodeOwnCommand L v shs senv x hx cc N R site σ apply callers data now fresh n q caller payload xs)
-      (encodeOwnCommand L v shs senv x hx cc N R site σ' apply callers data' now' fresh' n' q' caller payload' xs') := by
+      (encodeOwnCommand L v shs senv x hx cc N R site σ apply data now fresh n q payload xs)
+      (encodeOwnCommand L v shs senv x hx cc N R site σ' apply data' now' fresh' n' q' payload' xs') := by
   unfold encodeOwnCommand
-  refine fwd_bind (fwd_encodeAdmit _ _ hcc.validates _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
-  refine fwd_bind (fwd_encodeDecide shs senv x hx hcc happ trivial now now' data data' xs xs' n n' q q')
+  refine fwd_bind (fwd_encodeOwnAdmit _ hcc.validates _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
+  refine fwd_bind (fwd_encodeDecide shs senv x hcc _ _ happ trivial now now' data data' xs xs' n n' q q')
     fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (fwd_encodeOnResponse _ site hσ trivial) fun ⟨_, _, _⟩ ⟨_, _, _⟩ hev => ?_
   exact fwd_bind (fwd_encodeEvents shs senv happ _ _ _ _ hev _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeOwnQuery (shs : List (PendingShape v.event)) (senv : ServiceEnv L P v shs)
-    (x : QueryV v.data v.caller) (hx : x ∈ v.queries) {qc : QueryCode L x}
+    (x : OwnQueryV v.data) (hx : x ∈ v.ownQueries) {qc : QueryCode L x}
     (hqc : RulesLike qc.validates ∧ Like _ qc.resolve qc.resolve) {Γ : List Ty}
     (site : StructureFreeSite Γ (Ty.fn [x.result] (.list v.event))) {σ σ' : Codes L Γ} (hσ : Likes Γ σ σ')
     {apply : Code L (Ty.fn [Ty.applyContext v.data, v.event] v.data)} (happ : Like _ apply apply)
-    (callers : List (Term (L.sort (Ty.origin v.caller)))) (data data' : Term (L.sort v.data))
+    (data data' : Term (L.sort v.data))
     (now now' n n' q q' : Term .int)
-    (caller : Term (L.sort (Ty.origin v.caller))) (payload payload' : Term (L.sort x.payload))
+    (payload payload' : Term (L.sort x.payload))
     (xs xs' : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
     Fwd (fun _ _ => True)
-      (encodeOwnQuery L v shs senv x hx qc site σ apply callers data now n q caller payload xs)
-      (encodeOwnQuery L v shs senv x hx qc site σ' apply callers data' now' n' q' caller payload' xs') := by
+      (encodeOwnQuery L v shs senv x hx qc site σ apply data now n q payload xs)
+      (encodeOwnQuery L v shs senv x hx qc site σ' apply data' now' n' q' payload' xs') := by
   unfold encodeOwnQuery
-  refine fwd_bind (fwd_encodeAdmit _ _ hqc.1 _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
+  refine fwd_bind (fwd_encodeOwnAdmit _ hqc.1 _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   refine fwd_bind (hqc.2 _ _ ⟨trivial, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ hout => ?_
   refine fwd_bind (fwd_encodeOnResponse _ site hσ hout) fun ⟨_, _, _⟩ ⟨_, _, _⟩ hev => ?_
   exact fwd_bind (fwd_encodeEvents shs senv happ _ _ _ _ hev _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
@@ -322,14 +321,14 @@ theorem fwd_encodeOwnKind (P : List AnySite) (shs : List (PendingShape v.event))
   generalize (senv.owns key hk).1 = sh
   cases sh with
   | command x hx Γ site htys =>
-    refine fwd_bind_eq fun ⟨_, _⟩ hcc => fwd_bind_same fun _ => ?_
+    refine fwd_bind_eq fun ⟨_, _⟩ hcc => ?_
     exact fwd_bind (fwd_encodeOwnCommand shs senv x hx (commandCode_like hcc) _ _ site
-      (likes_tupleCodes _ _ _ _ _ _ _) happ _ data data' _ _ _ _ _ _ _ _ _ _ _ xs xs')
+      (likes_tupleCodes _ _ _ _ _ _ _) happ data data' _ _ _ _ _ _ _ _ _ _ xs xs')
       fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
   | query x hx Γ site htys =>
-    refine fwd_bind_eq fun ⟨_, _⟩ hqc => fwd_bind_same fun _ => ?_
+    refine fwd_bind_eq fun ⟨_, _⟩ hqc => ?_
     exact fwd_bind (fwd_encodeOwnQuery shs senv x hx (queryCode_like hqc) site
-      (likes_tupleCodes _ _ _ _ _ _ _) happ _ data data' _ _ _ _ _ _ _ _ _ xs xs')
+      (likes_tupleCodes _ _ _ _ _ _ _) happ data data' _ _ _ _ _ _ _ _ xs xs')
       fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 
 theorem fwd_encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event))
@@ -441,16 +440,16 @@ theorem fwd_encodeCommand (P : List AnySite) (live : Option (List SiteId)) (shs 
       (encodeCommand L P live v shs senv x hx ce fin S' caller payload) := by
   unfold encodeCommand
   refine fwd_bind_same fun ⟨_, _⟩ => ?_
-  refine fwd_bind (fwd_encodeDecide shs senv x hx hcc hfin.1 trivial _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
+  refine fwd_bind (fwd_encodeDecide shs senv x hcc _ _ hfin.1 trivial _ _ _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ => ?_
   exact fwd_bind (fwd_encodeFinish P live shs senv hfin.1 hfin.2 _ _ _ _ _ _ _ _) fun ⟨_, _⟩ ⟨_, _⟩ _ =>
     fwd_ok trivial
 
-theorem fwd_encodeQuery {c : Ty} (O : Found L (Ty.origin c)) (q : QueryV v.data c)
+theorem fwd_encodeQuery {c : Ty} (hct : c.termCoded = true) (q : QueryV v.data c)
     (C : Found L (Ty.queryContext v.data c q.payload)) (hq : q.payload.termCoded = true ∧ q.result.termCoded = true)
     {qe : QueryEnv L q} (hqe : RulesLike qe.code.validates ∧ Like _ qe.code.resolve qe.code.resolve)
     {shs : List (PendingShape v.event)} (S S' : SymState L v shs) (caller : Term (L.sort c))
     (payload : Term (L.sort q.payload)) :
-    Fwd (fun _ _ => True) (encodeQuery L O q C hq qe S caller payload) (encodeQuery L O q C hq qe S' caller payload) := by
+    Fwd (fun _ _ => True) (encodeQuery L hct q C hq qe S caller payload) (encodeQuery L hct q C hq qe S' caller payload) := by
   unfold encodeQuery
   exact fwd_bind_same fun ⟨_, _⟩ => fwd_bind (hqe.2 _ _ ⟨trivial, trivial⟩) fun ⟨_, _⟩ ⟨_, _⟩ _ => fwd_ok trivial
 

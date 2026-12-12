@@ -5,13 +5,7 @@ import shop_spec/inventory
 import shop_spec/inventory/state
 import tazuna
 
-pub fn stock_level() -> tazuna.Query(
-  inventory.Data,
-  caller.Caller,
-  String,
-  Int,
-  tazuna.OutsideOnly,
-) {
+pub fn stock_level() -> tazuna.Query(inventory.Data, caller.Caller, String, Int) {
   tazuna.query(
     callers: tazuna.outside(caller.Customer, [caller.Staff]),
     validates: [],

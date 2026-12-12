@@ -10,20 +10,20 @@ structure CommandOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
 
 structure CommandEnv (L : Layout) (v : ServiceV) (x : CommandV v.data v.event v.caller) where
   code : CommandCode L x
-  callers : List (Term (L.sort (Ty.origin v.caller)))
+  callers : List (Term (L.sort v.caller))
 
 def CommandEnv.of (L : Layout) (v : ServiceV) (x : CommandV v.data v.event v.caller) :
     Except EncodeGap (CommandEnv L v x × Term .bool) := do
   let (cc, cx) ← CommandCode.of L x
-  let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.structureFree.origin x.callers)
+  let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.caller_isStructureFree x.callers)
   pure (⟨cc, ks⟩, cx)
 
 section
 variable {L : Layout} {P : List AnySite} {v : ServiceV}
 
-theorem CommandEnv.of_ok {x : CommandV v.data v.event v.caller} {cc : CommandCode L x} {ks : List (Term (L.sort (Ty.origin v.caller)))} {c : Term .bool}
+theorem CommandEnv.of_ok {x : CommandV v.data v.event v.caller} {cc : CommandCode L x} {ks : List (Term (L.sort v.caller))} {c : Term .bool}
     (h : CommandEnv.of L v x = .ok (⟨cc, ks⟩, c)) :
-    CommandCode.of L x = .ok (cc, c) ∧ callerTerms L x.structureFree.origin x.callers = some ks := by
+    CommandCode.of L x = .ok (cc, c) ∧ callerTerms L x.caller_isStructureFree x.callers = some ks := by
   obtain ⟨⟨cc', cx⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨ks', h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
@@ -44,11 +44,11 @@ def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV
     (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
     (S : SymState L v shs) (caller : Term (L.sort v.caller)) (payload : Term (L.sort x.payload)) :
     Except EncodeGap (Encoded (CommandOut L v shs x.rejection)) := do
-  let origin := outsideT L senv.origin caller
-  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L (senv.tys.commands x hx) rfl ce.code.validates ce.callers
-    origin payload
-  let cx := encodeContext L (senv.commandContexts x hx) S.data S.now S.fresh origin payload
-  let (dc, cd) ← encodeDecide L v shs senv x hx ce.code fin.apply cx S.now S.data S.machines S.nextId (.int 0)
+  let (a, c1) ← encodeAdmit (c := v.caller) L (senv.tys.commands x hx) senv.tys.caller ce.code.validates ce.callers
+    caller payload
+  let cx := encodeContext L (senv.commandContexts x hx) S.data S.now S.fresh caller payload
+  let (dc, cd) ← encodeDecide L v shs senv x ce.code (senv.commandResults x hx) (senv.afters x hx) fin.apply cx S.now S.data
+    S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L P live v shs senv fin.apply fin.invariants S.now (.add S.fresh (.int 1))
     S.pending dc.after
   pure ⟨⟨a, dc, fo⟩, a.gate c1 (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt))⟩
@@ -95,27 +95,27 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L P v shs)
     {S : SymState L v shs} (hR : StateRel M L shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
-    (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).structureFree).caller caller) (sc.denote M))
+    (hsc : RelV L v.caller (Ty.up _ (v.commands.get i).caller_isStructureFree caller) (sc.denote M))
     (hsi : RelV L (v.commands.get i).payload (Ty.up _ ((v.commands.get i).structureFree).payload payload) (si.denote M))
     {o : CommandOut L v shs (v.commands.get i).rejection} {cond : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.1.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
-    (hJ : ∀ events, (v.commands.get i).decide.fn (Step.ctx s s.data (Step.outside caller) payload, ()) = .inl (events, ()) →
+    (hJ : ∀ events, (v.commands.get i).decide.fn (Step.ctx s s.data caller payload, ()) = .inl (events, ()) →
       J (Step.applyEvents { state := { s with fresh := s.fresh + 1 } } events))
     {hx : v.commands.get i ∈ v.commands}
     (henc : encodeCommand L P live v shs senv (v.commands.get i) hx ce fin S sc si = .ok ⟨o, cond⟩) (hcfx : SitesFit L P v) :
     let x := v.commands.get i
-    let ctx := Step.ctx s s.data (Step.outside caller) payload
+    let ctx := Step.ctx s s.data caller payload
     let r := step v s (.command i caller payload)
-    (Holds M cond ↔ (x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
+    (Holds M cond ↔ (x.callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = true →
       RuleV.appFits L.count x.validates payload ∧
       (Step.broken (rulesAt x.validates payload) = [] →
         x.decide.appFits L.count (ctx, ()) ∧
           decidedFits L.count L.written shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ()))))) ∧
     (Holds M cond → o.Rel M L shs s i r) ∧
-    (Holds M cond → ∀ a, Step.admit x.callers x.validates (Step.outside caller) payload = none →
-      Step.execCommand { state := s } x (Step.outside caller) payload = .ok (.accepted a) → QueueCoded L a) := by
+    (Holds M cond → ∀ a, Step.admit x.callers x.validates caller payload = none →
+      Step.execCommand { state := s } x (Step.ctx s s.data caller payload) = .ok (.accepted a) → QueueCoded L a) := by
   intro x ctx r
   obtain ⟨cc, ks⟩ := ce
   obtain ⟨apply, ca, inv, ci⟩ := fin
@@ -127,12 +127,11 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
   obtain ⟨⟨dc, cd⟩, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨fo, cf⟩, h3, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have hso := outsideT_rel ((v.commands.get i).structureFree).caller ((v.commands.get i).structureFree).origin senv.origin hsc
-  obtain ⟨hok, hbr⟩ := admit_rel ((v.commands.get i).structureFree).payload ((v.commands.get i).structureFree).origin _
-    hcR.validates _ hks (Step.outside caller) payload hso hsi h1
-  have hcx := commandContext_rel v.data_isStructureFree ((v.commands.get i).structureFree).payload ((v.commands.get i).structureFree).origin
-    ((v.commands.get i).structureFree).context s (Step.outside caller) payload hR.data hR.now hR.fresh hso hsi
-    (senv.commandContexts _ hx)
+  obtain ⟨hok, hbr⟩ := admit_rel ((v.commands.get i).structureFree).payload (v.commands.get i).caller_isStructureFree _
+    hcR.validates _ hks caller payload hsc hsi h1
+  have hcx := commandContext_rel v.data_isStructureFree ((v.commands.get i).structureFree).payload
+    (v.commands.get i).caller_isStructureFree ((v.commands.get i).structureFree).context s caller payload hR.data hR.now
+    hR.fresh hsc hsi (senv.commandContexts _ hx)
   let s1 : State v := { s with fresh := s.fresh + 1 }
   have hinv1 : Step.PendingInv P s1 := hsinv.congr rfl
   have D := decide_encode chk hshs hshp x hcc hccx happ hca senv { state := s1 } ctx hcx hR.now hR.data hR.machines
@@ -197,7 +196,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
       have hc1 := e1.2 p1
       exact ⟨hc1, (hrest hc1).2 px⟩
   · simp only [CommandOut.Rel, r, step, Step.begin, Step.execCommand, Step.admit]
-    cases hin : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller))
+    cases hin : (v.commands.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller)
     case false => simp only [hok, hin, Val.toBool, Bool.false_eq_true, ite_false, Step.Begun.finish_done, Step.haltState]
     simp only [hok, hin, Val.toBool, ite_true]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))
@@ -216,7 +215,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
       obtain ⟨hcd, hct⟩ := (holds_andT _ _).1 hcd'
       have R := D.2 hcd
       revert R
-      cases hdec : (v.commands.get i).decide.fn (Step.ctx s s.data (Step.outside caller) payload, ()) with
+      cases hdec : (v.commands.get i).decide.fn (Step.ctx s s.data caller payload, ()) with
       | inr q =>
         match q, hdec with
         | .inl (j, ()), _ =>
@@ -235,7 +234,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
         rw [happly]
         dsimp only at hr ⊢
         rw [hbe, ← hr]
-        cases hbe' : Step.broken (rulesAt (v.commands.get i).ensures (Step.afterCtx (Step.ctx s s.data (Step.outside caller) payload) dat1)) with
+        cases hbe' : Step.broken (rulesAt (v.commands.get i).ensures (Step.afterCtx (Step.ctx s s.data caller payload) dat1)) with
         | cons n ns => rfl
         | nil =>
           simp only
@@ -248,8 +247,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
             (happly ▸ applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr
             (happly ▸ hJ events hdec) h3 hcfx).2 hcf
   · simp only [Step.execCommand, x] at hex hadm
-    have hin : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true := by
-      cases h : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller))
+    have hin : (v.commands.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller) = true := by
+      cases h : (v.commands.get i).callers.any ((Ty.semWith Dsl.base v.caller).2 caller)
       · rw [Step.admit, h] at hadm; cases hadm
       · rfl
     have hb : Step.broken (rulesAt (v.commands.get i).validates payload) = [] := by
@@ -265,7 +264,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} [Runnable v] (chk : Che
     obtain ⟨hcd, -⟩ := (holds_andT _ _).1 ((holds_ite_tt hallT).1 hc'.2 rfl)
     have R := D.2 hcd
     revert R hex
-    cases hdec : (v.commands.get i).decide.fn (Step.ctx s s.data (Step.outside caller) payload, ()) with
+    cases hdec : (v.commands.get i).decide.fn (Step.ctx s s.data caller payload, ()) with
     | inr q =>
       match q, hdec with
       | .inl (j, ()), _ => intro hex; cases hex

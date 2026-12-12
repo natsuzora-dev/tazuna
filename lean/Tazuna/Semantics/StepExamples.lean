@@ -27,6 +27,10 @@ private def dataE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .i
   .field (ft := .int) "data" 0 (by simp) x default
 private def payloadE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "payload" 2 (by simp) x default
+private def ownDataE {Γ : List Ty} (x : Expr [] Γ (Ty.ownCommandContext .int .int)) : Expr [] Γ .int :=
+  .field (ft := .int) "data" 0 (by simp) x default
+private def ownPayloadE {Γ : List Ty} (x : Expr [] Γ (Ty.ownCommandContext .int .int)) : Expr [] Γ .int :=
+  .field (ft := .int) "payload" 1 (by simp) x default
 private def applyDataE {Γ : List Ty} {d : Ty} (x : Expr [] Γ (Ty.applyContext d)) : Expr [] Γ d :=
   .field (ft := d) "data" 0 (by simp) x default
 private def queryDataE {Γ : List Ty} (x : Expr [] Γ (Ty.queryContext .int .int .int)) : Expr [] Γ .int :=
@@ -96,24 +100,36 @@ private def addEnsures : Expr [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) :=
     (.field (ft := .int) "data" 1 (by simp) (.var .here) default) default)
 
 def add : CommandV .int .int .int :=
-  { handle := "add", payload := .int, rejection := .str, reach := Ty.ownAllowed,
-    callers := [Step.outside (c := .int) (1 : Int), Step.own], own := fun _ => rfl,
+  { handle := "add", payload := .int, rejection := .str, callers := [(1 : Int)],
     validates := [{ name := str! "small", holds := .closed addValidates, place := default }], decide := .closed addDecide,
     ensures := [{ name := str! "grows", holds := .closed addEnsures, place := default }], place := default }
+
+private def growDecide : Expr [] [] (Ty.fn [Ty.ownCommandContext .int .int] (Ty.result (.list .int) .str)) :=
+  .lam (.call (.prim .require [.list .int, .str] rfl default)
+    (.cons (.bin .lt (.int 0) (ownPayloadE (.var .here)) default) (.cons (.str (str! "positive"))
+      (.cons (.lam (.ctor (i := 1) (args := [.list .int, .str]) ⟨0, by decide⟩
+        (.cons (.list (.cons (ownPayloadE (.var .here)) .nil) default) .nil) default)) .nil))))
+private def growEnsures : Expr [] [] (Ty.fn [Ty.ownAfter .int .int] Ty.bool) :=
+  .lam (.bin .le (ownDataE (.field (ft := Ty.ownCommandContext .int .int) "ctx" 0 (by simp) (.var .here) default))
+    (.field (ft := .int) "data" 1 (by simp) (.var .here) default) default)
+
+/-- The own command `again` requests: `add`'s rules for the service itself. -/
+def grow : OwnCommandV .int .int :=
+  { handle := "grow", payload := .int, rejection := .str, callers := (),
+    validates := [{ name := str! "small", holds := .closed addValidates, place := default }], decide := .closed growDecide,
+    ensures := [{ name := str! "grows", holds := .closed growEnsures, place := default }], place := default }
 
 private def ruleListE {Γ : List Ty} {t : Ty} (n : String) (holds : Expr [] Γ (.dsl .closure [Ty.fn [t] Ty.bool]))
     (h : inDomain n = true := by decide) (hp : Prim.rule.ok [t] = true := by rfl) : Expr [] Γ (.list (.dsl .rule [t])) :=
   .list (.cons (.call (.prim .rule [t] hp default) (.cons (.str ⟨n, h⟩) (.cons holds .nil))) .nil) default
 
-private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .int, .str, Ty.ownAllowed]) :=
-  .call (.prim .command [.int, .int, .int, .int, .str, Ty.ownAllowed] rfl ⟨default, ⟨"examples", "add"⟩⟩)
-    (.cons (.call (.prim .outsideAndOwn [.int] rfl default) (.cons (.int 1) (.cons (.list .nil default) .nil)))
-      (.cons (ruleListE "small" (keptE 2 addValidates)) (.cons (keptE 3 addDecide)
-        (.cons (ruleListE "grows" (keptE 4 addEnsures)) .nil))))
+private def growE {Γ : List Ty} : Expr [] Γ (.dsl .ownCommand [.int, .int, .int, .str]) :=
+  .call (.prim .ownCommand [.int, .int, .int, .str] rfl ⟨default, ⟨"examples", "grow"⟩⟩)
+    (.cons (ruleListE "small" (keptE 2 addValidates)) (.cons (keptE 3 growDecide)
+      (.cons (ruleListE "grows" (keptE 4 growEnsures)) .nil)))
 
 def total : QueryV .int .int :=
-  { handle := "total", payload := .int, result := .int, reach := Ty.outsideOnly,
-    callers := [Step.outside (c := .int) (1 : Int)], own := by decide, validates := [],
+  { handle := "total", payload := .int, result := .int, callers := [(1 : Int)], validates := [],
     resolve := .closed (.lam (queryDataE (.var .here))), place := default }
 
 def svc : ServiceV :=
@@ -190,24 +206,20 @@ def ring : Input svc := .timer ⟨⟨0, by decide⟩, (0 : Int)⟩
 #guard summary s0 (.response 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) == "notEnabled unmatched"
 #guard summary (after s0 [cmd 1 5, cmd 1 1, wait 10, ring]) (.response 0 ⟨.int, (0 : Int)⟩) == "notEnabled unmatched"
 private def sendE {Γ : List Ty} (n : Int) : Expr [] Γ (.dsl .request [.int]) :=
-  .call (.prim .requestCommand [.int, .int, .int, .int, .str] rfl default)
-    (.cons addE (.cons (.int n) (.cons (keptE 5 (.lam (.list .nil default))) .nil)))
+  .call (.prim .requestCommand [.int, .int, .int, .str] rfl default)
+    (.cons growE (.cons (.int n) (.cons (keptE 5 (.lam (.list .nil default))) .nil)))
 def again : ReactionV .int .int :=
   { name := "again", react := .closed (.lam
       (let e : Expr [] ([Ty.reactionContext .int, .int] ++ []) .int := .var (.there .here)
        let is (k : Int) : Expr [] ([Ty.reactionContext .int, .int] ++ []) Ty.bool := .bin (.eq rfl) e (.int k) default
        iteE (is 7) (.list (.cons (sendE 2) .nil) default) (iteE (is 1) (.list (.cons (sendE 1) .nil) default)
          (iteE (is 3) (.list (.cons (sendE 500) .nil) default) (.list .nil default))))), place := default }
-def loop : ServiceV := { svc with reactions := [again] }
+def loop : ServiceV := { svc with declarations := [.command add, .query total, .ownCommand grow], reactions := [again] }
 
 private theorem sendE_ok {Γ : List Ty} (n : Int) (ρ : Ty.dens Γ) :
     ReqOk loop (ExprAt.eval Defs.nil Defs.nil.eval (sendE n) ρ) := by
-  simp only [sendE, addE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, OwnOk]
-  refine ⟨rfl, rfl, fun x hx _ => ?_⟩
-  simp only [loop, svc, ServiceOf.commands, List.filterMap_cons, DeclaredV.command?, List.filterMap_nil] at hx
-  cases hx with
-  | head => rfl
-  | tail _ hx => cases hx
+  simp only [sendE, growE, ExprAt.eval, ExprsAt.eval, Prim.den, ReqOk, OwnOk]
+  rfl
 
 instance runnable_loop : Runnable loop := Runnable.of_requests (by
     intro m hm key st data now req heff
@@ -238,7 +250,7 @@ instance runnable_loop : Runnable loop := Runnable.of_requests (by
 def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
 #guard I (step loop (State.init loop) (ev 7)).state.data == 9
 #guard ((step loop (State.init loop) (ev 7)).events.map I) == [7, 2]
-#guard (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidOwnRequest add rules [small]"
+#guard (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidOwnRequest grow rules [small]"
 #guard (step loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
 /-- An example's spec names only types its checks evaluate to be within the table. -/
 def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
@@ -254,13 +266,13 @@ def last (v : ServiceV) [Runnable v] (is : List (Input v)) : String :=
   (·.kind == .unknownHandle)).isEmpty
 #guard ((SpecV.illegal (specOf [{ svc with declared := [("mail", .externalCommand "ping" .str .int .int default)] }] [⟨"mail", [.externalCommand "ping" .str .int .int default], default⟩]) ((pingE (Γ := [])).handles.map ((default : SpecPlace), ·)) [] (fun _ => [])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal (specOf [svc] []) [] [] (fun _ => [.command "add" .int .int .int .int .str Ty.ownAllowed])) |>.filter
+#guard ((SpecV.illegal (specOf [loop] []) [] [] (fun _ => [.ownCommand "grow" .int .int .int .str])) |>.filter
   (·.kind == .unknownHandle)).isEmpty
-#guard ((SpecV.illegal (specOf [svc] []) [] [] (fun _ => [.query "total" .int .int .int .int Ty.ownAllowed])) |>.filter
+#guard ((SpecV.illegal (specOf [svc] []) [] [] (fun _ => [.ownQuery "total" .int .int .int])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal (specOf [svc] []) [] [] (fun _ => [.command "other" .int .int .int .int .int Ty.ownAllowed])) |>.filter
+#guard ((SpecV.illegal (specOf [svc] []) [] [] (fun _ => [.ownCommand "other" .int .int .int .int])) |>.filter
   (·.kind == .unknownHandle)).length == 1
-#guard ((SpecV.illegal (specOf [svc] []) [(default, .command "add" .int .int .int .int .int Ty.ownAllowed), (default, .query "get" .int .int .int .int Ty.ownAllowed)] [] (fun _ => [])) |>.filter
+#guard ((SpecV.illegal (specOf [svc] []) [(default, .command "add" .int .int .int .int .int), (default, .query "get" .int .int .int .int)] [] (fun _ => [])) |>.filter
   fun f => f.kind == .nameNotLiteral || f.kind == .unknownHandle).isEmpty
 private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .request [.int]) :=
   .call (.prim .requestExternalQuery [.int, .str, .int] rfl default)

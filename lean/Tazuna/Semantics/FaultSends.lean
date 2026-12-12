@@ -11,7 +11,7 @@ section
 variable {v : ServiceV}
 
 theorem ownCommand_isSome {n : HandleName} {i j : Ty}
-    (h : ∃ x ∈ v.commands, x.handle = n ∧ x.payload = i ∧ x.rejection = j) :
+    (h : ∃ x ∈ v.ownCommands, x.handle = n ∧ x.payload = i ∧ x.rejection = j) :
     (Step.ownCommand (v := v) n i j).isSome = true := by
   obtain ⟨x, hx, rfl, rfl, rfl⟩ := h
   unfold Step.ownCommand
@@ -22,7 +22,7 @@ theorem ownCommand_isSome {n : HandleName} {i j : Ty}
   simp only [beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
 
 theorem ownQuery_isSome {n : HandleName} {i o : Ty}
-    (h : ∃ x ∈ v.queries, x.handle = n ∧ x.payload = i ∧ x.result = o) :
+    (h : ∃ x ∈ v.ownQueries, x.handle = n ∧ x.payload = i ∧ x.result = o) :
     (Step.ownQuery (v := v) n i o).isSome = true := by
   obtain ⟨x, hx, rfl, rfl, rfl⟩ := h
   unfold Step.ownQuery
@@ -57,17 +57,17 @@ theorem reqAtoms_ownRequest {n : String} {rs : List String} (h : FaultTarget.own
   simp only [Fault.atoms, List.mem_singleton, FaultTarget.ownRequest.injEq] at hm
   exact hm ▸ h
 
-theorem ownRequest_command {x : CommandV v.data v.event v.caller} (hx : x ∈ v.commands) (ho : ownIn x.callers = true) :
+theorem ownRequest_command {x : OwnCommandV v.data v.event} (hx : x ∈ v.ownCommands) :
     FaultTarget.ownRequest x.name ∈ faultTargetsOf v :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (by
-    simp only [List.mem_append, List.mem_filterMap]
-    exact .inl (.inr ⟨x, hx, by simp [ho]⟩))
+    simp only [List.mem_append, List.mem_map]
+    exact .inl (.inr ⟨x, hx, rfl⟩))
 
-theorem ownRequest_query {x : QueryV v.data v.caller} (hx : x ∈ v.queries) (ho : ownIn x.callers = true) :
+theorem ownRequest_query {x : OwnQueryV v.data} (hx : x ∈ v.ownQueries) :
     FaultTarget.ownRequest x.name ∈ faultTargetsOf v :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (by
-    simp only [List.mem_append, List.mem_filterMap]
-    exact .inr ⟨x, hx, by simp [ho]⟩)
+    simp only [List.mem_append, List.mem_map]
+    exact .inr ⟨x, hx, rfl⟩)
 
 theorem errsIn_bind {α β : Type} {x : Except Fault α} {k : α → Except Fault β} (hx : ErrsIn v x)
     (hk : ∀ a, ErrsIn v (k a)) : ErrsIn v (x >>= k) := by
@@ -77,8 +77,8 @@ theorem errsIn_bind {α β : Type} {x : Except Fault α} {k : α → Except Faul
 
 variable [Runnable v]
 
-theorem execCommand_runs (a : Acc v) (x : CommandV v.data v.event v.caller) (caller : (Ty.origin v.caller).den0)
-    (payload : x.payload.den0) : ErrsIn v (execCommand a x caller payload) := by
+theorem execCommand_runs {side : Side} (a : Acc v) (x : CommandEntry v.data v.event side)
+    (cx : (side.commandContext v.data x.payload).den0) : ErrsIn v (execCommand a x cx) := by
   intro f hf
   unfold execCommand at hf
   dsimp only at hf
@@ -88,49 +88,45 @@ theorem execCommand_runs (a : Acc v) (x : CommandV v.data v.event v.caller) (cal
     · cases hf
   · cases hf
 
-theorem runCommand_runs (a : Acc v) {x : CommandV v.data v.event v.caller} (hx : x ∈ v.commands)
-    (ho : ownIn x.callers = true) (payload : x.payload.den0)
+theorem runCommand_runs (a : Acc v) {x : OwnCommandV v.data v.event} (hx : x ∈ v.ownCommands)
+    (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
     ErrsIn v (runCommand a x payload onResponse) := by
   unfold runCommand
   split
-  · intro f hf; cases hf; exact reqAtoms_ownRequest (ownRequest_command hx ho)
-  refine errsIn_bind (execCommand_runs a x own payload) fun r => ?_
+  · intro f hf; cases hf; exact reqAtoms_ownRequest (ownRequest_command hx)
+  refine errsIn_bind (execCommand_runs a x _) fun r => ?_
   cases r with
   | accepted => intro f hf; cases hf
   | rejected => intro f hf; cases hf
 
-theorem runQuery_runs (a : Acc v) {x : QueryV v.data v.caller} (hx : x ∈ v.queries)
-    (ho : ownIn x.callers = true) (payload : x.payload.den0)
+theorem runQuery_runs (a : Acc v) {x : OwnQueryV v.data} (hx : x ∈ v.ownQueries)
+    (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [x.result] (.list v.event))) : ErrsIn v (runQuery a x payload onResponse) := by
   unfold runQuery
   split
-  · intro f hf; cases hf; exact reqAtoms_ownRequest (ownRequest_query hx ho)
+  · intro f hf; cases hf; exact reqAtoms_ownRequest (ownRequest_query hx)
   · intro f hf; cases hf
 
 theorem runOwn_runs (a : Acc v) (req : OwnSend v) : ErrsIn v (runOwn a req) := by
   obtain ⟨req, he⟩ := req
   cases req with
-  | command name c i j value onResponse =>
-    obtain ⟨y, ey⟩ := Option.isSome_iff_exists.1 he.2.1
-    have hn := ownCommand_name ey
-    have hy := Option.get_of_eq_some he.2.1 ey
-    have hown := he.2.2
+  | command name i j value onResponse =>
+    obtain ⟨y, ey⟩ := Option.isSome_iff_exists.1 he
+    have hy := Option.get_of_eq_some he ey
     dsimp only [runOwn]
     rw [hy]
     obtain ⟨x, hmem, hi, hj⟩ := y
     subst hi hj
-    exact runCommand_runs a hmem (hown x hmem hn) _ _
-  | query name c i o value onResponse =>
-    obtain ⟨y, ey⟩ := Option.isSome_iff_exists.1 he.2.1
-    have hn := ownQuery_name ey
-    have hy := Option.get_of_eq_some he.2.1 ey
-    have hown := he.2.2
+    exact runCommand_runs a hmem _ _
+  | query name i o value onResponse =>
+    obtain ⟨y, ey⟩ := Option.isSome_iff_exists.1 he
+    have hy := Option.get_of_eq_some he ey
     dsimp only [runOwn]
     rw [hy]
     obtain ⟨x, hmem, hi, ho⟩ := y
     subst hi ho
-    exact runQuery_runs a hmem (hown x hmem hn) _ _
+    exact runQuery_runs a hmem _ _
 
 theorem settle_runs : (fuel : Nat) → (a : Acc v) → ErrsIn v (settle fuel a)
   | fuel, a => by
@@ -164,7 +160,7 @@ theorem step_effAtoms (s : State v) (x : Input v) :
   cases x with
   | command i caller payload =>
     obtain ⟨w, rfl, -⟩ | ⟨b, j, rfl, -⟩ | ⟨f', rfl, -, he⟩ := h <;> cases hf
-    exact execCommand_runs _ _ _ _ f he
+    exact execCommand_runs _ _ _ f he
   | query => obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := h <;> cases hf
   | response to w =>
     obtain ⟨t, value⟩ := w
@@ -228,7 +224,7 @@ variable {s : SpecV} {P : List AnySite} {v : ServiceV} (chk : Checked P v) (hv :
 
 include chk hv in
 /-- A request whose handles are named handles of the spec and whose own requests send handles the service sends is one
-the service starts: check lists what it sends, a `OwnAllowed` one admits the service (`CommandV.own`), and check
+the service starts: check lists what it sends, which is an own command or own query of the service, and check
 declares what it requests. -/
 theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req : RequestV v.event)
     (h : Sent H v.sentHandles (.dsl .request [v.event]) req) : ReqOk v req := by
@@ -248,24 +244,20 @@ theorem reqOk_of_sent {H : List HandleSite} (hH : ∀ h ∈ H, h.Named s) (req :
         requestDeclaredBy]
   | own o =>
     cases o with
-    | command n c i j value onResponse =>
+    | command n i j value onResponse =>
       obtain ⟨rr, hm⟩ := h
       have hl := chk.sends _ hm
-      simp only [ServiceV.lists, Bool.and_eq_true, List.any_eq_true] at hl
-      obtain ⟨hc, x, hx, hnm⟩ := hl
-      obtain ⟨rfl, rfl, rfl, hk⟩ := HandleSite.names_command.1 hnm
-      refine ⟨hc, ownCommand_isSome ⟨x, hx, rfl, rfl, rfl⟩, fun y hy hyn => ?_⟩
-      obtain rfl : y = x := nodup_map_inj (List.nodup_append.1 chk.requests).1 hy hx (congrArg (·.name) hyn)
-      exact y.own hk
-    | query n c i o value onResponse =>
+      simp only [ServiceV.lists, List.any_eq_true] at hl
+      obtain ⟨x, hx, hnm⟩ := hl
+      obtain ⟨rfl, rfl, rfl⟩ := HandleSite.names_ownCommand.1 hnm
+      exact ownCommand_isSome ⟨x, hx, rfl, rfl, rfl⟩
+    | query n i o value onResponse =>
       obtain ⟨rr, hm⟩ := h
       have hl := chk.sends _ hm
-      simp only [ServiceV.lists, Bool.and_eq_true, List.any_eq_true] at hl
-      obtain ⟨hc, x, hx, hnm⟩ := hl
-      obtain ⟨rfl, rfl, rfl, hk⟩ := HandleSite.names_query.1 hnm
-      refine ⟨hc, ownQuery_isSome ⟨x, hx, rfl, rfl, rfl⟩, fun y hy hyn => ?_⟩
-      obtain rfl : y = x := nodup_map_inj (List.nodup_append.1 chk.requests).2.1 hy hx (congrArg (·.name) hyn)
-      exact y.own hk
+      simp only [ServiceV.lists, List.any_eq_true] at hl
+      obtain ⟨x, hx, hnm⟩ := hl
+      obtain ⟨rfl, rfl, rfl⟩ := HandleSite.names_ownQuery.1 hnm
+      exact ownQuery_isSome ⟨x, hx, rfl, rfl, rfl⟩
 
 /-- A root function's value holds only the handles it uses and sends only what the service sends. -/
 theorem root_sent {r : AnyClosure} (hr : r ∈ rootFuns v) : Sent (r.2.uses handlesC) v.sentHandles r.1 r.2.eval :=

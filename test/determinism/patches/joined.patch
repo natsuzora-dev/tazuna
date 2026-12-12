@@ -7,7 +7,7 @@
  
  pub type Data {
    Data(total: Int, last: option.Option(Int))
-@@ -145,11 +146,14 @@
+@@ -130,11 +131,14 @@
  }
  
  pub fn spec() -> tazuna.Spec {
@@ -27,7 +27,7 @@
  }
  
  pub fn model() -> tazuna.Model {
-@@ -163,6 +167,25 @@
+@@ -148,6 +152,25 @@
      ),
      scopes: [
        tazuna.scope(
@@ -53,11 +53,10 @@
          service: counter(),
          bounds: tazuna.bounds(max_items: 1, except: []),
          explore: tazuna.explore(
-@@ -181,4 +204,77 @@
-       ),
+@@ -167,3 +190,69 @@
      ],
    )
-+}
+ }
 +
 +/// A second service with types, literals and a request of its own, none of which may reach the counter's lines.
 +pub type Books {
@@ -99,14 +98,7 @@
 +  )
 +}
 +
-+fn book() -> tazuna.Command(
-+  Books,
-+  Booking,
-+  Caller,
-+  Int,
-+  tazuna.Never,
-+  tazuna.OutsideOnly,
-+) {
++fn book() -> tazuna.Command(Books, Booking, Caller, Int, tazuna.Never) {
 +  tazuna.command(
 +    callers: tazuna.outside(User, []),
 +    validates: [],
@@ -130,4 +122,4 @@
 +      Sent(_) -> []
 +    }
 +  })
- }
++}

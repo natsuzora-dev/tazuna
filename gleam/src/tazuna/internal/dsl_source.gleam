@@ -36,14 +36,20 @@ pub type Spec
 /// A service: its data, the events that write it, and what it reacts to.
 pub type Service(data)
 
-/// A request that may write the data through events. `own` is `OwnAllowed` when the service may request it itself, else `OutsideOnly`.
-pub type Command(data, event, caller, payload, rejection, own)
+/// A request from outside the service that may write the data through events.
+pub type Command(data, event, caller, payload, rejection)
 
-/// A request that returns a result from the data and writes nothing. `own` is `OwnAllowed` when the service may request it itself, else `OutsideOnly`.
-pub type Query(data, caller, payload, result, own)
+/// A request from outside the service that returns a result from the data and writes nothing.
+pub type Query(data, caller, payload, result)
 
-/// Who may run a command or query: `outside`, `own` or `outside_and_own` makes one, and `own` says whether `Own` is among them.
-pub type Callers(caller, own)
+/// A request that only the service itself makes, from a machine or a reaction, and that may write the data through events.
+pub type OwnCommand(data, event, payload, rejection)
+
+/// A request that only the service itself makes, from a machine or a reaction, and that returns a result from the data.
+pub type OwnQuery(data, payload, result)
+
+/// The outside callers that may make a command or query: `outside` makes one.
+pub type Callers(caller)
 
 /// State kept per instance; an instance lives while its key is among the machine's instances.
 pub type Machine(data, event)
@@ -120,11 +126,11 @@ pub type Search
 /// A named rule: `rule(name, holds)` makes one, and it holds of a subject where `holds` gives True.
 pub type Rule(subject)
 
-/// What `decide` and `ensures` see: the data before the command's events, its caller and payload, the time of the step that runs it, own commands included, and where the ids it makes fresh come from.
+/// What a command's `decide` and `ensures` see: the data before the command's events, the outside caller that made it and its payload, the time of the step, and where the ids it makes fresh come from.
 pub type CommandContext(data, caller, payload) {
   CommandContext(
     data: data,
-    caller: Caller(caller),
+    caller: caller,
     payload: payload,
     now: instant.Instant,
     fresh: Fresh,
@@ -151,11 +157,11 @@ pub type ReactionContext(data) {
   ReactionContext(data: data, now: instant.Instant)
 }
 
-/// What `resolve` sees: the data, its caller and payload, and the time of the step that runs it.
+/// What a query's `resolve` sees: the data, the outside caller that made it and its payload, and the time of the step.
 pub type QueryContext(data, caller, payload) {
   QueryContext(
     data: data,
-    caller: Caller(caller),
+    caller: caller,
     payload: payload,
     now: instant.Instant,
   )
@@ -164,10 +170,14 @@ pub type QueryContext(data, caller, payload) {
 /// A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach.
 pub type Never
 
-/// Who runs a command or query: `Outside(outside)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `request_command` or `request_query`. `ctx.caller` is the one that ran.
-pub type Caller(outside) {
-  Outside(outside)
-  Own
+/// What an own command's `decide` and `ensures` see: the data before the command's events, its payload, the time of the step that runs it, and where the ids it makes fresh come from. The service made it, so no caller is among them.
+pub type OwnCommandContext(data, payload) {
+  OwnCommandContext(
+    data: data,
+    payload: payload,
+    now: instant.Instant,
+    fresh: Fresh,
+  )
 }
 
 /// What `apply` sees: the data before the event, and the time of the step that applies it.
@@ -180,11 +190,15 @@ pub type TimerContext(data, key, state) {
   TimerContext(data: data, key: key, state: state)
 }
 
-/// The `own` of a command or query whose callers include `Own`: only such a one goes to `request_command` or `request_query`.
-pub type OwnAllowed
+/// What an own query's `resolve` sees: the data, its payload, and the time of the step that runs it.
+pub type OwnQueryContext(data, payload) {
+  OwnQueryContext(data: data, payload: payload, now: instant.Instant)
+}
 
-/// The `own` of a command or query only outside callers may request: `request_command` and `request_query` take no such one.
-pub type OutsideOnly
+/// What an own command's `ensures` rules see: the command's context, and the data right after its events are applied.
+pub type OwnAfter(data, payload) {
+  OwnAfter(ctx: OwnCommandContext(data, payload), data: data)
+}
 
 /// What a command's `ensures` rules see: the command's context, and the data right after its events are applied.
 pub type After(data, caller, payload) {
@@ -234,44 +248,46 @@ pub fn any_service(_service: Service(data)) -> AnyService {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A command. The call is the whole body of a function without parameters, and that function is the command: its name is the command's name, as `fn add()` defines the command `add`. A caller `callers` does not list or a payload breaking `validates` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets a response that says why and changes nothing; an Invalid own command faults the step with the fault `invalidOwnRequest`. `ensures` is checked only when `decide` accepts, on the data right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with the fault `ensures`. `callers` names the outside callers that may request it and whether the service requests it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `request_command`. The service that lists it owns it.
+/// A command from outside the service. The call is the whole body of a function without parameters, and that function is the command: its name is the command's name, as `fn add()` defines the command `add`. A caller `callers` does not list or a payload breaking `validates` makes it Invalid, and the response says why and changes nothing; `decide` accepts with events or rejects. `ensures` is checked only when `decide` accepts, on the data right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with the fault `ensures`. A machine or a reaction cannot request it: a command the service requests itself is an `own_command`. The service that lists it owns it.
 pub fn command(
-  callers _callers: Callers(caller, own),
+  callers _callers: Callers(caller),
   validates _validates: List(Rule(payload)),
   decide _decide: fn(CommandContext(data, caller, payload)) ->
     Result(List(event), rejection),
   ensures _ensures: List(Rule(After(data, caller, payload))),
-) -> Command(data, event, caller, payload, rejection, own) {
+) -> Command(data, event, caller, payload, rejection) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A query, named by the function whose whole body the call is, as a command is: it returns a result from the data, writes nothing and makes no ids, so `resolve` gets nothing to make fresh ids from. `callers` works as a command's does, with `request_query`. The service that lists it owns it.
+/// A query from outside the service, named by the function whose whole body the call is, as a command is: it returns a result from the data, writes nothing and makes no ids, so `resolve` gets nothing to make fresh ids from. `callers` and `validates` work as a command's do. The service that lists it owns it.
 pub fn query(
-  callers _callers: Callers(caller, own),
+  callers _callers: Callers(caller),
   validates _validates: List(Rule(payload)),
   resolve _resolve: fn(QueryContext(data, caller, payload)) -> result,
-) -> Query(data, caller, payload, result, own) {
+) -> Query(data, caller, payload, result) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// Callers: `first` and each of `others`, and not `Own`.
-pub fn outside(
-  _first: caller,
-  _others: List(caller),
-) -> Callers(caller, OutsideOnly) {
+/// A command only the service itself makes, through a machine's or a reaction's `request_command`, named by the function whose whole body the call is, as a command is. No request line from outside names it. A payload breaking `validates` faults the step with the fault `invalidOwnRequest`; `decide` and `ensures` work as a command's do. The service that lists it owns it.
+pub fn own_command(
+  validates _validates: List(Rule(payload)),
+  decide _decide: fn(OwnCommandContext(data, payload)) ->
+    Result(List(event), rejection),
+  ensures _ensures: List(Rule(OwnAfter(data, payload))),
+) -> OwnCommand(data, event, payload, rejection) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// Callers: `Own` alone, so only the service's own `request_command` or `request_query` runs it.
-pub fn own() -> Callers(caller, OwnAllowed) {
+/// A query only the service itself makes, through a machine's or a reaction's `request_query`, named by the function whose whole body the call is, as a command is. A payload breaking `validates` faults the step with the fault `invalidOwnRequest`. The service that lists it owns it.
+pub fn own_query(
+  validates _validates: List(Rule(payload)),
+  resolve _resolve: fn(OwnQueryContext(data, payload)) -> result,
+) -> OwnQuery(data, payload, result) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// Callers: `first` and each of `others`, and `Own`.
-pub fn outside_and_own(
-  _first: caller,
-  _others: List(caller),
-) -> Callers(caller, OwnAllowed) {
+/// Callers: `first` and each of `others`.
+pub fn outside(_first: caller, _others: List(caller)) -> Callers(caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -344,14 +360,28 @@ pub fn topic() -> Topic(event) {
 
 /// The command, for the declarations of the service that owns it. A `values_for` names it with `command_input`.
 pub fn declare_command(
-  _command: Command(data, event, caller, payload, rejection, own),
+  _command: Command(data, event, caller, payload, rejection),
 ) -> Declared(data, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The query, for the declarations of the service that owns it. A `values_for` names it with `query_input`.
 pub fn declare_query(
-  _query: Query(data, caller, payload, result, own),
+  _query: Query(data, caller, payload, result),
+) -> Declared(data, event, caller) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// The own command, for the declarations of the service that owns it.
+pub fn declare_own_command(
+  _command: OwnCommand(data, event, payload, rejection),
+) -> Declared(data, event, caller) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// The own query, for the declarations of the service that owns it.
+pub fn declare_own_query(
+  _query: OwnQuery(data, payload, result),
 ) -> Declared(data, event, caller) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
@@ -393,18 +423,18 @@ pub fn request_external_query(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A request to the service's own command: the service runs it within the same step, as `Own`, as one of the step's cascade; `on_response` gets Ok(Nil) once the command's events are applied, or its rejection, and the step applies the events it gives.
+/// A request to the service's own command: the service runs it within the same step, as one of the step's cascade; `on_response` gets Ok(Nil) once the command's events are applied, or its rejection, and the step applies the events it gives.
 pub fn request_command(
-  command _command: Command(data, event, caller, payload, rejection, OwnAllowed),
+  command _command: OwnCommand(data, event, payload, rejection),
   payload _payload: payload,
   on_response _on_response: fn(Result(Nil, rejection)) -> List(event),
 ) -> Request(event) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A request to the service's own query: the service runs it within the same step, as `Own`, as one of the step's cascade, and applies the events `on_response` makes of the result.
+/// A request to the service's own query: the service runs it within the same step, as one of the step's cascade, and applies the events `on_response` makes of the result.
 pub fn request_query(
-  query _query: Query(data, caller, payload, result, OwnAllowed),
+  query _query: OwnQuery(data, payload, result),
   payload _payload: payload,
   on_response _on_response: fn(result) -> List(event),
 ) -> Request(event) {
@@ -483,14 +513,14 @@ pub fn values_for(
 
 /// The input kind of the command, which the scope's service declares.
 pub fn command_input(
-  _command: Command(data, event, caller, payload, rejection, own),
+  _command: Command(data, event, caller, payload, rejection),
 ) -> InputKind(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
 /// The input kind of the query, which the scope's service declares.
 pub fn query_input(
-  _query: Query(data, caller, payload, result, own),
+  _query: Query(data, caller, payload, result),
 ) -> InputKind(data) {
   panic as \"tazuna's built-ins run only in the engine\"
 }
@@ -1116,9 +1146,9 @@ pub const builtins = [
   "tazuna.any_service",
   "tazuna.command",
   "tazuna.query",
+  "tazuna.own_command",
+  "tazuna.own_query",
   "tazuna.outside",
-  "tazuna.own",
-  "tazuna.outside_and_own",
   "tazuna.machine",
   "tazuna.timers",
   "tazuna.no_timers",
@@ -1131,6 +1161,8 @@ pub const builtins = [
   "tazuna.topic",
   "tazuna.declare_command",
   "tazuna.declare_query",
+  "tazuna.declare_own_command",
+  "tazuna.declare_own_query",
   "tazuna.declare_topic",
   "tazuna.declare_external_command",
   "tazuna.declare_external_query",

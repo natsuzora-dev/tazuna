@@ -90,16 +90,16 @@ theorem applyEvents_keys [Runnable v] : (events : List v.event.den0) →
     rw [applyEvents_cons]
     exact applyEvents_keys events _ ((react_keys a.state ev ha).congr (start_machines _ _ _) (start_data _ _ _))
 
-theorem execCommand_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (x : CommandV v.data v.event v.caller)
-    (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) {r : Ran v x.rejection} (h : execCommand a x caller payload = .ok r)
+theorem execCommand_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) {side : Side} (x : CommandEntry v.data v.event side)
+    (cx : (side.commandContext v.data x.payload).den0) {r : Ran v x.rejection} (h : execCommand a x cx = .ok r)
     (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) : KeysOk a'.state := by
-  rcases execCommand_acc a x caller payload h a' ha' with rfl | ⟨_, rfl⟩
+  rcases execCommand_acc a x cx h a' ha' with rfl | ⟨_, rfl⟩
   · exact ha
   · exact applyEvents_keys _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ha
 
 theorem runOwn_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (req : OwnSend v) {a' : Acc v}
     (h : runOwn a req = .ok a') : KeysOk a'.state := by
-  have hcmd : ∀ (x : CommandV v.data v.event v.caller) payload onResponse {a' : Acc v},
+  have hcmd : ∀ (x : OwnCommandV v.data v.event) payload onResponse {a' : Acc v},
       runCommand a x payload onResponse = .ok a' → KeysOk a'.state := by
     intro x payload onResponse a' h
     simp only [runCommand, bind, Except.bind] at h
@@ -108,11 +108,11 @@ theorem runOwn_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (req : OwnSen
     split at h
     · cases h
     · rename_i r hr
-      have hk := execCommand_keys a ha x own payload hr
+      have hk := execCommand_keys a ha x _ hr
       split at h
       · cases h; exact applyEvents_keys _ _ (hk _ (.inl rfl))
       · cases h; exact applyEvents_keys _ _ (hk _ (.inr ⟨_, rfl⟩))
-  have hqry : ∀ (x : QueryV v.data v.caller) payload onResponse {a' : Acc v},
+  have hqry : ∀ (x : OwnQueryV v.data) payload onResponse {a' : Acc v},
       runQuery a x payload onResponse = .ok a' → KeysOk a'.state := by
     intro x payload onResponse a' h
     simp only [runQuery] at h
@@ -121,7 +121,7 @@ theorem runOwn_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (req : OwnSen
     · cases h; exact applyEvents_keys _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ha
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
-  rcases h with ⟨x, hmem, -, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
+  rcases h with ⟨x, hmem, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩
   · exact hcmd x _ _ h
   · exact hqry x _ _ h
 
@@ -158,7 +158,7 @@ theorem Step.begins_keys {v : ServiceV} [Runnable v] {s : State v} (hs : KeysOk 
   have hi := begins_inv h
   cases x with
   | query => exact hi.elim
-  | command i caller payload => exact execCommand_keys _ hs _ _ _ hi.2 a (.inl rfl)
+  | command i caller payload => exact execCommand_keys _ hs _ _ hi.2 a (.inl rfl)
   | response to w =>
     obtain ⟨_, value⟩ := w
     obtain ⟨p, _, -, -, rfl⟩ := hi

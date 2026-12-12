@@ -215,25 +215,32 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
     fun (callers, validates, decide, ensures, ()) =>
     Subtype.mk (p := fun (x : CommandV _ _ _) => x.payload = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
     { handle := name, payload := (Ty.param 3).inst args, rejection := (Ty.param 4).inst args,
-      reach := (Ty.param 5).inst args, callers := callers.1, own := callers.2, validates, decide, ensures, place := pl }
+      callers, validates, decide, ensures, place := pl }
     ⟨rfl, rfl⟩
   | .query, ⟨pl, name⟩, args, _ =>
     fun (callers, validates, resolve, ()) =>
     Subtype.mk (p := fun (x : QueryV _ _) => x.payload = (Ty.param 2).inst args ∧ x.result = (Ty.param 3).inst args)
     { handle := name, payload := (Ty.param 2).inst args, result := (Ty.param 3).inst args,
-      reach := (Ty.param 4).inst args, callers := callers.1, own := callers.2, validates, resolve, place := pl }
+      callers, validates, resolve, place := pl }
+    ⟨rfl, rfl⟩
+  | .ownCommand, ⟨pl, name⟩, args, _ =>
+    fun (validates, decide, ensures, ()) =>
+    Subtype.mk (p := fun (x : OwnCommandV _ _) => x.payload = (Ty.param 2).inst args ∧ x.rejection = (Ty.param 3).inst args)
+    { handle := name, payload := (Ty.param 2).inst args, rejection := (Ty.param 3).inst args,
+      callers := (), validates, decide, ensures, place := pl }
+    ⟨rfl, rfl⟩
+  | .ownQuery, ⟨pl, name⟩, args, _ =>
+    fun (validates, resolve, ()) =>
+    Subtype.mk (p := fun (x : OwnQueryV _) => x.payload = (Ty.param 1).inst args ∧ x.result = (Ty.param 2).inst args)
+    { handle := name, payload := (Ty.param 1).inst args, result := (Ty.param 2).inst args,
+      callers := (), validates, resolve, place := pl }
     ⟨rfl, rfl⟩
   | .outside, _, _, h => let d := Prim.structureFreeOf h rfl
-    fun (first, others, ()) =>
-      ⟨(Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others).map fun c => .inl (c, ()),
-        fun h => by simp [Ty.inst, Ty.insts, Ty.outsideOnly, Ty.ownAllowed] at h⟩
-  | .own, _, _, _ => fun () => ⟨[.inr (.inl ())], fun _ => rfl⟩
-  | .outsideAndOwn, _, _, h => let d := Prim.structureFreeOf h rfl
-    fun (first, others, ()) =>
-      ⟨(Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others).map (fun c => .inl (c, ())) ++ [.inr (.inl ())],
-        fun _ => List.any_eq_true.2 ⟨.inr (.inl ()), List.mem_append_right _ (List.mem_singleton.2 rfl), rfl⟩⟩
+    fun (first, others, ()) => Prim.dn d (.param 0) rfl first :: Prim.dn d (.list (.param 0)) rfl others
   | .declareCommand, _, _, _ => fun (x, ()) => .command x.1
   | .declareQuery, _, _, _ => fun (x, ()) => .query x.1
+  | .declareOwnCommand, _, _, _ => fun (x, ()) => .ownCommand x.1
+  | .declareOwnQuery, _, _, _ => fun (x, ()) => .ownQuery x.1
   | .declareTopic, ⟨pl, _⟩, args, _ => fun (name, ()) => .topic name ((Ty.param 3).inst args) pl
   | .declareExternalCommand, ⟨pl, _⟩, args, _ => fun (name, ()) =>
     .externalCommand name ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args) pl
@@ -265,14 +272,13 @@ def Prim.den : (p : Prim) → PrimAt p → (args : List Ty) → p.ok args = true
       value := Prim.dn d (.param 1) rfl payload, ensures := .query ensures, onResponse }
   | .requestCommand, _, args, h => let d := Prim.structureFreeOf h rfl
     fun (c, payload, onResponse, ()) =>
-    let c : CommandOf ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
-      ((Ty.param 3).inst args) ((Ty.param 4).inst args) := c
-    .own (.command c.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl payload) onResponse)
+    let c : OwnCommandOf ((Ty.param 0).inst args) ((Ty.param 1).inst args) ((Ty.param 2).inst args)
+      ((Ty.param 3).inst args) := c
+    .own (.command c.1.handle _ _ (Prim.dn d (.param 2) rfl payload) onResponse)
   | .requestQuery, _, args, h => let d := Prim.structureFreeOf h rfl
     fun (q, payload, onResponse, ()) =>
-    let q : QueryOf ((Ty.param 0).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args)
-      ((Ty.param 4).inst args) := q
-    .own (.query q.1.handle ((Ty.param 2).inst args) _ _ (Prim.dn d (.param 3) rfl payload) onResponse)
+    let q : OwnQueryOf ((Ty.param 0).inst args) ((Ty.param 2).inst args) ((Ty.param 3).inst args) := q
+    .own (.query q.1.handle _ _ (Prim.dn d (.param 2) rfl payload) onResponse)
   | .subscribe, ⟨pl, _⟩, args, _ => fun (name, wrap, ()) =>
     { handle := name, event := (Ty.param 1).inst args, wrap, place := pl }
   | .model, ⟨pl, _⟩, _, _ => fun (resourceLimit, tryLimit, bs, scopes, ()) => { scopes, resourceLimit, tryLimit, budgets := bs, place := pl }

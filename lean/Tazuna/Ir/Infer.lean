@@ -91,6 +91,7 @@ theorem surfOf_ofTy (T : List TypeDecl) (args : List ITy) (σ : List (Nat × ITy
     have h := surfOfs_ofTys T args σ (a :: b :: as) (Ty.within_dsl.1 hw) (by simpa [Ty.paramsBelow] using hp)
     simp only [surfOf?, ofTy]; rw [h]; simp
   | .dsl .spec as, hw, hp | .dsl .service as, hw, hp | .dsl .command as, hw, hp | .dsl .query as, hw, hp
+  | .dsl .ownCommand as, hw, hp | .dsl .ownQuery as, hw, hp
   | .dsl .callers as, hw, hp | .dsl .machine as, hw, hp | .dsl .lateness as, hw, hp | .dsl .reaction as, hw, hp
   | .dsl .external as, hw, hp | .dsl .externalCommand as, hw, hp | .dsl .externalQuery as, hw, hp
   | .dsl .topic as, hw, hp | .dsl .declared as, hw, hp | .dsl .request as, hw, hp | .dsl .subscription as, hw, hp
@@ -172,6 +173,7 @@ theorem wf_ofTy {T : List TypeDecl} {rg : List String} (hT : TableOk T) {args : 
       (wf_ofTys hT ha as _ _ hds (by simpa [Ty.surfOk] using hs))
   | .dsl .closure _, _, _, _, hs | .dsl .requestClosure _, _, _, _, hs => by simp [Ty.surfOk, Dsl.kept] at hs
   | .dsl .spec as, hw, hp, hd, hs | .dsl .service as, hw, hp, hd, hs | .dsl .command as, hw, hp, hd, hs | .dsl .query as, hw, hp, hd, hs
+  | .dsl .ownCommand as, hw, hp, hd, hs | .dsl .ownQuery as, hw, hp, hd, hs
   | .dsl .callers as, hw, hp, hd, hs | .dsl .machine as, hw, hp, hd, hs | .dsl .lateness as, hw, hp, hd, hs | .dsl .reaction as, hw, hp, hd, hs
   | .dsl .external as, hw, hp, hd, hs | .dsl .externalCommand as, hw, hp, hd, hs | .dsl .externalQuery as, hw, hp, hd, hs
   | .dsl .topic as, hw, hp, hd, hs | .dsl .declared as, hw, hp, hd, hs | .dsl .request as, hw, hp, hd, hs | .dsl .subscription as, hw, hp, hd, hs

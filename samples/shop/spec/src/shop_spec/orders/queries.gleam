@@ -11,7 +11,6 @@ pub fn order_status() -> tazuna.Query(
   caller.Caller,
   tazuna.Id,
   option.Option(orders.Status),
-  tazuna.OutsideOnly,
 ) {
   tazuna.query(
     callers: tazuna.outside(caller.Customer, []),

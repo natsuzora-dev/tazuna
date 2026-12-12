@@ -1,5 +1,6 @@
-//// A reaction sends a command whose callers lack Own, through a helper that
-//// takes the command as a value, so no reading of the source could pin it.
+//// A reaction sends a command from outside, through a helper that takes the
+//// command as a value, so no reading of the source could pin it:
+//// `request_command` takes only an own command.
 
 import tazuna
 
@@ -11,7 +12,7 @@ pub type Event {
   Bumped
 }
 
-fn bump() -> tazuna.Command(Data, Event, Nil, Nil, Nil, tazuna.OutsideOnly) {
+fn bump() -> tazuna.Command(Data, Event, Nil, Nil, Nil) {
   tazuna.command(
     callers: tazuna.outside(Nil, []),
     validates: [],
@@ -21,7 +22,7 @@ fn bump() -> tazuna.Command(Data, Event, Nil, Nil, Nil, tazuna.OutsideOnly) {
 }
 
 fn send(
-  command: tazuna.Command(Data, Event, Nil, Nil, Nil, own),
+  command: tazuna.Command(Data, Event, Nil, Nil, Nil),
 ) -> tazuna.Request(Event) {
   // mismatch
   tazuna.request_command(command:, payload: Nil, on_response: fn(_a) { [] })

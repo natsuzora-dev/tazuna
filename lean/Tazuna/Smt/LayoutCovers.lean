@@ -202,7 +202,7 @@ theorem externalShapesAt_site {ds : List (String × ExternalDeclaredV)} {e : Ty}
     split at hs
     · cases hs; exact mem_sitesOf.1 ha
     · cases hs
-  | command | query | topic => simp at hd
+  | command | query | ownCommand | ownQuery | topic => simp at hd
 
 theorem mem_eventTys {v : ServiceV} {Γ : List Ty} {u e : Ty} {s : StructureFreeSite Γ (.fn [u] (.list e))}
     (h : s.any ∈ reachSites v) : e ∈ eventTys v := by
@@ -278,7 +278,7 @@ theorem externalShapesAt_mono {ds : List (String × ExternalDeclaredV)} {e : Ty}
     obtain ⟨es, hes, hsh⟩ := List.mem_flatMap.1 hsh
     obtain ⟨a, ha, he⟩ := List.mem_filterMap.1 hsh
     exact List.mem_flatMap.2 ⟨es, sitesOf_mono h hes, List.mem_filterMap.2 ⟨a, sitesOf_mono h ha, he⟩⟩
-  | command | query | topic => simp at hsh
+  | command | query | ownCommand | ownQuery | topic => simp at hsh
 
 theorem covers_uses (v : ServiceV) {bnd : BoundsV v.data} {S : List AnySite}
     (hP : ∀ s ∈ S, s ∈ reachSites v) (hw : ∀ s ∈ S, (Ty.tuple s.1).within tb = true) :
@@ -298,7 +298,7 @@ theorem sends_covered (v : ServiceV) {bnd : BoundsV v.data} {r : AnyClosure} (hr
     ∀ w ∈ rootSends r, w.Covered (Layout.ofService v bnd) S Hs := by
   have hW : (Layout.ofService v bnd).owns = (Layout.kindsOf v).owns := (allSorted_ofService (bnd := bnd) v).2.2
   intro w hw
-  refine ⟨fun n rt e c i j _ hh s hs hso hd => ?_, fun n rt e c i o _ hh s hs hso hd => ?_⟩
+  refine ⟨fun n rt e i j hh s hs hso hd => ?_, fun n rt e i o hh s hs hso hd => ?_⟩
   · rw [hW]
     simp only [Layout.kindsOf]
     rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true]
@@ -533,6 +533,21 @@ theorem root_query {q : QueryV v.data v.caller} (hq : q ∈ v.queries) :
     or_false, or_assoc]
   exact ⟨fun r hr => .inr (.inr (.inr (.inl ⟨q, hq, .inl ⟨r, hr, rfl⟩⟩))), .inr (.inr (.inr (.inl ⟨q, hq, .inr rfl⟩)))⟩
 
+theorem root_ownCommand {x : OwnCommandV v.data v.event} (hx : x ∈ v.ownCommands) :
+    (∀ r ∈ x.validates, r.holds.any ∈ rootFuns v) ∧ x.decide.any ∈ rootFuns v ∧ (∀ r ∈ x.ensures, r.holds.any ∈ rootFuns v) := by
+  simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,
+    or_false, or_assoc]
+  exact ⟨fun r hr => .inr (.inr (.inr (.inr (.inl ⟨x, hx, .inl ⟨r, hr, rfl⟩⟩)))),
+    .inr (.inr (.inr (.inr (.inl ⟨x, hx, .inr (.inl rfl)⟩)))),
+    fun r hr => .inr (.inr (.inr (.inr (.inl ⟨x, hx, .inr (.inr ⟨r, hr, rfl⟩)⟩))))⟩
+
+theorem root_ownQuery {q : OwnQueryV v.data} (hq : q ∈ v.ownQueries) :
+    (∀ r ∈ q.validates, r.holds.any ∈ rootFuns v) ∧ q.resolve.any ∈ rootFuns v := by
+  simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,
+    or_false, or_assoc]
+  exact ⟨fun r hr => .inr (.inr (.inr (.inr (.inr (.inl ⟨q, hq, .inl ⟨r, hr, rfl⟩⟩))))),
+    .inr (.inr (.inr (.inr (.inr (.inl ⟨q, hq, .inr rfl⟩)))))⟩
+
 theorem root_machine {m : MachineV v.data v.event} (hm : m ∈ v.machines) :
     m.instances.any ∈ rootFuns v ∧ m.on.any ∈ rootFuns v ∧ (∀ t ∈ m.timers, t.due.any ∈ rootFuns v) ∧
       (∀ r ∈ m.invariants, r.holds.any ∈ rootFuns v) ∧ m.entry.any ∈ rootFuns v := by
@@ -550,20 +565,20 @@ theorem root_machine {m : MachineV v.data v.event} (hm : m ∈ v.machines) :
 theorem root_reaction {x : ReactionV v.data v.event} (hx : x ∈ v.reactions) : x.react.any ∈ rootFuns v := by
   simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
     or_assoc]
-  exact .inr (.inr (.inr (.inr (.inr (.inl ⟨x, hx, rfl⟩)))))
+  exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨x, hx, rfl⟩)))))))
 
 theorem root_subscribe {x : SubscriptionV v.event} (hx : x ∈ v.subscriptions) : x.wrap.any ∈ rootFuns v := by
   simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
     or_assoc]
-  exact .inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨x, hx, rfl⟩))))))
+  exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl ⟨x, hx, rfl⟩))))))))
 
 theorem root_deadline {r : DeadlineV v.data v.event} (hr : r ∈ v.deadlines) :
     r.after.any ∈ rootFuns v ∧ r.then_.any ∈ rootFuns v ∧ r.at_.any ∈ rootFuns v := by
   simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,
     or_assoc]
-  exact ⟨.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨r, hr, .inl rfl⟩)))))),
-    .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨r, hr, .inr (.inl rfl)⟩)))))),
-    .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨r, hr, .inr (.inr rfl)⟩))))))⟩
+  exact ⟨.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨r, hr, .inl rfl⟩)))))))),
+    .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨r, hr, .inr (.inl rfl)⟩)))))))),
+    .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨r, hr, .inr (.inr rfl)⟩))))))))⟩
 
 end
 

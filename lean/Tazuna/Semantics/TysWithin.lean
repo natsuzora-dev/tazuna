@@ -10,6 +10,8 @@ variable (Q : Ty → Prop)
 def DeclaredV.TysWithin {d e c : Ty} : DeclaredV d e c → Prop
   | .command x => Q x.payload ∧ Q x.rejection
   | .query x => Q x.payload ∧ Q x.result
+  | .ownCommand x => Q x.payload ∧ Q x.rejection
+  | .ownQuery x => Q x.payload ∧ Q x.result
   | .externalCommand _ i o j _ => Q i ∧ Q o ∧ Q j
   | .externalQuery _ i o _ _ => Q i ∧ Q o
   | .topic _ t _ => Q t
@@ -209,7 +211,7 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     simp only [Ty.inst, List.getElem?_eq_getElem (hl ▸ hk : k < args.length), Option.getD_some]
     exact ha _ (List.getElem_mem _)
   cases p
-  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts, Ty.ownAllowed]
+  all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
   all_goals first
     | exact fun _ _ => tysIn_isStructureFree Q _ rfl _
     | (intro _ _; simp [TysIn, DslTysWithin]; done)
@@ -297,6 +299,12 @@ theorem Prim.tysIn (p : Prim) (pl : PrimAt p) (args : List Ty) (h : p.ok args = 
     rintro ⟨x, ⟨⟩⟩ -
     exact ⟨x.2.1 ▸ hp 3 (by decide), x.2.2 ▸ hp 4 (by decide)⟩
   case declareQuery =>
+    rintro ⟨x, ⟨⟩⟩ -
+    exact ⟨x.2.1 ▸ hp 3 (by decide), x.2.2 ▸ hp 4 (by decide)⟩
+  case declareOwnCommand =>
+    rintro ⟨x, ⟨⟩⟩ -
+    exact ⟨x.2.1 ▸ hp 3 (by decide), x.2.2 ▸ hp 4 (by decide)⟩
+  case declareOwnQuery =>
     rintro ⟨x, ⟨⟩⟩ -
     exact ⟨x.2.1 ▸ hp 3 (by decide), x.2.2 ▸ hp 4 (by decide)⟩
   case declareTopic => intro _ _; exact hp 3 (by decide)
@@ -451,6 +459,20 @@ theorem ServiceV.TysWithin.query {v : ServiceV} (h : v.TysWithin Q) {x : QueryV 
   obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
   have := h.decl.declarations d hd
   cases d <;> simp only [DeclaredV.query?, Option.some.injEq, reduceCtorEq] at he
+  subst he; exact this
+
+theorem ServiceV.TysWithin.ownCommand {v : ServiceV} (h : v.TysWithin Q) {x : OwnCommandV v.data v.event}
+    (hx : x ∈ v.ownCommands) : Q x.payload ∧ Q x.rejection := by
+  obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
+  have := h.decl.declarations d hd
+  cases d <;> simp only [DeclaredV.ownCommand?, Option.some.injEq, reduceCtorEq] at he
+  subst he; exact this
+
+theorem ServiceV.TysWithin.ownQuery {v : ServiceV} (h : v.TysWithin Q) {x : OwnQueryV v.data}
+    (hx : x ∈ v.ownQueries) : Q x.payload ∧ Q x.result := by
+  obtain ⟨d, hd, he⟩ := List.mem_filterMap.1 hx
+  have := h.decl.declarations d hd
+  cases d <;> simp only [DeclaredV.ownQuery?, Option.some.injEq, reduceCtorEq] at he
   subst he; exact this
 
 theorem ServiceV.tysWithin_canon {v : ServiceV} (h : v.TysWithin Q) : v.canon.TysWithin Q :=

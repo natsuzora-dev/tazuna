@@ -66,7 +66,7 @@ pub fn service() -> tazuna.Service(orders.Data) {
     declarations: [
       tazuna.declare_command(place_order()),
       tazuna.declare_command(cancel_order()),
-      tazuna.declare_command(cancel_for()),
+      tazuna.declare_own_command(cancel_for()),
       tazuna.declare_query(order_status()),
       tazuna.declare_query(open_orders()),
       tazuna.declare_topic(orders.order_placed_events()),
@@ -162,7 +162,6 @@ pub fn place_order() -> tazuna.Command(
   shared.Caller,
   NewOrder,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Customer, []),
@@ -230,7 +229,6 @@ pub fn cancel_order() -> tazuna.Command(
   shared.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
@@ -241,7 +239,7 @@ pub fn cancel_order() -> tazuna.Command(
       use order <- table.lookup(ctx.data.orders, ctx.payload, or: UnknownOrder)
       use <- tazuna.require(cancellable(order.status), or: TooLate)
       let reason = case ctx.caller {
-        tazuna.Outside(shared.Staff) -> "cancelled by staff"
+        shared.Staff -> "cancelled by staff"
         _ -> "cancelled by customer"
       }
       Ok([Dropped(ctx.payload, reason)])
@@ -270,24 +268,19 @@ fn open(status: orders.Status) -> Bool {
 
 /// The service cancels an order itself when stock or payment fails or the
 /// payment deadline passes.
-pub fn cancel_for() -> tazuna.Command(
+pub fn cancel_for() -> tazuna.OwnCommand(
   orders.Data,
   Event,
-  shared.Caller,
   Cancellation,
   Rejection,
-  tazuna.OwnAllowed,
 ) {
-  tazuna.command(
-    callers: tazuna.own(),
+  tazuna.own_command(
     validates: [
       tazuna.rule("a_reason_is_given", fn(payload: Cancellation) {
         payload.reason != ""
       }),
     ],
-    decide: fn(
-      ctx: tazuna.CommandContext(orders.Data, shared.Caller, Cancellation),
-    ) {
+    decide: fn(ctx: tazuna.OwnCommandContext(orders.Data, Cancellation)) {
       use order <- table.lookup(
         ctx.data.orders,
         ctx.payload.order,
@@ -305,7 +298,6 @@ pub fn order_status() -> tazuna.Query(
   shared.Caller,
   tazuna.Id,
   option.Option(orders.Status),
-  tazuna.OutsideOnly,
 ) {
   tazuna.query(
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
@@ -320,13 +312,7 @@ pub fn order_status() -> tazuna.Query(
 }
 
 /// How many of a customer's orders are still waiting for stock or payment.
-pub fn open_orders() -> tazuna.Query(
-  orders.Data,
-  shared.Caller,
-  String,
-  Int,
-  tazuna.OutsideOnly,
-) {
+pub fn open_orders() -> tazuna.Query(orders.Data, shared.Caller, String, Int) {
   tazuna.query(
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
     validates: [

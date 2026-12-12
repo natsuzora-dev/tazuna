@@ -11,7 +11,6 @@ pub fn payment_status() -> tazuna.Query(
   caller.Caller,
   tazuna.Id,
   option.Option(payments.Status),
-  tazuna.OutsideOnly,
 ) {
   tazuna.query(
     callers: tazuna.outside(caller.Staff, []),

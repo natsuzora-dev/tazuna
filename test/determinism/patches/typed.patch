@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -73,6 +73,7 @@
+@@ -58,6 +58,7 @@
  
  /// A generic helper written once and used at two types: each use is its own place.
  fn audit_noting(got: Int, _note: a) -> tazuna.Request(Event) {

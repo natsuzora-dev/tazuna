@@ -37,11 +37,10 @@ theorem stepTys_has (hk : Checked defs.sites v) : ∀ t ∈ stepTys v, (Layout.o
   have hsort : ∀ t ∈ stepTys v, t.sortable = true := by
     intro t ht
     simp only [stepTys, List.mem_append, List.mem_cons, List.mem_map, List.not_mem_nil, or_false] at ht
-    rcases ht with (((rfl | rfl | rfl | rfl | rfl | rfl | rfl) | ⟨m, hm, rfl⟩) | ⟨m, hm, rfl⟩) | ⟨m, hm, rfl⟩
+    rcases ht with (((rfl | rfl | rfl | rfl | rfl | rfl) | ⟨m, hm, rfl⟩) | ⟨m, hm, rfl⟩) | ⟨m, hm, rfl⟩
     · exact sortable_of_embeddable _ her
     · exact sortable_of_embeddable _ hee
     · exact sortable_of_embeddable _ hec
-    · exact sortable_of_sorted _ (by simp [Ty.origin, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ hec])
     · exact sortable_of_sorted _ (by simp [Ty.sorted, sorted_of_embeddable _ hee])
     · exact sortable_of_embeddable _ (embeddable_pending hep)
     · rfl

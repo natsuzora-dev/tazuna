@@ -34,11 +34,9 @@ theorem applyEvents_own [Runnable v] (xs : List (OwnSend v)) :
     rfl
 
 theorem execCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
-    (x : CommandV v.data v.event v.caller) (caller : (Ty.origin v.caller).den0) (payload : x.payload.den0) :
-    execCommand (a.ownFront xs) x caller payload = (execCommand a x caller payload).map (Ran.map (Acc.ownFront xs)) := by
+    {side : Side} (x : CommandEntry v.data v.event side) (cx : (side.commandContext v.data x.payload).den0) :
+    execCommand (a.ownFront xs) x cx = (execCommand a x cx).map (Ran.map (Acc.ownFront xs)) := by
   unfold execCommand
-  rw [show ctx (a.ownFront xs).state (a.ownFront xs).state.data caller payload =
-    ctx a.state a.state.data caller payload from rfl]
   simp only
   split
   · rw [show ({ a.ownFront xs with state := { (a.ownFront xs).state with fresh := (a.ownFront xs).state.fresh + 1 } }
@@ -49,7 +47,7 @@ theorem execCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
   · rfl
 
 theorem runCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
-    (x : CommandV v.data v.event v.caller) (payload : x.payload.den0)
+    (x : OwnCommandV v.data v.event) (payload : x.payload.den0)
     (onResponse : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
     runCommand (a.ownFront xs) x payload onResponse =
       (runCommand a x payload onResponse).map (Acc.ownFront xs) := by
@@ -62,7 +60,7 @@ theorem runCommand_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v)
   | accepted a1 => exact congrArg Except.ok (applyEvents_own xs _ a1)
   | rejected a1 j => exact congrArg Except.ok (applyEvents_own xs _ a1)
 
-theorem runQuery_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (x : QueryV v.data v.caller)
+theorem runQuery_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (x : OwnQueryV v.data)
     (payload : x.payload.den0) (onResponse : Fun (Ty.fn [x.result] (.list v.event))) :
     runQuery (a.ownFront xs) x payload onResponse = (runQuery a x payload onResponse).map (Acc.ownFront xs) := by
   unfold runQuery
@@ -74,14 +72,14 @@ theorem runOwn_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (req : OwnSe
     runOwn (a.ownFront xs) req = (runOwn a req).map (Acc.ownFront xs) := by
   obtain ⟨req, he⟩ := req
   cases req with
-  | command name c i j value onResponse =>
+  | command name i j value onResponse =>
     dsimp only [runOwn]
-    generalize (ownCommand (v := v) name i j).get he.2.1 = y
+    generalize (ownCommand (v := v) name i j).get he = y
     obtain ⟨x, -, hi, hj⟩ := y
     exact runCommand_own xs a x _ _
-  | query name c i o value onResponse =>
+  | query name i o value onResponse =>
     dsimp only [runOwn]
-    generalize (ownQuery (v := v) name i o).get he.2.1 = y
+    generalize (ownQuery (v := v) name i o).get he = y
     obtain ⟨x, -, hi, ho⟩ := y
     exact runQuery_own xs a x _ _
 

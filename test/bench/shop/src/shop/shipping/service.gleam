@@ -55,7 +55,7 @@ pub fn service() -> tazuna.Service(shipping.Data) {
     declarations: [
       tazuna.declare_command(change_address()),
       tazuna.declare_command(rebook()),
-      tazuna.declare_command(report_late()),
+      tazuna.declare_own_command(report_late()),
       tazuna.declare_query(tracking()),
       tazuna.declare_topic(shipping.delivery_events()),
     ],
@@ -219,7 +219,6 @@ pub fn change_address() -> tazuna.Command(
   shared.Caller,
   AddressChange,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Customer, [shared.Staff]),
@@ -263,7 +262,6 @@ pub fn rebook() -> tazuna.Command(
   shared.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Staff, []),
@@ -301,20 +299,15 @@ fn state_of(
   }
 }
 
-pub fn report_late() -> tazuna.Command(
+pub fn report_late() -> tazuna.OwnCommand(
   shipping.Data,
   Event,
-  shared.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.OwnAllowed,
 ) {
-  tazuna.command(
-    callers: tazuna.own(),
+  tazuna.own_command(
     validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(shipping.Data, shared.Caller, tazuna.Id),
-    ) {
+    decide: fn(ctx: tazuna.OwnCommandContext(shipping.Data, tazuna.Id)) {
       use shipment <- table.lookup(
         ctx.data.shipments,
         ctx.payload,
@@ -332,7 +325,6 @@ pub fn tracking() -> tazuna.Query(
   shared.Caller,
   tazuna.Id,
   option.Option(String),
-  tazuna.OutsideOnly,
 ) {
   tazuna.query(
     callers: tazuna.outside(shared.Customer, [shared.Staff]),

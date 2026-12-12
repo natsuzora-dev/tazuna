@@ -174,6 +174,7 @@ theorem srcLeaf_rel {R : ValRen} : ∀ t x y, Ty.rel0 R t x y → Multi R.rel (s
   | .fn .., _, _, _ | .adt .., _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _
   | .span, _, _, _ => Multi.nil
   | .dsl .spec _, _, _, _ | .dsl .service _, _, _, _ | .dsl .command _, _, _, _ | .dsl .query _, _, _, _
+  | .dsl .ownCommand _, _, _, _ | .dsl .ownQuery _, _, _, _
   | .dsl .callers _, _, _, _ | .dsl .machine _, _, _, _ | .dsl .lateness _, _, _, _ | .dsl .reaction _, _, _, _
   | .dsl .external _, _, _, _ | .dsl .externalCommand _, _, _, _ | .dsl .externalQuery _, _, _, _
   | .dsl .topic _, _, _, _ | .dsl .declared _, _, _, _ | .dsl .request _, _, _, _ | .dsl .subscription _, _, _, _
@@ -472,8 +473,8 @@ theorem AccIds.fresh {e0 : List v.event.den0} {a : Acc v} (ha : AccIds I e0 a) :
   ⟨rest, hre, hs.congr rfl rfl⟩
 
 theorem AccIds.execCommand [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {e0 : List v.event.den0}
-    {a : Acc v} (ha : AccIds I e0 a) {x : CommandV v.data v.event v.caller} {c : (Ty.origin v.caller).den0}
-    {payload : x.payload.den0} {r : Ran v x.rejection} (h : execCommand a x c payload = .ok r) :
+    {a : Acc v} (ha : AccIds I e0 a) {side : Side} {x : CommandEntry v.data v.event side}
+    {cx : (side.commandContext v.data x.payload).den0} {r : Ran v x.rejection} (h : execCommand a x cx = .ok r) :
     match r with
     | .accepted b => AccIds I e0 b
     | .rejected b _ => AccIds I e0 b := by
@@ -488,7 +489,7 @@ theorem AccIds.execCommand [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named 
 theorem AccIds.runOwn [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {e0 : List v.event.den0}
     {a b : Acc v} (ha : AccIds I e0 a) {req : OwnSend v} (h : runOwn a req = .ok b) : AccIds I e0 b := by
   obtain ⟨req, ho⟩ := req
-  rcases runOwn_cases h with ⟨x, -, -, name, value, onResponse, -, hr⟩ | ⟨x, -, name, value, onResponse, -, hr⟩
+  rcases runOwn_cases h with ⟨x, -, name, value, onResponse, -, hr⟩ | ⟨x, -, name, value, onResponse, -, hr⟩
   · unfold Step.runCommand at hr
     split at hr
     · cases hr

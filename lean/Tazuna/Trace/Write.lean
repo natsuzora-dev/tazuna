@@ -48,7 +48,7 @@ theorem atShapes_declared {p : Step.Pending v.event} (h : AtShapes (shapes v) p)
       split at hr
       · cases hr; exact ⟨_, hd, rfl, rfl⟩
       · cases hr
-    | command | query | topic => simp at hr
+    | command | query | ownCommand | ownQuery | topic => simp at hr
   · simp at hsh
 
 theorem atShapes_tys {p : Step.Pending v.event} (h : AtShapes (shapes v) p) :
@@ -57,7 +57,14 @@ theorem atShapes_tys {p : Step.Pending v.event} (h : AtShapes (shapes v) p) :
   have hdecl : ∀ t ∈ d.types, t ∈ v.wireTys := fun t ht => by
     simp only [ServiceV.wireTys]
     refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨(p.external, d), hd, ?_⟩))
-    cases d <;> cases hrj : p.request.rejection <;> simp_all [DeclaredV.types]
+    cases d with
+    | ownCommand x =>
+      exact absurd x.decide.ht (by simp [Ty.isStructureFree, Ty.isStructureFrees, Side.commandContext,
+        Ty.ownCommandContext, Ty.isStructureFreess, Ty.isStructureFreeFields])
+    | ownQuery x =>
+      exact absurd x.resolve.ht (by simp [Ty.isStructureFree, Ty.isStructureFrees, Side.queryContext,
+        Ty.ownQueryContext, Ty.isStructureFreess, Ty.isStructureFreeFields])
+    | _ => cases hrj : p.request.rejection <;> simp_all [DeclaredV.types]
   rw [hts] at hdecl
   exact ⟨hdecl _ (by simp), hdecl _ (by simp), fun j hj => hdecl _ (by simp [hj])⟩
 
@@ -74,11 +81,11 @@ theorem step_outcome_tys [Runnable v] (s : State v) (x : Input v) :
     (∀ w, (step v s x).outcome = .halted (.resolved w) → w.1 ∈ v.wireTys) ∧
       (∀ w, (step v s x).outcome = .halted (.rejected w) → w.1 ∈ v.wireTys) := by
   have hc : ∀ i : Fin v.commands.length, (v.commands.get i).rejection ∈ v.wireTys := fun i => by
-    exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
-      List.mem_cons_of_mem _ List.mem_cons_self⟩)))
+    exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+      (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_of_mem _ List.mem_cons_self⟩)))))
   have hq : ∀ i : Fin v.queries.length, (v.queries.get i).result ∈ v.wireTys := fun i => by
-    exact ServiceV.wire_of_line (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
-      List.mem_cons_of_mem _ List.mem_cons_self⟩))
+    exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
+      (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_of_mem _ List.mem_cons_self⟩))))
   refine step_cases (fun r hb => ?_) fun _ _ =>
     ⟨fun w h => absurd h (finish_responds).1, fun w h => absurd h (finish_responds).2⟩
   have hk := done_inv hb
@@ -106,11 +113,12 @@ variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 theorem caller_wire : v.caller ∈ v.wireTys := ServiceV.wire_of_line (what := "caller") (by simp [ServiceV.lineTypes])
 
 theorem command_wire (i : Fin v.commands.length) : (v.commands.get i).payload ∈ v.wireTys := by
-  exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_right _
-    (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩)))
+  exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+    (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩)))))
 
 theorem query_wire (i : Fin v.queries.length) : (v.queries.get i).payload ∈ v.wireTys := by
-  exact ServiceV.wire_of_line (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩))
+  exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
+    (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩))))
 
 theorem subscribe_wire (i : Fin v.subscriptions.length) : (v.subscriptions.get i).event ∈ v.wireTys := by
   simp only [ServiceV.wireTys]

@@ -51,11 +51,11 @@ pub fn service() -> tazuna.Service(payments.Data) {
     initial: payments.Data(payments: table.new()),
     apply: apply,
     declarations: [
-      tazuna.declare_command(start_screening()),
+      tazuna.declare_own_command(start_screening()),
       tazuna.declare_command(retry_payment()),
       tazuna.declare_command(refund_payment()),
-      tazuna.declare_command(withdraw()),
-      tazuna.declare_command(give_up()),
+      tazuna.declare_own_command(withdraw()),
+      tazuna.declare_own_command(give_up()),
       tazuna.declare_query(payment_state()),
       tazuna.declare_topic(payments.payment_outcome_events()),
     ],
@@ -190,20 +190,15 @@ fn moved(to: payments.PayState) -> fn(payments.Payment) -> payments.Payment {
   fn(payment) { payments.Payment(..payment, state: to) }
 }
 
-pub fn start_screening() -> tazuna.Command(
+pub fn start_screening() -> tazuna.OwnCommand(
   payments.Data,
   Event,
-  shared.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.OwnAllowed,
 ) {
-  tazuna.command(
-    callers: tazuna.own(),
+  tazuna.own_command(
     validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(payments.Data, shared.Caller, tazuna.Id),
-    ) {
+    decide: fn(ctx: tazuna.OwnCommandContext(payments.Data, tazuna.Id)) {
       use payment <- table.lookup(
         ctx.data.payments,
         ctx.payload,
@@ -215,7 +210,7 @@ pub fn start_screening() -> tazuna.Command(
     ensures: [
       tazuna.rule(
         "the_payment_is_screened",
-        fn(after: tazuna.After(payments.Data, shared.Caller, tazuna.Id)) {
+        fn(after: tazuna.OwnAfter(payments.Data, tazuna.Id)) {
           state_of(after.data, after.ctx.payload)
           == option.Some(payments.Screening)
         },
@@ -241,7 +236,6 @@ pub fn retry_payment() -> tazuna.Command(
   shared.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Staff, []),
@@ -275,7 +269,6 @@ pub fn refund_payment() -> tazuna.Command(
   shared.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     callers: tazuna.outside(shared.Staff, []),
@@ -304,20 +297,15 @@ pub fn refund_payment() -> tazuna.Command(
 }
 
 /// A cancelled order: refund what was taken, void what was not.
-pub fn withdraw() -> tazuna.Command(
+pub fn withdraw() -> tazuna.OwnCommand(
   payments.Data,
   Event,
-  shared.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.OwnAllowed,
 ) {
-  tazuna.command(
-    callers: tazuna.own(),
+  tazuna.own_command(
     validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(payments.Data, shared.Caller, tazuna.Id),
-    ) {
+    decide: fn(ctx: tazuna.OwnCommandContext(payments.Data, tazuna.Id)) {
       use payment <- table.lookup(
         ctx.data.payments,
         ctx.payload,
@@ -336,7 +324,7 @@ pub fn withdraw() -> tazuna.Command(
     ensures: [
       tazuna.rule(
         "nothing_more_is_charged",
-        fn(after: tazuna.After(payments.Data, shared.Caller, tazuna.Id)) {
+        fn(after: tazuna.OwnAfter(payments.Data, tazuna.Id)) {
           state_of(after.data, after.ctx.payload)
           == option.Some(payments.Voided)
           || state_of(after.data, after.ctx.payload)
@@ -348,20 +336,15 @@ pub fn withdraw() -> tazuna.Command(
 }
 
 /// A gateway call that took too long fails the step it was for.
-pub fn give_up() -> tazuna.Command(
+pub fn give_up() -> tazuna.OwnCommand(
   payments.Data,
   Event,
-  shared.Caller,
   tazuna.Id,
   Rejection,
-  tazuna.OwnAllowed,
 ) {
-  tazuna.command(
-    callers: tazuna.own(),
+  tazuna.own_command(
     validates: [],
-    decide: fn(
-      ctx: tazuna.CommandContext(payments.Data, shared.Caller, tazuna.Id),
-    ) {
+    decide: fn(ctx: tazuna.OwnCommandContext(payments.Data, tazuna.Id)) {
       use payment <- table.lookup(
         ctx.data.payments,
         ctx.payload,
@@ -383,7 +366,6 @@ pub fn payment_state() -> tazuna.Query(
   shared.Caller,
   tazuna.Id,
   option.Option(payments.PayState),
-  tazuna.OutsideOnly,
 ) {
   tazuna.query(
     callers: tazuna.outside(shared.Staff, []),

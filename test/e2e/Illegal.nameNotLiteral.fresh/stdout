@@ -1,2 +1,2 @@
-{"col":12,"file":"src/m.gleam","kind":"Illegal.nameNotLiteral","line":60,"namedBy":"fresh"}
-{"col":9,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":59,"name":"tag","nameScope":"command"}
+{"col":12,"file":"src/m.gleam","kind":"Illegal.nameNotLiteral","line":46,"namedBy":"fresh"}
+{"col":9,"file":"src/m.gleam","kind":"Illegal.duplicateName","line":45,"name":"tag","nameScope":"command"}

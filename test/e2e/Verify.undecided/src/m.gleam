@@ -42,14 +42,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   }
 }
 
-fn make() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Nil,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn make() -> tazuna.Command(Data, Event, Caller, Nil, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -71,7 +64,7 @@ fn make() -> tazuna.Command(
   )
 }
 
-fn peek() -> tazuna.Query(Data, Caller, tazuna.Id, Nil, tazuna.OutsideOnly) {
+fn peek() -> tazuna.Query(Data, Caller, tazuna.Id, Nil) {
   tazuna.query(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -79,7 +72,7 @@ fn peek() -> tazuna.Query(Data, Caller, tazuna.Id, Nil, tazuna.OutsideOnly) {
   )
 }
 
-fn made() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
+fn made() -> tazuna.Query(Data, Caller, Nil, Int) {
   tazuna.query(
     callers: tazuna.outside(User, []),
     validates: [],

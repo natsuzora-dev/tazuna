@@ -16,7 +16,7 @@ pub fn service() -> tazuna.Service(inventory.Data) {
     apply: state.apply,
     declarations: [
       tazuna.declare_command(commands.restock_product()),
-      tazuna.declare_command(commands.hold_stock()),
+      tazuna.declare_own_command(commands.hold_stock()),
       tazuna.declare_query(queries.stock_level()),
       tazuna.declare_topic(inventory.stock_events()),
     ],

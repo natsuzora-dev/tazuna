@@ -19,14 +19,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
   }
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -38,7 +31,7 @@ fn add() -> tazuna.Command(
 }
 
 /// No handle: a statement comes before the call, so the call is not the whole body.
-fn total() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
+fn total() -> tazuna.Query(Data, Caller, Nil, Int) {
   let bonus = 1
   tazuna.query(
     callers: tazuna.outside(User, []),

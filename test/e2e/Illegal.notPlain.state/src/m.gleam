@@ -17,14 +17,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), _e: Event) -> Data {
   r
 }
 
-fn rank() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn rank() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],

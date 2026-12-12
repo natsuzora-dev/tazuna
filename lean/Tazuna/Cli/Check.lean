@@ -68,6 +68,8 @@ theorem reach_canon {P : List Ir.AnySite} {s : Ir.SpecV}
   exact ⟨fun m hm => h.machines m hm, fun x hx => h.reactions x hx, h.apply,
     h.invariants, fun x hx => h.commands x (Ir.ServiceOf.mem_commands_canon.1 hx),
     fun x hx => h.queries x (Ir.ServiceOf.mem_queries_canon.1 hx),
+    fun x hx => h.ownCommands x (Ir.ServiceOf.mem_ownCommands_canon.1 hx),
+    fun x hx => h.ownQueries x (Ir.ServiceOf.mem_ownQueries_canon.1 hx),
     fun x hx => h.subscriptions x (Ir.mem_byNameThen.1 hx), fun r hr => h.deadlines r (Ir.mem_byName.1 hr)⟩
 
 theorem self_canon {s : Ir.SpecV} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : ∀ R, ∀ v ∈ s.canon.services, v.Self R := by
@@ -75,7 +77,9 @@ theorem self_canon {s : Ir.SpecV} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : 
   obtain ⟨w, hw, rfl⟩ := List.mem_map.1 (Ir.mem_byName.1 hv)
   have h := h R w hw
   exact ⟨h.initial, h.apply, fun x hx => h.subscriptions x (Ir.mem_byNameThen.1 hx), fun x hx => h.commands x (Ir.ServiceOf.mem_commands_canon.1 hx),
-    fun x hx => h.queries x (Ir.ServiceOf.mem_queries_canon.1 hx), fun m hm => h.machines m hm,
+    fun x hx => h.queries x (Ir.ServiceOf.mem_queries_canon.1 hx),
+    fun x hx => h.ownCommands x (Ir.ServiceOf.mem_ownCommands_canon.1 hx),
+    fun x hx => h.ownQueries x (Ir.ServiceOf.mem_ownQueries_canon.1 hx), fun m hm => h.machines m hm,
     fun x hx => h.reactions x hx, fun x hx => h.deadlines x (Ir.mem_byName.1 hx), h.invariants⟩
 
 

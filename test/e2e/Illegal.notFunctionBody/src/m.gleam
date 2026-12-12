@@ -20,9 +20,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), e: Event) -> Data {
 }
 
 /// No handle: the function takes a parameter, so its name is not one command's.
-fn add(
-  least: Int,
-) -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never, tazuna.OutsideOnly) {
+fn add(least: Int) -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("at_least", fn(n: Int) { n >= least })],

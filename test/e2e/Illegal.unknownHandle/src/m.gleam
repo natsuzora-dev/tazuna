@@ -17,18 +17,10 @@ pub type Caller {
   User
 }
 
-fn bump() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OwnAllowed,
-) {
-  tazuna.command(
-    callers: tazuna.outside_and_own(User, []),
+fn bump() -> tazuna.OwnCommand(Data, Event, Int, tazuna.Never) {
+  tazuna.own_command(
     validates: [],
-    decide: fn(_c: tazuna.CommandContext(Data, Caller, Int)) { Ok([Sent]) },
+    decide: fn(_c: tazuna.OwnCommandContext(Data, Int)) { Ok([Sent]) },
     ensures: [],
   )
 }

@@ -125,18 +125,18 @@ termination_by sizeOf t
 decreasing_by all_goals exact Ty.sizeOf_head t _ (by simp_all [TyHead.parts])
 
 def PreludeTy.doc : PreludeTy → Option String
-  | .origin => some "Who runs a command or query: `Outside(outside)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `request_command` or `request_query`. `ctx.caller` is the one that ran."
   | .applyContext => some "What `apply` sees: the data before the event, and the time of the step that applies it."
   | .after => some "What a command's `ensures` rules see: the command's context, and the data right after its events are applied."
-  | .commandContext => some "What `decide` and `ensures` see: the data before the command's events, its caller and payload, the time of the step that runs it, own commands included, and where the ids it makes fresh come from."
-  | .queryContext => some "What `resolve` sees: the data, its caller and payload, and the time of the step that runs it."
+  | .commandContext => some "What a command's `decide` and `ensures` see: the data before the command's events, the outside caller that made it and its payload, the time of the step, and where the ids it makes fresh come from."
+  | .ownCommandContext => some "What an own command's `decide` and `ensures` see: the data before the command's events, its payload, the time of the step that runs it, and where the ids it makes fresh come from. The service made it, so no caller is among them."
+  | .queryContext => some "What a query's `resolve` sees: the data, the outside caller that made it and its payload, and the time of the step."
+  | .ownQueryContext => some "What an own query's `resolve` sees: the data, its payload, and the time of the step that runs it."
+  | .ownAfter => some "What an own command's `ensures` rules see: the command's context, and the data right after its events are applied."
   | .machineContext => some "What a machine's functions see of one instance: the data, its key and state, and the time of the step. `on` and `entry` see the data after the event is applied; `invariants` see it once the step's cascade ends."
   | .reactionContext => some "What `react` sees: the data after the event is applied, and the time of the step."
   | .timer => some "A timer an instance waits for: a timer line at or after `at` that names the instance fires it, one timer per line, and the instance enters the state `enter`. A timer whose `at` has passed stays due until a timer line names its instance."
   | .timerContext => some "What `due` sees of one instance: its key and state and the data, but no time, so a timer it gives cannot move on with the clock."
   | .never => some "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach."
-  | .ownAllowed => some "The `own` of a command or query whose callers include `Own`: only such a one goes to `request_command` or `request_query`."
-  | .outsideOnly => some "The `own` of a command or query only outside callers may request: `request_command` and `request_query` take no such one."
   | .nil | .result | .option | .next | .pickError | .pendingEntry => none
 
 inductive Prim where
@@ -149,10 +149,10 @@ inductive Prim where
   | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationAdd
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
   | require | tableLookup | rule
-  | spec | service | anyService | command | query | outside | own | outsideAndOwn | machine | timers | noTimers | lateByAtMost | unbounded
+  | spec | service | anyService | command | query | ownCommand | ownQuery | outside | machine | timers | noTimers | lateByAtMost | unbounded
   | reaction
   | external | externalCommand | externalQuery | topic
-  | declareCommand | declareQuery | declareTopic | declareExternalCommand | declareExternalQuery
+  | declareCommand | declareQuery | declareOwnCommand | declareOwnQuery | declareTopic | declareExternalCommand | declareExternalQuery
   | requestExternalCommand | requestExternalQuery | requestCommand | requestQuery | subscribe
   | model | scope | bounds | explore | search | values | valuesFor | commandInput | queryInput | topicInput | externalCommandInput | externalQueryInput
   | budgets
@@ -290,29 +290,36 @@ def sig : Prim → PrimSig :=
       params := [p "service" (.dsl .service [a])], ret := .dsl .anyService [] }
   | .command =>
     { name := "command",
-      doc := "A command. The call is the whole body of a function without parameters, and that function is the command: its name is the command's name, as `fn add()` defines the command `add`. A caller `callers` does not list or a payload breaking `validates` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets a response that says why and changes nothing; an Invalid own command faults the step with the fault `invalidOwnRequest`. `ensures` is checked only when `decide` accepts, on the data right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with the fault `ensures`. `callers` names the outside callers that may request it and whether the service requests it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `request_command`. The service that lists it owns it.",
-      tvars := ["data", "event", "caller", "payload", "rejection", "own"], structureFreeArgs := true, needsEq := [2],
-      params := [l "callers" (.dsl .callers [param 2, param 5]), l "validates" (.list (.dsl .rule [param 3])),
+      doc := "A command from outside the service. The call is the whole body of a function without parameters, and that function is the command: its name is the command's name, as `fn add()` defines the command `add`. A caller `callers` does not list or a payload breaking `validates` makes it Invalid, and the response says why and changes nothing; `decide` accepts with events or rejects. `ensures` is checked only when `decide` accepts, on the data right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with the fault `ensures`. A machine or a reaction cannot request it: a command the service requests itself is an `own_command`. The service that lists it owns it.",
+      tvars := ["data", "event", "caller", "payload", "rejection"], structureFreeArgs := true, needsEq := [2],
+      params := [l "callers" (.dsl .callers [param 2]), l "validates" (.list (.dsl .rule [param 3])),
         l "decide" (kept (.fn [.commandContext a (param 2) (param 3)] (.result (.list b) (param 4)))),
         l "ensures" (.list (.dsl .rule [.after a (param 2) (param 3)]))],
-      ret := .dsl .command [a, b, param 2, param 3, param 4, param 5] }
+      ret := .dsl .command [a, b, param 2, param 3, param 4] }
   | .query =>
-    { name := "query", doc := "A query, named by the function whose whole body the call is, as a command is: it returns a result from the data, writes nothing and makes no ids, so `resolve` gets nothing to make fresh ids from. `callers` works as a command's does, with `request_query`. The service that lists it owns it.",
-      tvars := ["data", "caller", "payload", "result", "own"], structureFreeArgs := true, needsEq := [1],
-      params := [l "callers" (.dsl .callers [b, param 4]), l "validates" (.list (.dsl .rule [param 2])),
+    { name := "query", doc := "A query from outside the service, named by the function whose whole body the call is, as a command is: it returns a result from the data, writes nothing and makes no ids, so `resolve` gets nothing to make fresh ids from. `callers` and `validates` work as a command's do. The service that lists it owns it.",
+      tvars := ["data", "caller", "payload", "result"], structureFreeArgs := true, needsEq := [1],
+      params := [l "callers" (.dsl .callers [b]), l "validates" (.list (.dsl .rule [param 2])),
         l "resolve" (kept (.fn [.queryContext a b (param 2)] (param 3)))],
-      ret := .dsl .query [a, b, param 2, param 3, param 4] }
+      ret := .dsl .query [a, b, param 2, param 3] }
+  | .ownCommand =>
+    { name := "own_command",
+      doc := "A command only the service itself makes, through a machine's or a reaction's `request_command`, named by the function whose whole body the call is, as a command is. No request line from outside names it. A payload breaking `validates` faults the step with the fault `invalidOwnRequest`; `decide` and `ensures` work as a command's do. The service that lists it owns it.",
+      tvars := ["data", "event", "payload", "rejection"], structureFreeArgs := true,
+      params := [l "validates" (.list (.dsl .rule [param 2])),
+        l "decide" (kept (.fn [.ownCommandContext a (param 2)] (.result (.list b) (param 3)))),
+        l "ensures" (.list (.dsl .rule [.ownAfter a (param 2)]))],
+      ret := .dsl .ownCommand [a, b, param 2, param 3] }
+  | .ownQuery =>
+    { name := "own_query", doc := "A query only the service itself makes, through a machine's or a reaction's `request_query`, named by the function whose whole body the call is, as a command is. A payload breaking `validates` faults the step with the fault `invalidOwnRequest`. The service that lists it owns it.",
+      tvars := ["data", "payload", "result"], structureFreeArgs := true,
+      params := [l "validates" (.list (.dsl .rule [param 1])),
+        l "resolve" (kept (.fn [.ownQueryContext a (param 1)] (param 2)))],
+      ret := .dsl .ownQuery [a, param 1, param 2] }
   | .outside =>
-    { name := "outside", doc := "Callers: `first` and each of `others`, and not `Own`.",
+    { name := "outside", doc := "Callers: `first` and each of `others`.",
       tvars := ["caller"], structureFreeArgs := true,
-      params := [p "first" a, p "others" (.list a)], ret := .dsl .callers [a, Ty.outsideOnly] }
-  | .own =>
-    { name := "own", doc := "Callers: `Own` alone, so only the service's own `request_command` or `request_query` runs it.",
-      tvars := ["caller"], params := [], ret := .dsl .callers [a, Ty.ownAllowed] }
-  | .outsideAndOwn =>
-    { name := "outside_and_own", doc := "Callers: `first` and each of `others`, and `Own`.",
-      tvars := ["caller"], structureFreeArgs := true,
-      params := [p "first" a, p "others" (.list a)], ret := .dsl .callers [a, Ty.ownAllowed] }
+      params := [p "first" a, p "others" (.list a)], ret := .dsl .callers [a] }
   | .machine =>
     { name := "machine",
       doc := "A machine, named by the function whose whole body the call is, as a command is: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, lateness:)`. Each entry into a state, the start and a timer's firing included, runs `entry` once, and the requests it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in the order of their keys, which decides the order their requests start in; the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.",
@@ -367,13 +374,23 @@ def sig : Prim → PrimSig :=
       params := [], ret := .dsl .topic [a] }
   | .declareCommand =>
     { name := "declare_command", doc := "The command, for the declarations of the service that owns it. A `values_for` names it with `command_input`.",
-      tvars := ["data", "event", "caller", "payload", "rejection", "own"], structureFreeArgs := true,
-      params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4, param 5])],
+      tvars := ["data", "event", "caller", "payload", "rejection"], structureFreeArgs := true,
+      params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareQuery =>
     { name := "declare_query", doc := "The query, for the declarations of the service that owns it. A `values_for` names it with `query_input`.",
-      tvars := ["data", "event", "caller", "payload", "result", "own"], structureFreeArgs := true,
-      params := [p "query" (.dsl .query [a, param 2, param 3, param 4, param 5])],
+      tvars := ["data", "event", "caller", "payload", "result"], structureFreeArgs := true,
+      params := [p "query" (.dsl .query [a, param 2, param 3, param 4])],
+      ret := .dsl .declared [a, b, param 2] }
+  | .declareOwnCommand =>
+    { name := "declare_own_command", doc := "The own command, for the declarations of the service that owns it.",
+      tvars := ["data", "event", "caller", "payload", "rejection"], structureFreeArgs := true,
+      params := [p "command" (.dsl .ownCommand [a, b, param 3, param 4])],
+      ret := .dsl .declared [a, b, param 2] }
+  | .declareOwnQuery =>
+    { name := "declare_own_query", doc := "The own query, for the declarations of the service that owns it.",
+      tvars := ["data", "event", "caller", "payload", "result"], structureFreeArgs := true,
+      params := [p "query" (.dsl .ownQuery [a, param 3, param 4])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareTopic =>
     { name := "declare_topic", doc := "The topic, for the declarations of the service or external that owns it. A `values_for` of a subscriber names it with `topic_input`.",
@@ -406,16 +423,16 @@ def sig : Prim → PrimSig :=
       ret := .dsl .request [a] }
   | .requestCommand =>
     { name := "request_command",
-      doc := "A request to the service's own command: the service runs it within the same step, as `Own`, as one of the step's cascade; `on_response` gets Ok(Nil) once the command's events are applied, or its rejection, and the step applies the events it gives.",
-      tvars := ["data", "event", "caller", "payload", "rejection"], structureFreeArgs := true, needsEq := [3],
-      params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4, Ty.ownAllowed]),
-        l "payload" (param 3), l "on_response" (kept (.fn [.result Ty.nil (param 4)] (.list b)))],
+      doc := "A request to the service's own command: the service runs it within the same step, as one of the step's cascade; `on_response` gets Ok(Nil) once the command's events are applied, or its rejection, and the step applies the events it gives.",
+      tvars := ["data", "event", "payload", "rejection"], structureFreeArgs := true, needsEq := [2],
+      params := [l "command" (.dsl .ownCommand [a, b, param 2, param 3]),
+        l "payload" (param 2), l "on_response" (kept (.fn [.result Ty.nil (param 3)] (.list b)))],
       ret := .dsl .request [b] }
   | .requestQuery =>
-    { name := "request_query", doc := "A request to the service's own query: the service runs it within the same step, as `Own`, as one of the step's cascade, and applies the events `on_response` makes of the result.",
-      tvars := ["data", "event", "caller", "payload", "result"], structureFreeArgs := true, needsEq := [3],
-      params := [l "query" (.dsl .query [a, param 2, param 3, param 4, Ty.ownAllowed]),
-        l "payload" (param 3), l "on_response" (kept (.fn [param 4] (.list b)))],
+    { name := "request_query", doc := "A request to the service's own query: the service runs it within the same step, as one of the step's cascade, and applies the events `on_response` makes of the result.",
+      tvars := ["data", "event", "payload", "result"], structureFreeArgs := true, needsEq := [2],
+      params := [l "query" (.dsl .ownQuery [a, param 2, param 3]),
+        l "payload" (param 2), l "on_response" (kept (.fn [param 3] (.list b)))],
       ret := .dsl .request [b] }
   | .subscribe =>
     { name := "subscribe", doc := "Receives the events of another service's or an external's topic as this service's events. tazuna checks each service alone, so an event may hold any value of the topic's type: nothing ties it to what the topic's owner does.",
@@ -464,12 +481,12 @@ def sig : Prim → PrimSig :=
       ret := .dsl .valuesFor [a] }
   | .commandInput =>
     { name := "command_input", doc := "The input kind of the command, which the scope's service declares.",
-      tvars := ["data", "event", "caller", "payload", "rejection", "own"], structureFreeArgs := true,
-      params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4, param 5])], ret := .dsl .inputKind [a] }
+      tvars := ["data", "event", "caller", "payload", "rejection"], structureFreeArgs := true,
+      params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4])], ret := .dsl .inputKind [a] }
   | .queryInput =>
     { name := "query_input", doc := "The input kind of the query, which the scope's service declares.",
-      tvars := ["data", "caller", "payload", "result", "own"], structureFreeArgs := true,
-      params := [p "query" (.dsl .query [a, b, param 2, param 3, param 4])], ret := .dsl .inputKind [a] }
+      tvars := ["data", "caller", "payload", "result"], structureFreeArgs := true,
+      params := [p "query" (.dsl .query [a, b, param 2, param 3])], ret := .dsl .inputKind [a] }
   | .topicInput =>
     { name := "topic_input", doc := "The input kind of the events of the topic, which the scope's service subscribes to; check requires it to.",
       tvars := ["data", "event"], structureFreeArgs := true,
@@ -528,20 +545,22 @@ namespace Prim
 or query), a machine, a reaction or a deadline. The function whose whole body the call is gives the name, and the core
 program holds that name on the built-in (`Lit`). -/
 def namedByFunction : Prim → Bool
-  | .command | .query | .externalCommand | .externalQuery | .topic | .machine | .reaction | .deadline => true
+  | .command | .query | .ownCommand | .ownQuery | .externalCommand | .externalQuery | .topic | .machine | .reaction
+  | .deadline => true
   | _ => false
 
 /-- What the core program holds on the built-in besides its place: the name, for a built-in a function names. -/
 @[reducible] def Lit : Prim → Type
-  | .command | .query | .externalCommand | .externalQuery | .topic | .machine | .reaction | .deadline => HandleName
+  | .command | .query | .ownCommand | .ownQuery | .externalCommand | .externalQuery | .topic | .machine | .reaction
+  | .deadline => HandleName
   | _ => Unit
 
 instance : (p : Prim) → Inhabited p.Lit := by intro p; cases p <;> exact ⟨default⟩
 
 /-- The name as text, with its module, for a built-in a function names. -/
 def litText? : (p : Prim) → p.Lit → Option String
-  | .command, n | .query, n | .externalCommand, n | .externalQuery, n | .topic, n | .machine, n | .reaction, n
-  | .deadline, n => some (n.module ++ "." ++ n.name)
+  | .command, n | .query, n | .ownCommand, n | .ownQuery, n | .externalCommand, n | .externalQuery, n | .topic, n
+  | .machine, n | .reaction, n | .deadline, n => some (n.module ++ "." ++ n.name)
   | _, _ => none
 
 /-- The name a built-in holds that a function names. -/
@@ -593,9 +612,9 @@ def module : Prim → DslModule
   | .durationAdd => .duration
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
   | .length => .string
-  | .require | .rule | .spec | .service | .anyService | .command | .query | .outside | .own | .outsideAndOwn | .machine | .timers | .noTimers
+  | .require | .rule | .spec | .service | .anyService | .command | .query | .ownCommand | .ownQuery | .outside | .machine | .timers | .noTimers
   | .lateByAtMost | .unbounded | .reaction
-  | .external | .externalCommand | .externalQuery | .topic | .declareCommand | .declareQuery | .declareTopic
+  | .external | .externalCommand | .externalQuery | .topic | .declareCommand | .declareQuery | .declareOwnCommand | .declareOwnQuery | .declareTopic
   | .declareExternalCommand | .declareExternalQuery | .requestExternalCommand | .requestExternalQuery | .requestCommand | .requestQuery
   | .subscribe | .model | .scope | .bounds | .explore | .search | .values | .valuesFor | .commandInput | .queryInput | .topicInput | .externalCommandInput
   | .externalQueryInput | .budgets | .bound | .instancesBound | .deadline

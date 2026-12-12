@@ -16,14 +16,7 @@ pub type Caller {
   User
 }
 
-pub fn bump() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Nil,
-  Nil,
-  tazuna.OutsideOnly,
-) {
+pub fn bump() -> tazuna.Command(Data, Event, Caller, Nil, Nil) {
   tazuna.command(
     callers: callers(),
     validates: [],
@@ -32,7 +25,7 @@ pub fn bump() -> tazuna.Command(
   )
 }
 
-fn callers() -> tazuna.Callers(Caller, tazuna.OutsideOnly) {
+fn callers() -> tazuna.Callers(Caller) {
   // mismatch
   tazuna.outside([], [])
 }

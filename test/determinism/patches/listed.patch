@@ -1,11 +1,11 @@
 --- m.gleam
 +++ m.gleam
-@@ -138,8 +138,8 @@
+@@ -117,8 +117,8 @@
      initial: Data(total: 0, last: option.None),
      apply: apply,
      declarations: [
 -      tazuna.declare_command(add()),
-       tazuna.declare_command(audit()),
+       tazuna.declare_own_command(audit()),
 +      tazuna.declare_command(add()),
      ],
      subscriptions: [],

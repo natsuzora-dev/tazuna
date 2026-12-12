@@ -45,14 +45,7 @@ fn apply(ctx: tazuna.ApplyContext(Data), event: Event) -> Data {
   }
 }
 
-fn make() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Nil,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn make() -> tazuna.Command(Data, Event, Caller, Nil, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -66,14 +59,7 @@ fn make() -> tazuna.Command(
   )
 }
 
-fn mark() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  tazuna.Id,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn mark() -> tazuna.Command(Data, Event, Caller, tazuna.Id, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],

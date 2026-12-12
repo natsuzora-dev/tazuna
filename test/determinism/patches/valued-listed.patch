@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -175,7 +175,7 @@
+@@ -154,7 +154,7 @@
          explore: tazuna.explore(
            max_depth: 2,
            max_states: 50,
@@ -9,7 +9,7 @@
            values: tazuna.values(
              ints: [],
              strings: [],
-@@ -184,18 +184,18 @@
+@@ -163,18 +163,18 @@
            ),
            except: [
              tazuna.values_for(

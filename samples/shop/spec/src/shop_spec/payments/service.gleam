@@ -16,8 +16,8 @@ pub fn service() -> tazuna.Service(payments.Data) {
     initial: payments.Data(payments: table.new()),
     apply: state.apply,
     declarations: [
-      tazuna.declare_command(commands.start_charge()),
-      tazuna.declare_command(commands.start_refund()),
+      tazuna.declare_own_command(commands.start_charge()),
+      tazuna.declare_own_command(commands.start_refund()),
       tazuna.declare_query(queries.payment_status()),
       tazuna.declare_topic(payments.payment_events()),
     ],

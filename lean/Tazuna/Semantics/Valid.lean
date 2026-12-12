@@ -40,9 +40,9 @@ theorem ExternalRequestV.Rel.onResponse_self {R : ValRen} {e : Ty} {x : External
   cases h; assumption
 
 theorem command_begin [Runnable v] (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
-    {x : CommandV v.data v.event v.caller} (hx : x ∈ v.commands) {c : (Ty.origin v.caller).den0} {i : x.payload.den0}
-    (hc : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (Ty.origin v.caller) c c) (hi : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P x.payload i i)
-    {a : Acc v} (h : execCommand { state := s } x c i = .ok (.accepted a)) : BelowCounter a := by
+    {x : CommandV v.data v.event v.caller} (hx : x ∈ v.commands) {c : v.caller.den0} {i : x.payload.den0}
+    (hc : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P v.caller c c) (hi : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P x.payload i i)
+    {a : Acc v} (h : execCommand { state := s } x (ctx s s.data c i) = .ok (.accepted a)) : BelowCounter a := by
   have ha0 : Below Acc.Self s.fresh ({ state := s } : Acc v) := fun P hP => (hs P hP).acc
   have hdec : ∀ P : PartialBijection, P.Fixes (s.fresh + 1) →
       Ty.rel0 P (Ty.result (.list v.event) x.rejection) (x.decide.fn (ctx s s.data c i, ()))
@@ -247,7 +247,7 @@ theorem begins_supp [Runnable v] (hv : v.Equivariant) {s : State v}
   have hi := begins_inv h
   cases x with
   | command i caller payload =>
-    exact command_begin hv hs (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) hi.2
+    exact command_begin hv hs (List.get_mem _ _) (fun P hP => (hx P hP).1) (fun P hP => (hx P hP).2) hi.2
   | query => exact hi.elim
   | response to w =>
     obtain ⟨t, value⟩ := w

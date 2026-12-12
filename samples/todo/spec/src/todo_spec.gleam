@@ -69,7 +69,7 @@ fn service() -> tazuna.Service(Data) {
     declarations: [
       tazuna.declare_command(add()),
       tazuna.declare_command(complete()),
-      tazuna.declare_command(remind()),
+      tazuna.declare_own_command(remind()),
       tazuna.declare_query(open_tasks()),
     ],
     subscriptions: [],
@@ -112,14 +112,7 @@ fn time_to_remind() -> duration.Duration {
   duration.hours(1)
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  String,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, String, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [
@@ -141,14 +134,7 @@ fn add() -> tazuna.Command(
   )
 }
 
-fn complete() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  tazuna.Id,
-  Rejection,
-  tazuna.OutsideOnly,
-) {
+fn complete() -> tazuna.Command(Data, Event, Caller, tazuna.Id, Rejection) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [],
@@ -167,18 +153,10 @@ fn complete() -> tazuna.Command(
   )
 }
 
-fn remind() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  tazuna.Id,
-  Rejection,
-  tazuna.OwnAllowed,
-) {
-  tazuna.command(
-    callers: tazuna.own(),
+fn remind() -> tazuna.OwnCommand(Data, Event, tazuna.Id, Rejection) {
+  tazuna.own_command(
     validates: [],
-    decide: fn(ctx: tazuna.CommandContext(Data, Caller, tazuna.Id)) {
+    decide: fn(ctx: tazuna.OwnCommandContext(Data, tazuna.Id)) {
       use task <- table.lookup(ctx.data.tasks, ctx.payload, or: NoSuchTask)
       Ok([Reminded(ctx.payload, task.title)])
     },
@@ -186,7 +164,7 @@ fn remind() -> tazuna.Command(
   )
 }
 
-fn open_tasks() -> tazuna.Query(Data, Caller, Nil, Int, tazuna.OutsideOnly) {
+fn open_tasks() -> tazuna.Query(Data, Caller, Nil, Int) {
   tazuna.query(
     callers: tazuna.outside(User, []),
     validates: [],

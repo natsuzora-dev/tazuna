@@ -4,7 +4,7 @@ import Tazuna.Enum
 namespace Tazuna.Ir
 
 inductive Dsl where
-  | spec | service | command | query | callers | machine | lateness | reaction | external
+  | spec | service | command | query | ownCommand | ownQuery | callers | machine | lateness | reaction | external
   | externalCommand | externalQuery | topic | declared | request | subscription
   | model | scope | values | valuesFor | budgets | bounds | bound | deadline | fresh | closure | requestClosure
   | anyService | timers | inputKind | explore | search | rule
@@ -18,12 +18,15 @@ def decl : Dsl → String × List String × String
   | .spec => ("Spec", [], "The services a spec defines and the externals they talk to.")
   | .service => ("Service", ["data"],
       "A service: its data, the events that write it, and what it reacts to.")
-  | .command => ("Command", ["data", "event", "caller", "payload", "rejection", "own"],
-      "A request that may write the data through events. `own` is `OwnAllowed` when the service may request it itself, else `OutsideOnly`.")
-  | .query => ("Query", ["data", "caller", "payload", "result", "own"],
-      "A request that returns a result from the data and writes nothing. `own` is `OwnAllowed` when the service may request it itself, else `OutsideOnly`.")
-  | .callers => ("Callers", ["caller", "own"],
-      "Who may run a command or query: `outside`, `own` or `outside_and_own` makes one, and `own` says whether `Own` is among them.")
+  | .command => ("Command", ["data", "event", "caller", "payload", "rejection"],
+      "A request from outside the service that may write the data through events.")
+  | .query => ("Query", ["data", "caller", "payload", "result"],
+      "A request from outside the service that returns a result from the data and writes nothing.")
+  | .ownCommand => ("OwnCommand", ["data", "event", "payload", "rejection"],
+      "A request that only the service itself makes, from a machine or a reaction, and that may write the data through events.")
+  | .ownQuery => ("OwnQuery", ["data", "payload", "result"],
+      "A request that only the service itself makes, from a machine or a reaction, and that returns a result from the data.")
+  | .callers => ("Callers", ["caller"], "The outside callers that may make a command or query: `outside` makes one.")
   | .machine => ("Machine", ["data", "event"],
       "State kept per instance; an instance lives while its key is among the machine's instances.")
   | .lateness => ("Lateness", [],
@@ -259,30 +262,33 @@ def Ty.pickError : Ty := .adt 3 [] [⟨"Empty", []⟩, ⟨"Tie", []⟩]
 def Ty.result (a e : Ty) : Ty := .adt 1 [a, e] [⟨"Ok", [⟨none, a⟩]⟩, ⟨"Error", [⟨none, e⟩]⟩]
 def Ty.option (a : Ty) : Ty := .adt 2 [a] [⟨"Some", [⟨none, a⟩]⟩, ⟨"None", []⟩]
 def Ty.boolAlts : List (Alt Ty) := [⟨"True", []⟩, ⟨"False", []⟩]
-def Ty.origin (c : Ty) : Ty := .adt 11 [c] [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]
 def Ty.commandContext (d c i : Ty) : Ty := .adt 4 [d, c, i]
-  [⟨"CommandContext", [⟨some "data", d⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩,
+  [⟨"CommandContext", [⟨some "data", d⟩, ⟨some "caller", c⟩, ⟨some "payload", i⟩,
     ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]
+def Ty.ownCommandContext (d i : Ty) : Ty := .adt 11 [d, i]
+  [⟨"OwnCommandContext", [⟨some "data", d⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]
 def Ty.next (s : Ty) : Ty := .adt 5 [s] [⟨"Stay", []⟩, ⟨"Enter", [⟨none, s⟩]⟩]
 def Ty.timer (s : Ty) : Ty := .adt 6 [s] [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", s⟩]⟩]
 def Ty.machineContext (d k s : Ty) : Ty := .adt 7 [d, k, s]
   [⟨"MachineContext", [⟨some "data", d⟩, ⟨some "key", k⟩, ⟨some "state", s⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.reactionContext (d : Ty) : Ty := .adt 8 [d] [⟨"ReactionContext", [⟨some "data", d⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.queryContext (d c i : Ty) : Ty := .adt 9 [d, c, i]
-  [⟨"QueryContext", [⟨some "data", d⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]
+  [⟨"QueryContext", [⟨some "data", d⟩, ⟨some "caller", c⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]
+def Ty.ownQueryContext (d i : Ty) : Ty := .adt 15 [d, i]
+  [⟨"OwnQueryContext", [⟨some "data", d⟩, ⟨some "payload", i⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.applyContext (d : Ty) : Ty := .adt 12 [d] [⟨"ApplyContext", [⟨some "data", d⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.timerContext (d k s : Ty) : Ty := .adt 13 [d, k, s]
   [⟨"TimerContext", [⟨some "data", d⟩, ⟨some "key", k⟩, ⟨some "state", s⟩]⟩]
 def Ty.never : Ty := .adt 10 [] []
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
-def Ty.ownAllowed : Ty := .adt 15 [] []
-def Ty.outsideOnly : Ty := .adt 16 [] []
+def Ty.ownAfter (d i : Ty) : Ty := .adt 16 [d, i]
+  [⟨"OwnAfter", [⟨some "ctx", Ty.ownCommandContext d i⟩, ⟨some "data", d⟩]⟩]
 def Ty.after (d c i : Ty) : Ty := .adt 17 [d, c, i]
   [⟨"After", [⟨some "ctx", Ty.commandContext d c i⟩, ⟨some "data", d⟩]⟩]
 
 inductive PreludeTy where
-  | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext
-  | pendingEntry | ownAllowed | outsideOnly | after
+  | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never
+  | ownCommandContext | applyContext | timerContext | pendingEntry | ownQueryContext | ownAfter | after
 deriving Repr, DecidableEq
 
 enum_list PreludeTy
@@ -302,7 +308,7 @@ def decl : PreludeTy → TypeDecl
     { name := "tazuna/bag.PickError", params := [], variants := [⟨"Empty", []⟩, ⟨"Tie", []⟩] }
   | .commandContext =>
     { name := "tazuna.CommandContext", params := ["data", "caller", "payload"],
-        variants := [⟨"CommandContext", [⟨some "data", .param 0⟩, ⟨some "caller", Ty.origin (.param 1)⟩,
+        variants := [⟨"CommandContext", [⟨some "data", .param 0⟩, ⟨some "caller", .param 1⟩,
           ⟨some "payload", .param 2⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩] }
   | .next =>
     { name := "tazuna.Next", params := ["state"], variants := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .param 0⟩]⟩] }
@@ -318,13 +324,14 @@ def decl : PreludeTy → TypeDecl
         variants := [⟨"ReactionContext", [⟨some "data", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .queryContext =>
     { name := "tazuna.QueryContext", params := ["data", "caller", "payload"],
-        variants := [⟨"QueryContext", [⟨some "data", .param 0⟩, ⟨some "caller", Ty.origin (.param 1)⟩,
+        variants := [⟨"QueryContext", [⟨some "data", .param 0⟩, ⟨some "caller", .param 1⟩,
           ⟨some "payload", .param 2⟩, ⟨some "now", .point .ms⟩]⟩] }
   | .never =>
     { name := "tazuna.Never", params := [], variants := [] }
-  | .origin =>
-    { name := "tazuna.Caller", params := ["outside"],
-        variants := [⟨"Outside", [⟨none, .param 0⟩]⟩, ⟨"Own", []⟩] }
+  | .ownCommandContext =>
+    { name := "tazuna.OwnCommandContext", params := ["data", "payload"],
+        variants := [⟨"OwnCommandContext", [⟨some "data", .param 0⟩, ⟨some "payload", .param 1⟩, ⟨some "now", .point .ms⟩,
+          ⟨some "fresh", .dsl .fresh []⟩]⟩] }
   | .applyContext =>
     { name := "tazuna.ApplyContext", params := ["data"],
         variants := [⟨"ApplyContext", [⟨some "data", .param 0⟩, ⟨some "now", .point .ms⟩]⟩] }
@@ -335,10 +342,12 @@ def decl : PreludeTy → TypeDecl
   -- it, so no spec names it.
   | .pendingEntry =>
     { name := "tazuna/internal.PendingEntry", params := [], variants := [] }
-  | .ownAllowed =>
-    { name := "tazuna.OwnAllowed", params := [], variants := [] }
-  | .outsideOnly =>
-    { name := "tazuna.OutsideOnly", params := [], variants := [] }
+  | .ownQueryContext =>
+    { name := "tazuna.OwnQueryContext", params := ["data", "payload"],
+        variants := [⟨"OwnQueryContext", [⟨some "data", .param 0⟩, ⟨some "payload", .param 1⟩, ⟨some "now", .point .ms⟩]⟩] }
+  | .ownAfter =>
+    { name := "tazuna.OwnAfter", params := ["data", "payload"],
+        variants := [⟨"OwnAfter", [⟨some "ctx", Ty.ownCommandContext (.param 0) (.param 1)⟩, ⟨some "data", .param 0⟩]⟩] }
   | .after =>
     { name := "tazuna.After", params := ["data", "caller", "payload"],
         variants := [⟨"After", [⟨some "ctx", Ty.commandContext (.param 0) (.param 1) (.param 2)⟩,
@@ -420,11 +429,11 @@ example (k s d : Ty) : Ty.ofPrelude .machineContext [d, k, s] = Ty.machineContex
 example (d : Ty) : Ty.ofPrelude .reactionContext [d] = Ty.reactionContext d := rfl
 example (d i c : Ty) : Ty.ofPrelude .queryContext [d, c, i] = Ty.queryContext d c i := rfl
 example : Ty.ofPrelude .never [] = Ty.never := rfl
-example (c : Ty) : Ty.ofPrelude .origin [c] = Ty.origin c := rfl
+example (d i : Ty) : Ty.ofPrelude .ownCommandContext [d, i] = Ty.ownCommandContext d i := rfl
 example (d : Ty) : Ty.ofPrelude .applyContext [d] = Ty.applyContext d := rfl
 example (k s d : Ty) : Ty.ofPrelude .timerContext [d, k, s] = Ty.timerContext d k s := rfl
-example : Ty.ofPrelude .ownAllowed [] = Ty.ownAllowed := rfl
-example : Ty.ofPrelude .outsideOnly [] = Ty.outsideOnly := rfl
+example (d i : Ty) : Ty.ofPrelude .ownQueryContext [d, i] = Ty.ownQueryContext d i := rfl
+example (d i : Ty) : Ty.ofPrelude .ownAfter [d, i] = Ty.ownAfter d i := rfl
 example (d c i : Ty) : Ty.ofPrelude .after [d, c, i] = Ty.after d c i := rfl
 
 mutual

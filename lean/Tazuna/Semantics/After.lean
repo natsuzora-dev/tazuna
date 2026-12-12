@@ -64,8 +64,9 @@ def _root_.Tazuna.Ir.Fault.isInvariant : Fault → Bool
   | .invariant _ => true
   | _ => false
 
-theorem execCommand_error [Runnable v] {a : Acc v} {x : CommandV v.data v.event v.caller} {caller : (Ty.origin v.caller).den0}
-    {payload : x.payload.den0} {f : Fault} (h : execCommand a x caller payload = .error f) : f.isInvariant = false := by
+theorem execCommand_error [Runnable v] {side : Side} {a : Acc v} {x : CommandEntry v.data v.event side}
+    {cx : (side.commandContext v.data x.payload).den0} {f : Fault} (h : execCommand a x cx = .error f) :
+    f.isInvariant = false := by
   unfold execCommand at h
   revert h
   dsimp only
@@ -73,7 +74,7 @@ theorem execCommand_error [Runnable v] {a : Acc v} {x : CommandV v.data v.event 
   · split <;> intro h <;> cases h; rfl
   · intro h; cases h
 
-theorem runCommand_error [Runnable v] {a : Acc v} {x : CommandV v.data v.event v.caller}
+theorem runCommand_error [Runnable v] {a : Acc v} {x : OwnCommandV v.data v.event}
     {payload : x.payload.den0} {onResponse} {f : Fault} (h : runCommand a x payload onResponse = .error f) :
     f.isInvariant = false := by
   simp only [runCommand, bind, Except.bind] at h
@@ -83,7 +84,7 @@ theorem runCommand_error [Runnable v] {a : Acc v} {x : CommandV v.data v.event v
     · cases h; exact execCommand_error ‹_›
     · split at h <;> cases h
 
-theorem runQuery_error [Runnable v] {a : Acc v} {x : QueryV v.data v.caller}
+theorem runQuery_error [Runnable v] {a : Acc v} {x : OwnQueryV v.data}
     {payload : x.payload.den0} {onResponse} {f : Fault} (h : runQuery a x payload onResponse = .error f) :
     f.isInvariant = false := by
   simp only [runQuery] at h
@@ -95,17 +96,17 @@ theorem runOwn_error [Runnable v] {a : Acc v} {req : OwnSend v} {f : Fault} (h :
     f.isInvariant = false := by
   obtain ⟨req, he⟩ := req
   cases req with
-  | command name c i j value onResponse =>
+  | command name i j value onResponse =>
     revert h
     dsimp only [runOwn]
-    generalize (ownCommand (v := v) name i j).get he.2.1 = y
+    generalize (ownCommand (v := v) name i j).get he = y
     obtain ⟨x, hmem, hi, hj⟩ := y
     subst hi hj
     exact runCommand_error
-  | query name c i o value onResponse =>
+  | query name i o value onResponse =>
     revert h
     dsimp only [runOwn]
-    generalize (ownQuery (v := v) name i o).get he.2.1 = y
+    generalize (ownQuery (v := v) name i o).get he = y
     obtain ⟨x, hmem, hi, ho⟩ := y
     subst hi ho
     exact runQuery_error

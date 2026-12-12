@@ -46,6 +46,8 @@ structure TermTys (v : ServiceV) : Prop where
   keys : ∀ m ∈ v.machines, m.key.termCoded = true
   commands : ∀ x ∈ v.commands, x.payload.termCoded = true
   queries : ∀ q ∈ v.queries, q.payload.termCoded = true ∧ q.result.termCoded = true
+  ownCommands : ∀ x ∈ v.ownCommands, x.payload.termCoded = true
+  ownQueries : ∀ q ∈ v.ownQueries, q.payload.termCoded = true ∧ q.result.termCoded = true
   subscriptions : ∀ s ∈ v.subscriptions, s.event.termCoded = true
   shapes : ∀ sh ∈ shapes v, sh.payload.termCoded = true ∧ sh.result.termCoded = true
 
@@ -60,37 +62,40 @@ theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s
   exact ⟨mem_sitesOf.1 hm, hs.1, eq_of_sames hs.2⟩
 
 inductive OwnShape (v : ServiceV) (key : OwnKey) where
-  | command (x : CommandV v.data v.event v.caller) (hx : x ∈ v.commands) (Γ : List Ty)
+  | command (x : OwnCommandV v.data v.event) (hx : x ∈ v.ownCommands) (Γ : List Ty)
       (site : StructureFreeSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
       (htys : key.stepTys = [Ty.nil, Ty.result Ty.nil x.rejection, .tuple Γ])
-  | query (x : QueryV v.data v.caller) (hx : x ∈ v.queries) (Γ : List Ty)
+  | query (x : OwnQueryV v.data) (hx : x ∈ v.ownQueries) (Γ : List Ty)
       (site : StructureFreeSite Γ (Ty.fn [x.result] (.list v.event))) (htys : key.stepTys = [.tuple Γ])
 
 def ownShape (v : ServiceV) (P : List AnySite) : (key : OwnKey) → Option (OwnShape v key)
-  | .command _ name c i j a =>
-    match Ty.same c v.caller, Step.ownCommand (v := v) name i j with
-    | some _, some ⟨x, hx, _, hj⟩ =>
+  | .command _ name i j a =>
+    match Step.ownCommand (v := v) name i j with
+    | some ⟨x, hx, _, hj⟩ =>
       match hs : siteFor P (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)) a with
       | some ⟨Γ, s⟩ => some (.command x hx Γ s (by simp only [OwnKey.stepTys, hj, (siteFor_spec hs).2.2]))
       | none => none
-    | _, _ => none
-  | .query _ name c i o a =>
-    match Ty.same c v.caller, Step.ownQuery (v := v) name i o with
-    | some _, some ⟨x, hx, _⟩ =>
+    | none => none
+  | .query _ name i o a =>
+    match Step.ownQuery (v := v) name i o with
+    | some ⟨x, hx, _⟩ =>
       match hs : siteFor P (Ty.fn [x.result] (.list v.event)) a with
       | some ⟨Γ, s⟩ => some (.query x hx Γ s (by simp only [OwnKey.stepTys, (siteFor_spec hs).2.2]))
       | none => none
-    | _, _ => none
+    | none => none
 
 structure ServiceEnv (L : Layout) (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) extends StepEnv L shs where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
-  origin : Found L (Ty.origin v.caller)
   events : FoundColl L (.list v.event) [v.event]
   commandContexts : ∀ x ∈ v.commands, Found L (Ty.commandContext v.data v.caller x.payload)
   afters : ∀ x ∈ v.commands, Found L (Ty.after v.data v.caller x.payload)
   commandResults : ∀ x ∈ v.commands, Found L (Ty.result (.list v.event) x.rejection)
   queryContexts : ∀ q ∈ v.queries, Found L (Ty.queryContext v.data v.caller q.payload)
+  ownCommandContexts : ∀ x ∈ v.ownCommands, Found L (Ty.ownCommandContext v.data x.payload)
+  ownAfters : ∀ x ∈ v.ownCommands, Found L (Ty.ownAfter v.data x.payload)
+  ownCommandResults : ∀ x ∈ v.ownCommands, Found L (Ty.result (.list v.event) x.rejection)
+  ownQueryContexts : ∀ q ∈ v.ownQueries, Found L (Ty.ownQueryContext v.data q.payload)
   ownTys : ∀ t ∈ (L.ownsOf v.event).flatMap OwnKey.stepTys, Found L t
   responseΓs : ∀ sh ∈ shs, Found L (.tuple sh.responseΓ)
   ensuresΓs : ∀ sh ∈ shs, Found L (.tuple sh.ensuresΓ)
@@ -103,17 +108,20 @@ def ServiceEnv.of (L : Layout) (P : List AnySite) (v : ServiceV) (tys : TermTys 
     Except EncodeGap (ServiceEnv L P v shs) := do
   let s ← StepEnv.of L shs
   let ms ← machineEnvs L v.machines tys.keys
-  let o ← Found.of L (Ty.origin v.caller)
   let es ← FoundColl.of L (.list v.event) [v.event]
   let cs ← Found.all L (fun x => Ty.commandContext v.data v.caller x.payload) v.commands
   let afs ← Found.all L (fun x => Ty.after v.data v.caller x.payload) v.commands
   let rs ← Found.all L (fun x => Ty.result (.list v.event) x.rejection) v.commands
   let qs ← Found.all L (fun q => Ty.queryContext v.data v.caller q.payload) v.queries
+  let ocs ← Found.all L (fun x => Ty.ownCommandContext v.data x.payload) v.ownCommands
+  let oafs ← Found.all L (fun x => Ty.ownAfter v.data x.payload) v.ownCommands
+  let ors ← Found.all L (fun x => Ty.result (.list v.event) x.rejection) v.ownCommands
+  let oqs ← Found.all L (fun q => Ty.ownQueryContext v.data q.payload) v.ownQueries
   let os ← Found.all L id ((L.ownsOf v.event).flatMap OwnKey.stepTys)
   let as ← Found.all L (fun sh => .tuple sh.responseΓ) shs
   let ns ← Found.all L (fun sh => .tuple sh.ensuresΓ) shs
   match hd : L.datatypes? with
-  | some dts => pure ⟨s, tys, ms, o, es, cs, afs, rs, qs, os, as, ns, dts, hd, ← Owners.of L v.event v.declared,
+  | some dts => pure ⟨s, tys, ms, es, cs, afs, rs, qs, ocs, oafs, ors, oqs, os, as, ns, dts, hd, ← Owners.of L v.event v.declared,
     ← needAll (fun key : OwnKey => .layout (.externalKind key.name.name)) (ownShape v P) (L.ownsOf v.event)⟩
   | none => .error (.layout (.type v.data))
 

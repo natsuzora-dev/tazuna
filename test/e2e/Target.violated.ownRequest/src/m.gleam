@@ -56,7 +56,10 @@ fn counter() -> tazuna.Service(Data) {
       let Added(n) = event
       Data(total: ctx.data.total + n)
     },
-    declarations: [tazuna.declare_command(add())],
+    declarations: [
+      tazuna.declare_command(add()),
+      tazuna.declare_own_command(add_own()),
+    ],
     subscriptions: [],
     machines: [],
     reactions: [again()],
@@ -66,22 +69,28 @@ fn counter() -> tazuna.Service(Data) {
   )
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OwnAllowed,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
-    callers: tazuna.outside_and_own(User, []),
+    callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: tazuna.CommandContext(Data, Caller, Int)) {
-      Ok([Added(ctx.payload)])
+      added(ctx.payload)
     },
     ensures: [],
   )
+}
+
+/// `add` for the service's own requests: the same payload rule and decision.
+fn add_own() -> tazuna.OwnCommand(Data, Event, Int, tazuna.Never) {
+  tazuna.own_command(
+    validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
+    decide: fn(ctx: tazuna.OwnCommandContext(Data, Int)) { added(ctx.payload) },
+    ensures: [],
+  )
+}
+
+fn added(amount: Int) -> Result(List(Event), tazuna.Never) {
+  Ok([Added(amount)])
 }
 
 /// Asks `add` again for one less, so adding 1 asks for 0, which `positive`
@@ -91,7 +100,7 @@ fn again() -> tazuna.Reaction(Data, Event) {
     let Added(n) = event
     [
       tazuna.request_command(
-        command: add(),
+        command: add_own(),
         payload: n - 1,
         on_response: fn(_response) { [] },
       ),

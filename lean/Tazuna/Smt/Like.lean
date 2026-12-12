@@ -359,7 +359,8 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
     repeat (first | exact fwd_ok trivial | refine fwd_bind (fwd_ctorOf _ _ _ _) fun _ _ _ => ?_)
   | .fresh, _, _, _ | .outsideId, _, _, _ =>
     exact fwd_ok fun _ _ _ => fwd_bind_same fun _ => fwd_ok trivial
-  | .externalCommand, _, _, _ | .command, _, _, _ | .query, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok rfl
+  | .externalCommand, _, _, _ | .command, _, _, _ | .query, _, _, _ | .ownCommand, _, _, _ | .ownQuery, _, _, _ =>
+    exact fwd_ok fun _ _ _ => fwd_ok rfl
   | .externalQuery, _, _, _ => exact fwd_ok fun ⟨_, ()⟩ ⟨_, ()⟩ ⟨he, _⟩ => fwd_ok ⟨rfl, he⟩
   | .requestExternalCommand, _, args, _ =>
     refine fwd_ok fun ⟨name, payload, oa, ()⟩ ⟨name', payload', oa', ()⟩ ⟨hn, hi, ho, _⟩ => ?_
@@ -391,11 +392,12 @@ theorem primCode_like (p : Prim) (lit : p.Lit) (args : List Ty) (h : p.ok args =
     subst hn ho
     refine fwd_bind fwd_sortedE fun _ _ _ => ?_
     exact fwd_bind (fwd_ownT _ _ _ _ _) fun _ _ _ => fwd_ok trivial
-  | .outside, _, _, _ | .own, _, _, _ | .outsideAndOwn, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok rfl
+  | .outside, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok rfl
   | .rule, _, _, _ => exact fwd_ok fun _ _ _ => fwd_ok trivial
   | .spec, _, _, _ | .service, _, _, _ | .anyService, _, _, _ | .machine, _, _, _ | .timers, _, _, _ | .noTimers, _, _, _ | .lateByAtMost, _, _, _
   | .unbounded, _, _, _ | .reaction, _, _, _
-  | .external, _, _, _ | .topic, _, _, _ | .declareCommand, _, _, _ | .declareQuery, _, _, _ | .declareTopic, _, _, _ | .declareExternalCommand, _, _, _
+  | .external, _, _, _ | .topic, _, _, _ | .declareCommand, _, _, _ | .declareQuery, _, _, _ | .declareOwnCommand, _, _, _
+  | .declareOwnQuery, _, _, _ | .declareTopic, _, _, _ | .declareExternalCommand, _, _, _
   | .declareExternalQuery, _, _, _ | .subscribe, _, _, _ | .model, _, _, _ | .scope, _, _, _ | .bounds, _, _, _ | .values, _, _, _ | .valuesFor, _, _, _ | .explore, _, _, _ | .search, _, _, _
   | .commandInput, _, _, _ | .queryInput, _, _, _ | .topicInput, _, _, _ | .externalCommandInput, _, _, _ | .externalQueryInput, _, _, _ | .budgets, _, _, _ | .bound, _, _, _ | .instancesBound, _, _, _ | .deadline, _, _, _ => trivial
 

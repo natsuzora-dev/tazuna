@@ -1,7 +1,7 @@
 --- m.gleam
 +++ m.gleam
-@@ -41,7 +41,10 @@
- ) {
+@@ -34,7 +34,10 @@
+ fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
    tazuna.command(
      callers: tazuna.outside(User, []),
 -    validates: [tazuna.rule("positive", fn(got: Int) { got > 0 })],

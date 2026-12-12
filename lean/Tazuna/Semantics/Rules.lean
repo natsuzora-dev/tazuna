@@ -162,7 +162,7 @@ ctor_names ScopeCause
 
 
 inductive DeclKind where
-  | command | query | externalCommand | externalQuery | topic
+  | command | query | ownCommand | ownQuery | externalCommand | externalQuery | topic
 deriving DecidableEq, Repr
 
 ctor_names DeclKind
@@ -170,22 +170,23 @@ ctor_names DeclKind
 /-- A DSL call that is only the whole body of a function without parameters (`Prim.namedByFunction`), for
 `Illegal.notFunctionBody`. -/
 inductive BodyCall where
-  | command | query | external_command | external_query | topic | machine | reaction | deadline
+  | command | query | own_command | own_query | external_command | external_query | topic | machine | reaction | deadline
 deriving DecidableEq, Repr
 
 ctor_names BodyCall
 
 /-- What the built-in makes that a function names. -/
-def _root_.Tazuna.Ir.Prim.bodyCall (p : Prim) (h : p.namedByFunction = true) : BodyCall := by
-  cases p <;> simp [Prim.namedByFunction] at h
-  · exact .command
-  · exact .query
-  · exact .machine
-  · exact .reaction
-  · exact .external_command
-  · exact .external_query
-  · exact .topic
-  · exact .deadline
+def _root_.Tazuna.Ir.Prim.bodyCall : (p : Prim) → p.namedByFunction = true → BodyCall
+  | .command, _ => .command
+  | .query, _ => .query
+  | .ownCommand, _ => .own_command
+  | .ownQuery, _ => .own_query
+  | .externalCommand, _ => .external_command
+  | .externalQuery, _ => .external_query
+  | .topic, _ => .topic
+  | .machine, _ => .machine
+  | .reaction, _ => .reaction
+  | .deadline, _ => .deadline
 
 /-- A rule the spec or a model breaks, at the spec place that breaks it, with what the rule's line reports. -/
 inductive Finding where
@@ -309,17 +310,21 @@ variable {d e c : Ty}
 def DeclKind.text : DeclKind → String
   | .command => "command"
   | .query => "query"
+  | .ownCommand => "own command"
+  | .ownQuery => "own query"
   | .externalCommand => "external command"
   | .externalQuery => "external query"
   | .topic => "topic"
 
 def DeclKind.isExternal : DeclKind → Bool
   | .externalCommand | .externalQuery => true
-  | .command | .query | .topic => false
+  | .command | .query | .ownCommand | .ownQuery | .topic => false
 
 def DeclaredV.kind : DeclaredV d e c → DeclKind
   | .command .. => .command
   | .query .. => .query
+  | .ownCommand .. => .ownCommand
+  | .ownQuery .. => .ownQuery
   | .externalCommand .. => .externalCommand
   | .externalQuery .. => .externalQuery
   | .topic .. => .topic
@@ -327,13 +332,15 @@ def DeclaredV.kind : DeclaredV d e c → DeclKind
 def DeclaredV.types : DeclaredV d e c → List Ty
   | .command x => [d, e, c, x.payload, x.rejection]
   | .query x => [d, c, x.payload, x.result]
+  | .ownCommand x => [d, e, x.payload, x.rejection]
+  | .ownQuery x => [d, x.payload, x.result]
   | .externalCommand _ i o j _ => [i, o, j]
   | .externalQuery _ i o _ _ => [i, o]
   | .topic _ t _ => [t]
 
 def DeclaredV.wireTypes : DeclaredV d e c → List Ty
-  | .command x => [x.payload, x.rejection]
-  | .query x => [x.payload, x.result]
+  | .command x | .ownCommand x => [x.payload, x.rejection]
+  | .query x | .ownQuery x => [x.payload, x.result]
   | decl => decl.types
 
 structure HandleKey where
@@ -356,13 +363,8 @@ theorem HandleKey.same_iff {a b : HandleKey} :
 
 def DeclaredV.key (decl : DeclaredV d e c) : HandleKey := ⟨decl.kind, decl.handle, decl.types⟩
 
-/-- What a sent handle is found by (`HandleSite.names`): with the reach, so a `OwnAllowed` handle finds a command or
-query that admits the service (`CommandV.own`). -/
-def DeclaredV.wireKey (decl : DeclaredV d e c) : HandleKey :=
-  ⟨decl.kind, decl.handle, match decl with
-    | .command x => [x.payload, x.rejection, x.reach]
-    | .query x => [x.payload, x.result, x.reach]
-    | decl => decl.types⟩
+/-- What a sent handle is found by (`HandleSite.names`): its kind, name and wire types. -/
+def DeclaredV.wireKey (decl : DeclaredV d e c) : HandleKey := ⟨decl.kind, decl.handle, decl.wireTypes⟩
 
 end
 
@@ -410,9 +412,10 @@ def CollectionV.text {d : Ty} : CollectionV d → Option String
   | c => c.reads.map (s!"the field {·}")
 
 inductive HandleSite where
-  /-- `reach` is `OwnAllowed` or `OutsideOnly`: whether the type says the service may send it itself. -/
-  | command (handle : HandleName) (data event caller payload rejection reach : Ty)
-  | query (handle : HandleName) (data caller payload result reach : Ty)
+  | command (handle : HandleName) (data event caller payload rejection : Ty)
+  | query (handle : HandleName) (data caller payload result : Ty)
+  | ownCommand (handle : HandleName) (data event payload rejection : Ty)
+  | ownQuery (handle : HandleName) (data payload result : Ty)
   | externalCommand (handle : HandleName) (payload result rejection : Ty)
   | externalQuery (handle : HandleName) (payload result : Ty)
 
@@ -421,23 +424,27 @@ namespace HandleSite
 def kind : HandleSite → DeclKind
   | .command .. => .command
   | .query .. => .query
+  | .ownCommand .. => .ownCommand
+  | .ownQuery .. => .ownQuery
   | .externalCommand .. => .externalCommand
   | .externalQuery .. => .externalQuery
 
 def handle : HandleSite → HandleName
-  | .command n .. | .query n .. | .externalCommand n .. | .externalQuery n .. => n
+  | .command n .. | .query n .. | .ownCommand n .. | .ownQuery n .. | .externalCommand n .. | .externalQuery n .. => n
 
 abbrev name (h : HandleSite) : String := h.handle.name
 
 def types : HandleSite → List Ty
-  | .command _ r e c i j _ => [r, e, c, i, j]
-  | .query _ r c i o _ => [r, c, i, o]
+  | .command _ r e c i j => [r, e, c, i, j]
+  | .query _ r c i o => [r, c, i, o]
+  | .ownCommand _ r e i j => [r, e, i, j]
+  | .ownQuery _ r i o => [r, i, o]
   | .externalCommand _ i o j => [i, o, j]
   | .externalQuery _ i o => [i, o]
 
 def wireTypes : HandleSite → List Ty
-  | .command _ _ _ _ i j k => [i, j, k]
-  | .query _ _ _ i o k => [i, o, k]
+  | .command _ _ _ _ i j | .ownCommand _ _ _ i j => [i, j]
+  | .query _ _ _ i o | .ownQuery _ _ i o => [i, o]
   | h => h.types
 
 def declaredBy {d e c : Ty} (h : HandleSite) (n : HandleName) (decl : DeclaredV d e c) : Bool :=
@@ -446,17 +453,17 @@ def declaredBy {d e c : Ty} (h : HandleSite) (n : HandleName) (decl : DeclaredV 
 def names {d e c : Ty} (h : HandleSite) (decl : DeclaredV d e c) : Bool :=
   decl.wireKey.same ⟨h.kind, h.handle, h.wireTypes⟩
 
-theorem names_command {n : HandleName} {d e c i j k d' e' c' : Ty} {x : CommandV d' e' c'} :
-    (HandleSite.command n d e c i j k).names (.command x) = true ↔
-      x.handle = n ∧ x.payload = i ∧ x.rejection = j ∧ x.reach = k := by
+theorem names_ownCommand {n : HandleName} {d e i j d' e' c' : Ty} {x : OwnCommandV d' e'} :
+    (HandleSite.ownCommand n d e i j).names (.ownCommand (c := c') x) = true ↔
+      x.handle = n ∧ x.payload = i ∧ x.rejection = j := by
   simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
-    DeclaredV.handle, HandleSite.wireTypes]
+    DeclaredV.handle, HandleSite.wireTypes, DeclaredV.wireTypes]
 
-theorem names_query {n : HandleName} {d c i o k d' e' c' : Ty} {x : QueryV d' c'} :
-    (HandleSite.query n d c i o k).names (.query (e := e') x) = true ↔
-      x.handle = n ∧ x.payload = i ∧ x.result = o ∧ x.reach = k := by
+theorem names_ownQuery {n : HandleName} {d i o d' e' c' : Ty} {x : OwnQueryV d'} :
+    (HandleSite.ownQuery n d i o).names (.ownQuery (e := e') (c := c') x) = true ↔
+      x.handle = n ∧ x.payload = i ∧ x.result = o := by
   simp [names, HandleSite.handle, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
-    DeclaredV.handle, HandleSite.wireTypes]
+    DeclaredV.handle, HandleSite.wireTypes, DeclaredV.wireTypes]
 
 end HandleSite
 
@@ -464,8 +471,10 @@ end HandleSite
 def handleOf : (p : Prim) → List Ty → p.Lit → Option HandleSite
   | .externalCommand, [i, o, j], n => some (.externalCommand n i o j)
   | .externalQuery, [i, o], n => some (.externalQuery n i o)
-  | .command, [r, e, c, i, j, k], n => some (.command n r e c i j k)
-  | .query, [r, c, i, o, k], n => some (.query n r c i o k)
+  | .command, [r, e, c, i, j], n => some (.command n r e c i j)
+  | .query, [r, c, i, o], n => some (.query n r c i o)
+  | .ownCommand, [r, e, i, j], n => some (.ownCommand n r e i j)
+  | .ownQuery, [r, i, o], n => some (.ownQuery n r i o)
   | _, _, _ => none
 
 def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (_args : Exprs G Γ ps) : Option HandleSite :=
@@ -666,9 +675,9 @@ def ServiceV.eventNames (v : ServiceV) : List String := v.subscriptions.map v.ev
 
 def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   match h with
-  | .command _ _ _ c _ _ _ => (Ty.same c v.caller).isSome && v.commands.any fun x => h.names (.command x)
-  | .query _ _ c _ _ _ => (Ty.same c v.caller).isSome && v.queries.any fun x => h.names (.query (e := v.event) x)
-  | .externalCommand .. | .externalQuery .. => true
+  | .ownCommand .. => v.ownCommands.any fun x => h.names (.ownCommand (c := v.caller) x)
+  | .ownQuery .. => v.ownQueries.any fun x => h.names (.ownQuery (e := v.event) (c := v.caller) x)
+  | .command .. | .query .. | .externalCommand .. | .externalQuery .. => true
 
 /-- The numbers below their least value. -/
 def Least.below (rows : List Least) : List Least :=
@@ -708,7 +717,9 @@ def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.
 def ServiceV.lineTypes (v : ServiceV) : List (String × Ty) :=
   [("caller", v.caller), ("event", v.event)] ++
     v.commands.flatMap (fun c => [(c.name ++ " payload", c.payload), (c.name ++ " rejection", c.rejection)]) ++
-    v.queries.flatMap (fun q => [(q.name ++ " payload", q.payload), (q.name ++ " result", q.result)])
+    v.queries.flatMap (fun q => [(q.name ++ " payload", q.payload), (q.name ++ " result", q.result)]) ++
+    v.ownCommands.flatMap (fun c => [(c.name ++ " payload", c.payload), (c.name ++ " rejection", c.rejection)]) ++
+    v.ownQueries.flatMap (fun q => [(q.name ++ " payload", q.payload), (q.name ++ " result", q.result)])
 
 def finIdx {α : Type} (xs : List α) (p : α → Bool) : Option (Fin xs.length) :=
   (List.finRange xs.length).find? fun i => p (xs.get i)
@@ -724,7 +735,9 @@ structure TypeAt where
 def ServiceV.lineTypesAt (v : ServiceV) : List TypeAt :=
   [⟨v.caller, v.place, .caller, v.name⟩, ⟨v.event, v.place, .event, v.name⟩] ++
     v.commands.flatMap (fun c => [⟨c.payload, c.place, .payload, c.name⟩, ⟨c.rejection, c.place, .rejection, c.name⟩]) ++
-    v.queries.flatMap fun q => [⟨q.payload, q.place, .payload, q.name⟩, ⟨q.result, q.place, .result, q.name⟩]
+    v.queries.flatMap (fun q => [⟨q.payload, q.place, .payload, q.name⟩, ⟨q.result, q.place, .result, q.name⟩]) ++
+    v.ownCommands.flatMap (fun c => [⟨c.payload, c.place, .payload, c.name⟩, ⟨c.rejection, c.place, .rejection, c.name⟩]) ++
+    v.ownQueries.flatMap fun q => [⟨q.payload, q.place, .payload, q.name⟩, ⟨q.result, q.place, .result, q.name⟩]
 
 theorem ServiceV.lineTypesAt_tys (v : ServiceV) : v.lineTypesAt.map (·.ty) = v.lineTypes.map (·.2) := by
   simp [ServiceV.lineTypesAt, ServiceV.lineTypes, List.map_flatMap]
@@ -732,6 +745,8 @@ theorem ServiceV.lineTypesAt_tys (v : ServiceV) : v.lineTypesAt.map (·.ty) = v.
 def DeclaredV.place {d e c : Ty} : DeclaredV d e c → SpecPlace
   | .command x => x.place
   | .query x => x.place
+  | .ownCommand x => x.place
+  | .ownQuery x => x.place
   | .externalCommand _ _ _ _ pl | .externalQuery _ _ _ _ pl | .topic _ _ pl => pl
 
 /-- The event type of each topic the service declares, at its declaration. -/
@@ -747,7 +762,8 @@ def ServiceV.stateTypesAt (v : ServiceV) : List TypeAt :=
 
 /-- The names of a service's commands and queries, each at its declaration. -/
 def ServiceV.requestNames (v : ServiceV) : List (String × SpecPlace) :=
-  v.commands.map (fun c => (c.name, c.place)) ++ v.queries.map fun q => (q.name, q.place)
+  v.commands.map (fun c => (c.name, c.place)) ++ v.queries.map (fun q => (q.name, q.place)) ++
+    v.ownCommands.map (fun c => (c.name, c.place)) ++ v.ownQueries.map fun q => (q.name, q.place)
 
 /-- Every name a service declares, of any kind, at the place that declares it: its commands and queries, its
 machines, its topics, its reactions and its deadlines. -/
@@ -771,8 +787,9 @@ def ServiceV.findings (v : ServiceV) : ServiceFindings :=
     if x.ty.isPlain then none else some (.notPlain x.place x.role x.name)
   let unknown := v.subscriptions.filterMap fun sub =>
     if sub.declaredBy.isSome then none else some (.unknownTopic sub.place v.name sub.name)
-  let rejections := v.commands.filterMap fun c => if c.rejection.rejectable then none else
-    some (.rejectionType c.place .command c.name)
+  let rejections := (v.commands.filterMap fun c => if c.rejection.rejectable then none else
+    some (.rejectionType c.place .command c.name)) ++ v.ownCommands.filterMap fun c => if c.rejection.rejectable then none else
+    some (.rejectionType c.place .ownCommand c.name)
   let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered then none else
     some (.machineKey m.place v.name m.name)
   let minimums := (Least.below v.leasts).map .minimum

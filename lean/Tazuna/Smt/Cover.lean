@@ -197,7 +197,7 @@ theorem stepInputs_isStructureFree {v : ServiceV} {shs : List (PendingShape v.ev
     simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
   · rintro t (rfl | rfl)
     · exact hc
-    · exact CommandV.payload_isStructureFree _
+    · exact CommandEntry.payload_isStructureFree _
   · rintro t (rfl | rfl)
     · rfl
     · exact shs[k].response_isStructureFree

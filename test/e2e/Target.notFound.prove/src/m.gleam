@@ -101,14 +101,7 @@ fn half_open_milliseconds() -> Int {
   5
 }
 
-fn add() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Int,
-  tazuna.Never,
-  tazuna.OutsideOnly,
-) {
+fn add() -> tazuna.Command(Data, Event, Caller, Int, tazuna.Never) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
@@ -123,14 +116,7 @@ fn add() -> tazuna.Command(
   )
 }
 
-fn schedule() -> tazuna.Command(
-  Data,
-  Event,
-  Caller,
-  Booking,
-  Refusal,
-  tazuna.OutsideOnly,
-) {
+fn schedule() -> tazuna.Command(Data, Event, Caller, Booking, Refusal) {
   tazuna.command(
     callers: tazuna.outside(User, []),
     validates: [
