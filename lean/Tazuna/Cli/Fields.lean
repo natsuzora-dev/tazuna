@@ -111,7 +111,7 @@ def verifyDiffersNotEnabled (file : String) (line : Int) : Ir.NotEnabled → Lin
         assumes := assumes verifyAssumes }
 
 def verifyUndecided (file : String) (line : Int) (model : String) (tryLimit : Int) : LineOf (.verify .undecided) :=
-  line% (.verify .undecided) { trace := file, line := line, scope := obj% scopeShape { model := model, tryLimit := tryLimit } }
+  line% (.verify .undecided) { trace := file, line := line, limits := obj% limitsShape { model := model, tryLimit := tryLimit } }
 
 def verifyMalformed (file : String) (line : Int) : Trace.Malformed → LineOf (.verify .malformed)
   | .unlisted what name => line% (.verify .malformed) { trace := file, line := line,

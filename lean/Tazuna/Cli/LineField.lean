@@ -13,7 +13,7 @@ inductive LineField where
   | payload | digest | firstInput | secondInput
   | cause | format | reads | rules | key | jsonType | held | string | fresh | what | part | handle
   | assumes | checkedBy | lateBy | «open» | looked
-  | scope | model | bounds | maxItems | «except» | field | maxSteps | resourceLimit | tryLimit | depth | stopped | maxDepth
+  | scope | limits | model | bounds | maxItems | «except» | field | maxSteps | resourceLimit | tryLimit | depth | stopped | maxDepth
   | maxStates | advances | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
   | uncoveredTimes | coverage | pairsCovered | pairsUncovered
   | state | input | after | outcome | out | breaks | trigger | steps | expected | actual | gap

@@ -1,1 +1,1 @@
-{"kind":"Verify.undecided","line":24,"scope":{"model":"model","tryLimit":100},"trace":"traces/exhaust.jsonl"}
+{"kind":"Verify.undecided","limits":{"model":"model","tryLimit":100},"line":24,"trace":"traces/exhaust.jsonl"}

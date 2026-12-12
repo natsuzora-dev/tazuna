@@ -410,7 +410,7 @@ def ownInfo : Kind → KindInfo
         spec's ids, and no binding read every window, or, where the last line is a request, faulted there."
       exit := .undecided
       basis := .theorems [`Tazuna.Trace.replayAt_iff]
-      slots := [req .trace, req .line, req .scope] }
+      slots := [req .trace, req .line, req .limits] }
   | target k => k.info
   | exploreCoverage => {
       means := "What explore covered of the service, and the pairs of input kinds it covered and did not."

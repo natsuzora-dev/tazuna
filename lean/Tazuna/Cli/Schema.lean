@@ -246,8 +246,9 @@ def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
   | .stepsWithinBounds => [(Cli.Assumed.Tag.stepsWithinBounds.name, [narrowed .cause Cli.BoundsGap.ctorNames, req .checkedBy])])
 
 def scopeShape : Shape := .obj [req .model, onKinds .bounds (targetScoped ++ [.exploreCoverage]),
-  onKinds .tryLimit [.verify .undecided], onKinds .maxDepth [.exploreCoverage], onKinds .maxStates [.exploreCoverage],
-  onKinds .advances [.exploreCoverage]]
+  onKinds .maxDepth [.exploreCoverage], onKinds .maxStates [.exploreCoverage], onKinds .advances [.exploreCoverage]]
+
+def limitsShape : Shape := .obj [req .model, req .tryLimit]
 
 /-- A stage that looked for a run and found none, with the range it looked in. -/
 def lookedShape : Shape := .union [
@@ -346,6 +347,7 @@ def LineField.spec : LineField → FieldSpec
   | .«open» => ⟨"why the stages settled nothing, one entry each: notInductive (a state where every invariant holds and an input whose step breaks the property, which a run may never reach; with the step's state, input, outcome, out lines and, for a deadline, the trigger and the parts it breaks), noAnswerAtStep (prove's question at an input kind's step has no answer within the resource limit), noAnswer (prove's question about an output kind, or search's question, has no answer within the resource limit) or unread (Lean did not take a solver model, as gap says). A property's entries from prove come one per input kind whose steps prove did not show keep it, in the input kinds' order", .list openShape⟩
   | .looked => ⟨"each later stage that looked for a run and found none, with the range it looked in: explore (its caps, items per input and advances, and the assumptions of its runs) or search (the most inputs of a run, and the assumptions of its runs); empty where prove alone ran", .list lookedShape⟩
   | .scope => ⟨"the model the line rests on and the values of it the line reads, as the model writes them", scopeShape⟩
+  | .limits => ⟨"the model the line rests on and the limits of it the line reads, as the model writes them", limitsShape⟩
   | .coverage => ⟨"what explore covered of the scope: its depth, why it stopped, what its inputs tried, and the time uses it does not cover", coverageShape⟩
   | .model => ⟨"the model's name", .str⟩
   | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but keeps no such state, so no run through one is covered)", .obj [req .maxItems, req .except]⟩
