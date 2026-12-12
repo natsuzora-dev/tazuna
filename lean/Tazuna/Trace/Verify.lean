@@ -112,7 +112,8 @@ def readIn (s : State v) (b : PartialBinding) : Line → Except NoInput (Input v
       | none => .error (unreadable b (v.queries.get k).payload i .payload name)
     | none, none => .error (.malformed <| .unlisted .request name)
   | .response to res => do
-    let some id := b.wires.keyOf to | throw (.notEnabled .unmatched)
+    -- A request id no out line before it showed is wrong whatever the state: the trace alone shows it.
+    let some id := b.wires.keyOf to | throw (.malformed (.unshownId to))
     match s.pending.find? (·.id == id) with
     | none => .error (.notEnabled .unmatched)
     | some p =>

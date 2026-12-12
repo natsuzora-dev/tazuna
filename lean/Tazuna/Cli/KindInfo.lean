@@ -365,8 +365,8 @@ def ownInfo : Kind → KindInfo
   | verify .differs => {
       means := "The implementation's trace differs from the spec at `line`, as `cause` says."
       next := "Decide whether the implementation or the spec is wrong, and fix that one."
-      contract := "The trace is not consistent with the spec: a window differs from the spec's out lines, or an in \
-        line is one the state does not enable, which the spec refuses."
+      contract := "The trace is wrong in a way only the spec's state shows: a window differs from the spec's out \
+        lines, or an in line is one the state does not enable, which the spec refuses."
       exit := .failure
       basis := .theorems [`Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .line, narrowed .cause differsTags, onTag .expected [.cause] [windowTag],
@@ -386,9 +386,9 @@ def ownInfo : Kind → KindInfo
     { means := "Line `line` of the trace cannot be read, as `cause` says."
       next := "Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a \
         tazuna that reads `format`."
-      contract := "A trace line cannot be read: it is no JSON, has other keys than its kind, names what the service \
-        does not list, or holds a value not of its type or a fresh id no out line before it showed. A trace with no \
-        line after its header is one too, as it gives verify nothing to compare."
+      contract := "A trace line is wrong in a way the trace alone shows: it is no JSON, has other keys than its kind, \
+        names what the service does not list, or holds a value not of its type or an id no out line before it showed. \
+        A trace with no line after its header is one too, as it gives verify nothing to compare."
       exit := .failure
       basis := .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff]
       slots := [req .trace, req .line, narrowed .cause malformedTags,
@@ -396,7 +396,7 @@ def ownInfo : Kind → KindInfo
           some ([Trace.LineHandle.machine, .request, .topic].map (·.ctorName))⟩,
         onTag .part [.cause] [Trace.Malformed.Tag.notType.name],
         onTag .handle [.cause] [Trace.Malformed.Tag.unlisted.name, Trace.Malformed.Tag.notType.name],
-        onTag .string [.cause] [Trace.Malformed.Tag.wideString.name], onTag .fresh [.cause] [Trace.Malformed.Tag.unshownId.name],
+        onTag .string [.cause] [Trace.Malformed.Tag.wideString.name], onTag .idName [.cause] [Trace.Malformed.Tag.unshownId.name],
         onTag .service [.cause] [Cli.MalformedFile.Tag.unknownService.name],
         onTag .format [.cause] [Cli.MalformedFile.Tag.otherFormat.name],
         onTag .reads [.cause] [Cli.MalformedFile.Tag.otherFormat.name],

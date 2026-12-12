@@ -123,7 +123,7 @@ def verifyMalformed (file : String) (line : Int) : Trace.Malformed → LineOf (.
   | .wideString str => line% (.verify .malformed) { trace := file, line := line,
       cause := ⟨Trace.Malformed.Tag.wideString.name, by decide⟩, string := str }
   | .unshownId name => line% (.verify .malformed) { trace := file, line := line,
-      cause := ⟨Trace.Malformed.Tag.unshownId.name, by decide⟩, fresh := name }
+      cause := ⟨Trace.Malformed.Tag.unshownId.name, by decide⟩, idName := name }
   | .outLine => line% (.verify .malformed) { trace := file, line := line,
       cause := ⟨Trace.Malformed.Tag.outLine.name, by decide⟩ }
 

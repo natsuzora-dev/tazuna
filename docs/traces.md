@@ -81,8 +81,8 @@ An outside id compares as its string and needs no binding.
 Where the names bind more than one way, `verify` passes the trace if one binding reads every window, and otherwise reports the furthest line a binding reaches, a fault there over a difference.
 A trace whose last line is a request with no response after it, as `explore` and `search` write for a fault at a request, cannot pass, so the first binding that faults at that request decides it.
 
-An `in` line the state does not enable, such as a response to no pending request or a timer line whose timer is not due, is `Verify.differs`, since the implementation did what the spec refuses.
-`Verify.malformed` is for a line that cannot be read, such as a name the service does not list or a fresh id no `out` line showed yet, and for a trace with no line after its header, which compares nothing.
+`Verify.malformed` is for a line the trace alone shows wrong, such as a name the service does not list, a fresh id no `out` line showed yet, or a response to a request id no `out` line showed, and for a trace with no line after its header, which compares nothing.
+`Verify.differs` is for what only the spec's state shows wrong: a window unlike the spec's `out` lines, or an `in` line the state does not enable, such as a response to a request that is no longer pending or a timer line whose timer is not due, since the implementation did what the spec refuses.
 A header's `format` is the number of the format the trace is in, 1 for the format this page describes. A trace whose header names another number gets `Verify.malformed` with cause `otherFormat`, which names both numbers.
 
 ## What a recorder must keep

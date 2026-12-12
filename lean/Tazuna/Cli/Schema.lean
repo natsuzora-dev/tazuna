@@ -336,7 +336,7 @@ def LineField.spec : LineField → FieldSpec
   | .jsonType => ⟨"the type the line's kind gives the key: string, integer, non-negative integer or list of strings", .str⟩
   | .held => ⟨"the string a key that tells the line's kind holds", .str⟩
   | .string => ⟨"a string of the line that holds a code point above U+2FFFF, outside tazuna's strings", .str⟩
-  | .fresh => ⟨"the name of a fresh id, {\"fresh\": name}, that the line holds and no out line before it showed", .str⟩
+  | .idName => ⟨"the trace's name of an id the line holds that no out line before it showed: a fresh id's, {\"fresh\": name}, or the request id a response line's `to` gives", .str⟩
   | .what => ⟨"the kind of handle a trace line names that the service does not list or gives another type: machine, topic (an event's) or request (a request line's command or query)", .enum Trace.LineHandle.ctorNames⟩
   | .part => ⟨"the part of the trace line that does not read as its type: key (a timer line's machine key), caller or payload (a request line's), response (a response line's value) or event (an event line's value)", .enum Trace.LinePart.ctorNames⟩
   | .handle => ⟨"the name the line gives the handle", .str⟩
