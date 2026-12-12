@@ -66,7 +66,7 @@ theorem runQuery_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (x : OwnQu
   unfold runQuery
   split
   · rfl
-  · exact congrArg Except.ok (applyEvents_own xs _ { a with state := { a.state with fresh := a.state.fresh + 1 } })
+  · exact congrArg Except.ok (applyEvents_own xs _ a)
 
 theorem runOwn_own [Runnable v] (xs : List (OwnSend v)) (a : Acc v) (req : OwnSend v) :
     runOwn (a.ownFront xs) req = (runOwn a req).map (Acc.ownFront xs) := by

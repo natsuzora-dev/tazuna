@@ -1367,8 +1367,7 @@ theorem runOwn_live [Runnable v] (a : Acc v) (hqa : QueueOk P' a) (req : OwnSend
     split at h
     · cases h
     · cases h
-      exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he (hq.ownQueries x hmem) _))
-        { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa
+      exact applyEvents_live hi hq hc hv hok hP' _ (fn_events _ hps _ (he (hq.ownQueries x hmem) _)) a hqa
 
 def LiveOk (i : Nat) (okV : Nat → Prop) (P' : List AnySite) (a : Acc v) : Prop := AccOk i okV false a ∧ QueueOk P' a
 

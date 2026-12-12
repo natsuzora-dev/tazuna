@@ -274,7 +274,7 @@ theorem runQuery_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc
   simp only [runQuery] at h
   split at h
   · cases h
-  · cases h; exact applyEvents_inv hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ⟨ha.1, ha.2⟩
+  · cases h; exact applyEvents_inv hP hv _ a ha
 
 theorem runOwn_inv [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state)
     (req : OwnSend v) {a' : Acc v} (h : runOwn a req = .ok a') : PendingInv P a'.state := by
@@ -349,7 +349,7 @@ theorem runOwn_queue [Runnable v] (hP : SitesUnique P) (hv : v.Reach P) (a : Acc
     simp only [runQuery] at h
     split at h
     · cases h
-    · cases h; exact applyEvents_queue hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ⟨ha.1, ha.2⟩ hq
+    · cases h; exact applyEvents_queue hP hv _ a ha hq
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
   rcases h with ⟨x, _, _, _, _, rfl, h⟩ | ⟨x, _, _, _, _, rfl, h⟩

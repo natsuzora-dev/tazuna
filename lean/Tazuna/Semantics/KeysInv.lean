@@ -118,7 +118,7 @@ theorem runOwn_keys [Runnable v] (a : Acc v) (ha : KeysOk a.state) (req : OwnSen
     simp only [runQuery] at h
     split at h
     · cases h
-    · cases h; exact applyEvents_keys _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ha
+    · cases h; exact applyEvents_keys _ a ha
   obtain ⟨req, _⟩ := req
   replace h := runOwn_cases h
   rcases h with ⟨x, hmem, _, _, onResponse, rfl, h⟩ | ⟨x, hmem, _, _, onResponse, rfl, h⟩

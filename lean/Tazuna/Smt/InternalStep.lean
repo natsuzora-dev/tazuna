@@ -352,7 +352,7 @@ theorem ownQuery_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs
     (Holds M cond →
       match brokenIn M o.rules with
       | n :: ns => r = .error (.invalidOwnRequest x.name (n :: ns))
-      | [] => AccRel M L shs a o.responded (.add fresh (.int 1)) q0 r) := by
+      | [] => AccRel M L shs a o.responded fresh q0 r) := by
   intro ctx r
   have hqc' := QueryCode.rel_of hqc hcq
   obtain ⟨⟨_, c1'⟩, g1, hqc0⟩ := bind_ok.1 hqc
@@ -437,10 +437,7 @@ theorem ownQuery_encode [Runnable v] {P : List AnySite} (chk : Checked P v) {shs
     obtain ⟨sv, hS, hh⟩ := (onResponse_slots senv.events site hσ hΓf v.event_isStructureFree x.structureFree.result hout hres h9).2.2 hc3 hc4
     let evs1 : List v.event.den0 := (site.fn env).fn ⟨x.resolve.fn ⟨Step.ownQueryContext a.state a.state.data payload, ()⟩, ()⟩
     change Holds2 (EBag L v.event) (evs1.map (Ty.up _ v.event_isStructureFree)) sv at hh
-    have hfr1 : (Term.add fresh (.int 1)).denote M = .int (Int.ofNat (a.state.fresh + 1)) := by
-      simp only [Term.denote, hfresh]; rfl
-    exact AccRel.of_fresh (loop_acc chk hshs hshp happ hca senv
-      { a with state := { a.state with fresh := a.state.fresh + 1 } } hnow hS hh hdata hms hn hq hfr1 h13 hc5)
+    exact loop_acc chk hshs hshp happ hca senv a hnow hS hh hdata hms hn hq hfresh h13 hc5
 
 end
 

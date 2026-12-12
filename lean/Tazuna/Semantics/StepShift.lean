@@ -286,10 +286,8 @@ theorem runQuery_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Ac
   cases broken (rulesAt x.validates i') with
   | cons n ns => rfl
   | nil =>
-  obtain ⟨⟨hdata, hmach, hpend, hnow, hfr, hn⟩, hevs0, hout, hown⟩ := ha
   exact applyEvents_ren ho hmo (hf.fn _ _ ⟨hres.fn (ownQueryContext a.state a.state.data i, ())
-      (ownQueryContext a'.state a'.state.data i', ()) ⟨⟨hdata, hi, hnow, trivial⟩, trivial⟩, trivial⟩)
-    ⟨⟨hdata, hmach, hpend, hnow, from_succ hfr, hn⟩, hevs0, hout, hown⟩
+      (ownQueryContext a'.state a'.state.data i', ()) ⟨⟨ha.1.1, hi, ha.1.2.2.2.1, trivial⟩, trivial⟩, trivial⟩) ha
 
 theorem runOwn_ren [Runnable v] (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : AccRen R a a') {req req' : OwnSend v}
     (he : OwnRequestV.Rel R.ctr req.1 req'.1) : ExRen R (runOwn a req) (runOwn a' req') :=

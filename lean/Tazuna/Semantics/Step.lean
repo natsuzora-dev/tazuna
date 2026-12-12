@@ -514,8 +514,7 @@ def runQuery [Runnable v] (a : Acc v) (x : OwnQueryV v.data) (payload : x.payloa
     (onResponse : Fun (Ty.fn [x.result] (.list v.event))) : Except Fault (Acc v) :=
   match rulesBroken x.validates payload with
   | some rs => .error (.invalidOwnRequest x.name rs)
-  | none => .ok (applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } }
-      (onResponse.fn (x.resolve.fn (ownQueryContext a.state a.state.data payload, ()), ())))
+  | none => .ok (applyEvents a (onResponse.fn (x.resolve.fn (ownQueryContext a.state a.state.data payload, ()), ())))
 
 /-- Runs an own request on the command or query it names, which `OwnOk` says the service has. -/
 def runOwn [Runnable v] (a : Acc v) : OwnSend v → Except Fault (Acc v)

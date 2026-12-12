@@ -485,7 +485,7 @@ theorem AccIds.runOwn [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {
   · unfold Step.runQuery at hr
     split at hr
     · cases hr
-    · cases hr; exact AccIds.applyEvents hf hI _ ha.fresh
+    · cases hr; exact AccIds.applyEvents hf hI _ ha
 
 theorem AccIds.settle [Runnable v] (hf : IdFacts v) (hI : ∀ s, I (.named s)) {e0 : List v.event.den0} (fuel : Nat)
     {a b : Acc v} (ha : AccIds I e0 a) (h : settle fuel a = .ok b) : AccIds I e0 b :=
